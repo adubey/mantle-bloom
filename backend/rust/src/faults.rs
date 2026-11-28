@@ -1,4 +1,4 @@
-//! Short-trace distance calculations for fault deformation (#1046).
+//! Fault deformation, boundary, and earthquake kernels (#1046).
 
 use numpy::{PyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
@@ -68,7 +68,10 @@ pub fn shear_backtrace_rs<'py>(
         let mut best = f64::INFINITY;
         let mut nearest = 0;
         for (j, q) in line.chunks_exact(3).enumerate() {
-            let d = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+            let x = p[0] - q[0];
+            let y = p[1] - q[1];
+            let z = p[2] - q[2];
+            let d = (x * x + y * y + z * z).sqrt();
             if d < best {
                 best = d;
                 nearest = j;
@@ -175,7 +178,10 @@ pub fn foreign_nearest_rs<'py>(
                 continue;
             }
             let q = &pts[3 * j..][..3];
-            let d = ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt();
+            let x = p[0] - q[0];
+            let y = p[1] - q[1];
+            let z = p[2] - q[2];
+            let d = (x * x + y * y + z * z).sqrt();
             if d < distances[row] || best_ids[row] == -1 || (d.is_nan() && !distances[row].is_nan())
             {
                 distances[row] = d;
@@ -197,13 +203,19 @@ pub fn relief_contrib_rs<'py>(
     distances: numpy::PyReadonlyArray1<'py, f64>,
     mid: numpy::PyReadonlyArray1<'py, f64>,
     dip: numpy::PyReadonlyArray1<'py, f64>,
-    params: numpy::PyReadonlyArray1<'py, f64>,
+    reach: f64,
+    slip_norm: f64,
+    years_myr: f64,
+    rate_scale: f64,
+    fault_scale: f64,
+    positive: f64,
+    negative: f64,
+    bend: f64,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
     if points.shape()[1] != 3
         || points.shape()[0] != distances.len()
         || mid.len() != 3
         || dip.len() != 3
-        || params.len() != 8
     {
         return Err(PyValueError::new_err("invalid fault relief arrays"));
     }
@@ -211,15 +223,15 @@ pub fn relief_contrib_rs<'py>(
     let ds = distances.as_slice()?;
     let mid = mid.as_slice()?;
     let dip = dip.as_slice()?;
-    let p = params.as_slice()?;
     let mut result = Vec::with_capacity(ds.len());
     for (point, &d) in pts.chunks_exact(3).zip(ds) {
-        let mag = (1.0 - d / p[0]).clamp(0.0, 1.0) * p[1] * p[2] * p[3] * p[4];
+        let mag =
+            (1.0 - d / reach).clamp(0.0, 1.0) * slip_norm * years_myr * rate_scale * fault_scale;
         let side = (point[0] - mid[0]) * dip[0]
             + (point[1] - mid[1]) * dip[1]
             + (point[2] - mid[2]) * dip[2]
             > 0.0;
-        result.push(if side { p[5] } else { p[6] } * p[7] * mag);
+        result.push(if side { positive } else { negative } * bend * mag);
     }
     Ok(PyArray1::from_vec(py, result))
 }
@@ -247,14 +259,14 @@ pub fn relief_transfer_rs<'py>(
     let areas = areas.as_slice()?;
     let kinds = kinds.as_slice()?;
     let requested = requested.as_slice()?;
+    let numpy = py.import("numpy")?;
+    let dot = numpy.getattr("dot")?;
     let mut unique = kinds.to_vec();
     unique.sort_unstable();
     unique.dedup();
     for kind in unique {
         let mut donors = Vec::new();
         let mut receivers = Vec::new();
-        let mut debit_volume = 0.0;
-        let mut credit_volume = 0.0;
         for i in 0..n {
             if kinds[i] != kind {
                 continue;
@@ -262,25 +274,49 @@ pub fn relief_transfer_rs<'py>(
             if requested[i] < 0.0 && hc[i] > minimum {
                 let debit = (-requested[i]).min(hc[i] - minimum);
                 donors.push((i, debit));
-                debit_volume += debit * areas[i];
             } else if requested[i] > 0.0 && hc[i] < maximum {
                 let credit = requested[i].min(maximum - hc[i]);
                 receivers.push((i, credit));
-                credit_volume += credit * areas[i];
             }
         }
+        // Keep NumPy/BLAS's reduction order from the original `debit @ areas[donor]`
+        // path. A sequential Rust sum changed late-world replay trajectories (#1046).
+        let debit_values: Vec<f64> = donors.iter().map(|&(_, value)| value).collect();
+        let debit_areas: Vec<f64> = donors.iter().map(|&(i, _)| areas[i]).collect();
+        let credit_values: Vec<f64> = receivers.iter().map(|&(_, value)| value).collect();
+        let credit_areas: Vec<f64> = receivers.iter().map(|&(i, _)| areas[i]).collect();
+        let debit_volume: f64 = dot
+            .call1((
+                PyArray1::from_vec(py, debit_values),
+                PyArray1::from_vec(py, debit_areas),
+            ))?
+            .extract()?;
+        let credit_volume: f64 = dot
+            .call1((
+                PyArray1::from_vec(py, credit_values),
+                PyArray1::from_vec(py, credit_areas),
+            ))?
+            .extract()?;
         let amount = debit_volume.min(credit_volume);
         if amount <= 0.0 {
             continue;
         }
-        let mut moved_volume = 0.0;
+        let mut moved_values = Vec::with_capacity(donors.len());
+        let mut moved_areas = Vec::with_capacity(donors.len());
         for (i, debit) in donors {
             let taken = debit * (amount / debit_volume);
             let moved = taken / hc[i] * material[i];
-            moved_volume += moved * areas[i];
+            moved_values.push(moved);
+            moved_areas.push(areas[i]);
             material[i] -= moved;
             hc[i] -= taken;
         }
+        let moved_volume: f64 = dot
+            .call1((
+                PyArray1::from_vec(py, moved_values),
+                PyArray1::from_vec(py, moved_areas),
+            ))?
+            .extract()?;
         for (i, credit) in receivers {
             let given = credit * (amount / credit_volume);
             material[i] += moved_volume * given / amount;
@@ -351,18 +387,19 @@ pub fn quake_magnitude_rs(
     slip: f64,
     overlap: bool,
     jitter: f64,
-    constants: numpy::PyReadonlyArray1<'_, f64>,
-) -> PyResult<f64> {
-    let c = constants.as_slice()?;
-    if c.len() != 6 {
-        return Err(PyValueError::new_err("expected six magnitude constants"));
-    }
-    let value = c[0]
-        + c[1] * length.max(1.0).log10()
-        + c[2] * slip.max(1.0).log10()
-        + if overlap { c[3] } else { 0.0 }
+    base: f64,
+    length_coefficient: f64,
+    slip_coefficient: f64,
+    overlap_bonus: f64,
+    lower: f64,
+    upper: f64,
+) -> f64 {
+    let value = base
+        + length_coefficient * length.max(1.0).log10()
+        + slip_coefficient * slip.max(1.0).log10()
+        + if overlap { overlap_bonus } else { 0.0 }
         + jitter;
-    Ok(value.clamp(c[4], c[5]))
+    value.clamp(lower, upper)
 }
 
 /// Classify near-boundary closing rates using the transform threshold.

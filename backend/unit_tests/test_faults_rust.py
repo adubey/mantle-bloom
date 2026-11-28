@@ -103,11 +103,26 @@ def test_relief_contribution_matches_python(monkeypatch, rates):
     distances = rng.uniform(0, 2, len(points))
     mid = rng.normal(size=3)
     dip = rng.normal(size=3)
-    params = (1., 0.7, 0.1, 1., 0.3, *rates)
-    native = _faults_rust.relief_contrib(points, distances, mid, dip, params)
+    params = dict(reach=1., slip_norm=0.7, years_myr=0.1, rate_scale=1., fault_scale=0.3,
+                  positive=rates[0], negative=rates[1], bend=rates[2])
+    native = _faults_rust.relief_contrib(points, distances, mid, dip, **params)
     monkeypatch.setattr(_faults_rust, "_rust", None)
-    fallback = _faults_rust.relief_contrib(points, distances, mid, dip, params)
+    fallback = _faults_rust.relief_contrib(points, distances, mid, dip, **params)
     np.testing.assert_array_equal(native, fallback)
+
+
+def test_normal_relief_contribution_has_explicit_hanging_wall_throw_sign():
+    if _faults_rust._rust is None or not hasattr(_faults_rust._rust, "relief_contrib_rs"):
+        pytest.skip("Rust extension unavailable")
+    points = np.array([[1., 0., 0.], [-1., 0., 0.]])
+    actual = _faults_rust.relief_contrib(
+        points, np.zeros(2), np.zeros(3), np.array([1., 0., 0.]),
+        reach=1., slip_norm=1., years_myr=1., rate_scale=1., fault_scale=1.,
+        positive=-100., negative=50., bend=1.,
+    )
+    # Positive dip side is the hanging wall: normal throw lowers it; shoulder uplift raises
+    # the other side. Pin the physical sign independently of the rewritten fallback.
+    np.testing.assert_array_equal(actual, [-100., 50.])
 
 
 @pytest.mark.parametrize("kind", ["normal", "strike_slip"])
@@ -162,7 +177,7 @@ def test_relief_transfer_parity_and_conservation(monkeypatch, count):
     monkeypatch.setattr(_faults_rust, "_rust", None)
     fallback = _faults_rust.relief_transfer(*args)
     for a, b in zip(native, fallback, strict=True):
-        np.testing.assert_allclose(a, b, rtol=3e-14, atol=1e-9)
+        np.testing.assert_array_equal(a, b)
     for kind in np.unique(kinds):
         mask = kinds == kind
         for before, after in zip((hc, material), native, strict=True):
@@ -198,11 +213,13 @@ def test_unloading_stress_parity(monkeypatch, sense):
 def test_quake_magnitude_parity(monkeypatch, overlap):
     if _faults_rust._rust is None or not hasattr(_faults_rust._rust, "quake_magnitude_rs"):
         pytest.skip("Rust extension unavailable")
-    constants = (3.4, 1.15, 0.35, 0.4, 4., 9.3)
-    args = (137., 4500., overlap, 0.19, constants)
-    native = _faults_rust.quake_magnitude(*args)
+    params = dict(base=3.4, length_coefficient=1.15, slip_coefficient=0.35,
+                  overlap_bonus=0.4, lower=4., upper=9.3)
+    native = _faults_rust.quake_magnitude(137., 4500., overlap, 0.19, **params)
     monkeypatch.setattr(_faults_rust, "_rust", None)
-    assert native == pytest.approx(_faults_rust.quake_magnitude(*args), abs=2e-15)
+    assert native == pytest.approx(_faults_rust.quake_magnitude(137., 4500., overlap, 0.19, **params), abs=2e-15)
+    expected = 3.4 + 1.15 * np.log10(137.) + 0.35 * np.log10(4500.) + (0.4 if overlap else 0.) + 0.19
+    assert native == pytest.approx(expected, abs=2e-15)
 
 
 def test_boundary_regime_thresholds_and_nan(monkeypatch):

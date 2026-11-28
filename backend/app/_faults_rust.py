@@ -1,4 +1,4 @@
-"""Optional short-trace distance kernel for fault deformation (#1046)."""
+"""Optional Rust kernels for fault deformation, boundaries, and earthquakes (#1046)."""
 
 import os
 
@@ -81,17 +81,20 @@ def foreign_nearest(points, outline, owners, indptr, indices, owner):
     return distances, best
 
 
-def relief_contrib(points, distances, mid, dip, params):
+def relief_contrib(points, distances, mid, dip, *, reach, slip_norm, years_myr, rate_scale,
+                   fault_scale, positive, negative, bend):
     """Calculate requested elevation changes before conservative redistribution."""
     if (_rust is not None and hasattr(_rust, "relief_contrib_rs")
             and all(a.dtype == np.float64 and np.isfinite(a).all() for a in (points, distances, mid, dip))
-            and np.isfinite(params).all() and params[0] > 0):
+            and np.isfinite((reach, slip_norm, years_myr, rate_scale, fault_scale, positive, negative, bend)).all()
+            and reach > 0):
         return _rust.relief_contrib_rs(
             np.ascontiguousarray(points), np.ascontiguousarray(distances), np.ascontiguousarray(mid),
-            np.ascontiguousarray(dip), np.asarray(params, dtype=np.float64),
+            np.ascontiguousarray(dip), reach=reach, slip_norm=slip_norm, years_myr=years_myr,
+            rate_scale=rate_scale, fault_scale=fault_scale, positive=positive, negative=negative,
+            bend=bend,
         )
-    reach, slip, years, rate, scale, positive, negative, bend = params
-    mag = np.clip(1.0 - distances / reach, 0.0, 1.0) * slip * years * rate * scale
+    mag = np.clip(1.0 - distances / reach, 0.0, 1.0) * slip_norm * years_myr * rate_scale * fault_scale
     side = (points - mid) @ dip > 0.0
     return np.where(side, positive, negative) * bend * mag
 
@@ -158,14 +161,19 @@ def unloading_stress(load, sense, ratio, sine, cosine, friction):
     return shear - friction * normal
 
 
-def quake_magnitude(length, slip, overlap, jitter, constants):
+def quake_magnitude(length, slip, overlap, jitter, *, base, length_coefficient, slip_coefficient,
+                    overlap_bonus, lower, upper):
     """Calculate magnitude while retaining NumPy's seeded random draws in Python."""
     if (_rust is not None and hasattr(_rust, "quake_magnitude_rs")
-            and np.isfinite((length, slip, jitter, *constants)).all() and constants[4] <= constants[5]):
-        return _rust.quake_magnitude_rs(length, slip, overlap, jitter, np.asarray(constants))
-    base, lc, sc, bonus, lower, upper = constants
-    value = (base + lc * np.log10(max(length, 1.0)) + sc * np.log10(max(slip, 1.0))
-             + (bonus if overlap else 0.0) + jitter)
+            and np.isfinite((length, slip, jitter, base, length_coefficient, slip_coefficient,
+                             overlap_bonus, lower, upper)).all() and lower <= upper):
+        return _rust.quake_magnitude_rs(
+            length, slip, overlap, jitter, base=base, length_coefficient=length_coefficient,
+            slip_coefficient=slip_coefficient, overlap_bonus=overlap_bonus, lower=lower, upper=upper,
+        )
+    value = (base + length_coefficient * np.log10(max(length, 1.0))
+             + slip_coefficient * np.log10(max(slip, 1.0))
+             + (overlap_bonus if overlap else 0.0) + jitter)
     return float(np.clip(value, lower, upper))
 
 

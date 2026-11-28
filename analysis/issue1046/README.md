@@ -312,13 +312,13 @@ change below 10% in the fault phase or 2% in total step time is inconclusive wit
 replication.
 
 The conservation invariant is equal crust and continental-material volume by crust type for
-individual fault transfers. Numerical parity tests cover neighborhood ties and event order;
-the native transfer sums terms in a different order from NumPy's dot product, so model-output
-parity additionally requires a 1 Myr mature-save replay against the task-specific baseline,
-with 0.1 Myr checkpoints. Compare land area, sea level, crust and mantle inventories, and
-ledger closure at every checkpoint. Expect identical or numerically negligible differences;
-report any divergence rather than assuming bitwise parity. Timing and RSS are descriptive
-when other work overlaps.
+individual fault transfers. Numerical parity tests cover neighborhood ties and event order.
+The native transfer preserves NumPy's dot-product reduction for donor volume, receiver volume
+and moved material, so it can retain the Python path's arithmetic order. Model-output parity
+is checked against the task-specific mature save at 0.1 Myr checkpoints. Compare land area,
+sea level, crust and mantle inventories, and ledger closure at every checkpoint. Report any
+divergence rather than assuming bitwise parity. Timing and RSS are descriptive when other work
+overlaps.
 
 ### Step 6 profiles and replay
 
@@ -366,10 +366,54 @@ does not prove every intermediate field is identical. Land area first differs at
 68.6 Myr checkpoint and varies in sign and size afterward. Do not claim bitwise model parity.
 The isolation control covers one save and interval only.
 
-The affected suite passed 2,695 tests. The stress suite was stopped at the owner's request
-after 9 passed; remaining stress cases were not run.
+The original affected suite passed 2,697 tests before the review fixes. After the review fixes,
+the focused Rust parity file passed 36 tests and the required affected suite passed 2,698 tests
+(602 warnings). The stress suite was stopped at the owner's request after 34 passed, with no
+failures reported; the remaining stress cases were not run.
 
 Muse's review prompted two non-finite input parity fixes after the profiled candidate: a
 non-finite shear sense takes the Python path and foreign-neighbor selection preserves NumPy's
 first-NaN ordering. These guards do not alter finite model inputs. The paired profile table
 above measures `49ba239c`; the transfer-only control includes those review fixes.
+
+### Review fixes
+
+Claude identified that the native conservative transfer used sequential Rust accumulation where
+the original Python path used NumPy/BLAS dot products. The Rust kernel now delegates those three
+reductions to `numpy.dot`, retaining the native donor/receiver scan and updates while matching
+the reference accumulation order. A 1,000-node parity fixture now asserts exact equality for
+both returned arrays, in addition to per-crust-type volume conservation. A separate absolute
+sign test pins normal-fault hanging-wall lowering and shoulder uplift; relief-rate and quake
+magnitude constants now use named parameters at the Rust boundary.
+
+The reverse-fault guard now runs before trace construction and spatial queries. Boundary angular
+velocity lookup uses a sorted owner array and `searchsorted` instead of a Python dictionary
+lookup for every outline point. Rust module documentation and distance arithmetic were aligned.
+
+A same-process microbenchmark compared each Python wrapper's Rust path with its NumPy/Python
+fallback, using seven samples and the median per-call time. It is a kernel-level diagnostic,
+not a simulation profile; arrays used 1,000 affected nodes and an eight-point trace unless noted.
+
+| Kernel | Rust (µs) | Python (µs) | Ratio |
+|---|---:|---:|---:|
+| nearest trace | 8.31 | 111.28 | 13.4× |
+| shear backtrace | 12.48 | 187.03 | 15.0× |
+| fault influence | 0.58 | 2.11 | 3.7× |
+| foreign nearest | 7.03 | 2,283.53 | 324.9× |
+| relief contribution | 5.08 | 14.94 | 2.9× |
+| relief transfer | 16.74 | 87.05 | 5.2× |
+| boundary runs | 1.97 | 148.62 | 75.4× |
+| unloading stress (8 values) | 0.29 | 1.60 | 5.5× |
+| quake magnitude (scalar) | 0.87 | 1.48 | 1.7× |
+| boundary regime | 1.42 | 4.23 | 3.0× |
+| moment magnitude (scalar) | 0.70 | 1.26 | 1.8× |
+| boundary resampling (8 points) | 0.79 | 6.73 | 8.5× |
+| boundary strands (8 points) | 0.50 | 14.97 | 30.0× |
+
+The reproducible harness is `bin/debug/bench_fault_kernels.py`. This synthetic microbenchmark
+indicates each measured wrapper path is faster at these input
+sizes, including the scalar and short-trace kernels. It does not attribute the end-to-end fault
+phase reduction among kernels and should not be read as production call-weighted timing.
+The mature replay divergence above was measured before the reduction-order fix; the new exact
+transfer parity test covers randomized arrays and bounds, but the mature replay has not been
+repeated after this review fix.

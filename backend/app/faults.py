@@ -600,6 +600,8 @@ def generate_boundary_faults(world: "World") -> None:
     reach_rad = BOUNDARY_FAULT_NEIGHBOUR_REACH_MULT * spacing_rad
     thr = boundary.TRANSFORM_RATE_THRESHOLD
     omega_by_id = {p.plate_id: np.asarray(p.omega, dtype=float) for p in world.plates}
+    omega_owner_ids = np.array(sorted(omega_by_id), dtype=np.int64)
+    omega_rows = np.stack([omega_by_id[int(owner)] for owner in omega_owner_ids])
 
     # One global tree over every plate's own points, built once, replaces what used to be a
     # fresh "every other plate's points" cKDTree rebuilt from scratch per plate (an
@@ -648,7 +650,7 @@ def generate_boundary_faults(world: "World") -> None:
         nn_owner[found] = all_owner[best[found]]
         nn_pt[found] = all_pts[best[found]]
 
-        nn_omega = np.stack([omega_by_id[int(o)] for o in nn_owner], axis=0)
+        nn_omega = omega_rows[np.searchsorted(omega_owner_ids, nn_owner)]
         closing = boundary.closing_rate(outline, omega_by_id[plate.plate_id], nn_omega, nn_pt)
 
         regime = _faults_rust.boundary_regime(d, closing, reach_rad, thr)
@@ -660,8 +662,6 @@ def generate_boundary_faults(world: "World") -> None:
             run = outline[i:end]
             run_closing = float(np.mean(np.abs(closing[i:end])))
             _emit_boundary_fault_run(world, plate, run, int(regime[i]), run_closing, centroid)
-
-
 
 # --------------------------------------------------------------------------- step entry point
 
@@ -1556,6 +1556,10 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
     material = plate.collect("continental_material_m")
     reason = np.zeros(len(own_points), dtype=float)
     for fault in active:
+        if fault.kind == _KIND_REVERSE:
+            # Reverse shortening is already placed by deform(); skip its expensive geometry
+            # queries before building a trace or searching affected nodes.
+            continue
         trace = fault_world_points(fault, plate)
         affected = np.unique(tree.query_ball_point_csr(trace, reach_rad)[1])
         if not len(affected):
@@ -1568,9 +1572,6 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
         # overhead, never a real algorithmic win. Identical result to
         # `cKDTree(trace).query(pts)`'s single nearest-neighbour distance.
         d, _ = _faults_rust.nearest_trace(pts, trace)
-        if fault.kind == _KIND_REVERSE:
-            # Boundary shortening is already localized by fault_influence in deform().
-            continue
         slip_norm = float(np.clip(fault.slip_rate_m_per_myr / SLIP_RATE_REF_M_PER_MYR, 0.2, 3.0))
         fault_scale = BOUNDARY_FAULT_RELIEF_SCALE if fault.boundary else 1.0
         dip_dir_world = geometry.to_world(plate.frame, fault.dip_dir_local)
@@ -1581,7 +1582,8 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
             positive, negative, bend = sign, -sign, STRIKE_SLIP_BEND_M_PER_MYR
         contrib = _faults_rust.relief_contrib(
             pts, d, trace[len(trace) // 2], dip_dir_world,
-            (reach_rad, slip_norm, years_myr, rate_scale, fault_scale, positive, negative, bend),
+            reach=reach_rad, slip_norm=slip_norm, years_myr=years_myr, rate_scale=rate_scale,
+            fault_scale=fault_scale, positive=positive, negative=negative, bend=bend,
         )
 
         # Solve the requested isostatic thickness change, then match actual donor
@@ -1635,8 +1637,9 @@ def _earthquake_magnitude(length_km: float, slip_rate_m_per_myr: float, born_in_
     overlap bonus and a per-event jitter."""
     return _faults_rust.quake_magnitude(
         length_km, slip_rate_m_per_myr, born_in_overlap, jitter,
-        (QUAKE_MW_BASE, QUAKE_MW_LENGTH_COEFF, QUAKE_MW_SLIP_COEFF,
-         OVERLAP_QUAKE_MW_BONUS, QUAKE_MW_MIN, QUAKE_MW_MAX),
+        base=QUAKE_MW_BASE, length_coefficient=QUAKE_MW_LENGTH_COEFF,
+        slip_coefficient=QUAKE_MW_SLIP_COEFF, overlap_bonus=OVERLAP_QUAKE_MW_BONUS,
+        lower=QUAKE_MW_MIN, upper=QUAKE_MW_MAX,
     )
 
 
