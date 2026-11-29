@@ -31,9 +31,8 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0019](abandoned/0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Withdrawn (superseded by 0022) |
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
 | [0021](0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Accepted, paused: requires revision (owner, 2026-11-22; see [#995](https://github.com/adubey/mantle-bloom/issues/995) and [#998](https://github.com/adubey/mantle-bloom/issues/998)) |
-| [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Draft (supersedes RFC 0019) |
+| [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Accepted (revised 2026-11-29 after G1) |
 
-| [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Accepted |
 
 RFCs 0001–0007 come from one investigation: a 19.2 Gyr run (seed 456862899) that lost
 almost all of its continental crust and all of its cratons. The run is used as a stress

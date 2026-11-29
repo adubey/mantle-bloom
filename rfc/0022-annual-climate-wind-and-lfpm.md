@@ -1,10 +1,12 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (owner confirmation, 2026-11-29)
+**Status:** Accepted (owner confirmation, 2026-11-29; revised 2026-11-29 after G1)
 
 **Tracking:** [#1069](https://github.com/adubey/mantle-bloom/issues/1069)
 **Date:** 2026-11-29
 **Related:** Supersedes/invalidates [RFC 0019](abandoned/0019-conservative-atmospheric-moisture.md) (tracking [#898](https://github.com/adubey/mantle-bloom/issues/898), [#1048](https://github.com/adubey/mantle-bloom/issues/1048), [#1054](https://github.com/adubey/mantle-bloom/issues/1054)); related to [RFC 0015](0015-frozen-water-in-physical-units.md), [RFC 0016](0016-effective-land-water-store.md), [#522](https://github.com/adubey/mantle-bloom/issues/522), [#526](https://github.com/adubey/mantle-bloom/issues/526), [#530](https://github.com/adubey/mantle-bloom/issues/530), [#534](https://github.com/adubey/mantle-bloom/issues/534), [#944](https://github.com/adubey/mantle-bloom/issues/944)
+
+- **Revisions:** Dated entries, newest first, are in the [Revision note](#revision-note) near the end.
 
 ## Problem
 
@@ -98,19 +100,7 @@ where $\Delta T_{\text{insol}}(\phi, \delta_k) = \Delta T_{\text{seas,scale}} \c
 
 > **Correction to draft PDF Eq. (4):** The draft PDF wrote $P_s = P_0 \exp(-g H_{\text{trop}} / (R_d \langle T \rangle))$, which makes $P_s$ *increase* monotonically with column temperature $\langle T \rangle$ and sets pressure at the ground to $\sim 300\text{ hPa}$ instead of sea-level pressure $\sim 1013\text{ hPa}$. Physically, a warmer air column expands vertically (larger scale height), lowering *sea-level* surface pressure beneath warm thermal lows (ITCZ, summer continents) and raising it beneath cold dense air (winter continents, polar highs) [[Marshall & Plumb, 2008]](#ref-marshallplumb2008).
 
-Sea-level-equivalent surface pressure $P_s^{(k)}(\phi, \lambda)$ (in Pa) is therefore constructed as the sum of the dynamically driven three-cell zonal belt profile and the thermally driven land-sea baroclinic anomaly:
-
-$$P_s^{(k)}(\phi, \lambda) = P_{\text{zonal}}(\phi, \delta_k) + \Delta P_{\text{thermal}}^{(k)}(\phi, \lambda)$$
-
-1. **Planetary pressure belts $P_{\text{zonal}}(\phi, \delta_k)$:** Represents the Hadley/Ferrel/Polar three-cell sea-level pressure distribution whose ITCZ shifts seasonally by $\phi_{\text{ITCZ}}(\delta_k) = \eta_{\text{ITCZ}} \delta_k$ ($\eta_{\text{ITCZ}} \approx 0.5$, placing the ITCZ near $\pm 11.7^\circ$ at Earth solstice):
-   - Equatorial ITCZ trough near $\phi = \phi_{\text{ITCZ}}$ ($P \approx 1009\text{ hPa}$),
-   - Subtropical high-pressure ridges near $\phi_{\text{eff}} = \pm 30^\circ$ ($P \approx 1020\text{ hPa}$),
-   - Subpolar low-pressure belts near $\phi_{\text{eff}} = \pm 60^\circ$ ($P \approx 998\text{ hPa}$),
-   - Polar high-pressure caps toward $\pm 90^\circ$ ($P \approx 1015\text{ hPa}$),
-   represented as a smooth $C^2$ trigonometric/Gaussian belt basis in shifted latitude so gradients $\partial P_{\text{zonal}} / \partial \phi$ vanish smoothly at the poles and have exact analytical smoothness.
-2. **Land-sea thermal anomaly $\Delta P_{\text{thermal}}^{(k)}$:** Computed from sea-level-equivalent surface temperature $T_{\text{sl}}^{(k)} = T_s^{(k)} + \Gamma \max(z_s, 0)$ (so elevation lapse-rate cooling does not spuriously turn tall plateaus into permanent intense anticyclones, isolating true land-sea thermal contrast), smoothed horizontally over synoptic scale $L_P \approx 1000\text{ km}$ via isotropic spherical diffusion, and converted with negative thermal-low sign:
-   $$\Delta P_{\text{thermal}}^{(k)}(\phi, \lambda) = -\gamma_P \left( T_{\text{sl,smooth}}^{(k)}(\phi, \lambda) - \overline{T}_{\text{sl,smooth}}^{(k)}(\phi) \right)$$
-   with $\gamma_P \approx 70\text{ Pa/K}$ ($0.7\text{ hPa/K}$). Over a $+15\text{ K}$ warm summer continent, $\Delta P_{\text{thermal}} \approx -10.5\text{ hPa}$ creates a continental thermal low drawing maritime monsoon winds onshore; over a $-20\text{ K}$ cold winter continent, $\Delta P_{\text{thermal}} \approx +14\text{ hPa}$ drives dry offshore winter monsoons.
+Construct a smooth sea-level pressure potential from the vertically integrated seasonal column temperature and the land–sea thermal contrast. The potential must be periodic in longitude, regular at the poles and expressed in Pa. Its meridional gradient should reflect the large-scale temperature gradient, while smoothed warm continental anomalies produce summer lows and cold anomalies produce winter highs. This provides longitudinal structure over ocean basins as well as seasonal continental forcing; a purely zonal temperature field remains zonally symmetric. G1 specifies the vertical reference, integration and boundary conditions for this diagnostic and verifies its pressure gradients against seasonal ERA5 fields. Thermal wind constrains vertical shear, so column temperature alone does not uniquely determine surface pressure: the reference pressure and any dynamical closure must be stated and tested.
 
 #### 1.3 Singularity-free Geostrophic-Ekman PBL wind balance
 
@@ -133,7 +123,13 @@ where $\partial P_s / \partial x = \frac{1}{a \cos\phi}\frac{\partial P_s}{\part
   - Open ocean (`is_ocean`): $z_0 = 2.0\times 10^{-4}\text{ m}$ ($C_d \approx 1.37\times 10^{-3}$),
   - Flat/lowland land ($z_s \le 500\text{ m}$, moderate/sparse cover): $z_0 = 0.03\text{ m}$ ($C_d \approx 4.76\times 10^{-3}$),
   - Elevated/forested/rugged land (ramping with terrain height/roughness or lagged forest biome): $z_0 \in [0.03, 0.8]\text{ m}$ ($C_d \approx 0.0048\text{--}0.025$).
-  The effective Rayleigh friction rate is $r = C_d |\mathbf{u}_s| / \delta_{\text{PBL}} + r_{\min}$ (with small floor $r_{\min} \approx 2\times 10^{-5}\text{ s}^{-1}$ representing free-tropospheric turbulent exchange so $f=0, |\mathbf{u}_s|\to 0$ remains well-posed). Because $r$ depends on $|\mathbf{u}_s|$, 3 vectorized fixed-point iterations from initial $|\mathbf{u}_s|^{(0)} = 7\text{ m/s}$ converge $|\mathbf{u}_s|$ to $< 10^{-3}\text{ m/s}$.
+  The effective Rayleigh friction rate is $r = C_d |\mathbf{u}_s| / \delta_{\text{PBL}} + r_{\min}$ (with small floor $r_{\min} \approx 2\times 10^{-5}\text{ s}^{-1}$ representing free-tropospheric turbulent exchange so $f=0, |\mathbf{u}_s|\to 0$ remains well-posed). Because $r$ depends on $|\mathbf{u}_s|$, solve the nonlinear balance to a documented residual tolerance; G1 compares the result with the three-iteration approximation.
+
+#### 1.3.1 Mean wind and unresolved variability
+
+The seasonal vector $\overline{\mathbf{u}}=(\bar u,\bar v)$ drives LFPM advection and ridge deflection. Surface evaporation instead needs a seasonal mean scalar speed $U_{\mathrm{eff}}=\overline{|\mathbf{u}|}$. Parameterize sub-seasonal eddy kinetic energy $K_e=\tfrac12\overline{u'^2+v'^2}\ge0$ from a bounded measure of the meridional temperature gradient or Eady growth rate; G1 defines and calibrates the closure, including units, bounds and sensitivity. A candidate velocity scale is $U_{\mathrm{rms}}=\sqrt{|\overline{\mathbf{u}}|^2+2K_e}$. This identity gives RMS speed, not mean scalar speed: use a documented distribution or calibrated mapping to obtain $U_{\mathrm{eff}}$, and validate it against hourly ERA5 speeds. Retain the 1 m/s gust floor for calm conditions. Wind stress may require a separate moment of the wind distribution; do not substitute the scalar evaporation speed without validation.
+
+The mean-vector advection is an approximation: transient wind and humidity can covary and transport moisture even when their mean wind contribution cancels. G1 reports the covariance or its uncertainty; G2/G3 evaluate whether a separate eddy moisture flux is needed.
 
 #### 1.4 Orographic deflection and Froude-number blocking
 
@@ -228,7 +224,7 @@ Because this only shifts the vapor-cloud equilibrium $\beta_{\text{eff}} > 0$ in
 
 Over open ocean (`is_ocean`) and open inland water (`lake_depth_m > 0` or `channel_depth_m > 0` above freezing $T_s > 0^\circ\text{C}$), evaporation follows the bulk aerodynamic formula [[EUMETSAT SAF CM, 2011]](#ref-eumetsat2011):
 
-$$E_{\text{water}}(\mathbf{x}) = f_{\text{water}}(\mathbf{x}) \, \rho_0 C_E \max(|\mathbf{u}_s|, u_{\text{gust}}) \max\big(q_{\text{sat}}(T_{\text{water}}) - q_{\text{air}}(\mathbf{x}),\; 0\big)$$
+$$E_{\text{water}}(\mathbf{x}) = f_{\text{water}}(\mathbf{x}) \, \rho_0 C_E \max(U_{\mathrm{eff}}, u_{\text{gust}}) \max\big(q_{\text{sat}}(T_{\text{water}}) - q_{\text{air}}(\mathbf{x}),\; 0\big)$$
 
 where:
 - $C_E \approx 1.3\times 10^{-3}$ is the dimensionless bulk moisture transfer coefficient,
@@ -236,7 +232,7 @@ where:
 - $q_{\text{sat}}(T) = \frac{\epsilon_{\text{mol}} e_{\text{sat}}(T)}{P_s - (1 - \epsilon_{\text{mol}}) e_{\text{sat}}(T)}$ with $\epsilon_{\text{mol}} = 0.622$ and $e_{\text{sat}}(T_C) = 610.94 \exp\big(\frac{17.625 T_C}{T_C + 243.04}\big)\text{ Pa}$,
 - $f_{\text{water}} = 1.0$ for `is_ocean`, and for land cells with lakes/rivers, $f_{\text{water}} = \text{clip}(f_{\text{lake}} + f_{\text{river}}, 0, 1)$ computed from `lake_depth_m` and `channel_depth_m` (zeroed where $T_s \le 0^\circ\text{C}$).
 
-**Implicit M-matrix treatment of $(q_{\text{sat}} - q_{\text{air}})$:** Writing $E_{\text{water}} = k_{\text{evap}} \max(W_{\text{sat}} - W_v, 0)$ where $k_{\text{evap}} = \frac{f_{\text{water}} C_E \max(|\mathbf{u}_s|, u_{\text{gust}})}{H_{\text{mix}}}\; [\text{s}^{-1}]$ and $W_{\text{sat}} = \rho_0 H_{\text{mix}} q_{\text{sat}}(T_{\text{water}})\; [\text{kg/m}^2]$ reveals that $E_{\text{water}} = k_{\text{evap}} W_{\text{sat}} - k_{\text{evap}} W_v$ on active cells ($W_v < W_{\text{sat}}$):
+**Implicit M-matrix treatment of $(q_{\text{sat}} - q_{\text{air}})$:** Writing $E_{\text{water}} = k_{\text{evap}} \max(W_{\text{sat}} - W_v, 0)$ where $k_{\text{evap}} = \frac{f_{\text{water}} C_E \max(U_{\mathrm{eff}}, u_{\text{gust}})}{H_{\text{mix}}}\; [\text{s}^{-1}]$ and $W_{\text{sat}} = \rho_0 H_{\text{mix}} q_{\text{sat}}(T_{\text{water}})\; [\text{kg/m}^2]$ reveals that $E_{\text{water}} = k_{\text{evap}} W_{\text{sat}} - k_{\text{evap}} W_v$ on active cells ($W_v < W_{\text{sat}}$):
 - The constant term $+k_{\text{evap}} W_{\text{sat}} \ge 0$ goes to the RHS source vector $\mathbf{S}$,
 - The linear sink $+k_{\text{evap}} W_v$ adds **positively to the matrix diagonal** of $W_v$, strengthening diagonal dominance and preserving the M-matrix guarantee ($W_v \ge 0, W_c \ge 0$)!
 - A 3-iteration active-set Picard loop updates the active mask $(W_v < W_{\text{sat}})$ so cells where advected moist air exceeds local $W_{\text{sat}}$ have $E_{\text{water}} = 0$ identically (no unphysical negative dew condensation unless explicitly modeled).
@@ -295,10 +291,12 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 
    The static baseline on `e85dc387f1b23b6c2f61d49e14a31421747b6eb2` used the two registered tuning saves, one warmup and three timed repetitions. At density 4, median diagnostic calls took `0.19640 s` and `0.20046 s`; the mean baseline is `0.19843 s`, so the density-4 $1.5\times$ ceiling for the future wind + LFPM solve is `0.29765 s` per call. The saved CFD state was held fixed; there is no simulation step size for these snapshots. Reproduction commands, checksums, individual samples and load/RSS details are recorded in the analysis report and its compact JSON files.
 
-2. **G1 — Geostrophic-Ekman wind validation (standalone diagnostic):**
-   - Implement an isolated diagnostic script comparing the 4-season Geostrophic-Ekman solver against ERA5 10 m climatology (`bin/debug/era5_surface_wind_climatology.py`) and synthetic continents/ridges.
-   - Check: (a) open-ocean zonal-band 10 m speeds within $\pm 25\%$ of ERA5; (b) lowland land wind speeds reduced by $z_0$ to Earth-like $2.5\text{--}5.0\text{ m/s}$ (eliminating the $2\times$ overland speed bias); (c) smooth cross-equatorial trade convergence at $\phi=0$ with zero polar/equatorial singularities; (d) summer-onshore / winter-offshore monsoon reversal over synthetic mid-latitude/tropical continents; (e) Froude-number deflection around high ridges ($Fr < 1$).
-   - *Outcome:* Locks pressure-belt parameters $(\gamma_P, L_P)$ and drag/roughness parameters $(\delta_{\text{PBL}}, z_0)$ before coupling to moisture.
+2. **G1 — Seasonal wind validation (standalone diagnostic):**
+   - **Track 1 — Advective vector:** Compare seasonal $(\bar u,\bar v)$ and vector magnitude with ERA5 seasonal mean components and magnitudes in each available ocean latitude band and hemisphere. The target is magnitude within $\pm25\%$; report component bias and direction separately, especially where a component or vector mean is near zero. Quantify or bound transient wind–moisture covariance and identify its effect on LFPM transport.
+   - **Track 2 — Surface scalar speed:** Compare the parameterized seasonal $U_{\mathrm{eff}}=\overline{|\mathbf{u}|}$ with ERA5's mean hourly scalar speed in each available ocean band and hemisphere, within $\pm25\%$. Report RMS speed and eddy variance separately. Validate the closure over land as well as ocean and assess whether evaporation and stress require different moments or humidity covariance.
+   - **Track 3 — Geography and sampling:** Use Earth land–sea geography and the same ocean mask, seasons, regridding and area weights for model and reference; report north and south separately. Run the symmetric aquaplanet as an idealized diagnostic, compared with a reproducible aquaplanet reference if available. Record missing bands. Extend the [ERA5 summary](../analysis/issue526/era5_wind_climatology.json), which contains annual bands, with reproducible seasonal vector and hourly scalar statistics.
+   - **Physical and numerical checks:** Validate pressure and gradients, including subtropical and subpolar regions, and compare the temperature-potential model with zonal-belt and two-layer baroclinic alternatives. Verify drag residuals, lowland speeds of $2.5\text{--}5.0\text{ m/s}$, finite and smooth equatorial/polar flow, seasonal onshore/offshore monsoon reversal, and high/low-ridge Froude partitioning. Measure four-season wind runtime against G0's density-4 budget and retain headroom for LFPM.
+   - **Outcome:** Freeze the pressure, eddy and drag closures only after these checks pass. If the target cannot be met, report the residuals and alternatives for an owner decision before G2. These are static seasonal diagnostics; no tectonic step size applies.
 
 3. **G2 — Isolated 2D spherical LFPM verification & density-4 runtime gate:**
    - Implement a standalone prototype of `lfpm.py` (`scipy.sparse` CSR/CSC + `bicgstab`/`spilu`, plus optional warm-start/Rust benchmark if needed).
@@ -333,7 +331,7 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 | Von Kármán $\kappa$, buoyancy $N$ | $0.4$, $0.01\text{ s}^{-1}$ | Standard PBL & stratified flow [[Marshall & Plumb, 2008]](#ref-marshallplumb2008) | Fixed physical constants |
 | Roughness $z_0$ (ocean / lowland / forest-mountain) | $2\times 10^{-4} / 0.03 / 0.6\text{ m}$ | Literature aerodynamic roughness [[Marshall & Plumb, 2008]](#ref-marshallplumb2008) | Sensitivity $\pm 50\%$ over land in G1 |
 | Bulk moisture transfer $C_E$ | $1.3\times 10^{-3}$ | Ocean latent-heat bulk formula [[EUMETSAT SAF CM, 2011]](#ref-eumetsat2011) | Sensitivity $[1.0, 1.8]\times 10^{-3}$ in G3 |
-| PBL depth $\delta_{\text{PBL}}$, thermal-low $\gamma_P$, smoothing $L_P$ | $1000\text{ m}$, $70\text{ Pa/K}$, $1000\text{ km}$ | Design choice / synoptic scale | Calibrate against ERA5 wind & monsoons in G1 |
+| PBL depth $\delta_{\text{PBL}}$, thermal-low $\gamma_P$, smoothing $L_P$ | $1000\text{ m}$, $70\text{ Pa/K}$, $1000\text{ km}$ | Design choice / synoptic scale | Sensitivity and candidate selection against the matched vector, scalar and hemisphere checks in G1 |
 | Seasonal inertia $\alpha_{\text{land,seas}}, \alpha_{\text{ocean,seas}}$, $\eta_{\text{ITCZ}}$ | $0.70, 0.15, 0.50$ | Design choice | Sensitivity in G1 & G3 monsoon checks |
 | Orographic wake $\kappa_{\text{wake}}$ | $0.15$ | Design choice | Sensitivity $[0.05, 0.30]$ in G1 |
 | Condensation & fallout times $\tau_c, \tau_f$ | $1500\text{ s}, 1500\text{ s}$ | [[Smith & Barstad, 2004]](#ref-smithbarstad2004); [[Hergarten & Robl, 2022]](#ref-hergartenrobl2022) ($1000\text{--}2000\text{ s}$) | Sweep $[1000, 2500]\text{ s}$ in G2/G3 |
@@ -356,20 +354,19 @@ The implementation is structured into **five self-contained, sequential sub-issu
 1. **Add constants in `backend/app/hydroclimate/climate.py`:**
    - `OMEGA_RAD_S = 7.2921e-5`, `AIR_DENSITY_KG_M3 = 1.2`, `VON_KARMAN = 0.4`, `SEA_LEVEL_PRESSURE_PA = 101325.0`, `PBL_DEPTH_M = 1000.0`, `MIN_PBL_DRAG_PER_S = 2.0e-5`, `BRUNT_VAISALA_PER_S = 0.01`, `OROGRAPHIC_WAKE_STAGNATION = 0.15`.
    - Roughness lengths: `ROUGHNESS_OCEAN_M = 2.0e-4`, `ROUGHNESS_LAND_FLAT_M = 0.03`, `ROUGHNESS_LAND_RUGGED_M = 0.6` (with helper `compute_surface_roughness_z0` *(new)* interpolating with elevation/slope or lagged forest biome).
-   - Seasonal/pressure constants: `SEASONAL_DECLINATION_WEIGHTS` for 4 cardinal points, `ITCZ_SHIFT_GAIN`, `THERMAL_PRESSURE_PA_PER_K`, `THERMAL_PRESSURE_SMOOTH_KM`, `LAND_SEASONAL_INERTIA`, `OCEAN_SEASONAL_INERTIA`, plus G1-calibrated pressure-belt parameters.
+   - Seasonal/pressure constants: `SEASONAL_DECLINATION_WEIGHTS` for 4 cardinal points, `ITCZ_SHIFT_GAIN`, `THERMAL_PRESSURE_PA_PER_K`, `THERMAL_PRESSURE_SMOOTH_KM`, `LAND_SEASONAL_INERTIA`, `OCEAN_SEASONAL_INERTIA`, plus temperature-potential and eddy-variability parameters selected by G1.
 
 2. **Implement step-by-step functions in `climate.py`:**
    - `compute_insolation_seasonal(lat_deg: np.ndarray, declination_rad: float, solar_multiplier: float = 1.0) -> np.ndarray` *(new)*: Returns daily-mean TOA insolation `(H,)` in $\text{W/m}^2$ using exact sunset hour angle $h_0 = \arccos(\text{clip}(-\tan\phi\tan\delta, -1, 1))$.
    - `compute_seasonal_surface_temperature(lat_deg, land_annual_c, ocean_annual_c, elevation_m, is_ocean, declination_rad, axial_tilt_deg, solar_multiplier) -> tuple[np.ndarray, np.ndarray]` *(new)*: Computes seasonal `(land_temp_c, ocean_temp_c)` of shape `(H, W)` using the insolation anomaly relative to annual-mean `compute_insolation_w_m2`, applying land vs ocean inertia weights and clamping ocean $\ge -2.0^\circ\text{C}$.
    - `compute_surface_pressure_target(lat_deg, elevation_m, land_temp_c, ocean_temp_c, is_ocean, declination_rad) -> np.ndarray` *(new)*:
-     1. Compute zonal belt profile $P_{\text{zonal}}(\phi, \delta)$ in Pa of shape `(H, 1)`.
-     2. Compute sea-level-equivalent temperature $T_{\text{sl}} = \text{where}(is\_ocean, ocean\_temp\_c, land\_temp\_c + \Gamma \max(elevation\_m, 0))$.
-     3. Smooth $T_{\text{sl}}$ horizontally over synoptic length scale `THERMAL_PRESSURE_SMOOTH_KM` (periodic in longitude, zero-flux at poles, resolution-scaled pass count or spherical Gaussian kernel).
-     4. Return $P_s = P_{\text{zonal}} - \gamma_P (T_{\text{sl,smooth}} - \overline{T}_{\text{sl,smooth}}(\phi))$ in Pa, `(H, W)`.
+     1. Compute and smooth seasonal column temperature and land–sea thermal anomalies on the sphere.
+     2. Construct the sea-level pressure potential in Pa using the vertical reference and boundary conditions validated in G1; retain finite gradients at poles and periodic longitude.
+   - `compute_effective_scalar_wind` *(new)*: Estimate bounded eddy variance from the seasonal thermal gradient, map the resulting RMS speed to mean scalar speed, and return that field separately from the mean wind vector. Calibrate and validate the mapping in G1.
    - `compute_geostrophic_ekman_wind(pressure_pa, lat_deg, z0_m) -> tuple[np.ndarray, np.ndarray]` *(new)*:
      1. Compute metric pressure gradients $\partial P_s / \partial x$ and $\partial P_s / \partial y$ in $\text{Pa/m}$ using periodic longitude differences and clamped/polar-safe latitude differences (at polar rows $0$ and $H-1$, evaluate gradient without dividing by $\cos(\pm 90^\circ) = 0$ by extrapolating or using cross-polar vector differences).
      2. Compute $f = 2\Omega\sin\phi$ and $C_d = (\kappa / \ln(10 / z_0))^2$.
-     3. Initialize speed $U = 7.0\text{ m/s}$; iterate 3 times: $r = C_d U / \delta_{\text{PBL}} + r_{\min}$, evaluate $u_s, v_s$ from the closed-form Guldberg-Mohn formula, update $U = \sqrt{u_s^2 + v_s^2}$.
+     3. Initialize speed $U = 7.0\text{ m/s}$; iterate to the G1-validated residual tolerance: $r = C_d U / \delta_{\text{PBL}} + r_{\min}$, evaluate $u_s, v_s$ from the closed-form Guldberg-Mohn formula, update $U = \sqrt{u_s^2 + v_s^2}$.
      4. Return `(u_s, v_s)` in m/s, shape `(H, W)`.
    - `apply_orographic_blocking(u_s, v_s, elevation_m, lat_deg) -> tuple[np.ndarray, np.ndarray, np.ndarray]` *(new)*:
      1. Compute regional baseline `elev_base` via fixed physical-km smoothing (`~500 km`) and barrier height $h_m = \max(elevation\_m - elev\_base, 0)$.
@@ -386,7 +383,7 @@ The implementation is structured into **five self-contained, sequential sub-issu
 
 1. **Public data structures in `backend/app/hydroclimate/lfpm.py` *(new)*:**
    - `@dataclass class LFPMParams`: `tau_c_s: float`, `tau_f_s: float`, `beta_0: float`, `beta_scale_height_m: float`, `beta_min: float`, `dispersion_length_m: float`, `eddy_diffusivity_bg_m2_s: float`, `mixing_depth_m: float`, `bulk_transfer_coeff: float`, `gustiness_m_s: float`, `advection_multiplier: float`, `convection_beta_gain: float`, `rtol: float = 1e-10`, `max_picard_iters: int = 4`.
-   - `@dataclass class LFPMInputs`: `lat_deg: np.ndarray` `(H,)`, `wind_u: np.ndarray` `(H, W)`, `wind_v: np.ndarray` `(H, W)`, `elevation_m: np.ndarray` `(H, W)`, `is_ocean: np.ndarray` `(H, W)`, `water_temp_c: np.ndarray` `(H, W)`, `water_area_frac: np.ndarray` `(H, W)`, `surface_pressure_pa: np.ndarray` `(H, W)`, `biome_recycling_eps: np.ndarray` `(H, W)` (strictly in `[0, 0.35]`).
+   - `@dataclass class LFPMInputs`: `lat_deg: np.ndarray` `(H,)`, `wind_u: np.ndarray` `(H, W)`, `wind_v: np.ndarray` `(H, W)`, `effective_scalar_wind: np.ndarray` `(H, W)` in m/s, `elevation_m: np.ndarray` `(H, W)`, `is_ocean: np.ndarray` `(H, W)`, `water_temp_c: np.ndarray` `(H, W)`, `water_area_frac: np.ndarray` `(H, W)`, `surface_pressure_pa: np.ndarray` `(H, W)`, `biome_recycling_eps: np.ndarray` `(H, W)` (strictly in `[0, 0.35]`).
    - `@dataclass class LFPMResult`: `vapor_kg_m2: np.ndarray` `(H, W)`, `cloud_kg_m2: np.ndarray` `(H, W)`, `precip_kg_m2_s: np.ndarray` `(H, W)`, `eff_precip_kg_m2_s: np.ndarray` `(H, W)`, `evap_kg_m2_s: np.ndarray` `(H, W)`, `transp_kg_m2_s: np.ndarray` `(H, W)`, `relative_residual: float`, `iterations: int`.
 
 2. **Exact spherical geometry helpers:**
@@ -410,7 +407,7 @@ The implementation is structured into **five self-contained, sequential sub-issu
    - RHS vector $\mathbf{S}$: $S_{2m} = A_m k_{\text{evap},m} W_{\text{sat},m} \cdot \text{active}_m$, $S_{2m+1} = 0$.
 
 4. **Solve & Picard active-set loop:**
-   - Compute $W_{\text{sat}} = \rho_0 H_{\text{mix}} q_{\text{sat}}(T_{\text{water}}, P_s)$ and $k_{\text{evap}} = f_{\text{water}} C_E \max(|\mathbf{u}_s|, u_{\text{gust}}) / H_{\text{mix}}$.
+   - Compute $W_{\text{sat}} = \rho_0 H_{\text{mix}} q_{\text{sat}}(T_{\text{water}}, P_s)$ and $k_{\text{evap}} = f_{\text{water}} C_E \max(U_{\mathrm{eff}}, u_{\text{gust}}) / H_{\text{mix}}$.
    - Initialize `active = water_area_frac > 0`.
    - For up to `max_picard_iters` (typically 2–3):
      - Build $\mathbf{M}_{\text{csc}}$ and $\mathbf{S}$, precondition with `scipy.sparse.linalg.spilu(M_csc, drop_tol=1e-4, fill_factor=10)` (falling back to Jacobi/diagonal preconditioner if `spilu` hits a singular pivot on an edge case), and solve with `scipy.sparse.linalg.bicgstab(M_csc, S, M=precond, rtol=params.rtol, x0=prev_x)`.
@@ -471,14 +468,17 @@ The implementation is structured into **five self-contained, sequential sub-issu
 
 1. **Steady seasonal snapshot equilibrium:** The model assumes atmospheric wind and column moisture reach steady state within each of four representative astronomical seasons. It omits day-to-day synoptic baroclinic storm tracks, tropical cyclones, and inter-annual variability (ENSO); transient lateral moisture mixing by eddies is parameterized through $D = |\mathbf{v}| L_d + D_{\text{bg}}$.
 2. **Single-layer moisture transport velocity:** Moisture is advected by $\mathbf{v} = c_{\text{adv}} \mathbf{u}_s^{(k)}$ derived from the 10 m Geostrophic-Ekman boundary-layer wind rather than a vertically resolved 850–500 hPa wind profile. Vertical wind shear (thermal wind) can decouple upper-level vapor transport from surface friction; $c_{\text{adv}}$ is retained as a sensitivity knob ($0.7\text{--}1.3$) in Gate G3.
-3. **Prescribed planetary pressure belts vs radiative-convective GCM:** Sea-level pressure belts $P_{\text{zonal}}(\phi, \delta_k)$ are parameterized from Earth's three-cell structure shifted by solar declination, modulated by simulated land-sea thermal contrast $\Delta P_{\text{thermal}}$. While land-sea thermal lows and monsoons emerge from the world's geography and `axial_tilt_deg`, dramatic planetary regimes (e.g., tidally locked planets or extreme super-rotators) are outside scope.
+3. **Temperature-based pressure potential:** Column temperature and land–sea contrast are proxies for circulation dynamics; their vertical reference and boundary conditions require G1 validation. Dramatic planetary regimes (e.g., tidally locked planets or extreme super-rotators) are outside scope.
 4. **Thermodynamic equilibrium $\beta(H, T)$:** Modeling condensation equilibrium as $\beta_0 \exp(-H/H_0)$ (plus optional temperature modulation) is an empirical linearization of Clausius-Clapeyron thermodynamics [[Hergarten & Robl, 2022]](#ref-hergartenrobl2022). Its behavior at very cold polar temperatures ($< -20^\circ\text{C}$) requires explicit Gate G2/G3 testing so polar interiors receive realistic $20\text{--}80\text{ mm/yr}$ snowfall without excessive coastal trapping.
 5. **Lagged vegetation recycling:** Using one-step-lagged `world.climate_cache` to evaluate $\epsilon_{\text{biome}}$ introduces at most a one-step lag after rapid climate shifts (acceptable over tectonic steps, validated at two step lengths in Gate G4).
+
+6. **Sub-seasonal wind variability:** The eddy variance closure and its mapping to mean scalar speed are approximations. Seasonal mean wind omits transient wind–moisture covariance, and surface stress can require a different moment. G1 measures these limitations against ERA5 before selecting a closure.
 
 ## Acceptance criteria
 
 - [x] **G0 passed:** Surface evaporation/transpiration ownership audited across `climate.py`, `hydrology.py`, `lakes.py`, and RFC 0016 with the single-owner Phase 3 seam recorded; `origin/main` static diagnostic and saved-CFD climate times recorded at densities 1 and 4. Existing humidity proxies remain unbalanced until Phase 3 integration.
-- [ ] **G1 passed:** Standalone 4-season Geostrophic-Ekman solver matches ERA5 open-ocean band speeds within $\pm 25\%$, lowers lowland land speeds via $z_0$ into Earth-like $2.5\text{--}5.0\text{ m/s}$, exhibits smooth equatorial convergence and monsoon reversals, and partitions mountain flow by Froude number.
+- [ ] **G1 passed:** Tracks 1 and 2 meet the $\pm25\%$ matched ERA5 ocean-band magnitude and scalar-speed targets in each available hemisphere; Track 3 documents matched sampling and masks. Pressure, drag residuals, land slowing, equatorial continuity, monsoon reversal, ridge partitioning and wind runtime pass the checks above; eddy moisture and stress limitations are quantified or recorded for G2/G3.
+
 - [ ] **G2 passed:** Standalone 2D spherical LFPM prototype demonstrates global conservation residual $< 10^{-14}$, strict nonnegativity ($W_v, W_c \ge 0$), analytic twin-scale ridge rain shadows and wake healing, density-1 vs density-4 global rainfall convergence within $5\%$ (and land/ocean share within 3 percentage points), and density-4 (`360×720`) 4-season solve + wind runtime within the $1.5\times$ G0 diagnostic budget (selecting Python `scipy` or compiled Rust kernel).
 - [ ] **G3 passed (on $\ge 5$ fresh unexposed held-out worlds at densities 1 and 4):**
   - [ ] Windward slope wetter than leeward slope in $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$.
@@ -491,11 +491,22 @@ The implementation is structured into **five self-contained, sequential sub-issu
 
 ## Falsification criteria
 
-- **Wind circulation falsified (G1):** If the 4-season Geostrophic-Ekman pressure-belt + thermal-anomaly formulation cannot simultaneously reproduce ERA5-scale ocean wind speeds, realistic overland slowing, and seasonal monsoon reversals without tuning unstable regional overrides, reject the pressure parameterization and evaluate a two-layer linear baroclinic model before continuing to G2.
+- **Wind circulation falsified (G1):** If the temperature-potential and eddy-variability formulation cannot meet the matched vector and scalar wind criteria together with land slowing and monsoon reversal without unstable regional overrides, reject that formulation and evaluate the two-layer baroclinic alternative before G2.
+
 - **LFPM rain-shadow / interior premise falsified (G2/G3):** If the 2D spherical LFPM—under literature-bounded $(\tau_c, \tau_f, L_d)$ and calibrated $(\beta_0, H_0, H_{\text{mix}})$—cannot simultaneously achieve $\ge 75\%$ windward-wetter transects ($> +150\text{ mm/yr}$ contrast), interior aridification ($\le 0.45\times$ coast), and cold-land snowfall ($20\text{--}80\text{ mm/yr}$), the hypothesis that a single-layer steady 2D LFPM suffices is falsified; revise to vertically stratified moisture or withdraw.
 - **Mass-conservation or positivity falsified (G2):** If the spherical finite-volume discretization cannot maintain $W_v, W_c \ge 0$ and close $\sum A_i E_{\text{surf},i} = \sum A_i P_{\text{eff},i}$ to $< 10^{-10}$ across arbitrary synthetic worlds (including calm cells and polar caps), halt implementation and revise the numerical stencil before touching production code.
 - **Performance budget falsified (G2/G3):** If even a compiled Rust sparse BiCGSTAB+ILU(0) solver or 2-level coarse warm-start exceeds $1.5\times$ baseline climate runtime at density 4 across 4 seasonal solves, fall back to solving LFPM at density 2 with conservative area-preserving downscaling (or 2-season solstice blend) only with explicit owner approval, or reject Option A.
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
+
+## Revision note
+
+### 2026-11-29 — G1 benchmark mismatch ([revision PR #1077](https://github.com/adubey/mantle-bloom/pull/1077))
+
+The earlier G1 criterion compared the four-season solver's mean scalar snapshot speed against ERA5's hourly climatological mean scalar speed, required an all-ocean model band to match both Earth hemispheres, and used one ocean-speed criterion despite the different uses of wind in the RFC. The baseline passed 2/9 bands; the other synthetic wind checks passed ([G1 report](https://github.com/adubey/mantle-bloom/blob/codex/issue-1074-seasonal-wind-validation/analysis/issue1074/README.md), [#1074](https://github.com/adubey/mantle-bloom/issues/1074), [#1075](https://github.com/adubey/mantle-bloom/pull/1075)). The discussion in [#1076](https://github.com/adubey/mantle-bloom/issues/1076) identified temporal-statistic and sampling concerns and proposed vector, scalar and geography checks. Review of the diagnostic code confirms that it averages four seasonal scalar speeds, rather than comparing a seasonal mean-vector magnitude with hourly scalar speed; the specific magnitude and directional-persistence estimates in the discussion are not reproduced by the checked-in baseline report and remain unverified.
+
+**Criterion change:** Old: all-ocean, four-season mean scalar band speeds within $\pm 25\%$ of both available ERA5 hemisphere scalar means. New: compare seasonal vector components/magnitudes and mean scalar speeds to matching ERA5 quantities with documented temporal sampling and Earth ocean masks, separate hemispheres, and retain the $\pm 25\%$ threshold only for statistics matched in definition and sampling. Validate any scalar-variability or eddy closure against the ERA5 statistic it represents. Report the symmetric all-ocean diagnostic separately. This change follows from the baseline's non-matching temporal sampling and model/reference geography; the gate must first determine whether those differences explain the mismatch before rejecting its pressure formulation.
+
+See the [impact table in PR #1077](https://github.com/adubey/mantle-bloom/pull/1077#impact) for effects on G1, #1074/#1075 and blocked G2–G4 work. The RFC remains Accepted; this revision also proposes a temperature-potential pressure model and an eddy-variance scalar-speed closure. G3 held-out worlds remain fresh and unexposed; the winds-only G1 diagnostic uses no world seeds.
 
 ## References
 
