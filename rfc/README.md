@@ -31,6 +31,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0019](0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Accepted (2026-11-18: G3 formally failed after three tuning rounds; owner exception allows RFC continuation with the inland-rain mismatch recorded as a modeling simplification; prior held-out failures and diagnosis in [#898](https://github.com/adubey/mantle-bloom/issues/898)) |
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
 | [0021](0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Accepted, paused: requires revision (owner, 2026-11-22; see [#995](https://github.com/adubey/mantle-bloom/issues/995) and [#998](https://github.com/adubey/mantle-bloom/issues/998)) |
+| [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Draft (supersedes RFC 0019) |
 
 RFCs 0001–0007 come from one investigation: a 19.2 Gyr run (seed 456862899) that lost
 almost all of its continental crust and all of its cratons. The run is used as a stress
@@ -98,6 +99,14 @@ sunk-slab drag on all tangential motion, slab pull from an age-independent colum
 subduction gate), then calibrates those forces, RFC 0008's brake and RFC 0018's rift knobs together. It
 depends on RFC 0018's rift-line method (#950) and moves its calibration. Tracking issue:
 [#957](https://github.com/adubey/mantle-bloom/issues/957).
+
+RFC 0022 proposes a unified 4-season Geostrophic-Ekman surface wind solver coupled to a two-component
+2D spherical finite-volume Linear Feedback Precipitation Model (LFPM), retiring `atmosphere_cfd.py`
+from active runtime and superseding [RFC 0019](0019-conservative-atmospheric-moisture.md) after its
+G3 failure ([#898](https://github.com/adubey/mantle-bloom/issues/898),
+[#1048](https://github.com/adubey/mantle-bloom/issues/1048),
+[#1054](https://github.com/adubey/mantle-bloom/issues/1054)). RFC 0019 remains in place until
+withdrawn upon owner acceptance or completion of RFC 0022.
 
 ## Writing and reviewing
 
