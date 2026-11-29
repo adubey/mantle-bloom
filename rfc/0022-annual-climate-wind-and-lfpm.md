@@ -507,7 +507,7 @@ The implementation is structured into **five self-contained, sequential sub-issu
 
 ## Revision note
 
-### 2026-11-29 — G1 benchmark mismatch ([revision PR](PULL_REQUEST_LINK))
+### 2026-11-29 — G1 benchmark mismatch ([revision PR #1077](https://github.com/adubey/mantle-bloom/pull/1077))
 
 The earlier G1 criterion compared the four-season solver's mean scalar snapshot speed against ERA5's hourly climatological mean scalar speed, required an all-ocean model band to match both Earth hemispheres, and used one ocean-speed criterion despite the different uses of wind in the RFC. The baseline passed 2/9 bands; the other synthetic wind checks passed ([G1 report](https://github.com/adubey/mantle-bloom/blob/codex/issue-1074-seasonal-wind-validation/analysis/issue1074/README.md), [#1074](https://github.com/adubey/mantle-bloom/issues/1074), [#1075](https://github.com/adubey/mantle-bloom/pull/1075)). The discussion in [#1076](https://github.com/adubey/mantle-bloom/issues/1076) identified temporal-statistic and sampling concerns and proposed vector, scalar and geography checks. Review of the diagnostic code confirms that it averages four seasonal scalar speeds, rather than comparing a seasonal mean-vector magnitude with hourly scalar speed; the specific magnitude and directional-persistence estimates in the discussion are not reproduced by the checked-in baseline report and remain unverified.
 
