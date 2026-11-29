@@ -20,7 +20,11 @@
   `hydroclimate/_climate_rust.py` for zonal humidity, coastal smoothing, offset sampling,
   moisture divergence and periodic field smoothing, and via `_render_rust.py` for
   `combined`, `biome`, `elevation`, and `globe`
-  rendering on a dedicated bounded `rayon` pool), Pillow
+  rendering on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
+  streamline growth, occupancy stamping and water-mask checks, and via
+  `hydroclimate/atmosphere_cfd.py`, `fluid_dynamics.py` and
+  `fluid_dynamics_healpix.py` for atmospheric stepping and grid stencils, and
+  `healpix_grid.py` for nested pixel lookup), Pillow
   (fallback and debug map rendering, see `render_image.py`), pytest.
 - **Frontend:** React + TypeScript via Vite, plain HTML `<canvas>` — no mapping/charting
   library: data-backed raster maps decode a PNG the backend already rendered and draw it

@@ -64,6 +64,7 @@ them in constant time.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 
 import numpy as np
 from numba import njit
@@ -71,6 +72,16 @@ from scipy import interpolate, ndimage
 from scipy.spatial import cKDTree
 
 from .hydroclimate import climate
+
+try:
+    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
+        _rust_flow = None
+    else:
+        import mantle_bloom_rust as _rust_flow
+        if not all(hasattr(_rust_flow, name) for name in ("trace_flow_rs", "stamp_flow_distance_rs", "off_water_count_rs", "lookup_flow_distance_rs")):
+            _rust_flow = None
+except ImportError:
+    _rust_flow = None
 
 
 @dataclass(frozen=True)
@@ -162,25 +173,28 @@ def trace_flow_arrows(u: np.ndarray, v: np.ndarray, valid: np.ndarray, params: F
     max_length = np.radians(params.max_length_deg)
     turn_limits = np.radians([params.max_turn_deg, params.max_total_turn_deg])
 
+    trace = _rust_flow.trace_flow_rs if _rust_flow is not None else _trace
+    stamp = _rust_flow.stamp_flow_distance_rs if _rust_flow is not None else _stamp_distance
+    lookup = _rust_flow.lookup_flow_distance_rs if _rust_flow is not None else _lookup_distance
     arrows: list[FlowArrow] = []
     for seed in _seed_candidates(speed, coherence, valid, impact, min_speed, params):
-        if _lookup_distance(distance, seed) < np.radians(params.separation_deg):
+        if lookup(distance, seed) < np.radians(params.separation_deg):
             continue
         fwd, fwd_coast = np.empty((max_points, 3)), np.empty(max_points)
         bwd, bwd_coast = np.empty((max_points, 3)), np.empty(max_points)
-        n_fwd, length, net, total = _trace(seed, 1.0, fields, distance, steps, max_length, turn_limits, limits, speed_floors, fwd, fwd_coast)
+        n_fwd, length, net, total = trace(seed, 1.0, fields, distance, steps, max_length, turn_limits, limits, speed_floors, fwd, fwd_coast)
         # The backward half gets what the forward half left of each budget. That is exact for
         # a bend that carries on through the seed. An S-bend's two halves turn opposite ways
         # and would partly cancel, but each is charged in full: conservative, so it can end
         # an S-bend early but never exceeds a limit.
-        n_bwd, length_b, _, _ = _trace(
+        n_bwd, length_b, _, _ = trace(
             seed, -1.0, fields, distance, steps, max_length - length, turn_limits - np.array([net, total]), limits, speed_floors, bwd, bwd_coast,
         )
         if np.degrees(length + length_b) < params.min_length_deg:
             continue
         path = np.concatenate([bwd[:n_bwd][::-1], fwd[1:n_fwd]])
         path_coast = np.concatenate([bwd_coast[:n_bwd][::-1], fwd_coast[1:n_fwd]])
-        _stamp_distance(distance, path, np.radians(params.separation_deg))
+        stamp(distance, path, np.radians(params.separation_deg))
         curve = _spline_off_land(path, path_coast, fields[2], params)
         arrows.append(FlowArrow(points_xyz=curve, mean_speed=float(np.mean(_sample_speed(speed, path)))))
     return arrows
@@ -304,9 +318,10 @@ def _spline_off_land(path: np.ndarray, path_coast: np.ndarray, mask: np.ndarray,
     traced path itself is returned, thinned to about `_SAMPLE_DEG` of arc between points: it
     is on water by construction, but not smoothed."""
     spacing, coast_spacing = params.control_spacing_deg, params.coast_control_spacing_deg
+    count = _rust_flow.off_water_count_rs if _rust_flow is not None else _off_water_count
     while True:
         curve = _smooth_spline(path[_control_indices(path, path_coast, spacing, coast_spacing)])
-        if _off_water_count(mask, curve) == 0:
+        if count(mask, curve) == 0:
             return curve
         if max(spacing, coast_spacing) <= params.min_control_spacing_deg:
             return _thin_path(path)

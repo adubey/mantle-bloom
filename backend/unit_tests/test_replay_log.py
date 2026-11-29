@@ -417,3 +417,11 @@ def test_fingerprint_of_a_set_of_objects_survives_a_save_and_load(world):
     vars(world)["token_set"] = frozenset({(1, 2), (3, 4), "five"})
     reloaded = persistence.load_world_bytes(persistence.save_exact_bytes(world))
     assert replay_log.fingerprint(reloaded)["token_set"] == replay_log.fingerprint(world)["token_set"]
+
+
+def test_replay_refuses_different_recorded_cfd_backend(monkeypatch):
+    world = object()
+    monkeypatch.setattr(replay_log, "load_record", lambda _: (world, {"cfd_backend": "rust"}))
+    monkeypatch.setattr(replay_log, "_cfd_backend", lambda _: "numba")
+    with pytest.raises(ValueError, match="requires CFD backend 'rust'.*'numba'"):
+        replay_log.replay("unused")

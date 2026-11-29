@@ -510,6 +510,33 @@ def _atmosphere_substep_loop_kernel(  # noqa: C901
     return u, v, eta, temperature_c
 
 
+def _atmosphere_backend(state: AtmosphereCFDState) -> str:
+    """Backend selected for this state, also recorded for exact replay (#1043)."""
+    fields = (state.u, state.v, state.eta, state.temperature_c)
+    if (fdh._rust_cfd is not None and hasattr(fdh._rust_cfd, "AtmosphereContext")
+            and all(a.dtype == np.float32 for a in fields) and fdh._native_stencil_grid(state.grid)):
+        return "rust"
+    return "numba"
+
+
+def _rust_atmosphere_context(grid, equilibrium, target_u, target_v, drag, normals, coriolis, dt_s, block_size):
+    """Snapshot invariant forcing and grid once per step, shared across chunks (#1043)."""
+    normal_x, normal_y, tangent_x, tangent_y, ramp = normals
+    forcing = np.ascontiguousarray(np.stack((equilibrium, target_u, target_v, drag, normal_x, normal_y, tangent_x, tangent_y, ramp, coriolis)), dtype=np.float64)
+    geometry = np.ascontiguousarray(np.stack((grid.world_xyz, grid.east, grid.north)), dtype=np.float64)
+    constants = np.asarray((
+        fdh.PLANET_RADIUS_M, dt_s, REDUCED_GRAVITY_M_S2, EFFECTIVE_TROPOSPHERE_DEPTH_M,
+        ETA_TEMPERATURE_COUPLING_M_PER_C, ETA_THERMAL_RELAXATION_PER_S, VISCOSITY_M2_S,
+        MOUNTAIN_DEFLECTION_RATE_PER_S, WIND_FORCING_RELAXATION_PER_S,
+        TEMPERATURE_DIFFUSIVITY_M2_S, RADIATIVE_RELAXATION_PER_S,
+    ), dtype=np.float64)
+    return fdh._rust_cfd.AtmosphereContext(
+        forcing, np.ascontiguousarray(grid.neighbours, dtype=np.int64), np.ascontiguousarray(grid.neighbour_valid),
+        np.ascontiguousarray(grid.neighbour_dx_m), np.ascontiguousarray(grid.neighbour_dy_m),
+        np.ascontiguousarray(grid.gradient_inv), geometry, constants, grid.nside, grid.order, block_size,
+    )
+
+
 @trace.traced("Solving wind and ocean currents", trace.HYDRO, user=True)
 def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: float) -> None:
     del world
@@ -537,11 +564,17 @@ def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: floa
     # without altering the fast/slow subcycling sequence.
     blocks_per_chunk = max(1, 64 // fast_substeps_per_block)
     chunk_limit = blocks_per_chunk * fast_substeps_per_block
+    rust_context = None
+    if _atmosphere_backend(state) == "rust":
+        rust_context = _rust_atmosphere_context(
+            grid, state.equilibrium_temperature_c, u_target, v_target, orographic_drag_f32,
+            (normal_x, normal_y, tangent_x, tangent_y, ramp), f, dt_s, fast_substeps_per_block,
+        )
     remaining = n_substeps
     while remaining > 0:
         trace.check_cancelled()
         batch = min(remaining, chunk_limit)
-        u, v, eta, temperature_c = _atmosphere_substep_loop_kernel(
+        args = (
             u,
             v,
             eta,
@@ -580,6 +613,10 @@ def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: floa
             TEMPERATURE_DIFFUSIVITY_M2_S,
             RADIATIVE_RELAXATION_PER_S,
         )
+        if rust_context is not None:
+            u, v, eta, temperature_c = rust_context.step(u, v, eta, temperature_c, batch)
+        else:
+            u, v, eta, temperature_c = _atmosphere_substep_loop_kernel(*args)
         remaining -= batch
     state.u, state.v, state.eta = u, v, eta
     state.temperature_c = temperature_c

@@ -19,6 +19,14 @@ import astropy.units as u
 import numpy as np
 from astropy_healpix import HEALPix
 from numba import njit, prange
+import os
+
+try:
+    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
+        raise ImportError
+    import mantle_bloom_rust as _rust_healpix
+except ImportError:
+    _rust_healpix = None
 
 from .elevation_lines import PLANET_RADIUS_KM
 
@@ -44,10 +52,10 @@ def ang2pix_nest_scalar(nside: int, order: int, lon_rad: float, lat_rad: float) 
     was `semi_lagrangian_advect`'s single costliest call (profiling showed ~700us/call going
     through astropy's own Quantity-wrapped, single-threaded path). A scalar function (not
     array-in/array-out) so `fluid_dynamics_healpix._semi_lagrangian_advect_kernel` can inline
-    it directly inside its own per-pixel loop -- fusing offset/normalize/lon-lat/pixel-lookup
+    it directly inside its fallback per-pixel loop -- fusing offset/normalize/lon-lat/pixel-lookup
     into one pass instead of allocating separate (npix,)/(npix, 3) intermediates and making a
     second jitted call for this step alone (`_ang2pix_nested_kernel` below still wraps this
-    as a plain array lookup for `HealpixGrid.ang2pix`'s other caller, `resample_to_equirect`)."""
+    as a fallback array lookup for `HealpixGrid.ang2pix`, which prefers Rust when available)."""
     two_pi = 2.0 * np.pi
     half_pi = np.pi / 2.0
     z = np.sin(lat_rad)
@@ -139,6 +147,8 @@ class HealpixGrid:
     def ang2pix(self, lon_rad: np.ndarray, lat_rad: np.ndarray) -> np.ndarray:
         lon_rad = np.ascontiguousarray(lon_rad, dtype=np.float64)
         lat_rad = np.ascontiguousarray(lat_rad, dtype=np.float64)
+        if _rust_healpix is not None and hasattr(_rust_healpix, "healpix_ang2pix_rs") and np.isfinite(lon_rad).all() and np.isfinite(lat_rad).all():
+            return _rust_healpix.healpix_ang2pix_rs(self.nside, self.order, lon_rad, lat_rad)
         return _ang2pix_nested_kernel(self.nside, self.order, lon_rad, lat_rad)
 
 
