@@ -6,6 +6,35 @@
 2. **Sequencing confirmation:** On the mature world, non-march step time is **10.68 s / 20.43 s (52.3%)**. Within non-march, `Updating faults` is 2.36 s/step (11.6%), `hydrology.py` routing (`Ordering the flow network` + `Routing flow downstream`) is ~1.69 s/step, `lakes.py` + `hydrology.lake_components` is ~0.79 s/step (2.366 s across 3 steps in cProfile), and `climate.py` is 0.44 s/step. Keeping the #1046 order (`lakes` → `hydrology` routing → `climate` → shared 3D spatial index → `faults`) remains sound because `faults.py` depends on the shared spatial index (step 5) while `lakes` and `hydrology` are self-contained array/graph ports.
 3. **Step 2 (`lakes.rs` + `_lakes_rust.py`):** Ported `lake_components_rs`, `catchment_roots_rs`, `lake_hierarchy_events_rs`, and `_integrate_body_volume`'s multi-member Newton/bisection loop (`integrate_body_volume_rs`, triggered because `_integrate_body_volume` was **21.8%** of mature lake time in `cProfile`, above the 15% threshold). Kernels take `neighbor_idx` directly rather than `MarchGraph` because lake callers do not hold a `MarchGraph`. `_settle_prognostic_slice` (`0.017 s` own time over 3 steps) and Python `Lake`/accounting orchestration (`~0.21 s/step`) remain in Python and are deferred.
 
+## Track C mature-world before and after
+
+The Track C acceptance metric is non-march time: mean step wall time minus the inclusive
+`Solving march ice` and `Re-solving march sea level` phases. The latter includes its nested
+connected-ocean solve. These measurements use the same 67.9 Myr save and checksum above,
+`--scenarios step --steps 3 --warmup 1 --wind-model diagnostic`, and `/usr/bin/time -l`.
+The two arms ran sequentially on the same 16 GB host with no other tracked heavy runs at
+the capacity checks. Neither used cProfile. Each value is one run's three-step mean;
+peak RSS is decimal MB. Raw selected values and individual step times are in
+[track-c-summary-profile.json](track-c-summary-profile.json).
+
+| Metric | Before Track C (`2c9ebffa`) | After step 6 (`f84fa47e`) | Change |
+|---|---:|---:|---:|
+| Total step | 15.475 s | 11.490 s | −3.985 s (−25.8%) |
+| Glacier march, including march sea-level solve | 8.506 s | 7.526 s | −0.980 s (−11.5%) |
+| **Non-march step** | **6.969 s** | **3.964 s** | **−3.005 s (−43.1%; 1.76×)** |
+| Fault updates | 1.431 s | 0.784 s | −0.648 s (−45.3%) |
+| Routing and flow-network ordering | 1.690 s | 0.262 s | −1.428 s (−84.5%) |
+| Climate | 0.372 s | 0.214 s | −0.157 s (−42.3%) |
+| Peak RSS | 947 MB | 1,041 MB | +94 MB (+9.9%) |
+
+This is a descriptive single-pair comparison, not a replicated estimate or an attribution
+of every change to Track C: the revisions also span other merged work, including glacier-march
+changes. Host load and simulation trajectory may affect the result. Phase rows are selected
+inclusive tracer timings, not a partition of non-march time. The original baseline table
+below used cProfile and overlapped other work; it should not be compared directly with this
+uninstrumented pair. The final fault transfer reduction-order fix is included in `f84fa47e`,
+but its mature replay parity has not been rerun (see Step 6).
+
 ## Commands
 
 ```bash
