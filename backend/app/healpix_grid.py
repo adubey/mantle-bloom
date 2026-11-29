@@ -19,6 +19,14 @@ import astropy.units as u
 import numpy as np
 from astropy_healpix import HEALPix
 from numba import njit, prange
+import os
+
+try:
+    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
+        raise ImportError
+    import mantle_bloom_rust as _rust_healpix
+except ImportError:
+    _rust_healpix = None
 
 from .elevation_lines import PLANET_RADIUS_KM
 
@@ -139,6 +147,8 @@ class HealpixGrid:
     def ang2pix(self, lon_rad: np.ndarray, lat_rad: np.ndarray) -> np.ndarray:
         lon_rad = np.ascontiguousarray(lon_rad, dtype=np.float64)
         lat_rad = np.ascontiguousarray(lat_rad, dtype=np.float64)
+        if _rust_healpix is not None and hasattr(_rust_healpix, "healpix_ang2pix_rs") and np.isfinite(lon_rad).all() and np.isfinite(lat_rad).all():
+            return _rust_healpix.healpix_ang2pix_rs(self.nside, self.order, lon_rad, lat_rad)
         return _ang2pix_nested_kernel(self.nside, self.order, lon_rad, lat_rad)
 
 

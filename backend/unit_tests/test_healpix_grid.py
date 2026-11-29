@@ -69,10 +69,8 @@ def test_semi_lagrangian_advect_zero_velocity_is_identity():
 
 
 def test_ang2pix_matches_astropy_reference_at_pixel_centers():
-    """`HealpixGrid.ang2pix` is now a hand-rolled Numba nested-scheme lookup (replacing
-    astropy_healpix's own, for speed -- see fluid_dynamics_healpix.py's module docstring on
-    why that call was worth taking on despite nested-scheme indexing's own reputation for
-    subtle bugs at base-pixel boundaries). Every pixel's own center must map back to its own
+    """`HealpixGrid.ang2pix` implements nested-scheme lookup. The lookup has subtle
+    base-pixel boundaries, so compare against astropy_healpix. Every pixel's own center must map back to its own
     index -- exercises every face, including the low-nside corner pixels with fewer than 8
     neighbours."""
     for nside in healpix_grid.NSIDE_CHOICES.values():
@@ -253,3 +251,69 @@ def test_build_node_pixel_index_query_matches_cktree_for_nodes_that_own_their_pi
     tree = cKDTree(xyz)
     _, tree_idx = tree.query(xyz[owns_own_pixel])
     assert np.array_equal(idx, tree_idx)
+
+
+def test_rust_cfd_gradient_matches_numba():
+    assert fdh._rust_cfd is not None and hasattr(fdh._rust_cfd, "cfd_gradient_rs")
+    grid = healpix_grid.build(4)
+    field = np.random.default_rng(1043).normal(size=grid.npix).astype(np.float32)
+    actual = fdh.gradient(field, grid)
+    expected = fdh._gradient_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
+    for got, want in zip(actual, expected, strict=True):
+        np.testing.assert_allclose(got, want, rtol=1e-6, atol=1e-12)
+
+
+def test_rust_healpix_advection_matches_numba():
+    assert fdh._rust_cfd is not None and hasattr(fdh._rust_cfd, "cfd_advect_rs")
+    grid = healpix_grid.build(16)
+    rng = np.random.default_rng(1043)
+    field, wind_u, wind_v = (rng.normal(size=grid.npix).astype(np.float32) for _ in range(3))
+    actual = fdh.semi_lagrangian_advect(field, wind_u, wind_v, 36000.0, grid)
+    expected = fdh._semi_lagrangian_advect_kernel(
+        field, wind_u, wind_v, 36000.0, grid.world_xyz, grid.east, grid.north,
+        fdh.PLANET_RADIUS_M, grid.nside, grid.order,
+    )
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_rust_healpix_stencils_match_numba():
+    assert fdh._rust_cfd is not None and hasattr(fdh._rust_cfd, "cfd_stencil_rs")
+    grid = healpix_grid.build(4)
+    rng = np.random.default_rng(1043)
+    a, b = (rng.normal(size=grid.npix).astype(np.float32) for _ in range(2))
+    stencil = (grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
+    np.testing.assert_allclose(fdh.laplacian(a, grid), fdh._laplacian_kernel(a, *stencil), rtol=2e-6, atol=1e-16)
+    np.testing.assert_allclose(fdh.divergence(a, b, grid), fdh._divergence_kernel(a, b, *stencil), rtol=2e-6, atol=1e-12)
+    np.testing.assert_allclose(fdh.grid_noise_filter(a, grid), fdh._grid_noise_filter_kernel(a, *stencil[:2], 0.05), rtol=1e-6, atol=1e-7)
+
+
+def test_rust_healpix_float64_kernels_match_numba():
+    assert fdh._rust_cfd is not None and hasattr(fdh._rust_cfd, "cfd_stencil_f64_rs")
+    grid = healpix_grid.build(4)
+    rng = np.random.default_rng(1044)
+    a, b = (rng.normal(size=grid.npix) for _ in range(2))
+    stencil = (grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
+    pairs = [
+        (fdh.laplacian(a, grid), fdh._laplacian_kernel(a, *stencil)),
+        (fdh.divergence(a, b, grid), fdh._divergence_kernel(a, b, *stencil)),
+        (fdh.grid_noise_filter(a, grid), fdh._grid_noise_filter_kernel(a, *stencil[:2], 0.05)),
+    ]
+    pairs.extend(zip(fdh.gradient(a, grid), fdh._gradient_kernel(a, *stencil), strict=True))
+    for actual, expected in pairs:
+        np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-16)
+    actual = fdh.semi_lagrangian_advect(a, a, b, 36000.0, grid)
+    expected = fdh._semi_lagrangian_advect_kernel(a, a, b, 36000.0, grid.world_xyz, grid.east, grid.north, fdh.PLANET_RADIUS_M, grid.nside, grid.order)
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_native_stencils_preserve_nonstandard_grid_precision(monkeypatch):
+    grid = healpix_grid.build(2)
+    grid.neighbour_dx_m = grid.neighbour_dx_m.astype(np.float64)
+    field = np.random.default_rng(1045).normal(size=grid.npix)
+    expected = fdh._gradient_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
+    class NoNative:
+        def cfd_stencil_f64_rs(self, *args):
+            raise AssertionError("nonstandard grid must use the existing fallback")
+    monkeypatch.setattr(fdh, "_rust_cfd", NoNative())
+    for actual, reference in zip(fdh.gradient(field, grid), expected, strict=True):
+        np.testing.assert_array_equal(actual, reference)

@@ -1,8 +1,10 @@
+mod cfd;
 mod climate;
 mod distance;
 mod generation;
 mod eustasy;
 mod faults;
+mod flow_arrows;
 mod graph;
 mod hydrology;
 mod ice_step;
@@ -16,6 +18,18 @@ use pyo3::prelude::*;
 
 #[pymodule]
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(cfd::cfd_gradient_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(cfd::atmosphere_step_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(cfd::healpix_ang2pix_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(cfd::cfd_advect_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(cfd::cfd_stencil_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(cfd::regular_cfd_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(cfd::cfd_stencil_f64_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(cfd::cfd_advect_f64_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(flow_arrows::stamp_flow_distance_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(flow_arrows::trace_flow_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(flow_arrows::off_water_count_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(flow_arrows::lookup_flow_distance_rs, m)?)?;
     m.add_function(wrap_pyfunction!(faults::nearest_trace_rs, m)?)?;
     m.add_function(wrap_pyfunction!(faults::boundary_strands_rs, m)?)?;
     m.add_function(wrap_pyfunction!(faults::resample_boundary_rs, m)?)?;

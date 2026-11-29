@@ -64,13 +64,23 @@ them in constant time.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 
 import numpy as np
-from numba import njit
 from scipy import interpolate, ndimage
 from scipy.spatial import cKDTree
 
 from .hydroclimate import climate
+
+try:
+    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
+        _rust_flow = None
+    else:
+        import mantle_bloom_rust as _rust_flow
+        if not all(hasattr(_rust_flow, name) for name in ("trace_flow_rs", "stamp_flow_distance_rs", "off_water_count_rs", "lookup_flow_distance_rs")):
+            _rust_flow = None
+except ImportError:
+    _rust_flow = None
 
 
 @dataclass(frozen=True)
@@ -162,25 +172,28 @@ def trace_flow_arrows(u: np.ndarray, v: np.ndarray, valid: np.ndarray, params: F
     max_length = np.radians(params.max_length_deg)
     turn_limits = np.radians([params.max_turn_deg, params.max_total_turn_deg])
 
+    trace = _rust_flow.trace_flow_rs if _rust_flow is not None else _trace
+    stamp = _rust_flow.stamp_flow_distance_rs if _rust_flow is not None else _stamp_distance
+    lookup = _rust_flow.lookup_flow_distance_rs if _rust_flow is not None else _lookup_distance
     arrows: list[FlowArrow] = []
     for seed in _seed_candidates(speed, coherence, valid, impact, min_speed, params):
-        if _lookup_distance(distance, seed) < np.radians(params.separation_deg):
+        if lookup(distance, seed) < np.radians(params.separation_deg):
             continue
         fwd, fwd_coast = np.empty((max_points, 3)), np.empty(max_points)
         bwd, bwd_coast = np.empty((max_points, 3)), np.empty(max_points)
-        n_fwd, length, net, total = _trace(seed, 1.0, fields, distance, steps, max_length, turn_limits, limits, speed_floors, fwd, fwd_coast)
+        n_fwd, length, net, total = trace(seed, 1.0, fields, distance, steps, max_length, turn_limits, limits, speed_floors, fwd, fwd_coast)
         # The backward half gets what the forward half left of each budget. That is exact for
         # a bend that carries on through the seed. An S-bend's two halves turn opposite ways
         # and would partly cancel, but each is charged in full: conservative, so it can end
         # an S-bend early but never exceeds a limit.
-        n_bwd, length_b, _, _ = _trace(
+        n_bwd, length_b, _, _ = trace(
             seed, -1.0, fields, distance, steps, max_length - length, turn_limits - np.array([net, total]), limits, speed_floors, bwd, bwd_coast,
         )
         if np.degrees(length + length_b) < params.min_length_deg:
             continue
         path = np.concatenate([bwd[:n_bwd][::-1], fwd[1:n_fwd]])
         path_coast = np.concatenate([bwd_coast[:n_bwd][::-1], fwd_coast[1:n_fwd]])
-        _stamp_distance(distance, path, np.radians(params.separation_deg))
+        stamp(distance, path, np.radians(params.separation_deg))
         curve = _spline_off_land(path, path_coast, fields[2], params)
         arrows.append(FlowArrow(points_xyz=curve, mean_speed=float(np.mean(_sample_speed(speed, path)))))
     return arrows
@@ -306,7 +319,8 @@ def _spline_off_land(path: np.ndarray, path_coast: np.ndarray, mask: np.ndarray,
     spacing, coast_spacing = params.control_spacing_deg, params.coast_control_spacing_deg
     while True:
         curve = _smooth_spline(path[_control_indices(path, path_coast, spacing, coast_spacing)])
-        if _off_water_count(mask, curve) == 0:
+        count = _rust_flow.off_water_count_rs if _rust_flow is not None else _off_water_count
+        if count(mask, curve) == 0:
             return curve
         if max(spacing, coast_spacing) <= params.min_control_spacing_deg:
             return _thin_path(path)
@@ -380,7 +394,6 @@ def _sample_speed(speed: np.ndarray, points: np.ndarray) -> np.ndarray:
     return speed[_cells(speed.shape, points)]
 
 
-@njit(cache=True)
 def _lookup_distance(distance: np.ndarray, p: np.ndarray) -> float:
     occ_h, occ_w = distance.shape
     lat = np.arcsin(min(max(p[2], -1.0), 1.0))
@@ -390,7 +403,6 @@ def _lookup_distance(distance: np.ndarray, p: np.ndarray) -> float:
     return distance[row, col]
 
 
-@njit(cache=True)
 def _bilinear(field: np.ndarray, lat: float, lon: float) -> float:
     """`field` (H, W) at (lat, lon) in radians, bilinear, longitude wrapping."""
     height, width = field.shape
@@ -410,12 +422,10 @@ def _bilinear(field: np.ndarray, lat: float, lon: float) -> float:
     return (1 - tr) * ((1 - tc) * field[r0, c0] + tc * field[r0, c1]) + tr * ((1 - tc) * field[r1, c0] + tc * field[r1, c1])
 
 
-@njit(cache=True)
 def _latlon(p: np.ndarray) -> tuple[float, float]:
     return np.arcsin(min(max(p[2], -1.0), 1.0)), np.arctan2(p[1], p[0])
 
 
-@njit(cache=True)
 def _off_water_count(mask: np.ndarray, points: np.ndarray) -> int:
     """How many of `points` (N, 3) the tracer would call land: `mask` interpolated bilinearly
     is below 0.5, the same test as `_is_valid`."""
@@ -427,13 +437,11 @@ def _off_water_count(mask: np.ndarray, points: np.ndarray) -> int:
     return count
 
 
-@njit(cache=True)
 def _is_valid(fields: np.ndarray, p: np.ndarray) -> bool:
     lat, lon = _latlon(p)
     return _bilinear(fields[2], lat, lon) >= 0.5
 
 
-@njit(cache=True)
 def _direction(fields: np.ndarray, p: np.ndarray, sign: float, min_speed: float):
     """(unit flow direction at `p` as a 3-vector times `sign`, coastal weight there). The
     direction is zeros where the flow is invalid or slower than `min_speed`. `fields` is
@@ -453,18 +461,15 @@ def _direction(fields: np.ndarray, p: np.ndarray, sign: float, min_speed: float)
     return out, coast
 
 
-@njit(cache=True)
 def _is_zero(d: np.ndarray) -> bool:
     return d[0] == 0.0 and d[1] == 0.0 and d[2] == 0.0
 
 
-@njit(cache=True)
 def _advance(p: np.ndarray, d: np.ndarray, h: float) -> np.ndarray:
     q = p + h * d
     return q / np.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2])
 
 
-@njit(cache=True)
 def _trace(seed, sign, fields, distance, steps, max_length, turn_limits, limits, min_speed, out, out_coast):
     """Grow a streamline from `seed` along `sign` times the flow, writing points into `out`
     and each point's coastal weight into `out_coast`. `steps` is (open-water step, coastal
@@ -508,7 +513,6 @@ def _trace(seed, sign, fields, distance, steps, max_length, turn_limits, limits,
     return n, length, abs(turn), total
 
 
-@njit(cache=True)
 def _stamp_distance(distance: np.ndarray, path: np.ndarray, radius: float) -> None:
     """Lower `distance` (radians to the nearest arrow, per occupancy cell) to each cell's
     angular distance from `path`, for cells within `radius` of it."""

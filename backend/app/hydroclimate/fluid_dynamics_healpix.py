@@ -30,10 +30,19 @@ stencil to a variable-length (up to 8) neighbour-table gather.
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 from numba import njit, prange
 
 from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, ang2pix_nest_scalar
+
+try:
+    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
+        raise ImportError
+    import mantle_bloom_rust as _rust_cfd
+except ImportError:
+    _rust_cfd = None
 
 # Same convention as fluid_dynamics.py's own _NUMBA_JIT_KWARGS (see that module's docstring
 # for cache=True/parallel=True/fastmath=True's own rationale) -- kept as a separate constant
@@ -50,6 +59,31 @@ _NUMBA_JIT_KWARGS = {"cache": True, "parallel": True, "fastmath": True}
 # min-spacing input by this before passing it in, rather than each re-deriving/re-confirming
 # the same factor independently.
 CFL_STENCIL_SAFETY_DIVISOR = 6.0
+
+
+def _native_stencil_grid(grid):
+    return (
+        grid.neighbours.dtype == np.int64 and grid.neighbour_valid.dtype == np.bool_
+        and all(a.dtype == np.float32 for a in (grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv))
+    )
+
+
+def _can_use_rust_stencil(grid, *fields):
+    return _rust_cfd is not None and hasattr(_rust_cfd, "cfd_stencil_rs") and _native_stencil_grid(grid) and all(a.dtype == np.float32 for a in fields)
+
+
+def _rust_stencil(op, field, second, grid, weight=0.0):
+    kernel = _rust_cfd.cfd_stencil_f64_rs if field.dtype == np.float64 else _rust_cfd.cfd_stencil_rs
+    return kernel(
+        op, np.ascontiguousarray(field), np.ascontiguousarray(second),
+        np.ascontiguousarray(grid.neighbours, dtype=np.int64), np.ascontiguousarray(grid.neighbour_valid),
+        np.ascontiguousarray(grid.neighbour_dx_m), np.ascontiguousarray(grid.neighbour_dy_m),
+        np.ascontiguousarray(grid.gradient_inv), weight,
+    )
+
+
+def _can_use_rust_f64(grid, *fields):
+    return _rust_cfd is not None and hasattr(_rust_cfd, "cfd_stencil_f64_rs") and _native_stencil_grid(grid) and all(a.dtype == np.float64 for a in fields)
 
 
 def min_spacing_m(grid: HealpixGrid) -> float:
@@ -97,6 +131,10 @@ def gradient(field: np.ndarray, grid: HealpixGrid) -> tuple[np.ndarray, np.ndarr
     `atb_y` accumulators are genuine Python floats -- float64 -- so every product involving
     them promotes back up) -- unchanged from this function's pre-JIT behavior, not a
     regression introduced by this pass."""
+    if _can_use_rust_f64(grid, field):
+        return _rust_stencil(0, field, field, grid)
+    if _rust_cfd is not None and hasattr(_rust_cfd, "cfd_gradient_rs") and field.dtype == np.float32 and _native_stencil_grid(grid):
+        return _rust_cfd.cfd_gradient_rs(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
     return _gradient_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
@@ -150,6 +188,10 @@ def laplacian(field: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     keeps the same two-pass structure (`gx`/`gy` fully materialized before the second pass
     reads their neighbours) as three separate `gradient` calls would, just fused into one
     jitted function/one parallel-region dispatch instead of three."""
+    if _can_use_rust_f64(grid, field):
+        return _rust_stencil(1, field, field, grid)[0]
+    if _can_use_rust_stencil(grid, field):
+        return _rust_stencil(0, field, field, grid)
     return _laplacian_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
@@ -195,6 +237,10 @@ def divergence(u: np.ndarray, v: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     component, same convention `fluid_dynamics.divergence_m` follows. Fused into one
     `_divergence_kernel` pass over both `u` and `v` together (rather than two separate
     `gradient` calls, one per field, each computing and discarding its own unused component)."""
+    if _can_use_rust_f64(grid, u, v):
+        return _rust_stencil(2, u, v, grid)[0]
+    if _can_use_rust_stencil(grid, u, v):
+        return _rust_stencil(1, u, v, grid)
     return _divergence_kernel(u, v, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
@@ -222,6 +268,10 @@ def grid_noise_filter(field: np.ndarray, grid: HealpixGrid, weight: float = 0.05
     pixel's real HEALPix neighbours instead of a 4-neighbour row/col stencil. See
     `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a jitted
     `_grid_noise_filter_kernel` instead of here."""
+    if _can_use_rust_f64(grid, field):
+        return _rust_stencil(3, field, field, grid, weight)[0]
+    if _can_use_rust_stencil(grid, field):
+        return _rust_stencil(2, field, field, grid, weight).astype(np.float32)
     return _grid_noise_filter_kernel(field, grid.neighbours, grid.neighbour_valid, weight)
 
 
@@ -279,6 +329,21 @@ def semi_lagrangian_advect(field: np.ndarray, u: np.ndarray, v: np.ndarray, dt_s
     (`offset_m`, `src_xyz`, its norm, `src_lon`, `src_lat`) plus a separate call into
     `grid.ang2pix` -- no different in kind from `gradient`'s own pre-JIT allocate-a-temporary-
     per-op cost, just spread across more, smaller arrays."""
+    if _rust_cfd is not None and hasattr(_rust_cfd, "cfd_advect_f64_rs") and all(a.dtype == np.float64 for a in (field, u, v)):
+        geometry = np.ascontiguousarray(np.stack((grid.world_xyz, grid.east, grid.north)), dtype=np.float64)
+        return _rust_cfd.cfd_advect_f64_rs(
+            np.ascontiguousarray(field), np.ascontiguousarray(u), np.ascontiguousarray(v),
+            dt_s, geometry, PLANET_RADIUS_M, grid.nside, grid.order,
+        )
+    if (
+        _rust_cfd is not None and hasattr(_rust_cfd, "cfd_advect_rs")
+        and all(a.dtype == np.float32 for a in (field, u, v))
+    ):
+        geometry = np.ascontiguousarray(np.stack((grid.world_xyz, grid.east, grid.north)), dtype=np.float64)
+        return _rust_cfd.cfd_advect_rs(
+            np.ascontiguousarray(field), np.ascontiguousarray(u), np.ascontiguousarray(v),
+            dt_s, geometry, PLANET_RADIUS_M, grid.nside, grid.order,
+        )
     return _semi_lagrangian_advect_kernel(
         field, u, v, dt_s, grid.world_xyz, grid.east, grid.north, PLANET_RADIUS_M, grid.nside, grid.order
     )

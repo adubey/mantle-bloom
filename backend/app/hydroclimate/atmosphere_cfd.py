@@ -510,6 +510,22 @@ def _atmosphere_substep_loop_kernel(  # noqa: C901
     return u, v, eta, temperature_c
 
 
+def _rust_atmosphere_substeps(args):
+    """Run one cancellation-sized chunk on owned native buffers (#1043)."""
+    state = np.ascontiguousarray(np.stack(args[:4]), dtype=np.float32)
+    forcing = np.ascontiguousarray(np.stack(args[4:14]), dtype=np.float64)
+    neighbours = np.ascontiguousarray(args[14], dtype=np.int64)
+    valid = np.ascontiguousarray(args[15], dtype=np.bool_)
+    dx, dy, inv = (np.ascontiguousarray(a, dtype=np.float32) for a in args[16:19])
+    geometry = np.ascontiguousarray(np.stack(args[19:22]), dtype=np.float64)
+    constants = np.asarray([args[i] for i in (22, 25, 28, 29, 30, 31, 32, 33, 34, 35, 36)], dtype=np.float64)
+    result = fdh._rust_cfd.atmosphere_step_rs(
+        state, forcing, neighbours, valid, dx, dy, inv, geometry, constants,
+        args[23], args[24], args[26], args[27],
+    )
+    return tuple(result)
+
+
 @trace.traced("Solving wind and ocean currents", trace.HYDRO, user=True)
 def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: float) -> None:
     del world
@@ -541,7 +557,7 @@ def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: floa
     while remaining > 0:
         trace.check_cancelled()
         batch = min(remaining, chunk_limit)
-        u, v, eta, temperature_c = _atmosphere_substep_loop_kernel(
+        args = (
             u,
             v,
             eta,
@@ -580,6 +596,15 @@ def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: floa
             TEMPERATURE_DIFFUSIVITY_M2_S,
             RADIATIVE_RELAXATION_PER_S,
         )
+        if (
+            fdh._rust_cfd is not None
+            and hasattr(fdh._rust_cfd, "atmosphere_step_rs")
+            and all(a.dtype == np.float32 for a in args[:4])
+            and fdh._native_stencil_grid(grid)
+        ):
+            u, v, eta, temperature_c = _rust_atmosphere_substeps(args)
+        else:
+            u, v, eta, temperature_c = _atmosphere_substep_loop_kernel(*args)
         remaining -= batch
     state.u, state.v, state.eta = u, v, eta
     state.temperature_c = temperature_c

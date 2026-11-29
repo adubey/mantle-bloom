@@ -206,3 +206,31 @@ def test_resample_to_grid_upsampling_only_repeats_source_values():
     resampled = fluid_dynamics.resample_to_grid(field, 4, 4)
     assert resampled.shape == (4, 4)
     assert set(np.unique(resampled)) <= {1.0, 2.0, 3.0, 4.0}
+
+
+def test_rust_regular_cfd_kernels_match_numba():
+    assert fluid_dynamics._rust_cfd is not None and hasattr(fluid_dynamics._rust_cfd, "regular_cfd_rs")
+    rng = np.random.default_rng(1043)
+    for dtype in (np.float32, np.float64):
+        field, u, v = (rng.normal(size=(12, 24)).astype(dtype) for _ in range(3))
+        lat = 90.0 - (np.arange(12) + 0.5) * 15.0
+        dx, dy = fluid_dynamics.grid_spacing_m(lat, 12, 24)
+        strength = np.clip((np.abs(lat) - fluid_dynamics.POLAR_FILTER_START_LAT_DEG) / (90.0 - fluid_dynamics.POLAR_FILTER_START_LAT_DEG), 0.0, 1.0)
+        pairs = [
+            (fluid_dynamics.polar_zonal_filter(field, lat), fluid_dynamics._polar_zonal_filter_kernel.py_func(field, strength)),
+            (fluid_dynamics.laplacian_m(field, dx, dy), fluid_dynamics._laplacian_m_kernel.py_func(field, dx, dy)),
+            (fluid_dynamics.divergence_m(u, v, dx, dy), fluid_dynamics._divergence_m_kernel.py_func(u, v, dx, dy)),
+            (fluid_dynamics.grid_noise_filter(field), fluid_dynamics._grid_noise_filter_kernel.py_func(field, 0.05)),
+        ]
+        pairs.extend(zip(fluid_dynamics.gradient_m(field, dx, dy), fluid_dynamics._gradient_m_kernel.py_func(field, dx, dy), strict=True))
+        geometry = fluid_dynamics.advection_geometry(lat, 24)
+        pairs.append((fluid_dynamics.semi_lagrangian_advect(field, u, v, 36000.0, geometry), fluid_dynamics._semi_lagrangian_advect_kernel.py_func(field, u, v, 36000.0, *geometry)))
+        for actual, expected in pairs:
+            assert actual.dtype == expected.dtype
+            np.testing.assert_allclose(actual, expected, rtol=2e-5, atol=1e-7)
+
+
+def test_rust_polar_filter_keeps_unfiltered_row_with_nan():
+    field = np.array([[1.0, np.nan, 3.0]])
+    result = fluid_dynamics.polar_zonal_filter(field, np.array([0.0]))
+    np.testing.assert_array_equal(result, field)

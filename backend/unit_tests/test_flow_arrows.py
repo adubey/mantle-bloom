@@ -291,3 +291,21 @@ def test_spline_off_land_uses_the_tracers_bilinear_land_test():
 def test_min_control_spacing_must_be_positive():
     with pytest.raises(ValueError):
         flow_arrows.FlowArrowParams(min_control_spacing_deg=0.0)
+
+
+@pytest.mark.parametrize("field", [_eastward, _vortex_about_x])
+@pytest.mark.parametrize("coast", [False, True])
+def test_rust_flow_tracing_matches_python(monkeypatch, field, coast):
+    rust = flow_arrows._rust_flow
+    assert rust is not None
+    u, v = field()
+    valid = np.ones_like(u, dtype=bool)
+    if coast:
+        valid[40:65, 80:110] = False
+    expected = flow_arrows.trace_flow_arrows(u, v, valid, flow_arrows.CURRENT_PARAMS)
+    monkeypatch.setattr(flow_arrows, "_rust_flow", None)
+    reference = flow_arrows.trace_flow_arrows(u, v, valid, flow_arrows.CURRENT_PARAMS)
+    assert len(expected) == len(reference)
+    for actual, old in zip(expected, reference, strict=True):
+        np.testing.assert_allclose(actual.points_xyz, old.points_xyz, atol=1e-10, rtol=1e-10)
+        np.testing.assert_allclose(actual.mean_speed, old.mean_speed, atol=1e-10, rtol=1e-10)
