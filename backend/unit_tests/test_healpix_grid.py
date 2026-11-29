@@ -1,5 +1,6 @@
 import astropy.units as u
 import numpy as np
+import pytest
 from astropy_healpix import HEALPix
 
 from app.hydroclimate import fluid_dynamics_healpix as fdh
@@ -317,3 +318,21 @@ def test_native_stencils_preserve_nonstandard_grid_precision(monkeypatch):
     monkeypatch.setattr(fdh, "_rust_cfd", NoNative())
     for actual, reference in zip(fdh.gradient(field, grid), expected, strict=True):
         np.testing.assert_array_equal(actual, reference)
+
+
+def test_native_stencil_rejects_unknown_operation_for_both_dtypes():
+    grid = healpix_grid.build(2)
+    for dtype, kernel in ((np.float32, fdh._rust_cfd.cfd_stencil_rs), (np.float64, fdh._rust_cfd.cfd_stencil_f64_rs)):
+        field = np.zeros(grid.npix, dtype=dtype)
+        with pytest.raises(ValueError, match="unknown HEALPix stencil operation"):
+            kernel("not-an-operation", field, field, np.ascontiguousarray(grid.neighbours), np.ascontiguousarray(grid.neighbour_valid),
+                   np.ascontiguousarray(grid.neighbour_dx_m), np.ascontiguousarray(grid.neighbour_dy_m), np.ascontiguousarray(grid.gradient_inv), 0.0)
+
+
+def test_healpix_native_and_numba_match_across_longitude_and_face_boundaries():
+    grid = healpix_grid.build(16)
+    lon = np.array([-np.pi, -1e-17, -0.0, 0.0, 1e-17, np.pi])
+    lat = np.array([-np.arcsin(2.0 / 3.0), 0.0, np.arcsin(2.0 / 3.0)])
+    lon, lat = np.meshgrid(lon, lat)
+    lon, lat = lon.ravel(), lat.ravel()
+    np.testing.assert_array_equal(grid.ang2pix(lon, lat), healpix_grid._ang2pix_nested_kernel(grid.nside, grid.order, lon, lat))

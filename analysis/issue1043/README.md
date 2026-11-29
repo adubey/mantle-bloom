@@ -21,6 +21,25 @@ relative tolerance of `2e-5` and absolute tolerance of `1e-5` for the four state
 It is numerical parity at that tolerance, not bit-for-bit equality. Multi-step boundedness
 checks exercise the native solver independently.
 
+## Review follow-up
+
+Rust operation selection now uses shared string names (`gradient`, `laplacian`,
+`divergence`, `noise`, and the regular-grid operation names); both f32 and f64 HEALPix
+entry points validate the same names. Unknown names raise `ValueError` instead of silently
+selecting a different operation based on dtype.
+
+The regular-grid Rust entry point accepts float64. A 180 × 360 float32 Laplacian timing
+measured a 0.143 ms median on the Rust wrapper versus 0.106 ms on the `origin/main`
+Numba baseline. Float32 regular-grid dispatch therefore remains on Numba, avoiding a
+full-grid widen-and-narrow copy and this measured slowdown. The Rust regular-grid kernels
+remain available for float64 fields. A direct float32 Rust entry point is still needed
+before those production solver calls can move to Rust without conversion.
+
+Atmospheric replay records include the selected CFD backend (`rust` or `numba`) and refuse
+to compare a record under a different backend. Earlier sidecars lack this field and remain
+readable, but cannot establish which backend produced their result. The existing replay
+fingerprint still captures world state; backend provenance is recorded separately.
+
 ## Flow-arrow check
 
 On the same machine and baseline, a 180 × 360 eastward field with a rectangular invalid

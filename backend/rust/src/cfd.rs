@@ -4,6 +4,54 @@ use numpy::{
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use rayon::prelude::*;
+use std::f64::consts::PI;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StencilOp {
+    Gradient,
+    Laplacian,
+    Divergence,
+    Noise,
+}
+impl TryFrom<&str> for StencilOp {
+    type Error = PyErr;
+    fn try_from(value: &str) -> PyResult<Self> {
+        match value {
+            "gradient" => Ok(Self::Gradient),
+            "laplacian" => Ok(Self::Laplacian),
+            "divergence" => Ok(Self::Divergence),
+            "noise" => Ok(Self::Noise),
+            _ => Err(PyValueError::new_err("unknown HEALPix stencil operation")),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RegularOp {
+    Polar,
+    Gradient,
+    Laplacian,
+    Divergence,
+    Noise,
+    Advection,
+}
+impl TryFrom<&str> for RegularOp {
+    type Error = PyErr;
+    fn try_from(value: &str) -> PyResult<Self> {
+        match value {
+            "polar" => Ok(Self::Polar),
+            "gradient" => Ok(Self::Gradient),
+            "laplacian" => Ok(Self::Laplacian),
+            "divergence" => Ok(Self::Divergence),
+            "noise" => Ok(Self::Noise),
+            "advection" => Ok(Self::Advection),
+            _ => Err(PyValueError::new_err(
+                "unknown regular-grid stencil operation",
+            )),
+        }
+    }
+}
 
 /// Least-squares gradient for the float32 fields used by the atmospheric solver.
 #[pyfunction]
@@ -54,10 +102,6 @@ pub fn cfd_gradient_rs<'py>(
     }
     Ok((PyArray1::from_vec(py, gx), PyArray1::from_vec(py, gy)))
 }
-
-use numpy::PyArray2;
-use rayon::prelude::*;
-use std::f64::consts::PI;
 
 fn ang2pix(nside: usize, order: usize, lon: f64, lat: f64) -> usize {
     let z = lat.sin();
@@ -156,6 +200,41 @@ impl Stencil {
     }
 }
 
+// Standalone operations keep the GIL while borrowing the caller's immutable arrays.
+// This avoids copying the full grid on every call (#1043).
+struct StencilRef<'a> {
+    width: usize,
+    nb: &'a [i64],
+    valid: &'a [bool],
+    dx: &'a [f32],
+    dy: &'a [f32],
+    inv: &'a [f32],
+}
+impl StencilRef<'_> {
+    fn divergence(&self, u: &[f32], v: &[f32]) -> Vec<f64> {
+        let mut out = vec![0.0; u.len()];
+        for i in 0..u.len() {
+            let (mut ax, mut ay, mut bx, mut by) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+            for k in 0..self.width {
+                let t = i * self.width + k;
+                if self.valid[t] {
+                    let j = self.nb[t] as usize;
+                    let (du, dv) = (u[j] - u[i], v[j] - v[i]);
+                    ax += (self.dx[t] * du) as f64;
+                    ay += (self.dy[t] * du) as f64;
+                    bx += (self.dx[t] * dv) as f64;
+                    by += (self.dy[t] * dv) as f64;
+                }
+            }
+            out[i] = self.inv[4 * i] as f64 * ax
+                + self.inv[4 * i + 1] as f64 * ay
+                + self.inv[4 * i + 2] as f64 * bx
+                + self.inv[4 * i + 3] as f64 * by;
+        }
+        out
+    }
+}
+
 struct FastScratch {
     ur: Vec<f32>,
     vr: Vec<f32>,
@@ -236,10 +315,10 @@ fn fast_step(
         let rate = p[7] * forcing[8 * n + i] * (-(ui * nx + vi * ny)).max(0.0);
         let du = forcing[9 * n + i] * vi - p[2] * gx
             + rate * (nx + forcing[6 * n + i])
-            + p[8] * (forcing[n + i] - ui);
+            + p[8] * ((forcing[n + i] as f32 - u[i]) as f64);
         let dv = -forcing[9 * n + i] * ui - p[2] * gy
             + rate * (ny + forcing[7 * n + i])
-            + p[8] * (forcing[2 * n + i] - vi);
+            + p[8] * ((forcing[2 * n + i] as f32 - v[i]) as f64);
         let den = 1.0 + dt * forcing[3 * n + i];
         s.ur[i] = ((ui + dt * du) / den) as f32;
         s.vr[i] = ((vi + dt * dv) / den) as f32;
@@ -277,7 +356,7 @@ fn fast_step(
             + st.inv[4 * i + 2] as f64 * bx
             + st.inv[4 * i + 3] as f64 * by;
         s.eta_raw[i] =
-            (eta[i] as f64 - dt * div + dt * p[5] * (target[i] as f64 - eta[i] as f64)) as f32;
+            (eta[i] as f64 - dt * div + dt * p[5] * ((target[i] - eta[i]) as f64)) as f32;
     }
     for i in 0..n {
         let mut sum = 0.0_f64;
@@ -292,137 +371,190 @@ fn fast_step(
     }
 }
 
-/// The caller supplies independent contiguous snapshots; this function owns the working buffers.
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-pub fn atmosphere_step_rs<'py>(
-    py: Python<'py>,
-    state: PyReadonlyArray2<'py, f32>,
-    forcing: PyReadonlyArray2<'py, f64>,
-    neighbours: PyReadonlyArray2<'py, i64>,
-    valid: PyReadonlyArray2<'py, bool>,
-    dx: PyReadonlyArray2<'py, f32>,
-    dy: PyReadonlyArray2<'py, f32>,
-    inv: PyReadonlyArray3<'py, f32>,
-    geometry: PyReadonlyArray3<'py, f64>,
-    params: PyReadonlyArray1<'py, f64>,
+/// Immutable per-step snapshots shared by every cancellation-sized chunk (#1043).
+#[pyclass(frozen)]
+pub struct AtmosphereContext {
+    n: usize,
+    stencil: Stencil,
+    fast_stencil: FastStencil,
+    forcing: Vec<f64>,
+    geometry: Vec<f64>,
+    params: Vec<f64>,
     nside: usize,
     order: usize,
-    nsteps: usize,
     block_size: usize,
-) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let shape = state.shape();
-    let n = shape[1];
-    let ns = neighbours.shape();
-    if shape[0] != 4
-        || n == 0
-        || forcing.shape() != [10, n]
-        || ns[0] != n
-        || valid.shape() != ns
-        || dx.shape() != ns
-        || dy.shape() != ns
-        || inv.shape() != [n, 2, 2]
-        || geometry.shape() != [3, n, 3]
-        || params.len() != 11
-        || nside == 0
-        || !nside.is_power_of_two()
-        || u32::try_from(order)
-            .ok()
-            .and_then(|shift| 1_usize.checked_shl(shift))
-            != Some(nside)
-        || nside.checked_mul(nside).and_then(|v| v.checked_mul(12)) != Some(n)
-        || block_size == 0
-    {
-        return Err(PyValueError::new_err(
-            "invalid atmospheric solver shapes or settings",
-        ));
-    }
-    let stencil = Stencil {
-        n,
-        width: ns[1],
-        nb: neighbours.as_slice()?.to_vec(),
-        valid: valid.as_slice()?.iter().map(|&v| u8::from(v)).collect(),
-        dx: dx.as_slice()?.to_vec(),
-        dy: dy.as_slice()?.to_vec(),
-        inv: inv.as_slice()?.to_vec(),
-    };
-    if stencil
-        .nb
-        .iter()
-        .zip(&stencil.valid)
-        .any(|(&j, &ok)| ok != 0 && (j < 0 || j as usize >= n))
-    {
-        return Err(PyValueError::new_err("invalid HEALPix neighbour"));
-    }
-    let mut values = state.as_slice()?.to_vec();
-    let forcing = forcing.as_slice()?.to_vec();
-    let geom = geometry.as_slice()?.to_vec();
-    let p = params.as_slice()?.to_vec();
-    values = py.detach(move || {
-        let mut u = values[0..n].to_vec();
-        let mut v = values[n..2 * n].to_vec();
-        let mut eta = values[2 * n..3 * n].to_vec();
-        let mut temp = values[3 * n..4 * n].to_vec();
-        let dt = p[1];
-        let mut done = 0;
-        let mut scratch = FastScratch::new(n);
-        let fast_stencil = FastStencil::new(&stencil);
-        while done < nsteps {
-            let block = (nsteps - done).min(block_size);
-            let outer = dt * block as f64;
-            let mean = temp.iter().map(|&x| x as f64).sum::<f64>() / n as f64;
-            let target: Vec<f32> = temp
-                .iter()
-                .map(|&x| (p[4] * (x as f64 - mean)) as f32)
-                .collect();
-            for _ in 0..block {
-                fast_step(
-                    &fast_stencil,
-                    &mut u,
-                    &mut v,
-                    &mut eta,
-                    &target,
-                    &forcing,
-                    &p,
-                    &mut scratch,
-                );
-            }
-            let lu = stencil.laplacian(&u);
-            let lv = stencil.laplacian(&v);
-            for i in 0..n {
-                u[i] = (u[i] as f64 + outer * p[6] * lu[i]) as f32;
-                v[i] = (v[i] as f64 + outer * p[6] * lv[i]) as f32;
-            }
-            let mut adv = vec![0.0_f32; n];
-            for i in 0..n {
-                let ox = -(u[i] as f64) * outer;
-                let oy = -(v[i] as f64) * outer;
-                let mut q = [0.0; 3];
-                for j in 0..3 {
-                    q[j] = geom[3 * i + j]
-                        + (ox * geom[3 * n + 3 * i + j] + oy * geom[6 * n + 3 * i + j]) / p[0];
-                }
-                let norm = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt();
-                let index = ang2pix(
-                    nside,
-                    order,
-                    q[1].atan2(q[0]),
-                    (q[2] / norm).clamp(-1.0, 1.0).asin(),
-                );
-                adv[i] = temp[index];
-            }
-            let lap = stencil.laplacian(&adv);
-            for i in 0..n {
-                let diff = adv[i] as f64 + outer * p[9] * lap[i];
-                temp[i] = (diff + outer * p[10] * (forcing[i] - diff)) as f32;
-            }
-            done += block;
+}
+#[pymethods]
+impl AtmosphereContext {
+    #[new]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        forcing: PyReadonlyArray2<'_, f64>,
+        neighbours: PyReadonlyArray2<'_, i64>,
+        valid: PyReadonlyArray2<'_, bool>,
+        dx: PyReadonlyArray2<'_, f32>,
+        dy: PyReadonlyArray2<'_, f32>,
+        inv: PyReadonlyArray3<'_, f32>,
+        geometry: PyReadonlyArray3<'_, f64>,
+        params: PyReadonlyArray1<'_, f64>,
+        nside: usize,
+        order: usize,
+        block_size: usize,
+    ) -> PyResult<Self> {
+        let ns = neighbours.shape();
+        let n = ns[0];
+        if n == 0
+            || forcing.shape() != [10, n]
+            || valid.shape() != ns
+            || dx.shape() != ns
+            || dy.shape() != ns
+            || inv.shape() != [n, 2, 2]
+            || geometry.shape() != [3, n, 3]
+            || params.len() != 11
+            || nside == 0
+            || !nside.is_power_of_two()
+            || u32::try_from(order)
+                .ok()
+                .and_then(|shift| 1_usize.checked_shl(shift))
+                != Some(nside)
+            || nside.checked_mul(nside).and_then(|v| v.checked_mul(12)) != Some(n)
+            || block_size == 0
+        {
+            return Err(PyValueError::new_err(
+                "invalid atmospheric solver shapes or settings",
+            ));
         }
-        [u, v, eta, temp].concat()
-    });
-    let arr = numpy::ndarray::Array2::from_shape_vec((4, n), values)
-        .map_err(|_| PyValueError::new_err("invalid solver output"))?;
-    Ok(PyArray2::from_owned_array(py, arr))
+        let stencil = Stencil {
+            n,
+            width: ns[1],
+            nb: neighbours.as_slice()?.to_vec(),
+            valid: valid.as_slice()?.iter().map(|&v| u8::from(v)).collect(),
+            dx: dx.as_slice()?.to_vec(),
+            dy: dy.as_slice()?.to_vec(),
+            inv: inv.as_slice()?.to_vec(),
+        };
+        if stencil
+            .nb
+            .iter()
+            .zip(&stencil.valid)
+            .any(|(&j, &ok)| ok != 0 && (j < 0 || j as usize >= n))
+        {
+            return Err(PyValueError::new_err("invalid HEALPix neighbour"));
+        }
+        let params = params.as_slice()?.to_vec();
+        if !params[0].is_finite() || params[0] <= 0.0 {
+            return Err(PyValueError::new_err("invalid planet radius"));
+        }
+        let fast_stencil = FastStencil::new(&stencil);
+        Ok(Self {
+            n,
+            stencil,
+            fast_stencil,
+            forcing: forcing.as_slice()?.to_vec(),
+            geometry: geometry.as_slice()?.to_vec(),
+            params,
+            nside,
+            order,
+            block_size,
+        })
+    }
+
+    fn step<'py>(
+        &self,
+        py: Python<'py>,
+        u: PyReadonlyArray1<'py, f32>,
+        v: PyReadonlyArray1<'py, f32>,
+        eta: PyReadonlyArray1<'py, f32>,
+        temp: PyReadonlyArray1<'py, f32>,
+        nsteps: usize,
+    ) -> PyResult<(
+        Bound<'py, PyArray1<f32>>,
+        Bound<'py, PyArray1<f32>>,
+        Bound<'py, PyArray1<f32>>,
+        Bound<'py, PyArray1<f32>>,
+    )> {
+        let n = self.n;
+        if [u.len(), v.len(), eta.len(), temp.len()] != [n; 4] {
+            return Err(PyValueError::new_err("invalid atmospheric state shapes"));
+        }
+        let (mut u, mut v, mut eta, mut temp) = (
+            u.as_slice()?.to_vec(),
+            v.as_slice()?.to_vec(),
+            eta.as_slice()?.to_vec(),
+            temp.as_slice()?.to_vec(),
+        );
+        let (stencil, fast_stencil, forcing, geom, p) = (
+            &self.stencil,
+            &self.fast_stencil,
+            &self.forcing,
+            &self.geometry,
+            &self.params,
+        );
+        let (block_size, nside, order) = (self.block_size, self.nside, self.order);
+        let (u, v, eta, temp) = py.detach(move || {
+            let dt = p[1];
+            let mut done = 0;
+            let mut scratch = FastScratch::new(n);
+            while done < nsteps {
+                let block = (nsteps - done).min(block_size);
+                let outer = dt * block as f64;
+                let mean = temp.iter().map(|&x| x as f64).sum::<f64>() / n as f64;
+                let target: Vec<f32> = temp
+                    .iter()
+                    .map(|&x| (p[4] * (x as f64 - mean)) as f32)
+                    .collect();
+                for _ in 0..block {
+                    fast_step(
+                        fast_stencil,
+                        &mut u,
+                        &mut v,
+                        &mut eta,
+                        &target,
+                        forcing,
+                        p,
+                        &mut scratch,
+                    );
+                }
+                let lu = stencil.laplacian(&u);
+                let lv = stencil.laplacian(&v);
+                for i in 0..n {
+                    u[i] = (u[i] as f64 + outer * p[6] * lu[i]) as f32;
+                    v[i] = (v[i] as f64 + outer * p[6] * lv[i]) as f32;
+                }
+                let mut adv = vec![0.0_f32; n];
+                for i in 0..n {
+                    let ox = -(u[i] as f64) * outer;
+                    let oy = -(v[i] as f64) * outer;
+                    let mut q = [0.0; 3];
+                    for j in 0..3 {
+                        q[j] = geom[3 * i + j]
+                            + (ox * geom[3 * n + 3 * i + j] + oy * geom[6 * n + 3 * i + j]) / p[0];
+                    }
+                    let norm = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).sqrt();
+                    let index = ang2pix(
+                        nside,
+                        order,
+                        q[1].atan2(q[0]),
+                        (q[2] / norm).clamp(-1.0, 1.0).asin(),
+                    );
+                    adv[i] = temp[index];
+                }
+                let lap = stencil.laplacian(&adv);
+                for i in 0..n {
+                    let diff = adv[i] as f64 + outer * p[9] * lap[i];
+                    temp[i] = (diff + outer * p[10] * (forcing[i] - diff)) as f32;
+                }
+                done += block;
+            }
+            (u, v, eta, temp)
+        });
+        Ok((
+            PyArray1::from_vec(py, u),
+            PyArray1::from_vec(py, v),
+            PyArray1::from_vec(py, eta),
+            PyArray1::from_vec(py, temp),
+        ))
+    }
 }
 
 #[pyfunction]
@@ -433,7 +565,18 @@ pub fn healpix_ang2pix_rs<'py>(
     lon: PyReadonlyArray1<'py, f64>,
     lat: PyReadonlyArray1<'py, f64>,
 ) -> PyResult<Bound<'py, PyArray1<i64>>> {
-    if nside == 0 || 1_usize.checked_shl(order as u32) != Some(nside) || lon.len() != lat.len() {
+    if nside == 0
+        || u32::try_from(order)
+            .ok()
+            .and_then(|v| 1_usize.checked_shl(v))
+            != Some(nside)
+        || nside
+            .checked_mul(nside)
+            .and_then(|v| v.checked_mul(12))
+            .and_then(|v| i64::try_from(v).ok())
+            .is_none()
+        || lon.len() != lat.len()
+    {
         return Err(PyValueError::new_err("invalid HEALPix lookup inputs"));
     }
     let lon = lon.as_slice()?;
@@ -441,11 +584,14 @@ pub fn healpix_ang2pix_rs<'py>(
     if lon.iter().chain(lat).any(|x| !x.is_finite()) {
         return Err(PyValueError::new_err("HEALPix angles must be finite"));
     }
-    let out = lon
-        .par_iter()
-        .zip(lat.par_iter())
-        .map(|(&a, &b)| ang2pix(nside, order, a, b) as i64)
-        .collect();
+    // Own the snapshots before releasing the GIL: Python can mutate its arrays concurrently.
+    let (lon, lat) = (lon.to_vec(), lat.to_vec());
+    let out = py.detach(move || {
+        lon.par_iter()
+            .zip(lat.par_iter())
+            .map(|(&a, &b)| ang2pix(nside, order, a, b) as i64)
+            .collect()
+    });
     Ok(PyArray1::from_vec(py, out))
 }
 
@@ -506,7 +652,7 @@ pub fn cfd_advect_rs<'py>(
 #[allow(clippy::too_many_arguments)]
 pub fn cfd_stencil_rs<'py>(
     py: Python<'py>,
-    op: u8,
+    op: &str,
     field: PyReadonlyArray1<'py, f32>,
     second: PyReadonlyArray1<'py, f32>,
     neighbours: PyReadonlyArray2<'py, i64>,
@@ -516,10 +662,15 @@ pub fn cfd_stencil_rs<'py>(
     inv: PyReadonlyArray3<'py, f32>,
     weight: f64,
 ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+    let op = StencilOp::try_from(op)?;
+    if op == StencilOp::Gradient {
+        return Err(PyValueError::new_err(
+            "use cfd_gradient_rs for float32 gradient",
+        ));
+    }
     let n = field.len();
     let ns = neighbours.shape();
-    if op > 2
-        || second.len() != n
+    if second.len() != n
         || ns[0] != n
         || valid.shape() != ns
         || dx.shape() != ns
@@ -528,34 +679,34 @@ pub fn cfd_stencil_rs<'py>(
     {
         return Err(PyValueError::new_err("invalid HEALPix stencil inputs"));
     }
-    let st = Stencil {
-        n,
+    let st = StencilRef {
         width: ns[1],
-        nb: neighbours.as_slice()?.to_vec(),
-        valid: valid.as_slice()?.iter().map(|&v| u8::from(v)).collect(),
-        dx: dx.as_slice()?.to_vec(),
-        dy: dy.as_slice()?.to_vec(),
-        inv: inv.as_slice()?.to_vec(),
+        nb: neighbours.as_slice()?,
+        valid: valid.as_slice()?,
+        dx: dx.as_slice()?,
+        dy: dy.as_slice()?,
+        inv: inv.as_slice()?,
     };
     if st
         .nb
         .iter()
-        .zip(&st.valid)
-        .any(|(&j, &ok)| ok != 0 && (j < 0 || j as usize >= n))
+        .zip(st.valid)
+        .any(|(&j, &ok)| ok && (j < 0 || j as usize >= n))
     {
         return Err(PyValueError::new_err("invalid HEALPix neighbour"));
     }
     let f = field.as_slice()?;
     let second = second.as_slice()?;
+    if op == StencilOp::Divergence {
+        return Ok(PyArray1::from_vec(py, st.divergence(f, second)));
+    }
     let mut out = vec![0.0; n];
-    if op == 1 {
-        out = st.divergence(f, second);
-    } else if op == 2 {
+    if op == StencilOp::Noise {
         for i in 0..n {
             let (mut total, mut count) = (0.0, 0_usize);
             for k in 0..st.width {
                 let t = i * st.width + k;
-                if st.valid[t] != 0 {
+                if st.valid[t] {
                     total += f[st.nb[t] as usize] as f64;
                     count += 1;
                 }
@@ -570,7 +721,7 @@ pub fn cfd_stencil_rs<'py>(
             let (mut x, mut y) = (0.0, 0.0);
             for k in 0..st.width {
                 let t = i * st.width + k;
-                if st.valid[t] != 0 {
+                if st.valid[t] {
                     let d = f[st.nb[t] as usize] - f[i];
                     x += (st.dx[t] * d) as f64;
                     y += (st.dy[t] * d) as f64;
@@ -583,7 +734,7 @@ pub fn cfd_stencil_rs<'py>(
             let (mut ax, mut ay, mut bx, mut by) = (0.0, 0.0, 0.0, 0.0);
             for k in 0..st.width {
                 let t = i * st.width + k;
-                if st.valid[t] != 0 {
+                if st.valid[t] {
                     let j = st.nb[t] as usize;
                     let dx = st.dx[t] as f64;
                     let dy = st.dy[t] as f64;
@@ -607,7 +758,7 @@ pub fn cfd_stencil_rs<'py>(
 #[allow(clippy::too_many_arguments)]
 pub fn regular_cfd_rs<'py>(
     py: Python<'py>,
-    op: u8,
+    op: &str,
     field: PyReadonlyArray2<'py, f64>,
     second: PyReadonlyArray2<'py, f64>,
     third: PyReadonlyArray2<'py, f64>,
@@ -616,16 +767,24 @@ pub fn regular_cfd_rs<'py>(
     cols: PyReadonlyArray1<'py, f64>,
     p: PyReadonlyArray1<'py, f64>,
 ) -> PyResult<Bound<'py, numpy::PyArray3<f64>>> {
+    let op = RegularOp::try_from(op)?;
     let shape = field.shape();
     let (h, w) = (shape[0], shape[1]);
-    if op > 5
-        || h == 0
+    let needs_rows = matches!(
+        op,
+        RegularOp::Polar
+            | RegularOp::Gradient
+            | RegularOp::Laplacian
+            | RegularOp::Divergence
+            | RegularOp::Advection
+    );
+    if h == 0
         || w == 0
         || second.shape() != shape
         || third.shape() != shape
-        || rows.len() != h
-        || rows2.len() != h
-        || cols.len() != w
+        || (needs_rows && rows.len() != h)
+        || (op == RegularOp::Advection && rows2.len() != h)
+        || (op == RegularOp::Advection && cols.len() != w)
         || p.len() != 4
     {
         return Err(PyValueError::new_err("invalid regular-grid stencil inputs"));
@@ -637,10 +796,14 @@ pub fn regular_cfd_rs<'py>(
     let rows2 = rows2.as_array();
     let cols = cols.as_array();
     let p = p.as_array();
-    let mut out = numpy::ndarray::Array3::<f64>::zeros((2, h, w));
+    if op == RegularOp::Advection && (!p[2].is_finite() || p[2] <= 0.0) {
+        return Err(PyValueError::new_err("invalid meters per degree"));
+    }
+    let mut out =
+        numpy::ndarray::Array3::<f64>::zeros((if op == RegularOp::Gradient { 2 } else { 1 }, h, w));
     for i in 0..h {
         let (im, ip) = ((i + h - 1) % h, (i + 1) % h);
-        let mean = if op == 0 {
+        let mean = if op == RegularOp::Polar {
             f.row(i).iter().sum::<f64>() / w as f64
         } else {
             0.0
@@ -648,41 +811,41 @@ pub fn regular_cfd_rs<'py>(
         for j in 0..w {
             let (jm, jp) = ((j + w - 1) % w, (j + 1) % w);
             let value = match op {
-                0 => {
+                RegularOp::Polar => {
                     if rows[i] == 0.0 {
                         f[[i, j]]
                     } else {
                         f[[i, j]] * (1.0 - rows[i]) + mean * rows[i]
                     }
                 }
-                1 => {
+                RegularOp::Gradient => {
                     out[[1, i, j]] = (f[[im, j]] - f[[ip, j]]) / (2.0 * p[0]);
                     (f[[i, jp]] - f[[i, jm]]) / (2.0 * rows[i])
                 }
-                2 => {
+                RegularOp::Laplacian => {
                     (f[[i, jp]] + f[[i, jm]] - 2.0 * f[[i, j]]) / (rows[i] * rows[i])
                         + (f[[ip, j]] + f[[im, j]] - 2.0 * f[[i, j]]) / (p[0] * p[0])
                 }
-                3 => {
+                RegularOp::Divergence => {
                     (f[[i, jp]] - f[[i, jm]]) / (2.0 * rows[i])
                         + (v[[im, j]] - v[[ip, j]]) / (2.0 * p[0])
                 }
-                4 => {
+                RegularOp::Noise => {
                     f[[i, j]]
                         + p[3]
                             * (0.25 * (f[[i, jp]] + f[[i, jm]] + f[[ip, j]] + f[[im, j]])
                                 - f[[i, j]])
                 }
-                5 => {
+                RegularOp::Advection => {
                     let lat = rows[i] - wind_north[[i, j]] * p[1] / p[2];
                     let lon = cols[j] - v[[i, j]] * p[1] / (p[2] * rows2[i]);
-                    let row = (((90.0 - lat) * h as f64 / 180.0 - 0.5).round_ties_even() as isize)
+                    let row = (((90.0 - lat) * (h as f64 / 180.0) - 0.5).round_ties_even() as isize)
                         .clamp(0, h as isize - 1) as usize;
-                    let col = (((lon + 180.0) * w as f64 / 360.0 - 0.5).round_ties_even() as isize)
+                    let col = (((lon + 180.0) * (w as f64 / 360.0) - 0.5).round_ties_even()
+                        as isize)
                         .rem_euclid(w as isize) as usize;
                     f[[row, col]]
                 }
-                _ => unreachable!(),
             };
             out[[0, i, j]] = value;
         }
@@ -694,7 +857,7 @@ pub fn regular_cfd_rs<'py>(
 #[allow(clippy::too_many_arguments)]
 pub fn cfd_stencil_f64_rs<'py>(
     py: Python<'py>,
-    op: u8,
+    op: &str,
     field: PyReadonlyArray1<'py, f64>,
     second: PyReadonlyArray1<'py, f64>,
     neighbours: PyReadonlyArray2<'py, i64>,
@@ -704,10 +867,10 @@ pub fn cfd_stencil_f64_rs<'py>(
     inv: PyReadonlyArray3<'py, f32>,
     weight: f64,
 ) -> PyResult<(Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<f64>>)> {
+    let op = StencilOp::try_from(op)?;
     let n = field.len();
     let ns = neighbours.shape();
-    if op > 3
-        || second.len() != n
+    if second.len() != n
         || ns[0] != n
         || valid.shape() != ns
         || dx.shape() != ns
@@ -716,20 +879,19 @@ pub fn cfd_stencil_f64_rs<'py>(
     {
         return Err(PyValueError::new_err("invalid HEALPix stencil inputs"));
     }
-    let st = Stencil {
-        n,
+    let st = StencilRef {
         width: ns[1],
-        nb: neighbours.as_slice()?.to_vec(),
-        valid: valid.as_slice()?.iter().map(|&v| u8::from(v)).collect(),
-        dx: dx.as_slice()?.to_vec(),
-        dy: dy.as_slice()?.to_vec(),
-        inv: inv.as_slice()?.to_vec(),
+        nb: neighbours.as_slice()?,
+        valid: valid.as_slice()?,
+        dx: dx.as_slice()?,
+        dy: dy.as_slice()?,
+        inv: inv.as_slice()?,
     };
     if st
         .nb
         .iter()
-        .zip(&st.valid)
-        .any(|(&j, &ok)| ok != 0 && (j < 0 || j as usize >= n))
+        .zip(st.valid)
+        .any(|(&j, &ok)| ok && (j < 0 || j as usize >= n))
     {
         return Err(PyValueError::new_err("invalid HEALPix neighbour"));
     }
@@ -741,7 +903,7 @@ pub fn cfd_stencil_f64_rs<'py>(
             let (mut x, mut y) = (0.0, 0.0);
             for k in 0..st.width {
                 let t = i * st.width + k;
-                if st.valid[t] != 0 {
+                if st.valid[t] {
                     let d = input[st.nb[t] as usize] - input[i];
                     x += st.dx[t] as f64 * d;
                     y += st.dy[t] as f64 * d;
@@ -752,15 +914,17 @@ pub fn cfd_stencil_f64_rs<'py>(
         }
         (gx, gy)
     };
-    let (mut out, mut out2) = (vec![0.0; n], vec![0.0; n]);
-    if op == 0 {
-        (out, out2) = gradient(f);
-    } else if op == 3 {
+    if op == StencilOp::Gradient {
+        let (gx, gy) = gradient(f);
+        return Ok((PyArray1::from_vec(py, gx), PyArray1::from_vec(py, gy)));
+    }
+    let mut out = vec![0.0; n];
+    if op == StencilOp::Noise {
         for i in 0..n {
             let (mut total, mut count) = (0.0, 0_usize);
             for k in 0..st.width {
                 let t = i * st.width + k;
-                if st.valid[t] != 0 {
+                if st.valid[t] {
                     total += f[st.nb[t] as usize];
                     count += 1;
                 }
@@ -768,16 +932,16 @@ pub fn cfd_stencil_f64_rs<'py>(
             out[i] = f[i] + weight * (total / count.max(1) as f64 - f[i]);
         }
     } else {
-        let (a, b) = if op == 1 {
-            gradient(f)
-        } else {
-            (f.to_vec(), second.to_vec())
+        let gradients = (op == StencilOp::Laplacian).then(|| gradient(f));
+        let (a, b): (&[f64], &[f64]) = match &gradients {
+            Some((a, b)) => (a, b),
+            None => (f, second),
         };
         for i in 0..n {
             let (mut ax, mut ay, mut bx, mut by) = (0.0, 0.0, 0.0, 0.0);
             for k in 0..st.width {
                 let t = i * st.width + k;
-                if st.valid[t] != 0 {
+                if st.valid[t] {
                     let j = st.nb[t] as usize;
                     let dx = st.dx[t] as f64;
                     let dy = st.dy[t] as f64;
@@ -793,7 +957,10 @@ pub fn cfd_stencil_f64_rs<'py>(
                 + st.inv[4 * i + 3] as f64 * by;
         }
     }
-    Ok((PyArray1::from_vec(py, out), PyArray1::from_vec(py, out2)))
+    Ok((
+        PyArray1::from_vec(py, out),
+        PyArray1::from_vec(py, Vec::new()),
+    ))
 }
 
 #[pyfunction]

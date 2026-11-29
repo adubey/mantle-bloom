@@ -12,7 +12,10 @@ stencil -- HEALPix neighbours aren't perfectly axis-aligned or equidistant the w
 lat/lon grid's row/col neighbours are, so a least-squares plane fit (the standard meshless-
 gradient technique) is the appropriate generalization, not an approximation of convenience.
 
-**Now `@njit`-compiled, not plain vectorized NumPy.** This module's own prior docstring
+**Rust-native when supported, with Numba fallbacks.** The HEALPix CFD operations and
+atmospheric step use Rust for the production float32 grid; the f64 standalone stencils use
+the matching Rust entry points. Remaining geometry and flow fallbacks stay Numba-backed.
+This module's own prior docstring
 reasoned that HEALPix grids here (a few thousand to ~50k pixels, `NSIDE_CHOICES`) stay
 "comfortably within NumPy's own vectorized performance envelope" -- true of any *one* call,
 but profiling `step_world` at production density (12 plates, node/climate/fluid density
@@ -22,10 +25,10 @@ of times per tectonic step (several times per fluid substep, `MAX_SUBSTEPS_PER_S
 `fluid_dynamics.py`'s own equirectangular stencils hit before *their* JIT pass (see that
 module's `_NUMBA_JIT_KWARGS` docstring) -- each plain-NumPy call here paid the same
 allocate-a-temporary-per-op cost (`neighbour_field`, `b`, two `np.sum(..., axis=1)` reductions)
-every single substep. The `@njit(parallel=True)` kernels below fuse each stencil into one pass
-over pixels with no intermediate allocation, `prange` splitting the pixel loop across cores --
-same technique, same `_NUMBA_JIT_KWARGS`, ported one level from a fixed 4-neighbour row/col
-stencil to a variable-length (up to 8) neighbour-table gather.
+every single substep. The native Rust wrappers operate on the precomputed neighbour table and
+avoid per-call copies of that geometry; the atmospheric step owns one reusable context for a
+whole step. Numba kernels remain as a compatible fallback for environments without the
+extension.
 """
 
 from __future__ import annotations
@@ -59,6 +62,13 @@ _NUMBA_JIT_KWARGS = {"cache": True, "parallel": True, "fastmath": True}
 # min-spacing input by this before passing it in, rather than each re-deriving/re-confirming
 # the same factor independently.
 CFL_STENCIL_SAFETY_DIVISOR = 6.0
+
+
+# Shared with the Rust StencilOp enum: a dtype change must not change the operation.
+_STENCIL_GRADIENT = "gradient"
+_STENCIL_LAPLACIAN = "laplacian"
+_STENCIL_DIVERGENCE = "divergence"
+_STENCIL_NOISE = "noise"
 
 
 def _native_stencil_grid(grid):
@@ -132,7 +142,7 @@ def gradient(field: np.ndarray, grid: HealpixGrid) -> tuple[np.ndarray, np.ndarr
     them promotes back up) -- unchanged from this function's pre-JIT behavior, not a
     regression introduced by this pass."""
     if _can_use_rust_f64(grid, field):
-        return _rust_stencil(0, field, field, grid)
+        return _rust_stencil(_STENCIL_GRADIENT, field, field, grid)
     if _rust_cfd is not None and hasattr(_rust_cfd, "cfd_gradient_rs") and field.dtype == np.float32 and _native_stencil_grid(grid):
         return _rust_cfd.cfd_gradient_rs(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
     return _gradient_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
@@ -189,9 +199,9 @@ def laplacian(field: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     reads their neighbours) as three separate `gradient` calls would, just fused into one
     jitted function/one parallel-region dispatch instead of three."""
     if _can_use_rust_f64(grid, field):
-        return _rust_stencil(1, field, field, grid)[0]
+        return _rust_stencil(_STENCIL_LAPLACIAN, field, field, grid)[0]
     if _can_use_rust_stencil(grid, field):
-        return _rust_stencil(0, field, field, grid)
+        return _rust_stencil(_STENCIL_LAPLACIAN, field, field, grid)
     return _laplacian_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
@@ -238,9 +248,9 @@ def divergence(u: np.ndarray, v: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     `_divergence_kernel` pass over both `u` and `v` together (rather than two separate
     `gradient` calls, one per field, each computing and discarding its own unused component)."""
     if _can_use_rust_f64(grid, u, v):
-        return _rust_stencil(2, u, v, grid)[0]
+        return _rust_stencil(_STENCIL_DIVERGENCE, u, v, grid)[0]
     if _can_use_rust_stencil(grid, u, v):
-        return _rust_stencil(1, u, v, grid)
+        return _rust_stencil(_STENCIL_DIVERGENCE, u, v, grid)
     return _divergence_kernel(u, v, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
@@ -269,9 +279,9 @@ def grid_noise_filter(field: np.ndarray, grid: HealpixGrid, weight: float = 0.05
     `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a jitted
     `_grid_noise_filter_kernel` instead of here."""
     if _can_use_rust_f64(grid, field):
-        return _rust_stencil(3, field, field, grid, weight)[0]
+        return _rust_stencil(_STENCIL_NOISE, field, field, grid, weight)[0]
     if _can_use_rust_stencil(grid, field):
-        return _rust_stencil(2, field, field, grid, weight).astype(np.float32)
+        return _rust_stencil(_STENCIL_NOISE, field, field, grid, weight).astype(np.float32)
     return _grid_noise_filter_kernel(field, grid.neighbours, grid.neighbour_valid, weight)
 
 

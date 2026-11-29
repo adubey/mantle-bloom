@@ -15,7 +15,7 @@ def test_atmosphere_rust_matches_numba_over_multiple_days(seed, monkeypatch):
     actual = copy.deepcopy(world.atmosphere_cfd_state)
     reference = copy.deepcopy(actual)
     rust = atmosphere_cfd.fdh._rust_cfd
-    assert rust is not None and hasattr(rust, "atmosphere_step_rs")
+    assert rust is not None and hasattr(rust, "AtmosphereContext")
     for _ in range(5):
         atmosphere_cfd.step_atmosphere_cfd(world, actual, 86400.0)
     monkeypatch.setattr(atmosphere_cfd.fdh, "_rust_cfd", None)

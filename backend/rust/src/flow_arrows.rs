@@ -1,5 +1,9 @@
 //! Geometry primitives for the wind and current streamline renderer (#1043).
-use numpy::{PyReadonlyArray2, PyReadwriteArray2, PyUntypedArrayMethods};
+use numpy::ndarray::{ArrayView2, ArrayView3};
+use numpy::{
+    PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3, PyReadwriteArray1, PyReadwriteArray2,
+    PyUntypedArrayMethods,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use std::f64::consts::PI;
@@ -63,9 +67,6 @@ pub fn stamp_flow_distance_rs(
     }
     Ok(())
 }
-
-use numpy::ndarray::{ArrayView2, ArrayView3};
-use numpy::{PyReadonlyArray1, PyReadonlyArray3, PyReadwriteArray1};
 
 type Point = [f64; 3];
 fn latlon(p: Point) -> (f64, f64) {

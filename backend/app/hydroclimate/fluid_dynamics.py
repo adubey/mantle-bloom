@@ -29,26 +29,35 @@ try:
 except ImportError:
     _rust_cfd = None
 
+_EMPTY_F64 = np.empty(0, dtype=np.float64)
+
 
 def _can_use_rust(*fields):
     return (
         _rust_cfd is not None and hasattr(_rust_cfd, "regular_cfd_rs")
         and fields[0].ndim == 2 and fields[0].size > 0
-        and all(a.shape == fields[0].shape and a.dtype in (np.float32, np.float64) for a in fields)
+        # The native entry point accepts float64 only. Widening a float32 grid here creates
+        # a full-grid temporary on every stencil call and then narrows its output again;
+        # keep the production float32 solvers on their compiled Numba kernels until Rust
+        # supports float32 inputs and outputs directly (#1043).
+        and all(a.shape == fields[0].shape and a.dtype == np.float64 for a in fields)
     )
 
 
 def _regular_rust(op, field, *, second=None, third=None, rows=None, rows2=None, cols=None, params=(0.0, 0.0, 0.0, 0.0)):
     height, width = field.shape
-    second = field if second is None else second
-    third = field if third is None else third
-    rows = np.zeros(height) if rows is None else rows
-    rows2 = np.zeros(height) if rows2 is None else rows2
-    cols = np.zeros(width) if cols is None else cols
+    native_field = np.ascontiguousarray(field, dtype=np.float64)
+    native_second = native_field if second is None or second is field else np.ascontiguousarray(second, dtype=np.float64)
+    native_third = native_field if third is None or third is field else np.ascontiguousarray(third, dtype=np.float64)
+    rows = _EMPTY_F64 if rows is None else rows
+    rows2 = _EMPTY_F64 if rows2 is None else rows2
+    cols = _EMPTY_F64 if cols is None else cols
     return _rust_cfd.regular_cfd_rs(
-        op, *(np.ascontiguousarray(a, dtype=np.float64) for a in (field, second, third, rows, rows2, cols)),
+        op, native_field, native_second, native_third,
+        *(np.ascontiguousarray(a, dtype=np.float64) for a in (rows, rows2, cols)),
         np.asarray(params, dtype=np.float64),
     ).astype(field.dtype, copy=False)
+
 
 # Every stencil below (gradient/laplacian/divergence/grid_noise_filter/polar_zonal_filter/
 # semi_lagrangian_advect) is called several times per substep, up to MAX_SUBSTEPS_PER_STEP
@@ -169,7 +178,7 @@ def polar_zonal_filter(field: np.ndarray, lat_deg: np.ndarray) -> np.ndarray:
     span = 90.0 - POLAR_FILTER_START_LAT_DEG
     strength = np.clip((abs_lat - POLAR_FILTER_START_LAT_DEG) / span, 0.0, 1.0)
     if _can_use_rust(field):
-        return _regular_rust(0, field, rows=strength)[0]
+        return _regular_rust("polar", field, rows=strength)[0]
     return _polar_zonal_filter_kernel(field, strength)
 
 
@@ -202,7 +211,7 @@ def gradient_m(field: np.ndarray, dx_m: np.ndarray, dy_m: float) -> tuple[np.nda
     direction, matching climate.py's `_centered_gradient`. See `_NUMBA_JIT_KWARGS`'s own
     comment for why the actual math lives in a jitted `_gradient_m_kernel` instead of here."""
     if _can_use_rust(field):
-        out = _regular_rust(1, field, rows=dx_m, params=(dy_m, 0.0, 0.0, 0.0))
+        out = _regular_rust("gradient", field, rows=dx_m, params=(dy_m, 0.0, 0.0, 0.0))
         return out[0], out[1]
     return _gradient_m_kernel(field, dx_m, dy_m)
 
@@ -228,7 +237,7 @@ def laplacian_m(field: np.ndarray, dx_m: np.ndarray, dy_m: float) -> np.ndarray:
     `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a jitted
     `_laplacian_m_kernel` instead of here."""
     if _can_use_rust(field):
-        return _regular_rust(2, field, rows=dx_m, params=(dy_m, 0.0, 0.0, 0.0))[0]
+        return _regular_rust("laplacian", field, rows=dx_m, params=(dy_m, 0.0, 0.0, 0.0))[0]
     return _laplacian_m_kernel(field, dx_m, dy_m)
 
 
@@ -255,7 +264,7 @@ def divergence_m(u: np.ndarray, v: np.ndarray, dx_m: np.ndarray, dy_m: float) ->
     gradient_m(v) and discarding half of each. See `_NUMBA_JIT_KWARGS`'s own comment for why
     the actual math lives in a jitted `_divergence_m_kernel` instead of here."""
     if _can_use_rust(u, v):
-        return _regular_rust(3, u, second=v, rows=dx_m, params=(dy_m, 0.0, 0.0, 0.0))[0]
+        return _regular_rust("divergence", u, second=v, rows=dx_m, params=(dy_m, 0.0, 0.0, 0.0))[0]
     return _divergence_m_kernel(u, v, dx_m, dy_m)
 
 
@@ -327,7 +336,7 @@ def semi_lagrangian_advect(
     lat_deg, lon_deg, cos_lat, meters_per_deg_lat = geometry
     if _can_use_rust(field, u, v) and all(np.isfinite(a).all() for a in (u, v, lat_deg, lon_deg, cos_lat)) and np.isfinite(dt_s):
         return _regular_rust(
-            5, field, second=u, third=v, rows=lat_deg, rows2=cos_lat, cols=lon_deg,
+            "advection", field, second=u, third=v, rows=lat_deg, rows2=cos_lat, cols=lon_deg,
             params=(0.0, dt_s, meters_per_deg_lat, 0.0),
         )[0]
     return _semi_lagrangian_advect_kernel(field, u, v, dt_s, lat_deg, lon_deg, cos_lat, meters_per_deg_lat)
@@ -394,7 +403,7 @@ def grid_noise_filter(field: np.ndarray, weight: float = 0.05) -> np.ndarray:
     one-off cleanup. See `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a
     jitted `_grid_noise_filter_kernel` instead of here."""
     if _can_use_rust(field):
-        return _regular_rust(4, field, params=(0.0, 0.0, 0.0, weight))[0]
+        return _regular_rust("noise", field, params=(0.0, 0.0, 0.0, weight))[0]
     return _grid_noise_filter_kernel(field, weight)
 
 

@@ -52,10 +52,10 @@ def ang2pix_nest_scalar(nside: int, order: int, lon_rad: float, lat_rad: float) 
     was `semi_lagrangian_advect`'s single costliest call (profiling showed ~700us/call going
     through astropy's own Quantity-wrapped, single-threaded path). A scalar function (not
     array-in/array-out) so `fluid_dynamics_healpix._semi_lagrangian_advect_kernel` can inline
-    it directly inside its own per-pixel loop -- fusing offset/normalize/lon-lat/pixel-lookup
+    it directly inside its fallback per-pixel loop -- fusing offset/normalize/lon-lat/pixel-lookup
     into one pass instead of allocating separate (npix,)/(npix, 3) intermediates and making a
     second jitted call for this step alone (`_ang2pix_nested_kernel` below still wraps this
-    as a plain array lookup for `HealpixGrid.ang2pix`'s other caller, `resample_to_equirect`)."""
+    as a fallback array lookup for `HealpixGrid.ang2pix`, which prefers Rust when available)."""
     two_pi = 2.0 * np.pi
     half_pi = np.pi / 2.0
     z = np.sin(lat_rad)

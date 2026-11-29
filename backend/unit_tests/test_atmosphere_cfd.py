@@ -123,3 +123,7 @@ def test_rust_step_matches_numba(monkeypatch):
     for name in ("u", "v", "eta", "temperature_c"):
         np.testing.assert_allclose(getattr(actual, name), getattr(reference, name), rtol=2e-5, atol=1e-5)
     assert actual.elapsed_seconds == reference.elapsed_seconds
+    fields = (actual.u, actual.v, actual.eta, actual.temperature_c)
+    for i, field in enumerate(fields):
+        for other in fields[i + 1:]:
+            assert not np.shares_memory(field, other)

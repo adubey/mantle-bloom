@@ -19,7 +19,7 @@ use pyo3::prelude::*;
 #[pymodule]
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cfd::cfd_gradient_rs, m)?)?;
-    m.add_function(wrap_pyfunction!(cfd::atmosphere_step_rs, m)?)?;
+    m.add_class::<cfd::AtmosphereContext>()?;
     m.add_function(wrap_pyfunction!(cfd::healpix_ang2pix_rs, m)?)?;
     m.add_function(wrap_pyfunction!(cfd::cfd_advect_rs, m)?)?;
     m.add_function(wrap_pyfunction!(cfd::cfd_stencil_rs, m)?)?;

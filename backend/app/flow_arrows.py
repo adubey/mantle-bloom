@@ -67,6 +67,7 @@ from dataclasses import dataclass
 import os
 
 import numpy as np
+from numba import njit
 from scipy import interpolate, ndimage
 from scipy.spatial import cKDTree
 
@@ -317,9 +318,9 @@ def _spline_off_land(path: np.ndarray, path_coast: np.ndarray, mask: np.ndarray,
     traced path itself is returned, thinned to about `_SAMPLE_DEG` of arc between points: it
     is on water by construction, but not smoothed."""
     spacing, coast_spacing = params.control_spacing_deg, params.coast_control_spacing_deg
+    count = _rust_flow.off_water_count_rs if _rust_flow is not None else _off_water_count
     while True:
         curve = _smooth_spline(path[_control_indices(path, path_coast, spacing, coast_spacing)])
-        count = _rust_flow.off_water_count_rs if _rust_flow is not None else _off_water_count
         if count(mask, curve) == 0:
             return curve
         if max(spacing, coast_spacing) <= params.min_control_spacing_deg:
@@ -394,6 +395,7 @@ def _sample_speed(speed: np.ndarray, points: np.ndarray) -> np.ndarray:
     return speed[_cells(speed.shape, points)]
 
 
+@njit(cache=True)
 def _lookup_distance(distance: np.ndarray, p: np.ndarray) -> float:
     occ_h, occ_w = distance.shape
     lat = np.arcsin(min(max(p[2], -1.0), 1.0))
@@ -403,6 +405,7 @@ def _lookup_distance(distance: np.ndarray, p: np.ndarray) -> float:
     return distance[row, col]
 
 
+@njit(cache=True)
 def _bilinear(field: np.ndarray, lat: float, lon: float) -> float:
     """`field` (H, W) at (lat, lon) in radians, bilinear, longitude wrapping."""
     height, width = field.shape
@@ -422,10 +425,12 @@ def _bilinear(field: np.ndarray, lat: float, lon: float) -> float:
     return (1 - tr) * ((1 - tc) * field[r0, c0] + tc * field[r0, c1]) + tr * ((1 - tc) * field[r1, c0] + tc * field[r1, c1])
 
 
+@njit(cache=True)
 def _latlon(p: np.ndarray) -> tuple[float, float]:
     return np.arcsin(min(max(p[2], -1.0), 1.0)), np.arctan2(p[1], p[0])
 
 
+@njit(cache=True)
 def _off_water_count(mask: np.ndarray, points: np.ndarray) -> int:
     """How many of `points` (N, 3) the tracer would call land: `mask` interpolated bilinearly
     is below 0.5, the same test as `_is_valid`."""
@@ -437,11 +442,13 @@ def _off_water_count(mask: np.ndarray, points: np.ndarray) -> int:
     return count
 
 
+@njit(cache=True)
 def _is_valid(fields: np.ndarray, p: np.ndarray) -> bool:
     lat, lon = _latlon(p)
     return _bilinear(fields[2], lat, lon) >= 0.5
 
 
+@njit(cache=True)
 def _direction(fields: np.ndarray, p: np.ndarray, sign: float, min_speed: float):
     """(unit flow direction at `p` as a 3-vector times `sign`, coastal weight there). The
     direction is zeros where the flow is invalid or slower than `min_speed`. `fields` is
@@ -461,15 +468,18 @@ def _direction(fields: np.ndarray, p: np.ndarray, sign: float, min_speed: float)
     return out, coast
 
 
+@njit(cache=True)
 def _is_zero(d: np.ndarray) -> bool:
     return d[0] == 0.0 and d[1] == 0.0 and d[2] == 0.0
 
 
+@njit(cache=True)
 def _advance(p: np.ndarray, d: np.ndarray, h: float) -> np.ndarray:
     q = p + h * d
     return q / np.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2])
 
 
+@njit(cache=True)
 def _trace(seed, sign, fields, distance, steps, max_length, turn_limits, limits, min_speed, out, out_coast):
     """Grow a streamline from `seed` along `sign` times the flow, writing points into `out`
     and each point's coastal weight into `out_coast`. `steps` is (open-water step, coastal
@@ -513,6 +523,7 @@ def _trace(seed, sign, fields, distance, steps, max_length, turn_limits, limits,
     return n, length, abs(turn), total
 
 
+@njit(cache=True)
 def _stamp_distance(distance: np.ndarray, path: np.ndarray, radius: float) -> None:
     """Lower `distance` (radians to the nearest arrow, per occupancy cell) to each cell's
     angular distance from `path`, for cells within `radius` of it."""
