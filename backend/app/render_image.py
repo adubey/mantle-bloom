@@ -35,7 +35,6 @@ from fractions import Fraction
 import av
 
 import numpy as np
-from numba import njit
 from PIL import Image, ImageDraw, ImageFilter
 
 from . import _render_rust, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
@@ -1607,21 +1606,17 @@ def _to_pixels(scale: float, offset_x: float, offset_y: float, xy: np.ndarray) -
     return np.stack([px, py], axis=-1)
 
 
-@njit(cache=True)
 def _fill_rects_kernel(
     pixels: np.ndarray, x0: np.ndarray, x1: np.ndarray, y0: np.ndarray, y1: np.ndarray, colors: np.ndarray
 ) -> None:
-    """The hot inner loop of `_fill_rects`, compiled. At the combined view's default inputs
-    this runs ~1.28 M times per call, twice per render -- a pure-Python `for` over that many
-    numpy slice-assigns was ~1.5 s/frame (see docs/profiling.md). Serial on purpose: cells
-    overlap (CELL_OVERLAP_FACTOR > 1), so a `prange` split would race on shared pixels."""
-    channels = pixels.shape[2]
+    """Paint in input order so overlapping cells retain last-write-wins semantics.
+
+    Rust handles the usual contiguous uint8 buffer. This NumPy fallback also supports
+    other dtypes and strided buffers when Rust is disabled or unavailable (#1043).
+    """
     for i in range(x0.shape[0]):
         if x1[i] > x0[i] and y1[i] > y0[i]:
-            for y in range(y0[i], y1[i]):
-                for x in range(x0[i], x1[i]):
-                    for c in range(channels):
-                        pixels[y, x, c] = colors[i, c]
+            pixels[y0[i]:y1[i], x0[i]:x1[i]] = colors[i]
 
 
 def _fill_rects(pixels: np.ndarray, centers: np.ndarray, half_w, half_h, colors: np.ndarray) -> None:

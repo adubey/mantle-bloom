@@ -14,6 +14,22 @@ from .quad_fixtures import quad_plate
 from .river_fixtures import spill_hop_fields
 
 
+
+@pytest.mark.parametrize("channels", [1, 3])
+@pytest.mark.parametrize("dtype", [np.uint8, np.float64])
+def test_fill_rects_fallback_preserves_overlap_and_strided_buffers(monkeypatch, channels, dtype):
+    monkeypatch.setattr(render_image._render_rust, "RUST_AVAILABLE", False)
+    backing = np.zeros((4, 10, channels), dtype=dtype)
+    pixels = backing[:, ::2, :]
+    centers = np.array([[1.0, 1.0], [2.0, 1.0], [-2.0, -2.0]])
+    colors = np.array([[3] * channels, [7] * channels, [9] * channels])
+    render_image._fill_rects(pixels, centers, 1.0, 1.0, colors)
+    expected = np.zeros((4, 5, channels), dtype=dtype)
+    expected[0:2, 0:2] = 3
+    expected[0:2, 1:3] = 7
+    np.testing.assert_array_equal(pixels, expected)
+    assert not backing[:, 1::2].any()
+
 def _world(seed=1, num_plates=10, continental_fraction=0.4):
     return generate_world(seed, num_plates=num_plates, continental_fraction=continental_fraction, cratons_first=False)
 
