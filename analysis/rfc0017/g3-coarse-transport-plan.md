@@ -1,6 +1,6 @@
 # RFC 0019 G3: coarse moisture transport and rain placement
 
-Design and implementation handoff for [RFC 0019](../../rfc/0019-conservative-atmospheric-moisture.md)
+Design and implementation handoff for [RFC 0019](../../rfc/abandoned/0019-conservative-atmospheric-moisture.md)
 and [#898](https://github.com/adubey/mantle-bloom/issues/898). G3 is still open and the
 held-out saves remain sealed. The experimental sections record the original protocol. The
 [proposed regional checks](#proposed-g3-regional-pattern-checks) reflect the owner's revised
@@ -612,7 +612,7 @@ plant-origin rain globally. Even assigning all of it to the wettest 1% of
 area would explain only 7–10% of the rain there. Local recycling and coupled
 feedback remain separate uncertainties. Earlier tuning increased all land
 sources together with little improvement in rain shape. The separate
-[source ownership](../../rfc/0019-conservative-atmospheric-moisture.md#physical-surface-sources-and-ownership)
+[source ownership](../../rfc/abandoned/0019-conservative-atmospheric-moisture.md#physical-surface-sources-and-ownership)
 requirement is to ensure that a surface reservoir pays for any vegetation
 flux included in a production budget.
 

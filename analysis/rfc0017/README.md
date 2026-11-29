@@ -2,7 +2,7 @@
 
 ## G0: archived G1b evidence (partial)
 
-The owner accepted [RFC 0019](../../rfc/0019-conservative-atmospheric-moisture.md) on
+The owner accepted [RFC 0019](../../rfc/abandoned/0019-conservative-atmospheric-moisture.md) on
 2026-11-14; [#898](https://github.com/adubey/mantle-bloom/issues/898) tracks the work.
 This is an audit of existing outputs, not a new simulation or a completed G0.
 

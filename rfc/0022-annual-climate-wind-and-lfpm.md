@@ -4,7 +4,7 @@
 
 **Tracking:** [#1069](https://github.com/adubey/mantle-bloom/issues/1069)
 **Date:** 2026-11-29
-**Related:** Supersedes/invalidates [RFC 0019](0019-conservative-atmospheric-moisture.md) (tracking [#898](https://github.com/adubey/mantle-bloom/issues/898), [#1048](https://github.com/adubey/mantle-bloom/issues/1048), [#1054](https://github.com/adubey/mantle-bloom/issues/1054)); related to [RFC 0015](0015-frozen-water-in-physical-units.md), [RFC 0016](0016-effective-land-water-store.md), [#522](https://github.com/adubey/mantle-bloom/issues/522), [#526](https://github.com/adubey/mantle-bloom/issues/526), [#530](https://github.com/adubey/mantle-bloom/issues/530), [#534](https://github.com/adubey/mantle-bloom/issues/534), [#944](https://github.com/adubey/mantle-bloom/issues/944)
+**Related:** Supersedes/invalidates [RFC 0019](abandoned/0019-conservative-atmospheric-moisture.md) (tracking [#898](https://github.com/adubey/mantle-bloom/issues/898), [#1048](https://github.com/adubey/mantle-bloom/issues/1048), [#1054](https://github.com/adubey/mantle-bloom/issues/1054)); related to [RFC 0015](0015-frozen-water-in-physical-units.md), [RFC 0016](0016-effective-land-water-store.md), [#522](https://github.com/adubey/mantle-bloom/issues/522), [#526](https://github.com/adubey/mantle-bloom/issues/526), [#530](https://github.com/adubey/mantle-bloom/issues/530), [#534](https://github.com/adubey/mantle-bloom/issues/534), [#944](https://github.com/adubey/mantle-bloom/issues/944)
 
 ## Problem
 
