@@ -33,7 +33,7 @@ changes. Host load and simulation trajectory may affect the result. Phase rows a
 inclusive tracer timings, not a partition of non-march time. The original baseline table
 below used cProfile and overlapped other work; it should not be compared directly with this
 uninstrumented pair. The final fault transfer reduction-order fix is included in `f84fa47e`,
-but its mature replay parity has not been rerun (see Step 6).
+and its mature replay parity is reported under Step 6 below.
 
 ## Commands
 
@@ -461,5 +461,45 @@ indicates each measured wrapper path is faster at these input
 sizes, including the scalar and short-trace kernels. It does not attribute the end-to-end fault
 phase reduction among kernels and should not be read as production call-weighted timing.
 The mature replay divergence above was measured before the reduction-order fix; the new exact
-transfer parity test covers randomized arrays and bounds, but the mature replay has not been
-repeated after this review fix.
+transfer parity test covers randomized arrays and bounds. The post-fix replay below checks
+the revised code on the mature save.
+
+
+### Post-fix mature replay result
+
+The preregistered 1 Myr replay ran at 0.1 Myr checkpoints on the same 67.9 Myr save and
+SHA-256 above. Both arms used checkout `917d9ef7`, whose model code is identical to merged
+`f84fa47e`; its additional commits only add the Track C report and this preregistration.
+The control set only `app._faults_rust._rust = None`; the native arm used the normal Rust
+fault path. Both otherwise used the same native kernels. The command was:
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/attribute_hm_ratchet.py \
+  <local-save> --myr 1 --checkpoint-myr 0.1 --out <capture>
+```
+
+For the control, the script was invoked through `runpy.run_path` after setting
+`app._faults_rust._rust = None`. The two arms ran sequentially; the control overlapped two
+unit workers under a one-run user override, and the native arm started with no other tracked
+heavy runs. Consequently their runtimes and RSS are descriptive and not a performance
+comparison.
+
+| At 68.9 Myr | Python fault control | Native fault path | Difference |
+|---|---:|---:|---:|
+| Land area (km²) | 171,941,407.993 | 171,941,407.993 | 0 |
+| Sea level (m) | −60.957943040 | −60.957943040 | 0 |
+| Continental area (km²) | 354,249,271.179 | 354,249,271.179 | 0 |
+| Mantle volume (km³) | 40,616,446,488.161 | 40,616,446,488.161 | 0 |
+| Live continental material (km³) | 11,487,261,723.187 | 11,487,261,723.187 | 0 |
+| Continental ledger error (km³) | −704.079204352 | −704.079204352 | 0 |
+| Craton ledger error (km³) | 0.000001024 | 0.000001024 | 0 |
+| Mobile-cover ledger error (km³) | 0.000002496 | 0.000002496 | 0 |
+| Runtime | 134.8 s | 122.3 s | not comparable |
+| Peak RSS | 1,045.5 MiB | 1,038.3 MiB | not comparable |
+
+All recorded non-timing checkpoint fields matched exactly at all 11 checkpoints, including
+crust and mantle inventories, phase budgets, ledgers and per-plate metrics. This includes
+68.6 Myr, where the earlier pre-fix replay first differed. The result meets the preregistered
+expectation on this save and interval; it is not proof of equality for every world or every
+intermediate field. The compact selected checkpoint data are in
+[fault-postfix-replay-comparison.json](fault-postfix-replay-comparison.json).
