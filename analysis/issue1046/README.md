@@ -349,6 +349,23 @@ sea level, crust and mantle inventories, and ledger closure at every checkpoint.
 divergence rather than assuming bitwise parity. Timing and RSS are descriptive when other work
 overlaps.
 
+### Post-fix mature replay: preregistration
+
+To check the reduction-order fix independently of other merged work, replay the same 67.9 Myr
+save (SHA-256 above) for 1 Myr in 0.1 Myr checkpoints on merged commit `f84fa47e` in both
+arms. The control sets only `app._faults_rust._rust = None` before invoking
+`attribute_hm_ratchet.py`; all other native kernels remain enabled. The candidate uses the
+normal native fault path. Run the arms sequentially after separate compute-budget checks.
+Compare land and continental area, sea level, crust and mantle inventories, and conservation
+ledgers at every checkpoint. The expectation is exact equality for these deterministic
+recorded metrics; any nonzero difference fails that expectation and will be reported, with
+its first checkpoint and size. Prior runs reproduced their selected metrics exactly, so the
+observed spread for those runs was zero on this save, not an estimate across worlds. If a
+result differs, repeat both arms to distinguish run variability and investigate. Report
+runtime and peak RSS as descriptive, recording any overlapping work. This isolates the fault
+wrapper path on one save and interval; it does not prove parity for every world or every
+intermediate field.
+
 ### Step 6 profiles and replay
 
 On `origin/main` `069d1d38` and candidate `49ba239c`, `profile_phases.py --scenarios
