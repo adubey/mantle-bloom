@@ -513,7 +513,7 @@ The earlier G1 criterion compared the four-season solver's mean scalar snapshot 
 
 **Criterion change:** Old: all-ocean, four-season mean scalar band speeds within $\pm 25\%$ of both available ERA5 hemisphere scalar means. New: compare seasonal vector components/magnitudes and mean scalar speeds to matching ERA5 quantities with documented temporal sampling and Earth ocean masks, separate hemispheres, and retain the $\pm 25\%$ threshold only for statistics matched in definition and sampling. Validate any scalar-variability or eddy closure against the ERA5 statistic it represents. Report the symmetric all-ocean diagnostic separately. This change follows from the baseline's non-matching temporal sampling and model/reference geography; the gate must first determine whether those differences explain the mismatch before rejecting its pressure formulation.
 
-See the [#1076 impact table](https://github.com/adubey/mantle-bloom/issues/1076) for effects on G1, #1074/#1075 and blocked G2–G4 work. The RFC remains Accepted; this revision changes only G1's diagnostic and criterion. G3 held-out worlds remain fresh and unexposed; the winds-only G1 diagnostic uses no world seeds.
+See the [impact table in PR #1077](https://github.com/adubey/mantle-bloom/pull/1077#impact) for effects on G1, #1074/#1075 and blocked G2–G4 work. The RFC remains Accepted; this revision changes only G1's diagnostic and criterion. G3 held-out worlds remain fresh and unexposed; the winds-only G1 diagnostic uses no world seeds.
 
 ## References
 
