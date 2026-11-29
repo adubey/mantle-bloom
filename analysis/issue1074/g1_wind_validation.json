@@ -1,0 +1,209 @@
+{
+  "commit": "fd7898d5f6c4637edd9ee2e8e2a13c75f8bff9ea",
+  "era5_reference": "analysis/issue526/era5_wind_climatology.json",
+  "era5_reference_sha256": "e48179f22f199e7497ee1dfe3dff4503c976f9454f9bf3b33e8025b962f8d8e8",
+  "era5_source": "ERA5 1990-2019 hourly climatology, WeatherBench2 240x121 conservative regrid",
+  "grid_shape": [
+    181,
+    360
+  ],
+  "grid_step_deg": 1.0,
+  "season_declinations_deg": {
+    "January": -23.44,
+    "April": 0.0,
+    "July": 23.44,
+    "October": 0.0
+  },
+  "parameters": {
+    "pbl_depth_m": 1000.0,
+    "gamma_p_pa_k": 70.0,
+    "pressure_smoothing_km": 1000.0,
+    "itcz_shift_gain": 0.5,
+    "roughness_ocean_m": 0.0002,
+    "roughness_lowland_m": 0.03,
+    "roughness_rugged_m": 0.6,
+    "brunt_vaisala_per_s": 0.01,
+    "wake_stagnation": 0.15
+  },
+  "era5_ocean_band_comparison": {
+    "bands": [
+      {
+        "abs_lat_band_deg": [
+          0,
+          10
+        ],
+        "model_seasonal_mean_speed_m_s": 5.734,
+        "era5_ocean_speed_m_s": {
+          "south": 5.64,
+          "north": 5.3
+        },
+        "relative_error": {
+          "south": 0.0166,
+          "north": 0.0818
+        },
+        "within_25pct": true
+      },
+      {
+        "abs_lat_band_deg": [
+          10,
+          20
+        ],
+        "model_seasonal_mean_speed_m_s": 6.713,
+        "era5_ocean_speed_m_s": {
+          "south": 6.72,
+          "north": 6.64
+        },
+        "relative_error": {
+          "south": -0.0011,
+          "north": 0.0109
+        },
+        "within_25pct": true
+      },
+      {
+        "abs_lat_band_deg": [
+          20,
+          30
+        ],
+        "model_seasonal_mean_speed_m_s": 3.311,
+        "era5_ocean_speed_m_s": {
+          "south": 6.68,
+          "north": 6.42
+        },
+        "relative_error": {
+          "south": -0.5044,
+          "north": -0.4843
+        },
+        "within_25pct": false
+      },
+      {
+        "abs_lat_band_deg": [
+          30,
+          40
+        ],
+        "model_seasonal_mean_speed_m_s": 4.151,
+        "era5_ocean_speed_m_s": {
+          "south": 7.5,
+          "north": 7.13
+        },
+        "relative_error": {
+          "south": -0.4466,
+          "north": -0.4178
+        },
+        "within_25pct": false
+      },
+      {
+        "abs_lat_band_deg": [
+          40,
+          50
+        ],
+        "model_seasonal_mean_speed_m_s": 6.67,
+        "era5_ocean_speed_m_s": {
+          "south": 9.66,
+          "north": 8.09
+        },
+        "relative_error": {
+          "south": -0.3096,
+          "north": -0.1756
+        },
+        "within_25pct": false
+      },
+      {
+        "abs_lat_band_deg": [
+          50,
+          60
+        ],
+        "model_seasonal_mean_speed_m_s": 3.652,
+        "era5_ocean_speed_m_s": {
+          "south": 10.57,
+          "north": 8.16
+        },
+        "relative_error": {
+          "south": -0.6545,
+          "north": -0.5525
+        },
+        "within_25pct": false
+      },
+      {
+        "abs_lat_band_deg": [
+          60,
+          70
+        ],
+        "model_seasonal_mean_speed_m_s": 1.888,
+        "era5_ocean_speed_m_s": {
+          "south": 8.62,
+          "north": 7.34
+        },
+        "relative_error": {
+          "south": -0.781,
+          "north": -0.7428
+        },
+        "within_25pct": false
+      },
+      {
+        "abs_lat_band_deg": [
+          70,
+          80
+        ],
+        "model_seasonal_mean_speed_m_s": 3.864,
+        "era5_ocean_speed_m_s": {
+          "south": 6.85,
+          "north": 6.28
+        },
+        "relative_error": {
+          "south": -0.4359,
+          "north": -0.3847
+        },
+        "within_25pct": false
+      },
+      {
+        "abs_lat_band_deg": [
+          80,
+          90
+        ],
+        "model_seasonal_mean_speed_m_s": 2.833,
+        "era5_ocean_speed_m_s": {
+          "south": null,
+          "north": 5.89
+        },
+        "relative_error": {
+          "south": null,
+          "north": -0.5191
+        },
+        "within_25pct": false
+      }
+    ],
+    "all_available_bands_within_25pct": false
+  },
+  "synthetic_continent": {
+    "synthetic_land_area_fraction": 0.07613566605279312,
+    "lowland_annual_mean_speed_m_s": 4.435,
+    "east_coast_january_u_m_s": 1.196,
+    "east_coast_july_u_m_s": -3.986,
+    "east_coast_summer_onshore_winter_offshore": true,
+    "max_two_degree_equatorial_vector_change_m_s": 1.685,
+    "april_equatorial_convergence": true,
+    "april_equator_mean_u_m_s": -0.0,
+    "april_equator_mean_v_m_s": -0.002,
+    "all_season_winds_and_pressures_finite": true
+  },
+  "synthetic_ridges": {
+    "high_ridge_height_m": 3000.0,
+    "high_ridge_incoming_mean_froude": 0.856,
+    "high_ridge_mean_blocked_fraction": 0.21,
+    "high_ridge_eastward_speed_after_m_s": 6.748,
+    "high_ridge_northward_tangent_speed_after_m_s": 3.911,
+    "high_ridge_blocked_and_deflected": true,
+    "low_ridge_height_m": 300.0,
+    "low_ridge_incoming_mean_froude": 8.562,
+    "low_ridge_mean_blocked_fraction": 0.0,
+    "low_ridge_unblocked": true
+  },
+  "criteria": {
+    "ocean_bands_within_25pct_of_era5": false,
+    "synthetic_lowland_speed_2_5_to_5_m_s": true,
+    "smooth_finite_equatorial_and_polar_fields": true,
+    "summer_onshore_winter_offshore_reversal": true,
+    "froude_blocking_high_ridge_and_not_low_ridge": true
+  },
+  "all_criteria_pass": false
+}
