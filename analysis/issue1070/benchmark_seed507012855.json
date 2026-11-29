@@ -1,0 +1,83 @@
+{
+  "commit": "e85dc387f1b23b6c2f61d49e14a31421747b6eb2",
+  "save": "mantle-bloom-seed507012855-479000000y.bloom",
+  "save_sha1": "a249a559fac44e3f2b9d2dc76a1a26ca2711b659",
+  "elapsed_years": 479000000.0,
+  "saved_climate_density": 4.0,
+  "saved_wind_model": "diagnostic",
+  "cfd_state_type": "AtmosphereCFDState",
+  "cfd_state_policy": "use persisted state unchanged; no CFD step or initialization",
+  "timed_boundary": "one full climate.compute_climate(world, height, width) call",
+  "peak_rss_bytes": 875659264,
+  "load_average_after": [
+    4.92529296875,
+    4.236328125,
+    3.70654296875
+  ],
+  "results": [
+    {
+      "mode": "diagnostic",
+      "climate_density": 1.0,
+      "shape": [
+        90,
+        180
+      ],
+      "warmups": 1,
+      "repetitions": 3,
+      "seconds": [
+        0.01622895780019462,
+        0.014578750124201179,
+        0.01579816616140306
+      ],
+      "median_seconds": 0.01579816616140306
+    },
+    {
+      "mode": "cfd",
+      "climate_density": 1.0,
+      "shape": [
+        90,
+        180
+      ],
+      "warmups": 1,
+      "repetitions": 3,
+      "seconds": [
+        0.014698792016133666,
+        0.015068749897181988,
+        0.01543333288282156
+      ],
+      "median_seconds": 0.015068749897181988
+    },
+    {
+      "mode": "diagnostic",
+      "climate_density": 4.0,
+      "shape": [
+        360,
+        720
+      ],
+      "warmups": 1,
+      "repetitions": 3,
+      "seconds": [
+        0.21504770801402628,
+        0.20046054106205702,
+        0.19465229101479053
+      ],
+      "median_seconds": 0.20046054106205702
+    },
+    {
+      "mode": "cfd",
+      "climate_density": 4.0,
+      "shape": [
+        360,
+        720
+      ],
+      "warmups": 1,
+      "repetitions": 3,
+      "seconds": [
+        0.19620229117572308,
+        0.1959291249513626,
+        0.2022219579666853
+      ],
+      "median_seconds": 0.19620229117572308
+    }
+  ]
+}
