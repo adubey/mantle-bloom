@@ -28,7 +28,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0015](0015-frozen-water-in-physical-units.md) | Frozen water in physical units: glacier mass balance, ice flow and meltwater, freezing lakes and rivers, ocean ice and polar snow | Implemented (2026-11-27) |
 | [0016](0016-effective-land-water-store.md) | Effective land-water storage and upstream groundwater feedback | Accepted (revised 2026-11-27 after RFC 0015 was implemented; revised 2026-11-01 to bound G0 and G1 to liquid land water until RFC 0015 completes; revised 2026-11-01 to permit the interim ledger implementation while G0 remains blocked; revised 2026-10-31 after G0 full-precipitation ledger blocked) |
 | [0018](0018-plates-split-along-weak-open-paths.md) | Plates split along weak paths that are pulling apart | Accepted (revised 2026-11-14: rift lines placed by whole-plate pull replace cell-by-cell damage bands after #894; revised 2026-11-14: damage bands replace the eigensolve candidate search after #848 and #876; gates are D0–D3. Earlier revision 2026-11-09) |
-| [0019](0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Accepted (2026-11-18: G3 formally failed after three tuning rounds; owner exception allows RFC continuation with the inland-rain mismatch recorded as a modeling simplification; prior held-out failures and diagnosis in [#898](https://github.com/adubey/mantle-bloom/issues/898)) |
+| [0019](abandoned/0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Withdrawn (superseded by 0022) |
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
 | [0021](0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Accepted, paused: requires revision (owner, 2026-11-22; see [#995](https://github.com/adubey/mantle-bloom/issues/995) and [#998](https://github.com/adubey/mantle-bloom/issues/998)) |
 | [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Draft (supersedes RFC 0019) |
@@ -104,11 +104,11 @@ depends on RFC 0018's rift-line method (#950) and moves its calibration. Trackin
 
 RFC 0022 proposes a unified 4-season Geostrophic-Ekman surface wind solver coupled to a two-component
 2D spherical finite-volume Linear Feedback Precipitation Model (LFPM), retiring `atmosphere_cfd.py`
-from active runtime and superseding [RFC 0019](0019-conservative-atmospheric-moisture.md) after its
+from active runtime and superseding [RFC 0019](abandoned/0019-conservative-atmospheric-moisture.md) after its
 G3 failure ([#898](https://github.com/adubey/mantle-bloom/issues/898),
 [#1048](https://github.com/adubey/mantle-bloom/issues/1048),
-[#1054](https://github.com/adubey/mantle-bloom/issues/1054)). RFC 0019 remains in place until
-withdrawn upon owner acceptance or completion of RFC 0022.
+[#1054](https://github.com/adubey/mantle-bloom/issues/1054)). RFC 0019 was withdrawn on
+2026-11-29, on the project owner's decision, following RFC 0022's acceptance.
 
 ## Writing and reviewing
 
