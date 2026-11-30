@@ -207,6 +207,54 @@ backend/.venv/bin/python bin/debug/rfc0022_runtime.py --local --samples 3 --out 
 PYTHONPATH=backend backend/.venv/bin/python -m pytest -q -n 0 backend/unit_tests/test_lfpm.py backend/unit_tests/test_lfpm_reference.py backend/unit_tests/test_healpix_faces.py
 ```
 
-The next design decision is whether to pursue a new positive, lower-diffusion advection
-discretization under the same 0.29765 s ceiling, or revise the gate. The measured faster
-path cannot substitute for the wake result from the more accurate path.
+## Selected fast MVP
+
+The owner selected two solstice moisture solves on the coarse HEALPix grid (`nside=64`
+at density 4), with the positive diffusion dual, first-order upwind advection and
+conservative `1/beta` parent-to-child precipitation prolongation. Use the regular
+Rust solve with the nested coarse warm start disabled for the MVP benchmark. Keep the
+evaporation active set, nonnegative vapor and cloud water, ocean current and SST
+advection, and the conservative compatibility remap.
+
+A follow-up synthetic comparison at `4dd2ef2b` used the same density-4 runtime harness
+and remap, one warmup and five timed batches per configuration. It changed only the
+season selection and nested warm start. Four coarse seasons without the warm start
+took 229 ms median. The two coarse solstices without it took 150 ms, with global mean
+rain +0.57% and land rain share +0.060 percentage points versus four coarse seasons.
+The largest seasonal ledger residual for the two-solstice run was `1.44e-14`. These are
+screening results from one synthetic fixture. The explicit combined mode still needs
+its own reproducible gate run and spatial rainfall check.
+
+Follow-up upgrades:
+
+- Reduce artificial crosswind mixing while retaining nonnegative water and the full
+  climate runtime budget. The isolated diagnostic measured 618 km versus a 1,219 km
+  analytic healing length at `nside=64`. The limited reconstruction reached 1,101 km
+  in the passive test, and its coupled implementation required repeated solves.
+- Revisit four seasons and native `nside=128` moisture transport after profiling shows
+  enough headroom. Compare regional rainfall and seasonal contrasts before promoting either.
+- Reuse static geometry and tangent bases, and cache terrain-dependent inputs with
+  terrain-change invalidation. Evaluate a warm start or a stronger preconditioner only
+  when a timing comparison shows a gain with the same water and rainfall checks.
+
+### Remaining G2 checks for the selected MVP
+
+1. Revise the accepted RFC to allow coarse transport and two solstices together. Keep
+   windward enhancement, lee drying and plateau aridity as the ridge checks. Move the
+   analytic wake-healing match to an informational diagnostic and retain the measured
+   limitation. Keep the water, resolution and runtime thresholds.
+2. Make the combined path selectable and reproducible in the G2 harness. At density 1,
+   test the direct `nside=32` path. At density 4, solve moisture at `nside=64` and
+   conservatively prolong to `nside=128`.
+3. Run the selected path through the water ledger, positivity, ridge and cold-land
+   fixtures. Check seasonal and annual maps against the four-season coarse control for
+   obvious loss of ridge or summer/winter structure. Require at most 5% global mean
+   rainfall change and 3 percentage points of land/ocean rain share change between
+   densities 1 and 4. Retain the existing SciPy parity and analytic transport evidence
+   for the shared solver and operator.
+4. Time repeated runs of the selected density-4 pipeline with all dynamic stages and
+   remapping included. Require strictly less than `0.29765 s`, seasonal ledger residual
+   below `1e-12` with S1 or `1e-8` with S3, and conservative prolongation/remapping.
+5. Publish the matched configuration, commands, samples, maps and gate disposition in
+   the issue and PR. Use synthetic or previously exposed tuning inputs so fresh G3
+   evaluation data stay reserved.
