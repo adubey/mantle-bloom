@@ -15,7 +15,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'backend'))
-from app.healpix_faces import build_transport_faces, face_normal_wind  # noqa: E402
+from app.healpix_faces import build_transport_faces, face_normal_wind, prepare_face_wind, project_face_wind_rs  # noqa: E402
 from app.healpix_grid import build  # noqa: E402
 from rfc0022_healpix_g1 import season  # noqa: E402
 
@@ -28,10 +28,23 @@ def analytic_vectors(position, axis):
     return (np.cross(axis, position), axis - np.sum(position * axis, axis=1)[:, None] * position)
 
 
+def measure_projection(projection, inputs, expected):
+    error = max(float(abs(projection.apply(*pair) - reference).max())
+                for pair, reference in zip(inputs, expected, strict=True))
+    durations = []
+    for _ in range(10):
+        start = time.perf_counter()
+        [projection.apply(*pair) for pair in inputs]
+        durations.append(time.perf_counter() - start)
+    return {"samples_s": durations, "median_s": statistics.median(durations), "max_parity_error_m_s": error}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', required=True, type=Path)
     args = parser.parse_args()
+    if project_face_wind_rs is None:
+        raise RuntimeError("build the native face projection with ./bin/setup.sh --backend-only")
     axis = np.array([0.3, -0.4, 0.7])
     results = {}
     for nside in (32, 64, 128):
@@ -68,7 +81,13 @@ def main():
         assert all(np.isfinite(field).all() for field in output)
         results[str(nside)] = {'cells': int(grid.npix), 'edges': len(faces.cell_i), 'analytic': metrics,
                                'g1_four_season_projection_s': samples, 'median_s': statistics.median(samples)}
-        print(f'nside={nside} median={statistics.median(samples):.6f}s', flush=True)
+        start = time.perf_counter()
+        projection = prepare_face_wind(faces, grid.world_xyz, grid.east, grid.north)
+        setup_s = time.perf_counter() - start
+        native = measure_projection(projection, inputs, output)
+        results[str(nside)]["native_projection"] = {"weight_setup_s": setup_s, **native}
+        print(f'nside={nside} NumPy median={statistics.median(samples):.6f}s '
+              f'native median={native["median_s"]:.6f}s', flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({'axis_m_s': axis.tolist(), 'warmups': 1, 'results': results}, indent=2) + '\n')
 

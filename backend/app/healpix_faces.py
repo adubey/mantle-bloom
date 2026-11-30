@@ -4,12 +4,20 @@ Lengths approximate curved boundaries by spherical segments. Normals are tangent
 edge midpoints and point from cell_i to cell_j; distances join cell centers.
 """
 from dataclasses import dataclass
+import os
 
 import astropy.units as u
 from astropy_healpix import HEALPix
 import numpy as np
 
 from .healpix_grid import PLANET_RADIUS_M
+
+try:
+    if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
+        raise ImportError
+    from mantle_bloom_rust import project_face_wind_rs
+except ImportError:
+    project_face_wind_rs = None
 
 
 @dataclass(frozen=True)
@@ -108,3 +116,44 @@ def face_normal_wind(faces: HealpixFaces, center_xyz: np.ndarray, east: np.ndarr
         scale = np.sum(vector * midpoint, axis=1) / (1 + np.sum(origin * midpoint, axis=1))
         transported.append(vector - scale[:, None] * (origin + midpoint))
     return np.sum(0.5 * (transported[0] + transported[1]) * faces.normal_xyz, axis=1)
+
+
+@dataclass(frozen=True)
+class FaceWindProjection:
+    """Cached coefficients for projecting local cell winds to common edge midpoints."""
+
+    pairs: np.ndarray
+    coefficients: np.ndarray
+    npix: int
+
+    def apply(self, east_m_s: np.ndarray, north_m_s: np.ndarray) -> np.ndarray:
+        east = np.ascontiguousarray(east_m_s, dtype=np.float64)
+        north = np.ascontiguousarray(north_m_s, dtype=np.float64)
+        if east.shape != (self.npix,) or north.shape != (self.npix,):
+            raise ValueError("invalid wind shape")
+        if project_face_wind_rs is not None:
+            return project_face_wind_rs(self.pairs, self.coefficients, east, north)
+        if not np.isfinite(east).all() or not np.isfinite(north).all():
+            raise ValueError("nonfinite wind")
+        i, j = self.pairs.T
+        ei, ni, ej, nj = self.coefficients.T
+        return ei * east[i] + ni * north[i] + ej * east[j] + nj * north[j]
+
+
+def prepare_face_wind(faces: HealpixFaces, center_xyz: np.ndarray,
+                      east: np.ndarray, north: np.ndarray) -> FaceWindProjection:
+    """Precompute the linear projection for static geometry and tangent bases."""
+    n = 12 * faces.nside**2
+    if any(a.shape != (n, 3) or not np.isfinite(a).all() for a in (center_xyz, east, north)):
+        raise ValueError("invalid grid basis")
+    midpoint, normal = faces.midpoint_xyz, faces.normal_xyz
+    weights = []
+    for cell in (faces.cell_i, faces.cell_j):
+        # Move the parallel transport into the dot-product weights. Each season
+        # then needs only two components from each of the two incident cells.
+        origin = center_xyz[cell]
+        scale = np.sum((origin + midpoint) * normal, axis=1) / (1 + np.sum(origin * midpoint, axis=1))
+        direction = 0.5 * (normal - scale[:, None] * midpoint)
+        weights.extend(np.sum(basis[cell] * direction, axis=1) for basis in (east, north))
+    return FaceWindProjection(np.column_stack((faces.cell_i, faces.cell_j)).astype(np.int64, copy=False),
+                              np.column_stack(weights), n)

@@ -86,3 +86,16 @@ def test_reversing_edge_orientation_reverses_wind():
     wind = face_normal_wind(faces, grid.world_xyz, grid.east, grid.north, east, north)
     reverse = face_normal_wind(reversed_faces, grid.world_xyz, grid.east, grid.north, east, north)
     np.testing.assert_allclose(reverse, -wind, atol=1e-14)
+
+
+def test_cached_projection_matches_parallel_transport():
+    from app import healpix_faces
+    from app.healpix_grid import build
+
+    grid = build(4)
+    faces = build_transport_faces(4)
+    east, north = np.sin(grid.lat_rad), np.cos(grid.lon_rad)
+    basis = (grid.world_xyz, grid.east, grid.north)
+    projection = healpix_faces.prepare_face_wind(faces, *basis)
+    expected = healpix_faces.face_normal_wind(faces, *basis, east, north)
+    np.testing.assert_allclose(projection.apply(east, north), expected, atol=1e-15)
