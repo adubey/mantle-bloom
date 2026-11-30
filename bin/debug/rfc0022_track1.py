@@ -19,6 +19,7 @@ import numpy as np
 
 import diagnose_geostrophic_ekman_wind as old
 import rfc0022_drag_residual as drag
+from rfc0022_reference_common import band_weights
 
 ROOT = Path(__file__).resolve().parents[2]
 REFERENCE = ROOT / "analysis/issue1078/era5_seasonal_wind_reference.json"
@@ -63,14 +64,13 @@ def weighted(field: np.ndarray, select: np.ndarray, weights: np.ndarray) -> floa
 
 
 def compare(u, v, ref_u, ref_v, pressure, ref_pressure, lat, lon, ocean):
-    lat_grid = np.broadcast_to(lat[:, None], u.shape)
-    weights = np.broadcast_to(np.maximum(np.cos(np.radians(lat))[:, None], 0.0), u.shape)
     px, py = old.pressure_gradient(pressure, lat, lon)
     ref_px, ref_py = old.pressure_gradient(ref_pressure, lat, lon)
     rows = []
     for lo in range(-90, 90, 10):
         hi = lo + 10
-        selected = ocean & (lat_grid >= lo) & ((lat_grid < hi) | ((hi == 90) & (lat_grid <= hi)))
+        weights = np.broadcast_to(band_weights(lat, lo, hi)[:, None], u.shape)
+        selected = ocean & (weights > 0)
         if weights[selected].sum() < 1e-12:
             continue
         mu, mv, ru, rv = (weighted(field, selected, weights) for field in (u, v, ref_u, ref_v))
@@ -82,6 +82,10 @@ def compare(u, v, ref_u, ref_v, pressure, ref_pressure, lat, lon, ocean):
             "model_direction_deg_east_ccw": math.degrees(math.atan2(mv, mu)) if magnitude > 1e-6 else None,
             "era5_direction_deg_east_ccw": math.degrees(math.atan2(rv, ru)) if reference_magnitude > 1e-6 else None,
             "relative_magnitude_error": (magnitude / reference_magnitude - 1) if reference_magnitude > 1e-6 else None,
+            "direction_error_deg": (abs(math.degrees(math.atan2(mu * rv - mv * ru, mu * ru + mv * rv)))
+                                    if magnitude > 1e-6 and reference_magnitude > 1e-6 else None),
+            "relative_vector_error": (math.hypot(mu - ru, mv - rv) / reference_magnitude
+                                      if reference_magnitude > 1e-6 else None),
             "model_mean_local_magnitude_m_s": weighted(np.hypot(u, v), selected, weights),
             "era5_mean_local_magnitude_m_s": weighted(np.hypot(ref_u, ref_v), selected, weights),
             "model_east_pressure_gradient_pa_per_1000km": weighted(px, selected, weights) * 1e6,
@@ -123,10 +127,14 @@ def main():
         selected = forcing > 1e-12
         rows = compare(u, v, ref_u, ref_v, pressure, ref_pressure, lat, lon, ocean)
         errors = [abs(row["relative_magnitude_error"]) for row in rows if row["relative_magnitude_error"] is not None]
-        weights = np.broadcast_to(np.maximum(np.cos(np.radians(lat))[:, None], 0.0), pressure.shape)
+        direction_90 = sum(abs(row["relative_magnitude_error"]) <= .25 and row["direction_error_deg"] <= 90
+                           for row in rows if row["relative_magnitude_error"] is not None
+                           and row["direction_error_deg"] is not None)
+        weights = np.broadcast_to(band_weights(lat, -90, 90)[:, None], pressure.shape)
         pdiff = pressure - ref_pressure
         seasons[name] = {
             "bands": rows, "bands_within_25pct": sum(error <= .25 for error in errors),
+            "bands_within_25pct_and_direction_within_90deg_diagnostic": direction_90,
             "bands_evaluated": len(errors),
             "ocean_pressure_rmse_pa": math.sqrt(weighted(pdiff * pdiff, ocean, weights)),
             "max_drag_relative_residual": float(np.max(res[selected] / forcing[selected])),

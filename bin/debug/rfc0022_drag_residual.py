@@ -19,7 +19,7 @@ import diagnose_geostrophic_ekman_wind as old
 def residual(pressure, lat, lon, u, v, z0):
     dx, dy = old.pressure_gradient(pressure, lat, lon)
     f = 2 * old.OMEGA_RAD_S * np.sin(np.radians(lat))[:, None]
-    cd = (old.VON_KARMAN / np.log(10 / z0)) ** 2
+    cd = (old.VON_KARMAN / np.log(10 / np.maximum(z0, 1e-6))) ** 2
     drag = old.MIN_PBL_DRAG_PER_S + cd * np.hypot(u, v) / old.PBL_DEPTH_M
     rx = drag * u - f * v + dx / old.AIR_DENSITY_KG_M3
     ry = drag * v + f * u + dy / old.AIR_DENSITY_KG_M3
@@ -31,7 +31,7 @@ def converged(pressure, lat, lon, z0):
     """Find speed by bisection of s²(f² + (r0 + k s)²) = |grad P/rho|²."""
     dx, dy = old.pressure_gradient(pressure, lat, lon)
     f = 2 * old.OMEGA_RAD_S * np.sin(np.radians(lat))[:, None]
-    cd = (old.VON_KARMAN / np.log(10 / z0)) ** 2
+    cd = (old.VON_KARMAN / np.log(10 / np.maximum(z0, 1e-6))) ** 2
     k = cd / old.PBL_DEPTH_M
     force = np.hypot(dx, dy) / old.AIR_DENSITY_KG_M3
     lower = np.zeros_like(force)

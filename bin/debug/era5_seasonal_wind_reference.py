@@ -28,7 +28,7 @@ import urllib.request
 import zlib
 
 import numpy as np
-from numcodecs import Blosc
+from rfc0022_reference_common import band_weights
 
 CLIMATOLOGY = (
     "https://storage.googleapis.com/weatherbench2/datasets/era5-hourly-climatology/"
@@ -65,11 +65,13 @@ def _meta(store: str, name: str) -> dict:
 
 
 def _array(store: str, name: str, key: str, meta: dict) -> np.ndarray:
+    from numcodecs import Blosc
     raw = Blosc().decode(_fetch(f"{store}/{name}/{key}"))
     return np.frombuffer(raw, dtype=np.dtype(meta["dtype"])).reshape(meta["chunks"])
 
 
 def _coordinate(name: str) -> np.ndarray:
+    from numcodecs import Blosc
     meta = _meta(CLIMATOLOGY, name)
     raw = Blosc().decode(_fetch(f"{CLIMATOLOGY}/{name}/0"))
     return np.frombuffer(raw, dtype=np.dtype(meta["dtype"]))
@@ -77,6 +79,8 @@ def _coordinate(name: str) -> np.ndarray:
 
 def _season_index() -> dict[str, np.ndarray]:
     """Map the 366 WB2 day-of-year slots to four centered meteorological seasons."""
+    from numcodecs import Blosc
+
     day_meta = _meta(CLIMATOLOGY, "dayofyear")
     raw = Blosc().decode(_fetch(f"{CLIMATOLOGY}/dayofyear/0"))
     days = np.frombuffer(raw, dtype=np.dtype(day_meta["dtype"]))
@@ -116,20 +120,31 @@ def _pack_grid(values: np.ndarray) -> dict[str, str]:
     }
 
 
+def _accumulate_humidity(acc: dict, u: np.ndarray, v: np.ndarray, humidity: np.ndarray) -> None:
+    """Accumulate paired finite samples so missing values cannot poison a season."""
+    valid = np.isfinite(u) & np.isfinite(v) & np.isfinite(humidity)
+    for key, values in (("humidity", humidity), ("humidity_u", u), ("humidity_v", v),
+                        ("u_q", u * humidity), ("v_q", v * humidity)):
+        acc[key] += np.where(valid, values, 0.0).sum(axis=(0, 1))
+    acc["humidity_count"] += valid.sum(axis=(0, 1))
+
+
+def _paired_mean(values: np.ndarray, count: np.ndarray) -> np.ndarray:
+    return np.divide(values, count, out=np.full_like(values, np.nan), where=count > 0)
+
+
 def _summarize_season(
     fields: dict[str, np.ndarray],
     latitude: np.ndarray,
     ocean: np.ndarray,
 ) -> list[dict[str, object]]:
-    lat_grid = np.broadcast_to(latitude[None, :], ocean.shape)
-    weights = np.broadcast_to(np.cos(np.radians(latitude))[None, :], ocean.shape)
     rows: list[dict[str, object]] = []
     for lo in range(-90, 90, BAND_DEG):
         hi = lo + BAND_DEG
-        in_band = (lat_grid >= lo) & ((lat_grid < hi) | ((hi == 90) & (lat_grid <= hi)))
+        weights = np.broadcast_to(band_weights(latitude, lo, hi)[None, :], ocean.shape)
         row: dict[str, object] = {"lat_lo": lo, "lat_hi": hi}
         for surface, surface_mask in (("ocean", ocean), ("land", ~ocean)):
-            select = in_band & surface_mask
+            select = (weights > 0) & surface_mask
             if not np.any(select):
                 continue
             values = {
@@ -165,8 +180,8 @@ def _summarize_season(
         p0 = ocean_pressure[i]
         if p0 is None:
             continue
-        lower = i - 1 if i > 0 else i
-        upper = i + 1 if i + 1 < len(rows) else i
+        lower = i - 1 if i > 0 and ocean_pressure[i - 1] is not None else i
+        upper = i + 1 if i + 1 < len(rows) and ocean_pressure[i + 1] is not None else i
         p_lower, p_upper = ocean_pressure[lower], ocean_pressure[upper]
         if p_lower is None or p_upper is None or lower == upper:
             continue
@@ -178,7 +193,7 @@ def _summarize_season(
 
 
 def build_reference() -> dict[str, object]:
-    latitude = _coordinate("latitude").astype(np.float64)
+    latitude = np.round(_coordinate("latitude").astype(np.float64), 8)
     longitude = _coordinate("longitude").astype(np.float64)
     mask_meta = _meta(MASK_STORE, "land_sea_mask")
     land_fraction = _array(MASK_STORE, "land_sea_mask", "0.0", mask_meta).astype(np.float64)
@@ -199,7 +214,7 @@ def build_reference() -> dict[str, object]:
             key: np.zeros(grid_shape, dtype=np.float64)
             for key in (
                 "u", "v", "speed", "vector_sq", "scalar_sq", "mslp",
-                "surface_pressure", "humidity", "u_q", "v_q",
+                "surface_pressure", "humidity", "humidity_u", "humidity_v", "humidity_count", "u_q", "v_q",
             )
         }
         accumulators[label]["count"] = 0
@@ -232,11 +247,9 @@ def build_reference() -> dict[str, object]:
                     ("scalar_sq", speed * speed),
                     ("mslp", mslp),
                     ("surface_pressure", surface_pressure),
-                    ("humidity", humidity),
-                    ("u_q", u * humidity),
-                    ("v_q", v * humidity),
                 ):
                     acc[key] += value.sum(axis=(0, 1))
+                _accumulate_humidity(acc, u, v, humidity)
                 acc["count"] += int(u.shape[0] * u.shape[1])
 
     seasons: dict[str, object] = {}
@@ -251,9 +264,10 @@ def build_reference() -> dict[str, object]:
         mean_vector_sq = acc["vector_sq"] / count
         vector_mean_sq = mean_u * mean_u + mean_v * mean_v
         mean_scalar_sq = acc["scalar_sq"] / count
-        mean_humidity = acc["humidity"] / count
-        cov_u_q = acc["u_q"] / count - mean_u * mean_humidity
-        cov_v_q = acc["v_q"] / count - mean_v * mean_humidity
+        q_count = acc["humidity_count"]
+        mean_humidity = _paired_mean(acc["humidity"], q_count)
+        cov_u_q = _paired_mean(acc["u_q"], q_count) - _paired_mean(acc["humidity_u"], q_count) * mean_humidity
+        cov_v_q = _paired_mean(acc["v_q"], q_count) - _paired_mean(acc["humidity_v"], q_count) * mean_humidity
         fields = {
             "u": mean_u,
             "v": mean_v,
@@ -271,6 +285,8 @@ def build_reference() -> dict[str, object]:
         seasons[label] = {
             "month_group": months_name,
             "doy_hour_samples": count,
+            "humidity_paired_sample_count_min": int(np.min(q_count)),
+            "humidity_paired_sample_count_max": int(np.max(q_count)),
             "bands": rows,
             "gridded_fields": {
                 "u_mean_m_s": _pack_grid(mean_u),
@@ -310,7 +326,7 @@ def build_reference() -> dict[str, object]:
             "mask_store": MASK_STORE,
             "mask_store_period": "1959-2023",
             "regridding": "WeatherBench2 240x121 equiangular-with-poles conservative regrid",
-            "area_weighting": "cos(latitude) cell-center weights; polar point rows have zero weight",
+            "area_weighting": "spherical latitude cell overlap with each 10-degree band; midpoint faces and polar caps",
             "mask_land_fraction_sha256": hashlib.sha256(mask_bytes).hexdigest(),
             "coordinates_sha256": hashlib.sha256(coordinates_bytes).hexdigest(),
             "packed_ocean_mask_sha256": hashlib.sha256(packed_mask).hexdigest(),
@@ -329,13 +345,26 @@ def build_reference() -> dict[str, object]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--out", required=True, help="write the reproducible reference JSON here")
+    parser.add_argument("--out", help="write the reproducible reference JSON here")
+    parser.add_argument("--terrain-out", help="write matching ERA5 surface geopotential JSON here")
     args = parser.parse_args()
-    output = build_reference()
-    path = Path(args.out)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(output, indent=1, allow_nan=False) + "\n")
-    print(f"Wrote {path} ({path.stat().st_size} bytes)")
+    if not args.out and not args.terrain_out:
+        parser.error("at least one output is required")
+    if args.out:
+        path = Path(args.out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(build_reference(), indent=1, allow_nan=False) + "\n")
+        print(f"Wrote {path} ({path.stat().st_size} bytes)")
+    if args.terrain_out:
+        name = "geopotential_at_surface"
+        grid = _array(MASK_STORE, name, "0.0", _meta(MASK_STORE, name))
+        packed = _pack_grid(grid)
+        terrain = {"source": MASK_STORE, "variable": name, "units": "m2 s-2",
+                   "shape_lon_lat": list(grid.shape), **packed}
+        path = Path(args.terrain_out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(terrain, indent=1, allow_nan=False) + "\n")
+        print(f"Wrote {path} ({path.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":

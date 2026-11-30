@@ -2,9 +2,9 @@
 
 ## Current status
 
-G1 remains **in progress**. This checkpoint extends the ERA5 reference used by the earlier
-diagnostic; it does not evaluate the replacement pressure-potential wind model or establish a
-gate pass. No production climate path is changed. The owner directed this work to proceed under
+G1 remains **in progress**. The first temperature-potential candidate fails the provisional
+Track 1 comparison below; the gate has not passed. No production climate path is changed.
+The owner directed this work to proceed under
 the merged revision in PR #1077 while the earlier revision tracker #1076 remains open.
 
 The current behavior at issue is the zonal-belt pressure profile used by the earlier G1
@@ -25,7 +25,8 @@ mask. The command is:
 
 ```bash
 uv run --with numpy --with numcodecs python bin/debug/era5_seasonal_wind_reference.py \
-  --out analysis/issue1078/era5_seasonal_wind_reference.json
+  --out analysis/issue1078/era5_seasonal_wind_reference.json \
+  --terrain-out analysis/issue1078/era5_surface_geopotential.json
 ```
 
 The file contains seasonal 10 m mean vector components and vector magnitude, mean scalar speed
@@ -33,31 +34,34 @@ from the 6-hourly climatology, the RMS and variance across the conditional clima
 winds, MSLP and surface pressure summaries, a derived near-surface humidity covariance proxy, the 240 × 121
 ocean mask, coordinates, and regridding and weighting provenance. Seasons are DJF, MAM, JJA,
 and SON, centered on the model's January, April, July, and October declination snapshots. The
-day-of-year/hour bins retain WeatherBench2's 61-day smoothing.
+day-of-year/hour bins retain WeatherBench2's 61-day smoothing, blending data across seasonal
+boundaries and damping seasonal variation.
 
-The mask is ocean where ERA5 land fraction is below 0.5. Band summaries use cosine-latitude
-point weights; the polar point rows have zero weight, so this is not exact finite-cell area
-weighting at the poles. Packed gridded wind and pressure fields, mask, and coordinates are
+The mask is ocean where ERA5 land fraction is below 0.5. Band summaries use spherical cell-area
+weights based on the overlap of each latitude cell with the band, including polar caps. Cell
+faces are midpoints between rounded grid latitudes, capped at ±90°; a cell crossing a band
+boundary contributes to both bands. The source regrid treats these as finite cells; the
+calculation assumes each cell's value and binary surface mask are uniform within the cell.
+Packed gridded wind and pressure fields, mask, and coordinates are
 included for matched sampling. Each band reports both the area average of local vector
 magnitude and the magnitude of the area-averaged vector; these are different statistics.
-The annual scalar-speed summaries recomputed from the seasonal ocean bands agree with
-the existing `analysis/issue526/era5_wind_climatology.json` to its 0.01 m/s rounding across all
-nine northern bands (maximum absolute difference before rounding: below 0.004 m/s).
+These overlap-weighted bands are not identical to the point-weighted bands in the earlier
+`analysis/issue526/era5_wind_climatology.json`.
 
 Selected northern-ocean seasonal mean scalar speeds (m/s):
 
 | Latitude band | January / DJF | April / MAM | July / JJA | October / SON |
 |---|---:|---:|---:|---:|
-| 20–30°N | 7.00 | 6.35 | 6.00 | 6.32 |
-| 60–70°N | 8.53 | 7.13 | 5.85 | 7.87 |
+| 20–30°N | 6.96 | 6.34 | 6.03 | 6.32 |
+| 60–70°N | 8.57 | 7.16 | 5.88 | 7.89 |
 
 The artifact also attempts conditional-bin vector variance and wind–humidity covariance. These
 are resolved from changes among the climatological day/hour means; they omit within-bin
 weather and interannual spread. Humidity is derived from each bin's mean dewpoint and surface
 pressure, so the covariance is a proxy and does not close the full transient covariance budget.
-The generated artifact contains no humidity covariance values. In the first 30-day chunk of
-the selected climatology, all 3,484,800 dewpoint entries are non-finite while surface pressure
-entries are finite. Other chunks and an alternative humidity source need investigation. The
+The generated artifact contains no humidity covariance values. Finite paired sample counts
+are zero for every cell in all four seasons across the selected climatology; an alternative
+humidity source needs investigation. The
 missing within-bin terms remain an uncertainty for the G1/G2/G3 conclusion.
 
 This reference is incomplete for #1078: it uses four UTC hours and smoothed climatological
@@ -68,7 +72,9 @@ implies roughly 1.75 TB of compressed input and 525,936 individual object reques
 appropriate hourly computation must calculate instantaneous speed and its second moment
 before averaging, and establish consistent spatial aggregation and mask provenance.
 
-Current artifact SHA-256: `3bb1fb7ea6052cf6e29078fb0d725daf40994cc50da2c932c4fc9e30b5bbf209`.
+Reference JSON SHA-256: `6133559d93f868dd0e17c499fddf82f03d9c29493bab3f661bcce8309eeb76c8`.
+Terrain JSON SHA-256: `8e7605c28c6638d1a0790a9a89dfb9824c46d883598a1631a3f26b69acf63194`;
+the raw float32 terrain grid SHA-256 is `19b263e379369faf3b84d57d9caa95dbafecf126d04952c0a0428477a8602279`.
 
 ## Historical G1 evidence
 
@@ -100,7 +106,7 @@ is preserved in `bin/debug/diagnose_geostrophic_ekman_wind.py` for reproducibili
 
 **Result: this candidate fails the vector-magnitude criterion.** This is a static, global
 Earth-mask calculation with no simulation step size. It uses the reference grid and ocean mask,
-cosine-latitude point weights, and separate 10° latitude bands. The comparison computes the
+spherical cell-overlap weights, and separate 10° latitude bands. The comparison computes the
 magnitude of the **band-mean** vector and reports its components and direction; it also reports
 the mean of local vector magnitudes, which is a different statistic. The reference is a
 six-hourly smoothed ERA5 climatology, so the result is provisional pending an all-hour reference.
@@ -113,8 +119,8 @@ gives `P_s = 101325 exp((g H / R_d)(1/T - 1/288 K))`, with `H = 1000 m`, `g = 9.
 and `R_d = 287 J/(kg K)`. The uniform upper boundary is an explicit dynamical assumption,
 not an ERA5 observation. Temperature is smoothed approximately 1000 km with periodic longitude
 and a zonal mean at the pole. The ERA5 surface-geopotential field supplies elevation for the
-land roughness ramp; its raw-grid SHA-256 is
-`19b263e379369faf3b84d57d9caa95dbafecf126d04952c0a0428477a8602279`. The pressure solve uses
+land roughness ramp. Since the solve is pointwise and ocean roughness is constant, elevation
+does not affect any reported ocean-band score. The pressure solve uses
 the converged nonlinear drag balance, with a maximum relative residual below 9×10⁻¹⁶ for
 nonzero forcing. April and October have identical candidate forcing because the old insolation
 proxy has no seasonal lag; their ERA5 reference fields differ.
@@ -125,35 +131,44 @@ backend/.venv/bin/python bin/debug/rfc0022_track1.py --pressure-source era5 \
   --out analysis/issue1078/track1-era5-pressure-control.json
 ```
 
-| Season | Candidate bands within ±25% | ERA5-pressure control | Candidate ocean pressure RMSE |
-|---|---:|---:|---:|
-| January / DJF | 5 / 17 | 6 / 17 | 1099 Pa |
-| April / MAM | 5 / 17 | 6 / 17 | 1135 Pa |
-| July / JJA | 4 / 17 | 9 / 17 | 1198 Pa |
-| October / SON | 5 / 17 | 7 / 17 | 1227 Pa |
+| Season | Candidate magnitude within ±25% | Also direction within 90° (diagnostic) | ERA5-pressure control within ±25% | Candidate ocean pressure RMSE |
+|---|---:|---:|---:|---:|
+| January / DJF | 4 / 17 | 1 / 17 | 6 / 17 | 1099 Pa |
+| April / MAM | 5 / 17 | 3 / 17 | 6 / 17 | 1135 Pa |
+| July / JJA | 4 / 17 | 2 / 17 | 8 / 17 | 1198 Pa |
+| October / SON | 4 / 17 | 2 / 17 | 6 / 17 | 1227 Pa |
 
 The control feeds the observed seasonal MSLP into the same drag solve. It is an attribution
 probe, not a predictive pressure model. Its misses mean that substituting the observed
 pressure field alone does not meet the magnitude criterion with this balance and roughness.
-For example, in January at 50–60°S the candidate and ERA5 band vectors are 0.85 and 6.25 m/s;
-their mean northward pressure gradients are −123 and +1398 Pa per 1000 km. Every band, vector
+For example, in January at 50–60°S the candidate and ERA5 band vectors are 0.89 and 6.40 m/s;
+their mean northward pressure gradients are −128 and +1428 Pa per 1000 km. Every band, vector
 component, direction and pressure-gradient comparison is recorded in the two JSON files.
 These results do not establish that every bounded temperature potential or alternative drag
 closure fails.
+
+The common upper pressure combined with the candidate's broadly poleward-cooling column tends
+to produce sea-level pressure increasing poleward, opposing the midlatitude gradient needed
+for westerlies. A single-slab friction balance also has a coupled speed and turning angle:
+away from the equator, `|u|/|u_g| = cos(alpha)` for cross-isobar angle `alpha`. Its effective
+wind is compared directly to ERA5 at 10 m without an independently validated vertical profile.
+Gemini proposed that this vertical interpretation, quadratic drag applied to a mean speed,
+and the equatorial drag floor contribute to the control errors. These are hypotheses to
+test with an explicit vertical/eddy closure, not established sole causes.
 
 **Transient wind–moisture covariance remains unresolved.** The conditional climatology lacks
 the within-bin wind and humidity products needed to calculate or bound the covariance, and
 the sampled dewpoint climatology is non-finite. Therefore this candidate does not establish
 the omitted eddy moisture transport or its effect on LFPM; carry this uncertainty into G2/G3.
-Two diagnostic unit checks verify the nonlinear balance and distinguish local from band-mean
-vector magnitude (`pytest -n 0 backend/unit_tests/test_rfc0022_track1_diagnostic.py`: 2 passed).
+Diagnostic unit checks cover the nonlinear balance, distinguish local from band-mean vector
+magnitude, check symmetric area weights and finite humidity accumulation, and round-trip the
+reference bands from its packed fields.
 
 ## Next work
 
-1. Evaluate the temperature-based pressure potential, including its vertical reference and
-   boundary conditions, against seasonal ERA5 MSLP gradients and wind.
-2. Solve the drag balance to a residual tolerance and report model vector components,
-   direction, and vector magnitude on the same grid, seasons, ocean mask, and weights.
+1. Evaluate alternative pressure boundaries and a supported vertical/eddy drag closure against
+   seasonal ERA5 pressure gradients, vector components and direction, with all-hour sampling.
+2. Obtain a reference that can quantify or bound transient wind–moisture covariance.
 3. Fit and bound the eddy-variance-to-mean-scalar mapping; compare mean scalar speed and RMS
    separately, and keep evaporation and stress moments distinct where the evidence requires.
 4. Re-run lowland, equatorial/polar smoothness, monsoon, ridge, and runtime checks; record
