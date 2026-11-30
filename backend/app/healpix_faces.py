@@ -83,3 +83,28 @@ def build_transport_faces(nside: int, segments_per_edge: int = 8) -> HealpixFace
     normal *= np.where(np.sum(normal * direction, axis=1) >= 0, 1, -1)[:, None]
     distance = PLANET_RADIUS_M * np.arctan2(np.linalg.norm(np.cross(centers[i], centers[j]), axis=1), np.sum(centers[i] * centers[j], axis=1))
     return HealpixFaces(nside, i, j, length, midpoint, normal, distance, segments_per_edge)
+
+
+def face_normal_wind(faces: HealpixFaces, center_xyz: np.ndarray, east: np.ndarray,
+                     north: np.ndarray, wind_east: np.ndarray, wind_north: np.ndarray) -> np.ndarray:
+    """Parallel-transport cell winds to edge midpoint and average; return oriented m/s.
+
+    Components use the input grid's local tangent basis. The unique value belongs to
+    cell_i -> cell_j, so callers use the same value with opposite signs in two cells.
+    """
+    n = 12 * faces.nside**2
+    if any(np.shape(a) != (n, 3) for a in (center_xyz, east, north)):
+        raise ValueError('invalid grid vector shape')
+    if np.shape(wind_east) != (n,) or np.shape(wind_north) != (n,):
+        raise ValueError('invalid wind shape')
+    if not all(np.isfinite(a).all() for a in (center_xyz, east, north, wind_east, wind_north)):
+        raise ValueError('nonfinite wind or basis')
+    velocity = wind_east[:, None] * east + wind_north[:, None] * north
+    midpoint = faces.midpoint_xyz
+    transported = []
+    for cell in (faces.cell_i, faces.cell_j):
+        origin, vector = center_xyz[cell], velocity[cell]
+        # Parallel transport along the unique short great-circle arc to the midpoint.
+        scale = np.sum(vector * midpoint, axis=1) / (1 + np.sum(origin * midpoint, axis=1))
+        transported.append(vector - scale[:, None] * (origin + midpoint))
+    return np.sum(0.5 * (transported[0] + transported[1]) * faces.normal_xyz, axis=1)

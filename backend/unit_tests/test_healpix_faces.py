@@ -43,3 +43,46 @@ def test_curved_edge_length_converges():
 def test_invalid_geometry_parameters(nside, segments):
     with pytest.raises(ValueError):
         build_transport_faces(nside, segments)
+
+
+def test_tangent_wind_projection_refines_and_handles_poles():
+    from app.healpix_faces import face_normal_wind
+    from app.healpix_grid import build
+
+    errors = []
+    polar_errors = []
+    exceptional_errors = []
+    axis = np.array([0.3, -0.4, 0.7])
+    for nside in (2, 4, 8):
+        grid = build(nside)
+        faces = build_transport_faces(nside)
+        velocity = np.cross(axis, grid.world_xyz)
+        east = np.sum(velocity * grid.east, axis=1)
+        north = np.sum(velocity * grid.north, axis=1)
+        actual = face_normal_wind(faces, grid.world_xyz, grid.east, grid.north, east, north)
+        expected = np.sum(np.cross(axis, faces.midpoint_xyz) * faces.normal_xyz, axis=1)
+        error = abs(actual - expected)
+        polar = abs(faces.midpoint_xyz[:, 2]) > 0.9
+        exceptional = (~grid.neighbour_valid).any(axis=1)
+        near_exception = exceptional[faces.cell_i] | exceptional[faces.cell_j]
+        assert polar.any() and near_exception.any()
+        assert np.isfinite(actual).all()
+        polar_errors.append(error[polar].max())
+        exceptional_errors.append(error[near_exception].max())
+        errors.append(np.sqrt(np.mean(error**2)))
+    for sequence in (errors, polar_errors, exceptional_errors):
+        assert sequence[2] < sequence[1] < sequence[0]
+
+
+def test_reversing_edge_orientation_reverses_wind():
+    from dataclasses import replace
+    from app.healpix_faces import face_normal_wind
+    from app.healpix_grid import build
+
+    grid = build(2)
+    faces = build_transport_faces(2)
+    reversed_faces = replace(faces, cell_i=faces.cell_j, cell_j=faces.cell_i, normal_xyz=-faces.normal_xyz)
+    east, north = np.sin(grid.lat_rad), np.cos(grid.lon_rad)
+    wind = face_normal_wind(faces, grid.world_xyz, grid.east, grid.north, east, north)
+    reverse = face_normal_wind(reversed_faces, grid.world_xyz, grid.east, grid.north, east, north)
+    np.testing.assert_allclose(reverse, -wind, atol=1e-14)
