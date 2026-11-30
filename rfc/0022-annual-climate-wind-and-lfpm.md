@@ -529,7 +529,7 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 
 ## Revision note
 
-### 2026-11-29 — Rust-first MVP implementation plan and wind/solver fallbacks (pending revision PR)
+### 2026-11-29 — Rust-first MVP implementation plan and wind/solver fallbacks ([revision PR #1080](https://github.com/adubey/mantle-bloom/pull/1080))
 
 The earlier `PR #1077` revision replaced the three-cell zonal pressure-belt basis with an unproven column-temperature potential and gated G2–G4 on matching ±25% seasonal vector and hourly scalar speeds across all 17 ocean bands × 4 seasons plus transient wind–moisture covariance. In `#1078` (`PR #1079`), the fixed-height isothermal candidate produced poleward-increasing sea-level pressure opposing mid-latitude westerlies (4–5/17 bands), even observed ERA5 seasonal MSLP achieved only 6–8/17 bands in the single-slab balance, and WeatherBench2's climatology Zarr yielded zero finite wind–humidity pairs (while full hourly ERA5 requires ~1.75 TB across 525,936 object requests).
 
@@ -540,7 +540,7 @@ This revision unblocks RFC 0022 with a **Rust-first MVP implementation plan** (`
 - **G2:** *Old:* Python `scipy.sparse` prototype with conditional Rust fallback. *New:* Rust-first structured-grid prototype (`backend/rust/src/lfpm.rs`) with S1 ($2\times 2$-block BiCGSTAB + `rayon`), S2a/S2b runtime fallbacks against G0's `0.29765 s` ceiling, and S3 block-Gauss-Seidel convergence fallback (`< 1e-8` closure). *Reason:* lock predictable density-4 performance and guaranteed M-matrix convergence from the start.
 - **G3:** *Old:* static G3b regional targets without explicit ocean-current coastal modulation or MVP fallback floors. *New:* retain primary G3b targets while adding ocean-current warm/cold coastal contrast and clear dynamic range (`< 100` to `2500–6000+ mm/yr`), plus pre-authorized MVP fallback floors ($\ge 65\%$ rain-shadow transects with $> +100\text{ mm/yr}$ contrast; interior $\le 0.55\times$ coast) and P2 $\beta_{\text{lat}}$ fallback if needed. *Reason:* align G3 directly with the desired latitudinal/ocean-current/rain-shadow/dry-interior map outcomes.
 
-G3 held-out worlds remain fresh and unexposed; `#1078` and this revision used no world seeds.
+See the [impact table in PR #1080](https://github.com/adubey/mantle-bloom/pull/1080#impact) for effects on `#1078`/`PR #1079`, `#1076`, and G1–G4 work. G3 held-out worlds remain fresh and unexposed; `#1078` and this revision used no world seeds.
 
 ### 2026-11-29 — G1 benchmark mismatch ([revision PR #1077](https://github.com/adubey/mantle-bloom/pull/1077))
 
