@@ -109,7 +109,8 @@ Earth-mask calculation with no simulation step size. It uses the reference grid 
 spherical cell-overlap weights, and separate 10° latitude bands. The comparison computes the
 magnitude of the **band-mean** vector and reports its components and direction; it also reports
 the mean of local vector magnitudes, which is a different statistic. The reference is a
-six-hourly smoothed ERA5 climatology, so the result is provisional pending an all-hour reference.
+six-hourly smoothed ERA5 climatology, so the result is provisional pending validation of this
+sampling against the hourly seasonal mean or a suitable unsmoothed reference.
 Near-zero reference vectors have unstable percentage errors; the JSON preserves the individual
 components and magnitudes rather than treating those errors as direction validation.
 
@@ -167,7 +168,8 @@ reference bands from its packed fields.
 ## Next work
 
 1. Evaluate alternative pressure boundaries and a supported vertical/eddy drag closure against
-   seasonal ERA5 pressure gradients, vector components and direction, with all-hour sampling.
+   seasonal ERA5 pressure gradients, vector components and direction. Validate the reference's
+   temporal sampling against an hourly or otherwise suitable seasonal mean.
 2. Obtain a reference that can quantify or bound transient wind–moisture covariance.
 3. Fit and bound the eddy-variance-to-mean-scalar mapping; compare mean scalar speed and RMS
    separately, and keep evaporation and stress moments distinct where the evidence requires.
