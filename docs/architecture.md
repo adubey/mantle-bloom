@@ -1,5 +1,7 @@
 # Architecture
 
+The standalone RFC 0022 transport geometry in `backend/app/healpix_faces.py` builds unique HEALPix edge pairs and sampled spherical edge geometry; it is not yet connected to climate stepping. See [issue 1088 analysis](../analysis/issue1088/README.md).
+
 ## Stack
 
 - **Backend:** Python, FastAPI + uvicorn, numpy (rotation/vector math), scipy (`cKDTree`
