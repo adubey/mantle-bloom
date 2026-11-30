@@ -1,6 +1,9 @@
 # Architecture
 
-The standalone RFC 0022 transport geometry in `backend/app/healpix_faces.py` builds unique HEALPix edge pairs and sampled spherical edge geometry; the diagnostic `backend/app/hydroclimate/lfpm_reference.py` uses these edges in a small-grid SciPy reference solve. Neither is connected to climate stepping. See [issue 1088 analysis](../analysis/issue1088/README.md).
+RFC 0022 diagnostic transport uses shared HEALPix edges from `backend/app/healpix_faces.py`.
+`backend/app/hydroclimate/lfpm.py` calls the Rust steady vapor and cloud solver in
+`backend/rust/src/lfpm.rs` and uses a small SciPy oracle when Rust is unavailable.
+See [issue 1088 analysis](../analysis/issue1088/README.md) for the transport checks.
 
 ## Stack
 
