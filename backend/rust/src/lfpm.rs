@@ -11,8 +11,8 @@ struct Face {
     i: usize,
     j: usize,
     // Positive directed rates in s^-1, after dividing the shared flux by cell area.
-    ij: f64,
-    ji: f64,
+    ij: Water,
+    ji: Water,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -26,19 +26,21 @@ struct Cell {
 
 #[derive(Default)]
 struct Row {
-    incoming: Vec<(usize, f64)>,
-    outgoing: f64,
+    incoming: Vec<(usize, Water)>,
+    outgoing: Water,
 }
 
 fn transport(n: usize, faces: &[Face]) -> Vec<Row> {
     let mut rows: Vec<Row> = (0..n).map(|_| Row::default()).collect();
     for face in faces {
-        rows[face.i].outgoing += face.ij;
-        rows[face.j].outgoing += face.ji;
-        if face.ji > 0.0 {
+        for component in 0..2 {
+            rows[face.i].outgoing[component] += face.ij[component];
+            rows[face.j].outgoing[component] += face.ji[component];
+        }
+        if face.ji != [0.0; 2] {
             rows[face.i].incoming.push((face.j, face.ji));
         }
-        if face.ij > 0.0 {
+        if face.ij != [0.0; 2] {
             rows[face.j].incoming.push((face.i, face.ij));
         }
     }
@@ -51,14 +53,15 @@ struct Block {
 }
 
 impl Block {
-    fn new(outgoing: f64, cell: Cell, active: bool, condense: f64, fallout: f64) -> Self {
+    fn new(outgoing: Water, cell: Cell, active: bool, condense: f64, fallout: f64) -> Self {
         let evap = if active { cell.evap } else { 0.0 };
         let exchange = cell.beta * condense;
-        let a = outgoing + condense + evap;
+        let a = outgoing[0] + condense + evap;
         let b = exchange + cell.recycling * fallout;
-        let d = outgoing + exchange + fallout;
+        let d = outgoing[1] + exchange + fallout;
         // Expanded determinant avoids subtracting nearly equal exchange terms.
-        let det = (outgoing + evap) * d + condense * (outgoing + (1.0 - cell.recycling) * fallout);
+        let det =
+            (outgoing[0] + evap) * d + condense * (outgoing[1] + (1.0 - cell.recycling) * fallout);
         Self {
             matrix: [a, -b, -condense, d],
             inv: [d / det, b / det, condense / det, a / det],
@@ -72,8 +75,8 @@ fn matvec(m: [f64; 4], x: Water) -> Water {
 
 fn incoming(row: &Row, x: &[Water], mut sum: Water) -> Water {
     for &(j, coefficient) in &row.incoming {
-        sum[0] += coefficient * x[j][0];
-        sum[1] += coefficient * x[j][1];
+        sum[0] += coefficient[0] * x[j][0];
+        sum[1] += coefficient[1] * x[j][1];
     }
     sum
 }
@@ -100,9 +103,30 @@ fn axpy(y: &mut [Water], alpha: f64, x: &[Water]) {
     }
 }
 
-fn precondition(blocks: &[Block], x: &[Water], out: &mut [Water]) {
-    for ((block, x), y) in blocks.iter().zip(x).zip(out) {
-        *y = matvec(block.inv, *x);
+fn precondition(rows: &[Row], blocks: &[Block], x: &[Water], out: &mut [Water]) {
+    // Symmetric block Gauss-Seidel factors carry information along a row of
+    // cells during each Krylov step, which is important in long wind bands.
+    for i in 0..rows.len() {
+        let mut local = x[i];
+        for &(j, coefficient) in &rows[i].incoming {
+            if j < i {
+                local[0] += coefficient[0] * out[j][0];
+                local[1] += coefficient[1] * out[j][1];
+            }
+        }
+        out[i] = matvec(blocks[i].inv, local);
+    }
+    for i in (0..rows.len()).rev() {
+        let mut local = [0.0; 2];
+        for &(j, coefficient) in &rows[i].incoming {
+            if j > i {
+                local[0] += coefficient[0] * out[j][0];
+                local[1] += coefficient[1] * out[j][1];
+            }
+        }
+        let correction = matvec(blocks[i].inv, local);
+        out[i][0] += correction[0];
+        out[i][1] += correction[1];
     }
 }
 
@@ -142,7 +166,7 @@ fn bicgstab(
                 r[1] + beta * (p[1] - omega * v[1]),
             ];
         }
-        precondition(blocks, &p, &mut z);
+        precondition(rows, blocks, &p, &mut z);
         apply(rows, blocks, &z, &mut v);
         alpha = rho / dot(&shadow, &v);
         if !alpha.is_finite() {
@@ -153,7 +177,7 @@ fn bicgstab(
         if dot(&r, &r) <= target_sq {
             return step + 1;
         }
-        precondition(blocks, &r, &mut z);
+        precondition(rows, blocks, &r, &mut z);
         apply(rows, blocks, &z, &mut t);
         omega = dot(&t, &r) / dot(&t, &t);
         if omega == 0.0 || !omega.is_finite() {
@@ -189,6 +213,7 @@ struct Solver {
     fallout: f64,
     max_krylov: usize,
     max_active: usize,
+    signed_trial: bool,
 }
 
 struct Report {
@@ -226,9 +251,12 @@ impl Solver {
             );
             residual(rows, blocks, rhs, &report.water, &mut error);
             report.relative_linear = (dot(&error, &error) / norm_sq).sqrt();
-            if report.relative_linear <= 5e-14 && positive(&report.water) {
+            if report.relative_linear <= 5e-14 && (self.signed_trial || positive(&report.water)) {
                 return Ok(());
             }
+        }
+        if self.signed_trial {
+            return Err("LFPM signed trial did not converge");
         }
         // Use an all-positive start after a failed Krylov solve. Local block inversion
         // and nonnegative incoming coefficients preserve positivity in each sweep.
@@ -329,13 +357,15 @@ fn coarse_problem(cells: &[Cell], faces: &[Face]) -> (Vec<Cell>, Vec<Face>) {
             }
         })
         .collect();
-    let mut edges = BTreeMap::<_, Water>::new();
+    let mut edges = BTreeMap::<_, [Water; 2]>::new();
     for f in faces {
         let (i, j) = (f.i / 4, f.j / 4);
         if i != j {
             let rate = edges.entry((i, j)).or_default();
-            rate[0] += f.ij / 4.0;
-            rate[1] += f.ji / 4.0;
+            for component in 0..2 {
+                rate[0][component] += f.ij[component] / 4.0;
+                rate[1][component] += f.ji[component] / 4.0;
+            }
         }
     }
     let coarse_faces = edges
@@ -346,7 +376,7 @@ fn coarse_problem(cells: &[Cell], faces: &[Face]) -> (Vec<Cell>, Vec<Face>) {
 }
 
 #[pyfunction]
-#[pyo3(signature = (pairs, rates_s, fields, tau_c_s, tau_f_s, *, coarse_start=true, max_krylov=300, max_active=100))]
+#[pyo3(signature = (pairs, rates_s, fields, tau_c_s, tau_f_s, *, coarse_start=true, max_krylov=300, max_active=100, initial=None, signed_trial=false))]
 pub fn solve_lfpm_rs<'py>(
     py: Python<'py>,
     pairs: PyReadonlyArray2<'py, i64>,
@@ -357,6 +387,8 @@ pub fn solve_lfpm_rs<'py>(
     coarse_start: bool,
     max_krylov: usize,
     max_active: usize,
+    initial: Option<PyReadonlyArray2<'py, f64>>,
+    signed_trial: bool,
 ) -> PyResult<(Bound<'py, PyArray2<f64>>, usize, usize, usize, f64, f64)> {
     let (pairs, rates, fields) = (pairs.as_array(), rates_s.as_array(), fields.as_array());
     let n = fields.nrows();
@@ -366,7 +398,8 @@ pub fn solve_lfpm_rs<'py>(
         || (n / 12).trailing_zeros() % 2 != 0
         || fields.ncols() != 5
         || pairs.ncols() != 2
-        || rates.dim() != pairs.dim()
+        || rates.nrows() != pairs.nrows()
+        || ![2, 4].contains(&rates.ncols())
         || max_active == 0
         || [tau_c_s, tau_f_s]
             .iter()
@@ -395,15 +428,16 @@ pub fn solve_lfpm_rs<'py>(
         if p[0] < 0
             || p[0] >= p[1]
             || p[1] as usize >= n
-            || r.iter().any(|x| !x.is_finite() || *x < 0.0)
+            || r.iter()
+                .any(|x| !x.is_finite() || (!signed_trial && *x < 0.0))
         {
             return Err(PyValueError::new_err("invalid LFPM face"));
         }
         faces.push(Face {
             i: p[0] as usize,
             j: p[1] as usize,
-            ij: r[0],
-            ji: r[1],
+            ij: [r[0], if r.len() == 4 { r[2] } else { r[0] }],
+            ji: [r[1], if r.len() == 4 { r[3] } else { r[1] }],
         });
     }
     let solver = Solver {
@@ -411,11 +445,26 @@ pub fn solve_lfpm_rs<'py>(
         fallout: 1.0 / tau_f_s,
         max_krylov,
         max_active,
+        signed_trial,
     };
+    let initial = initial
+        .map(|initial| {
+            let values = initial.as_array();
+            if values.dim() != (n, 2) || values.iter().any(|&x| !x.is_finite() || x < 0.0) {
+                return Err(PyValueError::new_err("invalid LFPM warm start"));
+            }
+            Ok(values
+                .rows()
+                .into_iter()
+                .map(|row| [row[0], row[1]])
+                .collect())
+        })
+        .transpose()?;
+    let from_caller = initial.is_some();
     let report = py
         .detach(|| {
-            let mut initial = vec![[0.0; 2]; n];
-            if coarse_start && max_krylov > 0 && n > 12 {
+            let mut initial = initial.unwrap_or_else(|| vec![[0.0; 2]; n]);
+            if !from_caller && coarse_start && max_krylov > 0 && n > 12 {
                 let (coarse, edges) = coarse_problem(&cells, &faces);
                 if let Ok(approx) = solver.solve(&coarse, &edges, vec![[0.0; 2]; coarse.len()]) {
                     for (cell, w) in initial.iter_mut().enumerate() {

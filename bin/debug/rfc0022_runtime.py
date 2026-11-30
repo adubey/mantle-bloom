@@ -3,7 +3,7 @@
 
 Usage: backend/.venv/bin/python bin/debug/rfc0022_runtime.py --out analysis/issue1088/runtime.json
 Static geometry and remap weights are built once. All dynamic stages are timed.
-S1, coarse S2a and the S2b solstice blend use the provisional transport stencil.
+S1, coarse S2a and the S2b solstice blend use the provisional transport stencil unless --dual is passed.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -15,14 +15,18 @@ import time
 
 import mantle_bloom_rust as rust
 import numpy as np
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, vstack
 from scipy.special import i0
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 from app.healpix_faces import build_transport_faces, prepare_face_wind  # noqa: E402
 from app.healpix_grid import build  # noqa: E402
 from app.hydroclimate import climate, fluid_dynamics_healpix as fluid  # noqa: E402
-from app.hydroclimate.lfpm import solve_lfpm  # noqa: E402
+from app.hydroclimate.lfpm import solve_lfpm, solve_lfpm_rates  # noqa: E402
+
+from rfc0022_dual_transport import prepare as prepare_dual  # noqa: E402
+from rfc0022_limited_steady import Limiter, solve_limited  # noqa: E402
+from rfc0022_local_fallback import prepare_local, solve_local  # noqa: E402
 
 
 def geographic_basis(xyz, lon):
@@ -30,30 +34,39 @@ def geographic_basis(xyz, lon):
     return east, np.cross(xyz, east)
 
 
-def area_remap(hp, shape, samples=4):
+def area_remap(hp, shape, samples=16):
     """Approximate overlaps by equal-area sampling, then close source columns."""
     rows, cols = shape
-    lat_edges = np.linspace(np.pi / 2, -np.pi / 2, rows + 1)
-    sine_edges = np.sin(lat_edges)
+    sine_edges = np.sin(np.linspace(np.pi / 2, -np.pi / 2, rows + 1))
     delta = sine_edges[:-1] - sine_edges[1:]
     target_fraction = np.repeat(delta / (2 * cols), cols)
-    target = np.arange(rows * cols)
     offsets = (np.arange(samples) + 0.5) / samples
-    overlaps = []
-    for v in offsets:
-        lat = np.repeat(np.arcsin(sine_edges[:-1] - v * delta), cols)
-        for u in offsets:
-            lon = np.tile(-np.pi + (np.arange(cols) + u) * (2 * np.pi / cols), rows)
-            overlaps.append(hp.ang2pix(lon, lat))
-    source = np.concatenate(overlaps)
-    weights = np.tile(target_fraction, samples**2) / samples**2
-    shares = np.bincount(source, weights, minlength=hp.npix)
+    slabs = []
+    for start in range(0, rows, 16):
+        end = min(start + 16, rows)
+        slabs.append(overlap_slab(hp, cols, sine_edges[start:end], delta[start:end], offsets))
+    overlaps = vstack(slabs, format="csr")
+    shares = np.asarray(overlaps.sum(axis=0)).ravel()
     if np.any(shares == 0.0):
         raise ValueError("Increase overlap sampling so every HEALPix cell is covered")
-    factors = weights / shares[source] / hp.npix
-    mass = coo_matrix((factors, (np.tile(target, samples**2), source)),
-                      shape=(len(target), hp.npix)).tocsr()
-    return mass, target_fraction
+    overlaps.data /= shares[overlaps.indices] * hp.npix
+    return overlaps, target_fraction
+
+
+def overlap_slab(hp, width, sine_top, delta, offsets):
+    rows = len(delta)
+    targets = np.arange(rows * width)
+    longitude_subpoints = -np.pi + (np.arange(width)[:, None] + offsets) * (2 * np.pi / width)
+    latitude_subpoints = np.arcsin(sine_top[:, None] - delta[:, None] * offsets)
+    samples = len(offsets)
+    # Use a Cartesian product within each slab. Small slabs bound the temporary
+    # coordinate arrays while each output row keeps all of its samples.
+    lat = np.broadcast_to(latitude_subpoints[:, None, :, None], (rows, width, samples, samples))
+    lon = np.broadcast_to(longitude_subpoints[None, :, None, :], lat.shape)
+    source = hp.ang2pix(lon.ravel(), lat.ravel())
+    weights = np.repeat(delta / (2 * width * samples**2), width * samples**2)
+    return coo_matrix((weights, (np.repeat(targets, samples**2), source)),
+                      shape=(len(targets), hp.npix)).tocsr()
 
 
 def geog(xyz):
@@ -68,18 +81,17 @@ def wind_inputs(hp, static):
     terrain, rotation, terrain_gradient = static
     x = np.ascontiguousarray(hp.world_xyz[:, 0])
     z = np.ascontiguousarray(hp.world_xyz[:, 2])
-    lon = hp.lon_rad
     land = geog(hp.world_xyz)[0]
     zonal = np.exp(-1.0 / 0.35) * i0(np.sqrt(np.maximum(1 - z*z, 0.0)) / 0.35)
     thermal = z * (np.exp((x - 1.0) / 0.35) - zonal)
     cd = (0.4 / np.log(10.0 / np.where(land, 0.03, 0.0002))) ** 2
     alat = np.abs(np.degrees(hp.lat_rad))
     eddy = 1.5 + 3.5*np.exp(-0.5*((alat-52.0)/14.0)**2) + 4*np.exp(-0.5*((alat-85.0)/13.0)**2)
-    return thermal, z, cd, *rotation, eddy, terrain, *terrain_gradient, lon
+    return thermal, z, cd, *rotation, eddy, terrain, *terrain_gradient
 
 
 def winds(hp, inputs, declinations, executor):
-    thermal, z, cd, rc, rs, eddy, terrain, tx, ty, _ = inputs
+    thermal, z, cd, rc, rs, eddy, terrain, tx, ty = inputs
 
     def wind(declination):
         p = rust.healpix_probe_pressure(thermal, z, declination)
@@ -123,7 +135,9 @@ def prolong(rain, beta):
 
 
 class Experiment:
-    def __init__(self):
+    def __init__(self, dual, limited, local, remap_samples, relaxation):
+        self.dual, self.limited, self.local = dual, limited, local
+        self.relaxation = relaxation
         self.fine = build(128)
         self.coarse = build(64)
         self.shape = climate.grid_dimensions(4.0)
@@ -135,11 +149,14 @@ class Experiment:
         for hp in (self.fine, self.coarse):
             faces = build_transport_faces(hp.nside)
             basis = geographic_basis(hp.world_xyz, hp.lon_rad)
-            projection = prepare_face_wind(faces, hp.world_xyz, *basis)
+            if dual:
+                projection = prepare_dual(hp, faces) if limited else prepare_dual(hp, faces, *basis)
+            else:
+                projection = prepare_face_wind(faces, hp.world_xyz, *basis)
             source_indices = np.ravel_multi_index(climate.grid_cell_indices(
                 np.degrees(hp.lat_rad), np.degrees(hp.lon_rad), self.shape), self.shape)
             self.interfaces[hp.nside] = faces, projection, source_indices
-        self.mass_map, self.target_areas = area_remap(self.fine, self.shape)
+        self.mass_map, self.target_areas = area_remap(self.fine, self.shape, remap_samples)
         self.fine_basis = geographic_basis(self.fine.world_xyz, self.fine.lon_rad)
         _, terrain, _ = geog(self.fine.world_xyz)
         east = self.fine_basis[0]
@@ -175,15 +192,37 @@ class Experiment:
         checkpoint("ocean")
         beta, prepared = moisture_inputs(hp, sst.ravel()[source_indices], declinations, snapshots, self.fine)
         checkpoint("moisture_input")
-        edge_winds = [projection.apply(u, v) for u, v, _, _ in prepared]
+        if self.limited:
+            east, north = geographic_basis(hp.world_xyz, hp.lon_rad)
+            rotation = np.sum(east * hp.east, axis=1), np.sum(north * hp.east, axis=1)
+            c, s = rotation
+            transport = [Limiter(hp, faces, projection, c*u + s*v, -s*u + c*v, 1e5 + 15e3 * np.hypot(u, v))
+                         for u, v, _, _ in prepared]
+        elif self.local:
+            transport = [prepare_local(hp, faces, projection, u, v, 1e5 + 15e3 * np.hypot(u,v))
+                         for u, v, _, _ in prepared]
+        elif self.dual:
+            transport = [projection.rates(u, v, 1e5 + 15e3 * np.hypot(u, v)) for u, v, _, _ in prepared]
+        else:
+            transport = [projection.apply(u, v) for u, v, _, _ in prepared]
         checkpoint("faces")
 
         def run_season(args):
-            speed, (_, _, saturation, evap_rate) = args
-            return solve_lfpm(faces, speed, 1e5 + 15e3 * abs(speed), beta, 1500, 1500,
-                              evap_rate_s=evap_rate, saturation_kg_m2=saturation)
+            coefficients, (_, _, saturation, evap_rate) = args
+            inputs = {"evap_rate_s": evap_rate, "saturation_kg_m2": saturation}
+            if self.dual:
+                if self.local:
+                    return solve_local(hp, faces, projection, coefficients,
+                                       dict(beta=beta, tau_c_s=1500, tau_f_s=1500, **inputs), native=True)
+                if self.limited:
+                    result, _, history, _ = solve_limited(coefficients, 32, dict(
+                        beta=beta, tau_c_s=1500, tau_f_s=1500, **inputs,
+                    ), self.relaxation)
+                    return result, history[-1]
+                return solve_lfpm_rates(hp.npix, projection.pairs, coefficients, beta, 1500, 1500, **inputs), None
+            return solve_lfpm(faces, coefficients, 1e5 + 15e3 * abs(coefficients), beta, 1500, 1500, **inputs), None
 
-        answers = list(pool.map(run_season, zip(edge_winds, prepared, strict=True)))
+        answers, outer = zip(*pool.map(run_season, zip(transport, prepared, strict=True)), strict=True)
         checkpoint("solve")
         rainfall = np.mean([s.water.effective_precipitation_kg_m2_s for s in answers], axis=0)
         if mode == "S2a":
@@ -192,8 +231,11 @@ class Experiment:
         flux = mass / self.target_areas
         checkpoint("rain_remap")
         return {"seconds": timing, "total_s": sum(timing.values()),
+                "limited_iterations": outer if self.limited or self.local else None,
                 "ledger": max(s.water.relative_ledger_residual for s in answers),
                 "tiers": [s.solver_tier for s in answers],
+                "min_vapor_kg_m2": min(float(s.water.vapor_kg_m2.min()) for s in answers),
+                "min_cloud_kg_m2": min(float(s.water.cloud_kg_m2.min()) for s in answers),
                 "krylov_steps": [s.krylov_steps for s in answers],
                 "sweeps": [s.relaxation_sweeps for s in answers],
                 "land_rain_share": float(mass[~self.target_ocean.ravel()].sum() / mass.sum()),
@@ -204,20 +246,33 @@ class Experiment:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    transport_modes = parser.add_mutually_exclusive_group()
+    transport_modes.add_argument("--dual", action="store_true")
+    transport_modes.add_argument("--limited", action="store_true")
+    transport_modes.add_argument("--local", action="store_true")
     parser.add_argument("--samples", type=int, default=5)
+    parser.add_argument("--remap-samples", type=int, default=16)
+    parser.add_argument("--relaxation", type=float, choices=(0.5, 1.0), default=0.5)
     args = parser.parse_args()
     start = time.perf_counter()
-    experiment = Experiment()
+    experiment = Experiment(args.dual or args.limited or args.local, args.limited, args.local, args.remap_samples, args.relaxation)
     setup_s = time.perf_counter() - start
     results = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for mode in ("S1", "S2a", "S2b"):
+        for mode in (("S2a",) if args.limited or args.local else ("S1", "S2a", "S2b")):
             experiment.run(mode, pool)
             samples = [experiment.run(mode, pool) for _ in range(args.samples)]
             median = statistics.median(record["total_s"] for record in samples)
             results[mode] = {"median_s": median, "samples": samples}
             print(mode, median, flush=True)
-    args.out.write_text(json.dumps({"static_setup_s": setup_s, "results": results}, indent=2) + "\n")
+    remapped_uniform = (experiment.mass_map @ np.ones(experiment.fine.npix)) / experiment.target_areas
+    constant_error = remapped_uniform - 1.0
+    remap_uniform = {"weighted_rms": float(np.sqrt(np.dot(experiment.target_areas, constant_error**2))),
+                     "max": float(abs(constant_error).max())}
+    args.out.write_text(json.dumps({"static_setup_s": setup_s, "remap_samples_per_dimension": args.remap_samples,
+                                   "limited_relaxation": args.relaxation if args.limited else None,
+                                   "uniform_rain_remap_error": remap_uniform,
+                                   "results": results}, indent=2) + "\n")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,78 @@
+{
+  "32": {
+    "base_s": 0.012345749884843826,
+    "history": [
+      {
+        "outer": 1,
+        "relative_update": 0.00968779416726977,
+        "seconds_since_start": 0.02376508293673396,
+        "minimum_water": 2.8997503984218302e-11
+      },
+      {
+        "outer": 2,
+        "relative_update": 0.00161411318130232,
+        "seconds_since_start": 0.03464233293198049,
+        "minimum_water": 2.151939722244425e-11
+      },
+      {
+        "outer": 4,
+        "relative_update": 0.00010795552932220487,
+        "seconds_since_start": 0.05427049985155463,
+        "minimum_water": 2.123504213476004e-11
+      },
+      {
+        "outer": 8,
+        "relative_update": 1.9036848212394488e-06,
+        "seconds_since_start": 0.08045295788906515,
+        "minimum_water": 2.1185469674908273e-11
+      },
+      {
+        "outer": 12,
+        "relative_update": 4.5543318515589334e-08,
+        "seconds_since_start": 0.10148108284920454,
+        "minimum_water": 2.117792225789127e-11
+      }
+    ],
+    "last_inner_tier": "S1",
+    "limited_relative_residual": 5.41796796405189e-08,
+    "limited_ledger_residual": 2.16857761020426e-15
+  },
+  "64": {
+    "base_s": 0.10380504094064236,
+    "history": [
+      {
+        "outer": 1,
+        "relative_update": 0.0062636981035407565,
+        "seconds_since_start": 0.20195541600696743,
+        "minimum_water": 1.5001029321397524e-11
+      },
+      {
+        "outer": 2,
+        "relative_update": 0.0009020281776152748,
+        "seconds_since_start": 0.2889067081268877,
+        "minimum_water": 1.4909110761222274e-11
+      },
+      {
+        "outer": 4,
+        "relative_update": 4.0128480719931987e-05,
+        "seconds_since_start": 0.4318262911401689,
+        "minimum_water": 1.513969650473017e-11
+      },
+      {
+        "outer": 8,
+        "relative_update": 3.073559531450945e-07,
+        "seconds_since_start": 0.6205437080934644,
+        "minimum_water": 1.515000532949892e-11
+      },
+      {
+        "outer": 10,
+        "relative_update": 3.5722654936702056e-08,
+        "seconds_since_start": 0.6876763750333339,
+        "minimum_water": 1.514987439956888e-11
+      }
+    ],
+    "last_inner_tier": "S1",
+    "limited_relative_residual": 4.4534484163148646e-08,
+    "limited_ledger_residual": 7.862085033654593e-16
+  }
+}

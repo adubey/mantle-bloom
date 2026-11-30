@@ -38,7 +38,7 @@ def edge_arcs(hp, faces, segments):
         yield sl, xyz[np.arange(xyz.shape[0])[:, None], offsets % (4 * segments)]
 
 
-def tangent_fit(grid, faces, sl, field):
+def tangent_stencil(grid, faces, sl):
     i, j = faces.cell_i[sl], faces.cell_j[sl]
     ids = np.column_stack((i, j, grid.neighbours[i], grid.neighbours[j]))
     ids = np.where(ids >= 0, ids, i[:, None])
@@ -49,7 +49,7 @@ def tangent_fit(grid, faces, sl, field):
     local = grid.world_xyz[ids]
     x, y = scale * dot(local, normal[:, None]), scale * dot(local, tangent[:, None])
     design = np.stack((np.ones_like(x), x, y, x*x, x*y, y*y), axis=-1)
-    return np.linalg.pinv(design) @ field[ids], normal, tangent
+    return ids, np.linalg.pinv(design), normal, tangent
 
 
 def quadrature(arc, normal, tangent, scale):
@@ -95,7 +95,8 @@ def diagnose(nside):
     for segments in (4, 16):
         balance = np.zeros((grid.npix, 3))
         for sl, arc in edge_arcs(hp, faces, segments):
-            coefficients, normal, tangent = tangent_fit(grid, faces, sl, values)
+            ids, inverse, normal, tangent = tangent_stencil(grid, faces, sl)
+            coefficients = inverse @ values[ids]
             x, y, conormal = quadrature(arc, normal, tangent, nside)
             diff = diffusive_flux(x, y, conormal, normal, tangent, coefficients[:, :, :2], nside)
             adv = advective_flux(x, y, conormal, coefficients[:, :, 2:])
