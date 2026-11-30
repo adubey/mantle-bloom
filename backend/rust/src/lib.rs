@@ -1,5 +1,6 @@
 mod cfd;
 mod climate;
+mod climate_wind;
 mod distance;
 mod generation;
 mod eustasy;
@@ -51,6 +52,10 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(eustasy::below_sea_components, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::connected_ocean_mask, m)?)?;
     m.add_function(wrap_pyfunction!(climate::humidity_zonal_sweep_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        climate_wind::compute_seasonal_winds_rs,
+        m
+    )?)?;
     m.add_function(wrap_pyfunction!(climate::smooth_along_coast_rs, m)?)?;
     m.add_function(wrap_pyfunction!(climate::offset_indices_rs, m)?)?;
     m.add_function(wrap_pyfunction!(climate::moisture_divergence_rs, m)?)?;

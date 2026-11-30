@@ -23,6 +23,20 @@ Here, a **diagnostic** field is worked out from the current state whenever neede
 temperature are prognostic. Many other climate fields are diagnostic. This distinction
 matters when comparing map layers with saved simulation state.
 
+## RFC 0022 seasonal-wind diagnostic (G1)
+
+`backend/rust/src/climate_wind.rs` exposes the standalone W1 seasonal wind diagnostic through
+`hydroclimate._climate_rust.compute_seasonal_winds`. It accepts latitude, elevation,
+surface-temperature and ocean-mask grids plus one solar declination, and returns eastward and
+northward wind in m/s, effective scalar speed in m/s, surface pressure in Pa, and the maximum
+relative drag-force residual. The Rust kernel includes a smooth pressure-belt target, a smoothed
+land-sea thermal pressure anomaly, roughness-dependent drag and Froude blocking.
+
+This diagnostic is used by RFC 0022's G1 readiness gate; `compute_climate` does not call it yet.
+It does not change climate fields or saved-world state. Reproduce the synthetic density-4
+four-season scorecard with `bin/debug/rfc0022_wind_readiness.py`; the compact run output and
+current gate status are recorded in [analysis/issue1083/README.md](../../analysis/issue1083/README.md).
+
 ## Climate (`climate.py`)
 
 The climate module calculates seven fields: land temperature, ocean surface temperature,

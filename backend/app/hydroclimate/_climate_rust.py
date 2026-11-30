@@ -111,3 +111,22 @@ def moisture_divergence(humidity, u, v, cos_lat, radius):
 def smooth_field(field, iterations):
     """Apply periodic four-neighbor Jacobi smoothing."""
     return _rust.smooth_field_rs(np.ascontiguousarray(field), int(iterations))
+
+
+def compute_seasonal_winds(lat_deg, elevation_m, surface_temp_c, is_ocean, declination_rad,
+                           thermal_pressure_pa_per_k=70.0):
+    """Run the standalone RFC 0022 G1 Rust wind diagnostic for one season."""
+    if not has_kernel("compute_seasonal_winds_rs"):
+        raise RuntimeError("Rust seasonal-wind diagnostic is unavailable; rebuild the extension")
+    lat = np.ascontiguousarray(lat_deg, dtype=np.float64)
+    elevation = np.ascontiguousarray(elevation_m, dtype=np.float64)
+    temperature = np.ascontiguousarray(surface_temp_c, dtype=np.float64)
+    ocean = np.ascontiguousarray(is_ocean, dtype=bool)
+    if elevation.ndim != 2 or temperature.shape != elevation.shape or ocean.shape != elevation.shape:
+        raise ValueError("seasonal wind fields must have matching (H, W) shapes")
+    if lat.shape != (elevation.shape[0],):
+        raise ValueError("latitude must have shape (H,)")
+    return _rust.compute_seasonal_winds_rs(
+        lat, elevation, temperature, ocean, float(declination_rad),
+        float(thermal_pressure_pa_per_k),
+    )
