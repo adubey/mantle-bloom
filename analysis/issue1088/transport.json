@@ -1,0 +1,128 @@
+{
+  "32": {
+    "diffusion": {
+      "global": {
+        "rms": 1.5104169013177513,
+        "max": 16.960091866487456
+      },
+      "polar": {
+        "rms": 2.5389073061712204,
+        "max": 10.109177852776227
+      },
+      "exceptional": {
+        "rms": 8.65270425732301,
+        "max": 16.960091866487456
+      }
+    },
+    "advection": {
+      "global": {
+        "rms": 0.08172795482536138,
+        "max": 4.109545637127743
+      },
+      "polar": {
+        "rms": 0.3738543817592423,
+        "max": 4.109545637127743
+      },
+      "exceptional": {
+        "rms": 0.23911114151755528,
+        "max": 0.5745148856465352
+      }
+    },
+    "constant_diffusion_max": 1.3322676295501878e-15,
+    "solver_tier": "S1",
+    "active_steps": 1,
+    "krylov_steps": 38,
+    "relaxation_sweeps": 0,
+    "relative_linear_residual": 1.348333534483833e-14,
+    "ledger_residual": 8.771374326850348e-16,
+    "min_vapor_kg_m2": 1.6598521263633363e-19,
+    "min_cloud_kg_m2": 2.942903081229259e-20,
+    "mean_net_rain_kg_m2_s": 6.180343764184237e-05,
+    "land_net_rain_share": 0.013424916914594683,
+    "single_season_solve_s": 0.008494457928463817
+  },
+  "64": {
+    "diffusion": {
+      "global": {
+        "rms": 2.1241042687189906,
+        "max": 34.84457710407743
+      },
+      "polar": {
+        "rms": 3.874699284900084,
+        "max": 19.870496730290796
+      },
+      "exceptional": {
+        "rms": 17.726433144465727,
+        "max": 34.84457710407743
+      }
+    },
+    "advection": {
+      "global": {
+        "rms": 0.07508179856802158,
+        "max": 8.180895372965432
+      },
+      "polar": {
+        "rms": 0.37516640664472284,
+        "max": 8.180895372965432
+      },
+      "exceptional": {
+        "rms": 0.2433557043529309,
+        "max": 0.581255999429737
+      }
+    },
+    "constant_diffusion_max": 1.3322676295501878e-15,
+    "solver_tier": "S1",
+    "active_steps": 1,
+    "krylov_steps": 67,
+    "relaxation_sweeps": 0,
+    "relative_linear_residual": 1.5292333153791087e-14,
+    "ledger_residual": 2.3910853334439907e-14,
+    "min_vapor_kg_m2": 4.3883854261353674e-23,
+    "min_cloud_kg_m2": 8.07943951168907e-24,
+    "mean_net_rain_kg_m2_s": 6.121374726293129e-05,
+    "land_net_rain_share": 0.013576103420506592,
+    "single_season_solve_s": 0.052301791962236166
+  },
+  "128": {
+    "diffusion": {
+      "global": {
+        "rms": 3.004461062706311,
+        "max": 70.62326062007087
+      },
+      "polar": {
+        "rms": 5.822111979433338,
+        "max": 39.39791233055197
+      },
+      "exceptional": {
+        "rms": 35.89268778294868,
+        "max": 70.62326062007087
+      }
+    },
+    "advection": {
+      "global": {
+        "rms": 0.07139466705601168,
+        "max": 16.325740914792075
+      },
+      "polar": {
+        "rms": 0.37481716658177167,
+        "max": 16.325740914792075
+      },
+      "exceptional": {
+        "rms": 0.24555122240624114,
+        "max": 0.5846491495213517
+      }
+    },
+    "constant_diffusion_max": 1.3322676295501878e-15,
+    "solver_tier": "S1",
+    "active_steps": 1,
+    "krylov_steps": 139,
+    "relaxation_sweeps": 0,
+    "relative_linear_residual": 2.6110652003691277e-14,
+    "ledger_residual": 3.345903897200526e-14,
+    "min_vapor_kg_m2": 7.353405108436133e-26,
+    "min_cloud_kg_m2": 1.308844385498962e-26,
+    "mean_net_rain_kg_m2_s": 6.129731076061217e-05,
+    "land_net_rain_share": 0.013496410381949604,
+    "single_season_solve_s": 0.709299375070259
+  }
+}
