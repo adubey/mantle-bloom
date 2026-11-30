@@ -1,0 +1,156 @@
+{
+  "16": {
+    "small_dry_cap": [
+      {
+        "iteration": 1,
+        "seconds": 0.10015133302658796,
+        "first_order_fraction": 0.0,
+        "minimum": -0.3663906273414031,
+        "negative_cells": 52,
+        "ledger": 4.794940628360495e-16
+      },
+      {
+        "iteration": 2,
+        "seconds": 0.10065387492068112,
+        "first_order_fraction": 0.046061197916666664,
+        "minimum": 8.424603064374665e-06,
+        "negative_cells": 0,
+        "ledger": 4.79453380421326e-16
+      }
+    ],
+    "small_wet_cap": [
+      {
+        "iteration": 1,
+        "seconds": 0.09560991707257926,
+        "first_order_fraction": 0.0,
+        "minimum": -0.2808803977695838,
+        "negative_cells": 1330,
+        "ledger": 3.758404429035173e-16
+      },
+      {
+        "iteration": 2,
+        "seconds": 0.04472479107789695,
+        "first_order_fraction": 0.8180338541666666,
+        "minimum": -3.1200796593266547e-09,
+        "negative_cells": 60,
+        "ledger": 7.505818366943342e-16
+      },
+      {
+        "iteration": 3,
+        "seconds": 0.04536025016568601,
+        "first_order_fraction": 0.8409830729166666,
+        "minimum": 4.952923077071212e-21,
+        "negative_cells": 0,
+        "ledger": 1.8764545917358363e-16
+      }
+    ]
+  },
+  "32": {
+    "small_dry_cap": [
+      {
+        "iteration": 1,
+        "seconds": 0.7235457920469344,
+        "first_order_fraction": 0.0,
+        "minimum": -0.19202511598766653,
+        "negative_cells": 64,
+        "ledger": 3.1875219497669483e-16
+      },
+      {
+        "iteration": 2,
+        "seconds": 0.6850574580021203,
+        "first_order_fraction": 0.015584309895833334,
+        "minimum": 8.882590440562766e-06,
+        "negative_cells": 0,
+        "ledger": 0.0
+      }
+    ],
+    "small_wet_cap": [
+      {
+        "iteration": 1,
+        "seconds": 0.7004660000093281,
+        "first_order_fraction": 0.0,
+        "minimum": -0.15755781234644073,
+        "negative_cells": 4061,
+        "ledger": 1.932193417272451e-16
+      },
+      {
+        "iteration": 2,
+        "seconds": 0.45941612496972084,
+        "first_order_fraction": 0.5252685546875,
+        "minimum": -0.0005753441504518829,
+        "negative_cells": 21,
+        "ledger": 3.861902285801528e-16
+      },
+      {
+        "iteration": 3,
+        "seconds": 0.4303200838621706,
+        "first_order_fraction": 0.5305989583333334,
+        "minimum": -6.76304437308775e-25,
+        "negative_cells": 1,
+        "ledger": 5.792744339280389e-16
+      },
+      {
+        "iteration": 4,
+        "seconds": 0.43504504207521677,
+        "first_order_fraction": 0.53125,
+        "minimum": 9.116008617554339e-27,
+        "negative_cells": 0,
+        "ledger": 5.792744339280389e-16
+      }
+    ]
+  },
+  "64": {
+    "small_dry_cap": [
+      {
+        "iteration": 1,
+        "seconds": 5.975566249806434,
+        "first_order_fraction": 0.0,
+        "minimum": -0.03988906820038325,
+        "negative_cells": 88,
+        "ledger": 3.190206160645206e-16
+      },
+      {
+        "iteration": 2,
+        "seconds": 5.393181374995038,
+        "first_order_fraction": 0.006123860677083333,
+        "minimum": 5.098798106001684e-06,
+        "negative_cells": 0,
+        "ledger": 1.5950858756191667e-16
+      }
+    ],
+    "small_wet_cap": [
+      {
+        "iteration": 1,
+        "seconds": 5.85517504112795,
+        "first_order_fraction": 0.0,
+        "minimum": -0.05366948684043936,
+        "negative_cells": 4401,
+        "ledger": 0.0
+      },
+      {
+        "iteration": 2,
+        "seconds": 5.031551624881104,
+        "first_order_fraction": 0.15630086263020834,
+        "minimum": -2.326731792478185e-22,
+        "negative_cells": 171,
+        "ledger": 0.0
+      },
+      {
+        "iteration": 3,
+        "seconds": 5.046426791930571,
+        "first_order_fraction": 0.167572021484375,
+        "minimum": -3.1877469800724506e-26,
+        "negative_cells": 3,
+        "ledger": 1.9161779738922127e-16
+      },
+      {
+        "iteration": 4,
+        "seconds": 5.462952292058617,
+        "first_order_fraction": 0.16825358072916666,
+        "minimum": 3.3269064472798045e-31,
+        "negative_cells": 0,
+        "ledger": 1.9161779738922127e-16
+      }
+    ]
+  }
+}
