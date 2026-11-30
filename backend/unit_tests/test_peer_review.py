@@ -242,7 +242,8 @@ def test_build_cli_command_passes_model_and_reasoning(tmp_path):
 
     agy_slot = pr_mod.ReviewSlot("antigravity", "antigravity", "pro", "high", "cli")
     agy_cmd = pr_mod.build_cli_command(req, agy_slot, tmp_path)
-    assert agy_cmd[1:6] == ["-p", "--model", "pro", "--effort", "high"]
+    assert agy_cmd[1:6] == ["--model", "pro", "--effort", "high", "-p"]
+    assert "PR #825" in agy_cmd[6]
 
     unknown_slot = pr_mod.ReviewSlot("other", "other", "default", "default", "cli")
     with pytest.raises(ValueError, match="does not have a headless CLI builder"):
@@ -483,3 +484,34 @@ def test_the_fetch_waits_for_githubs_pull_ref_to_reach_the_pr_head(tmp_path, mon
     _fake_git(monkeypatch, heads=("1fae9ce7",))  # never catches up: refuse rather than review the old commit
     with pytest.raises(RuntimeError, match="still 1fae9ce7"):
         pr_mod.prepare_review_tree(950, wt, "6bda6906", tries=3)
+
+
+def test_model_tier_resolution_and_review_brief_comment_only(tmp_path):
+    std_req = pr_mod.create_review_request(
+        tmp_path,
+        pr=960,
+        reviewer_specs=["gemini", "codex", "claude", "muse"],
+        default_model="standard",
+    )
+    assert {s.agent: s.model for s in std_req.slots} == {
+        "antigravity": "gemini-4-hydrogen-medium",
+        "codex": "gpt-6-luna",
+        "claude": "sonnet",
+        "muse": "muse-wonder-1.0",
+    }
+
+    adv_req = pr_mod.create_review_request(
+        tmp_path,
+        pr=961,
+        reviewer_specs=["gemini:advanced", "codex:advanced", "claude:advanced", "muse:advanced"],
+    )
+    assert {s.agent: s.model for s in adv_req.slots} == {
+        "antigravity": "gemini-4-neon-high",
+        "codex": "gpt-6.2-sol",
+        "claude": "opus",
+        "muse": "muse-wonder-1.0",
+    }
+
+    brief = pr_mod.format_review_brief(std_req, std_req.slots[0])
+    assert "gh pr comment 960" in brief
+    assert "do NOT use `gh pr review`" in brief

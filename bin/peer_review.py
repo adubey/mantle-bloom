@@ -44,11 +44,27 @@ from typing import Any, Callable, Iterator
 AGENT_ALIASES = {
     "agy": "antigravity",
     "antigravity": "antigravity",
+    "gemini": "antigravity",
     "claude": "claude",
     "claude-code": "claude",
     "codex": "codex",
     "muse": "muse",
     "muse-code": "muse",
+}
+
+MODEL_TIERS: dict[str, dict[str, str]] = {
+    "standard": {
+        "antigravity": "gemini-4-hydrogen-medium",
+        "codex": "gpt-6-luna",
+        "claude": "sonnet",
+        "muse": "muse-wonder-1.0",
+    },
+    "advanced": {
+        "antigravity": "gemini-4-neon-high",
+        "codex": "gpt-6.2-sol",
+        "claude": "opus",
+        "muse": "muse-wonder-1.0",
+    },
 }
 
 HEADER_RE = re.compile(
@@ -161,6 +177,14 @@ def canonical_agent(name: str) -> str:
     if not cleaned:
         raise ValueError("Agent name cannot be empty")
     return AGENT_ALIASES.get(cleaned, cleaned)
+
+
+def resolve_model(agent: str, model: str) -> str:
+    """Resolve a tier alias ('standard' or 'advanced') to the agent's model ID."""
+    tier = MODEL_TIERS.get(model.strip().lower())
+    if tier is not None:
+        return tier.get(agent, model)
+    return model
 
 
 def parse_reviewer_spec(spec: str, mode: str = "window") -> tuple[str, str, str, str]:
@@ -316,8 +340,8 @@ def format_review_brief(req: ReviewRequest, slot: ReviewSlot) -> str:
         "   Do not read or rely on other peer review comments posted after this request.",
         "2. When the author reports tests passing, do not rerun the full suite; focus on",
         "   model invariants, conservation, units, save compatibility, and targeted checks.",
-        f"3. Post your review on GitHub (`gh pr review {req.pr} --comment` or `gh pr comment {req.pr}`)",
-        "   beginning with these exact two lines:",
+        f"3. Post your review as a PR comment on GitHub (`gh pr comment {req.pr} --body-file <file>`;",
+        "   do NOT use `gh pr review`) beginning with these exact two lines:",
         f"   {header.splitlines()[0]}",
         f"   {header.splitlines()[1]}",
         "4. Notify the author agent by marking your slot complete:",
@@ -344,11 +368,17 @@ def create_review_request(
     spawn: bool = False,
     force: bool = False,
     requested_at: str | None = None,
+    default_model: str = "",
 ) -> ReviewRequest:
     if not reviewer_specs:
         raise ValueError("At least one --reviewer is required")
     mode = "cli" if spawn else "window"
-    parsed = [parse_reviewer_spec(spec, mode=mode) for spec in reviewer_specs]
+    parsed: list[tuple[str, str, str, str]] = []
+    for spec in reviewer_specs:
+        agent, model, reasoning, slot_mode = parse_reviewer_spec(spec, mode=mode)
+        if model == "default" and default_model:
+            model = default_model
+        parsed.append((agent, resolve_model(agent, model), reasoning, slot_mode))
     slots = assign_slots(parsed)
     req = ReviewRequest(
         pr=pr,
@@ -706,12 +736,12 @@ def build_cli_command(
         return cmd
     if slot.agent == "antigravity":
         bin_path = resolve_binary("agy")
-        cmd = [bin_path, "-p"]
+        cmd = [bin_path]
         if slot.model != "default":
             cmd.extend(["--model", slot.model])
         if slot.reasoning != "default":
             cmd.extend(["--effort", slot.reasoning])
-        cmd.append(prompt)
+        cmd.extend(["-p", prompt])
         return cmd
     raise ValueError(
         f"Agent {slot.agent!r} does not have a headless CLI builder; use open-window mode instead"
@@ -877,6 +907,7 @@ def cmd_request(args: argparse.Namespace, state_dir: Path) -> int:
         head_sha=args.head_sha or sha,
         spawn=spawn,
         force=args.force,
+        default_model=args.model,
     )
     if spawn:
         for slot in req.slots:
@@ -1013,6 +1044,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         required=True,
         help="Reviewer spec AGENT[:MODEL[:REASONING]] (repeatable)",
+    )
+    p_req.add_argument(
+        "--model",
+        default="",
+        help="Model tier (standard, advanced) or model ID applied to reviewers without :MODEL",
     )
     p_req.add_argument("--author", default="", help="Author agent identifier")
     p_req.add_argument("--branch", default="", help="PR branch name (default: the PR's, from GitHub)")

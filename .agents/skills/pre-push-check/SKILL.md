@@ -20,20 +20,23 @@ Run these from the worktree root, in order, and stop to fix anything that fails.
    Fix findings rather than adding them to `vulture_whitelist.py` or the jscpd baseline;
    see the ratchet note in AGENTS.md.
 
-4. **Affected unit tests:** `./bin/affected_test.sh --base origin/main`. It falls back to
-   the full suite by itself when the change can't be mapped through the import graph. The
-   full suite isn't required: CI runs it on a schedule (`full-suite.yml`). Test runs count
-   against [`compute-budget`](../compute-budget/SKILL.md), so check it first. You can skip this if this exact HEAD already passed in
-   this session.
+4. **Targeted unit tests:** Run the unit test file(s) for the module(s) you changed
+   (`backend/.venv/bin/python -m pytest -n 0 backend/unit_tests/test_<module>.py`). GitHub
+   CI (`.github/workflows/test.yml`) runs `./bin/affected_test.sh` on every PR and
+   `full-suite.yml` runs the full unit suite on a schedule, so do not run the full unit
+   suite locally, and do not run `./bin/affected_test.sh --base origin/main` when it falls
+   back to the full suite or maps to many test files — let GitHub CI run that online. If
+   you do run a multi-worker test command, check [`compute-budget`](../compute-budget/SKILL.md)
+   first. You can skip this if this exact HEAD already passed in this session.
 
 5. **Frontend**, only if `git diff --name-only origin/main...HEAD -- frontend` is non-empty:
    `cd frontend && npm run lint && npm run build`. The build runs `tsc`, which is the
    typecheck.
 
-6. **Stress tests:** `./bin/stress_test.sh` is slow and also counts against
-   `compute-budget`. Run it when the change touches the step
-   pipeline, world generation or persistence (the areas `backend/stress_tests/` covers).
-   Otherwise just say it wasn't run.
+6. **Stress tests:** Do not run `./bin/stress_test.sh` locally before pushing; GitHub CI
+   runs stress tests nightly (`full-suite.yml`). Only run a specific stress test locally
+   when explicitly asked or when directly debugging a stress-test failure (and check
+   `compute-budget` first). Otherwise just say it wasn't run.
 
 7. **Report** each check: pass or fail, the test counts, and failing output verbatim. Only
    call a failure pre-existing after reproducing it on the `origin/main` baseline worktree.
