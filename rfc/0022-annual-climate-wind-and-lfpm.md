@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -91,7 +91,7 @@ All internal climate quantities use explicit SI units:
 
 #### 1.1 Seasonal insolation, ocean-current ordering, and surface temperature
 
-To capture monsoonal wind reversals and seasonal ITCZ migration, the solver evaluates $K \in \{1, 2, 4\}$ cardinal astronomical snapshots (default $K=4$ with solar declinations $\delta_k \in \{-\epsilon_{\text{tilt}}, 0, +\epsilon_{\text{tilt}}, 0\}$, where $\epsilon_{\text{tilt}} = \text{radians}(\text{world.axial\_tilt\_deg})$, or $K=2$ solstices under runtime fallback S2b). When `abs(world.axial_tilt_deg) <= 1e-6`, all seasons are identical, so the solver runs once ($K=1$) and skips duplicate solves. An optional `thermal_phase_lag_rad` parameter (default `0.0` for MVP) is reserved on `ClimateSeasonConfig` so future extensions can add ocean-buffered spring/autumn asymmetry or a 12-month cycle.
+To capture monsoonal wind reversals and seasonal ITCZ migration, the solver evaluates $K \in \{1, 2, 4\}$ cardinal astronomical snapshots (MVP $K=2$ with the two solstices $\delta_k = \pm\epsilon_{\text{tilt}}$, where $\epsilon_{\text{tilt}} = \text{radians}(\text{world.axial\_tilt\_deg})$. The four-season comparison adds two equinox snapshots). When `abs(world.axial_tilt_deg) <= 1e-6`, all seasons are identical, so the solver runs once ($K=1$) and skips duplicate solves. An optional `thermal_phase_lag_rad` parameter (default `0.0` for MVP) is reserved on `ClimateSeasonConfig` so future extensions can add ocean-buffered spring/autumn asymmetry or a 12-month cycle.
 
 For each season $k$, the daily-mean top-of-atmosphere insolation at latitude $\phi$ is:
 
@@ -175,7 +175,7 @@ Crucially, **each season $k$ drives its own LFPM moisture solve** ($\mathbf{u}_s
 
 $$\overline{\mathbf{u}}_s = \frac{1}{K}\sum_{k=1}^{K} \mathbf{u}_s^{(k)}, \qquad \overline{P} = \frac{1}{K}\sum_{k=1}^{K} P^{(k)}, \qquad \overline{W}_v = \frac{1}{K}\sum_{k=1}^{K} W_v^{(k)}$$
 
-(with $K=4$ default, $K=2$ under runtime fallback S2b, or $K=1$ when `axial_tilt_deg <= 1e-6`). Solving LFPM *before* averaging winds preserves monsoonal moisture delivery: if opposing summer onshore and winter offshore winds were averaged to $\overline{\mathbf{u}}_s \approx 0$ before transport, monsoon continents would become artificially arid.
+(with $K=2$ for the MVP, $K=4$ for the comparison, or $K=1$ when `axial_tilt_deg <= 1e-6`). Solving LFPM *before* averaging winds preserves monsoonal moisture delivery: if opposing summer onshore and winter offshore winds were averaged to $\overline{\mathbf{u}}_s \approx 0$ before transport, monsoon continents would become artificially arid.
 
 ---
 
@@ -291,9 +291,11 @@ $$F_{ij}=L_e[\max(u_e,0)W_i+\min(u_e,0)W_j]-L_eD_e(W_j-W_i)/d_e,$$
 
 in kg/s; add $+F_{ij}$ to cell $i$'s outgoing balance and $-F_{ij}$ to cell $j$'s. Use nonnegative symmetric face diffusivity. Curved HEALPix edges and non-orthogonal center connections make the two-point diffusion approximation a hypothesis, not an established consistency result: G2 must measure analytic diffusion and advection errors and convergence, and revise the discretization if it fails. No geographic pole or longitude seam is a boundary. Face construction, wind projection and their costs are part of G2.
 
-**Solvers and fallbacks.** Assemble the coupled vapor/cloud local reaction blocks and face stencil in Rust (`backend/rust/src/lfpm.rs`, new), with a small `scipy.sparse` oracle. S1 uses block-preconditioned BiCGSTAB and active-set iterations with a nested coarse warm start. Check the actual assembled operator for the conditions needed for an M-matrix and verify positivity; neither the grid nor iterative convergence proves it. S3 uses a graph-compatible damped block relaxation if S1 stalls; test its convergence and ledger rather than assuming red-black coloring or guaranteed convergence on this graph. Report residuals, active-set stabilization, iterations and fallback per season.
+**Solvers and fallbacks.** Assemble the coupled vapor/cloud local reaction blocks and face stencil in Rust (`backend/rust/src/lfpm.rs`, new), with a small `scipy.sparse` oracle. S1 uses block-preconditioned BiCGSTAB and active-set iterations with an optional nested coarse warm start. Check the actual assembled operator for the conditions needed for an M-matrix and verify positivity; neither the grid nor iterative convergence proves it. S3 uses a graph-compatible damped block relaxation if S1 stalls; test its convergence and ledger rather than assuming red-black coloring or guaranteed convergence on this graph. Report residuals, active-set stabilization, iterations and fallback per season.
 
-If S1 exceeds the runtime ceiling, evaluate S2a (solve at `nside=64`, conservatively distribute parent precipitation among its four `nside=128` children with normalized positive $1/\beta$ weights) or S2b (two solstice seasons). Parent-child area-weighted sums must close and G2/G3 physical and resolution checks still apply. Do not assume a fourfold speedup or preserved ridge structure; measure both. The density-4 integrated budget includes input preparation, face fluxes, ocean currents, LFPM and any necessary external-grid remapping.
+**MVP transport and season count.** Apply S2a and S2b together. At density 1, solve both solstices directly on `nside=32`. At density 4, compute winds at `nside=128`, restrict the wind to `nside=64` in a common Cartesian basis, and solve moisture there for both solstices. Distribute each parent's precipitation among its four children with normalized positive $1/\beta$ weights so every parent area-integrated total closes. Average the two solstice results and conservatively remap to existing climate consumers. Use first-order upwind advection, integrated winds on the physical HEALPix edges, and positive Delaunay dual diffusion weights on the same cell centers. A dual diffusion link that crosses two physical edges contributes equal fluxes along both edges, so the intermediate cell's balance cancels. The tested two-point diffusion formula above is the comparison stencil.
+
+The MVP uses the S1 linear solver without a nested coarse warm start, with S3 available for convergence. A matched four-season run on the same moisture grids is the comparison for seasonal rainfall. The integrated budget includes input preparation, face fluxes, ocean currents, LFPM and external-grid remapping. Check both prolongation and interface remapping for conservation.
 
 #### 3.4 MVP fallback matrix and extension architecture
 
@@ -302,7 +304,7 @@ To ensure an MVP can always be delivered and verified without deadlocking on any
 | Dimension | Primary MVP Choice | Fallback 1 | Fallback 2 | Trigger Condition |
 |---|---|---|---|---|
 | **Wind physics** | **W1:** Rust hybrid $C^2$ 3-cell pressure belt + thermal anomaly + Guldberg-Mohn drag + Froude blocking | **W2:** Rust kinematic 3-cell belt + thermal monsoon + $z_0$ drag + Froude blocking | **W3:** Seasonalized `compute_wind` + $z_0$ land slowdown | W1 or W2 fails G1 physical checks after bounded calibration |
-| **LFPM solver & runtime** | **S1:** Rust $2\times 2$ block-preconditioned BiCGSTAB ($K=4$ seasons, `rayon`) | **S2a/S2b:** Density-2 LFPM + conservative $1/\beta$ prolongation, or $K=2$ solstice blend | **S3:** Graph-compatible Rust $2\times 2$ block-Gauss-Seidel (`rtol=1e-6`) | 4-season density-4 `compute_climate` $> 0.29765\text{ s}$ (S2) or Krylov stall (S3) |
+| **LFPM solver & runtime** | **S1:** Rust $2\times 2$ block-preconditioned BiCGSTAB | **MVP S2a + S2b:** Two solstices with density-2 LFPM and conservative $1/\beta$ prolongation at density 4 | **S3:** Graph-compatible Rust $2\times 2$ block-Gauss-Seidel (`rtol=1e-6`) | Benchmark the combined MVP against `0.29765 s`. Use S3 on Krylov stall. |
 | **Rain bands & ocean currents** | **P1:** Current-advected SST + dynamical $\beta_{\text{conv}}(\chi)$ + marine stability $\beta_{\text{sst}}$ | **P2:** Add smooth conservative overturning belt $\beta_{\text{lat}}(\phi, \delta_k)$ | — | G3 equatorial/subtropical/storm-track band contrast unmet under P1 |
 | **Hydrology / surface flux** | **H1:** Full G0 two-way realized-flux seam with `hydrology.py` / `lakes.py` | **H2:** Closed atmospheric ledger (`E_water` + lagged $\epsilon_{\text{biome}} \le 0.35$) feeding `precipitation_mm` | — | RFC 0016 soil store still open at Phase 3 integration |
 
@@ -319,7 +321,7 @@ To ensure an MVP can always be delivered and verified without deadlocking on any
 - **Bounds:** All fractions ($\epsilon_{\text{biome}}, b, f_{\text{water}}$) are clipped to $[0, 1]$; thicknesses, areas, diffusivities, wind speeds, $\beta \ge \beta_{\min} > 0$, $W_v \ge 0$, $W_c \ge 0$, $P \ge 0$, $E \ge 0$ are strictly nonnegative. No unbudgeted humidity floor (`MIN_BACKGROUND_HUMIDITY_G_KG`), ceiling (`MAX_HUMIDITY_G_KG`), or convergence cap (`MFC_CONVERGENCE_MAX_G_KG`) remains.
 - **Timestep robustness:** Because both the Geostrophic-Ekman wind solver and the LFPM are steady-state diagnostic equilibrium solves of the current terrain and ocean state, results at any tectonic step depend only on the physical state at that step, not on $\Delta t_{\text{step}}$. Removing `_coherent_noise` from humidity and convergence also eliminates drifting-noise step artifacts; ocean current mixing noise stays deterministic in `(seed, elapsed_years)`. Gate G4 verifies step-length invariance by comparing `0.5 Myr` and `2.0 Myr` coupled stepped replays.
 - **Conservation and ownership:** Each cell area $A_i$ is disjoint; internal edge fluxes cancel identically; `E_ocean`, `E_lake`, and `E_transp` each have one explicit surface owner; global closure residual $|\sum A_i (E_{\text{ocean},i} + E_{\text{lake},i} - P_{\text{eff},i})| / \sum A_i E_{\text{surf},i} < 10^{-12}$ is checked in unit tests and diagnostic assertions.
-- **Runtime budget and fallback:** At climate density 4 (HEALPix `nside=128`, $N = 196{,}608$, $2N = 393{,}216$), 4 seasonal wind + LFPM solves plus ocean-current advection must keep total `compute_climate` runtime **strictly below G0's measured $1.5\times$ diagnostic ceiling of `0.29765 s`** (baseline mean `0.19843 s`, far below the retired CFD mode). Rust-first execution (`climate_wind.rs` + `lfpm.rs` with `rayon` seasonal parallelism, S1) is the primary path; if S1 exceeds `0.29765 s` on density 4, Gate G2 automatically selects fallback **S2a** (density-2 LFPM solve with exact area-preserving $1/\beta$-weighted prolongation) or **S2b** (2-season solstice blend), and **S3** handles any Krylov non-convergence.
+- **Runtime budget and fallback:** Time the complete two-solstice MVP at density 4, including `nside=128` wind, ocean-current advection, `nside=64` moisture, conservative prolongation and interface remapping. The density-4 target stays strictly below G0's measured $1.5\times$ diagnostic ceiling of `0.29765 s` (baseline mean `0.19843 s`). Record timing alongside other gate evidence and address any overrun before sign-off. S3 handles Krylov non-convergence.
 - **Save compatibility:** Old `.mbworld` and v5 `.npz` saves pickle/store `World.atmosphere_cfd_state`, `World.wind_model`, `World.fluid_density`, and `World.climate_cache`. To load all existing saves without migration errors:
   - Keep `World.wind_model`, `World.fluid_density`, and `World.atmosphere_cfd_state` on `World` (with `atmosphere_cfd_state` dropped/cleared on load via `_drop_retired_state` or kept `None`),
   - Keep `AtmosphereCFDState` importable for legacy unpickling (`legacy_conversion.py`) while retiring `step_atmosphere_cfd` / `_advance_fluid_dynamics` from active stepping,
@@ -357,10 +359,11 @@ All gates run after owner acceptance of this RFC and before production sub-issue
    - Prototype and verify the HEALPix solver directly in Rust (`cargo test --locked`) exposed via a thin Python binding (`_climate_rust.py` / `lfpm.py`).
    - Verify on analytic and synthetic spheres (densities 1 and 4):
      - Global conservation residual $< 10^{-12}$ under S1 ($< 10^{-8}$ if S3 fallback activates) and strict nonnegativity $W_v, W_c \ge 0$;
-     - 1D/2D synthetic ridge test reproducing windward enhancement, leeward drying, high-plateau aridification, and parabolic wake healing $L_{\text{heal}} = L_y^2 / (\pi^2 L_d)$;
+     - 1D/2D synthetic ridge test reproducing windward enhancement, leeward drying, and high-plateau aridification relative to a matched flat control. Report parabolic wake healing $L_{\text{heal}} = L_y^2 / (\pi^2 L_d)$ as a follow-up diagnostic;
      - Resolution convergence: global rainfall changes $\le 5\%$ and land/ocean rain share changes $\le 3$ percentage points between density 1 and density 4;
      - Cold-land sensitivity: compare elevation-only $\beta(H)$ vs temperature-modulated $\beta(H, T_{\text{sl}})$ on polar continents ($|\phi| \ge 60^\circ$);
-     - **Runtime check at density 4 (HEALPix `nside=128`):** measure 4-season total input preparation + Rust wind + face flux construction + ocean-current advection + Rust LFPM solve and interface remapping time against G0's `0.29765 s` ceiling. If **S1** exceeds `0.29765 s`, automatically evaluate and select **S2a** (density-2 LFPM + conservative $1/\beta$ prolongation) or **S2b** (2-season solstice blend) to satisfy the ceiling before Phase 2/3 lands.
+     - **Season sampling:** Compare both solstices and the annual blend with the matched four-season control on the same moisture grid. Inspect rainfall maps and report changes in seasonal contrast and the annual aggregates.
+     - **Runtime check at density 4:** Measure the selected two-solstice path end to end against `0.29765 s`. Include seasonal input preparation, Rust wind, current and SST advection, face flux construction, Rust LFPM, conservative prolongation to `nside=128`, and interface remapping.
 
 4. **G3 — MVP Rainfall Map Fidelity & Fresh Held-Out G3b Evaluation:**
    - Keep all previously exposed RFC 0019 worlds (`seed910211954`, `seed507012855`, `seed762517225`, and `#771` windows A, D, E, cold) strictly in the **tuning** set.
@@ -397,7 +400,7 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 | Mixing depth $H_{\text{mix}}$, advection factor $c_{\text{adv}}$ | $2000\text{ m}$, $1.0$ | RFC 0019 G1 ERA5 depth ($1.69\text{--}2.45\text{ km}$) & IVT check | Sensitivity $H_{\text{mix}} \in [1500, 3000]\text{ m}$, $c_{\text{adv}} \in [0.7, 1.3]$ in G3 |
 | Convergence & SST modulation $\gamma_{\text{conv}}, \gamma_{\text{sst}}, \gamma_{\text{lat}}$ | $0.5, 0.25, 0.0$ | Design choice (P1 primary; P2 $\gamma_{\text{lat}}>0$ fallback) | Tune ITCZ & ocean-current contrast in G2/G3 |
 | Vegetation recycling $\epsilon_{\text{biome}}$ max | $0.30$ | [[van der Ent et al., 2010]](#ref-vanderent2010); bounded $< 1$ | Sensitivity $[0.0, 0.35]$ in G3/G4 |
-| Solver tolerance, coarse warm-start, S2 mode | `rtol=1e-10`, warm-start on, S1 | Numerical M-matrix solver | Switch to S2a/S2b only if G2 density-4 $> 0.29765\text{ s}$ |
+| Solver tolerance, coarse warm start and seasonal mode | S1, nested warm start off, combined S2a + S2b | Measured on the G2 prototype | Compare with four seasons and enable warm starts only if measured end-to-end time improves |
 
 ---
 
@@ -419,7 +422,7 @@ The implementation is structured into **five self-contained, sequential sub-issu
 
 ### Phase 2: Rust HEALPix 2D Spherical LFPM Solver (`backend/rust/src/lfpm.rs` *(new)*, `backend/rust/src/lib.rs`, `backend/app/hydroclimate/_climate_rust.py`, `backend/app/hydroclimate/lfpm.py` *(new)*)
 
-**Goal:** Implement an $O(N)$ HEALPix finite-volume solver for $(W_v, W_c)$ on the closed sphere in Rust (S1 primary, S2a/S2b runtime fallbacks, S3 tested convergence fallback), with a matching pure-Python reference oracle for testing and `MANTLE_BLOOM_DISABLE_RUST=1` parity.
+**Goal:** Implement an $O(N)$ HEALPix finite-volume solver for $(W_v, W_c)$ on the closed sphere in Rust (S1 on the selected S2a + S2b MVP grid and seasons, with S3 as the convergence fallback), with a matching pure-Python reference oracle for testing and `MANTLE_BLOOM_DISABLE_RUST=1` parity.
 
 1. **Public Python data structures & reference oracle in `backend/app/hydroclimate/lfpm.py` *(new)*:**
    - `@dataclass class LFPMParams`: `tau_c_s: float`, `tau_f_s: float`, `beta_0: float`, `beta_scale_height_m: float`, `beta_min: float`, `dispersion_length_m: float`, `eddy_diffusivity_bg_m2_s: float`, `mixing_depth_m: float`, `bulk_transfer_coeff: float`, `gustiness_m_s: float`, `advection_multiplier: float`, `convection_beta_gain: float`, `sst_stability_gain: float = 0.25`, `lat_belt_gain: float = 0.0`, `rtol: float = 1e-10`, `max_picard_iters: int = 4`, `solver_mode: str = "auto"` (`"auto"` / `"s1"` / `"s2a"` / `"s2b"` / `"s3"`).
@@ -429,9 +432,9 @@ The implementation is structured into **five self-contained, sequential sub-issu
 2. **Rust HEALPix solver in `backend/rust/src/lfpm.rs` *(new)*:**
    - Implement equal cell areas $A_i$, unique edge-sharing connectivity, spherical face geometry and conservative shared fluxes (§3.3).
    - Implement `BetaForcing` (`beta_eff` from elevation, $\chi = -\nabla\cdot\mathbf{u}_s$, optional SST anomaly $\Delta T_{\text{sst}}$, and optional P2 $\beta_{\text{lat}}$) and `DiffusivityModel` ($D = |\mathbf{v}| L_d + D_{\text{bg}}$).
-   - **S1:** $2\times 2$-block-preconditioned BiCGSTAB over HEALPix edge arrays with a nested coarse warm-start and 2–4 active-set Picard iterations (`active = (water_area_frac > 0) & (W_v < W_sat)`).
+   - **S1:** $2\times 2$-block-preconditioned BiCGSTAB over HEALPix transport arrays with an optional nested coarse warm start, disabled for the MVP, and 2–4 active-set Picard iterations (`active = (water_area_frac > 0) & (W_v < W_sat)`).
    - **S3:** Automatic per-season fallback to graph-compatible damped $2\times 2$ block relaxation (`rtol = 1e-6`) if BiCGSTAB stalls.
-   - **S2a/S2b:** Optional density-2 solve + exact area-preserving $1/\beta$-weighted prolongation onto the nested `nside=128` children, and $K=2$ solstice batch mode.
+   - **S2a + S2b:** Apply $K=2$ solstice batch mode with density-2 moisture and area-preserving $1/\beta$-weighted prolongation onto the nested `nside=128` children for density 4.
    - Export `solve_lfpm_seasonal_rs` in `backend/rust/src/lib.rs`, running all $K$ seasons in parallel across `rayon` threads with GIL released (`py.detach`), plus Rust `#[cfg(test)]` tests for conservation, M-matrix positivity, polar closure, wraparound, and S1/S2a/S3 parity.
 
 ### Phase 3: Ocean-Current-First Climate Pipeline & Surface Flux Coupling (`climate.py`, `hydrology.py`, `lakes.py`)
@@ -474,7 +477,7 @@ Use HEALPix `(N,)` fields for the new climate computations. Existing `ClimateFie
 1. **Rust tests (`cargo test --locked` in `backend/rust/`):**
    - Test W1/W2 wind symmetry, equatorial continuity, drag convergence, Froude blocking, exact spherical LFPM conservation (`< 1e-12`), nonnegativity, zero polar leakage, antimeridian periodicity, S2a conservative prolongation, and S3 fallback.
 2. **`backend/unit_tests/test_lfpm.py` *(new)*:**
-   - Synthetic flat-ocean island & mountain ridge tests verifying: exact global conservation (`rel_residual < 1e-12`), strict non-negativity ($W_v \ge 0, W_c \ge 0$), zero source $\implies$ zero rain, windward peak shift by $L_s$, deep leeward rain shadow, high-plateau aridification, parabolic wake healing $L_{\text{heal}}$, longitudinal wraparound across the antimeridian, zero polar flux leakage, Picard active-set saturation cutoff ($E=0$ when $W_v \ge W_{\text{sat}}$), bounded recycling stability ($\epsilon < 1$), and Rust-vs-Python oracle parity.
+   - Synthetic flat-ocean island & mountain ridge tests verifying: exact global conservation (`rel_residual < 1e-12`), strict non-negativity ($W_v \ge 0, W_c \ge 0$), zero source $\implies$ zero rain, windward peak shift by $L_s$, deep leeward rain shadow, high-plateau aridification, longitudinal wraparound across the antimeridian, zero polar flux leakage, Picard active-set saturation cutoff ($E=0$ when $W_v \ge W_{\text{sat}}$), bounded recycling stability ($\epsilon < 1$), and Rust-vs-Python oracle parity.
 3. **`backend/unit_tests/test_climate.py`:**
    - Update tests for the new `compute_wind` / `compute_insolation_seasonal` / `compute_surface_pressure_target` / `apply_orographic_blocking` / 4-season blend / ocean-current-first LFPM `compute_climate` contracts: verify zero equatorial discontinuity, $z_0$ overland slowdown, Froude blocking at high barriers, seasonal wind response (with monsoon reversal reported as an informational diagnostic), ocean-current coastal contrast, density-1 vs density-4 area-weighted convergence, and removal of unbudgeted clamps.
 4. **`backend/unit_tests/test_persistence.py`:**
@@ -505,7 +508,7 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 
 - [x] **G0 passed:** Surface evaporation/transpiration ownership audited across `climate.py`, `hydrology.py`, `lakes.py`, and RFC 0016 with the single-owner Phase 3 seam recorded; `origin/main` static diagnostic and saved-CFD climate times recorded at densities 1 and 4 (`0.19843 s` mean diagnostic baseline; `0.29765 s` density-4 $1.5\times$ ceiling). Existing humidity proxies remain unbalanced until Phase 3 integration.
 - [x] **G1 passed (MVP Wind Readiness):** Active Rust wind tier (W1, or fallback W2/W3 if promoted) passes tropical easterlies, mid-latitude westerlies, smooth $\phi=0$ ITCZ convergence, ocean $U_{\text{eff}}$ in $4\text{--}12\text{ m/s}$, $z_0$ lowland land speeds in $2.5\text{--}5.5\text{ m/s}$, Froude blocking, drag residual $< 10^{-12}$, and 4-season HEALPix `nside=128` wind-solve runtime $< 0.04\text{ s}$; non-blocking `#1078` ERA5 scorecard recorded.
-- [ ] **G2 passed (Rust LFPM Verification & Runtime):** `backend/rust/src/lfpm.rs` demonstrates global conservation residual $< 10^{-12}$ ($< 10^{-8}$ under S3), strict nonnegativity ($W_v, W_c \ge 0$), analytic twin-scale ridge rain shadows and wake healing, density-1 vs density-4 global rainfall convergence within $5\%$ (and land/ocean share within 3 percentage points), and density-4 (HEALPix `nside=128`) total input preparation + wind + face flux + ocean-current + LFPM + interface-remapping runtime strictly $< 0.29765\text{ s}$ (selecting S1, or S2a/S2b fallback if needed).
+- [ ] **G2 passed (Rust LFPM Verification & Runtime):** `backend/rust/src/lfpm.rs` demonstrates global conservation residual $< 10^{-12}$ ($< 10^{-8}$ under S3), strict nonnegativity ($W_v, W_c \ge 0$), windward enhancement, lee drying and plateau aridification against matched flat controls, a documented comparison with the four-season rainfall maps, density-1 vs density-4 global rainfall convergence within $5\%$ (and land/ocean share within 3 percentage points), and density-4 (HEALPix `nside=128`) total input preparation + wind + face flux + ocean-current + LFPM + interface-remapping runtime strictly $< 0.29765\text{ s}$, including conservative prolongation (combined S2a + S2b MVP, with S3 if needed). Exact parabolic wake healing is a follow-up.
 - [ ] **G3 passed (on $\ge 5$ fresh unexposed held-out worlds at densities 1 and 4):**
   - [ ] Windward slope wetter than leeward slope in $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$ (MVP fallback floor: $\ge 65\%$ and $> +100\text{ mm/yr}$).
   - [ ] Equatorial-to-subtropical open-ocean rainfall ratio $\ge 1.8$, plus measurable warm-western-current vs cold-eastern-current coastal/ocean precipitation contrast.
@@ -520,10 +523,22 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Wind circulation falsified (G1):** If none of the Rust wind tiers (**W1 → W2 → W3**) can deliver physically directed trades/westerlies, overland $z_0$ slowing, seasonal ITCZ shifts, and Froude blocking within `< 0.04 s` at density 4, halt and replace the diagnostic wind architecture before G2. *(W1 failing ERA5 ±25% matching alone triggers fallback to W2 or post-MVP extension, not falsification.)*
 - **LFPM rain-shadow / interior / band premise falsified (G2/G3):** If the 2D spherical LFPM—under literature-bounded $(\tau_c, \tau_f, L_d)$, calibrated $(\beta_0, H_0, H_{\text{mix}})$, ocean-current SST coupling, and **P1/P2** modulation—cannot even achieve the MVP fallback floors ($\ge 65\%$ windward-wetter transects with $> +100\text{ mm/yr}$ contrast, interior $\le 0.55\times$ coast, equatorial/subtropical ratio $\ge 1.8$, and ocean-current coastal contrast), the hypothesis that a single-layer steady 2D LFPM suffices is falsified; revise to vertically stratified moisture or withdraw.
 - **Mass-conservation or positivity falsified (G2):** If the Rust spherical finite-volume discretization (including S2a prolongation and S3 relaxation) cannot maintain $W_v, W_c \ge 0$ and close $\sum A_i E_{\text{surf},i} = \sum A_i P_{\text{eff},i}$ to $< 10^{-8}$ across arbitrary synthetic worlds (including calm cells and polar caps), halt implementation and revise the numerical stencil before touching production code.
-- **Performance budget falsified (G2/G3):** If even compiled Rust `lfpm.rs` with **S2a** (density-2 solve + conservative $1/\beta$ prolongation) or **S2b** (2-season solstice blend) exceeds G0's `0.29765 s` density-4 ceiling for total `compute_climate`, reject Option A.
+- **Performance budget falsified (G2/G3):** If the combined two-solstice coarse path exceeds `0.29765 s`, finish the accuracy measurements and profile the complete pipeline before sign-off. Revise the implementation if the tested path cannot reach the target.
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-11-30 — Coarse two-solstice MVP
+
+The owner selected the fast path after [the G2 trials](https://github.com/adubey/mantle-bloom/pull/1090).
+The earlier RFC treated coarse moisture and two seasons as separate fallbacks and required the
+analytic wake length. The MVP now combines both cost reductions and checks the visible ridge
+response against flat controls. The coarse donor-cell transport dissipates the tested transverse
+wake too quickly. More accurate alternatives required repeated solves and exceeded the runtime
+target. Exact wake recovery, restoring four seasons, and finer moisture transport are follow-up
+work. The numerical and runtime limits stay in place, and G3 still uses fresh held-out worlds.
+The [G2 issue](https://github.com/adubey/mantle-bloom/issues/1088) tracks the evidence on the
+selected settings.
 
 ### 2026-11-30 — HEALPix throughout the climate solver (revision PR)
 
