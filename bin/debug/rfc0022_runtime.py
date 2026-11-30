@@ -3,6 +3,7 @@
 
 Usage: backend/.venv/bin/python bin/debug/rfc0022_runtime.py --out analysis/issue1088/runtime.json
 Static geometry and remap weights are built once. All dynamic stages are timed.
+Use rfc0022_mvp.py for the selected combination of both fallbacks.
 S1, coarse S2a and the S2b solstice blend use the provisional transport stencil unless --dual is passed.
 """
 import argparse
@@ -27,6 +28,11 @@ from app.hydroclimate.lfpm import solve_lfpm, solve_lfpm_rates  # noqa: E402
 from rfc0022_dual_transport import prepare as prepare_dual  # noqa: E402
 from rfc0022_limited_steady import Limiter, solve_limited  # noqa: E402
 from rfc0022_local_fallback import prepare_local, solve_local  # noqa: E402
+
+
+SOLSTICES = (-0.409, 0.409)
+CARDINAL_SEASONS = (SOLSTICES[0], 0.0, SOLSTICES[1], 0.0)
+MVP_MODES = ("MVP", "MVP4")
 
 
 def geographic_basis(xyz, lon):
@@ -122,11 +128,15 @@ def moisture_inputs(hp, sst, declinations, fine_winds, fine_hp):
             u, v = np.sum(vector * east, axis=1), np.sum(vector * north, axis=1)
             eff = eff.reshape(-1, 4).mean(axis=1)
         temp = sst + 8.0 * np.sin(dec) * z
-        e_sat = 610.94 * np.exp(17.625 * temp / (temp + 243.04))
-        saturation = 2400 * 0.622 * e_sat / (101325 - 0.378 * e_sat)
+        saturation = saturation_column(temp)
         evap_rate = np.where(land, 0.0, 1.3e-3 * np.maximum(eff, 1.0) / 2000)
         seasons.append((u, v, saturation, evap_rate))
     return beta, seasons
+
+
+def saturation_column(temp_c):
+    e_sat = 610.94 * np.exp(17.625 * temp_c / (temp_c + 243.04))
+    return 2400 * 0.622 * e_sat / (101325 - 0.378 * e_sat)
 
 
 def prolong(rain, beta):
@@ -134,19 +144,40 @@ def prolong(rain, beta):
     return (rain[:, None] * 4 * weights / weights.sum(axis=1, keepdims=True)).ravel()
 
 
+def parent_transfer_residual(parent_rain, child_rain):
+    scale = parent_rain.max()
+    discrepancy = np.max(abs(child_rain.reshape(-1, 4).mean(axis=1) - parent_rain))
+    return float(discrepancy / scale if scale else discrepancy)
+
+
+def water_budget(solution):
+    water = solution.water
+    evap = float(water.evaporation_kg_m2_s.mean())
+    rain = float(water.effective_precipitation_kg_m2_s.mean())
+    return {"tier": solution.solver_tier, "krylov_steps": solution.krylov_steps,
+            "sweeps": solution.relaxation_sweeps, "active_iterations": water.iterations,
+            "linear_residual": solution.relative_linear_residual,
+            "ledger": water.relative_ledger_residual,
+            "independent_ledger": abs(evap - rain) / max(evap, rain) if evap or rain else 0.0,
+            "evap_kg_m2_s": evap, "rain_kg_m2_s": rain,
+            "min_vapor_kg_m2": float(water.vapor_kg_m2.min()),
+            "min_cloud_kg_m2": float(water.cloud_kg_m2.min())}
+
+
 class Experiment:
-    def __init__(self, dual, limited, local, remap_samples, relaxation):
+    def __init__(self, dual, limited, local, remap_samples, relaxation, *, density=4, mvp=False):
         self.dual, self.limited, self.local = dual, limited, local
         self.relaxation = relaxation
-        self.fine = build(128)
-        self.coarse = build(64)
-        self.shape = climate.grid_dimensions(4.0)
+        self.fine = build(32 if density == 1 else 128)
+        self.coarse = self.fine if density == 1 else build(64)
+        self.shape = climate.grid_dimensions(float(density))
         self.lat, lon, self.xyz = climate._build_grid(*self.shape)
         self.target_basis = geographic_basis(self.xyz.reshape(-1, 3), np.tile(np.radians(lon), self.shape[0]))
         lam, phi = np.meshgrid(np.radians(lon), np.radians(self.lat))
         self.target_indices = self.fine.ang2pix(lam.ravel(), phi.ravel())
         self.interfaces = {}
-        for hp in (self.fine, self.coarse):
+        grids = (self.coarse,) if mvp or density == 1 else (self.fine, self.coarse)
+        for hp in grids:
             faces = build_transport_faces(hp.nside)
             basis = geographic_basis(hp.world_xyz, hp.lon_rad)
             if dual:
@@ -158,16 +189,14 @@ class Experiment:
             self.interfaces[hp.nside] = faces, projection, source_indices
         self.mass_map, self.target_areas = area_remap(self.fine, self.shape, remap_samples)
         self.fine_basis = geographic_basis(self.fine.world_xyz, self.fine.lon_rad)
-        _, terrain, _ = geog(self.fine.world_xyz)
         east = self.fine_basis[0]
-        rotation = tuple(np.ascontiguousarray(np.sum(vec * east, axis=1)) for vec in (self.fine.east, self.fine.north))
-        gradient = tuple(np.ascontiguousarray(a) for a in fluid.gradient(terrain, self.fine))
-        self.static_wind = terrain, rotation, gradient
+        self.wind_rotation = tuple(
+            np.ascontiguousarray(np.sum(vec * east, axis=1)) for vec in (self.fine.east, self.fine.north)
+        )
         self.target_ocean = ~geog(self.xyz)[0]
         self.mixing = np.full(self.shape, 0.5)
-        self.fine_beta = np.maximum(1, 30 * np.exp(-terrain / 2200))
 
-    def run(self, mode, pool):
+    def run(self, mode, pool, *, capture=False):
         timing = {}
         stamp = time.perf_counter()
 
@@ -177,20 +206,24 @@ class Experiment:
             timing[label] = now - stamp
             stamp = now
 
-        declinations = (-0.409, 0.409) if mode == "S2b" else (-0.409, 0.0, 0.409, 0.0)
-        hp = self.coarse if mode == "S2a" else self.fine
+        declinations = SOLSTICES if mode in ("S2b", "MVP") else CARDINAL_SEASONS
+        hp = self.coarse if mode in ("S2a", *MVP_MODES) else self.fine
         faces, projection, source_indices = self.interfaces[hp.nside]
-        source = wind_inputs(self.fine, self.static_wind)
-        _, _, baseline_sst = geog(self.xyz)
+        _, terrain, _ = geog(self.fine.world_xyz)
+        gradient = tuple(np.ascontiguousarray(a) for a in fluid.gradient(terrain, self.fine))
+        source = wind_inputs(self.fine, (terrain, self.wind_rotation, gradient))
+        land, _, baseline_sst = geog(self.xyz)
+        ocean = ~land
         checkpoint("input")
         snapshots = winds(self.fine, source, declinations, pool)
         checkpoint("wind")
         u, v = remap_winds(snapshots, self.fine_basis, self.target_indices, self.target_basis, self.shape)
         checkpoint("wind_remap")
-        cu, cv = climate.compute_ocean_currents(u, v, self.target_ocean, self.lat, self.xyz, self.mixing)
-        sst = climate.advect_ocean_temperature(baseline_sst, cu, cv, self.target_ocean, self.lat)
+        cu, cv = climate.compute_ocean_currents(u, v, ocean, self.lat, self.xyz, self.mixing)
+        sst = climate.advect_ocean_temperature(baseline_sst, cu, cv, ocean, self.lat)
         checkpoint("ocean")
         beta, prepared = moisture_inputs(hp, sst.ravel()[source_indices], declinations, snapshots, self.fine)
+        fine_beta = np.maximum(1, 30 * np.exp(-terrain / 2200)) if hp.nside != self.fine.nside else None
         checkpoint("moisture_input")
         if self.limited:
             east, north = geographic_basis(hp.world_xyz, hp.lon_rad)
@@ -219,18 +252,21 @@ class Experiment:
                         beta=beta, tau_c_s=1500, tau_f_s=1500, **inputs,
                     ), self.relaxation)
                     return result, history[-1]
-                return solve_lfpm_rates(hp.npix, projection.pairs, coefficients, beta, 1500, 1500, **inputs), None
+                return solve_lfpm_rates(
+                    hp.npix, projection.pairs, coefficients, beta, 1500, 1500,
+                    coarse_start=mode not in MVP_MODES, **inputs,
+                ), None
             return solve_lfpm(faces, coefficients, 1e5 + 15e3 * abs(coefficients), beta, 1500, 1500, **inputs), None
 
         answers, outer = zip(*pool.map(run_season, zip(transport, prepared, strict=True)), strict=True)
         checkpoint("solve")
-        rainfall = np.mean([s.water.effective_precipitation_kg_m2_s for s in answers], axis=0)
-        if mode == "S2a":
-            rainfall = prolong(rainfall, self.fine_beta)
-        mass = self.mass_map @ rainfall
-        flux = mass / self.target_areas
+        seasonal_rain = [s.water.effective_precipitation_kg_m2_s for s in answers]
+        rainfall = np.mean(seasonal_rain, axis=0)
+        nested = hp.nside != self.fine.nside
+        fine_rain, mass, flux = self.transfer_rain(rainfall, fine_beta)
         checkpoint("rain_remap")
-        return {"seconds": timing, "total_s": sum(timing.values()),
+        annual_transfer = self.transfer_budget(rainfall, fine_rain, mass, nested)
+        report = {"seconds": timing, "total_s": sum(timing.values()),
                 "limited_iterations": outer if self.limited or self.local else None,
                 "ledger": max(s.water.relative_ledger_residual for s in answers),
                 "tiers": [s.solver_tier for s in answers],
@@ -240,7 +276,32 @@ class Experiment:
                 "sweeps": [s.relaxation_sweeps for s in answers],
                 "land_rain_share": float(mass[~self.target_ocean.ravel()].sum() / mass.sum()),
                 "mean_rain_kg_m2_s": float(mass.sum()),
-                "remap_residual": float(abs(np.dot(flux, self.target_areas) - rainfall.mean()) / rainfall.mean())}
+                "remap_residual": annual_transfer["interface_residual"]}
+        if capture:
+            annual = flux.reshape(self.shape)
+            seasons = []
+            for dec, answer, rain in zip(declinations, answers, seasonal_rain, strict=True):
+                fine, mass, flux = self.transfer_rain(rain, fine_beta)
+                seasons.append({"declination_rad": dec, **water_budget(answer),
+                                **self.transfer_budget(rain, fine, mass, nested),
+                                "map": flux.reshape(self.shape)})
+            return report, {"wind_nside": self.fine.nside, "moisture_nside": hp.nside,
+                            "annual_transfer": annual_transfer,
+                            "annual_map": annual, "seasons": seasons}
+        return report
+
+    def transfer_rain(self, rain, fine_beta):
+        fine_rain = prolong(rain, fine_beta) if fine_beta is not None else rain
+        mass = self.mass_map @ fine_rain
+        return fine_rain, mass, mass / self.target_areas
+
+    @staticmethod
+    def transfer_budget(parent_rain, fine_rain, mass, nested):
+        source, fine, target = float(parent_rain.mean()), float(fine_rain.mean()), float(mass.sum())
+        return {"source_mean_kg_m2_s": source, "fine_mean_kg_m2_s": fine, "target_mean_kg_m2_s": target,
+                "max_parent_residual": parent_transfer_residual(parent_rain, fine_rain) if nested else None,
+                "global_prolongation_residual": abs(fine - source) / source if source else abs(fine),
+                "interface_residual": abs(target - fine) / fine if fine else abs(target)}
 
 
 def main():
