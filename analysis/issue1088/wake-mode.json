@@ -1,0 +1,74 @@
+{
+  "32": {
+    "analytic_length_m": 1218908.1381381382,
+    "results": {
+      "diffusion": {
+        "amplitude_at_healing_length": 0.39526717252541993,
+        "fitted_length_m": 1313204.9798551388,
+        "positive": true,
+        "relative_mass_change": 0.0
+      },
+      "advection_and_diffusion": {
+        "amplitude_at_healing_length": 0.07546438890263302,
+        "fitted_length_m": 471696.44273629715,
+        "positive": true,
+        "relative_mass_change": 3.3306690738754696e-16
+      },
+      "limited_advection_and_diffusion": {
+        "amplitude_at_healing_length": 0.18931649333887193,
+        "fitted_length_m": 732369.4252969791,
+        "positive": true,
+        "relative_mass_change": 0.0,
+        "substeps": 36
+      }
+    }
+  },
+  "64": {
+    "analytic_length_m": 1218908.1381381382,
+    "results": {
+      "diffusion": {
+        "amplitude_at_healing_length": 0.37468125534746455,
+        "fitted_length_m": 1241655.7682329353,
+        "positive": true,
+        "relative_mass_change": 4.440892098500626e-16
+      },
+      "advection_and_diffusion": {
+        "amplitude_at_healing_length": 0.13900243120640252,
+        "fitted_length_m": 617711.683542754,
+        "positive": true,
+        "relative_mass_change": 1.5543122344752192e-15
+      },
+      "limited_advection_and_diffusion": {
+        "amplitude_at_healing_length": 0.3305337708328057,
+        "fitted_length_m": 1101045.1683250724,
+        "positive": true,
+        "relative_mass_change": 0.0,
+        "substeps": 92
+      }
+    }
+  },
+  "128": {
+    "analytic_length_m": 1218908.1381381382,
+    "results": {
+      "diffusion": {
+        "amplitude_at_healing_length": 0.3695764177643184,
+        "fitted_length_m": 1224543.7997381212,
+        "positive": true,
+        "relative_mass_change": 0.0
+      },
+      "advection_and_diffusion": {
+        "amplitude_at_healing_length": 0.21615530964059856,
+        "fitted_length_m": 795757.5907746938,
+        "positive": true,
+        "relative_mass_change": 4.440892098500626e-15
+      },
+      "limited_advection_and_diffusion": {
+        "amplitude_at_healing_length": 0.3634067094647829,
+        "fitted_length_m": 1204177.839849391,
+        "positive": true,
+        "relative_mass_change": 1.1102230246251565e-16,
+        "substeps": 266
+      }
+    }
+  }
+}

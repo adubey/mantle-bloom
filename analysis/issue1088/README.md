@@ -107,10 +107,106 @@ for the first diffusion harmonic decreases from `2.05e-4` to `2.38e-5`, the seco
 nside 32 and 128. Polar and exceptional-cell maxima decrease as well. The fit can
 produce signed transfers. The diagnostic does not establish discrete positivity.
 
-**G2 disposition at this checkpoint**. The two-point stencil fails refinement. Continue
+**First transport checkpoint**. The two-point stencil fails refinement. Continue
 from the curved-edge candidate by checking positivity and ledger with a conservative flux
 correction, exercising the corrected Rust solver, and measuring its cost. Repeat the
 ridge and cold-land comparisons, including the coarse fallback, with a shorter finite
 ridge and a wake test that separates along-wind depletion from lateral healing. Recheck
 integrated timing and publish the combined gate result when the same candidate satisfies
 accuracy, positivity, rainfall and runtime. No G3 held-out input has been used.
+
+## G2 gate review and disposition
+
+**Gate result: failed on the tested candidates.** The experiments were static and used zero
+G3 seeds. The accepted thresholds are unchanged. [The RFC](../../rfc/0022-annual-climate-wind-and-lfpm.md)
+still requires one candidate to satisfy transport accuracy, positivity, precipitation response,
+and integrated runtime.
+
+| Check | Evidence | Disposition |
+|---|---|---|
+| Native solver and water accounting | S1 agrees with SciPy for calm edges, polar and exceptional cells, saturation, recycling and different vapor/cloud rates. Forced Krylov failure exercises S3. Native S1 closes below 1e-12 and tested S3 below 1e-8. | Pass on the solver fixtures |
+| Original two-point diffusion | Global RMS increases from 1.510 to 3.004. Polar advection max increases from 4.110 to 16.326. | Fail |
+| Positive dual diffusion and integrated face winds | Global analytic RMS decreases for two diffusion harmonics and tilted advection at each required resolution. Constant diffusion is zero. Shared face routing reproduces cell budgets within 8.53e-14 in dimensionless operator units. | Pass on global manufactured refinement |
+| Windward rain, lee and plateau | Positive-dual S2a gives 18–23% windward enhancement versus flat controls. Both ridges have a drier downstream plateau and lee. | Observed on synthetic fixtures |
+| Resolution and cold-land response | Across density 1 and 4, the largest global rainfall change on the positive dual fixtures is about 0.13% and the largest land-share change about 0.05 percentage points. S2a cold-land rain changes from 69.9 to 59.1 mm/yr with temperature modulation. | Pass on synthetic fixtures |
+| Parabolic wake | The isolated 1,219 km healing mode gives 618 km with combined donor-cell advection and diffusion at nside 64, and 796 km at nside 128. Limited advection improves these to 1,101 and 1,204 km. The narrow finite ridge also shows a qualitative wake but its open-domain centerline deficit gives a different decay length. | Donor-cell fails the isolated mode match |
+| Integrated budget | Positive-dual donor-cell S2a meets 0.29765 s. Full S1, S2b and the steadier high-resolution advection candidates exceed it. | No candidate passes both wake and runtime |
+
+### Transport results
+
+The positive candidate uses Delaunay cotangent diffusion weights on the same HEALPix centers,
+HEALPix equal cell areas, and curved-face integration of the wind for upwind advection.
+Diffusion links between non-edge-sharing centers compose two equal shared-face transfers
+through an intermediate cell, whose gain and loss cancel. The Rust graph evaluates the
+algebraically equivalent contracted balance. This distinction matters for the RFC's face
+accounting. The wind reconstruction uses four sampled boundary segments and cached tangent
+weights from the adjacent stencils. Diffusivity is averaged symmetrically between cell centers.
+
+| nside | Diffusion degree 1 RMS | Diffusion degree 2 RMS | Advection RMS | Advection polar max | Advection exceptional max |
+|---:|---:|---:|---:|---:|---:|
+| 32 | 0.002384 | 0.002335 | 0.02479 | 0.2650 | 0.3240 |
+| 64 | 0.001171 | 0.0007784 | 0.01722 | 0.2722 | 0.3198 |
+| 128 | 0.0005807 | 0.0002657 | 0.01211 | 0.2764 | 0.3177 |
+
+Polar advection RMS decreases, while its maximum remains about 0.27 and exceptional-subset RMS
+remains about 0.127. These local errors remain relevant even as the equal-area global RMS drops.
+
+The full quadratic reconstruction gives smaller errors but its signed solve produces
+negative water. Capping a generic correction into positive donor rates kept the ledger
+closed and left 2.37% and 7.20% residuals against that signed operator at nside 32 after
+80 iterations. The more targeted limited-advection correction leaves diffusion positive,
+solves with frozen nonnegative outgoing rates for each water column, and requires repeated
+solves to converge. The undamped steady test uses ten outer solves at nside 64 for relative
+update below 1e-7, takes 0.688 s for one season, and has 4.45e-8 nonlinear residual with
+7.86e-16 ledger residual. The passive test and steady timing together isolate the cause and cost.
+
+A posteriori local fallback uses a signed reconstructed advection trial and demotes neighboring
+faces to donor-cell when water is negative. It restores nonnegativity after two or four SciPy
+solves on the nside 64 cap cases, reverting 0.61% or 16.83% of faces. The native integrated
+fixture requires four solves per season and reverts 8.1–8.5% of faces. This restores positivity in
+the tested cases. Its runtime exceeds the gate by a wide margin.
+
+### Latest compatible runtime comparison
+
+The integrated harness uses four seasonal G1 winds and a synthetic 360×720 ocean grid, computes
+the actual legacy current and temperature-advection kernels, remaps wind and SST, constructs
+face and dual rates, solves and remaps precipitation. Geometry, wind projection weights and rain overlap
+weights are cached. The latest remap uses 16×16 equal-area subpoints per output cell, reducing the
+weighted constant-field RMS error to 0.59% with a 4.59% maximum. The source-normalized remap
+closes its global ledger to roundoff. The dual run's static setup took 7.52 s.
+
+| Path | Median (s) | Max sample (s) | Worst seasonal ledger |
+|---|---:|---:|---:|
+| Dual with donor-cell, full S1 | 1.186 | 1.210 | 3.49e-14 |
+| Dual with donor-cell, S2a | 0.243 | 0.248 | 1.39e-14 |
+| Dual with donor-cell, S2b | 0.737 | 0.745 | 4.92e-15 |
+| Limited advection, S2a, undamped | 1.209 | 1.219 | 2.15e-14 |
+| Linear reconstruction with local fallback, S2a | 1.728 | 1.753 | 6.52e-15 |
+
+The donor-cell rows use five batches after one warmup, and the limited and local rows use
+three after one warmup. Before the last donor-cell run the 16 GB host had 8.3 GB available,
+pressure 1 and no recognized heavy runs. The ridge wake formula is an isolated transverse-mode
+prediction, derived from the parabolic dispersion in the
+[LFPM paper](https://gmd.copernicus.org/articles/15/2063/2022/). The open ridge spans a range
+of transverse modes and additional along-wind depletion, so a centerline least-squares fit
+cannot substitute for the isolated analytic check.
+
+Reproduce from the issue worktree with `./bin/setup.sh --backend-only` and these commands
+in order, with the established compute-budget check before each probe:
+
+```sh
+backend/.venv/bin/python bin/debug/rfc0022_dual_transport.py --out analysis/issue1088/dual-transport.json
+backend/.venv/bin/python bin/debug/rfc0022_ridge.py --dual --out analysis/issue1088/dual-ridge.json
+backend/.venv/bin/python bin/debug/rfc0022_wake_mode.py --out analysis/issue1088/wake-mode.json
+backend/.venv/bin/python bin/debug/rfc0022_flux_correction.py --out analysis/issue1088/flux-correction.json
+backend/.venv/bin/python bin/debug/rfc0022_limited_steady.py --relaxation 1 --out analysis/issue1088/limited-steady-undamped.json
+backend/.venv/bin/python bin/debug/rfc0022_local_fallback.py --out analysis/issue1088/local-fallback.json
+backend/.venv/bin/python bin/debug/rfc0022_runtime.py --dual --out analysis/issue1088/dual-runtime-final.json
+backend/.venv/bin/python bin/debug/rfc0022_runtime.py --limited --relaxation 1 --samples 3 --out analysis/issue1088/limited-runtime-undamped.json
+backend/.venv/bin/python bin/debug/rfc0022_runtime.py --local --samples 3 --out analysis/issue1088/local-runtime.json
+PYTHONPATH=backend backend/.venv/bin/python -m pytest -q -n 0 backend/unit_tests/test_lfpm.py backend/unit_tests/test_lfpm_reference.py backend/unit_tests/test_healpix_faces.py
+```
+
+The next design decision is whether to pursue a new positive, lower-diffusion advection
+discretization under the same 0.29765 s ceiling, or revise the gate. The measured faster
+path cannot substitute for the wake result from the more accurate path.

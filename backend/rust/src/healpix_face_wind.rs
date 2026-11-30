@@ -14,8 +14,8 @@ pub fn project_face_wind_rs<'py>(
     let (pairs, weights) = (pairs.as_array(), coefficients.as_array());
     let (east, north) = (east.as_slice()?, north.as_slice()?);
     if east.len() != north.len()
-        || pairs.ncols() != 2
-        || weights.dim() != (pairs.nrows(), 4)
+        || pairs.ncols() == 0
+        || weights.dim() != (pairs.nrows(), 2 * pairs.ncols())
         || !east.iter().chain(north).all(|x| x.is_finite())
     {
         return Err(PyValueError::new_err("invalid HEALPix face wind inputs"));
@@ -26,11 +26,14 @@ pub fn project_face_wind_rs<'py>(
             .into_iter()
             .zip(weights.rows())
             .map(|(edge, w)| {
-                let (i, j) = (edge[0] as usize, edge[1] as usize);
-                if i >= east.len() || j >= east.len() {
-                    return Err("HEALPix face index outside wind field");
+                let mut velocity = 0.0;
+                for (slot, &idx) in edge.iter().enumerate() {
+                    let i = idx as usize;
+                    if i >= east.len() {
+                        return Err("HEALPix face index outside wind field");
+                    }
+                    velocity += w[2 * slot] * east[i] + w[2 * slot + 1] * north[i];
                 }
-                let velocity = w[0] * east[i] + w[1] * north[i] + w[2] * east[j] + w[3] * north[j];
                 if velocity.is_finite() {
                     Ok(velocity)
                 } else {

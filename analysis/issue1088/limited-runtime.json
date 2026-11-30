@@ -1,0 +1,203 @@
+{
+  "static_setup_s": 6.598506334004924,
+  "uniform_rain_remap_error": {
+    "weighted_rms": 0.04395773433035441,
+    "max": 0.25020948497270323
+  },
+  "results": {
+    "S2a": {
+      "median_s": 2.340244999853894,
+      "samples": [
+        {
+          "seconds": {
+            "input": 0.008437125012278557,
+            "wind": 0.024186540860682726,
+            "wind_remap": 0.006646750029176474,
+            "ocean": 0.04975479212589562,
+            "moisture_input": 0.01820058305747807,
+            "faces": 0.03602216695435345,
+            "solve": 2.2013909998349845,
+            "rain_remap": 0.0012030000798404217
+          },
+          "total_s": 2.34584195795469,
+          "limited_iterations": [
+            {
+              "outer": 25,
+              "relative_update": 7.458094182180551e-08,
+              "seconds_since_start": 2.1857245420105755,
+              "minimum_water": 9.711314189411713e-26
+            },
+            {
+              "outer": 24,
+              "relative_update": 8.285027004241632e-08,
+              "seconds_since_start": 2.0447022919543087,
+              "minimum_water": 9.048361941420542e-25
+            },
+            {
+              "outer": 25,
+              "relative_update": 7.457103180387543e-08,
+              "seconds_since_start": 2.2011992919724435,
+              "minimum_water": 9.7114965955853e-26
+            },
+            {
+              "outer": 24,
+              "relative_update": 8.285027004241632e-08,
+              "seconds_since_start": 2.0543586669955403,
+              "minimum_water": 9.048361941420542e-25
+            }
+          ],
+          "ledger": 5.479414686580793e-15,
+          "tiers": [
+            "S1",
+            "S1",
+            "S1",
+            "S1"
+          ],
+          "min_vapor_kg_m2": 1.2480688996078362e-24,
+          "min_cloud_kg_m2": 9.583786373981451e-26,
+          "krylov_steps": [
+            8,
+            7,
+            9,
+            7
+          ],
+          "sweeps": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "land_rain_share": 0.01089261696978206,
+          "mean_rain_kg_m2_s": 7.29992792607794e-05,
+          "remap_residual": 1.8565288990942436e-16
+        },
+        {
+          "seconds": {
+            "input": 0.008244042051956058,
+            "wind": 0.02294533303938806,
+            "wind_remap": 0.006195625057443976,
+            "ocean": 0.049842959037050605,
+            "moisture_input": 0.017915082862600684,
+            "faces": 0.03627745807170868,
+            "solve": 2.1879583338741213,
+            "rain_remap": 0.0011932500638067722
+          },
+          "total_s": 2.330572084058076,
+          "limited_iterations": [
+            {
+              "outer": 25,
+              "relative_update": 7.458094182180551e-08,
+              "seconds_since_start": 2.1684974590316415,
+              "minimum_water": 9.711314189411713e-26
+            },
+            {
+              "outer": 24,
+              "relative_update": 8.285027004241632e-08,
+              "seconds_since_start": 2.031698292121291,
+              "minimum_water": 9.048361941420542e-25
+            },
+            {
+              "outer": 25,
+              "relative_update": 7.457103180387543e-08,
+              "seconds_since_start": 2.1877366250846535,
+              "minimum_water": 9.7114965955853e-26
+            },
+            {
+              "outer": 24,
+              "relative_update": 8.285027004241632e-08,
+              "seconds_since_start": 2.039057374931872,
+              "minimum_water": 9.048361941420542e-25
+            }
+          ],
+          "ledger": 5.479414686580793e-15,
+          "tiers": [
+            "S1",
+            "S1",
+            "S1",
+            "S1"
+          ],
+          "min_vapor_kg_m2": 1.2480688996078362e-24,
+          "min_cloud_kg_m2": 9.583786373981451e-26,
+          "krylov_steps": [
+            8,
+            7,
+            9,
+            7
+          ],
+          "sweeps": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "land_rain_share": 0.01089261696978206,
+          "mean_rain_kg_m2_s": 7.29992792607794e-05,
+          "remap_residual": 1.8565288990942436e-16
+        },
+        {
+          "seconds": {
+            "input": 0.008164874976500869,
+            "wind": 0.02350458293221891,
+            "wind_remap": 0.006497958907857537,
+            "ocean": 0.05025420803576708,
+            "moisture_input": 0.018386542098596692,
+            "faces": 0.03662350005470216,
+            "solve": 2.1955853749532253,
+            "rain_remap": 0.001227957895025611
+          },
+          "total_s": 2.340244999853894,
+          "limited_iterations": [
+            {
+              "outer": 25,
+              "relative_update": 7.458094182180551e-08,
+              "seconds_since_start": 2.1859920830465853,
+              "minimum_water": 9.711314189411713e-26
+            },
+            {
+              "outer": 24,
+              "relative_update": 8.285027004241632e-08,
+              "seconds_since_start": 2.0489192919339985,
+              "minimum_water": 9.048361941420542e-25
+            },
+            {
+              "outer": 25,
+              "relative_update": 7.457103180387543e-08,
+              "seconds_since_start": 2.1953965411521494,
+              "minimum_water": 9.7114965955853e-26
+            },
+            {
+              "outer": 24,
+              "relative_update": 8.285027004241632e-08,
+              "seconds_since_start": 2.0350249158218503,
+              "minimum_water": 9.048361941420542e-25
+            }
+          ],
+          "ledger": 5.479414686580793e-15,
+          "tiers": [
+            "S1",
+            "S1",
+            "S1",
+            "S1"
+          ],
+          "min_vapor_kg_m2": 1.2480688996078362e-24,
+          "min_cloud_kg_m2": 9.583786373981451e-26,
+          "krylov_steps": [
+            8,
+            7,
+            9,
+            7
+          ],
+          "sweeps": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "land_rain_share": 0.01089261696978206,
+          "mean_rain_kg_m2_s": 7.29992792607794e-05,
+          "remap_residual": 1.8565288990942436e-16
+        }
+      ]
+    }
+  }
+}

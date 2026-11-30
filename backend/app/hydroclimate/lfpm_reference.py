@@ -57,6 +57,17 @@ def solve_lfpm_reference(faces: HealpixFaces, normal_wind_m_s, diffusivity_m2_s,
     stability. Failure to stabilize is an error rather than a silently accepted result.
     """
     n = 12 * faces.nside**2
+    area = 4 * np.pi * PLANET_RADIUS_M**2 / n
+    transport = transport_matrix(faces, normal_wind_m_s, diffusivity_m2_s) / area
+    return solve_lfpm_matrix(transport, beta, tau_c_s, tau_f_s, evaporation_kg_m2_s,
+                             recycling, evap_rate_s, saturation_kg_m2, max_iterations)
+
+
+def solve_lfpm_matrix(transport, beta, tau_c_s, tau_f_s, evaporation_kg_m2_s=0.0,
+                      recycling=0.0, evap_rate_s=0.0, saturation_kg_m2=0.0,
+                      max_iterations=100, *, cloud_transport=None):
+    """Solve the reference reactions with transport matrices in inverse seconds."""
+    n = transport.shape[0]
     beta = _field(beta, n, 'beta', 0)
     if np.any(beta == 0) or not np.isfinite([tau_c_s, tau_f_s]).all() or min(tau_c_s, tau_f_s) <= 0:
         raise ValueError('beta and timescales must be positive')
@@ -66,17 +77,17 @@ def solve_lfpm_reference(faces: HealpixFaces, normal_wind_m_s, diffusivity_m2_s,
     saturation = _field(saturation_kg_m2, n, 'saturation', 0)
     if max_iterations < 1:
         raise ValueError('max_iterations must be positive')
-    area = 4 * np.pi * PLANET_RADIUS_M**2 / n
-    transport = transport_matrix(faces, normal_wind_m_s, diffusivity_m2_s)
-    cloud_vapor = diags(-np.full(n, area / tau_c_s))
-    cloud_cloud = transport + diags(area * (beta / tau_c_s + 1 / tau_f_s))
-    vapor_cloud = diags(-area * (beta / tau_c_s + eps / tau_f_s))
+    cloud_vapor = diags(-np.full(n, 1 / tau_c_s))
+    if cloud_transport is None:
+        cloud_transport = transport
+    cloud_cloud = cloud_transport + diags(beta / tau_c_s + 1 / tau_f_s)
+    vapor_cloud = diags(-(beta / tau_c_s + eps / tau_f_s))
     active = rate > 0
     for iteration in range(1, max_iterations + 1):
         k = rate * active
-        matrix = bmat([[transport + diags(area * (1 / tau_c_s + k)), vapor_cloud],
+        matrix = bmat([[transport + diags(1 / tau_c_s + k), vapor_cloud],
                        [cloud_vapor, cloud_cloud]], format='csr')
-        rhs = np.concatenate((area * (source + k * saturation), np.zeros(n)))
+        rhs = np.concatenate((source + k * saturation, np.zeros(n)))
         water = spsolve(matrix, rhs)
         if not np.isfinite(water).all():
             raise ValueError('nonfinite LFPM solution')
@@ -86,7 +97,7 @@ def solve_lfpm_reference(faces: HealpixFaces, normal_wind_m_s, diffusivity_m2_s,
             evap = source + rate * np.maximum(saturation - vapor, 0)
             rain = cloud / tau_f_s
             effective = (1 - eps) * rain
-            total_in, total_out = area * np.sum(evap), area * np.sum(effective)
+            total_in, total_out = np.sum(evap), np.sum(effective)
             residual = abs(total_in - total_out) / max(total_in, total_out, np.finfo(float).tiny)
             return LFPMReferenceResult(vapor, cloud, evap, rain, effective, residual, iteration)
         active = next_active

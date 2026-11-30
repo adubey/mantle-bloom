@@ -1,0 +1,257 @@
+{
+  "32": {
+    "static_setup_s": 0.3176614581607282,
+    "two_face_links": 12164,
+    "total_links": 36740,
+    "diffusion_1": {
+      "global": {
+        "rms": 0.0023835035250093562,
+        "max": 0.06893655428832868
+      },
+      "polar": {
+        "rms": 0.011945621658589436,
+        "max": 0.06893655428832868
+      },
+      "exceptional": {
+        "rms": 0.006384691934596717,
+        "max": 0.011127356984627967
+      },
+      "transport_sum": 4.547473508864641e-13,
+      "routed_max_difference": 1.4210854715202004e-14
+    },
+    "diffusion_2": {
+      "global": {
+        "rms": 0.0023346047634906788,
+        "max": 0.028231089891681105
+      },
+      "polar": {
+        "rms": 0.002792419913108969,
+        "max": 0.006334374877196958
+      },
+      "exceptional": {
+        "rms": 0.01868420345776307,
+        "max": 0.028231089891681105
+      },
+      "transport_sum": -2.2737367544323206e-13,
+      "routed_max_difference": 1.4210854715202004e-14
+    },
+    "advection": {
+      "global": {
+        "rms": 0.02479012037097125,
+        "max": 0.3239507039755868
+      },
+      "polar": {
+        "rms": 0.058414479794317575,
+        "max": 0.2650127734899882
+      },
+      "exceptional": {
+        "rms": 0.127059415128942,
+        "max": 0.3239507039755868
+      },
+      "transport_sum": 0.0,
+      "routed_max_difference": 1.4210854715202004e-14
+    },
+    "constant_diffusion": {
+      "global": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "polar": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "exceptional": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "transport_sum": 0.0,
+      "routed_max_difference": 0.0
+    },
+    "constant_advection": {
+      "global": {
+        "rms": 6.018975089436564e-06,
+        "max": 0.00011906284847995607
+      },
+      "polar": {
+        "rms": 9.323603621224453e-06,
+        "max": 4.914980136128122e-05
+      },
+      "exceptional": {
+        "rms": 6.104848481508709e-05,
+        "max": 0.00011906284847995607
+      },
+      "transport_sum": -5.723199691942682e-14,
+      "routed_max_difference": 7.105427357601002e-15
+    }
+  },
+  "64": {
+    "static_setup_s": 1.2499179581645876,
+    "two_face_links": 48879,
+    "total_links": 147183,
+    "diffusion_1": {
+      "global": {
+        "rms": 0.0011711584420582195,
+        "max": 0.06772253819699214
+      },
+      "polar": {
+        "rms": 0.006201587124262015,
+        "max": 0.06772253819699214
+      },
+      "exceptional": {
+        "rms": 0.003225373869264082,
+        "max": 0.005591888411170087
+      },
+      "transport_sum": 0.0,
+      "routed_max_difference": 2.842170943040401e-14
+    },
+    "diffusion_2": {
+      "global": {
+        "rms": 0.000778390751593859,
+        "max": 0.014112549704030641
+      },
+      "polar": {
+        "rms": 0.000843908758747877,
+        "max": 0.00315581936346445
+      },
+      "exceptional": {
+        "rms": 0.009299986309516225,
+        "max": 0.014112549704030641
+      },
+      "transport_sum": 1.8189894035458565e-12,
+      "routed_max_difference": 2.842170943040401e-14
+    },
+    "advection": {
+      "global": {
+        "rms": 0.01721523200761206,
+        "max": 0.31982201347869565
+      },
+      "polar": {
+        "rms": 0.04483629148544948,
+        "max": 0.27221887778456744
+      },
+      "exceptional": {
+        "rms": 0.1271808093445003,
+        "max": 0.31982201347869565
+      },
+      "transport_sum": 2.2737367544323206e-12,
+      "routed_max_difference": 2.842170943040401e-14
+    },
+    "constant_diffusion": {
+      "global": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "polar": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "exceptional": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "transport_sum": 0.0,
+      "routed_max_difference": 0.0
+    },
+    "constant_advection": {
+      "global": {
+        "rms": 2.1028508137367137e-06,
+        "max": 6.134640742772035e-05
+      },
+      "polar": {
+        "rms": 2.6615219308308995e-06,
+        "max": 2.6546480341949064e-05
+      },
+      "exceptional": {
+        "rms": 3.153290063478268e-05,
+        "max": 6.134640742772035e-05
+      },
+      "transport_sum": 1.0738077094174514e-12,
+      "routed_max_difference": 2.842170943040401e-14
+    }
+  },
+  "128": {
+    "static_setup_s": 5.290444207843393,
+    "two_face_links": 196086,
+    "total_links": 589302,
+    "diffusion_1": {
+      "global": {
+        "rms": 0.0005807295310304406,
+        "max": 0.06707186083642025
+      },
+      "polar": {
+        "rms": 0.003150063712952614,
+        "max": 0.06707186083642025
+      },
+      "exceptional": {
+        "rms": 0.0016209628397246152,
+        "max": 0.0028026547992028306
+      },
+      "transport_sum": 1.4551915228366852e-11,
+      "routed_max_difference": 5.684341886080802e-14
+    },
+    "diffusion_2": {
+      "global": {
+        "rms": 0.0002657094432703775,
+        "max": 0.0070547225323416285
+      },
+      "polar": {
+        "rms": 0.00024279344652713817,
+        "max": 0.0015764879350361367
+      },
+      "exceptional": {
+        "rms": 0.004639247928635772,
+        "max": 0.0070547225323416285
+      },
+      "transport_sum": 7.275957614183426e-12,
+      "routed_max_difference": 8.526512829121202e-14
+    },
+    "advection": {
+      "global": {
+        "rms": 0.01211248626444966,
+        "max": 0.31772813469353645
+      },
+      "polar": {
+        "rms": 0.03351302104703839,
+        "max": 0.27636547526914157
+      },
+      "exceptional": {
+        "rms": 0.12731171199565142,
+        "max": 0.31772813469353645
+      },
+      "transport_sum": 4.547473508864641e-12,
+      "routed_max_difference": 5.684341886080802e-14
+    },
+    "constant_diffusion": {
+      "global": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "polar": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "exceptional": {
+        "rms": 0.0,
+        "max": 0.0
+      },
+      "transport_sum": 0.0,
+      "routed_max_difference": 0.0
+    },
+    "constant_advection": {
+      "global": {
+        "rms": 7.344090583158263e-07,
+        "max": 3.1033727154294866e-05
+      },
+      "polar": {
+        "rms": 7.380727883820226e-07,
+        "max": 1.3519392197736124e-05
+      },
+      "exceptional": {
+        "rms": 1.5964944790661777e-05,
+        "max": 3.1033727154294866e-05
+      },
+      "transport_sum": -1.608768673833083e-12,
+      "routed_max_difference": 2.842170943040401e-14
+    }
+  }
+}
