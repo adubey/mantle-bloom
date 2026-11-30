@@ -23,6 +23,15 @@ Here, a **diagnostic** field is worked out from the current state whenever neede
 temperature are prognostic. Many other climate fields are diagnostic. This distinction
 matters when comparing map layers with saved simulation state.
 
+## HEALPix seasonal wind diagnostic
+
+RFC 0022 G1 has a standalone HEALPix wind diagnostic in
+`bin/debug/rfc0022_healpix_g1.py`, with native pressure and drag kernels in
+`backend/rust/src/healpix_wind_probe.rs`. The diagnostic computes static seasonal winds
+on the HEALPix grid, including a smooth spherical pressure field, roughness-dependent drag
+and a synthetic ridge partition. It does not supply production climate fields. Its inputs,
+measurements and limitations are recorded in [analysis/issue1085/README.md](../../analysis/issue1085/README.md).
+
 ## Climate (`climate.py`)
 
 The climate module calculates seven fields: land temperature, ocean surface temperature,
