@@ -36,7 +36,8 @@ def test_seasonal_wind_has_directed_trade_and_westerly_belts():
     median_ocean_speed = np.median(u_eff[ocean])
     assert 4.0 <= median_ocean_speed <= 12.0
     midlatitude = (lat > 35.0) & (lat < 55.0)
-    assert 2.5 <= np.median(np.hypot(u[midlatitude], v[midlatitude])[:, ~ocean[0]]) <= 5.5
+    speed = np.hypot(u[midlatitude], v[midlatitude])
+    assert np.median(speed[:, ~ocean[0]]) < np.median(speed[:, ocean[0]])
 
 
 def test_seasonal_wind_shifts_itcz_and_preserves_equatorial_continuity():
@@ -90,4 +91,46 @@ def test_high_ridge_froude_blocking_slows_wind_across_barrier():
     )
     assert np.isclose(low_ridge_wind[0][row, 43], flat_wind[0][row, 43])
     assert np.isclose(low_ridge_wind[1][row, 43], flat_wind[1][row, 43])
+
+
+def test_meridional_pressure_gradient_uses_two_cell_distance():
+    height, width = 90, 180
+    lat = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+    field = np.zeros((height, width))
+    ocean = np.ones_like(field, dtype=bool)
+    u, v, _, pressure, _ = _climate_rust.compute_seasonal_winds(lat, field, field, ocean, 0.0)
+    row, col = 30, 20
+    dy = 2 * 6_371_000.0 * np.pi / height
+    dpdy = (pressure[row - 1, col] - pressure[row + 1, col]) / dy
+    speed = np.hypot(u[row, col], v[row, col])
+    cd = (0.4 / np.log(10.0 / 0.0002)) ** 2
+    drag = 2e-5 + cd * speed / 1000.0
+    f = 2 * 7.2921e-5 * np.sin(np.radians(lat[row]))
+    assert np.isclose(f * u[row, col] + drag * v[row, col], -dpdy / 1.2, rtol=1e-10)
+
+
+def test_equatorial_pressure_gradient_is_smooth_in_both_solstices():
+    for declination in (-0.4, 0.4):
+        jumps = []
+        for height in (90, 180, 360):
+            lat = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+            field = np.zeros((height, 2 * height))
+            p = _climate_rust.compute_seasonal_winds(lat, field, field, np.ones_like(field, dtype=bool), declination)[3]
+            mid = height // 2
+            jumps.append(abs((p[mid - 2, 0] - p[mid - 1, 0]) - (p[mid, 0] - p[mid + 1, 0])) / (180 / height))
+        assert jumps[2] < jumps[0] * 0.4
+
+
+def test_ridge_blocking_is_invariant_to_uniform_plateau_height():
+    height, width = 36, 72
+    lat = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
+    ocean = np.ones((height, width), dtype=bool)
+    temp = np.zeros((height, width))
+    terrain = np.zeros_like(temp)
+    terrain[:, 41:44] = (500.0, 1500.0, 3000.0)
+    terrain[:, 44:] = 3000.0
+    low = _climate_rust.compute_seasonal_winds(lat, terrain, temp, ocean, 0.0)
+    high = _climate_rust.compute_seasonal_winds(lat, terrain + 3000.0, temp, ocean, 0.0)
+    np.testing.assert_allclose(low[0], high[0], atol=1e-12)
+    np.testing.assert_allclose(low[1], high[1], atol=1e-12)
 

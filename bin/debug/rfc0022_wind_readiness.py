@@ -53,11 +53,15 @@ def run(repetitions: int) -> dict:
             durations.append(time.perf_counter() - start)
     assert last is not None
 
-    def mean_speed(tier, mask):
-        return float(np.mean(np.hypot(tier[0][mask], tier[1][mask])))
+    def zonal_mean(tier, mask):
+        weights = np.broadcast_to(np.cos(np.radians(lat))[:, None], mask.shape)
+        return float(np.average(tier[0][mask], weights=weights[mask]))
 
-    trade = (lat[:, None] > 10.0) & (lat[:, None] < 25.0) & ocean
-    westerlies = (lat[:, None] > 35.0) & (lat[:, None] < 55.0) & ocean
+    bands = {}
+    for hemisphere, sign in (("north", 1), ("south", -1)):
+        for name, lo, hi in (("trade", 10, 25), ("westerly", 35, 55)):
+            mask = (sign * lat[:, None] > lo) & (sign * lat[:, None] < hi) & ocean
+            bands[f"{hemisphere}_{name}_u_m_s"] = zonal_mean(last[1], mask)
     lowland = (lat[:, None] > 35.0) & (lat[:, None] < 55.0) & ~ocean & (elevation < 500.0)
     all_ocean_u_eff = np.concatenate([s[2][ocean] for s in last])
     lowland_speeds = np.hypot(last[1][0][lowland], last[1][1][lowland])
@@ -70,8 +74,7 @@ def run(repetitions: int) -> dict:
         "repetitions": repetitions,
         "runtime_s_median_four_seasons": statistics.median(durations),
         "runtime_s_samples": durations,
-        "north_tropical_easterly_u_m_s": mean_speed(last[1], trade),
-        "north_midlatitude_westerly_u_m_s": mean_speed(last[1], westerlies),
+        **bands,
         "lowland_midlatitude_speed_m_s": {
             "mean": float(np.mean(lowland_speeds)),
             "median": float(np.median(lowland_speeds)),

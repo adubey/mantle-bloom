@@ -17,10 +17,44 @@ fn gaussian(x: f64, center: f64, width: f64) -> f64 {
 }
 
 fn pressure_belt(lat_deg: f64, itcz_deg: f64) -> f64 {
-    let abs_lat = lat_deg.abs();
-    101_300.0 - 250.0 * gaussian(lat_deg, itcz_deg, 14.0) + 520.0 * gaussian(abs_lat, 30.0, 11.0)
-        - 350.0 * gaussian(abs_lat, 60.0, 11.0)
-        + 100.0 * gaussian(abs_lat, 88.0, 8.0)
+    let pair = |center, width| gaussian(lat_deg, center, width) + gaussian(lat_deg, -center, width);
+    101_300.0 - 250.0 * gaussian(lat_deg, itcz_deg, 14.0) + 520.0 * pair(30.0, 11.0)
+        - 350.0 * pair(60.0, 11.0)
+        + 100.0 * pair(88.0, 8.0)
+}
+
+fn smooth_field(
+    source: &[f64],
+    lat: &[f64],
+    height: usize,
+    width: usize,
+    distance: f64,
+) -> Vec<f64> {
+    let dlat = std::f64::consts::PI / height as f64;
+    let dlon = 2.0 * std::f64::consts::PI / width as f64;
+    let offset = (distance / (EARTH_RADIUS_M * dlat)).round().max(1.0) as usize;
+    let mut smooth = source.to_vec();
+    let mut next = vec![0.0; source.len()];
+    for _ in 0..4 {
+        next.par_chunks_mut(width).enumerate().for_each(|(r, row)| {
+            let rn = r.saturating_sub(offset);
+            let rs = (r + offset).min(height - 1);
+            let cos_phi = lat[r].to_radians().cos().abs().max(0.05);
+            let dx = (distance / (EARTH_RADIUS_M * cos_phi * dlon))
+                .round()
+                .clamp(1.0, (width / 2) as f64) as usize;
+            for c in 0..width {
+                row[c] = (4.0 * smooth[r * width + c]
+                    + smooth[r * width + (c + width - dx) % width]
+                    + smooth[r * width + (c + dx) % width]
+                    + smooth[rn * width + c]
+                    + smooth[rs * width + c])
+                    / 8.0;
+            }
+        });
+        std::mem::swap(&mut smooth, &mut next);
+    }
+    smooth
 }
 
 fn roughness(is_ocean: bool, elevation_m: f64) -> f64 {
@@ -110,7 +144,6 @@ pub fn compute_seasonal_winds_rs<'py>(
         let dlat = std::f64::consts::PI / height as f64;
         let dlon = 2.0 * std::f64::consts::PI / width as f64;
         let itcz = 0.55 * declination_rad.to_degrees();
-        let mut smooth = vec![0.0; height * width];
         let mut source = vec![0.0; height * width];
         let mut zonal = vec![0.0; height];
         source.par_iter_mut().enumerate().for_each(|(i, value)| {
@@ -124,34 +157,11 @@ pub fn compute_seasonal_winds_rs<'py>(
                     0.0065 * elevation[[r, c]].max(0.0)
                 };
         });
-        // Four broad cardinal passes give an approximately 1000 km smoothing scale. The
-        // longitude offset grows poleward to keep its physical distance near the latitude
-        // offset; both directions wrap/clamp at their spherical boundaries.
-        smooth.copy_from_slice(&source);
-        let lat_offset = (1_000_000.0 / (EARTH_RADIUS_M * dlat)).round().max(1.0) as usize;
-        let mut next = vec![0.0; height * width];
-        for _ in 0..4 {
-            next.par_chunks_mut(width).enumerate().for_each(|(r, row)| {
-                let rn = r.saturating_sub(lat_offset);
-                let rs = (r + lat_offset).min(height - 1);
-                let cos_phi = lat[r].to_radians().cos().abs().max(0.05);
-                let lon_offset = (1_000_000.0 / (EARTH_RADIUS_M * cos_phi * dlon))
-                    .round()
-                    .clamp(1.0, (width / 2) as f64) as usize;
-                for c in 0..width {
-                    let cw = (c + width - lon_offset) % width;
-                    let ce = (c + lon_offset) % width;
-                    let i = r * width + c;
-                    row[c] = (4.0 * smooth[i]
-                        + smooth[r * width + cw]
-                        + smooth[r * width + ce]
-                        + smooth[rn * width + c]
-                        + smooth[rs * width + c])
-                        / 8.0;
-                }
-            });
-            std::mem::swap(&mut smooth, &mut next);
-        }
+        let lat_values: Vec<f64> = lat.iter().copied().collect();
+        let smooth = smooth_field(&source, &lat_values, height, width, 1_000_000.0);
+        let terrain: Vec<f64> = elevation.iter().map(|x| x.max(0.0)).collect();
+        let regional_terrain = smooth_field(&terrain, &lat_values, height, width, 500_000.0);
+        let slope_terrain = smooth_field(&terrain, &lat_values, height, width, 250_000.0);
         zonal.par_iter_mut().enumerate().for_each(|(r, value)| {
             *value = (0..width).map(|c| smooth[r * width + c]).sum::<f64>() / width as f64;
         });
@@ -178,7 +188,7 @@ pub fn compute_seasonal_winds_rs<'py>(
                 let dy = if rn == rs {
                     EARTH_RADIUS_M * dlat
                 } else {
-                    EARTH_RADIUS_M * dlat * (rs - rn) as f64 * 0.5
+                    EARTH_RADIUS_M * dlat * (rs - rn) as f64
                 };
                 let f = 2.0 * OMEGA * phi.sin();
                 let c = i % width;
@@ -197,11 +207,11 @@ pub fn compute_seasonal_winds_rs<'py>(
 
                 // Froude blocking only removes the uphill component; low barriers remain
                 // unblocked and high relief redirects most impinging flow along the contour.
-                let gx = (elevation[[r, ce]] - elevation[[r, cw]])
+                let gx = (slope_terrain[r * width + ce] - slope_terrain[r * width + cw])
                     / (2.0 * EARTH_RADIUS_M * cos_phi * dlon);
-                let gy = (elevation[[rn, c]] - elevation[[rs, c]]) / dy;
+                let gy = (slope_terrain[rn * width + c] - slope_terrain[rs * width + c]) / dy;
                 let slope = gx.hypot(gy);
-                let h = elevation[[r, c]].max(0.0);
+                let h = (terrain[i] - regional_terrain[i]).max(0.0);
                 let fr = speed / (BRUNT_VAISALA_S * h.max(50.0));
                 let blocked = (1.0 - fr).clamp(0.0, 1.0);
                 if slope > 1.0e-12 {

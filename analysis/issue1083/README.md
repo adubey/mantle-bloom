@@ -33,16 +33,16 @@ The recorded run is in [`wind-readiness.json`](wind-readiness.json):
 
 | Check | Result | G1 target | Reading |
 |---|---:|---:|---|
-| Four-season density-4 runtime | 0.0218 s median (0.0174–0.0247 s) | < 0.04 s | Pass |
-| North tropical eastward wind | −9.37 m/s | Easterly direction | Pass |
-| North mid-latitude eastward wind | +5.27 m/s | Westerly direction | Pass |
-| Ocean effective scalar speed | mean 6.20, median 5.43 m/s; p10–p90 4.31–8.80 | 4–12 m/s | Central distribution in range; full grid-cell range is 2.01–25.79 |
-| Lowland mid-latitude speed | mean 5.33, median 5.18 m/s; p10–p90 3.29–6.40 | 2.5–5.5 m/s | Mean and median in range; upper tail exceeds 5.5 |
-| Seasonal ITCZ pressure minimum | −5.25°, +0.25°, +5.25°, +0.25° | Smooth seasonal migration | Pass in this synthetic test |
-| Maximum relative drag residual | 9.95 × 10⁻¹⁴ | < 1 × 10⁻¹² | Pass |
+| Four-season density-4 runtime | 0.0365 s median (0.0335–0.0367 s) | < 0.04 s | Pass in this run; little headroom remains |
+| Tropical eastward wind, each hemisphere | −4.16 m/s | Easterly direction | Pass |
+| Mid-latitude eastward wind, each hemisphere | +2.58 m/s | Westerly direction | Pass |
+| Ocean effective scalar speed | mean 5.08, median 5.04 m/s; p10–p90 3.78–6.25 | 4–12 m/s | Central distribution in range; full grid-cell range is 2.01–19.58 |
+| Lowland mid-latitude speed | mean 3.11, median 2.73 m/s; p10–p90 1.67–4.12 | 2.5–5.5 m/s | Mean and median in range; lower tail falls below 2.5 |
+| Seasonal ITCZ pressure minimum | −5.75°, +0.25°, +5.75°, +0.25° | Smooth seasonal migration | Pass in this synthetic test |
+| Maximum relative drag residual | 9.99 × 10⁻¹⁴ | < 1 × 10⁻¹² | Pass |
 | Equatorial flow, seasonal reversal and ridge blocking | Focused Python tests pass | Continuous convergence, monsoon reversal, low/high Froude response | Pass for the synthetic tests |
 
-The speed distributions need a final interpretation because the gate does not specify whether
+The circulation values are cosine-latitude-weighted signed zonal means. The speed distributions need a final interpretation because the gate does not specify whether
 the ranges apply to every cell or to a regional summary. W1's synthetic regime tests cover
 easterly trades, westerly flow, equatorial convergence, a thermal monsoon reversal, low-ridge
 non-blocking, and high-ridge slowing. `#1078`'s matched ERA5 results remain a non-blocking
