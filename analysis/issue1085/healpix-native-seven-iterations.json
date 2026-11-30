@@ -1,0 +1,77 @@
+{
+  "nside": 128,
+  "cells": 196608,
+  "warmups": 2,
+  "times_s": [
+    0.02579266717657447,
+    0.030212457990273833,
+    0.024885666789487004,
+    0.029362583067268133,
+    0.026695833075791597,
+    0.02461758302524686,
+    0.027995041105896235,
+    0.02465912513434887,
+    0.023845083080232143,
+    0.02971879206597805,
+    0.0236565840896219,
+    0.028037792071700096,
+    0.026766583090648055,
+    0.02489333297125995,
+    0.02809762512333691,
+    0.026982584036886692,
+    0.029311500024050474,
+    0.029129582922905684,
+    0.0283268338534981,
+    0.030071458080783486
+  ],
+  "median_s": 0.027488812571391463,
+  "min_s": 0.0236565840896219,
+  "max_s": 0.030212457990273833,
+  "parity": [
+    {
+      "blocked_u_max_abs_m_s": 1.4694911953938572e-12,
+      "blocked_v_max_abs_m_s": 1.6768808563938364e-12,
+      "blocked_eff_max_abs_m_s": 1.6968648708370893e-12,
+      "pressure_max_abs_pa": 1.4551915228366852e-11,
+      "u_max_abs_m_s": 1.4703793738135573e-12,
+      "v_max_abs_m_s": 1.6768808563938364e-12,
+      "effective_max_abs_m_s": 1.6977530492567894e-12,
+      "native_residual": 5.84321988881367e-16,
+      "oracle_residual": 6.125665967098045e-16
+    },
+    {
+      "blocked_u_max_abs_m_s": 6.217248937900877e-15,
+      "blocked_v_max_abs_m_s": 6.217248937900877e-15,
+      "blocked_eff_max_abs_m_s": 8.881784197001252e-15,
+      "pressure_max_abs_pa": 0.0,
+      "u_max_abs_m_s": 5.329070518200751e-15,
+      "v_max_abs_m_s": 4.884981308350689e-15,
+      "effective_max_abs_m_s": 5.329070518200751e-15,
+      "native_residual": 3.483525539745798e-16,
+      "oracle_residual": 3.970847228869322e-16
+    },
+    {
+      "blocked_u_max_abs_m_s": 1.4694911953938572e-12,
+      "blocked_v_max_abs_m_s": 1.6768808563938364e-12,
+      "blocked_eff_max_abs_m_s": 1.6968648708370893e-12,
+      "pressure_max_abs_pa": 1.4551915228366852e-11,
+      "u_max_abs_m_s": 1.4703793738135573e-12,
+      "v_max_abs_m_s": 1.6768808563938364e-12,
+      "effective_max_abs_m_s": 1.6977530492567894e-12,
+      "native_residual": 5.84321988881367e-16,
+      "oracle_residual": 6.125665967098045e-16
+    },
+    {
+      "blocked_u_max_abs_m_s": 6.217248937900877e-15,
+      "blocked_v_max_abs_m_s": 6.217248937900877e-15,
+      "blocked_eff_max_abs_m_s": 8.881784197001252e-15,
+      "pressure_max_abs_pa": 0.0,
+      "u_max_abs_m_s": 5.329070518200751e-15,
+      "v_max_abs_m_s": 4.884981308350689e-15,
+      "effective_max_abs_m_s": 5.329070518200751e-15,
+      "native_residual": 3.483525539745798e-16,
+      "oracle_residual": 3.970847228869322e-16
+    }
+  ],
+  "description": "Compare native HEALPix G1 pressure and drag kernels with the NumPy oracle.\n\nRun: backend/.venv/bin/python bin/debug/rfc0022_healpix_native.py --out analysis/issue1085/healpix-native.json\nGrid construction and static geometry setup are excluded; all four seasonal pressure,\nexisting native HEALPix gradients, drag, blocking and output allocations are included in timings.\nTerrain gradients and local relief are precomputed as static geometry, outside timing.\n"
+}

@@ -18,7 +18,9 @@
   `_generation_rust.py` for world generation's priority flood, small-source
   nearest distances, and plate-label component counts (#1042), and via
   `hydroclimate/_climate_rust.py` for zonal humidity, coastal smoothing, offset sampling,
-  moisture divergence and periodic field smoothing, and via `_render_rust.py` for
+  moisture divergence and periodic field smoothing, plus the standalone RFC 0022 HEALPix
+  wind diagnostic in `healpix_wind_probe.rs` (not called by production climate), and via
+  `_render_rust.py` for
   `combined`, `biome`, `elevation`, and `globe`
   rendering on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
   streamline growth, occupancy stamping and water-mask checks, and via
