@@ -24,25 +24,25 @@ def gaussian(x, center, width):
     return np.exp(-0.5 * ((x - center) / width) ** 2)
 
 
-def pressure_field(x, sinlat, declination):
+def pressure_field(x, sinlat, declination, gamma=100.0):
     continent = np.exp((x - 1.0) / 0.35)
     zonal_continent = np.exp(-1.0 / 0.35) * i0(np.sqrt(np.maximum(1.0 - sinlat**2, 0.0)) / 0.35)
     thermal = 200.0 * np.sin(declination) * sinlat * (continent - zonal_continent)
     pair = lambda center, width: gaussian(sinlat, np.sin(center), width) + gaussian(sinlat, -np.sin(center), width)
     return (101300.0 - 468.75 * gaussian(sinlat, np.sin(0.25 * declination), 0.24)
             + 975.0 * pair(np.radians(30), 0.18) - 656.25 * pair(np.radians(60), 0.12)
-            + 187.5 * pair(np.radians(88), 0.04) - 70.0 * thermal)
+            + 187.5 * pair(np.radians(88), 0.04) - gamma * thermal)
 
 
-def gradient_diagnostic(grid, declination):
+def gradient_diagnostic(grid, declination, gamma=100.0):
     xyz = grid.world_xyz
     x, z = xyz[:, 0], xyz[:, 2]
     epsilon = 1e-5
-    dx = (pressure_field(x + epsilon, z, declination) - pressure_field(x - epsilon, z, declination)) / (2 * epsilon)
-    dz = (pressure_field(x, z + epsilon, declination) - pressure_field(x, z - epsilon, declination)) / (2 * epsilon)
+    dx = (pressure_field(x + epsilon, z, declination, gamma) - pressure_field(x - epsilon, z, declination, gamma)) / (2 * epsilon)
+    dz = (pressure_field(x, z + epsilon, declination, gamma) - pressure_field(x, z - epsilon, declination, gamma)) / (2 * epsilon)
     analytic = np.column_stack((dx, np.zeros_like(dx), dz)) / healpix_grid.PLANET_RADIUS_M
     analytic -= np.sum(analytic * xyz, axis=1)[:, None] * xyz
-    ge, gn = fdh.gradient(np.ascontiguousarray(pressure_field(x, z, declination)), grid)
+    ge, gn = fdh.gradient(np.ascontiguousarray(pressure_field(x, z, declination, gamma)), grid)
     native = ge[:, None] * grid.east + gn[:, None] * grid.north
     error = np.linalg.norm(native - analytic, axis=1)
     norm = float(np.sqrt(np.mean(np.sum(analytic * analytic, axis=1))))
@@ -52,13 +52,13 @@ def gradient_diagnostic(grid, declination):
             'polar_max_abs_pa_per_m': float(np.max(error[polar]))}
 
 
-def season(grid, declination):
+def season(grid, declination, gamma=100.0):
     lat = grid.lat_rad
     lon = (grid.lon_rad + np.pi) % (2 * np.pi) - np.pi
     sinlat = np.sin(lat)
     continent = np.exp((grid.world_xyz[:, 0] - 1.0) / 0.35)
     is_land = continent > 0.35
-    pressure = pressure_field(grid.world_xyz[:, 0], sinlat, declination)
+    pressure = pressure_field(grid.world_xyz[:, 0], sinlat, declination, gamma)
     px, py = fdh.gradient(np.ascontiguousarray(pressure), grid)
     f = 2 * 7.2921e-5 * sinlat
     z0 = np.where(is_land, 0.03, 0.0002)
@@ -116,6 +116,7 @@ def ridge_diagnostic(grid):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--gamma', type=float, default=100.0)
     args = parser.parse_args()
     grids = {}
     for nside in (32, 64, 128):
@@ -124,11 +125,11 @@ def main():
         setup = time.perf_counter() - start
         decs = (-0.409, 0.0, 0.409, 0.0)
         for dec in decs:
-            season(grid, dec)
+            season(grid, dec, args.gamma)
         durations = []
         for _ in range(3):
             start = time.perf_counter()
-            winds = [season(grid, dec) for dec in decs]
+            winds = [season(grid, dec, args.gamma) for dec in decs]
             durations.append(time.perf_counter() - start)
         lat = np.degrees(grid.lat_rad)
         bands = {}
@@ -155,11 +156,11 @@ def main():
             bands[name] = results
         grids[str(nside)] = {'cells': int(grid.npix), 'setup_s': setup, 'four_season_s': durations,
                              'median_four_season_s': statistics.median(durations), 'ridge': ridge_diagnostic(grid),
-                             'gradient': {str(d): gradient_diagnostic(grid, d) for d in (-0.409, 0.0, 0.409)},
+                             'gradient': {str(d): gradient_diagnostic(grid, d, args.gamma) for d in (-0.409, 0.0, 0.409)},
                              'seasons': bands}
         print(f'nside {nside}: {grid.npix} cells, median {statistics.median(durations):.3f}s', flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps({'description': __doc__, 'grids': grids}, indent=2) + '\n')
+    args.out.write_text(json.dumps({'description': __doc__, 'gamma_pa_per_k': args.gamma, 'grids': grids}, indent=2) + '\n')
 
 
 if __name__ == '__main__':
