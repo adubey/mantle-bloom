@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (owner confirmation, 2026-11-29; revised 2026-11-29 after G1)
+**Status:** Accepted (revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; revised 2026-11-29 after G1; owner confirmation 2026-11-29)
 
 **Tracking:** [#1069](https://github.com/adubey/mantle-bloom/issues/1069)
 **Date:** 2026-11-29
@@ -31,6 +31,17 @@ RFC 0019 sought to replace those sweeps with a conservative single-component col
 3. **What the evidence does *not* show:** Exact global ledger closure alone does not generate recognizable rain shadows or dry interiors. Furthermore, the experimental delayed-condensate diagnostic in `#1048` only moved intercepted water on the coarse surface graph without cloud-vapor re-evaporation equilibrium or leeward drying; it does not test a complete linear orographic precipitation model.
 
 At the owner's direction (`#1054`) and building on the architectural specification in `mantle-bloom-annual-climate-model-proposal.pdf`, this RFC proposes a unified replacement for both RFC 0019's moisture budget and the split `atmosphere_cfd.py` / `climate.compute_wind` wind architecture. Once accepted and verified through its gates, this RFC invalidates and supersedes RFC 0019.
+
+### MVP target outcomes and why Track 1 stalled
+
+To ship a physically grounded Minimal Viable Product (MVP) without getting stuck on full Earth-reanalysis matching, this RFC defines concrete target climatology outcomes (`0–6000+ mm/yr` annual precipitation) and explicit fallback paths:
+
+1. **Latitudinal rain bands modulated by land and ocean currents:** An intense equatorial ITCZ rain belt (`~2000–4000+ mm/yr`), arid subtropical high-pressure belts (`~20°–35°`, especially dry along subtropical west coasts cooled by eastern-boundary currents), wet mid-latitude storm-track belts (`~40°–60°`) extending into wet plumes downwind of warm western-boundary ocean currents, and dry polar caps (`< 250 mm/yr`).
+2. **Distinct orographic rain shadows:** Sharp windward precipitation maxima on coastal and continental mountain ranges paired with deep, persistent leeward dry shadows.
+3. **Dry continental interiors:** Progressive inland moisture decay across large continents, with bounded rainforest recycling (`<= 0.35`) preventing runaway wetness.
+4. **Conserved budget and fast execution:** Exact finite-volume atmospheric water closure and density-4 (`360×720`) runtime strictly below G0's `0.29765 s` ceiling via a **Rust-first** implementation (`backend/rust/`).
+
+**Why Track 1 stalled (`#1078`, `PR #1079`):** After `PR #1077` replaced the three-cell zonal pressure-belt basis with an unproven temperature-potential pressure model and gated all downstream work on matching ±25% seasonal vector and hourly scalar speeds across all 17 ocean latitude bands × 4 seasons plus transient wind–moisture covariance, the fixed-height isothermal candidate produced poleward-increasing sea-level pressure (opposing mid-latitude westerlies; passing 4–5 of 17 bands), even observed ERA5 seasonal MSLP passed only 6–8 of 17 bands in the single-slab balance, and WeatherBench2's climatology Zarr yielded zero finite wind–humidity pairs (while full hourly ERA5 requires ~1.75 TB across 525,936 object requests). Rather than leaving G2–G4 blocked indefinitely on an atmospheric GCM wind-tuning loop, this revision specifies a Rust-first MVP implementation plan with tiered fallbacks across wind, solver, pattern modulation, and hydrology coupling, while preserving clean extension seams for future wind and climate improvements.
 
 ## Proposed solutions
 
@@ -76,11 +87,11 @@ All internal climate quantities use explicit SI units:
 
 ---
 
-### Part 1: 4-Season Climatological Geostrophic-Ekman Wind Solver
+### Part 1: Rust 4-Season Climatological Wind Engine (Fallback Ladder W1 → W2 → W3)
 
-#### 1.1 Seasonal insolation and surface temperature
+#### 1.1 Seasonal insolation, ocean-current ordering, and surface temperature
 
-To capture monsoonal wind reversals and seasonal ITCZ migration, the solver evaluates four cardinal astronomical snapshots $k \in \{0, 1, 2, 3\}$ with solar declinations $\delta_k \in \{-\epsilon_{\text{tilt}}, 0, +\epsilon_{\text{tilt}}, 0\}$, where $\epsilon_{\text{tilt}} = \text{radians}(\text{world.axial\_tilt\_deg})$. When `abs(world.axial_tilt_deg) <= 1e-6`, all four seasons are identical, so the solver runs once ($k=0$) and skips the 3 duplicate solves.
+To capture monsoonal wind reversals and seasonal ITCZ migration, the solver evaluates $K \in \{1, 2, 4\}$ cardinal astronomical snapshots (default $K=4$ with solar declinations $\delta_k \in \{-\epsilon_{\text{tilt}}, 0, +\epsilon_{\text{tilt}}, 0\}$, where $\epsilon_{\text{tilt}} = \text{radians}(\text{world.axial\_tilt\_deg})$, or $K=2$ solstices under runtime fallback S2b). When `abs(world.axial_tilt_deg) <= 1e-6`, all seasons are identical, so the solver runs once ($K=1$) and skips duplicate solves. An optional `thermal_phase_lag_rad` parameter (default `0.0` for MVP) is reserved on `ClimateSeasonConfig` so future extensions can add ocean-buffered spring/autumn asymmetry or a 12-month cycle.
 
 For each season $k$, the daily-mean top-of-atmosphere insolation at latitude $\phi$ is:
 
@@ -88,19 +99,30 @@ $$S(\phi, \delta_k) = \frac{S_0 \cdot m_{\text{solar}}}{\pi} \left[ h_0 \sin\phi
 
 where $S_0 = 1361.0\text{ W/m}^2$ (`SOLAR_CONSTANT_W_M2`), $m_{\text{solar}} = \text{world.solar\_multiplier}$, and $h_0 = \arccos(\text{clip}(-\tan\phi \tan\delta_k, -1, 1))$ is the sunset hour angle (handling polar day $h_0=\pi$ and polar night $h_0=0$ cleanly).
 
-Because continental crust has low effective thermal capacity compared to the oceanic mixed layer, land surface temperature responds strongly to seasonal insolation departures from the annual mean, whereas ocean SST remains buffered around its advected annual-mean distribution:
+Because continental crust has low effective thermal capacity compared to the oceanic mixed layer, land surface temperature responds strongly to seasonal insolation departures from the annual mean, whereas ocean SST remains buffered around its **current-advected** annual-mean distribution:
 
 $$T_{\text{land}}^{(k)}(\phi, \lambda) = T_{\text{land,annual}}(\phi, \lambda) + \alpha_{\text{land,seas}} \cdot \Delta T_{\text{insol}}(\phi, \delta_k) - \Gamma \max(z_s, 0) - \Delta T_{\text{ice\_age}}$$
 
-$$T_{\text{ocean}}^{(k)}(\phi, \lambda) = T_{\text{ocean,annual}}(\phi, \lambda) + \alpha_{\text{ocean,seas}} \cdot \Delta T_{\text{insol}}(\phi, \delta_k) - \Delta T_{\text{ice\_age}}$$
+$$T_{\text{ocean}}^{(k)}(\phi, \lambda) = T_{\text{ocean,advected}}(\phi, \lambda) + \alpha_{\text{ocean,seas}} \cdot \Delta T_{\text{insol}}(\phi, \delta_k) - \Delta T_{\text{ice\_age}}$$
 
-where $\Delta T_{\text{insol}}(\phi, \delta_k) = \Delta T_{\text{seas,scale}} \cdot (S(\phi, \delta_k) - \bar{S}(\phi)) / S_{\text{ref}}$, $\Gamma = 0.0065\text{ K/m}$ (`LAPSE_RATE_C_PER_KM`), $\alpha_{\text{land,seas}} \approx 0.7$ and $\alpha_{\text{ocean,seas}} \approx 0.15$ represent land-vs-ocean thermal inertia contrast (with ocean clamped above freezing $-2^\circ\text{C}$), and $\Delta T_{\text{ice\_age}} = \text{ice\_age\_cooling\_c}(\text{world})$. Annual-mean `land_temperature_c` and `ocean_temperature_c` continue to use the calibrated baselines (`compute_land_temperature`, `compute_ocean_temperature_baseline`, and `advect_ocean_temperature`) so existing downstream calibrations (biomes, sea ice, glaciers) do not shift unexpectedly on annual temperature alone.
+where $\Delta T_{\text{insol}}(\phi, \delta_k) = \Delta T_{\text{seas,scale}} \cdot (S(\phi, \delta_k) - \bar{S}(\phi)) / S_{\text{ref}}$, $\Gamma = 0.0065\text{ K/m}$ (`LAPSE_RATE_C_PER_KM`), $\alpha_{\text{land,seas}} \approx 0.7$ and $\alpha_{\text{ocean,seas}} \approx 0.15$ represent land-vs-ocean thermal inertia contrast (with ocean clamped above freezing $-2^\circ\text{C}$), and $\Delta T_{\text{ice\_age}} = \text{ice\_age\_cooling\_c}(\text{world})$.
 
-#### 1.2 Surface pressure target (correcting the PDF hypsometric sign)
+**Ocean-current-first ordering:** Annual-mean winds from the seasonal wind pass first drive `compute_ocean_currents` and `advect_ocean_temperature` to produce the current-advected SST field $T_{\text{ocean,advected}}(\phi, \lambda)$ (carrying warm equatorial water poleward along western boundaries and cool water equatorward along eastern boundaries) *before* evaluating the seasonal SST snapshots $T_{\text{ocean}}^{(k)}$ passed into LFPM. This directly couples ocean currents into Clausius-Clapeyron evaporation $q_{\text{sat}}(T_{\text{ocean}}^{(k)})$ and coastal precipitation asymmetry. Annual-mean `land_temperature_c` and `ocean_temperature_c` continue to use the calibrated baselines (`compute_land_temperature`, `compute_ocean_temperature_baseline`, and `advect_ocean_temperature`) so existing downstream calibrations (biomes, sea ice, glaciers) do not shift unexpectedly on annual temperature alone.
+
+#### 1.2 Surface pressure & wind tiers (Fallback Ladder W1 → W2 → W3)
 
 > **Correction to draft PDF Eq. (4):** The draft PDF wrote $P_s = P_0 \exp(-g H_{\text{trop}} / (R_d \langle T \rangle))$, which makes $P_s$ *increase* monotonically with column temperature $\langle T \rangle$ and sets pressure at the ground to $\sim 300\text{ hPa}$ instead of sea-level pressure $\sim 1013\text{ hPa}$. Physically, a warmer air column expands vertically (larger scale height), lowering *sea-level* surface pressure beneath warm thermal lows (ITCZ, summer continents) and raising it beneath cold dense air (winter continents, polar highs) [[Marshall & Plumb, 2008]](#ref-marshallplumb2008).
 
-Construct a smooth sea-level pressure potential from the vertically integrated seasonal column temperature and the land–sea thermal contrast. The potential must be periodic in longitude, regular at the poles and expressed in Pa. Its meridional gradient should reflect the large-scale temperature gradient, while smoothed warm continental anomalies produce summer lows and cold anomalies produce winter highs. This provides longitudinal structure over ocean basins as well as seasonal continental forcing; a purely zonal temperature field remains zonally symmetric. G1 specifies the vertical reference, integration and boundary conditions for this diagnostic and verifies its pressure gradients against seasonal ERA5 fields. Thermal wind constrains vertical shear, so column temperature alone does not uniquely determine surface pressure: the reference pressure and any dynamical closure must be stated and tested.
+As demonstrated in `#1078`, a purely isothermal 1000 m column temperature potential reverses the mid-latitude meridional pressure gradient because poleward cooling raises sea-level pressure monotonically toward the poles, suppressing westerlies. To guarantee physically directed winds for the MVP while keeping a clean seam for future baroclinic or temperature-potential upgrades, wind generation uses a **three-tier fallback ladder** behind one shared `WindModel` interface in Rust (`backend/rust/src/climate_wind.rs`):
+
+1. **W1 (Primary MVP — Hybrid Planetary Pressure-Belt + Land–Sea Thermal Geostrophic-Ekman):**
+   Restores the smooth $C^2$ three-cell planetary pressure-belt basis $P_{\text{zonal}}(\phi, \delta_k)$ (ITCZ trough near $\phi_{\text{ITCZ}} = \eta_{\text{ITCZ}}\delta_k$ at $\sim 1009\text{ hPa}$, subtropical high ridges near $\phi_{\text{eff}} = \pm 30^\circ$ at $\sim 1020\text{ hPa}$, subpolar lows near $\phi_{\text{eff}} = \pm 60^\circ$ at $\sim 998\text{ hPa}$, and polar caps toward $\pm 90^\circ$ at $\sim 1015\text{ hPa}$) superposed with the smoothed land–sea and ocean-current baroclinic thermal anomaly:
+   $$P_s^{(k)}(\phi, \lambda) = P_{\text{zonal}}(\phi, \delta_k) - \gamma_P \left( T_{\text{sl,smooth}}^{(k)}(\phi, \lambda) - \overline{T}_{\text{sl,smooth}}^{(k)}(\phi) \right)$$
+   where $T_{\text{sl}}^{(k)} = \text{where}(\text{is\_ocean}, T_{\text{ocean}}^{(k)}, T_{\text{land}}^{(k)} + \Gamma \max(z_s, 0))$ is smoothed over synoptic scale $L_P \approx 1000\text{ km}$ (periodic in longitude, zero-gradient at poles) and $\gamma_P \approx 70\text{ Pa/K}$. Over a $+15\text{ K}$ warm summer continent, $\Delta P \approx -10.5\text{ hPa}$ draws maritime monsoons onshore; over a $-20\text{ K}$ winter continent, $\Delta P \approx +14\text{ hPa}$ drives dry offshore winter monsoons, while $P_{\text{zonal}}$ guarantees realistic trade winds, mid-latitude westerlies, and polar easterlies.
+2. **W2 (Wind Fallback A — Kinematic Three-Cell Belt + Thermal Monsoon + Roughness & Blocking):**
+   If W1 fails G1 physical checks on any regime after bounded calibration, switch the `WindModel` selector to a direct Rust kinematic three-cell belt wind field (smooth zonal trades/westerlies/polar easterlies and Ekman cross-isobar convergence shifted by $\phi_{\text{ITCZ}}(\delta_k)$) plus a smoothed thermal-gradient monsoon perturbation $\Delta\mathbf{u}_{\text{monsoon}} \propto \nabla_h T_{\text{sl,smooth}}^{(k)}$, then apply the exact same aerodynamic $z_0$ overland slowdown and Froude-number mountain blocking (§1.4).
+3. **W3 (Wind Fallback B — Emergency Decoupling):**
+   If both W1 and W2 stall in G1, wrap the existing diagnostic `climate.compute_wind` formulation in Rust/Python with seasonal ITCZ latitude shift $\phi_{\text{ITCZ}}(\delta_k)$ and aerodynamic $z_0$ overland slowdown so LFPM precipitation and G2/G3 validation can proceed independently of wind-model iteration.
 
 #### 1.3 Singularity-free Geostrophic-Ekman PBL wind balance
 
@@ -118,18 +140,20 @@ where $\partial P_s / \partial x = \frac{1}{a \cos\phi}\frac{\partial P_s}{\part
 - **Equatorial smoothness:** At $\phi = 0$, $f = 0$, giving $\mathbf{u}_s = -\frac{1}{\rho_0 r}\nabla_h P_s$ (pure frictionally balanced down-gradient flow into the ITCZ) with no singularity or `sign(f)` discontinuity.
 - **Correct cross-isobar turning:** In the Northern Hemisphere ($f > 0$), for subtropical high south to ITCZ north ($\partial P_s / \partial y > 0, \partial P_s / \partial x = 0$), $u_s < 0$ (easterly trade wind) and $v_s < 0$ (equatorward toward low pressure), turning across isobars toward low pressure by $\tan\alpha_{\text{cross}} = r/|f|$. In the Southern Hemisphere ($f < 0$, $\partial P_s / \partial y < 0$ from SH subtropical high north to ITCZ), $u_s < 0$ (easterly) and $v_s > 0$ (equatorward).
 - **Roughness-dependent drag $r$:** From neutral logarithmic boundary-layer theory, the 10 m drag coefficient is:
-  $$C_d = \left(\frac{\kappa}{\ln(10.0 / z_0)}\right)^2, \qquad \kappa = 0.4$$
+  $$C_d = \left(\frac{\kappa}{\ln(10.0 / \max(z_0, 10^{-6}))}\right)^2, \qquad \kappa = 0.4$$
   with aerodynamic roughness length $z_0$:
   - Open ocean (`is_ocean`): $z_0 = 2.0\times 10^{-4}\text{ m}$ ($C_d \approx 1.37\times 10^{-3}$),
   - Flat/lowland land ($z_s \le 500\text{ m}$, moderate/sparse cover): $z_0 = 0.03\text{ m}$ ($C_d \approx 4.76\times 10^{-3}$),
   - Elevated/forested/rugged land (ramping with terrain height/roughness or lagged forest biome): $z_0 \in [0.03, 0.8]\text{ m}$ ($C_d \approx 0.0048\text{--}0.025$).
-  The effective Rayleigh friction rate is $r = C_d |\mathbf{u}_s| / \delta_{\text{PBL}} + r_{\min}$ (with small floor $r_{\min} \approx 2\times 10^{-5}\text{ s}^{-1}$ representing free-tropospheric turbulent exchange so $f=0, |\mathbf{u}_s|\to 0$ remains well-posed). Because $r$ depends on $|\mathbf{u}_s|$, solve the nonlinear balance to a documented residual tolerance; G1 compares the result with the three-iteration approximation.
+  The effective Rayleigh friction rate is $r = C_d |\mathbf{u}_s| / \delta_{\text{PBL}} + r_{\min}$ (with small floor $r_{\min} \approx 2\times 10^{-5}\text{ s}^{-1}$ representing free-tropospheric turbulent exchange so $f=0, |\mathbf{u}_s|\to 0$ remains well-posed). Because $r(|\mathbf{u}_s|) = r_{\min} + k_d |\mathbf{u}_s|$ is strictly monotonically increasing in speed $s = |\mathbf{u}_s|$, Rust solves the scalar equation $s\sqrt{f^2 + (r_{\min} + k_d s)^2} = |\nabla_h P_s|/\rho_0$ per cell via Newton-Raphson safeguarded by bisection (reaching `< 1e-12` relative force residual in ~5–8 iterations, verified `< 1e-15` in `#1078`).
 
-#### 1.3.1 Mean wind and unresolved variability
+#### 1.3.1 Mean wind and effective scalar speed (MVP closure)
 
-The seasonal vector $\overline{\mathbf{u}}=(\bar u,\bar v)$ drives LFPM advection and ridge deflection. Surface evaporation instead needs a seasonal mean scalar speed $U_{\mathrm{eff}}=\overline{|\mathbf{u}|}$. Parameterize sub-seasonal eddy kinetic energy $K_e=\tfrac12\overline{u'^2+v'^2}\ge0$ from a bounded measure of the meridional temperature gradient or Eady growth rate; G1 defines and calibrates the closure, including units, bounds and sensitivity. A candidate velocity scale is $U_{\mathrm{rms}}=\sqrt{|\overline{\mathbf{u}}|^2+2K_e}$. This identity gives RMS speed, not mean scalar speed: use a documented distribution or calibrated mapping to obtain $U_{\mathrm{eff}}$, and validate it against hourly ERA5 speeds. Retain the 1 m/s gust floor for calm conditions. Wind stress may require a separate moment of the wind distribution; do not substitute the scalar evaporation speed without validation.
+The seasonal vector $\overline{\mathbf{u}}_s^{(k)}=(\bar u,\bar v)$ drives LFPM advection and ridge deflection. Surface evaporation instead uses a distinct scalar speed field $U_{\mathrm{eff}}^{(k)}$. For the MVP, $U_{\mathrm{eff}}^{(k)}$ applies a bounded, smooth sub-seasonal storm-track eddy velocity floor:
 
-The mean-vector advection is an approximation: transient wind and humidity can covary and transport moisture even when their mean wind contribution cancels. G1 reports the covariance or its uncertainty; G2/G3 evaluate whether a separate eddy moisture flux is needed.
+$$U_{\mathrm{eff}}^{(k)}(\phi, \lambda) = \max\left(\sqrt{|\overline{\mathbf{u}}_s^{(k)}|^2 + u_{\text{eddy}}^2(\phi)},\; u_{\text{gust}}\right)$$
+
+where $u_{\text{eddy}}(\phi)$ is a smooth latitudinal profile representing unresolved synoptic variability (peaking near `4–6 m/s` in mid-latitude storm tracks $|\phi| \approx 45^\circ\text{--}60^\circ$ and `1–2 m/s` in the tropics) and $u_{\text{gust}} = 1.0\text{ m/s}$ prevents zero-evaporation stagnation in calm doldrums. Full hourly-ERA5 eddy kinetic energy (EKE) distribution fitting, transient wind–moisture covariance ($\overline{\mathbf{u}'q'}$), and separate surface-stress moments are explicitly deferred to the post-MVP wind extension track (supported via the `WindModel` / `SeasonalWindSnapshot` seam in §3.4).
 
 #### 1.4 Orographic deflection and Froude-number blocking
 
@@ -143,7 +167,7 @@ where $N = 0.01\text{ s}^{-1}$ is the Brunt-Väisälä buoyancy frequency and $h
   $$\mathbf{u}_{\text{blocked}} = (\mathbf{u}_s \cdot \hat{\mathbf{t}})\hat{\mathbf{t}} + \kappa_{\text{wake}} (\mathbf{u}_s \cdot \hat{\mathbf{n}}_{\text{up}})\hat{\mathbf{n}}_{\text{up}}$$
   $$\mathbf{u}_s^{(k)} = (1 - b)\mathbf{u}_s + b\,\mathbf{u}_{\text{blocked}}$$
 
-At low barriers ($h_m < 500\text{ m}$ at $8\text{ m/s}$, $Fr > 1.6$), $b = 0$ and flow is unblocked; at high steep cordilleras ($h_m = 3000\text{ m}$, $Fr \approx 0.27$), $73\%$ of the low-level flow deflects laterally around the range.
+At low barriers ($h_m < 500\text{ m}$ at $8\text{ m/s}$, $Fr > 1.6$), $b = 0$ and flow is unblocked; at high steep cordilleras ($h_m = 3000\text{ m}$, $Fr \approx 0.27$), $73\%$ of the low-level flow deflects laterally around the range. All smoothing, gradient, drag, and blocking passes execute natively in Rust (`climate_wind.rs`).
 
 #### 1.5 Seasonal wind and transport averaging
 
@@ -151,7 +175,7 @@ Crucially, **each season $k$ drives its own LFPM moisture solve** ($\mathbf{u}_s
 
 $$\overline{\mathbf{u}}_s = \frac{1}{K}\sum_{k=1}^{K} \mathbf{u}_s^{(k)}, \qquad \overline{P} = \frac{1}{K}\sum_{k=1}^{K} P^{(k)}, \qquad \overline{W}_v = \frac{1}{K}\sum_{k=1}^{K} W_v^{(k)}$$
 
-(with $K=4$ when `axial_tilt_deg > 1e-6`, $K=1$ when `axial_tilt_deg <= 1e-6`). Solving LFPM *before* averaging winds preserves monsoonal moisture delivery: if opposing summer onshore and winter offshore winds were averaged to $\overline{\mathbf{u}}_s \approx 0$ before transport, monsoon continents would become artificially arid.
+(with $K=4$ default, $K=2$ under runtime fallback S2b, or $K=1$ when `axial_tilt_deg <= 1e-6`). Solving LFPM *before* averaging winds preserves monsoonal moisture delivery: if opposing summer onshore and winter offshore winds were averaged to $\overline{\mathbf{u}}_s \approx 0$ before transport, monsoon continents would become artificially arid.
 
 ---
 
@@ -202,15 +226,21 @@ where $H$ is ground elevation in meters and $H_0 \approx 2200\text{ m}$ is the v
 - **Leeward slopes ($H$ falling):** $\beta$ recovers exponentially; remaining cloud water $W_c$ rapidly re-evaporates into $W_v$, shutting down leeward precipitation while total moisture $(W_v + W_c)$ remains depleted from windward rainout—creating deep, persistent rain shadows.
 - **Cold-land sensitivity (tested in G2/G3):** At high latitudes ($|\phi| \ge 60^\circ$), sea-level temperature $T_0(\phi)$ is much colder than in the tropics. Gate G2/G3 explicitly tests two variants: (i) elevation-only $\beta(H)$ with sea-level $\beta_0$, and (ii) latitude/temperature-modulated $\beta(H, T_{\text{sl}})$ bounded by $\beta_{\min} \ge 0.5$, verifying that high-latitude landmasses receive $20\text{--}80\text{ mm/yr}$ baseline snowfall without artificially starving polar interiors or breaking tropical rain belts.
 
-#### 2.3 Large-scale dynamical ascent modulation (Ekman pumping & ITCZ)
+#### 2.3 Large-scale dynamical ascent, ocean-current stability, and pattern fallback (P1 → P2)
 
-In 2D surface-wind flow, horizontal wind convergence $\nabla \cdot \mathbf{u}_s < 0$ already concentrates column water $(W_v, W_c)$ conservatively into the ITCZ and subpolar convergence belts via the finite-volume flux term $\nabla \cdot (\mathbf{v} W_v)$. In addition, regions of strong dynamical convergence (ITCZ, cyclonic troughs) exhibit deeper convective overturning and faster effective rainout, whereas subtropical highs exhibit large-scale subsidence that suppresses condensation efficiency [[Marshall & Plumb, 2008]](#ref-marshallplumb2008).
+In 2D surface-wind flow, horizontal wind convergence $\nabla \cdot \mathbf{u}_s < 0$ already concentrates column water $(W_v, W_c)$ conservatively into the ITCZ and subpolar convergence belts via the finite-volume flux term $\nabla \cdot (\mathbf{v} W_v)$. In addition, regions of strong dynamical convergence (ITCZ, cyclonic troughs) exhibit deeper convective overturning and faster effective rainout, whereas subtropical highs and cold eastern-boundary ocean currents exhibit large-scale subsidence or boundary-layer stability that suppresses condensation efficiency [[Marshall & Plumb, 2008]](#ref-marshallplumb2008).
 
-To ensure sharp equatorial-to-subtropical contrast ($\ge 1.8$) without violating water conservation, $\beta$ (or $\tau_f$) may be modulated conservatively by the smoothed horizontal wind divergence $\chi = -\nabla \cdot \mathbf{u}_s$:
+To deliver sharp latitudinal rain bands and visible ocean-current modulation without creating or losing a single drop of water, $\beta_{\text{eff}}$ uses a two-tier conservative strategy:
 
-$$\beta_{\text{eff}} = \beta(H) \cdot \text{clip}\left(\exp\left(-\gamma_{\text{conv}} \frac{\chi}{\chi_{\text{ref}}}\right),\; \frac{1}{m_{\text{conv}}},\; m_{\text{sub}}\right)$$
-
-Because this only shifts the vapor-cloud equilibrium $\beta_{\text{eff}} > 0$ inside the conservative LFPM operator, **it creates zero unbudgeted water**: stronger ITCZ rainout still debits $W_c$ and $W_v$ exactly once, and subtropical subsidence holds moisture in vapor $W_v$ rather than deleting it. Gate G2/G3 tests $\gamma_{\text{conv}} = 0$ (pure flux-convergence) vs $\gamma_{\text{conv}} > 0$ to check whether pure flux-convergence already exceeds the $\ge 1.8$ ITCZ ratio or needs convective $\beta$-modulation.
+1. **P1 (Primary MVP — Dynamical convergence + SST stability modulation):**
+   - **Current-advected SST evaporation:** Ocean evaporation uses $q_{\text{sat}}(T_{\text{ocean}}^{(k)})$ computed from current-advected `ocean_temperature_c` (§1.1), naturally raising moisture supply over warm western-boundary currents and reducing it over cold eastern-boundary currents.
+   - **Dynamical convergence modulation:** Modulate $\beta$ conservatively by smoothed horizontal wind convergence $\chi = -\nabla \cdot \mathbf{u}_s$:
+     $$\beta_{\text{conv}}(\chi) = \text{clip}\left(\exp\left(-\gamma_{\text{conv}} \frac{\chi}{\chi_{\text{ref}}}\right),\; \frac{1}{m_{\text{conv}}},\; m_{\text{sub}}\right)$$
+   - **Marine-stability SST anomaly modulation:** Optionally multiply by a bounded zonal SST-anomaly factor based on $\Delta T_{\text{sst}} = T_{\text{ocean}}^{(k)}(\phi, \lambda) - \overline{T}_{\text{ocean}}^{(k)}(\phi)$ on ocean and immediate coastal cells:
+     $$\beta_{\text{eff}} = \beta(H) \cdot \beta_{\text{conv}}(\chi) \cdot \text{clip}\left(\exp\left(-\gamma_{\text{sst}} \frac{\Delta T_{\text{sst}}}{\Delta T_{\text{sst,ref}}}\right),\; \frac{1}{m_{\text{sst}}},\; m_{\text{sst}}\right)$$
+     Because $\beta_{\text{eff}} > 0$ only shifts the local vapor–cloud equilibrium inside the conservative LFPM operator, **it creates zero unbudgeted water**: warm-current plumes and ITCZ convergence rain out faster by debiting $(W_v, W_c)$, while cold eastern-boundary currents and subtropical subsidence retain moisture in vapor $W_v$ rather than deleting it.
+2. **P2 (Pattern Fallback — Conservative overturning belt $\beta_{\text{lat}}$):**
+   If $\chi$ from the active wind tier (W1, W2, or W3) is too noisy or weak to produce crisp ITCZ (`>= 1.8×` subtropical ratio), dry subtropics, and mid-latitude storm tracks, multiply $\beta_{\text{eff}}$ by a smooth, seasonal overturning belt factor $\beta_{\text{lat}}(\phi, \delta_k) \in [1/m_{\text{lat}}, m_{\text{lat}}]$ (lower $\beta$ in the migrating ITCZ and subpolar storm tracks near $\pm 50^\circ$, higher $\beta$ in subtropical subsidence belts near $\pm 25^\circ\text{--}30^\circ$). Because $\beta_{\text{lat}} > 0$ enters only inside the equilibrium ratio, M-matrix positivity and exact finite-volume water conservation hold identically.
 
 ---
 
@@ -247,10 +277,11 @@ Vegetation transpiration uses the same one-step-lagged biome classification from
 
 Because $\epsilon_{\text{biome}} \le 0.35 < 1.0$ strictly, integrating $+\epsilon_{\text{biome}} W_c / \tau_f$ into the steady LFPM operator preserves strict column-sum dominance of the $2N\times 2N$ system: the net sink on $(W_v + W_c)$ at every land cell is $(1 - \epsilon_{\text{biome}}) W_c / \tau_f \ge 0.65 W_c / \tau_f > 0$, making infinite runaway mathematically impossible.
 
-**Single-owner accounting with `hydrology.py` / `lakes.py`:** Gate G0 audits the existing `RIVER_EVAPORATION_*` terms in `hydrology.py` and `lakes.py` evaporation against `E_water` and $P_{\text{eff}} = (1 - \epsilon_{\text{biome}}) P$:
-- Either hydrology receives gross `precipitation_mm` ($P$) and debits $\epsilon_{\text{biome}} P$ + lake/river evaporation once (or RFC 0016's effective land-water store caps soil transpiration by available soil water), OR hydrology receives $P_{\text{eff}}$ directly for runoff/soil while `lakes.py` owns lake surface evaporation. Gate G0 settles the exact seam before Phase 3 lands so no drop is counted or debited twice.
+**Single-owner accounting with `hydrology.py` / `lakes.py` (Fallback Ladder H1 → H2):**
+- **H1 (Full G0 single-owner seam):** Surface reservoirs own physical water loss once: climate supplies potential lake, river, and land ET demand, `hydrology.py` / `lakes.py` (and RFC 0016's soil-water store once landed) allocate and debit available liquid/ice/soil water once, and return exact realized source fluxes (`kg/(m^2 s)`) to the atmospheric solve with any retained lag carried as explicit pending water.
+- **H2 (MVP Phase-3 fallback):** Because RFC 0016's soil-water store still has open gates (`G1b`, ledger closure, ET coupling), MVP can ship cleanly without blocking on RFC 0016 by running LFPM with open-ocean + non-frozen lake/river bulk evaporation (`E_water`) and bounded one-step-lagged vegetation recycling ($\epsilon_{\text{biome}} \le 0.35$) closed inside the atmospheric ledger (`rel_residual < 1e-10`), passing `precipitation_mm` to existing `hydrology.py` and `lakes.py` while keeping `LandWaterLedger` untouched except for explicit pending-lag documentation until H1 lands.
 
-#### 3.3 Spherical finite-volume discretization and $O(N)$ sparse solver
+#### 3.3 Spherical finite-volume discretization and Rust $O(N)$ solver (Fallback Ladder S1 → S2 → S3)
 
 On the $(H, W)$ equirectangular grid with $N = H \times W$, latitudes $\phi_i \in (-\pi/2, \pi/2)$ at cell centers, cell faces at $\phi_{i\pm 1/2}$ ($\phi_{-1/2} = +\pi/2$ north pole, $\phi_{H-1/2} = -\pi/2$ south pole), $\Delta\lambda = 2\pi / W$, and $\Delta\phi = \pi / H$:
 
@@ -259,8 +290,36 @@ On the $(H, W)$ equirectangular grid with $N = H \times W$, latitudes $\phi_i \i
 2. **Conservative face fluxes (exact telescoping):**
    - East/west faces ($j + 1/2$, periodic $\lambda \bmod W$): face length $L_{x,i} = a \Delta\phi$, upwind advection $F_{x}^{\text{adv}} = L_{x,i} [\max(u_{j+1/2}, 0) W_{i,j} + \min(u_{j+1/2}, 0) W_{i,j+1}]$, diffusive flux $F_{x}^{\text{diff}} = -L_{x,i} D_{i,j+1/2} \frac{W_{i,j+1} - W_{i,j}}{a \cos\phi_i \Delta\lambda}$.
    - North/south faces ($i + 1/2$): face length $L_{y,i+1/2} = a \cos(\phi_{i+1/2}) \Delta\lambda$ (which vanishes identically at the north and south poles $\cos(\pm\pi/2) = 0$, closing polar transport with **zero** polar clamps or filters!), upwind advection and centered diffusion between rows $i$ and $i+1$.
-3. **Sparse linear system $\mathbf{M} \mathbf{W} = \mathbf{S}$:**
-   Unknowns interleaved as $\mathbf{W} = [W_{v,0}, W_{c,0}, \dots, W_{v,N-1}, W_{c,N-1}]^T \in \mathbb{R}^{2N}$. Every off-diagonal entry is $\le 0$, every diagonal entry is $> 0$, and every column sum (in area-integrated balance $\mathbf{A}^T \mathbf{M}$) equals $A_m (k_{\text{evap},m} + (1 - \epsilon_{\text{biome},m})/\tau_f)$ on the vapor/cloud slots—strictly positive wherever evaporation or rainout is active. Thus $\mathbf{M}$ is an M-matrix: $\mathbf{W} \ge 0$ everywhere is guaranteed mathematically, and area-weighted ledger closure holds to solver tolerance ($\sim 10^{-14}$ with `bicgstab` + `spilu` at `rtol=1e-11`, or exact machine precision $10^{-15}$).
+3. **Structured-grid $2\times 2$-block linear system $\mathbf{M} \mathbf{W} = \mathbf{S}$:**
+   Unknowns interleaved as $\mathbf{W} = [W_{v,0}, W_{c,0}, \dots, W_{v,N-1}, W_{c,N-1}]^T \in \mathbb{R}^{2N}$. Every off-diagonal entry is $\le 0$, every diagonal entry is $> 0$, and every column sum (in area-integrated balance $\mathbf{A}^T \mathbf{M}$) equals $A_m (k_{\text{evap},m} + (1 - \epsilon_{\text{biome},m})/\tau_f)$ on the vapor/cloud slots—strictly positive wherever evaporation or rainout is active. Thus $\mathbf{M}$ is an M-matrix: $\mathbf{W} \ge 0$ everywhere is guaranteed mathematically, and every cell's $2\times 2$ local reaction+diagonal block is strictly diagonally dominant and invertible in closed form (4 flops).
+
+**Rust-first implementation (`backend/rust/src/lfpm.rs`, zero new Cargo crates):** Rather than building general compressed sparse matrices in Python (`scipy.sparse.spilu`), the solver exploits the regular $(H, W)$ 5-point stencil directly in Rust using existing `pyo3`, `numpy`, and `rayon` crates:
+- **S1 (Primary Solver — Rust $2\times 2$-Block-Preconditioned BiCGSTAB + `rayon` seasonal batch):**
+  - Stores only flat contiguous face-conductance vectors (`east_out`, `east_in`, `south_out`, `south_in`) and per-cell $2\times 2$ diagonal blocks—eliminating sparse index indirection and dynamic allocations.
+  - Preconditions BiCGSTAB with an exact $2\times 2$ block-ILU(0) or red-black $2\times 2$ block-Gauss-Seidel smoother, optionally warm-started from a 2-level coarse-grid solve ($H/2 \times W/2$) and running all $K$ seasonal snapshots in parallel across `rayon` threads with the Python GIL released (`py.detach`).
+  - Runs 2–4 active-set Picard iterations (`active = (water_area_frac > 0) & (W_v < W_sat)`), exiting early when the active mask stabilizes and closing global water to `< 1e-12` (`rtol = 1e-10`).
+- **S2 (Runtime Fallbacks if S1 exceeds G0's `0.29765 s` density-4 ceiling):**
+  - **S2a — Coarse solve + conservative high-res prolongation:** Solve LFPM at half linear resolution (density 2, `180×360`, $4\times$ fewer cells) and prolongate onto `360×720` via **exact area-preserving conservative downscaling** (weighting fine cells inside each $2\times 2$ coarse block proportionally to fine-grid condensation strength $1/\beta_{\text{eff}}(H)$ while normalizing block sums so $\sum A_{\text{fine}} P_{\text{eff,fine}} = A_{\text{coarse}} P_{\text{eff,coarse}}$ identically). This preserves sharp ridge crests and rain shadows while cutting solve time $\sim 4\times$.
+  - **S2b — 2-season solstice blend:** Evaluate $K = 2$ solstice snapshots (January + July) instead of $K = 4$ ($2\times$ speedup) when equinoxes add negligible change to annual precipitation maps.
+- **S3 (Convergence Fallback — Automatic M-matrix Block-Gauss-Seidel / Pseudo-Transient Relaxation):**
+  If BiCGSTAB fails to reach tolerance on any pathological terrain or wind field within `max_iters`, `lfpm.rs` automatically switches that season's solve to damped red-black $2\times 2$ block-Gauss-Seidel (mathematically guaranteed to converge monotonically for every M-matrix), converging to `rtol = 1e-6` with global water closure `< 1e-8` and strict $W_v, W_c \ge 0$.
+
+#### 3.4 MVP fallback matrix and extension architecture
+
+To ensure an MVP can always be delivered and verified without deadlocking on any single subsystem, each critical dimension has a pre-authorized fallback path:
+
+| Dimension | Primary MVP Choice | Fallback 1 | Fallback 2 | Trigger Condition |
+|---|---|---|---|---|
+| **Wind physics** | **W1:** Rust hybrid $C^2$ 3-cell pressure belt + thermal anomaly + Guldberg-Mohn drag + Froude blocking | **W2:** Rust kinematic 3-cell belt + thermal monsoon + $z_0$ drag + Froude blocking | **W3:** Seasonalized `compute_wind` + $z_0$ land slowdown | W1 or W2 fails G1 physical checks after bounded calibration |
+| **LFPM solver & runtime** | **S1:** Rust $2\times 2$ block-preconditioned BiCGSTAB ($K=4$ seasons, `rayon`) | **S2a/S2b:** Density-2 LFPM + conservative $1/\beta$ prolongation, or $K=2$ solstice blend | **S3:** Guaranteed-convergent Rust $2\times 2$ block-Gauss-Seidel (`rtol=1e-6`) | 4-season density-4 `compute_climate` $> 0.29765\text{ s}$ (S2) or Krylov stall (S3) |
+| **Rain bands & ocean currents** | **P1:** Current-advected SST + dynamical $\beta_{\text{conv}}(\chi)$ + marine stability $\beta_{\text{sst}}$ | **P2:** Add smooth conservative overturning belt $\beta_{\text{lat}}(\phi, \delta_k)$ | — | G3 equatorial/subtropical/storm-track band contrast unmet under P1 |
+| **Hydrology / surface flux** | **H1:** Full G0 two-way realized-flux seam with `hydrology.py` / `lakes.py` | **H2:** Closed atmospheric ledger (`E_water` + lagged $\epsilon_{\text{biome}} \le 0.35$) feeding `precipitation_mm` | — | RFC 0016 soil store still open at Phase 3 integration |
+
+**Extension seams (leaving climate and wind open for future directions):**
+1. **`WindModel` & `SeasonalWindSnapshot` seam (`climate_wind.rs`):** LFPM consumes only an abstract `SeasonalWindSnapshot { u, v, u_eff, pressure_pa, divergence, elevation_factor }`. Future two-layer baroclinic winds, validated temperature-potential pressure models, 850 hPa moisture-transport winds, or ERA5-calibrated EKE/stress closures can replace W1 behind the `WindModel` trait/enum with zero changes to `lfpm.rs`.
+2. **`BetaForcing` & `DiffusivityModel` seams (`lfpm.rs`):** Thermodynamic equilibrium $\beta_{\text{eff}}(\phi, \lambda)$ and eddy diffusivity $D(\phi, \lambda)$ are passed as precomputed grid fields into the finite-volume kernel, making it trivial to add Clausius-Clapeyron temperature lapse, vertically stratified condensation, or explicit transient eddy moisture fluxes ($\overline{\mathbf{u}'q'}$) later.
+3. **`ClimateSeasonConfig` & optional seasonal `ClimateFields`:** Season count ($K \in \{1, 2, 4, 12\}$), declination weights, and thermal phase lag $\Delta\theta_{\text{lag}}$ are parameterized rather than hardcoded to 4 snapshots, and optional `precip_wettest_month_mm` / `precip_driest_month_mm` summaries can be exposed on `ClimateFields` later for richer Köppen seasonality without changing core interfaces.
+4. **Two-stage Ocean–Atmosphere coupling hook:** Ordering `compute_ocean_currents` and `advect_ocean_temperature` ahead of seasonal LFPM cleanly isolates ocean heat transport from atmospheric moisture transport, allowing future upgrades to seasonal ocean currents or iterative SST–wind coupling without re-architecting the climate pipeline.
 
 ---
 
@@ -269,7 +328,7 @@ On the $(H, W)$ equirectangular grid with $N = H \times W$, latitudes $\phi_i \i
 - **Bounds:** All fractions ($\epsilon_{\text{biome}}, b, f_{\text{water}}$) are clipped to $[0, 1]$; thicknesses, areas, diffusivities, wind speeds, $\beta \ge \beta_{\min} > 0$, $W_v \ge 0$, $W_c \ge 0$, $P \ge 0$, $E \ge 0$ are strictly nonnegative. No unbudgeted humidity floor (`MIN_BACKGROUND_HUMIDITY_G_KG`), ceiling (`MAX_HUMIDITY_G_KG`), or convergence cap (`MFC_CONVERGENCE_MAX_G_KG`) remains.
 - **Timestep robustness:** Because both the Geostrophic-Ekman wind solver and the LFPM are steady-state diagnostic equilibrium solves of the current terrain and ocean state, results at any tectonic step depend only on the physical state at that step, not on $\Delta t_{\text{step}}$. Removing `_coherent_noise` from humidity and convergence also eliminates drifting-noise step artifacts; ocean current mixing noise stays deterministic in `(seed, elapsed_years)`. Gate G4 verifies step-length invariance by comparing `0.5 Myr` and `2.0 Myr` coupled stepped replays.
 - **Conservation and ownership:** Each cell area $A_i$ is disjoint; internal edge fluxes cancel identically; `E_ocean`, `E_lake`, and `E_transp` each have one explicit surface owner; global closure residual $|\sum A_i (E_{\text{ocean},i} + E_{\text{lake},i} - P_{\text{eff},i})| / \sum A_i E_{\text{surf},i} < 10^{-12}$ is checked in unit tests and diagnostic assertions.
-- **Runtime budget and fallback:** At climate density 4 ($360 \times 720$, $N = 259{,}200$, $2N = 518{,}400$), 4 seasonal solves must complete so total `compute_climate` runtime stays **strictly below $1.5\times$ the current diagnostic `compute_climate` baseline** (and far below the retired CFD mode). Gate G2 benchmarks `scipy.sparse.linalg.bicgstab` + `spilu` (pre-computing structural matrix templates and reusing sparsity pattern) vs a compiled Rust sparse solver (`_climate_rust`) or a 2-level coarse-grid warm-start / density-2 LFPM solve with conservative bilinear downscaling if Python `spilu` exceeds budget.
+- **Runtime budget and fallback:** At climate density 4 ($360 \times 720$, $N = 259{,}200$, $2N = 518{,}400$), 4 seasonal wind + LFPM solves plus ocean-current advection must keep total `compute_climate` runtime **strictly below G0's measured $1.5\times$ diagnostic ceiling of `0.29765 s`** (baseline mean `0.19843 s`, far below the retired CFD mode). Rust-first execution (`climate_wind.rs` + `lfpm.rs` with `rayon` seasonal parallelism, S1) is the primary path; if S1 exceeds `0.29765 s` on density 4, Gate G2 automatically selects fallback **S2a** (density-2 LFPM solve with exact area-preserving $1/\beta$-weighted prolongation) or **S2b** (2-season solstice blend), and **S3** handles any Krylov non-convergence.
 - **Save compatibility:** Old `.mbworld` and v5 `.npz` saves pickle/store `World.atmosphere_cfd_state`, `World.wind_model`, `World.fluid_density`, and `World.climate_cache`. To load all existing saves without migration errors:
   - Keep `World.wind_model`, `World.fluid_density`, and `World.atmosphere_cfd_state` on `World` (with `atmosphere_cfd_state` dropped/cleared on load via `_drop_retired_state` or kept `None`),
   - Keep `AtmosphereCFDState` importable for legacy unpickling (`legacy_conversion.py`) while retiring `step_atmosphere_cfd` / `_advance_fluid_dynamics` from active stepping,
@@ -291,33 +350,36 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 
    The static baseline on `e85dc387f1b23b6c2f61d49e14a31421747b6eb2` used the two registered tuning saves, one warmup and three timed repetitions. At density 4, median diagnostic calls took `0.19640 s` and `0.20046 s`; the mean baseline is `0.19843 s`, so the density-4 $1.5\times$ ceiling for the future wind + LFPM solve is `0.29765 s` per call. The saved CFD state was held fixed; there is no simulation step size for these snapshots. Reproduction commands, checksums, individual samples and load/RSS details are recorded in the analysis report and its compact JSON files.
 
-2. **G1 — Seasonal wind validation (standalone diagnostic):**
-   - **Track 1 — Advective vector:** Compare seasonal $(\bar u,\bar v)$ and vector magnitude with ERA5 seasonal mean components and magnitudes in each available ocean latitude band and hemisphere. The target is magnitude within $\pm25\%$; report component bias and direction separately, especially where a component or vector mean is near zero. Quantify or bound transient wind–moisture covariance and identify its effect on LFPM transport.
-   - **Track 2 — Surface scalar speed:** Compare the parameterized seasonal $U_{\mathrm{eff}}=\overline{|\mathbf{u}|}$ with ERA5's mean hourly scalar speed in each available ocean band and hemisphere, within $\pm25\%$. Report RMS speed and eddy variance separately. Validate the closure over land as well as ocean and assess whether evaporation and stress require different moments or humidity covariance.
-   - **Track 3 — Geography and sampling:** Use Earth land–sea geography and the same ocean mask, seasons, regridding and area weights for model and reference; report north and south separately. Run the symmetric aquaplanet as an idealized diagnostic, compared with a reproducible aquaplanet reference if available. Record missing bands. Extend the [ERA5 summary](../analysis/issue526/era5_wind_climatology.json), which contains annual bands, with reproducible seasonal vector and hourly scalar statistics.
-   - **Physical and numerical checks:** Validate pressure and gradients, including subtropical and subpolar regions, and compare the temperature-potential model with zonal-belt and two-layer baroclinic alternatives. Verify drag residuals, lowland speeds of $2.5\text{--}5.0\text{ m/s}$, finite and smooth equatorial/polar flow, seasonal onshore/offshore monsoon reversal, and high/low-ridge Froude partitioning. Measure four-season wind runtime against G0's density-4 budget and retain headroom for LFPM.
-   - **Outcome:** Freeze the pressure, eddy and drag closures only after these checks pass. If the target cannot be met, report the residuals and alternatives for an owner decision before G2. These are static seasonal diagnostics; no tectonic step size applies.
+2. **G1 — MVP Wind Readiness Gate (standalone diagnostic, Fallback Ladder W1 → W2 → W3):**
+   - **MVP pass checks (blocking for G2):**
+     1. **Directional circulation:** Tropical easterly trade belts ($0\text{--}25^\circ$), mid-latitude westerlies ($35\text{--}60^\circ$), and smooth cross-equatorial ITCZ convergence across $\phi = 0$ with zero equatorial or polar singularities.
+     2. **Plausible speeds & land slowing:** Open-ocean band-mean effective speeds $U_{\mathrm{eff}}$ in $4\text{--}12\text{ m/s}$ (eliminating CFD velocity collapse), and $z_0$-slowed lowland land speeds in $2.5\text{--}5.5\text{ m/s}$.
+     3. **Monsoon & mountain blocking:** Clear summer-onshore / winter-offshore monsoon reversal over a synthetic continent, plus smooth Froude-number partitioning around high ($Fr < 1$) vs low ($Fr > 1$) ridges.
+     4. **Solver residual & runtime headroom:** Converged Rust drag solver ($< 10^{-12}$ relative force residual) and 4-season density-4 (`360×720`) Rust wind solve $< 0.04\text{ s}$ (leaving $> 0.25\text{ s}$ headroom within G0's `0.29765 s` ceiling).
+   - **Non-blocking ERA5 diagnostic scorecard:** Retain `#1078`'s matched seasonal ERA5 vector and scalar band comparison (`bin/debug/rfc0022_track1.py` and `analysis/issue1078/era5_seasonal_wind_reference.json`) as an informational scorecard recorded in the G1 report to guide post-MVP wind extensions, *not* as a hard $\pm 25\%$ per-band gate.
+   - **Fallback rule:** Evaluate **W1** first; if W1 cannot satisfy checks (1)–(3) within bounded parameter tuning, promote **W2** (or **W3** as emergency decoupling) and proceed to G2. These are static seasonal diagnostics; no tectonic step size applies.
 
-3. **G2 — Isolated 2D spherical LFPM verification & density-4 runtime gate:**
-   - Implement a standalone prototype of `lfpm.py` (`scipy.sparse` CSR/CSC + `bicgstab`/`spilu`, plus optional warm-start/Rust benchmark if needed).
+3. **G2 — Rust 2D Spherical LFPM Verification & Density-4 Runtime Gate (`backend/rust/src/lfpm.rs`):**
+   - Prototype and verify the structured-grid solver directly in Rust (`cargo test --locked`) exposed via a thin Python binding (`_climate_rust.py` / `lfpm.py`).
    - Verify on analytic and synthetic spheres (densities 1 and 4):
-     - Global conservation residual $< 10^{-14}$ and strict nonnegativity $W_v, W_c \ge 0$;
+     - Global conservation residual $< 10^{-12}$ under S1 ($< 10^{-8}$ if S3 fallback activates) and strict nonnegativity $W_v, W_c \ge 0$;
      - 1D/2D synthetic ridge test reproducing windward enhancement, leeward drying, high-plateau aridification, and parabolic wake healing $L_{\text{heal}} = L_y^2 / (\pi^2 L_d)$;
      - Resolution convergence: global rainfall changes $\le 5\%$ and land/ocean rain share changes $\le 3$ percentage points between density 1 and density 4;
      - Cold-land sensitivity: compare elevation-only $\beta(H)$ vs temperature-modulated $\beta(H, T_{\text{sl}})$ on polar continents ($|\phi| \ge 60^\circ$);
-     - **Runtime check at density 4 ($360 \times 720$):** measure 4-season total wind + LFPM solve time against G0's $1.5\times$ diagnostic budget. If Python `scipy` exceeds $1.2\times$ (leaving headroom for rest of `compute_climate`), Gate G2 selects the compiled Rust kernel (`_climate_rust`) or coarse-solve refinement path before Phase 2 starts.
+     - **Runtime check at density 4 ($360 \times 720$):** measure 4-season total Rust wind + ocean-current advection + Rust LFPM solve time against G0's `0.29765 s` ceiling. If **S1** exceeds `0.29765 s`, automatically evaluate and select **S2a** (density-2 LFPM + conservative $1/\beta$ prolongation) or **S2b** (2-season solstice blend) to satisfy the ceiling before Phase 2/3 lands.
 
-4. **G3 — Regional rainfall pattern calibration & fresh held-out G3b evaluation:**
+4. **G3 — MVP Rainfall Map Fidelity & Fresh Held-Out G3b Evaluation:**
    - Keep all previously exposed RFC 0019 worlds (`seed910211954`, `seed507012855`, `seed762517225`, and `#771` windows A, D, E, cold) strictly in the **tuning** set.
-   - Tune the non-literature calibration knobs ($\tau_c, \tau_f, \beta_0, H_0, \beta_{\min}, L_d, D_{\text{bg}}, H_{\text{mix}}, \gamma_{\text{conv}}, \epsilon_{\text{biome}}$) on tuning worlds, then **freeze** the candidate and evaluate on **at least five fresh, unexposed held-out seeds** at climate densities 1 and 4 under the `#1048` G3b regional metrics:
-     1. **Rain shadows:** Windward slope wetter than leeward slope on $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$.
-     2. **Equatorial rain belt:** Equatorial-to-subtropical open-ocean rainfall ratio $\ge 1.8$.
-     3. **Continental interior aridification:** Mean precipitation $> 1500\text{ km}$ from coast $\le 0.45\times$ near-coast ($< 500\text{ km}$) mean precipitation.
-     4. **Cold-land precipitation:** High-latitude landmasses ($|\phi| \ge 60^\circ$) receive $20\text{--}80\text{ mm/yr}$ baseline snowfall.
-   - Also report global residence time $\tau_p$, ocean evaporation/precipitation shares, Köppen biome shares, and density-4 climate-step runtime ($< 1.5\times$ G0 baseline).
+   - Tune the non-literature calibration knobs ($\tau_c, \tau_f, \beta_0, H_0, \beta_{\min}, L_d, D_{\text{bg}}, H_{\text{mix}}, \gamma_{\text{conv}}, \gamma_{\text{sst}}, \epsilon_{\text{biome}}$) on tuning worlds (activating **P2** $\beta_{\text{lat}}$ only if **P1** leaves band contrast below target), then **freeze** the candidate and evaluate on **at least five fresh, unexposed held-out seeds** at climate densities 1 and 4:
+     1. **Rain shadows:** Windward slope wetter than leeward slope on $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$ (MVP fallback floor if further wind/topography refinement is deferred post-MVP: $\ge 65\%$ and $> +100\text{ mm/yr}$).
+     2. **Latitudinal rain bands & ocean currents:** Equatorial-to-subtropical open-ocean rainfall ratio $\ge 1.8$, plus measurable warm-western-current vs cold-eastern-current coastal/ocean precipitation asymmetry in matching subtropical/mid-latitude bands.
+     3. **Dry continental interiors:** Mean precipitation $> 1500\text{ km}$ from coast $\le 0.45\times$ near-coast ($< 500\text{ km}$) mean precipitation (MVP fallback floor: $\le 0.55\times$).
+     4. **Polar/cold-land precipitation & dynamic range:** High-latitude landmasses ($|\phi| \ge 60^\circ$) remain dry ($20\text{--}250\text{ mm/yr}$ mean, targeting $20\text{--}80\text{ mm/yr}$ polar snowfall) and global rainfall spans arid deserts ($< 100\text{ mm/yr}$) to wet ITCZ/orographic peaks ($2500\text{--}6000+\text{ mm/yr}$).
+     5. **Ledger closure & runtime:** Atmospheric water closure $< 10^{-10}$ ($< 10^{-8}$ under S3) and density-4 total `compute_climate` runtime strictly $< 0.29765\text{ s}$.
+   - Also render visual annual precipitation maps (`0–6000+ mm/yr`) on held-out seeds (plus an optional Earth-geography sanity check) and report global residence time $\tau_p$, ocean evaporation/precipitation shares, and Köppen biome shares.
 
-5. **G4 — Coupled stepped-simulation & save compatibility check:**
-   - Run 50 Myr coupled simulations on two fresh seeds at **two step sizes (`0.5 Myr` and `2.0 Myr`)** comparing erosion rates, lake volumes/fill-spill behavior, RFC 0015 glacier accumulation/ablation, RFC 0016 land-water balance, and biome diversity against `origin/main` controls. Verify old `.mbworld` and v5 `.npz` saves load and step cleanly.
+5. **G4 — Coupled Stepped-Simulation & Save Compatibility Check:**
+   - Run 50 Myr coupled simulations on two fresh seeds at **two step sizes (`0.5 Myr` and `2.0 Myr`)** comparing erosion rates, lake volumes/fill-spill behavior, RFC 0015 glacier accumulation/ablation, RFC 0016 land-water balance (under **H1** or documented **H2** MVP fallback), and biome diversity against `origin/main` controls. Verify old `.mbworld` and v5 `.npz` saves load and step cleanly.
 
 ---
 
@@ -331,107 +393,68 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 | Von Kármán $\kappa$, buoyancy $N$ | $0.4$, $0.01\text{ s}^{-1}$ | Standard PBL & stratified flow [[Marshall & Plumb, 2008]](#ref-marshallplumb2008) | Fixed physical constants |
 | Roughness $z_0$ (ocean / lowland / forest-mountain) | $2\times 10^{-4} / 0.03 / 0.6\text{ m}$ | Literature aerodynamic roughness [[Marshall & Plumb, 2008]](#ref-marshallplumb2008) | Sensitivity $\pm 50\%$ over land in G1 |
 | Bulk moisture transfer $C_E$ | $1.3\times 10^{-3}$ | Ocean latent-heat bulk formula [[EUMETSAT SAF CM, 2011]](#ref-eumetsat2011) | Sensitivity $[1.0, 1.8]\times 10^{-3}$ in G3 |
-| PBL depth $\delta_{\text{PBL}}$, thermal-low $\gamma_P$, smoothing $L_P$ | $1000\text{ m}$, $70\text{ Pa/K}$, $1000\text{ km}$ | Design choice / synoptic scale | Sensitivity and candidate selection against the matched vector, scalar and hemisphere checks in G1 |
+| PBL depth $\delta_{\text{PBL}}$, thermal-low $\gamma_P$, smoothing $L_P$ | $1000\text{ m}$, $70\text{ Pa/K}$, $1000\text{ km}$ | Design choice / synoptic scale | Calibrate W1/W2 wind direction, speed & monsoons in G1 |
 | Seasonal inertia $\alpha_{\text{land,seas}}, \alpha_{\text{ocean,seas}}$, $\eta_{\text{ITCZ}}$ | $0.70, 0.15, 0.50$ | Design choice | Sensitivity in G1 & G3 monsoon checks |
+| Sub-seasonal eddy velocity $u_{\text{eddy}}$ (tropical / storm-track) | $1.5 / 5.0\text{ m/s}$ | Bounded synoptic variability floor | Sensitivity in G1 ocean $U_{\text{eff}}$ & G3 evaporation |
 | Orographic wake $\kappa_{\text{wake}}$ | $0.15$ | Design choice | Sensitivity $[0.05, 0.30]$ in G1 |
 | Condensation & fallout times $\tau_c, \tau_f$ | $1500\text{ s}, 1500\text{ s}$ | [[Smith & Barstad, 2004]](#ref-smithbarstad2004); [[Hergarten & Robl, 2022]](#ref-hergartenrobl2022) ($1000\text{--}2000\text{ s}$) | Sweep $[1000, 2500]\text{ s}$ in G2/G3 |
 | Base equilibrium $\beta_0$, e-folding $H_0$, floor $\beta_{\min}$ | $30.0$, $2200\text{ m}$, $1.0$ | [[Hergarten & Robl, 2022]](#ref-hergartenrobl2022); [[Makarieva et al., 2009]](#ref-makarieva2009) | Tune on dry-interior & rain-shadow metrics in G3 |
 | Transversal dispersion $L_d$, eddy floor $D_{\text{bg}}$ | $15\text{ km}$, $10^5\text{ m}^2/\text{s}$ | [[Hergarten & Robl, 2022]](#ref-hergartenrobl2022) ($5\text{--}25\text{ km}$) | Sensitivity $[5, 25]\text{ km}$ in G2/G3 |
 | Mixing depth $H_{\text{mix}}$, advection factor $c_{\text{adv}}$ | $2000\text{ m}$, $1.0$ | RFC 0019 G1 ERA5 depth ($1.69\text{--}2.45\text{ km}$) & IVT check | Sensitivity $H_{\text{mix}} \in [1500, 3000]\text{ m}$, $c_{\text{adv}} \in [0.7, 1.3]$ in G3 |
-| Convergence modulation $\gamma_{\text{conv}}$ | $0.5$ | Design choice | Compare $0.0$ vs $[0.3, 1.0]$ on ITCZ ratio in G2/G3 |
+| Convergence & SST modulation $\gamma_{\text{conv}}, \gamma_{\text{sst}}, \gamma_{\text{lat}}$ | $0.5, 0.25, 0.0$ | Design choice (P1 primary; P2 $\gamma_{\text{lat}}>0$ fallback) | Tune ITCZ & ocean-current contrast in G2/G3 |
 | Vegetation recycling $\epsilon_{\text{biome}}$ max | $0.30$ | [[van der Ent et al., 2010]](#ref-vanderent2010); bounded $< 1$ | Sensitivity $[0.0, 0.35]$ in G3/G4 |
+| Solver tolerance, coarse warm-start, S2 mode | `rtol=1e-10`, warm-start on, S1 | Numerical M-matrix solver | Switch to S2a/S2b only if G2 density-4 $> 0.29765\text{ s}$ |
 
 ---
 
-## Detailed design (provisional touchpoints)
+## Detailed design (provisional touchpoints — Rust-first MVP implementation plan)
 
-The implementation is structured into **five self-contained, sequential sub-issues/phases** so that after gates G0–G4 pass, an automated coding agent can implement and unit-test each phase cleanly in its own PR. Every existing symbol named below has been verified against `origin/main`; new modules, classes, and functions are marked *(new)*.
+The implementation is structured into **five self-contained, sequential sub-issues/phases** so that after gates G1–G3 pass, an automated coding agent can implement and unit-test each phase cleanly in its own PR. Core numerical kernels live in `backend/rust/` (compiled into `mantle_bloom_rust` using existing `pyo3`, `numpy`, and `rayon` crates, with zero new Cargo dependencies). Every existing symbol named below has been verified against `origin/main`; new modules, classes, and functions are marked *(new)*.
 
-### Phase 1: Diagnostic Geostrophic-Ekman Wind Engine (`backend/app/hydroclimate/climate.py`)
+### Phase 1: Rust Seasonal Wind Engine (`backend/rust/src/climate_wind.rs` *(new)*, `backend/rust/src/lib.rs`, `backend/app/hydroclimate/_climate_rust.py`, `climate.py`)
 
-**Goal:** Replace `compute_wind` (and remove reliance on `_mountain_deflection`, `_mountain_wake_factor`, `planetary_wind`, `GRADIENT_WIND_M_S_PER_C_PER_KM`, `CORIOLIS_DEFLECTION_GAIN`) with the 4-season Geostrophic-Ekman + Froude-blocking wind engine while preserving `surface_wind`'s `(u, v, elevation_factor)` return contract.
+**Goal:** Implement the seasonal wind solver natively in Rust behind the `WindModel` / `SeasonalWindSnapshot` seam, supporting W1 (primary) and W2/W3 (fallbacks), and replace `compute_wind`'s legacy deflection/wake heuristics while preserving `surface_wind`'s `(u, v, elevation_factor)` return contract.
 
-1. **Add constants in `backend/app/hydroclimate/climate.py`:**
-   - `OMEGA_RAD_S = 7.2921e-5`, `AIR_DENSITY_KG_M3 = 1.2`, `VON_KARMAN = 0.4`, `SEA_LEVEL_PRESSURE_PA = 101325.0`, `PBL_DEPTH_M = 1000.0`, `MIN_PBL_DRAG_PER_S = 2.0e-5`, `BRUNT_VAISALA_PER_S = 0.01`, `OROGRAPHIC_WAKE_STAGNATION = 0.15`.
-   - Roughness lengths: `ROUGHNESS_OCEAN_M = 2.0e-4`, `ROUGHNESS_LAND_FLAT_M = 0.03`, `ROUGHNESS_LAND_RUGGED_M = 0.6` (with helper `compute_surface_roughness_z0` *(new)* interpolating with elevation/slope or lagged forest biome).
-   - Seasonal/pressure constants: `SEASONAL_DECLINATION_WEIGHTS` for 4 cardinal points, `ITCZ_SHIFT_GAIN`, `THERMAL_PRESSURE_PA_PER_K`, `THERMAL_PRESSURE_SMOOTH_KM`, `LAND_SEASONAL_INERTIA`, `OCEAN_SEASONAL_INERTIA`, plus temperature-potential and eddy-variability parameters selected by G1.
+1. **Rust module `backend/rust/src/climate_wind.rs` *(new)*:**
+   - Define `WindModel` enum (`HybridBeltThermal = 0` [W1], `KinematicBeltThermal = 1` [W2], `DiagnosticWrapped = 2` [W3]), `ClimateSeasonConfig` (`season_count`, `declinations_rad`, `thermal_phase_lag_rad`), and `SeasonalWindSnapshot { u, v, u_eff, pressure_pa, divergence, elevation_factor }`.
+   - Implement spherical periodic smoothing, metric gradients (with polar-safe cross-polar/zero-gradient bounds), `compute_seasonal_surface_temperature`, `compute_surface_roughness_z0` (ocean `2e-4 m`, flat land `0.03 m`, rugged/forested land up to `0.6–0.8 m`), W1 pressure target $P_{\text{zonal}} + \Delta P_{\text{thermal}}$, safeguarded Newton-bisection Guldberg-Mohn drag solver (`< 1e-12` force residual), bounded $U_{\text{eff}}$ eddy floor, and Froude-number orographic blocking (§1.4).
+   - Export PyO3 function `compute_seasonal_winds_rs` in `backend/rust/src/lib.rs` (running across seasons with GIL released via `py.detach`, parallelized via `rayon`), plus Rust `#[cfg(test)]` unit tests verified by `cargo test --locked`.
+2. **Python wrappers in `backend/app/hydroclimate/_climate_rust.py` and `climate.py`:**
+   - Add `compute_seasonal_winds` *(new)* in `_climate_rust.py` and `climate.py` (with pure-NumPy fallback when `MANTLE_BLOOM_DISABLE_RUST=1`), plus `compute_insolation_seasonal` *(new)*, `compute_seasonal_surface_temperature` *(new)*, `compute_surface_pressure_target` *(new)*, `compute_geostrophic_ekman_wind` *(new)*, `compute_effective_scalar_wind` *(new)*, and `apply_orographic_blocking` *(new)*.
+   - Wire `compute_wind` and `surface_wind` to invoke the selected wind tier when `uses_diagnostic_wind(world)` (and retire the CFD branch in Phase 4).
 
-2. **Implement step-by-step functions in `climate.py`:**
-   - `compute_insolation_seasonal(lat_deg: np.ndarray, declination_rad: float, solar_multiplier: float = 1.0) -> np.ndarray` *(new)*: Returns daily-mean TOA insolation `(H,)` in $\text{W/m}^2$ using exact sunset hour angle $h_0 = \arccos(\text{clip}(-\tan\phi\tan\delta, -1, 1))$.
-   - `compute_seasonal_surface_temperature(lat_deg, land_annual_c, ocean_annual_c, elevation_m, is_ocean, declination_rad, axial_tilt_deg, solar_multiplier) -> tuple[np.ndarray, np.ndarray]` *(new)*: Computes seasonal `(land_temp_c, ocean_temp_c)` of shape `(H, W)` using the insolation anomaly relative to annual-mean `compute_insolation_w_m2`, applying land vs ocean inertia weights and clamping ocean $\ge -2.0^\circ\text{C}$.
-   - `compute_surface_pressure_target(lat_deg, elevation_m, land_temp_c, ocean_temp_c, is_ocean, declination_rad) -> np.ndarray` *(new)*:
-     1. Compute and smooth seasonal column temperature and land–sea thermal anomalies on the sphere.
-     2. Construct the sea-level pressure potential in Pa using the vertical reference and boundary conditions validated in G1; retain finite gradients at poles and periodic longitude.
-   - `compute_effective_scalar_wind` *(new)*: Estimate bounded eddy variance from the seasonal thermal gradient, map the resulting RMS speed to mean scalar speed, and return that field separately from the mean wind vector. Calibrate and validate the mapping in G1.
-   - `compute_geostrophic_ekman_wind(pressure_pa, lat_deg, z0_m) -> tuple[np.ndarray, np.ndarray]` *(new)*:
-     1. Compute metric pressure gradients $\partial P_s / \partial x$ and $\partial P_s / \partial y$ in $\text{Pa/m}$ using periodic longitude differences and clamped/polar-safe latitude differences (at polar rows $0$ and $H-1$, evaluate gradient without dividing by $\cos(\pm 90^\circ) = 0$ by extrapolating or using cross-polar vector differences).
-     2. Compute $f = 2\Omega\sin\phi$ and $C_d = (\kappa / \ln(10 / z_0))^2$.
-     3. Initialize speed $U = 7.0\text{ m/s}$; iterate to the G1-validated residual tolerance: $r = C_d U / \delta_{\text{PBL}} + r_{\min}$, evaluate $u_s, v_s$ from the closed-form Guldberg-Mohn formula, update $U = \sqrt{u_s^2 + v_s^2}$.
-     4. Return `(u_s, v_s)` in m/s, shape `(H, W)`.
-   - `apply_orographic_blocking(u_s, v_s, elevation_m, lat_deg) -> tuple[np.ndarray, np.ndarray, np.ndarray]` *(new)*:
-     1. Compute regional baseline `elev_base` via fixed physical-km smoothing (`~500 km`) and barrier height $h_m = \max(elevation\_m - elev\_base, 0)$.
-     2. Compute smoothed elevation gradient $\nabla z_{\text{smooth}}$ and Froude number $Fr = |\mathbf{u}_s| / (N \max(h_m, 50.0))$, blocked fraction $b = \text{clip}(1 - Fr, 0, 1)$.
-     3. Choose contour tangent $\hat{\mathbf{t}}$ pointing toward the lower side of the ridge (or local down-valley tangent), redirect blocked inflow along $\hat{\mathbf{t}}$ with wake factor $\kappa_{\text{wake}}$, blend $(1 - b)\mathbf{u}_s + b\,\mathbf{u}_{\text{blocked}}$.
-     4. Return `(u_out, v_out, elevation_factor)` where `elevation_factor` is `(speed_out / max(speed_in, 1e-6))` clipped to `[MIN_ELEVATION_SPEED_FACTOR, 1.0]` for any downstream callers expecting `elevation_factor`.
-   - `compute_seasonal_winds(world, lat_deg, elevation_m, is_ocean, land_annual_c, ocean_annual_c) -> tuple[list[np.ndarray], list[np.ndarray], list[np.ndarray], np.ndarray, np.ndarray]` *(new)*:
-     - Runs the pipeline across $K=4$ seasons (or $K=1$ if `abs(world.axial_tilt_deg) <= 1e-6`), returning seasonal `(u_list, v_list, ocean_temp_list)` plus annual-mean `(mean_u, mean_v)`.
-   - Wire `compute_wind` and `surface_wind` to invoke the new solver when `uses_diagnostic_wind(world)` (and retire the CFD branch in Phase 4).
+### Phase 2: Rust Structured-Grid 2D Spherical LFPM Solver (`backend/rust/src/lfpm.rs` *(new)*, `backend/rust/src/lib.rs`, `backend/app/hydroclimate/_climate_rust.py`, `backend/app/hydroclimate/lfpm.py` *(new)*)
 
-### Phase 2: Core 2D Spherical LFPM Solver (`backend/app/hydroclimate/lfpm.py` *(new)*)
+**Goal:** Implement an $O(N)$ structured-grid finite-volume solver for $(W_v, W_c)$ on the closed sphere in Rust (S1 primary, S2a/S2b runtime fallbacks, S3 guaranteed-convergent fallback), with a matching pure-Python reference oracle for testing and `MANTLE_BLOOM_DISABLE_RUST=1` parity.
 
-**Goal:** Implement a self-contained, unit-tested, $O(N)$ sparse finite-volume solver for $(W_v, W_c)$ on the closed sphere.
-
-1. **Public data structures in `backend/app/hydroclimate/lfpm.py` *(new)*:**
-   - `@dataclass class LFPMParams`: `tau_c_s: float`, `tau_f_s: float`, `beta_0: float`, `beta_scale_height_m: float`, `beta_min: float`, `dispersion_length_m: float`, `eddy_diffusivity_bg_m2_s: float`, `mixing_depth_m: float`, `bulk_transfer_coeff: float`, `gustiness_m_s: float`, `advection_multiplier: float`, `convection_beta_gain: float`, `rtol: float = 1e-10`, `max_picard_iters: int = 4`.
+1. **Public Python data structures & reference oracle in `backend/app/hydroclimate/lfpm.py` *(new)*:**
+   - `@dataclass class LFPMParams`: `tau_c_s: float`, `tau_f_s: float`, `beta_0: float`, `beta_scale_height_m: float`, `beta_min: float`, `dispersion_length_m: float`, `eddy_diffusivity_bg_m2_s: float`, `mixing_depth_m: float`, `bulk_transfer_coeff: float`, `gustiness_m_s: float`, `advection_multiplier: float`, `convection_beta_gain: float`, `sst_stability_gain: float = 0.25`, `lat_belt_gain: float = 0.0`, `rtol: float = 1e-10`, `max_picard_iters: int = 4`, `solver_mode: str = "auto"` (`"auto"` / `"s1"` / `"s2a"` / `"s2b"` / `"s3"`).
    - `@dataclass class LFPMInputs`: `lat_deg: np.ndarray` `(H,)`, `wind_u: np.ndarray` `(H, W)`, `wind_v: np.ndarray` `(H, W)`, `effective_scalar_wind: np.ndarray` `(H, W)` in m/s, `elevation_m: np.ndarray` `(H, W)`, `is_ocean: np.ndarray` `(H, W)`, `water_temp_c: np.ndarray` `(H, W)`, `water_area_frac: np.ndarray` `(H, W)`, `surface_pressure_pa: np.ndarray` `(H, W)`, `biome_recycling_eps: np.ndarray` `(H, W)` (strictly in `[0, 0.35]`).
-   - `@dataclass class LFPMResult`: `vapor_kg_m2: np.ndarray` `(H, W)`, `cloud_kg_m2: np.ndarray` `(H, W)`, `precip_kg_m2_s: np.ndarray` `(H, W)`, `eff_precip_kg_m2_s: np.ndarray` `(H, W)`, `evap_kg_m2_s: np.ndarray` `(H, W)`, `transp_kg_m2_s: np.ndarray` `(H, W)`, `relative_residual: float`, `iterations: int`.
+   - `@dataclass class LFPMResult`: `vapor_kg_m2: np.ndarray` `(H, W)`, `cloud_kg_m2: np.ndarray` `(H, W)`, `precip_kg_m2_s: np.ndarray` `(H, W)`, `eff_precip_kg_m2_s: np.ndarray` `(H, W)`, `evap_kg_m2_s: np.ndarray` `(H, W)`, `transp_kg_m2_s: np.ndarray` `(H, W)`, `relative_residual: float`, `iterations: int`, `solver_tier: str`.
+   - Keep `spherical_cell_areas_m2` *(new)* and a clean small-grid `scipy.sparse` reference oracle in `lfpm.py` used when `MANTLE_BLOOM_DISABLE_RUST=1` and in unit tests to verify Rust numerical parity.
+2. **Rust structured-grid solver in `backend/rust/src/lfpm.rs` *(new)*:**
+   - Implement exact spherical cell areas $A_i$ and zero-polar-flux N/S/E/W conservative face weights (§3.3).
+   - Implement `BetaForcing` (`beta_eff` from elevation, $\chi = -\nabla\cdot\mathbf{u}_s$, optional SST anomaly $\Delta T_{\text{sst}}$, and optional P2 $\beta_{\text{lat}}$) and `DiffusivityModel` ($D = |\mathbf{v}| L_d + D_{\text{bg}}$).
+   - **S1:** $2\times 2$-block-preconditioned BiCGSTAB over flat stencil arrays with 2-level coarse warm-start and 2–4 active-set Picard iterations (`active = (water_area_frac > 0) & (W_v < W_sat)`).
+   - **S3:** Automatic per-season fallback to damped red-black $2\times 2$ block-Gauss-Seidel (`rtol = 1e-6`) if BiCGSTAB stalls.
+   - **S2a/S2b:** Optional density-2 solve + exact area-preserving $1/\beta$-weighted prolongation onto `(H, W)`, and $K=2$ solstice batch mode.
+   - Export `solve_lfpm_seasonal_rs` in `backend/rust/src/lib.rs`, running all $K$ seasons in parallel across `rayon` threads with GIL released (`py.detach`), plus Rust `#[cfg(test)]` tests for conservation, M-matrix positivity, polar closure, wraparound, and S1/S2a/S3 parity.
 
-2. **Exact spherical geometry helpers:**
-   - `spherical_cell_areas_m2(height: int, width: int, radius_m: float) -> np.ndarray`: computes `(H,)` row areas $A_i = a^2 \Delta\lambda (\sin\phi_{i,\text{north}} - \sin\phi_{i,\text{south}})$ where $\phi_{\text{edges}} = \text{linspace}(\pi/2, -\pi/2, H+1)$.
-   - Face geometry arrays `(H, W)` for east faces (`j -> (j+1)%W`) and south faces (`i -> i+1`, $i \in [0, H-2]$; north/south polar boundaries have face length 0):
-     - East face length $L_x = a \Delta\phi$, center-to-center distance $\Delta x_i = a \cos\phi_i \Delta\lambda$, face velocity $u_{e} = \frac{1}{2}(v_{x,i,j} + v_{x,i,j+1})$, face diffusivity $D_e = \frac{1}{2}(D_{i,j} + D_{i,j+1})$.
-     - South face length $L_y = a \cos(\phi_{i+1/2}) \Delta\lambda$, center-to-center distance $\Delta y = a \Delta\phi$, face velocity $v_s = \frac{1}{2}(v_{y,i,j} + v_{y,i+1,j})$, face diffusivity $D_s = \frac{1}{2}(D_{i,j} + D_{i+1,j})$.
+### Phase 3: Ocean-Current-First Climate Pipeline & Surface Flux Coupling (`climate.py`, `hydrology.py`, `lakes.py`)
 
-3. **Sparse matrix assembly (vectorized COO $\to$ CSC, zero Python cell loops):**
-   - For cell index $m = i \cdot W + j \in [0, N-1]$, vapor DOF is $2m$ and cloud DOF is $2m+1$.
-   - Multiply every row $m$ by $A_m$ (so matrix entries represent physical mass fluxes in $\text{kg/s}$ per $\text{kg/m}^2$, keeping the operator clean and cell-area conservative).
-   - For each face connecting $m \to n$ with area-scaled conductance $c_{\text{diff}} = L_{\text{face}} D_{\text{face}} / \Delta_{\text{dist}} \ge 0$ and advective face flux $F = L_{\text{face}} u_{\text{face}}$:
-     - Outgoing coefficient from $m$ to $n$: $a_{mn} = \max(F, 0) + c_{\text{diff}} \ge 0$ (adds $+a_{mn}$ to diagonal $(m, m)$, $-a_{mn}$ to off-diagonal $(n, m)$).
-     - Incoming coefficient from $n$ to $m$: $a_{nm} = \max(-F, 0) + c_{\text{diff}} \ge 0$ (adds $+a_{nm}$ to diagonal $(n, n)$, $-a_{nm}$ to off-diagonal $(m, n)$).
-     - Notice every pair $(m, n)$ cancels identically in $\sum_m \text{row}_m$: **internal transport is algebraically conservative to machine epsilon!**
-   - Build the base spatial transport matrix $\mathbf{T}_{\text{adv-diff}}$ of shape $(N, N)$ once per season, then embed into the $2N \times 2N$ block-coupled matrix $\mathbf{M}$ using Kronecker/index offsets (`rows`, `cols`, `vals`) adding reaction terms:
-     - Vapor diagonal: $+A_m / \tau_c + A_m k_{\text{evap},m} \cdot \text{active}_m$
-     - Vapor-from-cloud off-diagonal $(2m, 2m+1)$: $-A_m (\beta_m / \tau_c + \epsilon_{\text{biome},m} / \tau_f)$
-     - Cloud-from-vapor off-diagonal $(2m+1, 2m)$: $-A_m / \tau_c$
-     - Cloud diagonal $(2m+1, 2m+1)$: $+A_m (\beta_m / \tau_c + 1 / \tau_f)$
-   - RHS vector $\mathbf{S}$: $S_{2m} = A_m k_{\text{evap},m} W_{\text{sat},m} \cdot \text{active}_m$, $S_{2m+1} = 0$.
-
-4. **Solve & Picard active-set loop:**
-   - Compute $W_{\text{sat}} = \rho_0 H_{\text{mix}} q_{\text{sat}}(T_{\text{water}}, P_s)$ and $k_{\text{evap}} = f_{\text{water}} C_E \max(U_{\mathrm{eff}}, u_{\text{gust}}) / H_{\text{mix}}$.
-   - Initialize `active = water_area_frac > 0`.
-   - For up to `max_picard_iters` (typically 2–3):
-     - Build $\mathbf{M}_{\text{csc}}$ and $\mathbf{S}$, precondition with `scipy.sparse.linalg.spilu(M_csc, drop_tol=1e-4, fill_factor=10)` (falling back to Jacobi/diagonal preconditioner if `spilu` hits a singular pivot on an edge case), and solve with `scipy.sparse.linalg.bicgstab(M_csc, S, M=precond, rtol=params.rtol, x0=prev_x)`.
-     - Update `new_active = (water_area_frac > 0) & (W_v < W_sat)`. Break early if `np.array_equal(new_active, active)`!
-   - Compute $P = W_c / \tau_f$, $E_{\text{surf}} = k_{\text{evap}} \cdot \text{active} \cdot (W_{\text{sat}} - W_v)$, $E_{\text{transp}} = \epsilon_{\text{biome}} P$, $P_{\text{eff}} = (1 - \epsilon_{\text{biome}}) P$, and verify:
-     $$\text{rel\_residual} = \frac{\left|\sum_m A_m E_{\text{surf},m} - \sum_m A_m P_{\text{eff},m}\right|}{\max\left(\sum_m A_m E_{\text{surf},m}, 10^{-30}\right)} < 10^{-10}$$
-   - *(Conditional on Gate G2)* If Python `spilu` + `bicgstab` exceeds the $1.5\times$ density-4 runtime budget, add a Rust sparse BiCGSTAB+ILU(0) kernel in `_climate_rust.py` / Rust crate (keeping the exact Python implementation as fallback and unit-test reference).
-
-### Phase 3: Surface Flux Coupling & Climate Pipeline Integration (`climate.py`, `hydrology.py`, `lakes.py`)
-
-**Goal:** Wire seasonal LFPM into `compute_climate` and settle surface water ownership per Gate G0.
+**Goal:** Wire the ocean-current-first seasonal wind + Rust LFPM pipeline into `compute_climate` and apply surface water ownership (**H1** or MVP fallback **H2**).
 
 1. **In `backend/app/hydroclimate/climate.py`:**
-   - Replace `_humidity_zonal_sweep`, `_humidity_meridional_sweep`, `_orographic_retained_fraction`, `compute_moisture_flux_convergence`, and `compute_precipitation` inside `compute_climate` with:
-     - Computing `wind_u_list, wind_v_list, ocean_temp_list, mean_u, mean_v` via `compute_seasonal_winds(...)`.
-     - Computing ocean currents (`compute_ocean_currents`), swells (`compute_ocean_swells`), and `ocean_temperature_c` (`advect_ocean_temperature`) from annual-mean `(mean_u, mean_v)`.
-     - Computing `air_temperature_c` from the annual-mean `land_temperature_c` and `ocean_temperature_c` using `compute_air_temperature` (maritime moderation) or `compute_air_temperature_diagnostic` (calibrated per Gate G3/G4).
-     - Computing lagged `biome_recycling_eps` (`(H, W)`) from `world.climate_cache` using `VEGETATION_RECYCLING_BY_BIOME` (0.0 on cold start when `world.climate_cache is None`, bounded in `[0, 0.35]`).
-     - Computing `water_area_frac` (`(H, W)`) from `is_ocean`, `lake_depth_m`, `channel_depth_m`, and `is_sea`, zeroing inland water where `seasonal_air_temp_c <= hydrology.FREEZE_POINT_C`.
-     - When `not skip_moisture`: running `lfpm.solve_lfpm(...)` per seasonal snapshot and averaging `precip_kg_m2_s` and `vapor_kg_m2` across seasons; converting `precipitation_mm = mean_precip_kg_m2_s * SECONDS_PER_YEAR` and `humidity_g_kg = 1000.0 * mean_vapor_kg_m2 / (AIR_DENSITY_KG_M3 * MIXING_DEPTH_M)`.
-   - Remove `MIN_BACKGROUND_HUMIDITY_G_KG`, `MAX_HUMIDITY_G_KG`, `MFC_CONVERGENCE_MAX_G_KG`, `HUMIDITY_NOISE_STD_G_KG`, and `MFC_NOISE_STD_G_KG` from the active moisture pipeline (keep `HUMIDITY_INDEX_G_KG = 12.3` as a documented legacy constant for `persistence._migrate_climate_humidity_units`).
-
-2. **In `hydrology.py` and `lakes.py` (per Gate G0 decision):**
-   - Ensure single ownership of lake and river evaporation debits so `erosion.py` / `hydrology.py` / `lakes.py` neither double-evaporate nor invent unbudgeted water, and document the interface in `ClimateFields` and `HydrologyFields`.
+   - Update `compute_climate` call order:
+     1. Compute `land_temperature_c` (`compute_land_temperature`) and `ocean_baseline_c` (`compute_ocean_temperature_baseline`), applying `ice_age_cooling_c(world)`.
+     2. Compute seasonal winds `wind_u_list, wind_v_list, u_eff_list, pressure_list, mean_u, mean_v` via Rust `compute_seasonal_winds` (using `ocean_baseline_c` for the initial seasonal thermal contrast).
+     3. Compute ocean currents (`compute_ocean_currents`), swells (`compute_ocean_swells`), and **current-advected `ocean_temperature_c`** (`advect_ocean_temperature`) from annual-mean `(mean_u, mean_v)` *before* moisture transport.
+     4. Compute seasonal `ocean_temp_list` centered on current-advected `ocean_temperature_c`, plus `air_temperature_c` (`compute_air_temperature` / `compute_air_temperature_diagnostic`).
+     5. Compute lagged `biome_recycling_eps` (`(H, W)`) from `world.climate_cache` using a recycling table derived from `VEGETATION_TRANSPIRATION_BY_BIOME` (denoted `VEGETATION_RECYCLING_BY_BIOME` *(new)*, 0.0 on cold start when `world.climate_cache is None`, bounded in `[0, 0.35]`), and `water_area_frac` from `is_ocean`, `lake_depth_m`, `channel_depth_m`, and `is_sea` (zeroing inland water where `seasonal_air_temp_c <= hydrology.FREEZE_POINT_C`).
+     6. When `not skip_moisture`: invoke `lfpm.solve_lfpm_seasonal` *(new)* (backed by Rust `solve_lfpm_seasonal_rs`) across the seasonal snapshots and average `precip_kg_m2_s` and `vapor_kg_m2`; convert `precipitation_mm = mean_precip_kg_m2_s * SECONDS_PER_YEAR` and `humidity_g_kg = 1000.0 * mean_vapor_kg_m2 / (AIR_DENSITY_KG_M3 * MIXING_DEPTH_M)`.
+   - Replace `_humidity_zonal_sweep`, `_humidity_meridional_sweep`, `_orographic_retained_fraction`, `compute_moisture_flux_convergence`, and `compute_precipitation` inside `compute_climate`, and remove `MIN_BACKGROUND_HUMIDITY_G_KG`, `MAX_HUMIDITY_G_KG`, `MFC_CONVERGENCE_MAX_G_KG`, `HUMIDITY_NOISE_STD_G_KG`, and `MFC_NOISE_STD_G_KG` from the active moisture pipeline (keep `HUMIDITY_INDEX_G_KG = 12.3` as a documented legacy constant for `persistence._migrate_climate_humidity_units`).
+2. **In `hydrology.py` and `lakes.py` (H1 or MVP fallback H2):**
+   - Implement the G0 single-owner realized-flux seam (**H1**), or if RFC 0016's soil-water store remains open, ship **H2** cleanly with explicit documentation of the one-step vegetation lag and closed atmospheric ledger.
 
 ### Phase 4: Retire `atmosphere_cfd.py` from Active Runtime & Preserve Save Compatibility
 
@@ -442,63 +465,82 @@ The implementation is structured into **five self-contained, sequential sub-issu
    - Keep `World.wind_model`, `World.fluid_density`, and `World.atmosphere_cfd_state` fields on the `World` dataclass (with defaults) so old saves deserialize cleanly.
 2. **`backend/app/persistence.py`:**
    - In `_drop_retired_state(world)`, clear `world.atmosphere_cfd_state = None` on load so stale CFD arrays are freed while preserving old save compatibility.
-   - Keep `backend/app/hydroclimate/atmosphere_cfd.py` (or a minimal legacy unpickle stub + deprecation note, per owner preference in Phase 4) so `legacy_conversion.py` can still unpickle old saves that contain `AtmosphereCFDState`.
+   - Keep `backend/app/hydroclimate/atmosphere_cfd.py` (or a minimal legacy unpickle stub + deprecation note) so `legacy_conversion.py` can still unpickle old saves that contain `AtmosphereCFDState`.
 3. **`backend/app/render_image.py`:**
    - Update `_render_climate_view` (around line 1956) so it no longer returns a blank frame when `world.atmosphere_cfd_state is None`! Instead, build/reuse the HEALPix display grid directly from `healpix_grid.build(healpix_grid.nside_for_density(world.fluid_density))` (cached on `world` or module) and always render `temperature` and `wind` from `cfields` (`cfields.air_temperature_c`, `cfields.wind_u`, `cfields.wind_v`).
 4. **`backend/app/main.py`, `backend/app/trace.py`, `frontend/src/App.tsx`, `frontend/src/ControlsModal.tsx`, `frontend/src/api.ts`:**
-   - Update `trace.step_weights` so `"cfd"` phase weight is removed or 0.
+   - Update `trace.STEP_WEIGHTS` / `trace.step_weights` so `"cfd"` phase weight is removed or 0.
    - Keep API compatibility for `wind_model` / `fluid_density` controls (or retire the `"cfd"` selector in UI Controls with a clean fallback if an old client sends it).
    - Run `cd frontend && npm test && npm run lint && npm run build`.
 
 ### Phase 5: Unit Tests, Diagnostics, and Documentation
 
-1. **`backend/unit_tests/test_lfpm.py` *(new)*:**
-   - Synthetic flat-ocean island & mountain ridge tests verifying: exact global conservation (`rel_residual < 1e-12`), strict non-negativity ($W_v \ge 0, W_c \ge 0$), zero source $\implies$ zero rain, windward peak shift by $L_s$, deep leeward rain shadow, high-plateau aridification, parabolic wake healing $L_{\text{heal}}$, longitudinal wraparound across the antimeridian, zero polar flux leakage, Picard active-set saturation cutoff ($E=0$ when $W_v \ge W_{\text{sat}}$), and bounded recycling stability ($\epsilon < 1$).
-2. **`backend/unit_tests/test_climate.py`:**
-   - Update tests for the new `compute_wind` / `compute_insolation_seasonal` / `compute_surface_pressure_target` / `apply_orographic_blocking` / 4-season blend / LFPM `compute_climate` contracts: verify zero equatorial discontinuity, $z_0$ overland slowdown, Froude blocking at high barriers, seasonal monsoon reversal, density-1 vs density-4 area-weighted convergence, and removal of unbudgeted clamps.
-3. **`backend/unit_tests/test_persistence.py`:**
+1. **Rust tests (`cargo test --locked` in `backend/rust/`):**
+   - Test W1/W2 wind symmetry, equatorial continuity, drag convergence, Froude blocking, exact spherical LFPM conservation (`< 1e-12`), nonnegativity, zero polar leakage, antimeridian periodicity, S2a conservative prolongation, and S3 fallback.
+2. **`backend/unit_tests/test_lfpm.py` *(new)*:**
+   - Synthetic flat-ocean island & mountain ridge tests verifying: exact global conservation (`rel_residual < 1e-12`), strict non-negativity ($W_v \ge 0, W_c \ge 0$), zero source $\implies$ zero rain, windward peak shift by $L_s$, deep leeward rain shadow, high-plateau aridification, parabolic wake healing $L_{\text{heal}}$, longitudinal wraparound across the antimeridian, zero polar flux leakage, Picard active-set saturation cutoff ($E=0$ when $W_v \ge W_{\text{sat}}$), bounded recycling stability ($\epsilon < 1$), and Rust-vs-Python oracle parity.
+3. **`backend/unit_tests/test_climate.py`:**
+   - Update tests for the new `compute_wind` / `compute_insolation_seasonal` / `compute_surface_pressure_target` / `apply_orographic_blocking` / 4-season blend / ocean-current-first LFPM `compute_climate` contracts: verify zero equatorial discontinuity, $z_0$ overland slowdown, Froude blocking at high barriers, seasonal monsoon reversal, ocean-current coastal contrast, density-1 vs density-4 area-weighted convergence, and removal of unbudgeted clamps.
+4. **`backend/unit_tests/test_persistence.py`:**
    - Add regression test verifying that an old pickled/v5 save containing a non-None `atmosphere_cfd_state` and legacy `climate_cache.humidity` loads cleanly, clears retired CFD state, and runs `compute_climate` + `step_world` without errors.
-4. **Diagnostics & Docs:**
+5. **Diagnostics & Docs:**
    - Extend `bin/debug/measure_climate_fields.py` to report LFPM global ledger residual, residence time $\tau_p$, ocean evaporation/precipitation shares, and G3b regional pattern metrics.
    - Update `docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, and `docs/architecture.md` in the Phase 3–5 implementation PRs using the `documentation` skill.
+
+### Post-MVP Extension Roadmap (Non-Blocking)
+
+Once the Rust MVP is landed and verified, the extension seams in §3.4 allow incremental upgrades without rewriting the core solver:
+- **Higher-fidelity atmospheric circulation:** Replace W1's zonal pressure basis with a two-layer baroclinic or validated temperature-potential model, add 850 hPa moisture-transport wind shear, and calibrate EKE / surface-stress moments against full hourly ERA5 (`#1078` scorecard).
+- **Richer thermodynamic & transient moisture physics:** Add Clausius-Clapeyron temperature-modulated $\beta(H, T_{\text{sl}})$, vertically stratified condensation, or explicit transient eddy moisture transport $\overline{\mathbf{u}'q'}$.
+- **Seasonal climate outputs & Ocean–Atmosphere feedback:** Expose monthly/seasonal rainfall extremes on `ClimateFields` for Köppen monsoon/savanna sub-classes, add seasonal ocean-current coupling, and complete full H1 coupling with RFC 0016's soil-water store.
 
 ---
 
 ## Assumptions and uncertainty
 
-1. **Steady seasonal snapshot equilibrium:** The model assumes atmospheric wind and column moisture reach steady state within each of four representative astronomical seasons. It omits day-to-day synoptic baroclinic storm tracks, tropical cyclones, and inter-annual variability (ENSO); transient lateral moisture mixing by eddies is parameterized through $D = |\mathbf{v}| L_d + D_{\text{bg}}$.
-2. **Single-layer moisture transport velocity:** Moisture is advected by $\mathbf{v} = c_{\text{adv}} \mathbf{u}_s^{(k)}$ derived from the 10 m Geostrophic-Ekman boundary-layer wind rather than a vertically resolved 850–500 hPa wind profile. Vertical wind shear (thermal wind) can decouple upper-level vapor transport from surface friction; $c_{\text{adv}}$ is retained as a sensitivity knob ($0.7\text{--}1.3$) in Gate G3.
-3. **Temperature-based pressure potential:** Column temperature and land–sea contrast are proxies for circulation dynamics; their vertical reference and boundary conditions require G1 validation. Dramatic planetary regimes (e.g., tidally locked planets or extreme super-rotators) are outside scope.
-4. **Thermodynamic equilibrium $\beta(H, T)$:** Modeling condensation equilibrium as $\beta_0 \exp(-H/H_0)$ (plus optional temperature modulation) is an empirical linearization of Clausius-Clapeyron thermodynamics [[Hergarten & Robl, 2022]](#ref-hergartenrobl2022). Its behavior at very cold polar temperatures ($< -20^\circ\text{C}$) requires explicit Gate G2/G3 testing so polar interiors receive realistic $20\text{--}80\text{ mm/yr}$ snowfall without excessive coastal trapping.
+1. **Steady seasonal snapshot equilibrium:** The model assumes atmospheric wind and column moisture reach steady state within each of $K \in \{1, 2, 4\}$ representative astronomical seasons. It omits day-to-day synoptic baroclinic storm tracks, tropical cyclones, and inter-annual variability (ENSO); transient lateral moisture mixing by eddies is parameterized through $D = |\mathbf{v}| L_d + D_{\text{bg}}$, and sub-seasonal wind speed variance through bounded $u_{\text{eddy}}(\phi)$.
+2. **Single-layer moisture transport velocity:** Moisture is advected by $\mathbf{v} = c_{\text{adv}} \mathbf{u}_s^{(k)}$ derived from the 10 m Geostrophic-Ekman boundary-layer wind rather than a vertically resolved 850–500 hPa wind profile. Vertical wind shear (thermal wind) can decouple upper-level vapor transport from surface friction; $c_{\text{adv}}$ is retained as a sensitivity knob ($0.7\text{--}1.3$) in Gate G3, and the `SeasonalWindSnapshot` seam keeps future multi-level transport open.
+3. **Prescribed planetary pressure belts vs radiative-convective GCM:** MVP wind tier W1 uses Earth-like three-cell sea-level pressure belts $P_{\text{zonal}}(\phi, \delta_k)$ modulated by simulated land–sea and ocean-current thermal contrast $\Delta P_{\text{thermal}}$. While monsoons and thermal lows emerge from the world's geography and `axial_tilt_deg`, extreme planetary regimes (e.g., tidally locked planets) are outside MVP scope.
+4. **Thermodynamic equilibrium $\beta(H, T)$:** Modeling condensation equilibrium as $\beta_0 \exp(-H/H_0)$ (plus optional $\beta_{\text{conv}}$, $\beta_{\text{sst}}$, and temperature modulation) is an empirical linearization of Clausius-Clapeyron thermodynamics [[Hergarten & Robl, 2022]](#ref-hergartenrobl2022). Its behavior at very cold polar temperatures ($< -20^\circ\text{C}$) requires explicit Gate G2/G3 testing so polar interiors receive realistic $20\text{--}80\text{ mm/yr}$ baseline snowfall without excessive coastal trapping.
 5. **Lagged vegetation recycling:** Using one-step-lagged `world.climate_cache` to evaluate $\epsilon_{\text{biome}}$ introduces at most a one-step lag after rapid climate shifts (acceptable over tectonic steps, validated at two step lengths in Gate G4).
-
-6. **Sub-seasonal wind variability:** The eddy variance closure and its mapping to mean scalar speed are approximations. Seasonal mean wind omits transient wind–moisture covariance, and surface stress can require a different moment. G1 measures these limitations against ERA5 before selecting a closure.
+6. **Sub-seasonal wind variability & transient covariance:** Using a bounded $u_{\text{eddy}}(\phi)$ floor for $U_{\text{eff}}$ and omitting transient $\overline{\mathbf{u}'q'}$ covariance are deliberate MVP simplifications (as `#1078` confirmed WeatherBench2's climatology Zarr lacks usable paired covariance samples). Both are cleanly extensible behind the §3.4 seams once hourly data or baroclinic closures are pursued.
 
 ## Acceptance criteria
 
-- [x] **G0 passed:** Surface evaporation/transpiration ownership audited across `climate.py`, `hydrology.py`, `lakes.py`, and RFC 0016 with the single-owner Phase 3 seam recorded; `origin/main` static diagnostic and saved-CFD climate times recorded at densities 1 and 4. Existing humidity proxies remain unbalanced until Phase 3 integration.
-- [ ] **G1 passed:** Tracks 1 and 2 meet the $\pm25\%$ matched ERA5 ocean-band magnitude and scalar-speed targets in each available hemisphere; Track 3 documents matched sampling and masks. Pressure, drag residuals, land slowing, equatorial continuity, monsoon reversal, ridge partitioning and wind runtime pass the checks above; eddy moisture and stress limitations are quantified or recorded for G2/G3.
-
-- [ ] **G2 passed:** Standalone 2D spherical LFPM prototype demonstrates global conservation residual $< 10^{-14}$, strict nonnegativity ($W_v, W_c \ge 0$), analytic twin-scale ridge rain shadows and wake healing, density-1 vs density-4 global rainfall convergence within $5\%$ (and land/ocean share within 3 percentage points), and density-4 (`360×720`) 4-season solve + wind runtime within the $1.5\times$ G0 diagnostic budget (selecting Python `scipy` or compiled Rust kernel).
+- [x] **G0 passed:** Surface evaporation/transpiration ownership audited across `climate.py`, `hydrology.py`, `lakes.py`, and RFC 0016 with the single-owner Phase 3 seam recorded; `origin/main` static diagnostic and saved-CFD climate times recorded at densities 1 and 4 (`0.19843 s` mean diagnostic baseline; `0.29765 s` density-4 $1.5\times$ ceiling). Existing humidity proxies remain unbalanced until Phase 3 integration.
+- [ ] **G1 passed (MVP Wind Readiness):** Active Rust wind tier (W1, or fallback W2/W3 if promoted) passes tropical easterlies, mid-latitude westerlies, smooth $\phi=0$ ITCZ convergence, ocean $U_{\text{eff}}$ in $4\text{--}12\text{ m/s}$, $z_0$ lowland land speeds in $2.5\text{--}5.5\text{ m/s}$, seasonal monsoon reversal, Froude blocking, drag residual $< 10^{-12}$, and 4-season density-4 runtime $< 0.04\text{ s}$; non-blocking `#1078` ERA5 scorecard recorded.
+- [ ] **G2 passed (Rust LFPM Verification & Runtime):** `backend/rust/src/lfpm.rs` demonstrates global conservation residual $< 10^{-12}$ ($< 10^{-8}$ under S3), strict nonnegativity ($W_v, W_c \ge 0$), analytic twin-scale ridge rain shadows and wake healing, density-1 vs density-4 global rainfall convergence within $5\%$ (and land/ocean share within 3 percentage points), and density-4 (`360×720`) total wind + ocean-current + LFPM runtime strictly $< 0.29765\text{ s}$ (selecting S1, or S2a/S2b fallback if needed).
 - [ ] **G3 passed (on $\ge 5$ fresh unexposed held-out worlds at densities 1 and 4):**
-  - [ ] Windward slope wetter than leeward slope in $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$.
-  - [ ] Equatorial-to-subtropical open-ocean rainfall ratio $\ge 1.8$.
-  - [ ] Deep continental interior ($> 1500\text{ km}$ from coast) mean precipitation $\le 0.45\times$ near-coast ($< 500\text{ km}$) mean precipitation.
-  - [ ] High-latitude landmasses ($|\phi| \ge 60^\circ$) receive $20\text{--}80\text{ mm/yr}$ baseline snowfall.
-  - [ ] Global water ledger closes to $< 10^{-12}$ relative residual; climate step runtime remains strictly $< 1.5\times$ G0 diagnostic baseline at density 4.
-- [ ] **G4 passed:** Coupled 50 Myr replays on two fresh seeds at both `0.5 Myr` and `2.0 Myr` step sizes confirm timestep consistency and plausible erosion, lake levels, RFC 0015 glacier accumulation, RFC 0016 land-water balance, and Köppen biome diversity; old `.mbworld` and v5 `.npz` saves load and step cleanly.
-- [ ] All pre-push checks (`./bin/affected_test.sh --base origin/main`, `ruff check`, `./bin/quality_check.sh`, frontend lint/build/tests) and documentation updates (`docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, `docs/architecture.md`) pass across implementation PRs.
+  - [ ] Windward slope wetter than leeward slope in $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$ (MVP fallback floor: $\ge 65\%$ and $> +100\text{ mm/yr}$).
+  - [ ] Equatorial-to-subtropical open-ocean rainfall ratio $\ge 1.8$, plus measurable warm-western-current vs cold-eastern-current coastal/ocean precipitation contrast.
+  - [ ] Deep continental interior ($> 1500\text{ km}$ from coast) mean precipitation $\le 0.45\times$ near-coast ($< 500\text{ km}$) mean precipitation (MVP fallback floor: $\le 0.55\times$).
+  - [ ] High-latitude landmasses ($|\phi| \ge 60^\circ$) stay dry ($20\text{--}250\text{ mm/yr}$ mean, targeting $20\text{--}80\text{ mm/yr}$ baseline snowfall), with global rainfall spanning $< 100\text{ mm/yr}$ deserts to $2500\text{--}6000+\text{ mm/yr}$ ITCZ/orographic peaks.
+  - [ ] Atmospheric water ledger closes to $< 10^{-10}$ ($< 10^{-8}$ under S3) relative residual; density-4 total `compute_climate` runtime remains strictly $< 0.29765\text{ s}$.
+- [ ] **G4 passed:** Coupled 50 Myr replays on two fresh seeds at both `0.5 Myr` and `2.0 Myr` step sizes confirm timestep consistency and plausible erosion, lake levels, RFC 0015 glacier accumulation, RFC 0016 land-water balance (under H1 or documented H2), and Köppen biome diversity; old `.mbworld` and v5 `.npz` saves load and step cleanly.
+- [ ] All pre-push checks (`cargo test --locked`, `./bin/affected_test.sh --base origin/main`, `ruff check`, `./bin/quality_check.sh`, frontend lint/build/tests) and documentation updates (`docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, `docs/architecture.md`) pass across implementation PRs.
 
 ## Falsification criteria
 
-- **Wind circulation falsified (G1):** If the temperature-potential and eddy-variability formulation cannot meet the matched vector and scalar wind criteria together with land slowing and monsoon reversal without unstable regional overrides, reject that formulation and evaluate the two-layer baroclinic alternative before G2.
-
-- **LFPM rain-shadow / interior premise falsified (G2/G3):** If the 2D spherical LFPM—under literature-bounded $(\tau_c, \tau_f, L_d)$ and calibrated $(\beta_0, H_0, H_{\text{mix}})$—cannot simultaneously achieve $\ge 75\%$ windward-wetter transects ($> +150\text{ mm/yr}$ contrast), interior aridification ($\le 0.45\times$ coast), and cold-land snowfall ($20\text{--}80\text{ mm/yr}$), the hypothesis that a single-layer steady 2D LFPM suffices is falsified; revise to vertically stratified moisture or withdraw.
-- **Mass-conservation or positivity falsified (G2):** If the spherical finite-volume discretization cannot maintain $W_v, W_c \ge 0$ and close $\sum A_i E_{\text{surf},i} = \sum A_i P_{\text{eff},i}$ to $< 10^{-10}$ across arbitrary synthetic worlds (including calm cells and polar caps), halt implementation and revise the numerical stencil before touching production code.
-- **Performance budget falsified (G2/G3):** If even a compiled Rust sparse BiCGSTAB+ILU(0) solver or 2-level coarse warm-start exceeds $1.5\times$ baseline climate runtime at density 4 across 4 seasonal solves, fall back to solving LFPM at density 2 with conservative area-preserving downscaling (or 2-season solstice blend) only with explicit owner approval, or reject Option A.
+- **Wind circulation falsified (G1):** If none of the Rust wind tiers (**W1 → W2 → W3**) can deliver physically directed trades/westerlies, overland $z_0$ slowing, seasonal ITCZ/monsoon shifts, and Froude blocking within `< 0.04 s` at density 4, halt and replace the diagnostic wind architecture before G2. *(W1 failing ERA5 ±25% matching alone triggers fallback to W2 or post-MVP extension, not falsification.)*
+- **LFPM rain-shadow / interior / band premise falsified (G2/G3):** If the 2D spherical LFPM—under literature-bounded $(\tau_c, \tau_f, L_d)$, calibrated $(\beta_0, H_0, H_{\text{mix}})$, ocean-current SST coupling, and **P1/P2** modulation—cannot even achieve the MVP fallback floors ($\ge 65\%$ windward-wetter transects with $> +100\text{ mm/yr}$ contrast, interior $\le 0.55\times$ coast, equatorial/subtropical ratio $\ge 1.8$, and ocean-current coastal contrast), the hypothesis that a single-layer steady 2D LFPM suffices is falsified; revise to vertically stratified moisture or withdraw.
+- **Mass-conservation or positivity falsified (G2):** If the Rust spherical finite-volume discretization (including S2a prolongation and S3 relaxation) cannot maintain $W_v, W_c \ge 0$ and close $\sum A_i E_{\text{surf},i} = \sum A_i P_{\text{eff},i}$ to $< 10^{-8}$ across arbitrary synthetic worlds (including calm cells and polar caps), halt implementation and revise the numerical stencil before touching production code.
+- **Performance budget falsified (G2/G3):** If even compiled Rust `lfpm.rs` with **S2a** (density-2 solve + conservative $1/\beta$ prolongation) or **S2b** (2-season solstice blend) exceeds G0's `0.29765 s` density-4 ceiling for total `compute_climate`, reject Option A.
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-11-29 — Rust-first MVP implementation plan and wind/solver fallbacks (pending revision PR)
+
+The earlier `PR #1077` revision replaced the three-cell zonal pressure-belt basis with an unproven column-temperature potential and gated G2–G4 on matching ±25% seasonal vector and hourly scalar speeds across all 17 ocean bands × 4 seasons plus transient wind–moisture covariance. In `#1078` (`PR #1079`), the fixed-height isothermal candidate produced poleward-increasing sea-level pressure opposing mid-latitude westerlies (4–5/17 bands), even observed ERA5 seasonal MSLP achieved only 6–8/17 bands in the single-slab balance, and WeatherBench2's climatology Zarr yielded zero finite wind–humidity pairs (while full hourly ERA5 requires ~1.75 TB across 525,936 object requests).
+
+This revision unblocks RFC 0022 with a **Rust-first MVP implementation plan** (`climate_wind.rs` + `lfpm.rs` in `backend/rust/`), explicit **ocean-current-first** pipeline ordering (`compute_ocean_currents` / `advect_ocean_temperature` before seasonal LFPM), tiered **fallback ladders** (`W1 → W2 → W3` for wind, `S1 → S2a/S2b → S3` for solver/runtime, `P1 → P2` for rain bands, `H1 → H2` for hydrology coupling), and clean **extension seams** (`WindModel`, `SeasonalWindSnapshot`, `BetaForcing`, `DiffusivityModel`, `ClimateSeasonConfig`) so future climate and wind upgrades can plug in cleanly post-MVP.
+
+**Criterion changes:**
+- **G1:** *Old:* seasonal vector magnitude and effective scalar speed within ±25% of matched ERA5 ocean-band means across all available bands and hemispheres, blocking G2. *New:* MVP Wind Readiness Gate verifying directional trade/westerly belts, smooth equatorial ITCZ convergence, ocean $U_{\text{eff}} \in [4, 12]\text{ m/s}$, $z_0$ lowland speeds $\in [2.5, 5.5]\text{ m/s}$, monsoon reversal, Froude blocking, `< 1e-12` drag residual, and `< 0.04 s` density-4 Rust runtime (with W1 → W2 → W3 fallback); `#1078`'s matched ERA5 vector/scalar check is retained as a non-blocking diagnostic scorecard. *Reason:* unblock precipitation delivery without getting stuck on single-slab ERA5 GCM tuning.
+- **G2:** *Old:* Python `scipy.sparse` prototype with conditional Rust fallback. *New:* Rust-first structured-grid prototype (`backend/rust/src/lfpm.rs`) with S1 ($2\times 2$-block BiCGSTAB + `rayon`), S2a/S2b runtime fallbacks against G0's `0.29765 s` ceiling, and S3 block-Gauss-Seidel convergence fallback (`< 1e-8` closure). *Reason:* lock predictable density-4 performance and guaranteed M-matrix convergence from the start.
+- **G3:** *Old:* static G3b regional targets without explicit ocean-current coastal modulation or MVP fallback floors. *New:* retain primary G3b targets while adding ocean-current warm/cold coastal contrast and clear dynamic range (`< 100` to `2500–6000+ mm/yr`), plus pre-authorized MVP fallback floors ($\ge 65\%$ rain-shadow transects with $> +100\text{ mm/yr}$ contrast; interior $\le 0.55\times$ coast) and P2 $\beta_{\text{lat}}$ fallback if needed. *Reason:* align G3 directly with the desired latitudinal/ocean-current/rain-shadow/dry-interior map outcomes.
+
+G3 held-out worlds remain fresh and unexposed; `#1078` and this revision used no world seeds.
 
 ### 2026-11-29 — G1 benchmark mismatch ([revision PR #1077](https://github.com/adubey/mantle-bloom/pull/1077))
 

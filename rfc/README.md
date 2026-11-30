@@ -31,7 +31,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0019](abandoned/0019-conservative-atmospheric-moisture.md) | Conserve atmospheric moisture in diagnostic rain and transport | Withdrawn (superseded by 0022) |
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
 | [0021](0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Accepted, paused: requires revision (owner, 2026-11-22; see [#995](https://github.com/adubey/mantle-bloom/issues/995) and [#998](https://github.com/adubey/mantle-bloom/issues/998)) |
-| [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Accepted (revised 2026-11-29 after G1) |
+| [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Accepted (revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; revised 2026-11-29 after G1) |
 
 
 RFCs 0001–0007 come from one investigation: a 19.2 Gyr run (seed 456862899) that lost
@@ -101,8 +101,9 @@ subduction gate), then calibrates those forces, RFC 0008's brake and RFC 0018's 
 depends on RFC 0018's rift-line method (#950) and moves its calibration. Tracking issue:
 [#957](https://github.com/adubey/mantle-bloom/issues/957).
 
-RFC 0022 proposes a unified 4-season Geostrophic-Ekman surface wind solver coupled to a two-component
-2D spherical finite-volume Linear Feedback Precipitation Model (LFPM), retiring `atmosphere_cfd.py`
+RFC 0022 proposes a Rust-first unified 4-season Geostrophic-Ekman surface wind solver coupled to a two-component
+2D spherical finite-volume Linear Feedback Precipitation Model (LFPM) with tiered wind, solver, pattern, and
+hydrology fallbacks, retiring `atmosphere_cfd.py`
 from active runtime and superseding [RFC 0019](abandoned/0019-conservative-atmospheric-moisture.md) after its
 G3 failure ([#898](https://github.com/adubey/mantle-bloom/issues/898),
 [#1048](https://github.com/adubey/mantle-bloom/issues/1048),
