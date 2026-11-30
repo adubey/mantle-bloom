@@ -18,8 +18,9 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
 
 1. Ensure the branch is pushed and the PR is open or updated on GitHub (`<N>` is the PR
    number).
-2. Create the review request with `bin/peer_review.py request`, passing one `--reviewer`
-   flag per requested reviewer in the form `AGENT[:MODEL[:REASONING]]`. Headless CLI mode is
+2. Create the review request with `bin/peer_review.py request`, passing `--model=standard`
+   or `--model=advanced` (or `:MODEL` per reviewer) and one `--reviewer` flag per requested
+   reviewer in the form `AGENT[:MODEL[:REASONING]]`. Headless CLI mode is
    the default (spawns background reviewer processes in detached worktrees); pass `--no-spawn`
    only when the user asks to use already-open windows instead. Its review trees follow the
    [`worktree` skill](../worktree/SKILL.md): siblings of the primary checkout by default, or
@@ -28,9 +29,18 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    ```bash
    python3 bin/peer_review.py request --pr <N> \
      --author <your-agent> \
-     --reviewer <agent1>:<model1>:<reasoning1> \
-     --reviewer <agent2>:<model2>:<reasoning2>
+     --model=standard \
+     --reviewer <agent1> \
+     --reviewer <agent2>
    ```
+
+   Use `--model=standard` or `--model=advanced` (on `request` or as `AGENT:standard` /
+   `AGENT:advanced`) instead of typing model IDs by hand:
+
+   | Tier | Gemini (`antigravity`) | Codex (`codex`) | Claude (`claude`) | Muse (`muse`) |
+   |---|---|---|---|---|
+   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `sonnet` | `muse-wonder-1.0` |
+   | `advanced` | `gemini-4-neon-high` | `gpt-6.2-sol` | `opus` | `muse-wonder-1.0` |
 
    In the default headless CLI mode, reviewers are spawned immediately in the background. A
    headless reviewer has no one to approve its commands, so the spawn grants what the brief
@@ -124,10 +134,9 @@ python3 bin/peer_review.py claim --pr <N> --slot <slot-or-agent> \
    <!-- mantle-bloom-peer-review: pr=<N> slot=<slot> agent=<agent> -->
    ```
 
-   Post inline comments + a summary via `gh pr review <N> --comment --body-file <file>` (or
-   `gh pr comment <N> --body-file <file>` when reviewing your own GitHub account's PR and
-   `--request-changes` is disallowed). Never approve or merge the PR; approval and merging
-   belong to the project owner.
+   Post your review as a PR comment via `gh pr comment <N> --body-file <file>`. Do not use
+   `gh pr review`, which GitHub blocks when reviewing a PR authored by the same GitHub
+   account. Never approve or merge the PR; approval and merging belong to the project owner.
 4. **Notify the author agent.** Mark your slot complete in the shared handoff record:
 
    ```bash
