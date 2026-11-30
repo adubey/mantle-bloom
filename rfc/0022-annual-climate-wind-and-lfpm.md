@@ -1,8 +1,8 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; revised 2026-11-29 after G1; owner confirmation 2026-11-29)
+**Status:** Accepted (proposed 2026-11-30 revision for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
-**Tracking:** [#1069](https://github.com/adubey/mantle-bloom/issues/1069)
+**Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
 **Related:** Supersedes/invalidates [RFC 0019](abandoned/0019-conservative-atmospheric-moisture.md) (tracking [#898](https://github.com/adubey/mantle-bloom/issues/898), [#1048](https://github.com/adubey/mantle-bloom/issues/1048), [#1054](https://github.com/adubey/mantle-bloom/issues/1054)); related to [RFC 0015](0015-frozen-water-in-physical-units.md), [RFC 0016](0016-effective-land-water-store.md), [#522](https://github.com/adubey/mantle-bloom/issues/522), [#526](https://github.com/adubey/mantle-bloom/issues/526), [#530](https://github.com/adubey/mantle-bloom/issues/530), [#534](https://github.com/adubey/mantle-bloom/issues/534), [#944](https://github.com/adubey/mantle-bloom/issues/944)
 
@@ -75,8 +75,8 @@ All internal climate quantities use explicit SI units:
 
 | Quantity | Symbol | Units | Conversion / Reference |
 |---|---|---|---|
-| Grid latitude, longitude | $\phi, \lambda$ | $\text{rad}$ | Cell centers on $(H, W)$ equirectangular grid; $a = 6.371\times 10^6\text{ m}$ (`plates.PLANET_RADIUS_KM * 1000`) |
-| Cell surface area | $A_i$ | $\text{m}^2$ | $a^2 \Delta\lambda (\sin\phi_{i+1/2} - \sin\phi_{i-1/2})$, exact sphere sum $4\pi a^2$ |
+| Grid latitude, longitude | $\phi, \lambda$ | $\text{rad}$ | Wind: HEALPix cell centers; LFPM: $(H, W)$ equirectangular cell centers; $a = 6.371\times 10^6\text{ m}$ (`plates.PLANET_RADIUS_KM * 1000`) |
+| Cell surface area | $A_i$ | $\text{m}^2$ | HEALPix: $4\pi a^2/(12\,\mathrm{nside}^2)$; LFPM: $a^2 \Delta\lambda (\sin\phi_{i+1/2} - \sin\phi_{i-1/2})$; both sum to $4\pi a^2$ |
 | Surface pressure | $P_s$ | $\text{Pa}$ | Reference sea-level pressure $P_0 = 101325\text{ Pa}$ |
 | Surface wind (10 m) | $\mathbf{u}_s = (u_s, v_s)$ | $\text{m/s}$ | Eastward ($u_s$), northward ($v_s$) |
 | Column water mass (vapor, cloud) | $W_v, W_c$ | $\text{kg/m}^2$ | Numerically equal to mm of liquid water equivalent ($\rho_{\text{water}} = 1000\text{ kg/m}^3$) |
@@ -351,15 +351,17 @@ All gates run after owner acceptance of this RFC and before production sub-issue
    The static baseline on `e85dc387f1b23b6c2f61d49e14a31421747b6eb2` used the two registered tuning saves, one warmup and three timed repetitions. At density 4, median diagnostic calls took `0.19640 s` and `0.20046 s`; the mean baseline is `0.19843 s`, so the density-4 $1.5\times$ ceiling for the future wind + LFPM solve is `0.29765 s` per call. The saved CFD state was held fixed; there is no simulation step size for these snapshots. Reproduction commands, checksums, individual samples and load/RSS details are recorded in the analysis report and its compact JSON files.
 
 2. **G1 — MVP Wind Readiness Gate (standalone diagnostic, Fallback Ladder W1 → W2 → W3):**
+   - **Grid:** Evaluate seasonal wind and its spherical gradients on HEALPix at `nside=128` (196,608 equal-area cells, approximately 0.46° linear cell scale). This replaces the G1 `360×720` wind grid; it does not select a new grid for G2 or establish a conservative HEALPix LFPM.
    - **MVP pass checks (blocking for G2):**
      1. **Directional circulation:** Tropical easterly trade belts ($0\text{--}25^\circ$), mid-latitude westerlies ($35\text{--}60^\circ$), and smooth cross-equatorial ITCZ convergence across $\phi = 0$ with zero equatorial or polar singularities.
      2. **Plausible speeds & land slowing:** Open-ocean band-mean effective speeds $U_{\mathrm{eff}}$ in $4\text{--}12\text{ m/s}$ (eliminating CFD velocity collapse), and $z_0$-slowed lowland land speeds in $2.5\text{--}5.5\text{ m/s}$.
      3. **Monsoon & mountain blocking:** Clear summer-onshore / winter-offshore monsoon reversal over a synthetic continent, plus smooth Froude-number partitioning around high ($Fr < 1$) vs low ($Fr > 1$) ridges.
-     4. **Solver residual & runtime headroom:** Converged Rust drag solver ($< 10^{-12}$ relative force residual) and 4-season density-4 (`360×720`) Rust wind solve $< 0.04\text{ s}$ (leaving $> 0.25\text{ s}$ headroom within G0's `0.29765 s` ceiling).
+     4. **Solver residual & runtime headroom:** Converged Rust drag solver ($< 10^{-12}$ relative force residual) and 4-season HEALPix `nside=128` Rust wind solve $< 0.04\text{ s}$ (leaving $> 0.25\text{ s}$ headroom within G0's `0.29765 s` ceiling). Report the timed boundary, warmup, individual samples and machine load, and measure seasonal input construction separately. The integrated G2 budget must include input preparation and grid-transfer costs.
    - **Non-blocking ERA5 diagnostic scorecard:** Retain `#1078`'s matched seasonal ERA5 vector and scalar band comparison (`bin/debug/rfc0022_track1.py` and `analysis/issue1078/era5_seasonal_wind_reference.json`) as an informational scorecard recorded in the G1 report to guide post-MVP wind extensions, *not* as a hard $\pm 25\%$ per-band gate.
    - **Fallback rule:** Evaluate **W1** first; if W1 cannot satisfy checks (1)–(3) within bounded parameter tuning, promote **W2** (or **W3** as emergency decoupling) and proceed to G2. These are static seasonal diagnostics; no tectonic step size applies.
 
 3. **G2 — Rust 2D Spherical LFPM Verification & Density-4 Runtime Gate (`backend/rust/src/lfpm.rs`):**
+   - The current LFPM design below remains equirectangular. Before claiming G2 runtime or conservation, specify and test the spherical vector and face-flux transfer from HEALPix winds to LFPM cells, including its cost; this revision does not decide whether a later LFPM revision should instead use HEALPix.
    - Prototype and verify the structured-grid solver directly in Rust (`cargo test --locked`) exposed via a thin Python binding (`_climate_rust.py` / `lfpm.py`).
    - Verify on analytic and synthetic spheres (densities 1 and 4):
      - Global conservation residual $< 10^{-12}$ under S1 ($< 10^{-8}$ if S3 fallback activates) and strict nonnegativity $W_v, W_c \ge 0$;
@@ -417,7 +419,7 @@ The implementation is structured into **five self-contained, sequential sub-issu
 
 1. **Rust module `backend/rust/src/climate_wind.rs` *(new)*:**
    - Define `WindModel` enum (`HybridBeltThermal = 0` [W1], `KinematicBeltThermal = 1` [W2], `DiagnosticWrapped = 2` [W3]), `ClimateSeasonConfig` (`season_count`, `declinations_rad`, `thermal_phase_lag_rad`), and `SeasonalWindSnapshot { u, v, u_eff, pressure_pa, divergence, elevation_factor }`.
-   - Implement spherical periodic smoothing, metric gradients (with polar-safe cross-polar/zero-gradient bounds), `compute_seasonal_surface_temperature`, `compute_surface_roughness_z0` (ocean `2e-4 m`, flat land `0.03 m`, rugged/forested land up to `0.6–0.8 m`), W1 pressure target $P_{\text{zonal}} + \Delta P_{\text{thermal}}$, safeguarded Newton-bisection Guldberg-Mohn drag solver (`< 1e-12` force residual), bounded $U_{\text{eff}}$ eddy floor, and Froude-number orographic blocking (§1.4).
+   - Implement HEALPix spherical smoothing and polar-safe gradients, `compute_seasonal_surface_temperature`, `compute_surface_roughness_z0` (ocean `2e-4 m`, flat land `0.03 m`, rugged/forested land up to `0.6–0.8 m`), W1 pressure target $P_{\text{zonal}} + \Delta P_{\text{thermal}}$, safeguarded Newton-bisection Guldberg-Mohn drag solver (`< 1e-12` force residual), bounded $U_{\text{eff}}$ eddy floor, and Froude-number orographic blocking (§1.4).
    - Export PyO3 function `compute_seasonal_winds_rs` in `backend/rust/src/lib.rs` (running across seasons with GIL released via `py.detach`, parallelized via `rayon`), plus Rust `#[cfg(test)]` unit tests verified by `cargo test --locked`.
 2. **Python wrappers in `backend/app/hydroclimate/_climate_rust.py` and `climate.py`:**
    - Add `compute_seasonal_winds` *(new)* in `_climate_rust.py` and `climate.py` (with pure-NumPy fallback when `MANTLE_BLOOM_DISABLE_RUST=1`), plus `compute_insolation_seasonal` *(new)*, `compute_seasonal_surface_temperature` *(new)*, `compute_surface_pressure_target` *(new)*, `compute_geostrophic_ekman_wind` *(new)*, `compute_effective_scalar_wind` *(new)*, and `apply_orographic_blocking` *(new)*.
@@ -508,7 +510,7 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 ## Acceptance criteria
 
 - [x] **G0 passed:** Surface evaporation/transpiration ownership audited across `climate.py`, `hydrology.py`, `lakes.py`, and RFC 0016 with the single-owner Phase 3 seam recorded; `origin/main` static diagnostic and saved-CFD climate times recorded at densities 1 and 4 (`0.19843 s` mean diagnostic baseline; `0.29765 s` density-4 $1.5\times$ ceiling). Existing humidity proxies remain unbalanced until Phase 3 integration.
-- [ ] **G1 passed (MVP Wind Readiness):** Active Rust wind tier (W1, or fallback W2/W3 if promoted) passes tropical easterlies, mid-latitude westerlies, smooth $\phi=0$ ITCZ convergence, ocean $U_{\text{eff}}$ in $4\text{--}12\text{ m/s}$, $z_0$ lowland land speeds in $2.5\text{--}5.5\text{ m/s}$, seasonal monsoon reversal, Froude blocking, drag residual $< 10^{-12}$, and 4-season density-4 runtime $< 0.04\text{ s}$; non-blocking `#1078` ERA5 scorecard recorded.
+- [ ] **G1 passed (MVP Wind Readiness):** Active Rust wind tier (W1, or fallback W2/W3 if promoted) passes tropical easterlies, mid-latitude westerlies, smooth $\phi=0$ ITCZ convergence, ocean $U_{\text{eff}}$ in $4\text{--}12\text{ m/s}$, $z_0$ lowland land speeds in $2.5\text{--}5.5\text{ m/s}$, seasonal monsoon reversal, Froude blocking, drag residual $< 10^{-12}$, and 4-season HEALPix `nside=128` wind-solve runtime $< 0.04\text{ s}$; non-blocking `#1078` ERA5 scorecard recorded.
 - [ ] **G2 passed (Rust LFPM Verification & Runtime):** `backend/rust/src/lfpm.rs` demonstrates global conservation residual $< 10^{-12}$ ($< 10^{-8}$ under S3), strict nonnegativity ($W_v, W_c \ge 0$), analytic twin-scale ridge rain shadows and wake healing, density-1 vs density-4 global rainfall convergence within $5\%$ (and land/ocean share within 3 percentage points), and density-4 (`360×720`) total wind + ocean-current + LFPM runtime strictly $< 0.29765\text{ s}$ (selecting S1, or S2a/S2b fallback if needed).
 - [ ] **G3 passed (on $\ge 5$ fresh unexposed held-out worlds at densities 1 and 4):**
   - [ ] Windward slope wetter than leeward slope in $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$ (MVP fallback floor: $\ge 65\%$ and $> +100\text{ mm/yr}$).
@@ -528,6 +530,12 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-11-30 — HEALPix G1 wind diagnosis
+
+The owner selected HEALPix for a fresh G1 investigation after concern that the prior latitude–longitude polar result could reflect grid geometry. The proposed change replaces the G1 wind grid and makes its timing boundary explicit; the existing physical checks and 40 ms ceiling remain. G2's structured-grid moisture design is not changed here, and its wind-to-moisture interface must be designed and tested before G2 can be considered verified.
+
+The [HEALPix diagnostic and evidence PR #1086](https://github.com/adubey/mantle-bloom/pull/1086) reports declining polar gradient error with refinement, bounded synthetic wind bands and a 25.67 ms median kernel-only four-season solve at `nside=128`. Its 23.87–29.97 ms range excludes preparation of dynamic inputs, so input construction and the integrated runtime remain unmeasured. Its synthetic continental box reverses in its mean, but only 24.3% of cells individually reverse; the intended clear monsoon reversal remains unresolved. The ERA5 comparison remains informational. **G1 is not yet passed**; review, input-construction timing and assessment of the monsoon criterion remain. The result does not establish that HEALPix alone fixes the former polar eddy limitation, nor does it verify conservative moisture transport.
 
 ### 2026-11-29 — Rust-first MVP implementation plan and wind/solver fallbacks ([revision PR #1080](https://github.com/adubey/mantle-bloom/pull/1080))
 
