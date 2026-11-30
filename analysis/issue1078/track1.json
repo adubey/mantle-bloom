@@ -1,0 +1,1468 @@
+{
+  "reference_sha256": "3bb1fb7ea6052cf6e29078fb0d725daf40994cc50da2c932c4fc9e30b5bbf209",
+  "terrain_sha256": "856378cc9c6e9fc584efe9ec28f7fae4c062ab6c7980fe28ca7a1c901730f39d",
+  "candidate": "fixed 1000 m common upper pressure, earlier G1 temperature proxy, 1000 km smoothing",
+  "warning": "ERA5 six-hourly smoothed climatology; not an all-hour seasonal reference",
+  "seasons": {
+    "January": {
+      "bands": [
+        {
+          "latitude_deg": [
+            -80,
+            -70
+          ],
+          "model_u_m_s": 0.5482748490498146,
+          "model_v_m_s": -0.10106066470244487,
+          "era5_u_m_s": -0.6877711463320916,
+          "era5_v_m_s": 1.060938489660093,
+          "model_vector_magnitude_m_s": 0.5575110474696416,
+          "era5_vector_magnitude_m_s": 1.2643653066140335,
+          "model_direction_deg_east_ccw": -10.443809031769739,
+          "era5_direction_deg_east_ccw": 122.95400000499441,
+          "relative_magnitude_error": -0.5590585691071717,
+          "model_mean_local_magnitude_m_s": 0.5961540448863797,
+          "era5_mean_local_magnitude_m_s": 1.6413805309402367,
+          "model_east_pressure_gradient_pa_per_1000km": 3.271628881937385,
+          "model_north_pressure_gradient_pa_per_1000km": 94.31157850837495,
+          "era5_east_pressure_gradient_pa_per_1000km": -149.88969843820675,
+          "era5_north_pressure_gradient_pa_per_1000km": -317.8076939221766
+        },
+        {
+          "latitude_deg": [
+            -70,
+            -60
+          ],
+          "model_u_m_s": -0.008598850896370797,
+          "model_v_m_s": 0.008750737501246431,
+          "era5_u_m_s": 0.9077100668249921,
+          "era5_v_m_s": 0.15894203405276547,
+          "model_vector_magnitude_m_s": 0.01226848171346958,
+          "era5_vector_magnitude_m_s": 0.9215205562570279,
+          "model_direction_deg_east_ccw": 134.4984181230564,
+          "era5_direction_deg_east_ccw": 9.931927305655075,
+          "relative_magnitude_error": -0.9866866977299986,
+          "model_mean_local_magnitude_m_s": 0.31472272132028906,
+          "era5_mean_local_magnitude_m_s": 2.3845323940666274,
+          "model_east_pressure_gradient_pa_per_1000km": -1.0797700224159923,
+          "model_north_pressure_gradient_pa_per_1000km": -0.9303187539241558,
+          "era5_east_pressure_gradient_pa_per_1000km": -8.14457637096722,
+          "era5_north_pressure_gradient_pa_per_1000km": 157.9827321771546
+        },
+        {
+          "latitude_deg": [
+            -60,
+            -50
+          ],
+          "model_u_m_s": -0.8392229589187297,
+          "model_v_m_s": 0.15094705572853864,
+          "era5_u_m_s": 6.146751505740498,
+          "era5_v_m_s": -1.1307042545931212,
+          "model_vector_magnitude_m_s": 0.8526899720352189,
+          "era5_vector_magnitude_m_s": 6.249883693692072,
+          "model_direction_deg_east_ccw": 169.8035042063663,
+          "era5_direction_deg_east_ccw": -10.423121513484725,
+          "relative_magnitude_error": -0.8635670655926241,
+          "model_mean_local_magnitude_m_s": 0.8579947670013849,
+          "era5_mean_local_magnitude_m_s": 6.2907762540671275,
+          "model_east_pressure_gradient_pa_per_1000km": 0.04102501115938181,
+          "model_north_pressure_gradient_pa_per_1000km": -123.23482633554096,
+          "era5_east_pressure_gradient_pa_per_1000km": 4.053887006294334,
+          "era5_north_pressure_gradient_pa_per_1000km": 1397.928819159947
+        },
+        {
+          "latitude_deg": [
+            -50,
+            -40
+          ],
+          "model_u_m_s": -1.3885095065977957,
+          "model_v_m_s": 0.2971602099156419,
+          "era5_u_m_s": 5.303163789564126,
+          "era5_v_m_s": -0.8447679925109393,
+          "model_vector_magnitude_m_s": 1.4199517034989473,
+          "era5_vector_magnitude_m_s": 5.370025990636833,
+          "model_direction_deg_east_ccw": 167.9201387583731,
+          "era5_direction_deg_east_ccw": -9.050892776747855,
+          "relative_magnitude_error": -0.7355782437599423,
+          "model_mean_local_magnitude_m_s": 1.4243213836776503,
+          "era5_mean_local_magnitude_m_s": 5.415791031349163,
+          "model_east_pressure_gradient_pa_per_1000km": 0.22353218435632835,
+          "model_north_pressure_gradient_pa_per_1000km": -178.35079149807606,
+          "era5_east_pressure_gradient_pa_per_1000km": 23.778239607615433,
+          "era5_north_pressure_gradient_pa_per_1000km": 1043.6683205537342
+        },
+        {
+          "latitude_deg": [
+            -40,
+            -30
+          ],
+          "model_u_m_s": -1.6427191231309253,
+          "model_v_m_s": 0.4408969803817404,
+          "era5_u_m_s": 0.1814823601930539,
+          "era5_v_m_s": 0.43789437317823654,
+          "model_vector_magnitude_m_s": 1.700857508673132,
+          "era5_vector_magnitude_m_s": 0.47401195040041133,
+          "model_direction_deg_east_ccw": 164.97619094276746,
+          "era5_direction_deg_east_ccw": 67.48876881710673,
+          "relative_magnitude_error": 2.588216514871343,
+          "model_mean_local_magnitude_m_s": 1.7119217023079851,
+          "era5_mean_local_magnitude_m_s": 2.1559202394931525,
+          "model_east_pressure_gradient_pa_per_1000km": -0.21034391075083056,
+          "model_north_pressure_gradient_pa_per_1000km": -177.50431749641245,
+          "era5_east_pressure_gradient_pa_per_1000km": 7.434785165722069,
+          "era5_north_pressure_gradient_pa_per_1000km": 39.92556786100669
+        },
+        {
+          "latitude_deg": [
+            -30,
+            -20
+          ],
+          "model_u_m_s": -1.9055239519638736,
+          "model_v_m_s": 0.7105581029619533,
+          "era5_u_m_s": -3.762699494092513,
+          "era5_v_m_s": 1.2563105259948417,
+          "model_vector_magnitude_m_s": 2.033694753199926,
+          "era5_vector_magnitude_m_s": 3.96689092622541,
+          "model_direction_deg_east_ccw": 159.54982549510984,
+          "era5_direction_deg_east_ccw": 161.5365865379729,
+          "relative_magnitude_error": -0.4873328278942536,
+          "model_mean_local_magnitude_m_s": 2.051477309392819,
+          "era5_mean_local_magnitude_m_s": 4.623902011009196,
+          "model_east_pressure_gradient_pa_per_1000km": -0.2023984665103343,
+          "model_north_pressure_gradient_pa_per_1000km": -161.9199993805669,
+          "era5_east_pressure_gradient_pa_per_1000km": -12.392532465413908,
+          "era5_north_pressure_gradient_pa_per_1000km": -364.4817251269437
+        },
+        {
+          "latitude_deg": [
+            -20,
+            -10
+          ],
+          "model_u_m_s": -2.0563465431174155,
+          "model_v_m_s": 1.3358950272398098,
+          "era5_u_m_s": -3.449066944874449,
+          "era5_v_m_s": 1.1352496469830935,
+          "model_vector_magnitude_m_s": 2.452177935875575,
+          "era5_vector_magnitude_m_s": 3.631095502902782,
+          "model_direction_deg_east_ccw": 146.99043789948522,
+          "era5_direction_deg_east_ccw": 161.78120077263287,
+          "relative_magnitude_error": -0.32467269618349415,
+          "model_mean_local_magnitude_m_s": 2.4735507432184605,
+          "era5_mean_local_magnitude_m_s": 4.582796026492303,
+          "model_east_pressure_gradient_pa_per_1000km": -0.3457800576235287,
+          "model_north_pressure_gradient_pa_per_1000km": -130.52922115558886,
+          "era5_east_pressure_gradient_pa_per_1000km": 0.5503175390856316,
+          "era5_north_pressure_gradient_pa_per_1000km": -206.55616029229444
+        },
+        {
+          "latitude_deg": [
+            -10,
+            0
+          ],
+          "model_u_m_s": -0.8231315948234406,
+          "model_v_m_s": 1.0704433745783857,
+          "era5_u_m_s": -1.6562319001435006,
+          "era5_v_m_s": 0.33004907192433025,
+          "model_vector_magnitude_m_s": 1.3503313077076096,
+          "era5_vector_magnitude_m_s": 1.6887973522394752,
+          "model_direction_deg_east_ccw": 127.55896037823283,
+          "era5_direction_deg_east_ccw": 168.72989973392527,
+          "relative_magnitude_error": -0.20041838891032937,
+          "model_mean_local_magnitude_m_s": 1.460698785109662,
+          "era5_mean_local_magnitude_m_s": 4.11901586049901,
+          "model_east_pressure_gradient_pa_per_1000km": 0.4285496877448934,
+          "model_north_pressure_gradient_pa_per_1000km": -46.85425303611424,
+          "era5_east_pressure_gradient_pa_per_1000km": 3.899254530075448,
+          "era5_north_pressure_gradient_pa_per_1000km": -27.781962539821667
+        },
+        {
+          "latitude_deg": [
+            0,
+            10
+          ],
+          "model_u_m_s": -1.2702817593527909,
+          "model_v_m_s": -2.3550422105789517,
+          "era5_u_m_s": -3.5326806077209993,
+          "era5_v_m_s": -1.2668897555006922,
+          "model_vector_magnitude_m_s": 2.675787652589984,
+          "era5_vector_magnitude_m_s": 3.7529777415754295,
+          "model_direction_deg_east_ccw": -118.34189557513152,
+          "era5_direction_deg_east_ccw": -160.27115338062845,
+          "relative_magnitude_error": -0.287022775822076,
+          "model_mean_local_magnitude_m_s": 2.7406128628755684,
+          "era5_mean_local_magnitude_m_s": 4.742504468178486,
+          "model_east_pressure_gradient_pa_per_1000km": 0.7125925034911148,
+          "model_north_pressure_gradient_pa_per_1000km": 93.24612319232504,
+          "era5_east_pressure_gradient_pa_per_1000km": -7.1425550871028225,
+          "era5_north_pressure_gradient_pa_per_1000km": 94.22700813909569
+        },
+        {
+          "latitude_deg": [
+            10,
+            20
+          ],
+          "model_u_m_s": -2.9433194199920645,
+          "model_v_m_s": -2.0620755795081864,
+          "era5_u_m_s": -5.564872688902636,
+          "era5_v_m_s": -2.953233898320366,
+          "model_vector_magnitude_m_s": 3.5937842038311714,
+          "era5_vector_magnitude_m_s": 6.299952261873336,
+          "model_direction_deg_east_ccw": -144.9850970614866,
+          "era5_direction_deg_east_ccw": -152.04546151537,
+          "relative_magnitude_error": -0.4295537403385762,
+          "model_mean_local_magnitude_m_s": 3.6193253778188765,
+          "era5_mean_local_magnitude_m_s": 6.571151452516312,
+          "model_east_pressure_gradient_pa_per_1000km": -0.6763442484879147,
+          "model_north_pressure_gradient_pa_per_1000km": 194.3641310286713,
+          "era5_east_pressure_gradient_pa_per_1000km": -29.052282537520504,
+          "era5_north_pressure_gradient_pa_per_1000km": 416.5099434805086
+        },
+        {
+          "latitude_deg": [
+            20,
+            30
+          ],
+          "model_u_m_s": -2.6476933218425374,
+          "model_v_m_s": -1.0871721388351243,
+          "era5_u_m_s": -2.3535414011571536,
+          "era5_v_m_s": -1.5598676242357001,
+          "model_vector_magnitude_m_s": 2.8622059999218976,
+          "era5_vector_magnitude_m_s": 2.8235339792712795,
+          "model_direction_deg_east_ccw": -157.67640494752808,
+          "era5_direction_deg_east_ccw": -146.46459107632424,
+          "relative_magnitude_error": 0.013696318491126735,
+          "model_mean_local_magnitude_m_s": 2.8831434310151582,
+          "era5_mean_local_magnitude_m_s": 3.523601555011373,
+          "model_east_pressure_gradient_pa_per_1000km": -1.5079485945279516,
+          "model_north_pressure_gradient_pa_per_1000km": 222.96049121998792,
+          "era5_east_pressure_gradient_pa_per_1000km": -30.861419445121495,
+          "era5_north_pressure_gradient_pa_per_1000km": 281.80235270861107
+        },
+        {
+          "latitude_deg": [
+            30,
+            40
+          ],
+          "model_u_m_s": -2.17822470771978,
+          "model_v_m_s": -0.6265284918947356,
+          "era5_u_m_s": 2.6457344993637677,
+          "era5_v_m_s": -0.34870612643833626,
+          "model_vector_magnitude_m_s": 2.2665393948654,
+          "era5_vector_magnitude_m_s": 2.668615184649011,
+          "model_direction_deg_east_ccw": -163.95303819548212,
+          "era5_direction_deg_east_ccw": -7.508271349118346,
+          "relative_magnitude_error": -0.15066832868842206,
+          "model_mean_local_magnitude_m_s": 2.3002439732987554,
+          "era5_mean_local_magnitude_m_s": 3.3578255731811226,
+          "model_east_pressure_gradient_pa_per_1000km": -0.6934787316333312,
+          "model_north_pressure_gradient_pa_per_1000km": 231.93654125546445,
+          "era5_east_pressure_gradient_pa_per_1000km": -29.228667373797606,
+          "era5_north_pressure_gradient_pa_per_1000km": -339.6698478520001
+        },
+        {
+          "latitude_deg": [
+            40,
+            50
+          ],
+          "model_u_m_s": -1.9274360508513737,
+          "model_v_m_s": -0.42093815135975404,
+          "era5_u_m_s": 3.4880106169014176,
+          "era5_v_m_s": 0.28136831353492714,
+          "model_vector_magnitude_m_s": 1.9728655953692604,
+          "era5_vector_magnitude_m_s": 3.4993408224233455,
+          "model_direction_deg_east_ccw": -167.68044575058008,
+          "era5_direction_deg_east_ccw": 4.611908182632975,
+          "relative_magnitude_error": -0.43621793489580085,
+          "model_mean_local_magnitude_m_s": 2.0195460844652127,
+          "era5_mean_local_magnitude_m_s": 3.980123826547694,
+          "model_east_pressure_gradient_pa_per_1000km": 1.4282864981683094,
+          "model_north_pressure_gradient_pa_per_1000km": 247.5725303658582,
+          "era5_east_pressure_gradient_pa_per_1000km": 34.90809379575973,
+          "era5_north_pressure_gradient_pa_per_1000km": -596.2773465010781
+        },
+        {
+          "latitude_deg": [
+            50,
+            60
+          ],
+          "model_u_m_s": -1.5533302515557854,
+          "model_v_m_s": -0.3042624656086986,
+          "era5_u_m_s": 1.7720551933583824,
+          "era5_v_m_s": -0.005974807707601877,
+          "model_vector_magnitude_m_s": 1.5828488615078333,
+          "era5_vector_magnitude_m_s": 1.772065265907426,
+          "model_direction_deg_east_ccw": -168.91736301264183,
+          "era5_direction_deg_east_ccw": -0.19318245227610767,
+          "relative_magnitude_error": -0.1067773337923309,
+          "model_mean_local_magnitude_m_s": 1.6522105118847692,
+          "era5_mean_local_magnitude_m_s": 3.5353163763988293,
+          "model_east_pressure_gradient_pa_per_1000km": -1.6797311229057834,
+          "model_north_pressure_gradient_pa_per_1000km": 229.15549219709783,
+          "era5_east_pressure_gradient_pa_per_1000km": -19.43462519938507,
+          "era5_north_pressure_gradient_pa_per_1000km": -284.7727365785231
+        },
+        {
+          "latitude_deg": [
+            60,
+            70
+          ],
+          "model_u_m_s": -0.7476973974322279,
+          "model_v_m_s": -0.2093346711378202,
+          "era5_u_m_s": 0.39138221381548904,
+          "era5_v_m_s": -0.9712972671880978,
+          "model_vector_magnitude_m_s": 0.7764485834022149,
+          "era5_vector_magnitude_m_s": 1.0471859522253821,
+          "model_direction_deg_east_ccw": -164.35921737139893,
+          "era5_direction_deg_east_ccw": -68.05313231578431,
+          "relative_magnitude_error": -0.2585380067864942,
+          "model_mean_local_magnitude_m_s": 0.9142688304391215,
+          "era5_mean_local_magnitude_m_s": 3.2131474814143273,
+          "model_east_pressure_gradient_pa_per_1000km": -13.083997050545682,
+          "model_north_pressure_gradient_pa_per_1000km": 121.26752242373227,
+          "era5_east_pressure_gradient_pa_per_1000km": -174.86849728814445,
+          "era5_north_pressure_gradient_pa_per_1000km": 137.842835517237
+        },
+        {
+          "latitude_deg": [
+            70,
+            80
+          ],
+          "model_u_m_s": 0.48010390384097706,
+          "model_v_m_s": 0.09938249778818511,
+          "era5_u_m_s": -0.16877304576627883,
+          "era5_v_m_s": -0.41538259476959066,
+          "model_vector_magnitude_m_s": 0.490282203786722,
+          "era5_vector_magnitude_m_s": 0.4483603918888737,
+          "model_direction_deg_east_ccw": 11.695166161956337,
+          "era5_direction_deg_east_ccw": -112.11227398129286,
+          "relative_magnitude_error": 0.09350025706159748,
+          "model_mean_local_magnitude_m_s": 0.6287256627531628,
+          "era5_mean_local_magnitude_m_s": 1.8772715849225847,
+          "model_east_pressure_gradient_pa_per_1000km": 4.609916951628346,
+          "model_north_pressure_gradient_pa_per_1000km": -83.80946111083155,
+          "era5_east_pressure_gradient_pa_per_1000km": -58.54589292373325,
+          "era5_north_pressure_gradient_pa_per_1000km": 101.7937528861748
+        },
+        {
+          "latitude_deg": [
+            80,
+            90
+          ],
+          "model_u_m_s": 0.4224435683057305,
+          "model_v_m_s": 0.06214435596620201,
+          "era5_u_m_s": -0.07035880834742582,
+          "era5_v_m_s": -0.009606603576253484,
+          "model_vector_magnitude_m_s": 0.4269900342880761,
+          "era5_vector_magnitude_m_s": 0.07101160992641332,
+          "model_direction_deg_east_ccw": 8.368581339459661,
+          "era5_direction_deg_east_ccw": -172.2250641803152,
+          "relative_magnitude_error": 5.012960904992154,
+          "model_mean_local_magnitude_m_s": 0.46258952144566035,
+          "era5_mean_local_magnitude_m_s": 1.9430225081601542,
+          "model_east_pressure_gradient_pa_per_1000km": 0.21965742219430162,
+          "model_north_pressure_gradient_pa_per_1000km": -74.94373933943062,
+          "era5_east_pressure_gradient_pa_per_1000km": 11.027974030673676,
+          "era5_north_pressure_gradient_pa_per_1000km": 49.72646770500663
+        }
+      ],
+      "bands_within_25pct": 5,
+      "bands_evaluated": 17,
+      "ocean_pressure_rmse_pa": 1098.6462597043044,
+      "max_drag_relative_residual": 6.560180028639024e-16
+    },
+    "April": {
+      "bands": [
+        {
+          "latitude_deg": [
+            -80,
+            -70
+          ],
+          "model_u_m_s": -1.9033130861057286,
+          "model_v_m_s": 0.3089153493219069,
+          "era5_u_m_s": -0.24737604523657825,
+          "era5_v_m_s": 1.560552567889962,
+          "model_vector_magnitude_m_s": 1.9282192294415041,
+          "era5_vector_magnitude_m_s": 1.5800377289498009,
+          "model_direction_deg_east_ccw": 170.78105450508596,
+          "era5_direction_deg_east_ccw": 99.0074783529818,
+          "relative_magnitude_error": 0.2203627762250513,
+          "model_mean_local_magnitude_m_s": 1.9341507110708496,
+          "era5_mean_local_magnitude_m_s": 2.304339865053747,
+          "model_east_pressure_gradient_pa_per_1000km": 0.05236479279020027,
+          "model_north_pressure_gradient_pa_per_1000km": -326.5314283322759,
+          "era5_east_pressure_gradient_pa_per_1000km": -279.45115148652,
+          "era5_north_pressure_gradient_pa_per_1000km": -324.91904446744616
+        },
+        {
+          "latitude_deg": [
+            -70,
+            -60
+          ],
+          "model_u_m_s": -1.5537918603907253,
+          "model_v_m_s": 0.2562634497445698,
+          "era5_u_m_s": 1.6275363416887205,
+          "era5_v_m_s": 0.4028191435896556,
+          "model_vector_magnitude_m_s": 1.574782556765047,
+          "era5_vector_magnitude_m_s": 1.6766448061410644,
+          "model_direction_deg_east_ccw": 170.63464290895897,
+          "era5_direction_deg_east_ccw": 13.90148010779054,
+          "relative_magnitude_error": -0.06075362474086665,
+          "model_mean_local_magnitude_m_s": 1.578813049062698,
+          "era5_mean_local_magnitude_m_s": 3.378432617926412,
+          "model_east_pressure_gradient_pa_per_1000km": 0.8477763229941965,
+          "model_north_pressure_gradient_pa_per_1000km": -252.64676048391638,
+          "era5_east_pressure_gradient_pa_per_1000km": -20.494768130052808,
+          "era5_north_pressure_gradient_pa_per_1000km": 228.5655852910228
+        },
+        {
+          "latitude_deg": [
+            -60,
+            -50
+          ],
+          "model_u_m_s": -1.420453625710558,
+          "model_v_m_s": 0.26125414922507545,
+          "era5_u_m_s": 6.603284961924444,
+          "era5_v_m_s": -1.0665725671539792,
+          "model_vector_magnitude_m_s": 1.444279139668502,
+          "era5_vector_magnitude_m_s": 6.688867567038753,
+          "model_direction_deg_east_ccw": 169.57845660900477,
+          "era5_direction_deg_east_ccw": -9.175256863518339,
+          "relative_magnitude_error": -0.7840771811979673,
+          "model_mean_local_magnitude_m_s": 1.4447022623036265,
+          "era5_mean_local_magnitude_m_s": 6.73923023285986,
+          "model_east_pressure_gradient_pa_per_1000km": 0.0013489654561739753,
+          "model_north_pressure_gradient_pa_per_1000km": -210.9177620318559,
+          "era5_east_pressure_gradient_pa_per_1000km": 2.0584277631313967,
+          "era5_north_pressure_gradient_pa_per_1000km": 1502.8184590185185
+        },
+        {
+          "latitude_deg": [
+            -50,
+            -40
+          ],
+          "model_u_m_s": -1.5668183502996054,
+          "model_v_m_s": 0.34009687708476927,
+          "era5_u_m_s": 5.238381241747576,
+          "era5_v_m_s": -0.6262890305630422,
+          "model_vector_magnitude_m_s": 1.6033045963379478,
+          "era5_vector_magnitude_m_s": 5.275687252263583,
+          "model_direction_deg_east_ccw": 167.7532384998586,
+          "era5_direction_deg_east_ccw": -6.817792273373351,
+          "relative_magnitude_error": -0.6960955948156262,
+          "model_mean_local_magnitude_m_s": 1.603422616470558,
+          "era5_mean_local_magnitude_m_s": 5.315908716054496,
+          "model_east_pressure_gradient_pa_per_1000km": 0.01735160964930805,
+          "model_north_pressure_gradient_pa_per_1000km": -201.81152029689375,
+          "era5_east_pressure_gradient_pa_per_1000km": 12.656584067946696,
+          "era5_north_pressure_gradient_pa_per_1000km": 1025.571860809598
+        },
+        {
+          "latitude_deg": [
+            -40,
+            -30
+          ],
+          "model_u_m_s": -1.8083902284153919,
+          "model_v_m_s": 0.48768990416407987,
+          "era5_u_m_s": 0.9850867173094237,
+          "era5_v_m_s": 0.39932264194142203,
+          "model_vector_magnitude_m_s": 1.872996706044045,
+          "era5_vector_magnitude_m_s": 1.0629461006968008,
+          "model_direction_deg_east_ccw": 164.90741980308698,
+          "era5_direction_deg_east_ccw": 22.066059360086463,
+          "relative_magnitude_error": 0.7620806029734015,
+          "model_mean_local_magnitude_m_s": 1.8733393034450905,
+          "era5_mean_local_magnitude_m_s": 1.8084861108507515,
+          "model_east_pressure_gradient_pa_per_1000km": 0.03149036354549693,
+          "model_north_pressure_gradient_pa_per_1000km": -195.46135476111203,
+          "era5_east_pressure_gradient_pa_per_1000km": 0.41927650723645166,
+          "era5_north_pressure_gradient_pa_per_1000km": 157.2590097496429
+        },
+        {
+          "latitude_deg": [
+            -30,
+            -20
+          ],
+          "model_u_m_s": -2.1817069407274534,
+          "model_v_m_s": 0.8242049004544301,
+          "era5_u_m_s": -3.17665722023931,
+          "era5_v_m_s": 1.4429445328792299,
+          "model_vector_magnitude_m_s": 2.332200440174781,
+          "era5_vector_magnitude_m_s": 3.4890170564020746,
+          "model_direction_deg_east_ccw": 159.30444583264804,
+          "era5_direction_deg_east_ccw": 155.5708540158494,
+          "relative_magnitude_error": -0.331559461454803,
+          "model_mean_local_magnitude_m_s": 2.3344109786806237,
+          "era5_mean_local_magnitude_m_s": 3.8333964245805348,
+          "model_east_pressure_gradient_pa_per_1000km": 0.03778740226775499,
+          "model_north_pressure_gradient_pa_per_1000km": -185.9142868769497,
+          "era5_east_pressure_gradient_pa_per_1000km": -25.01065378617133,
+          "era5_north_pressure_gradient_pa_per_1000km": -318.93357102503103
+        },
+        {
+          "latitude_deg": [
+            -20,
+            -10
+          ],
+          "model_u_m_s": -2.458136330653959,
+          "model_v_m_s": 1.6436643265972437,
+          "era5_u_m_s": -4.572544777836144,
+          "era5_v_m_s": 1.9897231722305921,
+          "model_vector_magnitude_m_s": 2.957036800347483,
+          "era5_vector_magnitude_m_s": 4.986698712317394,
+          "model_direction_deg_east_ccw": 146.23082608307666,
+          "era5_direction_deg_east_ccw": 156.48394072926763,
+          "relative_magnitude_error": -0.4070151475076177,
+          "model_mean_local_magnitude_m_s": 2.9712398323694296,
+          "era5_mean_local_magnitude_m_s": 5.249134961302597,
+          "model_east_pressure_gradient_pa_per_1000km": -0.12289840410932373,
+          "model_north_pressure_gradient_pa_per_1000km": -158.29449980154527,
+          "era5_east_pressure_gradient_pa_per_1000km": -13.285007324797455,
+          "era5_north_pressure_gradient_pa_per_1000km": -299.78476186271257
+        },
+        {
+          "latitude_deg": [
+            -10,
+            0
+          ],
+          "model_u_m_s": -1.1515862506664511,
+          "model_v_m_s": 1.8262703733542982,
+          "era5_u_m_s": -2.768300883147717,
+          "era5_v_m_s": 1.3172664670346237,
+          "model_vector_magnitude_m_s": 2.1590308866052985,
+          "era5_vector_magnitude_m_s": 3.065726785741076,
+          "model_direction_deg_east_ccw": 122.23418749507101,
+          "era5_direction_deg_east_ccw": 154.5530569793209,
+          "relative_magnitude_error": -0.2957523492807277,
+          "model_mean_local_magnitude_m_s": 2.194245428715534,
+          "era5_mean_local_magnitude_m_s": 3.6179046185482933,
+          "model_east_pressure_gradient_pa_per_1000km": -0.05007941396923465,
+          "model_north_pressure_gradient_pa_per_1000km": -74.65172050121274,
+          "era5_east_pressure_gradient_pa_per_1000km": -2.9300875720958106,
+          "era5_north_pressure_gradient_pa_per_1000km": -79.01633416487508
+        },
+        {
+          "latitude_deg": [
+            0,
+            10
+          ],
+          "model_u_m_s": -0.964375666368402,
+          "model_v_m_s": -1.5305325162290717,
+          "era5_u_m_s": -2.552086648316136,
+          "era5_v_m_s": -0.6042135357912577,
+          "model_vector_magnitude_m_s": 1.8090191290083124,
+          "era5_vector_magnitude_m_s": 2.6226361275149976,
+          "model_direction_deg_east_ccw": -122.2146842498114,
+          "era5_direction_deg_east_ccw": -166.68031650841488,
+          "relative_magnitude_error": -0.31022870079869,
+          "model_mean_local_magnitude_m_s": 1.858174504815286,
+          "era5_mean_local_magnitude_m_s": 3.713451315371917,
+          "model_east_pressure_gradient_pa_per_1000km": -0.006181576558637059,
+          "model_north_pressure_gradient_pa_per_1000km": 62.391154619668285,
+          "era5_east_pressure_gradient_pa_per_1000km": -2.4860484363290625,
+          "era5_north_pressure_gradient_pa_per_1000km": 58.31605765443598
+        },
+        {
+          "latitude_deg": [
+            10,
+            20
+          ],
+          "model_u_m_s": -2.4555504230836593,
+          "model_v_m_s": -1.6379198656489664,
+          "era5_u_m_s": -4.4352865382976185,
+          "era5_v_m_s": -1.8770552747221987,
+          "model_vector_magnitude_m_s": 2.9516960152756018,
+          "era5_vector_magnitude_m_s": 4.816129481353933,
+          "model_direction_deg_east_ccw": -146.29561860753256,
+          "era5_direction_deg_east_ccw": -157.0614583583969,
+          "relative_magnitude_error": -0.38712278673084866,
+          "model_mean_local_magnitude_m_s": 2.965182309056993,
+          "era5_mean_local_magnitude_m_s": 5.710500312341391,
+          "model_east_pressure_gradient_pa_per_1000km": 0.16933951012493156,
+          "model_north_pressure_gradient_pa_per_1000km": 157.70296960532187,
+          "era5_east_pressure_gradient_pa_per_1000km": -1.428829607013075,
+          "era5_north_pressure_gradient_pa_per_1000km": 308.03408412727237
+        },
+        {
+          "latitude_deg": [
+            20,
+            30
+          ],
+          "model_u_m_s": -2.2133284626810004,
+          "model_v_m_s": -0.8623000791916026,
+          "era5_u_m_s": -2.6788152052764618,
+          "era5_v_m_s": -1.046150318539778,
+          "model_vector_magnitude_m_s": 2.375370352237243,
+          "era5_vector_magnitude_m_s": 2.875844466065794,
+          "model_direction_deg_east_ccw": -158.7143969246739,
+          "era5_direction_deg_east_ccw": -158.66800038798715,
+          "relative_magnitude_error": -0.1740268361985543,
+          "model_mean_local_magnitude_m_s": 2.3770490327039915,
+          "era5_mean_local_magnitude_m_s": 3.7778167311544926,
+          "model_east_pressure_gradient_pa_per_1000km": 0.03162260164939648,
+          "model_north_pressure_gradient_pa_per_1000km": 184.23728581064287,
+          "era5_east_pressure_gradient_pa_per_1000km": 1.3184815776683831,
+          "era5_north_pressure_gradient_pa_per_1000km": 275.8082774340176
+        },
+        {
+          "latitude_deg": [
+            30,
+            40
+          ],
+          "model_u_m_s": -1.8444231433771157,
+          "model_v_m_s": -0.5134864566546544,
+          "era5_u_m_s": 1.2302357173270373,
+          "era5_v_m_s": -0.28090611167489105,
+          "model_vector_magnitude_m_s": 1.9145665496380304,
+          "era5_vector_magnitude_m_s": 1.2618986345041652,
+          "model_direction_deg_east_ccw": -164.4428246714271,
+          "era5_direction_deg_east_ccw": -12.862137714566781,
+          "relative_magnitude_error": 0.5172110479304199,
+          "model_mean_local_magnitude_m_s": 1.9150643306380268,
+          "era5_mean_local_magnitude_m_s": 2.0890448911987383,
+          "model_east_pressure_gradient_pa_per_1000km": -0.1418104076038502,
+          "model_north_pressure_gradient_pa_per_1000km": 195.46428954809912,
+          "era5_east_pressure_gradient_pa_per_1000km": -7.925197596214606,
+          "era5_north_pressure_gradient_pa_per_1000km": -188.75516935574845
+        },
+        {
+          "latitude_deg": [
+            40,
+            50
+          ],
+          "model_u_m_s": -1.6029918056115564,
+          "model_v_m_s": -0.352900474532583,
+          "era5_u_m_s": 2.385682580187998,
+          "era5_v_m_s": 0.3023029089452986,
+          "model_vector_magnitude_m_s": 1.6413779192444133,
+          "era5_vector_magnitude_m_s": 2.4047595352070554,
+          "model_direction_deg_east_ccw": -167.58432179182677,
+          "era5_direction_deg_east_ccw": 7.221773339256872,
+          "relative_magnitude_error": -0.3174461332978614,
+          "model_mean_local_magnitude_m_s": 1.6415101572952466,
+          "era5_mean_local_magnitude_m_s": 2.5877495440857317,
+          "model_east_pressure_gradient_pa_per_1000km": -0.2891813570052184,
+          "model_north_pressure_gradient_pa_per_1000km": 205.65876219499413,
+          "era5_east_pressure_gradient_pa_per_1000km": 48.732564051954874,
+          "era5_north_pressure_gradient_pa_per_1000km": -446.93675108018294
+        },
+        {
+          "latitude_deg": [
+            50,
+            60
+          ],
+          "model_u_m_s": -1.3629450376028756,
+          "model_v_m_s": -0.2627611649748723,
+          "era5_u_m_s": 0.9485343554116771,
+          "era5_v_m_s": -0.07791679637318825,
+          "model_vector_magnitude_m_s": 1.388042724610902,
+          "era5_vector_magnitude_m_s": 0.9517291897138107,
+          "model_direction_deg_east_ccw": -169.0878675524692,
+          "era5_direction_deg_east_ccw": -4.6959846540609815,
+          "relative_magnitude_error": 0.45844294744000935,
+          "model_mean_local_magnitude_m_s": 1.388720678888125,
+          "era5_mean_local_magnitude_m_s": 1.8055660385427998,
+          "model_east_pressure_gradient_pa_per_1000km": -1.597252133248852,
+          "model_north_pressure_gradient_pa_per_1000km": 201.1446312537618,
+          "era5_east_pressure_gradient_pa_per_1000km": 12.314019256266699,
+          "era5_north_pressure_gradient_pa_per_1000km": -146.38107083799594
+        },
+        {
+          "latitude_deg": [
+            60,
+            70
+          ],
+          "model_u_m_s": -0.9616904871193761,
+          "model_v_m_s": -0.2086003416237338,
+          "era5_u_m_s": -0.029035749569502167,
+          "era5_v_m_s": -1.0186154316362943,
+          "model_vector_magnitude_m_s": 0.9840542137206879,
+          "era5_vector_magnitude_m_s": 1.0190291812900438,
+          "model_direction_deg_east_ccw": -167.76155786906207,
+          "era5_direction_deg_east_ccw": -91.6327806204657,
+          "relative_magnitude_error": -0.03432185084737149,
+          "model_mean_local_magnitude_m_s": 0.9927096792094203,
+          "era5_mean_local_magnitude_m_s": 1.8485550795421422,
+          "model_east_pressure_gradient_pa_per_1000km": -7.798832859103092,
+          "model_north_pressure_gradient_pa_per_1000km": 155.26642502185985,
+          "era5_east_pressure_gradient_pa_per_1000km": -161.10049313642776,
+          "era5_north_pressure_gradient_pa_per_1000km": 163.48398131857678
+        },
+        {
+          "latitude_deg": [
+            70,
+            80
+          ],
+          "model_u_m_s": -0.1124344655643227,
+          "model_v_m_s": -0.015042575092748818,
+          "era5_u_m_s": -0.6391390504922759,
+          "era5_v_m_s": -0.517037009667864,
+          "model_vector_magnitude_m_s": 0.11343627335273251,
+          "era5_vector_magnitude_m_s": 0.8220863672573916,
+          "model_direction_deg_east_ccw": -172.37966617801956,
+          "era5_direction_deg_east_ccw": -141.02857610591167,
+          "relative_magnitude_error": -0.862014165578279,
+          "model_mean_local_magnitude_m_s": 0.28541218850936206,
+          "era5_mean_local_magnitude_m_s": 1.4729542463501932,
+          "model_east_pressure_gradient_pa_per_1000km": 0.3017659003524602,
+          "model_north_pressure_gradient_pa_per_1000km": 18.999252302738146,
+          "era5_east_pressure_gradient_pa_per_1000km": -34.24395503981284,
+          "era5_north_pressure_gradient_pa_per_1000km": 209.1254689390204
+        },
+        {
+          "latitude_deg": [
+            80,
+            90
+          ],
+          "model_u_m_s": 0.12385362150386749,
+          "model_v_m_s": 0.017303467228941317,
+          "era5_u_m_s": -0.11475222183829484,
+          "era5_v_m_s": -0.060279478280911555,
+          "model_vector_magnitude_m_s": 0.12505650537963353,
+          "era5_vector_magnitude_m_s": 0.12962132509214724,
+          "model_direction_deg_east_ccw": 7.953257915815122,
+          "era5_direction_deg_east_ccw": -152.28700082328479,
+          "relative_magnitude_error": -0.035216579596517805,
+          "model_mean_local_magnitude_m_s": 0.231248587071678,
+          "era5_mean_local_magnitude_m_s": 1.396544464527261,
+          "model_east_pressure_gradient_pa_per_1000km": -0.053803141889810877,
+          "model_north_pressure_gradient_pa_per_1000km": -21.976337356481228,
+          "era5_east_pressure_gradient_pa_per_1000km": 5.549484996835483,
+          "era5_north_pressure_gradient_pa_per_1000km": 50.222291811312466
+        }
+      ],
+      "bands_within_25pct": 5,
+      "bands_evaluated": 17,
+      "ocean_pressure_rmse_pa": 1135.4327012172707,
+      "max_drag_relative_residual": 8.414736633736363e-16
+    },
+    "July": {
+      "bands": [
+        {
+          "latitude_deg": [
+            -80,
+            -70
+          ],
+          "model_u_m_s": -2.118808223269494,
+          "model_v_m_s": 0.3670658724543234,
+          "era5_u_m_s": 0.13298128511752927,
+          "era5_v_m_s": 1.2353315006997534,
+          "model_vector_magnitude_m_s": 2.1503687222695285,
+          "era5_vector_magnitude_m_s": 1.2424684860440585,
+          "model_direction_deg_east_ccw": 170.1715349150159,
+          "era5_direction_deg_east_ccw": 83.85586923174824,
+          "relative_magnitude_error": 0.7307229490513416,
+          "model_mean_local_magnitude_m_s": 2.1691771742214137,
+          "era5_mean_local_magnitude_m_s": 2.280346675871993,
+          "model_east_pressure_gradient_pa_per_1000km": -3.0330143814474884,
+          "model_north_pressure_gradient_pa_per_1000km": -364.25964433915146,
+          "era5_east_pressure_gradient_pa_per_1000km": -260.0550146871629,
+          "era5_north_pressure_gradient_pa_per_1000km": -161.99601617813866
+        },
+        {
+          "latitude_deg": [
+            -70,
+            -60
+          ],
+          "model_u_m_s": -1.720094656300659,
+          "model_v_m_s": 0.28400976832312064,
+          "era5_u_m_s": 1.569911390770651,
+          "era5_v_m_s": 0.3212220987613566,
+          "model_vector_magnitude_m_s": 1.7433838289765782,
+          "era5_vector_magnitude_m_s": 1.602437334688658,
+          "model_direction_deg_east_ccw": 170.62431934449458,
+          "era5_direction_deg_east_ccw": 11.563769010696586,
+          "relative_magnitude_error": 0.0879575701569042,
+          "model_mean_local_magnitude_m_s": 1.758030697091172,
+          "era5_mean_local_magnitude_m_s": 3.342644503625462,
+          "model_east_pressure_gradient_pa_per_1000km": 1.4985338423724883,
+          "model_north_pressure_gradient_pa_per_1000km": -279.87240590042546,
+          "era5_east_pressure_gradient_pa_per_1000km": -20.61884037627983,
+          "era5_north_pressure_gradient_pa_per_1000km": 231.09306065152904
+        },
+        {
+          "latitude_deg": [
+            -60,
+            -50
+          ],
+          "model_u_m_s": -1.404815697483813,
+          "model_v_m_s": 0.258751086246325,
+          "era5_u_m_s": 5.844436698392,
+          "era5_v_m_s": -0.708033716240896,
+          "model_vector_magnitude_m_s": 1.4284464528047893,
+          "era5_vector_magnitude_m_s": 5.887168425044852,
+          "model_direction_deg_east_ccw": 169.56373774863286,
+          "era5_direction_deg_east_ccw": -6.907528144641093,
+          "relative_magnitude_error": -0.7573627337162676,
+          "model_mean_local_magnitude_m_s": 1.431850238076898,
+          "era5_mean_local_magnitude_m_s": 5.956013275713948,
+          "model_east_pressure_gradient_pa_per_1000km": -0.04420698082508094,
+          "model_north_pressure_gradient_pa_per_1000km": -208.82768168132964,
+          "era5_east_pressure_gradient_pa_per_1000km": 1.2894275052745474,
+          "era5_north_pressure_gradient_pa_per_1000km": 1288.894936381525
+        },
+        {
+          "latitude_deg": [
+            -50,
+            -40
+          ],
+          "model_u_m_s": -1.509521531640238,
+          "model_v_m_s": 0.3292854589783982,
+          "era5_u_m_s": 5.536393226604413,
+          "era5_v_m_s": -0.613585013972082,
+          "model_vector_magnitude_m_s": 1.545019148094969,
+          "era5_vector_magnitude_m_s": 5.570290524646119,
+          "model_direction_deg_east_ccw": 167.69432814245687,
+          "era5_direction_deg_east_ccw": -6.324143718718049,
+          "relative_magnitude_error": -0.7226322143775213,
+          "model_mean_local_magnitude_m_s": 1.55047705858608,
+          "era5_mean_local_magnitude_m_s": 5.623807645716199,
+          "model_east_pressure_gradient_pa_per_1000km": -0.2741278111538283,
+          "model_north_pressure_gradient_pa_per_1000km": -194.39924474084492,
+          "era5_east_pressure_gradient_pa_per_1000km": 7.532098752953293,
+          "era5_north_pressure_gradient_pa_per_1000km": 1085.9821769490982
+        },
+        {
+          "latitude_deg": [
+            -40,
+            -30
+          ],
+          "model_u_m_s": -1.8144303405678777,
+          "model_v_m_s": 0.49011555145365754,
+          "era5_u_m_s": 3.237166415469957,
+          "era5_v_m_s": -0.0964949568985848,
+          "model_vector_magnitude_m_s": 1.8794602189325496,
+          "era5_vector_magnitude_m_s": 3.2386042793390906,
+          "model_direction_deg_east_ccw": 164.88396883604526,
+          "era5_direction_deg_east_ccw": -1.7073935729852099,
+          "relative_magnitude_error": -0.4196696919958077,
+          "model_mean_local_magnitude_m_s": 1.8946712006325463,
+          "era5_mean_local_magnitude_m_s": 3.4086071070725943,
+          "model_east_pressure_gradient_pa_per_1000km": 0.15975412298280717,
+          "model_north_pressure_gradient_pa_per_1000km": -195.9051924668278,
+          "era5_east_pressure_gradient_pa_per_1000km": 2.240785386619692,
+          "era5_north_pressure_gradient_pa_per_1000km": 512.5478058480134
+        },
+        {
+          "latitude_deg": [
+            -30,
+            -20
+          ],
+          "model_u_m_s": -2.343398046798792,
+          "model_v_m_s": 0.8960559501301971,
+          "era5_u_m_s": -1.978126965924841,
+          "era5_v_m_s": 1.3713659042544712,
+          "model_vector_magnitude_m_s": 2.5088703975104263,
+          "era5_vector_magnitude_m_s": 2.406996206201975,
+          "model_direction_deg_east_ccw": 159.07441431866943,
+          "era5_direction_deg_east_ccw": 145.26779029770634,
+          "relative_magnitude_error": 0.04232420102946466,
+          "model_mean_local_magnitude_m_s": 2.5324572619098364,
+          "era5_mean_local_magnitude_m_s": 3.1056985301737345,
+          "model_east_pressure_gradient_pa_per_1000km": 0.13392814173613607,
+          "model_north_pressure_gradient_pa_per_1000km": -199.98129837662344,
+          "era5_east_pressure_gradient_pa_per_1000km": -27.890213824449717,
+          "era5_north_pressure_gradient_pa_per_1000km": -203.09491982040507
+        },
+        {
+          "latitude_deg": [
+            -20,
+            -10
+          ],
+          "model_u_m_s": -2.794390392026912,
+          "model_v_m_s": 1.9106284838042158,
+          "era5_u_m_s": -5.889687377140737,
+          "era5_v_m_s": 3.056845694465607,
+          "model_vector_magnitude_m_s": 3.385132030833704,
+          "era5_vector_magnitude_m_s": 6.635715711226925,
+          "model_direction_deg_east_ccw": 145.6381338753696,
+          "era5_direction_deg_east_ccw": 152.5699367813943,
+          "relative_magnitude_error": -0.4898618056969467,
+          "model_mean_local_magnitude_m_s": 3.4191063436397156,
+          "era5_mean_local_magnitude_m_s": 6.876229205874399,
+          "model_east_pressure_gradient_pa_per_1000km": 0.6059485702308279,
+          "model_north_pressure_gradient_pa_per_1000km": -182.29587308829355,
+          "era5_east_pressure_gradient_pa_per_1000km": -29.95341903639998,
+          "era5_north_pressure_gradient_pa_per_1000km": -429.64818142810185
+        },
+        {
+          "latitude_deg": [
+            -10,
+            0
+          ],
+          "model_u_m_s": -1.4080339508725153,
+          "model_v_m_s": 2.46198887037892,
+          "era5_u_m_s": -4.635933578102228,
+          "era5_v_m_s": 2.9740782821144234,
+          "model_vector_magnitude_m_s": 2.836185608291413,
+          "era5_vector_magnitude_m_s": 5.507905388504818,
+          "model_direction_deg_east_ccw": 119.76563404893436,
+          "era5_direction_deg_east_ccw": 147.31871716365907,
+          "relative_magnitude_error": -0.48507002059065374,
+          "model_mean_local_magnitude_m_s": 2.8994712389993813,
+          "era5_mean_local_magnitude_m_s": 5.929629571556923,
+          "model_east_pressure_gradient_pa_per_1000km": -0.3295571330403005,
+          "model_north_pressure_gradient_pa_per_1000km": -99.70793408677547,
+          "era5_east_pressure_gradient_pa_per_1000km": -9.134566438709209,
+          "era5_north_pressure_gradient_pa_per_1000km": -167.60897800817133
+        },
+        {
+          "latitude_deg": [
+            0,
+            10
+          ],
+          "model_u_m_s": -0.6208964851348803,
+          "model_v_m_s": -0.7036642592624532,
+          "era5_u_m_s": -0.653280748175644,
+          "era5_v_m_s": 2.3655443299746977,
+          "model_vector_magnitude_m_s": 0.9384326480980005,
+          "era5_vector_magnitude_m_s": 2.4540936642704514,
+          "model_direction_deg_east_ccw": -131.42440986081655,
+          "era5_direction_deg_east_ccw": 105.43829376501219,
+          "relative_magnitude_error": -0.6176052031913883,
+          "model_mean_local_magnitude_m_s": 1.3270458622163417,
+          "era5_mean_local_magnitude_m_s": 4.3834436329651725,
+          "model_east_pressure_gradient_pa_per_1000km": -0.6964755123499641,
+          "model_north_pressure_gradient_pa_per_1000km": 32.9452179716836,
+          "era5_east_pressure_gradient_pa_per_1000km": 3.553733796697995,
+          "era5_north_pressure_gradient_pa_per_1000km": -63.08811106192249
+        },
+        {
+          "latitude_deg": [
+            10,
+            20
+          ],
+          "model_u_m_s": -1.9033695398526487,
+          "model_v_m_s": -1.2201291749273293,
+          "era5_u_m_s": -2.3598588620314134,
+          "era5_v_m_s": -0.0581119478595511,
+          "model_vector_magnitude_m_s": 2.260869480697134,
+          "era5_vector_magnitude_m_s": 2.3605742621642363,
+          "model_direction_deg_east_ccw": -147.33865000182425,
+          "era5_direction_deg_east_ccw": -178.58936623981756,
+          "relative_magnitude_error": -0.04223751104347384,
+          "model_mean_local_magnitude_m_s": 2.2795818858398937,
+          "era5_mean_local_magnitude_m_s": 5.427493911614483,
+          "model_east_pressure_gradient_pa_per_1000km": 0.3139628081250815,
+          "model_north_pressure_gradient_pa_per_1000km": 119.58988901162832,
+          "era5_east_pressure_gradient_pa_per_1000km": 36.96466265129059,
+          "era5_north_pressure_gradient_pa_per_1000km": 124.9441853693096
+        },
+        {
+          "latitude_deg": [
+            20,
+            30
+          ],
+          "model_u_m_s": -1.6999507809581458,
+          "model_v_m_s": -0.6254830683976093,
+          "era5_u_m_s": -3.2997719426784218,
+          "era5_v_m_s": -0.5052604771392424,
+          "model_vector_magnitude_m_s": 1.8113701241138704,
+          "era5_vector_magnitude_m_s": 3.3382305228139506,
+          "model_direction_deg_east_ccw": -159.79931826911002,
+          "era5_direction_deg_east_ccw": -171.29449596495306,
+          "relative_magnitude_error": -0.4573861476208114,
+          "model_mean_local_magnitude_m_s": 1.8382704887997647,
+          "era5_mean_local_magnitude_m_s": 4.747376058945047,
+          "model_east_pressure_gradient_pa_per_1000km": 1.3662480573455442,
+          "model_north_pressure_gradient_pa_per_1000km": 139.96293461553398,
+          "era5_east_pressure_gradient_pa_per_1000km": 29.294962350539155,
+          "era5_north_pressure_gradient_pa_per_1000km": 293.4211272223769
+        },
+        {
+          "latitude_deg": [
+            30,
+            40
+          ],
+          "model_u_m_s": -1.347364742692679,
+          "model_v_m_s": -0.3563991476791141,
+          "era5_u_m_s": -0.0356575193613336,
+          "era5_v_m_s": -0.18136178466612282,
+          "model_vector_magnitude_m_s": 1.3937044530020373,
+          "era5_vector_magnitude_m_s": 0.18483385951790593,
+          "model_direction_deg_east_ccw": -165.18370285209357,
+          "era5_direction_deg_east_ccw": -101.12304267389808,
+          "relative_magnitude_error": 6.5403092086978845,
+          "model_mean_local_magnitude_m_s": 1.4495168211917147,
+          "era5_mean_local_magnitude_m_s": 2.7838579719959555,
+          "model_east_pressure_gradient_pa_per_1000km": 0.9155046495465793,
+          "model_north_pressure_gradient_pa_per_1000km": 141.75526936516718,
+          "era5_east_pressure_gradient_pa_per_1000km": 1.9649945492243646,
+          "era5_north_pressure_gradient_pa_per_1000km": -17.472415862425876
+        },
+        {
+          "latitude_deg": [
+            40,
+            50
+          ],
+          "model_u_m_s": -0.9838971125754601,
+          "model_v_m_s": -0.21687062900675894,
+          "era5_u_m_s": 1.7689436452772103,
+          "era5_v_m_s": 0.4577844597285566,
+          "model_vector_magnitude_m_s": 1.007514961606087,
+          "era5_vector_magnitude_m_s": 1.827218714805535,
+          "model_direction_deg_east_ccw": -167.56962868377173,
+          "era5_direction_deg_east_ccw": 14.509244851912591,
+          "relative_magnitude_error": -0.4486073542031811,
+          "model_mean_local_magnitude_m_s": 1.1027216824043333,
+          "era5_mean_local_magnitude_m_s": 2.5249063709872837,
+          "model_east_pressure_gradient_pa_per_1000km": -0.999689312055697,
+          "model_north_pressure_gradient_pa_per_1000km": 125.65057274014531,
+          "era5_east_pressure_gradient_pa_per_1000km": 63.86024440599737,
+          "era5_north_pressure_gradient_pa_per_1000km": -346.1614092496516
+        },
+        {
+          "latitude_deg": [
+            50,
+            60
+          ],
+          "model_u_m_s": -0.6806228055249218,
+          "model_v_m_s": -0.11579469581729727,
+          "era5_u_m_s": 1.4783231673028416,
+          "era5_v_m_s": 0.6784682261172165,
+          "model_vector_magnitude_m_s": 0.6904026469966899,
+          "era5_vector_magnitude_m_s": 1.6265787779369765,
+          "model_direction_deg_east_ccw": -170.3446879562254,
+          "era5_direction_deg_east_ccw": 24.65249437407345,
+          "relative_magnitude_error": -0.5755492101819122,
+          "model_mean_local_magnitude_m_s": 0.8241496221391191,
+          "era5_mean_local_magnitude_m_s": 1.8290684164010502,
+          "model_east_pressure_gradient_pa_per_1000km": 0.9327785784229107,
+          "model_north_pressure_gradient_pa_per_1000km": 100.1477388631311,
+          "era5_east_pressure_gradient_pa_per_1000km": 99.54749896899946,
+          "era5_north_pressure_gradient_pa_per_1000km": -333.9295219011881
+        },
+        {
+          "latitude_deg": [
+            60,
+            70
+          ],
+          "model_u_m_s": -0.7012631559480206,
+          "model_v_m_s": -0.05503851031898555,
+          "era5_u_m_s": 0.01986294403349705,
+          "era5_v_m_s": -0.23265720022905792,
+          "model_vector_magnitude_m_s": 0.7034196837651836,
+          "era5_vector_magnitude_m_s": 0.23350355321515298,
+          "model_direction_deg_east_ccw": -175.51235059492413,
+          "era5_direction_deg_east_ccw": -85.12024616404602,
+          "relative_magnitude_error": 2.012458157829591,
+          "model_mean_local_magnitude_m_s": 0.7688613289003967,
+          "era5_mean_local_magnitude_m_s": 0.8442263605317154,
+          "model_east_pressure_gradient_pa_per_1000km": 9.027084459867165,
+          "model_north_pressure_gradient_pa_per_1000km": 111.57774169061464,
+          "era5_east_pressure_gradient_pa_per_1000km": -11.973923552536816,
+          "era5_north_pressure_gradient_pa_per_1000km": 29.185856224414263
+        },
+        {
+          "latitude_deg": [
+            70,
+            80
+          ],
+          "model_u_m_s": -0.9066097994611919,
+          "model_v_m_s": -0.1662366697841649,
+          "era5_u_m_s": -0.10645618158597715,
+          "era5_v_m_s": -0.2662592014079717,
+          "model_vector_magnitude_m_s": 0.9217244484443233,
+          "era5_vector_magnitude_m_s": 0.2867522989136746,
+          "model_direction_deg_east_ccw": -169.6096213747849,
+          "era5_direction_deg_east_ccw": -111.79259755735166,
+          "relative_magnitude_error": 2.214357659681062,
+          "model_mean_local_magnitude_m_s": 0.9512910350702004,
+          "era5_mean_local_magnitude_m_s": 0.8233041321179556,
+          "model_east_pressure_gradient_pa_per_1000km": -4.6706300845507025,
+          "model_north_pressure_gradient_pa_per_1000km": 157.10288178275607,
+          "era5_east_pressure_gradient_pa_per_1000km": -15.181262349881623,
+          "era5_north_pressure_gradient_pa_per_1000km": 33.43663640034933
+        },
+        {
+          "latitude_deg": [
+            80,
+            90
+          ],
+          "model_u_m_s": -0.46963480025873267,
+          "model_v_m_s": -0.06908333117556399,
+          "era5_u_m_s": 0.4598069765462606,
+          "era5_v_m_s": 0.07674610897018232,
+          "model_vector_magnitude_m_s": 0.474688689838269,
+          "era5_vector_magnitude_m_s": 0.46616780339559766,
+          "model_direction_deg_east_ccw": -171.63179837667195,
+          "era5_direction_deg_east_ccw": 9.47585368058089,
+          "relative_magnitude_error": 0.018278582048362413,
+          "model_mean_local_magnitude_m_s": 0.48384860227402426,
+          "era5_mean_local_magnitude_m_s": 0.6712571368596676,
+          "model_east_pressure_gradient_pa_per_1000km": -0.2843422258100188,
+          "model_north_pressure_gradient_pa_per_1000km": 83.27414505089762,
+          "era5_east_pressure_gradient_pa_per_1000km": -7.04236686695307,
+          "era5_north_pressure_gradient_pa_per_1000km": -139.78787718675304
+        }
+      ],
+      "bands_within_25pct": 4,
+      "bands_evaluated": 17,
+      "ocean_pressure_rmse_pa": 1197.5939398427186,
+      "max_drag_relative_residual": 7.20437683636121e-16
+    },
+    "October": {
+      "bands": [
+        {
+          "latitude_deg": [
+            -80,
+            -70
+          ],
+          "model_u_m_s": -1.9033130861057286,
+          "model_v_m_s": 0.3089153493219069,
+          "era5_u_m_s": -0.3088755486126463,
+          "era5_v_m_s": 1.1290341605999925,
+          "model_vector_magnitude_m_s": 1.9282192294415041,
+          "era5_vector_magnitude_m_s": 1.1705222083892697,
+          "model_direction_deg_east_ccw": 170.78105450508596,
+          "era5_direction_deg_east_ccw": 105.30031886892074,
+          "relative_magnitude_error": 0.6473153739602131,
+          "model_mean_local_magnitude_m_s": 1.9341507110708496,
+          "era5_mean_local_magnitude_m_s": 2.1429282740341424,
+          "model_east_pressure_gradient_pa_per_1000km": 0.05236479279020027,
+          "model_north_pressure_gradient_pa_per_1000km": -326.5314283322759,
+          "era5_east_pressure_gradient_pa_per_1000km": -190.73326735060127,
+          "era5_north_pressure_gradient_pa_per_1000km": -260.0382791378396
+        },
+        {
+          "latitude_deg": [
+            -70,
+            -60
+          ],
+          "model_u_m_s": -1.5537918603907253,
+          "model_v_m_s": 0.2562634497445698,
+          "era5_u_m_s": 1.9502895219352245,
+          "era5_v_m_s": 0.05759112497625577,
+          "model_vector_magnitude_m_s": 1.574782556765047,
+          "era5_vector_magnitude_m_s": 1.951139655956579,
+          "model_direction_deg_east_ccw": 170.63464290895897,
+          "era5_direction_deg_east_ccw": 1.6914256830557024,
+          "relative_magnitude_error": -0.1928909076511064,
+          "model_mean_local_magnitude_m_s": 1.578813049062698,
+          "era5_mean_local_magnitude_m_s": 3.2927908491434352,
+          "model_east_pressure_gradient_pa_per_1000km": 0.8477763229941965,
+          "model_north_pressure_gradient_pa_per_1000km": -252.64676048391638,
+          "era5_east_pressure_gradient_pa_per_1000km": -7.8586390170802245,
+          "era5_north_pressure_gradient_pa_per_1000km": 383.73459350221066
+        },
+        {
+          "latitude_deg": [
+            -60,
+            -50
+          ],
+          "model_u_m_s": -1.420453625710558,
+          "model_v_m_s": 0.26125414922507545,
+          "era5_u_m_s": 6.639582095074294,
+          "era5_v_m_s": -1.0734899592635456,
+          "model_vector_magnitude_m_s": 1.444279139668502,
+          "era5_vector_magnitude_m_s": 6.725803378769766,
+          "model_direction_deg_east_ccw": 169.57845660900477,
+          "era5_direction_deg_east_ccw": -9.184126047924169,
+          "relative_magnitude_error": -0.7852629554667894,
+          "model_mean_local_magnitude_m_s": 1.4447022623036265,
+          "era5_mean_local_magnitude_m_s": 6.752399023626678,
+          "model_east_pressure_gradient_pa_per_1000km": 0.0013489654561739753,
+          "model_north_pressure_gradient_pa_per_1000km": -210.9177620318559,
+          "era5_east_pressure_gradient_pa_per_1000km": 3.0485748530414574,
+          "era5_north_pressure_gradient_pa_per_1000km": 1503.6057704696261
+        },
+        {
+          "latitude_deg": [
+            -50,
+            -40
+          ],
+          "model_u_m_s": -1.5668183502996054,
+          "model_v_m_s": 0.34009687708476927,
+          "era5_u_m_s": 5.6335273152328735,
+          "era5_v_m_s": -0.828933838169049,
+          "model_vector_magnitude_m_s": 1.6033045963379478,
+          "era5_vector_magnitude_m_s": 5.694186624930428,
+          "model_direction_deg_east_ccw": 167.7532384998586,
+          "era5_direction_deg_east_ccw": -8.37060422502729,
+          "relative_magnitude_error": -0.718431322690001,
+          "model_mean_local_magnitude_m_s": 1.603422616470558,
+          "era5_mean_local_magnitude_m_s": 5.722616322262818,
+          "model_east_pressure_gradient_pa_per_1000km": 0.01735160964930805,
+          "model_north_pressure_gradient_pa_per_1000km": -201.81152029689375,
+          "era5_east_pressure_gradient_pa_per_1000km": 17.90818389155295,
+          "era5_north_pressure_gradient_pa_per_1000km": 1119.5330901171938
+        },
+        {
+          "latitude_deg": [
+            -40,
+            -30
+          ],
+          "model_u_m_s": -1.8083902284153919,
+          "model_v_m_s": 0.48768990416407987,
+          "era5_u_m_s": 1.9130808033315125,
+          "era5_v_m_s": 0.09278891177710677,
+          "model_vector_magnitude_m_s": 1.872996706044045,
+          "era5_vector_magnitude_m_s": 1.9153297215425664,
+          "model_direction_deg_east_ccw": 164.90741980308698,
+          "era5_direction_deg_east_ccw": 2.7768037717646945,
+          "relative_magnitude_error": -0.02210220779345884,
+          "model_mean_local_magnitude_m_s": 1.8733393034450905,
+          "era5_mean_local_magnitude_m_s": 2.4212414888690446,
+          "model_east_pressure_gradient_pa_per_1000km": 0.03149036354549693,
+          "model_north_pressure_gradient_pa_per_1000km": -195.46135476111203,
+          "era5_east_pressure_gradient_pa_per_1000km": 9.310372667390153,
+          "era5_north_pressure_gradient_pa_per_1000km": 314.48771226614315
+        },
+        {
+          "latitude_deg": [
+            -30,
+            -20
+          ],
+          "model_u_m_s": -2.1817069407274534,
+          "model_v_m_s": 0.8242049004544301,
+          "era5_u_m_s": -2.895228140664062,
+          "era5_v_m_s": 1.3345996829744253,
+          "model_vector_magnitude_m_s": 2.332200440174781,
+          "era5_vector_magnitude_m_s": 3.1880248274266183,
+          "model_direction_deg_east_ccw": 159.30444583264804,
+          "era5_direction_deg_east_ccw": 155.25193850886768,
+          "relative_magnitude_error": -0.2684497246976151,
+          "model_mean_local_magnitude_m_s": 2.3344109786806237,
+          "era5_mean_local_magnitude_m_s": 3.780596356110512,
+          "model_east_pressure_gradient_pa_per_1000km": 0.03778740226775499,
+          "model_north_pressure_gradient_pa_per_1000km": -185.9142868769497,
+          "era5_east_pressure_gradient_pa_per_1000km": -17.43664547323239,
+          "era5_north_pressure_gradient_pa_per_1000km": -290.585960667691
+        },
+        {
+          "latitude_deg": [
+            -20,
+            -10
+          ],
+          "model_u_m_s": -2.458136330653959,
+          "model_v_m_s": 1.6436643265972437,
+          "era5_u_m_s": -5.304866652207221,
+          "era5_v_m_s": 2.3852759169018873,
+          "model_vector_magnitude_m_s": 2.957036800347483,
+          "era5_vector_magnitude_m_s": 5.816455226119461,
+          "model_direction_deg_east_ccw": 146.23082608307666,
+          "era5_direction_deg_east_ccw": 155.78944884423598,
+          "relative_magnitude_error": -0.4916084306694962,
+          "model_mean_local_magnitude_m_s": 2.9712398323694296,
+          "era5_mean_local_magnitude_m_s": 6.224078136411139,
+          "model_east_pressure_gradient_pa_per_1000km": -0.12289840410932373,
+          "model_north_pressure_gradient_pa_per_1000km": -158.29449980154527,
+          "era5_east_pressure_gradient_pa_per_1000km": -17.113512535634584,
+          "era5_north_pressure_gradient_pa_per_1000km": -362.7302738255279
+        },
+        {
+          "latitude_deg": [
+            -10,
+            0
+          ],
+          "model_u_m_s": -1.1515862506664511,
+          "model_v_m_s": 1.8262703733542982,
+          "era5_u_m_s": -3.764822727070144,
+          "era5_v_m_s": 2.1920330094496996,
+          "model_vector_magnitude_m_s": 2.1590308866052985,
+          "era5_vector_magnitude_m_s": 4.356477806758687,
+          "model_direction_deg_east_ccw": 122.23418749507101,
+          "era5_direction_deg_east_ccw": 149.79029435091107,
+          "relative_magnitude_error": -0.5044090702687032,
+          "model_mean_local_magnitude_m_s": 2.194245428715534,
+          "era5_mean_local_magnitude_m_s": 4.897329897852453,
+          "model_east_pressure_gradient_pa_per_1000km": -0.05007941396923465,
+          "model_north_pressure_gradient_pa_per_1000km": -74.65172050121274,
+          "era5_east_pressure_gradient_pa_per_1000km": -2.0947197094068364,
+          "era5_north_pressure_gradient_pa_per_1000km": -127.98079157906223
+        },
+        {
+          "latitude_deg": [
+            0,
+            10
+          ],
+          "model_u_m_s": -0.964375666368402,
+          "model_v_m_s": -1.5305325162290717,
+          "era5_u_m_s": -1.0033399636533105,
+          "era5_v_m_s": 1.7049297371998304,
+          "model_vector_magnitude_m_s": 1.8090191290083124,
+          "era5_vector_magnitude_m_s": 1.9782508666627974,
+          "model_direction_deg_east_ccw": -122.2146842498114,
+          "era5_direction_deg_east_ccw": 120.47653206203842,
+          "relative_magnitude_error": -0.08554614609620759,
+          "model_mean_local_magnitude_m_s": 1.858174504815286,
+          "era5_mean_local_magnitude_m_s": 3.388829116370692,
+          "model_east_pressure_gradient_pa_per_1000km": -0.006181576558637059,
+          "model_north_pressure_gradient_pa_per_1000km": 62.391154619668285,
+          "era5_east_pressure_gradient_pa_per_1000km": 3.977293812707324,
+          "era5_north_pressure_gradient_pa_per_1000km": -36.346361809461335
+        },
+        {
+          "latitude_deg": [
+            10,
+            20
+          ],
+          "model_u_m_s": -2.4555504230836593,
+          "model_v_m_s": -1.6379198656489664,
+          "era5_u_m_s": -3.4673322712393864,
+          "era5_v_m_s": -1.1586407417096745,
+          "model_vector_magnitude_m_s": 2.9516960152756018,
+          "era5_vector_magnitude_m_s": 3.655795597066065,
+          "model_direction_deg_east_ccw": -146.29561860753256,
+          "era5_direction_deg_east_ccw": -161.5224784373694,
+          "relative_magnitude_error": -0.19259818091458225,
+          "model_mean_local_magnitude_m_s": 2.965182309056993,
+          "era5_mean_local_magnitude_m_s": 4.126227856637357,
+          "model_east_pressure_gradient_pa_per_1000km": 0.16933951012493156,
+          "model_north_pressure_gradient_pa_per_1000km": 157.70296960532187,
+          "era5_east_pressure_gradient_pa_per_1000km": 0.6143316696518863,
+          "era5_north_pressure_gradient_pa_per_1000km": 228.1403010929638
+        },
+        {
+          "latitude_deg": [
+            20,
+            30
+          ],
+          "model_u_m_s": -2.2133284626810004,
+          "model_v_m_s": -0.8623000791916026,
+          "era5_u_m_s": -3.5047175369846144,
+          "era5_v_m_s": -1.3076339689822616,
+          "model_vector_magnitude_m_s": 2.375370352237243,
+          "era5_vector_magnitude_m_s": 3.740715387580804,
+          "model_direction_deg_east_ccw": -158.7143969246739,
+          "era5_direction_deg_east_ccw": -159.5391126431252,
+          "relative_magnitude_error": -0.36499570105667867,
+          "model_mean_local_magnitude_m_s": 2.3770490327039915,
+          "era5_mean_local_magnitude_m_s": 4.283054110934914,
+          "model_east_pressure_gradient_pa_per_1000km": 0.03162260164939648,
+          "model_north_pressure_gradient_pa_per_1000km": 184.23728581064287,
+          "era5_east_pressure_gradient_pa_per_1000km": -14.468241120933806,
+          "era5_north_pressure_gradient_pa_per_1000km": 351.7254901720888
+        },
+        {
+          "latitude_deg": [
+            30,
+            40
+          ],
+          "model_u_m_s": -1.8444231433771157,
+          "model_v_m_s": -0.5134864566546544,
+          "era5_u_m_s": 0.05903686108714249,
+          "era5_v_m_s": -0.7293437672801315,
+          "model_vector_magnitude_m_s": 1.9145665496380304,
+          "era5_vector_magnitude_m_s": 0.7317292407970295,
+          "model_direction_deg_east_ccw": -164.4428246714271,
+          "era5_direction_deg_east_ccw": -85.37227247267592,
+          "relative_magnitude_error": 1.616495887949764,
+          "model_mean_local_magnitude_m_s": 1.9150643306380268,
+          "era5_mean_local_magnitude_m_s": 1.6960415616900755,
+          "model_east_pressure_gradient_pa_per_1000km": -0.1418104076038502,
+          "model_north_pressure_gradient_pa_per_1000km": 195.46428954809912,
+          "era5_east_pressure_gradient_pa_per_1000km": -32.811044401908276,
+          "era5_north_pressure_gradient_pa_per_1000km": 7.046600404244156
+        },
+        {
+          "latitude_deg": [
+            40,
+            50
+          ],
+          "model_u_m_s": -1.6029918056115564,
+          "model_v_m_s": -0.352900474532583,
+          "era5_u_m_s": 2.701590920431045,
+          "era5_v_m_s": 0.05156184216084072,
+          "model_vector_magnitude_m_s": 1.6413779192444133,
+          "era5_vector_magnitude_m_s": 2.702082923398629,
+          "model_direction_deg_east_ccw": -167.58432179182677,
+          "era5_direction_deg_east_ccw": 1.0933991828586125,
+          "relative_magnitude_error": -0.3925508706520675,
+          "model_mean_local_magnitude_m_s": 1.6415101572952466,
+          "era5_mean_local_magnitude_m_s": 2.9513575321060657,
+          "model_east_pressure_gradient_pa_per_1000km": -0.2891813570052184,
+          "model_north_pressure_gradient_pa_per_1000km": 205.65876219499413,
+          "era5_east_pressure_gradient_pa_per_1000km": 14.139560509245552,
+          "era5_north_pressure_gradient_pa_per_1000km": -484.495416132044
+        },
+        {
+          "latitude_deg": [
+            50,
+            60
+          ],
+          "model_u_m_s": -1.3629450376028756,
+          "model_v_m_s": -0.2627611649748723,
+          "era5_u_m_s": 2.5523940799845835,
+          "era5_v_m_s": 0.20042719061537814,
+          "model_vector_magnitude_m_s": 1.388042724610902,
+          "era5_vector_magnitude_m_s": 2.5602512763942373,
+          "model_direction_deg_east_ccw": -169.0878675524692,
+          "era5_direction_deg_east_ccw": 4.489947569692085,
+          "relative_magnitude_error": -0.4578490254418427,
+          "model_mean_local_magnitude_m_s": 1.388720678888125,
+          "era5_mean_local_magnitude_m_s": 2.9732810121498896,
+          "model_east_pressure_gradient_pa_per_1000km": -1.597252133248852,
+          "model_north_pressure_gradient_pa_per_1000km": 201.1446312537618,
+          "era5_east_pressure_gradient_pa_per_1000km": 8.844376622076465,
+          "era5_north_pressure_gradient_pa_per_1000km": -505.16934739233926
+        },
+        {
+          "latitude_deg": [
+            60,
+            70
+          ],
+          "model_u_m_s": -0.9616904871193761,
+          "model_v_m_s": -0.2086003416237338,
+          "era5_u_m_s": 0.1567658572730504,
+          "era5_v_m_s": -0.8479297626981617,
+          "model_vector_magnitude_m_s": 0.9840542137206879,
+          "era5_vector_magnitude_m_s": 0.8622994934916263,
+          "model_direction_deg_east_ccw": -167.76155786906207,
+          "era5_direction_deg_east_ccw": -79.52539058319614,
+          "relative_magnitude_error": 0.1411977174381165,
+          "model_mean_local_magnitude_m_s": 0.9927096792094203,
+          "era5_mean_local_magnitude_m_s": 2.0787937605121836,
+          "model_east_pressure_gradient_pa_per_1000km": -7.798832859103092,
+          "model_north_pressure_gradient_pa_per_1000km": 155.26642502185985,
+          "era5_east_pressure_gradient_pa_per_1000km": -107.4199909087611,
+          "era5_north_pressure_gradient_pa_per_1000km": 91.65183046725929
+        },
+        {
+          "latitude_deg": [
+            70,
+            80
+          ],
+          "model_u_m_s": -0.1124344655643227,
+          "model_v_m_s": -0.015042575092748818,
+          "era5_u_m_s": -0.4087992766097915,
+          "era5_v_m_s": -0.5474436316251774,
+          "model_vector_magnitude_m_s": 0.11343627335273251,
+          "era5_vector_magnitude_m_s": 0.6832359609707701,
+          "model_direction_deg_east_ccw": -172.37966617801956,
+          "era5_direction_deg_east_ccw": -126.75025046982968,
+          "relative_magnitude_error": -0.8339720391889831,
+          "model_mean_local_magnitude_m_s": 0.28541218850936206,
+          "era5_mean_local_magnitude_m_s": 1.3249834390813262,
+          "model_east_pressure_gradient_pa_per_1000km": 0.3017659003524602,
+          "model_north_pressure_gradient_pa_per_1000km": 18.999252302738146,
+          "era5_east_pressure_gradient_pa_per_1000km": -52.059028229676926,
+          "era5_north_pressure_gradient_pa_per_1000km": 152.0479565074161
+        },
+        {
+          "latitude_deg": [
+            80,
+            90
+          ],
+          "model_u_m_s": 0.12385362150386749,
+          "model_v_m_s": 0.017303467228941317,
+          "era5_u_m_s": 0.031749218973723944,
+          "era5_v_m_s": -0.041092351013012396,
+          "model_vector_magnitude_m_s": 0.12505650537963353,
+          "era5_vector_magnitude_m_s": 0.05192874172573502,
+          "model_direction_deg_east_ccw": 7.953257915815122,
+          "era5_direction_deg_east_ccw": -52.30921806275588,
+          "relative_magnitude_error": 1.408232921185102,
+          "model_mean_local_magnitude_m_s": 0.231248587071678,
+          "era5_mean_local_magnitude_m_s": 1.066747839403355,
+          "model_east_pressure_gradient_pa_per_1000km": -0.053803141889810877,
+          "model_north_pressure_gradient_pa_per_1000km": -21.976337356481228,
+          "era5_east_pressure_gradient_pa_per_1000km": 4.02022015399075,
+          "era5_north_pressure_gradient_pa_per_1000km": -2.652892471068008
+        }
+      ],
+      "bands_within_25pct": 5,
+      "bands_evaluated": 17,
+      "ocean_pressure_rmse_pa": 1227.1968386658714,
+      "max_drag_relative_residual": 8.414736633736363e-16
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "scope": "1-degree all-ocean historical pressure belts; not revised G1",
+  "seasons": {
+    "January": {
+      "maximum_relative_residual_three_iterations": 0.010737194065411827,
+      "maximum_relative_residual_bisection": 5.541714945318504e-16,
+      "maximum_speed_difference_m_s": 0.06887701004601872
+    },
+    "April": {
+      "maximum_relative_residual_three_iterations": 0.006513509889196303,
+      "maximum_relative_residual_bisection": 3.73699951783425e-16,
+      "maximum_speed_difference_m_s": 0.02301024852562953
+    },
+    "July": {
+      "maximum_relative_residual_three_iterations": 0.010737194065411827,
+      "maximum_relative_residual_bisection": 5.541714945318504e-16,
+      "maximum_speed_difference_m_s": 0.06887701004601872
+    },
+    "October": {
+      "maximum_relative_residual_three_iterations": 0.006513509889196303,
+      "maximum_relative_residual_bisection": 3.73699951783425e-16,
+      "maximum_speed_difference_m_s": 0.02301024852562953
+    }
+  }
+}
