@@ -18,9 +18,9 @@ fn gaussian(x: f64, center: f64, width: f64) -> f64 {
 
 fn pressure_belt(lat_deg: f64, itcz_deg: f64) -> f64 {
     let pair = |center, width| gaussian(lat_deg, center, width) + gaussian(lat_deg, -center, width);
-    101_300.0 - 250.0 * gaussian(lat_deg, itcz_deg, 14.0) + 520.0 * pair(30.0, 11.0)
-        - 350.0 * pair(60.0, 11.0)
-        + 100.0 * pair(88.0, 8.0)
+    101_300.0 - 375.0 * gaussian(lat_deg, itcz_deg, 14.0) + 780.0 * pair(30.0, 11.0)
+        - 525.0 * pair(60.0, 11.0)
+        + 150.0 * pair(88.0, 8.0)
 }
 
 fn smooth_field(
@@ -230,8 +230,7 @@ pub fn compute_seasonal_winds_rs<'py>(
                 *north_out = north;
                 let abs_lat = lat[r].abs();
                 let storm = gaussian(abs_lat, 52.0, 14.0);
-                let polar_eddy = 2.5 * gaussian(abs_lat, 82.0, 9.0);
-                let eddy = 2.0 + 4.0 * storm + polar_eddy;
+                let eddy = 1.5 + 3.5 * storm;
                 *ueff_out = east.hypot(north).hypot(eddy).max(1.0);
                 residual
             })
@@ -274,5 +273,9 @@ mod tests {
         let (speed, residual) = solve_speed(0.01, 1.0e-4, drag_coefficient(2.0e-4));
         assert!(speed > 0.0);
         assert!(residual < 1.0e-12);
+        let (equatorial_speed, equatorial_residual) =
+            solve_speed(0.01, 0.0, drag_coefficient(2.0e-4));
+        assert!(equatorial_speed > 0.0);
+        assert!(equatorial_residual < 1.0e-12);
     }
 }

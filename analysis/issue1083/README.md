@@ -33,13 +33,13 @@ The recorded run is in [`wind-readiness.json`](wind-readiness.json):
 
 | Check | Result | G1 target | Reading |
 |---|---:|---:|---|
-| Four-season density-4 runtime | 0.0365 s median (0.0335–0.0367 s) | < 0.04 s | Pass in this run; little headroom remains |
-| Tropical eastward wind, each hemisphere | −4.16 m/s | Easterly direction | Pass |
-| Mid-latitude eastward wind, each hemisphere | +2.58 m/s | Westerly direction | Pass |
-| Ocean effective scalar speed | mean 5.08, median 5.04 m/s; p10–p90 3.78–6.25 | 4–12 m/s | Central distribution in range; full grid-cell range is 2.01–19.58 |
-| Lowland mid-latitude speed | mean 3.11, median 2.73 m/s; p10–p90 1.67–4.12 | 2.5–5.5 m/s | Mean and median in range; lower tail falls below 2.5 |
+| Four-season density-4 runtime | 0.0254 s median (0.0220–0.0255 s) | < 0.04 s | Pass for kernel batch; input construction excluded |
+| Tropical eastward wind, each hemisphere | −5.80 m/s | Easterly direction | Pass |
+| Mid-latitude eastward wind, each hemisphere | +3.73 m/s | Westerly direction | Pass |
+| Ocean effective scalar speed | mean 4.32, median 4.09 m/s; p10–p90 1.95–6.50 | 4–12 m/s | Mean in range; full grid-cell range 1.51–18.43 |
+| Lowland mid-latitude speed | mean 3.64, median 3.82 m/s; p10–p90 2.49–4.38 | 2.5–5.5 m/s | Mean in range; lower tail falls below 2.5 |
 | Seasonal ITCZ pressure minimum | −5.75°, +0.25°, +5.75°, +0.25° | Smooth seasonal migration | Pass in this synthetic test |
-| Maximum relative drag residual | 9.99 × 10⁻¹⁴ | < 1 × 10⁻¹² | Pass |
+| Maximum relative drag residual | 1.00 × 10⁻¹³ | < 1 × 10⁻¹² | Pass for pre-blocking balance |
 | Equatorial flow, seasonal reversal and ridge blocking | Focused Python tests pass | Continuous convergence, monsoon reversal, low/high Froude response | Pass for the synthetic tests |
 
 The circulation values are cosine-latitude-weighted signed zonal means. The speed distributions need a final interpretation because the gate does not specify whether
@@ -57,3 +57,13 @@ synthetic circulation tests and runtime limit. The full gate issue [#1083](https
 remains open while the speed-range statistic is settled, the historical scorecard is recorded,
 and the W2/W3 fallback disposition is documented. Do not start G2 until G1 is resolved under
 the accepted RFC criteria.
+
+Claude's review identified further limitations: the residual measures the momentum balance
+before blocking; polar smoothing clamps rows and floors cosine; seasonal thermal inputs are
+synthetic rather than the RFC's insolation-based pipeline; and the ITCZ trough migrates
+±5.75° despite the prescribed ±12.9° shift. Timing excludes temperature construction and
+uses four concurrent calls on the global Rayon pool. It does not establish full pipeline
+runtime or a matched ERA5 scorecard for this W1 candidate. The benchmark now applies land
+lapse cooling before conversion back to sea level, and the eddy closure uses the RFC's
+starting tropical and storm-track values. Pressure-belt amplitudes were increased by 50%
+after the gradient correction; this is a synthetic calibration, not an observational fit.

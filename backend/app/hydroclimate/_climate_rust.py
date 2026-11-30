@@ -115,7 +115,7 @@ def smooth_field(field, iterations):
 
 def compute_seasonal_winds(lat_deg, elevation_m, surface_temp_c, is_ocean, declination_rad,
                            thermal_pressure_pa_per_k=70.0):
-    """Run the standalone RFC 0022 G1 Rust wind diagnostic for one season."""
+    """Run G1 for one season; land surface temperature includes elevation lapse cooling."""
     if not has_kernel("compute_seasonal_winds_rs"):
         raise RuntimeError("Rust seasonal-wind diagnostic is unavailable; rebuild the extension")
     lat = np.ascontiguousarray(lat_deg, dtype=np.float64)

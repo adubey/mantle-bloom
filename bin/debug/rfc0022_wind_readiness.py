@@ -20,7 +20,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.hydroclimate import _climate_rust  # noqa: E402
+from app.hydroclimate import _climate_rust, climate  # noqa: E402
 
 
 def run(repetitions: int) -> dict:
@@ -44,7 +44,7 @@ def run(repetitions: int) -> dict:
             inputs = []
             for declination in declinations:
                 seasonal_response = np.sin(np.radians(lat_grid)) * np.sin(declination)
-                land_temp = base_temp + np.where(ocean, 0.0, 30.0 * seasonal_response)
+                land_temp = base_temp + 30.0 * seasonal_response - climate.LAPSE_RATE_C_PER_KM * elevation / 1000.0
                 ocean_temp = base_temp + 4.5 * seasonal_response
                 surface_temp = np.where(ocean, ocean_temp, land_temp)
                 inputs.append((lat, elevation, surface_temp, ocean, declination))
