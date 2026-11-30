@@ -32,7 +32,7 @@ pub fn healpix_probe_pressure<'py>(
                     + 975.0 * pair(z, 30.0_f64.to_radians().sin(), 0.18)
                     - 656.25 * pair(z, 60.0_f64.to_radians().sin(), 0.12)
                     + 187.5 * pair(z, 88.0_f64.to_radians().sin(), 0.04)
-                    - 70.0 * thermal
+                    - 100.0 * thermal
             })
             .collect::<Vec<_>>()
     });
