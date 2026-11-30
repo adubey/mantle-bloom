@@ -222,8 +222,7 @@ season selection and nested warm start. Four coarse seasons without the warm sta
 took 229 ms median. The two coarse solstices without it took 150 ms, with global mean
 rain +0.57% and land rain share +0.060 percentage points versus four coarse seasons.
 The largest seasonal ledger residual for the two-solstice run was `1.44e-14`. These are
-screening results from one synthetic fixture. The explicit combined mode still needs
-its own reproducible gate run and spatial rainfall check.
+screening results from one synthetic fixture. The reproducible gate run and spatial rainfall comparison are below.
 
 Follow-up upgrades:
 
@@ -237,24 +236,96 @@ Follow-up upgrades:
   terrain-change invalidation. Evaluate a warm start or a stronger preconditioner only
   when a timing comparison shows a gain with the same water and rainfall checks.
 
-### Remaining G2 checks for the selected MVP
+### G2 result for the selected MVP
 
-1. Revise the accepted RFC to allow coarse transport and two solstices together. Keep
-   windward enhancement, lee drying and plateau aridity as the ridge checks. Move the
-   analytic wake-healing match to an informational diagnostic and retain the measured
-   limitation. Keep the water, resolution and runtime thresholds.
-2. Make the combined path selectable and reproducible in the G2 harness. At density 1,
-   test the direct `nside=32` path. At density 4, solve moisture at `nside=64` and
-   conservatively prolong to `nside=128`.
-3. Run the selected path through the water ledger, positivity, ridge and cold-land
-   fixtures. Check seasonal and annual maps against the four-season coarse control for
-   obvious loss of ridge or summer/winter structure. Require at most 5% global mean
-   rainfall change and 3 percentage points of land/ocean rain share change between
-   densities 1 and 4. Retain the existing SciPy parity and analytic transport evidence
-   for the shared solver and operator.
-4. Time repeated runs of the selected density-4 pipeline with all dynamic stages and
-   remapping included. Require strictly less than `0.29765 s`, seasonal ledger residual
-   below `1e-12` with S1 or `1e-8` with S3, and conservative prolongation/remapping.
-5. Publish the matched configuration, commands, samples, maps and gate disposition in
-   the issue and PR. Use synthetic or previously exposed tuning inputs so fresh G3
-   evaluation data stay reserved.
+**Pass under the owner-selected criteria in [RFC revision #1092](https://github.com/adubey/mantle-bloom/pull/1092).**
+This synthetic diagnosis gate uses the pinned [G1 wind diagnostic](https://github.com/adubey/mantle-bloom/pull/1086)
+on the globe fixture and prescribed analytic circulations on the ridge and cold-land fixtures.
+It exercises the water-accounting and conservation invariants in design principles 6 and 9.
+No world seed or save entered the run. The fresh G3 worlds remain reserved.
+
+```bash
+./bin/setup.sh --backend-only
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
+  bin/debug/rfc0022_mvp.py --samples 7 --out-dir analysis/issue1088
+```
+
+Both densities run declinations `-0.409` and `+0.409` rad with positive dual diffusion,
+first-order advection, saturation-limited evaporation and Rust S1 with the nested warm start
+disabled. Density 1 runs wind and moisture directly at `nside=32`. Density 4 runs wind at
+`nside=128`, averages child winds in Cartesian coordinates, solves moisture at `nside=64`
+and transfers rainfall to `nside=128` with normalized `1/beta` child weights. The control
+adds two equinoxes on the same grids. The run uses elevation-dependent condensation in the
+globe fixture. The cold-land fixture additionally measures a temperature-sensitive variant.
+The [numeric output](mvp.json) contains settings, per-season ledgers, iteration counts,
+transfer residuals, map error norms, and individual stage timings.
+
+| Annual synthetic globe | Density 1 | Density 4 | Change |
+|---|---:|---:|---:|
+| Global mean rainfall (mm/year) | 2,309.03 | 2,317.30 | +0.358% (limit 5%) |
+| Land share of rainfall | 1.335% | 1.209% | −0.125 pp (limit 3 pp) |
+
+Both zonal and finite-width ridges passed at both densities. Each ratio compares the same
+latitude and longitude band against a flat control with the same coast, wind and evaporation.
+
+| Density | Ridge | Windward / flat | Upstream plateau / flat | Downstream plateau / flat | Lee slope / flat |
+|---|---|---:|---:|---:|---:|
+| 1 | Zonal | 1.183 | 0.465 | 0.137 | 0.019 |
+| 1 | Finite | 1.251 | 0.851 | 0.540 | 0.294 |
+| 4 | Zonal | 1.179 | 0.373 | 0.064 | 0.007 |
+| 4 | Finite | 1.231 | 0.636 | 0.316 | 0.191 |
+
+Adding temperature sensitivity reduced annual rainfall over the synthetic polar land from
+75.96 to 64.88 mm/year at density 1 and from 71.24 to 60.94 mm/year at density 4.
+This is a sensitivity measurement, with the elevation-only variant used for the globe run.
+
+All 36 budgeted solves (MVP, four-season controls, ridge, flat controls and cold land)
+converged in S1. The largest reported evaporation minus effective rainfall ledger residual was
+`1.44e-14` against `1e-12`. Independently summing the reported water fields gave
+`3.51e-15` at worst. The minimum vapor and cloud columns were `1.68e-20` and
+`1.67e-21 kg/m²`, respectively. Across annual and seasonal transfers, the largest
+parent closure error normalized by peak parent rainfall was `1.84e-16`. Global
+prolongation and the interface remap closed to `1.88e-16` or better. The compatibility
+remap normalizes source coverage to roundoff. Its sampled overlaps put the area-weighted RMS
+error of a uniform rainfall field at 0.57–0.59% locally.
+
+### Seasonal map comparison
+
+The same north–south shift appears in both runs. At density 4, the area-weighted
+RMSE against the control was 189.09 mm/year for the annual map, 4.95 and 4.98 mm/year
+equivalent for the two matched solstices, and 2.51 mm/year equivalent for their contrast.
+The annual mean rose 0.57% when the equinoxes were omitted. Density 1 had RMSEs of
+180.05, 12.77, 12.74, and 6.72 mm/year equivalent, respectively. The absolute rainfall
+rates reflect the synthetic forcing and the simplified ocean/land pattern.
+
+![Density 1 rainfall, solstices and four-season control](mvp-rainfall-density-1.png)
+
+![Density 4 rainfall, solstices and four-season control](mvp-rainfall-density-4.png)
+
+### Full density-4 timing
+
+After one density-4 warmup, seven calls took **153.07, 148.93, 149.79, 149.51, 150.09,
+149.65, and 154.25 ms**. Median **149.79 ms**, maximum **154.25 ms**, both below
+**297.65 ms**. This was on 10-core arm64 macOS with one-minute load around 2.7.
+The benchmark includes terrain gradients, wind input preparation, the native wind,
+compatibility wind transfer, ocean currents and SST advection, moisture inputs,
+face rates, both native LFPM solves, conservative prolongation and rainfall remapping.
+
+| Stage | Median (ms) |
+|---|---:|
+| Terrain and wind inputs | 13.17 |
+| Two native wind solves and pressure gradients | 13.13 |
+| Wind remap | 5.50 |
+| Ocean currents and SST advection | 49.05 |
+| Moisture inputs and child weights | 11.17 |
+| Face rates | 5.08 |
+| Two native moisture solves | 51.43 |
+| Annual blend, prolongation and rainfall remap | 1.26 |
+
+Static geometry and overlap construction took 2.33 s at density 4 and are reported
+separately from the steady diagnostic call. Map rendering and per-solstice transfer
+audits use the same remapping code outside the timer. Exact wake healing, finer moisture
+transport and four-season sampling remain follow-up work.
+
+Validation used Ruff, the repository quality checks, and 22 focused LFPM, SciPy reference
+and shared-face tests. The affected suite was skipped by request.
