@@ -400,3 +400,39 @@ ledger and density-4 full-snapshot runtime pass.
 See the [held-out report](g3-heldout-report.md), [seed and parameter manifest](g3-heldout-manifest.json),
 [per-world results](g3-heldout-results.json), and [full-snapshot timing](g3-heldout-full-snapshot-timing.json).
 The twelve annual maps are retained in the local run capture archive, outside the repository.
+
+## Coastal current contrast after the held-out result
+
+This section uses only the registered tuning seeds (`910211954`, `507012855`, `762517225`) for runs and parameter choices. The held-out JSON was read for diagnosis only; no held-out seed was rerun.
+
+**The sign of the contrast follows the onshore wind, not the SST.** The scorecard matches warm western-boundary and cold eastern-boundary coastal ocean in 5° bands from 20° to 60°. On the tuning seeds with the frozen candidate, the warm side is 2.1–3.3 °C warmer than the cold side in every band. At 25–30° the easterlies blow onshore at the warm coast (+2.5 m/s vs ≈0) and the warm side is wetter. From 30° to 55° the westerlies blow onshore at the cold coast (+1.5 to +3.8 m/s vs +0.5 to +0.7 at the warm coast) and the cold side is wetter. The exposed held-out cohort shows the same split: 10 of 11 matched bands positive at 25–30°, but 2 of 36 positive at 45–60°. The marine-stability factor is too weak to offset the onshore supply. At γ_sst = 0.25 and ΔT_ref = 5 °C, a +2.5 °C anomaly lowers β by about 12%.
+
+| γ_sst (other parameters frozen) | 25–30° bands positive | 45–60° bands positive | Density-1 per-world contrast (mm/yr) | Density-4 per-world contrast (mm/yr) |
+|---:|---:|---:|---|---|
+| 0.25 (frozen) | 6/8 | 4/14 | −250, +596, −652 | +263, +297, −125 |
+| 1.0 | 8/8 | 6/14 | −58, +757, −468 | +539, +485, +122 |
+| 2.5 | 8/8 | 10/14 | +260, +1064, −193 | +855, +833, +420 |
+| 6.0 (clip at m_sst = 2 saturates) | 8/8 | 9/14 | +411, +1308, −83 | +1011, +1180, +358 |
+
+Per-world values are listed for seeds 507012855, 762517225 and 910211954, in that order. The 0.25 row reproduces the corrected audit's band values exactly. See [band diagnostic](current-bands.json).
+
+**Full scorecard at γ_sst = 2.5** ([parameters](candidate-gsst25-params.json), [results](tuning-gsst25.json)). Compared with the frozen candidate on the same seeds:
+
+- The contrast is positive in 5 of 6 cases (was 3 of 6). Seed 910211954 at density 1 stays negative (−652 → −193 mm/yr), and even the saturated clip does not flip it.
+- The open-ocean equatorial/subtropical ratio (3.90–3.95), interior ratio, global mean rain and area above 6,000 mm/yr are unchanged to within 1%.
+- The wet-windward land categories remain 92–100% windward-wetter, with terrain-added contrasts of +293 to +2,100 mm/yr.
+- Polar land rain falls 5–11 mm/yr (e.g. 102 → 91 mm/yr on 910211954 at density 4).
+- The water ledger, positivity and rain transfers pass.
+
+**Runtime is not measurable on this host.** The harness reported a density-4 runtime failure. This host has 6 cores and 8 GB of memory, and the load average reached 17.8 during the run. On it, even the legacy `compute_climate` takes 262 ms median on 507012855, against 149–178 ms on the held-out host. Paired back-to-back full snapshots on that seed give a candidate median of 428 ms for the frozen parameters and 437 ms for γ_sst = 2.5, so the parameter change itself costs no meaningful time. The strict 297.65 ms gate must be re-measured on the reference host before freezing.
+
+**Polar low tail.** The held-out world below 20 mm/yr (1552694311) has a large polar landmass (6.7% of the globe) with normal near-coast land rain (1,280 mm/yr). That is consistent with the short continental moisture reach recorded above, not a polar-specific defect. The existing cold-beta knob changed polar rain by only 1–5 mm/yr in the expanded screen.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
+  bin/debug/rfc0022_g3_current_bands.py \
+  --params analysis/issue1093/eval20-single-layer-params.json --out analysis/issue1093/current-bands.json
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python bin/debug/rfc0022_g3_worlds.py \
+  --phase tuning --seeds 910211954,507012855,762517225 --timing-samples 3 \
+  --params analysis/issue1093/candidate-gsst25-params.json --out analysis/issue1093/tuning-gsst25.json
+```

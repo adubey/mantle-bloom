@@ -1,0 +1,2754 @@
+{
+  "phase": "tuning",
+  "worlds": [
+    {
+      "seed": 910211954,
+      "density": 1,
+      "generated_elapsed_years": 0.0,
+      "plates": 11,
+      "node_density": 1.0,
+      "metrics": {
+        "region_mean_mm_yr": {
+          "equatorial_ocean": 6081.754476634304,
+          "subtropical_ocean": 1555.9021408851374,
+          "warm_coastal_sst_proxy": 2226.5114553714143,
+          "cold_coastal_sst_proxy": 1695.2987318263329,
+          "near_coast_land": 994.0583775822946,
+          "deep_interior": 105.13271206775775,
+          "polar_land": 106.53600359565262
+        },
+        "matched_boundary_currents": [
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 50,
+            "area_fraction": [
+              5.835066880062652e-05,
+              0.0005411571811976111
+            ],
+            "rain_mm_yr": [
+              1906.7794273135514,
+              2374.167056057425
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 55,
+            "area_fraction": [
+              0.00015268094127058256,
+              0.00021396940997107095
+            ],
+            "rain_mm_yr": [
+              1458.9245927477446,
+              1852.6918795527538
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 30,
+            "area_fraction": [
+              0.00024753379917764363,
+              0.00041016512827509854
+            ],
+            "rain_mm_yr": [
+              1090.3844825980732,
+              1107.348590822622
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 50,
+            "area_fraction": [
+              6.1017529132621916e-05,
+              0.0003634383144637361
+            ],
+            "rain_mm_yr": [
+              2344.0439011094004,
+              2341.663494304617
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 55,
+            "area_fraction": [
+              4.9936965633368755e-05,
+              0.00015835669280414236
+            ],
+            "rain_mm_yr": [
+              1090.1448965176576,
+              1459.50076723946
+            ]
+          }
+        ],
+        "open_ocean_row_striping_fraction": 0.07627423036438472,
+        "common_band_striping": {
+          "native": 0.10645309549539787,
+          "compatibility": 0.07627423036438465,
+          "uniform_remap_control": 0.004149625001320458
+        },
+        "region_area_fraction": {
+          "equatorial_ocean": 0.12182611125831383,
+          "subtropical_ocean": 0.1429165533875612,
+          "warm_coastal_sst_proxy": 0.005118217781661937,
+          "cold_coastal_sst_proxy": 0.021204128332008645,
+          "near_coast_land": 0.11093626945413299,
+          "deep_interior": 0.06980980316213405,
+          "polar_land": 0.05398395137771505
+        },
+        "equatorial_subtropical_ratio": 3.9088284004638325,
+        "warm_cold_coastal_sst_proxy_ratio": 1.3133446121161254,
+        "interior_coast_ratio": 0.1057611046178766,
+        "land_rain_by_coast_distance_mm_yr": [
+          994.0583775822946,
+          272.1334725917366,
+          110.2203996294803,
+          72.36554845799127,
+          143.6723251201056
+        ],
+        "global_mean_mm_yr": 1984.651940001825,
+        "global_min_mm_yr": 2.0481665654006905e-13,
+        "global_max_mm_yr": 16077.724824436656,
+        "area_fraction_over_6000_mm_yr": 0.06151508832747099,
+        "koppen_land_shares": {
+          "Af": 0.015221288196231262,
+          "Am": 0.01046055106820415,
+          "Aw": 0.012811766705482994,
+          "BWh": 0.10679595522976808,
+          "BWk": 0.3624886409812004,
+          "BSh": 0.023383911965613607,
+          "BSk": 0.045803503710378876,
+          "Csa": 0.006454657236371152,
+          "Csb": 0.006326092037416313,
+          "Csc": 0.00026142283809722327,
+          "Cwa": 0.03333179129003876,
+          "Cwb": 0.024375143498503907,
+          "Cwc": 0.0037775301337246163,
+          "Cfa": 0.03142937564265651,
+          "Cfb": 0.020152617076828652,
+          "Cfc": 0.002347115664860998,
+          "Dsb": 0.0004996575396092767,
+          "Dsc": 0.0024461453371270635,
+          "Dwb": 0.0006024594940624111,
+          "Dwc": 0.0006054226093132924,
+          "Dfb": 0.005155816933552949,
+          "Dfc": 0.04482895932940525,
+          "Dfd": 0.0034965292519207776,
+          "ET": 0.11594936518701979,
+          "EF": 0.12099428104261548
+        },
+        "eligible_transects": 355,
+        "windward_wetter_fraction": 0.5492957746478874,
+        "median_windward_minus_lee_mm_yr": 0.2333066549300061,
+        "downwind_profile_mm_yr": [
+          678.4986976088915,
+          750.2256580411986,
+          869.1813636549165
+        ],
+        "wake": [
+          {
+            "distance_km": 900,
+            "rain_mm_yr": 974.4309028464146,
+            "flat_mm_yr": 1137.8301435004064,
+            "fractional_deficit": 0.1436060044527494
+          },
+          {
+            "distance_km": 1350,
+            "rain_mm_yr": 1324.4945355431114,
+            "flat_mm_yr": 1417.7678241860337,
+            "fractional_deficit": 0.06578883160680571
+          },
+          {
+            "distance_km": 1800,
+            "rain_mm_yr": 1447.0961013945744,
+            "flat_mm_yr": 1521.2144004125148,
+            "fractional_deficit": 0.04872311161256526
+          },
+          {
+            "distance_km": 2250,
+            "rain_mm_yr": 1749.8154606293665,
+            "flat_mm_yr": 1568.3897456478203,
+            "fractional_deficit": -0.11567642257607891
+          }
+        ],
+        "rain_shadow_categories": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 16,
+              "windward_median_mm_yr": 4218.535200665935,
+              "lee_median_mm_yr": 30.99380347757937,
+              "raw_contrast_median_mm_yr": 4060.2954075539246,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 2099.7403808239037
+            },
+            "at_or_below_2000_m": {
+              "transects": 16,
+              "windward_median_mm_yr": 2228.826107122004,
+              "lee_median_mm_yr": 568.152284093512,
+              "raw_contrast_median_mm_yr": 1745.3326370873397,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 492.5190184754608
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 146,
+              "windward_median_mm_yr": 1.7771836009646456,
+              "lee_median_mm_yr": 7.067041269673243,
+              "raw_contrast_median_mm_yr": -0.0020166010956626907,
+              "windward_wetter_fraction": 0.4520547945205479,
+              "terrain_added_contrast_median_mm_yr": 1.4554818289040647
+            },
+            "at_or_below_2000_m": {
+              "transects": 19,
+              "windward_median_mm_yr": 101.67125859903967,
+              "lee_median_mm_yr": 52.382754202660095,
+              "raw_contrast_median_mm_yr": 54.496207835795445,
+              "windward_wetter_fraction": 0.5789473684210527,
+              "terrain_added_contrast_median_mm_yr": 0.0003986671777624906
+            }
+          },
+          "other_ocean_sampled": {
+            "above_2000_m": {
+              "transects": 75,
+              "windward_median_mm_yr": 2456.3024855968433,
+              "lee_median_mm_yr": 1210.3940908937627,
+              "raw_contrast_median_mm_yr": 1243.3729647454115,
+              "windward_wetter_fraction": 0.5866666666666667,
+              "terrain_added_contrast_median_mm_yr": 511.51320628233543
+            },
+            "at_or_below_2000_m": {
+              "transects": 83,
+              "windward_median_mm_yr": 1307.948533603091,
+              "lee_median_mm_yr": 1302.5419134181886,
+              "raw_contrast_median_mm_yr": 67.75090139951976,
+              "windward_wetter_fraction": 0.5060240963855421,
+              "terrain_added_contrast_median_mm_yr": 26.95708576170341
+            }
+          }
+        }
+      },
+      "fidelity_checks": {
+        "rain_shadow_primary": false,
+        "rain_shadow_fallback": false,
+        "equatorial_subtropical": true,
+        "western_eastern_boundary": false,
+        "western_minus_eastern_mm_yr": -192.95479399798936,
+        "interior_primary": true,
+        "interior_fallback": true,
+        "polar_land": true,
+        "dynamic_range": true
+      },
+      "mvp": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.0826723634640105e-14,
+            "ledger": 1.716386049570229e-15,
+            "independent_ledger": 8.581930247851166e-16,
+            "evap_kg_m2_s": 6.316773389978196e-05,
+            "rain_kg_m2_s": 6.31677338997819e-05,
+            "min_vapor_kg_m2": 1.1127474801679458e-17,
+            "min_cloud_kg_m2": 1.196516814493833e-17,
+            "residence_time_days": 1.1808100978368703,
+            "inland_water_evap_kg_m2_s": 2.805578262876899e-06,
+            "recycled_kg_m2_s": 7.684855987101625e-07,
+            "ocean_evaporation_share": 0.9858493087731813,
+            "ocean_precipitation_share": 0.9229525433479293
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.3150306468228346e-14,
+            "ledger": 9.668226937362944e-15,
+            "independent_ledger": 6.493585256437813e-16,
+            "evap_kg_m2_s": 6.261191601033964e-05,
+            "rain_kg_m2_s": 6.26119160103396e-05,
+            "min_vapor_kg_m2": 1.900965607029446e-17,
+            "min_cloud_kg_m2": 2.0462940388827945e-17,
+            "residence_time_days": 1.183888779862991,
+            "inland_water_evap_kg_m2_s": 3.0123434812537067e-06,
+            "recycled_kg_m2_s": 7.686793030999753e-07,
+            "ocean_evaporation_share": 0.9846715563976833,
+            "ocean_precipitation_share": 0.9251338364993646
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 14.0857620093573,
+        "annual_interface_residual": 0.0,
+        "runtime_samples_s": [
+          0.05052841594442725,
+          0.036997833056375384,
+          0.04150395910255611
+        ],
+        "runtime_median_s": 0.04150395910255611,
+        "runtime_max_s": 0.05052841594442725
+      },
+      "four_seasons": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.1012459849303597e-14,
+            "ledger": 5.435517776692826e-15,
+            "independent_ledger": 8.58239648951501e-16,
+            "evap_kg_m2_s": 6.31643022907447e-05,
+            "rain_kg_m2_s": 6.316430229074465e-05,
+            "min_vapor_kg_m2": 1.112451350725099e-17,
+            "min_cloud_kg_m2": 1.1961985071288366e-17,
+            "residence_time_days": 1.1808552164495372,
+            "inland_water_evap_kg_m2_s": 2.8057106951911012e-06,
+            "recycled_kg_m2_s": 7.683049134871243e-07,
+            "ocean_evaporation_share": 0.9858478719958009,
+            "ocean_precipitation_share": 0.9229614062775141
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.2798730933628455e-14,
+            "ledger": 9.96460523852454e-16,
+            "independent_ledger": 2.1352725511124003e-16,
+            "evap_kg_m2_s": 6.346977648829151e-05,
+            "rain_kg_m2_s": 6.34697764882915e-05,
+            "min_vapor_kg_m2": 1.0972042523495473e-17,
+            "min_cloud_kg_m2": 1.1805188038982055e-17,
+            "residence_time_days": 1.1746163300709052,
+            "inland_water_evap_kg_m2_s": 2.6742876899896865e-06,
+            "recycled_kg_m2_s": 7.757036677273209e-07,
+            "ocean_evaporation_share": 0.9865756978050717,
+            "ocean_precipitation_share": 0.9247818366728533
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.3311282462546206e-14,
+            "ledger": 1.1544802632043492e-15,
+            "independent_ledger": 6.493951480524482e-16,
+            "evap_kg_m2_s": 6.260838503358007e-05,
+            "rain_kg_m2_s": 6.260838503358003e-05,
+            "min_vapor_kg_m2": 1.9005148148556787e-17,
+            "min_cloud_kg_m2": 2.0458088140946093e-17,
+            "residence_time_days": 1.1839418598279805,
+            "inland_water_evap_kg_m2_s": 3.0124549183206897e-06,
+            "recycled_kg_m2_s": 7.685036305396287e-07,
+            "ocean_evaporation_share": 0.9846701248223539,
+            "ocean_precipitation_share": 0.9251451385960433
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.2798730933628455e-14,
+            "ledger": 9.96460523852454e-16,
+            "independent_ledger": 2.1352725511124003e-16,
+            "evap_kg_m2_s": 6.346977648829151e-05,
+            "rain_kg_m2_s": 6.34697764882915e-05,
+            "min_vapor_kg_m2": 1.0972042523495473e-17,
+            "min_cloud_kg_m2": 1.1805188038982055e-17,
+            "residence_time_days": 1.1746163300709052,
+            "inland_water_evap_kg_m2_s": 2.6742876899896865e-06,
+            "recycled_kg_m2_s": 7.757036677273209e-07,
+            "ocean_evaporation_share": 0.9865756978050717,
+            "ocean_precipitation_share": 0.9247818366728533
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 14.0857620093573,
+        "annual_interface_residual": 2.1451318922948312e-16
+      },
+      "flattened_condensation_control": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.2950094519089208e-14,
+            "ledger": 3.867368202914053e-15,
+            "independent_ledger": 8.594151562031214e-16,
+            "evap_kg_m2_s": 6.307790621679791e-05,
+            "rain_kg_m2_s": 6.307790621679786e-05,
+            "min_vapor_kg_m2": 2.1297706106245596e-09,
+            "min_cloud_kg_m2": 9.44875039537108e-11,
+            "residence_time_days": 1.1991273090493004,
+            "inland_water_evap_kg_m2_s": 2.717602419986007e-06,
+            "recycled_kg_m2_s": 7.399935340656898e-07,
+            "ocean_evaporation_share": 0.9862735189385857,
+            "ocean_precipitation_share": 0.9274751712071616
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.5000281116937157e-14,
+            "ledger": 8.81530609873853e-15,
+            "independent_ledger": 6.503094663003857e-16,
+            "evap_kg_m2_s": 6.252035926757706e-05,
+            "rain_kg_m2_s": 6.252035926757702e-05,
+            "min_vapor_kg_m2": 2.445213426965597e-09,
+            "min_cloud_kg_m2": 1.3947528452780933e-10,
+            "residence_time_days": 1.2011193724865021,
+            "inland_water_evap_kg_m2_s": 2.9168266828893335e-06,
+            "recycled_kg_m2_s": 7.431398261422798e-07,
+            "ocean_evaporation_share": 0.9851358621971438,
+            "ocean_precipitation_share": 0.929572596396686
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 14.0857620093573,
+        "annual_interface_residual": 0.0
+      },
+      "seasonal_control": {
+        "Annual": {
+          "bias_mm_yr": -9.096008628155753,
+          "rmse_mm_yr": 141.3196884181484,
+          "control_rms_mm_yr": 2883.604296731893
+        },
+        "December solstice": {
+          "bias_mm_yr": 0.10829334535387725,
+          "rmse_mm_yr": 11.449358935430238,
+          "control_rms_mm_yr": 2898.8136397028516
+        },
+        "June solstice": {
+          "bias_mm_yr": 0.11142915218787441,
+          "rmse_mm_yr": 11.568796757162191,
+          "control_rms_mm_yr": 2858.566053994072
+        },
+        "June minus December": {
+          "bias_mm_yr": 0.0031358068339970534,
+          "rmse_mm_yr": 3.853830253812157,
+          "control_rms_mm_yr": 1047.5204420360963
+        }
+      }
+    },
+    {
+      "seed": 910211954,
+      "density": 4,
+      "generated_elapsed_years": 0.0,
+      "plates": 11,
+      "node_density": 1.0,
+      "metrics": {
+        "region_mean_mm_yr": {
+          "equatorial_ocean": 5965.961505319512,
+          "subtropical_ocean": 1525.956376118587,
+          "warm_coastal_sst_proxy": 2291.296134943359,
+          "cold_coastal_sst_proxy": 1589.4074009026597,
+          "near_coast_land": 1009.0094751676625,
+          "deep_interior": 107.6961792228405,
+          "polar_land": 90.75843461740978
+        },
+        "matched_boundary_currents": [
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 25,
+            "area_fraction": [
+              5.8905974392703045e-05,
+              2.1327685415299822e-05
+            ],
+            "rain_mm_yr": [
+              1110.4410463131026,
+              410.8380963618489
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 30,
+            "area_fraction": [
+              1.0276154337764517e-05,
+              0.00017112440853728962
+            ],
+            "rain_mm_yr": [
+              1201.5372029901814,
+              762.0824752082921
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 40,
+            "area_fraction": [
+              4.377635253641287e-06,
+              0.00039240433285929287
+            ],
+            "rain_mm_yr": [
+              1433.018474316289,
+              2248.0271362096455
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 45,
+            "area_fraction": [
+              4.778177985099033e-05,
+              0.0004300573820718572
+            ],
+            "rain_mm_yr": [
+              3059.549003746495,
+              2823.646954658625
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 50,
+            "area_fraction": [
+              0.00018284114051278285,
+              0.00016552603968809367
+            ],
+            "rain_mm_yr": [
+              2258.5338724191665,
+              1997.4996169505682
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 55,
+            "area_fraction": [
+              0.00011382695179158805,
+              0.0001280607327357148
+            ],
+            "rain_mm_yr": [
+              2237.382463701469,
+              1296.3495812259753
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 25,
+            "area_fraction": [
+              0.00015585492161591895,
+              5.261416594814548e-06
+            ],
+            "rain_mm_yr": [
+              1369.781806582529,
+              541.2352290477801
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 30,
+            "area_fraction": [
+              0.00010236264497177272,
+              0.0002681607347755412
+            ],
+            "rain_mm_yr": [
+              1200.6417387255087,
+              1320.3033267213846
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 45,
+            "area_fraction": [
+              2.7610033418324956e-05,
+              0.00048803874544085584
+            ],
+            "rain_mm_yr": [
+              3334.173442576412,
+              2284.2392990825374
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 50,
+            "area_fraction": [
+              0.00011302493136513666,
+              0.0007041336463757456
+            ],
+            "rain_mm_yr": [
+              2593.5847641318264,
+              2165.516285959573
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 55,
+            "area_fraction": [
+              0.00016384382989906638,
+              0.00013752947125560933
+            ],
+            "rain_mm_yr": [
+              2096.952808535866,
+              1607.204537619942
+            ]
+          }
+        ],
+        "open_ocean_row_striping_fraction": 0.022933517572263817,
+        "common_band_striping": {
+          "native": 0.121742840295965,
+          "compatibility": 0.11589434775818469,
+          "uniform_remap_control": 0.00208379488557311
+        },
+        "region_area_fraction": {
+          "equatorial_ocean": 0.12889901539100276,
+          "subtropical_ocean": 0.13192514515004292,
+          "warm_coastal_sst_proxy": 0.006968170703153537,
+          "cold_coastal_sst_proxy": 0.022829052853017225,
+          "near_coast_land": 0.11861746010410676,
+          "deep_interior": 0.06413286731539908,
+          "polar_land": 0.05413936614781699
+        },
+        "equatorial_subtropical_ratio": 3.9096540364374595,
+        "warm_cold_coastal_sst_proxy_ratio": 1.4416040428917603,
+        "interior_coast_ratio": 0.10673455688307101,
+        "land_rain_by_coast_distance_mm_yr": [
+          1009.0094751676625,
+          242.5959940530106,
+          100.1145486176358,
+          67.30730816030852,
+          161.03764455227122
+        ],
+        "global_mean_mm_yr": 2001.2976345627678,
+        "global_min_mm_yr": 6.257111560111906e-19,
+        "global_max_mm_yr": 45237.3187063683,
+        "area_fraction_over_6000_mm_yr": 0.06603835308728587,
+        "koppen_land_shares": {
+          "Af": 0.018210160282560506,
+          "Am": 0.010610975537650265,
+          "Aw": 0.021055125188800428,
+          "BWh": 0.10987726727229065,
+          "BWk": 0.3833469786959103,
+          "BSh": 0.02244775756772759,
+          "BSk": 0.04435775308598113,
+          "Csa": 0.0015154459571183302,
+          "Csb": 0.008099061528580528,
+          "Csc": 0.0005548337838420181,
+          "Cwa": 0.026988419100568095,
+          "Cwb": 0.02373504146442882,
+          "Cwc": 0.003066119785909861,
+          "Cfa": 0.02518245013090246,
+          "Cfb": 0.016201306722435357,
+          "Cfc": 0.002544465444268075,
+          "Dsb": 0.00035431258615502634,
+          "Dsc": 0.0013527280011435682,
+          "Dwb": 0.00041400037531744686,
+          "Dwc": 0.0004534728417876864,
+          "Dfb": 0.0022482577764714813,
+          "Dfc": 0.030669564566550175,
+          "Dfd": 0.002884755401815669,
+          "ET": 0.11952954198050422,
+          "EF": 0.12430020492131844
+        },
+        "eligible_transects": 379,
+        "windward_wetter_fraction": 0.5725593667546174,
+        "median_windward_minus_lee_mm_yr": 0.5346043503319271,
+        "downwind_profile_mm_yr": [
+          790.0622395708085,
+          770.2052233552304,
+          845.5986495822585
+        ],
+        "wake": [
+          {
+            "distance_km": 900,
+            "rain_mm_yr": 965.0597426300997,
+            "flat_mm_yr": 1144.2574966864456,
+            "fractional_deficit": 0.15660614378780036
+          },
+          {
+            "distance_km": 1350,
+            "rain_mm_yr": 1271.4152619410886,
+            "flat_mm_yr": 1381.7609744169854,
+            "fractional_deficit": 0.07985875597800529
+          },
+          {
+            "distance_km": 1800,
+            "rain_mm_yr": 1325.090590598932,
+            "flat_mm_yr": 1487.0187604961823,
+            "fractional_deficit": 0.10889450368683895
+          },
+          {
+            "distance_km": 2250,
+            "rain_mm_yr": 1611.4688300632608,
+            "flat_mm_yr": 1461.7823685094404,
+            "fractional_deficit": -0.10239996375551685
+          }
+        ],
+        "rain_shadow_categories": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 12,
+              "windward_median_mm_yr": 2167.615313661514,
+              "lee_median_mm_yr": 18.94841357122919,
+              "raw_contrast_median_mm_yr": 2134.020750528479,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 997.430800175193
+            },
+            "at_or_below_2000_m": {
+              "transects": 15,
+              "windward_median_mm_yr": 2474.887707162968,
+              "lee_median_mm_yr": 560.371122475939,
+              "raw_contrast_median_mm_yr": 1989.3445057741797,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 587.4032618432537
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 147,
+              "windward_median_mm_yr": 0.6585984441704548,
+              "lee_median_mm_yr": 4.531027867410726,
+              "raw_contrast_median_mm_yr": -2.374289714236126e-05,
+              "windward_wetter_fraction": 0.47619047619047616,
+              "terrain_added_contrast_median_mm_yr": 4.738660796001472
+            },
+            "at_or_below_2000_m": {
+              "transects": 20,
+              "windward_median_mm_yr": 171.45335806002538,
+              "lee_median_mm_yr": 119.67214061752549,
+              "raw_contrast_median_mm_yr": -87.02070257911338,
+              "windward_wetter_fraction": 0.4,
+              "terrain_added_contrast_median_mm_yr": 3.923308484675971
+            }
+          },
+          "other_ocean_sampled": {
+            "above_2000_m": {
+              "transects": 72,
+              "windward_median_mm_yr": 2688.3694898541607,
+              "lee_median_mm_yr": 597.0207760441378,
+              "raw_contrast_median_mm_yr": 1284.0848851861451,
+              "windward_wetter_fraction": 0.5972222222222222,
+              "terrain_added_contrast_median_mm_yr": 741.382186102746
+            },
+            "at_or_below_2000_m": {
+              "transects": 113,
+              "windward_median_mm_yr": 1310.5685756958844,
+              "lee_median_mm_yr": 1003.1123353551087,
+              "raw_contrast_median_mm_yr": 306.35511057279234,
+              "windward_wetter_fraction": 0.6106194690265486,
+              "terrain_added_contrast_median_mm_yr": 39.67969865536702
+            }
+          }
+        }
+      },
+      "fidelity_checks": {
+        "rain_shadow_primary": false,
+        "rain_shadow_fallback": false,
+        "equatorial_subtropical": true,
+        "western_eastern_boundary": true,
+        "western_minus_eastern_mm_yr": 419.6796708133261,
+        "interior_primary": true,
+        "interior_fallback": true,
+        "polar_land": true,
+        "dynamic_range": true
+      },
+      "mvp": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 32,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.250358327590051e-14,
+            "ledger": 6.384181881918149e-15,
+            "independent_ledger": 4.2561212546121043e-16,
+            "evap_kg_m2_s": 6.368487336390025e-05,
+            "rain_kg_m2_s": 6.368487336390022e-05,
+            "min_vapor_kg_m2": 2.5186715204842252e-23,
+            "min_cloud_kg_m2": 2.715030044948376e-23,
+            "residence_time_days": 1.1800238794261593,
+            "inland_water_evap_kg_m2_s": 2.70130481863298e-06,
+            "recycled_kg_m2_s": 7.854190415900067e-07,
+            "ocean_evaporation_share": 0.986610144795958,
+            "ocean_precipitation_share": 0.9265868831912032
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 31,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.186731652947618e-14,
+            "ledger": 5.436773183153634e-15,
+            "independent_ledger": 6.438284032681969e-16,
+            "evap_kg_m2_s": 6.314971700816663e-05,
+            "rain_kg_m2_s": 6.314971700816659e-05,
+            "min_vapor_kg_m2": 6.686171076777701e-23,
+            "min_cloud_kg_m2": 7.199942250297436e-23,
+            "residence_time_days": 1.1828863887349035,
+            "inland_water_evap_kg_m2_s": 2.9520568825630945e-06,
+            "recycled_kg_m2_s": 7.87547732756957e-07,
+            "ocean_evaporation_share": 0.9852432102452505,
+            "ocean_precipitation_share": 0.9284833971374948
+          }
+        ],
+        "max_parent_transfer_residual": 1.2464804081652736e-16,
+        "max_wind_m_s": 15.264511071399253,
+        "annual_interface_residual": 0.0,
+        "runtime_samples_s": [
+          0.45664362516254187,
+          0.3920850420836359,
+          0.3799311250913888
+        ],
+        "runtime_median_s": 0.3920850420836359,
+        "runtime_max_s": 0.45664362516254187
+      },
+      "four_seasons": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 32,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.2480060581050715e-14,
+            "ledger": 8.512774890760222e-16,
+            "independent_ledger": 6.384581168070165e-16,
+            "evap_kg_m2_s": 6.368089056732248e-05,
+            "rain_kg_m2_s": 6.368089056732244e-05,
+            "min_vapor_kg_m2": 2.519206719421344e-23,
+            "min_cloud_kg_m2": 2.71560697153805e-23,
+            "residence_time_days": 1.1800366883000502,
+            "inland_water_evap_kg_m2_s": 2.701601029968664e-06,
+            "recycled_kg_m2_s": 7.850945656377479e-07,
+            "ocean_evaporation_share": 0.9866078389984975,
+            "ocean_precipitation_share": 0.9265991247142783
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 32,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.899360057927832e-14,
+            "ledger": 3.388317879394718e-15,
+            "independent_ledger": 2.1176986746217093e-16,
+            "evap_kg_m2_s": 6.399648504520943e-05,
+            "rain_kg_m2_s": 6.399648504520942e-05,
+            "min_vapor_kg_m2": 3.425381794928969e-23,
+            "min_cloud_kg_m2": 3.687193427366742e-23,
+            "residence_time_days": 1.174080162592102,
+            "inland_water_evap_kg_m2_s": 2.5978839470960197e-06,
+            "recycled_kg_m2_s": 7.962115064721643e-07,
+            "ocean_evaporation_share": 0.9871854841711237,
+            "ocean_precipitation_share": 0.9284690331180161
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 31,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.177099980086098e-14,
+            "ledger": 8.298749596148307e-15,
+            "independent_ledger": 6.438685031494372e-16,
+            "evap_kg_m2_s": 6.314578406822626e-05,
+            "rain_kg_m2_s": 6.314578406822622e-05,
+            "min_vapor_kg_m2": 6.68740770765268e-23,
+            "min_cloud_kg_m2": 7.201273876058356e-23,
+            "residence_time_days": 1.182896288594841,
+            "inland_water_evap_kg_m2_s": 2.9522688626537002e-06,
+            "recycled_kg_m2_s": 7.872506166483571e-07,
+            "ocean_evaporation_share": 0.9852412314253444,
+            "ocean_precipitation_share": 0.9284956562402392
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 32,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.899360057927832e-14,
+            "ledger": 3.388317879394718e-15,
+            "independent_ledger": 2.1176986746217093e-16,
+            "evap_kg_m2_s": 6.399648504520943e-05,
+            "rain_kg_m2_s": 6.399648504520942e-05,
+            "min_vapor_kg_m2": 3.425381794928969e-23,
+            "min_cloud_kg_m2": 3.687193427366742e-23,
+            "residence_time_days": 1.174080162592102,
+            "inland_water_evap_kg_m2_s": 2.5978839470960197e-06,
+            "recycled_kg_m2_s": 7.962115064721643e-07,
+            "ocean_evaporation_share": 0.9871854841711237,
+            "ocean_precipitation_share": 0.9284690331180161
+          }
+        ],
+        "max_parent_transfer_residual": 1.9162005337279983e-16,
+        "max_wind_m_s": 15.264511071399253,
+        "annual_interface_residual": 2.127391264616692e-16
+      },
+      "flattened_condensation_control": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 38,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 9.734390900319973e-15,
+            "ledger": 2.556873222530948e-15,
+            "independent_ledger": 8.522910741769846e-16,
+            "evap_kg_m2_s": 6.36051582220584e-05,
+            "rain_kg_m2_s": 6.360515822205835e-05,
+            "min_vapor_kg_m2": 5.245189136843667e-11,
+            "min_cloud_kg_m2": 2.993423254092824e-12,
+            "residence_time_days": 1.1978200295635058,
+            "inland_water_evap_kg_m2_s": 2.6231307113889144e-06,
+            "recycled_kg_m2_s": 7.362582125791621e-07,
+            "ocean_evaporation_share": 0.9869813433928506,
+            "ocean_precipitation_share": 0.9307002912995932
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 37,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 1.5817279942373455e-14,
+            "ledger": 1.7191181151953462e-15,
+            "independent_ledger": 2.1488976439941955e-16,
+            "evap_kg_m2_s": 6.30673461527859e-05,
+            "rain_kg_m2_s": 6.306734615278592e-05,
+            "min_vapor_kg_m2": 6.369452905385154e-11,
+            "min_cloud_kg_m2": 3.6281443856131687e-12,
+            "residence_time_days": 1.1993693178683194,
+            "inland_water_evap_kg_m2_s": 2.861232274122024e-06,
+            "recycled_kg_m2_s": 7.410420937977071e-07,
+            "ocean_evaporation_share": 0.9856785452341885,
+            "ocean_precipitation_share": 0.9325107995397841
+          }
+        ],
+        "max_parent_transfer_residual": 1.4019200810874892e-16,
+        "max_wind_m_s": 15.264511071399253,
+        "annual_interface_residual": 0.0
+      },
+      "seasonal_control": {
+        "Annual": {
+          "bias_mm_yr": -9.076470538280118,
+          "rmse_mm_yr": 189.42791703434824,
+          "control_rms_mm_yr": 2977.8635340299284
+        },
+        "December solstice": {
+          "bias_mm_yr": 0.12568750128260694,
+          "rmse_mm_yr": 8.327243924131267,
+          "control_rms_mm_yr": 3007.8462744683698
+        },
+        "June solstice": {
+          "bias_mm_yr": 0.12411414546225867,
+          "rmse_mm_yr": 8.035292893587725,
+          "control_rms_mm_yr": 2951.8627255420183
+        },
+        "June minus December": {
+          "bias_mm_yr": -0.0015733558203483169,
+          "rmse_mm_yr": 2.6704716616419786,
+          "control_rms_mm_yr": 1161.1651098845482
+        }
+      }
+    },
+    {
+      "seed": 507012855,
+      "density": 1,
+      "generated_elapsed_years": 0.0,
+      "plates": 10,
+      "node_density": 1.0,
+      "metrics": {
+        "region_mean_mm_yr": {
+          "equatorial_ocean": 6022.965245408896,
+          "subtropical_ocean": 1543.722530440576,
+          "warm_coastal_sst_proxy": 2340.048600646189,
+          "cold_coastal_sst_proxy": 1432.051456434277,
+          "near_coast_land": 1093.5412059159319,
+          "deep_interior": 44.887063682094684,
+          "polar_land": 65.22618708983016
+        },
+        "matched_boundary_currents": [
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 55,
+            "area_fraction": [
+              0.00015268094127058256,
+              0.00010274397563721382
+            ],
+            "rain_mm_yr": [
+              2031.658514580882,
+              2002.881061354762
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 25,
+            "area_fraction": [
+              0.00017426366586136292,
+              0.00017119125891922943
+            ],
+            "rain_mm_yr": [
+              1334.084171632285,
+              934.6494736287733
+            ]
+          }
+        ],
+        "open_ocean_row_striping_fraction": 0.08104426580112035,
+        "common_band_striping": {
+          "native": 0.11126356201301672,
+          "compatibility": 0.08104426580112022,
+          "uniform_remap_control": 0.004227174339564324
+        },
+        "region_area_fraction": {
+          "equatorial_ocean": 0.09435522127802695,
+          "subtropical_ocean": 0.12068748973066559,
+          "warm_coastal_sst_proxy": 0.006065367713807293,
+          "cold_coastal_sst_proxy": 0.012875411223034162,
+          "near_coast_land": 0.09968506914090422,
+          "deep_interior": 0.18885960542997426,
+          "polar_land": 0.07110019280439486
+        },
+        "equatorial_subtropical_ratio": 3.901585373434921,
+        "warm_cold_coastal_sst_proxy_ratio": 1.6340534344155278,
+        "interior_coast_ratio": 0.041047436931741434,
+        "land_rain_by_coast_distance_mm_yr": [
+          1093.5412059159319,
+          238.8696592215025,
+          103.22262877683474,
+          60.16854848297697,
+          34.64549384994297
+        ],
+        "global_mean_mm_yr": 1578.1916258272504,
+        "global_min_mm_yr": 8.404804565689438e-21,
+        "global_max_mm_yr": 14874.948300240561,
+        "area_fraction_over_6000_mm_yr": 0.0449742032229797,
+        "koppen_land_shares": {
+          "Af": 0.008849085830731539,
+          "Am": 0.006883382760395323,
+          "Aw": 0.0012010076051785054,
+          "BWh": 0.03285018262546408,
+          "BWk": 0.514255794237342,
+          "BSh": 0.01035461788767252,
+          "BSk": 0.04634150151774071,
+          "Csb": 0.0033814386243849275,
+          "Cwa": 0.01173228062600496,
+          "Cwb": 0.032493550341668676,
+          "Cwc": 0.0029423780226159406,
+          "Cfa": 0.017470727148912207,
+          "Cfb": 0.0315769465955113,
+          "Cfc": 0.0012150467203542968,
+          "Dsb": 0.0017275744525921837,
+          "Dsc": 0.0033784869037958797,
+          "Dwb": 0.00019949982521637463,
+          "Dwc": 0.00020124387642426257,
+          "Dfa": 0.000728968631337004,
+          "Dfb": 0.005999827879958827,
+          "Dfc": 0.06155474768117,
+          "Dfd": 0.02236225646486509,
+          "ET": 0.11646608295252049,
+          "EF": 0.06583337078814179
+        },
+        "eligible_transects": 232,
+        "windward_wetter_fraction": 0.6853448275862069,
+        "median_windward_minus_lee_mm_yr": 160.42853465519767,
+        "downwind_profile_mm_yr": [
+          556.1143583589285,
+          493.1382093959375,
+          610.1351259191692
+        ],
+        "wake": [
+          {
+            "distance_km": 900,
+            "rain_mm_yr": 711.2819862401177,
+            "flat_mm_yr": 791.1379200031179,
+            "fractional_deficit": 0.10093806875378375
+          },
+          {
+            "distance_km": 1350,
+            "rain_mm_yr": 980.5351156317608,
+            "flat_mm_yr": 963.373685256872,
+            "fractional_deficit": -0.01781388742242096
+          },
+          {
+            "distance_km": 1800,
+            "rain_mm_yr": 1049.6191718823318,
+            "flat_mm_yr": 1008.3408479652538,
+            "fractional_deficit": -0.04093687566101689
+          },
+          {
+            "distance_km": 2250,
+            "rain_mm_yr": 851.4222653027657,
+            "flat_mm_yr": 842.8690730669109,
+            "fractional_deficit": -0.010147711559439054
+          }
+        ],
+        "rain_shadow_categories": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 13,
+              "windward_median_mm_yr": 2940.5131376519075,
+              "lee_median_mm_yr": 24.423662382373067,
+              "raw_contrast_median_mm_yr": 2926.1462976885255,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1565.3964930347377
+            },
+            "at_or_below_2000_m": {
+              "transects": 33,
+              "windward_median_mm_yr": 3201.2157251102435,
+              "lee_median_mm_yr": 355.364175570807,
+              "raw_contrast_median_mm_yr": 2430.217374930804,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 961.9345790910597
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 52,
+              "windward_median_mm_yr": 3.891098237682141,
+              "lee_median_mm_yr": 9.42456503860911,
+              "raw_contrast_median_mm_yr": -1.6325142754403998,
+              "windward_wetter_fraction": 0.4423076923076923,
+              "terrain_added_contrast_median_mm_yr": -0.001978123036291317
+            },
+            "at_or_below_2000_m": {
+              "transects": 43,
+              "windward_median_mm_yr": 159.6509345627121,
+              "lee_median_mm_yr": 6.8253242276787836,
+              "raw_contrast_median_mm_yr": 137.83699486616993,
+              "windward_wetter_fraction": 0.8604651162790697,
+              "terrain_added_contrast_median_mm_yr": 12.623546369521975
+            }
+          },
+          "other_ocean_sampled": {
+            "above_2000_m": {
+              "transects": 36,
+              "windward_median_mm_yr": 440.5760019194186,
+              "lee_median_mm_yr": 749.69154861945,
+              "raw_contrast_median_mm_yr": -153.96142348126995,
+              "windward_wetter_fraction": 0.4722222222222222,
+              "terrain_added_contrast_median_mm_yr": 123.19951479671721
+            },
+            "at_or_below_2000_m": {
+              "transects": 55,
+              "windward_median_mm_yr": 1220.497778136527,
+              "lee_median_mm_yr": 782.1491333577105,
+              "raw_contrast_median_mm_yr": 215.05112569155767,
+              "windward_wetter_fraction": 0.6545454545454545,
+              "terrain_added_contrast_median_mm_yr": 13.937745526556682
+            }
+          }
+        }
+      },
+      "fidelity_checks": {
+        "rain_shadow_primary": false,
+        "rain_shadow_fallback": true,
+        "equatorial_subtropical": true,
+        "western_eastern_boundary": true,
+        "western_minus_eastern_mm_yr": 260.41352028305914,
+        "interior_primary": true,
+        "interior_fallback": true,
+        "polar_land": true,
+        "dynamic_range": true
+      },
+      "mvp": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.0047378956929118e-14,
+            "ledger": 5.335640050808959e-15,
+            "independent_ledger": 1.3799069096919722e-16,
+            "evap_kg_m2_s": 4.910667183735622e-05,
+            "rain_kg_m2_s": 4.9106671837356215e-05,
+            "min_vapor_kg_m2": 3.417556057368443e-25,
+            "min_cloud_kg_m2": 3.6492895016746677e-25,
+            "residence_time_days": 1.160744916814122,
+            "inland_water_evap_kg_m2_s": 2.0364069303450016e-06,
+            "recycled_kg_m2_s": 8.982408318704712e-07,
+            "ocean_evaporation_share": 0.9805208866442774,
+            "ocean_precipitation_share": 0.9006881580318558
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.6699128136971624e-14,
+            "ledger": 5.1463304961698366e-15,
+            "independent_ledger": 3.9928426263386834e-16,
+            "evap_kg_m2_s": 5.091307781580187e-05,
+            "rain_kg_m2_s": 5.091307781580185e-05,
+            "min_vapor_kg_m2": 3.319949511062064e-25,
+            "min_cloud_kg_m2": 3.565375116828129e-25,
+            "residence_time_days": 1.1642280622936325,
+            "inland_water_evap_kg_m2_s": 1.9721127231589367e-06,
+            "recycled_kg_m2_s": 8.869135461676391e-07,
+            "ocean_evaporation_share": 0.9818051909243553,
+            "ocean_precipitation_share": 0.906713828263074
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 13.347654740450357,
+        "annual_interface_residual": 2.70997022149433e-16,
+        "runtime_samples_s": [
+          0.04573354194872081,
+          0.047565083019435406,
+          0.05150041589513421
+        ],
+        "runtime_median_s": 0.047565083019435406,
+        "runtime_max_s": 0.05150041589513421
+      },
+      "four_seasons": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.020484539827278e-14,
+            "ledger": 8.832012488956565e-15,
+            "independent_ledger": 4.1400058541984076e-16,
+            "evap_kg_m2_s": 4.9103289826239364e-05,
+            "rain_kg_m2_s": 4.910328982623934e-05,
+            "min_vapor_kg_m2": 3.4175558337991723e-25,
+            "min_cloud_kg_m2": 3.6492892617666555e-25,
+            "residence_time_days": 1.1606721867666094,
+            "inland_water_evap_kg_m2_s": 2.0364208848586255e-06,
+            "recycled_kg_m2_s": 8.981414648877042e-07,
+            "ocean_evaporation_share": 0.980519411521452,
+            "ocean_precipitation_share": 0.900678777092386
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.601597708329998e-14,
+            "ledger": 6.0827649681207875e-15,
+            "independent_ledger": 5.367145560106569e-16,
+            "evap_kg_m2_s": 5.050180586419463e-05,
+            "rain_kg_m2_s": 5.0501805864194606e-05,
+            "min_vapor_kg_m2": 3.234924113853523e-25,
+            "min_cloud_kg_m2": 3.464878263485834e-25,
+            "residence_time_days": 1.1557895376328389,
+            "inland_water_evap_kg_m2_s": 1.7655140358279043e-06,
+            "recycled_kg_m2_s": 9.137957735835577e-07,
+            "ocean_evaporation_share": 0.9835786300132504,
+            "ocean_precipitation_share": 0.9049331216360939
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.638975921711432e-14,
+            "ledger": 2.4845788033856357e-15,
+            "independent_ledger": 3.9930730768697657e-16,
+            "evap_kg_m2_s": 5.091013949095886e-05,
+            "rain_kg_m2_s": 5.091013949095884e-05,
+            "min_vapor_kg_m2": 3.3199491183604553e-25,
+            "min_cloud_kg_m2": 3.5653746956009614e-25,
+            "residence_time_days": 1.1641346071842953,
+            "inland_water_evap_kg_m2_s": 1.9721109499386717e-06,
+            "recycled_kg_m2_s": 8.867924912105288e-07,
+            "ocean_evaporation_share": 0.9818041571552202,
+            "ocean_precipitation_share": 0.9067066221461595
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.601597708329998e-14,
+            "ledger": 6.0827649681207875e-15,
+            "independent_ledger": 5.367145560106569e-16,
+            "evap_kg_m2_s": 5.050180586419463e-05,
+            "rain_kg_m2_s": 5.0501805864194606e-05,
+            "min_vapor_kg_m2": 3.234924113853523e-25,
+            "min_cloud_kg_m2": 3.464878263485834e-25,
+            "residence_time_days": 1.1557895376328389,
+            "inland_water_evap_kg_m2_s": 1.7655140358279043e-06,
+            "recycled_kg_m2_s": 9.137957735835577e-07,
+            "ocean_evaporation_share": 0.9835786300132504,
+            "ocean_precipitation_share": 0.9049331216360939
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 13.347654740450357,
+        "annual_interface_residual": 0.0
+      },
+      "flattened_condensation_control": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 18,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.3473766050468446e-14,
+            "ledger": 2.76409827073859e-15,
+            "independent_ledger": 4.1461474061078905e-16,
+            "evap_kg_m2_s": 4.903055473656311e-05,
+            "rain_kg_m2_s": 4.903055473656309e-05,
+            "min_vapor_kg_m2": 6.391215782791491e-14,
+            "min_cloud_kg_m2": 3.647709855515967e-15,
+            "residence_time_days": 1.1847694882816993,
+            "inland_water_evap_kg_m2_s": 1.977716683777463e-06,
+            "recycled_kg_m2_s": 8.403367470867719e-07,
+            "ocean_evaporation_share": 0.9810529155857802,
+            "ocean_precipitation_share": 0.9055277014616221
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 19,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.07284602018215e-14,
+            "ledger": 1.2440582272979787e-15,
+            "independent_ledger": 5.331678116991331e-16,
+            "evap_kg_m2_s": 5.0837754488136675e-05,
+            "rain_kg_m2_s": 5.083775448813665e-05,
+            "min_vapor_kg_m2": 4.291604143432175e-14,
+            "min_cloud_kg_m2": 2.464323849632421e-15,
+            "residence_time_days": 1.187710739140653,
+            "inland_water_evap_kg_m2_s": 1.9131994246064783e-06,
+            "recycled_kg_m2_s": 8.298401487282592e-07,
+            "ocean_evaporation_share": 0.982322575059701,
+            "ocean_precipitation_share": 0.911199205357217
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 13.347654740450357,
+        "annual_interface_residual": 1.3570398118562472e-16
+      },
+      "seasonal_control": {
+        "Annual": {
+          "bias_mm_yr": -7.712217797807002,
+          "rmse_mm_yr": 127.94402681864993,
+          "control_rms_mm_yr": 2553.1239533420157
+        },
+        "December solstice": {
+          "bias_mm_yr": 0.10672815402129551,
+          "rmse_mm_yr": 9.818582121688257,
+          "control_rms_mm_yr": 2515.3952334997175
+        },
+        "June solstice": {
+          "bias_mm_yr": 0.09272648006567802,
+          "rmse_mm_yr": 9.204023166327145,
+          "control_rms_mm_yr": 2573.850212793637
+        },
+        "June minus December": {
+          "bias_mm_yr": -0.014001673955617466,
+          "rmse_mm_yr": 2.699718671102581,
+          "control_rms_mm_yr": 921.5410532753396
+        }
+      }
+    },
+    {
+      "seed": 507012855,
+      "density": 4,
+      "generated_elapsed_years": 0.0,
+      "plates": 10,
+      "node_density": 1.0,
+      "metrics": {
+        "region_mean_mm_yr": {
+          "equatorial_ocean": 5876.541266025236,
+          "subtropical_ocean": 1505.9408710647972,
+          "warm_coastal_sst_proxy": 2894.8110507002943,
+          "cold_coastal_sst_proxy": 1269.9550572131684,
+          "near_coast_land": 1060.7300931214475,
+          "deep_interior": 42.916796823452465,
+          "polar_land": 62.98004315186954
+        },
+        "matched_boundary_currents": [
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 25,
+            "area_fraction": [
+              8.617625423940287e-05,
+              5.28745823411805e-06
+            ],
+            "rain_mm_yr": [
+              1383.9109762760754,
+              248.30715326555764
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 35,
+            "area_fraction": [
+              0.0002164404474837941,
+              6.719464183193997e-05
+            ],
+            "rain_mm_yr": [
+              2428.7227193624417,
+              1083.7476993741968
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 50,
+            "area_fraction": [
+              1.7574045667195626e-05,
+              5.938543216919626e-05
+            ],
+            "rain_mm_yr": [
+              3599.0177873901994,
+              3301.0547466413877
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 55,
+            "area_fraction": [
+              0.00018796252467952787,
+              3.941886965281875e-05
+            ],
+            "rain_mm_yr": [
+              2193.5103507692606,
+              1199.955193127767
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 25,
+            "area_fraction": [
+              5.4533997679643274e-05,
+              5.340245235311346e-05
+            ],
+            "rain_mm_yr": [
+              1068.3829887853744,
+              700.7163348889453
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 55,
+            "area_fraction": [
+              5.9005140540809176e-05,
+              3.4542668979332636e-06
+            ],
+            "rain_mm_yr": [
+              1771.4100973773945,
+              2074.9751403704613
+            ]
+          }
+        ],
+        "open_ocean_row_striping_fraction": 0.026780007403032855,
+        "common_band_striping": {
+          "native": 0.13149399814480178,
+          "compatibility": 0.12566845087487835,
+          "uniform_remap_control": 0.002095332445709288
+        },
+        "region_area_fraction": {
+          "equatorial_ocean": 0.10032893140685555,
+          "subtropical_ocean": 0.11212774207990303,
+          "warm_coastal_sst_proxy": 0.010441401024375855,
+          "cold_coastal_sst_proxy": 0.014438655119826511,
+          "near_coast_land": 0.10962298093991185,
+          "deep_interior": 0.17453950323379408,
+          "polar_land": 0.07111217498054756
+        },
+        "equatorial_subtropical_ratio": 3.9022390446645776,
+        "warm_cold_coastal_sst_proxy_ratio": 2.279459445637993,
+        "interior_coast_ratio": 0.040459676878931296,
+        "land_rain_by_coast_distance_mm_yr": [
+          1060.7300931214475,
+          234.2812426991977,
+          95.2850112621426,
+          61.432131930302425,
+          29.49683065365883
+        ],
+        "global_mean_mm_yr": 1589.7104822479328,
+        "global_min_mm_yr": 9.31985169236988e-30,
+        "global_max_mm_yr": 29154.019020472464,
+        "area_fraction_over_6000_mm_yr": 0.05068214104232894,
+        "koppen_land_shares": {
+          "Af": 0.009382370763292154,
+          "Am": 0.007701422229396386,
+          "Aw": 0.001489705975797131,
+          "BWh": 0.03219602349284871,
+          "BWk": 0.532541396795771,
+          "BSh": 0.010295054104391528,
+          "BSk": 0.04274608718347579,
+          "Csb": 0.0028290985895195815,
+          "Csc": 0.00025416854248924887,
+          "Cwa": 0.011462048960056231,
+          "Cwb": 0.03271548349999242,
+          "Cwc": 0.0026723560997852177,
+          "Cfa": 0.01760506883222604,
+          "Cfb": 0.028595006621638466,
+          "Cfc": 0.0011431620265662666,
+          "Dsb": 0.0014520035513081659,
+          "Dsc": 0.001968344581818911,
+          "Dwb": 4.822094944066509e-05,
+          "Dwc": 4.6772826965875415e-05,
+          "Dfa": 0.00017390465733767505,
+          "Dfb": 0.002393502602404592,
+          "Dfc": 0.054897654545545814,
+          "Dfd": 0.020171844156258726,
+          "ET": 0.11181132316632275,
+          "EF": 0.07340797524539651
+        },
+        "eligible_transects": 255,
+        "windward_wetter_fraction": 0.6980392156862745,
+        "median_windward_minus_lee_mm_yr": 240.60763560234685,
+        "downwind_profile_mm_yr": [
+          451.1069272983912,
+          431.0959626451691,
+          547.78827915835
+        ],
+        "wake": [
+          {
+            "distance_km": 900,
+            "rain_mm_yr": 683.4770522064805,
+            "flat_mm_yr": 723.957721588104,
+            "fractional_deficit": 0.05591579200622854
+          },
+          {
+            "distance_km": 1350,
+            "rain_mm_yr": 904.7266072224744,
+            "flat_mm_yr": 892.6074970869192,
+            "fractional_deficit": -0.013577199581122246
+          },
+          {
+            "distance_km": 1800,
+            "rain_mm_yr": 1044.1837039986215,
+            "flat_mm_yr": 945.3210624884339,
+            "fractional_deficit": -0.10458102060049801
+          },
+          {
+            "distance_km": 2250,
+            "rain_mm_yr": 862.5193119181228,
+            "flat_mm_yr": 849.5027302242826,
+            "fractional_deficit": -0.015322589593565583
+          }
+        ],
+        "rain_shadow_categories": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 19,
+              "windward_median_mm_yr": 3220.5938679477313,
+              "lee_median_mm_yr": 8.330722786405758,
+              "raw_contrast_median_mm_yr": 3203.887068707677,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1599.4597168508767
+            },
+            "at_or_below_2000_m": {
+              "transects": 29,
+              "windward_median_mm_yr": 3496.040711961398,
+              "lee_median_mm_yr": 203.70050328527873,
+              "raw_contrast_median_mm_yr": 3062.181315287785,
+              "windward_wetter_fraction": 0.9655172413793104,
+              "terrain_added_contrast_median_mm_yr": 1204.147048157885
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 54,
+              "windward_median_mm_yr": 1.5844562983631536,
+              "lee_median_mm_yr": 0.7697185002737308,
+              "raw_contrast_median_mm_yr": 4.2524507263993206e-07,
+              "windward_wetter_fraction": 0.5185185185185185,
+              "terrain_added_contrast_median_mm_yr": -0.000449368383134185
+            },
+            "at_or_below_2000_m": {
+              "transects": 49,
+              "windward_median_mm_yr": 186.25587702238974,
+              "lee_median_mm_yr": 2.3729707143597976,
+              "raw_contrast_median_mm_yr": 183.26134590371964,
+              "windward_wetter_fraction": 0.7959183673469388,
+              "terrain_added_contrast_median_mm_yr": 16.258299033306344
+            }
+          },
+          "other_ocean_sampled": {
+            "above_2000_m": {
+              "transects": 38,
+              "windward_median_mm_yr": 1720.830028970125,
+              "lee_median_mm_yr": 565.9407786413017,
+              "raw_contrast_median_mm_yr": 256.37690624848744,
+              "windward_wetter_fraction": 0.5,
+              "terrain_added_contrast_median_mm_yr": 118.31581069844492
+            },
+            "at_or_below_2000_m": {
+              "transects": 66,
+              "windward_median_mm_yr": 1718.4216028776402,
+              "lee_median_mm_yr": 746.0506342441549,
+              "raw_contrast_median_mm_yr": 527.0531060062385,
+              "windward_wetter_fraction": 0.6818181818181818,
+              "terrain_added_contrast_median_mm_yr": 43.18497774911842
+            }
+          }
+        }
+      },
+      "fidelity_checks": {
+        "rain_shadow_primary": false,
+        "rain_shadow_fallback": true,
+        "equatorial_subtropical": true,
+        "western_eastern_boundary": true,
+        "western_minus_eastern_mm_yr": 855.2838112113292,
+        "interior_primary": true,
+        "interior_fallback": true,
+        "polar_land": true,
+        "dynamic_range": true
+      },
+      "mvp": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 33,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.03752693827521e-14,
+            "ledger": 1.8081145011738186e-14,
+            "independent_ledger": 1.369783713010474e-16,
+            "evap_kg_m2_s": 4.946958788947572e-05,
+            "rain_kg_m2_s": 4.946958788947571e-05,
+            "min_vapor_kg_m2": 8.105858879758633e-34,
+            "min_cloud_kg_m2": 8.716429506030384e-34,
+            "residence_time_days": 1.1627733937883562,
+            "inland_water_evap_kg_m2_s": 2.177181322506647e-06,
+            "recycled_kg_m2_s": 9.675407726863874e-07,
+            "ocean_evaporation_share": 0.9793799272461579,
+            "ocean_precipitation_share": 0.90403387465062
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 33,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.222698290742483e-14,
+            "ledger": 3.294739394781348e-14,
+            "independent_ledger": 6.607097716807565e-16,
+            "evap_kg_m2_s": 5.128018283123392e-05,
+            "rain_kg_m2_s": 5.128018283123389e-05,
+            "min_vapor_kg_m2": 1.3711067572084476e-34,
+            "min_cloud_kg_m2": 1.4843380394315918e-34,
+            "residence_time_days": 1.1653854292982637,
+            "inland_water_evap_kg_m2_s": 2.1248301781229667e-06,
+            "recycled_kg_m2_s": 9.494562682611174e-07,
+            "ocean_evaporation_share": 0.9805862896065631,
+            "ocean_precipitation_share": 0.9096912164108527
+          }
+        ],
+        "max_parent_transfer_residual": 1.0929613807067972e-16,
+        "max_wind_m_s": 15.462279581186205,
+        "annual_interface_residual": 1.3451670469442587e-16,
+        "runtime_samples_s": [
+          0.39049016684293747,
+          0.39830100000835955,
+          0.4319909999612719
+        ],
+        "runtime_median_s": 0.39830100000835955,
+        "runtime_max_s": 0.4319909999612719
+      },
+      "four_seasons": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 33,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.035471922821526e-14,
+            "ledger": 9.132542067278697e-16,
+            "independent_ledger": 4.109643930275404e-16,
+            "evap_kg_m2_s": 4.946606343275315e-05,
+            "rain_kg_m2_s": 4.946606343275313e-05,
+            "min_vapor_kg_m2": 8.104546852652073e-34,
+            "min_cloud_kg_m2": 8.715018709447333e-34,
+            "residence_time_days": 1.1627694325069835,
+            "inland_water_evap_kg_m2_s": 2.1772973125707e-06,
+            "recycled_kg_m2_s": 9.671860962475632e-07,
+            "ocean_evaporation_share": 0.9793773594465457,
+            "ocean_precipitation_share": 0.9040381071292332
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 39,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 9.437436275339342e-15,
+            "ledger": 1.3851614863520685e-14,
+            "independent_ledger": 3.995658133707881e-16,
+            "evap_kg_m2_s": 5.087720233772489e-05,
+            "rain_kg_m2_s": 5.087720233772487e-05,
+            "min_vapor_kg_m2": 1.7289571363020886e-34,
+            "min_cloud_kg_m2": 1.8671897004677732e-34,
+            "residence_time_days": 1.1577392698821496,
+            "inland_water_evap_kg_m2_s": 1.945221480230089e-06,
+            "recycled_kg_m2_s": 9.85152813313457e-07,
+            "ocean_evaporation_share": 0.9820865300168745,
+            "ocean_precipitation_share": 0.9077672888257412
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 33,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.190979129627787e-14,
+            "ledger": 1.3567498624627568e-14,
+            "independent_ledger": 6.607548031474489e-16,
+            "evap_kg_m2_s": 5.1276688007081084e-05,
+            "rain_kg_m2_s": 5.127668800708105e-05,
+            "min_vapor_kg_m2": 1.371153511673806e-34,
+            "min_cloud_kg_m2": 1.4843886230446942e-34,
+            "residence_time_days": 1.1653778877427614,
+            "inland_water_evap_kg_m2_s": 2.1249450752481454e-06,
+            "recycled_kg_m2_s": 9.491321239214823e-07,
+            "ocean_evaporation_share": 0.9805839166019352,
+            "ocean_precipitation_share": 0.9096974744524245
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 39,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 9.437436275339342e-15,
+            "ledger": 1.3851614863520685e-14,
+            "independent_ledger": 3.995658133707881e-16,
+            "evap_kg_m2_s": 5.087720233772489e-05,
+            "rain_kg_m2_s": 5.087720233772487e-05,
+            "min_vapor_kg_m2": 1.7289571363020886e-34,
+            "min_cloud_kg_m2": 1.8671897004677732e-34,
+            "residence_time_days": 1.1577392698821496,
+            "inland_water_evap_kg_m2_s": 1.945221480230089e-06,
+            "recycled_kg_m2_s": 9.85152813313457e-07,
+            "ocean_evaporation_share": 0.9820865300168745,
+            "ocean_precipitation_share": 0.9077672888257412
+          }
+        ],
+        "max_parent_transfer_residual": 1.0959540217477812e-16,
+        "max_wind_m_s": 15.462279581186205,
+        "annual_interface_residual": 4.0156199966640117e-16
+      },
+      "flattened_condensation_control": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 32,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 4.341227777689252e-14,
+            "ledger": 1.152243468209782e-14,
+            "independent_ledger": 5.48687365814182e-16,
+            "evap_kg_m2_s": 4.939981490537361e-05,
+            "rain_kg_m2_s": 4.939981490537358e-05,
+            "min_vapor_kg_m2": 4.478391184608322e-16,
+            "min_cloud_kg_m2": 2.5405628560713138e-17,
+            "residence_time_days": 1.1855732046247556,
+            "inland_water_evap_kg_m2_s": 2.118301136798473e-06,
+            "recycled_kg_m2_s": 8.901642641754407e-07,
+            "ocean_evaporation_share": 0.9799092447338339,
+            "ocean_precipitation_share": 0.9085611736863267
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 33,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.0949908293934995e-14,
+            "ledger": 3.88155168881078e-15,
+            "independent_ledger": 5.293025030196468e-16,
+            "evap_kg_m2_s": 5.1209004600402426e-05,
+            "rain_kg_m2_s": 5.12090046004024e-05,
+            "min_vapor_kg_m2": 5.136491325667953e-17,
+            "min_cloud_kg_m2": 2.9326736097953687e-18,
+            "residence_time_days": 1.1879332506532823,
+            "inland_water_evap_kg_m2_s": 2.063121932525664e-06,
+            "recycled_kg_m2_s": 8.716280974221739e-07,
+            "ocean_evaporation_share": 0.9811238922556813,
+            "ocean_precipitation_share": 0.9140901350328346
+          }
+        ],
+        "max_parent_transfer_residual": 1.0929596793806363e-16,
+        "max_wind_m_s": 15.462279581186205,
+        "annual_interface_residual": 4.041154808090383e-16
+      },
+      "seasonal_control": {
+        "Annual": {
+          "bias_mm_yr": -7.870581207988426,
+          "rmse_mm_yr": 167.04725907619857,
+          "control_rms_mm_yr": 2623.883975968025
+        },
+        "December solstice": {
+          "bias_mm_yr": 0.11122339546825519,
+          "rmse_mm_yr": 7.441720310139778,
+          "control_rms_mm_yr": 2592.564825322459
+        },
+        "June solstice": {
+          "bias_mm_yr": 0.11028826268568004,
+          "rmse_mm_yr": 7.4716051320872925,
+          "control_rms_mm_yr": 2646.3860350989958
+        },
+        "June minus December": {
+          "bias_mm_yr": -0.0009351327825749893,
+          "rmse_mm_yr": 2.465500915594377,
+          "control_rms_mm_yr": 1016.1823351673369
+        }
+      }
+    },
+    {
+      "seed": 762517225,
+      "density": 1,
+      "generated_elapsed_years": 0.0,
+      "plates": 8,
+      "node_density": 1.0,
+      "metrics": {
+        "region_mean_mm_yr": {
+          "equatorial_ocean": 6142.001844017178,
+          "subtropical_ocean": 1553.3693326458408,
+          "warm_coastal_sst_proxy": 1899.892675704004,
+          "cold_coastal_sst_proxy": 1723.14843700848,
+          "near_coast_land": 1556.5031326150481,
+          "deep_interior": 32.71769040570653,
+          "polar_land": null
+        },
+        "matched_boundary_currents": [
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 25,
+            "area_fraction": [
+              0.0005165409307380431,
+              8.480121448363665e-05
+            ],
+            "rain_mm_yr": [
+              1767.484599239413,
+              703.9191971302575
+            ]
+          }
+        ],
+        "open_ocean_row_striping_fraction": 0.08594250781198594,
+        "common_band_striping": {
+          "native": 0.10889079464845214,
+          "compatibility": 0.08594250781198592,
+          "uniform_remap_control": 0.004223998325952138
+        },
+        "region_area_fraction": {
+          "equatorial_ocean": 0.08731290353221283,
+          "subtropical_ocean": 0.14156961310373284,
+          "warm_coastal_sst_proxy": 0.004044372465793786,
+          "cold_coastal_sst_proxy": 0.01922152706464581,
+          "near_coast_land": 0.11022686509856788,
+          "deep_interior": 0.029714885102403315,
+          "polar_land": 0.0
+        },
+        "equatorial_subtropical_ratio": 3.9539868046419833,
+        "warm_cold_coastal_sst_proxy_ratio": 1.102570524337628,
+        "interior_coast_ratio": 0.021019996503790023,
+        "land_rain_by_coast_distance_mm_yr": [
+          1556.5031326150481,
+          579.7175645696373,
+          343.8071091671449,
+          63.818631983870254,
+          0.06825715354048692
+        ],
+        "global_mean_mm_yr": 2119.4978174147914,
+        "global_min_mm_yr": 1.67625076458062e-14,
+        "global_max_mm_yr": 15781.09817756589,
+        "area_fraction_over_6000_mm_yr": 0.057498847024894564,
+        "koppen_land_shares": {
+          "Af": 0.09189264376661062,
+          "Am": 0.0348330654865956,
+          "Aw": 0.04716448395111327,
+          "BWh": 0.11534368367139285,
+          "BWk": 0.3012408636155526,
+          "BSh": 0.033692264734252346,
+          "BSk": 0.030150087716997724,
+          "Csa": 0.005814314776678029,
+          "Csb": 0.008693532235729521,
+          "Csc": 0.00033379251511713056,
+          "Cwa": 0.06149699991441813,
+          "Cwb": 0.0393557720763292,
+          "Cwc": 0.0027420781691288444,
+          "Cfa": 0.06040500643383587,
+          "Cfb": 0.038742057472356525,
+          "Dsb": 0.0006055491211033835,
+          "Dsc": 0.0012015810621957806,
+          "Dwc": 0.00038042041254393317,
+          "Dfb": 0.005915096616261914,
+          "Dfc": 0.00908332598635219,
+          "ET": 0.037174420928793285,
+          "EF": 0.07373895933664029
+        },
+        "eligible_transects": 352,
+        "windward_wetter_fraction": 0.4375,
+        "median_windward_minus_lee_mm_yr": -25.223582883651304,
+        "downwind_profile_mm_yr": [
+          917.5176473325882,
+          1144.6482957659746,
+          1587.7137369155569
+        ],
+        "wake": [
+          {
+            "distance_km": 900,
+            "rain_mm_yr": 2102.0537453036154,
+            "flat_mm_yr": 2149.4186577838323,
+            "fractional_deficit": 0.022036150244016506
+          },
+          {
+            "distance_km": 1350,
+            "rain_mm_yr": 2996.0218491484648,
+            "flat_mm_yr": 3022.3634817190027,
+            "fractional_deficit": 0.008715573996929016
+          },
+          {
+            "distance_km": 1800,
+            "rain_mm_yr": 3035.549215388592,
+            "flat_mm_yr": 3046.331344301281,
+            "fractional_deficit": 0.0035393815360430514
+          },
+          {
+            "distance_km": 2250,
+            "rain_mm_yr": 2979.5705061979575,
+            "flat_mm_yr": 2996.317822461228,
+            "fractional_deficit": 0.005589299018190941
+          }
+        ],
+        "rain_shadow_categories": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 2,
+              "windward_median_mm_yr": 3798.7718851833497,
+              "lee_median_mm_yr": 822.2359373120413,
+              "raw_contrast_median_mm_yr": 2976.535947871308,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 813.89107786739
+            },
+            "at_or_below_2000_m": {
+              "transects": 26,
+              "windward_median_mm_yr": 2119.9404250596435,
+              "lee_median_mm_yr": 719.2202612496509,
+              "raw_contrast_median_mm_yr": 1194.6439174815685,
+              "windward_wetter_fraction": 0.9230769230769231,
+              "terrain_added_contrast_median_mm_yr": 292.66212686969493
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 86,
+              "windward_median_mm_yr": 2.094218455050563,
+              "lee_median_mm_yr": 1.751327692096091,
+              "raw_contrast_median_mm_yr": -3.8645330576497365e-11,
+              "windward_wetter_fraction": 0.4883720930232558,
+              "terrain_added_contrast_median_mm_yr": 0.9440032123316628
+            },
+            "at_or_below_2000_m": {
+              "transects": 27,
+              "windward_median_mm_yr": 91.4023396101746,
+              "lee_median_mm_yr": 118.03475271297525,
+              "raw_contrast_median_mm_yr": 0.3493045679414657,
+              "windward_wetter_fraction": 0.5185185185185185,
+              "terrain_added_contrast_median_mm_yr": 2.3962101343968065
+            }
+          },
+          "other_ocean_sampled": {
+            "above_2000_m": {
+              "transects": 87,
+              "windward_median_mm_yr": 66.4541481764729,
+              "lee_median_mm_yr": 1191.0545996505382,
+              "raw_contrast_median_mm_yr": -955.2163890407594,
+              "windward_wetter_fraction": 0.14942528735632185,
+              "terrain_added_contrast_median_mm_yr": -4.825467143449373
+            },
+            "at_or_below_2000_m": {
+              "transects": 124,
+              "windward_median_mm_yr": 2006.167330950103,
+              "lee_median_mm_yr": 1649.2779510998614,
+              "raw_contrast_median_mm_yr": -56.21909878123142,
+              "windward_wetter_fraction": 0.47580645161290325,
+              "terrain_added_contrast_median_mm_yr": 3.822221551625489
+            }
+          }
+        }
+      },
+      "fidelity_checks": {
+        "rain_shadow_primary": false,
+        "rain_shadow_fallback": false,
+        "equatorial_subtropical": true,
+        "western_eastern_boundary": true,
+        "western_minus_eastern_mm_yr": 1063.5654021091555,
+        "interior_primary": true,
+        "interior_fallback": true,
+        "polar_land": null,
+        "dynamic_range": true
+      },
+      "mvp": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.3115872367337528e-14,
+            "ledger": 5.337704331315063e-16,
+            "independent_ledger": 4.003278248486293e-16,
+            "evap_kg_m2_s": 6.770714556847625e-05,
+            "rain_kg_m2_s": 6.770714556847623e-05,
+            "min_vapor_kg_m2": 1.6289381239285053e-19,
+            "min_cloud_kg_m2": 1.4206347043474434e-19,
+            "residence_time_days": 1.1898650764524836,
+            "inland_water_evap_kg_m2_s": 3.842003806127471e-06,
+            "recycled_kg_m2_s": 1.9965391308904295e-06,
+            "ocean_evaporation_share": 0.9866035473963802,
+            "ocean_precipitation_share": 0.8956449455930743
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.0205835269210975e-14,
+            "ledger": 4.882435845625286e-15,
+            "independent_ledger": 4.068696538021073e-16,
+            "evap_kg_m2_s": 6.661852035128904e-05,
+            "rain_kg_m2_s": 6.661852035128901e-05,
+            "min_vapor_kg_m2": 6.892099640192027e-19,
+            "min_cloud_kg_m2": 5.817594552268515e-19,
+            "residence_time_days": 1.191588230843672,
+            "inland_water_evap_kg_m2_s": 3.807017456693626e-06,
+            "recycled_kg_m2_s": 1.7512711278019181e-06,
+            "ocean_evaporation_share": 0.9865086188492024,
+            "ocean_precipitation_share": 0.9035610425439177
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 14.273354293787492,
+        "annual_interface_residual": 2.017861153082083e-16,
+        "runtime_samples_s": [
+          0.03297149995341897,
+          0.03041929192841053,
+          0.034129542065784335
+        ],
+        "runtime_median_s": 0.03297149995341897,
+        "runtime_max_s": 0.034129542065784335
+      },
+      "four_seasons": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.3986205634599602e-14,
+            "ledger": 5.738590203129242e-15,
+            "independent_ledger": 8.007335167157107e-16,
+            "evap_kg_m2_s": 6.770056141351926e-05,
+            "rain_kg_m2_s": 6.770056141351921e-05,
+            "min_vapor_kg_m2": 1.6294888445022606e-19,
+            "min_cloud_kg_m2": 1.4211141273580443e-19,
+            "residence_time_days": 1.1898725557969618,
+            "inland_water_evap_kg_m2_s": 3.842277441114328e-06,
+            "recycled_kg_m2_s": 1.9956322468284138e-06,
+            "ocean_evaporation_share": 0.9866012903226633,
+            "ocean_precipitation_share": 0.8956721323003917
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.238632077740804e-14,
+            "ledger": 1.329458290725388e-16,
+            "independent_ledger": 7.976749744352331e-16,
+            "evap_kg_m2_s": 6.796014712967129e-05,
+            "rain_kg_m2_s": 6.796014712967123e-05,
+            "min_vapor_kg_m2": 2.132247780148291e-19,
+            "min_cloud_kg_m2": 1.8405706761743955e-19,
+            "residence_time_days": 1.1811812488473936,
+            "inland_water_evap_kg_m2_s": 3.524595344173458e-06,
+            "recycled_kg_m2_s": 2.029007900362326e-06,
+            "ocean_evaporation_share": 0.9877560519318132,
+            "ocean_precipitation_share": 0.8951806522078535
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.0235681836290074e-14,
+            "ledger": 1.6276277625557279e-15,
+            "independent_ledger": 8.138138812778617e-16,
+            "evap_kg_m2_s": 6.661241577638583e-05,
+            "rain_kg_m2_s": 6.661241577638578e-05,
+            "min_vapor_kg_m2": 6.897816389284923e-19,
+            "min_cloud_kg_m2": 5.822413821508815e-19,
+            "residence_time_days": 1.1915747286711698,
+            "inland_water_evap_kg_m2_s": 3.807273032650004e-06,
+            "recycled_kg_m2_s": 1.7505041052591806e-06,
+            "ocean_evaporation_share": 0.9865064766579125,
+            "ocean_precipitation_share": 0.9035827629847777
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.238632077740804e-14,
+            "ledger": 1.329458290725388e-16,
+            "independent_ledger": 7.976749744352331e-16,
+            "evap_kg_m2_s": 6.796014712967129e-05,
+            "rain_kg_m2_s": 6.796014712967123e-05,
+            "min_vapor_kg_m2": 2.132247780148291e-19,
+            "min_cloud_kg_m2": 1.8405706761743955e-19,
+            "residence_time_days": 1.1811812488473936,
+            "inland_water_evap_kg_m2_s": 3.524595344173458e-06,
+            "recycled_kg_m2_s": 2.029007900362326e-06,
+            "ocean_evaporation_share": 0.9877560519318132,
+            "ocean_precipitation_share": 0.8951806522078535
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 14.273354293787492,
+        "annual_interface_residual": 0.0
+      },
+      "flattened_condensation_control": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.642512995801624e-14,
+            "ledger": 0.0,
+            "independent_ledger": 8.015803721030525e-16,
+            "evap_kg_m2_s": 6.762903697610235e-05,
+            "rain_kg_m2_s": 6.76290369761023e-05,
+            "min_vapor_kg_m2": 1.2658757380001774e-09,
+            "min_cloud_kg_m2": 6.126302429041824e-11,
+            "residence_time_days": 1.2021370746942528,
+            "inland_water_evap_kg_m2_s": 3.8044384002878653e-06,
+            "recycled_kg_m2_s": 1.960233057320746e-06,
+            "ocean_evaporation_share": 0.9867192109187272,
+            "ocean_precipitation_share": 0.8997696826807065
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 17,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.310884381942132e-14,
+            "ledger": 6.788917953919302e-16,
+            "independent_ledger": 1.0183376930878987e-15,
+            "evap_kg_m2_s": 6.654240164170672e-05,
+            "rain_kg_m2_s": 6.654240164170666e-05,
+            "min_vapor_kg_m2": 2.536671716174242e-09,
+            "min_cloud_kg_m2": 1.2895774341053295e-10,
+            "residence_time_days": 1.2034221255744397,
+            "inland_water_evap_kg_m2_s": 3.768727075113602e-06,
+            "recycled_kg_m2_s": 1.7168117482497725e-06,
+            "ocean_evaporation_share": 0.9866290352923316,
+            "ocean_precipitation_share": 0.9074665962388969
+          }
+        ],
+        "max_parent_transfer_residual": null,
+        "max_wind_m_s": 14.273354293787492,
+        "annual_interface_residual": 0.0
+      },
+      "seasonal_control": {
+        "Annual": {
+          "bias_mm_yr": -12.480554356901436,
+          "rmse_mm_yr": 150.6532815254062,
+          "control_rms_mm_yr": 2925.311966574091
+        },
+        "December solstice": {
+          "bias_mm_yr": 0.2077801284712139,
+          "rmse_mm_yr": 14.01385392581755,
+          "control_rms_mm_yr": 2934.0305738622783
+        },
+        "June solstice": {
+          "bias_mm_yr": 0.19264573296598683,
+          "rmse_mm_yr": 15.055843945659504,
+          "control_rms_mm_yr": 2891.5711560390187
+        },
+        "June minus December": {
+          "bias_mm_yr": -0.015134395505227279,
+          "rmse_mm_yr": 5.592534581495116,
+          "control_rms_mm_yr": 1017.2400981131093
+        }
+      }
+    },
+    {
+      "seed": 762517225,
+      "density": 4,
+      "generated_elapsed_years": 0.0,
+      "plates": 8,
+      "node_density": 1.0,
+      "metrics": {
+        "region_mean_mm_yr": {
+          "equatorial_ocean": 6030.093139456244,
+          "subtropical_ocean": 1530.7443196782458,
+          "warm_coastal_sst_proxy": 1770.3116520523217,
+          "cold_coastal_sst_proxy": 1654.7369936839398,
+          "near_coast_land": 1541.9466126133111,
+          "deep_interior": 11.512225953255498,
+          "polar_land": null
+        },
+        "matched_boundary_currents": [
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 25,
+            "area_fraction": [
+              0.00025236030875357813,
+              0.00014379311661355326
+            ],
+            "rain_mm_yr": [
+              1831.7401005666143,
+              1118.0370809176509
+            ]
+          },
+          {
+            "hemisphere": "S",
+            "lower_latitude_deg": 30,
+            "area_fraction": [
+              1.5704922834801e-05,
+              0.0005317660301739231
+            ],
+            "rain_mm_yr": [
+              1407.9598631191584,
+              1330.9390190022514
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 25,
+            "area_fraction": [
+              0.00015538941530294375,
+              6.336976129733605e-05
+            ],
+            "rain_mm_yr": [
+              2048.735787296962,
+              505.1344210489187
+            ]
+          },
+          {
+            "hemisphere": "N",
+            "lower_latitude_deg": 30,
+            "area_fraction": [
+              2.0607178598862276e-05,
+              0.00029157144811678073
+            ],
+            "rain_mm_yr": [
+              1006.7889077702188,
+              944.5088476669814
+            ]
+          }
+        ],
+        "open_ocean_row_striping_fraction": 0.022703401841756805,
+        "common_band_striping": {
+          "native": 0.09451151550094775,
+          "compatibility": 0.09418537212612155,
+          "uniform_remap_control": 0.002069353791542979
+        },
+        "region_area_fraction": {
+          "equatorial_ocean": 0.09284349536007563,
+          "subtropical_ocean": 0.12966746237257878,
+          "warm_coastal_sst_proxy": 0.002923933620440961,
+          "cold_coastal_sst_proxy": 0.020606145009613,
+          "near_coast_land": 0.1163628246270349,
+          "deep_interior": 0.02627635376392264,
+          "polar_land": 0.0
+        },
+        "equatorial_subtropical_ratio": 3.9393209316130187,
+        "warm_cold_coastal_sst_proxy_ratio": 1.0698447298933458,
+        "interior_coast_ratio": 0.007466034076072471,
+        "land_rain_by_coast_distance_mm_yr": [
+          1541.9466126133111,
+          556.4677297038594,
+          284.7255389402481,
+          22.232573829245382,
+          0.003937245403043437
+        ],
+        "global_mean_mm_yr": 2135.7910056840165,
+        "global_min_mm_yr": 7.596439127984958e-22,
+        "global_max_mm_yr": 29841.27813493499,
+        "area_fraction_over_6000_mm_yr": 0.05823188053035837,
+        "koppen_land_shares": {
+          "Af": 0.09766457493556732,
+          "Am": 0.04179430080095941,
+          "Aw": 0.05360141123633538,
+          "BWh": 0.11938216558052131,
+          "BWk": 0.3274330088838905,
+          "BSh": 0.036256261150512226,
+          "BSk": 0.02844669393527123,
+          "Csa": 0.001024321612854881,
+          "Csb": 0.00853200684013438,
+          "Csc": 0.00041513936404422583,
+          "Cwa": 0.0443541892904537,
+          "Cwb": 0.04447524934834817,
+          "Cwc": 0.0012315718156131923,
+          "Cfa": 0.04069176500765435,
+          "Cfb": 0.03351340883750307,
+          "Cfc": 0.0001484319073443439,
+          "Dsb": 0.00019088311244833044,
+          "Dsc": 0.00046429034635426283,
+          "Dwc": 0.0002640980489975482,
+          "Dfb": 0.00325857949864038,
+          "Dfc": 0.0076352717063785935,
+          "ET": 0.03433059320201225,
+          "EF": 0.07489178353815348
+        },
+        "eligible_transects": 363,
+        "windward_wetter_fraction": 0.5041322314049587,
+        "median_windward_minus_lee_mm_yr": 5.052746774972615e-18,
+        "downwind_profile_mm_yr": [
+          958.6937946367867,
+          1113.1181251868413,
+          1461.166085884708
+        ],
+        "wake": [
+          {
+            "distance_km": 900,
+            "rain_mm_yr": 1968.8025239355443,
+            "flat_mm_yr": 2026.9589486482673,
+            "fractional_deficit": 0.028691466470747384
+          },
+          {
+            "distance_km": 1350,
+            "rain_mm_yr": 3010.9717967612273,
+            "flat_mm_yr": 2973.761883485445,
+            "fractional_deficit": -0.012512741347054268
+          },
+          {
+            "distance_km": 1800,
+            "rain_mm_yr": 3309.1921965644055,
+            "flat_mm_yr": 3228.9030767484533,
+            "fractional_deficit": -0.02486575716506323
+          },
+          {
+            "distance_km": 2250,
+            "rain_mm_yr": 2954.8880909227273,
+            "flat_mm_yr": 3014.2864080115887,
+            "fractional_deficit": 0.01970559829052354
+          }
+        ],
+        "rain_shadow_categories": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 1,
+              "windward_median_mm_yr": 7445.809291211685,
+              "lee_median_mm_yr": 163.94430413732263,
+              "raw_contrast_median_mm_yr": 7281.864987074363,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1999.0313043272045
+            },
+            "at_or_below_2000_m": {
+              "transects": 22,
+              "windward_median_mm_yr": 2164.597551970501,
+              "lee_median_mm_yr": 1068.9096927919577,
+              "raw_contrast_median_mm_yr": 1541.8047848882866,
+              "windward_wetter_fraction": 0.9545454545454546,
+              "terrain_added_contrast_median_mm_yr": 359.655485949551
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 86,
+              "windward_median_mm_yr": 0.41904578571526313,
+              "lee_median_mm_yr": 0.037438425098868966,
+              "raw_contrast_median_mm_yr": 4.2936707045613767e-16,
+              "windward_wetter_fraction": 0.5581395348837209,
+              "terrain_added_contrast_median_mm_yr": -4.1261046252217656e-07
+            },
+            "at_or_below_2000_m": {
+              "transects": 34,
+              "windward_median_mm_yr": 26.2795887417987,
+              "lee_median_mm_yr": 14.643605238881719,
+              "raw_contrast_median_mm_yr": 6.243754702400183,
+              "windward_wetter_fraction": 0.6176470588235294,
+              "terrain_added_contrast_median_mm_yr": 3.0174230830519075
+            }
+          },
+          "other_ocean_sampled": {
+            "above_2000_m": {
+              "transects": 89,
+              "windward_median_mm_yr": 21.39471795968989,
+              "lee_median_mm_yr": 858.6131981271632,
+              "raw_contrast_median_mm_yr": -610.3300607154256,
+              "windward_wetter_fraction": 0.20224719101123595,
+              "terrain_added_contrast_median_mm_yr": 17.623464169410745
+            },
+            "at_or_below_2000_m": {
+              "transects": 131,
+              "windward_median_mm_yr": 2266.656625839945,
+              "lee_median_mm_yr": 1458.37657755029,
+              "raw_contrast_median_mm_yr": 153.1613522160951,
+              "windward_wetter_fraction": 0.5648854961832062,
+              "terrain_added_contrast_median_mm_yr": 1.3973662986899171
+            }
+          }
+        }
+      },
+      "fidelity_checks": {
+        "rain_shadow_primary": false,
+        "rain_shadow_fallback": false,
+        "equatorial_subtropical": true,
+        "western_eastern_boundary": true,
+        "western_minus_eastern_mm_yr": 833.4994212988389,
+        "interior_primary": true,
+        "interior_fallback": true,
+        "polar_land": null,
+        "dynamic_range": true
+      },
+      "mvp": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 32,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.9974483089720083e-14,
+            "ledger": 1.4832544194751356e-14,
+            "independent_ledger": 5.959504363962644e-16,
+            "evap_kg_m2_s": 6.822309203104942e-05,
+            "rain_kg_m2_s": 6.822309203104938e-05,
+            "min_vapor_kg_m2": 1.05678761362804e-26,
+            "min_cloud_kg_m2": 9.368969253948931e-27,
+            "residence_time_days": 1.1876021720539123,
+            "inland_water_evap_kg_m2_s": 3.7158505117345483e-06,
+            "recycled_kg_m2_s": 2.0008084304370722e-06,
+            "ocean_evaporation_share": 0.9873286814139448,
+            "ocean_precipitation_share": 0.89924757375439
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 38,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 9.211687712888919e-15,
+            "ledger": 1.345794996261092e-15,
+            "independent_ledger": 8.074769977566583e-16,
+            "evap_kg_m2_s": 6.713517385000732e-05,
+            "rain_kg_m2_s": 6.713517385000727e-05,
+            "min_vapor_kg_m2": 1.2176559755056652e-25,
+            "min_cloud_kg_m2": 1.0771361073364207e-25,
+            "residence_time_days": 1.1891764205409425,
+            "inland_water_evap_kg_m2_s": 3.846655322893662e-06,
+            "recycled_kg_m2_s": 1.7379371148589554e-06,
+            "ocean_evaporation_share": 0.9866700619699462,
+            "ocean_precipitation_share": 0.9075778207405539
+          }
+        ],
+        "max_parent_transfer_residual": 1.2176870862702848e-16,
+        "max_wind_m_s": 14.767212115900184,
+        "annual_interface_residual": 0.0,
+        "runtime_samples_s": [
+          0.3403429170139134,
+          0.35138983419165015,
+          0.4662037920206785
+        ],
+        "runtime_median_s": 0.35138983419165015,
+        "runtime_max_s": 0.4662037920206785
+      },
+      "four_seasons": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 32,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 2.950921233755916e-14,
+            "ledger": 9.006183063604249e-15,
+            "independent_ledger": 5.959974086208674e-16,
+            "evap_kg_m2_s": 6.821771517813759e-05,
+            "rain_kg_m2_s": 6.821771517813755e-05,
+            "min_vapor_kg_m2": 1.056869366698999e-26,
+            "min_cloud_kg_m2": 9.369698214839119e-27,
+            "residence_time_days": 1.1876261455503607,
+            "inland_water_evap_kg_m2_s": 3.7161582928118777e-06,
+            "recycled_kg_m2_s": 2.0001898708470374e-06,
+            "ocean_evaporation_share": 0.9873266330347077,
+            "ocean_precipitation_share": 0.8992680863177004
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 38,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 1.0733666542239636e-14,
+            "ledger": 3.298489990926054e-15,
+            "independent_ledger": 7.916375978222495e-16,
+            "evap_kg_m2_s": 6.847844111169579e-05,
+            "rain_kg_m2_s": 6.847844111169573e-05,
+            "min_vapor_kg_m2": 2.280776337040542e-26,
+            "min_cloud_kg_m2": 1.9981511334225696e-26,
+            "residence_time_days": 1.178975787664729,
+            "inland_water_evap_kg_m2_s": 3.511522938183437e-06,
+            "recycled_kg_m2_s": 2.0180252677084963e-06,
+            "ocean_evaporation_share": 0.9880701050517003,
+            "ocean_precipitation_share": 0.8995302762255349
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 38,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 9.221064370276745e-15,
+            "ledger": 5.1144229330430525e-15,
+            "independent_ledger": 4.037702315560314e-16,
+            "evap_kg_m2_s": 6.712989763430895e-05,
+            "rain_kg_m2_s": 6.712989763430892e-05,
+            "min_vapor_kg_m2": 1.2178174618055017e-25,
+            "min_cloud_kg_m2": 1.0772791889468065e-25,
+            "residence_time_days": 1.1892047900962215,
+            "inland_water_evap_kg_m2_s": 3.846804916885959e-06,
+            "recycled_kg_m2_s": 1.7374969581424644e-06,
+            "ocean_evaporation_share": 0.9866684958417881,
+            "ocean_precipitation_share": 0.9075919774253708
+          },
+          {
+            "declination_rad": 0.0,
+            "tier": "S1",
+            "krylov_steps": 38,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 1.0733666542239636e-14,
+            "ledger": 3.298489990926054e-15,
+            "independent_ledger": 7.916375978222495e-16,
+            "evap_kg_m2_s": 6.847844111169579e-05,
+            "rain_kg_m2_s": 6.847844111169573e-05,
+            "min_vapor_kg_m2": 2.280776337040542e-26,
+            "min_cloud_kg_m2": 1.9981511334225696e-26,
+            "residence_time_days": 1.178975787664729,
+            "inland_water_evap_kg_m2_s": 3.511522938183437e-06,
+            "recycled_kg_m2_s": 2.0180252677084963e-06,
+            "ocean_evaporation_share": 0.9880701050517003,
+            "ocean_precipitation_share": 0.8995302762255349
+          }
+        ],
+        "max_parent_transfer_residual": 1.2177860837991422e-16,
+        "max_wind_m_s": 14.767212115900184,
+        "annual_interface_residual": 0.0
+      },
+      "flattened_condensation_control": {
+        "seasonal": [
+          {
+            "declination_rad": -0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 32,
+            "sweeps": 0,
+            "active_iterations": 1,
+            "linear_residual": 3.131858622886335e-14,
+            "ledger": 8.219989178747894e-15,
+            "independent_ledger": 5.966121178123482e-16,
+            "evap_kg_m2_s": 6.81474282106258e-05,
+            "rain_kg_m2_s": 6.814742821062575e-05,
+            "min_vapor_kg_m2": 1.6951917460349996e-12,
+            "min_cloud_kg_m2": 8.800553616162155e-14,
+            "residence_time_days": 1.1994243187594156,
+            "inland_water_evap_kg_m2_s": 3.6776375633939077e-06,
+            "recycled_kg_m2_s": 1.9446199927886665e-06,
+            "ocean_evaporation_share": 0.9874450660938292,
+            "ocean_precipitation_share": 0.9033450934975035
+          },
+          {
+            "declination_rad": 0.41015237421866746,
+            "tier": "S1",
+            "krylov_steps": 38,
+            "sweeps": 0,
+            "active_iterations": 2,
+            "linear_residual": 9.572069413155337e-15,
+            "ledger": 4.580826004441837e-15,
+            "independent_ledger": 6.062857947055391e-16,
+            "evap_kg_m2_s": 6.706009248980176e-05,
+            "rain_kg_m2_s": 6.706009248980172e-05,
+            "min_vapor_kg_m2": 7.187071348819907e-12,
+            "min_cloud_kg_m2": 3.927498193073862e-13,
+            "residence_time_days": 1.2006945673680598,
+            "inland_water_evap_kg_m2_s": 3.806508433185273e-06,
+            "recycled_kg_m2_s": 1.6876221837342196e-06,
+            "ocean_evaporation_share": 0.9867944156636151,
+            "ocean_precipitation_share": 0.9115378972187498
+          }
+        ],
+        "max_parent_transfer_residual": 1.898720480264576e-16,
+        "max_wind_m_s": 14.767212115900184,
+        "annual_interface_residual": 0.0
+      },
+      "seasonal_control": {
+        "Annual": {
+          "bias_mm_yr": -12.528077451723078,
+          "rmse_mm_yr": 210.3925040904162,
+          "control_rms_mm_yr": 3023.313827132233
+        },
+        "December solstice": {
+          "bias_mm_yr": 0.16968057345048515,
+          "rmse_mm_yr": 8.906388711791765,
+          "control_rms_mm_yr": 3038.6274293470483
+        },
+        "June solstice": {
+          "bias_mm_yr": 0.1665047045224792,
+          "rmse_mm_yr": 8.447814343155128,
+          "control_rms_mm_yr": 2992.55149124745
+        },
+        "June minus December": {
+          "bias_mm_yr": -0.0031758689280060523,
+          "rmse_mm_yr": 3.5550738263185737,
+          "control_rms_mm_yr": 1162.0728021297118
+        }
+      }
+    }
+  ],
+  "parameters": {
+    "tau_c_s": 2200,
+    "tau_f_s": 2500,
+    "beta0": 45,
+    "h0_m": 700,
+    "beta_min": 0.5,
+    "ld_m": 10000,
+    "d_bg": 100000.0,
+    "hmix_m": 2000.0,
+    "c_adv": 1.3,
+    "gamma_conv": 0.5,
+    "gamma_sst": 2.5,
+    "ce": 0.001,
+    "p2_gain": 0.0,
+    "face_convergence": true,
+    "inland_water": 1,
+    "vegetation": 1,
+    "cold_beta_per_c": 0.0,
+    "thermal_mode": "broad",
+    "blocking_scale": 1.0
+  },
+  "runtime_limit_s": 0.29765,
+  "timing_warmups": 1,
+  "timing_samples": 3,
+  "checks": {
+    "density4_diagnostic_runtime": false,
+    "water_ledger": true,
+    "positivity": true,
+    "rain_transfers": true
+  },
+  "fidelity_coverage": {
+    "1": {
+      "rain_shadow_primary": {
+        "pass": 0,
+        "fail": 3,
+        "unscored": 0
+      },
+      "rain_shadow_fallback": {
+        "pass": 1,
+        "fail": 2,
+        "unscored": 0
+      },
+      "equatorial_subtropical": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      },
+      "western_eastern_boundary": {
+        "pass": 2,
+        "fail": 1,
+        "unscored": 0
+      },
+      "interior_primary": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      },
+      "interior_fallback": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      },
+      "polar_land": {
+        "pass": 2,
+        "fail": 0,
+        "unscored": 1
+      },
+      "dynamic_range": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      }
+    },
+    "4": {
+      "rain_shadow_primary": {
+        "pass": 0,
+        "fail": 3,
+        "unscored": 0
+      },
+      "rain_shadow_fallback": {
+        "pass": 1,
+        "fail": 2,
+        "unscored": 0
+      },
+      "equatorial_subtropical": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      },
+      "western_eastern_boundary": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      },
+      "interior_primary": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      },
+      "interior_fallback": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      },
+      "polar_land": {
+        "pass": 2,
+        "fail": 0,
+        "unscored": 1
+      },
+      "dynamic_range": {
+        "pass": 3,
+        "fail": 0,
+        "unscored": 0
+      }
+    }
+  },
+  "host": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "processor": "arm",
+    "logical_cpus": 6,
+    "load_before": [
+      3.01171875,
+      4.685546875,
+      3.90966796875
+    ],
+    "load_after": [
+      17.751953125,
+      9.0458984375,
+      5.6015625
+    ],
+    "blas_threads": "1",
+    "omp_threads": "1"
+  }
+}
