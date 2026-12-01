@@ -2,7 +2,7 @@
 
 
 
-https://github.com/user-attachments/assets/0535bac6-e602-41e7-82f7-c4a096244443
+![Mantle Bloom animation](MantleBloom.mp4)
 
 
 A geophysics-aware random worldbuilder and tectonic plate simulator.
