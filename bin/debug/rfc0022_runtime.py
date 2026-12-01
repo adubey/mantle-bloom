@@ -134,9 +134,9 @@ def moisture_inputs(hp, sst, declinations, fine_winds, fine_hp):
     return beta, seasons
 
 
-def saturation_column(temp_c):
+def saturation_column(temp_c, mixing_depth_m=2000.0):
     e_sat = 610.94 * np.exp(17.625 * temp_c / (temp_c + 243.04))
-    return 2400 * 0.622 * e_sat / (101325 - 0.378 * e_sat)
+    return (1.2 * mixing_depth_m) * 0.622 * e_sat / (101325 - 0.378 * e_sat)
 
 
 def prolong(rain, beta):
