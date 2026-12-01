@@ -58,19 +58,33 @@ WAKE_STEPS_KM = (900, 1350, 1800, 2250)
 KNOWN_TUNING_SEEDS = frozenset((910211954, 507012855, 762517225))
 
 
-def _zonal_mean(values, lat_deg, *, mask=None, weights=None):
-    """Area-aware 5-degree latitude-band mean, interpolated back to cell centers."""
-    bins = np.clip(np.floor((lat_deg + 90.0) / 5.0).astype(int), 0, 35)
-    weights = np.ones(len(values)) if weights is None else weights
-    select = np.ones(len(values), dtype=bool) if mask is None else mask
-    sums = np.bincount(bins[select], weights=values[select] * weights[select], minlength=36)
-    counts = np.bincount(bins[select], weights=weights[select], minlength=36)
+def _latitude_rings(lat_rad):
+    """HEALPix pixels on each ring have equal area and identical latitude."""
+    return np.unique(lat_rad, return_inverse=True)
+
+
+def _zonal_mean(values, rings, *, mask=None):
+    """Subtract the true ring mean without pressure jumps at band boundaries."""
+    latitudes, groups = rings
+    if mask is not None:
+        groups_used, values_used = groups[mask], values[mask]
+    else:
+        groups_used, values_used = groups, values
+    sums = np.bincount(groups_used, weights=values_used, minlength=len(latitudes))
+    counts = np.bincount(groups_used, minlength=len(latitudes))
     valid = counts > 0
     if not valid.any():
         return np.zeros_like(values)
-    centers = -87.5 + 5.0 * np.arange(36)
-    means = np.interp(centers, centers[valid], sums[valid] / counts[valid])
-    return means[bins]
+    means = sums[valid] / counts[valid]
+    if not valid.all():
+        means = np.interp(latitudes, latitudes[valid], means)
+    return means[groups]
+
+
+def _wind_basis_rotation(grid, geo_east):
+    # Rust's first output is local_u * c + local_v * s. Its sine therefore
+    # projects local north onto geographic east, as in the G1 native probe.
+    return (np.sum(geo_east * grid.east, axis=1), np.sum(geo_east * grid.north, axis=1))
 
 
 def _pixels_at_xyz(grid, xyz):
@@ -106,13 +120,11 @@ def _thermal_smoother(grid, nside):
     return smooth
 
 
-def _wind_fields(hp, terrain, land, basis, ridge_height, declinations, axial_tilt_deg, *, smooth_thermal=None):
+def _wind_fields(hp, terrain, land, geo_east, rings, ridge_height, declinations, axial_tilt_deg, *, smooth_thermal=None):
     """Use the accepted HEALPix drag kernel with world-derived thermal and relief fields."""
     z = hp.world_xyz[:, 2]
     lat = np.degrees(hp.lat_rad)
-    east, north = basis
-    rotation_c = np.sum(east * hp.east, axis=1)
-    rotation_s = np.sum(north * hp.east, axis=1)
+    rotation_c, rotation_s = _wind_basis_rotation(hp, geo_east)
     insolation = climate.compute_heating_index(lat, axial_tilt_deg)
     land_temp = (climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insolation
                  - climate.LAPSE_RATE_C_PER_KM * np.clip(terrain, 0.0, None) / 1000.0)
@@ -127,7 +139,7 @@ def _wind_fields(hp, terrain, land, basis, ridge_height, declinations, axial_til
             sea_level_temperature = np.where(land, sea_level_land, water_temp)
             anomaly = np.where(land, 18.0, 8.0) * np.sin(dec) * z
             temperature = smooth_thermal(sea_level_temperature + anomaly)
-        thermal_anomalies.append(temperature - _zonal_mean(temperature, lat))
+        thermal_anomalies.append(temperature - _zonal_mean(temperature, rings))
     cd = (0.4 / np.log(10.0 / np.where(land, 0.03, 0.0002))) ** 2
     eddy = (1.5 + 3.5 * np.exp(-0.5 * ((abs(lat) - 52.0) / 14.0) ** 2)
             + 4.0 * np.exp(-0.5 * ((abs(lat) - 85.0) / 13.0) ** 2))
@@ -160,6 +172,8 @@ class WorldExperiment:
         self.lat, self.lon, self.xyz = climate._build_grid(*self.shape)
         self.fine_basis = geographic_basis(self.fine.world_xyz, self.fine.lon_rad)
         self.coarse_basis = geographic_basis(self.coarse.world_xyz, self.coarse.lon_rad)
+        self.fine_rings = _latitude_rings(self.fine.lat_rad)
+        self.coarse_rings = self.fine_rings if self.fine is self.coarse else _latitude_rings(self.coarse.lat_rad)
         self.relief_ring = _ring_indices(self.fine, self.fine_basis, 500)
         thermal_ring = _ring_indices(self.fine, self.fine_basis, 1000)
         self.ring_thermal_smoothing = partial(_ring_smooth, ring=thermal_ring)
@@ -308,11 +322,12 @@ class WorldExperiment:
 
     def run(self, declinations, pool, *, capture=False, flat=False, full_fields=False):
         t0 = time.perf_counter()
-        winds = _wind_fields(self.fine, self.terrain, self.land, self.fine_basis, self.blocking_height,
-                             declinations, self.world.axial_tilt_deg, smooth_thermal=self.thermal_smoothing)
+        winds = _wind_fields(self.fine, self.terrain, self.land, self.fine_basis[0], self.fine_rings,
+                             self.blocking_height, declinations, self.world.axial_tilt_deg,
+                             smooth_thermal=self.thermal_smoothing)
         sst, sst_departure, currents, target_wind = self._currents_and_sst(winds)
         coarse_sst = self._project_sst(sst)
-        anomaly = coarse_sst - _zonal_mean(coarse_sst, np.degrees(self.coarse.lat_rad), mask=self.coarse_ocean)
+        anomaly = coarse_sst - _zonal_mean(coarse_sst, self.coarse_rings, mask=self.coarse_ocean)
         marine_beta = np.where(self.coarse_ocean, np.clip(
             np.exp(-self.params["gamma_sst"] * anomaly / SST_REF_C), 1.0 / M_SST, M_SST), 1.0)
         terrain_beta = self.flat_beta if flat else self.coarse_beta
@@ -508,8 +523,8 @@ def _region_metrics(exp, rainfall, native_rain, sst_departure, current_v):
     }
 
 
-def _transect_metrics(grid, terrain, land, tangent, rain, *, anchors=None, flat_rain=None):
-    """Use fixed 200 km anchor spacing at both densities and sample native rain."""
+def _wind_transects(grid, terrain, land, tangent, anchors):
+    """Return eligible anchor mask and a sampler along the wind tangent."""
     centers = (anchors or grid).world_xyz
     centers_px = _pixels_at_xyz(grid, centers)
     winds = tangent[centers_px]
@@ -524,6 +539,12 @@ def _transect_metrics(grid, terrain, land, tangent, rain, *, anchors=None, flat_
     crest = terrain[centers_px]
     eligible = (land[centers_px] & (crest - terrain[at_distance(-900)] > 1000)
                 & (crest - terrain[at_distance(900)] > 200) & (norms > 1))
+    return eligible, at_distance
+
+
+def _transect_metrics(grid, terrain, land, tangent, rain, *, anchors=None, flat_rain=None):
+    """Use fixed 200 km anchor spacing at both densities and sample native rain."""
+    eligible, at_distance = _wind_transects(grid, terrain, land, tangent, anchors)
     count = int(eligible.sum())
     if not count:
         return {"eligible_transects": 0, "windward_wetter_fraction": None,

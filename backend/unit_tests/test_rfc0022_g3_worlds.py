@@ -95,3 +95,28 @@ def test_coverage_keeps_unscored_worlds_separate_from_failures():
         "1": {"polar_land": {"pass": 1, "fail": 0, "unscored": 1}},
         "4": {"polar_land": {"pass": 0, "fail": 1, "unscored": 0}},
     }
+
+
+def test_zonal_temperature_does_not_create_anomalous_pressure_gradients():
+    grid = build(32)
+    rings = g3._latitude_rings(grid.lat_rad)
+    temperature = 20 - 40 * np.sin(grid.lat_rad)**2
+    anomaly = temperature - g3._zonal_mean(temperature, rings)
+    np.testing.assert_allclose(anomaly, 0, atol=1e-12)
+
+
+def test_masked_zonal_mean_interpolates_empty_rings():
+    rings = g3._latitude_rings(np.array([-0.2, -0.2, 0.0, 0.2, 0.2]))
+    values = np.array([10.0, -100.0, -100.0, 20.0, -100.0])
+    wet = values > 0
+    np.testing.assert_allclose(g3._zonal_mean(values, rings, mask=wet), [10, 10, 15, 20, 20])
+
+
+def test_local_to_geographic_wind_rotation_matches_cartesian_projection():
+    grid = build(32)
+    geo_e, geo_n = g3.geographic_basis(grid.world_xyz, grid.lon_rad)
+    c, s = g3._wind_basis_rotation(grid, geo_e)
+    local_u, local_v = 2.0, -3.0
+    wind = local_u * grid.east + local_v * grid.north
+    np.testing.assert_allclose(local_u * c + local_v * s, np.sum(wind * geo_e, axis=1), atol=1e-12)
+    np.testing.assert_allclose(-local_u * s + local_v * c, np.sum(wind * geo_n, axis=1), atol=1e-12)

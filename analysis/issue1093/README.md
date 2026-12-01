@@ -320,3 +320,59 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
 ```
 
 [Parameter bounds and per-candidate results](inverse-rain-shadow.json)
+
+## Wind bug audit and remaining rain-shadow failure
+
+Two G3 diagnostic defects were isolated. The thermal forcing subtracted a 5° bucket
+mean instead of the value on the true HEALPix latitude ring. That introduced jumps
+into temperature anomalies and artificial pressure gradients. The wind wrapper
+also passed the opposite sine convention to the native rotation near the poles.
+The Rust force balance and transport equations retain their existing conventions.
+
+A manufactured, perfectly zonal temperature field should have zero thermal anomaly
+everywhere. The old calculation introduced up to 1.69 °C of anomaly. The resulting
+peak spurious pressure gradient was 0.50 Pa/km at nside 32, 1.30 Pa/km at nside 64,
+and 2.89 Pa/km at nside 128. True ring averaging reduces those gradients to
+roundoff. SST conditioning also uses ring means, interpolating across fully dry rings.
+The rotation regression compares the geographic output directly with a Cartesian
+projection. The old sine differs for 8, 48, and 224 polar cells at those resolutions.
+
+The rerun uses the same steeper terrain parameters and the same three tuning seeds as
+the earlier results. Values below are windward-wetter fraction and median contrast.
+
+| Seed | Density | Before fixes (%, mm/yr) | After fixes (%, mm/yr) |
+|---|---:|---:|---:|
+| 507012855 | 1 | 66.5 / +119.4 | 65.9 / +185.4 |
+| 507012855 | 4 | 68.9 / +145.8 | 69.4 / +195.3 |
+| 762517225 | 1 | 45.7 / −2.7 | 44.6 / −17.6 |
+| 762517225 | 4 | 54.8 / ≈0 | 50.4 / ≈0 |
+| 910211954 | 1 | 54.3 / +0.01 | 55.2 / +0.6 |
+| 910211954 | 4 | 52.7 / ≈0 | 58.0 / +2.0 |
+
+At density 4, ocean row roughness falls from 0.30–0.35 to 0.022–0.025. Peak winds
+on the two worlds that previously reached 33 and 44 m/s fall to 15–16 m/s.
+The rain-shadow fallback still passes on two of the six cases. Recomputing each
+transect using the wind of the same solstice and its matching rain field leaves
+both failing worlds well below the fallback in both seasons. A bad annual mean
+wind direction by itself cannot account for these failures.
+
+The paired terrain control holds the winds, evaporation treatment, and lagged
+recycling fixed and caps the terrain seen by condensation at 700 m. The trace
+measures the windward-minus-lee contrast of the ridge minus control rain at each
+transect. Among transects with at least 1 kg/m² of upwind vapor in that control,
+the median ridge contribution is 619–768 mm/yr for 507012855, 312–333 mm/yr for
+910211954, and only about 12 mm/yr for 762517225. The drier group has median
+contributions near zero or up to 11.5 mm/yr. The vapor split is an explanatory
+diagnostic. It does not affect eligibility or the gate criteria.
+
+The audit establishes why some ocean striping appeared and where the corrected
+rain-shadow signal remains weak. These runs satisfy the Principle 6 water ledger,
+with maximum discrepancy 2.40e-14. The earlier inverse fit and 20-world results
+use the pre-fix code. The three-world rerun does not update their pass-rate estimates.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
+  bin/debug/rfc0022_g3_ridge_audit.py --out analysis/issue1093/rain-shadow-bug-audit.json
+```
+
+[Corrected scorecards, terrain controls, and solstice audit](rain-shadow-bug-audit.json)
