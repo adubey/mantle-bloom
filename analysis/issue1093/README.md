@@ -383,3 +383,7 @@ The [mechanism audit](mountain-mechanism.md) derives the rainfall equation and
 separates conversion, vapor, cloud transport, and terrain-dependent remapping
 on the original tuning worlds. It also includes isolated lee ocean evaporation
 and a full wind-grid moisture control on the weakest world.
+
+## Mountain categories by land and elevation
+
+The [category tables](mountain-categories.md) rerun the corrected single-layer solver on the 20-world cohort. They separate wet and dry windward land cases from transects that sample ocean, then split the mean land elevation at 2,000 m.
