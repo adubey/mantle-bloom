@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """RFC 0016 G1b's treatment: the G1a land law, installed on a replay by wrapping hydrology.
 
-Not a production path. `install` replaces `_partition_precipitation_sources` and, unless
+Not a production path (runs in pure Python without `@njit`, so the RFC 0016 replay arm
+is slow on full worlds). `install` replaces `_partition_precipitation_sources` and, unless
 `humidity` is off, `_vegetation_transpiration_source` for one replay, so no model file changes.
 `replay_rfc0016_river_water.py --treatment ...` calls it. See `analysis/rfc0016/README.md`,
 "G1a preregistration", for the equations; the step numbers below refer to that list.

@@ -31,7 +31,7 @@ Support the project: [Buy Me a Coffee](https://buymeacoffee.com/mantlebloom).
 
 ### Prerequisites
 
-- **Python 3.10+** (backend: fastapi, uvicorn, numpy, scipy, numba, pytest, ruff --
+- **Python 3.10+** (backend: fastapi, uvicorn, numpy, scipy, pytest, ruff --
   `backend/requirements.txt`, with exact versions pinned in `backend/constraints.txt`).
 - **Node.js 20+** (frontend: React + TypeScript + Vite -- `npm ci` in `frontend/` pulls in
   everything, including TypeScript itself).

@@ -3,7 +3,7 @@
 # requirements files (runtime, test/lint and packaging) into a throwaway venv and freezes it.
 # Run this to upgrade dependencies on purpose, then commit the diff and re-run ./bin/setup.sh.
 # Upgrades can move simulation results, so replay a save before and after (see
-# .agents/skills/replay-ab) when numpy, scipy or numba change.
+# .agents/skills/replay-ab) when numpy or scipy change.
 #
 # PYTHON overrides the interpreter (default python3).
 set -euo pipefail
@@ -21,7 +21,7 @@ cd "$REPO_ROOT/backend"
 {
   cat <<'HEADER'
 # Exact versions for every backend dependency (runtime, test, lint and packaging), so every
-# worktree, CI and the packaged binary simulate with the same numpy/scipy/numba. Replay
+# worktree, CI and the packaged binary simulate with the same numpy/scipy. Replay
 # numbers are only comparable across runs that used the same versions.
 #
 # Applied as a constraint, not a requirement: install with

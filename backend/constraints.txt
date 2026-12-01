@@ -1,5 +1,5 @@
 # Exact versions for every backend dependency (runtime, test, lint and packaging), so every
-# worktree, CI and the packaged binary simulate with the same numpy/scipy/numba. Replay
+# worktree, CI and the packaged binary simulate with the same numpy/scipy. Replay
 # numbers are only comparable across runs that used the same versions.
 #
 # Applied as a constraint, not a requirement: install with

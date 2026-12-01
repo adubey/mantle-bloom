@@ -10,9 +10,9 @@ stencil -- HEALPix neighbours aren't perfectly axis-aligned or equidistant the w
 lat/lon grid's row/col neighbours are, so a least-squares plane fit (the standard meshless-
 gradient technique) is the appropriate generalization, not an approximation of convenience.
 
-**Rust-native when supported, with Numba fallbacks.** The HEALPix CFD operations and
+**Rust-native when supported, with pure-Python fallbacks.** The HEALPix CFD operations and
 atmospheric step use Rust for the production float32 grid; the f64 standalone stencils use
-the matching Rust entry points. Remaining geometry and flow fallbacks stay Numba-backed.
+the matching Rust entry points. Remaining geometry and flow fallbacks are pure Python.
 This module's own prior docstring
 reasoned that HEALPix grids here (a few thousand to ~50k pixels, `NSIDE_CHOICES`) stay
 "comfortably within NumPy's own vectorized performance envelope" -- true of any *one* call,
@@ -123,13 +123,11 @@ def gradient(field: np.ndarray, grid: HealpixGrid) -> tuple[np.ndarray, np.ndarr
     `b`'s entries are that neighbour's `field` value minus this pixel's own -- i.e. the best-
     fit local linear ramp explaining the observed differences to every neighbour at once,
     rather than a hand-picked pair of opposite neighbours the way a regular grid's 5-point
-    stencil picks. See `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a
-    jitted `_gradient_kernel` instead of here. `gx`/`gy` come back float64 regardless of
-    `field`'s own dtype (Numba follows the same NumPy promotion rule the prior plain-NumPy
-    form did: `gradient_inv`/`neighbour_dx_m`/`neighbour_dy_m` are float32, but the `atb_x`/
-    `atb_y` accumulators are genuine Python floats -- float64 -- so every product involving
-    them promotes back up) -- unchanged from this function's pre-JIT behavior, not a
-    regression introduced by this pass."""
+    stencil picks. The fallback lives in `_gradient_kernel` so `gx`/`gy` come back float64
+    regardless of `field`'s own dtype (preserving the prior plain-NumPy promotion rule:
+    `gradient_inv`/`neighbour_dx_m`/`neighbour_dy_m` are float32, while the `atb_x`/`atb_y`
+    accumulators are Python floats -- float64 -- so every product involving them promotes
+    back up)."""
     if _can_use_rust_f64(grid, field):
         return _rust_stencil(_STENCIL_GRADIENT, field, field, grid)
     if _rust_cfd is not None and hasattr(_rust_cfd, "cfd_gradient_rs") and field.dtype == np.float32 and _native_stencil_grid(grid):
@@ -261,9 +259,7 @@ def _grid_noise_filter_kernel(field: np.ndarray, neighbours: np.ndarray, neighbo
 
 def grid_noise_filter(field: np.ndarray, grid: HealpixGrid, weight: float = 0.05) -> np.ndarray:
     """A light neighbour-average blend over each pixel's HEALPix neighbours, damping
-    grid-scale noise. See
-    `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a jitted
-    `_grid_noise_filter_kernel` instead of here."""
+    grid-scale noise, with `_grid_noise_filter_kernel` as the pure-Python fallback."""
     if _can_use_rust_f64(grid, field):
         return _rust_stencil(_STENCIL_NOISE, field, field, grid, weight)[0]
     if _can_use_rust_stencil(grid, field):

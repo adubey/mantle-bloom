@@ -23,6 +23,11 @@ else:
 RUST_AVAILABLE: bool = _rust is not None
 
 
+def has_kernel(name: str) -> bool:
+    """True when the loaded Rust extension exports `name` (#1043)."""
+    return _rust is not None and hasattr(_rust, name)
+
+
 def _f64(arr) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.float64)
 

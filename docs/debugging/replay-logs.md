@@ -41,7 +41,8 @@ are removed oldest first.
 `elapsed_years_before`, `steps_taken_before`, the world's scalar `controls` (flags, densities,
 `/worlds/{world_id}/controls` settings), `git` (commit and dirty flag), `step_seconds`, `health_before`
 and `health_after`, `fingerprint_after`, and any `annotations`. Records made while atmospheric
-CFD is active also include `cfd_backend` (`rust` or `numba`). Replay refuses to compare a
+CFD is active also include `cfd_backend` (`rust` or `python`; legacy records tagged `numba`
+will refuse on current builds without Numba). Replay refuses to compare a
 record if the current backend differs, since backend floating-point differences can change
 the state fingerprint. Older records without this field still replay, but do not identify
 which CFD backend produced them.

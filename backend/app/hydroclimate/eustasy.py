@@ -223,7 +223,7 @@ def _seeded_connected_mask(
     seed_below = seed & below
     if not seed_below.any():
         return np.zeros(n, dtype=bool)
-    if _glacier_rust.RUST_AVAILABLE:
+    if _glacier_rust.RUST_AVAILABLE and _glacier_rust.has_kernel("seeded_connected_mask"):
         return _glacier_rust.seeded_connected_mask(neighbor_idx, below, seed_below)
     return _seeded_connected_mask_kernel(neighbor_idx, below, seed_below)
 
@@ -258,7 +258,7 @@ def flood_adjacency(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The undirected edge lists `_seeded_flood_levels` floods over. They depend on the
     node graph alone, so a caller that re-solves sea level many times on one graph (the
     glacier march) builds them once and passes them to each solve (#147)."""
-    if _glacier_rust.RUST_AVAILABLE:
+    if _glacier_rust.RUST_AVAILABLE and _glacier_rust.has_kernel("flood_adjacency"):
         return _glacier_rust.flood_adjacency(neighbor_idx)
     return _flood_adjacency_kernel(np.ascontiguousarray(neighbor_idx, dtype=np.int64))
 
