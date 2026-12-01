@@ -81,8 +81,11 @@ domain the plastic solve sweeps. Baseline and reach arms here predate PRs #1105 
 which this branch now includes, so on today's `main` the step-time gain will be somewhat
 smaller: #1105 already cut the domain-build share that the bound also shrinks.
 
-**Model.** By the decision rule nothing is material. Every model difference is within about
-1× the noise control on the same save and schedule, never above 3×. These 10 Myr replays are
+**Model.** By the decision rule nothing is material. Each difference past its size threshold
+(ice volume and land ice area on the 87.4 Myr save, applied abrasion on the 6.4 Myr save, sea
+level on the 87.4 Myr save) is within about 1.3× the noise control on the same save and
+schedule. One ratio exceeds 3×: land ice area on the 6.4 Myr save at 1 Myr steps, +2.9%
+against the noise control's −0.6%. That is under the 5% size threshold. These 10 Myr replays are
 chaotic: scaling the opening ice by 1 + 1e-12 moves the closing ice volume by up to 16% and
 sea level by up to 3 m. The bound's own effect is a margin-scale perturbation of the same
 kind, and it is hidden in that spread by the end of the horizon.
