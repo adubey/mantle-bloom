@@ -218,3 +218,57 @@ See the [compact per-case sweep](expanded-tuning.json) and the
 [steeper terrain-beta candidate details](strong-topographic-evidence.json) for per-band
 current results, matched seasonal and wake controls, residence times, and Köppen and
 ocean water shares.
+
+## Two-layer rain-shadow diagnostic
+
+This static control tests whether layering improves the rain shadow over the G2
+zonal and finite-width ridges at densities 1 and 4. Each ridge is paired with flat
+terrain on the same coast. For each fixture the single-layer flat solve supplies the
+prescribed ocean evaporation map for every comparison. This keeps the total water
+input and its location fixed. The run uses no world seeds.
+
+The two-layer sensitivity puts surface evaporation into the lower layer. It tests
+7 and 16 m/s equatorial wind speeds in the lower and upper layers, respectively,
+against 10 m/s in the original layer. It represents cooler upper-layer conditions
+by reducing the cloud-to-vapor equilibrium factor beta to 0.5 or 0.25 of the lower
+layer value. The background upward exchange has a 24-hour timescale, with twice
+that rate downward. Directed ridge exchange adds the along-wind terrain slope
+times the lower-layer wind speed, divided by a 2,000 m layer depth. The doubled
+exchange variant tests sensitivity to that coefficient. All transfers debit one
+layer and credit the other. Horizontal transport, condensation and fallout use
+the G2 solver. Precipitation from both layers reaches the surface.
+
+| Fixture | Density | One layer (mm/yr) | Two layers without lift (mm/yr) | Two layers with lift (mm/yr) | Ridge contribution, one → two with lift (mm/yr) |
+|---|---:|---:|---:|---:|---:|
+| Zonal | 1 | 562.3 | 292.9 | 295.6 | 134.5 → 48.4 |
+| Finite width | 1 | 460.3 | 219.4 | 223.7 | 101.4 → 20.8 |
+| Zonal | 4 | 464.4 | 205.3 | 208.7 | 110.6 → 18.0 |
+| Finite width | 4 | 419.5 | 192.5 | 195.7 | 85.0 → 19.0 |
+
+The table gives the median windward-minus-lee contrast across eligible transects.
+The ridge contribution subtracts the matched flat median from the ridge median.
+Upslope exchange adds 2.7–4.2 mm/yr to the absolute contrast relative to the same
+two layers without lift. The ridge contribution nevertheless shrinks in all four
+comparisons. Windward enhancement relative to the flat control drops from
+137–154 to 50–62 mm/yr, and lee drying drops from 27–41 to 7–12 mm/yr.
+
+The identical-layer control reproduces the single-layer rain field. Putting all
+the evaporation in the lower layer also leaves total rainfall unchanged when
+winds and reactions are identical. Shear by itself changes the ridge contribution
+by about −5 to +9 mm/yr. The cooler-upper-layer control reduces the moisture
+available offshore from 8.65–8.67 to 7.56–7.58 kg/m² before terrain lift occurs.
+Cooling aloft is the main contributor to the weaker shadows in this configuration.
+
+All 72 reported ridge and flat solves converged in S1. The worst atmospheric
+ledger residual is 5.28e-13, and the worst independent residual after rainfall
+transfer is 1.75e-15. The prototype tests an empirical cooler-layer reaction and
+prescribed exchange. It does not resolve parcel thermodynamics or vertical wind.
+It provides evidence against this specific two-layer closure as a G3 rain-shadow
+fix. The accepted model and G3 gate remain in place.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
+  bin/debug/rfc0022_stratified_ridge.py --out analysis/issue1093/stratified-ridge.json
+```
+
+[Per-fixture controls, moisture and wake profiles](stratified-ridge.json)

@@ -1,0 +1,1970 @@
+{
+  "1": {
+    "zonal": {
+      "global_prescribed_evaporation_mm_yr": 5213.897681952746,
+      "comparisons": {
+        "single": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 562.3116184750876,
+          "downwind_profile_mm_yr": [
+            146.64517888197693,
+            107.72671016031114,
+            75.19907303187829
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 37.887650560783435,
+              "flat_mm_yr": 84.64994286293988,
+              "fractional_deficit": 0.552419655827425
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 41.68645653062569,
+              "flat_mm_yr": 62.85210868709245,
+              "fractional_deficit": 0.33675325456206084
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 26.194396687609412,
+              "flat_mm_yr": 33.892711439770586,
+              "fractional_deficit": 0.227137765765408
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 72.53403996906756,
+              "flat_mm_yr": 75.7949790687294,
+              "fractional_deficit": 0.043023154564168165
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.672752388265986,
+          "matched_flat_contrast_mm_yr": 427.80769555868903,
+          "windward_rain_mm_yr": 969.935838709922,
+          "lee_rain_mm_yr": 0.8881551666667036,
+          "windward_ridge_minus_flat_mm_yr": 153.98969410119912,
+          "lee_ridge_minus_flat_mm_yr": -40.82348118945012,
+          "ridge_budget": {
+            "ledger": 2.406152595881271e-15,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": null
+          },
+          "flat_budget": {
+            "ledger": 1.5311880155608088e-15,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": null
+          }
+        },
+        "identical_layers_check": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 562.3116184750918,
+          "downwind_profile_mm_yr": [
+            146.64517888197705,
+            107.7267101603112,
+            75.19907303187831
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 37.887650560783435,
+              "flat_mm_yr": 84.64994286294058,
+              "fractional_deficit": 0.5524196558274288
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 41.68645653062569,
+              "flat_mm_yr": 62.85210868709316,
+              "fractional_deficit": 0.3367532545620683
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 26.194396687609423,
+              "flat_mm_yr": 33.89271143977086,
+              "fractional_deficit": 0.227137765765414
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 72.53403996906763,
+              "flat_mm_yr": 75.79497906873023,
+              "fractional_deficit": 0.04302315456417771
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.672752388265987,
+          "matched_flat_contrast_mm_yr": 427.80769555868426,
+          "windward_rain_mm_yr": 969.9358387099256,
+          "lee_rain_mm_yr": 0.8881551666667112,
+          "windward_ridge_minus_flat_mm_yr": 153.98969410120705,
+          "lee_ridge_minus_flat_mm_yr": -40.82348118943838,
+          "ridge_budget": {
+            "ledger": 9.6246103835258e-15,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.33333333333333337
+          },
+          "flat_budget": {
+            "ledger": 7.655940077804628e-15,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.3333333333333333
+          }
+        },
+        "surface_source_only": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 562.3116184750796,
+          "downwind_profile_mm_yr": [
+            146.64517888197642,
+            107.72671016031089,
+            75.19907303187811
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 37.88765056078335,
+              "flat_mm_yr": 84.64994286293998,
+              "fractional_deficit": 0.5524196558274266
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 41.686456530625655,
+              "flat_mm_yr": 62.85210868709263,
+              "fractional_deficit": 0.3367532545620633
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 26.19439668760939,
+              "flat_mm_yr": 33.89271143977042,
+              "fractional_deficit": 0.2271377657654049
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 72.53403996906762,
+              "flat_mm_yr": 75.79497906873023,
+              "fractional_deficit": 0.04302315456417782
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.672752388265964,
+          "matched_flat_contrast_mm_yr": 427.80769555868574,
+          "windward_rain_mm_yr": 969.935838709921,
+          "lee_rain_mm_yr": 0.8881551666666513,
+          "windward_ridge_minus_flat_mm_yr": 153.9896941012004,
+          "lee_ridge_minus_flat_mm_yr": -40.82348118944527,
+          "ridge_budget": {
+            "ledger": 3.7185994663619504e-15,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20841887049130206
+          },
+          "flat_budget": {
+            "ledger": 4.374822901602309e-16,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20846036068994495
+          }
+        },
+        "wind_shear_only": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 509.2498739447545,
+          "downwind_profile_mm_yr": [
+            145.1795225870417,
+            106.98796824873429,
+            72.59437689024814
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 35.330694517375576,
+              "flat_mm_yr": 82.08590476290392,
+              "fractional_deficit": 0.5695887787382695
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 37.785889402920915,
+              "flat_mm_yr": 59.934264742939824,
+              "fractional_deficit": 0.3695444573319464
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 23.886047805891554,
+              "flat_mm_yr": 32.55319368975187,
+              "fractional_deficit": 0.266245639873695
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 81.30289892892324,
+              "flat_mm_yr": 85.24013924118078,
+              "fractional_deficit": 0.04618997983001183
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.651567132673314,
+          "matched_flat_contrast_mm_yr": 369.58109499718,
+          "windward_rain_mm_yr": 846.4695116851407,
+          "lee_rain_mm_yr": 1.7594799434511836,
+          "windward_ridge_minus_flat_mm_yr": 142.10388670240158,
+          "lee_ridge_minus_flat_mm_yr": -41.933614581218905,
+          "ridge_budget": {
+            "ledger": 1.2686986414646702e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20858306957057499
+          },
+          "flat_budget": {
+            "ledger": 6.343493207323351e-15,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20846036068994497
+          }
+        },
+        "cooler_upper_only": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 395.11240348221696,
+          "downwind_profile_mm_yr": [
+            126.33158189053881,
+            98.47400436763118,
+            70.77690470502598
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 35.177539392311246,
+              "flat_mm_yr": 62.34218588859031,
+              "fractional_deficit": 0.43573458500194584
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 38.04302245261322,
+              "flat_mm_yr": 49.120510663666565,
+              "fractional_deficit": 0.22551655227898793
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 22.872355675844144,
+              "flat_mm_yr": 26.208948218112205,
+              "fractional_deficit": 0.12730738046032097
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 73.48229501508175,
+              "flat_mm_yr": 74.67286204792342,
+              "fractional_deficit": 0.0159437712736602
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.582544211347071,
+          "matched_flat_contrast_mm_yr": 326.2845286925078,
+          "windward_rain_mm_yr": 733.0817823472864,
+          "lee_rain_mm_yr": 0.37308915787257385,
+          "windward_ridge_minus_flat_mm_yr": 88.61578922718383,
+          "lee_ridge_minus_flat_mm_yr": -19.437929190396485,
+          "ridge_budget": {
+            "ledger": 9.362121009428946e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2588284492016577
+          },
+          "flat_budget": {
+            "ledger": 9.318372780412922e-14,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_no_lift": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 292.8558601803506,
+          "downwind_profile_mm_yr": [
+            114.22088689372936,
+            92.32887742616224,
+            65.68737510699172
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 31.629580273131165,
+              "flat_mm_yr": 51.71747951736586,
+              "fractional_deficit": 0.38841605259377565
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 33.58818248337118,
+              "flat_mm_yr": 41.505062025693775,
+              "fractional_deficit": 0.1907449153412092
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 20.108426502154185,
+              "flat_mm_yr": 22.316197704517357,
+              "fractional_deficit": 0.0989313337153428
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 82.30501887137873,
+              "flat_mm_yr": 83.03659553831943,
+              "fractional_deficit": 0.00881029216332807
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.560566752761394,
+          "matched_flat_contrast_mm_yr": 247.14935639025154,
+          "windward_rain_mm_yr": 555.3912919487275,
+          "lee_rain_mm_yr": 0.19380937859386355,
+          "windward_ridge_minus_flat_mm_yr": 60.617189803214025,
+          "lee_ridge_minus_flat_mm_yr": -12.186588825507888,
+          "ridge_budget": {
+            "ledger": 8.421534085584449e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25894305838405235
+          },
+          "flat_budget": {
+            "ledger": 9.165253978856842e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_lift": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 295.55524888202933,
+          "downwind_profile_mm_yr": [
+            115.05942647698505,
+            92.77438004401117,
+            65.86688899369202
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 31.67471395059661,
+              "flat_mm_yr": 51.71747951736586,
+              "fractional_deficit": 0.38754335582110544
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 33.573162861707814,
+              "flat_mm_yr": 41.505062025693775,
+              "fractional_deficit": 0.1911067897953196
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 20.101301473270432,
+              "flat_mm_yr": 22.316197704517357,
+              "fractional_deficit": 0.09925060982940537
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 82.30271335507821,
+              "flat_mm_yr": 83.03659553831943,
+              "fractional_deficit": 0.008838057226256968
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.560556767641859,
+          "matched_flat_contrast_mm_yr": 247.14935639025154,
+          "windward_rain_mm_yr": 556.2910180170614,
+          "lee_rain_mm_yr": 0.21948975026418757,
+          "windward_ridge_minus_flat_mm_yr": 61.51691587154802,
+          "lee_ridge_minus_flat_mm_yr": -12.160908453837564,
+          "ridge_budget": {
+            "ledger": 8.268415284028367e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2592560192939759
+          },
+          "flat_budget": {
+            "ledger": 9.165253978856842e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_double_lift": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 297.6731503486082,
+          "downwind_profile_mm_yr": [
+            115.6731006976798,
+            93.11531057770398,
+            66.00749613338213
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 31.708310963880983,
+              "flat_mm_yr": 51.71747951736586,
+              "fractional_deficit": 0.386893729938369
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 33.55825362478896,
+              "flat_mm_yr": 41.505062025693775,
+              "fractional_deficit": 0.1914660047004707
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 20.094415886841574,
+              "flat_mm_yr": 22.316197704517357,
+              "fractional_deficit": 0.09955915640709878
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 82.30049066436553,
+              "flat_mm_yr": 83.03659553831943,
+              "fractional_deficit": 0.008864824830326912
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.560547347101982,
+          "matched_flat_contrast_mm_yr": 247.14935639025154,
+          "windward_rain_mm_yr": 557.2802412539769,
+          "lee_rain_mm_yr": 0.23579807399905922,
+          "windward_ridge_minus_flat_mm_yr": 62.50613910846338,
+          "lee_ridge_minus_flat_mm_yr": -12.14460013010269,
+          "ridge_budget": {
+            "ledger": 8.224667055012345e-14,
+            "rain_after_transfer_residual": 1.093705725400624e-15,
+            "tier": "S1",
+            "upper_rain_share": 0.2594909659426581
+          },
+          "flat_budget": {
+            "ledger": 9.165253978856842e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_lift_colder_upper": {
+          "eligible_transects": 212,
+          "windward_wetter_fraction": 0.9905660377358491,
+          "median_windward_minus_lee_mm_yr": 170.31429199798174,
+          "downwind_profile_mm_yr": [
+            100.22183508696061,
+            85.68166470426365,
+            62.24481811923879
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 29.166820211126304,
+              "flat_mm_yr": 40.42219006037297,
+              "fractional_deficit": 0.2784453250166825
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 30.02979278640669,
+              "flat_mm_yr": 33.90865040722069,
+              "fractional_deficit": 0.11439138904767543
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 17.10770161977782,
+              "flat_mm_yr": 17.90204101611774,
+              "fractional_deficit": 0.04437144321280184
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 84.33495177530594,
+              "flat_mm_yr": 84.52882225336235,
+              "fractional_deficit": 0.0022935428755331833
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 6.790323184029673,
+          "matched_flat_contrast_mm_yr": 163.8536396732626,
+          "windward_rain_mm_yr": 371.0161146359594,
+          "lee_rain_mm_yr": 0.03277833452567075,
+          "windward_ridge_minus_flat_mm_yr": 24.53856444963763,
+          "lee_ridge_minus_flat_mm_yr": -3.5402687724281345,
+          "ridge_budget": {
+            "ledger": 7.655940077803986e-15,
+            "rain_after_transfer_residual": 4.3748229016024954e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2948679777903307
+          },
+          "flat_budget": {
+            "ledger": 5.0310463368426326e-15,
+            "rain_after_transfer_residual": 1.7499291606409982e-15,
+            "tier": "S1",
+            "upper_rain_share": 0.2947148631304717
+          }
+        }
+      }
+    },
+    "finite": {
+      "global_prescribed_evaporation_mm_yr": 5213.897681952746,
+      "comparisons": {
+        "single": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 460.3236147775211,
+          "downwind_profile_mm_yr": [
+            24.83544913798177,
+            24.83544913798177,
+            8.454352721737223
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 3.1891052738840613,
+              "flat_mm_yr": 39.20053908139733,
+              "fractional_deficit": 0.9186463924064387
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 1.2561355973010693,
+              "flat_mm_yr": 22.4150355612312,
+              "fractional_deficit": 0.9439601336402219
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.5646011760907486,
+              "flat_mm_yr": 7.623413616918951,
+              "fractional_deficit": 0.9259385356137956
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.26872054131838996,
+              "flat_mm_yr": 4.148919405584958,
+              "fractional_deficit": 0.9352311975603433
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.672752390761605,
+          "matched_flat_contrast_mm_yr": 358.91585716194334,
+          "windward_rain_mm_yr": 970.019883239909,
+          "lee_rain_mm_yr": 0.9433730745196774,
+          "windward_ridge_minus_flat_mm_yr": 154.07373863118605,
+          "lee_ridge_minus_flat_mm_yr": -40.768263281597136,
+          "ridge_budget": {
+            "ledger": 2.1874114508011555e-16,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": null
+          },
+          "flat_budget": {
+            "ledger": 1.5311880155608088e-15,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": null
+          }
+        },
+        "identical_layers_check": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 460.3236147775136,
+          "downwind_profile_mm_yr": [
+            24.835449137980312,
+            24.835449137980312,
+            8.454352721736871
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 3.189105273883902,
+              "flat_mm_yr": 39.20053908138707,
+              "fractional_deficit": 0.9186463924064215
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 1.2561355973008377,
+              "flat_mm_yr": 22.415035561221497,
+              "fractional_deficit": 0.943960133640208
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.5646011760901445,
+              "flat_mm_yr": 7.623413616909491,
+              "fractional_deficit": 0.9259385356137829
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.26872054131759854,
+              "flat_mm_yr": 4.148919405578768,
+              "fractional_deficit": 0.9352311975604375
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.672752390761628,
+          "matched_flat_contrast_mm_yr": 358.9158571619481,
+          "windward_rain_mm_yr": 970.0198832398823,
+          "lee_rain_mm_yr": 0.9433730745195087,
+          "windward_ridge_minus_flat_mm_yr": 154.0737386311637,
+          "lee_ridge_minus_flat_mm_yr": -40.76826328158559,
+          "ridge_budget": {
+            "ledger": 7.874681222884759e-15,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.3333333333333333
+          },
+          "flat_budget": {
+            "ledger": 7.655940077804628e-15,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.3333333333333333
+          }
+        },
+        "surface_source_only": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 460.32361477751306,
+          "downwind_profile_mm_yr": [
+            24.83544913798014,
+            24.83544913798014,
+            8.454352721736754
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 3.189105273883835,
+              "flat_mm_yr": 39.2005390813928,
+              "fractional_deficit": 0.9186463924064351
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 1.2561355973007955,
+              "flat_mm_yr": 22.415035561227015,
+              "fractional_deficit": 0.9439601336402237
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.5646011760900892,
+              "flat_mm_yr": 7.6234136169142515,
+              "fractional_deficit": 0.9259385356138364
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.2687205413175744,
+              "flat_mm_yr": 4.148919405583248,
+              "fractional_deficit": 0.9352311975605132
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.672752390761618,
+          "matched_flat_contrast_mm_yr": 358.9158571619454,
+          "windward_rain_mm_yr": 970.019883239882,
+          "lee_rain_mm_yr": 0.9433730745194856,
+          "windward_ridge_minus_flat_mm_yr": 154.07373863116106,
+          "lee_ridge_minus_flat_mm_yr": -40.768263281592425,
+          "ridge_budget": {
+            "ledger": 2.1874114508011505e-15,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20845698760063275
+          },
+          "flat_budget": {
+            "ledger": 4.374822901602309e-16,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20846036068994495
+          }
+        },
+        "wind_shear_only": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 403.92864137103743,
+          "downwind_profile_mm_yr": [
+            30.348659858456767,
+            30.348659858456767,
+            11.039481678669745
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 4.255769910732577,
+              "flat_mm_yr": 41.42922320556295,
+              "fractional_deficit": 0.8972761355042465
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 1.733708835175171,
+              "flat_mm_yr": 24.753325090794846,
+              "fractional_deficit": 0.929960567769544
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.7912668391981639,
+              "flat_mm_yr": 9.170400735605032,
+              "fractional_deficit": 0.9137151295770546
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.40262383916890593,
+              "flat_mm_yr": 5.236062728781034,
+              "fractional_deficit": 0.9231056119790533
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.651567136319047,
+          "matched_flat_contrast_mm_yr": 307.3847564251282,
+          "windward_rain_mm_yr": 846.5392330238004,
+          "lee_rain_mm_yr": 1.836772724341304,
+          "windward_ridge_minus_flat_mm_yr": 142.17360804106127,
+          "lee_ridge_minus_flat_mm_yr": -41.85632180032878,
+          "ridge_budget": {
+            "ledger": 1.5530621300688205e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20849672543351247
+          },
+          "flat_budget": {
+            "ledger": 6.343493207323351e-15,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20846036068994497
+          }
+        },
+        "cooler_upper_only": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 312.61593633082776,
+          "downwind_profile_mm_yr": [
+            12.299622153290247,
+            12.299622153290247,
+            3.837286345804891
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 1.3443133875682018,
+              "flat_mm_yr": 18.208777789800344,
+              "fractional_deficit": 0.9261722339035177
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.4891098565040444,
+              "flat_mm_yr": 9.450896167119783,
+              "fractional_deficit": 0.9482472510696196
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.19097926956014716,
+              "flat_mm_yr": 2.6645813853025806,
+              "fractional_deficit": 0.9283267268121141
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.08044598759727965,
+              "flat_mm_yr": 1.3062293442030186,
+              "fractional_deficit": 0.9384135810803096
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.582544212671803,
+          "matched_flat_contrast_mm_yr": 272.5283666631164,
+          "windward_rain_mm_yr": 733.1296092779661,
+          "lee_rain_mm_yr": 0.3946240631957245,
+          "windward_ridge_minus_flat_mm_yr": 88.66361615786366,
+          "lee_ridge_minus_flat_mm_yr": -19.416394285073334,
+          "ridge_budget": {
+            "ledger": 9.362121009428946e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25896523093887847
+          },
+          "flat_budget": {
+            "ledger": 9.318372780412922e-14,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_no_lift": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 219.43450498249467,
+          "downwind_profile_mm_yr": [
+            7.434996899437604,
+            7.434996899437604,
+            2.2428255952826985
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.7695359758795327,
+              "flat_mm_yr": 11.27955332681302,
+              "fractional_deficit": 0.931776023962736
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.2706947373882392,
+              "flat_mm_yr": 5.652113810761178,
+              "fractional_deficit": 0.9521073448887639
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.10094014046558057,
+              "flat_mm_yr": 1.4890170967504126,
+              "fractional_deficit": 0.9322102206308649
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.04039311969680749,
+              "flat_mm_yr": 0.7029710228462855,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.560566754998495,
+          "matched_flat_contrast_mm_yr": 202.8388007441775,
+          "windward_rain_mm_yr": 555.4252946407186,
+          "lee_rain_mm_yr": 0.20496704318208914,
+          "windward_ridge_minus_flat_mm_yr": 60.651192495205095,
+          "lee_ridge_minus_flat_mm_yr": -12.175431160919663,
+          "ridge_budget": {
+            "ledger": 8.924638719268714e-14,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2589920489955905
+          },
+          "flat_budget": {
+            "ledger": 9.165253978856842e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_lift": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 223.66242863577864,
+          "downwind_profile_mm_yr": [
+            7.854790334644045,
+            7.854790334644045,
+            2.3429265192543935
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.791900433893799,
+              "flat_mm_yr": 11.27955332681302,
+              "fractional_deficit": 0.929793280731131
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.2756425715321507,
+              "flat_mm_yr": 5.652113810761178,
+              "fractional_deficit": 0.9512319495394185
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.10137327264484561,
+              "flat_mm_yr": 1.4890170967504126,
+              "fractional_deficit": 0.9319193360062288
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.040504599749156725,
+              "flat_mm_yr": 0.7029710228462855,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.560556797350213,
+          "matched_flat_contrast_mm_yr": 202.8388007441775,
+          "windward_rain_mm_yr": 556.3353452816843,
+          "lee_rain_mm_yr": 0.2307987214736721,
+          "windward_ridge_minus_flat_mm_yr": 61.561243136170894,
+          "lee_ridge_minus_flat_mm_yr": -12.149599482628075,
+          "ridge_budget": {
+            "ledger": 9.01213517730076e-14,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25906026516589514
+          },
+          "flat_budget": {
+            "ledger": 9.165253978856842e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_double_lift": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 226.79379692490792,
+          "downwind_profile_mm_yr": [
+            8.13934180333079,
+            8.13934180333079,
+            2.4122106660571654
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.8073904636798066,
+              "flat_mm_yr": 11.27955332681302,
+              "fractional_deficit": 0.928419996759931
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.27884720472871455,
+              "flat_mm_yr": 5.652113810761178,
+              "fractional_deficit": 0.950664969944906
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.10153654609052043,
+              "flat_mm_yr": 1.4890170967504126,
+              "fractional_deficit": 0.9318096841788379
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.04050699026925362,
+              "flat_mm_yr": 0.7029710228462855,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.560547400236474,
+          "matched_flat_contrast_mm_yr": 202.8388007441775,
+          "windward_rain_mm_yr": 557.3306847183673,
+          "lee_rain_mm_yr": 0.24733430027517883,
+          "windward_ridge_minus_flat_mm_yr": 62.55658257285386,
+          "lee_ridge_minus_flat_mm_yr": -12.133063903826573,
+          "ridge_budget": {
+            "ledger": 8.399659971076437e-14,
+            "rain_after_transfer_residual": 6.562234352403743e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25911137509120374
+          },
+          "flat_budget": {
+            "ledger": 9.165253978856842e-14,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_lift_colder_upper": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 109.28480321601373,
+          "downwind_profile_mm_yr": [
+            2.1595555850812773,
+            2.1595555850812773,
+            0.56346005019984
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.17192723112745162,
+              "flat_mm_yr": 3.1026481450105874,
+              "fractional_deficit": 0.9445869389334622
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.05258162107723309,
+              "flat_mm_yr": 1.3085174167409028,
+              "fractional_deficit": 0.9598158798618079
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.01548530575824,
+              "flat_mm_yr": 0.24651165125977653,
+              "fractional_deficit": null
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.005020746638240257,
+              "flat_mm_yr": 0.09662537858955353,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 6.79032320887023,
+          "matched_flat_contrast_mm_yr": 126.25087679383316,
+          "windward_rain_mm_yr": 371.05047333984794,
+          "lee_rain_mm_yr": 0.03516884272599781,
+          "windward_ridge_minus_flat_mm_yr": 24.572923153526105,
+          "lee_ridge_minus_flat_mm_yr": -3.537878264227806,
+          "ridge_budget": {
+            "ledger": 1.7499291606409213e-15,
+            "rain_after_transfer_residual": 8.749645803204991e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2947566535688615
+          },
+          "flat_budget": {
+            "ledger": 5.0310463368426326e-15,
+            "rain_after_transfer_residual": 1.7499291606409982e-15,
+            "tier": "S1",
+            "upper_rain_share": 0.2947148631304717
+          }
+        }
+      }
+    }
+  },
+  "4": {
+    "zonal": {
+      "global_prescribed_evaporation_mm_yr": 5207.769978456689,
+      "comparisons": {
+        "single": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 464.44474826327996,
+          "downwind_profile_mm_yr": [
+            134.27940393323416,
+            94.71861324970601,
+            44.95893033584916
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 43.25702456762407,
+              "flat_mm_yr": 79.92962364087701,
+              "fractional_deficit": 0.4588111066057631
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 20.224428533213743,
+              "flat_mm_yr": 35.97408269074082,
+              "fractional_deficit": 0.437805580559829
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 10.88731623271086,
+              "flat_mm_yr": 16.267731650325207,
+              "fractional_deficit": 0.33074158913279017
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 10.585870074712751,
+              "flat_mm_yr": 12.530665236173544,
+              "fractional_deficit": 0.15520286631283986
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.649091491493722,
+          "matched_flat_contrast_mm_yr": 353.8417168077974,
+          "windward_rain_mm_yr": 894.0934618257166,
+          "lee_rain_mm_yr": 0.1901587549034501,
+          "windward_ridge_minus_flat_mm_yr": 137.11788474845704,
+          "lee_ridge_minus_flat_mm_yr": -26.644266113854464,
+          "ridge_budget": {
+            "ledger": 4.160971994918842e-15,
+            "rain_after_transfer_residual": 8.759941041934686e-16,
+            "tier": "S1",
+            "upper_rain_share": null
+          },
+          "flat_budget": {
+            "ledger": 0.0,
+            "rain_after_transfer_residual": 8.759941041934686e-16,
+            "tier": "S1",
+            "upper_rain_share": null
+          }
+        },
+        "identical_layers_check": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 464.4447482632744,
+          "downwind_profile_mm_yr": [
+            134.27940393323397,
+            94.71861324970591,
+            44.95893033584912
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 43.25702456762406,
+              "flat_mm_yr": 79.92962364087708,
+              "fractional_deficit": 0.45881110660576374
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 20.224428533213732,
+              "flat_mm_yr": 35.97408269074117,
+              "fractional_deficit": 0.43780558055983465
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 10.887316232710848,
+              "flat_mm_yr": 16.26773165032567,
+              "fractional_deficit": 0.33074158913280993
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 10.585870074712739,
+              "flat_mm_yr": 12.530665236173725,
+              "fractional_deficit": 0.15520286631285307
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.649091491493714,
+          "matched_flat_contrast_mm_yr": 353.84171680779787,
+          "windward_rain_mm_yr": 894.0934618257141,
+          "lee_rain_mm_yr": 0.1901587549034447,
+          "windward_ridge_minus_flat_mm_yr": 137.11788474845403,
+          "lee_ridge_minus_flat_mm_yr": -26.644266113853202,
+          "ridge_budget": {
+            "ledger": 2.1242857026700287e-14,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.33333333333333337
+          },
+          "flat_budget": {
+            "ledger": 4.2923711105496555e-14,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.33333333333333337
+          }
+        },
+        "surface_source_only": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 464.44474826327314,
+          "downwind_profile_mm_yr": [
+            134.27940393323382,
+            94.71861324970585,
+            44.95893033584909
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 43.25702456762403,
+              "flat_mm_yr": 79.92962364087694,
+              "fractional_deficit": 0.4588111066057631
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 20.224428533213715,
+              "flat_mm_yr": 35.974082690741525,
+              "fractional_deficit": 0.43780558055984076
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 10.887316232710848,
+              "flat_mm_yr": 16.267731650326933,
+              "fractional_deficit": 0.330741589132862
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 10.585870074712739,
+              "flat_mm_yr": 12.530665236175299,
+              "fractional_deficit": 0.1552028663129592
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.64909149149371,
+          "matched_flat_contrast_mm_yr": 353.84171680779855,
+          "windward_rain_mm_yr": 894.0934618257141,
+          "lee_rain_mm_yr": 0.19015875490344608,
+          "windward_ridge_minus_flat_mm_yr": 137.11788474845304,
+          "lee_ridge_minus_flat_mm_yr": -26.644266113853423,
+          "ridge_budget": {
+            "ledger": 2.4527834917416436e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2084255009435756
+          },
+          "flat_budget": {
+            "ledger": 2.4002238454900367e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20846036068994495
+          }
+        },
+        "wind_shear_only": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 428.57331294495316,
+          "downwind_profile_mm_yr": [
+            136.57860707299778,
+            95.78211919558298,
+            43.68657767168037
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 41.34439049343945,
+              "flat_mm_yr": 79.37841453946317,
+              "fractional_deficit": 0.47914819496823047
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 18.581154955268417,
+              "flat_mm_yr": 35.66701493871547,
+              "fractional_deficit": 0.4790381256408668
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 9.887180997575907,
+              "flat_mm_yr": 16.26928705974273,
+              "fractional_deficit": 0.3922793936040947
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 12.888965240497136,
+              "flat_mm_yr": 15.412024218184252,
+              "fractional_deficit": 0.16370717706959115
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.616599908047878,
+          "matched_flat_contrast_mm_yr": 308.88875772613113,
+          "windward_rain_mm_yr": 783.9875596975386,
+          "lee_rain_mm_yr": 0.5257582401187044,
+          "windward_ridge_minus_flat_mm_yr": 128.32421281178907,
+          "lee_ridge_minus_flat_mm_yr": -29.17999438893151,
+          "ridge_budget": {
+            "ledger": 1.6687687684885111e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2085605704323877
+          },
+          "flat_budget": {
+            "ledger": 1.6490589011441585e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2084603606899449
+          }
+        },
+        "cooler_upper_only": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 294.6116703765614,
+          "downwind_profile_mm_yr": [
+            114.46862252798749,
+            87.04710295796548,
+            41.490810616668476
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 41.107509786229066,
+              "flat_mm_yr": 61.2673500194253,
+              "fractional_deficit": 0.3290470409900934
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 18.150607378089873,
+              "flat_mm_yr": 26.053256406262012,
+              "fractional_deficit": 0.3033267283345319
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 9.11142794776697,
+              "flat_mm_yr": 11.217433545195147,
+              "fractional_deficit": 0.18774397806263443
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 9.853805393204238,
+              "flat_mm_yr": 10.460197944429051,
+              "fractional_deficit": 0.05797142218974627
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.557779123782718,
+          "matched_flat_contrast_mm_yr": 260.61694479751435,
+          "windward_rain_mm_yr": 655.1020552326335,
+          "lee_rain_mm_yr": 0.06443419796221635,
+          "windward_ridge_minus_flat_mm_yr": 75.00887888410237,
+          "lee_ridge_minus_flat_mm_yr": -11.082154123000036,
+          "ridge_budget": {
+            "ledger": 5.271294521981271e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2588587072597979
+          },
+          "flat_budget": {
+            "ledger": 5.255964625157902e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_no_lift": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 205.286514268209,
+          "downwind_profile_mm_yr": [
+            105.94469069078895,
+            84.22808985655406,
+            38.83129044296025
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 38.69839167840157,
+              "flat_mm_yr": 53.62313695976223,
+              "fractional_deficit": 0.27832659794893944
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 16.305425459370852,
+              "flat_mm_yr": 22.038619461076934,
+              "fractional_deficit": 0.26014306439800583
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 7.9374220983045065,
+              "flat_mm_yr": 9.305565268635885,
+              "fractional_deficit": 0.1470241872294058
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 12.10557375124451,
+              "flat_mm_yr": 12.461645812001212,
+              "fractional_deficit": 0.028573437740766594
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.5246700522813965,
+          "matched_flat_contrast_mm_yr": 190.6380146771437,
+          "windward_rain_mm_yr": 488.2254454109919,
+          "lee_rain_mm_yr": 0.02864248391796001,
+          "windward_ridge_minus_flat_mm_yr": 50.32688675807677,
+          "lee_ridge_minus_flat_mm_yr": -6.590282947670325,
+          "ridge_budget": {
+            "ledger": 4.813587602540659e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25894708555996826
+          },
+          "flat_budget": {
+            "ledger": 4.822347543582584e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2589936535191825
+          }
+        },
+        "stratified_lift": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 208.67926067960076,
+          "downwind_profile_mm_yr": [
+            106.60598493540601,
+            84.50664971183748,
+            38.95328338747814
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 38.71812515433785,
+              "flat_mm_yr": 53.62313695976223,
+              "fractional_deficit": 0.2779585949365255
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 16.283530546485718,
+              "flat_mm_yr": 22.038619461076934,
+              "fractional_deficit": 0.2611365437274985
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 7.931608278106313,
+              "flat_mm_yr": 9.305565268635885,
+              "fractional_deficit": 0.1476489553149931
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 12.104268998834021,
+              "flat_mm_yr": 12.461645812001212,
+              "fractional_deficit": 0.028678139192739538
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.524669988414973,
+          "matched_flat_contrast_mm_yr": 190.6380146771437,
+          "windward_rain_mm_yr": 488.30782820733873,
+          "lee_rain_mm_yr": 0.03307155102298474,
+          "windward_ridge_minus_flat_mm_yr": 50.40926955442368,
+          "lee_ridge_minus_flat_mm_yr": -6.585853880565301,
+          "ridge_budget": {
+            "ledger": 4.774167867851991e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25917749111542915
+          },
+          "flat_budget": {
+            "ledger": 4.822347543582584e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2589936535191825
+          }
+        },
+        "stratified_double_lift": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 211.15374652848078,
+          "downwind_profile_mm_yr": [
+            107.05025657236605,
+            84.72274670243712,
+            39.05588760151355
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 38.73387609101262,
+              "flat_mm_yr": 53.62313695976223,
+              "fractional_deficit": 0.2776648609707826
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 16.26460349782773,
+              "flat_mm_yr": 22.038619461076934,
+              "fractional_deficit": 0.2619953565352343
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 7.926515804668453,
+              "flat_mm_yr": 9.305565268635885,
+              "fractional_deficit": 0.14819620562068103
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 12.103122412116463,
+              "flat_mm_yr": 12.461645812001212,
+              "fractional_deficit": 0.02877014844535808
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.524669929182627,
+          "matched_flat_contrast_mm_yr": 190.6380146771437,
+          "windward_rain_mm_yr": 488.5984964188693,
+          "lee_rain_mm_yr": 0.035708952149474275,
+          "windward_ridge_minus_flat_mm_yr": 50.69993776595423,
+          "lee_ridge_minus_flat_mm_yr": -6.58321647943881,
+          "ridge_budget": {
+            "ledger": 4.688758442693211e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25934270281397737
+          },
+          "flat_budget": {
+            "ledger": 4.822347543582584e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2589936535191825
+          }
+        },
+        "stratified_lift_colder_upper": {
+          "eligible_transects": 214,
+          "windward_wetter_fraction": 0.9906542056074766,
+          "median_windward_minus_lee_mm_yr": 99.96286058035571,
+          "downwind_profile_mm_yr": [
+            93.26087297300653,
+            78.59420050000978,
+            36.20583680327057
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 36.75937851651539,
+              "flat_mm_yr": 45.12874007306735,
+              "fractional_deficit": 0.18545524521626877
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 14.446584181099807,
+              "flat_mm_yr": 17.326101512202463,
+              "fractional_deficit": 0.16619533996581193
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 6.463293414479601,
+              "flat_mm_yr": 6.916984191460129,
+              "fractional_deficit": 0.06559083618272032
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 11.806915334812567,
+              "flat_mm_yr": 11.885657341101416,
+              "fractional_deficit": 0.006624960153996162
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 6.753608514470172,
+          "matched_flat_contrast_mm_yr": 109.14539174629772,
+          "windward_rain_mm_yr": 308.1532835109874,
+          "lee_rain_mm_yr": 0.0026504248577490716,
+          "windward_ridge_minus_flat_mm_yr": 19.548186403543816,
+          "lee_ridge_minus_flat_mm_yr": -1.4484335834901498,
+          "ridge_budget": {
+            "ledger": 2.9192503522246523e-13,
+            "rain_after_transfer_residual": 0.0,
+            "tier": "S1",
+            "upper_rain_share": 0.29480173192380227
+          },
+          "flat_budget": {
+            "ledger": 3.0484594825931855e-13,
+            "rain_after_transfer_residual": 1.313991156290203e-15,
+            "tier": "S1",
+            "upper_rain_share": 0.2947148631304715
+          }
+        }
+      }
+    },
+    "finite": {
+      "global_prescribed_evaporation_mm_yr": 5207.769978456689,
+      "comparisons": {
+        "single": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 419.45605203371076,
+          "downwind_profile_mm_yr": [
+            17.090841598067957,
+            8.985690050670184,
+            3.036253840839234
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 1.6870662043591778,
+              "flat_mm_yr": 31.801180670624895,
+              "fractional_deficit": 0.9469495732931218
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.4637028335196728,
+              "flat_mm_yr": 13.21682443328333,
+              "fractional_deficit": 0.9649157151280643
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.2170710356280626,
+              "flat_mm_yr": 5.448140349561511,
+              "fractional_deficit": 0.960156856890529
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.1149123221467387,
+              "flat_mm_yr": 2.2543495574023122,
+              "fractional_deficit": 0.9490263957648377
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.649091491496458,
+          "matched_flat_contrast_mm_yr": 334.46803172411114,
+          "windward_rain_mm_yr": 894.1020658482124,
+          "lee_rain_mm_yr": 0.19392173437206262,
+          "windward_ridge_minus_flat_mm_yr": 137.12648877095285,
+          "lee_ridge_minus_flat_mm_yr": -26.640503134385845,
+          "ridge_budget": {
+            "ledger": 1.3139911562901643e-15,
+            "rain_after_transfer_residual": 8.759941041934686e-16,
+            "tier": "S1",
+            "upper_rain_share": null
+          },
+          "flat_budget": {
+            "ledger": 0.0,
+            "rain_after_transfer_residual": 8.759941041934686e-16,
+            "tier": "S1",
+            "upper_rain_share": null
+          }
+        },
+        "identical_layers_check": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 419.45605203371,
+          "downwind_profile_mm_yr": [
+            17.09084159806796,
+            8.985690050670206,
+            3.0362538408392465
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 1.687066204359177,
+              "flat_mm_yr": 31.801180670623488,
+              "fractional_deficit": 0.9469495732931195
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.4637028335196437,
+              "flat_mm_yr": 13.216824433281925,
+              "fractional_deficit": 0.9649157151280627
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.21707103562801228,
+              "flat_mm_yr": 5.448140349559623,
+              "fractional_deficit": 0.9601568568905244
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.11491232214673226,
+              "flat_mm_yr": 2.2543495574001553,
+              "fractional_deficit": 0.9490263957647918
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.649091491496456,
+          "matched_flat_contrast_mm_yr": 334.4680317241126,
+          "windward_rain_mm_yr": 894.1020658482115,
+          "lee_rain_mm_yr": 0.1939217343720611,
+          "windward_ridge_minus_flat_mm_yr": 137.12648877095137,
+          "lee_ridge_minus_flat_mm_yr": -26.640503134384588,
+          "ridge_budget": {
+            "ledger": 3.985773174081835e-14,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.33333333333333337
+          },
+          "flat_budget": {
+            "ledger": 4.2923711105496555e-14,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.33333333333333337
+          }
+        },
+        "surface_source_only": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 419.456052033711,
+          "downwind_profile_mm_yr": [
+            17.090841598068277,
+            8.985690050670467,
+            3.0362538408394326
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 1.687066204359318,
+              "flat_mm_yr": 31.801180670623467,
+              "fractional_deficit": 0.946949573293115
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.46370283351970987,
+              "flat_mm_yr": 13.21682443328235,
+              "fractional_deficit": 0.9649157151280588
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.21707103562803692,
+              "flat_mm_yr": 5.448140349562183,
+              "fractional_deficit": 0.9601568568905386
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.1149123221467567,
+              "flat_mm_yr": 2.254349557402999,
+              "fractional_deficit": 0.9490263957648453
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.649091491496455,
+          "matched_flat_contrast_mm_yr": 334.46803172411387,
+          "windward_rain_mm_yr": 894.1020658482115,
+          "lee_rain_mm_yr": 0.19392173437206808,
+          "windward_ridge_minus_flat_mm_yr": 137.12648877095043,
+          "lee_ridge_minus_flat_mm_yr": -26.640503134384804,
+          "ridge_budget": {
+            "ledger": 2.408983786531971e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2084586534421858
+          },
+          "flat_budget": {
+            "ledger": 2.4002238454900367e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.20846036068994495
+          }
+        },
+        "wind_shear_only": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 373.54146912387705,
+          "downwind_profile_mm_yr": [
+            22.757617885741325,
+            12.543556733533226,
+            4.387619113989345
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 2.422006835563543,
+              "flat_mm_yr": 34.86587624992063,
+              "fractional_deficit": 0.9305336020181321
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.6771130197823958,
+              "flat_mm_yr": 15.58271270258887,
+              "fractional_deficit": 0.9565471665488704
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.32841179378525065,
+              "flat_mm_yr": 6.914258571224627,
+              "fractional_deficit": 0.9525022400591125
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.1803885017861253,
+              "flat_mm_yr": 3.0779966112933774,
+              "fractional_deficit": 0.941394184410643
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 8.616599908058348,
+          "matched_flat_contrast_mm_yr": 290.130655377475,
+          "windward_rain_mm_yr": 783.9947099107128,
+          "lee_rain_mm_yr": 0.5319837736040983,
+          "windward_ridge_minus_flat_mm_yr": 128.3313630249631,
+          "lee_ridge_minus_flat_mm_yr": -29.173768855446117,
+          "ridge_budget": {
+            "ledger": 1.7782680315126915e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2084913698853052
+          },
+          "flat_budget": {
+            "ledger": 1.6490589011441585e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2084603606899449
+          }
+        },
+        "cooler_upper_only": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 276.8094962288568,
+          "downwind_profile_mm_yr": [
+            7.610553580370289,
+            3.7991181653345274,
+            1.1685976222881116
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.6245620296005923,
+              "flat_mm_yr": 13.458763761489564,
+              "fractional_deficit": 0.9535943983660897
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.15127006706310547,
+              "flat_mm_yr": 4.755429003567016,
+              "fractional_deficit": 0.9681900272405205
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.06157447894584554,
+              "flat_mm_yr": 1.6634834962846434,
+              "fractional_deficit": 0.962984616869737
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.028098678806131795,
+              "flat_mm_yr": 0.5849787517435205,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.557779123784048,
+          "matched_flat_contrast_mm_yr": 242.33158464004867,
+          "windward_rain_mm_yr": 655.1065663275298,
+          "lee_rain_mm_yr": 0.06557645888878841,
+          "windward_ridge_minus_flat_mm_yr": 75.01338997899863,
+          "lee_ridge_minus_flat_mm_yr": -11.081011862073463,
+          "ridge_budget": {
+            "ledger": 5.26910453672079e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2589727700353449
+          },
+          "flat_budget": {
+            "ledger": 5.255964625157902e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.25899365351918263
+          }
+        },
+        "stratified_no_lift": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 192.47988155904306,
+          "downwind_profile_mm_yr": [
+            4.34609409352389,
+            2.120306254597989,
+            0.6336853188590953
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.3358842833128239,
+              "flat_mm_yr": 8.040686675849873,
+              "fractional_deficit": 0.9582269155790327
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.07746663037331156,
+              "flat_mm_yr": 2.676499016755524,
+              "fractional_deficit": 0.9710567312416886
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.029879004322562554,
+              "flat_mm_yr": 0.8815010841867281,
+              "fractional_deficit": null
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.013002571866153329,
+              "flat_mm_yr": 0.29204264741812935,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.524670052287854,
+          "matched_flat_contrast_mm_yr": 176.6802342097389,
+          "windward_rain_mm_yr": 488.2288176424789,
+          "lee_rain_mm_yr": 0.029111841405813632,
+          "windward_ridge_minus_flat_mm_yr": 50.33025898956385,
+          "lee_ridge_minus_flat_mm_yr": -6.589813590182472,
+          "ridge_budget": {
+            "ledger": 4.758837971028621e-13,
+            "rain_after_transfer_residual": 0.0,
+            "tier": "S1",
+            "upper_rain_share": 0.25899345402721985
+          },
+          "flat_budget": {
+            "ledger": 4.822347543582584e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2589936535191825
+          }
+        },
+        "stratified_lift": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 195.72641809750593,
+          "downwind_profile_mm_yr": [
+            4.636516240238587,
+            2.2439567594795067,
+            0.6571390984972891
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.34509896819345115,
+              "flat_mm_yr": 8.040686675849873,
+              "fractional_deficit": 0.9570809083719239
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.07819460164758386,
+              "flat_mm_yr": 2.676499016755524,
+              "fractional_deficit": 0.9707847448633207
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.029877308544317617,
+              "flat_mm_yr": 0.8815010841867281,
+              "fractional_deficit": null
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.012983313335755992,
+              "flat_mm_yr": 0.29204264741812935,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.524669988476107,
+          "matched_flat_contrast_mm_yr": 176.6802342097389,
+          "windward_rain_mm_yr": 488.31280839596207,
+          "lee_rain_mm_yr": 0.03356282257526321,
+          "windward_ridge_minus_flat_mm_yr": 50.41424974304704,
+          "lee_ridge_minus_flat_mm_yr": -6.585362609013021,
+          "ridge_budget": {
+            "ledger": 4.761027956289102e-13,
+            "rain_after_transfer_residual": 0.0,
+            "tier": "S1",
+            "upper_rain_share": 0.259042516353875
+          },
+          "flat_budget": {
+            "ledger": 4.822347543582584e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2589936535191825
+          }
+        },
+        "stratified_double_lift": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 198.07985468478722,
+          "downwind_profile_mm_yr": [
+            4.823178691696448,
+            2.3245422584027358,
+            0.6731861763560015
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.3514925997859895,
+              "flat_mm_yr": 8.040686675849873,
+              "fractional_deficit": 0.9562857484744811
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.07863437784755054,
+              "flat_mm_yr": 2.676499016755524,
+              "fractional_deficit": 0.9706204346217651
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.029831984020359192,
+              "flat_mm_yr": 0.8815010841867281,
+              "fractional_deficit": null
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.012951394249988485,
+              "flat_mm_yr": 0.29204264741812935,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 7.5246699292885575,
+          "matched_flat_contrast_mm_yr": 176.6802342097389,
+          "windward_rain_mm_yr": 488.60415644104586,
+          "lee_rain_mm_yr": 0.03621980203135294,
+          "windward_ridge_minus_flat_mm_yr": 50.70559778813093,
+          "lee_ridge_minus_flat_mm_yr": -6.5827056295569335,
+          "ridge_budget": {
+            "ledger": 4.756647985768139e-13,
+            "rain_after_transfer_residual": 0.0,
+            "tier": "S1",
+            "upper_rain_share": 0.25907755086286793
+          },
+          "flat_budget": {
+            "ledger": 4.822347543582584e-13,
+            "rain_after_transfer_residual": 2.1899852604836716e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2589936535191825
+          }
+        },
+        "stratified_lift_colder_upper": {
+          "eligible_transects": 40,
+          "windward_wetter_fraction": 1.0,
+          "median_windward_minus_lee_mm_yr": 90.17649672670089,
+          "downwind_profile_mm_yr": [
+            0.9809787614856333,
+            0.44279723650428293,
+            0.11682005151428221
+          ],
+          "wake": [
+            {
+              "distance_km": 900,
+              "rain_mm_yr": 0.05853862437921655,
+              "flat_mm_yr": 1.8055606477360429,
+              "fractional_deficit": 0.9675786994734201
+            },
+            {
+              "distance_km": 1350,
+              "rain_mm_yr": 0.01087410070320404,
+              "flat_mm_yr": 0.44706798891032307,
+              "fractional_deficit": null
+            },
+            {
+              "distance_km": 1800,
+              "rain_mm_yr": 0.003302593083529204,
+              "flat_mm_yr": 0.10909279144189195,
+              "fractional_deficit": null
+            },
+            {
+              "distance_km": 2250,
+              "rain_mm_yr": 0.0011103711749408517,
+              "flat_mm_yr": 0.026868669902772285,
+              "fractional_deficit": null
+            }
+          ],
+          "upwind_offshore_vapor_kg_m2": 6.753608514515702,
+          "matched_flat_contrast_mm_yr": 100.0982792907412,
+          "windward_rain_mm_yr": 308.1563672382525,
+          "lee_rain_mm_yr": 0.0027173034661707508,
+          "windward_ridge_minus_flat_mm_yr": 19.551270130808884,
+          "lee_ridge_minus_flat_mm_yr": -1.4483667048817281,
+          "ridge_budget": {
+            "ledger": 2.9477201606109394e-13,
+            "rain_after_transfer_residual": 4.379970520967343e-16,
+            "tier": "S1",
+            "upper_rain_share": 0.2947424186367593
+          },
+          "flat_budget": {
+            "ledger": 3.0484594825931855e-13,
+            "rain_after_transfer_residual": 1.313991156290203e-15,
+            "tier": "S1",
+            "upper_rain_share": 0.2947148631304715
+          }
+        }
+      }
+    }
+  }
+}
