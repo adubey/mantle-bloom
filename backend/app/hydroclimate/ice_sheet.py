@@ -130,7 +130,10 @@ class MarchCost:
        path from outside S into S can be cut at its last outside node); being exact, it
        is what every search does since #147, and the flag no longer selects anything.
        `dijkstra_limit_m` caps the outside distance's reach; a member it would cut off,
-       or one past half the limit, falls back to the unlimited search.
+       or one past half the limit, falls back to the unlimited search. It also bounds
+       each body's domain (the eligible nodes it reaches), which the plastic solve
+       sweeps, so it cuts most of a substep's cost; it moves results, because a body's
+       extent search bisects over its own domain's range of distances (#1100).
 
     Two extra settle tests run beside D2's pair test. Under D3 they report equilibrium and
     guide substep adaptation; they do not end the march early:
@@ -198,8 +201,10 @@ MARCH_COST_PRESETS: dict[str, MarchCost] = {
     "trend-adapt": MarchCost(trend=True),
     "trend-hold": MarchCost(trend=True, trend_grow=False),
     # The production default (#842): the trend march with a 1 kyr longest substep, as the
-    # RFC 0015 D2 revision decided (inside #741's 0-of-12-drops range).
-    "trend-1k": MarchCost(trend=True, trend_max_substep_years=1_000.0),
+    # RFC 0015 D2 revision decided (inside #741's 0-of-12-drops range), with the distance
+    # search's reach bounded at 2,000 km (#1100, owner decision): about half the cost of a
+    # mature world's ice solves, for a 0.25% mean change in ice depth on its probe step.
+    "trend-1k": MarchCost(trend=True, trend_max_substep_years=1_000.0, dijkstra_limit_m=2_000_000.0),
 }
 MARCH_COST = MARCH_COST_PRESETS["trend-1k"]
 

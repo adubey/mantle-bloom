@@ -2912,6 +2912,8 @@ def _march_glacier(
         total_water = eustasy.water_volume_for_sea_level(world, sea_level) + eustasy.trapped_water_volume_m3(world)
     total_water = float(total_water)
 
+    cost = ice_sheet.MARCH_COST
+
     def solve_once(sub_years: float, ref_depth: np.ndarray, ref_heat: np.ndarray, margin_hint_m: np.ndarray | None = None):
         climate = _march_substep_climate(
             working_elevation, deflection_f64, ref_depth, ref_heat, sea_level, ocean_mask,
@@ -2922,7 +2924,10 @@ def _march_glacier(
             points, neighbor_idx, areas, working_elevation, deflection_f64, sea_level, depth,
             climate, mobile_f64, ocean_mask, sub_years,
             warn=False, graph=march_graph, graph_step_m=march_step_m, margin_hint_m=margin_hint_m,
-            rust_graph=rust_graph,
+            # The march's own cost options, so its distance-search reach applies: until
+            # #1100 no march solve was given them, and every substep searched the whole
+            # eligible graph.
+            cost=cost, rust_graph=rust_graph,
         )
 
     if years <= 1e-6:
@@ -2969,7 +2974,6 @@ def _march_glacier(
     prev_depth, prev_heat = depth.copy(), heat.copy()
     last_change: float | None = None
     ice = None
-    cost = ice_sheet.MARCH_COST
     glacier_step_years = float(getattr(world, "glacier_step_years", ice_sheet.MARCH_SUBSTEP_YEARS))
     glacier_stop_mode = getattr(world, "glacier_stop_mode", "exhaust")
     stop_on_settle = glacier_stop_mode in ("resolve", "max")

@@ -16,7 +16,8 @@ On each step, records:
   `land_volume_above_sea_km3`, and `sea_level_m`.
 
 Supports `--multiplier` (`World.glacier_erosion_multiplier`) and an optional
-`--flatten-multiplier` override to separate flattening's share of the knob's effect.
+`--flatten-multiplier` override to separate flattening's share of the knob's effect, and
+`--opening-ice-jitter` (scale the opening ice by 1 + jitter) as a noise control.
 
 Usage:
     PYTHONPATH=backend backend/.venv/bin/python bin/debug/gate_g3_glacial_erosion.py \
@@ -93,6 +94,12 @@ def _run_replay(ns: argparse.Namespace) -> dict:
     if ns.ice_age_period_years is not None:
         world.ice_age_period_years = ns.ice_age_period_years
     world.glacier_erosion_multiplier = ns.multiplier
+    if ns.opening_ice_jitter:
+        # A noise control (#1100): the same replay from opening ice scaled by 1 + jitter,
+        # to measure how far an arbitrarily small change drifts over the horizon.
+        for plate in world.plates:
+            depth = np.asarray(plate.collect("glacier_depth"), dtype=float)
+            plate.set_fields_on_plate(glacier_depth=depth * (1.0 + ns.opening_ice_jitter))
 
     arm_cfg = ARMS[ns.arm]
     orig_coeff = glacier_erosion.GLACIAL_ABRASION_COEFFICIENT
@@ -200,6 +207,7 @@ def _run_replay(ns: argparse.Namespace) -> dict:
         "coefficient_m_per_yr": arm_cfg[0],
         "exponent": arm_cfg[1],
         "glacier_erosion_multiplier": ns.multiplier,
+        "opening_ice_jitter": ns.opening_ice_jitter,
         "flatten_multiplier": ns.flatten_multiplier if ns.flatten_multiplier is not None else ns.multiplier,
         "ice_age_period_years": float(world.ice_age_period_years),
         "steps": ns.steps,
@@ -239,6 +247,8 @@ def main() -> None:
     ap.add_argument("--multiplier", type=float, default=1.0)
     ap.add_argument("--flatten-multiplier", type=float, default=None)
     ap.add_argument("--ice-age-period-years", type=float, default=None)
+    ap.add_argument("--opening-ice-jitter", type=float, default=0.0,
+                    help="scale the opening ice by 1 + this (a noise control, e.g. 1e-12)")
     ap.add_argument("--out", type=Path, required=True)
     ns = ap.parse_args()
 
