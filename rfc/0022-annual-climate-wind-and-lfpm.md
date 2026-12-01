@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -415,7 +415,7 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 5. **G4 — Coupled Stepped-Simulation & Save Compatibility Check:**
    - Run 50 Myr coupled simulations on two fresh seeds at **two step sizes (`0.5 Myr` and `2.0 Myr`)** comparing erosion rates, lake volumes/fill-spill behavior, RFC 0015 glacier accumulation/ablation, RFC 0016 land-water balance (under **H1** or documented **H2** MVP fallback), and biome diversity against `origin/main` controls. Verify old `.mbworld` and v5 `.npz` saves load and step cleanly.
 
-   **G4 result (2026-12-01; issue [#1098](https://github.com/adubey/mantle-bloom/issues/1098)): failed as preregistered.** A flag-gated diagnostic coupling of the frozen G3b candidate into stepping ([`analysis/issue1098/README.md`](../analysis/issue1098/README.md)) ran 50 Myr on fresh seeds 1789257378 and 2095303944 at 0.5 and 2.0 Myr steps, against `origin/main` controls. Step-length consistency, desert-runaway, glacier-stock, lake, erosion and closure checks pass on both seeds. Old v1, envelope-pickle and v5 saves load and step; that holds only with the ice-closure ratio divided by throughput (recorded amendment). Three checks fail: late ice-accumulation rate on seed 2095303944 (0.15× and 0.22× the control, floor 0.25×), and the count of Köppen classes covering at least 1% of land on seed 1789257378 at 2.0 Myr (12.2 against 15.6, floor 12.6). The common cause is land moisture. The candidate gives about half the control's land rain (240–275 against 419–512 mm/yr) and 35–84 mm/yr over polar land (control 227–350). This is #1097's dry interiors carried downstream; no step-length artefact or ledger leak appeared.
+   **G4 result (2026-12-01; issue [#1098](https://github.com/adubey/mantle-bloom/issues/1098)): failed as preregistered; accepted by the owner for the MVP (see the [revision note](#2026-12-01--owner-mvp-acceptance-of-g4)).** A flag-gated diagnostic coupling of the frozen G3b candidate into stepping ([`analysis/issue1098/README.md`](../analysis/issue1098/README.md)) ran 50 Myr on fresh seeds 1789257378 and 2095303944 at 0.5 and 2.0 Myr steps, against `origin/main` controls. Step-length consistency, desert-runaway, glacier-stock, lake, erosion and closure checks pass on both seeds. Old v1, envelope-pickle and v5 saves load and step; that holds only with the ice-closure ratio divided by throughput (recorded amendment). Three checks fail: late ice-accumulation rate on seed 2095303944 (0.15× and 0.22× the control, floor 0.25×), and the count of Köppen classes covering at least 1% of land on seed 1789257378 at 2.0 Myr (12.2 against 15.6, floor 12.6). The common cause is land moisture. The candidate gives about half the control's land rain (240–275 against 419–512 mm/yr) and 35–84 mm/yr over polar land (control 227–350). This is #1097's dry interiors carried downstream; no step-length artefact or ledger leak appeared.
 
 ---
 
@@ -554,7 +554,7 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
   - [x] Deep continental interior ($> 1500\text{ km}$ from coast) mean precipitation $\le 0.45\times$ near-coast ($< 500\text{ km}$) mean precipitation (MVP fallback floor: $\le 0.55\times$).
   - [x] High-latitude landmasses ($|\phi| \ge 60^\circ$) stay dry (equal-world cohort mean of per-world polar-land means $20\text{--}250\text{ mm/yr}$ at each density; per-world values reported as diagnostics; targeting $20\text{--}80\text{ mm/yr}$ baseline snowfall), with global rainfall spanning $< 100\text{ mm/yr}$ deserts to $2500\text{--}6000+\text{ mm/yr}$ ITCZ/orographic peaks.
   - [x] Atmospheric water ledger closes to $< 10^{-10}$ ($< 10^{-8}$ under S3) relative residual; density-4 total `compute_climate` runtime remains strictly $< 0.29765\text{ s}$. *(Ledger max 2.58e−14. Runtime accepted on the reference-host pass of the previous candidate, 280.97 ms, plus same-host paired timing showing γ_sst adds no cost.)*
-- [ ] **G4 passed** (failed as preregistered 2026-12-01, [#1098](https://github.com/adubey/mantle-bloom/issues/1098); see the G4 result): Coupled 50 Myr replays on two fresh seeds at both `0.5 Myr` and `2.0 Myr` step sizes confirm timestep consistency and plausible erosion, lake levels, RFC 0015 glacier accumulation, RFC 0016 land-water balance (under H1 or documented H2), and Köppen biome diversity; old `.mbworld` and v5 `.npz` saves load and step cleanly.
+- [x] **G4 accepted for the MVP** (failed as preregistered 2026-12-01, [#1098](https://github.com/adubey/mantle-bloom/issues/1098); owner MVP acceptance in the [revision note](#2026-12-01--owner-mvp-acceptance-of-g4)): Coupled 50 Myr replays on two fresh seeds at both `0.5 Myr` and `2.0 Myr` step sizes confirm timestep consistency and plausible erosion, lake levels, RFC 0015 glacier accumulation, RFC 0016 land-water balance (under H1 or documented H2), and Köppen biome diversity; old `.mbworld` and v5 `.npz` saves load and step cleanly.
 - [ ] All pre-push checks (`cargo test --locked`, `./bin/affected_test.sh --base origin/main`, `ruff check`, `./bin/quality_check.sh`, frontend lint/build/tests) and documentation updates (`docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, `docs/architecture.md`) pass across implementation PRs.
 
 ## Falsification criteria
@@ -566,6 +566,19 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-12-01 — Owner MVP acceptance of G4
+
+The project owner accepted the [G4 coupled-run result](../analysis/issue1098/README.md) for the MVP in the #1098 session, although it fails three preregistered checks. The G4 thresholds compare the candidate with `origin/main` on the same world. The owner judged them too strict for evidence from two seeds on worlds about 47–48% land, where large continents leave dry interiors. Step-length consistency, desert runaway, glacier stock, lakes, erosion and ledger closure pass on both fresh seeds. All four old saves load and step.
+
+| G4 item | Impact |
+|---|---|
+| Late ice-accumulation rate ≥ 0.25× the control | **Accepted for the MVP with an exception.** Seed 2095303944 gives 0.15× and 0.22× (0.5 and 2.0 Myr); seed 1789257378 passes at 0.26× and 0.35×. The glacier stock passes at 0.35–0.43×. |
+| Köppen classes ≥ 1% of land, at least the control's − 3 | **Accepted for the MVP with an exception.** Seed 1789257378 at 2.0 Myr gives 12.2 against 15.6 (floor 12.6); every other case passes, as does the effective-class check everywhere. |
+| Save compatibility | **Passes under the recorded amendment** dividing ice closure by step throughput. As first written, one v5 save fails on round-off with no closing ice. |
+| Other G4 items | **Pass as written.** |
+
+Both exceptions follow from one cause: the candidate rains 2,693–3,362 mm/yr over the ocean and 240–275 over land (control 1,408–1,520 and 419–512), with a global mean of 1,563–1,882 mm/yr. Follow-up work, not blocking implementation: [#1107](https://github.com/adubey/mantle-bloom/issues/1107) for the ocean/land partition, alongside [#1097](https://github.com/adubey/mantle-bloom/issues/1097)'s inland reach. G4 seeds 1789257378 and 2095303944 are now exposed.
 
 ### 2026-11-30 — Owner MVP acceptance of G3
 

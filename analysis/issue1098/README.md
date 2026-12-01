@@ -271,3 +271,10 @@ downstream.
 
 **Runtime:** reported, not gated (this host). Total wall time per run was 15.3–17.3 min at
 0.5 Myr and 10.5–12.2 min at 2.0 Myr. The candidate and its control took similar times.
+
+## Owner decision (2026-12-01)
+
+The project owner accepted this candidate for the MVP despite the three failures, judging
+the same-world thresholds too strict for two seeds on worlds about 47–48% land. The
+exceptions and their cause are recorded in the RFC revision note. The ocean/land rainfall
+partition is followed up in #1107.
