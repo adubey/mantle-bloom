@@ -149,10 +149,8 @@ def _seeded_connected_mask_kernel(neighbor_idx: np.ndarray, below: np.ndarray, s
     the padding a fixed-width neighbor table uses when a node has fewer than `k` real ones)
     is simply skipped, never treated as a real edge.
 
-    Compiled once per process (`cache=True` persists the machine code to disk) and then called
-    fresh every bisection iteration at native speed with no Python-level array allocation at
-    all beyond the boolean output -- see `_seeded_connected_mask`'s own docstring for why that
-    replaced a per-iteration `scipy.sparse` rebuild."""
+    Pure-Python fallback for `_glacier_rust.seeded_connected_mask` -- see `_seeded_connected_mask`'s
+    own docstring for why union-find replaced a per-iteration `scipy.sparse` rebuild."""
     n = below.shape[0]
     k = neighbor_idx.shape[1]
     parent = np.arange(n)
@@ -208,16 +206,16 @@ def _seeded_connected_mask(
     reached down this far at this candidate) -- correctly zero ocean volume for a candidate
     this deep, not a mislabeled non-ocean pit standing in for it.
 
-    Implementation (issue #147 suggestion #1): `_seeded_connected_mask_kernel`'s numba
-    union-find, not a fresh `scipy.sparse.coo_matrix`/`connected_components` graph built from
-    scratch on every call. Profiling `_solve_sea_level_connected`'s bisection (called once per
-    world step, ~40-80 iterations to converge) found that per-call rebuild -- re-deriving the
-    same invariant `neighbor_idx` edge list as new Python/NumPy objects, then a fresh
-    `connected_components` pass over the *entire* n-node graph -- was the single largest newly
-    identified stepping hotspot, with no cache or amortization. The union-find kernel instead
-    compiles once (`cache=True`) and does the whole below-`h` union, root lookup, and seed-
-    membership test as one pass over plain NumPy arrays, with no intermediate sparse-matrix
-    object at all."""
+    Implementation (issue #147 suggestion #1, #1043): Rust union-find
+    (`_glacier_rust.seeded_connected_mask`, with pure-Python fallback
+    `_seeded_connected_mask_kernel`), not a fresh `scipy.sparse.coo_matrix`/`connected_components`
+    graph built from scratch on every call. Profiling `_solve_sea_level_connected`'s bisection
+    (called once per world step, ~40-80 iterations to converge) found that per-call rebuild --
+    re-deriving the same invariant `neighbor_idx` edge list as new Python/NumPy objects, then
+    a fresh `connected_components` pass over the *entire* n-node graph -- was the single
+    largest newly identified stepping hotspot, with no cache or amortization. The union-find
+    kernel does the whole below-`h` union, root lookup, and seed-membership test as one pass
+    over plain arrays, with no intermediate sparse-matrix object at all."""
     below = elevations <= sea_level_m
     n = len(elevations)
     if n == 0 or not below.any():
@@ -260,6 +258,8 @@ def flood_adjacency(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The undirected edge lists `_seeded_flood_levels` floods over. They depend on the
     node graph alone, so a caller that re-solves sea level many times on one graph (the
     glacier march) builds them once and passes them to each solve (#147)."""
+    if _glacier_rust.RUST_AVAILABLE:
+        return _glacier_rust.flood_adjacency(neighbor_idx)
     return _flood_adjacency_kernel(np.ascontiguousarray(neighbor_idx, dtype=np.int64))
 
 

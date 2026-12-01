@@ -258,6 +258,11 @@ def seeded_connected_mask(
     return _rust.seeded_connected_mask(_i64(neighbor_idx), _bool(below), _bool(seed_below))
 
 
+def flood_adjacency(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Undirected CSR edge lists for `_seeded_flood_levels` via Rust (#1043)."""
+    return _rust.flood_adjacency(_i64(neighbor_idx))
+
+
 def connected_ocean_mask(
     elevation: np.ndarray,
     sea_level_m: float,

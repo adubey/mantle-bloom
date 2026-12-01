@@ -203,9 +203,13 @@ def test_rust_seeded_connected_mask_matches_python_fallback(monkeypatch):
     elevations = rng.normal(0.0, 1000.0, 200)
     seed = rng.random(200) < 0.25
     rust_mask = eustasy._seeded_connected_mask(elevations, 0.0, neighbor_idx, seed)
+    rust_adj = eustasy.flood_adjacency(neighbor_idx)
     monkeypatch.setattr(eustasy._glacier_rust, "RUST_AVAILABLE", False)
     py_mask = eustasy._seeded_connected_mask(elevations, 0.0, neighbor_idx, seed)
+    py_adj = eustasy.flood_adjacency(neighbor_idx)
     assert np.array_equal(rust_mask, py_mask)
+    assert np.array_equal(rust_adj[0], py_adj[0])
+    assert np.array_equal(rust_adj[1], py_adj[1])
 
 
 def _pile_ice_everywhere(world, depth_m):

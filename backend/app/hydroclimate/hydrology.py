@@ -3967,7 +3967,7 @@ def _spill_path_ceiling(fields: HydrologyFields, source: int) -> float:
 
 
 def _spill_pass_level(indptr, indices, elevation, is_ocean, source, target, ceiling, max_nodes):
-    """`_spill_path`'s minimax search, compiled: the lowest pass between `source` and
+    """`_spill_path`'s minimax search fallback: the lowest pass between `source` and
     `target`, or inf if the search gives up."""
     n = len(elevation)
     best = np.full(n, np.inf)
@@ -4000,7 +4000,7 @@ def _spill_pass_level(indptr, indices, elevation, is_ocean, source, target, ceil
 
 
 def _fewest_hops_path(indptr, indices, elevation, is_ocean, source, target, level):
-    """`_spill_path`'s breadth-first search, compiled: the fewest-hop path from `source` to
+    """`_spill_path`'s breadth-first search fallback: the fewest-hop path from `source` to
     `target` through nodes no higher than `level`."""
     n = len(elevation)
     came_from = np.full(n, -2, dtype=np.int64)

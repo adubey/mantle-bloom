@@ -977,6 +977,25 @@ pub fn seeded_connected_mask<'py>(
 }
 
 #[pyfunction]
+pub fn flood_adjacency<'py>(
+    py: Python<'py>,
+    neighbor_idx: PyReadonlyArray2<'py, i64>,
+) -> PyResult<(Bound<'py, PyArray1<i64>>, Bound<'py, PyArray1<i64>>)> {
+    let shape = neighbor_idx.shape();
+    let n = shape[0];
+    let k = shape[1];
+    let nb_slice = neighbor_idx.as_slice()?;
+    let (indptr, adj) = py.detach(|| {
+        let (ip, ad) = build_flood_adjacency_from_neighbor_idx(nb_slice, n, k);
+        (
+            ip.into_iter().map(|v| v as i64).collect::<Vec<i64>>(),
+            ad.into_iter().map(|v| v as i64).collect::<Vec<i64>>(),
+        )
+    });
+    Ok((PyArray1::from_vec(py, indptr), PyArray1::from_vec(py, adj)))
+}
+
+#[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (elevation, sea_level_m, enclosed_min_area_km2, enclosed_keep_area_km2, planet_radius_km, neighbor_idx=None, areas_m2=None, prior_ocean=None, rust_graph=None))]
 pub fn connected_ocean_mask<'py>(

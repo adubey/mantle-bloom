@@ -388,7 +388,7 @@ class NodePixelIndex:
         """Matches `cKDTree.query`'s `(distances, indices)` return shape -- `None` in place of
         distances, since no caller of `render_image._node_cloud_and_tree` actually consumes
         them (every real call site does `_, idx = tree.query(...)`). `workers` is accepted and
-        ignored: `ang2pix` is already a parallel njit kernel internally, with no separate
+        ignored: `ang2pix` is already parallelized internally in Rust, with no separate
         per-call worker count to tune."""
         points_xyz = np.ascontiguousarray(points_xyz, dtype=np.float64)
         lon_rad = np.arctan2(points_xyz[:, 1], points_xyz[:, 0])
