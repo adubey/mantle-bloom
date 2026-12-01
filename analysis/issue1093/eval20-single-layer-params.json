@@ -1,0 +1,21 @@
+{
+  "beta0": 45,
+  "beta_min": 0.5,
+  "blocking_scale": 1.0,
+  "c_adv": 1.3,
+  "ce": 0.001,
+  "cold_beta_per_c": 0.0,
+  "d_bg": 100000.0,
+  "face_convergence": true,
+  "gamma_conv": 0.5,
+  "gamma_sst": 0.25,
+  "h0_m": 700,
+  "hmix_m": 2000.0,
+  "inland_water": 1,
+  "ld_m": 10000,
+  "p2_gain": 0.0,
+  "tau_c_s": 2200,
+  "tau_f_s": 2500,
+  "thermal_mode": "broad",
+  "vegetation": 1
+}
