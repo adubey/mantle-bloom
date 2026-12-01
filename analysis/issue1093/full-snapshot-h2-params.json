@@ -1,0 +1,6 @@
+{
+  "face_convergence": true,
+  "thermal_mode": "ring",
+  "inland_water": 1,
+  "vegetation": 1
+}

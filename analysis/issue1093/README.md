@@ -119,3 +119,102 @@ done
    control, wake profiles, residence time, ocean evaporation and precipitation
    shares, Köppen biome shares, atmospheric and transfer ledgers, and runtime.
    Record G3 as passed only if the held-out evidence meets the accepted criteria.
+
+## Expanded G3 tuning
+
+**Gate decision.** G3 remains open. Across 78 calibration cases and 24 follow-up controls
+on the three registered seeds, no P1 candidate cleared the rain-shadow fallback on all
+three worlds at both densities. Smoothed P1 met the rain-band target, including in the
+control with both convergence and marine-stability beta modulation disabled. The RFC
+triggers P2 when P1 misses the band target. The held-out evaluation requires a frozen
+candidate, and the tuning screen did not produce one.
+
+### Scorecard and controls
+
+- Place potential transects on the same equal-area nside 32 anchors at both densities,
+  roughly 200 km apart. Project the annual mean wind onto each anchor's tangent plane.
+  Require a rise above 1,000 m from 900 km upwind and a drop above 200 m toward the
+  downwind endpoint. Compare native rainfall at 225, 450, and 675 km on each side.
+  Broad plateaus can qualify if both shoulders fall within the 900 km window.
+- Check the sampler on G2's zonal and finite ridges and matched flat terrain, with
+  identical winds, evaporation, and season sampling. The terrain-free fixture yields
+  zero eligible crests. At the ridge coordinates, median windward-minus-lee contrast
+  is 423–535 mm/yr with the ridge and 320–419 mm/yr on the flat runs. Ordinary inland
+  drying accounts for much of the absolute contrast. The ridge adds a further
+  97–148 mm/yr across these fixtures. The zonal wake deficit falls from 0.60–0.68 at
+  900 km to 0.07–0.24 at 2,250 km. The finite ridge retains a large deficit over these
+  windows. See [fixture measurements](scorecard.json).
+- On worlds, compare the lee rain at 900, 1,350, 1,800, and 2,250 km with a run that caps
+  condensation terrain at 700 m, preserving winds, sources, seasons, and topographic
+  blocking. This isolates the condensation response. Report both rates and omit the
+  relative deficit when the reference is under 1 mm/yr.
+- Match coastal samples within 500 km of land by hemisphere and 5° latitude band
+  between 20° and 60°. Western basin boundaries require land to the west, poleward
+  flow above 0.05 m/s, and SST at least 0.5 °C warmer than the no-advection baseline.
+  Eastern boundaries mirror those tests. Weight each matched band's warm-minus-cold
+  rain difference by the smaller of the two sampled areas.
+- Missing qualifying mountain, deep interior, polar land, or current-pair coverage
+  is unscored. Report it separately from a pass or fail and include the number of
+  cases scored at each density. A gate with no applicable evidence at a density
+  cannot be certified on that metric.
+
+### What changed the rain distribution
+
+| Tuning result | Evidence |
+|---|---|
+| Inland freshwater supplies nearly all of the recovered interior rain | With the broad-thermal W1 configuration, vegetation alone gives 0.05–1.01 mm/yr beyond 1,500 km. Inland water alone gives 5.0–137.2 mm/yr. The combined variant gives 5.6–136.9 mm/yr. This H2 sensitivity uses persisted lake and channel depths for fractional water cover, zero evaporation on frozen land, and Köppen-dependent recycling capped at 0.30 from an explicit preceding rainfall solve. The comparison closes the atmospheric ledger. |
+| Ocean striping originates upstream of the compatibility remap | Broad sea-level thermal forcing lowers density-4 peak winds from 128–178 to 17–44 m/s and reduces the most extreme peaks. In matched 2° bands, broad-W1 density-4 native roughness is 0.87–1.01 and remapped roughness is 0.83–0.96. Mapping a constant field gives about 0.0021. Turning off convergence and SST beta modulation reduces native roughness to 0.38–0.47 with the ≥1.8 band ratio intact, so that modulation explains part of the remaining banding. |
+| Cold beta sensitivity changes polar rain modestly | For broad W1 with H2, applying the cold beta factor moves polar rain from 60/80 to 61/84 mm/yr at densities 1/4 on seed 507012855, and 107/163 to 109/168 on seed 910211954. Seed 762517225 has no polar land. |
+| Terrain response does not transfer to two of three seeds | The steeper terrain-beta variant gives a detectable shadow on 507012855 at both densities. On 762517225 and 910211954 it still has only 46–55% windward-wetter transects and median contrast from about −3 to 0 mm/yr. Changing condensation and fallout times, reducing the dispersion length, increasing inland transport, and turning off wind blocking also leave the second and third worlds short. |
+| Warm western boundaries are not consistently wetter | For the steeper terrain-beta variant, matched warm-minus-cold differences range from −344 to +479 mm/yr. The contrast is positive on one of the three seeds and negative on the other two at both densities. |
+| Conservation holds across the screen | The worst atmospheric discrepancy across the MVP, four-season and flattened controls is 3.17e-14. The worst rain transfer discrepancy is 7.05e-16. |
+
+The scorecard measures distribution and conservation separately. Restoring inland sources
+helps Principle 6's water accounting and the continental map, but the measurable
+rain-shadow invariant still fails on two seeds. The result does not establish that
+all single-layer moisture models fail.
+
+### Runtime and remaining decision
+
+The current production `compute_climate` was timed directly at density 4. The candidate
+was timed as a standalone full snapshot returning `ClimateFields`. That path includes
+terrain resampling, wind, currents, LFPM, vapor and rain transfers, classification, and
+swells, with static grid and remap geometry reused. RFC 0022 reserves changing the
+production path for implementation after the diagnosis gates.
+
+The steeper terrain-beta snapshot took 282.4–286.4 ms at the median. Its maximum was
+297.8 ms against the strict 297.65 ms budget. The current diagnostic `compute_climate`
+took 160.8–174.2 ms at the median on the same worlds in that run. The H2 snapshot
+took 232.7–247.5 ms at the median and peaked at 250.5 ms. The steeper candidate is
+close to the timing limit, while H2 shows that the main blocker is rainfall fidelity.
+See [steeper terrain-beta timing](full-snapshot-timing.json) and [H2 timing](full-snapshot-h2-timing.json).
+
+G3 cannot be signed off on this evidence. The remaining direction is whether to revise
+RFC 0022 to test vertically stratified moisture, as its falsification section proposes,
+or put the workstream on hold. Spending the held-out set now would evaluate a candidate
+that already fails known cases.
+
+### Reproduce the expanded screen
+
+These are static generation snapshots. There are no tectonic step sizes. The sweeps
+measure one warmup and three repeated MVP calls per case. The full snapshot command
+uses one warmup and five samples. The host compute checks reported no competing heavy runs.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+backend/.venv/bin/python bin/debug/rfc0022_g3_scorecard.py \
+  --out analysis/issue1093/scorecard.json
+for batch in stage2 stage3 ablations; do
+  backend/.venv/bin/python bin/debug/rfc0022_g3_tune.py \
+    --candidates "analysis/issue1093/tuning-$batch-inputs.json" --out "tuning-$batch.json"
+done
+for name in full-snapshot full-snapshot-h2; do
+  backend/.venv/bin/python bin/debug/rfc0022_g3_full_snapshot.py \
+    --params "analysis/issue1093/$name-params.json" --out "analysis/issue1093/$name-timing.json"
+done
+```
+
+See the [compact per-case sweep](expanded-tuning.json) and the
+[steeper terrain-beta candidate details](strong-topographic-evidence.json) for per-band
+current results, matched seasonal and wake controls, residence times, and Köppen and
+ocean water shares.
