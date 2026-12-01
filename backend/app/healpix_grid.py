@@ -143,6 +143,17 @@ class HealpixGrid:
     gradient_inv: np.ndarray  # (npix, 2, 2) precomputed (A^T A)^-1 for the least-squares gradient fit -- see fluid_dynamics_healpix.gradient
     _healpix: HEALPix
 
+    @property
+    def order_scheme(self) -> str:
+        """HEALPix pixel indexing order ('nested' or 'ring')."""
+        return self._healpix.order
+
+    def bilinear_interpolation_weights(
+        self, lon_rad: np.ndarray, lat_rad: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return (indices, weights) for bilinear interpolation from this grid."""
+        return self._healpix.bilinear_interpolation_weights(lon_rad * u.rad, lat_rad * u.rad)
+
     def ang2pix(self, lon_rad: np.ndarray, lat_rad: np.ndarray) -> np.ndarray:
         lon_rad = np.ascontiguousarray(lon_rad, dtype=np.float64)
         lat_rad = np.ascontiguousarray(lat_rad, dtype=np.float64)
