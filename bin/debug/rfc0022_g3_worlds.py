@@ -190,8 +190,10 @@ class WorldExperiment:
         self.refresh_surface()
         self.configure(params)
 
-    def refresh_surface(self):
+    def refresh_surface(self, cooling_c=0.0):
+        # G4 (#1098) couples this into stepping, where ice ages lower both baselines.
         world = self.world
+        self.cooling_c = cooling_c
         points, plates_in_order = plates.gather_node_positions(self.world.plates)
         elevations = plates.collect_all_elevation(plates_in_order)
         nearest = SpatialIndex(points)
@@ -217,7 +219,8 @@ class WorldExperiment:
         insol = climate.compute_heating_index(np.degrees(self.coarse.lat_rad), world.axial_tilt_deg,
                                               world.solar_multiplier)
         self.land_temperature = (climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insol
-                                 - climate.LAPSE_RATE_C_PER_KM * self.coarse_terrain.clip(min=0) / 1000)
+                                 - climate.LAPSE_RATE_C_PER_KM * self.coarse_terrain.clip(min=0) / 1000
+                                 - cooling_c)
 
     def configure(self, params):
         self.params = params
@@ -263,7 +266,7 @@ class WorldExperiment:
     def _currents_and_sst(self, winds):
         wind_u, wind_v = remap_winds(winds, self.fine_basis, self.target_indices, self.target_basis, self.shape)
         insolation = climate.compute_heating_index(self.lat, self.world.axial_tilt_deg)
-        baseline = climate.compute_ocean_temperature_baseline(insolation, *self.shape)
+        baseline = climate.compute_ocean_temperature_baseline(insolation, *self.shape) - self.cooling_c
         currents = climate.compute_ocean_currents(
             wind_u, wind_v, self.ocean, self.lat, self.xyz, np.full(self.shape, 0.5),
         )
@@ -346,6 +349,8 @@ class WorldExperiment:
         mean_rain = np.mean(fine_rains, axis=0)
         rain_map = self._map_rain(mean_rain)
         elapsed = time.perf_counter() - t0
+        # The G4 driver reads these for the ledger check and the lagged recycling source.
+        self.last_answers, self.last_mean_rain = answers, mean_rain
         if full_fields:
             return self._climate_fields(rain_map, answers, sst, currents, target_wind)
         if not capture:

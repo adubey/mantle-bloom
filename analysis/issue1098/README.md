@@ -1,0 +1,145 @@
+# RFC 0022 G4: coupled stepped simulation and save compatibility (#1098)
+
+This page gives the preregistered protocol for [RFC 0022](../../rfc/0022-annual-climate-wind-and-lfpm.md)
+gate G4. It was committed before any G4 run and before the fresh seeds were drawn. Results will
+be added below the protocol and will not change it. Any deviation will be recorded as a
+dated amendment.
+
+## Question
+
+The G3b candidate passed as a static climate diagnostic. G4 asks whether coupling it into
+`World.step` for 50 Myr gives plausible erosion, lake levels, RFC 0015 glacier
+accumulation, RFC 0016 land-water balance (H2) and Köppen diversity. It also asks whether
+the results depend on step length any more than the current model's do, and whether
+old saves load and step with it.
+
+Design principle at stake: Principle 3 (*model fast processes in aggregate over long
+steps*). The candidate is a steady-state solve of each step's terrain. Its only memory
+across steps is the one-step lag in vegetation recycling, so it should add no step-length
+sensitivity of its own.
+
+## Coupling prototype
+
+The owner chose a flag-gated diagnostic prototype over waiting for Phases 1–3 (#1098,
+2026-11-30), because the RFC lifecycle says gates come before implementation.
+
+- `bin/debug/rfc0022_g4_coupled.py run --climate candidate` replaces
+  `climate.compute_climate` inside its own process only. `backend/` is unchanged from
+  `origin/main` (`8b25e11b`), so `--climate legacy` from the same tree is the `origin/main`
+  control. Each run records its commit.
+- The candidate is the frozen G3b parameter set
+  ([`g3b-params.json`](../issue1093/g3b-params.json), SHA-256
+  `004a455829580b284d2601343f092262edf796d4b2a132fc262697bf216708e5`), solved by the G3
+  `WorldExperiment` (HEALPix nside 64 moisture, prolonged to nside 128, two solstices).
+- The legacy pipeline still supplies grid sampling, the connectivity-aware ocean mask, lake
+  depth, land temperature and ice-age cooling. The candidate supplies wind, ocean currents,
+  current-advected SST, humidity and precipitation. Air temperature and display biomes are
+  recomputed from these, using the same air-temperature branch as `compute_climate`.
+  Where only the legacy mask marks a cell as ocean, it keeps the legacy SST. Each step
+  records the area where the two masks disagree.
+- **Ice-age cooling:** applied to both the candidate's land temperature and its SST baseline
+  (RFC §1.1).
+- **Vegetation recycling (H2):** each step uses the rain from the candidate's previous
+  solve at an earlier world time. Repeated calls on the same world state don't advance the
+  lag. The first call after start or load has no recycling.
+- **Hydrology (H2):** surface water ownership is unchanged. `hydrology.py`, `lakes.py` and
+  `LandWaterLedger` receive the candidate's `precipitation_mm` as they do today.
+- **Other calls:** a `skip_moisture` call (CFD forcing only) or a grid other than density 1
+  or 4 falls back to legacy. Every step records the number of fallbacks.
+
+What this does not test: the Rust Phase 1/2 kernels, the Phase 4 removal of the CFD, the
+H1 surface-flux seam, and runtime. Runtime isn't gated on this 6-core host (owner, G3).
+
+## Runs
+
+| Item | Setting |
+|---|---|
+| Seeds | Two fresh seeds, drawn after this commit with `secrets.randbelow(2**31 - 1) + 1`. A draw is rejected if it is a registered tuning seed, appears in any `analysis/issue1093/` file, or is one of the #1098 exposed seeds. All draws, including rejected ones, will be recorded. |
+| Start | `rfc0022_g4_coupled.py generate --seed S`, a default `generate_world(S)` (climate density 4, diagnostic wind) saved as v5. Every arm for that seed loads this one file. |
+| Arms | `legacy` (control) and `candidate`, each at 0.5 Myr and 2.0 Myr steps for 50 Myr: 8 runs. |
+| Order | One heavy run at a time (`compute-budget`): compatibility pairs first, then each seed's 2.0 Myr arms, then its 0.5 Myr arms. |
+| Recorded every step | Lake and lake-ice volume, lake count, glacier ice, the `IceLedger` terms and their closure, erosion `removed_m3`, `LandWaterLedger` terms and their residual, area-weighted precipitation (global, land, ocean, polar land), arid land fraction (< 250 mm/yr), land air temperature, Köppen land shares, the candidate's atmosphere ledger and solver tier, step runtime. |
+
+Runner: [`bin/debug/run_1098_g4.sh`](../../bin/debug/run_1098_g4.sh). Scorer:
+[`bin/debug/rfc0022_g4_score.py`](../../bin/debug/rfc0022_g4_score.py). Outputs go to
+`~/mantle-bloom-captures/issue-1098/`, with a `SHA256SUMS`. Only the compact score JSON is
+checked in.
+
+## Criteria
+
+**Windows:** "late" is 30–50 Myr, "first" is 0–10 Myr and "last" is 40–50 Myr. Each value
+is the mean of per-step values over the window. Volumes booked per step (erosion, ice
+accumulation) are divided by the step length in Myr, so rates can be compared across step
+sizes.
+
+G4 passes only if every check below passes on both seeds and every compatibility save
+passes. A check is not evaluable (N/A) only where stated. N/A never counts as a pass or a
+failure, and is reported.
+
+### T: Step-length consistency (each seed)
+
+For land precipitation, lake volume, glacier volume, erosion rate and the effective number
+of Köppen classes, each arm's discrepancy is |late(0.5) − late(2.0)| / *s*. Here *s* is the
+mean of the four late-window values (two arms × two step sizes) for that seed.
+
+- **T1:** for each quantity, the candidate's discrepancy is at most the control's + 0.10.
+  The control's discrepancy is the measured step-length sensitivity of the current model
+  for the same seed.
+- **T2 (no period-2 alternation from the recycling lag):** fails if, at either step size,
+  the lag-1 autocorrelation of step-to-step change in candidate land precipitation is below
+  −0.5 and also below the control's value − 0.1.
+
+### P: Plausibility against the control (each seed and step size)
+
+These are the RFC falsification checks. The thresholds are deliberately broad because they
+target catastrophic failure, not calibration. G3 already established that the
+candidate's land interiors are drier (#1097), so P1 checks the trend over time, not the
+level.
+
+- **P1, desert runaway:** the candidate's arid-land fraction rises from the first window to
+  the last by at most the control's rise + 0.10. Its last-window land precipitation is
+  also at least 0.5 × its first-window value.
+- **P2, glacier starvation:** the candidate's late glacier volume and late ice-accumulation
+  rate are each at least 0.25 × the control's. Volume is N/A when the control's is below
+  1,000 km³.
+- **P3, lake desiccation:** the candidate's late lake volume (N/A below 1,000 km³ in the
+  control) and late lake count are each at least 0.25 × the control's.
+- **P4, erosion:** the candidate's late erosion rate is 1/3 to 3 × the control's.
+- **P5, Köppen diversity:** the candidate's late count of classes covering at least 1% of
+  land is at least the control's − 3. Its effective number of classes,
+  exp(Shannon entropy), is at least 0.6 × the control's.
+- **P6, closure:** on every candidate step, the atmosphere ledger closes (below 1e-10, or
+  1e-8 for S3), vapour and cloud stay non-negative, and the candidate climate runs with no
+  grid fallback. Max land-water residual and max |ice closure| are each at most
+  max(1e-9, 10 × the control's max).
+
+### S: Save compatibility
+
+Each save below is stepped 2 × 0.5 Myr twice: once with the candidate installed before
+loading, so load-time climate rebuilds use it, and once with the legacy climate. It passes
+if both arms complete the same steps from the same file, precipitation is finite and
+positive, and P6 holds against the legacy pair.
+
+| Save | Format | SHA-256 |
+|---|---|---|
+| `mantle-bloom-seed443034896-6200000y.mbworld` | v1 bare pickled `World` | `43ce1c41e23589eb3be2dc56ce644182bbaa382c7405b5151f5162ca137fb65d` |
+| `mantle-bloom-seed374464662-132600000y.mbworld` | pickle envelope (v2–4) | `0f8c50c9788684c0ce28050e42a9eb1289f5092ba7fbe3a834c1809ce6a4279c` |
+| `mantle-bloom-seed443034896-67400000y.bloom` | v5 | `519767a9e661f06b22188c3494d3c32aca22250b9137161f4a65b3b16be0ba69` |
+| `seed910211954-225.1myr.bloom` | v5, mature | `c5b1f5d832e83e63f2a90a9f9f7bff03c885e831a0c6e585e22678a718168043` |
+
+These saves only test loading and stepping. No climate result from them is scored.
+
+## Expectations (before running)
+
+- **Direction:** from the first step, the candidate should have less land precipitation and
+  a larger arid fraction than the control (G3's interior dryness, #1097), so lake volume is
+  likely lower. G3 put polar-land precipitation inside 20–250 mm/yr, so glacier
+  accumulation should be of similar order. Erosion should be similar or lower.
+- **Step length:** both arms re-solve climate each step from that step's terrain, so the
+  candidate's step discrepancy should be close to the control's. The main risk is the
+  recycling lag. It is bounded by ε ≤ 0.30 and is expected to be small.
+- **Smoke test:** this ran on a save outside the scored set (seed 401507941, 0 y, two
+  0.5 Myr steps), only to check the plumbing. Candidate land precipitation was 574 and
+  545 mm/yr, with an arid fraction of 0.65. Atmosphere ledger ≤ 1e-14 (S1), land-water
+  residual ≤ 1e-16 and ice closure ≤ 3e-12. A warm candidate solve took 0.6 s.
+- **Cost:** about 45 s per 0.5 Myr step on this host, so the eight runs take several hours.
