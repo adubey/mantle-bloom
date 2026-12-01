@@ -14,14 +14,19 @@ serves the frontend and API from the same origin and starts a private simulation
 health check. The Docker image is portable; Railway is the only deployment configured in
 this repository.
 
-The service is a small hosted preview, not a multi-user world service:
+The service is a small hosted deployment with three access levels (see
+[architecture](architecture.md#access-control) and the [API reference](api-reference.md)):
 
-- One configured GitHub account has the full app and API.
-- Logged-out visitors can use the public viewer and its limited step allowance.
-- The owner keeps several named worlds in one process, each addressed by world ID; the
-  public viewer opens whichever ones the owner marks public. There are no separate
-  user-owned worlds or general user accounts. On Railway the registry holds at most two
-  worlds (`MANTLE_BLOOM_MAX_WORLDS: "2"` in `.railway/railway.ts`); the app default is 4.
+- The one configured GitHub account is the admin and has the full app and API.
+- Logged-out visitors can use the public viewer at `/view` and its limited step allowance.
+  Visitors can also sign in with Google for a free account (#929), which today grants the
+  same viewer access; a paid subscription (Polar, #945) lets a signed-in user create, run,
+  save and export their own worlds (#953, #1022). Free users may list and export only
+  their own worlds.
+- All worlds live in one multi-world registry in one process, each addressed by world ID;
+  the public viewer opens whichever ones their owner marks public. On Railway the registry
+  holds at most two worlds (`MANTLE_BLOOM_MAX_WORLDS: "2"` in `.railway/railway.ts`); the
+  app default is 4.
 - A Railway volume stores the registry index, world checkpoints, run status, and public
   previews. One simulation worker owns checkpoint writes. It serializes compute across
   worlds, so independently running worlds take turns at the same compute gate.
@@ -194,11 +199,12 @@ dependency scan, frontend XSS audit and local checks in
 
 The Docker image keeps the application build portable, while the deployment contract is still
 Railway-specific: one replica, one multi-world registry, and one persistent checkpoint volume.
-Adding accounts, paid access, per-user worlds, parallel physics workers, a database or object
-store, or sharding requires an explicit storage and execution design. The launch roadmap
-tracks those decisions under [security and public
-service](../planning/launch-readiness.md#4-security-and-public-service) and [performance and
-capacity](../planning/launch-readiness.md#5-performance-and-capacity).
+Accounts, paid access and per-user worlds now run inside that contract (SQLite user store on
+the volume, one simulation worker serializing compute across worlds); adding parallel physics
+workers, a separate database or object store, or sharding still requires an explicit storage
+and execution design. The launch roadmap tracks the remaining decisions under [security and
+public service](../planning/launch-readiness.md#4-security-and-public-service) and
+[performance and capacity](../planning/launch-readiness.md#5-performance-and-capacity).
 
 Marketing and monetization notes are in [planning/marketing.md](../planning/marketing.md)
 and [planning/monetization.md](../planning/monetization.md).
