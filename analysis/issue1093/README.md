@@ -387,3 +387,16 @@ and a full wind-grid moisture control on the weakest world.
 ## Mountain categories by land and elevation
 
 The [category tables](mountain-categories.md) rerun the corrected single-layer solver on the 20-world cohort. They separate wet and dry windward land cases from transects that sample ocean, then split the mean land elevation at 2,000 m.
+
+## Revised-scorecard held-out evaluation
+
+**G3 remains open.** Six fresh worlds at densities 1 and 4 pass the revised
+rain-shadow criterion in both wet-land elevation bands, the open-ocean rainfall
+ratio, and the continental-interior ratio. The expected warm-western minus
+cold-eastern coastal rain contrast is negative on average at both densities;
+one world is below the 20 mm/year polar-land floor at both densities. The water
+ledger and density-4 full-snapshot runtime pass.
+
+See the [held-out report](g3-heldout-report.md), [seed and parameter manifest](g3-heldout-manifest.json),
+[per-world results](g3-heldout-results.json), and [full-snapshot timing](g3-heldout-full-snapshot-timing.json).
+The twelve annual maps are retained in the local run capture archive, outside the repository.
