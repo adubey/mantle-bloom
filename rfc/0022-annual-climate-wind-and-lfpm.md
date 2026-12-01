@@ -375,6 +375,18 @@ All gates run after owner acceptance of this RFC and before production sub-issue
      5. **Ledger closure & runtime:** Atmospheric water closure $< 10^{-10}$ ($< 10^{-8}$ under S3) and density-4 total `compute_climate` runtime strictly $< 0.29765\text{ s}$.
    - Also render visual annual precipitation maps (`0–6000+ mm/yr`) on held-out seeds (plus an optional Earth-geography sanity check) and report global residence time $\tau_p$, ocean evaporation/precipitation shares, and Köppen biome shares.
 
+   **G3 tuning result (2026-11-30).** Matched ridge and flat fixtures confirm
+   stronger windward-to-lee contrast with the prescribed ridge at both densities.
+   On the three registered generation snapshots, a synoptic pressure correction
+   and bounded freshwater evaporation reduce ocean peaks and restore nonzero
+   inland rainfall. Smoothed P1 clears the rain-band ratio across those snapshots,
+   but no tested candidate clears the rain-shadow fallback across the tuning
+   ensemble. Coastal current contrast also changes sign. The density-4 full
+   climate-field prototype peaks at 250.5 ms for H2 and 297.8 ms for the steeper
+   terrain-beta candidate. No candidate was frozen and no
+   held-out seeds were exposed. See the [G3 tuning report](../analysis/issue1093/README.md#expanded-g3-tuning)
+   for the controls, measurements, and decision needed before advancing.
+
 5. **G4 — Coupled Stepped-Simulation & Save Compatibility Check:**
    - Run 50 Myr coupled simulations on two fresh seeds at **two step sizes (`0.5 Myr` and `2.0 Myr`)** comparing erosion rates, lake volumes/fill-spill behavior, RFC 0015 glacier accumulation/ablation, RFC 0016 land-water balance (under **H1** or documented **H2** MVP fallback), and biome diversity against `origin/main` controls. Verify old `.mbworld` and v5 `.npz` saves load and step cleanly.
 

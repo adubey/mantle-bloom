@@ -34,7 +34,7 @@ def solve_fixture(solve, declinations, prepare):
     return np.mean(rain, axis=0) * SECONDS_PER_YEAR, summary
 
 
-def ridge_run(grid, solve, longitude_only, narrow, declinations):
+def ridge_run(grid, solve, longitude_only, narrow, declinations, *, scorecard=None):
     lon = np.degrees(grid.lon_rad + np.pi) % 360 - 180
     lat = np.degrees(grid.lat_rad)
     land = (lon > -18) & (lon < 36) & (abs(lat) < 55)
@@ -74,7 +74,8 @@ def ridge_run(grid, solve, longitude_only, narrow, declinations):
     inverse_healing = 0.0
     if (wake_fraction > 0).all():
         inverse_healing = -np.polyfit(wake_x * np.pi / 180 * PLANET_RADIUS_M, np.log(wake_fraction), 1)[0]
-    return {"mean_rain_mm_yr": float(rain.mean()), "land_rain_share": float(rain[land].sum() / rain.sum()),
+    score = {"g3_transects": scorecard(grid, elevation, land, rain, flat_rain)} if scorecard else {}
+    return {**score, "mean_rain_mm_yr": float(rain.mean()), "land_rain_share": float(rain[land].sum() / rain.sum()),
             "rain_by_band_mm_yr": by_band, "ratio_to_flat_by_band": band_ratio,
             "wake_deficit_by_longitude_deg": wake_deficit,
             "analytic_wake_healing_m": width_m**2 / (np.pi**2 * 25e3) if narrow and not longitude_only else None,
