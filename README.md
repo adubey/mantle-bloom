@@ -12,37 +12,6 @@ Download and run it yourself, or build the standalone desktop binary (below).
 
 Support the project: [Buy Me a Coffee](https://buymeacoffee.com/mantlebloom).
 
-## Current status
-
-Mantle-Bloom is **live in production** at
-[mantle-bloom.com](https://mantle-bloom.com), hosted on
-[Railway](https://railway.app):
-
-- Railway builds the repository's root [Dockerfile](Dockerfile) (configured as
-  code in [.railway/railway.ts](.railway/railway.ts)) from `main`, serves the
-  React frontend and the FastAPI API from one origin in a single replica, and
-  health-checks `GET /healthz`. A persistent Railway volume at `/data` holds
-  the world checkpoints, the registry index and the user database. See
-  [docs/hosting.md](docs/hosting.md) for the full deployment, its variables
-  and its limits.
-- Anyone can open the public viewer at
-  [mantle-bloom.com/view](https://mantle-bloom.com/view): it shows the worlds
-  the owner has marked public (Eckert IV, biome/elevation/combined views) and
-  lets each browser advance a world in fixed 10 kyr steps, up to a signed
-  30-step guest allowance. Steps other viewers take appear live in every
-  open viewer.
-- The full app at `/` is account-gated. The owner signs in with GitHub and
-  gets the complete simulator; visitors can create a free account with
-  Google sign-in, and paid accounts (subscriptions handled by Polar) can
-  create, run, save and export their own worlds. Local and desktop runs need
-  no login at all. See [docs/api-reference.md](docs/api-reference.md) and
-  [docs/architecture.md](docs/architecture.md#access-control) for the exact
-  free / paid / admin boundaries.
-
-The simulator itself is a multi-world app, not a single-world demo: one
-process holds a registry of named worlds, each with its own plates,
-climate, run loop (Play), checkpoints and public/private visibility.
-
 ## What it simulates
 
 - **Tectonics:** a sphere tiled into moving plates (sparse adaptive quad
