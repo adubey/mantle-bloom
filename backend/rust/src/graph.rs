@@ -1,7 +1,10 @@
 use std::collections::VecDeque;
+use std::sync::Mutex;
 
 use numpy::{PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::prelude::*;
+
+use crate::eustasy::OceanMaskMemo;
 
 pub fn build_flood_adjacency_from_neighbor_idx(neighbor_idx: &[i64], n: usize, k: usize) -> (Vec<u32>, Vec<u32>) {
     let mut degree = vec![0_u32; n + 1];
@@ -49,6 +52,9 @@ pub struct MarchGraph {
     pub flood_edges: Option<Vec<u32>>,
     pub neighbor_idx: Option<Vec<i32>>,
     pub neighbor_k: usize,
+    /// The last `connected_ocean_mask` this graph classified, reused by the march's
+    /// sea-level re-solves while its inputs are unchanged (#1100).
+    pub ocean_mask_memo: Mutex<Option<OceanMaskMemo>>,
 }
 
 #[pymethods]
@@ -98,6 +104,7 @@ impl MarchGraph {
             flood_edges,
             neighbor_idx: neighbor_vec,
             neighbor_k,
+            ocean_mask_memo: Mutex::new(None),
         })
     }
 }

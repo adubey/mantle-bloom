@@ -263,7 +263,11 @@ def connected_ocean_mask(
     planet_radius_km: float,
     rust_graph=None,
 ) -> np.ndarray:
-    """Classify connected ocean + qualifying enclosed oceans via Rust union-find."""
+    """Classify connected ocean + qualifying enclosed oceans via Rust union-find.
+
+    With `rust_graph` (the march's), the graph keeps its last mask and reuses it, or just its
+    below-sea-level bodies, while every input they depend on is bit-identical: the march's
+    sea-level re-solves rarely move a node across sea level (#1100)."""
     areas = None if areas_m2 is None else _f64(areas_m2)
     prior = None if prior_ocean is None else _bool(prior_ocean)
     if rust_graph is not None:
