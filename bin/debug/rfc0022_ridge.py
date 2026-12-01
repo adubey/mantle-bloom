@@ -34,7 +34,7 @@ def solve_fixture(solve, declinations, prepare):
     return np.mean(rain, axis=0) * SECONDS_PER_YEAR, summary
 
 
-def ridge_run(grid, solve, longitude_only, narrow, declinations, *, scorecard=None):
+def ridge_geometry(grid, longitude_only, narrow):
     lon = np.degrees(grid.lon_rad + np.pi) % 360 - 180
     lat = np.degrees(grid.lat_rad)
     land = (lon > -18) & (lon < 36) & (abs(lat) < 55)
@@ -43,6 +43,11 @@ def ridge_run(grid, solve, longitude_only, narrow, declinations, *, scorecard=No
     taper, half_width = (1, 3) if narrow else (4, 14)
     crosswind = 1.0 if longitude_only else np.clip((half_width - abs(lat)) / taper, 0, 1)
     elevation = 3500 * shoulder * trailing * crosswind * land
+    return lon, lat, land, elevation, taper, half_width
+
+
+def ridge_run(grid, solve, longitude_only, narrow, declinations, *, scorecard=None):
+    lon, lat, land, elevation, taper, half_width = ridge_geometry(grid, longitude_only, narrow)
     beta = np.maximum(1.0, 30 * np.exp(-elevation / 2200))
     evap = np.where(land, 0.0, 6e-6)
     def saturation(dec):
