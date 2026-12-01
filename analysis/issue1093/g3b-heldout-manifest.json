@@ -29,5 +29,11 @@
     4
   ],
   "scoring": "bin/debug/rfc0022_g3_cohort_score.py over all cohort runs; runtime is reported, and is not gated on this host (owner decision: this machine is slower than the reference host; paired same-host timing shows gamma_sst adds no cost)",
-  "seeds": []
+  "seeds": [
+    1507826597,
+    1143232884,
+    1966914777,
+    2030510787,
+    544583729
+  ]
 }
