@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -447,17 +447,24 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 
 The implementation is structured into **five self-contained, sequential sub-issues/phases** so that after gates G1–G3 pass, an automated coding agent can implement and unit-test each phase cleanly in its own PR. Core numerical kernels live in `backend/rust/` (compiled into `mantle_bloom_rust` using existing `pyo3`, `numpy`, and `rayon` crates, with zero new Cargo dependencies). Every existing symbol named below has been verified against `origin/main`; new modules, classes, and functions are marked *(new)*.
 
-### Phase 1: Rust Seasonal Wind Engine (`backend/rust/src/climate_wind.rs` *(new)*, `backend/rust/src/lib.rs`, `backend/app/hydroclimate/_climate_rust.py`, `climate.py`)
+### Phase 1: Rust Seasonal Wind Engine (`backend/rust/src/climate_wind.rs` *(new)*, `backend/rust/src/lib.rs`, `backend/app/hydroclimate/_climate_rust.py`, `backend/app/hydroclimate/climate_wind.py` *(new)*)
 
-**Goal:** Implement the seasonal wind solver natively in Rust behind the `WindModel` / `SeasonalWindSnapshot` seam, supporting W1 (primary) and W2/W3 (fallbacks), and replace `compute_wind`'s legacy deflection/wake heuristics while preserving `surface_wind`'s `(u, v, elevation_factor)` return contract.
+**Goal:** Implement the G3b HEALPix two-solstice seasonal wind solver natively in Rust behind the `WindModel` / `SeasonalWindParams` / `SeasonalWindResult` seam (not yet wired into `compute_climate`, which is Phase 3).
 
-1. **Rust module `backend/rust/src/climate_wind.rs` *(new)*:**
-   - Define `WindModel` enum (`HybridBeltThermal = 0` [W1], `KinematicBeltThermal = 1` [W2], `DiagnosticWrapped = 2` [W3]), `ClimateSeasonConfig` (`season_count`, `declinations_rad`, `thermal_phase_lag_rad`), and `SeasonalWindSnapshot { u, v, u_eff, pressure_pa, divergence, elevation_factor }`.
-   - Implement HEALPix spherical smoothing and polar-safe gradients, `compute_seasonal_surface_temperature`, `compute_surface_roughness_z0` (ocean `2e-4 m`, flat land `0.03 m`, rugged/forested land up to `0.6–0.8 m`), W1 pressure target $P_{\text{zonal}} + \Delta P_{\text{thermal}}$, safeguarded Newton-bisection Guldberg-Mohn drag solver (`< 1e-12` force residual), bounded $U_{\text{eff}}$ eddy floor, and Froude-number orographic blocking (§1.4).
-   - Export PyO3 function `compute_seasonal_winds_rs` in `backend/rust/src/lib.rs` (running across seasons with GIL released via `py.detach`, parallelized via `rayon`), plus Rust `#[cfg(test)]` unit tests verified by `cargo test --locked`.
-2. **Python wrappers in `backend/app/hydroclimate/_climate_rust.py` and `climate.py`:**
-   - Add `compute_seasonal_winds` *(new)* in `_climate_rust.py` and `climate.py` (with pure-NumPy fallback when `MANTLE_BLOOM_DISABLE_RUST=1`), plus `compute_insolation_seasonal` *(new)*, `compute_seasonal_surface_temperature` *(new)*, `compute_surface_pressure_target` *(new)*, `compute_geostrophic_ekman_wind` *(new)*, `compute_effective_scalar_wind` *(new)*, and `apply_orographic_blocking` *(new)*.
-   - Wire `compute_wind` and `surface_wind` to invoke the selected wind tier when `uses_diagnostic_wind(world)` (and retire the CFD branch in Phase 4).
+1. **Grid mapping by `climate_density` (owner decision 2026-12-01, `#1112`):**
+   - `climate_density <= 1.0` (`0.5`, `1.0`): wind and moisture solve at HEALPix `nside 32`.
+   - `climate_density > 1.0` (`2.0`, `4.0`, `8.0`): wind solves at HEALPix `nside 128` (with Phase 2 moisture at `nside 64`, prolonged to `nside 128`).
+   - Annual-mean wind is remapped by nearest HEALPix pixel and local basis rotation onto each density's own latitude–longitude grid (`climate.grid_dimensions(climate_density)`). Only densities `1.0` and `4.0` were gate-validated; this mapping stands for now and may be revisited.
+2. **Rust module `backend/rust/src/climate_wind.rs` *(new)*:**
+   - Define `WindModel` (`HybridBeltThermal = 0` [W1]; `KinematicBeltThermal = 1` [W2] and `DiagnosticWrapped = 2` [W3] as deferred seams returning `NotImplementedError`).
+   - Build W1 pressure from the zonal-belt Gaussians (ITCZ centered at $\sin(0.25\,\delta)$) minus $70\text{ Pa/K}$ times the broad thermal anomaly, compute HEALPix least-squares `f64` gradients for terrain and seasonal pressure, solve the 7-iteration Newton Guldberg-Mohn drag balance (`< 1e-12` force residual), apply Froude-number orographic blocking against `ridge_height`, rotate to geographic `(east, north)`, and emit `u_eff = hypot(speed, eddy)`.
+   - Export PyO3 function `compute_seasonal_winds_rs` in `backend/rust/src/lib.rs` (releasing the GIL via `py.detach` and solving seasons in parallel via `rayon`), plus Rust `#[cfg(test)]` tests verified by `cargo test --locked`.
+3. **Python wrapper in `backend/app/hydroclimate/_climate_rust.py` and `backend/app/hydroclimate/climate_wind.py` *(new)*:**
+   - `SeasonalWindParams` (frozen G3b defaults: `blocking_scale = 1.0`, `thermal_pressure_pa_per_k = 70.0`, `land_seasonal_amp_c = 18.0`, `ocean_seasonal_amp_c = 8.0`, `z0_land_m = 0.03`, `z0_ocean_m = 2e-4`, `broad_thermal_nside = 8`, `relief_ring_km = 500.0`). Higher land roughness (`0.6–0.8 m`), `K = 4` seasons, and W2/W3 fallbacks stay out of the MVP.
+   - `solstice_declinations` returns `(-tilt, +tilt)` or `(0.0,)` at zero tilt (`|tilt| <= 1e-6`).
+   - Broad thermal anomaly (`thermal_mode = "broad"`): sea-level surface temperature (`compute_heating_index`) plus seasonal $\pm 18\text{ °C}$ land / $\pm 8\text{ °C}$ ocean $\times \sin\delta \cdot z$, averaged over `nside 8` parents, bilinearly interpolated back, minus the exact HEALPix latitude-ring mean.
+   - `compute_ridge_height` computes `max(terrain - 0.5 * (terrain + ring_mean_500km), 0) * blocking_scale`.
+   - `compute_seasonal_winds` dispatches to `_climate_rust.compute_seasonal_winds` (with a pure-NumPy fallback when Rust is disabled), remaps the annual mean to the lat–lon grid via `remap_annual_winds`, and exposes `restrict_wind_to_parent` for Phase 2's coarse moisture grid.
 
 ### Phase 2: Rust HEALPix 2D Spherical LFPM Solver (`backend/rust/src/lfpm.rs` *(new)*, `backend/rust/src/lib.rs`, `backend/app/hydroclimate/_climate_rust.py`, `backend/app/hydroclimate/lfpm.py` *(new)*)
 
@@ -566,6 +573,10 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-12-01 — Phase 1 HEALPix wind spec and density grid mapping
+
+Updated Phase 1 in `#1112` per the owner's 2026-12-01 direction to match what passed G3b (`WorldExperiment._wind_fields` and `rfc0022_runtime.remap_winds` with `g3b-params.json`): two solstices (single solve at zero tilt), `nside 8` broad thermal anomaly with exact ring-mean subtraction and `-70 Pa/K` thermal pressure, `z0 = 0.03 m` land / `2e-4 m` ocean, 7-iteration Newton drag balance, `max(terrain - 0.5 * (terrain + ring_mean_500km), 0)` blocking relief, and `WindModel` reserved as a seam for deferred W2/W3 tiers. Recorded the owner's density mapping (`0.5` and `1` at `nside 32`; `2`, `4` and `8` at wind `nside 128` / moisture `nside 64`, remapped to each density's lat–lon grid; densities 1 and 4 gate-validated). Placed the wrapper in `backend/app/hydroclimate/climate_wind.py` without wiring `climate.py` (deferred to Phase 3, `#1110`).
 
 ### 2026-12-01 — Owner MVP acceptance of G4
 

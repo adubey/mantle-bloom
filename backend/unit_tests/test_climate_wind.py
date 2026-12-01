@@ -1,0 +1,246 @@
+"""Unit tests for the production HEALPix seasonal wind engine (#1112)."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from app.healpix_grid import build as build_healpix_grid
+from app.hydroclimate import _climate_rust, climate, climate_wind
+
+
+def _ring_spread(values: np.ndarray, ring_groups: np.ndarray, n_rings: int) -> float:
+    ring_means = np.bincount(ring_groups, weights=values, minlength=n_rings) / np.bincount(
+        ring_groups, minlength=n_rings
+    )
+    return float(np.max(np.abs(values - ring_means[ring_groups])))
+
+
+def test_density_grid_mapping_and_solstice_declinations():
+    expected_nside = {0.5: 32, 1.0: 32, 2.0: 128, 4.0: 128, 8.0: 128}
+    assert set(expected_nside) == set(climate.CLIMATE_DENSITY_CHOICES)
+    for density, nside in expected_nside.items():
+        assert climate_wind.wind_nside_for_density(density) == nside
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    assert geom.wind_nside == 32
+    assert geom.target_shape == climate.grid_dimensions(1.0)
+
+    with pytest.raises(ValueError, match="climate_density"):
+        climate_wind.wind_nside_for_density(0.0)
+
+    assert climate_wind.solstice_declinations(0.0) == (0.0,)
+    decs = climate_wind.solstice_declinations(23.5)
+    assert len(decs) == 2
+    assert math.isclose(decs[0], -math.radians(23.5))
+    assert math.isclose(decs[1], math.radians(23.5))
+
+
+def test_aquaplanet_zonal_symmetry_and_wind_belts():
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    npix = geom.grid.npix
+    terrain = np.zeros(npix, dtype=np.float64)
+    land = np.zeros(npix, dtype=bool)
+
+    zero_tilt = climate_wind.compute_seasonal_winds(
+        terrain, land, 0.0, climate_density=1.0, geometry=geom
+    )
+    assert zero_tilt.model == climate_wind.WindModel.HYBRID_BELT_THERMAL
+    assert zero_tilt.wind_nside == 32
+    assert zero_tilt.target_shape == (90, 180)
+    assert len(zero_tilt.seasons) == 1
+    s0 = zero_tilt.seasons[0]
+    assert s0.declination_rad == 0.0
+    assert s0.max_force_residual < 1e-12
+
+    n_rings = len(geom.ring_counts)
+    # HEALPix base-pixel seams introduce small (~0.3 m/s at nside=32) ring variance from the
+    # chord-offset gradient stencil, while exact 90-degree octahedral and N-S symmetries hold.
+    assert _ring_spread(s0.u, geom.ring_groups, n_rings) < 0.4
+    assert _ring_spread(s0.v, geom.ring_groups, n_rings) < 0.4
+    assert _ring_spread(s0.u_eff, geom.ring_groups, n_rings) < 0.4
+    rot90 = geom.grid.ang2pix(geom.grid.lon_rad + np.pi / 2.0, geom.grid.lat_rad)
+    flip_ns = geom.grid.ang2pix(geom.grid.lon_rad, -geom.grid.lat_rad)
+    np.testing.assert_allclose(s0.u[rot90], s0.u, atol=1e-9)
+    np.testing.assert_allclose(s0.v[rot90], s0.v, atol=1e-9)
+    np.testing.assert_allclose(s0.u[flip_ns], s0.u, atol=1e-12)
+    np.testing.assert_allclose(s0.v[flip_ns], -s0.v, atol=1e-12)
+
+    lat_deg = np.degrees(geom.grid.lat_rad)
+    abs_lat = np.abs(lat_deg)
+    trades = s0.u[(abs_lat > 2.0) & (abs_lat < 25.0)]
+    westerlies = s0.u[(abs_lat > 35.0) & (abs_lat < 60.0)]
+    assert float(np.mean(trades)) < -1.0
+    assert float(np.mean(westerlies)) > 1.0
+    assert zero_tilt.annual_wind_u.shape == (90, 180)
+    assert zero_tilt.annual_wind_v.shape == (90, 180)
+    np.testing.assert_allclose(zero_tilt.annual_wind_u[::-1], zero_tilt.annual_wind_u, atol=1e-12)
+    np.testing.assert_allclose(zero_tilt.annual_wind_v[::-1], -zero_tilt.annual_wind_v, atol=1e-12)
+
+    tilted = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, climate_density=1.0, geometry=geom
+    )
+    assert len(tilted.seasons) == 2
+    for snap in tilted.seasons:
+        assert snap.max_force_residual < 1e-12
+        assert _ring_spread(snap.u, geom.ring_groups, n_rings) < 0.4
+        assert _ring_spread(snap.v, geom.ring_groups, n_rings) < 0.4
+        np.testing.assert_allclose(snap.u[rot90], snap.u, atol=1e-9)
+        np.testing.assert_allclose(snap.v[rot90], snap.v, atol=1e-9)
+    np.testing.assert_allclose(tilted.seasons[0].u[flip_ns], tilted.seasons[1].u, atol=1e-12)
+    np.testing.assert_allclose(tilted.seasons[0].v[flip_ns], -tilted.seasons[1].v, atol=1e-12)
+
+
+def test_land_roughness_slows_wind_relative_to_ocean():
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    npix = geom.grid.npix
+    terrain = np.zeros(npix, dtype=np.float64)
+
+    ocean_res = climate_wind.compute_seasonal_winds(
+        terrain, np.zeros(npix, dtype=bool), 0.0, climate_density=1.0, geometry=geom
+    )
+    land_res = climate_wind.compute_seasonal_winds(
+        terrain, np.ones(npix, dtype=bool), 0.0, climate_density=1.0, geometry=geom
+    )
+
+    ocean_speed = np.hypot(ocean_res.seasons[0].u, ocean_res.seasons[0].v)
+    land_speed = np.hypot(land_res.seasons[0].u, land_res.seasons[0].v)
+    midlat = (np.abs(np.degrees(geom.grid.lat_rad)) > 15.0) & (
+        np.abs(np.degrees(geom.grid.lat_rad)) < 65.0
+    )
+    assert float(np.mean(land_speed[midlat])) < float(np.mean(ocean_speed[midlat]))
+
+
+def test_orographic_blocking_reduces_speed_at_ridge_and_stays_finite():
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    xyz = geom.grid.world_xyz
+    land = xyz[:, 0] > 0.2
+    ridge_band = np.exp(-0.5 * ((xyz[:, 0] - 0.6) / 0.08) ** 2) * (np.abs(xyz[:, 2]) < 0.7)
+    terrain = np.where(land, 4000.0 * ridge_band, 0.0)
+
+    unblocked_params = climate_wind.SeasonalWindParams(blocking_scale=0.0)
+    unblocked = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, climate_density=1.0, geometry=geom, params=unblocked_params
+    )
+    blocked = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, climate_density=1.0, geometry=geom,
+        params=climate_wind.DEFAULT_WIND_PARAMS,
+    )
+
+    ridge_h = climate_wind.compute_ridge_height(terrain, geom)
+    assert float(np.max(ridge_h)) > 500.0
+
+    for s_unb, s_blk in zip(unblocked.seasons, blocked.seasons, strict=True):
+        assert s_blk.max_force_residual < 1e-12
+        assert np.isfinite(s_blk.u).all() and np.isfinite(s_blk.v).all() and np.isfinite(s_blk.u_eff).all()
+        spd_unb = np.hypot(s_unb.u, s_unb.v)
+        spd_blk = np.hypot(s_blk.u, s_blk.v)
+        assert np.all(spd_blk <= spd_unb + 1e-12)
+        assert float(np.max(spd_unb - spd_blk)) > 0.1
+
+
+def test_rust_and_numpy_fallback_match_to_roundoff(monkeypatch):
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    xyz = geom.grid.world_xyz
+    land = xyz[:, 0] > 0.0
+    terrain = np.where(land, 1500.0 * np.exp(-0.5 * ((xyz[:, 0] - 0.4) / 0.2) ** 2), 0.0)
+
+    native = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, climate_density=1.0, geometry=geom
+    )
+    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
+    fallback = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, climate_density=1.0, geometry=geom
+    )
+
+    for s_nat, s_fb in zip(native.seasons, fallback.seasons, strict=True):
+        np.testing.assert_allclose(s_nat.u, s_fb.u, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(s_nat.v, s_fb.v, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(s_nat.u_eff, s_fb.u_eff, rtol=1e-12, atol=1e-12)
+        assert abs(s_nat.max_force_residual - s_fb.max_force_residual) < 1e-12
+    np.testing.assert_allclose(native.annual_wind_u, fallback.annual_wind_u, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(native.annual_wind_v, fallback.annual_wind_v, rtol=1e-12, atol=1e-12)
+
+
+def test_wind_model_seam_and_input_validation():
+    geom = climate_wind.build_wind_geometry(16, (45, 90))
+    terrain = np.zeros(geom.grid.npix, dtype=np.float64)
+    land = np.zeros(geom.grid.npix, dtype=bool)
+
+    for tier in (
+        climate_wind.WindModel.KINEMATIC_BELT_THERMAL,
+        climate_wind.WindModel.DIAGNOSTIC_WRAPPED,
+    ):
+        with pytest.raises(NotImplementedError):
+            climate_wind.compute_seasonal_winds(
+                terrain,
+                land,
+                23.5,
+                geometry=geom,
+                params=climate_wind.SeasonalWindParams(model=tier),
+            )
+
+    with pytest.raises(ValueError, match="shape"):
+        climate_wind.compute_seasonal_winds(terrain[:-1], land, 23.5, geometry=geom)
+
+    rust = pytest.importorskip("mantle_bloom_rust")
+    with pytest.raises(NotImplementedError):
+        rust.compute_seasonal_winds_rs(
+            1,
+            np.array([0.0]),
+            np.zeros((1, geom.grid.npix)),
+            terrain,
+            terrain,
+            terrain,
+            terrain,
+            terrain,
+            terrain,
+            terrain,
+            geom.grid.neighbours,
+            geom.grid.neighbour_valid,
+            geom.grid.neighbour_dx_m,
+            geom.grid.neighbour_dy_m,
+            geom.grid.gradient_inv,
+            70.0,
+        )
+    with pytest.raises(ValueError, match="WindModel"):
+        rust.compute_seasonal_winds_rs(
+            9,
+            np.array([0.0]),
+            np.zeros((1, geom.grid.npix)),
+            terrain,
+            terrain,
+            terrain,
+            terrain,
+            terrain,
+            terrain,
+            terrain,
+            geom.grid.neighbours,
+            geom.grid.neighbour_valid,
+            geom.grid.neighbour_dx_m,
+            geom.grid.neighbour_dy_m,
+            geom.grid.gradient_inv,
+            70.0,
+        )
+
+
+def test_restrict_wind_to_parent_and_passthrough():
+    fine_geom = climate_wind.build_wind_geometry(16, (45, 90))
+    coarse_grid = build_healpix_grid(8)
+    terrain = np.zeros(fine_geom.grid.npix, dtype=np.float64)
+    land = fine_geom.grid.world_xyz[:, 0] > 0.3
+    res = climate_wind.compute_seasonal_winds(terrain, land, 23.5, geometry=fine_geom)
+    snap = res.seasons[0]
+
+    same_u, same_v, same_eff = climate_wind.restrict_wind_to_parent(snap, fine_geom, fine_geom.grid)
+    assert same_u is snap.u and same_v is snap.v and same_eff is snap.u_eff
+
+    cu, cv, ceff = climate_wind.restrict_wind_to_parent(snap, fine_geom, coarse_grid)
+    assert cu.shape == (coarse_grid.npix,)
+    assert cv.shape == (coarse_grid.npix,)
+    assert ceff.shape == (coarse_grid.npix,)
+    assert np.all(ceff > 0.0)
+    # 3D vector averaging cannot exceed the average of child vector magnitudes.
+    fine_mag = np.hypot(snap.u, snap.v).reshape(-1, 4).mean(axis=1)
+    assert np.all(np.hypot(cu, cv) <= fine_mag + 1e-12)

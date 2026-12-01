@@ -24,8 +24,10 @@ See [issue 1088 analysis](../analysis/issue1088/README.md) for the transport che
   nearest distances, plate-label component counts (#1042) and plate-boundary
   refinement (#1043), and via
   `hydroclimate/_climate_rust.py` for zonal humidity, coastal smoothing, offset sampling,
-  moisture divergence and periodic field smoothing, plus the standalone RFC 0022 HEALPix
-  wind diagnostic in `healpix_wind_probe.rs` (not called by production climate), and via
+  moisture divergence and periodic field smoothing, plus the RFC 0022 Phase 1 HEALPix
+  seasonal wind engine in `backend/rust/src/climate_wind.rs` and
+  `backend/app/hydroclimate/climate_wind.py` (not yet wired into `compute_climate` until
+  Phase 3) and the standalone HEALPix wind diagnostic in `healpix_wind_probe.rs`, and via
   `_render_rust.py` for
   `combined`, `biome`, `elevation`, and `globe`
   rendering on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for

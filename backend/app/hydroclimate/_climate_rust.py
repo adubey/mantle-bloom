@@ -14,7 +14,7 @@ except ImportError:
 
 _REQUIRED_EXPORTS = (
     "humidity_zonal_sweep_rs", "smooth_along_coast_rs", "offset_indices_rs",
-    "moisture_divergence_rs", "smooth_field_rs",
+    "moisture_divergence_rs", "smooth_field_rs", "compute_seasonal_winds_rs",
 )
 
 
@@ -111,3 +111,37 @@ def moisture_divergence(humidity, u, v, cos_lat, radius):
 def smooth_field(field, iterations):
     """Apply periodic four-neighbor Jacobi smoothing."""
     return _rust.smooth_field_rs(np.ascontiguousarray(field), int(iterations))
+
+
+def compute_seasonal_winds(
+    model,
+    declinations,
+    thermal_anomalies,
+    z,
+    cd,
+    rot_c,
+    rot_s,
+    eddy,
+    terrain,
+    ridge_height,
+    neighbours,
+    valid,
+    dx,
+    dy,
+    inv,
+    thermal_pa_per_k,
+):
+    """Run the native HEALPix seasonal wind solve across all declinations."""
+    return _rust.compute_seasonal_winds_rs(
+        int(model),
+        np.ascontiguousarray(declinations, dtype=np.float64),
+        np.ascontiguousarray(thermal_anomalies, dtype=np.float64),
+        *(
+            np.ascontiguousarray(arr, dtype=np.float64)
+            for arr in (z, cd, rot_c, rot_s, eddy, terrain, ridge_height)
+        ),
+        np.ascontiguousarray(neighbours, dtype=np.int64),
+        np.ascontiguousarray(valid, dtype=bool),
+        *(np.ascontiguousarray(arr, dtype=np.float32) for arr in (dx, dy, inv)),
+        float(thermal_pa_per_k),
+    )
