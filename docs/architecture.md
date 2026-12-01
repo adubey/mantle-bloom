@@ -1,5 +1,10 @@
 # Architecture
 
+RFC 0022 diagnostic transport uses shared HEALPix edges from `backend/app/healpix_faces.py`.
+`backend/app/hydroclimate/lfpm.py` calls the Rust steady vapor and cloud solver in
+`backend/rust/src/lfpm.rs` and uses a small SciPy oracle when Rust is unavailable.
+See [issue 1088 analysis](../analysis/issue1088/README.md) for the transport checks.
+
 ## Stack
 
 - **Backend:** Python, FastAPI + uvicorn, numpy (rotation/vector math), scipy (`cKDTree`
@@ -18,7 +23,9 @@
   `_generation_rust.py` for world generation's priority flood, small-source
   nearest distances, and plate-label component counts (#1042), and via
   `hydroclimate/_climate_rust.py` for zonal humidity, coastal smoothing, offset sampling,
-  moisture divergence and periodic field smoothing, and via `_render_rust.py` for
+  moisture divergence and periodic field smoothing, plus the standalone RFC 0022 HEALPix
+  wind diagnostic in `healpix_wind_probe.rs` (not called by production climate), and via
+  `_render_rust.py` for
   `combined`, `biome`, `elevation`, and `globe`
   rendering on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
   streamline growth, occupancy stamping and water-mask checks, and via

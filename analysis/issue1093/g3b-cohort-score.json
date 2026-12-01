@@ -1,0 +1,154 @@
+{
+  "seeds": [
+    544583729,
+    1143232884,
+    1507826597,
+    1966914777,
+    2030510787
+  ],
+  "inputs": [
+    "g3b-heldout-worlds.json"
+  ],
+  "checks": {
+    "water_ledger": true,
+    "positivity": true,
+    "rain_transfers": true
+  },
+  "densities": {
+    "1": {
+      "worlds": 5,
+      "items": {
+        "rain_shadow_primary": true,
+        "rain_shadow_fallback": true,
+        "equatorial_subtropical": true,
+        "current_contrast": false,
+        "interior_primary": true,
+        "polar_cohort_mean": true,
+        "dynamic_range": true
+      },
+      "rain_shadow_bands": {
+        "above_2000_m": {
+          "transects": 39,
+          "worlds": 4,
+          "supported": true,
+          "mean_world_wet_fraction": 1.0,
+          "median_world_raw_mm_yr": 1794.0889316272433,
+          "median_world_terrain_added_mm_yr": 911.0492389529074,
+          "primary": true,
+          "fallback": true
+        },
+        "at_or_below_2000_m": {
+          "transects": 54,
+          "worlds": 5,
+          "supported": true,
+          "mean_world_wet_fraction": 0.9785714285714286,
+          "median_world_raw_mm_yr": 1358.832005121816,
+          "median_world_terrain_added_mm_yr": 417.7422802833446,
+          "primary": true,
+          "fallback": true
+        }
+      },
+      "current_contrast_equal_world_mean_mm_yr": -127.94895123071994,
+      "current_contrast_positive_worlds": 3,
+      "polar_cohort_mean_mm_yr": 121.69346854058108,
+      "polar_per_world_mm_yr": {
+        "1507826597": 163.4742502892627,
+        "1143232884": 173.03034730741373,
+        "1966914777": 92.71075432453246,
+        "2030510787": 137.09965341734036,
+        "544583729": 42.15233736435609
+      },
+      "coverage": {
+        "equatorial_subtropical": {
+          "pass": 5,
+          "scored": 5,
+          "ok": true
+        },
+        "interior_primary": {
+          "pass": 5,
+          "scored": 5,
+          "ok": true
+        },
+        "interior_fallback": {
+          "pass": 5,
+          "scored": 5,
+          "ok": true
+        },
+        "dynamic_range": {
+          "pass": 5,
+          "scored": 5,
+          "ok": true
+        }
+      },
+      "max_d4_runtime_s": 0.02755670784972608
+    },
+    "4": {
+      "worlds": 5,
+      "items": {
+        "rain_shadow_primary": true,
+        "rain_shadow_fallback": true,
+        "equatorial_subtropical": true,
+        "current_contrast": true,
+        "interior_primary": true,
+        "polar_cohort_mean": true,
+        "dynamic_range": true
+      },
+      "rain_shadow_bands": {
+        "above_2000_m": {
+          "transects": 30,
+          "worlds": 3,
+          "supported": true,
+          "mean_world_wet_fraction": 1.0,
+          "median_world_raw_mm_yr": 1677.988511475682,
+          "median_world_terrain_added_mm_yr": 868.9653128130242,
+          "primary": true,
+          "fallback": true
+        },
+        "at_or_below_2000_m": {
+          "transects": 55,
+          "worlds": 5,
+          "supported": true,
+          "mean_world_wet_fraction": 0.9566137566137567,
+          "median_world_raw_mm_yr": 1118.5002758199676,
+          "median_world_terrain_added_mm_yr": 318.82095485839886,
+          "primary": true,
+          "fallback": true
+        }
+      },
+      "current_contrast_equal_world_mean_mm_yr": 397.4138680894847,
+      "current_contrast_positive_worlds": 4,
+      "polar_cohort_mean_mm_yr": 124.3428500651338,
+      "polar_per_world_mm_yr": {
+        "1507826597": 180.67842267768725,
+        "1143232884": 165.753086326796,
+        "1966914777": 91.99618993119303,
+        "2030510787": 149.06318519122422,
+        "544583729": 34.22336619876849
+      },
+      "coverage": {
+        "equatorial_subtropical": {
+          "pass": 5,
+          "scored": 5,
+          "ok": true
+        },
+        "interior_primary": {
+          "pass": 5,
+          "scored": 5,
+          "ok": true
+        },
+        "interior_fallback": {
+          "pass": 5,
+          "scored": 5,
+          "ok": true
+        },
+        "dynamic_range": {
+          "pass": 5,
+          "scored": 5,
+          "ok": true
+        }
+      },
+      "max_d4_runtime_s": 0.3913219580426812
+    }
+  },
+  "g3_pass_excluding_runtime": false
+}

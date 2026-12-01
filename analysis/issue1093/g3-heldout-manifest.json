@@ -1,0 +1,49 @@
+{
+  "phase": "heldout",
+  "candidate": "strong_topographic_beta_single_layer",
+  "parameter_file": "eval20-single-layer-params.json",
+  "parameter_sha256": "50285c21db877e015b7c578b251647b262c306f2d89c33b5e1c2f47ec1253f65",
+  "scorecard_file": "../../rfc/0022-annual-climate-wind-and-lfpm.md",
+  "scorecard_sha256": "be9b50580aae0db31ed14ccd607d4feb4f5c1995f0dd40dc481d32da21d8fadb",
+  "harness_commit": "861b43ad82072cf78de0911fdff9ddc7837f2a42",
+  "extension_runner_commit": "e62df8de680fd265c15a9bf536ed34dc1028adb0",
+  "seed_protocol": "Five initial unique cryptographically sampled integers from 1 through 2^31-1, checked against recorded analysis seeds and the registered RFC 0019 tuning seeds. One additional seed was drawn only to meet the pre-frozen category support rule. All draws occurred after the candidate, scorecard, and timing protocol were frozen. Retain all draws; no tuning on these seeds.",
+  "seeds": [
+    2050752511,
+    1826929100,
+    1552694311,
+    148405064,
+    178061193,
+    809290276
+  ],
+  "cohort_extension": {
+    "seed": 809290276,
+    "reason": "The first five-world cohort had 29 transects in the density-4 wet-windward land band at or below 2,000 m, one short of the pre-frozen 30-transect support rule. This seed was drawn before running its climate cases; parameters and acceptance thresholds remain frozen."
+  },
+  "world_generation": {
+    "node_density": 1.0,
+    "climate_density": 1.0,
+    "fluid_density": 0.5,
+    "tectonic_steps": 0
+  },
+  "climate_densities": [1, 4],
+  "candidate_runtime_protocol": {
+    "warmups": 1,
+    "measured_samples": 5,
+    "path": "full candidate ClimateFields snapshot including terrain resampling, winds, currents, LFPM, vapor and precipitation transfers, classification, and swells; sphere grids and remap geometry reused",
+    "threshold_seconds_strictly_less_than": 0.29765
+  },
+  "world_scorecard_runtime_protocol": {
+    "warmups": 1,
+    "measured_samples": 3,
+    "path": "static two-solstice candidate solver path; reused experiment geometry"
+  },
+  "rain_shadow_scorecard": {
+    "windward_wet_threshold_mm_year": 1000.0,
+    "elevation_threshold_m": 2000.0,
+    "support_min_transects": 30,
+    "support_min_worlds": 3,
+    "terrain_control": "matched run with condensation terrain capped at 700 m, holding winds and moisture-source settings fixed",
+    "world_weighting": "mean of per-world windward-wetter fractions; median of per-world raw and terrain-added median contrasts"
+  }
+}

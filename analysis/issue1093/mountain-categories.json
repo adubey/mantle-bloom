@@ -1,0 +1,2871 @@
+{
+  "wet_threshold_mm_yr": 1000.0,
+  "elevation_threshold_m": 2000.0,
+  "seeds": [
+    56829169,
+    1873573782,
+    446766310,
+    480411407,
+    308721696,
+    222313171,
+    454789835,
+    1154095371,
+    932086567,
+    2079579731,
+    119905188,
+    1223733276,
+    1552487416,
+    612738670,
+    1666787721,
+    146696251,
+    1470943448,
+    80957953,
+    606147683,
+    281418712
+  ],
+  "parameters": {
+    "beta0": 45,
+    "beta_min": 0.5,
+    "blocking_scale": 1.0,
+    "c_adv": 1.3,
+    "ce": 0.001,
+    "cold_beta_per_c": 0.0,
+    "d_bg": 100000.0,
+    "face_convergence": true,
+    "gamma_conv": 0.5,
+    "gamma_sst": 0.25,
+    "h0_m": 700,
+    "hmix_m": 2000.0,
+    "inland_water": 1,
+    "ld_m": 10000,
+    "p2_gain": 0.0,
+    "tau_c_s": 2200,
+    "tau_f_s": 2500,
+    "thermal_mode": "broad",
+    "vegetation": 1
+  },
+  "by_density": {
+    "1": {
+      "pooled": {
+        "land_wet_windward": {
+          "above_2000_m": {
+            "transects": 280,
+            "worlds": 17,
+            "elevation_median_m": 3431.466565120039,
+            "windward_median_mm_yr": 2516.5547681148246,
+            "lee_median_mm_yr": 58.88285320197145,
+            "contrast_median_mm_yr": 2213.78881330567,
+            "windward_wetter_fraction": 0.9678571428571429,
+            "terrain_added_contrast_median_mm_yr": 847.0259207601166
+          },
+          "at_or_below_2000_m": {
+            "transects": 223,
+            "worlds": 19,
+            "elevation_median_m": 1074.2069710808316,
+            "windward_median_mm_yr": 2351.7064732717927,
+            "lee_median_mm_yr": 593.3979822558905,
+            "contrast_median_mm_yr": 1700.3501387790643,
+            "windward_wetter_fraction": 0.9596412556053812,
+            "terrain_added_contrast_median_mm_yr": 431.8884961243907
+          }
+        },
+        "land_dry_windward": {
+          "above_2000_m": {
+            "transects": 1748,
+            "worlds": 20,
+            "elevation_median_m": 4233.177937263936,
+            "windward_median_mm_yr": 0.4845561007566771,
+            "lee_median_mm_yr": 0.9499489335185631,
+            "contrast_median_mm_yr": 1.6711489590682978e-07,
+            "windward_wetter_fraction": 0.5148741418764302,
+            "terrain_added_contrast_median_mm_yr": -0.10160149724192441
+          },
+          "at_or_below_2000_m": {
+            "transects": 508,
+            "worlds": 20,
+            "elevation_median_m": 1393.2753153287495,
+            "windward_median_mm_yr": 106.42892178687741,
+            "lee_median_mm_yr": 28.900976606915386,
+            "contrast_median_mm_yr": 16.13482381264413,
+            "windward_wetter_fraction": 0.6929133858267716,
+            "terrain_added_contrast_median_mm_yr": 0.0544670333775773
+          }
+        },
+        "other": {
+          "above_2000_m": {
+            "transects": 1489,
+            "worlds": 20,
+            "elevation_median_m": 3745.952441549676,
+            "windward_median_mm_yr": 1019.2525568848671,
+            "lee_median_mm_yr": 1009.8143237711269,
+            "contrast_median_mm_yr": -153.55750764842992,
+            "windward_wetter_fraction": 0.4768300873069174,
+            "terrain_added_contrast_median_mm_yr": 110.1788555122721
+          },
+          "at_or_below_2000_m": {
+            "transects": 2116,
+            "worlds": 20,
+            "elevation_median_m": 564.3293906297583,
+            "windward_median_mm_yr": 1421.788544745382,
+            "lee_median_mm_yr": 1132.1181076919866,
+            "contrast_median_mm_yr": 199.9685214263767,
+            "windward_wetter_fraction": 0.5647448015122873,
+            "terrain_added_contrast_median_mm_yr": 0.0005307459085770461
+          }
+        }
+      },
+      "worlds": {
+        "56829169": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 0,
+              "worlds": 0
+            },
+            "at_or_below_2000_m": {
+              "transects": 7,
+              "worlds": 1,
+              "elevation_median_m": 568.6973084830728,
+              "windward_median_mm_yr": 1445.3011683301095,
+              "lee_median_mm_yr": 453.4082788742244,
+              "contrast_median_mm_yr": 966.1662788023573,
+              "windward_wetter_fraction": 0.8571428571428571,
+              "terrain_added_contrast_median_mm_yr": 34.16271451298098
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 46,
+              "worlds": 1,
+              "elevation_median_m": 2793.1472341617227,
+              "windward_median_mm_yr": 21.54195661734159,
+              "lee_median_mm_yr": 3.567393012420114,
+              "contrast_median_mm_yr": 4.552527546115901,
+              "windward_wetter_fraction": 0.5434782608695652,
+              "terrain_added_contrast_median_mm_yr": 1.315238868417732
+            },
+            "at_or_below_2000_m": {
+              "transects": 28,
+              "worlds": 1,
+              "elevation_median_m": 902.4868882036956,
+              "windward_median_mm_yr": 207.5929859342366,
+              "lee_median_mm_yr": 70.12950044705542,
+              "contrast_median_mm_yr": 6.839370553030257,
+              "windward_wetter_fraction": 0.6071428571428571,
+              "terrain_added_contrast_median_mm_yr": 2.6451159044427186e-05
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 26,
+              "worlds": 1,
+              "elevation_median_m": 2993.937777441909,
+              "windward_median_mm_yr": 28.88177986854651,
+              "lee_median_mm_yr": 1090.165870186273,
+              "contrast_median_mm_yr": -936.8522399298481,
+              "windward_wetter_fraction": 0.07692307692307693,
+              "terrain_added_contrast_median_mm_yr": 4.693252650374404
+            },
+            "at_or_below_2000_m": {
+              "transects": 128,
+              "worlds": 1,
+              "elevation_median_m": 187.60087068641587,
+              "windward_median_mm_yr": 1502.3781955653612,
+              "lee_median_mm_yr": 1391.4699269936882,
+              "contrast_median_mm_yr": -64.93330346339286,
+              "windward_wetter_fraction": 0.4921875,
+              "terrain_added_contrast_median_mm_yr": 1.1126700769636955e-06
+            }
+          }
+        },
+        "1873573782": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 10,
+              "worlds": 1,
+              "elevation_median_m": 3477.2697703973467,
+              "windward_median_mm_yr": 1958.2826410744824,
+              "lee_median_mm_yr": 735.733604473118,
+              "contrast_median_mm_yr": 1157.038752018172,
+              "windward_wetter_fraction": 0.9,
+              "terrain_added_contrast_median_mm_yr": 1156.7225779934279
+            },
+            "at_or_below_2000_m": {
+              "transects": 15,
+              "worlds": 1,
+              "elevation_median_m": 579.9600854394264,
+              "windward_median_mm_yr": 3038.7028969619623,
+              "lee_median_mm_yr": 690.3898996441698,
+              "contrast_median_mm_yr": 2428.180554985207,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 333.78548405751644
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 140,
+              "worlds": 1,
+              "elevation_median_m": 4643.379597321664,
+              "windward_median_mm_yr": 5.053503439356679e-05,
+              "lee_median_mm_yr": 0.00203439611739951,
+              "contrast_median_mm_yr": -5.40018949165442e-07,
+              "windward_wetter_fraction": 0.34285714285714286,
+              "terrain_added_contrast_median_mm_yr": -2.970100426446718e-07
+            },
+            "at_or_below_2000_m": {
+              "transects": 15,
+              "worlds": 1,
+              "elevation_median_m": 1174.0355178721352,
+              "windward_median_mm_yr": 81.57465259671407,
+              "lee_median_mm_yr": 2.343838063505895,
+              "contrast_median_mm_yr": 60.890168357862535,
+              "windward_wetter_fraction": 0.7333333333333333,
+              "terrain_added_contrast_median_mm_yr": 12.75412912609687
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 61,
+              "worlds": 1,
+              "elevation_median_m": 4794.485780937608,
+              "windward_median_mm_yr": 14.321701867231043,
+              "lee_median_mm_yr": 1107.173660594584,
+              "contrast_median_mm_yr": -830.380344368333,
+              "windward_wetter_fraction": 0.2786885245901639,
+              "terrain_added_contrast_median_mm_yr": 43.49360949006382
+            },
+            "at_or_below_2000_m": {
+              "transects": 116,
+              "worlds": 1,
+              "elevation_median_m": 516.6908754435523,
+              "windward_median_mm_yr": 1351.0501556791137,
+              "lee_median_mm_yr": 951.0382985287674,
+              "contrast_median_mm_yr": 472.26391838844586,
+              "windward_wetter_fraction": 0.7068965517241379,
+              "terrain_added_contrast_median_mm_yr": 0.00671599429580283
+            }
+          }
+        },
+        "446766310": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 23,
+              "worlds": 1,
+              "elevation_median_m": 4490.98483365933,
+              "windward_median_mm_yr": 2515.799785990365,
+              "lee_median_mm_yr": 28.31558517996112,
+              "contrast_median_mm_yr": 2515.7080395194344,
+              "windward_wetter_fraction": 0.9565217391304348,
+              "terrain_added_contrast_median_mm_yr": 754.5686953272548
+            },
+            "at_or_below_2000_m": {
+              "transects": 10,
+              "worlds": 1,
+              "elevation_median_m": 1283.0553422078829,
+              "windward_median_mm_yr": 4094.236216875362,
+              "lee_median_mm_yr": 2387.7448346624237,
+              "contrast_median_mm_yr": 1730.5702490291128,
+              "windward_wetter_fraction": 0.8,
+              "terrain_added_contrast_median_mm_yr": 388.15502237044916
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 100,
+              "worlds": 1,
+              "elevation_median_m": 5229.438804851248,
+              "windward_median_mm_yr": 0.005437683249857943,
+              "lee_median_mm_yr": 0.00038555861435295364,
+              "contrast_median_mm_yr": 9.337873096097296e-05,
+              "windward_wetter_fraction": 0.69,
+              "terrain_added_contrast_median_mm_yr": -0.3848384989295229
+            },
+            "at_or_below_2000_m": {
+              "transects": 12,
+              "worlds": 1,
+              "elevation_median_m": 1587.2703294187377,
+              "windward_median_mm_yr": 159.69469946628033,
+              "lee_median_mm_yr": 184.45890607153407,
+              "contrast_median_mm_yr": 12.835841616281968,
+              "windward_wetter_fraction": 0.5,
+              "terrain_added_contrast_median_mm_yr": 0.0008942543591530239
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 104,
+              "worlds": 1,
+              "elevation_median_m": 3869.3294096313766,
+              "windward_median_mm_yr": 532.9283469882151,
+              "lee_median_mm_yr": 1483.7603582846632,
+              "contrast_median_mm_yr": -1064.246292504452,
+              "windward_wetter_fraction": 0.27884615384615385,
+              "terrain_added_contrast_median_mm_yr": 61.37227189499106
+            },
+            "at_or_below_2000_m": {
+              "transects": 105,
+              "worlds": 1,
+              "elevation_median_m": 648.4355917902565,
+              "windward_median_mm_yr": 600.4158041916955,
+              "lee_median_mm_yr": 1499.0398277802428,
+              "contrast_median_mm_yr": -625.3942636427239,
+              "windward_wetter_fraction": 0.2761904761904762,
+              "terrain_added_contrast_median_mm_yr": 0.2816539485734211
+            }
+          }
+        },
+        "480411407": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 15,
+              "worlds": 1,
+              "elevation_median_m": 2662.8131474720863,
+              "windward_median_mm_yr": 2078.1000149054244,
+              "lee_median_mm_yr": 12.823674350039283,
+              "contrast_median_mm_yr": 1952.1816932355223,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 666.3731406330257
+            },
+            "at_or_below_2000_m": {
+              "transects": 25,
+              "worlds": 1,
+              "elevation_median_m": 1431.4181137643723,
+              "windward_median_mm_yr": 2046.3634315409229,
+              "lee_median_mm_yr": 516.2281145954903,
+              "contrast_median_mm_yr": 1460.4180895025695,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 570.6181011690386
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 49,
+              "worlds": 1,
+              "elevation_median_m": 3617.7088241922393,
+              "windward_median_mm_yr": 55.87933098552968,
+              "lee_median_mm_yr": 0.013084247785654106,
+              "contrast_median_mm_yr": 21.443804052431688,
+              "windward_wetter_fraction": 0.8775510204081632,
+              "terrain_added_contrast_median_mm_yr": -77.59825820179397
+            },
+            "at_or_below_2000_m": {
+              "transects": 30,
+              "worlds": 1,
+              "elevation_median_m": 1500.8362606991764,
+              "windward_median_mm_yr": 154.09359390414411,
+              "lee_median_mm_yr": 47.71087427236628,
+              "contrast_median_mm_yr": 49.821953602608644,
+              "windward_wetter_fraction": 0.7,
+              "terrain_added_contrast_median_mm_yr": 27.479284513333567
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 98,
+              "worlds": 1,
+              "elevation_median_m": 2886.4488949564225,
+              "windward_median_mm_yr": 1644.5955720992333,
+              "lee_median_mm_yr": 549.7395181996405,
+              "contrast_median_mm_yr": 1003.3206419862008,
+              "windward_wetter_fraction": 0.6836734693877551,
+              "terrain_added_contrast_median_mm_yr": 196.53020846164227
+            },
+            "at_or_below_2000_m": {
+              "transects": 130,
+              "worlds": 1,
+              "elevation_median_m": 781.8686337515937,
+              "windward_median_mm_yr": 1268.6986057602253,
+              "lee_median_mm_yr": 984.0801959339399,
+              "contrast_median_mm_yr": 394.0642202464084,
+              "windward_wetter_fraction": 0.6307692307692307,
+              "terrain_added_contrast_median_mm_yr": 0.9261238955770068
+            }
+          }
+        },
+        "308721696": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 22,
+              "worlds": 1,
+              "elevation_median_m": 3569.7040563603223,
+              "windward_median_mm_yr": 4184.658610304807,
+              "lee_median_mm_yr": 38.21648086776938,
+              "contrast_median_mm_yr": 4049.419149928091,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1505.4109412888358
+            },
+            "at_or_below_2000_m": {
+              "transects": 21,
+              "worlds": 1,
+              "elevation_median_m": 1295.031257367357,
+              "windward_median_mm_yr": 1615.1002080770015,
+              "lee_median_mm_yr": 289.1889661070048,
+              "contrast_median_mm_yr": 1072.0481052831162,
+              "windward_wetter_fraction": 0.9523809523809523,
+              "terrain_added_contrast_median_mm_yr": 442.4384297860098
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 102,
+              "worlds": 1,
+              "elevation_median_m": 5631.008787550327,
+              "windward_median_mm_yr": 0.013255528347330094,
+              "lee_median_mm_yr": 2.7103080331727503,
+              "contrast_median_mm_yr": -0.005196167716605729,
+              "windward_wetter_fraction": 0.45098039215686275,
+              "terrain_added_contrast_median_mm_yr": -1.106981264608855
+            },
+            "at_or_below_2000_m": {
+              "transects": 43,
+              "worlds": 1,
+              "elevation_median_m": 1289.8101371542448,
+              "windward_median_mm_yr": 201.87163550987054,
+              "lee_median_mm_yr": 73.16192986103833,
+              "contrast_median_mm_yr": 67.2493449985049,
+              "windward_wetter_fraction": 0.6744186046511628,
+              "terrain_added_contrast_median_mm_yr": 2.681107192337066
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 132,
+              "worlds": 1,
+              "elevation_median_m": 4113.40558101163,
+              "windward_median_mm_yr": 1755.1450328574433,
+              "lee_median_mm_yr": 789.6656963001451,
+              "contrast_median_mm_yr": 748.7261485529539,
+              "windward_wetter_fraction": 0.5757575757575758,
+              "terrain_added_contrast_median_mm_yr": 225.3843160114302
+            },
+            "at_or_below_2000_m": {
+              "transects": 152,
+              "worlds": 1,
+              "elevation_median_m": 525.3790142206255,
+              "windward_median_mm_yr": 1437.4775736202703,
+              "lee_median_mm_yr": 1304.6065430878166,
+              "contrast_median_mm_yr": -231.0015289726449,
+              "windward_wetter_fraction": 0.3881578947368421,
+              "terrain_added_contrast_median_mm_yr": 0.00027988763167741126
+            }
+          }
+        },
+        "222313171": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 2,
+              "worlds": 1,
+              "elevation_median_m": 3689.852258049419,
+              "windward_median_mm_yr": 1103.0134185409856,
+              "lee_median_mm_yr": 755.3970960648602,
+              "contrast_median_mm_yr": 347.6163224761255,
+              "windward_wetter_fraction": 0.5,
+              "terrain_added_contrast_median_mm_yr": 180.5632755818707
+            },
+            "at_or_below_2000_m": {
+              "transects": 13,
+              "worlds": 1,
+              "elevation_median_m": 1605.1491614323545,
+              "windward_median_mm_yr": 2797.862474775427,
+              "lee_median_mm_yr": 468.7463795905964,
+              "contrast_median_mm_yr": 2468.216829720092,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 976.2317974164046
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 59,
+              "worlds": 1,
+              "elevation_median_m": 3223.22460758306,
+              "windward_median_mm_yr": 52.85514871973684,
+              "lee_median_mm_yr": 0.00932697231636233,
+              "contrast_median_mm_yr": 34.19723390507121,
+              "windward_wetter_fraction": 0.7627118644067796,
+              "terrain_added_contrast_median_mm_yr": -4.9965684581518985
+            },
+            "at_or_below_2000_m": {
+              "transects": 14,
+              "worlds": 1,
+              "elevation_median_m": 449.18423181522735,
+              "windward_median_mm_yr": 139.58363232554606,
+              "lee_median_mm_yr": 33.736309987142704,
+              "contrast_median_mm_yr": 93.01096421885623,
+              "windward_wetter_fraction": 0.7142857142857143,
+              "terrain_added_contrast_median_mm_yr": -1.2036810003836464
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 38,
+              "worlds": 1,
+              "elevation_median_m": 3017.4844529182965,
+              "windward_median_mm_yr": 120.94855449212565,
+              "lee_median_mm_yr": 1213.384241018864,
+              "contrast_median_mm_yr": -932.222310795236,
+              "windward_wetter_fraction": 0.23684210526315788,
+              "terrain_added_contrast_median_mm_yr": 39.79415279213697
+            },
+            "at_or_below_2000_m": {
+              "transects": 130,
+              "worlds": 1,
+              "elevation_median_m": 908.9795831702911,
+              "windward_median_mm_yr": 1956.0339344537801,
+              "lee_median_mm_yr": 943.3590254446784,
+              "contrast_median_mm_yr": 672.7482637658425,
+              "windward_wetter_fraction": 0.6692307692307692,
+              "terrain_added_contrast_median_mm_yr": 28.169447669223473
+            }
+          }
+        },
+        "454789835": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 12,
+              "worlds": 1,
+              "elevation_median_m": 4081.8709808144513,
+              "windward_median_mm_yr": 3433.946953254299,
+              "lee_median_mm_yr": 290.2407705707837,
+              "contrast_median_mm_yr": 3109.5806235496243,
+              "windward_wetter_fraction": 0.9166666666666666,
+              "terrain_added_contrast_median_mm_yr": 2136.706765015323
+            },
+            "at_or_below_2000_m": {
+              "transects": 5,
+              "worlds": 1,
+              "elevation_median_m": 955.4350331812514,
+              "windward_median_mm_yr": 2689.2384649163378,
+              "lee_median_mm_yr": 546.7721951983681,
+              "contrast_median_mm_yr": 1568.0121365189339,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 308.0470220203895
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 67,
+              "worlds": 1,
+              "elevation_median_m": 4082.9354792001664,
+              "windward_median_mm_yr": 1.1226179727106698,
+              "lee_median_mm_yr": 2.5413799343403025,
+              "contrast_median_mm_yr": -0.010298909764175808,
+              "windward_wetter_fraction": 0.4925373134328358,
+              "terrain_added_contrast_median_mm_yr": 1.297685432331619
+            },
+            "at_or_below_2000_m": {
+              "transects": 28,
+              "worlds": 1,
+              "elevation_median_m": 1264.9206758160024,
+              "windward_median_mm_yr": 71.19488695399707,
+              "lee_median_mm_yr": 24.66795589224894,
+              "contrast_median_mm_yr": 4.664991721268933,
+              "windward_wetter_fraction": 0.5714285714285714,
+              "terrain_added_contrast_median_mm_yr": 3.5223571821330992
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 56,
+              "worlds": 1,
+              "elevation_median_m": 3625.4912287703983,
+              "windward_median_mm_yr": 270.90241606652216,
+              "lee_median_mm_yr": 1410.462089531978,
+              "contrast_median_mm_yr": -930.9731258360159,
+              "windward_wetter_fraction": 0.32142857142857145,
+              "terrain_added_contrast_median_mm_yr": 98.37323116714924
+            },
+            "at_or_below_2000_m": {
+              "transects": 77,
+              "worlds": 1,
+              "elevation_median_m": 149.399733624316,
+              "windward_median_mm_yr": 1393.1084396355727,
+              "lee_median_mm_yr": 1306.5843746755274,
+              "contrast_median_mm_yr": 125.67624927423617,
+              "windward_wetter_fraction": 0.5194805194805194,
+              "terrain_added_contrast_median_mm_yr": -0.23437769378688245
+            }
+          }
+        },
+        "1154095371": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 13,
+              "worlds": 1,
+              "elevation_median_m": 3877.3436557551,
+              "windward_median_mm_yr": 1411.0342012781941,
+              "lee_median_mm_yr": 0.643187856731315,
+              "contrast_median_mm_yr": 1410.896172744164,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 356.9924003129472
+            },
+            "at_or_below_2000_m": {
+              "transects": 7,
+              "worlds": 1,
+              "elevation_median_m": 411.6227833688751,
+              "windward_median_mm_yr": 1403.438882212813,
+              "lee_median_mm_yr": 409.2980521271085,
+              "contrast_median_mm_yr": 1143.105300915149,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": -0.001103955635926468
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 71,
+              "worlds": 1,
+              "elevation_median_m": 4977.7488991650625,
+              "windward_median_mm_yr": 29.179823665152387,
+              "lee_median_mm_yr": 0.07743526999747567,
+              "contrast_median_mm_yr": 27.09226079705288,
+              "windward_wetter_fraction": 0.7605633802816901,
+              "terrain_added_contrast_median_mm_yr": -0.23217162809044123
+            },
+            "at_or_below_2000_m": {
+              "transects": 36,
+              "worlds": 1,
+              "elevation_median_m": 1607.952753570678,
+              "windward_median_mm_yr": 241.48325085742147,
+              "lee_median_mm_yr": 5.544170054293046,
+              "contrast_median_mm_yr": 139.0603883506794,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 6.921476366537701
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 57,
+              "worlds": 1,
+              "elevation_median_m": 5821.303521737503,
+              "windward_median_mm_yr": 998.9032270703522,
+              "lee_median_mm_yr": 1024.1788960441093,
+              "contrast_median_mm_yr": -275.72314441651423,
+              "windward_wetter_fraction": 0.47368421052631576,
+              "terrain_added_contrast_median_mm_yr": 82.86277853400134
+            },
+            "at_or_below_2000_m": {
+              "transects": 120,
+              "worlds": 1,
+              "elevation_median_m": 340.18810417062946,
+              "windward_median_mm_yr": 2028.4835171284221,
+              "lee_median_mm_yr": 929.4799464589821,
+              "contrast_median_mm_yr": 879.4108443425466,
+              "windward_wetter_fraction": 0.7916666666666666,
+              "terrain_added_contrast_median_mm_yr": 0.00042269090715763014
+            }
+          }
+        },
+        "932086567": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 0,
+              "worlds": 0
+            },
+            "at_or_below_2000_m": {
+              "transects": 28,
+              "worlds": 1,
+              "elevation_median_m": 1031.9845479049272,
+              "windward_median_mm_yr": 3909.3560761407234,
+              "lee_median_mm_yr": 514.0196266499624,
+              "contrast_median_mm_yr": 2986.956061960612,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 680.7504850296921
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 12,
+              "worlds": 1,
+              "elevation_median_m": 2781.674780349673,
+              "windward_median_mm_yr": 0.04843742336337155,
+              "lee_median_mm_yr": 0.05300827293349454,
+              "contrast_median_mm_yr": 0.03640175824865598,
+              "windward_wetter_fraction": 0.6666666666666666,
+              "terrain_added_contrast_median_mm_yr": 0.008525051395926289
+            },
+            "at_or_below_2000_m": {
+              "transects": 22,
+              "worlds": 1,
+              "elevation_median_m": 1218.3530716646987,
+              "windward_median_mm_yr": 460.12243752018014,
+              "lee_median_mm_yr": 77.73585454716172,
+              "contrast_median_mm_yr": 336.50738958463086,
+              "windward_wetter_fraction": 0.9545454545454546,
+              "terrain_added_contrast_median_mm_yr": 26.476846932448268
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 11,
+              "worlds": 1,
+              "elevation_median_m": 2284.4303684036618,
+              "windward_median_mm_yr": 2999.0804858522565,
+              "lee_median_mm_yr": 1571.7935256113262,
+              "contrast_median_mm_yr": 438.97352732051945,
+              "windward_wetter_fraction": 0.8181818181818182,
+              "terrain_added_contrast_median_mm_yr": 30.920047344901633
+            },
+            "at_or_below_2000_m": {
+              "transects": 125,
+              "worlds": 1,
+              "elevation_median_m": 1021.4937039159947,
+              "windward_median_mm_yr": 3155.4077590314464,
+              "lee_median_mm_yr": 840.8417788180705,
+              "contrast_median_mm_yr": 1493.6960152851173,
+              "windward_wetter_fraction": 0.856,
+              "terrain_added_contrast_median_mm_yr": 128.68578788813215
+            }
+          }
+        },
+        "2079579731": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 0,
+              "worlds": 0
+            },
+            "at_or_below_2000_m": {
+              "transects": 3,
+              "worlds": 1,
+              "elevation_median_m": 1135.2902344133902,
+              "windward_median_mm_yr": 1369.4165528958292,
+              "lee_median_mm_yr": 849.8105347650671,
+              "contrast_median_mm_yr": 442.8769327807116,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 378.26157184105864
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 43,
+              "worlds": 1,
+              "elevation_median_m": 2779.53481004572,
+              "windward_median_mm_yr": 1.2707787092070966,
+              "lee_median_mm_yr": 1.184390932680681,
+              "contrast_median_mm_yr": -0.0035225569273333794,
+              "windward_wetter_fraction": 0.4883720930232558,
+              "terrain_added_contrast_median_mm_yr": -9.701507888364333
+            },
+            "at_or_below_2000_m": {
+              "transects": 50,
+              "worlds": 1,
+              "elevation_median_m": 1493.5396349800194,
+              "windward_median_mm_yr": 0.46305281215150484,
+              "lee_median_mm_yr": 0.3744098574652314,
+              "contrast_median_mm_yr": -0.003856062386312893,
+              "windward_wetter_fraction": 0.48,
+              "terrain_added_contrast_median_mm_yr": -0.025300411881076318
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 8,
+              "worlds": 1,
+              "elevation_median_m": 3069.192036971403,
+              "windward_median_mm_yr": 0.13361846984430353,
+              "lee_median_mm_yr": 543.6404268078538,
+              "contrast_median_mm_yr": -543.5248386060252,
+              "windward_wetter_fraction": 0.0,
+              "terrain_added_contrast_median_mm_yr": -15.559250183424922
+            },
+            "at_or_below_2000_m": {
+              "transects": 112,
+              "worlds": 1,
+              "elevation_median_m": 687.614322866737,
+              "windward_median_mm_yr": 1224.1426805127237,
+              "lee_median_mm_yr": 900.7409955675128,
+              "contrast_median_mm_yr": 196.19059649787386,
+              "windward_wetter_fraction": 0.5714285714285714,
+              "terrain_added_contrast_median_mm_yr": -0.0008799721990726539
+            }
+          }
+        },
+        "119905188": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 14,
+              "worlds": 1,
+              "elevation_median_m": 2365.52297017139,
+              "windward_median_mm_yr": 1591.4622799004171,
+              "lee_median_mm_yr": 57.94988655887561,
+              "contrast_median_mm_yr": 1469.0648611981348,
+              "windward_wetter_fraction": 0.9285714285714286,
+              "terrain_added_contrast_median_mm_yr": 648.4002893114803
+            },
+            "at_or_below_2000_m": {
+              "transects": 16,
+              "worlds": 1,
+              "elevation_median_m": 813.7316444299905,
+              "windward_median_mm_yr": 2756.287467997703,
+              "lee_median_mm_yr": 973.3529399211674,
+              "contrast_median_mm_yr": 1926.065115816347,
+              "windward_wetter_fraction": 0.9375,
+              "terrain_added_contrast_median_mm_yr": 85.72529049360446
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 189,
+              "worlds": 1,
+              "elevation_median_m": 4191.930475313885,
+              "windward_median_mm_yr": 1.9465734820546305,
+              "lee_median_mm_yr": 1.130415831907453,
+              "contrast_median_mm_yr": 0.002050606796147148,
+              "windward_wetter_fraction": 0.582010582010582,
+              "terrain_added_contrast_median_mm_yr": -0.01056464946907064
+            },
+            "at_or_below_2000_m": {
+              "transects": 29,
+              "worlds": 1,
+              "elevation_median_m": 1632.0557904681289,
+              "windward_median_mm_yr": 250.55579499185302,
+              "lee_median_mm_yr": 76.71988592888823,
+              "contrast_median_mm_yr": 39.258353164274666,
+              "windward_wetter_fraction": 0.6206896551724138,
+              "terrain_added_contrast_median_mm_yr": 28.48335768368264
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 87,
+              "worlds": 1,
+              "elevation_median_m": 2922.4316742175156,
+              "windward_median_mm_yr": 448.598016803455,
+              "lee_median_mm_yr": 785.8723615019248,
+              "contrast_median_mm_yr": -369.57900828737206,
+              "windward_wetter_fraction": 0.2988505747126437,
+              "terrain_added_contrast_median_mm_yr": 38.18911728593582
+            },
+            "at_or_below_2000_m": {
+              "transects": 74,
+              "worlds": 1,
+              "elevation_median_m": 759.8864441727728,
+              "windward_median_mm_yr": 2283.6978555004303,
+              "lee_median_mm_yr": 1531.4757192101308,
+              "contrast_median_mm_yr": 356.3759713632317,
+              "windward_wetter_fraction": 0.581081081081081,
+              "terrain_added_contrast_median_mm_yr": 11.461564731281214
+            }
+          }
+        },
+        "1223733276": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 12,
+              "worlds": 1,
+              "elevation_median_m": 3746.8370709539377,
+              "windward_median_mm_yr": 1799.7997677172852,
+              "lee_median_mm_yr": 237.3451295896034,
+              "contrast_median_mm_yr": 1374.7851694561948,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 470.39145162228397
+            },
+            "at_or_below_2000_m": {
+              "transects": 8,
+              "worlds": 1,
+              "elevation_median_m": 501.705407857429,
+              "windward_median_mm_yr": 2299.2992076235564,
+              "lee_median_mm_yr": 789.7385322891747,
+              "contrast_median_mm_yr": 1676.7990156149972,
+              "windward_wetter_fraction": 0.875,
+              "terrain_added_contrast_median_mm_yr": 42.471023343044976
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 83,
+              "worlds": 1,
+              "elevation_median_m": 3583.45084549626,
+              "windward_median_mm_yr": 10.56053289421631,
+              "lee_median_mm_yr": 34.55484909942231,
+              "contrast_median_mm_yr": -0.5374410476110368,
+              "windward_wetter_fraction": 0.42168674698795183,
+              "terrain_added_contrast_median_mm_yr": -4.520857556576301
+            },
+            "at_or_below_2000_m": {
+              "transects": 26,
+              "worlds": 1,
+              "elevation_median_m": 789.6675143309967,
+              "windward_median_mm_yr": 157.18761053458473,
+              "lee_median_mm_yr": 25.47783865128973,
+              "contrast_median_mm_yr": 85.48189366686712,
+              "windward_wetter_fraction": 0.6923076923076923,
+              "terrain_added_contrast_median_mm_yr": 0.0008146621499060393
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 26,
+              "worlds": 1,
+              "elevation_median_m": 3740.229487814527,
+              "windward_median_mm_yr": 92.39162718126985,
+              "lee_median_mm_yr": 874.4261017823054,
+              "contrast_median_mm_yr": -299.5503224418493,
+              "windward_wetter_fraction": 0.11538461538461539,
+              "terrain_added_contrast_median_mm_yr": 35.15123851020516
+            },
+            "at_or_below_2000_m": {
+              "transects": 119,
+              "worlds": 1,
+              "elevation_median_m": 219.4140426525743,
+              "windward_median_mm_yr": 898.9361308987244,
+              "lee_median_mm_yr": 1037.7437677712128,
+              "contrast_median_mm_yr": -176.0536122846804,
+              "windward_wetter_fraction": 0.40336134453781514,
+              "terrain_added_contrast_median_mm_yr": 0.00015251865636400908
+            }
+          }
+        },
+        "1552487416": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 9,
+              "worlds": 1,
+              "elevation_median_m": 4509.794577709573,
+              "windward_median_mm_yr": 2745.513286993306,
+              "lee_median_mm_yr": 2.0909756907410304,
+              "contrast_median_mm_yr": 2745.2397942878956,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 678.7852907454671
+            },
+            "at_or_below_2000_m": {
+              "transects": 7,
+              "worlds": 1,
+              "elevation_median_m": 907.6882484204754,
+              "windward_median_mm_yr": 1926.4974442771518,
+              "lee_median_mm_yr": 930.1660198628545,
+              "contrast_median_mm_yr": 1655.3164914574097,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 639.8884697095727
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 41,
+              "worlds": 1,
+              "elevation_median_m": 4324.054858562174,
+              "windward_median_mm_yr": 0.005591940280786146,
+              "lee_median_mm_yr": 0.07617757054621839,
+              "contrast_median_mm_yr": -0.00460409442997508,
+              "windward_wetter_fraction": 0.34146341463414637,
+              "terrain_added_contrast_median_mm_yr": 0.2013439505041249
+            },
+            "at_or_below_2000_m": {
+              "transects": 18,
+              "worlds": 1,
+              "elevation_median_m": 1521.1431184297219,
+              "windward_median_mm_yr": 8.771490711358371,
+              "lee_median_mm_yr": 34.18800145235012,
+              "contrast_median_mm_yr": 0.0006671558168596878,
+              "windward_wetter_fraction": 0.6111111111111112,
+              "terrain_added_contrast_median_mm_yr": 2.6876684191779505
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 21,
+              "worlds": 1,
+              "elevation_median_m": 4453.960343853158,
+              "windward_median_mm_yr": 2983.6422046188923,
+              "lee_median_mm_yr": 557.5079708351993,
+              "contrast_median_mm_yr": 2349.9225687340177,
+              "windward_wetter_fraction": 0.7619047619047619,
+              "terrain_added_contrast_median_mm_yr": 497.07810084916446
+            },
+            "at_or_below_2000_m": {
+              "transects": 81,
+              "worlds": 1,
+              "elevation_median_m": 750.8473450080068,
+              "windward_median_mm_yr": 1816.2578648508,
+              "lee_median_mm_yr": 1490.213248861228,
+              "contrast_median_mm_yr": 451.8777088417322,
+              "windward_wetter_fraction": 0.7037037037037037,
+              "terrain_added_contrast_median_mm_yr": 0.0006556945709235151
+            }
+          }
+        },
+        "612738670": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 1,
+              "worlds": 1,
+              "elevation_median_m": 4204.858970503596,
+              "windward_median_mm_yr": 6033.382571122985,
+              "lee_median_mm_yr": 141.70820109157086,
+              "contrast_median_mm_yr": 5891.674370031414,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 2356.5384250061074
+            },
+            "at_or_below_2000_m": {
+              "transects": 6,
+              "worlds": 1,
+              "elevation_median_m": 796.9526607272549,
+              "windward_median_mm_yr": 1426.8180787879573,
+              "lee_median_mm_yr": 603.7875726474615,
+              "contrast_median_mm_yr": 1134.748271891718,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 364.50287596956747
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 63,
+              "worlds": 1,
+              "elevation_median_m": 5103.718457079572,
+              "windward_median_mm_yr": 0.0005123219923640355,
+              "lee_median_mm_yr": 0.0012553211330275657,
+              "contrast_median_mm_yr": 1.8012601620161567e-06,
+              "windward_wetter_fraction": 0.6031746031746031,
+              "terrain_added_contrast_median_mm_yr": -0.012163819513843026
+            },
+            "at_or_below_2000_m": {
+              "transects": 4,
+              "worlds": 1,
+              "elevation_median_m": 1306.7975180499957,
+              "windward_median_mm_yr": 218.1371285700951,
+              "lee_median_mm_yr": 53.0733384770124,
+              "contrast_median_mm_yr": 180.9080645096232,
+              "windward_wetter_fraction": 0.5,
+              "terrain_added_contrast_median_mm_yr": 21.17324073607524
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 42,
+              "worlds": 1,
+              "elevation_median_m": 4566.884109229715,
+              "windward_median_mm_yr": 1.116922328554315,
+              "lee_median_mm_yr": 1113.2040285910862,
+              "contrast_median_mm_yr": -527.3550005362508,
+              "windward_wetter_fraction": 0.2619047619047619,
+              "terrain_added_contrast_median_mm_yr": -28.899038937214755
+            },
+            "at_or_below_2000_m": {
+              "transects": 64,
+              "worlds": 1,
+              "elevation_median_m": 535.6397855822095,
+              "windward_median_mm_yr": 805.3477218256867,
+              "lee_median_mm_yr": 954.7252315191035,
+              "contrast_median_mm_yr": -107.32840964347287,
+              "windward_wetter_fraction": 0.390625,
+              "terrain_added_contrast_median_mm_yr": -0.05445022944306288
+            }
+          }
+        },
+        "1666787721": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 10,
+              "worlds": 1,
+              "elevation_median_m": 6508.858593610281,
+              "windward_median_mm_yr": 2342.864565740396,
+              "lee_median_mm_yr": 169.7909602158145,
+              "contrast_median_mm_yr": 1993.1887439514235,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 444.36047797006324
+            },
+            "at_or_below_2000_m": {
+              "transects": 4,
+              "worlds": 1,
+              "elevation_median_m": 987.8889003798713,
+              "windward_median_mm_yr": 1525.540085859682,
+              "lee_median_mm_yr": 109.25767021675122,
+              "contrast_median_mm_yr": 1435.5596030328377,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 489.2242936747158
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 137,
+              "worlds": 1,
+              "elevation_median_m": 3928.6752777365846,
+              "windward_median_mm_yr": 3.756999545800117,
+              "lee_median_mm_yr": 7.593039016347636,
+              "contrast_median_mm_yr": -0.6460790360918156,
+              "windward_wetter_fraction": 0.40145985401459855,
+              "terrain_added_contrast_median_mm_yr": -0.1534926901660086
+            },
+            "at_or_below_2000_m": {
+              "transects": 11,
+              "worlds": 1,
+              "elevation_median_m": 1382.7078142570742,
+              "windward_median_mm_yr": 498.00461732646124,
+              "lee_median_mm_yr": 74.67133271569506,
+              "contrast_median_mm_yr": 402.5367427514632,
+              "windward_wetter_fraction": 0.8181818181818182,
+              "terrain_added_contrast_median_mm_yr": -2.197657522629015e-08
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 86,
+              "worlds": 1,
+              "elevation_median_m": 3474.165804453881,
+              "windward_median_mm_yr": 1141.5274989606341,
+              "lee_median_mm_yr": 1133.9656429747947,
+              "contrast_median_mm_yr": -207.32769739015396,
+              "windward_wetter_fraction": 0.4883720930232558,
+              "terrain_added_contrast_median_mm_yr": 148.1005158525254
+            },
+            "at_or_below_2000_m": {
+              "transects": 131,
+              "worlds": 1,
+              "elevation_median_m": 1385.3031347795215,
+              "windward_median_mm_yr": 1247.97940774637,
+              "lee_median_mm_yr": 1082.6694956015583,
+              "contrast_median_mm_yr": 113.35292997772376,
+              "windward_wetter_fraction": 0.5267175572519084,
+              "terrain_added_contrast_median_mm_yr": 0.027779956194081024
+            }
+          }
+        },
+        "146696251": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 23,
+              "worlds": 1,
+              "elevation_median_m": 4260.4102662064515,
+              "windward_median_mm_yr": 3879.9366988245597,
+              "lee_median_mm_yr": 7.148966987529437,
+              "contrast_median_mm_yr": 3316.5212103200283,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1688.0403440732161
+            },
+            "at_or_below_2000_m": {
+              "transects": 0,
+              "worlds": 0
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 164,
+              "worlds": 1,
+              "elevation_median_m": 5698.552982172256,
+              "windward_median_mm_yr": 0.12926379817362205,
+              "lee_median_mm_yr": 1.290542447669178,
+              "contrast_median_mm_yr": -0.036998268260034856,
+              "windward_wetter_fraction": 0.42073170731707316,
+              "terrain_added_contrast_median_mm_yr": -0.5230838521586552
+            },
+            "at_or_below_2000_m": {
+              "transects": 19,
+              "worlds": 1,
+              "elevation_median_m": 1654.73816663134,
+              "windward_median_mm_yr": 0.2879590887822635,
+              "lee_median_mm_yr": 0.1410446377238054,
+              "contrast_median_mm_yr": 0.0012234748857757368,
+              "windward_wetter_fraction": 0.631578947368421,
+              "terrain_added_contrast_median_mm_yr": -0.026672358680760372
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 152,
+              "worlds": 1,
+              "elevation_median_m": 4885.71584306131,
+              "windward_median_mm_yr": 1664.1660401378767,
+              "lee_median_mm_yr": 850.9242855266444,
+              "contrast_median_mm_yr": 695.1692538530788,
+              "windward_wetter_fraction": 0.5657894736842105,
+              "terrain_added_contrast_median_mm_yr": 204.76834371263794
+            },
+            "at_or_below_2000_m": {
+              "transects": 35,
+              "worlds": 1,
+              "elevation_median_m": 501.25303074279446,
+              "windward_median_mm_yr": 1277.4692921108742,
+              "lee_median_mm_yr": 1213.3046056391445,
+              "contrast_median_mm_yr": 382.37428490583,
+              "windward_wetter_fraction": 0.5714285714285714,
+              "terrain_added_contrast_median_mm_yr": 0.016354951465245904
+            }
+          }
+        },
+        "1470943448": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 14,
+              "worlds": 1,
+              "elevation_median_m": 3451.939733156423,
+              "windward_median_mm_yr": 2213.7489525312762,
+              "lee_median_mm_yr": 198.3466632572621,
+              "contrast_median_mm_yr": 1863.5955059518906,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 818.8994799444497
+            },
+            "at_or_below_2000_m": {
+              "transects": 9,
+              "worlds": 1,
+              "elevation_median_m": 1396.423419993977,
+              "windward_median_mm_yr": 1915.8980130612122,
+              "lee_median_mm_yr": 364.4053358154107,
+              "contrast_median_mm_yr": 1893.2693846658824,
+              "windward_wetter_fraction": 0.8888888888888888,
+              "terrain_added_contrast_median_mm_yr": 1077.2420452035426
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 45,
+              "worlds": 1,
+              "elevation_median_m": 3038.598078390222,
+              "windward_median_mm_yr": 3.455531263207198,
+              "lee_median_mm_yr": 15.786816179479555,
+              "contrast_median_mm_yr": -0.03826733946334488,
+              "windward_wetter_fraction": 0.3333333333333333,
+              "terrain_added_contrast_median_mm_yr": -0.02524821385512869
+            },
+            "at_or_below_2000_m": {
+              "transects": 26,
+              "worlds": 1,
+              "elevation_median_m": 1753.8517537625926,
+              "windward_median_mm_yr": 137.80265540276855,
+              "lee_median_mm_yr": 46.9062634565799,
+              "contrast_median_mm_yr": 7.8748263582598454,
+              "windward_wetter_fraction": 0.6153846153846154,
+              "terrain_added_contrast_median_mm_yr": 9.84885294107053
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 81,
+              "worlds": 1,
+              "elevation_median_m": 3292.9057937282882,
+              "windward_median_mm_yr": 736.0931681821554,
+              "lee_median_mm_yr": 1112.830329316957,
+              "contrast_median_mm_yr": -276.30544484878124,
+              "windward_wetter_fraction": 0.4691358024691358,
+              "terrain_added_contrast_median_mm_yr": 144.8511666678521
+            },
+            "at_or_below_2000_m": {
+              "transects": 102,
+              "worlds": 1,
+              "elevation_median_m": 410.76123972504973,
+              "windward_median_mm_yr": 1322.7719213625762,
+              "lee_median_mm_yr": 1221.6087450240398,
+              "contrast_median_mm_yr": 58.896277786811766,
+              "windward_wetter_fraction": 0.5490196078431373,
+              "terrain_added_contrast_median_mm_yr": -0.005214104436731759
+            }
+          }
+        },
+        "80957953": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 40,
+              "worlds": 1,
+              "elevation_median_m": 3770.254275343673,
+              "windward_median_mm_yr": 4341.845988324459,
+              "lee_median_mm_yr": 42.94599493069286,
+              "contrast_median_mm_yr": 4303.235486586387,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1039.4844367805244
+            },
+            "at_or_below_2000_m": {
+              "transects": 13,
+              "worlds": 1,
+              "elevation_median_m": 1080.103921948427,
+              "windward_median_mm_yr": 2120.8952292592007,
+              "lee_median_mm_yr": 583.3920660839165,
+              "contrast_median_mm_yr": 1091.2833267915491,
+              "windward_wetter_fraction": 0.9230769230769231,
+              "terrain_added_contrast_median_mm_yr": 420.49955597846315
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 97,
+              "worlds": 1,
+              "elevation_median_m": 4518.150537877883,
+              "windward_median_mm_yr": 0.09431936024185125,
+              "lee_median_mm_yr": 1.2316026993617386,
+              "contrast_median_mm_yr": -0.007592929902300085,
+              "windward_wetter_fraction": 0.4948453608247423,
+              "terrain_added_contrast_median_mm_yr": -0.7199095358799112
+            },
+            "at_or_below_2000_m": {
+              "transects": 27,
+              "worlds": 1,
+              "elevation_median_m": 1236.240345737766,
+              "windward_median_mm_yr": 19.42987218964347,
+              "lee_median_mm_yr": 0.6404578524459447,
+              "contrast_median_mm_yr": 16.76229913004751,
+              "windward_wetter_fraction": 0.9259259259259259,
+              "terrain_added_contrast_median_mm_yr": 1.748653630784247e-07
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 131,
+              "worlds": 1,
+              "elevation_median_m": 3725.299155582104,
+              "windward_median_mm_yr": 3071.981084612052,
+              "lee_median_mm_yr": 900.8592740532216,
+              "contrast_median_mm_yr": 1891.9621077872662,
+              "windward_wetter_fraction": 0.7022900763358778,
+              "terrain_added_contrast_median_mm_yr": 446.81119645182184
+            },
+            "at_or_below_2000_m": {
+              "transects": 109,
+              "worlds": 1,
+              "elevation_median_m": 634.5166624171967,
+              "windward_median_mm_yr": 1367.7934429760728,
+              "lee_median_mm_yr": 1053.2856421630852,
+              "contrast_median_mm_yr": 235.39236941921217,
+              "windward_wetter_fraction": 0.5871559633027523,
+              "terrain_added_contrast_median_mm_yr": 0.07970501223508109
+            }
+          }
+        },
+        "606147683": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 40,
+              "worlds": 1,
+              "elevation_median_m": 2578.1180494439313,
+              "windward_median_mm_yr": 1969.3709003162464,
+              "lee_median_mm_yr": 87.84906411076597,
+              "contrast_median_mm_yr": 1654.377927879574,
+              "windward_wetter_fraction": 0.925,
+              "terrain_added_contrast_median_mm_yr": 779.5543442752498
+            },
+            "at_or_below_2000_m": {
+              "transects": 14,
+              "worlds": 1,
+              "elevation_median_m": 1645.7679867864456,
+              "windward_median_mm_yr": 2568.0437997941353,
+              "lee_median_mm_yr": 593.7278709236941,
+              "contrast_median_mm_yr": 1942.5829582153563,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 782.6253289040806
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 71,
+              "worlds": 1,
+              "elevation_median_m": 3316.8121344101514,
+              "windward_median_mm_yr": 41.10270253101913,
+              "lee_median_mm_yr": 19.29304457187026,
+              "contrast_median_mm_yr": 0.0757552483715285,
+              "windward_wetter_fraction": 0.5352112676056338,
+              "terrain_added_contrast_median_mm_yr": -1.211701199218516
+            },
+            "at_or_below_2000_m": {
+              "transects": 39,
+              "worlds": 1,
+              "elevation_median_m": 1429.7119601827128,
+              "windward_median_mm_yr": 58.63235098943699,
+              "lee_median_mm_yr": 88.466866658176,
+              "contrast_median_mm_yr": 9.650612854938586,
+              "windward_wetter_fraction": 0.717948717948718,
+              "terrain_added_contrast_median_mm_yr": 1.2858346429597063
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 91,
+              "worlds": 1,
+              "elevation_median_m": 2633.033496967318,
+              "windward_median_mm_yr": 1918.3482931565798,
+              "lee_median_mm_yr": 1004.004805245694,
+              "contrast_median_mm_yr": 528.3254888944707,
+              "windward_wetter_fraction": 0.6373626373626373,
+              "terrain_added_contrast_median_mm_yr": 549.960685456902
+            },
+            "at_or_below_2000_m": {
+              "transects": 77,
+              "worlds": 1,
+              "elevation_median_m": 1308.0679681123192,
+              "windward_median_mm_yr": 3023.380958049177,
+              "lee_median_mm_yr": 1840.5768553559278,
+              "contrast_median_mm_yr": 127.13089705797739,
+              "windward_wetter_fraction": 0.5454545454545454,
+              "terrain_added_contrast_median_mm_yr": 9.10483810969464
+            }
+          }
+        },
+        "281418712": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 20,
+              "worlds": 1,
+              "elevation_median_m": 3553.2939017027966,
+              "windward_median_mm_yr": 3718.9050381760717,
+              "lee_median_mm_yr": 456.2786074366294,
+              "contrast_median_mm_yr": 2450.5423603478407,
+              "windward_wetter_fraction": 0.95,
+              "terrain_added_contrast_median_mm_yr": 1467.8002913140995
+            },
+            "at_or_below_2000_m": {
+              "transects": 12,
+              "worlds": 1,
+              "elevation_median_m": 844.3597015129067,
+              "windward_median_mm_yr": 3209.0014120634446,
+              "lee_median_mm_yr": 1304.7890046654438,
+              "contrast_median_mm_yr": 1986.4438251098,
+              "windward_wetter_fraction": 0.9166666666666666,
+              "terrain_added_contrast_median_mm_yr": 463.0065374333982
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 169,
+              "worlds": 1,
+              "elevation_median_m": 4722.501156717546,
+              "windward_median_mm_yr": 0.02422536294443776,
+              "lee_median_mm_yr": 2.01107720925679,
+              "contrast_median_mm_yr": 9.001389864175598e-12,
+              "windward_wetter_fraction": 0.5088757396449705,
+              "terrain_added_contrast_median_mm_yr": -0.0029970569201227945
+            },
+            "at_or_below_2000_m": {
+              "transects": 31,
+              "worlds": 1,
+              "elevation_median_m": 1412.1857268123053,
+              "windward_median_mm_yr": 4.99480933940594,
+              "lee_median_mm_yr": 4.213969478080007,
+              "contrast_median_mm_yr": 0.08465741643071818,
+              "windward_wetter_fraction": 0.7096774193548387,
+              "terrain_added_contrast_median_mm_yr": 0.002800477868186049
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 181,
+              "worlds": 1,
+              "elevation_median_m": 4567.286762691282,
+              "windward_median_mm_yr": 871.4052767529638,
+              "lee_median_mm_yr": 1074.6035462629443,
+              "contrast_median_mm_yr": -365.42916034573557,
+              "windward_wetter_fraction": 0.46408839779005523,
+              "terrain_added_contrast_median_mm_yr": 115.1984870765466
+            },
+            "at_or_below_2000_m": {
+              "transects": 129,
+              "worlds": 1,
+              "elevation_median_m": 296.1567945109952,
+              "windward_median_mm_yr": 1346.992627431325,
+              "lee_median_mm_yr": 1428.488953034968,
+              "contrast_median_mm_yr": -15.807817820279524,
+              "windward_wetter_fraction": 0.4883720930232558,
+              "terrain_added_contrast_median_mm_yr": -0.00045336769312598335
+            }
+          }
+        }
+      }
+    },
+    "4": {
+      "pooled": {
+        "land_wet_windward": {
+          "above_2000_m": {
+            "transects": 262,
+            "worlds": 17,
+            "elevation_median_m": 3428.638264590827,
+            "windward_median_mm_yr": 2659.6539507348352,
+            "lee_median_mm_yr": 30.147667985761473,
+            "contrast_median_mm_yr": 2360.748428822622,
+            "windward_wetter_fraction": 0.9847328244274809,
+            "terrain_added_contrast_median_mm_yr": 899.0242819801219
+          },
+          "at_or_below_2000_m": {
+            "transects": 205,
+            "worlds": 20,
+            "elevation_median_m": 1016.2161403693879,
+            "windward_median_mm_yr": 2376.133345640333,
+            "lee_median_mm_yr": 467.74507478048866,
+            "contrast_median_mm_yr": 1911.1980519267072,
+            "windward_wetter_fraction": 0.9853658536585366,
+            "terrain_added_contrast_median_mm_yr": 388.02321624878687
+          }
+        },
+        "land_dry_windward": {
+          "above_2000_m": {
+            "transects": 1822,
+            "worlds": 20,
+            "elevation_median_m": 4122.098298126824,
+            "windward_median_mm_yr": 0.1246390359217571,
+            "lee_median_mm_yr": 0.11436741964458363,
+            "contrast_median_mm_yr": 1.5121138500811336e-09,
+            "windward_wetter_fraction": 0.5214050493962679,
+            "terrain_added_contrast_median_mm_yr": -0.052296235552906516
+          },
+          "at_or_below_2000_m": {
+            "transects": 510,
+            "worlds": 20,
+            "elevation_median_m": 1408.4152952743486,
+            "windward_median_mm_yr": 66.22380275934444,
+            "lee_median_mm_yr": 9.574053893552346,
+            "contrast_median_mm_yr": 7.1004050263754,
+            "windward_wetter_fraction": 0.7294117647058823,
+            "terrain_added_contrast_median_mm_yr": 0.00010510294377139275
+          }
+        },
+        "other": {
+          "above_2000_m": {
+            "transects": 1489,
+            "worlds": 20,
+            "elevation_median_m": 3835.4484109744567,
+            "windward_median_mm_yr": 757.1794343732183,
+            "lee_median_mm_yr": 656.4482224094338,
+            "contrast_median_mm_yr": -11.818481098604574,
+            "windward_wetter_fraction": 0.4949630624580255,
+            "terrain_added_contrast_median_mm_yr": 94.77266496923268
+          },
+          "at_or_below_2000_m": {
+            "transects": 2151,
+            "worlds": 20,
+            "elevation_median_m": 555.1894643005386,
+            "windward_median_mm_yr": 1487.7564826715325,
+            "lee_median_mm_yr": 1071.0931724227842,
+            "contrast_median_mm_yr": 282.20127706296944,
+            "windward_wetter_fraction": 0.596466759646676,
+            "terrain_added_contrast_median_mm_yr": 0.0005626836793908296
+          }
+        }
+      },
+      "worlds": {
+        "56829169": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 0,
+              "worlds": 0
+            },
+            "at_or_below_2000_m": {
+              "transects": 6,
+              "worlds": 1,
+              "elevation_median_m": 281.52638293278676,
+              "windward_median_mm_yr": 1300.9339267803207,
+              "lee_median_mm_yr": 364.9370609461475,
+              "contrast_median_mm_yr": 896.0628886926027,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 2.280479634210451
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 43,
+              "worlds": 1,
+              "elevation_median_m": 2969.8717730188605,
+              "windward_median_mm_yr": 19.68272656943012,
+              "lee_median_mm_yr": 3.0124785605846576,
+              "contrast_median_mm_yr": 1.023368278694881,
+              "windward_wetter_fraction": 0.5348837209302325,
+              "terrain_added_contrast_median_mm_yr": 1.0382922178770697
+            },
+            "at_or_below_2000_m": {
+              "transects": 25,
+              "worlds": 1,
+              "elevation_median_m": 1385.5276266694493,
+              "windward_median_mm_yr": 89.26014704677,
+              "lee_median_mm_yr": 43.67686860743852,
+              "contrast_median_mm_yr": -2.549094128149824,
+              "windward_wetter_fraction": 0.48,
+              "terrain_added_contrast_median_mm_yr": -0.0939413449995925
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 23,
+              "worlds": 1,
+              "elevation_median_m": 2917.8783421319445,
+              "windward_median_mm_yr": 4.196436392752195,
+              "lee_median_mm_yr": 1161.6610360544098,
+              "contrast_median_mm_yr": -1161.6449286817297,
+              "windward_wetter_fraction": 0.0,
+              "terrain_added_contrast_median_mm_yr": -38.25788421805501
+            },
+            "at_or_below_2000_m": {
+              "transects": 139,
+              "worlds": 1,
+              "elevation_median_m": 198.7673629898154,
+              "windward_median_mm_yr": 1502.4417677607164,
+              "lee_median_mm_yr": 1238.3512662348219,
+              "contrast_median_mm_yr": -14.14160631292907,
+              "windward_wetter_fraction": 0.4892086330935252,
+              "terrain_added_contrast_median_mm_yr": 2.4171845325327013e-07
+            }
+          }
+        },
+        "1873573782": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 5,
+              "worlds": 1,
+              "elevation_median_m": 3728.510045584781,
+              "windward_median_mm_yr": 2787.1223666644455,
+              "lee_median_mm_yr": 161.97824964622325,
+              "contrast_median_mm_yr": 2625.1441170182225,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1723.8114153795966
+            },
+            "at_or_below_2000_m": {
+              "transects": 10,
+              "worlds": 1,
+              "elevation_median_m": 524.8302166913186,
+              "windward_median_mm_yr": 2687.3363339038297,
+              "lee_median_mm_yr": 633.2502801602636,
+              "contrast_median_mm_yr": 2115.1272789875843,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 145.3617562276429
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 144,
+              "worlds": 1,
+              "elevation_median_m": 4352.452850812248,
+              "windward_median_mm_yr": 7.199995917871606e-08,
+              "lee_median_mm_yr": 1.4762287456457053e-05,
+              "contrast_median_mm_yr": -4.315610152810082e-09,
+              "windward_wetter_fraction": 0.3263888888888889,
+              "terrain_added_contrast_median_mm_yr": -8.349722318831844e-08
+            },
+            "at_or_below_2000_m": {
+              "transects": 16,
+              "worlds": 1,
+              "elevation_median_m": 1124.5071993513995,
+              "windward_median_mm_yr": 85.93972302736321,
+              "lee_median_mm_yr": 3.96494735633457,
+              "contrast_median_mm_yr": 51.854639663986624,
+              "windward_wetter_fraction": 0.8125,
+              "terrain_added_contrast_median_mm_yr": 10.558859960124742
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 72,
+              "worlds": 1,
+              "elevation_median_m": 4926.003412010296,
+              "windward_median_mm_yr": 2.47846334414987,
+              "lee_median_mm_yr": 732.1485345954557,
+              "contrast_median_mm_yr": -611.4533657813062,
+              "windward_wetter_fraction": 0.3194444444444444,
+              "terrain_added_contrast_median_mm_yr": 74.98471343802566
+            },
+            "at_or_below_2000_m": {
+              "transects": 126,
+              "worlds": 1,
+              "elevation_median_m": 559.2929554098741,
+              "windward_median_mm_yr": 1400.3884776177886,
+              "lee_median_mm_yr": 1095.3341871851858,
+              "contrast_median_mm_yr": 653.9998858927452,
+              "windward_wetter_fraction": 0.7380952380952381,
+              "terrain_added_contrast_median_mm_yr": 0.314427060633534
+            }
+          }
+        },
+        "446766310": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 13,
+              "worlds": 1,
+              "elevation_median_m": 3968.641500599611,
+              "windward_median_mm_yr": 2727.5240103157553,
+              "lee_median_mm_yr": 27.624875182279403,
+              "contrast_median_mm_yr": 2699.8991351334757,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 493.75252160535956
+            },
+            "at_or_below_2000_m": {
+              "transects": 4,
+              "worlds": 1,
+              "elevation_median_m": 1419.7507250444694,
+              "windward_median_mm_yr": 4243.7291844465335,
+              "lee_median_mm_yr": 2197.330478431055,
+              "contrast_median_mm_yr": 2046.3987060154782,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 500.1580151673311
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 114,
+              "worlds": 1,
+              "elevation_median_m": 5042.157549989883,
+              "windward_median_mm_yr": 0.006374371162542915,
+              "lee_median_mm_yr": 1.9283105311714605e-07,
+              "contrast_median_mm_yr": 4.449691991754309e-06,
+              "windward_wetter_fraction": 0.7543859649122807,
+              "terrain_added_contrast_median_mm_yr": -0.28002669359194243
+            },
+            "at_or_below_2000_m": {
+              "transects": 10,
+              "worlds": 1,
+              "elevation_median_m": 1457.117435012131,
+              "windward_median_mm_yr": 115.53567071259957,
+              "lee_median_mm_yr": 133.35622683031087,
+              "contrast_median_mm_yr": 8.890961426973435,
+              "windward_wetter_fraction": 0.5,
+              "terrain_added_contrast_median_mm_yr": -40.48931779452602
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 101,
+              "worlds": 1,
+              "elevation_median_m": 3962.8115989767057,
+              "windward_median_mm_yr": 353.92314308928576,
+              "lee_median_mm_yr": 1083.5111484523954,
+              "contrast_median_mm_yr": -462.146762747062,
+              "windward_wetter_fraction": 0.40594059405940597,
+              "terrain_added_contrast_median_mm_yr": 108.93376426613577
+            },
+            "at_or_below_2000_m": {
+              "transects": 99,
+              "worlds": 1,
+              "elevation_median_m": 640.2111474989779,
+              "windward_median_mm_yr": 1210.3819123397766,
+              "lee_median_mm_yr": 1548.4364396914832,
+              "contrast_median_mm_yr": -444.3098276049402,
+              "windward_wetter_fraction": 0.3939393939393939,
+              "terrain_added_contrast_median_mm_yr": 0.0019553047407043778
+            }
+          }
+        },
+        "480411407": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 12,
+              "worlds": 1,
+              "elevation_median_m": 2566.6579512619555,
+              "windward_median_mm_yr": 3078.039435249492,
+              "lee_median_mm_yr": 3.2816226030517663,
+              "contrast_median_mm_yr": 3015.456852256023,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1446.2294640171103
+            },
+            "at_or_below_2000_m": {
+              "transects": 21,
+              "worlds": 1,
+              "elevation_median_m": 1064.2900937209868,
+              "windward_median_mm_yr": 1642.4160262935795,
+              "lee_median_mm_yr": 477.13374175376697,
+              "contrast_median_mm_yr": 1056.9585639228358,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 428.00413956414275
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 58,
+              "worlds": 1,
+              "elevation_median_m": 3442.826097332476,
+              "windward_median_mm_yr": 17.98287388943226,
+              "lee_median_mm_yr": 0.0006177342027910986,
+              "contrast_median_mm_yr": 11.87737415483336,
+              "windward_wetter_fraction": 0.9310344827586207,
+              "terrain_added_contrast_median_mm_yr": -53.456320352079274
+            },
+            "at_or_below_2000_m": {
+              "transects": 25,
+              "worlds": 1,
+              "elevation_median_m": 1552.5801608942304,
+              "windward_median_mm_yr": 99.40712454130752,
+              "lee_median_mm_yr": 1.2295158634471737,
+              "contrast_median_mm_yr": 29.47858911450794,
+              "windward_wetter_fraction": 0.92,
+              "terrain_added_contrast_median_mm_yr": 2.743311733542896
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 99,
+              "worlds": 1,
+              "elevation_median_m": 2808.008013092267,
+              "windward_median_mm_yr": 1588.0842271118843,
+              "lee_median_mm_yr": 273.67365114296774,
+              "contrast_median_mm_yr": 975.8284840007144,
+              "windward_wetter_fraction": 0.696969696969697,
+              "terrain_added_contrast_median_mm_yr": 281.62774614964565
+            },
+            "at_or_below_2000_m": {
+              "transects": 135,
+              "worlds": 1,
+              "elevation_median_m": 465.235592000653,
+              "windward_median_mm_yr": 1218.3406688308612,
+              "lee_median_mm_yr": 930.9018292488985,
+              "contrast_median_mm_yr": 331.92320230458427,
+              "windward_wetter_fraction": 0.6444444444444445,
+              "terrain_added_contrast_median_mm_yr": 0.0006127859473963326
+            }
+          }
+        },
+        "308721696": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 26,
+              "worlds": 1,
+              "elevation_median_m": 3391.9021422571577,
+              "windward_median_mm_yr": 3885.7906140444625,
+              "lee_median_mm_yr": 34.662271974265195,
+              "contrast_median_mm_yr": 3642.18197440677,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 888.1532858512826
+            },
+            "at_or_below_2000_m": {
+              "transects": 14,
+              "worlds": 1,
+              "elevation_median_m": 1318.4118762171497,
+              "windward_median_mm_yr": 2029.9083176616027,
+              "lee_median_mm_yr": 145.02564491803386,
+              "contrast_median_mm_yr": 1647.1717934237504,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 359.0625572998299
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 107,
+              "worlds": 1,
+              "elevation_median_m": 5412.739791969815,
+              "windward_median_mm_yr": 0.0006210650439227528,
+              "lee_median_mm_yr": 0.48079236204063075,
+              "contrast_median_mm_yr": -0.0017075177553048616,
+              "windward_wetter_fraction": 0.411214953271028,
+              "terrain_added_contrast_median_mm_yr": -0.5326805810887416
+            },
+            "at_or_below_2000_m": {
+              "transects": 38,
+              "worlds": 1,
+              "elevation_median_m": 1400.8772099995533,
+              "windward_median_mm_yr": 108.90036054134981,
+              "lee_median_mm_yr": 9.795632875796496,
+              "contrast_median_mm_yr": 68.5591221366297,
+              "windward_wetter_fraction": 0.6842105263157895,
+              "terrain_added_contrast_median_mm_yr": 0.13100214498885407
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 134,
+              "worlds": 1,
+              "elevation_median_m": 4377.146779270106,
+              "windward_median_mm_yr": 1606.1461682208983,
+              "lee_median_mm_yr": 310.28138675826995,
+              "contrast_median_mm_yr": 741.477533443061,
+              "windward_wetter_fraction": 0.5746268656716418,
+              "terrain_added_contrast_median_mm_yr": 241.05620224919426
+            },
+            "at_or_below_2000_m": {
+              "transects": 144,
+              "worlds": 1,
+              "elevation_median_m": 655.3707575459775,
+              "windward_median_mm_yr": 1460.7383222714143,
+              "lee_median_mm_yr": 939.8135544796097,
+              "contrast_median_mm_yr": 14.876845573592334,
+              "windward_wetter_fraction": 0.5069444444444444,
+              "terrain_added_contrast_median_mm_yr": 2.739100989401777e-05
+            }
+          }
+        },
+        "222313171": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 1,
+              "worlds": 1,
+              "elevation_median_m": 2000.8088575218087,
+              "windward_median_mm_yr": 1582.7065835744074,
+              "lee_median_mm_yr": 5.356699136401656,
+              "contrast_median_mm_yr": 1577.3498844380058,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 950.2597266086817
+            },
+            "at_or_below_2000_m": {
+              "transects": 14,
+              "worlds": 1,
+              "elevation_median_m": 1543.8711567587575,
+              "windward_median_mm_yr": 3346.7463536111836,
+              "lee_median_mm_yr": 542.2878877205015,
+              "contrast_median_mm_yr": 2373.6381026097124,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 390.75914648778325
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 63,
+              "worlds": 1,
+              "elevation_median_m": 3173.8857276543777,
+              "windward_median_mm_yr": 44.217392120772395,
+              "lee_median_mm_yr": 0.0059216301538144575,
+              "contrast_median_mm_yr": 28.126616866123527,
+              "windward_wetter_fraction": 0.7936507936507936,
+              "terrain_added_contrast_median_mm_yr": -8.578981376082695
+            },
+            "at_or_below_2000_m": {
+              "transects": 25,
+              "worlds": 1,
+              "elevation_median_m": 615.7115699498069,
+              "windward_median_mm_yr": 297.20577385591275,
+              "lee_median_mm_yr": 58.05996982010506,
+              "contrast_median_mm_yr": 148.91441608332678,
+              "windward_wetter_fraction": 0.8,
+              "terrain_added_contrast_median_mm_yr": -0.3024018352755746
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 33,
+              "worlds": 1,
+              "elevation_median_m": 3052.9708654830124,
+              "windward_median_mm_yr": 215.87665213429534,
+              "lee_median_mm_yr": 1095.1480228162284,
+              "contrast_median_mm_yr": -655.630700076418,
+              "windward_wetter_fraction": 0.30303030303030304,
+              "terrain_added_contrast_median_mm_yr": 76.90550467829485
+            },
+            "at_or_below_2000_m": {
+              "transects": 130,
+              "worlds": 1,
+              "elevation_median_m": 922.7432395743388,
+              "windward_median_mm_yr": 2127.4181528992776,
+              "lee_median_mm_yr": 874.0589946605255,
+              "contrast_median_mm_yr": 926.5038247680279,
+              "windward_wetter_fraction": 0.7384615384615385,
+              "terrain_added_contrast_median_mm_yr": 75.18193983444496
+            }
+          }
+        },
+        "454789835": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 10,
+              "worlds": 1,
+              "elevation_median_m": 5287.085332152182,
+              "windward_median_mm_yr": 4424.544107969812,
+              "lee_median_mm_yr": 63.818182920589976,
+              "contrast_median_mm_yr": 4392.999742617746,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 2637.9258497411406
+            },
+            "at_or_below_2000_m": {
+              "transects": 3,
+              "worlds": 1,
+              "elevation_median_m": 643.8562673733583,
+              "windward_median_mm_yr": 2069.615660454554,
+              "lee_median_mm_yr": 689.8825261658194,
+              "contrast_median_mm_yr": 1494.7298771238497,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 431.01674722423024
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 90,
+              "worlds": 1,
+              "elevation_median_m": 3806.282079211161,
+              "windward_median_mm_yr": 0.06978327055709874,
+              "lee_median_mm_yr": 0.6377501302343291,
+              "contrast_median_mm_yr": 9.849904497246322e-09,
+              "windward_wetter_fraction": 0.5111111111111111,
+              "terrain_added_contrast_median_mm_yr": -0.00661805086046628
+            },
+            "at_or_below_2000_m": {
+              "transects": 31,
+              "worlds": 1,
+              "elevation_median_m": 1340.4308316210806,
+              "windward_median_mm_yr": 40.56252254968832,
+              "lee_median_mm_yr": 12.091611301696787,
+              "contrast_median_mm_yr": 2.4571744284967707,
+              "windward_wetter_fraction": 0.6129032258064516,
+              "terrain_added_contrast_median_mm_yr": 4.3885946740339925
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 52,
+              "worlds": 1,
+              "elevation_median_m": 3811.323411155286,
+              "windward_median_mm_yr": 531.2256265848188,
+              "lee_median_mm_yr": 601.0247417107714,
+              "contrast_median_mm_yr": -17.772477615104393,
+              "windward_wetter_fraction": 0.5,
+              "terrain_added_contrast_median_mm_yr": 329.983261267849
+            },
+            "at_or_below_2000_m": {
+              "transects": 83,
+              "worlds": 1,
+              "elevation_median_m": 143.92387137001546,
+              "windward_median_mm_yr": 1222.0187217389432,
+              "lee_median_mm_yr": 1063.585196327449,
+              "contrast_median_mm_yr": 243.2837246129816,
+              "windward_wetter_fraction": 0.6024096385542169,
+              "terrain_added_contrast_median_mm_yr": -0.03988917939568637
+            }
+          }
+        },
+        "1154095371": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 11,
+              "worlds": 1,
+              "elevation_median_m": 3087.9151029457907,
+              "windward_median_mm_yr": 1416.214036529631,
+              "lee_median_mm_yr": 0.08830059337064923,
+              "contrast_median_mm_yr": 1408.4431337385533,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 497.29649614798836
+            },
+            "at_or_below_2000_m": {
+              "transects": 7,
+              "worlds": 1,
+              "elevation_median_m": 659.4949656920198,
+              "windward_median_mm_yr": 2081.584151815664,
+              "lee_median_mm_yr": 222.66572743826507,
+              "contrast_median_mm_yr": 1650.7667424299163,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": -2.974415612488883
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 76,
+              "worlds": 1,
+              "elevation_median_m": 4363.029176544958,
+              "windward_median_mm_yr": 5.696300558136976,
+              "lee_median_mm_yr": 0.004307372129607685,
+              "contrast_median_mm_yr": 5.048156558209971,
+              "windward_wetter_fraction": 0.75,
+              "terrain_added_contrast_median_mm_yr": -0.4607235321169358
+            },
+            "at_or_below_2000_m": {
+              "transects": 23,
+              "worlds": 1,
+              "elevation_median_m": 1622.8556803258828,
+              "windward_median_mm_yr": 46.07863826992156,
+              "lee_median_mm_yr": 2.33258856217195,
+              "contrast_median_mm_yr": 42.34176603624681,
+              "windward_wetter_fraction": 0.9130434782608695,
+              "terrain_added_contrast_median_mm_yr": 0.23461144223512065
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 51,
+              "worlds": 1,
+              "elevation_median_m": 5839.131916509168,
+              "windward_median_mm_yr": 375.9687798405871,
+              "lee_median_mm_yr": 105.96971663639002,
+              "contrast_median_mm_yr": 86.17135590228136,
+              "windward_wetter_fraction": 0.5686274509803921,
+              "terrain_added_contrast_median_mm_yr": 58.02312282946559
+            },
+            "at_or_below_2000_m": {
+              "transects": 120,
+              "worlds": 1,
+              "elevation_median_m": 334.01301327909516,
+              "windward_median_mm_yr": 1875.4668750135143,
+              "lee_median_mm_yr": 912.050173157473,
+              "contrast_median_mm_yr": 887.2499820886871,
+              "windward_wetter_fraction": 0.7916666666666666,
+              "terrain_added_contrast_median_mm_yr": 0.008130522625094727
+            }
+          }
+        },
+        "932086567": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 0,
+              "worlds": 0
+            },
+            "at_or_below_2000_m": {
+              "transects": 29,
+              "worlds": 1,
+              "elevation_median_m": 1017.9859307867334,
+              "windward_median_mm_yr": 4057.807370753253,
+              "lee_median_mm_yr": 466.63781383344156,
+              "contrast_median_mm_yr": 3428.2281887817703,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 665.7712196105349
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 18,
+              "worlds": 1,
+              "elevation_median_m": 2470.326973036952,
+              "windward_median_mm_yr": 0.5396024364059323,
+              "lee_median_mm_yr": 0.005115698993492427,
+              "contrast_median_mm_yr": 0.04201665270726099,
+              "windward_wetter_fraction": 0.6111111111111112,
+              "terrain_added_contrast_median_mm_yr": 0.7472541569907547
+            },
+            "at_or_below_2000_m": {
+              "transects": 23,
+              "worlds": 1,
+              "elevation_median_m": 1143.274225530327,
+              "windward_median_mm_yr": 274.97408004600294,
+              "lee_median_mm_yr": 28.02002177747033,
+              "contrast_median_mm_yr": 45.09773925850033,
+              "windward_wetter_fraction": 0.8260869565217391,
+              "terrain_added_contrast_median_mm_yr": -7.250956049350394e-06
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 11,
+              "worlds": 1,
+              "elevation_median_m": 2209.1619778750623,
+              "windward_median_mm_yr": 3081.875619562695,
+              "lee_median_mm_yr": 1819.8917503465293,
+              "contrast_median_mm_yr": 808.393378676978,
+              "windward_wetter_fraction": 0.9090909090909091,
+              "terrain_added_contrast_median_mm_yr": 137.31989416847364
+            },
+            "at_or_below_2000_m": {
+              "transects": 133,
+              "worlds": 1,
+              "elevation_median_m": 1015.5423729445592,
+              "windward_median_mm_yr": 3136.733983048526,
+              "lee_median_mm_yr": 874.7946045957855,
+              "contrast_median_mm_yr": 1834.890130065841,
+              "windward_wetter_fraction": 0.8045112781954887,
+              "terrain_added_contrast_median_mm_yr": 298.7435507075261
+            }
+          }
+        },
+        "2079579731": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 0,
+              "worlds": 0
+            },
+            "at_or_below_2000_m": {
+              "transects": 3,
+              "worlds": 1,
+              "elevation_median_m": 470.7348640013471,
+              "windward_median_mm_yr": 1527.8195366863802,
+              "lee_median_mm_yr": 331.89817775275486,
+              "contrast_median_mm_yr": 1195.9213589336252,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 0.0001629164088399193
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 42,
+              "worlds": 1,
+              "elevation_median_m": 2723.2260037218575,
+              "windward_median_mm_yr": 0.21704081262267522,
+              "lee_median_mm_yr": 1.3634750288559503,
+              "contrast_median_mm_yr": -0.6068343286685668,
+              "windward_wetter_fraction": 0.40476190476190477,
+              "terrain_added_contrast_median_mm_yr": -5.77189840253217
+            },
+            "at_or_below_2000_m": {
+              "transects": 49,
+              "worlds": 1,
+              "elevation_median_m": 1566.5293144398224,
+              "windward_median_mm_yr": 0.2544043657700211,
+              "lee_median_mm_yr": 0.18385516049915576,
+              "contrast_median_mm_yr": 0.03592440962526735,
+              "windward_wetter_fraction": 0.6530612244897959,
+              "terrain_added_contrast_median_mm_yr": -8.807039771173388e-05
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 4,
+              "worlds": 1,
+              "elevation_median_m": 2987.879472607503,
+              "windward_median_mm_yr": 0.016789964879237305,
+              "lee_median_mm_yr": 944.7145794281478,
+              "contrast_median_mm_yr": -935.2201226175079,
+              "windward_wetter_fraction": 0.0,
+              "terrain_added_contrast_median_mm_yr": -36.55993324994441
+            },
+            "at_or_below_2000_m": {
+              "transects": 115,
+              "worlds": 1,
+              "elevation_median_m": 687.614322866737,
+              "windward_median_mm_yr": 1193.8194685198036,
+              "lee_median_mm_yr": 901.463973659672,
+              "contrast_median_mm_yr": 332.2159651427096,
+              "windward_wetter_fraction": 0.591304347826087,
+              "terrain_added_contrast_median_mm_yr": 3.115928848274052e-09
+            }
+          }
+        },
+        "119905188": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 9,
+              "worlds": 1,
+              "elevation_median_m": 2700.8446381733156,
+              "windward_median_mm_yr": 3070.6933406618887,
+              "lee_median_mm_yr": 12.540139178340981,
+              "contrast_median_mm_yr": 3069.8822990791123,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1608.9501719600219
+            },
+            "at_or_below_2000_m": {
+              "transects": 23,
+              "worlds": 1,
+              "elevation_median_m": 790.1666780893348,
+              "windward_median_mm_yr": 2378.574930346997,
+              "lee_median_mm_yr": 558.5725890761526,
+              "contrast_median_mm_yr": 1464.1617346368084,
+              "windward_wetter_fraction": 0.9565217391304348,
+              "terrain_added_contrast_median_mm_yr": 105.2186855816833
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 192,
+              "worlds": 1,
+              "elevation_median_m": 4147.197604649368,
+              "windward_median_mm_yr": 0.519595336348051,
+              "lee_median_mm_yr": 0.07250836127532052,
+              "contrast_median_mm_yr": 0.050543132345126654,
+              "windward_wetter_fraction": 0.625,
+              "terrain_added_contrast_median_mm_yr": -0.006898823861869317
+            },
+            "at_or_below_2000_m": {
+              "transects": 24,
+              "worlds": 1,
+              "elevation_median_m": 1684.5544322330752,
+              "windward_median_mm_yr": 179.13151284409244,
+              "lee_median_mm_yr": 2.33012422034645,
+              "contrast_median_mm_yr": 99.17573133152865,
+              "windward_wetter_fraction": 0.7916666666666666,
+              "terrain_added_contrast_median_mm_yr": 0.6637635662016224
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 91,
+              "worlds": 1,
+              "elevation_median_m": 3280.834988056944,
+              "windward_median_mm_yr": 174.54611333184172,
+              "lee_median_mm_yr": 648.2327841859378,
+              "contrast_median_mm_yr": -396.8652950432946,
+              "windward_wetter_fraction": 0.32967032967032966,
+              "terrain_added_contrast_median_mm_yr": 23.267363820989488
+            },
+            "at_or_below_2000_m": {
+              "transects": 79,
+              "worlds": 1,
+              "elevation_median_m": 643.2708280279157,
+              "windward_median_mm_yr": 2086.3771095365364,
+              "lee_median_mm_yr": 1551.5183512453302,
+              "contrast_median_mm_yr": 307.8982399036104,
+              "windward_wetter_fraction": 0.5822784810126582,
+              "terrain_added_contrast_median_mm_yr": 9.9414894716856
+            }
+          }
+        },
+        "1223733276": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 14,
+              "worlds": 1,
+              "elevation_median_m": 4088.761642719138,
+              "windward_median_mm_yr": 1690.7254868381028,
+              "lee_median_mm_yr": 114.9418252067808,
+              "contrast_median_mm_yr": 1392.5961431729802,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 599.2262985517478
+            },
+            "at_or_below_2000_m": {
+              "transects": 5,
+              "worlds": 1,
+              "elevation_median_m": 983.3674786722253,
+              "windward_median_mm_yr": 2579.0343211903037,
+              "lee_median_mm_yr": 713.0627467132235,
+              "contrast_median_mm_yr": 2041.0465264016511,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 794.9565931354657
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 83,
+              "worlds": 1,
+              "elevation_median_m": 3540.3147679461326,
+              "windward_median_mm_yr": 3.811716238139603,
+              "lee_median_mm_yr": 16.875440055573954,
+              "contrast_median_mm_yr": -0.8080314989214238,
+              "windward_wetter_fraction": 0.3855421686746988,
+              "terrain_added_contrast_median_mm_yr": -1.5227677551701042
+            },
+            "at_or_below_2000_m": {
+              "transects": 30,
+              "worlds": 1,
+              "elevation_median_m": 1176.3506409672746,
+              "windward_median_mm_yr": 59.74875296578146,
+              "lee_median_mm_yr": 17.618448975549697,
+              "contrast_median_mm_yr": 0.0008907295601234833,
+              "windward_wetter_fraction": 0.6,
+              "terrain_added_contrast_median_mm_yr": 7.234274325483364e-05
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 39,
+              "worlds": 1,
+              "elevation_median_m": 3912.4816927160086,
+              "windward_median_mm_yr": 14.848224017572344,
+              "lee_median_mm_yr": 652.1753689350159,
+              "contrast_median_mm_yr": -537.7434405137881,
+              "windward_wetter_fraction": 0.15384615384615385,
+              "terrain_added_contrast_median_mm_yr": 9.936750794795529
+            },
+            "at_or_below_2000_m": {
+              "transects": 107,
+              "worlds": 1,
+              "elevation_median_m": 204.11447654543917,
+              "windward_median_mm_yr": 987.1039535266043,
+              "lee_median_mm_yr": 999.2092086332028,
+              "contrast_median_mm_yr": -101.40605473324422,
+              "windward_wetter_fraction": 0.4672897196261682,
+              "terrain_added_contrast_median_mm_yr": 4.0416607589577325e-06
+            }
+          }
+        },
+        "1552487416": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 7,
+              "worlds": 1,
+              "elevation_median_m": 4707.698219800631,
+              "windward_median_mm_yr": 2471.2890252504926,
+              "lee_median_mm_yr": 16.05123623743901,
+              "contrast_median_mm_yr": 2455.2377890130538,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1314.7745600234862
+            },
+            "at_or_below_2000_m": {
+              "transects": 5,
+              "worlds": 1,
+              "elevation_median_m": 971.2279728330296,
+              "windward_median_mm_yr": 3651.344153030981,
+              "lee_median_mm_yr": 995.8072779957341,
+              "contrast_median_mm_yr": 2905.875458951179,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 517.4253589674756
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 38,
+              "worlds": 1,
+              "elevation_median_m": 4169.796068751025,
+              "windward_median_mm_yr": 0.00035577505696101535,
+              "lee_median_mm_yr": 0.0787337052884919,
+              "contrast_median_mm_yr": -0.012906249787764473,
+              "windward_wetter_fraction": 0.3157894736842105,
+              "terrain_added_contrast_median_mm_yr": -0.002217577388490554
+            },
+            "at_or_below_2000_m": {
+              "transects": 14,
+              "worlds": 1,
+              "elevation_median_m": 1449.1558130617127,
+              "windward_median_mm_yr": 0.5280551305365323,
+              "lee_median_mm_yr": 11.4309180389408,
+              "contrast_median_mm_yr": 5.4490642660855916e-05,
+              "windward_wetter_fraction": 0.5714285714285714,
+              "terrain_added_contrast_median_mm_yr": -0.00014024396699032496
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 31,
+              "worlds": 1,
+              "elevation_median_m": 4359.793621847452,
+              "windward_median_mm_yr": 2044.7470619673024,
+              "lee_median_mm_yr": 160.90734162410598,
+              "contrast_median_mm_yr": 1673.3108084896721,
+              "windward_wetter_fraction": 0.7419354838709677,
+              "terrain_added_contrast_median_mm_yr": 185.92128511369611
+            },
+            "at_or_below_2000_m": {
+              "transects": 88,
+              "worlds": 1,
+              "elevation_median_m": 688.5964575172522,
+              "windward_median_mm_yr": 2073.765416559644,
+              "lee_median_mm_yr": 1388.1077448115152,
+              "contrast_median_mm_yr": 450.5535316020554,
+              "windward_wetter_fraction": 0.6818181818181818,
+              "terrain_added_contrast_median_mm_yr": 1.2040832737602614
+            }
+          }
+        },
+        "612738670": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 1,
+              "worlds": 1,
+              "elevation_median_m": 4514.728612962301,
+              "windward_median_mm_yr": 2812.7027116691347,
+              "lee_median_mm_yr": 1442.1354974877697,
+              "contrast_median_mm_yr": 1370.567214181365,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": -88.58826324971005
+            },
+            "at_or_below_2000_m": {
+              "transects": 5,
+              "worlds": 1,
+              "elevation_median_m": 808.7034682023246,
+              "windward_median_mm_yr": 1385.5069480143,
+              "lee_median_mm_yr": 467.74507478048866,
+              "contrast_median_mm_yr": 966.7040430766586,
+              "windward_wetter_fraction": 0.8,
+              "terrain_added_contrast_median_mm_yr": 259.8253275915747
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 70,
+              "worlds": 1,
+              "elevation_median_m": 5428.921680883357,
+              "windward_median_mm_yr": 5.056132963978294e-06,
+              "lee_median_mm_yr": 2.1170514589226596e-05,
+              "contrast_median_mm_yr": 2.035221122834316e-09,
+              "windward_wetter_fraction": 0.5714285714285714,
+              "terrain_added_contrast_median_mm_yr": -0.0004954658500598831
+            },
+            "at_or_below_2000_m": {
+              "transects": 7,
+              "worlds": 1,
+              "elevation_median_m": 1031.9262777951728,
+              "windward_median_mm_yr": 251.48824228595487,
+              "lee_median_mm_yr": 21.123477772450922,
+              "contrast_median_mm_yr": 251.4086872485213,
+              "windward_wetter_fraction": 0.8571428571428571,
+              "terrain_added_contrast_median_mm_yr": 10.320058945619195
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 40,
+              "worlds": 1,
+              "elevation_median_m": 4584.0746389167325,
+              "windward_median_mm_yr": 0.01528695120623033,
+              "lee_median_mm_yr": 938.6050472548,
+              "contrast_median_mm_yr": -764.6183951747832,
+              "windward_wetter_fraction": 0.175,
+              "terrain_added_contrast_median_mm_yr": -14.359247304410843
+            },
+            "at_or_below_2000_m": {
+              "transects": 65,
+              "worlds": 1,
+              "elevation_median_m": 525.6611094046816,
+              "windward_median_mm_yr": 697.972189558668,
+              "lee_median_mm_yr": 881.1246077734003,
+              "contrast_median_mm_yr": -33.26983191196484,
+              "windward_wetter_fraction": 0.4153846153846154,
+              "terrain_added_contrast_median_mm_yr": -0.01635953286381664
+            }
+          }
+        },
+        "1666787721": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 9,
+              "worlds": 1,
+              "elevation_median_m": 6554.26183059442,
+              "windward_median_mm_yr": 4407.453233129792,
+              "lee_median_mm_yr": 674.7984448861203,
+              "contrast_median_mm_yr": 3589.493986750083,
+              "windward_wetter_fraction": 0.8888888888888888,
+              "terrain_added_contrast_median_mm_yr": 2180.316700394426
+            },
+            "at_or_below_2000_m": {
+              "transects": 4,
+              "worlds": 1,
+              "elevation_median_m": 1002.1251569469752,
+              "windward_median_mm_yr": 1967.5947849066124,
+              "lee_median_mm_yr": 79.6866813449397,
+              "contrast_median_mm_yr": 1887.9081035616725,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 206.07569441105096
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 147,
+              "worlds": 1,
+              "elevation_median_m": 3934.766961023939,
+              "windward_median_mm_yr": 1.0044191128408948,
+              "lee_median_mm_yr": 5.052193653133314,
+              "contrast_median_mm_yr": -0.0872904561903165,
+              "windward_wetter_fraction": 0.4013605442176871,
+              "terrain_added_contrast_median_mm_yr": -1.3224117178936992
+            },
+            "at_or_below_2000_m": {
+              "transects": 11,
+              "worlds": 1,
+              "elevation_median_m": 1440.6061571490775,
+              "windward_median_mm_yr": 672.5949166670022,
+              "lee_median_mm_yr": 45.87006166054922,
+              "contrast_median_mm_yr": 566.682716528341,
+              "windward_wetter_fraction": 0.8181818181818182,
+              "terrain_added_contrast_median_mm_yr": -2.0653487808885984e-09
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 81,
+              "worlds": 1,
+              "elevation_median_m": 3850.385750175805,
+              "windward_median_mm_yr": 837.3094486272432,
+              "lee_median_mm_yr": 540.5727352685894,
+              "contrast_median_mm_yr": 177.01434580667313,
+              "windward_wetter_fraction": 0.5185185185185185,
+              "terrain_added_contrast_median_mm_yr": 24.175546588366586
+            },
+            "at_or_below_2000_m": {
+              "transects": 127,
+              "worlds": 1,
+              "elevation_median_m": 1341.923386577833,
+              "windward_median_mm_yr": 1335.9491646958031,
+              "lee_median_mm_yr": 983.3491975449273,
+              "contrast_median_mm_yr": 115.5405407240421,
+              "windward_wetter_fraction": 0.5590551181102362,
+              "terrain_added_contrast_median_mm_yr": 0.00083930225991935
+            }
+          }
+        },
+        "146696251": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 23,
+              "worlds": 1,
+              "elevation_median_m": 4543.249657524117,
+              "windward_median_mm_yr": 3094.1814556106315,
+              "lee_median_mm_yr": 1.5967457085906749,
+              "contrast_median_mm_yr": 2816.4226575293956,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 1172.2728132010525
+            },
+            "at_or_below_2000_m": {
+              "transects": 2,
+              "worlds": 1,
+              "elevation_median_m": 183.3391018542638,
+              "windward_median_mm_yr": 1787.0134866909675,
+              "lee_median_mm_yr": 903.3271280135856,
+              "contrast_median_mm_yr": 883.686358677382,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 5.797228982373781e-05
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 153,
+              "worlds": 1,
+              "elevation_median_m": 5748.723194486875,
+              "windward_median_mm_yr": 0.015935076815178154,
+              "lee_median_mm_yr": 0.05696550792086488,
+              "contrast_median_mm_yr": 1.4931992995388174e-09,
+              "windward_wetter_fraction": 0.5032679738562091,
+              "terrain_added_contrast_median_mm_yr": -0.5884628907594439
+            },
+            "at_or_below_2000_m": {
+              "transects": 18,
+              "worlds": 1,
+              "elevation_median_m": 1620.3851315337765,
+              "windward_median_mm_yr": 0.2870243276749481,
+              "lee_median_mm_yr": 0.025396557696988478,
+              "contrast_median_mm_yr": 0.23585912924498667,
+              "windward_wetter_fraction": 0.8333333333333334,
+              "terrain_added_contrast_median_mm_yr": -0.0070963670671839955
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 136,
+              "worlds": 1,
+              "elevation_median_m": 5202.271051988957,
+              "windward_median_mm_yr": 1189.4571065590396,
+              "lee_median_mm_yr": 606.4768231967792,
+              "contrast_median_mm_yr": 428.18069637754115,
+              "windward_wetter_fraction": 0.5514705882352942,
+              "terrain_added_contrast_median_mm_yr": 156.01123711107573
+            },
+            "at_or_below_2000_m": {
+              "transects": 37,
+              "worlds": 1,
+              "elevation_median_m": 1455.3937092151282,
+              "windward_median_mm_yr": 1390.9560617362445,
+              "lee_median_mm_yr": 1309.1920526053768,
+              "contrast_median_mm_yr": 112.95512610690554,
+              "windward_wetter_fraction": 0.5675675675675675,
+              "terrain_added_contrast_median_mm_yr": 0.0005626836793908296
+            }
+          }
+        },
+        "1470943448": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 17,
+              "worlds": 1,
+              "elevation_median_m": 3139.5909099830214,
+              "windward_median_mm_yr": 2119.074207944002,
+              "lee_median_mm_yr": 67.66800344352849,
+              "contrast_median_mm_yr": 1886.4902908763825,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 999.9509028898786
+            },
+            "at_or_below_2000_m": {
+              "transects": 12,
+              "worlds": 1,
+              "elevation_median_m": 1380.3856562528422,
+              "windward_median_mm_yr": 2152.7940214974496,
+              "lee_median_mm_yr": 168.3967982864076,
+              "contrast_median_mm_yr": 1896.2857825998558,
+              "windward_wetter_fraction": 0.9166666666666666,
+              "terrain_added_contrast_median_mm_yr": 763.2219533041016
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 50,
+              "worlds": 1,
+              "elevation_median_m": 3160.1998538812722,
+              "windward_median_mm_yr": 0.09573065923611784,
+              "lee_median_mm_yr": 22.05117943495273,
+              "contrast_median_mm_yr": -2.904435856166238,
+              "windward_wetter_fraction": 0.16,
+              "terrain_added_contrast_median_mm_yr": -0.005250469050220326
+            },
+            "at_or_below_2000_m": {
+              "transects": 36,
+              "worlds": 1,
+              "elevation_median_m": 1765.3507270673203,
+              "windward_median_mm_yr": 154.0978098370345,
+              "lee_median_mm_yr": 22.621981505281838,
+              "contrast_median_mm_yr": 8.691722819237105,
+              "windward_wetter_fraction": 0.6666666666666666,
+              "terrain_added_contrast_median_mm_yr": 2.3149750455933313
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 82,
+              "worlds": 1,
+              "elevation_median_m": 3271.9758364142717,
+              "windward_median_mm_yr": 646.0484975673083,
+              "lee_median_mm_yr": 1110.6109023603794,
+              "contrast_median_mm_yr": -254.81315015322883,
+              "windward_wetter_fraction": 0.43902439024390244,
+              "terrain_added_contrast_median_mm_yr": 55.756902379216854
+            },
+            "at_or_below_2000_m": {
+              "transects": 116,
+              "worlds": 1,
+              "elevation_median_m": 381.6878811125192,
+              "windward_median_mm_yr": 1422.8765869573472,
+              "lee_median_mm_yr": 1222.543974439266,
+              "contrast_median_mm_yr": 215.72194144963095,
+              "windward_wetter_fraction": 0.5517241379310345,
+              "terrain_added_contrast_median_mm_yr": -6.025584298186004e-08
+            }
+          }
+        },
+        "80957953": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 40,
+              "worlds": 1,
+              "elevation_median_m": 3442.5237615372916,
+              "windward_median_mm_yr": 3004.865536022969,
+              "lee_median_mm_yr": 3.559294994963966,
+              "contrast_median_mm_yr": 2897.164355452205,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 767.7545617413516
+            },
+            "at_or_below_2000_m": {
+              "transects": 12,
+              "worlds": 1,
+              "elevation_median_m": 1039.194946696751,
+              "windward_median_mm_yr": 2440.80719740498,
+              "lee_median_mm_yr": 469.65023244677707,
+              "contrast_median_mm_yr": 1886.556825346152,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 413.87174439084004
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 104,
+              "worlds": 1,
+              "elevation_median_m": 4498.274391248842,
+              "windward_median_mm_yr": 0.0150921539238867,
+              "lee_median_mm_yr": 0.07468281388733186,
+              "contrast_median_mm_yr": -0.00038801421400148396,
+              "windward_wetter_fraction": 0.4423076923076923,
+              "terrain_added_contrast_median_mm_yr": -0.04818170852533914
+            },
+            "at_or_below_2000_m": {
+              "transects": 26,
+              "worlds": 1,
+              "elevation_median_m": 1204.934805197176,
+              "windward_median_mm_yr": 15.206134756442413,
+              "lee_median_mm_yr": 0.7139091396963915,
+              "contrast_median_mm_yr": 0.5084721970648131,
+              "windward_wetter_fraction": 0.8076923076923077,
+              "terrain_added_contrast_median_mm_yr": -0.0003327213955973008
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 132,
+              "worlds": 1,
+              "elevation_median_m": 3875.9325990752377,
+              "windward_median_mm_yr": 2540.255725257608,
+              "lee_median_mm_yr": 154.3566962277448,
+              "contrast_median_mm_yr": 1954.3627124949503,
+              "windward_wetter_fraction": 0.7121212121212122,
+              "terrain_added_contrast_median_mm_yr": 341.5811798726943
+            },
+            "at_or_below_2000_m": {
+              "transects": 119,
+              "worlds": 1,
+              "elevation_median_m": 589.696641456132,
+              "windward_median_mm_yr": 1321.0828274948824,
+              "lee_median_mm_yr": 929.7531303082687,
+              "contrast_median_mm_yr": 250.48583875459732,
+              "windward_wetter_fraction": 0.6470588235294118,
+              "terrain_added_contrast_median_mm_yr": 8.781171345617622e-09
+            }
+          }
+        },
+        "606147683": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 40,
+              "worlds": 1,
+              "elevation_median_m": 2593.6431361048244,
+              "windward_median_mm_yr": 1727.8694010590161,
+              "lee_median_mm_yr": 61.009969929440445,
+              "contrast_median_mm_yr": 1586.6266716164414,
+              "windward_wetter_fraction": 0.975,
+              "terrain_added_contrast_median_mm_yr": 661.3192284160014
+            },
+            "at_or_below_2000_m": {
+              "transects": 13,
+              "worlds": 1,
+              "elevation_median_m": 1643.7460979686875,
+              "windward_median_mm_yr": 2589.1964697361072,
+              "lee_median_mm_yr": 153.79688389070364,
+              "contrast_median_mm_yr": 2401.5135824015115,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 965.6586876485544
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 69,
+              "worlds": 1,
+              "elevation_median_m": 3360.963591173626,
+              "windward_median_mm_yr": 21.297650841670066,
+              "lee_median_mm_yr": 20.476983572898337,
+              "contrast_median_mm_yr": 1.5993197046454055,
+              "windward_wetter_fraction": 0.5797101449275363,
+              "terrain_added_contrast_median_mm_yr": -0.19146734962411727
+            },
+            "at_or_below_2000_m": {
+              "transects": 45,
+              "worlds": 1,
+              "elevation_median_m": 1385.9278259178975,
+              "windward_median_mm_yr": 64.66283623122959,
+              "lee_median_mm_yr": 30.151109721699836,
+              "contrast_median_mm_yr": 7.4209786118622,
+              "windward_wetter_fraction": 0.8444444444444444,
+              "terrain_added_contrast_median_mm_yr": 0.9747516134302483
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 98,
+              "worlds": 1,
+              "elevation_median_m": 2665.7170865624785,
+              "windward_median_mm_yr": 1511.3186838844226,
+              "lee_median_mm_yr": 734.3775454767724,
+              "contrast_median_mm_yr": 492.37766457774086,
+              "windward_wetter_fraction": 0.5816326530612245,
+              "terrain_added_contrast_median_mm_yr": 418.2248760353036
+            },
+            "at_or_below_2000_m": {
+              "transects": 75,
+              "worlds": 1,
+              "elevation_median_m": 995.5818624643798,
+              "windward_median_mm_yr": 2879.2703111224323,
+              "lee_median_mm_yr": 1761.7536878281996,
+              "contrast_median_mm_yr": 6.402541321627496,
+              "windward_wetter_fraction": 0.5066666666666667,
+              "terrain_added_contrast_median_mm_yr": 0.003185008649552401
+            }
+          }
+        },
+        "281418712": {
+          "land_wet_windward": {
+            "above_2000_m": {
+              "transects": 24,
+              "worlds": 1,
+              "elevation_median_m": 4194.579259300466,
+              "windward_median_mm_yr": 3921.1958534890327,
+              "lee_median_mm_yr": 338.7483360174739,
+              "contrast_median_mm_yr": 3604.859933532777,
+              "windward_wetter_fraction": 0.9166666666666666,
+              "terrain_added_contrast_median_mm_yr": 1123.5233664084867
+            },
+            "at_or_below_2000_m": {
+              "transects": 13,
+              "worlds": 1,
+              "elevation_median_m": 887.4720059013331,
+              "windward_median_mm_yr": 3271.666677650481,
+              "lee_median_mm_yr": 1060.5823161449862,
+              "contrast_median_mm_yr": 1957.0154950317683,
+              "windward_wetter_fraction": 1.0,
+              "terrain_added_contrast_median_mm_yr": 446.7568016339203
+            }
+          },
+          "land_dry_windward": {
+            "above_2000_m": {
+              "transects": 161,
+              "worlds": 1,
+              "elevation_median_m": 4476.306998257478,
+              "windward_median_mm_yr": 0.000581385711430365,
+              "lee_median_mm_yr": 0.3444733937115664,
+              "contrast_median_mm_yr": 2.3204676202710692e-18,
+              "windward_wetter_fraction": 0.5031055900621118,
+              "terrain_added_contrast_median_mm_yr": -0.0010384305565035287
+            },
+            "at_or_below_2000_m": {
+              "transects": 34,
+              "worlds": 1,
+              "elevation_median_m": 1640.622682080526,
+              "windward_median_mm_yr": 2.295733052670326,
+              "lee_median_mm_yr": 0.3558191335833039,
+              "contrast_median_mm_yr": 0.0020512437842988753,
+              "windward_wetter_fraction": 0.7058823529411765,
+              "terrain_added_contrast_median_mm_yr": 0.00024036301678409658
+            }
+          },
+          "other": {
+            "above_2000_m": {
+              "transects": 179,
+              "worlds": 1,
+              "elevation_median_m": 4675.491147529674,
+              "windward_median_mm_yr": 503.0349552763507,
+              "lee_median_mm_yr": 870.7780648695498,
+              "contrast_median_mm_yr": -161.03348604746924,
+              "windward_wetter_fraction": 0.4581005586592179,
+              "terrain_added_contrast_median_mm_yr": 93.04613293914042
+            },
+            "at_or_below_2000_m": {
+              "transects": 114,
+              "worlds": 1,
+              "elevation_median_m": 211.84343817598028,
+              "windward_median_mm_yr": 1502.5264673640795,
+              "lee_median_mm_yr": 1464.4027903080632,
+              "contrast_median_mm_yr": -48.34715197404665,
+              "windward_wetter_fraction": 0.4649122807017544,
+              "terrain_added_contrast_median_mm_yr": -9.575365879754827e-06
+            }
+          }
+        }
+      }
+    }
+  }
+}

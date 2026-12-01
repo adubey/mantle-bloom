@@ -1,0 +1,6 @@
+{
+  "broad_w1": {"thermal_mode": "broad", "face_convergence": true, "inland_water": 1, "vegetation": 1},
+  "inland_water_only": {"thermal_mode": "broad", "face_convergence": true, "inland_water": 1},
+  "vegetation_only": {"thermal_mode": "broad", "face_convergence": true, "vegetation": 1},
+  "no_pattern_beta": {"thermal_mode": "broad", "face_convergence": true, "inland_water": 1, "vegetation": 1, "gamma_conv": 0, "gamma_sst": 0}
+}

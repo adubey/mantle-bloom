@@ -1,0 +1,342 @@
+{
+  "source_sha256": "3d307e179111db5e8aac1943ea3648dfea8d76b7630018532d2cb766ab54d364",
+  "fidelity_coverage": {
+    "1": {
+      "rain_shadow_primary": {
+        "pass": 2,
+        "fail": 18,
+        "unscored": 0
+      },
+      "rain_shadow_fallback": {
+        "pass": 7,
+        "fail": 13,
+        "unscored": 0
+      },
+      "equatorial_subtropical": {
+        "pass": 20,
+        "fail": 0,
+        "unscored": 0
+      },
+      "western_eastern_boundary": {
+        "pass": 4,
+        "fail": 16,
+        "unscored": 0
+      },
+      "interior_primary": {
+        "pass": 20,
+        "fail": 0,
+        "unscored": 0
+      },
+      "interior_fallback": {
+        "pass": 20,
+        "fail": 0,
+        "unscored": 0
+      },
+      "polar_land": {
+        "pass": 17,
+        "fail": 3,
+        "unscored": 0
+      },
+      "dynamic_range": {
+        "pass": 20,
+        "fail": 0,
+        "unscored": 0
+      }
+    },
+    "4": {
+      "rain_shadow_primary": {
+        "pass": 1,
+        "fail": 19,
+        "unscored": 0
+      },
+      "rain_shadow_fallback": {
+        "pass": 6,
+        "fail": 14,
+        "unscored": 0
+      },
+      "equatorial_subtropical": {
+        "pass": 20,
+        "fail": 0,
+        "unscored": 0
+      },
+      "western_eastern_boundary": {
+        "pass": 4,
+        "fail": 16,
+        "unscored": 0
+      },
+      "interior_primary": {
+        "pass": 20,
+        "fail": 0,
+        "unscored": 0
+      },
+      "interior_fallback": {
+        "pass": 20,
+        "fail": 0,
+        "unscored": 0
+      },
+      "polar_land": {
+        "pass": 16,
+        "fail": 4,
+        "unscored": 0
+      },
+      "dynamic_range": {
+        "pass": 20,
+        "fail": 0,
+        "unscored": 0
+      }
+    }
+  },
+  "density_agreement": {
+    "rain_shadow_primary": {
+      "pass_both": 1,
+      "pass_either": 2,
+      "flip": 1,
+      "scored_both": 20
+    },
+    "rain_shadow_fallback": {
+      "pass_both": 6,
+      "pass_either": 7,
+      "flip": 1,
+      "scored_both": 20
+    },
+    "equatorial_subtropical": {
+      "pass_both": 20,
+      "pass_either": 20,
+      "flip": 0,
+      "scored_both": 20
+    },
+    "western_eastern_boundary": {
+      "pass_both": 3,
+      "pass_either": 5,
+      "flip": 2,
+      "scored_both": 20
+    },
+    "interior_primary": {
+      "pass_both": 20,
+      "pass_either": 20,
+      "flip": 0,
+      "scored_both": 20
+    },
+    "interior_fallback": {
+      "pass_both": 20,
+      "pass_either": 20,
+      "flip": 0,
+      "scored_both": 20
+    },
+    "polar_land": {
+      "pass_both": 16,
+      "pass_either": 17,
+      "flip": 1,
+      "scored_both": 20
+    },
+    "dynamic_range": {
+      "pass_both": 20,
+      "pass_either": 20,
+      "flip": 0,
+      "scored_both": 20
+    }
+  },
+  "pass_both_shadow_and_current_on_both_densities": 1,
+  "distributions": {
+    "Windward wetter (%)": {
+      "1": {
+        "count": 20,
+        "min": 44.86486486486487,
+        "median": 53.728448275862064,
+        "max": 86.38743455497382,
+        "sd": 11.789284335179676
+      },
+      "4": {
+        "count": 20,
+        "min": 45.16129032258064,
+        "median": 56.197816313423246,
+        "max": 88.83495145631069,
+        "sd": 10.99634843304276
+      }
+    },
+    "Median windward minus lee (mm/yr)": {
+      "1": {
+        "count": 20,
+        "min": -7.091064684113569,
+        "median": 0.020889901719348517,
+        "max": 1107.607977617956,
+        "sd": 263.8161705936179
+      },
+      "4": {
+        "count": 20,
+        "min": -20.285418245986133,
+        "median": 0.015649474819824163,
+        "max": 1201.9723352788537,
+        "sd": 271.5643343447095
+      }
+    },
+    "Warm western minus cold eastern (mm/yr)": {
+      "1": {
+        "count": 20,
+        "min": -1444.247668853931,
+        "median": -266.16020307512997,
+        "max": 512.8082294932792,
+        "sd": 424.43364557536177
+      },
+      "4": {
+        "count": 20,
+        "min": -654.9158661383298,
+        "median": -267.98896254203754,
+        "max": 503.6246918374768,
+        "sd": 316.1639368417539
+      }
+    },
+    "Equatorial/subtropical open-ocean ratio": {
+      "1": {
+        "count": 20,
+        "min": 3.6240251583047822,
+        "median": 3.834984425144493,
+        "max": 3.975770844928354,
+        "sd": 0.09110836951469642
+      },
+      "4": {
+        "count": 20,
+        "min": 2.36975479873178,
+        "median": 2.7725382822982545,
+        "max": 3.0210430149229146,
+        "sd": 0.16303154922831375
+      }
+    },
+    "Interior/coast rainfall ratio": {
+      "1": {
+        "count": 20,
+        "min": 0.0051842303222342815,
+        "median": 0.043817005928229256,
+        "max": 0.20558321791576573,
+        "sd": 0.055214665908427864
+      },
+      "4": {
+        "count": 20,
+        "min": 0.003784047723806039,
+        "median": 0.034499781099238104,
+        "max": 0.20256524230776768,
+        "sd": 0.059865461827391886
+      }
+    },
+    "Deep-interior rain (mm/yr)": {
+      "1": {
+        "count": 20,
+        "min": 4.452385530043537,
+        "median": 41.555354541372346,
+        "max": 190.24147204767795,
+        "sd": 50.943376040589676
+      },
+      "4": {
+        "count": 20,
+        "min": 4.012416382338627,
+        "median": 35.862348058493815,
+        "max": 197.2676115314454,
+        "sd": 54.407354432955316
+      }
+    },
+    "Polar land rain (mm/yr)": {
+      "1": {
+        "count": 20,
+        "min": 53.98866109743517,
+        "median": 128.550450082909,
+        "max": 357.0195090229805,
+        "sd": 86.36253734628609
+      },
+      "4": {
+        "count": 20,
+        "min": 63.8257673578108,
+        "median": 154.59257432186638,
+        "max": 386.00132030828905,
+        "sd": 89.10219587836998
+      }
+    },
+    "Global rain mean (mm/yr)": {
+      "1": {
+        "count": 20,
+        "min": 1615.6213510649075,
+        "median": 2030.558781162285,
+        "max": 2581.4991106126786,
+        "sd": 243.04237079877498
+      },
+      "4": {
+        "count": 20,
+        "min": 1797.2454890554773,
+        "median": 2249.607324640355,
+        "max": 2809.2317086175335,
+        "sd": 260.02367734232564
+      }
+    },
+    "Highest annual pixel (mm/yr)": {
+      "1": {
+        "count": 20,
+        "min": 12198.111847515931,
+        "median": 14634.854816434588,
+        "max": 17192.664764690177,
+        "sd": 1540.122209037389
+      },
+      "4": {
+        "count": 20,
+        "min": 18936.197962466562,
+        "median": 34133.04933985573,
+        "max": 44763.59734703421,
+        "sd": 6710.573129282342
+      }
+    },
+    "Area above 6,000 mm/yr (%)": {
+      "1": {
+        "count": 20,
+        "min": 4.682428501911619,
+        "median": 7.156439871658899,
+        "max": 9.905822932730846,
+        "sd": 1.4926878114448463
+      },
+      "4": {
+        "count": 20,
+        "min": 6.236870913636392,
+        "median": 9.040067700700956,
+        "max": 13.324157645110718,
+        "sd": 1.9469376693556577
+      }
+    },
+    "Annual vs. four-season RMSE (mm/yr)": {
+      "1": {
+        "count": 20,
+        "min": 140.4337364770027,
+        "median": 184.94617454298776,
+        "max": 222.11257877577336,
+        "sd": 23.924680102882018
+      },
+      "4": {
+        "count": 20,
+        "min": 328.03418684351,
+        "median": 364.53218700570915,
+        "max": 420.77146548304916,
+        "sd": 22.780950300027612
+      }
+    },
+    "Median prototype runtime per case (ms)": {
+      "1": {
+        "count": 20,
+        "min": 17.566582886502147,
+        "median": 18.444958492182195,
+        "max": 19.29937512613833,
+        "sd": 0.38968240590597186
+      },
+      "4": {
+        "count": 20,
+        "min": 205.07133309729397,
+        "median": 214.39649944659323,
+        "max": 245.6888749729842,
+        "sd": 8.139114523666672
+      }
+    }
+  },
+  "worst_ledger": 1.1464846129097371e-11,
+  "worst_rain_transfer": 3.64592015207183e-16,
+  "seasonal_solves": 320,
+  "runtime_d4_cases_under_ceiling": 19,
+  "worst_d4_ms": 323.4215001575649,
+  "paired_density_windward_median_absolute_delta_pp": 2.4827757366354994,
+  "current_wrong_sign_at_both_densities": 15,
+  "polar_failures_all_above_limit": true
+}

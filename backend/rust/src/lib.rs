@@ -6,9 +6,12 @@ mod eustasy;
 mod faults;
 mod flow_arrows;
 mod graph;
+mod healpix_face_wind;
+mod healpix_wind_probe;
 mod hydrology;
 mod ice_step;
 mod lakes;
+mod lfpm;
 mod plastic;
 mod render;
 mod spatial;
@@ -18,6 +21,10 @@ use pyo3::prelude::*;
 
 #[pymodule]
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(lfpm::solve_lfpm_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(healpix_face_wind::project_face_wind_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(healpix_wind_probe::healpix_probe_pressure, m)?)?;
+    m.add_function(wrap_pyfunction!(healpix_wind_probe::healpix_probe_balance, m)?)?;
     m.add_function(wrap_pyfunction!(cfd::cfd_gradient_rs, m)?)?;
     m.add_class::<cfd::AtmosphereContext>()?;
     m.add_function(wrap_pyfunction!(cfd::healpix_ang2pix_rs, m)?)?;

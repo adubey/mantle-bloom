@@ -1,0 +1,33 @@
+{
+  "candidate": "strong_topographic_beta",
+  "source_candidate": "strong-topographic-evidence.json",
+  "code_commit": "57d6b958f20b90b0b77cc573c5df975ba3ef7d5e",
+  "parameter_sha256": "50285c21db877e015b7c578b251647b262c306f2d89c33b5e1c2f47ec1253f65",
+  "density": [
+    1,
+    4
+  ],
+  "seed_protocol": "20 unique uniform draws from 1 to 2^31\u22121 excluding registered tuning seeds, generated after the parameter file was written. Retain every draw.",
+  "seeds": [
+    56829169,
+    1873573782,
+    446766310,
+    480411407,
+    308721696,
+    222313171,
+    454789835,
+    1154095371,
+    932086567,
+    2079579731,
+    119905188,
+    1223733276,
+    1552487416,
+    612738670,
+    1666787721,
+    146696251,
+    1470943448,
+    80957953,
+    606147683,
+    281418712
+  ]
+}

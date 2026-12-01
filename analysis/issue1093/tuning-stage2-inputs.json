@@ -1,0 +1,9 @@
+{
+  "baseline": {},
+  "face_convergence": {"face_convergence": true},
+  "synoptic_w1": {"face_convergence": true, "thermal_mode": "ring"},
+  "h2": {"face_convergence": true, "thermal_mode": "ring", "inland_water": 1, "vegetation": 1},
+  "cold": {"face_convergence": true, "thermal_mode": "ring", "inland_water": 1, "vegetation": 1, "cold_beta_per_c": 0.03},
+  "long_transport": {"face_convergence": true, "thermal_mode": "ring", "inland_water": 1, "vegetation": 1, "cold_beta_per_c": 0.03, "tau_c_s": 2500, "tau_f_s": 2500, "beta0": 55, "h0_m": 1200, "ld_m": 25000, "c_adv": 1.3, "ce": 0.001, "hmix_m": 2500},
+  "long_transport_weak_convergence": {"face_convergence": true, "thermal_mode": "ring", "inland_water": 1, "vegetation": 1, "cold_beta_per_c": 0.03, "tau_c_s": 2500, "tau_f_s": 2500, "beta0": 55, "h0_m": 1200, "ld_m": 25000, "c_adv": 1.3, "ce": 0.001, "hmix_m": 2500, "gamma_conv": 0.15, "gamma_sst": 0.35}
+}

@@ -1,0 +1,39 @@
+{
+  "phase": "heldout",
+  "cohort": "g3b",
+  "candidate": "strong_topographic_beta_single_layer with gamma_sst = 2.5",
+  "parameter_file": "g3b-params.json",
+  "parameter_sha256": "004a455829580b284d2601343f092262edf796d4b2a132fc262697bf216708e5",
+  "parameter_change_from_previous_heldout": {
+    "gamma_sst": [
+      0.25,
+      2.5
+    ]
+  },
+  "scorecard_file": "../../rfc/0022-annual-climate-wind-and-lfpm.md",
+  "scorecard_sha256": "d7f301d32b34545267c0ad7e5fbbcbb480a542c640862a638f6703de829b7030",
+  "cohort_scorer": "../../bin/debug/rfc0022_g3_cohort_score.py",
+  "cohort_scorer_sha256": "cd7851a5b392b5e9d92bb868d5084537b736368ecdea77b65a480e68821fc9ce",
+  "harness": "../../bin/debug/rfc0022_g3_worlds.py",
+  "harness_sha256": "0f640dadfab55124734a0e29a6117d8ec4582e7669402c2bedf629b3d9d06d97",
+  "freeze_commit": "b4784a4b33aea9bda458638a142d6e7705dca254",
+  "seed_protocol": "Five unique integers drawn with Python secrets from 1 through 2^31-1 after this manifest's freeze commit, rejected if they appear anywhere in analysis/, rfc/ or bin/debug/ (covers the registered tuning seeds, the eval20 cohort and the exposed held-out cohort). If a wet-land rain-shadow band lacks support (30 transects across 3 worlds) at either density, draw one more seed at a time under the same rule. Retain all draws; no tuning on these seeds.",
+  "world_generation": {
+    "node_density": 1.0,
+    "climate_density": 1.0,
+    "fluid_density": 0.5,
+    "tectonic_steps": 0
+  },
+  "climate_densities": [
+    1,
+    4
+  ],
+  "scoring": "bin/debug/rfc0022_g3_cohort_score.py over all cohort runs; runtime is reported, and is not gated on this host (owner decision: this machine is slower than the reference host; paired same-host timing shows gamma_sst adds no cost)",
+  "seeds": [
+    1507826597,
+    1143232884,
+    1966914777,
+    2030510787,
+    544583729
+  ]
+}

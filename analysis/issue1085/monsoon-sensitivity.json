@@ -1,0 +1,22 @@
+{
+  "70": {
+    "winter_u": -2.044283536224807,
+    "summer_u": 0.24447135993655889,
+    "fraction_both": 0.132486388384755,
+    "ocean_band_min": 4.370021161977099,
+    "ocean_band_max": 11.223033123519746,
+    "ocean_bands_outside": 0,
+    "land_mean": 4.69803926572911,
+    "thermal_max_pa": 1385.8331181452813
+  },
+  "100": {
+    "winter_u": -2.6955624447598003,
+    "summer_u": 0.9592050038586896,
+    "fraction_both": 0.2425892316999395,
+    "ocean_band_min": 4.077237370458449,
+    "ocean_band_max": 11.90589027638388,
+    "ocean_bands_outside": 0,
+    "land_mean": 4.969812611807518,
+    "thermal_max_pa": 1979.7615973504144
+  }
+}

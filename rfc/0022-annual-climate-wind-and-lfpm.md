@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -368,12 +368,49 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 4. **G3 — MVP Rainfall Map Fidelity & Fresh Held-Out G3b Evaluation:**
    - Keep all previously exposed RFC 0019 worlds (`seed910211954`, `seed507012855`, `seed762517225`, and `#771` windows A, D, E, cold) strictly in the **tuning** set.
    - Tune the non-literature calibration knobs ($\tau_c, \tau_f, \beta_0, H_0, \beta_{\min}, L_d, D_{\text{bg}}, H_{\text{mix}}, \gamma_{\text{conv}}, \gamma_{\text{sst}}, \epsilon_{\text{biome}}$) on tuning worlds (activating **P2** $\beta_{\text{lat}}$ only if **P1** leaves band contrast below target), then **freeze** the candidate and evaluate on **at least five fresh, unexposed held-out seeds** at climate densities 1 and 4:
-     1. **Rain shadows:** Windward slope wetter than leeward slope on $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$ (MVP fallback floor if further wind/topography refinement is deferred post-MVP: $\ge 65\%$ and $> +100\text{ mm/yr}$).
+     1. **Rain shadows (stratified scorecard):** Keep the existing crest/wind eligibility and sample precipitation at 225, 450 and 675 km on each side. Partition every eligible transect into (a) **land on both sides** (all six slope samples land) with wet windward samples (mean $\ge 1000\text{ mm/yr}$ in the ridge run), (b) land on both sides with dry windward samples (mean $< 1000\text{ mm/yr}$), or (c) **other** (at least one slope sample is ocean). Split each partition at mean sampled land elevation $> 2000\text{ m}$ vs $\le 2000\text{ m}$; exclude ocean bathymetry from this mean. The binding rain-shadow score applies to the two wet-windward, land-on-both-sides elevation bands: in each supported band, at least $75\%$ of transects must have positive ridge-run windward-minus-leeward contrast, median raw contrast must exceed $+150\text{ mm/yr}$, and median *terrain-added* contrast (ridge contrast minus matched capped-terrain control contrast, with winds and moisture-source settings held fixed) must exceed $+150\text{ mm/yr}$. The MVP fallback is $\ge 65\%$ and both medians $> +100\text{ mm/yr}$. Compute each world's wet fraction and median contrasts first, then use the equal-world mean wet fraction and median of world medians for the band gate; also report pooled transect values for comparison. Report the dry-land and ocean-sampled bands as diagnostics, not failures: dry windward transects lack enough incoming rain to establish a shadow, while ocean samples can mix mountain response with ocean evaporation. A band is supported when it has at least 30 eligible transects across at least three held-out worlds; extend the held-out cohort until **both** wet-land elevation bands are supported. A world with no qualifying terrain for a band is N/A for that band, not a failure; if the cohort still cannot support a band, the rain-shadow gate is not evaluable and cannot be counted as passed.
      2. **Latitudinal rain bands & ocean currents:** Equatorial-to-subtropical open-ocean rainfall ratio $\ge 1.8$, plus measurable warm-western-current vs cold-eastern-current coastal/ocean precipitation asymmetry in matching subtropical/mid-latitude bands.
      3. **Dry continental interiors:** Mean precipitation $> 1500\text{ km}$ from coast $\le 0.45\times$ near-coast ($< 500\text{ km}$) mean precipitation (MVP fallback floor: $\le 0.55\times$).
-     4. **Polar/cold-land precipitation & dynamic range:** High-latitude landmasses ($|\phi| \ge 60^\circ$) remain dry ($20\text{--}250\text{ mm/yr}$ mean, targeting $20\text{--}80\text{ mm/yr}$ polar snowfall) and global rainfall spans arid deserts ($< 100\text{ mm/yr}$) to wet ITCZ/orographic peaks ($2500\text{--}6000+\text{ mm/yr}$).
+     4. **Polar/cold-land precipitation & dynamic range:** High-latitude landmasses ($|\phi| \ge 60^\circ$) remain dry: at each density, the equal-world cohort mean of the per-world polar-land mean precipitation is $20\text{--}250\text{ mm/yr}$ (targeting $20\text{--}80\text{ mm/yr}$ polar snowfall). Report each world's polar-land mean; a world outside the range is a diagnostic, not a gate failure, and a world with no polar land is N/A. Global rainfall spans arid deserts ($< 100\text{ mm/yr}$) to wet ITCZ/orographic peaks ($2500\text{--}6000+\text{ mm/yr}$).
      5. **Ledger closure & runtime:** Atmospheric water closure $< 10^{-10}$ ($< 10^{-8}$ under S3) and density-4 total `compute_climate` runtime strictly $< 0.29765\text{ s}$.
    - Also render visual annual precipitation maps (`0–6000+ mm/yr`) on held-out seeds (plus an optional Earth-geography sanity check) and report global residence time $\tau_p$, ocean evaporation/precipitation shares, and Köppen biome shares.
+
+   **G3 calibration and held-out result (2026-11-30).** Matched ridge and flat fixtures confirm
+   stronger windward-to-lee contrast with the prescribed ridge at both densities.
+   On the three registered generation snapshots, a synoptic pressure correction
+   and bounded freshwater evaporation reduce ocean peaks and restore nonzero
+   inland rainfall. Smoothed P1 clears the rain-band ratio across those snapshots,
+   but the initial all-transect rain-shadow aggregate fails its fallback on
+   the tuning ensemble. A later 20-world diagnostic regrouping found that this
+   aggregate combines unforced dry windward transects and ocean-sampled slopes
+   with the rain-shadow population: among land-on-both-sides transects with wet
+   windward rain, the median terrain-added contrast was +388 to +899 mm/yr and
+   96.0–98.5% were windward-wetter across the two elevation bands and densities.
+   Dry-windward and ocean-sampled groups show little or mixed terrain response.
+   This changes the rain-shadow measurement definition, not the model
+   parameters, and does not establish a G3 pass: the diagnostic classifies
+   wetness on the ridge run and uses tuning worlds. Coastal current contrast
+   also changes sign. The subsequent revised-scorecard evaluation froze the
+   steeper terrain-beta candidate and used six fresh worlds at densities 1 and 4.
+   Both wet-windward land elevation bands clear the primary rain-shadow gate at
+   each density; all six worlds clear the open-ocean rain-band ratio and inland
+   ratio. The matched warm-western-minus-cold-eastern coastal rain contrast is
+   negative on average at both densities (-359 and -124 mm/yr), and one world
+   falls below the polar-land lower bound at both densities. Water closure and
+   transfers pass; the worst density-4 full-snapshot timing is 280.97 ms. G3
+   therefore remains open. These six seeds are now exposed and cannot be reused
+   as held-out data. See the [G3 held-out report](../analysis/issue1093/g3-heldout-report.md)
+   for per-world results, controls, timing and reproduction commands.
+
+   **G3b held-out result (2026-11-30).** The same candidate with γ_sst raised
+   from 0.25 to 2.5 on tuning worlds was frozen with the polar cohort revision
+   and scored on five fresh worlds. Density 4 passes every G3 item. Density 1
+   passes every item except the coastal current contrast (equal-world mean
+   −127.9 mm/yr, 3 of 5 worlds positive), driven by sparse high-latitude band
+   matches at the coarse grid. Runtime was not gated on the slower evaluation
+   host. The project owner accepted this result as the G3 pass for the MVP
+   (see the revision note); these five seeds are now exposed. See the
+   [G3b held-out report](../analysis/issue1093/g3b-heldout-report.md).
 
 5. **G4 — Coupled Stepped-Simulation & Save Compatibility Check:**
    - Run 50 Myr coupled simulations on two fresh seeds at **two step sizes (`0.5 Myr` and `2.0 Myr`)** comparing erosion rates, lake volumes/fill-spill behavior, RFC 0015 glacier accumulation/ablation, RFC 0016 land-water balance (under **H1** or documented **H2** MVP fallback), and biome diversity against `origin/main` controls. Verify old `.mbworld` and v5 `.npz` saves load and step cleanly.
@@ -508,25 +545,117 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 
 - [x] **G0 passed:** Surface evaporation/transpiration ownership audited across `climate.py`, `hydrology.py`, `lakes.py`, and RFC 0016 with the single-owner Phase 3 seam recorded; `origin/main` static diagnostic and saved-CFD climate times recorded at densities 1 and 4 (`0.19843 s` mean diagnostic baseline; `0.29765 s` density-4 $1.5\times$ ceiling). Existing humidity proxies remain unbalanced until Phase 3 integration.
 - [x] **G1 passed (MVP Wind Readiness):** Active Rust wind tier (W1, or fallback W2/W3 if promoted) passes tropical easterlies, mid-latitude westerlies, smooth $\phi=0$ ITCZ convergence, ocean $U_{\text{eff}}$ in $4\text{--}12\text{ m/s}$, $z_0$ lowland land speeds in $2.5\text{--}5.5\text{ m/s}$, Froude blocking, drag residual $< 10^{-12}$, and 4-season HEALPix `nside=128` wind-solve runtime $< 0.04\text{ s}$; non-blocking `#1078` ERA5 scorecard recorded.
-- [ ] **G2 passed (Rust LFPM Verification & Runtime):** `backend/rust/src/lfpm.rs` demonstrates global conservation residual $< 10^{-12}$ ($< 10^{-8}$ under S3), strict nonnegativity ($W_v, W_c \ge 0$), windward enhancement, lee drying and plateau aridification against matched flat controls, a documented comparison with the four-season rainfall maps, density-1 vs density-4 global rainfall convergence within $5\%$ (and land/ocean share within 3 percentage points), and density-4 (HEALPix `nside=128`) total input preparation + wind + face flux + ocean-current + LFPM + interface-remapping runtime strictly $< 0.29765\text{ s}$, including conservative prolongation (combined S2a + S2b MVP, with S3 if needed). Exact parabolic wake healing is a follow-up.
-- [ ] **G3 passed (on $\ge 5$ fresh unexposed held-out worlds at densities 1 and 4):**
-  - [ ] Windward slope wetter than leeward slope in $\ge 75\%$ of eligible mountain transects (rise $> 1000\text{ m}$), with median windward-minus-leeward contrast $> +150\text{ mm/yr}$ (MVP fallback floor: $\ge 65\%$ and $> +100\text{ mm/yr}$).
-  - [ ] Equatorial-to-subtropical open-ocean rainfall ratio $\ge 1.8$, plus measurable warm-western-current vs cold-eastern-current coastal/ocean precipitation contrast.
-  - [ ] Deep continental interior ($> 1500\text{ km}$ from coast) mean precipitation $\le 0.45\times$ near-coast ($< 500\text{ km}$) mean precipitation (MVP fallback floor: $\le 0.55\times$).
-  - [ ] High-latitude landmasses ($|\phi| \ge 60^\circ$) stay dry ($20\text{--}250\text{ mm/yr}$ mean, targeting $20\text{--}80\text{ mm/yr}$ baseline snowfall), with global rainfall spanning $< 100\text{ mm/yr}$ deserts to $2500\text{--}6000+\text{ mm/yr}$ ITCZ/orographic peaks.
-  - [ ] Atmospheric water ledger closes to $< 10^{-10}$ ($< 10^{-8}$ under S3) relative residual; density-4 total `compute_climate` runtime remains strictly $< 0.29765\text{ s}$.
+- [x] **G2 passed (Rust LFPM Verification & Runtime):** `backend/rust/src/lfpm.rs` demonstrates global conservation residual $< 10^{-12}$ ($< 10^{-8}$ under S3), strict nonnegativity ($W_v, W_c \ge 0$), windward enhancement, lee drying and plateau aridification against matched flat controls, a documented comparison with the four-season rainfall maps, density-1 vs density-4 global rainfall convergence within $5\%$ (and land/ocean share within 3 percentage points), and density-4 (HEALPix `nside=128`) total input preparation + wind + face flux + ocean-current + LFPM + interface-remapping runtime strictly $< 0.29765\text{ s}$, including conservative prolongation (combined S2a + S2b MVP, with S3 if needed). Exact parabolic wake healing is a follow-up. **Owner-selected G2 criteria passed** in [issue #1088](https://github.com/adubey/mantle-bloom/issues/1088), using the accepted two-solstice path; details are in [`analysis/issue1088/README.md`](../analysis/issue1088/README.md#g2-result-for-the-selected-mvp).
+- [x] **G3 passed (on $\ge 5$ fresh unexposed held-out worlds at densities 1 and 4):** **Owner-accepted for the MVP** on the [G3b held-out cohort](../analysis/issue1093/g3b-heldout-report.md), with the density-1 current-contrast miss and the runtime basis recorded in the [revision note](#2026-11-30--owner-mvp-acceptance-of-g3).
+  - [x] **Rain-shadow scorecard:** In each supported wet-windward, land-on-both-sides elevation band ($> 2000\text{ m}$ and $\le 2000\text{ m}$ mean sampled land elevation), at least $75\%$ of eligible transects are windward-wetter, and both the median raw windward-minus-leeward contrast and median matched ridge-minus-capped-terrain contrast exceed $+150\text{ mm/yr}$ (MVP fallback: $\ge 65\%$ and both medians $> +100\text{ mm/yr}$). Report all six wet/dry/other-by-elevation categories, their per-world results, and the category sample support. Dry-windward and ocean-sampled categories are diagnostic only. Require at least 30 transects in a category across at least three held-out worlds; extend the cohort if needed. A world with no qualifying terrain for a category is N/A; if the cohort cannot support either wet-land elevation band, the rain-shadow gate is not evaluable and cannot be counted as passed.
+  - [x] Equatorial-to-subtropical open-ocean rainfall ratio $\ge 1.8$, plus measurable warm-western-current vs cold-eastern-current coastal/ocean precipitation contrast. *(Passes at density 4, +397.4 mm/yr; density 1 is −127.9 mm/yr and accepted as an MVP exception.)*
+  - [x] Deep continental interior ($> 1500\text{ km}$ from coast) mean precipitation $\le 0.45\times$ near-coast ($< 500\text{ km}$) mean precipitation (MVP fallback floor: $\le 0.55\times$).
+  - [x] High-latitude landmasses ($|\phi| \ge 60^\circ$) stay dry (equal-world cohort mean of per-world polar-land means $20\text{--}250\text{ mm/yr}$ at each density; per-world values reported as diagnostics; targeting $20\text{--}80\text{ mm/yr}$ baseline snowfall), with global rainfall spanning $< 100\text{ mm/yr}$ deserts to $2500\text{--}6000+\text{ mm/yr}$ ITCZ/orographic peaks.
+  - [x] Atmospheric water ledger closes to $< 10^{-10}$ ($< 10^{-8}$ under S3) relative residual; density-4 total `compute_climate` runtime remains strictly $< 0.29765\text{ s}$. *(Ledger max 2.58e−14. Runtime accepted on the reference-host pass of the previous candidate, 280.97 ms, plus same-host paired timing showing γ_sst adds no cost.)*
 - [ ] **G4 passed:** Coupled 50 Myr replays on two fresh seeds at both `0.5 Myr` and `2.0 Myr` step sizes confirm timestep consistency and plausible erosion, lake levels, RFC 0015 glacier accumulation, RFC 0016 land-water balance (under H1 or documented H2), and Köppen biome diversity; old `.mbworld` and v5 `.npz` saves load and step cleanly.
 - [ ] All pre-push checks (`cargo test --locked`, `./bin/affected_test.sh --base origin/main`, `ruff check`, `./bin/quality_check.sh`, frontend lint/build/tests) and documentation updates (`docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, `docs/architecture.md`) pass across implementation PRs.
 
 ## Falsification criteria
 
 - **Wind circulation falsified (G1):** If none of the Rust wind tiers (**W1 → W2 → W3**) can deliver physically directed trades/westerlies, overland $z_0$ slowing, seasonal ITCZ shifts, and Froude blocking within `< 0.04 s` at density 4, halt and replace the diagnostic wind architecture before G2. *(W1 failing ERA5 ±25% matching alone triggers fallback to W2 or post-MVP extension, not falsification.)*
-- **LFPM rain-shadow / interior / band premise falsified (G2/G3):** If the 2D spherical LFPM—under literature-bounded $(\tau_c, \tau_f, L_d)$, calibrated $(\beta_0, H_0, H_{\text{mix}})$, ocean-current SST coupling, and **P1/P2** modulation—cannot even achieve the MVP fallback floors ($\ge 65\%$ windward-wetter transects with $> +100\text{ mm/yr}$ contrast, interior $\le 0.55\times$ coast, equatorial/subtropical ratio $\ge 1.8$, and ocean-current coastal contrast), the hypothesis that a single-layer steady 2D LFPM suffices is falsified; revise to vertically stratified moisture or withdraw.
+- **LFPM rain-shadow / interior / band premise falsified (G2/G3):** If the 2D spherical LFPM—under literature-bounded $(\tau_c, \tau_f, L_d)$, calibrated $(\beta_0, H_0, H_{\text{mix}})$, ocean-current SST coupling, and **P1/P2** modulation—cannot achieve the MVP fallback in the supported wet-windward, land-on-both-sides bands ($\ge 65\%$ windward-wetter, with raw and matched terrain-added median contrasts each $> +100\text{ mm/yr}$), interior $\le 0.55\times$ coast, equatorial/subtropical ratio $\ge 1.8$, and ocean-current coastal contrast, the hypothesis that a single-layer steady 2D LFPM suffices is falsified; revise to vertically stratified moisture or withdraw. Dry-windward and ocean-sampled transects alone cannot falsify the rain-shadow premise.
 - **Mass-conservation or positivity falsified (G2):** If the Rust spherical finite-volume discretization (including S2a prolongation and S3 relaxation) cannot maintain $W_v, W_c \ge 0$ and close $\sum A_i E_{\text{surf},i} = \sum A_i P_{\text{eff},i}$ to $< 10^{-8}$ across arbitrary synthetic worlds (including calm cells and polar caps), halt implementation and revise the numerical stencil before touching production code.
 - **Performance budget falsified (G2/G3):** If the combined two-solstice coarse path exceeds `0.29765 s`, finish the accuracy measurements and profile the complete pipeline before sign-off. Revise the implementation if the tested path cannot reach the target.
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-11-30 — Owner MVP acceptance of G3
+
+The project owner accepted the [G3b held-out result](../analysis/issue1093/g3b-heldout-report.md)
+as the G3 pass for the MVP in the #1093 session. Five fresh worlds pass every
+G3 item at density 4. At density 1 they pass every item except the coastal
+current contrast, whose equal-world mean is −127.9 mm/yr (3 of 5 worlds
+positive). That miss comes mainly from one world, which matches only two
+high-latitude coast bands at the coarse grid (one of them −2,435 mm/yr). On the
+same cohort, a post-hoc check of the 20–40° bands alone is positive at both
+densities (+42.4 and +356.2 mm/yr); this is diagnostic, not acceptance evidence.
+
+| G3 item | Impact |
+|---|---|
+| Warm-western vs cold-eastern current contrast | **Accepted for the MVP with an exception.** Old: a positive contrast at densities 1 and 4. Accepted: a positive contrast at density 4; the density-1 miss is recorded and carried to follow-up. Reason: the miss reflects sparse high-latitude band matching at the coarse grid. Earth does not show this pairing poleward of about 45°. |
+| Density-4 runtime | **Accepted without a re-measure.** The G3b cohort ran on a slower host (6 cores), where legacy `compute_climate` is about 1.6× slower. The previous candidate passed on the reference host at 280.97 ms worst case. Paired same-host timing shows γ_sst 2.5 adds no measurable cost (437 vs 428 ms median). |
+| Other G3 items | **Pass as written** at both densities, including the polar cohort revision below. |
+| Tuned value | γ_sst = 2.5 (starting value 0.25), chosen on registered tuning seeds only. |
+
+Follow-up work, not blocking G4:
+
+- Restrict the current-contrast check to the subtropical bands, or fix sparse matching at density 1, and confirm it on a fresh cohort.
+- Land more than a few hundred kilometres from the coast is nearly rainless on every world. The interior-ratio test has no lower bound, so it does not catch this.
+- Open-ocean rain shows blocky texture and straight seams along HEALPix face boundaries.
+- Re-measure density-4 runtime on the reference host when it is next available.
+
+### 2026-11-30 — G3 polar cohort criterion
+
+Owner-approved in the #1093 session before any new held-out seeds were drawn.
+The polar-land item was being scored world by world. On the 20-world tuning
+cohort, 3 of 20 worlds at density 1 and 4 of 20 at density 4 fell outside
+20–250 mm/yr, all above the range ([eval20 summary](../analysis/issue1093/eval20-summary.json)).
+In the exposed held-out cohort, one of six worlds fell below the range at both
+densities, while the cohort means were 129.7 and 118.4 mm/yr
+([held-out report](../analysis/issue1093/g3-heldout-report.md)). That world
+has a large polar landmass with normal near-coast rain, consistent with the
+model's known short continental moisture reach rather than a polar-specific
+defect. A per-world range check therefore fails a fresh cohort of five or six
+worlds most of the time, regardless of the calibration being tested.
+
+| G3 item | Impact |
+|---|---|
+| Polar land precipitation | **Revised.** Old: each world's polar-land mean must lie in 20–250 mm/yr. New: at each density, the equal-world cohort mean of per-world polar-land means must lie in 20–250 mm/yr; per-world values are reported as diagnostics; worlds without polar land are N/A. Reason: per-world scoring tests geography (how large and remote a polar continent is) more than the precipitation model, and fails most cohorts by chance. |
+| Other G3 criteria | **Unchanged.** The coastal current item keeps the equal-world mean scoring used in the previous held-out run. |
+| Held-out seeds | The six previously exposed seeds remain diagnostic only. The next G3 run needs a wholly new cohort drawn after the candidate, scorecard and cohort scorer are frozen. |
+
+### 2026-11-30 — G3 held-out result
+
+The frozen single-layer candidate was evaluated on six fresh generated worlds at
+climate densities 1 and 4. The revised wet-windward land score passed its primary
+threshold in both mean-elevation bands at both densities. Rain bands, dry interiors,
+water closure, transfers, dynamic range and density-4 full-snapshot runtime also met
+their thresholds. The cohort's equal-world warm-western-minus-cold-eastern coastal
+rain contrast was negative at both densities; one world was below the polar rainfall
+floor at both densities. G3 remains open, and the six seeds are exposed. Full results
+are in the [held-out report](../analysis/issue1093/g3-heldout-report.md), including
+the [per-world JSON](../analysis/issue1093/g3-heldout-results.json) and
+[timing samples](../analysis/issue1093/g3-heldout-full-snapshot-timing.json).
+
+| G3 item | Impact |
+|---|---|
+| Revised rain-shadow score | **Passes** the primary floor in both supported wet-land elevation bands at densities 1 and 4. This applies the revised category definition; it does not upgrade the aggregate all-transect score. |
+| Rain bands and continental interiors | **Pass** on all six held-out worlds at both densities. |
+| Warm-western/cold-eastern current contrast | **Fails** the expected positive direction on the cohort average at both densities. More than one new held-out cohort is required after any tuning. |
+| Polar land precipitation | Cohort means are within 20–250 mm/year, but one world falls below 20 mm/year at both densities; retain this seed-level miss in the gate record. |
+| Water and runtime | **Pass.** Maximum water-ledger residual is 1.71e-14; worst density-4 full-snapshot sample is 280.97 ms against the strict 297.65 ms limit. |
+| G3 status / seed eligibility | G3 remains open. These six seeds are exposed and may be used for diagnosis only, not as held-out evidence in a later rerun. |
+
+### 2026-11-30 — G3 mountain-transect scorecard
+
+The prior G3 rain-shadow criterion applied one fraction and one raw median contrast
+to every eligible transect. The [20-world category diagnostic](../analysis/issue1093/mountain-categories.md)
+shows that this pools distinct measurement populations: transects with wet windward
+land and leeward land have a strong terrain-added response, while dry-windward cases
+have almost none and ocean-sampled transects mix mountain forcing with ocean moisture
+sources. For density 4, the two wet-windward land bands have median terrain-added
+contrasts of +899 and +388 mm/yr, with 98.5% windward-wetter in each; the density-1
+figures are +847 and +432 mm/yr, with 96.8% and 96.0% windward-wetter. This is tuning
+evidence from 20 worlds and does not count as held-out acceptance evidence. Because
+the wet label is based on ridge-run rainfall, use the matched terrain-added contrast
+alongside the raw contrast, and publish per-world outcomes to make the selection and
+world variation visible.
+
+| G3 rain-shadow item | Impact |
+|---|---|
+| Rain-shadow acceptance | **Revised.** Old: aggregate every eligible transect and require the windward-wetter fraction and raw median contrast to meet the primary/fallback floors. New: partition into land/wet, land/dry, and ocean-sampled groups, each split by mean sampled land elevation at 2,000 m; apply the primary/fallback rain-shadow floors only to supported wet-windward land bands and require both raw and matched terrain-added median contrasts. Dry and ocean-sampled categories are diagnostic, not failures. Reason: the aggregate combined forced and unforced precipitation regimes and ocean moisture inputs. |
+| Held-out evaluation | **Unchanged, with added reporting.** At least five fresh worlds at densities 1 and 4 remain required. Report category counts and per-world scores; extend the cohort where a rain-shadow category lacks support. |
+| Other G3 criteria | **Unchanged.** Rain bands/currents, continental interiors, polar precipitation, dynamic range, closure and runtime thresholds remain as written. |
+
+At the time of this scorecard revision, the held-out seeds remained unexposed and the
+diagnostic used the existing 20-world tuning cohort only. The later held-out outcome is
+recorded above.
 
 ### 2026-11-30 — Coarse two-solstice MVP
 
