@@ -439,4 +439,4 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python bin/debug/rfc0
 
 ## G3b held-out evaluation
 
-**G3 remains open.** With γ_sst = 2.5 and the polar cohort revision, five fresh worlds pass every G3 item at density 4. At density 1 they pass every item except the coastal current contrast (equal-world mean −127.9 mm/yr). See the [G3b report](g3b-heldout-report.md), [manifest](g3b-heldout-manifest.json), [per-world results](g3b-heldout-results.json) and [cohort score](g3b-cohort-score.json).
+**G3 accepted for the MVP by the project owner** (density-1 current-contrast miss recorded as an exception). With γ_sst = 2.5 and the polar cohort revision, five fresh worlds pass every G3 item at density 4. At density 1 they pass every item except the coastal current contrast (equal-world mean −127.9 mm/yr). See the [G3b report](g3b-heldout-report.md), [manifest](g3b-heldout-manifest.json), [per-world results](g3b-heldout-results.json) and [cohort score](g3b-cohort-score.json).

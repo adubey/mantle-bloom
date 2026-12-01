@@ -1,6 +1,6 @@
 # RFC 0022 G3b held-out evaluation
 
-**Result: G3 does not pass.** Density 4 passes every G3 item. Density 1 passes every item except the warm-western minus cold-eastern coastal rain contrast, whose equal-world mean is −127.9 mm/yr (3 of 5 worlds positive). Runtime was not gated on this host (see below).
+**Result: G3 accepted for the MVP by the project owner** ([RFC revision note](../../rfc/0022-annual-climate-wind-and-lfpm.md#2026-11-30--owner-mvp-acceptance-of-g3)). Under the written criteria it misses one item: density 4 passes every G3 item. Density 1 passes every item except the warm-western minus cold-eastern coastal rain contrast, whose equal-world mean is −127.9 mm/yr (3 of 5 worlds positive). Runtime was not gated on this host (see below).
 
 ## Frozen evaluation
 
