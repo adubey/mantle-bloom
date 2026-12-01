@@ -251,6 +251,13 @@ def below_sea_components(below: np.ndarray, neighbor_idx: np.ndarray, rust_graph
     return _rust.below_sea_components(_bool(below), neighbor_idx=_i64(neighbor_idx))
 
 
+def seeded_connected_mask(
+    neighbor_idx: np.ndarray, below: np.ndarray, seed_below: np.ndarray
+) -> np.ndarray:
+    """Seeded below-sea-level connectivity mask via Rust union-find (#1043)."""
+    return _rust.seeded_connected_mask(_i64(neighbor_idx), _bool(below), _bool(seed_below))
+
+
 def connected_ocean_mask(
     elevation: np.ndarray,
     sea_level_m: float,

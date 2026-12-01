@@ -18,7 +18,6 @@ from dataclasses import dataclass
 import astropy.units as u
 import numpy as np
 from astropy_healpix import HEALPix
-from numba import njit, prange
 import os
 
 try:
@@ -32,12 +31,6 @@ from .elevation_lines import PLANET_RADIUS_KM
 
 PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 
-# Numba settings for this module's kernels -- cache=True persists compiled machine code to
-# disk so only the first call per process pays compilation cost.
-_NUMBA_JIT_KWARGS = {"cache": True, "parallel": True, "fastmath": True}
-
-
-@njit(cache=True, fastmath=True)
 def ang2pix_nest_scalar(nside: int, order: int, lon_rad: float, lat_rad: float) -> int:
     """Standard z/phi HEALPix nested-scheme pixel lookup (Gorski et al. 2005's own
     `ang2pix_nest`) for one point -- a hand-rolled reimplementation of what
@@ -105,11 +98,10 @@ def ang2pix_nest_scalar(nside: int, order: int, lon_rad: float, lat_rad: float) 
     return ipf + face_num * nside * nside
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _ang2pix_nested_kernel(nside: int, order: int, lon_rad: np.ndarray, lat_rad: np.ndarray) -> np.ndarray:
     n = lon_rad.shape[0]
     out = np.empty(n, dtype=np.int64)
-    for idx in prange(n):
+    for idx in range(n):
         out[idx] = ang2pix_nest_scalar(nside, order, lon_rad[idx], lat_rad[idx])
     return out
 

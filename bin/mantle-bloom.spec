@@ -4,10 +4,9 @@
 #   cd frontend && npm ci && npm run build && cd ..
 #   pyinstaller bin/mantle-bloom.spec --noconfirm
 #
-# Output: dist/mantle-bloom/ (a folder build -- onedir, not onefile: numba/llvmlite and the
-# ffmpeg libs PyAV carries make onefile slow to start and awkward to sign). On macOS you also
-# get dist/mantle-bloom.app. Build on the OS you're targeting -- PyInstaller does not
-# cross-compile.
+# Output: dist/mantle-bloom/ (a folder build -- onedir, not onefile: the ffmpeg libs PyAV carries
+# make onefile slow to start and awkward to sign). On macOS you also get dist/mantle-bloom.app.
+# Build on the OS you're targeting -- PyInstaller does not cross-compile.
 import sys
 from pathlib import Path
 
@@ -28,13 +27,13 @@ datas = [
     (str(BACKEND / "app" / "data"), "app/data"),
 ]
 
-# numba compiles at runtime and needs llvmlite's shared lib; PyAV carries its own ffmpeg.
-binaries = collect_dynamic_libs("llvmlite") + collect_dynamic_libs("av")
+# PyAV carries its own ffmpeg.
+binaries = collect_dynamic_libs("av")
 
 hiddenimports = (
     collect_submodules("uvicorn")
     + collect_submodules("app")
-    + ["numba", "llvmlite", "scipy._lib.array_api_compat", "astropy_healpix", "mantle_bloom_rust"]
+    + ["scipy._lib.array_api_compat", "astropy_healpix", "mantle_bloom_rust"]
 )
 
 a = Analysis(

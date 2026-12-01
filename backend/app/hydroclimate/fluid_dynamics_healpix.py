@@ -33,7 +33,6 @@ from __future__ import annotations
 import os
 
 import numpy as np
-from numba import njit, prange
 
 from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, ang2pix_nest_scalar
 
@@ -43,10 +42,6 @@ try:
     import mantle_bloom_rust as _rust_cfd
 except ImportError:
     _rust_cfd = None
-
-# cache=True persists compiled kernels to disk so only the first call per process compiles;
-# parallel=True splits each kernel's pixel loop across cores.
-_NUMBA_JIT_KWARGS = {"cache": True, "parallel": True, "fastmath": True}
 
 # fluid_dynamics.cfl_substeps' own 0.4 safety factor was tuned against v1's fixed 5-point
 # row/col stencil; this module's least-squares gradient (and the Laplacian composed from it)
@@ -96,7 +91,6 @@ def min_spacing_m(grid: HealpixGrid) -> float:
     return float(grid.neighbour_distance_m[grid.neighbour_valid].min()) / CFL_STENCIL_SAFETY_DIVISOR
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _gradient_kernel(
     field: np.ndarray,
     neighbours: np.ndarray,
@@ -109,7 +103,7 @@ def _gradient_kernel(
     n_neighbours = neighbours.shape[1]
     gx = np.empty(npix, dtype=np.float64)
     gy = np.empty(npix, dtype=np.float64)
-    for i in prange(npix):
+    for i in range(npix):
         fi = field[i]
         atb_x = 0.0
         atb_y = 0.0
@@ -143,7 +137,6 @@ def gradient(field: np.ndarray, grid: HealpixGrid) -> tuple[np.ndarray, np.ndarr
     return _gradient_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _laplacian_kernel(
     field: np.ndarray,
     neighbours: np.ndarray,
@@ -158,7 +151,7 @@ def _laplacian_kernel(
     gx, gy = _gradient_kernel(field, neighbours, neighbour_valid, neighbour_dx_m, neighbour_dy_m, gradient_inv)
 
     out = np.empty(npix, dtype=np.float64)
-    for i in prange(npix):
+    for i in range(npix):
         gxi = gx[i]
         gyi = gy[i]
         atbx_gx = 0.0
@@ -200,7 +193,6 @@ def laplacian(field: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     return _laplacian_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _divergence_kernel(
     u: np.ndarray,
     v: np.ndarray,
@@ -213,7 +205,7 @@ def _divergence_kernel(
     npix = u.shape[0]
     n_neighbours = neighbours.shape[1]
     out = np.empty(npix, dtype=np.float64)
-    for i in prange(npix):
+    for i in range(npix):
         ui = u[i]
         vi = v[i]
         atbx_u = 0.0
@@ -249,12 +241,11 @@ def divergence(u: np.ndarray, v: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     return _divergence_kernel(u, v, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _grid_noise_filter_kernel(field: np.ndarray, neighbours: np.ndarray, neighbour_valid: np.ndarray, weight: float) -> np.ndarray:
     npix = field.shape[0]
     n_neighbours = neighbours.shape[1]
     out = np.empty_like(field)
-    for i in prange(npix):
+    for i in range(npix):
         total = 0.0
         count = 0
         for k in range(n_neighbours):
@@ -280,7 +271,6 @@ def grid_noise_filter(field: np.ndarray, grid: HealpixGrid, weight: float = 0.05
     return _grid_noise_filter_kernel(field, grid.neighbours, grid.neighbour_valid, weight)
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _semi_lagrangian_advect_kernel(
     field: np.ndarray,
     u: np.ndarray,
@@ -295,7 +285,7 @@ def _semi_lagrangian_advect_kernel(
 ) -> np.ndarray:
     npix = field.shape[0]
     out = np.empty_like(field)
-    for i in prange(npix):
+    for i in range(npix):
         ox = -u[i] * dt_s
         oy = -v[i] * dt_s
         sx = world_xyz[i, 0] + (ox * east[i, 0] + oy * north[i, 0]) / radius_m

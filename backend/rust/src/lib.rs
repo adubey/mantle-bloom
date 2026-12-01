@@ -56,6 +56,7 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(eustasy::seeded_flood_levels, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::solve_sea_level_connected, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::below_sea_components, m)?)?;
+    m.add_function(wrap_pyfunction!(eustasy::seeded_connected_mask, m)?)?;
     m.add_function(wrap_pyfunction!(eustasy::connected_ocean_mask, m)?)?;
     m.add_function(wrap_pyfunction!(climate::humidity_zonal_sweep_rs, m)?)?;
     m.add_function(wrap_pyfunction!(climate::smooth_along_coast_rs, m)?)?;

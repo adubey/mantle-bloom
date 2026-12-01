@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import numba
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -78,7 +77,6 @@ def monthly_forcing(lat_deg, temperature_c, amplitude_c, rain_mm, tilt_deg, sola
     return monthly_rain, demand
 
 
-@numba.njit(cache=True)
 def month_update(store, rain, demand, capacity, critical):
     """One month of `dS/dt = rain - demand * min(1, S/critical)`, capped at `capacity`, in closed
     form: G1a step 5. Returns (store, et, excess)."""
@@ -121,7 +119,6 @@ def month_update(store, rain, demand, capacity, critical):
     return store, et, excess
 
 
-@numba.njit(cache=True)
 def year_update(store, rain, demand, capacity, critical):
     et_year, excess_year = 0.0, 0.0
     for month in range(rain.shape[0]):
@@ -131,7 +128,6 @@ def year_update(store, rain, demand, capacity, critical):
     return store, et_year, excess_year
 
 
-@numba.njit(cache=True)
 def interval_update(store, rain, demand, capacity, critical, years, tolerance, max_spin):
     """`years` of the bucket from `store`, per node: G1a step 8. Returns the closing store and the
     interval's ET and excess, in mm, and the most years any node took to repeat."""

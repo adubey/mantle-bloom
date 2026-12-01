@@ -39,7 +39,6 @@ from collections import deque
 from dataclasses import dataclass, field
 
 import numpy as np
-from numba import njit
 from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.csgraph import connected_components, dijkstra
 
@@ -391,7 +390,6 @@ def symmetric_graph(points: np.ndarray, neighbor_idx: np.ndarray) -> csr_matrix:
     return graph.tocsr()
 
 
-@njit(cache=True)
 def _restrict_kernel(indptr, indices, data, keep):
     """CSR arrays of the edges whose two ends are both in `keep`, in their stored order."""
     n = indptr.shape[0] - 1
@@ -433,7 +431,6 @@ def _restrict(graph: csr_matrix, keep: np.ndarray) -> csr_matrix:
     return csr_matrix((data, indices, indptr), shape=graph.shape)
 
 
-@njit(cache=True)
 def _upwind(s_up: float, b_up: float, b_i: float, c_i: float, step_m: float) -> float:
     """Surface at node i from an accepted upwind point at distance `step_m`. Nye's relation
     with the edge's mean thickness, ((H_i + H_up) / 2) * (s_i - s_up) = c * step, which is
@@ -448,7 +445,6 @@ def _upwind(s_up: float, b_up: float, b_i: float, c_i: float, step_m: float) -> 
     return max(s, b_i)
 
 
-@njit(cache=True)
 def _margin_point(i, e, j, phi, nbr_phi, nbr_bed, nbr_cap, nbr_ocean, ocean, bed, sea_level, d):
     """Where frontier edge e (active i, inactive j) puts the margin: fraction t of the edge
     from i, found by interpolating phi linearly to `d`, so the margin moves continuously with
@@ -469,7 +465,6 @@ def _margin_point(i, e, j, phi, nbr_phi, nbr_bed, nbr_cap, nbr_ocean, ocean, bed
     return t, b_m, (_FLOTATION_RATIO * max(0.0, sea_level - b_m) if wet else 0.0)
 
 
-@njit(cache=True)
 def _segment_mean(h0, h1):
     """Mean thickness along a segment whose H^2 runs linearly from h0^2 to h1^2 -- exactly
     Nye's flat-bed profile, so margin cells hold the right volume at 60-180 km spacing."""
@@ -480,7 +475,6 @@ def _segment_mean(h0, h1):
     return (2.0 / 3.0) * (b * np.sqrt(b) - a * np.sqrt(a)) / (b - a)
 
 
-@njit(cache=True)
 def _plastic_sweep(
     indptr, nbr, length, nbr_phi, nbr_bed, nbr_cap, nbr_ocean, ocean, phi, bed, c, sea_level, d, active, max_thickness
 ):
@@ -574,7 +568,6 @@ def _plastic_sweep(
     return surface, depth, cover
 
 
-@njit(cache=True)
 def _balance_flux(order, indptr, indices, length, surface, is_ice, source):
     """Accumulate `source` down the ice surface with multiple-direction weights proportional
     to each lower neighbour's surface slope (Le Brocq et al. 2006: single-direction routing

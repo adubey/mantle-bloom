@@ -197,6 +197,17 @@ def test_flood_levels_reproduce_the_seeded_mask_at_every_level():
         assert np.array_equal(eustasy._seeded_flood_levels(elevations, neighbor_idx, seed, prebuilt), levels)
 
 
+def test_rust_seeded_connected_mask_matches_python_fallback(monkeypatch):
+    rng = np.random.default_rng(1043)
+    neighbor_idx = rng.integers(-1, 200, size=(200, 6))
+    elevations = rng.normal(0.0, 1000.0, 200)
+    seed = rng.random(200) < 0.25
+    rust_mask = eustasy._seeded_connected_mask(elevations, 0.0, neighbor_idx, seed)
+    monkeypatch.setattr(eustasy._glacier_rust, "RUST_AVAILABLE", False)
+    py_mask = eustasy._seeded_connected_mask(elevations, 0.0, neighbor_idx, seed)
+    assert np.array_equal(rust_mask, py_mask)
+
+
 def _pile_ice_everywhere(world, depth_m):
     for plate in world.plates:
         plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), depth_m))

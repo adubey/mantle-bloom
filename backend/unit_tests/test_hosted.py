@@ -219,7 +219,7 @@ def test_hosted_entry_point_does_not_import_simulation():
     import subprocess
 
     subprocess.run(
-        [sys.executable, "-c", "import sys, app.hosted; assert not {'app.main', 'numpy', 'scipy', 'numba'} & sys.modules.keys()"],
+        [sys.executable, "-c", "import sys, app.hosted; assert not {'app.main', 'numpy', 'scipy'} & sys.modules.keys()"],
         check=True,
     )
 

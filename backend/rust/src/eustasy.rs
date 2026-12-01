@@ -907,6 +907,75 @@ pub fn below_sea_components<'py>(
     Ok(PyArray1::from_vec(py, labels))
 }
 
+/// Union-find core of Python `eustasy._seeded_connected_mask`: unions every below-`h` node with
+/// its below-`h` neighbors, then marks a node `true` iff it is below `h` and its component's root
+/// is reachable from some `seed_below` node (#1043).
+pub fn seeded_connected_mask_core(
+    neighbor_idx: &[i64],
+    n: usize,
+    k: usize,
+    below: &[bool],
+    seed_below: &[bool],
+) -> Vec<bool> {
+    let mut parent: Vec<u32> = (0..n as u32).collect();
+    for i in 0..n {
+        if !below[i] {
+            continue;
+        }
+        let row = &neighbor_idx[i * k..(i + 1) * k];
+        for &nb in row {
+            if nb < 0 {
+                continue;
+            }
+            let nbu = nb as usize;
+            if nbu >= n || !below[nbu] {
+                continue;
+            }
+            let ri = uf_find(&mut parent, i as u32);
+            let rj = uf_find(&mut parent, nbu as u32);
+            if ri != rj {
+                parent[ri as usize] = rj;
+            }
+        }
+    }
+    let mut seed_roots = vec![false; n];
+    for i in 0..n {
+        if seed_below[i] {
+            let r = uf_find(&mut parent, i as u32) as usize;
+            seed_roots[r] = true;
+        }
+    }
+    let mut result = vec![false; n];
+    for i in 0..n {
+        if below[i] && seed_roots[uf_find(&mut parent, i as u32) as usize] {
+            result[i] = true;
+        }
+    }
+    result
+}
+
+#[pyfunction]
+pub fn seeded_connected_mask<'py>(
+    py: Python<'py>,
+    neighbor_idx: PyReadonlyArray2<'py, i64>,
+    below: PyReadonlyArray1<'py, bool>,
+    seed_below: PyReadonlyArray1<'py, bool>,
+) -> PyResult<Bound<'py, PyArray1<bool>>> {
+    let shape = neighbor_idx.shape();
+    let n = shape[0];
+    let k = shape[1];
+    let nb_slice = neighbor_idx.as_slice()?;
+    let below_slice = below.as_slice()?;
+    let seed_slice = seed_below.as_slice()?;
+    if below_slice.len() != n || seed_slice.len() != n {
+        return Err(pyo3::exceptions::PyValueError::new_err(
+            "below and seed_below must match neighbor_idx rows",
+        ));
+    }
+    let out = py.detach(|| seeded_connected_mask_core(nb_slice, n, k, below_slice, seed_slice));
+    Ok(PyArray1::from_vec(py, out))
+}
+
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 #[pyo3(signature = (elevation, sea_level_m, enclosed_min_area_km2, enclosed_keep_area_km2, planet_radius_km, neighbor_idx=None, areas_m2=None, prior_ocean=None, rust_graph=None))]
