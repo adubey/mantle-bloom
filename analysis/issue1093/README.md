@@ -272,3 +272,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
 ```
 
 [Per-fixture controls, moisture and wake profiles](stratified-ridge.json)
+
+## Twenty-world single-layer evaluation
+
+The frozen steeper terrain candidate was evaluated on 20 additional generated worlds at both densities. At both densities, 6/20 worlds met the rain-shadow fallback, 3/20 had the expected coastal current contrast, and 1/20 met both. The [evaluation report](eval20-report.md) gives the per-world scores, cross-world spread, runtime, and reproduction protocol.
