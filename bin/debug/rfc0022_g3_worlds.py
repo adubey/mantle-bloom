@@ -183,6 +183,7 @@ class WorldExperiment:
         self.target_indices = _pixels_at_xyz(self.fine, self.xyz.reshape(-1, 3))
         self.mass_map, self.target_areas = area_remap(self.fine, self.shape, 16)
         self.sst_overlap = self.mass_map.T.tocsr()
+        self.fine_cover = self.sst_overlap @ np.ones(self.sst_overlap.shape[1])
         self.ocean = None
         faces = build_transport_faces(self.coarse.nside)
         self.transport = prepare_dual(self.coarse, faces, *self.coarse_basis)
@@ -190,24 +191,34 @@ class WorldExperiment:
         self.refresh_surface()
         self.configure(params)
 
-    def refresh_surface(self):
+    def refresh_surface(self, cooling_c=0.0, ocean_mask=None):
+        # G4 (#1098) couples this into stepping, where ice ages lower both baselines and
+        # `ocean_mask` is compute_climate's connectivity-aware mask, so sub-sea-level land the
+        # consumers treat as land is not an open-ocean moisture source here.
         world = self.world
+        self.cooling_c = cooling_c
         points, plates_in_order = plates.gather_node_positions(self.world.plates)
         elevations = plates.collect_all_elevation(plates_in_order)
         nearest = SpatialIndex(points)
         _, fine_idx = nearest.query(self.fine.world_xyz, workers=1)
         _, target_idx = nearest.query(self.xyz.reshape(-1, 3), workers=1)
         self.terrain = np.asarray(elevations[fine_idx], dtype=float)
-        self.land = self.terrain > self.world.sea_level_m
         self.target_elevation = elevations[target_idx].reshape(self.shape)
-        ocean = self.target_elevation <= world.sea_level_m
+        if ocean_mask is None:
+            ocean = self.target_elevation <= world.sea_level_m
+            self.land = self.terrain > world.sea_level_m
+        else:
+            ocean = np.asarray(ocean_mask, dtype=bool)
+            fine_ocean = (self.sst_overlap @ ocean.ravel().astype(float)) / self.fine_cover
+            self.land = fine_ocean < 0.5
         if self.ocean is None or not np.array_equal(ocean, self.ocean):
             self.ocean = ocean
             self.sst_weights = self.sst_overlap @ ocean.ravel().astype(float)
             self.sst_fallback = self._sst_fallback_indices()
         self.ridge_height = np.maximum(self.terrain - _ring_smooth(self.terrain, self.relief_ring), 0)
         self.coarse_terrain = self._restrict(self.terrain)
-        self.coarse_ocean = self.coarse_terrain <= world.sea_level_m
+        self.coarse_ocean = (self.coarse_terrain <= world.sea_level_m if ocean_mask is None
+                             else self._restrict((~self.land).astype(float)) >= 0.5)
         lake_depth = plates.collect_all_lake_depth(plates_in_order)
         self.target_lake = lake_depth[target_idx].reshape(self.shape)
         river_depth = plates.collect_all_channel_depth(plates_in_order)
@@ -217,7 +228,8 @@ class WorldExperiment:
         insol = climate.compute_heating_index(np.degrees(self.coarse.lat_rad), world.axial_tilt_deg,
                                               world.solar_multiplier)
         self.land_temperature = (climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insol
-                                 - climate.LAPSE_RATE_C_PER_KM * self.coarse_terrain.clip(min=0) / 1000)
+                                 - climate.LAPSE_RATE_C_PER_KM * self.coarse_terrain.clip(min=0) / 1000
+                                 - cooling_c)
 
     def configure(self, params):
         self.params = params
@@ -263,7 +275,7 @@ class WorldExperiment:
     def _currents_and_sst(self, winds):
         wind_u, wind_v = remap_winds(winds, self.fine_basis, self.target_indices, self.target_basis, self.shape)
         insolation = climate.compute_heating_index(self.lat, self.world.axial_tilt_deg)
-        baseline = climate.compute_ocean_temperature_baseline(insolation, *self.shape)
+        baseline = climate.compute_ocean_temperature_baseline(insolation, *self.shape) - self.cooling_c
         currents = climate.compute_ocean_currents(
             wind_u, wind_v, self.ocean, self.lat, self.xyz, np.full(self.shape, 0.5),
         )
@@ -346,6 +358,8 @@ class WorldExperiment:
         mean_rain = np.mean(fine_rains, axis=0)
         rain_map = self._map_rain(mean_rain)
         elapsed = time.perf_counter() - t0
+        # The G4 driver reads these for the ledger check and the lagged recycling source.
+        self.last_answers, self.last_mean_rain = answers, mean_rain
         if full_fields:
             return self._climate_fields(rain_map, answers, sst, currents, target_wind)
         if not capture:

@@ -2,7 +2,7 @@
 
 
 
-https://github.com/user-attachments/assets/0535bac6-e602-41e7-82f7-c4a096244443
+[![Mantle Bloom animation](MantleBloom.webp)](MantleBloom.mp4)
 
 
 A geophysics-aware random worldbuilder and tectonic plate simulator.
@@ -24,12 +24,8 @@ Support the project: [Buy Me a Coffee](https://buymeacoffee.com/mantlebloom).
   `bin/debug` scripts.
 - **[docs/packaging.md](docs/packaging.md)** -- building the single-process desktop binary
   (`bin/package.sh`).
-- **[planning/launch-readiness.md](planning/launch-readiness.md)** -- cross-cutting launch
-  goals, known tracking links, dependencies and decisions still to make.
 - **[docs/hosting.md](docs/hosting.md)** -- current hosted deployment and the limits
   of its single-world design.
-- **[planning/marketing.md](planning/marketing.md)** -- audience, channels and launch ideas.
-- **[planning/monetization.md](planning/monetization.md)** -- advertising and monetization research.
 
 ## Getting started
 
