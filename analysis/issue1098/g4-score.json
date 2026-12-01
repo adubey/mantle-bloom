@@ -1,0 +1,614 @@
+{
+ "seeds": {
+  "1789257378": {
+   "commits": [
+    "a9aff9cd6ca37dae88635fc9ec14720202e1bc9a",
+    "b77422076125bc321c426d7921304e50a8e06676"
+   ],
+   "shared_start": {
+    "sha256": [
+     "928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b"
+    ],
+    "pass": true
+   },
+   "timestep_consistency": {
+    "precip_land_mm": {
+     "window_means": {
+      "legacy-0.5": 512.1741288163388,
+      "legacy-2.0": 461.54265742415555,
+      "candidate-0.5": 250.14633248766913,
+      "candidate-2.0": 274.5061211492993
+     },
+     "scale": 374.5923099693657,
+     "discrepancy": {
+      "legacy": 0.13516420397504664,
+      "candidate": 0.06503013546546732
+     },
+     "pass": true
+    },
+    "lake_km3": {
+     "window_means": {
+      "legacy-0.5": 4492338.439974954,
+      "legacy-2.0": 3625435.8753175302,
+      "candidate-0.5": 2428350.977573286,
+      "candidate-2.0": 1590027.2740605986
+     },
+     "scale": 3034038.141731593,
+     "discrepancy": {
+      "legacy": 0.28572566466243027,
+      "candidate": 0.2763062507296752
+     },
+     "pass": true
+    },
+    "glacier_km3": {
+     "window_means": {
+      "legacy-0.5": 10059737.38378809,
+      "legacy-2.0": 14004008.67014498,
+      "candidate-0.5": 4366823.959378879,
+      "candidate-2.0": 5263459.314030585
+     },
+     "scale": 8423507.331835633,
+     "discrepancy": {
+      "legacy": 0.4682457236607359,
+      "candidate": 0.1064444202788286
+     },
+     "pass": true
+    },
+    "erosion_km3_per_myr": {
+     "window_means": {
+      "legacy-0.5": 96156058.27245514,
+      "legacy-2.0": 61723739.736782216,
+      "candidate-0.5": 90883188.90324226,
+      "candidate-2.0": 57422948.84650109
+     },
+     "scale": 76546483.93974517,
+     "discrepancy": {
+      "legacy": 0.4498223401453278,
+      "candidate": 0.4371231483745217
+     },
+     "pass": true
+    },
+    "koppen_effective": {
+     "window_means": {
+      "legacy-0.5": 10.719884405396797,
+      "legacy-2.0": 10.409654540559252,
+      "candidate-0.5": 7.759993228456307,
+      "candidate-2.0": 7.6748754611310686
+     },
+     "scale": 9.141101908885856,
+     "discrepancy": {
+      "legacy": 0.03393790682236874,
+      "candidate": 0.009311543419343931
+     },
+     "pass": true
+    },
+    "land_precip_step_alternation": {
+     "0.5": {
+      "candidate": 0.04051110164822983,
+      "legacy": 0.3492522190266687,
+      "pass": true
+     },
+     "2.0": {
+      "candidate": 0.38169752420037373,
+      "legacy": 0.45757047543258506,
+      "pass": true
+     }
+    }
+   },
+   "plausibility": {
+    "0.5": {
+     "desert_runaway": {
+      "candidate_arid_change": 0.009976587357847122,
+      "legacy_arid_change": -0.005785831022063204,
+      "candidate_land_precip_first_last_mm": [
+       274.82902399617336,
+       252.6239188473866
+      ],
+      "pass": true
+     },
+     "glacier_stock": {
+      "candidate": 4366823.959378879,
+      "legacy": 10059737.38378809,
+      "ratio": 0.43408926026401984,
+      "pass": true
+     },
+     "glacier_accumulation": {
+      "candidate": 684992707.6860211,
+      "legacy": 2592596186.0505533,
+      "ratio": 0.2642111067553134,
+      "pass": true
+     },
+     "lake_volume": {
+      "candidate": 2428350.977573286,
+      "legacy": 4492338.439974954,
+      "ratio": 0.5405538807950597,
+      "pass": true
+     },
+     "lake_count": {
+      "candidate": 70.8,
+      "legacy": 102.675,
+      "ratio": 0.689554419284149,
+      "pass": true
+     },
+     "erosion_rate": {
+      "candidate": 90883188.90324226,
+      "legacy": 96156058.27245514,
+      "ratio": 0.9451634201323813,
+      "pass": true
+     },
+     "koppen_diversity": {
+      "candidate_classes": 13.075,
+      "legacy_classes": 15.425,
+      "candidate_effective": 7.759993228456307,
+      "legacy_effective": 10.719884405396797,
+      "pass": true
+     },
+     "closure": {
+      "atmosphere_ledger_closed": true,
+      "max_atmosphere_ledger": 1.1673289423111705e-11,
+      "every_step_candidate": true,
+      "nonnegative_water": true,
+      "land_water_residual": {
+       "candidate_max": 3.284108311674873e-16,
+       "limit": 1e-09
+      },
+      "ice_closure_throughput": {
+       "candidate_max": 3.722212823293858e-15,
+       "limit": 1e-09
+      },
+      "ice_closure_as_preregistered": {
+       "candidate_max": 7.371800178122508e-13,
+       "control_max": 3.8257987781313277e-13
+      },
+      "pass": true
+     }
+    },
+    "2.0": {
+     "desert_runaway": {
+      "candidate_arid_change": -0.0026995571346586367,
+      "legacy_arid_change": -0.028220419729409918,
+      "candidate_land_precip_first_last_mm": [
+       267.7640437374265,
+       278.10306730115155
+      ],
+      "pass": true
+     },
+     "glacier_stock": {
+      "candidate": 5263459.314030585,
+      "legacy": 14004008.67014498,
+      "ratio": 0.3758537600202795,
+      "pass": true
+     },
+     "glacier_accumulation": {
+      "candidate": 1054397468.0239351,
+      "legacy": 3025019925.5429,
+      "ratio": 0.3485588505122664,
+      "pass": true
+     },
+     "lake_volume": {
+      "candidate": 1590027.2740605986,
+      "legacy": 3625435.8753175302,
+      "ratio": 0.43857547857506585,
+      "pass": true
+     },
+     "lake_count": {
+      "candidate": 66.4,
+      "legacy": 119.0,
+      "ratio": 0.5579831932773109,
+      "pass": true
+     },
+     "erosion_rate": {
+      "candidate": 57422948.84650109,
+      "legacy": 61723739.736782216,
+      "ratio": 0.9303219327179196,
+      "pass": true
+     },
+     "koppen_diversity": {
+      "candidate_classes": 12.2,
+      "legacy_classes": 15.6,
+      "candidate_effective": 7.6748754611310686,
+      "legacy_effective": 10.409654540559252,
+      "pass": false
+     },
+     "closure": {
+      "atmosphere_ledger_closed": true,
+      "max_atmosphere_ledger": 3.0426051855261026e-14,
+      "every_step_candidate": true,
+      "nonnegative_water": true,
+      "land_water_residual": {
+       "candidate_max": 2.749626324854364e-16,
+       "limit": 1e-09
+      },
+      "ice_closure_throughput": {
+       "candidate_max": 4.635353030811797e-15,
+       "limit": 1e-09
+      },
+      "ice_closure_as_preregistered": {
+       "candidate_max": 1.871824685036617e-12,
+       "control_max": 1.239009542661132e-12
+      },
+      "pass": true
+     }
+    }
+   }
+  },
+  "2095303944": {
+   "commits": [
+    "b77422076125bc321c426d7921304e50a8e06676"
+   ],
+   "shared_start": {
+    "sha256": [
+     "4d7dd42dc78dd1cf9ce58976ae9b96d1e47b4e02a657e784535b3b3eee9b775b"
+    ],
+    "pass": true
+   },
+   "timestep_consistency": {
+    "precip_land_mm": {
+     "window_means": {
+      "legacy-0.5": 430.7508220928885,
+      "legacy-2.0": 419.15133132806733,
+      "candidate-0.5": 241.97237407359427,
+      "candidate-2.0": 239.99934070697108
+     },
+     "scale": 332.96846705038024,
+     "discrepancy": {
+      "legacy": 0.03483660440153956,
+      "candidate": 0.0059255862397463955
+     },
+     "pass": true
+    },
+    "lake_km3": {
+     "window_means": {
+      "legacy-0.5": 8491456.580342134,
+      "legacy-2.0": 8274351.451389508,
+      "candidate-0.5": 6194005.852717608,
+      "candidate-2.0": 5329250.02132277
+     },
+     "scale": 7072265.976443006,
+     "discrepancy": {
+      "legacy": 0.030698100110456976,
+      "candidate": 0.12227422360460584
+     },
+     "pass": true
+    },
+    "glacier_km3": {
+     "window_means": {
+      "legacy-0.5": 16919453.537291806,
+      "legacy-2.0": 20527410.450534593,
+      "candidate-0.5": 5997022.283028289,
+      "candidate-2.0": 8379020.974769285
+     },
+     "scale": 12955726.811405994,
+     "discrepancy": {
+      "legacy": 0.27848355910580064,
+      "candidate": 0.1838568168668026
+     },
+     "pass": true
+    },
+    "erosion_km3_per_myr": {
+     "window_means": {
+      "legacy-0.5": 122580275.9266037,
+      "legacy-2.0": 75137369.54037234,
+      "candidate-0.5": 109916284.38216658,
+      "candidate-2.0": 66737084.66902127
+     },
+     "scale": 93592753.62954096,
+     "discrepancy": {
+      "legacy": 0.5069079020157904,
+      "candidate": 0.46135195342213464
+     },
+     "pass": true
+    },
+    "koppen_effective": {
+     "window_means": {
+      "legacy-0.5": 8.323232077227457,
+      "legacy-2.0": 8.22546893308468,
+      "candidate-0.5": 7.313799796470964,
+      "candidate-2.0": 7.008531668245129
+     },
+     "scale": 7.717758118757057,
+     "discrepancy": {
+      "legacy": 0.01266729827994676,
+      "candidate": 0.03955399010030111
+     },
+     "pass": true
+    },
+    "land_precip_step_alternation": {
+     "0.5": {
+      "candidate": 0.21785480221972928,
+      "legacy": 0.626537570111756,
+      "pass": true
+     },
+     "2.0": {
+      "candidate": -0.025604779388428207,
+      "legacy": 0.5342609072016624,
+      "pass": true
+     }
+    }
+   },
+   "plausibility": {
+    "0.5": {
+     "desert_runaway": {
+      "candidate_arid_change": 0.035668507883367506,
+      "legacy_arid_change": 0.06650984578918417,
+      "candidate_land_precip_first_last_mm": [
+       312.9946371314985,
+       233.44765813141902
+      ],
+      "pass": true
+     },
+     "glacier_stock": {
+      "candidate": 5997022.283028289,
+      "legacy": 16919453.537291806,
+      "ratio": 0.35444538854699886,
+      "pass": true
+     },
+     "glacier_accumulation": {
+      "candidate": 671086163.4342636,
+      "legacy": 4375548794.09511,
+      "ratio": 0.15337188430852552,
+      "pass": false
+     },
+     "lake_volume": {
+      "candidate": 6194005.852717608,
+      "legacy": 8491456.580342134,
+      "ratio": 0.7294397367651666,
+      "pass": true
+     },
+     "lake_count": {
+      "candidate": 54.5,
+      "legacy": 119.325,
+      "ratio": 0.45673580557301485,
+      "pass": true
+     },
+     "erosion_rate": {
+      "candidate": 109916284.38216658,
+      "legacy": 122580275.9266037,
+      "ratio": 0.8966881788386589,
+      "pass": true
+     },
+     "koppen_diversity": {
+      "candidate_classes": 10.425,
+      "legacy_classes": 10.975,
+      "candidate_effective": 7.313799796470964,
+      "legacy_effective": 8.323232077227457,
+      "pass": true
+     },
+     "closure": {
+      "atmosphere_ledger_closed": true,
+      "max_atmosphere_ledger": 2.7909638196428312e-14,
+      "every_step_candidate": true,
+      "nonnegative_water": true,
+      "land_water_residual": {
+       "candidate_max": 3.576271593158501e-16,
+       "limit": 1e-09
+      },
+      "ice_closure_throughput": {
+       "candidate_max": 3.166734171242297e-15,
+       "limit": 1e-09
+      },
+      "ice_closure_as_preregistered": {
+       "candidate_max": 4.36400033290477e-12,
+       "control_max": 2.883119502060506e-13
+      },
+      "pass": true
+     }
+    },
+    "2.0": {
+     "desert_runaway": {
+      "candidate_arid_change": 0.01092693395928701,
+      "legacy_arid_change": 0.04375776847705892,
+      "candidate_land_precip_first_last_mm": [
+       293.8792287680643,
+       235.75163053743978
+      ],
+      "pass": true
+     },
+     "glacier_stock": {
+      "candidate": 8379020.974769285,
+      "legacy": 20527410.450534593,
+      "ratio": 0.408186945691977,
+      "pass": true
+     },
+     "glacier_accumulation": {
+      "candidate": 1017172413.798407,
+      "legacy": 4616098810.541086,
+      "ratio": 0.22035325835652483,
+      "pass": false
+     },
+     "lake_volume": {
+      "candidate": 5329250.02132277,
+      "legacy": 8274351.451389508,
+      "ratio": 0.6440686079907606,
+      "pass": true
+     },
+     "lake_count": {
+      "candidate": 52.7,
+      "legacy": 123.8,
+      "ratio": 0.4256865912762521,
+      "pass": true
+     },
+     "erosion_rate": {
+      "candidate": 66737084.66902127,
+      "legacy": 75137369.54037234,
+      "ratio": 0.8882009721296208,
+      "pass": true
+     },
+     "koppen_diversity": {
+      "candidate_classes": 9.8,
+      "legacy_classes": 10.7,
+      "candidate_effective": 7.008531668245129,
+      "legacy_effective": 8.22546893308468,
+      "pass": true
+     },
+     "closure": {
+      "atmosphere_ledger_closed": true,
+      "max_atmosphere_ledger": 3.2561079726081446e-14,
+      "every_step_candidate": true,
+      "nonnegative_water": true,
+      "land_water_residual": {
+       "candidate_max": 3.4892489942157535e-16,
+       "limit": 1e-09
+      },
+      "ice_closure_throughput": {
+       "candidate_max": 3.3381801743164368e-15,
+       "limit": 1e-09
+      },
+      "ice_closure_as_preregistered": {
+       "candidate_max": 3.1255168872851867e-12,
+       "control_max": 1.6099947674599442e-12
+      },
+      "pass": true
+     }
+    }
+   }
+  }
+ },
+ "compatibility": [
+  {
+   "label": "envelope-seed374464662",
+   "save": "mantle-bloom-seed374464662-132600000y.mbworld",
+   "save_sha256": "0f8c50c9788684c0ce28050e42a9eb1289f5092ba7fbe3a834c1809ce6a4279c",
+   "world": {
+    "seed": 374464662,
+    "elapsed_years": 132600000.0,
+    "climate_density": 4.0,
+    "wind_model": "diagnostic",
+    "ice_age_period_years": 0.0,
+    "plates": 21
+   },
+   "steps": 2,
+   "legacy_steps": 2,
+   "finite_precipitation": true,
+   "closure": {
+    "atmosphere_ledger_closed": true,
+    "max_atmosphere_ledger": 1.2340688935534788e-14,
+    "every_step_candidate": true,
+    "nonnegative_water": true,
+    "land_water_residual": {
+     "candidate_max": 3.373916390256631e-16,
+     "limit": 1e-09
+    },
+    "ice_closure_throughput": {
+     "candidate_max": 7.70693842091414e-16,
+     "limit": 1e-09
+    },
+    "ice_closure_as_preregistered": {
+     "candidate_max": 2.6889336489272983e-13,
+     "control_max": 3.8905788537831884e-13
+    },
+    "pass": true
+   },
+   "pass": true
+  },
+  {
+   "label": "v1-seed443034896",
+   "save": "mantle-bloom-seed443034896-6200000y.mbworld",
+   "save_sha256": "43ce1c41e23589eb3be2dc56ce644182bbaa382c7405b5151f5162ca137fb65d",
+   "world": {
+    "seed": 443034896,
+    "elapsed_years": 6200000.0,
+    "climate_density": 4.0,
+    "wind_model": "diagnostic",
+    "ice_age_period_years": 0.0,
+    "plates": 9
+   },
+   "steps": 2,
+   "legacy_steps": 2,
+   "finite_precipitation": true,
+   "closure": {
+    "atmosphere_ledger_closed": true,
+    "max_atmosphere_ledger": 1.9379506722469285e-14,
+    "every_step_candidate": true,
+    "nonnegative_water": true,
+    "land_water_residual": {
+     "candidate_max": 3.568973352090156e-16,
+     "limit": 1e-09
+    },
+    "ice_closure_throughput": {
+     "candidate_max": 1.1683404697382487e-14,
+     "limit": 1e-09
+    },
+    "ice_closure_as_preregistered": {
+     "candidate_max": 4.481099554976853e-12,
+     "control_max": 17.291704148054123
+    },
+    "pass": true
+   },
+   "pass": true
+  },
+  {
+   "label": "v5-seed443034896",
+   "save": "mantle-bloom-seed443034896-67400000y.bloom",
+   "save_sha256": "519767a9e661f06b22188c3494d3c32aca22250b9137161f4a65b3b16be0ba69",
+   "world": {
+    "seed": 443034896,
+    "elapsed_years": 67400000.0,
+    "climate_density": 4.0,
+    "wind_model": "diagnostic",
+    "ice_age_period_years": 0.0,
+    "plates": 8
+   },
+   "steps": 2,
+   "legacy_steps": 2,
+   "finite_precipitation": true,
+   "closure": {
+    "atmosphere_ledger_closed": true,
+    "max_atmosphere_ledger": 4.644283129458958e-15,
+    "every_step_candidate": true,
+    "nonnegative_water": true,
+    "land_water_residual": {
+     "candidate_max": 1.5953028999660957e-16,
+     "limit": 1e-09
+    },
+    "ice_closure_throughput": {
+     "candidate_max": 2.0719175789283814e-15,
+     "limit": 1e-09
+    },
+    "ice_closure_as_preregistered": {
+     "candidate_max": 155.34375,
+     "control_max": 3.9748055758960436e-11
+    },
+    "pass": true
+   },
+   "pass": true
+  },
+  {
+   "label": "v5-seed910211954",
+   "save": "seed910211954-225.1myr.bloom",
+   "save_sha256": "c5b1f5d832e83e63f2a90a9f9f7bff03c885e831a0c6e585e22678a718168043",
+   "world": {
+    "seed": 910211954,
+    "elapsed_years": 225100000.0,
+    "climate_density": 4.0,
+    "wind_model": "diagnostic",
+    "ice_age_period_years": 0.0,
+    "plates": 35
+   },
+   "steps": 2,
+   "legacy_steps": 2,
+   "finite_precipitation": true,
+   "closure": {
+    "atmosphere_ledger_closed": true,
+    "max_atmosphere_ledger": 7.694623124176738e-15,
+    "every_step_candidate": true,
+    "nonnegative_water": true,
+    "land_water_residual": {
+     "candidate_max": 3.326700409239594e-16,
+     "limit": 1e-09
+    },
+    "ice_closure_throughput": {
+     "candidate_max": 5.292553668074654e-16,
+     "limit": 1e-09
+    },
+    "ice_closure_as_preregistered": {
+     "candidate_max": 4.777125070707492e-14,
+     "control_max": 1.600572751506958e-13
+    },
+    "pass": true
+   },
+   "pass": true
+  }
+ ],
+ "g4_pass": false
+}
