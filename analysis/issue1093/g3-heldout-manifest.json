@@ -6,14 +6,19 @@
   "scorecard_file": "../../rfc/0022-annual-climate-wind-and-lfpm.md",
   "scorecard_sha256": "be9b50580aae0db31ed14ccd607d4feb4f5c1995f0dd40dc481d32da21d8fadb",
   "harness_commit": "861b43ad82072cf78de0911fdff9ddc7837f2a42",
-  "seed_protocol": "Five unique cryptographically sampled integers from 1 through 2^31-1, checked against recorded analysis seeds and the registered RFC 0019 tuning seeds. Drawn after the candidate, scorecard, and timing protocol were frozen. Retain all draws; no tuning on these seeds.",
+  "seed_protocol": "Five initial unique cryptographically sampled integers from 1 through 2^31-1, checked against recorded analysis seeds and the registered RFC 0019 tuning seeds. One additional seed was drawn only to meet the pre-frozen category support rule. All draws occurred after the candidate, scorecard, and timing protocol were frozen. Retain all draws; no tuning on these seeds.",
   "seeds": [
     2050752511,
     1826929100,
     1552694311,
     148405064,
-    178061193
+    178061193,
+    809290276
   ],
+  "cohort_extension": {
+    "seed": 809290276,
+    "reason": "The first five-world cohort had 29 transects in the density-4 wet-windward land band at or below 2,000 m, one short of the pre-frozen 30-transect support rule. This seed was drawn before running its climate cases; parameters and acceptance thresholds remain frozen."
+  },
   "world_generation": {
     "node_density": 1.0,
     "climate_density": 1.0,

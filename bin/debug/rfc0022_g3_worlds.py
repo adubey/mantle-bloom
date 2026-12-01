@@ -743,7 +743,7 @@ def _checks(cases):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("tuning", "heldout"), required=True)
+    parser.add_argument("--phase", choices=("tuning", "heldout", "heldout_extension"), required=True)
     parser.add_argument("--seeds", required=True, help="comma-separated world seeds")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--params", type=Path, help="candidate parameter JSON")
@@ -751,13 +751,14 @@ def main():
     parser.add_argument("--timing-samples", type=int, default=3)
     args = parser.parse_args()
     seeds = [int(value) for value in args.seeds.split(",") if value]
-    if len(seeds) < (1 if args.phase == "tuning" else 5) or len(set(seeds)) != len(seeds):
+    minimum_seeds = 1 if args.phase in ("tuning", "heldout_extension") else 5
+    if len(seeds) < minimum_seeds or len(set(seeds)) != len(seeds):
         parser.error("tuning needs at least one unique seed; heldout needs at least five unique seeds")
     if args.timing_samples < 3:
         parser.error("use at least three timing samples")
-    if args.phase == "heldout":
+    if args.phase in ("heldout", "heldout_extension"):
         if not args.params or not args.maps_dir:
-            parser.error("heldout requires a frozen parameter file and a maps directory")
+            parser.error("heldout evaluation requires a frozen parameter file and a maps directory")
         if KNOWN_TUNING_SEEDS.intersection(seeds):
             parser.error("heldout cannot reuse known tuning seeds")
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -769,7 +770,7 @@ def main():
         overrides = json.loads(args.params.read_text())
         if set(overrides) - set(params):
             parser.error("parameter file contains unknown keys")
-        if args.phase == "heldout" and set(overrides) != set(params):
+        if args.phase in ("heldout", "heldout_extension") and set(overrides) != set(params):
             parser.error("heldout parameter file must explicitly set every candidate parameter")
         params.update(overrides)
     cases = []
