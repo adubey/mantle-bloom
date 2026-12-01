@@ -568,6 +568,52 @@ def _transect_metrics(grid, terrain, land, tangent, rain, *, anchors=None, flat_
             "downwind_profile_mm_yr": downstream.mean(axis=1).tolist(), "wake": wake}
 
 
+def _rain_shadow_categories(experiment, tangent, rain, flat_rain):
+    """Score land/wetness/elevation groups and their matched terrain response."""
+    eligible, sample = _wind_transects(
+        experiment.fine, experiment.terrain, experiment.land, tangent, experiment.anchors)
+    if not eligible.any():
+        return {}
+    up = np.stack([sample(-d)[eligible] for d in TRANSECT_STEPS_KM])
+    down = np.stack([sample(d)[eligible] for d in TRANSECT_STEPS_KM])
+    pixels = np.concatenate((up, down, sample(0)[eligible][None, :]))
+    on_land = experiment.land[pixels]
+    land_both = on_land[:6].all(axis=0)
+    mean_height = np.divide(
+        np.where(on_land, experiment.terrain[pixels], 0.0).sum(axis=0),
+        on_land.sum(axis=0), out=np.zeros(len(eligible[eligible])),
+        where=on_land.sum(axis=0) > 0)
+    windward = rain[up].mean(axis=0)
+    lee = rain[down].mean(axis=0)
+    flat_contrast = flat_rain[up].mean(axis=0) - flat_rain[down].mean(axis=0)
+    ridge_contrast = windward - lee
+    wet = windward >= 1000.0
+    high = mean_height > 2000.0
+    memberships = {
+        "land_wet_windward": land_both & wet,
+        "land_dry_windward": land_both & ~wet,
+        "other_ocean_sampled": ~land_both,
+    }
+    categories = {}
+    for name, member in memberships.items():
+        categories[name] = {}
+        for band, elevation in (("above_2000_m", high), ("at_or_below_2000_m", ~high)):
+            selected = member & elevation
+            contrast = ridge_contrast[selected]
+            added = (ridge_contrast - flat_contrast)[selected]
+            categories[name][band] = {
+                "transects": int(selected.sum()),
+                "windward_median_mm_yr": float(np.median(windward[selected])) if selected.any() else None,
+                "lee_median_mm_yr": float(np.median(lee[selected])) if selected.any() else None,
+                "raw_contrast_median_mm_yr": float(np.median(contrast)) if selected.any() else None,
+                "windward_wetter_fraction": float(np.mean(contrast > 0)) if selected.any() else None,
+                "terrain_added_contrast_median_mm_yr": float(np.median(added)) if selected.any() else None,
+            }
+    if sum(row["transects"] for groups in categories.values() for row in groups.values()) != int(eligible.sum()):
+        raise RuntimeError("rain-shadow categories did not partition eligible transects")
+    return categories
+
+
 def _biome_shares(exp, rain):
     latitude = np.broadcast_to(exp.lat[:, None], exp.shape)
     heating = climate.compute_heating_index(exp.lat, exp.world.axial_tilt_deg, exp.world.solar_multiplier)
@@ -622,6 +668,9 @@ def _run_case(experiment, args, pool):
     metrics.update(_transect_metrics(experiment.fine, experiment.terrain, experiment.land,
                                     u[:, None] * east + v[:, None] * north, native_rain * SECONDS_PER_YEAR,
                                     anchors=experiment.anchors, flat_rain=flat_rain * SECONDS_PER_YEAR))
+    metrics["rain_shadow_categories"] = _rain_shadow_categories(
+        experiment, u[:, None] * east + v[:, None] * north,
+        native_rain * SECONDS_PER_YEAR, flat_rain * SECONDS_PER_YEAR)
     if args.maps_dir:
         path = args.maps_dir / f"seed-{world.seed}-density-{density}.png"
         _save_map(path, f"Seed {world.seed} · density {density} · 0–6000+ mm/yr",
