@@ -46,9 +46,6 @@ from app import persistence  # noqa: E402
 from app import world as world_mod  # noqa: E402
 from app.hydroclimate import _glacier_rust, hydrology  # noqa: E402
 
-STEP_ICE_ARRAYS = (
-    "area_m2", "elevation", "prior_deflection_m", "prev_depth", "mobile_cover_m", "is_ocean",
-)
 CLIMATE_ARRAYS = (
     "precipitation_mm", "temperature_c", "seasonal_amplitude_c", "frictional_heat_w_m2",
     "dry_snow_mm", "bed_frozen_snow_mm",
