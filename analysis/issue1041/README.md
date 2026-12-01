@@ -113,3 +113,95 @@ warm-start/bounded variant, which changes results and is an owner/`MarchCost` de
 (2) domain-build gathers (8.3 ms/call) — needs partial topology reuse keyed on the stable
 subset of a body's nodes, not whole-domain identity; (3) the per-substep
 `connected_ocean_mask` (3.7 ms/call) inside the sea-level re-solve.
+
+### Mature world and peak RSS (item 5 follow-up)
+
+The young-world result above has no mature-world or peak-RSS arm, which the issue's
+acceptance check asks for. This run fills that gap.
+
+**Method:** baseline `069d1d38` (the merge base of PR #1062) and candidate `f7955d3b` (the
+PR head; `main` merged it with no other changes), each in its own detached worktree with its
+own Rust build. `bin/debug/profile_phases.py --load
+mantle-bloom-seed47235302-67900000y.bloom --scenarios step --steps 3 --warmup 1
+--wind-model diagnostic` (67.9 Myr, 125,497 nodes) under `/usr/bin/time -l`. Arms ran in
+the order baseline, candidate, baseline, candidate; `bin/compute_budget.py check` showed no
+other run at the start of each arm. 16 GB / 10-core Apple Silicon, 2026-11-30.
+
+| Per step, mean of 3 steps | Baseline (run 1 / run 2) | Candidate (run 1 / run 2) | Change of means |
+|---|---:|---:|---:|
+| `Solving march ice` (232 substeps) | 5.64 / 5.77 s | 5.34 / 5.40 s | **−5.9%** |
+| `Marching glaciers` (Rust `step_ice`) | 5.50 / 5.63 s | 5.21 / 5.26 s | **−6.0%** (24.0 → 22.6 ms/call) |
+| `Re-solving march sea level` | 1.19 / 1.22 s | 1.21 / 1.23 s | no change |
+| Total step | 10.92 / 11.23 s | 10.71 / 10.79 s | −3.0% |
+| Peak RSS (MB, 10⁶ bytes) | 1,158 / 1,106 | 1,166 / 1,144 | +2%, within run spread |
+| Process CPU, user / sys | 68.9 / 5.0, 68.6 / 4.8 s | 73.4 / 10.0, 72.6 / 9.9 s | user +6%, sys ×2 |
+
+Each candidate run's march phase was faster than both baseline runs. The mature gain is
+about half the young one (−10.6%) because a mature `step_ice` call is cheaper (24 ms
+against 28 ms), leaving less domain-build and seed-scan time to save. The parallel gathers
+cost more CPU than they save in wall time (sys time doubles), so on a host already running
+other simulations the wall-clock gain may shrink. Peak memory does not change. Per-section
+Rust timing (`MANTLE_BLOOM_ICE_PROFILE=1`) was not run, because the baseline lacks it.
+
+## Biomes (item 1): step and render profiles
+
+**Question:** what did the Rust biome port (#1039, PR #1044) change in `profile_phases.py`
+step time, render time and peak RSS, on a young and a mature world? PR #1044 measured
+render benchmarks (`bin/debug/bench_render_rust.py`) but not step profiles.
+
+**Method:** baseline `b589b8e9` (merge base of PR #1044) and candidate `39977372` (its merge
+commit), in detached worktrees with their own Rust builds. `profile_phases.py
+--scenarios render,step --steps 3 --warmup 1 --wind-model diagnostic`, young `--seed 0`
+(density 4/4/2) and mature `--load mantle-bloom-seed47235302-67900000y.bloom` (67.9 Myr),
+under `/usr/bin/time -l`. Arms alternated baseline, candidate, baseline, candidate per
+world, each started with no other run listed by `bin/compute_budget.py check`. 16 GB /
+10-core Apple Silicon, 2026-11-30. Values are "run 1 / run 2".
+
+The step-path biome and total-step rows come from a separate step-only run (one per arm per world, same
+settings) with two extra `PHASES` hooks, not committed:
+`climate:classify_surface_biomes` and `climate:_vegetation_transpiration_source`.
+
+**Instrumentation trap:** do not hook functions inside `hydroclimate/biomes.py`.
+`biomes._can_use_rust_biomes` takes the Rust path only while `classify_biomes`,
+`classify_koppen`, `grid_continentality` and the other classifier functions are the
+module's original objects, so a profiler wrapper on any of them silently sends
+`smooth_biome_field` to the Python fallback. A first pass that hooked `classify_biomes`
+and `grid_continentality` measured that fallback in the candidate (−10 ms/step instead of
+−25 ms); its step-path numbers were discarded. Its render and RSS numbers stand, because
+the render goes through `render_biome_or_combined` without that guard (the Python
+`_classify_biome_grid` hook never fired in the candidate).
+
+| Measure | World | Baseline | Candidate | Change of means |
+|---|---|---:|---:|---:|
+| First render after a step, cold | Young | 2.56 / 2.34 s | 1.19 / 1.19 s | **−51%** |
+| | Mature | 2.14 / 2.14 s | 1.18 / 1.19 s | **−45%** |
+| First render after a step, warm | Young | 1.47 / 1.75 s | 0.87 / 0.82 s | **−47%** |
+| | Mature | 1.41 / 1.44 s | 0.82 / 0.84 s | **−42%** |
+| Step-path biome work per step (one run) | Young | 0.069 s | 0.044 s | **−36%** (−25 ms) |
+| | Mature | 0.071 s | 0.045 s | **−36%** (−26 ms) |
+| Total step (one run) | Young | 11.56 s | 11.70 s | no change (noise) |
+| | Mature | 12.97 s | 13.43 s | no change (noise) |
+| Peak RSS (MB, 10⁶ bytes) | Young | 3,207 / 2,706 | 1,199 / 1,203 | **−59%** |
+| | Mature | 2,849 / 2,657 | 1,203 / 1,188 | **−57%** |
+
+"Step-path biome work" is `classify_surface_biomes` plus `_vegetation_transpiration_source`,
+the two places a step classifies biomes. In the baseline, the render's `Classifying biomes`
+phase (`render_image:_classify_biome_grid`) was 1.12–1.61 s of each render, matching the
+issue's ~1.2–1.55 s. The candidate renders through one Rust call
+(`render_biome_or_combined`) that the hook can't see into, so the render rows compare
+whole renders.
+
+**Findings:**
+
+- **Render and memory:** the port halves render time on both worlds. Peak RSS for a
+  render-plus-step run falls from about 2.7–3.2 GB to 1.2 GB, because the
+  `(41, H, W)` soft-weight tensor is gone; without it, step memory sets the peak
+  (about 1.1–1.2 GB, as in the item 5 runs above).
+- **Stepping:** the step path saves about 25 ms per step, invisible in total step time
+  (11.6–11.7 s young, 13.0–13.4 s mature). `classify_surface_biomes` → `smooth_biome_field` now runs in Rust
+  (51–53 → 30 ms). `_vegetation_transpiration_source` still calls the Python
+  `classify_biomes`; only its `grid_continentality` distance transform moved to Rust
+  (`grid_edt`), so it falls 17–18 → 14 ms. The issue's "~80 ms/step in `climate.py`" is now
+  about 45 ms/step, under 0.4% of a step, so porting the remaining Python classifier is not
+  worth a PR on speed grounds. Step-only peak RSS is unchanged (1,094 → 1,058 MB young,
+  1,111 → 1,099 MB mature).
