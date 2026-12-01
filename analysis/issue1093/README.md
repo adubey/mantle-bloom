@@ -436,3 +436,7 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python bin/debug/rfc0
   --phase tuning --seeds 910211954,507012855,762517225 --timing-samples 3 \
   --params analysis/issue1093/candidate-gsst25-params.json --out analysis/issue1093/tuning-gsst25.json
 ```
+
+## G3b held-out evaluation
+
+**G3 remains open.** With γ_sst = 2.5 and the polar cohort revision, five fresh worlds pass every G3 item at density 4. At density 1 they pass every item except the coastal current contrast (equal-world mean −127.9 mm/yr). See the [G3b report](g3b-heldout-report.md), [manifest](g3b-heldout-manifest.json), [per-world results](g3b-heldout-results.json) and [cohort score](g3b-cohort-score.json).

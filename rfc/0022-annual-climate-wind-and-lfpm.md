@@ -402,6 +402,15 @@ All gates run after owner acceptance of this RFC and before production sub-issue
    as held-out data. See the [G3 held-out report](../analysis/issue1093/g3-heldout-report.md)
    for per-world results, controls, timing and reproduction commands.
 
+   **G3b held-out result (2026-11-30).** The same candidate with γ_sst raised
+   from 0.25 to 2.5 on tuning worlds was frozen with the polar cohort revision
+   and scored on five fresh worlds. Density 4 passes every G3 item. Density 1
+   passes every item except the coastal current contrast (equal-world mean
+   −127.9 mm/yr, 3 of 5 worlds positive), driven by sparse high-latitude band
+   matches at the coarse grid. Runtime was not gated on the slower evaluation
+   host. G3 remains open and these five seeds are now exposed. See the
+   [G3b held-out report](../analysis/issue1093/g3b-heldout-report.md).
+
 5. **G4 — Coupled Stepped-Simulation & Save Compatibility Check:**
    - Run 50 Myr coupled simulations on two fresh seeds at **two step sizes (`0.5 Myr` and `2.0 Myr`)** comparing erosion rates, lake volumes/fill-spill behavior, RFC 0015 glacier accumulation/ablation, RFC 0016 land-water balance (under **H1** or documented **H2** MVP fallback), and biome diversity against `origin/main` controls. Verify old `.mbworld` and v5 `.npz` saves load and step cleanly.
 
