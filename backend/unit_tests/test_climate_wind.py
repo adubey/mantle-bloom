@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from functools import partial
+import json
 import math
+from pathlib import Path
 
+from astropy_healpix import HEALPix
 import numpy as np
 import pytest
 
@@ -228,19 +233,94 @@ def test_wind_model_seam_and_input_validation():
 def test_restrict_wind_to_parent_and_passthrough():
     fine_geom = climate_wind.build_wind_geometry(16, (45, 90))
     coarse_grid = build_healpix_grid(8)
-    terrain = np.zeros(fine_geom.grid.npix, dtype=np.float64)
-    land = fine_geom.grid.world_xyz[:, 0] > 0.3
-    res = climate_wind.compute_seasonal_winds(terrain, land, 23.5, geometry=fine_geom)
-    snap = res.seasons[0]
+    assert fine_geom.grid.order_scheme == "nested"
+    assert coarse_grid.order_scheme == "nested"
+
+    # Analytic solid-body rotation tangent field v(r) = omega x r has exact closed-form values.
+    omega = np.array([2.0, -3.5, 5.0])
+    fine_vec = np.cross(omega, fine_geom.grid.world_xyz)
+    fine_u = np.sum(fine_vec * fine_geom.geo_east, axis=1)
+    fine_v = np.sum(fine_vec * fine_geom.geo_north, axis=1)
+    fine_eff = np.hypot(np.hypot(fine_u, fine_v), fine_geom.eddy_speed_m_s)
+    snap = climate_wind.SeasonalWindSnapshot(
+        declination_rad=0.0,
+        u=fine_u,
+        v=fine_v,
+        u_eff=fine_eff,
+        max_force_residual=0.0,
+    )
 
     same_u, same_v, same_eff = climate_wind.restrict_wind_to_parent(snap, fine_geom, fine_geom.grid)
     assert same_u is snap.u and same_v is snap.v and same_eff is snap.u_eff
 
     cu, cv, ceff = climate_wind.restrict_wind_to_parent(snap, fine_geom, coarse_grid)
-    assert cu.shape == (coarse_grid.npix,)
-    assert cv.shape == (coarse_grid.npix,)
-    assert ceff.shape == (coarse_grid.npix,)
-    assert np.all(ceff > 0.0)
-    # 3D vector averaging cannot exceed the average of child vector magnitudes.
-    fine_mag = np.hypot(snap.u, snap.v).reshape(-1, 4).mean(axis=1)
-    assert np.all(np.hypot(cu, cv) <= fine_mag + 1e-12)
+    coarse_vec = fine_vec.reshape(-1, 4, 3).mean(axis=1)
+    coarse_east = np.stack(
+        (-np.sin(coarse_grid.lon_rad), np.cos(coarse_grid.lon_rad), np.zeros(coarse_grid.npix)),
+        axis=-1,
+    )
+    coarse_north = np.cross(coarse_grid.world_xyz, coarse_east)
+    np.testing.assert_allclose(cu, np.sum(coarse_vec * coarse_east, axis=1), atol=1e-13)
+    np.testing.assert_allclose(cv, np.sum(coarse_vec * coarse_north, axis=1), atol=1e-13)
+    np.testing.assert_allclose(ceff, fine_eff.reshape(-1, 4).mean(axis=1), atol=1e-13)
+
+    ring_coarse = replace(coarse_grid, _healpix=HEALPix(nside=8, order="ring"))
+    with pytest.raises(ValueError, match="nested"):
+        climate_wind.restrict_wind_to_parent(snap, fine_geom, ring_coarse)
+
+
+def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
+    repo_root = Path(__file__).resolve().parents[2]
+    g3b_params = json.loads((repo_root / "analysis/issue1093/g3b-params.json").read_text())
+    assert climate_wind.DEFAULT_WIND_PARAMS.blocking_scale == g3b_params["blocking_scale"]
+    assert g3b_params["thermal_mode"] == "broad"
+
+    monkeypatch.syspath_prepend(str(repo_root / "bin/debug"))
+    from rfc0022_g3_worlds import (
+        _latitude_rings,
+        _ring_indices,
+        _ring_smooth,
+        _thermal_smoother,
+        _wind_fields,
+    )
+    from rfc0022_runtime import geographic_basis, remap_winds
+
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    grid = geom.grid
+    xyz = grid.world_xyz
+    land = xyz[:, 0] > 0.15
+    terrain = np.where(
+        land,
+        2800.0 * np.exp(-0.5 * ((xyz[:, 0] - 0.5) / 0.12) ** 2) + 200.0,
+        -3500.0 * (1.0 - np.exp(-((xyz[:, 0] - 0.15) ** 2) / 0.04)),
+    )
+    tilt_deg = 23.5
+    decs = climate_wind.solstice_declinations(tilt_deg)
+
+    fine_basis = geographic_basis(xyz, grid.lon_rad)
+    rings = _latitude_rings(grid.lat_rad)
+    relief_ring = _ring_indices(grid, fine_basis, 500)
+    ridge_height = np.maximum(terrain - _ring_smooth(terrain, relief_ring), 0.0) * g3b_params["blocking_scale"]
+    ref_winds = _wind_fields(
+        grid,
+        terrain,
+        land,
+        fine_basis[0],
+        rings,
+        ridge_height,
+        decs,
+        tilt_deg,
+        smooth_thermal=partial(_thermal_smoother(grid, 8)),
+    )
+    ref_ann_u, ref_ann_v = remap_winds(
+        ref_winds, fine_basis, geom.target_indices, (geom.target_east, geom.target_north), geom.target_shape
+    )
+
+    prod = climate_wind.compute_seasonal_winds(terrain, land, tilt_deg, climate_density=1.0, geometry=geom)
+    for snap, (ru, rv, reff, rres) in zip(prod.seasons, ref_winds, strict=True):
+        np.testing.assert_allclose(snap.u, ru, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(snap.v, rv, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(snap.u_eff, reff, rtol=1e-12, atol=1e-12)
+        assert abs(snap.max_force_residual - rres) < 1e-13
+    np.testing.assert_allclose(prod.annual_wind_u, ref_ann_u, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(prod.annual_wind_v, ref_ann_v, rtol=1e-12, atol=1e-12)

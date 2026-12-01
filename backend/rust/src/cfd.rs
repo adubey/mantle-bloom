@@ -772,21 +772,9 @@ pub fn cfd_stencil_f64_rs<'py>(
     let f = field.as_slice()?;
     let second = second.as_slice()?;
     let gradient = |input: &[f64]| {
-        let (mut gx, mut gy) = (vec![0.0; n], vec![0.0; n]);
-        for i in 0..n {
-            let (mut x, mut y) = (0.0, 0.0);
-            for k in 0..st.width {
-                let t = i * st.width + k;
-                if st.valid[t] {
-                    let d = input[st.nb[t] as usize] - input[i];
-                    x += st.dx[t] as f64 * d;
-                    y += st.dy[t] as f64 * d;
-                }
-            }
-            gx[i] = st.inv[4 * i] as f64 * x + st.inv[4 * i + 1] as f64 * y;
-            gy[i] = st.inv[4 * i + 2] as f64 * x + st.inv[4 * i + 3] as f64 * y;
-        }
-        (gx, gy)
+        crate::climate_wind::least_squares_gradient(
+            input, st.width, st.nb, st.valid, st.dx, st.dy, st.inv,
+        )
     };
     if op == StencilOp::Gradient {
         let (gx, gy) = gradient(f);

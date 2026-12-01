@@ -13,7 +13,6 @@ from enum import IntEnum
 from functools import lru_cache
 import math
 
-from astropy import units
 import numpy as np
 
 from ..geometry import xyz_to_latlon
@@ -186,9 +185,9 @@ def build_wind_geometry(
     relief_ring = _sample_ring_neighbors(grid, geo_east, geo_north, relief_ring_km)
 
     broad_grid = build_healpix_grid(broad_nside)
-    broad_indices, broad_weights = broad_grid._healpix.bilinear_interpolation_weights(
-        grid.lon_rad * units.rad,
-        grid.lat_rad * units.rad,
+    broad_indices, broad_weights = broad_grid.bilinear_interpolation_weights(
+        grid.lon_rad,
+        grid.lat_rad,
     )
     broad_children = (wind_nside // broad_nside) ** 2
 
@@ -259,7 +258,13 @@ def compute_ridge_height(
     geom: WindGridGeometry,
     blocking_scale: float = 1.0,
 ) -> np.ndarray:
-    """Compute non-negative sub-grid ridge excess relative to the 500 km smoothed terrain."""
+    """Compute non-negative sub-grid ridge excess relative to the 500 km smoothed terrain.
+
+    Accepts signed `terrain_m` without clamping ocean pixels to 0 m so outputs match the
+    G3b/G4 reference (`WorldExperiment.refresh_surface`) to machine round-off; callers that
+    want to suppress seafloor-slope blocking over open ocean must clamp ocean pixels before
+    calling.
+    """
     ring_mean = terrain_m[geom.relief_ring].mean(axis=0)
     smoothed = 0.5 * (terrain_m + ring_mean)
     return np.maximum(terrain_m - smoothed, 0.0) * blocking_scale
@@ -398,7 +403,16 @@ def restrict_wind_to_parent(
     fine_geom: WindGridGeometry,
     coarse_grid: HealpixGrid,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Restrict HEALPix wind vectors and effective speed to a parent coarse HEALPix grid."""
+    """Restrict HEALPix wind vectors and effective speed to a parent coarse HEALPix grid.
+
+    Requires nested HEALPix ordering on both grids so each parent pixel owns four
+    contiguous child indices (`[4*p .. 4*p+3]` per hierarchy level).
+    """
+    if fine_geom.grid.order_scheme != "nested" or coarse_grid.order_scheme != "nested":
+        raise ValueError(
+            "restrict_wind_to_parent requires nested HEALPix grids, got "
+            f"{fine_geom.grid.order_scheme!r} and {coarse_grid.order_scheme!r}"
+        )
     if coarse_grid.nside == fine_geom.wind_nside:
         return snapshot.u, snapshot.v, snapshot.u_eff
     ratio = fine_geom.wind_nside // coarse_grid.nside
@@ -427,7 +441,12 @@ def compute_seasonal_winds(
     solar_multiplier: float = 1.0,
     declinations_rad: tuple[float, ...] | None = None,
 ) -> SeasonalWindResult:
-    """Solve seasonal HEALPix surface winds and remap the annual mean to lat-lon."""
+    """Solve seasonal HEALPix surface winds and remap the annual mean to lat-lon.
+
+    `terrain_m` is passed directly into the terrain gradient and `compute_ridge_height`
+    for G3b/G4 parity: passing negative bathymetry over ocean pixels allows seafloor slopes
+    to trigger orographic blocking unless ocean pixels are clamped to 0 m upstream.
+    """
     try:
         model = WindModel(params.model)
     except ValueError as exc:
