@@ -183,6 +183,7 @@ class WorldExperiment:
         self.target_indices = _pixels_at_xyz(self.fine, self.xyz.reshape(-1, 3))
         self.mass_map, self.target_areas = area_remap(self.fine, self.shape, 16)
         self.sst_overlap = self.mass_map.T.tocsr()
+        self.fine_cover = self.sst_overlap @ np.ones(self.sst_overlap.shape[1])
         self.ocean = None
         faces = build_transport_faces(self.coarse.nside)
         self.transport = prepare_dual(self.coarse, faces, *self.coarse_basis)
@@ -190,8 +191,10 @@ class WorldExperiment:
         self.refresh_surface()
         self.configure(params)
 
-    def refresh_surface(self, cooling_c=0.0):
-        # G4 (#1098) couples this into stepping, where ice ages lower both baselines.
+    def refresh_surface(self, cooling_c=0.0, ocean_mask=None):
+        # G4 (#1098) couples this into stepping, where ice ages lower both baselines and
+        # `ocean_mask` is compute_climate's connectivity-aware mask, so sub-sea-level land the
+        # consumers treat as land is not an open-ocean moisture source here.
         world = self.world
         self.cooling_c = cooling_c
         points, plates_in_order = plates.gather_node_positions(self.world.plates)
@@ -200,16 +203,22 @@ class WorldExperiment:
         _, fine_idx = nearest.query(self.fine.world_xyz, workers=1)
         _, target_idx = nearest.query(self.xyz.reshape(-1, 3), workers=1)
         self.terrain = np.asarray(elevations[fine_idx], dtype=float)
-        self.land = self.terrain > self.world.sea_level_m
         self.target_elevation = elevations[target_idx].reshape(self.shape)
-        ocean = self.target_elevation <= world.sea_level_m
+        if ocean_mask is None:
+            ocean = self.target_elevation <= world.sea_level_m
+            self.land = self.terrain > world.sea_level_m
+        else:
+            ocean = np.asarray(ocean_mask, dtype=bool)
+            fine_ocean = (self.sst_overlap @ ocean.ravel().astype(float)) / self.fine_cover
+            self.land = fine_ocean < 0.5
         if self.ocean is None or not np.array_equal(ocean, self.ocean):
             self.ocean = ocean
             self.sst_weights = self.sst_overlap @ ocean.ravel().astype(float)
             self.sst_fallback = self._sst_fallback_indices()
         self.ridge_height = np.maximum(self.terrain - _ring_smooth(self.terrain, self.relief_ring), 0)
         self.coarse_terrain = self._restrict(self.terrain)
-        self.coarse_ocean = self.coarse_terrain <= world.sea_level_m
+        self.coarse_ocean = (self.coarse_terrain <= world.sea_level_m if ocean_mask is None
+                             else self._restrict((~self.land).astype(float)) >= 0.5)
         lake_depth = plates.collect_all_lake_depth(plates_in_order)
         self.target_lake = lake_depth[target_idx].reshape(self.shape)
         river_depth = plates.collect_all_channel_depth(plates_in_order)

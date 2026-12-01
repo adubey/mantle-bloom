@@ -5,7 +5,9 @@ This is a diagnostic coupling prototype, not the Phase 1-3 implementation. `back
 untouched: `--climate candidate` replaces `climate.compute_climate` in this process only.
 The replacement keeps the legacy grid sampling, connectivity-aware ocean mask, lake depth and
 land temperature, and overrides wind, currents, current-advected SST, humidity, precipitation,
-air temperature, swells and display biomes with the candidate's two-solstice solve. Vegetation
+air temperature, swells and display biomes with the candidate's two-solstice solve. The
+candidate solves on that same ocean mask, so sub-sea-level land stays land (an inland water
+source only where it holds lakes or rivers). Vegetation
 recycling uses the preceding step's candidate rain (H2's one-step lag); the first call is a
 cold start with no recycling. `--climate legacy` runs the unmodified `origin/main` pipeline as
 the control.
@@ -90,7 +92,7 @@ class CandidateClimate:
         legacy = self.original(world, height, width, node_cloud=node_cloud, skip_moisture=True)
         started = time.perf_counter()
         exp = self._experiment(world, density)
-        exp.refresh_surface(climate.ice_age_cooling_c(world))
+        exp.refresh_surface(climate.ice_age_cooling_c(world), ocean_mask=legacy.is_ocean)
         exp.configure(self.params)
         self._advance_lag(world.elapsed_years)
         lagged = bool(self.params["vegetation"]) and self.lag_source is not None
@@ -99,7 +101,7 @@ class CandidateClimate:
         tilt = np.radians(world.axial_tilt_deg)
         candidate = exp.run((-tilt, tilt), self.pool, full_fields=True)
         self.rain = (world.elapsed_years, exp.last_mean_rain)
-        fields = self._merge(world, legacy, candidate, exp.ocean)
+        fields = self._merge(world, legacy, candidate)
         self.calls["candidate"] += 1
         budgets = [_ledger(answer) for answer in exp.last_answers]
         area = _area_weights(legacy)
@@ -110,15 +112,16 @@ class CandidateClimate:
             "ledger_closed": all(b["ledger"] < LEDGER_LIMIT.get(b["tier"], 1e-10) for b in budgets),
             "min_water_kg_m2": min(b["min_water"] for b in budgets),
             "tiers": [b["tier"] for b in budgets],
-            "ocean_mask_disagreement": float(np.average(legacy.is_ocean != exp.ocean, weights=area)),
+            # Land at or below sea level that the connectivity-aware mask keeps dry (#1098 amendment).
+            "sub_sea_level_land_fraction": float(np.average(
+                ~legacy.is_ocean & (legacy.elevation_m <= world.sea_level_m), weights=area)),
         }
         return fields
 
-    def _merge(self, world, legacy, candidate, candidate_ocean):
+    def _merge(self, world, legacy, candidate):
         from app.hydroclimate import climate
 
-        # Keep legacy SST where only the connectivity-aware mask calls the cell ocean.
-        sst = np.where(candidate_ocean, candidate.ocean_temperature_c, legacy.ocean_temperature_c)
+        sst = candidate.ocean_temperature_c
         if world.atmosphere_cfd_state is None:
             air = climate.compute_air_temperature(legacy.land_temperature_c, sst, legacy.is_ocean, legacy.world_xyz)
         elif world.wind_model != "cfd":

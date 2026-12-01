@@ -150,3 +150,38 @@ These saves only test loading and stepping. No climate result from them is score
 
 After commit `675c6d32`, the first two draws were accepted with none rejected:
 **1789257378** and **2095303944**.
+
+## Amendments
+
+### 2026-11-30: candidate solves on the consumers' ocean mask (before any scored run)
+
+**Old:** the candidate used its own elevation-based ocean mask (elevation ≤ sea level),
+as the G3 static probes did. A cell kept the legacy SST only where the connectivity-aware
+mask alone called it ocean.
+
+**New:** the candidate's target grid uses `compute_climate`'s connectivity-aware
+`is_ocean`, the mask every consumer reads, as RFC Phase 3 specifies. HEALPix land and
+ocean follow each pixel's area overlap with that mask. Sub-sea-level land therefore stays
+land, and evaporates only where it holds lakes or rivers. Each step records the area of
+such land (`sub_sea_level_land_fraction`), replacing the mask-disagreement figure.
+
+**Why:** the first compatibility pairs showed the two masks disagreeing on 21% (v1 save)
+and 18% (v5 67.4 Myr save) of the globe from the second step onwards. In every case it was
+land in the consumers' mask but below sea level by elevation. The candidate treated that
+land as open ocean, so land rain read 2,055–2,267 mm/yr, against 533–590 in the control. That
+artefact belongs to the adapter, not the candidate.
+
+**Effect where the masks agree:** a static check on two unstepped saves moved candidate
+land rain by +5.2% (seed 401507941, 0 y: 563 → 593 mm/yr) and +0.2% (seed 443034896,
+67.4 Myr). The parameters are unchanged. With the fix, the v5 save's second step gives
+302 mm/yr land rain and an arid fraction of 0.71, against the control's 590 mm/yr and 0.52.
+
+**Runs affected:** none of the scored runs had started. The candidate compatibility
+outputs from the old adapter are kept for provenance (`superseded-elevation-mask/` in the
+capture directory) and will be rerun. The legacy compatibility outputs are unaffected.
+Repeating the legacy step on the v5 save reproduced every recorded metric exactly.
+
+**Pre-existing, outside G4:** on `origin/main`, these old saves load at sea level 0 m,
+then jump on their first step to +360 m (v1, 6.2 Myr) and +1,900 m (v5, 67.4 Myr). The
+water budget stored in each save no longer fits the current ocean basins. The candidate
+and control step from that same state, so the compatibility comparison still holds.
