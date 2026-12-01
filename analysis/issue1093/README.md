@@ -376,3 +376,10 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
 ```
 
 [Corrected scorecards, terrain controls, and solstice audit](rain-shadow-bug-audit.json)
+
+## Mountain precipitation terms
+
+The [mechanism audit](mountain-mechanism.md) derives the rainfall equation and
+separates conversion, vapor, cloud transport, and terrain-dependent remapping
+on the original tuning worlds. It also includes isolated lee ocean evaporation
+and a full wind-grid moisture control on the weakest world.

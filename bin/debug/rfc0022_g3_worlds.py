@@ -164,10 +164,10 @@ def _wind_fields(hp, terrain, land, geo_east, rings, ridge_height, declinations,
 
 
 class WorldExperiment:
-    def __init__(self, world, density: int, *, params: dict):
+    def __init__(self, world, density: int, *, params: dict, full_moisture_grid: bool = False):
         self.world = world
         self.fine = build(32 if density == 1 else 128)
-        self.coarse = self.fine if density == 1 else build(64)
+        self.coarse = self.fine if density == 1 or full_moisture_grid else build(64)
         self.shape = climate.grid_dimensions(float(density))
         self.lat, self.lon, self.xyz = climate._build_grid(*self.shape)
         self.fine_basis = geographic_basis(self.fine.world_xyz, self.fine.lon_rad)
@@ -270,7 +270,7 @@ class WorldExperiment:
         sst = climate.advect_ocean_temperature(baseline, *currents, self.ocean, self.lat)
         return sst, sst - baseline, currents, (wind_u, wind_v)
 
-    def _solve_season(self, wind, dec, *, sst, marine_beta, terrain_beta):
+    def _moisture_inputs(self, wind, dec, *, sst, marine_beta, terrain_beta):
         hp, p = self.coarse, self.params
         u, v, speed, _ = wind
         if hp is not self.fine:
@@ -304,8 +304,12 @@ class WorldExperiment:
         water_fraction = np.where(self.coarse_ocean, 1.0, np.where(
             land_temperature > 0, p["inland_water"] * self.land_water_fraction, 0.0))
         evap = water_fraction * p["ce"] * np.maximum(speed, 1.0) / p["hmix_m"]
+        return rates, beta, evap, saturation
+
+    def _solve_season(self, wind, dec, **forcing):
+        rates, beta, evap, saturation = self._moisture_inputs(wind, dec, **forcing)
         return solve_lfpm_rates(
-            hp.npix, self.transport.pairs, rates, beta, p["tau_c_s"], p["tau_f_s"],
+            self.coarse.npix, self.transport.pairs, rates, beta, self.params["tau_c_s"], self.params["tau_f_s"],
             coarse_start=False, evap_rate_s=evap, saturation_kg_m2=saturation, recycling=self.recycling,
         )
 
