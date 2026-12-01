@@ -3833,3 +3833,17 @@ def test_trend_settles_a_still_growing_sheet_near_the_end_of_the_step():
 def test_march_cost_rejects_a_recurrence_period_below_one():
     with pytest.raises(ValueError):
         ice_sheet.MarchCost(recurrence=True, recurrence_max_period=0)
+
+
+def test_neighbour_tables_reach_rust_without_a_copy_per_call():
+    """The k-NN table and the spill-path adjacency are built contiguous int64, the form the
+    Rust kernels take, so wrappers pass them through instead of copying them each call (#1043)."""
+    rng = np.random.default_rng(0)
+    points = rng.normal(size=(500, 3))
+    points /= np.linalg.norm(points, axis=1, keepdims=True)
+    neighbor_idx = hydrology._build_neighbor_graph(points)
+    assert neighbor_idx.dtype == np.int64 and neighbor_idx.flags.c_contiguous
+    assert np.ascontiguousarray(neighbor_idx, dtype=np.int64) is neighbor_idx
+    indptr, indices = hydrology._undirected_neighbours(neighbor_idx)
+    assert indptr.dtype == indices.dtype == np.int64
+    assert indptr.flags.c_contiguous and indices.flags.c_contiguous

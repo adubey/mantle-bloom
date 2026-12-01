@@ -27,32 +27,6 @@ impl TryFrom<&str> for StencilOp {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum RegularOp {
-    Polar,
-    Gradient,
-    Laplacian,
-    Divergence,
-    Noise,
-    Advection,
-}
-impl TryFrom<&str> for RegularOp {
-    type Error = PyErr;
-    fn try_from(value: &str) -> PyResult<Self> {
-        match value {
-            "polar" => Ok(Self::Polar),
-            "gradient" => Ok(Self::Gradient),
-            "laplacian" => Ok(Self::Laplacian),
-            "divergence" => Ok(Self::Divergence),
-            "noise" => Ok(Self::Noise),
-            "advection" => Ok(Self::Advection),
-            _ => Err(PyValueError::new_err(
-                "unknown regular-grid stencil operation",
-            )),
-        }
-    }
-}
-
 /// Least-squares gradient for the float32 fields used by the atmospheric solver.
 #[pyfunction]
 pub fn cfd_gradient_rs<'py>(
@@ -751,106 +725,6 @@ pub fn cfd_stencil_rs<'py>(
         }
     }
     Ok(PyArray1::from_vec(py, out))
-}
-
-/// Equirectangular-grid CFD stencils, retaining the original periodic edge rules.
-#[pyfunction]
-#[allow(clippy::too_many_arguments)]
-pub fn regular_cfd_rs<'py>(
-    py: Python<'py>,
-    op: &str,
-    field: PyReadonlyArray2<'py, f64>,
-    second: PyReadonlyArray2<'py, f64>,
-    third: PyReadonlyArray2<'py, f64>,
-    rows: PyReadonlyArray1<'py, f64>,
-    rows2: PyReadonlyArray1<'py, f64>,
-    cols: PyReadonlyArray1<'py, f64>,
-    p: PyReadonlyArray1<'py, f64>,
-) -> PyResult<Bound<'py, numpy::PyArray3<f64>>> {
-    let op = RegularOp::try_from(op)?;
-    let shape = field.shape();
-    let (h, w) = (shape[0], shape[1]);
-    let needs_rows = matches!(
-        op,
-        RegularOp::Polar
-            | RegularOp::Gradient
-            | RegularOp::Laplacian
-            | RegularOp::Divergence
-            | RegularOp::Advection
-    );
-    if h == 0
-        || w == 0
-        || second.shape() != shape
-        || third.shape() != shape
-        || (needs_rows && rows.len() != h)
-        || (op == RegularOp::Advection && rows2.len() != h)
-        || (op == RegularOp::Advection && cols.len() != w)
-        || p.len() != 4
-    {
-        return Err(PyValueError::new_err("invalid regular-grid stencil inputs"));
-    }
-    let f = field.as_array();
-    let v = second.as_array();
-    let wind_north = third.as_array();
-    let rows = rows.as_array();
-    let rows2 = rows2.as_array();
-    let cols = cols.as_array();
-    let p = p.as_array();
-    if op == RegularOp::Advection && (!p[2].is_finite() || p[2] <= 0.0) {
-        return Err(PyValueError::new_err("invalid meters per degree"));
-    }
-    let mut out =
-        numpy::ndarray::Array3::<f64>::zeros((if op == RegularOp::Gradient { 2 } else { 1 }, h, w));
-    for i in 0..h {
-        let (im, ip) = ((i + h - 1) % h, (i + 1) % h);
-        let mean = if op == RegularOp::Polar {
-            f.row(i).iter().sum::<f64>() / w as f64
-        } else {
-            0.0
-        };
-        for j in 0..w {
-            let (jm, jp) = ((j + w - 1) % w, (j + 1) % w);
-            let value = match op {
-                RegularOp::Polar => {
-                    if rows[i] == 0.0 {
-                        f[[i, j]]
-                    } else {
-                        f[[i, j]] * (1.0 - rows[i]) + mean * rows[i]
-                    }
-                }
-                RegularOp::Gradient => {
-                    out[[1, i, j]] = (f[[im, j]] - f[[ip, j]]) / (2.0 * p[0]);
-                    (f[[i, jp]] - f[[i, jm]]) / (2.0 * rows[i])
-                }
-                RegularOp::Laplacian => {
-                    (f[[i, jp]] + f[[i, jm]] - 2.0 * f[[i, j]]) / (rows[i] * rows[i])
-                        + (f[[ip, j]] + f[[im, j]] - 2.0 * f[[i, j]]) / (p[0] * p[0])
-                }
-                RegularOp::Divergence => {
-                    (f[[i, jp]] - f[[i, jm]]) / (2.0 * rows[i])
-                        + (v[[im, j]] - v[[ip, j]]) / (2.0 * p[0])
-                }
-                RegularOp::Noise => {
-                    f[[i, j]]
-                        + p[3]
-                            * (0.25 * (f[[i, jp]] + f[[i, jm]] + f[[ip, j]] + f[[im, j]])
-                                - f[[i, j]])
-                }
-                RegularOp::Advection => {
-                    let lat = rows[i] - wind_north[[i, j]] * p[1] / p[2];
-                    let lon = cols[j] - v[[i, j]] * p[1] / (p[2] * rows2[i]);
-                    let row = (((90.0 - lat) * (h as f64 / 180.0) - 0.5).round_ties_even() as isize)
-                        .clamp(0, h as isize - 1) as usize;
-                    let col = (((lon + 180.0) * (w as f64 / 360.0) - 0.5).round_ties_even()
-                        as isize)
-                        .rem_euclid(w as isize) as usize;
-                    f[[row, col]]
-                }
-            };
-            out[[0, i, j]] = value;
-        }
-    }
-    Ok(numpy::PyArray3::from_owned_array(py, out))
 }
 
 #[pyfunction]

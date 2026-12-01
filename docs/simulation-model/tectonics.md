@@ -1736,7 +1736,7 @@ advects each node's *field values* instead: every node within `MAX_FAULT_REACH_K
 active strike-slip trace is overwritten, this step, with whatever the plate's own crust held
 one step's worth of along-strike slip upstream of it -- nearest-neighbour sampled from this
 step's own snapshot, the same semi-Lagrangian-backward-trace technique
-`fluid_dynamics.semi_lagrangian_advect` uses for wind/humidity on a fixed grid. The relief
+`fluid_dynamics_healpix.semi_lagrangian_advect` uses for air temperature on the HEALPix grid. The relief
 taper (1 at the trace, 0 at the reach) scales the slip distance itself, so at the outer edge
 the upstream sample point collapses back onto the node and every field -- `elevation` and
 everything else in `surface_fields.SURFACE_FIELDS`, bool/categorical fields included -- is an

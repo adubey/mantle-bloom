@@ -128,8 +128,7 @@ def _gradient_kernel(
 
 
 def gradient(field: np.ndarray, grid: HealpixGrid) -> tuple[np.ndarray, np.ndarray]:
-    """(d/d-east, d/d-north) in real per-meter units -- the HEALPix analogue of
-    `fluid_dynamics.gradient_m`. Solves, per pixel, the weighted least-squares system
+    """(d/d-east, d/d-north) in real per-meter units. Solves, per pixel, the weighted least-squares system
     `A [gx, gy]^T = b` where `A`'s rows are each valid neighbour's own (dx, dy) offset and
     `b`'s entries are that neighbour's `field` value minus this pixel's own -- i.e. the best-
     fit local linear ramp explaining the observed differences to every neighbour at once,
@@ -244,7 +243,7 @@ def _divergence_kernel(
 
 def divergence(u: np.ndarray, v: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     """du/d-east + dv/d-north -- reuses `gradient`'s own least-squares fit for each
-    component, same convention `fluid_dynamics.divergence_m` follows. Fused into one
+    component. Fused into one
     `_divergence_kernel` pass over both `u` and `v` together (rather than two separate
     `gradient` calls, one per field, each computing and discarding its own unused component)."""
     if _can_use_rust_f64(grid, u, v):
@@ -274,8 +273,8 @@ def _grid_noise_filter_kernel(field: np.ndarray, neighbours: np.ndarray, neighbo
 
 
 def grid_noise_filter(field: np.ndarray, grid: HealpixGrid, weight: float = 0.05) -> np.ndarray:
-    """`fluid_dynamics.grid_noise_filter`'s own light neighbour-average blend, over this
-    pixel's real HEALPix neighbours instead of a 4-neighbour row/col stencil. See
+    """A light neighbour-average blend over each pixel's HEALPix neighbours, damping
+    grid-scale noise. See
     `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a jitted
     `_grid_noise_filter_kernel` instead of here."""
     if _can_use_rust_f64(grid, field):
@@ -283,12 +282,6 @@ def grid_noise_filter(field: np.ndarray, grid: HealpixGrid, weight: float = 0.05
     if _can_use_rust_stencil(grid, field):
         return _rust_stencil(_STENCIL_NOISE, field, field, grid, weight).astype(np.float32)
     return _grid_noise_filter_kernel(field, grid.neighbours, grid.neighbour_valid, weight)
-
-
-def coastal_ocean_mask(is_ocean: np.ndarray, grid: HealpixGrid) -> np.ndarray:
-    is_land = ~is_ocean
-    neighbour_is_land = is_land[grid.neighbours.clip(min=0)] & grid.neighbour_valid
-    return is_ocean & neighbour_is_land.any(axis=1)
 
 
 @njit(**_NUMBA_JIT_KWARGS)
@@ -330,8 +323,7 @@ def _semi_lagrangian_advect_kernel(
 def semi_lagrangian_advect(field: np.ndarray, u: np.ndarray, v: np.ndarray, dt_s: float, grid: HealpixGrid) -> np.ndarray:
     """Backward-trace each pixel along (u, v) by `dt_s` (real velocity in m/s along this
     pixel's own east/north tangent directions) and sample `field` there, nearest-pixel --
-    same unconditionally-stable technique `fluid_dynamics.semi_lagrangian_advect` uses, with
-    the row/col closed-form index lookup replaced by a real `ang2pix` query. Fused end to end
+    unconditionally stable, with each traced point located by an `ang2pix` query. Fused end to end
     (offset -> normalize -> lon/lat -> pixel lookup -> gather) into one jitted
     `_semi_lagrangian_advect_kernel` pass -- profiling found this the single costliest call in
     either solver even after `gradient`/`laplacian`/`divergence`'s own JIT pass, almost
