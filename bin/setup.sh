@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # One-step setup for a fresh clone or a new worktree: creates backend/.venv (if missing) and
 # installs the backend's runtime, test and lint deps at the versions pinned in
-# backend/constraints.txt, then installs the frontend's deps from frontend/package-lock.json.
-# Safe to re-run any time -- pip skips what's already satisfied, and npm ci only runs when
-# package-lock.json is newer than the last install.
+# backend/constraints.txt, installs the frontend's deps from frontend/package-lock.json,
+# and installs/initializes CodeGraph (@colbymchenry/codegraph@1.6.7) when not in CI.
+# Safe to re-run any time -- pip skips what's already satisfied, npm ci only runs when
+# package-lock.json is newer than the last install, and codegraph init skips if .codegraph/ exists.
 #
 # Each worktree gets its own venv: don't symlink another tree's, since a branch that changes
 # backend/constraints.txt would then upgrade the venv every other tree runs from.
 #
 # PYTHON overrides the interpreter used to create the venv (default python3, needs 3.10+).
-# --backend-only skips the frontend.
+# --backend-only skips the frontend and CodeGraph index (for CI and baseline worktrees).
+# MANTLE_BLOOM_SKIP_RUST=1 skips building the Rust extension.
+# MANTLE_BLOOM_SKIP_CODEGRAPH=1 skips CodeGraph CLI install and indexing.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
@@ -62,15 +65,17 @@ if [ "$frontend" = true ]; then
   fi
 fi
 
-# Index the worktree for CodeGraph (skip in CI; install CLI globally if npm is available).
-if [ -z "${CI:-}" ]; then
+# Index the worktree for CodeGraph (skip in CI, --backend-only baselines, or when opted out).
+if [ -z "${CI:-}" ] && [ "$frontend" = true ] && [ "${MANTLE_BLOOM_SKIP_CODEGRAPH:-0}" != "1" ]; then
   if ! command -v codegraph >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
     echo "Installing CodeGraph CLI..."
-    npm install -g @colbymchenry/codegraph
+    npm install -g @colbymchenry/codegraph@1.6.7 || echo "CodeGraph CLI install failed; skipping index." >&2
   fi
-  if command -v codegraph >/dev/null 2>&1 && [ ! -d "$REPO_ROOT/.codegraph" ]; then
+  if ! command -v codegraph >/dev/null 2>&1; then
+    echo "CodeGraph CLI not found on PATH; skipping index." >&2
+  elif [ ! -d "$REPO_ROOT/.codegraph" ]; then
     echo "Initializing CodeGraph index..."
-    (cd "$REPO_ROOT" && codegraph init -y)
+    (cd "$REPO_ROOT" && codegraph init -y) || echo "CodeGraph init failed; skipping index." >&2
   fi
 fi
 
