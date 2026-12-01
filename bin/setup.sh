@@ -62,5 +62,17 @@ if [ "$frontend" = true ]; then
   fi
 fi
 
+# Index the worktree for CodeGraph (skip in CI; install CLI globally if npm is available).
+if [ -z "${CI:-}" ]; then
+  if ! command -v codegraph >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+    echo "Installing CodeGraph CLI..."
+    npm install -g @colbymchenry/codegraph
+  fi
+  if command -v codegraph >/dev/null 2>&1 && [ ! -d "$REPO_ROOT/.codegraph" ]; then
+    echo "Initializing CodeGraph index..."
+    (cd "$REPO_ROOT" && codegraph init -y)
+  fi
+fi
+
 echo 'Local saved-world lookup defaults to /Users/$USER/Downloads; set MANTLE_BLOOM_SAVES_DIR to override.'
 echo "Done. Tests: ./bin/affected_test.sh (or ./bin/unit_test.sh); app: ./bin/restart.sh"
