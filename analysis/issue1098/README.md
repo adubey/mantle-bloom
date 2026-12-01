@@ -143,3 +143,10 @@ These saves only test loading and stepping. No climate result from them is score
   545 mm/yr, with an arid fraction of 0.65. Atmosphere ledger ≤ 1e-14 (S1), land-water
   residual ≤ 1e-16 and ice closure ≤ 3e-12. A warm candidate solve took 0.6 s.
 - **Cost:** about 45 s per 0.5 Myr step on this host, so the eight runs take several hours.
+
+## Run record
+
+### 2026-11-30: seeds drawn
+
+After commit `675c6d32`, the first two draws were accepted with none rejected:
+**1789257378** and **2095303944**.
