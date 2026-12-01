@@ -727,19 +727,17 @@ expected to read this contract.
 
 ### The shallow-water formulation
 
-Both solvers run on the same fixed equirectangular grid shape `climate.py` already uses (same
-`(lat_deg, lon_deg, world_xyz)` shape convention, built via the same `climate.compute_climate`
-pipeline), but at `World.fluid_density`'s own resolution rather than `World.climate_density`'s
--- a separate, independently choosable Advanced-settings option (same `climate.
-CLIMATE_DENSITY_CHOICES` set, defaulting to match `climate_density`'s own default so an
-unchanged world behaves exactly as before), letting a world keep a sharp climate/biome render
-grid while running FD mode at a coarser (faster) resolution or vice versa; see
+The solver runs on a HEALPix grid (`healpix_grid.build`) whose resolution comes from
+`World.fluid_density`, a separate Advanced-settings option from `World.climate_density`
+(`healpix_grid.NSIDE_CHOICES` maps densities 0.5, 1 and 2 to `nside` 16, 32 and 64). A world
+can therefore keep a sharp climate and biome grid while running the wind solve at a coarser
+(faster) resolution, or the reverse; see
 [Performance and grid resolution](#performance-and-grid-resolution) below. The solve is a two-equation shape
-(`fluid_dynamics.py` holds every numerical primitive; the retired ocean solver shared them):
+(`fluid_dynamics_healpix.py` holds the HEALPix stencils; `fluid_dynamics.py` holds the Coriolis parameter and substep sizing):
 
 - **Momentum** (`u`, `v` -- east/north velocity, m/s): `du/dt = f*v - g'*d(eta)/dx + forcing_x - drag*u + nu*laplacian(u)`, symmetric for `dv/dt`. `f` is the *real* Coriolis parameter (`fluid_dynamics.coriolis_parameter`, `2*OMEGA*sin(lat)`, `OMEGA = 7.292e-5 rad/s` -- a genuine physical constant, unlike `climate.py`'s own simplified `sin(lat)` proxy, since this is an actual momentum equation) and `eta` a geopotential-height anomaly. `forcing_x` also carries the latitude-banded wind-forcing relaxation `WIND_FORCING_RELAXATION_PER_S * (u_target - u)` (see [Atmospheric Fluid Dynamics](#atmospheric-fluid-dynamics-atmosphere_cfdpy)).
 - **Continuity** (`eta`): `d(eta)/dt = -div(H*(u, v))` plus a thermal-relaxation term (see [Atmospheric Fluid Dynamics](#atmospheric-fluid-dynamics-atmosphere_cfdpy) below), `H` a fixed troposphere-depth constant.
-- **Advection-diffusion** of `temperature_c`, via `fluid_dynamics.semi_lagrangian_advect` -- the same backward-trace-and-sample technique `climate.py`'s own `advect_ocean_temperature`/`_sample_at_offset` already use: unconditionally stable regardless of how far `dt * speed` reaches relative to one grid cell, so advection never adds a second, stricter stability constraint on top of the gravity-wave one substep sizing is already built around.
+- **Advection-diffusion** of `temperature_c`, by a semi-Lagrangian backward trace over the HEALPix cells (`fluid_dynamics_healpix.semi_lagrangian_advect`, inlined in the atmosphere step kernel) -- the same backward-trace-and-sample technique `climate.py`'s own `advect_ocean_temperature`/`_sample_at_offset` already use: unconditionally stable regardless of how far `dt * speed` reaches relative to one grid cell, so advection never adds a second, stricter stability constraint on top of the gravity-wave one substep sizing is already built around.
 
 **Reduced gravity.** Real values of `g` and layer depth give a gravity-wave speed near 200
 m/s, which at planet-grid resolution forces the CFL-stable substep down near 100 seconds --
@@ -751,53 +749,25 @@ while the solver still *genuinely* integrates Coriolis/forcing/topography every 
 **Substepping.** A UI "Step" (real seconds -- no relation to tectonic `years`) is subdivided
 into as many CFL-stable substeps as the current grid spacing and reduced-gravity wave speed
 demand (`fluid_dynamics.cfl_substeps`, CFL safety factor 0.4), computed fresh every call from
-the grid's own real spacing (`fluid_dynamics.grid_spacing_m`, `cos(lat)`-corrected the same
-way `climate.py` handles meridian convergence throughout) and the current flow speed. `dt`
+the grid's shortest neighbour distance divided by `CFL_STENCIL_SAFETY_DIVISOR`
+(`fluid_dynamics_healpix.min_spacing_m`) and the current flow speed. `dt`
 always evenly divides the requested `seconds` (substep count computed first, `dt` derived
 from it), and a hard ceiling (`MAX_SUBSTEPS_PER_STEP`, mirroring `main.MAX_ANIMATION_FRAMES`'s
 own "bound worst-case request time" precedent) guards against a single request running
 unboundedly long.
 
-### The pole problem, and why both solvers need it solved
+### Poles and drag
 
-A fixed lat/lon grid's east-west cell spacing shrinks toward zero at the poles (`cos(lat) ->
-0`) -- a real, well-known numerical challenge for exactly this kind of grid ("the pole
-problem"), not specific to this codebase. Two consequences, both confirmed directly during
-development:
+HEALPix pixels have equal area, and neighbour spacing stays bounded at every latitude, so the
+solver needs no polar spacing clamp, zonal filter or sponge drag. Those belonged to the retired
+equirectangular solver and were removed with its stencils
+([#1043](https://github.com/adubey/mantle-bloom/issues/1043)). Substep sizing uses the
+shortest neighbour distance anywhere on the grid (`fluid_dynamics_healpix.min_spacing_m`).
 
-- **CFL sizing.** If substep sizing respected the *true* spacing all the way to the pole, a
-  handful of pole-adjacent cells would force an ever-smaller global timestep as grid
-  resolution increases, regardless of how coarse the rest of the grid is.
-- **Blow-up.** Even with substep sizing fixed, `gradient_m`/`laplacian_m`'s own `1/dx`
-  (`1/dx^2` for the viscosity/diffusion terms) still explode at the pole-most rows if `dx`
-  is allowed to keep shrinking -- confirmed directly: an early build stayed stable at a
-  world's default (coarser) Detail setting but reliably diverged to `inf`/`NaN` within the
-  first simulated day at the finest Detail setting, purely from this.
-
-The fix (the same one real lat/lon-grid ocean/atmosphere models use, rather than a much
-larger undertaking like a staggered/reduced/icosahedral grid): **`fluid_dynamics.
-grid_spacing_m` clamps `dx_m` to its own value at `POLAR_FILTER_START_LAT_DEG` (75 deg) for
-every row poleward of it** -- the grid's real spacing never shrinks further than that,
-consistently, for every derivative *and* for CFL sizing. **`polar_zonal_filter`** blends each
-row poleward of that same latitude toward its own zonal (east-west) mean, ramping to a full
-zonal average at the pole-adjacent row, applied to `u`/`v`/`eta` every substep -- this is
-what makes the clamp above honest: without also suppressing the *state's* own fine east-west
-structure there, the raw physics would keep regenerating exactly the small-scale variation
-the clamp assumes doesn't matter.
-
-**The polar cap needs its own extra damping, too.** Removing zonal degrees of freedom near
-the pole also removes the small-scale eddies that would normally dissipate momentum there, so
-a merely-adequate mid-latitude drag left the zonally-averaged polar band spinning up to a
-persistent, unrealistic drift under ordinary forcing (confirmed directly: sustained growth
-well past any real wind-driven current, still rising after a 10-day run with nothing else on
-the grid unstable). `fluid_dynamics.polar_sponge_drag_per_s` adds an extra damping *rate*
-ramping up poleward of the same 75 deg latitude, on top of each solver's own ordinary drag.
-Both this and ordinary drag are applied **semi-implicitly** (backward Euler for just the
-linear drag term: divide by `(1 + dt*drag)` rather than subtract `dt*drag*u` outright) --
-unconditionally stable regardless of how large `dt*drag` gets, which matters specifically
-here: an explicit update needs `dt*drag` comfortably under 1, and confirmed directly to blow
-up outright (not merely stay too energetic) once the sponge was strong enough to actually fix
-the polar over-acceleration it exists to prevent.
+Drag is applied **semi-implicitly**: the momentum update divides by `(1 + dt*drag)` rather
+than subtracting `dt*drag*u`, which is stable for any `dt*drag`. The per-pixel drag is
+`SURFACE_DRAG_BASE_PER_S` plus an orographic term that grows with elevation up to
+`MOUNTAIN_OBSTACLE_ELEVATION_M` (`atmosphere_cfd.step_atmosphere_cfd`).
 
 **A related, non-polar tuning note.** The solver's own *ordinary* (non-polar) drag
 (`atmosphere_cfd.SURFACE_DRAG_BASE_PER_S`) had to be tuned noticeably stronger than an initial

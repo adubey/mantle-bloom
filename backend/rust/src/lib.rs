@@ -13,6 +13,7 @@ mod ice_step;
 mod lakes;
 mod lfpm;
 mod plastic;
+mod plate_partition;
 mod render;
 mod spatial;
 mod tectonics;
@@ -30,7 +31,6 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(cfd::healpix_ang2pix_rs, m)?)?;
     m.add_function(wrap_pyfunction!(cfd::cfd_advect_rs, m)?)?;
     m.add_function(wrap_pyfunction!(cfd::cfd_stencil_rs, m)?)?;
-    m.add_function(wrap_pyfunction!(cfd::regular_cfd_rs, m)?)?;
     m.add_function(wrap_pyfunction!(cfd::cfd_stencil_f64_rs, m)?)?;
     m.add_function(wrap_pyfunction!(cfd::cfd_advect_f64_rs, m)?)?;
     m.add_function(wrap_pyfunction!(flow_arrows::stamp_flow_distance_rs, m)?)?;
@@ -90,5 +90,6 @@ fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tectonics::collision_front_labels_rs, m)?)?;
     m.add_function(wrap_pyfunction!(tectonics::gap_contains_rs, m)?)?;
     m.add_function(wrap_pyfunction!(tectonics::magma_allocate_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(plate_partition::refine_boundaries_rs, m)?)?;
     Ok(())
 }

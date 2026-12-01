@@ -164,3 +164,32 @@ def test_fallback_does_not_hide_other_errors(monkeypatch):
     monkeypatch.setattr(pp, "partition_plates", partition)
     with pytest.raises(RuntimeError, match="unexpected failure"):
         pp.partition_plates_with_fallback(np.random.default_rng(1), None, 12, None, None, None)
+
+
+@pytest.mark.skipif(not pp._generation_rust.has_kernel("refine_boundaries_rs"), reason="Rust extension not built")
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_rust_refinement_matches_the_numba_sweeps_exactly(seed, monkeypatch):
+    """The native sweeps (#1043) replay `_refine`'s arithmetic in the same order, so the
+    labels and every J in the history are bit-identical, not just close."""
+    layout = cratons_first_layout(seed, land_fraction=0.29).layout
+    cost = pp.point_costs(layout.continent, layout.core, layout.belt)
+    args = (layout.lattice, layout.initial_plate, cost, layout.core >= 0, pp.node_floor(1.0), layout.land)
+    rust_labels, rust_history = pp.refine_boundaries(*args)
+    monkeypatch.setattr(pp._generation_rust, "has_kernel", lambda name: False)
+    ref_labels, ref_history = pp.refine_boundaries(*args)
+    assert np.array_equal(rust_labels, ref_labels)
+    assert rust_history == ref_history
+    assert len(ref_history) > 2  # several sweeps moved points, so the comparison has teeth
+
+
+@pytest.mark.skipif(not pp._generation_rust.has_kernel("refine_boundaries_rs"), reason="Rust extension not built")
+def test_rust_refinement_rejects_out_of_range_labels():
+    lat = lattice(SPACING)
+    labels = np.zeros(lat.size, dtype=np.int64)
+    labels[0] = 5
+    with pytest.raises(ValueError, match="out of range"):
+        pp._generation_rust.refine_boundaries(
+            labels, np.zeros(lat.size, dtype=bool), np.ones(len(lat.adj_neighbours)), lat.area_km2,
+            lat.adj_offsets, lat.adj_neighbours, lat.ring_offsets, lat.ring_neighbours,
+            np.zeros(2), np.full(2, np.inf), 1, 1, 0.0,
+        )

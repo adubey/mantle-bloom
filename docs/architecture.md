@@ -21,7 +21,8 @@ See [issue 1088 analysis](../analysis/issue1088/README.md) for the transport che
   integration, via `hydroclimate/_routing_rust.py` for flow direction, DAG ordering, downstream
   accumulation, and river-reservoir sweeps, via
   `_generation_rust.py` for world generation's priority flood, small-source
-  nearest distances, and plate-label component counts (#1042), and via
+  nearest distances, plate-label component counts (#1042) and plate-boundary
+  refinement (#1043), and via
   `hydroclimate/_climate_rust.py` for zonal humidity, coastal smoothing, offset sampling,
   moisture divergence and periodic field smoothing, plus the standalone RFC 0022 HEALPix
   wind diagnostic in `healpix_wind_probe.rs` (not called by production climate), and via
@@ -29,7 +30,7 @@ See [issue 1088 analysis](../analysis/issue1088/README.md) for the transport che
   `combined`, `biome`, `elevation`, and `globe`
   rendering on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
   streamline growth, occupancy stamping and water-mask checks, and via
-  `hydroclimate/atmosphere_cfd.py`, `fluid_dynamics.py` and
+  `hydroclimate/atmosphere_cfd.py` and
   `fluid_dynamics_healpix.py` for atmospheric stepping and grid stencils, and
   `healpix_grid.py` for nested pixel lookup), Pillow
   (fallback and debug map rendering, see `render_image.py`), pytest.
@@ -767,9 +768,9 @@ hydroclimate/coastline.py          traces the land/ocean and lake boundary as li
                      hydroclimate/climate.py's own grid, on demand (not every step) -- drawn into the
                      temperature/humidity/precipitation renders and sent as JSON alongside
                      GET /worlds/{world_id}/rivers and GET /worlds/{world_id}/lakes (see simulation-model/hydrology.md#coastline)
-hydroclimate/fluid_dynamics.py      shared numerical primitives for atmosphere_cfd.py: real physical-unit
-                     gradients/Laplacians/divergence, real Coriolis parameter, CFL-stable
-                     substep sizing, semi-Lagrangian advection (see
+hydroclimate/fluid_dynamics.py      real Coriolis parameter and CFL/diffusion-stable substep sizing
+                     for atmosphere_cfd.py; the HEALPix stencils and advection are in
+                     fluid_dynamics_healpix.py (see
                      simulation-model/climate.md#ocean-atmospheric-fluid-dynamics)
 hydroclimate/atmosphere_cfd.py      the atmospheric wind solver: a genuine time-integrated (not diagnostic)
                      shallow-water simulation of wind + air temperature -- prognostic state

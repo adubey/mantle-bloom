@@ -1458,8 +1458,8 @@ def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _ca
     trace is overwritten with whatever this plate's own crust held one step's worth of
     along-strike slip upstream of it, nearest-neighbour sampled from this same step's
     snapshot (a semi-Lagrangian backward trace over an irregular node cloud -- the same
-    technique `fluid_dynamics.semi_lagrangian_advect` uses for wind/humidity on a fixed
-    grid). `taper` (1 at the trace, 0 at the reach) scales the slip distance itself, so at
+    technique `fluid_dynamics_healpix.semi_lagrangian_advect` uses for air temperature on
+    the HEALPix grid). `taper` (1 at the trace, 0 at the reach) scales the slip distance itself, so at
     the outer edge the upstream sample point collapses back onto the node and every field
     -- every `surface_fields.SURFACE_FIELDS` field, categorical/bool
     fields included -- is an exact no-op with no type-specific blending needed.

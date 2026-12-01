@@ -55,7 +55,6 @@ _mountain_deflection_tendency  # unused function (backend/app/hydroclimate/atmos
 COLD_TEMP_C  # unused variable (backend/app/hydroclimate/biomes.py:51)  # noqa: F821
 ARID_MM  # unused variable (backend/app/hydroclimate/biomes.py:58)  # noqa: F821
 SUB_HUMID_MM  # unused variable (backend/app/hydroclimate/biomes.py:60)  # noqa: F821
-polar_sponge_drag_per_s  # unused function (backend/app/hydroclimate/fluid_dynamics.py:92)  # noqa: F821
 lake_events  # unused variable (backend/app/hydroclimate/hydrology.py:342)  # noqa: F821
 _.lake_events  # unused attribute (backend/app/hydroclimate/hydrology.py:1340)  # noqa: F821
 legacy_class  # unused variable (backend/app/legacy_conversion.py:204)  # noqa: F821

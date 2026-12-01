@@ -719,7 +719,10 @@ def _build_neighbor_graph(points: np.ndarray, world: "World | None" = None) -> n
         else SpatialIndex(points)
     )
     _, neighbor_idx = tree.query(points, k=k + 1, workers=query_workers(n))
-    return neighbor_idx[:, 1:]  # column 0 is always the point itself, at distance 0
+    # Column 0 is always the point itself, at distance 0. Dropping it leaves a strided view;
+    # one contiguous int64 copy here saves every Rust kernel that reads the table from
+    # copying it again on each call (#1043).
+    return np.ascontiguousarray(neighbor_idx[:, 1:], dtype=np.int64)
 
 
 @njit(cache=True)
@@ -3953,7 +3956,9 @@ def _undirected_neighbours(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.nda
     rows = np.repeat(np.arange(n), k)
     cols = neighbor_idx.ravel()
     graph = coo_matrix((np.ones(2 * n * k, dtype=np.int8), (np.concatenate([rows, cols]), np.concatenate([cols, rows]))), shape=(n, n)).tocsr()
-    return graph.indptr, graph.indices
+    # scipy stores int32 indices when they fit; widened once here, the cached adjacency
+    # passes to `spill_path_rs` without a copy per spill hop (#1043).
+    return graph.indptr.astype(np.int64), graph.indices.astype(np.int64)
 
 
 def _spill_path_ceiling(fields: HydrologyFields, source: int) -> float:

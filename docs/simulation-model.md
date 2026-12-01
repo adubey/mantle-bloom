@@ -60,7 +60,7 @@ Use these Markdown links to jump directly to detailed sections on the topic page
 - [Wind model: "diagnostic" (default) vs "cfd"](simulation-model/climate.md#wind-model-diagnostic-default-vs-cfd)
 - [Surface-wind contract](simulation-model/climate.md#surface-wind-contract)
 - [The shallow-water formulation](simulation-model/climate.md#the-shallow-water-formulation)
-- [The pole problem, and why both solvers need it solved](simulation-model/climate.md#the-pole-problem-and-why-both-solvers-need-it-solved)
+- [Poles and drag](simulation-model/climate.md#poles-and-drag)
 - [Ocean currents (retired CFD; now diagnostic in climate.py)](simulation-model/climate.md#ocean-currents-retired-cfd-now-diagnostic-in-climatepy)
 - [Atmospheric Fluid Dynamics (atmosphere_cfd.py)](simulation-model/climate.md#atmospheric-fluid-dynamics-atmosphere_cfdpy)
 - [Performance and grid resolution](simulation-model/climate.md#performance-and-grid-resolution)

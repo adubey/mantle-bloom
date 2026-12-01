@@ -32,9 +32,8 @@ from .elevation_lines import PLANET_RADIUS_KM
 
 PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 
-# Same JIT convention fluid_dynamics.py's own equirectangular stencils use (see that module's
-# _NUMBA_JIT_KWARGS docstring) -- cache=True persists compiled machine code to disk so only
-# the first call per process pays compilation cost.
+# Numba settings for this module's kernels -- cache=True persists compiled machine code to
+# disk so only the first call per process pays compilation cost.
 _NUMBA_JIT_KWARGS = {"cache": True, "parallel": True, "fastmath": True}
 
 
@@ -342,29 +341,20 @@ def scatter_node_indices(grid: HealpixGrid, node_xyz: np.ndarray) -> np.ndarray:
     return pixel_to_node
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _wavefront_fill_round(neighbours: np.ndarray, neighbour_valid: np.ndarray, current: np.ndarray, next_buf: np.ndarray) -> None:
     """One round of a multi-source wavefront fill: every already-filled pixel keeps its value;
     every still-empty pixel copies the *first* (lowest neighbour-slot index) already-filled
     neighbour's value, or stays empty if none of its neighbours are filled yet. Reads only
-    `current` (this round's fixed snapshot) and writes only `next_buf` -- each `prange`
-    iteration owns exactly one output slot and never reads a value written earlier in the same
-    round, so this is deterministic regardless of how numba schedules the loop across threads
-    (the same double-buffered shape `fluid_dynamics_healpix.py`'s one-hop kernels already use
-    over this same `(npix, 8)` neighbour table)."""
-    npix = current.shape[0]
-    for i in prange(npix):
-        if current[i] != -1:
-            next_buf[i] = current[i]
+    `current` (this round's fixed snapshot) and writes only `next_buf`, so the result doesn't
+    depend on visiting order. Visiting slots in ascending order and filling only pixels still
+    empty in `next_buf` gives the lowest filled slot precedence. Replaces a Numba
+    kernel (#1043): exact, and about 1 ms slower per fill on a 196,608-pixel grid."""
+    np.copyto(next_buf, current)
+    for k in range(neighbours.shape[1]):
+        pending = np.flatnonzero((next_buf == -1) & neighbour_valid[:, k])
+        if len(pending) == 0:
             continue
-        filled_value = -1
-        for k in range(8):
-            if neighbour_valid[i, k]:
-                neighbour_value = current[neighbours[i, k]]
-                if neighbour_value != -1:
-                    filled_value = neighbour_value
-                    break
-        next_buf[i] = filled_value
+        next_buf[pending] = current[neighbours[pending, k]]
 
 
 def _wavefront_fill(grid: HealpixGrid, pixel_to_node: np.ndarray) -> tuple[np.ndarray, int]:

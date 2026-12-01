@@ -19,8 +19,7 @@ def test_pixel_area_is_uniform_and_covers_the_sphere():
 def test_neighbour_distance_bounded_no_polar_singularity():
     """The spec's central polar-singularity claim: neighbour spacing stays within a bounded
     range at every latitude, including near the poles -- no row of vanishingly-small dx the
-    way an equirectangular grid has (see fluid_dynamics.grid_spacing_m's own polar clamp,
-    which exists precisely because v1's own dx shrinks to ~0 there)."""
+    way an equirectangular grid's east-west spacing shrinks to ~0 there."""
     grid = healpix_grid.build(16)
     near_pole = np.abs(grid.lat_rad) > np.radians(85.0)
     assert np.any(near_pole)
@@ -336,3 +335,36 @@ def test_healpix_native_and_numba_match_across_longitude_and_face_boundaries():
     lon, lat = np.meshgrid(lon, lat)
     lon, lat = lon.ravel(), lat.ravel()
     np.testing.assert_array_equal(grid.ang2pix(lon, lat), healpix_grid._ang2pix_nested_kernel(grid.nside, grid.order, lon, lat))
+
+
+def _python_fill_round_reference(grid, current):
+    """The pre-#1043 Numba kernel's loop, run as plain Python."""
+    out = current.copy()
+    for i in np.flatnonzero(current == -1):
+        for k in range(8):
+            if grid.neighbour_valid[i, k] and current[grid.neighbours[i, k]] != -1:
+                out[i] = current[grid.neighbours[i, k]]
+                break
+    return out
+
+
+def test_numpy_fill_round_matches_the_per_pixel_loop():
+    grid = healpix_grid.build(8)
+    rng = np.random.default_rng(3)
+    current = np.where(rng.random(grid.npix) < 0.1, rng.integers(0, 50, grid.npix), -1).astype(np.int64)
+    for _ in range(4):
+        next_buf = np.empty_like(current)
+        healpix_grid._wavefront_fill_round(grid.neighbours, grid.neighbour_valid, current, next_buf)
+        assert np.array_equal(next_buf, _python_fill_round_reference(grid, current))
+        current = next_buf
+
+
+def test_wavefront_fill_raises_when_it_stalls_or_runs_out_of_rounds(monkeypatch):
+    grid = healpix_grid.build(16)
+    with pytest.raises(RuntimeError, match=rf"stalled after 1 round\(s\) with {grid.npix} empty"):
+        healpix_grid._wavefront_fill(grid, np.full(grid.npix, -1, dtype=np.int64))
+    one_seed = np.full(grid.npix, -1, dtype=np.int64)
+    one_seed[0] = 0
+    monkeypatch.setattr(healpix_grid, "MAX_FILL_ROUNDS", 2)
+    with pytest.raises(RuntimeError, match="did not converge within 2 rounds"):
+        healpix_grid._wavefront_fill(grid, one_seed)

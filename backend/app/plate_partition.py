@@ -248,7 +248,8 @@ def _is_simple(p, label, labels, adj_offsets, adj_neighbours, ring_offsets, ring
 def _refine(
     labels, frozen, link_cost, area, adj_offsets, adj_neighbours, ring_offsets, ring_neighbours, area_lo, area_hi, node_floor, max_sweeps, j_start
 ):  # pragma: no cover - numba
-    """Greedy boundary sweeps lowering J; returns J after each sweep (see the module docstring)."""
+    """Greedy boundary sweeps lowering J; returns J after each sweep (see the module docstring).
+    The fallback for `refine_boundaries_rs`, which matches it bit for bit (#1043)."""
     n_plates = len(area_lo)
     plate_area = np.zeros(n_plates)
     plate_nodes = np.zeros(n_plates, dtype=np.int64)
@@ -325,7 +326,7 @@ def refine_boundaries(
     labels = labels.astype(np.int64).copy()
     n_plates = int(labels.max()) + 1
     start_area = np.bincount(labels, weights=lat.area_km2, minlength=n_plates)
-    history = _refine(
+    args = (
         labels,
         frozen.astype(np.bool_),
         _link_costs(lat, cost.astype(np.float64), land),
@@ -340,6 +341,10 @@ def refine_boundaries(
         REFINE_MAX_SWEEPS,
         boundary_cost(lat, labels, cost, land),
     )
+    if _generation_rust.has_kernel("refine_boundaries_rs"):
+        history = _generation_rust.refine_boundaries(*args)
+    else:
+        history = _refine(*args)
     return labels, list(history)
 
 
