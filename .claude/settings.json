@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__codegraph__*"
+    ]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -d \"${CLAUDE_PROJECT_DIR:-.}/.codegraph\" ] && command -v codegraph >/dev/null 2>&1 && codegraph prompt-hook || true",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
