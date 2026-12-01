@@ -143,6 +143,40 @@ def test_eustasy_and_ocean_mask_rust_match_python(monkeypatch):
     np.testing.assert_array_equal(mask_rust, mask_py)
 
 
+def test_march_graph_ocean_mask_memo_matches_python_across_re_solves(monkeypatch):
+    # #1100: the march graph reuses its last ocean mask (or its below-sea-level bodies) while
+    # the inputs are unchanged. Along a march-like sequence -- sea level creeping across a
+    # shelf, each mask the next call's prior, then a prior edited as Earth's strait forcing
+    # does -- every mask must equal the Python classification of the same call.
+    pts, nb, x, y, area = _make_sphere_patch(spacing_km=140.0, half_km=900.0)
+    r = np.hypot(x, y)
+    elev = np.where(r < 300e3, -300.0, np.where(r < 600e3, 200.0, -1_000.0))
+    elev = np.where((r > 400e3) & (r < 480e3), -40.0, elev)  # an enclosed basin
+    elev = np.where((r >= 600e3) & (r < 700e3), -5.0 + (np.arange(len(r)) % 11), elev)  # shelf
+    graph = ice_sheet.symmetric_graph(pts, nb)
+    rust_graph = _glacier_rust.build_march_graph(graph, ice_sheet.median_edge_m(graph), nb)
+
+    def masks(use_rust: bool):
+        monkeypatch.setattr(_glacier_rust, "RUST_AVAILABLE", use_rust)
+        prior, out = None, []
+        for step, sea_level in enumerate((0.0, 0.0, 0.2, 2.5, 2.5, 2.5, -3.0, -3.0, -3.0)):
+            if step == 5:
+                prior = prior.copy()
+                prior[np.flatnonzero(elev == -40.0)[:3]] = True
+            mask = hydrology.connected_ocean_mask(
+                pts, elev, sea_level, nb, areas_m2=area, prior_ocean=prior,
+                rust_graph=rust_graph if use_rust else None,
+            )
+            out.append(mask)
+            prior = mask
+        return out
+
+    rust, python = masks(True), masks(False)
+    assert len({m.tobytes() for m in python}) > 1, "sea level should move the mask"
+    for step, (mr, mp) in enumerate(zip(rust, python)):
+        np.testing.assert_array_equal(mr, mp, err_msg=f"re-solve {step}")
+
+
 def test_march_helpers_rust_match_python():
     n = 64
     rng = np.random.default_rng(42)

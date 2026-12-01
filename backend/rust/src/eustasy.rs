@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, VecDeque};
+use std::collections::{BinaryHeap, HashMap, VecDeque};
 
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::prelude::*;
@@ -331,23 +331,55 @@ pub fn connected_ocean_mask_core(
     enclosed_keep_area_km2: f64,
     planet_radius_km: f64,
 ) -> Vec<bool> {
-    let n = elevation.len();
-    let mut below = vec![false; n];
-    let mut any_below = false;
-    let mut all_below = true;
-    for i in 0..n {
-        let b = elevation[i] <= sea_level_m;
-        below[i] = b;
-        if b {
-            any_below = true;
-        } else {
-            all_below = false;
-        }
-    }
-    if n == 0 || !any_below || all_below {
-        return below;
-    }
+    let below = below_sea_level(elevation, sea_level_m);
+    let components = ocean_components(&below, neighbor_idx, k, areas_m2, planet_radius_km);
+    classify_ocean(
+        &below,
+        components.as_ref(),
+        areas_m2,
+        planet_radius_km,
+        prior_ocean,
+        enclosed_min_area_km2,
+        enclosed_keep_area_km2,
+    )
+}
 
+fn below_sea_level(elevation: &[f64], sea_level_m: f64) -> Vec<bool> {
+    elevation.iter().map(|&z| z <= sea_level_m).collect()
+}
+
+fn default_node_area_m2(n: usize, planet_radius_km: f64) -> f64 {
+    4.0 * std::f64::consts::PI * (planet_radius_km * 1000.0).powi(2) / (n as f64)
+}
+
+/// The below-sea-level bodies: `node_comp[i]` is node i's body (-1 above sea level),
+/// numbered by each body's lowest node, `comp_area` each body's area summed in node order,
+/// and `largest` the first body of largest area. Finding them is all of the mask's cost.
+pub struct OceanComponents {
+    node_comp: Vec<i32>,
+    comp_area: Vec<f64>,
+    largest: usize,
+}
+
+/// The bodies, or `None` when every node is below sea level (the mask is then `below`
+/// whatever the graph, so no search runs).
+fn ocean_components(
+    below: &[bool],
+    neighbor_idx: &[i32],
+    k: usize,
+    areas_m2: Option<&[f64]>,
+    planet_radius_km: f64,
+) -> Option<OceanComponents> {
+    if below.iter().all(|&b| b) {
+        return None;
+    }
+    let raw = union_find_labels(below, neighbor_idx, k);
+    Some(canonical_components(below, &raw, below.len(), areas_m2, planet_radius_km))
+}
+
+/// Each below-sea-level node's union-find root over the k-NN rows (-1 above sea level).
+fn union_find_labels(below: &[bool], neighbor_idx: &[i32], k: usize) -> Vec<i32> {
+    let n = below.len();
     let mut parent: Vec<u32> = (0..n as u32).collect();
     for i in 0..n {
         if !below[i] {
@@ -370,94 +402,354 @@ pub fn connected_ocean_mask_core(
             }
         }
     }
+    (0..n)
+        .map(|i| if below[i] { uf_find(&mut parent, i as u32) as i32 } else { -1 })
+        .collect()
+}
 
-    // Quick check for single below-sea-level component before allocating component maps.
-    let mut first_root = u32::MAX;
-    let mut single_comp = true;
-    for i in 0..n {
-        if !below[i] {
-            continue;
-        }
-        let r = uf_find(&mut parent, i as u32);
-        if first_root == u32::MAX {
-            first_root = r;
-        } else if r != first_root {
-            single_comp = false;
-            break;
-        }
-    }
-    if single_comp {
-        return below;
-    }
-
-    let mut root_to_comp = vec![-1_i32; n];
+/// Bodies from any labelling of the below-sea-level nodes by body (`raw[i]` in
+/// `0..n_ids`, -1 above sea level): renumbered by lowest node and summed in node order, so
+/// two labellings of the same bodies give bit-identical results.
+fn canonical_components(
+    below: &[bool],
+    raw: &[i32],
+    n_ids: usize,
+    areas_m2: Option<&[f64]>,
+    planet_radius_km: f64,
+) -> OceanComponents {
+    let n = below.len();
+    let default_area = default_node_area_m2(n, planet_radius_km);
+    let mut id_to_comp = vec![-1_i32; n_ids];
     let mut node_comp = vec![-1_i32; n];
-    let mut n_comps = 0_usize;
-    let default_area = 4.0 * std::f64::consts::PI * (planet_radius_km * 1000.0).powi(2) / (n as f64);
-
     let mut comp_area: Vec<f64> = Vec::new();
-    let mut comp_prior_area: Vec<f64> = Vec::new();
-
     for i in 0..n {
         if !below[i] {
             continue;
         }
-        let r = uf_find(&mut parent, i as u32) as usize;
-        let c = if root_to_comp[r] < 0 {
-            let idx = n_comps as i32;
-            root_to_comp[r] = idx;
+        let r = raw[i] as usize;
+        if id_to_comp[r] < 0 {
+            id_to_comp[r] = comp_area.len() as i32;
             comp_area.push(0.0);
-            comp_prior_area.push(0.0);
-            n_comps += 1;
-            idx
-        } else {
-            root_to_comp[r]
-        };
+        }
+        let c = id_to_comp[r];
         node_comp[i] = c;
-        let cu = c as usize;
-        let a = areas_m2.map_or(default_area, |arr| arr[i]);
-        comp_area[cu] += a;
-        if let Some(po) = prior_ocean {
-            if po[i] {
-                comp_prior_area[cu] += a;
-            }
+        comp_area[c as usize] += areas_m2.map_or(default_area, |arr| arr[i]);
+    }
+    let mut largest = 0usize;
+    for (c, &area) in comp_area.iter().enumerate().skip(1) {
+        if area > comp_area[largest] {
+            largest = c;
         }
     }
+    OceanComponents {
+        node_comp,
+        comp_area,
+        largest,
+    }
+}
 
-    let mut largest_idx = 0usize;
-    let mut largest_area = comp_area[0];
-    for c in 1..n_comps {
-        if comp_area[c] > largest_area {
-            largest_area = comp_area[c];
-            largest_idx = c;
+/// The ocean mask from the bodies: the largest body, and every other body big enough to be
+/// an enclosed ocean (the smaller keep threshold when the prior mask held most of it).
+/// With no node, every node or one body below sea level, the mask is `below` itself.
+fn classify_ocean(
+    below: &[bool],
+    components: Option<&OceanComponents>,
+    areas_m2: Option<&[f64]>,
+    planet_radius_km: f64,
+    prior_ocean: Option<&[bool]>,
+    enclosed_min_area_km2: f64,
+    enclosed_keep_area_km2: f64,
+) -> Vec<bool> {
+    let comps = match components {
+        Some(c) if c.comp_area.len() > 1 => c,
+        _ => return below.to_vec(),
+    };
+    let n = below.len();
+    let n_comps = comps.comp_area.len();
+    let mut comp_prior_area = vec![0.0_f64; n_comps];
+    if let Some(po) = prior_ocean {
+        let default_area = default_node_area_m2(n, planet_radius_km);
+        for i in 0..n {
+            if below[i] && po[i] {
+                comp_prior_area[comps.node_comp[i] as usize] +=
+                    areas_m2.map_or(default_area, |arr| arr[i]);
+            }
         }
     }
 
     let mut qualifies = vec![false; n_comps];
     for c in 0..n_comps {
         let was_ocean = prior_ocean.is_some()
-            && comp_prior_area[c] >= ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION * comp_area[c];
+            && comp_prior_area[c] >= ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION * comps.comp_area[c];
         let threshold_m2 = if was_ocean {
             enclosed_keep_area_km2
         } else {
             enclosed_min_area_km2
         } * 1e6;
-        if comp_area[c] >= threshold_m2 {
+        if comps.comp_area[c] >= threshold_m2 {
             qualifies[c] = true;
         }
     }
-    qualifies[largest_idx] = true;
+    qualifies[comps.largest] = true;
 
-    let mut result = vec![false; n];
-    for i in 0..n {
-        if below[i] {
-            let c = node_comp[i] as usize;
-            if qualifies[c] {
-                result[i] = true;
+    (0..n)
+        .map(|i| below[i] && qualifies[comps.node_comp[i] as usize])
+        .collect()
+}
+
+/// Most nodes an incremental update may change, and visit while proving a drained body
+/// still connected, before it gives up and the bodies are found afresh.
+const INCREMENTAL_MAX_CHANGED: usize = 256;
+const INCREMENTAL_MAX_VISITS: usize = 8_192;
+
+/// The new bodies' labelling after `changed` nodes crossed sea level, from the old bodies
+/// (`old.node_comp`, over `old_below`) and the symmetric graph (`adj_indptr`, `adj`).
+/// `None` when it cannot prove the result: a drained node may have split its body, which
+/// a search from the body's remaining neighbours of the drained nodes must rule out within
+/// `INCREMENTAL_MAX_VISITS`.
+///
+/// Why it is exact: the new graph is the old one minus the drained nodes plus the flooded
+/// ones. If each old body's remaining nodes are connected in the new graph (they are when
+/// all their neighbours of drained nodes are, since any path through a drained node enters
+/// and leaves it through those neighbours), the only new connections come through flooded
+/// nodes, so the new bodies are the old ones merged through flooded nodes.
+fn incremental_labels(
+    old_below: &[bool],
+    below: &[bool],
+    old: &OceanComponents,
+    changed: &[usize],
+    adj_indptr: &[u32],
+    adj: &[u32],
+) -> Option<Vec<i32>> {
+    let neighbours = |i: usize| &adj[adj_indptr[i] as usize..adj_indptr[i + 1] as usize];
+    let n_old = old.comp_area.len();
+    // Each old body's remaining neighbours of drained nodes.
+    let mut seeds: Vec<(i32, u32)> = Vec::new();
+    for &r in changed.iter().filter(|&&i| old_below[i]) {
+        for &v in neighbours(r) {
+            let vu = v as usize;
+            if below[vu] && old_below[vu] {
+                seeds.push((old.node_comp[vu], v));
             }
         }
     }
-    result
+    seeds.sort_unstable();
+    seeds.dedup();
+    let mut visits = 0usize;
+    for group in seeds.chunk_by(|a, b| a.0 == b.0) {
+        if group.len() > 1 && !seeds_connected(group, below, &neighbours, &mut visits) {
+            return None;
+        }
+    }
+
+    // Merge old bodies through flooded nodes: ids 0..n_old are old bodies, n_old + j the
+    // j-th flooded node.
+    let flooded: Vec<usize> = changed.iter().copied().filter(|&i| below[i]).collect();
+    let flooded_id = |i: usize| flooded.binary_search(&i).ok().map(|j| (n_old + j) as u32);
+    let mut parent: Vec<u32> = (0..(n_old + flooded.len()) as u32).collect();
+    for (j, &f) in flooded.iter().enumerate() {
+        for &v in neighbours(f) {
+            let vu = v as usize;
+            if !below[vu] {
+                continue;
+            }
+            let other = flooded_id(vu).unwrap_or(old.node_comp[vu] as u32);
+            let (ra, rb) = (uf_find(&mut parent, (n_old + j) as u32), uf_find(&mut parent, other));
+            if ra != rb {
+                parent[ra as usize] = rb;
+            }
+        }
+    }
+    Some(
+        (0..below.len())
+            .map(|i| {
+                if !below[i] {
+                    -1
+                } else {
+                    let id = flooded_id(i).unwrap_or_else(|| old.node_comp[i] as u32);
+                    uf_find(&mut parent, id) as i32
+                }
+            })
+            .collect(),
+    )
+}
+
+/// Whether the `seeds` (one body's remaining neighbours of drained nodes) are connected
+/// through below-sea-level nodes: a search from all of them at once, joining searches
+/// where they meet, until one remains (true), one runs out of nodes (false: the body
+/// split), or `INCREMENTAL_MAX_VISITS` is spent across the call (false).
+fn seeds_connected<'a, F: Fn(usize) -> &'a [u32]>(
+    seeds: &[(i32, u32)],
+    below: &[bool],
+    neighbours: &F,
+    visits: &mut usize,
+) -> bool {
+    let mut owner: HashMap<u32, u32> = HashMap::new();
+    let mut parent: Vec<u32> = (0..seeds.len() as u32).collect();
+    let mut groups = seeds.len();
+    let mut queue = VecDeque::new();
+    for (g, &(_, s)) in seeds.iter().enumerate() {
+        owner.insert(s, g as u32);
+        queue.push_back(s);
+    }
+    while let Some(u) = queue.pop_front() {
+        *visits += 1;
+        if *visits > INCREMENTAL_MAX_VISITS {
+            return false;
+        }
+        let gu = uf_find(&mut parent, owner[&u]);
+        for &v in neighbours(u as usize) {
+            if !below[v as usize] {
+                continue;
+            }
+            match owner.get(&v) {
+                None => {
+                    owner.insert(v, gu);
+                    queue.push_back(v);
+                }
+                Some(&gv) => {
+                    let (ra, rb) = (uf_find(&mut parent, gu), uf_find(&mut parent, gv));
+                    if ra != rb {
+                        parent[ra as usize] = rb;
+                        groups -= 1;
+                        if groups == 1 {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// The last ocean mask a `MarchGraph` computed, with every input it depends on (#1100).
+/// Across a march's sea-level re-solves few nodes cross sea level (none in 228 of 243
+/// re-solves on a young Density-4 world, a mean of 2.7 on a 67.9 Myr one), so the bodies,
+/// the costly part, are reused when the below-sea-level set and areas are bit-identical,
+/// or updated around the crossing nodes, and the whole mask is reused when the prior and
+/// thresholds are identical too. Bodies are numbered and summed in node order however
+/// they were found, so the mask is exactly the one a fresh classification gives.
+pub struct OceanMaskMemo {
+    below: Vec<bool>,
+    areas_m2: Option<Vec<f64>>,
+    planet_radius_km: f64,
+    components: Option<OceanComponents>,
+    prior_ocean: Option<Vec<bool>>,
+    enclosed_km2: (f64, f64),
+    result: Vec<bool>,
+}
+
+/// How a memoised call got its mask (for tests).
+#[derive(Debug, PartialEq, Eq, Hash, Clone, Copy)]
+pub enum MemoUse {
+    Recomputed,
+    Updated,
+    Reclassified,
+    Reused,
+}
+
+fn same_bits(a: Option<&[f64]>, b: Option<&[f64]>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+        }
+        _ => false,
+    }
+}
+
+/// The nodes whose below-sea-level state differs, or `None` past `INCREMENTAL_MAX_CHANGED`.
+fn changed_nodes(old: &[bool], new: &[bool]) -> Option<Vec<usize>> {
+    let mut changed = Vec::new();
+    for (i, (&a, &b)) in old.iter().zip(new).enumerate() {
+        if a != b {
+            if changed.len() == INCREMENTAL_MAX_CHANGED {
+                return None;
+            }
+            changed.push(i);
+        }
+    }
+    Some(changed)
+}
+
+/// `connected_ocean_mask_core` through `memo`, the march graph's last mask. `adjacency`
+/// is the graph's symmetric form of `neighbor_idx` (for incremental updates).
+#[allow(clippy::too_many_arguments)]
+pub fn connected_ocean_mask_memo(
+    memo: &mut Option<OceanMaskMemo>,
+    elevation: &[f64],
+    sea_level_m: f64,
+    neighbor_idx: &[i32],
+    k: usize,
+    adjacency: Option<(&[u32], &[u32])>,
+    areas_m2: Option<&[f64]>,
+    prior_ocean: Option<&[bool]>,
+    enclosed_min_area_km2: f64,
+    enclosed_keep_area_km2: f64,
+    planet_radius_km: f64,
+) -> (Vec<bool>, MemoUse) {
+    let below = below_sea_level(elevation, sea_level_m);
+    let enclosed = (enclosed_min_area_km2, enclosed_keep_area_km2);
+    let classify = |below: &[bool], comps: Option<&OceanComponents>| {
+        classify_ocean(
+            below,
+            comps,
+            areas_m2,
+            planet_radius_km,
+            prior_ocean,
+            enclosed_min_area_km2,
+            enclosed_keep_area_km2,
+        )
+    };
+    let mut used = MemoUse::Recomputed;
+    let mut components = None;
+    if let Some(m) = memo.as_mut().filter(|m| {
+        m.planet_radius_km.to_bits() == planet_radius_km.to_bits()
+            && same_bits(m.areas_m2.as_deref(), areas_m2)
+    }) {
+        if m.below == below {
+            if m.prior_ocean.as_deref() == prior_ocean
+                && m.enclosed_km2.0.to_bits() == enclosed.0.to_bits()
+                && m.enclosed_km2.1.to_bits() == enclosed.1.to_bits()
+            {
+                return (m.result.clone(), MemoUse::Reused);
+            }
+            m.result = classify(&below, m.components.as_ref());
+            m.prior_ocean = prior_ocean.map(<[bool]>::to_vec);
+            m.enclosed_km2 = enclosed;
+            return (m.result.clone(), MemoUse::Reclassified);
+        }
+        if let (Some(old), Some((adj_indptr, adj)), false) =
+            (m.components.as_ref(), adjacency, below.iter().all(|&b| b))
+        {
+            components = changed_nodes(&m.below, &below)
+                .and_then(|changed| {
+                    incremental_labels(&m.below, &below, old, &changed, adj_indptr, adj)
+                })
+                .map(|raw| {
+                    let n_ids = raw.iter().max().map_or(0, |&r| r.max(0) as usize + 1);
+                    canonical_components(&below, &raw, n_ids, areas_m2, planet_radius_km)
+                });
+            if components.is_some() {
+                used = MemoUse::Updated;
+            }
+        }
+    }
+    if used == MemoUse::Recomputed {
+        components = ocean_components(&below, neighbor_idx, k, areas_m2, planet_radius_km);
+    }
+    let result = classify(&below, components.as_ref());
+    *memo = Some(OceanMaskMemo {
+        below,
+        areas_m2: areas_m2.map(<[f64]>::to_vec),
+        planet_radius_km,
+        components,
+        prior_ocean: prior_ocean.map(<[bool]>::to_vec),
+        enclosed_km2: enclosed,
+        result: result.clone(),
+    });
+    (result, used)
 }
 
 #[pyfunction]
@@ -643,18 +935,32 @@ pub fn connected_ocean_mask<'py>(
     let mask = if let Some(rg) = rust_graph {
         if let Some(nb) = &rg.neighbor_idx {
             let k = rg.neighbor_k;
+            let memo = &rg.ocean_mask_memo;
             py.detach(|| {
-                connected_ocean_mask_core(
+                // A poisoned memo may be half-written: drop it and classify afresh.
+                let mut guard = memo.lock().unwrap_or_else(|poisoned| {
+                    let mut guard = poisoned.into_inner();
+                    *guard = None;
+                    guard
+                });
+                let adjacency = match (&rg.flood_indptr, &rg.flood_edges) {
+                    (Some(fi), Some(fe)) => Some((&fi[..], &fe[..])),
+                    _ => None,
+                };
+                connected_ocean_mask_memo(
+                    &mut guard,
                     elev_slice,
                     sea_level_m,
                     nb,
                     k,
+                    adjacency,
                     areas_slice,
                     prior_slice,
                     enclosed_min_area_km2,
                     enclosed_keep_area_km2,
                     planet_radius_km,
                 )
+                .0
             })
         } else {
             return Err(pyo3::exceptions::PyValueError::new_err("rust_graph missing neighbor_idx"));
@@ -755,5 +1061,304 @@ mod tests {
         );
         assert!((warm_hit - unbracketed).abs() < 1e-10);
         assert_eq!(stale_miss.to_bits(), unbracketed.to_bits());
+    }
+
+    /// `connected_ocean_mask_core` as it was before #1100, verbatim: the staged core and the
+    /// memo must both reproduce it.
+    #[allow(clippy::too_many_arguments)]
+    fn reference_ocean_mask(
+        elevation: &[f64],
+        sea_level_m: f64,
+        neighbor_idx: &[i32],
+        k: usize,
+        areas_m2: Option<&[f64]>,
+        prior_ocean: Option<&[bool]>,
+        enclosed_min_area_km2: f64,
+        enclosed_keep_area_km2: f64,
+        planet_radius_km: f64,
+    ) -> Vec<bool> {
+        let n = elevation.len();
+        let mut below = vec![false; n];
+        let mut any_below = false;
+        let mut all_below = true;
+        for i in 0..n {
+            let b = elevation[i] <= sea_level_m;
+            below[i] = b;
+            if b {
+                any_below = true;
+            } else {
+                all_below = false;
+            }
+        }
+        if n == 0 || !any_below || all_below {
+            return below;
+        }
+
+        let mut parent: Vec<u32> = (0..n as u32).collect();
+        for i in 0..n {
+            if !below[i] {
+                continue;
+            }
+            let mut ri = uf_find(&mut parent, i as u32);
+            let row = &neighbor_idx[i * k..(i + 1) * k];
+            for &nb in row {
+                if nb < 0 {
+                    continue;
+                }
+                let u = nb as usize;
+                if !below[u] {
+                    continue;
+                }
+                let rj = uf_find(&mut parent, u as u32);
+                if ri != rj {
+                    parent[ri as usize] = rj;
+                    ri = rj;
+                }
+            }
+        }
+
+        // Quick check for single below-sea-level component before allocating component maps.
+        let mut first_root = u32::MAX;
+        let mut single_comp = true;
+        for i in 0..n {
+            if !below[i] {
+                continue;
+            }
+            let r = uf_find(&mut parent, i as u32);
+            if first_root == u32::MAX {
+                first_root = r;
+            } else if r != first_root {
+                single_comp = false;
+                break;
+            }
+        }
+        if single_comp {
+            return below;
+        }
+
+        let mut root_to_comp = vec![-1_i32; n];
+        let mut node_comp = vec![-1_i32; n];
+        let mut n_comps = 0_usize;
+        let default_area = 4.0 * std::f64::consts::PI * (planet_radius_km * 1000.0).powi(2) / (n as f64);
+
+        let mut comp_area: Vec<f64> = Vec::new();
+        let mut comp_prior_area: Vec<f64> = Vec::new();
+
+        for i in 0..n {
+            if !below[i] {
+                continue;
+            }
+            let r = uf_find(&mut parent, i as u32) as usize;
+            let c = if root_to_comp[r] < 0 {
+                let idx = n_comps as i32;
+                root_to_comp[r] = idx;
+                comp_area.push(0.0);
+                comp_prior_area.push(0.0);
+                n_comps += 1;
+                idx
+            } else {
+                root_to_comp[r]
+            };
+            node_comp[i] = c;
+            let cu = c as usize;
+            let a = areas_m2.map_or(default_area, |arr| arr[i]);
+            comp_area[cu] += a;
+            if let Some(po) = prior_ocean {
+                if po[i] {
+                    comp_prior_area[cu] += a;
+                }
+            }
+        }
+
+        let mut largest_idx = 0usize;
+        let mut largest_area = comp_area[0];
+        for c in 1..n_comps {
+            if comp_area[c] > largest_area {
+                largest_area = comp_area[c];
+                largest_idx = c;
+            }
+        }
+
+        let mut qualifies = vec![false; n_comps];
+        for c in 0..n_comps {
+            let was_ocean = prior_ocean.is_some()
+                && comp_prior_area[c] >= ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION * comp_area[c];
+            let threshold_m2 = if was_ocean {
+                enclosed_keep_area_km2
+            } else {
+                enclosed_min_area_km2
+            } * 1e6;
+            if comp_area[c] >= threshold_m2 {
+                qualifies[c] = true;
+            }
+        }
+        qualifies[largest_idx] = true;
+
+        let mut result = vec![false; n];
+        for i in 0..n {
+            if below[i] {
+                let c = node_comp[i] as usize;
+                if qualifies[c] {
+                    result[i] = true;
+                }
+            }
+        }
+        result
+    }
+
+    /// A 40 x 40 lattice (4-neighbour, with -1 padding) whose bed has a deep ocean along
+    /// x = 0, two enclosed basins of different sizes, and a coastal shelf at -3..3 m so a
+    /// moving sea level floods and drains nodes.
+    fn lattice() -> (Vec<f64>, Vec<i32>, Vec<f64>) {
+        let w = 40usize;
+        let n = w * w;
+        let mut elev = vec![500.0; n];
+        let mut nb = vec![-1_i32; n * 5];
+        let mut areas = vec![0.0; n];
+        for y in 0..w {
+            for x in 0..w {
+                let i = y * w + x;
+                areas[i] = 1.0e9 + 1.0e6 * ((i * 7919) % 101) as f64;
+                if x < 6 {
+                    elev[i] = -2_000.0;
+                } else if x < 9 {
+                    elev[i] = -3.0 + (y % 7) as f64;
+                } else if (14..22).contains(&x) && (5..15).contains(&y) {
+                    elev[i] = -400.0;
+                } else if (28..31).contains(&x) && (25..28).contains(&y) {
+                    elev[i] = -50.0;
+                }
+                let mut s = 0;
+                for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+                    let (xx, yy) = (x as i64 + dx, y as i64 + dy);
+                    if (0..w as i64).contains(&xx) && (0..w as i64).contains(&yy) {
+                        nb[i * 5 + s] = (yy as usize * w + xx as usize) as i32;
+                        s += 1;
+                    }
+                }
+            }
+        }
+        (elev, nb, areas)
+    }
+
+    fn adjacency_of(nb: &[i32], n: usize, k: usize) -> (Vec<u32>, Vec<u32>) {
+        let nb64: Vec<i64> = nb.iter().map(|&v| v as i64).collect();
+        build_flood_adjacency_from_neighbor_idx(&nb64, n, k)
+    }
+
+    #[test]
+    fn memo_matches_the_pre_1100_mask_along_a_march_like_sequence() {
+        let (elev, nb, areas) = lattice();
+        let n = elev.len();
+        let (ai, ae) = adjacency_of(&nb, n, 5);
+        let adjacency = Some((&ai[..], &ae[..]));
+        let (big_basin, small_basin) = (5_000.0, 2_500.0);
+        let mut memo = None;
+        let mut prior: Option<Vec<bool>> = None;
+        use MemoUse::*;
+        let steps: &[(f64, Option<&[f64]>, f64, MemoUse)] = &[
+            (0.0, Some(&areas), big_basin, Recomputed),
+            (0.4, Some(&areas), big_basin, Reclassified), // same below, new prior
+            (0.6, Some(&areas), big_basin, Reused),       // prior now settled
+            (1.5, Some(&areas), big_basin, Updated),      // shelf nodes flood
+            (1.5, Some(&areas), small_basin, Reclassified), // new threshold
+            (1.5, None, small_basin, Recomputed),         // default areas
+            (-2.5, None, small_basin, Updated),           // shelf drains
+            (-2.5, None, small_basin, Reclassified),
+            (-2.5, None, small_basin, Reused),
+            (-3_000.0, None, small_basin, Recomputed),    // nothing below: too many changes
+            (-3_000.0, None, small_basin, Reclassified),
+            (-3_000.0, None, small_basin, Reused),
+            (1_000.0, None, small_basin, Recomputed),     // everything below
+        ];
+        for (call, &(sea_level, a, min_km2, expected)) in steps.iter().enumerate() {
+            let want = reference_ocean_mask(
+                &elev, sea_level, &nb, 5, a, prior.as_deref(), min_km2, 1_000.0, 6371.0,
+            );
+            let core = connected_ocean_mask_core(
+                &elev, sea_level, &nb, 5, a, prior.as_deref(), min_km2, 1_000.0, 6371.0,
+            );
+            let (got, used) = connected_ocean_mask_memo(
+                &mut memo, &elev, sea_level, &nb, 5, adjacency, a, prior.as_deref(), min_km2,
+                1_000.0, 6371.0,
+            );
+            assert_eq!(core, want, "staged core, call {call}");
+            assert_eq!(got, want, "memo, call {call}");
+            assert_eq!(used, expected, "memo path, call {call}");
+            prior = Some(got);
+        }
+        // An unchanged below set with a changed prior that flips an enclosed basin's
+        // threshold: the reclassification must see it.
+        let sea_level = 0.0;
+        let mut memo = None;
+        let first = connected_ocean_mask_memo(
+            &mut memo, &elev, sea_level, &nb, 5, adjacency, Some(&areas), None, 1.0e9, 1.0, 6371.0,
+        );
+        let held: Vec<bool> = (0..n).map(|i| elev[i] <= sea_level).collect();
+        let (got, used) = connected_ocean_mask_memo(
+            &mut memo, &elev, sea_level, &nb, 5, adjacency, Some(&areas), Some(&held), 1.0e9, 1.0,
+            6371.0,
+        );
+        let want = reference_ocean_mask(
+            &elev, sea_level, &nb, 5, Some(&areas), Some(&held), 1.0e9, 1.0, 6371.0,
+        );
+        assert_eq!(used, MemoUse::Reclassified);
+        assert_eq!(got, want);
+        assert_ne!(got, first.0, "the prior should keep the enclosed basins");
+    }
+
+    /// Sea level random-walks over a rough 60 x 60 lattice (8-neighbour k-NN rows, as the
+    /// planet's are) whose shelf is full of saddles, so crossing nodes merge, split and
+    /// create bodies; every memoised mask must equal the pre-#1100 core's, through both
+    /// incremental updates and the fallbacks.
+    #[test]
+    fn incremental_updates_match_the_pre_1100_mask_through_merges_and_splits() {
+        let w = 60usize;
+        let n = w * w;
+        let k = 8;
+        let mut state = 0x2545_F491_4F6C_DD1D_u64;
+        let mut unit = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % 1_000_000) as f64 / 1_000_000.0
+        };
+        let mut elev = vec![0.0; n];
+        let mut nb = vec![-1_i32; n * k];
+        let areas: Vec<f64> = (0..n).map(|_| 1.0e9 * (1.0 + unit())).collect();
+        for y in 0..w {
+            for x in 0..w {
+                let i = y * w + x;
+                elev[i] = if x < 4 { -3_000.0 } else { 20.0 * unit() - 10.0 + 0.05 * x as f64 };
+                let mut s = 0;
+                for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+                    let (xx, yy) = (x as i64 + dx, y as i64 + dy);
+                    if (0..w as i64).contains(&xx) && (0..w as i64).contains(&yy) && unit() < 0.85 {
+                        nb[i * k + s] = (yy as usize * w + xx as usize) as i32;
+                        s += 1;
+                    }
+                }
+            }
+        }
+        let (ai, ae) = adjacency_of(&nb, n, k);
+        let mut memo = None;
+        let mut prior: Option<Vec<bool>> = None;
+        let mut sea_level = -2.0;
+        let mut counts = std::collections::HashMap::new();
+        for call in 0..600 {
+            sea_level += 0.08 * (unit() - 0.5);
+            let want = reference_ocean_mask(
+                &elev, sea_level, &nb, k, Some(&areas), prior.as_deref(), 20_000.0, 3_000.0, 6371.0,
+            );
+            let (got, used) = connected_ocean_mask_memo(
+                &mut memo, &elev, sea_level, &nb, k, Some((&ai[..], &ae[..])), Some(&areas),
+                prior.as_deref(), 20_000.0, 3_000.0, 6371.0,
+            );
+            assert_eq!(got, want, "call {call}, sea level {sea_level}");
+            *counts.entry(used).or_insert(0) += 1;
+            prior = Some(got);
+        }
+        assert!(counts.get(&MemoUse::Updated).copied().unwrap_or(0) > 100, "{counts:?}");
+        assert!(counts.get(&MemoUse::Recomputed).copied().unwrap_or(0) > 1, "{counts:?}");
     }
 }
