@@ -27,3 +27,6 @@ backend/rust/target/
 
 # Local CodeGraph SQLite index (generated per-worktree by codegraph init).
 .codegraph/
+
+# Machine-local Claude Code overrides.
+.claude/settings.local.json

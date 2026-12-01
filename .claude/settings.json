@@ -10,7 +10,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "codegraph prompt-hook",
+            "command": "[ -d \"${CLAUDE_PROJECT_DIR:-.}/.codegraph\" ] && command -v codegraph >/dev/null 2>&1 && codegraph prompt-hook || true",
             "timeout": 60
           }
         ]

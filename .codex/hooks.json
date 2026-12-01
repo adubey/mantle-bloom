@@ -5,8 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "codegraph prompt-hook",
-            "commandWindows": "codegraph.cmd prompt-hook",
+            "command": "[ -d .codegraph ] && command -v codegraph >/dev/null 2>&1 && codegraph prompt-hook || true",
+            "commandWindows": "if exist .codegraph (where codegraph >nul 2>nul && codegraph.cmd prompt-hook)",
             "timeout": 60,
             "statusMessage": "Checking CodeGraph",
             "additionalContextLimit": 10000

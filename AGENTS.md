@@ -158,7 +158,7 @@ In repositories indexed by CodeGraph (a `.codegraph/` directory exists at the re
 - **MCP tool** (when available): `codegraph_explore` answers most code questions in one call — the relevant symbols' verbatim source plus the call paths between them, including dynamic-dispatch hops grep can't follow. Name a file or symbol in the query to read its current line-numbered source. If it's listed but deferred, load it by name via tool search.
 - **Shell** (always works): `codegraph explore "<symbol names or question>"` prints the same output.
 
-If this worktree has no `.codegraph/` directory of its own, CodeGraph may answer from an ancestor checkout's `.codegraph/` (another branch) — run `codegraph init -y` in this worktree or verify files by reading them directly before relying on the output.
-
-OpenCode puts the MCP server's key in front of each tool's name, so it lists this tool as `codegraph_codegraph_explore` where other agents list `codegraph_explore`; if the server is registered under another key, that key replaces the first `codegraph_`.
+If there is no `.codegraph/` directory, skip CodeGraph entirely — indexing is the user's decision.
 <!-- CODEGRAPH_END -->
+
+> **Worktree note:** If this worktree has no `.codegraph/` directory of its own, CodeGraph may answer from an ancestor checkout's `.codegraph/` (another branch) — run `codegraph init -y` in this worktree or verify files by reading them directly before relying on the output.
