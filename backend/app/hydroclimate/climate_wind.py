@@ -41,7 +41,11 @@ class WindModel(IntEnum):
 
 @dataclass(frozen=True)
 class SeasonalWindParams:
-    """Frozen parameters matching the accepted G3b HEALPix wind specification."""
+    """Frozen parameters matching the accepted G3b HEALPix wind specification.
+
+    Note: `_MIN_RELIEF_M = 50.0` sets a minimum Froude speed floor (`0.5 m/s`) even when
+    `blocking_scale == 0.0`, preserving exact G3b kernel parity.
+    """
 
     model: WindModel = WindModel.HYBRID_BELT_THERMAL
     blocking_scale: float = 1.0
@@ -57,12 +61,14 @@ class SeasonalWindParams:
 DEFAULT_WIND_PARAMS = SeasonalWindParams()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class WindGridGeometry:
     """Precomputed static HEALPix and lat-lon remap geometry for a wind resolution."""
 
     wind_nside: int
     target_shape: tuple[int, int]
+    broad_thermal_nside: int
+    relief_ring_km: float
     grid: HealpixGrid
     geo_east: np.ndarray
     geo_north: np.ndarray
@@ -217,6 +223,8 @@ def build_wind_geometry(
     return WindGridGeometry(
         wind_nside=wind_nside,
         target_shape=target_shape,
+        broad_thermal_nside=broad_nside,
+        relief_ring_km=relief_ring_km,
         grid=grid,
         geo_east=geo_east,
         geo_north=geo_north,
@@ -454,11 +462,19 @@ def compute_seasonal_winds(
     if model != WindModel.HYBRID_BELT_THERMAL:
         raise NotImplementedError(f"WindModel {model.name} is not implemented for the MVP")
 
-    geom = (
-        wind_geometry_for_density(climate_density, params=params)
-        if geometry is None
-        else geometry
-    )
+    if geometry is None:
+        geom = wind_geometry_for_density(climate_density, params=params)
+    else:
+        geom = geometry
+        if geom.broad_thermal_nside != params.broad_thermal_nside or not math.isclose(
+            geom.relief_ring_km, params.relief_ring_km, rel_tol=0.0, abs_tol=1e-9
+        ):
+            raise ValueError(
+                "geometry settings "
+                f"(broad_thermal_nside={geom.broad_thermal_nside}, relief_ring_km={geom.relief_ring_km}) "
+                "do not match params "
+                f"(broad_thermal_nside={params.broad_thermal_nside}, relief_ring_km={params.relief_ring_km})"
+            )
     terrain = np.ascontiguousarray(terrain_m, dtype=np.float64)
     land = np.ascontiguousarray(is_land, dtype=bool)
     expected_shape = (geom.grid.npix,)

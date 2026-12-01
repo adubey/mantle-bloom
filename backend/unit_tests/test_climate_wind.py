@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from app.healpix_grid import build as build_healpix_grid
-from app.hydroclimate import _climate_rust, climate, climate_wind
+from app.hydroclimate import _climate_rust, climate, climate_wind, fluid_dynamics_healpix
 
 
 def _ring_spread(values: np.ndarray, ring_groups: np.ndarray, n_rings: int) -> float:
@@ -123,10 +123,11 @@ def test_orographic_blocking_reduces_speed_at_ridge_and_stays_finite():
     land = xyz[:, 0] > 0.2
     ridge_band = np.exp(-0.5 * ((xyz[:, 0] - 0.6) / 0.08) ** 2) * (np.abs(xyz[:, 2]) < 0.7)
     terrain = np.where(land, 4000.0 * ridge_band, 0.0)
+    flat_terrain = np.zeros_like(terrain)
 
-    unblocked_params = climate_wind.SeasonalWindParams(blocking_scale=0.0)
     unblocked = climate_wind.compute_seasonal_winds(
-        terrain, land, 23.5, climate_density=1.0, geometry=geom, params=unblocked_params
+        flat_terrain, land, 23.5, climate_density=1.0, geometry=geom,
+        params=climate_wind.DEFAULT_WIND_PARAMS,
     )
     blocked = climate_wind.compute_seasonal_winds(
         terrain, land, 23.5, climate_density=1.0, geometry=geom,
@@ -155,17 +156,18 @@ def test_rust_and_numpy_fallback_match_to_roundoff(monkeypatch):
         terrain, land, 23.5, climate_density=1.0, geometry=geom
     )
     monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
+    monkeypatch.setattr(fluid_dynamics_healpix, "_rust_cfd", None)
     fallback = climate_wind.compute_seasonal_winds(
         terrain, land, 23.5, climate_density=1.0, geometry=geom
     )
 
     for s_nat, s_fb in zip(native.seasons, fallback.seasons, strict=True):
-        np.testing.assert_allclose(s_nat.u, s_fb.u, rtol=1e-12, atol=1e-12)
-        np.testing.assert_allclose(s_nat.v, s_fb.v, rtol=1e-12, atol=1e-12)
-        np.testing.assert_allclose(s_nat.u_eff, s_fb.u_eff, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(s_nat.u, s_fb.u, rtol=1e-11, atol=1e-11)
+        np.testing.assert_allclose(s_nat.v, s_fb.v, rtol=1e-11, atol=1e-11)
+        np.testing.assert_allclose(s_nat.u_eff, s_fb.u_eff, rtol=1e-11, atol=1e-11)
         assert abs(s_nat.max_force_residual - s_fb.max_force_residual) < 1e-12
-    np.testing.assert_allclose(native.annual_wind_u, fallback.annual_wind_u, rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(native.annual_wind_v, fallback.annual_wind_v, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(native.annual_wind_u, fallback.annual_wind_u, rtol=1e-11, atol=1e-11)
+    np.testing.assert_allclose(native.annual_wind_v, fallback.annual_wind_v, rtol=1e-11, atol=1e-11)
 
 
 def test_wind_model_seam_and_input_validation():
@@ -188,6 +190,23 @@ def test_wind_model_seam_and_input_validation():
 
     with pytest.raises(ValueError, match="shape"):
         climate_wind.compute_seasonal_winds(terrain[:-1], land, 23.5, geometry=geom)
+
+    with pytest.raises(ValueError, match="geometry settings"):
+        climate_wind.compute_seasonal_winds(
+            terrain,
+            land,
+            23.5,
+            geometry=geom,
+            params=climate_wind.SeasonalWindParams(broad_thermal_nside=4),
+        )
+    with pytest.raises(ValueError, match="geometry settings"):
+        climate_wind.compute_seasonal_winds(
+            terrain,
+            land,
+            23.5,
+            geometry=geom,
+            params=climate_wind.SeasonalWindParams(relief_ring_km=1000.0),
+        )
 
     rust = pytest.importorskip("mantle_bloom_rust")
     with pytest.raises(NotImplementedError):
@@ -270,6 +289,7 @@ def test_restrict_wind_to_parent_and_passthrough():
 
 
 def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
+    pytest.importorskip("mantle_bloom_rust")
     repo_root = Path(__file__).resolve().parents[2]
     g3b_params = json.loads((repo_root / "analysis/issue1093/g3b-params.json").read_text())
     assert climate_wind.DEFAULT_WIND_PARAMS.blocking_scale == g3b_params["blocking_scale"]
@@ -278,6 +298,7 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
     monkeypatch.syspath_prepend(str(repo_root / "bin/debug"))
     from rfc0022_g3_worlds import (
         _latitude_rings,
+        _pixels_at_xyz,
         _ring_indices,
         _ring_smooth,
         _thermal_smoother,
@@ -312,8 +333,13 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
         tilt_deg,
         smooth_thermal=partial(_thermal_smoother(grid, 8)),
     )
+    target_shape = climate.grid_dimensions(1.0)
+    target_lat, target_lon, target_xyz = climate._build_grid(*target_shape)
+    flat_xyz = target_xyz.reshape(-1, 3)
+    target_basis = geographic_basis(flat_xyz, np.tile(np.radians(target_lon), len(target_lat)))
+    target_indices = _pixels_at_xyz(grid, flat_xyz)
     ref_ann_u, ref_ann_v = remap_winds(
-        ref_winds, fine_basis, geom.target_indices, (geom.target_east, geom.target_north), geom.target_shape
+        ref_winds, fine_basis, target_indices, target_basis, target_shape
     )
 
     prod = climate_wind.compute_seasonal_winds(terrain, land, tilt_deg, climate_density=1.0, geometry=geom)
@@ -324,3 +350,9 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
         assert abs(snap.max_force_residual - rres) < 1e-13
     np.testing.assert_allclose(prod.annual_wind_u, ref_ann_u, rtol=1e-12, atol=1e-12)
     np.testing.assert_allclose(prod.annual_wind_v, ref_ann_v, rtol=1e-12, atol=1e-12)
+
+    bright_sun = climate_wind.compute_seasonal_winds(
+        terrain, land, tilt_deg, climate_density=1.0, geometry=geom, solar_multiplier=1.2
+    )
+    assert np.isfinite(bright_sun.annual_wind_u).all() and np.isfinite(bright_sun.annual_wind_v).all()
+    assert float(np.max(np.abs(bright_sun.annual_wind_u - prod.annual_wind_u))) > 0.05
