@@ -2,7 +2,7 @@
 
 
 
-![Mantle Bloom animation](MantleBloom.mp4)
+[![Mantle Bloom animation](MantleBloom.webp)](MantleBloom.mp4)
 
 
 A geophysics-aware random worldbuilder and tectonic plate simulator.
