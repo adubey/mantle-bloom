@@ -209,3 +209,65 @@ passed only because its limit is set relative to the control.
 **Compatibility under the amended measure:** every candidate run closes ice to
 ≤ 1.2 × 10⁻¹⁴ by throughput. Under the measure as preregistered, the v5 67.4 Myr save fails
 S on this point alone.
+
+## Result (2026-12-01): G4 fails as preregistered
+
+All eight 50 Myr runs and all eight compatibility runs completed. None crashed, and none
+fell back to the legacy climate. Score:
+[`g4-score.json`](g4-score.json), produced by `rfc0022_g4_score.py` at `b7742207`. Start saves:
+seed 1789257378 `928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b`, seed
+2095303944 `4d7dd42dc78dd1cf9ce58976ae9b96d1e47b4e02a657e784535b3b3eee9b775b`. Every arm of a
+seed loaded the same start save.
+
+**Three checks fail; every other check passes.**
+
+| Check | Seed, step | Candidate | Control | Threshold | Result |
+|---|---|---|---|---|---|
+| P2 ice accumulation (late, km³/Myr) | 2095303944, 0.5 Myr | 6.7 × 10⁸ | 4.4 × 10⁹ | ≥ 0.25× | **0.15×, fail** |
+| P2 ice accumulation | 2095303944, 2.0 Myr | 1.0 × 10⁹ | 4.6 × 10⁹ | ≥ 0.25× | **0.22×, fail** |
+| P5 Köppen classes ≥ 1% of land | 1789257378, 2.0 Myr | 12.2 | 15.6 | ≥ control − 3 | **fail by 0.4** |
+
+### What passes
+
+- **T, step-length consistency:** passes on both seeds for every quantity. The candidate's
+  0.5-vs-2.0 Myr discrepancy is at or below the control's for 8 of 10 seed-quantity pairs,
+  and within the +0.10 slack for the other two (lake volume +0.09, Köppen +0.03, both on
+  seed 2095303944). No step-to-step alternation appears: the lag-1 autocorrelation of the
+  candidate's land-rain change lies between −0.03 and +0.38.
+- **P1, desert runaway:** passes. The candidate is drier from the start but doesn't trend
+  drier. Its arid fraction changes by −0.003 to +0.036 from the first 10 Myr to the last.
+- **P2, glacier stock:** passes at 0.35–0.43× the control.
+- **P3, lakes:** passes. Volume is 0.44–0.73× the control and lake count 0.43–0.69×.
+- **P4, erosion:** passes at 0.89–0.95× the control.
+- **P5, effective Köppen classes:** passes everywhere (0.72–0.88× the control).
+- **P6, closure:** passes. The atmosphere ledger is closed on every step. The land-water and
+  ice ledgers are within limits.
+- **S, save compatibility:** all four saves pass, but only under amendment 2. Under the
+  ice-closure measure as preregistered, the v5 67.4 Myr save also fails.
+
+### Why the candidate falls short
+
+The failures share one cause: the candidate gives about half the control's land rain, and
+far less over polar land (late window, 30–50 Myr):
+
+| Seed, step | Land rain, candidate / control (mm/yr) | Polar-land rain | Arid land fraction |
+|---|---|---|---|
+| 1789257378, 0.5 | 250 / 512 | 84 / 350 | 0.79 / 0.60 |
+| 1789257378, 2.0 | 275 / 462 | 81 / 342 | 0.79 / 0.62 |
+| 2095303944, 0.5 | 242 / 431 | 35 / 235 | 0.83 / 0.63 |
+| 2095303944, 2.0 | 240 / 419 | 35 / 227 | 0.83 / 0.63 |
+
+Land air temperature differs by less than 0.2 °C, so the difference is in moisture, not
+temperature. Seed 2095303944 is the colder world (land mean about −4 °C). There, the
+candidate's polar land gets 35 mm/yr, inside G3's 20–250 mm/yr cohort range but about 1/7
+of the control. Snowfall and therefore ice accumulation fall with it. The glacier stock
+falls less (0.35–0.41×) because ablation falls too. The Köppen class shortfall is the same
+dryness: arid classes cover the drier interiors and take share from humid ones. This
+matches #1097's rainless interiors, now carried through 50 Myr.
+
+The runs gave no sign of step-length artefacts or ledger leaks from the coupling. The
+failures are in how much rain reaches land, which G3 accepted for the MVP but G4 measures
+downstream.
+
+**Runtime:** reported, not gated (this host). Total wall time per run was 15.3–17.3 min at
+0.5 Myr and 10.5–12.2 min at 2.0 Myr. The candidate and its control took similar times.
