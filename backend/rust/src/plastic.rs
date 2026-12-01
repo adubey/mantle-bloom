@@ -14,9 +14,7 @@ pub struct LocalDomain {
     pub indptr: Vec<u32>,
     pub nbr: Vec<i32>,
     pub length: Vec<f64>,
-    pub nbr_phi: Vec<f64>,
     pub nbr_bed: Vec<f64>,
-    pub nbr_cap: Vec<f64>,
     pub nbr_ocean: Vec<bool>,
     pub phi: Vec<f64>,
     pub bed: Vec<f64>,
@@ -121,36 +119,38 @@ fn upwind(s_up: f64, b_up: f64, b_i: f64, c_i: f64, step_m: f64) -> f64 {
 }
 
 #[inline]
-#[allow(clippy::too_many_arguments)]
 fn margin_point(
+    dom: &LocalDomain,
     i: usize,
     e: usize,
     j: i32,
     phi: &[f64],
-    nbr_phi: &[f64],
-    nbr_bed: &[f64],
-    nbr_cap: &[f64],
-    nbr_ocean: &[bool],
-    ocean: &[bool],
-    bed: &[f64],
     sea_level: f64,
     d: f64,
 ) -> (f64, f64, f64) {
+    // The neighbour's own phi, or for a wall edge (j < 0, leading out of the domain) one
+    // edge length past this node's; the margin can reach only halfway along a wall edge.
+    // Derived here rather than stored per edge, which kept the domain build smaller (#1100).
+    let (nbr_phi, cap) = if j >= 0 {
+        (dom.phi[j as usize], 1.0)
+    } else {
+        (dom.phi[i] + dom.length[e], 0.5)
+    };
     let mut t = if j >= 0 && phi[j as usize] <= d {
         0.5
-    } else if nbr_phi[e] > phi[i] {
-        (d - phi[i]) / (nbr_phi[e] - phi[i])
+    } else if nbr_phi > phi[i] {
+        (d - phi[i]) / (nbr_phi - phi[i])
     } else {
         1.0
     };
     if t < 0.0 {
         t = 0.0;
     }
-    if t > nbr_cap[e] {
-        t = nbr_cap[e];
+    if t > cap {
+        t = cap;
     }
-    let b_m = bed[i] + t * (nbr_bed[e] - bed[i]);
-    let wet = nbr_ocean[e] || ocean[i];
+    let b_m = dom.bed[i] + t * (dom.nbr_bed[e] - dom.bed[i]);
+    let wet = dom.nbr_ocean[e] || dom.ocean[i];
     let h_m = if wet {
         FLOTATION_RATIO * (sea_level - b_m).max(0.0)
     } else {
@@ -197,20 +197,7 @@ fn plastic_sweep(
             if j >= 0 && active[j as usize] {
                 continue;
             }
-            let (t, b_m, h_m) = margin_point(
-                i,
-                e,
-                j,
-                phi,
-                &dom.nbr_phi,
-                &dom.nbr_bed,
-                &dom.nbr_cap,
-                &dom.nbr_ocean,
-                &dom.ocean,
-                &dom.bed,
-                sea_level,
-                d,
-            );
+            let (t, b_m, h_m) = margin_point(dom, i, e, j, phi, sea_level, d);
             let cand = upwind(b_m + h_m, b_m, dom.bed[i], dom.c[i], t * dom.length[e]);
             if cand < best {
                 best = cand;
@@ -280,20 +267,7 @@ fn plastic_sweep(
                 cover[i] += 1.0 / degree;
                 continue;
             }
-            let (t, _, h_m) = margin_point(
-                i,
-                e,
-                j,
-                phi,
-                &dom.nbr_phi,
-                &dom.nbr_bed,
-                &dom.nbr_cap,
-                &dom.nbr_ocean,
-                &dom.ocean,
-                &dom.bed,
-                sea_level,
-                d,
-            );
+            let (t, _, h_m) = margin_point(dom, i, e, j, phi, sea_level, d);
             if t <= 0.5 {
                 depth[i] += 2.0 * t * segment_mean(h_i, h_m) / degree;
                 cover[i] += 2.0 * t / degree;
@@ -838,126 +812,340 @@ fn build_local_domain_impl(
     let m = dom_nodes.len();
     let mut sub_indptr = Vec::with_capacity(m + 1);
     sub_indptr.push(0_u32);
-
     let mut total_edges = 0usize;
     for &u in dom_nodes {
         total_edges += (indptr[u + 1] - indptr[u]) as usize;
         sub_indptr.push(total_edges as u32);
     }
-
-    // The gathers below are per-node independent and dominate the march's domain
-    // build on large bodies (#1041): collect each node's edges and fields in
-    // parallel, then concatenate in node order, so the result is identical to
-    // the serial build. Small domains stay serial to avoid rayon overhead.
-    let node_part = |&u: &usize| {
-        (
-            phi[u],
-            bed[u],
-            c[u],
-            area[u],
-            floating_water_depth_scalar(bed[u], sea_level_m, is_ocean[u]),
-            is_ocean[u],
-            precip[u],
-            temp_c[u],
-            amp_c[u],
-            frictional.map(|f| f[u]),
-            bed_frozen_snow.map(|b| b[u]),
-            bare_acc_global[u],
-            bare_sm_global[u],
-        )
+    let src = DomainSource {
+        global_to_local,
+        indptr,
+        indices,
+        lengths,
+        phi,
+        bed,
+        c,
+        area,
+        sea_level_m,
+        is_ocean,
+        precip,
+        temp_c,
+        amp_c,
+        frictional,
+        bed_frozen_snow,
+        bare_acc: bare_acc_global,
+        bare_sm: bare_sm_global,
     };
-    // Chunked parallel gather: one task per block of nodes (each block builds
-    // its parts serially), so task and allocation overhead stay amortized.
-    // Below the threshold the serial build writes directly into the final
-    // vectors in one pass, as it always did (peer review, PR #1062).
-    let (nbr, length, nbr_phi, nbr_bed, nbr_cap, nbr_ocean, has_wall, node_parts) = if use_parallel {
-        let block = 2048;
-        let blocks: Vec<(usize, usize)> = (0..m)
-            .step_by(block)
-            .map(|s| (s, (s + block).min(m)))
-            .collect();
-        let (edge_parts, node_parts) = rayon::join(
-            || {
-                blocks
-                    .par_iter()
-                    .map(|&(s, e)| {
-                        let cap = (sub_indptr[e] - sub_indptr[s]) as usize;
-                        let mut b_nbr = Vec::with_capacity(cap);
-                        let mut b_len = Vec::with_capacity(cap);
-                        let mut b_phi = Vec::with_capacity(cap);
-                        let mut b_bed = Vec::with_capacity(cap);
-                        let mut b_cap = Vec::with_capacity(cap);
-                        let mut b_ocean = Vec::with_capacity(cap);
-                        let mut wall = false;
-                        for &u in &dom_nodes[s..e] {
-                            let phi_u = phi[u];
-                            let start = indptr[u] as usize;
-                            let end = indptr[u + 1] as usize;
-                            for e in start..end {
-                                let v = indices[e] as usize;
-                                let lv = global_to_local[v];
-                                let len_e = lengths[e];
-                                b_nbr.push(lv);
-                                b_len.push(len_e);
-                                if lv < 0 {
-                                    wall = true;
-                                    b_phi.push(phi_u + len_e);
-                                    b_cap.push(0.5);
-                                } else {
-                                    b_phi.push(phi[v]);
-                                    b_cap.push(1.0);
-                                }
-                                b_bed.push(bed[v]);
-                                b_ocean.push(is_ocean[v]);
-                            }
-                        }
-                        (b_nbr, b_len, b_phi, b_bed, b_cap, b_ocean, wall)
-                    })
-                    .collect::<Vec<_>>()
-            },
-            || {
-                blocks
-                    .par_iter()
-                    .map(|&(s, e)| dom_nodes[s..e].iter().map(node_part).collect::<Vec<_>>())
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-            },
-        );
-        let mut nbr = Vec::with_capacity(total_edges);
-        let mut length = Vec::with_capacity(total_edges);
-        let mut nbr_phi = Vec::with_capacity(total_edges);
-        let mut nbr_bed = Vec::with_capacity(total_edges);
-        let mut nbr_cap = Vec::with_capacity(total_edges);
-        let mut nbr_ocean = Vec::with_capacity(total_edges);
-        let mut has_wall = false;
-        for (p_nbr, p_len, p_phi, p_bed, p_cap, p_ocean, wall) in edge_parts {
-            nbr.extend(p_nbr);
-            length.extend(p_len);
-            nbr_phi.extend(p_phi);
-            nbr_bed.extend(p_bed);
-            nbr_cap.extend(p_cap);
-            nbr_ocean.extend(p_ocean);
-            has_wall |= wall;
-        }
-        (nbr, length, nbr_phi, nbr_bed, nbr_cap, nbr_ocean, has_wall, node_parts)
+    let mut dom = LocalDomain {
+        nodes: dom_nodes.to_vec(),
+        indptr: sub_indptr,
+        nbr: vec![0; total_edges],
+        length: vec![0.0; total_edges],
+        nbr_bed: vec![0.0; total_edges],
+        nbr_ocean: vec![false; total_edges],
+        phi: vec![0.0; m],
+        bed: vec![0.0; m],
+        c: vec![0.0; m],
+        area: vec![0.0; m],
+        water_depth: vec![0.0; m],
+        ocean: vec![false; m],
+        precip: vec![0.0; m],
+        temp_c: vec![0.0; m],
+        amp_c: vec![0.0; m],
+        frictional: frictional.map(|_| vec![0.0; m]),
+        bed_frozen_snow: bed_frozen_snow.map(|_| vec![0.0; m]),
+        bare_acc: vec![0.0; m],
+        bare_sm: vec![0.0; m],
+        has_wall: false,
+        phi_min: f64::INFINITY,
+        phi_max: f64::NEG_INFINITY,
+    };
+
+    // The gathers dominate the march's domain build on large bodies (#1041, #1100). Each
+    // block of nodes writes its own disjoint slices of the final arrays, so blocks fill in
+    // parallel with no per-block buffers to concatenate afterwards, and the result is the
+    // serial build exactly. Small domains are one block, filled serially.
+    let block = if use_parallel {
+        DOMAIN_BLOCK_NODES
     } else {
-        let mut nbr = Vec::with_capacity(total_edges);
-        let mut length = Vec::with_capacity(total_edges);
-        let mut nbr_phi = Vec::with_capacity(total_edges);
-        let mut nbr_bed = Vec::with_capacity(total_edges);
-        let mut nbr_cap = Vec::with_capacity(total_edges);
-        let mut nbr_ocean = Vec::with_capacity(total_edges);
+        m.max(1)
+    };
+    let node_ends: Vec<usize> = (1..=m.div_ceil(block).max(1))
+        .map(|b| (b * block).min(m))
+        .collect();
+    let edge_ends: Vec<usize> = node_ends
+        .iter()
+        .map(|&end| dom.indptr[end] as usize)
+        .collect();
+    let mut blocks = dom.blocks(&node_ends, &edge_ends);
+    let parts: Vec<(bool, f64, f64)> = if use_parallel {
+        blocks.par_iter_mut().map(|blk| blk.fill(&src)).collect()
+    } else {
+        blocks.iter_mut().map(|blk| blk.fill(&src)).collect()
+    };
+    drop(blocks);
+    // Combined in block order with the serial build's strict comparisons, so phi_min and
+    // phi_max are the serial scan's own values (the first of equal extremes wins).
+    for (wall, lo, hi) in parts {
+        dom.has_wall |= wall;
+        if lo < dom.phi_min {
+            dom.phi_min = lo;
+        }
+        if hi > dom.phi_max {
+            dom.phi_max = hi;
+        }
+    }
+    dom
+}
+
+/// Nodes per parallel block of a large domain build.
+const DOMAIN_BLOCK_NODES: usize = 2048;
+
+/// The global per-node and per-edge inputs a domain build gathers from.
+struct DomainSource<'a> {
+    global_to_local: &'a [i32],
+    indptr: &'a [u32],
+    indices: &'a [u32],
+    lengths: &'a [f64],
+    phi: &'a [f64],
+    bed: &'a [f64],
+    c: &'a [f64],
+    area: &'a [f64],
+    sea_level_m: f64,
+    is_ocean: &'a [bool],
+    precip: &'a [f64],
+    temp_c: &'a [f64],
+    amp_c: &'a [f64],
+    frictional: Option<&'a [f64]>,
+    bed_frozen_snow: Option<&'a [f64]>,
+    bare_acc: &'a [f64],
+    bare_sm: &'a [f64],
+}
+
+/// One block of a domain's nodes, with the disjoint slices of the domain's node and edge
+/// arrays that the block fills.
+struct DomainBlock<'a> {
+    nodes: &'a [usize],
+    nbr: &'a mut [i32],
+    length: &'a mut [f64],
+    nbr_bed: &'a mut [f64],
+    nbr_ocean: &'a mut [bool],
+    phi: &'a mut [f64],
+    bed: &'a mut [f64],
+    c: &'a mut [f64],
+    area: &'a mut [f64],
+    water_depth: &'a mut [f64],
+    ocean: &'a mut [bool],
+    precip: &'a mut [f64],
+    temp_c: &'a mut [f64],
+    amp_c: &'a mut [f64],
+    frictional: Option<&'a mut [f64]>,
+    bed_frozen_snow: Option<&'a mut [f64]>,
+    bare_acc: &'a mut [f64],
+    bare_sm: &'a mut [f64],
+}
+
+/// Splits `rest` at the cumulative `ends` into consecutive disjoint slices.
+fn split_at_ends<'a, T>(mut rest: &'a mut [T], ends: &[usize]) -> Vec<&'a mut [T]> {
+    let mut out = Vec::with_capacity(ends.len());
+    let mut start = 0;
+    for &end in ends {
+        let (head, tail) = std::mem::take(&mut rest).split_at_mut(end - start);
+        out.push(head);
+        rest = tail;
+        start = end;
+    }
+    out
+}
+
+impl LocalDomain {
+    /// The domain's arrays cut into blocks ending at `node_ends` (nodes) and `edge_ends`
+    /// (the matching `indptr` offsets).
+    fn blocks(&mut self, node_ends: &[usize], edge_ends: &[usize]) -> Vec<DomainBlock<'_>> {
+        let mut nbr = split_at_ends(&mut self.nbr, edge_ends).into_iter();
+        let mut length = split_at_ends(&mut self.length, edge_ends).into_iter();
+        let mut nbr_bed = split_at_ends(&mut self.nbr_bed, edge_ends).into_iter();
+        let mut nbr_ocean = split_at_ends(&mut self.nbr_ocean, edge_ends).into_iter();
+        let mut phi = split_at_ends(&mut self.phi, node_ends).into_iter();
+        let mut bed = split_at_ends(&mut self.bed, node_ends).into_iter();
+        let mut c = split_at_ends(&mut self.c, node_ends).into_iter();
+        let mut area = split_at_ends(&mut self.area, node_ends).into_iter();
+        let mut water_depth = split_at_ends(&mut self.water_depth, node_ends).into_iter();
+        let mut ocean = split_at_ends(&mut self.ocean, node_ends).into_iter();
+        let mut precip = split_at_ends(&mut self.precip, node_ends).into_iter();
+        let mut temp_c = split_at_ends(&mut self.temp_c, node_ends).into_iter();
+        let mut amp_c = split_at_ends(&mut self.amp_c, node_ends).into_iter();
+        let mut frictional = self
+            .frictional
+            .as_mut()
+            .map(|v| split_at_ends(v, node_ends).into_iter());
+        let mut bed_frozen_snow = self
+            .bed_frozen_snow
+            .as_mut()
+            .map(|v| split_at_ends(v, node_ends).into_iter());
+        let mut bare_acc = split_at_ends(&mut self.bare_acc, node_ends).into_iter();
+        let mut bare_sm = split_at_ends(&mut self.bare_sm, node_ends).into_iter();
+        let nodes = &self.nodes;
+        let mut start = 0;
+        let mut out = Vec::with_capacity(node_ends.len());
+        for &end in node_ends {
+            out.push(DomainBlock {
+                nodes: &nodes[start..end],
+                nbr: nbr.next().unwrap(),
+                length: length.next().unwrap(),
+                nbr_bed: nbr_bed.next().unwrap(),
+                nbr_ocean: nbr_ocean.next().unwrap(),
+                phi: phi.next().unwrap(),
+                bed: bed.next().unwrap(),
+                c: c.next().unwrap(),
+                area: area.next().unwrap(),
+                water_depth: water_depth.next().unwrap(),
+                ocean: ocean.next().unwrap(),
+                precip: precip.next().unwrap(),
+                temp_c: temp_c.next().unwrap(),
+                amp_c: amp_c.next().unwrap(),
+                frictional: frictional.as_mut().map(|it| it.next().unwrap()),
+                bed_frozen_snow: bed_frozen_snow.as_mut().map(|it| it.next().unwrap()),
+                bare_acc: bare_acc.next().unwrap(),
+                bare_sm: bare_sm.next().unwrap(),
+            });
+            start = end;
+        }
+        out
+    }
+}
+
+impl DomainBlock<'_> {
+    /// Gathers the block's nodes and their edges from `src`. Returns whether any edge leaves
+    /// the domain (a wall) and the block's phi extremes, scanned as the serial build does.
+    fn fill(&mut self, src: &DomainSource) -> (bool, f64, f64) {
+        let mut has_wall = false;
+        let mut phi_min = f64::INFINITY;
+        let mut phi_max = f64::NEG_INFINITY;
+        let mut k = 0usize;
+        for (i, &u) in self.nodes.iter().enumerate() {
+            let phi_u = src.phi[u];
+            if phi_u < phi_min {
+                phi_min = phi_u;
+            }
+            if phi_u > phi_max {
+                phi_max = phi_u;
+            }
+            self.phi[i] = phi_u;
+            self.bed[i] = src.bed[u];
+            self.c[i] = src.c[u];
+            self.area[i] = src.area[u];
+            self.water_depth[i] =
+                floating_water_depth_scalar(src.bed[u], src.sea_level_m, src.is_ocean[u]);
+            self.ocean[i] = src.is_ocean[u];
+            self.precip[i] = src.precip[u];
+            self.temp_c[i] = src.temp_c[u];
+            self.amp_c[i] = src.amp_c[u];
+            if let (Some(out), Some(f)) = (self.frictional.as_deref_mut(), src.frictional) {
+                out[i] = f[u];
+            }
+            if let (Some(out), Some(b)) = (self.bed_frozen_snow.as_deref_mut(), src.bed_frozen_snow)
+            {
+                out[i] = b[u];
+            }
+            self.bare_acc[i] = src.bare_acc[u];
+            self.bare_sm[i] = src.bare_sm[u];
+            for e in src.indptr[u] as usize..src.indptr[u + 1] as usize {
+                let v = src.indices[e] as usize;
+                let lv = src.global_to_local[v];
+                self.nbr[k] = lv;
+                self.length[k] = src.lengths[e];
+                has_wall |= lv < 0;
+                self.nbr_bed[k] = src.bed[v];
+                self.nbr_ocean[k] = src.is_ocean[v];
+                k += 1;
+            }
+        }
+        (has_wall, phi_min, phi_max)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The domain build as it was before #1100 (its serial path, verbatim): one pass per node
+    /// pushing every field, with the per-edge `nbr_phi` and `nbr_cap` that `margin_point`
+    /// now derives. The block build must reproduce it bit for bit.
+    struct ReferenceDomain {
+        nodes: Vec<usize>,
+        indptr: Vec<u32>,
+        nbr: Vec<i32>,
+        length: Vec<f64>,
+        nbr_phi: Vec<f64>,
+        nbr_bed: Vec<f64>,
+        nbr_cap: Vec<f64>,
+        nbr_ocean: Vec<bool>,
+        phi: Vec<f64>,
+        bed: Vec<f64>,
+        c: Vec<f64>,
+        area: Vec<f64>,
+        water_depth: Vec<f64>,
+        ocean: Vec<bool>,
+        precip: Vec<f64>,
+        temp_c: Vec<f64>,
+        amp_c: Vec<f64>,
+        frictional: Option<Vec<f64>>,
+        bed_frozen_snow: Option<Vec<f64>>,
+        bare_acc: Vec<f64>,
+        bare_sm: Vec<f64>,
+        has_wall: bool,
+        phi_min: f64,
+        phi_max: f64,
+    }
+
+    /// Global inputs of a domain build, owned by a test fixture.
+    struct Globals {
+        indptr: Vec<u32>,
+        indices: Vec<u32>,
+        lengths: Vec<f64>,
+        phi: Vec<f64>,
+        bed: Vec<f64>,
+        c: Vec<f64>,
+        area: Vec<f64>,
+        ocean: Vec<bool>,
+        precip: Vec<f64>,
+        temp: Vec<f64>,
+        amp: Vec<f64>,
+        fric: Vec<f64>,
+        bfs: Vec<f64>,
+        bare_acc: Vec<f64>,
+        bare_sm: Vec<f64>,
+    }
+
+    fn reference_build(
+        g: &Globals,
+        dom_nodes: &[usize],
+        global_to_local: &[i32],
+        sea_level_m: f64,
+        with_optional: bool,
+    ) -> ReferenceDomain {
+        let frictional = with_optional.then_some(&g.fric[..]);
+        let bed_frozen_snow = with_optional.then_some(&g.bfs[..]);
+        let mut sub_indptr = vec![0_u32];
+        let mut total_edges = 0usize;
+        for &u in dom_nodes {
+            total_edges += (g.indptr[u + 1] - g.indptr[u]) as usize;
+            sub_indptr.push(total_edges as u32);
+        }
+        let mut nbr = Vec::new();
+        let mut length = Vec::new();
+        let mut nbr_phi = Vec::new();
+        let mut nbr_bed = Vec::new();
+        let mut nbr_cap = Vec::new();
+        let mut nbr_ocean = Vec::new();
         let mut has_wall = false;
         for &u in dom_nodes {
-            let phi_u = phi[u];
-            let start = indptr[u] as usize;
-            let end = indptr[u + 1] as usize;
-            for e in start..end {
-                let v = indices[e] as usize;
+            let phi_u = g.phi[u];
+            for e in g.indptr[u] as usize..g.indptr[u + 1] as usize {
+                let v = g.indices[e] as usize;
                 let lv = global_to_local[v];
-                let len_e = lengths[e];
+                let len_e = g.lengths[e];
                 nbr.push(lv);
                 length.push(len_e);
                 if lv < 0 {
@@ -965,91 +1153,192 @@ fn build_local_domain_impl(
                     nbr_phi.push(phi_u + len_e);
                     nbr_cap.push(0.5);
                 } else {
-                    nbr_phi.push(phi[v]);
+                    nbr_phi.push(g.phi[v]);
                     nbr_cap.push(1.0);
                 }
-                nbr_bed.push(bed[v]);
-                nbr_ocean.push(is_ocean[v]);
+                nbr_bed.push(g.bed[v]);
+                nbr_ocean.push(g.ocean[v]);
             }
         }
-        let node_parts = dom_nodes.iter().map(node_part).collect::<Vec<_>>();
-        (nbr, length, nbr_phi, nbr_bed, nbr_cap, nbr_ocean, has_wall, node_parts)
-    };
-
-    let mut l_phi = Vec::with_capacity(m);
-    let mut l_bed = Vec::with_capacity(m);
-    let mut l_c = Vec::with_capacity(m);
-    let mut l_area = Vec::with_capacity(m);
-    let mut l_wd = Vec::with_capacity(m);
-    let mut l_ocean = Vec::with_capacity(m);
-    let mut l_precip = Vec::with_capacity(m);
-    let mut l_temp = Vec::with_capacity(m);
-    let mut l_amp = Vec::with_capacity(m);
-    let mut l_fric = frictional.map(|_| Vec::with_capacity(m));
-    let mut l_bfs = bed_frozen_snow.map(|_| Vec::with_capacity(m));
-    let mut bare_acc = Vec::with_capacity(m);
-    let mut bare_sm = Vec::with_capacity(m);
-
-    let mut phi_min = f64::INFINITY;
-    let mut phi_max = f64::NEG_INFINITY;
-
-    for (pu, bd, cc, ar, wd, oc, pr, te, am, fr, bf, ba, bs) in node_parts {
-        if pu < phi_min {
-            phi_min = pu;
+        let mut phi_min = f64::INFINITY;
+        let mut phi_max = f64::NEG_INFINITY;
+        for &u in dom_nodes {
+            if g.phi[u] < phi_min {
+                phi_min = g.phi[u];
+            }
+            if g.phi[u] > phi_max {
+                phi_max = g.phi[u];
+            }
         }
-        if pu > phi_max {
-            phi_max = pu;
+        let gather = |a: &[f64]| dom_nodes.iter().map(|&u| a[u]).collect::<Vec<f64>>();
+        ReferenceDomain {
+            nodes: dom_nodes.to_vec(),
+            indptr: sub_indptr,
+            nbr,
+            length,
+            nbr_phi,
+            nbr_bed,
+            nbr_cap,
+            nbr_ocean,
+            phi: gather(&g.phi),
+            bed: gather(&g.bed),
+            c: gather(&g.c),
+            area: gather(&g.area),
+            water_depth: dom_nodes
+                .iter()
+                .map(|&u| floating_water_depth_scalar(g.bed[u], sea_level_m, g.ocean[u]))
+                .collect(),
+            ocean: dom_nodes.iter().map(|&u| g.ocean[u]).collect(),
+            precip: gather(&g.precip),
+            temp_c: gather(&g.temp),
+            amp_c: gather(&g.amp),
+            frictional: frictional.map(gather),
+            bed_frozen_snow: bed_frozen_snow.map(gather),
+            bare_acc: gather(&g.bare_acc),
+            bare_sm: gather(&g.bare_sm),
+            has_wall,
+            phi_min,
+            phi_max,
         }
-        l_phi.push(pu);
-        l_bed.push(bd);
-        l_c.push(cc);
-        l_area.push(ar);
-        l_wd.push(wd);
-        l_ocean.push(oc);
-        l_precip.push(pr);
-        l_temp.push(te);
-        l_amp.push(am);
-        if let (Some(ref mut vf), Some(f)) = (&mut l_fric, fr) {
-            vf.push(f);
-        }
-        if let (Some(ref mut vb), Some(b)) = (&mut l_bfs, bf) {
-            vb.push(b);
-        }
-        bare_acc.push(ba);
-        bare_sm.push(bs);
     }
 
-    LocalDomain {
-        nodes: dom_nodes.to_vec(),
-        indptr: sub_indptr,
-        nbr,
-        length,
-        nbr_phi,
-        nbr_bed,
-        nbr_cap,
-        nbr_ocean,
-        phi: l_phi,
-        bed: l_bed,
-        c: l_c,
-        area: l_area,
-        water_depth: l_wd,
-        ocean: l_ocean,
-        precip: l_precip,
-        temp_c: l_temp,
-        amp_c: l_amp,
-        frictional: l_fric,
-        bed_frozen_snow: l_bfs,
-        bare_acc,
-        bare_sm,
-        has_wall,
-        phi_min,
-        phi_max,
+    fn bits(v: &[f64]) -> Vec<u64> {
+        v.iter().map(|x| x.to_bits()).collect()
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+    fn assert_same_bits(dom: &LocalDomain, r: &ReferenceDomain) {
+        assert_eq!(dom.nodes, r.nodes);
+        assert_eq!(dom.indptr, r.indptr);
+        assert_eq!(dom.nbr, r.nbr);
+        assert_eq!(bits(&dom.length), bits(&r.length));
+        assert_eq!(bits(&dom.nbr_bed), bits(&r.nbr_bed));
+        assert_eq!(dom.nbr_ocean, r.nbr_ocean);
+        for (name, a, b) in [
+            ("phi", &dom.phi, &r.phi),
+            ("bed", &dom.bed, &r.bed),
+            ("c", &dom.c, &r.c),
+            ("area", &dom.area, &r.area),
+            ("water_depth", &dom.water_depth, &r.water_depth),
+            ("precip", &dom.precip, &r.precip),
+            ("temp_c", &dom.temp_c, &r.temp_c),
+            ("amp_c", &dom.amp_c, &r.amp_c),
+            ("bare_acc", &dom.bare_acc, &r.bare_acc),
+            ("bare_sm", &dom.bare_sm, &r.bare_sm),
+        ] {
+            assert_eq!(bits(a), bits(b), "{name}");
+        }
+        assert_eq!(dom.ocean, r.ocean);
+        assert_eq!(dom.frictional.as_deref().map(bits), r.frictional.as_deref().map(bits));
+        assert_eq!(
+            dom.bed_frozen_snow.as_deref().map(bits),
+            r.bed_frozen_snow.as_deref().map(bits)
+        );
+        assert_eq!(dom.has_wall, r.has_wall);
+        assert_eq!(dom.phi_min.to_bits(), r.phi_min.to_bits());
+        assert_eq!(dom.phi_max.to_bits(), r.phi_max.to_bits());
+        // What `margin_point` derives must be what the old build stored per edge.
+        for i in 0..dom.nodes.len() {
+            for e in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
+                let j = dom.nbr[e];
+                let (nbr_phi, cap) = if j >= 0 {
+                    (dom.phi[j as usize], 1.0)
+                } else {
+                    (dom.phi[i] + dom.length[e], 0.5)
+                };
+                assert_eq!(nbr_phi.to_bits(), r.nbr_phi[e].to_bits(), "nbr_phi at edge {e}");
+                assert_eq!(cap, r.nbr_cap[e], "nbr_cap at edge {e}");
+            }
+        }
+    }
+
+    /// A random graph over 9,000 nodes with a random two-thirds of them as the domain, so
+    /// many edges are walls. Phi holds a NaN and ties of signed zeros at its minimum, which
+    /// the block build must resolve as the serial scan does (first seen wins).
+    fn random_globals(n: usize, seed: u64) -> (Globals, Vec<usize>) {
+        let mut state = seed;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let mut indptr = vec![0_u32];
+        let mut indices = Vec::new();
+        for _ in 0..n {
+            for _ in 0..(2 + next() % 11) {
+                indices.push((next() % n as u64) as u32);
+            }
+            indptr.push(indices.len() as u32);
+        }
+        let mut unit = move || (next() % 1_000_000) as f64 / 1_000_000.0;
+        let lengths = (0..indices.len()).map(|_| 5_000.0 + 20_000.0 * unit()).collect();
+        let phi: Vec<f64> = (0..n).map(|_| 1.0 + 4.0e5 * unit()).collect();
+        let field = |lo: f64, span: f64, unit: &mut dyn FnMut() -> f64| -> Vec<f64> {
+            (0..n).map(|_| lo + span * unit()).collect()
+        };
+        let mut globals = Globals {
+            indptr,
+            indices,
+            lengths,
+            phi,
+            bed: field(-800.0, 3_000.0, &mut unit),
+            c: field(0.0, 50.0, &mut unit),
+            area: field(1.0e9, 2.0e9, &mut unit),
+            ocean: (0..n).map(|_| unit() < 0.3).collect(),
+            precip: field(0.0, 1_500.0, &mut unit),
+            temp: field(-30.0, 40.0, &mut unit),
+            amp: field(0.0, 20.0, &mut unit),
+            fric: field(0.0, 0.1, &mut unit),
+            bfs: field(0.0, 50.0, &mut unit),
+            bare_acc: field(-0.5, 1.0, &mut unit),
+            bare_sm: field(0.0, 1.0, &mut unit),
+        };
+        let dom_nodes: Vec<usize> = (0..n).filter(|_| unit() < 0.67).collect();
+        // +0 in the first block and -0 in the last: equal minima, so the first must win.
+        globals.phi[dom_nodes[100]] = 0.0;
+        globals.phi[dom_nodes[dom_nodes.len() - 50]] = -0.0;
+        globals.phi[dom_nodes[3_000]] = f64::NAN;
+        (globals, dom_nodes)
+    }
+
+    #[test]
+    fn block_build_matches_the_pre_1100_serial_build_bit_for_bit() {
+        let (g, dom_nodes) = random_globals(9_000, 0x9E37_79B9_7F4A_7C15);
+        assert!(dom_nodes.len() > 2 * DOMAIN_BLOCK_NODES);
+        let mut global_to_local = vec![-1_i32; g.phi.len()];
+        for (i, &u) in dom_nodes.iter().enumerate() {
+            global_to_local[u] = i as i32;
+        }
+        for with_optional in [true, false] {
+            let reference = reference_build(&g, &dom_nodes, &global_to_local, -40.0, with_optional);
+            assert!(reference.has_wall);
+            assert_eq!(reference.phi_min.to_bits(), 0.0_f64.to_bits());
+            for use_parallel in [false, true] {
+                let dom = build_local_domain_impl(
+                    &dom_nodes,
+                    &global_to_local,
+                    &g.indptr,
+                    &g.indices,
+                    &g.lengths,
+                    &g.phi,
+                    &g.bed,
+                    &g.c,
+                    &g.area,
+                    -40.0,
+                    &g.ocean,
+                    &g.precip,
+                    &g.temp,
+                    &g.amp,
+                    with_optional.then_some(&g.fric[..]),
+                    with_optional.then_some(&g.bfs[..]),
+                    &g.bare_acc,
+                    &g.bare_sm,
+                    use_parallel,
+                );
+                assert_same_bits(&dom, &reference);
+            }
+        }
+    }
 
     // Line graph over `n_global` nodes; the domain is every interior node, so
     // the first and last domain nodes have wall edges to the excluded ends.
@@ -1116,9 +1405,7 @@ mod tests {
         assert_eq!(serial.indptr, parallel.indptr);
         assert_eq!(serial.nbr, parallel.nbr);
         assert_eq!(serial.length, parallel.length);
-        assert_eq!(serial.nbr_phi, parallel.nbr_phi);
         assert_eq!(serial.nbr_bed, parallel.nbr_bed);
-        assert_eq!(serial.nbr_cap, parallel.nbr_cap);
         assert_eq!(serial.nbr_ocean, parallel.nbr_ocean);
         assert_eq!(serial.phi, parallel.phi);
         assert_eq!(serial.bed, parallel.bed);
