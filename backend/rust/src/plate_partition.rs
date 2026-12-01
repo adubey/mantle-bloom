@@ -154,9 +154,6 @@ fn refine(labels: &mut [i64], lat: &Lattice, inp: &RefineInput) -> Vec<f64> {
                     }
                 }
             }
-            if candidates.is_empty() {
-                continue;
-            }
             let au = a as usize;
             if plate_area[au] - inp.area[p] < inp.area_lo[au]
                 || plate_nodes[au] - 1 < inp.node_floor

@@ -12,7 +12,9 @@ try:
 except ImportError:
     _rust = None
 
-_REQUIRED_RUST_EXPORTS = ("priority_flood_rs", "nearest_distance_rs", "nearest_seed_labels_rs", "label_component_count_rs")
+_REQUIRED_RUST_EXPORTS = (
+    "priority_flood_rs", "nearest_distance_rs", "nearest_seed_labels_rs", "label_component_count_rs", "refine_boundaries_rs",
+)
 
 # Brute-force nearest in Rust beats a `cKDTree` build plus query only while the
 # source set is small (measured crossover near 500 sources at lattice scale,

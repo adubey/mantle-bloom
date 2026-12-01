@@ -1,9 +1,7 @@
-"""HEALPix-native twins of `fluid_dynamics.py`'s six stencil kernels (spec section 4.2) --
-same signatures/semantics wherever possible, operating on flat `(npix,)` arrays over a
-`healpix_grid.HealpixGrid`'s precomputed neighbour table instead of `(H, W)` row/col
-indexing. `cfl_substeps`/`coriolis_parameter` are reused directly from `fluid_dynamics.py`
-(confirmed grid-agnostic, see that module). The polar zonal filter/sponge-drag pair is simply
-not ported here -- there is no polar singularity on an equal-area grid to compensate for.
+"""Stencils and advection for the shallow-water solver on the HEALPix grid (spec section
+4.2), operating on flat `(npix,)` arrays over a `healpix_grid.HealpixGrid`'s precomputed
+neighbour table. `cfl_substeps`/`coriolis_parameter` come from `fluid_dynamics.py`. There is
+no polar filter or sponge drag: an equal-area grid has no polar singularity to compensate for.
 
 **Gradient/Laplacian/divergence** use a per-pixel weighted least-squares fit against each
 pixel's own (up to 8) neighbours' tangent-plane offsets (precomputed once at grid build time,
@@ -21,9 +19,8 @@ reasoned that HEALPix grids here (a few thousand to ~50k pixels, `NSIDE_CHOICES`
 but profiling `step_world` at production density (12 plates, node/climate/fluid density
 1.0) found `gradient` alone consuming ~66% of total step time, because it's called thousands
 of times per tectonic step (several times per fluid substep, `MAX_SUBSTEPS_PER_STEP` up to
-2000 substeps per solver per step). Exactly the call-count-not-array-size mismatch
-`fluid_dynamics.py`'s own equirectangular stencils hit before *their* JIT pass (see that
-module's `_NUMBA_JIT_KWARGS` docstring) -- each plain-NumPy call here paid the same
+2000 substeps per solver per step). The cost was call count, not array size: each
+plain-NumPy call here paid the same
 allocate-a-temporary-per-op cost (`neighbour_field`, `b`, two `np.sum(..., axis=1)` reductions)
 every single substep. The native Rust wrappers operate on the precomputed neighbour table and
 avoid per-call copies of that geometry; the atmospheric step owns one reusable context for a
@@ -47,9 +44,8 @@ try:
 except ImportError:
     _rust_cfd = None
 
-# Same convention as fluid_dynamics.py's own _NUMBA_JIT_KWARGS (see that module's docstring
-# for cache=True/parallel=True/fastmath=True's own rationale) -- kept as a separate constant
-# here (not imported from there) since these kernels' signatures are HEALPix-specific.
+# cache=True persists compiled kernels to disk so only the first call per process compiles;
+# parallel=True splits each kernel's pixel loop across cores.
 _NUMBA_JIT_KWARGS = {"cache": True, "parallel": True, "fastmath": True}
 
 # fluid_dynamics.cfl_substeps' own 0.4 safety factor was tuned against v1's fixed 5-point

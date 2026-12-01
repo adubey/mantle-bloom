@@ -749,8 +749,8 @@ while the solver still *genuinely* integrates Coriolis/forcing/topography every 
 **Substepping.** A UI "Step" (real seconds -- no relation to tectonic `years`) is subdivided
 into as many CFL-stable substeps as the current grid spacing and reduced-gravity wave speed
 demand (`fluid_dynamics.cfl_substeps`, CFL safety factor 0.4), computed fresh every call from
-the grid's shortest neighbour distance (`fluid_dynamics_healpix.min_spacing_m`, divided by
-`CFL_STENCIL_SAFETY_DIVISOR`) and the current flow speed. `dt`
+the grid's shortest neighbour distance divided by `CFL_STENCIL_SAFETY_DIVISOR`
+(`fluid_dynamics_healpix.min_spacing_m`) and the current flow speed. `dt`
 always evenly divides the requested `seconds` (substep count computed first, `dt` derived
 from it), and a hard ceiling (`MAX_SUBSTEPS_PER_STEP`, mirroring `main.MAX_ANIMATION_FRAMES`'s
 own "bound worst-case request time" precedent) guards against a single request running
