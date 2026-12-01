@@ -276,3 +276,47 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
 ## Twenty-world single-layer evaluation
 
 The frozen steeper terrain candidate was evaluated on 20 additional generated worlds at both densities. At both densities, 6/20 worlds met the rain-shadow fallback, 3/20 had the expected coastal current contrast, and 1/20 met both. The [evaluation report](eval20-report.md) gives the per-world scores, cross-world spread, runtime, and reproduction protocol.
+
+## Inverse rain-shadow calibration
+
+The target is one shared parameter set that clears both rain-shadow fallback thresholds
+on all six tuning cases. The search used seeds 507012855, 762517225, and 910211954 at
+densities 1 and 4. It did not draw on the 20-world evaluation.
+
+The search varied nine existing parameters: the condensation and fallout times,
+the sea-level equilibrium factor, its elevation scale and floor, the dispersion
+length, the mixing depth, the advection multiplier, and the bulk transfer coefficient.
+All wind, recycling and rain-band choices were held at the frozen evaluation settings.
+The diagnostic bounds are saved with the results. Each candidate's loss is the worst
+case plus the mean case of the sum of the two normalized threshold shortfalls.
+The contrast shortfall is capped at two units to limit the effect of large negatives.
+A score of zero reaches both numeric targets, with the reported pass flag enforcing
+the strict contrast inequality.
+
+A deterministic Sobol sequence produced 32 initial proposals and 16 proposals at each
+of two progressively tighter radii around the best result. Across 65 settings including
+the baseline, 30 passed two cases, 23 passed one, and 12 passed zero. The best setting
+by either shortfall or pass count retained only the original two passes. The four
+remaining median contrasts stayed below 1 mm/yr. The best full scorecard closes the
+water ledger and meets the ocean-band and interior criteria in all six cases. It
+gives the expected coastal current contrast in two cases.
+
+| Seed | Density | Original windward wetter / contrast (mm/yr) | Best fit windward wetter / contrast (mm/yr) |
+|---|---:|---:|---:|
+| 507012855 | 1 | 66.5% / +119.45 | 67.0% / +104.40 |
+| 507012855 | 4 | 68.9% / +145.84 | 67.5% / +137.81 |
+| 762517225 | 1 | 45.7% / −2.67 | 47.6% / −1.17 |
+| 762517225 | 4 | 54.8% / +0.04 | 56.7% / +0.59 |
+| 910211954 | 1 | 54.3% / +0.01 | 55.1% / +0.02 |
+| 910211954 | 4 | 52.7% / ≈0 | 52.4% / ≈0 |
+
+The finite search supplies a diagnostic limit for the tested ranges and forcing.
+It does not rule out every setting, and calibrating to aggregate target values
+does not uniquely identify a set of physical coefficients.
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
+  bin/debug/rfc0022_inverse_rain_shadow.py --out analysis/issue1093/inverse-rain-shadow.json
+```
+
+[Parameter bounds and per-candidate results](inverse-rain-shadow.json)
