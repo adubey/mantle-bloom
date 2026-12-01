@@ -33,6 +33,7 @@ ARID_TREND_SLACK = 0.10
 PRECIP_TREND_FLOOR = 0.5
 ALTERNATION_LIMIT = -0.5
 CLOSURE_FLOOR = 1e-9
+M3_PER_KM3 = 1e9
 
 
 def quantity(record, name, dt_myr):
@@ -140,17 +141,37 @@ def _max_abs(run, key):
     return max(values) if values else None
 
 
+def _ice_throughput_closure(run):
+    """Amendment 2 (analysis/issue1098/README.md): the driver divides the ice residual by the
+    closing volume floored at 1 m^3, which reads round-off as a large ratio when every glacier
+    melts in a step. Divide the same residual by the step's gross throughput instead."""
+    values = []
+    for r in run["steps"]:
+        if r.get("ice_closure") is None:
+            continue
+        closing_m3 = r["ice_closing_km3"] * M3_PER_KM3
+        residual_m3 = r["ice_closure"] * max(closing_m3, 1.0)
+        throughput_m3 = max(closing_m3, r["ice_accumulation_km3"] * M3_PER_KM3, r["ice_surface_melt_km3"] * M3_PER_KM3, 1.0)
+        values.append(abs(residual_m3) / throughput_m3)
+    return max(values) if values else None
+
+
 def closure(cand, ctrl=None):
     record = {"atmosphere_ledger_closed": all(r["candidate"]["ledger_closed"] for r in cand["steps"]),
               "max_atmosphere_ledger": max(r["candidate"]["max_ledger"] for r in cand["steps"]),
               "every_step_candidate": all(r["candidate"]["calls"]["other_grid"] == 0 for r in cand["steps"]),
               "nonnegative_water": min(r["candidate"]["min_water_kg_m2"] for r in cand["steps"]) >= 0}
     ok = all(record.values())
-    for key in ("land_water_residual", "ice_closure"):
-        value = _max_abs(cand, key)
-        limit = max(CLOSURE_FLOOR, 10 * (_max_abs(ctrl, key) or 0.0)) if ctrl else CLOSURE_FLOOR
+    measures = {"land_water_residual": lambda run: _max_abs(run, "land_water_residual"),
+                "ice_closure_throughput": _ice_throughput_closure}
+    for key, measure in measures.items():
+        value = measure(cand)
+        limit = max(CLOSURE_FLOOR, 10 * (measure(ctrl) or 0.0)) if ctrl else CLOSURE_FLOOR
         record[key] = {"candidate_max": value, "limit": limit}
         ok = ok and value is not None and value <= limit
+    # The preregistered ratio, reported but no longer gated (amendment 2).
+    record["ice_closure_as_preregistered"] = {"candidate_max": _max_abs(cand, "ice_closure"),
+                                              "control_max": _max_abs(ctrl, "ice_closure") if ctrl else None}
     record["pass"] = ok
     return record
 

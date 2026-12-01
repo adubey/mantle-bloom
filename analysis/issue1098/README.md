@@ -185,3 +185,27 @@ Repeating the legacy step on the v5 save reproduced every recorded metric exactl
 then jump on their first step to +360 m (v1, 6.2 Myr) and +1,900 m (v5, 67.4 Myr). The
 water budget stored in each save no longer fits the current ocean basins. The candidate
 and control step from that same state, so the compatibility comparison still holds.
+
+### 2026-11-30: ice closure divided by the step's throughput
+
+This change was made after the compatibility results were seen, but before any scored
+stepped run had produced output.
+
+**Old (P6/S):** max |ice closure|, where the driver divides the `IceLedger` residual by the
+closing ice volume, floored at 1 m³.
+
+**New:** the same residual divided by the step's gross ice throughput, max(closing volume,
+accumulation, surface melt, 1 m³). The limit is unchanged: max(1e-9, 10 × the control's
+value on the same measure). The score JSON still reports the preregistered ratio, but it
+no longer counts toward pass/fail.
+
+**Why:** when every glacier melts in a step, the closing volume is 0 and round-off reads as
+a large ratio. The candidate's first step on the v5 67.4 Myr save melted all its ice,
+leaving a residual of 155 m³ against about 9 × 10¹⁷ m³ of surface melt that step
+(2 × 10⁻¹⁵ by throughput). As preregistered, the ratio was 155, which fails that save. The
+control shows the same artefact on the v1 save (17.3, also with no closing ice). That pair
+passed only because its limit is set relative to the control.
+
+**Compatibility under the amended measure:** every candidate run closes ice to
+≤ 1.2 × 10⁻¹⁴ by throughput. Under the measure as preregistered, the v5 67.4 Myr save fails
+S on this point alone.
