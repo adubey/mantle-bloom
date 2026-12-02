@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
@@ -109,7 +110,9 @@ class SeasonalSurface:
             solar_multiplier=world.solar_multiplier,
         )
 
-    def solve_moisture(self, world, world_xyz, target_ocean, sst, cooling):
+    def solve_moisture(
+        self, world, world_xyz, target_ocean, sst, cooling, *, observer: MoistureObserver | None = None,
+    ):
         geometry = self.geometry
         # Heating depends only on latitude. Evaluate once per HEALPix ring, then
         # expand in the same pixel order; this is bit-identical to evaluating all
@@ -130,6 +133,8 @@ class SeasonalSurface:
             _recycling(world, geometry, land_temperature, self.coarse_ocean, lagged_rain),
         )
         result = climate_moisture.compute_seasonal_moisture(self.wind.seasons, self.wind_geometry, surface)
+        if observer is not None:
+            observer(self, result)
         history = climate.ClimateMoistureHistory(
             world.elapsed_years,
             geometry.restrict(result.fine_rain_kg_m2_s) * climate_moisture.SECONDS_PER_YEAR,
@@ -143,3 +148,6 @@ class SeasonalSurface:
         conversion = 1000.0 / (_AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
         humidity = (geometry.mass_map @ vapor) * conversion / geometry.target_area_fractions
         return humidity.reshape(geometry.target_shape), result.precipitation_mm, history
+
+
+MoistureObserver = Callable[[SeasonalSurface, climate_moisture.SeasonalMoistureResult], None]

@@ -6,7 +6,11 @@ advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
 kernel, and `lfpm_reference.py` supplies the small-grid SciPy fallback.
 `lfpm_remap.py` conserves effective rainfall through the nested grid and
 latitude–longitude interface transfers. `coupled_climate.py` projects the surface and
-current-advected SST to HEALPix and supplies cached rainfall for vegetation recycling. See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
+current-advected SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
+`climate.compute_climate` uses the hydrology ocean mask on both grids. Offline callers can
+observe the native solve with `on_moisture_solved`. Generation, stepping and rendering use the
+annual climate fields. Persistence discards saved atmospheric CFD state on load.
+See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
 and [the Phase 2 checks](../analysis/issue1111/README.md).
 
 ## Stack

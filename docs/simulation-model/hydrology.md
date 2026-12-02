@@ -620,25 +620,13 @@ without either being marked capped (#959). This is the
 prognostic D1b path in RFC 0014 (#588), which replaces balanced-level resets and last-step merge
 pins. Unit tests cover merge, split, cap overflow and budget closure.
 
-**Sea tier reaches climate and rendering, not `hydrology.is_ocean`.**
-`solve_lakes_prognostic` returns
-a new `(N,) bool` `lake_is_sea` array (`HydrologyFields.is_sea`, same "recomputed fresh every
-step, no persistent identity" contract as `lake_depth` itself), true for every currently-wet
-member of a sea-tier lake. `climate.py`'s `_land_moisture_source` picks
-`SEA_EVAPORATION_FRACTION` (1.0 of open-water humidity at the cell's air temperature, double
-`LAKE_EVAPORATION_FRACTION`'s 0.5) over a sea cell, so a large enough basin
-now visibly drives more downwind humidity -- the "generating humidity" a real inland sea does.
-`render_image.py` draws a sea cell in a distinct, more saturated `SEA_COLOR_RGB` (both the
-Biome/Combined grid and the Elevation/Plates lattice), with its own Combined-view alpha id
-(`COMBINED_SEA_ID_CODE`) and legend row ("Salt Sea") for click-to-highlight. Deliberately
-**not** folded into `hydrology.is_ocean`: no ocean currents, ocean-temperature advection, or
-pelagic biome classification -- a sea tier basin is still a closed body, just one with
-sea-strength evaporation and a sea-blue tint, not the connected-ocean machinery a genuinely
-open, current-driven body assumes. `is_sea` isn't a value persisted on the plates themselves
-(unlike `lake_depth`/`channel_depth`) -- both climate.py and render_image.py resample it from
-`world.hydrology_cache` per call (`hydrology.sample_is_sea`), the same up-to-one-step-stale
-tolerance and all-False-fallback contract `hydrology.sample_is_ocean` already established for
-`is_ocean`.
+**Sea-tier basins are inland water.** `solve_lakes_prognostic` sets
+`HydrologyFields.is_sea` on wet members of the sea tier. The connected-ocean
+mask still controls currents, ocean-temperature advection, pelagic biomes and
+open-ocean evaporation. The climate solve uses lake depth to estimate inland wet
+coverage, including sea-tier basins. The renderer samples `is_sea` from the hydrology
+cache for the Salt Sea color and legend. See [Climate](climate.md#climate-climatepy)
+for the inland evaporation calculation.
 
 A river's own `flow_target` can point at a node that's genuinely part of a lake (real inflow),
 but a flooded node is never itself classified `is_river` -- checked against this step's
@@ -857,20 +845,13 @@ and mountain interiors whose summers are well above freezing, while melting ice 
 low-amplitude places that never thaw. Ice formed where the annual mean is, say, -3C still
 melts back at a real rate when its summer clears 0C.
 
-**Rivers lose water in transit.** A river's flow loses a real, evaporating fraction of itself
-every step (`RIVER_EVAPORATION_*`, applied as `route_downstream`'s `loss_fraction`, distinct
-from `retain_fraction`'s locally-deposited share -- an evaporated share simply vanishes rather
-than settling anywhere) -- warmer nodes lose more, capped well short of 1.0 so a single very
-large step can't evaporate an entire river in one hop. In the legacy `flow_accum` routing, it's
-excluded at a spilling lake's own breach node (`should_spill`, see
-[Hydrology](#hydrology-rivers-and-lakes-hydrologypy)): that term already models a lake's
-concentrated overflow surge sized purely from its own surface area, and shouldn't also lose a
-further fraction to evaporation in the very same step it's cut loose. This evaporated water is
-genuinely lost from the river system, and is exactly half of the "rivers, lakes, and vegetation
-release moisture" ask (see [Climate](climate.md#climate-climatepy)'s own "Moisture recycling"
-section for the other half -- that lost moisture actually reappearing as atmospheric humidity,
-which for architectural reasons can't be the literal same-step amount this module evaporates,
-since climate.py runs *before* this module each step).
+**Rivers lose water in transit.** Routing applies a temperature-dependent evaporation
+fraction (`RIVER_EVAPORATION_*`). In legacy `flow_accum` routing, the loss is
+skipped at a lake's breach node during overflow (`should_spill`). Climate uses
+channel and lake depths available before routing to estimate the inland wet fraction.
+The atmospheric ledger tracks its own evaporation and H2 vegetation recycling.
+Hydrology receives annual effective rainfall and accounts for water in surface
+reservoirs. See [Moisture recycling](climate.md#moisture-recycling).
 
 - **Accumulation and melt rates** (physical units, RFC 0015 D1): `SurfaceClimate.rates`
   returns metres of ice per Myr at a trial thickness, from m/yr physical rates times 10^6

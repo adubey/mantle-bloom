@@ -370,6 +370,18 @@ mod tests {
     }
 
     #[test]
+    fn pressure_driven_wind_is_continuous_through_the_equator() {
+        let wind = |z| solve_pixel_balance(0.001, 0.001, z, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0);
+        let (u0, v0, _, _) = wind(0.0);
+        assert!(u0 < 0.0 && v0 < 0.0);
+        for z in [-1e-8, 1e-8] {
+            let (u, v, _, residual) = wind(z);
+            assert!((u - u0).hypot(v - v0) < 1e-6);
+            assert!(residual < 1e-12);
+        }
+    }
+
+    #[test]
     fn orographic_blocking_reduces_upslope_and_preserves_downslope() {
         let (u_flat, v_flat, _, _) =
             solve_pixel_balance(0.0, -0.002, 0.5, 0.001367, 1.0, 0.0, 2.0, 0.0, 0.0, 0.0);

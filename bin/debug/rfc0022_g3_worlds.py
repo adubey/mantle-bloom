@@ -39,10 +39,11 @@ from app.healpix_grid import PLANET_RADIUS_M, build  # noqa: E402
 from app.hydroclimate import biomes, climate, fluid_dynamics_healpix as fluid  # noqa: E402
 from app.spatial_index import SpatialIndex  # noqa: E402
 import mantle_bloom_rust as rust  # noqa: E402
+from rfc0022_climate_metrics import ClimateRegionGrid, region_metrics, season_water_budget  # noqa: E402
 from rfc0022_dual_transport import outward, prepare as prepare_dual  # noqa: E402
 from rfc0022_mvp import area_statistics  # noqa: E402
 from rfc0022_runtime import (area_remap, geographic_basis, parent_transfer_residual,
-                             prolong, remap_winds, saturation_column, water_budget)  # noqa: E402
+                             prolong, remap_winds, saturation_column)  # noqa: E402
 from app.hydroclimate.lfpm import solve_lfpm_rates  # noqa: E402
 
 SECONDS_PER_YEAR = 365.25 * 86400.0
@@ -365,7 +366,7 @@ class WorldExperiment:
         if not capture:
             return elapsed
 
-        budget = [_season_water_budget(dec, answer, self.coarse_ocean)
+        budget = [season_water_budget(dec, answer, self.coarse_ocean)
                   for dec, answer in zip(declinations, answers, strict=True)]
         parent_error = (max(map(parent_transfer_residual, native_rains, fine_rains))
                         if self.coarse is not self.fine else None)
@@ -377,6 +378,10 @@ class WorldExperiment:
         maps = np.asarray([rain_map, *(self._map_rain(fine_rains[i]) for i in (0, len(fine_rains) // 2))])
         comparison_maps = np.concatenate((maps, (maps[2] - maps[1])[None]))
         return result, comparison_maps, mean_rain, winds, (sst, sst_departure, currents[1])
+
+    def region_grid(self):
+        return ClimateRegionGrid(self.lat, self.xyz, self.target_basis[0], self.ocean,
+                                 self.target_areas, self.mass_map, self.fine)
 
     def _climate_fields(self, rain, answers, sst, currents, wind):
         """Build the current consumer-facing fields for the static timing probe."""
@@ -410,135 +415,6 @@ def _recycling_fractions(classes):
     fractions = [0.30 if code in {"Af", "Am"} else 0.18 if code in moist_forest
                  else 0.07 if code in grassland else 0.0 for code in biomes.KOPPEN_CODES]
     return np.asarray(fractions)[classes]
-
-
-def _season_water_budget(dec, answer, ocean):
-    water = answer.water
-    rain = water.effective_precipitation_kg_m2_s.sum()
-    evap = water.evaporation_kg_m2_s.sum()
-    return {"declination_rad": dec, **water_budget(answer),
-            "residence_time_days": float((water.vapor_kg_m2.sum() + water.cloud_kg_m2.sum()) / rain / 86400) if rain else None,
-            "inland_water_evap_kg_m2_s": float(water.evaporation_kg_m2_s[~ocean].mean()) if (~ocean).any() else None,
-            "recycled_kg_m2_s": float((water.precipitation_kg_m2_s - water.effective_precipitation_kg_m2_s).mean()),
-            "ocean_evaporation_share": float(water.evaporation_kg_m2_s[ocean].sum() / evap) if evap else None,
-            "ocean_precipitation_share": float(water.effective_precipitation_kg_m2_s[ocean].sum() / rain) if rain else None}
-
-
-def _distance_to_mask(xyz, mask):
-    if not mask.any():
-        return np.full(mask.shape, np.inf)
-    chord = cKDTree(xyz[mask]).query(xyz.reshape(-1, 3), workers=1)[0].reshape(mask.shape)
-    return (2.0 * PLANET_RADIUS_M / 1000.0) * np.arcsin(np.clip(chord / 2.0, 0, 1))
-
-
-def _ratio(a, b):
-    return a / b if a is not None and b else None
-
-
-def _boundary_currents(exp, rainfall, sst_departure, current_v, coast_distance):
-    """Match temperature and rain across directional coasts in 5-degree bands."""
-    if exp.ocean.all() or not exp.ocean.any():
-        return []
-    xyz = exp.xyz.reshape(-1, 3)
-    _, nearest = cKDTree(exp.xyz[~exp.ocean]).query(xyz, workers=1)
-    landward_east = np.einsum("ij,ij->i", exp.xyz[~exp.ocean][nearest] - xyz, exp.target_basis[0])
-    landward_east = landward_east.reshape(exp.shape)
-    lat = exp.lat[:, None]
-    poleward = np.sign(lat) * current_v
-    coast = exp.ocean & (coast_distance <= 500) & (abs(landward_east) > 0.25 * coast_distance * 1000 / PLANET_RADIUS_M)
-    west = coast & (landward_east < 0) & (poleward > 0.05) & (sst_departure > 0.5)
-    east = coast & (landward_east > 0) & (poleward < -0.05) & (sst_departure < -0.5)
-    area = exp.target_areas.reshape(exp.shape)
-    matches = []
-    for hemisphere in (-1, 1):
-        for lower in range(20, 60, 5):
-            band = (lat * hemisphere >= lower) & (lat * hemisphere < lower + 5)
-            warm, cold = west & band, east & band
-            if not (warm.any() and cold.any()):
-                continue
-            matches.append({
-                "hemisphere": "N" if hemisphere > 0 else "S", "lower_latitude_deg": lower,
-                "area_fraction": [float(area[m].sum()) for m in (warm, cold)],
-                "rain_mm_yr": [float(np.average(rainfall[m], weights=area[m])) for m in (warm, cold)],
-            })
-    return matches
-
-
-def _striping_fraction(exp, rainfall, open_ocean):
-    """Relative RMS of adjacent-row second differences in open-ocean zonal rain."""
-    wet = open_ocean & (abs(exp.lat[:, None]) < 65)
-    count = wet.sum(axis=1)
-    means = np.divide((rainfall * wet).sum(axis=1), count, out=np.zeros(len(count)), where=count > 0)
-    return _latitude_roughness(means, count)
-
-
-def _latitude_roughness(means, coverage):
-    wet = coverage > 0
-    valid = wet[:-2] & wet[1:-1] & wet[2:]
-    if not valid.any():
-        return None
-    level = float(means[1:-1][valid].mean())
-    return _ratio(float(np.sqrt(np.mean(np.diff(means, n=2)[valid]**2))), level)
-
-
-def _common_band_roughness(rain, lat, weights):
-    """Use identical two-degree bands for native and compatibility grid comparisons."""
-    bins = np.clip(((lat + 90) // 2).astype(int), 0, 89)
-    area = np.bincount(bins, weights=weights * (abs(lat) < 65), minlength=90)
-    mass = np.bincount(bins, weights=rain * weights * (abs(lat) < 65), minlength=90)
-    mean = np.divide(mass, area, out=np.zeros_like(mass), where=area > 0)
-    return _latitude_roughness(mean, area)
-
-
-def _region_metrics(exp, rainfall, native_rain, sst_departure, current_v):
-    ocean = exp.ocean
-    land = ~ocean
-    area = exp.target_areas.reshape(exp.shape)
-    lat = abs(exp.lat[:, None])
-    land_distance = _distance_to_mask(exp.xyz, land)
-    ocean_distance = _distance_to_mask(exp.xyz, ocean)
-    open_ocean = ocean & (land_distance > 500.0)
-    coastal_ocean = ocean & (land_distance <= 500.0) & (lat >= 20.0) & (lat <= 60.0)
-    masks = {
-        "equatorial_ocean": open_ocean & (lat < 15.0),
-        "subtropical_ocean": open_ocean & (lat >= 20.0) & (lat <= 35.0),
-        "warm_coastal_sst_proxy": coastal_ocean & (sst_departure > 0.5),
-        "cold_coastal_sst_proxy": coastal_ocean & (sst_departure < -0.5),
-        "near_coast_land": land & (ocean_distance < 500.0),
-        "deep_interior": land & (ocean_distance > 1500.0),
-        "polar_land": land & (lat >= 60.0),
-    }
-    means = {name: float(np.average(rainfall[mask], weights=area[mask])) if mask.any() else None
-             for name, mask in masks.items()}
-    coast_bands = (0, 500, 1000, 1500, 2000, np.inf)
-    coast_profile = []
-    for low, high in zip(coast_bands[:-1], coast_bands[1:], strict=True):
-        mask = land & (ocean_distance >= low) & (ocean_distance < high)
-        coast_profile.append(float(np.average(rainfall[mask], weights=area[mask])) if mask.any() else None)
-    currents = _boundary_currents(exp, rainfall, sst_departure, current_v, land_distance)
-    native_open = (exp.sst_overlap @ open_ocean.ravel().astype(float)) * exp.fine.npix
-    target_lat = np.repeat(exp.lat, exp.shape[1])
-    ocean_areas = (area * open_ocean).ravel()
-    unit_remap = (exp.mass_map @ np.ones(exp.fine.npix)) / exp.target_areas
-    striping = {"native": _common_band_roughness(native_rain, np.degrees(exp.fine.lat_rad), native_open),
-                "compatibility": _common_band_roughness(rainfall.ravel(), target_lat, ocean_areas),
-                "uniform_remap_control": _common_band_roughness(unit_remap, target_lat, ocean_areas)}
-
-    return {
-        "region_mean_mm_yr": means,
-        "matched_boundary_currents": currents,
-        "open_ocean_row_striping_fraction": _striping_fraction(exp, rainfall, open_ocean),
-        "common_band_striping": striping,
-        "region_area_fraction": {name: float(area[mask].sum()) for name, mask in masks.items()},
-        "equatorial_subtropical_ratio": _ratio(means["equatorial_ocean"], means["subtropical_ocean"]),
-        "warm_cold_coastal_sst_proxy_ratio": _ratio(means["warm_coastal_sst_proxy"], means["cold_coastal_sst_proxy"]),
-        "interior_coast_ratio": _ratio(means["deep_interior"], means["near_coast_land"]),
-        "land_rain_by_coast_distance_mm_yr": coast_profile,
-        "global_mean_mm_yr": float(np.sum(rainfall * area)),
-        "global_min_mm_yr": float(rainfall.min()),
-        "global_max_mm_yr": float(rainfall.max()),
-        "area_fraction_over_6000_mm_yr": float(area[rainfall > 6000.0].sum()),
-    }
 
 
 def _wind_transects(grid, terrain, land, tangent, anchors):
@@ -677,7 +553,7 @@ def _run_case(experiment, args, pool):
     u, v = np.mean([snapshot[:2] for snapshot in winds], axis=0)
     east, north = experiment.fine_basis
     flat, _, flat_rain, *_ = experiment.run(solstices, pool, capture=True, flat=True)
-    metrics = _region_metrics(experiment, maps[0], native_rain * SECONDS_PER_YEAR, departure, current_v)
+    metrics = region_metrics(experiment.region_grid(), maps[0], native_rain * SECONDS_PER_YEAR, departure, current_v)
     metrics["koppen_land_shares"] = _biome_shares(experiment, maps[0])
     metrics.update(_transect_metrics(experiment.fine, experiment.terrain, experiment.land,
                                     u[:, None] * east + v[:, None] * north, native_rain * SECONDS_PER_YEAR,

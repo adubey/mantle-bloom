@@ -44,11 +44,41 @@ def test_native_matches_scipy_on_sphere(nside, max_krylov, tier, ledger_limit):
         np.testing.assert_allclose(actual, target, rtol=1e-8, atol=1e-10)
 
 
+@pytest.mark.parametrize("region", ["longitude_wrap", "north_pole", "south_pole"])
+def test_lfpm_transports_across_shared_healpix_faces(region):
+    grid = build(4)
+    faces = build_transport_faces(grid.nside)
+    i, j = faces.cell_i, faces.cell_j
+    wraps = np.abs(grid.lon_rad[i] - grid.lon_rad[j]) > np.pi
+    pixels_per_face = grid.nside**2
+    crosses_base_face = i // pixels_per_face != j // pixels_per_face
+    cut = {
+        "longitude_wrap": wraps & (np.abs(faces.midpoint_xyz[:, 2]) < 0.5),
+        "north_pole": (faces.midpoint_xyz[:, 2] > 0.97) & crosses_base_face,
+        "south_pole": (faces.midpoint_xyz[:, 2] < -0.97) & crosses_base_face,
+    }[region]
+    edge = np.flatnonzero(cut)[0]
+    wind = np.zeros(len(i))
+    wind[edge] = 15.0
+    source = np.zeros(grid.npix)
+    source[i[edge]] = 3e-5
+    inputs = dict(beta=6.0, tau_c_s=1500.0, tau_f_s=1900.0, evaporation_kg_m2_s=source)
+
+    reference = solve_lfpm_reference(faces, wind, 0.0, **inputs)
+    native = lfpm.solve_lfpm(faces, wind, 0.0, coarse_start=False, **inputs).water
+    rain = native.effective_precipitation_kg_m2_s
+    assert rain[j[edge]] > 0.0
+    assert np.count_nonzero(rain) == 2
+    assert rain.sum() == pytest.approx(source.sum(), rel=1e-12, abs=0.0)
+    np.testing.assert_allclose(rain, reference.effective_precipitation_kg_m2_s, rtol=1e-12, atol=0.0)
+
+
 def test_native_zero_source_and_saturated_cell():
     faces = build_transport_faces(1)
     zero = lfpm.solve_lfpm(faces, 0, 0, 4, 1500, 1500)
     np.testing.assert_array_equal(zero.water.vapor_kg_m2, 0)
     np.testing.assert_array_equal(zero.water.cloud_kg_m2, 0)
+    np.testing.assert_array_equal(zero.water.effective_precipitation_kg_m2_s, 0)
     result = lfpm.solve_lfpm(faces, 0, 0, 4, 1500, 1500, 1e-5,
                              evap_rate_s=1e-4, saturation_kg_m2=1e-3)
     assert result.water.iterations == 2

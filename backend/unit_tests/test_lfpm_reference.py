@@ -33,6 +33,7 @@ def test_nonuniform_sources_transport_and_zero_source():
     zero = solve_lfpm_reference(faces, wind, 1e5, beta=2, tau_c_s=1500, tau_f_s=2000)
     np.testing.assert_array_equal(zero.vapor_kg_m2, 0)
     np.testing.assert_array_equal(zero.cloud_kg_m2, 0)
+    np.testing.assert_array_equal(zero.effective_precipitation_kg_m2_s, 0)
 
 
 def test_bulk_evaporation_active_set_stops_above_saturation():

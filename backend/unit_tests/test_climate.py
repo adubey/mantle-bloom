@@ -296,6 +296,48 @@ def test_compute_climate_uses_seasonal_wind_and_air_temperature_for_legacy_mode(
     assert fields.moisture_history.interface_residual < 1e-12
 
 
+def test_moisture_uses_connected_ocean_and_current_advected_sst(monkeypatch):
+    from app.hydroclimate import climate_moisture, hydrology
+
+    world = World(seed=2, plates=[globe_plate("continental", elevation=-500.0)], climate_density=0.5)
+    monkeypatch.setattr(hydrology, "sample_is_ocean", lambda world, xyz, fallback: xyz[..., 0] > 0)
+    captured = []
+
+    def advect(baseline, current_u, current_v, ocean, lat_deg):
+        assert np.any(np.hypot(current_u[ocean], current_v[ocean]) > 0)
+        assert not np.any(baseline == 24.0)
+        return np.where(ocean, 24.0, baseline)
+
+    solve = climate_moisture.compute_seasonal_moisture
+
+    def record_forcing(winds, geometry, forcing):
+        captured.append(forcing)
+        return solve(winds, geometry, forcing)
+
+    monkeypatch.setattr(climate, "advect_ocean_temperature", advect)
+    monkeypatch.setattr(climate_moisture, "compute_seasonal_moisture", record_forcing)
+    observed = []
+    fields = climate.compute_climate(
+        world, *climate.grid_dimensions(world.climate_density),
+        on_moisture_solved=lambda surface, result: observed.append((surface, result)),
+    )
+
+    (forcing,) = captured
+    ((surface, result),) = observed
+    np.testing.assert_array_equal(fields.is_ocean, fields.world_xyz[..., 0] > 0)
+    assert np.all(fields.elevation_m < world.sea_level_m)
+    x = surface.geometry.coarse.world_xyz[:, 0]
+    assert np.all(forcing.is_ocean[x > 0.5])
+    assert not np.any(forcing.is_ocean[x < -0.5])
+    np.testing.assert_allclose(forcing.sst_c[forcing.is_ocean], 24.0)
+    for season in result.seasons:
+        evaporation = season.water.evaporation_kg_m2_s
+        assert np.any(evaporation[forcing.is_ocean] > 0)
+        np.testing.assert_array_equal(evaporation[~forcing.is_ocean], 0)
+    assert fields.moisture_history.interface_residual == result.interface_residual < 1e-12
+    np.testing.assert_array_equal(fields.precipitation_mm, result.precipitation_mm)
+
+
 def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
     from app import persistence
 

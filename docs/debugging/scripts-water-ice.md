@@ -316,9 +316,20 @@ backend/.venv/bin/python bin/debug/measure_meltwater_faults.py --controlled --se
 Measures the climate fields on a save in either tree (#522). At each checkpoint it computes a
 fresh climate snapshot and records, weighted by cos(latitude): land and ocean air temperature,
 humidity (g/kg; an `origin/main` tree's unitless index is converted by `HUMIDITY_INDEX_G_KG`)
-and precipitation; land's share of precipitation; the same by 15-degree band; Köppen group
+and precipitation over land, ocean and the globe; land's share of precipitation; the same by 15-degree band; Köppen group
 shares of land; land fraction and the ice cap. At t = 0 both trees see the same loaded world,
 so a difference there comes from the climate code alone.
+
+Use `--myr 0` for one snapshot. On backends with the LFPM diagnostic observer, the
+`lfpm` object includes the atmospheric, parent transfer and interface ledger
+residuals plus per-solstice budgets. Residence time in days divides vapor plus
+cloud mass by effective precipitation. The ocean evaporation and effective
+precipitation shares use the equal-area moisture-grid ocean mask. The checkpoint's
+rainfall means and land precipitation share use the latitude–longitude ocean mask.
+An LFPM share with no total flux and a mean over an empty region are reported as null.
+`lfpm.g3b_regions` includes the latitude-band, inland, polar and matched-current
+metrics and the native and interface striping scores. The original G3b gate script
+provides the matched terrain controls for the mountain-transect scorecard.
 
 The legacy noise switches and source breakdown use the original backends recorded
 in the analysis reports. The RFC 0016 land-store and RFC 0019 G3 moisture diagnostics

@@ -489,3 +489,78 @@ pub fn solve_lfpm_rs<'py>(
         report.ledger,
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn closed_ring() -> (Vec<Cell>, Vec<Face>) {
+        let mut cells = vec![
+            Cell {
+                beta: 6.0,
+                recycling: 0.18,
+                source: 1e-6,
+                ..Cell::default()
+            };
+            12
+        ];
+        cells[0].source = 3e-5;
+        let mut faces: Vec<_> = (0..11)
+            .map(|i| Face {
+                i,
+                j: i + 1,
+                ij: [2e-5, 3e-5],
+                ji: [1e-5, 1e-5],
+            })
+            .collect();
+        faces.push(Face {
+            i: 0,
+            j: 11,
+            ij: [1e-5, 1e-5],
+            ji: [2e-5, 3e-5],
+        });
+        (cells, faces)
+    }
+
+    fn solver(max_krylov: usize) -> Solver {
+        Solver {
+            condensation: 1.0 / 1500.0,
+            fallout: 1.0 / 1900.0,
+            max_krylov,
+            max_active: 8,
+            signed_trial: false,
+        }
+    }
+
+    #[test]
+    fn closed_transport_conserves_water_and_fallback_matches_krylov() {
+        let (cells, faces) = closed_ring();
+        let opening = vec![[0.0; 2]; cells.len()];
+        let krylov = solver(300).solve(&cells, &faces, opening.clone()).unwrap();
+        let relaxation = solver(0).solve(&cells, &faces, opening).unwrap();
+        assert!(krylov.krylov_steps > 0 && krylov.sweeps == 0);
+        assert!(relaxation.sweeps > 0);
+        assert!(krylov.ledger < 1e-12);
+        assert!(relaxation.ledger < 1e-8);
+        assert!(krylov.water[11][1] > 0.0);
+        for (actual, expected) in relaxation.water.iter().zip(&krylov.water) {
+            for (&component, &target) in actual.iter().zip(expected) {
+                assert!(component >= 0.0 && target >= 0.0);
+                assert!((component - target).abs() < 1e-10);
+            }
+        }
+    }
+
+    #[test]
+    fn closed_transport_without_sources_stays_dry() {
+        let (mut cells, faces) = closed_ring();
+        for cell in &mut cells {
+            cell.source = 0.0;
+        }
+        let report = solver(300)
+            .solve(&cells, &faces, vec![[0.0; 2]; cells.len()])
+            .unwrap();
+        assert_eq!(report.water, vec![[0.0; 2]; cells.len()]);
+        assert_eq!(report.ledger, 0.0);
+    }
+}

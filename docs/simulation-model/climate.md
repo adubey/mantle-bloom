@@ -47,8 +47,10 @@ that grid, while the wind and moisture solvers work on nested equal-area HEALPix
    fine pixels whose parent moisture cell is ocean borrow the nearest ocean temperature;
    land-parent pixels do not need projected SST.
 5. Solve the vapor and cloud columns and effective precipitation for each solstice.
-   Open ocean supplies evaporation. Lakes and channels add a depth-scaled inland
-   water fraction where the seasonal land temperature is above freezing. At nside 64,
+   Open ocean supplies evaporation. Lake and channel depths supply an inland wet
+   fraction where the seasonal land temperature is above freezing. The fraction is
+   the sum of lake depth divided by 20 m and channel depth divided by 50 m, capped
+   at one and averaged from the wind grid. At nside 64,
    distribute effective rain to the four nside 128 children with normalized inverse
    condensation weights. Transfer rainfall to the interface by area and convert the
    mean vapor column to specific humidity in g/kg.
@@ -69,6 +71,16 @@ compute it. Refreshes at the same simulation time reuse the earlier input. Defau
 and exact saves preserve the history. Compact saves rebuild climate with an empty
 history, and saves that predate the seasonal solver start recycling after a solve.
 A climate-density change that alters the moisture grid also starts with zero recycling.
+
+### Moisture diagnostics
+
+Run [`measure_climate_fields.py`](../debugging/scripts-water-ice.md#measure_climate_fieldspy)
+with `--myr 0` to inspect a saved world's current climate. It reports annual rainfall
+in mm/year over land, ocean and the globe using the consumer grid's ocean mask. The
+LFPM report includes the per-season evaporation and effective-rain ledger, water
+residence time, and ocean shares on the moisture solve grid. Separate residuals track
+the transfer to wind-grid children and the remap to the consumer grid. The same
+snapshot supplies the G3b regional means and coastal contrasts.
 
 ### Rendering
 

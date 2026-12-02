@@ -26,6 +26,7 @@ from app.hydroclimate.lfpm import saturation_column as saturation_column, solve_
 
 from app.hydroclimate.lfpm_remap import area_remap, parent_transfer_residual, prolong  # noqa: E402
 
+from rfc0022_climate_metrics import water_budget
 from rfc0022_dual_transport import prepare as prepare_dual  # noqa: E402
 from rfc0022_limited_steady import Limiter, solve_limited  # noqa: E402
 from rfc0022_local_fallback import prepare_local, solve_local  # noqa: E402
@@ -98,20 +99,6 @@ def moisture_inputs(hp, sst, declinations, fine_winds, fine_hp):
         evap_rate = np.where(land, 0.0, 1.3e-3 * np.maximum(eff, 1.0) / 2000)
         seasons.append((u, v, saturation, evap_rate))
     return beta, seasons
-
-
-def water_budget(solution):
-    water = solution.water
-    evap = float(water.evaporation_kg_m2_s.mean())
-    rain = float(water.effective_precipitation_kg_m2_s.mean())
-    return {"tier": solution.solver_tier, "krylov_steps": solution.krylov_steps,
-            "sweeps": solution.relaxation_sweeps, "active_iterations": water.iterations,
-            "linear_residual": solution.relative_linear_residual,
-            "ledger": water.relative_ledger_residual,
-            "independent_ledger": abs(evap - rain) / max(evap, rain) if evap or rain else 0.0,
-            "evap_kg_m2_s": evap, "rain_kg_m2_s": rain,
-            "min_vapor_kg_m2": float(water.vapor_kg_m2.min()),
-            "min_cloud_kg_m2": float(water.cloud_kg_m2.min())}
 
 
 class Experiment:
