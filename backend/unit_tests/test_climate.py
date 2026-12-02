@@ -700,16 +700,18 @@ def test_step_world_skips_the_cfd_solve_under_the_diagnostic_wind_model():
     assert world.atmosphere_cfd_state.elapsed_seconds == elapsed_before
 
 
-def test_compute_climate_skip_moisture_zeros_humidity_and_precipitation():
-    # world._advance_fluid_dynamics passes skip_moisture=True -- the CFD forcing it builds
-    # only consumes is_ocean/elevation/temperature baselines, so it shouldn't pay for the
-    # humidity/precipitation sweep.
-    world = _world(seed=7, num_plates=8, steps=1)
-    height, width = climate.grid_dimensions(world.climate_density)
-    fields = climate.compute_climate(world, height, width, skip_moisture=True)
-    assert np.all(fields.humidity_g_kg == 0.0)
-    assert np.all(fields.precipitation_mm == 0.0)
-    assert fields.moisture_history is None
+def test_compute_climate_skip_moisture_keeps_wind_currents_and_temperature():
+    world = World(seed=2, plates=[globe_plate("oceanic", elevation=-500.0)], climate_density=0.5)
+    shape = climate.grid_dimensions(world.climate_density)
+    full = climate.compute_climate(world, *shape)
+    forcing = climate.compute_climate(world, *shape, skip_moisture=True)
+    assert np.any(full.precipitation_mm > 0.0)
+    assert np.all(forcing.humidity_g_kg == 0.0)
+    assert np.all(forcing.precipitation_mm == 0.0)
+    assert forcing.moisture_history is None
+    for name in ("wind_u", "wind_v", "current_u", "current_v",
+                 "ocean_temperature_c", "land_temperature_c", "air_temperature_c"):
+        np.testing.assert_array_equal(getattr(forcing, name), getattr(full, name))
 
 
 def test_compute_climate_falls_back_to_diagnostics_when_cfd_state_is_none():

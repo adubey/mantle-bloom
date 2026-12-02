@@ -140,7 +140,7 @@ def _marine_beta(surface: MoistureSurface, geometry: MoistureGridGeometry, gain:
     if not wet_rings.all():
         means = np.interp(latitudes, latitudes[wet_rings], means)
     anomaly = surface.sst_c - means[groups]
-    return np.where(surface.is_ocean, np.exp(np.clip(-gain * anomaly / 5.0, -np.log(2), np.log(2))), 1.0)
+    return np.where(surface.is_ocean, np.clip(np.exp(-gain * anomaly / 5.0), 0.5, 2.0), 1.0)
 
 
 def _solve_season(
@@ -148,7 +148,8 @@ def _solve_season(
     wind_geometry: WindGridGeometry,
     geometry: MoistureGridGeometry,
     surface: MoistureSurface,
-    equilibrium_beta: np.ndarray,
+    terrain_beta: np.ndarray,
+    marine_beta: np.ndarray,
     params: MoistureParams,
 ) -> lfpm.LFPMSolution:
     u, v, speed = restrict_wind_to_parent(snapshot, wind_geometry, geometry.coarse)
@@ -159,7 +160,8 @@ def _solve_season(
     divergence = outward(n, pairs, rates[:, 0] - rates[:, 1])
     divergence = 0.5 * (divergence + divergence[geometry.convergence_ring].mean(axis=0))
     convergence_beta = np.exp(np.clip(params.gamma_conv * divergence / 1e-5, -np.log(3), np.log(3)))
-    beta = np.maximum(params.beta_min, equilibrium_beta * convergence_beta)
+    # Match the G4 operation order before the coupled glacier march (#1110).
+    beta = np.maximum(params.beta_min, terrain_beta * convergence_beta * marine_beta)
 
     offset = 8.0 * np.sin(snapshot.declination_rad) * geometry.coarse.world_xyz[:, 2]
     land_temp = surface.land_temperature_c + offset
@@ -201,9 +203,9 @@ def compute_seasonal_moisture(
     geometry = build_moisture_geometry(wind_geometry.wind_nside, wind_geometry.target_shape)
     _validate_surface(surface, geometry)
     terrain_beta = _terrain_beta(geometry.restrict(surface.terrain_m), params)
-    equilibrium_beta = terrain_beta * _marine_beta(surface, geometry, params.gamma_sst)
+    marine_beta = _marine_beta(surface, geometry, params.gamma_sst)
     solve = partial(_solve_season, wind_geometry=wind_geometry, geometry=geometry,
-                    surface=surface, equilibrium_beta=equilibrium_beta, params=params)
+                    surface=surface, terrain_beta=terrain_beta, marine_beta=marine_beta, params=params)
     if len(winds) == 1:
         seasons = (solve(winds[0]),)
     else:

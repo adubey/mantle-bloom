@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy.special import ndtr
 
 from .. import geometry, plates, trace
 from ..spatial_index import SpatialIndex
@@ -1676,50 +1675,8 @@ def compute_precipitation(
 
 
 def uses_diagnostic_wind(world: World) -> bool:
-    """True when the closed-form `compute_wind` supplies the wind rather than
-    `World.atmosphere_cfd_state`: the user-selected ABL model (`World.wind_model ==
-    "diagnostic"`, see docs/simulation-model/climate.md#wind-model), or the cold-start bootstrap
-    during generate_world, before the CFD state exists."""
+    """Whether the renderer draws the seasonal field for wind and temperature."""
     return world.atmosphere_cfd_state is None or world.wind_model != "cfd"
-
-
-def surface_wind(
-    world: World, lat_deg: np.ndarray, elevation_m: np.ndarray, surface_temperature_c: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The current surface wind on this equirectangular grid, as (u, v, elevation_factor).
-
-    The contract every wind consumer can rely on, whichever `World.wind_model` is active (#526):
-    (u, v) is eastward/northward wind in m/s at 10 m above the surface, the reanalysis
-    convention. Its magnitude is the climatological *mean speed* (ERA5's, over open ocean; see
-    OCEAN_WIND_SPEED_M_S) and its direction the prevailing one, so speed-linear processes can
-    use `hypot(u, v)` directly; it is not a mean vector, which is several times shorter in the
-    mid-latitudes. Other heights follow a neutral log profile, u(z) = u10 * ln(z / z0) /
-    ln(10 / z0), with roughness z0 ~ 0.0002 m over open water and ~0.1 m over land
-    (docs/simulation-model/climate.md#surface-wind-contract).
-
-    Over land the diagnostic wind slows only with elevation and in mountain wakes; it has no
-    surface-roughness term, so flat lowland reads close to the ocean speed for its latitude
-    (about twice ERA5's land values) until #534 adds one.
-
-    Under `"cfd"` the solver's single layer wind is passed through unconverted. It is relaxed
-    toward `planetary_wind`, the same 10 m target `compute_wind` starts from, but settles at
-    0.42-0.66x of it in every 15 deg ocean band (ocean mean ~4.3 m/s), so CFD-mode consumers
-    see weaker than 10 m speeds until #530 retunes the solver or adds a stated layer-to-10 m
-    rule.
-
-    elevation_factor isn't purely a function of elevation (see compute_wind's own body) -- it
-    also depends on the wind field via _mountain_wake_factor, so it's recomputed from whichever
-    wind source is in play, keeping compute_humidity's "respond to terrain-driven slowdown"
-    behavior meaningful regardless of source."""
-    if uses_diagnostic_wind(world):
-        return compute_wind(lat_deg, elevation_m, surface_temperature_c)
-    height, width = elevation_m.shape
-    wind_u, wind_v = world.atmosphere_cfd_state.resample_uv_to_equirect(height, width)
-    elevation_factor = np.clip(
-        _elevation_speed_factor(elevation_m) * _mountain_wake_factor(wind_u, wind_v, elevation_m, lat_deg),
-        MIN_ELEVATION_SPEED_FACTOR, 1.0,
-    )
-    return wind_u, wind_v, elevation_factor
 
 
 @trace.traced("Resolving climate", trace.HYDRO, user=True)
@@ -1733,7 +1690,8 @@ def compute_climate(
     """Resolve annual fields from the current plate surface.
 
     Reuse the caller's node cloud when supplied. The CFD forcing call passes
-    skip_moisture to retain its wind and temperature inputs without running LFPM.
+    skip_moisture to bypass SST projection and LFPM while keeping seasonal winds,
+    currents and temperature.
     """
     from .coupled_climate import SeasonalSurface
 
@@ -1750,24 +1708,17 @@ def compute_climate(
     land_temperature_c -= cooling
     ocean_baseline_c -= cooling
 
-    seasonal = None
-    if skip_moisture:
-        surface_temperature = np.where(is_ocean, ocean_baseline_c, land_temperature_c)
-        wind_u, wind_v, _ = surface_wind(world, lat_deg, elevation_m, surface_temperature)
-        noise = _drifting_white_noise(world.seed, MIXING_NOISE_SALT, world.elapsed_years, (height, width))
-        mixing = ndtr(noise)
-    else:
-        seasonal = SeasonalSurface(world, is_ocean, node_cloud)
-        wind_u, wind_v = seasonal.wind.annual_wind_u, seasonal.wind.annual_wind_v
-        # The accepted G4 path uses fixed ocean-current mixing.
-        mixing = np.full((height, width), 0.5)
+    seasonal = SeasonalSurface(world, is_ocean, node_cloud)
+    wind_u, wind_v = seasonal.wind.annual_wind_u, seasonal.wind.annual_wind_v
+    # The accepted G4 path uses fixed ocean-current mixing.
+    mixing = np.full((height, width), 0.5)
 
     current_u, current_v = compute_ocean_currents(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
     swell_rng = np.random.default_rng((world.seed, round(world.elapsed_years)))
     swell_rows, swell_cols = compute_ocean_swells(current_u, current_v, is_ocean, swell_rng)
     ocean_temperature_c = advect_ocean_temperature(ocean_baseline_c, current_u, current_v, is_ocean, lat_deg)
 
-    if seasonal is None:
+    if skip_moisture:
         humidity = np.zeros((height, width))
         precipitation_mm = np.zeros((height, width))
         moisture_history = None

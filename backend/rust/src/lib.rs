@@ -24,7 +24,7 @@ use pyo3::prelude::*;
 #[pymodule]
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lfpm::solve_lfpm_rs, m)?)?;
-    m.add_function(wrap_pyfunction!(climate_wind::compute_seasonal_winds_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(climate_wind::solve_seasonal_winds_rs, m)?)?;
     m.add_function(wrap_pyfunction!(healpix_face_wind::project_face_wind_rs, m)?)?;
     m.add_function(wrap_pyfunction!(healpix_wind_probe::healpix_probe_pressure, m)?)?;
     m.add_function(wrap_pyfunction!(healpix_wind_probe::healpix_probe_balance, m)?)?;

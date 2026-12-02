@@ -210,9 +210,8 @@ def test_wind_model_seam_and_input_validation():
 
     rust = pytest.importorskip("mantle_bloom_rust")
     with pytest.raises(NotImplementedError):
-        rust.compute_seasonal_winds_rs(
+        rust.solve_seasonal_winds_rs(
             1,
-            np.array([0.0]),
             np.zeros((1, geom.grid.npix)),
             terrain,
             terrain,
@@ -226,12 +225,10 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dx_m,
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
-            70.0,
         )
     with pytest.raises(ValueError, match="WindModel"):
-        rust.compute_seasonal_winds_rs(
+        rust.solve_seasonal_winds_rs(
             9,
-            np.array([0.0]),
             np.zeros((1, geom.grid.npix)),
             terrain,
             terrain,
@@ -245,7 +242,6 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dx_m,
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
-            70.0,
         )
 
 

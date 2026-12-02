@@ -31,13 +31,14 @@ class WaterTrace:
 
     def observe(self, name, **arrays):
         if not self.compare:
-            self.baseline[name].append({key: np.array(value, copy=True) for key, value in arrays.items()})
+            if len(self.baseline[name]) < 48:
+                self.baseline[name].append({key: np.array(value, copy=True) for key, value in arrays.items()})
             return
-        index = len(self.comparisons[name])
+        comparisons = self.comparisons[name]
+        index = len(comparisons)
         if index >= len(self.baseline[name]):
-            self.comparisons[name].append({"extra_call": True})
             return
-        self.comparisons[name].append({
+        comparisons.append({
             key: delta(self.baseline[name][index][key], value) for key, value in arrays.items()
         })
 

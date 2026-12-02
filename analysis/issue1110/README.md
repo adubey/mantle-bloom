@@ -110,3 +110,20 @@ acceptance criterion for the final replays.
 
 Run `bin/debug/rfc0022_phase3_water_trace.py <start-save> --out <trace-json>`
 using the worktree Python.
+
+In the original draft, peak sampled precipitation differed by `1.04e-10 mm/year`
+and temperature was identical. The first glacier call initially differed by
+`2.14e-11 m` of ice depth. Substep 17 was the first call above the trace threshold,
+with `1.62e-6 m` of melt difference. The first sea-level difference above that
+threshold came later, at re-solve 29. The closing glacier field differed by
+`2.23e3 m` at its most affected node, before comparison of the closing lake
+fields. The first 48 calls per stage are retained in the trace.
+
+The fix matches the reference's arithmetic from seasonal thermal forcing through
+pressure and condensation. The wind kernel still evaluates gradients and drag in
+Rust. Production and G4 now return identical wind, SST, rain and humidity arrays
+on the unstepped seed 2095303944. The final runs will compare both start saves to
+the archived G4 candidate metrics after each of three 0.5 Myr steps. Expect zero
+or below `1e-6` relative difference in rain, lake and glacier measures without
+changing the glacier or lake models. Retain the atmosphere and interface limits
+of `1e-10` (S1) and `1e-12`.

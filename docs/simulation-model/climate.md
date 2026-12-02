@@ -79,8 +79,8 @@ The climate cache keeps the moisture-grid rainfall and the earlier rainfall used
 compute it. Refreshes at the same simulation time reuse the earlier input. Default
 and exact saves preserve the history. Compact saves rebuild climate with an empty
 history, and saves that predate the seasonal solver start recycling after a solve.
-CFD forcing calls use the existing temperature and wind setup and return zero humidity
-and precipitation.
+CFD forcing calls keep the same seasonal winds, currents and temperatures.
+They bypass SST projection and LFPM and return zero humidity and precipitation.
 
 **Rendering.** `render_image.py`'s `CLIMATE_VIEWS` (`temperature`, `wind`, `oceanCurrents`,
 `humidity`, `precipitation`, `biome`) route to `_render_climate_view`, a separate path from
@@ -359,8 +359,6 @@ genuinely prognostic `u`/`v`/`eta`/`temperature_c` untouched, so they keep evolv
 continuously across tectonics steps rather than resetting. It's fed a `skip_moisture=True`
 `compute_climate` snapshot at `World.fluid_density`'s resolution (the humidity/precipitation
 sweep is dead weight for forcing that consumes only elevation/is_ocean/temperature baseline).
-
-The forcing-only path uses the legacy diagnostic wind when the CFD state is absent.
 
 ### Wind model: `"diagnostic"` (default) vs `"cfd"`
 

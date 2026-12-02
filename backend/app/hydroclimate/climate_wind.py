@@ -150,12 +150,12 @@ def sample_ring_neighbors(
 ) -> np.ndarray:
     """Eight-azimuth great-circle ring indices around each HEALPix pixel."""
     angular_radius = distance_km * 1000.0 / PLANET_RADIUS_M
-    base_xyz = grid.world_xyz * math.cos(angular_radius)
-    sin_angle = math.sin(angular_radius)
+    base_xyz = grid.world_xyz * np.cos(angular_radius)
+    sin_angle = np.sin(angular_radius)
     azimuths = np.arange(8) * (math.pi / 4.0)
     rings = []
     for azimuth in azimuths:
-        offset_dir = math.cos(azimuth) * geo_east + math.sin(azimuth) * geo_north
+        offset_dir = np.cos(azimuth) * geo_east + np.sin(azimuth) * geo_north
         sample_lat, sample_lon = xyz_to_latlon(base_xyz + sin_angle * offset_dir)
         rings.append(grid.ang2pix(sample_lon, sample_lat))
     return np.stack(rings)
@@ -297,12 +297,12 @@ def _compute_thermal_anomalies(
     water_baseline = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * insolation
     sea_level_temp = np.where(is_land, sea_level_land, water_baseline)
     seasonal_amp = np.where(is_land, params.land_seasonal_amp_c, params.ocean_seasonal_amp_c)
-    seasonal_z_amp = seasonal_amp * geom.grid.world_xyz[:, 2]
+    z = geom.grid.world_xyz[:, 2]
 
     n_rings = len(geom.ring_counts)
     anomalies = np.empty((len(declinations), geom.grid.npix), dtype=np.float64)
     for idx, dec in enumerate(declinations):
-        raw = sea_level_temp + seasonal_z_amp * math.sin(dec)
+        raw = sea_level_temp + seasonal_amp * np.sin(dec) * z
         parent_means = raw.reshape(-1, geom.broad_children).mean(axis=1)
         broad = np.einsum("ij,ij->j", parent_means[geom.broad_indices], geom.broad_weights)
         ring_means = (
@@ -318,17 +318,17 @@ def _zonal_surface_pressure(
     thermal_anomaly: np.ndarray,
     thermal_pa_per_k: float,
 ) -> np.ndarray:
-    """Fallback pressure target matching the Rust W1 belt + thermal formula."""
-    itcz = 468.75 * np.exp(-0.5 * ((z - math.sin(0.25 * declination_rad)) / 0.24) ** 2)
-    s30 = math.sin(math.radians(30.0))
+    """W1 solstice pressure using the accepted G4 arithmetic."""
+    itcz = 468.75 * np.exp(-0.5 * ((z - np.sin(0.25 * declination_rad)) / 0.24) ** 2)
+    s30 = np.sin(np.radians(30.0))
     subtrop = 975.0 * (
         np.exp(-0.5 * ((z - s30) / 0.18) ** 2) + np.exp(-0.5 * ((z + s30) / 0.18) ** 2)
     )
-    s60 = math.sin(math.radians(60.0))
+    s60 = np.sin(np.radians(60.0))
     subpolar = 656.25 * (
         np.exp(-0.5 * ((z - s60) / 0.12) ** 2) + np.exp(-0.5 * ((z + s60) / 0.12) ** 2)
     )
-    s88 = math.sin(math.radians(88.0))
+    s88 = np.sin(np.radians(88.0))
     polar = 187.5 * (
         np.exp(-0.5 * ((z - s88) / 0.04) ** 2) + np.exp(-0.5 * ((z + s88) / 0.04) ** 2)
     )
@@ -336,15 +336,13 @@ def _zonal_surface_pressure(
 
 
 def _solve_seasonal_winds_numpy(
-    declinations: tuple[float, ...],
-    thermal_anomalies: np.ndarray,
+    seasonal_pressure_pa: np.ndarray,
     geom: WindGridGeometry,
     cd: np.ndarray,
     terrain: np.ndarray,
     ridge_height: np.ndarray,
-    thermal_pa_per_k: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Pure-NumPy fallback matching compute_seasonal_winds_rs when Rust is disabled."""
+    """Pure-NumPy fallback matching solve_seasonal_winds_rs when Rust is disabled."""
     grid = geom.grid
     z = grid.world_xyz[:, 2]
     f = 2.0 * _CORIOLIS_OMEGA_RAD_S * z
@@ -355,14 +353,13 @@ def _solve_seasonal_winds_numpy(
     ny = np.divide(relief_y, slope, out=np.zeros_like(slope), where=has_slope)
     blocking_scale = _BLOCKING_FROUDE_SCALE * np.maximum(ridge_height, _MIN_RELIEF_M)
 
-    k = len(declinations)
+    k = len(seasonal_pressure_pa)
     u_all = np.empty((k, grid.npix), dtype=np.float64)
     v_all = np.empty((k, grid.npix), dtype=np.float64)
     eff_all = np.empty((k, grid.npix), dtype=np.float64)
     res_all = np.empty(k, dtype=np.float64)
 
-    for idx, dec in enumerate(declinations):
-        pressure = _zonal_surface_pressure(z, dec, thermal_anomalies[idx], thermal_pa_per_k)
+    for idx, pressure in enumerate(seasonal_pressure_pa):
         px, py = fluid_dynamics_healpix.gradient(pressure, grid)
         force = np.hypot(px, py) / _AIR_DENSITY_KG_M3
         speed = force / np.hypot(f, _BASE_DRAG_PER_S)
@@ -500,13 +497,19 @@ def compute_seasonal_winds(
         land, axial_tilt_deg, decs, geom, params, solar_multiplier
     )
 
-    if _climate_rust.has_kernel("compute_seasonal_winds_rs"):
-        grid = geom.grid
-        u_all, v_all, eff_all, res_all = _climate_rust.compute_seasonal_winds(
+    grid = geom.grid
+    z = grid.world_xyz[:, 2]
+    # Evaluate the pressure belts with the G4 vector arithmetic before the native
+    # gradient/drag solve. Round-off in rainfall can amplify in the glacier march (#1110).
+    pressure = np.stack([
+        _zonal_surface_pressure(z, dec, thermal, params.thermal_pressure_pa_per_k)
+        for dec, thermal in zip(decs, thermal_anomalies, strict=True)
+    ])
+    if _climate_rust.has_kernel("solve_seasonal_winds_rs"):
+        u_all, v_all, eff_all, res_all = _climate_rust.solve_seasonal_winds(
             model,
-            np.asarray(decs, dtype=np.float64),
-            thermal_anomalies,
-            grid.world_xyz[:, 2],
+            pressure,
+            z,
             cd,
             geom.rot_c,
             geom.rot_s,
@@ -518,17 +521,14 @@ def compute_seasonal_winds(
             grid.neighbour_dx_m,
             grid.neighbour_dy_m,
             grid.gradient_inv,
-            params.thermal_pressure_pa_per_k,
         )
     else:
         u_all, v_all, eff_all, res_all = _solve_seasonal_winds_numpy(
-            decs,
-            thermal_anomalies,
+            pressure,
             geom,
             cd,
             terrain,
             ridge_height,
-            params.thermal_pressure_pa_per_k,
         )
 
     seasons = tuple(

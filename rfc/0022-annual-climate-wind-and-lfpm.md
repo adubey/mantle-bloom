@@ -528,7 +528,8 @@ same-host density-4 timing and the test procedure.
    rainfall and its lag input in the climate cache so same-time refreshes reuse the input.
 4. Remap mean effective rain conservatively and convert season-mean vapor to g/kg.
    Build the existing air-temperature and biome fields on the interface. The CFD forcing
-   call keeps its existing inputs and returns zero moisture and precipitation.
+   call retains the seasonal winds, currents and temperatures and bypasses SST projection,
+   recycling and the LFPM solve. It returns zero humidity and precipitation.
 5. Hydrology receives `precipitation_mm` through its existing interface. The atmospheric
    and scalar remapping ledgers track moisture and rain before surface routing.
 
