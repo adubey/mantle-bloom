@@ -5,6 +5,12 @@ orographic and convergence formulas. The seasonal climate solves the atmosphere 
 annual equilibrium (Principle 3) and accounts for evaporation, recycling and effective
 rainfall through the atmosphere and remapping ledgers (Principle 6).
 
+**Status:** The initial reproduction and local save inventory below are historical
+snapshots. Later sections record the completed arithmetic fix, exact G4 parity, recovered
+compatibility fixtures, and the remaining runtime-gate result. The approved converted v5
+payload counts for the 132.6 Myr fixture. Final timing is recorded in
+[`runtime-gate.json`](runtime-gate.json).
+
 ## Runtime gate comparison preregistration
 
 Before timing, the primary metric is the median of seven warm `compute_climate` calls
@@ -64,6 +70,8 @@ world or its climate cache.
 
 ## Stepped parity
 
+### Initial reproduction before the arithmetic fix
+
 Both same-checkout prototype replays reproduced the archived precipitation, lake and
 glacier metrics. The table shows the production arm's maximum relative difference across
 three 0.5 Myr steps. Rain compares global, land, ocean and polar-land means. Lake compares
@@ -74,7 +82,7 @@ liquid and frozen volume.
 | 1789257378 | `2.14e-2` | `9.95e-2` | `2.71e-2` | `2.26e-14` | `1.27e-16` |
 | 2095303944 | `1.00e-3` | `2.02e-1` | `7.20e-2` | `1.62e-14` | `1.12e-16` |
 
-The `1e-6` stepped parity requirement remains open. On seed 2095303944 at step one,
+In the initial reproduction, the `1e-6` stepped parity requirement failed. On seed 2095303944 at step one,
 both arms begin without recycling, and their reported rainfall agrees to round-off.
 Lake and glacier metrics diverge in that same step. The saved one-step lag therefore
 cannot account for the first divergence. The atmosphere and interface residuals meet
@@ -89,12 +97,11 @@ depth, SST and air temperature agreed exactly. Annual rain differed by at most
 lag input differed from the prototype's in-process lag by `1.10e-10 mm/year`.
 Peak surface-wind differences were below `6.0e-13 m/s` on both steps.
 
-The first failing stepped result occurs with matching forcing to round-off and before
-recycling begins. The first downstream operation that amplifies this difference remains
-unidentified. Reproduce the same-state comparison on the seed 2095303944 start save
-with `--climate paired-fields --myr 1 --step-years 500000 --checkpoint-myr 0.5`.
+The first failing stepped result had matching forcing to round-off and occurred before
+recycling began. The same-state comparison used the seed 2095303944 start save with
+`--climate paired-fields --myr 1 --step-years 500000 --checkpoint-myr 0.5`.
 
-## Save compatibility and tests
+## Initial local save inventory before recovery
 
 The checksum-matched mature v5 save `seed910211954-225.1myr.bloom`
 (`c5b1f5d832e83e63f2a90a9f9f7bff03c885e831a0c6e585e22678a718168043`) completed
@@ -112,12 +119,10 @@ selected 93 of 125 test files, so the broader suite is left to CI.
 
 ## First-step divergence trace
 
-For seed 2095303944, compare separate loads of the checksum-matched G4 start save
-under production and the frozen candidate, one 0.5 Myr step each. Neither arm has
-lagged recycling. Expect precipitation partitioning to differ by about 1e-10 mm/year
-and the first difference above 1e-6 m in glacier depth to occur during the glacier
-march. Compare the inputs and outputs of each ice and sea-level solve in call order.
-Check both closing water fields and retain the original 1e-6 relative three-step
+For seed 2095303944, the trace compared separate loads of the checksum-matched G4
+start save under production and the frozen candidate, one 0.5 Myr step each. Neither
+arm had lagged recycling. The trace compared inputs and outputs of each ice and
+sea-level solve in call order and retained the original `1e-6` relative three-step
 acceptance criterion for the final replays.
 
 Run `bin/debug/rfc0022_phase3_water_trace.py <start-save> --out <trace-json>`
@@ -133,12 +138,10 @@ fields. The first 48 calls per stage are retained in the trace.
 
 The fix matches the reference's arithmetic from seasonal thermal forcing through
 pressure and condensation. The wind kernel still evaluates gradients and drag in
-Rust. Production and G4 now return identical wind, SST, rain and humidity arrays
-on the unstepped seed 2095303944. The final runs will compare both start saves to
-the archived G4 candidate metrics after each of three 0.5 Myr steps. Expect zero
-or below `1e-6` relative difference in rain, lake and glacier measures without
-changing the glacier or lake models. Retain the atmosphere and interface limits
-of `1e-10` (S1) and `1e-12`.
+Rust. Production and G4 return identical wind, SST, rain and humidity arrays on the
+unstepped seed 2095303944. Both starts subsequently passed all three 0.5 Myr steps
+with exact rain, lake and glacier metric parity. The `1e-6` relative acceptance
+criterion and atmosphere and interface limits of `1e-10` (S1) and `1e-12` were retained.
 
 ## Final three-step parity
 
@@ -190,6 +193,19 @@ envelope did complete two legacy and two candidate steps in the earlier #1098
 workstream, as recorded in its run JSONs.
 
 Compact outputs for the current production compatibility runs are retained privately.
+
+## Final runtime-gate result
+
+The preregistered same-host benchmark uses the checksum-matched density-4 seed
+1789257378 start save, three warmups and seven `compute_climate` samples per arm.
+`origin/main` (`2d7ba79a`) measured a `0.1924 s` median. Before the SST projection
+optimization, the Phase 3 branch measured `0.4587 s`. Restricting nearest-ocean fills
+to uncovered fine pixels whose parent moisture cell is ocean reduced the branch median
+to `0.3049 s` (range `0.2966–0.3302 s`, peak RSS 822 MB). This remains above the
+preregistered strict `<0.29765 s` gate; that criterion has not been changed. A serial
+two-season probe was slower (`0.3422 s` median), so the parallel solve remains in place.
+The machine was idle of other compute runs for each timed arm. Exact samples and hashes
+are in [`runtime-gate.json`](runtime-gate.json).
 
 Final local verification passed 177 focused Python tests, 35 Rust tests, Ruff,
 dead-code and duplicate-code checks, and the RFC citation check. The broader

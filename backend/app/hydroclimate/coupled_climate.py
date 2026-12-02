@@ -53,7 +53,7 @@ def _sample_wind_surface(world, grid, node_cloud):
     return terrain, water
 
 
-def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap):
+def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
     """Project wet temperatures by overlap, filling uncovered pixels from the nearest ocean."""
     if not is_ocean.any():
         return np.zeros(geometry.coarse.npix)
@@ -61,9 +61,11 @@ def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap):
     projected = overlap @ np.where(is_ocean, sst, 0.0).ravel()
     empty = wet_overlap == 0
     np.divide(projected, wet_overlap, out=projected, where=~empty)
-    if empty.any():
-        _, nearest = cKDTree(world_xyz[is_ocean]).query(geometry.fine.world_xyz[empty])
-        projected[empty] = sst[is_ocean][nearest]
+    fine_parent_ocean = coarse_ocean if geometry.coarse is geometry.fine else np.repeat(coarse_ocean, 4)
+    fill = empty & fine_parent_ocean
+    if fill.any():
+        _, nearest = cKDTree(world_xyz[is_ocean]).query(geometry.fine.world_xyz[fill])
+        projected[fill] = sst[is_ocean][nearest]
     return geometry.restrict(projected)
 
 
@@ -117,7 +119,8 @@ class SeasonalSurface:
         )
         lagged_rain = _previous_rain(world, land_temperature.shape)
         surface = climate_moisture.MoistureSurface(
-            self.terrain, self.coarse_ocean, project_sst(geometry, world_xyz, target_ocean, sst, self.wet_overlap),
+            self.terrain, self.coarse_ocean,
+            project_sst(geometry, world_xyz, target_ocean, sst, self.wet_overlap, self.coarse_ocean),
             land_temperature, self.land_water_fraction,
             _recycling(world, geometry, land_temperature, self.coarse_ocean, lagged_rain),
         )

@@ -1,0 +1,50 @@
+{
+  "save_sha256": "928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b",
+  "seed": 1789257378,
+  "elapsed_years": 0,
+  "climate_density": 4.0,
+  "warmups": 3,
+  "samples_per_timed_arm": 7,
+  "gate_seconds_strictly_below": 0.29765,
+  "arms": {
+    "origin_main_2d7ba79a": {
+      "median_seconds": 0.19240854098461568,
+      "range_seconds": [0.186, 0.2024],
+      "peak_rss_mb": 370
+    },
+    "phase3_before_sst_fill_optimization_12f32800": {
+      "median_seconds": 0.4587499999906868,
+      "range_seconds": [0.4378, 0.4877],
+      "peak_rss_mb": 765
+    },
+    "phase3_sst_fill_optimized_dc585e98": {
+      "median_seconds": 0.3049217921216041,
+      "range_seconds": [0.29664299986325204, 0.3302050828933716],
+      "peak_rss_mb": 821.84375,
+      "samples_seconds": [
+        0.3032872499898076,
+        0.3036994580179453,
+        0.29664299986325204,
+        0.3302050828933716,
+        0.3049217921216041,
+        0.3100689591374248,
+        0.3110561252105981
+      ]
+    },
+    "phase3_inline_two_season_probe": {
+      "median_seconds": 0.34220775007270277,
+      "range_seconds": [0.33281095908023417, 0.3640270000323653],
+      "peak_rss_mb": 747.03125,
+      "samples_seconds": [
+        0.3640270000323653,
+        0.34220775007270277,
+        0.34444741695187986,
+        0.3346242089755833,
+        0.3407594580203295,
+        0.33281095908023417,
+        0.3456119161564857
+      ],
+      "note": "Diagnostic serial execution strategy; not a production candidate."
+    }
+  }
+}
