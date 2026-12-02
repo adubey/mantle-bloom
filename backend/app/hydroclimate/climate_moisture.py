@@ -21,7 +21,7 @@ from .lfpm_reference import solve_lfpm_graph_reference
 from .lfpm_remap import area_remap, parent_transfer_residual, prolong
 from .lfpm_transport import DualTransport, outward, prepare_dual_transport
 
-_SECONDS_PER_YEAR = 365.25 * 86400.0
+SECONDS_PER_YEAR = 365.25 * 86400.0
 
 
 @dataclass(frozen=True)
@@ -212,7 +212,7 @@ def compute_seasonal_moisture(
     child_beta = _terrain_beta(surface.terrain_m, params) if geometry.fine is not geometry.coarse else None
     rain, parent_residual = _mean_fine_rain(seasons, child_beta)
     mass = geometry.mass_map @ rain
-    precipitation = (mass / geometry.target_area_fractions).reshape(geometry.target_shape) * _SECONDS_PER_YEAR
+    precipitation = (mass / geometry.target_area_fractions).reshape(geometry.target_shape) * SECONDS_PER_YEAR
     fine_mean = float(rain.mean())
     interface_residual = abs(float(mass.sum()) - fine_mean) / max(fine_mean, np.finfo(float).tiny)
     return SeasonalMoistureResult(seasons, rain, precipitation, parent_residual, interface_residual)

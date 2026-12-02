@@ -10,7 +10,8 @@ candidate solves on that same ocean mask, so sub-sea-level land stays land (an i
 source only where it holds lakes or rivers). Vegetation
 recycling uses the preceding step's candidate rain (H2's one-step lag); the first call is a
 cold start with no recycling. `--climate legacy` runs the unmodified `origin/main` pipeline as
-the control.
+the control. On the Phase 3 tree, --climate production records both production ledgers.
+--climate paired-fields also measures G4 on the same state before each production step.
 
 Usage:
   # Fresh start save, shared by both arms (generated with the legacy climate).
@@ -154,6 +155,40 @@ def install_candidate(params, pool):
     return candidate
 
 
+def compare_production_fields(params, pool):
+    """Shadow the production call with the G4 candidate on the identical surface."""
+    from app.hydroclimate import climate, climate_moisture
+
+    original = climate.compute_climate
+    candidate = CandidateClimate(original, params, pool)
+    comparison = {}
+
+    def compute(world, height=None, width=None, node_cloud=None, skip_moisture=False):
+        shape = (climate.GRID_HEIGHT, climate.GRID_WIDTH) if height is None else (height, width)
+        fields = original(world, *shape, node_cloud=node_cloud, skip_moisture=skip_moisture)
+        if skip_moisture:
+            return fields
+        reference = candidate(world, *shape, node_cloud=node_cloud)
+        history = fields.moisture_history
+        reference_lag = candidate.lag_source
+        lag_error = None
+        if history.lagged_rain_mm is not None and reference_lag is not None:
+            experiment = candidate.experiments[world.climate_density]
+            lag_mm = experiment._restrict(reference_lag) * climate_moisture.SECONDS_PER_YEAR
+            lag_error = float(np.max(abs(history.lagged_rain_mm - lag_mm)))
+        comparison.update(
+            lag_error_mm=lag_error,
+            max_abs={name: float(np.max(abs(getattr(fields, name) - getattr(reference, name))))
+                     for name in ("elevation_m", "lake_depth_m", "ocean_temperature_c", "air_temperature_c",
+                                  "wind_u", "wind_v", "humidity_g_kg", "precipitation_mm")},
+            ocean_mask_difference=int(np.count_nonzero(fields.is_ocean != reference.is_ocean)),
+        )
+        return fields
+
+    climate.compute_climate = compute
+    return comparison
+
+
 def _koppen(fields, tilt_deg):
     from app.hydroclimate import biomes
 
@@ -246,8 +281,8 @@ def generate(args):
 
 def run(args):
     pool = ThreadPoolExecutor(max_workers=4)
-    candidate = None
-    if args.climate == "candidate":
+    candidate = comparison = params = None
+    if args.climate in ("candidate", "paired-fields"):
         sys.path.insert(0, str(args.backend.resolve()))
         from rfc0022_g3_worlds import _base_params
 
@@ -256,15 +291,18 @@ def run(args):
         if set(overrides) != set(params):
             raise SystemExit("the parameter file must set every candidate parameter")
         params.update(overrides)
-        candidate = install_candidate(params, pool)
+        if args.climate == "candidate":
+            candidate = install_candidate(params, pool)
+        else:
+            comparison = compare_production_fields(params, pool)
     load_started = time.perf_counter()
     world, result = load_replay(args, issue=1098)
     from lake_body_tracking import components  # noqa: E402  (needs app on sys.path)
 
     result.update(
         climate=args.climate, load_seconds=time.perf_counter() - load_started,
-        parameters=candidate.params if candidate else None,
-        params_sha256=hashlib.sha256(args.params.read_bytes()).hexdigest() if candidate else None,
+        parameters=params,
+        params_sha256=hashlib.sha256(args.params.read_bytes()).hexdigest() if params is not None else None,
         world={"seed": world.seed, "elapsed_years": world.elapsed_years, "climate_density": world.climate_density,
                "wind_model": world.wind_model, "ice_age_period_years": world.ice_age_period_years,
                "plates": len(world.plates)},
@@ -279,6 +317,15 @@ def run(args):
         record = step_metrics(world, seconds, components)
         if candidate is not None:
             record["candidate"] = dict(candidate.last, calls=dict(candidate.calls))
+        elif args.climate in ("production", "paired-fields"):
+            history = world.climate_cache.moisture_history
+            record["production"] = {
+                "max_ledger": history.atmospheric_residual,
+                "interface_residual": history.interface_residual,
+                "lagged_recycling": history.lagged_rain_mm is not None,
+            }
+        if comparison is not None:
+            record["same_state"] = dict(comparison)
         result["steps"].append(record)
 
     def close_window(steps):
@@ -296,7 +343,7 @@ def main():
     gen.add_argument("--out", type=Path, required=True)
     replay = commands.add_parser("run")
     replay.add_argument("save", type=Path)
-    replay.add_argument("--climate", choices=("legacy", "candidate"), required=True)
+    replay.add_argument("--climate", choices=("legacy", "candidate", "production", "paired-fields"), required=True)
     replay.add_argument("--params", type=Path, default=ROOT / "analysis/issue1093/g3b-params.json")
     replay.add_argument("--backend", type=Path, default=ROOT / "backend")
     replay.add_argument("--myr", type=float, required=True)

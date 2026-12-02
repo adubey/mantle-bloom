@@ -1,0 +1,99 @@
+# RFC 0022 Phase 3 climate coupling (#1110)
+
+The former moisture sweeps supplied precipitation through separate humidity,
+orographic and convergence formulas. The seasonal climate solves the atmosphere as an
+annual equilibrium (Principle 3) and accounts for evaporation, recycling and effective
+rainfall through the atmosphere and remapping ledgers (Principle 6).
+
+## Reproduction
+
+The branch is based on `161201473a7ec7b19bbbde80dc2214108d910989`. The frozen G4 archive
+`issue1098-g4-runs-2026-12-01.tar.gz` has SHA-256
+`c0810012e9c6ce2158791b38b801948678c035d025bbaffe5025fee6b2b0b908`.
+The start saves and reference JSON pass the archive's internal SHA-256 manifest.
+The runner log differs from its manifest entry.
+
+| Start save | SHA-256 |
+| --- | --- |
+| `seed-1789257378-0y.bloom` | `928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b` |
+| `seed-2095303944-0y.bloom` | `4d7dd42dc78dd1cf9ce58976ae9b96d1e47b4e02a657e784535b3b3eee9b775b` |
+
+Run the production and prototype arms sequentially for each start save. The prototype
+runs the frozen G3b parameters on this checkout, while the archived metrics were
+produced at `b77422076125bc321c426d7921304e50a8e06676`.
+
+```sh
+backend/.venv/bin/python bin/debug/rfc0022_g4_coupled.py run <start-save> \
+  --climate production --myr 1.5 --step-years 500000 --checkpoint-myr 0.5 \
+  --out <production-output>
+backend/.venv/bin/python bin/debug/rfc0022_g4_coupled.py run <start-save> \
+  --climate candidate --myr 1.5 --step-years 500000 --checkpoint-myr 0.5 \
+  --out <candidate-output>
+```
+
+## Same-state climate and runtime
+
+On the unstepped density-4 start save for seed 1789257378, the peak annual rainfall
+difference was `1.91e-10 mm/year`, the peak wind difference was `4.69e-13 m/s`, and the
+SST and air temperature were identical. The overlap transpose uses the prototype's
+accumulation order to preserve classifications at the 50% wet-coverage threshold.
+
+Five alternating warm samples on the 10-core Apple Silicon host gave medians of
+`499.3 ms` for production and `521.1 ms` for the G4 prototype. The production median
+includes the entire `compute_climate` call. The prototype median wraps the full
+`CandidateClimate` call, including its forcing-only climate snapshot. Production
+exceeded the `297.65 ms` G0 reference-host ceiling on this host.
+
+To repeat the comparison, load the start save, construct
+`CandidateClimate(climate.compute_climate, params, pool)` with the G3b parameter file
+and a four-worker thread pool, then warm both callables with the same world and grid
+shape. Time five alternating calls with `time.perf_counter` without updating the
+world or its climate cache.
+
+## Stepped parity
+
+Both same-checkout prototype replays reproduced the archived precipitation, lake and
+glacier metrics. The table shows the production arm's maximum relative difference across
+three 0.5 Myr steps. Rain compares global, land, ocean and polar-land means. Lake compares
+liquid and frozen volume.
+
+| Seed | Rain | Lake | Glacier | Atmosphere residual | Interface residual |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1789257378 | `2.14e-2` | `9.95e-2` | `2.71e-2` | `2.26e-14` | `1.27e-16` |
+| 2095303944 | `1.00e-3` | `2.02e-1` | `7.20e-2` | `1.62e-14` | `1.12e-16` |
+
+The `1e-6` stepped parity requirement remains open. On seed 2095303944 at step one,
+both arms begin without recycling, and their reported rainfall agrees to round-off.
+Lake and glacier metrics diverge in that same step. The saved one-step lag therefore
+cannot account for the first divergence. The atmosphere and interface residuals meet
+the Phase 3 limits on all six steps.
+
+### Same-state comparison during stepping
+
+On the first two production steps of seed 2095303944, the prototype and production
+fields were computed from the same plate state. Elevation, ocean classification, lake
+depth, SST and air temperature agreed exactly. Annual rain differed by at most
+`1.17e-10` and `8.00e-11 mm/year`, respectively. At step two the saved coarse-grid
+lag input differed from the prototype's in-process lag by `1.10e-10 mm/year`.
+Peak surface-wind differences were below `6.0e-13 m/s` on both steps.
+
+The first failing stepped result occurs with matching forcing to round-off and before
+recycling begins. The first downstream operation that amplifies this difference remains
+unidentified. Reproduce the same-state comparison on the seed 2095303944 start save
+with `--climate paired-fields --myr 1 --step-years 500000 --checkpoint-myr 0.5`.
+
+## Save compatibility and tests
+
+The checksum-matched mature v5 save `seed910211954-225.1myr.bloom`
+(`c5b1f5d832e83e63f2a90a9f9f7bff03c885e831a0c6e585e22678a718168043`) completed
+two production steps of 0.5 Myr with finite precipitation, atmospheric residual
+below `7.70e-15` and interface residual below `1.99e-16`. Recycling activated on the
+second step. The other three exact G4 compatibility saves were absent from the local
+machine and B2 archive. The similarly named 67.4 and 132.6 Myr v5 saves have different
+hashes.
+
+All 144 focused tests passed across climate, seasonal moisture and persistence. They
+cover default v5 save/load of the lag, same-time recomputation, old pickle loading,
+seasonal moisture conservation, and the CFD forcing call. Ruff, the dead- and
+duplicate-code checks, and RFC 0022's citation checks passed. The affected test mapper
+selected 93 of 125 test files, so the broader suite is left to CI.

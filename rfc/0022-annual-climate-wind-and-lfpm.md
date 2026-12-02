@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -514,21 +514,23 @@ same-host density-4 timing and the test procedure.
 
 ### Phase 3: Ocean-Current-First Climate Pipeline & Surface Flux Coupling (`climate.py`, `hydrology.py`, `lakes.py`)
 
-Use HEALPix `(N,)` fields for the new climate computations. Existing `ClimateFields` and current, hydrology, rendering and save interfaces currently consume latitude–longitude fields: explicitly migrate them or use tested conservative scalar-flux and tangent-vector remaps at those boundaries. Include all adapter costs and remapping ledger error in G2/G3; do not interpret legacy array-shape contracts as the internal solver grid.
-
-**Goal:** Wire the ocean-current-first seasonal wind + Rust LFPM pipeline into `compute_climate` and apply surface water ownership (**H1** or MVP fallback **H2**).
-
-1. **In `backend/app/hydroclimate/climate.py`:**
-   - Update `compute_climate` call order:
-     1. Compute `land_temperature_c` (`compute_land_temperature`) and `ocean_baseline_c` (`compute_ocean_temperature_baseline`), applying `ice_age_cooling_c(world)`.
-     2. Compute seasonal winds `wind_u_list, wind_v_list, u_eff_list, pressure_list, mean_u, mean_v` via Rust `compute_seasonal_winds` (using `ocean_baseline_c` for the initial seasonal thermal contrast).
-     3. Compute ocean currents (`compute_ocean_currents`), swells (`compute_ocean_swells`), and **current-advected `ocean_temperature_c`** (`advect_ocean_temperature`) from annual-mean `(mean_u, mean_v)` *before* moisture transport.
-     4. Compute seasonal `ocean_temp_list` centered on current-advected `ocean_temperature_c`, plus `air_temperature_c` (`compute_air_temperature` / `compute_air_temperature_diagnostic`).
-     5. Compute lagged `biome_recycling_eps` (`(N,)`) from `world.climate_cache` using a recycling table derived from `VEGETATION_TRANSPIRATION_BY_BIOME` (denoted `VEGETATION_RECYCLING_BY_BIOME` *(new)*, 0.0 on cold start when `world.climate_cache is None`, bounded in `[0, 0.35]`), and `water_area_frac` from `is_ocean`, `lake_depth_m`, `channel_depth_m`, and `is_sea` (zeroing inland water where `seasonal_air_temp_c <= hydrology.FREEZE_POINT_C`).
-     6. When `not skip_moisture`, pass the Phase 1 snapshots and `MoistureSurface` to `climate_moisture.compute_seasonal_moisture`. Use its annual `precipitation_mm` at the interface and remap the seasonal mean vapor column for `humidity_g_kg = 1000.0 * mean_vapor_kg_m2 / (AIR_DENSITY_KG_M3 * MIXING_DEPTH_M)`.
-   - Replace `_humidity_zonal_sweep`, `_humidity_meridional_sweep`, `_orographic_retained_fraction`, `compute_moisture_flux_convergence`, and `compute_precipitation` inside `compute_climate`, and remove `MIN_BACKGROUND_HUMIDITY_G_KG`, `MAX_HUMIDITY_G_KG`, `MFC_CONVERGENCE_MAX_G_KG`, `HUMIDITY_NOISE_STD_G_KG`, and `MFC_NOISE_STD_G_KG` from the active moisture pipeline (keep `HUMIDITY_INDEX_G_KG = 12.3` as a documented legacy constant for `persistence._migrate_climate_humidity_units`).
-2. **In `hydrology.py` and `lakes.py` (H1 or MVP fallback H2):**
-   - Implement the G0 single-owner realized-flux seam (**H1**), or if RFC 0016's soil-water store remains open, ship **H2** cleanly with explicit documentation of the one-step vegetation lag and closed atmospheric ledger.
+1. Sample signed terrain and inland water at HEALPix wind-pixel centers. Project hydrology's
+   connectivity-aware ocean mask from the latitude–longitude interface by area overlap.
+   The wind grid uses majority wet coverage. The moisture grid takes a four-child majority.
+2. Scale both temperature baselines by the solar multiplier and lower them by ice-age cooling.
+   Feed the annual mean seasonal winds into currents and swells. Advect the SST baseline with
+   the resulting currents and project it to HEALPix by normalized wet overlap, filling gaps
+   from the nearest ocean.
+3. Solve LFPM at the two solstices with the Phase 2 inputs. Reclassify Köppen on the
+   moisture grid with current land temperature and the previous solve's rain. H2 recycles
+   0.30 of rain in tropical forests, 0.18 in moist temperate and boreal forests, and 0.07
+   in grasslands and summer-dry climates. A cold start uses zero recycling. Save the
+   rainfall and its lag input in the climate cache so same-time refreshes reuse the input.
+4. Remap mean effective rain conservatively and convert season-mean vapor to g/kg.
+   Build the existing air-temperature and biome fields on the interface. The CFD forcing
+   call keeps its existing inputs and returns zero moisture and precipitation.
+5. Hydrology receives `precipitation_mm` through its existing interface. The atmospheric
+   and scalar remapping ledgers track moisture and rain before surface routing.
 
 ### Phase 4: Retire `atmosphere_cfd.py` from Active Runtime & Preserve Save Compatibility
 
@@ -602,6 +604,14 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-12-01 — Phase 3 climate coupling
+
+[#1110](https://github.com/adubey/mantle-bloom/issues/1110) applies the G4 prototype's
+ocean-current-first ordering, wet-overlap SST, fixed current mixing and depth-scaled inland
+water sources. The solar multiplier scales the SST baseline as well as the land baseline.
+H2 uses saved rainfall on the moisture grid in place of the prototype's in-process lag.
+The G4 exceptions and the follow-up for signed terrain in wind blocking (#1119) still apply.
 
 ### 2026-12-01 — Phase 2 HEALPix moisture
 

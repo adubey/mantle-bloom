@@ -1,105 +1,12 @@
-"""Climate: temperature, wind, ocean currents (with swells), humidity, and precipitation.
+"""Annual climate on a latitude–longitude interface over the plate surface.
 
-Unlike elevation (Lagrangian, carried by each plate's own rotating frame -- see
-docs/simulation-model/foundations.md#why-not-a-grid) and unlike the render grid (`render_image.py`'s
-`_render_grid_arrays`, a *ragged* lat/lon sweep with variable row width, immediately
-flattened to 1D), climate lives on a third, genuinely fixed-shape equirectangular array grid
--- `lat: (H,)`, `lon: (W,)`, every field `(H, W)`. This is a deliberate choice: the specific
-mechanisms below (Coriolis deflection, coastal/mountain redirection, divergence-based swell
-detection, wind-driven humidity advection) all lean on `np.roll` wraparound, centered-
-difference gradients, and land-excluding neighbor averaging, none of which work on a ragged
-lattice or an irregular point cloud. This grid exists *only* here; it is never stored on
-`World` and never touches `world.plates`.
+The seasonal HEALPix winds drive ocean currents and sea-surface temperature before
+LFPM solves atmospheric moisture. The same connectivity-aware ocean mask feeds
+both grids. Hydrology reads annual effective precipitation; the climate cache
+carries the previous moisture solve's rainfall for vegetation recycling (RFC 0022).
 
-**Terrain-derived; wind/currents/temperature CFD-sourced, humidity/precipitation diagnostic.**
-`compute_climate` resamples elevation/is_ocean fresh every call, from whatever the *current*
-plate elevation happens to be (sampled via the same `cKDTree` nearest-neighbor technique
-`_render_grid_arrays` already uses) -- there's no persistent terrain field of climate's own to
-keep in sync, since terrain itself already persists incrementally on the plates. `wind_u`/
-`wind_v` and `air_temperature_c` come from the world's own always-on, genuinely prognostic
-`World.atmosphere_cfd_state` (a real shallow-water wind solve with its own advection/diffusion/
-relaxation-toward-equilibrium plus a sustained latitude-banded forcing, see atmosphere_cfd.py),
-resampled onto whichever resolution this call asked for (`resample_uv_to_equirect`/
-`resample_scalar_to_equirect`) rather than reconstructed here. Everything else --
-`current_u`/`current_v`, `ocean_temperature_c`, `humidity`, `precipitation_mm` -- is recomputed
-**every call** by this module's own diagnostic formulas (`compute_ocean_currents`,
-`advect_ocean_temperature`, `compute_humidity`, `compute_precipitation`), fed by that
-CFD-sourced wind. Two reasons this isn't all CFD-sourced: the shallow-water *ocean* solver had
-no stable operating point that produced realistic circulation on this grid (it was retired),
-and the CFD atmosphere's own humidity/precipitation had no orographic-lift or lake/river/
-vegetation term and produced a near-zero, uncalibrated rainfall field that starved erosion/
-hydrology (see git history). The diagnostic precipitation is a steady-state advective sweep,
-so it reads as long-term average rainfall rather than an instantaneous rate. `compute_wind`/
-`compute_air_temperature` below still exist as the one-time cold-start bootstrap the
-atmosphere CFD state is seeded from at `generate_world` time, before it exists yet; the other
-four run on that bootstrap path *and* on every ordinary call.
-
-**`World.wind_model == "diagnostic"`** flips wind and air temperature back to closed-form
-too: `compute_wind` for `wind_u`/`wind_v` and `compute_air_temperature_diagnostic` (a much
-closer match to the CFD's near-radiative-equilibrium temperature than the maritime-moderation
-`compute_air_temperature` used at bootstrap) for `air_temperature_c`, every call, ignoring
-the frozen CFD state. The user-facing "ABL wind model" -- see `World.wind_model` and
-docs/simulation-model/climate.md#wind-model. Everything downstream is unchanged; it just runs on the
-diagnostic wind instead of the solved one.
-
-**Computed every step, not just on render.** erosion.py needs a live climate snapshot every
-step (see docs/simulation-model/surface-processes.md#erosion) and always calls `compute_climate` directly, so
-that computation happens whether or not a climate view is currently being rendered. To avoid
-also recomputing it a second and third time that same turn -- once more for a climate map
-render, once more for `/world/stats` -- erosion.py stores its result on `World.climate_cache`,
-and `compute_climate_cached` (below) is what render_image.py/stats.py call instead of
-`compute_climate` directly, reusing that cached value when present. This is a same-turn
-convenience cache, not a correctness mechanism: it's never invalidated mid-step (a later
-gap-fill/regularize/reassign pass this same step won't retrigger a recompute), so the cached
-fields can be up to one step stale relative to the world's very latest mutation -- an accepted
-simplification, not a bug, since nothing here needs the cache to be exactly current.
-
-**Mechanism summary**, each described in more detail near its own implementation below:
-latitude-banded meridional wind + Coriolis zonal deflection + mountain deflection/Venturi/wake
-(the *bootstrap*-only wind pipeline -- an ordinary call reads the atmosphere CFD state
-instead), plus -- on every call -- Ekman-based ocean currents + coastal deflection/smoothing/
-wake + land swirl + circumglobal boost, convergence-based swell detection, semi-Lagrangian
-ocean-temperature advection along those currents, and open-water humidity + land-surface
-moisture source + wind-driven 2D humidity advection (decaying inland at a real per-km rate,
-see MOISTURE_HALVING_DISTANCE_KM) + orographic precipitation + Hadley/Ferrel moisture-flux
-convergence (the ITCZ / subtropical-desert / sub-polar zonal rainfall banding, emergent from
-the CFD wind field rather than a hardcoded latitude curve -- see
-compute_moisture_flux_convergence).
-
-**Moisture recycling: rivers, lakes, and vegetation release moisture too, feeding the same
-humidity field ocean evaporation does.** The "rain in a rainforest" effect, where a wet,
-densely-vegetated region partly sustains its own precipitation: `compute_humidity`'s land
-cells get an extra local source alongside ocean cells' own open-water humidity -- lake surface
-and river-channel evaporation (sized from the *persisted*, already-known `lake_depth`/
-`channel_depth` surface fields, resampled onto this grid exactly like
-elevation itself -- see `_sample_elevation_and_crust`) plus vegetation transpiration (sized
-from a biome classification, `biomes.classify_biomes`, of *last* step's climate snapshot --
-see `_vegetation_transpiration_source`). A frozen surface (`air_temperature_c` below
-`hydrology.FREEZE_POINT_C`) can't evaporate, so lake/river evaporation -- but not vegetation
-transpiration, already near zero in any biome cold enough to freeze -- is zeroed there. Lake/sea
-evaporation is also scaled by how warm that water actually is (`open_water_humidity_g_kg`),
-not a single flat rate -- real lakes/seas have far less thermal mass than the open ocean, so they
-heat up (and evaporate) faster for the same climate, which is what lets a large enclosed sea
-drive its own local rain -- and, through erosion.py's own river erosion/deposition, its own
-sediment supply -- rather than sitting at a fixed evaporation rate regardless of temperature.
-
-**Out of scope** (mantle-bloom has no lakes/rivers/vegetation *state of its own* to persist
-here -- this module borrows plates.py's/biomes.py's already-persisted state above rather than
-maintaining a parallel copy): river outflow feeding currents. **Deliberately cut** (confirmed
-with the user): river outflow into currents, and deep currents. Precipitation's zonal wet/dry
-banding (ITCZ, subtropical deserts, sub-polar fronts) *is* modelled -- as the moisture-flux
-convergence of the CFD wind field (`compute_moisture_flux_convergence`), so the bands move
-with the winds, rather than as a hardcoded function of latitude.
-
-**Pipeline order.** `wind` below is the one-time bootstrap step (an ordinary call resamples
-the atmosphere CFD state instead); everything downstream of it runs every call:
-insolation -> pre-advection land/ocean baseline temperatures ->
-wind (bootstrap: from the *baseline* combined surface temperature; ordinary: CFD state) ->
-ocean currents (from wind) -> ocean swells (from currents) -> final ocean temperature
-(baseline advected along currents) -> air temperature (bootstrap: baseline moderated toward
-the nearest-ocean temperature; ordinary: CFD state) -> humidity (evaporation from final ocean
-temperature, advected by wind) -> precipitation (from humidity + wind-over-mountains +
-moisture-flux convergence). See `compute_climate` for the concrete call order.
+Atmosphere CFD still supplies air temperature when selected and uses a separate
+forcing-only call that skips the seasonal moisture solve.
 """
 
 from __future__ import annotations
@@ -177,6 +84,17 @@ def grid_dimensions(climate_density: float) -> tuple[int, int]:
 _EPS = 1e-9
 
 
+@dataclass(frozen=True, eq=False)
+class ClimateMoistureHistory:
+    """Rainfall on the moisture grid and the older input used to compute it."""
+
+    elapsed_years: float
+    rain_mm: np.ndarray
+    lagged_rain_mm: np.ndarray | None
+    atmospheric_residual: float
+    interface_residual: float
+
+
 @dataclass
 class ClimateFields:
     lat_deg: np.ndarray  # (H,)
@@ -188,14 +106,12 @@ class ClimateFields:
     land_temperature_c: np.ndarray  # (H, W) -- solar heating (+ lapse rate), unmoderated
     ocean_temperature_c: np.ndarray  # (H, W) -- final, current-advected
     air_temperature_c: np.ndarray  # (H, W) -- final, moderated toward nearby ocean
-    # (H, W) eastward/northward wind in m/s at 10 m above the surface -- the surface-wind
-    # contract, see surface_wind (#526). Under World.wind_model == "cfd" the solver's layer
-    # wind passes through unconverted and runs weaker than 10 m until #530.
+    # (H, W) annual-mean surface wind vector in eastward/northward m/s.
     wind_u: np.ndarray
     wind_v: np.ndarray
     current_u: np.ndarray  # (H, W) eastward, zero over land
     current_v: np.ndarray  # (H, W) northward, zero over land
-    humidity_g_kg: np.ndarray  # (H, W), near-surface specific humidity, [MIN_BACKGROUND_HUMIDITY_G_KG, MAX_HUMIDITY_G_KG]
+    humidity_g_kg: np.ndarray  # (H, W), annual-mean near-surface specific humidity
     precipitation_mm: np.ndarray  # (H, W)
     biome_ids: np.ndarray  # (H, W) int, index into biomes.BIOME_NAMES/BIOME_COLORS
     swell_rows: np.ndarray  # (K,) int, sampled convergence points
@@ -203,6 +119,7 @@ class ClimateFields:
     # (H,) annual-mean top-of-atmosphere insolation, W/m² (#522) -- diagnostic, not read by
     # temperature. A class-level default so a climate_cache pickled before it existed loads.
     insolation_w_m2: np.ndarray | None = None
+    moisture_history: ClimateMoistureHistory | None = None
 
 
 # ---------------------------------------------------------------------------------------
@@ -1813,66 +1730,52 @@ def compute_climate(
     node_cloud: tuple[np.ndarray, list[plates.Plate]] | None = None,
     skip_moisture: bool = False,
 ) -> ClimateFields:
-    """Runs the full climate pipeline against the world's *current* plate state. See module
-    docstring for the pipeline order and why it's structured this way. `node_cloud`, when
-    passed (an already-gathered (points, plates_in_order) pair -- see
-    plates.gather_node_positions), is forwarded to `_sample_elevation_and_crust` instead of
-    it re-deriving every node's world position from scratch -- erosion.py's apply_erosion
-    computes this once per step and shares it with this function and
-    hydrology.compute_hydrology, which would otherwise each redo the identical rotation.
+    """Resolve annual fields from the current plate surface.
 
-    `skip_moisture=True` returns zero `humidity`/`precipitation_mm` (and a biome map
-    classified against that zero precipitation) instead of running the humidity/precipitation
-    sweep -- for `world._advance_fluid_dynamics`'s CFD-forcing call, which only consumes
-    `is_ocean`/`elevation_m`/the temperature baselines and would otherwise pay for a sweep
-    whose result it discards. Every consumer-facing call (erosion.py's per-step snapshot,
-    render/stats via compute_climate_cached) leaves this False."""
+    Reuse the caller's node cloud when supplied. The CFD forcing call passes
+    skip_moisture to retain its wind and temperature inputs without running LFPM.
+    """
+    from .coupled_climate import SeasonalSurface
+
     lat_deg, lon_deg, world_xyz = _build_grid(height, width)
-    elevation_m, is_ocean, lake_depth_m, channel_depth_m, is_sea = _sample_elevation_and_crust(world, world_xyz, node_cloud=node_cloud)
+    if node_cloud is None:
+        node_cloud = plates.gather_node_positions(world.plates)
+    elevation_m, is_ocean, lake_depth_m, _, _ = _sample_elevation_and_crust(world, world_xyz, node_cloud=node_cloud)
 
     insolation_row = compute_heating_index(lat_deg, world.axial_tilt_deg, world.solar_multiplier)
     land_temperature_c = compute_land_temperature(insolation_row, elevation_m)
     ocean_baseline_c = compute_ocean_temperature_baseline(insolation_row, height, width)
 
-    # Ice age: a uniform cooling of both baselines for the world's current point in its
-    # glacial<->interglacial cycle (see ice_age_cooling_c). 0 when the Controls slider is at
-    # "never", so an ordinary world is unaffected. Applied here, before wind / air temperature
-    # / currents / biomes / the erosion+hydrology node sampling all derive from these two
-    # fields, so the ice age propagates through every one of them without its own plumbing.
-    ice_age_cooling = ice_age_cooling_c(world)
-    if ice_age_cooling:
-        land_temperature_c = land_temperature_c - ice_age_cooling
-        ocean_baseline_c = ocean_baseline_c - ice_age_cooling
+    cooling = ice_age_cooling_c(world)
+    land_temperature_c -= cooling
+    ocean_baseline_c -= cooling
 
-    surface_temperature_c = np.where(is_ocean, ocean_baseline_c, land_temperature_c)
+    seasonal = None
+    if skip_moisture:
+        surface_temperature = np.where(is_ocean, ocean_baseline_c, land_temperature_c)
+        wind_u, wind_v, _ = surface_wind(world, lat_deg, elevation_m, surface_temperature)
+        noise = _drifting_white_noise(world.seed, MIXING_NOISE_SALT, world.elapsed_years, (height, width))
+        mixing = ndtr(noise)
+    else:
+        seasonal = SeasonalSurface(world, is_ocean, node_cloud)
+        wind_u, wind_v = seasonal.wind.annual_wind_u, seasonal.wind.annual_wind_v
+        # The accepted G4 path uses fixed ocean-current mixing.
+        mixing = np.full((height, width), 0.5)
 
-    wind_u, wind_v, elevation_factor = surface_wind(world, lat_deg, elevation_m, surface_temperature_c)
-
-    # A noise texture standing in for turbulent current mixing -- deterministic in (seed,
-    # elapsed_years) so it doesn't flicker between renders of the same world state, and drifting
-    # slowly so it doesn't jump between steps either (#575). ndtr maps the standard normal back
-    # to the uniform [0, 1] texture the wake expects.
-    mixing_noise = ndtr(_drifting_white_noise(world.seed, MIXING_NOISE_SALT, world.elapsed_years, (height, width)))
-
-    # Ocean currents and the current-advected surface temperature are diagnostic every call
-    # (see module docstring): the shallow-water ocean CFD solver had no stable operating point
-    # that produced realistic circulation on this grid, so it was retired -- compute_ocean_
-    # currents (Ekman + land swirl + coastal deflection + circumglobal boost + wake) and
-    # advect_ocean_temperature run here instead, fed by the CFD-sourced wind.
-    current_u, current_v = compute_ocean_currents(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing_noise)
-    # Swells are only drawn on the ocean-currents map, so they can stay redrawn each world state.
+    current_u, current_v = compute_ocean_currents(wind_u, wind_v, is_ocean, lat_deg, world_xyz, mixing)
     swell_rng = np.random.default_rng((world.seed, round(world.elapsed_years)))
     swell_rows, swell_cols = compute_ocean_swells(current_u, current_v, is_ocean, swell_rng)
     ocean_temperature_c = advect_ocean_temperature(ocean_baseline_c, current_u, current_v, is_ocean, lat_deg)
 
-    # Air temperature: read off the CFD state's own temperature_c when the CFD is the wind
-    # source, otherwise a closed-form stand-in matched to it. The cold-start bootstrap (no
-    # state yet) keeps the maritime-moderation compute_air_temperature it always used --
-    # changing what seeds init_atmosphere_cfd would perturb ordinary "cfd" runs. The
-    # user-selected diagnostic wind model uses compute_air_temperature_diagnostic instead (a
-    # much closer match to the CFD's near-radiative-equilibrium temperature -- see that
-    # function's docstring). Humidity, precipitation, currents, and ocean temperature are all
-    # the diagnostic sweep regardless (see module docstring), fed by whichever wind is in play.
+    if seasonal is None:
+        humidity = np.zeros((height, width))
+        precipitation_mm = np.zeros((height, width))
+        moisture_history = None
+    else:
+        humidity, precipitation_mm, moisture_history = seasonal.solve_moisture(
+            world, world_xyz, is_ocean, ocean_temperature_c, cooling,
+        )
+
     if world.atmosphere_cfd_state is None:
         air_temperature_c = compute_air_temperature(land_temperature_c, ocean_temperature_c, is_ocean, world_xyz)
     elif world.wind_model != "cfd":
@@ -1880,24 +1783,6 @@ def compute_climate(
     else:
         state = world.atmosphere_cfd_state
         air_temperature_c = state.resample_scalar_to_equirect(state.temperature_c, height, width)
-
-    if skip_moisture:
-        humidity = np.zeros((height, width))
-        precipitation_mm = np.zeros((height, width))
-    else:
-        vegetation_source = _vegetation_transpiration_source(world, elevation_m, is_ocean)
-        # Dedicated streams with distinct salts, so the humidity and moisture-flux-convergence
-        # banding noise are each steady between renders of one world state without perturbing
-        # each other's draws. Both break the same insolation-driven zonal banding (see
-        # HUMIDITY_NOISE_STD_G_KG / the MFC_NOISE_* block).
-        humidity_noise = _drifting_white_noise(world.seed, HUMIDITY_NOISE_SALT, world.elapsed_years, (height, width))
-        mfc_noise = _drifting_white_noise(world.seed, MFC_NOISE_SALT, world.elapsed_years, (height, width))
-        humidity, orographic_dump = compute_humidity(
-            is_ocean, elevation_m, ocean_temperature_c, air_temperature_c, wind_u, wind_v, elevation_factor, lat_deg,
-            lake_depth_m, channel_depth_m, vegetation_source, humidity_noise, is_sea=is_sea,
-        )
-        moisture_flux_convergence = compute_moisture_flux_convergence(humidity, wind_u, wind_v, lat_deg, mfc_noise)
-        precipitation_mm = compute_precipitation(humidity, orographic_dump, moisture_flux_convergence)
 
     return ClimateFields(
         lat_deg=lat_deg,
@@ -1921,6 +1806,7 @@ def compute_climate(
         swell_rows=swell_rows,
         swell_cols=swell_cols,
         insolation_w_m2=compute_insolation_w_m2(lat_deg, world.axial_tilt_deg, world.solar_multiplier),
+        moisture_history=moisture_history,
     )
 
 
