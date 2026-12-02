@@ -64,7 +64,7 @@ Support the project: [Buy Me a Coffee](https://buymeacoffee.com/mantlebloom).
 ### Prerequisites
 
 - **Python 3.10+** for local runs (backend: FastAPI, uvicorn, numpy, scipy,
-  numba — `backend/requirements.txt`, with exact versions pinned in
+  pytest, ruff — `backend/requirements.txt`, with exact versions pinned in
   `backend/constraints.txt`). CI, the Docker image and the hosted service
   run CPython 3.14, so prefer that for identical simulation results.
 - **A stable Rust toolchain** (`cargo`, via [rustup](https://rustup.rs)) to

@@ -20,7 +20,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
-from numba import njit
 
 from . import climate, fluid_dynamics
 from . import fluid_dynamics_healpix as fdh
@@ -166,7 +165,6 @@ def _mountain_deflection_tendency(u: np.ndarray, v: np.ndarray, geom) -> tuple[n
     return ax, ay
 
 
-@njit(cache=True, fastmath=True, nogil=True)
 def _atmosphere_substep_loop_kernel(  # noqa: C901
     u,
     v,
@@ -516,7 +514,7 @@ def _atmosphere_backend(state: AtmosphereCFDState) -> str:
     if (fdh._rust_cfd is not None and hasattr(fdh._rust_cfd, "AtmosphereContext")
             and all(a.dtype == np.float32 for a in fields) and fdh._native_stencil_grid(state.grid)):
         return "rust"
-    return "numba"
+    return "python"
 
 
 def _rust_atmosphere_context(grid, equilibrium, target_u, target_v, drag, normals, coriolis, dt_s, block_size):

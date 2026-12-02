@@ -93,7 +93,6 @@ if TYPE_CHECKING:
     from . import ice_sheet
 
 import numpy as np
-from numba import njit
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
@@ -725,7 +724,6 @@ def _build_neighbor_graph(points: np.ndarray, world: "World | None" = None) -> n
     return np.ascontiguousarray(neighbor_idx[:, 1:], dtype=np.int64)
 
 
-@njit(cache=True)
 def _below_sea_components_kernel(below: np.ndarray, neighbor_idx: np.ndarray) -> np.ndarray:
     """Union-find over the `neighbor_idx` edges joining two `below` nodes, labelled in
     order of each component's lowest node index."""
@@ -1675,7 +1673,6 @@ def river_residence_time_s(length_m: np.ndarray, discharge_m3_s: np.ndarray) -> 
     return np.clip(residence, 1.0, RIVER_MAX_RESIDENCE_SECONDS)
 
 
-@njit(cache=True)
 def _sweep_river_reaches_python(
     order, target, is_ocean, stores, tau_s, dt_s, storage_0, runoff, melt, prior, runoff_loss, melt_loss,
 ):
@@ -3969,9 +3966,8 @@ def _spill_path_ceiling(fields: HydrologyFields, source: int) -> float:
     return filled + breaching.BREACH_MAX_NOTCH_M if np.isfinite(filled) else np.inf
 
 
-@njit(cache=True)
 def _spill_pass_level(indptr, indices, elevation, is_ocean, source, target, ceiling, max_nodes):
-    """`_spill_path`'s minimax search, compiled: the lowest pass between `source` and
+    """`_spill_path`'s minimax search fallback: the lowest pass between `source` and
     `target`, or inf if the search gives up."""
     n = len(elevation)
     best = np.full(n, np.inf)
@@ -4003,9 +3999,8 @@ def _spill_pass_level(indptr, indices, elevation, is_ocean, source, target, ceil
     return level if found else np.inf
 
 
-@njit(cache=True)
 def _fewest_hops_path(indptr, indices, elevation, is_ocean, source, target, level):
-    """`_spill_path`'s breadth-first search, compiled: the fewest-hop path from `source` to
+    """`_spill_path`'s breadth-first search fallback: the fewest-hop path from `source` to
     `target` through nodes no higher than `level`."""
     n = len(elevation)
     came_from = np.full(n, -2, dtype=np.int64)

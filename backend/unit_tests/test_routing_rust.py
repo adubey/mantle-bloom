@@ -114,7 +114,8 @@ def test_river_reach_sweep_matches_reference(monkeypatch, dt):
     monkeypatch.setattr(_routing_rust, "RUST_AVAILABLE", False)
     expected, expected_inputs = run()
     for a, b in zip(list(actual) + actual_inputs, list(expected) + expected_inputs, strict=True):
-        np.testing.assert_array_equal(a, b)
+        # Pure-Python np.expm1 and Rust exp_m1 can differ by 1-2 float64 ULPs across libm builds.
+        np.testing.assert_allclose(a, b, rtol=1e-14, atol=1e-14)
 
 
 @pytest.mark.skipif(not _routing_rust.RUST_AVAILABLE, reason="Rust extension unavailable")

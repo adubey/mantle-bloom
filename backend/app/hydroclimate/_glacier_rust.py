@@ -23,6 +23,11 @@ else:
 RUST_AVAILABLE: bool = _rust is not None
 
 
+def has_kernel(name: str) -> bool:
+    """True when the loaded Rust extension exports `name` (#1043)."""
+    return _rust is not None and hasattr(_rust, name)
+
+
 def _f64(arr) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.float64)
 
@@ -249,6 +254,18 @@ def below_sea_components(below: np.ndarray, neighbor_idx: np.ndarray, rust_graph
     if rust_graph is not None:
         return _rust.below_sea_components(_bool(below), rust_graph=rust_graph)
     return _rust.below_sea_components(_bool(below), neighbor_idx=_i64(neighbor_idx))
+
+
+def seeded_connected_mask(
+    neighbor_idx: np.ndarray, below: np.ndarray, seed_below: np.ndarray
+) -> np.ndarray:
+    """Seeded below-sea-level connectivity mask via Rust union-find (#1043)."""
+    return _rust.seeded_connected_mask(_i64(neighbor_idx), _bool(below), _bool(seed_below))
+
+
+def flood_adjacency(neighbor_idx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Undirected CSR edge lists for `_seeded_flood_levels` via Rust (#1043)."""
+    return _rust.flood_adjacency(_i64(neighbor_idx))
 
 
 def connected_ocean_mask(

@@ -10,9 +10,9 @@ stencil -- HEALPix neighbours aren't perfectly axis-aligned or equidistant the w
 lat/lon grid's row/col neighbours are, so a least-squares plane fit (the standard meshless-
 gradient technique) is the appropriate generalization, not an approximation of convenience.
 
-**Rust-native when supported, with Numba fallbacks.** The HEALPix CFD operations and
+**Rust-native when supported, with pure-Python fallbacks.** The HEALPix CFD operations and
 atmospheric step use Rust for the production float32 grid; the f64 standalone stencils use
-the matching Rust entry points. Remaining geometry and flow fallbacks stay Numba-backed.
+the matching Rust entry points. Remaining geometry and flow fallbacks are pure Python.
 This module's own prior docstring
 reasoned that HEALPix grids here (a few thousand to ~50k pixels, `NSIDE_CHOICES`) stay
 "comfortably within NumPy's own vectorized performance envelope" -- true of any *one* call,
@@ -33,7 +33,6 @@ from __future__ import annotations
 import os
 
 import numpy as np
-from numba import njit, prange
 
 from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, ang2pix_nest_scalar
 
@@ -43,10 +42,6 @@ try:
     import mantle_bloom_rust as _rust_cfd
 except ImportError:
     _rust_cfd = None
-
-# cache=True persists compiled kernels to disk so only the first call per process compiles;
-# parallel=True splits each kernel's pixel loop across cores.
-_NUMBA_JIT_KWARGS = {"cache": True, "parallel": True, "fastmath": True}
 
 # fluid_dynamics.cfl_substeps' own 0.4 safety factor was tuned against v1's fixed 5-point
 # row/col stencil; this module's least-squares gradient (and the Laplacian composed from it)
@@ -96,7 +91,6 @@ def min_spacing_m(grid: HealpixGrid) -> float:
     return float(grid.neighbour_distance_m[grid.neighbour_valid].min()) / CFL_STENCIL_SAFETY_DIVISOR
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _gradient_kernel(
     field: np.ndarray,
     neighbours: np.ndarray,
@@ -109,7 +103,7 @@ def _gradient_kernel(
     n_neighbours = neighbours.shape[1]
     gx = np.empty(npix, dtype=np.float64)
     gy = np.empty(npix, dtype=np.float64)
-    for i in prange(npix):
+    for i in range(npix):
         fi = field[i]
         atb_x = 0.0
         atb_y = 0.0
@@ -129,13 +123,11 @@ def gradient(field: np.ndarray, grid: HealpixGrid) -> tuple[np.ndarray, np.ndarr
     `b`'s entries are that neighbour's `field` value minus this pixel's own -- i.e. the best-
     fit local linear ramp explaining the observed differences to every neighbour at once,
     rather than a hand-picked pair of opposite neighbours the way a regular grid's 5-point
-    stencil picks. See `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a
-    jitted `_gradient_kernel` instead of here. `gx`/`gy` come back float64 regardless of
-    `field`'s own dtype (Numba follows the same NumPy promotion rule the prior plain-NumPy
-    form did: `gradient_inv`/`neighbour_dx_m`/`neighbour_dy_m` are float32, but the `atb_x`/
-    `atb_y` accumulators are genuine Python floats -- float64 -- so every product involving
-    them promotes back up) -- unchanged from this function's pre-JIT behavior, not a
-    regression introduced by this pass."""
+    stencil picks. The fallback lives in `_gradient_kernel` so `gx`/`gy` come back float64
+    regardless of `field`'s own dtype (preserving the prior plain-NumPy promotion rule:
+    `gradient_inv`/`neighbour_dx_m`/`neighbour_dy_m` are float32, while the `atb_x`/`atb_y`
+    accumulators are Python floats -- float64 -- so every product involving them promotes
+    back up)."""
     if _can_use_rust_f64(grid, field):
         return _rust_stencil(_STENCIL_GRADIENT, field, field, grid)
     if _rust_cfd is not None and hasattr(_rust_cfd, "cfd_gradient_rs") and field.dtype == np.float32 and _native_stencil_grid(grid):
@@ -143,7 +135,6 @@ def gradient(field: np.ndarray, grid: HealpixGrid) -> tuple[np.ndarray, np.ndarr
     return _gradient_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _laplacian_kernel(
     field: np.ndarray,
     neighbours: np.ndarray,
@@ -158,7 +149,7 @@ def _laplacian_kernel(
     gx, gy = _gradient_kernel(field, neighbours, neighbour_valid, neighbour_dx_m, neighbour_dy_m, gradient_inv)
 
     out = np.empty(npix, dtype=np.float64)
-    for i in prange(npix):
+    for i in range(npix):
         gxi = gx[i]
         gyi = gy[i]
         atbx_gx = 0.0
@@ -200,7 +191,6 @@ def laplacian(field: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     return _laplacian_kernel(field, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _divergence_kernel(
     u: np.ndarray,
     v: np.ndarray,
@@ -213,7 +203,7 @@ def _divergence_kernel(
     npix = u.shape[0]
     n_neighbours = neighbours.shape[1]
     out = np.empty(npix, dtype=np.float64)
-    for i in prange(npix):
+    for i in range(npix):
         ui = u[i]
         vi = v[i]
         atbx_u = 0.0
@@ -249,12 +239,11 @@ def divergence(u: np.ndarray, v: np.ndarray, grid: HealpixGrid) -> np.ndarray:
     return _divergence_kernel(u, v, grid.neighbours, grid.neighbour_valid, grid.neighbour_dx_m, grid.neighbour_dy_m, grid.gradient_inv)
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _grid_noise_filter_kernel(field: np.ndarray, neighbours: np.ndarray, neighbour_valid: np.ndarray, weight: float) -> np.ndarray:
     npix = field.shape[0]
     n_neighbours = neighbours.shape[1]
     out = np.empty_like(field)
-    for i in prange(npix):
+    for i in range(npix):
         total = 0.0
         count = 0
         for k in range(n_neighbours):
@@ -270,9 +259,7 @@ def _grid_noise_filter_kernel(field: np.ndarray, neighbours: np.ndarray, neighbo
 
 def grid_noise_filter(field: np.ndarray, grid: HealpixGrid, weight: float = 0.05) -> np.ndarray:
     """A light neighbour-average blend over each pixel's HEALPix neighbours, damping
-    grid-scale noise. See
-    `_NUMBA_JIT_KWARGS`'s own comment for why the actual math lives in a jitted
-    `_grid_noise_filter_kernel` instead of here."""
+    grid-scale noise, with `_grid_noise_filter_kernel` as the pure-Python fallback."""
     if _can_use_rust_f64(grid, field):
         return _rust_stencil(_STENCIL_NOISE, field, field, grid, weight)[0]
     if _can_use_rust_stencil(grid, field):
@@ -280,7 +267,6 @@ def grid_noise_filter(field: np.ndarray, grid: HealpixGrid, weight: float = 0.05
     return _grid_noise_filter_kernel(field, grid.neighbours, grid.neighbour_valid, weight)
 
 
-@njit(**_NUMBA_JIT_KWARGS)
 def _semi_lagrangian_advect_kernel(
     field: np.ndarray,
     u: np.ndarray,
@@ -295,7 +281,7 @@ def _semi_lagrangian_advect_kernel(
 ) -> np.ndarray:
     npix = field.shape[0]
     out = np.empty_like(field)
-    for i in prange(npix):
+    for i in range(npix):
         ox = -u[i] * dt_s
         oy = -v[i] * dt_s
         sx = world_xyz[i, 0] + (ox * east[i, 0] + oy * north[i, 0]) / radius_m

@@ -197,6 +197,29 @@ def test_flood_levels_reproduce_the_seeded_mask_at_every_level():
         assert np.array_equal(eustasy._seeded_flood_levels(elevations, neighbor_idx, seed, prebuilt), levels)
 
 
+def test_rust_seeded_connected_mask_matches_python_fallback(monkeypatch):
+    rng = np.random.default_rng(1043)
+    neighbor_idx = rng.integers(-1, 200, size=(200, 6))
+    elevations = rng.normal(0.0, 1000.0, 200)
+    seed = rng.random(200) < 0.25
+    rust_mask = eustasy._seeded_connected_mask(elevations, 0.0, neighbor_idx, seed)
+    rust_adj = eustasy.flood_adjacency(neighbor_idx)
+    monkeypatch.setattr(eustasy._glacier_rust, "RUST_AVAILABLE", False)
+    py_mask = eustasy._seeded_connected_mask(elevations, 0.0, neighbor_idx, seed)
+    py_adj = eustasy.flood_adjacency(neighbor_idx)
+    assert np.array_equal(rust_mask, py_mask)
+    assert np.array_equal(rust_adj[0], py_adj[0])
+    assert np.array_equal(rust_adj[1], py_adj[1])
+
+    # An older compiled Rust extension without the new symbols falls back cleanly.
+    monkeypatch.setattr(eustasy._glacier_rust, "RUST_AVAILABLE", True)
+    monkeypatch.setattr(eustasy._glacier_rust, "_rust", object())
+    assert np.array_equal(eustasy._seeded_connected_mask(elevations, 0.0, neighbor_idx, seed), py_mask)
+    stale_adj = eustasy.flood_adjacency(neighbor_idx)
+    assert np.array_equal(stale_adj[0], py_adj[0])
+    assert np.array_equal(stale_adj[1], py_adj[1])
+
+
 def _pile_ice_everywhere(world, depth_m):
     for plate in world.plates:
         plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), depth_m))

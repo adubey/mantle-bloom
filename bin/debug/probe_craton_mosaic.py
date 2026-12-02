@@ -356,7 +356,7 @@ def main() -> None:
               "corridor_km": CORRIDOR_KM, "floor": FLOOR, "core_spacing_km": CORE_SPACING_KM,
               "belt_width_km": BELT_WIDTH_KM,
               "environment": {"python": platform.python_version(), "pythonhashseed": os.environ.get("PYTHONHASHSEED"),
-                              "numpy": np.__version__, "scipy": version("scipy"), "numba": version("numba")},
+                              "numpy": np.__version__, "scipy": version("scipy")},
               "worktree_status": worktree_status, "source_sha256": source_hashes, "runs": []}
     for seed in map(int, args.seeds.split(",")):
         result["runs"].append(_run(seed, args.layout, args.years, args.every, args.step))

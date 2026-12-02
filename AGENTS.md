@@ -1,7 +1,7 @@
 # Mantle-Bloom: agent guide
 
 An Earth-like planet simulator. The plate tectonics, climate and biosphere simulation and the
-FastAPI routes are in `backend/app/` (Python, numpy/scipy/numba). The React + TypeScript
+FastAPI routes are in `backend/app/` (Python, numpy/scipy, Rust). The React + TypeScript
 canvas viewer is in `frontend/src/`. There's one human author, and changes may come from
 different coding agents, with one GitHub issue per branch.
 

@@ -51,8 +51,8 @@ in the backend venv, then `pyinstaller bin/mantle-bloom.spec`. Output:
   folder, zipped).
 - **`dist/mantle-bloom.app`** — macOS app bundle wrapping the same thing.
 
-Roughly **~290 MB** unpacked (~100 MB of that is LLVM, shipped for numba's JIT; the rest
-is numpy/scipy/Pillow and the ffmpeg libraries PyAV carries).
+Roughly **~190 MB** unpacked (numpy/scipy/Pillow, the compiled `mantle_bloom_rust`
+extension, and the ffmpeg libraries PyAV carries).
 
 ### Why onedir, not onefile
 
@@ -76,37 +76,33 @@ on Windows. Use a CI matrix (`.github/workflows/package.yml`) so both come out o
   xcrun stapler staple dist/mantle-bloom.app
   ```
 - The build is single-arch (whatever the build machine is). For a universal2 app you'd
-  need universal2 wheels for numpy/scipy/numba/av — not worth it; ship separate
+  need universal2 wheels for numpy/scipy/av — not worth it; ship separate
   arm64 / x86_64 builds or just arm64.
-- A harmless build warning — `Library not found: @rpath/libomp.dylib` — is fine: numba
-  falls back to its `workqueue` threading layer, which is the one `main.py` already
-  documents relying on. (Bundle `libomp` only if you switch numba to the OpenMP layer.)
 
 ### Windows
 
 - No signing needed to run, but SmartScreen will warn on first launch of an unsigned exe.
   An OV/EV code-signing cert removes that.
-- Build inside a clean venv on a `windows-latest` runner; confirm `av` and `llvmlite`
+- Build inside a clean venv on a `windows-latest` runner; confirm `av`
   wheels install (they do, on CPython 3.12/3.13).
 
 ### Python version
 
-The repo runs on **CPython 3.14**. PyInstaller 6.x, numba ≥ 0.67, and llvmlite ≥ 0.49
-support it, but if a build machine has trouble, pin the build venv to 3.12/3.13 — the app
-code is compatible and the wheels are unambiguously available there.
+The repo runs on **CPython 3.14**. PyInstaller 6.x supports it, but if a build machine has
+trouble, pin the build venv to 3.12/3.13 — the app code is compatible and the wheels are
+unambiguously available there.
 
 ## Gotchas / verified
 
 Smoke-tested from the frozen macOS binary:
 
-- ✅ `/worlds/{world_id}/generate`, `/worlds/{world_id}/step` (numba JIT compiles on first step — adds ~1.5 s once,
-  then cached), `/worlds/{world_id}/render` (Pillow), `/worlds/{world_id}/animate` (PyAV encodes a valid MP4).
+- ✅ `/worlds/{world_id}/generate`, `/worlds/{world_id}/step`, `/worlds/{world_id}/render` (Pillow), `/worlds/{world_id}/animate` (PyAV encodes a valid MP4).
 - ✅ `/worlds/{world_id}/save` + `/worlds/{world_id}/load` round-trip (v5).
 - ✅ `scipy.spatial.cKDTree`, `astropy_healpix`.
 - ✅ GET inspector routes (`/worlds/{world_id}/rivers` etc.) and `/docs` are not shadowed by the SPA
   catch-all; a real API 404 still returns its JSON `detail`, not `index.html`.
 - The `.spec` explicitly `collect_submodules`es `uvicorn` (dynamic protocol imports) and
-  `app`, and `collect_dynamic_libs`es `llvmlite` and `av`.
+  `app`, and `collect_dynamic_libs`es `av`.
 
 Not yet exercised: the Windows build (no Windows machine — relying on CI).
 
@@ -116,7 +112,7 @@ Not yet exercised: the Windows build (no Windows machine — relying on CI).
   venv + a `.command`/`.bat`. Not a single file, but no PyInstaller hook-chasing and no
   code-signing fight. Fall back to this if the frozen build fights you.
 - **Nuitka** — compiles to C; smaller, faster startup, but longer builds and its own set
-  of numba/scipy edge cases. Worth trying if binary size matters.
+  of scipy edge cases. Worth trying if binary size matters.
 - **Tauri / Electron shell** — only if you want a real app window and menu bar instead of
   a browser tab. Still needs the Python backend as a sidecar (i.e. everything above plus a
   shell).

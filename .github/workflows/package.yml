@@ -32,7 +32,7 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          # 3.13 rather than 3.14: numba/llvmlite/av wheels are unambiguously
+          # 3.13 rather than 3.14: av wheels are unambiguously
           # available here, and the app code is compatible (see docs/packaging.md).
           python-version: "3.13"
 

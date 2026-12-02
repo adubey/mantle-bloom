@@ -33,7 +33,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from numba import njit
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
@@ -194,8 +193,7 @@ def _seed_labels_python(xyz: np.ndarray, seed_xyz: np.ndarray, seed_owner: np.nd
     return labels
 
 
-@njit(cache=True)
-def _is_simple(p, label, labels, adj_offsets, adj_neighbours, ring_offsets, ring_neighbours):  # pragma: no cover - numba
+def _is_simple(p, label, labels, adj_offsets, adj_neighbours, ring_offsets, ring_neighbours):
     """Whether `p`'s `label` edge neighbours stay connected through its 1-ring once `p`
     leaves, moving only along edge links between same-label ring points."""
     ring = ring_neighbours[ring_offsets[p] : ring_offsets[p + 1]]
@@ -244,10 +242,9 @@ def _is_simple(p, label, labels, adj_offsets, adj_neighbours, ring_offsets, ring
     return True
 
 
-@njit(cache=True)
 def _refine(
     labels, frozen, link_cost, area, adj_offsets, adj_neighbours, ring_offsets, ring_neighbours, area_lo, area_hi, node_floor, max_sweeps, j_start
-):  # pragma: no cover - numba
+):
     """Greedy boundary sweeps lowering J; returns J after each sweep (see the module docstring).
     The fallback for `refine_boundaries_rs`, which matches it bit for bit (#1043)."""
     n_plates = len(area_lo)
