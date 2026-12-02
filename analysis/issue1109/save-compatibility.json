@@ -1,5 +1,5 @@
 {
-  "revision": "b3628f6d",
+  "revision": "b9515e05",
   "step_years": 500000,
   "cases": [
     {
@@ -18,7 +18,7 @@
       "atmospheric_residual": 1.488998124041356e-14,
       "interface_residual": 1.9040073832656526e-16,
       "land_water_residual": 9.351629734893556e-17,
-      "ice_residual": 1.0538044012506166e-13
+      "ice_residual": 5.686575877408988e-16
     },
     {
       "format": "v5",
@@ -36,7 +36,7 @@
       "atmospheric_residual": 1.1838635370395706e-14,
       "interface_residual": 0.0,
       "land_water_residual": 2.447585622361267e-17,
-      "ice_residual": 1.0024781658185899e-13
+      "ice_residual": 3.3493431299186278e-16
     },
     {
       "format": "v5 conversion",
@@ -54,7 +54,7 @@
       "atmospheric_residual": 1.2340688935534788e-14,
       "interface_residual": 0.0,
       "land_water_residual": 3.373916390256631e-16,
-      "ice_residual": 2.6889336489272983e-13
+      "ice_residual": 7.70693842091414e-16
     },
     {
       "format": "v5",
@@ -72,7 +72,8 @@
       "atmospheric_residual": 7.694623124176738e-15,
       "interface_residual": 0.0,
       "land_water_residual": 3.326700409239594e-16,
-      "ice_residual": 1.4321360888541215e-14
+      "ice_residual": 1.8405600615407156e-16
     }
-  ]
+  ],
+  "ice_residual_normalization": "max(closing_m3, accumulation_m3, surface_melt_m3, 1)"
 }

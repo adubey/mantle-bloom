@@ -73,11 +73,13 @@ backend/.venv/bin/python bin/debug/rfc0022_phase4_compat.py <local-save> > <priv
 
 Each fixture loads, renders non-background wind arrows and temperature pixels, and
 advances a 0.5 Myr step. Post-step precipitation must be finite with positive mean.
-Record the atmospheric, interface, land-water and ice ledger residuals.
+Record the atmospheric, interface, land-water and ice ledger residuals. Ice closure
+uses the G4 throughput denominator, the maximum of closing ice, accumulation,
+surface melt and 1 m³.
 
 ## Save compatibility results
 
-Phase 4 revision `b3628f6d` loaded, rendered, and stepped all four worlds.
+Phase 4 revisions `b3628f6d` and `b9515e05` loaded, rendered, and stepped all four worlds.
 The 132.6 and 225.1 Myr v5 manifests contained nonempty atmospheric CFD state.
 Both worlds dropped it at load and advanced without recreating it. The fresh-world
 render unit tests also found temperature pixels and wind arrows. The compact
@@ -85,10 +87,23 @@ render unit tests also found temperature pixels and wind arrows. The compact
 
 | Input age and format | End age (Myr) | Atmosphere | Interface | Land water | Ice |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 6.2 Myr, v1 bare pickle | 6.7 | 1.49e-14 | 1.90e-16 | 9.35e-17 | 1.05e-13 |
-| 67.4 Myr, v5 | 67.9 | 1.18e-14 | 0.00e+00 | 2.45e-17 | 1.00e-13 |
-| 132.6 Myr, v5 conversion | 133.1 | 1.23e-14 | 0.00e+00 | 3.37e-16 | 2.69e-13 |
-| 225.1 Myr, v5 | 225.6 | 7.69e-15 | 0.00e+00 | 3.33e-16 | 1.43e-14 |
+| 6.2 Myr, v1 bare pickle | 6.7 | 1.49e-14 | 1.90e-16 | 9.35e-17 | 5.69e-16 |
+| 67.4 Myr, v5 | 67.9 | 1.18e-14 | 0.00e+00 | 2.45e-17 | 3.35e-16 |
+| 132.6 Myr, v5 conversion | 133.1 | 1.23e-14 | 0.00e+00 | 3.37e-16 | 7.71e-16 |
+| 225.1 Myr, v5 | 225.6 | 7.69e-15 | 0.00e+00 | 3.33e-16 | 1.84e-16 |
+
+## Render review checks
+
+The nside 128 grid paints an isolated cell on a 400 × 222 Eckert IV map, including
+when its center projects close to integer pixel coordinates. Rendering a saved
+snapshot also works with the wind-solver geometry builder disabled. The renderer
+shares a base grid cached by nside.
+
+With the 132.6 Myr cached snapshot at density 4, a 1100 × 611 Eckert IV render
+rotated by 1.3 rad about (0.4, −0.5, 0.7) took 270 ms on the first wind call.
+Warm medians across five calls per view were 154 ms for wind and
+166 ms for temperature. This measures PNG rendering on the same Mac
+with climate already cached.
 
 ## Generation and checks
 
