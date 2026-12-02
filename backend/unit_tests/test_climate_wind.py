@@ -340,12 +340,12 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
 
     prod = climate_wind.compute_seasonal_winds(terrain, land, tilt_deg, climate_density=1.0, geometry=geom)
     for snap, (ru, rv, reff, rres) in zip(prod.seasons, ref_winds, strict=True):
-        np.testing.assert_allclose(snap.u, ru, rtol=1e-12, atol=1e-12)
-        np.testing.assert_allclose(snap.v, rv, rtol=1e-12, atol=1e-12)
-        np.testing.assert_allclose(snap.u_eff, reff, rtol=1e-12, atol=1e-12)
+        np.testing.assert_array_equal(snap.u, ru)
+        np.testing.assert_array_equal(snap.v, rv)
+        np.testing.assert_array_equal(snap.u_eff, reff)
         assert abs(snap.max_force_residual - rres) < 1e-13
-    np.testing.assert_allclose(prod.annual_wind_u, ref_ann_u, rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(prod.annual_wind_v, ref_ann_v, rtol=1e-12, atol=1e-12)
+    np.testing.assert_array_equal(prod.annual_wind_u, ref_ann_u)
+    np.testing.assert_array_equal(prod.annual_wind_v, ref_ann_v)
 
     bright_sun = climate_wind.compute_seasonal_winds(
         terrain, land, tilt_deg, climate_density=1.0, geometry=geom, solar_multiplier=1.2

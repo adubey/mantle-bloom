@@ -458,7 +458,9 @@ The implementation is structured into **five self-contained, sequential sub-issu
 2. **Rust module `backend/rust/src/climate_wind.rs` *(new)*:**
    - Define `WindModel` (`HybridBeltThermal = 0` [W1]; `KinematicBeltThermal = 1` [W2] and `DiagnosticWrapped = 2` [W3] as deferred seams returning `NotImplementedError`).
    - Build W1 pressure from the zonal-belt Gaussians (ITCZ centered at $\sin(0.25\,\delta)$) minus $70\text{ Pa/K}$ times the broad thermal anomaly, compute HEALPix least-squares `f64` gradients for terrain and seasonal pressure, solve the 7-iteration Newton Guldberg-Mohn drag balance (`< 1e-12` force residual), apply Froude-number orographic blocking against `ridge_height`, rotate to geographic `(east, north)`, and emit `u_eff = hypot(speed, eddy)`.
-   - Export PyO3 function `compute_seasonal_winds_rs` in `backend/rust/src/lib.rs` (releasing the GIL via `py.detach` and solving seasons in parallel via `rayon`), plus Rust `#[cfg(test)]` tests verified by `cargo test --locked`.
+   - Export `solve_seasonal_winds_rs` from `backend/rust/src/lib.rs`. The Python wrapper
+     evaluates the pressure field in the G4 operation order. Rust releases the GIL and
+     solves the pressure gradients and drag balance across seasons in parallel.
 3. **Python wrapper in `backend/app/hydroclimate/_climate_rust.py` and `backend/app/hydroclimate/climate_wind.py` *(new)*:**
    - `SeasonalWindParams` (frozen G3b defaults: `blocking_scale = 1.0`, `thermal_pressure_pa_per_k = 70.0`, `land_seasonal_amp_c = 18.0`, `ocean_seasonal_amp_c = 8.0`, `z0_land_m = 0.03`, `z0_ocean_m = 2e-4`, `broad_thermal_nside = 8`, `relief_ring_km = 500.0`). Higher land roughness (`0.6–0.8 m`), `K = 4` seasons, and W2/W3 fallbacks stay out of the MVP.
    - `solstice_declinations` returns `(-tilt, +tilt)` or `(0.0,)` at zero tilt (`|tilt| <= 1e-6`).
