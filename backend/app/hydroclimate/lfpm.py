@@ -1,4 +1,4 @@
-"""Diagnostic native LFPM and its SciPy oracle for RFC 0022 G2 (#1088)."""
+"""Native steady LFPM and its SciPy oracle for RFC 0022 (#1088)."""
 from dataclasses import dataclass
 import os
 
@@ -90,3 +90,9 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
     # Label intermediate signed results separately from accepted S1 solutions.
     tier = "signed_trial" if signed_trial else ("S3" if sweeps else "S1")
     return LFPMSolution(water, tier, krylov, sweeps, residual)
+
+
+def saturation_column(temp_c, mixing_depth_m=2000.0):
+    """Return saturated water vapor in kg/m² at the bulk-layer temperature."""
+    e_sat = 610.94 * np.exp(17.625 * temp_c / (temp_c + 243.04))
+    return (1.2 * mixing_depth_m) * 0.622 * e_sat / (101325 - 0.378 * e_sat)

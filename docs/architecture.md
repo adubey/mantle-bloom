@@ -1,9 +1,13 @@
 # Architecture
 
-RFC 0022 diagnostic transport uses shared HEALPix edges from `backend/app/healpix_faces.py`.
-`backend/app/hydroclimate/lfpm.py` calls the Rust steady vapor and cloud solver in
-`backend/rust/src/lfpm.rs` and uses a small SciPy oracle when Rust is unavailable.
-See [issue 1088 analysis](../analysis/issue1088/README.md) for the transport checks.
+`backend/app/hydroclimate/climate_moisture.py` prepares the RFC 0022 seasonal
+HEALPix moisture solve. `lfpm_transport.py` assembles shared curved-face upwind
+advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
+kernel, and `lfpm_reference.py` supplies the small-grid SciPy fallback.
+`lfpm_remap.py` conserves effective rainfall through the nested grid and
+latitude–longitude interface transfers. Phase 3 connects the seasonal solver to
+`compute_climate`. See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
+and [the Phase 2 checks](../analysis/issue1111/README.md).
 
 ## Stack
 

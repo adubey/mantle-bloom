@@ -11,58 +11,14 @@ import json
 from pathlib import Path
 import sys
 
-import astropy.units as units
 from astropy_healpix import HEALPix
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
-from app.healpix_faces import _edge_pairs, _xyz, build_transport_faces  # noqa: E402
+from app.healpix_faces import build_transport_faces  # noqa: E402
 from app.healpix_grid import build  # noqa: E402
+from app.hydroclimate.lfpm_transport import dot, edge_arcs, quadrature, tangent_stencil  # noqa: E402
 from rfc0022_transport import error_metrics  # noqa: E402
-
-
-def dot(left, right):
-    return np.einsum("...i,...i->...", left, right)
-
-
-def edge_arcs(hp, faces, segments):
-    lon, lat = hp.boundaries_lonlat(np.arange(hp.npix), 1)
-    pairs = _edge_pairs(_xyz(lon.to_value(units.rad), lat.to_value(units.rad)))
-    np.testing.assert_array_equal(pairs[:, 0] // 4, faces.cell_i)
-    np.testing.assert_array_equal(pairs[:, 1] // 4, faces.cell_j)
-    for start in range(0, len(pairs), 4096):
-        sl = slice(start, start + 4096)
-        lon, lat = hp.boundaries_lonlat(faces.cell_i[sl], segments)
-        xyz = _xyz(lon.to_value(units.rad), lat.to_value(units.rad))
-        offsets = (pairs[sl, :1] % 4) * segments + np.arange(segments + 1)
-        yield sl, xyz[np.arange(xyz.shape[0])[:, None], offsets % (4 * segments)]
-
-
-def tangent_stencil(grid, faces, sl):
-    i, j = faces.cell_i[sl], faces.cell_j[sl]
-    ids = np.column_stack((i, j, grid.neighbours[i], grid.neighbours[j]))
-    ids = np.where(ids >= 0, ids, i[:, None])
-    normal, mid = faces.normal_xyz[sl], faces.midpoint_xyz[sl]
-    tangent = np.cross(mid, normal)
-    # Work at the resolution scale to condition the quadratic fit.
-    scale = grid.nside
-    local = grid.world_xyz[ids]
-    x, y = scale * dot(local, normal[:, None]), scale * dot(local, tangent[:, None])
-    design = np.stack((np.ones_like(x), x, y, x*x, x*y, y*y), axis=-1)
-    return ids, np.linalg.pinv(design), normal, tangent
-
-
-def quadrature(arc, normal, tangent, scale):
-    left, right = arc[:, :-1], arc[:, 1:]
-    cross = np.cross(left, right)
-    norm = np.linalg.norm(cross, axis=-1)
-    angle = np.arctan2(norm, dot(left, right))
-    conormal = cross * (angle / norm)[..., None]
-    conormal *= np.where(dot(conormal.sum(axis=1), normal) >= 0, 1, -1)[:, None, None]
-    midpoint = left + right
-    midpoint /= np.linalg.norm(midpoint, axis=-1)[..., None]
-    x, y = scale * dot(midpoint, normal[:, None]), scale * dot(midpoint, tangent[:, None])
-    return x, y, conormal
 
 
 def diffusive_flux(x, y, conormal, normal, tangent, coefficients, scale):

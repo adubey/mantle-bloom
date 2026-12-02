@@ -43,8 +43,24 @@ def transport_matrix(faces: HealpixFaces, normal_wind_m_s, diffusivity_m2_s):
     conductance = faces.length_m * diff / faces.distance_m
     outgoing_i = np.maximum(adv, 0) + conductance
     outgoing_j = np.maximum(-adv, 0) + conductance
+    return _link_matrix(n, i, j, outgoing_i, outgoing_j)
+
+
+def _link_matrix(n, i, j, outgoing_i, outgoing_j):
     return coo_matrix((np.concatenate((outgoing_i, -outgoing_j, -outgoing_i, outgoing_j)),
                        (np.concatenate((i, i, j, j)), np.concatenate((i, j, i, j)))), shape=(n, n)).tocsr()
+
+
+def solve_lfpm_graph_reference(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
+                               recycling, evap_rate_s, saturation_kg_m2, max_iterations=100):
+    """Apply the SciPy oracle to the same positive dual graph as the seasonal solve."""
+    i, j = pairs.T
+    forward, reverse = rates.T
+    return solve_lfpm_matrix(
+        _link_matrix(n, i, j, forward, reverse), beta, tau_c_s, tau_f_s,
+        recycling=recycling, evap_rate_s=evap_rate_s, saturation_kg_m2=saturation_kg_m2,
+        max_iterations=max_iterations,
+    )
 
 
 def solve_lfpm_reference(faces: HealpixFaces, normal_wind_m_s, diffusivity_m2_s,
