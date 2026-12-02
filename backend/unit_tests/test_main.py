@@ -3023,7 +3023,7 @@ def test_run_step_publishes_the_step_s_phases_on_the_runner(client, monkeypatch)
 
 def test_a_step_stream_that_fails_on_this_side_waits_for_the_worker_before_unlocking(client, monkeypatch):
     # Regression (#809 review): the step runs on a worker thread, so an error while writing the
-    # stream (here a failing phase line) must not release the session lock and compute gate while
+    # stream (here a failing phase line) must not release the session lock while
     # the worker is still stepping the world.
     import time as _time
 
@@ -3056,9 +3056,9 @@ def test_a_step_stream_that_fails_on_this_side_waits_for_the_worker_before_unloc
     assert unlocked_with == [[True]]  # the worker had finished by the time the lock was released
 
 
-def test_a_stream_whose_close_raises_still_releases_the_lock_and_compute_gate(client, monkeypatch):
+def test_a_stream_whose_close_raises_still_releases_the_lock(client, monkeypatch):
     # Regression (#809 CI): closing the traced stream before unlocking made a close() that raised
-    # skip the release, and every later request then blocked forever on the leaked lock/gate.
+    # skip the release, and every later request then blocked forever on the leaked lock.
     from app import trace
 
     class Unclosable:
@@ -3080,8 +3080,6 @@ def test_a_stream_whose_close_raises_still_releases_the_lock_and_compute_gate(cl
         _post_generate(client, json={"seed": 7})
 
     assert not _default_session.lock.locked()
-    assert main._compute_gate.acquire(timeout=1.0), "the compute gate was leaked"
-    main._compute_gate.release()
 
 
 def test_generate_weights_follow_the_request(client, monkeypatch):

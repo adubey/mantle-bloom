@@ -24,8 +24,8 @@ plain-NumPy call here paid the same
 allocate-a-temporary-per-op cost (`neighbour_field`, `b`, two `np.sum(..., axis=1)` reductions)
 every single substep. The native Rust wrappers operate on the precomputed neighbour table and
 avoid per-call copies of that geometry; the atmospheric step owns one reusable context for a
-whole step. Numba kernels remain as a compatible fallback for environments without the
-extension.
+whole step. Pure-NumPy implementations remain as the fallback for environments without the
+extension (#1043: Numba is gone).
 """
 
 from __future__ import annotations

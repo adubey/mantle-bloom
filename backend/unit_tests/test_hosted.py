@@ -261,7 +261,7 @@ def test_failed_operation_rolls_back_and_allows_retirement(tmp_path, monkeypatch
     assert main._checkpoint_world(session)
     committed = session.feed.revision()
     session.world.elapsed_years = 100
-    with main._compute_gate.hold(), session.lock:
+    with session.lock:
         main._world_changed(session, completed=False)
     assert session.world is None
     assert session.feed.revision() == committed
@@ -298,7 +298,7 @@ def test_cold_public_requests_do_not_wait_for_unbounded_hydration(tmp_path, monk
     session.checkpoint_store = store
     main._restore_checkpoint_session(session)
     client = TestClient(main.app)
-    with main._compute_gate.hold():
+    with session.lock:
         assert client.get(f"{PATH}/render").status_code == 503
         assert client.post(f"{PATH}/step", json={"revision": REVISION}).status_code == 503
     assert session.world is None

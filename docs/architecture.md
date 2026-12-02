@@ -357,10 +357,10 @@ owner holds the world, and guest renders get `503` after waiting 10 s.
 Play and Stop in the full app set a run status on one world (`POST
 /worlds/{world_id}/run`, behind the `/worlds/*` guard, #375, #563). While it's running,
 that world's background thread (`WorldRunner`) steps it by the chosen "Years per step",
-pausing 0.4 s between steps so renders and viewers get the compute gate. Every world has
-its own runner, so several can be set to Play at once; the runners take turns at one
-process-wide FIFO compute gate, since Numba's `parallel=True` kernels are not safe to
-enter from two threads at once. A step that raises stops the run, and
+pausing 0.4 s between steps so renders and viewers get the session lock. Every world has
+its own runner, so several can be set to Play at once; since Numba's removal (#1043)
+there is no process-wide compute gate, so runners on different worlds step concurrently,
+each under its own session lock. A step that raises stops the run, and
 `GET /worlds/{world_id}/run` reports why; an automatic stop never overrides a newer Play
 or Stop. The full app follows a running world by long-polling
 `GET /worlds/{world_id}/run?after=<revision>&run_version=<n>` and refreshing whenever the
@@ -437,7 +437,7 @@ Two consumers install a recorder. The `/worlds/{world_id}/step` and `/generate` 
 the progress generator on a worker thread through `trace.run_traced`, which merges span events
 with the generator's messages so a label reaches the client when the work *starts*; a generator
 can only yield between its own statements, and erosion is one statement. The endpoints close the
-stream before releasing the session lock and compute gate, which joins the worker, so an error on
+stream before releasing the session lock, which joins the worker, so an error on
 the request side never leaves it stepping the world unlocked. A running world
 (`_run_step_once`) publishes the same events on its `WorldRunner`, and `GET /worlds/{world_id}/run`
 returns them as `phase`. A recording (`/animate`), a manual Step and a guest's Advance on `/view` publish the same
@@ -814,7 +814,7 @@ render_image.py      renders /worlds/{world_id}/render's requested view/resoluti
                      and the "speckle" coastal-dither debug overlay (see debugging/map-views.md)
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated
-                     bounded `rayon` pool outside `_compute_gate` (#1039)
+                     bounded `rayon` pool outside the session lock (#1039)
 flow_arrows.py       traces the wind and ocean-current views' super arrows: a few long
                      streamlines along the prevailing flow (see simulation-model/climate.md#climate)
 persistence.py       whole-World save/load to a single versioned envelope: v5 is a zip of

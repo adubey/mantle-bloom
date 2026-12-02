@@ -3599,7 +3599,7 @@ def _encode_rgb_to_mp4(rgb24: np.ndarray, enc_w: int, enc_h: int, stream, contai
 
 
 class _ParallelRustPreviewRenderer:
-    """Renders intermediate step previews on a background thread via Rust without holding `_compute_gate`."""
+    """Renders intermediate step previews on a background thread via Rust without holding the session lock."""
 
     def __init__(
         self,
