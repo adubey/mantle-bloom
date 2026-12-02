@@ -162,13 +162,6 @@ def init_atmosphere_cfd(world: "World", terrain: climate.ClimateFields) -> Atmos
     )
 
 
-def refresh_forcing(world: "World", state: AtmosphereCFDState, terrain: climate.ClimateFields) -> None:
-    lat_rows = terrain.lat_deg
-    state.is_ocean = healpix_grid.resample_from_equirect(state.grid, terrain.is_ocean.astype(np.float64), lat_rows) > 0.5
-    state.elevation_m = healpix_grid.resample_from_equirect(state.grid, terrain.elevation_m, lat_rows).astype(np.float32)
-    state.equilibrium_temperature_c = _equilibrium_temperature(world, state.grid, state.is_ocean, state.elevation_m).astype(np.float32)
-
-
 def _mountain_deflection_geometry(elevation_m: np.ndarray, grid: healpix_grid.HealpixGrid):
     gx, gy = fdh.gradient(elevation_m, grid)
     magnitude = np.hypot(gx, gy)

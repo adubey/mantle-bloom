@@ -176,7 +176,7 @@ Request body:
   "node_density": 4.0,
   "initial_soil_maturity": 0.0,
   "climate_density": 4.0,
-  "fluid_density": 4.0,
+  "fluid_density": 2.0,
   "name": null,
   "is_public": null
 }
@@ -240,15 +240,8 @@ quadruples it (16x the reference cell count), for the sharpest climate/biome map
 halves it, for a coarser but faster grid -- stored on `World` (unlike `initial_soil_maturity`)
 since every future step/render
 reads it again, same reasoning `node_density`'s own storage gives (see
-[simulation-model/climate.md#climate](simulation-model/climate.md#climate-climatepy)). `fluid_density` is the UI's
-"Fluid dynamics resolution" Advanced-settings choice -- same `climate.CLIMATE_DENSITY_CHOICES`
-set (capped at `2.0`/"High" rather than `4.0`/"Very High", see `climate.FLUID_DENSITY_CHOICES`'s
-own comment for why) and `400` validation as `climate_density`, but independent of it: sizes
-only the atmospheric wind-solver grid (`atmosphere_cfd.init_atmosphere_cfd`, immediately
-populated by this same call -- see below), not the climate/biome render grid or erosion's own
-climate sampling. Lets a world keep a sharp climate/biome grid while running the wind solve at
-a coarser (faster) resolution, or vice versa -- see
-[simulation-model/climate.md#ocean-atmospheric-fluid-dynamics](simulation-model/climate.md#atmospheric-wind-solver-fluid_dynamicspy-atmosphere_cfdpy).
+[simulation-model/climate.md#climate](simulation-model/climate.md#climate-climatepy)). For compatibility, generation accepts and stores `fluid_density` values `0.5`, `1.0`,
+and `2.0`. Climate physics and rendering use `climate_density`.
 Replaces whatever world previously existed.
 
 `sketch` (the Generate World dialog's "Human-made" tab) is optional and omitted by the
@@ -258,12 +251,6 @@ what it changes). When present, land/sea for continental crust comes from this i
 of noise (`land_fraction` above is then ignored), and plate sites/boundaries are fit to its
 landmasses and open ocean rather than scattered at random. `400` if the bytes aren't a
 decodable image.
-
-`generate_world` also immediately seeds this new world's permanent
-`World.atmosphere_cfd_state` (`atmosphere_cfd.init_atmosphere_cfd`) -- the atmospheric wind
-solve is always on, not a mode entered later, see
-[simulation-model/climate.md#mode-toggle](simulation-model/climate.md#always-on-not-a-mode). Ocean currents and
-precipitation are diagnostic in `climate.py`, not CFD-solved.
 
 Response: a summary --
 
@@ -315,11 +302,9 @@ Request body:
 { "years": 2000000 }
 ```
 
-Advances the current world by `years` (see
-[simulation-model.md](simulation-model.md) for what a step actually does) -- including, gated
-on `World.simulate_climate_biomes`, advancing `World.atmosphere_cfd_state` by a fixed
-real-time increment (one simulated day) regardless of `years`, see
-[simulation-model/climate.md#mode-toggle](simulation-model/climate.md#always-on-not-a-mode). Returns the same summary
+Advances the world by `years`. With climate and biomes enabled, the annual climate
+fields drive erosion and hydrology. See [the simulation model](simulation-model.md).
+Returns the same summary
 shape as `/worlds/{world_id}/generate`, with `events` reflecting anything logged up through this step.
 `400` for a `years` that isn't positive, finite, and at most `main.MAX_STEP_YEARS`
 (100 Myr, #557), `404` if no world has been generated yet.
@@ -519,10 +504,8 @@ bathymetry, and resource formation -- by far the most expensive part of a step. 
 be turned off independently to watch (or speed up) just the other half; `elapsed_years`
 always advances regardless of both.
 
-`wind_model` picks the wind field feeding `climate.py`: `"cfd"` runs the shallow-water
-solve every step (`_advance_fluid_dynamics`), `"diagnostic"` skips it and rebuilds wind /
-air temperature from `climate.py`'s closed-form ABL formulas -- much faster steps; see
-simulation-model/climate.md#wind-model for how closely it matches the CFD (#529).
+The controls route accepts and reports the legacy `wind_model` values `"diagnostic"`
+and `"cfd"`. Both use the seasonal HEALPix climate.
 
 `fault_deformation_mode` (`"boundary"` default, or `"fault"` / `"both"` -- a `400` for any
 other value) picks where plate-boundary deformation is applied: `"boundary"` is the smooth
@@ -622,14 +605,9 @@ hemisphere facing the viewer as an orthographic disc (see
   `"oceanCurrents"` draw a few long, curved arrows along the prevailing flow, wider where it
   is faster (see [simulation-model/climate.md](simulation-model/climate.md#climate-climatepy));
   current arrows are coloured warm (poleward), cold (equatorward) or neutral, and
-  `"oceanCurrents"` also marks detected ocean swells with small circles. `"wind"` and the land side of
-  `"temperature"` draw off `World.atmosphere_cfd_state` (a real, continuously time-integrated
-  shallow-water wind solve, see
-  [simulation-model/climate.md#ocean-atmospheric-fluid-dynamics](simulation-model/climate.md#atmospheric-wind-solver-fluid_dynamicspy-atmosphere_cfdpy))
-  -- or, under `wind_model == "diagnostic"` (see
-  [simulation-model/climate.md#wind-model](simulation-model/climate.md#wind-model-diagnostic-default-vs-cfd)), off `climate.py`'s own
-  closed-form wind/air-temperature instead; everything else is a `climate.py` diagnostic (the
-  shallow-water ocean solver was retired) resampled nearest-cell onto the world's HEALPix grid. `"resources"` and `"soilQuality"` (see
+  `"oceanCurrents"` also marks detected ocean swells with small circles. All five views use
+  `ClimateFields`. Heatmaps and backdrops use the seasonal wind model's HEALPix grid
+  resolution. Arrows trace the latitude–longitude wind and current vectors. `"resources"` and `"soilQuality"` (see
   [simulation-model/surface-processes.md#resources-and-soil](simulation-model/surface-processes.md#resources-and-soil-geologypy-plus-volcanismpys-own-eruption-roll)) are
   node-cloud-derived like elevation/plates, not climate-grid-derived -- `"resources"` overlays
   coal/oil & gas/mineral deposit richness on a muted land/ocean backdrop, `"soilQuality"` is a

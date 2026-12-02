@@ -40,12 +40,8 @@ are removed oldest first.
 `record.json` has the triggers and their values, `step_years`, `seed`,
 `elapsed_years_before`, `steps_taken_before`, the world's scalar `controls` (flags, densities,
 `/worlds/{world_id}/controls` settings), `git` (commit and dirty flag), `step_seconds`, `health_before`
-and `health_after`, `fingerprint_after`, and any `annotations`. Records made while atmospheric
-CFD is active also include `cfd_backend` (`rust` or `python`; legacy records tagged `numba`
-will refuse on current builds without Numba). Replay refuses to compare a
-record if the current backend differs, since backend floating-point differences can change
-the state fingerprint. Older records without this field still replay, but do not identify
-which CFD backend produced them.
+and `health_after`, `fingerprint_after`, and any `annotations`. Old records with a
+`cfd_backend` value require the recording build and backend for exact replay.
 
 Replay a record, checking it reproduces:
 

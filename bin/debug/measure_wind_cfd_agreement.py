@@ -26,6 +26,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path.cwd() / "backend"))
 from app.hydroclimate import climate  # noqa: E402
+from app import world as world_module  # noqa: E402
 from app.world import generate_world, step_world  # noqa: E402
 
 BAND_DEG = 15
@@ -40,6 +41,8 @@ def _rel_rms(reference: np.ndarray, other: np.ndarray) -> float:
 
 
 def _measure(seed: int, density: float, steps: int) -> dict:
+    if not hasattr(world_module, "_advance_fluid_dynamics"):
+        raise SystemExit("Use the pre-Phase-4 worktree for this comparison. This backend has one wind model.")
     kwargs = dict(num_plates=10, continental_fraction=0.7, land_fraction=0.29, climate_density=density, fluid_density=density)
     cfd_world = generate_world(seed, **kwargs)
     cfd_world.wind_model = "cfd"  # not the default: World.wind_model is "diagnostic"

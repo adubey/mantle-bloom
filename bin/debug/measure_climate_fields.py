@@ -78,15 +78,19 @@ def main() -> None:
     from app.elevation_lines import line_spacing_rad  # noqa: E402
     from app.hydroclimate import biomes, climate, hydrology  # noqa: E402
 
-    for salt in ("MIXING_NOISE_SALT", "HUMIDITY_NOISE_SALT", "MFC_NOISE_SALT"):
+    noise_salts = ("MIXING_NOISE_SALT", "HUMIDITY_NOISE_SALT", "MFC_NOISE_SALT")
+    if (args.noise_salt_offset or args.noise_redraw) and not hasattr(climate, "_drifting_white_noise"):
+        raise SystemExit("Noise experiments require the original backend recorded in the analysis report.")
+    for salt in noise_salts:
         if hasattr(climate, salt):
             setattr(climate, salt, getattr(climate, salt) + args.noise_salt_offset)
     result["noise_salt_offset"] = args.noise_salt_offset
 
+    def redraw(seed, salt, elapsed_years, shape):
+        return np.random.default_rng((seed, round(elapsed_years), salt)).standard_normal(shape)
+
     if args.noise_redraw:
-        climate._drifting_white_noise = lambda seed, salt, elapsed_years, shape: np.random.default_rng(
-            (seed, round(elapsed_years), salt)
-        ).standard_normal(shape)
+        setattr(climate, "_drifting_white_noise", redraw)
 
     land_classes = len(biomes.KOPPEN_CODES)
     group_of_biome = np.array([code[0] for code in biomes.KOPPEN_CODES] + [""] * len(biomes.PELAGIC_NAMES))
@@ -113,12 +117,13 @@ def main() -> None:
             "precip_ocean_mm": _weighted_mean(precip[ocean], weight[ocean]),
             "land_precip_share_pct": round(100.0 * land_precip / max(float((precip * weight).sum()), 1e-9), 2),
         }
-        _, _, lake_depth_m, channel_depth_m, is_sea = climate._sample_elevation_and_crust(world, fields.world_xyz)
-        no_vegetation = np.zeros_like(lake_depth_m)
-        vegetation = climate._vegetation_transpiration_source(world, fields.elevation_m, ocean)
-        water = climate._land_moisture_source(fields.air_temperature_c, lake_depth_m, channel_depth_m, no_vegetation, is_sea=is_sea)
-        out["moisture_source_vegetation_g_kg"] = _weighted_mean(vegetation[land], weight[land])
-        out["moisture_source_water_g_kg"] = _weighted_mean(water[land], weight[land])
+        if hasattr(climate, "_land_moisture_source"):
+            _, _, lake_depth_m, channel_depth_m, is_sea = climate._sample_elevation_and_crust(world, fields.world_xyz)
+            no_vegetation = np.zeros_like(lake_depth_m)
+            vegetation = climate._vegetation_transpiration_source(world, fields.elevation_m, ocean)
+            water = climate._land_moisture_source(fields.air_temperature_c, lake_depth_m, channel_depth_m, no_vegetation, is_sea=is_sea)
+            out["moisture_source_vegetation_g_kg"] = _weighted_mean(vegetation[land], weight[land])
+            out["moisture_source_water_g_kg"] = _weighted_mean(water[land], weight[land])
         if humidity_index is not None:
             out["humidity_index_ocean"] = _weighted_mean(humidity_index[ocean], weight[ocean])
         abs_lat = np.abs(np.repeat(fields.lat_deg[:, None], len(fields.lon_deg), axis=1))

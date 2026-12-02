@@ -34,7 +34,6 @@ const BACKEND_PHASES = [
   "Detecting collisions",
   "Updating faults",
   "Finding rifts",
-  "Solving wind and ocean currents",
   "Resolving climate",
   "Resolving rivers and lakes",
   "Marching glaciers",

@@ -3,27 +3,13 @@
 [Back to the Simulation Model index](../simulation-model.md).
 
 Climate describes how sunlight, terrain, air, and water shape temperature, wind, and rain.
-In this simulator, climate is a practical approximation: some fields come from a time-stepped
-wind calculation, while others are calculated from the current terrain each step. It is not
-a forecast model and it does not represent seasons hour by hour. A **grid** here is a
-regular array of locations used for calculations; the plate terrain itself remains attached
-to the plates.
+The simulator resolves seasonal wind and moisture from the current terrain, then
+uses annual fields to drive surface processes over a geological step.
 
 ![A conceptual landscape with callouts for wind and clouds, rainfall, a dry rain-shadow side, ocean currents, and cold polar climate.](../img/issue-514/climate-landscape-annotated.svg)
 
 *Conceptual climate landscape. The arrows identify features that help explain the model's
 connected climate effects; this is not a simulation render.*
-
-The model samples terrain onto a temporary regular grid to calculate some climate fields,
-then transfers the results back to terrain cells. The sections below separate time-stepped
-atmospheric behavior from fields that are recalculated as diagnostics.
-
-Here, a **diagnostic** field is worked out from the current state whenever needed; a
-**prognostic** field is stored and advanced through time. CFD-layer winds and air
-temperature are prognostic. Seasonal surface winds, ocean currents and moisture fields
-are diagnostic. Seasonal winds drive currents and moisture in every wind mode; CFD wind
-and air-temperature state is used by CFD views and the CFD air-temperature path. This
-distinction matters when comparing map layers with saved simulation state.
 
 ## HEALPix seasonal wind diagnostic
 
@@ -67,8 +53,8 @@ that grid, while the wind and moisture solvers work on nested equal-area HEALPix
    condensation weights. Transfer rainfall to the interface by area and convert the
    mean vapor column to specific humidity in g/kg.
 6. Combine the fields into a latitude–longitude snapshot and classify the surface biomes.
-   Air temperature uses the CFD layer in CFD mode, the diagnostic diffusion model in
-   diagnostic mode, and maritime moderation before the CFD state exists.
+   Horizontal diffusion mixes annual land air temperature for hydrology, erosion,
+   and biomes. LFPM evaluates seasonal land temperature on its own grid.
 
 ### Moisture recycling
 
@@ -82,34 +68,23 @@ The climate cache keeps the moisture-grid rainfall and the earlier rainfall used
 compute it. Refreshes at the same simulation time reuse the earlier input. Default
 and exact saves preserve the history. Compact saves rebuild climate with an empty
 history, and saves that predate the seasonal solver start recycling after a solve.
-CFD forcing calls keep the same seasonal winds, currents and temperatures.
-They bypass SST projection and LFPM and return zero humidity and precipitation. Their
-forcing snapshot still computes winds, currents, swells and SST as needed by the CFD
-forcing state.
+A climate-density change that alters the moisture grid also starts with zero recycling.
 
-**Rendering.** `render_image.py`'s `CLIMATE_VIEWS` (`temperature`, `wind`, `oceanCurrents`,
-`humidity`, `precipitation`, `biome`) route to `_render_climate_view`, a separate path from
-the plate-tectonics views since the data source is structurally different from the render
-grid's ragged lattice. The land side of `temperature` draws the native `(npix,)` CFD state
-directly; the other fields are `compute_climate_cached`'s diagnostic `(H, W)` fields,
-resampled nearest-cell onto the HEALPix cells.
-Heatmap views (temperature/humidity/precipitation) reuse the elevation view's
-color-stop-interpolation technique with their own stop tables. Wind and ocean currents draw
-super arrows, described below, and ocean currents also marks each sampled swell point with
-a small circle. Temperature/humidity/precipitation additionally draw the
-current coastline (see [Coastline](hydrology.md#coastline-coastlinepy)) -- a color-scale view carries no land/ocean
-information on its own, unlike elevation's own hypsometric coloring. `biome` is categorical,
-not a heatmap -- see [Biomes](#biomes-biomespy) below -- and (like wind/oceanCurrents) skips the
-separate coastline stroke, since its own flat Ocean color already reads as a land/ocean
-boundary on its own.
+### Rendering
+
+Temperature, humidity, precipitation, wind and ocean currents share the cached
+latitude–longitude `ClimateFields`. The renderer samples scalars and backdrops on
+HEALPix cells at the seasonal wind model's nside, 32 or 128 according to climate
+density. Temperature displays annual land air temperature, advected sea-surface
+temperature over open ocean, and ice-surface temperature over glaciers and perennial
+sea ice. The three heatmaps draw the current [coastline](hydrology.md#coastline-coastlinepy).
+The biome view evaluates biome classes directly on its finer display grid.
 
 **Super arrows (#805).** The wind and ocean-current views draw a few long, smooth arrows
 along the prevailing flow, as atlas maps of trade winds or ocean gyres do, rather than one
 short arrow per cell. `flow_arrows.trace_flow_arrows` finds them on climate's
-equirectangular grid; under the CFD wind model, the wind view first brings the HEALPix wind
-back to that grid with `healpix_grid.resample_to_equirect`. Non-finite cells count as
-invalid, so arrows stop at them. They are holes, not coasts: the coastal rule below uses the
-caller's own mask, so a wind field passed as all valid never gets it.
+latitude–longitude grid using its annual wind and current vectors. Non-finite cells
+terminate a streamline. The ocean mask adds a coastal rule for currents.
 
 The arrows are an interpretation of the computed field, not a plot of it. They are smoothed
 for legibility, and near coasts they draw the model's coastal rule over a wider band than the
@@ -313,217 +288,18 @@ that id mapping by hand -- grouping the 41 classes into the ~17 1st/2nd-level le
 and `MapCanvas.tsx` reads it straight off alpha for legend-click-to-highlight, then resets
 alpha to opaque before display.
 
-## Atmospheric wind solver (`fluid_dynamics.py`, `atmosphere_cfd.py`)
-
-This solver updates wind over time using simplified fluid equations. A **solver** is a set of
-numerical steps that estimates how a system changes. It does not simulate clouds or forecast
-day-to-day weather; it provides a persistent wind and air-temperature field for the planetary
-model.
-
-Most of [Climate](#climate-climatepy) is *diagnostic* -- recomputed from scratch every call via
-latitude-banded heuristics (Ekman currents, coastal deflection, mountain deflection),
-not a real fluid solve. **Wind is the exception**: `World.atmosphere_cfd_state` is a genuine,
-time-integrated **shallow-water** solve -- real Coriolis/pressure-gradient momentum physics,
-explicit numerical time-stepping, real *prognostic* `u`/`v`/`eta`/`temperature_c` that persist
-and evolve step to step (rather than being rebuilt every call the way `climate_cache` is), plus
-a sustained latitude-banded forcing so the planetary circulation doesn't spin down.
-
-**A shallow-water *ocean* solver (`ocean_cfd.py`) also existed** -- prognostic currents,
-surface temperature, and a sediment tracer. It was **retired**: on this HEALPix grid it had no
-stable operating point that produced realistic circulation (either an over-damped near-still
-interior or a coastal grid-scale instability), and its sediment views had already been dropped.
-Ocean currents and the current-advected surface temperature are diagnostic in `climate.py`
-every step (`compute_ocean_currents` and `advect_ocean_temperature`), driven by the annual
-seasonal surface wind vector.
-
-### Always-on, not a mode
-
-Earlier revisions gated Fluid Dynamics behind a three-way `World.fluid_mode` toggle
-(`POST /worlds/{world_id}/mode`) that froze plate tectonics/climate while it was active. That's gone:
-`World.atmosphere_cfd_state` is created once, by `generate_world`
-(`atmosphere_cfd.init_atmosphere_cfd`, using the climate bootstrap snapshot),
-and never re-initialized again for the rest of that world's life.
-
-**Every `POST /worlds/{world_id}/step` call advances it**, via `step_world`'s own
-`_advance_fluid_dynamics`, right alongside plate tectonics/climate/erosion -- gated on
-`World.simulate_climate_biomes` the same way erosion/hydrology already are (not on
-`simulate_plate_movement`; wind keeps evolving even with plate movement paused), *and* on
-`World.wind_model == "cfd"` -- the diagnostic wind model (see [Wind model](#wind-model-diagnostic-default-vs-cfd)
-below) turns `_advance_fluid_dynamics` into a no-op.
-Real atmospheric fluid dynamics needs timesteps of hours to days; plate tectonics needs
-timesteps of thousands to millions of years -- reconciled by advancing the wind state by a
-**fixed real-time increment per tectonics step, regardless of the tectonic `years`
-requested**: `atmosphere_cfd.SECONDS_PER_TECTONIC_STEP` (one simulated day). A single
-`/worlds/{world_id}/step` call covering a million tectonic years still only advances the atmosphere by one
-simulated day -- an intentional decoupling.
-
-**`refresh_forcing`** (called right before `step_atmosphere_cfd` each tectonics step) keeps the
-state's terrain-derived boundary conditions -- `elevation_m`/`is_ocean`/
-`equilibrium_temperature_c` -- in sync with the world's evolving plate state, while leaving the
-genuinely prognostic `u`/`v`/`eta`/`temperature_c` untouched, so they keep evolving
-continuously across tectonics steps rather than resetting. It's fed a `skip_moisture=True`
-`compute_climate` snapshot at `World.fluid_density`'s resolution (the humidity/precipitation
-sweep is dead weight for forcing that consumes only elevation/is_ocean/temperature baseline).
-
-### Wind model: `"diagnostic"` (default) vs `"cfd"`
-
-The selection controls air temperature and whether the shallow-water atmosphere advances.
-The annual climate and its ocean and moisture coupling use the seasonal surface winds in
-both modes. The atmospheric layer remains available to the CFD wind and temperature map paths.
-
 ### Surface-wind contract
 
 Annual climate returns the mean eastward and northward surface wind vector in m/s.
-Ocean circulation uses that vector. The moisture solve uses each season's effective wind
-speed for evaporation and its vector for transport. The CFD layer's speeds remain in
-the CFD display and forcing paths.
+Ocean circulation uses that vector. The moisture solve uses each season's effective
+wind speed for evaporation and its vector for transport. Currents combine Ekman
+turning, coastal deflection, land swirl, circumglobal enhancement, and a lee wake.
+The current field's relative magnitude guides map arrows and SST advection.
 
-### The shallow-water formulation
+## Legacy atmosphere settings
 
-The solver runs on a HEALPix grid (`healpix_grid.build`) whose resolution comes from
-`World.fluid_density`, a separate Advanced-settings option from `World.climate_density`
-(`healpix_grid.NSIDE_CHOICES` maps densities 0.5, 1 and 2 to `nside` 16, 32 and 64). A world
-can therefore keep a sharp climate and biome grid while running the wind solve at a coarser
-(faster) resolution, or the reverse; see
-[Performance and grid resolution](#performance-and-grid-resolution) below. The solve is a two-equation shape
-(`fluid_dynamics_healpix.py` holds the HEALPix stencils; `fluid_dynamics.py` holds the Coriolis parameter and substep sizing):
-
-- **Momentum** (`u`, `v` -- east/north velocity, m/s): `du/dt = f*v - g'*d(eta)/dx + forcing_x - drag*u + nu*laplacian(u)`, symmetric for `dv/dt`. `f` is the *real* Coriolis parameter (`fluid_dynamics.coriolis_parameter`, `2*OMEGA*sin(lat)`, `OMEGA = 7.292e-5 rad/s` -- a genuine physical constant, unlike `climate.py`'s own simplified `sin(lat)` proxy, since this is an actual momentum equation) and `eta` a geopotential-height anomaly. `forcing_x` also carries the latitude-banded wind-forcing relaxation `WIND_FORCING_RELAXATION_PER_S * (u_target - u)` (see [Atmospheric Fluid Dynamics](#atmospheric-fluid-dynamics-atmosphere_cfdpy)).
-- **Continuity** (`eta`): `d(eta)/dt = -div(H*(u, v))` plus a thermal-relaxation term (see [Atmospheric Fluid Dynamics](#atmospheric-fluid-dynamics-atmosphere_cfdpy) below), `H` a fixed troposphere-depth constant.
-- **Advection-diffusion** of `temperature_c`, by a semi-Lagrangian backward trace over the HEALPix cells (`fluid_dynamics_healpix.semi_lagrangian_advect`, inlined in the atmosphere step kernel) -- the same backward-trace-and-sample technique `climate.py`'s own `advect_ocean_temperature`/`_sample_at_offset` already use: unconditionally stable regardless of how far `dt * speed` reaches relative to one grid cell, so advection never adds a second, stricter stability constraint on top of the gravity-wave one substep sizing is already built around.
-
-**Reduced gravity.** Real values of `g` and layer depth give a gravity-wave speed near 200
-m/s, which at planet-grid resolution forces the CFL-stable substep down near 100 seconds --
-correct, but far more substeps than the large-scale wind pattern actually displayed needs to
-look right. **Reduced gravity** (`atmosphere_cfd.REDUCED_GRAVITY_M_S2 = 0.5`) is the standard
-technique barotropic models use to keep wave speed -- and thus substep count -- tractable
-while the solver still *genuinely* integrates Coriolis/forcing/topography every substep.
-
-**Substepping.** A UI "Step" (real seconds -- no relation to tectonic `years`) is subdivided
-into as many CFL-stable substeps as the current grid spacing and reduced-gravity wave speed
-demand (`fluid_dynamics.cfl_substeps`, CFL safety factor 0.4), computed fresh every call from
-the grid's shortest neighbour distance divided by `CFL_STENCIL_SAFETY_DIVISOR`
-(`fluid_dynamics_healpix.min_spacing_m`) and the current flow speed. `dt`
-always evenly divides the requested `seconds` (substep count computed first, `dt` derived
-from it), and a hard ceiling (`MAX_SUBSTEPS_PER_STEP`, mirroring `main.MAX_ANIMATION_FRAMES`'s
-own "bound worst-case request time" precedent) guards against a single request running
-unboundedly long.
-
-### Poles and drag
-
-HEALPix pixels have equal area, and neighbour spacing stays bounded at every latitude, so the
-solver needs no polar spacing clamp, zonal filter or sponge drag. Those belonged to the retired
-equirectangular solver and were removed with its stencils
-([#1043](https://github.com/adubey/mantle-bloom/issues/1043)). Substep sizing uses the
-shortest neighbour distance anywhere on the grid (`fluid_dynamics_healpix.min_spacing_m`).
-
-Drag is applied **semi-implicitly**: the momentum update divides by `(1 + dt*drag)` rather
-than subtracting `dt*drag*u`, which is stable for any `dt*drag`. The per-pixel drag is
-`SURFACE_DRAG_BASE_PER_S` plus an orographic term that grows with elevation up to
-`MOUNTAIN_OBSTACLE_ELEVATION_M` (`atmosphere_cfd.step_atmosphere_cfd`).
-
-**A related, non-polar tuning note.** The solver's own *ordinary* (non-polar) drag
-(`atmosphere_cfd.SURFACE_DRAG_BASE_PER_S`) had to be tuned noticeably stronger than an initial
-physically-naive guess: at high latitude generally (not
-just inside the polar cap), the real Coriolis parameter is largest, which leaves a
-weakly-damped system in a lightly-damped, Coriolis-dominated regime -- a persistent
-near-inertial oscillation that, at too-weak a drag, hadn't decayed to a physically plausible
-speed even after many simulated days. Since drag here is semi-implicit too, raising it is
-never a stability risk, only a "how energetic does the flow look" tuning choice -- confirmed
-directly by sweeping drag strength until sustained speeds settled into a realistic range.
-
-### Ocean currents (retired CFD; now diagnostic in `climate.py`)
-
-`ocean_cfd.py` was a shallow-water current solver (Coriolis + pressure-gradient momentum, a
-`tau = Cd * |W| * W / MIXED_LAYER_DEPTH_M` wind stress over a near-surface mixed layer, a
-temperature tracer the currents advected, and a suspended-sediment dye). On the HEALPix grid
-it had no stable operating point: every drag/reduced-gravity/integration-time setting either
-over-damped the interior to a near-still ~0.02 m/s or went grid-unstable at coastlines
-(rogue cells, surface-height anomalies past 600 m). Fixing that properly means real
-numerical-methods work (staggered C-grid, upwind advection, boundary-layer treatment).
-
-It was removed. `climate.py`'s own `compute_ocean_currents` (Ekman base + coastal deflection +
-land swirl + circumglobal boost + wake -- a stable, closed-gyre *diagnostic*, the same one that
-used to be the CFD's cold-start bootstrap) runs every step now, and
-`advect_ocean_temperature` carries the zonal baseline poleward along it. Current *speed* here
-is a stylized, unitless quantity (wind-magnitude scale, meaningful only relative to other
-cells -- direction and relative magnitude are what the map arrows and the temperature
-advection use), not a physical m/s -- unchanged from how the diagnostic model always worked.
-
-### Atmospheric Fluid Dynamics (`atmosphere_cfd.py`)
-
-A shallow-water solve for wind and air temperature. Inputs: **Coriolis force** and
-**elevation** (both baked into the momentum equation -- Coriolis directly, elevation via
-orographic deflection around high terrain and a lapse-rate-cooled radiative-equilibrium
-temperature target, see below).
-
-The CFD state carries wind, layer height and temperature. The seasonal HEALPix LFPM
-solve supplies humidity and precipitation for [annual climate](#climate-climatepy).
-
-**Sustained prevailing wind.** The shallow-water momentum equation here has surface drag,
-viscosity, and orographic damping but no term that would sustain a planetary circulation on
-its own, so the bootstrap winds (`climate.compute_wind`'s latitude bands) spun down
-to a near-still thermal-gradient balance within a few tectonic steps -- taking the
-Ekman-forced ocean currents down with them. `(u, v)` is now additionally relaxed, in the
-fast momentum pass, toward a latitude-banded target (`WIND_FORCING_RELAXATION_PER_S` toward
-`climate.planetary_wind`, the same 10 m trade-wind/westerly/polar-easterly structure
-`climate.compute_wind` starts from, *without* its mountain/temperature-gradient terms -- this
-solver produces those itself). Steady-state planetary wind then settles at 0.42-0.66x of
-the target's speeds ([#530](https://github.com/adubey/mantle-bloom/issues/530)) and holds there
-step to step, while
-Coriolis, the pressure-gradient/thermal term, and orographic deflection still reshape it away
-from a pure zonal band.
-
-**Thermal forcing.** `eta` (here, a geopotential-height anomaly rather than a literal sea-
-surface height) relaxes toward a target proportional to the local temperature anomaly
-(`ETA_TEMPERATURE_COUPLING_M_PER_C`) -- the real atmospheric "hypsometric" relationship (a
-warmer air column is thicker, so upper-level geopotential height reads higher over warm
-regions), standing in for a full 3D pressure/density solve the same way `climate.py`'s own
-wind model already stands in for one. Temperature itself relaxes toward a radiative-
-equilibrium target computed once at mode entry from `climate.compute_land_temperature`/
-`compute_ocean_temperature_baseline` (frozen elevation/insolation, so this target itself
-never changes mid-session) -- diabatic heating from real insolation
-(`climate.compute_insolation`, reused directly) plus lapse-rate cooling with elevation,
-exactly the mechanism `climate.py`'s own land-temperature formula already uses.
-
-**Orographic deflection.** `_mountain_deflection_tendency` cancels wind's into-slope
-component near high terrain and redirects a matching amount tangentially -- the same "cancel
-and redirect" *shape* `climate.py`'s own `_mountain_deflection` uses, but expressed here as a
-per-second *tendency* (added into `du_dt`/`dv_dt` alongside Coriolis/pressure-gradient/drag)
-rather than a direct state overwrite. That distinction is required, not stylistic: an earlier
-version applied the cancel-and-redirect transform (including a >1x "Venturi speedup" factor)
-directly to `(u, v)` every substep, which is stable as a single diagnostic transform
-(`climate.py`'s own version only ever runs once per whole climate computation) but compounds
-*geometrically* when the same transform re-applies every substep to an already-redirected
-velocity -- confirmed directly as a real bug during development, wind speeds diverging to
-absurd values within a single UI "Step" purely from this. The tendency form (energy-neutral:
-the damped magnitude is redirected exactly, no speedup factor) only ever damps a *persistent*
-into-slope flow, the same stability property ordinary drag already has.
-
-### Performance and grid resolution
-
-The wind-solver grid resolution is set by **`World.fluid_density`** (the "Fluid dynamics
-resolution" Advanced-settings choice, same `climate.CLIMATE_DENSITY_CHOICES = (0.5, 1.0, 2.0,
-4.0)` set `climate_density` itself uses) -- independent of `World.climate_density`, so a world
-can keep a sharp climate/biome render grid while running the wind solve at a coarser (faster)
-resolution, or the reverse. Defaults to `climate.DEFAULT_CLIMATE_DENSITY = 4.0`, matching `climate_density`'s
-own default, so a world generated without touching this setting behaves exactly as it did
-before this option existed: a "Step" can take several seconds at the finest setting (many
-hundreds of CFL-stable substeps, see `fluid_dynamics.cfl_substeps`, over a ~250k-cell grid),
-an accepted trade-off rather than something silently degraded -- lowering `fluid_density`
-trades that away deliberately, both by shrinking the cell count itself and, since CFL substep
-count scales inversely with grid spacing, by needing fewer substeps to cover the same
-requested `seconds` per step. `World.node_density` (plate terrain resolution) is
-unrelated and has no bearing on either FD mode.
-
-### Rendering
-
-`_render_climate_view` draws the land side of `"temperature"` straight off
-`World.atmosphere_cfd_state`'s own HEALPix `temperature_c`, and traces `"wind"`'s super arrows
-(see [Rendering](#climate-climatepy)) from its `u`/`v`, resampled to climate's grid. Every other
-field -- the ocean side of `"temperature"`, `"oceanCurrents"` (super arrows + swell markers), `"humidity"`,
-`"precipitation"`, `"biome"` -- is a `climate.compute_climate_cached` diagnostic (see
-[Climate](#climate-climatepy)) resampled nearest-cell onto the HEALPix cells. `render_image.render_png`
-degrades to a plain background-only image if the state is somehow `None`, the same "always
-renders *something* standalone" contract every other view in `VIEWS` has. The former
-`"oceanCfdSediment"`/`"oceanCfdDeposition"` sediment views were removed with the ocean solver.
+Both API values for `wind_model` use annual seasonal climate. The API also accepts
+the historical `fluid_density` setting at generation. The loader discards any
+saved `AtmosphereCFDState` while preserving the world and its climate snapshot. The
+standalone legacy solver and data type live in `hydroclimate/atmosphere_cfd.py`.
+See [save compatibility](../save-compatibility.md#8-version-5-saves).

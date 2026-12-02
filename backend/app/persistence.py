@@ -303,11 +303,10 @@ def _world_from_pickled_payload(payload: object) -> World:
 
 
 def _migrate_climate_humidity_units(world: World) -> None:
-    """Convert a saved `climate_cache` from the unitless humidity index to g/kg (#522). The
-    cache is kept rather than dropped because the next step's transpiration source reads its
-    precipitation. Its humidity is only rendered until that step recomputes it, so the index
-    is scaled by the same factor its constants were (`climate.HUMIDITY_INDEX_G_KG`), not
-    re-derived."""
+    """Convert a saved unitless humidity index to g/kg (#522).
+
+    Preserve the cached fields until the next climate solve replaces them.
+    """
     from .hydroclimate import climate
 
     cache = getattr(world, "climate_cache", None)

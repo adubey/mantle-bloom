@@ -466,7 +466,7 @@ The implementation is structured into **five self-contained, sequential sub-issu
    - `solstice_declinations` returns `(-tilt, +tilt)` or `(0.0,)` at zero tilt (`|tilt| <= 1e-6`).
    - Broad thermal anomaly (`thermal_mode = "broad"`): sea-level surface temperature (`compute_heating_index`, passing `solar_multiplier` with default `1.0` to match G3b at full sun and align with Phase 3 `#1110`) plus seasonal $\pm 18\text{ °C}$ land / $\pm 8\text{ °C}$ ocean $\times \sin\delta \cdot z$, averaged over `nside 8` parents, bilinearly interpolated back, minus the exact HEALPix latitude-ring mean.
    - `compute_ridge_height` computes `max(terrain - 0.5 * (terrain + ring_mean_500km), 0) * blocking_scale`.
-   - `compute_seasonal_winds` dispatches to `_climate_rust.compute_seasonal_winds` (with a pure-NumPy fallback when Rust is disabled), remaps the annual mean to the lat–lon grid via `remap_annual_winds`, and exposes `restrict_wind_to_parent` for Phase 2's coarse moisture grid.
+   - `compute_seasonal_winds` dispatches to `_climate_rust.solve_seasonal_winds` (with a pure-NumPy fallback when Rust is disabled), remaps the annual mean to the lat–lon grid via `remap_annual_winds`, and exposes `restrict_wind_to_parent` for Phase 2's coarse moisture grid.
 
 <a id="phase-2-rust-healpix-2d-spherical-lfpm-solver-backendrustsrclfpmrs-new-backendrustsrclibrs-backendapphydroclimate_climate_rustpy-backendapphydroclimatelfpmpy-new"></a>
 
@@ -546,10 +546,14 @@ same-host density-4 timing and the test procedure.
    - In `_drop_retired_state(world)`, clear `world.atmosphere_cfd_state = None` on load so stale CFD arrays are freed while preserving old save compatibility.
    - Keep `backend/app/hydroclimate/atmosphere_cfd.py` (or a minimal legacy unpickle stub + deprecation note) so `legacy_conversion.py` can still unpickle old saves that contain `AtmosphereCFDState`.
 3. **`backend/app/render_image.py`:**
-   - Update `_render_climate_view` (around line 1956) so it no longer returns a blank frame when `world.atmosphere_cfd_state is None`! Instead, build/reuse the HEALPix display grid directly from `healpix_grid.build(healpix_grid.nside_for_density(world.fluid_density))` (cached on `world` or module) and always render `temperature` and `wind` from `cfields` (`cfields.air_temperature_c`, `cfields.wind_u`, `cfields.wind_v`).
+   - Use `ClimateFields` for the wind and temperature views. Project scalar colors and
+     backdrops onto cached HEALPix geometry at the seasonal wind nside, 32 at climate
+     densities 0.5 and 1 and 128 at 2, 4 and 8. Trace arrows from the annual resolved
+     wind vectors on the latitude–longitude interface where `ClimateFields` stores them.
 4. **`backend/app/main.py`, `backend/app/trace.py`, `frontend/src/App.tsx`, `frontend/src/ControlsModal.tsx`, `frontend/src/api.ts`:**
    - Update `trace.STEP_WEIGHTS` / `trace.step_weights` so `"cfd"` phase weight is removed or 0.
-   - Keep API compatibility for `wind_model` / `fluid_density` controls (or retire the `"cfd"` selector in UI Controls with a clean fallback if an old client sends it).
+   - Retire the Wind model and Fluid dynamics resolution selectors. Accept legacy
+     `wind_model` and `fluid_density` requests with their existing validation.
    - Run `cd frontend && npm test && npm run lint && npm run build`.
 
 ### Phase 5: Unit Tests, Diagnostics, and Documentation

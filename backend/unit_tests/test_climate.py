@@ -134,36 +134,6 @@ def test_land_temperature_warmer_at_equator_than_poles_and_cooler_with_elevation
     assert temp_high[1, 0] < temp_flat[1, 0]  # lapse-rate cooling
 
 
-def _synthetic_continent(density):
-    """A smooth 3 km continent with a land-sea temperature contrast, on the climate grid at
-    `density`, defined in lat/lon so every density samples the same terrain."""
-    height, width = climate.grid_dimensions(density)
-    lat_deg, lon_deg, _ = climate._build_grid(height, width)
-    lat, lon = np.meshgrid(lat_deg, lon_deg, indexing="ij")
-    elevation = 3000.0 * np.exp(-(((lat - 20.0) / 25.0) ** 2 + ((lon - 30.0) / 40.0) ** 2)) - 500.0
-    insolation = climate.compute_heating_index(lat_deg, axial_tilt_deg=23.4)
-    is_ocean = elevation < 0.0
-    temperature = np.where(
-        is_ocean,
-        climate.compute_ocean_temperature_baseline(insolation, height, width),
-        climate.compute_land_temperature(insolation, np.maximum(elevation, 0.0)),
-    )
-    u, v, _ = climate.compute_wind(lat_deg, elevation, temperature)
-    # The thermal term alone: the same terrain with the temperature contrast removed.
-    still_u, still_v, _ = climate.compute_wind(lat_deg, elevation, np.full_like(temperature, 15.0))
-    weight = np.cos(np.radians(lat))
-
-    def land_mean(field):
-        return float((field * weight)[~is_ocean].sum() / weight[~is_ocean].sum())
-
-    speed = np.hypot(u, v)
-    return {
-        "global": float((speed * weight).sum() / weight.sum()),
-        "land": land_mean(speed),
-        "thermal_land": land_mean(np.hypot(u - still_u, v - still_v)),
-    }
-
-
 def test_coastal_deflection_cancels_into_land_component():
     height, width = 30, 60
     is_ocean = np.ones((height, width), dtype=bool)

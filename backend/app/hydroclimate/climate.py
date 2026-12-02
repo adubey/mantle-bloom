@@ -708,6 +708,11 @@ def advect_ocean_temperature(baseline_c: np.ndarray, current_u: np.ndarray, curr
 # uses the same historical reference to scale its specific-humidity input.
 HUMIDITY_INDEX_G_KG = 12.3
 
+# Depths that saturate the lake and channel contributions to inland-water coverage.
+# Shared by production climate and the RFC 0022 replay reference.
+LAKE_EVAPORATION_REFERENCE_DEPTH_M = 20.0
+RIVER_EVAPORATION_REFERENCE_DEPTH_M = 50.0
+
 
 # ---------------------------------------------------------------------------------------
 # Top-level pipeline
