@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -466,22 +466,51 @@ The implementation is structured into **five self-contained, sequential sub-issu
    - `compute_ridge_height` computes `max(terrain - 0.5 * (terrain + ring_mean_500km), 0) * blocking_scale`.
    - `compute_seasonal_winds` dispatches to `_climate_rust.compute_seasonal_winds` (with a pure-NumPy fallback when Rust is disabled), remaps the annual mean to the lat–lon grid via `remap_annual_winds`, and exposes `restrict_wind_to_parent` for Phase 2's coarse moisture grid.
 
-### Phase 2: Rust HEALPix 2D Spherical LFPM Solver (`backend/rust/src/lfpm.rs` *(new)*, `backend/rust/src/lib.rs`, `backend/app/hydroclimate/_climate_rust.py`, `backend/app/hydroclimate/lfpm.py` *(new)*)
+<a id="phase-2-rust-healpix-2d-spherical-lfpm-solver-backendrustsrclfpmrs-new-backendrustsrclibrs-backendapphydroclimate_climate_rustpy-backendapphydroclimatelfpmpy-new"></a>
 
-**Goal:** Implement an $O(N)$ HEALPix finite-volume solver for $(W_v, W_c)$ on the closed sphere in Rust (S1 on the selected S2a + S2b MVP grid and seasons, with S3 as the convergence fallback), with a matching pure-Python reference oracle for testing and `MANTLE_BLOOM_DISABLE_RUST=1` parity.
+### Phase 2: Production HEALPix LFPM moisture solve
 
-1. **Public Python data structures & reference oracle in `backend/app/hydroclimate/lfpm.py` *(new)*:**
-   - `@dataclass class LFPMParams`: `tau_c_s: float`, `tau_f_s: float`, `beta_0: float`, `beta_scale_height_m: float`, `beta_min: float`, `dispersion_length_m: float`, `eddy_diffusivity_bg_m2_s: float`, `mixing_depth_m: float`, `bulk_transfer_coeff: float`, `gustiness_m_s: float`, `advection_multiplier: float`, `convection_beta_gain: float`, `sst_stability_gain: float = 0.25`, `lat_belt_gain: float = 0.0`, `rtol: float = 1e-10`, `max_picard_iters: int = 4`, `solver_mode: str = "auto"` (`"auto"` / `"s1"` / `"s2a"` / `"s2b"` / `"s3"`).
-   - `@dataclass class LFPMInputs`: `lat_deg: np.ndarray` `(N,)`, `wind_u: np.ndarray` `(N,)`, `wind_v: np.ndarray` `(N,)`, `effective_scalar_wind: np.ndarray` `(N,)` in m/s, `elevation_m: np.ndarray` `(N,)`, `is_ocean: np.ndarray` `(N,)`, `water_temp_c: np.ndarray` `(N,)`, `water_area_frac: np.ndarray` `(N,)`, `surface_pressure_pa: np.ndarray` `(N,)`, `biome_recycling_eps: np.ndarray` `(N,)` (strictly in `[0, 0.35]`).
-   - `@dataclass class LFPMResult`: `vapor_kg_m2: np.ndarray` `(N,)`, `cloud_kg_m2: np.ndarray` `(N,)`, `precip_kg_m2_s: np.ndarray` `(N,)`, `eff_precip_kg_m2_s: np.ndarray` `(N,)`, `evap_kg_m2_s: np.ndarray` `(N,)`, `transp_kg_m2_s: np.ndarray` `(N,)`, `relative_residual: float`, `iterations: int`, `solver_tier: str`.
-   - Keep `spherical_cell_areas_m2` *(new)* and a clean small-grid `scipy.sparse` reference oracle in `lfpm.py` used when `MANTLE_BLOOM_DISABLE_RUST=1` and in unit tests to verify Rust numerical parity.
-2. **Rust HEALPix solver in `backend/rust/src/lfpm.rs` *(new)*:**
-   - Implement equal cell areas $A_i$, unique edge-sharing connectivity, spherical face geometry and conservative shared fluxes (§3.3).
-   - Implement `BetaForcing` (`beta_eff` from elevation, $\chi = -\nabla\cdot\mathbf{u}_s$, optional SST anomaly $\Delta T_{\text{sst}}$, and optional P2 $\beta_{\text{lat}}$) and `DiffusivityModel` ($D = |\mathbf{v}| L_d + D_{\text{bg}}$).
-   - **S1:** $2\times 2$-block-preconditioned BiCGSTAB over HEALPix transport arrays with an optional nested coarse warm start, disabled for the MVP, and 2–4 active-set Picard iterations (`active = (water_area_frac > 0) & (W_v < W_sat)`).
-   - **S3:** Automatic per-season fallback to graph-compatible damped $2\times 2$ block relaxation (`rtol = 1e-6`) if BiCGSTAB stalls.
-   - **S2a + S2b:** Apply $K=2$ solstice batch mode with density-2 moisture and area-preserving $1/\beta$-weighted prolongation onto the nested `nside=128` children for density 4.
-   - Export `solve_lfpm_seasonal_rs` in `backend/rust/src/lib.rs`, running all $K$ seasons in parallel across `rayon` threads with GIL released (`py.detach`), plus Rust `#[cfg(test)]` tests for conservation, M-matrix positivity, polar closure, wraparound, and S1/S2a/S3 parity.
+`climate_moisture.compute_seasonal_moisture` takes Phase 1 wind snapshots and
+`WindGridGeometry`. `MoistureSurface` takes signed terrain on the wind grid and
+the ocean mask, projected SST, annual land-temperature baseline, inland water
+area fraction and lagged recycling fraction on the moisture grid. Recycling is
+bounded to `[0, 0.35]`. `MoistureParams` holds the accepted
+[G3b coefficients](../analysis/issue1093/g3b-params.json).
+
+1. Densities `0.5` and `1` solve at nested HEALPix `nside=32`. Densities `2`, `4`
+   and `8` restrict the wind to `nside=64` by averaging the four child velocities
+   in Cartesian coordinates before projecting onto the parent tangent plane.
+   Scalar fields use four-child area means. Signed terrain remains available through
+   restriction, and the condensation formula floors elevation at zero.
+2. Transport uses first-order upwind advection across shared curved faces and positive
+   cotangent diffusion on the Delaunay dual. The cell diffusivity is
+   `d_bg + hypot(c_adv * u, c_adv * v) * ld_m` in m²/s. Condensation uses
+   `beta0 * exp(-max(terrain_m, 0) / h0_m)` floored at `beta_min`, multiplied by
+   the bounded face-divergence factor and the marine SST anomaly factor, then floored
+   again. Divergence is smoothed over a 500 km ring. Its factor is
+   `exp(clip(gamma_conv * divergence / 1e-5, -ln(3), ln(3)))`.
+   The marine factor is `clip(exp(-gamma_sst * anomaly_c / 5), 0.5, 2)`
+   relative to the ocean-only SST mean on each HEALPix latitude ring.
+3. Each season adds `8 * sin(declination_rad) * z` °C to land temperature and SST.
+   The evaporation rate coefficient is `water_fraction * ce * max(u_eff, 1) / hmix_m`
+   in s⁻¹, with full coverage over ocean and zero inland coverage at or below
+   freezing. Bulk evaporation uses the positive deficit from the saturation column.
+4. Each solstice calls the existing G2 Rust `solve_lfpm_rs` through
+   `lfpm.solve_lfpm_rates`. S1 uses BiCGSTAB with the nested warm start disabled
+   and S3 applies damped block relaxation if needed. A zero-tilt world solves
+   once. With Rust disabled, the SciPy direct oracle uses the same positive
+   transfer graph for small-grid checks.
+5. Prolong effective rainfall to `nside=128` where the solve used `nside=64`.
+   Normalize each parent's four inverse terrain-beta weights so the child mean
+   equals the coarse rate. Average the seasons and remap to
+   `climate.grid_dimensions(density)` with 16×16 equal-area samples per target
+   cell and source-column normalization. Return the annual rainfall in mm/year,
+   the native vapor and cloud columns, and parent and interface residuals.
+
+The seasonal water ledger must close to less than `1e-12` for S1 and `1e-8` for S3.
+The parent and interface transfers must close to less than `1e-12`. The
+[Phase 2 analysis](../analysis/issue1111/README.md) records G3b parity, the
+same-host density-4 timing and the test procedure.
 
 ### Phase 3: Ocean-Current-First Climate Pipeline & Surface Flux Coupling (`climate.py`, `hydrology.py`, `lakes.py`)
 
@@ -496,7 +525,7 @@ Use HEALPix `(N,)` fields for the new climate computations. Existing `ClimateFie
      3. Compute ocean currents (`compute_ocean_currents`), swells (`compute_ocean_swells`), and **current-advected `ocean_temperature_c`** (`advect_ocean_temperature`) from annual-mean `(mean_u, mean_v)` *before* moisture transport.
      4. Compute seasonal `ocean_temp_list` centered on current-advected `ocean_temperature_c`, plus `air_temperature_c` (`compute_air_temperature` / `compute_air_temperature_diagnostic`).
      5. Compute lagged `biome_recycling_eps` (`(N,)`) from `world.climate_cache` using a recycling table derived from `VEGETATION_TRANSPIRATION_BY_BIOME` (denoted `VEGETATION_RECYCLING_BY_BIOME` *(new)*, 0.0 on cold start when `world.climate_cache is None`, bounded in `[0, 0.35]`), and `water_area_frac` from `is_ocean`, `lake_depth_m`, `channel_depth_m`, and `is_sea` (zeroing inland water where `seasonal_air_temp_c <= hydrology.FREEZE_POINT_C`).
-     6. When `not skip_moisture`: invoke `lfpm.solve_lfpm_seasonal` *(new)* (backed by Rust `solve_lfpm_seasonal_rs`) across the seasonal snapshots and average `precip_kg_m2_s` and `vapor_kg_m2`; convert `precipitation_mm = mean_precip_kg_m2_s * SECONDS_PER_YEAR` and `humidity_g_kg = 1000.0 * mean_vapor_kg_m2 / (AIR_DENSITY_KG_M3 * MIXING_DEPTH_M)`.
+     6. When `not skip_moisture`, pass the Phase 1 snapshots and `MoistureSurface` to `climate_moisture.compute_seasonal_moisture`. Use its annual `precipitation_mm` at the interface and remap the seasonal mean vapor column for `humidity_g_kg = 1000.0 * mean_vapor_kg_m2 / (AIR_DENSITY_KG_M3 * MIXING_DEPTH_M)`.
    - Replace `_humidity_zonal_sweep`, `_humidity_meridional_sweep`, `_orographic_retained_fraction`, `compute_moisture_flux_convergence`, and `compute_precipitation` inside `compute_climate`, and remove `MIN_BACKGROUND_HUMIDITY_G_KG`, `MAX_HUMIDITY_G_KG`, `MFC_CONVERGENCE_MAX_G_KG`, `HUMIDITY_NOISE_STD_G_KG`, and `MFC_NOISE_STD_G_KG` from the active moisture pipeline (keep `HUMIDITY_INDEX_G_KG = 12.3` as a documented legacy constant for `persistence._migrate_climate_humidity_units`).
 2. **In `hydrology.py` and `lakes.py` (H1 or MVP fallback H2):**
    - Implement the G0 single-owner realized-flux seam (**H1**), or if RFC 0016's soil-water store remains open, ship **H2** cleanly with explicit documentation of the one-step vegetation lag and closed atmospheric ledger.
@@ -573,6 +602,14 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-12-01 — Phase 2 HEALPix moisture
+
+Phase 2 promotes the tested G3b forcing, positive dual transport and conservative
+rainfall transfers into production modules around the existing G2 kernel.
+[Issue #1111](https://github.com/adubey/mantle-bloom/issues/1111) records the
+acceptance checks and [the analysis](../analysis/issue1111/README.md) reports the
+parity and timing evidence. Phase 3 owns the `compute_climate` integration.
 
 ### 2026-12-01 — Phase 1 HEALPix wind spec and density grid mapping
 

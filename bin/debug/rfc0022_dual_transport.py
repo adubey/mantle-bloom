@@ -13,52 +13,15 @@ from pathlib import Path
 import sys
 import time
 
-from astropy_healpix import HEALPix
 import numpy as np
-from scipy.sparse import coo_matrix, triu
-from scipy.spatial import ConvexHull
+from scipy.sparse import coo_matrix, csr_matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
-from app.healpix_faces import build_transport_faces, FaceWindProjection  # noqa: E402
+from app.healpix_faces import build_transport_faces  # noqa: E402
 from app.healpix_grid import build, PLANET_RADIUS_M  # noqa: E402
-from rfc0022_multipoint import dot, edge_arcs, quadrature, tangent_stencil  # noqa: E402
+from app.hydroclimate.lfpm_transport import (DualTransport, balance as balance, dot,
+                                            outward, prepare_dual_transport)  # noqa: E402
 from rfc0022_transport import error_metrics  # noqa: E402
-
-
-def cotangent_edges(xyz):
-    a, b, c = ConvexHull(xyz).simplices.T
-    i = np.r_[a, b, c]
-    j = np.r_[b, c, a]
-    opposite = np.r_[c, a, b]
-    v = xyz[i] - xyz[opposite]
-    w = xyz[j] - xyz[opposite]
-    data = 0.5 * dot(v, w) / np.linalg.norm(np.cross(v, w), axis=1)
-    size = (len(xyz),) * 2
-    symmetric = coo_matrix((np.r_[data, data], (np.r_[i, j], np.r_[j, i])), shape=size).tocsr()
-    edges = triu(symmetric, 1).tocoo()
-    if edges.data.min() < -1e-11:
-        raise ValueError("Delaunay dual has a negative conductance above roundoff")
-    keep = edges.data > 0.0
-    return np.column_stack((edges.row[keep], edges.col[keep])), edges.data[keep]
-
-
-def curved_wind(grid, faces, east, north):
-    hp = HEALPix(nside=grid.nside, order="nested")
-    all_ids, all_weights = [], []
-    for sl, arc in edge_arcs(hp, faces, 4):
-        ids, inverse, normal, tangent = tangent_stencil(grid, faces, sl)
-        x, y, conormal = quadrature(arc, normal, tangent, grid.nside)
-        basis = np.stack((np.ones_like(x), x, y, x*x, x*y, y*y), axis=-1)
-        integrals = np.einsum("fsk,fsd->fkd", basis, conormal)
-        xyz_weight = np.swapaxes(inverse, 1, 2) @ integrals
-        # The segment integral times radius is volumetric transport per unit
-        # column. Divide by pixel area here so rates can go straight to Rust.
-        xyz_weight *= PLANET_RADIUS_M / grid.pixel_area_m2
-        all_ids.append(ids)
-        local = np.stack((dot(xyz_weight, east[ids]), dot(xyz_weight, north[ids])), axis=-1)
-        all_weights.append(local.reshape(len(ids), -1))
-    return FaceWindProjection(np.concatenate(all_ids).astype(np.int64, copy=False),
-                              np.concatenate(all_weights), grid.npix)
 
 
 def face_routes(n, adjacent, links):
@@ -85,47 +48,16 @@ def face_routes(n, adjacent, links):
 
 
 @dataclass(frozen=True)
-class DualTransport:
-    pairs: np.ndarray
-    diffusion: np.ndarray
-    adv_indices: np.ndarray
-    wind: FaceWindProjection
+class RoutedDualTransport(DualTransport):
     two_face_count: int
-    routes: object
-
-    def rates(self, east, north, diffusivity):
-        rates = self.diffusion * (0.5 * (diffusivity[self.pairs[:, 0]] + diffusivity[self.pairs[:, 1]]))
-        velocity = self.wind.apply(east, north)
-        forward = rates.copy()
-        reverse = rates.copy()
-        forward[self.adv_indices] += np.maximum(velocity, 0)
-        reverse[self.adv_indices] += np.maximum(-velocity, 0)
-        return np.column_stack((forward, reverse))
+    routes: csr_matrix
 
 
 def prepare(grid, faces, east=None, north=None):
-    if east is None:
-        east, north = grid.east, grid.north
-    d_pairs, weights = cotangent_edges(grid.world_xyz)
-    a_pairs = np.column_stack((faces.cell_i, faces.cell_j))
-    indices = np.concatenate((a_pairs, d_pairs))
-    pairs, inverse = np.unique(indices, axis=0, return_inverse=True)
-    split = len(a_pairs)
-    diffusion = np.zeros(len(pairs))
-    diffusion[inverse[split:]] = weights / grid.pixel_area_m2
-    routes, count = face_routes(grid.npix, a_pairs, pairs)
-    return DualTransport(pairs, diffusion, inverse[:split], curved_wind(grid, faces, east, north), count, routes)
-
-
-def outward(n, pairs, flux):
-    i, j = pairs.T
-    return np.bincount(i, flux, minlength=n) - np.bincount(j, flux, minlength=n)
-
-
-def balance(n, pairs, rates, field):
-    i, j = pairs.T
-    flux = rates[:, 0] * field[i] - rates[:, 1] * field[j]
-    return outward(n, pairs, flux)
+    graph = prepare_dual_transport(grid, faces, east, north)
+    adjacent = np.column_stack((faces.cell_i, faces.cell_j))
+    routes, count = face_routes(grid.npix, adjacent, graph.pairs)
+    return RoutedDualTransport(graph.pairs, graph.diffusion, graph.adv_indices, graph.wind, count, routes)
 
 
 def diagnose(nside):

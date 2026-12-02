@@ -1,0 +1,107 @@
+"""Production HEALPix seasonal moisture, surface sources and interface transfers (#1111)."""
+
+from dataclasses import fields, replace
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from app import healpix_faces
+from app.hydroclimate import lfpm
+from app.hydroclimate.climate_moisture import (
+    DEFAULT_MOISTURE_PARAMS,
+    MoistureSurface,
+    build_moisture_geometry,
+    compute_seasonal_moisture,
+)
+from app.hydroclimate.climate_wind import SeasonalWindSnapshot, build_wind_geometry
+from app.hydroclimate.lfpm_remap import parent_transfer_residual, prolong
+
+
+@pytest.fixture
+def forcing():
+    geometry = build_wind_geometry(4, (12, 24), broad_nside=2)
+    x, y, z = geometry.grid.world_xyz.T
+    ocean = x < 0.0
+    surface = MoistureSurface(
+        1000 * x, ocean, 24 - 15 * z**2 + 2 * y, 15 - 40 * z**2,
+        np.full_like(x, 0.1), np.where(ocean, 0, 0.2),
+    )
+    winds = tuple(
+        SeasonalWindSnapshot(dec, -5 * x, 4 * z, 2 + y, 0.0)
+        for dec in (-0.4, 0.4)
+    )
+    return winds, geometry, surface
+
+
+def test_moisture_params_match_g3b():
+    root = Path(__file__).resolve().parents[2]
+    g3b = json.loads((root / "analysis/issue1093/g3b-params.json").read_text())
+    for field in fields(DEFAULT_MOISTURE_PARAMS):
+        assert getattr(DEFAULT_MOISTURE_PARAMS, field.name) == g3b[field.name]
+
+
+def test_two_seasons_close_water_ledger_and_remap(forcing):
+    winds, geometry, surface = forcing
+    result = compute_seasonal_moisture(winds, geometry, surface)
+    assert result.precipitation_mm.shape == geometry.target_shape
+    assert result.interface_residual < 1e-12
+    assert result.max_parent_transfer_residual == 0.0
+    assert np.all(result.precipitation_mm >= 0)
+    assert result.precipitation_mm.max() > 0
+    for solution in result.seasons:
+        assert solution.solver_tier == ("scipy" if lfpm.solve_lfpm_rs is None else "S1")
+        water = solution.water
+        assert water.relative_ledger_residual < 1e-12
+        assert np.all(water.vapor_kg_m2 >= 0)
+        assert np.all(water.cloud_kg_m2 >= 0)
+        frozen_land = (~surface.is_ocean) & (surface.land_temperature_c < -4)
+        assert frozen_land.any()
+        assert np.all(water.evaporation_kg_m2_s[frozen_land] == 0.0)
+        np.testing.assert_allclose(
+            water.effective_precipitation_kg_m2_s,
+            (1 - surface.recycling) * water.precipitation_kg_m2_s,
+        )
+    assert not np.allclose(result.seasons[0].water.cloud_kg_m2, result.seasons[1].water.cloud_kg_m2)
+    np.testing.assert_allclose(result.fine_rain_kg_m2_s, np.mean(
+        [season.water.effective_precipitation_kg_m2_s for season in result.seasons], axis=0,
+    ))
+    remap = build_moisture_geometry(geometry.wind_nside, geometry.target_shape)
+    np.testing.assert_allclose(
+        remap.target_area_fractions @ result.precipitation_mm.ravel(),
+        result.fine_rain_kg_m2_s.mean() * (365.25 * 86400), rtol=1e-12,
+    )
+
+
+def test_all_dry_zero_tilt_has_zero_rain(forcing):
+    winds, geometry, surface = forcing
+    dry_surface = replace(surface, is_ocean=np.zeros_like(surface.is_ocean),
+                          land_water_fraction=np.zeros_like(surface.land_water_fraction))
+    result = compute_seasonal_moisture((replace(winds[0], declination_rad=0.0),), geometry, dry_surface)
+    assert len(result.seasons) == 1
+    assert result.interface_residual == 0.0
+    np.testing.assert_array_equal(result.precipitation_mm, 0.0)
+
+
+def test_inverse_beta_prolongation_conserves_each_parent():
+    rain = np.array([2.0, 3.0, 0.0])
+    beta = np.array([1.0, 2.0, 3.0, 4.0] * 3)
+    children = prolong(rain, beta).reshape(-1, 4)
+    assert np.all(np.diff(children[:2], axis=1) < 0.0)
+    np.testing.assert_allclose(children.mean(axis=1), rain, rtol=1e-15)
+    assert parent_transfer_residual(rain, children) < 1e-15
+
+
+@pytest.mark.skipif(lfpm.solve_lfpm_rs is None, reason="native/SciPy comparison needs Rust")
+def test_no_rust_fallback_solves_the_same_graph(forcing, monkeypatch):
+    native = compute_seasonal_moisture(*forcing)
+    monkeypatch.setattr(lfpm, "solve_lfpm_rs", None)
+    monkeypatch.setattr(healpix_faces, "project_face_wind_rs", None)
+    reference = compute_seasonal_moisture(*forcing)
+    assert all(season.solver_tier == "scipy" for season in reference.seasons)
+    for actual, expected in zip(reference.seasons, native.seasons, strict=True):
+        assert actual.water.relative_ledger_residual < 1e-12
+        np.testing.assert_allclose(actual.water.vapor_kg_m2, expected.water.vapor_kg_m2, rtol=1e-10)
+        np.testing.assert_allclose(actual.water.cloud_kg_m2, expected.water.cloud_kg_m2, rtol=1e-10)
+    np.testing.assert_allclose(reference.precipitation_mm, native.precipitation_mm, rtol=1e-10)

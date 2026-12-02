@@ -127,7 +127,7 @@ def solstice_declinations(axial_tilt_deg: float) -> tuple[float, ...]:
     return (-tilt_rad, tilt_rad)
 
 
-def _geographic_frame(xyz: np.ndarray, lon_rad: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def geographic_frame(xyz: np.ndarray, lon_rad: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Orthonormal geographic (east, north) 3D unit vectors at each point."""
     east = np.stack((-np.sin(lon_rad), np.cos(lon_rad), np.zeros_like(lon_rad)), axis=-1)
     north = np.cross(xyz, east)
@@ -142,7 +142,7 @@ def _eddy_speed_floor(lat_deg: np.ndarray) -> np.ndarray:
     return 1.5 + midlat + polar
 
 
-def _sample_ring_neighbors(
+def sample_ring_neighbors(
     grid: HealpixGrid,
     geo_east: np.ndarray,
     geo_north: np.ndarray,
@@ -181,14 +181,14 @@ def build_wind_geometry(
             f"wind_nside ({wind_nside}) must be a positive multiple of broad_nside ({broad_nside})"
         )
     grid = build_healpix_grid(wind_nside)
-    geo_east, geo_north = _geographic_frame(grid.world_xyz, grid.lon_rad)
+    geo_east, geo_north = geographic_frame(grid.world_xyz, grid.lon_rad)
     rot_c = np.sum(geo_east * grid.east, axis=1)
     rot_s = np.sum(geo_east * grid.north, axis=1)
     eddy = _eddy_speed_floor(np.degrees(grid.lat_rad))
 
     ring_lat_rad, ring_groups = np.unique(grid.lat_rad, return_inverse=True)
     ring_counts = np.bincount(ring_groups)
-    relief_ring = _sample_ring_neighbors(grid, geo_east, geo_north, relief_ring_km)
+    relief_ring = sample_ring_neighbors(grid, geo_east, geo_north, relief_ring_km)
 
     broad_grid = build_healpix_grid(broad_nside)
     broad_indices, broad_weights = broad_grid.bilinear_interpolation_weights(
@@ -200,7 +200,7 @@ def build_wind_geometry(
     target_lat, target_lon, target_xyz = climate._build_grid(*target_shape)
     flat_xyz = target_xyz.reshape(-1, 3)
     flat_lon = np.tile(np.radians(target_lon), len(target_lat))
-    target_east, target_north = _geographic_frame(flat_xyz, flat_lon)
+    target_east, target_north = geographic_frame(flat_xyz, flat_lon)
     sample_lat, sample_lon = xyz_to_latlon(flat_xyz)
     target_indices = grid.ang2pix(sample_lon, sample_lat)
 
@@ -431,7 +431,7 @@ def restrict_wind_to_parent(
     group_size = ratio * ratio
     fine_vec = snapshot.u[:, None] * fine_geom.geo_east + snapshot.v[:, None] * fine_geom.geo_north
     coarse_vec = fine_vec.reshape(-1, group_size, 3).mean(axis=1)
-    coarse_east, coarse_north = _geographic_frame(coarse_grid.world_xyz, coarse_grid.lon_rad)
+    coarse_east, coarse_north = geographic_frame(coarse_grid.world_xyz, coarse_grid.lon_rad)
     coarse_u = np.einsum("ij,ij->i", coarse_vec, coarse_east)
     coarse_v = np.einsum("ij,ij->i", coarse_vec, coarse_north)
     coarse_eff = snapshot.u_eff.reshape(-1, group_size).mean(axis=1)

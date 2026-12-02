@@ -135,9 +135,16 @@ class FaceWindProjection:
             return project_face_wind_rs(self.pairs, self.coefficients, east, north)
         if not np.isfinite(east).all() or not np.isfinite(north).all():
             raise ValueError("nonfinite wind")
-        i, j = self.pairs.T
-        ei, ni, ej, nj = self.coefficients.T
-        return ei * east[i] + ni * north[i] + ej * east[j] + nj * north[j]
+        # Curved LFPM faces integrate a wider stencil than the two-cell midpoint fit.
+        if np.any(self.pairs < 0) or np.any(self.pairs >= self.npix):
+            raise ValueError("HEALPix face index outside wind field")
+        velocity = np.zeros(len(self.pairs))
+        for slot, cells in enumerate(self.pairs.T):
+            velocity += (self.coefficients[:, 2 * slot] * east[cells]
+                         + self.coefficients[:, 2 * slot + 1] * north[cells])
+        if not np.isfinite(velocity).all():
+            raise ValueError("nonfinite HEALPix face velocity")
+        return velocity
 
 
 def prepare_face_wind(faces: HealpixFaces, center_xyz: np.ndarray,

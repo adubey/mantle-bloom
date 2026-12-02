@@ -1,0 +1,115 @@
+{
+  "seed": 910211954,
+  "platform": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "logical_cpus": 10,
+  "load_before": [
+    5.6337890625,
+    4.4072265625,
+    3.5361328125
+  ],
+  "cases": [
+    {
+      "density": 1,
+      "max_difference_mm_yr": 1.8189894035458565e-11,
+      "max_difference_relative_to_peak": 1.1313723946694005e-15,
+      "max_parent_transfer_residual": 0.0,
+      "global_prolongation_residual": 0.0,
+      "interface_residual": 0.0,
+      "seasons": [
+        {
+          "tier": "S1",
+          "krylov_steps": 18,
+          "sweeps": 0,
+          "active_iterations": 1,
+          "linear_residual": 2.0709216230982294e-14,
+          "ledger": 1.2872895371776718e-15,
+          "independent_ledger": 8.581930247851166e-16,
+          "evap_kg_m2_s": 6.316773389978196e-05,
+          "rain_kg_m2_s": 6.31677338997819e-05,
+          "min_vapor_kg_m2": 1.1127474801679455e-17,
+          "min_cloud_kg_m2": 1.1965168144938328e-17
+        },
+        {
+          "tier": "S1",
+          "krylov_steps": 18,
+          "sweeps": 0,
+          "active_iterations": 1,
+          "linear_residual": 2.302385484298761e-14,
+          "ledger": 9.812528831950451e-15,
+          "independent_ledger": 6.493585256437813e-16,
+          "evap_kg_m2_s": 6.261191601033964e-05,
+          "rain_kg_m2_s": 6.26119160103396e-05,
+          "min_vapor_kg_m2": 1.9009656070294484e-17,
+          "min_cloud_kg_m2": 2.046294038882797e-17
+        }
+      ]
+    },
+    {
+      "density": 4,
+      "max_difference_mm_yr": 1.1550582712516189e-10,
+      "max_difference_relative_to_peak": 2.5533305339094183e-15,
+      "max_parent_transfer_residual": 1.9155051050755997e-16,
+      "global_prolongation_residual": 0.0,
+      "interface_residual": 0.0,
+      "seasons": [
+        {
+          "tier": "S1",
+          "krylov_steps": 32,
+          "sweeps": 0,
+          "active_iterations": 1,
+          "linear_residual": 3.24877336677787e-14,
+          "ledger": 6.24231117343108e-15,
+          "independent_ledger": 2.1280606273060524e-16,
+          "evap_kg_m2_s": 6.368487336390024e-05,
+          "rain_kg_m2_s": 6.368487336390022e-05,
+          "min_vapor_kg_m2": 2.5186715204842352e-23,
+          "min_cloud_kg_m2": 2.715030044948386e-23
+        },
+        {
+          "tier": "S1",
+          "krylov_steps": 31,
+          "sweeps": 0,
+          "active_iterations": 1,
+          "linear_residual": 3.154668630247559e-14,
+          "ledger": 5.579846161657675e-15,
+          "independent_ledger": 6.438284032681969e-16,
+          "evap_kg_m2_s": 6.314971700816663e-05,
+          "rain_kg_m2_s": 6.314971700816659e-05,
+          "min_vapor_kg_m2": 6.686171076777687e-23,
+          "min_cloud_kg_m2": 7.19994225029742e-23
+        }
+      ],
+      "timing": {
+        "production_moisture": {
+          "median_s": 0.1899306671693921,
+          "min_s": 0.1500414169859141,
+          "max_s": 0.23101191595196724,
+          "samples_s": [
+            0.1899306671693921,
+            0.1969721249770373,
+            0.23101191595196724,
+            0.1500414169859141,
+            0.17279720795340836
+          ]
+        },
+        "g3_full_snapshot": {
+          "median_s": 0.4301756250206381,
+          "min_s": 0.34903616714291275,
+          "max_s": 0.5377978750038892,
+          "samples_s": [
+            0.44399083289317787,
+            0.4301756250206381,
+            0.5377978750038892,
+            0.34903616714291275,
+            0.37266262504272163
+          ]
+        }
+      }
+    }
+  ],
+  "load_after": [
+    5.31494140625,
+    4.37744140625,
+    3.53515625
+  ]
+}
