@@ -1,17 +1,4 @@
-"""Shallow-water wind solver over the world's HEALPix grid -- `(npix,)` flat arrays via
-`fluid_dynamics_healpix` primitives, no polar zonal filter/sponge drag needed (nothing to
-compensate for on an equal-area grid, unlike an equirectangular one).
-
-Owns wind (`u`/`v`/`eta`) and air temperature (`temperature_c`) only. Humidity and
-precipitation are *not* prognostic here any more -- `climate.compute_climate` derives them
-diagnostically every step from this state's wind plus terrain/ocean temperature (see
-climate.py's own module docstring). The shallow-water momentum equation has drag, viscosity,
-and orographic damping but nothing that would sustain a planetary circulation on its own, so
-`(u, v)` is additionally relaxed toward a latitude-banded target (the same trade-wind/
-westerly/polar-easterly structure `climate.compute_wind` bootstraps from, minus the mountain/
-temperature-gradient terms this solver produces itself) at `WIND_FORCING_RELAXATION_PER_S` --
-without it, the bootstrap winds spin down to a near-still thermal-gradient balance within a
-few tectonic steps, taking the Ekman-forced ocean currents down with them."""
+"""Legacy atmospheric CFD state and standalone solver retained for old saves and diagnostics."""
 
 from __future__ import annotations
 
@@ -71,14 +58,11 @@ class AtmosphereCFDState:
     elapsed_seconds: float = 0.0
 
     def resample_scalar_to_equirect(self, field: np.ndarray, height: int, width: int) -> np.ndarray:
-        """The seam `climate.py`'s `compute_climate` calls polymorphically against either a
-        v1 (equirectangular) or v2 (HEALPix) CFD state -- see climate.py's own small edit.
-        Same seam `resample_uv_to_equirect` below uses, just for a scalar field."""
+        """Sample a legacy CFD scalar field on a latitude–longitude grid."""
         return healpix_grid.resample_to_equirect(self.grid, field, height, width)
 
     def resample_uv_to_equirect(self, height: int, width: int) -> tuple[np.ndarray, np.ndarray]:
-        """The seam `climate.py`'s `compute_climate` calls polymorphically against either a
-        v1 (equirectangular) or v2 (HEALPix) CFD state -- see climate.py's own small edit."""
+        """Sample both legacy wind components on a latitude–longitude grid."""
         u = self.resample_scalar_to_equirect(self.u, height, width)
         v = self.resample_scalar_to_equirect(self.v, height, width)
         return u, v
@@ -99,21 +83,60 @@ def _equilibrium_temperature(world: "World", grid: healpix_grid.HealpixGrid, is_
     return np.where(is_ocean, ocean, land)
 
 
+TRADE_WIND_MAX_LAT = 30.0
+WESTERLIES_MAX_LAT = 60.0
+# Climatological mean 10 m wind speed (m/s) over open ocean, by |latitude| band centre: the
+# ERA5 1990-2019 zonal means of the instantaneous speed, the two hemispheres averaged since
+# this model has no hemispheric asymmetry (the Southern Ocean's 9.7-10.6 m/s and the northern
+# storm tracks' 8.1-8.2 straddle the 45-55 deg values). See analysis/issue526/README.md and
+# bin/debug/era5_surface_wind_climatology.py (#526). It is the *mean speed*, not the length
+# of the mean vector -- mid-latitude transients make the two differ several-fold -- because
+# every speed-linear consumer (weathering, evaporation) wants the former.
+OCEAN_WIND_SPEED_LAT_DEG = np.array([5.0, 15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0])
+OCEAN_WIND_SPEED_M_S = np.array([5.5, 6.7, 6.6, 7.3, 8.9, 9.4, 8.0, 6.6, 5.9])
+# Dimensionless: the tangent of the angle between the surface wind and the meridian is
+# CORIOLIS_DEFLECTION_GAIN * sin(lat). A friction-Coriolis balance in the boundary layer gives
+# tan = f / r = (2 * Omega / r) * sin(lat), so 1.8 corresponds to an effective drag rate r of
+# 8.1e-5 s^-1. That is about five times Earth's: ERA5's trades (u/v ~ 2.4 at 10-20 deg) imply a
+# gain of ~9, i.e. surface winds here are more meridional than Earth's. Kept at 1.8 because the
+# original CFD forcing was calibrated at this value (#526).
+CORIOLIS_DEFLECTION_GAIN = 1.8
+
+
+def coriolis_parameter(lat_deg: np.ndarray) -> np.ndarray:
+    return np.sin(np.radians(lat_deg))
+
+
+def meridional_direction_for_lat(lat_deg: np.ndarray) -> np.ndarray:
+    """+1 (northward) or -1 (southward): equatorward in the trade-wind and polar-easterly
+    bands, poleward in the westerlies -- the near-surface branch of the real 3-cell
+    circulation, kept as an empirical pattern (see module docstring)."""
+    abs_lat = np.abs(lat_deg)
+    hemisphere = np.where(lat_deg >= 0, 1.0, -1.0)
+    toward_equator = -hemisphere
+    toward_pole = hemisphere
+    return np.where(abs_lat < TRADE_WIND_MAX_LAT, toward_equator, np.where(abs_lat < WESTERLIES_MAX_LAT, toward_pole, toward_equator))
+
+
+def _planetary_wind(lat_deg: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """(u, v), eastward/northward 10 m wind in m/s over flat open ocean: the near-surface
+    branch of the three-cell circulation, meridional_direction_for_lat's band direction
+    deflected by CORIOLIS_DEFLECTION_GAIN, at the ERA5 mean speed OCEAN_WIND_SPEED_M_S.
+    The legacy solver relaxes toward this field."""
+    speed = np.interp(np.abs(lat_deg), OCEAN_WIND_SPEED_LAT_DEG, OCEAN_WIND_SPEED_M_S)
+    deflection = CORIOLIS_DEFLECTION_GAIN * coriolis_parameter(lat_deg)
+    v = meridional_direction_for_lat(lat_deg) * speed / np.sqrt(1.0 + deflection ** 2)
+    return deflection * v, v
+
+
 def _target_wind(grid: healpix_grid.HealpixGrid) -> tuple[np.ndarray, np.ndarray]:
-    """Latitude-banded target the solver's wind is relaxed toward -- `climate.planetary_wind`,
-    the same 10 m flat-ocean wind `climate.compute_wind` starts from, evaluated on this HEALPix
-    grid's own per-pixel latitude. Deliberately *without* compute_wind's mountain-deflection/wake
-    and temperature-gradient terms: this solver produces those itself (orographic deflection
-    in the momentum pass, the pressure-gradient/thermal term via `eta`), so the target is
-    only the planetary-scale banded structure they modify. Sharing it keeps the solver aimed at
-    the same 10 m wind as the diagnostic model (#526), though it settles at only 0.42-0.66x of
-    it (#530)."""
-    u_target, v_target = climate.planetary_wind(np.degrees(grid.lat_rad))
+    """Latitude-banded ten-metre wind target for the legacy solver."""
+    u_target, v_target = _planetary_wind(np.degrees(grid.lat_rad))
     return u_target.astype(np.float32), v_target.astype(np.float32)
 
 
 def init_atmosphere_cfd(world: "World", terrain: climate.ClimateFields) -> AtmosphereCFDState:
-    """Bootstraps this world's permanent `World.atmosphere_cfd_state` from `terrain` (a
+    """Build standalone legacy CFD state from `terrain` (a
     `climate.compute_climate` diagnostic snapshot, whose seasonal annual-mean wind vector
     seeds the CFD state, on the equirectangular render/erosion grid) resampled onto a fresh
     HEALPix grid -- the HEALPix analogue of v1's own
@@ -510,7 +533,7 @@ def _atmosphere_substep_loop_kernel(  # noqa: C901
 
 
 def _atmosphere_backend(state: AtmosphereCFDState) -> str:
-    """Backend selected for this state, also recorded for exact replay (#1043)."""
+    """Native or fallback backend selected for this legacy state."""
     fields = (state.u, state.v, state.eta, state.temperature_c)
     if (fdh._rust_cfd is not None and hasattr(fdh._rust_cfd, "AtmosphereContext")
             and all(a.dtype == np.float32 for a in fields) and fdh._native_stencil_grid(state.grid)):
@@ -536,7 +559,6 @@ def _rust_atmosphere_context(grid, equilibrium, target_u, target_v, drag, normal
     )
 
 
-@trace.traced("Solving wind and ocean currents", trace.HYDRO, user=True)
 def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: float) -> None:
     del world
     grid = state.grid

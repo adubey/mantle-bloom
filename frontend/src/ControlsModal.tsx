@@ -9,7 +9,6 @@ interface Props {
   iceAgePeriodYears: number;
   simulatePlateMovement: boolean;
   simulateClimateBiomes: boolean;
-  windModel: string;
   faultDeformationMode: string;
   splitMethod: SplitMethod;
   debugDiagnostics: boolean;
@@ -20,7 +19,6 @@ interface Props {
   onIceAgePeriodChange: (v: number) => void;
   onSimulatePlateMovementChange: (v: boolean) => void;
   onSimulateClimateBiomesChange: (v: boolean) => void;
-  onWindModelChange: (v: string) => void;
   onFaultDeformationModeChange: (v: string) => void;
   onSplitMethodChange: (v: SplitMethod) => void;
   onDebugDiagnosticsChange: (v: boolean) => void;
@@ -110,7 +108,7 @@ const selectStyle = {
 
 // Real-time controls for World's live-adjustable properties (see backend app/world.py's
 // World.sea_level_m/World.solar_multiplier/World.ice_age_period_years/
-// World.simulate_plate_movement/World.simulate_climate_biomes/World.wind_model and its
+// World.simulate_plate_movement/World.simulate_climate_biomes and its
 // tuning-knob field group, plus main.py's /worlds/{world_id}/controls) -- unlike the "Generate World"
 // dialog's sliders, these apply to the *current* world immediately, no regenerate needed.
 // Controlled from App.tsx's own state (not local state here) since the same values also need
@@ -121,7 +119,6 @@ export default function ControlsModal({
   iceAgePeriodYears,
   simulatePlateMovement,
   simulateClimateBiomes,
-  windModel,
   faultDeformationMode,
   splitMethod,
   debugDiagnostics,
@@ -132,7 +129,6 @@ export default function ControlsModal({
   onIceAgePeriodChange,
   onSimulatePlateMovementChange,
   onSimulateClimateBiomesChange,
-  onWindModelChange,
   onFaultDeformationModeChange,
   onSplitMethodChange,
   onDebugDiagnosticsChange,
@@ -351,18 +347,6 @@ export default function ControlsModal({
               )}
             </div>
 
-            <div style={{ borderTop: "1px solid #333", paddingTop: 14, marginTop: 14 }}>
-              <label style={{ display: "block", marginBottom: 6 }}>Wind model</label>
-              <select value={windModel} onChange={(e) => onWindModelChange(e.target.value)} style={selectStyle}>
-                <option value="cfd">Shallow-water CFD (accurate)</option>
-                <option value="diagnostic">Diagnostic / ABL (fast)</option>
-              </select>
-              <div style={{ fontSize: 11, color: "#999", marginTop: 8 }}>
-                {windModel === "diagnostic"
-                  ? "Skips the shallow-water solve -- much faster steps, approximating the CFD climate. Wind/temperature maps show the closed-form field."
-                  : "Genuine time-integrated shallow-water solve -- the largest single cost of a step at high fluid-dynamics resolution."}
-              </div>
-            </div>
           </div>
         )}
 

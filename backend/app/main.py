@@ -247,11 +247,7 @@ class GenerateRequest(BaseModel):
     # Validated against climate.CLIMATE_DENSITY_CHOICES below, same reasoning node_density's
     # own validation gives.
     climate_density: float = 1.0
-    # The UI's "Fluid dynamics resolution" Advanced-settings choice -- how finely Ocean/
-    # Atmospheric Fluid Dynamics resolves currents/wind, independent of climate_density (see
-    # World.fluid_density's own comment for why). Validated against
-    # climate.FLUID_DENSITY_CHOICES below -- a smaller, lower-capped set than
-    # climate_density's own, see that constant's own comment for why.
+    # Accepted for legacy generation clients (#1109).
     fluid_density: float = 1.0
     # The "Human-made" Generate World tab's drawn-or-loaded coastline (see worldsketch.py) --
     # when present, land/sea (and, where painted, mountains/rivers) come from this image
@@ -322,7 +318,7 @@ class ControlsRequest(BaseModel):
     # StatsModal.tsx's "Controls" button) sends only whichever control the user actually
     # touched. Omitted fields leave that World attribute untouched. See World.sea_level_m/
     # World.solar_multiplier/World.simulate_plate_movement/World.simulate_climate_biomes/
-    # World.wind_model for what each one does physically.
+    # World.ice_age_period_years for the climate controls.
     sea_level_m: float | None = None
     solar_multiplier: float | None = None
     # Full period (years) of the glacial<->interglacial cycle; 0 disables it. See
@@ -337,7 +333,7 @@ class ControlsRequest(BaseModel):
     glacier_step_years: float | None = None
     glacier_stop_mode: str | None = None
     glacier_max_substeps: int | None = None
-    wind_model: str | None = None
+    wind_model: str | None = None  # Legacy field; both accepted values use seasonal climate.
     fault_deformation_mode: str | None = None
     split_method: str | None = None
     # RFC 0021's force forms (#971): B.1 ridge push, B.2 sunk-slab drag, B.3 the age force column. Experimental until G2.
@@ -1290,7 +1286,6 @@ def delete_world(world_id: str) -> dict:
 def _step_weights(world: World) -> dict[str, float]:
     """The overlay-bar weights for the phases this world's next step will run (#801)."""
     return trace.step_weights(
-        world.wind_model,
         plate_movement=world.simulate_plate_movement,
         climate_biomes=world.simulate_climate_biomes,
     )
@@ -1571,9 +1566,7 @@ def get_summary(world_id: str) -> dict:
 @app.post("/worlds/{world_id}/step")
 def step(world_id: str, req: StepRequest) -> StreamingResponse:
     """Advances plate tectonics/climate/erosion by `req.years` (see world.step_world_progress)
-    -- and, gated on World.simulate_climate_biomes the same way erosion/hydrology already
-    are, Ocean/Atmospheric Fluid Dynamics by their own fixed real-time increment regardless
-    of `req.years` (see world.py's `_advance_fluid_dynamics`). Streams newline-delimited
+    and streams newline-delimited
     JSON progress the same shape /worlds/{world_id}/generate and /worlds/{world_id}/animate do: a `{"type":
     "progress", "fraction": f, "phase": label}` line (`f` from 0 to 1, `label` a
     human-readable phase name for the run overlay, #629) after each per-plate

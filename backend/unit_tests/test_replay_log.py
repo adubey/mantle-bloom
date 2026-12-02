@@ -465,9 +465,8 @@ def test_fingerprint_of_a_set_of_objects_survives_a_save_and_load(world):
     assert replay_log.fingerprint(reloaded)["token_set"] == replay_log.fingerprint(world)["token_set"]
 
 
-def test_replay_refuses_different_recorded_cfd_backend(monkeypatch):
+def test_replay_directs_legacy_cfd_records_to_the_recording_build(monkeypatch):
     world = object()
     monkeypatch.setattr(replay_log, "load_record", lambda _: (world, {"cfd_backend": "rust"}))
-    monkeypatch.setattr(replay_log, "_cfd_backend", lambda _: "python")
-    with pytest.raises(ValueError, match="requires CFD backend 'rust'.*'python'"):
+    with pytest.raises(ValueError, match="requires CFD backend 'rust'.*recording build"):
         replay_log.replay("unused")

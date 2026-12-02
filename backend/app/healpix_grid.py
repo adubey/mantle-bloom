@@ -255,12 +255,7 @@ def build(nside: int) -> HealpixGrid:
 
 
 def resample_from_equirect(grid: HealpixGrid, field_hw: np.ndarray, lat_deg_rows: np.ndarray) -> np.ndarray:
-    """Nearest-cell lookup from an existing `(H, W)` equirectangular field (row 0 = north
-    pole, `lat_deg_rows` its own row latitudes, columns evenly spaced in longitude -- the
-    same convention `climate.py`/`fluid_dynamics.py` use) onto this HEALPix grid's `(npix,)`
-    pixels -- used once, at `init_*_cfd`, to bootstrap v2's fluid state from v1's diagnostic
-    climate snapshot the same way v1's own `init_atmosphere_cfd` bootstraps from
-    `climate.compute_wind`."""
+    """Sample a north-to-south latitude–longitude field at the HEALPix cells."""
     height, width = field_hw.shape
     row = np.clip(np.searchsorted(-lat_deg_rows, -np.degrees(grid.lat_rad)), 0, height - 1)
     # Column 0 is longitude -180 degrees (this codebase's own convention -- see

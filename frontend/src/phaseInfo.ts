@@ -99,11 +99,6 @@ const PHASE_LINKS: Record<string, PhaseLink[]> = {
     { label: "Fault — Wikipedia", url: `${WIKI}/Fault_(geology)` },
     { label: "Faults in the model", url: `${DOCS}/tectonics.md#faults` },
   ],
-  "Solving wind and ocean currents": [
-    { label: "Atmospheric circulation — Wikipedia", url: `${WIKI}/Atmospheric_circulation` },
-    { label: "Ocean current — Wikipedia", url: `${WIKI}/Ocean_current` },
-    { label: "Atmospheric fluid dynamics in the model", url: `${DOCS}/climate.md#atmospheric-fluid-dynamics-atmosphere_cfdpy` },
-  ],
   "Resolving climate": [
     { label: "Climate — Wikipedia", url: `${WIKI}/Climate` },
     { label: "Climate in the model", url: `${DOCS}/climate.md#climate-climatepy` },

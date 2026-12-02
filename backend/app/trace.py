@@ -51,7 +51,6 @@ STEP_WEIGHTS: dict[str, float] = {
     "Filling seafloor gaps": 0.45,
     "Moving magma": 0.07,
     "Raising mantle plumes": 0.03,
-    "Solving wind and ocean currents": 2.7,  # CFD wind only, see step_weights
     "Resolving climate": 0.49,
     "Resolving rivers and lakes": 0.77,
     "Marching glaciers": 0.44,
@@ -85,18 +84,16 @@ _PLATE_MOVEMENT_LABELS = frozenset({
     "Raising volcanoes",
 })
 _CLIMATE_LABELS = frozenset({
-    "Solving wind and ocean currents", "Resolving climate", "Resolving rivers and lakes", "Marching glaciers",
+    "Resolving climate", "Resolving rivers and lakes", "Marching glaciers",
     "Eroding and depositing sediment", "Forming natural resources",
 })
 
 
-def step_weights(wind_model: str, plate_movement: bool = True, climate_biomes: bool = True) -> dict[str, float]:
+def step_weights(*, plate_movement: bool = True, climate_biomes: bool = True) -> dict[str, float]:
     """`STEP_WEIGHTS` for a world: only the phases that will run count, or the bar would top
-    out early. The CFD solver's label needs `wind_model == "cfd"`, the plate phases
-    `simulate_plate_movement`, and the climate, water and erosion phases `simulate_climate_biomes`."""
+    out early. Plate work and hydrometeorology are independently skippable.
+    """
     skipped: set[str] = set()
-    if wind_model != "cfd":
-        skipped.add("Solving wind and ocean currents")
     if not plate_movement:
         skipped |= _PLATE_MOVEMENT_LABELS
     if not climate_biomes:

@@ -5,9 +5,10 @@ import zipfile
 
 import numpy as np
 import pytest
-from app import legacy_conversion, persistence, sparse_quad_patch
+from PIL import Image
+from app import legacy_conversion, persistence, render_image, sparse_quad_patch
 from app.collision_polarity import PlateCollisionMasks, PolarityFrame
-from app.hydroclimate import biomes, climate, hydrology, ice_sheet
+from app.hydroclimate import atmosphere_cfd, biomes, climate, hydrology, ice_sheet
 from app.elevation_lines import line_spacing_rad
 from app.world import World, generate_world, step_world
 
@@ -103,7 +104,7 @@ def test_round_trip_keeps_step_read_caches():
     np.testing.assert_array_equal(loaded.hydrology_cache.elevation, world.hydrology_cache.elevation)
     assert loaded.climate_cache is not None
     np.testing.assert_array_equal(loaded.climate_cache.precipitation_mm, world.climate_cache.precipitation_mm)
-    assert loaded.atmosphere_cfd_state is not None
+    assert loaded.atmosphere_cfd_state is None
     assert loaded.erosion_cache is None
     assert loaded.land_kdtree_cache is None
 
@@ -313,22 +314,37 @@ def test_loading_a_save_drops_the_retired_line_engine_state():
     assert "gap_fill_algorithm" not in loaded.__dict__
 
 
-def test_loading_a_save_with_unitless_cached_humidity_converts_it_to_g_per_kg():
-    # Issue #522: saves before humidity had units cache `humidity`, a unitless index. Loading
-    # converts it by the factor the index's constants were converted by, and keeps the cached
-    # precipitation the next step's transpiration source reads.
-    world = generate_world(seed=3, num_plates=4)
+def test_legacy_pickle_discards_cfd_and_migrates_cached_humidity():
+    world = generate_world(
+        seed=3, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        cratons_first=False,
+    )
     cache = climate.compute_climate_cached(world)
     precipitation = cache.precipitation_mm.copy()
+    world.wind_model = "cfd"
+    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, cache)
     cache.__dict__["humidity"] = np.full_like(cache.__dict__.pop("humidity_g_kg"), 0.5)
 
-    # The migration path is for pre-v5 pickle saves (v5 never carries a cache); build a
-    # version-2 envelope the way those saves hold it.
     data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world})
     loaded = persistence.load_world_bytes(data)
+    assert loaded.wind_model == "cfd"
+    assert loaded.atmosphere_cfd_state is None
     assert "humidity" not in vars(loaded.climate_cache)
     np.testing.assert_allclose(loaded.climate_cache.humidity_g_kg, 0.5 * climate.HUMIDITY_INDEX_G_KG)
     np.testing.assert_array_equal(loaded.climate_cache.precipitation_mm, precipitation)
+
+    for view in ("temperature", "wind"):
+        png = render_image.render_png(loaded, "eckert4", view, 400, 222)
+        with Image.open(io.BytesIO(png)) as image:
+            pixels = np.asarray(image.convert("RGB"))
+        assert np.any(np.any(pixels != render_image.BACKGROUND_RGB, axis=-1))
+        if view == "wind":
+            assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
+
+    step_world(loaded, 500_000)
+    assert loaded.elapsed_years == 500_000
+    assert loaded.atmosphere_cfd_state is None
+    assert loaded.climate_cache.moisture_history is not None
 
 
 def test_loading_a_save_with_the_old_water_column_budget_rebuilds_it_in_m3():

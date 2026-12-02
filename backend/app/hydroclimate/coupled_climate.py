@@ -22,6 +22,8 @@ _RECYCLING_BY_KOPPEN = np.array([
     else 0.07 if code in _GRASSLANDS else 0.0
     for code in biomes.KOPPEN_CODES
 ])
+_LAKE_WATER_REFERENCE_DEPTH_M = 20.0
+_CHANNEL_WATER_REFERENCE_DEPTH_M = 50.0
 _AIR_DENSITY_KG_M3 = 1.2
 
 
@@ -46,8 +48,8 @@ def _sample_wind_surface(world, grid, node_cloud):
     lake = plates.collect_all_lake_depth(plate_list)[index]
     channel = plates.collect_all_channel_depth(plate_list)[index]
     water = np.clip(
-        lake / climate.LAKE_EVAPORATION_REFERENCE_DEPTH_M
-        + channel / climate.RIVER_EVAPORATION_REFERENCE_DEPTH_M,
+        lake / _LAKE_WATER_REFERENCE_DEPTH_M
+        + channel / _CHANNEL_WATER_REFERENCE_DEPTH_M,
         0.0, 1.0,
     )
     return terrain, water

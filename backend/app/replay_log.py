@@ -56,7 +56,7 @@ import numpy as np
 
 from . import continental_ledger, cratons, lithosphere, persistence, trace
 from .elevation_lines import line_spacing_rad
-from .hydroclimate import atmosphere_cfd, hydrology
+from .hydroclimate import hydrology
 from .world import World, step_world_progress
 
 REPLAY_LOG_DIR_ENV = "MANTLE_BLOOM_REPLAY_LOG_DIR"
@@ -429,12 +429,7 @@ def _record_name(seed: int, elapsed_years: float, fired: dict, now: float) -> st
     return f"{stamp}-seed{seed}-{elapsed_years / 1e6:.2f}myr-{'+'.join(sorted(fired))}"
 
 
-def _cfd_backend(world: World) -> str | None:
-    """Identify the atmospheric kernel when the step actually advances CFD (#1043)."""
-    state = getattr(world, "atmosphere_cfd_state", None)
-    if not getattr(world, "simulate_climate_biomes", False) or getattr(world, "wind_model", "diagnostic") != "cfd" or state is None:
-        return None
-    return atmosphere_cfd._atmosphere_backend(state)
+
 
 
 class ReplayLog:
@@ -557,7 +552,6 @@ class ReplayLog:
             "steps_taken_before": steps_before,
             "node_density": world.node_density,
             "controls": _controls(world),
-            "cfd_backend": _cfd_backend(world),
             "git": self._git,
             "step_seconds": seconds,
             "recorded_at": datetime.fromtimestamp(now, timezone.utc).isoformat(),
@@ -707,9 +701,8 @@ def replay(record_dir: str | os.PathLike[str]) -> ReplayResult:
     """Load a record's pre-step world, run its step, and compare against what was logged."""
     world, sidecar = load_record(record_dir)
     expected_backend = sidecar.get("cfd_backend")
-    actual_backend = _cfd_backend(world)
-    if expected_backend is not None and expected_backend != actual_backend:
-        raise ValueError(f"replay requires CFD backend {expected_backend!r}; current backend is {actual_backend!r}")
+    if expected_backend is not None:
+        raise ValueError(f"replay requires CFD backend {expected_backend!r}; use the recording build")
     error = None
     try:
         for _ in step_world_progress(world, sidecar["step_years"]):

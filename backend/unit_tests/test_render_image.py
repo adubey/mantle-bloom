@@ -1855,3 +1855,17 @@ def test_flow_arrow_head_is_capped_by_the_length_left_after_a_stub_is_dropped():
     tip, base_a, base_b = polygons[-1]
     head_px = float(np.hypot(*(tip - (base_a + base_b) / 2)))
     assert head_px <= render_image.FLOW_ARROW_HEAD_MAX_FRACTION * 30.0 + 1e-9
+
+@pytest.mark.parametrize("view", ["temperature", "wind"])
+def test_fresh_climate_views_render_without_cfd(view):
+    world = generate_world(
+        seed=3, num_plates=4, node_density=0.5, climate_density=0.5,
+        cratons_first=False,
+    )
+    assert world.atmosphere_cfd_state is None
+    png = render_image.render_png(world, "eckert4", view, 400, 222)
+    with Image.open(io.BytesIO(png)) as image:
+        pixels = np.asarray(image.convert("RGB"))
+    assert np.any(np.any(pixels != render_image.BACKGROUND_RGB, axis=-1))
+    if view == "wind":
+        assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))

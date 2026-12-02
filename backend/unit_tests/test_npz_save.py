@@ -6,6 +6,7 @@ import zipfile
 import numpy as np
 import pytest
 from app import npz_save, persistence
+from app.hydroclimate import atmosphere_cfd, climate
 from app.replay_log import fingerprint
 from app.surface_parity import state_hash
 from app.world import generate_world, step_world
@@ -68,7 +69,7 @@ def test_save_keeps_step_read_caches_and_drops_erosion_and_scratch(stepped_world
     assert loaded.hydrology_cache_step == stepped_world.hydrology_cache_step
     np.testing.assert_array_equal(loaded.climate_cache.precipitation_mm, stepped_world.climate_cache.precipitation_mm)
     np.testing.assert_array_equal(loaded.hydrology_cache.is_ocean, stepped_world.hydrology_cache.is_ocean)
-    assert loaded.atmosphere_cfd_state is not None
+    assert loaded.atmosphere_cfd_state is None
     assert loaded.erosion_cache is None
     assert loaded.collision_polarity_frame is not None
     assert loaded.land_kdtree_cache is None
@@ -102,7 +103,7 @@ def test_exact_profile_keeps_all_data_caches(stepped_world):
 
     assert loaded.climate_cache is not None
     assert loaded.hydrology_cache is not None
-    assert loaded.atmosphere_cfd_state is not None
+    assert loaded.atmosphere_cfd_state is None
     np.testing.assert_array_equal(loaded.climate_cache.precipitation_mm, stepped_world.climate_cache.precipitation_mm)
     np.testing.assert_array_equal(loaded.hydrology_cache.is_ocean, stepped_world.hydrology_cache.is_ocean)
     # Plate references re-link to the loaded world's own plates by id (#596).
@@ -486,7 +487,6 @@ def test_v5_load_backfills_initial_rock_age_records_for_an_older_save(stepped_by
 
 
 def test_compact_profile_drops_step_caches_and_rebuilds_climate_on_load(stepped_world):
-    assert stepped_world.atmosphere_cfd_state is not None
     assert stepped_world.collision_polarity_frame is not None
 
     loaded = persistence.load_world_bytes(persistence.save_compact_bytes(stepped_world))
@@ -496,7 +496,7 @@ def test_compact_profile_drops_step_caches_and_rebuilds_climate_on_load(stepped_
     assert loaded.atmosphere_cfd_state is None
     assert loaded.collision_polarity_frame is None
     # The loader rebuilds the climate cache for a stepped world (the safety net in
-    # `_rebuild_climate`); the other three rebuild on the first post-load step.
+    # `_rebuild_climate`); the other step caches rebuild on the first post-load step.
     assert loaded.climate_cache is not None
     assert np.any(loaded.climate_cache.precipitation_mm > 0)
 
@@ -531,21 +531,22 @@ def test_compact_save_is_smaller_than_default(stepped_world, stepped_bytes):
     assert len(persistence.save_compact_bytes(stepped_world)) < len(stepped_bytes)
 
 
-def test_compact_cfd_mode_load_steps_without_crashing():
-    # A compact save drops the CFD state; in cfd wind mode the first post-load step
-    # must cold-start it, not dereference None in `refresh_forcing` (#596 review).
-    # Crash-regression only (the envelope pin above is diagnostic-mode): completes
-    # and holds sane summary state.
-    world = generate_world(seed=3, num_plates=2, node_density=0.5)
+def test_old_v5_atmosphere_state_is_dropped_on_load():
+    world = generate_world(seed=3, num_plates=2, node_density=0.5, climate_density=0.5)
     world.wind_model = "cfd"
-    step_world(world, 100_000)
-    loaded = persistence.load_world_bytes(persistence.save_compact_bytes(world))
+    fields = climate.compute_climate_cached(world)
+    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, fields)
 
+    data = persistence.save_world_bytes(world)
+    manifest, archive = _manifest(data)
+    with archive:
+        assert manifest["world"]["atmosphere_cfd_state"] is not None
+    loaded = persistence.load_world_bytes(data)
+
+    assert loaded.wind_model == "cfd"
     assert loaded.atmosphere_cfd_state is None
     step_world(loaded, 100_000)
-
-    assert loaded.atmosphere_cfd_state is not None
-    assert 0.0 <= 1.0 - float(loaded.hydrology_cache.is_ocean.mean()) <= 1.0
+    assert loaded.atmosphere_cfd_state is None
     assert np.isfinite(loaded.sea_level_m)
 
 

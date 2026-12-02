@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import time
+from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.spatial import ConvexHull, QhullError
@@ -30,7 +31,6 @@ from . import (
     worldsketch,
 )
 from .hydroclimate import (
-    atmosphere_cfd,
     climate,
     erosion,
     eustasy,
@@ -45,6 +45,9 @@ from . import synthetic_relief as synthetic_relief_mod
 from .lithosphere_plate import generate_plates
 from .plates import Plate, gather_node_positions, query_workers
 from .spatial_index import SpatialIndex
+
+if TYPE_CHECKING:
+    from .hydroclimate.atmosphere_cfd import AtmosphereCFDState
 
 DEFAULT_MANTLE_CENTERS = 8
 DEFAULT_AXIAL_TILT_DEG = 23.5
@@ -165,17 +168,7 @@ class World:
     # choice, not a different climate model, but not entirely inconsequential to physics
     # either the way a pure render-quality setting would be.
     climate_density: float = climate.DEFAULT_CLIMATE_DENSITY
-    # Another fixed per-world property, set once at generation (the UI's "Fluid dynamics
-    # resolution" Advanced-settings choice, climate.FLUID_DENSITY_CHOICES -- capped lower than
-    # climate_density's own choices, see that constant's own comment for why) -- independent
-    # of climate_density, read only by atmosphere_cfd.init_atmosphere_cfd and world.py's own
-    # _advance_fluid_dynamics to size the atmospheric wind-solver grid. Unlike climate_density,
-    # lowering this doesn't touch the Biome/Combined/Resources/Soil-Quality render grid or
-    # erosion.py's own climate sampling at all -- it only trades off how finely the wind solve
-    # resolves the flow against how long each tectonics step's own fixed-real-time CFD
-    # advancement takes, since CFL substep count scales with grid spacing (see
-    # fluid_dynamics.cfl_substeps) and per-substep cost scales with cell count -- a real
-    # per-step cost, since the wind solve runs continuously alongside tectonics.
+    # Legacy generation/save setting retained for compatibility (#1109).
     fluid_density: float = climate.DEFAULT_FLUID_DENSITY
     # Sustained-collision tracking for merge_split.py: (plate_id, plate_id) -> accumulated
     # convergent years. See merge_split.update_collision_progress.
@@ -599,32 +592,10 @@ class World:
     glacier_step_years: float = 250.0
     glacier_stop_mode: str = "exhaust"
     glacier_max_substeps: int = 40
-    # Which air-temperature and rendered-wind source to use (live-adjustable via POST
-    # /world/controls, the "Controls" window). "cfd" selects the prognostic CFD state;
-    # "diagnostic" (default) displays seasonal diagnostic winds and temperature, leaving
-    # CFD wind state unadvanced. Seasonal winds always drive currents and moisture in
-    # climate.compute_climate. atmosphere_cfd_state is still kept in sync (init'd at
-    # generation, never cleared except by a compact save, which drops it) so switching
-    # to "cfd" mid-session resumes from a real, if now-stale, state rather than a cold
-    # start; the first cfd step after a compact load cold-starts it again instead.
+    # Preserve the requested value for API/save round trips. Both modes use seasonal climate.
     wind_model: str = "diagnostic"
-    # Atmospheric wind-solver state -- see docs/simulation-model/climate.md#ocean-atmospheric-fluid-dynamics.
-    # Always on, not a mode: generate_world populates it immediately after constructing this
-    # World (atmosphere_cfd.init_atmosphere_cfd) and nothing re-initializes or clears it
-    # again for the rest of this world's life, except a compact save (which drops it;
-    # the first cfd step then cold-starts it from a fresh diagnostic snapshot) --
-    # step_world's own _advance_fluid_dynamics just keeps
-    # advancing it by a fixed SECONDS_PER_TECTONIC_STEP (one simulated day) every tectonics
-    # step, gated on simulate_climate_biomes the same way erosion/hydrology already are.
-    # CFD wind_u/wind_v and air_temperature_c live here. Seasonal diagnostic winds, rather
-    # than these CFD winds, drive climate.py's ocean currents and precipitation in every mode.
-    # Ocean currents and precipitation are *not* CFD-solved -- they're diagnostic in climate.py
-    # every step (the ocean shallow-water solver was
-    # retired for lack of a stable operating point; see climate.py's module docstring). Typed
-    # `| None` only because a dataclass field default can't construct it inline -- never
-    # actually `None` once generate_world has returned, except on a compact-loaded world
-    # before its first cfd step rebuilds it.
-    atmosphere_cfd_state: atmosphere_cfd.AtmosphereCFDState | None = None
+    # Old saves may deserialize a CFD payload here. Loading discards it (#1109).
+    atmosphere_cfd_state: AtmosphereCFDState | None = None
 
     def log_event(self, message: str) -> None:
         self.events.append((self.elapsed_years, message))
@@ -650,7 +621,7 @@ class World:
         A `force=True` call that finds `climate_cache` still empty (generation) restores it to
         `None` afterward -- `compute_climate_cached` itself stashes whatever it computes back
         onto `world.climate_cache` as a side effect, and several call sites elsewhere
-        (coastline.py, climate.py's vegetation-transpiration source) read `climate_cache is
+        (coastline.py, coupled_climate.py's rainfall recycling) read `climate_cache is
         None` as "no step has run yet"; letting this method's own one-off snapshot leak into
         that field would make a freshly generated, never-stepped world look like it had.
 
@@ -902,10 +873,7 @@ def generate_world_progress(
     climate.CLIMATE_DENSITY_CHOICES) doesn't affect plate generation at all, only how finely
     climate.py's own grid resolves the world's climate every future step/render -- stored on
     World for the same reason node_density is (see World.climate_density's own comment).
-    `fluid_density` (the UI's "Fluid dynamics resolution" Advanced-settings choice) similarly
-    doesn't affect the plates/mantle generated above, but *does* immediately seed this world's
-    permanent atmosphere_cfd_state (see below) at its own resolution -- see World.fluid_density's
-    own comment for why it's a separate knob from climate_density rather than reusing it.
+    `fluid_density` is retained for older API clients and saves.
     `extra_sites_per_plate` controls how many adjacent Voronoi cells each plate fuses at
     generation (see lithosphere_plate.build_plate_tiling) -- higher means lumpier, less
     convex initial plate outlines; 0 is the old one-cell-per-plate tiling. `voronoi_points`
@@ -1029,43 +997,13 @@ def generate_world_progress(
 
 
 def finish_generation(world: World, log_message: str, initialize_rivers: bool = False):
-    """Shared tail every world-generation path (`generate_world`, `debug_worlds.
-    generate_debug_world`) runs once `world.plates` is populated: bootstrap the permanent
-    atmosphere wind-solver state, snapshot the eustatic water budget from the flat starting
-    sea level, and log the one generation event. Pulled out of `generate_world` so the
-    "Debugging Worlds" tab's scripted scenarios get the exact same bootstrap without
-    duplicating it.
-
-    A generator, yielding overdue-gated `("heartbeat", fraction)` ticks at its slow
-    sub-calls (#611) -- the climate solve and the CFD init can each run minutes with no
-    other output. Fractions are generate_world_progress's final-third ladder (5/6, 11/12);
-    callers that don't stream just drain it."""
+    """Seed the water budget, optional rivers, and the generation stats baseline."""
     clock = HeartbeatClock()
-    # See World.atmosphere_cfd_state's own comment for why it's populated here,
-    # unconditionally, rather than lazily. `terrain` is the diagnostic bootstrap snapshot the
-    # wind solver is seeded from (the seasonal solver's annual-mean vector), before the state
-    # it will read from every step after exists.
-    height, width = climate.grid_dimensions(world.climate_density)
-    terrain = climate.compute_climate(world, height, width)
+    # Snapshot the ocean water volume from the flat starting sea level. Each step
+    # re-solves sea_level_m against this fixed budget (eustasy.py).
+    eustasy.initialize_water_budget(world)
     if clock.due():
         yield ("heartbeat", 5 / 6)
-    world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, terrain)
-    if clock.due():
-        yield ("heartbeat", 11 / 12)
-
-    # Snapshot the ocean water volume from the flat starting sea level -- from here on
-    # step_world re-solves sea_level_m against this fixed budget every step (see eustasy.py).
-    eustasy.initialize_water_budget(world)
-
-    # Release the bootstrap snapshot before the baseline stats entry runs its own
-    # full-density solve below: holding both at once doubles this phase's peak allocation,
-    # which is what tips a hosted generate over a small container's RAM cap (#376). The
-    # snapshot is deliberately *not* lent to record_stats via climate_cache: compute_climate
-    # reads world.atmosphere_cfd_state to pick its air-temperature path (cold-start
-    # compute_air_temperature with no state yet, compute_air_temperature_diagnostic once
-    # the state above exists), so the baseline must solve fresh after the state it has
-    # always seen -- reusing this pre-state snapshot would silently move stats_history[0].
-    del terrain
 
     if initialize_rivers:
         # Seed first-step routing and river channels as part of generation, not as a later
@@ -1074,6 +1012,8 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         from . import initial_terrain
 
         initial_terrain.initialize_river_channels(world)
+    if clock.due():
+        yield ("heartbeat", 11 / 12)
 
     # Seed the persistent continental-material tracer before the baseline stats/save state.
     # Later terrain work records transfers through continental_ledger's public API.
@@ -1095,37 +1035,6 @@ def _clamp_column_caps(world: World) -> None:
         before = phase_budget.snapshot(plate, spacing_rad) if world.debug_diagnostics else None
         if lithosphere.clamp_column_caps(plate) and before is not None:
             phase_budget.record_snapshots(world, plate, "column_cap_clamp", before, phase_budget.snapshot(plate, spacing_rad))
-
-
-def _advance_fluid_dynamics(world: World, node_cloud: tuple[np.ndarray, list[Plate]]) -> None:
-    """Advances World.atmosphere_cfd_state by its fixed SECONDS_PER_TECTONIC_STEP (one
-    simulated day) once per tectonics step, *before* erosion/hydrology each step (unlike a
-    naive post-erosion ordering) -- so erosion/hydrology read post-substep, not pre-substep,
-    wind. No-op when `world.wind_model != "cfd"` (see World.wind_model), since diagnostic
-    mode leaves the CFD state unadvanced. Seasonal winds drive currents and moisture in
-    both modes; CFD mode additionally advances its prognostic wind and air-temperature state.
-    `world.climate_cache` still holds last step's snapshot at this point, so a fresh forcing
-    snapshot is computed regardless of whether fluid_density matches climate_density.
-    Erosion then computes its own snapshot on the same post-tectonics plates. The forcing
-    call uses skip_moisture=True to bypass SST projection and LFPM, but it still calculates
-    the winds, currents, swells and SST needed by its fields. This duplicated seasonal work
-    is tracked in #1124."""
-    if world.wind_model != "cfd":
-        return
-    terrain = climate.compute_climate(
-        world, *climate.grid_dimensions(world.fluid_density), node_cloud=node_cloud, skip_moisture=True
-    )
-    if world.atmosphere_cfd_state is None:
-        # A compact save drops the CFD state; cold-start it so the first post-load
-        # step rebuilds it (#596). Seeded from a climate_density snapshot, exactly
-        # like generation (`finish_generation`) rather than the fluid_density
-        # snapshot above: the solver grid is fluid_density either way, but the
-        # source detail propagates, and the seed-resolution imprint on wind and
-        # temperature persists for the world's life.
-        seed_terrain = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
-        world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, seed_terrain)
-    atmosphere_cfd.refresh_forcing(world, world.atmosphere_cfd_state, terrain)
-    atmosphere_cfd.step_atmosphere_cfd(world, world.atmosphere_cfd_state, atmosphere_cfd.SECONDS_PER_TECTONIC_STEP)
 
 
 def step_world(world: World, years: float, *, motion_diagnostics: list[dict] | None = None) -> None:
@@ -1167,10 +1076,8 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
     merge, and plates whose flow field no longer fits one rigid rotation well can split; any
     resulting events are logged to world.events for the UI's console (see merge_split.py).
 
-    The atmospheric wind solve (see _advance_fluid_dynamics) advances *before* erosion/
-    hydrology each step, so erosion/hydrology read post-substep wind. Every step also
-    erodes elevation based on the world's current climate (see erosion.py), and rolls each
-    active volcano's own eruption chance (see volcanism.py). Right after that, grows/relaxes
+    Erosion and hydrology use the annual seasonal-climate fields (see erosion.py).
+    Each step also rolls each active volcano's own eruption chance (see volcanism.py). Right after that, grows/relaxes
     soil and coal/oil-gas deposits from this same step's erosion/flow-routing results (see
     geology.py). Isostasy (lithosphere_plate.py/lithosphere.py) supersedes what a separate
     bathymetry-relaxation pass used to do for submerged continental crust.
@@ -1361,7 +1268,6 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         # land_kdtree_cache -- reset here, then lazily rebuilt on whichever future caller
         # this step reads it first.
         world.land_kdtree_cache = None
-        _advance_fluid_dynamics(world, node_cloud)
         # GitHub issue #216 item 11: erosion books net geomorphic removal/deposition (plus
         # isostatic rebound) straight into Hc, per plate, with no node-count change -- snapshot
         # each plate around the one whole-world call rather than threading instrumentation
