@@ -198,14 +198,17 @@ Compact outputs for the current production compatibility runs are retained priva
 
 The preregistered same-host benchmark uses the checksum-matched density-4 seed
 1789257378 start save, three warmups and seven `compute_climate` samples per arm.
-`origin/main` (`2d7ba79a`) measured a `0.1924 s` median. Before the SST projection
-optimization, the Phase 3 branch measured `0.4587 s`. Restricting nearest-ocean fills
-to uncovered fine pixels whose parent moisture cell is ocean reduced the branch median
-to `0.3049 s` (range `0.2966–0.3302 s`, peak RSS 822 MB). This remains above the
-preregistered strict `<0.29765 s` gate; that criterion has not been changed. A serial
-two-season probe was slower (`0.3422 s` median), so the parallel solve remains in place.
-The machine was idle of other compute runs for each timed arm. Exact samples and hashes
-are in [`runtime-gate.json`](runtime-gate.json).
+`origin/main` (`2d7ba79a`) initially measured a `0.1924 s` median. Before the SST
+projection optimization, the Phase 3 branch measured `0.4587 s`. Restricting
+nearest-ocean fills to uncovered fine pixels whose parent moisture cell is ocean
+reduced a provisional worktree median to `0.3049 s`. The exact pushed head
+`47523fde` measured `0.3403 s` (range `0.3183–0.3618 s`, peak RSS 778 MB). A subsequent
+same-host `origin/main` control measured `0.2122 s`, so host timing varied from the
+initial control; the final branch median still exceeds the preregistered strict
+`<0.29765 s` gate. That criterion has not been changed. A serial two-season probe was
+slower (`0.3422 s` median), so the parallel solve remains in place. No other local
+compute runs were active for the timed arms. Exact samples and hashes are in
+[`runtime-gate.json`](runtime-gate.json).
 
 Final local verification passed 177 focused Python tests, 35 Rust tests, Ruff,
 dead-code and duplicate-code checks, and the RFC citation check. The broader

@@ -12,12 +12,26 @@
       "range_seconds": [0.186, 0.2024],
       "peak_rss_mb": 370
     },
+    "origin_main_2d7ba79a_control_after_final_head": {
+      "median_seconds": 0.21220820886082947,
+      "range_seconds": [0.19625324988737702, 0.2266012909822166],
+      "peak_rss_mb": 356.390625,
+      "samples_seconds": [
+        0.199796041008085,
+        0.20678520807996392,
+        0.19625324988737702,
+        0.21977158286608756,
+        0.22221454209648073,
+        0.21220820886082947,
+        0.2266012909822166
+      ]
+    },
     "phase3_before_sst_fill_optimization_12f32800": {
       "median_seconds": 0.4587499999906868,
       "range_seconds": [0.4378, 0.4877],
       "peak_rss_mb": 765
     },
-    "phase3_sst_fill_optimized_dc585e98": {
+    "phase3_sst_fill_optimized_worktree_based_on_dc585e98": {
       "median_seconds": 0.3049217921216041,
       "range_seconds": [0.29664299986325204, 0.3302050828933716],
       "peak_rss_mb": 821.84375,
@@ -29,6 +43,21 @@
         0.3049217921216041,
         0.3100689591374248,
         0.3110561252105981
+      ],
+      "note": "The optimization was present as an uncommitted worktree diff; this provisional run is superseded by the exact pushed-head arm below."
+    },
+    "phase3_sst_fill_optimized_pushed_head_47523fde": {
+      "median_seconds": 0.34032720793038607,
+      "range_seconds": [0.3183142910711467, 0.36178991687484086],
+      "peak_rss_mb": 778.453125,
+      "samples_seconds": [
+        0.33010991709306836,
+        0.3183142910711467,
+        0.3322126669809222,
+        0.3442644588649273,
+        0.36178991687484086,
+        0.3524431250989437,
+        0.34032720793038607
       ]
     },
     "phase3_inline_two_season_probe": {
