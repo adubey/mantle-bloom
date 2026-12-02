@@ -57,7 +57,7 @@ from . import (
     worldsketch,
 )
 from .frontend_files import mount_frontend
-from .world_registry import FairComputeGate, UnknownWorldError, WorldLimitReached, WorldRegistry, WorldSession
+from .world_registry import UnknownWorldError, WorldLimitReached, WorldRegistry, WorldSession
 from .hydroclimate import climate, coastline, eustasy, hydrology, lakes, stranded_basins
 from .elevation_lines import NODE_DENSITY_CHOICES
 from .world import (
@@ -95,12 +95,11 @@ MAX_ANIMATION_FRAMES = 480
 # checkpoint.valid_step_years, the same rule /worlds/{world_id}/run already applies.
 MAX_STEP_YEARS = 100_000_000.0
 # The animation dialog offers steps-per-frame 1/10/100, so this matches the largest
-# offered choice exactly: a single frame can hold the compute gate for at most 100
-# real steps (down from 1000), bounding how long one animation frame can delay every
-# other world -- and the whole run to the dialog's own maximum of 479 x 100 = 47,900
-# steps (down from 479,000). Any lower total would reject combinations the dialog
-# itself offers, so the per-frame bound plus the per-frame gate release carry the
-# fairness guarantee instead of a separate total.
+# offered choice exactly: a single frame can hold the session lock for at most 100
+# real steps (down from 1000) -- and the whole run to the dialog's own maximum of
+# 479 x 100 = 47,900 steps (down from 479,000). Any lower total would reject
+# combinations the dialog itself offers, so the per-frame bound plus the per-frame
+# lock release carry the fairness guarantee instead of a separate total.
 MAX_STEPS_PER_FRAME = 100
 _hosted_worker = os.environ.get("MANTLE_BLOOM_HOSTED_WORKER") == "1"
 _public_render_slots = threading.BoundedSemaphore(public_view.GUEST_MAX_WAITERS)
@@ -166,25 +165,17 @@ _registry = WorldRegistry(max_worlds=checkpoint.max_worlds())
 _user_store = users.shared_store()
 
 # FastAPI runs sync `def` routes in a thread pool, so two requests can otherwise race on the
-# same World's mutable numpy arrays -- and, worse, launch Numba's `parallel=True` kernels
-# (fluid_dynamics.py, fluid_dynamics_healpix.py, healpix_grid.py) concurrently from two
-# threads, which the default `workqueue` threading layer is not safe against and crashes the
-# interpreter outright. Two locks now divide that old `_world_lock`'s job:
+# same World's mutable numpy arrays. Each WorldSession's own lock protects that world's
+# mutable state: replacement, mutation and stable reads. The /worlds/{id}/plates inspector
+# holds it because overlap masks and per-node fields must come from one stable topology.
+# The other read-mostly inspector routes (rivers, lakes, *_at) only snapshot the session's
+# world reference.
 #
-# - Each WorldSession's own lock protects that world's mutable state: replacement, mutation
-#   and stable reads. The /worlds/{id}/plates inspector holds it because overlap masks and
-#   per-node fields must come from one stable topology. The other read-mostly inspector
-#   routes (rivers, lakes, *_at) touch neither a Numba kernel nor a shared-array write and
-#   only snapshot the session's world reference.
-# - `_compute_gate` serializes the simulation compute path (generate / step / animate, and
-#   kernel-backed reads such as render / controls / stats) across *all* worlds, FIFO, so
-#   independently running worlds take turns instead of entering Numba concurrently.
-#
-# Long-running writes where an overlap on the *same* world is a genuine conflict (step,
-# animate) still reject with a 503 rather than blocking (session.begin_operation); an
-# operation on a different world waits at the compute gate instead. Quick read-side holders
-# just wait their brief window out.
-_compute_gate = FairComputeGate()
+# There is no process-wide compute gate (#1043): Numba is gone, so compute on different
+# worlds may proceed concurrently, each under its own session lock. Long-running writes
+# where an overlap on the *same* world is a genuine conflict (step, animate) still reject
+# with a 503 rather than blocking (session.begin_operation); quick read-side holders just
+# wait their brief window out.
 _rust_render_semaphore_lock = threading.Lock()
 _rust_render_semaphore: threading.Semaphore | None = None
 
@@ -315,7 +306,7 @@ class AnimateRequest(BaseModel):
     # True when the user wants intermediate simulation steps (between encoded frames when
     # steps_per_frame > 1) rendered for live UI preview without encoding into the MP4;
     # uses non-blocking parallel Rust rendering when available (#1039), falling back to
-    # synchronous rendering under the compute gate on Python-only views.
+    # synchronous rendering under the session lock on Python-only views.
     preview_intermediate_steps: bool = False
 
 
@@ -425,7 +416,7 @@ def _session_or_404(world_id: str, *, hydrate: bool = True) -> WorldSession:
 def _hydrate(session: WorldSession) -> None:
     if session.deferred_summary is None:
         return
-    with _compute_gate.hold(), session.lock:
+    with session.lock:
         _hydrate_locked(session)
 
 
@@ -525,10 +516,10 @@ def _world_changed(
     session.feed.publish(session.world, session.name)
     if _hosted_worker:
         _checkpoint_world(session)
-    # `prerender_viewer=False` is for callers that do not hold the compute
-    # gate (the animate disconnect finalizer): rendering here would run
-    # parallel kernels alongside another world's step, so those publishes
-    # leave the image to the next gated change or on-demand render.
+    # `prerender_viewer=False` is for callers that do not hold the session
+    # lock (the animate disconnect finalizer): rendering here would race
+    # another step on this world, so those publishes leave the image to the
+    # next locked change or on-demand render.
     if prerender_viewer and (watched or is_default or (_hosted_worker and completed and session.is_public)):
         _prerender_viewer_image(session)
     if completed and not _hosted_worker:
@@ -1226,20 +1217,9 @@ def patch_world(world_id: str, req: PatchWorldRequest) -> dict:
     if req.is_default is not None and not auth.current_actor().is_admin:
         raise HTTPException(status_code=403, detail="Admin required")
     session = _session_or_404(world_id)
-    # A /view patch can pre-render (_apply_viewer_patch), and rendering must
-    # hold the compute gate like every other render: take it before the
-    # session lock, preserving the gate -> lock order every compute route
-    # uses. Rename/visibility patches never render and skip the gate, so they
-    # still answer while a step holds it (review on #756).
-    gated = (req.is_default is not None or req.viewer_view is not None or req.viewer_rotation is not None
-             or (_hosted_worker and req.is_public is True))
-    if gated:
-        _compute_gate.acquire()
-    try:
-        return _patch_world_locked(session, req)
-    finally:
-        if gated:
-            _compute_gate.release()
+    # _patch_world_locked takes the session lock; a patch on another world is
+    # never delayed by this world's compute (#1043).
+    return _patch_world_locked(session, req)
 
 
 def _patch_world_locked(session: WorldSession, req: PatchWorldRequest) -> dict:
@@ -1283,7 +1263,7 @@ def delete_world(world_id: str) -> dict:
     # lose its world to a Manage Worlds list that hasn't polled it yet.
     if _session_running(session):
         raise HTTPException(status_code=409, detail="this world is running; stop it first")
-    # Mark first: streams that queued at the compute gate before this delete re-check
+    # Mark first: streams that waited on the session lock before this delete re-check
     # `deleted` under the session lock when their turn arrives and bail out instead
     # of working on a detached session (see each _stream's check). A runner waking
     # between here and close() sees the same flag in _run_step_once and stands down.
@@ -1419,8 +1399,8 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
 
     # Mark synchronously (like animate's own, see its comment) -- an overlapping
     # generate/step/animation on this world still 503s before the stream starts.
-    # The compute gate itself is taken inside the stream, so work on another
-    # world queues FIFO instead of failing.
+    # The session lock itself is taken inside the stream, so work on another
+    # world is never delayed by this one (#1043).
     if not session.begin_operation():
         raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress")
 
@@ -1429,27 +1409,17 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
     _apply_generate_identity(session, req.name, req.is_public)
 
     def _stream():
-        # Taken here, not synchronously above: another world's compute queues
-        # at the gate FIFO instead of 503ing. Guard the release: a generator
+        # Taken here, not synchronously above. Guard the release: a generator
         # closed before its first step holds nothing yet.
         acquired = False
         progress = None
-        _compute_gate.acquire()
-        try:
-            session.lock.acquire()
-        except BaseException:
-            # Lock.acquire() raises only on interpreter-level events, but if it
-            # did, `acquired` would stay False while the gate is held -- a wedge
-            # every world shares and no flag tracks. Release it first.
-            _compute_gate.release()
-            raise
+        session.lock.acquire()
         acquired = True
         try:
-            # The world may have been deleted while this stream queued at the gate.
+            # The world may have been deleted while this stream waited on the lock.
             # Bail out quietly rather than generating into a detached session. This
             # check sits inside the try on purpose: returning before the try would
-            # skip the finally below and leak the compute gate (wedging every
-            # world), the session lock and the operation flag.
+            # skip the finally below and leak the session lock and the operation flag.
             if session.deleted:
                 return
             progress = generate_world_progress(
@@ -1510,15 +1480,14 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
         finally:
             try:
                 if progress is not None:
-                    # Wait for the generation's worker thread before the lock and gate go (#801),
+                    # Wait for the generation's worker thread before the lock goes (#801),
                     # as in step(). A no-op once it has finished.
                     progress.close()
             finally:
-                # Nested so a close() that raises can never leak the lock and gate: a leak
-                # blocks every later request on this world, or on any world for the gate.
+                # Nested so a close() that raises can never leak the lock: a leak
+                # blocks every later request on this world.
                 if acquired:
                     session.lock.release()
-                    _compute_gate.release()
                 session.end_operation()
 
     return StreamingResponse(_stream(), media_type="application/x-ndjson")
@@ -1552,8 +1521,8 @@ def generate_debug(world_id: str, req: GenerateDebugRequest) -> dict:
             detail=f"unknown scenario {req.scenario!r}; choices are {sorted(debug_worlds.DEBUG_SCENARIOS)}",
         )
     # Joins the operation-flag protocol like every other world replacer: step
-    # captures its world object at request time and then queues at the compute
-    # gate, so a debug generation slipping in between would swap session.world
+    # captures its world object at request time and then waits on the session
+    # lock, so a debug generation slipping in between would swap session.world
     # out from under it -- the step would mutate a detached world whose work
     # never reaches the published state.
     if not session.begin_operation():
@@ -1561,7 +1530,7 @@ def generate_debug(world_id: str, req: GenerateDebugRequest) -> dict:
     # After validation and the operation flag: see generate() above (#599 review).
     _apply_generate_identity(session, req.name, req.is_public)
     try:
-        with _compute_gate.hold(), session.lock:
+        with session.lock:
             if session.deleted:
                 raise HTTPException(status_code=404, detail="no such world")
             world = debug_worlds.generate_debug_world(req.scenario, req.seed)
@@ -1622,27 +1591,19 @@ def step(world_id: str, req: StepRequest) -> StreamingResponse:
     animation is already in progress."""
     session = _session_or_404(world_id, hydrate=False)
     _require_valid_step_years(req.years)
-    # Claim the mutation before queuing at the compute gate.
+    # Claim the mutation before waiting on the session lock.
     _begin_world_operation(session)
 
     def _stream():
         acquired = False
         progress = None
-        _compute_gate.acquire()
-        try:
-            session.lock.acquire()
-        except BaseException:
-            # Lock.acquire() raises only on interpreter-level events, but if it
-            # did, `acquired` would stay False while the gate is held -- a wedge
-            # every world shares and no flag tracks. Release it first.
-            _compute_gate.release()
-            raise
+        session.lock.acquire()
         acquired = True
         try:
-            # The world may have been deleted while this stream queued at the gate.
+            # The world may have been deleted while this stream waited on the lock.
             # Bail out quietly rather than stepping a detached session. Inside the
             # try on purpose: returning before it would skip the finally and leak
-            # the gate, the session lock and the operation flag (see generate).
+            # the session lock and the operation flag (see generate).
             # Initialized before the bail: the finally below reads it.
             completed = False
             if session.deleted:
@@ -1694,7 +1655,7 @@ def step(world_id: str, req: StepRequest) -> StreamingResponse:
         finally:
             try:
                 if progress is not None:
-                    # Wait for the step's worker thread before the lock and gate go (#801): an
+                    # Wait for the step's worker thread before the lock goes (#801): an
                     # error on this side (a bad message, a failed write) must not leave it stepping
                     # the world under whoever takes the lock next. A no-op once it has finished.
                     try:
@@ -1702,14 +1663,13 @@ def step(world_id: str, req: StepRequest) -> StreamingResponse:
                     finally:
                         _publish_phase(session, None)
             finally:
-                # Nested so a close() that raises can never leak the lock and gate (see generate()).
+                # Nested so a close() that raises can never leak the lock (see generate()).
                 try:
                     if acquired and progress is not None:
                         _world_changed(session, completed)
                 finally:
                     if acquired:
                         session.lock.release()
-                        _compute_gate.release()
                     session.end_operation()
 
     return StreamingResponse(_stream(), media_type="application/x-ndjson")
@@ -1870,24 +1830,17 @@ async def load_world(world_id: str, request: Request) -> dict:
         # would freeze the event loop -- every long-poll and async route on every
         # world -- for as long as the step or animation holding it runs. The runner
         # and guest steps hold the lock without setting the busy flag, so refuse
-        # instead, like an overlapping manual operation would.
-        # The compute gate comes first (gate -> lock, like every compute
-        # route): publishing the loaded world can pre-render the viewer image
-        # (#755), which must not run alongside another world's kernels.
-        if not _compute_gate.acquire(timeout=0):
+        # instead, like an overlapping manual operation would. Only this world's
+        # lock matters: another world's compute no longer blocks a load (#1043).
+        if not session.lock.acquire(blocking=False):
             raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress")
         try:
-            if not session.lock.acquire(blocking=False):
-                raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress")
-            try:
-                if session.deleted:
-                    raise HTTPException(status_code=404, detail="no such world")
-                _set_world(session, world)
-                return _summary(session, world)
-            finally:
-                session.lock.release()
+            if session.deleted:
+                raise HTTPException(status_code=404, detail="no such world")
+            _set_world(session, world)
+            return _summary(session, world)
         finally:
-            _compute_gate.release()
+            session.lock.release()
     finally:
         session.end_operation()
 
@@ -1985,7 +1938,7 @@ def render(
     (no validation error) on every `view` but `"elevation"`, same as any other view-specific
     param in this codebase.
 
-    Takes the compute gate and session lock (blocking) around the actual read, unlike
+    Takes the session lock (blocking) around the actual read, unlike
     step/animate which 503 on a busy world and let the caller retry. A render is a read, called far more often (every view
     switch, every post-step refresh, each animation frame) and each mutation-collecting pass
     it makes (plates.collect_all_points, collect_all_lake_depth, ...) walks world.plates
@@ -2054,7 +2007,7 @@ def render(
                     "image_base64": base64.b64encode(png_bytes).decode("ascii"),
                 }
 
-    with _compute_gate.hold(), session.lock:
+    with session.lock:
         world = _require_world(session)
         custom_options = show_mountains or show_plains_plateaus or not smooth_sea_ice or not soft_sea_ice_edge
         cached = _admin_preview(session, projection, view, width, height, view_rotation, custom_options)
@@ -2094,7 +2047,7 @@ def cross_section(
     geotherm; the mantle below modeled lithosphere is schematic. `404` if no world exists.
     """
     session = _session_or_404(world_id)
-    with _compute_gate.hold(), session.lock:
+    with session.lock:
         world = _require_world(session)
         if not -90.0 <= plane_angle_deg <= 90.0:
             raise HTTPException(status_code=400, detail="plane_angle_deg must be in [-90, 90]")
@@ -2154,7 +2107,7 @@ def _next_animation_message(session, world, animation, last_frame: int, total: i
     ANIMATION_KEEPALIVE_INTERVAL_S while it runs (#801), and return the message (None once the
     animation has finished) -- use as `message = yield from ...`. `pool` is the run's one
     single-worker executor, so every step and the native encoder stay on one thread. The caller holds the session lock
-    and compute gate throughout, as for its other heartbeats. If the consumer closes the stream
+    throughout, as for its other heartbeats. If the consumer closes the stream
     mid-wait, this waits for the worker first, so the caller never closes or releases the world
     under a step still running (the same guarantee as `trace.run_traced`)."""
     future = pool.submit(next, animation, None)
@@ -2331,11 +2284,9 @@ def _run_animation_worker(
     completed = False
     done_payload: tuple[str, bool, str | None, float] | None = None
     error_payload: tuple[str, str] | None = None
-    _compute_gate.acquire()
     try:
         session.lock.acquire()
     except BaseException:
-        _compute_gate.release()
         session.finish_animation_operation(job.finish_empty)
         raise
     acquired = True
@@ -2408,20 +2359,15 @@ def _run_animation_worker(
                     err = failure[0] if failure else None
                     done_payload = (line, stopped_early, err, world.elapsed_years)
                     break
-                # Progress frame: release locks while publishing so other worlds aren't starved.
+                # Progress frame: release the lock while publishing so this
+                # world's readers aren't starved.
                 frame_elapsed = message[4]
                 session.lock.release()
-                _compute_gate.release()
                 acquired = False
                 job.publish_progress(
                     line, frame=last_frame, elapsed_years=frame_elapsed, seconds_per_step=step_rate,
                 )
-                _compute_gate.acquire()
-                try:
-                    session.lock.acquire()
-                except BaseException:
-                    _compute_gate.release()
-                    raise
+                session.lock.acquire()
                 acquired = True
                 if not already_checkpointed:
                     _apply_pending_controls_locked(session, world)
@@ -2457,7 +2403,6 @@ def _run_animation_worker(
         finally:
             if acquired:
                 session.lock.release()
-                _compute_gate.release()
 
             def _complete_job() -> None:
                 if done_payload is not None:
@@ -2735,7 +2680,7 @@ def set_controls(world_id: str, req: ControlsRequest) -> dict:
     if queued:
         base = session.get_controls_snapshot() or {}
         return {**base, **pending, "pending": True}
-    with _compute_gate.hold(), session.lock:
+    with session.lock:
         _hydrate_locked(session)
         world = _require_world(session)
         state = _apply_controls_locked(session, world, req, tuning_updates)
@@ -2812,7 +2757,7 @@ def get_stats(world_id: str) -> dict:
     for a full-history response. `404` if no world has been generated yet."""
     session = _session_or_404(world_id)
     world = _require_world(session)
-    with _compute_gate.hold(), session.lock:
+    with session.lock:
         return stats.compute_stats(world)
 
 
@@ -3198,7 +3143,7 @@ def sample_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     world = _require_world(session)
     if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
         raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    with _compute_gate.hold(), session.lock:
+    with session.lock:
         surface = render_image.sample_surface_at(world, lat_deg, lon_deg)
     return {"lat_deg": lat_deg, "lon_deg": lon_deg, **surface}
 
@@ -3388,9 +3333,8 @@ def export_hexgrid(world_id: str, req: ExportHexGridRequest) -> dict:
     if req.frequency not in geodesic.FREQUENCY_CHOICES:
         raise HTTPException(status_code=400, detail=f"unknown frequency {req.frequency!r}; choices are {geodesic.FREQUENCY_CHOICES}")
     # Sampling reads elevation/ocean/biome arrays a step mutates in place, so hold the
-    # session lock (and the gate, like the other kernel-backed reads); deleted worlds
-    # 404 rather than exporting a detached session's leftovers.
-    with _compute_gate.hold(), session.lock:
+    # session lock; deleted worlds 404 rather than exporting a detached session's leftovers.
+    with session.lock:
         if session.deleted:
             raise HTTPException(status_code=404, detail="no such world")
         return geodesic.export_hexgrid(_require_world(session), req.frequency)
@@ -3401,30 +3345,6 @@ def export_hexgrid(world_id: str, req: ExportHexGridRequest) -> dict:
 # answering to anyone. AuthMiddleware only guards /worlds/*, so these are the whole of what
 # an anonymous client can do to a world. Each public route addresses one world that the
 # owner has marked public (#563); private and unknown IDs both 404. See public_view.py.
-
-
-class _SessionComputeLock:
-    """Lock adapter for GuestStepCoordinator: takes the compute gate before
-    the session lock (the global lock order) as one acquire/release pair."""
-
-    def __init__(self, session: WorldSession) -> None:
-        self._session = session
-
-    def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
-        gate_timeout = None if blocking and timeout == -1 else max(timeout, 0.0)
-        if not _compute_gate.acquire(timeout=gate_timeout):
-            return False
-        # Non-blocking here even when the caller would wait: this runs inside the
-        # coordinator's mutex, where parking would hold the compute gate (stalling
-        # every other world) and pile up guest threads behind it.
-        if not self._session.lock.acquire(blocking=False):
-            _compute_gate.release()
-            return False
-        return True
-
-    def release(self) -> None:
-        self._session.lock.release()
-        _compute_gate.release()
 
 
 def _guest_allowance(request: Request, guest_demo: bool = False) -> tuple[auth.AuthConfig, int | None]:
@@ -3544,41 +3464,36 @@ def public_render(world_id: str, view: str = "elevation", width: int = 1100, hei
 
 
 def _render_uncached_public_world(session: WorldSession, width: int, height: int) -> dict:
-    if not _compute_gate.acquire(timeout=public_view.GUEST_LOCK_WAIT_S):
+    # Timed, not blocking: the owner can hold the session lock for minutes, and
+    # parking here would pin a viewer thread for that long.
+    if not session.lock.acquire(timeout=public_view.GUEST_LOCK_WAIT_S):
         raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
     try:
-        # Timed, not blocking: the owner can hold the session lock for minutes, and
-        # this runs with the gate held, so parking here would stall every world.
-        if not session.lock.acquire(timeout=public_view.GUEST_LOCK_WAIT_S):
-            raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
-        try:
-            _public_session_or_404(session.world_id)
-            _hydrate_locked(session)
-            _public_session_or_404(session.world_id)
-            view = _viewer_view(session)
-            key = (view, width, height)
-            # Look again: viewers that arrive together after a step queue here, and only
-            # the first of them needs to render.
-            revision = session.feed.revision()
-            entry = session.public_renders.get(revision, key)
-            if entry is None:
-                world = _require_world(session)
-                image_base64 = render_image.render_png_base64(
-                    world, public_view.GUEST_PROJECTION, view, width, height, _viewer_rotation(session), False, False
-                )
-                entry = {**session.feed.summary(), "image_base64": image_base64}
-                session.public_renders.put(revision, key, entry)
-                # The canonical viewer image of the default world is also
-                # written through to disk (#755); other sizes and views stay
-                # memory-only, as before.
-                if (view, width, height) == (
-                    _viewer_view(session), public_view.GUEST_DEFAULT_WIDTH, public_view.GUEST_DEFAULT_HEIGHT
-                ):
-                    _save_disk_viewer_image(session, world, view, width, height, image_base64)
-        finally:
-            session.lock.release()
+        _public_session_or_404(session.world_id)
+        _hydrate_locked(session)
+        _public_session_or_404(session.world_id)
+        view = _viewer_view(session)
+        key = (view, width, height)
+        # Look again: viewers that arrive together after a step queue here, and only
+        # the first of them needs to render.
+        revision = session.feed.revision()
+        entry = session.public_renders.get(revision, key)
+        if entry is None:
+            world = _require_world(session)
+            image_base64 = render_image.render_png_base64(
+                world, public_view.GUEST_PROJECTION, view, width, height, _viewer_rotation(session), False, False
+            )
+            entry = {**session.feed.summary(), "image_base64": image_base64}
+            session.public_renders.put(revision, key, entry)
+            # The canonical viewer image of the default world is also
+            # written through to disk (#755); other sizes and views stay
+            # memory-only, as before.
+            if (view, width, height) == (
+                _viewer_view(session), public_view.GUEST_DEFAULT_WIDTH, public_view.GUEST_DEFAULT_HEIGHT
+            ):
+                _save_disk_viewer_image(session, world, view, width, height, image_base64)
     finally:
-        _compute_gate.release()
+        session.lock.release()
     return entry
 
 
@@ -3603,7 +3518,7 @@ def _await_owner_step(session: WorldSession, seen_revision: str) -> bool:
 
 
 def _run_guest_step(session: WorldSession) -> None:
-    # Runs with the coordinator's lock pair held. A delete that slipped in between the
+    # Runs with the session lock held (via the coordinator). A delete that slipped in between the
     # coordinator's acquire and here stands down instead of stepping a detached world.
     # Each progress message is also published to the session's progress slot (waking the
     # world's long-polling viewers) so /view shows a live wait progress bar for the
@@ -3643,7 +3558,7 @@ def public_step(world_id: str, req: public_view.PublicStepRequest, request: Requ
         req.revision,
         may_compute=remaining is None or remaining > 0,
         current_revision=session.feed.revision,
-        world_lock=_SessionComputeLock(session),
+        world_lock=session.lock,
         compute=lambda: _run_guest_step(session),
     )
     if outcome.status == "exhausted":
@@ -3686,7 +3601,7 @@ _index_dirty = False
 def _save_index() -> None:
     # Best-effort, like _checkpoint_world below: a failing index write (a full or
     # unmounted volume) is logged rather than raised, so it can never skip the
-    # lock/gate releases in a stream's finally or wedge every world.
+    # lock releases in a stream's finally or wedge every world.
     if _checkpoint_root is None:
         return
     global _index_dirty
@@ -3799,10 +3714,10 @@ def _public_step_progress(session: WorldSession) -> dict | None:
 
 
 def _run_step_once(session: WorldSession, step_years: float, should_step) -> bool:
-    """One step of `session`'s run loop. Waits at the compute gate rather than
+    """One step of `session`'s run loop. Waits on the session lock rather than
     refusing like POST /worlds/{id}/step: the owner's own step or animation on
-    any world just delays the run."""
-    with _compute_gate.hold(), session.lock:
+    this world just delays the run."""
+    with session.lock:
         if session.deleted:
             return True
         if not should_step():
@@ -4125,14 +4040,11 @@ def healthz() -> dict:
 
 
 def _worker_idle() -> dict:
-    if _checkpoint_root is None or not _compute_gate.acquire(timeout=0):
+    if _checkpoint_root is None:
         return {"idle": False}
-    try:
-        if _index_dirty:
-            _save_index()
-        return {"idle": not _index_dirty and all(_session_can_sleep(session) for session in _registry.list())}
-    finally:
-        _compute_gate.release()
+    if _index_dirty:
+        _save_index()
+    return {"idle": not _index_dirty and all(_session_can_sleep(session) for session in _registry.list())}
 
 
 def _session_can_sleep(session: WorldSession) -> bool:
@@ -4160,7 +4072,7 @@ def _worker_warm(world_id: str) -> dict:
     session = _public_session_or_404(world_id)
     if session.deferred_summary is None:
         return {"warmed": False}
-    with _compute_gate.hold(), session.lock:
+    with session.lock:
         _public_session_or_404(world_id)
         return {"warmed": _hydrate_locked(session)}
 

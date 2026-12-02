@@ -11,11 +11,10 @@ World identity and management metadata (name, visibility, timestamps) live
 here, outside the pickled `World`, so saves do not carry them and the save
 format does not change.
 
-Heavy simulation work still cannot run concurrently in one process: Numba's
-`parallel=True` kernels are not safe to enter from two threads at once (see
-main.py's lock comment). `FairComputeGate` therefore serializes compute across
-worlds, first-come-first-served, so independently running worlds progress over
-time without starving each other.
+Simulation work on different worlds may run concurrently in one process:
+Numba is gone (#1043), so nothing requires process-wide serialization. Each
+session's own lock protects its world's mutable state (see main.py's lock
+comment); worlds no longer take turns at a shared compute gate.
 """
 
 from __future__ import annotations
@@ -23,9 +22,8 @@ from __future__ import annotations
 import threading
 import time
 import uuid
-from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Callable, Iterator
+from typing import TYPE_CHECKING, Callable
 
 from . import public_view, world_names
 
@@ -45,55 +43,6 @@ class WorldLimitReached(RuntimeError):
     """Creating another record would exceed the configured world cap."""
 
 
-class FairComputeGate:
-    """FIFO serializer for simulation compute across all worlds.
-
-    Tickets are taken in arrival order and served in that order, so a world
-    whose runner asks for steps continuously cannot starve another world's
-    runner or a manual step. Deliberately not reentrant: a holder must finish
-    before taking another ticket.
-    """
-
-    def __init__(self) -> None:
-        self._cond = threading.Condition()
-        self._next_ticket = 0
-        self._serving = 0
-        self._cancelled: set[int] = set()
-
-    def acquire(self, timeout: float | None = None) -> bool:
-        """Take the next FIFO ticket. With `timeout`, give up (and cancel the
-        ticket) after that many seconds; `timeout=0` is a non-blocking try."""
-        deadline = None if timeout is None else time.monotonic() + timeout
-        with self._cond:
-            ticket = self._next_ticket
-            self._next_ticket += 1
-            while ticket != self._serving:
-                if deadline is not None:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        self._cancelled.add(ticket)
-                        return False
-                    self._cond.wait(remaining)
-                else:
-                    self._cond.wait()
-            return True
-
-    def release(self) -> None:
-        with self._cond:
-            self._serving += 1
-            while self._serving in self._cancelled:
-                self._cancelled.discard(self._serving)
-                self._serving += 1
-            self._cond.notify_all()
-
-    @contextmanager
-    def hold(self) -> Iterator[None]:
-        self.acquire()
-        try:
-            yield
-        finally:
-            self.release()
-
 @dataclass
 class WorldSession:
     """One world's server-side state. `record` fields are the registry's
@@ -101,8 +50,8 @@ class WorldSession:
     process-wide singleton in main.py.
 
     `deleted` marks a session removed from the registry: a runner thread
-    parked in the compute gate at delete time stays parked there, and must
-    find nothing to do (and nowhere to checkpoint) when it wakes.
+    waiting on the session lock at delete time must find nothing to do (and
+    nowhere to checkpoint) when it wakes.
 
     `lock` is a plain Lock, never reentrant: see its comment below."""
 

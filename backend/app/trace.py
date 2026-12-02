@@ -364,5 +364,5 @@ def run_traced(progress: Iterator, weights: dict[str, float]) -> Iterator[tuple]
                 yield message
     finally:
         # Closed early or failed on the consumer's side: the work must not outlive whoever holds
-        # the session lock and compute gate, so wait for it before they are released.
+        # the session lock, so wait for it before it is released.
         thread.join()

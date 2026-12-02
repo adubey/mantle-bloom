@@ -1,12 +1,11 @@
-"""The multi-world registry, sessions and compute gate (#563)."""
+"""The multi-world registry and sessions (#563)."""
 
 import re
 import threading
-import time
 
 import pytest
 
-from app.world_registry import FairComputeGate, UnknownWorldError, WorldLimitReached, WorldRegistry
+from app.world_registry import UnknownWorldError, WorldLimitReached, WorldRegistry
 
 
 def test_create_list_get_remove():
@@ -23,26 +22,6 @@ def test_create_list_get_remove():
         registry.get(a.world_id)
     with pytest.raises(UnknownWorldError):
         registry.remove(a.world_id)
-
-
-def test_cancelled_ticket_is_skipped_not_wedged():
-    # A waiter that times out cancels its ticket; the next release must skip it
-    # so later acquires proceed (#563 review F10: verified no stall, kept as a guard).
-    gate = FairComputeGate()
-    assert gate.acquire()
-    outcome: list[bool] = []
-
-    def waiter() -> None:
-        outcome.append(gate.acquire(timeout=0.05))
-
-    thread = threading.Thread(target=waiter)
-    thread.start()
-    thread.join(timeout=10)
-    assert not thread.is_alive()
-    assert outcome == [False]
-    gate.release()
-    assert gate.acquire(timeout=0)
-    gate.release()
 
 
 def test_cap_blocks_new_records_but_adopt_restores_past_it():
@@ -94,6 +73,49 @@ def test_set_default_keeps_exactly_one_default_under_concurrency():
     assert not any(s.is_default for s in registry.list())
 
 
+def test_two_worlds_step_concurrently_with_sequential_results():
+    # #1043: with the compute gate gone, two worlds step at the same time --
+    # each under its own session lock -- and land exactly where sequential
+    # stepping lands. This is the thread-safety claim the gate used to make
+    # unnecessary, exercised through the real step path.
+    import copy
+
+    import numpy as np
+
+    from app import debug_worlds, plates
+    from app.world import step_world
+
+    scenario = sorted(debug_worlds.DEBUG_SCENARIOS)[0]
+    base_a = debug_worlds.generate_debug_world(scenario, seed=1)
+    base_b = debug_worlds.generate_debug_world(scenario, seed=2)
+    seq_a, seq_b = copy.deepcopy(base_a), copy.deepcopy(base_b)
+    step_world(seq_a, 100_000.0)
+    step_world(seq_b, 100_000.0)
+
+    errors: list[BaseException] = []
+
+    def run(world):
+        try:
+            step_world(world, 100_000.0)
+        except BaseException as exc:  # noqa: BLE001 -- re-asserted below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(w,)) for w in (base_a, base_b)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert errors == []
+    for got, want in ((base_a, seq_a), (base_b, seq_b)):
+        assert got.elapsed_years == want.elapsed_years
+        got_points = plates.collect_all_points(got.plates)
+        want_points = plates.collect_all_points(want.plates)
+        assert (got_points is None) == (want_points is None)
+        if got_points is not None and want_points is not None:
+            for got_arr, want_arr in zip(got_points, want_points):
+                assert np.array_equal(got_arr, want_arr)
+
+
 def test_session_operation_busy_flag():
     registry = WorldRegistry(max_worlds=1)
     session = registry.create()
@@ -102,33 +124,3 @@ def test_session_operation_busy_flag():
     session.end_operation()
     assert session.begin_operation() is True
 
-
-def test_gate_serves_in_fifo_order():
-    gate = FairComputeGate()
-    order = []
-
-    def worker(name, delay):
-        time.sleep(delay)
-        with gate.hold():
-            order.append(name)
-
-    # The later arrivals start first at the gate; FIFO tickets must still
-    # serve them in arrival (ticket) order, not wakeup order.
-    threads = [threading.Thread(target=worker, args=(name, delay)) for name, delay in [("a", 0.0), ("b", 0.05), ("c", 0.1)]]
-    with gate.hold():
-        for t in threads:
-            t.start()
-        time.sleep(0.3)
-    for t in threads:
-        t.join(5)
-    assert order == ["a", "b", "c"]
-
-
-def test_gate_timeout_cancels_ticket():
-    gate = FairComputeGate()
-    assert gate.acquire(timeout=0) is True
-    assert gate.acquire(timeout=0.05) is False
-    gate.release()
-    # The cancelled ticket is skipped: the next acquire succeeds at once.
-    assert gate.acquire(timeout=0) is True
-    gate.release()

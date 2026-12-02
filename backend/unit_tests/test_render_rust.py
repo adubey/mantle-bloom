@@ -182,61 +182,60 @@ def test_disable_rust_env_falls_back_cleanly():
     assert proc.returncode == 0, proc.stderr
 
 
-def test_concurrent_rust_render_bypasses_compute_gate_and_matches_sequential():
+def test_concurrent_rust_render_matches_sequential_while_stepping():
     w = _stepped_world(seed=3, steps=1)
     climate.compute_climate_cached(w)
     snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 240, 136, None)
     seq_png, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
     assert seq_png is not None
 
-    # Hold _compute_gate on another thread and run step_world concurrently on a clone;
-    # Rust snapshot rendering must finish immediately without waiting on _compute_gate.
+    # Run step_world concurrently on a clone (#1043: no compute gate serializes
+    # worlds anymore); Rust snapshot rendering must still match sequential bytes.
     w_step = copy.deepcopy(w)
-    gate_acquired = threading.Event()
-    release_gate = threading.Event()
+    stepping = threading.Event()
     step_done = threading.Event()
     step_err: list[BaseException] = []
 
-    def _hold_and_step():
-        with main._compute_gate.hold():
-            gate_acquired.set()
-            try:
-                step_world(w_step, 500_000.0)
-                step_done.set()
-            except BaseException as exc:  # noqa: BLE001 -- re-assert cleanly on caller thread
-                step_err.append(exc)
-            release_gate.wait(timeout=60.0)
+    def _step():
+        stepping.set()
+        try:
+            step_world(w_step, 500_000.0)
+            step_done.set()
+        except BaseException as exc:  # noqa: BLE001 -- re-assert cleanly on caller thread
+            step_err.append(exc)
 
-    t = threading.Thread(target=_hold_and_step, daemon=True)
+    t = threading.Thread(target=_step, daemon=True)
     t.start()
-    assert gate_acquired.wait(timeout=15.0)
+    assert stepping.wait(timeout=15.0)
     try:
         conc_png, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
         assert conc_png == seq_png
     finally:
-        release_gate.set()
         t.join(timeout=60.0)
     assert step_err == []
     assert step_done.is_set()
 
 
-def test_http_render_endpoint_bypasses_compute_gate_for_rust_views():
+def test_http_render_endpoint_answers_while_another_world_steps():
     w = _stepped_world(seed=3, steps=1)
     climate.compute_climate_cached(w)
-    session = main._registry.create(name="rust-gate-test")
+    session = main._registry.create(name="rust-render-test")
     main._wire_session(session)
     session.world = w
-    gate_acquired = threading.Event()
-    release_gate = threading.Event()
+    other = main._registry.create(name="rust-render-other")
+    main._wire_session(other)
+    lock_held = threading.Event()
+    release_lock = threading.Event()
 
-    def _hold_gate():
-        with main._compute_gate.hold():
-            gate_acquired.set()
-            release_gate.wait(timeout=60.0)
+    def _hold_other_lock():
+        # Another world's step holds only its own session lock (#1043).
+        with other.lock:
+            lock_held.set()
+            release_lock.wait(timeout=60.0)
 
-    t = threading.Thread(target=_hold_gate, daemon=True)
+    t = threading.Thread(target=_hold_other_lock, daemon=True)
     t.start()
-    assert gate_acquired.wait(timeout=15.0)
+    assert lock_held.wait(timeout=15.0)
     try:
         with TestClient(main.app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
             resp = client.get(
@@ -247,9 +246,10 @@ def test_http_render_endpoint_bypasses_compute_gate_for_rust_views():
         decoded = base64.b64decode(resp.json()["image_base64"])
         assert decoded[:8] == b"\x89PNG\r\n\x1a\n"
     finally:
-        release_gate.set()
+        release_lock.set()
         t.join(timeout=60.0)
         main._registry.remove(session.world_id)
+        main._registry.remove(other.world_id)
 
 
 @pytest.mark.parametrize("view", ["combined", "elevation"])

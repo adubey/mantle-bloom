@@ -182,11 +182,11 @@ def test_step_while_owner_holds_the_world_is_busy(guest, steps, monkeypatch):
     monkeypatch.setattr(public_view, "GUEST_OWNER_STEP_WAIT_S", 0.05)
     monkeypatch.setattr(public_view, "GUEST_OWNER_STEP_POLL_S", 0.01)
     revision = _revision(guest)
-    main._compute_gate.acquire()
+    _S.lock.acquire()
     try:
         assert _step(guest, revision).status_code == 503
     finally:
-        main._compute_gate.release()
+        _S.lock.release()
     assert steps == []
     assert guest.get(f"/public/worlds/{_S.world_id}/world").json()["steps_remaining"] == public_view.GUEST_STEP_LIMIT
 
@@ -196,7 +196,7 @@ def test_busy_guest_shares_an_owner_step_landing_in_time(guest, steps, monkeypat
     # the owner's step landing inside the share window answers this guest for free.
     monkeypatch.setattr(public_view, "GUEST_OWNER_STEP_WAIT_S", 5.0)
     revision = _revision(guest)
-    main._compute_gate.acquire()
+    _S.lock.acquire()
     try:
         def advance():
             time.sleep(0.2)
@@ -209,7 +209,7 @@ def test_busy_guest_shares_an_owner_step_landing_in_time(guest, steps, monkeypat
         finally:
             worker.join()
     finally:
-        main._compute_gate.release()
+        _S.lock.release()
     assert resp.status_code == 200
     assert resp.json()["computed"] is False
     assert steps == []
@@ -329,11 +329,11 @@ def test_render_is_fixed_to_eckert4_and_the_shared_view(guest, steps, monkeypatc
 
 def test_render_gives_up_while_owner_holds_the_world(guest, steps, monkeypatch):
     monkeypatch.setattr(public_view, "GUEST_LOCK_WAIT_S", 0.01)
-    main._compute_gate.acquire()
+    _S.lock.acquire()
     try:
         assert guest.get(f"/public/worlds/{_S.world_id}/render").status_code == 503
     finally:
-        main._compute_gate.release()
+        _S.lock.release()
 
 
 def _bumping(world, feed, extra=None):
@@ -591,11 +591,11 @@ def test_cached_render_is_served_while_the_owner_holds_the_world(guest, steps, m
     monkeypatch.setattr(main.render_image, "render_png_base64", lambda *args: "png")
     monkeypatch.setattr(public_view, "GUEST_LOCK_WAIT_S", 0.01)
     guest.get(f"/public/worlds/{_S.world_id}/render")
-    main._compute_gate.acquire()
+    _S.lock.acquire()
     try:
         assert guest.get(f"/public/worlds/{_S.world_id}/render").json()["image_base64"] == "png"
     finally:
-        main._compute_gate.release()
+        _S.lock.release()
 
 
 class _AnyWorld(SimpleNamespace):
@@ -870,14 +870,14 @@ def test_disk_image_validated_before_a_publish_is_not_relabelled(guest, steps, m
         _S.checkpoint_store = None
 
 
-def test_viewer_patch_prerender_waits_for_the_compute_gate(guest, steps, monkeypatch):
+def test_viewer_patch_prerender_waits_for_the_session_lock(guest, steps, monkeypatch):
     # Review on #756: a PATCH that pre-renders must serialize through the
-    # compute gate (gate before session lock, like every compute route), not
-    # render parallel kernels alongside another world's step.
+    # session lock, not render alongside a step on the same world. A patch on
+    # another world is no longer delayed at all (#1043).
     monkeypatch.setattr(main, "_record_json", lambda session: {})
     calls = []
     monkeypatch.setattr(main.render_image, "render_png_base64", lambda *args: calls.append(args) or "png")
-    main._compute_gate.acquire()
+    _S.lock.acquire()
     result = {}
 
     def patch():
@@ -887,9 +887,9 @@ def test_viewer_patch_prerender_waits_for_the_compute_gate(guest, steps, monkeyp
     try:
         worker.start()
         worker.join(0.5)
-        assert worker.is_alive() and calls == []  # parked at the gate: no render yet
+        assert worker.is_alive() and calls == []  # parked at the lock: no render yet
     finally:
-        main._compute_gate.release()
+        _S.lock.release()
     worker.join(5)
     assert result["status"] == 200
     assert len(calls) == 1
@@ -924,18 +924,18 @@ def test_viewer_patch_on_a_world_deleted_mid_request_is_404(guest, steps, monkey
     assert _local().patch(f"/worlds/{_S.world_id}", json={"is_default": True}).status_code == 404
 
 
-def test_load_is_refused_while_the_compute_gate_is_held(steps, monkeypatch):
+def test_load_is_refused_while_the_world_lock_is_held(steps, monkeypatch):
     # Review on #756: publishing a loaded world can pre-render the viewer
-    # image, so load takes the gate (non-blocking) before the session lock
-    # and refuses while another world's compute holds it.
+    # image, so load takes the session lock (non-blocking) and refuses while
+    # this world is busy. Another world's compute no longer blocks it (#1043).
     monkeypatch.setattr(main.persistence, "load_world_file", lambda file: _AnyWorld(
         seed=8, elapsed_years=0.0, hydrology_cache=None))
     before = _revision(_local())
-    main._compute_gate.acquire()
+    _S.lock.acquire()
     try:
         assert _local().post(f"/worlds/{_S.world_id}/load", content=b"PK\x03\x04save").status_code == 503
     finally:
-        main._compute_gate.release()
+        _S.lock.release()
     assert _revision(_local()) == before
     assert not _S.lock.locked()
 
