@@ -736,7 +736,7 @@ main.MAX_ANIMATION_FRAMES]` (480) -- each frame costs a full simulation step and
 this bounds worst-case request time. `step_years` gets the same validation as
 `/worlds/{world_id}/step`'s `years` (`400` unless positive, finite, and at most 100 Myr, #557), and
 `steps_per_frame` is bounded to `[1, main.MAX_STEPS_PER_FRAME]` (100, the dialog's largest
-choice), so one frame holds the compute gate for at most 100 steps and a whole run for
+choice), so one frame holds the session lock for at most 100 steps and a whole run for
 at most the dialog's own maximum of 47,900. The animation dialog's "keep going until Stop is pressed" mode sends `num_frames` at that
 ceiling with `"unbounded": true` and expects the client to call
 `POST /worlds/{world_id}/animate/stop` (below) rather than waiting for it to be reached on its own.
@@ -768,7 +768,7 @@ While a frame's step batch runs, `{"type": "heartbeat", "frame": n, "total": N,
 after the previous line (#611) -- imageless proof the run is still stepping, so the client's
 idle watchdog doesn't abort a slow batch as stalled. When `"preview_intermediate_steps": true` and
 `steps_per_frame > 1`, intermediate steps between encoded frames are rendered synchronously under
-the compute gate and streamed as `{"type": "preview", "frame": n, "total": N, "image_base64": ...,
+the session lock and streamed as `{"type": "preview", "frame": n, "total": N, "image_base64": ...,
 "elapsed_years": ..., "stats": ..., "seconds_per_step": ...}` lines for live UI display without
 being encoded into the MP4.
 

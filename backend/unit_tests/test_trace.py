@@ -169,7 +169,7 @@ def test_a_user_span_inside_a_profiling_span_of_the_same_label_is_still_announce
 
 def test_run_traced_waits_for_the_worker_when_it_is_closed_early():
     # Regression (#809 review): a consumer-side failure used to leave the worker stepping the
-    # world after the endpoint released the session lock and compute gate.
+    # world after the endpoint released the session lock.
     done = []
 
     @trace.traced("Updating faults", trace.PLATES, user=True)

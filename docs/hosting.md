@@ -28,10 +28,12 @@ The service is a small hosted deployment with three access levels (see
   holds at most two worlds (`MANTLE_BLOOM_MAX_WORLDS: "2"` in `.railway/railway.ts`); the
   app default is 4.
 - A Railway volume stores the registry index, world checkpoints, run status, and public
-  previews. One simulation worker owns checkpoint writes. It serializes compute across
-  worlds, so independently running worlds take turns at the same compute gate.
+  previews. One simulation worker owns checkpoint writes. Compute is not serialized
+  across worlds (#1043): independently running worlds step concurrently, each under its
+  own session lock.
 - `MANTLE_BLOOM_MAX_WORLDS` caps the registry (default 4 records). Size memory for active
-  simulation and rendering at the detail you use.
+  simulation and rendering at the detail you use -- since #1043 every world may step at
+  once, so budget for all worlds' step temporaries live simultaneously, not one.
 
 ## Idle worker and memory
 

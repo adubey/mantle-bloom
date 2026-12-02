@@ -1,12 +1,11 @@
-"""The multi-world registry, sessions and compute gate (#563)."""
+"""The multi-world registry and sessions (#563)."""
 
 import re
 import threading
-import time
 
 import pytest
 
-from app.world_registry import FairComputeGate, UnknownWorldError, WorldLimitReached, WorldRegistry
+from app.world_registry import UnknownWorldError, WorldLimitReached, WorldRegistry
 
 
 def test_create_list_get_remove():
@@ -23,26 +22,6 @@ def test_create_list_get_remove():
         registry.get(a.world_id)
     with pytest.raises(UnknownWorldError):
         registry.remove(a.world_id)
-
-
-def test_cancelled_ticket_is_skipped_not_wedged():
-    # A waiter that times out cancels its ticket; the next release must skip it
-    # so later acquires proceed (#563 review F10: verified no stall, kept as a guard).
-    gate = FairComputeGate()
-    assert gate.acquire()
-    outcome: list[bool] = []
-
-    def waiter() -> None:
-        outcome.append(gate.acquire(timeout=0.05))
-
-    thread = threading.Thread(target=waiter)
-    thread.start()
-    thread.join(timeout=10)
-    assert not thread.is_alive()
-    assert outcome == [False]
-    gate.release()
-    assert gate.acquire(timeout=0)
-    gate.release()
 
 
 def test_cap_blocks_new_records_but_adopt_restores_past_it():
@@ -94,6 +73,84 @@ def test_set_default_keeps_exactly_one_default_under_concurrency():
     assert not any(s.is_default for s in registry.list())
 
 
+def test_worlds_step_concurrently_with_sequential_results():
+    # #1043: with the compute gate gone, several worlds step at the same time
+    # and land exactly where sequential stepping lands. This is the
+    # thread-safety claim the gate used to make unnecessary, exercised through
+    # the real step path: a barrier guarantees the steps overlap, and the
+    # whole world (not just points and elapsed years) must match. Compared by
+    # replay fingerprint, not raw save bytes: saves carry wall-clock fields
+    # that differ between any two runs, sequential ones included.
+    import copy
+
+    from app import debug_worlds, replay_log
+    from app.world import step_world
+
+    scenario = sorted(debug_worlds.DEBUG_SCENARIOS)[0]
+    bases = [debug_worlds.generate_debug_world(scenario, seed=seed) for seed in (1, 2, 3, 4)]
+    sequential = [copy.deepcopy(w) for w in bases]
+    for w in sequential:
+        step_world(w, 100_000.0)
+        step_world(w, 100_000.0)
+
+    barrier = threading.Barrier(len(bases))
+    errors: list[BaseException] = []
+
+    def run(world):
+        try:
+            barrier.wait(timeout=30)
+            step_world(world, 100_000.0)
+            step_world(world, 100_000.0)
+        except BaseException as exc:  # noqa: BLE001 -- re-asserted below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(w,)) for w in bases]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(120)
+        assert not t.is_alive()
+    assert errors == []
+    for got, want in zip(bases, sequential):
+        assert got.elapsed_years == want.elapsed_years
+        assert replay_log.fingerprint(got) == replay_log.fingerprint(want)
+
+
+def test_mutating_another_world_answers_while_one_world_is_locked():
+    # #1043 (review): with no compute gate, a mutating route on world B must
+    # not wait for world A's step. A holds its session lock; B's rename --
+    # which takes only B's lock -- still answers promptly.
+    from fastapi.testclient import TestClient
+
+    from app import debug_worlds, main
+
+    scenario = sorted(debug_worlds.DEBUG_SCENARIOS)[0]
+    session_a = main._registry.create(name="parallel-a")
+    session_b = main._registry.create(name="parallel-b")
+    main._wire_session(session_a)
+    main._wire_session(session_b)
+    session_a.world = debug_worlds.generate_debug_world(scenario, seed=1)
+    session_b.world = debug_worlds.generate_debug_world(scenario, seed=2)
+    result: dict = {}
+
+    def patch_b():
+        with TestClient(main.app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
+            resp = client.patch(f"/worlds/{session_b.world_id}", json={"name": "renamed-b"})
+        result["status"] = resp.status_code
+
+    try:
+        with session_a.lock:
+            worker = threading.Thread(target=patch_b)
+            worker.start()
+            worker.join(15)
+            assert not worker.is_alive(), "world B's PATCH waited on world A's lock"
+        assert result["status"] == 200
+        assert session_b.name == "renamed-b"
+    finally:
+        main._registry.remove(session_a.world_id)
+        main._registry.remove(session_b.world_id)
+
+
 def test_session_operation_busy_flag():
     registry = WorldRegistry(max_worlds=1)
     session = registry.create()
@@ -102,33 +159,3 @@ def test_session_operation_busy_flag():
     session.end_operation()
     assert session.begin_operation() is True
 
-
-def test_gate_serves_in_fifo_order():
-    gate = FairComputeGate()
-    order = []
-
-    def worker(name, delay):
-        time.sleep(delay)
-        with gate.hold():
-            order.append(name)
-
-    # The later arrivals start first at the gate; FIFO tickets must still
-    # serve them in arrival (ticket) order, not wakeup order.
-    threads = [threading.Thread(target=worker, args=(name, delay)) for name, delay in [("a", 0.0), ("b", 0.05), ("c", 0.1)]]
-    with gate.hold():
-        for t in threads:
-            t.start()
-        time.sleep(0.3)
-    for t in threads:
-        t.join(5)
-    assert order == ["a", "b", "c"]
-
-
-def test_gate_timeout_cancels_ticket():
-    gate = FairComputeGate()
-    assert gate.acquire(timeout=0) is True
-    assert gate.acquire(timeout=0.05) is False
-    gate.release()
-    # The cancelled ticket is skipped: the next acquire succeeds at once.
-    assert gate.acquire(timeout=0) is True
-    gate.release()

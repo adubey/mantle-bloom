@@ -377,7 +377,53 @@ def test_annotations_survive_a_step_driven_from_several_threads(tmp_path, world)
     [record] = log.records()
     sidecar = json.loads((tmp_path / record["name"] / replay_log.RECORD_FILE).read_text())
     assert sidecar["annotations"] == {"first": 1, "second": 2}
-    assert replay_log._active_annotations is None
+    assert replay_log._active_annotations.get() is None
+
+
+def test_concurrent_worlds_keep_their_own_annotations(tmp_path, world):
+    # #1043: two worlds stepping at once must not share annotations -- the
+    # pre-fix plain global routed one world's annotate() calls into the
+    # other's record and dropped the rest when the first step finished.
+    import copy
+    import threading
+
+    barrier = threading.Barrier(2)
+
+    def tagging_step(tag):
+        def step(world, years):
+            replay_log.annotate("owner", tag)
+            barrier.wait(timeout=10)
+            replay_log.annotate("after", tag)
+            world.elapsed_years += years
+            yield 1.0
+
+        return step
+
+    logs, worlds, errors = [], [], []
+    for tag in ("a", "b"):
+        logs.append(ReplayLog(
+            tmp_path / tag, triggers={"always": lambda outcome: {}}, step_progress=tagging_step(tag),
+        ))
+        worlds.append(copy.deepcopy(world))
+
+    def run(log, w):
+        try:
+            _run(log, w)
+        except BaseException as exc:  # noqa: BLE001 -- re-asserted below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=pair) for pair in zip(logs, worlds)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+        assert not t.is_alive()
+    assert errors == []
+    for log, tag in zip(logs, ("a", "b")):
+        log.flush()
+        [record] = log.records()
+        sidecar = json.loads(((tmp_path / tag) / record["name"] / replay_log.RECORD_FILE).read_text())
+        assert sidecar["annotations"] == {"owner": tag, "after": tag}
 
 
 def test_a_logged_crash_reproduces_only_with_the_same_exception(tmp_path, world, monkeypatch):

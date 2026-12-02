@@ -1,11 +1,11 @@
 """Regression tests for the #563 review findings (S1, S3-S5).
 
 Each test targets one fixed hazard directly instead of re-driving the whole
-suite: the guest-step lock must never park while holding the compute gate, a
+suite: the guest-step lock must never park inside the coordinator's mutex, a
 corrupt per-world checkpoint must surface as `load_error`, a corrupt registry
 index must detach checkpoints instead of being overwritten, delete must refuse
-while a guest step is in flight, and streams queued at the gate must bail out
-when their world is deleted before their turn arrives.
+while a guest step is in flight, and streams waiting on the session lock must
+bail out when their world is deleted before their turn arrives.
 """
 
 import threading
@@ -47,19 +47,19 @@ def _tracked_session(world_id: str):
     return session
 
 
-def test_guest_lock_never_parks_while_holding_the_gate(client):
-    """S1: acquiring the session lock through _SessionComputeLock must be
-    non-blocking -- parking there would hold the compute gate (stalling every
-    other world) inside the coordinator's mutex."""
+def test_guest_step_never_parks_inside_the_coordinator(client):
+    """S1: the coordinator takes the session lock non-blocking -- parking
+    inside its mutex would pile up guest threads behind a busy world. Since
+    #1043 the coordinator holds `session.lock` directly (no gate adapter)."""
     record = client.post("/worlds", json={}).json()
     session = _tracked_session(record["world_id"])
-    lock = main._SessionComputeLock(session)
     session.lock.acquire()
     try:
-        assert lock.acquire(blocking=False) is False
-        # The failed acquire released the gate: a fresh take succeeds.
-        assert main._compute_gate.acquire(timeout=0)
-        main._compute_gate.release()
+        outcome = session.guest_steps.request_step(
+            "rev", may_compute=True, current_revision=lambda: "rev",
+            world_lock=session.lock, compute=lambda: None,
+        )
+        assert outcome.status == "busy"
     finally:
         session.lock.release()
 
@@ -80,8 +80,8 @@ def test_delete_refuses_while_a_guest_step_is_in_flight(client):
 
 def test_generate_debug_refuses_while_an_operation_is_in_flight(client):
     """Review follow-up: generate_debug used to skip the operation flag, so a
-    debug generation could swap session.world out from under a step queued at
-    the compute gate -- the step would mutate a detached world whose work never
+    debug generation could swap session.world out from under a step waiting on
+    the session lock -- the step would mutate a detached world whose work never
     reached the published state. Now it 503s like every other replacer."""
     record = client.post("/worlds", json={}).json()
     session = _tracked_session(record["world_id"])
@@ -96,7 +96,7 @@ def test_generate_debug_refuses_while_an_operation_is_in_flight(client):
 
 
 def test_generate_on_deleted_world_bails_without_publishing(client):
-    """S5: a stream that queued at the gate before its world was deleted must
+    """S5: a stream that waited on the lock before its world was deleted must
     bail out instead of generating into the detached session."""
     record = client.post("/worlds", json={}).json()
     session = _tracked_session(record["world_id"])
@@ -107,11 +107,9 @@ def test_generate_on_deleted_world_bails_without_publishing(client):
         assert resp.text == ""
         assert session.world is None
         assert session.feed.summary() is None
-        # F1: the early bail must still release the gate, the session lock and
+        # F1: the early bail must still release the session lock and
         # the operation flag -- a pre-try return skipped the finally and wedged
-        # every world at the leaked gate.
-        assert main._compute_gate.acquire(timeout=0)
-        main._compute_gate.release()
+        # every later request on this world at the leaked lock.
         assert session.lock.acquire(blocking=False)
         session.lock.release()
         assert not session.operation_busy()
@@ -122,7 +120,7 @@ def test_generate_on_deleted_world_bails_without_publishing(client):
 
 def test_animate_on_deleted_world_bails_without_leaking(client):
     """F1/F2: same early-bail guarantee for the animation stream, which also
-    releases the gate between frames."""
+    releases the lock between frames."""
     record = client.post("/worlds", json={}).json()
     scenario = client.get("/debug/scenarios").json()["scenarios"][0]["name"]
     assert client.post(
@@ -136,8 +134,6 @@ def test_animate_on_deleted_world_bails_without_leaking(client):
             json={"step_years": 100000, "steps_per_frame": 1, "num_frames": 1},
         )
         assert resp.status_code == 200
-        assert main._compute_gate.acquire(timeout=0)
-        main._compute_gate.release()
         assert session.lock.acquire(blocking=False)
         session.lock.release()
         assert not session.operation_busy()
@@ -362,7 +358,7 @@ def test_restore_skips_worlds_over_the_cap(client, tmp_path):
 
 
 def test_animation_rejects_steps_per_frame_over_dialog_max(client):
-    """Round-5 P2-anim: one frame may hold the gate for at most the dialog's
+    """Round-5 P2-anim: one frame may hold the lock for at most the dialog's
     largest choice (100 steps). The accepted case renders one frame (no steps), so only the
     validation bound is exercised, not 100 real steps of simulation (#826)."""
     record = client.post("/worlds", json={}).json()
