@@ -19,9 +19,11 @@ then transfers the results back to terrain cells. The sections below separate ti
 atmospheric behavior from fields that are recalculated as diagnostics.
 
 Here, a **diagnostic** field is worked out from the current state whenever needed; a
-**prognostic** field is stored and advanced through time. The CFD layer winds and air temperature are prognostic. The seasonal surface winds, ocean
-currents and moisture fields are diagnostic. This distinction
-matters when comparing map layers with saved simulation state.
+**prognostic** field is stored and advanced through time. CFD-layer winds and air
+temperature are prognostic. Seasonal surface winds, ocean currents and moisture fields
+are diagnostic. Seasonal winds drive currents and moisture in every wind mode; CFD wind
+and air-temperature state is used by CFD views and the CFD air-temperature path. This
+distinction matters when comparing map layers with saved simulation state.
 
 ## HEALPix seasonal wind diagnostic
 
@@ -55,8 +57,9 @@ that grid, while the wind and moisture solvers work on nested equal-area HEALPix
    roughness-dependent drag, and blocking by terrain. Average and rotate the seasonal
    vectors onto the latitude–longitude grid.
 4. Compute currents and sample swells. Advect baseline sea-surface temperature upstream
-   along the currents, then transfer the result to HEALPix by wet overlap. Pixels with
-   no wet overlap borrow the nearest ocean temperature where ocean exists.
+   along the currents, then transfer the result to HEALPix by wet overlap. Only uncovered
+   fine pixels whose parent moisture cell is ocean borrow the nearest ocean temperature;
+   land-parent pixels do not need projected SST.
 5. Solve the vapor and cloud columns and effective precipitation for each solstice.
    Open ocean supplies evaporation. Lakes and channels add a depth-scaled inland
    water fraction where the seasonal land temperature is above freezing. At nside 64,
@@ -80,7 +83,9 @@ compute it. Refreshes at the same simulation time reuse the earlier input. Defau
 and exact saves preserve the history. Compact saves rebuild climate with an empty
 history, and saves that predate the seasonal solver start recycling after a solve.
 CFD forcing calls keep the same seasonal winds, currents and temperatures.
-They bypass SST projection and LFPM and return zero humidity and precipitation.
+They bypass SST projection and LFPM and return zero humidity and precipitation. Their
+forcing snapshot still computes winds, currents, swells and SST as needed by the CFD
+forcing state.
 
 **Rendering.** `render_image.py`'s `CLIMATE_VIEWS` (`temperature`, `wind`, `oceanCurrents`,
 `humidity`, `precipitation`, `biome`) route to `_render_climate_view`, a separate path from

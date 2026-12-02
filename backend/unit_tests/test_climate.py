@@ -38,8 +38,11 @@ def test_project_sst_fills_only_uncovered_ocean_parent_pixels(monkeypatch):
     assert queried == [4]
 
 
-def _world(seed=1, num_plates=12, continental_fraction=0.7, land_fraction=0.29, steps=0, years=5_000_000):
-    world = generate_world(seed, num_plates=num_plates, continental_fraction=continental_fraction, land_fraction=land_fraction, cratons_first=False)
+def _world(seed=1, num_plates=12, continental_fraction=0.7, land_fraction=0.29, steps=0, years=5_000_000, climate_density=1.0):
+    world = generate_world(
+        seed, num_plates=num_plates, continental_fraction=continental_fraction,
+        land_fraction=land_fraction, cratons_first=False, climate_density=climate_density,
+    )
     for _ in range(steps):
         step_world(world, years)
     return world
@@ -704,20 +707,27 @@ def test_compute_climate_uses_seasonal_wind_and_keeps_the_cfd_air_temperature():
 def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
     from app import persistence
 
-    world = World(seed=2, plates=[globe_plate("oceanic", elevation=-500.0)], climate_density=0.5)
+    world = _world(seed=2, climate_density=0.5)
     shape = climate.grid_dimensions(world.climate_density)
-    world.climate_cache = climate.compute_climate(world, *shape)
-    opening = world.climate_cache.moisture_history
-    assert opening.lagged_rain_mm is None
+    opening = climate.compute_climate(world, *shape)
+    assert np.any(opening.is_ocean) and np.any(~opening.is_ocean)
+    world.climate_cache = opening
+    opening_history = opening.moisture_history
+    assert opening_history.lagged_rain_mm is None
 
     world.elapsed_years += 500_000
-    world.climate_cache = climate.compute_climate(world, *shape)
-    np.testing.assert_array_equal(world.climate_cache.moisture_history.lagged_rain_mm, opening.rain_mm)
+    stepped = climate.compute_climate(world, *shape)
+    np.testing.assert_array_equal(stepped.moisture_history.lagged_rain_mm, opening_history.rain_mm)
+    world.climate_cache = stepped
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
-    for current in (world, loaded):
-        fields = climate.compute_climate(current, *shape)
-        np.testing.assert_array_equal(fields.moisture_history.lagged_rain_mm, opening.rain_mm)
-        np.testing.assert_array_equal(fields.precipitation_mm, world.climate_cache.precipitation_mm)
+    same_time = climate.compute_climate(loaded, *shape)
+    np.testing.assert_array_equal(same_time.moisture_history.lagged_rain_mm, opening_history.rain_mm)
+    np.testing.assert_array_equal(same_time.precipitation_mm, stepped.precipitation_mm)
+
+    loaded.climate_cache.moisture_history = None
+    without_lag = climate.compute_climate(loaded, *shape)
+    land = ~same_time.is_ocean
+    assert np.any(np.abs(same_time.precipitation_mm[land] - without_lag.precipitation_mm[land]) > 1e-12)
 
 
 def test_step_world_skips_the_cfd_solve_under_the_diagnostic_wind_model():

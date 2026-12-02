@@ -54,7 +54,7 @@ def _sample_wind_surface(world, grid, node_cloud):
 
 
 def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
-    """Project wet temperatures by overlap, filling uncovered pixels from the nearest ocean."""
+    """Project wet temperatures by overlap; nearest-fill uncovered pixels only under ocean parents."""
     if not is_ocean.any():
         return np.zeros(geometry.coarse.npix)
     overlap, _ = _surface_overlap(geometry.fine.nside, geometry.target_shape)
@@ -110,9 +110,13 @@ class SeasonalSurface:
 
     def solve_moisture(self, world, world_xyz, target_ocean, sst, cooling):
         geometry = self.geometry
-        insol = climate.compute_heating_index(
-            np.degrees(geometry.coarse.lat_rad), world.axial_tilt_deg, world.solar_multiplier,
+        # Heating depends only on latitude. Evaluate once per HEALPix ring, then
+        # expand in the same pixel order; this is bit-identical to evaluating all
+        # 49,152 moisture cells individually.
+        ring_insol = climate.compute_heating_index(
+            np.degrees(geometry.ring_latitudes), world.axial_tilt_deg, world.solar_multiplier,
         )
+        insol = ring_insol[geometry.ring_groups]
         land_temperature = (
             climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insol
             - climate.LAPSE_RATE_C_PER_KM * geometry.restrict(self.terrain).clip(min=0) / 1000 - cooling

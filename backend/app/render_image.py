@@ -1944,7 +1944,9 @@ def _render_climate_view(
     `climate.compute_climate` owns (see climate.py's module docstring), computed on climate's
     equirectangular grid and resampled nearest-cell onto the HEALPix cells. `wind` and
     `oceanCurrents` draw super arrows (`flow_arrows`, #805) traced on climate's grid: the
-    diagnostic wind or the CFD wind resampled back to it, and the diagnostic currents. A
+    diagnostic seasonal wind or the CFD wind resampled back to it, and the diagnostic
+    currents. The displayed CFD wind can differ from the seasonal winds that drive currents
+    and moisture. A
     separate path from the plate-tectonics views below since both data sources cover the
     whole sphere per-cell, structurally unlike the render grid's ragged lattice. The globe
     projection never reaches here: `_render_globe` renders this view in Behrmann and samples

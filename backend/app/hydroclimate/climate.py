@@ -1675,7 +1675,7 @@ def compute_precipitation(
 
 
 def uses_diagnostic_wind(world: World) -> bool:
-    """Whether the renderer draws the seasonal field for wind and temperature."""
+    """Whether rendering selects diagnostic seasonal winds and air temperature."""
     return world.atmosphere_cfd_state is None or world.wind_model != "cfd"
 
 

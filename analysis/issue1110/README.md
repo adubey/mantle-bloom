@@ -204,10 +204,12 @@ nearest-ocean fills to uncovered fine pixels whose parent moisture cell is ocean
 reduced a provisional worktree median to `0.3049 s`. The exact pushed head
 `47523fde` measured `0.3403 s` (range `0.3183–0.3618 s`, peak RSS 778 MB). A subsequent
 same-host `origin/main` control measured `0.2122 s`, so host timing varied from the
-initial control; the final branch median still exceeds the preregistered strict
-`<0.29765 s` gate. That criterion has not been changed. A serial two-season probe was
-slower (`0.3422 s` median), so the parallel solve remains in place. No other local
-compute runs were active for the timed arms. Exact samples and hashes are in
+initial control. The matched frozen G3b `CandidateClimate` arm measured `0.5104 s`
+(range `0.4997–0.5759 s`, four workers), including the forcing-only production snapshot.
+Production is faster than that candidate arm, but its exact-head median still exceeds
+the preregistered strict `<0.29765 s` gate. That criterion has not been changed. A serial
+two-season probe was slower (`0.3422 s` median), so the parallel solve remains in place.
+No other local compute runs were active for the timed arms. Exact samples and hashes are in
 [`runtime-gate.json`](runtime-gate.json).
 
 Final local verification passed 177 focused Python tests, 35 Rust tests, Ruff,

@@ -60,6 +60,23 @@
         0.34032720793038607
       ]
     },
+    "frozen_g3b_prototype_through_candidateclimate_fe5a2f3b": {
+      "median_seconds": 0.510437416145578,
+      "range_seconds": [0.4996819579973817, 0.5759211250115186],
+      "peak_rss_mb": 1064.328125,
+      "workers": 4,
+      "params_sha256": "004a455829580b284d2601343f092262edf796d4b2a132fc262697bf216708e5",
+      "samples_seconds": [
+        0.5497268750332296,
+        0.510437416145578,
+        0.4996819579973817,
+        0.501546542160213,
+        0.5049022501334548,
+        0.5759211250115186,
+        0.5502407499589026
+      ],
+      "note": "CandidateClimate includes the forcing-only production snapshot plus the frozen G3b prototype."
+    },
     "phase3_inline_two_season_probe": {
       "median_seconds": 0.34220775007270277,
       "range_seconds": [0.33281095908023417, 0.3640270000323653],

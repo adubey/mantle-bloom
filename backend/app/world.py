@@ -599,17 +599,11 @@ class World:
     glacier_step_years: float = 250.0
     glacier_stop_mode: str = "exhaust"
     glacier_max_substeps: int = 40
-    # Which wind field feeds climate.py (live-adjustable via POST /world/controls, the
-    # "Controls" window). "cfd": the genuine time-integrated shallow-water solve in
-    # atmosphere_cfd.py, advanced once per step by _advance_fluid_dynamics -- the most
-    # expensive single piece of a step at the default fluid_density (see
-    # docs/simulation-model/climate.md#fd-performance). "diagnostic" (default): skip that solve entirely
-    # and let climate.compute_climate rebuild wind/air-temperature from its own closed-form
-    # ABL-style formulas (compute_wind + compute_air_temperature_diagnostic) every call, the same
-    # way it already does during the pre-CFD cold-start bootstrap. It approximates the CFD's
-    # climate for a fraction of the cost (how closely: docs/simulation-model/climate.md#wind-model,
-    # GitHub issues #118 and #529) -- so it's the default; opt into "cfd"
-    # via Controls for the full solve. atmosphere_cfd_state is still kept in sync (init'd at
+    # Which air-temperature and rendered-wind source to use (live-adjustable via POST
+    # /world/controls, the "Controls" window). "cfd" selects the prognostic CFD state;
+    # "diagnostic" (default) displays seasonal diagnostic winds and temperature, leaving
+    # CFD wind state unadvanced. Seasonal winds always drive currents and moisture in
+    # climate.compute_climate. atmosphere_cfd_state is still kept in sync (init'd at
     # generation, never cleared except by a compact save, which drops it) so switching
     # to "cfd" mid-session resumes from a real, if now-stale, state rather than a cold
     # start; the first cfd step after a compact load cold-starts it again instead.
@@ -622,11 +616,10 @@ class World:
     # step_world's own _advance_fluid_dynamics just keeps
     # advancing it by a fixed SECONDS_PER_TECTONIC_STEP (one simulated day) every tectonics
     # step, gated on simulate_climate_biomes the same way erosion/hydrology already are.
-    # climate.py's compute_climate sources wind_u/wind_v (and air_temperature_c) from this
-    # state's continuously-evolving fields rather than its own diagnostic compute_wind, which
-    # now exists only as the one-time cold-start bootstrap init_atmosphere_cfd falls back to
-    # before this field is ever populated. Ocean currents and precipitation are *not* CFD-
-    # solved -- they're diagnostic in climate.py every step (the ocean shallow-water solver was
+    # CFD wind_u/wind_v and air_temperature_c live here. Seasonal diagnostic winds, rather
+    # than these CFD winds, drive climate.py's ocean currents and precipitation in every mode.
+    # Ocean currents and precipitation are *not* CFD-solved -- they're diagnostic in climate.py
+    # every step (the ocean shallow-water solver was
     # retired for lack of a stable operating point; see climate.py's module docstring). Typed
     # `| None` only because a dataclass field default can't construct it inline -- never
     # actually `None` once generate_world has returned, except on a compact-loaded world
@@ -1050,7 +1043,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     clock = HeartbeatClock()
     # See World.atmosphere_cfd_state's own comment for why it's populated here,
     # unconditionally, rather than lazily. `terrain` is the diagnostic bootstrap snapshot the
-    # wind solver is seeded from (compute_wind's own latitude-banded field), before the state
+    # wind solver is seeded from (the seasonal solver's annual-mean vector), before the state
     # it will read from every step after exists.
     height, width = climate.grid_dimensions(world.climate_density)
     terrain = climate.compute_climate(world, height, width)
@@ -1108,16 +1101,15 @@ def _advance_fluid_dynamics(world: World, node_cloud: tuple[np.ndarray, list[Pla
     """Advances World.atmosphere_cfd_state by its fixed SECONDS_PER_TECTONIC_STEP (one
     simulated day) once per tectonics step, *before* erosion/hydrology each step (unlike a
     naive post-erosion ordering) -- so erosion/hydrology read post-substep, not pre-substep,
-    wind. No-op when `world.wind_model != "cfd"` (see World.wind_model): the diagnostic wind
-    model rebuilds wind from climate.py's own formulas every call and never reads the CFD
-    state, so advancing it would be wasted work -- the single biggest saving of that mode.
-    `world.climate_cache` still holds last step's snapshot at this point, so a fresh
-    climate snapshot is always computed here regardless of whether fluid_density matches
-    climate_density; erosion.apply_erosion computes its own snapshot right after this returns
-    (on the same, still-unchanged post-tectonics world.plates), so this is one extra
-    compute_climate call per step in exchange for correct wind forcing -- passed
-    skip_moisture=True since refresh_forcing consumes only elevation/is_ocean/the temperature
-    baseline, so this call doesn't pay for the humidity/precipitation sweep."""
+    wind. No-op when `world.wind_model != "cfd"` (see World.wind_model), since diagnostic
+    mode leaves the CFD state unadvanced. Seasonal winds drive currents and moisture in
+    both modes; CFD mode additionally advances its prognostic wind and air-temperature state.
+    `world.climate_cache` still holds last step's snapshot at this point, so a fresh forcing
+    snapshot is computed regardless of whether fluid_density matches climate_density.
+    Erosion then computes its own snapshot on the same post-tectonics plates. The forcing
+    call uses skip_moisture=True to bypass SST projection and LFPM, but it still calculates
+    the winds, currents, swells and SST needed by its fields. This duplicated seasonal work
+    is tracked in #1124."""
     if world.wind_model != "cfd":
         return
     terrain = climate.compute_climate(
