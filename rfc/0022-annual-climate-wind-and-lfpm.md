@@ -621,7 +621,10 @@ evaluation and reduced the exact production head to `0.29995 s`, versus `0.2122 
 matched `origin/main` control and `0.5104 s` for the frozen G3b `CandidateClimate` arm.
 The optimized measurement misses the gate by `2.30 ms`. The ceiling and the `1e-6`
 stepped-parity tolerance are unchanged; [#1124](https://github.com/adubey/mantle-bloom/issues/1124)
-tracks the remaining runtime gate. [#1125](https://github.com/adubey/mantle-bloom/issues/1125)
+tracks further runtime work. On 2026-12-02 the project owner accepted the measured
+`0.29995 s` median for the Gate 3 MVP as a documented exception; this acceptance does not
+change the strict `0.29765 s` ceiling or the `1e-6` stepped-parity tolerance.
+[#1125](https://github.com/adubey/mantle-bloom/issues/1125)
 tracks measuring the weathering input shift. Compatibility was rerun on the 6.2 Myr v1
 pickle, both exact v5 saves, the mature v5 save, and the owner-approved converted v5
 payload for the 132.6 Myr envelope fixture; each completed two 0.5 Myr steps. Exact

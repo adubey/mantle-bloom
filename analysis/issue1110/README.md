@@ -210,7 +210,10 @@ host timing varied from the initial control. The matched frozen G3b `CandidateCl
 arm measured `0.5104 s` (range `0.4997–0.5759 s`, four workers), including the forcing-only
 production snapshot. Production is faster than that candidate arm, but the optimized
 exact-head median remains `2.30 ms` above the preregistered strict `<0.29765 s` gate. That
-criterion has not been changed. A serial two-season probe was slower (`0.3422 s` median),
+criterion has not been changed. On 2026-12-02 the project owner accepted the measured
+`0.29995 s` median for the Gate 3 MVP as a documented exception; #1124 remains a
+non-blocking follow-up for further runtime work. A serial two-season probe was slower
+(`0.3422 s` median),
 so the parallel solve remains in place. No other local compute runs were active for the
 timed arms. Exact samples and hashes are in [`runtime-gate.json`](runtime-gate.json).
 
