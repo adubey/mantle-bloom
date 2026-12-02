@@ -159,10 +159,25 @@ finite and positive on both steps, the maximum atmosphere residual was
 `4.65e-15`, and the interface residual was zero. Both exact v5 fixtures have now
 completed the load-and-step check.
 
-The original 6.2 Myr v1 pickle and 132.6 Myr envelope pickle remain unavailable.
-The latter's converted v5 copy in B2 records the expected original hash as
-metadata. Its payload is the converted save. A query across retained B2
-versions found neither original pickle.
+The checksum-matched 6.2 Myr v1 pickle was recovered from B2 by its original
+`mantle-bloom-seed443034896-6200000y.mbworld` name. Its SHA-256 matched
+`43ce1c41e23589eb3be2dc56ce644182bbaa382c7405b5151f5162ca137fb65d`. It loaded on
+the current branch and completed two 0.5 Myr production steps to 6.7 and 7.2 Myr.
+Rainfall was finite and positive on both steps, peak land-water residual was
+`3.57e-16`, peak ice closure was `4.49e-12`, and peak RSS was 1,066 MB.
+
+The original 132.6 Myr envelope pickle is unavailable for a current-branch rerun.
+The B2 object `mantle-bloom-seed374464662-132600000y.bloom` resolves to a converted
+v5 payload whose metadata records the expected envelope hash. By user approval, the
+current-branch production run on this converted payload counts for this fixture's
+compatibility check. It advanced to 133.1 and 133.6 Myr with finite positive rainfall,
+peak land-water residual `3.37e-16`, peak ice closure `2.69e-13`, and peak RSS of
+1,024 MB. Its payload SHA-256 is
+`a9eed5dae3b685c3ed0350a1035bf3adbc66afbe958b64e639139583da52801a`. The exact
+envelope did complete two legacy and two candidate steps in the earlier #1098
+workstream, as recorded in its run JSONs.
+
+Compact outputs for the current production compatibility runs are retained privately.
 
 Final local verification passed 177 focused Python tests, 35 Rust tests, Ruff,
 dead-code and duplicate-code checks, and the RFC citation check. The broader
