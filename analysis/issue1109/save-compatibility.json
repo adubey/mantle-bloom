@@ -1,0 +1,78 @@
+{
+  "revision": "b3628f6d",
+  "step_years": 500000,
+  "cases": [
+    {
+      "format": "v1 bare pickle",
+      "sha256": "43ce1c41e23589eb3be2dc56ce644182bbaa382c7405b5151f5162ca137fb65d",
+      "cfd_payload_in_v5_manifest": null,
+      "save": "mantle-bloom-seed443034896-6200000y.mbworld",
+      "seed": 443034896,
+      "initial_years": 6200000.0,
+      "final_years": 6700000.0,
+      "pixels": {
+        "wind": 124076,
+        "wind_arrows": 10,
+        "temperature": 123881
+      },
+      "atmospheric_residual": 1.488998124041356e-14,
+      "interface_residual": 1.9040073832656526e-16,
+      "land_water_residual": 9.351629734893556e-17,
+      "ice_residual": 1.0538044012506166e-13
+    },
+    {
+      "format": "v5",
+      "sha256": "519767a9e661f06b22188c3494d3c32aca22250b9137161f4a65b3b16be0ba69",
+      "cfd_payload_in_v5_manifest": false,
+      "save": "mantle-bloom-seed443034896-67400000y.bloom",
+      "seed": 443034896,
+      "initial_years": 67400000.0,
+      "final_years": 67900000.0,
+      "pixels": {
+        "wind": 124131,
+        "wind_arrows": 19,
+        "temperature": 123917
+      },
+      "atmospheric_residual": 1.1838635370395706e-14,
+      "interface_residual": 0.0,
+      "land_water_residual": 2.447585622361267e-17,
+      "ice_residual": 1.0024781658185899e-13
+    },
+    {
+      "format": "v5 conversion",
+      "sha256": "a9eed5dae3b685c3ed0350a1035bf3adbc66afbe958b64e639139583da52801a",
+      "cfd_payload_in_v5_manifest": true,
+      "save": "mantle-bloom-seed374464662-132600000y.bloom",
+      "seed": 374464662,
+      "initial_years": 132600000.0,
+      "final_years": 133100000.0,
+      "pixels": {
+        "wind": 124239,
+        "wind_arrows": 9,
+        "temperature": 123878
+      },
+      "atmospheric_residual": 1.2340688935534788e-14,
+      "interface_residual": 0.0,
+      "land_water_residual": 3.373916390256631e-16,
+      "ice_residual": 2.6889336489272983e-13
+    },
+    {
+      "format": "v5",
+      "sha256": "c5b1f5d832e83e63f2a90a9f9f7bff03c885e831a0c6e585e22678a718168043",
+      "cfd_payload_in_v5_manifest": true,
+      "save": "seed910211954-225.1myr.bloom",
+      "seed": 910211954,
+      "initial_years": 225100000.0,
+      "final_years": 225600000.0,
+      "pixels": {
+        "wind": 124156,
+        "wind_arrows": 10,
+        "temperature": 123782
+      },
+      "atmospheric_residual": 7.694623124176738e-15,
+      "interface_residual": 0.0,
+      "land_water_residual": 3.326700409239594e-16,
+      "ice_residual": 1.4321360888541215e-14
+    }
+  ]
+}

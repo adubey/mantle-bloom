@@ -44,6 +44,19 @@ when continuing a world that used CFD air temperature. The directly traced CFD
 phase quantifies the removed work. Whole-step savings vary with the ice trajectory
 and world. A second pair uses the same settings with the arm order reversed.
 
+## Repeated timing pair
+
+| Arm | Revision | Step seconds | Median | Peak RSS |
+| --- | --- | --- | ---: | ---: |
+| Phase 4 | `47b610cc` | 24.38, 44.59, 35.53 | 35.53 s | 1.61 GB |
+| Phase 3 | `69a80b3a` | 48.49, 54.07, 42.73 | 48.49 s | 1.64 GB |
+
+The repeat again measured a 27% reduction in median whole-step time. The direct
+CFD phase averaged 2.16 s per baseline step. Glacial work took 37.89 s per step
+on Phase 3 and 27.07 s on Phase 4. The two pairs ran in opposite arm order on the
+same 16 GB Apple Silicon host with no other detected simulation or test runs.
+[Raw samples](step-timing.json) record all four arms.
+
 ## Save compatibility plan
 
 The three exact G4 fixtures and the owner-approved 132.6 Myr v5 conversion cover
@@ -61,3 +74,33 @@ backend/.venv/bin/python bin/debug/rfc0022_phase4_compat.py <local-save> > <priv
 Each fixture loads, renders non-background wind arrows and temperature pixels, and
 advances a 0.5 Myr step. Post-step precipitation must be finite with positive mean.
 Record the atmospheric, interface, land-water and ice ledger residuals.
+
+## Save compatibility results
+
+Phase 4 revision `b3628f6d` loaded, rendered, and stepped all four worlds.
+The 132.6 and 225.1 Myr v5 manifests contained nonempty atmospheric CFD state.
+Both worlds dropped it at load and advanced without recreating it. The fresh-world
+render unit tests also found temperature pixels and wind arrows. The compact
+[save results](save-compatibility.json) include input hashes and pixel counts.
+
+| Input age and format | End age (Myr) | Atmosphere | Interface | Land water | Ice |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 6.2 Myr, v1 bare pickle | 6.7 | 1.49e-14 | 1.90e-16 | 9.35e-17 | 1.05e-13 |
+| 67.4 Myr, v5 | 67.9 | 1.18e-14 | 0.00e+00 | 2.45e-17 | 1.00e-13 |
+| 132.6 Myr, v5 conversion | 133.1 | 1.23e-14 | 0.00e+00 | 3.37e-16 | 2.69e-13 |
+| 225.1 Myr, v5 | 225.6 | 7.69e-15 | 0.00e+00 | 3.33e-16 | 1.43e-14 |
+
+## Generation and checks
+
+The complete age-zero `stats_history[0]` dictionaries matched between Phase 3
+and Phase 4 for random and cratons-first generation. Both used seed 11, six
+plates, and node, climate and legacy fluid densities of 0.5. The fresh-world
+regression also checks that random generation solves climate once and records
+one age-zero entry.
+
+Ruff, dead-code and duplication checks, the native release build, and 60
+frontend tests, lint and build passed. The local backend run covered 597
+targeted tests. Two tests used fixtures that depended on the retired solver.
+Both affected files passed all 99 tests after updating those fixtures. The
+legacy module-path assertion passed separately. GitHub CI runs the broader
+affected suite.
