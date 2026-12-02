@@ -181,7 +181,10 @@ _rust_render_semaphore: threading.Semaphore | None = None
 
 
 def _rust_render_permit() -> threading.Semaphore:
-    """Bound concurrent off-gate `/render` snapshot allocations and Rust renders (#1039)."""
+    """Bound concurrent Rust renders in `/render` (#1039). Held only around the
+    render itself, never across a blocking session-lock acquire: on a 1-permit
+    host, a render queued behind a stepping world would otherwise stall renders
+    of every other, idle world (#1043 review)."""
     global _rust_render_semaphore
     if _rust_render_semaphore is None:
         with _rust_render_semaphore_lock:
@@ -477,9 +480,7 @@ def _public_session_or_404(world_id: str) -> WorldSession:
     return session
 
 
-def _world_changed(
-    session: WorldSession, completed: bool = True, *, prerender_viewer: bool = True,
-) -> None:
+def _world_changed(session: WorldSession, completed: bool = True) -> None:
     """Publish a new revision of `session`'s world to its viewers. Call it after every change
     to the world, before releasing the session lock: a viewer's render takes the lock and
     caches what it draws under the revision it reads there, so a change published after the
@@ -516,11 +517,7 @@ def _world_changed(
     session.feed.publish(session.world, session.name)
     if _hosted_worker:
         _checkpoint_world(session)
-    # `prerender_viewer=False` is for callers that do not hold the session
-    # lock (the animate disconnect finalizer): rendering here would race
-    # another step on this world, so those publishes leave the image to the
-    # next locked change or on-demand render.
-    if prerender_viewer and (watched or is_default or (_hosted_worker and completed and session.is_public)):
+    if watched or is_default or (_hosted_worker and completed and session.is_public):
         _prerender_viewer_image(session)
     if completed and not _hosted_worker:
         _checkpoint_world(session)
@@ -675,7 +672,7 @@ def _prerender_viewer_image(session: WorldSession) -> None:
         _logger.exception("viewer pre-render failed for world %s", session.world_id)
 
 
-def _set_world(session: WorldSession, world: World, *, prerender_viewer: bool = True) -> None:
+def _set_world(session: WorldSession, world: World) -> None:
     """Replace `session`'s world; the caller holds the session lock."""
     session.world = world
     session.deferred_summary = None
@@ -685,7 +682,7 @@ def _set_world(session: WorldSession, world: World, *, prerender_viewer: bool = 
     session.set_controls_snapshot(_controls_state(world) if isinstance(world, World) else None)
     if session.replay_log is not None:
         session.replay_log.clear_recent_events()
-    _world_changed(session, prerender_viewer=prerender_viewer)
+    _world_changed(session)
 
 
 def _require_world(session: WorldSession) -> World:
@@ -1969,43 +1966,46 @@ def render(
         and render_image.render_png is render_image._ORIG_RENDER_PNG
         and render_image.render_png_base64 is render_image._ORIG_RENDER_PNG_BASE64
     ):
-        with _rust_render_permit():
-            snap = None
-            elapsed_years = 0.0
-            with session.lock:
-                world = _require_world(session)
-                custom_options = show_mountains or show_plains_plateaus or not smooth_sea_ice or not soft_sea_ice_edge
-                cached = _admin_preview(session, projection, view, width, height, view_rotation, custom_options)
-                if cached is not None:
-                    return {"projection": projection, "elapsed_years": world.elapsed_years, "image_base64": cached}
-                if world.climate_cache is not None and _render_rust.can_render_rust(
+        snap = None
+        elapsed_years = 0.0
+        with session.lock:
+            world = _require_world(session)
+            custom_options = show_mountains or show_plains_plateaus or not smooth_sea_ice or not soft_sea_ice_edge
+            cached = _admin_preview(session, projection, view, width, height, view_rotation, custom_options)
+            if cached is not None:
+                return {"projection": projection, "elapsed_years": world.elapsed_years, "image_base64": cached}
+            if world.climate_cache is not None and _render_rust.can_render_rust(
+                world,
+                projection,
+                view,
+                orig_render_map_png=render_image._ORIG_RENDER_MAP_PNG,
+                current_render_map_png=render_image._render_map_png,
+            ):
+                elapsed_years = world.elapsed_years
+                snap = _render_rust.build_render_snapshot(
                     world,
                     projection,
                     view,
-                    orig_render_map_png=render_image._ORIG_RENDER_MAP_PNG,
-                    current_render_map_png=render_image._render_map_png,
-                ):
-                    elapsed_years = world.elapsed_years
-                    snap = _render_rust.build_render_snapshot(
-                        world,
-                        projection,
-                        view,
-                        width,
-                        height,
-                        view_rotation,
-                        show_mountains=show_mountains,
-                        show_plains_plateaus=show_plains_plateaus,
-                        smooth_sea_ice=smooth_sea_ice,
-                        soft_sea_ice_edge=soft_sea_ice_edge,
-                    )
-            if snap is not None:
+                    width,
+                    height,
+                    view_rotation,
+                    show_mountains=show_mountains,
+                    show_plains_plateaus=show_plains_plateaus,
+                    smooth_sea_ice=smooth_sea_ice,
+                    soft_sea_ice_edge=soft_sea_ice_edge,
+                )
+        if snap is not None:
+            # Permit taken only here, after the lock is released (see
+            # _rust_render_permit): the snapshot is self-contained, so the
+            # render needs no lock at all.
+            with _rust_render_permit():
                 png_bytes, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
-                assert png_bytes is not None
-                return {
-                    "projection": projection,
-                    "elapsed_years": elapsed_years,
-                    "image_base64": base64.b64encode(png_bytes).decode("ascii"),
-                }
+            assert png_bytes is not None
+            return {
+                "projection": projection,
+                "elapsed_years": elapsed_years,
+                "image_base64": base64.b64encode(png_bytes).decode("ascii"),
+            }
 
     with session.lock:
         world = _require_world(session)

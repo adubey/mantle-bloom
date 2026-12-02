@@ -33,6 +33,7 @@ first), and written by a background thread so viewers don't wait on a 60 MB writ
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import logging
@@ -287,17 +288,22 @@ TRIGGERS: dict[str, Trigger] = {
 
 # --- Annotations from inside a step ------------------------------------------------------------
 
-# The annotations of the logged step under way, or None. A plain global, not thread-local:
-# /world/step's StreamingResponse runs each chunk of the step on whichever threadpool worker is
-# free, and the world lock already keeps steps from overlapping.
-_active_annotations: dict | None = None
+# The annotations of the logged step under way, or None. A ContextVar bound around each
+# advance of the step generator (see ReplayLog.step): /world/step's StreamingResponse runs
+# each chunk of the step on whichever threadpool worker is free, and since #1043 two worlds
+# may step concurrently, so a plain global would route one world's annotations into the
+# other's record.
+_active_annotations: contextvars.ContextVar[dict | None] = contextvars.ContextVar(
+    "replay_log_active_annotations", default=None
+)
 
 
 def annotate(key: str, value: object) -> None:
     """Attach `value` (JSON-serializable) to the record of the step under way, if it's being
     logged; a no-op otherwise, so simulation code can call it unconditionally."""
-    if _active_annotations is not None:
-        _active_annotations[key] = value
+    annotations = _active_annotations.get()
+    if annotations is not None:
+        annotations[key] = value
 
 
 # --- Fingerprint of a world --------------------------------------------------------------------
@@ -474,11 +480,22 @@ class ReplayLog:
             yield from self._step_progress(world, years)
             return
         snapshot = (world.seed, world.elapsed_years, world.steps_taken)
-        global _active_annotations
-        _active_annotations = annotations = {}
+        annotations: dict = {}
         started = time.monotonic()
+        progress = self._step_progress(world, years)
         try:
-            yield from self._step_progress(world, years)
+            # Bind the annotations around each advance, not the whole `yield from`: the
+            # consumer may drive next() from several threads, and another world's step
+            # may be advancing concurrently on its own thread (#1043).
+            while True:
+                token = _active_annotations.set(annotations)
+                try:
+                    item = next(progress)
+                except StopIteration:
+                    break
+                finally:
+                    _active_annotations.reset(token)
+                yield item
         except trace.StepCancelled:
             raise
         except Exception as exc:
@@ -486,7 +503,9 @@ class ReplayLog:
             self._after_step(world, snapshot, before_bytes, outcome, time.monotonic() - started)
             raise
         finally:
-            _active_annotations = None
+            close = getattr(progress, "close", None)
+            if close is not None:
+                close()
         seconds = time.monotonic() - started
         try:
             outcome = StepOutcome(years, before, measure(world), None, annotations)

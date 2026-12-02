@@ -32,7 +32,8 @@ The service is a small hosted deployment with three access levels (see
   across worlds (#1043): independently running worlds step concurrently, each under its
   own session lock.
 - `MANTLE_BLOOM_MAX_WORLDS` caps the registry (default 4 records). Size memory for active
-  simulation and rendering at the detail you use.
+  simulation and rendering at the detail you use -- since #1043 every world may step at
+  once, so budget for all worlds' step temporaries live simultaneously, not one.
 
 ## Idle worker and memory
 

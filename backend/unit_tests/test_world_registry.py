@@ -73,47 +73,82 @@ def test_set_default_keeps_exactly_one_default_under_concurrency():
     assert not any(s.is_default for s in registry.list())
 
 
-def test_two_worlds_step_concurrently_with_sequential_results():
-    # #1043: with the compute gate gone, two worlds step at the same time --
-    # each under its own session lock -- and land exactly where sequential
-    # stepping lands. This is the thread-safety claim the gate used to make
-    # unnecessary, exercised through the real step path.
+def test_worlds_step_concurrently_with_sequential_results():
+    # #1043: with the compute gate gone, several worlds step at the same time
+    # and land exactly where sequential stepping lands. This is the
+    # thread-safety claim the gate used to make unnecessary, exercised through
+    # the real step path: a barrier guarantees the steps overlap, and the
+    # whole world (not just points and elapsed years) must match. Compared by
+    # replay fingerprint, not raw save bytes: saves carry wall-clock fields
+    # that differ between any two runs, sequential ones included.
     import copy
 
-    import numpy as np
-
-    from app import debug_worlds, plates
+    from app import debug_worlds, replay_log
     from app.world import step_world
 
     scenario = sorted(debug_worlds.DEBUG_SCENARIOS)[0]
-    base_a = debug_worlds.generate_debug_world(scenario, seed=1)
-    base_b = debug_worlds.generate_debug_world(scenario, seed=2)
-    seq_a, seq_b = copy.deepcopy(base_a), copy.deepcopy(base_b)
-    step_world(seq_a, 100_000.0)
-    step_world(seq_b, 100_000.0)
+    bases = [debug_worlds.generate_debug_world(scenario, seed=seed) for seed in (1, 2, 3, 4)]
+    sequential = [copy.deepcopy(w) for w in bases]
+    for w in sequential:
+        step_world(w, 100_000.0)
+        step_world(w, 100_000.0)
 
+    barrier = threading.Barrier(len(bases))
     errors: list[BaseException] = []
 
     def run(world):
         try:
+            barrier.wait(timeout=30)
+            step_world(world, 100_000.0)
             step_world(world, 100_000.0)
         except BaseException as exc:  # noqa: BLE001 -- re-asserted below
             errors.append(exc)
 
-    threads = [threading.Thread(target=run, args=(w,)) for w in (base_a, base_b)]
+    threads = [threading.Thread(target=run, args=(w,)) for w in bases]
     for t in threads:
         t.start()
     for t in threads:
-        t.join(60)
+        t.join(120)
+        assert not t.is_alive()
     assert errors == []
-    for got, want in ((base_a, seq_a), (base_b, seq_b)):
+    for got, want in zip(bases, sequential):
         assert got.elapsed_years == want.elapsed_years
-        got_points = plates.collect_all_points(got.plates)
-        want_points = plates.collect_all_points(want.plates)
-        assert (got_points is None) == (want_points is None)
-        if got_points is not None and want_points is not None:
-            for got_arr, want_arr in zip(got_points, want_points):
-                assert np.array_equal(got_arr, want_arr)
+        assert replay_log.fingerprint(got) == replay_log.fingerprint(want)
+
+
+def test_mutating_another_world_answers_while_one_world_is_locked():
+    # #1043 (review): with no compute gate, a mutating route on world B must
+    # not wait for world A's step. A holds its session lock; B's rename --
+    # which takes only B's lock -- still answers promptly.
+    from fastapi.testclient import TestClient
+
+    from app import debug_worlds, main
+
+    scenario = sorted(debug_worlds.DEBUG_SCENARIOS)[0]
+    session_a = main._registry.create(name="parallel-a")
+    session_b = main._registry.create(name="parallel-b")
+    main._wire_session(session_a)
+    main._wire_session(session_b)
+    session_a.world = debug_worlds.generate_debug_world(scenario, seed=1)
+    session_b.world = debug_worlds.generate_debug_world(scenario, seed=2)
+    result: dict = {}
+
+    def patch_b():
+        with TestClient(main.app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
+            resp = client.patch(f"/worlds/{session_b.world_id}", json={"name": "renamed-b"})
+        result["status"] = resp.status_code
+
+    try:
+        with session_a.lock:
+            worker = threading.Thread(target=patch_b)
+            worker.start()
+            worker.join(15)
+            assert not worker.is_alive(), "world B's PATCH waited on world A's lock"
+        assert result["status"] == 200
+        assert session_b.name == "renamed-b"
+    finally:
+        main._registry.remove(session_a.world_id)
+        main._registry.remove(session_b.world_id)
 
 
 def test_session_operation_busy_flag():
