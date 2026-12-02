@@ -337,7 +337,9 @@ def test_a_retired_dataclass_field_is_dropped_but_an_unknown_one_still_fails(ste
 
 def test_loading_a_v5_with_a_bad_healpix_nside_raises(stepped_bytes):
     def spoil(manifest):
-        _first_with_key(manifest, "__healpix_grid__")["__healpix_grid__"] = -4
+        # Current worlds have no CFD grid. Inject the legacy grid tag to
+        # exercise its decoder through the full save-load path.
+        manifest["world"]["atmosphere_cfd_state"] = {"__healpix_grid__": -4}
 
     with pytest.raises(persistence.CorruptSaveError, match="bad HEALPix nside"):
         persistence.load_world_bytes(_remanifested(stepped_bytes, spoil))

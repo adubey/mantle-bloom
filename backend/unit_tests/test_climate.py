@@ -205,7 +205,7 @@ def test_climates_of_one_world_state_agree():
 def test_seasonal_rain_is_steady_on_an_unchanged_surface():
     world = _world(seed=2, num_plates=8, steps=0)
     fields = climate.compute_climate(world)
-    world.elapsed_years += 2 * climate.CLIMATE_NOISE_DRIFT_PERIOD_YEARS
+    world.elapsed_years += 80_000_000
     advanced = climate.compute_climate(world)
     np.testing.assert_array_equal(fields.precipitation_mm, advanced.precipitation_mm)
 
