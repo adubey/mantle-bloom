@@ -60,6 +60,21 @@
         0.34032720793038607
       ]
     },
+    "phase3_ring_heating_optimized_cde8aec0": {
+      "median_seconds": 0.2999463330488652,
+      "range_seconds": [0.2869357920717448, 0.31884324993006885],
+      "peak_rss_mb": 777.8125,
+      "samples_seconds": [
+        0.31085833301767707,
+        0.2999463330488652,
+        0.30342041584663093,
+        0.28916004206985235,
+        0.31884324993006885,
+        0.2966073341667652,
+        0.2869357920717448
+      ],
+      "note": "Exact head cde8aec0; computes heating once per HEALPix ring. Ring expansion was verified bit-for-bit against per-cell evaluation."
+    },
     "frozen_g3b_prototype_through_candidateclimate_fe5a2f3b": {
       "median_seconds": 0.510437416145578,
       "range_seconds": [0.4996819579973817, 0.5759211250115186],

@@ -202,16 +202,20 @@ The preregistered same-host benchmark uses the checksum-matched density-4 seed
 projection optimization, the Phase 3 branch measured `0.4587 s`. Restricting
 nearest-ocean fills to uncovered fine pixels whose parent moisture cell is ocean
 reduced a provisional worktree median to `0.3049 s`. The exact pushed head
-`47523fde` measured `0.3403 s` (range `0.3183–0.3618 s`, peak RSS 778 MB). A subsequent
-same-host `origin/main` control measured `0.2122 s`, so host timing varied from the
-initial control. The matched frozen G3b `CandidateClimate` arm measured `0.5104 s`
-(range `0.4997–0.5759 s`, four workers), including the forcing-only production snapshot.
-Production is faster than that candidate arm, but its exact-head median still exceeds
-the preregistered strict `<0.29765 s` gate. That criterion has not been changed. A serial
-two-season probe was slower (`0.3422 s` median), so the parallel solve remains in place.
-No other local compute runs were active for the timed arms. Exact samples and hashes are in
-[`runtime-gate.json`](runtime-gate.json).
+`47523fde` measured `0.3403 s` (range `0.3183–0.3618 s`, peak RSS 778 MB). Evaluating
+moisture-grid heating once per HEALPix latitude ring is bit-for-bit identical to per-cell
+evaluation and reduced the exact `cde8aec0` head to `0.29995 s` (range `0.28694–0.31884 s`,
+peak RSS 778 MB). A subsequent same-host `origin/main` control measured `0.2122 s`, so
+host timing varied from the initial control. The matched frozen G3b `CandidateClimate`
+arm measured `0.5104 s` (range `0.4997–0.5759 s`, four workers), including the forcing-only
+production snapshot. Production is faster than that candidate arm, but the optimized
+exact-head median remains `2.30 ms` above the preregistered strict `<0.29765 s` gate. That
+criterion has not been changed. A serial two-season probe was slower (`0.3422 s` median),
+so the parallel solve remains in place. No other local compute runs were active for the
+timed arms. Exact samples and hashes are in [`runtime-gate.json`](runtime-gate.json).
 
-Final local verification passed 177 focused Python tests, 35 Rust tests, Ruff,
-dead-code and duplicate-code checks, and the RFC citation check. The broader
-93-file affected test set runs in PR CI.
+The affected suite passed 2,748 tests across 94 backend files before the exact ring
+heating optimization; its climate file was rerun on the final code (89 passed). The
+35 Rust tests, Ruff, dead-code and duplicate-code checks, and RFC citation check also
+passed. One `astropy_healpix` runtime warning family remains non-failing. CI runs on the
+pushed PR head.

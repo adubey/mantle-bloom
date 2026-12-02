@@ -615,10 +615,12 @@ ocean-current-first ordering, wet-overlap SST, fixed current mixing and depth-sc
 water sources. The solar multiplier scales the SST baseline as well as the land baseline.
 H2 uses saved rainfall on the moisture grid in place of the prototype's in-process lag.
 The G4 exceptions and the follow-up for signed terrain in wind blocking (#1119) still apply.
-The phase's density-4 timing remains above the strict `0.29765 s` ceiling: the exact
-production head measured `0.3403 s`, versus `0.2122 s` on the matched `origin/main`
-control and `0.5104 s` for the frozen G3b `CandidateClimate` arm. The ceiling and the
-`1e-6` stepped-parity tolerance are unchanged; [#1124](https://github.com/adubey/mantle-bloom/issues/1124)
+The phase's optimized density-4 timing remains above the strict `0.29765 s` ceiling:
+computing heating once per HEALPix latitude ring is bit-for-bit identical to per-cell
+evaluation and reduced the exact production head to `0.29995 s`, versus `0.2122 s` on the
+matched `origin/main` control and `0.5104 s` for the frozen G3b `CandidateClimate` arm.
+The optimized measurement misses the gate by `2.30 ms`. The ceiling and the `1e-6`
+stepped-parity tolerance are unchanged; [#1124](https://github.com/adubey/mantle-bloom/issues/1124)
 tracks the remaining runtime gate. [#1125](https://github.com/adubey/mantle-bloom/issues/1125)
 tracks measuring the weathering input shift. Compatibility was rerun on the 6.2 Myr v1
 pickle, both exact v5 saves, the mature v5 save, and the owner-approved converted v5
