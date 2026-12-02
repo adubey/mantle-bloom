@@ -132,19 +132,6 @@ const DEFAULT_DETAIL = 4;
 function climateDensityForDetail(detail: number): number {
   return DETAIL_CHOICES.find((d) => d.value === detail)?.climateDensity ?? detail;
 }
-// The Advanced-settings dialog's own "Fluid dynamics resolution" choice (see backend app/
-// world.py's World.fluid_density) -- same shape as DETAIL_CHOICES but capped at its own top
-// choice, "High" (value 2, unrelated to -- and unchanged by -- the "High" now atop
-// DETAIL_CHOICES above; the two dials' labels aren't on a shared scale): the atmospheric wind
-// solver runs every step (see docs/simulation-model/climate.md#ocean-atmospheric-fluid-dynamics), so
-// there's no "only pay for Standard (or finer) when you opt in" case left to justify offering
-// this dial anything past that, matching backend app/climate.py's own FLUID_DENSITY_CHOICES.
-const FLUID_DETAIL_CHOICES: { value: number; label: string }[] = [
-  { value: 2, label: "High" },
-  { value: 1, label: "Medium" },
-  { value: 0.5, label: "Low" },
-];
-const DEFAULT_FLUID_DETAIL = 2;
 // MIN_PLATES matches backend app/plates.py's MIN_AUTO_PLATES; the manual slider deliberately
 // runs past the auto (seed-based) MAX_AUTO_PLATES (20) up to 40, so a hand-picked value can be
 // denser than "Auto" would ever choose. The backend puts no upper clamp on an explicit
@@ -183,11 +170,6 @@ const DEFAULT_ICE_AGE_PERIOD_YEARS = 0;
 // defaults -- both on, i.e. a normal full simulation.
 const DEFAULT_SIMULATE_PLATE_MOVEMENT = true;
 const DEFAULT_SIMULATE_CLIMATE_BIOMES = true;
-// Matching backend app/world.py's World.wind_model default -- the fast closed-form diagnostic
-// (ABL) wind: it approximates the CFD climate for a fraction of the per-step cost (how closely:
-// docs/simulation-model/climate.md#wind-model, #529), so it's the better starting point; switch
-// to "cfd" in Controls for the full shallow-water solve.
-const DEFAULT_WIND_MODEL = "diagnostic";
 // Matching backend app/world.py's World.fault_deformation_mode default. "fault" localises
 // plate-boundary deformation onto fault lines (faults spawn boundary-hugging, so the
 // collision zone still deforms -- as fault-tracking ridges rather than one smooth swell);
@@ -345,15 +327,6 @@ export default function App() {
   const [landPercent, setLandPercent] = useState(DEFAULT_LAND_PERCENT);
   const [axialTiltDeg, setAxialTiltDeg] = useState(DEFAULT_AXIAL_TILT_DEG);
   const [detail, setDetail] = useState(DEFAULT_DETAIL);
-  // The Advanced-settings dialog's own "Fluid dynamics resolution" choice -- a separate dial
-  // from `detail` above: unlike node_density/climate_density (both driven off `detail`, modulo
-  // "High"'s own climateDensity override -- see climateDensityForDetail), this only affects
-  // Ocean/Atmospheric Fluid Dynamics's own grid (see backend app/world.py's World.fluid_density),
-  // not plate/climate resolution, so it's worth letting the user pick independently rather than
-  // folding it into `detail` too. Defaults to DEFAULT_FLUID_DETAIL ("High", *this* dial's own
-  // top choice), matching the backend's own FLUID_DENSITY_CHOICES cap -- see that constant's
-  // own comment for why it's lower than DETAIL_CHOICES' own top choice.
-  const [fluidDensity, setFluidDensity] = useState(DEFAULT_FLUID_DETAIL);
   const [initialSoilMaturityPercent, setInitialSoilMaturityPercent] = useState(DEFAULT_INITIAL_SOIL_MATURITY_PERCENT);
   const [autoPlates, setAutoPlates] = useState(true);
   const [numPlates, setNumPlates] = useState(DEFAULT_PLATES);
@@ -642,16 +615,13 @@ export default function App() {
   const [glacierStepYears, setGlacierStepYears] = useState(DEFAULT_GLACIER_STEP_YEARS);
   const [glacierStopMode, setGlacierStopMode] = useState<StopMode>(DEFAULT_GLACIER_STOP_MODE);
   const [glacierMaxSubsteps, setGlacierMaxSubsteps] = useState(DEFAULT_GLACIER_MAX_SUBSTEPS);
-  // "cfd" (shallow-water solve) or "diagnostic" (fast closed-form ABL wind) -- see backend
-  // app/world.py's World.wind_model. Live-adjustable via Controls like the toggles above.
-  const [windModel, setWindModel] = useState(DEFAULT_WIND_MODEL);
   // "boundary" / "fault" / "both" -- see backend app/world.py's World.fault_deformation_mode.
-  // Live-adjustable via Controls like windModel.
+  // Live-adjustable via Controls.
   const [faultDeformationMode, setFaultDeformationMode] = useState(DEFAULT_FAULT_DEFORMATION_MODE);
   // "rift_lines" (UI default, RFC 0018) or "great_circle" -- see backend World.split_method.
   const [splitMethod, setSplitMethod] = useState<SplitMethod>(DEFAULT_SPLIT_METHOD);
   // Gate for the debug-only diagnostics -- see backend World.debug_diagnostics. Live-adjustable
-  // via Controls like windModel.
+  // via Controls.
   const [debugDiagnostics, setDebugDiagnostics] = useState(DEFAULT_DEBUG_DIAGNOSTICS);
   // Geomorphic-budget tuning knobs (see DEFAULT_TUNING / backend World's *_multiplier
   // group) -- one object of dimensionless multipliers, live-adjustable via Controls, reset
@@ -914,7 +884,6 @@ export default function App() {
     glacierStepYears?: number;
     glacierStopMode?: StopMode;
     glacierMaxSubsteps?: number;
-    windModel?: string;
     faultDeformationMode?: string;
     splitMethod?: SplitMethod;
     debugDiagnostics?: boolean;
@@ -1023,11 +992,6 @@ export default function App() {
     pushControls({ iceAgePeriodYears: v });
   }, [pushControls]);
 
-  const handleWindModelChange = useCallback((v: string) => {
-    setWindModel(v);
-    pushControls({ windModel: v });
-  }, [pushControls]);
-
   const handleFaultDeformationModeChange = useCallback((v: string) => {
     setFaultDeformationMode(v);
     pushControls({ faultDeformationMode: v });
@@ -1094,7 +1058,6 @@ export default function App() {
       setGlacierStepYears(controls.glacier_step_years);
       setGlacierStopMode(controls.glacier_stop_mode);
       setGlacierMaxSubsteps(controls.glacier_max_substeps);
-      setWindModel(controls.wind_model);
       setFaultDeformationMode(controls.fault_deformation_mode);
       setSplitMethod(controls.split_method);
       setDebugDiagnostics(controls.debug_diagnostics);
@@ -1652,7 +1615,6 @@ export default function App() {
               nodeDensity: detail,
               initialSoilMaturity: initialSoilMaturityPercent / 100,
               climateDensity: climateDensityForDetail(detail),
-              fluidDensity,
               numPlates: autoPlates ? null : numPlates,
               voronoiPoints,
               sketchImageBase64: sketchBase64,
@@ -1695,7 +1657,6 @@ export default function App() {
       setGlacierStepYears(DEFAULT_GLACIER_STEP_YEARS);
       setGlacierStopMode(DEFAULT_GLACIER_STOP_MODE);
       setGlacierMaxSubsteps(DEFAULT_GLACIER_MAX_SUBSTEPS);
-      setWindModel(DEFAULT_WIND_MODEL);
       setFaultDeformationMode(DEFAULT_FAULT_DEFORMATION_MODE);
       setSplitMethod(DEFAULT_SPLIT_METHOD);
       // A debug world starts with diagnostics already on server-side (see debug_worlds.py) --
@@ -1712,7 +1673,7 @@ export default function App() {
       setRunPhase(null);
     }
   }, [
-    seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, detail, fluidDensity, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
+    seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, detail, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
     generateMode, sketchImageDataUrl, premadeWorldId, debugScenario, projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds,
   ]);
 
@@ -3271,8 +3232,6 @@ export default function App() {
           seed={seed}
           axialTiltDeg={axialTiltDeg}
           initialSoilMaturityPercent={initialSoilMaturityPercent}
-          fluidDensity={fluidDensity}
-          fluidDensityChoices={FLUID_DETAIL_CHOICES}
           cratonsFirst={cratonsFirst}
           syntheticRelief={syntheticRelief}
           keepLandOffPoles={keepLandOffPoles}
@@ -3283,7 +3242,6 @@ export default function App() {
           onVoronoiPointsChange={setVoronoiPoints}
           onAxialTiltDegChange={setAxialTiltDeg}
           onInitialSoilMaturityPercentChange={setInitialSoilMaturityPercent}
-          onFluidDensityChange={setFluidDensity}
           onCratonsFirstChange={setCratonsFirst}
           onSyntheticReliefChange={setSyntheticRelief}
           onKeepLandOffPolesChange={setKeepLandOffPoles}
@@ -3300,7 +3258,6 @@ export default function App() {
           iceAgePeriodYears={iceAgePeriodYears}
           simulatePlateMovement={simulatePlateMovement}
           simulateClimateBiomes={simulateClimateBiomes}
-          windModel={windModel}
           faultDeformationMode={faultDeformationMode}
           splitMethod={splitMethod}
           debugDiagnostics={debugDiagnostics}
@@ -3311,7 +3268,6 @@ export default function App() {
           onIceAgePeriodChange={handleIceAgePeriodChange}
           onSimulatePlateMovementChange={handleSimulatePlateMovementChange}
           onSimulateClimateBiomesChange={handleSimulateClimateBiomesChange}
-          onWindModelChange={handleWindModelChange}
           onFaultDeformationModeChange={handleFaultDeformationModeChange}
           onSplitMethodChange={handleSplitMethodChange}
           onDebugDiagnosticsChange={handleDebugDiagnosticsChange}

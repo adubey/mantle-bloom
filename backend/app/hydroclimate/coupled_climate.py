@@ -40,6 +40,7 @@ def _sample_wind_surface(world, grid, node_cloud):
         return empty, empty
     # G4 samples the actual plate nodes at wind-pixel centers. Resampling the
     # interface elevation would move ridges and sample narrow waterways twice.
+    # Keep the G4 nearest-node lookup when the interface uses its HEALPix index.
     tree = plates.cached_node_position_tree(world, points)
     _, index = tree.query(grid.world_xyz, workers=plates.query_workers(grid.npix))
     terrain = plates.collect_all_elevation(plate_list)[index]

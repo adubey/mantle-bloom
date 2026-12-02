@@ -215,7 +215,7 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     _migrate_climate_humidity_units(world)
     _backfill_water_budget(world)
     if not is_v5 and world.climate_cache is not None:
-        # Legacy pickles keep the prior step's climate for transpiration. Refresh only the
+        # Legacy pickles keep the prior step's climate snapshot. Refresh only the
         # display classes so their saved SST cutoff is replaced by the D6 diagnosis (#1014).
         from .hydroclimate import climate
 
@@ -303,11 +303,10 @@ def _world_from_pickled_payload(payload: object) -> World:
 
 
 def _migrate_climate_humidity_units(world: World) -> None:
-    """Convert a saved `climate_cache` from the unitless humidity index to g/kg (#522). The
-    cache is kept rather than dropped because the next step's transpiration source reads its
-    precipitation. Its humidity is only rendered until that step recomputes it, so the index
-    is scaled by the same factor its constants were (`climate.HUMIDITY_INDEX_G_KG`), not
-    re-derived."""
+    """Convert a saved unitless humidity index to g/kg (#522).
+
+    Preserve the cached fields until the next climate solve replaces them.
+    """
     from .hydroclimate import climate
 
     cache = getattr(world, "climate_cache", None)
@@ -433,7 +432,8 @@ def _drop_incompatible_collision_polarity_frame(world: World) -> None:
 
 
 def _drop_retired_state(world: World) -> None:
-    """Clear state from the retired line engine and the old cached ice ledger (#251, #991)."""
+    """Discard fields that the current step no longer reads (#251, #991, #1109)."""
+    world.atmosphere_cfd_state = None
     world.__dict__.pop("corner_notch_log", None)
     world.__dict__.pop("gap_fill_algorithm", None)
     ice = getattr(getattr(world, "hydrology_cache", None), "ice", None)

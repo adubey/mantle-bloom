@@ -13,8 +13,7 @@ except ImportError:
     _rust = None
 
 _REQUIRED_EXPORTS = (
-    "humidity_zonal_sweep_rs", "smooth_along_coast_rs", "offset_indices_rs",
-    "moisture_divergence_rs", "smooth_field_rs", "solve_seasonal_winds_rs",
+    "smooth_along_coast_rs", "offset_indices_rs", "solve_seasonal_winds_rs",
 )
 
 
@@ -29,16 +28,6 @@ def _warn_missing_exports(module):
 
 
 _warn_missing_exports(_rust)
-
-
-def humidity_zonal_sweep(ocean, elevation, ceiling, factor, source, direction, retention, *constants):
-    """Pass contiguous arrays to the native sweep."""
-    return _rust.humidity_zonal_sweep_rs(
-        np.ascontiguousarray(ocean, dtype=bool),
-        *(np.ascontiguousarray(a, dtype=np.float64) for a in
-          (elevation, ceiling, factor, source, direction, retention)),
-        *constants,
-    )
 
 
 def has_kernel(name):
@@ -93,24 +82,6 @@ def sample_at_offset(field, dir_u, dir_v, distance, lat):
         return None
     rows, cols = indices
     return field[rows, cols]
-
-
-def supports_float_grid(*fields):
-    """Accept matching float64 grids and leave other NumPy dtypes on the fallback."""
-    return (fields[0].ndim == 2 and fields[0].size > 0
-            and all(a.shape == fields[0].shape and a.dtype == np.float64 for a in fields))
-
-
-def moisture_divergence(humidity, u, v, cos_lat, radius):
-    """Compute metric-correct centered moisture divergence."""
-    return _rust.moisture_divergence_rs(
-        *(np.ascontiguousarray(a) for a in (humidity, u, v, cos_lat)), float(radius),
-    )
-
-
-def smooth_field(field, iterations):
-    """Apply periodic four-neighbor Jacobi smoothing."""
-    return _rust.smooth_field_rs(np.ascontiguousarray(field), int(iterations))
 
 
 def solve_seasonal_winds(

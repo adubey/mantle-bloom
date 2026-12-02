@@ -126,9 +126,7 @@ def test_run_traced_re_raises_a_worker_exception_in_the_consumer():
         list(trace.run_traced(boom(), {}))
 
 
-def test_weights_depend_on_the_wind_model_and_on_synthetic_relief():
-    assert "Solving wind and ocean currents" in trace.step_weights("cfd")
-    assert "Solving wind and ocean currents" not in trace.step_weights("diagnostic")
+def test_generation_weights_depend_on_synthetic_relief():
     assert "Building pseudo-history" in trace.generate_weights(True)
     assert "Building pseudo-history" not in trace.generate_weights(False)
 
@@ -205,13 +203,13 @@ def test_run_traced_never_lets_the_bar_fall_below_a_passed_through_progress_line
 
 
 def test_step_weights_drop_the_phases_a_world_will_not_run():
-    full = trace.step_weights("cfd")
-    no_plates = trace.step_weights("cfd", plate_movement=False)
-    no_climate = trace.step_weights("cfd", climate_biomes=False)
+    full = trace.step_weights()
+    no_plates = trace.step_weights(plate_movement=False)
+    no_climate = trace.step_weights(climate_biomes=False)
     assert "Updating faults" in full and "Updating faults" not in no_plates
     assert "Raising volcanoes" not in no_plates and "Balancing sea level" in no_plates
     assert "Resolving rivers and lakes" in full and "Resolving rivers and lakes" not in no_climate
-    assert "Solving wind and ocean currents" not in no_climate
+    assert "Solving wind and ocean currents" not in full
     assert "Updating faults" in no_climate
 
 

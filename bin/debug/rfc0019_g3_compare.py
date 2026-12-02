@@ -233,6 +233,12 @@ def _cache_on_grid(cache, shape: tuple[int, int]):
     return lagged, True
 
 
+def require_legacy_moisture(climate) -> None:
+    """Stop before using a G3 moisture diagnostic on a seasonal-climate backend."""
+    if not hasattr(climate, "saturation_specific_humidity_g_kg"):
+        raise SystemExit("Use the backend recorded in the RFC 0019 analysis to run this legacy moisture diagnostic.")
+
+
 def _surface_source_proxies(fields, world, climate, hydrology,
                             sampling_times: list[float] | None = None) -> dict[str, np.ndarray]:
     sample_start = time.perf_counter()
@@ -344,6 +350,7 @@ def _load_registered_world(save, digest, density, description):
     from app import persistence
     from app.hydroclimate import biomes, climate, hydrology
 
+    require_legacy_moisture(climate)
     with save.open("rb") as save_file:
         world = persistence.load_world_file(save_file)
     if world.atmosphere_cfd_state is None:
@@ -950,6 +957,7 @@ def main() -> None:
     from app import persistence
     from app.hydroclimate import climate, hydrology, biomes
 
+    require_legacy_moisture(climate)
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=backend, check=True,
                             capture_output=True, text=True).stdout.strip()
     densities = (1, 4) if args.density == "both" else (int(args.density),)

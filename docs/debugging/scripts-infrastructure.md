@@ -133,7 +133,7 @@ and `step` (a mean over `--steps` steps). Each prints a tree where every row has
 inclusive and an *exclusive* time, so a parent's children add up to it and the leftover shows
 as `(untraced)`, unlike cProfile's overlapping cumulative times. Hooks that never fire, or
 that no longer resolve after a rename, are listed rather than reading as zero. `--load` uses a
-save, `--wind-model cfd` turns on the CFD wind solver (the UI default, `diagnostic`, skips it),
+save, `--wind-model` sets the legacy value for comparisons with earlier builds,
 `--json` writes the trees, and `--cprofile` dumps function-level stats of the step scenario to
 drill into an untraced share. To add a phase, add a row to `PHASES`.
 

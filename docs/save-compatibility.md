@@ -359,18 +359,15 @@ Three profiles share the codec with different drop sets. The default
 (`save_world_bytes` -- what File > Save, checkpoints and diagnostics write) drops
 only the erosion cache and derived scratch: the erosion cache is overwritten whole
 by every erosion call, and the k-d trees, HEALPix index, land tree and
-boundary-search scratch rebuild lazily. The climate, hydrology and CFD caches and
-the polarity frame are kept -- the H9 hard gate
-(`surface_parity_gates.load_continuation`) requires a post-load step to land on
-identical authoritative state, and the next step reads all four before refreshing
-them, so dropping any of them diverges the run (#596). Replay-log records use the
-exact profile (`save_exact_bytes`), which additionally keeps the erosion cache so a
-replay re-steps exactly including its debug views. The compact profile
-(`save_compact_bytes`) drops the four step-read caches too for a smaller file (10 MB
-on the reference world vs 53 MB default); its first post-load step rebuilds them as
-it goes and lands close to but not on the uninterrupted state, pinned by an
-approximate continuation test (land fraction within 1e-3, sea level within 1 m on
-the reference world) rather than H9.
+boundary-search scratch rebuild lazily. Default and exact saves retain the climate
+and hydrology caches and the polarity frame for exact same-build continuation (H9).
+Exact saves also retain the erosion cache for debug views. Compact saves drop the
+step caches and rebuild them for approximate continuation. Compact-loaded worlds
+use annual air-temperature diffusion, the same calculation as in-memory worlds.
+Older releases used a nearest-ocean maritime blend for diagnostic compact worlds.
+Loading discards legacy atmospheric CFD state in pickles and v5 saves. The climate
+cache retains its saved fields. The loader converts a legacy unitless humidity index
+to g/kg.
 
 **Compression.** `save_world_bytes` (File > Save, checkpoints, diagnostics) deflates its zip
 entries at level 6, which leaves a save at about 30% of its stored size (27-33% across a young

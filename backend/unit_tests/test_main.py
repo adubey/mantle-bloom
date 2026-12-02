@@ -2459,34 +2459,6 @@ def test_wind_and_ocean_currents_views_are_also_always_renderable(client):
     assert client.get("/world/render", params={"view": "oceanCurrents"}).status_code == 200
 
 
-def test_step_advances_atmosphere_cfd_by_its_own_fixed_seconds(client):
-    # Regardless of the tectonic `years` requested, the atmospheric wind solve always advances
-    # by its own fixed real-time increment per step (atmosphere_cfd.SECONDS_PER_TECTONIC_STEP)
-    # -- reaches into main.py's internal `_state` since this is not surfaced through any HTTP
-    # response.
-    from app.hydroclimate import atmosphere_cfd
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    client.post("/world/controls", json={"wind_model": "cfd"})  # the CFD solve only advances under "cfd" (default is "diagnostic")
-    world = _default_session.world
-    assert world.atmosphere_cfd_state.elapsed_seconds == 0.0
-
-    resp = _post_step(client, json={"years": 1_000_000})
-    assert resp.status_code == 200
-    assert world.atmosphere_cfd_state.elapsed_seconds == pytest.approx(atmosphere_cfd.SECONDS_PER_TECTONIC_STEP)
-
-
-def test_step_does_not_advance_fluid_dynamics_when_climate_biomes_paused(client):
-
-    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
-    client.post("/world/controls", json={"simulate_climate_biomes": False})
-    world = _default_session.world
-
-    resp = _post_step(client, json={"years": 1_000_000})
-    assert resp.status_code == 200
-    assert world.atmosphere_cfd_state.elapsed_seconds == 0.0
-
-
 def test_get_controls_does_not_recompute_or_publish(client, monkeypatch):
     from app.world import World
 
@@ -2603,7 +2575,7 @@ def test_controls_debug_diagnostics_round_trip(client):
     assert world.debug_diagnostics is True
 
 
-def test_controls_wind_model_toggle_and_validation(client):
+def test_controls_accepts_legacy_wind_settings_and_steps_without_cfd(client):
 
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
     world = _default_session.world
@@ -2614,14 +2586,14 @@ def test_controls_wind_model_toggle_and_validation(client):
     assert resp.json()["wind_model"] == "cfd"
     assert world.wind_model == "cfd"
 
+    _post_step(client, json={"years": 1_000_000})
+    assert world.atmosphere_cfd_state is None
+    assert world.climate_cache.moisture_history is not None
+
     resp = client.post("/world/controls", json={"wind_model": "diagnostic"})
     assert resp.status_code == 200
     assert resp.json()["wind_model"] == "diagnostic"
     assert world.wind_model == "diagnostic"
-
-    # Diagnostic mode leaves the CFD solve unrun on a step.
-    _post_step(client, json={"years": 1_000_000})
-    assert world.atmosphere_cfd_state.elapsed_seconds == 0.0
 
     # A climate render still succeeds against the diagnostic fields.
     assert client.get("/world/render", params={"view": "wind"}).status_code == 200

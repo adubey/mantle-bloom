@@ -23,7 +23,7 @@ current model.
 |---|---|---|
 | [Foundations and generation](simulation-model/foundations.md) | Sphere geometry, plate-local coordinates, initial and sketch-driven worlds, mantle flow | `geometry.py`, `plates.py` generation, `continent_layout.py`, `plate_partition.py`, `layout_lattice.py`, `synthetic_relief.py`, `worldsketch.py`, `mantle.py` |
 | [Tectonics and lithosphere](simulation-model/tectonics.md) | Plate motion, boundary deformation, crust and mantle columns, faults, volcanism, mantle plumes | `plates.py`, `quad_tectonics.py`, `lithosphere_plate.py`, `rheology.py`, `orogeny.py`, `merge_split.py`, `gaps.py`, `cratons.py`, `faults.py`, `volcanism.py`, `plumes.py`, `terranes.py` |
-| [Climate and atmospheric flow](simulation-model/climate.md) | Climate fields, biomes, atmospheric solver and grid transfers | `hydroclimate/climate.py`, `fluid_dynamics.py`, `atmosphere_cfd.py`, `biomes.py` |
+| [Climate and atmospheric flow](simulation-model/climate.md) | Climate fields, biomes, atmospheric solver and grid transfers | `hydroclimate/climate.py`, `climate_wind.py`, `climate_moisture.py`, `biomes.py` |
 | [Surface processes and resources](simulation-model/surface-processes.md) | Erosion, isostasy, bathymetry, sea level, tuning and geology | `hydroclimate/erosion.py`, `bathymetry.py`, `eustasy.py`, `geology.py`, `lithosphere.py` |
 | [Hydrology and glaciation](simulation-model/hydrology.md) | Flow routing, rivers, lakes, lake hierarchy, glaciers and coastlines | `hydroclimate/hydrology.py`, `lakes.py`, `ice_sheet.py`, `coastline.py` |
 | [Rendering and inspectors](simulation-model/rendering-and-inspectors.md) | Map projections, image generation, view rotation, plate and fault inspection | `projections.py`, `render_image.py`, backend routes in `main.py`, frontend map and inspector components |
@@ -55,16 +55,9 @@ Use these Markdown links to jump directly to detailed sections on the topic page
 - [Plate Inspector](simulation-model/rendering-and-inspectors.md#plate-inspector)
 - [Climate (climate.py)](simulation-model/climate.md#climate-climatepy)
 - [Biomes (biomes.py)](simulation-model/climate.md#biomes-biomespy)
-- [Atmospheric wind solver (fluid_dynamics.py, atmosphere_cfd.py)](simulation-model/climate.md#atmospheric-wind-solver-fluid_dynamicspy-atmosphere_cfdpy)
-- [Always-on, not a mode](simulation-model/climate.md#always-on-not-a-mode)
-- [Wind model: "diagnostic" (default) vs "cfd"](simulation-model/climate.md#wind-model-diagnostic-default-vs-cfd)
 - [Surface-wind contract](simulation-model/climate.md#surface-wind-contract)
-- [The shallow-water formulation](simulation-model/climate.md#the-shallow-water-formulation)
-- [Poles and drag](simulation-model/climate.md#poles-and-drag)
-- [Ocean currents (retired CFD; now diagnostic in climate.py)](simulation-model/climate.md#ocean-currents-retired-cfd-now-diagnostic-in-climatepy)
-- [Atmospheric Fluid Dynamics (atmosphere_cfd.py)](simulation-model/climate.md#atmospheric-fluid-dynamics-atmosphere_cfdpy)
-- [Performance and grid resolution](simulation-model/climate.md#performance-and-grid-resolution)
-- [Rendering](simulation-model/climate.md#rendering)
+- [Climate rendering](simulation-model/climate.md#rendering)
+- [Legacy atmosphere settings](simulation-model/climate.md#legacy-atmosphere-settings)
 - [Erosion (erosion.py)](simulation-model/surface-processes.md#erosion-erosionpy)
 - [Bathymetry (bathymetry.py)](simulation-model/surface-processes.md#bathymetry-bathymetrypy)
 - [Eustatic sea level (eustasy.py)](simulation-model/surface-processes.md#eustatic-sea-level-eustasypy)

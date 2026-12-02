@@ -16,9 +16,13 @@ def _world(seed=1):
     return generate_world(seed=seed, **_COARSE_KWARGS)
 
 
+def _legacy_state(world):
+    return atmosphere_cfd.init_atmosphere_cfd(world, climate.compute_climate_cached(world))
+
+
 def test_init_atmosphere_cfd_produces_correctly_shaped_finite_state():
     world = _world()
-    state = world.atmosphere_cfd_state
+    state = _legacy_state(world)
     npix = state.grid.npix
     assert state.u.shape == (npix,)
     assert state.v.shape == (npix,)
@@ -29,7 +33,7 @@ def test_init_atmosphere_cfd_produces_correctly_shaped_finite_state():
 
 def test_step_atmosphere_cfd_produces_no_nan_or_inf():
     world = _world()
-    state = world.atmosphere_cfd_state
+    state = _legacy_state(world)
     for _ in range(3):
         atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
         for field in (state.u, state.v, state.eta, state.temperature_c):
@@ -42,7 +46,7 @@ def test_resample_scalar_to_equirect_matches_resample_uv_to_equirect_for_a_compo
     # result as the first element of the (u, v) pair. Stepped first so u isn't trivially all
     # zero.
     world = _world()
-    state = world.atmosphere_cfd_state
+    state = _legacy_state(world)
     atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
     height, width = 30, 60
     u_only = state.resample_scalar_to_equirect(state.u, height, width)
@@ -52,7 +56,7 @@ def test_resample_scalar_to_equirect_matches_resample_uv_to_equirect_for_a_compo
 
 def test_step_atmosphere_cfd_advances_elapsed_seconds_by_exactly_the_requested_amount():
     world = _world()
-    state = world.atmosphere_cfd_state
+    state = _legacy_state(world)
     atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0)
     assert state.elapsed_seconds == 3600.0
     atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=1800.0)
@@ -66,7 +70,7 @@ def test_prevailing_wind_is_sustained_over_many_steps():
     # Ekman-forced ocean currents down with it). After many one-day tectonic steps the
     # planetary wind should still be a real, multi-m/s flow, not a whisper.
     world = generate_world(seed=1, node_density=1.0, climate_density=1.0, fluid_density=1.0, num_plates=6)
-    state = world.atmosphere_cfd_state
+    state = _legacy_state(world)
     for _ in range(12):
         atmosphere_cfd.step_atmosphere_cfd(world, state, atmosphere_cfd.SECONDS_PER_TECTONIC_STEP)
     speed = np.hypot(state.u, state.v)
@@ -82,7 +86,7 @@ def test_target_wind_is_the_diagnostic_planetary_wind():
     # guard so a later change to either target can't silently decouple the two wind models.
     grid = healpix_grid.build(healpix_grid.nside_for_density(0.5))
     u_target, v_target = atmosphere_cfd._target_wind(grid)
-    u, v = climate.planetary_wind(np.degrees(grid.lat_rad))
+    u, v = atmosphere_cfd._planetary_wind(np.degrees(grid.lat_rad))
     assert np.allclose(u_target, u, atol=1e-5)
     assert np.allclose(v_target, v, atol=1e-5)
 
@@ -90,7 +94,7 @@ def test_target_wind_is_the_diagnostic_planetary_wind():
 def test_atmosphere_cfd_never_mutates_world_plates():
     world = _world()
     elevations_before = [plate.collect("elevation").copy() for plate in world.plates]
-    state = world.atmosphere_cfd_state
+    state = _legacy_state(world)
     for _ in range(3):
         atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
     elevations_after = [plate.collect("elevation") for plate in world.plates]
@@ -104,7 +108,7 @@ def test_step_atmosphere_cfd_stays_bounded_over_many_steps():
     # (atmosphere_cfd's own docstring) or the wind-forcing relaxation diverging, not an
     # exact physical value.
     world = generate_world(seed=1, node_density=1.0, climate_density=1.0, fluid_density=1.0, num_plates=6)
-    state = world.atmosphere_cfd_state
+    state = _legacy_state(world)
     for _ in range(10):
         atmosphere_cfd.step_atmosphere_cfd(world, state, seconds=3600.0 * 6)
     speed = np.hypot(state.u, state.v)
@@ -114,7 +118,7 @@ def test_step_atmosphere_cfd_stays_bounded_over_many_steps():
 
 def test_rust_step_matches_python(monkeypatch):
     world = _world()
-    actual = copy.deepcopy(world.atmosphere_cfd_state)
+    actual = _legacy_state(world)
     reference = copy.deepcopy(actual)
     assert atmosphere_cfd.fdh._rust_cfd is not None
     atmosphere_cfd.step_atmosphere_cfd(world, actual, 86400.0)

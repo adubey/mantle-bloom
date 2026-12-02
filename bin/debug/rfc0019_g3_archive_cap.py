@@ -221,6 +221,7 @@ def _saved_cfd_fields(save, healpix_grid):
 
 
 def _compare_projection(fields, grid, source, expected_mass, reference, climate, freeze_point, *, screen=None):
+    g3.require_legacy_moisture(climate)
     faces = build_transport_rates(grid, fields.wind_u[::-1], fields.wind_v[::-1], 0.0)
     sink = np.full_like(source, RAIN_RATE)
     control = solve_budget(grid.area, source, sink, faces)

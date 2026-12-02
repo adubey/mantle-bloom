@@ -320,6 +320,10 @@ and precipitation; land's share of precipitation; the same by 15-degree band; KÃ
 shares of land; land fraction and the ice cap. At t = 0 both trees see the same loaded world,
 so a difference there comes from the climate code alone.
 
+The legacy noise switches and source breakdown use the original backends recorded
+in the analysis reports. The RFC 0016 land-store and RFC 0019 G3 moisture diagnostics
+also use their recorded baseline backends for the retired humidity sweep.
+
 ```bash
 backend/.venv/bin/python bin/debug/measure_climate_fields.py world.mbworld --myr 10 --step-years 250000 \
   --checkpoint-myr 2 --backend ../<baseline-worktree>/backend --out /tmp/main.json

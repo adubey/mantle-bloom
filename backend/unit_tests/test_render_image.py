@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image
 from app import cratons, flow_arrows, geometry, healpix_grid, plates, projections, render_image
-from app.hydroclimate import biomes, climate, eustasy, hydrology, sea_ice
+from app.hydroclimate import biomes, climate, climate_wind, eustasy, hydrology, sea_ice
 from app.world import World, generate_world, step_world
 
 from .quad_fixtures import quad_plate
@@ -1855,3 +1855,50 @@ def test_flow_arrow_head_is_capped_by_the_length_left_after_a_stub_is_dropped():
     tip, base_a, base_b = polygons[-1]
     head_px = float(np.hypot(*(tip - (base_a + base_b) / 2)))
     assert head_px <= render_image.FLOW_ARROW_HEAD_MAX_FRACTION * 30.0 + 1e-9
+
+
+@pytest.mark.parametrize("view", ["temperature", "wind"])
+def test_fresh_climate_views_render_without_cfd(view):
+    world = generate_world(
+        seed=3, num_plates=4, node_density=0.5, climate_density=0.5,
+        cratons_first=False,
+    )
+    assert world.atmosphere_cfd_state is None
+    png = render_image.render_png(world, "eckert4", view, 400, 222)
+    with Image.open(io.BytesIO(png)) as image:
+        pixels = np.asarray(image.convert("RGB"))
+    assert np.any(np.any(pixels != render_image.BACKGROUND_RGB, axis=-1))
+    if view == "wind":
+        assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
+
+
+def test_small_high_density_climate_grid_paints_an_isolated_cell():
+    width, height = 400, 222
+    padding = render_image.PADDING_PX * width / render_image.REFERENCE_WIDTH_PX
+    grid = healpix_grid.build(128)
+    centers, half_px, *_ = render_image._project_healpix_grid(
+        grid, "eckert4", np.eye(3), width, height, padding,
+    )
+    # Isolate the center closest to integer pixel coordinates so a neighboring
+    # cell cannot hide an empty footprint after rounding.
+    nearest = np.argmin(np.max(np.abs(centers - np.rint(centers)), axis=1))
+    pixels = np.zeros((height, width, 3), dtype=np.uint8)
+    render_image._fill_rects(pixels, centers[[nearest]], half_px, half_px, np.full((1, 3), 255))
+    assert pixels.any()
+
+
+def test_rendering_legacy_cached_climate_skips_wind_solver_geometry(monkeypatch):
+    world = generate_world(
+        seed=3, num_plates=4, node_density=0.5, climate_density=0.5,
+        cratons_first=False,
+    )
+    world.climate_cache = climate.compute_climate_cached(world)
+    world.climate_density = 4.0
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("rendering cached climate should use the HEALPix grid alone")
+
+    monkeypatch.setattr(climate_wind, "build_wind_geometry", unexpected)
+    png = render_image.render_png(world, "eckert4", "wind", 400, 222)
+    with Image.open(io.BytesIO(png)) as image:
+        assert image.size == (400, 222)

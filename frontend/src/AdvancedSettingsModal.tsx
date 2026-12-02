@@ -30,11 +30,6 @@ interface Props {
   seed: number;
   axialTiltDeg: number;
   initialSoilMaturityPercent: number;
-  fluidDensity: number;
-  // Same {value, label} choices App.tsx's own "Detail" dropdown uses (App.tsx's
-  // DETAIL_CHOICES) -- passed down rather than imported here to avoid a circular import
-  // between this file and App.tsx.
-  fluidDensityChoices: { value: number; label: string }[];
   // Craton-first terrain and synthetic relief default on for the Random tab
   // (#597); Advanced is the only place to turn them off.
   cratonsFirst: boolean;
@@ -47,7 +42,6 @@ interface Props {
   onVoronoiPointsChange: (v: number) => void;
   onAxialTiltDegChange: (v: number) => void;
   onInitialSoilMaturityPercentChange: (v: number) => void;
-  onFluidDensityChange: (v: number) => void;
   onCratonsFirstChange: (v: boolean) => void;
   onSyntheticReliefChange: (v: boolean) => void;
   onKeepLandOffPolesChange: (v: boolean) => void;
@@ -74,8 +68,6 @@ export default function AdvancedSettingsModal({
   seed,
   axialTiltDeg,
   initialSoilMaturityPercent,
-  fluidDensity,
-  fluidDensityChoices,
   cratonsFirst,
   syntheticRelief,
   keepLandOffPoles,
@@ -86,7 +78,6 @@ export default function AdvancedSettingsModal({
   onVoronoiPointsChange,
   onAxialTiltDegChange,
   onInitialSoilMaturityPercentChange,
-  onFluidDensityChange,
   onCratonsFirstChange,
   onSyntheticReliefChange,
   onKeepLandOffPolesChange,
@@ -232,25 +223,6 @@ export default function AdvancedSettingsModal({
           </div>
         </label>
 
-        <label style={{ display: "block", marginBottom: 0 }}>
-          Fluid dynamics resolution
-          <select
-            value={fluidDensity}
-            onChange={(e) => onFluidDensityChange(Number(e.target.value))}
-            style={{ width: "100%", marginTop: 4 }}
-          >
-            {fluidDensityChoices.map((d) => (
-              <option key={d.value} value={d.value}>
-                {d.label}
-              </option>
-            ))}
-          </select>
-          <div style={{ fontSize: 11, color: "#999", marginTop: 4 }}>
-            How finely the atmospheric wind solver resolves the flow -- independent of Detail
-            above, so you can keep sharp climate/biome maps while running the wind solve at a
-            coarser (faster) resolution. Lower runs faster but coarser.
-          </div>
-        </label>
     </ModalShell>
   );
 }

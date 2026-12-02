@@ -27,16 +27,13 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   `_generation_rust.py` for world generation's priority flood, small-source
   nearest distances, plate-label component counts (#1042) and plate-boundary
   refinement (#1043), and via
-  `hydroclimate/_climate_rust.py` for zonal humidity, coastal smoothing, offset sampling,
-  moisture divergence and periodic field smoothing, plus the RFC 0022 Phase 1 HEALPix
+  `hydroclimate/_climate_rust.py` for coastal smoothing and offset sampling, plus the RFC 0022 HEALPix
   seasonal wind engine in `backend/rust/src/climate_wind.rs` and
   `backend/app/hydroclimate/climate_wind.py` (called by `compute_climate`) and the standalone HEALPix wind diagnostic in `healpix_wind_probe.rs`, and via
   `_render_rust.py` for
   `combined`, `biome`, `elevation`, and `globe`
   rendering on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
   streamline growth, occupancy stamping and water-mask checks, and via
-  `hydroclimate/atmosphere_cfd.py` and
-  `fluid_dynamics_healpix.py` for atmospheric stepping and grid stencils, and
   `healpix_grid.py` for nested pixel lookup), Pillow
   (fallback and debug map rendering, see `render_image.py`), pytest.
 - **Frontend:** React + TypeScript via Vite, plain HTML `<canvas>` — no mapping/charting
@@ -116,18 +113,8 @@ Time-stepping:
     by `gaps.py` every step (see simulation-model/tectonics.md#gap-filling)
   → browser re-fetches /worlds/{world_id}/render, and appends any new `events` to the console
 
-Every POST /worlds/{world_id}/step call also advances the atmospheric wind solve -- not a separate
-mode/endpoint (see simulation-model/climate.md#mode-toggle):
-  → world.py's step_world → _advance_fluid_dynamics(world, node_cloud), gated on
-    World.simulate_climate_biomes the same way erosion/hydrology already are:
-    atmosphere_cfd.step_atmosphere_cfd(world, state, seconds): a genuine time-integrated
-    shallow-water solve (real Coriolis/pressure-gradient physics, CFL-stable substepping --
-    see simulation-model/climate.md#ocean-atmospheric-fluid-dynamics), a fixed real-time increment per
-    tectonics step (one simulated day) regardless of the tectonic `years` requested, against
-    terrain refreshed from the world's *current* elevation/climate each step (refresh_forcing)
-  → browser re-fetches /worlds/{world_id}/render as usual (wind/temperature draw off this state; the
-    oceanCurrents/humidity/precipitation/biome views are diagnostic climate.py fields -- see
-    hydroclimate/climate.py's own module docstring)
+When climate and biomes are enabled, erosion resolves the annual fields for the current
+terrain. The climate cache supplies subsequent statistics and map requests.
 
 When the "Plate Inspector" or "Plates & Faults" map view is active, the browser instead
 (also on every generate/step, but never on a projection/rotation-only change) fetches:
@@ -428,8 +415,8 @@ mechanism (#801). A *span* names a stretch of work and the user-visible group it
 `user=True` span is a label the overlay shows, a plain span is profiling detail. Spans nest by
 call stack, but the group is stated at the span, because climate, rivers, lakes and glaciers run
 inside `erosion.apply_erosion` and belong to "Hydrometeorology (climate, water & ice)" while
-erosion belongs to "Reshaping the surface". The 23 user-visible spans are `@trace.traced(label,
-group, user=True)` decorators on 22 coarse functions (plate motion, faults, gap filling,
+erosion belongs to "Reshaping the surface". User-visible spans are `@trace.traced(label,
+group, user=True)` decorators on coarse functions (plate motion, faults, gap filling,
 climate, hydrology, erosion, ...) and one `trace.span` around the plate-deform loop. Nothing records unless a `Recorder` is active in the current
 context, so an unrecorded span costs one `ContextVar` lookup.
 
@@ -551,13 +538,9 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   `/worlds/{world_id}/stats`, a climate map render, and river/lake rendering so they don't each trigger
   their own recomputation the same turn (see simulation-model/climate.md#climate-climatepy and
   simulation-model/hydrology.md#hydrology). Up to one step stale by design, not a bug.
-- `atmosphere_cfd_state` -- the always-on atmospheric wind solver state
-  (`atmosphere_cfd.AtmosphereCFDState`), populated once by `generate_world` and never `None`
-  again for the rest of that world's life -- not a mode to switch into (see
-  simulation-model/climate.md#mode-toggle). Genuinely prognostic (wind + air temperature evolving
-  continuously, step to step) rather than recomputed fresh like `climate_cache` above. Ocean
-  currents and precipitation are diagnostic in climate.py, not CFD state -- see
-  simulation-model/climate.md#ocean-atmospheric-fluid-dynamics.
+- `atmosphere_cfd_state` is a legacy save field. Loading drops its payload. The
+  seasonal climate snapshot in `climate_cache` supplies land temperature, wind,
+  humidity, and precipitation.
 
 Each `Plate` (`backend/app/plates.py`) is:
 
@@ -773,16 +756,9 @@ hydroclimate/coastline.py          traces the land/ocean and lake boundary as li
                      hydroclimate/climate.py's own grid, on demand (not every step) -- drawn into the
                      temperature/humidity/precipitation renders and sent as JSON alongside
                      GET /worlds/{world_id}/rivers and GET /worlds/{world_id}/lakes (see simulation-model/hydrology.md#coastline)
-hydroclimate/fluid_dynamics.py      real Coriolis parameter and CFL/diffusion-stable substep sizing
-                     for atmosphere_cfd.py; the HEALPix stencils and advection are in
-                     fluid_dynamics_healpix.py (see
-                     simulation-model/climate.md#ocean-atmospheric-fluid-dynamics)
-hydroclimate/atmosphere_cfd.py      the atmospheric wind solver: a genuine time-integrated (not diagnostic)
-                     shallow-water simulation of wind + air temperature -- prognostic state
-                     (World.atmosphere_cfd_state) that persists/evolves step to step, plus a
-                     sustained latitude-banded wind forcing. Ocean currents and precipitation
-                     are diagnostic in climate.py, not CFD-solved -- the shallow-water ocean
-                     solver was retired (see simulation-model/climate.md#ocean-atmospheric-fluid-dynamics)
+hydroclimate/atmosphere_cfd.py      legacy atmospheric CFD type retained for deserialization
+                     and standalone diagnostics. fluid_dynamics.py and
+                     fluid_dynamics_healpix.py support the standalone solver.
 main.py              FastAPI routes
 world_names.py       default world names in exoplanet style: a star name plus a lowercase
                      discovery letter (#597)
@@ -809,14 +785,14 @@ public_view.py       the logged-out viewer's step allowance cookie, the coordina
                      world revision feed and render cache viewers follow (see
                      #public-viewer above)
 render_image.py      renders /worlds/{world_id}/render's requested view/resolution to a PNG server-side
-                     (see simulation-model/rendering-and-inspectors.md#render-image and simulation-model/climate.md#climate),
+                     (see simulation-model/rendering-and-inspectors.md#render-image and simulation-model/climate.md#climate-climatepy),
                      plus /worlds/{world_id}/animate's streamed H.264/MP4 rendering (stream_animation_mp4)
                      and the "speckle" coastal-dither debug overlay (see debugging/map-views.md)
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated
                      bounded `rayon` pool outside the session lock (#1039)
 flow_arrows.py       traces the wind and ocean-current views' super arrows: a few long
-                     streamlines along the prevailing flow (see simulation-model/climate.md#climate)
+                     streamlines along the prevailing flow (see simulation-model/climate.md#climate-climatepy)
 persistence.py       whole-World save/load to a single versioned envelope: v5 is a zip of
                      `.npy` arrays plus a JSON manifest (see npz_save.py); v1-v4 pickle saves
                      still load (File > Save/Load World -- see api-reference.md's

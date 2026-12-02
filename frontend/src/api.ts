@@ -629,9 +629,6 @@ async function readProgressStream(resp: Response, onProgress?: (progress: RunPro
 // Biome/Combined/Resources/Soil-Quality views' own render grid, scaled the same way) resolves
 // temperature/wind/humidity/precipitation; stored on World for the rest of that world's life,
 // same reasoning nodeDensity's own storage gives (see world.py's World.climate_density).
-// fluidDensity is the Advanced-settings dialog's "Fluid dynamics resolution" choice (same
-// 0.5/1/2/4 set) -- how finely the continuous Ocean/Atmospheric CFD's own grid resolves
-// currents/wind, independent of climateDensity (see world.py's World.fluid_density).
 // sketchImageBase64 is the "Human-made" Generate tab's drawn-or-loaded coastline (a PNG,
 // base64-encoded without the `data:image/png;base64,` prefix -- see SketchEditor.tsx and
 // backend app/worldsketch.py for the ink convention) -- when non-null, land/sea (and, where
@@ -667,7 +664,6 @@ export interface GenerateWorldOptions {
   nodeDensity: number;
   initialSoilMaturity: number;
   climateDensity: number;
-  fluidDensity: number;
   numPlates: number | null;
   voronoiPoints: number;
   sketchImageBase64?: string | null;
@@ -678,7 +674,7 @@ export interface GenerateWorldOptions {
 export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): Promise<WorldSummary> {
   const {
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles = false, continentalFraction, landFraction, axialTiltDeg, nodeDensity,
-    initialSoilMaturity, climateDensity, fluidDensity, numPlates, voronoiPoints,
+    initialSoilMaturity, climateDensity, numPlates, voronoiPoints,
     sketchImageBase64 = null, premadeWorldId = null, name = null, isPublic = null,
     simulateGlacierMarch = null, onProgress,
   } = options;
@@ -698,7 +694,6 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       node_density: nodeDensity,
       initial_soil_maturity: initialSoilMaturity,
       climate_density: climateDensity,
-      fluid_density: fluidDensity,
       sketch: sketchImageBase64 ? { image_base64: sketchImageBase64 } : null,
       premade_world_id: premadeWorldId,
       name,
@@ -767,10 +762,10 @@ export const TUNING_MULTIPLIER_KEYS = [
 export type TuningKey = (typeof TUNING_MULTIPLIER_KEYS)[number];
 export type TuningMultipliers = Record<TuningKey, number>;
 
-// Live-adjusts sea level, solar heat, the plate-movement/climate-biomes step toggles, the
-// wind model, and/or the geomorphic-budget tuning multipliers on the current world (the
+// Live-adjusts sea level, solar heat, the plate-movement/climate-biomes step toggles,
+// and the geomorphic-budget tuning multipliers on the current world (the
 // "Controls" window -- see backend app/world.py's World.sea_level_m/World.solar_multiplier/
-// World.simulate_plate_movement/World.simulate_climate_biomes/World.wind_model, its
+// World.simulate_plate_movement/World.simulate_climate_biomes, its
 // tuning-knob field group, and main.py's /worlds/{world_id}/controls) -- any argument may be omitted to
 // leave that value untouched. Forces an immediate server-side climate recompute, so the
 // caller should re-fetch /worlds/{world_id}/render and /worlds/{world_id}/stats right after this resolves to see the
@@ -791,7 +786,7 @@ export type ControlsState = {
   glacier_step_years: number;
   glacier_stop_mode: StopMode;
   glacier_max_substeps: number;
-  wind_model: string;
+  wind_model: string; // Legacy response field.
   fault_deformation_mode: string;
   split_method: SplitMethod;
   // RFC 0021's force forms (backend World.ridge_push_form / slab_drag_form / age_force_column, #971).
@@ -822,7 +817,6 @@ export function updateControls(worldId: WorldId, controls: {
   glacierStepYears?: number;
   glacierStopMode?: StopMode;
   glacierMaxSubsteps?: number;
-  windModel?: string;
   faultDeformationMode?: string;
   splitMethod?: SplitMethod;
   ridgePushForm?: string;
@@ -847,7 +841,6 @@ export function updateControls(worldId: WorldId, controls: {
       glacier_step_years: controls.glacierStepYears,
       glacier_stop_mode: controls.glacierStopMode,
       glacier_max_substeps: controls.glacierMaxSubsteps,
-      wind_model: controls.windModel,
       fault_deformation_mode: controls.faultDeformationMode,
       split_method: controls.splitMethod,
       ridge_push_form: controls.ridgePushForm,

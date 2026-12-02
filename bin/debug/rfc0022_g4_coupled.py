@@ -123,9 +123,10 @@ class CandidateClimate:
         from app.hydroclimate import climate
 
         sst = candidate.ocean_temperature_c
-        if world.atmosphere_cfd_state is None:
-            air = climate.compute_air_temperature(legacy.land_temperature_c, sst, legacy.is_ocean, legacy.world_xyz)
-        elif world.wind_model != "cfd":
+        bootstrap = getattr(climate, "compute_air_temperature", None)
+        if bootstrap is not None and world.atmosphere_cfd_state is None:
+            air = bootstrap(legacy.land_temperature_c, sst, legacy.is_ocean, legacy.world_xyz)
+        elif bootstrap is None or world.wind_model != "cfd":
             air = climate.compute_air_temperature_diagnostic(legacy.land_temperature_c, sst, legacy.is_ocean)
         else:
             air = legacy.air_temperature_c

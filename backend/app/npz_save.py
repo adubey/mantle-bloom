@@ -19,13 +19,11 @@ Three drop profiles share the codec. User saves drop the erosion cache (overwrit
 whole by every erosion call, read only by a debug view); all three profiles drop the
 unserializable derived scratch (k-d trees, the HEALPix grid, the boundary-search
 cache), which rebuilds lazily; replay-log records keep the erosion cache too. The
-climate, hydrology and CFD caches and the polarity frame are kept by the default and
-exact profiles: the H9 hard gate
-(`surface_parity_gates.load_continuation`) requires a post-load step to land on
-identical authoritative state, and the next step reads all four before refreshing
-them. A third `compact` profile drops those four step-read caches for a smaller
-file; its first post-load step rebuilds them as it goes, landing close to but not
-on the uninterrupted state (approximate continuation, not H9). The loader recomputes
+climate and hydrology caches and the polarity frame are kept by the default and
+exact profiles for the H9 exact-continuation gate
+(`surface_parity_gates.load_continuation`). The `compact` profile drops those caches
+for a smaller file and provides approximate continuation. Loading discards legacy
+atmospheric CFD state from all profiles. The loader recomputes
 a missing `climate_cache` for a save that was stepped (its `hydrology_cache_step`
 is kept) as a safety net for saves that predate it; a never-stepped world keeps the
 empty-cache signal its readers rely on.
@@ -65,18 +63,13 @@ _MISSING = object()
 # The H9 hard gate (`surface_parity_gates.load_continuation`) requires a step from a
 # default/exact-loaded world to land on identical authoritative state to a step from
 # the in-memory world -- so every cache the next step reads before recomputing it
-# must survive those saves. Measured during #596: dropping the climate, hydrology or
-# CFD caches or the polarity frame diverges the next step (transpiration reads the
-# climate cache, and the hydro/CFD/polarity state feeds the step before it is
-# refreshed), while dropping the erosion cache (overwritten whole by every erosion
-# call, read only by a debug view) steps identically. Replay-log records additionally
-# keep the erosion cache so a replay re-steps exactly including its debug views. The
-# compact profile deliberately drops the four step-read caches for size; its
-# continuation is approximate, pinned by `test_compact_profile_step_lands_within_tolerance`.
+# must survive those saves. The step reads cached rainfall history, hydrology
+# and collision polarity before refreshing them, so default/exact keep all
+# three for exact continuation. The erosion cache is overwritten on every
+# step and exact replay alone keeps it for debug views.
 _SAVE_DROP = frozenset({"erosion_cache"})
-# Every cache the next step reads before refreshing it. The default and exact
-# profiles keep all four so a post-load step lands on identical state (H9); the
-# compact profile drops them, and the first post-load step rebuilds them as it goes.
+# Compact also omits the legacy atmosphere field for compatibility with
+# the existing manifest layout. The loader drops that payload in all profiles.
 _STEP_CACHES = frozenset(
     {
         "climate_cache",

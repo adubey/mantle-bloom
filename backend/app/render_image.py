@@ -1547,7 +1547,7 @@ def _compute_projected_climate_grid(
 
 def _project_healpix_grid(
     grid: "healpix_grid.HealpixGrid", projection: str, view_rotation: np.ndarray, width: int, height: int, padding_px: float,
-) -> tuple[np.ndarray, np.ndarray, float, float, float]:
+) -> tuple[np.ndarray, float, float, float, float]:
     """HEALPix analogue of `_project_climate_grid`, for the world's native (npix,) grid. HEALPix
     pixels are equal-area but not axis-aligned rectangles, so there's no true per-cell rect the
     way the equirectangular grid's corner math produces -- draws each pixel as a fixed-size
@@ -1562,7 +1562,8 @@ def _project_healpix_grid(
     )
     pixel_area_sr = grid.pixel_area_m2 / healpix_grid.PLANET_RADIUS_M**2
     angular_radius_rad = np.sqrt(pixel_area_sr / np.pi)
-    half_px = float(scale * angular_radius_rad * CELL_OVERLAP_FACTOR)
+    # A half-width above 0.5 keeps both rounded bounds distinct, even at ties (#1109).
+    half_px = max(0.51, float(scale * angular_radius_rad * CELL_OVERLAP_FACTOR))
     return centers, half_px, scale, offset_x, offset_y
 
 
@@ -1936,62 +1937,42 @@ def _render_climate_view(
     world: World, projection: str, view: str, width: int, height: int, view_rotation: np.ndarray,
     *, smooth_sea_ice: bool = True,
 ) -> bytes:
-    """Renders one of CLIMATE_VIEWS on the HEALPix grid's cells. The land side of
-    `temperature` draws `world.atmosphere_cfd_state`'s native HEALPix air temperature; under
-    `World.wind_model == "diagnostic"` (see that field) the CFD state is frozen and stale, so
-    it falls back to `climate.compute_climate`'s air_temperature_c. Every other heatmap field
-    -- the ocean side of `temperature`, `humidity`, `precipitation` -- is a diagnostic
-    `climate.compute_climate` owns (see climate.py's module docstring), computed on climate's
-    equirectangular grid and resampled nearest-cell onto the HEALPix cells. `wind` and
-    `oceanCurrents` draw super arrows (`flow_arrows`, #805) traced on climate's grid: the
-    diagnostic seasonal wind or the CFD wind resampled back to it, and the diagnostic
-    currents. The displayed CFD wind can differ from the seasonal winds that drive currents
-    and moisture. A
-    separate path from the plate-tectonics views below since both data sources cover the
-    whole sphere per-cell, structurally unlike the render grid's ragged lattice. The globe
-    projection never reaches here: `_render_globe` renders this view in Behrmann and samples
-    only the facing hemisphere, which hides far-side arrows."""
+    """Draw annual ClimateFields on the seasonal wind grid's HEALPix geometry.
+
+    Scalars and backdrops are projected onto HEALPix cells. Streamlines use the
+    geographic wind and current vectors on the latitude–longitude interface.
+    The globe samples the facing hemisphere of a Behrmann render.
+    """
+    from .hydroclimate.climate_wind import cached_wind_grid, wind_nside_for_density
+
     pixel_scale = _stroke_scale(width)
     padding_px = PADDING_PX * width / REFERENCE_WIDTH_PX
     pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
 
-    atmosphere = world.atmosphere_cfd_state
-    if atmosphere is None:
-        return _encode_image(Image.fromarray(pixels, mode="RGB"))
-
-    grid = atmosphere.grid
-    centers, half_px, scale, offset_x, offset_y = _project_healpix_grid(grid, projection, view_rotation, width, height, padding_px)
     cfields = climate.compute_climate_cached(world)
+    grid = cached_wind_grid(wind_nside_for_density(world.climate_density))
+    centers, half_px, scale, offset_x, offset_y = _project_healpix_grid(grid, projection, view_rotation, width, height, padding_px)
 
     def _to_healpix(field_hw: np.ndarray) -> np.ndarray:
         return healpix_grid.resample_from_equirect(grid, field_hw, cfields.lat_deg)
-
-    # Air-temperature source for the "temperature" view: the live CFD state, or -- when the
-    # diagnostic wind model is selected, leaving that state frozen -- the diagnostic fields
-    # climate.compute_climate rebuilt this call. is_ocean likewise: the CFD state's copy goes
-    # stale in diagnostic mode (refresh_forcing stops running). The wind view picks its own
-    # source the same way, below.
-    if climate.uses_diagnostic_wind(world):
-        land_air_temp_hp = _to_healpix(cfields.air_temperature_c)
-        is_ocean_hp = _to_healpix(cfields.is_ocean.astype(np.float64)) > 0.5
-    else:
-        land_air_temp_hp = atmosphere.temperature_c
-        is_ocean_hp = atmosphere.is_ocean
 
     if view == "humidity":
         _fill_rects(pixels, centers, half_px, half_px, humidity_colors(_to_healpix(cfields.humidity_g_kg)))
     elif view == "precipitation":
         _fill_rects(pixels, centers, half_px, half_px, precipitation_colors(_to_healpix(cfields.precipitation_mm)))
     elif view == "temperature":
-        # Keep the wind-model air source over land and the advected SST over open water.
-        # D7 replaces those values at grounded glacier and perennial sea-ice surfaces.
+        # D7 displays ice-surface temperature at glaciers and perennial sea ice.
+        is_ocean_hp = _to_healpix(cfields.is_ocean)
         _, ice, _, point_is_ocean = _point_surface_ice(
             world, cfields, grid.world_xyz, _to_healpix(cfields.elevation_m), is_ocean_hp,
             smooth_sea_ice=smooth_sea_ice,
         )
-        display_temp = ice.temperature(land_air_temp_hp, _to_healpix(cfields.ocean_temperature_c), point_is_ocean)
+        display_temp = ice.temperature(
+            _to_healpix(cfields.air_temperature_c), _to_healpix(cfields.ocean_temperature_c), point_is_ocean,
+        )
         _fill_rects(pixels, centers, half_px, half_px, temperature_colors(display_temp))
     elif view in ("wind", "oceanCurrents"):
+        is_ocean_hp = _to_healpix(cfields.is_ocean)
         backdrop = np.where(is_ocean_hp[:, None], CLIMATE_OCEAN_BACKDROP_RGB, CLIMATE_LAND_BACKDROP_RGB)
         _fill_rects(pixels, centers, half_px, half_px, backdrop)
 
@@ -2002,15 +1983,9 @@ def _render_climate_view(
         _draw_coastline(draw, world, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
 
     if view == "wind":
-        # Arrows are traced on climate's equirectangular grid, so the CFD wind comes back to
-        # it; the diagnostic wind already lives there.
-        if climate.uses_diagnostic_wind(world):
-            wind_u, wind_v = cfields.wind_u, cfields.wind_v
-        else:
-            grid_h, grid_w = cfields.wind_u.shape
-            wind_u = healpix_grid.resample_to_equirect(grid, atmosphere.u, grid_h, grid_w)
-            wind_v = healpix_grid.resample_to_equirect(grid, atmosphere.v, grid_h, grid_w)
-        arrows = flow_arrows.trace_flow_arrows(wind_u, wind_v, np.ones(wind_u.shape, dtype=bool), flow_arrows.WIND_PARAMS)
+        arrows = flow_arrows.trace_flow_arrows(
+            cfields.wind_u, cfields.wind_v, np.ones_like(cfields.is_ocean), flow_arrows.WIND_PARAMS,
+        )
         colors = [WIND_ARROW_COLOR] * len(arrows)
         image = _draw_flow_arrows(image, arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
     elif view == "oceanCurrents":
@@ -2153,11 +2128,7 @@ def _render_biome_view(
     boundary rather than snapping hard between the two (see biomes.smooth_biome_field_blend and
     _biome_blend_rgb). Rendered on the same fine _biome_fields grid the Combined view uses
     (biome_grid_dimensions, scaled by World.climate_density), so at "Very High" detail it
-    resolves biome boundaries as sharply as the Elevation/Points views resolve terrain --
-    unlike the CLIMATE_VIEWS renderer this used to share, which resampled onto the
-    atmosphere-CFD HEALPix grid (capped at World.fluid_density == "High", visibly coarser than
-    everything else). Biomes are classified fresh on this grid, matching _render_combined_view,
-    rather than upsampling climate.py's own coarser biome_ids.
+    resolves biome boundaries as sharply as the Elevation/Points views resolve terrain.
 
     Output is RGBA like Combined -- see COMBINED_LAKE_ID_CODE's comment for why the dominant
     class id rides in alpha rather than RGB now that RGB itself blends across a boundary. A

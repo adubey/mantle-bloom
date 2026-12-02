@@ -31,7 +31,7 @@ Options: --seed, --node-density/--climate-density/--fluid-density (UI defaults 4
 --step-years (default 100000), --scenarios (comma list of generate,render,step), --load (use a
 saved world for render/step instead of the generated one), --json (write the trees as JSON),
 --min-pct (hide rows under this share of their scenario, default 1.0), --synthetic-relief
-(generate with the synthetic history), --wind-model (diagnostic|cfd; the UI default is diagnostic, which skips the CFD solve entirely).
+(generate with the synthetic history), --wind-model (diagnostic|cfd; legacy setting retained for earlier-version comparisons).
 
 Follow the compute-budget skill first: a mature save peaks near 6 GB. Timings are wall-clock,
 so run on an idle machine and compare runs only like-for-like (same machine, load, inputs).
@@ -72,7 +72,6 @@ PHASES: list[tuple[str, str, str]] = [
     (LAYOUT, "Seeding Voronoi plate partitions", "app.plate_partition:_polygon_seed_partition"),
     (LAYOUT, "Raising initial orogens", "app.initial_terrain:apply_predicted_orogens"),
     (LAYOUT, "Shaping lowland relief", "app.initial_terrain:apply_lowland_spherical_relief"),
-    (SEEDING, "Seeding atmosphere and ocean state", "app.hydroclimate.atmosphere_cfd:init_atmosphere_cfd"),
     (SEEDING, "Recording stats", "app.world:World.record_stats"),
     # --- Building cache (first map render after a step) ---
     (CACHE, "k-d tree caches", "app.render_image:_node_cloud_and_tree"),
@@ -99,10 +98,6 @@ PHASES: list[tuple[str, str, str]] = [
     (PLATES, "Finding gap points", "app.gaps:_find_gap_points"),
     (PLATES, "Growing neighbours into gaps", "app.gaps:_grow_adjacent_into_gap"),
     # --- Stepping: Hydrometeorology ---
-    (HYDRO, "Advancing the wind and ocean solver", "app.world:_advance_fluid_dynamics"),
-    (HYDRO, "Refreshing CFD forcing", "app.hydroclimate.atmosphere_cfd:refresh_forcing"),
-    (HYDRO, "Finding the humidity distribution", "app.hydroclimate.climate:compute_humidity"),
-    (HYDRO, "Finding the rainfall distribution", "app.hydroclimate.climate:compute_precipitation"),
     (HYDRO, "Computing ocean currents", "app.hydroclimate.climate:compute_ocean_currents"),
     (HYDRO, "Ordering the flow network", "app.hydroclimate.hydrology:_routing_order"),
     (HYDRO, "Routing flow downstream", "app.hydroclimate.hydrology:route_downstream"),
@@ -239,7 +234,7 @@ def main() -> None:  # noqa: C901
     ap.add_argument("--json", type=Path)
     ap.add_argument("--min-pct", type=float, default=1.0)
     ap.add_argument("--synthetic-relief", action="store_true", help="generate with the synthetic tectonic history (#218), off by default in the app")
-    ap.add_argument("--wind-model", choices=("diagnostic", "cfd"), help="override World.wind_model for render/step (UI default: diagnostic)")
+    ap.add_argument("--wind-model", choices=("diagnostic", "cfd"), help="set the legacy wind_model field for paired comparisons")
     args = ap.parse_args()
     scenarios = set(args.scenarios.split(","))
 

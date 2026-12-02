@@ -254,7 +254,6 @@ _PHASES = (
     (gaps, "fill_gaps_by_growing_neighbours", "gap_fill"),
     (gaps, "reconcile_gap_tracks", "gap_fill"),
     (magma_transport, "run_magma_transport", "magma_transport"),
-    (world_mod, "_advance_fluid_dynamics", "fluid_dynamics"),
     (erosion, "apply_erosion", "climate_erosion_hydrology"),
     (volcanism, "apply_volcanic_activity", "volcanism"),
     (geology, "apply_resource_formation", "resource_formation"),

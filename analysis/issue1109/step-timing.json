@@ -1,0 +1,65 @@
+{
+  "fixture": "mantle-bloom-seed443034896-6200000y.mbworld",
+  "sha256": "43ce1c41e23589eb3be2dc56ce644182bbaa382c7405b5151f5162ca137fb65d",
+  "step_years": 500000,
+  "warmup_steps": 1,
+  "legacy_wind_setting": "cfd",
+  "runs_in_order": [
+    {
+      "pair": 1,
+      "arm": "Phase 3",
+      "revision": "69a80b3a",
+      "step_seconds": [
+        48.922721958952025,
+        54.76688445801847,
+        44.082198541844264
+      ],
+      "median_step_seconds": 48.922721958952025,
+      "peak_rss_bytes": 1726545920,
+      "mean_cfd_phase_seconds": 2.1,
+      "mean_glacier_march_seconds": 38.83
+    },
+    {
+      "pair": 1,
+      "arm": "Phase 4",
+      "revision": "30cf737f",
+      "step_seconds": [
+        24.607215041993186,
+        44.700353832915425,
+        35.64880283293314
+      ],
+      "median_step_seconds": 35.64880283293314,
+      "peak_rss_bytes": 1611104256,
+      "mean_cfd_phase_seconds": 0,
+      "mean_glacier_march_seconds": 27.22
+    },
+    {
+      "pair": 2,
+      "arm": "Phase 4",
+      "revision": "47b610cc",
+      "step_seconds": [
+        24.383167957887053,
+        44.59308966691606,
+        35.52509783394635
+      ],
+      "median_step_seconds": 35.52509783394635,
+      "peak_rss_bytes": 1610711040,
+      "mean_cfd_phase_seconds": 0,
+      "mean_glacier_march_seconds": 27.07
+    },
+    {
+      "pair": 2,
+      "arm": "Phase 3",
+      "revision": "69a80b3a",
+      "step_seconds": [
+        48.48665612493642,
+        54.07043783296831,
+        42.727688582846895
+      ],
+      "median_step_seconds": 48.48665612493642,
+      "peak_rss_bytes": 1640103936,
+      "mean_cfd_phase_seconds": 2.16,
+      "mean_glacier_march_seconds": 37.89
+    }
+  ]
+}

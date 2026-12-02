@@ -5,14 +5,14 @@ import copy
 import numpy as np
 import pytest
 
-from app.hydroclimate import atmosphere_cfd
+from app.hydroclimate import atmosphere_cfd, climate
 from app.world import generate_world
 
 
 @pytest.mark.parametrize("seed", [1043, 1044])
 def test_atmosphere_rust_matches_numba_over_multiple_days(seed, monkeypatch):
     world = generate_world(seed=seed, num_plates=6, node_density=0.5, climate_density=0.5, fluid_density=1.0)
-    actual = copy.deepcopy(world.atmosphere_cfd_state)
+    actual = atmosphere_cfd.init_atmosphere_cfd(world, climate.compute_climate_cached(world))
     reference = copy.deepcopy(actual)
     rust = atmosphere_cfd.fdh._rust_cfd
     assert rust is not None and hasattr(rust, "AtmosphereContext")
