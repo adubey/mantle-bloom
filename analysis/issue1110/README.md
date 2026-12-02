@@ -97,3 +97,16 @@ cover default v5 save/load of the lag, same-time recomputation, old pickle loadi
 seasonal moisture conservation, and the CFD forcing call. Ruff, the dead- and
 duplicate-code checks, and RFC 0022's citation checks passed. The affected test mapper
 selected 93 of 125 test files, so the broader suite is left to CI.
+
+## First-step divergence trace
+
+For seed 2095303944, compare separate loads of the checksum-matched G4 start save
+under production and the frozen candidate, one 0.5 Myr step each. Neither arm has
+lagged recycling. Expect precipitation partitioning to differ by about 1e-10 mm/year
+and the first difference above 1e-6 m in glacier depth to occur during the glacier
+march. Compare the inputs and outputs of each ice and sea-level solve in call order.
+Check both closing water fields and retain the original 1e-6 relative three-step
+acceptance criterion for the final replays.
+
+Run `bin/debug/rfc0022_phase3_water_trace.py <start-save> --out <trace-json>`
+using the worktree Python.
