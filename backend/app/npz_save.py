@@ -19,13 +19,11 @@ Three drop profiles share the codec. User saves drop the erosion cache (overwrit
 whole by every erosion call, read only by a debug view); all three profiles drop the
 unserializable derived scratch (k-d trees, the HEALPix grid, the boundary-search
 cache), which rebuilds lazily; replay-log records keep the erosion cache too. The
-climate, hydrology and CFD caches and the polarity frame are kept by the default and
-exact profiles: the H9 hard gate
-(`surface_parity_gates.load_continuation`) requires a post-load step to land on
-identical authoritative state, and the next step reads all four before refreshing
-them. A third `compact` profile drops those four step-read caches for a smaller
-file; its first post-load step rebuilds them as it goes, landing close to but not
-on the uninterrupted state (approximate continuation, not H9). The loader recomputes
+climate and hydrology caches and the polarity frame are kept by the default and
+exact profiles for the H9 exact-continuation gate
+(`surface_parity_gates.load_continuation`). The `compact` profile drops those caches
+for a smaller file and provides approximate continuation. Loading discards legacy
+atmospheric CFD state from all profiles. The loader recomputes
 a missing `climate_cache` for a save that was stepped (its `hydrology_cache_step`
 is kept) as a safety net for saves that predate it; a never-stepped world keeps the
 empty-cache signal its readers rely on.

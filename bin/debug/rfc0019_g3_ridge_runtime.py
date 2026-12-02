@@ -94,6 +94,7 @@ def main() -> None:
     from app import persistence
     from app.hydroclimate import biomes, climate, hydrology
 
+    g3.require_legacy_moisture(climate)
     world = persistence.load_world_bytes(args.save.read_bytes())
     world.climate_density = float(DENSITY)
     target_shape = climate.grid_dimensions(float(DENSITY))

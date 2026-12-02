@@ -59,6 +59,8 @@ def check(path: Path) -> dict:
     water = hydro.land_water_ledger
     supply = water.rain_m3 + water.meltwater_m3
     ice = hydro.ice.ledger
+    # Gross throughput keeps closure meaningful when the step melts all the ice (G4).
+    ice_throughput = max(ice.closing_m3, ice.accumulation_m3, ice.surface_melt_m3, 1.0)
     return {
         "save": path.name,
         "seed": world.seed,
@@ -68,7 +70,7 @@ def check(path: Path) -> dict:
         "atmospheric_residual": history.atmospheric_residual,
         "interface_residual": history.interface_residual,
         "land_water_residual": abs(water.residual_m3) / max(supply, 1.0),
-        "ice_residual": abs(ice.residual_m3) / max(ice.closing_m3, 1.0),
+        "ice_residual": abs(ice.residual_m3) / ice_throughput,
     }
 
 

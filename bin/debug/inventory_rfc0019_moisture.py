@@ -24,6 +24,8 @@ def main() -> None:
     parser.add_argument('save', type=Path)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
+    if not hasattr(climate, "_vegetation_transpiration_source"):
+        raise SystemExit("Use the backend recorded in RFC 0019's G0 analysis to inventory the legacy humidity proxies.")
     data = args.save.read_bytes()
     world = persistence.load_world_bytes(data)
     fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))

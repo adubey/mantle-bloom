@@ -30,9 +30,6 @@ interface Props {
   seed: number;
   axialTiltDeg: number;
   initialSoilMaturityPercent: number;
-  // Same {value, label} choices App.tsx's own "Detail" dropdown uses (App.tsx's
-  // DETAIL_CHOICES) -- passed down rather than imported here to avoid a circular import
-  // between this file and App.tsx.
   // Craton-first terrain and synthetic relief default on for the Random tab
   // (#597); Advanced is the only place to turn them off.
   cratonsFirst: boolean;

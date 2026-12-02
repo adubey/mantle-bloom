@@ -1547,7 +1547,7 @@ def _compute_projected_climate_grid(
 
 def _project_healpix_grid(
     grid: "healpix_grid.HealpixGrid", projection: str, view_rotation: np.ndarray, width: int, height: int, padding_px: float,
-) -> tuple[np.ndarray, np.ndarray, float, float, float]:
+) -> tuple[np.ndarray, float, float, float, float]:
     """HEALPix analogue of `_project_climate_grid`, for the world's native (npix,) grid. HEALPix
     pixels are equal-area but not axis-aligned rectangles, so there's no true per-cell rect the
     way the equirectangular grid's corner math produces -- draws each pixel as a fixed-size
@@ -1562,7 +1562,8 @@ def _project_healpix_grid(
     )
     pixel_area_sr = grid.pixel_area_m2 / healpix_grid.PLANET_RADIUS_M**2
     angular_radius_rad = np.sqrt(pixel_area_sr / np.pi)
-    half_px = float(scale * angular_radius_rad * CELL_OVERLAP_FACTOR)
+    # A half-width above 0.5 keeps both rounded bounds distinct, even at ties (#1109).
+    half_px = max(0.51, float(scale * angular_radius_rad * CELL_OVERLAP_FACTOR))
     return centers, half_px, scale, offset_x, offset_y
 
 
@@ -1942,14 +1943,14 @@ def _render_climate_view(
     geographic wind and current vectors on the latitude–longitude interface.
     The globe samples the facing hemisphere of a Behrmann render.
     """
-    from .hydroclimate.climate_wind import wind_geometry_for_density
+    from .hydroclimate.climate_wind import cached_wind_grid, wind_nside_for_density
 
     pixel_scale = _stroke_scale(width)
     padding_px = PADDING_PX * width / REFERENCE_WIDTH_PX
     pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
 
     cfields = climate.compute_climate_cached(world)
-    grid = wind_geometry_for_density(world.climate_density, target_shape=cfields.wind_u.shape).grid
+    grid = cached_wind_grid(wind_nside_for_density(world.climate_density))
     centers, half_px, scale, offset_x, offset_y = _project_healpix_grid(grid, projection, view_rotation, width, height, padding_px)
 
     def _to_healpix(field_hw: np.ndarray) -> np.ndarray:

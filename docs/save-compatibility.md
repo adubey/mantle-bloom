@@ -362,9 +362,12 @@ by every erosion call, and the k-d trees, HEALPix index, land tree and
 boundary-search scratch rebuild lazily. Default and exact saves retain the climate
 and hydrology caches and the polarity frame for exact same-build continuation (H9).
 Exact saves also retain the erosion cache for debug views. Compact saves drop the
-step caches and rebuild them for approximate continuation. Loading discards legacy
-atmospheric CFD state in pickles and v5 saves. The climate cache retains its saved
-fields. The loader converts a legacy unitless humidity index to g/kg.
+step caches and rebuild them for approximate continuation. Compact-loaded worlds
+use annual air-temperature diffusion, the same calculation as in-memory worlds.
+Older releases used a nearest-ocean maritime blend for diagnostic compact worlds.
+Loading discards legacy atmospheric CFD state in pickles and v5 saves. The climate
+cache retains its saved fields. The loader converts a legacy unitless humidity index
+to g/kg.
 
 **Compression.** `save_world_bytes` (File > Save, checkpoints, diagnostics) deflates its zip
 entries at level 6, which leaves a save at about 30% of its stored size (27-33% across a young

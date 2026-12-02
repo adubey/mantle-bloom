@@ -16,7 +16,7 @@ import math
 import numpy as np
 
 from ..geometry import xyz_to_latlon
-from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, build as build_healpix_grid
+from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, build
 from . import _climate_rust, climate, fluid_dynamics_healpix
 
 _CORIOLIS_OMEGA_RAD_S = 7.2921e-5
@@ -117,6 +117,12 @@ def wind_nside_for_density(climate_density: float) -> int:
     return 32 if climate_density <= 1.0 else 128
 
 
+@lru_cache(maxsize=4)
+def cached_wind_grid(nside: int) -> HealpixGrid:
+    """Return the static HEALPix grid shared by rendering and the wind solver (#1109)."""
+    return build(nside)
+
+
 def solstice_declinations(axial_tilt_deg: float) -> tuple[float, ...]:
     """Return solstice declinations (-tilt, +tilt), or (0.0,) for zero axial tilt."""
     if not math.isfinite(axial_tilt_deg):
@@ -180,7 +186,7 @@ def build_wind_geometry(
         raise ValueError(
             f"wind_nside ({wind_nside}) must be a positive multiple of broad_nside ({broad_nside})"
         )
-    grid = build_healpix_grid(wind_nside)
+    grid = cached_wind_grid(wind_nside)
     geo_east, geo_north = geographic_frame(grid.world_xyz, grid.lon_rad)
     rot_c = np.sum(geo_east * grid.east, axis=1)
     rot_s = np.sum(geo_east * grid.north, axis=1)
@@ -190,7 +196,7 @@ def build_wind_geometry(
     ring_counts = np.bincount(ring_groups)
     relief_ring = sample_ring_neighbors(grid, geo_east, geo_north, relief_ring_km)
 
-    broad_grid = build_healpix_grid(broad_nside)
+    broad_grid = cached_wind_grid(broad_nside)
     broad_indices, broad_weights = broad_grid.bilinear_interpolation_weights(
         grid.lon_rad,
         grid.lat_rad,

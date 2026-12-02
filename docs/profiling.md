@@ -8,6 +8,10 @@ Passes dated before 2026-10-02 (#250) profiled the elevation-line plate surface
 (`PlateWithLines`, `LithospherePlate`, `ElevationLine`), retired in #251; the hot spots they
 name in that code no longer exist, but their measurements of the shared phases still stand.
 
+The atmospheric CFD and one-dimensional humidity entries describe historical
+builds. Current steps use seasonal HEALPix wind and moisture. See the
+[Phase 4 timing report](../analysis/issue1109/README.md) for the paired CFD retirement measurements.
+
 ## File > Make Animation (`POST /worlds/{world_id}/animate`), 60 frames
 
 **Measured:** re-run 2026-09-01, commit `f68fa46` (`perf/vectorize-all-points-elevation`

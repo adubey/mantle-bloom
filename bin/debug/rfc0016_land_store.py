@@ -259,10 +259,12 @@ class LandStore:
 
 
 def install(world, arm: Arm, hydrology, climate, biomes, plates_mod) -> LandStore:
+    control_source = getattr(climate, "_vegetation_transpiration_source", None)
+    if arm.humidity and control_source is None:
+        raise SystemExit("Use the backend recorded in the RFC 0016 G1b analysis to run the legacy humidity arm.")
     store = LandStore(world, arm, biomes, climate.SOLAR_CONSTANT_W_M2)
     control_hydrology = hydrology.compute_hydrology
     control_partition = hydrology._partition_precipitation_sources
-    control_source = climate._vegetation_transpiration_source
 
     def compute(world_, precipitation, temperature, years, *rest, **kw):
         cloud = kw.get("node_cloud") or (rest[0] if rest else None)

@@ -429,9 +429,6 @@ def _record_name(seed: int, elapsed_years: float, fired: dict, now: float) -> st
     return f"{stamp}-seed{seed}-{elapsed_years / 1e6:.2f}myr-{'+'.join(sorted(fired))}"
 
 
-
-
-
 class ReplayLog:
     def __init__(
         self,

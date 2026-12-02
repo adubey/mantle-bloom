@@ -75,9 +75,11 @@ A climate-density change that alters the moisture grid also starts with zero rec
 Temperature, humidity, precipitation, wind and ocean currents share the cached
 latitude–longitude `ClimateFields`. The renderer samples scalars and backdrops on
 HEALPix cells at the seasonal wind model's nside, 32 or 128 according to climate
-density. Temperature displays annual land air temperature, advected sea-surface
-temperature over open ocean, and ice-surface temperature over glaciers and perennial
-sea ice. The three heatmaps draw the current [coastline](hydrology.md#coastline-coastlinepy).
+density. The renderer shares the base grid with the wind solver and gives each cell
+a footprint of at least one pixel before clipping. Temperature displays annual land
+air temperature, advected sea-surface temperature over open ocean, and ice-surface
+temperature over glaciers and perennial sea ice. The three heatmaps draw the current
+[coastline](hydrology.md#coastline-coastlinepy).
 The biome view evaluates biome classes directly on its finer display grid.
 
 **Super arrows (#805).** The wind and ocean-current views draw a few long, smooth arrows
