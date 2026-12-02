@@ -5,6 +5,18 @@ orographic and convergence formulas. The seasonal climate solves the atmosphere 
 annual equilibrium (Principle 3) and accounts for evaporation, recycling and effective
 rainfall through the atmosphere and remapping ledgers (Principle 6).
 
+## Runtime gate comparison preregistration
+
+Before timing, the primary metric is the median of seven warm `compute_climate` calls
+at density 4 on the same unstepped G4 world (seed 1789257378, save SHA-256
+`928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b`). Each arm gets
+three warm-up calls, then seven measured calls; the save is loaded separately in each
+worktree. Runs will be sequential, on the same host, without another local compute run.
+The RFC 0022 absolute gate is strictly below `0.29765 s`. The same-host `origin/main`
+median is a control for hardware scaling, not a replacement threshold. Record the
+spread and peak RSS as supporting measures. Baseline commit: `2d7ba79a`; Phase 3
+worktree head before this preregistration: `12f32800`.
+
 ## Reproduction
 
 The branch is based on `161201473a7ec7b19bbbde80dc2214108d910989`. The frozen G4 archive
