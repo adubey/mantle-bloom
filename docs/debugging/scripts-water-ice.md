@@ -326,6 +326,8 @@ residuals plus per-solstice budgets. Residence time in days divides vapor plus
 cloud mass by effective precipitation. The ocean evaporation and effective
 precipitation shares use the equal-area moisture-grid ocean mask. The checkpoint's
 rainfall means and land precipitation share use the latitude–longitude ocean mask.
+Use `precip_global_mm` for the rounded checkpoint summary. The G3b report's
+`global_mean_mm_yr` uses unrounded interface cell areas.
 An LFPM share with no total flux and a mean over an empty region are reported as null.
 `lfpm.g3b_regions` includes the latitude-band, inland, polar and matched-current
 metrics and the native and interface striping scores. The original G3b gate script

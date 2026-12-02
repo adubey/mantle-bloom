@@ -6,14 +6,15 @@ from app.healpix_faces import build_transport_faces
 from app.hydroclimate.lfpm_reference import solve_lfpm_reference, transport_matrix
 
 
-def test_uniform_reaction_solution_and_closed_ledger():
+@pytest.mark.parametrize("recycling", [0.0, 0.2, 0.35])
+def test_uniform_reaction_solution_and_closed_ledger(recycling):
     faces = build_transport_faces(2)
     result = solve_lfpm_reference(faces, 0, 1e5, beta=4, tau_c_s=1000,
-                                  tau_f_s=1500, evaporation_kg_m2_s=1e-5, recycling=0.2)
-    expected_cloud = 1e-5 * 1500 / 0.8
+                                  tau_f_s=1500, evaporation_kg_m2_s=1e-5, recycling=recycling)
+    expected_cloud = 1e-5 * 1500 / (1 - recycling)
     np.testing.assert_allclose(result.cloud_kg_m2, expected_cloud, rtol=1e-12)
     np.testing.assert_allclose(result.vapor_kg_m2, (4 + 1000 / 1500) * expected_cloud, rtol=1e-12)
-    np.testing.assert_allclose(result.precipitation_kg_m2_s, 1e-5 / 0.8, rtol=1e-12)
+    np.testing.assert_allclose(result.precipitation_kg_m2_s, 1e-5 / (1 - recycling), rtol=1e-12)
     np.testing.assert_allclose(result.effective_precipitation_kg_m2_s, 1e-5, rtol=1e-12)
     assert result.relative_ledger_residual < 1e-12
 

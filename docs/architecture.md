@@ -526,9 +526,9 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   "Controls" window, unlike every other generation-time property here), read fresh by
   `climate.py`/`hydrology.py`/`bathymetry.py`/`render_image.py` on every call rather than
   cached, and forced to an immediate `climate_cache` recompute when changed (see
-  api-reference.md) so a render/stats call right after doesn't wait for the next step. These,
-  together with `axial_tilt_deg` above, are the only deliberate exceptions to climate
-  otherwise being fully stateless.
+  api-reference.md) so a render/stats call reflects the change immediately. The climate
+  cache also stores [H2 rainfall history](simulation-model/climate.md#moisture-recycling)
+  for the next step's vegetation recycling.
 - `events: list[(float, str)]` -- the event log for the UI's console (elapsed_years,
   message), capped at `MAX_EVENT_LOG_LENGTH = 200` entries. Appended to via `World.log_event`.
 - `stats_history: list[dict]` -- one `stats.compute_stats(self)` snapshot per real advance

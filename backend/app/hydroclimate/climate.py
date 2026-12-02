@@ -734,7 +734,7 @@ def compute_climate(
 
     Reuse the caller's node cloud when supplied. Offline diagnostics can skip
     moisture while inspecting seasonal winds, currents and temperature. An optional
-    observer can inspect the solved HEALPix fields as read-only data.
+    observer can inspect the solved HEALPix fields and should treat them as read-only.
     """
     from .coupled_climate import SeasonalSurface
 

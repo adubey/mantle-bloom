@@ -336,6 +336,7 @@ def test_moisture_uses_connected_ocean_and_current_advected_sst(monkeypatch):
         np.testing.assert_array_equal(evaporation[~forcing.is_ocean], 0)
     assert fields.moisture_history.interface_residual == result.interface_residual < 1e-12
     np.testing.assert_array_equal(fields.precipitation_mm, result.precipitation_mm)
+    assert not result.precipitation_mm.flags.writeable
 
 
 def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
@@ -425,8 +426,19 @@ def test_ice_age_glacial_intensity_is_a_raised_cosine_in_elapsed_years():
     assert climate.ice_age_glacial_intensity(world) == pytest.approx(0.0, abs=1e-9)
 
 
-def test_ice_age_cooling_lowers_temperatures_uniformly():
-    world = _world(seed=12)
+def test_ice_age_cooling_lowers_temperatures_uniformly(monkeypatch):
+    from app.hydroclimate import climate_moisture
+
+    plate = globe_plate("continental", elevation=lambda xyz: np.where(xyz[:, 0] > 0, 600.0, -500.0))
+    world = World(seed=12, plates=[plate], climate_density=0.5)
+    moisture_land_temperatures = []
+    solve = climate_moisture.compute_seasonal_moisture
+
+    def record_land_temperature(winds, geometry, forcing):
+        moisture_land_temperatures.append(forcing.land_temperature_c)
+        return solve(winds, geometry, forcing)
+
+    monkeypatch.setattr(climate_moisture, "compute_seasonal_moisture", record_land_temperature)
     warm = climate.compute_climate(world, height=40, width=80)
 
     world.ice_age_period_years = 400_000.0
@@ -435,10 +447,11 @@ def test_ice_age_cooling_lowers_temperatures_uniformly():
 
     assert np.all(cold.land_temperature_c < warm.land_temperature_c)
     assert cold.ocean_temperature_c.mean() < warm.ocean_temperature_c.mean()
-    # The land baseline shift is exactly the uniform cooling (no other channel touched it).
-    assert np.allclose(
-        warm.land_temperature_c - cold.land_temperature_c, climate.ICE_AGE_MAX_COOLING_C
+    np.testing.assert_allclose(
+        warm.land_temperature_c - cold.land_temperature_c, climate.ICE_AGE_MAX_COOLING_C,
     )
+    warm_lfpm, cold_lfpm = moisture_land_temperatures
+    np.testing.assert_allclose(warm_lfpm - cold_lfpm, climate.ICE_AGE_MAX_COOLING_C)
 
 
 # -- Issue #133 phase 2: node_cloud_resample_mode in _sample_elevation_and_crust --------------

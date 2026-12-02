@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
@@ -133,8 +134,6 @@ class SeasonalSurface:
             _recycling(world, geometry, land_temperature, self.coarse_ocean, lagged_rain),
         )
         result = climate_moisture.compute_seasonal_moisture(self.wind.seasons, self.wind_geometry, surface)
-        if observer is not None:
-            observer(self, result)
         history = climate.ClimateMoistureHistory(
             world.elapsed_years,
             geometry.restrict(result.fine_rain_kg_m2_s) * climate_moisture.SECONDS_PER_YEAR,
@@ -147,6 +146,12 @@ class SeasonalSurface:
             vapor = np.repeat(vapor, 4)
         conversion = 1000.0 / (_AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
         humidity = (geometry.mass_map @ vapor) * conversion / geometry.target_area_fractions
+        if observer is not None:
+            # The interface rain is shared with the caller. Guard against accidental writes
+            # after deriving the history and humidity from the remaining solve arrays.
+            interface_rain = result.precipitation_mm.view()
+            interface_rain.flags.writeable = False
+            observer(self, replace(result, precipitation_mm=interface_rain))
         return humidity.reshape(geometry.target_shape), result.precipitation_mm, history
 
 

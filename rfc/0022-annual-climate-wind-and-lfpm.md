@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-12-02 for Phase 5 coverage; revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -632,6 +632,27 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-12-02 — Phase 5 coverage
+
+The original tests referred to four seasons and a latitude–longitude transport
+grid. [PR #1128](https://github.com/adubey/mantle-bloom/pull/1128) follows the
+shipped two-solstice HEALPix path. Shared-face polar and wraparound transport
+replaces polar-row and longitude stencils. The SciPy test now exercises the
+analytic recycling balance through the supported maximum of 0.35. The retired
+humidity clamps leave the solver's nonnegativity and ledger regressions as the
+water-budget checks.
+
+The proposed unit checks for terrain-driven rainfall, density convergence, and
+coastal current contrast are covered in the
+[G2 ridge and density report](../analysis/issue1088/README.md#g2-result-for-the-selected-mvp)
+and [G3b regional report](../analysis/issue1093/g3b-heldout-report.md). The original
+windward peak-displacement-by-`L_s` check was omitted from the shipped path.
+The [G1 report](../analysis/issue1085/README.md) retains the informational
+synthetic monsoon reversal. These coverage changes retain the recorded gate
+outcomes. The [Phase 5 snapshot](../analysis/issue1108/README.md#earth-scale-comparison)
+records the Earth reference comparison, including short residence time and
+ocean-heavy rainfall on the compatibility fixture.
 
 ### 2026-12-01 — Phase 3 climate coupling
 

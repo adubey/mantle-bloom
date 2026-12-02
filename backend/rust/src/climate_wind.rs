@@ -382,6 +382,16 @@ mod tests {
     }
 
     #[test]
+    fn mirrored_pressure_gradients_mirror_the_meridional_wind() {
+        let wind = |z, py| solve_pixel_balance(0.0, py, z, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0);
+        let (u_north, v_north, _, _) = wind(0.05, -0.001);
+        let (u_south, v_south, _, _) = wind(-0.05, 0.001);
+        assert!(u_north > 0.0 && v_north > 0.0);
+        assert!((u_north - u_south).abs() < 1e-12);
+        assert!((v_north + v_south).abs() < 1e-12);
+    }
+
+    #[test]
     fn orographic_blocking_reduces_upslope_and_preserves_downslope() {
         let (u_flat, v_flat, _, _) =
             solve_pixel_balance(0.0, -0.002, 0.5, 0.001367, 1.0, 0.0, 2.0, 0.0, 0.0, 0.0);
