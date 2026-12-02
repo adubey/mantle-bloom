@@ -6,7 +6,11 @@ advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
 kernel, and `lfpm_reference.py` supplies the small-grid SciPy fallback.
 `lfpm_remap.py` conserves effective rainfall through the nested grid and
 latitude–longitude interface transfers. `coupled_climate.py` projects the surface and
-current-advected SST to HEALPix and supplies cached rainfall for vegetation recycling. See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
+current-advected SST to HEALPix and supplies cached rainfall for H2 vegetation recycling.
+`climate.compute_climate` uses the hydrology ocean mask on both grids. Offline callers can
+observe the native solve with `on_moisture_solved`. Generation, stepping and rendering use the
+annual climate fields. Persistence discards saved atmospheric CFD state on load.
+See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
 and [the Phase 2 checks](../analysis/issue1111/README.md).
 
 ## Stack
@@ -522,9 +526,9 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   "Controls" window, unlike every other generation-time property here), read fresh by
   `climate.py`/`hydrology.py`/`bathymetry.py`/`render_image.py` on every call rather than
   cached, and forced to an immediate `climate_cache` recompute when changed (see
-  api-reference.md) so a render/stats call right after doesn't wait for the next step. These,
-  together with `axial_tilt_deg` above, are the only deliberate exceptions to climate
-  otherwise being fully stateless.
+  api-reference.md) so a render/stats call reflects the change immediately. The climate
+  cache also stores [H2 rainfall history](simulation-model/climate.md#moisture-recycling)
+  for the next step's vegetation recycling.
 - `events: list[(float, str)]` -- the event log for the UI's console (elapsed_years,
   message), capped at `MAX_EVENT_LOG_LENGTH = 200` entries. Appended to via `World.log_event`.
 - `stats_history: list[dict]` -- one `stats.compute_stats(self)` snapshot per real advance

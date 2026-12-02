@@ -26,8 +26,10 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from rfc0022_g3_worlds import (  # noqa: E402
-    KNOWN_TUNING_SEEDS, WorldExperiment, _base_params, _boundary_currents, _distance_to_mask, world_module,
+    KNOWN_TUNING_SEEDS, WorldExperiment, _base_params, world_module,
 )
+
+from rfc0022_climate_metrics import boundary_currents, distance_to_mask  # noqa: E402
 
 
 def _onshore_wind(exp, wind_u, wind_v):
@@ -50,10 +52,11 @@ def _case(world, density, params, pool):
         exp.set_lagged_recycling(exp.run(solstices, pool, capture=True)[2])
     _, maps, _, winds, (_, departure, current_v) = exp.run(solstices, pool, capture=True)
     _, _, _, (wind_u, wind_v) = exp._currents_and_sst(winds)
-    land_distance = _distance_to_mask(exp.xyz, ~exp.ocean)
+    land_distance = distance_to_mask(exp.xyz, ~exp.ocean)
     fields = {"rain_mm_yr": maps[0], "onshore_wind_m_s": _onshore_wind(exp, wind_u, wind_v),
               "sst_departure_c": departure, "zonal_wind_m_s": wind_u}
-    per_field = {name: _boundary_currents(exp, field, departure, current_v, land_distance)
+    grid = exp.region_grid()
+    per_field = {name: boundary_currents(grid, field, departure, current_v, land_distance)
                  for name, field in fields.items()}
     bands = []
     for i, match in enumerate(per_field["rain_mm_yr"]):

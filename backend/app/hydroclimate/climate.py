@@ -19,6 +19,7 @@ from . import _climate_rust, biomes, hydrology
 
 if TYPE_CHECKING:
     from ..world import World
+    from .coupled_climate import MoistureObserver
 
 # ---------------------------------------------------------------------------------------
 # Grid
@@ -726,11 +727,14 @@ def compute_climate(
     width: int = GRID_WIDTH,
     node_cloud: tuple[np.ndarray, list[plates.Plate]] | None = None,
     skip_moisture: bool = False,
+    *,
+    on_moisture_solved: MoistureObserver | None = None,
 ) -> ClimateFields:
     """Resolve annual fields from the current plate surface.
 
     Reuse the caller's node cloud when supplied. Offline diagnostics can skip
-    moisture while inspecting seasonal winds, currents and temperature.
+    moisture while inspecting seasonal winds, currents and temperature. An optional
+    observer can inspect the solved HEALPix fields and should treat them as read-only.
     """
     from .coupled_climate import SeasonalSurface
 
@@ -763,7 +767,7 @@ def compute_climate(
         moisture_history = None
     else:
         humidity, precipitation_mm, moisture_history = seasonal.solve_moisture(
-            world, world_xyz, is_ocean, ocean_temperature_c, cooling,
+            world, world_xyz, is_ocean, ocean_temperature_c, cooling, observer=on_moisture_solved,
         )
 
     air_temperature_c = compute_air_temperature_diagnostic(land_temperature_c, ocean_temperature_c, is_ocean)

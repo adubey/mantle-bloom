@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-12-02 for Phase 5 coverage; revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -558,17 +558,37 @@ same-host density-4 timing and the test procedure.
 
 ### Phase 5: Unit Tests, Diagnostics, and Documentation
 
-1. **Rust tests (`cargo test --locked` in `backend/rust/`):**
-   - Test W1/W2 wind symmetry, equatorial continuity, drag convergence, Froude blocking, exact spherical LFPM conservation (`< 1e-12`), nonnegativity, zero polar leakage, antimeridian periodicity, S2a conservative prolongation, and S3 fallback.
-2. **`backend/unit_tests/test_lfpm.py` *(new)*:**
-   - Synthetic flat-ocean island & mountain ridge tests verifying: exact global conservation (`rel_residual < 1e-12`), strict non-negativity ($W_v \ge 0, W_c \ge 0$), zero source $\implies$ zero rain, windward peak shift by $L_s$, deep leeward rain shadow, high-plateau aridification, longitudinal wraparound across the antimeridian, zero polar flux leakage, Picard active-set saturation cutoff ($E=0$ when $W_v \ge W_{\text{sat}}$), bounded recycling stability ($\epsilon < 1$), and Rust-vs-Python oracle parity.
-3. **`backend/unit_tests/test_climate.py`:**
-   - Update tests for the new `compute_wind` / `compute_insolation_seasonal` / `compute_surface_pressure_target` / `apply_orographic_blocking` / 4-season blend / ocean-current-first LFPM `compute_climate` contracts: verify zero equatorial discontinuity, $z_0$ overland slowdown, Froude blocking at high barriers, seasonal wind response (with monsoon reversal reported as an informational diagnostic), ocean-current coastal contrast, density-1 vs density-4 area-weighted convergence, and removal of unbudgeted clamps.
-4. **`backend/unit_tests/test_persistence.py`:**
-   - Add regression test verifying that an old pickled/v5 save containing a non-None `atmosphere_cfd_state` and legacy `climate_cache.humidity` loads cleanly, clears retired CFD state, and runs `compute_climate` + `step_world` without errors.
-5. **Diagnostics & Docs:**
-   - Extend `bin/debug/measure_climate_fields.py` to report LFPM global ledger residual, residence time $\tau_p$, ocean evaporation/precipitation shares, and G3b regional pattern metrics.
-   - Update `docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, and `docs/architecture.md` in the Phase 3–5 implementation PRs using the `documentation` skill.
+1. **Rust kernels.** Run `cargo test --locked` in `backend/rust/` for the
+   [seasonal wind balance](../backend/rust/src/climate_wind.rs),
+   [HEALPix face wind projection](../backend/rust/src/healpix_face_wind.rs), and
+   [LFPM](../backend/rust/src/lfpm.rs). The tests cover the equator, drag and
+   blocking, face orientation, dry forcing, and closed, nonnegative transport
+   with S1 and S3.
+2. **Python wind and moisture.** The [HEALPix wind tests](../backend/unit_tests/test_climate_wind.py)
+   cover wind belts, two-solstice symmetry, overland drag and blocking.
+   The [LFPM tests](../backend/unit_tests/test_lfpm.py) and
+   [SciPy reference tests](../backend/unit_tests/test_lfpm_reference.py) cover
+   wraparound and polar shared faces, nonnegative columns, zero-source rainfall,
+   saturation cutoff, S1/S3 parity and water closure below `1e-12` for S1
+   and `1e-8` for S3. The [seasonal moisture tests](../backend/unit_tests/test_climate_moisture.py)
+   verify inverse-condensation prolongation conserves the rainfall of each nside
+   64 parent across its four nside 128 children to round-off and verify the
+   area-weighted interface remap ledger. The [G2 report](../analysis/issue1088/README.md#g2-result-for-the-selected-mvp)
+   records synthetic terrain responses and density convergence.
+3. **Climate coupling.** The [climate tests](../backend/unit_tests/test_climate.py)
+   cover current-advected SST, the shared connected-ocean mask, ice-age cooling,
+   rain transfer to latitude–longitude, and the H2 cold start and same-time refresh.
+4. **Save compatibility.** The [legacy pickle test](../backend/unit_tests/test_persistence.py)
+   loads legacy cached humidity with a CFD payload, clears the retired state, renders,
+   and steps. [Phase 4 evidence](../analysis/issue1109/README.md) covers four historical
+   saves and includes v5 payloads with saved CFD state.
+5. **Diagnostics and docs.** [`measure_climate_fields.py`](../docs/debugging/scripts-water-ice.md#measure_climate_fieldspy)
+   reports the LFPM ledgers, residence time, ocean flux shares, area-weighted
+   ocean, land and global rainfall, and the G3b regional pattern metrics.
+   See the [diagnostic smoke check](../analysis/issue1108/README.md).
+   The [climate](../docs/simulation-model/climate.md),
+   [hydrology](../docs/simulation-model/hydrology.md) and
+   [architecture](../docs/architecture.md) docs describe the shipped pipeline.
 
 ### Post-MVP Extension Roadmap (Non-Blocking)
 
@@ -600,6 +620,7 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
   - [x] High-latitude landmasses ($|\phi| \ge 60^\circ$) stay dry (equal-world cohort mean of per-world polar-land means $20\text{--}250\text{ mm/yr}$ at each density; per-world values reported as diagnostics; targeting $20\text{--}80\text{ mm/yr}$ baseline snowfall), with global rainfall spanning $< 100\text{ mm/yr}$ deserts to $2500\text{--}6000+\text{ mm/yr}$ ITCZ/orographic peaks.
   - [x] Atmospheric water ledger closes to $< 10^{-10}$ ($< 10^{-8}$ under S3) relative residual; density-4 total `compute_climate` runtime remains strictly $< 0.29765\text{ s}$. *(Ledger max 2.58e−14. Runtime accepted on the reference-host pass of the previous candidate, 280.97 ms, plus same-host paired timing showing γ_sst adds no cost.)*
 - [x] **G4 accepted for the MVP** (failed as preregistered 2026-12-01, [#1098](https://github.com/adubey/mantle-bloom/issues/1098); owner MVP acceptance in the [revision note](#2026-12-01--owner-mvp-acceptance-of-g4)): Coupled 50 Myr replays on two fresh seeds at both `0.5 Myr` and `2.0 Myr` step sizes confirm timestep consistency and plausible erosion, lake levels, RFC 0015 glacier accumulation, RFC 0016 land-water balance (under H1 or documented H2), and Köppen biome diversity; old `.mbworld` and v5 `.npz` saves load and step cleanly.
+- [x] **Phase 5 coverage, diagnostics, and documentation** ([#1108](https://github.com/adubey/mantle-bloom/issues/1108)). The [Phase 5 evidence](#phase-5-unit-tests-diagnostics-and-documentation) links the HEALPix tests, legacy-save checks and diagnostic guide.
 - [ ] All pre-push checks (`cargo test --locked`, `./bin/affected_test.sh --base origin/main`, `ruff check`, `./bin/quality_check.sh`, frontend lint/build/tests) and documentation updates (`docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, `docs/architecture.md`) pass across implementation PRs.
 
 ## Falsification criteria
@@ -611,6 +632,27 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-12-02 — Phase 5 coverage
+
+The original tests referred to four seasons and a latitude–longitude transport
+grid. [PR #1128](https://github.com/adubey/mantle-bloom/pull/1128) follows the
+shipped two-solstice HEALPix path. Shared-face polar and wraparound transport
+replaces polar-row and longitude stencils. The SciPy test now exercises the
+analytic recycling balance through the supported maximum of 0.35. The retired
+humidity clamps leave the solver's nonnegativity and ledger regressions as the
+water-budget checks.
+
+The proposed unit checks for terrain-driven rainfall, density convergence, and
+coastal current contrast are covered in the
+[G2 ridge and density report](../analysis/issue1088/README.md#g2-result-for-the-selected-mvp)
+and [G3b regional report](../analysis/issue1093/g3b-heldout-report.md). The original
+windward peak-displacement-by-`L_s` check was omitted from the shipped path.
+The [G1 report](../analysis/issue1085/README.md) retains the informational
+synthetic monsoon reversal. These coverage changes retain the recorded gate
+outcomes. The [Phase 5 snapshot](../analysis/issue1108/README.md#earth-scale-comparison)
+records the Earth reference comparison, including short residence time and
+ocean-heavy rainfall on the compatibility fixture.
 
 ### 2026-12-01 — Phase 3 climate coupling
 

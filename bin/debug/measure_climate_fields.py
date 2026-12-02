@@ -9,7 +9,10 @@ records, area-weighted by cos(latitude):
 - mean humidity over land and ocean, in g/kg. A `main` backend's unitless index is converted by
   the factor its constants were (`climate.HUMIDITY_INDEX_G_KG`, 12.3), so the two arms compare
   directly; the raw index is kept as `humidity_index` too;
-- mean precipitation over land and ocean (mm/yr) and land's share of all precipitation (%);
+- mean precipitation over land, ocean and the globe (mm/yr) and land's share of all
+  precipitation (%);
+- on RFC 0022 backends, the LFPM water ledgers and per-season atmospheric residence time
+  and ocean flux shares, plus the G3b regional means, contrasts and striping metrics;
 - the same temperature, humidity and precipitation in 15-degree latitude bands, both
   hemispheres folded together (`bands`), with each band's land area share and the area-weighted
   p10, p50 and p90 of humidity and precipitation over its land and ocean (#741);
@@ -41,6 +44,7 @@ share a generator with the swells.
 from __future__ import annotations
 
 import argparse
+from inspect import signature
 
 import numpy as np
 from replay_lib import load_replay, parse_replay_args, run_replay
@@ -64,6 +68,47 @@ def _weighted_quantiles(values: np.ndarray, weights: np.ndarray) -> list[float] 
     order = np.argsort(values)
     cumulative = np.cumsum(weights[order])
     return [round(float(q), 3) for q in np.interp(np.array(BAND_QUANTILES) * cumulative[-1], cumulative, values[order])]
+
+
+def _lfpm_diagnostics(world, fields, surface, result):
+    from app.hydroclimate import climate
+    from app.hydroclimate.climate_moisture import SECONDS_PER_YEAR
+    from rfc0022_climate_metrics import ClimateRegionGrid, region_metrics, season_water_budget
+
+    geometry = surface.geometry
+    ocean = fields.is_ocean
+    grid = ClimateRegionGrid(
+        fields.lat_deg, fields.world_xyz, surface.wind_geometry.target_east, ocean,
+        geometry.target_area_fractions, geometry.mass_map, geometry.fine,
+    )
+    heating = climate.compute_heating_index(fields.lat_deg, world.axial_tilt_deg, world.solar_multiplier)
+    baseline = climate.compute_ocean_temperature_baseline(heating, *ocean.shape) - climate.ice_age_cooling_c(world)
+    return {
+        "atmospheric_residual": fields.moisture_history.atmospheric_residual,
+        "interface_residual": result.interface_residual,
+        "max_parent_transfer_residual": result.max_parent_transfer_residual,
+        "seasons": [
+            season_water_budget(wind.declination_rad, season, surface.coarse_ocean)
+            for wind, season in zip(surface.wind.seasons, result.seasons, strict=True)
+        ],
+        "g3b_regions": region_metrics(
+            grid, fields.precipitation_mm, result.fine_rain_kg_m2_s * SECONDS_PER_YEAR,
+            fields.ocean_temperature_c - baseline, fields.current_v,
+        ),
+    }
+
+
+def _compute_snapshot(climate, world):
+    """Capture native LFPM diagnostics from the same solve as the interface fields."""
+    shape = climate.grid_dimensions(world.climate_density)
+    # Historical backends still support the original snapshot format.
+    if "on_moisture_solved" not in signature(climate.compute_climate).parameters:
+        return climate.compute_climate(world, *shape), None
+    solved = []
+    fields = climate.compute_climate(
+        world, *shape, on_moisture_solved=lambda surface, result: solved.append((surface, result)),
+    )
+    return fields, _lfpm_diagnostics(world, fields, *solved[0])
 
 
 def _add_arguments(ap: argparse.ArgumentParser) -> None:
@@ -101,7 +146,7 @@ def main() -> None:
         return fields.humidity * LEGACY_HUMIDITY_INDEX_G_KG, fields.humidity
 
     def climate_snapshot() -> dict:
-        fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+        fields, lfpm = _compute_snapshot(climate, world)
         weight = np.repeat(np.cos(np.radians(fields.lat_deg))[:, None], len(fields.lon_deg), axis=1)
         ocean = fields.is_ocean
         land = ~ocean
@@ -113,10 +158,13 @@ def main() -> None:
             "air_temp_ocean_c": _weighted_mean(fields.air_temperature_c[ocean], weight[ocean]),
             "humidity_land_g_kg": _weighted_mean(humidity[land], weight[land]),
             "humidity_ocean_g_kg": _weighted_mean(humidity[ocean], weight[ocean]),
+            "precip_global_mm": _weighted_mean(precip, weight),
             "precip_land_mm": _weighted_mean(precip[land], weight[land]),
             "precip_ocean_mm": _weighted_mean(precip[ocean], weight[ocean]),
             "land_precip_share_pct": round(100.0 * land_precip / max(float((precip * weight).sum()), 1e-9), 2),
         }
+        if lfpm is not None:
+            out["lfpm"] = lfpm
         if hasattr(climate, "_land_moisture_source"):
             _, _, lake_depth_m, channel_depth_m, is_sea = climate._sample_elevation_and_crust(world, fields.world_xyz)
             no_vegetation = np.zeros_like(lake_depth_m)
