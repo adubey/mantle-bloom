@@ -127,3 +127,43 @@ the archived G4 candidate metrics after each of three 0.5 Myr steps. Expect zero
 or below `1e-6` relative difference in rain, lake and glacier measures without
 changing the glacier or lake models. Retain the atmosphere and interface limits
 of `1e-10` (S1) and `1e-12`.
+
+## Final three-step parity
+
+After the arithmetic fix, production matched the archived G4 candidate at all six
+checkpoints. The assessed precipitation means, liquid lake volume, lake ice volume,
+lake count and glacier volume had zero relative difference on both starts. The
+requested `1e-6` tolerance is unchanged.
+
+| Seed | Steps of 0.5 Myr | Largest rain, lake or glacier relative difference | Peak atmosphere residual | Peak interface residual |
+| --- | ---: | ---: | ---: | ---: |
+| 1789257378 | 3 | 0 | `2.24e-14` | `1.31e-16` |
+| 2095303944 | 3 | 0 | `1.56e-14` | `1.12e-16` |
+
+The [compact run record](stepped-parity.json) gives the per-step results and the
+input and commit hashes. The `skip_moisture` path retains the seasonal winds,
+currents and temperatures while omitting SST projection, recycling and LFPM.
+A regression test compares the two call paths on the same surface.
+
+## Compatibility fixture recovery
+
+Recovered the exact `mantle-bloom-seed443034896-67400000y.bloom` from the
+losslessly recompressed copy recorded in the #808 legacy hash table. The original
+used ZIP_STORED for every member, with the manifest timestamp retained as B2
+`src_last_modified_millis` and the default ZIP timestamps on the array members.
+Rebuilding that encoding matched both the recorded SHA-1 and the G4 SHA-256
+`519767a9e661f06b22188c3494d3c32aca22250b9137161f4a65b3b16be0ba69`.
+
+The recovered save loaded and advanced to 67.9 and 68.4 Myr. Global rainfall was
+finite and positive on both steps, the maximum atmosphere residual was
+`4.65e-15`, and the interface residual was zero. Both exact v5 fixtures have now
+completed the load-and-step check.
+
+The original 6.2 Myr v1 pickle and 132.6 Myr envelope pickle remain unavailable.
+The latter's converted v5 copy in B2 records the expected original hash as
+metadata. Its payload is the converted save. A query across retained B2
+versions found neither original pickle.
+
+Final local verification passed 177 focused Python tests, 35 Rust tests, Ruff,
+dead-code and duplicate-code checks, and the RFC citation check. The broader
+93-file affected test set runs in PR CI.
