@@ -411,6 +411,7 @@ def test_old_hydroclimate_pickle_module_paths_resolve_to_moved_classes():
 
     unpickler = legacy_conversion.legacy_unpickler(b"")
     assert unpickler.find_class("app.climate", "ClimateFields") is ClimateFields
+    assert unpickler.find_class("app.atmosphere_cfd", "AtmosphereCFDState") is atmosphere_cfd.AtmosphereCFDState
 
 
 def test_loading_a_version_1_bare_world_pickle_still_works():
