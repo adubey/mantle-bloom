@@ -5,8 +5,8 @@ HEALPix moisture solve. `lfpm_transport.py` assembles shared curved-face upwind
 advection and positive dual diffusion. `lfpm.py` calls the Rust vapor and cloud
 kernel, and `lfpm_reference.py` supplies the small-grid SciPy fallback.
 `lfpm_remap.py` conserves effective rainfall through the nested grid and
-latitude–longitude interface transfers. Phase 3 connects the seasonal solver to
-`compute_climate`. See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
+latitude–longitude interface transfers. `coupled_climate.py` projects the surface and
+current-advected SST to HEALPix and supplies cached rainfall for vegetation recycling. See [RFC 0022](../rfc/0022-annual-climate-wind-and-lfpm.md#phase-2-production-healpix-lfpm-moisture-solve)
 and [the Phase 2 checks](../analysis/issue1111/README.md).
 
 ## Stack
@@ -30,8 +30,7 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   `hydroclimate/_climate_rust.py` for zonal humidity, coastal smoothing, offset sampling,
   moisture divergence and periodic field smoothing, plus the RFC 0022 Phase 1 HEALPix
   seasonal wind engine in `backend/rust/src/climate_wind.rs` and
-  `backend/app/hydroclimate/climate_wind.py` (not yet wired into `compute_climate` until
-  Phase 3) and the standalone HEALPix wind diagnostic in `healpix_wind_probe.rs`, and via
+  `backend/app/hydroclimate/climate_wind.py` (called by `compute_climate`) and the standalone HEALPix wind diagnostic in `healpix_wind_probe.rs`, and via
   `_render_rust.py` for
   `combined`, `biome`, `elevation`, and `globe`
   rendering on a dedicated bounded `rayon` pool, and via `flow_arrows.py` for
@@ -550,7 +549,7 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
 - `climate_cache`/`hydrology_cache` -- this step's climate/flow-routing snapshot, populated
   by `erosion.py` (which needs a fresh one every step regardless) and reused by
   `/worlds/{world_id}/stats`, a climate map render, and river/lake rendering so they don't each trigger
-  their own recomputation the same turn (see simulation-model/climate.md#climate and
+  their own recomputation the same turn (see simulation-model/climate.md#climate-climatepy and
   simulation-model/hydrology.md#hydrology). Up to one step stale by design, not a bug.
 - `atmosphere_cfd_state` -- the always-on atmospheric wind solver state
   (`atmosphere_cfd.AtmosphereCFDState`), populated once by `generate_world` and never `None`
@@ -713,9 +712,9 @@ initial_rock_ages.py Starting rock ages, varying with ridge and craton distance 
 hydroclimate/        climate, hydrology, and surface-process package: atmospheric and
                      diagnostic climate, flow routing/lakes, erosion, geology, eustasy,
                      bathymetry, surface cover, volcanism, and their shared numerics
-hydroclimate/climate.py           temperature/wind/currents/humidity/precipitation, computed fresh on
-                     their own fixed equirectangular grid -- every render, and now every
-                     step too, to drive erosion.py (see simulation-model/climate.md#climate)
+hydroclimate/climate.py           annual temperature, wind, currents, humidity and precipitation
+                     on a latitude–longitude interface with seasonal HEALPix wind and moisture
+                     solves (see simulation-model/climate.md#climate-climatepy)
 hydroclimate/sea_ice.py           annual floating sea-ice state from the climate grid (RFC 0015 D6)
                      for map renders and the point inspector, with no stored mass
 hydroclimate/erosion.py           every-step rain/river/weathering/glacier erosion + downstream sediment

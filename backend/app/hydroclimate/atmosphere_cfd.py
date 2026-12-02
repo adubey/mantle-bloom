@@ -114,8 +114,9 @@ def _target_wind(grid: healpix_grid.HealpixGrid) -> tuple[np.ndarray, np.ndarray
 
 def init_atmosphere_cfd(world: "World", terrain: climate.ClimateFields) -> AtmosphereCFDState:
     """Bootstraps this world's permanent `World.atmosphere_cfd_state` from `terrain` (a
-    `climate.compute_climate` diagnostic snapshot, on the equirectangular render/erosion
-    grid) resampled onto a fresh HEALPix grid -- the HEALPix analogue of v1's own
+    `climate.compute_climate` diagnostic snapshot, whose seasonal annual-mean wind vector
+    seeds the CFD state, on the equirectangular render/erosion grid) resampled onto a fresh
+    HEALPix grid -- the HEALPix analogue of v1's own
     `init_atmosphere_cfd`, which bootstraps from the same diagnostic pipeline."""
     grid = healpix_grid.build(healpix_grid.nside_for_density(world.fluid_density))
     lat_rows = terrain.lat_deg

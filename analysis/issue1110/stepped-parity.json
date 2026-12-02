@@ -1,0 +1,116 @@
+{
+  "step_years": 500000,
+  "relative_tolerance": 1e-06,
+  "seeds": {
+    "1789257378": {
+      "save_sha256": "928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b",
+      "production_commit": "c47879005db617e4138b24b8e1911a0eb6503a1f",
+      "archived_candidate_commit": "b77422076125bc321c426d7921304e50a8e06676",
+      "steps": [
+        {
+          "elapsed_years": 500000.0,
+          "relative_error": {
+            "precip_global_mm": 0.0,
+            "precip_land_mm": 0.0,
+            "precip_ocean_mm": 0.0,
+            "precip_polar_land_mm": 0.0,
+            "lake_km3": 0.0,
+            "lake_ice_km3": 0.0,
+            "lake_count": 0.0,
+            "glacier_km3": 0.0
+          },
+          "max_ledger": 1.8322945327523203e-14,
+          "interface_residual": 1.2766794030470358e-16,
+          "lagged_recycling": false
+        },
+        {
+          "elapsed_years": 1000000.0,
+          "relative_error": {
+            "precip_global_mm": 0.0,
+            "precip_land_mm": 0.0,
+            "precip_ocean_mm": 0.0,
+            "precip_polar_land_mm": 0.0,
+            "lake_km3": 0.0,
+            "lake_ice_km3": 0.0,
+            "lake_count": 0.0,
+            "glacier_km3": 0.0
+          },
+          "max_ledger": 2.242107476975657e-14,
+          "interface_residual": 0.0,
+          "lagged_recycling": true
+        },
+        {
+          "elapsed_years": 1500000.0,
+          "relative_error": {
+            "precip_global_mm": 0.0,
+            "precip_land_mm": 0.0,
+            "precip_ocean_mm": 0.0,
+            "precip_polar_land_mm": 0.0,
+            "lake_km3": 0.0,
+            "lake_ice_km3": 0.0,
+            "lake_count": 0.0,
+            "glacier_km3": 0.0
+          },
+          "max_ledger": 5.850037137562847e-15,
+          "interface_residual": 1.3092674602693758e-16,
+          "lagged_recycling": true
+        }
+      ]
+    },
+    "2095303944": {
+      "save_sha256": "4d7dd42dc78dd1cf9ce58976ae9b96d1e47b4e02a657e784535b3b3eee9b775b",
+      "production_commit": "c47879005db617e4138b24b8e1911a0eb6503a1f",
+      "archived_candidate_commit": "b77422076125bc321c426d7921304e50a8e06676",
+      "steps": [
+        {
+          "elapsed_years": 500000.0,
+          "relative_error": {
+            "precip_global_mm": 0.0,
+            "precip_land_mm": 0.0,
+            "precip_ocean_mm": 0.0,
+            "precip_polar_land_mm": 0.0,
+            "lake_km3": 0.0,
+            "lake_ice_km3": 0.0,
+            "lake_count": 0.0,
+            "glacier_km3": 0.0
+          },
+          "max_ledger": 1.555237634881761e-14,
+          "interface_residual": 0.0,
+          "lagged_recycling": false
+        },
+        {
+          "elapsed_years": 1000000.0,
+          "relative_error": {
+            "precip_global_mm": 0.0,
+            "precip_land_mm": 0.0,
+            "precip_ocean_mm": 0.0,
+            "precip_polar_land_mm": 0.0,
+            "lake_km3": 0.0,
+            "lake_ice_km3": 0.0,
+            "lake_count": 0.0,
+            "glacier_km3": 0.0
+          },
+          "max_ledger": 9.782398018048332e-15,
+          "interface_residual": 1.1151320282928768e-16,
+          "lagged_recycling": true
+        },
+        {
+          "elapsed_years": 1500000.0,
+          "relative_error": {
+            "precip_global_mm": 0.0,
+            "precip_land_mm": 0.0,
+            "precip_ocean_mm": 0.0,
+            "precip_polar_land_mm": 0.0,
+            "lake_km3": 0.0,
+            "lake_ice_km3": 0.0,
+            "lake_count": 0.0,
+            "glacier_km3": 0.0
+          },
+          "max_ledger": 1.4240606950661552e-14,
+          "interface_residual": 1.1161285116010946e-16,
+          "lagged_recycling": true
+        }
+      ]
+    }
+  }
+}

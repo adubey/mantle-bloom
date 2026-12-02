@@ -1,0 +1,144 @@
+"""Surface adapters for the RFC 0022 seasonal climate pipeline."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import TYPE_CHECKING
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+from .. import plates
+from . import biomes, climate, climate_moisture, climate_wind
+
+if TYPE_CHECKING:
+    from ..world import World
+
+_TROPICAL_FORESTS = {"Af", "Am"}
+_MOIST_FORESTS = {"Cfa", "Cfb", "Cfc", "Cwa", "Cwb", "Dfa", "Dfb", "Dfc", "Dwa", "Dwb", "Dwc"}
+_GRASSLANDS = {"Aw", "As", "BSh", "BSk", "Csa", "Csb", "Csc"}
+_RECYCLING_BY_KOPPEN = np.array([
+    0.30 if code in _TROPICAL_FORESTS else 0.18 if code in _MOIST_FORESTS
+    else 0.07 if code in _GRASSLANDS else 0.0
+    for code in biomes.KOPPEN_CODES
+])
+_AIR_DENSITY_KG_M3 = 1.2
+
+
+@lru_cache(maxsize=8)
+def _surface_overlap(wind_nside: int, target_shape: tuple[int, int]):
+    geometry = climate_moisture.build_moisture_geometry(wind_nside, target_shape)
+    overlap = geometry.mass_map.T.tocsr()
+    # Preserve the G4 accumulation order for the wet-coverage decision at 50%.
+    return overlap, overlap @ np.ones(overlap.shape[1])
+
+
+def _sample_wind_surface(world, grid, node_cloud):
+    points, plate_list = node_cloud
+    if not plate_list:
+        empty = np.zeros(grid.npix)
+        return empty, empty
+    # G4 samples the actual plate nodes at wind-pixel centers. Resampling the
+    # interface elevation would move ridges and sample narrow waterways twice.
+    tree = plates.cached_node_position_tree(world, points)
+    _, index = tree.query(grid.world_xyz, workers=plates.query_workers(grid.npix))
+    terrain = plates.collect_all_elevation(plate_list)[index]
+    lake = plates.collect_all_lake_depth(plate_list)[index]
+    channel = plates.collect_all_channel_depth(plate_list)[index]
+    water = np.clip(
+        lake / climate.LAKE_EVAPORATION_REFERENCE_DEPTH_M
+        + channel / climate.RIVER_EVAPORATION_REFERENCE_DEPTH_M,
+        0.0, 1.0,
+    )
+    return terrain, water
+
+
+def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
+    """Project wet temperatures by overlap; nearest-fill uncovered pixels only under ocean parents."""
+    if not is_ocean.any():
+        return np.zeros(geometry.coarse.npix)
+    overlap, _ = _surface_overlap(geometry.fine.nside, geometry.target_shape)
+    projected = overlap @ np.where(is_ocean, sst, 0.0).ravel()
+    empty = wet_overlap == 0
+    np.divide(projected, wet_overlap, out=projected, where=~empty)
+    fine_parent_ocean = coarse_ocean if geometry.coarse is geometry.fine else np.repeat(coarse_ocean, 4)
+    fill = empty & fine_parent_ocean
+    if fill.any():
+        _, nearest = cKDTree(world_xyz[is_ocean]).query(geometry.fine.world_xyz[fill])
+        projected[fill] = sst[is_ocean][nearest]
+    return geometry.restrict(projected)
+
+
+def _previous_rain(world: World, shape: tuple[int, ...]) -> np.ndarray | None:
+    cached = world.climate_cache
+    history = cached.moisture_history if cached is not None else None
+    if history is None:
+        return None
+    # A controls refresh at the same elapsed time must reuse the earlier input
+    # that made the cached rain. A tectonics step advances time before climate.
+    source = history.lagged_rain_mm if history.elapsed_years == world.elapsed_years else history.rain_mm
+    return source if source is not None and source.shape == shape else None
+
+
+def _recycling(world, geometry, land_temperature, is_ocean, lagged_rain):
+    if lagged_rain is None:
+        return np.zeros_like(land_temperature)
+    classes = biomes.classify_koppen(
+        land_temperature, lagged_rain, np.degrees(geometry.coarse.lat_rad),
+        axial_tilt_deg=world.axial_tilt_deg,
+    )
+    return np.where(is_ocean, 0.0, _RECYCLING_BY_KOPPEN[classes])
+
+
+class SeasonalSurface:
+    """Sample the wind grid and supply currents' SST to the moisture solve."""
+
+    def __init__(self, world, target_ocean, node_cloud):
+        density = target_ocean.shape[1] / climate.GRID_WIDTH
+        self.wind_geometry = climate_wind.wind_geometry_for_density(density, target_shape=target_ocean.shape)
+        self.geometry = climate_moisture.build_moisture_geometry(self.wind_geometry.wind_nside, target_ocean.shape)
+        overlap, cover = _surface_overlap(self.wind_geometry.wind_nside, target_ocean.shape)
+        self.wet_overlap = overlap @ target_ocean.ravel().astype(float)
+        fine_ocean = self.wet_overlap / cover >= 0.5
+        self.terrain, water = _sample_wind_surface(world, self.geometry.fine, node_cloud)
+        self.coarse_ocean = self.geometry.restrict(fine_ocean.astype(float)) >= 0.5
+        self.land_water_fraction = self.geometry.restrict(np.where(fine_ocean, 0.0, water))
+        self.wind = climate_wind.compute_seasonal_winds(
+            self.terrain, ~fine_ocean, world.axial_tilt_deg, geometry=self.wind_geometry,
+            solar_multiplier=world.solar_multiplier,
+        )
+
+    def solve_moisture(self, world, world_xyz, target_ocean, sst, cooling):
+        geometry = self.geometry
+        # Heating depends only on latitude. Evaluate once per HEALPix ring, then
+        # expand in the same pixel order; this is bit-identical to evaluating all
+        # 49,152 moisture cells individually.
+        ring_insol = climate.compute_heating_index(
+            np.degrees(geometry.ring_latitudes), world.axial_tilt_deg, world.solar_multiplier,
+        )
+        insol = ring_insol[geometry.ring_groups]
+        land_temperature = (
+            climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insol
+            - climate.LAPSE_RATE_C_PER_KM * geometry.restrict(self.terrain).clip(min=0) / 1000 - cooling
+        )
+        lagged_rain = _previous_rain(world, land_temperature.shape)
+        surface = climate_moisture.MoistureSurface(
+            self.terrain, self.coarse_ocean,
+            project_sst(geometry, world_xyz, target_ocean, sst, self.wet_overlap, self.coarse_ocean),
+            land_temperature, self.land_water_fraction,
+            _recycling(world, geometry, land_temperature, self.coarse_ocean, lagged_rain),
+        )
+        result = climate_moisture.compute_seasonal_moisture(self.wind.seasons, self.wind_geometry, surface)
+        history = climate.ClimateMoistureHistory(
+            world.elapsed_years,
+            geometry.restrict(result.fine_rain_kg_m2_s) * climate_moisture.SECONDS_PER_YEAR,
+            lagged_rain,
+            max(s.water.relative_ledger_residual for s in result.seasons),
+            result.interface_residual,
+        )
+        vapor = np.mean([s.water.vapor_kg_m2 for s in result.seasons], axis=0)
+        if geometry.coarse is not geometry.fine:
+            vapor = np.repeat(vapor, 4)
+        conversion = 1000.0 / (_AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
+        humidity = (geometry.mass_map @ vapor) * conversion / geometry.target_area_fractions
+        return humidity.reshape(geometry.target_shape), result.precipitation_mm, history

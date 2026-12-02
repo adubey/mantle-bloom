@@ -69,10 +69,11 @@ silently depends on grid resolution) -- which is why `RAIN_EROSION_COEFFICIENT` 
 by order-of-magnitude reasoning against the then-current direct convergent uplift rate
 (`CONVERGENT_MOUNTAIN_RATE_M_PER_MYR`, 800 m/Myr, since retired for Hc-driven uplift) and checked against real slope/precipitation distributions from an actual run,
 rather than reused from a value tuned against a different scale.
-`WEATHERING_COEFFICIENT` needed no such rescaling, since wind speed is a physical 10 m speed
-in m/s (the [surface-wind contract](climate.md#surface-wind-contract)) unaffected by the slope
-re-derivation; it is 3.6 m per (m/s) per Myr, recalibrated when the wind moved to m/s so land
-weathering volume held ([#526](https://github.com/adubey/mantle-bloom/issues/526)). River
+`WEATHERING_COEFFICIENT` is 3.6 m per (m/s) per Myr. Phase 3 now supplies a seasonal-mean
+wind vector and LFPM specific humidity, replacing the former scalar wind and sweep humidity;
+the old coefficient therefore no longer guarantees the former weathering volume. Issue
+[#1125](https://github.com/adubey/mantle-bloom/issues/1125) tracks measurement and any
+recalibration. River
 erosion depends on physical catchment discharge (see [Hydrology](hydrology.md#hydrology-rivers-and-lakes-hydrologypy)), converted to a
 fixed reference-cell scale before the stream-power law. `RIVER_EROSION_COEFFICIENT` was
 originally derived by order of magnitude and checked against channel-depth growth; issue

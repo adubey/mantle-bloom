@@ -1,17 +1,48 @@
 import numpy as np
 import pytest
 from app import plates
-from app.hydroclimate import biomes, climate, sea_ice
+from app.hydroclimate import biomes, climate, coupled_climate, sea_ice
 
 
 from app.world import World, generate_world, step_world
-from scipy.special import ndtr
 
 from .quad_fixtures import globe_plate
 
 
-def _world(seed=1, num_plates=12, continental_fraction=0.7, land_fraction=0.29, steps=0, years=5_000_000):
-    world = generate_world(seed, num_plates=num_plates, continental_fraction=continental_fraction, land_fraction=land_fraction, cratons_first=False)
+def test_project_sst_fills_only_uncovered_ocean_parent_pixels(monkeypatch):
+    fine_xyz = np.arange(24.0).reshape(8, 3)
+    geometry = type("Geometry", (), {
+        "fine": type("Grid", (), {"nside": 1, "npix": 8, "world_xyz": fine_xyz})(),
+        "coarse": type("Grid", (), {"npix": 2})(),
+        "target_shape": (1, 2),
+        "restrict": lambda self, field: field.reshape(-1, 4).mean(axis=1),
+    })()
+    monkeypatch.setattr(coupled_climate, "_surface_overlap", lambda *args: (np.zeros((8, 2)), np.ones(8)))
+    queried = []
+
+    class Tree:
+        def __init__(self, points):
+            self.count = len(points)
+
+        def query(self, points):
+            queried.append(len(points))
+            return np.zeros(len(points)), np.zeros(len(points), dtype=int)
+
+    monkeypatch.setattr(coupled_climate, "cKDTree", Tree)
+    result = coupled_climate.project_sst(
+        geometry, np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]),
+        np.array([True, True]), np.array([10.0, 20.0]), np.zeros(8), np.array([True, False]),
+    )
+
+    np.testing.assert_array_equal(result, [10.0, 0.0])
+    assert queried == [4]
+
+
+def _world(seed=1, num_plates=12, continental_fraction=0.7, land_fraction=0.29, steps=0, years=5_000_000, climate_density=1.0):
+    world = generate_world(
+        seed, num_plates=num_plates, continental_fraction=continental_fraction,
+        land_fraction=land_fraction, cratons_first=False, climate_density=climate_density,
+    )
     for _ in range(steps):
         step_world(world, years)
     return world
@@ -515,22 +546,12 @@ def test_climates_of_one_world_state_agree():
     np.testing.assert_array_equal(first.humidity_g_kg, second.humidity_g_kg)
 
 
-def test_climates_a_step_apart_differ_much_less_than_independent_draws():
-    # #575: redrawing the noise each step made a forcing that fast ice followed. On one surface,
-    # a 0.25 Myr step should move the noise far less than two unrelated draws differ.
+def test_seasonal_rain_is_steady_on_an_unchanged_surface():
     world = _world(seed=2, num_plates=8, steps=0)
-
-    def precipitation_at(years):
-        world.elapsed_years = years
-        return climate.compute_climate(world).precipitation_mm
-
-    start = 5_000_000.0
-    opening = precipitation_at(start)
-    stepped = np.sqrt(np.mean((precipitation_at(start + 250_000.0) - opening) ** 2))
-    independent = np.sqrt(np.mean((precipitation_at(start + 2.0 * climate.CLIMATE_NOISE_DRIFT_PERIOD_YEARS) - opening) ** 2))
-    assert independent > 0.0
-    # Tight enough to catch a redraw of the mixing texture alone, or a drift period of a few Myr.
-    assert stepped < 0.03 * independent
+    fields = climate.compute_climate(world)
+    world.elapsed_years += 2 * climate.CLIMATE_NOISE_DRIFT_PERIOD_YEARS
+    advanced = climate.compute_climate(world)
+    np.testing.assert_array_equal(fields.precipitation_mm, advanced.precipitation_mm)
 
 
 def test_coherent_noise_is_broadband_zero_mean_and_normalized():
@@ -658,68 +679,55 @@ def test_generate_world_stores_climate_density_and_uses_the_default_when_omitted
     assert doubled.climate_density == 2.0
 
 
-def test_compute_climate_sources_wind_air_temp_from_cfd_everything_else_diagnostic():
-    # Once the atmosphere CFD state exists, compute_climate reads wind and air temperature
-    # straight off it (resampled to whatever resolution was asked for). Ocean currents, ocean
-    # temperature, humidity, and precipitation are all the diagnostic sweep every step, fed by
-    # that CFD-sourced wind -- there is no ocean CFD state any more (see climate.py's module
-    # docstring).
+def test_compute_climate_uses_seasonal_wind_and_keeps_the_cfd_air_temperature():
     world = _world(seed=7, num_plates=8, steps=1)
-    world.wind_model = "cfd"  # exercise the CFD-sourced path explicitly (default is "diagnostic")
-    assert not hasattr(world, "ocean_cfd_state") or world.ocean_cfd_state is None
     height, width = climate.grid_dimensions(world.climate_density)
+    diagnostic = climate.compute_climate(world, height, width)
+    world.wind_model = "cfd"
     fields = climate.compute_climate(world, height, width)
 
-    atmosphere_state = world.atmosphere_cfd_state
-    expected_air_temp = atmosphere_state.resample_scalar_to_equirect(atmosphere_state.temperature_c, height, width)
-    assert np.array_equal(fields.air_temperature_c, expected_air_temp)
-    assert not hasattr(atmosphere_state, "humidity")
+    state = world.atmosphere_cfd_state
+    expected_air = state.resample_scalar_to_equirect(state.temperature_c, height, width)
+    np.testing.assert_array_equal(fields.air_temperature_c, expected_air)
+    np.testing.assert_array_equal(fields.wind_u, diagnostic.wind_u)
+    np.testing.assert_array_equal(fields.wind_v, diagnostic.wind_v)
+    np.testing.assert_array_equal(fields.precipitation_mm, diagnostic.precipitation_mm)
 
-    # Currents / ocean temp / precip come from the diagnostic formulas -- match a direct call.
-    expected_currents = climate.compute_ocean_currents(
+    expected_u, expected_v = climate.compute_ocean_currents(
         fields.wind_u, fields.wind_v, fields.is_ocean, fields.lat_deg, fields.world_xyz,
-        ndtr(climate._drifting_white_noise(world.seed, climate.MIXING_NOISE_SALT, world.elapsed_years, (height, width))),
+        np.full((height, width), 0.5),
     )
-    assert np.allclose(fields.current_u, expected_currents[0]) and np.allclose(fields.current_v, expected_currents[1])
-    # A real world one step past generation gets real rain over land somewhere.
-    assert np.all(np.isfinite(fields.precipitation_mm))
+    np.testing.assert_array_equal(fields.current_u, expected_u)
+    np.testing.assert_array_equal(fields.current_v, expected_v)
     assert fields.precipitation_mm[~fields.is_ocean].max() > 50.0
+    assert fields.moisture_history.atmospheric_residual < 1e-10
+    assert fields.moisture_history.interface_residual < 1e-12
 
 
-def test_wind_model_diagnostic_bypasses_the_cfd_state():
-    # World.wind_model == "diagnostic" makes compute_climate rebuild wind/air-temperature from
-    # its own closed-form formulas every call, ignoring the (still-present) CFD state -- the
-    # ABL wind model. compute_wind's output and compute_air_temperature_diagnostic should be
-    # what lands in the fields, not the CFD state's resampled u/v/temperature_c.
-    world = _world(seed=7, num_plates=8, steps=1)
-    height, width = climate.grid_dimensions(world.climate_density)
+def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
+    from app import persistence
 
-    world.wind_model = "diagnostic"
-    fields = climate.compute_climate(world, height, width)
+    world = _world(seed=2, climate_density=0.5)
+    shape = climate.grid_dimensions(world.climate_density)
+    opening = climate.compute_climate(world, *shape)
+    assert np.any(opening.is_ocean) and np.any(~opening.is_ocean)
+    world.climate_cache = opening
+    opening_history = opening.moisture_history
+    assert opening_history.lagged_rain_mm is None
 
-    lat_deg, _, world_xyz = climate._build_grid(height, width)
-    elevation_m, is_ocean, _, _, _ = climate._sample_elevation_and_crust(world, world_xyz)
-    insol = climate.compute_heating_index(lat_deg, world.axial_tilt_deg, world.solar_multiplier)
-    land_t = climate.compute_land_temperature(insol, elevation_m)
-    ocean_b = climate.compute_ocean_temperature_baseline(insol, height, width)
-    surface_t = np.where(is_ocean, ocean_b, land_t)
-    expected_u, expected_v, _ = climate.compute_wind(lat_deg, elevation_m, surface_t)
-    assert np.array_equal(fields.wind_u, expected_u)
-    assert np.array_equal(fields.wind_v, expected_v)
+    world.elapsed_years += 500_000
+    stepped = climate.compute_climate(world, *shape)
+    np.testing.assert_array_equal(stepped.moisture_history.lagged_rain_mm, opening_history.rain_mm)
+    world.climate_cache = stepped
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    same_time = climate.compute_climate(loaded, *shape)
+    np.testing.assert_array_equal(same_time.moisture_history.lagged_rain_mm, opening_history.rain_mm)
+    np.testing.assert_array_equal(same_time.precipitation_mm, stepped.precipitation_mm)
 
-    cfd_air_temp = world.atmosphere_cfd_state.resample_scalar_to_equirect(
-        world.atmosphere_cfd_state.temperature_c, height, width
-    )
-    assert not np.array_equal(fields.air_temperature_c, cfd_air_temp)
-    # Air temp is compute_air_temperature_diagnostic fed the fields' own land/ocean
-    # temperatures (the current-advected ocean temp, matching compute_climate's call).
-    assert np.array_equal(
-        fields.air_temperature_c,
-        climate.compute_air_temperature_diagnostic(
-            fields.land_temperature_c, fields.ocean_temperature_c, fields.is_ocean
-        ),
-    )
-    assert np.all(np.isfinite(fields.precipitation_mm))
+    loaded.climate_cache.moisture_history = None
+    without_lag = climate.compute_climate(loaded, *shape)
+    land = ~same_time.is_ocean
+    assert np.any(np.abs(same_time.precipitation_mm[land] - without_lag.precipitation_mm[land]) > 1e-12)
 
 
 def test_step_world_skips_the_cfd_solve_under_the_diagnostic_wind_model():
@@ -731,15 +739,18 @@ def test_step_world_skips_the_cfd_solve_under_the_diagnostic_wind_model():
     assert world.atmosphere_cfd_state.elapsed_seconds == elapsed_before
 
 
-def test_compute_climate_skip_moisture_zeros_humidity_and_precipitation():
-    # world._advance_fluid_dynamics passes skip_moisture=True -- the CFD forcing it builds
-    # only consumes is_ocean/elevation/temperature baselines, so it shouldn't pay for the
-    # humidity/precipitation sweep.
-    world = _world(seed=7, num_plates=8, steps=1)
-    height, width = climate.grid_dimensions(world.climate_density)
-    fields = climate.compute_climate(world, height, width, skip_moisture=True)
-    assert np.all(fields.humidity_g_kg == 0.0)
-    assert np.all(fields.precipitation_mm == 0.0)
+def test_compute_climate_skip_moisture_keeps_wind_currents_and_temperature():
+    world = World(seed=2, plates=[globe_plate("oceanic", elevation=-500.0)], climate_density=0.5)
+    shape = climate.grid_dimensions(world.climate_density)
+    full = climate.compute_climate(world, *shape)
+    forcing = climate.compute_climate(world, *shape, skip_moisture=True)
+    assert np.any(full.precipitation_mm > 0.0)
+    assert np.all(forcing.humidity_g_kg == 0.0)
+    assert np.all(forcing.precipitation_mm == 0.0)
+    assert forcing.moisture_history is None
+    for name in ("wind_u", "wind_v", "current_u", "current_v",
+                 "ocean_temperature_c", "land_temperature_c", "air_temperature_c"):
+        np.testing.assert_array_equal(getattr(forcing, name), getattr(full, name))
 
 
 def test_compute_climate_falls_back_to_diagnostics_when_cfd_state_is_none():

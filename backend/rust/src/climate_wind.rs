@@ -15,7 +15,6 @@ const NEWTON_DRAG_ITERS: usize = 7;
 const BLOCKING_FROUDE_SCALE: f64 = 0.01;
 const MIN_RELIEF_M: f64 = 50.0;
 const MAX_BLOCKING_FACTOR: f64 = 0.85;
-const BASE_PRESSURE_PA: f64 = 101300.0;
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,28 +35,6 @@ impl TryFrom<u8> for WindModel {
             _ => Err("unknown WindModel code"),
         }
     }
-}
-
-fn gaussian(x: f64, center: f64, width: f64) -> f64 {
-    (-0.5 * ((x - center) / width).powi(2)).exp()
-}
-
-fn gaussian_pair(x: f64, center: f64, width: f64) -> f64 {
-    gaussian(x, center, width) + gaussian(x, -center, width)
-}
-
-pub fn zonal_pressure_pa(
-    z: f64,
-    declination_rad: f64,
-    thermal_anomaly_k: f64,
-    thermal_pa_per_k: f64,
-) -> f64 {
-    BASE_PRESSURE_PA
-        - 468.75 * gaussian(z, (0.25 * declination_rad).sin(), 0.24)
-        + 975.0 * gaussian_pair(z, 30.0_f64.to_radians().sin(), 0.18)
-        - 656.25 * gaussian_pair(z, 60.0_f64.to_radians().sin(), 0.12)
-        + 187.5 * gaussian_pair(z, 88.0_f64.to_radians().sin(), 0.04)
-        - thermal_pa_per_k * thermal_anomaly_k
 }
 
 struct StencilGeometry<'a> {
@@ -157,8 +134,7 @@ pub fn solve_pixel_balance(
 
 #[allow(clippy::too_many_arguments)]
 fn solve_season_core(
-    declination_rad: f64,
-    thermal_anomaly: &[f64],
+    pressure: &[f64],
     z: &[f64],
     cd: &[f64],
     rot_c: &[f64],
@@ -168,15 +144,10 @@ fn solve_season_core(
     relief_x: &[f64],
     relief_y: &[f64],
     geom: &StencilGeometry<'_>,
-    thermal_pa_per_k: f64,
 ) -> (Vec<f64>, Vec<f64>, Vec<f64>, f64) {
     let n = geom.n;
-    let pressure: Vec<f64> = (0..n)
-        .into_par_iter()
-        .map(|i| zonal_pressure_pa(z[i], declination_rad, thermal_anomaly[i], thermal_pa_per_k))
-        .collect();
     let (px, py) = least_squares_gradient(
-        &pressure,
+        pressure,
         geom.width,
         geom.nb,
         geom.valid,
@@ -218,11 +189,10 @@ fn solve_season_core(
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-pub fn compute_seasonal_winds_rs<'py>(
+pub fn solve_seasonal_winds_rs<'py>(
     py: Python<'py>,
     model: u8,
-    declinations: PyReadonlyArray1<'py, f64>,
-    thermal_anomalies: PyReadonlyArray2<'py, f64>,
+    pressure: PyReadonlyArray2<'py, f64>,
     z: PyReadonlyArray1<'py, f64>,
     cd: PyReadonlyArray1<'py, f64>,
     rot_c: PyReadonlyArray1<'py, f64>,
@@ -235,7 +205,6 @@ pub fn compute_seasonal_winds_rs<'py>(
     dx: PyReadonlyArray2<'py, f32>,
     dy: PyReadonlyArray2<'py, f32>,
     inv: PyReadonlyArray3<'py, f32>,
-    thermal_pa_per_k: f64,
 ) -> PyResult<(
     Bound<'py, PyArray2<f64>>,
     Bound<'py, PyArray2<f64>>,
@@ -249,12 +218,12 @@ pub fn compute_seasonal_winds_rs<'py>(
         ));
     }
 
-    let k = declinations.len();
+    let k = pressure.shape()[0];
     let n = z.len();
     let ns = neighbours.shape();
     if k == 0
         || n == 0
-        || thermal_anomalies.shape() != [k, n]
+        || pressure.shape() != [k, n]
         || [
             cd.len(),
             rot_c.len(),
@@ -271,16 +240,14 @@ pub fn compute_seasonal_winds_rs<'py>(
         || dx.shape() != ns
         || dy.shape() != ns
         || inv.shape() != [n, 2, 2]
-        || !thermal_pa_per_k.is_finite()
     {
         return Err(PyValueError::new_err("invalid seasonal wind input shapes"));
     }
 
-    let declinations = declinations.as_slice()?.to_vec();
-    if declinations.iter().any(|d| !d.is_finite()) {
-        return Err(PyValueError::new_err("declinations must be finite"));
+    let pressure = pressure.as_slice()?.to_vec();
+    if pressure.iter().any(|value| !value.is_finite()) {
+        return Err(PyValueError::new_err("seasonal pressure must be finite"));
     }
-    let thermal_anomalies = thermal_anomalies.as_slice()?.to_vec();
     let z = z.as_slice()?.to_vec();
     let cd = cd.as_slice()?.to_vec();
     let rot_c = rot_c.as_slice()?.to_vec();
@@ -322,14 +289,11 @@ pub fn compute_seasonal_winds_rs<'py>(
             geom.dy,
             geom.inv,
         );
-        declinations
-            .par_iter()
-            .enumerate()
-            .map(|(season_idx, &dec)| {
-                let thermal_slice = &thermal_anomalies[season_idx * n..(season_idx + 1) * n];
+        pressure
+            .par_chunks_exact(n)
+            .map(|pressure| {
                 solve_season_core(
-                    dec,
-                    thermal_slice,
+                    pressure,
                     &z,
                     &cd,
                     &rot_c,
@@ -339,7 +303,6 @@ pub fn compute_seasonal_winds_rs<'py>(
                     &relief_x,
                     &relief_y,
                     &geom,
-                    thermal_pa_per_k,
                 )
             })
             .collect()
