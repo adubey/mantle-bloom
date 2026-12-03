@@ -935,8 +935,8 @@ reservoirs. See [Moisture recycling](climate.md#moisture-recycling).
   shorter marches record none.
 - **March cost options** (#822; all but the default are experimental). `ice_sheet.MARCH_COST`
   (a `MarchCost`, chosen by name from `ice_sheet.MARCH_COST_PRESETS`) selects the march.
-  The production default, `trend-1k` (#842), is the march above with the trend settle test
-  and a 1 kyr longest substep. The `d2` preset uses fixed-250 yr intervals with the pair
+  The production default, `trend-1k` (#842), is the march above with the trend settle test,
+  a 1 kyr longest substep and a 2,000 km `dijkstra_limit_m` (#1100). The `d2` preset uses fixed-250 yr intervals with the pair
   equilibrium diagnostic and no trend or recurrence watch. Under D3 it still integrates the
   full interval march; it is not bit-identical to pre-D3 behavior. There is no environment
   variable or UI switch. The options compose:
@@ -954,6 +954,10 @@ reservoirs. See [Moisture recycling](climate.md#moisture-recycling).
     same result as the full search; since #147 every search runs that way and the
     flag selects nothing. `dijkstra_limit_m` caps the outside distance's
     reach, and falls back to the full search when the cap would cut off a body member.
+    The cap also bounds each body's domain, which the plastic solve sweeps, so it cuts
+    most of a substep's cost. It moves results: a body's extent search bisects over its
+    own domain's range of distances. Until #1100 the march never passed its options to
+    the ice solve, so no march applied the cap.
   - Two extra equilibrium diagnostics, run beside the pair test. `recurrence` detects
     when the depth field repeats the one p substeps back (p <= 64), which catches exact
     limit cycles that pair means never settle. `trend` compares 30-substep window-mean

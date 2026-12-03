@@ -3803,6 +3803,24 @@ def test_trend_1k_march_never_substeps_past_one_kyr(monkeypatch):
     assert entry["marched_years"] + entry["held_years"] == pytest.approx(200_000.0)
 
 
+@pytest.mark.usefixtures("march_glaciers")
+def test_march_hands_its_cost_options_to_every_ice_solve(monkeypatch):
+    # #1100: the march never passed its MarchCost to step_ice, so `dijkstra_limit_m` never
+    # bounded a march's distance search. Every substep's solve must now receive it.
+    seen = []
+    real = ice_sheet.step_ice
+
+    def step_ice(*args, **kwargs):
+        seen.append(kwargs.get("cost"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ice_sheet, "step_ice", step_ice)
+    cost = ice_sheet.MarchCost(trend=True, dijkstra_limit_m=750e3)
+    _, entry = _march_with(monkeypatch, cost, 10_000)
+    assert entry["substeps"] > 1
+    assert len(seen) == entry["substeps"] and all(c is cost for c in seen)
+
+
 def test_worst_substep_move_is_the_largest_relative_change():
     assert hydrology._worst_substep_move([100.0, 110.0, 55.0, 60.0]) == pytest.approx(0.5)
     assert hydrology._worst_substep_move([7.0]) == 0.0
