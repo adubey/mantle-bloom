@@ -184,6 +184,7 @@ in it. Use neutral run labels and no personal paths.
 - RFC NNNN (<status>), tracking #<T>; this issue: #<N>
 - PR #<P>, <draft: take its changes into your own branch, then close it | ready: pick up
   after it merges>, branch `<agent>/issue-<N>-<slug>` at `<short sha>`
+- Gate iterations: <k> of <N> (or n/a)
 - Reviews: <not requested | requested from X, Y on <date> | complete, link>
 - Checks: <pre-push-check result; what fails or was not run, and why>
 

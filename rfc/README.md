@@ -147,11 +147,16 @@ RFC proposals are reviewed with
 3. **Implemented:** implementation issues may be opened at acceptance when their scope is
    independent of diagnosis-gate results. If a gate determines the implementation approach
    or issue scope, wait for its result before opening those sub-issues. In either case,
-   implementation does not begin until required gates pass. Each implementation issue has
-   its own worktree and branch from `origin/main`; the RFC proposal worktree remains
-   separate (see [`start-issue`](../.agents/skills/start-issue/SKILL.md)). An RFC with
-   sub-issues may have multiple implementation PRs, one per issue. The status is updated
-   when the last one lands and the acceptance criteria are met, with
+   implementation does not begin until required gates pass. For new RFCs and future
+   revisions (not retroactively for RFCs accepted before #1141), **MVS
+   gates** are the required gates to begin MVS implementation behind clean seams, with tighter
+   **refinement targets** tracked as follow-up issues. Each gate carries an iteration budget
+   (default `3`); stepping down a fallback-ladder rung is pre-authorized only when written into
+   the accepted RFC, and only the project owner may otherwise change or relax a gate. Each
+   implementation issue has its own worktree and branch from `origin/main`; the RFC proposal
+   worktree remains separate (see [`start-issue`](../.agents/skills/start-issue/SKILL.md)). An
+   RFC with sub-issues may have multiple implementation PRs, one per issue. The status is
+   updated when the last one lands and the acceptance criteria are met, with
    [`complete-rfc`](../.agents/skills/complete-rfc/SKILL.md). From then on the code and
    `docs/` are the source of truth, and the RFC stays as the record of why.
 4. **Withdrawn:** the project stops pursuing it before it is implemented, because its

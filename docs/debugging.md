@@ -14,8 +14,10 @@ show. This page indexes the tools for that. The details are on the pages under
 | [`bin/debug` scripts](#bin-debug-scripts) | about 70 checked-in measurement, probe and replay scripts, indexed below |
 
 For map images of a saved world, use `GET /worlds/{world_id}/render?view=...`
-([api-reference.md](api-reference.md)) or `bin/debug/render_craton_map.py --load` for a plain
-plates-and-cratons map. Record the save or seed, elapsed time and view with the image.
+([api-reference.md](api-reference.md)), `bin/debug/render_craton_map.py --load` for a plain
+plates-and-cratons map, or `bin/debug/render_ab_maps.py` for side-by-side Control vs.
+Experiment maps and changed-pixel masks. Record the save or seed, elapsed time and view
+with the image.
 
 ## Running the scripts
 
@@ -196,6 +198,8 @@ Gate 2 load, mesh and capacity diagnostics.
 | [`aggregate_sweep.py`](debugging/scripts-infrastructure.md#aggregate_sweeppy) | sweep rows summarised per parameter and checkpoint |
 | [`profile_animation_60m.py`](debugging/scripts-infrastructure.md#profile_animation_60mpy) | per-frame timings of a 60 Myr animation |
 | [`profile_phases.py`](debugging/scripts-infrastructure.md#profile_phasespy) | wall-clock time per user-facing phase of world generation, first render and a step (#801) |
+| [`render_ab_maps.py`](debugging/scripts-infrastructure.md#render_ab_mapspy) | side-by-side Control vs. Experiment map sheets and changed-pixel masks (#1141) |
+| [`image_sheet_lib.py`](debugging/scripts-infrastructure.md#image_sheet_libpy) | library: labelled PIL contact-sheet layout shared by `render_ab_maps.py` and `river_style_sheet.py` |
 | [`seed_run_lib.py`](debugging/scripts-infrastructure.md#seed_run_libpy) | library: generate-and-step runs with `--backend` |
 | [`replay_lib.py`](debugging/scripts-infrastructure.md#replay_libpy) | library: save replays with `--backend` |
 | [`sweep_lib.py`](debugging/scripts-infrastructure.md#sweep_libpy) | library: sweep parameters, seeds and job runner |

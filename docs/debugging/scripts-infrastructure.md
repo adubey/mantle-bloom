@@ -155,9 +155,28 @@ backend/.venv/bin/python bin/debug/profile_phases.py --seed 0 --steps 3
 backend/.venv/bin/python bin/debug/profile_phases.py --load <save>.mbworld --scenarios render,step
 ```
 
+### `render_ab_maps.py`
+
+Side-by-side Control vs. Experiment maps plus a changed-pixel mask from two saved `.bloom`
+or `.mbworld` worlds (#1141). Loads one world at a time via `persistence.load_world_bytes` on
+the current backend tree (no in-process dual-backend stepping), validates `--view` against
+`render_image.VIEWS` (plus `plainCraton`), and arranges `[Control | Experiment | Changed
+pixels]` rows with `image_sheet_lib.compose_contact_sheet`.
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
+  --control control.bloom --experiment experiment.bloom --out ab_maps.png \
+  --view combined --view precipitation --view wind --width 1200
+```
+
 ## Shared libraries
 
 These modules have no command line of their own; scripts import them.
+
+### `image_sheet_lib.py`
+
+Shared PIL contact-sheet helpers (`compose_contact_sheet` and `contact_sheet`) used by
+`render_ab_maps.py` and `river_style_sheet.py` (#1141).
 
 ### `seed_run_lib.py`
 

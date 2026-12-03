@@ -147,8 +147,9 @@ Run from the repo root (or worktree root).
 - **Commits:** imperative subject that says what changed in model terms (e.g. "Transfer
   consumed lower-plate crust to the upper plate"), with the issue number when useful.
 - **PRs:** a `## Summary` that explains what changed and why, with replay numbers in a
-  table when the model moved, then `Closes #<N>`. Add a `## Review fixes` section when
-  addressing review comments.
+  [`replay-ab` Scorecard Table](.agents/skills/replay-ab/SKILL.md#scorecard-table) when the
+  model moved, then `Closes #<N>`. Add a `## Review fixes` section when addressing review
+  comments.
 - **Links in chats:** when mentioning a PR or another chat in a chat message, include a
   clickable link to it rather than plain text.
 

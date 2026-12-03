@@ -27,12 +27,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+from PIL import Image  # noqa: E402
 
 from app import persistence, render_image  # noqa: E402
-
-LABEL_HEIGHT_PX = 34
-GAP_PX = 10
+from image_sheet_lib import contact_sheet  # noqa: E402
 
 
 def parse_style(spec: str) -> tuple[str, render_image.RiverStyle]:
@@ -64,32 +62,6 @@ def render_variants(world, projection: str, view: str, width: int, styles) -> li
         render_image._draw_rivers = draw_rivers
     image, args, kwargs = captured["call"]
     return [draw_rivers(image.copy(), *args, **{**kwargs, "style": style}) for _, style in styles]
-
-
-def contact_sheet(variants, labels, crops, zoom: float) -> Image.Image:
-    font = ImageFont.load_default(size=24)
-    rows = []
-    for crop in crops:
-        tiles = []
-        for image in variants:
-            w, h = image.size
-            box = (round(crop[0] * w), round(crop[1] * h), round(crop[2] * w), round(crop[3] * h))
-            tile = image.crop(box)
-            tiles.append(tile.resize((round(tile.width * zoom), round(tile.height * zoom)), Image.LANCZOS))
-        rows.append(tiles)
-    tile_w = max(t.width for row in rows for t in row)
-    sheet_w = len(variants) * tile_w + (len(variants) + 1) * GAP_PX
-    sheet_h = LABEL_HEIGHT_PX + sum(row[0].height + GAP_PX for row in rows) + GAP_PX
-    sheet = Image.new("RGB", (sheet_w, sheet_h), (24, 24, 28))
-    draw = ImageDraw.Draw(sheet)
-    for col, label in enumerate(labels):
-        draw.text((GAP_PX + col * (tile_w + GAP_PX) + 4, 4), label, fill=(240, 240, 240), font=font)
-    y = LABEL_HEIGHT_PX
-    for row in rows:
-        for col, tile in enumerate(row):
-            sheet.paste(tile, (GAP_PX + col * (tile_w + GAP_PX), y))
-        y += row[0].height + GAP_PX
-    return sheet
 
 
 def main() -> None:

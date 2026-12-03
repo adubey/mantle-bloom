@@ -65,11 +65,13 @@ or a changed hypothesis. Its `## Exploration summary` is the complete account.
 - When exploring an abandoned or failed RFC or issue, verify its current GitHub state and
   inspect the stated reason, relevant acceptance criteria, gate definition, PR discussion,
   and available evidence. Treat failure as evidence about the tested design and conditions;
-  distinguish that from evidence that the whole problem is infeasible. Check whether the
-  result could instead reflect an invalid assumption, input or setup mismatch, measurement
-  problem or incomplete evidence. If evidence suggests an agreed gate or acceptance criterion
-  needs to change, present the evidence and ask the project owner; do not change it yourself.
-  Do not rerun an
+  distinguish that from evidence that the whole problem is infeasible. Follow
+  [`start-rfc`'s 5-way Gate Failure Triage](../start-rfc/SKILL.md#gate-failure-triage) to
+  check **(a) eval validity**, **(b) diagnostic code bugs**, **(c) well-defined mechanistic
+  hypotheses**, **(d) underlying RFC problems**, and **(e) underlying simulation problems
+  outside the RFC** (using `bin/debug/render_ab_maps.py` and targeted diagnostic peer reviews
+  where needed). If evidence suggests an agreed gate or acceptance criterion needs to change,
+  present the evidence and ask the project owner; do not change it yourself. Do not rerun an
   expensive failed gate until existing evidence and a meaningful change to the run are
   understood. The exploration goal is to find plausible, interesting hypotheses about the
   failure and possible mechanisms, not to test a candidate implementation.
@@ -132,7 +134,10 @@ or a changed hypothesis. Its `## Exploration summary` is the complete account.
   applicable. Keep raw saves and large outputs outside Git. Do not delete saved `.mbworld`
   files without the project owner's direction; never remove another task's files. Follow
   the local-only evidence handoff procedure in
-  [`AGENTS.md`](../../../AGENTS.md#workflow).
+  [`AGENTS.md`](../../../AGENTS.md#workflow). Present probe comparisons using the
+  [`replay-ab` Scorecard Table](../replay-ab/SKILL.md#scorecard-table) and use
+  [Visual Diagnostics](../replay-ab/SKILL.md#visual-diagnostics) when spatial behavior
+  matters.
 
 ## 3. Present outcomes and ask what to create
 
