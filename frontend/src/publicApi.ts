@@ -1,6 +1,7 @@
 import { API_BASE, type WorldId } from "./api";
 import { asJson } from "./apiResponse";
 import { publicWorldBase } from "./worldRoutes";
+import type { MapOverlayLayer } from "./mapOverlays";
 
 // The logged-out viewer's routes (backend app/main.py's /public/worlds/*,
 // app/public_view.py, #373, #563). Each addresses one world the owner marked
@@ -93,6 +94,13 @@ export function fetchPublicState(worldId: WorldId, after?: string, signal?: Abor
 export function renderPublicWorld(worldId: WorldId, view: PublicView, width: number, height: number): Promise<PublicWorld & { image_base64: string }> {
   const params = new URLSearchParams({ view, width: String(width), height: String(height) });
   return fetch(`${publicWorldBase(API_BASE, worldId)}/render?${params}`).then(asJson<PublicWorld & { image_base64: string }>);
+}
+
+// One overlay layer (#1132) of the world's shared presentation, a transparent PNG the viewer
+// composites over the shared map; the server renders each once per revision.
+export function renderPublicOverlay(worldId: WorldId, layer: MapOverlayLayer, width: number, height: number): Promise<PublicWorld & { image_base64: string }> {
+  const params = new URLSearchParams({ layer, width: String(width), height: String(height) });
+  return fetch(`${publicWorldBase(API_BASE, worldId)}/overlay?${params}`).then(asJson<PublicWorld & { image_base64: string }>);
 }
 
 export function publicPreviewUrl(worldId: WorldId, revision: string, view: PublicView, rotation: string): string {

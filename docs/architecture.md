@@ -172,7 +172,16 @@ long-press-and-drag interaction that previews a cheap wireframe graticule client
 simulation-model/rendering-and-inspectors.md#rotating-the-view); that gesture itself was later extracted into
 `rotationDrag.ts`'s `useRotationDrag` hook so `PlateInspector.tsx` could reuse it for a
 completely different kind of content (translucent plate ellipses, click-to-select,
-Tab/Shift+Tab). The event console is the one other exception: it just displays whatever
+Tab/Shift+Tab). On the Elevation, Biome and Elevation & Biome views the sidebar's Overlays
+group (`OverlayControls.tsx`, state rules in `mapOverlays.ts`) adds climate and
+plate-boundary overlays (#1132): at most one scalar shading (temperature, moisture,
+precipitation) plus any of wind, ocean currents and plate boundaries. Each active overlay is
+its own `GET /worlds/{world_id}/render?view=<overlay>Layer` transparent PNG
+(`map_overlays.py`), fetched by `useMapOverlayImages.ts` for the committed projection and
+rotation, kept while it stays on, refetched after each step, and composited over the base frame by
+`MapCanvas.tsx`; the legend adds an entry per active overlay. The selection persists in the
+`mantle-bloom-view` cookie, where a saved standalone climate view (from before #1132) opens as
+that overlay over Elevation & Biome. Recordings show no overlays. The event console is the one other exception: it just displays whatever
 `events` the last `generate`/`step` response carried, which is already the full current log
 -- see api-reference.md).
 
@@ -288,17 +297,19 @@ takes a large body needs its own entry in `body_limit.limit_for`.
 ### The public viewer (`backend/app/public_view.py`)
 
 Logged-out visitors land on `/view` (#373), which shows public worlds in the Eckert IV
-projection, in the biome or elevation view only, and can step them by a fixed 100 kyr. A
+projection, in the biome or elevation view only, and can step them by a fixed 100 kyr.
+Viewers can toggle the same climate and plate-boundary overlays as the full app over that
+map (#1132), each fetched from `/public/worlds/{world_id}/overlay` and composited in the browser. A
 world whose run loop is on lists even when private, with a live marker, so anyone can
 watch a planet that is currently stepping (#597); it drops back out when the run stops. It
-reaches the world only through `/public/worlds/{world_id}/world`, `/public/worlds/{world_id}/render` and `/public/worlds/{world_id}/step` (see
+reaches the world only through `/public/worlds/{world_id}/world`, `/public/worlds/{world_id}/render`, `/public/worlds/{world_id}/overlay` and `/public/worlds/{world_id}/step` (see
 api-reference.md). Those routes accept no projection, rotation, step size or other setting,
 so creating, saving, loading, animating and reconfiguring a world all stay behind the
 `/worlds/*` guard above.
 
 Below the map, free and logged-out visitors get a "Features of the full version" expando
-(#560, `FullVersionPreview.tsx`), open by default: screenshots of views the public routes
-don't serve (temperature, ocean currents, the lithosphere cross-section). They are static
+(#560, `FullVersionPreview.tsx`), open by default: screenshots of the full version's other
+views (temperature, ocean currents, the lithosphere cross-section). They are static
 files in `frontend/public/preview/`, served by the frontend fallback, so the preview adds no
 public route and costs no render. Replace a screenshot by overwriting its `.webp` there.
 
@@ -319,7 +330,11 @@ app's World list re-polls the same way, without touching the selection.
 Concurrent guest steps against the same revision run the simulation once, and the others get
 its result for free. `/public/worlds/{world_id}/render` caches each (view, size) per
 revision in that world's own `RenderCache`, so the first viewer after a change renders it
-and the rest are served without the session lock. Any route that changes the world must
+and the rest are served without the session lock. `/public/worlds/{world_id}/overlay` caches
+each (overlay layer, size) per revision in the same `RenderCache`, in a separate store capped
+at one entry per layer: overlays never evict the map image, and since the viewer composites
+the layers itself, no combination of them is ever rendered or cached. Overlays start off,
+so they add nothing to the first paint (#658). Any route that changes the world must
 call `main._world_changed(session)` (or `_set_world(session, ...)`) before it releases the
 session lock, or viewers keep seeing, and the cache keeps serving, the old world.
 
@@ -795,6 +810,9 @@ render_image.py      renders /worlds/{world_id}/render's requested view/resoluti
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated
                      bounded `rayon` pool outside the session lock (#1039)
+map_overlays.py      the transparent overlay layers (temperature, humidity, precipitation,
+                     wind, ocean currents, plate boundaries) composited over the
+                     Elevation/Biome/Combined maps in the app and /view (#1132)
 flow_arrows.py       traces the wind and ocean-current views' super arrows: a few long
                      streamlines along the prevailing flow (see simulation-model/climate.md#climate-climatepy)
 persistence.py       whole-World save/load to a single versioned envelope: v5 is a zip of

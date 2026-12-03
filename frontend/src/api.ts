@@ -1,6 +1,7 @@
 import { asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
 import { requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
+import type { MapOverlayLayer } from "./mapOverlays";
 
 export type { WorldId } from "./worldRoutes";
 
@@ -80,16 +81,14 @@ export type Projection = "behrmann" | "eckert4" | "globe";
 // arrows or raw per-plate node dots are drawn), rather than the frontend deciding how to
 // draw raw coordinate data it fetched. `crossSection` is served by its own
 // /worlds/{world_id}/cross-section endpoint and remains omitted from /worlds/{world_id}/render.
+// Temperature, humidity, precipitation, wind and ocean currents are overlays on the
+// Elevation/Biome/Combined maps since #1132 (see mapOverlays.ts), not views of their own; the
+// server still renders them standalone for the API, but the app no longer asks for them.
 export type MapView =
   | "crossSection"
   | "elevation"
   | "platesDetail"
   | "speckle"
-  | "temperature"
-  | "wind"
-  | "oceanCurrents"
-  | "humidity"
-  | "precipitation"
   | "biome"
   | "combined"
   | "resources"
@@ -107,9 +106,10 @@ export type MapView =
   | "craton"
   | "plumes";
 
-// Transparent RGBA layers /worlds/{world_id}/render also serves (backend render_image.LAYER_VIEWS) -- not
-// maps of their own: the client-drawn "Plates & Faults" view composites them under its vectors.
-export type OverlayLayer = "cratonLayer" | "waterLayer";
+// Transparent RGBA layers /worlds/{world_id}/render also serves -- not maps of their own: the
+// client-drawn "Plates & Faults" view composites render_image.LAYER_VIEWS under its vectors,
+// and the base maps composite the map_overlays.OVERLAY_LAYERS over themselves (#1132).
+export type OverlayLayer = "cratonLayer" | "waterLayer" | MapOverlayLayer;
 
 export interface WorldEvent {
   elapsed_years: number;

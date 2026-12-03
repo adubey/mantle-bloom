@@ -59,6 +59,7 @@ function abortablePending(signal?: AbortSignal | null): Promise<Response> {
 
 interface FetchMockOptions {
   worlds: () => PublicWorldListing[];
+  onOverlay?: (layer: string) => void;
   ownedWorlds?: () => WorldRecord[];
   states?: Record<string, Partial<PublicState>>;
   onStep?: (worldId: string) => Response | Promise<Response>;
@@ -71,9 +72,9 @@ interface FetchMockOptions {
 function handlePublicWorldFetch(
   url: URL,
   init: RequestInit | undefined,
-  { worlds, states = {}, onStep }: Pick<FetchMockOptions, "worlds" | "states" | "onStep">,
+  { worlds, states = {}, onStep, onOverlay }: Pick<FetchMockOptions, "worlds" | "states" | "onStep" | "onOverlay">,
 ): Promise<Response> | Response | null {
-  const match = /^\/public\/worlds\/([^/]+)\/(world|render|step)$/.exec(url.pathname);
+  const match = /^\/public\/worlds\/([^/]+)\/(world|render|overlay|step)$/.exec(url.pathname);
   if (!match) return null;
   const worldId = decodeURIComponent(match[1]);
   const endpoint = match[2];
@@ -83,7 +84,8 @@ function handlePublicWorldFetch(
     if (!listing) return jsonResponse({ detail: "Not found" }, 404);
     return jsonResponse(makeState(listing, states[worldId]));
   }
-  if (endpoint === "render") {
+  if (endpoint === "overlay") onOverlay?.(url.searchParams.get("layer") ?? "");
+  if (endpoint === "render" || endpoint === "overlay") {
     return jsonResponse({
       revision: listing?.revision ?? "rev-1",
       seed: listing?.seed ?? 42,
@@ -95,7 +97,7 @@ function handlePublicWorldFetch(
   return null;
 }
 
-function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep, onSaveWorld, admin = false, billingAvailable = false, user = null }: FetchMockOptions): { worldsCalls: () => number } {
+function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep, onOverlay, onSaveWorld, admin = false, billingAvailable = false, user = null }: FetchMockOptions): { worldsCalls: () => number } {
   let publicWorldsCalls = 0;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -116,7 +118,7 @@ function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep,
       return jsonResponse({ worlds: worlds() });
     }
 
-    const publicResp = handlePublicWorldFetch(url, init, { worlds, states, onStep });
+    const publicResp = handlePublicWorldFetch(url, init, { worlds, states, onStep, onOverlay });
     if (publicResp) return publicResp;
 
     throw new Error(`Unexpected fetch: ${url.pathname}${url.search}`);
@@ -261,6 +263,38 @@ describe("Viewer (/view)", () => {
     await waitFor(() => assert.equal(advanceBtn.disabled, true));
     assert.notEqual(advanceBtn.style.background, "#22863a");
     assert.ok(screen.getByText(/You've used all 3 of this browser's advances\./));
+  });
+
+  it("toggles climate and plate-boundary overlays over the shared map (#1132)", async () => {
+    const w1 = makeListing({ world_id: "w1", name: "Kepler-186 f" });
+    const requested: string[] = [];
+    installFetchMock({ worlds: () => [w1], onOverlay: (layer) => requested.push(layer) });
+
+    render(<Viewer />);
+
+    await screen.findByText("Kepler-186 f");
+    // Overlays start off: the first paint is the cached map alone.
+    assert.equal(requested.length, 0);
+    assert.equal(screen.queryByLabelText("Overlay legend"), null);
+
+    fireEvent.click(screen.getByLabelText("Temperature"));
+    fireEvent.click(screen.getByLabelText("Wind"));
+    fireEvent.click(screen.getByLabelText("Plate boundaries"));
+    await waitFor(() => assert.deepEqual([...requested].sort(), ["plateBoundariesLayer", "temperatureLayer", "windLayer"]));
+    const legend = screen.getByLabelText("Overlay legend");
+    assert.ok(legend.textContent?.includes("Temperature (°C)"));
+    assert.ok(legend.textContent?.includes("Plate boundary"));
+
+    // Shading is one at a time: picking Precipitation replaces Temperature.
+    fireEvent.click(screen.getByLabelText("Precipitation"));
+    assert.equal((screen.getByLabelText("Temperature") as HTMLInputElement).checked, false);
+    await waitFor(() => assert.ok(requested.includes("precipitationLayer")));
+    assert.ok(!screen.getByLabelText("Overlay legend").textContent?.includes("Temperature (°C)"));
+
+    // A layer turned off and on again is served from what's already loaded.
+    fireEvent.click(screen.getByLabelText("Wind"));
+    fireEvent.click(screen.getByLabelText("Wind"));
+    assert.equal(requested.filter((layer) => layer === "windLayer").length, 1);
   });
 
   it("offers guests an open expando of the full version's other views (#560)", async () => {

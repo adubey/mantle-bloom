@@ -829,6 +829,16 @@ def test_render_different_views_produce_different_images(client):
     assert len(set(bodies.values())) == 3
 
 
+def test_render_serves_the_map_overlay_layers(client):
+    # #1132: the climate and plate-boundary overlays are transparent layers the client
+    # composites over the Elevation, Biome and Elevation & Biome maps.
+    _post_generate(client, json={"seed": 3, "num_plates": 6})
+    resp = client.get("/world/render", params={"view": "plateBoundariesLayer", "width": 300, "height": 200})
+    assert resp.status_code == 200
+    image = _decode_image(resp.json())
+    assert image.mode == "RGBA" and image.size == (300, 200)
+
+
 def test_render_different_resolutions_produce_different_size_images(client):
     _post_generate(client, json={"seed": 3, "num_plates": 6})
     small = client.get("/world/render", params={"width": 200, "height": 100}).json()

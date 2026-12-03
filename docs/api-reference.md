@@ -113,6 +113,17 @@ Open to anyone, for the logged-out `/view` page (#373). See
   seed and age, without re-rendering. `400` for
   any other view or size, `404` before a world exists, `503` if a render is needed and the
   owner holds the world for more than 10 s.
+- `GET /public/worlds/{world_id}/overlay?layer=<layer>&width=&height=`: one map overlay layer
+  (#1132; `public_view.GUEST_OVERLAY_LAYERS`, the same names as the `*Layer` overlays of
+  `/worlds/{world_id}/render` below) of the world's shared presentation -- Eckert IV, the shared
+  orientation -- as a transparent RGBA PNG that `/view` composites over the shared map.
+  `width`/`height` default to the canonical viewer size (2200 x 1222) and are at most 2400. It
+  returns `{"revision", "seed", "elapsed_years", "image_base64"}`. Each (layer, size) is rendered
+  once per revision into the world's `RenderCache`, in a store of its own capped at one entry per
+  layer, so overlays never evict the map image and no combination of layers is ever cached;
+  nothing is pre-rendered, since overlays start off. `400` for any other layer or an oversize
+  image, `404` for a private or unknown world, `503` if a render is needed and the owner holds
+  the world for more than 10 s, or too many public renders are already waiting.
 - On the hosted entry point, `GET /public/worlds/{world_id}/preview.png` with `revision`,
   `view`, and comma-separated `rotation` returns the committed canonical PNG.
   A missing snapshot, mismatched presentation, or private world returns `404`.
@@ -607,7 +618,9 @@ hemisphere facing the viewer as an orthographic disc (see
   current arrows are coloured warm (poleward), cold (equatorward) or neutral, and
   `"oceanCurrents"` also marks detected ocean swells with small circles. All five views use
   `ClimateFields`. Heatmaps and backdrops use the seasonal wind model's HEALPix grid
-  resolution. Arrows trace the latitude–longitude wind and current vectors. `"resources"` and `"soilQuality"` (see
+  resolution. Arrows trace the latitude–longitude wind and current vectors. These five stay
+  renderable for API clients, recordings and debugging, but the app no longer offers them as
+  map views: it draws the same fields as the overlay layers below. `"resources"` and `"soilQuality"` (see
   [simulation-model/surface-processes.md#resources-and-soil](simulation-model/surface-processes.md#resources-and-soil-geologypy-plus-volcanismpys-own-eruption-roll)) are
   node-cloud-derived like elevation/plates, not climate-grid-derived -- `"resources"` overlays
   coal/oil & gas/mineral deposit richness on a muted land/ocean backdrop, `"soilQuality"` is a
@@ -634,6 +647,17 @@ hemisphere facing the viewer as an orthographic disc (see
   they return a transparent RGBA PNG painted only where there are cratons, or open ocean and
   visible lakes/seas, for the client-drawn "Plates & Faults" view to composite under its
   vectors. `/worlds/{world_id}/render` accepts them and `/worlds/{world_id}/animate` doesn't.
+  The map overlays (`map_overlays.OVERLAY_LAYERS`, #1132) are transparent RGBA layers of the
+  same kind, which the app composites over the `"elevation"`, `"biome"` and `"combined"` maps:
+  `"temperatureLayer"`, `"humidityLayer"` and `"precipitationLayer"` are a translucent colour
+  wash (alpha `SCALAR_WASH_ALPHA`, 0.42) in the standalone heatmaps' colour scales plus haloed
+  isolines (every 10 °C with a bold 0 °C line; every 4 g/kg; 250, 500 and 2,000 mm/yr), sampled
+  bilinearly from `ClimateFields` on a fixed ~50 km grid (temperature is the displayed surface
+  temperature, ice-surface over glaciers and perennial sea ice); `"windLayer"` and
+  `"oceanCurrentsLayer"` are the standalone views' super arrows (and swell rings) with no
+  backdrop; `"plateBoundariesLayer"` strokes every plate's outline in pink over a dark halo.
+  Every layer is transparent outside what it draws, and is placed exactly as the base maps are
+  for the same projection, rotation and size. `/worlds/{world_id}/animate` doesn't accept them.
 - `rotation` is the map's current view orientation (see
   [simulation-model/rendering-and-inspectors.md#rotating-the-view](simulation-model/rendering-and-inspectors.md#rotating-the-view)): a
   row-major 3x3 rotation matrix as 9 comma-separated floats, applied to every real-world

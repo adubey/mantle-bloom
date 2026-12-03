@@ -85,6 +85,15 @@ GUEST_POLL_WAIT_S = 25.0
 # Renders kept for the current revision. The viewer asks for one combined render size; the cap
 # stops a client cycling through sizes from holding many large PNGs.
 GUEST_RENDER_CACHE_ENTRIES = 6
+# The overlay layers /view can toggle over the shared map (#1132): see map_overlays.py. Each is
+# a transparent PNG the viewer composites itself, so a revision caches one image per layer
+# rather than one per combination of layers.
+GUEST_OVERLAY_LAYERS = (
+    "temperatureLayer", "humidityLayer", "precipitationLayer", "windLayer", "oceanCurrentsLayer", "plateBoundariesLayer",
+)
+# Overlay images kept for the current revision, in their own store so toggling overlays (or a
+# client cycling overlay sizes) never evicts the base map renders above.
+GUEST_OVERLAY_CACHE_ENTRIES = len(GUEST_OVERLAY_LAYERS)
 
 GUEST_COOKIE = "mb_guest"
 GUEST_COOKIE_MAX_AGE_S = 365 * 24 * 3600
@@ -223,29 +232,46 @@ class RenderCache:
     """Renders of the current revision, keyed by the viewer's (view, width, height); the
     projection and orientation are fixed for viewers. An entry for an older revision is never
     served: storing one for a newer revision drops them all, and `clear` frees them as soon as
-    the world changes."""
+    the world changes.
 
-    def __init__(self, max_entries: int = GUEST_RENDER_CACHE_ENTRIES) -> None:
+    Overlay layers (#1132) live in a second store with its own cap, keyed by (layer, width,
+    height), under the same revision: they're invalidated together with the base renders but
+    never evict them."""
+
+    def __init__(self, max_entries: int = GUEST_RENDER_CACHE_ENTRIES, max_overlay_entries: int = GUEST_OVERLAY_CACHE_ENTRIES) -> None:
         self._mutex = threading.Lock()
         self._max_entries = max_entries
+        self._max_overlay_entries = max_overlay_entries
         self._revision: str | None = None
         self._entries: dict[tuple, dict] = {}
+        self._overlays: dict[tuple, dict] = {}
 
     def get(self, revision: str, key: tuple) -> dict | None:
         with self._mutex:
             return self._entries.get(key) if revision == self._revision else None
 
     def put(self, revision: str, key: tuple, entry: dict) -> None:
+        self._store(revision, key, entry, overlay=False)
+
+    def get_overlay(self, revision: str, key: tuple) -> dict | None:
+        with self._mutex:
+            return self._overlays.get(key) if revision == self._revision else None
+
+    def put_overlay(self, revision: str, key: tuple, entry: dict) -> None:
+        self._store(revision, key, entry, overlay=True)
+
+    def _store(self, revision: str, key: tuple, entry: dict, *, overlay: bool) -> None:
         with self._mutex:
             if revision != self._revision:
-                self._revision, self._entries = revision, {}
-            self._entries[key] = entry
-            while len(self._entries) > self._max_entries:
-                del self._entries[next(iter(self._entries))]
+                self._revision, self._entries, self._overlays = revision, {}, {}
+            entries, cap = (self._overlays, self._max_overlay_entries) if overlay else (self._entries, self._max_entries)
+            entries[key] = entry
+            while len(entries) > cap:
+                del entries[next(iter(entries))]
 
     def clear(self) -> None:
         with self._mutex:
-            self._revision, self._entries = None, {}
+            self._revision, self._entries, self._overlays = None, {}, {}
 
 
 def _secret(config: auth.AuthConfig) -> bytes:

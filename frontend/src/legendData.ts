@@ -15,6 +15,7 @@
 // without this legend needing to know it.
 
 import type { FaultKind, MapView } from "./api";
+import type { MapOverlay } from "./mapOverlays";
 
 export type SwatchKind = "line" | "square" | "circle" | "ring" | "arrow" | "arc";
 
@@ -69,9 +70,10 @@ const WIND_ARROW_COLOR = rgb(230, 230, 255);
 // Ocean currents are coloured by direction: warm runs poleward, cold equatorward (#805).
 const WARM_CURRENT_COLOR = rgb(255, 120, 95);
 const COLD_CURRENT_COLOR = rgb(105, 175, 255);
-const NEUTRAL_CURRENT_COLOR = rgb(215, 228, 240);
-const OCEAN_BACKDROP_COLOR = rgb(18, 28, 55);
-const LAND_BACKDROP_COLOR = rgb(40, 46, 34);
+const NEUTRAL_CURRENT_COLOR = rgb(120, 222, 204);
+// map_overlays.PLATE_BOUNDARY_RGB and ISOLINE_RGB (#1132).
+const PLATE_BOUNDARY_COLOR = rgb(255, 92, 196);
+const ISOLINE_COLOR = rgb(246, 246, 246);
 // MOUNTAIN_OVERLAY_RGB / PLAINS_PLATEAU_OVERLAY_RGB -- the Elevation view's own
 // "Mountains" / "Plains & Plateaus" toggle rows (see Legend.tsx). The actual map overlay is a
 // translucent wash over the hypsometric colour (TERRAIN_OVERLAY_ALPHA), not this flat swatch
@@ -630,38 +632,6 @@ export function legendFor(view: MapView): LegendSpec | null {
         gradient: ELEVATION_GRADIENT,
         symbols: [{ kind: "line", color: SYMBOL_COLOR, label: "Plate boundary" }],
       };
-    case "temperature":
-      return { title: "Temperature (°C)", gradient: TEMPERATURE_GRADIENT, symbols: [COASTLINE_SYMBOL] };
-    case "humidity":
-      return { title: "Humidity (g/kg)", gradient: HUMIDITY_GRADIENT, symbols: [COASTLINE_SYMBOL] };
-    case "precipitation":
-      return { title: "Precipitation (mm/yr)", gradient: PRECIPITATION_GRADIENT, symbols: [COASTLINE_SYMBOL] };
-    case "wind":
-      return {
-        title: "Wind",
-        symbols: [
-          { kind: "arrow", color: WIND_ARROW_COLOR, label: "Prevailing wind (wider is faster)" },
-          { kind: "square", color: OCEAN_BACKDROP_COLOR, label: "Ocean" },
-          { kind: "square", color: LAND_BACKDROP_COLOR, label: "Land" },
-        ],
-        note: "Arrows are smoothed: they follow the prevailing wind, not every local turn.",
-      };
-    case "oceanCurrents":
-      return {
-        title: "Ocean currents",
-        symbols: [
-          { kind: "arrow", color: WARM_CURRENT_COLOR, label: "Warm current (runs poleward)" },
-          { kind: "arrow", color: COLD_CURRENT_COLOR, label: "Cold current (runs equatorward)" },
-          { kind: "arrow", color: NEUTRAL_CURRENT_COLOR, label: "Other current (wider is faster)" },
-          { kind: "square", color: OCEAN_BACKDROP_COLOR, label: "Ocean" },
-          { kind: "square", color: LAND_BACKDROP_COLOR, label: "Land" },
-          { kind: "ring", color: "#ffffff", label: "Ocean swell" },
-        ],
-        // #805: near coasts the arrows draw the model's coastal turning rule across a band
-        // wider than the model applies it, so they can disagree with the computed current.
-        note:
-          "Arrows are smoothed: they follow the prevailing current, not every local turn. Within about 3° of a coast they show the model's rule that turns currents along the shore, drawn wider than the model applies it, so there they can differ from the computed current.",
-      };
     case "biome":
       return {
         // 1st-level Köppen groups split by selected 2nd-level distinctions, then the pelagic
@@ -794,5 +764,56 @@ export function legendFor(view: MapView): LegendSpec | null {
       };
     default:
       return null; // plateInspector/riverInspector never had a server-drawn legend either
+  }
+}
+
+// Legend entries for the map overlays (#1132, see mapOverlays.ts), shown under the base map's
+// own legend. Scalar overlays describe both their translucent wash (the gradient) and their
+// isolines; the line overlays their strokes.
+export function overlayLegendFor(overlay: MapOverlay): LegendSpec {
+  switch (overlay) {
+    case "temperature":
+      return {
+        title: "Temperature (°C)",
+        gradient: TEMPERATURE_GRADIENT,
+        symbols: [{ kind: "line", color: ISOLINE_COLOR, label: "Isotherm every 10 °C (bold: 0 °C)" }],
+      };
+    case "humidity":
+      return {
+        title: "Moisture: humidity (g/kg)",
+        gradient: HUMIDITY_GRADIENT,
+        symbols: [{ kind: "line", color: ISOLINE_COLOR, label: "Every 4 g/kg" }],
+      };
+    case "precipitation":
+      return {
+        title: "Precipitation (mm/yr)",
+        gradient: PRECIPITATION_GRADIENT,
+        symbols: [{ kind: "line", color: ISOLINE_COLOR, label: "250, 500 and 2,000 mm/yr" }],
+      };
+    case "wind":
+      return {
+        title: "Wind",
+        symbols: [{ kind: "arrow", color: WIND_ARROW_COLOR, label: "Prevailing wind (wider is faster)" }],
+        note: "Arrows are smoothed: they follow the prevailing wind, not every local turn.",
+      };
+    case "oceanCurrents":
+      return {
+        title: "Ocean currents",
+        symbols: [
+          { kind: "arrow", color: WARM_CURRENT_COLOR, label: "Warm (runs poleward)" },
+          { kind: "arrow", color: COLD_CURRENT_COLOR, label: "Cold (runs equatorward)" },
+          { kind: "arrow", color: NEUTRAL_CURRENT_COLOR, label: "Other (wider is faster)" },
+          { kind: "ring", color: "#ffffff", label: "Ocean swell" },
+        ],
+        // #805: near coasts the arrows draw the model's coastal turning rule across a band
+        // wider than the model applies it, so they can disagree with the computed current.
+        note:
+          "Arrows are smoothed: they follow the prevailing current, not every local turn. Within about 3° of a coast they show the model's rule that turns currents along the shore, drawn wider than the model applies it, so there they can differ from the computed current.",
+      };
+    case "plateBoundaries":
+      return {
+        title: "Plate boundaries",
+        symbols: [{ kind: "line", color: PLATE_BOUNDARY_COLOR, label: "Plate boundary" }],
+      };
   }
 }

@@ -4,6 +4,9 @@ import { downloadBlob } from "./download";
 import FullVersionPreview, { BillingActionButton } from "./FullVersionPreview";
 import Legend from "./Legend";
 import MapCanvas from "./MapCanvas";
+import OverlayControls from "./OverlayControls";
+import type { MapOverlay } from "./mapOverlays";
+import { useMapOverlayImages } from "./useMapOverlayImages";
 import ProgressBar from "./ProgressBar";
 import { groupName, phaseLinks } from "./phaseInfo";
 import { createPhaseDwellQueue } from "./phaseDwell";
@@ -12,6 +15,7 @@ import {
   fetchPublicWorlds,
   publicPreviewUrl,
   PublicStepRefused,
+  renderPublicOverlay,
   renderPublicWorld,
   stepPublicWorld,
   warmPublicWorld,
@@ -24,7 +28,8 @@ import { IDENTITY_ROTATION, type Mat3 } from "./rotation";
 import { useSession } from "./session";
 
 // The logged-out viewer at /view (#373): the shared world in Eckert IV, elevation and biome
-// only, plus a fixed-size step limited per browser. /demo/view previews this UI locally;
+// only, with the climate and plate-boundary overlays a viewer can toggle over it (#1132),
+// plus a fixed-size step limited per browser. /demo/view previews this UI locally;
 // everything else is the full app at /, and the server enforces the API split.
 
 const REPO_URL = "https://github.com/adubey/mantle-bloom";
@@ -536,6 +541,18 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
   const loaded = state !== null;
   // The phase cursor of the last answer, sent with each poll (#801).
   const progressSeqRef = useRef<number | undefined>(undefined);
+  // This viewer's own overlays over the shared map (#1132). Off at first, so the first paint is
+  // the cached map alone (#658); each one turned on is a separately cached server image.
+  const [overlays, setOverlays] = useState<MapOverlay[]>([]);
+  const renderWidth = MAX_DISPLAY_WIDTH * RENDER_SCALE;
+  const renderHeight = Math.round(MAX_DISPLAY_WIDTH * ASPECT) * RENDER_SCALE;
+  const overlayImages = useMapOverlayImages(
+    revision === null ? null : `${worldId}|${rotationKey}`,
+    revision ?? "",
+    overlays,
+    (layer) => renderPublicOverlay(worldId, layer, renderWidth, renderHeight),
+    (err) => setError(String(err)),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -693,6 +710,7 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
       </div>
       {notice && <p style={{ opacity: 0.8 }}>{notice}</p>}
       <StepProgressPanel stepProgress={state.step_progress} dwellMs={learnMoreDwellMs} />
+      <OverlayControls overlays={overlays} onChange={setOverlays} layout="row" />
       <div ref={mapWrapperRef}>
         <MapCanvas
           imageUrl={image}
@@ -707,6 +725,7 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
           onRotationCommitted={noop}
           alphaEncodedIds
           interactionDisabled
+          overlayImages={overlayImages}
         />
       </div>
       <Legend
@@ -718,6 +737,7 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
         displayHeight={displayHeight}
         mapWrapperRef={mapWrapperRef}
         hasWorld
+        overlays={overlays}
       />
       {error && <p role="alert" style={{ color: "#ff9b9b" }}>{error}</p>}
     </>
