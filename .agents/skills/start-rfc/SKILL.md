@@ -54,12 +54,13 @@ as the canonical source for acceptance, diagnosis gates and implementation-issue
 - **Accepted with diagnosis gates:** run the specified gate, verify matching prior evidence
   before an expensive rerun, and record the result using the
   [`replay-ab` Scorecard Table](../replay-ab/SKILL.md#scorecard-table) (and
-  [Visual Diagnostics](../replay-ab/SKILL.md#8-visual-diagnostics) for spatial changes). For
+  [Visual Diagnostics](../replay-ab/SKILL.md#visual-diagnostics) for spatial changes). For
   new RFCs and revisions, advance MVS gates first so MVS implementation can begin behind
   clean seams while refinement targets follow later. Track `Gate iterations: k of N`
   (default `N = 3`, where 1 iteration = 1 code or knob change + evaluation-cohort rerun;
-  noise-only replicates do not count). Tuning uses development cohorts (`smoke` / `eval20`),
-  while `heldout` is scored once at acceptance. If a gate exhausts its iteration budget or
+  noise-only replicates do not count). Tuning uses the RFC's development seeds (or `smoke` /
+  `eval20` when using a shared corpus), while `heldout` acceptance seeds are scored once at
+  acceptance. If a gate exhausts its iteration budget or fails unexpectedly, stop rerunning
   fails unexpectedly, stop rerunning and perform the 5-way Gate Failure Triage below. Stepping
   down a fallback rung is pre-authorized only if written in the accepted RFC; only the project
   owner may change or relax a gate (`edit-rfc`).
@@ -73,11 +74,11 @@ tracking issue covering all five items, each with a verdict (`ruled out` | `susp
 
 - **(a) Eval validity:** Are the diagnostic evals measuring what we expect? Render and inspect
   spatial maps/distributions (`bin/debug/render_ab_maps.py`), and seek owner input or a
-  targeted `peer-review` (`--focus eval`, via a review-only draft PR) of the eval setup.
-  **Mandatory after the 2nd failed iteration.**
+  targeted diagnostic `peer-review` (using `--focus eval` via a review-only draft PR when
+  supported) of the eval setup. **Mandatory after the 2nd failed iteration.**
 - **(b) Diagnostic code bug:** Could the probe or measurement script have a unit, sign,
-  indexing, or worktree mismatch bug? Request a targeted `peer-review` (`--focus eval`) on
-  the diagnostic script. **Mandatory after the 2nd failed iteration.**
+  indexing, or worktree mismatch bug? Request a targeted `peer-review` (using `--focus eval`
+  when supported) on the diagnostic script. **Mandatory after the 2nd failed iteration.**
 - **(c) Well-defined mechanistic hypotheses:** State 1–3 concrete, preregistered hypotheses
   that could allow the gate to pass within the remaining iteration budget (no blind
   knob-sweeping).

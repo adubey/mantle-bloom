@@ -129,3 +129,37 @@ def test_cli_renders_one_world_at_a_time_and_writes_png(tmp_path, monkeypatch, c
     ]
     out = capsys.readouterr().out
     assert "combined=100.00%" in out
+
+
+def test_changed_pixel_mask_excludes_shared_background_and_validates_projection(tmp_path, monkeypatch):
+    # Half canvas is render_image.BACKGROUND_RGB in both images; only non-background pixels count in denominator.
+    ctrl_arr = np.full((10, 20, 3), ab_maps.render_image.BACKGROUND_RGB, dtype=np.uint8)
+    exp_arr = ctrl_arr.copy()
+    ctrl_arr[:, :10] = (40, 80, 120)
+    exp_arr[:, :10] = (40, 80, 120)
+    exp_arr[:, :5] = (140, 80, 120)  # 50% of active pixels, 25% of full canvas
+    _, active_pct = ab_maps.changed_pixel_mask(Image.fromarray(ctrl_arr), Image.fromarray(exp_arr))
+    assert active_pct == pytest.approx(50.0)
+
+    # All-background pair returns 0.0 without ZeroDivisionError
+    bg = Image.new("RGB", (10, 10), ab_maps.render_image.BACKGROUND_RGB)
+    _, bg_pct = ab_maps.changed_pixel_mask(bg, bg.copy())
+    assert bg_pct == 0.0
+
+    # Invalid projection fails fast before loading saves
+    loaded: list[Path] = []
+    monkeypatch.setattr(ab_maps, "load_world", lambda p: loaded.append(p))
+    with pytest.raises(ValueError, match="Unknown projection"):
+        ab_maps.render_ab_maps(tmp_path / "a.bloom", tmp_path / "b.bloom", tmp_path / "out.png", ["combined"], projection="mercator")
+    assert loaded == []
+
+    # Globe projection uses square width x width canvas
+    seen_dims: list[tuple[int, int]] = []
+    monkeypatch.setattr(
+        ab_maps.render_image,
+        "render_png",
+        lambda _w, _proj, _view, w, h: seen_dims.append((w, h)) or (_ for _ in ()).throw(StopIteration()),
+    )
+    with pytest.raises(StopIteration):
+        ab_maps.render_world_view(object(), "combined", "globe", 600)
+    assert seen_dims == [(600, 600)]

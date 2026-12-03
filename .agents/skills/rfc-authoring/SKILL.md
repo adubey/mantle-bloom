@@ -121,8 +121,9 @@ in this order:
    - **Knobs:** each with its starting value, the source of that value (a citation or
      "design choice"), and how it will be tuned: which seeds, which script, which metric.
      Separate literature-constrained values from calibration assumptions, and plan
-     sensitivity runs for the latter. Keep tuning and sensitivity seeds (`smoke` / `eval20`
-     or the RFC's development cohort) separate from held-out acceptance seeds (`heldout`);
+     sensitivity runs for the latter. Keep tuning and sensitivity seeds (the RFC's
+     development seeds, or shared cohorts such as `smoke` / `eval20`) separate from
+     held-out acceptance seeds (`heldout`);
      score held-out seeds once at acceptance and do not tune against held-out results. Only
      the project owner may change an agreed diagnosis gate or acceptance criterion. If
      evidence suggests a criterion is invalid, propose a revision in the RFC with the old

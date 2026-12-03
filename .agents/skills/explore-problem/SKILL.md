@@ -136,7 +136,7 @@ or a changed hypothesis. Its `## Exploration summary` is the complete account.
   the local-only evidence handoff procedure in
   [`AGENTS.md`](../../../AGENTS.md#workflow). Present probe comparisons using the
   [`replay-ab` Scorecard Table](../replay-ab/SKILL.md#scorecard-table) and use
-  [Visual Diagnostics](../replay-ab/SKILL.md#8-visual-diagnostics) when spatial behavior
+  [Visual Diagnostics](../replay-ab/SKILL.md#visual-diagnostics) when spatial behavior
   matters.
 
 ## 3. Present outcomes and ask what to create

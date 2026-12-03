@@ -74,23 +74,9 @@ description: Measure a Mantle-Bloom change by replaying a saved world (.mbworld)
    handoff procedure in [`AGENTS.md`](../../../AGENTS.md#workflow). Put the headline
    Scorecard Table in the PR description.
 
-8. **Visual Diagnostics** (for spatial/geographic changes or failed gates, especially triage
-   `(a)`/`(b)` in [`start-rfc`](../start-rfc/SKILL.md#gate-failure-triage)):
-   - Write end-state `.bloom` saves from your Control and Experiment arms, then render
-     side-by-side maps and a changed-pixel mask with `bin/debug/render_ab_maps.py`:
-
-     ```bash
-     PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
-       --control "<scratch-or-captures>/control.bloom" \
-       --experiment "<scratch-or-captures>/experiment.bloom" \
-       --out "<scratch-or-captures>/ab_maps.png" \
-       --view combined --view precipitation --view wind
-     ```
-
-   - Inspect the rendered sheet directly for misplaced features, boundary artifacts, or
-     masked failures. Keep bulk diagnostic images in captures or scratch space (never in
-     Git / `analysis/`); attach only selected small PNGs to issue or PR comments when sharing
-     findings with the user.
+8. **Visual diagnostics** (for spatial/geographic changes or failed gates, especially triage
+   `(a)`/`(b)` in [`start-rfc`](../start-rfc/SKILL.md#gate-failure-triage)): see
+   [Visual Diagnostics](#visual-diagnostics) below.
 
 ## Scorecard Table
 
@@ -103,7 +89,27 @@ this schema (omit `Earth / Paper Ref` only when no published reference applies):
 
 - **Status vocabulary:** `PASS`, `FAIL`, or `INCONCLUSIVE` (use `INCONCLUSIVE` when `|Δ|`
   sits within measured run-to-run variability; see steps 4 and 6).
-- **Multi-world cohorts (`eval20` / `heldout`):** report **median (p10–p90)** and **pass
-  fraction** (e.g. `17/20`), with slice breakdowns (`1x` vs. `4x`, `t=0` / `young` /
-  `mature`) when relevant. Use `smoke` / `eval20` for tuning and score `heldout` **once**
-  at acceptance.
+- **Multi-world cohorts** (named evaluation cohorts such as `eval20` development vs.
+  `heldout` acceptance sets): report **median (p10–p90)** and **pass fraction** (e.g.
+  `17/20`), with slice breakdowns (`1x` vs. `4x`, `t=0` / `young` / `mature`) when relevant.
+  Use development cohorts (`smoke` / `eval20`) for tuning and score `heldout` **once** at
+  acceptance.
+
+## Visual Diagnostics
+
+For spatial/geographic changes or failed gates, write end-state `.bloom` saves from your
+Control and Experiment arms, then render side-by-side maps and a changed-pixel mask with
+`bin/debug/render_ab_maps.py`:
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
+  --control "<scratch-or-captures>/control.bloom" \
+  --experiment "<scratch-or-captures>/experiment.bloom" \
+  --out "<scratch-or-captures>/ab_maps.png" \
+  --view combined --view precipitation --view wind
+```
+
+Inspect the rendered sheet directly for misplaced features, boundary artifacts, or masked
+failures. Keep bulk diagnostic images in captures or scratch space (never in Git /
+`analysis/`); attach only selected small PNGs to issue or PR comments when sharing findings
+with the user.

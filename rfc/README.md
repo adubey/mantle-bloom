@@ -148,7 +148,7 @@ RFC proposals are reviewed with
    independent of diagnosis-gate results. If a gate determines the implementation approach
    or issue scope, wait for its result before opening those sub-issues. In either case,
    implementation does not begin until required gates pass. For new RFCs and future
-   revisions (not retroactively for already-accepted RFCs 0016, 0018, 0021, and 0022), **MVS
+   revisions (not retroactively for RFCs accepted before #1141), **MVS
    gates** are the required gates to begin MVS implementation behind clean seams, with tighter
    **refinement targets** tracked as follow-up issues. Each gate carries an iteration budget
    (default `3`); stepping down a fallback-ladder rung is pre-authorized only when written into

@@ -32,7 +32,7 @@ if str(DEBUG_DIR) not in sys.path:
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app import persistence, render_image  # noqa: E402
+from app import persistence, projections, render_image  # noqa: E402
 from image_sheet_lib import compose_contact_sheet  # noqa: E402
 import render_craton_map  # noqa: E402
 
@@ -68,14 +68,14 @@ def load_world(path: Path):
 
 
 def render_world_view(world, view: str, projection: str, width: int) -> Image.Image:
-    """Render one view of `world` to an RGB PIL image."""
+    """Render one view of `world` to an RGB PIL image (`plainCraton` is always equirectangular)."""
     if view == "plainCraton":
         with tempfile.TemporaryDirectory() as tmp:
             png_path = Path(tmp) / "craton.png"
             render_craton_map.render(world, png_path, width, None, "")
             with Image.open(png_path) as img:
                 return img.convert("RGB")
-    height = max(1, round(width * 0.52))
+    height = width if projection == projections.GLOBE else max(1, round(width * 0.52))
     png_bytes = render_image.render_png(world, projection, view, width, height)
     with Image.open(io.BytesIO(png_bytes)) as img:
         return img.convert("RGB")
@@ -86,16 +86,21 @@ def changed_pixel_mask(
     experiment_img: Image.Image,
     threshold: int = 8,
 ) -> tuple[Image.Image, float]:
-    """Highlight pixels whose RGB channels differ by more than `threshold`."""
+    """Highlight non-background pixels whose RGB channels differ by more than `threshold`."""
     ctrl_rgb = control_img.convert("RGB")
     exp_rgb = experiment_img.convert("RGB")
     if exp_rgb.size != ctrl_rgb.size:
         exp_rgb = exp_rgb.resize(ctrl_rgb.size, Image.BILINEAR)
     ctrl_arr = np.asarray(ctrl_rgb, dtype=np.int16)
     exp_arr = np.asarray(exp_rgb, dtype=np.int16)
+    bg_rgb = np.array(render_image.BACKGROUND_RGB, dtype=np.int16)
+    active = np.any(ctrl_arr != bg_rgb, axis=-1) | np.any(exp_arr != bg_rgb, axis=-1)
     max_diff = np.max(np.abs(ctrl_arr - exp_arr), axis=-1)
-    changed = max_diff > threshold
-    changed_pct = 100.0 * float(np.mean(changed)) if changed.size else 0.0
+    changed = (max_diff > threshold) & active
+    active_count = int(np.count_nonzero(active))
+    changed_pct = (
+        100.0 * float(np.count_nonzero(changed)) / float(active_count) if active_count else 0.0
+    )
 
     gray = np.asarray(exp_rgb.convert("L"), dtype=np.float32) * 0.45
     bg = np.stack([gray, gray, gray], axis=-1).astype(np.uint8)
@@ -162,6 +167,9 @@ def render_ab_maps(
 ) -> dict[str, float]:
     """Load Control then Experiment sequentially, render views, and save the comparison PNG."""
     checked_views = validate_views(views)
+    if projection not in projections.PROJECTIONS:
+        valid = ", ".join(sorted(projections.PROJECTIONS))
+        raise ValueError(f"Unknown projection {projection!r}; valid projections: {valid}")
     control_world = load_world(control_path)
     control_images = {
         view: render_world_view(control_world, view, projection, width)
@@ -201,7 +209,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"Map view to render (repeatable; default: combined). Valid: {', '.join(valid_views())}",
     )
-    parser.add_argument("--projection", default="eckert4", help="Map projection (default: eckert4)")
+    parser.add_argument(
+        "--projection",
+        choices=sorted(projections.PROJECTIONS),
+        default="eckert4",
+        help="Map projection (default: eckert4; plainCraton always renders equirectangular)",
+    )
     parser.add_argument("--width", type=int, default=1200, help="Per-panel image width in px (default: 1200)")
     parser.add_argument("--control-label", default="Control", help="Column header for control")
     parser.add_argument("--experiment-label", default="Experiment", help="Column header for experiment")
