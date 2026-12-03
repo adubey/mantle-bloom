@@ -108,9 +108,11 @@ should start from, and any outputs of runs you made that it shouldn't redo. Leav
 anything cheap to regenerate or no longer relevant, and say in the issue if you deliberately
 dropped something.
 
-1. **Put them in one place**, `~/mantle-bloom-captures/<rfc-or-issue>/`, per
-   [`AGENTS.md`](../../../AGENTS.md#workflow), never `/tmp` (volatile) or the repo. Move or
-   copy them there if they are elsewhere, and write a `SHA256SUMS` file beside them. Run it
+1. **Put them in one place:** standard reusable saves and built corpora live in
+   `"$HOME/Documents/Mantle-Bloom Saves"` (resolved via `bin/b2_saves.py resolve`), while
+   ephemeral handoff captures and run outputs go in `~/mantle-bloom-captures/<rfc-or-issue>/`
+   per [`AGENTS.md`](../../../AGENTS.md#workflow), never `/tmp` (volatile) or the repo. Move or
+   copy captures there if they are elsewhere, and write a `SHA256SUMS` file beside them. Run it
    from inside that directory, so it records bare file names:
    `(cd ~/mantle-bloom-captures/<rfc-or-issue> && shasum -a 256 <files> > SHA256SUMS)`.
 2. **Same machine:** that directory is enough. Put the directory name and any private note

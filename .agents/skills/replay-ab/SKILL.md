@@ -5,15 +5,16 @@ description: Measure a Mantle-Bloom change by replaying a saved world (.mbworld)
 
 # Replay A/B against origin/main
 
-1. **Pick the save and horizon.** Prefer an explicit local save path named by the issue or
-   user. Otherwise use `MANTLE_BLOOM_SAVES_DIR`; when unset, source the private
-   `backend/.venv/mantle-bloom-env.sh` created by `./bin/setup.sh`, which defaults to the
-   frontend Save location `/Users/$USER/Downloads`. Precedence is explicit path, existing
-   environment variable, then the setup default. Keep `$USER` literal in shared instructions
-   and never write a resolved personal path into a report, issue, PR or commit. Do not scan
-   other personal directories. If the named save is missing, try
-   `bin/b2_saves.py pull <name>` ([`b2-saves`](../b2-saves/SKILL.md)), then ask the user;
-   don't substitute another save. Record each save's SHA-256 (`shasum -a 256`), since earlier analyses cite it.
+1. **Pick the save(s) and horizon.** Prefer an explicit local save path named by the issue
+   or user, or a named evaluation cohort (`smoke`, `eval20`, `heldout` via
+   `analysis/eval-corpus/`). Otherwise resolve via `bin/b2_saves.py resolve <name-or-cohort>`
+   (checks `"$MANTLE_BLOOM_SAVES_DIR"`, defaulting to `"$HOME/Documents/Mantle-Bloom Saves"`
+   from `backend/.venv/mantle-bloom-env.sh`, and pulls from B2 if missing). Always quote
+   `"$MANTLE_BLOOM_SAVES_DIR"` because the default path contains a space. Keep `$HOME` and
+   `$USER` literal in shared instructions and never write a resolved personal path into a
+   report, issue, PR or commit. Do not scan other personal directories. If a named save is
+   still missing after `resolve`, ask the user; don't substitute another save. Record each
+   save's SHA-256 (`shasum -a 256`), since earlier analyses cite it.
 
 2. **Pick the replay script.** Reuse one from `bin/debug/` and read its docstring first.
    `attribute_hm_ratchet.py` is the general one: it reports checkpoints, Hc/Hm and crust
@@ -42,16 +43,16 @@ description: Measure a Mantle-Bloom change by replaying a saved world (.mbworld)
    ```bash
    (
      source backend/.venv/mantle-bloom-env.sh
+     save="$(bin/b2_saves.py resolve "<save-name>")"
      PYTHONPATH=backend backend/.venv/bin/python bin/debug/attribute_hm_ratchet.py \
-       "$MANTLE_BLOOM_SAVES_DIR/<save-name>" --myr 43.1 --checkpoint-myr 2.5 \
+       "$save" --myr 43.1 --checkpoint-myr 2.5 \
        --out "<scratch-output>"
    ) > "<scratch-output>.log" 2>&1 &
    ```
 
-   If the issue or user supplied a specific save path, substitute it for the
-   `$MANTLE_BLOOM_SAVES_DIR/<save-name>` argument. Keep environment setup and replay in
-   the same shell invocation; shell variables do not carry between separate agent tool
-   calls.
+   If the issue or user supplied a specific save path, pass it directly instead of resolving.
+   Keep environment setup and replay in the same shell invocation; shell variables do not
+   carry between separate agent tool calls.
 
 6. **Interpret the comparison.** If the gap is near measured variability, run the planned
    replicates on both arms and report the spread of each. A gap within measured variability

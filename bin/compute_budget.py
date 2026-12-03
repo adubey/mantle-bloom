@@ -110,12 +110,15 @@ def classify(command: str, rss_gb: float, parent_command: str) -> str | None:
     return None
 
 
-def parse_ps(text: str) -> list[Run]:
+def parse_ps(text: str, exclude_pids: set[int] | None = None) -> list[Run]:
+    excluded = exclude_pids or set()
     rows = []
     for line in text.splitlines():
         fields = line.split(None, 3)
         if len(fields) == 4:
             pid, ppid, rss_kib, command = fields
+            if int(pid) in excluded:
+                continue
             rows.append((int(pid), int(ppid), int(rss_kib) / KIB_PER_GB, command))
     commands = {pid: command for pid, _, _, command in rows}
     runs = []
@@ -126,14 +129,14 @@ def parse_ps(text: str) -> list[Run]:
     return runs
 
 
-def read_runs() -> list[Run]:
+def read_runs(exclude_pids: set[int] | None = None) -> list[Run]:
     out = subprocess.run(
         ["ps", "-axo", "pid=,ppid=,rss=,command="],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
-    return parse_ps(out)
+    return parse_ps(out, exclude_pids=exclude_pids)
 
 
 def free_gb(machine: Machine, runs: list[Run]) -> float:
@@ -192,6 +195,13 @@ def main() -> int:
     parser.add_argument("action", choices=["check", "workers"])
     parser.add_argument("--run", choices=sorted(PEAK_GB), required=True)
     parser.add_argument("--gb", type=positive_gb, help="expected peak, if better than the default")
+    parser.add_argument(
+        "--exclude-pid",
+        type=int,
+        action="append",
+        default=[],
+        help="PID to ignore when scanning active runs (e.g. caller's own PID)",
+    )
     args = parser.parse_args()
 
     if platform.system() != "Darwin":
@@ -201,6 +211,9 @@ def main() -> int:
     # The budget is advisory, so a sandbox that denies ps mustn't fail a test run (#704).
     try:
         machine, runs = read_machine(), read_runs()
+        if args.exclude_pid:
+            excluded = set(args.exclude_pid)
+            runs = [r for r in runs if r.pid not in excluded]
     except (OSError, subprocess.CalledProcessError, ValueError, IndexError) as error:
         print(f"compute_budget: can't read this machine's state: {error}", file=sys.stderr)
         if args.action == "workers":

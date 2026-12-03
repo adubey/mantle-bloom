@@ -78,7 +78,7 @@ from pathlib import Path
 from app import render_image
 from app.persistence import load_world_bytes    # or world.generate_world + step_world
 
-world = load_world_bytes(Path("~/Downloads/mantle-bloom-seed888151728-85000000y.mbworld").expanduser().read_bytes())
+world = load_world_bytes(Path("~/Documents/Mantle-Bloom Saves/mantle-bloom-seed888151728-85000000y.mbworld").expanduser().read_bytes())
 frac, near = render_image.coastal_dither_fraction(
     *render_image.plates.collect_all_points(world.plates)[:2], world.sea_level_m
 )

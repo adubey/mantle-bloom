@@ -538,3 +538,162 @@ def test_catalog_shows_a_pin_placed_under_the_legacy_name():
     remote = converted("a.bloom", "new", "a.mbworld", "old")
     assert b2.catalog([remote], {}, {"a.mbworld"})[0]["pinned"] is True
     assert b2.catalog([remote], {}, set())[0]["pinned"] is False
+
+
+def test_default_saves_dir_and_quoted_env_expansion(tmp_path):
+    default_cfg = b2.load_config({}, tmp_path / "absent.env")
+    assert default_cfg.saves_dir == Path.home() / "Documents" / "Mantle-Bloom Saves"
+
+    env = tmp_path / "b2.env"
+    env.write_text('MANTLE_BLOOM_SAVES_DIR="$HOME/Documents/Mantle-Bloom Saves"\n')
+    cfg = b2.load_config({"HOME": str(tmp_path)}, env)
+    assert cfg.saves_dir == tmp_path / "Documents" / "Mantle-Bloom Saves"
+
+    env_single = tmp_path / "b2_single.env"
+    env_single.write_text("MANTLE_BLOOM_SAVES_DIR='~/Documents/Mantle-Bloom Saves'\n")
+    cfg_single = b2.load_config({}, env_single)
+    assert cfg_single.saves_dir == Path.home() / "Documents" / "Mantle-Bloom Saves"
+
+
+def test_migrate_saves_preserves_mtimes_and_sidecars(tmp_path):
+    src = tmp_path / "Downloads"
+    dest = tmp_path / "Documents" / "Mantle-Bloom Saves"
+    src.mkdir()
+    s1 = save(src, "mantle-bloom-seed1-1y.bloom", "world1", age_days=10)
+    orig_mtime = s1.stat().st_mtime
+    (src / "LEGACY_HASHES.json").write_text("{}")
+    (src / "SHA256SUMS").write_text("abc  mantle-bloom-seed1-1y.bloom\n")
+    (src / "unrelated.pdf").write_text("keep")
+
+    dry = b2.migrate_saves(src, dest, dry_run=True)
+    assert len(dry) == 3 and s1.exists() and not dest.exists()
+
+    moved = b2.migrate_saves(src, dest, dry_run=False)
+    assert len(moved) == 3
+    assert not s1.exists()
+    assert (dest / s1.name).stat().st_mtime == pytest.approx(orig_mtime, abs=1.0)
+    assert (dest / "LEGACY_HASHES.json").is_file()
+    assert (dest / "SHA256SUMS").is_file()
+    assert (src / "unrelated.pdf").is_file()
+
+
+def test_adopt_downloads_moves_only_settled_non_conflicting_saves(tmp_path):
+    dl = tmp_path / "Downloads"
+    saves = tmp_path / "Saves"
+    dl.mkdir()
+    settled = save(dl, "mantle-bloom-seed1-1y.bloom", "newsave", age_days=1)
+    fresh = save(dl, "mantle-bloom-seed2-1y.bloom", "writing", age_days=0)
+    moved = b2.adopt_downloads(dl, saves, NOW)
+    assert moved == [saves / settled.name]
+    assert not settled.exists() and (saves / settled.name).is_file()
+    assert fresh.exists()
+
+
+def test_purge_ignores_corpus_subdirectory_and_caches_by_relative_path(tmp_path):
+    corpus_dir = tmp_path / "corpus" / "v1"
+    corpus_dir.mkdir(parents=True)
+    corpus_file = save(corpus_dir, "mantle-bloom-seed1-0y-d1.bloom", "corpus", age_days=60)
+    top_file = save(tmp_path, "mantle-bloom-seed1-0y-d1.bloom", "top", age_days=60)
+    bucket = FakeBucket()
+    b2.push_file(bucket, corpus_file, [])
+    b2.push_file(bucket, top_file, [])
+
+    purged = b2.purge(bucket, config(tmp_path, keep_newest=0), NOW, False, set())
+    assert purged == [top_file]
+    assert corpus_file.exists() and not top_file.exists()
+
+    hashes: dict = {}
+    b2.cached_sha1(corpus_file, hashes, root=tmp_path)
+    assert "corpus/v1/mantle-bloom-seed1-0y-d1.bloom" in hashes
+
+
+def test_resolve_cohort_push_corpus_and_prune_remote(tmp_path, monkeypatch, capsys):
+    saves_dir = tmp_path / "Mantle-Bloom Saves"
+    corpus_dir = saves_dir / "corpus" / "v1"
+    corpus_dir.mkdir(parents=True)
+    s1 = save(corpus_dir, "mantle-bloom-seed10-0y-d1.bloom", "c1")
+    s1_sha1 = b2.sha1_of(s1)
+    manifest_dir = tmp_path / "manifests"
+    manifest_dir.mkdir()
+    manifest_path = manifest_dir / "v1.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "corpus_id": "v1",
+                "worlds": [
+                    {
+                        "filename": s1.name,
+                        "age_bucket": "t0",
+                        "node_density": 1,
+                        "cohorts": ["eval20", "smoke"],
+                        "sha1": "",
+                        "bucket_name": "",
+                    }
+                ],
+            }
+        )
+    )
+    bucket = FakeBucket()
+    cfg = config(saves_dir)
+    assert b2.push_corpus(bucket, cfg, manifest_path) == 1
+    updated = json.loads(manifest_path.read_text())
+    assert updated["worlds"][0]["sha1"] == s1_sha1
+    assert updated["worlds"][0]["bucket_name"] == s1.name
+
+    # Delete local file and verify resolve / pull-cohort fetches it with stdout-only path output
+    s1.unlink()
+    monkeypatch.setattr(b2, "load_config", lambda: cfg)
+    monkeypatch.setattr(b2, "client_for", lambda _cfg: bucket)
+    capsys.readouterr()
+    assert b2.main(["resolve", "smoke", "--manifest", str(manifest_path)]) == 0
+    out_lines = capsys.readouterr().out.strip().splitlines()
+    assert out_lines == [str(corpus_dir / s1.name)]
+    assert s1.is_file()
+
+    # Prune remote: protects manifest SHA-1 and recent files, deletes only old unreferenced
+    old_remote = b2.Remote("old.bloom", 10, "oldsha", int((NOW - 90 * DAY) * 1000))
+    recent_remote = b2.Remote("recent.bloom", 10, "recentsha", int((NOW - 2 * DAY) * 1000))
+    corpus_old_remote = b2.Remote(s1.name, 10, s1_sha1, int((NOW - 90 * DAY) * 1000))
+    remotes = [old_remote, recent_remote, corpus_old_remote]
+
+    class PruneBucket(FakeBucket):
+        def __init__(self):
+            super().__init__()
+            self.deleted: list[str] = []
+
+        def list_files(self):
+            return list(remotes)
+
+        def delete(self, name):
+            self.deleted.append(name)
+            return 1
+
+    pb = PruneBucket()
+    protected = b2.all_manifest_sha1s(manifest_dir)
+    dry = b2.prune_remote(pb, protected, NOW, older_than_days=30, dry_run=True)
+    assert [r.name for r in dry] == ["old.bloom"] and pb.deleted == []
+    real = b2.prune_remote(pb, protected, NOW, older_than_days=30, dry_run=False)
+    assert [r.name for r in real] == ["old.bloom"] and pb.deleted == ["old.bloom"]
+
+
+def test_doctor_checks_tcc_icloud_and_delete_files_capability(tmp_path, monkeypatch, capsys):
+    saves_dir = tmp_path / "Documents" / "Mantle-Bloom Saves"
+    saves_dir.mkdir(parents=True)
+    (saves_dir / "x.icloud").write_text("")
+    env_file = tmp_path / "b2.env"
+    env_file.write_text("B2_APPLICATION_KEY_ID=id\nB2_APPLICATION_KEY=secret\nB2_BUCKET=b\n")
+    env_file.chmod(0o600)
+
+    class CapClient(FakeBucket):
+        capabilities = {"listFiles", "readFiles", "writeFiles", "deleteFiles"}
+
+        def type_of_bucket(self):
+            return "allPrivate"
+
+    monkeypatch.setattr(b2, "ENV_FILE", env_file)
+    monkeypatch.setattr(b2, "client_for", lambda _cfg: CapClient())
+    rc = b2.cmd_doctor(config(saves_dir), None)
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "deleteFiles=yes" in out
+    assert ".icloud placeholder files found" in out

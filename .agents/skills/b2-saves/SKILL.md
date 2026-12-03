@@ -8,20 +8,29 @@ description: Store, find and move Mantle-Bloom save files (.bloom, .mbworld) acr
 `bin/b2_saves.py` keeps saves in a private B2 bucket. It uses only the Python standard
 library, so run it with any `python3` 3.9 or newer, from any checkout.
 
-Recent saves live in both places. The local directory is `MANTLE_BLOOM_SAVES_DIR` (default
-`~/Downloads`), the same one [`replay-ab`](../replay-ab/SKILL.md) reads, and saves are not
-moved out of it. Bucket copies stay until someone deletes them by hand.
+Recent saves live in both places. The standard local directory is `MANTLE_BLOOM_SAVES_DIR`
+(default `"$HOME/Documents/Mantle-Bloom Saves"`, outside Git), the same one
+[`replay-ab`](../replay-ab/SKILL.md) reads. Always quote `"$MANTLE_BLOOM_SAVES_DIR"` and
+`"$HOME/Documents/Mantle-Bloom Saves"` in shell commands because the directory name contains
+a space. Evaluation corpus worlds live under `corpus/<corpus-id>/` inside it and are never
+auto-purged; `sync` and `cron` also adopt settled browser-downloaded `mantle-bloom-*` saves
+from `~/Downloads`. Bucket copies stay until deleted by hand or rotated via `prune-remote`.
 
 | Task | Command |
 |---|---|
+| Check setup, TCC/iCloud, `deleteFiles`, cron | `bin/b2_saves.py doctor` |
 | See everything, on any machine | `bin/b2_saves.py list` (`--json` for all metadata) |
-| Fetch a save here | `bin/b2_saves.py pull <name>` |
+| Resolve local save or fetch cohort path(s) | `bin/b2_saves.py resolve <name-or-cohort>` |
+| Fetch a save here (or to another dir) | `bin/b2_saves.py pull <name> [--dest DIR]` |
+| Fetch a corpus cohort (`smoke`/`eval20`/`heldout`/`all`) | `bin/b2_saves.py pull-cohort <cohort>` |
 | Upload one save with a note | `bin/b2_saves.py push <file> --note "why it matters"` |
-| Upload everything new | `bin/b2_saves.py sync` |
+| Upload a built corpus & update manifest | `bin/b2_saves.py push-corpus <manifest.json>` |
+| Rotate old unreferenced remote saves | `bin/b2_saves.py prune-remote --older-than-days <N> [--yes]` |
+| Migrate existing saves from `~/Downloads` | `bin/b2_saves.py migrate --from "$HOME/Downloads" [--dry-run]` |
+| Adopt Downloads & upload everything new | `bin/b2_saves.py sync` |
 | Preview a local cleanup | `bin/b2_saves.py purge --dry-run` |
-| Clean up local copies | `bin/b2_saves.py purge` |
+| Clean up old top-level local copies | `bin/b2_saves.py purge` |
 | Protect a local copy | `bin/b2_saves.py pin <name>`, undo with `unpin` |
-| Check the setup | `bin/b2_saves.py doctor` |
 
 ## Legacy `.mbworld` saves and their hashes
 
@@ -66,7 +75,7 @@ until you push it by name. Purge never touches those files.
 # On the machine that has the files:
 bin/b2_saves.py push ~/mantle-bloom-captures/<rfc-or-issue>/* --note "<rfc-or-issue>"
 # On the other machine, naming the destination:
-MANTLE_BLOOM_SAVES_DIR=~/mantle-bloom-captures/<rfc-or-issue> bin/b2_saves.py pull <name>
+bin/b2_saves.py pull <name> --dest ~/mantle-bloom-captures/<rfc-or-issue>
 ```
 
 A file whose name is taken by different contents, such as a generic `world.mbworld`, gets a
@@ -91,8 +100,11 @@ time.
   `delete-remote` still works, so a mistake can be cleaned up.
 - **Pull only from this bucket and treat it as trusted input.** Older `.mbworld` saves are
   pickles, and loading a pickle can run code. SHA-1 checks catch corruption, not tampering.
-- **Run `delete-remote` only when the user names that file.** It removes every version from
-  the bucket, can't be undone, and needs `--yes`.
+- **Run `delete-remote` only when the user names that file, or `prune-remote` with a
+  reviewed candidate list.** `delete-remote` removes every version of a named file and needs
+  `--yes`. `prune-remote --older-than-days N` previews stale remote saves (skipping every
+  SHA-1 in checked-in `analysis/eval-corpus/*.json` manifests), and runs with `--yes` only
+  after the user confirms the printed list.
 - **Don't change the retention settings to get a file deleted.** Ask the user.
 
 ## What purge deletes
@@ -131,8 +143,12 @@ it ages out again. Set either `B2_SAVES_KEEP_*` value in `b2.env`.
    `~/.local/share/mantle-bloom/`, so the job doesn't depend on a worktree, and runs `sync`
    then `purge` hourly. Run `install-cron` again after the script changes.
 
-5. On macOS, when the saves directory is `~/Downloads`, privacy controls block cron from
-   it. Have the user add `/usr/sbin/cron` under System Settings > Privacy & Security > Full
-   Disk Access. This grants all cron jobs that access, so mention it first.
+5. On macOS, `~/Documents` (and `~/Downloads` for browser adoption) is TCC-protected:
+   interactive tools prompt once for permission, while background cron or detached agent
+   processes fail with `EPERM` without access. Have the user add `/usr/sbin/cron` under
+   System Settings > Privacy & Security > Full Disk Access (mentioning it grants all cron
+   jobs that access first). Also note that if iCloud "Desktop & Documents Folders" sync is
+   enabled, multi-GB saves in `~/Documents/Mantle-Bloom Saves` may upload or be evicted by
+   Optimize Mac Storage; `bin/b2_saves.py doctor` warns when iCloud sync is detected.
 
 6. After the next run, read `~/.local/state/mantle-bloom/b2_saves.log`.
