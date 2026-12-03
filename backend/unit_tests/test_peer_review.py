@@ -214,14 +214,34 @@ def test_build_cli_command_passes_model_and_reasoning(tmp_path):
     assert with_dirs[12:16] == ["--add-dir", str(common), "--add-dir", str(state)] and "PR #825" in with_dirs[16]
 
     claude_slot = pr_mod.ReviewSlot("claude", "claude", "opus", "high", "cli")
-    claude_cmd = pr_mod.build_cli_command(req, claude_slot, tmp_path)
-    assert claude_cmd[1:6] == ["-p", "--model", "opus", "--effort", "high"]
+    out_file = state / "pr-825-claude-review.md"
+    claude_cmd = pr_mod.build_cli_command(
+        req, claude_slot, tmp_path, (common, state), output_path=out_file
+    )
+    assert claude_cmd[1:9] == [
+        "-p",
+        "--model",
+        "opus",
+        "--effort",
+        "high",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+    ]
     # A headless reviewer has no one to approve its commands, so it is pre-allowed what the brief asks of it, in
     # one JSON argument that leaves the prompt last.
-    assert claude_cmd[6] == "--settings" and "PR #825" in claude_cmd[8]
-    permissions = json.loads(claude_cmd[7])["permissions"]
+    assert claude_cmd[9:13] == ["--add-dir", str(common), "--add-dir", str(state)]
+    assert claude_cmd[13] == "--settings" and "PR #825" in claude_cmd[15]
+    permissions = json.loads(claude_cmd[14])["permissions"]
     allow, deny = permissions["allow"], permissions["deny"]
-    assert {"Bash(gh pr comment *)", "Bash(python3 bin/peer_review.py complete *)"} <= set(allow)
+    assert {
+        "Bash(gh pr comment *)",
+        "Bash(python3 bin/peer_review.py complete *)",
+        "Bash(git status *)",
+        f"Write(/{out_file.resolve()})",
+        f"Edit(/{out_file.resolve()})",
+    } <= set(allow)
+    assert "Write" not in allow and "Edit" not in allow  # write/edit stays scoped to output_path
     # Nothing that approves, merges or starts more reviews runs unprompted (PR #951 review).
     assert not any(word in rule for rule in allow for word in ("gh pr review", "merge", "gh api", "approve"))
     assert not any(rule.startswith("Bash(python3 bin/peer_review.py") and "complete" not in rule for rule in allow)
@@ -229,21 +249,33 @@ def test_build_cli_command_passes_model_and_reasoning(tmp_path):
 
     muse_slot = pr_mod.ReviewSlot("muse", "muse", "opus", "high", "cli")
     muse_cmd = pr_mod.build_cli_command(req, muse_slot, tmp_path)
-    assert muse_cmd[1:7] == [
+    assert muse_cmd[1:9] == [
         "exec",
         "--workspace",
         str(tmp_path),
         "--model",
         "opus",
         "--reasoning-effort",
+        "high",
+        "--trust-workspace",
     ]
-    assert muse_cmd[7] == "high"
-    assert muse_cmd[8] == "--trust-workspace" and "PR #825" in muse_cmd[9]  # loads AGENTS.md and the skills
+    assert muse_cmd[9:12] == ["--approval-mode", "never", "--disable-request-user-input"]
+    assert muse_cmd[12] == "--json" and "PR #825" in muse_cmd[13]
 
     agy_slot = pr_mod.ReviewSlot("antigravity", "antigravity", "pro", "high", "cli")
-    agy_cmd = pr_mod.build_cli_command(req, agy_slot, tmp_path)
-    assert agy_cmd[1:6] == ["--model", "pro", "--effort", "high", "-p"]
-    assert "PR #825" in agy_cmd[6]
+    agy_cmd = pr_mod.build_cli_command(req, agy_slot, tmp_path, (common,))
+    assert agy_cmd[1:10] == [
+        "--model",
+        "pro",
+        "--effort",
+        "high",
+        "--output-format",
+        "stream-json",
+        "--add-dir",
+        str(common),
+        "-p",
+    ]
+    assert "PR #825" in agy_cmd[10]
 
     unknown_slot = pr_mod.ReviewSlot("other", "other", "default", "default", "cli")
     with pytest.raises(ValueError, match="does not have a headless CLI builder"):
@@ -515,3 +547,463 @@ def test_model_tier_resolution_and_review_brief_comment_only(tmp_path):
     brief = pr_mod.format_review_brief(std_req, std_req.slots[0])
     assert "gh pr comment 960" in brief
     assert "do NOT use `gh pr review`" in brief
+
+
+def test_legacy_state_loads_with_defaults():
+    legacy = {
+        "pr": 990,
+        "requested_at": "2026-11-01T00:00:00Z",
+        "author": "claude",
+        "branch": "claude/issue-990-legacy",
+        "head_sha": "1234abcd",
+        "slots": [
+            {
+                "slot": "codex",
+                "agent": "codex",
+                "model": "gpt-6-luna",
+                "reasoning": "default",
+                "mode": "window",
+                "status": "claimed",
+            }
+        ],
+    }
+    req = pr_mod.ReviewRequest.from_dict(legacy)
+    assert req.focus == "code"
+    slot = req.slots[0]
+    assert slot.pid is None
+    assert slot.pid_started_at == ""
+    assert slot.output_path == ""
+    assert slot.error == ""
+
+
+def test_window_slots_skip_cli_liveness_and_stall_checks(tmp_path):
+    pr_mod.create_review_request(
+        tmp_path,
+        pr=991,
+        reviewer_specs=["codex"],
+        spawn=False,
+        requested_at="2020-01-01T00:00:00Z",
+    )
+    pr_mod.claim_slot(tmp_path, pr=991, target="codex")
+    with pytest.raises(TimeoutError):
+        pr_mod.wait_for_reviews(
+            tmp_path,
+            pr=991,
+            timeout=0.01,
+            poll_interval=0.005,
+            gh_fetcher=None,
+            stall_timeout=1.0,
+            stall_fail=True,
+            pid_checker=lambda _pid, _ts: "dead",
+            clock=lambda: 2_000_000_000.0,
+        )
+    req = pr_mod.load_request(tmp_path, 991)
+    assert req.slots[0].status == "claimed"
+
+
+def test_dead_pid_resolves_completed_when_review_is_already_on_github(tmp_path):
+    pr_mod.create_review_request(
+        tmp_path,
+        pr=992,
+        reviewer_specs=["claude"],
+        spawn=True,
+        requested_at="2026-12-01T00:00:00Z",
+    )
+    pr_mod.claim_slot(tmp_path, pr=992, target="claude")
+    req = pr_mod.load_request(tmp_path, 992)
+    req.slots[0].pid = 424242
+    pr_mod.save_request(tmp_path, req)
+
+    payload = {
+        "comments": [
+            {
+                "body": (
+                    "## Peer Review — claude (model: default, reasoning: default)\n"
+                    "<!-- mantle-bloom-peer-review: pr=992 slot=claude agent=claude -->\n"
+                    "Looks solid."
+                ),
+                "createdAt": "2026-12-01T00:05:00Z",
+                "url": "https://github.com/adubey/mantle-bloom/pull/992#issuecomment-1",
+            }
+        ]
+    }
+    settled = pr_mod.wait_for_reviews(
+        tmp_path,
+        pr=992,
+        timeout=0.1,
+        poll_interval=0.01,
+        gh_fetcher=lambda _pr: payload,
+        pid_checker=lambda _pid, _ts: "dead",
+    )
+    assert settled.all_completed()
+    assert settled.slots[0].status == "completed"
+
+
+def test_dead_pid_without_output_fails_fast_and_wait_exits_2(tmp_path, capsys):
+    pr_mod.create_review_request(tmp_path, pr=993, reviewer_specs=["codex"], spawn=True)
+    pr_mod.claim_slot(tmp_path, pr=993, target="codex")
+    log = tmp_path / "pr-993-codex.log"
+    log.write_text("line1\nfatal: gh auth failed\n", encoding="utf-8")
+    req = pr_mod.load_request(tmp_path, 993)
+    req.slots[0].pid = 999999
+    req.slots[0].log_path = str(log)
+    pr_mod.save_request(tmp_path, req)
+
+    rc = pr_mod.main(
+        ["--state-dir", str(tmp_path), "wait", "--pr", "993", "--no-gh", "--timeout", "10"]
+    )
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "fatal: gh auth failed" in err
+    assert pr_mod.load_request(tmp_path, 993).slots[0].status == "failed"
+
+
+def test_eperm_from_pid_probe_is_unknown_not_dead(monkeypatch):
+    def raise_eperm(_pid, _sig):
+        raise PermissionError("sandbox denied")
+
+    monkeypatch.setattr(pr_mod.os, "kill", raise_eperm)
+    assert pr_mod.check_pid_state(12345, "Thu Dec  3 10:00:00 2026") == "unknown"
+
+
+def test_stall_warns_by_default_and_fails_with_stall_fail(tmp_path):
+    pr_mod.create_review_request(
+        tmp_path,
+        pr=994,
+        reviewer_specs=["claude"],
+        spawn=True,
+        requested_at="2026-12-01T00:00:00Z",
+    )
+    pr_mod.claim_slot(tmp_path, pr=994, target="claude")
+    log = tmp_path / "pr-994-claude.log"
+    log.write_text("thinking...\n", encoding="utf-8")
+    req = pr_mod.load_request(tmp_path, 994)
+    req.slots[0].pid = 11111
+    req.slots[0].log_path = str(log)
+    pr_mod.save_request(tmp_path, req)
+
+    warnings: list[str] = []
+    with pytest.raises(TimeoutError):
+        pr_mod.wait_for_reviews(
+            tmp_path,
+            pr=994,
+            timeout=0.02,
+            poll_interval=0.005,
+            gh_fetcher=None,
+            stall_timeout=10.0,
+            stall_fail=False,
+            pid_checker=lambda _pid, _ts: "alive",
+            clock=lambda: log.stat().st_mtime + 100.0,
+            warn_fn=warnings.append,
+        )
+    assert len(warnings) == 1
+    assert "no log/output activity" in warnings[0]
+    assert pr_mod.load_request(tmp_path, 994).slots[0].status == "claimed"
+
+    settled = pr_mod.wait_for_reviews(
+        tmp_path,
+        pr=994,
+        timeout=0.1,
+        poll_interval=0.005,
+        gh_fetcher=None,
+        stall_timeout=10.0,
+        stall_fail=True,
+        pid_checker=lambda _pid, _ts: "alive",
+        clock=lambda: log.stat().st_mtime + 100.0,
+    )
+    assert settled.has_failures()
+    assert settled.slots[0].status == "failed"
+
+
+def test_local_fallback_and_idempotent_post_local(tmp_path, capsys):
+    pr_mod.create_review_request(tmp_path, pr=995, reviewer_specs=["codex"], spawn=True)
+    pr_mod.claim_slot(tmp_path, pr=995, target="codex")
+    out_file = pr_mod.review_output_path(tmp_path, 995, "codex")
+    out_file.write_text(
+        "## Peer Review — codex (model: default, reasoning: default)\n"
+        "<!-- mantle-bloom-peer-review: pr=995 slot=codex agent=codex -->\n"
+        "Found one boundary clamp issue.\n",
+        encoding="utf-8",
+    )
+    log = tmp_path / "pr-995-codex.log"
+    log.write_text(
+        f"MANTLE-BLOOM-PEER-REVIEW-LOCAL path={out_file} reason=gh-keychain-blocked\n",
+        encoding="utf-8",
+    )
+    req = pr_mod.load_request(tmp_path, 995)
+    req.slots[0].pid = 22222
+    req.slots[0].log_path = str(log)
+    req.slots[0].output_path = str(out_file)
+    pr_mod.save_request(tmp_path, req)
+
+    rc = pr_mod.main(
+        ["--state-dir", str(tmp_path), "wait", "--pr", "995", "--no-gh", "--timeout", "1"]
+    )
+    assert rc == 3
+    err = capsys.readouterr().err
+    assert "post-local --pr 995 --slot codex" in err
+    loaded = pr_mod.load_request(tmp_path, 995)
+    assert loaded.has_local_posts()
+    assert loaded.slots[0].status == "posted_locally"
+
+    # Re-requesting without --force must refuse to destroy a posted_locally review
+    with pytest.raises(RuntimeError, match="already exists"):
+        pr_mod.create_review_request(tmp_path, pr=995, reviewer_specs=["claude"], spawn=True)
+
+    # Reject mismatched markers
+    bad_file = tmp_path / "wrong.md"
+    bad_file.write_text(
+        "## Peer Review — codex\n<!-- mantle-bloom-peer-review: pr=111 slot=codex agent=codex -->\nhi\n",
+        encoding="utf-8",
+    )
+    ok, reason = pr_mod.validate_local_review(bad_file, 995, req.slots[0])
+    assert not ok and "PR #111" in reason
+
+    # Idempotent post-local: skips posting when marker comment is already on GitHub
+    posted: list[Path] = []
+    existing_payload = {
+        "comments": [
+            {
+                "body": out_file.read_text(encoding="utf-8"),
+                "createdAt": "2099-01-01T00:00:00Z",
+                "url": "https://github.com/adubey/mantle-bloom/pull/995#issuecomment-50",
+            }
+        ]
+    }
+    synced_req, synced_slot = pr_mod.post_local_review(
+        tmp_path,
+        995,
+        "codex",
+        gh_fetcher=lambda _pr: existing_payload,
+        gh_commenter=lambda _pr, path: posted.append(path) or "unexpected",
+    )
+    assert posted == []
+    assert synced_slot.status == "completed"
+    assert synced_slot.review_url.endswith("#issuecomment-50")
+
+    # Posting when absent on GitHub submits the body file and completes the slot
+    synced_slot.status = "posted_locally"
+    pr_mod.save_request(tmp_path, synced_req)
+    done_req, done_slot = pr_mod.post_local_review(
+        tmp_path,
+        995,
+        "codex",
+        gh_fetcher=lambda _pr: {"comments": [], "reviews": []},
+        gh_commenter=lambda _pr, path: posted.append(path) or "https://github.com/adubey/mantle-bloom/pull/995#issuecomment-51",
+    )
+    assert posted == [out_file]
+    assert done_req.all_completed()
+    assert done_slot.review_url.endswith("#issuecomment-51")
+    assert done_slot.summary == "Found one boundary clamp issue."
+
+
+def test_eval_focus_brief_cancel_and_doctor(tmp_path):
+    req = pr_mod.create_review_request(
+        tmp_path, pr=996, reviewer_specs=["claude"], spawn=True, focus="eval"
+    )
+    out_file = pr_mod.review_output_path(tmp_path, 996, "claude")
+    brief = pr_mod.format_review_brief(req, req.slots[0], output_path=out_file)
+    assert "Focus:     eval" in brief
+    assert "physical units and signs" in brief
+    assert "MANTLE-BLOOM-PEER-REVIEW-LOCAL" in brief
+
+    # Cancel terminates an alive PID and marks slot failed
+    req.slots[0].pid = 33333
+    pr_mod.save_request(tmp_path, req)
+    killed: list[tuple[int, int]] = []
+    _, cancelled = pr_mod.cancel_slot(
+        tmp_path,
+        996,
+        "claude",
+        pid_checker=lambda _pid, _ts: "alive",
+        kill_fn=lambda pid, sig: killed.append((pid, sig)),
+    )
+    assert killed == [(33333, pr_mod.signal.SIGTERM)]
+    assert cancelled.status == "failed"
+
+    class OkProc:
+        returncode, stdout, stderr = 0, "ok", ""
+
+    ok, lines = pr_mod.run_doctor(
+        tmp_path,
+        which_fn=lambda name: f"/usr/local/bin/{name}" if name in ("claude", "codex") else name,
+        run_fn=lambda *_a, **_k: OkProc(),
+    )
+    report = "\n".join(lines)
+    assert ok is True
+    assert "claude: ok (/usr/local/bin/claude)" in report
+    assert "GitHub CLI (host context): ok" in report
+    assert "untested" in report
+
+
+def test_claude_output_dir_outside_git_and_double_slash_rule(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    git_state = tmp_path / "repo" / ".git" / "mantle-bloom-handoff" / "reviews"
+    out = pr_mod.review_output_path(git_state, 1001, "claude")
+    assert ".git" not in out.parts
+    assert out == (tmp_path / "xdg-state" / "mantle-bloom" / "review-out" / "pr-1001-claude-review.md").resolve()
+
+    req = pr_mod.create_review_request(tmp_path, pr=1001, reviewer_specs=["claude"], spawn=True)
+    cmd = pr_mod.build_cli_command(req, req.slots[0], tmp_path / "wt", output_path=out)
+    settings = json.loads(cmd[cmd.index("--settings") + 1])
+    allow = settings["permissions"]["allow"]
+    assert f"Write(/{out.resolve()})" in allow
+    assert f"Edit(/{out.resolve()})" in allow
+
+
+def test_cancel_and_stall_fail_use_killpg_and_refuse_settled(tmp_path):
+    req = pr_mod.create_review_request(
+        tmp_path,
+        pr=1002,
+        reviewer_specs=["claude", "codex"],
+        spawn=True,
+        requested_at="2020-01-01T00:00:00Z",
+    )
+    req.slots[0].pid = 44444
+    req.slots[0].status = "claimed"
+    req.slots[0].claimed_at = "2020-01-01T00:00:00Z"
+    req.slots[1].pid = 55555
+    req.slots[1].status = "completed"
+    pr_mod.save_request(tmp_path, req)
+
+    # Settled slot refuses cancellation
+    with pytest.raises(ValueError, match="Cannot cancel settled slot"):
+        pr_mod.cancel_slot(tmp_path, 1002, "codex")
+
+    # --stall-fail terminates process group first, falling back to os.kill on PermissionError
+    pg_calls: list[tuple[int, int]] = []
+    pid_calls: list[tuple[int, int]] = []
+
+    def fake_killpg(pid: int, sig: int) -> None:
+        pg_calls.append((pid, sig))
+        raise PermissionError("not session leader")
+
+    def fake_kill(pid: int, sig: int) -> None:
+        pid_calls.append((pid, sig))
+
+    reconciled = pr_mod._reconcile_cli_slots(
+        tmp_path,
+        1002,
+        now=2_000_000_000.0,
+        stall_timeout=1.0,
+        stall_fail=True,
+        pid_checker=lambda _p, _ts: "alive",
+        warned=set(),
+        warn_fn=None,
+        kill_fn=fake_kill,
+        killpg_fn=fake_killpg,
+    )
+    assert pg_calls == [(44444, pr_mod.signal.SIGTERM)]
+    assert pid_calls == [(44444, pr_mod.signal.SIGTERM)]
+    assert reconciled.slots[0].status == "failed"
+
+
+def test_json_stream_fallback_ignores_prompt_echo_and_requires_exact_slot(tmp_path):
+    log_path = tmp_path / "pr-1003-codex-2.log"
+    out_path = tmp_path / "pr-1003-codex-2-review.md"
+    # Echoed user prompt inside stream-json event must NOT trigger fallback
+    prompt_event = json.dumps(
+        {
+            "type": "user",
+            "message": {
+                "content": f"MANTLE-BLOOM-PEER-REVIEW-LOCAL path={out_path} reason=example"
+            },
+        }
+    )
+    log_path.write_text(prompt_event + "\n", encoding="utf-8")
+    assert pr_mod._has_local_fallback_marker(str(log_path)) is False
+
+    # Assistant text event DOES trigger fallback
+    assistant_event = json.dumps(
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": f"MANTLE-BLOOM-PEER-REVIEW-LOCAL path={out_path} reason=sandbox",
+                    }
+                ]
+            },
+        }
+    )
+    log_path.write_text(prompt_event + "\n" + assistant_event + "\n", encoding="utf-8")
+    assert pr_mod._has_local_fallback_marker(str(log_path)) is True
+
+    # Exact slot match prevents slot 'codex-1' output from passing validation for 'codex-2'
+    req = pr_mod.create_review_request(
+        tmp_path, pr=1003, reviewer_specs=["codex", "codex"], spawn=True
+    )
+    out_path.write_text(
+        "## Peer Review — codex\n"
+        "<!-- mantle-bloom-peer-review: pr=1003 slot=codex-1 agent=codex -->\n"
+        "Findings.\n",
+        encoding="utf-8",
+    )
+    ok, reason = pr_mod.validate_local_review(out_path, 1003, req.slots[1])
+    assert not ok and "codex-2" in reason
+
+
+def test_partial_spawn_failure_fails_remaining_cli_slots_and_cleanup(tmp_path, monkeypatch):
+    def failing_spawn(state_dir, req, slot, _wt_root=None):
+        if slot.slot == "codex":
+            raise RuntimeError("worktree creation failed")
+        wt = tmp_path / f"review-{req.pr}-{slot.slot}"
+        wt.mkdir()
+        with pr_mod.locked_pr(state_dir, req.pr):
+            cur = pr_mod.load_request(state_dir, req.pr)
+            s = pr_mod.find_matching_slot(cur, slot.slot)
+            assert s is not None
+            s.status = "claimed"
+            s.pid = 777
+            s.worktree_path = str(wt)
+            pr_mod.save_request(state_dir, cur)
+        return None
+
+    monkeypatch.setattr(pr_mod, "spawn_cli_reviewer", failing_spawn)
+    rc = pr_mod.main(
+        [
+            "--state-dir",
+            str(tmp_path),
+            "request",
+            "--issue",
+            "1004",
+            "--focus",
+            "rfc",
+            "--reviewer",
+            "claude",
+            "--reviewer",
+            "codex",
+            "--reviewer",
+            "muse",
+        ]
+    )
+    assert rc == 1
+    req = pr_mod.load_request(tmp_path, 1004)
+    assert req.target_kind == "issue"
+    assert req.focus == "rfc"
+    assert [s.status for s in req.slots] == ["claimed", "failed", "failed"]
+    brief = pr_mod.format_review_brief(req, req.slots[0])
+    assert "Issue #1004" in brief
+    assert "gh issue comment 1004" in brief
+    assert "rfc-review" in brief
+
+    # Cleanup refuses dirty worktree unless forced, removes clean worktree
+    git_calls: list[list[str]] = []
+
+    def fake_run(cmd, **_kwargs):
+        class Res:
+            def __init__(self, rc=0, out=""):
+                self.returncode, self.stdout, self.stderr = rc, out, ""
+
+        git_calls.append(cmd)
+        if "status" in cmd:
+            return Res(0, " M dirty.py\n")
+        return Res(0, "")
+
+    with pytest.raises(RuntimeError, match="uncommitted changes"):
+        pr_mod.cleanup_worktrees(tmp_path, 1004, force=False, run_fn=fake_run)
+
+    removed = pr_mod.cleanup_worktrees(tmp_path, 1004, force=True, run_fn=fake_run)
+    assert removed == [tmp_path / "review-1004-claude"]
+    assert ["git", "worktree", "remove", "--force", str(tmp_path / "review-1004-claude")] in git_calls

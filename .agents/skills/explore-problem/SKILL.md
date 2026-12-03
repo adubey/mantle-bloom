@@ -97,7 +97,9 @@ or a changed hypothesis. Its `## Exploration summary` is the complete account.
   explains an observation and is judged against its preregistered prediction. A candidate
   fix asks whether a particular implementation meets acceptance criteria; that belongs in
   an RFC investigation with diagnosis gates. Exploration probes must not tune a candidate
-  fix, become a PR, or count as acceptance evidence. For
+  fix, become a PR, or count as acceptance evidence — with one narrow exception: a
+  **review-only draft PR** (clearly marked `DO NOT MERGE`) may be opened solely to run an
+  independent diagnostic/eval peer review (`bin/peer_review.py request --focus eval`). For
   each promising hypothesis, state its proposed
   mechanism, which observations it explains, a discriminating prediction, and important
   uncertainties or alternative explanations. Do not prototype or test a candidate model

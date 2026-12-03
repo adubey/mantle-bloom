@@ -28,7 +28,7 @@ Run from the repo root (or worktree root).
 | Run the app | `./bin/restart.sh --port <P>`, or add `--dev --frontend-port <Q>` for Vite HMR |
 | Stop the app | `./bin/stop.sh --port <P> [--frontend-port <Q>]` |
 | List, fetch or upload saves across machines | `bin/b2_saves.py list`, `pull <name>`, `push <file>` (`b2-saves` skill) |
-| Request, claim or wait on multi-agent PR reviews | `bin/peer_review.py request`, `listen`, `claim`, `complete`, `wait` (`peer-review` skill) |
+| Request, claim or wait on multi-agent PR reviews | `bin/peer_review.py doctor`, `request`, `listen`, `claim`, `complete`, `post-local`, `cancel`, `cleanup`, `wait` (`peer-review` skill) |
 
 - The three test scripts pick their worker count from free memory and idle cores, and CI
   stays on `-n auto`. Pass `-n N` to set it yourself.

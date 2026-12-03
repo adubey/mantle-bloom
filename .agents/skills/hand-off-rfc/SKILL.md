@@ -86,10 +86,12 @@ findings go entirely in the issue). Say that you skipped it and why.
      the first is required, the second is advisory. Ask the user which agents or models they
      want if they haven't said; otherwise pick two other than yourself.
    - **You** wait for the required review, address it per `peer-review` section 4, and only
-     then ask the owner to merge. `bin/peer_review.py wait --pr <N>` returns only when every
-     requested slot is done, so run it in the background but don't let it gate the handoff:
-     once the required reviewer's comment is on the PR, proceed. If the advisory review is
-     still running, say so in the issue and the pick-up agent reads it afterward.
+     then ask the owner to merge. `bin/peer_review.py wait --pr <N>` returns once all
+     requested slots settle (`completed`, `posted_locally`, or `failed`), so run it in the
+     background: publish any `posted_locally` slot via `post-local`, handle any `failed`
+     slot, and don't let an advisory review gate the handoff once the required reviewer's
+     comment is on the PR. If the advisory review is still running, say so in the issue and
+     the pick-up agent reads it afterward.
    - Peer-review state is **per machine** (`mantle-bloom-handoff/reviews/`), which is why the
      outgoing agent owns the required review whichever machine the next agent is on. If the
      user can't wait for it, convert the PR to a draft (`gh pr ready --undo <N>`) and say that
