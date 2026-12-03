@@ -64,6 +64,11 @@ interface Props {
   // the view calls for one. Empty/omitted before the first step (climate_cache doesn't
   // exist yet) just means no outline is drawn, same as every other coastline consumer.
   coastlineSegments?: Segment[];
+  // Map overlays (#1132, see mapOverlays.ts): transparent PNG sources, bottom first, drawn over
+  // the base frame for the same projection/rotation/size. Composited here rather than baked
+  // into the base render so each overlay is one cached image whatever else is on. Pass a
+  // memoized array: a new identity re-syncs the decoded images.
+  overlayImages?: string[];
 }
 
 const BACKGROUND = "#0b1020";
@@ -155,7 +160,7 @@ const CTX_OPTIONS: CanvasRenderingContext2DSettings = { willReadFrequently: true
 export default function MapCanvas({
   imageBase64, imageUrl, onImagePainted, width, height, displayWidth, displayHeight, projection, rotation,
   onRotationPreview, onRotationCommitted, highlightTarget, onProbe, alphaEncodedIds, highlightPoint, interactionDisabled,
-  coastlineSegments,
+  coastlineSegments, overlayImages,
 }: Props) {
   const imageSource = imageUrl ?? (imageBase64 ? `data:image/png;base64,${imageBase64}` : null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -179,6 +184,19 @@ export default function MapCanvas({
   highlightPointRef.current = highlightPoint;
   const rotationRef = useRef(rotation);
   rotationRef.current = rotation;
+  // Decoded overlay images by source, and the sources to draw (in order) for this render.
+  const overlayCacheRef = useRef(new Map<string, HTMLImageElement>());
+  const overlaySourcesRef = useRef<string[]>([]);
+  overlaySourcesRef.current = overlayImages ?? [];
+
+  // Draws every overlay that has finished decoding; one still loading is skipped and painted
+  // by its own onload (see the overlay effect below).
+  const drawOverlays = (ctx: CanvasRenderingContext2D) => {
+    for (const source of overlaySourcesRef.current) {
+      const overlay = overlayCacheRef.current.get(source);
+      if (overlay?.complete && overlay.naturalWidth > 0) ctx.drawImage(overlay, 0, 0, width, height);
+    }
+  };
 
   // Draws highlightPoint on top of whatever's already on the canvas, through `projector`
   // (built on the committed `rotation` when idle, or the live drag `previewRotation` when
@@ -214,6 +232,9 @@ export default function MapCanvas({
     ctx.drawImage(img, 0, 0, width, height);
     ctx.globalCompositeOperation = "source-over";
     applyHighlight(ctx, width, height, highlightTargetRef.current ?? null, alphaEncodedIdsRef.current ?? false);
+    // After the highlight pass: it reads the base frame's alpha-encoded ids, and an overlay
+    // isn't dimmed by a legend highlight.
+    drawOverlays(ctx);
     drawHighlightPoint(ctx, new ScreenProjector(projection, rotationRef.current, width, height));
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [width, height, projection]);
@@ -264,6 +285,31 @@ export default function MapCanvas({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightPoint]);
 
+  // Keeps the decoded overlay images in step with `overlayImages`: a removed overlay disappears
+  // at once, an added one appears as soon as it decodes, and the base frame is never refetched.
+  const repaintRef = useRef(() => {});
+  repaintRef.current = () => {
+    if (imageSource && imgRef.current?.complete) paintDecodedFrame();
+  };
+  useEffect(() => {
+    const cache = overlayCacheRef.current;
+    const wanted = new Set(overlayImages ?? []);
+    for (const [source, overlay] of cache) {
+      if (!wanted.has(source)) {
+        overlay.onload = null;
+        cache.delete(source);
+      }
+    }
+    for (const source of wanted) {
+      if (cache.has(source)) continue;
+      const overlay = new Image();
+      overlay.onload = () => repaintRef.current();
+      overlay.src = source;
+      cache.set(source, overlay);
+    }
+    repaintRef.current();
+  }, [overlayImages]);
+
   const drawGraticule = (previewRotation: Mat3) => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d", CTX_OPTIONS);
@@ -277,6 +323,7 @@ export default function MapCanvas({
         ctx.fillRect(0, 0, width, height);
       }
       ctx.drawImage(img, 0, 0, width, height);
+      drawOverlays(ctx);
     } else {
       ctx.fillStyle = BACKGROUND;
       ctx.fillRect(0, 0, width, height);

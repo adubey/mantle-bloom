@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { RefObject } from "react";
 import type { MapView, Projection } from "./api";
-import { CRATON_LEGEND_LABEL, faultKindForLegendLabel, legendFor } from "./legendData";
+import { CRATON_LEGEND_LABEL, faultKindForLegendLabel, legendFor, overlayLegendFor } from "./legendData";
 import type { LegendGradient, LegendSymbol, SwatchKind } from "./legendData";
+import type { MapOverlay } from "./mapOverlays";
 import ScaleBar from "./ScaleBar";
 
 interface Props {
@@ -32,6 +33,9 @@ interface Props {
   onToggleMountains?: () => void;
   showPlainsPlateaus?: boolean;
   onTogglePlainsPlateaus?: () => void;
+  // The map overlays drawn over this view (#1132, see mapOverlays.ts), bottom first; each gets
+  // its own compact entry under the base map's legend.
+  overlays?: MapOverlay[];
 }
 
 const SWATCH_SIZE = 14;
@@ -137,6 +141,38 @@ function SymbolRow({ symbol, onClick, selected }: { symbol: LegendSymbol; onClic
   );
 }
 
+// The active overlays' entries, below a rule under the base map's legend: a narrow gradient
+// for a scalar wash, then its symbols, side by side so several overlays stay one or two rows.
+function OverlayLegends({ overlays }: { overlays: MapOverlay[] }) {
+  if (overlays.length === 0) return null;
+  return (
+    <div
+      aria-label="Overlay legend"
+      style={{ display: "flex", flexWrap: "wrap", gap: "8px 28px", marginTop: 8, paddingTop: 6, borderTop: "1px solid #2e3446" }}
+    >
+      {overlays.map((overlay) => {
+        const spec = overlayLegendFor(overlay);
+        return (
+          <div key={overlay} style={{ flex: "0 1 auto", minWidth: 180, maxWidth: 380 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, marginBottom: 2 }}>{spec.title}</div>
+            {spec.gradient && (
+              <div style={{ width: 240, maxWidth: "100%", padding: "0 12px", boxSizing: "border-box" }}>
+                <GradientBar gradient={spec.gradient} />
+              </div>
+            )}
+            <div style={{ display: "flex", flexWrap: "wrap", columnGap: 12, rowGap: 2 }}>
+              {spec.symbols.map((sym) => (
+                <SymbolRow key={sym.label} symbol={sym} />
+              ))}
+            </div>
+            {spec.note && <div style={{ fontSize: 10, opacity: 0.65, marginTop: 3 }}>{spec.note}</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // Rendered client-side (see legendData.ts for why) as a full-width HTML bar below the map,
 // in normal document flow (see App.tsx) rather than overlaid on top of it -- unlike that old
 // server-baked panel, which sat in the map's bottom-left corner and partially covered it,
@@ -165,6 +201,7 @@ export default function Legend({
   onToggleMountains,
   showPlainsPlateaus,
   onTogglePlainsPlateaus,
+  overlays = [],
 }: Props) {
   // Wide viewport pins the expando open (see the component doc comment); the query
   // listener keeps it correct across rotation, resize, and devtools docking.
@@ -287,6 +324,7 @@ export default function Legend({
         })}
       </div>
       {spec.note && <div style={{ fontSize: 11, opacity: 0.7, marginTop: 6, maxWidth: 560 }}>{spec.note}</div>}
+      <OverlayLegends overlays={overlays} />
       </div>
     </details>
   );

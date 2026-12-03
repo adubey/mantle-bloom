@@ -223,7 +223,8 @@ button:disabled {
   margin: 0;
 }
 
-.full-preview-grid img {
+.full-preview-grid img,
+.full-preview-grid video {
   display: block;
   width: 100%;
   height: auto;
@@ -249,3 +250,4 @@ button:disabled {
 .full-preview-grid figcaption span {
   opacity: 0.7;
 }
+

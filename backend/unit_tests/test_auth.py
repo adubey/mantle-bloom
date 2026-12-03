@@ -389,7 +389,7 @@ _PUBLIC_ROUTES = {
     "/login", "/auth/github", "/auth/github/callback", "/auth/google", "/auth/google/callback", "/logout", "/auth/session", "/healthz",
     "/billing/checkout", "/billing/portal", "/billing/webhook",
     "/demo", "/demo/", "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc",
-    "/public/worlds", "/public/worlds/{world_id}/world", "/public/worlds/{world_id}/render",
+    "/public/worlds", "/public/worlds/{world_id}/world", "/public/worlds/{world_id}/render", "/public/worlds/{world_id}/overlay",
     "/public/worlds/{world_id}/step",
 }
 

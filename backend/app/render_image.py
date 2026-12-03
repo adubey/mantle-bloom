@@ -46,8 +46,10 @@ from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_wo
 # Climate views draw from climate.py's own fixed (H, W) grid, not the render grid below --
 # see climate.py's module docstring for why. Handled by a separate code path
 # (_render_climate_view) rather than threading a third data source through render_png's
-# existing elevation/plates machinery.
-CLIMATE_VIEWS = ("temperature", "wind", "oceanCurrents", "humidity", "precipitation")
+# existing elevation/plates machinery. The app shows these fields as overlays on the
+# Elevation/Biome/Combined maps instead (map_overlays.py, #1132); the standalone views remain
+# for the API, recordings and debugging.
+CLIMATE_VIEWS =("temperature", "wind", "oceanCurrents", "humidity", "precipitation")
 # Neither "combined" nor "biome" is a CLIMATE_VIEWS member: both render on the fine
 # _biome_fields grid (see biome_grid_dimensions, scaled by World.climate_density -- the same
 # "Very High" detail the Elevation/Points views get from World.node_density), not on
@@ -1775,7 +1777,7 @@ WIND_ARROW_COLOR = (230, 230, 255)
 # within about 1 C of the latitude's mean, boundary currents included (#805).
 WARM_CURRENT_COLOR = (255, 120, 95)
 COLD_CURRENT_COLOR = (105, 175, 255)
-NEUTRAL_CURRENT_COLOR = (215, 228, 240)
+NEUTRAL_CURRENT_COLOR = (120, 222, 204)  # pale aqua, distinct from the white wind arrows when both overlays show (#1132)
 CURRENT_MERIDIONAL_SHARE = 0.4
 CLIMATE_OCEAN_BACKDROP_RGB = np.array([18, 28, 55], dtype=np.uint8)
 CLIMATE_LAND_BACKDROP_RGB = np.array([40, 46, 34], dtype=np.uint8)
@@ -1868,14 +1870,34 @@ def _draw_flow_arrows(
     pixel_scale: float,
     view_rotation: np.ndarray,
 ) -> Image.Image:
-    """Draw super arrows onto `image` (RGB) and return the result: each arrow is a tapered
-    body along its spline plus a triangular head, over a dark halo, drawn supersampled and
-    shrunk for smooth edges. Halos go down first so no arrow's halo cuts another's body,
-    and faster arrows are drawn last so they sit on top."""
+    """Draw super arrows onto `image` (RGB) and return the result (see `flow_arrow_layer`)."""
     if not arrows:
         return image
-    ss = FLOW_ARROW_SUPERSAMPLE if image.width * image.height <= FLOW_ARROW_SUPERSAMPLE_MAX_PIXELS else FLOW_ARROW_SUPERSAMPLE_LARGE
-    layer = Image.new("RGBA", (image.width * ss, image.height * ss), (0, 0, 0, 0))
+    layer = flow_arrow_layer(image.size, arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
+    return Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
+
+
+def flow_arrow_layer(
+    size: tuple[int, int],
+    arrows: "list[flow_arrows.FlowArrow]",
+    colors: list[tuple[int, int, int]],
+    projection: str,
+    scale: float,
+    offset_x: float,
+    offset_y: float,
+    pixel_scale: float,
+    view_rotation: np.ndarray,
+) -> Image.Image:
+    """Super arrows on a transparent RGBA layer of `size`: each arrow is a tapered body along
+    its spline plus a triangular head, over a dark halo, drawn supersampled and shrunk for
+    smooth edges. Halos go down first so no arrow's halo cuts another's body, and faster
+    arrows are drawn last so they sit on top. Shared by the standalone Wind/Ocean currents
+    views and their map overlays (map_overlays.py, #1132)."""
+    width, height = size
+    if not arrows:
+        return Image.new("RGBA", size, (0, 0, 0, 0))
+    ss = FLOW_ARROW_SUPERSAMPLE if width * height <= FLOW_ARROW_SUPERSAMPLE_MAX_PIXELS else FLOW_ARROW_SUPERSAMPLE_LARGE
+    layer = Image.new("RGBA", (width * ss, height * ss), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
     max_speed = max(a.mean_speed for a in arrows)
     order = np.argsort([a.mean_speed for a in arrows], kind="stable")
@@ -1883,7 +1905,7 @@ def _draw_flow_arrows(
     for i in order:
         arrow = arrows[i]
         px = _to_pixels(scale, offset_x, offset_y, _project_points(projection, _rotate(arrow.points_xyz, view_rotation))) * ss
-        pieces = _split_at_seams(px, image.width * ss)
+        pieces = _split_at_seams(px, width * ss)
         if not pieces:
             continue
         frac = np.sqrt(arrow.mean_speed / max_speed) if max_speed > 0 else 1.0
@@ -1897,8 +1919,7 @@ def _draw_flow_arrows(
     for _, fill_polys, color in shapes:
         for poly in fill_polys:
             draw.polygon([tuple(p) for p in poly], fill=(*color, 255))
-    layer = layer.resize(image.size, Image.Resampling.LANCZOS)
-    return Image.alpha_composite(image.convert("RGBA"), layer).convert("RGB")
+    return layer.resize(size, Image.Resampling.LANCZOS)
 
 
 def _current_arrow_colors(arrows: "list[flow_arrows.FlowArrow]") -> list[tuple[int, int, int]]:
@@ -3312,6 +3333,10 @@ def _render_map_png(  # noqa: C901
         return _render_plumes_view(world, projection, width, height, view_rotation)
     if view in LAYER_VIEWS:
         return _render_overlay_layer(world, view, projection, width, height, view_rotation)
+    from . import map_overlays  # imports this module, so not at the top
+
+    if view in map_overlays.OVERLAY_LAYERS:
+        return map_overlays.render_overlay_layer(world, view, projection, width, height, view_rotation)
     if view == "nodeAge":
         return _render_node_age_view(world, projection, width, height, view_rotation)
 

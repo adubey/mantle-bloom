@@ -1,0 +1,156 @@
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import {
+  activeScalarOverlay,
+  LINE_OVERLAYS,
+  SCALAR_OVERLAYS,
+  withLineOverlay,
+  withScalarOverlay,
+  type MapOverlay,
+  type ScalarOverlay,
+} from "./mapOverlays";
+
+interface Props {
+  overlays: MapOverlay[];
+  onChange: (overlays: MapOverlay[]) => void;
+  disabled?: boolean;
+}
+
+const ROW_LABEL: CSSProperties = { display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" };
+
+function lineSummary(overlays: MapOverlay[]): string {
+  const on = LINE_OVERLAYS.filter(({ id }) => overlays.includes(id));
+  if (on.length === 0) return "Overlays: none";
+  if (on.length === 1) return `Overlays: ${on[0].label}`;
+  return `Overlays: ${on.length} on`;
+}
+
+// The full app's map overlay picker (#1132), inside the sidebar's Map View box: a select for
+// the shading (one translucent wash at a time, since two washes mix into colours neither
+// legend describes; "Orbital view" is the plain map, as seen from orbit) and an "Overlays"
+// dropdown of checkboxes for the lines and arrows, which stack.
+export function OverlayPicker({ overlays, onChange, disabled }: Props) {
+  const scalar = activeScalarOverlay(overlays);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  // Close the dropdown on a click elsewhere or Escape, like a native select.
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>
+      <select
+        aria-label="Shading"
+        value={scalar ?? ""}
+        disabled={disabled}
+        onChange={(e) => onChange(withScalarOverlay(overlays, (e.target.value || null) as ScalarOverlay | null))}
+        style={{ width: "100%", fontSize: 12 }}
+      >
+        <option value="">Orbital view</option>
+        {SCALAR_OVERLAYS.map(({ id, label }) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <div ref={boxRef} style={{ position: "relative" }}>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-haspopup="true"
+          aria-expanded={open}
+          aria-controls={menuId}
+          onClick={() => setOpen((o) => !o)}
+          style={{ width: "100%", fontSize: 12, display: "flex", justifyContent: "space-between", gap: 6 }}
+        >
+          <span>{lineSummary(overlays)}</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        {open && (
+          <div
+            id={menuId}
+            role="group"
+            aria-label="Overlays"
+            style={{
+              position: "absolute",
+              top: "100%",
+              left: 0,
+              right: 0,
+              zIndex: 20,
+              marginTop: 2,
+              padding: "6px 8px",
+              display: "flex",
+              flexDirection: "column",
+              gap: 4,
+              background: "#1b1d24",
+              border: "1px solid #444",
+              borderRadius: 6,
+              boxShadow: "0 6px 18px rgba(0, 0, 0, 0.45)",
+            }}
+          >
+            {LINE_OVERLAYS.map(({ id, label }) => (
+              <label key={id} style={ROW_LABEL}>
+                <input
+                  type="checkbox"
+                  checked={overlays.includes(id)}
+                  onChange={(e) => onChange(withLineOverlay(overlays, id, e.target.checked))}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// /view's strip above the map (#1132): the shared map itself (`baseLabel`) and each overlay over
+// it are the choices of one "Views" radio group, so the guest page shows one thing at a time
+// with one legend, and the strip wraps cleanly on a phone.
+export function ViewPicker({ overlays, onChange, disabled, baseLabel }: Props & { baseLabel: string }) {
+  const name = useId();
+  const current = overlays.length > 0 ? overlays[overlays.length - 1] : null;
+  const choices: { id: MapOverlay | null; label: string }[] = [
+    { id: null, label: baseLabel },
+    ...SCALAR_OVERLAYS,
+    ...LINE_OVERLAYS,
+  ];
+  return (
+    <fieldset
+      disabled={disabled}
+      style={{ border: "1px solid #333", borderRadius: 6, padding: 8, fontSize: 12, margin: "0 0 12px" }}
+    >
+      <legend style={{ fontSize: 11 }}>Views</legend>
+      <div
+        role="radiogroup"
+        aria-label="Views"
+        style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 4 }}
+      >
+        {choices.map(({ id, label }) => (
+          <label key={id ?? "none"} style={ROW_LABEL}>
+            <input type="radio" name={name} checked={current === id} onChange={() => onChange(id ? [id] : [])} />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
