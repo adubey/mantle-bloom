@@ -21,10 +21,23 @@ def _env(monkeypatch):
 _S = None
 
 
+def _drain_registry():
+    """Empty the process-global registry, closing each session's runner (#1137)."""
+    for session in main._registry.list():
+        if session.runner is not None:
+            session.runner.close()
+        main._registry.remove(session.world_id)
+
+
 @pytest.fixture(autouse=True)
 def _session():
-    """The one public world these tests address, at /public/worlds/{id}/* (#563)."""
+    """The one public world these tests address, at /public/worlds/{id}/* (#563).
+
+    Starts from an empty registry (#1137): under xdist's load distribution a
+    neighbouring file can leave the shared registry at the world cap, so this
+    fixture establishes its own state instead of inheriting it (#334)."""
     global _S
+    _drain_registry()
     _S = main._wire_session(main._registry.create(name="public-test", is_public=True))
     yield _S
     if _S.runner is not None:
@@ -67,6 +80,16 @@ def _revision(client) -> str:
 
 def _step(client, revision=None):
     return client.post(f"/public/worlds/{_S.world_id}/step", json={"revision": revision or _revision(client)})
+
+
+def test_drain_registry_empties_even_a_full_registry():
+    # #1137: a neighbour that leaves the registry at the cap must not stop the
+    # next file's fixture from creating its world.
+    while len(main._registry) < main._registry.max_worlds:
+        main._wire_session(main._registry.create(name="leaked"))
+    _drain_registry()
+    assert main._registry.list() == []
+    main._registry.adopt(_S)  # restore this test's own world for its teardown
 
 
 def test_world_is_absent_before_one_exists(guest):
