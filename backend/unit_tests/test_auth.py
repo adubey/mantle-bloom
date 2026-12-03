@@ -48,6 +48,12 @@ def _fresh_app_state():
     yield
     session.world = None
     session.animation_stop_event.clear()
+    # Drain what this test created (#1137): leaving the registry at the world
+    # cap breaks whichever file xdist schedules next on this worker.
+    for leftover in main._registry.list():
+        if leftover.runner is not None:
+            leftover.runner.close()
+        main._registry.remove(leftover.world_id)
 
 
 @pytest.fixture
