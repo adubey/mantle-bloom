@@ -106,7 +106,16 @@ def main() -> int:
 
     built = _built_lib_path(target_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(built, dest)
+    # Copy to a temp file and atomically rename over dest -- never overwrite the installed
+    # module in place. macOS caches a binary's code signature per vnode, so rewriting the
+    # bytes of an already-loaded .so makes every later dlopen die with
+    # SIGKILL (Code Signature Invalid); a fresh inode avoids that.
+    tmp = dest.with_name(f".{dest.name}.tmp-{os.getpid()}")
+    try:
+        shutil.copy2(built, tmp)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
     print(f"Installed {MODULE_NAME} -> {dest}")
     return 0
 
