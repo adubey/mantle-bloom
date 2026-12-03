@@ -1,0 +1,62 @@
+{
+  "control_commit": "78ab31a4bb6075c214b095a343453c9fc72a1bb4",
+  "experiment_commit": "5f3fa45f9d1f78c02844aa98559236f908db09fa",
+  "control": {
+    "seed": 910211954,
+    "elapsed_myr": 0.0,
+    "climate_density": 4.0,
+    "sea_level_m": 0.0,
+    "land_area_fraction": 0.3188869084612055,
+    "rain_mm_yr": {
+      "global": 2011.9221695277447,
+      "ocean": 2713.3157611037327,
+      "land": 513.8100022735096,
+      "coastal_land": 1183.836077742377,
+      "deep_interior": 8.858323221254956,
+      "polar_land": 90.57486236450036
+    },
+    "land_water_import_mm_yr": 358.8293356678753,
+    "mean_ocean_wind_speed_m_s": 4.702881517520007,
+    "max_atmospheric_residual": 7.897863842042225e-15,
+    "parent_residual": 2.5389193765843893e-16,
+    "interface_residual": 2.1257543530162834e-16,
+    "input_sha256": "9050b085626af7e3314376fc72e1134c6aca6b7f7aa483ec9c723e500a2a27d3"
+  },
+  "experiment": {
+    "seed": 910211954,
+    "elapsed_myr": 0.0,
+    "climate_density": 4.0,
+    "sea_level_m": 0.0,
+    "land_area_fraction": 0.3188869084612055,
+    "rain_mm_yr": {
+      "global": 2014.49737908912,
+      "ocean": 2712.7564379416362,
+      "land": 523.0802852830731,
+      "coastal_land": 1208.4279412446901,
+      "deep_interior": 8.894261212001926,
+      "polar_land": 93.10062520330423
+    },
+    "land_water_import_mm_yr": 368.7730928060918,
+    "mean_ocean_wind_speed_m_s": 4.7165050976901135,
+    "max_atmospheric_residual": 1.6763146743440706e-14,
+    "parent_residual": 1.9141636637174887e-16,
+    "interface_residual": 2.1230369193815492e-16,
+    "input_sha256": "9050b085626af7e3314376fc72e1134c6aca6b7f7aa483ec9c723e500a2a27d3"
+  },
+  "max_annual_wind_vector_change_m_s": {
+    "ocean": 4.960390007743102,
+    "coastal_land": 4.0968855262961155
+  },
+  "image_pixel_change_pct": {
+    "wind": 3.73,
+    "precipitation": 2.82
+  },
+  "wall_seconds": {
+    "control": 5.24,
+    "experiment": 5.26
+  },
+  "peak_rss_bytes": {
+    "control": 772227072,
+    "experiment": 716685312
+  }
+}
