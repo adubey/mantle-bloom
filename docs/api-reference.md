@@ -650,8 +650,11 @@ hemisphere facing the viewer as an orthographic disc (see
   The map overlays (`map_overlays.OVERLAY_LAYERS`, #1132) are transparent RGBA layers of the
   same kind, which the app composites over the `"elevation"`, `"biome"` and `"combined"` maps:
   `"temperatureLayer"`, `"humidityLayer"` and `"precipitationLayer"` are a translucent colour
-  wash (alpha `SCALAR_WASH_ALPHA`, 0.42) in the standalone heatmaps' colour scales plus haloed
-  isolines (every 10 °C with a bold 0 °C line; every 4 g/kg; 250, 500 and 2,000 mm/yr), sampled
+  wash plus haloed isolines (every 10 °C with a bold 0 °C line; 1, 2, 4, 8, 12 and 16 g/kg; 250,
+  500 and 2,000 mm/yr). Temperature uses the standalone heatmap's colour scale at a flat alpha
+  (`SCALAR_WASH_ALPHA`, 0.42); humidity (rose to crimson) and precipitation (lilac to violet)
+  use their own single-hue ramps, away from the biome and elevation tints, whose opacity rises
+  with the value (`HUMIDITY_ALPHA`, `PRECIPITATION_ALPHA`), so dry ground stays clear. Sampled
   bilinearly from `ClimateFields` on a fixed ~50 km grid (temperature is the displayed surface
   temperature, ice-surface over glaciers and perennial sea ice); `"windLayer"` and
   `"oceanCurrentsLayer"` are the standalone views' super arrows (and swell rings) with no

@@ -57,6 +57,7 @@ export interface LegendSpec {
 }
 
 const rgb = (r: number, g: number, b: number) => `rgb(${r}, ${g}, ${b})`;
+const rgba = (r: number, g: number, b: number, a: number) => `rgba(${r}, ${g}, ${b}, ${a})`;
 
 // --- Colors, ported from render_image.py (see that module for the authoritative values). ---
 
@@ -130,40 +131,39 @@ const TEMPERATURE_GRADIENT: LegendGradient = {
   ],
 };
 
-// _HUMIDITY_STOP_G_KG / _HUMIDITY_STOP_RGB.
+// map_overlays.HUMIDITY_STOP_G_KG / HUMIDITY_STOP_RGB, with the wash's opacity ramp
+// (HUMIDITY_ALPHA, square-root in the value) so dry reads as clear here as it does on the map.
 const HUMIDITY_GRADIENT: LegendGradient = {
   min: 0,
-  max: 18.8,
+  max: 20,
   stops: [
-    { value: 0, color: rgb(120, 100, 60) },
-    { value: 4, color: rgb(170, 150, 90) },
-    { value: 8, color: rgb(140, 170, 110) },
-    { value: 12, color: rgb(70, 150, 140) },
-    { value: 16, color: rgb(30, 100, 140) },
-    { value: 18.8, color: rgb(15, 60, 110) },
+    { value: 0, color: rgba(255, 210, 220, 0.05) },
+    { value: 2, color: rgba(255, 150, 180, 0.29) },
+    { value: 6, color: rgba(250, 80, 130, 0.46) },
+    { value: 12, color: rgba(225, 35, 95, 0.63) },
+    { value: 20, color: rgba(175, 15, 70, 0.8) },
   ],
   ticks: [
     { value: 0, label: "0" },
-    { value: 10, label: "10" },
-    { value: 18.8, label: "18.8" },
+    { value: 4, label: "4" },
+    { value: 8, label: "8" },
+    { value: 16, label: "16" },
   ],
 };
 
-// _PRECIPITATION_STOP_MM / _PRECIPITATION_STOP_RGB.
+// map_overlays.PRECIPITATION_STOP_MM / PRECIPITATION_STOP_RGB, with PRECIPITATION_ALPHA's ramp.
 const PRECIPITATION_GRADIENT: LegendGradient = {
   min: 0,
   max: 6000,
   stops: [
-    { value: 0, color: rgb(180, 160, 100) },
-    { value: 500, color: rgb(200, 190, 110) },
-    { value: 1200, color: rgb(140, 180, 90) },
-    { value: 2400, color: rgb(60, 140, 90) },
-    { value: 4000, color: rgb(40, 90, 150) },
-    { value: 6000, color: rgb(20, 40, 120) },
+    { value: 0, color: rgba(215, 180, 255, 0.04) },
+    { value: 1000, color: rgba(170, 110, 255, 0.32) },
+    { value: 3000, color: rgba(125, 60, 245, 0.52) },
+    { value: 6000, color: rgba(90, 30, 200, 0.72) },
   ],
   ticks: [
     { value: 0, label: "0" },
-    { value: 3000, label: "3000" },
+    { value: 2000, label: "2000" },
     { value: 6000, label: "6000" },
   ],
 };
@@ -782,7 +782,7 @@ export function overlayLegendFor(overlay: MapOverlay): LegendSpec {
       return {
         title: "Moisture: humidity (g/kg)",
         gradient: HUMIDITY_GRADIENT,
-        symbols: [{ kind: "line", color: ISOLINE_COLOR, label: "Every 4 g/kg" }],
+        symbols: [{ kind: "line", color: ISOLINE_COLOR, label: "1, 2, 4, 8, 12 and 16 g/kg" }],
       };
     case "precipitation":
       return {

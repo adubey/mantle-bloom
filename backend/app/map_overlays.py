@@ -87,6 +87,31 @@ class ScalarOverlay:
     encode: Callable[[np.ndarray], np.ndarray]
     levels: tuple[float, ...]
     major_levels: tuple[float, ...] = ()
+    # `(low, high)` wash opacity, linear in the encoded value; None keeps SCALAR_WASH_ALPHA
+    # everywhere. A ramp lets a single-hue field read as density (dry = clear).
+    alpha: tuple[float, float] | None = None
+
+
+# Humidity and precipitation get their own single-hue ramps, not render_image's standalone-view
+# palettes: those run tan -> green -> blue like the biome and elevation tints underneath, so a
+# translucent wash of them vanished into the map. Each hue here is one no Köppen class, ocean
+# province or elevation tint uses at this saturation (and differs from the plate boundaries'
+# pink); its opacity rises with the value, so arid land stays clear and wet land is tinted
+# hard. Hand-synced with legendData.ts's HUMIDITY_GRADIENT / PRECIPITATION_GRADIENT.
+HUMIDITY_STOP_G_KG = np.array([0.0, 2.0, 6.0, 12.0, 20.0])
+HUMIDITY_STOP_RGB = np.array([(255, 210, 220), (255, 150, 180), (250, 80, 130), (225, 35, 95), (175, 15, 70)])
+HUMIDITY_ALPHA = (0.05, 0.8)
+PRECIPITATION_STOP_MM = np.array([0.0, 1000.0, 3000.0, 6000.0])
+PRECIPITATION_STOP_RGB = np.array([(215, 180, 255), (170, 110, 255), (125, 60, 245), (90, 30, 200)])
+PRECIPITATION_ALPHA = (0.04, 0.72)
+
+
+def humidity_overlay_colors(humidity_g_kg: np.ndarray) -> np.ndarray:
+    return render_image._interp_colors(humidity_g_kg, HUMIDITY_STOP_G_KG, HUMIDITY_STOP_RGB)
+
+
+def precipitation_overlay_colors(precipitation_mm: np.ndarray) -> np.ndarray:
+    return render_image._interp_colors(precipitation_mm, PRECIPITATION_STOP_MM, PRECIPITATION_STOP_RGB)
 
 
 SCALAR_OVERLAYS = {
@@ -94,11 +119,19 @@ SCALAR_OVERLAYS = {
     TEMPERATURE_LAYER: ScalarOverlay(
         render_image.temperature_colors, lambda v: (v + 60.0) / 100.0, (-50.0, -40.0, -30.0, -20.0, -10.0, 0.0, 10.0, 20.0, 30.0), (0.0,),
     ),
-    HUMIDITY_LAYER: ScalarOverlay(render_image.humidity_colors, lambda v: v / 20.0, (4.0, 8.0, 12.0, 16.0)),
+    HUMIDITY_LAYER: ScalarOverlay(
+        humidity_overlay_colors,
+        lambda v: np.sqrt(np.maximum(v, 0.0) / 20.0),
+        (1.0, 2.0, 4.0, 8.0, 12.0, 16.0),
+        alpha=HUMIDITY_ALPHA,
+    ),
     # The arid (250 mm), semi-arid (500 mm) and wet (2000 mm) thresholds; finer steps crowd
     # into triple lines along every rainy coast.
     PRECIPITATION_LAYER: ScalarOverlay(
-        render_image.precipitation_colors, lambda v: np.sqrt(np.maximum(v, 0.0) / 6000.0), (250.0, 500.0, 2000.0),
+        precipitation_overlay_colors,
+        lambda v: np.sqrt(np.maximum(v, 0.0) / 6000.0),
+        (250.0, 500.0, 2000.0),
+        alpha=PRECIPITATION_ALPHA,
     ),
 }
 
@@ -174,7 +207,12 @@ def _scalar_layer(
 
     pixel_scale = render_image._stroke_scale(width)
     minor, major = _isoline_masks(value, inside, spec)
-    alpha = np.where(inside, SCALAR_WASH_ALPHA * coverage / 255.0, 0.0)
+    if spec.alpha is None:
+        opacity: np.ndarray | float = SCALAR_WASH_ALPHA
+    else:
+        low, high = spec.alpha
+        opacity = low + (high - low) * np.clip((value - 1.0) / 254.0, 0.0, 1.0)
+    alpha = np.where(inside, opacity * coverage / 255.0, 0.0)
     out_rgb, out_alpha = rgb * alpha[:, :, None], alpha  # premultiplied
     for mask, line_px in ((minor, ISOLINE_WIDTH_PX), (major, ISOLINE_MAJOR_WIDTH_PX)):
         if not mask.any():

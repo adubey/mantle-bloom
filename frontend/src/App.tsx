@@ -36,7 +36,7 @@ import AnimationModal from "./AnimationModal";
 import AnimationStoppedModal, { type FailedAnimation } from "./AnimationStoppedModal";
 import SaveAnimationModal from "./SaveAnimationModal";
 import Legend from "./Legend";
-import OverlayControls from "./OverlayControls";
+import { OverlayPicker } from "./OverlayControls";
 import { normalizeOverlays, overlayForLegacyView, supportsOverlays, type MapOverlay } from "./mapOverlays";
 import { useMapOverlayImages } from "./useMapOverlayImages";
 import MeasureOverlay from "./MeasureOverlay";
@@ -422,8 +422,6 @@ export default function App() {
   // across a browser refresh" precedent as highlightedBiome.
   const [showMountains, setShowMountains] = useState(false);
   const [showPlainsPlateaus, setShowPlainsPlateaus] = useState(false);
-  const [smoothSeaIce, setSmoothSeaIce] = useState(true);
-  const [softSeaIceEdge, setSoftSeaIceEdge] = useState(true);
   useEffect(() => {
     if (mapView !== "elevation") {
       setShowMountains(false);
@@ -433,8 +431,10 @@ export default function App() {
   // refresh() reads these at call time (see its own definition below) rather than taking them
   // as arguments -- avoids threading more params through every one of refresh()'s several
   // call sites, the same `mapViewRef` pattern used just above for the same reason.
-  const terrainOverlayRef = useRef({ showMountains, showPlainsPlateaus, smoothSeaIce, softSeaIceEdge });
-  terrainOverlayRef.current = { showMountains, showPlainsPlateaus, smoothSeaIce, softSeaIceEdge };
+  // (High-res sea ice and its soft edge used to be toggles here too; both are always on now,
+  // renderWorld's defaults.)
+  const terrainOverlayRef = useRef({ showMountains, showPlainsPlateaus });
+  terrainOverlayRef.current = { showMountains, showPlainsPlateaus };
   // Every world in this server process and the one this tab is showing (#563).
   // The selection lives in `?world=<id>` so tabs can show different worlds and
   // a refresh returns to the same one.
@@ -743,17 +743,12 @@ export default function App() {
       return;
     }
     const requestId = ++renderRequestIdRef.current;
-    const {
-      showMountains: mountains,
-      showPlainsPlateaus: plainsPlateaus,
-      smoothSeaIce: smoothIce,
-      softSeaIceEdge: softIceEdge,
-    } = terrainOverlayRef.current;
+    const { showMountains: mountains, showPlainsPlateaus: plainsPlateaus } = terrainOverlayRef.current;
     setRendering(true);
     try {
       const data = await renderWorld(
         worldIdRef.current!, proj, view, RENDER_WIDTH, RENDER_HEIGHT, viewRotation,
-        mountains, plainsPlateaus, smoothIce, softIceEdge,
+        mountains, plainsPlateaus,
       );
       if (requestId === renderRequestIdRef.current) setRenderData(data);
     } catch (e) {
@@ -1383,7 +1378,7 @@ export default function App() {
       refresh(projection, mapView, rotation);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projection, mapView, rotation, showMountains, showPlainsPlateaus, smoothSeaIce, softSeaIceEdge]);
+  }, [projection, mapView, rotation, showMountains, showPlainsPlateaus]);
 
   // Persists projection/mapView/rotation to VIEW_COOKIE_NAME on every change, so the next
   // page load's `initialView` (see loadViewCookie above) picks up wherever the user left off.
@@ -2160,7 +2155,7 @@ export default function App() {
           </fieldset>
 
           <button onClick={() => setShowStatsModal(true)} disabled={!summary && !stats} style={{ fontSize: 12 }}>
-            📊 Stats
+            📊 Stats…
           </button>
 
           <button
@@ -2168,7 +2163,7 @@ export default function App() {
             disabled={!summary && !animating}
             style={{ fontSize: 12 }}
           >
-            🎛️ Controls
+            🎛️ Controls…
           </button>
 
           <fieldset style={{ border: "1px solid #333", borderRadius: 6, padding: 8, fontSize: 12 }}>
@@ -2179,7 +2174,7 @@ export default function App() {
               disabled={!summary || animating}
               style={{ width: "100%", fontSize: 12, marginBottom: 6 }}
             >
-              {stepYears.toLocaleString()} years/step
+              {stepYears.toLocaleString()} years/step…
             </button>
             {/* Play / Stop / Record -- the classic tape-deck order. Play has the server advance
                 the world continuously (a step of "Years per step" at a time, see handlePlay)
@@ -2280,6 +2275,10 @@ export default function App() {
                 </optgroup>
               )}
             </select>
+            {/* Climate and plate-boundary overlays over the three surface maps (#1132). */}
+            {supportsOverlays(mapView) && (
+              <OverlayPicker overlays={mapOverlays} onChange={setMapOverlays} disabled={animating || !summary} />
+            )}
             {mapView !== "crossSection" && (
               <>
             <select
@@ -2490,32 +2489,6 @@ export default function App() {
               ) : (
                 <div style={{ opacity: 0.6 }}>Click a plate, or press Tab.</div>
               )}
-            </fieldset>
-          )}
-
-          {supportsOverlays(mapView) && (
-            <OverlayControls overlays={mapOverlays} onChange={setMapOverlays} disabled={animating || !summary} />
-          )}
-
-          {supportsOverlays(mapView) && (
-            <fieldset style={{ border: "1px solid #333", borderRadius: 6, padding: 8, fontSize: 12 }}>
-              <legend style={{ fontSize: 11 }}>Sea ice</legend>
-              <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={smoothSeaIce}
-                  onChange={(e) => setSmoothSeaIce(e.target.checked)}
-                />
-                High-res sea ice
-              </label>
-              <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={softSeaIceEdge}
-                  onChange={(e) => setSoftSeaIceEdge(e.target.checked)}
-                />
-                Soft sea ice edge
-              </label>
             </fieldset>
           )}
 

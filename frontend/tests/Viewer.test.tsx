@@ -265,7 +265,7 @@ describe("Viewer (/view)", () => {
     assert.ok(screen.getByText(/You've used all 3 of this browser's advances\./));
   });
 
-  it("toggles climate and plate-boundary overlays over the shared map (#1132)", async () => {
+  it("offers the climate and plate-boundary overlays as one choice of view (#1132)", async () => {
     const w1 = makeListing({ world_id: "w1", name: "Kepler-186 f" });
     const requested: string[] = [];
     installFetchMock({ worlds: () => [w1], onOverlay: (layer) => requested.push(layer) });
@@ -273,28 +273,31 @@ describe("Viewer (/view)", () => {
     render(<Viewer />);
 
     await screen.findByText("Kepler-186 f");
-    // Overlays start off: the first paint is the cached map alone.
+    // The shared map alone is the first view: nothing over it, nothing fetched.
+    const views = screen.getByRole("radiogroup", { name: "Views" });
+    assert.equal((screen.getByLabelText("Elevation & biome") as HTMLInputElement).checked, true);
     assert.equal(requested.length, 0);
     assert.equal(screen.queryByLabelText("Overlay legend"), null);
+    assert.equal(views.querySelectorAll("input[type=radio]").length, 7);
 
     fireEvent.click(screen.getByLabelText("Temperature"));
-    fireEvent.click(screen.getByLabelText("Wind"));
-    fireEvent.click(screen.getByLabelText("Plate boundaries"));
-    await waitFor(() => assert.deepEqual([...requested].sort(), ["plateBoundariesLayer", "temperatureLayer", "windLayer"]));
-    const legend = screen.getByLabelText("Overlay legend");
-    assert.ok(legend.textContent?.includes("Temperature (°C)"));
-    assert.ok(legend.textContent?.includes("Plate boundary"));
+    await waitFor(() => assert.deepEqual(requested, ["temperatureLayer"]));
+    assert.ok(screen.getByLabelText("Overlay legend").textContent?.includes("Temperature (°C)"));
 
-    // Shading is one at a time: picking Precipitation replaces Temperature.
-    fireEvent.click(screen.getByLabelText("Precipitation"));
+    // Views are exclusive: Wind replaces Temperature, legend and all.
+    fireEvent.click(screen.getByLabelText("Wind"));
     assert.equal((screen.getByLabelText("Temperature") as HTMLInputElement).checked, false);
-    await waitFor(() => assert.ok(requested.includes("precipitationLayer")));
-    assert.ok(!screen.getByLabelText("Overlay legend").textContent?.includes("Temperature (°C)"));
+    await waitFor(() => assert.ok(requested.includes("windLayer")));
+    const legend = screen.getByLabelText("Overlay legend");
+    assert.ok(legend.textContent?.includes("Wind"));
+    assert.ok(!legend.textContent?.includes("Temperature (°C)"));
 
-    // A layer turned off and on again is served from what's already loaded.
-    fireEvent.click(screen.getByLabelText("Wind"));
-    fireEvent.click(screen.getByLabelText("Wind"));
-    assert.equal(requested.filter((layer) => layer === "windLayer").length, 1);
+    // Back to a view already shown is served from what's already loaded.
+    fireEvent.click(screen.getByLabelText("Temperature"));
+    assert.equal(requested.filter((layer) => layer === "temperatureLayer").length, 1);
+
+    fireEvent.click(screen.getByLabelText("Elevation & biome"));
+    assert.equal(screen.queryByLabelText("Overlay legend"), null);
   });
 
   it("offers guests an open expando of the full version's other views (#560)", async () => {
@@ -310,8 +313,17 @@ describe("Viewer (/view)", () => {
     const images = [...details.querySelectorAll("img")];
     assert.deepEqual(
       images.map((img) => img.getAttribute("src")),
-      ["/preview/temperature.webp", "/preview/ocean-currents.webp", "/preview/cross-section.webp"],
+      ["/preview/cross-section.webp"],
     );
+    // /view shows climate itself now (#1132), so the expando shows what it can't: the
+    // cross-section, a recorded animation, and making and saving worlds.
+    const video = details.querySelector("video");
+    assert.ok(video);
+    assert.equal(video.getAttribute("src"), "/preview/animation.mp4");
+    assert.equal(video.getAttribute("preload"), "none");
+    assert.ok(video.muted);
+    assert.ok(details.textContent?.includes("Create animations"));
+    assert.ok(details.textContent?.includes("Create & export worlds"));
     // Scheduling hints so preview images stay low priority behind the map render.
     assert.ok(
       images.every(

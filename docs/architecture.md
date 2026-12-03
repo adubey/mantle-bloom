@@ -172,10 +172,11 @@ long-press-and-drag interaction that previews a cheap wireframe graticule client
 simulation-model/rendering-and-inspectors.md#rotating-the-view); that gesture itself was later extracted into
 `rotationDrag.ts`'s `useRotationDrag` hook so `PlateInspector.tsx` could reuse it for a
 completely different kind of content (translucent plate ellipses, click-to-select,
-Tab/Shift+Tab). On the Elevation, Biome and Elevation & Biome views the sidebar's Overlays
-group (`OverlayControls.tsx`, state rules in `mapOverlays.ts`) adds climate and
-plate-boundary overlays (#1132): at most one scalar shading (temperature, moisture,
-precipitation) plus any of wind, ocean currents and plate boundaries. Each active overlay is
+Tab/Shift+Tab). On the Elevation, Biome and Elevation & Biome views the sidebar's Map View
+box adds climate and plate-boundary overlays (#1132; `OverlayControls.tsx`'s `OverlayPicker`,
+state rules in `mapOverlays.ts`): a Shading select for at most one scalar wash (temperature,
+moisture, precipitation) and a "Lines & arrows" dropdown for any of wind, ocean currents and
+plate boundaries. Each active overlay is
 its own `GET /worlds/{world_id}/render?view=<overlay>Layer` transparent PNG
 (`map_overlays.py`), fetched by `useMapOverlayImages.ts` for the committed projection and
 rotation, kept while it stays on, refetched after each step, and composited over the base frame by
@@ -298,8 +299,9 @@ takes a large body needs its own entry in `body_limit.limit_for`.
 
 Logged-out visitors land on `/view` (#373), which shows public worlds in the Eckert IV
 projection, in the biome or elevation view only, and can step them by a fixed 100 kyr.
-Viewers can toggle the same climate and plate-boundary overlays as the full app over that
-map (#1132), each fetched from `/public/worlds/{world_id}/overlay` and composited in the browser. A
+A "Views" strip above the map (#1132, `OverlayControls.tsx`'s `ViewPicker`) lets a viewer put
+one of the full app's climate or plate-boundary overlays over it at a time, fetched from
+`/public/worlds/{world_id}/overlay` and composited in the browser. A
 world whose run loop is on lists even when private, with a live marker, so anyone can
 watch a planet that is currently stepping (#597); it drops back out when the run stops. It
 reaches the world only through `/public/worlds/{world_id}/world`, `/public/worlds/{world_id}/render`, `/public/worlds/{world_id}/overlay` and `/public/worlds/{world_id}/step` (see
@@ -308,10 +310,12 @@ so creating, saving, loading, animating and reconfiguring a world all stay behin
 `/worlds/*` guard above.
 
 Below the map, free and logged-out visitors get a "Features of the full version" expando
-(#560, `FullVersionPreview.tsx`), open by default: screenshots of the full version's other
-views (temperature, ocean currents, the lithosphere cross-section). They are static
-files in `frontend/public/preview/`, served by the frontend fallback, so the preview adds no
-public route and costs no render. Replace a screenshot by overwriting its `.webp` there.
+(#560, `FullVersionPreview.tsx`), open by default: a screenshot of the lithosphere
+cross-section, a short clip of a recorded animation (the README's, re-encoded; it plays muted
+only while on screen, and not for reduced motion), and a text card on creating and saving
+worlds. The media are static files in `frontend/public/preview/`, served by the frontend
+fallback, so the preview adds no public route and costs no render. Replace one by overwriting
+its file there.
 
 Each browser may trigger at most 30 step computations. The count is kept in an HMAC-signed
 `mb_guest` cookie, so it can't be edited down, though clearing the cookie resets it (a usage

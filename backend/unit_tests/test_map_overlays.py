@@ -32,12 +32,38 @@ def test_every_overlay_is_a_transparent_layer_in_every_projection(world, layer, 
 @pytest.mark.parametrize("layer", map_overlays.SCALAR_OVERLAY_LAYERS)
 def test_scalar_overlays_are_a_translucent_wash_over_the_whole_sphere(world, layer):
     # The wash must let relief and biome colours through everywhere: no pixel is opaque, and
-    # most of the sphere sits at the wash's own alpha.
+    # the sphere is painted at most at the wash's top opacity (isolines aside).
+    spec = map_overlays.SCALAR_OVERLAYS[layer]
     alpha = _rgba(world, layer)[:, :, 3]
     assert alpha.max() < 255
     painted = alpha[alpha > 0]
+    top = map_overlays.SCALAR_WASH_ALPHA if spec.alpha is None else spec.alpha[1]
+    assert np.mean(painted <= round(255 * top) + 2) > 0.5
+
+
+def test_temperature_washes_the_sphere_at_one_opacity(world):
+    alpha = _rgba(world, map_overlays.TEMPERATURE_LAYER)[:, :, 3]
+    painted = alpha[alpha > 0]
     wash = round(255 * map_overlays.SCALAR_WASH_ALPHA)
     assert np.mean(np.abs(painted.astype(int) - wash) <= 2) > 0.5
+
+
+@pytest.mark.parametrize(
+    ("layer", "dry", "wet"),
+    [(map_overlays.HUMIDITY_LAYER, 0.0, 16.0), (map_overlays.PRECIPITATION_LAYER, 0.0, 4000.0)],
+)
+def test_moisture_washes_are_clear_where_dry_and_strong_where_wet(layer, dry, wet):
+    # Review of #1132: the humidity/precipitation washes reused the standalone views' tan ->
+    # green -> blue ramps and vanished into the biome colours. They are now one off-palette hue
+    # whose opacity rises with the value, and neither reuses those ramps.
+    spec = map_overlays.SCALAR_OVERLAYS[layer]
+    assert spec.alpha is not None
+    low, high = spec.alpha
+    assert low < 0.1 and high > 0.6
+    assert spec.colors not in (render_image.humidity_colors, render_image.precipitation_colors)
+    rgb = spec.colors(np.array([dry, wet])).astype(int)
+    # Saturated and not green: red or blue dominates green by a wide margin at the wet end.
+    assert max(rgb[1, 0], rgb[1, 2]) - rgb[1, 1] > 100
 
 
 @pytest.mark.parametrize("layer", map_overlays.LINE_OVERLAY_LAYERS)
