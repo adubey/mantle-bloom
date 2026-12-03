@@ -16,7 +16,11 @@ export function downloadBlob(blob: Blob, filename: string): void {
     a.click();
   } finally {
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
+    const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
+    // Revoking is best-effort cleanup, so it must not keep a Node process alive for
+    // 60s (the frontend tests otherwise linger a minute after passing); browsers
+    // return a plain number here, which has no unref to call.
+    (revokeTimer as { unref?: () => void }).unref?.();
   }
 }
 

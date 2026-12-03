@@ -394,7 +394,10 @@ describe("Viewer (/view)", () => {
       throw new Error(`Unexpected fetch: ${url.pathname}${url.search}`);
     }) as typeof fetch;
 
-    render(<Viewer learnMoreDwellMs={50} />);
+    // A 500ms dwell (instead of 50ms) gives the awaits below a wide margin on
+    // slow CI: with 50ms the dwell could expire before the second phase was
+    // pushed, so the first phase's links vanished early and this test flaked.
+    render(<Viewer learnMoreDwellMs={500} />);
 
     await screen.findByText("Plate tectonics — Wikipedia");
     await waitFor(() => assert.ok(pollResolve));
@@ -420,7 +423,7 @@ describe("Viewer (/view)", () => {
     // After the dwell elapses, the queued second phase appears, then clears.
     await screen.findByText("Climate — Wikipedia");
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 80));
+      await new Promise((resolve) => setTimeout(resolve, 600));
     });
     assert.equal(screen.queryByText("Climate — Wikipedia"), null);
   });
