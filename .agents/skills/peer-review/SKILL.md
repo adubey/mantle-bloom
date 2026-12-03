@@ -1,6 +1,6 @@
 ---
 name: peer-review
-description: Coordinate independent multi-agent code reviews on a pull request across Antigravity, Claude Code, Codex, and Muse Code, preferring already-open windows with a headless CLI option, and notify the author agent when all reviews complete.
+description: Coordinate independent multi-agent reviews on a pull request, RFC, issue, diagnostic setup, or implementation plan across Antigravity, Claude Code, Codex, and Muse Code, preferring headless CLI reviewers with open-window fallback and workspace cleanup.
 ---
 
 # Multi-agent peer review
@@ -20,20 +20,21 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    number). Run `python3 bin/peer_review.py doctor` if you haven't verified local CLIs and
    `gh` in this session yet (note: `doctor` checks host context only; headless CLI sandbox
    access to `gh`/Keychain is reported as untested).
-2. Create the review request with `bin/peer_review.py request`, passing `--model=standard`
-   or `--model=advanced` (or `:MODEL` per reviewer), `--focus code|eval` (`code` is the
-   default; use `eval` for diagnostic scripts or gate evaluation setups), and one `--reviewer`
-   flag per requested reviewer in the form `AGENT[:MODEL[:REASONING]]`. Headless CLI mode is
-   the default (spawns background reviewer processes in detached worktrees); pass `--no-spawn`
-   only when the user asks to use already-open windows instead. Its review trees follow the
-   [`worktree` skill](../worktree/SKILL.md): siblings of the primary checkout by default, or
-   pass `--worktree-root <primary>/worktrees` if your sandbox can't leave the workspace root:
+2. Create the review request with `bin/peer_review.py request`, passing `--pr <N>` (or
+   `--issue <N>` for GitHub issues), `--model=standard` or `--model=advanced` (or `:MODEL`
+   per reviewer), `--focus code|eval|rfc|issue|plan` (`code` is the default), and one
+   `--reviewer` flag per requested reviewer in the form `AGENT[:MODEL[:REASONING]]`. Headless
+   CLI mode is the default (spawns background reviewer processes in detached worktrees); pass
+   `--no-spawn` only when the user asks to use already-open windows instead. Its review trees
+   follow the [`worktree` skill](../worktree/SKILL.md): siblings of the primary checkout by
+   default, or pass `--worktree-root <primary>/worktrees` if your sandbox can't leave the
+   workspace root:
 
    ```bash
-   python3 bin/peer_review.py request --pr <N> \
+   python3 bin/peer_review.py request (--pr <N> | --issue <N>) \
      --author <your-agent> \
      --model=standard \
-     [--focus code|eval] \
+     [--focus code|eval|rfc|issue|plan] \
      --reviewer <agent1> \
      --reviewer <agent2>
    ```
@@ -51,22 +52,26 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    needs:
    - Muse runs with `--trust-workspace --approval-mode never --disable-request-user-input --json`.
    - `claude -p` gets an allow list (`CLAUDE_REVIEW_ALLOW` in `bin/peer_review.py`),
-     `--add-dir <state_dir>`, scoped `Write`/`Edit` access to its local review file
-     `pr-<N>-<slot>-review.md`, and `--output-format stream-json --verbose`.
+     `--add-dir` for the state/output directories, scoped `Write`/`Edit` access (`//abs/path`)
+     to its local review file `pr-<N>-<slot>-review.md` outside `.git/`, and
+     `--output-format stream-json --verbose`.
    - `codex exec` runs in the `workspace-write` sandbox with network access, plus write access
-     to the git common dir and the review state.
+     to the git common dir and the review state/output directories.
    - `agy` runs with `--output-format stream-json` and `--add-dir` for the git common dir and
-     review state.
+     review state/output directories.
 
    A review tree left from an earlier round of the same PR is moved to the PR's current head.
    If that tree has changes in it, the request refuses rather than overwriting them.
 
-   For `mode == "cli"` slots, `wait` records the spawned PID, log path (`pr-<N>-<slot>.log`),
-   and local fallback output path (`pr-<N>-<slot>-review.md` inside the state directory). If
-   a reviewer exits without posting, `wait` wakes immediately as either `posted_locally`
-   (when a valid local fallback review file was written) or `failed` (with the log tail).
-   `wait` warns by default after `--stall-timeout` seconds of inactivity (600 s); pass
-   `--stall-fail` to fail stalled slots, or `cancel --pr <N> --slot <slot>` to stop one.
+   For `mode == "cli"` slots, `request` creates the detached review tree and spawns each CLI
+   reviewer, recording the spawned PID, log path (`pr-<N>-<slot>.log`), worktree path, and
+   local fallback output path (`pr-<N>-<slot>-review.md` under
+   `~/.local/state/mantle-bloom/review-out` when state is inside `.git/`). `wait` monitors
+   those fields and wakes immediately as either `posted_locally` (when a valid local fallback
+   review file was written and the process exited or logged its fallback marker) or `failed`
+   (with the log tail). `wait` warns by default after `--stall-timeout` seconds of inactivity
+   (600 s); pass `--stall-fail` to fail and terminate stalled slots, or `cancel --pr <N> --slot <slot>`
+   to stop one.
 
    If `--no-spawn` was requested, `request` waits briefly (`--claim-wait 2.0`) to see whether
    standby listeners in open windows claim the slots automatically, or outputs prompt one-liners
@@ -86,17 +91,23 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    Antigravity or `run_in_background` in Claude Code) rather than blocking the foreground
    turn, unless the user asks to block.
 
-### Diagnostic / Eval Review (`--focus eval`)
+### Reviewing Evals, RFCs, Issues, and Plans (`--focus`)
 
-Use `--focus eval` when an RFC gate, A/B replay script, or exploration probe needs an
-independent check for bugs in the diagnostic code or flaws in the evaluation setup:
+Choose `--focus` to tailor the reviewer checklist (and pass `--issue <N>` when reviewing a
+GitHub issue rather than a PR):
 
-- For an exploration probe or `bin/debug/` script that is not yet part of an implementation
-  PR, open a **review-only draft PR** (clearly titled/marked `DO NOT MERGE`; see
-  [`explore-problem`](../explore-problem/SKILL.md)).
-- Request reviews with `--focus eval`. Reviewers switch from general PR review to verifying
-  physical units and signs, grid/index boundaries, metric validity vs. gate intent, baseline/
-  commit/step-size comparability, held-out seed isolation, and silent clipping or NaNs.
+- `--focus eval`: use when an RFC gate, A/B replay script, or exploration probe (on a PR or
+  review-only `DO NOT MERGE` draft PR; see [`explore-problem`](../explore-problem/SKILL.md))
+  needs an independent check for bugs in the diagnostic code or flaws in the evaluation setup
+  (physical units/signs, grid boundaries, metric validity, baseline comparability, held-out
+  seed isolation, silent clipping/NaNs).
+- `--focus rfc`: use for RFC proposals (`rfc/NNNN-slug.md` on a PR or `--issue <N>`) to focus
+  on scientific grounding, conservation/physical principles, falsifiable gate criteria, and
+  alternative hypotheses alongside [`rfc-review`](../rfc-review/SKILL.md).
+- `--focus issue`: use on GitHub issues (`--issue <N>`) to check problem framing, root-cause
+  evidence in current code, scope boundaries, acceptance criteria, and metric alignment.
+- `--focus plan`: use for implementation plans (on an issue or plan PR) to check step ordering,
+  dependencies, unstated assumptions, failure/re-plan triggers, referenced paths, and checks.
 
 ## 2. Stand by or claim a review (reviewer agent)
 
@@ -195,12 +206,14 @@ When the background `bin/peer_review.py wait --pr <N>` task finishes and wakes y
 
    - For any `failed` slot, inspect the printed log tail (`pr-<N>-<slot>.log` in the state
      directory): if the CLI wrote a full review into its log before crashing, extract or
-     retry the slot (`request --force` or open-window `claim`), rather than waiting blindly.
+     retry (`request --force` replaces the whole request and re-spawns all slots, so preserve
+     any already-completed reviews first, or re-claim in an open window), rather than waiting
+     blindly.
 
 2. Fetch the full review bodies and inline comments from GitHub:
 
    ```bash
-   gh pr view <N> --comments
+   gh pr view <N> --comments            # or: gh issue view <N> --comments
    gh api repos/:owner/:repo/pulls/<N>/reviews
    gh api repos/:owner/:repo/pulls/<N>/comments
    ```
@@ -211,3 +224,9 @@ When the background `bin/peer_review.py wait --pr <N>` task finishes and wakes y
    when asked), run [`pre-push-check`](../pre-push-check/SKILL.md), push the updated branch,
    add a `## Review fixes` section to the PR description or reply on the PR, and report the
    outcome.
+5. **Clean up created workspaces** after the review is done (never leave stale `review-<N>-*`
+   trees behind):
+
+   ```bash
+   python3 bin/peer_review.py cleanup --pr <N>   # or --issue <N>
+   ```

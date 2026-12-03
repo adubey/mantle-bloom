@@ -238,8 +238,8 @@ def test_build_cli_command_passes_model_and_reasoning(tmp_path):
         "Bash(gh pr comment *)",
         "Bash(python3 bin/peer_review.py complete *)",
         "Bash(git status *)",
-        f"Write({out_file})",
-        f"Edit({out_file})",
+        f"Write(/{out_file.resolve()})",
+        f"Edit(/{out_file.resolve()})",
     } <= set(allow)
     assert "Write" not in allow and "Edit" not in allow  # write/edit stays scoped to output_path
     # Nothing that approves, merges or starts more reviews runs unprompted (PR #951 review).
@@ -834,3 +834,176 @@ def test_eval_focus_brief_cancel_and_doctor(tmp_path):
     assert "claude: ok (/usr/local/bin/claude)" in report
     assert "GitHub CLI (host context): ok" in report
     assert "untested" in report
+
+
+def test_claude_output_dir_outside_git_and_double_slash_rule(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+    git_state = tmp_path / "repo" / ".git" / "mantle-bloom-handoff" / "reviews"
+    out = pr_mod.review_output_path(git_state, 1001, "claude")
+    assert ".git" not in out.parts
+    assert out == (tmp_path / "xdg-state" / "mantle-bloom" / "review-out" / "pr-1001-claude-review.md").resolve()
+
+    req = pr_mod.create_review_request(tmp_path, pr=1001, reviewer_specs=["claude"], spawn=True)
+    cmd = pr_mod.build_cli_command(req, req.slots[0], tmp_path / "wt", output_path=out)
+    settings = json.loads(cmd[cmd.index("--settings") + 1])
+    allow = settings["permissions"]["allow"]
+    assert f"Write(/{out.resolve()})" in allow
+    assert f"Edit(/{out.resolve()})" in allow
+
+
+def test_cancel_and_stall_fail_use_killpg_and_refuse_settled(tmp_path):
+    req = pr_mod.create_review_request(
+        tmp_path,
+        pr=1002,
+        reviewer_specs=["claude", "codex"],
+        spawn=True,
+        requested_at="2020-01-01T00:00:00Z",
+    )
+    req.slots[0].pid = 44444
+    req.slots[0].status = "claimed"
+    req.slots[0].claimed_at = "2020-01-01T00:00:00Z"
+    req.slots[1].pid = 55555
+    req.slots[1].status = "completed"
+    pr_mod.save_request(tmp_path, req)
+
+    # Settled slot refuses cancellation
+    with pytest.raises(ValueError, match="Cannot cancel settled slot"):
+        pr_mod.cancel_slot(tmp_path, 1002, "codex")
+
+    # --stall-fail terminates process group first, falling back to os.kill on PermissionError
+    pg_calls: list[tuple[int, int]] = []
+    pid_calls: list[tuple[int, int]] = []
+
+    def fake_killpg(pid: int, sig: int) -> None:
+        pg_calls.append((pid, sig))
+        raise PermissionError("not session leader")
+
+    def fake_kill(pid: int, sig: int) -> None:
+        pid_calls.append((pid, sig))
+
+    reconciled = pr_mod._reconcile_cli_slots(
+        tmp_path,
+        1002,
+        now=2_000_000_000.0,
+        stall_timeout=1.0,
+        stall_fail=True,
+        pid_checker=lambda _p, _ts: "alive",
+        warned=set(),
+        warn_fn=None,
+        kill_fn=fake_kill,
+        killpg_fn=fake_killpg,
+    )
+    assert pg_calls == [(44444, pr_mod.signal.SIGTERM)]
+    assert pid_calls == [(44444, pr_mod.signal.SIGTERM)]
+    assert reconciled.slots[0].status == "failed"
+
+
+def test_json_stream_fallback_ignores_prompt_echo_and_requires_exact_slot(tmp_path):
+    log_path = tmp_path / "pr-1003-codex-2.log"
+    out_path = tmp_path / "pr-1003-codex-2-review.md"
+    # Echoed user prompt inside stream-json event must NOT trigger fallback
+    prompt_event = json.dumps(
+        {
+            "type": "user",
+            "message": {
+                "content": f"MANTLE-BLOOM-PEER-REVIEW-LOCAL path={out_path} reason=example"
+            },
+        }
+    )
+    log_path.write_text(prompt_event + "\n", encoding="utf-8")
+    assert pr_mod._has_local_fallback_marker(str(log_path)) is False
+
+    # Assistant text event DOES trigger fallback
+    assistant_event = json.dumps(
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": f"MANTLE-BLOOM-PEER-REVIEW-LOCAL path={out_path} reason=sandbox",
+                    }
+                ]
+            },
+        }
+    )
+    log_path.write_text(prompt_event + "\n" + assistant_event + "\n", encoding="utf-8")
+    assert pr_mod._has_local_fallback_marker(str(log_path)) is True
+
+    # Exact slot match prevents slot 'codex-1' output from passing validation for 'codex-2'
+    req = pr_mod.create_review_request(
+        tmp_path, pr=1003, reviewer_specs=["codex", "codex"], spawn=True
+    )
+    out_path.write_text(
+        "## Peer Review — codex\n"
+        "<!-- mantle-bloom-peer-review: pr=1003 slot=codex-1 agent=codex -->\n"
+        "Findings.\n",
+        encoding="utf-8",
+    )
+    ok, reason = pr_mod.validate_local_review(out_path, 1003, req.slots[1])
+    assert not ok and "codex-2" in reason
+
+
+def test_partial_spawn_failure_fails_remaining_cli_slots_and_cleanup(tmp_path, monkeypatch):
+    def failing_spawn(state_dir, req, slot, _wt_root=None):
+        if slot.slot == "codex":
+            raise RuntimeError("worktree creation failed")
+        wt = tmp_path / f"review-{req.pr}-{slot.slot}"
+        wt.mkdir()
+        with pr_mod.locked_pr(state_dir, req.pr):
+            cur = pr_mod.load_request(state_dir, req.pr)
+            s = pr_mod.find_matching_slot(cur, slot.slot)
+            assert s is not None
+            s.status = "claimed"
+            s.pid = 777
+            s.worktree_path = str(wt)
+            pr_mod.save_request(state_dir, cur)
+        return None
+
+    monkeypatch.setattr(pr_mod, "spawn_cli_reviewer", failing_spawn)
+    rc = pr_mod.main(
+        [
+            "--state-dir",
+            str(tmp_path),
+            "request",
+            "--issue",
+            "1004",
+            "--focus",
+            "rfc",
+            "--reviewer",
+            "claude",
+            "--reviewer",
+            "codex",
+            "--reviewer",
+            "muse",
+        ]
+    )
+    assert rc == 1
+    req = pr_mod.load_request(tmp_path, 1004)
+    assert req.target_kind == "issue"
+    assert req.focus == "rfc"
+    assert [s.status for s in req.slots] == ["claimed", "failed", "failed"]
+    brief = pr_mod.format_review_brief(req, req.slots[0])
+    assert "Issue #1004" in brief
+    assert "gh issue comment 1004" in brief
+    assert "rfc-review" in brief
+
+    # Cleanup refuses dirty worktree unless forced, removes clean worktree
+    git_calls: list[list[str]] = []
+
+    def fake_run(cmd, **_kwargs):
+        class Res:
+            def __init__(self, rc=0, out=""):
+                self.returncode, self.stdout, self.stderr = rc, out, ""
+
+        git_calls.append(cmd)
+        if "status" in cmd:
+            return Res(0, " M dirty.py\n")
+        return Res(0, "")
+
+    with pytest.raises(RuntimeError, match="uncommitted changes"):
+        pr_mod.cleanup_worktrees(tmp_path, 1004, force=False, run_fn=fake_run)
+
+    removed = pr_mod.cleanup_worktrees(tmp_path, 1004, force=True, run_fn=fake_run)
+    assert removed == [tmp_path / "review-1004-claude"]
+    assert ["git", "worktree", "remove", "--force", str(tmp_path / "review-1004-claude")] in git_calls
