@@ -43,7 +43,7 @@ description: Measure a Mantle-Bloom change by replaying a saved world (.mbworld)
    ```bash
    (
      source backend/.venv/mantle-bloom-env.sh
-     save="$(bin/b2_saves.py resolve "<save-name>")"
+     save="$(bin/b2_saves.py resolve "<save-name>")" || exit 1
      PYTHONPATH=backend backend/.venv/bin/python bin/debug/attribute_hm_ratchet.py \
        "$save" --myr 43.1 --checkpoint-myr 2.5 \
        --out "<scratch-output>"

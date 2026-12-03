@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 B2_SCRIPT = REPO_ROOT / "bin" / "b2_saves.py"
 CORPUS_SCRIPT = REPO_ROOT / "bin" / "debug" / "build_save_corpus.py"
@@ -172,3 +174,39 @@ def test_dry_run_cli_prints_plan_and_estimates(tmp_path, capsys):
     assert "cohort eval20  : 20 worlds" in out
     assert "cohort heldout : 20 worlds" in out
     assert "Estimated wall-clock time" in out
+
+
+def test_compute_budget_wait_retries_and_hash_mismatch_requires_overwrite(tmp_path, monkeypatch):
+    results = [
+        type("Proc", (), {"returncode": 3, "stdout": "WAIT: busy", "stderr": ""})(),
+        type("Proc", (), {"returncode": 0, "stdout": "RUN", "stderr": ""})(),
+    ]
+    sleeps: list[float] = []
+    monkeypatch.setattr(corpus.subprocess, "run", lambda *_a, **_k: results.pop(0))
+    monkeypatch.setattr(corpus.time, "sleep", lambda s: sleeps.append(s))
+    corpus._check_compute_budget("young", 1, poll_seconds=5.0, max_wait_seconds=30.0)
+    assert sleeps == [5.0]
+
+    # Unexpected non-zero exit (not WAIT) fails immediately
+    monkeypatch.setattr(
+        corpus.subprocess,
+        "run",
+        lambda *_a, **_k: type("Proc", (), {"returncode": 2, "stdout": "", "stderr": "bad flag"})(),
+    )
+    with pytest.raises(RuntimeError, match="exit 2"):
+        corpus._check_compute_budget("young", 1, poll_seconds=5.0, max_wait_seconds=30.0)
+
+    # Mismatched SHA-256 on existing corpus file refuses without overwrite=True
+    corpus_dir = tmp_path / "corpus"
+    corpus_dir.mkdir()
+    entry = {
+        "filename": "mantle-bloom-seed9-0y-d1.bloom",
+        "seed": 9,
+        "node_density": 1,
+        "target_myr": 0.0,
+        "step_years": 1_000_000.0,
+        "sha256": "f" * 64,
+    }
+    (corpus_dir / entry["filename"]).write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="mismatches manifest"):
+        corpus.build_one_world(entry, corpus_dir, overwrite=False, persistence=object(), world_mod=object())

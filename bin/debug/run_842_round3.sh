@@ -11,7 +11,7 @@
 #
 # Phases, in order by default: e12 e3 e6 e5. E4 is not in the default: amendment 5 of the
 # preregistration takes the earlier round 3's E4 instead (run it explicitly with `e4`). Saves are read from $SAVES (default
-# $MANTLE_BLOOM_SAVES_DIR, else ~/Downloads) by #548's file names; gen5 and gen30 come
+# $MANTLE_BLOOM_SAVES_DIR, else ~/Documents/Mantle-Bloom Saves) by #548's file names; gen5 and gen30 come
 # from #822's capture directory ($GEN_DIR).
 set -euo pipefail
 
@@ -19,7 +19,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PY="$ROOT/backend/.venv/bin/python"
 PROBE="$ROOT/bin/debug/probe_822_march_cost.py"
 OUT="${OUT:?set OUT to the capture directory}"
-SAVES="${SAVES:-${MANTLE_BLOOM_SAVES_DIR:-$HOME/Downloads}}"
+SAVES="${SAVES:-${MANTLE_BLOOM_SAVES_DIR:-$HOME/Documents/Mantle-Bloom Saves}}"
 GEN_DIR="${GEN_DIR:-$HOME/mantle-bloom-captures/issue-822}"
 GB="${GB:-3}"
 mkdir -p "$OUT"

@@ -10,14 +10,14 @@
 #
 #   OUT=~/mantle-bloom-captures/issue-940 bin/debug/run_940_g3.sh
 #
-# Saves are read from $SAVES (default $MANTLE_BLOOM_SAVES_DIR, else ~/Downloads). Set
+# Saves are read from $SAVES (default $MANTLE_BLOOM_SAVES_DIR, else ~/Documents/Mantle-Bloom Saves). Set
 # NO_WAIT=1 to skip the compute-budget wait (an owner override).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PY="$ROOT/backend/.venv/bin/python"
 OUT="${OUT:-$HOME/mantle-bloom-captures/issue-940}"
-SAVES="${SAVES:-${MANTLE_BLOOM_SAVES_DIR:-$HOME/Downloads}}"
+SAVES="${SAVES:-${MANTLE_BLOOM_SAVES_DIR:-$HOME/Documents/Mantle-Bloom Saves}}"
 mkdir -p "$OUT"
 
 SAVES_LIST="649658380|mantle-bloom-seed649658380-6400000y.bloom|2

@@ -110,15 +110,12 @@ def classify(command: str, rss_gb: float, parent_command: str) -> str | None:
     return None
 
 
-def parse_ps(text: str, exclude_pids: set[int] | None = None) -> list[Run]:
-    excluded = exclude_pids or set()
+def parse_ps(text: str) -> list[Run]:
     rows = []
     for line in text.splitlines():
         fields = line.split(None, 3)
         if len(fields) == 4:
             pid, ppid, rss_kib, command = fields
-            if int(pid) in excluded:
-                continue
             rows.append((int(pid), int(ppid), int(rss_kib) / KIB_PER_GB, command))
     commands = {pid: command for pid, _, _, command in rows}
     runs = []
@@ -129,14 +126,20 @@ def parse_ps(text: str, exclude_pids: set[int] | None = None) -> list[Run]:
     return runs
 
 
-def read_runs(exclude_pids: set[int] | None = None) -> list[Run]:
+def filter_runs(runs: list[Run], exclude_pids: set[int] | None = None) -> list[Run]:
+    if not exclude_pids:
+        return runs
+    return [run for run in runs if run.pid not in exclude_pids]
+
+
+def read_runs() -> list[Run]:
     out = subprocess.run(
         ["ps", "-axo", "pid=,ppid=,rss=,command="],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
-    return parse_ps(out, exclude_pids=exclude_pids)
+    return parse_ps(out)
 
 
 def free_gb(machine: Machine, runs: list[Run]) -> float:
@@ -210,10 +213,7 @@ def main() -> int:
 
     # The budget is advisory, so a sandbox that denies ps mustn't fail a test run (#704).
     try:
-        machine, runs = read_machine(), read_runs()
-        if args.exclude_pid:
-            excluded = set(args.exclude_pid)
-            runs = [r for r in runs if r.pid not in excluded]
+        machine, runs = read_machine(), filter_runs(read_runs(), set(args.exclude_pid))
     except (OSError, subprocess.CalledProcessError, ValueError, IndexError) as error:
         print(f"compute_budget: can't read this machine's state: {error}", file=sys.stderr)
         if args.action == "workers":

@@ -68,8 +68,15 @@ HASH_CHUNK = 1 << 20
 
 DEFAULT_SAVES_DIR = Path.home() / "Documents" / "Mantle-Bloom Saves"
 DEFAULT_DOWNLOADS_DIR = Path.home() / "Downloads"
-DEFAULT_CORPUS_MANIFEST_DIR = Path("analysis") / "eval-corpus"
 COHORT_NAMES = ("smoke", "eval20", "heldout", "all")
+
+
+def default_corpus_manifest_dir() -> Path:
+    """Resolve `analysis/eval-corpus` next to the repo checkout when present, else relative CWD."""
+    checkout_root = Path(__file__).resolve().parents[1]
+    if (checkout_root / "analysis").is_dir():
+        return checkout_root / "analysis" / "eval-corpus"
+    return Path("analysis") / "eval-corpus"
 
 CONFIG_DIR = Path.home() / ".config" / "mantle-bloom"
 ENV_FILE = CONFIG_DIR / "b2.env"
@@ -191,11 +198,25 @@ def load_hashes(path: Path = HASH_CACHE) -> dict:
         return {}  # only a cache: a lost one costs one rehash
 
 
-def save_hashes(hashes: dict, path: Path = HASH_CACHE) -> None:
+def _write_text_atomic(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(path.name + ".part")
-    partial.write_text(json.dumps(hashes))
-    os.replace(partial, path)
+    try:
+        partial.write_text(content, encoding="utf-8")
+        os.replace(partial, path)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def save_hashes(hashes: dict, path: Path = HASH_CACHE) -> None:
+    _write_text_atomic(path, json.dumps(hashes))
+
+
+def _save_hashes_best_effort(hashes: dict, path: Path = HASH_CACHE) -> None:
+    try:
+        save_hashes(hashes, path)
+    except OSError:
+        pass
 
 
 def cached_sha1(path: Path, hashes: dict, root: Path | None = None) -> str:
@@ -496,6 +517,10 @@ def push_file(client, path: Path, remotes: list[Remote], note: str = "") -> Remo
     return remote
 
 
+def _files_identical(a: Path, b: Path) -> bool:
+    return a.stat().st_size == b.stat().st_size and sha1_of(a) == sha1_of(b)
+
+
 def adopt_downloads(downloads_dir: Path, saves_dir: Path, now: float) -> list[Path]:
     """Move settled browser-downloaded saves from `downloads_dir` into `saves_dir`."""
     if not downloads_dir.exists() or downloads_dir.resolve() == saves_dir.resolve():
@@ -506,7 +531,9 @@ def adopt_downloads(downloads_dir: Path, saves_dir: Path, now: float) -> list[Pa
             continue
         dest = saves_dir / path.name
         if dest.exists():
-            if sha1_of(dest) != sha1_of(path):
+            if _files_identical(dest, path):
+                path.unlink()
+            else:
                 print(
                     f"skipping download {path.name}: {dest} exists with different contents",
                     file=sys.stderr,
@@ -519,19 +546,21 @@ def adopt_downloads(downloads_dir: Path, saves_dir: Path, now: float) -> list[Pa
 
 
 def migrate_saves(src: Path, dest: Path, *, dry_run: bool = False) -> list[Path]:
-    """Move saves plus `LEGACY_HASHES.json` / `SHA256SUMS` from `src` to `dest`, preserving mtimes."""
+    """Move saves plus `LEGACY_HASHES.json` / mantle-bloom `SHA256SUMS` from `src` to `dest`."""
     if not src.exists() or src.resolve() == dest.resolve():
         return []
     candidates = local_saves(src)
-    for sidecar in ("LEGACY_HASHES.json", "SHA256SUMS"):
-        sidecar_path = src / sidecar
-        if sidecar_path.is_file():
-            candidates.append(sidecar_path)
+    legacy_hashes = src / "LEGACY_HASHES.json"
+    if legacy_hashes.is_file():
+        candidates.append(legacy_hashes)
+    sums = src / "SHA256SUMS"
+    if sums.is_file() and "mantle-bloom-" in sums.read_text(encoding="utf-8", errors="ignore"):
+        candidates.append(sums)
     moved: list[Path] = []
     for path in candidates:
         target = dest / path.name
         if target.exists():
-            if sha1_of(target) != sha1_of(path):
+            if not _files_identical(target, path):
                 print(f"skipping {path.name}: {target} exists with different contents", file=sys.stderr)
             continue
         print(f"{'would move' if dry_run else 'moved'} {path} -> {target}")
@@ -655,26 +684,42 @@ def load_corpus_manifest(path: Path) -> dict:
     return data
 
 
-def latest_corpus_manifest(manifest_dir: Path = DEFAULT_CORPUS_MANIFEST_DIR) -> Path | None:
-    if not manifest_dir.is_dir():
+def _version_sort_key(path: Path) -> tuple[tuple[int, int | str], ...]:
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in re.split(r"(\d+)", path.stem)
+        if part
+    )
+
+
+def latest_corpus_manifest(manifest_dir: Path | None = None) -> Path | None:
+    target = default_corpus_manifest_dir() if manifest_dir is None else manifest_dir
+    if not target.is_dir():
         return None
-    manifests = sorted(manifest_dir.glob("*.json"))
+    manifests = sorted(target.glob("*.json"), key=_version_sort_key)
     return manifests[-1] if manifests else None
 
 
-def all_manifest_sha1s(manifest_dir: Path = DEFAULT_CORPUS_MANIFEST_DIR) -> set[str]:
-    if not manifest_dir.is_dir():
-        return set()
+def manifest_protection(manifest_dir: Path | None = None) -> tuple[list[Path], set[str]]:
+    target = default_corpus_manifest_dir() if manifest_dir is None else manifest_dir
+    if not target.is_dir():
+        return [], set()
+    loaded: list[Path] = []
     sha1s: set[str] = set()
-    for path in sorted(manifest_dir.glob("*.json")):
+    for path in sorted(target.glob("*.json"), key=_version_sort_key):
         try:
             data = load_corpus_manifest(path)
         except (OSError, ValueError):
             continue
+        loaded.append(path)
         for world in data.get("worlds", []):
             if sha1 := world.get("sha1"):
                 sha1s.add(str(sha1))
-    return sha1s
+    return loaded, sha1s
+
+
+def all_manifest_sha1s(manifest_dir: Path | None = None) -> set[str]:
+    return manifest_protection(manifest_dir)[1]
 
 
 def _entry_matches_cohort(entry: dict, cohort: str) -> bool:
@@ -687,6 +732,20 @@ def _corpus_entry_dest(saves_dir: Path, corpus_id: str, entry: dict) -> Path:
     return saves_dir / "corpus" / corpus_id / Path(entry["filename"]).name
 
 
+def _is_save_file(path: Path) -> bool:
+    if not path.is_file() or path.name.endswith((".part", ".ckpt.bloom")):
+        return False
+    return any(fnmatch.fnmatchcase(path.name, pattern) for pattern in SAVE_PATTERNS)
+
+
+def _entry_is_local(dest: Path, expected_sha1: str, hashes: dict, saves_dir: Path) -> bool:
+    if not dest.is_file():
+        return False
+    if not expected_sha1:
+        return True
+    return cached_sha1(dest, hashes, root=saves_dir) == expected_sha1
+
+
 def pull_cohort(
     client,
     cfg: Config,
@@ -694,6 +753,7 @@ def pull_cohort(
     manifest_path: Path,
     *,
     quiet: bool = True,
+    hashes: dict | None = None,
 ) -> list[Path]:
     if cohort not in COHORT_NAMES:
         raise ValueError(f"Unknown cohort {cohort!r}; expected one of {COHORT_NAMES}")
@@ -703,31 +763,47 @@ def pull_cohort(
     selected = [e for e in manifest["worlds"] if _entry_matches_cohort(e, cohort)]
     if not selected:
         raise ValueError(f"Cohort {cohort!r} matched 0 worlds in {manifest_path}")
+    own_hashes = hashes is None
+    active_hashes = load_hashes() if hashes is None else hashes
     resolved: list[Path] = []
     for entry in selected:
         dest = _corpus_entry_dest(cfg.saves_dir, corpus_id, entry)
         expected_sha1 = str(entry.get("sha1", ""))
-        if dest.is_file() and expected_sha1 and sha1_of(dest) == expected_sha1:
+        if expected_sha1 and _entry_is_local(dest, expected_sha1, active_hashes, cfg.saves_dir):
             resolved.append(dest)
             continue
         query = expected_sha1 or str(entry.get("bucket_name") or entry["filename"])
         pulled = pull(client, query, corpus_dir, quiet=quiet, dest_name=entry["filename"])
+        cached_sha1(pulled, active_hashes, root=cfg.saves_dir)
         resolved.append(pulled)
+    if own_hashes:
+        _save_hashes_best_effort(active_hashes)
     return resolved
 
 
-def _find_local_save(saves_dir: Path, query: str) -> Path | None:
-    direct = saves_dir / Path(query).name
-    if direct.is_file() and (direct.name == query or sha1_of(direct) == query):
-        return direct
-    corpus_root = saves_dir / "corpus"
-    if corpus_root.is_dir():
-        for candidate in sorted(corpus_root.rglob("*")):
-            if not candidate.is_file():
-                continue
-            if candidate.name == query or (len(query) == 40 and sha1_of(candidate) == query):
-                return candidate
-    return None
+def _find_local_save(saves_dir: Path, query: str, hashes: dict | None = None) -> Path | None:
+    own_hashes = hashes is None
+    active_hashes = load_hashes() if hashes is None else hashes
+    try:
+        direct = saves_dir / Path(query).name
+        if direct.is_file() and not direct.name.endswith((".part", ".ckpt.bloom")):
+            if direct.name == query:
+                return direct
+            if len(query) == 40 and _is_save_file(direct) and cached_sha1(direct, active_hashes, root=saves_dir) == query:
+                return direct
+        corpus_root = saves_dir / "corpus"
+        if corpus_root.is_dir():
+            for candidate in sorted(corpus_root.rglob("*")):
+                if not _is_save_file(candidate):
+                    continue
+                if candidate.name == query or (
+                    len(query) == 40 and cached_sha1(candidate, active_hashes, root=saves_dir) == query
+                ):
+                    return candidate
+        return None
+    finally:
+        if own_hashes:
+            _save_hashes_best_effort(active_hashes)
 
 
 def resolve_save(
@@ -735,45 +811,61 @@ def resolve_save(
     cfg: Config,
     query: str,
     manifest_path: Path | None = None,
+    *,
+    hashes: dict | None = None,
 ) -> list[Path]:
-    if query in COHORT_NAMES:
-        chosen = manifest_path or latest_corpus_manifest()
-        if chosen is None:
-            raise ValueError(f"No corpus manifest found in {DEFAULT_CORPUS_MANIFEST_DIR}")
-        manifest = load_corpus_manifest(chosen)
-        selected = [e for e in manifest["worlds"] if _entry_matches_cohort(e, query)]
-        corpus_id = str(manifest["corpus_id"])
-        all_local = all(
-            _corpus_entry_dest(cfg.saves_dir, corpus_id, e).is_file()
-            and (
-                not e.get("sha1")
-                or sha1_of(_corpus_entry_dest(cfg.saves_dir, corpus_id, e)) == e["sha1"]
+    own_hashes = hashes is None
+    active_hashes = load_hashes() if hashes is None else hashes
+    try:
+        if query in COHORT_NAMES:
+            chosen = manifest_path or latest_corpus_manifest()
+            if chosen is None:
+                raise ValueError(f"No corpus manifest found in {default_corpus_manifest_dir()}")
+            manifest = load_corpus_manifest(chosen)
+            selected = [e for e in manifest["worlds"] if _entry_matches_cohort(e, query)]
+            corpus_id = str(manifest["corpus_id"])
+            all_local = bool(selected) and all(
+                _entry_is_local(
+                    _corpus_entry_dest(cfg.saves_dir, corpus_id, e),
+                    str(e.get("sha1", "")),
+                    active_hashes,
+                    cfg.saves_dir,
+                )
+                for e in selected
             )
-            for e in selected
-        )
-        if all_local and selected:
-            return [_corpus_entry_dest(cfg.saves_dir, corpus_id, e) for e in selected]
-        return pull_cohort(client_fn(), cfg, query, chosen, quiet=True)
-    if local := _find_local_save(cfg.saves_dir, query):
-        return [local]
-    return [pull(client_fn(), query, cfg.saves_dir, quiet=True)]
+            if all_local:
+                return [_corpus_entry_dest(cfg.saves_dir, corpus_id, e) for e in selected]
+            return pull_cohort(client_fn(), cfg, query, chosen, quiet=True, hashes=active_hashes)
+        if local := _find_local_save(cfg.saves_dir, query, hashes=active_hashes):
+            return [local]
+        return [pull(client_fn(), query, cfg.saves_dir, quiet=True)]
+    finally:
+        if own_hashes:
+            _save_hashes_best_effort(active_hashes)
 
 
-def push_corpus(client, cfg: Config, manifest_path: Path) -> int:
+def push_corpus(client, cfg: Config, manifest_path: Path, *, cohort: str = "all") -> int:
     manifest = load_corpus_manifest(manifest_path)
     corpus_id = str(manifest["corpus_id"])
     remotes = client.list_files()
+    selected = [e for e in manifest["worlds"] if _entry_matches_cohort(e, cohort)]
+    if not selected:
+        raise ValueError(f"Cohort {cohort!r} matched 0 worlds in {manifest_path}")
     uploaded = 0
-    for entry in manifest["worlds"]:
+    skipped = 0
+    for entry in selected:
         local_path = _corpus_entry_dest(cfg.saves_dir, corpus_id, entry)
         if not local_path.is_file():
-            raise FileNotFoundError(f"Corpus save missing locally: {local_path}")
+            skipped += 1
+            continue
         note = f"corpus:{corpus_id} {entry.get('age_bucket', '')} d{entry.get('node_density', '')}".strip()
         remote = push_file(client, local_path, remotes, note=note)
         entry["bucket_name"] = remote.name
         entry["sha1"] = remote.sha1
         uploaded += 1
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    if skipped:
+        print(f"skipped {skipped} unbuilt corpus save(s) not present under {cfg.saves_dir / 'corpus' / corpus_id}")
+    _write_text_atomic(manifest_path, json.dumps(manifest, indent=2) + "\n")
     return uploaded
 
 
@@ -787,7 +879,9 @@ def prune_remote_candidates(
     return [
         remote
         for remote in remotes
-        if remote.uploaded_ms < cutoff_ms and not (remote.known_sha1s & protected_sha1s)
+        if remote.uploaded_ms < cutoff_ms
+        and not (remote.known_sha1s & protected_sha1s)
+        and not str(remote.info.get("note", "")).strip()
     ]
 
 
@@ -943,7 +1037,9 @@ def cmd_doctor(cfg: Config, _args: argparse.Namespace) -> int:
     print(f"policy: keep {cfg.keep_newest} newest and anything under {cfg.keep_days:g} days")
     print(f"cron: {'installed' if CRON_MARKER in read_crontab() else 'not installed'}")
     healthy = True
-    for target in (cfg.saves_dir, cfg.saves_dir / "corpus"):
+    corpus_dir = cfg.saves_dir / "corpus"
+    check_dirs = (cfg.saves_dir, corpus_dir) if corpus_dir.exists() else (cfg.saves_dir,)
+    for target in check_dirs:
         if err := _check_dir_writable(target):
             print(f"WARNING: cannot access/write {target}: {err}")
             healthy = False
@@ -1009,7 +1105,7 @@ def cmd_resolve(cfg: Config, args: argparse.Namespace) -> int:
 def cmd_pull_cohort(cfg: Config, args: argparse.Namespace) -> int:
     manifest = Path(args.manifest) if args.manifest else latest_corpus_manifest()
     if manifest is None:
-        sys.exit(f"No corpus manifest found in {DEFAULT_CORPUS_MANIFEST_DIR}")
+        sys.exit(f"No corpus manifest found in {default_corpus_manifest_dir()}")
     paths = pull_cohort(client_for(cfg), cfg, args.cohort, manifest, quiet=True)
     for path in paths:
         print(path)
@@ -1017,13 +1113,19 @@ def cmd_pull_cohort(cfg: Config, args: argparse.Namespace) -> int:
 
 
 def cmd_push_corpus(cfg: Config, args: argparse.Namespace) -> int:
-    count = push_corpus(client_for(cfg), cfg, Path(args.manifest))
+    count = push_corpus(client_for(cfg), cfg, Path(args.manifest), cohort=args.cohort)
     print(f"synced {count} corpus save(s) and updated {args.manifest}")
     return 0
 
 
 def cmd_prune_remote(cfg: Config, args: argparse.Namespace) -> int:
-    protected = all_manifest_sha1s(Path(args.manifest_dir))
+    manifest_dir = Path(args.manifest_dir) if args.manifest_dir else default_corpus_manifest_dir()
+    manifests, protected = manifest_protection(manifest_dir)
+    if args.yes and not manifests and not args.allow_no_manifests:
+        sys.exit(
+            f"Refusing prune-remote --yes: 0 corpus manifests loaded from {manifest_dir} "
+            "(pass --allow-no-manifests to override)."
+        )
     pruned = prune_remote(
         client_for(cfg),
         protected,
@@ -1125,11 +1227,14 @@ def build_parser() -> argparse.ArgumentParser:
     cohort_parser = add("pull-cohort", cmd_pull_cohort)
     cohort_parser.add_argument("cohort", choices=COHORT_NAMES)
     cohort_parser.add_argument("--manifest", default="", help="Corpus manifest JSON path")
-    add("push-corpus", cmd_push_corpus).add_argument("manifest")
+    push_corpus_parser = add("push-corpus", cmd_push_corpus)
+    push_corpus_parser.add_argument("manifest")
+    push_corpus_parser.add_argument("--cohort", choices=COHORT_NAMES, default="all")
     prune_parser = add("prune-remote", cmd_prune_remote)
     prune_parser.add_argument("--older-than-days", type=float, required=True)
-    prune_parser.add_argument("--manifest-dir", default=str(DEFAULT_CORPUS_MANIFEST_DIR))
+    prune_parser.add_argument("--manifest-dir", default=None)
     prune_parser.add_argument("--yes", action="store_true")
+    prune_parser.add_argument("--allow-no-manifests", action="store_true")
     migrate_parser = add("migrate", cmd_migrate)
     migrate_parser.add_argument("--from", dest="src", default=str(DEFAULT_DOWNLOADS_DIR))
     migrate_parser.add_argument("--dry-run", action="store_true")

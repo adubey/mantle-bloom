@@ -5,7 +5,7 @@
 #   SEEDS=A,B OUT=~/mantle-bloom-captures/issue-1098 bin/debug/run_1098_g4.sh
 #
 # Order: save-compatibility pairs, then each seed's start save, 2.0 Myr arms and 0.5 Myr arms.
-# Compatibility saves are read from $SAVES (default $MANTLE_BLOOM_SAVES_DIR, else ~/Downloads)
+# Compatibility saves are read from $SAVES (default $MANTLE_BLOOM_SAVES_DIR, else ~/Documents/Mantle-Bloom Saves)
 # and checked against their SHA-256 first. Set NO_WAIT=1 to skip the compute-budget wait (an
 # owner override). Score afterwards with bin/debug/rfc0022_g4_score.py.
 set -euo pipefail
@@ -15,7 +15,7 @@ PY="$ROOT/backend/.venv/bin/python"
 DRIVER="$ROOT/bin/debug/rfc0022_g4_coupled.py"
 OUT="${OUT:?set OUT to the capture directory}"
 SEEDS="${SEEDS:?set SEEDS to the two drawn seeds, comma-separated}"
-SAVES="${SAVES:-${MANTLE_BLOOM_SAVES_DIR:-$HOME/Downloads}}"
+SAVES="${SAVES:-${MANTLE_BLOOM_SAVES_DIR:-$HOME/Documents/Mantle-Bloom Saves}}"
 mkdir -p "$OUT"
 
 wait_budget() {

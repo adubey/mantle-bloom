@@ -7,14 +7,14 @@
 #
 #   OUT=~/mantle-bloom-captures/issue-912 bin/debug/run_912_g4.sh
 #
-# Saves are read from $SAVES (default $MANTLE_BLOOM_SAVES_DIR, else ~/Downloads). Set
+# Saves are read from $SAVES (default $MANTLE_BLOOM_SAVES_DIR, else ~/Documents/Mantle-Bloom Saves). Set
 # NO_WAIT=1 to skip the compute-budget wait (an owner override).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PY="$ROOT/backend/.venv/bin/python"
 OUT="${OUT:?set OUT to the capture directory}"
-SAVES="${SAVES:-${MANTLE_BLOOM_SAVES_DIR:-$HOME/Downloads}}"
+SAVES="${SAVES:-${MANTLE_BLOOM_SAVES_DIR:-$HOME/Documents/Mantle-Bloom Saves}}"
 mkdir -p "$OUT"
 
 # seed, save file, SHA-256, expected peak GB, extra arguments. Young save first.

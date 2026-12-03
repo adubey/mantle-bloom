@@ -126,5 +126,6 @@ def test_parse_ps_tracks_corpus_builder_and_honours_exclude_pids():
         "10 1 100000 /x/Python bin/debug/build_save_corpus.py --corpus-id v1\n"
         "11 1 200000 /x/Python bin/debug/attribute_hm_ratchet.py save.bloom\n"
     )
-    assert [r.pid for r in budget.parse_ps(ps_out)] == [10, 11]
-    assert [r.pid for r in budget.parse_ps(ps_out, exclude_pids={10})] == [11]
+    runs = budget.parse_ps(ps_out)
+    assert [r.pid for r in runs] == [10, 11]
+    assert [r.pid for r in budget.filter_runs(runs, {10})] == [11]

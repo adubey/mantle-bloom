@@ -190,7 +190,13 @@ def _write_bytes_atomic(path: Path, data: bytes) -> None:
         partial.unlink(missing_ok=True)
 
 
-def _check_compute_budget(age_bucket: str, node_density: int) -> None:
+def _check_compute_budget(
+    age_bucket: str,
+    node_density: int,
+    *,
+    poll_seconds: float = 60.0,
+    max_wait_seconds: float = 3600.0,
+) -> None:
     gb = 7 if (age_bucket == "mature" or node_density >= 4) else 3
     cmd = [
         sys.executable,
@@ -203,10 +209,17 @@ def _check_compute_budget(age_bucket: str, node_density: int) -> None:
         "--exclude-pid",
         str(os.getpid()),
     ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
+    deadline = time.monotonic() + max_wait_seconds
+    while True:
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if proc.returncode == 0:
+            return
         detail = (proc.stdout or proc.stderr).strip()
-        raise RuntimeError(f"compute_budget refused run ({detail})")
+        if proc.returncode == 3 and "WAIT:" in detail and time.monotonic() < deadline:
+            print(f"waiting for compute budget ({detail}); sleeping {poll_seconds:.0f}s...", file=sys.stderr)
+            time.sleep(poll_seconds)
+            continue
+        raise RuntimeError(f"compute_budget refused run (exit {proc.returncode}: {detail})")
 
 
 def _import_backend():
@@ -242,6 +255,7 @@ def build_one_world(
     corpus_dir: Path,
     *,
     checkpoint_myr: float = DEFAULT_CHECKPOINT_MYR,
+    overwrite: bool = False,
     persistence=None,
     world_mod=None,
 ) -> Path:
@@ -253,6 +267,11 @@ def build_one_world(
         if not expected_sha256 or sha256 == expected_sha256:
             entry["sha1"], entry["sha256"] = sha1, sha256
             return dest
+        if not overwrite:
+            raise ValueError(
+                f"{dest} SHA-256 ({sha256[:12]}) mismatches manifest ({expected_sha256[:12]}); "
+                "pass --overwrite to rebuild"
+            )
 
     if persistence is None or world_mod is None:
         persistence, world_mod = _import_backend()
@@ -312,8 +331,7 @@ def write_manifest(
         },
         "worlds": entries,
     }
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    _write_bytes_atomic(manifest_path, (json.dumps(payload, indent=2) + "\n").encode("utf-8"))
     return payload
 
 
@@ -368,6 +386,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--manifest-dir", type=Path, default=DEFAULT_MANIFEST_DIR)
     parser.add_argument("--saves-dir", type=Path, default=None)
     parser.add_argument("--no-budget-check", action="store_true")
+    parser.add_argument("--overwrite", action="store_true", help="Rebuild saves whose hash mismatches manifest")
     parser.add_argument("--dry-run", action="store_true")
     return parser
 
@@ -398,6 +417,7 @@ def main(argv: list[str] | None = None) -> int:
             entry,
             corpus_dir,
             checkpoint_myr=args.checkpoint_myr,
+            overwrite=args.overwrite,
             persistence=persistence,
             world_mod=world_mod,
         )

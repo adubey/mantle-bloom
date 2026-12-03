@@ -697,3 +697,78 @@ def test_doctor_checks_tcc_icloud_and_delete_files_capability(tmp_path, monkeypa
     out = capsys.readouterr().out
     assert "deleteFiles=yes" in out
     assert ".icloud placeholder files found" in out
+    assert not (saves_dir / "corpus").exists()
+
+
+def test_manifest_version_sort_empty_manifest_guard_note_protection_and_partial_push(tmp_path, monkeypatch):
+    # Natural sort puts v10 after v2
+    mdir = tmp_path / "manifests"
+    mdir.mkdir()
+    (mdir / "v2.json").write_text(json.dumps({"corpus_id": "v2", "worlds": []}))
+    (mdir / "v10.json").write_text(json.dumps({"corpus_id": "v10", "worlds": []}))
+    assert b2.latest_corpus_manifest(mdir) == mdir / "v10.json"
+
+    # Empty manifest dir refuses prune-remote --yes without --allow-no-manifests
+    empty_mdir = tmp_path / "empty_manifests"
+    empty_mdir.mkdir()
+    monkeypatch.setattr(b2, "load_config", lambda: config(tmp_path))
+    monkeypatch.setattr(b2, "client_for", lambda _cfg: FakeBucket())
+    with pytest.raises(SystemExit, match="0 corpus manifests"):
+        b2.main(["prune-remote", "--older-than-days", "30", "--manifest-dir", str(empty_mdir), "--yes"])
+
+    # Note-bearing remote saves stay protected even when not in manifest
+    note_old = b2.Remote("noted.bloom", 10, "s1", int((NOW - 90 * DAY) * 1000), info={"note": "keep me"})
+    plain_old = b2.Remote("plain.bloom", 10, "s2", int((NOW - 90 * DAY) * 1000))
+    assert [r.name for r in b2.prune_remote_candidates([note_old, plain_old], set(), NOW, 30)] == ["plain.bloom"]
+
+    # push_corpus skips unbuilt saves cleanly (supports partial --cohort smoke builds)
+    saves_dir = tmp_path / "saves"
+    corpus_dir = saves_dir / "corpus" / "v10"
+    corpus_dir.mkdir(parents=True)
+    built = save(corpus_dir, "mantle-bloom-seed1-0y-d1.bloom", "built")
+    built_sha1 = b2.sha1_of(built)
+    mpath = mdir / "v10.json"
+    mpath.write_text(
+        json.dumps(
+            {
+                "corpus_id": "v10",
+                "worlds": [
+                    {"filename": built.name, "cohorts": ["eval20", "smoke"], "sha1": "", "bucket_name": ""},
+                    {"filename": "mantle-bloom-seed2-0y-d1.bloom", "cohorts": ["heldout"], "sha1": "", "bucket_name": ""},
+                ],
+            }
+        )
+    )
+    bucket = FakeBucket()
+    assert b2.push_corpus(bucket, config(saves_dir), mpath) == 1
+    manifest_after = json.loads(mpath.read_text())
+    assert manifest_after["worlds"][0]["sha1"] == built_sha1
+    assert manifest_after["worlds"][1]["sha1"] == ""
+
+    # _find_local_save and resolve_save skip .ckpt.bloom/.part and reuse SHA-1 cache
+    (corpus_dir / "mantle-bloom-seed2-0y-d1.bloom.ckpt.bloom").write_bytes(b"ckpt")
+    assert b2._find_local_save(saves_dir, "mantle-bloom-seed2-0y-d1.bloom.ckpt.bloom") is None
+    hashes: dict = {}
+    calls: list[Path] = []
+    real_sha1 = b2.sha1_of
+    monkeypatch.setattr(b2, "sha1_of", lambda p: calls.append(p) or real_sha1(p))
+    assert b2.resolve_save(lambda: bucket, config(saves_dir), "smoke", mpath, hashes=hashes) == [built]
+    assert len(calls) == 1
+    assert b2.resolve_save(lambda: bucket, config(saves_dir), "smoke", mpath, hashes=hashes) == [built]
+    assert len(calls) == 1
+
+
+def test_adopt_unlinks_identical_duplicate_and_migrate_skips_foreign_sha256sums(tmp_path):
+    dl = tmp_path / "Downloads"
+    saves_dir = tmp_path / "Saves"
+    dl.mkdir()
+    saves_dir.mkdir()
+    dup = save(dl, "mantle-bloom-seed1-1y.bloom", "identical", age_days=2)
+    save(saves_dir, "mantle-bloom-seed1-1y.bloom", "identical", age_days=2)
+    moved = b2.adopt_downloads(dl, saves_dir, NOW)
+    assert moved == []
+    assert not dup.exists()
+
+    (dl / "SHA256SUMS").write_text("deadbeef  unrelated-distro.iso\n")
+    assert b2.migrate_saves(dl, saves_dir) == []
+    assert (dl / "SHA256SUMS").is_file()
