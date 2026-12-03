@@ -23,10 +23,12 @@ instead; it calls back into the recovery steps here where it needs them.
   links and index to identify it; don't guess from a similar title. For an assigned issue,
   follow `start-issue` for its comments, scope and implementation readiness rather than
   duplicating those issue checks here.
-- Record the RFC status, branch/PR, accepted decision, diagnosis-gate results, tracking
-  issue, dependent RFCs/issues and the deliverable requested in this chat. Check these
-  against current GitHub state when available; stale RFC headers and handoff notes may not
-  reflect a merge or gate result.
+- Record the RFC status, branch/PR, accepted decision, diagnosis-gate results, current
+  gate iteration count (`Gate iterations: k of N`), any `## Gate Failure Triage` comments on
+  the gate/tracking issue ([`start-rfc`](../start-rfc/SKILL.md#gate-failure-triage)),
+  tracking issue, dependent RFCs/issues and the deliverable requested in this chat. Check
+  these against current GitHub state when available; stale RFC headers and handoff notes
+  may not reflect a merge or gate result.
 - Check the issue and tracking issue for a linked `## RFC revision brief` and for a
   `## RFC revision return` comment. If a return note postdates this issue's last work, follow
   [Resume](../edit-rfc/SKILL.md#4-resume-an-affected-issue) in `edit-rfc`. A brief whose

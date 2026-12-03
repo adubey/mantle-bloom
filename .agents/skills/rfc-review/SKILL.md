@@ -64,6 +64,10 @@ For each load-bearing citation, open the paper (abstract or full text) and check
   whole path, not just its cheapest part.
 - **Knobs:** literature-constrained values are kept apart from calibration assumptions,
   and the latter have sensitivity runs.
+- **MVS & gate boundedness:** check that new RFCs or revisions define a Minimum Viable
+  Solution (MVS) behind a clean seam and an explicit fallback ladder rather than gating
+  everything on full-fidelity tuning; verify MVS gates are separated from post-MVS refinement
+  targets and each gate states a bounded iteration budget (default 3).
 
 ## 5. Criteria
 

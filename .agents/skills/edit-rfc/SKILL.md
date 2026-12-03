@@ -37,7 +37,10 @@ each need the owner's own decision.
 **Decide whether to split.** Propose a split when:
 
 - a diagnosis challenges the RFC's premise, design, a gate or an acceptance criterion;
-- a failed gate can't be explained, or a falsification criterion may have been met;
+- a failed gate has gone through [`start-rfc`'s 5-way Gate Failure Triage](../start-rfc/SKILL.md#gate-failure-triage)
+  (ruling out eval validity `(a)`, diagnostic code bugs `(b)`, and upstream bugs `(e)`) and
+  points to `(d)` an underlying RFC problem or requires a non-pre-authorized criterion/rung
+  change;
 - answering the question needs new probes or literature outside the issue's scope.
 
 Context size is hard to judge from inside a session, so use these events rather than waiting
@@ -81,7 +84,9 @@ Post the public part on the tracker as a comment headed `## RFC revision brief`,
 neutral run labels and no personal paths:
 
 - the RFC, its branch or PR, the origin issue, and the design or criterion in question;
-- what was observed, with numbers, and why it challenges the RFC;
+- what was observed, with numbers (presented in the
+  [`replay-ab` Scorecard Table](../replay-ab/SKILL.md#scorecard-table)), and why it
+  challenges the RFC;
 - the current hypothesis and the alternatives;
 - what has been tried or ruled out, including null results, and work not to repeat;
 - the question the edit session should answer;

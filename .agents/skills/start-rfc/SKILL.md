@@ -52,9 +52,42 @@ as the canonical source for acceptance, diagnosis gates and implementation-issue
   acceptance. Set the RFC status to Accepted and create or update its tracking issue with
   diagnosis gates and planned implementation steps.
 - **Accepted with diagnosis gates:** run the specified gate, verify matching prior evidence
-  before an expensive rerun, and record the result in the RFC. If a result calls the gate or
-  acceptance criteria into question, propose a change and get the project owner's decision
-  before applying a revised criterion.
+  before an expensive rerun, and record the result using the
+  [`replay-ab` Scorecard Table](../replay-ab/SKILL.md#scorecard-table) (and
+  [Visual Diagnostics](../replay-ab/SKILL.md#8-visual-diagnostics) for spatial changes). For
+  new RFCs and revisions, advance MVS gates first so MVS implementation can begin behind
+  clean seams while refinement targets follow later. Track `Gate iterations: k of N`
+  (default `N = 3`, where 1 iteration = 1 code or knob change + evaluation-cohort rerun;
+  noise-only replicates do not count). Tuning uses development cohorts (`smoke` / `eval20`),
+  while `heldout` is scored once at acceptance. If a gate exhausts its iteration budget or
+  fails unexpectedly, stop rerunning and perform the 5-way Gate Failure Triage below. Stepping
+  down a fallback rung is pre-authorized only if written in the accepted RFC; only the project
+  owner may change or relax a gate (`edit-rfc`).
+
+### Gate Failure Triage
+
+When a diagnosis gate fails, **do not relax the criterion yourself** and **do not start another
+tuning rerun** until you post a structured `## Gate Failure Triage` comment on the gate or
+tracking issue covering all five items, each with a verdict (`ruled out` | `suspected` |
+`confirmed` | `not assessed`) and an evidence link:
+
+- **(a) Eval validity:** Are the diagnostic evals measuring what we expect? Render and inspect
+  spatial maps/distributions (`bin/debug/render_ab_maps.py`), and seek owner input or a
+  targeted `peer-review` (`--focus eval`, via a review-only draft PR) of the eval setup.
+  **Mandatory after the 2nd failed iteration.**
+- **(b) Diagnostic code bug:** Could the probe or measurement script have a unit, sign,
+  indexing, or worktree mismatch bug? Request a targeted `peer-review` (`--focus eval`) on
+  the diagnostic script. **Mandatory after the 2nd failed iteration.**
+- **(c) Well-defined mechanistic hypotheses:** State 1–3 concrete, preregistered hypotheses
+  that could allow the gate to pass within the remaining iteration budget (no blind
+  knob-sweeping).
+- **(d) Underlying RFC problem:** The RFC's premise or mechanism fails -> use
+  [`edit-rfc`](../edit-rfc/SKILL.md) to revise or step down to a non-pre-authorized rung, or
+  recommend withdrawal via [`complete-rfc`](../complete-rfc/SKILL.md).
+- **(e) Underlying simulation problem outside the RFC:** Another subsystem's bug or missing
+  physics blocks the gate -> file a standalone prerequisite issue via
+  [`create-issue`](../create-issue/SKILL.md) and put the gate `On Hold` rather than hacking
+  around it inside the RFC.
 - **Accepted: implementation planning:** follow the [RFC lifecycle](../../../rfc/README.md#lifecycle)
   for issue timing and implementation eligibility. Create dependency-ordered sub-issues as
   children of the tracking issue using [`create-issue`](../create-issue/SKILL.md). Start each

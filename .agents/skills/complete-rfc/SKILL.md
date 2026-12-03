@@ -40,8 +40,10 @@ doesn't withdraw the RFC until the owner says so.
   record the waiver with its reason.
 - **Withdrawn:** state the reason in one or two sentences, with its evidence: the
   falsification criterion met and the measurement that met it, the superseding RFC, or the
-  owner's decision. If a replacement RFC is planned, it should exist at least as a draft
-  PR, so the withdrawal can link to it.
+  owner's decision. When triggered by Gate Failure Triage `(d)`
+  ([`start-rfc`](../start-rfc/SKILL.md#gate-failure-triage)), cite the triage comment
+  alongside the falsification evidence. If a replacement RFC is planned, it should exist at
+  least as a draft PR, so the withdrawal can link to it.
 
 ## 3. Update the RFC
 

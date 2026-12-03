@@ -60,14 +60,50 @@ description: Measure a Mantle-Bloom change by replaying a saved world (.mbworld)
    reporting.
 
 7. **Write it up** in `analysis/issue<N>/README.md`, using
-   [`analysis/issue320/README.md`](../../../analysis/issue320/README.md) as the model:
-   - what was replayed: the save, its SHA, the steps, and the commit of each run;
+   [`analysis/issue320/README.md`](../../../analysis/issue320/README.md) for evidence depth
+   and the [Scorecard Table](#scorecard-table) below for reporting results:
+   - what was replayed: the save(s) or cohort, SHA(s), the steps, and the commit of each run;
    - the command with local input and scratch paths replaced by neutral placeholders such
      as `<local-save>` and `<scratch-output>`;
-   - a table of measures per run at the end point;
+   - a plain-English 2–3 sentence takeaway followed by the Scorecard Table;
    - what the numbers mean, including the noise caveat;
    - runtime and RSS, flagged when a run didn't run alone.
 
-   Check in a compact comparison JSON. Don't check in full replay outputs or saves. For
-   private machine paths, follow the local-only evidence handoff procedure in
-   [`AGENTS.md`](../../../AGENTS.md#workflow). Put the headline table in the PR description.
+   Check in a compact comparison JSON. Don't check in full replay outputs, raw saves, or
+   images under `analysis/`. For private machine paths, follow the local-only evidence
+   handoff procedure in [`AGENTS.md`](../../../AGENTS.md#workflow). Put the headline
+   Scorecard Table in the PR description.
+
+8. **Visual Diagnostics** (for spatial/geographic changes or failed gates, especially triage
+   `(a)`/`(b)` in [`start-rfc`](../start-rfc/SKILL.md#gate-failure-triage)):
+   - Write end-state `.bloom` saves from your Control and Experiment arms, then render
+     side-by-side maps and a changed-pixel mask with `bin/debug/render_ab_maps.py`:
+
+     ```bash
+     PYTHONPATH=backend backend/.venv/bin/python bin/debug/render_ab_maps.py \
+       --control "<scratch-or-captures>/control.bloom" \
+       --experiment "<scratch-or-captures>/experiment.bloom" \
+       --out "<scratch-or-captures>/ab_maps.png" \
+       --view combined --view precipitation --view wind
+     ```
+
+   - Inspect the rendered sheet directly for misplaced features, boundary artifacts, or
+     masked failures. Keep bulk diagnostic images in captures or scratch space (never in
+     Git / `analysis/`); attach only selected small PNGs to issue or PR comments when sharing
+     findings with the user.
+
+## Scorecard Table
+
+Lead with a 2–3 sentence plain-English takeaway above the table, then report metrics in
+this schema (omit `Earth / Paper Ref` only when no published reference applies):
+
+| Metric (units) | Control (\<label\> @ \<sha\>) | Experiment (\<label\> @ \<sha\>) | Δ | Variability / Noise | Gate / Target | Earth / Paper Ref | Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Example (mm/yr) | 100 | 140 | +40 | ±12 | ≥ +25 | ~130 (Citation) | `PASS` |
+
+- **Status vocabulary:** `PASS`, `FAIL`, or `INCONCLUSIVE` (use `INCONCLUSIVE` when `|Δ|`
+  sits within measured run-to-run variability; see steps 4 and 6).
+- **Multi-world cohorts (`eval20` / `heldout`):** report **median (p10–p90)** and **pass
+  fraction** (e.g. `17/20`), with slice breakdowns (`1x` vs. `4x`, `t=0` / `young` /
+  `mature`) when relevant. Use `smoke` / `eval20` for tuning and score `heldout` **once**
+  at acceptance.

@@ -100,23 +100,36 @@ in this order:
        remaps.
      - A ledger's reservoirs must be disjoint; count repeatable events outside the
        balance.
+   - **Minimum Viable Solution (MVS) and fallback ladder:** for new RFCs and future
+     revisions, define a **Phase 1: Minimum Viable Solution (MVS)** (the simplest physically
+     sound change behind a clean seam) and an explicit **fallback ladder** from the primary
+     mechanism to simpler fallbacks. Separate **MVS gates** (hard invariants such as
+     conservation, ledger closure, and runtime budgets plus clear directional improvement over
+     control) from **Refinement targets** (tight Earth-reanalysis matching deferred to
+     follow-up issues after MVS ships).
    - **Diagnosis gates:** if the cause isn't confirmed, a measurement phase comes first. Say
      what will be measured and which outcome leads to which fix. Fixes that depend on it
      are chosen only after the gate, and the RFC is updated with the result. Every gate
      that runs a time-stepped simulation must state its step size and report the result at
-     at least one other step size (or state why not).
+     at least one other step size (or state why not). State an **iteration budget** per gate
+     (default `3`, where 1 iteration = 1 code or knob change + a rerun on the evaluation
+     cohort; noise-only replicates do not count). Stepping down a fallback-ladder rung is
+     pre-authorized only when written into the accepted RFC; any other criterion or design
+     change requires owner approval via [`edit-rfc`](../edit-rfc/SKILL.md).
    - **Rough runtime cost** per step, and **save compatibility** (new pickled state, and
      how old saves load).
    - **Knobs:** each with its starting value, the source of that value (a citation or
      "design choice"), and how it will be tuned: which seeds, which script, which metric.
      Separate literature-constrained values from calibration assumptions, and plan
-     sensitivity runs for the latter. Keep tuning and sensitivity seeds separate from
-     held-out acceptance seeds; do not tune against held-out results. Only the project owner
-     may change an agreed diagnosis gate or acceptance criterion. If evidence suggests a
-     criterion is invalid, propose a revision in the RFC with the old criterion, proposed
-     change and reason, and get the owner's decision before using it for a rerun. Under
-     [`edit-rfc`](../edit-rfc/SKILL.md), the owner's merge of a PR that sets this out is that
-     decision.
+     sensitivity runs for the latter. Keep tuning and sensitivity seeds (`smoke` / `eval20`
+     or the RFC's development cohort) separate from held-out acceptance seeds (`heldout`);
+     score held-out seeds once at acceptance and do not tune against held-out results. Only
+     the project owner may change an agreed diagnosis gate or acceptance criterion. If
+     evidence suggests a criterion is invalid, propose a revision in the RFC with the old
+     criterion, proposed change and reason, and get the owner's decision before using it for
+     a rerun. Under [`edit-rfc`](../edit-rfc/SKILL.md), the owner's merge of a PR that sets
+     this out is that decision. Present gate and A/B comparisons using the
+     [`replay-ab` Scorecard Table](../replay-ab/SKILL.md#scorecard-table).
 5. **Detailed design (provisional touchpoints):** the source files and functions likely
    to change, plus their tests and docs. Check that every file, function and constant you
    name exists, and mark new ones as new.
