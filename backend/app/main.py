@@ -38,6 +38,7 @@ from . import (
     healpix_grid,
     lithosphere_plate,
     mantle,
+    map_overlays,
     npz_save,
     persistence,
     plates,
@@ -1923,6 +1924,10 @@ def render(
     out-of-range width/height, or a malformed rotation, `404` if no world has been generated
     yet.
 
+    `view` may also name a transparent layer: render_image.LAYER_VIEWS (the Plates & Faults
+    view's own) or map_overlays.OVERLAY_LAYERS, the climate and plate-boundary overlays the
+    client composites over the Elevation, Biome and Elevation & Biome maps (#1132).
+
     `show_mountains`/`show_plains_plateaus` are the Elevation view's own legend toggles (see
     render_image._classify_terrain_relief) -- both default `False`, and are silently ignored
     (no validation error) on every `view` but `"elevation"`, same as any other view-specific
@@ -1942,10 +1947,9 @@ def render(
     session = _session_or_404(world_id)
     if projection not in projections.PROJECTIONS:
         raise HTTPException(status_code=400, detail=f"unknown projection {projection!r}")
-    if view not in render_image.VIEWS + render_image.LAYER_VIEWS:
-        raise HTTPException(
-            status_code=400, detail=f"unknown view {view!r}; choices are {render_image.VIEWS + render_image.LAYER_VIEWS}"
-        )
+    renderable = render_image.VIEWS + render_image.LAYER_VIEWS + map_overlays.OVERLAY_LAYERS
+    if view not in renderable:
+        raise HTTPException(status_code=400, detail=f"unknown view {view!r}; choices are {renderable}")
     if not (1 <= width <= MAX_RENDER_DIMENSION_PX and 1 <= height <= MAX_RENDER_DIMENSION_PX):
         raise HTTPException(status_code=400, detail=f"width/height must be in [1, {MAX_RENDER_DIMENSION_PX}]")
     view_rotation = _parse_view_rotation(rotation)
@@ -3454,6 +3458,50 @@ def public_render(world_id: str, view: str = "elevation", width: int = 1100, hei
         return _render_uncached_public_world(session, width, height)
     finally:
         _public_render_slots.release()
+
+
+@app.get("/public/worlds/{world_id}/overlay")
+def public_overlay(world_id: str, layer: str, width: int = public_view.GUEST_DEFAULT_WIDTH, height: int = public_view.GUEST_DEFAULT_HEIGHT) -> dict:
+    """One overlay layer (public_view.GUEST_OVERLAY_LAYERS, see map_overlays.py) of the world's
+    shared presentation -- Eckert IV, the owner's orientation -- as a transparent PNG the
+    viewer composites over the shared map (#1132). Each (layer, size) is rendered once per world
+    revision and then served from the world's RenderCache, in a store of its own so overlays
+    never evict the map image itself. Nothing is pre-rendered: overlays start off, so /view's
+    first paint is the map alone, as before. Same limits as `public_render`: `400` for an
+    unknown layer or a size past GUEST_MAX_RENDER_PX, `503` if the owner holds the world for
+    longer than GUEST_LOCK_WAIT_S or too many renders are already waiting."""
+    session = _public_session_or_404(world_id)
+    if layer not in public_view.GUEST_OVERLAY_LAYERS:
+        raise HTTPException(status_code=400, detail=f"unknown layer {layer!r}; choices are {public_view.GUEST_OVERLAY_LAYERS}")
+    limit = public_view.GUEST_MAX_RENDER_PX
+    if not (1 <= width <= limit and 1 <= height <= limit):
+        raise HTTPException(status_code=400, detail=f"width/height must be in [1, {limit}]")
+    key = (layer, width, height)
+    cached = session.public_renders.get_overlay(session.feed.revision(), key)
+    if cached is not None:
+        return cached
+    if not _public_render_slots.acquire(blocking=False):
+        raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
+    try:
+        if not session.lock.acquire(timeout=public_view.GUEST_LOCK_WAIT_S):
+            raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
+        try:
+            _public_session_or_404(session.world_id)
+            _hydrate_locked(session)
+            _public_session_or_404(session.world_id)
+            revision = session.feed.revision()
+            entry = session.public_renders.get_overlay(revision, key)
+            if entry is None:
+                image_base64 = render_image.render_png_base64(
+                    _require_world(session), public_view.GUEST_PROJECTION, layer, width, height, _viewer_rotation(session),
+                )
+                entry = {**session.feed.summary(), "image_base64": image_base64}
+                session.public_renders.put_overlay(revision, key, entry)
+        finally:
+            session.lock.release()
+    finally:
+        _public_render_slots.release()
+    return entry
 
 
 def _render_uncached_public_world(session: WorldSession, width: int, height: int) -> dict:

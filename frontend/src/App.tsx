@@ -36,6 +36,9 @@ import AnimationModal from "./AnimationModal";
 import AnimationStoppedModal, { type FailedAnimation } from "./AnimationStoppedModal";
 import SaveAnimationModal from "./SaveAnimationModal";
 import Legend from "./Legend";
+import { OverlayPicker } from "./OverlayControls";
+import { normalizeOverlays, overlayForLegacyView, supportsOverlays, type MapOverlay } from "./mapOverlays";
+import { useMapOverlayImages } from "./useMapOverlayImages";
 import MeasureOverlay from "./MeasureOverlay";
 import ProgressBar from "./ProgressBar";
 import RunOverlay from "./RunOverlay";
@@ -203,10 +206,7 @@ function isIdentityRotation(rotation: Mat3): boolean {
   return rotation.every((v, i) => v === IDENTITY_ROTATION[i]);
 }
 
-// The map view to show after switching to `mode` -- keeps the current view if it's already
-// valid there (e.g. switching Tectonics & Climate -> Ocean Fluid Dynamics -> back doesn't
-// force "elevation" back on if the user had "temperature" selected), and falls back to that
-// Persists the map's view state (projection/mapView/rotation) across a browser refresh --
+// Persists the map's view state (projection/mapView/rotation/overlays) across a browser refresh --
 // these three are otherwise pure client-local React state (see the `rotation` field's own
 // comment above), so without this a refresh would silently reset the view to its defaults
 // even when /worlds/{world_id}/summary below finds the same world still sitting in server memory. Kept
@@ -215,7 +215,7 @@ function isIdentityRotation(rotation: Mat3): boolean {
 const VIEW_COOKIE_NAME = "mantle-bloom-view";
 const MAP_VIEW_CHOICES = new Set<MapView>([
 
-  "crossSection", "elevation", "platesDetail", "speckle", "temperature", "wind", "oceanCurrents", "humidity", "precipitation", "biome", "combined",
+  "crossSection", "elevation", "platesDetail", "speckle", "biome", "combined",
   "resources", "soilQuality", "geomorph", "elevReason", "overlapAge", "nodeAge", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults", "hc", "hm", "craton", "plumes",
 ]);
 const PROJECTION_CHOICES = new Set<Projection>(["behrmann", "eckert4", "globe"]);
@@ -232,6 +232,8 @@ interface ViewCookie {
   projection: Projection;
   mapView: MapView;
   rotation: Mat3;
+  // The map overlays (#1132, see mapOverlays.ts); absent in cookies written before them.
+  overlays: MapOverlay[];
 }
 
 function loadViewCookie(): ViewCookie | null {
@@ -239,11 +241,18 @@ function loadViewCookie(): ViewCookie | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
+    // A view that's an overlay since #1132 (Temperature, Wind, ...) opens as that overlay over
+    // Elevation & Biome, rather than dropping the whole saved view.
+    const legacyOverlay = overlayForLegacyView(parsed.mapView);
+    if (legacyOverlay) {
+      parsed.mapView = "combined";
+      parsed.overlays = [...(Array.isArray(parsed.overlays) ? parsed.overlays : []), legacyOverlay];
+    }
     if (!PROJECTION_CHOICES.has(parsed.projection) || !MAP_VIEW_CHOICES.has(parsed.mapView)) return null;
     if (!Array.isArray(parsed.rotation) || parsed.rotation.length !== 9 || !parsed.rotation.every((v: unknown) => typeof v === "number" && Number.isFinite(v))) {
       return null;
     }
-    return { projection: parsed.projection, mapView: parsed.mapView, rotation: parsed.rotation };
+    return { projection: parsed.projection, mapView: parsed.mapView, rotation: parsed.rotation, overlays: normalizeOverlays(parsed.overlays) };
   } catch {
     return null;
   }
@@ -346,6 +355,9 @@ export default function App() {
       setMapView("combined");
     }
   }, [session, mapView]);
+  // Overlays on the Elevation/Biome/Combined maps (#1132): kept across view switches, drawn
+  // only on those three views.
+  const [mapOverlays, setMapOverlays] = useState<MapOverlay[]>(initialView?.overlays ?? []);
   // These controls describe only the cross-section's great-circle cut. Keep them independent
   // of the map projection/rotation state, and retain their values when switching views.
   const [crossSectionPlaneAngleDeg, setCrossSectionPlaneAngleDeg] = useState(0);
@@ -410,8 +422,6 @@ export default function App() {
   // across a browser refresh" precedent as highlightedBiome.
   const [showMountains, setShowMountains] = useState(false);
   const [showPlainsPlateaus, setShowPlainsPlateaus] = useState(false);
-  const [smoothSeaIce, setSmoothSeaIce] = useState(true);
-  const [softSeaIceEdge, setSoftSeaIceEdge] = useState(true);
   useEffect(() => {
     if (mapView !== "elevation") {
       setShowMountains(false);
@@ -421,8 +431,10 @@ export default function App() {
   // refresh() reads these at call time (see its own definition below) rather than taking them
   // as arguments -- avoids threading more params through every one of refresh()'s several
   // call sites, the same `mapViewRef` pattern used just above for the same reason.
-  const terrainOverlayRef = useRef({ showMountains, showPlainsPlateaus, smoothSeaIce, softSeaIceEdge });
-  terrainOverlayRef.current = { showMountains, showPlainsPlateaus, smoothSeaIce, softSeaIceEdge };
+  // (High-res sea ice and its soft edge used to be toggles here too; both are always on now,
+  // renderWorld's defaults.)
+  const terrainOverlayRef = useRef({ showMountains, showPlainsPlateaus });
+  terrainOverlayRef.current = { showMountains, showPlainsPlateaus };
   // Every world in this server process and the one this tab is showing (#563).
   // The selection lives in `?world=<id>` so tabs can show different worlds and
   // a refresh returns to the same one.
@@ -731,17 +743,12 @@ export default function App() {
       return;
     }
     const requestId = ++renderRequestIdRef.current;
-    const {
-      showMountains: mountains,
-      showPlainsPlateaus: plainsPlateaus,
-      smoothSeaIce: smoothIce,
-      softSeaIceEdge: softIceEdge,
-    } = terrainOverlayRef.current;
+    const { showMountains: mountains, showPlainsPlateaus: plainsPlateaus } = terrainOverlayRef.current;
     setRendering(true);
     try {
       const data = await renderWorld(
         worldIdRef.current!, proj, view, RENDER_WIDTH, RENDER_HEIGHT, viewRotation,
-        mountains, plainsPlateaus, smoothIce, softIceEdge,
+        mountains, plainsPlateaus,
       );
       if (requestId === renderRequestIdRef.current) setRenderData(data);
     } catch (e) {
@@ -837,6 +844,16 @@ export default function App() {
       cancelled = true;
     };
   }, [mapView, summary, projection, rotation, wantCratonLayer, showWater]);
+
+  // The overlay layers for the committed projection + rotation (#1132). A recording streams its
+  // own frames, which overlays aren't part of, so none are shown or fetched while one runs.
+  const overlayImages = useMapOverlayImages(
+    summary && supportsOverlays(mapView) && !animating ? `${worldId}|${projection}|${rotation.join(",")}` : null,
+    summary?.revision ?? "",
+    mapOverlays,
+    (layer) => renderWorld(worldIdRef.current!, projection, layer, RENDER_WIDTH, RENDER_HEIGHT, rotation),
+    (e) => setError(String(e)),
+  );
 
   // Shared by recordStats below and the animation progress handler (see handleStartAnimation)
   // -- both just land a WorldStats snapshot, one fetched, one riding along an animate() stream
@@ -1361,13 +1378,13 @@ export default function App() {
       refresh(projection, mapView, rotation);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projection, mapView, rotation, showMountains, showPlainsPlateaus, smoothSeaIce, softSeaIceEdge]);
+  }, [projection, mapView, rotation, showMountains, showPlainsPlateaus]);
 
   // Persists projection/mapView/rotation to VIEW_COOKIE_NAME on every change, so the next
   // page load's `initialView` (see loadViewCookie above) picks up wherever the user left off.
   useEffect(() => {
-    setCookie(VIEW_COOKIE_NAME, JSON.stringify({ projection, mapView, rotation }));
-  }, [projection, mapView, rotation]);
+    setCookie(VIEW_COOKIE_NAME, JSON.stringify({ projection, mapView, rotation, overlays: mapOverlays }));
+  }, [projection, mapView, rotation, mapOverlays]);
 
   // The world list and this tab's selection (#563). The list is refreshed after
   // local world actions and when the tab regains focus, so a second tab's new
@@ -2138,7 +2155,7 @@ export default function App() {
           </fieldset>
 
           <button onClick={() => setShowStatsModal(true)} disabled={!summary && !stats} style={{ fontSize: 12 }}>
-            📊 Stats
+            📊 Stats…
           </button>
 
           <button
@@ -2146,7 +2163,7 @@ export default function App() {
             disabled={!summary && !animating}
             style={{ fontSize: 12 }}
           >
-            🎛️ Controls
+            🎛️ Controls…
           </button>
 
           <fieldset style={{ border: "1px solid #333", borderRadius: 6, padding: 8, fontSize: 12 }}>
@@ -2157,7 +2174,7 @@ export default function App() {
               disabled={!summary || animating}
               style={{ width: "100%", fontSize: 12, marginBottom: 6 }}
             >
-              {stepYears.toLocaleString()} years/step
+              {stepYears.toLocaleString()} years/step…
             </button>
             {/* Play / Stop / Record -- the classic tape-deck order. Play has the server advance
                 the world continuously (a step of "Years per step" at a time, see handlePlay)
@@ -2236,11 +2253,6 @@ export default function App() {
                 <option value="elevation">Elevation</option>
                 <option value="biome">Biome</option>
                 <option value="crossSection">Lithosphere cross-section</option>
-                <option value="temperature">Temperature</option>
-                <option value="wind">Wind</option>
-                <option value="oceanCurrents">Ocean currents</option>
-                <option value="humidity">Humidity</option>
-                <option value="precipitation">Precipitation</option>
                 <option value="resources">Resources</option>
                 <option value="soilQuality">Soil Quality</option>
               </optgroup>
@@ -2263,6 +2275,10 @@ export default function App() {
                 </optgroup>
               )}
             </select>
+            {/* Climate and plate-boundary overlays over the three surface maps (#1132). */}
+            {supportsOverlays(mapView) && (
+              <OverlayPicker overlays={mapOverlays} onChange={setMapOverlays} disabled={animating || !summary} />
+            )}
             {mapView !== "crossSection" && (
               <>
             <select
@@ -2472,30 +2488,6 @@ export default function App() {
                 </div>
               ) : (
                 <div style={{ opacity: 0.6 }}>Click a plate, or press Tab.</div>
-              )}
-            </fieldset>
-          )}
-
-          {(mapView === "combined" || mapView === "elevation" || mapView === "biome" || mapView === "temperature") && (
-            <fieldset style={{ border: "1px solid #333", borderRadius: 6, padding: 8, fontSize: 12 }}>
-              <legend style={{ fontSize: 11 }}>Sea ice</legend>
-              <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                <input
-                  type="checkbox"
-                  checked={smoothSeaIce}
-                  onChange={(e) => setSmoothSeaIce(e.target.checked)}
-                />
-                High-res sea ice
-              </label>
-              {mapView !== "temperature" && (
-                <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                  <input
-                    type="checkbox"
-                    checked={softSeaIceEdge}
-                    onChange={(e) => setSoftSeaIceEdge(e.target.checked)}
-                  />
-                  Soft sea ice edge
-                </label>
               )}
             </fieldset>
           )}
@@ -2728,6 +2720,7 @@ export default function App() {
                 alphaEncodedIds={mapView === "combined" || mapView === "biome"}
                 interactionDisabled={animating}
                 coastlineSegments={coastlineSegments}
+                overlayImages={overlayImages}
               />
             </div>
           )}
@@ -2891,6 +2884,7 @@ export default function App() {
             onToggleMountains={() => setShowMountains((cur) => !cur)}
             showPlainsPlateaus={showPlainsPlateaus}
             onTogglePlainsPlateaus={() => setShowPlainsPlateaus((cur) => !cur)}
+            overlays={supportsOverlays(mapView) && !animating ? mapOverlays : undefined}
           />
           <p style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>
             {mapView === "crossSection"
@@ -3347,6 +3341,7 @@ export default function App() {
           hasWorld={!!summary}
           stepYears={stepYears}
           mapView={mapView}
+          overlaysActive={supportsOverlays(mapView) && mapOverlays.length > 0}
           onClose={() => setShowAnimationModal(false)}
           onStartAnimation={handleStartAnimation}
         />

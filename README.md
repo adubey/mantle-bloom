@@ -23,8 +23,8 @@ Support the project: [Buy Me a Coffee](https://buymeacoffee.com/mantlebloom).
   glaciers and ice sheets, sea level and coastlines — all stepped together
   with the plates.
 - **Ways to look at it:** rendered map views (elevation, biome, combined,
-  temperature, wind, ocean currents, humidity, precipitation, resources,
-  soil quality, and more), a rotatable globe, Plate / River / Lake
+  resources, soil quality, and more) with temperature, humidity,
+  precipitation, wind, ocean-current and plate-boundary overlays, a rotatable globe, Plate / River / Lake
   inspectors, a Plates & Faults view and a mantle cross-section. Worlds can
   be generated from a seed, drawn by hand in the sketch editor, or picked
   from premade worlds, then saved and reloaded as `.bloom` files.

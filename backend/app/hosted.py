@@ -412,6 +412,22 @@ async def _render(
     return await _proxy(request)
 
 
+async def _overlay(
+    world_id: str, request: Request, layer: str = "",
+    width: int = public_view.GUEST_DEFAULT_WIDTH, height: int = public_view.GUEST_DEFAULT_HEIGHT,
+) -> Response:
+    """A /view overlay layer (#1132). Validated here so a bad request never wakes the
+    simulation; every valid one is the worker's to render and cache. Overlays start off on
+    /view, so this never sits on the snapshot-first paint path `_render` serves."""
+    if layer not in public_view.GUEST_OVERLAY_LAYERS:
+        raise HTTPException(400, "unknown overlay layer")
+    limit = public_view.GUEST_MAX_RENDER_PX
+    if not (1 <= width <= limit and 1 <= height <= limit):
+        raise HTTPException(400, f"width/height must be in [1, {limit}]")
+    _public_record(world_id, include_running=True)
+    return await _proxy(request)
+
+
 def _filter_worlds_for_actor(worlds: list[dict], actor: auth.Actor) -> list[dict]:
     if actor.is_admin:
         return worlds
@@ -527,6 +543,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/worlds", _public_records)
     app.add_api_route(_WORLD_PATH + "/world", _world_state)
     app.add_api_route(_WORLD_PATH + "/render", _render)
+    app.add_api_route(_WORLD_PATH + "/overlay", _overlay)
     app.add_api_route(_WORLD_PATH + "/preview.png", _preview)
     app.add_api_route(_WORLD_PATH + "/warm", _warm_world, methods=["POST"])
     app.add_api_route(_WORLD_PATH + "/step", _step, methods=["POST"])

@@ -59,6 +59,7 @@ function abortablePending(signal?: AbortSignal | null): Promise<Response> {
 
 interface FetchMockOptions {
   worlds: () => PublicWorldListing[];
+  onOverlay?: (layer: string) => void;
   ownedWorlds?: () => WorldRecord[];
   states?: Record<string, Partial<PublicState>>;
   onStep?: (worldId: string) => Response | Promise<Response>;
@@ -71,9 +72,9 @@ interface FetchMockOptions {
 function handlePublicWorldFetch(
   url: URL,
   init: RequestInit | undefined,
-  { worlds, states = {}, onStep }: Pick<FetchMockOptions, "worlds" | "states" | "onStep">,
+  { worlds, states = {}, onStep, onOverlay }: Pick<FetchMockOptions, "worlds" | "states" | "onStep" | "onOverlay">,
 ): Promise<Response> | Response | null {
-  const match = /^\/public\/worlds\/([^/]+)\/(world|render|step)$/.exec(url.pathname);
+  const match = /^\/public\/worlds\/([^/]+)\/(world|render|overlay|step)$/.exec(url.pathname);
   if (!match) return null;
   const worldId = decodeURIComponent(match[1]);
   const endpoint = match[2];
@@ -83,7 +84,8 @@ function handlePublicWorldFetch(
     if (!listing) return jsonResponse({ detail: "Not found" }, 404);
     return jsonResponse(makeState(listing, states[worldId]));
   }
-  if (endpoint === "render") {
+  if (endpoint === "overlay") onOverlay?.(url.searchParams.get("layer") ?? "");
+  if (endpoint === "render" || endpoint === "overlay") {
     return jsonResponse({
       revision: listing?.revision ?? "rev-1",
       seed: listing?.seed ?? 42,
@@ -95,7 +97,7 @@ function handlePublicWorldFetch(
   return null;
 }
 
-function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep, onSaveWorld, admin = false, billingAvailable = false, user = null }: FetchMockOptions): { worldsCalls: () => number } {
+function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep, onOverlay, onSaveWorld, admin = false, billingAvailable = false, user = null }: FetchMockOptions): { worldsCalls: () => number } {
   let publicWorldsCalls = 0;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -116,7 +118,7 @@ function installFetchMock({ worlds, ownedWorlds = () => [], states = {}, onStep,
       return jsonResponse({ worlds: worlds() });
     }
 
-    const publicResp = handlePublicWorldFetch(url, init, { worlds, states, onStep });
+    const publicResp = handlePublicWorldFetch(url, init, { worlds, states, onStep, onOverlay });
     if (publicResp) return publicResp;
 
     throw new Error(`Unexpected fetch: ${url.pathname}${url.search}`);
@@ -263,6 +265,41 @@ describe("Viewer (/view)", () => {
     assert.ok(screen.getByText(/You've used all 3 of this browser's advances\./));
   });
 
+  it("offers the climate and plate-boundary overlays as one choice of view (#1132)", async () => {
+    const w1 = makeListing({ world_id: "w1", name: "Kepler-186 f" });
+    const requested: string[] = [];
+    installFetchMock({ worlds: () => [w1], onOverlay: (layer) => requested.push(layer) });
+
+    render(<Viewer />);
+
+    await screen.findByText("Kepler-186 f");
+    // The shared map alone is the first view: nothing over it, nothing fetched.
+    const views = screen.getByRole("radiogroup", { name: "Views" });
+    assert.equal((screen.getByLabelText("Elevation & biome") as HTMLInputElement).checked, true);
+    assert.equal(requested.length, 0);
+    assert.equal(screen.queryByLabelText("Overlay legend"), null);
+    assert.equal(views.querySelectorAll("input[type=radio]").length, 7);
+
+    fireEvent.click(screen.getByLabelText("Temperature"));
+    await waitFor(() => assert.deepEqual(requested, ["temperatureLayer"]));
+    assert.ok(screen.getByLabelText("Overlay legend").textContent?.includes("Temperature (°C)"));
+
+    // Views are exclusive: Wind replaces Temperature, legend and all.
+    fireEvent.click(screen.getByLabelText("Wind"));
+    assert.equal((screen.getByLabelText("Temperature") as HTMLInputElement).checked, false);
+    await waitFor(() => assert.ok(requested.includes("windLayer")));
+    const legend = screen.getByLabelText("Overlay legend");
+    assert.ok(legend.textContent?.includes("Wind"));
+    assert.ok(!legend.textContent?.includes("Temperature (°C)"));
+
+    // Back to a view already shown is served from what's already loaded.
+    fireEvent.click(screen.getByLabelText("Temperature"));
+    assert.equal(requested.filter((layer) => layer === "temperatureLayer").length, 1);
+
+    fireEvent.click(screen.getByLabelText("Elevation & biome"));
+    assert.equal(screen.queryByLabelText("Overlay legend"), null);
+  });
+
   it("offers guests an open expando of the full version's other views (#560)", async () => {
     installFetchMock({ worlds: () => [makeListing({ world_id: "w1", name: "Kepler-186 f" })] });
 
@@ -276,8 +313,17 @@ describe("Viewer (/view)", () => {
     const images = [...details.querySelectorAll("img")];
     assert.deepEqual(
       images.map((img) => img.getAttribute("src")),
-      ["/preview/temperature.webp", "/preview/ocean-currents.webp", "/preview/cross-section.webp"],
+      ["/preview/cross-section.webp", "/preview/pangaea.webp"],
     );
+    // /view shows climate itself now (#1132), so the expando shows what it can't: the
+    // cross-section, a recorded animation, and making and saving worlds.
+    const video = details.querySelector("video");
+    assert.ok(video);
+    assert.equal(video.getAttribute("src"), "/preview/animation.mp4");
+    assert.equal(video.getAttribute("preload"), "none");
+    assert.ok(video.muted);
+    assert.ok(details.textContent?.includes("Create animations"));
+    assert.ok(details.textContent?.includes("Create & export worlds"));
     // Scheduling hints so preview images stay low priority behind the map render.
     assert.ok(
       images.every(

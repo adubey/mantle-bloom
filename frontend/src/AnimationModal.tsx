@@ -24,6 +24,9 @@ interface Props {
   // one animation frame advances the world by `stepsPerFrame * stepYears` real years.
   stepYears: number;
   mapView: MapView;
+  // Map overlays (#1132) are on. They're composited in the browser, not drawn into the frames
+  // the server records, so the dialog says the video leaves them out.
+  overlaysActive?: boolean;
   onClose: () => void;
   // The "Record" toolbar button's whole point -- closes this dialog and starts recording in
   // the background off the current map view (see App.tsx's handleStartAnimation).
@@ -48,7 +51,7 @@ function fmtMyr(years: number): string {
   return `${(years / 1e6).toFixed(1)} Myr`;
 }
 
-export default function AnimationModal({ hasWorld, stepYears, mapView, onClose, onStartAnimation }: Props) {
+export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysActive, onClose, onStartAnimation }: Props) {
   const [numFrames, setNumFrames] = useState(DEFAULT_NUM_FRAMES);
   const [stepsPerFrame, setStepsPerFrame] = useState(DEFAULT_STEPS_PER_FRAME);
   // Defaults to off: a bounded run shows the determinate frame/total progress bar,
@@ -129,6 +132,7 @@ export default function AnimationModal({ hasWorld, stepYears, mapView, onClose, 
               current map view and orientation. The main map doubles as the live preview while
               it runs; other controls are paused until you press Stop (⏹) or it finishes on
               its own, then a dialog lets you save or discard the MP4.
+              {overlaysActive && " Map overlays aren't recorded and are hidden while it runs."}
             </div>
             <button
               onClick={() =>

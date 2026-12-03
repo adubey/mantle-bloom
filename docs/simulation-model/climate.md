@@ -184,7 +184,11 @@ for a head, it is dropped, so the head goes on the piece before it. The globe pr
 renders the view in Behrmann and samples only the facing hemisphere (`_render_globe`), which
 hides far-side arrows and clips one crossing the limb. Wind arrows are `WIND_ARROW_COLOR`. A
 current arrow is warm (`WARM_CURRENT_COLOR`) when more than `CURRENT_MERIDIONAL_SHARE` of
-its length runs poleward and cold when as much runs equatorward; otherwise it is neutral.
+its length runs poleward and cold when as much runs equatorward; otherwise it is neutral
+(`NEUTRAL_CURRENT_COLOR`, a pale aqua, so it stays distinct from the white wind arrows where
+both are shown). The app draws these arrows as the Wind and Ocean currents map overlays over
+the Elevation, Biome and Elevation & Biome maps (`map_overlays.py`, #1132), not as views of
+their own.
 The colour follows direction, not the SST anomaly, because the diagnostic SST has almost no
 zonal contrast: along present-day Earth's arrows it stays within about 1 °C of each
 latitude's mean.

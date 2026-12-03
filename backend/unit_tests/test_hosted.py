@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from fastapi import Request
+from fastapi import Request, Response
 from fastapi.testclient import TestClient
 
 from app import checkpoint, hosted, public_view
@@ -46,6 +46,27 @@ def _checkpoint(tmp_path, monkeypatch):
         "image_base64": base64.b64encode(PNG).decode(),
     })
     return root, record, store
+
+
+def test_bad_overlay_requests_never_wake_the_worker(tmp_path, monkeypatch):
+    # #1132: an unknown layer, an oversize image or an unknown world is refused here; only a
+    # valid overlay request reaches the worker, which renders and caches it.
+    _checkpoint(tmp_path, monkeypatch)
+    forwarded = []
+
+    async def forward(self, request, activity=True):
+        forwarded.append(request.url.path)
+        return Response(b"{}", media_type="application/json")
+
+    monkeypatch.setattr(HostedWorker, "forward", forward)
+    with TestClient(hosted.create_app()) as client:
+        assert client.get(f"{PATH}/overlay", params={"layer": "cratonLayer"}).status_code == 400
+        too_wide = {"layer": "windLayer", "width": public_view.GUEST_MAX_RENDER_PX + 1}
+        assert client.get(f"{PATH}/overlay", params=too_wide).status_code == 400
+        assert client.get(f"/public/worlds/{'f' * 32}/overlay", params={"layer": "windLayer"}).status_code == 404
+        assert forwarded == []
+        assert client.get(f"{PATH}/overlay", params={"layer": "windLayer"}).status_code == 200
+        assert forwarded == [f"{PATH}/overlay"]
 
 
 def _preview(client, revision=REVISION):
@@ -512,6 +533,7 @@ _HOSTED_PUBLIC_ROUTES = {
     "/login", "/auth/github", "/auth/github/callback", "/auth/google", "/auth/google/callback", "/logout", "/auth/session", "/healthz", "/demo",
     "/billing/checkout", "/billing/portal", "/billing/webhook",
     "/public/worlds", "/public/worlds/{world_id}/world", "/public/worlds/{world_id}/render",
+    "/public/worlds/{world_id}/overlay",
     "/public/worlds/{world_id}/preview.png", "/public/worlds/{world_id}/warm", "/public/worlds/{world_id}/step",
     "/_worker/{path:path}",
 }

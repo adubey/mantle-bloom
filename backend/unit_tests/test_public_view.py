@@ -500,6 +500,55 @@ def test_render_cache_serves_only_the_current_revision():
     assert cache.get("r2", ("biome",)) is None
 
 
+def test_render_cache_keeps_overlays_apart_from_the_map():
+    # #1132: toggling overlays (or cycling their sizes) must never evict the shared map image,
+    # yet a new revision or a clear drops both together.
+    cache = public_view.RenderCache(max_entries=1, max_overlay_entries=2)
+    cache.put("r1", ("combined",), {"image_base64": "map"})
+    for i in range(3):
+        cache.put_overlay("r1", ("windLayer", i), {"image_base64": f"wind{i}"})
+    assert cache.get("r1", ("combined",)) == {"image_base64": "map"}
+    assert cache.get_overlay("r1", ("windLayer", 0)) is None  # oldest overlay evicted past its cap
+    assert cache.get_overlay("r1", ("windLayer", 2)) == {"image_base64": "wind2"}
+    assert cache.get_overlay("r1", ("combined",)) is None  # the stores don't share keys
+    cache.put_overlay("r2", ("windLayer", 2), {"image_base64": "new"})
+    assert cache.get("r1", ("combined",)) is None
+    cache.clear()
+    assert cache.get_overlay("r2", ("windLayer", 2)) is None
+
+
+def test_viewers_share_one_overlay_render_per_revision(guest, steps, monkeypatch):
+    # #1132: each overlay layer is rendered once per revision, in the shared presentation
+    # (Eckert IV, the owner's orientation), whatever the viewer asks.
+    calls = []
+    monkeypatch.setattr(main.render_image, "render_png_base64", lambda *args: calls.append(args) or f"png{len(calls)}")
+    url = f"/public/worlds/{_S.world_id}/overlay"
+    first = guest.get(url, params={"layer": "windLayer"})
+    assert first.status_code == 200
+    assert guest.get(url, params={"layer": "windLayer"}).json()["image_base64"] == first.json()["image_base64"]
+    assert guest.get(url, params={"layer": "plateBoundariesLayer"}).status_code == 200
+    assert len(calls) == 2
+    _world, projection, layer, width, height, rotation = calls[0]
+    assert (projection, layer) == (public_view.GUEST_PROJECTION, "windLayer")
+    assert (width, height) == (public_view.GUEST_DEFAULT_WIDTH, public_view.GUEST_DEFAULT_HEIGHT)
+    assert rotation.tolist() == main._viewer_rotation(_S).tolist()
+    assert first.json()["revision"] == _S.feed.revision()
+
+
+def test_overlay_route_keeps_the_public_limits(guest, steps, monkeypatch):
+    monkeypatch.setattr(main.render_image, "render_png_base64", lambda *args: "png")
+    monkeypatch.setattr(public_view, "GUEST_LOCK_WAIT_S", 0.01)
+    url = f"/public/worlds/{_S.world_id}/overlay"
+    assert guest.get(url, params={"layer": "cratonLayer"}).status_code == 400
+    assert guest.get(url, params={"layer": "temperature"}).status_code == 400
+    assert guest.get(url, params={"layer": "windLayer", "width": public_view.GUEST_MAX_RENDER_PX + 1}).status_code == 400
+    _S.lock.acquire()
+    try:
+        assert guest.get(url, params={"layer": "humidityLayer"}).status_code == 503
+    finally:
+        _S.lock.release()
+
+
 def test_viewers_share_one_render_per_revision(guest, steps, monkeypatch):
     calls = []
     monkeypatch.setattr(main.render_image, "render_png_base64", lambda *args: calls.append(args) or f"png{len(calls)}")
