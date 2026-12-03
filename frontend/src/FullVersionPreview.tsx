@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from "react";
 // shared world, so the preview costs no simulation or render work and adds no public API
 // surface), and they load after the map: images are loading="lazy" fetchPriority="low", the
 // clip is preload="none" and only starts once it scrolls into view. Climate and ocean-current
-// screenshots were dropped once /view itself offered those as views (#1132). All of them are
-// the project's own renders and sketches.
+// screenshots were dropped once /view itself offered those as views (#1132). All of them were
+// made for the project: its own renders, and a drawing of Pangaea made for it with ChatGPT.
 
 type Preview =
   | { kind: "image"; src: string; width: number; height: number; title: string; caption: string; alt: string }
@@ -36,17 +36,16 @@ const PREVIEWS: readonly Preview[] = [
   },
   {
     kind: "image",
-    // The "Pangaea (pre-breakup)" premade world's coastline sketch (premadeWorlds.ts, built
-    // from public-domain Natural Earth outlines), padded from 2:1 to 16:9 so the card's
-    // cover crop doesn't cut Eurasia.
+    // A hand-drawn-style outline of Pangaea the project owner made with ChatGPT, padded at
+    // the sides from 3:2 to 16:9 so the card's cover crop doesn't cut its top or bottom.
     src: "/preview/pangaea.webp",
-    width: 1440,
-    height: 810,
+    width: 1820,
+    height: 1024,
     title: "Create & export worlds",
     caption:
       "Generate a world from a seed, draw continents by hand in the sketch editor or start from a premade one " +
       "(such as Pangaea, above), run it as long as you like, then save it as a .bloom file to reload or share later.",
-    alt: "A coastline sketch of Pangaea: today's continents fitted back together into one supercontinent.",
+    alt: "A hand-drawn outline of Pangaea: today's continents fitted back together into one supercontinent, with faint lines where they later split.",
   },
 ];
 

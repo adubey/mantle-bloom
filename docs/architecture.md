@@ -312,12 +312,12 @@ so creating, saving, loading, animating and reconfiguring a world all stay behin
 Below the map, free and logged-out visitors get a "Features of the full version" expando
 (#560, `FullVersionPreview.tsx`), open by default: a screenshot of the lithosphere
 cross-section, a short clip of a recorded animation (the README's, re-encoded; it plays muted
-only while on screen, and not for reduced motion), and the Pangaea premade world's coastline
-sketch beside the text on creating and saving worlds. The media are static files in
+only while on screen, and not for reduced motion), and a hand-drawn outline of Pangaea beside
+the text on creating and saving worlds. The media are static files in
 `frontend/public/preview/`, served by the frontend fallback, so the preview adds no public
-route and costs no render. Replace one by overwriting its file there. All are the project's own
-renders and sketches (the Pangaea sketch is built from public-domain Natural Earth outlines);
-any third-party image added here needs a licence that allows this use.
+route and costs no render. Replace one by overwriting its file there. All were made for the
+project: its own renders, and the Pangaea drawing made for it with ChatGPT. Any third-party
+image added here needs a licence that allows this use.
 
 Each browser may trigger at most 30 step computations. The count is kept in an HMAC-signed
 `mb_guest` cookie, so it can't be edited down, though clearing the cookie resets it (a usage
