@@ -65,12 +65,14 @@ gone), stop and ask.
 
   ```bash
   bin/b2_saves.py list
-  cd ~/mantle-bloom-captures/<rfc-or-issue>        # create it first
-  MANTLE_BLOOM_SAVES_DIR=$PWD bin/b2_saves.py pull <bucket name>   # each name from the issue
+  mkdir -p ~/mantle-bloom-captures/<rfc-or-issue>
+  bin/b2_saves.py pull <bucket name> --dest ~/mantle-bloom-captures/<rfc-or-issue>
+  cd ~/mantle-bloom-captures/<rfc-or-issue>
   ```
 
   Pull each file by the **bucket name** the handoff records, which can differ from the local
-  name. Then rename it to the local name in the issue, and the manifest
+  name (standard saves/corpora can also be fetched with `bin/b2_saves.py resolve <name-or-cohort>`).
+  Then rename it to the local name in the issue, and the manifest
   `SHA256SUMS.<rfc-or-issue>` to `SHA256SUMS`, and check:
   `shasum -a 256 -c SHA256SUMS`. The private note is pulled the same way and lands in this
   captures directory, not in `mantle-bloom-handoff/`; read it there. If a file is not in the

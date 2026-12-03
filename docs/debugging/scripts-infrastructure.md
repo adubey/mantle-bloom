@@ -48,6 +48,19 @@ backend/.venv/bin/python bin/debug/convert_legacy_saves.py SAVE.mbworld \
     --out analysis/issue248/conversions [--steps 3] [--render] [--jobs 4]
 ```
 
+### `build_save_corpus.py`
+
+Deterministically builds a stratified 40-world evaluation corpus (`24 × 1x` + `16 × 4x`,
+spanning `t0`, `young` 30 Myr, and `mature` 200 Myr worlds across disjoint `eval20` and
+`heldout` cohorts plus a 4-world `smoke` subset) into `"$MANTLE_BLOOM_SAVES_DIR/corpus/<id>/"`,
+writing a compact metadata manifest in `analysis/eval-corpus/<id>.json` (#1142). Supports
+`--dry-run` runtime estimates and intra-world `.ckpt.bloom` checkpointing.
+
+```bash
+backend/.venv/bin/python bin/debug/build_save_corpus.py --dry-run
+backend/.venv/bin/python bin/debug/build_save_corpus.py --corpus-id v1 --cohort smoke
+```
+
 ### `date_saved_world.py`
 
 Writes a copy of a save with its starting rock dated the way new worlds are (#747). Each cell

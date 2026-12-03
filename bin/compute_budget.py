@@ -126,6 +126,12 @@ def parse_ps(text: str) -> list[Run]:
     return runs
 
 
+def filter_runs(runs: list[Run], exclude_pids: set[int] | None = None) -> list[Run]:
+    if not exclude_pids:
+        return runs
+    return [run for run in runs if run.pid not in exclude_pids]
+
+
 def read_runs() -> list[Run]:
     out = subprocess.run(
         ["ps", "-axo", "pid=,ppid=,rss=,command="],
@@ -192,6 +198,13 @@ def main() -> int:
     parser.add_argument("action", choices=["check", "workers"])
     parser.add_argument("--run", choices=sorted(PEAK_GB), required=True)
     parser.add_argument("--gb", type=positive_gb, help="expected peak, if better than the default")
+    parser.add_argument(
+        "--exclude-pid",
+        type=int,
+        action="append",
+        default=[],
+        help="PID to ignore when scanning active runs (e.g. caller's own PID)",
+    )
     args = parser.parse_args()
 
     if platform.system() != "Darwin":
@@ -200,7 +213,7 @@ def main() -> int:
 
     # The budget is advisory, so a sandbox that denies ps mustn't fail a test run (#704).
     try:
-        machine, runs = read_machine(), read_runs()
+        machine, runs = read_machine(), filter_runs(read_runs(), set(args.exclude_pid))
     except (OSError, subprocess.CalledProcessError, ValueError, IndexError) as error:
         print(f"compute_budget: can't read this machine's state: {error}", file=sys.stderr)
         if args.action == "workers":

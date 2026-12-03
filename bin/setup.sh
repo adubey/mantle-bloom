@@ -46,16 +46,14 @@ if [ "${MANTLE_BLOOM_SKIP_RUST:-0}" != "1" ]; then
   .venv/bin/python "$REPO_ROOT/bin/build_rust.py" --skip-if-unchanged
 fi
 
-# Persist a per-worktree save-directory default for tools that need frontend-saved worlds.
-# This file lives under the ignored venv so setup doesn't expose a personal path in Git.
+# Persist a per-worktree save-directory default outside Git (regenerated on every setup run).
+# Always quote "$MANTLE_BLOOM_SAVES_DIR" because the default directory contains a space.
 SAVE_ENV="$REPO_ROOT/backend/.venv/mantle-bloom-env.sh"
-if [ ! -f "$SAVE_ENV" ]; then
-  cat > "$SAVE_ENV" <<'EOF'
-# Frontend Save writes worlds to /Users/$USER/Downloads.
-# Resolve the home directory only when this local file is sourced; keep $USER literal in docs.
-export MANTLE_BLOOM_SAVES_DIR="${MANTLE_BLOOM_SAVES_DIR:-$HOME/Downloads}"
+cat > "$SAVE_ENV" <<'EOF'
+# Standard Mantle-Bloom saves directory (outside Git).
+# Resolve $HOME only when sourced; keep $HOME/$USER literal in shared docs.
+export MANTLE_BLOOM_SAVES_DIR="${MANTLE_BLOOM_SAVES_DIR:-$HOME/Documents/Mantle-Bloom Saves}"
 EOF
-fi
 
 if [ "$frontend" = true ]; then
   cd "$REPO_ROOT/frontend"
@@ -91,5 +89,5 @@ if [ -z "${CI:-}" ] && [ "${MANTLE_BLOOM_SKIP_CODEGRAPH:-0}" != "1" ]; then
   fi
 fi
 
-echo 'Local saved-world lookup defaults to /Users/$USER/Downloads; set MANTLE_BLOOM_SAVES_DIR to override.'
+echo 'Local saved-world lookup defaults to "$HOME/Documents/Mantle-Bloom Saves"; set MANTLE_BLOOM_SAVES_DIR to override.'
 echo "Done. Tests: ./bin/affected_test.sh (or ./bin/unit_test.sh); app: ./bin/restart.sh"

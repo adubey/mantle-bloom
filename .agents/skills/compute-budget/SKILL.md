@@ -126,3 +126,12 @@ climbing, say so instead of starting more work.
 Record peak RSS when a report asks for it, and say what else was running. Runtime from a run
 that overlapped others isn't comparable: when runtime is a measure in a comparison, wait until
 the `check` output lists no other runs before starting each arm.
+
+## 6. Multi-world batch evaluations and corpus builds
+
+For 20-world cohort A/B evaluations (`eval20` / `heldout`) or corpus builds
+(`bin/debug/build_save_corpus.py`), run worlds sequentially and write compact per-world
+results (or intra-world `.ckpt.bloom` checkpoints) after each world finishes so an interrupted
+batch resumes without redoing completed worlds. Pass `--exclude-pid <pid>` to
+`bin/compute_budget.py check` when a long-lived driver checks budget between worlds so it
+does not wait on its own PID.
