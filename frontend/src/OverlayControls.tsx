@@ -19,14 +19,15 @@ const ROW_LABEL: CSSProperties = { display: "flex", gap: 6, alignItems: "center"
 
 function lineSummary(overlays: MapOverlay[]): string {
   const on = LINE_OVERLAYS.filter(({ id }) => overlays.includes(id));
-  if (on.length === 0) return "Lines & arrows: none";
-  if (on.length === 1) return `Lines & arrows: ${on[0].label}`;
-  return `Lines & arrows: ${on.length} on`;
+  if (on.length === 0) return "Overlays: none";
+  if (on.length === 1) return `Overlays: ${on[0].label}`;
+  return `Overlays: ${on.length} on`;
 }
 
 // The full app's map overlay picker (#1132), inside the sidebar's Map View box: a select for
 // the shading (one translucent wash at a time, since two washes mix into colours neither
-// legend describes) and a dropdown of checkboxes for the lines and arrows, which stack.
+// legend describes; "Orbital view" is the plain map, as seen from orbit) and an "Overlays"
+// dropdown of checkboxes for the lines and arrows, which stack.
 export function OverlayPicker({ overlays, onChange, disabled }: Props) {
   const scalar = activeScalarOverlay(overlays);
   const [open, setOpen] = useState(false);
@@ -62,10 +63,10 @@ export function OverlayPicker({ overlays, onChange, disabled }: Props) {
         onChange={(e) => onChange(withScalarOverlay(overlays, (e.target.value || null) as ScalarOverlay | null))}
         style={{ width: "100%", fontSize: 12 }}
       >
-        <option value="">Shading: none</option>
+        <option value="">Orbital view</option>
         {SCALAR_OVERLAYS.map(({ id, label }) => (
           <option key={id} value={id}>
-            Shading: {label}
+            {label}
           </option>
         ))}
       </select>
@@ -86,7 +87,7 @@ export function OverlayPicker({ overlays, onChange, disabled }: Props) {
           <div
             id={menuId}
             role="group"
-            aria-label="Lines and arrows"
+            aria-label="Overlays"
             style={{
               position: "absolute",
               top: "100%",

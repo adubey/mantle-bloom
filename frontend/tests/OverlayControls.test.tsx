@@ -31,6 +31,7 @@ describe("OverlayPicker (full app Map View, #1132)", () => {
     render(<Harness initial={["wind"]} seen={seen} />);
     const shading = screen.getByLabelText("Shading") as HTMLSelectElement;
     assert.equal(shading.value, "");
+    assert.equal(shading.selectedOptions[0].textContent, "Orbital view");
 
     fireEvent.change(shading, { target: { value: "temperature" } });
     fireEvent.change(shading, { target: { value: "precipitation" } });
@@ -43,17 +44,17 @@ describe("OverlayPicker (full app Map View, #1132)", () => {
   it("stacks lines and arrows from a dropdown that closes on an outside click", () => {
     const seen: MapOverlay[][] = [];
     render(<Harness seen={seen} />);
-    const toggle = screen.getByRole("button", { name: /Lines & arrows: none/ });
-    assert.equal(screen.queryByRole("group", { name: "Lines and arrows" }), null);
+    const toggle = screen.getByRole("button", { name: /Overlays: none/ });
+    assert.equal(screen.queryByRole("group", { name: "Overlays" }), null);
 
     fireEvent.click(toggle);
     assert.equal(toggle.getAttribute("aria-expanded"), "true");
     fireEvent.click(screen.getByLabelText("Wind"));
     fireEvent.click(screen.getByLabelText("Plate boundaries"));
     assert.deepEqual(seen.at(-1)?.slice().sort(), ["plateBoundaries", "wind"]);
-    assert.ok(screen.getByRole("button", { name: /Lines & arrows: 2 on/ }));
+    assert.ok(screen.getByRole("button", { name: /Overlays: 2 on/ }));
 
     fireEvent.pointerDown(screen.getByRole("button", { name: "elsewhere" }));
-    assert.equal(screen.queryByRole("group", { name: "Lines and arrows" }), null);
+    assert.equal(screen.queryByRole("group", { name: "Overlays" }), null);
   });
 });

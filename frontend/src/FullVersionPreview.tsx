@@ -1,18 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 
-// A look at the full app for /view visitors (#560): a screenshot and a short clip of what the
-// public routes don't offer, plus a text-only card, in a <details> that starts open so visitors
-// see them immediately (and can collapse them). The media are static files under
-// public/preview/ (not rendered from the shared world, so the preview costs no simulation or
-// render work and adds no public API surface), and they load after the map: the image is
-// loading="lazy" fetchPriority="low", the clip is preload="none" and only starts once it
-// scrolls into view. Climate and ocean-current screenshots were dropped once /view itself
-// offered those as views (#1132).
+// A look at the full app for /view visitors (#560): pictures and a short clip of what the public
+// routes don't offer, in a <details> that starts open so visitors see them immediately (and can
+// collapse them). The media are static files under public/preview/ (not rendered from the
+// shared world, so the preview costs no simulation or render work and adds no public API
+// surface), and they load after the map: images are loading="lazy" fetchPriority="low", the
+// clip is preload="none" and only starts once it scrolls into view. Climate and ocean-current
+// screenshots were dropped once /view itself offered those as views (#1132).
+//
+// Third-party media need a licence that allows this use, recorded in `credit`; every file not
+// credited here is the project's own render.
+
+interface Credit {
+  text: string;
+  href: string;
+}
 
 type Preview =
-  | { kind: "image"; src: string; width: number; height: number; title: string; caption: string; alt: string }
-  | { kind: "video"; src: string; poster: string; width: number; height: number; title: string; caption: string; alt: string }
-  | { kind: "text"; title: string; caption: string };
+  | {
+      kind: "image";
+      src: string;
+      width: number;
+      height: number;
+      title: string;
+      caption: string;
+      alt: string;
+      credit?: Credit;
+    }
+  | { kind: "video"; src: string; poster: string; width: number; height: number; title: string; caption: string; alt: string };
 
 const PREVIEWS: readonly Preview[] = [
   {
@@ -36,11 +51,22 @@ const PREVIEWS: readonly Preview[] = [
     alt: "An animated world map: continents drift, collide and split apart over tens of millions of years.",
   },
   {
-    kind: "text",
+    kind: "image",
+    // The USGS "This Dynamic Earth" fossil map of Gondwana (a US federal work, so public
+    // domain), as redrawn in SVG on Wikimedia Commons by Osvaldocangaspadilla, also released
+    // into the public domain. Rendered at 1160 px and padded to 16:9 with its own sea colour.
+    src: "/preview/gondwana.webp",
+    width: 1579,
+    height: 888,
     title: "Create & export worlds",
     caption:
-      "Generate a world from a seed, draw continents by hand in the sketch editor or start from a premade one, " +
-      "run it as long as you like, then save it as a .bloom file to reload or share later.",
+      "Generate a world from a seed, draw continents by hand in the sketch editor (Gondwana, say) or start from a " +
+      "premade one, run it as long as you like, then save it as a .bloom file to reload or share later.",
+    alt: "A map of Gondwana: South America, Africa, India, Antarctica and Australia fitted together, with bands of matching fossils running across them.",
+    credit: {
+      text: "Map: USGS, public domain",
+      href: "https://commons.wikimedia.org/wiki/File:Snider-Pellegrini_Wegener_fossil_map.svg",
+    },
   },
 ];
 
@@ -142,9 +168,9 @@ export default function FullVersionPreview({
     <details className="full-preview" open>
       <summary>Features of the full version</summary>
       <div className="full-preview-lead">
-        This page shows one shared world and its climate. The full app generates your own worlds from a seed or a
-        sketch, runs them for as long as you like, and looks at them on a globe and in over twenty map views, with
-        plates, faults, rivers, lakes and resources. You can run it today from the <a href={repoUrl}>source on GitHub</a>
+        This page shows one shared world and its climate. The full app adds a rotatable globe and over twenty map
+        views, with plates, faults, rivers, lakes and resources. You can run it today from the{" "}
+        <a href={repoUrl}>source on GitHub</a>
         {billingAvailable ? (
           signedIn ? (
             manageSubscription ? (
@@ -169,7 +195,7 @@ export default function FullVersionPreview({
       <ul className="full-preview-grid">
         {PREVIEWS.map((p) => (
           <li key={p.title}>
-            <figure className={p.kind === "text" ? "full-preview-text" : undefined}>
+            <figure>
               {p.kind === "image" && (
                 <a href={p.src} target="_blank" rel="noreferrer" aria-label={`${p.title}: open the full-size image`}>
                   <img
@@ -187,6 +213,11 @@ export default function FullVersionPreview({
               <figcaption>
                 <strong>{p.title}</strong>
                 <span>{p.caption}</span>
+                {p.kind === "image" && p.credit && (
+                  <a className="full-preview-credit" href={p.credit.href} target="_blank" rel="noreferrer">
+                    {p.credit.text}
+                  </a>
+                )}
               </figcaption>
             </figure>
           </li>

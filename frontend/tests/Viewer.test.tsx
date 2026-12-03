@@ -313,7 +313,7 @@ describe("Viewer (/view)", () => {
     const images = [...details.querySelectorAll("img")];
     assert.deepEqual(
       images.map((img) => img.getAttribute("src")),
-      ["/preview/cross-section.webp"],
+      ["/preview/cross-section.webp", "/preview/gondwana.webp"],
     );
     // /view shows climate itself now (#1132), so the expando shows what it can't: the
     // cross-section, a recorded animation, and making and saving worlds.
@@ -324,6 +324,9 @@ describe("Viewer (/view)", () => {
     assert.ok(video.muted);
     assert.ok(details.textContent?.includes("Create animations"));
     assert.ok(details.textContent?.includes("Create & export worlds"));
+    // The Gondwana map is a third-party (public-domain USGS) image, so it carries its credit.
+    const credit = [...details.querySelectorAll("a")].find((a) => a.textContent === "Map: USGS, public domain");
+    assert.ok(credit?.getAttribute("href")?.startsWith("https://commons.wikimedia.org/wiki/File:"));
     // Scheduling hints so preview images stay low priority behind the map render.
     assert.ok(
       images.every(

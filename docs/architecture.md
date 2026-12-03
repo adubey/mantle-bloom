@@ -174,9 +174,9 @@ simulation-model/rendering-and-inspectors.md#rotating-the-view); that gesture it
 completely different kind of content (translucent plate ellipses, click-to-select,
 Tab/Shift+Tab). On the Elevation, Biome and Elevation & Biome views the sidebar's Map View
 box adds climate and plate-boundary overlays (#1132; `OverlayControls.tsx`'s `OverlayPicker`,
-state rules in `mapOverlays.ts`): a Shading select for at most one scalar wash (temperature,
-moisture, precipitation) and a "Lines & arrows" dropdown for any of wind, ocean currents and
-plate boundaries. Each active overlay is
+state rules in `mapOverlays.ts`): a shading select ("Orbital view", the plain map, or one
+scalar wash: temperature, moisture, precipitation) and an "Overlays" dropdown for any of wind,
+ocean currents and plate boundaries. Each active overlay is
 its own `GET /worlds/{world_id}/render?view=<overlay>Layer` transparent PNG
 (`map_overlays.py`), fetched by `useMapOverlayImages.ts` for the committed projection and
 rotation, kept while it stays on, refetched after each step, and composited over the base frame by
@@ -312,10 +312,14 @@ so creating, saving, loading, animating and reconfiguring a world all stay behin
 Below the map, free and logged-out visitors get a "Features of the full version" expando
 (#560, `FullVersionPreview.tsx`), open by default: a screenshot of the lithosphere
 cross-section, a short clip of a recorded animation (the README's, re-encoded; it plays muted
-only while on screen, and not for reduced motion), and a text card on creating and saving
-worlds. The media are static files in `frontend/public/preview/`, served by the frontend
-fallback, so the preview adds no public route and costs no render. Replace one by overwriting
-its file there.
+only while on screen, and not for reduced motion), and a map of Gondwana beside the text on
+creating and saving worlds. The media are static files in `frontend/public/preview/`, served by
+the frontend fallback, so the preview adds no public route and costs no render. Replace one by
+overwriting its file there. All are the project's own renders except `gondwana.webp`: the USGS
+fossil map of Gondwana (a US federal work, public domain) as redrawn in SVG on Wikimedia Commons
+(`File:Snider-Pellegrini_Wegener_fossil_map.svg`, also released into the public domain). It is
+credited under its card all the same. Any other third-party image needs a licence that allows
+this use, and its source recorded the same way (`credit` in `FullVersionPreview.tsx`).
 
 Each browser may trigger at most 30 step computations. The count is kept in an HMAC-signed
 `mb_guest` cookie, so it can't be edited down, though clearing the cookie resets it (a usage
