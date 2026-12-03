@@ -30,3 +30,5 @@ backend/rust/target/
 
 # Machine-local Claude Code overrides.
 .claude/settings.local.json
+
+nohup.out
