@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
-"""Coordinate independent multi-agent PR reviews across open windows or CLIs (#829).
+"""Coordinate independent multi-agent PR reviews across open windows or CLIs (#829, #1140).
 
 An author agent requests two (or more) independent reviews on a PR, specifying each
 reviewer's agent (`antigravity`, `claude`, `codex`, `muse`), model, and reasoning level.
-Reviewer sessions in already-open windows either wait in standby (`listen`) and wake as
-soon as a matching slot appears, or claim a slot on demand (`claim`) when prompted. With
-`--spawn`, CLI-capable reviewers can also be launched headlessly in detached worktrees.
+Headless CLI spawning in detached worktrees is the default; pass `--no-spawn` to use
+already-open windows (`listen` or `claim`) instead.
 
 Each reviewer inspects the PR independently, posts its findings on GitHub with a standard
-`## Peer Review` header, and marks its slot complete (`complete`). Meanwhile, the author
-agent runs `wait` in the background so it remains available and wakes automatically once
-all requested reviews have landed (detected from local state or GitHub PR comments/reviews).
+`## Peer Review` header, and marks its slot complete (`complete`). If sandbox or auth
+limits block GitHub posting, a headless reviewer writes its review to a local state-dir file
+and exits cleanly so `wait` wakes immediately (`posted_locally`) and the author can run
+`post-local` in host context. Meanwhile, `wait` monitors spawned reviewer processes and
+reports failures or stalls instead of hanging silently.
 See .agents/skills/peer-review/SKILL.md for the full procedure.
 
-    bin/peer_review.py request --pr N --reviewer AGENT[:MODEL[:REASONING]] [...]
+    bin/peer_review.py doctor
+    bin/peer_review.py request --pr N --reviewer AGENT[:MODEL[:REASONING]] [--focus code|eval] [...]
     bin/peer_review.py listen --agent AGENT [--model M] [--reasoning R]
     bin/peer_review.py claim --pr N --slot SLOT_OR_AGENT [--model M] [--reasoning R]
     bin/peer_review.py complete --pr N --slot SLOT_OR_AGENT [--url URL] [--summary TEXT]
-    bin/peer_review.py wait --pr N [--timeout SEC]
+    bin/peer_review.py post-local --pr N --slot SLOT_OR_AGENT
+    bin/peer_review.py cancel --pr N --slot SLOT_OR_AGENT
+    bin/peer_review.py wait --pr N [--timeout SEC] [--stall-timeout SEC] [--stall-fail]
     bin/peer_review.py status [--pr N] [--json]
 
 Standard library only, so any agent can run it without activating a worktree venv.
@@ -31,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -74,6 +79,12 @@ HEADER_RE = re.compile(
 MARKER_RE = re.compile(
     r"<!--\s*mantle-bloom-peer-review:\s*pr=(\d+)\s+slot=([^\s>]+)\s+agent=([^\s>]+)\s*-->"
 )
+LOCAL_FALLBACK_RE = re.compile(
+    r"^MANTLE-BLOOM-PEER-REVIEW-LOCAL\s+path=(.+?)\s+reason=(.+)$",
+    re.MULTILINE,
+)
+VALID_FOCUS = ("code", "eval")
+SETTLED_STATUSES = ("completed", "posted_locally", "failed")
 
 
 @dataclass
@@ -88,8 +99,13 @@ class ReviewSlot:
     completed_at: str = ""
     review_url: str = ""
     summary: str = ""
+    pid: int | None = None
+    pid_started_at: str = ""
+    log_path: str = ""
+    output_path: str = ""
+    error: str = ""
 
-    def to_dict(self) -> dict[str, str]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "slot": self.slot,
             "agent": self.agent,
@@ -101,10 +117,16 @@ class ReviewSlot:
             "completed_at": self.completed_at,
             "review_url": self.review_url,
             "summary": self.summary,
+            "pid": self.pid,
+            "pid_started_at": self.pid_started_at,
+            "log_path": self.log_path,
+            "output_path": self.output_path,
+            "error": self.error,
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ReviewSlot:
+        raw_pid = data.get("pid")
         return cls(
             slot=str(data["slot"]),
             agent=str(data["agent"]),
@@ -116,6 +138,11 @@ class ReviewSlot:
             completed_at=str(data.get("completed_at", "")),
             review_url=str(data.get("review_url", "")),
             summary=str(data.get("summary", "")),
+            pid=int(raw_pid) if raw_pid is not None else None,
+            pid_started_at=str(data.get("pid_started_at", "")),
+            log_path=str(data.get("log_path", "")),
+            output_path=str(data.get("output_path", "")),
+            error=str(data.get("error", "")),
         )
 
 
@@ -127,6 +154,7 @@ class ReviewRequest:
     branch: str
     head_sha: str
     slots: list[ReviewSlot]
+    focus: str = "code"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -135,6 +163,7 @@ class ReviewRequest:
             "author": self.author,
             "branch": self.branch,
             "head_sha": self.head_sha,
+            "focus": self.focus,
             "slots": [s.to_dict() for s in self.slots],
         }
 
@@ -146,11 +175,21 @@ class ReviewRequest:
             author=str(data.get("author", "")),
             branch=str(data.get("branch", "")),
             head_sha=str(data.get("head_sha", "")),
+            focus=str(data.get("focus", "code") or "code"),
             slots=[ReviewSlot.from_dict(item) for item in data.get("slots", [])],
         )
 
     def all_completed(self) -> bool:
         return bool(self.slots) and all(s.status == "completed" for s in self.slots)
+
+    def all_settled(self) -> bool:
+        return bool(self.slots) and all(s.status in SETTLED_STATUSES for s in self.slots)
+
+    def has_failures(self) -> bool:
+        return any(s.status == "failed" for s in self.slots)
+
+    def has_local_posts(self) -> bool:
+        return any(s.status == "posted_locally" for s in self.slots)
 
 
 def now_iso() -> str:
@@ -325,21 +364,41 @@ def review_header(slot: ReviewSlot) -> str:
     )
 
 
-def format_review_brief(req: ReviewRequest, slot: ReviewSlot) -> str:
+def review_output_path(state_dir: Path, pr: int, slot: str) -> Path:
+    """Dedicated local review output path inside `state_dir` (never in the review worktree)."""
+    return state_dir / f"pr-{pr}-{slot}-review.md"
+
+
+def format_review_brief(
+    req: ReviewRequest, slot: ReviewSlot, output_path: Path | None = None
+) -> str:
     header = review_header(slot).format(pr=req.pr)
+    out = output_path or (Path(slot.output_path) if slot.output_path else None)
+    if req.focus == "eval":
+        step2 = [
+            "2. Focus on diagnostic and evaluation soundness rather than cosmetic code style:",
+            "   check physical units and signs, indexing/grid boundaries, metric validity against",
+            "   the gate or hypothesis, baseline/commit/step-size comparability, held-out seed",
+            "   isolation, and any silent clipping, NaNs, or stale worktree imports.",
+        ]
+    else:
+        step2 = [
+            "2. When the author reports tests passing, do not rerun the full suite; focus on",
+            "   model invariants, conservation, units, save compatibility, and targeted checks.",
+        ]
     lines = [
         f"=== Peer Review Ticket: PR #{req.pr} (slot: {slot.slot}) ===",
         f"Agent:     {slot.agent}",
         f"Model:     {slot.model}",
         f"Reasoning: {slot.reasoning}",
+        f"Focus:     {req.focus}",
         f"Branch:    {req.branch or '(see PR)'}",
         f"Head SHA:  {req.head_sha or '(see PR)'}",
         "",
         "Instructions:",
         "1. Review the PR independently in a detached read-only worktree or via `gh pr diff`.",
         "   Do not read or rely on other peer review comments posted after this request.",
-        "2. When the author reports tests passing, do not rerun the full suite; focus on",
-        "   model invariants, conservation, units, save compatibility, and targeted checks.",
+        *step2,
         f"3. Post your review as a PR comment on GitHub (`gh pr comment {req.pr} --body-file <file>`;",
         "   do NOT use `gh pr review`) beginning with these exact two lines:",
         f"   {header.splitlines()[0]}",
@@ -348,6 +407,15 @@ def format_review_brief(req: ReviewRequest, slot: ReviewSlot) -> str:
         f"   python3 bin/peer_review.py complete --pr {req.pr} --slot {slot.slot} "
         '--url "<comment-url>" --summary "<one-line verdict>"',
     ]
+    if out is not None:
+        lines.extend(
+            [
+                "5. Local fallback if `gh pr comment` or `complete` fails (sandbox/auth/network):",
+                f"   Write your complete review (including the two exact header lines above) to `{out}`,",
+                f"   print `MANTLE-BLOOM-PEER-REVIEW-LOCAL path={out} reason=<short-reason>` to stdout,",
+                "   and exit cleanly so the calling agent can post it from host context.",
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -369,9 +437,12 @@ def create_review_request(
     force: bool = False,
     requested_at: str | None = None,
     default_model: str = "",
+    focus: str = "code",
 ) -> ReviewRequest:
     if not reviewer_specs:
         raise ValueError("At least one --reviewer is required")
+    if focus not in VALID_FOCUS:
+        raise ValueError(f"Invalid review focus {focus!r}; expected one of {VALID_FOCUS}")
     mode = "cli" if spawn else "window"
     parsed: list[tuple[str, str, str, str]] = []
     for spec in reviewer_specs:
@@ -387,12 +458,16 @@ def create_review_request(
         branch=branch,
         head_sha=head_sha,
         slots=slots,
+        focus=focus,
     )
     with locked_pr(state_dir, pr):
         path = pr_file(state_dir, pr)
         if path.exists() and not force:
             existing = load_request(state_dir, pr)
-            has_active = any(s.status in ("claimed", "completed") for s in existing.slots)
+            has_active = any(
+                s.status in ("claimed", "completed", "posted_locally")
+                for s in existing.slots
+            )
             if has_active:
                 raise RuntimeError(
                     f"Review request for PR #{pr} already exists with active/completed reviews. "
@@ -425,6 +500,7 @@ def claim_slot(
             return req, slot
         slot.status = "claimed"
         slot.claimed_at = now_iso()
+        slot.error = ""
         if model:
             slot.model = model
         if reasoning:
@@ -495,6 +571,7 @@ def complete_slot(
             raise ValueError(f"No review slot matching {target!r} on PR #{pr}")
         slot.status = "completed"
         slot.completed_at = now_iso()
+        slot.error = ""
         if url:
             slot.review_url = url
         if summary:
@@ -618,6 +695,165 @@ def fetch_github_pr_payload(pr: int) -> dict[str, Any] | None:
     return gh_pr_json(pr, "reviews,comments")
 
 
+def validate_local_review(path: Path, pr: int, slot: ReviewSlot) -> tuple[bool, str]:
+    """Verify a local fallback review file exists, is non-empty, and carries matching PR/slot markers."""
+    if not path.is_file():
+        return False, f"local review file not found at {path}"
+    body = path.read_text(encoding="utf-8").strip()
+    if not body:
+        return False, f"local review file {path} is empty"
+    if not HEADER_RE.search(body):
+        return False, f"local review file {path} is missing the `## Peer Review` header"
+    marker = MARKER_RE.search(body)
+    if not marker:
+        return False, f"local review file {path} is missing the `mantle-bloom-peer-review` marker"
+    marker_pr = int(marker.group(1))
+    marker_slot = marker.group(2)
+    marker_agent = marker.group(3)
+    if marker_pr != pr:
+        return False, f"local review file {path} targets PR #{marker_pr}, expected #{pr}"
+    if marker_slot.lower() != slot.slot.lower() and canonical_agent(marker_agent) != slot.agent:
+        return (
+            False,
+            f"local review file {path} targets slot {marker_slot!r}, expected {slot.slot!r}",
+        )
+    return True, body
+
+
+def read_log_tail(path: str | Path, lines: int = 30) -> str:
+    if not path:
+        return ""
+    log_file_path = Path(path)
+    if not log_file_path.is_file():
+        return ""
+    try:
+        content = log_file_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    return "\n".join(content[-lines:])
+
+
+def pid_start_time(pid: int) -> str:
+    proc = subprocess.run(
+        ["ps", "-o", "lstart=", "-p", str(pid)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return ""
+    return proc.stdout.strip()
+
+
+def check_pid_state(pid: int | None, expected_started_at: str = "") -> str:
+    """Return 'alive', 'dead', or 'unknown'. Never treats EPERM as dead."""
+    if pid is None:
+        return "unknown"
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return "dead"
+    except PermissionError:
+        return "unknown"
+    if expected_started_at:
+        current = pid_start_time(pid)
+        if current and current != expected_started_at:
+            return "dead"
+    return "alive"
+
+
+def _last_activity_epoch(slot: ReviewSlot) -> float | None:
+    mtimes: list[float] = []
+    for raw in (slot.log_path, slot.output_path):
+        if raw:
+            p = Path(raw)
+            if p.exists():
+                mtimes.append(p.stat().st_mtime)
+    if mtimes:
+        return max(mtimes)
+    dt = parse_iso(slot.claimed_at)
+    return dt.timestamp() if dt is not None else None
+
+
+def _has_local_fallback_marker(log_path: str) -> bool:
+    if not log_path:
+        return False
+    p = Path(log_path)
+    if not p.is_file():
+        return False
+    try:
+        return bool(LOCAL_FALLBACK_RE.search(p.read_text(encoding="utf-8", errors="replace")))
+    except OSError:
+        return False
+
+
+def slot_health(
+    slot: ReviewSlot,
+    pr: int,
+    now: float,
+    stall_timeout: float,
+    pid_checker: Callable[[int | None, str], str] = check_pid_state,
+) -> tuple[str, str]:
+    """Evaluate health of an active CLI review slot: ('ok'|'posted_locally'|'failed'|'stalled', detail)."""
+    if slot.mode != "cli" or slot.status in SETTLED_STATUSES:
+        return "ok", ""
+    pid_state = pid_checker(slot.pid, slot.pid_started_at)
+    if slot.output_path:
+        valid, _ = validate_local_review(Path(slot.output_path), pr, slot)
+        if valid and (pid_state == "dead" or _has_local_fallback_marker(slot.log_path)):
+            return "posted_locally", slot.output_path
+    if pid_state == "dead":
+        tail = read_log_tail(slot.log_path)
+        detail = f"Reviewer process (pid={slot.pid}) exited without completing PR #{pr} review."
+        return "failed", f"{detail}\n{tail}".strip() if tail else detail
+    if stall_timeout > 0:
+        last_seen = _last_activity_epoch(slot)
+        if last_seen is not None and (now - last_seen) >= stall_timeout:
+            idle_s = int(now - last_seen)
+            return "stalled", f"Slot '{slot.slot}' had no log/output activity for {idle_s}s."
+    return "ok", ""
+
+
+def _reconcile_cli_slots(
+    state_dir: Path,
+    pr: int,
+    now: float,
+    stall_timeout: float,
+    stall_fail: bool,
+    pid_checker: Callable[[int | None, str], str],
+    warned: set[str],
+    warn_fn: Callable[[str], None] | None,
+) -> ReviewRequest:
+    with locked_pr(state_dir, pr):
+        req = load_request(state_dir, pr)
+        changed = False
+        for slot in req.slots:
+            health, detail = slot_health(slot, pr, now, stall_timeout, pid_checker=pid_checker)
+            if health == "posted_locally":
+                slot.status = "posted_locally"
+                slot.summary = extract_first_summary_line(
+                    Path(slot.output_path).read_text(encoding="utf-8")
+                )
+                changed = True
+            elif health == "failed":
+                slot.status = "failed"
+                slot.error = detail
+                changed = True
+            elif health == "stalled":
+                if stall_fail:
+                    tail = read_log_tail(slot.log_path)
+                    slot.status = "failed"
+                    slot.error = f"{detail}\n{tail}".strip() if tail else detail
+                    changed = True
+                elif slot.slot not in warned:
+                    warned.add(slot.slot)
+                    if warn_fn is not None:
+                        warn_fn(detail)
+        if changed:
+            save_request(state_dir, req)
+        return req
+
+
 def wait_for_reviews(
     state_dir: Path,
     pr: int,
@@ -625,8 +861,14 @@ def wait_for_reviews(
     poll_interval: float = 5.0,
     gh_fetcher: Callable[[int], dict[str, Any] | None] | None = fetch_github_pr_payload,
     sleep_fn: Callable[[float], None] = time.sleep,
+    stall_timeout: float = 600.0,
+    stall_fail: bool = False,
+    pid_checker: Callable[[int | None, str], str] = check_pid_state,
+    clock: Callable[[], float] = time.time,
+    warn_fn: Callable[[str], None] | None = None,
 ) -> ReviewRequest:
     deadline = time.monotonic() + timeout
+    warned: set[str] = set()
     while True:
         req = load_request(state_dir, pr)
         if req.all_completed():
@@ -637,8 +879,20 @@ def wait_for_reviews(
                 req = sync_from_github_payload(state_dir, pr, payload)
                 if req.all_completed():
                     return req
+        req = _reconcile_cli_slots(
+            state_dir,
+            pr,
+            clock(),
+            stall_timeout,
+            stall_fail,
+            pid_checker,
+            warned,
+            warn_fn,
+        )
+        if req.all_settled():
+            return req
         if time.monotonic() >= deadline:
-            pending = ", ".join(s.slot for s in req.slots if s.status != "completed")
+            pending = ", ".join(s.slot for s in req.slots if s.status not in SETTLED_STATUSES)
             raise TimeoutError(
                 f"Timed out after {timeout:.0f}s waiting for PR #{pr} reviews (pending: {pending})"
             )
@@ -682,6 +936,8 @@ CLAUDE_REVIEW_ALLOW = (
     "Bash(gh pr comment *)",
     "Bash(git fetch *)", "Bash(git worktree add *)", "Bash(git worktree remove *)", "Bash(git log *)",
     "Bash(git show *)", "Bash(git diff *)", "Bash(git grep *)", "Bash(git rev-parse *)",
+    "Bash(git status *)",
+    "Bash(python3 .agents/skills/rfc-authoring/check_citations.py *)",
     "Bash(python3 bin/peer_review.py complete *)", "Bash(python3 bin/compute_budget.py check *)",
     "Bash(./bin/setup.sh)", "Bash(./bin/unit_test.sh *)", "Bash(backend/.venv/bin/python -m pytest *)",
 )
@@ -689,60 +945,94 @@ CLAUDE_REVIEW_ALLOW = (
 CLAUDE_REVIEW_DENY = ("Bash(gh pr review *)", "Bash(gh pr merge *)", "Bash(gh api *)")
 
 
+def _build_codex_command(
+    slot: ReviewSlot, worktree: Path, writable: tuple[Path, ...], prompt: str
+) -> list[str]:
+    cmd = [resolve_binary("codex"), "exec", "--cd", str(worktree)]
+    if slot.model != "default":
+        cmd.extend(["-m", slot.model])
+    if slot.reasoning != "default":
+        cmd.extend(["-c", f"model_reasoning_effort={slot.reasoning}"])
+    # `codex exec` defaults to a read-only sandbox with no network and no approvals, so the PR #948 reviewer could
+    # not post or complete its slot. Keep the sandbox, but let it write the review tree and the dirs it must, and
+    # reach GitHub for `gh`.
+    cmd.extend(["-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true"])
+    for path in writable:
+        cmd.extend(["--add-dir", str(path)])
+    cmd.append(prompt)
+    return cmd
+
+
+def _build_claude_command(
+    slot: ReviewSlot,
+    writable: tuple[Path, ...],
+    output_path: Path | None,
+    prompt: str,
+) -> list[str]:
+    cmd = [resolve_binary("claude"), "-p"]
+    if slot.model != "default":
+        cmd.extend(["--model", slot.model])
+    if slot.reasoning != "default":
+        cmd.extend(["--effort", slot.reasoning])
+    cmd.extend(["--output-format", "stream-json", "--verbose"])
+    for path in writable:
+        cmd.extend(["--add-dir", str(path)])
+    allow = list(CLAUDE_REVIEW_ALLOW)
+    if output_path is not None:
+        resolved_out = str(output_path)
+        allow.extend([f"Write({resolved_out})", f"Edit({resolved_out})"])
+    # One JSON argument, not `--allowedTools`, whose variadic values would swallow the prompt after them.
+    permissions = {"allow": allow, "deny": list(CLAUDE_REVIEW_DENY)}
+    cmd.extend(["--settings", json.dumps({"permissions": permissions})])
+    cmd.append(prompt)
+    return cmd
+
+
+def _build_muse_command(slot: ReviewSlot, worktree: Path, prompt: str) -> list[str]:
+    cmd = [resolve_binary("muse"), "exec", "--workspace", str(worktree)]
+    if slot.model != "default":
+        cmd.extend(["--model", slot.model])
+    if slot.reasoning != "default":
+        cmd.extend(["--reasoning-effort", slot.reasoning])
+    # Load AGENTS.md/skills and run non-interactively without blocking on approval/user-input prompts (#1140).
+    cmd.extend(["--trust-workspace", "--approval-mode", "never", "--disable-request-user-input", "--json"])
+    cmd.append(prompt)
+    return cmd
+
+
+def _build_agy_command(
+    slot: ReviewSlot, writable: tuple[Path, ...], prompt: str
+) -> list[str]:
+    cmd = [resolve_binary("agy")]
+    if slot.model != "default":
+        cmd.extend(["--model", slot.model])
+    if slot.reasoning != "default":
+        cmd.extend(["--effort", slot.reasoning])
+    cmd.extend(["--output-format", "stream-json"])
+    for path in writable:
+        cmd.extend(["--add-dir", str(path)])
+    cmd.extend(["-p", prompt])
+    return cmd
+
+
 def build_cli_command(
-    req: ReviewRequest, slot: ReviewSlot, worktree: Path, writable: tuple[Path, ...] = ()
+    req: ReviewRequest,
+    slot: ReviewSlot,
+    worktree: Path,
+    writable: tuple[Path, ...] = (),
+    output_path: Path | None = None,
 ) -> list[str]:
     """The headless reviewer's command line. `writable` lists directories outside `worktree` the reviewer must
-    write to: the review state (to mark its slot complete) and the git common dir (to fetch the PR head)."""
-    prompt = format_review_brief(req, slot)
+    write to: the review state (to mark its slot complete or write local fallback) and the git common dir."""
+    prompt = format_review_brief(req, slot, output_path=output_path)
     if slot.agent == "codex":
-        bin_path = resolve_binary("codex")
-        cmd = [bin_path, "exec", "--cd", str(worktree)]
-        if slot.model != "default":
-            cmd.extend(["-m", slot.model])
-        if slot.reasoning != "default":
-            cmd.extend(["-c", f"model_reasoning_effort={slot.reasoning}"])
-        # `codex exec` defaults to a read-only sandbox with no network and no approvals, so the PR #948 reviewer could
-        # not post or complete its slot. Keep the sandbox, but let it write the review tree and the dirs it must, and
-        # reach GitHub for `gh`.
-        cmd.extend(["-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true"])
-        for path in writable:
-            cmd.extend(["--add-dir", str(path)])
-        cmd.append(prompt)
-        return cmd
+        return _build_codex_command(slot, worktree, writable, prompt)
     if slot.agent == "claude":
-        bin_path = resolve_binary("claude")
-        cmd = [bin_path, "-p"]
-        if slot.model != "default":
-            cmd.extend(["--model", slot.model])
-        if slot.reasoning != "default":
-            cmd.extend(["--effort", slot.reasoning])
-        # One JSON argument, not `--allowedTools`, whose variadic values would swallow the prompt after them.
-        permissions = {"allow": list(CLAUDE_REVIEW_ALLOW), "deny": list(CLAUDE_REVIEW_DENY)}
-        cmd.extend(["--settings", json.dumps({"permissions": permissions})])
-        cmd.append(prompt)
-        return cmd
+        return _build_claude_command(slot, writable, output_path, prompt)
     if slot.agent == "muse":
-        bin_path = resolve_binary("muse")
-        cmd = [bin_path, "exec", "--workspace", str(worktree)]
-        if slot.model != "default":
-            cmd.extend(["--model", slot.model])
-        if slot.reasoning != "default":
-            cmd.extend(["--reasoning-effort", slot.reasoning])
-        # Load the repo's AGENTS.md and skills, which Muse skips in a workspace it hasn't been told to trust. The
-        # sandbox and approval stay on.
-        cmd.append("--trust-workspace")
-        cmd.append(prompt)
-        return cmd
+        return _build_muse_command(slot, worktree, prompt)
     if slot.agent == "antigravity":
-        bin_path = resolve_binary("agy")
-        cmd = [bin_path]
-        if slot.model != "default":
-            cmd.extend(["--model", slot.model])
-        if slot.reasoning != "default":
-            cmd.extend(["--effort", slot.reasoning])
-        cmd.extend(["-p", prompt])
-        return cmd
+        return _build_agy_command(slot, writable, prompt)
     raise ValueError(
         f"Agent {slot.agent!r} does not have a headless CLI builder; use open-window mode instead"
     )
@@ -842,13 +1132,19 @@ def spawn_cli_reviewer(
     worktree_root: Path | None = None,
 ) -> subprocess.Popen[bytes]:
     wt_dir = review_worktree_path(state_dir, req.pr, slot.slot, worktree_root)
-    # 1. Build command upfront to catch unsupported CLI builders (e.g. muse) before any side-effects
-    cmd = build_cli_command(req, slot, wt_dir, reviewer_writable_dirs(state_dir))
+    out_path = review_output_path(state_dir, req.pr, slot.slot)
+    # 1. Build command upfront to catch unsupported CLI builders before any side-effects
+    cmd = build_cli_command(
+        req, slot, wt_dir, reviewer_writable_dirs(state_dir), output_path=out_path
+    )
 
     created_wt = False
     log_handle = None
     try:
         created_wt = prepare_review_tree(req.pr, wt_dir, req.head_sha)
+        state_dir.mkdir(parents=True, exist_ok=True)
+        if out_path.exists():
+            out_path.unlink()
 
         claim_slot(state_dir, req.pr, slot.slot)
         log_path = state_dir / f"pr-{req.pr}-{slot.slot}.log"
@@ -861,6 +1157,19 @@ def spawn_cli_reviewer(
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
+        log_handle.close()
+        log_handle = None
+        started_at = pid_start_time(proc.pid)
+        with locked_pr(state_dir, req.pr):
+            cur_req = load_request(state_dir, req.pr)
+            cur_slot = find_matching_slot(cur_req, slot.slot)
+            if cur_slot is not None:
+                cur_slot.pid = proc.pid
+                cur_slot.pid_started_at = started_at
+                cur_slot.log_path = str(log_path)
+                cur_slot.output_path = str(out_path)
+                cur_slot.error = ""
+                save_request(state_dir, cur_req)
         return proc
     except Exception:
         if log_handle is not None:
@@ -881,17 +1190,130 @@ def spawn_cli_reviewer(
         raise
 
 
+def _default_gh_comment(pr: int, body_file: Path) -> str:
+    proc = subprocess.run(
+        ["gh", "pr", "comment", str(pr), "--body-file", str(body_file)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"gh pr comment failed (exit {proc.returncode}): {(proc.stderr or proc.stdout).strip()}"
+        )
+    return proc.stdout.strip().splitlines()[-1].strip() if proc.stdout.strip() else ""
+
+
+def post_local_review(
+    state_dir: Path,
+    pr: int,
+    target: str,
+    gh_fetcher: Callable[[int], dict[str, Any] | None] | None = fetch_github_pr_payload,
+    gh_commenter: Callable[[int, Path], str] = _default_gh_comment,
+) -> tuple[ReviewRequest, ReviewSlot]:
+    """Post a `posted_locally` review file to GitHub idempotently and mark the slot completed."""
+    req = load_request(state_dir, pr)
+    slot = find_matching_slot(req, target, require_pending=False)
+    if slot is None:
+        raise ValueError(f"No review slot matching {target!r} on PR #{pr}")
+    out_path = Path(slot.output_path) if slot.output_path else review_output_path(state_dir, pr, slot.slot)
+    valid, body_or_reason = validate_local_review(out_path, pr, slot)
+    if not valid:
+        raise ValueError(body_or_reason)
+
+    if gh_fetcher is not None:
+        payload = gh_fetcher(pr)
+        if payload is not None:
+            synced = sync_from_github_payload(state_dir, pr, payload)
+            synced_slot = find_matching_slot(synced, slot.slot, require_pending=False)
+            if synced_slot is not None and synced_slot.status == "completed":
+                return synced, synced_slot
+
+    url = gh_commenter(pr, out_path)
+    summary = extract_first_summary_line(body_or_reason)
+    return complete_slot(state_dir, pr, slot.slot, url=url, summary=summary)
+
+
+def cancel_slot(
+    state_dir: Path,
+    pr: int,
+    target: str,
+    pid_checker: Callable[[int | None, str], str] = check_pid_state,
+    kill_fn: Callable[[int, int], None] = os.kill,
+) -> tuple[ReviewRequest, ReviewSlot]:
+    with locked_pr(state_dir, pr):
+        req = load_request(state_dir, pr)
+        slot = find_matching_slot(req, target, require_pending=False)
+        if slot is None:
+            raise ValueError(f"No review slot matching {target!r} on PR #{pr}")
+        if slot.mode == "cli" and slot.pid is not None:
+            if pid_checker(slot.pid, slot.pid_started_at) == "alive":
+                try:
+                    kill_fn(slot.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+        slot.status = "failed"
+        slot.error = "Cancelled by user"
+        save_request(state_dir, req)
+        return req, slot
+
+
+def run_doctor(
+    state_dir: Path,
+    which_fn: Callable[[str], str] = resolve_binary,
+    run_fn: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+) -> tuple[bool, list[str]]:
+    lines: list[str] = []
+    ok = True
+    lines.append("Reviewer CLI binaries:")
+    for agent, binary in (("claude", "claude"), ("codex", "codex"), ("muse", "muse"), ("antigravity", "agy")):
+        resolved = which_fn(binary)
+        found = resolved != binary or shutil.which(binary) is not None
+        status = f"ok ({resolved})" if found else "missing"
+        lines.append(f"  - {agent}: {status}")
+
+    gh_proc = run_fn(["gh", "auth", "status"], capture_output=True, text=True, check=False)
+    if gh_proc.returncode == 0:
+        lines.append("GitHub CLI (host context): ok")
+    else:
+        ok = False
+        detail = (gh_proc.stderr or gh_proc.stdout).strip().splitlines()
+        msg = detail[0] if detail else "not authenticated"
+        lines.append(f"GitHub CLI (host context): FAILED ({msg})")
+
+    try:
+        state_dir.mkdir(parents=True, exist_ok=True)
+        probe = state_dir / f".doctor-{os.getpid()}.tmp"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        lines.append(f"Review state dir ({state_dir}): writable")
+    except OSError as err:
+        ok = False
+        lines.append(f"Review state dir ({state_dir}): NOT writable ({err})")
+
+    lines.append(
+        "Headless CLI sandbox gh/Keychain access: untested (doctor checks host context only; "
+        "local fallback writes pr-<N>-<slot>-review.md in state dir when gh is blocked)."
+    )
+    return ok, lines
+
+
 def format_status_report(req: ReviewRequest) -> str:
     lines = [
-        f"PR #{req.pr} (requested {req.requested_at}, head {req.head_sha[:8] if req.head_sha else 'unknown'}):"
+        f"PR #{req.pr} (focus {req.focus}, requested {req.requested_at}, "
+        f"head {req.head_sha[:8] if req.head_sha else 'unknown'}):"
     ]
     for slot in req.slots:
         detail = f"  - {slot.slot}: agent={slot.agent} model={slot.model} reasoning={slot.reasoning} status={slot.status}"
         if slot.review_url:
             detail += f" url={slot.review_url}"
+        if slot.output_path and slot.status == "posted_locally":
+            detail += f" local_file={slot.output_path}"
         lines.append(detail)
         if slot.summary:
             lines.append(f"    summary: {slot.summary}")
+        if slot.error:
+            lines.append(f"    error: {slot.error.splitlines()[0]}")
     return "\n".join(lines)
 
 
@@ -908,6 +1330,7 @@ def cmd_request(args: argparse.Namespace, state_dir: Path) -> int:
         spawn=spawn,
         force=args.force,
         default_model=args.model,
+        focus=args.focus,
     )
     if spawn:
         for slot in req.slots:
@@ -989,17 +1412,62 @@ def cmd_complete(args: argparse.Namespace, state_dir: Path) -> int:
     return 0
 
 
+def cmd_post_local(args: argparse.Namespace, state_dir: Path) -> int:
+    req, slot = post_local_review(state_dir, args.pr, args.slot)
+    remaining = sum(1 for s in req.slots if s.status != "completed")
+    print(
+        f"Posted local review for slot '{slot.slot}' on PR #{req.pr} "
+        f"({slot.review_url or 'no URL'}; {remaining} slot(s) remaining)."
+    )
+    return 0
+
+
+def cmd_cancel(args: argparse.Namespace, state_dir: Path) -> int:
+    req, slot = cancel_slot(state_dir, args.pr, args.slot)
+    print(f"Cancelled slot '{slot.slot}' on PR #{req.pr}.")
+    return 0
+
+
+def cmd_doctor(_args: argparse.Namespace, state_dir: Path) -> int:
+    ok, lines = run_doctor(state_dir)
+    print("\n".join(lines))
+    return 0 if ok else 1
+
+
 def cmd_wait(args: argparse.Namespace, state_dir: Path) -> int:
     fetcher = None if args.no_gh else fetch_github_pr_payload
-    req = wait_for_reviews(
-        state_dir=state_dir,
-        pr=args.pr,
-        timeout=args.timeout,
-        poll_interval=args.poll_interval,
-        gh_fetcher=fetcher,
-    )
-    print(f"All {len(req.slots)} peer review(s) completed for PR #{req.pr}:")
+    try:
+        req = wait_for_reviews(
+            state_dir=state_dir,
+            pr=args.pr,
+            timeout=args.timeout,
+            poll_interval=args.poll_interval,
+            gh_fetcher=fetcher,
+            stall_timeout=args.stall_timeout,
+            stall_fail=args.stall_fail,
+            warn_fn=lambda msg: print(f"WARNING: {msg}", file=sys.stderr),
+        )
+    except TimeoutError as err:
+        print(str(err), file=sys.stderr)
+        return 1
+    if req.all_completed():
+        print(f"All {len(req.slots)} peer review(s) completed for PR #{req.pr}:")
+        print(format_status_report(req))
+        return 0
     print(format_status_report(req))
+    for slot in req.slots:
+        if slot.status == "failed":
+            print(f"\n--- Failure details for '{slot.slot}' ---\n{slot.error}", file=sys.stderr)
+        elif slot.status == "posted_locally":
+            print(
+                f"\nLocal review ready for '{slot.slot}'. Run in host context:\n"
+                f"  python3 bin/peer_review.py post-local --pr {req.pr} --slot {slot.slot}",
+                file=sys.stderr,
+            )
+    if req.has_failures():
+        return 2
+    if req.has_local_posts():
+        return 3
     return 0
 
 
@@ -1075,6 +1543,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=2.0,
         help="Seconds to wait for standby open windows to auto-claim slots (default: 2.0)",
     )
+    p_req.add_argument(
+        "--focus",
+        choices=VALID_FOCUS,
+        default="code",
+        help="Review checklist focus: 'code' (default) or 'eval' (diagnostic/gate scripts)",
+    )
 
     p_listen = sub.add_parser("listen", help="Wait in standby for a review slot for an agent")
     p_listen.add_argument("--agent", required=True, help="Agent name (antigravity, claude, codex, muse)")
@@ -1095,10 +1569,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_done.add_argument("--url", default="", help="GitHub comment or review URL")
     p_done.add_argument("--summary", default="", help="One-line review summary or verdict")
 
-    p_wait = sub.add_parser("wait", help="Wait until all requested reviews for a PR complete")
+    p_post = sub.add_parser("post-local", help="Post a local fallback review file to GitHub")
+    p_post.add_argument("--pr", type=int, required=True, help="Pull request number")
+    p_post.add_argument("--slot", required=True, help="Slot name or agent name")
+
+    p_cancel = sub.add_parser("cancel", help="Terminate a running CLI reviewer and mark its slot failed")
+    p_cancel.add_argument("--pr", type=int, required=True, help="Pull request number")
+    p_cancel.add_argument("--slot", required=True, help="Slot name or agent name")
+
+    sub.add_parser("doctor", help="Check reviewer CLI binaries, gh auth, and review state dir")
+
+    p_wait = sub.add_parser("wait", help="Wait until all requested reviews for a PR complete or settle")
     p_wait.add_argument("--pr", type=int, required=True, help="Pull request number")
     p_wait.add_argument("--timeout", type=float, default=3600.0, help="Seconds to wait")
     p_wait.add_argument("--poll-interval", type=float, default=5.0, help="Poll interval in seconds")
+    p_wait.add_argument(
+        "--stall-timeout",
+        type=float,
+        default=600.0,
+        help="Seconds of log/output inactivity before warning (or failing with --stall-fail); 0 disables",
+    )
+    p_wait.add_argument(
+        "--stall-fail",
+        action="store_true",
+        help="Mark stalled CLI slots as failed instead of warning",
+    )
     p_wait.add_argument(
         "--no-gh",
         action="store_true",
@@ -1121,6 +1616,9 @@ def main(argv: list[str] | None = None) -> int:
         "listen": cmd_listen,
         "claim": cmd_claim,
         "complete": cmd_complete,
+        "post-local": cmd_post_local,
+        "cancel": cmd_cancel,
+        "doctor": cmd_doctor,
         "wait": cmd_wait,
         "status": cmd_status,
     }

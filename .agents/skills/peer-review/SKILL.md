@@ -17,10 +17,13 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
 ## 1. Request reviews (author agent)
 
 1. Ensure the branch is pushed and the PR is open or updated on GitHub (`<N>` is the PR
-   number).
+   number). Run `python3 bin/peer_review.py doctor` if you haven't verified local CLIs and
+   `gh` in this session yet (note: `doctor` checks host context only; headless CLI sandbox
+   access to `gh`/Keychain is reported as untested).
 2. Create the review request with `bin/peer_review.py request`, passing `--model=standard`
-   or `--model=advanced` (or `:MODEL` per reviewer) and one `--reviewer` flag per requested
-   reviewer in the form `AGENT[:MODEL[:REASONING]]`. Headless CLI mode is
+   or `--model=advanced` (or `:MODEL` per reviewer), `--focus code|eval` (`code` is the
+   default; use `eval` for diagnostic scripts or gate evaluation setups), and one `--reviewer`
+   flag per requested reviewer in the form `AGENT[:MODEL[:REASONING]]`. Headless CLI mode is
    the default (spawns background reviewer processes in detached worktrees); pass `--no-spawn`
    only when the user asks to use already-open windows instead. Its review trees follow the
    [`worktree` skill](../worktree/SKILL.md): siblings of the primary checkout by default, or
@@ -30,6 +33,7 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    python3 bin/peer_review.py request --pr <N> \
      --author <your-agent> \
      --model=standard \
+     [--focus code|eval] \
      --reviewer <agent1> \
      --reviewer <agent2>
    ```
@@ -45,31 +49,54 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    In the default headless CLI mode, reviewers are spawned immediately in the background. A
    headless reviewer has no one to approve its commands, so the spawn grants what the brief
    needs:
-   - Muse runs with `--trust-workspace`, which loads `AGENTS.md` and the skills.
-   - `claude -p` gets an allow list (`CLAUDE_REVIEW_ALLOW` in `bin/peer_review.py`).
+   - Muse runs with `--trust-workspace --approval-mode never --disable-request-user-input --json`.
+   - `claude -p` gets an allow list (`CLAUDE_REVIEW_ALLOW` in `bin/peer_review.py`),
+     `--add-dir <state_dir>`, scoped `Write`/`Edit` access to its local review file
+     `pr-<N>-<slot>-review.md`, and `--output-format stream-json --verbose`.
    - `codex exec` runs in the `workspace-write` sandbox with network access, plus write access
      to the git common dir and the review state.
+   - `agy` runs with `--output-format stream-json` and `--add-dir` for the git common dir and
+     review state.
 
    A review tree left from an earlier round of the same PR is moved to the PR's current head.
    If that tree has changes in it, the request refuses rather than overwriting them.
 
-   A reviewer that still stops for approval leaves its slot `claimed`. Check its log,
-   `pr-<N>-<slot>.log` beside the state file, and finish the slot from an open window.
+   For `mode == "cli"` slots, `wait` records the spawned PID, log path (`pr-<N>-<slot>.log`),
+   and local fallback output path (`pr-<N>-<slot>-review.md` inside the state directory). If
+   a reviewer exits without posting, `wait` wakes immediately as either `posted_locally`
+   (when a valid local fallback review file was written) or `failed` (with the log tail).
+   `wait` warns by default after `--stall-timeout` seconds of inactivity (600 s); pass
+   `--stall-fail` to fail stalled slots, or `cancel --pr <N> --slot <slot>` to stop one.
 
    If `--no-spawn` was requested, `request` waits briefly (`--claim-wait 2.0`) to see whether
    standby listeners in open windows claim the slots automatically, or outputs prompt one-liners
    to paste into open windows.
 
 3. Start the completion watcher **in the background** so this author session stays
-   available while the reviewers work, and wakes automatically when all reviews are done:
+   available while the reviewers work, and wakes automatically when all slots settle:
 
    ```bash
    python3 bin/peer_review.py wait --pr <N>
    ```
 
+   Exit codes: `0` = all `completed` on GitHub; `3` = one or more `posted_locally` (ready to
+   publish via `post-local`); `2` = one or more `failed`; `1` = timed out.
+
    Use your harness's background command execution (for example, `WaitMsBeforeAsync` in
    Antigravity or `run_in_background` in Claude Code) rather than blocking the foreground
    turn, unless the user asks to block.
+
+### Diagnostic / Eval Review (`--focus eval`)
+
+Use `--focus eval` when an RFC gate, A/B replay script, or exploration probe needs an
+independent check for bugs in the diagnostic code or flaws in the evaluation setup:
+
+- For an exploration probe or `bin/debug/` script that is not yet part of an implementation
+  PR, open a **review-only draft PR** (clearly titled/marked `DO NOT MERGE`; see
+  [`explore-problem`](../explore-problem/SKILL.md)).
+- Request reviews with `--focus eval`. Reviewers switch from general PR review to verifying
+  physical units and signs, grid/index boundaries, metric validity vs. gate intent, baseline/
+  commit/step-size comparability, held-out seed isolation, and silent clipping or NaNs.
 
 ## 2. Stand by or claim a review (reviewer agent)
 
@@ -145,11 +172,32 @@ python3 bin/peer_review.py claim --pr <N> --slot <slot-or-agent> \
      --summary "<one-line summary of findings>"
    ```
 
+5. **Local fallback when `gh pr comment` or `complete` is blocked.** If sandbox, auth, or
+   network restrictions prevent posting to GitHub:
+   - Write your complete review (including the exact two `## Peer Review` and
+     `<!-- mantle-bloom-peer-review: ... -->` header lines) to the local output path named
+     in your brief (`pr-<N>-<slot>-review.md` inside the state directory, never in the review
+     worktree).
+   - Print `MANTLE-BLOOM-PEER-REVIEW-LOCAL path=<output_path> reason=<short-reason>` to
+     stdout and exit cleanly.
+
 ## 4. Respond to completed reviews (author agent)
 
 When the background `bin/peer_review.py wait --pr <N>` task finishes and wakes you:
 
-1. Fetch the full review bodies and inline comments from GitHub:
+1. **Handle `posted_locally` or `failed` slots first** (exit code `3` or `2`):
+   - For any `posted_locally` slot, publish its validated local review file from your host
+     context (idempotent if already on GitHub):
+
+     ```bash
+     python3 bin/peer_review.py post-local --pr <N> --slot <slot>
+     ```
+
+   - For any `failed` slot, inspect the printed log tail (`pr-<N>-<slot>.log` in the state
+     directory): if the CLI wrote a full review into its log before crashing, extract or
+     retry the slot (`request --force` or open-window `claim`), rather than waiting blindly.
+
+2. Fetch the full review bodies and inline comments from GitHub:
 
    ```bash
    gh pr view <N> --comments
@@ -157,9 +205,9 @@ When the background `bin/peer_review.py wait --pr <N>` task finishes and wakes y
    gh api repos/:owner/:repo/pulls/<N>/comments
    ```
 
-2. Summarize both reviewers' findings for the user, noting where they agree, where they
+3. Summarize both reviewers' findings for the user, noting where they agree, where they
    raised distinct issues, and whether any point is a false positive.
-3. After agreeing on the fixes with the user (or applying straightforward fixes directly
+4. After agreeing on the fixes with the user (or applying straightforward fixes directly
    when asked), run [`pre-push-check`](../pre-push-check/SKILL.md), push the updated branch,
    add a `## Review fixes` section to the PR description or reply on the PR, and report the
    outcome.
