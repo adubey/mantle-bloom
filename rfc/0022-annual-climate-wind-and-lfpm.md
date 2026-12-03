@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-12-02 for Phase 5 coverage; revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-12-03 for ocean wind terrain; revised 2026-12-02 for Phase 5 coverage; revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -465,7 +465,10 @@ The implementation is structured into **five self-contained, sequential sub-issu
    - `SeasonalWindParams` (frozen G3b defaults: `blocking_scale = 1.0`, `thermal_pressure_pa_per_k = 70.0`, `land_seasonal_amp_c = 18.0`, `ocean_seasonal_amp_c = 8.0`, `z0_land_m = 0.03`, `z0_ocean_m = 2e-4`, `broad_thermal_nside = 8`, `relief_ring_km = 500.0`). Higher land roughness (`0.6–0.8 m`), `K = 4` seasons, and W2/W3 fallbacks stay out of the MVP.
    - `solstice_declinations` returns `(-tilt, +tilt)` or `(0.0,)` at zero tilt (`|tilt| <= 1e-6`).
    - Broad thermal anomaly (`thermal_mode = "broad"`): sea-level surface temperature (`compute_heating_index`, passing `solar_multiplier` with default `1.0` to match G3b at full sun and align with Phase 3 `#1110`) plus seasonal $\pm 18\text{ °C}$ land / $\pm 8\text{ °C}$ ocean $\times \sin\delta \cdot z$, averaged over `nside 8` parents, bilinearly interpolated back, minus the exact HEALPix latitude-ring mean.
-   - `compute_ridge_height` computes `max(terrain - 0.5 * (terrain + ring_mean_500km), 0) * blocking_scale`.
+   - `compute_seasonal_winds` accepts `terrain_m` and `sea_level_m` in the same vertical
+     datum. It uses sea level at ocean pixels for both the terrain gradient and ridge
+     height. `compute_ridge_height` computes
+     `max(surface - 0.5 * (surface + ring_mean_500km), 0) * blocking_scale`.
    - `compute_seasonal_winds` dispatches to `_climate_rust.solve_seasonal_winds` (with a pure-NumPy fallback when Rust is disabled), remaps the annual mean to the lat–lon grid via `remap_annual_winds`, and exposes `restrict_wind_to_parent` for Phase 2's coarse moisture grid.
 
 <a id="phase-2-rust-healpix-2d-spherical-lfpm-solver-backendrustsrclfpmrs-new-backendrustsrclibrs-backendapphydroclimate_climate_rustpy-backendapphydroclimatelfpmpy-new"></a>
@@ -518,7 +521,8 @@ same-host density-4 timing and the test procedure.
 
 1. Sample signed terrain and inland water at HEALPix wind-pixel centers. Project hydrology's
    connectivity-aware ocean mask from the latitude–longitude interface by area overlap.
-   The wind grid uses majority wet coverage. The moisture grid takes a four-child majority.
+   The wind grid uses majority wet coverage and passes the world's sea level to the wind
+   solver. The moisture grid takes a four-child majority.
 2. Scale both temperature baselines by the solar multiplier and lower them by ice-age cooling.
    Feed the annual mean seasonal winds into currents and swells. Advect the SST baseline with
    the resulting currents and project it to HEALPix by normalized wet overlap, filling gaps
@@ -654,13 +658,22 @@ outcomes. The [Phase 5 snapshot](../analysis/issue1108/README.md#earth-scale-com
 records the Earth reference comparison, including short residence time and
 ocean-heavy rainfall on the compatibility fixture.
 
+### 2026-12-03 — Ocean wind terrain
+
+[#1119](https://github.com/adubey/mantle-bloom/issues/1119) applies the sea-surface
+height over ocean pixels when computing the wind's terrain gradient and ridge height.
+Varying seafloor depths under a fixed ocean mask now yields identical winds. The
+[paired tuning-world snapshot](../analysis/issue1119/README.md) measures the effect
+on coastal winds and precipitation.
+
 ### 2026-12-01 — Phase 3 climate coupling
 
 [#1110](https://github.com/adubey/mantle-bloom/issues/1110) applies the G4 prototype's
 ocean-current-first ordering, wet-overlap SST, fixed current mixing and depth-scaled inland
 water sources. The solar multiplier scales the SST baseline as well as the land baseline.
 H2 uses saved rainfall on the moisture grid in place of the prototype's in-process lag.
-The G4 exceptions and the follow-up for signed terrain in wind blocking (#1119) still apply.
+The G4 exceptions still apply. The Phase 3 parity comparison preceded the wind
+terrain correction in [#1119](https://github.com/adubey/mantle-bloom/issues/1119).
 The phase's optimized density-4 timing remains above the strict `0.29765 s` ceiling:
 computing heating once per HEALPix latitude ring is bit-for-bit identical to per-cell
 evaluation and reduced the exact production head to `0.29995 s`, versus `0.2122 s` on the

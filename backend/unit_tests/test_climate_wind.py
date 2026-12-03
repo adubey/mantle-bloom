@@ -146,6 +146,29 @@ def test_orographic_blocking_reduces_speed_at_ridge_and_stays_finite():
         assert float(np.max(spd_unb - spd_blk)) > 0.1
 
 
+@pytest.mark.parametrize("has_land", [False, True])
+def test_seasonal_winds_ignore_ocean_bathymetry(has_land):
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    x, y, z = geom.grid.world_xyz.T
+    land = (x > 0.2) & has_land
+    ridge = 3000.0 * np.exp(-0.5 * ((x - 0.5) / 0.12) ** 2)
+    flat_ocean = np.where(land, ridge, 0.0)
+    bathymetry = -5000.0 * np.sin(10.0 * (x + y + z)) ** 2
+    rough_ocean = np.where(land, flat_ocean, bathymetry)
+
+    flat = climate_wind.compute_seasonal_winds(
+        flat_ocean, land, 23.5, geometry=geom,
+    )
+    rough = climate_wind.compute_seasonal_winds(
+        rough_ocean, land, 23.5, geometry=geom,
+    )
+
+    for expected, actual in zip(flat.seasons, rough.seasons, strict=True):
+        np.testing.assert_array_equal(actual.u, expected.u)
+        np.testing.assert_array_equal(actual.v, expected.v)
+        np.testing.assert_array_equal(actual.u_eff, expected.u_eff)
+
+
 def test_rust_and_numpy_fallback_match_to_roundoff(monkeypatch):
     geom = climate_wind.wind_geometry_for_density(1.0)
     xyz = geom.grid.world_xyz
@@ -317,10 +340,12 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
     fine_basis = geographic_basis(xyz, grid.lon_rad)
     rings = _latitude_rings(grid.lat_rad)
     relief_ring = _ring_indices(grid, fine_basis, 500)
-    ridge_height = np.maximum(terrain - _ring_smooth(terrain, relief_ring), 0.0) * g3b_params["blocking_scale"]
+    sea_level_m = 120.0
+    surface = np.where(land, terrain, sea_level_m)
+    ridge_height = np.maximum(surface - _ring_smooth(surface, relief_ring), 0.0) * g3b_params["blocking_scale"]
     ref_winds = _wind_fields(
         grid,
-        terrain,
+        surface,
         land,
         fine_basis[0],
         rings,
@@ -338,7 +363,9 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
         ref_winds, fine_basis, target_indices, target_basis, target_shape
     )
 
-    prod = climate_wind.compute_seasonal_winds(terrain, land, tilt_deg, climate_density=1.0, geometry=geom)
+    prod = climate_wind.compute_seasonal_winds(
+        terrain, land, tilt_deg, geometry=geom, sea_level_m=sea_level_m,
+    )
     for snap, (ru, rv, reff, rres) in zip(prod.seasons, ref_winds, strict=True):
         np.testing.assert_array_equal(snap.u, ru)
         np.testing.assert_array_equal(snap.v, rv)
@@ -348,7 +375,7 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
     np.testing.assert_array_equal(prod.annual_wind_v, ref_ann_v)
 
     bright_sun = climate_wind.compute_seasonal_winds(
-        terrain, land, tilt_deg, climate_density=1.0, geometry=geom, solar_multiplier=1.2
+        terrain, land, tilt_deg, geometry=geom, solar_multiplier=1.2, sea_level_m=sea_level_m,
     )
     assert np.isfinite(bright_sun.annual_wind_u).all() and np.isfinite(bright_sun.annual_wind_v).all()
     assert float(np.max(np.abs(bright_sun.annual_wind_u - prod.annual_wind_u))) > 0.05

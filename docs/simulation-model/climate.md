@@ -40,8 +40,9 @@ that grid, while the wind and moisture solvers work on nested equal-area HEALPix
    The physical annual insolation in W/m² is a separate diagnostic.
 3. Solve the two solstice surface winds, or solve once at zero tilt. The wind balance
    combines broad thermal pressure anomalies, latitude-dependent pressure belts,
-   roughness-dependent drag, and blocking by terrain. Average and rotate the seasonal
-   vectors onto the latitude–longitude grid.
+   roughness-dependent drag, and blocking by terrain. The blocking calculation uses
+   sea-surface height for ocean pixels and terrain height for land pixels. Average
+   and rotate the seasonal vectors onto the latitude–longitude grid.
 4. Compute currents and sample swells. Advect baseline sea-surface temperature upstream
    along the currents, then transfer the result to HEALPix by wet overlap. Only uncovered
    fine pixels whose parent moisture cell is ocean borrow the nearest ocean temperature;
