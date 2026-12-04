@@ -358,11 +358,12 @@ class World:
     # alongside climate_cache -- same reuse pattern, same one-step-stale simplification.
     hydrology_cache: hydrology.HydrologyFields | None = None
     # steps_taken at the moment hydrology_cache was last (re)populated by erosion.py, or None
-    # while hydrology_cache itself is None. Lets a reader (stats.compute_stats) tell "one step
-    # stale" (the tolerated case above -- this step just hasn't run erosion *yet*) apart from
-    # "frozen for N steps" (simulate_climate_biomes toggled off, so hydrology_cache.is_ocean
-    # keeps answering for a coastline tectonics has long since moved on from -- see GitHub
-    # issue #121): compare against World.steps_taken at read time.
+    # before the first hydrology pass. Saves may omit the cache while keeping this marker:
+    # the loader uses it to distinguish a stepped world when rebuilding climate. Lets a reader
+    # (stats.compute_stats) tell "one step stale" (this step just hasn't run erosion *yet*)
+    # apart from "frozen for N steps" (simulate_climate_biomes toggled off, so hydrology_cache
+    # keeps answering for an older coastline -- see GitHub issue #121): compare against
+    # World.steps_taken at read time.
     hydrology_cache_step: int | None = None
     # RFC 0016 G0's interim whole-world glacier water, physical m^3 (#732). Bookkeeping only:
     # nothing reads it but its own ledger, and it stays out of eustasy. `None` until the first
