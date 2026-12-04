@@ -1,0 +1,388 @@
+{
+  "base_commit": "f499c56d",
+  "density": 1,
+  "continental_fraction": 0.5,
+  "land_fraction": 0.29,
+  "plates_only": true,
+  "estimated_global_rms_cm_per_yr": 4.39,
+  "samples": [
+    {
+      "variant": "baseline",
+      "seed": 7,
+      "age_myr": 0.0,
+      "steps": 0,
+      "plate_count": 18,
+      "raw_global_rms_cm_per_yr": 1.43798,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.60408,
+        4.24087,
+        6.48457
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.75028,
+        "length_share_sliding_exceeds_normal": 0.40905,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.8092,
+        "plates_under_5pct_pulled": 10,
+        "median_pulled_share": 0.04633
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.36964,
+        "length_share_sliding_exceeds_normal": 0.40905,
+        "length_weighted_median_relative_boundary_cm_per_yr": 2.47038,
+        "plates_under_5pct_pulled": 5,
+        "median_pulled_share": 0.22297
+      }
+    },
+    {
+      "variant": "baseline",
+      "seed": 7,
+      "age_myr": 0.5,
+      "steps": 1,
+      "plate_count": 18,
+      "raw_global_rms_cm_per_yr": 1.3798,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.58508,
+        4.70668,
+        6.43847
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.76943,
+        "length_share_sliding_exceeds_normal": 0.42305,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.76824,
+        "plates_under_5pct_pulled": 8,
+        "median_pulled_share": 0.06173
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.39675,
+        "length_share_sliding_exceeds_normal": 0.42305,
+        "length_weighted_median_relative_boundary_cm_per_yr": 2.45152,
+        "plates_under_5pct_pulled": 4,
+        "median_pulled_share": 0.21003
+      }
+    },
+    {
+      "variant": "baseline",
+      "seed": 7,
+      "age_myr": 100.5,
+      "steps": 21,
+      "plate_count": 26,
+      "raw_global_rms_cm_per_yr": 1.07274,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        1.51947,
+        3.6895,
+        5.87957
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.93164,
+        "length_share_sliding_exceeds_normal": 0.49944,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.51428,
+        "plates_under_5pct_pulled": 21,
+        "median_pulled_share": 0.0
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.41151,
+        "length_share_sliding_exceeds_normal": 0.49944,
+        "length_weighted_median_relative_boundary_cm_per_yr": 2.17393,
+        "plates_under_5pct_pulled": 2,
+        "median_pulled_share": 0.29481
+      }
+    },
+    {
+      "variant": "baseline",
+      "seed": 11,
+      "age_myr": 0.0,
+      "steps": 0,
+      "plate_count": 9,
+      "raw_global_rms_cm_per_yr": 0.57601,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        3.05011,
+        3.9288,
+        5.01033
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.94092,
+        "length_share_sliding_exceeds_normal": 0.45225,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.46104,
+        "plates_under_5pct_pulled": 7,
+        "median_pulled_share": 0.0
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.25765,
+        "length_share_sliding_exceeds_normal": 0.45225,
+        "length_weighted_median_relative_boundary_cm_per_yr": 3.5138,
+        "plates_under_5pct_pulled": 0,
+        "median_pulled_share": 0.43318
+      }
+    },
+    {
+      "variant": "baseline",
+      "seed": 11,
+      "age_myr": 0.5,
+      "steps": 1,
+      "plate_count": 9,
+      "raw_global_rms_cm_per_yr": 0.69401,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.86539,
+        3.70576,
+        5.47679
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.89872,
+        "length_share_sliding_exceeds_normal": 0.43521,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.51582,
+        "plates_under_5pct_pulled": 7,
+        "median_pulled_share": 0.0
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.26477,
+        "length_share_sliding_exceeds_normal": 0.43521,
+        "length_weighted_median_relative_boundary_cm_per_yr": 3.26453,
+        "plates_under_5pct_pulled": 0,
+        "median_pulled_share": 0.56889
+      }
+    },
+    {
+      "variant": "baseline",
+      "seed": 2024,
+      "age_myr": 0.0,
+      "steps": 0,
+      "plate_count": 11,
+      "raw_global_rms_cm_per_yr": 0.79635,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        1.83959,
+        4.04327,
+        5.31075
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.94189,
+        "length_share_sliding_exceeds_normal": 0.42854,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.61161,
+        "plates_under_5pct_pulled": 9,
+        "median_pulled_share": 0.00471
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.29458,
+        "length_share_sliding_exceeds_normal": 0.42854,
+        "length_weighted_median_relative_boundary_cm_per_yr": 3.3716,
+        "plates_under_5pct_pulled": 2,
+        "median_pulled_share": 0.23376
+      }
+    },
+    {
+      "variant": "baseline",
+      "seed": 2024,
+      "age_myr": 0.5,
+      "steps": 1,
+      "plate_count": 11,
+      "raw_global_rms_cm_per_yr": 0.78263,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        1.73413,
+        4.05253,
+        5.3404
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.9414,
+        "length_share_sliding_exceeds_normal": 0.41839,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.58893,
+        "plates_under_5pct_pulled": 8,
+        "median_pulled_share": 0.00564
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.294,
+        "length_share_sliding_exceeds_normal": 0.41839,
+        "length_weighted_median_relative_boundary_cm_per_yr": 3.30902,
+        "plates_under_5pct_pulled": 2,
+        "median_pulled_share": 0.24596
+      }
+    },
+    {
+      "variant": "margins",
+      "seed": 7,
+      "age_myr": 0.0,
+      "steps": 0,
+      "plate_count": 26,
+      "raw_global_rms_cm_per_yr": 1.22453,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.04277,
+        4.34487,
+        6.54584
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.88331,
+        "length_share_sliding_exceeds_normal": 0.4408,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.64618,
+        "plates_under_5pct_pulled": 19,
+        "median_pulled_share": 0.00087
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.36832,
+        "length_share_sliding_exceeds_normal": 0.4408,
+        "length_weighted_median_relative_boundary_cm_per_yr": 2.31658,
+        "plates_under_5pct_pulled": 10,
+        "median_pulled_share": 0.11113
+      }
+    },
+    {
+      "variant": "margins",
+      "seed": 7,
+      "age_myr": 0.5,
+      "steps": 1,
+      "plate_count": 26,
+      "raw_global_rms_cm_per_yr": 1.15169,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.13213,
+        4.41258,
+        6.63546
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.91018,
+        "length_share_sliding_exceeds_normal": 0.4457,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.5774,
+        "plates_under_5pct_pulled": 20,
+        "median_pulled_share": 0.0
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.38554,
+        "length_share_sliding_exceeds_normal": 0.4457,
+        "length_weighted_median_relative_boundary_cm_per_yr": 2.20705,
+        "plates_under_5pct_pulled": 12,
+        "median_pulled_share": 0.07733
+      }
+    },
+    {
+      "variant": "margins",
+      "seed": 7,
+      "age_myr": 100.5,
+      "steps": 21,
+      "plate_count": 32,
+      "raw_global_rms_cm_per_yr": 1.33978,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.70708,
+        4.04574,
+        6.45511
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.86854,
+        "length_share_sliding_exceeds_normal": 0.45355,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.4986,
+        "plates_under_5pct_pulled": 24,
+        "median_pulled_share": 0.0
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.4752,
+        "length_share_sliding_exceeds_normal": 0.45355,
+        "length_weighted_median_relative_boundary_cm_per_yr": 1.63793,
+        "plates_under_5pct_pulled": 8,
+        "median_pulled_share": 0.28121
+      }
+    },
+    {
+      "variant": "margins",
+      "seed": 11,
+      "age_myr": 0.0,
+      "steps": 0,
+      "plate_count": 15,
+      "raw_global_rms_cm_per_yr": 0.49645,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.32,
+        3.78543,
+        8.04527
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.92803,
+        "length_share_sliding_exceeds_normal": 0.47893,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.35814,
+        "plates_under_5pct_pulled": 12,
+        "median_pulled_share": 0.0
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.25168,
+        "length_share_sliding_exceeds_normal": 0.47893,
+        "length_weighted_median_relative_boundary_cm_per_yr": 3.167,
+        "plates_under_5pct_pulled": 0,
+        "median_pulled_share": 0.46985
+      }
+    },
+    {
+      "variant": "margins",
+      "seed": 11,
+      "age_myr": 0.5,
+      "steps": 1,
+      "plate_count": 15,
+      "raw_global_rms_cm_per_yr": 0.44961,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.35225,
+        3.76295,
+        8.79722
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.96188,
+        "length_share_sliding_exceeds_normal": 0.48139,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.33975,
+        "plates_under_5pct_pulled": 13,
+        "median_pulled_share": 0.0
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.29476,
+        "length_share_sliding_exceeds_normal": 0.48139,
+        "length_weighted_median_relative_boundary_cm_per_yr": 3.32112,
+        "plates_under_5pct_pulled": 0,
+        "median_pulled_share": 0.40789
+      }
+    },
+    {
+      "variant": "margins",
+      "seed": 2024,
+      "age_myr": 0.0,
+      "steps": 0,
+      "plate_count": 17,
+      "raw_global_rms_cm_per_yr": 1.1536,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.27503,
+        3.63601,
+        5.23131
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.776,
+        "length_share_sliding_exceeds_normal": 0.4082,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.57253,
+        "plates_under_5pct_pulled": 12,
+        "median_pulled_share": 0.0055
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.36301,
+        "length_share_sliding_exceeds_normal": 0.4082,
+        "length_weighted_median_relative_boundary_cm_per_yr": 2.17874,
+        "plates_under_5pct_pulled": 2,
+        "median_pulled_share": 0.35167
+      }
+    },
+    {
+      "variant": "margins",
+      "seed": 2024,
+      "age_myr": 0.5,
+      "steps": 1,
+      "plate_count": 17,
+      "raw_global_rms_cm_per_yr": 1.24261,
+      "estimated_plate_rms_quantiles_cm_per_yr": [
+        2.56237,
+        3.63767,
+        5.96698
+      ],
+      "raw_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.77415,
+        "length_share_sliding_exceeds_normal": 0.39854,
+        "length_weighted_median_relative_boundary_cm_per_yr": 0.62763,
+        "plates_under_5pct_pulled": 12,
+        "median_pulled_share": 0.00704
+      },
+      "estimated_boundaries": {
+        "length_share_abs_normal_under_1_cm_per_yr": 0.38865,
+        "length_share_sliding_exceeds_normal": 0.39854,
+        "length_weighted_median_relative_boundary_cm_per_yr": 2.2271,
+        "plates_under_5pct_pulled": 3,
+        "median_pulled_share": 0.34544
+      }
+    }
+  ]
+}

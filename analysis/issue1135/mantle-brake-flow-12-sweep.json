@@ -1,0 +1,641 @@
+{
+  "base_commit": "f499c56d",
+  "protocol": "Three seeds (7, 11, 2024); density 1, 50% continental crust; no climate/biome stepping. Generate each world, set early flow and constant brake, step to 5 Myr, branch from the exact checkpoint to one late flow, and step to 20 Myr.",
+  "grid": {
+    "early_flow": [
+      8,
+      4
+    ],
+    "late_flow": [
+      1,
+      2
+    ],
+    "constant_brake": [
+      0.5,
+      0.25,
+      0.125
+    ]
+  },
+  "condition_count": 12,
+  "new_conditions": 10,
+  "reused_conditions": 2,
+  "world_histories": 36,
+  "sampled_states": 648,
+  "paired_solves": 1296,
+  "all_solves_converged": true,
+  "max_relative_torque_residual": 2.2157749210805834e-14,
+  "initial_fingerprints_match_by_seed": true,
+  "active_pull_geometry_identical_across_switch": true,
+  "earth_comparators": {
+    "relative_boundary_median_cm_per_yr": 2.99,
+    "global_rms_cm_per_yr": 4.39,
+    "plates_under_5pct_pull_fraction": 0.6730769230769231
+  },
+  "conditions": [
+    {
+      "early_flow": 8,
+      "late_flow": 1,
+      "brake": 0.5,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 0.6609973790601761,
+      "median_20myr_global_rms_cm_per_yr": 1.558703822662261,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.054100369744620735,
+      "median_20myr_positive_pull_boundary_share": 0.11054471964926121,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.4722222222222222,
+      "median_speed_before_switch_cm_per_yr": 4.217455408410948,
+      "median_speed_after_switch_cm_per_yr": 0.726624466161829,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 4.217455408410948,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 0.726624466161829,
+          "relative_boundary_cm_per_yr_20myr": 0.6609973790601761,
+          "global_rms_cm_per_yr_20myr": 2.0566944675195638,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.013962994941395634,
+          "positive_pull_boundary_share_20myr": 0.11054471964926121,
+          "plates_under_5pct_pull_fraction_20myr": 0.4722222222222222
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 5.036357080560525,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.3258881936688003,
+          "relative_boundary_cm_per_yr_20myr": 0.8504330591877847,
+          "global_rms_cm_per_yr_20myr": 1.526946038489539,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.19996428377745568,
+          "positive_pull_boundary_share_20myr": 0.13902176809576733,
+          "plates_under_5pct_pull_fraction_20myr": 0.42857142857142855
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 4.071637798528654,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 0.6994458306314489,
+          "relative_boundary_cm_per_yr_20myr": 0.641556713505891,
+          "global_rms_cm_per_yr_20myr": 1.558703822662261,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.054100369744620735,
+          "positive_pull_boundary_share_20myr": 0.10251581465006593,
+          "plates_under_5pct_pull_fraction_20myr": 0.6666666666666666
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-05-8-to-1.json",
+      "raw_output_sha256": "5fa3e576bee9ea929678cf8fca821496a14339ea16e4682b144bb6a6b4026773"
+    },
+    {
+      "early_flow": 8,
+      "late_flow": 1,
+      "brake": 0.25,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 1.4036210555058701,
+      "median_20myr_global_rms_cm_per_yr": 1.9178823885733114,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.6260412137728252,
+      "median_20myr_positive_pull_boundary_share": 0.170221391708995,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.3333333333333333,
+      "median_speed_before_switch_cm_per_yr": 5.296709363378895,
+      "median_speed_after_switch_cm_per_yr": 1.0993619717901397,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 5.296709363378895,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.0993619717901397,
+          "relative_boundary_cm_per_yr_20myr": 1.1709197363538404,
+          "global_rms_cm_per_yr_20myr": 2.277169685827446,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.32229458277684764,
+          "positive_pull_boundary_share_20myr": 0.1425388536848391,
+          "plates_under_5pct_pull_fraction_20myr": 0.35294117647058826
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 6.709336925023631,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.6157403592085438,
+          "relative_boundary_cm_per_yr_20myr": 1.5329091020917298,
+          "global_rms_cm_per_yr_20myr": 1.8071491390761223,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.8102478671914205,
+          "positive_pull_boundary_share_20myr": 0.17150397310910953,
+          "plates_under_5pct_pull_fraction_20myr": 0.3333333333333333
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 4.5938550127772375,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 0.8744985694828288,
+          "relative_boundary_cm_per_yr_20myr": 1.4036210555058701,
+          "global_rms_cm_per_yr_20myr": 1.9178823885733114,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.6260412137728252,
+          "positive_pull_boundary_share_20myr": 0.170221391708995,
+          "plates_under_5pct_pull_fraction_20myr": 0.2692307692307692
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-025-8-to-1.json",
+      "raw_output_sha256": "cdaa5013885d33acdceb3baf4d12649121b22bbe69b578795d054da188304245"
+    },
+    {
+      "early_flow": 8,
+      "late_flow": 1,
+      "brake": 0.125,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 2.16893303439757,
+      "median_20myr_global_rms_cm_per_yr": 2.2141736364845297,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 1.2072340944742508,
+      "median_20myr_positive_pull_boundary_share": 0.2254763138871179,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.16666666666666666,
+      "median_speed_before_switch_cm_per_yr": 6.56037261897272,
+      "median_speed_after_switch_cm_per_yr": 1.2506874407797133,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 6.56037261897272,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.239764220400632,
+          "relative_boundary_cm_per_yr_20myr": 1.763927811874336,
+          "global_rms_cm_per_yr_20myr": 2.5238753731892434,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.7001596546304478,
+          "positive_pull_boundary_share_20myr": 0.18544396531433033,
+          "plates_under_5pct_pull_fraction_20myr": 0.23529411764705882
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 7.908902059008915,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.8009037620904331,
+          "relative_boundary_cm_per_yr_20myr": 2.16893303439757,
+          "global_rms_cm_per_yr_20myr": 2.2141736364845297,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 1.2072340944742508,
+          "positive_pull_boundary_share_20myr": 0.2254763138871179,
+          "plates_under_5pct_pull_fraction_20myr": 0.15
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 5.994262846922768,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.2506874407797133,
+          "relative_boundary_cm_per_yr_20myr": 2.2580601225859107,
+          "global_rms_cm_per_yr_20myr": 2.204616662751522,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 1.3450562517665983,
+          "positive_pull_boundary_share_20myr": 0.23094326345204141,
+          "plates_under_5pct_pull_fraction_20myr": 0.16666666666666666
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-0125-8-to-1.json",
+      "raw_output_sha256": "9fe70eb54cf09fd4613b3846364dbd1d2e5c79709accded4c02f723d1ff2ca36"
+    },
+    {
+      "early_flow": 8,
+      "late_flow": 2,
+      "brake": 0.5,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 1.235193122808923,
+      "median_20myr_global_rms_cm_per_yr": 2.8503988591054683,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.08664920791546038,
+      "median_20myr_positive_pull_boundary_share": 0.17104646588734712,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.3888888888888889,
+      "median_speed_before_switch_cm_per_yr": 4.217455408410948,
+      "median_speed_after_switch_cm_per_yr": 1.22002944212293,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 4.217455408410948,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.22002944212293,
+          "relative_boundary_cm_per_yr_20myr": 1.235193122808923,
+          "global_rms_cm_per_yr_20myr": 3.3658115123189924,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.08664920791546038,
+          "positive_pull_boundary_share_20myr": 0.14533251299602418,
+          "plates_under_5pct_pull_fraction_20myr": 0.3888888888888889
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 5.036357080560525,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.8701176628856826,
+          "relative_boundary_cm_per_yr_20myr": 1.9541072331040379,
+          "global_rms_cm_per_yr_20myr": 2.643396081331531,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.7918640563686437,
+          "positive_pull_boundary_share_20myr": 0.21190746234547447,
+          "plates_under_5pct_pull_fraction_20myr": 0.25
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 4.071637798528654,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.206388234521014,
+          "relative_boundary_cm_per_yr_20myr": 1.1182636798662369,
+          "global_rms_cm_per_yr_20myr": 2.8503988591054683,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.012707927483328385,
+          "positive_pull_boundary_share_20myr": 0.17104646588734712,
+          "plates_under_5pct_pull_fraction_20myr": 0.41935483870967744
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-05-8-to-2.json",
+      "raw_output_sha256": "1823aa9c74c021f4795b0448f4426d5acfd06faff63de26308025a2e40a93700"
+    },
+    {
+      "early_flow": 8,
+      "late_flow": 2,
+      "brake": 0.25,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 2.0307633265345686,
+      "median_20myr_global_rms_cm_per_yr": 3.3219870982245454,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.6816233858216927,
+      "median_20myr_positive_pull_boundary_share": 0.204606215632905,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.20833333333333334,
+      "median_speed_before_switch_cm_per_yr": 5.296709363378895,
+      "median_speed_after_switch_cm_per_yr": 1.8089361675480404,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 5.296709363378895,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.8089361675480404,
+          "relative_boundary_cm_per_yr_20myr": 1.6629711717418898,
+          "global_rms_cm_per_yr_20myr": 3.6025076150208033,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.2716515871105454,
+          "positive_pull_boundary_share_20myr": 0.16988432868848555,
+          "plates_under_5pct_pull_fraction_20myr": 0.3142857142857143
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 6.709336925023631,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 2.270135163175524,
+          "relative_boundary_cm_per_yr_20myr": 2.3831722721666586,
+          "global_rms_cm_per_yr_20myr": 2.9855992720267617,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 1.080489572468211,
+          "positive_pull_boundary_share_20myr": 0.2341498529747033,
+          "plates_under_5pct_pull_fraction_20myr": 0.20833333333333334
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 4.5938550127772375,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.3845353719115814,
+          "relative_boundary_cm_per_yr_20myr": 2.0307633265345686,
+          "global_rms_cm_per_yr_20myr": 3.3219870982245454,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.6816233858216927,
+          "positive_pull_boundary_share_20myr": 0.204606215632905,
+          "plates_under_5pct_pull_fraction_20myr": 0.1724137931034483
+        }
+      ],
+      "source": "reused matching prior sweep",
+      "raw_output_filename": "mb-1135-warmup-8-to-2-brake-025.json",
+      "raw_output_sha256": "a9820cdec19edccdbc96585bad4575bb2fa24a50e9740b5f94711aa1c0f18aa7"
+    },
+    {
+      "early_flow": 8,
+      "late_flow": 2,
+      "brake": 0.125,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 2.558886284954256,
+      "median_20myr_global_rms_cm_per_yr": 3.4493005024204155,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 1.1181441775734704,
+      "median_20myr_positive_pull_boundary_share": 0.23787597799750074,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.10344827586206896,
+      "median_speed_before_switch_cm_per_yr": 6.56037261897272,
+      "median_speed_after_switch_cm_per_yr": 1.9982324886565366,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 6.56037261897272,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.9982324886565366,
+          "relative_boundary_cm_per_yr_20myr": 2.1400607182017293,
+          "global_rms_cm_per_yr_20myr": 3.9735862782684768,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.34689242653244,
+          "positive_pull_boundary_share_20myr": 0.1859041981827696,
+          "plates_under_5pct_pull_fraction_20myr": 0.08571428571428572
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 7.908902059008915,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 2.5395856793168106,
+          "relative_boundary_cm_per_yr_20myr": 2.5990566837376763,
+          "global_rms_cm_per_yr_20myr": 3.3852402260992474,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 1.1529361688207276,
+          "positive_pull_boundary_share_20myr": 0.24200818002236774,
+          "plates_under_5pct_pull_fraction_20myr": 0.17391304347826086
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 5.994262846922768,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.89626540696328,
+          "relative_boundary_cm_per_yr_20myr": 2.558886284954256,
+          "global_rms_cm_per_yr_20myr": 3.4493005024204155,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 1.1181441775734704,
+          "positive_pull_boundary_share_20myr": 0.23787597799750074,
+          "plates_under_5pct_pull_fraction_20myr": 0.10344827586206896
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-0125-8-to-2.json",
+      "raw_output_sha256": "46704d519b810d9fac75cdbe73041bf89d20135a78f488e4cb9600b4657f01d1"
+    },
+    {
+      "early_flow": 4,
+      "late_flow": 1,
+      "brake": 0.5,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 0.9989623762689549,
+      "median_20myr_global_rms_cm_per_yr": 1.6770067905203694,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.3831603216763183,
+      "median_20myr_positive_pull_boundary_share": 0.12865626874829328,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.45454545454545453,
+      "median_speed_before_switch_cm_per_yr": 2.6685312316494656,
+      "median_speed_after_switch_cm_per_yr": 0.871659526259674,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 2.571713869625673,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 0.871659526259674,
+          "relative_boundary_cm_per_yr_20myr": 0.8186478103838816,
+          "global_rms_cm_per_yr_20myr": 2.12067444245896,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.06254274930148884,
+          "positive_pull_boundary_share_20myr": 0.11669404759703723,
+          "plates_under_5pct_pull_fraction_20myr": 0.5151515151515151
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 3.068039299578187,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.157543391845735,
+          "relative_boundary_cm_per_yr_20myr": 0.9989623762689549,
+          "global_rms_cm_per_yr_20myr": 1.4501867054018245,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.39951098694717724,
+          "positive_pull_boundary_share_20myr": 0.12865626874829328,
+          "plates_under_5pct_pull_fraction_20myr": 0.45454545454545453
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 2.6685312316494656,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 0.8048441439489565,
+          "relative_boundary_cm_per_yr_20myr": 1.0285851776404962,
+          "global_rms_cm_per_yr_20myr": 1.6770067905203694,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.3831603216763183,
+          "positive_pull_boundary_share_20myr": 0.1323873009579977,
+          "plates_under_5pct_pull_fraction_20myr": 0.4444444444444444
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-05-4-to-1.json",
+      "raw_output_sha256": "3567cf7647c39435d42965cb94b12ec193e3f114fa1389a08e149912432fcf9d"
+    },
+    {
+      "early_flow": 4,
+      "late_flow": 1,
+      "brake": 0.25,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 1.4607574847280715,
+      "median_20myr_global_rms_cm_per_yr": 2.0050287991704523,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.6014887360799878,
+      "median_20myr_positive_pull_boundary_share": 0.16523474089263565,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.3181818181818182,
+      "median_speed_before_switch_cm_per_yr": 3.191881610742409,
+      "median_speed_after_switch_cm_per_yr": 1.1596838112991832,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 3.191881610742409,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.1596838112991832,
+          "relative_boundary_cm_per_yr_20myr": 1.0414638024941771,
+          "global_rms_cm_per_yr_20myr": 2.315188893710042,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.1671876466073391,
+          "positive_pull_boundary_share_20myr": 0.13585675864137864,
+          "plates_under_5pct_pull_fraction_20myr": 0.42424242424242425
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 3.911009184233535,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.5652095639646737,
+          "relative_boundary_cm_per_yr_20myr": 1.4607574847280715,
+          "global_rms_cm_per_yr_20myr": 1.952111442493764,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.6014887360799878,
+          "positive_pull_boundary_share_20myr": 0.16523474089263565,
+          "plates_under_5pct_pull_fraction_20myr": 0.3181818181818182
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 2.8657867180680054,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 0.9067448356686244,
+          "relative_boundary_cm_per_yr_20myr": 1.532363064440388,
+          "global_rms_cm_per_yr_20myr": 2.0050287991704523,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.7143352553617357,
+          "positive_pull_boundary_share_20myr": 0.172477638535102,
+          "plates_under_5pct_pull_fraction_20myr": 0.2692307692307692
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-025-4-to-1.json",
+      "raw_output_sha256": "bd08f5837543424c9fe0255e01c0b2e4edc475694198a19f860e1e46bab72179"
+    },
+    {
+      "early_flow": 4,
+      "late_flow": 1,
+      "brake": 0.125,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 1.8827130556853444,
+      "median_20myr_global_rms_cm_per_yr": 2.359342807205438,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.9213547137448775,
+      "median_20myr_positive_pull_boundary_share": 0.20667547401267142,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.22727272727272727,
+      "median_speed_before_switch_cm_per_yr": 4.004637255586202,
+      "median_speed_after_switch_cm_per_yr": 1.4261847273197912,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 4.004637255586202,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.4261847273197912,
+          "relative_boundary_cm_per_yr_20myr": 1.5992289637446986,
+          "global_rms_cm_per_yr_20myr": 2.5106285115391724,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.5220037532803661,
+          "positive_pull_boundary_share_20myr": 0.14823118906322638,
+          "plates_under_5pct_pull_fraction_20myr": 0.3125
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 5.087921973234658,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.8314440999189006,
+          "relative_boundary_cm_per_yr_20myr": 1.8827130556853444,
+          "global_rms_cm_per_yr_20myr": 2.118674001245496,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.9213547137448775,
+          "positive_pull_boundary_share_20myr": 0.20798663554196753,
+          "plates_under_5pct_pull_fraction_20myr": 0.22727272727272727
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 3.8827710715347106,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.3442283633312135,
+          "relative_boundary_cm_per_yr_20myr": 2.197250681928924,
+          "global_rms_cm_per_yr_20myr": 2.359342807205438,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 1.2708024446990427,
+          "positive_pull_boundary_share_20myr": 0.20667547401267142,
+          "plates_under_5pct_pull_fraction_20myr": 0.07692307692307693
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-0125-4-to-1.json",
+      "raw_output_sha256": "e156704d5ae5445385229c6a84ab13a5085c48f85ba64b56919c78e3e3e1c85a"
+    },
+    {
+      "early_flow": 4,
+      "late_flow": 2,
+      "brake": 0.5,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 1.488230111015913,
+      "median_20myr_global_rms_cm_per_yr": 2.6838736671454875,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.2493100669549273,
+      "median_20myr_positive_pull_boundary_share": 0.17713766791361063,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.3548387096774194,
+      "median_speed_before_switch_cm_per_yr": 2.6685312316494656,
+      "median_speed_after_switch_cm_per_yr": 1.437104370175603,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 2.571713869625673,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.437104370175603,
+          "relative_boundary_cm_per_yr_20myr": 1.488230111015913,
+          "global_rms_cm_per_yr_20myr": 3.482043570012859,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.2493100669549273,
+          "positive_pull_boundary_share_20myr": 0.1602578125679681,
+          "plates_under_5pct_pull_fraction_20myr": 0.42424242424242425
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 3.068039299578187,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.8269812622181427,
+          "relative_boundary_cm_per_yr_20myr": 1.7002119283722499,
+          "global_rms_cm_per_yr_20myr": 2.55714446403765,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.4895392569828696,
+          "positive_pull_boundary_share_20myr": 0.20600005926806375,
+          "plates_under_5pct_pull_fraction_20myr": 0.25
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 2.6685312316494656,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.408883958227176,
+          "relative_boundary_cm_per_yr_20myr": 1.2168592183253748,
+          "global_rms_cm_per_yr_20myr": 2.6838736671454875,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.18963920205328222,
+          "positive_pull_boundary_share_20myr": 0.17713766791361063,
+          "plates_under_5pct_pull_fraction_20myr": 0.3548387096774194
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-05-4-to-2.json",
+      "raw_output_sha256": "744dc11eabcf4cf96e6f5d43c4599037e9c130fd02bbac620296dd510f66d711"
+    },
+    {
+      "early_flow": 4,
+      "late_flow": 2,
+      "brake": 0.25,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 1.750407620919951,
+      "median_20myr_global_rms_cm_per_yr": 3.368915092652706,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.41919444730727795,
+      "median_20myr_positive_pull_boundary_share": 0.18947391312277045,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.23529411764705882,
+      "median_speed_before_switch_cm_per_yr": 3.191881610742409,
+      "median_speed_after_switch_cm_per_yr": 1.8364305674009997,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 3.191881610742409,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.8364305674009997,
+          "relative_boundary_cm_per_yr_20myr": 1.621866380706721,
+          "global_rms_cm_per_yr_20myr": 3.5467315686580037,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.29539291992712857,
+          "positive_pull_boundary_share_20myr": 0.17235647101522208,
+          "plates_under_5pct_pull_fraction_20myr": 0.23529411764705882
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 3.911009184233535,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 2.2962809051885333,
+          "relative_boundary_cm_per_yr_20myr": 2.277970632613036,
+          "global_rms_cm_per_yr_20myr": 2.9864213654641567,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.8951184839742494,
+          "positive_pull_boundary_share_20myr": 0.23941702208532764,
+          "plates_under_5pct_pull_fraction_20myr": 0.16666666666666666
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 2.8657867180680054,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 1.4561935684864498,
+          "relative_boundary_cm_per_yr_20myr": 1.750407620919951,
+          "global_rms_cm_per_yr_20myr": 3.368915092652706,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.41919444730727795,
+          "positive_pull_boundary_share_20myr": 0.18947391312277045,
+          "plates_under_5pct_pull_fraction_20myr": 0.3548387096774194
+        }
+      ],
+      "source": "reused matching prior sweep",
+      "raw_output_filename": "mb-1135-warmup-4.json",
+      "raw_output_sha256": "85e46e2b5ce4af5e01d8524c812c6d55f21cfd6d8fb8b586214c12f9d726c503"
+    },
+    {
+      "early_flow": 4,
+      "late_flow": 2,
+      "brake": 0.125,
+      "brake_constant_both_phases": true,
+      "median_20myr_relative_boundary_cm_per_yr": 2.4191799529674505,
+      "median_20myr_global_rms_cm_per_yr": 3.6255705453636575,
+      "median_20myr_paired_slab_pull_gain_cm_per_yr": 0.894039496917219,
+      "median_20myr_positive_pull_boundary_share": 0.21459639273688638,
+      "median_20myr_plates_under_5pct_pull_fraction": 0.16129032258064516,
+      "median_speed_before_switch_cm_per_yr": 4.004637255586202,
+      "median_speed_after_switch_cm_per_yr": 2.3080706289889106,
+      "seeds": [
+        {
+          "seed": 7,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 4.004637255586202,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 2.3080706289889106,
+          "relative_boundary_cm_per_yr_20myr": 2.1166724098128267,
+          "global_rms_cm_per_yr_20myr": 4.00696091745173,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.5002028425846254,
+          "positive_pull_boundary_share_20myr": 0.19172458286718694,
+          "plates_under_5pct_pull_fraction_20myr": 0.14705882352941177
+        },
+        {
+          "seed": 11,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 5.087921973234658,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 2.9539315133863275,
+          "relative_boundary_cm_per_yr_20myr": 2.5536037538983845,
+          "global_rms_cm_per_yr_20myr": 3.3505978622188084,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 1.0305825561093502,
+          "positive_pull_boundary_share_20myr": 0.22484804773144906,
+          "plates_under_5pct_pull_fraction_20myr": 0.16666666666666666
+        },
+        {
+          "seed": 2024,
+          "relative_boundary_cm_per_yr_before_switch_5myr": 3.8827710715347106,
+          "relative_boundary_cm_per_yr_after_switch_5myr": 2.1218148519405347,
+          "relative_boundary_cm_per_yr_20myr": 2.4191799529674505,
+          "global_rms_cm_per_yr_20myr": 3.6255705453636575,
+          "paired_slab_pull_gain_cm_per_yr_20myr": 0.894039496917219,
+          "positive_pull_boundary_share_20myr": 0.21459639273688638,
+          "plates_under_5pct_pull_fraction_20myr": 0.16129032258064516
+        }
+      ],
+      "source": "new constant-brake run",
+      "raw_output_filename": "mb-1135-constant-brake-0125-4-to-2.json",
+      "raw_output_sha256": "e7ba63e7c58221354a6ce2d268c004f936eb6aaaca0eaa72d39338acb47052a8"
+    }
+  ],
+  "reproduction": {
+    "command_template": "backend/.venv/bin/python bin/debug/probe_mantle_warmup.py --warmup-flow <4|8> --early-brake <0.125|0.25|0.5> --late-brake <same value> --late-flows <1|2> --out <output.json>",
+    "seeds": [
+      7,
+      11,
+      2024
+    ],
+    "step_schedule_years": [
+      500000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000,
+      500000,
+      2500000,
+      2500000,
+      2500000,
+      2500000,
+      2500000,
+      2500000
+    ],
+    "initial_save": "none; worlds generated from seed",
+    "run_base_commit": "f499c56d",
+    "outputs_preserved": "raw per-seed JSONs with SHA256SUMS in private same-machine capture; names and individual hashes are listed per condition"
+  }
+}
