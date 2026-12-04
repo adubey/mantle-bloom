@@ -488,13 +488,37 @@ def _continents(
             belt_k = belt == k
             continent[core_k | belt_k] = k
 
-    def gap_eligible(indices: np.ndarray, continent_id: int) -> np.ndarray:
-        if min_gap_km <= 0.0 or len(indices) == 0:
-            return np.ones(len(indices), dtype=bool)
+    def grow_contiguous(indices: np.ndarray, continent_id: int, target_area: float) -> None:
+        if min_gap_km <= 0.0:
+            chosen = indices[_fill_to_area(perturbed[indices, continent_id], lat.area_km2[indices], target_area)]
+            continent[chosen] = continent_id
+            return
         other = (continent >= 0) & (continent != continent_id)
-        if not np.any(other):
-            return np.ones(len(indices), dtype=bool)
-        return _nearest_km(lat.xyz[other], lat.xyz[indices]) >= min_gap_km
+        if np.any(other) and len(indices):
+            indices = indices[_nearest_km(lat.xyz[other], lat.xyz[indices]) >= min_gap_km]
+        if not len(indices):
+            return
+        # Grow only from a block's protected interior or previously added edge cells;
+        # choosing a global shortfall cell can create detached crust islands (#1135).
+        candidate = np.zeros(lat.size, dtype=bool)
+        candidate[indices] = True
+        if not np.any(continent == continent_id):
+            seed = indices[np.argmin(perturbed[indices, continent_id])]
+            continent[seed] = continent_id
+            candidate[seed] = False
+            target_area -= float(lat.area_km2[seed])
+        while target_area > 0.0:
+            from_block = continent[lat.adj_rows] == continent_id
+            frontier = np.unique(lat.adj_neighbours[from_block])
+            frontier = frontier[candidate[frontier]]
+            if not len(frontier):
+                return
+            chosen = frontier[_fill_to_area(perturbed[frontier, continent_id], lat.area_km2[frontier], target_area)]
+            if not len(chosen):
+                return
+            continent[chosen] = continent_id
+            candidate[chosen] = False
+            target_area -= float(lat.area_km2[chosen].sum())
 
     for k in range(n_c):
         in_core = ((core >= 0) & (owners[np.maximum(core, 0)] == k)) | (belt == k)
@@ -503,16 +527,17 @@ def _continents(
         rest = np.flatnonzero((owner == k) & ~in_core & (continent < 0))
         remaining = areas[k] - float(lat.area_km2[in_core].sum())
         if remaining > 0.0 and len(rest):
-            rest = rest[gap_eligible(rest, k)]
-            continent[rest[_fill_to_area(perturbed[rest, k], lat.area_km2[rest], remaining)]] = k
+            grow_contiguous(rest, k, remaining)
     # A continent whose own region was too small for its area (the centre pull can shrink
     # it) takes the shortfall from points no continent claimed, in its own growth order.
     for k in range(n_c):
         shortfall = areas[k] - float(lat.area_km2[continent == k].sum())
-        free = np.flatnonzero(continent < 0)
+        free_mask = continent < 0
+        if min_gap_km > 0.0:
+            free_mask &= owner == k
+        free = np.flatnonzero(free_mask)
         if shortfall > lat.area_km2.max() and len(free):
-            free = free[gap_eligible(free, k)]
-            continent[free[_fill_to_area(perturbed[free, k], lat.area_km2[free], shortfall)]] = k
+            grow_contiguous(free, k, shortfall)
     return continent
 
 

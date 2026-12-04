@@ -106,9 +106,10 @@ above; baseline and candidate used the same seed and settings. Two more paired s
 | 314159 | 19 → 23 | 0.628–0.902 | 19.5% → 10.5% | 28.88% → 28.94% | 13.49 s → 8.45 s |
 | 271828 | 17 → 25 | 0.643–0.897 | 21.5% → 10.1% | 28.66% → 28.43% | 8.84 s → 11.72 s |
 
-All 30 candidate microplates survived the first step across the five seeds. Land stayed on
-continental crust in both arms; the measured continental share stayed near 50%, and land
-stayed within 0.7 percentage points of the 29% target. Candidate weak-belt coverage meets
+All 30 candidate microplates survived the first step across the five seeds. At generation,
+land was on continental crust in both arms. After the first step, five of ten worlds had
+4,097–25,231 km² of dry land over oceanic crust. The measured continental share stayed near
+50%, and global land stayed within 0.7 percentage points of the 29% target. Candidate weak-belt coverage meets
 RFC 0009's 10% lower bound in three of five seeds, and misses it in seeds 11 and 2024. This
 craton/layout variant does not pass that criterion consistently. The single-run timings are
 noisy and do not establish a runtime change.
@@ -117,8 +118,10 @@ Across the first steps, the absolute land-water ledger residual stayed below 13,
 both arms, and the glacier-ledger residual stayed at or below 128 m³. These are negligible
 next to each world's ~1.2×10¹⁸ m³ water budget. The generation-time eustasy reconstruction
 delta is recorded separately in the JSON because the water budget is initialized before the
-bootstrap seeds ice; it is not treated as a ledger failure. Each JSON also records initial
-river-node count, lake/ice state, elevation quantiles, and water budget for every world.
+hydrology bootstrap establishes ocean-connected basins and seeds ice. This is distinct from
+the per-step water ledger residual. The historical JSONs also record sea level and the
+reconstruction delta, but their trapped-water summary predates the corrected water-equivalent
+accounting in the probe.
 
 The bootstrap emitted glacier drainage, depth-cap, and lake-cap/overflow diagnostics in
 some worlds in both arms. All ten worlds completed generation and their first coupled step;
@@ -143,12 +146,17 @@ The `margins` probe now accepts three independent experimental controls. Omit th
 the current baseline settings; combine any subset to test interactions:
 
 - **A — ocean gaps:** `--ocean-gap-km N` reserves the protected cores and belts, then
-  prevents continental margins from growing within `N` km of another block.
+  restricts connected margin growth to cells at least `N` km from another block. This is a
+  margin-clearance control; protected cores and belts can still be closer than `N` km. The
+  output reports actual minimum distances between all crust blocks and counts any resulting
+  disconnected crust or land components.
 - **B — more starting blocks:** `--continent-count-range MIN MAX` changes the number of
   requested continent centres in the cratons-first layout.
 - **C — emergent land floor:** `--min-emergent-share FRACTION` reserves at least that
   fraction of dry-land nodes on each continental block of at least 5 million km², while
-  keeping the global land budget fixed. Blocks smaller than that threshold retain the
+  keeping the global land budget fixed. Floors are node-count based; if their sum exceeds
+  the global land budget they are scaled proportionally. Per-block achieved dry-land shares
+  and the plate-boundary length over land are reported. Blocks below the threshold retain
   baseline ranking behavior.
 
 For example, this runs A, B and C together for five seeds and samples the initial world
@@ -161,8 +169,16 @@ backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
   --step-years 500000 --out analysis/issue1135/landmass-abc.json
 ```
 
-The JSON records requested and placed block counts, requested and actual crust area per
-block, area shortfall, crust and preliminary-land connected components, and dry-land
-components sampled from generated world elevations at each simulation lattice point. It
-also reports how many components meet 1 and 5 million km². These are diagnostic starting
-values, not tuned recommendations; vary one flag at a time before testing combinations.
+The JSON records the current Git SHA, requested and placed centre counts, represented
+blocks, requested and actual crust area per block, area shortfall, inter-block distances,
+crust and preliminary-land connected components, and dry-land components sampled from the
+upper live plate surface at each simulation lattice point. It also reports how many
+components meet 1 and 5 million km². These are diagnostic starting values, not tuned
+recommendations; vary one flag at a time before testing combinations.
+
+The five-seed generation comparison above is historical: its baseline used `f499c56d`,
+before later bootstrap and step changes reached `origin/main`. Do not use that table to
+attribute post-step water, sea-level, or exposed-shelf differences to the layout alone.
+Run a fresh paired baseline and candidate at the same code SHA before drawing those
+comparisons. Seeds 7, 11 and 2024 informed the original margin settings; 314159 and 271828
+were added later and are not a held-out validation cohort.

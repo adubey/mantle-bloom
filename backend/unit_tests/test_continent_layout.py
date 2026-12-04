@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.sparse.csgraph import connected_components
 
 from app import continent_layout as cl
 from app import plates as plates_mod
@@ -156,3 +157,12 @@ def test_ocean_gap_preserves_default_and_separates_margin_growth():
         if len(margin) and len(other):
             distance = cl._nearest_km(lat.xyz[other], lat.xyz[margin])
             assert np.min(distance) >= gap_km
+        block = np.flatnonzero(spaced.continent == continent_id)
+        protected = np.flatnonzero(
+            (spaced.continent == continent_id) & ((spaced.core >= 0) | spaced.belt)
+        )
+        block_components = connected_components(lat.graph()[block][:, block], directed=False)[0]
+        protected_components = (
+            connected_components(lat.graph()[protected][:, protected], directed=False)[0] if len(protected) else 0
+        )
+        assert block_components <= max(1, protected_components)
