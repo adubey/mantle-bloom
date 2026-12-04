@@ -205,10 +205,11 @@ def test_selected_clearance_pairs_keep_their_margins_apart(monkeypatch):
         np.random.default_rng(seed), 0.1, 0.5,
         min_continent_gap_km=300.0, clearance_pair_share=0.5, clearance_seed=seed,
     )
-    diagnostics = geography.diagnostics()
-    assert diagnostics["continental_area_fraction"] == pytest.approx(0.5, rel=0.05)
+    area = geography.lattice.area_km2
+    continental_fraction = float(area[geography.is_continental].sum() / area.sum())
+    assert continental_fraction == pytest.approx(0.5, rel=0.05)
     np.testing.assert_allclose(
-        [row["area_km2"] for row in diagnostics["continents"]],
+        [area[geography.continent == k].sum() for k in range(len(geography.continent_area_km2))],
         geography.continent_area_km2,
         rtol=0.05,
     )

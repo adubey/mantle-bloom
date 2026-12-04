@@ -151,10 +151,18 @@ def add_margin_microplates(
             cells, area = _grow_ocean_patch(lat, int(seed), eligible, target)
             if area < target or len(cells) < min_cells or np.count_nonzero(host_mask) - len(cells) < floor:
                 continue
+            centre = lat.xyz[cells].mean(axis=0)
+            centre_norm = np.linalg.norm(centre)
+            if centre_norm < 1e-12:
+                continue
+            centre_cell = cells[int(np.argmax(lat.xyz[cells] @ (centre / centre_norm)))]
+            site = lat.xyz[centre_cell]
+            if any(site @ existing_site > spacing_cosine for existing_site in sites[original_count:]):
+                continue
             plate_id = len(sites)
             labels[cells] = plate_id
             if label_components(lat, labels) == plate_id + 1:
-                sites.append(lat.xyz[seed])
+                sites.append(site)
                 hosts[plate_id] = host
                 break
             labels[cells] = host

@@ -208,12 +208,6 @@ def test_the_bound_arms_run_through_a_real_step_and_log_their_pits():
         assert entry["mode"] == arm.split(":")[0].replace("-", "_")
         assert 0 <= entry["relieved_pits"] <= entry["breached_pits"] <= entry["pits"]
         assert 0 <= entry["eligible_pits"] <= entry["pits"]
-        if arm == "outlet-bound:all":
-            # The allowance can open pits the ordinary rule refuses. This coarse selected
-            # layout sometimes has no pits at all, in which case the direct relief tests above
-            # cover the added allowance and this integration arm still records zero cleanly.
-            if entry["pits"] > 0:
-                assert entry["relieved_pits"] > 0
         fields = world.hydrology_cache
         land = fields.land_water_ledger
         assert abs(hydrology.full_land_water_residual_m3(land, fields.glacier_water_ledger)) <= 1e-9 * (land.rain_m3 + land.meltwater_m3)

@@ -310,7 +310,7 @@ move off it one cell at a time.
 
 After refinement, up to six connected oceanic margin patches are carved from existing plates,
 with target areas 0.65-0.9 million km². Each patch starts at an oceanic plate boundary; patch
-seeds are at least 1,200 km apart, and each patch leaves its host above the plate node floor.
+sites are at least 1,200 km apart, and each patch leaves its host above the plate node floor.
 This adds a small-plate tail to the generated oceanic plate population. Refinement metrics
 describe the partition immediately before this carving.
 
