@@ -301,7 +301,7 @@ def test_step_world_progress_sends_heartbeats_from_its_slow_tail(monkeypatch):
     messages = list(step_world_progress(world, 1_000_000))
     progress = [m for m in messages if m[0] == "progress"]
     heartbeats = [m for m in messages if m[0] == "heartbeat"]
-    assert len(progress) == 2 * 8 + 8  # per-plate units plus one labeled line per tail phase
+    assert len(progress) == 2 * len(world.plates) + 8  # per-plate units plus one labeled line per tail phase
     fractions = [m[1] for m in progress]
     assert fractions == sorted(fractions) and fractions[-1] == 1.0
     assert len(heartbeats) == 4  # topology, erosion, geology, caps
@@ -314,7 +314,7 @@ def test_step_world_progress_stays_silent_between_ticks_when_fast():
     world = generate_world(seed=10, num_plates=8)
     messages = list(step_world_progress(world, 1_000_000))
     assert all(m[0] == "progress" for m in messages)
-    assert len(messages) == 2 * 8 + 8
+    assert len(messages) == 2 * len(world.plates) + 8
     assert "Moving magma" not in [m[2] for m in messages]  # interval-gated: step 1 isn't its turn
 
 

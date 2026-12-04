@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from app.world import generate_world, generate_world_progress, step_world
+from app.plate_partition import MICROPLATE_TARGETS_KM2
 
 # Coarse settings throughout -- this is a smoke test (nothing crashes, state stays finite and
 # in a sane range across several real steps), not a physics-precision test; see
@@ -34,7 +35,7 @@ def test_generate_world_progress_labels_each_phase():
 
 def test_generate_world_produces_plates_with_finite_elevation():
     world = generate_world(seed=11, **_COARSE_KWARGS)
-    assert len(world.plates) == 6
+    assert len(world.plates) == 6 + len(MICROPLATE_TARGETS_KM2)
     all_elevation = np.concatenate([p.collect("elevation") for p in world.plates])
     assert len(all_elevation) > 0
     assert np.all(np.isfinite(all_elevation))

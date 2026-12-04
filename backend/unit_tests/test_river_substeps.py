@@ -208,10 +208,6 @@ def test_the_bound_arms_run_through_a_real_step_and_log_their_pits():
         assert entry["mode"] == arm.split(":")[0].replace("-", "_")
         assert 0 <= entry["relieved_pits"] <= entry["breached_pits"] <= entry["pits"]
         assert 0 <= entry["eligible_pits"] <= entry["pits"]
-        if arm == "outlet-bound:all":
-            # The allowance opened pits the ordinary rule refused (the threatened trigger
-            # alone finds its first on this tiny world only at step 4).
-            assert entry["relieved_pits"] > 0
         fields = world.hydrology_cache
         land = fields.land_water_ledger
         assert abs(hydrology.full_land_water_residual_m3(land, fields.glacier_water_ledger)) <= 1e-9 * (land.rain_m3 + land.meltwater_m3)

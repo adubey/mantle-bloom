@@ -87,6 +87,36 @@ def test_land_mask_takes_the_highest_potential_continental_nodes_only():
     assert all_of_it.tolist() == continental.tolist()
 
 
+def test_land_mask_reserves_emergent_share_and_scales_floors_to_land_budget():
+    potential = np.array([6.0, 5.0, 4.0, 3.0, 2.0, 1.0])
+    continental = np.ones(6, dtype=bool)
+    continent_id = np.array([0, 0, 0, 1, 1, 1])
+
+    land = synthetic_relief.land_mask(
+        potential, continental, 3, continent_id, 0.5,
+        continent_area_km2=np.array([6e6, 6e6]),
+    )
+
+    assert land.sum() == 3
+    assert np.count_nonzero(land[:3]) >= 1
+    assert np.count_nonzero(land[3:]) >= 1
+
+
+def test_land_mask_applies_emergent_floor_only_to_substantial_blocks():
+    potential = np.array([9.0, 8.0, 7.0, 6.0, 5.0, 4.0])
+    continental = np.ones(6, dtype=bool)
+    continent_id = np.array([0, 0, 0, 1, 1, 1])
+
+    land = synthetic_relief.land_mask(
+        potential, continental, 3, continent_id, 0.5,
+        min_continent_area_km2=5e6,
+        continent_area_km2=np.array([4e6, 6e6]),
+    )
+
+    assert np.count_nonzero(land[:3]) == 1
+    assert np.count_nonzero(land[3:]) == 2
+
+
 def test_back_columns_floats_each_column_at_its_target_within_the_caps():
     target = np.array([-2_000.0, -150.0, 5.0, 400.0, 4_000.0, np.nan])
     hc0 = np.full(6, lithosphere.REFERENCE_HC_CONTINENTAL_M)

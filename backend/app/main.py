@@ -215,8 +215,9 @@ class GenerateRequest(BaseModel):
     # With cratons_first, relief from a synthetic tectonic history (#218, synthetic_relief.py).
     # None keeps the configured default; ignored when the cratons-first layout doesn't apply.
     synthetic_relief: bool | None = None
-    # Optional: the world tiles itself into a plausible plate count when omitted (see
-    # plates.generate_plates) -- the frontend doesn't ask for one.
+    # Optional plate count. In cratons-first random worlds this is the number of large/base
+    # plates; six oceanic microplates are added when host and lattice constraints allow.
+    # Other generation modes use this as their total plate count. The frontend omits it.
     num_plates: int | None = None
     # The UI's "Voronoi points" Advanced-settings slider -- the total number of Voronoi seed
     # points the plate tiling scatters before merging cells down to `num_plates` plates.

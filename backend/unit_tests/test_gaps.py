@@ -12,7 +12,8 @@ from app.world import World
 
 
 def _small_world(seed=1, num_plates=4, node_density=1.0):
-    plates = generate_plates(seed=seed, num_plates=num_plates, node_density=node_density)
+    # Gap filling is independent of the cratons-first production microplate tail.
+    plates = generate_plates(seed=seed, num_plates=num_plates, node_density=node_density, cratons_first=False)
     return World(seed=seed, plates=plates, next_plate_id=len(plates), node_density=node_density, mantle_centers=[])
 
 

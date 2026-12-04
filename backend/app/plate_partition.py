@@ -30,7 +30,10 @@ choosing between whole partitions is what lets it move a boundary off a continen
 
 from __future__ import annotations
 
+import heapq
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
+from dataclasses import replace
 
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -38,7 +41,13 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from . import _generation_rust, trace
+from .elevation_lines import PLANET_RADIUS_KM
 from .layout_lattice import Lattice
+
+# Six sub-million-km² oceanic plates reproduce the microplate tail selected for #1135.
+MICROPLATE_TARGETS_KM2 = (900_000.0, 850_000.0, 800_000.0, 750_000.0, 700_000.0, 650_000.0)
+MICROPLATE_MIN_CELLS = 24
+MICROPLATE_MIN_SEPARATION_KM = 1_200.0
 
 # Boundary-link costs: an ocean link is free; a belt link costs 1; a continental margin or
 # craton-core link costs PLATE_COST_MARGIN. The margin cost is tuned to the land-edge measure
@@ -77,12 +86,88 @@ class PlatePartition:
     sites: np.ndarray
     refine_costs: list[float]
     attempts: int
+    microplate_hosts: dict[int, int] = dataclass_field(default_factory=dict)
 
 
 def node_floor(node_density: float) -> int:
     from .merge_split import SPLIT_MIN_NODES
 
     return int(np.ceil(SPLIT_MIN_NODES * node_density))
+
+
+def _grow_ocean_patch(lat: Lattice, seed: int, eligible: np.ndarray, target_km2: float) -> tuple[np.ndarray, float]:
+    """Grow a connected patch of a host's oceanic margin from a plate-boundary seed."""
+    pending = [(0.0, seed)]
+    seen = {seed}
+    cells = []
+    area = 0.0
+    while pending and area < target_km2:
+        _, cell = heapq.heappop(pending)
+        cells.append(cell)
+        area += lat.area_km2[cell]
+        start, end = lat.adj_offsets[cell : cell + 2]
+        for neighbour in lat.adj_neighbours[start:end]:
+            if eligible[neighbour] and neighbour not in seen:
+                seen.add(int(neighbour))
+                heapq.heappush(pending, (1.0 - float(lat.xyz[seed] @ lat.xyz[neighbour]), int(neighbour)))
+    return np.asarray(cells, dtype=np.int64), float(area)
+
+
+def add_margin_microplates(
+    partition: PlatePartition,
+    lat: Lattice,
+    continent: np.ndarray,
+    node_density: float,
+    rng: np.random.Generator,
+) -> PlatePartition:
+    """Carve the tested six-plate microplate tail from oceanic margins (#1135).
+
+    Each patch remains a connected plate and leaves its host above the normal node floor.
+    The host's original frame seed is preserved even if refinement moved it near the edge.
+    """
+    labels = partition.plate.copy()
+    sites = list(partition.sites)
+    original_count = len(sites)
+    floor = node_floor(node_density)
+    min_cells = int(np.ceil(MICROPLATE_MIN_CELLS * node_density))
+    ocean = continent < 0
+    rows, cols = lat.adj_rows, lat.adj_neighbours
+    edge = labels[rows] != labels[cols]
+    seeds = np.unique(rows[edge & ocean[rows]])
+    spacing_cosine = np.cos(MICROPLATE_MIN_SEPARATION_KM / PLANET_RADIUS_KM)
+    hosts: dict[int, int] = {}
+
+    for target in MICROPLATE_TARGETS_KM2:
+        for seed in rng.permutation(seeds)[:100]:
+            host = int(labels[seed])
+            if host >= original_count or any(lat.xyz[seed] @ site > spacing_cosine for site in sites[original_count:]):
+                continue
+            host_mask = labels == host
+            eligible = host_mask & ocean
+            host_site = int(lat.tree.query(sites[host])[1])
+            eligible[host_site] = False
+            if not eligible[seed]:
+                continue
+            cells, area = _grow_ocean_patch(lat, int(seed), eligible, target)
+            if area < target or len(cells) < min_cells or np.count_nonzero(host_mask) - len(cells) < floor:
+                continue
+            centre = lat.xyz[cells].mean(axis=0)
+            centre_norm = np.linalg.norm(centre)
+            if centre_norm < 1e-12:
+                continue
+            centre_cell = cells[int(np.argmax(lat.xyz[cells] @ (centre / centre_norm)))]
+            site = lat.xyz[centre_cell]
+            if any(site @ existing_site > spacing_cosine for existing_site in sites[original_count:]):
+                continue
+            plate_id = len(sites)
+            labels[cells] = plate_id
+            if label_components(lat, labels) == plate_id + 1:
+                sites.append(site)
+                hosts[plate_id] = host
+                break
+            labels[cells] = host
+
+    return replace(partition, plate=labels, sites=np.asarray(sites), microplate_hosts=hosts)
 
 
 def point_costs(continent: np.ndarray, core: np.ndarray, belt: np.ndarray) -> np.ndarray:

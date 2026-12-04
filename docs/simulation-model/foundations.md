@@ -103,12 +103,14 @@ World generation chooses a set of plate centers, divides the sphere into plate t
 and gives those territories starting crust and elevation. The seed makes the random choices
 repeatable: using the same seed and settings creates the same starting world.
 
-Total plate count isn't asked of the caller: `num_plates`, if not given, is drawn from the
-seed's own RNG stream (`plates.MIN_AUTO_PLATES = 8` to `plates.MAX_AUTO_PLATES = 20`), so the
-world still tiles itself the same deterministic way for a given seed without the caller
-having to pick a number. That many *primary* seed points are scattered uniformly on the unit
-sphere (normalized Gaussian samples), and each gets a plate-local frame built from its own
-seed (`geometry.plate_frame_from_seed`).
+When `num_plates` is omitted, the base plate count is drawn from the seed's own RNG stream
+(`plates.MIN_AUTO_PLATES = 8` to `plates.MAX_AUTO_PLATES = 20`), so the world still tiles
+itself the same deterministic way for a given seed without the caller having to pick a number.
+In cratons-first random worlds, this count is the number of large/base plates before up to six
+oceanic microplates are added; other generation modes use it as the total count. That many
+*primary* seed points are scattered uniformly on the unit sphere (normalized Gaussian
+samples), and each gets a plate-local frame built from its own seed
+(`geometry.plate_frame_from_seed`).
 
 A plate is not a single Voronoi cell, though: alongside the primaries,
 `lithosphere_plate.build_plate_tiling` scatters `EXTRA_SITES_PER_PLATE = 2` extra sites per
@@ -247,13 +249,15 @@ are `continent_layout.build_geography`; the relief fields are drawn next and giv
 mask (continental crust whose relief sample clears the land threshold); steps 4-5 are
 `plate_partition.partition_plates`, which reads that mask:
 
-1. **Continents.** 4-7 centres (`CONTINENT_COUNT_RANGE`), Poisson-disc sampled
-   `CONTINENT_SPACING_KM = 4000` apart. `continental_fraction` is a share of the surface here,
-   clamped to 0.05-0.9 and defaulting to `plates.CONTINENTAL_AREA_FRACTION = 0.5`; a
-   Dirichlet draw (`CONTINENT_SIZE_CONCENTRATION = 32`) splits that area between continents: unequal, but over
-   seeds 1-40 the smallest holds at least 9% and the largest at most 32% of it (#793).
+1. **Continents.** 6-10 centres (`CONTINENT_COUNT_RANGE`), Poisson-disc sampled
+   `CONTINENT_SPACING_KM = 4000` apart. The production layout enforces a 300 km minimum gap
+   while margins grow for half of the undirected nearest-neighbour pairs of centres. The
+   selected pairs are sampled without replacement from a per-world deterministic seed.
+   `continental_fraction` is a share of the surface here, clamped to 0.05-0.9 and defaulting
+   to `plates.CONTINENTAL_AREA_FRACTION = 0.5`; a Dirichlet draw
+   (`CONTINENT_SIZE_CONCENTRATION = 12`) splits that area between continents.
 2. **Cratons.** Nuclei chain out from each continent's centre. Each new nucleus starts a new
-   craton with probability `CRATON_CLUSTER_CONCENTRATION / (that + n)` (8, n the continent's
+   craton with probability `CRATON_CLUSTER_CONCENTRATION / (that + n)` (2, n the continent's
    nuclei so far); otherwise it joins an existing craton below `CRATON_MAX_AREA_KM2` (18 M km²),
    chosen in proportion to its nuclei, 0.8-1.3 of that craton's reach from one of its nuclei
    (`NUCLEUS_JOIN_STEP_RANGE`), so the disks overlap into one composite craton (a Chinese
@@ -303,6 +307,12 @@ mask (continental crust whose relief sample clears the land threshold); steps 4-
 The land cost acts mainly through the choice between candidate partitions: refinement alone
 stops at a local minimum, since a straight boundary across a continent's interior can't
 move off it one cell at a time.
+
+After refinement, up to six connected oceanic margin patches are carved from existing plates,
+with target areas 0.65-0.9 million km². Each patch starts at an oceanic plate boundary; patch
+sites are at least 1,200 km apart, and each patch leaves its host above the plate node floor.
+This adds a small-plate tail to the generated oceanic plate population. Refinement metrics
+describe the partition immediately before this carving.
 
 `lithosphere_plate._generate_cratons_first` then builds each plate from the points labelled
 with it (`PlateWithSparseQuadPatch.from_lattice`, a cell joining the plate of its nearest

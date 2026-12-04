@@ -308,7 +308,8 @@ def test_fault_relief_conserves_volume_and_carries_material_on_unequal_quad_cell
     # Issue #276: the transfer balances volume on cells of unequal area, and a donor's
     # continental material leaves with its crust, so no tracer is left above Hc for erosion
     # to clip away unbooked.
-    world = generate_world(seed=2, num_plates=6, **_COARSE)
+    # Keep this transfer invariant independent of the production cratons-first layout (#1135).
+    world = generate_world(seed=2, num_plates=6, cratons_first=False, **_COARSE)
     step_world(world, 1_000_000)
     world.boundary_faults = []
     plate = max((p for p in world.plates if p.crust_type == "continental"), key=lambda p: p.node_count())

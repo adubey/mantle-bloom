@@ -637,10 +637,10 @@ sparse_quad_patch.py
 layout_lattice.py  the whole-sphere cell lattice a cratons-first world is laid out on
 continent_layout.py
                    cratons-first layout for random worlds, behind a flag (RFC 0009): cratonic
-                   cores, the continents around them, belts and margins
+                   cores, 6-10 continents, pairwise margin clearance, belts and margins
 plate_partition.py the plates over a cratons-first layout: polygon-seed Voronoi from craton
                    cores and grouped point sites, a land-aware boundary cost, best-of-K
-                   candidates, boundary refinement
+                   candidates, boundary refinement and six connected oceanic microplates
 lithosphere_plate.py
                    plate generation (nearest-seed tiling or a continent_layout partition,
                    reference Hc/Hm, composite relief)
