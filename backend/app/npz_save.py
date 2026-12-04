@@ -63,10 +63,13 @@ _MISSING = object()
 # The H9 hard gate (`surface_parity_gates.load_continuation`) requires a step from a
 # default/exact-loaded world to land on identical authoritative state to a step from
 # the in-memory world -- so every cache the next step reads before recomputing it
-# must survive those saves. The step reads cached rainfall history, hydrology
-# and collision polarity before refreshing them, so default/exact keep all
-# three for exact continuation. The erosion cache is overwritten on every
-# step and exact replay alone keeps it for debug views.
+# must survive those saves. Climate and collision polarity remain step-read caches.
+# Hydrology is a view cache over the current plates; plate fields hold its persistent
+# water/ice state. Save it when it matches the current step, but drop it after a
+# climate-disabled step so it cannot retain references to plates removed by a merge
+# (#1150). The erosion cache is overwritten on every step and exact replay alone keeps
+# it for debug views.
+_STALE_HYDROLOGY_DROP = frozenset({"hydrology_cache", "hydrology_cache_step"})
 _SAVE_DROP = frozenset({"erosion_cache"})
 # Compact also omits the legacy atmosphere field for compatibility with
 # the existing manifest layout. The loader drops that payload in all profiles.
@@ -107,9 +110,11 @@ _RETIRED_FIELDS = {
 
 
 def _drop_for(*, profile: str) -> frozenset:
-    """The world-attribute names the save omits. `exact` keeps every data cache;
-    `default` drops the erosion cache; `compact` additionally drops the step-read
-    caches (see `_STEP_CACHES`). All three drop the unserializable derived scratch."""
+    """The world-attribute names the save omits. `exact` keeps the erosion cache for
+    replay debug views; `default` drops it too; `compact` additionally drops the
+    remaining step-read caches (see `_STEP_CACHES`). Default/exact saves keep a current
+    hydrology cache but omit one left stale; the next climate-enabled step rebuilds it.
+    All three drop the unserializable derived scratch."""
     if profile == "exact":
         return _DERIVED_SCRATCH
     if profile == "default":
@@ -561,8 +566,10 @@ def save_world_v5(world: World, *, profile: str, name: str | None = None, compre
     """Serialize `world` as a v5 zip (`manifest.json` plus one `.npy` per array).
     `default` (user saves, checkpoints) drops the erosion cache; `exact`
     (replay-log records) keeps it too, so a replay re-steps exactly including its
-    debug views; `compact` additionally drops the step-read caches for a smaller
-    file whose first post-load step rebuilds them as it goes (approximately, not
+    debug views; default/exact profiles omit hydrology only when it is stale and may
+    retain retired plate references after a climate-disabled step (#1150). `compact`
+    additionally drops the step-read caches for a smaller file whose first post-load
+    step rebuilds them as it goes (approximately, not
     identically -- see `persistence.save_compact_bytes`). Unserializable derived
     scratch is dropped by all three profiles; the default and exact profiles keep
     every other cache so a post-load step lands on identical state (H9). `name`
@@ -584,6 +591,8 @@ def save_world_v5(world: World, *, profile: str, name: str | None = None, compre
     if surface == "lines":
         raise _corrupt("v5 saves cannot hold line-backed plates")
     drop = _drop_for(profile=profile)
+    if world.hydrology_cache is None or world.hydrology_cache_step != world.steps_taken:
+        drop = drop | _STALE_HYDROLOGY_DROP
     skip = set(PlateWithSparseQuadPatch._TOPOLOGY_CACHES) | set(PlateWithSparseQuadPatch._GEOMETRY_CACHES)
     arrays: dict[str, np.ndarray] = {}
     plates = []
