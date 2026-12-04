@@ -62,10 +62,7 @@ def test_save_keeps_step_read_caches_and_drops_erosion_and_scratch(stepped_world
 
     loaded = persistence.load_world_bytes(stepped_bytes)
 
-    # The H9 gate requires a post-load step to land on identical authoritative state,
-    # so every cache the next step reads before refreshing it survives the save; only
-    # the erosion cache (overwritten whole by every erosion call) and the derived
-    # scratch go.
+    # A current hydrology cache serves the river/lake inspectors until the next step.
     assert loaded.hydrology_cache_step == stepped_world.hydrology_cache_step
     np.testing.assert_array_equal(loaded.climate_cache.precipitation_mm, stepped_world.climate_cache.precipitation_mm)
     np.testing.assert_array_equal(loaded.hydrology_cache.is_ocean, stepped_world.hydrology_cache.is_ocean)
@@ -117,6 +114,45 @@ def test_exact_profile_keeps_all_data_caches(stepped_world):
     kept = {k: v for k, v in fingerprint(stepped_world).items() if k not in skip}
     got = {k: v for k, v in fingerprint(loaded).items() if k not in skip}
     assert got == kept
+
+
+@pytest.mark.parametrize(
+    "save_bytes",
+    [persistence.save_world_bytes, persistence.save_exact_bytes],
+    ids=["default", "exact"],
+)
+def test_save_drops_hydrology_cache_with_retired_plate_reference(save_bytes):
+    world = generate_world(seed=11, num_plates=2, node_density=0.5)
+    step_world(world, 1_000_000)
+    world.simulate_climate_biomes = False
+    world.steps_taken += 1  # A plates-only step leaves the prior hydrology cache untouched.
+    retired_plate = world.plates.pop()  # Stands in for merge_split retiring this plate.
+
+    assert world.hydrology_cache is not None
+    assert any(plate is retired_plate for plate in world.hydrology_cache.plates_in_order)
+
+    loaded = persistence.load_world_bytes(save_bytes(world))
+
+    assert loaded.hydrology_cache is None
+    assert loaded.hydrology_cache_step == world.hydrology_cache_step
+    assert all(plate.plate_id != retired_plate.plate_id for plate in loaded.plates)
+
+
+@pytest.mark.parametrize(
+    "save_bytes",
+    [persistence.save_world_bytes, persistence.save_exact_bytes],
+    ids=["default", "exact"],
+)
+def test_save_keeps_stale_hydrology_when_all_plate_references_remain_live(save_bytes):
+    world = generate_world(seed=11, num_plates=2, node_density=0.5)
+    step_world(world, 1_000_000)
+    world.simulate_climate_biomes = False
+    world.steps_taken += 1
+
+    loaded = persistence.load_world_bytes(save_bytes(world))
+
+    assert loaded.hydrology_cache_step == world.hydrology_cache_step
+    assert loaded.hydrology_cache is not None
 
 
 def test_entry_count_stays_batched(stepped_bytes):
@@ -491,10 +527,20 @@ def test_v5_load_backfills_initial_rock_age_records_for_an_older_save(stepped_by
 def test_compact_profile_drops_step_caches_and_rebuilds_climate_on_load(stepped_world):
     assert stepped_world.collision_polarity_frame is not None
 
-    loaded = persistence.load_world_bytes(persistence.save_compact_bytes(stepped_world))
+    original_steps = stepped_world.steps_taken
+    original_climate = stepped_world.simulate_climate_biomes
+    stepped_world.simulate_climate_biomes = False
+    stepped_world.steps_taken += 1
+    try:
+        data = persistence.save_compact_bytes(stepped_world)
+    finally:
+        stepped_world.steps_taken = original_steps
+        stepped_world.simulate_climate_biomes = original_climate
+    loaded = persistence.load_world_bytes(data)
 
     assert loaded.erosion_cache is None
     assert loaded.hydrology_cache is None
+    assert loaded.hydrology_cache_step == original_steps
     assert loaded.atmosphere_cfd_state is None
     assert loaded.collision_polarity_frame is None
     # The loader rebuilds the climate cache for a stepped world (the safety net in
