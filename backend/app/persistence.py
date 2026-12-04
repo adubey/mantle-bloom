@@ -85,10 +85,10 @@ def world_surface(world: World) -> str:
 
 def save_world_bytes(world: World, *, name: str | None = None) -> bytes:
     """The default v5 save of `world`: a zip of `.npy` arrays plus a JSON manifest.
-    Keeps the caches needed for exact post-load evolution, except stale hydrology: a
-    current cache is useful to inspectors, but one left behind while climate is off may
-    reference retired plates (#1150). Also drops the erosion cache and derived scratch
-    (see `npz_save.py`). What
+    Keeps the caches needed for exact post-load evolution, except hydrology that refers
+    to plates retired by a climate-disabled merge (#1150). The first climate step after
+    that save rebuilds hydrology, so exact continuation across the merge is not guaranteed.
+    Also drops the erosion cache and derived scratch (see `npz_save.py`). What
     user-facing Save, checkpoints, and diagnostics share; `save_exact_bytes` is the
     bit-identical variant for replay-log records and anywhere exactness is needed,
     and `save_compact_bytes` the smaller approximate one. `name` stamps the record's
@@ -100,7 +100,8 @@ def save_world_bytes(world: World, *, name: str | None = None) -> bytes:
 
 def save_exact_bytes(world: World) -> bytes:
     """The exact v5 save of `world`, keeping the erosion cache for replay debug views.
-    It omits hydrology only when stale after a climate-disabled step (#1150)."""
+    It omits hydrology only if a climate-disabled merge retired one of its plate references
+    (#1150); exact continuation across that boundary is not guaranteed."""
     return npz_save.save_world_v5(world, profile="exact")
 
 
