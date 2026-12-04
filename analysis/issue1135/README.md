@@ -92,44 +92,47 @@ The first end-to-end follow-up explicitly passed `cratons_first=True` and
 `synthetic_relief=True` to `generate_world`, then advanced each world by 0.5 Myr with the
 normal coupled stepper. Both arms used the 50% continental-crust target, 29% land target,
 default node density 4, and seeds 7, 11 and 2024. The candidate is the `margins` variant
-above; baseline and candidate used the same seed and settings. Results are in
+above; baseline and candidate used the same seed and settings. Two more paired seeds,
+314159 and 271828, bring the candidate cohort to five worlds. Results are in
 `full-generation-density4-seed7-{baseline,candidate}.json` and
-`full-generation-density4-seeds11-2024-{baseline,candidate}.json`.
+`full-generation-density4-seeds11-2024-{baseline,candidate}.json`, plus
+`full-generation-density4-seeds314159-271828-{baseline,candidate}.json`.
 
 | Seed | Plates, baseline → candidate | Candidate microplate area (million km²) | Weak-belt share of continental area, baseline → candidate | Land fraction, baseline → candidate | First 0.5 Myr step, baseline → candidate |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 7 | 17 → 24 | 0.625–0.869 | 16.9% → 11.1% | 29.15% → 28.59% | 14.57 s → 15.17 s |
 | 11 | 9 → 15 | 0.634–0.884 | 16.9% → 8.8% | 29.27% → 29.63% | 13.98 s → 11.58 s |
 | 2024 | 11 → 17 | 0.630–0.889 | 22.6% → 9.3% | 28.66% → 28.87% | 12.94 s → 12.59 s |
+| 314159 | 19 → 23 | 0.628–0.902 | 19.5% → 10.5% | 28.88% → 28.94% | 13.49 s → 8.45 s |
+| 271828 | 17 → 25 | 0.643–0.897 | 21.5% → 10.1% | 28.66% → 28.43% | 8.84 s → 11.72 s |
 
-All six candidate microplates survived the first step in every seed. Land stayed on
+All 30 candidate microplates survived the first step across the five seeds. Land stayed on
 continental crust in both arms; the measured continental share stayed near 50%, and land
-stayed within 0.7 percentage points of the 29% target. The candidate's belt coverage misses
-RFC 0009's 10% lower bound in seeds 11 and 2024, so this craton/layout variant does not pass
-the full-generation check yet. The single-seed timings are noisy and do not establish a
-runtime change.
+stayed within 0.7 percentage points of the 29% target. Candidate weak-belt coverage meets
+RFC 0009's 10% lower bound in three of five seeds, and misses it in seeds 11 and 2024. This
+craton/layout variant does not pass that criterion consistently. The single-run timings are
+noisy and do not establish a runtime change.
 
-The first-step land-water ledger residuals were -7,936, 1,856 and -7,040 m³ for the
-candidate, and 768, 3,040 and 13,248 m³ for the control. Glacier-ledger residuals were at
-most 128 m³. These are negligible next to each world's ~1.2×10¹⁸ m³ water budget. The
-generation-time eustasy reconstruction delta is recorded separately in the JSON because the
-water budget is initialized before the bootstrap seeds ice; it is not treated as a ledger
-failure.
+Across the first steps, the absolute land-water ledger residual stayed below 13,248 m³ in
+both arms, and the glacier-ledger residual stayed at or below 128 m³. These are negligible
+next to each world's ~1.2×10¹⁸ m³ water budget. The generation-time eustasy reconstruction
+delta is recorded separately in the JSON because the water budget is initialized before the
+bootstrap seeds ice; it is not treated as a ledger failure. Each JSON also records initial
+river-node count, lake/ice state, elevation quantiles, and water budget for every world.
 
-The bootstrap logged an isolated glacier-depth-cap warning in candidate seeds 7 and 2024,
-and generated lake-cap/overflow diagnostics in seeds 7 and 11; the control also logged
-glacier drainage and lake-cap diagnostics. Those paths completed and the first-step water
-ledgers closed. The warnings remain visible in the run output and should be revisited if
-later seed coverage shows a systematic difference.
+The bootstrap emitted glacier drainage, depth-cap, and lake-cap/overflow diagnostics in
+some worlds in both arms. All ten worlds completed generation and their first coupled step;
+the warnings did not prevent water-ledger closure. They remain a follow-up to track if later
+seed cohorts show a systematic difference.
 
-The six baseline/candidate maps are retained in the local issue capture with a neighboring
+The ten baseline/candidate maps are retained in the local issue capture with a neighboring
 `SHA256SUMS`; raw world saves are not checked in. Reproduction, one arm at a time:
 
 ```sh
 backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
-  --variant baseline --seeds 7 11 2024 --density 4 --step-years 500000 \
+  --variant baseline --seeds 7 11 2024 314159 271828 --density 4 --step-years 500000 \
   --maps <capture-dir> --out analysis/issue1135/full-generation-density4-baseline.json
 backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
-  --variant margins --seeds 7 11 2024 --density 4 --step-years 500000 \
+  --variant margins --seeds 7 11 2024 314159 271828 --density 4 --step-years 500000 \
   --maps <capture-dir> --out analysis/issue1135/full-generation-density4-candidate.json
 ```
