@@ -1,0 +1,241 @@
+{
+ "features": [
+  "log2_early_flow",
+  "early_relief_jam_brake",
+  "early_craton_brake",
+  "log2_late_flow",
+  "late_relief_jam_brake",
+  "late_craton_brake"
+ ],
+ "rows": 324,
+ "conditions": 52,
+ "seeds": [
+  1,
+  2,
+  3,
+  5,
+  7,
+  11,
+  13,
+  42,
+  99,
+  2024
+ ],
+ "targets": {
+  "relative_speed_cm_per_yr": {
+   "seed_noise_ceiling_r2": 0.9149790425836165,
+   "models": {
+    "quadratic ridge": {
+     "leave_one_condition_out": {
+      "r2": 0.9002036638237295,
+      "mae": 0.2817612926902325
+     },
+     "leave_one_seed_out": {
+      "r2": 0.8425645844741547,
+      "mae": 0.32455997455967134
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.019789454460504174,
+      "early_relief_jam_brake": 0.05074051051787085,
+      "early_craton_brake": 0.0911041929418895,
+      "log2_late_flow": 0.658000252424704,
+      "late_relief_jam_brake": 0.4794650588035167,
+      "late_craton_brake": 0.07483551795531036
+     }
+    },
+    "random forest": {
+     "leave_one_condition_out": {
+      "r2": 0.9016248397777232,
+      "mae": 0.2853591264129881
+     },
+     "leave_one_seed_out": {
+      "r2": 0.841303476702803,
+      "mae": 0.3286867534226738
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.01289308170637456,
+      "early_relief_jam_brake": 0.0013311363188435233,
+      "early_craton_brake": 0.0009458832507478309,
+      "log2_late_flow": 0.6692018092878281,
+      "late_relief_jam_brake": 0.7899893761339506,
+      "late_craton_brake": 0.01496873278875897
+     }
+    },
+    "gradient boosting": {
+     "leave_one_condition_out": {
+      "r2": 0.8988414844837022,
+      "mae": 0.28374287005672005
+     },
+     "leave_one_seed_out": {
+      "r2": 0.8401243635154152,
+      "mae": 0.3257036549641208
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.01477734034303017,
+      "early_relief_jam_brake": 0.0005970861528708016,
+      "early_craton_brake": 0.0012250256305777808,
+      "log2_late_flow": 0.6574704416978743,
+      "late_relief_jam_brake": 0.7836846146314518,
+      "late_craton_brake": 0.005747287315212563
+     }
+    }
+   }
+  },
+  "global_rms_cm_per_yr": {
+   "seed_noise_ceiling_r2": 0.9195603967863948,
+   "models": {
+    "quadratic ridge": {
+     "leave_one_condition_out": {
+      "r2": 0.908266427475373,
+      "mae": 0.4445643596397384
+     },
+     "leave_one_seed_out": {
+      "r2": 0.871702111823017,
+      "mae": 0.5099334326415655
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.0019776418822408715,
+      "early_relief_jam_brake": 0.028619546905298433,
+      "early_craton_brake": 0.006845676573094634,
+      "log2_late_flow": 1.4379444682680822,
+      "late_relief_jam_brake": 0.0568744743007825,
+      "late_craton_brake": 0.008009378175453424
+     }
+    },
+    "random forest": {
+     "leave_one_condition_out": {
+      "r2": 0.9135802404425396,
+      "mae": 0.4362757002443123
+     },
+     "leave_one_seed_out": {
+      "r2": 0.872962940741774,
+      "mae": 0.5067554071651682
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.003936384899490314,
+      "early_relief_jam_brake": 0.007331518704302842,
+      "early_craton_brake": 0.00021531799585498002,
+      "log2_late_flow": 1.693818994173417,
+      "late_relief_jam_brake": 0.05588461112689895,
+      "late_craton_brake": 0.0009802342290742782
+     }
+    },
+    "gradient boosting": {
+     "leave_one_condition_out": {
+      "r2": 0.913845059326372,
+      "mae": 0.4331465417346689
+     },
+     "leave_one_seed_out": {
+      "r2": 0.8756127937813457,
+      "mae": 0.5013549025250367
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.0054313672799532866,
+      "early_relief_jam_brake": 0.0034721176403523456,
+      "early_craton_brake": 0.0003294055809713703,
+      "log2_late_flow": 1.6960904718938727,
+      "late_relief_jam_brake": 0.07571049379157598,
+      "late_craton_brake": 0.0006433617802814373
+     }
+    }
+   }
+  },
+  "low_pull_plate_fraction": {
+   "seed_noise_ceiling_r2": 0.7428004316217445,
+   "models": {
+    "quadratic ridge": {
+     "leave_one_condition_out": {
+      "r2": 0.7155181513457868,
+      "mae": 0.061427262011019945
+     },
+     "leave_one_seed_out": {
+      "r2": 0.6665964372311108,
+      "mae": 0.06770208480711891
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.07081983517869522,
+      "early_relief_jam_brake": 0.08542438804378169,
+      "early_craton_brake": 0.1167249452238381,
+      "log2_late_flow": 0.24267971096129765,
+      "late_relief_jam_brake": 0.6776048401102212,
+      "late_craton_brake": 0.10060975530018834
+     }
+    },
+    "random forest": {
+     "leave_one_condition_out": {
+      "r2": 0.7206318073742062,
+      "mae": 0.06120855743255325
+     },
+     "leave_one_seed_out": {
+      "r2": 0.6584233011920594,
+      "mae": 0.06863406247456957
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.09210029590974142,
+      "early_relief_jam_brake": 0.004412089719741807,
+      "early_craton_brake": 0.002870078659356795,
+      "log2_late_flow": 0.18635542925693022,
+      "late_relief_jam_brake": 1.1289586966313265,
+      "late_craton_brake": 0.042861845392452094
+     }
+    },
+    "gradient boosting": {
+     "leave_one_condition_out": {
+      "r2": 0.7248248781376418,
+      "mae": 0.06080326028799594
+     },
+     "leave_one_seed_out": {
+      "r2": 0.6554749586482547,
+      "mae": 0.06899290433432104
+     },
+     "permutation_importance": {
+      "log2_early_flow": 0.07982519483399568,
+      "early_relief_jam_brake": 0.007776208972416982,
+      "early_craton_brake": 0.005295654522582666,
+      "log2_late_flow": 0.23971798525136992,
+      "late_relief_jam_brake": 1.125392783583671,
+      "late_craton_brake": 0.027191689874876933
+     }
+    }
+   }
+  }
+ },
+ "closest_to_earth_normal_brake": {
+  "quadratic ridge": {
+   "early_flow": 4.0,
+   "early_brake": 0.0,
+   "late_flow": 3.0,
+   "late_brake": 0.30000000000000004,
+   "predicted": {
+    "relative_speed_cm_per_yr": 2.056555861064925,
+    "global_rms_cm_per_yr": 4.7293685966136945,
+    "low_pull_plate_fraction": 0.2499942945391268
+   },
+   "relative_miss": 0.7060810979004877
+  },
+  "random forest": {
+   "early_flow": 6.0,
+   "early_brake": 0.0,
+   "late_flow": 3.0,
+   "late_brake": 0.4,
+   "predicted": {
+    "relative_speed_cm_per_yr": 2.324793163576593,
+    "global_rms_cm_per_yr": 3.9141809805849417,
+    "low_pull_plate_fraction": 0.3014133558079259
+   },
+   "relative_miss": 0.6051058490044808
+  },
+  "gradient boosting": {
+   "early_flow": 3.0,
+   "early_brake": 0.0,
+   "late_flow": 3.0,
+   "late_brake": 0.4,
+   "predicted": {
+    "relative_speed_cm_per_yr": 2.3100407767070212,
+    "global_rms_cm_per_yr": 4.059656638879087,
+    "low_pull_plate_fraction": 0.2808961858633906
+   },
+   "relative_miss": 0.6299847957902742
+  }
+ }
+}
