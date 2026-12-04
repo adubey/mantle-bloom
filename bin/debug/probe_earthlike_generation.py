@@ -287,7 +287,7 @@ def boundary_measures(world, plates, omegas):
     }
 
 
-def sample(world, layout):
+def sample(world, layout, min_emergent_share=0.0):
     solved = torque.solve_plates_quasistatic(world)
     plates, areas, tensors = motion_geometry(world)
     ids = [p.plate_id for p in plates]
@@ -306,7 +306,7 @@ def sample(world, layout):
         "estimated_rms_quantiles_cm_per_yr": np.quantile(speeds * scale, [0.1, 0.5, 0.9]).tolist(),
         "raw_boundaries": boundary_measures(world, plates, solved),
         "estimated_boundaries": boundary_measures(world, plates, estimate),
-        "surface_water": generated_surface(world, layout),
+        "surface_water": generated_surface(world, layout, min_emergent_share),
         "plates": [
             {"id": i, "cells": p.node_count(), "area_million_km2": a / 1e12,
              "estimated_nnr_rms_cm_per_yr": v, "estimated_nnr_omega_rad_per_yr": estimate[i].tolist()}
@@ -316,24 +316,41 @@ def sample(world, layout):
 
 
 def world_surface_fields(world, layout):
-    """Project live plates to the layout lattice, taking the upper surface at overlaps."""
+    """Project live plates to territory cells, taking the upper surface at overlaps."""
     world_elevation = np.full(layout.lattice.size, -np.inf)
     surface_plate = np.full(layout.lattice.size, -1, dtype=np.int64)
-    max_distance = 2.0 * np.sin(1.5 * line_spacing_rad(world.node_density) / 2.0)
+    covered = np.zeros(layout.lattice.size, dtype=bool)
     for plate in world.plates:
         if not plate.node_count():
             continue
+        owned = plate.contains_batch(layout.lattice.xyz)
+        if not np.any(owned):
+            continue
         points = plate.all_points_and_elevation()[0]
         elevation = plate.collect("elevation")
-        distance, nearest = cKDTree(points).query(layout.lattice.xyz, workers=-1)
-        covered = distance <= max_distance
-        higher = covered & (elevation[nearest] > world_elevation)
-        world_elevation[higher] = elevation[nearest[higher]]
-        surface_plate[higher] = plate.plate_id
+        owned_indices = np.flatnonzero(owned)
+        nearest = cKDTree(points).query(layout.lattice.xyz[owned], workers=-1)[1]
+        higher = elevation[nearest] > world_elevation[owned_indices]
+        higher_indices = owned_indices[higher]
+        world_elevation[higher_indices] = elevation[nearest[higher]]
+        surface_plate[higher_indices] = plate.plate_id
+        covered |= owned
+    # Plate territories can leave narrow gaps after rotation; use nearest live nodes only
+    # in uncovered cells, never to dilate one plate across another's territory.
+    uncovered = np.flatnonzero(~covered)
+    if len(uncovered):
+        pieces = [(plate, plate.all_points_and_elevation()[0], plate.collect("elevation"))
+                  for plate in world.plates if plate.node_count()]
+        points = np.concatenate([piece[1] for piece in pieces])
+        elevation = np.concatenate([piece[2] for piece in pieces])
+        plate_ids = np.concatenate([np.full(len(piece[2]), piece[0].plate_id, dtype=np.int64) for piece in pieces])
+        nearest = cKDTree(points).query(layout.lattice.xyz[uncovered], workers=-1)[1]
+        world_elevation[uncovered] = elevation[nearest]
+        surface_plate[uncovered] = plate_ids[nearest]
     return world_elevation > world.sea_level_m, surface_plate
 
 
-def generated_surface(world, layout):
+def generated_surface(world, layout, min_emergent_share=0.0):
     """Summarize the generated land, ocean, synthetic terrain, and water bootstrap."""
     plates = [plate for plate in world.plates if plate.node_count()]
     points = np.concatenate([plate.all_points_and_elevation()[0] for plate in plates])
@@ -347,12 +364,16 @@ def generated_surface(world, layout):
     belt = np.concatenate([cratons.belt_mask(plate, world.elapsed_years) for plate in plates])
     land = elevation > world.sea_level_m
     lake_depth = np.concatenate([plate.collect("lake_depth") for plate in plates])
+    lake_ice = np.concatenate([plate.collect("lake_ice_m") for plate in plates])
     glacier_depth = np.concatenate([plate.collect("glacier_depth") for plate in plates])
     channel_depth = np.concatenate([plate.collect("channel_depth") for plate in plates])
     river_water = np.concatenate([plate.collect("river_water_m") for plate in plates])
     lake_area = float(areas[lake_depth > 0.0].sum())
     accounting_areas = np.concatenate([plate.accounting_areas_m2(line_spacing_rad(world.node_density)) for plate in plates])
     ice_water_column = eustasy.ice_water_column_m(world)
+    trapped_lake_liquid = np.where(lake_depth >= eustasy._LAKE_MIN_TRAPPED_DEPTH_M, lake_depth, 0.0)
+    lake_ice_water = np.clip(lake_ice, 0.0, None)
+    river_water = np.clip(river_water, 0.0, None)
     trapped_surface_water = eustasy.trapped_water_volume_m3(world)
     budget = float(world.ocean_water_volume_m3)
     reconstructed_budget = eustasy.water_volume_for_sea_level(world, world.sea_level_m) + eustasy.trapped_water_volume_m3(world)
@@ -362,20 +383,23 @@ def generated_surface(world, layout):
         weights=layout.lattice.area_km2[layout.continent >= 0],
         minlength=len(layout.continent_area_km2),
     )
-    block_land_shares = {}
-    for continent in range(len(layout.continent_area_km2)):
-        members = continental & (continent_id == continent)
-        area = float(areas[members].sum())
-        block_land_shares[str(continent)] = {
-            "continental_area_m2": area,
-            "dry_land_area_m2": float(areas[members & land].sum()),
-            "dry_land_share": float(areas[members & land].sum() / area) if area > 0.0 else None,
-            "meets_5_million_km2_floor_eligibility": bool(layout_crust_area_km2[continent] >= 5e6),
-        }
+    block_land_shares = None
+    if world.elapsed_years == 0.0:
+        block_land_shares = {}
+        for continent in range(len(layout.continent_area_km2)):
+            members = continental & (continent_id == continent)
+            area = float(areas[members].sum())
+            block_land_shares[str(continent)] = {
+                "continental_area_m2": area,
+                "dry_land_area_m2": float(areas[members & land].sum()),
+                "dry_land_share": float(areas[members & land].sum() / area) if area > 0.0 else None,
+                "meets_5_million_km2_floor_eligibility": bool(layout_crust_area_km2[continent] >= 5e6),
+            }
     surface_land, surface_plate = world_surface_fields(world, layout)
     rows, cols = layout.lattice.adj_rows, layout.lattice.adj_neighbours
     boundary_edge = (surface_plate[rows] >= 0) & (surface_plate[cols] >= 0) & (surface_plate[rows] != surface_plate[cols])
-    land_boundary_edge = boundary_edge & (surface_land[rows] | surface_land[cols])
+    land_boundary_edge = boundary_edge & surface_land[rows] & surface_land[cols]
+    coastal_boundary_edge = boundary_edge & (surface_land[rows] ^ surface_land[cols])
     edge_length = layout.lattice.adj_length_km
     boundary_length = float(edge_length[boundary_edge].sum())
     return {
@@ -385,10 +409,14 @@ def generated_surface(world, layout):
         "land_on_oceanic_area_m2": float(areas[land & ~continental].sum()),
         "live_craton_area_fraction": float(areas[craton].sum() / areas.sum()),
         "live_belt_fraction_of_continental": float(areas[belt & continental].sum() / max(areas[continental].sum(), 1.0)),
-        "dry_land_share_by_continent": block_land_shares,
+        "dry_land_share_by_continent_at_generation": block_land_shares,
+        "emergent_floor_applied_after_plate_partition": bool(min_emergent_share > 0.0),
         "dry_land_components": component_summary(layout.lattice, surface_land),
-        "plate_boundary_length_on_dry_land_share": (
+        "plate_boundary_length_share_land_on_both_sides": (
             float(edge_length[land_boundary_edge].sum() / boundary_length) if boundary_length > 0.0 else 0.0
+        ),
+        "coastal_plate_boundary_length_share": (
+            float(edge_length[coastal_boundary_edge].sum() / boundary_length) if boundary_length > 0.0 else 0.0
         ),
         "land_elevation_m_q10_q50_q90": np.quantile(elevation[land] - world.sea_level_m, [0.1, 0.5, 0.9]).tolist(),
         "ocean_depth_m_q10_q50_q90": np.quantile(world.sea_level_m - elevation[~land], [0.1, 0.5, 0.9]).tolist(),
@@ -397,11 +425,16 @@ def generated_surface(world, layout):
         "eustasy_budget_reconstruction_delta_m3": float(reconstructed_budget - budget),
         "river_nodes_at_sample": int(np.count_nonzero(channel_depth > 0.0)),
         "lake_area_m2_at_sample": lake_area,
-        "lake_water_m3_at_sample": float(np.dot(accounting_areas, lake_depth)),
+        "trapped_lake_liquid_m3_at_sample": float(np.dot(accounting_areas, trapped_lake_liquid)),
+        "lake_ice_water_m3_at_sample": float(np.dot(accounting_areas, lake_ice_water)),
         "glacier_area_m2_at_sample": float(areas[glacier_depth > 0.0].sum()),
         "glacier_water_equivalent_m3_at_sample": float(np.dot(accounting_areas, ice_water_column)),
         "river_water_m3_at_sample": float(np.dot(accounting_areas, river_water)),
         "trapped_surface_water_m3_at_sample": trapped_surface_water,
+        "trapped_water_breakdown_residual_m3_at_sample": float(
+            np.dot(accounting_areas, trapped_lake_liquid + lake_ice_water + ice_water_column + river_water)
+            - trapped_surface_water
+        ),
         "land_water_ledger_residual_m3": (
             float(world.hydrology_cache.land_water_ledger.residual_m3)
             if world.hydrology_cache and world.hydrology_cache.land_water_ledger else None
@@ -430,14 +463,14 @@ def run_seed(args, seed):
         "generation_s": elapsed,
         "geography": geography_measures(layout),
         "synthetic_relief": True,
-        "samples": [sample(world, layout)],
+        "samples": [sample(world, layout, args.min_emergent_share)],
     }
     yield result
     for years in args.step_years:
         start = perf_counter()
         step_world(world, years)
         elapsed = perf_counter() - start
-        result["samples"].append({"step_s": elapsed, **sample(world, layout)})
+        result["samples"].append({"step_s": elapsed, **sample(world, layout, args.min_emergent_share)})
         yield result
 
 
@@ -462,13 +495,20 @@ def main():
         parser.error("--min-emergent-share must be between 0 and 1")
     if args.continent_count_range is not None and (args.continent_count_range[0] < 1 or args.continent_count_range[1] < args.continent_count_range[0]):
         parser.error("--continent-count-range must be positive and ordered")
+    git_root = Path(__file__).resolve().parents[2]
     report = {"variant": args.variant, "density": args.density, "continental_fraction": args.continental_fraction,
               "craton_share": args.craton_share, "initial_land_fraction": DEFAULT_LAND_FRACTION,
               "synthetic_relief": True, "plates_only": args.plates_only,
               "git_sha": subprocess.run(
-                  ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[2],
+                  ["git", "rev-parse", "HEAD"], cwd=git_root,
                   capture_output=True, text=True, check=False,
               ).stdout.strip() or None,
+              "git_dirty": bool(subprocess.run(
+                  ["git", "status", "--porcelain"], cwd=git_root,
+                  capture_output=True, text=True, check=False,
+              ).stdout.strip()),
+              "seed_validation_role": "unspecified; select a held-out cohort separately",
+              "available_variant_controls": ["baseline", "cratons", "margins"],
               "hypotheses": {"ocean_gap_km": args.ocean_gap_km,
                              "continent_count_range": args.continent_count_range,
                              "min_emergent_share": args.min_emergent_share}, "worlds": []}

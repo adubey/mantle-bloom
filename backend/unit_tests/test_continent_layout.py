@@ -147,6 +147,8 @@ def test_ocean_gap_preserves_default_and_separates_margin_growth():
     baseline = cl.build_geography(np.random.default_rng(seed), 0.1, 0.5)
     explicit_baseline = cl.build_geography(np.random.default_rng(seed), 0.1, 0.5, min_continent_gap_km=0.0)
     assert np.array_equal(baseline.continent, explicit_baseline.continent)
+    nearly_baseline = cl.build_geography(np.random.default_rng(seed), 0.1, 0.5, min_continent_gap_km=1e-6)
+    assert np.count_nonzero(baseline.continent != nearly_baseline.continent) < 0.01 * baseline.lattice.size
 
     gap_km = 300.0
     spaced = cl.build_geography(np.random.default_rng(seed), 0.1, 0.5, min_continent_gap_km=gap_km)

@@ -156,8 +156,10 @@ the current baseline settings; combine any subset to test interactions:
   fraction of dry-land nodes on each continental block of at least 5 million km², while
   keeping the global land budget fixed. Floors are node-count based; if their sum exceeds
   the global land budget they are scaled proportionally. Per-block achieved dry-land shares
-  and the plate-boundary length over land are reported. Blocks below the threshold retain
-  baseline ranking behavior.
+  at generation are reported. The floor is applied after plate partitioning, so its
+  plate-boundary length over land is a descriptive diagnostic, not a partition-aware result.
+  That boundary metric counts edges with dry land on both sides; one-sided coastal edges are
+  reported separately. Blocks below the threshold retain baseline ranking behavior.
 
 For example, this runs A, B and C together for five seeds and samples the initial world
 and the world after 0.5 Myr:
@@ -169,10 +171,13 @@ backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
   --step-years 500000 --out analysis/issue1135/landmass-abc.json
 ```
 
-The JSON records the current Git SHA, requested and placed centre counts, represented
+The JSON records the current Git SHA and dirty-worktree status, requested and placed centre counts, represented
 blocks, requested and actual crust area per block, area shortfall, inter-block distances,
 crust and preliminary-land connected components, and dry-land components sampled from the
-upper live plate surface at each simulation lattice point. It also reports how many
+upper live plate surface at each simulation lattice point. Trapped-water components use the
+same thresholds and ice conversion as the model, with a reported breakdown residual. Per-block
+land shares are reported at generation only because plate motion changes coordinate frames.
+The probe also reports how many
 components meet 1 and 5 million km². These are diagnostic starting values, not tuned
 recommendations; vary one flag at a time before testing combinations.
 
