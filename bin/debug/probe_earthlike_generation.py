@@ -1,4 +1,4 @@
-"""Try composite cratons, ocean-margin microplates and Earth-scaled initial motion (#1135).
+"""Try composite cratons, ocean-margin microplates and full synthetic world generation (#1135).
 
 Run from the repo root after checking the compute budget. Run the baseline arm from an
 isolated origin/main checkout with this script copied into its bin/debug directory.
@@ -7,7 +7,8 @@ isolated origin/main checkout with this script copied into its bin/debug directo
         --variant margins --seeds 7 11 2024 --step-years 500000 --out /tmp/margins.json
 
 The experiment uses the production world generator and stepper, with scoped overrides
-for the layout. The normalized Euler poles are an offline estimate in rad/yr.
+for the layout. Synthetic relief is explicit. The normalized Euler poles are an offline
+estimate in rad/yr.
 """
 
 from __future__ import annotations
@@ -27,7 +28,13 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
 from app import boundary, continent_layout, lithosphere_plate, mantle, plate_partition, torque  # noqa: E402
-from app.elevation_lines import NODE_DENSITY_CHOICES, PLANET_RADIUS_KM, line_spacing_rad  # noqa: E402
+from app.elevation_lines import (  # noqa: E402
+    NODE_DENSITY_CHOICES,
+    PLANET_RADIUS_KM,
+    effective_is_continental_from_codes,
+    line_spacing_rad,
+)
+from app.hydroclimate import eustasy  # noqa: E402
 from app.plates import DEFAULT_LAND_FRACTION  # noqa: E402
 from app.world import generate_world, step_world  # noqa: E402
 from earth_boundary_shares import wq  # noqa: E402
@@ -213,7 +220,7 @@ def boundary_measures(world, plates, omegas):
     }
 
 
-def sample(world):
+def sample(world, layout):
     solved = torque.solve_plates_quasistatic(world)
     plates, areas, tensors = motion_geometry(world)
     ids = [p.plate_id for p in plates]
@@ -232,6 +239,7 @@ def sample(world):
         "estimated_rms_quantiles_cm_per_yr": np.quantile(speeds * scale, [0.1, 0.5, 0.9]).tolist(),
         "raw_boundaries": boundary_measures(world, plates, solved),
         "estimated_boundaries": boundary_measures(world, plates, estimate),
+        "surface_water": generated_surface(world, layout),
         "plates": [
             {"id": i, "cells": p.node_count(), "area_million_km2": a / 1e12,
              "estimated_nnr_rms_cm_per_yr": v, "estimated_nnr_omega_rad_per_yr": estimate[i].tolist()}
@@ -240,11 +248,62 @@ def sample(world):
     }
 
 
+def generated_surface(world, layout):
+    """Summarize the generated land, ocean, synthetic terrain, and water bootstrap."""
+    plates = [plate for plate in world.plates if plate.node_count()]
+    points = np.concatenate([plate.all_points_and_elevation()[0] for plate in plates])
+    elevation = np.concatenate([plate.collect("elevation") for plate in plates])
+    areas = np.concatenate([plate.node_areas_m2() for plate in plates])
+    continental = np.concatenate([
+        effective_is_continental_from_codes(plate.collect("crust_type_code"), plate.crust_type == "continental")
+        for plate in plates
+    ])
+    craton = np.concatenate([plate.collect("craton_crust_m") > 0.0 for plate in plates])
+    belt = layout.belt[layout.nearest(points)]
+    land = elevation > world.sea_level_m
+    lake_depth = np.concatenate([plate.collect("lake_depth") for plate in plates])
+    glacier_depth = np.concatenate([plate.collect("glacier_depth") for plate in plates])
+    channel_depth = np.concatenate([plate.collect("channel_depth") for plate in plates])
+    river_water = np.concatenate([plate.collect("river_water_m") for plate in plates])
+    lake_area = float(areas[lake_depth > 0.0].sum())
+    trapped_surface_water = float(np.dot(areas, lake_depth + glacier_depth + river_water))
+    budget = float(world.ocean_water_volume_m3)
+    reconstructed_budget = eustasy.water_volume_for_sea_level(world, world.sea_level_m) + eustasy.trapped_water_volume_m3(world)
+    return {
+        "surface_area_m2": float(areas.sum()),
+        "continental_area_fraction": float(areas[continental].sum() / areas.sum()),
+        "land_area_fraction": float(areas[land].sum() / areas.sum()),
+        "land_on_oceanic_area_m2": float(areas[land & ~continental].sum()),
+        "craton_area_fraction": float(areas[craton].sum() / areas.sum()),
+        "weak_belt_fraction_of_continental": float(areas[belt & continental].sum() / max(areas[continental].sum(), 1.0)),
+        "land_elevation_m_q10_q50_q90": np.quantile(elevation[land] - world.sea_level_m, [0.1, 0.5, 0.9]).tolist(),
+        "ocean_depth_m_q10_q50_q90": np.quantile(world.sea_level_m - elevation[~land], [0.1, 0.5, 0.9]).tolist(),
+        "sea_level_m": float(world.sea_level_m),
+        "ocean_water_budget_m3": budget,
+        "eustasy_budget_reconstruction_delta_m3": float(reconstructed_budget - budget),
+        "initial_river_nodes": int(np.count_nonzero(channel_depth > 0.0)),
+        "initial_lake_area_m2": lake_area,
+        "initial_lake_water_m3": float(np.dot(areas, lake_depth)),
+        "initial_glacier_area_m2": float(areas[glacier_depth > 0.0].sum()),
+        "initial_glacier_water_equivalent_m3": float(np.dot(areas, glacier_depth)),
+        "initial_river_water_m3": float(np.dot(areas, river_water)),
+        "initial_trapped_surface_water_m3": trapped_surface_water,
+        "land_water_ledger_residual_m3": (
+            float(world.hydrology_cache.land_water_ledger.residual_m3)
+            if world.hydrology_cache and world.hydrology_cache.land_water_ledger else None
+        ),
+        "glacier_water_ledger_residual_m3": (
+            float(world.hydrology_cache.glacier_water_ledger.residual_m3)
+            if world.hydrology_cache and world.hydrology_cache.glacier_water_ledger else None
+        ),
+    }
+
+
 def run_seed(args, seed):
     start = perf_counter()
     with layout_trial(args.variant, seed, args.craton_share) as layouts:
         world = generate_world(seed, node_density=args.density, continental_fraction=args.continental_fraction,
-                               land_fraction=DEFAULT_LAND_FRACTION)
+                               land_fraction=DEFAULT_LAND_FRACTION, cratons_first=True, synthetic_relief=True)
     elapsed = perf_counter() - start
     if args.plates_only:
         world.simulate_climate_biomes = False
@@ -252,13 +311,19 @@ def run_seed(args, seed):
     if args.maps:
         render(world, args.maps / f"{seed}-{args.variant}.png", 1000, None, f"Seed {seed} | {args.variant}",
                belt_at=lambda xyz: layout.belt[layout.nearest(xyz)])
-    result = {"seed": seed, "generation_s": elapsed, "geography": geography_measures(layout), "samples": [sample(world)]}
+    result = {
+        "seed": seed,
+        "generation_s": elapsed,
+        "geography": geography_measures(layout),
+        "synthetic_relief": True,
+        "samples": [sample(world, layout)],
+    }
     yield result
     for years in args.step_years:
         start = perf_counter()
         step_world(world, years)
         elapsed = perf_counter() - start
-        result["samples"].append({"step_s": elapsed, **sample(world)})
+        result["samples"].append({"step_s": elapsed, **sample(world, layout)})
         yield result
 
 
@@ -276,7 +341,7 @@ def main():
     args = parser.parse_args()
     report = {"variant": args.variant, "density": args.density, "continental_fraction": args.continental_fraction,
               "craton_share": args.craton_share, "initial_land_fraction": DEFAULT_LAND_FRACTION,
-              "plates_only": args.plates_only, "worlds": []}
+              "synthetic_relief": True, "plates_only": args.plates_only, "worlds": []}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     for seed in args.seeds:
         report["worlds"].append(None)

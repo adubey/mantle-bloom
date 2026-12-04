@@ -1,0 +1,1336 @@
+{
+ "variant": "margins",
+ "density": 4.0,
+ "continental_fraction": null,
+ "craton_share": null,
+ "initial_land_fraction": 0.29,
+ "synthetic_relief": true,
+ "plates_only": false,
+ "worlds": [
+  {
+   "seed": 11,
+   "generation_s": 10.240300457924604,
+   "geography": {
+    "continent_area_sorted_million_km2": [
+     80.67940633088314,
+     62.12841943543245,
+     60.201134082995075,
+     52.03252710395959
+    ],
+    "craton_area_sorted_million_km2": [
+     17.608141125578246,
+     15.578690401509773,
+     14.361630233651514,
+     10.575117672427949,
+     6.919852456891384,
+     6.129607639346107,
+     5.269854888334858,
+     4.942283113425791,
+     4.690429204872722,
+     2.935441318097909,
+     2.7874603407920127,
+     2.7010722593927214,
+     1.913179618692647,
+     1.896684538968164,
+     1.529453475014792,
+     0.856215366413853,
+     0.7019454102291472,
+     0.6225690182292329
+    ],
+    "craton_share_of_continental_area": 0.40001189336133874,
+    "belt_share_of_continental_area": 0.08872582169490191,
+    "top_three_craton_share": 0.4660717026196449
+   },
+   "synthetic_relief": true,
+   "samples": [
+    {
+     "age_myr": 0.0,
+     "steps": 0,
+     "raw_global_rms_cm_per_yr": 0.7179168822502557,
+     "nnr_global_rms_cm_per_yr": 0.7179160658440293,
+     "estimate_scale": 6.114920962019184,
+     "estimated_rms_quantiles_cm_per_yr": [
+      1.9040215786027312,
+      3.7826566439012472,
+      6.006773155877104
+     ],
+     "raw_boundaries": {
+      "median_relative_boundary_cm_per_yr": 0.6278046599815079,
+      "length_weighted_median_relative_boundary_cm_per_yr": 0.615120272113117,
+      "length_share_abs_normal_under_1_cm_per_yr": 0.9696523136171772,
+      "length_share_sliding_exceeds_normal": 0.4824001727123566,
+      "median_pulled_share": 0.0,
+      "plates_under_5pct_pulled": 15,
+      "pulled_share_by_plate": {
+       "0": 0.0,
+       "1": 0.0,
+       "2": 0.0,
+       "3": 0.001517604208822339,
+       "4": 0.0,
+       "5": 0.0003787878787878788,
+       "6": 0.0,
+       "7": 0.005380095482923246,
+       "8": 0.01282642089093702,
+       "9": 0.0,
+       "10": 0.0,
+       "11": 0.0,
+       "12": 0.0,
+       "13": 0.0,
+       "14": 0.0
+      },
+      "length_share_with_positive_pull": 0.00047396359959555104,
+      "positive_pull_share_by_plate": {
+       "0": 0.0,
+       "1": 0.0,
+       "2": 0.0,
+       "3": 0.001517604208822339,
+       "4": 0.0,
+       "5": 0.0003787878787878788,
+       "6": 0.0,
+       "7": 0.0012853470437017994,
+       "8": 0.002304147465437788,
+       "9": 0.0,
+       "10": 0.0,
+       "11": 0.0,
+       "12": 0.0,
+       "13": 0.0,
+       "14": 0.0
+      }
+     },
+     "estimated_boundaries": {
+      "median_relative_boundary_cm_per_yr": 3.83897587537425,
+      "length_weighted_median_relative_boundary_cm_per_yr": 3.761411846107444,
+      "length_share_abs_normal_under_1_cm_per_yr": 0.23564905771680286,
+      "length_share_sliding_exceeds_normal": 0.4824001727123566,
+      "median_pulled_share": 0.34083020985536705,
+      "plates_under_5pct_pulled": 1,
+      "pulled_share_by_plate": {
+       "0": 0.29591919897543373,
+       "1": 0.6965813819676033,
+       "2": 0.6188922100826864,
+       "3": 0.6965712364437576,
+       "4": 0.3869643343098177,
+       "5": 0.3142607897153351,
+       "6": 0.34083020985536705,
+       "7": 0.16885337955389368,
+       "8": 0.23855478750640038,
+       "9": 0.6357723577235773,
+       "10": 0.10083333333333333,
+       "11": 0.22916666666666666,
+       "12": 0.3675213675213675,
+       "13": 0.0029239766081871343,
+       "14": 0.5131578947368421
+      },
+      "length_share_with_positive_pull": 0.2955659394391699,
+      "positive_pull_share_by_plate": {
+       "0": 0.17847246478053325,
+       "1": 0.38141548198959474,
+       "2": 0.6188922100826864,
+       "3": 0.6965712364437576,
+       "4": 0.12094747566221416,
+       "5": 0.3142607897153351,
+       "6": 0.23514192539349774,
+       "7": 0.1236896600971151,
+       "8": 0.18491295442908343,
+       "9": 0.6357723577235773,
+       "10": 0.10083333333333333,
+       "11": 0.22916666666666666,
+       "12": 0.3675213675213675,
+       "13": 0.0029239766081871343,
+       "14": 0.5131578947368421
+      }
+     },
+     "surface_water": {
+      "surface_area_m2": 510053873426727.75,
+      "continental_area_fraction": 0.5004749541395715,
+      "land_area_fraction": 0.2962530128076685,
+      "land_on_oceanic_area_m2": 0.0,
+      "craton_area_fraction": 0.20013121711907864,
+      "weak_belt_fraction_of_continental": 0.0884275598625592,
+      "land_elevation_m_q10_q50_q90": [
+       73.89758048334953,
+       335.91981786680117,
+       839.5119865651291
+      ],
+      "ocean_depth_m_q10_q50_q90": [
+       597.4157520738129,
+       4376.0231758520495,
+       4710.1140600749995
+      ],
+      "sea_level_m": 0.0,
+      "ocean_water_budget_m3": 1.2494627107966006e+18,
+      "eustasy_budget_reconstruction_delta_m3": -2928239382927360.0,
+      "initial_river_nodes": 2820,
+      "initial_lake_area_m2": 0.0,
+      "initial_lake_water_m3": 0.0,
+      "initial_glacier_area_m2": 0.0,
+      "initial_glacier_water_equivalent_m3": 0.0,
+      "initial_river_water_m3": 0.0,
+      "initial_trapped_surface_water_m3": 0.0,
+      "land_water_ledger_residual_m3": null,
+      "glacier_water_ledger_residual_m3": null
+     },
+     "plates": [
+      {
+       "id": 0,
+       "cells": 15279,
+       "area_million_km2": 59.46123829829164,
+       "estimated_nnr_rms_cm_per_yr": 3.628878018807989,
+       "estimated_nnr_omega_rad_per_yr": [
+        -4.13783236814381e-10,
+        1.338551308607658e-09,
+        5.88989245914235e-09
+       ]
+      },
+      {
+       "id": 1,
+       "cells": 21662,
+       "area_million_km2": 84.76058564473347,
+       "estimated_nnr_rms_cm_per_yr": 1.9736129711654757,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.3986039903810665e-09,
+        1.6762670370425515e-09,
+        2.6779949344628636e-09
+       ]
+      },
+      {
+       "id": 2,
+       "cells": 8236,
+       "area_million_km2": 33.73913257228973,
+       "estimated_nnr_rms_cm_per_yr": 5.363638585588996,
+       "estimated_nnr_omega_rad_per_yr": [
+        -6.525300003476982e-11,
+        -4.478129696013994e-09,
+        8.120480537732514e-09
+       ]
+      },
+      {
+       "id": 3,
+       "cells": 10076,
+       "area_million_km2": 40.860087087577696,
+       "estimated_nnr_rms_cm_per_yr": 1.8866759947584886,
+       "estimated_nnr_omega_rad_per_yr": [
+        3.065847185230033e-09,
+        1.2020629169652094e-09,
+        -3.0239997988474907e-09
+       ]
+      },
+      {
+       "id": 4,
+       "cells": 35915,
+       "area_million_km2": 137.70345747311518,
+       "estimated_nnr_rms_cm_per_yr": 4.318083030461131,
+       "estimated_nnr_omega_rad_per_yr": [
+        -3.053138391395851e-09,
+        5.057323800697988e-09,
+        -4.549776854479141e-09
+       ]
+      },
+      {
+       "id": 5,
+       "cells": 7510,
+       "area_million_km2": 30.851030904980153,
+       "estimated_nnr_rms_cm_per_yr": 6.300827756530754,
+       "estimated_nnr_omega_rad_per_yr": [
+        5.29981299148904e-09,
+        -7.584413919893765e-09,
+        4.526008265242887e-09
+       ]
+      },
+      {
+       "id": 6,
+       "cells": 16031,
+       "area_million_km2": 61.135647202256784,
+       "estimated_nnr_rms_cm_per_yr": 5.435289382678914,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.5445113742504694e-09,
+        7.652333633205734e-10,
+        -9.359309628149104e-09
+       ]
+      },
+      {
+       "id": 7,
+       "cells": 6247,
+       "area_million_km2": 23.897225671494155,
+       "estimated_nnr_rms_cm_per_yr": 1.9300399543690954,
+       "estimated_nnr_omega_rad_per_yr": [
+        -9.178326848014299e-10,
+        -1.1299322099595512e-09,
+        -3.5977975492107508e-09
+       ]
+      },
+      {
+       "id": 8,
+       "cells": 8370,
+       "area_million_km2": 33.07818509863726,
+       "estimated_nnr_rms_cm_per_yr": 7.479338899797903,
+       "estimated_nnr_omega_rad_per_yr": [
+        4.217954862942973e-09,
+        -5.962832309694888e-09,
+        9.987586764756473e-09
+       ]
+      },
+      {
+       "id": 9,
+       "cells": 194,
+       "area_million_km2": 0.8839246498662063,
+       "estimated_nnr_rms_cm_per_yr": 3.6648669092695756,
+       "estimated_nnr_omega_rad_per_yr": [
+        -3.0283888731125668e-09,
+        4.050238157971055e-09,
+        -2.78224012741492e-09
+       ]
+      },
+      {
+       "id": 10,
+       "cells": 186,
+       "area_million_km2": 0.8477672170272141,
+       "estimated_nnr_rms_cm_per_yr": 3.912813895408493,
+       "estimated_nnr_omega_rad_per_yr": [
+        -2.0875822671520067e-09,
+        5.820944000610374e-09,
+        -2.771349958155843e-09
+       ]
+      },
+      {
+       "id": 11,
+       "cells": 176,
+       "area_million_km2": 0.8029868068230485,
+       "estimated_nnr_rms_cm_per_yr": 2.868550787156784,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.4807065085233326e-09,
+        -5.444059645704114e-10,
+        -8.127788815769266e-09
+       ]
+      },
+      {
+       "id": 12,
+       "cells": 161,
+       "area_million_km2": 0.7333270278935894,
+       "estimated_nnr_rms_cm_per_yr": 1.6569969586141018,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.3050902882020571e-09,
+        1.220128545937532e-09,
+        2.9510536509768325e-09
+       ]
+      },
+      {
+       "id": 13,
+       "cells": 147,
+       "area_million_km2": 0.6650309760547588,
+       "estimated_nnr_rms_cm_per_yr": 3.7826566439012472,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.7147078377588686e-09,
+        -3.477116211528027e-10,
+        -8.114644839761552e-09
+       ]
+      },
+      {
+       "id": 14,
+       "cells": 139,
+       "area_million_km2": 0.6342467956868741,
+       "estimated_nnr_rms_cm_per_yr": 5.565691254896629,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.8461505009453329e-09,
+        1.179244173670075e-09,
+        -9.002663962060423e-09
+       ]
+      }
+     ]
+    },
+    {
+     "step_s": 11.58432525000535,
+     "age_myr": 0.5,
+     "steps": 1,
+     "raw_global_rms_cm_per_yr": 0.7484210573435194,
+     "nnr_global_rms_cm_per_yr": 0.7482676832446232,
+     "estimate_scale": 5.8668844028706015,
+     "estimated_rms_quantiles_cm_per_yr": [
+      1.8356750726583584,
+      3.766287082099074,
+      6.112648463030833
+     ],
+     "raw_boundaries": {
+      "median_relative_boundary_cm_per_yr": 0.620897283867426,
+      "length_weighted_median_relative_boundary_cm_per_yr": 0.6143760060661511,
+      "length_share_abs_normal_under_1_cm_per_yr": 0.9509476585938355,
+      "length_share_sliding_exceeds_normal": 0.4938102599272013,
+      "median_pulled_share": 0.0,
+      "plates_under_5pct_pulled": 15,
+      "pulled_share_by_plate": {
+       "0": 0.0003536067892503536,
+       "1": 0.0,
+       "2": 0.0,
+       "3": 0.024947857931051205,
+       "4": 0.0,
+       "5": 0.01689609963946247,
+       "6": 0.0,
+       "7": 0.012210527158980767,
+       "8": 0.017798976268031643,
+       "9": 0.0,
+       "10": 0.0,
+       "11": 0.0,
+       "12": 0.0,
+       "13": 0.0,
+       "14": 0.0
+      },
+      "length_share_with_positive_pull": 0.004524460352796186,
+      "positive_pull_share_by_plate": {
+       "0": 0.0003536067892503536,
+       "1": 0.0,
+       "2": 0.0,
+       "3": 0.024947857931051205,
+       "4": 0.0,
+       "5": 0.01689609963946247,
+       "6": 0.0,
+       "7": 0.006373008434864104,
+       "8": 0.002791996277338297,
+       "9": 0.0,
+       "10": 0.0,
+       "11": 0.0,
+       "12": 0.0,
+       "13": 0.0,
+       "14": 0.0
+      }
+     },
+     "estimated_boundaries": {
+      "median_relative_boundary_cm_per_yr": 3.6427325905065224,
+      "length_weighted_median_relative_boundary_cm_per_yr": 3.6044730074874356,
+      "length_share_abs_normal_under_1_cm_per_yr": 0.23788465685017413,
+      "length_share_sliding_exceeds_normal": 0.4938102599272013,
+      "median_pulled_share": 0.33378939502650845,
+      "plates_under_5pct_pulled": 1,
+      "pulled_share_by_plate": {
+       "0": 0.3212458745874587,
+       "1": 0.6904426340257962,
+       "2": 0.6639303083747528,
+       "3": 0.6770518308333434,
+       "4": 0.3942589471795079,
+       "5": 0.32426817692304416,
+       "6": 0.33378939502650845,
+       "7": 0.1543584815814197,
+       "8": 0.27269511162019305,
+       "9": 0.6757839721254356,
+       "10": 0.09960317460317458,
+       "11": 0.2577519379844961,
+       "12": 0.45,
+       "13": 0.008333333333333333,
+       "14": 0.4547321428571429
+      },
+      "length_share_with_positive_pull": 0.3011227704912113,
+      "positive_pull_share_by_plate": {
+       "0": 0.17352762061920474,
+       "1": 0.385185382721317,
+       "2": 0.6639303083747528,
+       "3": 0.6770518308333434,
+       "4": 0.11447074472775408,
+       "5": 0.32426817692304416,
+       "6": 0.23363386327303853,
+       "7": 0.11624143682777704,
+       "8": 0.22406784312321776,
+       "9": 0.6757839721254356,
+       "10": 0.09960317460317458,
+       "11": 0.2577519379844961,
+       "12": 0.45,
+       "13": 0.008333333333333333,
+       "14": 0.4547321428571429
+      }
+     },
+     "surface_water": {
+      "surface_area_m2": 509663224435367.3,
+      "continental_area_fraction": 0.5011760342270655,
+      "land_area_fraction": 0.2954605692154194,
+      "land_on_oceanic_area_m2": 0.0,
+      "craton_area_fraction": 0.20028461460659389,
+      "weak_belt_fraction_of_continental": 0.08872359858712232,
+      "land_elevation_m_q10_q50_q90": [
+       79.96333811661194,
+       346.6804301041259,
+       855.5866633047648
+      ],
+      "ocean_depth_m_q10_q50_q90": [
+       578.9844583846453,
+       4397.535541087551,
+       4733.525530638563
+      ],
+      "sea_level_m": -7.136663291904594,
+      "ocean_water_budget_m3": 1.2494627107966006e+18,
+      "eustasy_budget_reconstruction_delta_m3": -2107549696.0,
+      "initial_river_nodes": 12529,
+      "initial_lake_area_m2": 3659126390976.1094,
+      "initial_lake_water_m3": 241052482163357.3,
+      "initial_glacier_area_m2": 1450675840917.1467,
+      "initial_glacier_water_equivalent_m3": 1239071482050234.0,
+      "initial_river_water_m3": 256387579857.59656,
+      "initial_trapped_surface_water_m3": 1480380351793449.0,
+      "land_water_ledger_residual_m3": 1856.0,
+      "glacier_water_ledger_residual_m3": 0.0
+     },
+     "plates": [
+      {
+       "id": 0,
+       "cells": 15294,
+       "area_million_km2": 59.52205689240141,
+       "estimated_nnr_rms_cm_per_yr": 3.440368645092573,
+       "estimated_nnr_omega_rad_per_yr": [
+        -4.634044176301932e-10,
+        1.4580909150014177e-09,
+        5.5263374808088285e-09
+       ]
+      },
+      {
+       "id": 1,
+       "cells": 21665,
+       "area_million_km2": 84.76711817811928,
+       "estimated_nnr_rms_cm_per_yr": 1.8810268997910928,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.3518233080625152e-09,
+        1.7366828806311742e-09,
+        2.4737972706727414e-09
+       ]
+      },
+      {
+       "id": 2,
+       "cells": 8181,
+       "area_million_km2": 33.523012041446506,
+       "estimated_nnr_rms_cm_per_yr": 5.186674098206637,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.2149997118713238e-10,
+        -4.22734259181373e-09,
+        7.957238177659423e-09
+       ]
+      },
+      {
+       "id": 3,
+       "cells": 10082,
+       "area_million_km2": 40.88142512906981,
+       "estimated_nnr_rms_cm_per_yr": 1.8054405212365354,
+       "estimated_nnr_omega_rad_per_yr": [
+        2.8958953359799728e-09,
+        1.3997130554768597e-09,
+        -3.1232071306892195e-09
+       ]
+      },
+      {
+       "id": 4,
+       "cells": 35919,
+       "area_million_km2": 137.71320828984506,
+       "estimated_nnr_rms_cm_per_yr": 4.242721748802471,
+       "estimated_nnr_omega_rad_per_yr": [
+        -2.9387597031493514e-09,
+        5.013710232382784e-09,
+        -4.4625142781469915e-09
+       ]
+      },
+      {
+       "id": 5,
+       "cells": 7489,
+       "area_million_km2": 30.769612830827796,
+       "estimated_nnr_rms_cm_per_yr": 6.550856630365008,
+       "estimated_nnr_omega_rad_per_yr": [
+        5.3112575365099115e-09,
+        -8.114842468462844e-09,
+        4.389972611193652e-09
+       ]
+      },
+      {
+       "id": 6,
+       "cells": 16029,
+       "area_million_km2": 61.11807634888002,
+       "estimated_nnr_rms_cm_per_yr": 5.31981160106894,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.5483183409980688e-09,
+        1.0539905880606876e-09,
+        -9.213420911187399e-09
+       ]
+      },
+      {
+       "id": 7,
+       "cells": 6271,
+       "area_million_km2": 23.99082357407061,
+       "estimated_nnr_rms_cm_per_yr": 1.9680778648738877,
+       "estimated_nnr_omega_rad_per_yr": [
+        -8.374065053311262e-10,
+        -7.257502915049301e-10,
+        -3.795943702587574e-09
+       ]
+      },
+      {
+       "id": 8,
+       "cells": 8327,
+       "area_million_km2": 32.9018564940843,
+       "estimated_nnr_rms_cm_per_yr": 7.989374487906796,
+       "estimated_nnr_omega_rad_per_yr": [
+        3.724367302292843e-09,
+        -6.852480200040607e-09,
+        1.0452852561594377e-08
+       ]
+      },
+      {
+       "id": 9,
+       "cells": 192,
+       "area_million_km2": 0.8748078432466262,
+       "estimated_nnr_rms_cm_per_yr": 3.626673933129004,
+       "estimated_nnr_omega_rad_per_yr": [
+        -2.9108822671753368e-09,
+        4.0473311220985745e-09,
+        -2.805534022426426e-09
+       ]
+      },
+      {
+       "id": 10,
+       "cells": 187,
+       "area_million_km2": 0.8522409710746338,
+       "estimated_nnr_rms_cm_per_yr": 3.8598064952405555,
+       "estimated_nnr_omega_rad_per_yr": [
+        -2.0326183189425256e-09,
+        5.757493509899502e-09,
+        -2.746183270550416e-09
+       ]
+      },
+      {
+       "id": 11,
+       "cells": 167,
+       "area_million_km2": 0.7619840192006978,
+       "estimated_nnr_rms_cm_per_yr": 2.887635336065955,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.305024690405428e-09,
+        -1.3958705189517658e-10,
+        -8.230875163417356e-09
+       ]
+      },
+      {
+       "id": 12,
+       "cells": 153,
+       "area_million_km2": 0.6968762548128331,
+       "estimated_nnr_rms_cm_per_yr": 1.5717947853854066,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.2634540476686325e-09,
+        1.3225430807984282e-09,
+        2.7306418833387757e-09
+       ]
+      },
+      {
+       "id": 13,
+       "cells": 142,
+       "area_million_km2": 0.642174834819625,
+       "estimated_nnr_rms_cm_per_yr": 3.766287082099074,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.5785773649148758e-09,
+        7.961395458273081e-11,
+        -8.187989587933146e-09
+       ]
+      },
+      {
+       "id": 14,
+       "cells": 142,
+       "area_million_km2": 0.6479507334681018,
+       "estimated_nnr_rms_cm_per_yr": 5.455336212029572,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.8256722173234852e-09,
+        1.4502870440044471e-09,
+        -8.865076987892437e-09
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "seed": 2024,
+   "generation_s": 7.894683915888891,
+   "geography": {
+    "continent_area_sorted_million_km2": [
+     62.51634081145738,
+     53.910782645381154,
+     47.13904323760063,
+     38.20829794703421,
+     26.803088682412348,
+     26.466950960482976
+    ],
+    "craton_area_sorted_million_km2": [
+     16.884781668727314,
+     12.722916719638627,
+     9.019325535980677,
+     8.872980349476263,
+     8.273254295397098,
+     7.162139250742257,
+     6.716394130151659,
+     4.750598228345204,
+     4.2418814569877705,
+     4.192611677472647,
+     3.1162169110311586,
+     2.0964445467303747,
+     1.5913035394993187,
+     1.561474648021935,
+     1.4064074097626333,
+     1.2583894232258588,
+     1.1009255957488921,
+     1.0974899071095567,
+     0.9863486513060964,
+     0.9112104041286294,
+     0.910976189729267,
+     0.7403347264329262,
+     0.7100170682759088
+    ],
+    "craton_share_of_continental_area": 0.3933604553268973,
+    "belt_share_of_continental_area": 0.09252309871970309,
+    "top_three_craton_share": 0.38502114465986714
+   },
+   "synthetic_relief": true,
+   "samples": [
+    {
+     "age_myr": 0.0,
+     "steps": 0,
+     "raw_global_rms_cm_per_yr": 1.333042933021694,
+     "nnr_global_rms_cm_per_yr": 1.3330429057038895,
+     "estimate_scale": 3.293217330977009,
+     "estimated_rms_quantiles_cm_per_yr": [
+      2.057587660216086,
+      3.6196167697400883,
+      8.633532833740299
+     ],
+     "raw_boundaries": {
+      "median_relative_boundary_cm_per_yr": 0.9310009578017817,
+      "length_weighted_median_relative_boundary_cm_per_yr": 0.9339470977837994,
+      "length_share_abs_normal_under_1_cm_per_yr": 0.7122758156628362,
+      "length_share_sliding_exceeds_normal": 0.4390358654451502,
+      "median_pulled_share": 0.020266806119519302,
+      "plates_under_5pct_pulled": 9,
+      "pulled_share_by_plate": {
+       "0": 0.0,
+       "1": 0.18526097787046691,
+       "2": 0.008600342243464922,
+       "3": 0.004833620195065978,
+       "4": 0.3270822133567231,
+       "5": 0.31617939963010383,
+       "6": 0.4591987487820821,
+       "7": 0.10516609826954655,
+       "8": 0.11884490153720922,
+       "9": 0.020266806119519302,
+       "10": 0.010882685778951339,
+       "11": 0.3067829457364341,
+       "12": 0.0,
+       "13": 0.0,
+       "14": 0.0,
+       "15": 0.28608058608058606,
+       "16": 0.0
+      },
+      "length_share_with_positive_pull": 0.10664083140397682,
+      "positive_pull_share_by_plate": {
+       "0": 0.0,
+       "1": 0.18526097787046691,
+       "2": 0.008600342243464922,
+       "3": 0.0,
+       "4": 0.2761138462118854,
+       "5": 0.31617939963010383,
+       "6": 0.3129168670835337,
+       "7": 0.036109005936592144,
+       "8": 0.015031397174254318,
+       "9": 0.020266806119519302,
+       "10": 0.010882685778951339,
+       "11": 0.3067829457364341,
+       "12": 0.0,
+       "13": 0.0,
+       "14": 0.0,
+       "15": 0.28608058608058606,
+       "16": 0.0
+      }
+     },
+     "estimated_boundaries": {
+      "median_relative_boundary_cm_per_yr": 3.0659884893890226,
+      "length_weighted_median_relative_boundary_cm_per_yr": 3.0756907686372874,
+      "length_share_abs_normal_under_1_cm_per_yr": 0.27834412547818516,
+      "length_share_sliding_exceeds_normal": 0.4390358654451502,
+      "median_pulled_share": 0.3141843355347005,
+      "plates_under_5pct_pulled": 1,
+      "pulled_share_by_plate": {
+       "0": 0.09910903250188964,
+       "1": 0.3141843355347005,
+       "2": 0.10734938337168821,
+       "3": 0.22109715919956885,
+       "4": 0.5030971086526642,
+       "5": 0.4979486345683528,
+       "6": 0.7288414517581184,
+       "7": 0.17693255020841228,
+       "8": 0.30562916428301046,
+       "9": 0.1208619259006856,
+       "10": 0.06891347472260335,
+       "11": 0.5996124031007751,
+       "12": 0.444047619047619,
+       "13": 0.33641114982578396,
+       "14": 0.325,
+       "15": 0.42496947496947496,
+       "16": 0.0
+      },
+      "length_share_with_positive_pull": 0.19750517522900282,
+      "positive_pull_share_by_plate": {
+       "0": 0.014517195767195767,
+       "1": 0.3141843355347005,
+       "2": 0.10734938337168821,
+       "3": 0.0672675550687599,
+       "4": 0.4039797288163301,
+       "5": 0.4979486345683528,
+       "6": 0.4080445788779122,
+       "7": 0.04988000505241884,
+       "8": 0.07176229854801283,
+       "9": 0.1208619259006856,
+       "10": 0.06683878592592285,
+       "11": 0.5996124031007751,
+       "12": 0.444047619047619,
+       "13": 0.33641114982578396,
+       "14": 0.325,
+       "15": 0.42496947496947496,
+       "16": 0.0
+      }
+     },
+     "surface_water": {
+      "surface_area_m2": 510042822921517.3,
+      "continental_area_fraction": 0.5002061764301342,
+      "land_area_fraction": 0.2887387285458351,
+      "land_on_oceanic_area_m2": 0.0,
+      "craton_area_fraction": 0.19649999872873902,
+      "weak_belt_fraction_of_continental": 0.09260389168065614,
+      "land_elevation_m_q10_q50_q90": [
+       106.70493943445932,
+       365.25246916375454,
+       1211.1322399995026
+      ],
+      "ocean_depth_m_q10_q50_q90": [
+       922.6516825465787,
+       4406.787501458849,
+       4726.610108106802
+      ],
+      "sea_level_m": 0.0,
+      "ocean_water_budget_m3": 1.2799829326670868e+18,
+      "eustasy_budget_reconstruction_delta_m3": 279364086739200.0,
+      "initial_river_nodes": 3195,
+      "initial_lake_area_m2": 0.0,
+      "initial_lake_water_m3": 0.0,
+      "initial_glacier_area_m2": 1082453603306.1876,
+      "initial_glacier_water_equivalent_m3": 336344757395677.1,
+      "initial_river_water_m3": 0.0,
+      "initial_trapped_surface_water_m3": 336344757395677.1,
+      "land_water_ledger_residual_m3": null,
+      "glacier_water_ledger_residual_m3": null
+     },
+     "plates": [
+      {
+       "id": 0,
+       "cells": 15299,
+       "area_million_km2": 60.07375922138064,
+       "estimated_nnr_rms_cm_per_yr": 3.791656292525541,
+       "estimated_nnr_omega_rad_per_yr": [
+        2.9068716681048375e-09,
+        -2.871066491991276e-09,
+        -4.931838807170433e-09
+       ]
+      },
+      {
+       "id": 1,
+       "cells": 5592,
+       "area_million_km2": 23.29513285118419,
+       "estimated_nnr_rms_cm_per_yr": 7.88196125984364,
+       "estimated_nnr_omega_rad_per_yr": [
+        -6.076584237773401e-09,
+        4.1615702607499365e-09,
+        1.0494125650701288e-08
+       ]
+      },
+      {
+       "id": 2,
+       "cells": 4885,
+       "area_million_km2": 20.89947059877453,
+       "estimated_nnr_rms_cm_per_yr": 2.999526922919507,
+       "estimated_nnr_omega_rad_per_yr": [
+        5.272041543113547e-10,
+        -3.6731411880383277e-09,
+        -3.534375070886166e-09
+       ]
+      },
+      {
+       "id": 3,
+       "cells": 5801,
+       "area_million_km2": 24.095241236416566,
+       "estimated_nnr_rms_cm_per_yr": 3.184754241256661,
+       "estimated_nnr_omega_rad_per_yr": [
+        -3.951689943248747e-09,
+        1.9878498860238843e-09,
+        -2.9531015971646777e-09
+       ]
+      },
+      {
+       "id": 4,
+       "cells": 18742,
+       "area_million_km2": 73.22604434195732,
+       "estimated_nnr_rms_cm_per_yr": 6.971353955698589,
+       "estimated_nnr_omega_rad_per_yr": [
+        -4.820642535993441e-10,
+        4.605511528180409e-09,
+        1.1546925663264896e-08
+       ]
+      },
+      {
+       "id": 5,
+       "cells": 3375,
+       "area_million_km2": 14.479667824642942,
+       "estimated_nnr_rms_cm_per_yr": 5.380427599566917,
+       "estimated_nnr_omega_rad_per_yr": [
+        -5.223914088768791e-09,
+        6.788831452240438e-09,
+        2.150266132719972e-09
+       ]
+      },
+      {
+       "id": 6,
+       "cells": 18288,
+       "area_million_km2": 71.88193398353003,
+       "estimated_nnr_rms_cm_per_yr": 1.0566023440071919,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.0996535556271394e-09,
+        6.151912884089654e-10,
+        1.2289998663078384e-09
+       ]
+      },
+      {
+       "id": 7,
+       "cells": 12808,
+       "area_million_km2": 50.68457148361694,
+       "estimated_nnr_rms_cm_per_yr": 3.6196167697400883,
+       "estimated_nnr_omega_rad_per_yr": [
+        4.982490524219258e-09,
+        -3.513689953542828e-09,
+        -2.288242882107602e-09
+       ]
+      },
+      {
+       "id": 8,
+       "cells": 26683,
+       "area_million_km2": 101.89820075257603,
+       "estimated_nnr_rms_cm_per_yr": 3.5833414108040604,
+       "estimated_nnr_omega_rad_per_yr": [
+        -7.598621690752096e-10,
+        -2.967623984024785e-09,
+        -5.3577510822622044e-09
+       ]
+      },
+      {
+       "id": 9,
+       "cells": 11184,
+       "area_million_km2": 44.58369861077829,
+       "estimated_nnr_rms_cm_per_yr": 3.35843108397784,
+       "estimated_nnr_omega_rad_per_yr": [
+        -3.929172166829841e-09,
+        3.2686458684196455e-10,
+        -4.959588616048989e-09
+       ]
+      },
+      {
+       "id": 10,
+       "cells": 4797,
+       "area_million_km2": 20.29197193175393,
+       "estimated_nnr_rms_cm_per_yr": 4.253491181416326,
+       "estimated_nnr_omega_rad_per_yr": [
+        6.48330093760887e-09,
+        -1.7924054776910415e-09,
+        -3.4298015293027197e-09
+       ]
+      },
+      {
+       "id": 11,
+       "cells": 195,
+       "area_million_km2": 0.8892182439457759,
+       "estimated_nnr_rms_cm_per_yr": 2.270996928106984,
+       "estimated_nnr_omega_rad_per_yr": [
+        2.38643562539652e-10,
+        1.5550726767407765e-09,
+        3.3652602776199206e-09
+       ]
+      },
+      {
+       "id": 12,
+       "cells": 184,
+       "area_million_km2": 0.8387228869600071,
+       "estimated_nnr_rms_cm_per_yr": 1.8716770301226786,
+       "estimated_nnr_omega_rad_per_yr": [
+        6.501447898814511e-10,
+        7.742346653160184e-09,
+        -7.461008673173086e-09
+       ]
+      },
+      {
+       "id": 13,
+       "cells": 176,
+       "area_million_km2": 0.8026541767966634,
+       "estimated_nnr_rms_cm_per_yr": 10.707191667206233,
+       "estimated_nnr_omega_rad_per_yr": [
+        -2.6938104110219446e-09,
+        6.528472404559376e-09,
+        1.5632272315372807e-08
+       ]
+      },
+      {
+       "id": 14,
+       "cells": 164,
+       "area_million_km2": 0.7480563828232912,
+       "estimated_nnr_rms_cm_per_yr": 9.760890194585285,
+       "estimated_nnr_omega_rad_per_yr": [
+        -2.1281180624362383e-09,
+        5.960308133104867e-09,
+        1.4554335512732312e-08
+       ]
+      },
+      {
+       "id": 15,
+       "cells": 159,
+       "area_million_km2": 0.7249473933740554,
+       "estimated_nnr_rms_cm_per_yr": 2.181528080278358,
+       "estimated_nnr_omega_rad_per_yr": [
+        -2.4776338924041536e-11,
+        1.871822417932557e-09,
+        3.6783478774306292e-09
+       ]
+      },
+      {
+       "id": 16,
+       "cells": 138,
+       "area_million_km2": 0.6295310010060527,
+       "estimated_nnr_rms_cm_per_yr": 4.253906992558883,
+       "estimated_nnr_omega_rad_per_yr": [
+        4.058883635018485e-09,
+        -2.8943427638290923e-09,
+        -4.584308418413392e-09
+       ]
+      }
+     ]
+    },
+    {
+     "step_s": 12.585966667160392,
+     "age_myr": 0.5,
+     "steps": 1,
+     "raw_global_rms_cm_per_yr": 0.9878739368984837,
+     "nnr_global_rms_cm_per_yr": 0.9787963239159454,
+     "estimate_scale": 4.485100620767138,
+     "estimated_rms_quantiles_cm_per_yr": [
+      0.9351403918001072,
+      3.4411246946308776,
+      9.298578252644372
+     ],
+     "raw_boundaries": {
+      "median_relative_boundary_cm_per_yr": 0.6849660845695732,
+      "length_weighted_median_relative_boundary_cm_per_yr": 0.6829238472386279,
+      "length_share_abs_normal_under_1_cm_per_yr": 0.8367127139485342,
+      "length_share_sliding_exceeds_normal": 0.430355714210739,
+      "median_pulled_share": 0.012099125364431487,
+      "plates_under_5pct_pulled": 9,
+      "pulled_share_by_plate": {
+       "0": 0.0,
+       "1": 0.19407859798194368,
+       "2": 0.0026278659611992943,
+       "3": 0.0,
+       "4": 0.3089666851180009,
+       "5": 0.15672529295717702,
+       "6": 0.20617465808548613,
+       "7": 0.07578144078144078,
+       "8": 0.0,
+       "9": 0.012099125364431487,
+       "10": 0.003935185185185185,
+       "11": 0.25915343915343914,
+       "12": 0.0,
+       "13": 0.14186991869918703,
+       "14": 0.0,
+       "15": 0.3351190476190477,
+       "16": 0.0
+      },
+      "length_share_with_positive_pull": 0.08117309000457976,
+      "positive_pull_share_by_plate": {
+       "0": 0.0,
+       "1": 0.19407859798194368,
+       "2": 0.0026278659611992943,
+       "3": 0.0,
+       "4": 0.25740863668495245,
+       "5": 0.15672529295717702,
+       "6": 0.20366548997122247,
+       "7": 0.024795482295482296,
+       "8": 0.0,
+       "9": 0.012099125364431487,
+       "10": 0.003935185185185185,
+       "11": 0.25915343915343914,
+       "12": 0.0,
+       "13": 0.14186991869918703,
+       "14": 0.0,
+       "15": 0.3351190476190477,
+       "16": 0.0
+      }
+     },
+     "estimated_boundaries": {
+      "median_relative_boundary_cm_per_yr": 3.0721418111074295,
+      "length_weighted_median_relative_boundary_cm_per_yr": 3.0629821711866523,
+      "length_share_abs_normal_under_1_cm_per_yr": 0.29255152094055353,
+      "length_share_sliding_exceeds_normal": 0.430355714210739,
+      "median_pulled_share": 0.32015873015873014,
+      "plates_under_5pct_pulled": 2,
+      "pulled_share_by_plate": {
+       "0": 0.023799884326200116,
+       "1": 0.34450935268779137,
+       "2": 0.11400092705648261,
+       "3": 0.24104067158778406,
+       "4": 0.5105632123724229,
+       "5": 0.520367930512858,
+       "6": 0.839294934836336,
+       "7": 0.2947800347800348,
+       "8": 0.2579221945020868,
+       "9": 0.11729873726047195,
+       "10": 0.23918358262108264,
+       "11": 0.32015873015873014,
+       "12": 0.3981060606060606,
+       "13": 0.38153310104529625,
+       "14": 0.4226190476190475,
+       "15": 0.44732142857142865,
+       "16": 0.0043859649122807015
+      },
+      "length_share_with_positive_pull": 0.19402880075391252,
+      "positive_pull_share_by_plate": {
+       "0": 0.007680039258986627,
+       "1": 0.34450935268779137,
+       "2": 0.11400092705648261,
+       "3": 0.07647030443383027,
+       "4": 0.3931315455986508,
+       "5": 0.520367930512858,
+       "6": 0.38969918969918965,
+       "7": 0.04435897435897436,
+       "8": 0.06826465475478043,
+       "9": 0.11729873726047195,
+       "10": 0.07247061965811967,
+       "11": 0.32015873015873014,
+       "12": 0.3981060606060606,
+       "13": 0.38153310104529625,
+       "14": 0.4226190476190475,
+       "15": 0.44732142857142865,
+       "16": 0.0043859649122807015
+      }
+     },
+     "surface_water": {
+      "surface_area_m2": 509689316656192.25,
+      "continental_area_fraction": 0.5007868634382773,
+      "land_area_fraction": 0.29081608083497845,
+      "land_on_oceanic_area_m2": 0.0,
+      "craton_area_fraction": 0.19663628563610974,
+      "weak_belt_fraction_of_continental": 0.09235204655604563,
+      "land_elevation_m_q10_q50_q90": [
+       116.6086072299137,
+       380.7804628186283,
+       1226.7342381368123
+      ],
+      "ocean_depth_m_q10_q50_q90": [
+       953.4976696200421,
+       4423.410285249171,
+       4744.551318597829
+      ],
+      "sea_level_m": -15.18536896082119,
+      "ocean_water_budget_m3": 1.2799829326670868e+18,
+      "eustasy_budget_reconstruction_delta_m3": -221044736.0,
+      "initial_river_nodes": 13538,
+      "initial_lake_area_m2": 1628056948886.3867,
+      "initial_lake_water_m3": 22839932206912.14,
+      "initial_glacier_area_m2": 1249837872365.8582,
+      "initial_glacier_water_equivalent_m3": 560317880725556.5,
+      "initial_river_water_m3": 182112561459.1066,
+      "initial_trapped_surface_water_m3": 583339925493927.8,
+      "land_water_ledger_residual_m3": -7040.0,
+      "glacier_water_ledger_residual_m3": 128.0
+     },
+     "plates": [
+      {
+       "id": 0,
+       "cells": 15306,
+       "area_million_km2": 60.10315099521559,
+       "estimated_nnr_rms_cm_per_yr": 3.4411246946308776,
+       "estimated_nnr_omega_rad_per_yr": [
+        2.248725863697317e-09,
+        -2.654305023415788e-09,
+        -4.7914566073674385e-09
+       ]
+      },
+      {
+       "id": 1,
+       "cells": 5608,
+       "area_million_km2": 23.359763544586624,
+       "estimated_nnr_rms_cm_per_yr": 7.9865883413536265,
+       "estimated_nnr_omega_rad_per_yr": [
+        -5.766184198198282e-09,
+        1.7602740962525155e-09,
+        1.1924996036809754e-08
+       ]
+      },
+      {
+       "id": 2,
+       "cells": 4878,
+       "area_million_km2": 20.867472196511976,
+       "estimated_nnr_rms_cm_per_yr": 3.288631262956848,
+       "estimated_nnr_omega_rad_per_yr": [
+        8.472794255297995e-10,
+        -3.6809705559653806e-09,
+        -4.040263241138416e-09
+       ]
+      },
+      {
+       "id": 3,
+       "cells": 5790,
+       "area_million_km2": 24.054901753743977,
+       "estimated_nnr_rms_cm_per_yr": 3.535624763585471,
+       "estimated_nnr_omega_rad_per_yr": [
+        -3.876463595515161e-09,
+        2.4029556197827245e-09,
+        -4.000202396552574e-09
+       ]
+      },
+      {
+       "id": 4,
+       "cells": 18738,
+       "area_million_km2": 73.2160867948448,
+       "estimated_nnr_rms_cm_per_yr": 7.532727089963515,
+       "estimated_nnr_omega_rad_per_yr": [
+        1.4969528364957235e-09,
+        4.099330339659686e-09,
+        1.2211249156386296e-08
+       ]
+      },
+      {
+       "id": 5,
+       "cells": 3320,
+       "area_million_km2": 14.252914571455774,
+       "estimated_nnr_rms_cm_per_yr": 4.835003370376902,
+       "estimated_nnr_omega_rad_per_yr": [
+        -4.9145238568127605e-09,
+        5.980450958342521e-09,
+        4.037314828062804e-10
+       ]
+      },
+      {
+       "id": 6,
+       "cells": 18299,
+       "area_million_km2": 71.92175774728871,
+       "estimated_nnr_rms_cm_per_yr": 0.41404575442271707,
+       "estimated_nnr_omega_rad_per_yr": [
+        -3.28350133809463e-10,
+        2.77915829327231e-10,
+        5.439185115055208e-10
+       ]
+      },
+      {
+       "id": 7,
+       "cells": 12801,
+       "area_million_km2": 50.66067351979756,
+       "estimated_nnr_rms_cm_per_yr": 2.4895954944578023,
+       "estimated_nnr_omega_rad_per_yr": [
+        3.3002083067331166e-09,
+        -2.616117638522878e-09,
+        -1.0730015769837642e-09
+       ]
+      },
+      {
+       "id": 8,
+       "cells": 26693,
+       "area_million_km2": 101.93420648664681,
+       "estimated_nnr_rms_cm_per_yr": 3.645602153716816,
+       "estimated_nnr_omega_rad_per_yr": [
+        -6.134655715879385e-10,
+        -2.499771379524769e-09,
+        -5.732971826282789e-09
+       ]
+      },
+      {
+       "id": 9,
+       "cells": 11193,
+       "area_million_km2": 44.62617366615668,
+       "estimated_nnr_rms_cm_per_yr": 3.298241755737366,
+       "estimated_nnr_omega_rad_per_yr": [
+        -3.442207212438433e-09,
+        3.731854238645932e-10,
+        -5.60159348329891e-09
+       ]
+      },
+      {
+       "id": 10,
+       "cells": 4783,
+       "area_million_km2": 20.236726163996615,
+       "estimated_nnr_rms_cm_per_yr": 3.209275894524291,
+       "estimated_nnr_omega_rad_per_yr": [
+        4.948272664311207e-09,
+        -1.6982377385743494e-09,
+        -2.60316382328242e-09
+       ]
+      },
+      {
+       "id": 11,
+       "cells": 187,
+       "area_million_km2": 0.8527530463441502,
+       "estimated_nnr_rms_cm_per_yr": 1.1255190418882755,
+       "estimated_nnr_omega_rad_per_yr": [
+        1.2147790484119238e-09,
+        8.055082652844283e-10,
+        1.7919771108888256e-09
+       ]
+      },
+      {
+       "id": 12,
+       "cells": 174,
+       "area_million_km2": 0.7932065341249062,
+       "estimated_nnr_rms_cm_per_yr": 2.2985595356480664,
+       "estimated_nnr_omega_rad_per_yr": [
+        8.683052623057703e-10,
+        1.1582753669289817e-08,
+        -9.406126153554011e-09
+       ]
+      },
+      {
+       "id": 13,
+       "cells": 172,
+       "area_million_km2": 0.7843900315865385,
+       "estimated_nnr_rms_cm_per_yr": 12.71310998062768,
+       "estimated_nnr_omega_rad_per_yr": [
+        -2.386810645020896e-09,
+        6.857383944859327e-09,
+        1.9347979845341868e-08
+       ]
+      },
+      {
+       "id": 14,
+       "cells": 158,
+       "area_million_km2": 0.7207010194156294,
+       "estimated_nnr_rms_cm_per_yr": 11.26656311958049,
+       "estimated_nnr_omega_rad_per_yr": [
+        -1.4705891217153128e-09,
+        6.110356983723002e-09,
+        1.7595052536520677e-08
+       ]
+      },
+      {
+       "id": 15,
+       "cells": 152,
+       "area_million_km2": 0.6931108712288772,
+       "estimated_nnr_rms_cm_per_yr": 0.6495724166678548,
+       "estimated_nnr_omega_rad_per_yr": [
+        1.3685226587087775e-09,
+        3.374239930262722e-10,
+        2.2089599546920213e-09
+       ]
+      },
+      {
+       "id": 16,
+       "cells": 134,
+       "area_million_km2": 0.6113277132470472,
+       "estimated_nnr_rms_cm_per_yr": 3.678748718072891,
+       "estimated_nnr_omega_rad_per_yr": [
+        3.0809207287611704e-09,
+        -2.6525322847826276e-09,
+        -4.242027688913479e-09
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

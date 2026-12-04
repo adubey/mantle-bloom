@@ -85,3 +85,51 @@ backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
 For the tectonics continuation, use seed 7 and replace the step options in each command with `--plates-only --step-years 500000` followed by twenty `5000000` values.
 
 For the lower continental coverage cases, add `--continental-fraction 0.41` to the margin command and omit `--step-years`. Add `--craton-share 0.20` for the Archean-area trial. Add `--density 4` to repeat the resolution check on seed 7. Use `--maps <directory>` to render the starting maps.
+
+## Full generation with synthetic relief
+
+The first end-to-end follow-up explicitly passed `cratons_first=True` and
+`synthetic_relief=True` to `generate_world`, then advanced each world by 0.5 Myr with the
+normal coupled stepper. Both arms used the 50% continental-crust target, 29% land target,
+default node density 4, and seeds 7, 11 and 2024. The candidate is the `margins` variant
+above; baseline and candidate used the same seed and settings. Results are in
+`full-generation-density4-seed7-{baseline,candidate}.json` and
+`full-generation-density4-seeds11-2024-{baseline,candidate}.json`.
+
+| Seed | Plates, baseline → candidate | Candidate microplate area (million km²) | Weak-belt share of continental area, baseline → candidate | Land fraction, baseline → candidate | First 0.5 Myr step, baseline → candidate |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 7 | 17 → 24 | 0.625–0.869 | 16.9% → 11.1% | 29.15% → 28.59% | 14.57 s → 15.17 s |
+| 11 | 9 → 15 | 0.634–0.884 | 16.9% → 8.8% | 29.27% → 29.63% | 13.98 s → 11.58 s |
+| 2024 | 11 → 17 | 0.630–0.889 | 22.6% → 9.3% | 28.66% → 28.87% | 12.94 s → 12.59 s |
+
+All six candidate microplates survived the first step in every seed. Land stayed on
+continental crust in both arms; the measured continental share stayed near 50%, and land
+stayed within 0.7 percentage points of the 29% target. The candidate's belt coverage misses
+RFC 0009's 10% lower bound in seeds 11 and 2024, so this craton/layout variant does not pass
+the full-generation check yet. The single-seed timings are noisy and do not establish a
+runtime change.
+
+The first-step land-water ledger residuals were -7,936, 1,856 and -7,040 m³ for the
+candidate, and 768, 3,040 and 13,248 m³ for the control. Glacier-ledger residuals were at
+most 128 m³. These are negligible next to each world's ~1.2×10¹⁸ m³ water budget. The
+generation-time eustasy reconstruction delta is recorded separately in the JSON because the
+water budget is initialized before the bootstrap seeds ice; it is not treated as a ledger
+failure.
+
+The bootstrap logged an isolated glacier-depth-cap warning in candidate seeds 7 and 2024,
+and generated lake-cap/overflow diagnostics in seeds 7 and 11; the control also logged
+glacier drainage and lake-cap diagnostics. Those paths completed and the first-step water
+ledgers closed. The warnings remain visible in the run output and should be revisited if
+later seed coverage shows a systematic difference.
+
+The six baseline/candidate maps are retained in the local issue capture with a neighboring
+`SHA256SUMS`; raw world saves are not checked in. Reproduction, one arm at a time:
+
+```sh
+backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
+  --variant baseline --seeds 7 11 2024 --density 4 --step-years 500000 \
+  --maps <capture-dir> --out analysis/issue1135/full-generation-density4-baseline.json
+backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
+  --variant margins --seeds 7 11 2024 --density 4 --step-years 500000 \
+  --maps <capture-dir> --out analysis/issue1135/full-generation-density4-candidate.json
+```
