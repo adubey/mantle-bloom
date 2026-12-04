@@ -5,6 +5,10 @@ isolated origin/main checkout with this script copied into its bin/debug directo
 
     backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
         --variant margins --seeds 7 11 2024 --step-years 500000 --out /tmp/margins.json
+    backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
+        --variant margins --seeds 7 11 2024 --ocean-gap-km 300 \
+        --continent-count-range 6 10 --min-emergent-share 0.45 \
+        --step-years 500000 --out /tmp/margins-abc.json
 
 The experiment uses the production world generator and stepper, with scoped overrides
 for the layout. Synthetic relief is explicit. The normalized Euler poles are an offline
@@ -24,10 +28,12 @@ from time import perf_counter
 from unittest.mock import patch
 
 import numpy as np
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-from app import boundary, continent_layout, lithosphere_plate, mantle, plate_partition, torque  # noqa: E402
+from app import boundary, continent_layout, lithosphere_plate, mantle, plate_partition, synthetic_relief, torque  # noqa: E402
 from app.elevation_lines import (  # noqa: E402
     NODE_DENSITY_CHOICES,
     PLANET_RADIUS_KM,
@@ -101,11 +107,19 @@ def add_margin_plates(partition, lat, continent, node_density, rng):
 
 
 @contextmanager
-def layout_trial(variant, seed, craton_share):
+def layout_trial(variant, seed, craton_share, args_config):
     """Capture the generated lattice and scope the experimental knobs to generation."""
     layouts = []
     base_partition = plate_partition.partition_plates_with_fallback
     base_layout = lithosphere_plate.cratons_first_layout
+    base_build_geography = continent_layout.build_geography
+    base_target_elevation = synthetic_relief._target_elevation
+
+    def build_geography(*args, **kwargs):
+        return base_build_geography(*args, **kwargs, min_continent_gap_km=args_config.ocean_gap_km)
+
+    def target_elevation(*args, **kwargs):
+        return base_target_elevation(*args, **kwargs, min_emergent_share=args_config.min_emergent_share)
 
     def partition(rng, lat, num_plates, continent, core, belt, node_density, land):
         result = base_partition(rng, lat, num_plates, continent, core, belt, node_density, land)
@@ -122,19 +136,55 @@ def layout_trial(variant, seed, craton_share):
             stack.enter_context(patch.object(continent_layout, "CRATON_CLUSTER_CONCENTRATION", 2.0))
         if craton_share is not None:
             stack.enter_context(patch.object(continent_layout, "CRATON_SHARE_OF_CONTINENT", craton_share))
+        if args_config.ocean_gap_km > 0.0:
+            stack.enter_context(patch.object(continent_layout, "build_geography", build_geography))
+        if args_config.continent_count_range is not None:
+            stack.enter_context(patch.object(continent_layout, "CONTINENT_COUNT_RANGE", tuple(args_config.continent_count_range)))
+        if args_config.min_emergent_share > 0.0:
+            stack.enter_context(patch.object(synthetic_relief, "_target_elevation", target_elevation))
         if variant == "margins":
             stack.enter_context(patch.object(plate_partition, "partition_plates_with_fallback", partition))
         stack.enter_context(patch.object(lithosphere_plate, "cratons_first_layout", capture))
         yield layouts
 
 
+def component_summary(lattice, mask):
+    indices = np.flatnonzero(mask)
+    if not len(indices):
+        areas = np.zeros(0)
+    else:
+        count, labels = connected_components(lattice.graph()[indices][:, indices], directed=False)
+        areas = np.bincount(labels, weights=lattice.area_km2[indices], minlength=count)
+    areas = np.sort(areas)[::-1]
+    return {
+        "areas_million_km2": (areas / 1e6).tolist(),
+        "count_at_least_1_million_km2": int(np.count_nonzero(areas >= 1e6)),
+        "count_at_least_5_million_km2": int(np.count_nonzero(areas >= 5e6)),
+        "largest_share": float(areas[0] / areas.sum()) if len(areas) else 0.0,
+    }
+
+
 def geography_measures(layout):
     area = layout.lattice.area_km2
-    continents = np.bincount(layout.continent[layout.is_continental], weights=area[layout.is_continental])
+    actual_continent_areas = np.bincount(
+        layout.continent[layout.is_continental], weights=area[layout.is_continental],
+        minlength=len(layout.continent_area_km2),
+    )
+    continents = actual_continent_areas[actual_continent_areas > 0]
     cratons = np.bincount(layout.core[layout.is_core], weights=area[layout.is_core])
     cratons = np.sort(cratons[cratons > 0])[::-1]
     return {
         "continent_area_sorted_million_km2": (np.sort(continents)[::-1] / 1e6).tolist(),
+        "continent_count": int(np.count_nonzero(continents)),
+        "requested_continent_count": int(layout.requested_continent_count),
+        "placed_continent_count": int(np.count_nonzero(continents)),
+        "continent_area_targets_million_km2": (layout.continent_area_km2 / 1e6).tolist(),
+        "continent_area_actual_million_km2": (actual_continent_areas / 1e6).tolist(),
+        "continent_area_shortfall_million_km2": (
+            np.maximum(0.0, layout.continent_area_km2 - actual_continent_areas) / 1e6
+        ).tolist(),
+        "continental_crust_components": component_summary(layout.lattice, layout.is_continental),
+        "preliminary_land_components": component_summary(layout.lattice, layout.land),
         "craton_area_sorted_million_km2": (cratons / 1e6).tolist(),
         "craton_share_of_continental_area": float(cratons.sum() / continents.sum()),
         "belt_share_of_continental_area": float(area[layout.belt].sum() / continents.sum()),
@@ -240,12 +290,21 @@ def sample(world, layout):
         "raw_boundaries": boundary_measures(world, plates, solved),
         "estimated_boundaries": boundary_measures(world, plates, estimate),
         "surface_water": generated_surface(world, layout),
+        "dry_land_components": world_land_components(world, layout),
         "plates": [
             {"id": i, "cells": p.node_count(), "area_million_km2": a / 1e12,
              "estimated_nnr_rms_cm_per_yr": v, "estimated_nnr_omega_rad_per_yr": estimate[i].tolist()}
             for i, p, a, v in zip(ids, plates, areas, speeds * scale)
         ],
     }
+
+
+def world_land_components(world, layout):
+    points = np.concatenate([p.all_points_and_elevation()[0] for p in world.plates if p.node_count()])
+    elevation = np.concatenate([p.collect("elevation") for p in world.plates if p.node_count()])
+    _, sampled = cKDTree(points).query(layout.lattice.xyz, workers=-1)
+    world_elevation = elevation[sampled]
+    return component_summary(layout.lattice, world_elevation > world.sea_level_m)
 
 
 def generated_surface(world, layout):
@@ -301,7 +360,7 @@ def generated_surface(world, layout):
 
 def run_seed(args, seed):
     start = perf_counter()
-    with layout_trial(args.variant, seed, args.craton_share) as layouts:
+    with layout_trial(args.variant, seed, args.craton_share, args) as layouts:
         world = generate_world(seed, node_density=args.density, continental_fraction=args.continental_fraction,
                                land_fraction=DEFAULT_LAND_FRACTION, cratons_first=True, synthetic_relief=True)
     elapsed = perf_counter() - start
@@ -334,14 +393,26 @@ def main():
     parser.add_argument("--density", type=float, choices=NODE_DENSITY_CHOICES, default=1.0)
     parser.add_argument("--continental-fraction", type=float, help="override the continental-crust area target")
     parser.add_argument("--craton-share", type=float, help="override the craton share of continental crust")
+    parser.add_argument("--ocean-gap-km", type=float, default=0.0, help="minimum diagnostic separation between continental crust blocks")
+    parser.add_argument("--continent-count-range", nargs=2, type=int, metavar=("MIN", "MAX"), help="override the craton-layout continent count range")
+    parser.add_argument("--min-emergent-share", type=float, default=0.0, help="minimum dry-land share on continental blocks of at least 5 million km²")
     parser.add_argument("--plates-only", action="store_true", help="turn off climate and biomes during steps")
     parser.add_argument("--step-years", nargs="+", type=float, default=[])
     parser.add_argument("--maps", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.ocean_gap_km < 0.0:
+        parser.error("--ocean-gap-km must be nonnegative")
+    if not 0.0 <= args.min_emergent_share <= 1.0:
+        parser.error("--min-emergent-share must be between 0 and 1")
+    if args.continent_count_range is not None and (args.continent_count_range[0] < 1 or args.continent_count_range[1] < args.continent_count_range[0]):
+        parser.error("--continent-count-range must be positive and ordered")
     report = {"variant": args.variant, "density": args.density, "continental_fraction": args.continental_fraction,
               "craton_share": args.craton_share, "initial_land_fraction": DEFAULT_LAND_FRACTION,
-              "synthetic_relief": True, "plates_only": args.plates_only, "worlds": []}
+              "synthetic_relief": True, "plates_only": args.plates_only,
+              "hypotheses": {"ocean_gap_km": args.ocean_gap_km,
+                             "continent_count_range": args.continent_count_range,
+                             "min_emergent_share": args.min_emergent_share}, "worlds": []}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     for seed in args.seeds:
         report["worlds"].append(None)

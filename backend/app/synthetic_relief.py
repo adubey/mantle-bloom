@@ -476,13 +476,47 @@ def drain_land(
     return out
 
 
-def land_mask(potential: np.ndarray, continental: np.ndarray, n_land: int) -> np.ndarray:
+def land_mask(
+    potential: np.ndarray,
+    continental: np.ndarray,
+    n_land: int,
+    continent_id: np.ndarray | None = None,
+    min_emergent_share: float = 0.0,
+    min_continent_area_km2: float = 5_000_000.0,
+    continent_area_km2: np.ndarray | None = None,
+) -> np.ndarray:
     """The `n_land` continental nodes with the highest land potential (all of them if fewer).
     Oceanic crust never becomes land, and ties break by node order."""
     ranked = np.where(continental, potential, -np.inf)
     count = min(int(n_land), int(continental.sum()))
     land = np.zeros(len(potential), dtype=bool)
-    land[np.argsort(-ranked, kind="stable")[:count]] = True
+    reserved = np.zeros(len(potential), dtype=bool)
+    if continent_id is not None and min_emergent_share > 0.0:
+        ids = np.unique(continent_id[continental])
+        eligible_ids = ids[ids >= 0]
+        if continent_area_km2 is not None:
+            eligible_ids = eligible_ids[continent_area_km2[eligible_ids] >= min_continent_area_km2]
+        floors = []
+        for continent in eligible_ids:
+            cells = np.flatnonzero(continental & (continent_id == continent))
+            floors.append((cells, int(np.ceil(min_emergent_share * len(cells)))))
+        requested = sum(floor for _, floor in floors)
+        if requested > count:
+            scale = count / requested
+            scaled = [int(np.floor(floor * scale)) for _, floor in floors]
+            remainder = count - sum(scaled)
+            if remainder:
+                order = np.argsort([floor * scale - whole for (_, floor), whole in zip(floors, scaled, strict=True)])
+                for index in order[-remainder:]:
+                    scaled[int(index)] += 1
+            floors = [(cells, floor) for (cells, _), floor in zip(floors, scaled, strict=True)]
+        for cells, floor in floors:
+            chosen = cells[np.argsort(-ranked[cells], kind="stable")[:floor]]
+            reserved[chosen] = True
+    remaining = max(0, count - int(reserved.sum()))
+    rest = np.flatnonzero(continental & ~reserved)
+    land[reserved] = True
+    land[rest[np.argsort(-ranked[rest], kind="stable")[:remaining]]] = True
     return land
 
 
@@ -595,7 +629,7 @@ def _interior_relief(cloud: _Cloud, noise: _Noise, base: np.ndarray, d_coast: np
     return relief * np.minimum(1.0, d_coast / INTERIOR_COAST_FADE_KM)
 
 
-def _target_elevation(cloud, noise, layout, seed, n_land, collision_contact):
+def _target_elevation(cloud, noise, layout, seed, n_land, collision_contact, min_emergent_share=0.0):
     """(target elevation relative to sea level, the same before `drain_land`, young share) per
     node; oceanic nodes get NaN (left as generated)."""
     p = cloud.points
@@ -610,7 +644,20 @@ def _target_elevation(cloud, noise, layout, seed, n_land, collision_contact):
     orogen, young_share, escarpment = _orogens(cloud, noise, layout, seed, d_edge, lead, passive, collision_contact)
 
     potential = d_edge * np.exp(LAND_REACH_NOISE * noise.reach.sample(p)) + LAND_COAST_NOISE_KM * noise.coast.sample(p)
-    land = land_mask(potential + LAND_OROGEN_KM_PER_M * orogen, cloud.continental, n_land)
+    if min_emergent_share > 0.0:
+        continent_id = layout.continent[layout.nearest(p)]
+        continent_area_km2 = np.bincount(
+            layout.continent[layout.continent >= 0],
+            weights=layout.lattice.area_km2[layout.continent >= 0],
+            minlength=len(layout.continent_area_km2),
+        )
+        land = land_mask(
+            potential + LAND_OROGEN_KM_PER_M * orogen, cloud.continental, n_land,
+            continent_id=continent_id, min_emergent_share=min_emergent_share,
+            continent_area_km2=continent_area_km2,
+        )
+    else:
+        land = land_mask(potential + LAND_OROGEN_KM_PER_M * orogen, cloud.continental, n_land)
     d_coast, _ = _distance_km(p[~land], p)  # land nodes: distance to the sea
     d_land, _ = _distance_km(p[land], p)  # sea nodes: distance to land
 

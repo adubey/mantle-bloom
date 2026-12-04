@@ -136,3 +136,33 @@ backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
   --variant margins --seeds 7 11 2024 314159 271828 --density 4 --step-years 500000 \
   --maps <capture-dir> --out analysis/issue1135/full-generation-density4-candidate.json
 ```
+
+## Continental block count diagnostics (A, B, C)
+
+The `margins` probe now accepts three independent experimental controls. Omit them to run
+the current baseline settings; combine any subset to test interactions:
+
+- **A — ocean gaps:** `--ocean-gap-km N` reserves the protected cores and belts, then
+  prevents continental margins from growing within `N` km of another block.
+- **B — more starting blocks:** `--continent-count-range MIN MAX` changes the number of
+  requested continent centres in the cratons-first layout.
+- **C — emergent land floor:** `--min-emergent-share FRACTION` reserves at least that
+  fraction of dry-land nodes on each continental block of at least 5 million km², while
+  keeping the global land budget fixed. Blocks smaller than that threshold retain the
+  baseline ranking behavior.
+
+For example, this runs A, B and C together for five seeds and samples the initial world
+and the world after 0.5 Myr:
+
+```sh
+backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
+  --variant margins --seeds 7 11 2024 314159 271828 --density 4 \
+  --ocean-gap-km 300 --continent-count-range 6 10 --min-emergent-share 0.45 \
+  --step-years 500000 --out analysis/issue1135/landmass-abc.json
+```
+
+The JSON records requested and placed block counts, requested and actual crust area per
+block, area shortfall, crust and preliminary-land connected components, and dry-land
+components sampled from generated world elevations at each simulation lattice point. It
+also reports how many components meet 1 and 5 million km². These are diagnostic starting
+values, not tuned recommendations; vary one flag at a time before testing combinations.

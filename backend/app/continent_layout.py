@@ -169,6 +169,7 @@ class ContinentGeography:
     nucleus_craton: np.ndarray
     nucleus_continent: np.ndarray
     continent_area_km2: np.ndarray
+    requested_continent_count: int
 
     @property
     def is_continental(self) -> np.ndarray:
@@ -462,6 +463,7 @@ def _continents(
     owners: np.ndarray,
     outline_noise_km: np.ndarray,
     growth_speed: np.ndarray,
+    min_gap_km: float = 0.0,
 ):
     """Continent id per point, -1 for ocean. A continent takes the points with the
     smallest growth time, distance over `growth_speed`, plus the outline noise, after its
@@ -478,12 +480,30 @@ def _continents(
     perturbed = (distance + CONTINENT_CENTRE_PULL * to_centre) / growth_speed[:, None] + outline_noise_km[:, None]
     owner = np.argmin(perturbed, axis=1)
     continent = np.full(lat.size, -1, dtype=np.int64)
+    if min_gap_km > 0.0:
+        # Reserve every block's protected interior before growing margins so an earlier
+        # block cannot consume a later block's core or belt while enforcing a gap.
+        for k in range(n_c):
+            core_k = (core >= 0) & (owners[np.maximum(core, 0)] == k)
+            belt_k = belt == k
+            continent[core_k | belt_k] = k
+
+    def gap_eligible(indices: np.ndarray, continent_id: int) -> np.ndarray:
+        if min_gap_km <= 0.0 or len(indices) == 0:
+            return np.ones(len(indices), dtype=bool)
+        other = (continent >= 0) & (continent != continent_id)
+        if not np.any(other):
+            return np.ones(len(indices), dtype=bool)
+        return _nearest_km(lat.xyz[other], lat.xyz[indices]) >= min_gap_km
+
     for k in range(n_c):
         in_core = ((core >= 0) & (owners[np.maximum(core, 0)] == k)) | (belt == k)
-        continent[in_core] = k
+        if min_gap_km <= 0.0:
+            continent[in_core] = k
         rest = np.flatnonzero((owner == k) & ~in_core & (continent < 0))
         remaining = areas[k] - float(lat.area_km2[in_core].sum())
         if remaining > 0.0 and len(rest):
+            rest = rest[gap_eligible(rest, k)]
             continent[rest[_fill_to_area(perturbed[rest, k], lat.area_km2[rest], remaining)]] = k
     # A continent whose own region was too small for its area (the centre pull can shrink
     # it) takes the shortfall from points no continent claimed, in its own growth order.
@@ -491,6 +511,7 @@ def _continents(
         shortfall = areas[k] - float(lat.area_km2[continent == k].sum())
         free = np.flatnonzero(continent < 0)
         if shortfall > lat.area_km2.max() and len(free):
+            free = free[gap_eligible(free, k)]
             continent[free[_fill_to_area(perturbed[free, k], lat.area_km2[free], shortfall)]] = k
     return continent
 
@@ -549,7 +570,9 @@ def _lens(lat: Lattice, core: np.ndarray, cratons: np.ndarray, points: np.ndarra
 
 
 @trace.traced("Laying out continents and mountain belts", trace.LAYOUT, user=True)
-def build_geography(rng: np.random.Generator, spacing_rad: float, continental_fraction: float) -> ContinentGeography:
+def build_geography(
+    rng: np.random.Generator, spacing_rad: float, continental_fraction: float, *, min_continent_gap_km: float = 0.0
+) -> ContinentGeography:
     """Continents, cores, belts and margins (see the module docstring), deterministic in `rng`."""
     lat = lattice(spacing_rad)
     continental_fraction = float(np.clip(continental_fraction, *CONTINENTAL_FRACTION_BOUNDS))
@@ -570,7 +593,10 @@ def build_geography(rng: np.random.Generator, spacing_rad: float, continental_fr
     nuclei, nucleus_craton, craton_continent = _place_nuclei(rng, field, centres, core_targets)
     core = _cores(field, craton_continent, core_targets)
     belt_of = _belts(lat, core, craton_continent)
-    continent = _continents(lat, centres, areas, core, belt_of, craton_continent, outline_noise_km, growth_speed)
+    continent = _continents(
+        lat, centres, areas, core, belt_of, craton_continent, outline_noise_km, growth_speed,
+        min_gap_km=min_continent_gap_km,
+    )
     belt = (belt_of >= 0) & (belt_of == continent)
     return ContinentGeography(
         lattice=lat,
@@ -582,4 +608,5 @@ def build_geography(rng: np.random.Generator, spacing_rad: float, continental_fr
         nucleus_craton=nucleus_craton,
         nucleus_continent=craton_continent[nucleus_craton] if len(nucleus_craton) else nucleus_craton,
         continent_area_km2=areas,
+        requested_continent_count=n_c,
     )

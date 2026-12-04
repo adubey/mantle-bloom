@@ -139,3 +139,20 @@ def test_continents_are_unequal_but_all_substantial():
         assert cl.CONTINENT_COUNT_RANGE[0] <= len(shares) <= cl.CONTINENT_COUNT_RANGE[1]
         assert shares.min() >= 0.05, seed
         assert shares.max() <= 0.40, seed
+
+
+def test_ocean_gap_preserves_default_and_separates_margin_growth():
+    seed = 23
+    baseline = cl.build_geography(np.random.default_rng(seed), 0.1, 0.5)
+    explicit_baseline = cl.build_geography(np.random.default_rng(seed), 0.1, 0.5, min_continent_gap_km=0.0)
+    assert np.array_equal(baseline.continent, explicit_baseline.continent)
+
+    gap_km = 300.0
+    spaced = cl.build_geography(np.random.default_rng(seed), 0.1, 0.5, min_continent_gap_km=gap_km)
+    lat = spaced.lattice
+    for continent_id in np.unique(spaced.continent[spaced.continent >= 0]):
+        margin = np.flatnonzero((spaced.continent == continent_id) & (spaced.core < 0) & ~spaced.belt)
+        other = np.flatnonzero((spaced.continent >= 0) & (spaced.continent != continent_id))
+        if len(margin) and len(other):
+            distance = cl._nearest_km(lat.xyz[other], lat.xyz[margin])
+            assert np.min(distance) >= gap_km
