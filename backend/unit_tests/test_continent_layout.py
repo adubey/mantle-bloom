@@ -131,15 +131,35 @@ def test_craton_sizes_spread_below_one_disk_and_stop_near_the_cap(layout):
 
 
 def test_continents_are_unequal_but_all_substantial():
-    # #793: a 4-7 way Dirichlet(2) split left slivers of 1-3% beside a 45% continent on 20 of
-    # 30 seeds; Earth's continents run from about 6% to 36% of the land.
+    # #1135: the selected 6-10 way Dirichlet(12) split keeps a narrow tail near 5%; Earth's
+    # continents run from about 6% to 36% of the land.
     for seed in range(30):
         geography = cl.build_geography(np.random.default_rng(seed), 0.1, 0.5)
         shares = np.bincount(geography.continent[geography.continent >= 0])
         shares = shares[shares > 0] / shares.sum()
         assert cl.CONTINENT_COUNT_RANGE[0] <= len(shares) <= cl.CONTINENT_COUNT_RANGE[1]
-        assert shares.min() >= 0.05, seed
+        # The selected 6-10 block distribution allows a narrow tail around 5%.
+        assert shares.min() >= 0.04, seed
         assert shares.max() <= 0.40, seed
+
+
+def test_nearest_neighbour_clearance_pairs_are_a_seeded_half_sample():
+    centres = np.array([
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
+    ])
+    edges = {
+        tuple(sorted((i, int(j))))
+        for i, j in enumerate(cl.cKDTree(centres).query(centres, k=2)[1][:, 1])
+    }
+    selected = cl._nearest_centre_pairs(centres, 0.5, 2024)
+    assert selected == cl._nearest_centre_pairs(centres, 0.5, 2024)
+    assert selected <= edges
+    assert len(selected) == int(np.floor(0.5 * len(edges) + 0.5))
 
 
 def test_ocean_gap_preserves_default_and_separates_margin_growth():

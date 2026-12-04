@@ -1475,7 +1475,14 @@ def cratons_first_layout(
     if num_plates is None:
         num_plates = int(rng.integers(MIN_AUTO_PLATES, MAX_AUTO_PLATES + 1))
     fraction = CONTINENTAL_AREA_FRACTION if continental_fraction is None else continental_fraction
-    geography = continent_layout.build_geography(rng, line_spacing_rad(node_density), fraction)
+    geography = continent_layout.build_geography(
+        rng,
+        line_spacing_rad(node_density),
+        fraction,
+        min_continent_gap_km=continent_layout.CONTINENT_GAP_KM,
+        clearance_pair_share=continent_layout.CONTINENT_GAP_PAIR_SHARE,
+        clearance_seed=seed,
+    )
     relief = terrain_noise.ContinentalRelief(
         rng,
         orogenic_units=_OROGENIC_RELIEF_UNITS,
@@ -1500,6 +1507,9 @@ def cratons_first_layout(
     land = geography.is_continental & (relief.sample(lat.xyz) - land_threshold > _continental_sealevel_noise_offset())
     partition = plate_partition.partition_plates_with_fallback(
         rng, lat, num_plates, geography.continent, geography.core, geography.belt, node_density, land
+    )
+    partition = plate_partition.add_margin_microplates(
+        partition, lat, geography.continent, node_density, np.random.default_rng(seed)
     )
     return CratonsFirstSetup(continent_layout.ContinentLayout.from_parts(geography, partition, land), relief, ocean_relief, land_threshold)
 

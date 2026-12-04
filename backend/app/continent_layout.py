@@ -56,14 +56,12 @@ CRATONS_FIRST_DEFAULT = True
 # --- Continents --------------------------------------------------------------------------
 
 # Design choices (RFC 0009 knobs), tuned to the layout measures over 20 seeds.
-CONTINENT_COUNT_RANGE = (4, 7)
+CONTINENT_COUNT_RANGE = (6, 10)
 CONTINENT_SPACING_KM = 4000.0
-# Dirichlet concentration. Earth's continents are unequal but all substantial: Eurasia
-# about a third of the land, Australia about 6%. At 2 a 4-7 way split left the smallest
-# continent down to 0.5% and the largest up to 60% of continental area, and 25 of 40 seeds
-# fall outside 5-40%; at 32 over seeds 1-40 the smallest is at least 9% and the largest at
-# most 32% (#793, bin/debug/continent_layout_measures.py).
-CONTINENT_SIZE_CONCENTRATION = 32.0
+# Dirichlet concentration. The selected #1135 layout uses 12 with 6-10 blocks to avoid the
+# very small continents and oversized supercontinents seen in earlier 4-7 / concentration
+# 2 trials while allowing a narrow tail near 5% of continental area.
+CONTINENT_SIZE_CONCENTRATION = 12.0
 # Continental area share of the sphere is clamped here so there is always some of each.
 CONTINENTAL_FRACTION_BOUNDS = (0.05, 0.9)
 # Amplitude of the noise on the distance a continent grows outward from its cores, so
@@ -112,12 +110,8 @@ NUCLEUS_MAX_TRIES = 1000
 # Cratons are composites (#470): within a continent each new nucleus starts a new craton
 # with probability alpha / (alpha + n), n the continent's nuclei so far, and otherwise joins
 # an existing craton chosen in proportion to its nuclei (a Chinese restaurant process).
-# Design choice; tuned to the craton count and size spread over the layout seeds.
-# At 8, with the size scales below, 30-62 cratons form over 40 seeds, a median 0 per world
-# reach 10 M km^2 (the largest is 18.2 M km^2) and 69% of nuclei join an existing craton
-# (#793); at 5-6, belts fell to 5-7% of continental area on some seeds. At 2 with every scale
-# 1, 89% of nuclei joined (#470).
-CRATON_CLUSTER_CONCENTRATION = 8.0
+# The selected #1135 layout uses 2 to keep more distinct cratons inside its additional blocks.
+CRATON_CLUSTER_CONCENTRATION = 2.0
 # A joining nucleus is placed this far (in multiples of its craton's reach, the size scale
 # times the core radius) from a nucleus of its craton, so the two disks overlap and merge into
 # one irregular core.
@@ -152,6 +146,8 @@ OUTLINE_NOISE_BASE_FREQ = 8.0
 CRATON_EDGE_NEAR_KM = 300.0
 # Continent centres are drawn by dart throwing; this bounds the draws.
 CONTINENT_CENTRE_MAX_TRIES = 5000
+CONTINENT_GAP_KM = 300.0
+CONTINENT_GAP_PAIR_SHARE = 0.5
 
 
 @dataclass
@@ -195,6 +191,7 @@ class ContinentLayout(ContinentGeography):
     sites: np.ndarray
     refine_costs: list[float]
     partition_attempts: int
+    microplate_hosts: dict[int, int]
     land: np.ndarray
 
     @classmethod
@@ -207,6 +204,7 @@ class ContinentLayout(ContinentGeography):
             sites=partition.sites,
             refine_costs=partition.refine_costs,
             partition_attempts=partition.attempts,
+            microplate_hosts=partition.microplate_hosts,
             land=land,
         )
 
@@ -463,12 +461,16 @@ def _grow_continent_region(
     target_area: float,
     perturbed: np.ndarray,
     min_gap_km: float,
+    clearance_partners: set[int] | None,
 ) -> None:
     if min_gap_km <= 0.0:
         chosen = indices[_fill_to_area(perturbed[indices, continent_id], lat.area_km2[indices], target_area)]
         continent[chosen] = continent_id
         return
-    other = (continent >= 0) & (continent != continent_id)
+    if clearance_partners is None:
+        other = (continent >= 0) & (continent != continent_id)
+    else:
+        other = np.isin(continent, tuple(clearance_partners))
     if np.any(other) and len(indices):
         indices = indices[_nearest_km(lat.xyz[other], lat.xyz[indices]) >= min_gap_km]
     if not len(indices):
@@ -516,6 +518,7 @@ def _continents(
     outline_noise_km: np.ndarray,
     growth_speed: np.ndarray,
     min_gap_km: float = 0.0,
+    clearance_pairs: set[tuple[int, int]] | None = None,
 ):
     """Continent id per point, -1 for ocean. A continent takes the points with the
     smallest growth time, distance over `growth_speed`, plus the outline noise, after its
@@ -541,13 +544,16 @@ def _continents(
             continent[core_k | belt_k] = k
 
     for k in range(n_c):
+        partners = None if clearance_pairs is None else {
+            b if a == k else a for a, b in clearance_pairs if a == k or b == k
+        }
         in_core = ((core >= 0) & (owners[np.maximum(core, 0)] == k)) | (belt == k)
         if min_gap_km <= 0.0:
             continent[in_core] = k
         rest = np.flatnonzero((owner == k) & ~in_core & (continent < 0))
         remaining = areas[k] - float(lat.area_km2[in_core].sum())
         if remaining > 0.0 and len(rest):
-            _grow_continent_region(lat, continent, rest, k, remaining, perturbed, min_gap_km)
+            _grow_continent_region(lat, continent, rest, k, remaining, perturbed, min_gap_km, partners)
     # A continent whose own region was too small for its area (the centre pull can shrink
     # it) takes the shortfall from points no continent claimed, in its own growth order.
     for k in range(n_c):
@@ -557,8 +563,20 @@ def _continents(
             free_mask &= owner == k
         free = np.flatnonzero(free_mask)
         if shortfall > lat.area_km2.max() and len(free):
-            _grow_continent_region(lat, continent, free, k, shortfall, perturbed, min_gap_km)
+            _grow_continent_region(lat, continent, free, k, shortfall, perturbed, min_gap_km, partners)
     return continent
+
+
+def _nearest_centre_pairs(centres: np.ndarray, share: float, seed: int) -> set[tuple[int, int]]:
+    """Choose a deterministic random share of the undirected nearest-neighbour edges."""
+    if share <= 0.0 or len(centres) < 2:
+        return set()
+    nearest = cKDTree(centres).query(centres, k=2)[1][:, 1]
+    edges = sorted({tuple(sorted((i, int(j)))) for i, j in enumerate(nearest)})
+    count = min(len(edges), int(np.floor(share * len(edges) + 0.5)))
+    rng = np.random.default_rng(seed ^ 0x6D617267)
+    selected = rng.choice(len(edges), count, replace=False) if count else ()
+    return {edges[int(i)] for i in selected}
 
 
 def _nearest_km(sources: np.ndarray, points: np.ndarray) -> np.ndarray:
@@ -616,7 +634,9 @@ def _lens(lat: Lattice, core: np.ndarray, cratons: np.ndarray, points: np.ndarra
 
 @trace.traced("Laying out continents and mountain belts", trace.LAYOUT, user=True)
 def build_geography(
-    rng: np.random.Generator, spacing_rad: float, continental_fraction: float, *, min_continent_gap_km: float = 0.0
+    rng: np.random.Generator, spacing_rad: float, continental_fraction: float, *,
+    min_continent_gap_km: float = 0.0, clearance_pair_share: float | None = None,
+    clearance_seed: int = 0,
 ) -> ContinentGeography:
     """Continents, cores, belts and margins (see the module docstring), deterministic in `rng`."""
     lat = lattice(spacing_rad)
@@ -629,6 +649,10 @@ def build_geography(
 
     n_c = int(rng.integers(CONTINENT_COUNT_RANGE[0], CONTINENT_COUNT_RANGE[1] + 1))
     centres = poisson_disc(rng, n_c, CONTINENT_SPACING_KM / PLANET_RADIUS_KM, lat.xyz, lat.area_km2, CONTINENT_CENTRE_MAX_TRIES)
+    clearance_pairs = (
+        None if clearance_pair_share is None
+        else _nearest_centre_pairs(centres, clearance_pair_share, clearance_seed)
+    )
     total_area = continental_fraction * float(lat.area_km2.sum())
     areas = total_area * rng.dirichlet(np.full(len(centres), CONTINENT_SIZE_CONCENTRATION))
     disk = cap_area_km2(CRATON_CORE_RADIUS_KM)
@@ -641,6 +665,7 @@ def build_geography(
     continent = _continents(
         lat, centres, areas, core, belt_of, craton_continent, outline_noise_km, growth_speed,
         min_gap_km=min_continent_gap_km,
+        clearance_pairs=clearance_pairs,
     )
     belt = (belt_of >= 0) & (belt_of == continent)
     return ContinentGeography(

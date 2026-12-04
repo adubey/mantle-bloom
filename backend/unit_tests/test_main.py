@@ -21,6 +21,7 @@ from app import main, persistence
 from app.hydroclimate import hydrology
 from app.main import app
 from app.plates import MAX_AUTO_PLATES, MIN_AUTO_PLATES
+from app.plate_partition import MICROPLATE_TARGETS_KM2
 
 from .river_fixtures import spill_hop_fields
 
@@ -518,7 +519,7 @@ def test_generate_disconnect_mid_stream_still_finishes_generating(client):
     _wait_until(lambda: client.get("/world/summary").status_code == 200)
     summary = client.get("/world/summary").json()
     assert summary["seed"] == 1
-    assert summary["num_plates"] == 10
+    assert summary["num_plates"] == 10 + len(MICROPLATE_TARGETS_KM2)
 
 
 def test_overlapping_step_returns_503(client, monkeypatch):
@@ -683,7 +684,7 @@ def test_generate_returns_summary(client):
     resp = _post_generate(client, json={"seed": 1, "num_plates": 6})
     assert resp.status_code == 200
     body = resp.json()
-    assert body["num_plates"] == 6
+    assert body["num_plates"] == 6 + len(MICROPLATE_TARGETS_KM2)
     assert body["elapsed_years"] == 0.0
     assert body["seed"] == 1
     assert body["surface"] == "quad"
@@ -869,7 +870,7 @@ def test_render_out_of_range_dimensions_return_400(client):
 def test_generate_replaces_previous_world(client):
     _post_generate(client, json={"seed": 5, "num_plates": 6})
     resp = _post_generate(client, json={"seed": 6, "num_plates": 8})
-    assert resp.json()["num_plates"] == 8
+    assert resp.json()["num_plates"] == 8 + len(MICROPLATE_TARGETS_KM2)
 
 
 def test_generate_without_num_plates_picks_a_plausible_count(client):
@@ -2332,7 +2333,7 @@ def test_animate_progress_carries_a_live_stats_snapshot(client):
     # Steps well inside merge_split.SPLIT_MIN_AGE_YEARS, so no plate can rift mid-recording.
     progress = [json.loads(line) for line in resp.text.splitlines() if line.strip() and json.loads(line)["type"] == "progress"]
     assert [m["stats"]["elapsed_years"] for m in progress] == [0.0, 100_000.0, 200_000.0]
-    assert all(m["stats"]["plate_count"] == 6 for m in progress)
+    assert all(m["stats"]["plate_count"] == 6 + len(MICROPLATE_TARGETS_KM2) for m in progress)
 
 
 def test_animate_steps_per_frame_runs_every_step_but_renders_only_the_last(client):

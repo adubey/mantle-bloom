@@ -11,6 +11,7 @@ from app.elevation_lines import (
     line_spacing_rad,
 )
 from app.lithosphere_plate import build_plate_tiling, cratons_first_layout, generate_plates
+from app.plate_partition import MICROPLATE_TARGETS_KM2
 from app.plates import (
     ELLIPSE_OUTLINE_POINTS,
     MIN_OCEANIC_PLATES,
@@ -69,7 +70,7 @@ def test_node_density_choices_all_produce_a_valid_world():
 
 def test_generate_plates_count_and_crust_types():
     plates = generate_plates(seed=42, num_plates=10)
-    assert len(plates) == 10
+    assert len(plates) == 10 + len(MICROPLATE_TARGETS_KM2)
     assert all(p.crust_type in ("continental", "oceanic") for p in plates)
 
 
@@ -141,7 +142,7 @@ def test_voronoi_points_is_deterministic():
 
 def test_generate_world_matches_plate_count():
     world = generate_world(seed=7, num_plates=9)
-    assert len(world.plates) == 9
+    assert len(world.plates) == 9 + len(MICROPLATE_TARGETS_KM2)
     assert world.elapsed_years == 0.0
 
 

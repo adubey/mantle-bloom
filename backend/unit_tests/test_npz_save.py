@@ -159,7 +159,7 @@ def test_entry_count_stays_batched(stepped_bytes):
     _, zf = _manifest(stepped_bytes)
     # One entry per plate field plus one packed entry per dataclass-list column --
     # not one entry per array (see #594: ~9,000 entries unbatched).
-    assert len(zf.namelist()) < 500
+    assert len(zf.namelist()) < 700
 
 
 def test_v5_save_is_smaller_than_the_pickle_it_replaces(stepped_world):

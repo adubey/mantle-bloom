@@ -20,6 +20,23 @@ def test_every_point_has_one_owner_and_every_plate_is_connected(layout):
     assert layout.plate.shape == (layout.lattice.size,)
     assert set(np.unique(layout.plate)) == set(range(layout.num_plates))
     assert pp.label_components(layout.lattice, layout.plate) == layout.num_plates
+    assert len(layout.microplate_hosts) == len(pp.MICROPLATE_TARGETS_KM2)
+    assert all(layout.continent[layout.plate == plate_id].max(initial=-1) < 0 for plate_id in layout.microplate_hosts)
+
+
+def test_microplates_are_oceanic_and_keep_their_hosts_connected(layout):
+    for plate_id, host_id in layout.microplate_hosts.items():
+        cells = layout.plate == plate_id
+        assert np.all(layout.continent[cells] < 0)
+        assert pp.label_components(layout.lattice, np.where(cells, 1, 0)) == 2
+        assert np.count_nonzero(layout.plate == host_id) >= pp.node_floor(1.0)
+
+
+def _partition_without_microplates(layout):
+    labels = layout.plate.copy()
+    for microplate_id, host_id in layout.microplate_hosts.items():
+        labels[labels == microplate_id] = host_id
+    return labels
 
 
 def test_cores_are_indivisible(layout):
@@ -50,11 +67,13 @@ def test_path_distances_through_a_core_stay_geodesic(layout):
 
 def test_each_plate_stays_in_its_area_band_and_above_the_node_floor(layout):
     area = layout.lattice.area_km2
-    start = np.bincount(layout.initial_plate, weights=area, minlength=layout.num_plates)
-    final = np.bincount(layout.plate, weights=area, minlength=layout.num_plates)
+    base_count = int(layout.initial_plate.max()) + 1
+    start = np.bincount(layout.initial_plate, weights=area, minlength=base_count)
+    final = np.bincount(_partition_without_microplates(layout), weights=area, minlength=base_count)
     assert np.all(final >= pp.PLATE_AREA_BAND[0] * start - 1e-6)
     assert np.all(final <= pp.PLATE_AREA_BAND[1] * start + 1e-6)
-    assert np.bincount(layout.plate).min() >= pp.node_floor(1.0)
+    base_counts = np.bincount(_partition_without_microplates(layout), minlength=base_count)
+    assert base_counts.min() >= pp.node_floor(1.0)
 
 
 def test_refinement_never_raises_the_boundary_cost_and_stops_within_its_sweeps(layout):
@@ -62,7 +81,7 @@ def test_refinement_never_raises_the_boundary_cost_and_stops_within_its_sweeps(l
     assert len(costs) - 1 <= pp.REFINE_MAX_SWEEPS
     assert np.all(np.diff(costs) <= 1e-6)
     assert costs[-1] < costs[0]
-    final = pp.boundary_cost(layout.lattice, layout.plate, pp.point_costs(layout.continent, layout.core, layout.belt), layout.land)
+    final = pp.boundary_cost(layout.lattice, _partition_without_microplates(layout), pp.point_costs(layout.continent, layout.core, layout.belt), layout.land)
     assert final == pytest.approx(costs[-1], rel=1e-9)
     # Cores never move.
     assert np.array_equal(layout.plate[layout.is_core], layout.initial_plate[layout.is_core])

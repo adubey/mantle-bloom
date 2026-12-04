@@ -247,13 +247,15 @@ are `continent_layout.build_geography`; the relief fields are drawn next and giv
 mask (continental crust whose relief sample clears the land threshold); steps 4-5 are
 `plate_partition.partition_plates`, which reads that mask:
 
-1. **Continents.** 4-7 centres (`CONTINENT_COUNT_RANGE`), Poisson-disc sampled
-   `CONTINENT_SPACING_KM = 4000` apart. `continental_fraction` is a share of the surface here,
-   clamped to 0.05-0.9 and defaulting to `plates.CONTINENTAL_AREA_FRACTION = 0.5`; a
-   Dirichlet draw (`CONTINENT_SIZE_CONCENTRATION = 32`) splits that area between continents: unequal, but over
-   seeds 1-40 the smallest holds at least 9% and the largest at most 32% of it (#793).
+1. **Continents.** 6-10 centres (`CONTINENT_COUNT_RANGE`), Poisson-disc sampled
+   `CONTINENT_SPACING_KM = 4000` apart. The production layout enforces a 300 km minimum gap
+   while margins grow for half of the undirected nearest-neighbour pairs of centres. The
+   selected pairs are sampled without replacement from a per-world deterministic seed.
+   `continental_fraction` is a share of the surface here, clamped to 0.05-0.9 and defaulting
+   to `plates.CONTINENTAL_AREA_FRACTION = 0.5`; a Dirichlet draw
+   (`CONTINENT_SIZE_CONCENTRATION = 12`) splits that area between continents.
 2. **Cratons.** Nuclei chain out from each continent's centre. Each new nucleus starts a new
-   craton with probability `CRATON_CLUSTER_CONCENTRATION / (that + n)` (8, n the continent's
+   craton with probability `CRATON_CLUSTER_CONCENTRATION / (that + n)` (2, n the continent's
    nuclei so far); otherwise it joins an existing craton below `CRATON_MAX_AREA_KM2` (18 M km²),
    chosen in proportion to its nuclei, 0.8-1.3 of that craton's reach from one of its nuclei
    (`NUCLEUS_JOIN_STEP_RANGE`), so the disks overlap into one composite craton (a Chinese
@@ -303,6 +305,12 @@ mask (continental crust whose relief sample clears the land threshold); steps 4-
 The land cost acts mainly through the choice between candidate partitions: refinement alone
 stops at a local minimum, since a straight boundary across a continent's interior can't
 move off it one cell at a time.
+
+After refinement, six connected oceanic margin patches are carved from existing plates, with
+target areas 0.65-0.9 million km². Each patch starts at an oceanic plate boundary, stays at
+least 1,200 km from the other added patches, and leaves its host above the plate node floor.
+This adds a small-plate tail to the generated oceanic plate population. Refinement metrics
+describe the partition immediately before this carving.
 
 `lithosphere_plate._generate_cratons_first` then builds each plate from the points labelled
 with it (`PlateWithSparseQuadPatch.from_lattice`, a cell joining the plate of its nearest
