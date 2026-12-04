@@ -103,12 +103,14 @@ World generation chooses a set of plate centers, divides the sphere into plate t
 and gives those territories starting crust and elevation. The seed makes the random choices
 repeatable: using the same seed and settings creates the same starting world.
 
-Total plate count isn't asked of the caller: `num_plates`, if not given, is drawn from the
-seed's own RNG stream (`plates.MIN_AUTO_PLATES = 8` to `plates.MAX_AUTO_PLATES = 20`), so the
-world still tiles itself the same deterministic way for a given seed without the caller
-having to pick a number. That many *primary* seed points are scattered uniformly on the unit
-sphere (normalized Gaussian samples), and each gets a plate-local frame built from its own
-seed (`geometry.plate_frame_from_seed`).
+When `num_plates` is omitted, the base plate count is drawn from the seed's own RNG stream
+(`plates.MIN_AUTO_PLATES = 8` to `plates.MAX_AUTO_PLATES = 20`), so the world still tiles
+itself the same deterministic way for a given seed without the caller having to pick a number.
+In cratons-first random worlds, this count is the number of large/base plates before up to six
+oceanic microplates are added; other generation modes use it as the total count. That many
+*primary* seed points are scattered uniformly on the unit sphere (normalized Gaussian
+samples), and each gets a plate-local frame built from its own seed
+(`geometry.plate_frame_from_seed`).
 
 A plate is not a single Voronoi cell, though: alongside the primaries,
 `lithosphere_plate.build_plate_tiling` scatters `EXTRA_SITES_PER_PLATE = 2` extra sites per
@@ -306,9 +308,9 @@ The land cost acts mainly through the choice between candidate partitions: refin
 stops at a local minimum, since a straight boundary across a continent's interior can't
 move off it one cell at a time.
 
-After refinement, six connected oceanic margin patches are carved from existing plates, with
-target areas 0.65-0.9 million km². Each patch starts at an oceanic plate boundary, stays at
-least 1,200 km from the other added patches, and leaves its host above the plate node floor.
+After refinement, up to six connected oceanic margin patches are carved from existing plates,
+with target areas 0.65-0.9 million km². Each patch starts at an oceanic plate boundary; patch
+seeds are at least 1,200 km apart, and each patch leaves its host above the plate node floor.
 This adds a small-plate tail to the generated oceanic plate population. Refinement metrics
 describe the partition immediately before this carving.
 

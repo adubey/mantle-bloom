@@ -554,15 +554,17 @@ def _continents(
         remaining = areas[k] - float(lat.area_km2[in_core].sum())
         if remaining > 0.0 and len(rest):
             _grow_continent_region(lat, continent, rest, k, remaining, perturbed, min_gap_km, partners)
-    # With a clearance gap, each region has already exhausted its connected, gap-eligible
-    # frontier. Reopening unclaimed cells could only retry that frontier and risks admitting
-    # a selected pair's blocked margin. Keep the legacy shortfall fill for gap-free layouts.
-    if min_gap_km <= 0.0:
-        for k in range(n_c):
-            shortfall = areas[k] - float(lat.area_km2[continent == k].sum())
-            free = np.flatnonzero(continent < 0)
-            if shortfall > lat.area_km2.max() and len(free):
-                _grow_continent_region(lat, continent, free, k, shortfall, perturbed, min_gap_km, None)
+    # Centre pull can leave a block short of its target even after growing its own Voronoi
+    # region. Fill from all unclaimed cells, but keep the same pair filter: it rejects selected
+    # partners' current margins while leaving unpaired blocks free to recover their area.
+    for k in range(n_c):
+        shortfall = areas[k] - float(lat.area_km2[continent == k].sum())
+        free = np.flatnonzero(continent < 0)
+        partners = None if clearance_pairs is None else {
+            b if a == k else a for a, b in clearance_pairs if a == k or b == k
+        }
+        if shortfall > lat.area_km2.max() and len(free):
+            _grow_continent_region(lat, continent, free, k, shortfall, perturbed, min_gap_km, partners)
     return continent
 
 

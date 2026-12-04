@@ -1207,6 +1207,9 @@ def generate_plates(  # noqa: C901
     plateaus; `_HC_NOISE_AMPLITUDE_*`/`_OROGENIC_*`/`_PLATEAU_*` above set the amplitudes),
     with `elevation` itself computed once via isostasy at the end.
 
+    For random cratons-first worlds, `num_plates` is the base large-plate count; up to six
+    connected oceanic microplates are added afterward. Other modes return the requested total.
+
     `sketch` (the "Human-made" Generate World tab, see `worldsketch.py`), when given, replaces
     two independent pieces of the usual random generation rather than running alongside it:
     plate *sites* come from `worldsketch.sketch_plate_sites` (landmasses -> continental sites,
@@ -1509,7 +1512,8 @@ def cratons_first_layout(
         rng, lat, num_plates, geography.continent, geography.core, geography.belt, node_density, land
     )
     partition = plate_partition.add_margin_microplates(
-        partition, lat, geography.continent, node_density, np.random.default_rng(seed)
+        partition, lat, geography.continent, node_density,
+        np.random.default_rng([seed, 0x6D706C74]),
     )
     return CratonsFirstSetup(continent_layout.ContinentLayout.from_parts(geography, partition, land), relief, ocean_relief, land_threshold)
 
