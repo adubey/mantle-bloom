@@ -71,6 +71,8 @@ The [early-flow and brake switch sweep](mantle-brake-switch-sweep.md) varies the
 
 The [12-setting warm-up and constant-brake sweep](mantle-brake-flow-12-sweep.md) holds each brake value constant across the 5 Myr flow switch, for early flows 8× and 4× and late flows 1× and 2×.
 
+The [16-setting craton-only brake sweep](craton-brake-flow-16-sweep.md) turns off the brake's relief and jam terms, keeps its craton term at 0.5, and crosses early and late flows of 8×, 4×, 2× and 1×. Late 1× flow reaches Earth's 2.99 cm/yr median boundary speed but not its global RMS. Early flow has little lasting effect.
+
 ## Reproduction
 
 The baseline was detached at `f499c56d`. Both worktrees used pinned dependencies and the native extension. [Results](results.json) contains the sampled areas, Euler vectors, step timings and per-plate boundary fractions. From the relevant worktree, run the [probe](../../bin/debug/probe_earthlike_generation.py) for each arm after checking the compute budget. Copy the probe into the baseline worktree’s `bin/debug` first. Use `--variant cratons` for the geography-only control.
@@ -85,3 +87,11 @@ backend/.venv/bin/python bin/debug/probe_earthlike_generation.py \
 For the tectonics continuation, use seed 7 and replace the step options in each command with `--plates-only --step-years 500000` followed by twenty `5000000` values.
 
 For the lower continental coverage cases, add `--continental-fraction 0.41` to the margin command and omit `--step-years`. Add `--craton-share 0.20` for the Archean-area trial. Add `--density 4` to repeat the resolution check on seed 7. Use `--maps <directory>` to render the starting maps.
+
+## Rift-line grid (10 seeds)
+
+[rift-grid-10seeds.md](rift-grid-10seeds.md) reports the 16 early x 12 late schedules run with `split_method="rift_lines"`, the app's default. Its summary is [rift-grid-10seeds.json](rift-grid-10seeds.json).
+
+## Raw outputs
+
+Raw probe outputs (2–5 MB per schedule) are not committed. They are kept locally in `~/mantle-bloom-captures/issue1135/`, one directory per sweep, each with a `SHA256SUMS` file. The summary JSON files record the raw file names and SHA-256 values.

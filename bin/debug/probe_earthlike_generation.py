@@ -166,7 +166,7 @@ def boundary_measures(world, plates, omegas):
     cache = world.boundary_search_cache
     forms = torque.force_forms(world)
     speeds, lengths, shares = [], [], {}
-    positive_pull_shares = {}
+    positive_pull_shares, band_lengths_km = {}, {}
     near_zero_normal_m = sliding_m = positive_pull_m = 0.0
     for plate in plates:
         neighbours = cache.neighbours(plate, plates, reach)
@@ -196,6 +196,7 @@ def boundary_measures(world, plates, omegas):
         own_positive_pull_m = length[band & positive_pull].sum()
         positive_pull_m += own_positive_pull_m
         positive_pull_shares[plate.plate_id] = float(own_positive_pull_m / own_band_m)
+        band_lengths_km[plate.plate_id] = float(own_band_m / 1e3)
         shares[plate.plate_id] = float(length[band & pulled].sum() / own_band_m)
     speed = np.concatenate(speeds) if speeds else np.empty(0)
     weights = np.concatenate(lengths) if lengths else np.empty(0)
@@ -210,6 +211,7 @@ def boundary_measures(world, plates, omegas):
         "pulled_share_by_plate": shares,
         "length_share_with_positive_pull": float(positive_pull_m / total) if total else None,
         "positive_pull_share_by_plate": positive_pull_shares,
+        "band_length_km_by_plate": band_lengths_km,
     }
 
 

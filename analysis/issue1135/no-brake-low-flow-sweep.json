@@ -1,0 +1,176 @@
+{
+ "condition_count": 3,
+ "all_solves_converged": true,
+ "max_relative_torque_residual": 6.795069024351279e-15,
+ "initial_fingerprints_match_by_seed": true,
+ "conditions": [
+  {
+   "early_flow": 1.0,
+   "late_flow": 1.0,
+   "contact_drag_multiplier": 0.0,
+   "late_contact_drag_multiplier": 0.0,
+   "craton_drag_multiplier": 1.0,
+   "craton_only_brake": false,
+   "median_relative_boundary_cm_per_yr_before_switch_5myr": 2.4816428101083408,
+   "median_relative_boundary_cm_per_yr_after_switch_5myr": 2.4816428101083408,
+   "median_relative_boundary_cm_per_yr_20myr": 2.7759907595422373,
+   "median_global_rms_cm_per_yr_20myr": 2.7758277784231704,
+   "median_paired_slab_pull_gain_cm_per_yr_20myr": 1.5050008254856297,
+   "median_positive_pull_boundary_share_20myr": 0.23645432860061158,
+   "median_plates_under_5pct_pull_fraction_20myr": 0.07692307692307693,
+   "median_plates_20myr": 21,
+   "seeds": [
+    {
+     "seed": 7,
+     "initial_fingerprint": "1f6a135f0570a8650b710c11861de914e88078cdaf7db33c8c063c57c24f9478",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 2.3755490306502813,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 2.3755490306502813,
+     "relative_boundary_cm_per_yr_20myr": 2.6604164464857334,
+     "global_rms_cm_per_yr_20myr": 2.88859854694844,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 1.1477564560569748,
+     "positive_pull_boundary_share_20myr": 0.20893373964483547,
+     "plates_under_5pct_pull_fraction_20myr": 0.07692307692307693,
+     "plates_20myr": 26
+    },
+    {
+     "seed": 11,
+     "initial_fingerprint": "2deeab0bef8c374e8829db413fbfa4170c05d9ecfa4794b83d7d6c4ba2d7d668",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 2.5863965470347248,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 2.5863965470347248,
+     "relative_boundary_cm_per_yr_20myr": 3.2330833430961814,
+     "global_rms_cm_per_yr_20myr": 2.7758277784231704,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 1.7969026469621407,
+     "positive_pull_boundary_share_20myr": 0.2488228339437833,
+     "plates_under_5pct_pull_fraction_20myr": 0.1111111111111111,
+     "plates_20myr": 18
+    },
+    {
+     "seed": 2024,
+     "initial_fingerprint": "0dff2d3069648161ce09a5f3bbcb38a9f63aea4fe01335115c0a38f0fa06f70d",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 2.4816428101083408,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 2.4816428101083408,
+     "relative_boundary_cm_per_yr_20myr": 2.7759907595422373,
+     "global_rms_cm_per_yr_20myr": 2.514407462669312,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 1.5050008254856297,
+     "positive_pull_boundary_share_20myr": 0.23645432860061158,
+     "plates_under_5pct_pull_fraction_20myr": 0.0,
+     "plates_20myr": 21
+    }
+   ],
+   "raw_output_filename": "flow-1.json",
+   "raw_output_sha256": "4f41775ca3ec0c437c7bd836c543a05fc8daf80546cb896e5124446c3a3edacc"
+  },
+  {
+   "early_flow": 0.75,
+   "late_flow": 0.75,
+   "contact_drag_multiplier": 0.0,
+   "late_contact_drag_multiplier": 0.0,
+   "craton_drag_multiplier": 1.0,
+   "craton_only_brake": false,
+   "median_relative_boundary_cm_per_yr_before_switch_5myr": 2.0976222725463165,
+   "median_relative_boundary_cm_per_yr_after_switch_5myr": 2.0976222725463165,
+   "median_relative_boundary_cm_per_yr_20myr": 2.831829590059771,
+   "median_global_rms_cm_per_yr_20myr": 2.4050688228847696,
+   "median_paired_slab_pull_gain_cm_per_yr_20myr": 1.7341541614826252,
+   "median_positive_pull_boundary_share_20myr": 0.22682384754464294,
+   "median_plates_under_5pct_pull_fraction_20myr": 0.11538461538461539,
+   "median_plates_20myr": 16,
+   "seeds": [
+    {
+     "seed": 7,
+     "initial_fingerprint": "1f6a135f0570a8650b710c11861de914e88078cdaf7db33c8c063c57c24f9478",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 2.086775568309894,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 2.086775568309894,
+     "relative_boundary_cm_per_yr_20myr": 2.4122507985478086,
+     "global_rms_cm_per_yr_20myr": 2.4050688228847696,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 1.3039921514191237,
+     "positive_pull_boundary_share_20myr": 0.21210701107984636,
+     "plates_under_5pct_pull_fraction_20myr": 0.11538461538461539,
+     "plates_20myr": 26
+    },
+    {
+     "seed": 11,
+     "initial_fingerprint": "2deeab0bef8c374e8829db413fbfa4170c05d9ecfa4794b83d7d6c4ba2d7d668",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 2.0976222725463165,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 2.0976222725463165,
+     "relative_boundary_cm_per_yr_20myr": 2.8948715802395806,
+     "global_rms_cm_per_yr_20myr": 2.315820213769792,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 1.8609326489784495,
+     "positive_pull_boundary_share_20myr": 0.24432872299357983,
+     "plates_under_5pct_pull_fraction_20myr": 0.125,
+     "plates_20myr": 16
+    },
+    {
+     "seed": 2024,
+     "initial_fingerprint": "0dff2d3069648161ce09a5f3bbcb38a9f63aea4fe01335115c0a38f0fa06f70d",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 2.3040013728015944,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 2.3040013728015944,
+     "relative_boundary_cm_per_yr_20myr": 2.831829590059771,
+     "global_rms_cm_per_yr_20myr": 2.456128466786001,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 1.7341541614826252,
+     "positive_pull_boundary_share_20myr": 0.22682384754464294,
+     "plates_under_5pct_pull_fraction_20myr": 0.0,
+     "plates_20myr": 15
+    }
+   ],
+   "raw_output_filename": "flow-0.75.json",
+   "raw_output_sha256": "51aeb7631d7435c99fffc838b9b724348e99e9903fe0909e318c0883b963b335"
+  },
+  {
+   "early_flow": 0.5,
+   "late_flow": 0.5,
+   "contact_drag_multiplier": 0.0,
+   "late_contact_drag_multiplier": 0.0,
+   "craton_drag_multiplier": 1.0,
+   "craton_only_brake": false,
+   "median_relative_boundary_cm_per_yr_before_switch_5myr": 1.9524864249456462,
+   "median_relative_boundary_cm_per_yr_after_switch_5myr": 1.9524864249456462,
+   "median_relative_boundary_cm_per_yr_20myr": 2.36479841210735,
+   "median_global_rms_cm_per_yr_20myr": 1.9827110032522257,
+   "median_paired_slab_pull_gain_cm_per_yr_20myr": 1.5971286242272615,
+   "median_positive_pull_boundary_share_20myr": 0.21432867657076735,
+   "median_plates_under_5pct_pull_fraction_20myr": 0.11764705882352941,
+   "median_plates_20myr": 17,
+   "seeds": [
+    {
+     "seed": 7,
+     "initial_fingerprint": "1f6a135f0570a8650b710c11861de914e88078cdaf7db33c8c063c57c24f9478",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 1.5988056585666588,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 1.5988056585666588,
+     "relative_boundary_cm_per_yr_20myr": 2.36479841210735,
+     "global_rms_cm_per_yr_20myr": 2.093896890714621,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 1.5971286242272615,
+     "positive_pull_boundary_share_20myr": 0.2029212066451561,
+     "plates_under_5pct_pull_fraction_20myr": 0.11538461538461539,
+     "plates_20myr": 26
+    },
+    {
+     "seed": 11,
+     "initial_fingerprint": "2deeab0bef8c374e8829db413fbfa4170c05d9ecfa4794b83d7d6c4ba2d7d668",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 1.9524864249456462,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 1.9524864249456462,
+     "relative_boundary_cm_per_yr_20myr": 2.704798189839435,
+     "global_rms_cm_per_yr_20myr": 1.8528075422276644,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 2.093265341002139,
+     "positive_pull_boundary_share_20myr": 0.22402065428029028,
+     "plates_under_5pct_pull_fraction_20myr": 0.13333333333333333,
+     "plates_20myr": 15
+    },
+    {
+     "seed": 2024,
+     "initial_fingerprint": "0dff2d3069648161ce09a5f3bbcb38a9f63aea4fe01335115c0a38f0fa06f70d",
+     "relative_boundary_cm_per_yr_before_switch_5myr": 2.0752096234015713,
+     "relative_boundary_cm_per_yr_after_switch_5myr": 2.0752096234015713,
+     "relative_boundary_cm_per_yr_20myr": 2.2597059673943147,
+     "global_rms_cm_per_yr_20myr": 1.9827110032522257,
+     "paired_slab_pull_gain_cm_per_yr_20myr": 1.5433014956402986,
+     "positive_pull_boundary_share_20myr": 0.21432867657076735,
+     "plates_under_5pct_pull_fraction_20myr": 0.11764705882352941,
+     "plates_20myr": 17
+    }
+   ],
+   "raw_output_filename": "flow-0.5.json",
+   "raw_output_sha256": "1c5633bd39e71ef510d42eda0a947e471f99732dbd03dc9bef8c1f0f8bf6a879"
+  }
+ ]
+}
