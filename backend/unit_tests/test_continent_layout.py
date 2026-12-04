@@ -138,7 +138,8 @@ def test_continents_are_unequal_but_all_substantial():
         shares = np.bincount(geography.continent[geography.continent >= 0])
         shares = shares[shares > 0] / shares.sum()
         assert cl.CONTINENT_COUNT_RANGE[0] <= len(shares) <= cl.CONTINENT_COUNT_RANGE[1]
-        # The selected 6-10 block distribution allows a narrow tail around 5%.
+        # At this density the minimum across 30 layouts is 4.17% (seed 22); the selected
+        # 6-10 block distribution allows a narrow tail around 5%.
         assert shares.min() >= 0.04, seed
         assert shares.max() <= 0.40, seed
 
@@ -188,3 +189,27 @@ def test_ocean_gap_preserves_default_and_separates_margin_growth():
             connected_components(lat.graph()[protected][:, protected], directed=False)[0] if len(protected) else 0
         )
         assert block_components <= max(1, protected_components)
+
+
+def test_selected_clearance_pairs_keep_their_margins_apart(monkeypatch):
+    selected_pairs = {}
+    original = cl._nearest_centre_pairs
+
+    def capture(centres, share, seed):
+        selected_pairs["pairs"] = original(centres, share, seed)
+        return selected_pairs["pairs"]
+
+    monkeypatch.setattr(cl, "_nearest_centre_pairs", capture)
+    seed = 271828
+    geography = cl.build_geography(
+        np.random.default_rng(seed), 0.1, 0.5,
+        min_continent_gap_km=300.0, clearance_pair_share=0.5, clearance_seed=seed,
+    )
+    protected = (geography.core >= 0) | geography.belt
+    for a, b in selected_pairs["pairs"]:
+        for own, other in ((a, b), (b, a)):
+            margin = np.flatnonzero((geography.continent == own) & ~protected)
+            partner = np.flatnonzero(geography.continent == other)
+            if len(margin) and len(partner):
+                distance = cl._nearest_km(geography.lattice.xyz[partner], geography.lattice.xyz[margin])
+                assert np.min(distance) >= 300.0

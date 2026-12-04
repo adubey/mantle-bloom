@@ -554,16 +554,15 @@ def _continents(
         remaining = areas[k] - float(lat.area_km2[in_core].sum())
         if remaining > 0.0 and len(rest):
             _grow_continent_region(lat, continent, rest, k, remaining, perturbed, min_gap_km, partners)
-    # A continent whose own region was too small for its area (the centre pull can shrink
-    # it) takes the shortfall from points no continent claimed, in its own growth order.
-    for k in range(n_c):
-        shortfall = areas[k] - float(lat.area_km2[continent == k].sum())
-        free_mask = continent < 0
-        if min_gap_km > 0.0:
-            free_mask &= owner == k
-        free = np.flatnonzero(free_mask)
-        if shortfall > lat.area_km2.max() and len(free):
-            _grow_continent_region(lat, continent, free, k, shortfall, perturbed, min_gap_km, partners)
+    # With a clearance gap, each region has already exhausted its connected, gap-eligible
+    # frontier. Reopening unclaimed cells could only retry that frontier and risks admitting
+    # a selected pair's blocked margin. Keep the legacy shortfall fill for gap-free layouts.
+    if min_gap_km <= 0.0:
+        for k in range(n_c):
+            shortfall = areas[k] - float(lat.area_km2[continent == k].sum())
+            free = np.flatnonzero(continent < 0)
+            if shortfall > lat.area_km2.max() and len(free):
+                _grow_continent_region(lat, continent, free, k, shortfall, perturbed, min_gap_km, None)
     return continent
 
 
