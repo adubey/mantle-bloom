@@ -108,7 +108,7 @@ class SeasonalSurface:
         self.land_water_fraction = self.geometry.restrict(np.where(fine_ocean, 0.0, water))
         self.wind = climate_wind.compute_seasonal_winds(
             self.terrain, ~fine_ocean, world.axial_tilt_deg, geometry=self.wind_geometry,
-            solar_multiplier=world.solar_multiplier,
+            solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
         )
 
     def solve_moisture(

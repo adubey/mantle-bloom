@@ -24,7 +24,7 @@ from rfc0022_g3_worlds import KNOWN_TUNING_SEEDS, ROOT, WorldExperiment, _base_p
 from rfc0022_runtime import water_budget
 
 from app.hydroclimate.climate_moisture import MoistureSurface, compute_seasonal_moisture
-from app.hydroclimate.climate_wind import compute_seasonal_winds, solstice_declinations, wind_geometry_for_density
+from app.hydroclimate.climate_wind import SeasonalWindSnapshot, solstice_declinations, wind_geometry_for_density
 
 
 def _summary(samples):
@@ -46,7 +46,7 @@ def _verify(experiment, density, pool):
     world = experiment.world
     params = experiment.params
     declinations = solstice_declinations(world.axial_tilt_deg)
-    preceding_rain = experiment.run(declinations, pool, capture=True)[2]
+    _, _, preceding_rain, reference_winds, _ = experiment.run(declinations, pool, capture=True)
 
     def snapshot():
         experiment.refresh_surface()
@@ -56,13 +56,16 @@ def _verify(experiment, density, pool):
 
     fields = snapshot()
     geometry = wind_geometry_for_density(density)
-    wind = compute_seasonal_winds(experiment.terrain, experiment.land, world.axial_tilt_deg, geometry=geometry)
+    # Replay the reference forcing to compare moisture kernels independently of #1119.
+    winds = tuple(
+        SeasonalWindSnapshot(dec, *wind) for dec, wind in zip(declinations, reference_winds, strict=True)
+    )
     surface = MoistureSurface(
         experiment.terrain, experiment.coarse_ocean,
         experiment._project_sst(fields.ocean_temperature_c), experiment.land_temperature,
         experiment.land_water_fraction, experiment.recycling,
     )
-    production = partial(compute_seasonal_moisture, wind.seasons, geometry, surface)
+    production = partial(compute_seasonal_moisture, winds, geometry, surface)
     result = production()
     expected = fields.precipitation_mm
     np.testing.assert_allclose(result.precipitation_mm, expected, rtol=1e-12, atol=1e-9)

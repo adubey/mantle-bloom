@@ -181,6 +181,7 @@ Gate 2 load, mesh and capacity diagnostics.
 | [`measure_ice_loading.py`](debugging/scripts-water-ice.md#measure_ice_loadingpy) | isostatic ice-load deflection |
 | [`measure_meltwater_faults.py`](debugging/scripts-water-ice.md#measure_meltwater_faultspy) | earthquakes triggered by ice unloading |
 | [`measure_climate_fields.py`](debugging/scripts-water-ice.md#measure_climate_fieldspy) | temperature, humidity and precipitation by latitude band in two trees |
+| [`rfc0022_ocean_wind_snapshot.py`](debugging/scripts-water-ice.md#rfc0022_ocean_wind_snapshotpy) | coastal rainfall, wind and atmospheric water import in one snapshot |
 
 ### Surface, saves, sweeps and profiling
 

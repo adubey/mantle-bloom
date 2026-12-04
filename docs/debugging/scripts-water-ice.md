@@ -341,3 +341,12 @@ also use their recorded baseline backends for the retired humidity sweep.
 backend/.venv/bin/python bin/debug/measure_climate_fields.py world.mbworld --myr 10 --step-years 250000 \
   --checkpoint-myr 2 --backend ../<baseline-worktree>/backend --out /tmp/main.json
 ```
+
+### `rfc0022_ocean_wind_snapshot.py`
+
+Compares production climate in two worktrees using the same world save and a
+fresh moisture solve. It records area-weighted rainfall, coastal and interior
+means, and net atmospheric water import onto land. Use the output wind arrays
+for vector differences and the exact climate save for paired map rendering.
+The [ocean-wind comparison](../../analysis/issue1119/README.md) gives the
+commands and controls.

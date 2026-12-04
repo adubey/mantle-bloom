@@ -274,10 +274,7 @@ def compute_ridge_height(
 ) -> np.ndarray:
     """Compute non-negative sub-grid ridge excess relative to the 500 km smoothed terrain.
 
-    Accepts signed `terrain_m` without clamping ocean pixels to 0 m so outputs match the
-    G3b/G4 reference (`WorldExperiment.refresh_surface`) to machine round-off; callers that
-    want to suppress seafloor-slope blocking over open ocean must clamp ocean pixels before
-    calling.
+    Use the air-facing surface height, with ocean pixels set to sea level.
     """
     ring_mean = terrain_m[geom.relief_ring].mean(axis=0)
     smoothed = 0.5 * (terrain_m + ring_mean)
@@ -450,13 +447,13 @@ def compute_seasonal_winds(
     geometry: WindGridGeometry | None = None,
     params: SeasonalWindParams = DEFAULT_WIND_PARAMS,
     solar_multiplier: float = 1.0,
+    sea_level_m: float = 0.0,
     declinations_rad: tuple[float, ...] | None = None,
 ) -> SeasonalWindResult:
     """Solve seasonal HEALPix surface winds and remap the annual mean to lat-lon.
 
-    `terrain_m` is passed directly into the terrain gradient and `compute_ridge_height`
-    for G3b/G4 parity: passing negative bathymetry over ocean pixels allows seafloor slopes
-    to trigger orographic blocking unless ocean pixels are clamped to 0 m upstream.
+    `terrain_m` contains elevations in the same vertical datum as `sea_level_m`.
+    Ocean pixels in `is_land` use the sea surface for the gradient and ridge height.
     """
     try:
         model = WindModel(params.model)
@@ -487,6 +484,11 @@ def compute_seasonal_winds(
         )
     if not np.isfinite(terrain).all():
         raise ValueError("terrain_m must contain only finite values")
+    if not math.isfinite(sea_level_m):
+        raise ValueError("sea_level_m must be finite")
+
+    # Seafloor slopes cannot obstruct atmospheric flow (#1119).
+    terrain = np.where(land, terrain, sea_level_m)
 
     decs = (
         solstice_declinations(axial_tilt_deg)
