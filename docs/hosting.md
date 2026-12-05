@@ -1,7 +1,6 @@
 # Hosting: current setup and next decisions
 
-This page records Mantle-Bloom's current hosted shape and the boundary of that design. The
-full launch goals and open product decisions are in [launch readiness](../planning/launch-readiness.md).
+This page records Mantle-Bloom's current hosted shape and the boundary of that design.
 Local development and localhost sign-in are covered by [local hosting](local-hosting.md).
 
 ## Current deployment
@@ -204,13 +203,7 @@ Railway-specific: one replica, one multi-world registry, and one persistent chec
 Accounts, paid access and per-user worlds now run inside that contract (SQLite user store on
 the volume, one simulation worker serializing compute across worlds); adding parallel physics
 workers, a separate database or object store, or sharding still requires an explicit storage
-and execution design. The launch roadmap tracks the remaining decisions under [security and
-public service](../planning/launch-readiness.md#4-security-and-public-service) and
-[performance and capacity](../planning/launch-readiness.md#5-performance-and-capacity).
-
-Marketing and monetization notes are in [planning/marketing.md](../planning/marketing.md)
-and [planning/monetization.md](../planning/monetization.md).
+and execution design.
 
 The current service has no published capacity or availability target. Set those targets and
-choose which hosting responsibilities to keep before designing scale-out; see the launch
-roadmap's [decisions to settle](../planning/launch-readiness.md#decisions-to-settle-before-calling-this-a-launch-plan).
+choose which hosting responsibilities to keep before designing scale-out.

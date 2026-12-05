@@ -180,7 +180,6 @@ mantle-bloom/
     src/             # React + TypeScript + Canvas map viewer
     tests/           # node --test suite (cd frontend && npm test)
   docs/              # architecture, simulation model, API, hosting, debugging
-  planning/          # launch readiness, marketing and monetization notes
   rfc/               # model-change proposals and their lifecycle
   .railway/          # Railway deployment as code (railway.ts) — see docs/hosting.md
   Dockerfile         # hosted image: frontend build + Rust extension + Python runtime
