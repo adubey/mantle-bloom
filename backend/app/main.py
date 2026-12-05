@@ -1211,11 +1211,13 @@ def suggest_paint_plates(req: PaintSuggestPlatesRequest) -> dict:
     """Plate boundaries for a painted map, as generation would lay them out without drawn
     plates (painted_world.suggest_plate_boundaries), for the painter's Plates step (#1161).
     Returns `{"image_base64": PNG}` of white lines on transparent; 400 for an invalid map or
-    density."""
+    density, plate count or seed."""
     if req.node_density not in NODE_DENSITY_CHOICES:
         raise HTTPException(status_code=400, detail=f"unknown node_density {req.node_density!r}; choices are {NODE_DENSITY_CHOICES}")
     if req.num_plates is not None and not 1 <= req.num_plates <= MAX_GENERATE_PLATES:
         raise HTTPException(status_code=400, detail=f"num_plates must be between 1 and {MAX_GENERATE_PLATES}")
+    if req.seed < 0:
+        raise HTTPException(status_code=400, detail="seed must not be negative")
     try:
         masks = painted_world.parse_painted_image(base64.b64decode(req.image_base64))
     except Exception as exc:

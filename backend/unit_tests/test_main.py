@@ -3213,6 +3213,9 @@ def test_paint_plates_rejects_a_bad_map_or_density(client):
     assert resp.status_code == 400
     resp = client.post("/worlds/paint/plates", json={"image_base64": _painted_png_base64(), "node_density": 0.3})
     assert resp.status_code == 400
+    resp = client.post("/worlds/paint/plates", json={"image_base64": _painted_png_base64(), "seed": -1})
+    assert resp.status_code == 400
+    assert "seed" in resp.json()["detail"]
 
 
 def test_generate_rejects_a_painted_map_with_a_sketch_or_premade_world(client):

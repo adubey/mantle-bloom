@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
@@ -293,8 +294,11 @@ def parse_plate_image(image_bytes: bytes, plates: list[PaintedPlate]) -> Painted
         if plate.crust not in PLATE_CRUST_TYPES:
             raise ValueError(f"unknown plate crust type {plate.crust!r}")
         m = plate.motion
-        if m is not None and not (abs(m.lat_deg) <= 90.0 and np.hypot(m.east_cm_per_yr, m.north_cm_per_yr) <= MAX_PLATE_SPEED_CM_PER_YR):
-            raise ValueError(f"a plate motion needs a latitude within 90 degrees and at most {MAX_PLATE_SPEED_CM_PER_YR:g} cm/yr")
+        if m is None:
+            continue
+        values = (m.lat_deg, m.lon_deg, m.east_cm_per_yr, m.north_cm_per_yr)
+        if not (np.all(np.isfinite(values)) and abs(m.lat_deg) <= 90.0 and np.hypot(m.east_cm_per_yr, m.north_cm_per_yr) <= MAX_PLATE_SPEED_CM_PER_YR):
+            raise ValueError(f"a plate motion needs finite values, a latitude within 90 degrees and at most {MAX_PLATE_SPEED_CM_PER_YR:g} cm/yr")
     return PaintedPlates(label=label, plates=list(plates))
 
 
@@ -314,8 +318,8 @@ def suggest_plate_boundaries(masks: worldsketch.SketchMasks, seed: int, num_plat
     label = np.repeat(np.repeat(half, 2, axis=0), 2, axis=1)
     edge = label != np.roll(label, -1, axis=1)
     edge[:-1] |= label[:-1] != label[1:]
-    line = ndimage.binary_dilation(np.pad(edge, ((0, 0), (PAINT_GRID_W, PAINT_GRID_W)), mode="wrap"), iterations=_SUGGESTED_BOUNDARY_PX // 2)
-    line = line[:, PAINT_GRID_W : 2 * PAINT_GRID_W]
+    pad = _SUGGESTED_BOUNDARY_PX
+    line = ndimage.binary_dilation(np.pad(edge, ((0, 0), (pad, pad)), mode="wrap"), iterations=_SUGGESTED_BOUNDARY_PX // 2)[:, pad:-pad]
     rgba = np.zeros((PAINT_GRID_H, PAINT_GRID_W, 4), dtype=np.uint8)
     rgba[line] = (255, 255, 255, 255)
     out = io.BytesIO()
@@ -345,9 +349,7 @@ def drawn_partition(lat: Lattice, plates: PaintedPlates, node_density: float = 1
     label = plates.sample(lat.xyz).astype(np.int64)
     graph = lat.graph().tocoo()
     same = label[graph.row] == label[graph.col]
-    same_plate = graph.tocsr().copy()
-    same_plate.data = same.astype(float)
-    same_plate.eliminate_zeros()
+    same_plate = coo_matrix((np.ones(int(same.sum())), (graph.row[same], graph.col[same])), shape=graph.shape)
     _, piece = connected_components(same_plate, directed=False)
     sizes = np.bincount(piece)
     min_cells = int(np.ceil(MICROPLATE_MIN_CELLS * node_density))

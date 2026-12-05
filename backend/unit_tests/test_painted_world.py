@@ -284,6 +284,8 @@ def test_parse_plate_image_reads_each_pixels_plate():
         (np.zeros((H, W), dtype=int), [painted_world.PaintedPlate()], "2 to"),
         (_quarters(), [painted_world.PaintedPlate(crust="granite")] * 4, "crust type"),
         (_quarters(), [painted_world.PaintedPlate(motion=painted_world.PlateMotion(0.0, 0.0, 20.0, 0.0))] * 4, "cm/yr"),
+        (_quarters(), [painted_world.PaintedPlate(motion=painted_world.PlateMotion(0.0, float("nan"), 3.0, 0.0))] * 4, "finite"),
+        (_quarters(), [painted_world.PaintedPlate(motion=painted_world.PlateMotion(0.0, float("inf"), 3.0, 0.0))] * 4, "finite"),
     ],
 )
 def test_parse_plate_image_rejects_bad_maps_and_settings(label, settings, message):
