@@ -231,6 +231,13 @@ RIVER_HALO_FILL_FRACTION = 0.55
 # white/gray stops and LAKE_COLOR_RGB's darker muddy blue, so a glaciated node never reads
 # as "just a tall mountain" or "just a lake" at a glance.
 GLACIER_COLOR_RGB = (221, 240, 245)
+# The Elevation view's grounded-glacier tone: GLACIER_COLOR_RGB times hillshade times
+# BASE + RANGE * clip((surface - sea level) / FULL_ELEVATION_M, 0, 1), so a low glacier tongue
+# reads slightly darker than the top of an ice sheet. The Rust renderer (render/mod.rs) repeats
+# these literals, and the 3D globe's shader gets them through globe_mesh.palette.
+GLACIER_TONE_BASE = 0.93
+GLACIER_TONE_RANGE = 0.07
+GLACIER_TONE_FULL_ELEVATION_M = 4500.0
 # A hot, saturated red-orange -- distinct from elevation_colors' own high-peak browns/whites
 # and from both LAKE_COLOR_RGB/GLACIER_COLOR_RGB's cool blues, so a volcanic node reads as
 # "active/recent volcanism" at a glance rather than blending into ordinary high terrain.
@@ -3444,7 +3451,9 @@ def _render_map_png(  # noqa: C901
         if surface_ice is not None:
             # Keep the ice palette while letting altitude and the ice surface's own
             # slope distinguish a low glacier tongue from the top of an ice sheet.
-            glacier_tone = 0.93 + 0.07 * np.clip((elev - world.sea_level_m) / 4500.0, 0.0, 1.0)
+            glacier_tone = GLACIER_TONE_BASE + GLACIER_TONE_RANGE * np.clip(
+                (elev - world.sea_level_m) / GLACIER_TONE_FULL_ELEVATION_M, 0.0, 1.0,
+            )
             colors = np.rint(
                 _surface_ice_colors(colors, surface_ice, hillshade, glacier_tone, soft_sea_ice_edge=soft_sea_ice_edge)
             ).astype(np.uint8)
