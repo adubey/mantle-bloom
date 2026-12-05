@@ -635,10 +635,11 @@ def test_hosted_downgraded_free_user_can_list_and_export_own_worlds_only(tmp_pat
     store_b.save_status(checkpoint.RunStatus(running=False, step_years=50_000))
 
     proxy_paths: list[str] = []
+    binary_body = bytes(range(256)) * 4
 
     async def fake_proxy(request):
         proxy_paths.append(request.url.path)
-        return Response(b"bloom-bytes", media_type="application/octet-stream")
+        return Response(binary_body if request.url.path.endswith("/globe") else b"bloom-bytes", media_type="application/octet-stream")
 
     monkeypatch.setattr(hosted, "_proxy", fake_proxy)
 
@@ -673,7 +674,16 @@ def test_hosted_downgraded_free_user_can_list_and_export_own_worlds_only(tmp_pat
         assert client.patch(f"/worlds/{WORLD_ID}", json={"name": "Nope"}, cookies={auth.SESSION_COOKIE: ada_cookie}).status_code == 403
         assert client.delete(f"/worlds/{WORLD_ID}", cookies={auth.SESSION_COOKIE: ada_cookie}).status_code == 403
         assert client.get(f"/worlds/{WORLD_ID}/run", cookies={auth.SESSION_COOKIE: ada_cookie}).status_code == 403
+        assert client.get(f"/worlds/{WORLD_ID}/globe", cookies={auth.SESSION_COOKIE: ada_cookie}).status_code == 403
         assert proxy_paths == []
+
+        # A paid user's 3D globe mesh is binary and passes through byte for byte.
+        bob_cookie = auth.sign_token({"user": bob.id, "via": "google"}, secret.encode(), "session", 60)
+        mesh = client.get(f"/worlds/{world_b}/globe?field=biome", cookies={auth.SESSION_COOKIE: bob_cookie})
+        assert mesh.status_code == 200
+        assert mesh.content == binary_body
+        assert proxy_paths == [f"/worlds/{world_b}/globe"]
+        proxy_paths.clear()
 
         # Exporting Ada's own world proxies to the worker.
         exported = client.get(f"/worlds/{WORLD_ID}/save", cookies={auth.SESSION_COOKIE: ada_cookie})

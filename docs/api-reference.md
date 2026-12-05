@@ -684,6 +684,55 @@ hemisphere facing the viewer as an orthographic disc (see
 - `image_base64` decodes to a PNG. The frontend builds `data:image/png;base64,<this>` as an
   `<img>` source and draws it onto the canvas with `drawImage` -- see `MapCanvas.tsx`.
 
+## `GET /worlds/{world_id}/globe?field=elevation|biome&smooth_sea_ice=true&soft_sea_ice_edge=true`
+
+The 3D Globe view's data: a triangle mesh over the world's plate nodes and one field's values
+at each vertex, as one binary body (`application/octet-stream`, `Cache-Control: no-store`).
+The browser colours the mesh in shaders and rotates and zooms it without further requests;
+see [simulation-model/rendering-and-inspectors.md#3d-globe](simulation-model/rendering-and-inspectors.md#3d-globe)
+and `backend/app/globe_mesh.py`. `400` for an unknown `field`, `404` before generate. An
+empty world returns `200` with zero counts and zero-length sections. `smooth_sea_ice` and
+`soft_sea_ice_edge` mean what they mean on `/worlds/{world_id}/render`. The route holds the
+session lock, so it waits out an in-progress step like `/render` does. The access rules are
+the same as `/render`'s: free and anonymous users are refused.
+
+The mesh is cached per world until a step or load replaces the node cloud
+(`World.node_kdtree_cache`); the values are recomputed on every request, so a sea-level
+change shows on the next request.
+
+Body layout (format version 1, little-endian throughout):
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 4 bytes | magic `MBGL` |
+| 4 | uint32 | format version, `1` |
+| 8 | uint32 | `H`, the header's byte length |
+| 12 | `H` bytes | header, UTF-8 JSON, right-padded with spaces so that `12 + H` is a multiple of 4 |
+| from the header | | sections, each at the 4-byte-aligned absolute offset its header entry gives, zero-padded to 4 bytes |
+
+The header holds `world_id`, `elapsed_years`, `steps_taken`, `field`, `vertex_count` (V),
+`triangle_count` (T), `sea_level_m`, the field's `palette` and the `sections` list. Each
+section entry has `name`, `dtype` (`float32`, `uint32` or `uint8`), `components`, `offset` and
+`byte_length` (`count * components * dtype size`, where count is T for `triangles` and V
+otherwise). Sections come in this order:
+
+| Field | Section | dtype × components | Meaning |
+|---|---|---|---|
+| both | `positions` | float32 × 3 | unit vectors in the true (unrotated) frame: `x = cos lat cos lon`, `y = cos lat sin lon`, `z = sin lat` |
+| both | `triangles` | uint32 × 3 | vertex indices, counter-clockwise seen from outside |
+| elevation | `elevation_m` | float32 | surface elevation, bed plus grounded glacier (m) |
+| elevation | `hillshade` | float32 | the Elevation view's per-node hillshade multiplier |
+| elevation | `flags` | uint8 | bit 0 ocean, bit 1 visible lake, bit 2 inland sea, bit 3 grounded glacier, bit 4 frozen lake |
+| elevation | `sea_ice_cover` | uint8 | sea-ice colour weight × 255 (0 under glacier or frozen lake) |
+| biome | `biome_id` | uint8 | the winning biome at the vertex's biome-grid cell |
+| biome | `runner_up_id` | uint8 | the runner-up biome there |
+| biome | `winner_share` | uint8 | the winner's colour share × 255 |
+
+The elevation `palette` holds `stops_m`, `stops_rgb`, `lake_rgb`, `sea_rgb`, `glacier_rgb`,
+`glacier_tone_base`, `glacier_tone_range` and `glacier_tone_full_elevation_m`; the biome
+palette holds `rgb` and `names`, indexed by biome id. A body is about 46 bytes per vertex for
+elevation and 39 for biome: about 1.4 MB at node density 1 and 5.8 MB at density 4.
+
 ## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&show_boundaries=false&show_faults=false&show_plumes=false`
 
 Renders a surface-sampled shallow mantle section for the current world. `plane_angle_deg`
