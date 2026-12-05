@@ -1,16 +1,18 @@
 # Release notes
 
-## 3D Globe view
+## Tessellated views
 
-**3D Globe** joins the Map View list after Biome (#1157). It draws the planet as a triangle
-mesh over the plate nodes in the browser with WebGL, so dragging rotates it and scrolling
-zooms it with no wait for a new map render. The Elevation/Biome select under the view picks
-the field. The globe shares its centre with the other maps, so the Center readout, Re-center
-and the small globe selector work as before, and switching back to a flat map keeps the
-same centre. Recording, measuring, overlays and click-to-probe stay on the 2D views. It needs
-a browser with WebGL2; the 2D "Globe (orthographic)" projection is unchanged.
+**Elevation (tessellated)** and **Biome (tessellated)** join the Map View list after Biome
+(#1157). They draw the planet as a triangle mesh over the plate nodes in the browser with
+WebGL, so dragging rotates the map with no wait for a new map render. The projection select
+works as on the other maps: Behrmann and Eckert IV give flat maps, and "Globe (perspective)"
+gives a globe that scrolling zooms. The views share their centre with the other maps, so the
+Center readout, Re-center and the small globe selector work as before, and switching to
+another view keeps the same centre. They show the plain "Orbital view" shading only;
+climate washes, overlays, recording, measuring and click-to-probe stay on the server-drawn
+views. They need a browser with WebGL2.
 
-The globe is subdivided in the browser before drawing, so coasts, lake shores, glacier edges
+The mesh is subdivided in the browser before drawing, so coasts, lake shores, glacier edges
 and the shelf shading curve smoothly rather than stepping along the node grid. Biome colours
 blend across climate cells, and the Biome coast follows the mesh rather than the climate
 grid.

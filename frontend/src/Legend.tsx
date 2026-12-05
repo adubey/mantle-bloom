@@ -36,7 +36,7 @@ interface Props {
   // The map overlays drawn over this view (#1132, see mapOverlays.ts), bottom first; each gets
   // its own compact entry under the base map's legend.
   overlays?: MapOverlay[];
-  // False on the 3D Globe, whose perspective view has no single map scale.
+  // False on the tessellated views' perspective globe, whose perspective has no single map scale.
   showScaleBar?: boolean;
 }
 

@@ -686,10 +686,10 @@ hemisphere facing the viewer as an orthographic disc (see
 
 ## `GET /worlds/{world_id}/globe?field=elevation|biome&smooth_sea_ice=true&soft_sea_ice_edge=true`
 
-The 3D Globe view's data: a triangle mesh over the world's plate nodes and one field's values
+The tessellated views' data (Elevation and Biome, tessellated): a triangle mesh over the world's plate nodes and one field's values
 at each vertex (and, for Biome, two lat/lon colour grids), as one binary body (`application/octet-stream`, `Cache-Control: no-store`).
 The browser colours the mesh in shaders and rotates and zooms it without further requests;
-see [simulation-model/rendering-and-inspectors.md#3d-globe](simulation-model/rendering-and-inspectors.md#3d-globe)
+see [simulation-model/rendering-and-inspectors.md#tessellated-views](simulation-model/rendering-and-inspectors.md#tessellated-views)
 and `backend/app/globe_mesh.py`. `400` for an unknown `field`, `404` before generate. An
 empty world returns `200` with zero counts and zero-length sections. `smooth_sea_ice` and
 `soft_sea_ice_edge` mean what they mean on `/worlds/{world_id}/render`. The route holds the

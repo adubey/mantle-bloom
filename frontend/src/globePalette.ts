@@ -1,6 +1,6 @@
-// Shader inputs for the 3D Globe built from a globe mesh header's `palette` (globeMesh.ts), so
+// Shader inputs for the tessellated views built from a globe mesh header's `palette` (globeMesh.ts), so
 // the colours come from the server (backend globe_mesh.palette) rather than a hand-synced copy.
-// Pure: Globe3D.tsx wraps these arrays in three.js uniforms.
+// Pure: TessellatedMap.tsx wraps these arrays in three.js uniforms.
 
 import type { ElevationPalette } from "./globeMesh";
 

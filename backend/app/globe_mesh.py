@@ -1,10 +1,11 @@
-"""The 3D Globe view's data: a triangle mesh over the raw plate nodes plus per-vertex values.
+"""The tessellated views' data: a triangle mesh over the raw plate nodes plus per-vertex values.
 
-The browser draws the mesh with WebGL and colours it in shaders (frontend/src/Globe3D.tsx), so
-rotating or zooming the globe needs no server call. The server sends values, not colours: the
-colour constants travel in the payload's header (`palette`) so the browser carries no second
-hand-synced copy of them. See docs/api-reference.md for the binary layout and
-docs/simulation-model/rendering-and-inspectors.md#3d-globe for the rendering model.
+The browser draws the mesh with WebGL and colours it in shaders
+(frontend/src/TessellatedMap.tsx), so rotating or zooming the map needs no server call. The
+server sends values, not colours: the colour constants travel in the payload's header
+(`palette`) so the browser carries no second hand-synced copy of them. See
+docs/api-reference.md for the binary layout and
+docs/simulation-model/rendering-and-inspectors.md#tessellated-views for the rendering model.
 
 The mesh is the spherical Delaunay triangulation of the node cloud, which on the unit sphere is
 the convex hull of the nodes' unit vectors. Each node is one vertex, so per-vertex values are

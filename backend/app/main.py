@@ -2031,7 +2031,7 @@ def _admin_preview(session, projection, view, width, height, rotation, has_relie
 
 @app.get("/worlds/{world_id}/globe")
 def globe(world_id: str, field: str = "elevation", smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True) -> Response:
-    """The 3D Globe view's mesh: the node triangulation plus `field`'s per-vertex values, in
+    """The tessellated views' mesh: the node triangulation plus `field`'s per-vertex values, in
     globe_mesh's binary container (docs/api-reference.md). The browser colours and rotates it,
     so a rotation needs no new request. `400` for an unknown field, `404` before generate.
 

@@ -1,8 +1,10 @@
-// GLSL 3 shaders for the 3D Globe (Globe3D.tsx, three.js ShaderMaterial with glslVersion
-// GLSL3, so three prepends the version line, `position`, the matrices and `cameraPosition`).
-// Colours come from the mesh header's palette as uniforms (globePalette.ts); nothing here is a
-// colour constant. Both fragment shaders end with the same limb shade as globeTexture.ts's
-// paintGlobe: 0.72 + 0.28 * cos(angle between the surface normal and the view direction).
+// GLSL 3 shaders for the tessellated views (TessellatedMap.tsx, three.js ShaderMaterial with
+// glslVersion GLSL3, so three prepends the version line, `position`, the matrices and
+// `cameraPosition`). Colours come from the mesh header's palette as uniforms (globePalette.ts);
+// nothing here is a colour constant. On the perspective globe both surface fragment shaders end
+// with the same limb shade as globeTexture.ts's paintGlobe: 0.72 + 0.28 * cos(angle between the
+// surface normal and the view direction). Rendered into the flat maps' cube map they skip it
+// (uLimbShade 0), as the 2D flat maps have none.
 
 import { ELEVATION_STOP_COUNT } from "./globePalette";
 
@@ -21,12 +23,14 @@ void passSurface() {
 `;
 
 const LIMB_SHADE = /* glsl */ `
+uniform float uLimbShade; // 1 on the perspective globe, 0 into the flat maps' cube map
+
 in vec3 vNormal;
 in vec3 vWorldPosition;
 
 float limbShade() {
   vec3 viewDir = normalize(cameraPosition - vWorldPosition);
-  return 0.72 + 0.28 * max(dot(normalize(vNormal), viewDir), 0.0);
+  return mix(1.0, 0.72 + 0.28 * max(dot(normalize(vNormal), viewDir), 0.0), uLimbShade);
 }
 `;
 
@@ -174,5 +178,64 @@ void main() {
   vec2 uv = vec2((lon + PI) / (2.0 * PI), (0.5 * PI - lat) / PI);
   vec3 rgb = vCoast > 0.0 ? texture(uLandGrid, uv).rgb : texture(uOceanGrid, uv).rgb;
   fragColor = vec4(rgb * limbShade(), 1.0);
+}
+`;
+
+// The flat maps (Behrmann, Eckert IV): one full-screen quad. Each pixel goes back through the
+// 2D views' render transform (rotation.ts getRenderTransform) and inverse projection
+// (rotation.ts unproject) to a display-frame direction, then through the inverse view rotation
+// to the world frame, where it samples the cube map the surface shaders were rendered into.
+// Pixels off the map get the background colour.
+export const FLAT_MAP_VERTEX_SHADER = /* glsl */ `
+void main() {
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+export const FLAT_MAP_FRAGMENT_SHADER = /* glsl */ `
+precision highp float;
+
+uniform samplerCube uSurface;
+uniform mat3 uDisplayToWorld; // the transpose of the view rotation R
+uniform int uProjection; // 0 Behrmann, 1 Eckert IV
+uniform float uScale; // drawing-buffer pixels per projected unit
+uniform vec2 uOffset; // drawing-buffer pixels, y down from the top
+uniform float uBufferHeight;
+uniform vec3 uBackground;
+
+out vec4 fragColor;
+
+const float PI = 3.141592653589793;
+const float BEHRMANN_COS_PHI0 = 0.8660254037844387; // cos 30 deg
+const float ECKERT4_C = 0.4222382003157712; // 2 / sqrt(pi (4 + pi))
+const float ECKERT4_RHS_SCALE = 3.5707963267948966; // 2 + pi / 2
+
+// (lat, lon) for projected (x, y); false off the map.
+bool unproject(vec2 xy, out vec2 latLon) {
+  if (uProjection == 0) {
+    float sinLat = xy.y * BEHRMANN_COS_PHI0;
+    float lon = xy.x / BEHRMANN_COS_PHI0;
+    latLon = vec2(asin(clamp(sinLat, -1.0, 1.0)), lon);
+    return abs(sinLat) <= 1.0 && abs(lon) <= PI;
+  }
+  float sinTheta = xy.y / (ECKERT4_C * PI);
+  if (abs(sinTheta) > 1.0) return false;
+  float theta = asin(sinTheta);
+  float sinLat = (theta + sinTheta * cos(theta) + 2.0 * sinTheta) / ECKERT4_RHS_SCALE;
+  float lon = xy.x / (ECKERT4_C * (1.0 + cos(theta)));
+  latLon = vec2(asin(clamp(sinLat, -1.0, 1.0)), lon);
+  return abs(sinLat) <= 1.0 && abs(lon) <= PI;
+}
+
+void main() {
+  vec2 pixel = vec2(gl_FragCoord.x, uBufferHeight - gl_FragCoord.y);
+  vec2 xy = vec2(pixel.x - uOffset.x, uOffset.y - pixel.y) / uScale;
+  vec2 latLon;
+  if (!unproject(xy, latLon)) {
+    fragColor = vec4(uBackground, 1.0);
+    return;
+  }
+  vec3 display = vec3(cos(latLon.x) * cos(latLon.y), cos(latLon.x) * sin(latLon.y), sin(latLon.x));
+  fragColor = vec4(texture(uSurface, uDisplayToWorld * display).rgb, 1.0);
 }
 `;

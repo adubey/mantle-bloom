@@ -1,4 +1,4 @@
-// Loop subdivision of the 3D Globe's node mesh (Globe3D.tsx), so colour boundaries curve
+// Loop subdivision of the tessellated views' node mesh (TessellatedMap.tsx), so colour boundaries curve
 // instead of following the node layout. Each level splits every triangle into four. New edge
 // vertices sit on the unit sphere at the normalised edge midpoint. Per-vertex value channels
 // take Loop's weights, which smooth them: a 0/1 glacier flag thresholded per pixel then gives

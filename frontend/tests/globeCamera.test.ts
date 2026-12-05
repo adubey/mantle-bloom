@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  GLOBE_FOV_DEG, centerPixelsPerRadian, clampDistance, initialDistance, rotationToMatrix4Elements, screenRadiusPx,
+  GLOBE_FOV_DEG, centerPixelsPerRadian, clampDistance, cubeFaceSize, flatMapTransform, initialDistance,
+  rotationToMatrix4Elements, screenRadiusPx,
 } from "../src/globeCamera.js";
-import { IDENTITY_ROTATION, latLonToXyz, rotationForCenter, type Mat3, type Vec3 } from "../src/rotation.js";
+import { getRenderTransform, project as projectMap, toPixels, unproject, IDENTITY_ROTATION, latLonToXyz, rotationForCenter, type Mat3, type Vec3 } from "../src/rotation.js";
 
 const HEIGHT = 600;
 
@@ -74,5 +75,31 @@ describe("globeCamera", () => {
     assert.equal(clampDistance(100), 6);
     const d = initialDistance(GLOBE_FOV_DEG, 1000, HEIGHT);
     close(screenRadiusPx(d, GLOBE_FOV_DEG, HEIGHT), 0.45 * HEIGHT, 1e-6);
+  });
+});
+
+describe("flat tessellated maps", () => {
+  it("sizes the cube map at two texels per buffer pixel around the equator", () => {
+    assert.equal(cubeFaceSize(2200, 16384), 2048);
+    assert.equal(cubeFaceSize(1100, 16384), 1024);
+    assert.equal(cubeFaceSize(300, 16384), 512);
+    assert.equal(cubeFaceSize(4000, 16384), 2048);
+    assert.equal(cubeFaceSize(2200, 1024), 1024);
+  });
+
+  it("scales the 2D views' transform to the drawing buffer", () => {
+    for (const projection of ["behrmann", "eckert4"] as const) {
+      const css = getRenderTransform(projection, 1100, 611);
+      const buffer = flatMapTransform(projection, 1100, 611, 2200);
+      const lat = 0.6;
+      const lon = -2.1;
+      const [x, y] = projectMap(projection, lat, lon);
+      const [cssX, cssY] = toPixels(css, x, y);
+      const [bx, by] = toPixels(buffer, x, y);
+      assert.ok(Math.abs(bx - 2 * cssX) < 1e-9 && Math.abs(by - 2 * cssY) < 1e-9);
+      // The shader's inverse: buffer pixel back to the same (lat, lon).
+      const back = unproject(projection, (bx - buffer.offsetX) / buffer.scale, (buffer.offsetY - by) / buffer.scale);
+      assert.ok(back && Math.abs(back[0] - lat) < 1e-9 && Math.abs(back[1] - lon) < 1e-9);
+    }
   });
 });

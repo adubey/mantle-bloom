@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Profiles the 3D Globe view's server side (globe_mesh.py, GET /worlds/{id}/globe) on a save.
+"""Profiles the tessellated views' server side (globe_mesh.py, GET /worlds/{id}/globe) on a save.
 
 Prints the mesh size (vertices V, triangles T, longest edge in km), the time to triangulate,
 gather each field's attributes and encode it, and each field's payload size. Then, through the

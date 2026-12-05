@@ -1,4 +1,4 @@
-// What Globe3D.tsx draws for a decoded globe mesh (globeMesh.ts): the node mesh after Loop
+// What TessellatedMap.tsx draws for a decoded globe mesh (globeMesh.ts): the node mesh after Loop
 // subdivision (globeSubdivide.ts), with the server's attributes turned into float channels.
 // Pure, no three.js.
 //

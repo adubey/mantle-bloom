@@ -105,11 +105,26 @@ export type MapView =
   | "hm"
   | "craton"
   | "plumes"
-  | "globe3d";
+  | TessellatedView;
 
-// The 3D Globe's fields (#1157). The browser draws "globe3d" itself from
-// /worlds/{world_id}/globe's mesh, so it is never a /render view.
+// The tessellated views (#1157): the browser draws them itself from /worlds/{world_id}/globe's
+// mesh (TessellatedMap.tsx), so they are never /render views.
+export type TessellatedView = "elevationTessellated" | "biomeTessellated";
 export type GlobeField = "elevation" | "biome";
+
+const TESSELLATED_FIELDS: Record<TessellatedView, GlobeField> = {
+  elevationTessellated: "elevation",
+  biomeTessellated: "biome",
+};
+
+export function isTessellatedView(view: string): view is TessellatedView {
+  return Object.hasOwn(TESSELLATED_FIELDS, view);
+}
+
+// The mesh field a tessellated view draws, or null for any other view.
+export function tessellatedField(view: string): GlobeField | null {
+  return isTessellatedView(view) ? TESSELLATED_FIELDS[view] : null;
+}
 
 // Transparent RGBA layers /worlds/{world_id}/render also serves -- not maps of their own: the
 // client-drawn "Plates & Faults" view composites render_image.LAYER_VIEWS under its vectors,
@@ -925,7 +940,7 @@ export function setRunState(worldId: WorldId, running: boolean, stepYears?: numb
 export function renderWorld(
   worldId: WorldId,
   projection: Projection,
-  view: Exclude<MapView, "globe3d"> | OverlayLayer,
+  view: Exclude<MapView, TessellatedView> | OverlayLayer,
   width: number,
   height: number,
   rotation?: number[],
@@ -943,7 +958,7 @@ export function renderWorld(
   return fetch(`${worldBase(API_BASE, worldId)}/render?${params}`).then(asJson<RenderResponse>);
 }
 
-// The 3D Globe's node mesh and one field's per-vertex values, as the binary body
+// The tessellated views' node mesh and one field's per-vertex values, as the binary body
 // globeMesh.ts's decodeGlobeMesh reads (see docs/api-reference.md, GET /worlds/{world_id}/globe).
 export function fetchGlobeMesh(worldId: WorldId, field: GlobeField, signal?: AbortSignal): Promise<ArrayBuffer> {
   const params = new URLSearchParams({ field });
@@ -1365,7 +1380,7 @@ async function consumeAnimationStream(
 export async function animateWorld(
   worldId: WorldId,
   projection: Projection,
-  view: Exclude<MapView, "globe3d">,
+  view: Exclude<MapView, TessellatedView>,
   width: number,
   height: number,
   rotation: number[] | undefined,

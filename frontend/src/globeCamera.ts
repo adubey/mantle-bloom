@@ -1,4 +1,5 @@
-// Pure camera maths for the 3D Globe (Globe3D.tsx), kept free of three.js so it can be tested.
+// Pure camera maths for the tessellated views (TessellatedMap.tsx), kept free of three.js so it
+// can be tested.
 //
 // Scene frame: the server's display frame (backend geometry.latlon_to_xyz,
 // projections.orthographic). The camera sits on +x looking at the origin with +z up, so
@@ -7,7 +8,8 @@
 // position R p, as the server's render_image._rotate does; the globe mesh carries R as its
 // model matrix and the camera never moves for rotation.
 
-import type { Mat3 } from "./rotation";
+import type { Projection } from "./api";
+import { getRenderTransform, type Mat3, type RenderTransform } from "./rotation";
 
 export const GLOBE_FOV_DEG = 30;
 // Camera distance limits, in globe radii.
@@ -54,4 +56,23 @@ export function initialDistance(fovDeg: number, viewportWidthPx: number, viewpor
   const radiusPx = (INITIAL_FILL * Math.min(viewportWidthPx, viewportHeightPx)) / 2;
   const angle = Math.atan(radiusPx / focalPx(fovDeg, viewportHeightPx));
   return clampDistance(1 / Math.sin(angle));
+}
+
+// The flat maps' cube-map face size: two texels per drawing-buffer pixel around the equator
+// (four faces span 360 degrees), as a power of two within [512, min(2048, maxCubemapSize)].
+export function cubeFaceSize(bufferWidthPx: number, maxCubemapSize: number): number {
+  const wanted = Math.max(1, bufferWidthPx / 2);
+  const size = 2 ** Math.ceil(Math.log2(wanted));
+  return Math.max(Math.min(512, maxCubemapSize), Math.min(size, 2048, maxCubemapSize));
+}
+
+// The 2D views' render transform (rotation.ts getRenderTransform, laid out for the CSS size)
+// scaled to drawing-buffer pixels, so a flat tessellated map lines up with the server's map
+// of the same projection.
+export function flatMapTransform(
+  projection: Projection, cssWidth: number, cssHeight: number, bufferWidth: number,
+): RenderTransform {
+  const css = getRenderTransform(projection, cssWidth, cssHeight);
+  const ratio = bufferWidth / cssWidth;
+  return { scale: css.scale * ratio, offsetX: css.offsetX * ratio, offsetY: css.offsetY * ratio };
 }

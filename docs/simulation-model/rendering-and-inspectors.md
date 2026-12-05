@@ -327,11 +327,14 @@ lat/lon readout) on every single mousemove, and including callbacks in that depe
 would tear down and rebuild the drag's window-level listeners on nearly every frame of the
 drag itself.
 
-## 3D globe
+## Tessellated views
 
-The 3D Globe map view draws the planet as a triangle mesh in the browser with WebGL
-(`frontend/src/Globe3D.tsx`), so rotating and zooming need no server call, and colours it from
-values rather than from a server-drawn image. It shows two fields, Elevation and Biome.
+The Map View list's "Elevation (tessellated)" and "Biome (tessellated)" draw the planet as a
+triangle mesh in the browser with WebGL (`frontend/src/TessellatedMap.tsx`), so rotating and
+zooming need no server call, and colour it from values rather than from a server-drawn image.
+They use the sidebar's projection select like the 2D maps: Behrmann and Eckert IV are flat
+maps, and "Globe (perspective)" is a globe seen by a perspective camera. They show only the
+plain "Orbital view" shading: no climate washes or overlays.
 
 **Mesh.** `backend/app/globe_mesh.py` triangulates the raw plate nodes: on the unit sphere the
 spherical Delaunay triangulation is the convex hull of the nodes' unit vectors (Qhull, via
@@ -392,18 +395,30 @@ lake, inland-sea and glacier colours, the glacier tone constants
 (`render_image.GLACIER_TONE_*`) and the lake visibility depth, or the biome colour table. Both shaders end with the same limb
 shade as `globeTexture.ts`.
 
-**View.** The camera sits on +x looking at the origin with +z up, the frame of
+**Perspective globe.** The camera sits on +x looking at the origin with +z up, the frame of
 `geometry.latlon_to_xyz` and `projections.orthographic`. The committed view rotation `R` (see
 [Rotating the view](#rotating-the-view)) is the mesh's model matrix, so a drag frame costs one
 matrix upload; the camera moves only to zoom (1.15 to 6 globe radii). The drag uses
 `useRotationDrag` with no long press and a perspective calibration of `f / (d - 1)` pixels per
 radian at the centre (`globeCamera.centerPixelsPerRadian`). Because the camera is at a finite
 distance, the view shows a little less than a hemisphere, so the limb hides a few degrees more
-than the 2D orthographic globe does. The legend shows the field's own legend; recording,
-measuring, the scale bar, overlays and click-to-probe are not available in this view. A browser
+than the 2D orthographic globe does.
+
+**Flat maps.** Cutting the mesh at the antimeridian would have to be redone for every drag
+frame, so the flat maps never project triangles. The mesh is rendered once per download,
+unrotated and without the limb shade, into a cube map in the world frame (three.js
+`CubeCamera`; faces of two texels per drawing-buffer pixel around the equator, 512 to 2048).
+A full-screen pass then takes each pixel back through the 2D views' render transform
+(`rotation.getRenderTransform`, so the map sits exactly where the server's map of the same
+projection does) and inverse projection, rotates the display direction by `R`ᵀ into the world
+frame and samples the cube map (`globeShaders.ts` `FLAT_MAP_FRAGMENT_SHADER`). A drag frame
+redraws that one quad; the wheel scrolls the page rather than zooming, as on the 2D maps.
+
+**Interaction.** The legend shows the field's own legend, with the scale bar on the flat maps.
+Recording, measuring, overlays and click-to-probe are not available in these views. A browser
 without WebGL2 gets a message and a button back to the 2D Elevation view.
 
-[3D globe API](../api-reference.md#get-worldsworld_idglobefieldelevationbiomesmooth_sea_icetruesoft_sea_ice_edgetrue)
+[Tessellated views API](../api-reference.md#get-worldsworld_idglobefieldelevationbiomesmooth_sea_icetruesoft_sea_ice_edgetrue)
 
 ## Plate Inspector
 
