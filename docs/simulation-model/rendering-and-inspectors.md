@@ -345,26 +345,51 @@ alternate between the plates there, as in the 2D maps' nearest-node resample. Hu
 also span any region with no nodes; the longest edge is about 2× the node spacing at density 1
 (`bin/debug/globe_mesh_profile.py` reports it).
 
+**Subdivision.** The browser Loop-subdivides the mesh before drawing it
+(`frontend/src/globeSubdivide.ts`, `globeSurface.ts`), so colour edges curve instead of
+following the node layout. Each level splits every triangle into four, with new vertices on
+the sphere at the edge midpoints, and as many levels run (at most two) as keep the mesh within
+600,000 vertices: two at node density 1, one at density 4, none above about 150,000 nodes.
+Every per-vertex value takes Loop's weights, which smooth it. Edges drawn from per-vertex
+values (coast, lake shores, glacier, frozen lake, inland sea) come from channels that are +1
+on one side and at most 0 on the other, cut per pixel at 0 (or 0.5 for the 0/1 flags), so
+Loop's smoothing rounds them. The coast and lake channels are bounded to [−1, 1] first:
+Loop's weights reach a vertex's neighbours' neighbours, and an unbounded depth there would
+pull the edge inward and erase one-vertex islands and lakes. Within that bound the sea or dry
+side grades over 20 m, so the edge sits nearer a vertex that barely clears the water.
+Subdivision takes about 30 to 130 ms in the browser.
+
 **Elevation** sends each node's surface elevation (bed plus grounded glacier), hillshade,
-sea-ice weight and flag bits (ocean, visible lake, inland sea, grounded glacier, frozen lake),
-computed with the same helpers as the 2D Elevation view (`_grounded_glacier_depth`,
+sea-ice weight, a lake-shore field and flag bits (ocean, inland sea, grounded glacier, frozen
+lake), computed with the same helpers as the 2D Elevation view (`_grounded_glacier_depth`,
 `_hillshade_for_world`, `hydrology.sample_is_ocean`/`sample_is_sea`, `_surface_ice`). The
-fragment shader repeats `_render_map_png`'s Elevation colouring in order. Elevation is
-interpolated per fragment, so the coastline falls on the sea-level crossing inside each
-triangle; flag bits are interpolated as 0/1 and thresholded at 0.5, so a lake or glacier edge
-runs through the middle of each mesh edge. The server rounds to 8-bit colour between some
-steps and the shader does not, so colours can differ from the 2D view by an RGB step or two.
+fragment shader repeats `_render_map_png`'s Elevation colouring in order. Land or sea is the
+smoothed coast channel (below sea level is sea, as in `elevation_colors`), and the smoothed
+elevation is held on its side of sea level, so smoothing shades the shelf without moving the
+coast. A lake is where the shore field shows visible water. On a lake vertex the field is the
+water column; on a dry vertex beside one it is minus the vertex's height above the lake
+surface (`globe_mesh.lake_shore_field`), so a lake reaches further up a gentle shore than a
+steep one. The inland-sea and frozen-lake flags are grown one vertex ring on the server so
+they cover water that now reaches past the last lake vertex. Glacier stays a flag rather than
+an ice-depth cut, because ice thins toward its margin and a depth cut would move the edge. The
+server rounds to 8-bit colour between some steps and the shader does not, so colours can
+differ from the 2D view by an RGB step or two.
 
 **Biome** is not reclassified per node: `biomes.smooth_biome_field_blend` needs a lat/lon grid
-for slopes and neighbour smoothing. Each vertex samples the 2D Biome view's classified grid
-(`render_image._classify_biome_grid`, 100 km / `climate_density`) at its own cell and carries
-the winner, runner-up and winner share. The vertex shader blends the two biome colours there
-(`_biome_blend_rgb`), and only the colours are interpolated, never the ids. Biome boundaries
-therefore step at biome-grid cells even where the node mesh is finer.
+for slopes and neighbour smoothing. The server sends the 2D Biome view's blended colour grid
+(`render_image._classify_biome_grid` and `_biome_blend_rgb`, 100 km / `climate_density`), and
+the fragment shader samples it bilinearly at each pixel's latitude and longitude, so inland
+biome boundaries blend across a cell instead of stepping at it. The grid's own coast steps at
+the node spacing, because each cell takes the nearest node's land or ocean. So the coast comes
+from the mesh instead: each vertex carries its ocean flag, smoothed like the Elevation coast,
+and the shader samples one of two grids. The land grid carries land colours across the coast
+into ocean cells, each from the nearest land cell, and the ocean grid does the reverse
+(`globe_mesh._fill_from_nearest`), so a pixel on either side never picks up the other side's
+colour.
 
 **Colours** travel with the data: the payload header's `palette` holds the elevation stops,
-lake, inland-sea and glacier colours and the glacier tone constants
-(`render_image.GLACIER_TONE_*`), or the biome colour table. Both shaders end with the same limb
+lake, inland-sea and glacier colours, the glacier tone constants
+(`render_image.GLACIER_TONE_*`) and the lake visibility depth, or the biome colour table. Both shaders end with the same limb
 shade as `globeTexture.ts`.
 
 **View.** The camera sits on +x looking at the origin with +z up, the frame of

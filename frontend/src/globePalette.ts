@@ -1,8 +1,8 @@
 // Shader inputs for the 3D Globe built from a globe mesh header's `palette` (globeMesh.ts), so
 // the colours come from the server (backend globe_mesh.palette) rather than a hand-synced copy.
-// Pure: Globe3D.tsx wraps these arrays in three.js uniforms and a DataTexture.
+// Pure: Globe3D.tsx wraps these arrays in three.js uniforms.
 
-import type { BiomePalette, ElevationPalette } from "./globeMesh";
+import type { ElevationPalette } from "./globeMesh";
 
 // GLSL array sizes are fixed at compile time, so the shader's uStopE/uStopRGB arrays have this
 // many entries (render_image._ELEVATION_STOP_E has 11).
@@ -33,14 +33,4 @@ export function elevationUniformValues(palette: ElevationPalette): ElevationUnif
     glacierRGB: unitRgb(palette.glacier_rgb),
     glacierTone: [palette.glacier_tone_base, palette.glacier_tone_range, palette.glacier_tone_full_elevation_m],
   };
-}
-
-// RGBA bytes, one texel per biome id (width = class count, height 1), for the biome shader's
-// texelFetch lookup.
-export function biomePaletteTexels(palette: BiomePalette): Uint8Array {
-  const texels = new Uint8Array(palette.rgb.length * 4);
-  palette.rgb.forEach((rgb, id) => {
-    texels.set([rgb[0], rgb[1], rgb[2], 255], id * 4);
-  });
-  return texels;
 }

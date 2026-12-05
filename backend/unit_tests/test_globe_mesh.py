@@ -49,7 +49,12 @@ def _decode(payload: bytes) -> tuple[dict, dict[str, np.ndarray]]:
         assert section["offset"] % 4 == 0
         assert section["offset"] >= 12 + header_len
         dtype = _DTYPES[section["dtype"]]
-        count = header["vertex_count"] if section["name"] != "triangles" else header["triangle_count"]
+        count = section["count"]
+        if section["name"] in header["grids"]:
+            grid = header["grids"][section["name"]]
+            assert count == grid["height"] * grid["width"]
+        else:
+            assert count == (header["vertex_count"] if section["name"] != "triangles" else header["triangle_count"])
         assert section["byte_length"] == count * section["components"] * dtype.itemsize
         end = section["offset"] + section["byte_length"]
         assert end <= len(payload)
@@ -166,7 +171,7 @@ def test_elevation_attributes_line_up_with_the_node_order(small_world):
     vertex = int(np.flatnonzero(mesh.source_index == offset + local)[0])
     glacier = render_image._grounded_glacier_depth(world, *render_image._node_cloud_and_tree(world)[:2])
     assert attributes["elevation_m"][vertex] == pytest.approx(1234.0 + glacier[offset + local])
-    assert attributes["flags"][vertex] & globe_mesh.FLAG_LAKE
+    assert attributes["lake_shore_m"][vertex] >= 5.0 * hydrology.LAKE_MIN_VISIBLE_DEPTH_M
     points = plates.collect_all_points(world.plates)[0]
     expected_ocean = hydrology.sample_is_ocean(world, points[offset + local][None, :], np.array([False]))[0]
     assert bool(attributes["flags"][vertex] & globe_mesh.FLAG_OCEAN) == bool(expected_ocean)
@@ -175,22 +180,63 @@ def test_elevation_attributes_line_up_with_the_node_order(small_world):
         assert attributes[name].dtype == np.dtype(dtype)
 
 
-def test_biome_attributes_sample_the_biome_grid_by_cell(monkeypatch):
+def test_biome_attributes_send_land_and_ocean_colour_grids(monkeypatch):
     height, width = 18, 36
-    rows, cols = np.indices((height, width))
+    _rows, cols = np.indices((height, width))
+    ocean_id = min(biomes.OCEAN_IDS)
+    ids = np.where(cols < 18, 3, ocean_id)  # land in the western half
     monkeypatch.setattr(render_image, "biome_grid_dimensions", lambda _density: (height, width))
     monkeypatch.setattr(
         render_image, "_classify_biome_grid",
-        lambda _world, **_kw: (None, cols.reshape(-1), np.full(height * width, 0.25), rows.reshape(-1)),
+        lambda _world, **_kw: (None, ids.reshape(-1), np.ones(height * width), ids.reshape(-1)),
     )
-    lat = np.radians([0.0, 0.0, 0.0, 89.9, -89.9])
-    lon = np.radians([-179.9, 0.0, 179.9, 10.0, 10.0])
-    positions = np.column_stack((np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)))
-    mesh = globe_mesh.GlobeMesh(positions.astype(np.float32), np.zeros((0, 3), np.uint32), np.arange(5))
-    attributes = globe_mesh.biome_attributes(_fake_world(), mesh)
-    np.testing.assert_array_equal(attributes["biome_id"], [0, 18, 35, 19, 19])
-    np.testing.assert_array_equal(attributes["runner_up_id"], [9, 9, 9, 0, 17])
-    np.testing.assert_array_equal(attributes["winner_share"], [64] * 5)
+    grids = globe_mesh.biome_attributes(_fake_world(), None)
+    land, ocean = grids["biome_land_rgb"], grids["biome_ocean_rgb"]
+    assert land.shape == ocean.shape == (height, width, 3) and land.dtype == np.uint8
+    # Each grid is its own side's colour everywhere: the land grid's ocean half takes the
+    # nearest land cell's colour, and the reverse.
+    assert np.all(land == biomes.BIOME_COLORS[3])
+    assert np.all(ocean == biomes.BIOME_COLORS[ocean_id])
+    assert "elevation_m" not in grids
+
+
+def test_fill_from_nearest_wraps_across_the_seam():
+    keep = np.zeros((3, 40), dtype=bool)
+    keep[:, 1] = True
+    keep[:, 20] = True
+    rgb = np.zeros((3, 40, 3), dtype=np.uint8)
+    rgb[:, 1] = 10
+    rgb[:, 20] = 200
+    filled = globe_mesh._fill_from_nearest(rgb, keep)
+    assert np.all(filled[:, 38] == 10)  # three columns from column 1 across the seam
+    assert np.all(filled[:, 17] == 200)
+    np.testing.assert_array_equal(globe_mesh._fill_from_nearest(rgb, np.zeros((3, 40), bool)), rgb)
+
+
+def _strip_mesh():
+    """Vertices 0..4 in a row, joined by a triangle strip (only the edges matter)."""
+    return globe_mesh.mesh_edges(np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4]]))
+
+
+def test_dilate_grows_a_mask_by_one_ring():
+    edges = _strip_mesh()
+    np.testing.assert_array_equal(edges, [[0, 1], [0, 2], [1, 2], [1, 3], [2, 3], [2, 4], [3, 4]])
+    grown = globe_mesh.dilate(np.array([True, False, False, False, False]), edges)
+    np.testing.assert_array_equal(grown, [True, True, True, False, False])
+
+
+def test_lake_shore_field_crosses_the_threshold_where_terrain_meets_the_water():
+    edges = globe_mesh.mesh_edges(np.array([[0, 1, 2], [1, 2, 3]]))
+    wet = np.array([True, False, False, False])
+    column = np.array([10.0, 0.0, 0.0, 0.0])
+    elevation = np.array([100.0, 104.0, 130.0, 50.0])  # lake surface at 110 m
+    shore = globe_mesh.lake_shore_field(edges, wet, column, elevation)
+    # Vertex 1 sits below the lake surface (capped at 0), vertex 2 is 20 m above it, vertex 3
+    # touches no lake vertex.
+    np.testing.assert_array_equal(shore, [10.0, 0.0, -20.0, globe_mesh.FAR_FROM_LAKE_M])
+    # A frozen lake with no liquid column still reads as water.
+    frozen = globe_mesh.lake_shore_field(edges, wet, np.zeros(4), elevation)
+    assert frozen[0] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M
 
 
 def test_palette_carries_the_render_constants():
@@ -211,7 +257,8 @@ def _octahedron_payload() -> bytes:
     attributes = {
         "elevation_m": np.array([-4000.0, -200.0, 0.0, 40.0, 1200.0, 6000.0], dtype=np.float32)[kept],
         "hillshade": np.array([1.0, 0.9, 1.1, 1.0, 0.8, 1.2], dtype=np.float32)[kept],
-        "flags": np.array([1, 1, 0, 2, 8, 16], dtype=np.uint8)[kept],
+        "lake_shore_m": np.array([-1000.0, -1000.0, -3.0, 12.0, -1000.0, -1000.0], dtype=np.float32)[kept],
+        "flags": np.array([1, 1, 0, 2, 4, 8], dtype=np.uint8)[kept],
         "sea_ice_cover": np.array([255, 128, 0, 0, 0, 0], dtype=np.uint8)[kept],
     }
     world = _fake_world(elapsed_years=1.2e8, steps_taken=120, sea_level_m=0.0)
@@ -230,6 +277,7 @@ def test_encoder_round_trips_and_matches_the_golden_fixture():
     assert header["steps_taken"] == 120
     assert header["vertex_count"] == 6
     assert header["triangle_count"] == 8
+    assert header["grids"] == {}
     assert [s["name"] for s in header["sections"]] == ["positions", "triangles"] + [
         name for name, _ in globe_mesh.ATTRIBUTE_SECTIONS["elevation"]
     ]
@@ -241,7 +289,12 @@ def test_encoder_round_trips_and_matches_the_golden_fixture():
 def test_encoder_rejects_misshapen_attributes():
     mesh = globe_mesh.GlobeMesh(_fibonacci_sphere(6).astype(np.float32), np.zeros((0, 3), np.uint32), np.arange(6))
     with pytest.raises(ValueError):
-        globe_mesh.encode(_fake_world(), "biome", mesh, {"biome_id": np.zeros(5), "runner_up_id": np.zeros(6), "winner_share": np.zeros(6)})
+        globe_mesh.encode(_fake_world(), "elevation", mesh, {name: np.zeros(5) for name, _ in globe_mesh.ATTRIBUTE_SECTIONS["elevation"]})
+    with pytest.raises(ValueError):
+        globe_mesh.encode(_fake_world(), "biome", mesh, {
+            "elevation_m": np.zeros(6), "flags": np.zeros(6),
+            "biome_land_rgb": np.zeros((4, 8, 3)), "biome_ocean_rgb": np.zeros((4, 8, 4)),
+        })
     with pytest.raises(ValueError):
         globe_mesh.encode(_fake_world(), "temperature", mesh, {})
 

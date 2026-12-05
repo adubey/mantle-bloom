@@ -10,6 +10,11 @@ and the small globe selector work as before, and switching back to a flat map ke
 same centre. Recording, measuring, overlays and click-to-probe stay on the 2D views. It needs
 a browser with WebGL2; the 2D "Globe (orthographic)" projection is unchanged.
 
+The globe is subdivided in the browser before drawing, so coasts, lake shores, glacier edges
+and the shelf shading curve smoothly rather than stepping along the node grid. Biome colours
+blend across climate cells, and the Biome coast follows the mesh rather than the climate
+grid.
+
 ## Elevation lines retired
 
 The legacy elevation-line terrain model is gone (#251). Generate World's Advanced Settings no

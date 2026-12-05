@@ -36,9 +36,11 @@ describe("decodeGlobeMesh", () => {
     assert.equal(mesh.triangles.length, 24);
     assert.ok(Array.from(mesh.triangles).every((index) => index < 6));
     assert.deepEqual(Array.from(mesh.attributes.elevation_m), [-4000, -200, 0, 40, 1200, 6000]);
-    assert.deepEqual(Array.from(mesh.attributes.flags), [1, 1, 0, 2, 8, 16]);
+    assert.deepEqual(Array.from(mesh.attributes.flags), [1, 1, 0, 2, 4, 8]);
     assert.deepEqual(Array.from(mesh.attributes.sea_ice_cover), [255, 128, 0, 0, 0, 0]);
+    assert.deepEqual(Array.from(mesh.attributes.lake_shore_m), [-1000, -1000, -3, 12, -1000, -1000]);
     assert.ok(mesh.attributes.hillshade instanceof Float32Array);
+    assert.deepEqual(mesh.grids, {});
     assert.equal((mesh.header.palette as ElevationPalette).stops_m.length, 11);
   });
 
@@ -74,9 +76,32 @@ describe("decodeGlobeMesh", () => {
     assert.throws(() => decodeGlobeMesh(buf), /aligned/);
   });
 
+  it("decodes a grid section into grids, not per-vertex attributes", () => {
+    // Re-label the 6-byte sea_ice_cover section as a 2 x 3 grid (palette dropped to make room).
+    const buf = withHeader((header) => {
+      delete header.palette;
+      header.grids = { sea_ice_cover: { height: 2, width: 3 } };
+    });
+    const mesh = decodeGlobeMesh(buf);
+    assert.equal(mesh.attributes.sea_ice_cover, undefined);
+    const grid = mesh.grids.sea_ice_cover;
+    assert.deepEqual([grid.height, grid.width, grid.components], [2, 3, 1]);
+    assert.deepEqual(Array.from(grid.data), [255, 128, 0, 0, 0, 0]);
+  });
+
+  it("rejects a section whose count disagrees with the header", () => {
+    const buf = withHeader((header) => {
+      (header.sections as Array<Record<string, number>>)[0].count = 7;
+    });
+    assert.throws(() => decodeGlobeMesh(buf), /holds 7 items/);
+  });
+
   it("rejects a section whose length doesn't match its count", () => {
     const buf = withHeader((header) => {
       header.vertex_count = 5;
+      for (const section of header.sections as Array<Record<string, unknown>>) {
+        if (section.name !== "triangles") section.count = 5;
+      }
     });
     assert.throws(() => decodeGlobeMesh(buf), /expected/);
   });

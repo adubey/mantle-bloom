@@ -1,5 +1,7 @@
 // The 3D Globe map view (#1157): the world's plate nodes as a WebGL triangle mesh, coloured in
-// shaders from per-vertex values (GET /worlds/{world_id}/globe, decoded by globeMesh.ts).
+// shaders from per-vertex values (GET /worlds/{world_id}/globe, decoded by globeMesh.ts) or,
+// for Biome, a lat/lon colour grid. The mesh is Loop-subdivided in the browser first
+// (globeSurface.ts) so colour boundaries don't follow the node layout.
 // Rotating and zooming only change the mesh's model matrix or the camera distance and redraw
 // one frame, so neither makes a server call. The committed rotation is App's shared `rotation`,
 // so the 2D maps, the "Center:" readout and GlobeSelector stay in step with it.
@@ -8,18 +10,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BufferAttribute, BufferGeometry, DataTexture, GLSL3, Mesh, NearestFilter, PerspectiveCamera, RGBAFormat,
-  Scene, ShaderMaterial, Sphere, UnsignedByteType, Vector3, WebGLRenderer,
+  BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, GLSL3, LinearFilter, Mesh, PerspectiveCamera,
+  RGBAFormat, RepeatWrapping, Scene, ShaderMaterial, Sphere, UnsignedByteType, Vector3, WebGLRenderer,
 } from "three";
 import { fetchGlobeMesh, type GlobeField } from "./api";
 import {
   GLOBE_FOV_DEG, centerPixelsPerRadian, clampDistance, initialDistance, rotationToMatrix4Elements,
 } from "./globeCamera";
-import { decodeGlobeMesh, type BiomePalette, type ElevationPalette, type GlobeMeshData } from "./globeMesh";
-import { biomePaletteTexels, elevationUniformValues } from "./globePalette";
+import { decodeGlobeMesh, type ElevationPalette, type GlobeGrid } from "./globeMesh";
+import { elevationUniformValues } from "./globePalette";
 import {
   BIOME_FRAGMENT_SHADER, BIOME_VERTEX_SHADER, ELEVATION_FRAGMENT_SHADER, ELEVATION_VERTEX_SHADER,
 } from "./globeShaders";
+import { globeSurface, rgbaTexels, type GlobeSurface } from "./globeSurface";
 import { createGlobeTextureLoader } from "./globeTextureLoader";
 import type { Mat3 } from "./rotation";
 import { useRotationDrag } from "./rotationDrag";
@@ -53,22 +56,22 @@ interface GlobeScene {
   scene: Scene;
   camera: PerspectiveCamera;
   mesh: Mesh<BufferGeometry, ShaderMaterial> | null;
-  texture: DataTexture | null;
+  textures: DataTexture[];
 }
 
-function buildGeometry(data: GlobeMeshData): BufferGeometry {
+function buildGeometry(data: GlobeSurface): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
   geometry.setIndex(new BufferAttribute(data.triangles, 1));
-  for (const [name, values] of Object.entries(data.attributes)) {
-    geometry.setAttribute(name, new BufferAttribute(values, 1, false));
+  for (const [name, values] of Object.entries(data.channels)) {
+    geometry.setAttribute(name, new BufferAttribute(values, 1));
   }
   // Unit vectors: skip three's pass over every vertex to find this.
   geometry.boundingSphere = new Sphere(new Vector3(0, 0, 0), 1);
   return geometry;
 }
 
-function elevationMaterial(data: GlobeMeshData): ShaderMaterial {
+function elevationMaterial(data: GlobeSurface): ShaderMaterial {
   const values = elevationUniformValues(data.header.palette as ElevationPalette);
   return new ShaderMaterial({
     glslVersion: GLSL3,
@@ -86,21 +89,25 @@ function elevationMaterial(data: GlobeMeshData): ShaderMaterial {
   });
 }
 
-function biomeTexture(palette: BiomePalette): DataTexture {
-  const texture = new DataTexture(biomePaletteTexels(palette), palette.rgb.length, 1, RGBAFormat, UnsignedByteType);
-  texture.minFilter = NearestFilter;
-  texture.magFilter = NearestFilter;
+// No mipmaps: the shader's longitude jumps from +pi to -pi across the seam, and a mip chain
+// would pick its coarsest level along that line.
+function biomeTexture(grid: GlobeGrid): DataTexture {
+  const texture = new DataTexture(rgbaTexels(grid), grid.width, grid.height, RGBAFormat, UnsignedByteType);
+  texture.minFilter = LinearFilter;
+  texture.magFilter = LinearFilter;
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = ClampToEdgeWrapping;
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
   return texture;
 }
 
-function biomeMaterial(texture: DataTexture): ShaderMaterial {
+function biomeMaterial(land: DataTexture, ocean: DataTexture): ShaderMaterial {
   return new ShaderMaterial({
     glslVersion: GLSL3,
     vertexShader: BIOME_VERTEX_SHADER,
     fragmentShader: BIOME_FRAGMENT_SHADER,
-    uniforms: { uPalette: { value: texture } },
+    uniforms: { uLandGrid: { value: land }, uOceanGrid: { value: ocean } },
   });
 }
 
@@ -111,21 +118,29 @@ function disposeMesh(globe: GlobeScene) {
     globe.mesh.material.dispose();
     globe.mesh = null;
   }
-  globe.texture?.dispose();
-  globe.texture = null;
+  for (const texture of globe.textures) texture.dispose();
+  globe.textures = [];
+}
+
+function grid(data: GlobeSurface, name: string): GlobeGrid {
+  const found = data.grids[name];
+  if (!found) throw new Error(`globe mesh: grid ${name} missing`);
+  return found;
 }
 
 // Replaces the drawn mesh with `data`, keeping the current view rotation.
-function showMesh(globe: GlobeScene, data: GlobeMeshData, rotation: Mat3) {
+function showMesh(globe: GlobeScene, data: GlobeSurface, rotation: Mat3) {
   disposeMesh(globe);
   if (data.header.vertex_count === 0) return;
-  const texture = data.header.field === "biome" ? biomeTexture(data.header.palette as BiomePalette) : null;
-  const material = texture ? biomeMaterial(texture) : elevationMaterial(data);
+  const textures = data.header.field === "biome"
+    ? [biomeTexture(grid(data, "biome_land_rgb")), biomeTexture(grid(data, "biome_ocean_rgb"))]
+    : [];
+  const material = textures.length ? biomeMaterial(textures[0], textures[1]) : elevationMaterial(data);
   const mesh = new Mesh(buildGeometry(data), material);
   mesh.matrixAutoUpdate = false;
   setMeshRotation(mesh, rotation);
   globe.mesh = mesh;
-  globe.texture = texture;
+  globe.textures = textures;
   globe.scene.add(mesh);
 }
 
@@ -150,7 +165,7 @@ function createGlobeScene(canvas: HTMLCanvasElement): GlobeScene {
   const camera = new PerspectiveCamera(GLOBE_FOV_DEG, 1, 0.01, 100);
   // +z up and +y to the right, looking down -x at display (lat 0, lon 0): globeCamera.ts.
   camera.up.set(0, 0, 1);
-  return { renderer, scene: new Scene(), camera, mesh: null, texture: null };
+  return { renderer, scene: new Scene(), camera, mesh: null, textures: [] };
 }
 
 export default function Globe3D({
@@ -159,7 +174,7 @@ export default function Globe3D({
 }: Globe3DProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const globeRef = useRef<GlobeScene | null>(null);
-  const dataRef = useRef<GlobeMeshData | null>(null);
+  const dataRef = useRef<GlobeSurface | null>(null);
   const frameRef = useRef<number | null>(null);
   const contextLostRef = useRef(false);
   const rotationRef = useRef(rotation);
@@ -180,7 +195,7 @@ export default function Globe3D({
     });
   }, []);
 
-  const applyData = useCallback((data: GlobeMeshData) => {
+  const applyData = useCallback((data: GlobeSurface) => {
     const globe = globeRef.current;
     if (!globe) return;
     showMesh(globe, data, rotationRef.current);
@@ -258,7 +273,7 @@ export default function Globe3D({
       loadPixels: (id) => fetchGlobeMesh(id as WorldId, field),
       onLoaded: (buf) => {
         try {
-          const data = decodeGlobeMesh(buf);
+          const data = globeSurface(decodeGlobeMesh(buf));
           dataRef.current = data;
           applyData(data);
           setLoading(false);

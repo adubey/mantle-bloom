@@ -16,6 +16,7 @@ interface GlobeSection {
   name: string;
   dtype: SectionDtype;
   components: number;
+  count: number; // vertices, triangles or grid cells
   offset: number;
   byte_length: number;
 }
@@ -29,6 +30,7 @@ export interface ElevationPalette {
   glacier_tone_base: number;
   glacier_tone_range: number;
   glacier_tone_full_elevation_m: number;
+  lake_visible_depth_m: number;
 }
 
 export interface BiomePalette {
@@ -45,14 +47,30 @@ export interface GlobeMeshHeader {
   triangle_count: number;
   sea_level_m: number;
   palette: ElevationPalette | BiomePalette;
+  grids: Record<string, { height: number; width: number }>;
   sections: GlobeSection[];
+}
+
+// A lat/lon grid section: row 0 is the northernmost row, column 0 starts at longitude -180.
+export interface GlobeGrid {
+  height: number;
+  width: number;
+  components: number;
+  data: Uint8Array;
 }
 
 export interface GlobeMeshData {
   header: GlobeMeshHeader;
   positions: Float32Array;
   triangles: Uint32Array;
-  attributes: Record<string, Float32Array | Uint8Array>;
+  attributes: Record<string, Float32Array | Uint8Array>; // per vertex
+  grids: Record<string, GlobeGrid>;
+}
+
+function expectedCount(header: GlobeMeshHeader, section: GlobeSection): number {
+  const grid = header.grids[section.name];
+  if (grid) return grid.height * grid.width;
+  return section.name === "triangles" ? header.triangle_count : header.vertex_count;
 }
 
 function sectionView(buf: ArrayBuffer, section: GlobeSection, count: number): Float32Array | Uint32Array | Uint8Array {
@@ -90,17 +108,25 @@ export function decodeGlobeMesh(buf: ArrayBuffer): GlobeMeshData {
   let positions: Float32Array | null = null;
   let triangles: Uint32Array | null = null;
   const attributes: Record<string, Float32Array | Uint8Array> = {};
+  const grids: Record<string, GlobeGrid> = {};
+  header.grids ??= {};
   for (const section of header.sections) {
-    const count = section.name === "triangles" ? header.triangle_count : header.vertex_count;
+    const count = expectedCount(header, section);
+    if (section.count !== count) {
+      throw new Error(`globe mesh: section ${section.name} holds ${section.count} items, expected ${count}`);
+    }
     const values = sectionView(buf, section, count);
+    const grid = header.grids[section.name];
     if (section.name === "positions") positions = values as Float32Array;
     else if (section.name === "triangles") triangles = values as Uint32Array;
     else if (values instanceof Uint32Array) throw new Error(`globe mesh: attribute ${section.name} cannot be uint32`);
-    else attributes[section.name] = values;
+    else if (!grid) attributes[section.name] = values;
+    else if (values instanceof Uint8Array) grids[section.name] = { ...grid, components: section.components, data: values };
+    else throw new Error(`globe mesh: grid ${section.name} must be uint8`);
   }
   if (!positions || !triangles) throw new Error("globe mesh: positions or triangles section missing");
   for (let i = 0; i < triangles.length; i++) {
     if (triangles[i] >= header.vertex_count) throw new Error(`globe mesh: triangle index ${triangles[i]} is out of range`);
   }
-  return { header, positions, triangles, attributes };
+  return { header, positions, triangles, attributes, grids };
 }

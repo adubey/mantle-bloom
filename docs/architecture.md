@@ -65,8 +65,8 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
 - The 3D Globe view (`Globe3D.tsx`, loaded with `React.lazy` so three.js stays out of the main
   bundle) draws the world's plate nodes as a WebGL triangle mesh. It fetches
   `GET /worlds/{world_id}/globe` once per world revision and field, decodes the binary body with
-  `globeMesh.ts`, and colours Elevation or Biome in GLSL (`globeShaders.ts`, uniforms from
-  `globePalette.ts`). Drag and wheel only change the mesh's model matrix or the camera distance
+  `globeMesh.ts`, Loop-subdivides it (`globeSurface.ts`, `globeSubdivide.ts`), and colours
+  Elevation or Biome in GLSL (`globeShaders.ts`, uniforms from `globePalette.ts`). Drag and wheel only change the mesh's model matrix or the camera distance
   (`globeCamera.ts`), so rotating or zooming makes no request; the committed rotation is App's
   shared `rotation`, so the 2D maps follow it. See
   [simulation-model/rendering-and-inspectors.md#3d-globe](simulation-model/rendering-and-inspectors.md#3d-globe).
@@ -825,7 +825,7 @@ render_image.py      renders /worlds/{world_id}/render's requested view/resoluti
                      and the "speckle" coastal-dither debug overlay (see debugging/map-views.md)
 globe_mesh.py        the 3D Globe's data for /worlds/{world_id}/globe: a spherical Delaunay
                      triangulation of the plate nodes (cached per node cloud), per-vertex
-                     elevation and biome values, and the binary encoder (see
+                     elevation values, the biome colour grids, and the binary encoder (see
                      simulation-model/rendering-and-inspectors.md#3d-globe)
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated

@@ -309,6 +309,9 @@ def test_globe_route_serves_the_mesh_and_refreshes_after_a_step(client):
         header = _globe_header(client.get("/world/globe", params={"field": field}))
         assert header["field"] == field
         assert 0 < header["vertex_count"] <= node_count
+    biome = _globe_header(client.get("/world/globe", params={"field": "biome"}))
+    assert biome["grids"]["biome_land_rgb"] == biome["grids"]["biome_ocean_rgb"]
+    assert biome["grids"]["biome_land_rgb"]["height"] > 0
     before = _globe_header(client.get("/world/globe"))
     _post_step(client, json={"years": 1_000_000})
     after = _globe_header(client.get("/world/globe"))

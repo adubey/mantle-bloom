@@ -30,18 +30,23 @@ float limbShade() {
 }
 `;
 
+// Attribute names are globeSurface.ts's channel names, all Loop-smoothed. `coast`, `lake`,
+// `inland_sea`, `glacier` and `frozen_lake` are cut at 0 or 0.5 per pixel, so their edges
+// curve (globeSurface.ts explains the [-1, 1] coding of the first two).
 export const ELEVATION_VERTEX_SHADER = /* glsl */ `
 in float elevation_m;
 in float hillshade;
-in float flags;
-in float sea_ice_cover;
+in float sea_ice;
+in float coast;
+in float lake;
+in float inland_sea;
+in float glacier;
+in float frozen_lake;
 
 out float vElevation;
 out float vHillshade;
 out float vSeaIce;
-// Flag bits (backend globe_mesh.FLAG_*) as 0/1 floats. Interpolated across a triangle and
-// thresholded at 0.5 in the fragment shader, so a lake or glacier edge runs through the
-// middle of each mesh edge instead of following whole triangles.
+out float vCoast;
 out float vLake;
 out float vInlandSea;
 out float vGlacier;
@@ -49,18 +54,15 @@ out float vFrozenLake;
 
 ${SHARED_VERTEX}
 
-float flagBit(float bit) {
-  return mod(floor(flags / exp2(bit)), 2.0);
-}
-
 void main() {
   vElevation = elevation_m;
   vHillshade = hillshade;
-  vSeaIce = sea_ice_cover / 255.0;
-  vLake = flagBit(1.0);
-  vInlandSea = flagBit(2.0);
-  vGlacier = flagBit(3.0);
-  vFrozenLake = flagBit(4.0);
+  vSeaIce = sea_ice;
+  vCoast = coast;
+  vLake = lake;
+  vInlandSea = inland_sea;
+  vGlacier = glacier;
+  vFrozenLake = frozen_lake;
   passSurface();
 }
 `;
@@ -68,8 +70,9 @@ void main() {
 // Mirrors the Elevation branch of backend render_image._render_map_png in the same order:
 // elevation_colors, hillshade, lake/inland-sea fill, _surface_ice_colors (sea-ice blend, then
 // grounded glacier and frozen lake). The server rounds to uint8 between some of these steps
-// and this works in float, so colours can differ by an RGB step or two. Elevation is
-// interpolated per fragment, so the coastline falls on the sea-level crossing itself.
+// and this works in float, so colours can differ by an RGB step or two. Land or sea is the
+// smoothed coast channel; the interpolated elevation is held on its side of sea level so the
+// colour can't disagree with it.
 export const ELEVATION_FRAGMENT_SHADER = /* glsl */ `
 precision highp float;
 
@@ -84,6 +87,7 @@ uniform vec3 uGlacierTone; // base, range, full elevation (m)
 in float vElevation;
 in float vHillshade;
 in float vSeaIce;
+in float vCoast;
 in float vLake;
 in float vInlandSea;
 in float vGlacier;
@@ -107,10 +111,14 @@ vec3 hypsometric(float e) {
 
 void main() {
   float e = vElevation - uSeaLevel;
+  e = vCoast > 0.0 ? max(e, 0.0) : min(e, -1.0);
   float glacier = step(0.5, vGlacier);
-  float frozenLake = step(0.5, vFrozenLake) * (1.0 - glacier);
+  // The frozen-lake and inland-sea flags reach one vertex ring past the water (the server
+  // dilates them), so inside the shore they pick the water's colour.
+  float water = vLake > 0.0 ? 1.0 : 0.0;
+  float frozenLake = step(0.5, vFrozenLake) * water * (1.0 - glacier);
   vec3 rgb = hypsometric(e) * vHillshade;
-  if (vLake > 0.5) rgb = vInlandSea > 0.5 ? uSeaRGB : uLakeRGB;
+  if (water > 0.5) rgb = vInlandSea > 0.5 ? uSeaRGB : uLakeRGB;
   rgb = mix(rgb, uGlacierRGB, vSeaIce * (1.0 - max(glacier, frozenLake)));
   if (glacier > 0.5) {
     float tone = uGlacierTone.x + uGlacierTone.y * clamp(e / uGlacierTone.z, 0.0, 1.0);
@@ -122,23 +130,24 @@ void main() {
 }
 `;
 
-// _biome_blend_rgb at each vertex: the winner's colour weighted by its share plus the
-// runner-up's. Ids are looked up per vertex and only colours are interpolated, never ids.
+// The Biome view's blended colours (globe_mesh.biome_attributes) as two textures, one carrying
+// land colours and one ocean colours, each extended across the coast. The smoothed coast
+// channel picks which to sample, so the coast follows the mesh rather than the grid's cells.
+// Sampled bilinearly at each pixel's latitude and longitude, so inland biome boundaries blend
+// across a cell rather than stepping at its edges. The position is the unrotated one: the grids
+// are in the world's own frame, row 0 at the north edge and column 0 at longitude -180 (the
+// textures repeat in u, so the seam blends too, and clamp in v at the poles).
 export const BIOME_VERTEX_SHADER = /* glsl */ `
-uniform sampler2D uPalette;
+in float coast;
 
-in float biome_id;
-in float runner_up_id;
-in float winner_share;
-
-out vec3 vColor;
+out vec3 vBody;
+out float vCoast;
 
 ${SHARED_VERTEX}
 
 void main() {
-  vec3 winner = texelFetch(uPalette, ivec2(int(biome_id + 0.5), 0), 0).rgb;
-  vec3 runner = texelFetch(uPalette, ivec2(int(runner_up_id + 0.5), 0), 0).rgb;
-  vColor = mix(runner, winner, winner_share / 255.0);
+  vBody = position;
+  vCoast = coast;
   passSurface();
 }
 `;
@@ -146,13 +155,24 @@ void main() {
 export const BIOME_FRAGMENT_SHADER = /* glsl */ `
 precision highp float;
 
-in vec3 vColor;
+uniform sampler2D uLandGrid;
+uniform sampler2D uOceanGrid;
+
+in vec3 vBody;
+in float vCoast;
 
 out vec4 fragColor;
 
 ${LIMB_SHADE}
 
+const float PI = 3.141592653589793;
+
 void main() {
-  fragColor = vec4(vColor * limbShade(), 1.0);
+  vec3 p = normalize(vBody);
+  float lat = asin(clamp(p.z, -1.0, 1.0));
+  float lon = atan(p.y, p.x);
+  vec2 uv = vec2((lon + PI) / (2.0 * PI), (0.5 * PI - lat) / PI);
+  vec3 rgb = vCoast > 0.0 ? texture(uLandGrid, uv).rgb : texture(uOceanGrid, uv).rgb;
+  fragColor = vec4(rgb * limbShade(), 1.0);
 }
 `;
