@@ -15,7 +15,8 @@ views. They need a browser with WebGL2.
 
 The mesh is subdivided in the browser before drawing, so coasts, lake shores, glacier edges
 and the shelf shading curve smoothly rather than stepping along the node grid, and per-pixel
-edge antialiasing plus a light Gaussian blur soften the transitions. Biome colours
+edge antialiasing plus a light Gaussian blur soften the transitions across all three
+tessellated views. Biome colours
 blend across climate cells, and the Biome and Elevation & Biome coasts follow the mesh
 rather than the climate grid.
 

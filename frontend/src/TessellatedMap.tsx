@@ -396,11 +396,15 @@ function renderFrame(globe: GlobeScene, projection: Projection, viewport: { widt
     renderSceneContent(globe, projection, viewport, buffer, 1);
     return;
   }
+  if (projection !== "globe") {
+    const flat = ensureFlatPass(globe, buffer.x);
+    if (flat.stale) updateCubeMap(globe, flat);
+  }
   const blur = ensureBlurPass(globe, buffer.x, buffer.y);
   const radiusPx = SURFACE_BLUR_RADIUS_PX * (buffer.x / BLUR_REFERENCE_WIDTH_PX);
   globe.renderer.setRenderTarget(blur.srcTarget);
-  globe.renderer.setClearColor(BACKGROUND, 0);
-  globe.renderer.clear();
+  // Transparent black so MSAA limb coverage resolves premultiplied (k * mesh, k).
+  globe.renderer.setClearColor(0x000000, 0);
   renderSceneContent(globe, projection, viewport, buffer, 0);
 
   const bu = blur.material.uniforms;

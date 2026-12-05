@@ -145,7 +145,7 @@ void main() {
   vec3 waterRgb = vInlandSea > 0.5 ? uSeaRGB : uLakeRGB;
   rgb = mix(rgb, waterRgb, water);
   rgb = mix(rgb, uGlacierRGB, vSeaIce * (1.0 - max(glacier, frozenLake)));
-  float eTone = vCoast > 0.0 ? eLand : eSea;
+  float eTone = mix(eSea, eLand, landMask);
   float tone = uGlacierTone.x + uGlacierTone.y * clamp(eTone / uGlacierTone.z, 0.0, 1.0);
   vec3 glacierRgb = min(uGlacierRGB * vHillshade * tone, vec3(1.0));
   rgb = mix(rgb, uGlacierRGB, frozenLake);
@@ -320,7 +320,8 @@ void main() {
   vec2 xy = vec2(pixel.x - uOffset.x, uOffset.y - pixel.y) / uScale;
   vec2 latLon;
   if (!unproject(xy, latLon)) {
-    fragColor = vec4(uBackground, uOffMapAlpha);
+    // Premultiplied so transparent off-map pixels (uOffMapAlpha = 0) resolve as (0, 0, 0, 0).
+    fragColor = vec4(uBackground * uOffMapAlpha, uOffMapAlpha);
     return;
   }
   vec3 display = vec3(cos(latLon.x) * cos(latLon.y), cos(latLon.x) * sin(latLon.y), sin(latLon.x));
@@ -329,8 +330,11 @@ void main() {
 `;
 
 // Separable alpha-weighted Gaussian blur pass (#1160): softens cell/coast transitions like
-// 2D's CELL_BLUR_RADIUS_PX, weighting neighbours by surface alpha (1 on map, 0 on background)
-// so #0b1020 never bleeds inward across the globe limb or flat-map border.
+// 2D's CELL_BLUR_RADIUS_PX, treating inputs as premultiplied alpha (so MSAA limb coverage k
+// resolves to k*mesh, k without squaring background mix at the limb). Both passes recover
+// un-premultiplied RGB by dividing sum(g * s.rgb) by sum(g * s.a); Pass 1 re-premultiplies by
+// center.a and Pass 2 mixes linearly over uBackground. Loop bound +/-8 covers sigma up to 3.2
+// (~4,693 px drawing buffer width, >4x DPR at 1100 px).
 export const BLUR_VERTEX_SHADER = /* glsl */ `
 out vec2 vUv;
 void main() {
@@ -353,21 +357,21 @@ out vec4 fragColor;
 
 void main() {
   vec4 center = texture(uTex, vUv);
-  float sigma = max(uRadius, 1e-4);
+  float sigma = clamp(uRadius, 1e-4, 3.2);
+  float limit = ceil(2.5 * sigma);
   vec3 sum = vec3(0.0);
   float wSum = 0.0;
-  for (int i = -4; i <= 4; i++) {
+  for (int i = -8; i <= 8; i++) {
     float x = float(i);
-    if (abs(x) > ceil(2.5 * sigma)) continue;
+    if (abs(x) > limit) continue;
     float g = exp(-0.5 * (x * x) / (sigma * sigma));
     vec4 s = texture(uTex, clamp(vUv + x * uDir, vec2(0.0), vec2(1.0)));
-    float w = g * s.a;
-    sum += s.rgb * w;
-    wSum += w;
+    sum += g * s.rgb;
+    wSum += g * s.a;
   }
-  vec3 blurred = wSum > 0.0 ? sum / wSum : center.rgb;
+  vec3 blurred = wSum > 0.0 ? sum / wSum : vec3(0.0);
   if (uComposite == 0) {
-    fragColor = vec4(center.a > 0.001 ? blurred : vec3(0.0), center.a);
+    fragColor = vec4(blurred * center.a, center.a);
   } else {
     fragColor = vec4(mix(uBackground, blurred, center.a), 1.0);
   }
