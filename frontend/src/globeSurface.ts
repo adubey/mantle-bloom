@@ -10,7 +10,7 @@
 // Within that bound the dry or ocean side keeps a gradient over SHORE_GRADE_M, so an edge
 // still sits nearer a vertex that barely clears the water.
 
-import type { ElevationPalette, GlobeGrid, GlobeMeshData, GlobeMeshHeader } from "./globeMesh";
+import type { CombinedPalette, ElevationPalette, GlobeGrid, GlobeMeshData, GlobeMeshHeader } from "./globeMesh";
 import { subdivide, subdivisionLevels } from "./globeSubdivide";
 
 // Height above the water over which a dry vertex goes from "at the shore" (0) to "dry" (-1).
@@ -42,12 +42,12 @@ function flagChannel(flags: Float32Array | Uint8Array, bit: number): Float32Arra
 }
 
 // +1 on land, -min(depth / SHORE_GRADE_M, 1) at sea. The Elevation view's sea is everything
-// below sea level, as in render_image.elevation_colors; the Biome view's is the ocean flag, as
-// in its colour grid.
+// below sea level, as in render_image.elevation_colors; the Biome and Combined views' is the
+// ocean flag (`sample_is_ocean`), so dry enclosed basins below sea level stay land.
 export function coastChannel(data: GlobeMeshData): Float32Array {
   const elevation = attribute(data, "elevation_m");
   const seaLevel = data.header.sea_level_m;
-  const flags = data.header.field === "biome" ? attribute(data, "flags") : null;
+  const flags = data.header.field === "elevation" ? null : attribute(data, "flags");
   return Float32Array.from(elevation, (e, i) => {
     const ocean = flags ? (flags[i] & FLAG_OCEAN) !== 0 : e < seaLevel;
     return ocean ? -Math.min(Math.max(seaLevel - e, 0) / SHORE_GRADE_M, 1) : 1;
@@ -58,7 +58,7 @@ export function coastChannel(data: GlobeMeshData): Float32Array {
 // the neighbouring lake surface over SHORE_GRADE_M, capped at -1 (backend
 // globe_mesh.lake_shore_field).
 export function lakeChannel(data: GlobeMeshData): Float32Array {
-  const visible = (data.header.palette as ElevationPalette).lake_visible_depth_m;
+  const visible = (data.header.palette as ElevationPalette | CombinedPalette).lake_visible_depth_m;
   return Float32Array.from(attribute(data, "lake_shore_m"), (value) =>
     value > visible ? 1 : Math.max(Math.min(value, 0) / SHORE_GRADE_M, -1));
 }
@@ -71,7 +71,7 @@ function channelsFor(data: GlobeMeshData): Record<string, Float32Array> {
   const coast = coastChannel(data);
   if (data.header.field === "biome") return { coast };
   const flags = attribute(data, "flags");
-  return {
+  const channels: Record<string, Float32Array> = {
     elevation_m: Float32Array.from(attribute(data, "elevation_m")),
     hillshade: Float32Array.from(attribute(data, "hillshade")),
     sea_ice: Float32Array.from(attribute(data, "sea_ice_cover"), (value) => value / 255),
@@ -81,6 +81,10 @@ function channelsFor(data: GlobeMeshData): Record<string, Float32Array> {
     glacier: flagChannel(flags, FLAG_GLACIER),
     frozen_lake: flagChannel(flags, FLAG_FROZEN_LAKE),
   };
+  if (data.header.field === "combined") {
+    channels.biome_shade = Float32Array.from(attribute(data, "biome_shade"));
+  }
+  return channels;
 }
 
 // A grid of 1 to 4 uint8 components as opaque RGBA texels (three.js has no RGB texture format):

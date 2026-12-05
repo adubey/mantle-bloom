@@ -34,10 +34,7 @@ float limbShade() {
 }
 `;
 
-// Attribute names are globeSurface.ts's channel names, all Loop-smoothed. `coast`, `lake`,
-// `inland_sea`, `glacier` and `frozen_lake` are cut at 0 or 0.5 per pixel, so their edges
-// curve (globeSurface.ts explains the [-1, 1] coding of the first two).
-export const ELEVATION_VERTEX_SHADER = /* glsl */ `
+const ELEVATION_VERTEX_IO = /* glsl */ `
 in float elevation_m;
 in float hillshade;
 in float sea_ice;
@@ -58,7 +55,7 @@ out float vFrozenLake;
 
 ${SHARED_VERTEX}
 
-void main() {
+void passElevationSurface() {
   vElevation = elevation_m;
   vHillshade = hillshade;
   vSeaIce = sea_ice;
@@ -71,22 +68,24 @@ void main() {
 }
 `;
 
-// Mirrors the Elevation branch of backend render_image._render_map_png in the same order:
-// elevation_colors, hillshade, lake/inland-sea fill, _surface_ice_colors (sea-ice blend, then
-// grounded glacier and frozen lake). The server rounds to uint8 between some of these steps
-// and this works in float, so colours can differ by an RGB step or two. Land or sea is the
-// smoothed coast channel; the interpolated elevation is held on its side of sea level so the
-// colour can't disagree with it.
-export const ELEVATION_FRAGMENT_SHADER = /* glsl */ `
-precision highp float;
+// Attribute names are globeSurface.ts's channel names, all Loop-smoothed. `coast`, `lake`,
+// `inland_sea`, `glacier` and `frozen_lake` are cut at 0 or 0.5 per pixel, so their edges
+// curve (globeSurface.ts explains the [-1, 1] coding of the first two).
+export const ELEVATION_VERTEX_SHADER = /* glsl */ `
+${ELEVATION_VERTEX_IO}
 
+void main() {
+  passElevationSurface();
+}
+`;
+
+const ELEVATION_FRAGMENT_COMMON = /* glsl */ `
 uniform float uSeaLevel;
 uniform float uStopE[${ELEVATION_STOP_COUNT}];
 uniform vec3 uStopRGB[${ELEVATION_STOP_COUNT}];
 uniform vec3 uLakeRGB;
 uniform vec3 uSeaRGB;
 uniform vec3 uGlacierRGB;
-uniform vec3 uGlacierTone; // base, range, full elevation (m)
 
 in float vElevation;
 in float vHillshade;
@@ -101,6 +100,12 @@ out vec4 fragColor;
 
 ${LIMB_SHADE}
 
+float edgeMask(float value, float threshold) {
+  float d = value - threshold;
+  float w = max(fwidth(d), 1e-4);
+  return smoothstep(-w, w, d);
+}
+
 // np.interp through the stops: clamped at both ends.
 vec3 hypsometric(float e) {
   if (e <= uStopE[0]) return uStopRGB[0];
@@ -112,25 +117,54 @@ vec3 hypsometric(float e) {
   }
   return uStopRGB[${ELEVATION_STOP_COUNT - 1}];
 }
+`;
+
+// Mirrors the Elevation branch of backend render_image._render_map_png in the same order:
+// elevation_colors, hillshade, lake/inland-sea fill, _surface_ice_colors (sea-ice blend, then
+// grounded glacier and frozen lake). The server rounds to uint8 between some of these steps
+// and this works in float, so colours can differ by an RGB step or two. Land or sea is the
+// smoothed coast channel; the interpolated elevation is held on its side of sea level so the
+// colour can't disagree with it.
+export const ELEVATION_FRAGMENT_SHADER = /* glsl */ `
+precision highp float;
+
+${ELEVATION_FRAGMENT_COMMON}
+uniform vec3 uGlacierTone; // base, range, full elevation (m)
 
 void main() {
-  float e = vElevation - uSeaLevel;
-  e = vCoast > 0.0 ? max(e, 0.0) : min(e, -1.0);
-  float glacier = step(0.5, vGlacier);
+  float eRaw = vElevation - uSeaLevel;
+  float eLand = max(eRaw, 0.0);
+  float eSea = min(eRaw, -1.0);
+  float landMask = edgeMask(vCoast, 0.0);
+  float glacier = edgeMask(vGlacier, 0.5);
   // The frozen-lake and inland-sea flags reach one vertex ring past the water (the server
   // dilates them), so inside the shore they pick the water's colour.
-  float water = vLake > 0.0 ? 1.0 : 0.0;
-  float frozenLake = step(0.5, vFrozenLake) * water * (1.0 - glacier);
-  vec3 rgb = hypsometric(e) * vHillshade;
-  if (water > 0.5) rgb = vInlandSea > 0.5 ? uSeaRGB : uLakeRGB;
+  float water = edgeMask(vLake, 0.0);
+  float frozenLake = edgeMask(vFrozenLake, 0.5) * water * (1.0 - glacier);
+  vec3 rgb = mix(hypsometric(eSea), hypsometric(eLand), landMask) * vHillshade;
+  vec3 waterRgb = vInlandSea > 0.5 ? uSeaRGB : uLakeRGB;
+  rgb = mix(rgb, waterRgb, water);
   rgb = mix(rgb, uGlacierRGB, vSeaIce * (1.0 - max(glacier, frozenLake)));
-  if (glacier > 0.5) {
-    float tone = uGlacierTone.x + uGlacierTone.y * clamp(e / uGlacierTone.z, 0.0, 1.0);
-    rgb = min(uGlacierRGB * vHillshade * tone, vec3(1.0));
-  } else if (frozenLake > 0.5) {
-    rgb = uGlacierRGB;
-  }
+  float eTone = mix(eSea, eLand, landMask);
+  float tone = uGlacierTone.x + uGlacierTone.y * clamp(eTone / uGlacierTone.z, 0.0, 1.0);
+  vec3 glacierRgb = min(uGlacierRGB * vHillshade * tone, vec3(1.0));
+  rgb = mix(rgb, uGlacierRGB, frozenLake);
+  rgb = mix(rgb, glacierRgb, glacier);
   fragColor = vec4(clamp(rgb, 0.0, 1.0) * limbShade(), 1.0);
+}
+`;
+
+const BIOME_GRID_UV = /* glsl */ `
+uniform sampler2D uLandGrid;
+uniform sampler2D uOceanGrid;
+
+const float PI = 3.141592653589793;
+
+vec2 biomeGridUv(vec3 body) {
+  vec3 p = normalize(body);
+  float lat = asin(clamp(p.z, -1.0, 1.0));
+  float lon = atan(p.y, p.x);
+  return vec2((lon + PI) / (2.0 * PI), (0.5 * PI - lat) / PI);
 }
 `;
 
@@ -159,8 +193,7 @@ void main() {
 export const BIOME_FRAGMENT_SHADER = /* glsl */ `
 precision highp float;
 
-uniform sampler2D uLandGrid;
-uniform sampler2D uOceanGrid;
+${BIOME_GRID_UV}
 
 in vec3 vBody;
 in float vCoast;
@@ -169,15 +202,69 @@ out vec4 fragColor;
 
 ${LIMB_SHADE}
 
-const float PI = 3.141592653589793;
+void main() {
+  vec2 uv = biomeGridUv(vBody);
+  float w = max(fwidth(vCoast), 1e-4);
+  float landMask = smoothstep(-w, w, vCoast);
+  vec3 rgb = mix(texture(uOceanGrid, uv).rgb, texture(uLandGrid, uv).rgb, landMask);
+  fragColor = vec4(rgb * limbShade(), 1.0);
+}
+`;
+
+// Mirrors backend render_image._render_combined_view: uLandGrid carries the unshaded blended
+// biome colour, scaled here by the Loop-smoothed per-vertex biome_relative_shade_factor
+// (`vBiomeShade`), then blended toward hypsometric relief at high elevation and multiplied by
+// hillshade; uOceanGrid carries the unshaded pelagic colour, blended toward hypsometric depth
+// with no hillshade. Lakes, inland seas and surface ice follow _render_combined_view
+// (grounded glaciers take glacier_tone = 1.0, unlike Elevation).
+export const COMBINED_VERTEX_SHADER = /* glsl */ `
+in float biome_shade;
+
+out vec3 vBody;
+out float vBiomeShade;
+
+${ELEVATION_VERTEX_IO}
 
 void main() {
-  vec3 p = normalize(vBody);
-  float lat = asin(clamp(p.z, -1.0, 1.0));
-  float lon = atan(p.y, p.x);
-  vec2 uv = vec2((lon + PI) / (2.0 * PI), (0.5 * PI - lat) / PI);
-  vec3 rgb = vCoast > 0.0 ? texture(uLandGrid, uv).rgb : texture(uOceanGrid, uv).rgb;
-  fragColor = vec4(rgb * limbShade(), 1.0);
+  vBody = position;
+  vBiomeShade = biome_shade;
+  passElevationSurface();
+}
+`;
+
+export const COMBINED_FRAGMENT_SHADER = /* glsl */ `
+precision highp float;
+
+${ELEVATION_FRAGMENT_COMMON}
+${BIOME_GRID_UV}
+uniform float uReliefBlendMax;
+uniform float uReliefElevationRangeM;
+uniform float uOceanPelagicReliefBlend;
+
+in vec3 vBody;
+in float vBiomeShade;
+
+void main() {
+  float eRaw = vElevation - uSeaLevel;
+  float eLand = max(eRaw, 0.0);
+  float eSea = min(eRaw, -1.0);
+  float landMask = edgeMask(vCoast, 0.0);
+  vec2 uv = biomeGridUv(vBody);
+  vec3 shadedBiome = min(texture(uLandGrid, uv).rgb * vBiomeShade, vec3(1.0));
+  float blend = clamp(eLand / uReliefElevationRangeM, 0.0, 1.0) * uReliefBlendMax;
+  vec3 landRgb = mix(shadedBiome, hypsometric(eLand), blend) * vHillshade;
+  vec3 oceanRgb = mix(texture(uOceanGrid, uv).rgb, hypsometric(eSea), uOceanPelagicReliefBlend);
+  vec3 rgb = mix(oceanRgb, landRgb, landMask);
+  float glacier = edgeMask(vGlacier, 0.5);
+  float water = edgeMask(vLake, 0.0) * landMask;
+  float frozenLake = edgeMask(vFrozenLake, 0.5) * water * (1.0 - glacier);
+  vec3 waterRgb = vInlandSea > 0.5 ? uSeaRGB : uLakeRGB;
+  rgb = mix(rgb, waterRgb, water);
+  rgb = mix(rgb, uGlacierRGB, vSeaIce * (1.0 - max(glacier, frozenLake)));
+  // Combined passes glacier_tone = 1.0 to _surface_ice_colors, unlike Elevation's GLACIER_TONE_*.
+  rgb = mix(rgb, uGlacierRGB, frozenLake);
+  rgb = mix(rgb, min(uGlacierRGB * vHillshade, vec3(1.0)), glacier);
+  fragColor = vec4(clamp(rgb, 0.0, 1.0) * limbShade(), 1.0);
 }
 `;
 
@@ -202,6 +289,7 @@ uniform float uScale; // drawing-buffer pixels per projected unit
 uniform vec2 uOffset; // drawing-buffer pixels, y down from the top
 uniform float uBufferHeight;
 uniform vec3 uBackground;
+uniform float uOffMapAlpha;
 
 out vec4 fragColor;
 
@@ -232,10 +320,60 @@ void main() {
   vec2 xy = vec2(pixel.x - uOffset.x, uOffset.y - pixel.y) / uScale;
   vec2 latLon;
   if (!unproject(xy, latLon)) {
-    fragColor = vec4(uBackground, 1.0);
+    // Premultiplied so transparent off-map pixels (uOffMapAlpha = 0) resolve as (0, 0, 0, 0).
+    fragColor = vec4(uBackground * uOffMapAlpha, uOffMapAlpha);
     return;
   }
   vec3 display = vec3(cos(latLon.x) * cos(latLon.y), cos(latLon.x) * sin(latLon.y), sin(latLon.x));
   fragColor = vec4(texture(uSurface, uDisplayToWorld * display).rgb, 1.0);
+}
+`;
+
+// Separable alpha-weighted Gaussian blur pass (#1160): softens cell/coast transitions like
+// 2D's CELL_BLUR_RADIUS_PX, treating inputs as premultiplied alpha (so MSAA limb coverage k
+// resolves to k*mesh, k without squaring background mix at the limb). Both passes recover
+// un-premultiplied RGB by dividing sum(g * s.rgb) by sum(g * s.a); Pass 1 re-premultiplies by
+// center.a and Pass 2 mixes linearly over uBackground. Loop bound +/-8 covers sigma up to 3.2
+// (~4,693 px drawing buffer width, >4x DPR at 1100 px).
+export const BLUR_VERTEX_SHADER = /* glsl */ `
+out vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}
+`;
+
+export const BLUR_FRAGMENT_SHADER = /* glsl */ `
+precision highp float;
+
+uniform sampler2D uTex;
+uniform vec2 uDir;
+uniform float uRadius;
+uniform int uComposite;
+uniform vec3 uBackground;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+void main() {
+  vec4 center = texture(uTex, vUv);
+  float sigma = clamp(uRadius, 1e-4, 3.2);
+  float limit = ceil(2.5 * sigma);
+  vec3 sum = vec3(0.0);
+  float wSum = 0.0;
+  for (int i = -8; i <= 8; i++) {
+    float x = float(i);
+    if (abs(x) > limit) continue;
+    float g = exp(-0.5 * (x * x) / (sigma * sigma));
+    vec4 s = texture(uTex, clamp(vUv + x * uDir, vec2(0.0), vec2(1.0)));
+    sum += g * s.rgb;
+    wSum += g * s.a;
+  }
+  vec3 blurred = wSum > 0.0 ? sum / wSum : vec3(0.0);
+  if (uComposite == 0) {
+    fragColor = vec4(blurred * center.a, center.a);
+  } else {
+    fragColor = vec4(mix(uBackground, blurred, center.a), 1.0);
+  }
 }
 `;

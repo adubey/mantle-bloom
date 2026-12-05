@@ -1,4 +1,5 @@
-// The tessellated views (#1157), "Elevation (tessellated)" and "Biome (tessellated)": the
+// The tessellated views (#1157, #1160), "Elevation & Biome (tessellated)",
+// "Elevation (tessellated)" and "Biome (tessellated)": the
 // world's plate nodes as a WebGL triangle mesh, coloured in shaders from per-vertex values
 // (GET /worlds/{world_id}/globe, decoded by globeMesh.ts) or, for Biome, a lat/lon colour grid.
 // The mesh is Loop-subdivided in the browser first (globeSurface.ts) so colour boundaries
@@ -21,18 +22,19 @@ import {
   BufferAttribute, BufferGeometry, ClampToEdgeWrapping, CubeCamera, DataTexture, DoubleSide, FrontSide, GLSL3,
   LinearFilter, LinearMipmapLinearFilter, Matrix3, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
   RGBAFormat, RepeatWrapping, Scene, ShaderMaterial, Sphere, UnsignedByteType, Vector2, Vector3, WebGLCubeRenderTarget,
-  WebGLRenderer,
+  WebGLRenderTarget, WebGLRenderer,
 } from "three";
 import { fetchGlobeMesh, type GlobeField, type Projection } from "./api";
 import {
   GLOBE_FOV_DEG, centerPixelsPerRadian, clampDistance, cubeFaceSize, flatMapTransform, initialDistance,
   rotationToMatrix4Elements,
 } from "./globeCamera";
-import { decodeGlobeMesh, type ElevationPalette, type GlobeGrid } from "./globeMesh";
-import { elevationUniformValues } from "./globePalette";
+import { decodeGlobeMesh, type CombinedPalette, type ElevationPalette, type GlobeGrid } from "./globeMesh";
+import { combinedUniformValues, elevationUniformValues, type BaseElevationUniformValues } from "./globePalette";
 import {
-  BIOME_FRAGMENT_SHADER, BIOME_VERTEX_SHADER, ELEVATION_FRAGMENT_SHADER, ELEVATION_VERTEX_SHADER,
-  FLAT_MAP_FRAGMENT_SHADER, FLAT_MAP_VERTEX_SHADER,
+  BIOME_FRAGMENT_SHADER, BIOME_VERTEX_SHADER, BLUR_FRAGMENT_SHADER, BLUR_VERTEX_SHADER, COMBINED_FRAGMENT_SHADER,
+  COMBINED_VERTEX_SHADER, ELEVATION_FRAGMENT_SHADER, ELEVATION_VERTEX_SHADER, FLAT_MAP_FRAGMENT_SHADER,
+  FLAT_MAP_VERTEX_SHADER,
 } from "./globeShaders";
 import { globeSurface, rgbaTexels, type GlobeSurface } from "./globeSurface";
 import { createGlobeTextureLoader } from "./globeTextureLoader";
@@ -46,6 +48,10 @@ const MESH_DEBOUNCE_MS = 1000;
 // Wheel zoom: the camera distance scales by exp(deltaY * this).
 const WHEEL_ZOOM_RATE = 0.001;
 const BACKGROUND = 0x0b1020; // render_image.BACKGROUND_RGB
+// Softening radius at reference width 1100 px (#1160): slightly lighter than 2D's
+// CELL_BLUR_RADIUS_PX (1.0) because fwidth edge AA already softens coast/glacier cuts.
+const SURFACE_BLUR_RADIUS_PX = 0.75;
+const BLUR_REFERENCE_WIDTH_PX = 1100;
 
 interface TessellatedMapProps {
   worldId: WorldId;
@@ -76,6 +82,16 @@ interface FlatPass {
   stale: boolean;
 }
 
+interface BlurPass {
+  srcTarget: WebGLRenderTarget;
+  midTarget: WebGLRenderTarget;
+  scene: Scene;
+  camera: OrthographicCamera;
+  material: ShaderMaterial;
+  width: number;
+  height: number;
+}
+
 interface GlobeScene {
   renderer: WebGLRenderer;
   scene: Scene;
@@ -84,6 +100,7 @@ interface GlobeScene {
   textures: DataTexture[];
   rotation: Mat3;
   flat: FlatPass | null;
+  blur: BlurPass | null;
 }
 
 function buildGeometry(data: GlobeSurface): BufferGeometry {
@@ -98,6 +115,18 @@ function buildGeometry(data: GlobeSurface): BufferGeometry {
   return geometry;
 }
 
+function baseElevationUniforms(seaLevelM: number, values: BaseElevationUniformValues) {
+  return {
+    uSeaLevel: { value: seaLevelM },
+    uStopE: { value: values.stopE },
+    uStopRGB: { value: values.stopRGB },
+    uLakeRGB: { value: new Vector3(...values.lakeRGB) },
+    uSeaRGB: { value: new Vector3(...values.seaRGB) },
+    uGlacierRGB: { value: new Vector3(...values.glacierRGB) },
+    uLimbShade: { value: 1 },
+  };
+}
+
 function elevationMaterial(data: GlobeSurface): ShaderMaterial {
   const values = elevationUniformValues(data.header.palette as ElevationPalette);
   return new ShaderMaterial({
@@ -105,14 +134,8 @@ function elevationMaterial(data: GlobeSurface): ShaderMaterial {
     vertexShader: ELEVATION_VERTEX_SHADER,
     fragmentShader: ELEVATION_FRAGMENT_SHADER,
     uniforms: {
-      uSeaLevel: { value: data.header.sea_level_m },
-      uStopE: { value: values.stopE },
-      uStopRGB: { value: values.stopRGB },
-      uLakeRGB: { value: new Vector3(...values.lakeRGB) },
-      uSeaRGB: { value: new Vector3(...values.seaRGB) },
-      uGlacierRGB: { value: new Vector3(...values.glacierRGB) },
+      ...baseElevationUniforms(data.header.sea_level_m, values),
       uGlacierTone: { value: new Vector3(...values.glacierTone) },
-      uLimbShade: { value: 1 },
     },
   });
 }
@@ -139,6 +162,23 @@ function biomeMaterial(land: DataTexture, ocean: DataTexture): ShaderMaterial {
   });
 }
 
+function combinedMaterial(data: GlobeSurface, land: DataTexture, ocean: DataTexture): ShaderMaterial {
+  const values = combinedUniformValues(data.header.palette as CombinedPalette);
+  return new ShaderMaterial({
+    glslVersion: GLSL3,
+    vertexShader: COMBINED_VERTEX_SHADER,
+    fragmentShader: COMBINED_FRAGMENT_SHADER,
+    uniforms: {
+      ...baseElevationUniforms(data.header.sea_level_m, values),
+      uLandGrid: { value: land },
+      uOceanGrid: { value: ocean },
+      uReliefBlendMax: { value: values.reliefBlendMax },
+      uReliefElevationRangeM: { value: values.reliefElevationRangeM },
+      uOceanPelagicReliefBlend: { value: values.oceanPelagicReliefBlend },
+    },
+  });
+}
+
 function disposeMesh(globe: GlobeScene) {
   if (globe.mesh) {
     globe.scene.remove(globe.mesh);
@@ -161,10 +201,15 @@ function grid(data: GlobeSurface, name: string): GlobeGrid {
 function showMesh(globe: GlobeScene, data: GlobeSurface) {
   disposeMesh(globe);
   if (data.header.vertex_count === 0) return;
-  const textures = data.header.field === "biome"
+  const needsGrids = data.header.field === "biome" || data.header.field === "combined";
+  const textures = needsGrids
     ? [biomeTexture(grid(data, "biome_land_rgb")), biomeTexture(grid(data, "biome_ocean_rgb"))]
     : [];
-  const material = textures.length ? biomeMaterial(textures[0], textures[1]) : elevationMaterial(data);
+  const material = data.header.field === "combined"
+    ? combinedMaterial(data, textures[0], textures[1])
+    : data.header.field === "biome"
+    ? biomeMaterial(textures[0], textures[1])
+    : elevationMaterial(data);
   const mesh = new Mesh(buildGeometry(data), material);
   mesh.matrixAutoUpdate = false;
   setMeshRotation(mesh, globe.rotation);
@@ -205,8 +250,53 @@ function createGlobeScene(canvas: HTMLCanvasElement): GlobeScene {
   // +z up and +y to the right, looking down -x at display (lat 0, lon 0): globeCamera.ts.
   camera.up.set(0, 0, 1);
   return {
-    renderer, scene: new Scene(), camera, mesh: null, textures: [], rotation: IDENTITY_ROTATION, flat: null,
+    renderer, scene: new Scene(), camera, mesh: null, textures: [], rotation: IDENTITY_ROTATION, flat: null, blur: null,
   };
+}
+
+function backgroundVec3(): Vector3 {
+  return new Vector3((BACKGROUND >> 16) / 255, ((BACKGROUND >> 8) & 0xff) / 255, (BACKGROUND & 0xff) / 255);
+}
+
+function createBlurPass(width: number, height: number): BlurPass {
+  const opts = { minFilter: LinearFilter, magFilter: LinearFilter, format: RGBAFormat, type: UnsignedByteType };
+  const srcTarget = new WebGLRenderTarget(width, height, { ...opts, samples: 4 });
+  const midTarget = new WebGLRenderTarget(width, height, opts);
+  const material = new ShaderMaterial({
+    glslVersion: GLSL3,
+    vertexShader: BLUR_VERTEX_SHADER,
+    fragmentShader: BLUR_FRAGMENT_SHADER,
+    uniforms: {
+      uTex: { value: null },
+      uDir: { value: new Vector2() },
+      uRadius: { value: 1 },
+      uComposite: { value: 0 },
+      uBackground: { value: backgroundVec3() },
+    },
+    depthTest: false,
+    depthWrite: false,
+  });
+  const quad = new Mesh(new PlaneGeometry(2, 2), material);
+  quad.frustumCulled = false;
+  const scene = new Scene();
+  scene.add(quad);
+  return { srcTarget, midTarget, scene, camera: new OrthographicCamera(-1, 1, 1, -1, 0, 1), material, width, height };
+}
+
+function disposeBlurPass(globe: GlobeScene) {
+  const blur = globe.blur;
+  if (!blur) return;
+  blur.srcTarget.dispose();
+  blur.midTarget.dispose();
+  blur.material.dispose();
+  blur.scene.traverse((object) => { if (object instanceof Mesh) object.geometry.dispose(); });
+  globe.blur = null;
+}
+
+function ensureBlurPass(globe: GlobeScene, width: number, height: number): BlurPass {
+  if (globe.blur && (globe.blur.width !== width || globe.blur.height !== height)) disposeBlurPass(globe);
+  if (!globe.blur) globe.blur = createBlurPass(width, height);
+  return globe.blur;
 }
 
 function createFlatPass(faceSize: number): FlatPass {
@@ -225,7 +315,8 @@ function createFlatPass(faceSize: number): FlatPass {
       uOffset: { value: new Vector2() },
       uBufferHeight: { value: 1 },
       // Raw sRGB: three's Color would convert to linear, and this shader writes its colour as is.
-      uBackground: { value: new Vector3((BACKGROUND >> 16) / 255, ((BACKGROUND >> 8) & 0xff) / 255, (BACKGROUND & 0xff) / 255) },
+      uBackground: { value: backgroundVec3() },
+      uOffMapAlpha: { value: 1 },
     },
     depthTest: false,
     depthWrite: false,
@@ -276,12 +367,14 @@ function updateCubeMap(globe: GlobeScene, flat: FlatPass) {
   setMeshRotation(mesh, globe.rotation);
 }
 
-function renderFrame(globe: GlobeScene, projection: Projection, viewport: { width: number; height: number }) {
+function renderSceneContent(
+  globe: GlobeScene, projection: Projection, viewport: { width: number; height: number },
+  buffer: Vector2, offMapAlpha: number,
+) {
   if (projection === "globe") {
     globe.renderer.render(globe.scene, globe.camera);
     return;
   }
-  const buffer = globe.renderer.getDrawingBufferSize(new Vector2());
   const flat = ensureFlatPass(globe, buffer.x);
   if (flat.stale) updateCubeMap(globe, flat);
   const transform = flatMapTransform(projection, viewport.width, viewport.height, buffer.x);
@@ -290,8 +383,44 @@ function renderFrame(globe: GlobeScene, projection: Projection, viewport: { widt
   uniforms.uScale.value = transform.scale;
   (uniforms.uOffset.value as Vector2).set(transform.offsetX, transform.offsetY);
   uniforms.uBufferHeight.value = buffer.y;
+  uniforms.uOffMapAlpha.value = offMapAlpha;
   flat.scene.visible = globe.mesh !== null;
   globe.renderer.render(flat.scene, flat.camera);
+}
+
+function renderFrame(globe: GlobeScene, projection: Projection, viewport: { width: number; height: number }) {
+  const buffer = globe.renderer.getDrawingBufferSize(new Vector2());
+  if (globe.mesh === null) {
+    globe.renderer.setRenderTarget(null);
+    globe.renderer.setClearColor(BACKGROUND, 1);
+    renderSceneContent(globe, projection, viewport, buffer, 1);
+    return;
+  }
+  if (projection !== "globe") {
+    const flat = ensureFlatPass(globe, buffer.x);
+    if (flat.stale) updateCubeMap(globe, flat);
+  }
+  const blur = ensureBlurPass(globe, buffer.x, buffer.y);
+  const radiusPx = SURFACE_BLUR_RADIUS_PX * (buffer.x / BLUR_REFERENCE_WIDTH_PX);
+  globe.renderer.setRenderTarget(blur.srcTarget);
+  // Transparent black so MSAA limb coverage resolves premultiplied (k * mesh, k).
+  globe.renderer.setClearColor(0x000000, 0);
+  renderSceneContent(globe, projection, viewport, buffer, 0);
+
+  const bu = blur.material.uniforms;
+  bu.uRadius.value = radiusPx;
+  bu.uTex.value = blur.srcTarget.texture;
+  (bu.uDir.value as Vector2).set(1 / buffer.x, 0);
+  bu.uComposite.value = 0;
+  globe.renderer.setRenderTarget(blur.midTarget);
+  globe.renderer.render(blur.scene, blur.camera);
+
+  bu.uTex.value = blur.midTarget.texture;
+  (bu.uDir.value as Vector2).set(0, 1 / buffer.y);
+  bu.uComposite.value = 1;
+  globe.renderer.setRenderTarget(null);
+  globe.renderer.setClearColor(BACKGROUND, 1);
+  globe.renderer.render(blur.scene, blur.camera);
 }
 
 export default function TessellatedMap({
@@ -355,6 +484,7 @@ export default function TessellatedMap({
       // three resets its GL state on restore, the clear colour included.
       globe.renderer.setClearColor(BACKGROUND);
       if (globe.flat) globe.flat.stale = true;
+      disposeBlurPass(globe);
       if (dataRef.current) applyData(dataRef.current);
       requestRender();
     };
@@ -367,6 +497,7 @@ export default function TessellatedMap({
       frameRef.current = null;
       disposeMesh(globe);
       disposeFlatPass(globe);
+      disposeBlurPass(globe);
       globe.renderer.dispose();
       globeRef.current = null;
     };
@@ -483,7 +614,9 @@ export default function TessellatedMap({
     return (
       <div style={{ width: displayWidth, maxWidth: "100%", height: displayHeight, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "#0b1020" }}>
         <div>The tessellated views need WebGL2, which this browser isn't providing.</div>
-        <button onClick={onFallback}>Switch to Elevation</button>
+        <button onClick={onFallback}>
+          Switch to {field === "combined" ? "Elevation & Biome" : field === "biome" ? "Biome" : "Elevation"}
+        </button>
       </div>
     );
   }

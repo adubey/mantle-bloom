@@ -305,13 +305,14 @@ def test_globe_route_serves_the_mesh_and_refreshes_after_a_step(client):
     _post_generate(client, json={"seed": 3, "num_plates": 2, "node_density": 0.5})
     assert client.get("/world/globe", params={"field": "bogus"}).status_code == 400
     node_count = len(plates.collect_all_points(_default_session.world.plates)[0])
-    for field in ("elevation", "biome"):
+    for field in ("elevation", "biome", "combined"):
         header = _globe_header(client.get("/world/globe", params={"field": field}))
         assert header["field"] == field
         assert 0 < header["vertex_count"] <= node_count
-    biome = _globe_header(client.get("/world/globe", params={"field": "biome"}))
-    assert biome["grids"]["biome_land_rgb"] == biome["grids"]["biome_ocean_rgb"]
-    assert biome["grids"]["biome_land_rgb"]["height"] > 0
+    for field in ("biome", "combined"):
+        grids_header = _globe_header(client.get("/world/globe", params={"field": field}))
+        assert grids_header["grids"]["biome_land_rgb"] == grids_header["grids"]["biome_ocean_rgb"]
+        assert grids_header["grids"]["biome_land_rgb"]["height"] > 0
     before = _globe_header(client.get("/world/globe"))
     _post_step(client, json={"years": 1_000_000})
     after = _globe_header(client.get("/world/globe"))

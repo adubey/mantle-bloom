@@ -21,16 +21,25 @@ interface GlobeSection {
   byte_length: number;
 }
 
-export interface ElevationPalette {
+export interface BaseElevationPalette {
   stops_m: number[];
   stops_rgb: number[][];
   lake_rgb: number[];
   sea_rgb: number[];
   glacier_rgb: number[];
+  lake_visible_depth_m: number;
+}
+
+export interface ElevationPalette extends BaseElevationPalette {
   glacier_tone_base: number;
   glacier_tone_range: number;
   glacier_tone_full_elevation_m: number;
-  lake_visible_depth_m: number;
+}
+
+export interface CombinedPalette extends BaseElevationPalette {
+  relief_blend_max: number;
+  relief_elevation_range_m: number;
+  ocean_pelagic_relief_blend: number;
 }
 
 // Empty: Biome's colours travel in its grids.
@@ -44,7 +53,7 @@ export interface GlobeMeshHeader {
   vertex_count: number;
   triangle_count: number;
   sea_level_m: number;
-  palette: ElevationPalette | BiomePalette;
+  palette: ElevationPalette | BiomePalette | CombinedPalette;
   grids: Record<string, { height: number; width: number }>;
   sections: GlobeSection[];
 }
