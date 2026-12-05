@@ -67,7 +67,11 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   WebGL triangle mesh. They fetch
   `GET /worlds/{world_id}/globe` once per world revision and field, decode the binary body with
   `globeMesh.ts`, Loop-subdivide it (`globeSurface.ts`, `globeSubdivide.ts`), and colour it in
-  GLSL (`globeShaders.ts`, uniforms from `globePalette.ts`). The globe projection is a
+  GLSL (`globeShaders.ts`, uniforms from `globePalette.ts`). WebGL line overlays — rivers
+  (`GET /worlds/{world_id}/rivers`'s `map_rivers`), plate boundaries (`GET /worlds/{world_id}/plates`),
+  coastline (`coastline_segments`), and a 30° graticule — are batched in `globeLines.ts`,
+  toggled via `tessellatedLines.ts` / `OverlayControls.tsx`, and rendered as instanced
+  screen-space capsules (`globeLineShaders.ts`, `globeLinePass.ts`). The globe projection is a
   perspective camera on the mesh; Behrmann and Eckert IV render the mesh once into a cube map
   and unproject each pixel into it. Drag and wheel only change a rotation, the camera distance
   (`globeCamera.ts`) or one uniform, so rotating or zooming makes no request; the committed

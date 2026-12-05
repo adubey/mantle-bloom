@@ -5,9 +5,15 @@ import {
   SCALAR_OVERLAYS,
   withLineOverlay,
   withScalarOverlay,
+  type LineOverlay,
   type MapOverlay,
   type ScalarOverlay,
 } from "./mapOverlays";
+import {
+  TESSELLATED_LINE_OPTIONS,
+  type TessellatedLineLayer,
+  type TessellatedLines,
+} from "./tessellatedLines";
 
 interface Props {
   overlays: MapOverlay[];
@@ -17,19 +23,24 @@ interface Props {
 
 const ROW_LABEL: CSSProperties = { display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" };
 
-function lineSummary(overlays: MapOverlay[]): string {
-  const on = LINE_OVERLAYS.filter(({ id }) => overlays.includes(id));
+function summarizeSelected(options: { id: string; label: string }[], isChecked: (id: string) => boolean): string {
+  const on = options.filter(({ id }) => isChecked(id));
   if (on.length === 0) return "Overlays: none";
   if (on.length === 1) return `Overlays: ${on[0].label}`;
   return `Overlays: ${on.length} on`;
 }
 
-// The full app's map overlay picker (#1132), inside the sidebar's Map View box: a select for
-// the shading (one translucent wash at a time, since two washes mix into colours neither
-// legend describes; "Orbital view" is the plain map, as seen from orbit) and an "Overlays"
-// dropdown of checkboxes for the lines and arrows, which stack.
-export function OverlayPicker({ overlays, onChange, disabled }: Props) {
-  const scalar = activeScalarOverlay(overlays);
+function CheckboxDropdown({
+  options,
+  isChecked,
+  onToggle,
+  disabled,
+}: {
+  options: { id: string; label: string }[];
+  isChecked: (id: string) => boolean;
+  onToggle: (id: string, checked: boolean) => void;
+  disabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -55,6 +66,65 @@ export function OverlayPicker({ overlays, onChange, disabled }: Props) {
   }, [disabled]);
 
   return (
+    <div ref={boxRef} style={{ position: "relative" }}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((o) => !o)}
+        style={{ width: "100%", fontSize: 12, display: "flex", justifyContent: "space-between", gap: 6 }}
+      >
+        <span>{summarizeSelected(options, isChecked)}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          role="group"
+          aria-label="Overlays"
+          style={{
+            position: "absolute",
+            top: "100%",
+            left: 0,
+            right: 0,
+            zIndex: 20,
+            marginTop: 2,
+            padding: "6px 8px",
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+            background: "#1b1d24",
+            border: "1px solid #444",
+            borderRadius: 6,
+            boxShadow: "0 6px 18px rgba(0, 0, 0, 0.45)",
+          }}
+        >
+          {options.map(({ id, label }) => (
+            <label key={id} style={ROW_LABEL}>
+              <input
+                type="checkbox"
+                checked={isChecked(id)}
+                onChange={(e) => onToggle(id, e.target.checked)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The full app's map overlay picker (#1132), inside the sidebar's Map View box: a select for
+// the shading (one translucent wash at a time, since two washes mix into colours neither
+// legend describes; "Orbital view" is the plain map, as seen from orbit) and an "Overlays"
+// dropdown of checkboxes for the lines and arrows, which stack.
+export function OverlayPicker({ overlays, onChange, disabled }: Props) {
+  const scalar = activeScalarOverlay(overlays);
+
+  return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>
       <select
         aria-label="Shading"
@@ -70,54 +140,35 @@ export function OverlayPicker({ overlays, onChange, disabled }: Props) {
           </option>
         ))}
       </select>
-      <div ref={boxRef} style={{ position: "relative" }}>
-        <button
-          type="button"
-          disabled={disabled}
-          aria-haspopup="true"
-          aria-expanded={open}
-          aria-controls={menuId}
-          onClick={() => setOpen((o) => !o)}
-          style={{ width: "100%", fontSize: 12, display: "flex", justifyContent: "space-between", gap: 6 }}
-        >
-          <span>{lineSummary(overlays)}</span>
-          <span aria-hidden="true">▾</span>
-        </button>
-        {open && (
-          <div
-            id={menuId}
-            role="group"
-            aria-label="Overlays"
-            style={{
-              position: "absolute",
-              top: "100%",
-              left: 0,
-              right: 0,
-              zIndex: 20,
-              marginTop: 2,
-              padding: "6px 8px",
-              display: "flex",
-              flexDirection: "column",
-              gap: 4,
-              background: "#1b1d24",
-              border: "1px solid #444",
-              borderRadius: 6,
-              boxShadow: "0 6px 18px rgba(0, 0, 0, 0.45)",
-            }}
-          >
-            {LINE_OVERLAYS.map(({ id, label }) => (
-              <label key={id} style={ROW_LABEL}>
-                <input
-                  type="checkbox"
-                  checked={overlays.includes(id)}
-                  onChange={(e) => onChange(withLineOverlay(overlays, id, e.target.checked))}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        )}
-      </div>
+      <CheckboxDropdown
+        options={LINE_OVERLAYS}
+        isChecked={(id) => overlays.includes(id as LineOverlay)}
+        onToggle={(id, checked) => onChange(withLineOverlay(overlays, id as LineOverlay, checked))}
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
+// Line-layer picker for the tessellated views (#1159): toggles WebGL rivers, plate boundaries,
+// coastline, and graticule without any server round-trip.
+export function TessellatedLinePicker({
+  lines,
+  onChange,
+  disabled,
+}: {
+  lines: TessellatedLines;
+  onChange: (next: TessellatedLines) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div style={{ marginBottom: 6 }}>
+      <CheckboxDropdown
+        options={TESSELLATED_LINE_OPTIONS}
+        isChecked={(id) => lines[id as TessellatedLineLayer]}
+        onToggle={(id, checked) => onChange({ ...lines, [id as TessellatedLineLayer]: checked })}
+        disabled={disabled}
+      />
     </div>
   );
 }

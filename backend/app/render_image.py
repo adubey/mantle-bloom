@@ -3046,6 +3046,35 @@ def _river_course_points(hydro, river_idx: np.ndarray, style: RiverStyle, spacin
     return points
 
 
+def drawn_river_segments(
+    world: World, hide_short_networks: bool = True, style: RiverStyle = RIVER_STYLE,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Per-segment geometry and styling for the 2D map views and the tessellated WebGL line pass.
+
+    Returns ``(from_xyz, to_xyz, water_alpha, canyon_alpha, width_frac)`` with ``(N, 3)``
+    unit-sphere endpoints along the meandered/smoothed courses (``_river_course_points``) and
+    length-``N`` arrays: ``water_alpha`` in ``[0, RIVER_COLOR_BLEND_MAX_FRACTION]``,
+    ``canyon_alpha`` in ``[0, 1]`` (``1 - water_frac``), and ``width_frac`` in ``[0, 1]``.
+    """
+    hydro = world.hydrology_cache
+    if hydro is None:
+        empty_pts = np.empty((0, 3), dtype=float)
+        empty_val = np.empty(0, dtype=float)
+        return empty_pts, empty_pts, empty_val, empty_val, empty_val
+    river_idx, color_alpha, width_frac = _rivers_to_draw(world, hide_short_networks=hide_short_networks, style=style)
+    if len(river_idx) == 0:
+        empty_pts = np.empty((0, 3), dtype=float)
+        empty_val = np.empty(0, dtype=float)
+        return empty_pts, empty_pts, empty_val, empty_val, empty_val
+    water_frac = _river_water_fraction(hydro, river_idx, style)
+    # A spill hop is drawn along its spill path, so one node can own several segments (#520).
+    from_idx, target_idx, owner, _ = hydrology.flow_segments(hydro, river_idx)
+    course = _river_course_points(hydro, river_idx, style, line_spacing_rad(world.node_density))
+    water_alpha = color_alpha[owner] * water_frac[owner]
+    canyon_alpha = 1.0 - water_frac[owner]
+    return course[from_idx], course[target_idx], water_alpha, canyon_alpha, width_frac[owner]
+
+
 def _draw_rivers(
     image: Image.Image, world: World, projection: str, scale: float, offset_x: float, offset_y: float, pixel_scale: float, view_rotation: np.ndarray,
     hide_short_networks: bool = False,
@@ -3063,17 +3092,12 @@ def _draw_rivers(
     antialiasing the lines here needs the mask-blur-then-composite done in pixel-array space --
     see RIVER_BLUR_RADIUS_PX. Callers must rebind their own ImageDraw to the returned image
     before drawing anything else on top."""
-    hydro = world.hydrology_cache
-    if hydro is None:
+    course_from, course_to, color_alpha, canyon_alpha, width_frac = drawn_river_segments(
+        world, hide_short_networks=hide_short_networks, style=style,
+    )
+    if len(course_from) == 0:
         return image
-    river_idx, color_alpha, width_frac = _rivers_to_draw(world, hide_short_networks=hide_short_networks, style=style)
-    if len(river_idx) == 0:
-        return image
-    water_frac = _river_water_fraction(hydro, river_idx, style)
-    # A spill hop is drawn along its spill path, so one node can own several segments (#520).
-    from_idx, target_idx, owner, _ = hydrology.flow_segments(hydro, river_idx)
-    color_alpha, width_frac, water_frac = color_alpha[owner] * water_frac[owner], width_frac[owner], water_frac[owner]
-    canyon_fill = np.round(255 * (1.0 - water_frac)).astype(int)
+    canyon_fill = np.round(255 * canyon_alpha).astype(int)
 
     width_px = np.maximum(
         np.round(pixel_scale * RIVER_LINE_WIDTH_PX * (1.0 + (style.width_max_mult - 1.0) * width_frac)).astype(int), 1
@@ -3087,9 +3111,8 @@ def _draw_rivers(
     halo_fill_value = np.clip(np.round(fill_value * RIVER_HALO_FILL_FRACTION), 0, 255).astype(int)
     core_width_px = np.maximum(np.round(width_px * RIVER_CORE_WIDTH_FRACTION).astype(int), 1)
 
-    course = _river_course_points(hydro, river_idx, style, line_spacing_rad(world.node_density))
-    from_points = _rotate(course[from_idx], view_rotation)
-    to_points = _rotate(course[target_idx], view_rotation)
+    from_points = _rotate(course_from, view_rotation)
+    to_points = _rotate(course_to, view_rotation)
     _, from_lon = geometry.xyz_to_latlon(from_points)
     from_xy = _project_points(projection, from_points)
     to_xy = _project_offset(projection, to_points, from_lon)

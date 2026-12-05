@@ -18,7 +18,10 @@ and the shelf shading curve smoothly rather than stepping along the node grid, a
 edge antialiasing plus a light Gaussian blur soften the transitions across all three
 tessellated views. Biome colours
 blend across climate cells, and the Biome and Elevation & Biome coasts follow the mesh
-rather than the climate grid.
+rather than the climate grid. WebGL line overlays (#1159) draw rivers (on by default, matching
+the 2D maps' canyons and wide-river styling), plate boundaries (synced with the 2D Plate
+boundaries overlay), coastline, and a 30° graticule across all three projections, with
+persisted per-layer toggles in the sidebar.
 
 ## Elevation lines retired
 

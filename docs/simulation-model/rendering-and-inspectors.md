@@ -333,8 +333,10 @@ The Map View list's "Elevation & Biome (tessellated)", "Elevation (tessellated)"
 triangle mesh in the browser with WebGL (`frontend/src/TessellatedMap.tsx`), so rotating and
 zooming need no server call, and colour it from values rather than from a server-drawn image.
 They use the sidebar's projection select like the 2D maps: Behrmann and Eckert IV are flat
-maps, and "Globe (perspective)" is a globe seen by a perspective camera. They show only the
-plain "Orbital view" shading: no climate washes or overlays.
+maps, and "Globe (perspective)" is a globe seen by a perspective camera. They show the plain
+"Orbital view" shading with WebGL line overlays (rivers, plate boundaries, coastline, and
+graticule); climate washes, wind/current arrows, measuring, and click-to-probe stay on the
+server-drawn maps.
 
 **Mesh.** `backend/app/globe_mesh.py` triangulates the raw plate nodes: on the unit sphere the
 spherical Delaunay triangulation is the convex hull of the nodes' unit vectors (Qhull, via
@@ -436,8 +438,23 @@ projection does) and inverse projection, rotates the display direction by `R`ᵀ
 frame and samples the cube map (`globeShaders.ts` `FLAT_MAP_FRAGMENT_SHADER`). A drag frame
 redraws that one quad; the wheel scrolls the page rather than zooming, as on the 2D maps.
 
-**Interaction.** The legend shows the field's own legend, with the scale bar on the flat maps.
-Recording, measuring, overlays and click-to-probe are not available in these views. A browser
+**Line overlays.** The tessellated views draw **Rivers**, **Plate boundaries**, **Coastline**,
+and a 30° **Graticule** in WebGL on top of the blurred surface (`globeLines.ts`,
+`globeLineShaders.ts`, `globeLinePass.ts`, `tessellatedLines.ts`). River courses and styling
+come from `GET /worlds/{world_id}/rivers`'s `map_rivers` (sharing `render_image.drawn_river_segments`
+so canyons, water ramps, meanders, and wide-river halos/cores match 2D), coastline comes from
+`coastline_segments`, and plate outlines come from `GET /worlds/{world_id}/plates` (skipping
+long hole-stitching bridge jumps as `map_overlays._stroke_runs` does). Long chords are
+subdivided along great circles, rendered into an offscreen mask target as instanced screen-space
+capsules with `MaxEquation` blending (preventing double-alpha at vertices, confluences, and
+shared plate edges), and composited onto all three projections with zero per-frame CPU work or
+network requests during drags and zooms. Rivers start on by default and Coastline/Graticule off
+(persisted in `mantle-bloom-view`'s `tessellatedLines`); Plate boundaries share App's
+`mapOverlays` state and legend entry with the 2D views.
+
+**Interaction.** The legend shows the field's own legend, with the scale bar on the flat maps
+and the Plate boundaries overlay legend when active. Recording, measuring, scalar climate
+washes, wind/current arrows, and click-to-probe are not available in these views. A browser
 without WebGL2 gets a message and a button back to the matching 2D view.
 
 [Tessellated views API](../api-reference.md#get-worldsworld_idglobefieldelevationbiomecombinedsmooth_sea_icetruesoft_sea_ice_edgetrue)

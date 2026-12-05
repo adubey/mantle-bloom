@@ -5,7 +5,7 @@ import {
   RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, tessellatedField,
 } from "./api";
 import type {
-  AnimateProgress, AnimateResponse, AnimationRecovery, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapView, NodeAtResponse, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
+  AnimateProgress, AnimateResponse, AnimationRecovery, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
 } from "./api";
 import {
   clearAnimationOverlayCollapsed,
@@ -38,8 +38,12 @@ import AnimationModal from "./AnimationModal";
 import AnimationStoppedModal, { type FailedAnimation } from "./AnimationStoppedModal";
 import SaveAnimationModal from "./SaveAnimationModal";
 import Legend from "./Legend";
-import { OverlayPicker } from "./OverlayControls";
-import { normalizeOverlays, overlayForLegacyView, supportsOverlays, type MapOverlay } from "./mapOverlays";
+import { OverlayPicker, TessellatedLinePicker } from "./OverlayControls";
+import { normalizeOverlays, overlayForLegacyView, supportsOverlays, withLineOverlay, type MapOverlay } from "./mapOverlays";
+import {
+  DEFAULT_PERSISTED_TESSELLATED_LINES, normalizePersistedTessellatedLines, type PersistedTessellatedLines,
+  type TessellatedLines,
+} from "./tessellatedLines";
 import { useMapOverlayImages } from "./useMapOverlayImages";
 import MeasureOverlay from "./MeasureOverlay";
 import ProgressBar from "./ProgressBar";
@@ -236,6 +240,8 @@ interface ViewCookie {
   rotation: Mat3;
   // The map overlays (#1132, see mapOverlays.ts); absent in cookies written before them.
   overlays: MapOverlay[];
+  // Tessellated WebGL line toggles (#1159, see tessellatedLines.ts).
+  tessellatedLines: PersistedTessellatedLines;
 }
 
 function loadViewCookie(): ViewCookie | null {
@@ -262,7 +268,13 @@ function loadViewCookie(): ViewCookie | null {
     if (!Array.isArray(parsed.rotation) || parsed.rotation.length !== 9 || !parsed.rotation.every((v: unknown) => typeof v === "number" && Number.isFinite(v))) {
       return null;
     }
-    return { projection: parsed.projection, mapView: parsed.mapView, rotation: parsed.rotation, overlays: normalizeOverlays(parsed.overlays) };
+    return {
+      projection: parsed.projection,
+      mapView: parsed.mapView,
+      rotation: parsed.rotation,
+      overlays: normalizeOverlays(parsed.overlays),
+      tessellatedLines: normalizePersistedTessellatedLines(parsed.tessellatedLines),
+    };
   } catch {
     return null;
   }
@@ -354,6 +366,25 @@ export default function App() {
   // Overlays on the Elevation/Biome/Combined maps (#1132): kept across view switches, drawn
   // only on those three views.
   const [mapOverlays, setMapOverlays] = useState<MapOverlay[]>(initialView?.overlays ?? []);
+  const [persistedTessellatedLines, setPersistedTessellatedLines] = useState<PersistedTessellatedLines>(
+    initialView?.tessellatedLines ?? DEFAULT_PERSISTED_TESSELLATED_LINES,
+  );
+  const tessellatedLines: TessellatedLines = useMemo(
+    () => ({ ...persistedTessellatedLines, plateBoundaries: mapOverlays.includes("plateBoundaries") }),
+    [persistedTessellatedLines, mapOverlays],
+  );
+  const handleTessellatedLinesChange = useCallback((next: TessellatedLines) => {
+    setPersistedTessellatedLines({
+      rivers: next.rivers,
+      coastline: next.coastline,
+      graticule: next.graticule,
+    });
+    setMapOverlays((prev) =>
+      prev.includes("plateBoundaries") === next.plateBoundaries
+        ? prev
+        : withLineOverlay(prev, "plateBoundaries", next.plateBoundaries),
+    );
+  }, []);
   // The mesh field when a tessellated view (#1157) is shown, else null.
   const meshField = tessellatedField(mapView);
   // These controls describe only the cross-section's great-circle cut. Keep them independent
@@ -456,6 +487,7 @@ export default function App() {
   // see backend app/hydrology.py's group_rivers), so it's reset on every generate *and* step,
   // not just generate like selectedPlateId.
   const [riversData, setRiversData] = useState<RiverSummary[]>([]);
+  const [mapRiversData, setMapRiversData] = useState<MapRiverSegments | null>(null);
   const [selectedRiverId, setSelectedRiverId] = useState<number | null>(null);
   // The land/lake-vs-ocean boundary (see backend app/coastline.py), fetched alongside rivers
   // from the same /worlds/{world_id}/rivers response -- the River Inspector has no other land/ocean cue.
@@ -778,6 +810,7 @@ export default function App() {
       const data = await fetchRivers(id!, );
       if (worldIdRef.current !== id) return;
       setRiversData(data.rivers);
+      setMapRiversData(data.map_rivers ?? null);
       setCoastlineSegments(data.coastline_segments);
     } catch (e) {
       if (worldIdRef.current !== id) return;
@@ -916,13 +949,13 @@ export default function App() {
         const res = await updateControls(worldIdRef.current!, payload);
         if (!res.pending) {
           setCrossSectionWorldRevision((revision) => revision + 1);
-          await Promise.all([refresh(projection, mapViewRef.current, rotation), recordStats()]);
+          await Promise.all([refresh(projection, mapViewRef.current, rotation), refreshRivers(), recordStats()]);
         }
       } catch (e) {
         setError(String(e));
       }
     }, 150);
-  }, [projection, rotation, refresh, recordStats]);
+  }, [projection, rotation, refresh, refreshRivers, recordStats]);
 
   const handleSeaLevelChange = useCallback((v: number) => {
     setSeaLevelM(v);
@@ -1385,8 +1418,10 @@ export default function App() {
   // Persists projection/mapView/rotation to VIEW_COOKIE_NAME on every change, so the next
   // page load's `initialView` (see loadViewCookie above) picks up wherever the user left off.
   useEffect(() => {
-    setCookie(VIEW_COOKIE_NAME, JSON.stringify({ projection, mapView, rotation, overlays: mapOverlays }));
-  }, [projection, mapView, rotation, mapOverlays]);
+    setCookie(VIEW_COOKIE_NAME, JSON.stringify({
+      projection, mapView, rotation, overlays: mapOverlays, tessellatedLines: persistedTessellatedLines,
+    }));
+  }, [projection, mapView, rotation, mapOverlays, persistedTessellatedLines]);
 
   // The world list and this tab's selection (#563). The list is refreshed after
   // local world actions and when the tab regains focus, so a second tab's new
@@ -1444,6 +1479,7 @@ export default function App() {
     setRenderData(null);
     setPlatesData([]);
     setRiversData([]);
+    setMapRiversData(null);
     setCoastlineSegments([]);
     setLakesData([]);
     setFaultsData([]);
@@ -2283,6 +2319,9 @@ export default function App() {
             {supportsOverlays(mapView) && (
               <OverlayPicker overlays={mapOverlays} onChange={setMapOverlays} disabled={animating || !summary} />
             )}
+            {meshField && (
+              <TessellatedLinePicker lines={tessellatedLines} onChange={handleTessellatedLinesChange} disabled={animating || !summary} />
+            )}
             {mapView !== "crossSection" && (
               <>
             <select
@@ -2658,6 +2697,11 @@ export default function App() {
                 field={meshField}
                 projection={projection}
                 rotation={rotation}
+                lines={tessellatedLines}
+                rivers={riversData}
+                mapRivers={mapRiversData}
+                coastlineSegments={coastlineSegments}
+                plates={platesData}
                 onRotationCommitted={setRotation}
                 onRotationPreview={(latDeg, lonDeg) => setCenterLatLon({ lat: latDeg, lon: lonDeg })}
                 displayWidth={DISPLAY_WIDTH}
@@ -2910,7 +2954,15 @@ export default function App() {
             onToggleMountains={meshField ? undefined : () => setShowMountains((cur) => !cur)}
             showPlainsPlateaus={showPlainsPlateaus}
             onTogglePlainsPlateaus={meshField ? undefined : () => setShowPlainsPlateaus((cur) => !cur)}
-            overlays={supportsOverlays(mapView) && !animating ? mapOverlays : undefined}
+            overlays={
+              animating
+                ? undefined
+                : supportsOverlays(mapView)
+                  ? mapOverlays
+                  : meshField && tessellatedLines.plateBoundaries
+                    ? ["plateBoundaries"]
+                    : undefined
+            }
           />
           <p style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>
             {meshField

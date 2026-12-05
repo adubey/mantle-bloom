@@ -12,8 +12,9 @@
 // (globeShaders.ts FLAT_MAP_*), so no triangle ever has to be cut at the antimeridian.
 // Either way rotating and zooming redraw one frame and make no server call. The committed
 // rotation is App's shared `rotation`, so the 2D maps, the "Center:" readout and GlobeSelector
-// stay in step with it. Only the plain "Orbital view" shading: no climate washes, overlays,
-// measuring or probing, which all work on server-drawn maps.
+// stay in step with it. WebGL line overlays (rivers, plate boundaries, coastline, graticule)
+// render on top via instanced screen-space capsules (globeLinePass.ts); climate washes,
+// wind/current arrows, measuring and probing stay on the server-drawn maps.
 //
 // Loaded with React.lazy so three.js stays out of the main bundle.
 
@@ -24,11 +25,20 @@ import {
   RGBAFormat, RepeatWrapping, Scene, ShaderMaterial, Sphere, UnsignedByteType, Vector2, Vector3, WebGLCubeRenderTarget,
   WebGLRenderTarget, WebGLRenderer,
 } from "three";
-import { fetchGlobeMesh, type GlobeField, type Projection } from "./api";
+import {
+  fetchGlobeMesh, type GlobeField, type MapRiverSegments, type PlateSummary, type Projection, type RiverSummary,
+  type Segment,
+} from "./api";
 import {
   GLOBE_FOV_DEG, centerPixelsPerRadian, clampDistance, cubeFaceSize, flatMapTransform, initialDistance,
   rotationToMatrix4Elements,
 } from "./globeCamera";
+import {
+  buildCoastlineBatch, buildGraticuleBatch, buildPlateBoundaryBatch, buildRiverBatches,
+} from "./globeLines";
+import {
+  clearDynamicLineBatches, createLinePass, disposeLinePass, renderLinePass, setLineBatch, type LinePass,
+} from "./globeLinePass";
 import { decodeGlobeMesh, type CombinedPalette, type ElevationPalette, type GlobeGrid } from "./globeMesh";
 import { combinedUniformValues, elevationUniformValues, type BaseElevationUniformValues } from "./globePalette";
 import {
@@ -40,6 +50,7 @@ import { globeSurface, rgbaTexels, type GlobeSurface } from "./globeSurface";
 import { createGlobeTextureLoader } from "./globeTextureLoader";
 import { IDENTITY_ROTATION, type Mat3 } from "./rotation";
 import { useRotationDrag } from "./rotationDrag";
+import type { TessellatedLines } from "./tessellatedLines";
 import type { WorldId } from "./worldRoutes";
 
 // A mesh is several MB at high node density: during Play, wait for the steps to pause this long
@@ -61,6 +72,11 @@ interface TessellatedMapProps {
   // "globe" is the perspective globe; "behrmann" and "eckert4" are flat maps.
   projection: Projection;
   rotation: Mat3;
+  lines: TessellatedLines;
+  rivers: RiverSummary[];
+  mapRivers: MapRiverSegments | null;
+  coastlineSegments: Segment[];
+  plates: PlateSummary[];
   onRotationCommitted: (rotation: Mat3) => void;
   onRotationPreview?: (latDeg: number, lonDeg: number) => void;
   displayWidth: number;
@@ -101,6 +117,7 @@ interface GlobeScene {
   rotation: Mat3;
   flat: FlatPass | null;
   blur: BlurPass | null;
+  linePass: LinePass;
 }
 
 function buildGeometry(data: GlobeSurface): BufferGeometry {
@@ -251,6 +268,7 @@ function createGlobeScene(canvas: HTMLCanvasElement): GlobeScene {
   camera.up.set(0, 0, 1);
   return {
     renderer, scene: new Scene(), camera, mesh: null, textures: [], rotation: IDENTITY_ROTATION, flat: null, blur: null,
+    linePass: createLinePass(),
   };
 }
 
@@ -388,7 +406,9 @@ function renderSceneContent(
   globe.renderer.render(flat.scene, flat.camera);
 }
 
-function renderFrame(globe: GlobeScene, projection: Projection, viewport: { width: number; height: number }) {
+function renderFrame(
+  globe: GlobeScene, projection: Projection, viewport: { width: number; height: number }, lines: TessellatedLines,
+) {
   const buffer = globe.renderer.getDrawingBufferSize(new Vector2());
   if (globe.mesh === null) {
     globe.renderer.setRenderTarget(null);
@@ -421,17 +441,35 @@ function renderFrame(globe: GlobeScene, projection: Projection, viewport: { widt
   globe.renderer.setRenderTarget(null);
   globe.renderer.setClearColor(BACKGROUND, 1);
   globe.renderer.render(blur.scene, blur.camera);
+
+  renderLinePass(
+    globe.renderer, globe.linePass, blur.midTarget, globe.camera, projection, globe.rotation, viewport, buffer, lines,
+  );
+}
+
+interface UploadedLineRefs {
+  mapRiversRef: MapRiverSegments | null;
+  riversRef: RiverSummary[] | null;
+  coastlineRef: Segment[] | null;
+  platesRef: PlateSummary[] | null;
+  graticuleBuilt: boolean;
+}
+
+function emptyUploadedRefs(): UploadedLineRefs {
+  return { mapRiversRef: null, riversRef: null, coastlineRef: null, platesRef: null, graticuleBuilt: false };
 }
 
 export default function TessellatedMap({
-  worldId, worldRevision, field, projection, rotation, onRotationCommitted, onRotationPreview, displayWidth,
-  displayHeight, disabled, onError, onFallback,
+  worldId, worldRevision, field, projection, rotation, lines, rivers, mapRivers, coastlineSegments, plates,
+  onRotationCommitted, onRotationPreview, displayWidth, displayHeight, disabled, onError, onFallback,
 }: TessellatedMapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const globeRef = useRef<GlobeScene | null>(null);
   const dataRef = useRef<GlobeSurface | null>(null);
   const frameRef = useRef<number | null>(null);
   const contextLostRef = useRef(false);
+  const loadedMeshRevisionRef = useRef(0);
+  const uploadedLinesRef = useRef<UploadedLineRefs>(emptyUploadedRefs());
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const [unsupported, setUnsupported] = useState(false);
@@ -439,8 +477,36 @@ export default function TessellatedMap({
   const [viewport, setViewport] = useState({ width: displayWidth, height: displayHeight });
   const [distance, setDistance] = useState(() => initialDistance(GLOBE_FOV_DEG, displayWidth, displayHeight));
   // What a frame draws, read when the frame runs rather than when it was requested.
-  const frameInputsRef = useRef({ projection, viewport });
-  frameInputsRef.current = { projection, viewport };
+  const frameInputsRef = useRef({ projection, viewport, lines });
+  frameInputsRef.current = { projection, viewport, lines };
+  const lineInputsRef = useRef({ lines, rivers, mapRivers, coastlineSegments, plates, worldRevision });
+  lineInputsRef.current = { lines, rivers, mapRivers, coastlineSegments, plates, worldRevision };
+
+  const syncVisibleLines = useCallback((globe: GlobeScene) => {
+    const inputs = lineInputsRef.current;
+    const uploaded = uploadedLinesRef.current;
+    if (inputs.lines.graticule && !uploaded.graticuleBuilt) {
+      setLineBatch(globe.linePass, "graticule", buildGraticuleBatch());
+      uploaded.graticuleBuilt = true;
+    }
+    if (loadedMeshRevisionRef.current !== inputs.worldRevision || inputs.worldRevision <= 0) return;
+    if (inputs.lines.rivers && (uploaded.mapRiversRef !== inputs.mapRivers || uploaded.riversRef !== inputs.rivers)) {
+      const batches = buildRiverBatches(inputs.mapRivers, inputs.rivers);
+      setLineBatch(globe.linePass, "riverCanyon", batches.canyon);
+      setLineBatch(globe.linePass, "riverHalo", batches.halo);
+      setLineBatch(globe.linePass, "riverWater", batches.water);
+      uploaded.mapRiversRef = inputs.mapRivers;
+      uploaded.riversRef = inputs.rivers;
+    }
+    if (inputs.lines.coastline && uploaded.coastlineRef !== inputs.coastlineSegments) {
+      setLineBatch(globe.linePass, "coastline", buildCoastlineBatch(inputs.coastlineSegments));
+      uploaded.coastlineRef = inputs.coastlineSegments;
+    }
+    if (inputs.lines.plateBoundaries && uploaded.platesRef !== inputs.plates) {
+      setLineBatch(globe.linePass, "plateBoundaries", buildPlateBoundaryBatch(inputs.plates));
+      uploaded.platesRef = inputs.plates;
+    }
+  }, []);
 
   const requestRender = useCallback(() => {
     if (frameRef.current !== null || contextLostRef.current) return;
@@ -449,7 +515,7 @@ export default function TessellatedMap({
       const globe = globeRef.current;
       if (!globe || contextLostRef.current) return;
       try {
-        renderFrame(globe, frameInputsRef.current.projection, frameInputsRef.current.viewport);
+        renderFrame(globe, frameInputsRef.current.projection, frameInputsRef.current.viewport, frameInputsRef.current.lines);
       } catch (error) {
         onErrorRef.current(error);
       }
@@ -460,8 +526,9 @@ export default function TessellatedMap({
     const globe = globeRef.current;
     if (!globe) return;
     showMesh(globe, data);
+    syncVisibleLines(globe);
     requestRender();
-  }, [requestRender]);
+  }, [requestRender, syncVisibleLines]);
 
   // Renderer, once per mount.
   useEffect(() => {
@@ -485,7 +552,11 @@ export default function TessellatedMap({
       globe.renderer.setClearColor(BACKGROUND);
       if (globe.flat) globe.flat.stale = true;
       disposeBlurPass(globe);
+      disposeLinePass(globe.linePass);
+      globe.linePass = createLinePass();
+      uploadedLinesRef.current = emptyUploadedRefs();
       if (dataRef.current) applyData(dataRef.current);
+      syncVisibleLines(globe);
       requestRender();
     };
     canvas.addEventListener("webglcontextlost", onLost);
@@ -498,10 +569,11 @@ export default function TessellatedMap({
       disposeMesh(globe);
       disposeFlatPass(globe);
       disposeBlurPass(globe);
+      disposeLinePass(globe.linePass);
       globe.renderer.dispose();
       globeRef.current = null;
     };
-  }, [applyData, requestRender]);
+  }, [applyData, requestRender, syncVisibleLines]);
 
   // The canvas's laid-out size (it can shrink below displayWidth on a narrow window).
   useEffect(() => {
@@ -530,15 +602,23 @@ export default function TessellatedMap({
     requestRender();
   }, [rotation, requestRender]);
 
+  useEffect(() => {
+    const globe = globeRef.current;
+    if (!globe) return;
+    syncVisibleLines(globe);
+    requestRender();
+  }, [lines, rivers, mapRivers, coastlineSegments, plates, worldRevision, syncVisibleLines, requestRender]);
+
   // One loader per field: the loader is keyed by (world, revision) alone.
-  const loaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<ArrayBuffer>> | null>(null);
+  const loaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>> | null>(null);
   useEffect(() => {
     setLoading(true);
-    const loader = createGlobeTextureLoader<ArrayBuffer>({
-      loadPixels: (id) => fetchGlobeMesh(id as WorldId, field),
-      onLoaded: (buf) => {
+    const loader = createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>({
+      loadPixels: async (id, rev) => ({ rev, buf: await fetchGlobeMesh(id as WorldId, field) }),
+      onLoaded: ({ rev, buf }) => {
         try {
           const data = globeSurface(decodeGlobeMesh(buf));
+          loadedMeshRevisionRef.current = rev;
           dataRef.current = data;
           applyData(data);
           setLoading(false);
@@ -554,8 +634,13 @@ export default function TessellatedMap({
       },
       // Another world (or none) is selected: don't leave the old one on screen.
       onCleared: () => {
+        loadedMeshRevisionRef.current = 0;
+        uploadedLinesRef.current = { ...emptyUploadedRefs(), graticuleBuilt: uploadedLinesRef.current.graticuleBuilt };
         dataRef.current = null;
-        if (globeRef.current) disposeMesh(globeRef.current);
+        if (globeRef.current) {
+          disposeMesh(globeRef.current);
+          clearDynamicLineBatches(globeRef.current.linePass);
+        }
         requestRender();
         setLoading(true);
       },
