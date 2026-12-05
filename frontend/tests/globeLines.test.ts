@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { PlateSummary, RiverSummary, Segment } from "../src/api.js";
+import type { PlateSummary, Segment } from "../src/api.js";
 import {
   buildCoastlineBatch, buildGraticuleBatch, buildPlateBoundaryBatch, buildRiverBatches, MAX_ARC_ANGLE_RAD,
 } from "../src/globeLines.js";
@@ -38,7 +38,7 @@ describe("globeLines", () => {
       canyon_alpha: [1.0, 0.5, 0.0],
       water_alpha: [0.0, 0.4, 0.7],
       width_frac: [0.0, 0.0, 1.0],
-    }, []);
+    });
 
     assert.equal(batches.canyon.count, 2);
     assert.equal(batches.canyon.alphas[0], 1.0);
@@ -55,30 +55,11 @@ describe("globeLines", () => {
     assert.ok(Math.abs(batches.water.alphas[1] - 0.7) < 1e-6);
   });
 
-  it("falls back to visible major rivers when map_rivers is absent", () => {
-    const rivers: RiverSummary[] = [
-      {
-        river_id: 1, num_nodes: 40, length_m: 3_000_000,
-        segments: [[[1, 0, 0], unit(1, 0.01, 0)]],
-        mouth_xyz: [1, 0, 0], mouth_type: "ocean", flow_rate: 50_000, speed: 1, num_tributaries: 2,
-      },
-      {
-        river_id: 2, num_nodes: 5, length_m: 200_000, // too short
-        segments: [[[1, 0, 0], unit(1, -0.01, 0)]],
-        mouth_xyz: [1, 0, 0], mouth_type: "ocean", flow_rate: 50_000, speed: 1, num_tributaries: 0,
-      },
-      {
-        river_id: 3, num_nodes: 40, length_m: 3_000_000,
-        segments: [[[1, 0, 0], unit(1, 0, 0.01)]],
-        mouth_xyz: [1, 0, 0], mouth_type: "ocean", flow_rate: 5_000, // below flow floor
-        speed: 1, num_tributaries: 1,
-      },
-    ];
-    const batches = buildRiverBatches(null, rivers);
+  it("returns empty batches when map_rivers is absent", () => {
+    const batches = buildRiverBatches(null);
     assert.equal(batches.canyon.count, 0);
     assert.equal(batches.halo.count, 0);
-    assert.equal(batches.water.count, 1);
-    assert.equal(batches.water.widths[0], 2.0);
+    assert.equal(batches.water.count, 0);
   });
 
   it("drops long hole-stitching bridge jumps from plate boundary outlines", () => {

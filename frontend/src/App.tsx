@@ -2698,7 +2698,6 @@ export default function App() {
                 projection={projection}
                 rotation={rotation}
                 lines={tessellatedLines}
-                rivers={riversData}
                 mapRivers={mapRiversData}
                 coastlineSegments={coastlineSegments}
                 plates={platesData}

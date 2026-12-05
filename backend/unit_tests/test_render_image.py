@@ -1347,11 +1347,12 @@ def test_drawn_river_segments_match_rivers_to_draw_and_empty_without_hydrology()
         world, hide_short_networks=False,
     )
     expected_idx, expected_color, expected_width = render_image._rivers_to_draw(world, hide_short_networks=False)
-    assert len(from_xyz) == len(to_xyz) == len(expected_idx)
-    assert len(water_alpha) == len(canyon_alpha) == len(width_frac) == len(expected_idx)
-    assert np.all((water_alpha == 0.0) | (water_alpha <= expected_color + 1e-12))
-    assert np.all((canyon_alpha >= 0.0) & (canyon_alpha <= 1.0))
-    assert np.allclose(width_frac, expected_width)
+    expected_water = render_image._river_water_fraction(world.hydrology_cache, expected_idx)
+    from_idx, _target_idx, owner, _ = hydrology.flow_segments(world.hydrology_cache, expected_idx)
+    assert len(from_xyz) == len(to_xyz) == len(from_idx)
+    assert np.allclose(water_alpha, expected_color[owner] * expected_water[owner])
+    assert np.allclose(canyon_alpha, 1.0 - expected_water[owner])
+    assert np.allclose(width_frac, expected_width[owner])
 
 
 def test_render_png_scales_visual_constants_with_resolution():

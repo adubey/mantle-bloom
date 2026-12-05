@@ -12,6 +12,8 @@ import type { Projection } from "./api";
 import { getRenderTransform, type Mat3, type RenderTransform } from "./rotation";
 
 export const GLOBE_FOV_DEG = 30;
+// Reference width (px) matching backend render_image.REFERENCE_WIDTH_PX for blur and line widths.
+export const REFERENCE_WIDTH_PX = 1100;
 // Camera distance limits, in globe radii.
 const MIN_DISTANCE = 1.15;
 const MAX_DISTANCE = 6;

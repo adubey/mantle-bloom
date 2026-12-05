@@ -8,7 +8,7 @@ import {
   ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer,
 } from "three";
 import type { Projection } from "./api";
-import { flatMapTransform } from "./globeCamera";
+import { flatMapTransform, REFERENCE_WIDTH_PX } from "./globeCamera";
 import {
   COASTLINE_COLOR_RGB, COASTLINE_HALO_RGB, COASTLINE_HALO_WIDTH_PX, COASTLINE_LINE_WIDTH_PX, GRATICULE_ALPHA,
   GRATICULE_RGB, GRATICULE_WIDTH_PX, PLATE_BOUNDARY_HALO_ALPHA, PLATE_BOUNDARY_HALO_RGB, PLATE_BOUNDARY_HALO_WIDTH_PX,
@@ -224,7 +224,7 @@ export function renderLinePass(
   u.uProjection.value = projection === "globe" ? 2 : projection === "behrmann" ? 0 : 1;
   u.uBufferHeight.value = buffer.y;
   (u.uBufferSize.value as Vector2).set(buffer.x, buffer.y);
-  u.uPixelScale.value = buffer.x / 1100;
+  u.uPixelScale.value = buffer.x / REFERENCE_WIDTH_PX;
   if (projection !== "globe") {
     const transform = flatMapTransform(projection, viewport.width, viewport.height, buffer.x);
     u.uScale.value = transform.scale;

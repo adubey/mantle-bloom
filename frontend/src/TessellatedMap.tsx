@@ -26,12 +26,11 @@ import {
   WebGLRenderTarget, WebGLRenderer,
 } from "three";
 import {
-  fetchGlobeMesh, type GlobeField, type MapRiverSegments, type PlateSummary, type Projection, type RiverSummary,
-  type Segment,
+  fetchGlobeMesh, type GlobeField, type MapRiverSegments, type PlateSummary, type Projection, type Segment,
 } from "./api";
 import {
-  GLOBE_FOV_DEG, centerPixelsPerRadian, clampDistance, cubeFaceSize, flatMapTransform, initialDistance,
-  rotationToMatrix4Elements,
+  GLOBE_FOV_DEG, REFERENCE_WIDTH_PX, centerPixelsPerRadian, clampDistance, cubeFaceSize, flatMapTransform,
+  initialDistance, rotationToMatrix4Elements,
 } from "./globeCamera";
 import {
   buildCoastlineBatch, buildGraticuleBatch, buildPlateBoundaryBatch, buildRiverBatches,
@@ -62,7 +61,6 @@ const BACKGROUND = 0x0b1020; // render_image.BACKGROUND_RGB
 // Softening radius at reference width 1100 px (#1160): slightly lighter than 2D's
 // CELL_BLUR_RADIUS_PX (1.0) because fwidth edge AA already softens coast/glacier cuts.
 const SURFACE_BLUR_RADIUS_PX = 0.75;
-const BLUR_REFERENCE_WIDTH_PX = 1100;
 
 interface TessellatedMapProps {
   worldId: WorldId;
@@ -73,7 +71,6 @@ interface TessellatedMapProps {
   projection: Projection;
   rotation: Mat3;
   lines: TessellatedLines;
-  rivers: RiverSummary[];
   mapRivers: MapRiverSegments | null;
   coastlineSegments: Segment[];
   plates: PlateSummary[];
@@ -421,7 +418,7 @@ function renderFrame(
     if (flat.stale) updateCubeMap(globe, flat);
   }
   const blur = ensureBlurPass(globe, buffer.x, buffer.y);
-  const radiusPx = SURFACE_BLUR_RADIUS_PX * (buffer.x / BLUR_REFERENCE_WIDTH_PX);
+  const radiusPx = SURFACE_BLUR_RADIUS_PX * (buffer.x / REFERENCE_WIDTH_PX);
   globe.renderer.setRenderTarget(blur.srcTarget);
   // Transparent black so MSAA limb coverage resolves premultiplied (k * mesh, k).
   globe.renderer.setClearColor(0x000000, 0);
@@ -449,18 +446,17 @@ function renderFrame(
 
 interface UploadedLineRefs {
   mapRiversRef: MapRiverSegments | null;
-  riversRef: RiverSummary[] | null;
   coastlineRef: Segment[] | null;
   platesRef: PlateSummary[] | null;
   graticuleBuilt: boolean;
 }
 
 function emptyUploadedRefs(): UploadedLineRefs {
-  return { mapRiversRef: null, riversRef: null, coastlineRef: null, platesRef: null, graticuleBuilt: false };
+  return { mapRiversRef: null, coastlineRef: null, platesRef: null, graticuleBuilt: false };
 }
 
 export default function TessellatedMap({
-  worldId, worldRevision, field, projection, rotation, lines, rivers, mapRivers, coastlineSegments, plates,
+  worldId, worldRevision, field, projection, rotation, lines, mapRivers, coastlineSegments, plates,
   onRotationCommitted, onRotationPreview, displayWidth, displayHeight, disabled, onError, onFallback,
 }: TessellatedMapProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -479,8 +475,8 @@ export default function TessellatedMap({
   // What a frame draws, read when the frame runs rather than when it was requested.
   const frameInputsRef = useRef({ projection, viewport, lines });
   frameInputsRef.current = { projection, viewport, lines };
-  const lineInputsRef = useRef({ lines, rivers, mapRivers, coastlineSegments, plates, worldRevision });
-  lineInputsRef.current = { lines, rivers, mapRivers, coastlineSegments, plates, worldRevision };
+  const lineInputsRef = useRef({ lines, mapRivers, coastlineSegments, plates, worldRevision });
+  lineInputsRef.current = { lines, mapRivers, coastlineSegments, plates, worldRevision };
 
   const syncVisibleLines = useCallback((globe: GlobeScene) => {
     const inputs = lineInputsRef.current;
@@ -490,13 +486,12 @@ export default function TessellatedMap({
       uploaded.graticuleBuilt = true;
     }
     if (loadedMeshRevisionRef.current !== inputs.worldRevision || inputs.worldRevision <= 0) return;
-    if (inputs.lines.rivers && (uploaded.mapRiversRef !== inputs.mapRivers || uploaded.riversRef !== inputs.rivers)) {
-      const batches = buildRiverBatches(inputs.mapRivers, inputs.rivers);
+    if (inputs.lines.rivers && uploaded.mapRiversRef !== inputs.mapRivers) {
+      const batches = buildRiverBatches(inputs.mapRivers);
       setLineBatch(globe.linePass, "riverCanyon", batches.canyon);
       setLineBatch(globe.linePass, "riverHalo", batches.halo);
       setLineBatch(globe.linePass, "riverWater", batches.water);
       uploaded.mapRiversRef = inputs.mapRivers;
-      uploaded.riversRef = inputs.rivers;
     }
     if (inputs.lines.coastline && uploaded.coastlineRef !== inputs.coastlineSegments) {
       setLineBatch(globe.linePass, "coastline", buildCoastlineBatch(inputs.coastlineSegments));
@@ -607,7 +602,7 @@ export default function TessellatedMap({
     if (!globe) return;
     syncVisibleLines(globe);
     requestRender();
-  }, [lines, rivers, mapRivers, coastlineSegments, plates, worldRevision, syncVisibleLines, requestRender]);
+  }, [lines, mapRivers, coastlineSegments, plates, worldRevision, syncVisibleLines, requestRender]);
 
   // One loader per field: the loader is keyed by (world, revision) alone.
   const loaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>> | null>(null);

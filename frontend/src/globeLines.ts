@@ -1,15 +1,15 @@
 // Pure segment batch builders for the tessellated views' WebGL line overlays (#1159).
 // No three.js, so every geometry/filter rule can be unit-tested in Node.
 
-import type { MapRiverSegments, PlateSummary, RiverSummary, Segment } from "./api";
-import { isVisibleRiver } from "./riverVisibility";
+import type { MapRiverSegments, PlateSummary, Segment } from "./api";
 import { getGraticule, type Vec3 } from "./rotation";
 
 // Split segments longer than ~1.43 deg along great circles so they hug the unit sphere and
 // curve cleanly across flat map projections.
 export const MAX_ARC_ANGLE_RAD = 0.025;
 
-// Matches map_overlays._stroke_runs: skip long hole-stitching bridge chords in plate outlines.
+// Mirrors map_overlays._stroke_runs' bridge-chord filter in radians (backend uses supersampled
+// pixels and NumPy's averaged median).
 const PLATE_BRIDGE_FACTOR = 6;
 const PLATE_BRIDGE_MIN_RAD = 0.08;
 
@@ -20,7 +20,6 @@ export const RIVER_LINE_WIDTH_MAX_MULT = 2.0;
 export const RIVER_CORE_WIDTH_FRACTION = 0.5;
 export const RIVER_HALO_FILL_FRACTION = 0.55;
 export const RIVER_CANYON_SHADE = 0.15;
-const RIVER_VISIBLE_MIN_FLOW_M3_S = 10_000;
 
 export const COASTLINE_COLOR_RGB: [number, number, number] = [235 / 255, 235 / 255, 235 / 255];
 export const COASTLINE_HALO_RGB: [number, number, number] = [15 / 255, 15 / 255, 15 / 255];
@@ -107,9 +106,7 @@ export function subdivideArcSegment(
   }
 }
 
-export function buildRiverBatches(
-  mapRivers: MapRiverSegments | null | undefined, fallbackRivers: RiverSummary[],
-): RiverLineBatches {
+export function buildRiverBatches(mapRivers: MapRiverSegments | null | undefined): RiverLineBatches {
   const canyon = new BatchCollector();
   const halo = new BatchCollector();
   const water = new BatchCollector();
@@ -129,16 +126,6 @@ export function buildRiverBatches(
         } else {
           subdivideArcSegment(a, b, MAX_ARC_ANGLE_RAD, RIVER_LINE_WIDTH_PX, wa, water);
         }
-      }
-    }
-  } else {
-    const drawn = fallbackRivers.filter((r) => isVisibleRiver(r) && r.flow_rate > RIVER_VISIBLE_MIN_FLOW_M3_S);
-    const maxFlow = drawn.reduce((acc, r) => Math.max(acc, r.flow_rate), 0);
-    for (const river of drawn) {
-      const frac = maxFlow > 0 ? river.flow_rate / maxFlow : 0;
-      const w = RIVER_LINE_WIDTH_PX * (1 + (RIVER_LINE_WIDTH_MAX_MULT - 1) * frac);
-      for (const [a, b] of river.segments) {
-        subdivideArcSegment(a, b, MAX_ARC_ANGLE_RAD, w, 0.55, water);
       }
     }
   }
