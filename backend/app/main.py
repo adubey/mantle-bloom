@@ -35,6 +35,7 @@ from . import (
     faults,
     geodesic,
     geometry,
+    globe_mesh,
     healpix_grid,
     lithosphere_plate,
     mantle,
@@ -2026,6 +2027,34 @@ def _admin_preview(session, projection, view, width, height, rotation, has_relie
     if entry is None:
         entry = _disk_viewer_image(session, view, width, height)
     return None if entry is None else entry["image_base64"]
+
+
+@app.get("/worlds/{world_id}/globe")
+def globe(world_id: str, field: str = "elevation", smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True) -> Response:
+    """The tessellated views' mesh: the node triangulation plus `field`'s per-vertex values, in
+    globe_mesh's binary container (docs/api-reference.md). The browser colours and rotates it,
+    so a rotation needs no new request. `400` for an unknown field, `404` before generate.
+
+    Holds the session lock like `render`: the collect_all_* passes would race a step."""
+    session = _session_or_404(world_id)
+    if field not in globe_mesh.FIELDS:
+        raise HTTPException(status_code=400, detail=f"unknown globe field {field!r}; choices are {globe_mesh.FIELDS}")
+    with session.lock:
+        world = _require_world(session)
+        started = time.perf_counter()
+        mesh = globe_mesh.globe_mesh(world)
+        meshed = time.perf_counter()
+        attributes = globe_mesh.field_attributes(
+            world, mesh, field, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge,
+        )
+        sampled = time.perf_counter()
+        payload = globe_mesh.encode(world, field, mesh, attributes, world_id=world_id)
+    encoded = time.perf_counter()
+    _logger.debug(
+        "globe %s field=%s: mesh %.0f ms, attributes %.0f ms, encode %.0f ms, %d bytes",
+        world_id, field, 1e3 * (meshed - started), 1e3 * (sampled - meshed), 1e3 * (encoded - sampled), len(payload),
+    )
+    return Response(content=payload, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/worlds/{world_id}/cross-section")

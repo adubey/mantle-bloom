@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./index.css";
 import {
   animateWorld, attachAnimationStream, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, updateControls, worldLabel,
-  RunStateRefused, TUNING_MULTIPLIER_KEYS,
+  RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, tessellatedField,
 } from "./api";
 import type {
   AnimateProgress, AnimateResponse, AnimationRecovery, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapView, NodeAtResponse, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
@@ -16,6 +16,8 @@ import {
 import { withWorldId, worldIdFromSearch, type WorldId } from "./worldRoutes";
 import MapCanvas from "./MapCanvas";
 import MantleCrossSection from "./MantleCrossSection";
+// three.js comes with it, so only the tessellated views load that chunk.
+const TessellatedMap = lazy(() => import("./TessellatedMap"));
 import GlobeSelector from "./GlobeSelector";
 import SketchEditor from "./SketchEditor";
 import PlateInspector from "./PlateInspector";
@@ -216,7 +218,7 @@ const VIEW_COOKIE_NAME = "mantle-bloom-view";
 const MAP_VIEW_CHOICES = new Set<MapView>([
 
   "crossSection", "elevation", "platesDetail", "speckle", "biome", "combined",
-  "resources", "soilQuality", "geomorph", "elevReason", "overlapAge", "nodeAge", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults", "hc", "hm", "craton", "plumes",
+  "resources", "soilQuality", "geomorph", "elevReason", "overlapAge", "nodeAge", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults", "hc", "hm", "craton", "plumes", "elevationTessellated", "biomeTessellated",
 ]);
 const PROJECTION_CHOICES = new Set<Projection>(["behrmann", "eckert4", "globe"]);
 // The Map View select's "Debug >" optgroup (see the HAS_DEB_PARAM comment above) -- kept as its own
@@ -248,6 +250,8 @@ function loadViewCookie(): ViewCookie | null {
       parsed.mapView = "combined";
       parsed.overlays = [...(Array.isArray(parsed.overlays) ? parsed.overlays : []), legacyOverlay];
     }
+    // The single "3D Globe" view with its own field select, before the tessellated views.
+    if (parsed.mapView === "globe3d") parsed.mapView = parsed.globeField === "biome" ? "biomeTessellated" : "elevationTessellated";
     if (!PROJECTION_CHOICES.has(parsed.projection) || !MAP_VIEW_CHOICES.has(parsed.mapView)) return null;
     if (!Array.isArray(parsed.rotation) || parsed.rotation.length !== 9 || !parsed.rotation.every((v: unknown) => typeof v === "number" && Number.isFinite(v))) {
       return null;
@@ -358,6 +362,8 @@ export default function App() {
   // Overlays on the Elevation/Biome/Combined maps (#1132): kept across view switches, drawn
   // only on those three views.
   const [mapOverlays, setMapOverlays] = useState<MapOverlay[]>(initialView?.overlays ?? []);
+  // The mesh field when a tessellated view (#1157) is shown, else null.
+  const meshField = tessellatedField(mapView);
   // These controls describe only the cross-section's great-circle cut. Keep them independent
   // of the map projection/rotation state, and retain their values when switching views.
   const [crossSectionPlaneAngleDeg, setCrossSectionPlaneAngleDeg] = useState(0);
@@ -366,7 +372,8 @@ export default function App() {
   const [crossSectionShowFaults, setCrossSectionShowFaults] = useState(false);
   const [crossSectionShowPlumes, setCrossSectionShowPlumes] = useState(false);
   // Local cache epoch: advance it after every operation that can change sampled section data.
-  // The globes (see globeTexture.ts) key their world map on it too.
+  // The globes (see globeTexture.ts) key their world map on it too, and the tessellated views
+  // (TessellatedMap.tsx) their mesh, so it is shared now despite the name.
   const [crossSectionWorldRevision, setCrossSectionWorldRevision] = useState(0);
   // A callback's closure over `mapView` is captured when its work *starts*, so if the map
   // mode changes while (say) a load is still in flight, its follow-up refresh would otherwise
@@ -737,7 +744,7 @@ export default function App() {
     // flight on the way out (#644): without this, a pending fetch's finally stays the
     // latest-request cleanup and the "Rendering map" line lingers until it settles,
     // even though nothing on screen wants its image any more.
-    if (view === "crossSection" || view === "plateInspector" || view === "riverInspector" || view === "lakeInspector" || view === "platesAndFaults") {
+    if (view === "crossSection" || view === "plateInspector" || view === "riverInspector" || view === "lakeInspector" || view === "platesAndFaults" || isTessellatedView(view)) {
       renderRequestIdRef.current++;
       setRendering(false);
       return;
@@ -1194,6 +1201,10 @@ export default function App() {
       previewIntermediateSteps?: boolean;
     }) => {
       setShowAnimationModal(false);
+      // The server records server-rendered views only; the tessellated views are drawn in the
+      // browser.
+      const view = mapViewRef.current;
+      if (isTessellatedView(view)) return;
       setError(null);
       setAnimationResult(null);
       setAnimationSaveError(null);
@@ -1208,7 +1219,6 @@ export default function App() {
       animationFrameRef.current = 0;
       setOverlayCollapsed(false);
       setRunPhase(null);
-      const view = mapViewRef.current;
       const id = worldIdRef.current;
       if (id) {
         activeAnimationWorldRef.current = id;
@@ -2215,8 +2225,8 @@ export default function App() {
               </button>
               <button
                 onClick={() => setShowAnimationModal(true)}
-                disabled={busy || !summary || animating || playing}
-                title="Record animation"
+                disabled={busy || !summary || animating || playing || meshField !== null}
+                title={meshField ? "Recording isn't available in the tessellated views" : "Record animation"}
                 aria-label="Record animation"
                 // Flashes red/grey while a recording is in flight (see index.css's
                 // .record-flashing, which overrides the static `color` below for as long as
@@ -2225,7 +2235,7 @@ export default function App() {
                 className={animating ? "record-flashing" : undefined}
                 style={{
                   flex: 1, fontSize: 15, lineHeight: 1, padding: "4px 0",
-                  color: busy || !summary || animating || playing ? undefined : "#ff5f56",
+                  color: busy || !summary || animating || playing || meshField ? undefined : "#ff5f56",
                 }}
               >
                 ⏺
@@ -2252,6 +2262,8 @@ export default function App() {
                 <option value="combined">Elevation &amp; Biome</option>
                 <option value="elevation">Elevation</option>
                 <option value="biome">Biome</option>
+                <option value="elevationTessellated">Elevation (tessellated)</option>
+                <option value="biomeTessellated">Biome (tessellated)</option>
                 <option value="crossSection">Lithosphere cross-section</option>
                 <option value="resources">Resources</option>
                 <option value="soilQuality">Soil Quality</option>
@@ -2289,7 +2301,8 @@ export default function App() {
             >
               <option value="behrmann">Behrmann (cylindrical equal-area)</option>
               <option value="eckert4">Eckert IV (pseudocylindrical equal-area)</option>
-              <option value="globe">Globe (orthographic)</option>
+              {/* The tessellated views draw the globe with a perspective camera. */}
+              <option value="globe">{meshField ? "Globe (perspective)" : "Globe (orthographic)"}</option>
             </select>
             {/* position: relative anchors the popup below to this row specifically (not the
                 whole fieldset), so it floats over the Re-center button rather than pushing it
@@ -2645,6 +2658,23 @@ export default function App() {
               onPlaneAngleChange={setCrossSectionPlaneAngleDeg}
               onArcPositionChange={setCrossSectionArcPosition}
             />
+          ) : meshField ? (
+            <Suspense fallback={<div style={{ padding: 8, fontSize: 12, opacity: 0.75 }}>Loading map…</div>}>
+              <TessellatedMap
+                worldId={worldId ?? ""}
+                worldRevision={summary ? crossSectionWorldRevision : 0}
+                field={meshField}
+                projection={projection}
+                rotation={rotation}
+                onRotationCommitted={setRotation}
+                onRotationPreview={(latDeg, lonDeg) => setCenterLatLon({ lat: latDeg, lon: lonDeg })}
+                displayWidth={DISPLAY_WIDTH}
+                displayHeight={DISPLAY_HEIGHT}
+                disabled={animating}
+                onError={(e) => setError(String(e))}
+                onFallback={() => setMapView("elevation")}
+              />
+            </Suspense>
           ) : mapView === "plateInspector" ? (
             <PlateInspector
               {...inspectorView}
@@ -2866,11 +2896,15 @@ export default function App() {
             height={RENDER_HEIGHT}
             displayWidth={DISPLAY_WIDTH}
             displayHeight={DISPLAY_HEIGHT}
-            disabled={animating || mapView === "crossSection"}
+            disabled={animating || mapView === "crossSection" || meshField !== null}
           />
           </div>
           <Legend
-            mapView={mapView}
+            // A tessellated view shows its field's own legend (no click-to-highlight or terrain
+            // toggles there: those work on the server-drawn image), and a scale bar on its flat
+            // maps but not on the perspective globe, whose perspective has no single scale.
+            mapView={meshField ?? mapView}
+            showScaleBar={!(meshField && projection === "globe")}
             projection={projection}
             width={RENDER_WIDTH}
             height={RENDER_HEIGHT}
@@ -2879,15 +2913,19 @@ export default function App() {
             mapWrapperRef={mapWrapperRef}
             hasWorld={!!summary}
             highlightedBiome={highlightedBiome}
-            onBiomeClick={(label) => setHighlightedBiome((cur) => (cur === label ? null : label))}
+            onBiomeClick={meshField ? undefined : (label) => setHighlightedBiome((cur) => (cur === label ? null : label))}
             showMountains={showMountains}
-            onToggleMountains={() => setShowMountains((cur) => !cur)}
+            onToggleMountains={meshField ? undefined : () => setShowMountains((cur) => !cur)}
             showPlainsPlateaus={showPlainsPlateaus}
-            onTogglePlainsPlateaus={() => setShowPlainsPlateaus((cur) => !cur)}
+            onTogglePlainsPlateaus={meshField ? undefined : () => setShowPlainsPlateaus((cur) => !cur)}
             overlays={supportsOverlays(mapView) && !animating ? mapOverlays : undefined}
           />
           <p style={{ fontSize: 11, opacity: 0.6, marginTop: 4 }}>
-            {mapView === "crossSection"
+            {meshField
+              ? projection === "globe"
+                ? "Drag to rotate the globe and scroll to zoom. Both happen in the browser, with no new map render."
+                : "Drag to rotate the map. It is drawn in the browser, with no new map render."
+              : mapView === "crossSection"
               ? "Drag the locator globe up or down to tilt the cut, and move the arc center with its slider. The section follows sampled world fields; nearby arc positions are prepared in the background."
               : mapView === "plateInspector"
               ? "Click a plate to select it. Tab / Shift+Tab cycles plates. Press and hold, then drag to rotate."

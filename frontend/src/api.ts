@@ -1,4 +1,4 @@
-import { asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
+import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
 import { requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
 import type { MapOverlayLayer } from "./mapOverlays";
@@ -104,7 +104,27 @@ export type MapView =
   | "hc"
   | "hm"
   | "craton"
-  | "plumes";
+  | "plumes"
+  | TessellatedView;
+
+// The tessellated views (#1157): the browser draws them itself from /worlds/{world_id}/globe's
+// mesh (TessellatedMap.tsx), so they are never /render views.
+export type TessellatedView = "elevationTessellated" | "biomeTessellated";
+export type GlobeField = "elevation" | "biome";
+
+const TESSELLATED_FIELDS: Record<TessellatedView, GlobeField> = {
+  elevationTessellated: "elevation",
+  biomeTessellated: "biome",
+};
+
+export function isTessellatedView(view: string): view is TessellatedView {
+  return Object.hasOwn(TESSELLATED_FIELDS, view);
+}
+
+// The mesh field a tessellated view draws, or null for any other view.
+export function tessellatedField(view: string): GlobeField | null {
+  return isTessellatedView(view) ? TESSELLATED_FIELDS[view] : null;
+}
 
 // Transparent RGBA layers /worlds/{world_id}/render also serves -- not maps of their own: the
 // client-drawn "Plates & Faults" view composites render_image.LAYER_VIEWS under its vectors,
@@ -920,7 +940,7 @@ export function setRunState(worldId: WorldId, running: boolean, stepYears?: numb
 export function renderWorld(
   worldId: WorldId,
   projection: Projection,
-  view: MapView | OverlayLayer,
+  view: Exclude<MapView, TessellatedView> | OverlayLayer,
   width: number,
   height: number,
   rotation?: number[],
@@ -936,6 +956,15 @@ export function renderWorld(
   if (!smoothSeaIce) params.set("smooth_sea_ice", "false");
   if (!softSeaIceEdge) params.set("soft_sea_ice_edge", "false");
   return fetch(`${worldBase(API_BASE, worldId)}/render?${params}`).then(asJson<RenderResponse>);
+}
+
+// The tessellated views' node mesh and one field's per-vertex values, as the binary body
+// globeMesh.ts's decodeGlobeMesh reads (see docs/api-reference.md, GET /worlds/{world_id}/globe).
+// Takes the route's smooth_sea_ice / soft_sea_ice_edge defaults, as renderWorld does for the
+// 2D maps today; a UI toggle for either would have to be passed here too.
+export function fetchGlobeMesh(worldId: WorldId, field: GlobeField, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const params = new URLSearchParams({ field });
+  return fetch(`${worldBase(API_BASE, worldId)}/globe?${params}`, { signal }).then(asArrayBuffer);
 }
 
 // Fetch one rendered frame from the shallow mantle cross-section route. The output size is
@@ -1353,7 +1382,7 @@ async function consumeAnimationStream(
 export async function animateWorld(
   worldId: WorldId,
   projection: Projection,
-  view: MapView,
+  view: Exclude<MapView, TessellatedView>,
   width: number,
   height: number,
   rotation: number[] | undefined,

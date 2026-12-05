@@ -684,6 +684,60 @@ hemisphere facing the viewer as an orthographic disc (see
 - `image_base64` decodes to a PNG. The frontend builds `data:image/png;base64,<this>` as an
   `<img>` source and draws it onto the canvas with `drawImage` -- see `MapCanvas.tsx`.
 
+## `GET /worlds/{world_id}/globe?field=elevation|biome&smooth_sea_ice=true&soft_sea_ice_edge=true`
+
+The tessellated views' data (Elevation and Biome, tessellated): a triangle mesh over the world's plate nodes and one field's values
+at each vertex (and, for Biome, two lat/lon colour grids), as one binary body (`application/octet-stream`, `Cache-Control: no-store`).
+The browser colours the mesh in shaders and rotates and zooms it without further requests;
+see [simulation-model/rendering-and-inspectors.md#tessellated-views](simulation-model/rendering-and-inspectors.md#tessellated-views)
+and `backend/app/globe_mesh.py`. `400` for an unknown `field`, `404` before generate. An
+empty world returns `200` with zero counts and zero-length sections. `smooth_sea_ice` and
+`soft_sea_ice_edge` mean what they mean on `/worlds/{world_id}/render`. The route holds the
+session lock, so it waits out an in-progress step like `/render` does. The access rules are
+the same as `/render`'s: free and anonymous users are refused.
+
+The mesh is cached per world until a step or load replaces the node cloud
+(`World.node_kdtree_cache`); the values are recomputed on every request, so a sea-level
+change shows on the next request.
+
+Body layout (format version 1, little-endian throughout):
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 4 bytes | magic `MBGL` |
+| 4 | uint32 | format version, `1` |
+| 8 | uint32 | `H`, the header's byte length |
+| 12 | `H` bytes | header, UTF-8 JSON, right-padded with spaces so that `12 + H` is a multiple of 4 |
+| from the header | | sections, each at the 4-byte-aligned absolute offset its header entry gives, zero-padded to 4 bytes |
+
+The header holds `world_id`, `elapsed_years`, `steps_taken`, `field`, `vertex_count` (V),
+`triangle_count` (T), `sea_level_m`, the field's `palette`, `grids` and the `sections` list.
+Each section entry has `name`, `dtype` (`float32`, `uint32` or `uint8`), `components`,
+`count`, `offset` and `byte_length` (`count * components * dtype size`). `count` is T for
+`triangles`, `height * width` for a grid section and V otherwise. `grids` maps each grid
+section's name to its `height` and `width`; a grid is row-major, row 0 at the north edge and
+column 0 starting at longitude −180°, the layout of the 2D Biome view's grid
+(`climate.grid_cell_indices`). `grids` is empty for Elevation. Sections come in this order:
+
+| Field | Section | dtype × components | Meaning |
+|---|---|---|---|
+| both | `positions` | float32 × 3 | unit vectors in the true (unrotated) frame: `x = cos lat cos lon`, `y = cos lat sin lon`, `z = sin lat` |
+| both | `triangles` | uint32 × 3 | vertex indices, counter-clockwise seen from outside |
+| both | `elevation_m` | float32 | surface elevation, bed plus grounded glacier (m) |
+| elevation | `hillshade` | float32 | the Elevation view's per-node hillshade multiplier |
+| elevation | `lake_shore_m` | float32 | signed lake-shore field: the water column (m, at least 2 × `lake_visible_depth_m`) on a lake vertex; on a dry vertex beside one, minus its height above the highest neighbouring lake surface (capped at 0); −1000 elsewhere |
+| both | `flags` | uint8 | bit 0 ocean; Elevation only: bit 1 inland sea, bit 2 grounded glacier, bit 3 frozen lake (bits 1 and 3 grown one vertex ring past the water) |
+| elevation | `sea_ice_cover` | uint8 | sea-ice colour weight × 255 (0 under glacier or frozen lake) |
+| biome | `biome_land_rgb` | uint8 × 3 | grid: the 2D Biome view's blended colour on land cells, each ocean cell taking the nearest land cell's colour |
+| biome | `biome_ocean_rgb` | uint8 × 3 | grid: the same on ocean cells, each land cell taking the nearest ocean cell's colour |
+
+The elevation `palette` holds `stops_m`, `stops_rgb`, `lake_rgb`, `sea_rgb`, `glacier_rgb`,
+`glacier_tone_base`, `glacier_tone_range`, `glacier_tone_full_elevation_m` and
+`lake_visible_depth_m`; the biome palette is empty, as its colours travel in the grids. A body
+is 50 bytes per vertex for Elevation, about 1.5 MB at node density 1 and 6.3 MB at density 4.
+Biome is 41 bytes per vertex plus 6 bytes per grid cell: the grids are 200 × 400 at climate
+detail 1 (0.5 MB) and 801 × 1601 at detail 4 (7.7 MB).
+
 ## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&show_boundaries=false&show_faults=false&show_plumes=false`
 
 Renders a surface-sampled shallow mantle section for the current world. `plane_angle_deg`

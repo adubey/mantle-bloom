@@ -62,6 +62,17 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   the great circle, and controls; its selected slice and optional boundary/fault markers are
   sampled and rendered by `cross_section.py`. The locator and the sidebar's map-centre globe
   selector (`GlobeSelector.tsx`) share `globeTexture.ts`.
+- The tessellated views, Elevation and Biome (`TessellatedMap.tsx`, loaded with `React.lazy` so
+  three.js stays out of the main bundle), draw the world's plate nodes as a WebGL triangle
+  mesh. They fetch
+  `GET /worlds/{world_id}/globe` once per world revision and field, decode the binary body with
+  `globeMesh.ts`, Loop-subdivide it (`globeSurface.ts`, `globeSubdivide.ts`), and colour it in
+  GLSL (`globeShaders.ts`, uniforms from `globePalette.ts`). The globe projection is a
+  perspective camera on the mesh; Behrmann and Eckert IV render the mesh once into a cube map
+  and unproject each pixel into it. Drag and wheel only change a rotation, the camera distance
+  (`globeCamera.ts`) or one uniform, so rotating or zooming makes no request; the committed
+  rotation is App's shared `rotation`, so the 2D maps follow it. See
+  [simulation-model/rendering-and-inspectors.md#tessellated-views](simulation-model/rendering-and-inspectors.md#tessellated-views).
 
 ## Request flow
 
@@ -172,7 +183,9 @@ long-press-and-drag interaction that previews a cheap wireframe graticule client
 simulation-model/rendering-and-inspectors.md#rotating-the-view); that gesture itself was later extracted into
 `rotationDrag.ts`'s `useRotationDrag` hook so `PlateInspector.tsx` could reuse it for a
 completely different kind of content (translucent plate ellipses, click-to-select,
-Tab/Shift+Tab). On the Elevation, Biome and Elevation & Biome views the sidebar's Map View
+Tab/Shift+Tab). The tessellated views are the other exception to the PNG flow: they re-fetch their mesh
+from `/worlds/{world_id}/globe` (debounced to one request per second during Play) and draws
+it in WebGL, and rotation and zoom never reach the server. On the Elevation, Biome and Elevation & Biome views the sidebar's Map View
 box adds climate and plate-boundary overlays (#1132; `OverlayControls.tsx`'s `OverlayPicker`,
 state rules in `mapOverlays.ts`): a shading select ("Orbital view", the plain map, or one
 scalar wash: temperature, moisture, precipitation) and an "Overlays" dropdown for any of wind,
@@ -813,6 +826,10 @@ render_image.py      renders /worlds/{world_id}/render's requested view/resoluti
                      (see simulation-model/rendering-and-inspectors.md#render-image and simulation-model/climate.md#climate-climatepy),
                      plus /worlds/{world_id}/animate's streamed H.264/MP4 rendering (stream_animation_mp4)
                      and the "speckle" coastal-dither debug overlay (see debugging/map-views.md)
+globe_mesh.py        the tessellated views' data for /worlds/{world_id}/globe: a spherical Delaunay
+                     triangulation of the plate nodes (cached per node cloud), per-vertex
+                     elevation values, the biome colour grids, and the binary encoder (see
+                     simulation-model/rendering-and-inspectors.md#tessellated-views)
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated
                      bounded `rayon` pool outside the session lock (#1039)

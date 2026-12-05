@@ -36,6 +36,8 @@ interface Props {
   // The map overlays drawn over this view (#1132, see mapOverlays.ts), bottom first; each gets
   // its own compact entry under the base map's legend.
   overlays?: MapOverlay[];
+  // False on the tessellated views' perspective globe, whose perspective has no single map scale.
+  showScaleBar?: boolean;
 }
 
 const SWATCH_SIZE = 14;
@@ -202,6 +204,7 @@ export default function Legend({
   showPlainsPlateaus,
   onTogglePlainsPlateaus,
   overlays = [],
+  showScaleBar = true,
 }: Props) {
   // Wide viewport pins the expando open (see the component doc comment); the query
   // listener keeps it correct across rotation, resize, and devtools docking.
@@ -287,14 +290,16 @@ export default function Legend({
             <GradientBar gradient={gradient} />
           </div>
         ))}
-        <ScaleBar
-          projection={projection}
-          width={width}
-          height={height}
-          displayWidth={displayWidth}
-          displayHeight={displayHeight}
-          mapWrapperRef={mapWrapperRef}
-        />
+        {showScaleBar && (
+          <ScaleBar
+            projection={projection}
+            width={width}
+            height={height}
+            displayWidth={displayWidth}
+            displayHeight={displayHeight}
+            mapWrapperRef={mapWrapperRef}
+          />
+        )}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", columnGap: 16, rowGap: 2, marginTop: spec.gradient || spec.gradients ? 2 : 8 }}>
         {spec.symbols.map((sym) => {

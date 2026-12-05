@@ -17,7 +17,7 @@ import re
 from fastapi.testclient import TestClient
 from PIL import Image
 from app.lithosphere_plate import generate_plates
-from app import main, persistence
+from app import main, persistence, plates
 from app.hydroclimate import hydrology
 from app.main import app
 from app.plates import MAX_AUTO_PLATES, MIN_AUTO_PLATES
@@ -289,6 +289,33 @@ def test_river_summary_draws_a_spill_hop_along_neighbour_edges():
 def test_render_before_generate_returns_404(client):
     resp = client.get("/world/render")
     assert resp.status_code == 404
+
+
+def _globe_header(resp) -> dict:
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/octet-stream"
+    body = resp.content
+    assert body[:4] == b"MBGL"
+    header_len = int.from_bytes(body[8:12], "little")
+    return json.loads(body[12 : 12 + header_len])
+
+
+def test_globe_route_serves_the_mesh_and_refreshes_after_a_step(client):
+    assert client.get("/world/globe").status_code == 404
+    _post_generate(client, json={"seed": 3, "num_plates": 2, "node_density": 0.5})
+    assert client.get("/world/globe", params={"field": "bogus"}).status_code == 400
+    node_count = len(plates.collect_all_points(_default_session.world.plates)[0])
+    for field in ("elevation", "biome"):
+        header = _globe_header(client.get("/world/globe", params={"field": field}))
+        assert header["field"] == field
+        assert 0 < header["vertex_count"] <= node_count
+    biome = _globe_header(client.get("/world/globe", params={"field": "biome"}))
+    assert biome["grids"]["biome_land_rgb"] == biome["grids"]["biome_ocean_rgb"]
+    assert biome["grids"]["biome_land_rgb"]["height"] > 0
+    before = _globe_header(client.get("/world/globe"))
+    _post_step(client, json={"years": 1_000_000})
+    after = _globe_header(client.get("/world/globe"))
+    assert after["steps_taken"] == before["steps_taken"] + 1
 
 
 def test_cross_section_route_renders_image_and_keeps_request_validation(client, monkeypatch):
