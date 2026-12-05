@@ -24,6 +24,7 @@ frontend/dist/
 
 # Rust build artifacts for the glacier-march PyO3 extension.
 backend/rust/target/
+rust/target/
 
 # Local CodeGraph SQLite index (generated per-worktree by codegraph init).
 .codegraph/
