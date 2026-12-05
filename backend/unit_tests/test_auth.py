@@ -131,6 +131,8 @@ def test_prefixed_app_still_guards_world_routes():
 
 def test_world_routes_reject_unauthenticated_requests(remote):
     assert remote.get("/worlds/test-world/summary").status_code == 401
+    assert remote.get("/worlds/test-world/render").status_code == 401
+    assert remote.get("/worlds/test-world/globe").status_code == 401
     assert remote.post("/worlds/test-world/step", json={"years": 1}).status_code == 401
     assert remote.post("/worlds/test-world/generate", json={}).status_code == 401
     assert remote.post("/worlds/test-world/load", content=b"x").status_code == 401
@@ -491,6 +493,8 @@ def test_google_account_signs_in_as_a_free_user_not_admin(monkeypatch, remote):
     # Signed in free user can list their own worlds (empty) but cannot open / or mutate/inspect worlds.
     assert remote.get("/worlds").json() == {"worlds": []}
     assert remote.get("/worlds/test-world/summary").status_code == 403
+    assert remote.get("/worlds/test-world/render").status_code == 403
+    assert remote.get("/worlds/test-world/globe").status_code == 403
     assert remote.post("/worlds/test-world/step", headers={"Origin": "https://testserver"}).status_code == 403
     assert remote.get("/").headers["location"] == "/view"
     assert remote.get("/public/worlds").status_code == 200

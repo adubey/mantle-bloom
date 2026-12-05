@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { Projection } from "./api";
-import type { Mat3 } from "./rotation";
+import type { Mat3, PixelsPerRadian } from "./rotation";
 import { centerOfRotation, getPixelsPerRadian, rotationForCenter, wrapPanLatLon } from "./rotation";
 
 // The long-press-then-drag "rotate the planet" gesture (see
@@ -24,6 +24,22 @@ const LONG_PRESS_MS = 350;
 // it, so an ordinary click/drag-to-select-text gesture elsewhere on the page never
 // accidentally starts a rotation.
 const MOVE_CANCEL_PX = 6;
+
+// What a pointer movement `movedPx` (display px) from the press point does before a drag has
+// started: nothing yet, cancel the pending long press (so a drag elsewhere never rotates), or,
+// with no long press at all (`longPressMs` 0, the 3D globe), start rotating at once.
+export function pressMoveAction(longPressMs: number, movedPx: number): "wait" | "cancel" | "rotate" {
+  if (movedPx <= MOVE_CANCEL_PX) return "wait";
+  return longPressMs <= 0 ? "rotate" : "cancel";
+}
+
+// The drag calibration: the caller's override (the 3D globe's perspective scale), else the 2D
+// projection's own (rotation.ts's getPixelsPerRadian).
+export function dragPixelsPerRadian(
+  projection: Projection, width: number, height: number, override?: PixelsPerRadian,
+): PixelsPerRadian {
+  return override ?? getPixelsPerRadian(projection, width, height);
+}
 
 export interface UseRotationDragOptions {
   elementRef: RefObject<HTMLElement | null>;
@@ -52,11 +68,20 @@ export interface UseRotationDragOptions {
   // When true, the gesture is inert -- no rotate-drag, no click. Used while a background
   // animation holds the world lock (see App.tsx): a rotation/click there would only 503.
   disabled?: boolean;
+  // How long a press must be held before a drag rotates, default LONG_PRESS_MS. With 0 the
+  // drag rotates as soon as it moves past MOVE_CANCEL_PX (the 3D globe, where dragging is the
+  // main interaction); a press and release without that movement is still a click.
+  longPressMs?: number;
+  // Overrides getPixelsPerRadian's 2D calibration (the 3D globe's perspective, which changes
+  // with zoom). Read at drag time, so a new value never rebuilds the listeners.
+  pixelsPerRadian?: PixelsPerRadian;
 }
 
 export function useRotationDrag(options: UseRotationDragOptions): void {
-  const { elementRef, width, height, displayWidth, displayHeight, projection, rotation, onFrame, onRotationCommitted, onRotationPreview, onClick, disabled } =
-    options;
+  const {
+    elementRef, width, height, displayWidth, displayHeight, projection, rotation, onFrame, onRotationCommitted, onRotationPreview, onClick, disabled,
+    longPressMs = LONG_PRESS_MS, pixelsPerRadian,
+  } = options;
 
   // Interaction state lives in refs, not React state -- none of it should trigger a
   // re-render; content is painted directly, imperatively, by the caller's onFrame.
@@ -85,6 +110,8 @@ export function useRotationDrag(options: UseRotationDragOptions): void {
   onRotationPreviewRef.current = onRotationPreview;
   const onClickRef = useRef(onClick);
   onClickRef.current = onClick;
+  const pixelsPerRadianRef = useRef(pixelsPerRadian);
+  pixelsPerRadianRef.current = pixelsPerRadian;
 
   useEffect(() => {
     const element = elementRef.current;
@@ -104,7 +131,7 @@ export function useRotationDrag(options: UseRotationDragOptions): void {
     const panTargetFor = (backingX: number, backingY: number): [number, number] => {
       const startPos = dragStartBackingPos.current;
       if (!startPos) return dragBaseCenter.current;
-      const ppr = getPixelsPerRadian(projection, width, height);
+      const ppr = dragPixelsPerRadian(projection, width, height, pixelsPerRadianRef.current);
       const dx = backingX - startPos.x;
       const dy = backingY - startPos.y;
       const [baseLat, baseLon] = dragBaseCenter.current;
@@ -148,15 +175,46 @@ export function useRotationDrag(options: UseRotationDragOptions): void {
       window.addEventListener("mouseup", onWindowMouseUp);
     };
 
+    const reportClick = (upEvent: MouseEvent) => {
+      if (onClickRef.current) {
+        const { x, y } = toBackingPixels(upEvent.clientX, upEvent.clientY);
+        onClickRef.current(x, y);
+      }
+    };
+
+    // No long press: the first movement past MOVE_CANCEL_PX starts the rotation, and a
+    // release before that is a click. Both listeners go as soon as either happens, so a drag's
+    // own mouseup can't also report a click.
+    const beginImmediateDrag = (e: MouseEvent) => {
+      const startOnMove = (moveEvent: MouseEvent) => {
+        if (pressMoveAction(0, Math.hypot(moveEvent.clientX - e.clientX, moveEvent.clientY - e.clientY)) === "wait") return;
+        window.removeEventListener("mousemove", startOnMove);
+        window.removeEventListener("mouseup", clickOnRelease);
+        beginRotating();
+        onWindowMouseMove(moveEvent);
+      };
+      const clickOnRelease = (upEvent: MouseEvent) => {
+        window.removeEventListener("mousemove", startOnMove);
+        window.removeEventListener("mouseup", clickOnRelease);
+        reportClick(upEvent);
+      };
+      window.addEventListener("mousemove", startOnMove);
+      window.addEventListener("mouseup", clickOnRelease);
+    };
+
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
       dragStartClientPos.current = { clientX: e.clientX, clientY: e.clientY };
-      longPressTimer.current = setTimeout(beginRotating, LONG_PRESS_MS);
+      if (longPressMs <= 0) {
+        beginImmediateDrag(e);
+        return;
+      }
+      longPressTimer.current = setTimeout(beginRotating, longPressMs);
 
       const cancelIfMoved = (moveEvent: MouseEvent) => {
         const dx = moveEvent.clientX - e.clientX;
         const dy = moveEvent.clientY - e.clientY;
-        if (Math.hypot(dx, dy) > MOVE_CANCEL_PX && longPressTimer.current) {
+        if (pressMoveAction(longPressMs, Math.hypot(dx, dy)) === "cancel" && longPressTimer.current) {
           clearTimeout(longPressTimer.current);
           longPressTimer.current = null;
           window.removeEventListener("mousemove", cancelIfMoved);
@@ -173,10 +231,7 @@ export function useRotationDrag(options: UseRotationDragOptions): void {
         }
         window.removeEventListener("mousemove", cancelIfMoved);
         window.removeEventListener("mouseup", cancelOnEarlyRelease);
-        if (onClickRef.current) {
-          const { x, y } = toBackingPixels(upEvent.clientX, upEvent.clientY);
-          onClickRef.current(x, y);
-        }
+        reportClick(upEvent);
       };
       window.addEventListener("mousemove", cancelIfMoved);
       window.addEventListener("mouseup", cancelOnEarlyRelease);
@@ -194,5 +249,5 @@ export function useRotationDrag(options: UseRotationDragOptions): void {
     // render (very likely: onRotationPreview typically drives a parent state update on every
     // mousemove) never tears down and rebuilds the drag's window-level listeners mid-drag.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elementRef, width, height, displayWidth, displayHeight, projection, rotation, disabled]);
+  }, [elementRef, width, height, displayWidth, displayHeight, projection, rotation, disabled, longPressMs]);
 }
