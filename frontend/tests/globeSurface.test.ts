@@ -21,11 +21,23 @@ describe("globeSurface", () => {
     assert.equal(coastChannel(shallow)[0], Math.fround(-5 / SHORE_GRADE_M));
   });
 
-  it("takes the Biome view's sea from the ocean flag, not sea level", () => {
-    const biome = fixture();
-    biome.header = { ...biome.header, field: "biome" };
-    biome.attributes.flags = Uint8Array.from([1, 0, 1, 0, 0, 0]);
-    assert.deepEqual(Array.from(coastChannel(biome)), [-1, 1, -0, 1, 1, 1]);
+  it("takes the Biome and Combined views' sea from the ocean flag, not sea level", () => {
+    for (const field of ["biome", "combined"] as const) {
+      const mesh = fixture();
+      mesh.header = { ...mesh.header, field };
+      mesh.attributes.flags = Uint8Array.from([1, 0, 1, 0, 0, 0]);
+      assert.deepEqual(Array.from(coastChannel(mesh)), [-1, 1, -0, 1, 1, 1]);
+    }
+  });
+
+  it("keeps all 9 channels for the combined field", () => {
+    const combined = fixture();
+    combined.header = { ...combined.header, field: "combined" };
+    combined.attributes.biome_shade = Float32Array.from([0.8, 0.9, 1.0, 1.1, 1.2, 1.0]);
+    const surface = globeSurface(combined, 6 * 16);
+    assert.deepEqual(Object.keys(surface.channels), [
+      "elevation_m", "hillshade", "sea_ice", "coast", "lake", "inland_sea", "glacier", "frozen_lake", "biome_shade",
+    ]);
   });
 
   it("marks visible lake water +1 and grades the dry shore", () => {

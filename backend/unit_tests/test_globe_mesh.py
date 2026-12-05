@@ -200,6 +200,73 @@ def test_biome_attributes_send_land_and_ocean_colour_grids(monkeypatch):
     assert "elevation_m" not in grids
 
 
+def test_combined_attributes_sample_per_vertex_biome_shade_and_keep_unshaded_grids(monkeypatch):
+    from app.hydroclimate import climate
+
+    height, width = 18, 36
+    _rows, cols = np.indices((height, width))
+    ocean_id = min(biomes.OCEAN_IDS)
+    land_id = 3
+    ids = np.where(cols < 18, land_id, ocean_id)
+    # Western half ramps from 0 m to 1700 m; eastern ocean sits at -2000 m .. -300 m.
+    bed = np.where(cols < 18, cols * 100.0, -2000.0 + (cols - 18) * 100.0)
+    ice = SimpleNamespace(glacier_depth_m=np.zeros((height, width)))
+    fields = (None, None, None, bed, None, None, None, None, None, ice, None, None)
+
+    points = np.array([
+        geometry_pt
+        for lat, lon in ((0.0, -175.0), (0.0, -5.0), (0.0, 20.0), (0.0, 175.0))
+        for geometry_pt in [[
+            np.cos(np.radians(lat)) * np.cos(np.radians(lon)),
+            np.cos(np.radians(lat)) * np.sin(np.radians(lon)),
+            np.sin(np.radians(lat)),
+        ]]
+    ], dtype=np.float32)
+    mesh = globe_mesh.GlobeMesh(points, np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint32), np.arange(4))
+
+    monkeypatch.setattr(render_image, "biome_grid_dimensions", lambda _density: (height, width))
+    monkeypatch.setattr(
+        render_image, "_classify_biome_grid",
+        lambda _world, **_kw: (fields, ids.reshape(-1), np.ones(height * width), ids.reshape(-1)),
+    )
+    monkeypatch.setattr(
+        globe_mesh, "elevation_attributes",
+        lambda _w, _m, **_kw: {
+            "elevation_m": np.zeros(4, np.float32), "hillshade": np.ones(4, np.float32),
+            "lake_shore_m": np.full(4, -1000.0, np.float32),
+            "flags": np.zeros(4, np.uint8), "sea_ice_cover": np.zeros(4, np.uint8),
+        },
+    )
+    attrs = globe_mesh.combined_attributes(_fake_world(), mesh)
+    # Grids stay unshaded, matching the Biome view.
+    assert np.all(attrs["biome_land_rgb"] == biomes.BIOME_COLORS[land_id])
+    assert np.all(attrs["biome_ocean_rgb"] == biomes.BIOME_COLORS[ocean_id])
+    expected_shade = biomes.biome_relative_shade_factor(ids.reshape(-1), bed.reshape(-1)).reshape(height, width)
+    row, col = climate.grid_cell_indices(np.zeros(4), np.array([-175.0, -5.0, 20.0, 175.0]), (height, width))
+    # Vertex 0 (-175 deg) and vertex 1 (-5 deg) sit in land cols 0 and 17.
+    # Vertex 2 (20 deg) sits in ocean col 20 -> nearest land col 17; vertex 3 (175 deg) -> nearest land col 0.
+    np.testing.assert_allclose(
+        attrs["biome_shade"],
+        np.array([expected_shade[row[0], col[0]], expected_shade[row[1], col[1]], expected_shade[row[1], 17], expected_shade[row[0], 0]], dtype=np.float32),
+    )
+    assert attrs["biome_shade"][0] < attrs["biome_shade"][1]
+
+
+def test_combined_attributes_combine_elevation_and_biome_sections(small_world):
+    mesh = globe_mesh.globe_mesh(small_world)
+    attributes = globe_mesh.field_attributes(small_world, mesh, "combined")
+    payload = globe_mesh.encode(small_world, "combined", mesh, attributes, world_id="combo")
+    header, arrays = _decode(payload)
+    assert header["field"] == "combined"
+    assert header["grids"]["biome_land_rgb"] == header["grids"]["biome_ocean_rgb"]
+    for name, dtype in globe_mesh.ATTRIBUTE_SECTIONS["combined"]:
+        assert arrays[name].shape == (len(mesh.positions),)
+        assert arrays[name].dtype == np.dtype(dtype)
+    for name, _dtype, components in globe_mesh.GRID_SECTIONS["combined"]:
+        grid = header["grids"][name]
+        assert arrays[name].shape == (grid["height"] * grid["width"], components)
+
+
 def test_fill_from_nearest_wraps_across_the_seam():
     keep = np.zeros((3, 40), dtype=bool)
     keep[:, 1] = True
@@ -245,7 +312,17 @@ def test_palette_carries_the_render_constants():
     np.testing.assert_array_equal(elevation["stops_rgb"], render_image._ELEVATION_STOP_RGB)
     assert elevation["glacier_tone_full_elevation_m"] == render_image.GLACIER_TONE_FULL_ELEVATION_M
     assert globe_mesh.palette("biome") == {}
+    combined = globe_mesh.palette("combined")
+    np.testing.assert_array_equal(combined["stops_m"], render_image._ELEVATION_STOP_E)
+    np.testing.assert_array_equal(combined["stops_rgb"], render_image._ELEVATION_STOP_RGB)
+    assert combined["relief_blend_max"] == render_image.RELIEF_BLEND_MAX
+    assert combined["relief_elevation_range_m"] == render_image.RELIEF_ELEVATION_RANGE_M
+    assert combined["ocean_pelagic_relief_blend"] == render_image.OCEAN_PELAGIC_RELIEF_BLEND
+    assert "glacier_tone_base" not in combined
+    assert "glacier_tone_range" not in combined
+    assert "glacier_tone_full_elevation_m" not in combined
     json.dumps(elevation)
+    json.dumps(combined)
 
 
 def _octahedron_payload() -> bytes:

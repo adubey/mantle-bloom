@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { elevationUniformValues } from "../src/globePalette.js";
+import { combinedUniformValues, elevationUniformValues } from "../src/globePalette.js";
 
 describe("globePalette", () => {
   it("scales elevation colours to [0, 1] and keeps the stop order", () => {
@@ -20,6 +20,26 @@ describe("globePalette", () => {
     assert.deepEqual(Array.from(values.stopRGB.subarray(0, 3)), [1, 0, 0.2].map((v) => Math.fround(v)));
     assert.deepEqual(values.glacierRGB, [0.2, 0.4, 0.6]);
     assert.deepEqual(values.glacierTone, [0.93, 0.07, 4500]);
+  });
+
+  it("scales combined palette colours and carries relief blend constants", () => {
+    const stops = Array.from({ length: 11 }, (_, i) => i * 100);
+    const values = combinedUniformValues({
+      stops_m: stops,
+      stops_rgb: stops.map(() => [51, 102, 153]),
+      lake_rgb: [0, 102, 255],
+      sea_rgb: [0, 51, 204],
+      glacier_rgb: [255, 255, 255],
+      lake_visible_depth_m: 1,
+      relief_blend_max: 0.55,
+      relief_elevation_range_m: 6000,
+      ocean_pelagic_relief_blend: 0.5,
+    });
+    assert.deepEqual(Array.from(values.stopE), stops);
+    assert.deepEqual(Array.from(values.stopRGB.subarray(0, 3)), [0.2, 0.4, 0.6].map((v) => Math.fround(v)));
+    assert.equal(values.reliefBlendMax, 0.55);
+    assert.equal(values.reliefElevationRangeM, 6000);
+    assert.equal(values.oceanPelagicReliefBlend, 0.5);
   });
 
   it("rejects a palette with the wrong number of stops", () => {

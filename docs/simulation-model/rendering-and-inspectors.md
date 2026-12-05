@@ -329,7 +329,7 @@ drag itself.
 
 ## Tessellated views
 
-The Map View list's "Elevation (tessellated)" and "Biome (tessellated)" draw the planet as a
+The Map View list's "Elevation & Biome (tessellated)", "Elevation (tessellated)" and "Biome (tessellated)" draw the planet as a
 triangle mesh in the browser with WebGL (`frontend/src/TessellatedMap.tsx`), so rotating and
 zooming need no server call, and colour it from values rather than from a server-drawn image.
 They use the sidebar's projection select like the 2D maps: Behrmann and Eckert IV are flat
@@ -390,10 +390,32 @@ into ocean cells, each from the nearest land cell, and the ocean grid does the r
 (`globe_mesh._fill_from_nearest`), so a pixel on either side never picks up the other side's
 colour.
 
+**Elevation & Biome** combines the Elevation attributes and the unshaded Biome colour grids
+(`biome_land_rgb` and `biome_ocean_rgb`) with one extra per-vertex `biome_shade` attribute
+(`biomes.biome_relative_shade_factor`, filled across the coast from land cells and sampled at
+each vertex's `(lat, lon)`). Sampling `biome_shade` per vertex rather than baking it into the
+colour grid avoids the rectangular Voronoi node-cell blocks that nearest-node elevation
+resampling would otherwise leave across flat terrain, because Loop subdivision smooths the
+channel across triangles. The fragment shader mirrors `_render_combined_view`: land multiplies
+the sampled biome colour by `vBiomeShade`, blends toward hypsometric elevation (`RELIEF_BLEND_MAX`,
+`RELIEF_ELEVATION_RANGE_M`) and multiplies by `hillshade`; ocean blends the pelagic colour
+toward hypsometric depth (`OCEAN_PELAGIC_RELIEF_BLEND`) with no hillshade; lakes, inland seas
+and surface ice follow Elevation except that grounded glaciers take `glacier_tone = 1.0`. Land
+or sea comes from the ocean flag (`FLAG_OCEAN`), matching `render_image._render_combined_view`.
+
+**Edge antialiasing and blur.** Binary threshold boundaries (`coast`, `lake`, `glacier`,
+`frozen_lake`) are smoothed per pixel over `fwidth(d)` with `smoothstep` (`globeShaders.ts`),
+and the rendered surface passes through an alpha-weighted separable Gaussian blur (`0.75 px` at
+1100 px width, `TessellatedMap.tsx` / `BLUR_FRAGMENT_SHADER`). Weighting neighbours by surface
+alpha (1 on the planet/flat map, 0 on the `#0b1020` background) softens interior cell and
+coastline transitions like 2D's `CELL_BLUR_RADIUS_PX` without bleeding the dark background
+inward across the globe limb or map border.
+
 **Colours** travel with the data: the payload header's `palette` holds the elevation stops,
-lake, inland-sea and glacier colours, the glacier tone constants
-(`render_image.GLACIER_TONE_*`) and the lake visibility depth, or the biome colour table. Both shaders end with the same limb
-shade as `globeTexture.ts`.
+lake, inland-sea and glacier colours, the glacier tone constants (`render_image.GLACIER_TONE_*`)
+for Elevation, the relief-blend constants (`RELIEF_BLEND_MAX`, `RELIEF_ELEVATION_RANGE_M`,
+`OCEAN_PELAGIC_RELIEF_BLEND`) for Combined, and the lake visibility depth. All surface shaders
+end with the same limb shade as `globeTexture.ts`.
 
 **Perspective globe.** The camera sits on +x looking at the origin with +z up, the frame of
 `geometry.latlon_to_xyz` and `projections.orthographic`. The committed view rotation `R` (see
@@ -416,9 +438,9 @@ redraws that one quad; the wheel scrolls the page rather than zooming, as on the
 
 **Interaction.** The legend shows the field's own legend, with the scale bar on the flat maps.
 Recording, measuring, overlays and click-to-probe are not available in these views. A browser
-without WebGL2 gets a message and a button back to the 2D Elevation view.
+without WebGL2 gets a message and a button back to the matching 2D view.
 
-[Tessellated views API](../api-reference.md#get-worldsworld_idglobefieldelevationbiomesmooth_sea_icetruesoft_sea_ice_edgetrue)
+[Tessellated views API](../api-reference.md#get-worldsworld_idglobefieldelevationbiomecombinedsmooth_sea_icetruesoft_sea_ice_edgetrue)
 
 ## Plate Inspector
 

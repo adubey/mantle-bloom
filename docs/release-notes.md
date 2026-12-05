@@ -2,7 +2,8 @@
 
 ## Tessellated views
 
-**Elevation (tessellated)** and **Biome (tessellated)** join the Map View list after Biome
+**Elevation & Biome (tessellated)** (#1160), **Elevation (tessellated)** and
+**Biome (tessellated)** join the Map View list after Biome
 (#1157). They draw the planet as a triangle mesh over the plate nodes in the browser with
 WebGL, so dragging rotates the map with no wait for a new map render. The projection select
 works as on the other maps: Behrmann and Eckert IV give flat maps, and "Globe (perspective)"
@@ -13,9 +14,11 @@ climate washes, overlays, recording, measuring and click-to-probe stay on the se
 views. They need a browser with WebGL2.
 
 The mesh is subdivided in the browser before drawing, so coasts, lake shores, glacier edges
-and the shelf shading curve smoothly rather than stepping along the node grid. Biome colours
-blend across climate cells, and the Biome coast follows the mesh rather than the climate
-grid.
+and the shelf shading curve smoothly rather than stepping along the node grid, and per-pixel
+edge antialiasing plus a light Gaussian blur soften the transitions across all three
+tessellated views. Biome colours
+blend across climate cells, and the Biome and Elevation & Biome coasts follow the mesh
+rather than the climate grid.
 
 ## Elevation lines retired
 

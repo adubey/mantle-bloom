@@ -62,9 +62,9 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   the great circle, and controls; its selected slice and optional boundary/fault markers are
   sampled and rendered by `cross_section.py`. The locator and the sidebar's map-centre globe
   selector (`GlobeSelector.tsx`) share `globeTexture.ts`.
-- The tessellated views, Elevation and Biome (`TessellatedMap.tsx`, loaded with `React.lazy` so
-  three.js stays out of the main bundle), draw the world's plate nodes as a WebGL triangle
-  mesh. They fetch
+- The tessellated views, Elevation & Biome, Elevation, and Biome (`TessellatedMap.tsx`, loaded with
+  `React.lazy` so three.js stays out of the main bundle), draw the world's plate nodes as a
+  WebGL triangle mesh. They fetch
   `GET /worlds/{world_id}/globe` once per world revision and field, decode the binary body with
   `globeMesh.ts`, Loop-subdivide it (`globeSurface.ts`, `globeSubdivide.ts`), and colour it in
   GLSL (`globeShaders.ts`, uniforms from `globePalette.ts`). The globe projection is a
@@ -836,8 +836,8 @@ render_image.py      renders /worlds/{world_id}/render's requested view/resoluti
                      and the "speckle" coastal-dither debug overlay (see debugging/map-views.md)
 globe_mesh.py        the tessellated views' data for /worlds/{world_id}/globe: a spherical Delaunay
                      triangulation of the plate nodes (cached per node cloud), per-vertex
-                     elevation values, the biome colour grids, and the binary encoder (see
-                     simulation-model/rendering-and-inspectors.md#tessellated-views)
+                     elevation/biome-shade values, the biome colour grids, and the binary
+                     encoder (see simulation-model/rendering-and-inspectors.md#tessellated-views)
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated
                      bounded `rayon` pool outside the session lock (#1039)

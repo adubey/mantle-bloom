@@ -219,7 +219,7 @@ const VIEW_COOKIE_NAME = "mantle-bloom-view";
 const MAP_VIEW_CHOICES = new Set<MapView>([
 
   "crossSection", "elevation", "platesDetail", "speckle", "biome", "combined",
-  "resources", "soilQuality", "geomorph", "elevReason", "overlapAge", "nodeAge", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults", "hc", "hm", "craton", "plumes", "elevationTessellated", "biomeTessellated",
+  "resources", "soilQuality", "geomorph", "elevReason", "overlapAge", "nodeAge", "plateInspector", "riverInspector", "lakeInspector", "platesAndFaults", "hc", "hm", "craton", "plumes", "combinedTessellated", "elevationTessellated", "biomeTessellated",
 ]);
 const PROJECTION_CHOICES = new Set<Projection>(["behrmann", "eckert4", "globe"]);
 // The Map View select's "Debug >" optgroup (see the HAS_DEB_PARAM comment above) -- kept as its own
@@ -252,7 +252,13 @@ function loadViewCookie(): ViewCookie | null {
       parsed.overlays = [...(Array.isArray(parsed.overlays) ? parsed.overlays : []), legacyOverlay];
     }
     // The single "3D Globe" view with its own field select, before the tessellated views.
-    if (parsed.mapView === "globe3d") parsed.mapView = parsed.globeField === "biome" ? "biomeTessellated" : "elevationTessellated";
+    if (parsed.mapView === "globe3d") {
+      parsed.mapView = parsed.globeField === "biome"
+        ? "biomeTessellated"
+        : parsed.globeField === "combined"
+        ? "combinedTessellated"
+        : "elevationTessellated";
+    }
     if (!PROJECTION_CHOICES.has(parsed.projection) || !MAP_VIEW_CHOICES.has(parsed.mapView)) return null;
     if (!Array.isArray(parsed.rotation) || parsed.rotation.length !== 9 || !parsed.rotation.every((v: unknown) => typeof v === "number" && Number.isFinite(v))) {
       return null;
@@ -2256,6 +2262,7 @@ export default function App() {
                 <option value="combined">Elevation &amp; Biome</option>
                 <option value="elevation">Elevation</option>
                 <option value="biome">Biome</option>
+                <option value="combinedTessellated">Elevation &amp; Biome (tessellated)</option>
                 <option value="elevationTessellated">Elevation (tessellated)</option>
                 <option value="biomeTessellated">Biome (tessellated)</option>
                 <option value="crossSection">Lithosphere cross-section</option>
@@ -2666,7 +2673,7 @@ export default function App() {
                 displayHeight={DISPLAY_HEIGHT}
                 disabled={animating}
                 onError={(e) => setError(String(e))}
-                onFallback={() => setMapView("elevation")}
+                onFallback={() => setMapView(meshField)}
               />
             </Suspense>
           ) : mapView === "plateInspector" ? (

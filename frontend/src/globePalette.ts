@@ -2,26 +2,35 @@
 // the colours come from the server (backend globe_mesh.palette) rather than a hand-synced copy.
 // Pure: TessellatedMap.tsx wraps these arrays in three.js uniforms.
 
-import type { ElevationPalette } from "./globeMesh";
+import type { BaseElevationPalette, CombinedPalette, ElevationPalette } from "./globeMesh";
 
 // GLSL array sizes are fixed at compile time, so the shader's uStopE/uStopRGB arrays have this
 // many entries (render_image._ELEVATION_STOP_E has 11).
 export const ELEVATION_STOP_COUNT = 11;
 
-export interface ElevationUniformValues {
+export interface BaseElevationUniformValues {
   stopE: Float32Array; // ELEVATION_STOP_COUNT elevations relative to sea level, m
   stopRGB: Float32Array; // ELEVATION_STOP_COUNT * 3 channels in [0, 1]
   lakeRGB: [number, number, number];
   seaRGB: [number, number, number];
   glacierRGB: [number, number, number];
+}
+
+export interface ElevationUniformValues extends BaseElevationUniformValues {
   glacierTone: [number, number, number]; // base, range, full elevation (m)
+}
+
+export interface CombinedUniformValues extends BaseElevationUniformValues {
+  reliefBlendMax: number;
+  reliefElevationRangeM: number;
+  oceanPelagicReliefBlend: number;
 }
 
 function unitRgb(rgb: number[]): [number, number, number] {
   return [rgb[0] / 255, rgb[1] / 255, rgb[2] / 255];
 }
 
-export function elevationUniformValues(palette: ElevationPalette): ElevationUniformValues {
+function baseUniformValues(palette: BaseElevationPalette): BaseElevationUniformValues {
   if (palette.stops_m.length !== ELEVATION_STOP_COUNT || palette.stops_rgb.length !== ELEVATION_STOP_COUNT) {
     throw new Error(`globe palette: expected ${ELEVATION_STOP_COUNT} elevation stops, got ${palette.stops_m.length}`);
   }
@@ -31,6 +40,21 @@ export function elevationUniformValues(palette: ElevationPalette): ElevationUnif
     lakeRGB: unitRgb(palette.lake_rgb),
     seaRGB: unitRgb(palette.sea_rgb),
     glacierRGB: unitRgb(palette.glacier_rgb),
+  };
+}
+
+export function elevationUniformValues(palette: ElevationPalette): ElevationUniformValues {
+  return {
+    ...baseUniformValues(palette),
     glacierTone: [palette.glacier_tone_base, palette.glacier_tone_range, palette.glacier_tone_full_elevation_m],
+  };
+}
+
+export function combinedUniformValues(palette: CombinedPalette): CombinedUniformValues {
+  return {
+    ...baseUniformValues(palette),
+    reliefBlendMax: palette.relief_blend_max,
+    reliefElevationRangeM: palette.relief_elevation_range_m,
+    oceanPelagicReliefBlend: palette.ocean_pelagic_relief_blend,
   };
 }
