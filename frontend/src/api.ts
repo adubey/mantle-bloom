@@ -107,12 +107,13 @@ export type MapView =
   | "plumes"
   | TessellatedView;
 
-// The tessellated views (#1157): the browser draws them itself from /worlds/{world_id}/globe's
-// mesh (TessellatedMap.tsx), so they are never /render views.
-export type TessellatedView = "elevationTessellated" | "biomeTessellated";
-export type GlobeField = "elevation" | "biome";
+// The tessellated views (#1157, #1160): the browser draws them itself from
+// /worlds/{world_id}/globe's mesh (TessellatedMap.tsx), so they are never /render views.
+export type TessellatedView = "combinedTessellated" | "elevationTessellated" | "biomeTessellated";
+export type GlobeField = "elevation" | "biome" | "combined";
 
 const TESSELLATED_FIELDS: Record<TessellatedView, GlobeField> = {
+  combinedTessellated: "combined",
   elevationTessellated: "elevation",
   biomeTessellated: "biome",
 };

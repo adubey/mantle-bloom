@@ -35,25 +35,32 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-FIELDS = ("elevation", "biome")
+FIELDS = ("elevation", "biome", "combined")
 FORMAT_VERSION = 1
 MAGIC = b"MBGL"
+
+_ELEVATION_ATTRIBUTES: tuple[tuple[str, str], ...] = (
+    ("elevation_m", "float32"), ("hillshade", "float32"), ("lake_shore_m", "float32"),
+    ("flags", "uint8"), ("sea_ice_cover", "uint8"),
+)
+_BIOME_GRIDS: tuple[tuple[str, str, int], ...] = (
+    ("biome_land_rgb", "uint8", 3), ("biome_ocean_rgb", "uint8", 3),
+)
 
 # Per field, the per-vertex attribute sections in payload order, after `positions` and
 # `triangles`.
 ATTRIBUTE_SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
-    "elevation": (
-        ("elevation_m", "float32"), ("hillshade", "float32"), ("lake_shore_m", "float32"),
-        ("flags", "uint8"), ("sea_ice_cover", "uint8"),
-    ),
+    "elevation": _ELEVATION_ATTRIBUTES,
     "biome": (("elevation_m", "float32"), ("flags", "uint8")),
+    "combined": _ELEVATION_ATTRIBUTES + (("biome_shade", "float32"),),
 }
 # Per field, the lat/lon grid sections (name, dtype, components) after the per-vertex ones.
 # The header's `grids` gives each one's height and width; row 0 is the northernmost row and
 # column 0 starts at longitude -180, as in climate.grid_cell_indices.
 GRID_SECTIONS: dict[str, tuple[tuple[str, str, int], ...]] = {
     "elevation": (),
-    "biome": (("biome_land_rgb", "uint8", 3), ("biome_ocean_rgb", "uint8", 3)),
+    "biome": _BIOME_GRIDS,
+    "combined": _BIOME_GRIDS,
 }
 
 # Bits of the `flags` attribute (the biome field sets only FLAG_OCEAN).
@@ -279,6 +286,27 @@ def _fill_from_nearest(rgb: np.ndarray, keep: np.ndarray) -> np.ndarray:
     return rgb[rows, cols]
 
 
+def _biome_grids(
+    world: World, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
+) -> tuple[dict[str, np.ndarray], tuple, np.ndarray, np.ndarray, tuple[int, int]]:
+    """The 2D Biome/Combined views' unshaded blended colour grids (`_biome_blend_rgb` over
+    `_classify_biome_grid`), each filled across the coast from its own side
+    (`_fill_from_nearest`), plus the grid classification outputs for callers that need them."""
+    fields, ids, share, runner = render_image._classify_biome_grid(
+        world, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge,
+    )
+    grid_h, grid_w = render_image.biome_grid_dimensions(world.climate_density)
+    ids = np.asarray(ids)
+    rgb = render_image._biome_blend_rgb(ids, np.asarray(share, dtype=float), np.asarray(runner))
+    rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint8).reshape(grid_h, grid_w, 3)
+    ocean_cells = np.isin(ids, list(biomes.OCEAN_IDS)).reshape(grid_h, grid_w)
+    grids = {
+        "biome_land_rgb": _fill_from_nearest(rgb, ~ocean_cells),
+        "biome_ocean_rgb": _fill_from_nearest(rgb, ocean_cells),
+    }
+    return grids, fields, ids, ocean_cells, (grid_h, grid_w)
+
+
 def biome_attributes(
     world: World, mesh: GlobeMesh, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
 ) -> dict[str, np.ndarray]:
@@ -292,18 +320,7 @@ def biome_attributes(
     cell's colour, or the reverse. The browser samples the grids bilinearly at each pixel's
     latitude and longitude, so inland biome boundaries blend across cells instead of stepping.
     Not reclassified per node: biomes.smooth_biome_field_blend needs a lat/lon grid."""
-    _fields, ids, share, runner = render_image._classify_biome_grid(
-        world, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge,
-    )
-    grid_h, grid_w = render_image.biome_grid_dimensions(world.climate_density)
-    ids = np.asarray(ids)
-    rgb = render_image._biome_blend_rgb(ids, np.asarray(share, dtype=float), np.asarray(runner))
-    rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint8).reshape(grid_h, grid_w, 3)
-    ocean_cells = np.isin(ids, list(biomes.OCEAN_IDS)).reshape(grid_h, grid_w)
-    out = {
-        "biome_land_rgb": _fill_from_nearest(rgb, ~ocean_cells),
-        "biome_ocean_rgb": _fill_from_nearest(rgb, ocean_cells),
-    }
+    out, *_ = _biome_grids(world, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge)
     if mesh is not None:
         all_points, all_elev, _owner, _tree = render_image._node_cloud_and_tree(world)
         glacier = render_image._grounded_glacier_depth(world, all_points, all_elev)
@@ -315,25 +332,65 @@ def biome_attributes(
     return out
 
 
+def combined_attributes(
+    world: World, mesh: GlobeMesh, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
+) -> dict[str, np.ndarray]:
+    """Per-vertex elevation/ice/flag/biome_shade attributes plus the unshaded land and ocean
+    biome colour grids for the Elevation & Biome (`combined`) view.
+
+    `biome_relative_shade_factor` is sent per vertex rather than baked into `biome_land_rgb`:
+    `_biome_fields` assigns nearest-node elevations to the climate grid, so baking rank shade
+    into the grid would show rectangular plate-node Voronoi blocks in flat regions, whereas the
+    Loop-subdivided per-vertex channel interpolates smoothly across triangles."""
+    out = elevation_attributes(world, mesh, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge)
+    grids, fields, ids, ocean_cells, grid_shape = _biome_grids(
+        world, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge,
+    )
+    out.update(grids)
+    _lat, _lon, _xyz, bed, _ocean, _air, _sst, _precip, _lake, ice, _sea, _hill = fields
+    elevation_m = (bed + ice.glacier_depth_m).reshape(-1)
+    grid_shade = biomes.biome_relative_shade_factor(ids, elevation_m).reshape(*grid_shape, 1)
+    land_shade = _fill_from_nearest(grid_shade, ~ocean_cells)[:, :, 0]
+    lat_rad, lon_rad = geometry.xyz_to_latlon(mesh.positions)
+    row, col = climate.grid_cell_indices(np.degrees(lat_rad), np.degrees(lon_rad), grid_shape)
+    out["biome_shade"] = land_shade[row, col].astype(np.float32)
+    return out
+
+
+_FIELD_COMPUTERS = {
+    "elevation": elevation_attributes,
+    "biome": biome_attributes,
+    "combined": combined_attributes,
+}
+
+
 def field_attributes(
     world: World, mesh: GlobeMesh | None, field: str, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
 ) -> dict[str, np.ndarray]:
     """`field`'s attributes for `mesh`; empty for an empty world (encode fills them in)."""
+    compute = _FIELD_COMPUTERS.get(field)
+    if compute is None:
+        raise ValueError(f"unknown globe field {field!r}")
     if mesh is None:
         return {}
-    compute = elevation_attributes if field == "elevation" else biome_attributes
     return compute(world, mesh, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge)
+
+
+def _base_palette() -> dict:
+    return {
+        "stops_m": render_image._ELEVATION_STOP_E.tolist(),
+        "stops_rgb": render_image._ELEVATION_STOP_RGB.tolist(),
+        "lake_rgb": list(render_image.LAKE_COLOR_RGB),
+        "sea_rgb": list(render_image.SEA_COLOR_RGB),
+        "glacier_rgb": list(render_image.GLACIER_COLOR_RGB),
+    }
 
 
 def palette(field: str) -> dict:
     """The colour constants the browser's shaders need for `field`, JSON-serialisable."""
     if field == "elevation":
         return {
-            "stops_m": render_image._ELEVATION_STOP_E.tolist(),
-            "stops_rgb": render_image._ELEVATION_STOP_RGB.tolist(),
-            "lake_rgb": list(render_image.LAKE_COLOR_RGB),
-            "sea_rgb": list(render_image.SEA_COLOR_RGB),
-            "glacier_rgb": list(render_image.GLACIER_COLOR_RGB),
+            **_base_palette(),
             "glacier_tone_base": render_image.GLACIER_TONE_BASE,
             "glacier_tone_range": render_image.GLACIER_TONE_RANGE,
             "glacier_tone_full_elevation_m": render_image.GLACIER_TONE_FULL_ELEVATION_M,
@@ -342,6 +399,14 @@ def palette(field: str) -> dict:
     if field == "biome":
         # The colours travel in the biome grids themselves.
         return {}
+    if field == "combined":
+        return {
+            **_base_palette(),
+            "lake_visible_depth_m": hydrology.LAKE_MIN_VISIBLE_DEPTH_M,
+            "relief_blend_max": render_image.RELIEF_BLEND_MAX,
+            "relief_elevation_range_m": render_image.RELIEF_ELEVATION_RANGE_M,
+            "ocean_pelagic_relief_blend": render_image.OCEAN_PELAGIC_RELIEF_BLEND,
+        }
     raise ValueError(f"unknown globe field {field!r}")
 
 

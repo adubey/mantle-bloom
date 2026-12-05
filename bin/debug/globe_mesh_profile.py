@@ -84,6 +84,8 @@ def _profile_routes(save: bytes, repeat: int) -> None:
             ("/render elevation", "render", {"view": "elevation", "projection": "globe"}),
             ("/globe biome", "globe", {"field": "biome"}),
             ("/render biome", "render", {"view": "biome", "projection": "globe"}),
+            ("/globe combined", "globe", {"field": "combined"}),
+            ("/render combined", "render", {"view": "combined", "projection": "globe"}),
         ):
             median, size = _time_route(client, f"{base}/{path}", params, repeat)
             print(f"{label:<28} {_ms(median)}  ({size / 1e6:.2f} MB, median of {repeat})")
