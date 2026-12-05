@@ -244,10 +244,8 @@ def test_palette_carries_the_render_constants():
     np.testing.assert_array_equal(elevation["stops_m"], render_image._ELEVATION_STOP_E)
     np.testing.assert_array_equal(elevation["stops_rgb"], render_image._ELEVATION_STOP_RGB)
     assert elevation["glacier_tone_full_elevation_m"] == render_image.GLACIER_TONE_FULL_ELEVATION_M
-    biome = globe_mesh.palette("biome")
-    assert len(biome["rgb"]) == len(biomes.BIOME_NAMES) == len(biome["names"])
+    assert globe_mesh.palette("biome") == {}
     json.dumps(elevation)
-    json.dumps(biome)
 
 
 def _octahedron_payload() -> bytes:

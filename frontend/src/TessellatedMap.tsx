@@ -412,8 +412,14 @@ export default function TessellatedMap({
           applyData(data);
           setLoading(false);
         } catch (error) {
+          setLoading(false);
           onErrorRef.current(error);
         }
+      },
+      // The download kept failing: say so rather than leaving "Loading map…" up.
+      onFailed: (error) => {
+        setLoading(false);
+        onErrorRef.current(error);
       },
       // Another world (or none) is selected: don't leave the old one on screen.
       onCleared: () => {
@@ -487,7 +493,9 @@ export default function TessellatedMap({
         ref={canvasRef}
         style={{ width: "100%", height: "100%", display: "block", cursor: disabled ? undefined : "grab", touchAction: "none" }}
       />
-      {loading && (
+      {/* No world yet (revision 0): nothing is loading, so show the empty map area as the
+          2D views do. */}
+      {loading && worldRevision > 0 && (
         <div style={{ position: "absolute", top: 8, left: 8, fontSize: 12, opacity: 0.75 }}>Loading map…</div>
       )}
     </div>

@@ -733,7 +733,7 @@ column 0 starting at longitude −180°, the layout of the 2D Biome view's grid
 
 The elevation `palette` holds `stops_m`, `stops_rgb`, `lake_rgb`, `sea_rgb`, `glacier_rgb`,
 `glacier_tone_base`, `glacier_tone_range`, `glacier_tone_full_elevation_m` and
-`lake_visible_depth_m`; the biome palette holds `rgb` and `names`, indexed by biome id. A body
+`lake_visible_depth_m`; the biome palette is empty, as its colours travel in the grids. A body
 is 50 bytes per vertex for Elevation, about 1.5 MB at node density 1 and 6.3 MB at density 4.
 Biome is 41 bytes per vertex plus 6 bytes per grid cell: the grids are 200 × 400 at climate
 detail 1 (0.5 MB) and 801 × 1601 at detail 4 (7.7 MB).

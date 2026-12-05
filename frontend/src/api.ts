@@ -960,6 +960,8 @@ export function renderWorld(
 
 // The tessellated views' node mesh and one field's per-vertex values, as the binary body
 // globeMesh.ts's decodeGlobeMesh reads (see docs/api-reference.md, GET /worlds/{world_id}/globe).
+// Takes the route's smooth_sea_ice / soft_sea_ice_edge defaults, as renderWorld does for the
+// 2D maps today; a UI toggle for either would have to be passed here too.
 export function fetchGlobeMesh(worldId: WorldId, field: GlobeField, signal?: AbortSignal): Promise<ArrayBuffer> {
   const params = new URLSearchParams({ field });
   return fetch(`${worldBase(API_BASE, worldId)}/globe?${params}`, { signal }).then(asArrayBuffer);

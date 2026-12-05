@@ -11,6 +11,8 @@ export interface GlobeTextureLoaderOptions<T> {
   loadPixels: (worldId: string, worldRevision: number) => Promise<T>;
   onLoaded: (pixels: T) => void;
   onCleared?: () => void;
+  // Called once the retries for the current target are used up, with the last error.
+  onFailed?: (error: unknown) => void;
   debounceMs?: number;
   retryBaseMs?: number;
   retryMaxMs?: number;
@@ -28,6 +30,7 @@ export function createGlobeTextureLoader<T>({
   loadPixels,
   onLoaded,
   onCleared,
+  onFailed,
   debounceMs = DEFAULT_DEBOUNCE_MS,
   retryBaseMs = DEFAULT_RETRY_BASE_MS,
   retryMaxMs = DEFAULT_RETRY_MAX_MS,
@@ -98,7 +101,7 @@ export function createGlobeTextureLoader<T>({
           scheduleFetch(debounceMs);
         }
       },
-      () => {
+      (error: unknown) => {
         if (disposed || reqGen !== generation) return;
         inFlight = null;
         if (!isTargetValid(current)) return;
@@ -106,7 +109,10 @@ export function createGlobeTextureLoader<T>({
           scheduleFetch(loaded === null ? 0 : debounceMs);
           return;
         }
-        if (retryAttempt >= maxRetries) return;
+        if (retryAttempt >= maxRetries) {
+          onFailed?.(error);
+          return;
+        }
         const delay = Math.min(retryMaxMs, retryBaseMs * 2 ** retryAttempt);
         retryAttempt += 1;
         scheduleFetch(delay);

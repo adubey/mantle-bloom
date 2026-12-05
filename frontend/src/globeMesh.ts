@@ -33,10 +33,8 @@ export interface ElevationPalette {
   lake_visible_depth_m: number;
 }
 
-export interface BiomePalette {
-  rgb: number[][];
-  names: string[];
-}
+// Empty: Biome's colours travel in its grids.
+export type BiomePalette = Record<string, never>;
 
 export interface GlobeMeshHeader {
   world_id: string;

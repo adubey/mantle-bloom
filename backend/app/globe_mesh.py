@@ -340,7 +340,8 @@ def palette(field: str) -> dict:
             "lake_visible_depth_m": hydrology.LAKE_MIN_VISIBLE_DEPTH_M,
         }
     if field == "biome":
-        return {"rgb": biomes.BIOME_COLORS.tolist(), "names": list(biomes.BIOME_NAMES)}
+        # The colours travel in the biome grids themselves.
+        return {}
     raise ValueError(f"unknown globe field {field!r}")
 
 
