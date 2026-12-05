@@ -21,7 +21,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0007](0007-mantle-plumes-and-plateaus.md) | Mantle plumes: oceanic plateaus, flood basalts and hotspot tracks | Accepted |
 | [0008](0008-craton-collision-jamming.md) | Cratons jam collisions: braking and fusion | Accepted |
 | [0009](0009-craton-mosaic.md) | Cratons first: continents built from cratonic cores, plates placed around them | Implemented |
-| [0010](0010-rifts-follow-weak-lithosphere.md) | Rifts follow weak lithosphere | Accepted |
+| [0010](0010-rifts-follow-weak-lithosphere.md) | Rifts follow weak lithosphere | Withdrawn (superseded by 0018) |
 | [0011](https://github.com/adubey/mantle-bloom/blob/claude/rfc-0011-contact-strength/rfc/0011-contact-strength.md) | Collisions are held by lithospheric strength | Draft |
 | [0012](0012-physics-first-simulation.md) | Physics-first simulation | Implemented |
 | [0014](abandoned/0014-lake-water-volume-and-freezing.md) | Lakes conserve their water: in-step fill-spill-merge, seasonal freezing and water-surface temperature (abandoned) | Withdrawn (owner decision; original G7 criterion unmet, G8 incomplete) |
@@ -92,8 +92,8 @@ splits when the intact remainder fails (#894 showed that straining cells one by 
 weakest rock and spreads). This replaces the earlier graph cut, whose measured implementations and exact
 shortcuts stayed far above the runtime gate (#848) and whose validity checks measured geometry rather than load (#876).
 It draws on RFC 0010's failed minimum-cut, detected-route and damage work (#487, #699), and on
-#770's finding that weaker pseudo-suture route cost alone did not reduce tiny breakups. RFC 0010 remains accepted until its withdrawal
-is completed after RFC 0018's gates settle. Tracking issue: [#797](https://github.com/adubey/mantle-bloom/issues/797).
+#770's finding that weaker pseudo-suture route cost alone did not reduce tiny breakups. RFC 0010 was withdrawn on 2026-12-04 on the owner's
+decision, ahead of this RFC's gates settling; RFC 0018 owns the rift question now. Tracking issue: [#797](https://github.com/adubey/mantle-bloom/issues/797).
 
 RFC 0021 corrects the plate-driving force forms #942 found misformed (ridge push from the water load only,
 sunk-slab drag on all tangential motion, slab pull from an age-independent column, a speed-dependent
