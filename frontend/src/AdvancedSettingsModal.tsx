@@ -20,9 +20,8 @@ interface Props {
   // `numPlates` when "Auto" is off, or App.tsx's DEFAULT_PLATES stand-in when it's on (the
   // real auto count is only known seed-side at generation time).
   effectivePlateCount: number;
-  // The current sketch and Generate World tab, used to decide whether -- and what -- to show
-  // in the Voronoi preview below the slider ("premade" behaves exactly like "human": it's the
-  // same sketch-driven generation, just pre-filled). Widened to accept "debug" too since
+  // The current premade sketch and Generate World tab, used to decide whether -- and what --
+  // to show in the Voronoi preview below the slider, and which sliders apply. Widened to accept "debug" too since
   // App.tsx passes its own generateMode verbatim even though the "Advanced settings" button is
   // hidden entirely in that tab (see App.tsx).
   generateMode: "random" | "human" | "premade" | "debug";
@@ -83,7 +82,11 @@ export default function AdvancedSettingsModal({
   onKeepLandOffPolesChange,
   onClose,
 }: Props) {
-  const showVoronoiPreview = (generateMode === "human" || generateMode === "premade") && sketchImageDataUrl != null;
+  // A painted world (Human-made, #1161) lays its plates over the painting without Voronoi
+  // points, and its land is the painting, so only premade sketches preview a tiling and only
+  // Random worlds read the land and continental sliders.
+  const showVoronoiPreview = generateMode === "premade" && sketchImageDataUrl != null;
+  const painted = generateMode === "human";
 
   return (
     <ModalShell title="Advanced settings" onClose={onClose} maxWidth="66vw" zIndex={200}>
@@ -94,6 +97,7 @@ export default function AdvancedSettingsModal({
             min={0}
             max={100}
             value={landPercent}
+            disabled={painted}
             onChange={(e) => onLandPercentChange(Number(e.target.value))}
             style={{ width: "100%" }}
           />
@@ -106,6 +110,7 @@ export default function AdvancedSettingsModal({
             min={0}
             max={100}
             value={continentalPercent}
+            disabled={painted}
             onChange={(e) => onContinentalPercentChange(Number(e.target.value))}
             style={{ width: "100%" }}
           />
@@ -168,6 +173,7 @@ export default function AdvancedSettingsModal({
             min={minVoronoiPoints}
             max={maxVoronoiPoints}
             value={voronoiPoints}
+            disabled={painted}
             onChange={(e) => onVoronoiPointsChange(Number(e.target.value))}
             style={{ width: "100%" }}
           />

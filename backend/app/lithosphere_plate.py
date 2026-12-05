@@ -44,6 +44,7 @@ from . import (
     continent_layout,
     continental_ledger,
     cratons,
+    layout_lattice,
     lithosphere,
     magma_transport,
     phase_budget,
@@ -1102,6 +1103,31 @@ def _continental_hc(relief: terrain_noise.ContinentalRelief, world_pts: np.ndarr
     return hc0 + amp * (s - land_threshold) + amp * gate * relief.uplift(world_pts)
 
 
+def _sketch_continental_hc(
+    relief: terrain_noise.ContinentalRelief, world_pts: np.ndarray, sketch: worldsketch.SketchMasks
+) -> np.ndarray:
+    """Generation Hc of continental crust at `world_pts` on a sketched or painted world: land
+    and sea from `sketch` (see the `_SKETCH_*` constants), with the relief field's texture,
+    uplift and the painted mountain and river nudges on top."""
+    hc0, _ = lithosphere.reference_thickness("continental")
+    amp = _HC_NOISE_AMPLITUDE_CONTINENTAL_M
+    s = relief.sample(world_pts)
+    is_land = sketch.sample_land(world_pts)
+    base_units = np.where(is_land, _SKETCH_LAND_OFFSET_UNITS, _SKETCH_SEA_OFFSET_UNITS)
+    combined = base_units + _SKETCH_TEXTURE_WEIGHT * s
+    hc = hc0 + amp * combined
+    gate = np.clip((combined - _UPLIFT_SEA_MARGIN) / _UPLIFT_SEA_RAMP, 0.0, 1.0)
+    hc = hc + amp * gate * relief.uplift(world_pts)
+    mountain = sketch.sample_mountain(world_pts) & is_land
+    if np.any(mountain):
+        hc = hc + np.where(mountain, amp * _SKETCH_MOUNTAIN_BONUS_UNITS, 0.0)
+    river = sketch.sample_river(world_pts) & is_land
+    if np.any(river):
+        min_hc = hc0 + amp * (_SKETCH_LAND_OFFSET_UNITS * 0.25)
+        hc = np.where(river, np.maximum(hc - amp * _SKETCH_RIVER_CARVE_UNITS, min_hc), hc)
+    return hc
+
+
 # Each plate is seeded with one "primary" site plus this many "extra" sites, and the plate's
 # territory is the *union* of its own sites' Voronoi cells rather than a single cell. Merging
 # a handful of adjacent cells per plate is what turns the old one-cell-per-plate tiling (every
@@ -1177,10 +1203,15 @@ def build_plate_tiling(
     return PlateTiling(site_xyz=site_xyz, site_plate=site_plate, num_plates=num_plates)
 
 
-def uses_cratons_first_layout(cratons_first: bool, sketch: worldsketch.SketchMasks | None, premade_world_id: str | None) -> bool:
-    """Whether generation lays the world out cratons first: only random worlds do; sketch
-    and premade worlds take their geography from a drawing or from data."""
-    return bool(cratons_first) and sketch is None and premade_world_id is None
+def uses_cratons_first_layout(
+    cratons_first: bool,
+    sketch: worldsketch.SketchMasks | None,
+    premade_world_id: str | None,
+    painted: worldsketch.SketchMasks | None = None,
+) -> bool:
+    """Whether generation lays the world out cratons first: only random worlds do; sketch,
+    painted and premade worlds take their geography from a drawing or from data."""
+    return bool(cratons_first) and sketch is None and premade_world_id is None and painted is None
 
 
 def generate_plates(  # noqa: C901
@@ -1195,6 +1226,7 @@ def generate_plates(  # noqa: C901
     premade_world_id: str | None = None,
     cratons_first: bool | None = None,
     cratons_first_setup: CratonsFirstSetup | None = None,
+    painted: worldsketch.SketchMasks | None = None,
 ) -> list[Plate]:
     """`plates.generate_plates`'s own seed-placement/Voronoi-tiling algorithm, extended so
     each plate owns the union of several adjacent Voronoi cells (see `build_plate_tiling` and
@@ -1210,7 +1242,7 @@ def generate_plates(  # noqa: C901
     For random cratons-first worlds, `num_plates` is the base large-plate count; up to six
     connected oceanic microplates are added afterward. Other modes return the requested total.
 
-    `sketch` (the "Human-made" Generate World tab, see `worldsketch.py`), when given, replaces
+    `sketch` (an outline sketch: the "Premade worlds" tab's maps, see `worldsketch.py`), when given, replaces
     two independent pieces of the usual random generation rather than running alongside it:
     plate *sites* come from `worldsketch.sketch_plate_sites` (landmasses -> continental sites,
     open ocean -> farthest-point-sampled oceanic sites) instead of `build_plate_tiling`'s own
@@ -1250,16 +1282,21 @@ def generate_plates(  # noqa: C901
     `"pangaea"` still replaces `sketch`'s own `sketch_plate_sites` for *site placement* with
     real (rigidly transformed) plate geometry (`real_plates.real_plate_sites`) the old way --
     `sketch` is still required alongside it and still decides land/sea/mountain/river in each
-    continental plate's `hc_at` exactly as it does for "Human-made". `"got"` has no real-plate
-    analog, so its site placement falls through to the ordinary sketch-driven path, same as
-    "Human-made".
+    continental plate's `hc_at` exactly as it does for any outline sketch. `"got"` has no
+    real-plate analog, so its site placement falls through to the ordinary sketch-driven path.
 
     `cratons_first` (default `continent_layout.CRATONS_FIRST_DEFAULT`) builds a random world
     -- no sketch, no premade world -- cratons first instead (`_generate_cratons_first`, RFC
     0009): `continental_fraction` is then a share of the surface, and `extra_sites_per_plate`
     and `voronoi_points` don't apply. A caller that also needs the layout (the synthetic-relief
     pass, #218) builds it with `cratons_first_layout` and passes it as `cratons_first_setup`,
-    so it is built once."""
+    so it is built once.
+
+    `painted` (the "Human-made" tab's painted map, #1161, see painted_world.py) takes
+    precedence over every other mode: plates are laid over the painted continents
+    (`painted_layout`) and every node is land exactly where the painting is."""
+    if painted is not None:
+        return _generate_cratons_first(painted_layout(seed, painted, num_plates, node_density), node_density)
     if cratons_first is None:
         cratons_first = continent_layout.CRATONS_FIRST_DEFAULT
     if uses_cratons_first_layout(cratons_first, sketch, premade_world_id):
@@ -1408,22 +1445,8 @@ def generate_plates(  # noqa: C901
         if crust_type == "continental":
             if sketch is not None:
 
-                def hc_at(world_pts: np.ndarray, _hc0: float = hc0, _amp: float = hc_amp, _sketch: worldsketch.SketchMasks = sketch) -> np.ndarray:
-                    s = relief.sample(world_pts)
-                    is_land = _sketch.sample_land(world_pts)
-                    base_units = np.where(is_land, _SKETCH_LAND_OFFSET_UNITS, _SKETCH_SEA_OFFSET_UNITS)
-                    combined = base_units + _SKETCH_TEXTURE_WEIGHT * s
-                    hc = _hc0 + _amp * combined
-                    gate = np.clip((combined - _UPLIFT_SEA_MARGIN) / _UPLIFT_SEA_RAMP, 0.0, 1.0)
-                    hc = hc + _amp * gate * relief.uplift(world_pts)
-                    mountain = _sketch.sample_mountain(world_pts) & is_land
-                    if np.any(mountain):
-                        hc = hc + np.where(mountain, _amp * _SKETCH_MOUNTAIN_BONUS_UNITS, 0.0)
-                    river = _sketch.sample_river(world_pts) & is_land
-                    if np.any(river):
-                        min_hc = _hc0 + _amp * (_SKETCH_LAND_OFFSET_UNITS * 0.25)
-                        hc = np.where(river, np.maximum(hc - _amp * _SKETCH_RIVER_CARVE_UNITS, min_hc), hc)
-                    return hc
+                def hc_at(world_pts: np.ndarray, _sketch: worldsketch.SketchMasks = sketch) -> np.ndarray:
+                    return _sketch_continental_hc(relief, world_pts, _sketch)
             else:
                 _lt = 0.0 if land_threshold is None else land_threshold
 
@@ -1461,6 +1484,9 @@ class CratonsFirstSetup(NamedTuple):
     relief: terrain_noise.ContinentalRelief
     ocean_relief: terrain_noise.OceanicRelief
     land_threshold: float
+    # A painted world's map (#1161, painted_world.py): when set, land and sea come from it
+    # node by node instead of from the relief sample about `land_threshold`.
+    painted: worldsketch.SketchMasks | None = None
 
 
 def cratons_first_layout(
@@ -1518,6 +1544,38 @@ def cratons_first_layout(
     return CratonsFirstSetup(continent_layout.ContinentLayout.from_parts(geography, partition, land), relief, ocean_relief, land_threshold)
 
 
+def painted_layout(
+    seed: int, painted: worldsketch.SketchMasks, num_plates: int | None = None, node_density: float = 1.0
+) -> CratonsFirstSetup:
+    """The layout a painted world (#1161) builds its plates from: the painted continents
+    (`painted_world.painted_geography`) with plates laid over them by the same partition and
+    microplate tail random cratons-first worlds use, so its plate boundaries avoid crossing
+    painted land the same way theirs avoid crossing generated land."""
+    from . import painted_world
+
+    rng = np.random.default_rng(seed)
+    if num_plates is None:
+        num_plates = int(rng.integers(MIN_AUTO_PLATES, MAX_AUTO_PLATES + 1))
+    lat = layout_lattice.lattice(line_spacing_rad(node_density))
+    geography, land = painted_world.painted_geography(lat, painted)
+    relief = terrain_noise.ContinentalRelief(
+        rng,
+        orogenic_units=_OROGENIC_RELIEF_UNITS,
+        plateau_units=_PLATEAU_UPLIFT_UNITS,
+        plateau_relief_units=_PLATEAU_RELIEF_UNITS,
+    )
+    ocean_relief = terrain_noise.OceanicRelief(rng)
+    partition = plate_partition.partition_plates_with_fallback(
+        rng, lat, num_plates, geography.continent, geography.core, geography.belt, node_density, land
+    )
+    partition = plate_partition.add_margin_microplates(
+        partition, lat, geography.continent, node_density,
+        np.random.default_rng([seed, 0x6D706C74]),
+    )
+    layout = continent_layout.ContinentLayout.from_parts(geography, partition, land)
+    return CratonsFirstSetup(layout, relief, ocean_relief, 0.0, painted=painted)
+
+
 def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> list[Plate]:
     """A random world laid out cratons first (RFC 0009, #462): `setup.layout` (see
     `cratons_first_layout`) places the cratonic cores, the continents around them and the
@@ -1527,7 +1585,7 @@ def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> li
     sea within the continents from the usual relief noise, with `land_fraction`'s threshold
     taken over the continental mask. The cores are seeded as cratons once the bathymetry is
     shaped, so each takes its column's final Hc, floored at the craton host minimum."""
-    layout, relief, ocean_relief, land_threshold = setup
+    layout, relief, ocean_relief, land_threshold, painted = setup
     spacing_rad = line_spacing_rad(node_density)
     hc0_oceanic, hm0_oceanic = lithosphere.reference_thickness("oceanic")
     _, hm0_continental = lithosphere.reference_thickness("continental")
@@ -1541,10 +1599,17 @@ def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> li
         world_pts = cells.all_points_and_elevation()[0]
         source = layout.nearest(world_pts)
         continental = layout.is_continental[source]
+        if painted is not None:
+            # Painted land is continental wherever the node falls, not only where its
+            # nearest layout point does, so the coastline is the painting's (#1161).
+            continental = continental | painted.sample_land(world_pts)
         areas = cells.node_areas_m2()
         majority = "continental" if areas[continental].sum() > areas[~continental].sum() else "oceanic"
         hc = np.empty(len(world_pts))
-        hc[continental] = _continental_hc(relief, world_pts[continental], land_threshold)
+        if painted is None:
+            hc[continental] = _continental_hc(relief, world_pts[continental], land_threshold)
+        else:
+            hc[continental] = _sketch_continental_hc(relief, world_pts[continental], painted)
         hc[~continental] = hc0_oceanic + _HC_NOISE_AMPLITUDE_OCEANIC_M * ocean_relief.sample(world_pts[~continental])
         minority = continental != (majority == "continental")
         codes = np.where(minority, np.where(continental, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC), CRUST_TYPE_INHERIT).astype(np.int8)

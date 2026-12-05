@@ -1,9 +1,10 @@
-"""Turn a hand-drawn or loaded coastline image into generation inputs for
-`lithosphere_plate.generate_plates` -- the "Human-made" Generate World tab's backing pipeline
-(see `main.py`'s `/world/generate` `sketch` field).
+"""Turn an outline sketch -- a coastline drawn as a dark outline on white -- into generation
+inputs for `lithosphere_plate.generate_plates`: the "Premade worlds" Generate World tab's
+backing pipeline (see `main.py`'s `/world/generate` `sketch` field), and the fallback reading
+for an imported image with no blue sea in it (`painted_world.import_image`). The "Human-made"
+tab paints land directly instead (`painted_world.py`, #1161).
 
-The convention, shared by both the in-app drawing tool and an image loaded from another
-program: a mostly-white canvas, coastline drawn as a near-black outline (strokes, not filled
+The convention: a mostly-white canvas, coastline drawn as a near-black outline (strokes, not filled
 regions), with two optional extra ink colors -- a blue-ish stroke for rivers, a brown/orange
 stroke for mountains. Land vs. sea is therefore never painted directly; it's resolved by
 flood-filling the white area on either side of the coastline, seeded from the four map corners
@@ -67,9 +68,8 @@ _GRAY_CHROMA_MAX = 30
 _HUE_MARGIN = 40
 _INK_BRIGHTNESS_MAX = 235.0
 
-# Frontend pen colors (SketchEditor.tsx) -- kept here too so a test/tooling script can draw a
-# synthetic sketch with colors guaranteed to classify correctly, without duplicating the exact
-# hex values by hand.
+# Ink colors that classify correctly -- the premade worlds' sketches use them, and a test or
+# tooling script can draw a synthetic sketch with them without duplicating the hex values.
 COAST_COLOR = "#000000"
 RIVER_COLOR = "#1e6fd9"
 MOUNTAIN_COLOR = "#8b4513"
@@ -196,12 +196,10 @@ class SketchMasks:
         return cached
 
 
-def parse_sketch_image(image_bytes: bytes) -> SketchMasks:
-    """Decode `image_bytes` (a PNG, from either the in-app drawing tool or a file the user
-    picked) into `SketchMasks`. Raises `ValueError` if the bytes aren't a decodable image --
-    the caller (main.py) turns that into a 400. Any source size/aspect ratio is accepted and
-    stretched onto the working `SKETCH_GRID_W` x `SKETCH_GRID_H` grid, matching the assumption
-    the in-app drawing tool's own fixed-aspect canvas already guarantees."""
+def decode_rgb(image_bytes: bytes) -> np.ndarray:
+    """`image_bytes` (PNG, JPEG or WebP) as an (H, W, 3) uint8 array, scaled down to fit
+    `_MAX_INPUT_DIM`. Raises `ValueError` if the bytes aren't a decodable image -- the caller
+    (main.py) turns that into a 400."""
     try:
         img = Image.open(io.BytesIO(image_bytes), formats=ALLOWED_SKETCH_FORMATS).convert("RGB")
     except Exception as exc:
@@ -209,8 +207,20 @@ def parse_sketch_image(image_bytes: bytes) -> SketchMasks:
     if max(img.size) > _MAX_INPUT_DIM:
         img = img.copy()
         img.thumbnail((_MAX_INPUT_DIM, _MAX_INPUT_DIM), Image.LANCZOS)
-    rgb = np.asarray(img)
+    return np.asarray(img)
 
+
+def parse_sketch_image(image_bytes: bytes) -> SketchMasks:
+    """Decode `image_bytes` (a PNG, from either the in-app drawing tool or a file the user
+    picked) into `SketchMasks`. Raises `ValueError` if the bytes aren't a decodable image --
+    the caller (main.py) turns that into a 400. Any source size/aspect ratio is accepted and
+    stretched onto the working `SKETCH_GRID_W` x `SKETCH_GRID_H` grid, matching the assumption
+    the in-app drawing tool's own fixed-aspect canvas already guarantees."""
+    return parse_sketch_rgb(decode_rgb(image_bytes))
+
+
+def parse_sketch_rgb(rgb: np.ndarray) -> SketchMasks:
+    """`parse_sketch_image` on an already-decoded (H, W, 3) uint8 image."""
     coast, river, mountain = _classify_colors(rgb)
     coast = _max_downsample(coast, SKETCH_GRID_H, SKETCH_GRID_W)
     river = _max_downsample(river, SKETCH_GRID_H, SKETCH_GRID_W)

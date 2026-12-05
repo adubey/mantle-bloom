@@ -19,7 +19,7 @@ import MantleCrossSection from "./MantleCrossSection";
 // three.js comes with it, so only the tessellated views load that chunk.
 const TessellatedMap = lazy(() => import("./TessellatedMap"));
 import GlobeSelector from "./GlobeSelector";
-import SketchEditor from "./SketchEditor";
+import PaintTab from "./PaintTab";
 import PlateInspector from "./PlateInspector";
 import type { InspectorViewProps } from "./InspectorCanvas";
 import RiverInspector from "./RiverInspector";
@@ -271,24 +271,23 @@ const initialView = loadViewCookie();
 // oxlint-disable-next-line eslint/complexity -- over the cap when it was turned on; split it rather than add more
 export default function App() {
   const [showGenerateDialog, setShowGenerateDialog] = useState(false);
-  // "Random" (today's noise-driven generation, default) vs. "Human-made" (a drawn or loaded
-  // coastline) vs. "Premade worlds" (one of PREMADE_WORLDS' built-in coastline sketches) vs.
-  // "Debugging Worlds" (see below) -- see SketchEditor.tsx and backend app/worldsketch.py.
-  // sketchImageDataUrl is the captured drawing/image/premade pick as a full data URL (so it
-  // can double as an <img> preview source); handleGenerate strips its
-  // `data:image/png;base64,` prefix before sending. "Premade worlds" rides the exact same
-  // sketchImageDataUrl/generation path "Human-made" does -- picking one just pre-fills it with
-  // a built-in image instead of a drawn/loaded one. None of "random"/"human"/"premade" resets
-  // on a successful Generate, so re-opening the dialog to tweak the seed/detail keeps the same
-  // drawing/pick around rather than discarding it.
+  // "Random" (today's noise-driven generation, default) vs. "Human-made" (a painted or loaded
+  // map, #1161) vs. "Premade worlds" (one of PREMADE_WORLDS' built-in coastline sketches) vs.
+  // "Debugging Worlds" (see below) -- see PaintTab.tsx, backend app/painted_world.py and
+  // app/worldsketch.py. sketchImageDataUrl is the premade pick and paintImageDataUrl the
+  // Human-made painting, each a full data URL (so it can double as an <img> preview source);
+  // handleGenerate strips the `data:image/png;base64,` prefix before sending. None of
+  // "random"/"human"/"premade" resets on a successful Generate, so re-opening the dialog to
+  // tweak the seed/detail keeps the same painting/pick around rather than discarding it.
   const [generateMode, setGenerateMode] = useState<"random" | "human" | "premade" | "debug">("random");
   const [sketchImageDataUrl, setSketchImageDataUrl] = useState<string | null>(null);
+  const [paintImageDataUrl, setPaintImageDataUrl] = useState<string | null>(null);
+  const [paintCratons, setPaintCratons] = useState(true);
   // The selected Premade world's backendId (see premadeWorlds.ts) -- rides alongside
   // sketchImageDataUrl/seed to generateWorld's own premadeWorldId param so the backend can
   // ground plate placement/mantle convection in real data for Earth/Pangaea; null for Z&D
   // (and for every other tab, where it's simply unused).
   const [premadeWorldId, setPremadeWorldId] = useState<"earth" | "pangaea" | "got" | null>(null);
-  const [showSketchEditor, setShowSketchEditor] = useState(false);
   const session = useSession();
   // ?deb / &deb is admin-only (#953): paid users get no debug UI even if they add it to the URL.
   const debugUi = isDebugUiEnabled(window.location.search, session);
@@ -310,19 +309,6 @@ export default function App() {
         // every other Generate World tab is unaffected.
       });
   }, [debugUi]);
-  // "Load an image" (Human-made tab) -- a hidden file input triggered by a plain button, read
-  // via FileReader straight to a data URL, same shape SketchEditor's own "Done" produces.
-  const loadImageInputRef = useRef<HTMLInputElement>(null);
-  const handleLoadSketchFile = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = ""; // so picking the same file again still fires onChange
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setSketchImageDataUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
-  }, []);
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [seed, setSeed] = useState(randomSeed());
   const [cratonsFirst, setCratonsFirst] = useState(true);
@@ -1614,13 +1600,10 @@ export default function App() {
       // Add always adds a world and never replaces the current one: mint a fresh
       // record even when one is already selected.
       id = await createAndSelectWorld();
-      // The "Human-made"/"Premade worlds" tabs' sketch rides along as a bare base64 payload --
-      // strip the data URL's `data:image/png;base64,` prefix generateWorld's caller
-      // (SketchEditor's toDataURL / the file-picker's FileReader / premadeWorlds.ts) all produce.
-      const sketchBase64 =
-        (generateMode === "human" || generateMode === "premade") && sketchImageDataUrl
-          ? sketchImageDataUrl.split(",", 2)[1] ?? null
-          : null;
+      // The "Premade worlds" sketch and the "Human-made" painting ride along as bare base64
+      // payloads -- strip the data URL's `data:image/png;base64,` prefix.
+      const sketchBase64 = generateMode === "premade" && sketchImageDataUrl ? sketchImageDataUrl.split(",", 2)[1] ?? null : null;
+      const paintBase64 = generateMode === "human" && paintImageDataUrl ? paintImageDataUrl.split(",", 2)[1] ?? null : null;
       // The "Debugging Worlds" tab's generateDebugWorld has no progress stream to report --
       // its scripted scenarios are tiny and generate near-instantly (see debug_worlds.py) --
       // so genProgress just stays undefined (indeterminate) for that path.
@@ -1645,6 +1628,8 @@ export default function App() {
               numPlates: autoPlates ? null : numPlates,
               voronoiPoints,
               sketchImageBase64: sketchBase64,
+              paintImageBase64: paintBase64,
+              paintCratons,
               premadeWorldId: generateMode === "premade" ? premadeWorldId : null,
               onProgress: (p) => {
                 if (worldIdRef.current === id) {
@@ -1701,7 +1686,7 @@ export default function App() {
     }
   }, [
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, detail, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
-    generateMode, sketchImageDataUrl, premadeWorldId, debugScenario, projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds,
+    generateMode, sketchImageDataUrl, paintImageDataUrl, paintCratons, premadeWorldId, debugScenario, projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds,
   ]);
 
   // Restores the selected world's map after a browser refresh or a world
@@ -3018,51 +3003,13 @@ export default function App() {
             </div>
 
             {generateMode === "human" && (
-              <div style={{ marginBottom: 16 }}>
-                {sketchImageDataUrl ? (
-                  <div>
-                    <img
-                      src={sketchImageDataUrl}
-                      alt="Drawn/loaded coastline preview"
-                      style={{ width: "100%", borderRadius: 4, border: "1px solid #333", display: "block" }}
-                    />
-                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                      <button type="button" onClick={() => setShowSketchEditor(true)} disabled={busy} style={{ flex: 1, fontSize: 12 }}>
-                        Redraw
-                      </button>
-                      <button type="button" onClick={() => loadImageInputRef.current?.click()} disabled={busy} style={{ flex: 1, fontSize: 12 }}>
-                        Load a different image
-                      </button>
-                      <button type="button" onClick={() => setSketchImageDataUrl(null)} disabled={busy} style={{ fontSize: 12 }}>
-                        Clear
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button type="button" onClick={() => setShowSketchEditor(true)} disabled={busy} style={{ flex: 1, fontSize: 12 }}>
-                      ✏️ Draw a map
-                    </button>
-                    <button type="button" onClick={() => loadImageInputRef.current?.click()} disabled={busy} style={{ flex: 1, fontSize: 12 }}>
-                      📂 Load an image
-                    </button>
-                  </div>
-                )}
-                <input
-                  ref={loadImageInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  style={{ display: "none" }}
-                  onChange={handleLoadSketchFile}
-                />
-                <div style={{ fontSize: 11, color: "#999", marginTop: 6 }}>
-                  Land and sea come from this coastline instead of "Initial land" below
-                  (Advanced settings) -- draw, or load, a mostly-white image with the coastline
-                  as a dark outline; the map's corners are assumed ocean. "Continental plates"
-                  still controls how many plates a large landmass gets split across, the way
-                  real continents straddle more than one.
-                </div>
-              </div>
+              <PaintTab
+                imageDataUrl={paintImageDataUrl}
+                onImageChange={setPaintImageDataUrl}
+                cratons={paintCratons}
+                onCratonsChange={setPaintCratons}
+                busy={busy}
+              />
             )}
 
             {generateMode === "debug" && (
@@ -3235,7 +3182,8 @@ export default function App() {
                   onClick={handleGenerate}
                   disabled={
                     busy ||
-                    ((generateMode === "human" || generateMode === "premade") && !sketchImageDataUrl) ||
+                    (generateMode === "human" && !paintImageDataUrl) ||
+                    (generateMode === "premade" && !sketchImageDataUrl) ||
                     (generateMode === "debug" && !debugScenario)
                   }
                 >
@@ -3333,17 +3281,6 @@ export default function App() {
           onGlacierMaxSubstepsChange={handleGlacierMaxSubstepsChange}
           onSimulateGlacierMarchChange={handleSimulateGlacierMarchChange}
           onClose={() => setShowTimeModal(false)}
-        />
-      )}
-
-      {showSketchEditor && (
-        <SketchEditor
-          initialImageDataUrl={sketchImageDataUrl}
-          onDone={(dataUrl) => {
-            setSketchImageDataUrl(dataUrl);
-            setShowSketchEditor(false);
-          }}
-          onCancel={() => setShowSketchEditor(false)}
         />
       )}
 

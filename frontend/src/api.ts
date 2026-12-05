@@ -649,12 +649,12 @@ async function readProgressStream(resp: Response, onProgress?: (progress: RunPro
 // Biome/Combined/Resources/Soil-Quality views' own render grid, scaled the same way) resolves
 // temperature/wind/humidity/precipitation; stored on World for the rest of that world's life,
 // same reasoning nodeDensity's own storage gives (see world.py's World.climate_density).
-// sketchImageBase64 is the "Human-made" Generate tab's drawn-or-loaded coastline (a PNG,
-// base64-encoded without the `data:image/png;base64,` prefix -- see SketchEditor.tsx and
-// backend app/worldsketch.py for the ink convention) -- when non-null, land/sea (and, where
-// painted, mountains/rivers) come from that image instead of noise, and plate boundaries are
-// fit to it, instead of the usual random placement (landFraction is then ignored server-side).
-// `null` (every caller before this parameter existed) is the "Random" tab, unaffected.
+// sketchImageBase64 is a "Premade worlds" outline sketch (a PNG, base64-encoded without the
+// `data:image/png;base64,` prefix -- see backend app/worldsketch.py for the ink convention)
+// -- when non-null, land/sea (and mountains/rivers) come from that image instead of noise, and
+// plate boundaries are fit to it (landFraction is then ignored server-side). `null` is the
+// "Random" tab, unaffected. paintImageBase64 is the "Human-made" tab's painted map instead
+// (#1161, backend app/painted_world.py).
 // premadeWorldId is the "Premade worlds" tab's `"earth"`/`"pangaea"` pick (see
 // premadeWorlds.ts's `backendId`) -- additionally swaps plate sites/mantle convection for
 // real geometry/motion instead of the sketch alone (see world.generate_world's own
@@ -688,6 +688,10 @@ export interface GenerateWorldOptions {
   voronoiPoints: number;
   sketchImageBase64?: string | null;
   premadeWorldId?: string | null;
+  // The Human-made tab's painted map (#1161), base64 PNG; land is exactly what's painted.
+  paintImageBase64?: string | null;
+  // With a painted map: seed the continents' deep interiors as starting cratons.
+  paintCratons?: boolean;
   onProgress?: (progress: RunProgress) => void;
 }
 
@@ -696,7 +700,7 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles = false, continentalFraction, landFraction, axialTiltDeg, nodeDensity,
     initialSoilMaturity, climateDensity, numPlates, voronoiPoints,
     sketchImageBase64 = null, premadeWorldId = null, name = null, isPublic = null,
-    simulateGlacierMarch = null, onProgress,
+    simulateGlacierMarch = null, paintImageBase64 = null, paintCratons = true, onProgress,
   } = options;
   return fetch(`${worldBase(API_BASE, worldId)}/generate`, {
     method: "POST",
@@ -715,12 +719,25 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       initial_soil_maturity: initialSoilMaturity,
       climate_density: climateDensity,
       sketch: sketchImageBase64 ? { image_base64: sketchImageBase64 } : null,
+      paint: paintImageBase64 ? { image_base64: paintImageBase64, cratons: paintCratons } : null,
       premade_world_id: premadeWorldId,
       name,
       is_public: isPublic,
       simulate_glacier_march: simulateGlacierMarch,
     }),
   }).then((resp) => readProgressStream(resp, onProgress));
+}
+
+// An image from another program converted to a painted map (backend POST
+// /worlds/paint/import): blue is water, other colors land, and an image with almost no blue
+// is read as a dark coastline on white. Takes and returns bare base64 (no data-URL prefix).
+export async function importPaintImage(imageBase64: string): Promise<string> {
+  const resp = await fetch(`${API_BASE}/worlds/paint/import`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image_base64: imageBase64 }),
+  });
+  return (await asJson<{ image_base64: string }>(resp)).image_base64;
 }
 
 export interface DebugScenario {

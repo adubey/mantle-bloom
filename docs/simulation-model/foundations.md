@@ -483,20 +483,62 @@ it to about Earth's value. Generation takes 25-50% longer. `bin/debug/measure_in
 reports these measures against Earth, optionally after stepping; the exploration and its
 probes are in #218 and [analysis/issue218](../../analysis/issue218/README.md).
 
-## Human-made worlds (sketch-driven generation) (`worldsketch.py`)
+## Painted worlds (`painted_world.py`)
 
-The sketch tool lets a user draw the broad layout of continents, mountains, and rivers before
-the simulation begins. The model turns those strokes into starting terrain and then runs the
-same simulation rules used by random worlds.
+The Generate World dialog's "Human-made" tab lets the user paint a planet (#1161): green land
+over blue water on a 2:1 equirectangular canvas (`PlanetPainter.tsx`), with a round brush up
+to 200 px wide (of 1,440) so a continent can be filled in, a water brush that paints the sea
+back, a brown brush that paints land with mountains, undo and redo, and strokes that wrap
+across the antimeridian. The generated world's land is the painting: after generation every
+surface node is above sea level where the painting is land at that node's position, and below
+it elsewhere.
 
-The Generate World dialog's "Human-made" tab (alongside the default "Random" tab, which is
-everything above unchanged) lets the user draw a coastline in-app (`SketchEditor.tsx`, a
-full-screen canvas: a coast pen, an eraser, and optional river/mountain pens) or load a
-coastline image drawn elsewhere, instead of generating land/sea from noise. Both paths hand
-the backend the same kind of PNG (`POST /worlds/{world_id}/generate`'s `sketch.image_base64`) under one
-shared convention: a mostly-white image, the coastline drawn as a near-black outline (strokes,
-not filled regions), with an optional blue-ish river stroke and brown/orange-ish mountain
-stroke. Land vs. sea is therefore never painted directly -- `worldsketch.parse_sketch_image`
+- **Reading the map.** `painted_world.parse_painted_image` classifies each pixel: water where
+  blue leads red and green by more than 8 (of 255), land otherwise, and brown land
+  (red leads blue by more than 40, red at least green) as mountain. The grid is the canvas's
+  own, `PAINT_GRID_W x PAINT_GRID_H` = 1440 x 720 (0.25 degree cells, about 28 km at the
+  equator), finer than the default 125 km node spacing, so each node reads its own pixel. A
+  map from another program is converted by `POST /worlds/paint/import`
+  (`painted_world.import_image`) and opened in the painter: when at least 1% of it is blue
+  the same classifier applies (pale map seas such as `#aad3df` count as water), otherwise it
+  is read as an outline sketch (below), a dark coastline or silhouette on a light background
+  flood-filled from the corners.
+- **Continents and plates.** `painted_world.painted_geography` puts the painting on the
+  whole-sphere layout lattice (`layout_lattice.py`): each connected landmass is a continent,
+  widened by a `PAINTED_SHELF_KM` = 150 km apron of submerged continental crust (about one
+  default node spacing, so a coast isn't a continent/ocean crust contact), with no generated
+  cores or belts. `lithosphere_plate.painted_layout` lays plates over it with the partition
+  and microplate tail random worlds use (`plate_partition.py`), whose land-link cost keeps
+  boundaries off painted land where it can.
+- **Plates and relief.** `lithosphere_plate._generate_cratons_first` builds the mixed-crust
+  plates. A node is continental if its nearest lattice point is or if it is painted land, and
+  its continental Hc comes from `_sketch_continental_hc`, the formula the outline sketch path
+  below uses: offsets well above or below sea level from the painting, the relief field's
+  texture and uplift on top, and the mountain bonus on painted mountains. `land_fraction`,
+  `continental_fraction`, `voronoi_points`, `synthetic_relief` and `keep_land_off_poles` don't
+  apply.
+- **Pinned coastline.** After the generation-time relief passes, `pin_painted_coastline`
+  moves any node the noise or the passes left on the wrong side of sea level to 20 m above or
+  below it, changing its crustal thickness through
+  `lithosphere.back_elevation_gain_fields`. The relief formula rarely needs it; it is what
+  makes the match a guarantee. `stress_tests/test_painted_world.py` checks the match on whole
+  generated worlds, after river seeding and the stats baseline.
+- **Cratons.** By default the continents' deep interiors become starting cratons through the
+  usual generation seeding (`cratons.seed_initial_cratons`, `CRATON_SEED_MARGIN_KM` in from
+  the continental edge). The tab's "Add cratons" box off books a zero starting craton volume,
+  so `cratons.ensure_initialized` seeds none.
+
+Mantle convection centres are drawn at random, as for random worlds. After generation the
+world follows the usual simulation rules, so coastlines move from the first step on.
+
+## Outline sketches (`worldsketch.py`)
+
+The "Premade worlds" tab's built-in maps are outline sketches: a mostly-white image, the
+coastline drawn as a near-black outline (strokes, not filled regions), with an optional
+blue-ish river stroke and brown/orange-ish mountain stroke (`POST
+/worlds/{world_id}/generate`'s `sketch.image_base64`). The painted-map importer also falls
+back to this reading for an image with almost no blue in it. Land vs. sea is therefore never
+painted directly -- `worldsketch.parse_sketch_image`
 resolves it by flood-filling the white area on either side of the coastline, seeded from the
 image's four corners as presumed ocean (a hand-drawn or loaded world map conventionally leaves
 its corners as open ocean). Small pen gaps in the coastline are closed by a light dilation

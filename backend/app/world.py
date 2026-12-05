@@ -23,6 +23,7 @@ from . import (
     magma_transport,
     mantle,
     merge_split,
+    painted_world,
     phase_budget,
     plumes,
     terranes,
@@ -838,6 +839,8 @@ def generate_world_progress(
     cratons_first: bool | None = None,
     synthetic_relief: bool | None = None,
     keep_land_off_poles: bool = False,
+    painted: worldsketch.SketchMasks | None = None,
+    painted_cratons: bool = True,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -880,8 +883,8 @@ def generate_world_progress(
     convex initial plate outlines; 0 is the old one-cell-per-plate tiling. `voronoi_points`
     (the UI's "Voronoi points" Advanced-settings slider) is the total seed-point count and,
     when given, overrides `extra_sites_per_plate` -- see lithosphere_plate.generate_plates.
-    `sketch` (the
-    "Human-made" Generate World tab, see worldsketch.py) replaces noise-driven land/sea and
+    `sketch` (an
+    outline sketch, the "Premade worlds" tab's maps, see worldsketch.py) replaces noise-driven land/sea and
     random plate-site placement with a drawn/loaded coastline -- see
     lithosphere_plate.generate_plates's own `sketch` param for what it changes; `None` (every
     caller before this parameter existed) is unaffected. `premade_world_id` (`"earth"`,
@@ -898,15 +901,25 @@ def generate_world_progress(
     synthetic_relief.py); it applies only when the cratons-first layout does.
     `keep_land_off_poles` rigidly reorients random worlds to clear 10-degree polar caps when
     possible, otherwise choosing an approximate orientation with the fewest land nodes in
-    those caps. Sketches and premade worlds ignore it."""
+    those caps. Sketches and premade worlds ignore it.
+
+    `painted` (the "Human-made" tab's painted map, #1161, see painted_world.py) makes every
+    node land exactly where the painting is: plates are laid over the painted continents and
+    the coastline is pinned again after the relief passes. It overrides `sketch`,
+    `premade_world_id`, `land_fraction`, `continental_fraction`, `voronoi_points`,
+    `synthetic_relief` and `keep_land_off_poles`. `painted_cratons=False` leaves its
+    continents without starting cratons."""
     clock = HeartbeatClock()
     if cratons_first is None:
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT
     if synthetic_relief is None:
         synthetic_relief = synthetic_relief_mod.SYNTHETIC_RELIEF_DEFAULT
     # The pass reads the layout, so build it here once and hand it to plate generation.
+    if painted is not None:
+        sketch = None
+        premade_world_id = None
     layout_setup = None
-    if synthetic_relief and lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id):
+    if synthetic_relief and lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
         layout_setup = lithosphere_plate.cratons_first_layout(seed, num_plates, continental_fraction, land_fraction, node_density)
     plates = generate_plates(
         seed,
@@ -920,8 +933,9 @@ def generate_world_progress(
         premade_world_id=premade_world_id,
         cratons_first=cratons_first,
         cratons_first_setup=layout_setup,
+        painted=painted,
     )
-    if lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id):
+    if lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
         yield ("progress", 1 / 3, "Creating cratons")
     else:
         yield ("progress", 1 / 3, "Creating continents")
@@ -972,11 +986,19 @@ def generate_world_progress(
         if cratons_first:
             initial_terrain.apply_predicted_orogens(world)
 
+    if painted is not None:
+        # The relief passes above keep dry land dry, but the relief noise can still leave a
+        # painted node on the wrong side of sea level; the painting decides (#1161).
+        painted_world.pin_painted_coastline(world, painted)
+        if not painted_cratons:
+            # Booking a zero starting volume marks the world seeded, so
+            # cratons.ensure_initialized leaves its continents without cratons.
+            world.craton_ledger["initial_m3"] = 0.0
     # Soil goes on land, so seed it once the relief passes have settled the coastline: the
     # synthetic pass moves it (#218); the others keep every node's land/sea side.
     if initial_soil_maturity is not None:
         geology.seed_initial_soil(world.plates, seed, initial_soil_maturity)
-    if keep_land_off_poles and sketch is None and premade_world_id is None:
+    if keep_land_off_poles and sketch is None and premade_world_id is None and painted is None:
         _rotate_world_to_clear_poles(world)
     # 3/4: relief and soil behind us, into the finish bootstrap. Arbitrary equal
     # subdivision of the final third, same fiction as the thirds themselves (#611).

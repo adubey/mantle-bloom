@@ -101,12 +101,17 @@ def step_weights(*, plate_movement: bool = True, climate_biomes: bool = True) ->
     return {label: weight for label, weight in STEP_WEIGHTS.items() if label not in skipped}
 
 
-def generate_weights(synthetic_relief: bool, cratons_layout: bool = True, seeds_rivers: bool = True) -> dict[str, float]:
+def generate_weights(
+    synthetic_relief: bool, cratons_layout: bool = True, seeds_rivers: bool = True, painted: bool = False
+) -> dict[str, float]:
     """`GENERATE_WEIGHTS` for a generation. The layout phases only run for a random world laid out
     cratons first (not a sketch or premade world), pseudo-history only with synthetic relief on top
-    of that, and river seeding only when `cratons_first` is set."""
+    of that, and river seeding only when `cratons_first` is set. A painted world (#1161) divides
+    its painted continents into plates but lays out no continents of its own."""
     skipped: set[str] = set()
-    if not cratons_layout:
+    if painted:
+        skipped.add("Laying out continents and mountain belts")
+    elif not cratons_layout:
         skipped |= {"Laying out continents and mountain belts", "Dividing the sphere into plates"}
     if not (synthetic_relief and cratons_layout):
         skipped.add("Building pseudo-history")
