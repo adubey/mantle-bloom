@@ -1,5 +1,15 @@
 # Release notes
 
+## 3D Globe view
+
+**3D Globe** joins the Map View list after Biome (#1157). It draws the planet as a triangle
+mesh over the plate nodes in the browser with WebGL, so dragging rotates it and scrolling
+zooms it with no wait for a new map render. The Elevation/Biome select under the view picks
+the field. The globe shares its centre with the other maps, so the Center readout, Re-center
+and the small globe selector work as before, and switching back to a flat map keeps the
+same centre. Recording, measuring, overlays and click-to-probe stay on the 2D views. It needs
+a browser with WebGL2; the 2D "Globe (orthographic)" projection is unchanged.
+
 ## Elevation lines retired
 
 The legacy elevation-line terrain model is gone (#251). Generate World's Advanced Settings no

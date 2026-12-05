@@ -327,6 +327,59 @@ lat/lon readout) on every single mousemove, and including callbacks in that depe
 would tear down and rebuild the drag's window-level listeners on nearly every frame of the
 drag itself.
 
+## 3D globe
+
+The 3D Globe map view draws the planet as a triangle mesh in the browser with WebGL
+(`frontend/src/Globe3D.tsx`), so rotating and zooming need no server call, and colours it from
+values rather than from a server-drawn image. It shows two fields, Elevation and Biome.
+
+**Mesh.** `backend/app/globe_mesh.py` triangulates the raw plate nodes: on the unit sphere the
+spherical Delaunay triangulation is the convex hull of the nodes' unit vectors (Qhull, via
+`scipy.spatial.ConvexHull`). Each node is a vertex, so per-vertex values are gathers from the
+`plates.collect_all_*` arrays, which share one node order. Nodes closer than 1e-6 rad (about
+6 m) are merged first, triangles are wound counter-clockwise seen from outside, and the
+vertex indices are compacted. The mesh is cached per world until a step or load replaces the
+node cloud (`World.node_kdtree_cache`); it is never built inside `step_world`. Where two
+plates overlap, their nodes interleave and the triangulation mixes them, so values can
+alternate between the plates there, as in the 2D maps' nearest-node resample. Hull triangles
+also span any region with no nodes; the longest edge is about 2× the node spacing at density 1
+(`bin/debug/globe_mesh_profile.py` reports it).
+
+**Elevation** sends each node's surface elevation (bed plus grounded glacier), hillshade,
+sea-ice weight and flag bits (ocean, visible lake, inland sea, grounded glacier, frozen lake),
+computed with the same helpers as the 2D Elevation view (`_grounded_glacier_depth`,
+`_hillshade_for_world`, `hydrology.sample_is_ocean`/`sample_is_sea`, `_surface_ice`). The
+fragment shader repeats `_render_map_png`'s Elevation colouring in order. Elevation is
+interpolated per fragment, so the coastline falls on the sea-level crossing inside each
+triangle; flag bits are interpolated as 0/1 and thresholded at 0.5, so a lake or glacier edge
+runs through the middle of each mesh edge. The server rounds to 8-bit colour between some
+steps and the shader does not, so colours can differ from the 2D view by an RGB step or two.
+
+**Biome** is not reclassified per node: `biomes.smooth_biome_field_blend` needs a lat/lon grid
+for slopes and neighbour smoothing. Each vertex samples the 2D Biome view's classified grid
+(`render_image._classify_biome_grid`, 100 km / `climate_density`) at its own cell and carries
+the winner, runner-up and winner share. The vertex shader blends the two biome colours there
+(`_biome_blend_rgb`), and only the colours are interpolated, never the ids. Biome boundaries
+therefore step at biome-grid cells even where the node mesh is finer.
+
+**Colours** travel with the data: the payload header's `palette` holds the elevation stops,
+lake, inland-sea and glacier colours and the glacier tone constants
+(`render_image.GLACIER_TONE_*`), or the biome colour table. Both shaders end with the same limb
+shade as `globeTexture.ts`.
+
+**View.** The camera sits on +x looking at the origin with +z up, the frame of
+`geometry.latlon_to_xyz` and `projections.orthographic`. The committed view rotation `R` (see
+[Rotating the view](#rotating-the-view)) is the mesh's model matrix, so a drag frame costs one
+matrix upload; the camera moves only to zoom (1.15 to 6 globe radii). The drag uses
+`useRotationDrag` with no long press and a perspective calibration of `f / (d - 1)` pixels per
+radian at the centre (`globeCamera.centerPixelsPerRadian`). Because the camera is at a finite
+distance, the view shows a little less than a hemisphere, so the limb hides a few degrees more
+than the 2D orthographic globe does. The legend shows the field's own legend; recording,
+measuring, the scale bar, overlays and click-to-probe are not available in this view. A browser
+without WebGL2 gets a message and a button back to the 2D Elevation view.
+
+[3D globe API](../api-reference.md#get-worldsworld_idglobefieldelevationbiomesmooth_sea_icetruesoft_sea_ice_edgetrue)
+
 ## Plate Inspector
 
 The Plate Inspector lets users select a plate and examine its outline and motion information.
