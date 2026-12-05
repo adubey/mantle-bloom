@@ -1,7 +1,7 @@
-# RFC 0010: Rifts follow weak lithosphere
+# RFC 0010 (withdrawn): Rifts follow weak lithosphere
 
-- **Status:** Accepted (revised 2026-10-31 to detected rifts on owner direction; revised 2026-10-30 after fixed-geometry Gate 3b result)
-- **Date:** 2026-10-15
+- **Status:** Withdrawn (2026-12-04); superseded by [RFC 0018](0018-plates-split-along-weak-open-paths.md)
+- **Date:** 2026-10-15 (withdrawn 2026-12-04)
 - **Last revised:** 2026-10-31; production rifts are detected from four tectonic settings and routed around cratons, replacing the Gate 3b requirement that rifting emerge from force and damage mechanics
 - **Revisions:** dated entries, newest first, are in the [Revision note](#revision-note) near the end.
 - **Related:** #737 (Gates D1–D3), #730 (detected-rift revision), #699 (Gate 3b tracking), #487 (closed Gate 3a evidence), #481 (superseded tracker), #480 (min-cut diagnostic), #472 / PR #479 (RFC 0009 G3), #389 (RFC 0003 tracking), #378, #385, #388 (RFC 0003 gates), PR #418 (RFC
@@ -9,6 +9,35 @@
   [0009](0009-craton-mosaic.md) (cratons-first layout; G3 initially selected the min-cut),
   [0007](0007-mantle-plumes-and-plateaus.md) (plume weakening),
   [0012](0012-physics-first-simulation.md) (force-response interfaces)
+
+## Outcome
+
+Withdrawn on the project owner's decision (2026-12-04), before its revised
+detected-rift design was implemented. Each of this RFC's three directions was
+tried and failed its own gate: the minimum-cost cut did not reach its per-seed
+craton-avoidance target (`analysis/issue480/`), the Gate 3b damage mechanics
+fragmented plates instead of forming two daughters ([#699](https://github.com/adubey/mantle-bloom/issues/699)), and the detected-rift
+revision's routing premise failed its acceptance on the pseudo-suture test:
+lowering route cost on inherited belts did not reduce tiny breakups at
+resistance 0.2 or 0.4, and no seed improved ([#770](https://github.com/adubey/mantle-bloom/issues/770)).
+A later matched check under RFC 0018's rift-line method (synthetic relief on
+versus off on #770's three seeds) found no tiny daughters in either arm and no
+measurable line following, on an effective sample of two splitting seeds; it
+is recorded on #770 as inconclusive rather than as falsification, and the
+owner chose to stop here and fix the inherited-weakness question later rather
+than keep this RFC open for it.
+
+What stays: the belt marking itself (RFC 0009's `belt_formed_years`, marked
+by collisions and failed rifts and read through `cratons.belt_mask`), the
+Gate 2 capacity envelope now owned by RFC 0018's strength table, and all
+gate diagnostics and `analysis/` records. No production code is removed; the
+detected-rift production design was never landed. RFC 0018 carries over the
+capacity envelope, the inherited-weakness multiplier on marked belts, and
+#770's finding that route cost on weak rock alone is not enough; its own
+gates D1–D3 remain open under [#797](https://github.com/adubey/mantle-bloom/issues/797), and its dated
+cross-RFC tables retain their historical wording. Pseudo-suture generation
+is deferred with #770, closed as not planned; the issue record is the place
+to reopen it from.
 
 ## Problem
 
