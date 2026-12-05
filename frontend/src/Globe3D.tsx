@@ -205,6 +205,8 @@ export default function Globe3D({
     };
     const onRestored = () => {
       contextLostRef.current = false;
+      // three resets its GL state on restore, the clear colour included.
+      globe.renderer.setClearColor(BACKGROUND);
       if (dataRef.current) applyData(dataRef.current);
       requestRender();
     };
@@ -264,7 +266,13 @@ export default function Globe3D({
           onErrorRef.current(error);
         }
       },
-      onCleared: () => setLoading(true),
+      // Another world (or none) is selected: don't leave the old one on screen.
+      onCleared: () => {
+        dataRef.current = null;
+        if (globeRef.current) disposeMesh(globeRef.current);
+        requestRender();
+        setLoading(true);
+      },
       debounceMs: MESH_DEBOUNCE_MS,
     });
     loaderRef.current = loader;
@@ -272,7 +280,7 @@ export default function Globe3D({
       loader.dispose();
       loaderRef.current = null;
     };
-  }, [field, applyData]);
+  }, [field, applyData, requestRender]);
   useEffect(() => {
     loaderRef.current?.update({ worldId, worldRevision, visible: true });
   }, [worldId, worldRevision, field]);
