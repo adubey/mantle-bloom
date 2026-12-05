@@ -499,8 +499,12 @@ it elsewhere.
   own, `PAINT_GRID_W x PAINT_GRID_H` = 1440 x 720 (0.25 degree cells, about 28 km at the
   equator), finer than the default 125 km node spacing, so each node reads its own pixel. A
   map from another program is converted by `POST /worlds/paint/import`
-  (`painted_world.import_image`) and opened in the painter: when at least 1% of it is blue
-  the same classifier applies (pale map seas such as `#aad3df` count as water), otherwise it
+  (`painted_world.import_image`) and opened in the painter. A region counts only if it
+  survives a morphological opening 1/90 of the image height across (about 2 degrees), so
+  thin strokes such as an outline's blue rivers never pass for a sea. With a blue region over
+  at least 1% of the image, the same classifier applies (pale map seas such as `#aad3df`
+  count as water). Otherwise, with a filled colored region (chroma above 40) over at least
+  1%, near-white (every channel at least 200) is sea and the rest land. Otherwise the image
   is read as an outline sketch (below), a dark coastline or silhouette on a light background
   flood-filled from the corners.
 - **Continents and plates.** `painted_world.painted_geography` puts the painting on the

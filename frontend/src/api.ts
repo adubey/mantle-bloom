@@ -729,8 +729,8 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
 }
 
 // An image from another program converted to a painted map (backend POST
-// /worlds/paint/import): blue is water, other colors land, and an image with almost no blue
-// is read as a dark coastline on white. Takes and returns bare base64 (no data-URL prefix).
+// /worlds/paint/import, painted_world.import_image): a blue sea, a colored map on white, or
+// a dark coastline on white. Takes and returns bare base64 (no data-URL prefix).
 export async function importPaintImage(imageBase64: string): Promise<string> {
   const resp = await fetch(`${API_BASE}/worlds/paint/import`, {
     method: "POST",

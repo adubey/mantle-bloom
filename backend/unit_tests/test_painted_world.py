@@ -102,6 +102,49 @@ def test_import_image_keeps_a_painted_map_as_painted():
     assert np.array_equal(masks.land, land)
 
 
+def _outline_with_rivers(river_width: int) -> bytes:
+    """An outline island on white with many blue river strokes inside it: well over 1% of
+    the image is blue, but only as thin lines."""
+    img = Image.new("RGB", (W, H), "white")
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((420, 160, 1020, 560), outline="black", width=4)
+    for x in range(480, 980, 25):
+        draw.line((x, 220, x + 20, 500), fill=worldsketch.RIVER_COLOR, width=river_width)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_import_image_reads_thin_blue_rivers_as_an_outline_not_a_sea():
+    image = _outline_with_rivers(river_width=5)
+    rgb = np.asarray(Image.open(io.BytesIO(image)).convert("RGB"))
+    assert np.mean(~painted_world._classify(rgb)[0]) > 0.01
+    masks = painted_world.import_image(image)
+    assert not masks.land[0, 0]
+    assert masks.land[H // 2, W // 2]
+    assert abs(masks.land.mean() - _ellipse(720, 360, 300, 200).mean()) < 0.03
+
+
+def test_import_image_reads_a_filled_map_on_white_as_land_on_sea():
+    land = _ellipse(500, 300, 300, 150) | _ellipse(1100, 450, 120, 90)
+    mountain = land & _ellipse(500, 300, 30, 100)
+    rgb = np.full((H, W, 3), 255, dtype=np.uint8)
+    rgb[land] = (90, 170, 70)
+    rgb[mountain] = _rgb(painted_world.PAINT_MOUNTAIN_COLOR)
+    masks = painted_world.import_image(_png(rgb))
+    assert np.array_equal(masks.land, land)
+    assert np.array_equal(masks.mountain, mountain)
+
+
+def test_import_image_still_reads_a_black_silhouette_on_white():
+    rgb = np.full((H, W, 3), 255, dtype=np.uint8)
+    land = _ellipse(700, 360, 250, 150)
+    rgb[land] = 0
+    masks = painted_world.import_image(_png(rgb))
+    assert abs(masks.land.mean() - land.mean()) < 0.01
+    assert not masks.land[0, 0]
+
+
 def test_painted_geography_gives_each_landmass_its_own_continent_with_a_shelf():
     land = _ellipse(400, 360, 120, 120) | _ellipse(1100, 360, 120, 120)
     lat = lattice(line_spacing_rad(1.0))
@@ -150,6 +193,18 @@ def test_generate_plates_painted_land_is_continental_crust():
 def test_generate_plates_painted_with_no_land_is_all_ocean():
     plates = generate_plates(seed=5, num_plates=10, node_density=0.5, painted=_masks(np.zeros((H, W), dtype=bool)))
     assert all(np.all(p.collect("elevation") < 0.0) for p in plates)
+
+
+def test_generate_plates_painted_all_land_is_all_dry_continental_crust():
+    masks = _masks(np.ones((H, W), dtype=bool))
+    lat = lattice(line_spacing_rad(0.5))
+    geography, land = painted_world.painted_geography(lat, masks)
+    assert land.all()
+    assert len(np.unique(geography.continent)) == 1
+    plates = generate_plates(seed=5, num_plates=10, node_density=0.5, painted=masks)
+    for plate in plates:
+        assert np.all(plate.collect("elevation") > 0.0)
+        assert np.all(node_is_continental(plate))
 
 
 def test_pin_painted_coastline_moves_only_nodes_on_the_wrong_side():

@@ -1349,9 +1349,7 @@ def _generate_weights(req, sketch_masks, painted_masks=None) -> dict[str, float]
 
 def _parse_generate_images(req: GenerateRequest):
     """`(sketch_masks, painted_masks)` decoded from the request, either None; a 400 for an
-    image that doesn't decode or for a painted map sent with a sketch or premade world."""
-    if req.paint is not None and (req.sketch is not None or req.premade_world_id is not None):
-        raise HTTPException(status_code=400, detail="paint can't be combined with sketch or premade_world_id")
+    image that doesn't decode."""
     sketch_masks = painted_masks = None
     if req.sketch is not None:
         try:
@@ -1437,6 +1435,8 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
         raise HTTPException(status_code=400, detail="voronoi_points must be between 1 and 2000")
     if req.premade_world_id is not None and req.premade_world_id not in ("earth", "pangaea", "got"):
         raise HTTPException(status_code=400, detail=f"unknown premade_world_id {req.premade_world_id!r}")
+    if req.paint is not None and (req.sketch is not None or req.premade_world_id is not None):
+        raise HTTPException(status_code=400, detail="paint can't be combined with sketch or premade_world_id")
     if req.premade_world_id is not None and req.sketch is None:
         raise HTTPException(status_code=400, detail="premade_world_id requires sketch")
     sketch_masks, painted_masks = _parse_generate_images(req)

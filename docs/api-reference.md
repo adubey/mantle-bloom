@@ -318,10 +318,12 @@ stay out of `events` and out of saves.
 ## `POST /worlds/paint/import`
 
 Converts an image from another program to a painted map for the "Human-made" tab's painter
-(#1161). Request: `{"image_base64": "<a PNG, JPEG or WebP>"}`. When at least 1% of the image
-is blue (blue leading red and green), blue is water and every other color land, brown land
-mountains; otherwise the image is read as an outline sketch, a dark coastline or silhouette on
-a light background, flood-filled from the corners as sea. Response:
+(#1161). Request: `{"image_base64": "<a PNG, JPEG or WebP>"}`. A region counts only if it is
+wider than thin strokes (it survives an opening 1/90 of the image height across). When a blue
+region (blue leading red and green) covers at least 1% of the image, blue is water and every
+other color land, brown land mountains. Otherwise, when a filled colored region covers at least
+1%, near-white is water and the rest land. Otherwise the image is read as an outline sketch, a
+dark coastline or silhouette on a light background, flood-filled from the corners as sea. Response:
 `{"image_base64": "<PNG>"}`, the map stretched onto the 1440 x 720 paint grid in the
 painter's colors. `400` if the bytes aren't a PNG, JPEG or WebP image. Gated like the other
 world routes. See

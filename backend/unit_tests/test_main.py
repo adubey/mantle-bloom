@@ -3152,6 +3152,9 @@ def test_generate_rejects_a_painted_map_with_a_sketch_or_premade_world(client):
     resp = _post_generate(client, json={"seed": 7, "paint": {"image_base64": image}, "sketch": {"image_base64": image}})
     assert resp.status_code == 400
     assert "paint" in resp.json()["detail"]
+    resp = _post_generate(client, json={"seed": 7, "paint": {"image_base64": image}, "premade_world_id": "got"})
+    assert resp.status_code == 400
+    assert "paint" in resp.json()["detail"]
 
 
 def test_generate_rejects_an_invalid_painted_map(client):

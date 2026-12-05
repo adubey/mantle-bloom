@@ -11,8 +11,9 @@ The pipeline:
 
 1. `parse_painted_image` classifies each pixel as water (blue leads red and green by
    `_WATER_BLUE_MARGIN`) or land, and marks brown land as mountain. `import_image` does the
-   same for an image from another program, falling back to the outline convention when the
-   image has almost no blue in it (a black coastline or silhouette on white).
+   same for an image from another program with a blue sea; without one, it reads a filled
+   colored map on a light background as land on near-white sea, and anything else with the
+   outline convention (a black coastline or silhouette on white).
 2. `painted_geography` turns the mask into a `continent_layout.ContinentGeography` on the
    whole-sphere layout lattice: the painted land plus a `PAINTED_SHELF_KM` apron of
    submerged continental crust, one continent per connected landmass, and no generated
@@ -36,6 +37,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 from . import lithosphere, worldsketch
 from .continent_layout import ContinentGeography
@@ -63,9 +67,19 @@ PAINT_MOUNTAIN_COLOR = "#8b5a2b"
 _WATER_BLUE_MARGIN = 8
 # Brown mountains: red leads blue by more than this, and red >= green.
 _MOUNTAIN_RED_MARGIN = 40
-# An imported image with less than this share of water pixels isn't a painted map: it is
-# read with the outline convention instead (worldsketch.py).
-_PAINTED_MIN_WATER_SHARE = 0.01
+# Reading an imported image (`import_image`). A region counts only where it survives a
+# morphological opening `_REGION_OPENING_FRACTION` of the image height across (8 px on a
+# 720-px-high map, about 2 degrees), so thin strokes -- an outline sketch's blue rivers or
+# brown mountains -- never count as a painted sea or a filled landmass. An image is a painted
+# map when at least `_REGION_MIN_SHARE` of it is such a blue region.
+_REGION_OPENING_FRACTION = 1.0 / 90.0
+_REGION_MIN_SHARE = 0.01
+# Otherwise, when at least `_REGION_MIN_SHARE` of it is a filled colored region (chroma above
+# `_FILLED_MIN_CHROMA`), it is a filled map on a light background: near-white (every channel
+# at least `_LIGHT_MIN_CHANNEL`) is sea and the rest land. Failing both, it is an outline
+# sketch (worldsketch.py): a dark coastline or silhouette on white.
+_FILLED_MIN_CHROMA = 40
+_LIGHT_MIN_CHANNEL = 200
 
 # Submerged continental crust around painted land: the continental shelf. Earth's shelves
 # average ~80 km wide but reach several hundred; 150 km is about one default node spacing,
@@ -116,15 +130,29 @@ def parse_painted_image(image_bytes: bytes) -> worldsketch.SketchMasks:
     return _masks(land, mountain)
 
 
+def _region_share(mask: np.ndarray) -> float:
+    """Share of `mask` left after an opening that erases strokes thinner than
+    `_REGION_OPENING_FRACTION` of the image height."""
+    size = max(3, round(mask.shape[0] * _REGION_OPENING_FRACTION))
+    return float(np.mean(ndimage.binary_opening(mask, structure=np.ones((size, size), dtype=bool))))
+
+
 def import_image(image_bytes: bytes) -> worldsketch.SketchMasks:
-    """An image from another program as land and mountain masks: a painted map when at
-    least `_PAINTED_MIN_WATER_SHARE` of it is blue, else an outline sketch (a dark coastline
-    or silhouette on a light background, `worldsketch.parse_sketch_image`), flood-filled
-    from the corners. Raises `ValueError` for bytes that aren't an image."""
+    """An image from another program as land and mountain masks (see `_REGION_*` above):
+    - a painted map when it has a blue sea: blue is water, everything else land;
+    - a filled map on a light background when it has a filled colored region and no blue
+      sea: near-white is water, everything else land;
+    - otherwise an outline sketch (a dark coastline or silhouette on white,
+      `worldsketch.parse_sketch_image`), flood-filled from the corners.
+    Raises `ValueError` for bytes that aren't an image."""
     rgb = worldsketch.decode_rgb(image_bytes)
     land, mountain = _classify(rgb)
-    if np.mean(~land) >= _PAINTED_MIN_WATER_SHARE:
+    if _region_share(~land) >= _REGION_MIN_SHARE:
         return _masks(land, mountain)
+    chroma = rgb.max(axis=-1).astype(np.int16) - rgb.min(axis=-1).astype(np.int16)
+    if _region_share(chroma > _FILLED_MIN_CHROMA) >= _REGION_MIN_SHARE:
+        light = np.all(rgb >= _LIGHT_MIN_CHANNEL, axis=-1)
+        return _masks(~light, mountain & ~light)
     outline = worldsketch.parse_sketch_rgb(rgb)
     return _masks(outline.land, outline.mountain)
 
@@ -145,8 +173,6 @@ def painted_geography(lat: Lattice, masks: worldsketch.SketchMasks) -> tuple[Con
     point's painted land; the geography's continents are its connected landmasses, each
     widened by the `PAINTED_SHELF_KM` shelf (a shelf point joins its nearest landmass), with
     no cores or belts and every continental point margin."""
-    from scipy.sparse.csgraph import connected_components
-
     land = masks.sample_land(lat.xyz)
     continent = np.full(lat.size, -1, dtype=np.int64)
     if np.any(land):
@@ -156,8 +182,6 @@ def painted_geography(lat: Lattice, masks: worldsketch.SketchMasks) -> tuple[Con
         land_idx = np.flatnonzero(land)
         continent[land_idx] = labels
         shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / PLANET_RADIUS_KM / 2.0)
-        from scipy.spatial import cKDTree
-
         dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=-1)
         shelf = ~land & np.isfinite(dist)
         continent[shelf] = labels[nearest[shelf]]

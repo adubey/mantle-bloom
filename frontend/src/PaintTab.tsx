@@ -79,9 +79,10 @@ export default function PaintTab({ imageDataUrl, onImageChange, cratons, onCrato
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleFile} />
       {importError && <div style={{ fontSize: 11, color: "#ff8080", marginTop: 6 }}>Couldn't load that image: {importError}</div>}
       <div style={{ fontSize: 11, color: "#999", marginTop: 6, marginBottom: 12 }}>
-        The world's land is exactly what you paint. A loaded map counts blue as sea and every other
-        color as land; an image with almost no blue is read as a dark coastline on white, with the
-        corners taken as sea. Either way it opens in the painter for touching up.
+        The world's land is exactly what you paint. A loaded map with a blue sea counts blue as sea
+        and every other color as land; a colored map on white counts white as sea; anything else is
+        read as a dark coastline on white, with the corners taken as sea. It opens in the painter
+        for touching up.
       </div>
       <GenerateOptionCheckbox checked={cratons} onChange={onCratonsChange} disabled={disabled} title="Add cratons">
         Seed the deep interiors of large continents as ancient, stable cratons.
