@@ -56,3 +56,53 @@ def test_cratons_seed_only_when_asked(worlds):
     assert with_cratons.craton_ledger["initial_m3"] > 0.0
     assert without.craton_ledger["initial_m3"] == 0.0
     assert all(np.all(p.collect("craton_crust_m") <= 0.0) for p in without.plates)
+
+
+@pytest.fixture(scope="module")
+def drawn_world(masks):
+    """Four drawn plates, one per 90 degrees of longitude: the first two driven toward each
+    other, the third north, the fourth left to the mantle."""
+    label = np.broadcast_to(np.arange(W) // (W // 4), (H, W)).copy()
+    motions = [
+        painted_world.PlateMotion(0.0, -135.0, 5.0, 0.0),
+        painted_world.PlateMotion(0.0, -45.0, -5.0, 0.0),
+        painted_world.PlateMotion(-20.0, 45.0, 0.0, 5.0),
+        None,
+    ]
+    settings = [painted_world.PaintedPlate("oceanic" if i == 1 else "auto", m) for i, m in enumerate(motions)]
+    drawn = painted_world.PaintedPlates(label=label, plates=settings)
+    return world_mod.generate_world(SEED, node_density=0.5, painted=masks, painted_plates=drawn), drawn
+
+
+def test_drawn_plates_keep_the_coastline_and_the_drawing(drawn_world, masks):
+    world, drawn = drawn_world
+    assert painted_world.coastline_mismatch(world, masks) == 0
+    assert len(world.plates) == 4
+    for plate in world.plates:
+        points, _ = plate.all_points_and_elevation()
+        assert np.mean(drawn.sample(points) == plate.plate_id) > 0.97
+
+
+def test_drawn_plates_start_moving_roughly_as_requested(drawn_world):
+    """Under the UI's default controls (uiDefaults.ts), each plate with an arrow starts
+    within ~45 degrees and a factor of two of it."""
+    from app import torque
+
+    world, drawn = drawn_world
+    world.mantle_flow_multiplier = 4.0
+    world.contact_drag_multiplier = 0.5
+    world.ridge_push_form = "potential_energy"
+    world.slab_drag_form = "trench_normal"
+    world.age_force_column = True
+    omegas = torque.solve_plates_quasistatic(world)
+    for plate in world.plates:
+        motion = drawn.plates[plate.plate_id].motion
+        if motion is None:
+            continue
+        points, _ = plate.all_points_and_elevation()
+        got = np.cross(omegas[plate.plate_id], points)
+        want = np.cross(motion.omega(), points)
+        cosine = np.sum(got * want, axis=1) / (np.linalg.norm(got, axis=1) * np.linalg.norm(want, axis=1))
+        ratio = np.linalg.norm(got, axis=1).mean() / np.linalg.norm(want, axis=1).mean()
+        assert cosine.mean() > np.cos(np.radians(45.0)), plate.plate_id
+        assert 0.5 < ratio < 2.0, (plate.plate_id, ratio)

@@ -269,6 +269,12 @@ mountains. When present every node is land exactly where the painting is, and pl
 over the painted continents (see
 [simulation-model/foundations.md#painted-worlds](simulation-model/foundations.md#painted-worlds-painted_worldpy)).
 `cratons` (default true) seeds the continents' deep interiors as starting cratons.
+`plates` (optional) draws the plates: `{"image_base64": "<label map PNG>", "plates":
+[{"crust": "auto", "motion": {"lat_deg": 0, "lon_deg": -90, "east_cm_per_yr": 4,
+"north_cm_per_yr": 0}}, ...]}`. The label map is a 1440 x 720 PNG whose red channel is each
+pixel's index into `plates` (2 to 64 of them). `crust` is `"auto"`, `"continental"` or
+`"oceanic"`; `motion` (optional) is the plate's velocity at one point on it, at most 15 cm/yr,
+which the mantle is fitted to. `400` (`invalid plates`) for anything else.
 `land_fraction`, `continental_fraction`, `voronoi_points`, `cratons_first`'s layout,
 `synthetic_relief` and `keep_land_off_poles` don't apply. `400` if the bytes aren't a
 decodable image, or if `sketch` or `premade_world_id` is also given.
@@ -328,6 +334,16 @@ dark coastline or silhouette on a light background, flood-filled from the corner
 painter's colors. `400` if the bytes aren't a PNG, JPEG or WebP image. Gated like the other
 world routes. See
 [simulation-model/foundations.md#painted-worlds](simulation-model/foundations.md#painted-worlds-painted_worldpy).
+
+## `POST /worlds/paint/plates`
+
+Suggested plate boundaries for a painted map, for the painter's Plates step (#1161): the plates
+generation would lay over it without drawn plates (`painted_world.suggest_plate_boundaries`).
+Request: `{"image_base64": "<painted map>", "seed": 0, "num_plates": null, "node_density":
+1.0}`, the generation inputs that decide the layout. Response: `{"image_base64": "<PNG>"}`,
+white lines 3 px wide on transparent on the 1440 x 720 paint grid; a flood fill between them
+gives the plates back. `400` for an invalid map, an unknown `node_density` or a `num_plates`
+out of range. Gated like the other world routes.
 
 ## `POST /worlds/{world_id}/step`
 

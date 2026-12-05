@@ -73,7 +73,7 @@ def test_fit_mantle_centers_beats_a_naive_sign_only_baseline():
     fitted_err = np.linalg.norm(fitted_flow - targets, axis=-1).mean()
 
     naive = [
-        mantle.ConvectionCenter(position=c.position, strength=c.sign * real_plates._INITIAL_STRENGTH, falloff=real_plates._CANDIDATE_FALLOFF_RAD)
+        mantle.ConvectionCenter(position=c.position, strength=c.sign * real_plates._INITIAL_STRENGTH, falloff=mantle.FIT_CENTER_FALLOFF_RAD)
         for c in candidates
     ]
     naive_flow = mantle.flow_at(points, naive)

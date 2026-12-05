@@ -206,12 +206,45 @@ class SketchRequest(BaseModel):
     image_base64: str
 
 
+class PaintPlateMotion(BaseModel):
+    # A drawn plate's requested velocity at one point on it (painted_world.PlateMotion).
+    lat_deg: float
+    lon_deg: float
+    east_cm_per_yr: float
+    north_cm_per_yr: float
+
+
+class PaintPlate(BaseModel):
+    # One of painted_world.PLATE_CRUST_TYPES: whether the plate's water near land is
+    # continental shelf.
+    crust: str = "auto"
+    motion: PaintPlateMotion | None = None
+
+
+class PaintPlatesRequest(BaseModel):
+    # The plate label map (painted_world.parse_plate_image): a PAINT_GRID_W x PAINT_GRID_H
+    # PNG whose red channel is each pixel's index into `plates`, base64-encoded.
+    image_base64: str
+    plates: list[PaintPlate]
+
+
 class PaintRequest(BaseModel):
     # A painted map (see painted_world.py): blue water, any other color land, brown land
     # mountains, base64-encoded -- the "Human-made" tab's painter output (#1161).
     image_base64: str
     # Seed the continents' deep interiors as starting cratons (cratons.seed_initial_cratons).
     cratons: bool = True
+    # Plates drawn over the map; None lets generation lay them out.
+    plates: PaintPlatesRequest | None = None
+
+
+class PaintSuggestPlatesRequest(BaseModel):
+    # The painted map to lay plates over, base64-encoded, and the generation inputs that
+    # decide its layout.
+    image_base64: str
+    seed: int = 0
+    num_plates: int | None = None
+    node_density: float = 1.0
 
 
 class PaintImportRequest(BaseModel):
@@ -1173,6 +1206,24 @@ def import_paint_image(req: PaintImportRequest) -> dict:
     return {"image_base64": base64.b64encode(painted_world.render_png(masks)).decode("ascii")}
 
 
+@app.post("/worlds/paint/plates")
+def suggest_paint_plates(req: PaintSuggestPlatesRequest) -> dict:
+    """Plate boundaries for a painted map, as generation would lay them out without drawn
+    plates (painted_world.suggest_plate_boundaries), for the painter's Plates step (#1161).
+    Returns `{"image_base64": PNG}` of white lines on transparent; 400 for an invalid map or
+    density."""
+    if req.node_density not in NODE_DENSITY_CHOICES:
+        raise HTTPException(status_code=400, detail=f"unknown node_density {req.node_density!r}; choices are {NODE_DENSITY_CHOICES}")
+    if req.num_plates is not None and not 1 <= req.num_plates <= MAX_GENERATE_PLATES:
+        raise HTTPException(status_code=400, detail=f"num_plates must be between 1 and {MAX_GENERATE_PLATES}")
+    try:
+        masks = painted_world.parse_painted_image(base64.b64decode(req.image_base64))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"invalid painted map: {exc}") from exc
+    png = painted_world.suggest_plate_boundaries(masks, req.seed, req.num_plates, req.node_density)
+    return {"image_base64": base64.b64encode(png).decode("ascii")}
+
+
 @app.get("/worlds/suggest-name")
 def suggest_world_name() -> dict:
     """An unused exoplanet-style name for the Generate World dialog to offer up
@@ -1364,6 +1415,23 @@ def _parse_generate_images(req: GenerateRequest):
     return sketch_masks, painted_masks
 
 
+def _parse_painted_plates(req: GenerateRequest) -> painted_world.PaintedPlates | None:
+    """The request's drawn plates, or None; a 400 for an invalid plate map or setting."""
+    if req.paint is None or req.paint.plates is None:
+        return None
+    settings = [
+        painted_world.PaintedPlate(
+            crust=p.crust,
+            motion=painted_world.PlateMotion(**p.motion.model_dump()) if p.motion is not None else None,
+        )
+        for p in req.paint.plates.plates
+    ]
+    try:
+        return painted_world.parse_plate_image(base64.b64decode(req.paint.plates.image_base64), settings)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"invalid plates: {exc}") from exc
+
+
 def _generate_message_line(message):
     """Formats one generate_world_progress message as its NDJSON line.
 
@@ -1440,6 +1508,7 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
     if req.premade_world_id is not None and req.sketch is None:
         raise HTTPException(status_code=400, detail="premade_world_id requires sketch")
     sketch_masks, painted_masks = _parse_generate_images(req)
+    painted_plates = _parse_painted_plates(req)
 
     # Mark synchronously (like animate's own, see its comment) -- an overlapping
     # generate/step/animation on this world still 503s before the stream starts.
@@ -1485,6 +1554,7 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 premade_world_id=req.premade_world_id,
                 painted=painted_masks,
                 painted_cratons=req.paint.cratons if req.paint is not None else True,
+                painted_plates=painted_plates,
             )
             # Labels come from the spans inside the work (trace.py), merged with the
             # generator's messages on a worker thread so they arrive as the work starts.

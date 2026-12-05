@@ -841,6 +841,7 @@ def generate_world_progress(
     keep_land_off_poles: bool = False,
     painted: worldsketch.SketchMasks | None = None,
     painted_cratons: bool = True,
+    painted_plates: painted_world.PaintedPlates | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -908,16 +909,21 @@ def generate_world_progress(
     the coastline is pinned again after the relief passes. It overrides `sketch`,
     `premade_world_id`, `land_fraction`, `continental_fraction`, `voronoi_points`,
     `synthetic_relief` and `keep_land_off_poles`. `painted_cratons=False` leaves its
-    continents without starting cratons."""
+    continents without starting cratons. `painted_plates` are the plates drawn over it
+    (`painted_world.drawn_partition`): they replace the random partition, each one's crust
+    type decides its shelf, and the mantle is fitted to their requested motions
+    (`painted_world.fit_plate_motions`)."""
     clock = HeartbeatClock()
     if cratons_first is None:
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT
     if synthetic_relief is None:
         synthetic_relief = synthetic_relief_mod.SYNTHETIC_RELIEF_DEFAULT
     # The pass reads the layout, so build it here once and hand it to plate generation.
+    painted_setup = None
     if painted is not None:
         sketch = None
         premade_world_id = None
+        painted_setup = lithosphere_plate.painted_layout(seed, painted, num_plates, node_density, painted_plates)
     layout_setup = None
     if synthetic_relief and lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
         layout_setup = lithosphere_plate.cratons_first_layout(seed, num_plates, continental_fraction, land_fraction, node_density)
@@ -932,7 +938,7 @@ def generate_world_progress(
         sketch=sketch,
         premade_world_id=premade_world_id,
         cratons_first=cratons_first,
-        cratons_first_setup=layout_setup,
+        cratons_first_setup=painted_setup if painted is not None else layout_setup,
         painted=painted,
     )
     if lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
@@ -956,6 +962,8 @@ def generate_world_progress(
         mantle_centers = real_plates.fit_mantle_centers(real_plate_list, candidates, rng)
     else:
         mantle_centers = mantle.generate_convection_centers(rng, n_centers=num_mantle_centers)
+    if painted_setup is not None and painted_setup.plate_motions:
+        mantle_centers = painted_world.fit_plate_motions(plates, painted_setup.plate_motions, mantle_centers)
     yield ("progress", 2 / 3, "Starting mantle convection")
 
     world = World(

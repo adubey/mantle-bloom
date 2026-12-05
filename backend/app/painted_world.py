@@ -33,6 +33,7 @@ interiors of the continents) unless the request turns them off.
 from __future__ import annotations
 
 import io
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -41,10 +42,11 @@ from scipy import ndimage
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from . import lithosphere, worldsketch
+from . import geometry, lithosphere, mantle, worldsketch
 from .continent_layout import ContinentGeography
 from .elevation_lines import PLANET_RADIUS_KM
 from .layout_lattice import Lattice
+from .plate_partition import MICROPLATE_MIN_CELLS, PlatePartition
 
 if TYPE_CHECKING:
     from .world import World
@@ -91,6 +93,26 @@ PAINTED_SHELF_KM = 150.0
 # much above it, and a painted water node left above it is lowered to this much below.
 PINNED_LAND_ELEVATION_M = 20.0
 PINNED_WATER_DEPTH_M = 20.0
+
+# Drawn plates (the painter's Plates, Motion and Type steps). A plate label map is a lossless
+# PNG on the paint grid whose red channel is each pixel's plate index, at most
+# `MAX_PAINTED_PLATES` plates. A drawn plate keeps only its largest connected piece on the
+# layout lattice, and only if that has `MICROPLATE_MIN_CELLS` (times the node density) points,
+# the smallest plate a random world's partition makes; the rest joins its neighbours.
+MAX_PAINTED_PLATES = 64
+PLATE_CRUST_TYPES = ("auto", "continental", "oceanic")
+# The fastest motion a drawn plate may ask for: the plate solver's own cap.
+MAX_PLATE_SPEED_CM_PER_YR = mantle.rad_per_yr_to_cm_per_yr(mantle.MAX_PLATE_RATE)
+# Suggested plate boundaries (`suggest_plate_boundaries`) are drawn this many pixels wide.
+_SUGGESTED_BOUNDARY_PX = 3
+# Requested plate motions are fitted with mantle centers at `_FIT_CENTER_COUNT` fixed,
+# evenly spread positions (about one per `mantle.FIT_CENTER_FALLOFF_RAD`), against
+# `_FIT_SAMPLES_PER_PLATE` points on each plate. A center's flow is radial about it, so the
+# fit cannot follow a large plate's rigid rotation everywhere: in a five-plate probe the
+# first solved motion was within ~25% of a 4-12 cm/yr request and pointed within ~40
+# degrees of it, while slow (~1 cm/yr) requests are dominated by boundary forces.
+_FIT_CENTER_COUNT = 48
+_FIT_SAMPLES_PER_PLATE = 48
 
 
 def _hex_rgb(color: str) -> tuple[int, int, int]:
@@ -168,11 +190,14 @@ def render_png(masks: worldsketch.SketchMasks) -> bytes:
     return out.getvalue()
 
 
-def painted_geography(lat: Lattice, masks: worldsketch.SketchMasks) -> tuple[ContinentGeography, np.ndarray]:
+def painted_geography(
+    lat: Lattice, masks: worldsketch.SketchMasks, shelf_allowed: np.ndarray | None = None
+) -> tuple[ContinentGeography, np.ndarray]:
     """The painted map on the layout lattice: `(geography, land)`. `land` is each lattice
     point's painted land; the geography's continents are its connected landmasses, each
-    widened by the `PAINTED_SHELF_KM` shelf (a shelf point joins its nearest landmass), with
-    no cores or belts and every continental point margin."""
+    widened by the `PAINTED_SHELF_KM` shelf (a shelf point joins its nearest landmass) where
+    `shelf_allowed` (default everywhere), with no cores or belts and every continental point
+    margin."""
     land = masks.sample_land(lat.xyz)
     continent = np.full(lat.size, -1, dtype=np.int64)
     if np.any(land):
@@ -184,6 +209,8 @@ def painted_geography(lat: Lattice, masks: worldsketch.SketchMasks) -> tuple[Con
         shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / PLANET_RADIUS_KM / 2.0)
         dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=-1)
         shelf = ~land & np.isfinite(dist)
+        if shelf_allowed is not None:
+            shelf &= shelf_allowed
         continent[shelf] = labels[nearest[shelf]]
     continental = continent >= 0
     areas = np.bincount(continent[continental], weights=lat.area_km2[continental]) if np.any(continental) else np.zeros(0)
@@ -200,6 +227,179 @@ def painted_geography(lat: Lattice, masks: worldsketch.SketchMasks) -> tuple[Con
         requested_continent_count=len(areas),
     )
     return geography, land
+
+
+@dataclass(frozen=True)
+class PlateMotion:
+    """A drawn plate's requested motion: its velocity at one point on it, east and north."""
+
+    lat_deg: float
+    lon_deg: float
+    east_cm_per_yr: float
+    north_cm_per_yr: float
+
+    def omega(self) -> np.ndarray:
+        """The world-frame angular velocity (rad/yr) that moves the point at this velocity:
+        the rotation about the pole 90 degrees from the point, so `omega x p` is the
+        velocity."""
+        lat, lon = np.radians(self.lat_deg), np.radians(self.lon_deg)
+        p = geometry.latlon_to_xyz(np.array(lat), np.array(lon))
+        east = np.array([-np.sin(lon), np.cos(lon), 0.0])
+        north = np.array([-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)])
+        velocity = mantle.cm_per_yr_to_rad_per_yr(1.0) * (self.east_cm_per_yr * east + self.north_cm_per_yr * north)
+        return np.cross(p, velocity)
+
+
+@dataclass(frozen=True)
+class PaintedPlate:
+    """A drawn plate's settings. `crust` (one of `PLATE_CRUST_TYPES`) decides its painted
+    water's crust: "continental" keeps the `PAINTED_SHELF_KM` shelf near land, "oceanic"
+    makes all of it oceanic crust, and "auto" is continental when the plate has painted land.
+    `motion` is fitted by the mantle (`fit_plate_motions`) when set."""
+
+    crust: str = "auto"
+    motion: PlateMotion | None = None
+
+
+@dataclass
+class PaintedPlates:
+    """Drawn plates: `label` is each paint-grid pixel's index into `plates`."""
+
+    label: np.ndarray
+    plates: list[PaintedPlate]
+
+    def sample(self, xyz: np.ndarray) -> np.ndarray:
+        row, col = worldsketch.grid_rowcol(xyz, self.label.shape[0], self.label.shape[1])
+        return self.label[row, col]
+
+
+def parse_plate_image(image_bytes: bytes, plates: list[PaintedPlate]) -> PaintedPlates:
+    """A plate label map: a PNG of exactly `PAINT_GRID_W` x `PAINT_GRID_H` whose red channel
+    is each pixel's plate index into `plates`. Raises `ValueError` for anything else, or for
+    more than `MAX_PAINTED_PLATES` plates."""
+    if not 2 <= len(plates) <= MAX_PAINTED_PLATES:
+        raise ValueError(f"a plate map needs 2 to {MAX_PAINTED_PLATES} plates")
+    try:
+        img = Image.open(io.BytesIO(image_bytes), formats=("PNG",))
+        img.load()
+    except Exception as exc:
+        raise ValueError("could not decode the plate map") from exc
+    if img.size != (PAINT_GRID_W, PAINT_GRID_H):
+        raise ValueError(f"the plate map must be {PAINT_GRID_W}x{PAINT_GRID_H}")
+    label = np.asarray(img.convert("RGB"))[..., 0].astype(np.int64)
+    if int(label.max()) >= len(plates):
+        raise ValueError("the plate map names a plate it has no settings for")
+    for plate in plates:
+        if plate.crust not in PLATE_CRUST_TYPES:
+            raise ValueError(f"unknown plate crust type {plate.crust!r}")
+        m = plate.motion
+        if m is not None and not (abs(m.lat_deg) <= 90.0 and np.hypot(m.east_cm_per_yr, m.north_cm_per_yr) <= MAX_PLATE_SPEED_CM_PER_YR):
+            raise ValueError(f"a plate motion needs a latitude within 90 degrees and at most {MAX_PLATE_SPEED_CM_PER_YR:g} cm/yr")
+    return PaintedPlates(label=label, plates=list(plates))
+
+
+def suggest_plate_boundaries(masks: worldsketch.SketchMasks, seed: int, num_plates: int | None = None, node_density: float = 1.0) -> bytes:
+    """The plate boundaries a painted world without drawn plates would get
+    (`lithosphere_plate.painted_layout`), as a PNG on the paint grid: opaque white lines
+    `_SUGGESTED_BOUNDARY_PX` wide on transparent, for the painter to start from. The lines
+    close every plate off from its neighbours under 4-connectivity, so a flood fill between
+    them gives the plates back."""
+    from . import lithosphere_plate
+
+    layout = lithosphere_plate.painted_layout(seed, masks, num_plates, node_density).layout
+    rows, cols = np.mgrid[0 : PAINT_GRID_H // 2, 0 : PAINT_GRID_W // 2]
+    lat_rad = np.radians(90.0 - (rows + 0.5) * 360.0 / PAINT_GRID_H)
+    lon_rad = np.radians((cols + 0.5) * 720.0 / PAINT_GRID_W - 180.0)
+    half = layout.plate[layout.nearest(geometry.latlon_to_xyz(lat_rad, lon_rad).reshape(-1, 3))].reshape(rows.shape)
+    label = np.repeat(np.repeat(half, 2, axis=0), 2, axis=1)
+    edge = label != np.roll(label, -1, axis=1)
+    edge[:-1] |= label[:-1] != label[1:]
+    line = ndimage.binary_dilation(np.pad(edge, ((0, 0), (PAINT_GRID_W, PAINT_GRID_W)), mode="wrap"), iterations=_SUGGESTED_BOUNDARY_PX // 2)
+    line = line[:, PAINT_GRID_W : 2 * PAINT_GRID_W]
+    rgba = np.zeros((PAINT_GRID_H, PAINT_GRID_W, 4), dtype=np.uint8)
+    rgba[line] = (255, 255, 255, 255)
+    out = io.BytesIO()
+    Image.fromarray(rgba, mode="RGBA").save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def _fill_unassigned(lat: Lattice, label: np.ndarray) -> np.ndarray:
+    """`label` with every -1 point given the label of an assigned neighbour, growing inwards
+    from the assigned points until none is left (or nothing is assigned)."""
+    graph = lat.graph().tocoo()
+    label = label.copy()
+    while np.any(label < 0):
+        edge = (label[graph.row] < 0) & (label[graph.col] >= 0)
+        if not np.any(edge):
+            break
+        label[graph.row[edge]] = label[graph.col[edge]]
+    return label
+
+
+def drawn_partition(lat: Lattice, plates: PaintedPlates, node_density: float = 1.0) -> tuple[PlatePartition, list[PaintedPlate]] | None:
+    """The drawn plates on the layout lattice, as a partition and the settings of each of its
+    plates. Each lattice point takes its pixel's plate; a plate keeps its largest connected
+    piece if that has at least `MICROPLATE_MIN_CELLS` (times `node_density`) points, and every
+    other point joins a neighbouring kept plate. A plate's site is its point nearest its
+    centroid. `None` when fewer than two plates are kept."""
+    label = plates.sample(lat.xyz).astype(np.int64)
+    graph = lat.graph().tocoo()
+    same = label[graph.row] == label[graph.col]
+    same_plate = graph.tocsr().copy()
+    same_plate.data = same.astype(float)
+    same_plate.eliminate_zeros()
+    _, piece = connected_components(same_plate, directed=False)
+    sizes = np.bincount(piece)
+    min_cells = int(np.ceil(MICROPLATE_MIN_CELLS * node_density))
+    kept = np.full(lat.size, -1, dtype=np.int64)
+    kept_plates: list[PaintedPlate] = []
+    for user_index in np.unique(label):
+        own = np.unique(piece[label == user_index])
+        largest = own[np.argmax(sizes[own])]
+        if sizes[largest] >= min_cells:
+            kept[piece == largest] = len(kept_plates)
+            kept_plates.append(plates.plates[user_index])
+    if len(kept_plates) < 2:
+        return None
+    kept = _fill_unassigned(lat, kept)
+    sites = np.empty((len(kept_plates), 3))
+    for i in range(len(kept_plates)):
+        members = np.flatnonzero(kept == i)
+        centroid = (lat.xyz[members] * lat.area_km2[members, None]).sum(axis=0)
+        sites[i] = lat.xyz[members[np.argmax(lat.xyz[members] @ centroid)]]
+    partition = PlatePartition(plate=kept, initial_plate=kept.copy(), sites=sites, refine_costs=[], attempts=0)
+    return partition, kept_plates
+
+
+def continental_plates(partition: PlatePartition, land: np.ndarray, settings: list[PaintedPlate]) -> np.ndarray:
+    """Whether each plate of `partition` is continental (see `PaintedPlate.crust`)."""
+    has_land = np.bincount(partition.plate[land], minlength=len(settings)) > 0
+    return np.array([s.crust == "continental" or (s.crust == "auto" and has_land[i]) for i, s in enumerate(settings)], dtype=bool)
+
+
+def fit_plate_motions(
+    plates: list, motions: dict[int, np.ndarray], base: list[mantle.ConvectionCenter]
+) -> list[mantle.ConvectionCenter]:
+    """Mantle convection centers that move the plates in `motions` (plate id -> requested
+    world-frame angular velocity, rad/yr) as requested: `base` plus centers at
+    `_FIT_CENTER_COUNT` fixed, evenly spread positions whose strengths are fitted
+    (`mantle.fit_center_strengths`, as premade Earth's are) to the difference between the
+    requested velocity and `base`'s flow at `_FIT_SAMPLES_PER_PLATE` points on each requested
+    plate. The plates follow the mantle by basal drag against ridge push, slab pull and
+    contact forces, so they start near the requested motion and then evolve; the other
+    plates keep `base`'s flow except near the fitted centers."""
+    points, residuals = [], []
+    for plate in plates:
+        omega = motions.get(plate.plate_id)
+        if omega is None or plate.node_count() == 0:
+            continue
+        xyz = plate.all_points_and_elevation()[0]
+        xyz = xyz[np.unique(np.linspace(0, len(xyz) - 1, _FIT_SAMPLES_PER_PLATE).astype(int))]
+        points.append(xyz)
+        residuals.append(np.cross(omega, xyz) - mantle.flow_at(xyz, base))
+    if not points:
+        return base
+    return base + mantle.fit_center_strengths(np.concatenate(points), np.concatenate(residuals), geometry.fibonacci_sphere(_FIT_CENTER_COUNT))
 
 
 def coastline_mismatch(world: "World", masks: worldsketch.SketchMasks) -> int:
