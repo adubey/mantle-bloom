@@ -1,4 +1,4 @@
-import { asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
+import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
 import { requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
 import type { MapOverlayLayer } from "./mapOverlays";
@@ -104,7 +104,12 @@ export type MapView =
   | "hc"
   | "hm"
   | "craton"
-  | "plumes";
+  | "plumes"
+  | "globe3d";
+
+// The 3D Globe's fields (#1157). The browser draws "globe3d" itself from
+// /worlds/{world_id}/globe's mesh, so it is never a /render view.
+export type GlobeField = "elevation" | "biome";
 
 // Transparent RGBA layers /worlds/{world_id}/render also serves -- not maps of their own: the
 // client-drawn "Plates & Faults" view composites render_image.LAYER_VIEWS under its vectors,
@@ -920,7 +925,7 @@ export function setRunState(worldId: WorldId, running: boolean, stepYears?: numb
 export function renderWorld(
   worldId: WorldId,
   projection: Projection,
-  view: MapView | OverlayLayer,
+  view: Exclude<MapView, "globe3d"> | OverlayLayer,
   width: number,
   height: number,
   rotation?: number[],
@@ -936,6 +941,13 @@ export function renderWorld(
   if (!smoothSeaIce) params.set("smooth_sea_ice", "false");
   if (!softSeaIceEdge) params.set("soft_sea_ice_edge", "false");
   return fetch(`${worldBase(API_BASE, worldId)}/render?${params}`).then(asJson<RenderResponse>);
+}
+
+// The 3D Globe's node mesh and one field's per-vertex values, as the binary body
+// globeMesh.ts's decodeGlobeMesh reads (see docs/api-reference.md, GET /worlds/{world_id}/globe).
+export function fetchGlobeMesh(worldId: WorldId, field: GlobeField, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const params = new URLSearchParams({ field });
+  return fetch(`${worldBase(API_BASE, worldId)}/globe?${params}`, { signal }).then(asArrayBuffer);
 }
 
 // Fetch one rendered frame from the shallow mantle cross-section route. The output size is
@@ -1353,7 +1365,7 @@ async function consumeAnimationStream(
 export async function animateWorld(
   worldId: WorldId,
   projection: Projection,
-  view: MapView,
+  view: Exclude<MapView, "globe3d">,
   width: number,
   height: number,
   rotation: number[] | undefined,

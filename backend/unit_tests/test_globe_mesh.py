@@ -11,7 +11,7 @@ from app.world import generate_world
 
 # Shared with frontend/tests/globeMesh.test.ts, so the Python encoder and the TypeScript
 # decoder can't drift apart. To regenerate after a deliberate format or palette change:
-#   cd backend && .venv/bin/python -c "from unit_tests.test_globe_mesh import write_golden_fixture; write_golden_fixture()"
+#   cd backend && .venv/bin/python -m unit_tests.test_globe_mesh
 GOLDEN_FIXTURE = Path(__file__).resolve().parents[2] / "frontend" / "tests" / "fixtures" / "globe_mesh_v1.bin"
 
 _DTYPES = {"float32": np.dtype("<f4"), "uint32": np.dtype("<u4"), "uint8": np.dtype("u1")}
@@ -244,3 +244,7 @@ def test_encoder_rejects_misshapen_attributes():
         globe_mesh.encode(_fake_world(), "biome", mesh, {"biome_id": np.zeros(5), "runner_up_id": np.zeros(6), "winner_share": np.zeros(6)})
     with pytest.raises(ValueError):
         globe_mesh.encode(_fake_world(), "temperature", mesh, {})
+
+
+if __name__ == "__main__":
+    write_golden_fixture()

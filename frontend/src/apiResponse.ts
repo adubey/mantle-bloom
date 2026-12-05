@@ -1,17 +1,23 @@
-export async function asJson<T>(resp: Response): Promise<T> {
+async function ensureOk(resp: Response): Promise<void> {
   if (!resp.ok) {
     const detail = await resp.text();
     throw new Error(`${resp.status} ${resp.statusText}: ${detail}`);
   }
+}
+
+export async function asJson<T>(resp: Response): Promise<T> {
+  await ensureOk(resp);
   return resp.json() as Promise<T>;
 }
 
 export async function asBlob(resp: Response): Promise<Blob> {
-  if (!resp.ok) {
-    const detail = await resp.text();
-    throw new Error(`${resp.status} ${resp.statusText}: ${detail}`);
-  }
+  await ensureOk(resp);
   return resp.blob();
+}
+
+export async function asArrayBuffer(resp: Response): Promise<ArrayBuffer> {
+  await ensureOk(resp);
+  return resp.arrayBuffer();
 }
 
 export interface ColumnarStatsHistory {
