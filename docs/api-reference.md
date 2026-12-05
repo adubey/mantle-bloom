@@ -255,13 +255,23 @@ reads it again, same reasoning `node_density`'s own storage gives (see
 and `2.0`. Climate physics and rendering use `climate_density`.
 Replaces whatever world previously existed.
 
-`sketch` (the Generate World dialog's "Human-made" tab) is optional and omitted by the
-"Random" tab entirely -- `{"image_base64": "<a PNG>"}`, the drawn or loaded coastline (see
-[simulation-model/foundations.md#worldsketch](simulation-model/foundations.md#human-made-worlds-sketch-driven-generation-worldsketchpy) for the ink convention and
+`sketch` (the Generate World dialog's "Premade worlds" tab) is optional and omitted by the
+"Random" tab entirely -- `{"image_base64": "<a PNG>"}`, an outline sketch (see
+[simulation-model/foundations.md#outline-sketches](simulation-model/foundations.md#outline-sketches-worldsketchpy) for the ink convention and
 what it changes). When present, land/sea for continental crust comes from this image instead
 of noise (`land_fraction` above is then ignored), and plate sites/boundaries are fit to its
 landmasses and open ocean rather than scattered at random. `400` if the bytes aren't a
 decodable image.
+
+`paint` (the "Human-made" tab, #1161) is optional -- `{"image_base64": "<a PNG, JPEG or
+WebP>", "cratons": true}`, a painted map: blue water, any other color land, brown land
+mountains. When present every node is land exactly where the painting is, and plates are laid
+over the painted continents (see
+[simulation-model/foundations.md#painted-worlds](simulation-model/foundations.md#painted-worlds-painted_worldpy)).
+`cratons` (default true) seeds the continents' deep interiors as starting cratons.
+`land_fraction`, `continental_fraction`, `voronoi_points`, `cratons_first`'s layout,
+`synthetic_relief` and `keep_land_off_poles` don't apply. `400` if the bytes aren't a
+decodable image, or if `sketch` or `premade_world_id` is also given.
 
 Response: a summary --
 
@@ -304,6 +314,20 @@ logged) and how each one is worded.
 `{elapsed_years, message}` shape (newest 50; empty unless `MANTLE_BLOOM_REPLAY_LOG_DIR` is
 set, see [`GET /worlds/{world_id}/replay-logs`](#get-worldreplay-logs)). They aren't world state, so they
 stay out of `events` and out of saves.
+
+## `POST /worlds/paint/import`
+
+Converts an image from another program to a painted map for the "Human-made" tab's painter
+(#1161). Request: `{"image_base64": "<a PNG, JPEG or WebP>"}`. A region counts only if it is
+wider than thin strokes (it survives an opening 1/90 of the image height across). When a blue
+region (blue leading red and green) covers at least 1% of the image, blue is water and every
+other color land, brown land mountains. Otherwise, when a filled colored region covers at least
+1%, near-white is water and the rest land. Otherwise the image is read as an outline sketch, a
+dark coastline or silhouette on a light background, flood-filled from the corners as sea. Response:
+`{"image_base64": "<PNG>"}`, the map stretched onto the 1440 x 720 paint grid in the
+painter's colors. `400` if the bytes aren't a PNG, JPEG or WebP image. Gated like the other
+world routes. See
+[simulation-model/foundations.md#painted-worlds](simulation-model/foundations.md#painted-worlds-painted_worldpy).
 
 ## `POST /worlds/{world_id}/step`
 

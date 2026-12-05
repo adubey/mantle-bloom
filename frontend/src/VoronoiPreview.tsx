@@ -21,8 +21,8 @@ const VIEW_H = 168;
 // Debounce so dragging the slider doesn't recompute on every intermediate value.
 const RECOMPUTE_DEBOUNCE_MS = 120;
 // Luminance below this (0-255) counts as coastline/ink -- a flood-fill barrier and drawn dark
-// on top of the plate colours. White paper is 255; the sketch's coast/river/mountain inks are
-// all well below this (see SketchEditor.tsx's TOOL_COLORS).
+// on top of the plate colours. White paper is 255; the premade sketches' coast/river/mountain
+// inks are all well below this (backend worldsketch.py's COAST/RIVER/MOUNTAIN_COLOR).
 const INK_LUMA_THRESHOLD = 150;
 
 interface Props {

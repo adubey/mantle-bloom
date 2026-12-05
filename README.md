@@ -26,7 +26,7 @@ Support the project: [Buy Me a Coffee](https://buymeacoffee.com/mantlebloom).
   resources, soil quality, and more) with temperature, humidity,
   precipitation, wind, ocean-current and plate-boundary overlays, a rotatable globe, Plate / River / Lake
   inspectors, a Plates & Faults view and a mantle cross-section. Worlds can
-  be generated from a seed, drawn by hand in the sketch editor, or picked
+  be generated from a seed, painted by hand, or picked
   from premade worlds, then saved and reloaded as `.bloom` files.
 
 ## Where to look

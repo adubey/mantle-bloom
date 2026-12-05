@@ -21,7 +21,7 @@ current model.
 
 | Topic | Start here for | Main implementation areas |
 |---|---|---|
-| [Foundations and generation](simulation-model/foundations.md) | Sphere geometry, plate-local coordinates, initial and sketch-driven worlds, mantle flow | `geometry.py`, `plates.py` generation, `continent_layout.py`, `plate_partition.py`, `layout_lattice.py`, `synthetic_relief.py`, `worldsketch.py`, `mantle.py` |
+| [Foundations and generation](simulation-model/foundations.md) | Sphere geometry, plate-local coordinates, initial and sketch-driven worlds, mantle flow | `geometry.py`, `plates.py` generation, `continent_layout.py`, `plate_partition.py`, `layout_lattice.py`, `synthetic_relief.py`, `painted_world.py`, `worldsketch.py`, `mantle.py` |
 | [Tectonics and lithosphere](simulation-model/tectonics.md) | Plate motion, boundary deformation, crust and mantle columns, faults, volcanism, mantle plumes | `plates.py`, `quad_tectonics.py`, `lithosphere_plate.py`, `rheology.py`, `orogeny.py`, `merge_split.py`, `gaps.py`, `cratons.py`, `faults.py`, `volcanism.py`, `plumes.py`, `terranes.py` |
 | [Climate and atmospheric flow](simulation-model/climate.md) | Climate fields, biomes, atmospheric solver and grid transfers | `hydroclimate/climate.py`, `climate_wind.py`, `climate_moisture.py`, `biomes.py` |
 | [Surface processes and resources](simulation-model/surface-processes.md) | Erosion, isostasy, bathymetry, sea level, tuning and geology | `hydroclimate/erosion.py`, `bathymetry.py`, `eustasy.py`, `geology.py`, `lithosphere.py` |
@@ -36,7 +36,8 @@ Use these Markdown links to jump directly to detailed sections on the topic page
 - [Plate-local frames](simulation-model/foundations.md#plate-local-frames)
 - [Initial plate generation (plates.py)](simulation-model/foundations.md#initial-plate-generation-platespy)
 - [Cratons-first layout (continent_layout.py, plate_partition.py)](simulation-model/foundations.md#cratons-first-layout-continent_layoutpy-plate_partitionpy)
-- [Human-made worlds (sketch-driven generation) (worldsketch.py)](simulation-model/foundations.md#human-made-worlds-sketch-driven-generation-worldsketchpy)
+- [Painted worlds (painted_world.py)](simulation-model/foundations.md#painted-worlds-painted_worldpy)
+- [Outline sketches (worldsketch.py)](simulation-model/foundations.md#outline-sketches-worldsketchpy)
 - [Mantle flow (mantle.py)](simulation-model/foundations.md#mantle-flow-mantlepy)
 - [Plate motion and deformation (torque.py's coupled solve and Plate.deform)](simulation-model/tectonics.md#boundary-evolution)
 - [Quad-surface deformation (quad_tectonics.py)](simulation-model/tectonics.md#quad-deformation)

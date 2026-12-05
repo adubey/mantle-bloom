@@ -3115,6 +3115,98 @@ def test_generate_weights_follow_the_request(client, monkeypatch):
     assert "Seeding rivers and glaciers" not in captured["weights"]
 
 
+def _painted_png_base64() -> str:
+    import base64
+    import io
+    from PIL import Image
+
+    rgb = np.zeros((90, 180, 3), dtype=np.uint8)
+    rgb[:] = (43, 93, 158)
+    rgb[30:60, 40:100] = (79, 154, 62)
+    buf = io.BytesIO()
+    Image.fromarray(rgb).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def test_generate_forwards_a_painted_map_and_its_cratons_choice(client, monkeypatch):
+    captured = {}
+
+    def fake_progress(seed, **kwargs):
+        captured.update(kwargs)
+        return iter([("done", object())])
+
+    monkeypatch.setattr(main, "generate_world_progress", fake_progress)
+    monkeypatch.setattr(main, "_set_world", lambda session, world: None)
+    monkeypatch.setattr(main, "_summary", lambda session, world: {"seed": 7})
+
+    resp = _post_generate(client, json={"seed": 7, "paint": {"image_base64": _painted_png_base64(), "cratons": False}})
+    assert resp.status_code == 200
+    painted = captured["painted"]
+    assert painted.land.shape == (main.painted_world.PAINT_GRID_H, main.painted_world.PAINT_GRID_W)
+    assert 0.05 < painted.land.mean() < 0.2
+    assert captured["painted_cratons"] is False
+    assert captured["sketch"] is None
+
+
+def test_generate_rejects_a_painted_map_with_a_sketch_or_premade_world(client):
+    image = _painted_png_base64()
+    resp = _post_generate(client, json={"seed": 7, "paint": {"image_base64": image}, "sketch": {"image_base64": image}})
+    assert resp.status_code == 400
+    assert "paint" in resp.json()["detail"]
+    resp = _post_generate(client, json={"seed": 7, "paint": {"image_base64": image}, "premade_world_id": "got"})
+    assert resp.status_code == 400
+    assert "paint" in resp.json()["detail"]
+
+
+def test_generate_rejects_an_invalid_painted_map(client):
+    resp = _post_generate(client, json={"seed": 7, "paint": {"image_base64": "bm90IGFuIGltYWdl"}})
+    assert resp.status_code == 400
+    assert "invalid painted map" in resp.json()["detail"]
+
+
+def test_generate_weights_for_a_painted_map_skip_the_continent_layout(client, monkeypatch):
+    from app import trace
+
+    captured = {}
+
+    def fake_run_traced(progress, weights):
+        captured["weights"] = weights
+        yield from progress
+
+    monkeypatch.setattr(trace, "run_traced", fake_run_traced)
+    monkeypatch.setattr(main, "generate_world_progress", lambda seed, **kwargs: iter([("done", object())]))
+    monkeypatch.setattr(main, "_set_world", lambda session, world: None)
+    monkeypatch.setattr(main, "_summary", lambda session, world: {"seed": 7})
+
+    _post_generate(client, json={"seed": 7, "paint": {"image_base64": _painted_png_base64()}})
+    assert "Dividing the sphere into plates" in captured["weights"]
+    assert "Laying out continents and mountain belts" not in captured["weights"]
+    assert "Building pseudo-history" not in captured["weights"]
+
+
+def test_paint_import_converts_an_outline_drawing_to_a_painted_map(client):
+    import base64
+    import io
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (360, 180), "white")
+    ImageDraw.Draw(img).ellipse((120, 50, 240, 130), outline="black", width=3)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    resp = client.post("/worlds/paint/import", json={"image_base64": base64.b64encode(buf.getvalue()).decode("ascii")})
+    assert resp.status_code == 200
+    masks = main.painted_world.parse_painted_image(base64.b64decode(resp.json()["image_base64"]))
+    h, w = masks.land.shape
+    assert masks.land[h // 2, w // 2]
+    assert not masks.land[0, 0]
+
+
+def test_paint_import_rejects_bytes_that_are_not_an_image(client):
+    resp = client.post("/worlds/paint/import", json={"image_base64": "bm90IGFuIGltYWdl"})
+    assert resp.status_code == 400
+    assert "invalid image" in resp.json()["detail"]
+
+
 def test_generate_rejects_disallowed_sketch_format(client):
     import base64
     import io

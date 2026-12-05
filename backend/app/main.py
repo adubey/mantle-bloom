@@ -41,6 +41,7 @@ from . import (
     mantle,
     map_overlays,
     npz_save,
+    painted_world,
     persistence,
     plates,
     projections,
@@ -205,6 +206,19 @@ class SketchRequest(BaseModel):
     image_base64: str
 
 
+class PaintRequest(BaseModel):
+    # A painted map (see painted_world.py): blue water, any other color land, brown land
+    # mountains, base64-encoded -- the "Human-made" tab's painter output (#1161).
+    image_base64: str
+    # Seed the continents' deep interiors as starting cratons (cratons.seed_initial_cratons).
+    cratons: bool = True
+
+
+class PaintImportRequest(BaseModel):
+    # An image from another program, base64-encoded (PNG, JPEG or WebP).
+    image_base64: str
+
+
 class GenerateRequest(BaseModel):
     seed: int = 0
     # Reorient random worlds to keep initial land outside 10-degree polar caps; ignored
@@ -252,8 +266,7 @@ class GenerateRequest(BaseModel):
     climate_density: float = 1.0
     # Accepted for legacy generation clients (#1109).
     fluid_density: float = 1.0
-    # The "Human-made" Generate World tab's drawn-or-loaded coastline (see worldsketch.py) --
-    # when present, land/sea (and, where painted, mountains/rivers) come from this image
+    # An outline sketch, the "Premade worlds" tab's coastline (see worldsketch.py) -- when present, land/sea (and, where painted, mountains/rivers) come from this image
     # instead of the usual noise-driven generation, and plate sites/boundaries are fit to its
     # landmasses rather than scattered uniformly at random (see
     # lithosphere_plate.generate_plates's own `sketch` param). `land_fraction` above is
@@ -266,6 +279,12 @@ class GenerateRequest(BaseModel):
     # additionally come from real plate geometry/motion (see world.generate_world's own
     # `premade_world_id` param). `None` (every other tab) is unaffected.
     premade_world_id: str | None = None
+    # The "Human-made" tab's painted map (#1161, painted_world.py): every node is land
+    # exactly where the painting is, and plates are laid over the painted continents.
+    # Exclusive with `sketch` and `premade_world_id`; `land_fraction`,
+    # `continental_fraction`, `voronoi_points`, `synthetic_relief` and `keep_land_off_poles`
+    # don't apply.
+    paint: PaintRequest | None = None
     # The Generate World dialog's name field and Public checkbox: applied to the
     # record being generated into (a fresh world keeps its automatic name when
     # this is omitted). Same bounds as PATCH /worlds/{world_id}'s renames.
@@ -1140,6 +1159,20 @@ def create_world(req: CreateWorldRequest) -> dict:
     return _record_json(session)
 
 
+@app.post("/worlds/paint/import")
+def import_paint_image(req: PaintImportRequest) -> dict:
+    """An image from another program converted to a painted map the "Human-made" tab's
+    painter can open (#1161): blue is water and everything else land, or, for an image with
+    almost no blue, a dark coastline or silhouette on a light background flood-filled from
+    the corners (see painted_world.import_image). Returns `{"image_base64": PNG}`; 400 for
+    bytes that aren't a PNG, JPEG or WebP image."""
+    try:
+        masks = painted_world.import_image(base64.b64decode(req.image_base64))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"invalid image: {exc}") from exc
+    return {"image_base64": base64.b64encode(painted_world.render_png(masks)).decode("ascii")}
+
+
 @app.get("/worlds/suggest-name")
 def suggest_world_name() -> dict:
     """An unused exoplanet-style name for the Generate World dialog to offer up
@@ -1302,14 +1335,33 @@ def _phase_line(message) -> str:
     return json.dumps({"type": "progress", "fraction": fraction, "phase": phase, "group": group}) + "\n"
 
 
-def _generate_weights(req, sketch_masks) -> dict[str, float]:
+def _generate_weights(req, sketch_masks, painted_masks=None) -> dict[str, float]:
     """The overlay-bar weights for the phases this generate request will actually run (#801):
     the layout and pseudo-history phases only for a random cratons-first world, river seeding
     whenever `cratons_first` is set."""
     cratons_first = continent_layout.CRATONS_FIRST_DEFAULT if req.cratons_first is None else req.cratons_first
     synthetic = synthetic_relief.SYNTHETIC_RELIEF_DEFAULT if req.synthetic_relief is None else req.synthetic_relief
-    layout = lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch_masks, req.premade_world_id)
-    return trace.generate_weights(bool(synthetic), cratons_layout=layout, seeds_rivers=bool(cratons_first))
+    layout = lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch_masks, req.premade_world_id, painted_masks)
+    return trace.generate_weights(
+        bool(synthetic), cratons_layout=layout, seeds_rivers=bool(cratons_first), painted=painted_masks is not None
+    )
+
+
+def _parse_generate_images(req: GenerateRequest):
+    """`(sketch_masks, painted_masks)` decoded from the request, either None; a 400 for an
+    image that doesn't decode."""
+    sketch_masks = painted_masks = None
+    if req.sketch is not None:
+        try:
+            sketch_masks = worldsketch.parse_sketch_image(base64.b64decode(req.sketch.image_base64))
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"invalid sketch image: {exc}") from exc
+    if req.paint is not None:
+        try:
+            painted_masks = painted_world.parse_painted_image(base64.b64decode(req.paint.image_base64))
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"invalid painted map: {exc}") from exc
+    return sketch_masks, painted_masks
 
 
 def _generate_message_line(message):
@@ -1383,14 +1435,11 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
         raise HTTPException(status_code=400, detail="voronoi_points must be between 1 and 2000")
     if req.premade_world_id is not None and req.premade_world_id not in ("earth", "pangaea", "got"):
         raise HTTPException(status_code=400, detail=f"unknown premade_world_id {req.premade_world_id!r}")
+    if req.paint is not None and (req.sketch is not None or req.premade_world_id is not None):
+        raise HTTPException(status_code=400, detail="paint can't be combined with sketch or premade_world_id")
     if req.premade_world_id is not None and req.sketch is None:
         raise HTTPException(status_code=400, detail="premade_world_id requires sketch")
-    sketch_masks = None
-    if req.sketch is not None:
-        try:
-            sketch_masks = worldsketch.parse_sketch_image(base64.b64decode(req.sketch.image_base64))
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"invalid sketch image: {exc}") from exc
+    sketch_masks, painted_masks = _parse_generate_images(req)
 
     # Mark synchronously (like animate's own, see its comment) -- an overlapping
     # generate/step/animation on this world still 503s before the stream starts.
@@ -1434,10 +1483,12 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 fluid_density=req.fluid_density,
                 sketch=sketch_masks,
                 premade_world_id=req.premade_world_id,
+                painted=painted_masks,
+                painted_cratons=req.paint.cratons if req.paint is not None else True,
             )
             # Labels come from the spans inside the work (trace.py), merged with the
             # generator's messages on a worker thread so they arrive as the work starts.
-            progress = trace.run_traced(progress, _generate_weights(req, sketch_masks))
+            progress = trace.run_traced(progress, _generate_weights(req, sketch_masks, painted_masks))
             world = None
             try:
                 for message in progress:

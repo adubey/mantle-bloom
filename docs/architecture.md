@@ -724,9 +724,15 @@ faults.py            every-step intraplate fault-line lifecycle (stress-weighted
 _faults_rust.py      optional native fault geometry, conservative crust transfer, boundary
                      classification and earthquake calculations (`backend/rust/src/faults.rs`);
                      keeps NumPy fallbacks and seeded random draws in Python (#1046)
-worldsketch.py       parses a drawn/loaded coastline image (Generate World's "Human-made" tab)
-                     into land/mountain/river masks + plate seed sites -- see
-                     simulation-model/foundations.md#worldsketch. Consumed by lithosphere_plate.py's
+painted_world.py     reads a painted map (Generate World's "Human-made" tab, #1161) into land/
+                     mountain masks, converts imported images (POST /worlds/paint/import), puts
+                     the painted continents on the layout lattice and pins the generated
+                     coastline to the painting -- see simulation-model/foundations.md#painted-worlds.
+                     Consumed by lithosphere_plate.py's painted_layout and world.py's
+                     generate_world_progress (their `painted` params)
+worldsketch.py       parses an outline sketch (Generate World's "Premade worlds" tab) into
+                     land/mountain/river masks + plate seed sites -- see
+                     simulation-model/foundations.md#outline-sketches. Consumed by lithosphere_plate.py's
                      generate_plates (its `sketch` param), not part of the per-step pipeline
 world.py             World/Plate orchestration: generate_world, step_world
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates
