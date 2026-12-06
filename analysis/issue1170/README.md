@@ -6,7 +6,7 @@ Exploration toward an RFC, prompted by #1134 and the owner's comment on it. No m
 - [1. What the model does today](#1-what-the-model-does-today)
 - [2. P1: trench persistence (preregistered)](#2-p1-trench-persistence)
 - [3. P2: contact-front construction prototype](#3-p2-contact-front-construction-prototype-1134-stage-1)
-- [4. Literature: slabs, their geometry, their destruction and the flow they drive](#3-literature)
+- [4. Literature: slabs, their geometry, their destruction and the flow they drive](#4-literature)
 
 ## 1. What the model does today
 
