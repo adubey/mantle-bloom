@@ -132,6 +132,17 @@ def _flood_fill_land(coast: np.ndarray) -> np.ndarray:
     return ~ocean
 
 
+def grid_rowcol(xyz: np.ndarray, h: int, w: int) -> tuple[np.ndarray, np.ndarray]:
+    """The (row, col) of the cell holding each of `xyz` on an `h` x `w` equirectangular grid,
+    row 0 at the north pole and column 0 at the antimeridian."""
+    lat_rad, lon_rad = geometry.xyz_to_latlon(xyz)
+    lat_deg = np.degrees(lat_rad)
+    lon_deg = np.degrees(lon_rad)
+    row = np.clip(np.round((90.0 - lat_deg) * h / 180.0 - 0.5), 0, h - 1).astype(int)
+    col = np.mod(np.round((lon_deg + 180.0) * w / 360.0 - 0.5), w).astype(int)
+    return row, col
+
+
 @dataclass
 class SketchMasks:
     """The parsed result of `parse_sketch_image`: land/mountain/river as boolean grids on the
@@ -153,13 +164,7 @@ class SketchMasks:
         return self.land.shape[1]
 
     def _rowcol(self, xyz: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        lat_rad, lon_rad = geometry.xyz_to_latlon(xyz)
-        lat_deg = np.degrees(lat_rad)
-        lon_deg = np.degrees(lon_rad)
-        h, w = self.height, self.width
-        row = np.clip(np.round((90.0 - lat_deg) * h / 180.0 - 0.5), 0, h - 1).astype(int)
-        col = np.mod(np.round((lon_deg + 180.0) * w / 360.0 - 0.5), w).astype(int)
-        return row, col
+        return grid_rowcol(xyz, self.height, self.width)
 
     def sample_land(self, xyz: np.ndarray) -> np.ndarray:
         row, col = self._rowcol(xyz)

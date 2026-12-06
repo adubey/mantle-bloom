@@ -15,6 +15,15 @@ import numpy as np
 _EPS = 1e-12
 
 
+def fibonacci_sphere(n: int) -> np.ndarray:
+    """`n` roughly evenly spread unit vectors (n, 3): the golden-spiral lattice."""
+    k = np.arange(n) + 0.5
+    z = 1.0 - 2.0 * k / n
+    r = np.sqrt(1.0 - z * z)
+    lon = np.pi * (1.0 + 5**0.5) * k
+    return np.column_stack([r * np.cos(lon), r * np.sin(lon), z])
+
+
 def latlon_to_xyz(lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
     """Convert geographic lat/lon (radians) to unit vectors. Returns shape (..., 3)."""
     lat = np.asarray(lat, dtype=float)

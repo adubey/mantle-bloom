@@ -702,6 +702,9 @@ export interface GenerateWorldOptions {
   paintImageBase64?: string | null;
   // With a painted map: seed the continents' deep interiors as starting cratons.
   paintCratons?: boolean;
+  // With a painted map: its drawn plates (a label-map PNG, bare base64, and each plate's
+  // settings in the backend's PaintPlate shape); null lets generation lay them out.
+  paintPlates?: { labelsBase64: string; settings: PaintPlateSettings[] } | null;
   onProgress?: (progress: RunProgress) => void;
 }
 
@@ -710,7 +713,7 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles = false, continentalFraction, landFraction, axialTiltDeg, nodeDensity,
     initialSoilMaturity, climateDensity, numPlates, voronoiPoints,
     sketchImageBase64 = null, premadeWorldId = null, name = null, isPublic = null,
-    simulateGlacierMarch = null, paintImageBase64 = null, paintCratons = true, onProgress,
+    simulateGlacierMarch = null, paintImageBase64 = null, paintCratons = true, paintPlates = null, onProgress,
   } = options;
   return fetch(`${worldBase(API_BASE, worldId)}/generate`, {
     method: "POST",
@@ -729,13 +732,37 @@ export function generateWorld(worldId: WorldId, options: GenerateWorldOptions): 
       initial_soil_maturity: initialSoilMaturity,
       climate_density: climateDensity,
       sketch: sketchImageBase64 ? { image_base64: sketchImageBase64 } : null,
-      paint: paintImageBase64 ? { image_base64: paintImageBase64, cratons: paintCratons } : null,
+      paint: paintImageBase64
+        ? {
+            image_base64: paintImageBase64,
+            cratons: paintCratons,
+            plates: paintPlates ? { image_base64: paintPlates.labelsBase64, plates: paintPlates.settings } : null,
+          }
+        : null,
       premade_world_id: premadeWorldId,
       name,
       is_public: isPublic,
       simulate_glacier_march: simulateGlacierMarch,
     }),
   }).then((resp) => readProgressStream(resp, onProgress));
+}
+
+// A drawn plate's settings as backend main.py's PaintPlate reads them (#1161).
+export interface PaintPlateSettings {
+  crust: "auto" | "continental" | "oceanic";
+  motion: { lat_deg: number; lon_deg: number; east_cm_per_yr: number; north_cm_per_yr: number } | null;
+}
+
+// The plate boundaries generation would lay over a painted map (backend POST
+// /worlds/paint/plates, painted_world.suggest_plate_boundaries), as white lines on
+// transparent for the painter's Plates step. Takes and returns bare base64.
+export async function suggestPaintPlates(imageBase64: string, seed: number, numPlates: number | null, nodeDensity: number): Promise<string> {
+  const resp = await fetch(`${API_BASE}/worlds/paint/plates`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image_base64: imageBase64, seed, num_plates: numPlates, node_density: nodeDensity }),
+  });
+  return (await asJson<{ image_base64: string }>(resp)).image_base64;
 }
 
 // An image from another program converted to a painted map (backend POST

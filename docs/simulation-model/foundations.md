@@ -532,8 +532,38 @@ it elsewhere.
   the continental edge). The tab's "Add cratons" box off books a zero starting craton volume,
   so `cratons.ensure_initialized` seeds none.
 
-Mantle convection centres are drawn at random, as for random worlds. After generation the
-world follows the usual simulation rules, so coastlines move from the first step on.
+The painter's later steps (a wizard: Land, Plates, Motion, Crust) draw the plates, all
+optional:
+
+- **Drawn plates.** The Plates step draws boundary lines on their own layer (pen, eraser, or
+  "Suggest plates", which fills the layer with the boundaries generation would lay out,
+  `POST /worlds/paint/plates`). The frontend (`plateLabels.ts`) floods the regions between
+  the lines, wrapping across the antimeridian; a region under 0.1% of the surface joins its
+  neighbours, and with fewer than two plates nothing is drawn. The request carries a label
+  map, a 1440 x 720 PNG whose red channel is each pixel's plate (`parse_plate_image`), and
+  each plate's settings. `painted_world.drawn_partition` uses it as the plate partition in
+  place of the random one: a lattice point takes its pixel's plate, a plate keeps its
+  largest connected piece if that has `MICROPLATE_MIN_CELLS` (times the node density)
+  points, and the rest joins neighbouring plates. No microplates are added.
+- **Crust type.** Each drawn plate is "auto", "continental" or "oceanic". A continental
+  plate keeps the 150 km shelf near land; on an oceanic plate all painted water is oceanic
+  crust, right up to the coast. Auto is continental for a plate with painted land.
+  Painted land is continental crust either way.
+- **Motion.** The Motion step drags an arrow on a plate: its velocity at the arrow's tail
+  (`PlateMotion`, up to the solver's 15 cm/yr cap), read as the rotation about the pole 90
+  degrees from that point. `fit_plate_motions` adds 48 mantle centres, evenly spread, to the
+  random ones. Their strengths are fitted (`mantle.fit_center_strengths`, the least-squares
+  fit premade Earth uses) to the gap between the requested velocity and the random flow at
+  48 points on each plate with an arrow. Plates follow the mantle by basal drag against the
+  boundary forces, so they start near the request and then evolve. A centre's flow is
+  radial about it (curl-free), so the fit cannot follow a large plate's rigid rotation
+  everywhere. In `stress_tests/test_painted_world.py`, under the UI's default controls, each
+  plate's first solved motion was within a factor of two of a 5 cm/yr request and pointed
+  within 45 degrees of it. Slow requests (around 1 cm/yr) are dominated by boundary forces.
+
+Without drawn plates or arrows, mantle convection centres are drawn at random, as for random
+worlds. After generation the world follows the usual simulation rules, so coastlines move
+from the first step on.
 
 ## Outline sketches (`worldsketch.py`)
 

@@ -56,6 +56,7 @@ from . import (
     elevation_lines,
     faults,
     gaps,
+    geometry,
     healpix_grid,
     lithosphere,
     magma_transport,
@@ -192,14 +193,6 @@ def sig(value, digits: int = 6):
 
 def dumps(document: dict) -> str:
     return json.dumps(sig(document), indent=2, sort_keys=True) + "\n"
-
-
-def fibonacci_sphere(n: int) -> np.ndarray:
-    k = np.arange(n) + 0.5
-    z = 1.0 - 2.0 * k / n
-    r = np.sqrt(1.0 - z * z)
-    lon = np.pi * (1.0 + 5**0.5) * k
-    return np.column_stack([r * np.cos(lon), r * np.sin(lon), z])
 
 
 def fraction(mask: np.ndarray) -> float | None:
@@ -1076,7 +1069,7 @@ def run_world(config: RunConfig, seed: int, out_dir: Path | None = None, log=pri
     save's own age, and the world's own densities apply (the config's are ignored). A
     line-backed save converts on load, like any other load."""
     checkpoint_steps = set(config.checkpoint_steps)
-    sample = fibonacci_sphere(config.samples)
+    sample = geometry.fibonacci_sphere(config.samples)
     instrumentation = Instrumentation()
     generation_kwargs = {"seed": seed, "node_density": config.node_density, "fluid_density": config.fluid_density}
     if config.climate_density is not None:

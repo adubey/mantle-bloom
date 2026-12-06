@@ -86,7 +86,7 @@ def _line_nodes(world: World) -> tuple[np.ndarray, np.ndarray]:
 
 def test_territory_keeps_every_shape_and_every_void(shape_world, converted_shapes):
     world, _ = converted_shapes
-    sample = surface_parity.fibonacci_sphere(60_000)
+    sample = geometry.fibonacci_sphere(60_000)
     nodes, owners = _line_nodes(shape_world)
     from scipy.spatial import cKDTree
 

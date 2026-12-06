@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./index.css";
 import {
-  animateWorld, attachAnimationStream, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, updateControls, worldLabel,
+  animateWorld, attachAnimationStream, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, suggestPaintPlates, updateControls, worldLabel,
   RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, tessellatedField,
 } from "./api";
 import type {
@@ -20,6 +20,7 @@ import MantleCrossSection from "./MantleCrossSection";
 const TessellatedMap = lazy(() => import("./TessellatedMap"));
 import GlobeSelector from "./GlobeSelector";
 import PaintTab from "./PaintTab";
+import type { PaintedPlanet } from "./plateLabels";
 import PlateInspector from "./PlateInspector";
 import type { InspectorViewProps } from "./InspectorCanvas";
 import RiverInspector from "./RiverInspector";
@@ -286,20 +287,28 @@ function loadViewCookie(): ViewCookie | null {
 // it always used.
 const initialView = loadViewCookie();
 
+// The Human-made painting's part of the generate request: its land as bare base64 and its
+// drawn plates (none without a painting).
+function paintRequest(planet: PaintedPlanet | null) {
+  if (!planet) return { paintImageBase64: null, paintPlates: null };
+  return { paintImageBase64: planet.land.split(",", 2)[1] ?? null, paintPlates: planet.plates };
+}
+
 // oxlint-disable-next-line eslint/complexity -- over the cap when it was turned on; split it rather than add more
 export default function App() {
   const [showGenerateDialog, setShowGenerateDialog] = useState(false);
   // "Random" (today's noise-driven generation, default) vs. "Human-made" (a painted or loaded
   // map, #1161) vs. "Premade worlds" (one of PREMADE_WORLDS' built-in coastline sketches) vs.
   // "Debugging Worlds" (see below) -- see PaintTab.tsx, backend app/painted_world.py and
-  // app/worldsketch.py. sketchImageDataUrl is the premade pick and paintImageDataUrl the
-  // Human-made painting, each a full data URL (so it can double as an <img> preview source);
-  // handleGenerate strips the `data:image/png;base64,` prefix before sending. None of
+  // app/worldsketch.py. sketchImageDataUrl is the premade pick, a full data URL (so it can
+  // double as an <img> preview source), and paintedPlanet the Human-made painting (its land
+  // and plate boundaries as data URLs, plus its plates); handleGenerate strips the
+  // `data:image/png;base64,` prefix before sending. None of
   // "random"/"human"/"premade" resets on a successful Generate, so re-opening the dialog to
   // tweak the seed/detail keeps the same painting/pick around rather than discarding it.
   const [generateMode, setGenerateMode] = useState<"random" | "human" | "premade" | "debug">("random");
   const [sketchImageDataUrl, setSketchImageDataUrl] = useState<string | null>(null);
-  const [paintImageDataUrl, setPaintImageDataUrl] = useState<string | null>(null);
+  const [paintedPlanet, setPaintedPlanet] = useState<PaintedPlanet | null>(null);
   const [paintCratons, setPaintCratons] = useState(true);
   // The selected Premade world's backendId (see premadeWorlds.ts) -- rides alongside
   // sketchImageDataUrl/seed to generateWorld's own premadeWorldId param so the backend can
@@ -1645,7 +1654,7 @@ export default function App() {
       // The "Premade worlds" sketch and the "Human-made" painting ride along as bare base64
       // payloads -- strip the data URL's `data:image/png;base64,` prefix.
       const sketchBase64 = generateMode === "premade" && sketchImageDataUrl ? sketchImageDataUrl.split(",", 2)[1] ?? null : null;
-      const paintBase64 = generateMode === "human" && paintImageDataUrl ? paintImageDataUrl.split(",", 2)[1] ?? null : null;
+      const paint = paintRequest(generateMode === "human" ? paintedPlanet : null);
       // The "Debugging Worlds" tab's generateDebugWorld has no progress stream to report --
       // its scripted scenarios are tiny and generate near-instantly (see debug_worlds.py) --
       // so genProgress just stays undefined (indeterminate) for that path.
@@ -1670,7 +1679,7 @@ export default function App() {
               numPlates: autoPlates ? null : numPlates,
               voronoiPoints,
               sketchImageBase64: sketchBase64,
-              paintImageBase64: paintBase64,
+              ...paint,
               paintCratons,
               premadeWorldId: generateMode === "premade" ? premadeWorldId : null,
               onProgress: (p) => {
@@ -1728,7 +1737,7 @@ export default function App() {
     }
   }, [
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, detail, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
-    generateMode, sketchImageDataUrl, paintImageDataUrl, paintCratons, premadeWorldId, debugScenario, projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds,
+    generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds,
   ]);
 
   // Restores the selected world's map after a browser refresh or a world
@@ -3062,8 +3071,9 @@ export default function App() {
 
             {generateMode === "human" && (
               <PaintTab
-                imageDataUrl={paintImageDataUrl}
-                onImageChange={setPaintImageDataUrl}
+                planet={paintedPlanet}
+                onPlanetChange={setPaintedPlanet}
+                suggestPlates={(landBase64) => suggestPaintPlates(landBase64, seed, autoPlates ? null : numPlates, detail)}
                 cratons={paintCratons}
                 onCratonsChange={setPaintCratons}
                 busy={busy}
@@ -3240,7 +3250,7 @@ export default function App() {
                   onClick={handleGenerate}
                   disabled={
                     busy ||
-                    (generateMode === "human" && !paintImageDataUrl) ||
+                    (generateMode === "human" && !paintedPlanet) ||
                     (generateMode === "premade" && !sketchImageDataUrl) ||
                     (generateMode === "debug" && !debugScenario)
                   }

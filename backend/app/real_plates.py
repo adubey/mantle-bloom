@@ -46,11 +46,6 @@ _DATA_DIR = Path(__file__).resolve().parent / "data"
 # Degrees/Ma -> radians/year, matching mantle.py's own angular-rate convention.
 _DEG_PER_MYR_TO_RAD_PER_YR = (np.pi / 180.0) / 1e6
 
-# Fixed falloff for every ridge/trench candidate center (radians) -- picked to comfortably
-# span the ~22 degree cluster cell (see build_ridge_trench.py) each candidate represents,
-# in the same spirit as mantle.generate_convection_centers' own 0.6-1.4 rad random range.
-_CANDIDATE_FALLOFF_RAD = 0.55
-
 # A candidate ridge/trench center's initial strength guess, before the least-squares fit
 # below refines it -- sign only matters here (positive = upwelling/ridge, negative =
 # downwelling/trench), the fit finds the actual magnitude.
@@ -593,30 +588,8 @@ def fit_mantle_centers(
 ) -> list[mantle.ConvectionCenter]:
     """Mantle convection centers "worked backwards" from known (real or, for Pangaea,
     directionally-approximated) plate motion: candidate center *positions* are fixed (real
-    ridge/trench locations, or Pangaea's directional stand-ins), and since
-    `mantle.flow_at` is linear in each center's `strength` for a fixed position/falloff, the
-    strength that best reproduces every plate's own target velocity samples (`omega x point`,
-    see `_target_samples`) at every sample point is an ordinary linear least-squares solve --
-    `np.linalg.lstsq`'s own minimum-norm behaviour keeps weakly-determined centers (too far
-    from any sample point to matter) near zero rather than blowing up."""
+    ridge/trench locations, or Pangaea's directional stand-ins), and their strengths are the
+    least-squares fit (`mantle.fit_center_strengths`) to every plate's own target velocity
+    samples (`omega x point`, see `_target_samples`)."""
     points, targets = _target_samples(real_plates, rng)
-    n = len(points)
-    m = len(candidates)
-    a = np.zeros((n * 3, m))
-    for j, c in enumerate(candidates):
-        centers = [mantle.ConvectionCenter(position=c.position, strength=1.0, falloff=_CANDIDATE_FALLOFF_RAD)]
-        a[:, j] = mantle.flow_at(points, centers).reshape(-1)
-    b = targets.reshape(-1)
-    strengths, *_ = np.linalg.lstsq(a, b, rcond=None)
-
-    # Sanity clamp: a handful of centers with almost no sample-point leverage can otherwise
-    # fit to an implausibly large strength (competing against another to cancel out at the
-    # few points that do see both) -- cap at a generous multiple of the reference rate,
-    # matching the spread `generate_convection_centers`' own random draw already allows.
-    cap = 4.0 * mantle.MANTLE_FLOW_REFERENCE_RATE
-    strengths = np.clip(strengths, -cap, cap)
-
-    return [
-        mantle.ConvectionCenter(position=c.position, strength=float(s), falloff=_CANDIDATE_FALLOFF_RAD)
-        for c, s in zip(candidates, strengths)
-    ]
+    return mantle.fit_center_strengths(points, targets, np.array([c.position for c in candidates]))

@@ -3165,6 +3165,76 @@ def test_generate_forwards_a_painted_map_and_its_cratons_choice(client, monkeypa
     assert captured["sketch"] is None
 
 
+def _plate_map_base64(plates: int = 2) -> str:
+    import base64
+    import io
+    from PIL import Image
+
+    rgb = np.zeros((main.painted_world.PAINT_GRID_H, main.painted_world.PAINT_GRID_W, 3), dtype=np.uint8)
+    rgb[..., 0] = np.arange(main.painted_world.PAINT_GRID_W) * plates // main.painted_world.PAINT_GRID_W
+    buf = io.BytesIO()
+    Image.fromarray(rgb).save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def test_generate_forwards_drawn_plates_and_their_settings(client, monkeypatch):
+    captured = {}
+
+    def fake_progress(seed, **kwargs):
+        captured.update(kwargs)
+        return iter([("done", object())])
+
+    monkeypatch.setattr(main, "generate_world_progress", fake_progress)
+    monkeypatch.setattr(main, "_set_world", lambda session, world: None)
+    monkeypatch.setattr(main, "_summary", lambda session, world: {"seed": 7})
+
+    motion = {"lat_deg": 10.0, "lon_deg": -90.0, "east_cm_per_yr": 4.0, "north_cm_per_yr": 1.0}
+    paint = {
+        "image_base64": _painted_png_base64(),
+        "plates": {"image_base64": _plate_map_base64(), "plates": [{"crust": "oceanic", "motion": motion}, {}]},
+    }
+    resp = _post_generate(client, json={"seed": 7, "paint": paint})
+    assert resp.status_code == 200
+    drawn = captured["painted_plates"]
+    assert np.array_equal(np.unique(drawn.label), [0, 1])
+    assert drawn.plates[0] == main.painted_world.PaintedPlate("oceanic", main.painted_world.PlateMotion(**motion))
+    assert drawn.plates[1] == main.painted_world.PaintedPlate()
+
+
+def test_generate_rejects_invalid_drawn_plates(client):
+    too_fast = {"lat_deg": 0.0, "lon_deg": 0.0, "east_cm_per_yr": 40.0, "north_cm_per_yr": 0.0}
+    for drawn in (
+        {"image_base64": "bm90IGFuIGltYWdl", "plates": [{}, {}]},
+        {"image_base64": _plate_map_base64(3), "plates": [{}, {}]},
+        {"image_base64": _plate_map_base64(), "plates": [{"motion": too_fast}, {}]},
+    ):
+        resp = _post_generate(client, json={"seed": 7, "paint": {"image_base64": _painted_png_base64(), "plates": drawn}})
+        assert resp.status_code == 400
+        assert "invalid plates" in resp.json()["detail"]
+
+
+def test_paint_plates_suggests_boundaries_for_a_painted_map(client):
+    import base64
+    import io
+    from PIL import Image
+
+    resp = client.post("/worlds/paint/plates", json={"image_base64": _painted_png_base64(), "seed": 3, "num_plates": 9, "node_density": 0.5})
+    assert resp.status_code == 200
+    image = np.asarray(Image.open(io.BytesIO(base64.b64decode(resp.json()["image_base64"]))))
+    assert image.shape == (main.painted_world.PAINT_GRID_H, main.painted_world.PAINT_GRID_W, 4)
+    assert 0.0 < np.mean(image[..., 3] > 0) < 0.2
+
+
+def test_paint_plates_rejects_a_bad_map_or_density(client):
+    resp = client.post("/worlds/paint/plates", json={"image_base64": "bm90IGFuIGltYWdl"})
+    assert resp.status_code == 400
+    resp = client.post("/worlds/paint/plates", json={"image_base64": _painted_png_base64(), "node_density": 0.3})
+    assert resp.status_code == 400
+    resp = client.post("/worlds/paint/plates", json={"image_base64": _painted_png_base64(), "seed": -1})
+    assert resp.status_code == 400
+    assert "seed" in resp.json()["detail"]
+
+
 def test_generate_rejects_a_painted_map_with_a_sketch_or_premade_world(client):
     image = _painted_png_base64()
     resp = _post_generate(client, json={"seed": 7, "paint": {"image_base64": image}, "sketch": {"image_base64": image}})

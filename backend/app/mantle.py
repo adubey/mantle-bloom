@@ -104,6 +104,32 @@ def flow_at(xyz: np.ndarray, centers: list[ConvectionCenter]) -> np.ndarray:
     return total
 
 
+# Falloff (radians) of every center `fit_center_strengths` places -- picked to comfortably
+# span the ~22 degree cluster cell each real ridge/trench candidate represents (see
+# real_plates.py), in the same spirit as `generate_convection_centers`' own 0.6-1.4 rad
+# random range -- and the cap on a fitted
+# strength (a multiple of the reference rate, the spread `generate_convection_centers`' own
+# random draw allows): a center with almost no leverage on the sample points can otherwise
+# fit to an implausibly large strength, competing with another to cancel at the few points
+# that see both.
+FIT_CENTER_FALLOFF_RAD = 0.55
+FIT_CENTER_STRENGTH_CAP = 4.0 * MANTLE_FLOW_REFERENCE_RATE
+
+
+def fit_center_strengths(points: np.ndarray, targets: np.ndarray, positions: np.ndarray) -> list[ConvectionCenter]:
+    """Convection centers at fixed `positions` (k, 3) whose summed `flow_at` best matches
+    `targets` (n, 3) at `points` (n, 3). `flow_at` is linear in each center's strength for a
+    fixed position and falloff, so this is an ordinary linear least-squares solve;
+    `np.linalg.lstsq`'s minimum-norm solution keeps centers too far from every sample point to
+    matter near zero. Strengths are clipped to `FIT_CENTER_STRENGTH_CAP`."""
+    a = np.zeros((len(points) * 3, len(positions)))
+    for j, position in enumerate(positions):
+        a[:, j] = flow_at(points, [ConvectionCenter(position=position, strength=1.0, falloff=FIT_CENTER_FALLOFF_RAD)]).reshape(-1)
+    strengths, *_ = np.linalg.lstsq(a, np.asarray(targets, dtype=float).reshape(-1), rcond=None)
+    strengths = np.clip(strengths, -FIT_CENTER_STRENGTH_CAP, FIT_CENTER_STRENGTH_CAP)
+    return [ConvectionCenter(position=np.asarray(p, dtype=float), strength=float(s), falloff=FIT_CENTER_FALLOFF_RAD) for p, s in zip(positions, strengths)]
+
+
 def world_flow_at(world, xyz: np.ndarray) -> np.ndarray:
     """`flow_at` over the world's centres, times its `mantle_flow_multiplier` (#998): the static field's amplitude is a
     live world knob, so one multiplier scales the flow every reader sees (basal drag, splitting, the cross-section).

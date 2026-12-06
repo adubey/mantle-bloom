@@ -28,25 +28,26 @@ export type PaintAction =
   | { kind: "stroke"; tool: PaintTool; size: number; points: PaintPoint[] }
   | { kind: "fill"; tool: PaintTool };
 
-export interface PaintHistory {
-  done: PaintAction[];
-  undone: PaintAction[];
+// An undo history of any kind of edit; the painter keeps one per wizard step.
+export interface History<A> {
+  done: A[];
+  undone: A[];
 }
 
-export const EMPTY_HISTORY: PaintHistory = { done: [], undone: [] };
+export const EMPTY_HISTORY: History<never> = { done: [], undone: [] };
 
 // A new edit clears the redo stack, as in any editor.
-export function pushAction(history: PaintHistory, action: PaintAction): PaintHistory {
+export function pushAction<A>(history: History<A>, action: A): History<A> {
   return { done: [...history.done, action], undone: [] };
 }
 
-export function undo(history: PaintHistory): PaintHistory {
+export function undo<A>(history: History<A>): History<A> {
   if (!history.done.length) return history;
   const last = history.done[history.done.length - 1];
   return { done: history.done.slice(0, -1), undone: [...history.undone, last] };
 }
 
-export function redo(history: PaintHistory): PaintHistory {
+export function redo<A>(history: History<A>): History<A> {
   if (!history.undone.length) return history;
   const next = history.undone[history.undone.length - 1];
   return { done: [...history.done, next], undone: history.undone.slice(0, -1) };
@@ -84,12 +85,12 @@ export function wrapOffsets(points: PaintPoint[], size: number, width: number): 
   return offsets;
 }
 
-// Paint one stroke segment list (one point draws a dot) at each wrap offset.
-export function drawStroke(ctx: CanvasRenderingContext2D, tool: PaintTool, size: number, points: PaintPoint[]): void {
+// Paint one stroke segment list (one point draws a dot) in `color` at each wrap offset.
+export function drawStroke(ctx: CanvasRenderingContext2D, color: string, size: number, points: PaintPoint[]): void {
   if (!points.length) return;
   ctx.save();
-  ctx.fillStyle = PAINT_COLORS[tool];
-  ctx.strokeStyle = PAINT_COLORS[tool];
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
   ctx.lineWidth = size;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -113,6 +114,6 @@ export function drawAction(ctx: CanvasRenderingContext2D, action: PaintAction): 
     ctx.fillStyle = PAINT_COLORS[action.tool];
     ctx.fillRect(0, 0, PAINT_WIDTH, PAINT_HEIGHT);
   } else {
-    drawStroke(ctx, action.tool, action.size, action.points);
+    drawStroke(ctx, PAINT_COLORS[action.tool], action.size, action.points);
   }
 }

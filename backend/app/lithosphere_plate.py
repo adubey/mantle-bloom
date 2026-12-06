@@ -9,7 +9,7 @@ that quad_tectonics.py drives.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, NamedTuple
+from typing import TYPE_CHECKING, Callable, NamedTuple
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -57,6 +57,9 @@ from . import (
 )
 from .hydroclimate import bathymetry, mobile_cover
 from .sparse_quad_patch import PlateWithSparseQuadPatch
+
+if TYPE_CHECKING:
+    from . import painted_world
 
 # A boundary cell may advance into open space whose centre lies within this many node
 # spacings of the plate's existing cells (quad_tectonics.py).
@@ -1296,7 +1299,9 @@ def generate_plates(  # noqa: C901
     precedence over every other mode: plates are laid over the painted continents
     (`painted_layout`) and every node is land exactly where the painting is."""
     if painted is not None:
-        return _generate_cratons_first(painted_layout(seed, painted, num_plates, node_density), node_density)
+        if cratons_first_setup is None:
+            cratons_first_setup = painted_layout(seed, painted, num_plates, node_density)
+        return _generate_cratons_first(cratons_first_setup, node_density)
     if cratons_first is None:
         cratons_first = continent_layout.CRATONS_FIRST_DEFAULT
     if uses_cratons_first_layout(cratons_first, sketch, premade_world_id):
@@ -1487,6 +1492,9 @@ class CratonsFirstSetup(NamedTuple):
     # A painted world's map (#1161, painted_world.py): when set, land and sea come from it
     # node by node instead of from the relief sample about `land_threshold`.
     painted: worldsketch.SketchMasks | None = None
+    # A painted world's requested plate motions: plate id -> world-frame angular velocity
+    # (rad/yr), for `painted_world.fit_plate_motions`.
+    plate_motions: dict[int, np.ndarray] | None = None
 
 
 def cratons_first_layout(
@@ -1545,19 +1553,25 @@ def cratons_first_layout(
 
 
 def painted_layout(
-    seed: int, painted: worldsketch.SketchMasks, num_plates: int | None = None, node_density: float = 1.0
+    seed: int,
+    painted: worldsketch.SketchMasks,
+    num_plates: int | None = None,
+    node_density: float = 1.0,
+    plates: painted_world.PaintedPlates | None = None,
 ) -> CratonsFirstSetup:
     """The layout a painted world (#1161) builds its plates from: the painted continents
-    (`painted_world.painted_geography`) with plates laid over them by the same partition and
-    microplate tail random cratons-first worlds use, so its plate boundaries avoid crossing
-    painted land the same way theirs avoid crossing generated land."""
+    (`painted_world.painted_geography`) with plates laid over them. Drawn `plates`
+    (`painted_world.drawn_partition`) are used as drawn, with each plate's crust type deciding
+    whether its painted water near land is continental shelf; without them (or when fewer
+    than two survive on the lattice) the same partition and microplate tail random
+    cratons-first worlds use lays the plates, so its plate boundaries avoid crossing painted
+    land the same way theirs avoid crossing generated land."""
     from . import painted_world
 
     rng = np.random.default_rng(seed)
     if num_plates is None:
         num_plates = int(rng.integers(MIN_AUTO_PLATES, MAX_AUTO_PLATES + 1))
     lat = layout_lattice.lattice(line_spacing_rad(node_density))
-    geography, land = painted_world.painted_geography(lat, painted)
     relief = terrain_noise.ContinentalRelief(
         rng,
         orogenic_units=_OROGENIC_RELIEF_UNITS,
@@ -1565,15 +1579,24 @@ def painted_layout(
         plateau_relief_units=_PLATEAU_RELIEF_UNITS,
     )
     ocean_relief = terrain_noise.OceanicRelief(rng)
-    partition = plate_partition.partition_plates_with_fallback(
-        rng, lat, num_plates, geography.continent, geography.core, geography.belt, node_density, land
-    )
-    partition = plate_partition.add_margin_microplates(
-        partition, lat, geography.continent, node_density,
-        np.random.default_rng([seed, 0x6D706C74]),
-    )
+    drawn = painted_world.drawn_partition(lat, plates, node_density) if plates is not None else None
+    motions: dict[int, np.ndarray] = {}
+    if drawn is None:
+        geography, land = painted_world.painted_geography(lat, painted)
+        partition = plate_partition.partition_plates_with_fallback(
+            rng, lat, num_plates, geography.continent, geography.core, geography.belt, node_density, land
+        )
+        partition = plate_partition.add_margin_microplates(
+            partition, lat, geography.continent, node_density,
+            np.random.default_rng([seed, 0x6D706C74]),
+        )
+    else:
+        partition, settings = drawn
+        continental = painted_world.continental_plates(partition, painted.sample_land(lat.xyz), settings)
+        geography, land = painted_world.painted_geography(lat, painted, continental[partition.plate])
+        motions = {i: s.motion.omega() for i, s in enumerate(settings) if s.motion is not None}
     layout = continent_layout.ContinentLayout.from_parts(geography, partition, land)
-    return CratonsFirstSetup(layout, relief, ocean_relief, 0.0, painted=painted)
+    return CratonsFirstSetup(layout, relief, ocean_relief, 0.0, painted=painted, plate_motions=motions)
 
 
 def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> list[Plate]:
@@ -1585,7 +1608,7 @@ def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> li
     sea within the continents from the usual relief noise, with `land_fraction`'s threshold
     taken over the continental mask. The cores are seeded as cratons once the bathymetry is
     shaped, so each takes its column's final Hc, floored at the craton host minimum."""
-    layout, relief, ocean_relief, land_threshold, painted = setup
+    layout, relief, ocean_relief, land_threshold, painted = setup.layout, setup.relief, setup.ocean_relief, setup.land_threshold, setup.painted
     spacing_rad = line_spacing_rad(node_density)
     hc0_oceanic, hm0_oceanic = lithosphere.reference_thickness("oceanic")
     _, hm0_continental = lithosphere.reference_thickness("continental")

@@ -731,9 +731,11 @@ _faults_rust.py      optional native fault geometry, conservative crust transfer
 painted_world.py     reads a painted map (Generate World's "Human-made" tab, #1161) into land/
                      mountain masks, converts imported images (POST /worlds/paint/import), puts
                      the painted continents on the layout lattice and pins the generated
-                     coastline to the painting -- see simulation-model/foundations.md#painted-worlds.
+                     coastline to the painting; reads drawn plates (label map, crust type,
+                     motion), suggests boundaries (POST /worlds/paint/plates) and fits mantle
+                     centers to requested motions -- see simulation-model/foundations.md#painted-worlds.
                      Consumed by lithosphere_plate.py's painted_layout and world.py's
-                     generate_world_progress (their `painted` params)
+                     generate_world_progress (their `painted`/`painted_plates` params)
 worldsketch.py       parses an outline sketch (Generate World's "Premade worlds" tab) into
                      land/mountain/river masks + plate seed sites -- see
                      simulation-model/foundations.md#outline-sketches. Consumed by lithosphere_plate.py's

@@ -235,3 +235,162 @@ def test_pin_painted_coastline_moves_only_nodes_on_the_wrong_side():
     for plate in plates:
         changed = plate.collect("elevation") != before[id(plate)]
         assert changed.sum() <= 2
+
+
+# --- Drawn plates -----------------------------------------------------------------------
+
+
+def _label_png(label: np.ndarray) -> bytes:
+    rgb = np.zeros(label.shape + (3,), dtype=np.uint8)
+    rgb[..., 0] = label
+    return _png(rgb)
+
+
+def _quarters() -> np.ndarray:
+    """Four plates, one per 90 degrees of longitude."""
+    return np.broadcast_to(np.arange(W) // (W // 4), (H, W)).copy()
+
+
+def _plates(label: np.ndarray, settings=None) -> painted_world.PaintedPlates:
+    count = int(label.max()) + 1
+    return painted_world.PaintedPlates(label=label, plates=settings or [painted_world.PaintedPlate()] * count)
+
+
+def test_plate_motion_omega_moves_its_point_at_the_requested_velocity():
+    from app import geometry, mantle
+
+    motion = painted_world.PlateMotion(lat_deg=30.0, lon_deg=60.0, east_cm_per_yr=3.0, north_cm_per_yr=-4.0)
+    p = geometry.latlon_to_xyz(np.radians(30.0), np.radians(60.0))
+    velocity = np.cross(motion.omega(), p)
+    east = np.array([-np.sin(np.radians(60.0)), np.cos(np.radians(60.0)), 0.0])
+    to_cm = mantle.rad_per_yr_to_cm_per_yr
+    assert to_cm(np.linalg.norm(velocity)) == pytest.approx(5.0)
+    assert to_cm(velocity @ east) == pytest.approx(3.0)
+    assert to_cm(velocity @ np.cross(p, east)) == pytest.approx(-4.0)
+
+
+def test_parse_plate_image_reads_each_pixels_plate():
+    settings = [painted_world.PaintedPlate()] * 4
+    plates = painted_world.parse_plate_image(_label_png(_quarters()), settings)
+    assert np.array_equal(plates.label, _quarters())
+    assert plates.plates == settings
+
+
+@pytest.mark.parametrize(
+    "label, settings, message",
+    [
+        (np.zeros((H // 2, W // 2), dtype=int), [painted_world.PaintedPlate()] * 2, "must be"),
+        (_quarters(), [painted_world.PaintedPlate()] * 3, "no settings"),
+        (np.zeros((H, W), dtype=int), [painted_world.PaintedPlate()], "2 to"),
+        (_quarters(), [painted_world.PaintedPlate(crust="granite")] * 4, "crust type"),
+        (_quarters(), [painted_world.PaintedPlate(motion=painted_world.PlateMotion(0.0, 0.0, 20.0, 0.0))] * 4, "cm/yr"),
+        (_quarters(), [painted_world.PaintedPlate(motion=painted_world.PlateMotion(0.0, float("nan"), 3.0, 0.0))] * 4, "finite"),
+        (_quarters(), [painted_world.PaintedPlate(motion=painted_world.PlateMotion(0.0, float("inf"), 3.0, 0.0))] * 4, "finite"),
+    ],
+)
+def test_parse_plate_image_rejects_bad_maps_and_settings(label, settings, message):
+    with pytest.raises(ValueError, match=message):
+        painted_world.parse_plate_image(_label_png(label), settings)
+
+
+def test_drawn_partition_keeps_each_drawn_plate_and_its_settings():
+    lat = lattice(line_spacing_rad(1.0))
+    settings = [painted_world.PaintedPlate(crust=c) for c in ("auto", "continental", "oceanic", "auto")]
+    partition, kept = painted_world.drawn_partition(lat, _plates(_quarters(), settings))
+    assert kept == settings
+    assert np.array_equal(partition.plate, _plates(_quarters()).sample(lat.xyz))
+    # Each site lies on its own plate.
+    assert np.array_equal(partition.plate[lat.tree.query(partition.sites)[1]], np.arange(4))
+
+
+def test_drawn_partition_merges_a_plate_too_small_to_keep():
+    label = _quarters()
+    label[355:365, 175:185] = 4  # ~250 km across: a few lattice points
+    settings = [painted_world.PaintedPlate()] * 4 + [painted_world.PaintedPlate(crust="oceanic")]
+    lat = lattice(line_spacing_rad(1.0))
+    partition, kept = painted_world.drawn_partition(lat, _plates(label, settings))
+    assert len(kept) == 4
+    assert np.array_equal(np.unique(partition.plate), np.arange(4))
+
+
+def test_drawn_partition_with_fewer_than_two_plates_is_none():
+    label = np.zeros((H, W), dtype=int)
+    label[355:365, 175:185] = 1
+    assert painted_world.drawn_partition(lattice(line_spacing_rad(1.0)), _plates(label)) is None
+
+
+def test_plate_crust_type_decides_the_shelf_near_its_land():
+    from app.lithosphere_plate import painted_layout
+
+    # One continent split down the middle by the boundary between plates 0 and 1.
+    masks = _masks(_ellipse(360, 360, 200, 150))
+    settings = [painted_world.PaintedPlate(crust="continental"), painted_world.PaintedPlate(crust="oceanic")]
+    settings += [painted_world.PaintedPlate()] * 2
+    layout = painted_layout(5, masks, node_density=1.0, plates=_plates(_quarters(), settings)).layout
+    shelf = layout.is_continental & ~layout.land
+    assert shelf[layout.plate == 0].any()
+    assert not shelf[layout.plate == 1].any()
+    assert layout.land[layout.plate == 1].any()
+
+
+def test_generate_plates_with_drawn_plates_keeps_the_coastline_and_the_plates():
+    from app.lithosphere_plate import painted_layout
+
+    masks = _masks(_ellipse(500, 300, 300, 150))
+    drawn = _plates(_quarters())
+    setup = painted_layout(5, masks, node_density=0.5, plates=drawn)
+    plates = generate_plates(seed=5, node_density=0.5, painted=masks, cratons_first_setup=setup)
+    assert len(plates) == 4
+    for plate in plates:
+        points, elevation = plate.all_points_and_elevation()
+        assert np.all(masks.sample_land(points) == (elevation > 0.0))
+        assert np.mean(drawn.sample(points) == plate.plate_id) > 0.97
+
+
+def test_fit_plate_motions_steers_the_flow_under_a_requested_plate():
+    from app import mantle
+    from app.lithosphere_plate import painted_layout
+
+    masks = _masks(_ellipse(500, 300, 300, 150))
+    motion = painted_world.PlateMotion(lat_deg=0.0, lon_deg=-135.0, east_cm_per_yr=6.0, north_cm_per_yr=0.0)
+    setup = painted_layout(5, masks, node_density=0.5, plates=_plates(_quarters(), [painted_world.PaintedPlate(motion=motion)] + [painted_world.PaintedPlate()] * 3))
+    plates = generate_plates(seed=5, node_density=0.5, painted=masks, cratons_first_setup=setup)
+    assert set(setup.plate_motions) == {0}
+    base = mantle.generate_convection_centers(np.random.default_rng(1), 8)
+    assert painted_world.fit_plate_motions(plates, {}, base) is base
+    centers = painted_world.fit_plate_motions(plates, setup.plate_motions, base)
+    assert len(centers) > len(base)
+    points = plates[0].all_points_and_elevation()[0]
+    target = np.cross(setup.plate_motions[0], points)
+
+    def mean_cosine(flow):
+        return float(np.mean(np.sum(flow * target, axis=1) / (np.linalg.norm(flow, axis=1) * np.linalg.norm(target, axis=1))))
+
+    assert mean_cosine(mantle.flow_at(points, centers)) > max(0.5, mean_cosine(mantle.flow_at(points, base)) + 0.2)
+
+
+def test_suggest_plate_boundaries_close_off_the_layouts_plates():
+    from scipy import ndimage
+
+    from app.lithosphere_plate import painted_layout
+
+    masks = _masks(_ellipse(500, 300, 300, 150))
+    png = painted_world.suggest_plate_boundaries(masks, seed=5, num_plates=10, node_density=0.5)
+    image = np.asarray(Image.open(io.BytesIO(png)))
+    assert image.shape == (H, W, 4)
+    line = image[..., 3] > 0
+    assert np.all(image[line] == 255)
+    # The regions between the lines, joined across the antimeridian, are the layout's plates.
+    regions, _ = ndimage.label(~line)
+    joined = {(a, b) for a, b in zip(regions[:, 0], regions[:, -1]) if a and b}
+    parent = {}
+
+    def find(x):
+        while parent.get(x, x) != x:
+            x = parent[x]
+        return x
+
+    for a, b in joined:
+        parent[find(a)] = find(b)
+    count = len({find(r) for r in np.unique(regions) if r})
+    assert count == painted_layout(5, masks, 10, 0.5).layout.num_plates
