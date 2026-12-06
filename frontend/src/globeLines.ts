@@ -20,6 +20,8 @@ export const RIVER_LINE_WIDTH_MAX_MULT = 2.0;
 export const RIVER_CORE_WIDTH_FRACTION = 0.5;
 export const RIVER_HALO_FILL_FRACTION = 0.55;
 export const RIVER_CANYON_SHADE = 0.15;
+// Gaussian sigma of the pixel renderer's river-mask blur (render_image.RIVER_BLUR_RADIUS_PX).
+export const RIVER_BLUR_RADIUS_PX = 0.6;
 
 export const COASTLINE_COLOR_RGB: [number, number, number] = [235 / 255, 235 / 255, 235 / 255];
 export const COASTLINE_HALO_RGB: [number, number, number] = [15 / 255, 15 / 255, 15 / 255];

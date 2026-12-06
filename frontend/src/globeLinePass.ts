@@ -12,7 +12,7 @@ import { flatMapTransform, REFERENCE_WIDTH_PX } from "./globeCamera";
 import {
   COASTLINE_COLOR_RGB, COASTLINE_HALO_RGB, COASTLINE_HALO_WIDTH_PX, COASTLINE_LINE_WIDTH_PX, GRATICULE_ALPHA,
   GRATICULE_RGB, GRATICULE_WIDTH_PX, PLATE_BOUNDARY_HALO_ALPHA, PLATE_BOUNDARY_HALO_RGB, PLATE_BOUNDARY_HALO_WIDTH_PX,
-  PLATE_BOUNDARY_RGB, PLATE_BOUNDARY_WIDTH_PX, RIVER_CANYON_SHADE, RIVER_COLOR_RGB, type LineSegmentBatch,
+  PLATE_BOUNDARY_RGB, PLATE_BOUNDARY_WIDTH_PX, RIVER_BLUR_RADIUS_PX, RIVER_CANYON_SHADE, RIVER_COLOR_RGB, type LineSegmentBatch,
 } from "./globeLines";
 import {
   LINE_COMPOSITE_FRAGMENT_SHADER, LINE_MASK_FRAGMENT_SHADER, LINE_MASK_VERTEX_SHADER,
@@ -72,6 +72,7 @@ export function createLinePass(): LinePass {
       uAlpha: { value: 1 },
       uChannel: { value: new Vector3(1, 0, 0) },
       uLimbShade: { value: 0 },
+      uBlurSigma: { value: 0 },
     },
     depthTest: false,
     depthWrite: false,
@@ -241,10 +242,12 @@ export function renderLinePass(
     }
     if (visible.rivers && (pass.batches.riverCanyon || pass.batches.riverHalo || pass.batches.riverWater)) {
       const limbShade = projection === "globe" ? 1 : 0;
+      u.uBlurSigma.value = RIVER_BLUR_RADIUS_PX * u.uPixelScale.value;
       beginMaskTarget(renderer, target);
       drawBatchMask(renderer, pass, camera, "riverCanyon", 1, 0, 1, 1, 0, 0, 0);
       drawBatchMask(renderer, pass, camera, "riverHalo", 1, 0, 1, 0, 1, 1, limbShade);
       drawBatchMask(renderer, pass, camera, "riverWater", 1, 0, 1, 0, 1, 1, limbShade);
+      u.uBlurSigma.value = 0;
       compositeMask(renderer, pass, target, 1, RIVER_COLOR_RGB, RIVER_CANYON_SHADE, RIVER_COLOR_RGB, 0);
     }
     if (visible.coastline && pass.batches.coastline) {

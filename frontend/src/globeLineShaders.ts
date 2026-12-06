@@ -20,6 +20,7 @@ uniform float uPixelScale;
 uniform float uWidthScale;
 uniform float uWidthAdd;
 uniform float uAlpha;
+uniform float uBlurSigma;
 
 out vec2 vLocal;
 out float vHalfLen;
@@ -95,7 +96,7 @@ void main() {
   float halfLen = 0.5 * segLen;
   float widthPx = max((aWidth * uWidthScale + uWidthAdd) * uPixelScale, 0.75);
   float halfWidth = 0.5 * widthPx;
-  float aaPad = 1.0;
+  float aaPad = 1.0 + 3.0 * uBlurSigma;
   float along = position.x * (halfLen + halfWidth + aaPad);
   float across = position.y * (halfWidth + aaPad);
   vec2 pixel = mid + dir * along + perp * across;
@@ -114,6 +115,16 @@ precision highp float;
 
 uniform vec3 uChannel;
 uniform float uLimbShade;
+uniform float uBlurSigma; // buffer px; > 0 mimics the pixel renderer's Gaussian-blurred line mask
+
+// Abramowitz-Stegun 7.1.26 (|error| < 1.5e-7).
+float erfApprox(float x) {
+  float sgn = x < 0.0 ? -1.0 : 1.0;
+  float ax = abs(x);
+  float t = 1.0 / (1.0 + 0.3275911 * ax);
+  float poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
+  return sgn * (1.0 - poly * exp(-ax * ax));
+}
 
 ${FLAT_MAP_UNPROJECT_GLSL}
 
@@ -135,7 +146,14 @@ void main() {
 
   float dx = max(abs(vLocal.x) - vHalfLen, 0.0);
   float dist = length(vec2(dx, vLocal.y));
-  float cov = 1.0 - smoothstep(vHalfWidth - 0.5, vHalfWidth + 0.5, dist);
+  float cov;
+  if (uBlurSigma > 0.0) {
+    // A hard-edged line of this half-width after a Gaussian blur of sigma uBlurSigma.
+    float k = 1.0 / (uBlurSigma * 1.41421356);
+    cov = 0.5 * (erfApprox((vHalfWidth - dist) * k) + erfApprox((vHalfWidth + dist) * k));
+  } else {
+    cov = 1.0 - smoothstep(vHalfWidth - 0.5, vHalfWidth + 0.5, dist);
+  }
   if (cov <= 0.001) discard;
 
   float val = cov * vAlpha;
