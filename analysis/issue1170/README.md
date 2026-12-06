@@ -89,6 +89,22 @@ direction. One seed (591453549), both settings, at 1 and 120 Myr.
 - **Limits.** One seed. This is chunk-level geometry. It has no identity across steps (persistence is untested), no handling of
   contested nodes, and no splits and merges. Those are the next design questions.
 
+### Persistence across steps
+
+Fronts built every Myr for 150 Myr (`--track`), each inheriting the previous step's front that most of its nodes lie beside
+(within 1.5 spacings, at least half its nodes; a split child inherits the parent's birth). Identity uses node positions, not
+plate ids. 2 settings × 2 seeds (591453549, 1629738962); per-step log in `contact-front-tracking.json`.
+
+- **Identity holds.** 93–100% of front nodes inherit an identity each step (mean 0.98–1.00 from 100 Myr on).
+- **Normals are stable.** A front's normal axis moves a median 0.4–3.6° per Myr (p90 3–13°), more under flow4 than the baseline.
+- **Age saturates for the baseline.** Median front age equals elapsed time (149 Myr at 150 Myr); in flow4 it is 36–72 Myr at
+  150 Myr, and 58–80% of nodes are on fronts at least 30 Myr old.
+- **What that means.** These fronts are plate contacts, not trenches. A contact lasts as long as the two plates stay adjacent,
+  so front age is an upper bound on trench age and says nothing yet about when a front started subducting. P1's per-site age
+  (15–37 Myr) is the trench age. A usable boundary object needs a type and an onset time on the front (convergent from when,
+  consuming from when), which this test does not give.
+- **Limits.** Two seeds, 150 Myr, plates-only. Identity is by overlap and has not been checked against saves loaded from disk.
+
 ## 4. Literature
 
 ### Slabs pull while attached and in the upper mantle; deeper slabs drive flow
