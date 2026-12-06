@@ -12,7 +12,10 @@ import asyncio
 from collections import deque
 import threading
 import uuid
-from typing import AsyncIterator, Iterator
+from typing import TYPE_CHECKING, AsyncIterator, Iterator
+
+if TYPE_CHECKING:  # numpy-free at import: the hosted entry point imports this module
+    from .client_animation import ClientFrameExchange
 
 # Cap unread preview/heartbeat lines buffered per slow subscriber so a stalled
 # reader cannot accumulate hundreds of base64 PNGs in memory while the terminal
@@ -106,12 +109,20 @@ class AnimationJob:
         projection: str,
         view: str,
         elapsed_years: float = 0.0,
+        client_render: dict | None = None,
+        exchange: ClientFrameExchange | None = None,
     ) -> None:
         self.job_id: str = uuid.uuid4().hex
         self.total: int = total
         self.unbounded: bool = unbounded
         self.projection: str = projection
         self.view: str = view
+        # "client_rendered" for a tessellated view: the browser draws each frame (#1166), and
+        # `client_render` carries what it needs to draw them the same way on a reattach.
+        self.client_render: dict | None = client_render
+        self.exchange: ClientFrameExchange | None = exchange
+        # frame index -> its `frame_ready` line, until that frame is encoded.
+        self._pending_frame_lines: dict[int, str] = {}
         # Per-job stop event initialized before publication so an early Stop
         # can never be erased by startup clearing a shared session event (#1033).
         self.stop_event: threading.Event = threading.Event()
@@ -173,6 +184,8 @@ class AnimationJob:
                 "error": self._error,
                 "projection": self.projection,
                 "view": self.view,
+                "mode": "client_rendered" if self.client_render is not None else "server_rendered",
+                "client_render": self.client_render,
             }
 
     def request_stop(self) -> None:
@@ -200,6 +213,9 @@ class AnimationJob:
                 return sub
             if replay_latest and self._latest_progress_line is not None:
                 sub.push_preview(self._latest_progress_line)
+            if replay_latest:
+                for frame in sorted(self._pending_frame_lines):
+                    sub.push_preview(self._pending_frame_lines[frame])
             self._subscribers.append(sub)
         return sub
 
@@ -244,6 +260,17 @@ class AnimationJob:
             if seconds_per_step is not None:
                 self._seconds_per_step = seconds_per_step
             self._latest_progress_line = line
+            # Progress for frame k means frames before k are encoded and no longer need rendering.
+            for done in [f for f in self._pending_frame_lines if f < frame]:
+                del self._pending_frame_lines[done]
+            subscribers = list(self._subscribers)
+        for sub in subscribers:
+            sub.push_preview(line)
+
+    def publish_frame_ready(self, line: str, *, frame: int) -> None:
+        """Announce that frame `frame`'s snapshot can be fetched and rendered (#1166)."""
+        with self._lock:
+            self._pending_frame_lines[frame] = line
             subscribers = list(self._subscribers)
         for sub in subscribers:
             sub.push_preview(line)

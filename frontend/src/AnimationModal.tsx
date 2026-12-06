@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { MapView } from "./api";
+import { isTessellatedView, type MapView } from "./api";
 import ModalShell from "./ModalShell";
 
 // How many simulation steps each animation frame advances the world -- the real years each
@@ -63,6 +63,8 @@ export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysA
 
   const isRenderedMapView = !NON_RENDERED_VIEWS.includes(mapView);
   const canStart = hasWorld && isRenderedMapView;
+  // The tessellated views are drawn by this tab (#1166), so they have no server-side previews.
+  const drawnByThisTab = isTessellatedView(mapView);
 
   return (
     <ModalShell title="⏺ Record Animation" onClose={onClose}>
@@ -97,7 +99,7 @@ export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysA
                 ))}
               </select>
             </label>
-            <label
+            {!drawnByThisTab && <label
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -119,7 +121,7 @@ export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysA
                 onChange={(e) => setPreviewIntermediateSteps(e.target.checked)}
               />
               Display frames that aren&apos;t part of the animation
-            </label>
+            </label>}
             <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 10 }}>
               {fmtMyr(yearsPerFrame)} per frame ({stepsPerFrame.toLocaleString()} × {stepYears.toLocaleString()} yr/step,
               every one of them actually simulated -- only the last of each frame's steps is rendered).{" "}
@@ -128,8 +130,10 @@ export default function AnimationModal({ hasWorld, stepYears, mapView, overlaysA
                 : `Permanently advances the world by ${fmtMyr((numFrames - 1) * yearsPerFrame)}, same as clicking Step ${((numFrames - 1) * stepsPerFrame).toLocaleString()} times -- not a preview.`}
             </div>
             <div style={{ fontSize: 11, opacity: 0.75, marginBottom: 12 }}>
-              Recording renders in the background as the world steps forward, using the
-              current map view and orientation. The main map doubles as the live preview while
+              {drawnByThisTab
+                ? "Frames are drawn in this tab: keep it open. If the tab closes, recording pauses until you reopen the app. "
+                : "Recording renders in the background as the world steps forward, using the current map view and orientation. "}
+              The main map doubles as the live preview while
               it runs; other controls are paused until you press Stop (⏹) or it finishes on
               its own, then a dialog lets you save or discard the MP4.
               {overlaysActive && " Map overlays aren't recorded and are hidden while it runs."}

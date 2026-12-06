@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./index.css";
 import {
-  animateWorld, attachAnimationStream, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, suggestPaintPlates, updateControls, worldLabel,
+  animateWorld, attachAnimationStream, fetchAnimationFrame, parseRecordingFrame, uploadAnimationFrame, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, suggestPaintPlates, updateControls, worldLabel,
   RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, tessellatedField,
 } from "./api";
 import type {
@@ -18,6 +18,7 @@ import MapCanvas from "./MapCanvas";
 import MantleCrossSection from "./MantleCrossSection";
 // three.js comes with it, so only the tessellated views load that chunk.
 const TessellatedMap = lazy(() => import("./TessellatedMap"));
+const createGlFrameRenderer = () => import("./tessellatedFrameRenderer").then((m) => m.createGlFrameRenderer);
 import GlobeSelector from "./GlobeSelector";
 import PaintTab from "./PaintTab";
 import type { PaintedPlanet } from "./plateLabels";
@@ -40,6 +41,8 @@ import AnimationStoppedModal, { type FailedAnimation } from "./AnimationStoppedM
 import SaveAnimationModal from "./SaveAnimationModal";
 import Legend from "./Legend";
 import { OverlayPicker, TessellatedLinePicker } from "./OverlayControls";
+import { createTessellatedRecorder, type TessellatedRecorder } from "./tessellatedRecorder";
+import { GLOBE_FOV_DEG, initialDistance } from "./globeCamera";
 import { normalizeOverlays, overlayForLegacyView, supportsOverlays, withLineOverlay, type MapOverlay } from "./mapOverlays";
 import {
   DEFAULT_PERSISTED_TESSELLATED_LINES, normalizePersistedTessellatedLines, type PersistedTessellatedLines,
@@ -754,6 +757,12 @@ export default function App() {
   const animationFrameRef = useRef(0);
   const activeAnimationWorldRef = useRef<WorldId | null>(null);
   const animating = animation !== null;
+  // The globe's camera distance, as the user has zoomed it: a tessellated recording fixes it
+  // for the run (#1166).
+  const globeDistanceRef = useRef(initialDistance(GLOBE_FOV_DEG, DISPLAY_WIDTH, DISPLAY_HEIGHT));
+  const recorderRef = useRef<TessellatedRecorder | null>(null);
+  // The latest frame this tab drew for a tessellated recording, shown over the (frozen) map.
+  const [recordingPreviewUrl, setRecordingPreviewUrl] = useState<string | null>(null);
 
   // Two refresh() calls can be in flight at once -- e.g. changing map mode while a step is
   // in flight fires one from the mode-change effect below (for the pre-step world) and
@@ -1217,6 +1226,49 @@ export default function App() {
     [],
   );
 
+  // A tessellated recording draws its frames in this tab (#1166): one recorder per run, which
+  // fetches each published frame, draws it offscreen with the live view's renderer and uploads it.
+  const startRecorder = useCallback(
+    async (
+      id: WorldId,
+      params: { projection: Projection; rotation: number[]; lines: TessellatedLines; distance: number },
+    ): Promise<TessellatedRecorder> => {
+      const createRenderer = await createGlFrameRenderer();
+      const source = createRenderer({ width: RENDER_WIDTH, height: RENDER_HEIGHT, ...params });
+      const recorder = createTessellatedRecorder(
+        source,
+        {
+          fetchFrame: async (frame) => parseRecordingFrame(await fetchAnimationFrame(id, frame)),
+          uploadFrame: (frame, png) => uploadAnimationFrame(id, frame, png),
+        },
+        (_frame, png) => {
+          setRecordingPreviewUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return URL.createObjectURL(png);
+          });
+        },
+        (e) => {
+          // The server keeps every frame encoded so far: ending the run gives a partial video.
+          setError(`Recording stopped: this tab couldn't draw a frame (${String(e)})`);
+          stopAnimation(id).catch(() => {});
+        },
+      );
+      recorderRef.current?.dispose();
+      recorderRef.current = recorder;
+      return recorder;
+    },
+    [],
+  );
+
+  const stopRecorder = useCallback(() => {
+    recorderRef.current?.dispose();
+    recorderRef.current = null;
+    setRecordingPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, []);
+
   // The Record toolbar button's AnimationModal -- run the whole recording in the background.
   // Each streamed frame's PNG is painted straight onto the main map (the run holds the server
   // world lock, so a normal render would 503 -- see api.ts/main.py), so the main display
@@ -1235,10 +1287,19 @@ export default function App() {
       previewIntermediateSteps?: boolean;
     }) => {
       setShowAnimationModal(false);
-      // The server records server-rendered views only; the tessellated views are drawn in the
-      // browser.
       const view = mapViewRef.current;
-      if (isTessellatedView(view)) return;
+      // The tessellated views are drawn in the browser: this tab renders their frames (#1166).
+      let recorder: TessellatedRecorder | null = null;
+      if (isTessellatedView(view) && worldIdRef.current) {
+        try {
+          recorder = await startRecorder(worldIdRef.current, {
+            projection, rotation, lines: tessellatedLines, distance: globeDistanceRef.current,
+          });
+        } catch (e) {
+          setError(`Can't record this view: ${String(e)}`);
+          return;
+        }
+      }
       setError(null);
       setAnimationResult(null);
       setAnimationSaveError(null);
@@ -1273,6 +1334,16 @@ export default function App() {
           undefined,
           unbounded,
           previewIntermediateSteps,
+          recorder
+            ? {
+              rivers: tessellatedLines.rivers,
+              plateBoundaries: tessellatedLines.plateBoundaries,
+              coastline: tessellatedLines.coastline,
+              graticule: tessellatedLines.graticule,
+              globeDistance: globeDistanceRef.current,
+            }
+            : undefined,
+          recorder ? (frame) => recorder.frameReady(frame) : undefined,
         );
         await finishAnimationSuccess(id!, result, numFrames, unbounded);
       } catch (e) {
@@ -1281,6 +1352,7 @@ export default function App() {
         // so offer resuming from the last checkpoint.
         await finishAnimationError(id!, e, numFrames, unbounded);
       } finally {
+        if (recorder) stopRecorder();
         if (id) {
           clearAnimationOverlayCollapsed(id);
           if (activeAnimationWorldRef.current === id) activeAnimationWorldRef.current = null;
@@ -1290,7 +1362,10 @@ export default function App() {
         setRunPhase(null);
       }
     },
-    [projection, rotation, stepYears, summary?.elapsed_years, applyAnimationProgress, finishAnimationSuccess, finishAnimationError],
+    [
+      projection, rotation, stepYears, summary?.elapsed_years, tessellatedLines, applyAnimationProgress,
+      finishAnimationSuccess, finishAnimationError, startRecorder, stopRecorder,
+    ],
   );
 
   // The stopped-animation dialog's "Recover..." button (#638): resumes the frames
@@ -1969,6 +2044,7 @@ export default function App() {
               : null,
           );
           const clearAttached = () => {
+            stopRecorder();
             if (!controller.signal.aborted) {
               clearAnimationOverlayCollapsed(worldId);
               setAnimation(null);
@@ -1977,11 +2053,34 @@ export default function App() {
             }
             if (activeAnimationWorldRef.current === worldId) activeAnimationWorldRef.current = null;
           };
-          const attachActive = (retriesLeft: number) => {
+          // A tessellated recording's frames are drawn by whichever tab is attached: pick the
+          // run up again here after a reload (#1166).
+          const attachRecorder = async (): Promise<TessellatedRecorder | null> => {
+            const cr = job.client_render;
+            if (job.mode !== "client_rendered" || !cr) return null;
+            return startRecorder(worldId, {
+              projection: job.projection,
+              rotation: cr.rotation ? cr.rotation.split(",").map(Number) : IDENTITY_ROTATION,
+              lines: {
+                rivers: cr.rivers, plateBoundaries: cr.plate_boundaries, coastline: cr.coastline, graticule: cr.graticule,
+              },
+              distance: cr.globe_distance,
+            }).catch((e) => {
+              setError(`Can't carry on recording this view: ${String(e)}`);
+              return null;
+            });
+          };
+          const attachActive = async (retriesLeft: number) => {
+            const recorder = await attachRecorder();
+            if (controller.signal.aborted) {
+              stopRecorder();
+              return;
+            }
             attachAnimationStream(
               worldId,
               (p) => applyAnimationProgress(worldId, job.projection, job.unbounded, p),
               controller.signal,
+              recorder ? (frame) => recorder.frameReady(frame) : undefined,
             )
               .then(async (result) => {
                 await finishAnimationSuccess(worldId, result, job.total, job.unbounded);
@@ -2700,6 +2799,7 @@ export default function App() {
             />
           ) : meshField ? (
             <Suspense fallback={<div style={{ padding: 8, fontSize: 12, opacity: 0.75 }}>Loading map…</div>}>
+              <div style={{ position: "relative", width: DISPLAY_WIDTH, maxWidth: "100%" }}>
               <TessellatedMap
                 worldId={worldId ?? ""}
                 worldRevision={summary ? crossSectionWorldRevision : 0}
@@ -2717,7 +2817,17 @@ export default function App() {
                 disabled={animating}
                 onError={(e) => setError(String(e))}
                 onFallback={() => setMapView(meshField)}
+                onDistanceChange={(d) => { globeDistanceRef.current = d; }}
               />
+              {/* The latest frame this tab drew for the recording, over the frozen live map. */}
+              {animating && recordingPreviewUrl && (
+                <img
+                  src={recordingPreviewUrl}
+                  alt="Latest recorded frame"
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+                />
+              )}
+              </div>
             </Suspense>
           ) : mapView === "plateInspector" ? (
             <PlateInspector
