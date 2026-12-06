@@ -134,16 +134,18 @@ roughly 10–20 Myr. In the model it is at full strength from the first step.
 
 - Lallemand, Heuret & Boutelier (2005, *G³* 6, Q09006):
   - slab dip correlates with the overriding plate's absolute motion, more strongly where the slab reaches or crosses
-    the 670 km discontinuity;
+    the 670 km discontinuity; mean slab dip is 58 ± 14°, steeper under oceanic overriding plates;
   - back-arc spreading occurs where deep dip exceeds 50°;
   - back-arc shortening occurs only where deep dip is under 30°.
 - Arc volcanoes sit where the slab top is 65–130 km deep, clustering at 100–130 km (England et al. 2004; Syracuse &
-  Abers 2006: 839 volcanic centres along 33,000 km of arc). The depth varies inversely with descent rate and correlates
-  with dip. So the trench-to-arc distance is about 110 km / tan(dip): about 65 km at 60° and about 300 km at 20°.
+  Abers 2006: 839 volcanic centres along 33,000 km of arc). The depth is near-constant within an arc segment and differs by
+  tens of km between segments. Its correlation with dip is weak (r = 0.54 over 45 segments), and some arcs move without any change in slab
+  geometry, so upper-plate processes matter too. A trench-to-arc distance of 110 km / tan(dip) (about 65 km at 60°, about
+  300 km at 20°) is geometry on the typical depth, and a first guess, not a fit.
 - Laramide flat slab: Liu et al. (2010, *Nature Geoscience* 3, 353) tie Laramide shortening to the passage of the
   buoyant Shatsky Rise conjugate plateau under North America. Uplift followed the plateau's eclogitization and removal,
-  not its arrival. The flat segment reached more than 1,500 km inboard (Liu's thesis; treat with caution). Independent
-  verification is hard because the plateau no longer exists at the surface.
+  not its arrival. Laramide structures reach a maximum of about 1,500 km inboard; that figure is from Liu's 2010 Caltech
+  thesis and is not in the paper. Independent verification is hard because the plateau no longer exists at the surface.
 
 **For the model.** A slab's dip can be read from state the model already has, which makes these behaviours endogenous:
 - the buoyancy of what entered the trench (age-dependent `force_column_hm`; plateau and continental crust via the
@@ -158,14 +160,17 @@ far inland and an arc shut off or moved inland.
 ### When a slab is destroyed: detached, then assimilated
 
 - **Detachment (break-off).** In van Hunen & Allen's (2011, *EPSL*) 3-D collision models, old, strong slabs break off
-  20–25 Myr after collision begins, and the tear then migrates along strike; young or weak slabs break off after about
-  10 Myr. Slab strength matters more than buoyancy. Duretz et al. (2011, *Tectonophysics*) find break-off depths of
+  20–25 Myr after collision begins, and the tear then migrates along strike at 100–150 mm/yr; young or weak slabs break
+  off after about 10 Myr, with tears up to 800 mm/yr. Break-off tends to start as a window inside the slab, not at its
+  edge. Slab strength matters more than buoyancy. Other studies cite 5–40 Myr between collision and break-off (Bottrill et
+  al. 2012), so the lag is poorly pinned. Duretz et al. (2011, *Tectonophysics*) find break-off depths of
   40–400 km. After break-off the plate loses that pull, and the detached slab keeps sinking and driving flow.
 - **Entry into the lower mantle.** Slab below about 660 km is supported viscously and stops contributing to pull
   (Conrad & Lithgow-Bertelloni 2002), even while still attached.
 - **Assimilation.** Lower-mantle slabs sink at 12 ± 3 mm/yr (van der Meer et al. 2010, *Nature Geoscience*). The 2018
   *Atlas of the Underworld* (*Tectonophysics*; 94 subduction systems active in the past ~300 Myr) gives 10–40 mm/yr at
-  the top of the lower mantle, slowing to 10–15 mm/yr down to about 1,600–1,700 km. Mantle "memory" of subduction
+  the top of the lower mantle, slowing to 10–15 mm/yr down to about 1,600–1,700 km. These rates rest on matching slab
+  images to subduction history; the method has been criticised as qualitative, so use them as an order of magnitude. Mantle "memory" of subduction
   reaches 250–300 Myr.
 
 **For the model.** "Destroyed" needs two separate events:
@@ -175,6 +180,26 @@ far inland and an arc shut off or moved inland.
    when the slab reaches the core–mantle boundary at the sinking rates above.
 
 Both events remove a named reservoir rather than deleting material at the trench (principle 6).
+
+### What this means for the first piece
+
+The note supports a staged design, and only the first stage is cheap:
+
+1. **Boundary identity with a subduction onset time** (the MVP). It needs no dip. It reads the front's onset, and a
+   time-since-onset ramp can stand in for slab length until a real slab exists (about 15 Myr to reach 660 km at 5 cm/yr).
+2. **Slab ribbon per trench**, with an age and thickness profile and a dip chosen from buoyancy and upper-plate motion.
+   Dip rests on correlations (r around 0.5), so treat it as a tunable parameter that the model should test, not a
+   law. Detachment is a separate event with a 10–25 Myr lag after a jam, and the range is uncertain.
+3. **Flow from the slab inventory.** Lower-mantle rates are 10–40 mm/yr, so a slab stays in the flow budget for a few
+   hundred Myr. This is the part that would replace the ×4 static flow, and it is the least constrained.
+
+### Verification status (2026-12-06)
+
+Checked against the sources this session: van Hunen & Allen 2011 timings; van der Meer et al. 2010 rate and the 2018 atlas
+range; Syracuse & Abers 2006 compilation and its dip correlation; Lallemand et al. 2005 dip results; Liu et al. 2010 and
+the thesis extent. Not rechecked: Conrad & Lithgow-Bertelloni 2002 totals, Hager & O'Connell, Ricard et al. 1993,
+Lithgow-Bertelloni & Richards 1998, England et al. 2004, Duretz et al. 2011, and Lallemand's back-arc spreading threshold of
+50° (only the shortening threshold of 30° was re-read). Cortial et al. is cited for its approach, not its physics.
 
 ### Prior art in procedural planets
 
