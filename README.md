@@ -5,7 +5,7 @@
 ![Mantle Bloom animation](MantleBloom.webp)
 
 
-A geophysics-aware random worldbuilder and tectonic plate simulator.
+Mantle-Bloom is a geophysics engine for educators, students, world builders and Earth Science enthusiasts.
 
 **Try it online:** [mantle-bloom.com](https://mantle-bloom.com) — no install needed.
 Download and run it yourself, or build the standalone desktop binary (below).
