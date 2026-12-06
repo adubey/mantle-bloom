@@ -1209,8 +1209,25 @@ def test_rivers_and_river_at_are_empty_before_the_first_step(client):
     _post_generate(client, json={"cratons_first": False, "seed": 20, "num_plates": 10, "continental_fraction": 0.5})
     resp = client.get("/world/rivers")
     assert resp.status_code == 200
-    assert resp.json()["rivers"] == []
+    body = resp.json()
+    assert body["rivers"] == []
+    assert body["map_rivers"] == {"segments": [], "water_alpha": [], "canyon_alpha": [], "width_frac": []}
     assert client.get("/world/river_at", params={"lat_deg": 0, "lon_deg": 0}).json()["river_id"] is None
+
+
+def test_rivers_returns_map_rivers_with_matching_array_lengths(client):
+    _post_generate(client, json={"seed": 42, "num_plates": 6, "continental_fraction": 0.6, "node_density": 0.5, "climate_density": 0.5})
+    step = _post_step(client, json={"years": 1_000_000})
+    assert step.status_code == 200
+    resp = client.get("/world/rivers")
+    assert resp.status_code == 200
+    map_rivers = resp.json()["map_rivers"]
+    n = len(map_rivers["segments"])
+    assert len(map_rivers["water_alpha"]) == n
+    assert len(map_rivers["canyon_alpha"]) == n
+    assert len(map_rivers["width_frac"]) == n
+    for seg in map_rivers["segments"]:
+        assert len(seg) == 2 and len(seg[0]) == 3 and len(seg[1]) == 3
 
 
 def test_loaded_hydrology_cache_is_stale_when_external_source_fields_are_missing():

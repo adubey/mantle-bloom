@@ -279,19 +279,11 @@ void main() {
 }
 `;
 
-export const FLAT_MAP_FRAGMENT_SHADER = /* glsl */ `
-precision highp float;
-
-uniform samplerCube uSurface;
-uniform mat3 uDisplayToWorld; // the transpose of the view rotation R
+export const FLAT_MAP_UNPROJECT_GLSL = /* glsl */ `
 uniform int uProjection; // 0 Behrmann, 1 Eckert IV
 uniform float uScale; // drawing-buffer pixels per projected unit
 uniform vec2 uOffset; // drawing-buffer pixels, y down from the top
 uniform float uBufferHeight;
-uniform vec3 uBackground;
-uniform float uOffMapAlpha;
-
-out vec4 fragColor;
 
 const float PI = 3.141592653589793;
 const float BEHRMANN_COS_PHI0 = 0.8660254037844387; // cos 30 deg
@@ -315,11 +307,28 @@ bool unproject(vec2 xy, out vec2 latLon) {
   return abs(sinLat) <= 1.0 && abs(lon) <= PI;
 }
 
-void main() {
-  vec2 pixel = vec2(gl_FragCoord.x, uBufferHeight - gl_FragCoord.y);
+bool flatMapLatLon(vec2 fragCoord, out vec2 latLon) {
+  vec2 pixel = vec2(fragCoord.x, uBufferHeight - fragCoord.y);
   vec2 xy = vec2(pixel.x - uOffset.x, uOffset.y - pixel.y) / uScale;
+  return unproject(xy, latLon);
+}
+`;
+
+export const FLAT_MAP_FRAGMENT_SHADER = /* glsl */ `
+precision highp float;
+
+uniform samplerCube uSurface;
+uniform mat3 uDisplayToWorld; // the transpose of the view rotation R
+uniform vec3 uBackground;
+uniform float uOffMapAlpha;
+
+${FLAT_MAP_UNPROJECT_GLSL}
+
+out vec4 fragColor;
+
+void main() {
   vec2 latLon;
-  if (!unproject(xy, latLon)) {
+  if (!flatMapLatLon(gl_FragCoord.xy, latLon)) {
     // Premultiplied so transparent off-map pixels (uOffMapAlpha = 0) resolve as (0, 0, 0, 0).
     fragColor = vec4(uBackground * uOffMapAlpha, uOffMapAlpha);
     return;

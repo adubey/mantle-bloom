@@ -304,31 +304,20 @@ def _extract_river_arrays(world: "World") -> tuple[np.ndarray, np.ndarray, np.nd
     """Extract compact flat river segment arrays without running Pillow or Numba."""
     from . import render_image
 
-    empty_pts = np.empty((0, 3), dtype=np.float64)
-    empty_f = np.empty(0, dtype=np.float64)
-    empty_i = np.empty(0, dtype=np.int32)
-    hydro = world.hydrology_cache
-    if hydro is None:
-        return empty_pts, empty_pts, empty_f, empty_f, empty_i
-
-    style = render_image.RIVER_STYLE
-    river_idx, color_alpha, width_frac = render_image._rivers_to_draw(
-        world, hide_short_networks=True, style=style
+    course_from, course_to, water_alpha, canyon_alpha, width_frac = render_image.drawn_river_segments(
+        world, hide_short_networks=True, style=render_image.RIVER_STYLE,
     )
-    if len(river_idx) == 0:
+    if len(course_from) == 0:
+        empty_pts = np.empty((0, 3), dtype=np.float64)
+        empty_f = np.empty(0, dtype=np.float64)
+        empty_i = np.empty(0, dtype=np.int32)
         return empty_pts, empty_pts, empty_f, empty_f, empty_i
 
-    water_frac = render_image._river_water_fraction(hydro, river_idx, style)
-    from_idx, target_idx, owner, _ = hydrology.flow_segments(hydro, river_idx)
-    if len(from_idx) == 0:
-        return empty_pts, empty_pts, empty_f, empty_f, empty_i
-
-    color_alpha_seg = np.ascontiguousarray(color_alpha[owner] * water_frac[owner], dtype=np.float64)
-    width_frac_seg = np.ascontiguousarray(width_frac[owner], dtype=np.float64)
-    canyon_fill_seg = np.ascontiguousarray(np.round(255.0 * (1.0 - water_frac[owner])), dtype=np.int32)
-    course = render_image._river_course_points(hydro, river_idx, style, line_spacing_rad(world.node_density))
-    from_xyz = np.array(course[from_idx], dtype=np.float64, copy=True)
-    to_xyz = np.array(course[target_idx], dtype=np.float64, copy=True)
+    color_alpha_seg = np.ascontiguousarray(water_alpha, dtype=np.float64)
+    width_frac_seg = np.ascontiguousarray(width_frac, dtype=np.float64)
+    canyon_fill_seg = np.ascontiguousarray(np.round(255.0 * canyon_alpha), dtype=np.int32)
+    from_xyz = np.array(course_from, dtype=np.float64, copy=True)
+    to_xyz = np.array(course_to, dtype=np.float64, copy=True)
     return from_xyz, to_xyz, width_frac_seg, color_alpha_seg, canyon_fill_seg
 
 

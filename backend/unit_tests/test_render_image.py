@@ -1336,6 +1336,25 @@ def test_rivers_to_draw_width_only_widens_for_a_steep_top_flow_percentile():
     assert width_frac[river_of == 1].max() == 0.0
 
 
+def test_drawn_river_segments_match_rivers_to_draw_and_empty_without_hydrology():
+    empty_world = World(seed=0, plates=[])
+    from_xyz, to_xyz, water_alpha, canyon_alpha, width_frac = render_image.drawn_river_segments(empty_world)
+    assert from_xyz.shape == (0, 3) and to_xyz.shape == (0, 3)
+    assert len(water_alpha) == len(canyon_alpha) == len(width_frac) == 0
+
+    world = _river_chain_world(21)
+    from_xyz, to_xyz, water_alpha, canyon_alpha, width_frac = render_image.drawn_river_segments(
+        world, hide_short_networks=False,
+    )
+    expected_idx, expected_color, expected_width = render_image._rivers_to_draw(world, hide_short_networks=False)
+    expected_water = render_image._river_water_fraction(world.hydrology_cache, expected_idx)
+    from_idx, _target_idx, owner, _ = hydrology.flow_segments(world.hydrology_cache, expected_idx)
+    assert len(from_xyz) == len(to_xyz) == len(from_idx)
+    assert np.allclose(water_alpha, expected_color[owner] * expected_water[owner])
+    assert np.allclose(canyon_alpha, 1.0 - expected_water[owner])
+    assert np.allclose(width_frac, expected_width[owner])
+
+
 def test_render_png_scales_visual_constants_with_resolution():
     """Doubling the requested width (the "sharper, same displayed size" retina use case)
     should double pixel_scale, so a fixed-size feature like the pole marker should occupy

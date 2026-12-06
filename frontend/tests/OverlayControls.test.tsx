@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { OverlayPicker } from "../src/OverlayControls";
+import { OverlayPicker, TessellatedLinePicker } from "../src/OverlayControls";
 import type { MapOverlay } from "../src/mapOverlays";
+import type { TessellatedLines } from "../src/tessellatedLines";
 
 function Harness({ initial = [] as MapOverlay[], seen }: { initial?: MapOverlay[]; seen: MapOverlay[][] }) {
   const [overlays, setOverlays] = useState<MapOverlay[]>(initial);
@@ -56,5 +57,45 @@ describe("OverlayPicker (full app Map View, #1132)", () => {
 
     fireEvent.pointerDown(screen.getByRole("button", { name: "elsewhere" }));
     assert.equal(screen.queryByRole("group", { name: "Overlays" }), null);
+  });
+});
+
+function TessellatedHarness({ initial, seen }: { initial: TessellatedLines; seen: TessellatedLines[] }) {
+  const [lines, setLines] = useState<TessellatedLines>(initial);
+  return (
+    <TessellatedLinePicker
+      lines={lines}
+      onChange={(next) => {
+        seen.push(next);
+        setLines(next);
+      }}
+    />
+  );
+}
+
+describe("TessellatedLinePicker (#1159)", () => {
+  beforeEach(() => resetDom());
+  afterEach(() => cleanup());
+
+  it("toggles rivers, plate boundaries, coastline, and graticule checkboxes", () => {
+    const seen: TessellatedLines[] = [];
+    render(
+      <TessellatedHarness
+        initial={{ rivers: true, plateBoundaries: false, coastline: false, graticule: false }}
+        seen={seen}
+      />,
+    );
+    const toggle = screen.getByRole("button", { name: /Overlays: Rivers/ });
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByLabelText("Plate boundaries"));
+    fireEvent.click(screen.getByLabelText("Coastline"));
+    fireEvent.click(screen.getByLabelText("Graticule"));
+    assert.deepEqual(seen.at(-1), {
+      rivers: true,
+      plateBoundaries: true,
+      coastline: true,
+      graticule: true,
+    });
+    assert.ok(screen.getByRole("button", { name: /Overlays: 4 on/ }));
   });
 });

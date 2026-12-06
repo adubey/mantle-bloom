@@ -321,6 +321,13 @@ export interface VolcanoesResponse {
   volcanoes: VolcanoSummary[];
 }
 
+export interface MapRiverSegments {
+  segments: Segment[];
+  water_alpha: number[];
+  canyon_alpha: number[];
+  width_frac: number[];
+}
+
 export interface RiversResponse {
   elapsed_years: number;
   rivers: RiverSummary[];
@@ -328,6 +335,8 @@ export interface RiversResponse {
   // the River Inspector draws no filled backdrop at all, so without this there's no
   // land/ocean cue in this view whatsoever.
   coastline_segments: Segment[];
+  // 2D map-filtered, meandered river segments + styling for the tessellated views (#1159).
+  map_rivers?: MapRiverSegments;
 }
 
 // A river feeding into a lake/basin (see LakeSummary.inflow_rivers below) -- a small inline

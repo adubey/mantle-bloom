@@ -895,6 +895,19 @@ def _coastline_segments_json(world: World) -> list:
     return np.round(np.stack([point_a, point_b], axis=1), _COORD_DECIMALS).tolist()
 
 
+def _map_rivers_json(world: World) -> dict:
+    """2D map-filtered, meandered river segments and per-segment styling for WebGL tessellated lines."""
+    from_xyz, to_xyz, water_alpha, canyon_alpha, width_frac = render_image.drawn_river_segments(
+        world, hide_short_networks=True,
+    )
+    return {
+        "segments": np.round(np.stack([from_xyz, to_xyz], axis=1), _COORD_DECIMALS).tolist() if len(from_xyz) else [],
+        "water_alpha": np.round(water_alpha, 4).tolist(),
+        "canyon_alpha": np.round(canyon_alpha, 4).tolist(),
+        "width_frac": np.round(width_frac, 4).tolist(),
+    }
+
+
 def _leaf_lakes_by_node(forest: list[lakes.Lake]) -> dict[int, lakes.Lake]:
     """Every land node that belongs to some real catchment (i.e. isn't on a chain that drains
     straight to the ocean without ever passing a local minimum -- see lakes.py's own
@@ -3242,12 +3255,18 @@ def list_rivers(world_id: str) -> dict:
     true-frame throughout, same as /worlds/{world_id}/plates. `404` if no world has been generated yet."""
     world = _require_world(_session_or_404(world_id))
     if world.hydrology_cache is None:
-        return {"elapsed_years": world.elapsed_years, "rivers": [], "coastline_segments": []}
+        return {
+            "elapsed_years": world.elapsed_years,
+            "rivers": [],
+            "coastline_segments": [],
+            "map_rivers": {"segments": [], "water_alpha": [], "canyon_alpha": [], "width_frac": []},
+        }
     rivers = hydrology.group_rivers(world.hydrology_cache)
     return {
         "elapsed_years": world.elapsed_years,
         "rivers": [_river_summary(world.hydrology_cache, river, i) for i, river in enumerate(rivers)],
         "coastline_segments": _coastline_segments_json(world),
+        "map_rivers": _map_rivers_json(world),
     }
 
 

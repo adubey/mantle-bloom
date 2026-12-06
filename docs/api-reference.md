@@ -1043,7 +1043,13 @@ runs once). `404` if no world has been generated yet.
       "num_tributaries": 3
     }
   ],
-  "coastline_segments": [[[0.91, 0.28, -0.04], [0.90, 0.29, -0.03]], ["..."]]
+  "coastline_segments": [[[0.91, 0.28, -0.04], [0.90, 0.29, -0.03]], ["..."]],
+  "map_rivers": {
+    "segments": [[[0.98, 0.12, -0.05], [0.97, 0.13, -0.05]], ["..."]],
+    "water_alpha": [0.42],
+    "canyon_alpha": [0.0],
+    "width_frac": [0.0]
+  }
 }
 ```
 
@@ -1079,6 +1085,11 @@ runs once). `404` if no world has been generated yet.
   are also drawn server-side into the `temperature`/`humidity`/`precipitation` views returned
   by `GET /worlds/{world_id}/render` (no separate endpoint or query param -- it's baked directly into
   those PNGs, same as rivers/lakes are baked into the elevation view).
+- `map_rivers` carries the 2D map-filtered, meandered river segments (`render_image.drawn_river_segments`,
+  with `hide_short_networks=True`) and per-segment `water_alpha`, `canyon_alpha`, and
+  `width_frac` arrays so the tessellated views (`TessellatedMap.tsx`, #1159) draw the exact
+  same rivers and canyon/water widths as the 2D maps without an extra endpoint. Empty arrays
+  before the first step.
 
 ## `GET /worlds/{world_id}/river_at?lat_deg=0&lon_deg=0`
 
@@ -1132,7 +1143,13 @@ been generated yet.
       }
     }
   ],
-  "coastline_segments": [[[0.91, 0.28, -0.04], [0.90, 0.29, -0.03]], ["..."]]
+  "coastline_segments": [[[0.91, 0.28, -0.04], [0.90, 0.29, -0.03]], ["..."]],
+  "map_rivers": {
+    "segments": [[[0.98, 0.12, -0.05], [0.97, 0.13, -0.05]], ["..."]],
+    "water_alpha": [0.42],
+    "canyon_alpha": [0.0],
+    "width_frac": [0.0]
+  }
 }
 ```
 
