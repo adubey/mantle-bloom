@@ -286,6 +286,7 @@ def main() -> None:
     sys.path[:0] = [str(HERE), str(HERE.parents[1] / "backend")]
     import calibrate_plate_forces as cal
     import run_rift_lines_d1 as d1
+    import trench_persistence as tp
     from app import torque
     from app.elevation_lines import line_spacing_rad
 
@@ -308,15 +309,7 @@ def main() -> None:
             results[str(myr)] = measure(world, spacing, reach)
             print(myr, json.dumps(results[str(myr)]), flush=True)
 
-    scratch = args.out.parent / f"{args.out.stem}-scratch"
-    scratch.mkdir(parents=True, exist_ok=True)
-    recorder = None
-    if setting["split_method"] == "rift_lines":
-        import rift_line_recorder as rec
-        from app import rift_damage
-
-        recorder = rec.Recorder(rift_damage.runtime(world).params.eps_cand)
-    d1.step_all(world, SimpleNamespace(years=targets[-1], step_myr=args.step_myr, max_steps=None, snapshot_every=0.0), scratch, recorder, take)
+    tp.step_plates_only(world, setting, targets[-1], args.step_myr, args.out, take)
     args.out.write_text(json.dumps({"seed": args.seed, "setting": args.setting, "spacing_rad": spacing, "reach_rad": reach,
                                     "tracking": tracker.log, "constants": {"match_spacings": MATCH_SPACINGS, "min_inherit": MIN_INHERIT, "link_spacings": LINK_SPACINGS, "chunk_spacings": CHUNK_SPACINGS,
                                                   "min_chunk_nodes": MIN_CHUNK_NODES, "min_aspect": MIN_ASPECT}, "at": results}, indent=1) + "\n")

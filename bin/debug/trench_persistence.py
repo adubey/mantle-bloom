@@ -44,6 +44,38 @@ def _observed(store, since: float):
     return store.last_seen >= since  # stamped with the step's start time (the prepass runs before elapsed advances)
 
 
+def boundary_inputs(world, spacing: float, reach: float):
+    """Yield (plate, inputs, band) for every non-empty plate, with the world's force forms applied, as the step's force
+    pass reads them. Shared by this script and `contact_fronts.py`."""
+    from app import torque
+
+    forms = torque.force_forms(world)
+    cache = world.boundary_search_cache or torque.BoundarySearchCache()
+    plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
+    for plate in plates:
+        found = cache.neighbours(plate, plates, reach)
+        inputs = torque.gather_boundary_force_inputs(plate, found, spacing, reach, cache)
+        torque.apply_force_forms(world, plate, found, inputs, forms)
+        yield plate, inputs, (inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0)
+
+
+def step_plates_only(world, setting: dict, years: float, step_myr: float, out: Path, take) -> None:
+    """Step `world` plates-only for `years` Myr, calling `take(world, myr)` after each step, with RFC 0018's rift-line
+    recorder when the setting splits along rift lines. Scratch output goes beside `out`."""
+    sys.path[:0] = [str(HERE), str(HERE.parents[1] / "backend")]
+    import run_rift_lines_d1 as d1
+
+    scratch = out.parent / f"{out.stem}-scratch"
+    scratch.mkdir(parents=True, exist_ok=True)
+    recorder = None
+    if setting["split_method"] == "rift_lines":
+        import rift_line_recorder as rec
+        from app import rift_damage
+
+        recorder = rec.Recorder(rift_damage.runtime(world).params.eps_cand)
+    d1.step_all(world, SimpleNamespace(years=years, step_myr=step_myr, max_steps=None, snapshot_every=0.0), scratch, recorder, take)
+
+
 def run(args: argparse.Namespace) -> None:
     sys.path[:0] = [str(HERE), str(HERE.parents[1] / "backend")]
     import calibrate_plate_forces as cal
@@ -99,15 +131,10 @@ def run(args: argparse.Namespace) -> None:
             print("evidence stamps this step:", sorted(stamps), "elapsed", world.elapsed_years, flush=True)
         state["since"] = world.elapsed_years
         if round(myr / args.every) * args.every == myr:
-            forms = torque.force_forms(world)
             reach = torque.boundary_force_reach_rad(spacing)
-            cache = world.boundary_search_cache or torque.BoundarySearchCache()
-            plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
-            for plate in plates:
-                neighbours = cache.neighbours(plate, plates, reach)
-                inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing, reach, cache)
-                torque.apply_force_forms(world, plate, neighbours, inputs, forms)
-                band = (inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0)
+            count = 0
+            for plate, inputs, band in boundary_inputs(world, spacing, reach):
+                count += 1
                 if not band.any():
                     lengths.append((myr, plate.plate_id, float(plate.node_areas_m2().sum()), 0.0, 0.0, 0.0))
                     continue
@@ -116,17 +143,9 @@ def run(args: argparse.Namespace) -> None:
                 pulling = torque.pulling_nodes(plate, inputs, mask)
                 lengths.append((myr, plate.plate_id, float(plate.node_areas_m2().sum()), float(ds[band].sum()),
                                 float(ds[mask].sum()), float(ds[pulling].sum())))
-            print(myr, "Myr", len(plates), "plates", flush=True)
+            print(myr, "Myr", count, "plates", flush=True)
 
-    scratch = args.out.parent / f"{args.out.stem}-scratch"
-    scratch.mkdir(parents=True, exist_ok=True)
-    recorder = None
-    if setting["split_method"] == "rift_lines":
-        import rift_line_recorder as rec
-        from app import rift_damage
-
-        recorder = rec.Recorder(rift_damage.runtime(world).params.eps_cand)
-    d1.step_all(world, SimpleNamespace(years=args.years, step_myr=args.step_myr, max_steps=None, snapshot_every=0.0), scratch, recorder, take)
+    step_plates_only(world, setting, args.years, args.step_myr, args.out, take)
     cat = {k: (np.concatenate(v) if v else np.zeros(0)) for k, v in rows.items()}
     np.savez_compressed(args.out, **cat, lengths=np.array(lengths, dtype=float), bin_rad=bin_rad, seed=args.seed,
                         setting=args.setting, step_myr=args.step_myr, years=args.years)
