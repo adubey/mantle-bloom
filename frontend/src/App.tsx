@@ -2385,8 +2385,8 @@ export default function App() {
               </button>
               <button
                 onClick={() => setShowAnimationModal(true)}
-                disabled={busy || !summary || animating || playing || meshField !== null}
-                title={meshField ? "Recording isn't available in the tessellated views" : "Record animation"}
+                disabled={busy || !summary || animating || playing}
+                title="Record animation"
                 aria-label="Record animation"
                 // Flashes red/grey while a recording is in flight (see index.css's
                 // .record-flashing, which overrides the static `color` below for as long as
@@ -2395,7 +2395,7 @@ export default function App() {
                 className={animating ? "record-flashing" : undefined}
                 style={{
                   flex: 1, fontSize: 15, lineHeight: 1, padding: "4px 0",
-                  color: busy || !summary || animating || playing || meshField ? undefined : "#ff5f56",
+                  color: busy || !summary || animating || playing ? undefined : "#ff5f56",
                 }}
               >
                 ⏺
