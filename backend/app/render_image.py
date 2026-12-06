@@ -3822,6 +3822,38 @@ def _run_animation_step_batch(
     return stopped_early
 
 
+class Mp4FrameEncoder:
+    """An in-memory H.264/MP4 writer fed one frame at a time (shared by the server-rendered
+    `stream_animation_mp4` and the client-rendered tessellated recordings).
+
+    H.264's yuv420p pixel format needs even dimensions, so an odd width/height is cropped by a
+    single pixel rather than rejected. `+faststart` relocates the moov atom to the front so a
+    <video> element can begin playback before the whole blob has arrived."""
+
+    def __init__(self, width: int, height: int) -> None:
+        self.width, self.height = width - (width % 2), height - (height % 2)
+        self._buf = io.BytesIO()
+        self.container = av.open(self._buf, mode="w", format="mp4")
+        self.stream = self.container.add_stream("libx264", rate=ANIMATION_FPS)
+        self.stream.width, self.stream.height = self.width, self.height
+        self.stream.pix_fmt = "yuv420p"
+        self.stream.options = {"crf": ANIMATION_CRF, "movflags": "+faststart"}
+
+    def add_rgb(self, rgb24: np.ndarray) -> None:
+        _encode_rgb_to_mp4(rgb24, self.width, self.height, self.stream, self.container)
+
+    def flush(self) -> None:
+        for packet in self.stream.encode():
+            self.container.mux(packet)
+
+    def close(self) -> None:
+        """Idempotent; must run even for an abandoned run, or the native libx264 context leaks."""
+        self.container.close()
+
+    def getvalue(self) -> bytes:
+        return self._buf.getvalue()
+
+
 def stream_animation_mp4(
     world: World,
     projection: str,
@@ -3892,15 +3924,9 @@ def stream_animation_mp4(
     every frame against the first frame's palette just to stop static regions flickering).
     H.264's yuv420p pixel format needs even dimensions, so an odd requested width/height is
     cropped by a single pixel here rather than rejected upstream."""
-    enc_w, enc_h = width - (width % 2), height - (height % 2)
-    buf = io.BytesIO()
-    container = av.open(buf, mode="w", format="mp4")
-    stream = container.add_stream("libx264", rate=ANIMATION_FPS)
-    stream.width, stream.height = enc_w, enc_h
-    stream.pix_fmt = "yuv420p"
-    # +faststart relocates the moov atom to the front of the file so a <video> element can
-    # begin playback before the whole blob has arrived.
-    stream.options = {"crf": ANIMATION_CRF, "movflags": "+faststart"}
+    encoder = Mp4FrameEncoder(width, height)
+    enc_w, enc_h = encoder.width, encoder.height
+    stream, container = encoder.stream, encoder.container
 
     rust_eligible = (
         render_png is _ORIG_RENDER_PNG
@@ -4000,8 +4026,7 @@ def stream_animation_mp4(
             logging.getLogger(__name__).exception("animation failed after frame %s", frames_box[0])
             failure = f"{type(exc).__name__}: {exc}"
 
-        for packet in stream.encode():  # flush libx264's remaining buffered frames
-            container.mux(packet)
+        encoder.flush()  # libx264's remaining buffered frames
     finally:
         if preview_renderer is not None:
             preview_renderer.close()
@@ -4011,5 +4036,5 @@ def stream_animation_mp4(
         # GeneratorExit path): the encoder context must still be closed, or each abandoned
         # run leaks a native libx264 context. Closed exactly once -- normal completion
         # reaches this same finally instead of closing inline above.
-        container.close()
-    yield ("done", buf.getvalue(), stopped_early, failure)
+        encoder.close()
+    yield ("done", encoder.getvalue(), stopped_early, failure)

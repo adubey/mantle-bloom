@@ -563,6 +563,7 @@ async function readStreamMessages(
   onProgress: (msg: Record<string, unknown>) => void,
   onChunk?: (byteLength: number) => void,
   onHeartbeat?: (msg: Record<string, unknown>) => void,
+  onFrameReady?: (frame: number) => void,
 ): Promise<Record<string, unknown> | null> {
   let done: Record<string, unknown> | null = null;
   await readNdjsonLines(
@@ -573,6 +574,8 @@ async function readStreamMessages(
         onProgress(msg);
       } else if (msg.type === "heartbeat") {
         onHeartbeat?.(msg);
+      } else if (msg.type === "frame_ready") {
+        onFrameReady?.(Number(msg.frame));
       } else if (msg.type === "error") {
         throw new Error(String(msg.detail));
       } else if (msg.type === "done") {
@@ -941,6 +944,19 @@ export interface AnimationJobStatus {
   error: string | null;
   projection: Projection;
   view: MapView;
+  // "client_rendered" for a tessellated view, whose frames this tab draws (#1166);
+  // `client_render` then says how, so a reloaded tab can carry on.
+  mode?: "server_rendered" | "client_rendered";
+  client_render?: {
+    rivers: boolean;
+    plate_boundaries: boolean;
+    coastline: boolean;
+    graticule: boolean;
+    globe_distance: number;
+    width: number;
+    height: number;
+    rotation: string | null;
+  } | null;
 }
 
 // Play/Stop (backend app/run_control.py, #375): the server steps the world itself while
@@ -1311,6 +1327,7 @@ async function consumeAnimationStream(
   logContext: Record<string, unknown>,
   onProgress?: (progress: AnimateProgress) => void,
   cancelSignal?: AbortSignal,
+  onFrameReady?: (frame: number) => void,
 ): Promise<AnimateResponse> {
   const startedAt = Date.now();
   let stage = "request";
@@ -1386,6 +1403,7 @@ async function consumeAnimationStream(
           });
         }
       },
+      onFrameReady,
     );
 
     if (!done) throw new Error("animation stream ended without a result");
@@ -1436,7 +1454,7 @@ async function consumeAnimationStream(
 export async function animateWorld(
   worldId: WorldId,
   projection: Projection,
-  view: Exclude<MapView, TessellatedView>,
+  view: MapView,
   width: number,
   height: number,
   rotation: number[] | undefined,
@@ -1447,6 +1465,8 @@ export async function animateWorld(
   cancelSignal?: AbortSignal,
   unbounded = false,
   previewIntermediateSteps = false,
+  clientRender?: ClientRenderParams,
+  onFrameReady?: (frame: number) => void,
 ): Promise<AnimateResponse> {
   return consumeAnimationStream(
     `${worldBase(API_BASE, worldId)}/animate`,
@@ -1464,12 +1484,64 @@ export async function animateWorld(
         num_frames: numFrames,
         unbounded,
         preview_intermediate_steps: previewIntermediateSteps,
+        client_render: clientRender
+          ? {
+            rivers: clientRender.rivers,
+            plate_boundaries: clientRender.plateBoundaries,
+            coastline: clientRender.coastline,
+            graticule: clientRender.graticule,
+            globe_distance: clientRender.globeDistance,
+          }
+          : undefined,
       }),
     },
     { projection, view, width, height, requestedFrames: numFrames, stepsPerFrame, unbounded, previewIntermediateSteps },
     onProgress,
     cancelSignal,
+    onFrameReady,
   );
+}
+
+// What the browser needs to draw a tessellated recording's frames (#1166): the line layers as
+// enabled when it started, and the globe camera distance, fixed for the whole run.
+export interface ClientRenderParams {
+  rivers: boolean;
+  plateBoundaries: boolean;
+  coastline: boolean;
+  graticule: boolean;
+  globeDistance: number;
+}
+
+// One frame of a tessellated recording to draw: the GET /globe mesh and the line data the
+// enabled layers draw (keys of a disabled layer are absent).
+export interface RecordingFrameData {
+  mesh: ArrayBuffer;
+  lines: { map_rivers?: MapRiverSegments; coastline_segments?: Segment[]; plates?: PlateSummary[] };
+}
+
+// Splits GET /animate/frames/{n}'s body: a u32 little-endian mesh length, the mesh, then JSON.
+export function parseRecordingFrame(body: ArrayBuffer): RecordingFrameData {
+  const meshLength = new DataView(body).getUint32(0, true);
+  const mesh = body.slice(4, 4 + meshLength);
+  const json = new TextDecoder().decode(new Uint8Array(body, 4 + meshLength));
+  return { mesh, lines: JSON.parse(json) as RecordingFrameData["lines"] };
+}
+
+// Null when the frame is no longer waiting (another tab already drew it).
+export async function fetchAnimationFrame(worldId: WorldId, frame: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
+  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, { signal });
+  if (resp.status === 404) return null;
+  return asArrayBuffer(resp);
+}
+
+export async function uploadAnimationFrame(worldId: WorldId, frame: number, png: Blob, signal?: AbortSignal): Promise<void> {
+  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, {
+    method: "POST",
+    headers: { "Content-Type": "image/png" },
+    body: png,
+    signal,
+  });
+  if (!resp.ok) throw new Error(`${resp.status} ${resp.statusText}: ${await resp.text()}`);
 }
 
 // Reconnect to an in-progress or finished-but-uncollected background animation (#1033).
@@ -1477,6 +1549,7 @@ export async function attachAnimationStream(
   worldId: WorldId,
   onProgress?: (progress: AnimateProgress) => void,
   cancelSignal?: AbortSignal,
+  onFrameReady?: (frame: number) => void,
 ): Promise<AnimateResponse> {
   return consumeAnimationStream(
     `${worldBase(API_BASE, worldId)}/animate/stream`,
@@ -1484,6 +1557,7 @@ export async function attachAnimationStream(
     { reconnected: true },
     onProgress,
     cancelSignal,
+    onFrameReady,
   );
 }
 
@@ -1529,6 +1603,14 @@ export interface AnimationRecovery {
   view: string;
   width: number;
   height: number;
+  // Present when the interrupted run was a tessellated recording (#1166).
+  client_render?: {
+    rivers: boolean;
+    plate_boundaries: boolean;
+    coastline: boolean;
+    graticule: boolean;
+    globe_distance: number;
+  };
 }
 
 export async function fetchAnimationRecovery(worldId: WorldId): Promise<AnimationRecovery | null> {

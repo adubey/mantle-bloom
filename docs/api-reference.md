@@ -892,6 +892,44 @@ at least one frame, `done` carries the partial video and an `error` string; the 
 checkpoint remains available for recovery. Failures before a frame or while finalizing the
 encoder emit an `{"type": "error", "detail": "..."}` line instead.
 
+### Tessellated views (client-rendered recordings)
+
+`view` may also be `combinedTessellated`, `elevationTessellated` or `biomeTessellated` (#1166),
+which are drawn in the browser. These require, and only these accept, a `client_render` object:
+
+```json
+{ "client_render": { "rivers": true, "plate_boundaries": true, "coastline": false,
+                     "graticule": false, "globe_distance": 3.2 } }
+```
+
+The booleans are the WebGL line layers to include; `globe_distance` is the perspective globe's
+camera distance, fixed for the run. `preview_intermediate_steps` is ignored. The job's `GET
+/worlds/{world_id}/run` `animation` object gains `mode` (`"client_rendered"` or
+`"server_rendered"`) and `client_render` (the object above plus `width`, `height` and `rotation`),
+so a reloaded tab can carry on drawing.
+
+The stream adds `{"type": "frame_ready", "frame": k, "total", "elapsed_years"}` lines: frame `k`
+(0-based) can be fetched and drawn. `progress` lines carry no `image_base64` (the tab already has
+it). The run publishes at most three frames ahead of the encoded ones; past that it waits and the
+world stops stepping until uploads arrive or Stop is pressed. A reattaching stream is replayed a
+`frame_ready` for every frame still waiting.
+
+## `GET /worlds/{world_id}/animate/frames/{frame}`
+
+The data for one waiting frame of a client-rendered recording, `application/octet-stream`: a u32
+little-endian byte length, that many bytes of `/globe` mesh container, then UTF-8 JSON with the
+enabled line layers (`map_rivers` and `coastline_segments` as `/rivers` returns them, `plates` as
+`/plates` returns them; a disabled layer's key is absent). `404` if the frame isn't waiting (never
+published, or already encoded); `409` if the active animation is rendered on the server.
+
+## `POST /worlds/{world_id}/animate/frames/{frame}`
+
+Uploads the browser's PNG (`image/png` body) for a published frame. It must be exactly the job's
+`width` x `height` (RGB or RGBA; alpha is dropped), else `400`. Frames are encoded in order;
+an early upload waits for the frames before it. Uploading an already-encoded or already-received
+frame is a no-op (`200`), so two tabs can both draw. `404` if the frame was never published.
+Returns `{"status": "ok", "accepted": bool}`.
+
 ## `GET /worlds/{world_id}/animate/stream`
 
 Reconnects to an in-progress or finished-but-uncollected background animation (#1033) using the

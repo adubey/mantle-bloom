@@ -3472,3 +3472,65 @@ def test_delete_while_busy_is_refused(client):
     assert raw.delete(f"/worlds/{world_id}").status_code == 200
     assert world_id not in {w["world_id"] for w in raw_list_worlds()}
 
+
+
+def _tessellated_animate_body(**overrides) -> dict:
+    body = {
+        "projection": "globe", "view": "elevationTessellated", "width": 120, "height": 80,
+        "step_years": 1_000_000, "num_frames": 2,
+        "client_render": {"rivers": True, "plate_boundaries": True, "coastline": True, "graticule": True},
+    }
+    return {**body, **overrides}
+
+
+def test_animate_client_render_is_required_for_tessellated_views_and_only_for_them(client):
+    _post_generate(client, json={"seed": 9, "num_plates": 6})
+    no_params = client.post("/world/animate", json=_tessellated_animate_body(client_render=None))
+    assert no_params.status_code == 400
+    flat_view = client.post("/world/animate", json=_tessellated_animate_body(view="elevation"))
+    assert flat_view.status_code == 400
+
+
+def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_server(client):
+    import struct
+    import threading as _threading
+
+    from app import globe_mesh as _globe_mesh
+
+    _post_generate(client, json={"seed": 9, "num_plates": 6})
+    result: dict = {}
+
+    def record():
+        resp = client.post("/world/animate", json=_tessellated_animate_body())
+        result["messages"] = [json.loads(line) for line in resp.text.splitlines() if line.strip()]
+
+    thread = _threading.Thread(target=record)
+    thread.start()
+    try:
+        for frame in range(2):
+            assert _wait_until(lambda: client.get(f"/world/animate/frames/{frame}").status_code == 200, timeout=60)
+            snapshot = client.get(f"/world/animate/frames/{frame}").content
+            (mesh_length,) = struct.unpack_from("<I", snapshot)
+            assert snapshot[4:8] == _globe_mesh.MAGIC
+            lines = json.loads(snapshot[4 + mesh_length:])
+            assert set(lines) == {"map_rivers", "coastline_segments", "plates"}
+            wrong = io.BytesIO()
+            Image.new("RGB", (10, 10)).save(wrong, "PNG")
+            assert client.post(f"/world/animate/frames/{frame}", content=wrong.getvalue()).status_code == 400
+            png = io.BytesIO()
+            Image.new("RGB", (120, 80), (frame * 80, 30, 60)).save(png, "PNG")
+            assert client.post(f"/world/animate/frames/{frame}", content=png.getvalue()).status_code == 200
+            # A second tab uploading the same frame changes nothing.
+            assert client.post(f"/world/animate/frames/{frame}", content=png.getvalue()).status_code == 200
+    finally:
+        thread.join(timeout=60)
+    messages = result["messages"]
+    assert [m["frame"] for m in messages if m["type"] == "frame_ready"] == [0, 1]
+    progress = [m for m in messages if m["type"] == "progress"]
+    assert [m["frame"] for m in progress] == [1, 2]
+    assert all("image_base64" not in m for m in progress)
+    done = messages[-1]
+    assert done["type"] == "done" and done["error"] is None
+    with av.open(io.BytesIO(base64.b64decode(done["video_base64"]))) as container:
+        assert sum(1 for _ in container.decode(video=0)) == 2
+    assert client.get("/world/animate/frames/0").status_code == 404

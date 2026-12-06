@@ -9,6 +9,7 @@ import concurrent.futures
 import contextlib
 import json
 import logging
+import struct
 import os
 import tempfile
 import threading
@@ -29,6 +30,7 @@ from . import (
     billing,
     body_limit,
     checkpoint,
+    client_animation,
     continent_layout,
     cross_section as cross_section_view,
     debug_worlds,
@@ -333,6 +335,33 @@ class StepRequest(BaseModel):
     years: float
 
 
+class ClientRenderRequest(BaseModel):
+    """What the browser needs to draw a tessellated recording's frames (#1166): which WebGL line
+    layers to include (as enabled when the recording started) and the globe camera distance, so
+    the zoom is fixed for the whole run."""
+    rivers: bool = False
+    plate_boundaries: bool = False
+    coastline: bool = False
+    graticule: bool = False
+    globe_distance: float = 3.0
+
+    def params(self) -> dict:
+        """The fields as a recovery record and a reattaching tab read them. `graticule` needs no
+        server data: it is drawn from the flag alone."""
+        return {
+            "rivers": self.rivers, "plate_boundaries": self.plate_boundaries, "coastline": self.coastline,
+            "graticule": self.graticule, "globe_distance": self.globe_distance,
+        }
+
+
+# The tessellated views the browser renders itself, and the /globe field each one shows.
+TESSELLATED_VIEW_FIELDS = {
+    "combinedTessellated": "combined",
+    "elevationTessellated": "elevation",
+    "biomeTessellated": "biome",
+}
+
+
 class AnimateRequest(BaseModel):
     # Same shape/defaults as /worlds/{world_id}/render's own query params (see `render`), plus the two
     # animation-specific knobs below. `rotation` is a 9-comma-separated-float string, same
@@ -362,6 +391,8 @@ class AnimateRequest(BaseModel):
     # uses non-blocking parallel Rust rendering when available (#1039), falling back to
     # synchronous rendering under the session lock on Python-only views.
     preview_intermediate_steps: bool = False
+    # Required for (and only valid with) the tessellated views, which the browser renders (#1166).
+    client_render: ClientRenderRequest | None = None
 
 
 class ExportHexGridRequest(BaseModel):
@@ -939,6 +970,38 @@ def _map_rivers_json(world: World) -> dict:
         "canyon_alpha": np.round(canyon_alpha, 4).tolist(),
         "width_frac": np.round(width_frac, 4).tolist(),
     }
+
+
+def _empty_river_lines() -> dict:
+    return {
+        "coastline_segments": [],
+        "map_rivers": {"segments": [], "water_alpha": [], "canyon_alpha": [], "width_frac": []},
+    }
+
+
+def _line_layers_payload(world: World, layers: ClientRenderRequest) -> dict:
+    """The line data the enabled WebGL layers draw, as /rivers and /plates return it (the same
+    helpers), for a client-rendered recording frame (#1166). Layers that are off are omitted."""
+    payload: dict = {}
+    if layers.rivers or layers.coastline:
+        lines = _empty_river_lines() if world.hydrology_cache is None else {
+            "coastline_segments": _coastline_segments_json(world), "map_rivers": _map_rivers_json(world),
+        }
+        if layers.rivers:
+            payload["map_rivers"] = lines["map_rivers"]
+        if layers.coastline:
+            payload["coastline_segments"] = lines["coastline_segments"]
+    if layers.plate_boundaries:
+        payload["plates"] = _plates_payload(world)["plates"]
+    return payload
+
+
+def _client_frame_snapshot(world: World, world_id: str, field: str, layers: ClientRenderRequest) -> bytes:
+    """One recording frame's data for the tab to draw: a u32 little-endian length, that many
+    bytes of `/globe` mesh container, then the enabled line layers as UTF-8 JSON."""
+    mesh = _globe_payload(world, world_id, field, True, True)
+    lines = json.dumps(_line_layers_payload(world, layers)).encode("utf-8")
+    return struct.pack("<I", len(mesh)) + mesh + lines
 
 
 def _leaf_lakes_by_node(forest: list[lakes.Lake]) -> dict[int, lakes.Lake]:
@@ -2165,6 +2228,24 @@ def _admin_preview(session, projection, view, width, height, rotation, has_relie
     return None if entry is None else entry["image_base64"]
 
 
+def _globe_payload(world: World, world_id: str, field: str, smooth_sea_ice: bool, soft_sea_ice_edge: bool) -> bytes:
+    """`/globe`'s binary mesh for `world`; the caller holds the session lock (or the run does)."""
+    started = time.perf_counter()
+    mesh = globe_mesh.globe_mesh(world)
+    meshed = time.perf_counter()
+    attributes = globe_mesh.field_attributes(
+        world, mesh, field, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge,
+    )
+    sampled = time.perf_counter()
+    payload = globe_mesh.encode(world, field, mesh, attributes, world_id=world_id)
+    encoded = time.perf_counter()
+    _logger.debug(
+        "globe %s field=%s: mesh %.0f ms, attributes %.0f ms, encode %.0f ms, %d bytes",
+        world_id, field, 1e3 * (meshed - started), 1e3 * (sampled - meshed), 1e3 * (encoded - sampled), len(payload),
+    )
+    return payload
+
+
 @app.get("/worlds/{world_id}/globe")
 def globe(world_id: str, field: str = "elevation", smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True) -> Response:
     """The tessellated views' mesh: the node triangulation plus `field`'s per-vertex values, in
@@ -2177,19 +2258,7 @@ def globe(world_id: str, field: str = "elevation", smooth_sea_ice: bool = True, 
         raise HTTPException(status_code=400, detail=f"unknown globe field {field!r}; choices are {globe_mesh.FIELDS}")
     with session.lock:
         world = _require_world(session)
-        started = time.perf_counter()
-        mesh = globe_mesh.globe_mesh(world)
-        meshed = time.perf_counter()
-        attributes = globe_mesh.field_attributes(
-            world, mesh, field, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge,
-        )
-        sampled = time.perf_counter()
-        payload = globe_mesh.encode(world, field, mesh, attributes, world_id=world_id)
-    encoded = time.perf_counter()
-    _logger.debug(
-        "globe %s field=%s: mesh %.0f ms, attributes %.0f ms, encode %.0f ms, %d bytes",
-        world_id, field, 1e3 * (meshed - started), 1e3 * (sampled - meshed), 1e3 * (encoded - sampled), len(payload),
-    )
+        payload = _globe_payload(world, world_id, field, smooth_sea_ice, soft_sea_ice_edge)
     return Response(content=payload, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 
@@ -2353,6 +2422,11 @@ def _animate_message_line(
             "total": total,
             "elapsed_years": elapsed_years,
         }) + "\n", last_frame, False
+    if message[0] == "frame_ready":
+        _, index, total, elapsed_years = message
+        return json.dumps({
+            "type": "frame_ready", "frame": index, "total": total, "elapsed_years": elapsed_years,
+        }) + "\n", last_frame, False
     if message[0] == "progress":
         _, frame, total, frame_png, elapsed_years = message
         if not already_checkpointed:
@@ -2365,7 +2439,6 @@ def _animate_message_line(
             "type": "progress",
             "frame": frame,
             "total": total,
-            "image_base64": base64.b64encode(frame_png).decode("ascii"),
             "elapsed_years": elapsed_years,
             # Each frame's step_fn call already records a stats.py snapshot onto
             # World.stats_history (see World.record_stats, called from step_world)
@@ -2373,6 +2446,8 @@ def _animate_message_line(
             # even when parallel_render pipelines the next step ahead (#155, #1033).
             "stats": stats_snap,
         }
+        if frame_png is not None:  # client-rendered frames carry no image: the tab drew it (#1166)
+            progress_payload["image_base64"] = base64.b64encode(frame_png).decode("ascii")
         if seconds_per_step is not None:
             progress_payload["seconds_per_step"] = seconds_per_step
         return json.dumps(progress_payload) + "\n", frame, False
@@ -2436,6 +2511,44 @@ def _make_animation_preview_callback(job: animation_job.AnimationJob, total_fram
     return _on_preview
 
 
+def _animation_spec(req: AnimateRequest) -> dict:
+    """The run's static parameters, as the recovery sidecar records them (#638)."""
+    spec = {
+        "total_frames": req.num_frames,
+        "steps_per_frame": req.steps_per_frame,
+        "step_years": req.step_years,
+        "projection": req.projection,
+        "view": req.view,
+        "width": req.width,
+        "height": req.height,
+    }
+    if req.client_render is not None:
+        spec["client_render"] = req.client_render.params()
+    return spec
+
+
+def _make_animation_stream(session, world, req: AnimateRequest, view_rotation, job, on_preview, on_frame_boundary):
+    """The run's message generator: server-rendered frames, or a tessellated view's
+    browser-rendered ones (#1166). Both yield the shapes `_animate_message_line` folds."""
+    step_fn = lambda w, y: _animate_step(session, w, y)  # noqa: E731
+    if req.client_render is not None and job.exchange is not None:
+        layers = req.client_render
+        field = TESSELLATED_VIEW_FIELDS[req.view]
+        return client_animation.stream_client_rendered_animation(
+            world, job.exchange,
+            lambda: _client_frame_snapshot(world, session.world_id, field, layers),
+            req.step_years, req.steps_per_frame, req.num_frames,
+            step_fn=step_fn, stop_event=job.stop_event,
+            on_step_timing=job.set_seconds_per_step, on_frame_boundary=on_frame_boundary,
+        )
+    return render_image.stream_animation_mp4(
+        world, req.projection, req.view, req.width, req.height, view_rotation,
+        req.step_years, req.steps_per_frame, req.num_frames,
+        step_fn=step_fn, stop_event=job.stop_event, on_preview=on_preview,
+        on_step_timing=job.set_seconds_per_step, on_frame_boundary=on_frame_boundary,
+    )
+
+
 def _run_animation_worker(
     session: WorldSession,
     req: AnimateRequest,
@@ -2468,15 +2581,7 @@ def _run_animation_worker(
                 else None
             )
 
-            anim_spec = {
-                "total_frames": req.num_frames,
-                "steps_per_frame": req.steps_per_frame,
-                "step_years": req.step_years,
-                "projection": req.projection,
-                "view": req.view,
-                "width": req.width,
-                "height": req.height,
-            }
+            anim_spec = _animation_spec(req)
             boundary = [0, 0.0]
 
             def _on_frame_boundary(frame_num: int, boundary_elapsed: float) -> None:
@@ -2485,14 +2590,8 @@ def _run_animation_worker(
                 _record_frame_checkpoint_locked(session, world, anim_spec, frame_num)
                 _apply_pending_controls_locked(session, world)
 
-            animation = render_image.stream_animation_mp4(
-                world, req.projection, req.view, req.width, req.height, view_rotation,
-                req.step_years, req.steps_per_frame, req.num_frames,
-                step_fn=lambda w, y: _animate_step(session, w, y),
-                stop_event=job.stop_event,
-                on_preview=on_preview,
-                on_step_timing=job.set_seconds_per_step,
-                on_frame_boundary=_on_frame_boundary,
+            animation = _make_animation_stream(
+                session, world, req, view_rotation, job, on_preview, _on_frame_boundary
             )
             pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="animate-step")
             while True:
@@ -2516,6 +2615,9 @@ def _run_animation_worker(
                 )
                 if message[0] == "heartbeat":
                     job.publish_heartbeat(line, elapsed_years=message[3], seconds_per_step=step_rate)
+                    continue
+                if message[0] == "frame_ready":
+                    job.publish_frame_ready(line, frame=message[1])
                     continue
                 if message[0] == "done":
                     _, _, stopped_early, *failure = message
@@ -2580,6 +2682,13 @@ def _run_animation_worker(
             session.finish_animation_operation(_complete_job)
 
 
+def _client_render_summary(req: AnimateRequest) -> dict | None:
+    """What a reattaching tab needs to render a client-rendered job's frames the same way."""
+    if req.client_render is None:
+        return None
+    return {**req.client_render.params(), "width": req.width, "height": req.height, "rotation": req.rotation}
+
+
 @app.post("/worlds/{world_id}/animate")
 def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
     """The "File > Make Animation" action: starts a server-side background animation job
@@ -2599,10 +2708,18 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
     session = _session_or_404(world_id)
     if req.projection not in projections.PROJECTIONS:
         raise HTTPException(status_code=400, detail=f"unknown projection {req.projection!r}")
-    if req.view not in render_image.VIEWS:
+    tessellated = req.view in TESSELLATED_VIEW_FIELDS
+    if tessellated != (req.client_render is not None):
+        raise HTTPException(
+            status_code=400,
+            detail="client_render is required for the tessellated views and invalid for the others",
+        )
+    if req.view not in render_image.VIEWS and not tessellated:
         raise HTTPException(status_code=400, detail=f"unknown view {req.view!r}; choices are {render_image.VIEWS}")
     if not (1 <= req.width <= MAX_RENDER_DIMENSION_PX and 1 <= req.height <= MAX_RENDER_DIMENSION_PX):
         raise HTTPException(status_code=400, detail=f"width/height must be in [1, {MAX_RENDER_DIMENSION_PX}]")
+    if req.client_render is not None and not np.isfinite(req.client_render.globe_distance):
+        raise HTTPException(status_code=400, detail="globe_distance must be finite")
     if not (1 <= req.num_frames <= MAX_ANIMATION_FRAMES):
         raise HTTPException(status_code=400, detail=f"num_frames must be in [1, {MAX_ANIMATION_FRAMES}]")
     if not 1 <= req.steps_per_frame <= MAX_STEPS_PER_FRAME:
@@ -2621,6 +2738,8 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
         projection=req.projection,
         view=req.view,
         elapsed_years=initial_elapsed,
+        client_render=_client_render_summary(req),
+        exchange=client_animation.ClientFrameExchange(req.width, req.height) if tessellated else None,
     )
     sub = job.subscribe(replay_latest=False)
 
@@ -2663,6 +2782,47 @@ def animate_stream(world_id: str) -> StreamingResponse:
         raise HTTPException(status_code=404, detail="no active or pending animation for this world")
     sub = job.subscribe(replay_latest=True)
     return StreamingResponse(job.iter_stream_async(sub), media_type="application/x-ndjson")
+
+
+def _client_rendered_job(world_id: str) -> animation_job.AnimationJob:
+    job = _session_or_404(world_id, hydrate=False).get_animation_job()
+    if job is None or not job.is_active():
+        raise HTTPException(status_code=404, detail="no active animation for this world")
+    if job.exchange is None:
+        raise HTTPException(status_code=409, detail="the active animation is rendered on the server")
+    return job
+
+
+@app.get("/worlds/{world_id}/animate/frames/{frame}")
+def animate_frame_snapshot(world_id: str, frame: int) -> Response:
+    """The data for one frame of a client-rendered (tessellated) recording: a u32 little-endian
+    mesh length, the `/globe` mesh, then the enabled line layers as JSON. `404` if the frame
+    isn't waiting to be rendered (never published, or already encoded); `409` if the active
+    animation is rendered on the server (#1166)."""
+    job = _client_rendered_job(world_id)
+    assert job.exchange is not None
+    snapshot = job.exchange.snapshot(frame)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail=f"frame {frame} is not waiting to be rendered")
+    return Response(content=snapshot, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/worlds/{world_id}/animate/frames/{frame}")
+async def animate_frame_upload(world_id: str, frame: int, request: Request) -> dict:
+    """Upload the browser's rendered PNG for `frame`. It must be exactly the job's width x
+    height. Frames are encoded in order, out-of-order uploads wait for their predecessors, and
+    repeating an upload of an encoded frame is a no-op (`200`), so two tabs can both render.
+    `400` for a wrong-size or unreadable image, `404` for a frame that was never published."""
+    job = _client_rendered_job(world_id)
+    assert job.exchange is not None
+    body = await request.body()
+    try:
+        accepted = await asyncio.to_thread(job.exchange.submit, frame, body)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"frame {frame} is not waiting to be rendered") from None
+    except client_animation.FrameUploadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"status": "ok", "accepted": accepted}
 
 
 @app.delete("/worlds/{world_id}/animate/result")
@@ -2893,6 +3053,14 @@ def _controls_state(world: World) -> dict:
     }
 
 
+def _plates_payload(world: World) -> dict:
+    overlaps = _plate_overlaps(world)
+    return {
+        "elapsed_years": world.elapsed_years,
+        "plates": [_plate_summary(p, world, overlaps) for p in world.plates],
+    }
+
+
 @app.get("/worlds/{world_id}/plates")
 def list_plates(world_id: str) -> dict:
     """Every plate's outline + metadata (point count, bounding ellipse) as JSON, for the
@@ -2903,12 +3071,7 @@ def list_plates(world_id: str) -> dict:
     `404` if no world has been generated yet."""
     session = _session_or_404(world_id)
     with session.lock:
-        world = _require_world(session)
-        overlaps = _plate_overlaps(world)
-        return {
-            "elapsed_years": world.elapsed_years,
-            "plates": [_plate_summary(p, world, overlaps) for p in world.plates],
-        }
+        return _plates_payload(_require_world(session))
 
 
 @app.get("/worlds/{world_id}/stats")
@@ -3327,12 +3490,7 @@ def list_rivers(world_id: str) -> dict:
     true-frame throughout, same as /worlds/{world_id}/plates. `404` if no world has been generated yet."""
     world = _require_world(_session_or_404(world_id))
     if world.hydrology_cache is None:
-        return {
-            "elapsed_years": world.elapsed_years,
-            "rivers": [],
-            "coastline_segments": [],
-            "map_rivers": {"segments": [], "water_alpha": [], "canyon_alpha": [], "width_frac": []},
-        }
+        return {"elapsed_years": world.elapsed_years, "rivers": [], **_empty_river_lines()}
     rivers = hydrology.group_rivers(world.hydrology_cache)
     return {
         "elapsed_years": world.elapsed_years,

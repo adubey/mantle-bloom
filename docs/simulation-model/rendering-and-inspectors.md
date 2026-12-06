@@ -452,8 +452,21 @@ network requests during drags and zooms. Rivers start on by default and Coastlin
 (persisted in `mantle-bloom-view`'s `tessellatedLines`); Plate boundaries share App's
 `mapOverlays` state and legend entry with the 2D views.
 
+**Recording.** File > Make Animation works for these views (#1166), with the line layers as
+enabled when the recording starts. The browser draws the frames and the server encodes them:
+the server steps the world and, at each frame boundary, publishes that frame's data (the same
+mesh `/globe` returns plus the enabled line layers); the tab renders it offscreen with the live
+view's renderer (`tessellatedRenderer.ts`, driven by `tessellatedRecorder.ts`) at the recording
+size, and uploads the PNG, which the server feeds to the same H.264 encoder the 2D views use.
+Because the tab does the drawing, **the tab must stay open**: the server keeps at most three
+frames waiting, and when the tab is behind or gone the world stops stepping at the frame
+boundary until it catches up or the run is stopped. Reloading the tab mid-recording resumes it.
+Stop, save/discard and the partial video after a failure work as for the 2D views. Recovery
+resumes from the world's last frame boundary, which can be up to three frames ahead of the video:
+frames published but never uploaded before a Stop or crash are not in the video and are not redone.
+
 **Interaction.** The legend shows the field's own legend, with the scale bar on the flat maps
-and the Plate boundaries overlay legend when active. Recording, measuring, scalar climate
+and the Plate boundaries overlay legend when active. Measuring, scalar climate
 washes, wind/current arrows, and click-to-probe are not available in these views. A browser
 without WebGL2 gets a message and a button back to the matching 2D view.
 
