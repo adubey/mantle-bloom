@@ -210,6 +210,33 @@ def track_trenches(myr: np.ndarray, xyz: np.ndarray, bin_rad: float, step_myr: f
     return tracks
 
 
+def site_ages(myr: np.ndarray, xyz: np.ndarray, bin_rad: float, step_myr: float, sample: float) -> np.ndarray:
+    """Age of each consumption site active at `sample`, with no tracking or merging (the track birth saturates at the run
+    length when dense trenches merge, #1170). A site's age is how far back its location has had consumption within
+    MATCH_BINS bins at every step, allowing GAP_STEPS missed steps in a row."""
+    from scipy.spatial import cKDTree
+
+    pts = xyz[myr == sample]
+    ages = np.full(len(pts), step_myr)
+    alive = np.ones(len(pts), dtype=bool)
+    misses = np.zeros(len(pts), dtype=int)
+    t = sample - step_myr
+    while alive.any() and t >= myr.min() - 1e-9:
+        prev = xyz[np.isclose(myr, t)]
+        if len(prev):
+            d, _ = cKDTree(prev).query(pts[alive])
+            hit = d <= MATCH_BINS * bin_rad
+        else:
+            hit = np.zeros(int(alive.sum()), dtype=bool)
+        idx = np.flatnonzero(alive)
+        misses[idx[hit]] = 0
+        ages[idx[hit]] = sample - t + step_myr
+        misses[idx[~hit]] += 1
+        alive[idx[misses[idx] > GAP_STEPS]] = False
+        t -= step_myr
+    return ages
+
+
 def _weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
     if not len(values):
         return float("nan")
@@ -238,6 +265,7 @@ def analyze_run(path: Path) -> dict:
                 ages.append(sample - tr["birth"])
                 weights.append(tr["sizes"][max(recent)])
         ages, weights = np.array(ages, dtype=float), np.array(weights, dtype=float)
+        site = site_ages(d["myr"][consumed], xyz[consumed], bin_rad, step, sample)
         pull = (d["kind"] == KIND_PULL) & (d["myr"] == sample)
         lengths = d["lengths"][d["lengths"][:, 0] == sample] if len(d["lengths"]) else np.zeros((0, 6))
         row = {
@@ -245,6 +273,9 @@ def analyze_run(path: Path) -> dict:
             "median_trench_age_myr": _weighted_median(ages, weights),
             "share_sites_on_trench_over_30myr": float(weights[ages >= 30].sum() / weights.sum()) if weights.sum() else float("nan"),
             "share_sites_on_trench_under_10myr": float(weights[ages < 10].sum() / weights.sum()) if weights.sum() else float("nan"),
+            "site_median_age_myr": float(np.median(site)) if len(site) else float("nan"),
+            "site_share_over_30myr": float((site >= 30).mean()) if len(site) else float("nan"),
+            "site_share_under_10myr": float((site < 10).mean()) if len(site) else float("nan"),
             "pull_bins": int(pull.sum()),
             "pull_bins_with_slab_share": float(d["with_slab"][pull].mean()) if pull.any() else float("nan"),
         }
