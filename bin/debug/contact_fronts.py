@@ -102,7 +102,7 @@ def build_fronts(plates, band_inputs: dict, spacing: float) -> dict:
                     continue
                 fid = len(fronts)
                 length = float(np.ptp((pts[m] - pts[m].mean(axis=0)) @ tangent)) + spacing
-                fronts.append({"plates": (lo, hi), "nodes": int(len(m)), "length_m": length * 6.371e6, "aspect": aspect})
+                fronts.append({"plates": (lo, hi), "nodes": int(len(m)), "length_m": length * 6.371e6, "aspect": aspect, "normal": normal})
                 for k in m:
                     pid = int(owner[k])
                     row = index_of[pid][int(node[k])]
@@ -182,6 +182,97 @@ def measure(world, spacing: float, reach: float) -> dict:
     return out
 
 
+MATCH_SPACINGS = 1.5  # a node continues a front if a previous-step node of that front lies this close
+MIN_INHERIT = 0.5  # share of a front's nodes that must continue one previous front for it to inherit that identity
+
+
+class FrontTracker:
+    """Gives each step's fronts an identity that survives the step, by node overlap (#1170): a front inherits the previous
+    step's front most of its nodes lie next to. When two fronts claim one parent, the larger overlap keeps the id and the
+    other starts a new id that inherits the parent's birth (a split boundary is the same boundary). A front with no parent
+    is born now. Identity does not use plate ids, so it survives plate splits and merges."""
+
+    def __init__(self, spacing: float):
+        self.spacing = spacing
+        self.prev_pts = np.zeros((0, 3))
+        self.prev_ids = np.zeros(0, dtype=np.int64)
+        self.prev_normals: dict[int, np.ndarray] = {}
+        self.birth: dict[int, float] = {}
+        self.next_id = 0
+        self.log: list[dict] = []
+
+    def step(self, myr: float, built: dict, band_inputs: dict) -> None:
+        from scipy.spatial import cKDTree
+
+        pts, local_fid, normals = [], [], []
+        for pid, (fid, nrm) in built["assigned"].items():
+            ok = fid >= 0
+            pts.append(band_inputs[pid][2][ok])
+            local_fid.append(fid[ok])
+            normals.append(nrm[ok])
+        if pts:
+            pts, local_fid, normals = np.concatenate(pts), np.concatenate(local_fid), np.concatenate(normals)
+        else:
+            pts, local_fid, normals = np.zeros((0, 3)), np.zeros(0, dtype=np.int64), np.zeros((0, 3))
+        fronts = np.unique(local_fid)
+        ids: dict[int, int] = {}
+        claims: dict[int, list[tuple[float, int]]] = {}
+        parent_of: dict[int, int] = {}
+        if len(self.prev_pts) and len(pts):
+            d, j = cKDTree(self.prev_pts).query(pts, distance_upper_bound=MATCH_SPACINGS * self.spacing)
+            hit = np.isfinite(d)
+            for f in fronts:
+                m = local_fid == f
+                votes = self.prev_ids[j[m & hit]] if (m & hit).any() else np.zeros(0, dtype=np.int64)
+                if len(votes):
+                    vals, counts = np.unique(votes, return_counts=True)
+                    top = int(vals[counts.argmax()])
+                    share = float(counts.max() / m.sum())
+                    if share >= MIN_INHERIT:
+                        claims.setdefault(top, []).append((share, int(f)))
+                        parent_of[int(f)] = top
+        for parent, cl in claims.items():
+            ids[max(cl)[1]] = parent
+        for f in fronts:
+            f = int(f)
+            if f in ids:
+                continue
+            ids[f] = self.next_id
+            self.birth[ids[f]] = self.birth.get(parent_of[f], myr) if f in parent_of else myr
+            self.next_id += 1
+        drift = []  # angle between a front's normal axis and its parent's (sign-free: side order can swap)
+        axis = {}
+        for f in fronts:
+            axis[ids[int(f)]] = built["fronts"][int(f)]["normal"]
+        for i, nrm in axis.items():
+            if i in self.prev_normals:
+                drift.append(float(np.degrees(np.arccos(np.clip(abs(nrm @ self.prev_normals[i]), 0.0, 1.0)))))
+        self.prev_normals = axis
+        node_ids = np.array([ids[int(f)] for f in local_fid], dtype=np.int64)
+        ages = np.array([myr - self.birth[int(i)] for i in node_ids])
+        n_inherit = sum(1 for f in fronts if int(f) in parent_of)
+        self.log.append({"myr": myr, "fronts": len(fronts), "inherited": n_inherit, "node_share_inherited": float(np.mean([int(f) in parent_of for f in local_fid])) if len(local_fid) else None,
+                         "median_node_age_myr": float(np.median(ages)) if len(ages) else None,
+                         "share_nodes_age_lt10": float(np.mean(ages < 10)) if len(ages) else None,
+                         "share_nodes_age_ge30": float(np.mean(ages >= 30)) if len(ages) else None,
+                         "normal_drift_deg_p50_p90": [float(np.percentile(drift, 50)), float(np.percentile(drift, 90))] if drift else None})
+        self.prev_pts, self.prev_ids = pts, node_ids
+
+
+def track_world(world, spacing: float, reach: float, tracker: FrontTracker, myr: float) -> None:
+    from app import torque
+
+    cache = world.boundary_search_cache or torque.BoundarySearchCache()
+    plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
+    band_inputs = {}
+    for plate in plates:
+        inp = torque.gather_boundary_force_inputs(plate, cache.neighbours(plate, plates, reach), spacing, reach, cache)
+        idx = np.flatnonzero((inp.dist_to_neighbor <= reach) & (inp.neighbor_plate_id >= 0))
+        if len(idx):
+            band_inputs[plate.plate_id] = (idx, inp.neighbor_plate_id[idx], inp.own_points[idx])
+    tracker.step(myr, build_fronts(plates, band_inputs, spacing), band_inputs)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--settings", type=Path, required=True)
@@ -190,6 +281,7 @@ def main() -> None:
     ap.add_argument("--at", type=float, nargs="+", default=[1.0, 120.0])
     ap.add_argument("--step-myr", type=float, default=1.0)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--track", action="store_true", help="build fronts every step and follow their identity (persistence test)")
     args = ap.parse_args()
     sys.path[:0] = [str(HERE), str(HERE.parents[1] / "backend")]
     import calibrate_plate_forces as cal
@@ -206,7 +298,12 @@ def main() -> None:
     results = {}
     targets = sorted(args.at)
 
+    tracker = FrontTracker(spacing)
+
     def take(world, myr: float) -> None:
+        if args.track:
+            track_world(world, spacing, reach, tracker, myr)
+            return
         if myr in targets:
             results[str(myr)] = measure(world, spacing, reach)
             print(myr, json.dumps(results[str(myr)]), flush=True)
@@ -221,7 +318,7 @@ def main() -> None:
         recorder = rec.Recorder(rift_damage.runtime(world).params.eps_cand)
     d1.step_all(world, SimpleNamespace(years=targets[-1], step_myr=args.step_myr, max_steps=None, snapshot_every=0.0), scratch, recorder, take)
     args.out.write_text(json.dumps({"seed": args.seed, "setting": args.setting, "spacing_rad": spacing, "reach_rad": reach,
-                                    "constants": {"link_spacings": LINK_SPACINGS, "chunk_spacings": CHUNK_SPACINGS,
+                                    "tracking": tracker.log, "constants": {"match_spacings": MATCH_SPACINGS, "min_inherit": MIN_INHERIT, "link_spacings": LINK_SPACINGS, "chunk_spacings": CHUNK_SPACINGS,
                                                   "min_chunk_nodes": MIN_CHUNK_NODES, "min_aspect": MIN_ASPECT}, "at": results}, indent=1) + "\n")
     print("wrote", args.out)
 
