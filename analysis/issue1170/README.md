@@ -5,7 +5,8 @@ Exploration toward an RFC, prompted by #1134 and the owner's comment on it. No m
 
 - [1. What the model does today](#1-what-the-model-does-today)
 - [2. P1: trench persistence (preregistered)](#2-p1-trench-persistence)
-- [3. Literature: slabs, their geometry, their destruction and the flow they drive](#3-literature)
+- [3. P2: contact-front construction prototype](#3-p2-contact-front-construction-prototype-1134-stage-1)
+- [4. Literature: slabs, their geometry, their destruction and the flow they drive](#3-literature)
 
 ## 1. What the model does today
 
@@ -54,7 +55,41 @@ Median over 5 seeds of the per-site age:
   mixed in age. flow4 pulls on a near-Earth share of boundary, but on almost every plate, with trenches that mostly last.
   Persistence alone does not explain #995: flow4 trenches last and every plate still pulls, which is the H2 pattern.
 
-## 3. Literature
+## 3. P2: contact-front construction prototype (#1134 stage 1)
+
+`bin/debug/contact_fronts.py`, read-only, results in `contact-fronts.json`. It builds paired boundary segments from the
+pairing `gather_boundary_force_inputs` already computes. For each plate pair, both sides' band nodes are linked (2.5
+spacings) into stretches and cut into chunks of about 10 spacings. Each chunk gets a tangent (PCA in the tangent plane), a
+normal pointing from side A to side B, a length and both plate ids. Chunk length and the aspect gate (10 spacings, 1.2) were
+chosen on the early world only; at 6 spacings and 1.5 the band is as wide as a chunk is long and 54% of nodes had no
+direction. One seed (591453549), both settings, at 1 and 120 Myr.
+
+| | baseline 1 | baseline 120 | flow4 1 | flow4 120 |
+|---|---|---|---|---|
+| plates / band nodes / fronts | 26 / 9,410 / 166 | 26 / 9,521 / 165 | 26 / 9,384 / 164 | 45 / 11,991 / 217 |
+| coverage (band nodes in a front) | 1.00 | 0.99 | 1.00 | 0.95 |
+| front length p50 (km) | 1,535 | 1,548 | 1,562 | 1,433 |
+| front normal vs nearest-node direction, p10/p50/p90 (deg) | 5/24/68 | 5/28/71 | 5/24/68 | 5/28/77 |
+| motion vs front normal, p50 (deg) | 112 | 83 | 112 | 59 |
+| motion vs nearest-node direction, p50 (deg) | 103 | 85 | 104 | 71 |
+| median relative speed (cm/yr) | 0.4 | 0.4 | 2.5 | 2.0 |
+| transform share: 1 cm/yr cutoff, nearest node / front normal | 0.94 / 0.93 | 0.94 / 0.94 | 0.39 / 0.38 | 0.44 / 0.41 |
+| transform share: angle test 10° / 20° / 30° | .07/.14/.26 | .10/.20/.30 | .07/.14/.22 | .05/.14/.22 |
+| closing share, nearest node / front normal | .04 / .04 | .03 / .03 | .28 / .30 | .33 / .37 |
+| build cost vs `gather_boundary_force_inputs` (s) | 0.024 vs 0.031 | 0.024 vs 0.032 | 0.025 vs 0.031 | 0.035 vs 0.058 |
+
+- **Buildable.** Coverage is 95–100% and the build costs 0.02–0.04 s per step against a 2.8 s step, so a per-step rebuild is affordable.
+- **Normals differ from the current direction.** The median angle to the nearest-node direction is 24–28°, and the p90 is 68–77°.
+  The front normal does not align much better with relative motion (median motion-to-normal 59° against 71° for flow4 at 120 Myr).
+- **Fronts alone do not empty the closing gate.** The closing share moves from 0.33 to 0.37, not toward Earth, so #1134's
+  "30-45% passes the gate" is not a nearest-node artifact alone. The baseline barely moves (0.4 cm/yr median), so its 94%
+  transform share under the 1 cm/yr cutoff says the plates are slow, not that the boundaries are sliding.
+- **The angle test does not raise transform share.** At 20° it gives 14–20% transform against 38–44% for the absolute cutoff
+  in flow4, and Earth is 45%. The #995 finding that an angle test scales shares down without creating slab-free plates holds here.
+- **Limits.** One seed. This is chunk-level geometry. It has no identity across steps (persistence is untested), no handling of
+  contested nodes, and no splits and merges. Those are the next design questions.
+
+## 4. Literature
 
 ### Slabs pull while attached and in the upper mantle; deeper slabs drive flow
 
