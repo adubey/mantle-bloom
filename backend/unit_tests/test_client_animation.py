@@ -174,6 +174,37 @@ def test_reattaching_subscribers_are_replayed_the_pending_frame_ready_lines():
         job.publish_frame_ready(f'{{"frame":{k}}}\n', frame=k)
     job.publish_progress("p\n", frame=2, elapsed_years=1.0)  # frames 0 and 1 are encoded
     sub = job.subscribe(replay_latest=True)
-    assert [sub.next_line() for _ in range(2)] == ["p\n", '{"frame":2}\n']
+    assert sorted(sub.next_line() for _ in range(2)) == sorted(["p\n", '{"frame":2}\n'])
     summary = job.summary()
     assert summary["mode"] == "client_rendered" and summary["client_render"] == {"rivers": True}
+
+
+def test_frame_ready_is_not_dropped_when_a_slow_subscriber_overflows_its_preview_backlog():
+    from app.animation_job import MAX_SUBSCRIBER_BACKLOG, AnimationJob
+
+    job = AnimationJob(total=9, unbounded=False, projection="globe", view="biomeTessellated",
+                       client_render={}, exchange=ClientFrameExchange(W, H))
+    sub = job.subscribe(replay_latest=False)
+    job.publish_frame_ready("ready0\n", frame=0)
+    for k in range(MAX_SUBSCRIBER_BACKLOG * 2):  # heartbeats flood the lossy backlog
+        job.publish_heartbeat(f"beat{k}\n")
+    lines = []
+    job.finish_done("done\n", stopped_early=False, error=None, elapsed_years=0.0)
+    lines = list(job.iter_stream(sub))
+    assert "ready0\n" in lines
+
+
+def test_an_upload_racing_a_close_is_not_kept():
+    exchange = ClientFrameExchange(W, H)
+    exchange.offer(0, b"s", 0.0)
+    real_open = Image.open
+
+    def closing_open(*args, **kwargs):  # the run ends while the PNG is being decoded
+        exchange.close()
+        return real_open(*args, **kwargs)
+
+    from unittest import mock
+
+    with mock.patch.object(Image, "open", closing_open):
+        assert exchange.submit(0, _png()) is False
+    assert exchange.take_ready() is None

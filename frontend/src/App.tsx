@@ -1231,14 +1231,22 @@ export default function App() {
   const startRecorder = useCallback(
     async (
       id: WorldId,
-      params: { projection: Projection; rotation: number[]; lines: TessellatedLines; distance: number },
+      params: {
+        projection: Projection; rotation: number[]; lines: TessellatedLines; distance: number;
+        width?: number; height?: number;
+      },
     ): Promise<TessellatedRecorder> => {
       const createRenderer = await createGlFrameRenderer();
-      const source = createRenderer({ width: RENDER_WIDTH, height: RENDER_HEIGHT, ...params });
+      const source = createRenderer({
+        ...params, width: params.width ?? RENDER_WIDTH, height: params.height ?? RENDER_HEIGHT,
+      });
       const recorder = createTessellatedRecorder(
         source,
         {
-          fetchFrame: async (frame) => parseRecordingFrame(await fetchAnimationFrame(id, frame)),
+          fetchFrame: async (frame) => {
+            const body = await fetchAnimationFrame(id, frame);
+            return body === null ? null : parseRecordingFrame(body);
+          },
           uploadFrame: (frame, png) => uploadAnimationFrame(id, frame, png),
         },
         (_frame, png) => {
@@ -1280,20 +1288,25 @@ export default function App() {
       stepsPerFrame,
       unbounded,
       previewIntermediateSteps = false,
+      resume,
     }: {
       numFrames: number;
       stepsPerFrame: number;
       unbounded: boolean;
       previewIntermediateSteps?: boolean;
+      // A recovery resumes the interrupted run's own view and line layers, not the current UI's.
+      resume?: { view: MapView; lines?: TessellatedLines; distance?: number };
     }) => {
       setShowAnimationModal(false);
-      const view = mapViewRef.current;
+      const view = resume?.view ?? mapViewRef.current;
+      const lines = resume?.lines ?? tessellatedLines;
+      const distance = resume?.distance ?? globeDistanceRef.current;
       // The tessellated views are drawn in the browser: this tab renders their frames (#1166).
       let recorder: TessellatedRecorder | null = null;
       if (isTessellatedView(view) && worldIdRef.current) {
         try {
           recorder = await startRecorder(worldIdRef.current, {
-            projection, rotation, lines: tessellatedLines, distance: globeDistanceRef.current,
+            projection, rotation, lines, distance,
           });
         } catch (e) {
           setError(`Can't record this view: ${String(e)}`);
@@ -1336,11 +1349,11 @@ export default function App() {
           previewIntermediateSteps,
           recorder
             ? {
-              rivers: tessellatedLines.rivers,
-              plateBoundaries: tessellatedLines.plateBoundaries,
-              coastline: tessellatedLines.coastline,
-              graticule: tessellatedLines.graticule,
-              globeDistance: globeDistanceRef.current,
+              rivers: lines.rivers,
+              plateBoundaries: lines.plateBoundaries,
+              coastline: lines.coastline,
+              graticule: lines.graticule,
+              globeDistance: distance,
             }
             : undefined,
           recorder ? (frame) => recorder.frameReady(frame) : undefined,
@@ -1384,6 +1397,16 @@ export default function App() {
         numFrames: remaining,
         stepsPerFrame: failed.recovery.steps_per_frame,
         unbounded: false,
+        resume: {
+          view: failed.recovery.view as MapView,
+          lines: failed.recovery.client_render && {
+            rivers: failed.recovery.client_render.rivers,
+            plateBoundaries: failed.recovery.client_render.plate_boundaries,
+            coastline: failed.recovery.client_render.coastline,
+            graticule: failed.recovery.client_render.graticule,
+          },
+          distance: failed.recovery.client_render?.globe_distance,
+        },
       });
     } finally {
       setRecoveringAnimation(false);
@@ -2065,6 +2088,8 @@ export default function App() {
                 rivers: cr.rivers, plateBoundaries: cr.plate_boundaries, coastline: cr.coastline, graticule: cr.graticule,
               },
               distance: cr.globe_distance,
+              width: cr.width,
+              height: cr.height,
             }).catch((e) => {
               setError(`Can't carry on recording this view: ${String(e)}`);
               return null;

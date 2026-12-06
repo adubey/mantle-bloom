@@ -34,6 +34,9 @@ class _Subscriber:
     def __init__(self, maxlen: int = MAX_SUBSCRIBER_BACKLOG) -> None:
         self._cond = threading.Condition()
         self._previews: deque[str] = deque(maxlen=maxlen)
+        # Lines that must not be dropped (a client-rendered frame's `frame_ready`): at most a few
+        # exist at once, since the run stops publishing when frames are waiting.
+        self._reliable: deque[str] = deque()
         self._terminal: str | None = None
         self._closed: bool = False
         self._async_waiter: tuple[asyncio.AbstractEventLoop, asyncio.Event] | None = None
@@ -53,6 +56,13 @@ class _Subscriber:
             self._previews.append(line)
             self._wake_waiters_locked()
 
+    def push_reliable(self, line: str) -> None:
+        with self._cond:
+            if self._closed:
+                return
+            self._reliable.append(line)
+            self._wake_waiters_locked()
+
     def push_terminal(self, line: str | None) -> None:
         with self._cond:
             if self._closed:
@@ -63,6 +73,8 @@ class _Subscriber:
             self._wake_waiters_locked()
 
     def _pop_ready_locked(self) -> tuple[bool, str | None]:
+        if self._reliable:
+            return True, self._reliable.popleft()
         if self._previews:
             return True, self._previews.popleft()
         if self._terminal is not None:
@@ -215,7 +227,7 @@ class AnimationJob:
                 sub.push_preview(self._latest_progress_line)
             if replay_latest:
                 for frame in sorted(self._pending_frame_lines):
-                    sub.push_preview(self._pending_frame_lines[frame])
+                    sub.push_reliable(self._pending_frame_lines[frame])
             self._subscribers.append(sub)
         return sub
 
@@ -273,7 +285,7 @@ class AnimationJob:
             self._pending_frame_lines[frame] = line
             subscribers = list(self._subscribers)
         for sub in subscribers:
-            sub.push_preview(line)
+            sub.push_reliable(line)
 
     def publish_preview(
         self,

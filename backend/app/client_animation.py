@@ -79,17 +79,20 @@ class ClientFrameExchange:
             if frame not in self._snapshots:
                 raise KeyError(frame)
         try:
-            image = Image.open(io.BytesIO(png))
+            image = Image.open(io.BytesIO(png))  # reads the header only
+            # Check the size before decoding, so an oversized image is never inflated.
+            if image.size != (self.width, self.height):
+                raise FrameUploadError(
+                    f"frame is {image.size[0]}x{image.size[1]}, expected {self.width}x{self.height}"
+                )
             image.load()
+        except FrameUploadError:
+            raise
         except Exception as exc:  # noqa: BLE001 -- any decoder failure is the client's bad upload
             raise FrameUploadError(f"unreadable PNG: {exc}") from exc
-        if image.size != (self.width, self.height):
-            raise FrameUploadError(
-                f"frame is {image.size[0]}x{image.size[1]}, expected {self.width}x{self.height}"
-            )
         rgb = np.asarray(image.convert("RGB"))
         with self._cond:
-            if frame < self._next_encode or frame in self._uploaded:
+            if self._closed or frame < self._next_encode or frame in self._uploaded:
                 return False
             self._uploaded[frame] = rgb
             self._cond.notify_all()

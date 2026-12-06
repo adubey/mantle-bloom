@@ -14,7 +14,8 @@ export interface FrameSource {
 
 // Where a drawn frame goes: the server, which encodes it.
 export interface FrameSink {
-  fetchFrame(frame: number): Promise<RecordingFrameData>;
+  // Null when the frame is no longer waiting (another tab or an earlier attach already drew it).
+  fetchFrame(frame: number): Promise<RecordingFrameData | null>;
   uploadFrame(frame: number, png: Blob): Promise<void>;
 }
 
@@ -39,7 +40,7 @@ export function createTessellatedRecorder(
 
   const processOne = async (frame: number) => {
     const data = await sink.fetchFrame(frame);
-    if (disposed) return;
+    if (disposed || data === null) return;
     const png = await source.render(data);
     if (disposed) return;
     await sink.uploadFrame(frame, png);

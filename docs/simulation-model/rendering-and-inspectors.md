@@ -461,7 +461,9 @@ size, and uploads the PNG, which the server feeds to the same H.264 encoder the 
 Because the tab does the drawing, **the tab must stay open**: the server keeps at most three
 frames waiting, and when the tab is behind or gone the world stops stepping at the frame
 boundary until it catches up or the run is stopped. Reloading the tab mid-recording resumes it.
-Stop, save/discard, the partial video after a failure and recovery work as for the 2D views.
+Stop, save/discard and the partial video after a failure work as for the 2D views. Recovery
+resumes from the world's last frame boundary, which can be up to three frames ahead of the video:
+frames published but never uploaded before a Stop or crash are not in the video and are not redone.
 
 **Interaction.** The legend shows the field's own legend, with the scale bar on the flat maps
 and the Plate boundaries overlay legend when active. Measuring, scalar climate

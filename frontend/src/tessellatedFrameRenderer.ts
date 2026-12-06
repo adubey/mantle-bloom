@@ -29,6 +29,8 @@ export function createGlFrameRenderer(options: FrameRendererOptions): FrameSourc
   globe.renderer.setSize(width, height, false);
   placeCamera(globe.camera, distance, width, height);
   setViewRotation(globe, rotation);
+  // The graticule is static, so it is built once; the data layers are new objects every frame.
+  const graticule = emptyUploadedRefs();
   let contextLost = false;
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
@@ -40,8 +42,9 @@ export function createGlFrameRenderer(options: FrameRendererOptions): FrameSourc
       if (contextLost) throw new Error("the recording's WebGL context was lost");
       showMesh(globe, globeSurface(decodeGlobeMesh(frame.mesh)));
       // A new frame's line data is new objects, so every enabled layer re-uploads.
-      const uploaded = emptyUploadedRefs();
+      const uploaded = { ...emptyUploadedRefs(), graticuleBuilt: graticule.graticuleBuilt };
       syncGraticule(globe, uploaded, lines);
+      graticule.graticuleBuilt = uploaded.graticuleBuilt;
       syncDataLines(globe, uploaded, lines, {
         mapRivers: frame.lines.map_rivers ?? null,
         coastlineSegments: frame.lines.coastline_segments ?? [],

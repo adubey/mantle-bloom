@@ -110,3 +110,16 @@ test("parseRecordingFrame splits the mesh from the line JSON", () => {
   assert.deepEqual([...new Uint8Array(parsed.mesh)], [1, 2, 3, 4, 5]);
   assert.deepEqual(parsed.lines, { coastline_segments: [] });
 });
+
+test("a frame another tab already drew (fetch gives null) is skipped, not an error", async () => {
+  const h = harness();
+  const errors: unknown[] = [];
+  const done: number[] = [];
+  const sink: FrameSink = { ...h.sink, fetchFrame: async (frame) => (frame === 0 ? null : DATA) };
+  const recorder = createTessellatedRecorder(h.source, sink, (frame) => done.push(frame), (e) => errors.push(e));
+  recorder.frameReady(0);
+  recorder.frameReady(1);
+  await settle();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(done, [1]);
+});

@@ -1527,8 +1527,11 @@ export function parseRecordingFrame(body: ArrayBuffer): RecordingFrameData {
   return { mesh, lines: JSON.parse(json) as RecordingFrameData["lines"] };
 }
 
-export function fetchAnimationFrame(worldId: WorldId, frame: number, signal?: AbortSignal): Promise<ArrayBuffer> {
-  return fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, { signal }).then(asArrayBuffer);
+// Null when the frame is no longer waiting (another tab already drew it).
+export async function fetchAnimationFrame(worldId: WorldId, frame: number, signal?: AbortSignal): Promise<ArrayBuffer | null> {
+  const resp = await fetch(`${worldBase(API_BASE, worldId)}/animate/frames/${frame}`, { signal });
+  if (resp.status === 404) return null;
+  return asArrayBuffer(resp);
 }
 
 export async function uploadAnimationFrame(worldId: WorldId, frame: number, png: Blob, signal?: AbortSignal): Promise<void> {
