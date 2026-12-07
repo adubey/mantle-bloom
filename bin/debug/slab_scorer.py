@@ -891,6 +891,29 @@ class RetreatCaptureTap:
             qt._retreat = self._orig_retreat
 
 
+def _finalize_pending_sample(
+    pending: tuple[str, dict] | None,
+    captures: list[dict],
+    built: dict,
+    samples: dict[str, dict],
+) -> None:
+    """Attach pre-rotation solve metrics (`S1`, `S1w`, `S2`, `two_sided_share`, front coverage) captured at
+    `elapsed = t` to the sample recorded at the end of the previous step (`myr == t`)."""
+    if pending is None:
+        return
+    key, row = pending
+    pull_shares = front_pull_shares(built["fronts"])
+    plate_pull = score_plate_pull(captures)
+    row.update({
+        "fronts": len(built["fronts"]),
+        "band_coverage_node_share": built["covered_nodes"] / built["band_nodes"] if built["band_nodes"] else float("nan"),
+        "uncovered_perimeter_share": built["uncovered_perimeter_share"],
+        **pull_shares,
+        **plate_pull,
+    })
+    samples[key] = row
+
+
 def run_seed(args: argparse.Namespace) -> dict:
     import calibrate_plate_forces as cal
     import run_rift_lines_d1 as d1
@@ -917,6 +940,9 @@ def run_seed(args: argparse.Namespace) -> dict:
     speed_eval = build_speed_acceptance_evaluator(args.pb2002_steps)
     samples_wanted = {round(float(t), 6) for t in args.at}
     steps = round(args.years / args.step_myr)
+    max_positive_sample = max((t for t in samples_wanted if t > 0.0), default=0.0)
+    total_steps = max(steps, round(max_positive_sample / args.step_myr) + 1) if max_positive_sample > 0.0 else steps
+    pending_sample: tuple[str, dict] | None = None
 
     splits_count = 0
     merges_count = 0
@@ -959,7 +985,7 @@ def run_seed(args: argparse.Namespace) -> dict:
     merge_split.merge_plates = counting_merge
     try:
         with RetreatCaptureTap() as retreat_tap:
-            for k in range(1, steps + 1):
+            for k in range(1, total_steps + 1):
                 captures: list[dict] = []
                 retreat_tap.step_removals.clear()
                 torque.SOLVE_CAPTURE = captures
@@ -968,11 +994,19 @@ def run_seed(args: argparse.Namespace) -> dict:
                     world_module.step_world(world, args.step_myr * 1e6)
                 finally:
                     torque.SOLVE_CAPTURE = None
-                step_sim_s += time.perf_counter() - t0
-                if recorder is not None:
+                if k <= steps:
+                    step_sim_s += time.perf_counter() - t0
+                if recorder is not None and k <= steps:
                     recorder.observe(world, args.step_myr * 1e6)
 
                 t_sc0 = time.perf_counter()
+                built = build_offline_fronts(captures, spacing, chunk_m=args.chunk_km * 1e3)
+                if pending_sample is not None:
+                    _finalize_pending_sample(pending_sample, captures, built, samples)
+                    pending_sample = None
+                if k > steps:
+                    scorer_s += time.perf_counter() - t_sc0
+                    break
                 myr = round(k * args.step_myr, 6)
                 # Collect P1 overriding-side consumption bins observed this step for per-site age continuity.
                 step_sites = []
@@ -986,7 +1020,6 @@ def run_seed(args: argparse.Namespace) -> dict:
                 since_elapsed = world.elapsed_years
                 site_history.append((myr, np.concatenate(step_sites, axis=0) if step_sites else np.zeros((0, 3))))
 
-                built = build_offline_fronts(captures, spacing, chunk_m=args.chunk_km * 1e3)
                 # Maximum plate surface displacement this step (radians) bounds trench retreat matching.
                 max_rate = max((float(np.linalg.norm(p.omega)) for p in world.plates if p.node_count() > 0), default=0.0)
                 max_shift_rad = max_rate * args.step_myr * 1e6
@@ -997,18 +1030,11 @@ def run_seed(args: argparse.Namespace) -> dict:
                 cum_non_attached_area += att["non_attached_ocean_area_m2"]
 
                 if myr in samples_wanted:
-                    pull_shares = front_pull_shares(built["fronts"])
-                    plate_pull = score_plate_pull(captures)
                     ep_scores = tracker.score_episodes_and_smearing(myr, built["fronts"])
                     p1_ages = p1_site_ages(site_history, bin_rad, args.step_myr, myr)
                     watch = validity_and_flow_watch(world, built["fronts"], tracker, grid)
                     row = {
                         "myr": myr,
-                        "fronts": len(built["fronts"]),
-                        "band_coverage_node_share": built["covered_nodes"] / built["band_nodes"] if built["band_nodes"] else float("nan"),
-                        "uncovered_perimeter_share": built["uncovered_perimeter_share"],
-                        **pull_shares,
-                        **plate_pull,
                         **ep_scores,
                         "p1_site_median_age_myr": float(np.median(p1_ages)) if len(p1_ages) else float("nan"),
                         "p1_site_count": int(len(p1_ages)),
@@ -1025,7 +1051,7 @@ def run_seed(args: argparse.Namespace) -> dict:
                     if speed_eval is not None:
                         row.update(speed_eval(world, args.seed, myr))
                     key = str(int(myr)) if float(myr).is_integer() else str(myr)
-                    samples[key] = row
+                    pending_sample = (key, row)
                 scorer_s += time.perf_counter() - t_sc0
                 if k % 25 == 0 or myr in samples_wanted:
                     print(json.dumps({

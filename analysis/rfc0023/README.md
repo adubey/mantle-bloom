@@ -34,9 +34,9 @@ backend/.venv/bin/python bin/debug/slab_scorer.py flow-rms \
 Regenerated from the 5 RFC 0018 stage-1 seeds (`106533960`, `1097624328`, `1397817354`, `1629738962`, `591453549`) at `flow4-brake0.5`, 200 Myr, 1 Myr steps (~7 min/seed, ~35 min total for 5 seeds; run as part of the 20-seed queue below):
 
 - **Trajectory equivalence:** `p1_site_median_age_myr` matches `analysis/issue1170/trench-persistence.json` (`site_median_age_myr`) **exactly** on all 20/20 seed-samples.
-- **S1 (`s1_pulling_share_once`):** lies inside P1's `[pulling_share_once_lower, pulling_share_once_upper]` interval on **20/20** seed-samples.
-- **Trench age saturation:** `trench_age_all_median_myr` spans **3–17 Myr** across all 20 samples (no saturation at elapsed time, unlike P1's track-birth metric at 49/99/149/199 Myr).
-- **S2 (`s2_area_share_plates_pulled_under_10pct`):** matches P1 within `±0.02` on 13/20 seed-samples (`diff = 0.0001–0.0192`) and differs by `0.0211–0.0961` on 7/20 samples (`106533960@150`, `1397817354@50/100/150`, `1629738962@50/150/200`) because `SOLVE_CAPTURE` records the **pre-rotation** solve of step `t` (`elapsed = t - 1` Myr) whereas P1's `trench_persistence.py` queried `boundary_inputs` **after** step `t` (`elapsed = t` Myr).
+- **S2 (`s2_area_share_plates_pulled_under_10pct`):** matches P1 with **`max_abs_s2_diff = 1.11e-16`** (machine-precision match on all 20/20 seed-samples; `all_s2_within_0.02 = true`).
+- **S1 (`s1_pulling_share_once`):** lies inside P1's `[pulling_share_once_lower, pulling_share_once_upper]` interval on **20/20** seed-samples (`all_s1_inside_p1_interval = true`).
+- **Trench age saturation:** `trench_age_all_median_myr` spans **3–17 Myr** across all 20 samples (`all_trench_age_unsaturated = true`, unlike P1's track-birth metric which saturated at 49/99/149/199 Myr).
 
 ## 4. A0 20-seed 200 Myr baseline (`analysis/rfc0023/g0-baseline.json`)
 
@@ -56,17 +56,17 @@ backend/.venv/bin/python bin/debug/slab_scorer.py summarize \
     --out analysis/rfc0023/g0-baseline.json
 ```
 
-**Scorer overhead:** `142.1 ms/step` median (`6.81%` of `417.1 s` median 200-Myr simulation time).
+**Scorer overhead:** `135.2 ms/step` median (`6.83%` of `385.8 s` median 200-Myr simulation time).
 
 ### A0 Cohort Medians (20 development seeds, `flow4-brake0.5`)
 
 | Metric | 50 Myr | 100 Myr | 150 Myr | 200 Myr |
 |---|---|---|---|---|
-| **S1** (pulling share, once) | 0.434 | 0.416 | 0.409 | 0.388 |
-| **S1w** (force-weighted) | 0.514 | 0.455 | 0.461 | 0.445 |
-| **Two-sided share** (intersection/union) | 0.432 | 0.452 | 0.471 | 0.502 |
-| **S2** (area share on plates <10% pulled) | 0.173 | 0.129 | 0.205 | 0.243 |
-| **Uncovered perimeter share** | 0.024 | 0.027 | 0.039 | 0.039 |
+| **S1** (pulling share, once) | 0.421 | 0.414 | 0.416 | 0.383 |
+| **S1w** (force-weighted) | 0.496 | 0.462 | 0.469 | 0.442 |
+| **Two-sided share** (intersection/union) | 0.430 | 0.473 | 0.479 | 0.504 |
+| **S2** (area share on plates <10% pulled) | 0.190 | 0.193 | 0.194 | 0.275 |
+| **Uncovered perimeter share** | 0.024 | 0.027 | 0.038 | 0.039 |
 | **Trench age, all fronts (median)** | 12.0 Myr | 10.0 Myr | 8.0 Myr | 10.5 Myr |
 | **Trench age, P1 per-site (median)** | 29.0 Myr | 28.0 Myr | 32.5 Myr | 36.0 Myr |
 | **Smearing watch** (no consumption in 10 Myr) | 0.008 | 0.008 | 0.005 | 0.006 |
