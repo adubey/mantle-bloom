@@ -1053,6 +1053,7 @@ def apply_topology_changes(world: "World", years: float) -> list[str]:
     # continental breakup plays out over tens of Myr, and splitting every eligible plate in
     # one call shatters a freshly-generated world (every plate clears its identical cooldown
     # on the same step) instead of staggering the rifts over time.
+    collision_polarity.rehome_pre_split(world)
     if world.split_method == "rift_lines":
         # Every plate strains every step, in its own pass before any split is decided, so the one-split-per-step
         # rule below cannot skip a plate's straining or healing (RFC 0018).

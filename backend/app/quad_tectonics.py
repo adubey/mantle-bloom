@@ -46,6 +46,7 @@ from scipy.sparse.csgraph import breadth_first_order, connected_components
 
 from . import (
     collision_polarity,
+    contact_fronts,
     continental_ledger,
     crust_transfer,
     cratons,
@@ -643,6 +644,7 @@ def _retreat(
         areas,
         subducted,
     )
+    contact_fronts.record_subduction(world, plate, subducted, own_points, codes, areas)
     cratons.record(world, "subducted_m3", float(np.dot(plate.collect("craton_crust_m")[subducted], areas[subducted])))
     continental_ledger.record(
         world, "deeply_subducted_m3", float(np.dot(plate.collect("continental_material_m")[subducted], areas[subducted]))

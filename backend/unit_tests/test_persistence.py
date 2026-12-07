@@ -617,3 +617,47 @@ def test_save_without_glacier_water_account_loads_unopened_and_new_saves_round_t
     assert old.glacier_water_account_m3 is None
     world.glacier_water_account_m3 = 1.5e20
     assert persistence.load_world_bytes(persistence.save_world_bytes(world)).glacier_water_account_m3 == 1.5e20
+
+
+def test_legacy_save_without_slab_memory_loads_with_defaults():
+    from app import slabs
+
+    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    for attr in (
+        "contact_fronts", "slab_ribbons", "slab_inventory", "slab_ledger",
+        "warmup_centres", "slab_memory", "slab_diagnostics", "slab_phase",
+        "slab_attached_flow", "next_contact_front_id", "slab_step",
+    ):
+        world.__dict__.pop(attr, None)
+    loaded = persistence.load_world_bytes(pickle.dumps(world))
+    assert loaded.slab_memory is False
+    assert loaded.slab_phase == 0
+    assert loaded.slab_attached_flow == "split"
+    assert loaded.next_contact_front_id == 0
+    assert loaded.contact_fronts == []
+    assert isinstance(loaded.slab_ribbons, slabs.SlabRibbon) and len(loaded.slab_ribbons) == 0
+    assert isinstance(loaded.slab_inventory, slabs.SlabInventory) and len(loaded.slab_inventory) == 0
+    assert isinstance(loaded.slab_ledger, slabs.SlabLedger)
+    assert loaded.warmup_centres == []
+
+
+def test_populated_slab_world_round_trips_through_v5():
+    from app import slabs
+
+    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.slab_diagnostics = True
+    world.simulate_climate_biomes = False
+    step_world(world, 1_000_000.0)
+    step_world(world, 1_000_000.0)
+    assert len(world.contact_fronts) > 0
+
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert len(loaded.contact_fronts) == len(world.contact_fronts)
+    assert loaded.contact_fronts[0].plate_ids == world.contact_fronts[0].plate_ids
+    np.testing.assert_array_equal(loaded.contact_fronts[0].side_a_points, world.contact_fronts[0].side_a_points)
+    np.testing.assert_array_equal(loaded.slab_ribbons.volume_m3, world.slab_ribbons.volume_m3)
+    np.testing.assert_array_equal(loaded.slab_inventory.volume_m3, world.slab_inventory.volume_m3)
+    assert loaded.slab_ledger == world.slab_ledger
+    assert loaded.slab_step is None
+    assert slabs.ledger_closes(loaded.slab_ribbons, loaded.slab_inventory, loaded.slab_ledger)
+

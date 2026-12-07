@@ -65,7 +65,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from . import geometry, lithosphere, spatial_index, torque, trace
+from . import contact_fronts, geometry, lithosphere, spatial_index, torque, trace
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .lithosphere_plate import CONTINENTAL_CONTESTED_RETREAT_MIN_RUN, continental_arc_band
 
@@ -416,7 +416,9 @@ def _stats(world: "World") -> dict:
 
 
 @trace.traced("Detecting collisions", trace.PLATES, user=True)
-def observe_contacts(world: "World", years: float) -> PolarityFrame:
+def observe_contacts(
+    world: "World", years: float, *, retreat_distances: dict[int, float] | None = None
+) -> PolarityFrame:
     """The prepass: observe every plate's contacts, update evidence and front records, and
     freeze this step's polarity and masks onto `world.collision_polarity_frame`. Run after
     every plate has shifted and before any deforms."""
@@ -501,6 +503,8 @@ def observe_contacts(world: "World", years: float) -> PolarityFrame:
     frame = PolarityFrame(elapsed_years=now, masks=masks, polarity=polarity)
     frame.contacts = _pair_contacts(frame, contacts, by_id, spacing_rad, reach_rad)
     world.collision_polarity_frame = frame
+    if getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False):
+        contact_fronts.update_fronts(world, contacts, spacing_rad, reach_rad, retreat_distances)
     stats["prepass_calls"] += 1
     stats["prepass_searches"] += cache.searches - searches_before
     stats["prepass_seconds"] += time.perf_counter() - start
@@ -582,9 +586,11 @@ def _pair_contacts(
     return dict(out)
 
 
-def finish_deform_pass(world: "World") -> None:
+def finish_deform_pass(world: "World", years: float = 0.0) -> None:
     """Book how much of the deform pass the prepass's searches spared, and drop the step's
     search cache."""
+    if getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False):
+        contact_fronts.commit_deform_pass(world, years)
     cache = world.boundary_search_cache
     if cache is not None:
         stats = _stats(world)
@@ -992,11 +998,28 @@ def _fallback(pair: tuple[int, int], front: dict[int, np.ndarray], contacts: dic
 # --- Topology --------------------------------------------------------------------------------
 
 
+_TOPOLOGY_STATE: dict[int, tuple[dict[int, np.ndarray], int]] = {}
+
+
 def begin_topology(world: "World") -> dict[int, np.ndarray]:
     """Before `merge_split.apply_topology_changes`: start recording plate lineage and keep
     each plate's frame, so stored local points can still be placed in the world afterwards."""
     world.topology_lineage = []
-    return {p.plate_id: p.frame.copy() for p in world.plates}
+    frames = {p.plate_id: p.frame.copy() for p in world.plates}
+    _TOPOLOGY_STATE[id(world)] = (frames, 0)
+    return frames
+
+
+def rehome_pre_split(world: "World") -> None:
+    """Re-home contact fronts for merges, removals and defragmentation before `rift_damage.damage_pass`."""
+    state = _TOPOLOGY_STATE.get(id(world))
+    if state is None:
+        return
+    frames_before, offset = state
+    lineage = world.topology_lineage or []
+    if world.contact_fronts:
+        contact_fronts.rehome_topology(world, frames_before, lineage[offset:])
+    _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
 def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None:  # noqa: C901
@@ -1009,6 +1032,13 @@ def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None: 
     two sides end up on one plate is dropped: the suture is now internal."""
     lineage = world.topology_lineage or []
     world.topology_lineage = None
+    state = _TOPOLOGY_STATE.pop(id(world), None)
+    if world.contact_fronts:
+        if state is not None:
+            cf_frames, offset = state
+            contact_fronts.rehome_topology(world, cf_frames, lineage[offset:])
+        else:
+            contact_fronts.rehome_topology(world, frames_before, lineage)
     live = {p.plate_id: p for p in world.plates}
     children: dict[int, list[int]] = defaultdict(list)
     for parent, child in lineage:

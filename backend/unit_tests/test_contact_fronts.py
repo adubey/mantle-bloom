@@ -1,0 +1,307 @@
+import math
+from types import SimpleNamespace
+
+import numpy as np
+
+from app import contact_fronts, geometry, lithosphere, slabs
+from app.elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC, line_spacing_rad
+from app.world import generate_world, step_world
+
+
+def _band_points(lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.ndarray:
+    return geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
+
+
+def _fake_plate(plate_id: int, points: np.ndarray, omega=None, crust_type="oceanic"):
+    n = len(points)
+    codes = np.full(n, CRUST_TYPE_CONTINENTAL if crust_type == "continental" else CRUST_TYPE_OCEANIC, dtype=np.int8)
+    plate = SimpleNamespace(
+        plate_id=plate_id,
+        frame=np.eye(3),
+        omega=np.zeros(3) if omega is None else np.asarray(omega, dtype=float),
+        crust_type=crust_type,
+        cell_keys=np.arange(n, dtype=np.int64),
+        _points=points,
+        _codes=codes,
+        _hm=np.full(n, 80_000.0),
+        _hc=np.full(n, 7_000.0),
+        _created=np.full(n, -1.0),
+        _plateau=np.zeros(n),
+        _arc=np.zeros(n),
+    )
+    plate.collect = lambda name: {
+        "crust_type_code": plate._codes,
+        "mantle_lithosphere_thickness_m": plate._hm,
+        "crustal_thickness_m": plate._hc,
+        "node_created_years": plate._created,
+        "plateau_crust_m": plate._plateau,
+        "arc_crust_m": plate._arc,
+    }[name]
+    plate.get_node_kdtree = lambda: __import__("scipy.spatial").spatial.cKDTree(plate._points)
+    return plate
+
+
+def _fake_world():
+    return SimpleNamespace(
+        elapsed_years=0.0,
+        contact_fronts=[],
+        slab_ribbons=slabs.SlabRibbon(),
+        slab_inventory=slabs.SlabInventory(),
+        slab_ledger=slabs.SlabLedger(),
+        next_contact_front_id=0,
+        node_density=1.0,
+        age_force_column=False,
+        slab_step=None,
+    )
+
+
+def _contact(plate, other_id: int, dist: float = 0.01):
+    n = len(plate._points)
+    return SimpleNamespace(
+        plate=plate,
+        points=plate._points,
+        contested=np.zeros(n, dtype=bool),
+        inputs=SimpleNamespace(
+            neighbor_plate_id=np.full(n, other_id, dtype=np.int64),
+            dist_to_neighbor=np.full(n, dist, dtype=float),
+        ),
+    )
+
+
+def test_bucket_splits_connected_components_and_omits_low_aspect():
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    # Two parallel walls 6 spacings apart (wider than LINK_SPACINGS * spacing) inside one 1,250 km latitudinal bucket.
+    lons = np.linspace(-4.0, 4.0, 8)
+    pa = _fake_plate(0, np.concatenate([_band_points(np.full(8, 0.0), lons), _band_points(np.full(8, 7.0), lons)]))
+    pb = _fake_plate(1, np.concatenate([_band_points(np.full(8, 0.5), lons), _band_points(np.full(8, 7.5), lons)]))
+    contacts = {0: _contact(pa, 1), 1: _contact(pb, 0)}
+    chunks = contact_fronts.build_chunks(contacts, spacing, reach)[(0, 1)]
+    assert len(chunks) == 2
+
+    # Isotropic blob (aspect < 1.2) is omitted.
+    blob_lat, blob_lon = np.meshgrid([-0.5, 0.5], [-0.5, 0.5])
+    pa_blob = _fake_plate(0, _band_points(blob_lat.ravel(), blob_lon.ravel()))
+    pb_blob = _fake_plate(1, _band_points(blob_lat.ravel() + 0.1, blob_lon.ravel() + 0.1))
+    assert (0, 1) not in contact_fronts.build_chunks({0: _contact(pa_blob, 1), 1: _contact(pb_blob, 0)}, spacing, reach)
+
+
+def test_split_copies_c_and_divides_ribbon_by_along_strike_share():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-10.0, 10.0, 20)
+    pa = _fake_plate(0, _band_points(np.zeros(20), lons))
+    pb = _fake_plate(1, _band_points(np.full(20, 0.5), lons))
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    assert len(world.contact_fronts) == 2  # ~2,200 km -> 2 chunks
+
+    # Give front 0 an attached slab with C=120 km and 2e15 m^3 of ribbon.
+    f0 = world.contact_fronts[0]
+    f0.attached_side = 0
+    f0.c_a_m = 120_000.0
+    f0.onset_a_years = 1.0e6
+    world.slab_ribbons = slabs.ribbon_add(world.slab_ribbons, f0.front_id, 0.0, 1.0e6, 2.0e15, 1.0e10, 20e6, 4.0e19)
+    world.slab_ledger.opening_balance_m3 = 2.0e15
+
+    # Replace front 0's region with two separated sub-chunks (> 2.81 deg gap) both overlapping f0's points.
+    lons_split_1 = np.linspace(-10.0, -6.0, 6)
+    lons_split_2 = np.linspace(-2.0, -0.5, 5)
+    pa2 = _fake_plate(0, _band_points(np.zeros(11), np.concatenate([lons_split_1, lons_split_2])))
+    pb2 = _fake_plate(1, _band_points(np.full(11, 0.5), np.concatenate([lons_split_1, lons_split_2])))
+    world.elapsed_years = 1.0e6
+    contact_fronts.update_fronts(world, {0: _contact(pa2, 1), 1: _contact(pb2, 0)}, spacing, reach)
+
+    active = [f for f in world.contact_fronts if math.isnan(f.inactive_since_years)]
+    assert len(active) == 2
+    assert {f.attached_side for f in active} == {0}
+    assert all(math.isclose(f.c_a_m, 120_000.0) for f in active)
+    assert all(math.isclose(f.onset_a_years, 1.0e6) for f in active)
+    # Ribbon volume is divided, never copied.
+    assert math.isclose(slabs.ribbon_volume(world.slab_ribbons), 2.0e15, rel_tol=1e-12)
+    assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+
+
+def test_merge_same_and_opposite_polarity_detaches_loser_ribbon():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+
+    # Two stored fronts merging into one chunk: front 10 (longer, attached to 0) and front 11 (shorter, attached to 1).
+    lons1 = np.linspace(-5.0, 1.0, 10)
+    lons2 = np.linspace(1.5, 4.5, 6)
+    f_long = contact_fronts.ContactFront(
+        front_id=10,
+        plate_ids=(0, 1),
+        side_a_points=_band_points(np.zeros(10), lons1),
+        side_b_points=_band_points(np.full(10, 0.5), lons1),
+        normal=np.array([0.0, 0.0, 1.0]),
+        length_m=700_000.0,
+        attached_side=0,
+        c_a_m=200_000.0,
+        onset_a_years=2.0e6,
+        initial_slab_a=True,
+    )
+    f_opp = contact_fronts.ContactFront(
+        front_id=11,
+        plate_ids=(0, 1),
+        side_a_points=_band_points(np.zeros(6), lons2),
+        side_b_points=_band_points(np.full(6, 0.5), lons2),
+        normal=np.array([0.0, 0.0, 1.0]),
+        length_m=300_000.0,
+        attached_side=1,
+        c_b_m=150_000.0,
+        onset_b_years=1.0e6,
+    )
+    world.contact_fronts = [f_long, f_opp]
+    world.next_contact_front_id = 12
+    world.slab_ribbons = slabs.ribbon_add(world.slab_ribbons, 10, 0.0, 1.0e6, 3.0e15, 1.0e10, 30e6, 5.0e19)
+    world.slab_ribbons = slabs.ribbon_add(world.slab_ribbons, 11, 0.0, 1.0e6, 1.0e15, 0.5e10, 15e6, 2.0e19)
+    world.slab_ledger.opening_balance_m3 = 4.0e15
+
+    lons_merged = np.linspace(-5.0, 4.5, 16)
+    pa = _fake_plate(0, _band_points(np.zeros(16), lons_merged))
+    pb = _fake_plate(1, _band_points(np.full(16, 0.5), lons_merged))
+    world.elapsed_years = 5.0e6
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+
+    assert len(world.contact_fronts) == 1
+    merged = world.contact_fronts[0]
+    assert merged.front_id == 10
+    assert merged.attached_side == 0
+    assert math.isclose(merged.c_a_m, 200_000.0)
+    assert merged.c_b_m == 0.0
+    assert merged.initial_slab_a is True
+    assert math.isclose(slabs.ribbon_volume(world.slab_ribbons, 10), 3.0e15)
+    assert math.isclose(slabs.inventory_volume(world.slab_inventory), 1.0e15)
+    assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+
+
+def test_short_gap_below_t_dead_rematches_and_expired_detaches():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+    pa = _fake_plate(0, _band_points(np.zeros(8), lons))
+    pb = _fake_plate(1, _band_points(np.full(8, 0.5), lons))
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    fid = world.contact_fronts[0].front_id
+    world.contact_fronts[0].attached_side = 0
+    world.contact_fronts[0].c_a_m = 50_000.0
+    world.slab_ribbons = slabs.ribbon_add(world.slab_ribbons, fid, 0.0, 1.0e6, 1.2e15, 0.5e10, 10e6, 2.0e19)
+    world.slab_ledger.opening_balance_m3 = 1.2e15
+
+    # Unmatched for 5 Myr (< T_dead = 10 Myr)
+    world.elapsed_years = 5.0e6
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1, dist=1.0), 1: _contact(pb, 0, dist=1.0)}, spacing, reach)
+    assert len(world.contact_fronts) == 1
+    assert world.contact_fronts[0].inactive_since_years == 5.0e6
+    assert math.isclose(slabs.ribbon_volume(world.slab_ribbons, fid), 1.2e15)
+
+    # Re-matched at 9 Myr (< 5 + 10 Myr): keeps front_id and ribbon
+    world.elapsed_years = 9.0e6
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    assert len(world.contact_fronts) == 1
+    assert world.contact_fronts[0].front_id == fid
+    assert math.isnan(world.contact_fronts[0].inactive_since_years)
+    assert math.isclose(world.contact_fronts[0].c_a_m, 50_000.0)
+
+    # Unmatched again at 10 Myr, then past T_dead at 20 Myr -> expires and detaches
+    world.elapsed_years = 10.0e6
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1, dist=1.0), 1: _contact(pb, 0, dist=1.0)}, spacing, reach)
+    world.elapsed_years = 20.0e6
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1, dist=1.0), 1: _contact(pb, 0, dist=1.0)}, spacing, reach)
+    assert len(world.contact_fronts) == 0
+    assert slabs.ribbon_volume(world.slab_ribbons) == 0.0
+    assert math.isclose(slabs.inventory_volume(world.slab_inventory), 1.2e15)
+
+
+def test_fast_retreating_trench_at_2_myr_and_bucket_shift():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-12.0, 12.0, 24)
+    pa = _fake_plate(0, _band_points(np.zeros(24), lons))
+    pb = _fake_plate(1, _band_points(np.full(24, 0.5), lons))
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    orig_ids = [f.front_id for f in world.contact_fronts]
+    assert len(orig_ids) >= 2
+
+    # Retreat trench by ~200 km (1.8 deg) in 2 Myr AND shift endpoints by 1.5 deg along strike.
+    pa2 = _fake_plate(0, _band_points(np.full(24, 1.8), lons + 1.5))
+    pb2 = _fake_plate(1, _band_points(np.full(24, 2.3), lons + 1.5))
+    world.elapsed_years = 2.0e6
+    retreat_rad = 210_000.0 / lithosphere.PLANET_RADIUS_M
+    contact_fronts.update_fronts(
+        world, {0: _contact(pa2, 1), 1: _contact(pb2, 0)}, spacing, reach, retreat_distances={0: retreat_rad, 1: retreat_rad}
+    )
+    new_ids = [f.front_id for f in world.contact_fronts]
+    assert set(orig_ids).issubset(set(new_ids))
+
+
+def test_contested_node_joins_nearest_band_node_front():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+    pa_pts = np.concatenate([_band_points(np.zeros(8), lons), _band_points(np.array([1.0]), np.array([0.0]))])
+    pb_pts = _band_points(np.full(8, 0.5), lons)
+    pa = _fake_plate(0, pa_pts)
+    pb = _fake_plate(1, pb_pts)
+    c0 = _contact(pa, 1)
+    c0.inputs.dist_to_neighbor[-1] = math.inf
+    c0.contested[-1] = True
+    step = contact_fronts.update_fronts(world, {0: c0, 1: _contact(pb, 0)}, spacing, reach)
+    assert step.node_front_id[0][-1] == world.contact_fronts[0].front_id
+
+
+def test_topology_split_and_merge_rehoming():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-4.0, 4.0, 10)
+    pa = _fake_plate(0, _band_points(np.zeros(10), lons))
+    pb = _fake_plate(1, _band_points(np.full(10, 0.5), lons))
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    f = world.contact_fronts[0]
+    f.attached_side = 0
+    world.slab_ribbons = slabs.ribbon_add(world.slab_ribbons, f.front_id, 0.0, 1.0e6, 2.0e15, 1.0e10, 20e6, 4.0e19)
+    world.slab_ledger.opening_balance_m3 = 2.0e15
+
+    # Plate 0 splits into 2 and 3 holding 6 and 4 nodes respectively.
+    p2 = _fake_plate(2, _band_points(np.zeros(6), lons[:6]))
+    p3 = _fake_plate(3, _band_points(np.zeros(4), lons[6:]))
+    world.plates = [pb, p2, p3]
+    frames_before = {0: np.eye(3), 1: np.eye(3)}
+    contact_fronts.rehome_topology(world, frames_before, [(0, 2), (0, 3)])
+    assert len(world.contact_fronts) == 2
+    assert math.isclose(slabs.ribbon_volume(world.slab_ribbons), 2.0e15, rel_tol=1e-12)
+
+    # Now plates 1 and 2 merge into 1 -> front (1, 2) becomes interior and detaches.
+    p1_merged = _fake_plate(1, np.concatenate([pb._points, p2._points]))
+    world.plates = [p1_merged, p3]
+    frames_before2 = {1: np.eye(3), 2: np.eye(3), 3: np.eye(3)}
+    contact_fronts.rehome_topology(world, frames_before2, [(2, 1)])
+    assert len(world.contact_fronts) == 1
+    assert world.contact_fronts[0].plate_ids == (1, 3)
+    assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+
+
+def test_real_world_diagnostics_and_flag_off_noop():
+    # Flag off: zero fronts, zero ribbons, zero inventory
+    w_off = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    assert w_off.slab_memory is False
+    assert w_off.slab_diagnostics is False
+    step_world(w_off, 1_000_000.0)
+    assert w_off.contact_fronts == []
+    assert len(w_off.slab_ribbons) == 0
+    assert len(w_off.slab_inventory) == 0
+
+    # Diagnostic mode on: builds fronts, attributes subduction, closes ledger to 1e-9
+    w_diag = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    w_diag.slab_diagnostics = True
+    w_diag.simulate_climate_biomes = False
+    for _ in range(3):
+        step_world(w_diag, 1_000_000.0)
+        assert slabs.ledger_closes(w_diag.slab_ribbons, w_diag.slab_inventory, w_diag.slab_ledger)
+    assert len(w_diag.contact_fronts) > 0

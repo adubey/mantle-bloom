@@ -696,6 +696,10 @@ rift_lines.py        array kernels behind it: section pull, corridors, the line 
                      sub-stepped strain integrator, and the two-daughter split masks
 rift_strength.py     `RiftLineParams`, the line-cut load tensor, the capacity table lookup,
                      weakness multipliers, softening and the flank-transfer thinning
+contact_fronts.py    persistent ~1,250 km contact fronts (RFC 0023 Phase 1a): plate-local
+                     matching, split/merge/expiry, subduction attribution, topology re-homing
+slabs.py             slab ribbons (1 Myr entry-window segments), flat-array slab inventory
+                     and live `SlabLedger` conservation (RFC 0023 Phase 1a)
 terranes.py          shared buoyant-crust tracers and ledger (RFC 0007): per-plate plateau,
                      arc and mobile-cover moments, docking-probability draws, and the
                      emplaced/thinned/reset/subducted/converted/foundered/clipped balance

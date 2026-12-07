@@ -92,6 +92,7 @@ _DERIVED_SCRATCH = frozenset(
         "node_hillshade_cache",
         "boundary_search_cache",
         "rift_runtime",
+        "slab_step",
     }
 )
 
