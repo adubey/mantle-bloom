@@ -93,6 +93,7 @@ _DERIVED_SCRATCH = frozenset(
         "boundary_search_cache",
         "rift_runtime",
         "slab_step",
+        "warmup_step_weight",
     }
 )
 

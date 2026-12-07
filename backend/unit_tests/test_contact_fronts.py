@@ -36,7 +36,11 @@ def _fake_plate(plate_id: int, points: np.ndarray, omega=None, crust_type="ocean
         "node_created_years": plate._created,
         "plateau_crust_m": plate._plateau,
         "arc_crust_m": plate._arc,
+        "buoyant_crust_time_m_yr": np.zeros(n),
+        "craton_crust_m": np.zeros(n),
     }[name]
+    plate.all_points_and_elevation = lambda: (plate._points, np.zeros(n))
+    plate.set_omega = lambda w: setattr(plate, "omega", np.asarray(w, dtype=float))
     plate.get_node_kdtree = lambda: __import__("scipy.spatial").spatial.cKDTree(plate._points)
     return plate
 
@@ -305,3 +309,133 @@ def test_real_world_diagnostics_and_flag_off_noop():
         step_world(w_diag, 1_000_000.0)
         assert slabs.ledger_closes(w_diag.slab_ribbons, w_diag.slab_inventory, w_diag.slab_ledger)
     assert len(w_diag.contact_fronts) > 0
+
+
+def test_g2_reciprocal_ocean_ocean_keeps_one_owner_in_both_deform_orders():
+    from app import torque
+
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+
+    def run_order(order_plates: tuple[int, int]):
+        world = _fake_world()
+        world.slab_memory = True
+        world.slab_arm = "A2"
+        world.elapsed_years = 50_000_000.0
+        pa = _fake_plate(0, _band_points(np.zeros(8), lons))
+        pb = _fake_plate(1, _band_points(np.full(8, 0.5), lons))
+        # Equal consumed area (2 cells each), pb is older (created at 0 vs pa created at 30 Myr)
+        pa._created = np.full(8, 30_000_000.0)
+        pb._created = np.full(8, 0.0)
+        world.plates = [pa, pb]
+        contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+        areas = np.full(8, lithosphere.node_area_m2(spacing))
+        mask = np.zeros(8, dtype=bool)
+        mask[:2] = True
+        plates_map = {0: pa, 1: pb}
+        for pid in order_plates:
+            p = plates_map[pid]
+            contact_fronts.record_subduction(world, p, mask, p._points, p._codes, areas)
+        contact_fronts.commit_deform_pass(world, 1_000_000.0)
+        return world, pa, pb
+
+    w01, pa01, pb01 = run_order((0, 1))
+    w10, pa10, pb10 = run_order((1, 0))
+    for w, pa, pb in ((w01, pa01, pb01), (w10, pa10, pb10)):
+        assert len(w.contact_fronts) == 1
+        f = w.contact_fronts[0]
+        assert f.attached_side == 1  # older floor wins tie in both deform orders
+        assert f.c_b_m > 0.0 and f.c_a_m == 0.0
+        assert len(w.slab_ribbons) == 1 and w.slab_ribbons.load_n[0] > 0.0
+        assert len(w.slab_inventory) == 1 and w.slab_inventory.origin[0] == slabs.ORIGIN_OTHER_SIDE
+        assert slabs.ledger_closes(w.slab_ribbons, w.slab_inventory, w.slab_ledger)
+        # Only plate 1 pulls
+        in0 = torque.gather_boundary_force_inputs(pa, [pb], spacing, reach)
+        in1 = torque.gather_boundary_force_inputs(pb, [pa], spacing, reach)
+        assert not np.any(torque.subducting_boundary_mask(pa, in0, reach, world=w))
+        assert np.any(torque.subducting_boundary_mask(pb, in1, reach, world=w))
+
+
+def test_g2_flip_after_t_dead_detaches_then_reattaches_other_side():
+    from app import torque
+
+    world = _fake_world()
+    world.slab_memory = True
+    world.slab_arm = "A2"
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+    pa = _fake_plate(0, _band_points(np.zeros(8), lons))
+    pb = _fake_plate(1, _band_points(np.full(8, 0.5), lons))
+    world.plates = [pa, pb]
+    areas = np.full(8, lithosphere.node_area_m2(spacing))
+    mask = np.zeros(8, dtype=bool)
+    mask[:2] = True
+
+    # Step 1: plate 0 consumes -> attached_side = 0
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    contact_fronts.record_subduction(world, pa, mask, pa._points, pa._codes, areas)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+    assert world.contact_fronts[0].attached_side == 0
+
+    # Step 2 (at 5 Myr < T_dead): plate 1 consumes while plate 0 is silent -> goes to inventory, does NOT pull
+    world.elapsed_years = 5_000_000.0
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    contact_fronts.record_subduction(world, pb, mask, pb._points, pb._codes, areas)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+    assert world.contact_fronts[0].attached_side == 0
+    assert len(world.slab_inventory) == 1
+    in1 = torque.gather_boundary_force_inputs(pb, [pa], spacing, reach)
+    assert not np.any(torque.subducting_boundary_mask(pb, in1, reach, world=world))
+
+    # Step 3 (at 11 Myr >= 1 Myr + T_dead): plate 0 silent past T_dead -> detaches old ribbon and resets
+    world.elapsed_years = 11_000_000.0
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+    assert world.contact_fronts[0].attached_side == -1
+    assert world.contact_fronts[0].c_a_m == 0.0
+    assert slabs.ribbon_volume(world.slab_ribbons) == 0.0
+
+    # Step 4: plate 1 consumes -> new attachment on 1 starting from C=0 and empty ribbon
+    world.elapsed_years = 12_000_000.0
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    contact_fronts.record_subduction(world, pb, mask, pb._points, pb._codes, areas)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+    assert world.contact_fronts[0].attached_side == 1
+    assert world.contact_fronts[0].c_b_m > 0.0
+    assert len(world.slab_ribbons) == 1 and world.slab_ribbons.window[0] == 12
+    assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+
+
+def test_g2_underthrust_then_released_and_capped_retreat():
+    from app import torque
+
+    world = _fake_world()
+    world.slab_memory = True
+    world.slab_arm = "A2"
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+    pa = _fake_plate(0, _band_points(np.zeros(8), lons))
+    pb = _fake_plate(1, _band_points(np.full(8, 0.5), lons))
+    world.plates = [pa, pb]
+    areas = np.full(8, lithosphere.node_area_m2(spacing))
+
+    # Capped retreat removes 2 cells (area = 2 * cell_area) over 1 Myr
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    f = world.contact_fronts[0]
+    mask = np.zeros(8, dtype=bool)
+    mask[:2] = True
+    contact_fronts.record_subduction(world, pa, mask, pa._points, pa._codes, areas)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+    expected_dc = float(areas[:2].sum()) / f.length_m
+    assert math.isclose(f.c_a_m, expected_dc, rel_tol=1e-12)
+    assert math.isclose(f.consumption_rate_a_m_per_yr, expected_dc / 1_000_000.0, rel_tol=1e-12)
+
+    # Released (zero velocity): keeps pulling with C > 0
+    pa.set_omega(np.zeros(3))
+    pb.set_omega(np.zeros(3))
+    in0 = torque.gather_boundary_force_inputs(pa, [pb], spacing, reach)
+    assert np.any(torque.subducting_boundary_mask(pa, in0, reach, world=world))
+

@@ -1258,3 +1258,175 @@ def test_rust_boundary_nearest_preserves_ties_and_missing_neighbours():
     np.testing.assert_array_equal(d, [1.0, 3.0, 1.0, np.inf])
     np.testing.assert_array_equal(owner, [0, 1, 1, -1])
     np.testing.assert_array_equal(index, [4, 9, 10, -1])
+
+
+def _make_front_world(attached_side: int = 0, c_a_m: float = 250_000.0, rate_a: float = 0.0, arm: str = "A2"):
+    from app import contact_fronts, slabs
+
+    world = copy.deepcopy(_small_world())
+    world.slab_memory = True
+    world.slab_arm = arm
+    world.slab_ribbons = slabs.SlabRibbon()
+    world.slab_inventory = slabs.SlabInventory()
+    world.slab_ledger = slabs.SlabLedger()
+    spacing = line_spacing_rad(world.node_density)
+    reach = torque.boundary_force_reach_rad(spacing)
+    p0, p1 = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)[:2]
+    in0 = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    in1 = torque.gather_boundary_force_inputs(p1, [p0], spacing, reach)
+    band0 = (in0.dist_to_neighbor <= reach) & (in0.neighbor_plate_id == p1.plate_id)
+    band1 = (in1.dist_to_neighbor <= reach) & (in1.neighbor_plate_id == p0.plate_id)
+    front = contact_fronts.ContactFront(
+        front_id=0,
+        plate_ids=(p0.plate_id, p1.plate_id),
+        side_a_points=geometry.to_local(p0.frame, in0.own_points[band0]),
+        side_b_points=geometry.to_local(p1.frame, in1.own_points[band1]),
+        normal=np.array([1.0, 0.0, 0.0]),
+        length_m=1_000_000.0,
+        attached_side=attached_side,
+        c_a_m=c_a_m,
+        consumption_rate_a_m_per_yr=rate_a,
+        onset_a_years=0.0 if attached_side == p0.plate_id else float("nan"),
+        last_consumption_a_years=0.0 if attached_side == p0.plate_id else float("nan"),
+    )
+    world.contact_fronts = [front]
+    world.next_contact_front_id = 1
+    return world, p0, p1, spacing, reach
+
+
+def test_phase1b_closing_without_consumption_never_pulls():
+    world, p0, p1, spacing, reach = _make_front_world(attached_side=-1, c_a_m=0.0)
+    # Force strong positive closing between p0 and p1
+    p0.set_omega(np.array([0.0, 0.0, 1e-7]))
+    p1.set_omega(np.array([0.0, 0.0, -1e-7]))
+    inputs = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    torque.apply_slab_memory(world, p0, inputs, reach, dt_years=1_000_000.0)
+    mask = torque.subducting_boundary_mask(p0, inputs, reach, world=world)
+    assert not np.any(mask)
+
+
+def test_phase1b_seeded_slab_pulls_at_zero_closing():
+    world, p0, p1, spacing, reach = _make_front_world(attached_side=0, c_a_m=250_000.0)
+    p0.set_omega(np.zeros(3))
+    p1.set_omega(np.zeros(3))
+    inputs = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    torque.apply_slab_memory(world, p0, inputs, reach, dt_years=1_000_000.0)
+    mask = torque.subducting_boundary_mask(p0, inputs, reach, world=world)
+    assert np.any(mask)
+    pull = torque.slab_pull_force_n(p0, inputs, mask, spacing)
+    assert float(pull.sum()) > 0.0
+    # Other side never pulls on the same front
+    in1 = torque.gather_boundary_force_inputs(p1, [p0], spacing, reach)
+    torque.apply_slab_memory(world, p1, in1, reach, dt_years=1_000_000.0)
+    assert not np.any(torque.subducting_boundary_mask(p1, in1, reach, world=world))
+
+
+def test_phase1b_ramp_pull_drag_and_step_partition_impulse():
+    from app import contact_fronts
+
+    # 1 Myr vs 2 Myr accumulated pull impulse from C=0, r=0 at onset over 20 Myr (<= 10%), and across cap (<= 5%).
+    l_sink = 250_000.0
+    r = 0.03  # 30 km / Myr
+    def impulse(dt_myr: float, c0: float, r0: float, total_myr: float) -> float:
+        c, rate, tot = c0, r0, 0.0
+        dt = dt_myr * 1e6
+        for _ in range(int(round(total_myr / dt_myr))):
+            lb = contact_fronts.step_mean_l_bar(c, rate, dt, l_sink, extrapolate=True)
+            tot += lb * dt
+            c += r * dt
+            rate = r
+        return tot
+
+    imp1 = impulse(1.0, 0.0, 0.0, 20.0)
+    imp2 = impulse(2.0, 0.0, 0.0, 20.0)
+    assert abs(imp1 - imp2) / imp1 <= 0.10
+
+    cap1 = impulse(1.0, 150_000.0, r, 10.0)
+    cap2 = impulse(2.0, 150_000.0, r, 10.0)
+    assert abs(cap1 - cap2) / cap1 <= 0.05
+
+    # dt > 2 Myr disables extrapolation
+    assert contact_fronts.step_mean_l_bar(100_000.0, 0.05, 5_000_000.0, l_sink, extrapolate=True) == 100_000.0
+
+    # Pull and drag scale together with L_bar
+    world, p0, p1, spacing, reach = _make_front_world(attached_side=0, c_a_m=125_000.0)
+    in_half = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    torque.apply_slab_memory(world, p0, in_half, reach, dt_years=0.0)
+    mask = torque.subducting_boundary_mask(p0, in_half, reach, world=world)
+    pull_half = torque.slab_pull_force_n(p0, in_half, mask, spacing)
+    drag_half = torque.slab_drag_coefficient_matrix(in_half, mask, spacing)
+
+    world.contact_fronts[0].c_a_m = 250_000.0
+    in_full = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    torque.apply_slab_memory(world, p0, in_full, reach, dt_years=0.0)
+    pull_full = torque.slab_pull_force_n(p0, in_full, mask, spacing)
+    drag_full = torque.slab_drag_coefficient_matrix(in_full, mask, spacing)
+    np.testing.assert_allclose(pull_half, 0.5 * pull_full)
+    np.testing.assert_allclose(drag_half, 0.5 * drag_full)
+
+
+def test_phase1b_jam_stops_extrapolation_and_mirrors_after_last_ocean_consumed():
+    world, p0, p1, spacing, reach = _make_front_world(attached_side=0, c_a_m=100_000.0, rate_a=0.05)
+    # Turn ALL nodes of both p0 and p1 into continental crust with thick continental crust (no ocean cells left!)
+    for p in (p0, p1):
+        n = p.node_count()
+        p.set_fields_on_plate(
+            crust_type_code=np.full(n, CRUST_TYPE_CONTINENTAL, dtype=np.int8),
+            crustal_thickness_m=np.full(n, 35_000.0),
+        )
+    p0.set_omega(np.zeros(3))
+    p1.set_omega(np.zeros(3))
+    in0 = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    torque.apply_slab_memory(world, p0, in0, reach, dt_years=1_000_000.0)
+    # Jammed contact disables extrapolation: L_bar == min(C, L_sink) == 100_000.0 (not 125_000.0)
+    assert world.contact_fronts[0].l_bar_solve_a_m == 100_000.0
+
+    # Both plates see the exact same jam at the front even with zero ocean cells left
+    jam0 = torque.contact_jam_factor(p0, world, [p1], in0, reach)
+    in1 = torque.gather_boundary_force_inputs(p1, [p0], spacing, reach)
+    torque.apply_slab_memory(world, p1, in1, reach, dt_years=1_000_000.0)
+    jam1 = torque.contact_jam_factor(p1, world, [p0], in1, reach)
+    assert float(jam0.max()) > 0.0
+    assert np.isclose(float(jam0.max()), float(jam1.max()))
+    assert np.any(torque.slab_attached_continent(p0, in0, reach, world=world))
+    assert not np.any(torque.slab_attached_continent(p1, in1, reach, world=world))
+
+
+def test_phase1b_attribution_arms_and_rift_damage_l_bar():
+    from app import rift_damage
+
+    # A1 gives full L_sink for C > 0; A2 gives C < L_sink
+    w1, p0, p1, spacing, reach = _make_front_world(attached_side=0, c_a_m=100_000.0, arm="A1")
+    in1 = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    torque.apply_slab_memory(w1, p0, in1, reach, dt_years=1_000_000.0)
+    assert w1.contact_fronts[0].l_bar_solve_a_m == 250_000.0
+    assert w1.warmup_falloff_rad == 0.25
+
+    w2, p0b, _, _, _ = _make_front_world(attached_side=0, c_a_m=100_000.0, arm="A2")
+    w2.contact_fronts[0].l_bar_solve_a_m = 100_000.0
+    f_a2, _ = rift_damage.force_inputs(w2, p0b)
+    w2.contact_fronts[0].l_bar_solve_a_m = 200_000.0
+    f_a2_double, _ = rift_damage.force_inputs(w2, p0b)
+    assert np.linalg.norm(f_a2_double.slab_pull_n) > np.linalg.norm(f_a2.slab_pull_n)
+    np.testing.assert_allclose(f_a2_double.slab_pull_n, 2.0 * f_a2.slab_pull_n)
+
+    # A1m respects closing speed gate + C > 0; A1p ignores contact_fronts and keeps 1 side by age
+    w1m, p0m, p1m, _, _ = _make_front_world(attached_side=-1, c_a_m=0.0, arm="A1m")
+    inm = torque.gather_boundary_force_inputs(p0m, [p1m], spacing, reach)
+    torque.apply_slab_memory(w1m, p0m, inm, reach, dt_years=1_000_000.0)
+    assert not np.any(torque.subducting_boundary_mask(p0m, inm, reach, world=w1m))
+    w1m.slab_arm = "A1p"
+    w1m.elapsed_years = 20_000_000.0
+    p0m.set_fields_on_plate(node_created_years=np.zeros(p0m.node_count()))
+    p1m.set_fields_on_plate(node_created_years=np.full(p1m.node_count(), 10_000_000.0))
+    p0m.set_omega(np.array([0.0, 0.0, 1e-7]))
+    p1m.set_omega(np.array([0.0, 0.0, -1e-7]))
+    in_p0 = torque.gather_boundary_force_inputs(p0m, [p1m], spacing, reach)
+    in_p1 = torque.gather_boundary_force_inputs(p1m, [p0m], spacing, reach)
+    torque.apply_force_forms(w1m, p0m, [p1m], in_p0, torque.force_forms(w1m))
+    torque.apply_force_forms(w1m, p1m, [p0m], in_p1, torque.force_forms(w1m))
+    m0 = torque.subducting_boundary_mask(p0m, in_p0, reach, world=w1m)
+    m1 = torque.subducting_boundary_mask(p1m, in_p1, reach, world=w1m)
+    # Exactly one side pulls on equal-age contact (lower plate id wins)
+    assert np.any(m0) and not np.any(m1)
+

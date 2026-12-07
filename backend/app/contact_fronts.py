@@ -370,7 +370,7 @@ def _copy_front_state(src: ContactFront, dst: ContactFront) -> None:
     dst.inactive_since_years = math.nan
 
 
-def _front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
+def front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
     pts = []
     if len(front.side_a_points):
         pts.append(geometry.to_world(plate_a.frame, front.side_a_points))
@@ -433,7 +433,7 @@ def _merge_contributing_parts(
     for opp, rows in opposite:
         if len(rows):
             vol, load, age = slabs.ribbon_totals(rows)
-            pos = _front_world_midpoint(opp, plate_a, plate_b)
+            pos = front_world_midpoint(opp, plate_a, plate_b)
             world.slab_inventory = slabs.inventory_add(
                 world.slab_inventory, pos, vol, load, age, now_years, slabs.ORIGIN_DETACHED, opp.front_id
             )
@@ -509,13 +509,14 @@ def _match_pair(
         active.append(front)
 
     unmatched: list[ContactFront] = []
+    t_dead = float(getattr(world, "slab_t_dead_years", T_DEAD_YEARS))
     for j, front in enumerate(stored):
         if j in matched_parents:
             continue
         if math.isnan(front.inactive_since_years):
             front.inactive_since_years = now_years
-        if now_years - front.inactive_since_years >= T_DEAD_YEARS:
-            pos = _front_world_midpoint(front, plate_a, plate_b)
+        if now_years - front.inactive_since_years >= t_dead:
+            pos = front_world_midpoint(front, plate_a, plate_b)
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
                 world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years
             )
@@ -760,12 +761,16 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
             else:
                 _book_inventory_tally(world, tally, t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
 
-        # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
+        # Trench death for attached side silent >= T_dead (suspended when jam_clock > 0).
+        t_dead = float(getattr(world, "slab_t_dead_years", T_DEAD_YEARS))
         if front.attached_side >= 0 and front.jam_clock_years <= 0.0:
-            last_c = front.last_consumption_a_years if front.attached_side == a else front.last_consumption_b_years
-            if not math.isnan(last_c) and t1 - last_c >= T_DEAD_YEARS:
+            if front.attached_side == a:
+                last_c = front.last_consumption_a_years if not math.isnan(front.last_consumption_a_years) else front.onset_a_years
+            else:
+                last_c = front.last_consumption_b_years if not math.isnan(front.last_consumption_b_years) else front.onset_b_years
+            if not math.isnan(last_c) and t1 - last_c >= t_dead:
                 pa, pb = plates_by_id.get(a), plates_by_id.get(b)
-                pos = _front_world_midpoint(front, pa, pb) if (pa and pb) else np.array([1.0, 0.0, 0.0])
+                pos = front_world_midpoint(front, pa, pb) if (pa and pb) else np.array([1.0, 0.0, 0.0])
                 world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
                     world.slab_ribbons, world.slab_inventory, front.front_id, pos, t1
                 )
@@ -773,14 +778,114 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
                 if front.attached_side == a:
                     front.onset_a_years = math.nan
                     front.last_consumption_a_years = math.nan
+                    front.initial_slab_a = False
                     front.consumption_rate_a_m_per_yr = 0.0
+                    front.l_bar_solve_a_m = 0.0
                 else:
                     front.onset_b_years = math.nan
                     front.last_consumption_b_years = math.nan
+                    front.initial_slab_b = False
                     front.consumption_rate_b_m_per_yr = 0.0
+                    front.l_bar_solve_b_m = 0.0
                 front.attached_side = -1
 
     world.slab_step = None
+
+
+# --- Solve / force-pass lookups --------------------------------------------------------------
+
+
+MAX_EXTRAPOLATION_DT_YEARS = 2_000_000.0
+
+
+def step_mean_l_bar(
+    c_m: float,
+    rate_m_per_yr: float,
+    dt_years: float,
+    l_sink_m: float,
+    *,
+    extrapolate: bool = True,
+) -> float:
+    """Closed-form step mean `(1/dt) * integral_0^dt min(C + r * t, L_sink) dt`.
+
+    Extrapolates only when `extrapolate` is True and `0 < dt_years <= 2 Myr`; otherwise returns `min(C, L_sink)`.
+    """
+    c_clamped = min(max(float(c_m), 0.0), float(l_sink_m))
+    if (
+        not extrapolate
+        or dt_years <= 0.0
+        or dt_years > MAX_EXTRAPOLATION_DT_YEARS
+        or rate_m_per_yr <= 0.0
+        or c_clamped >= l_sink_m
+    ):
+        return c_clamped
+    t_cap = (l_sink_m - c_clamped) / rate_m_per_yr
+    if t_cap >= dt_years:
+        return c_clamped + 0.5 * rate_m_per_yr * dt_years
+    area_ramp = 0.5 * (c_clamped + l_sink_m) * t_cap
+    area_flat = l_sink_m * (dt_years - t_cap)
+    return (area_ramp + area_flat) / dt_years
+
+
+def clear_step_solve_lengths(world: "World") -> None:
+    """Clear per-step `L_bar_solve` values at the end of a step or on cache drop."""
+    for front in getattr(world, "contact_fronts", ()):
+        front.l_bar_solve_a_m = 0.0
+        front.l_bar_solve_b_m = 0.0
+
+
+def band_front_lookup(
+    world: "World",
+    plate,
+    inputs,
+    reach_rad: float,
+) -> tuple[list[ContactFront], np.ndarray]:
+    """Match each node of `plate` with a valid `neighbor_plate_id` to its nearest active `ContactFront`
+    of the corresponding plate pair using its own KD-trees (never touching `BoundarySearchCache`).
+
+    Returns `(active_fronts, node_front_idx)` where `node_front_idx` holds `-1` for unmatched nodes.
+    """
+    n = len(inputs.own_points)
+    active = [f for f in getattr(world, "contact_fronts", ()) if math.isnan(f.inactive_since_years)]
+    node_front_idx = np.full(n, -1, dtype=np.int64)
+    if not n or not active:
+        return active, node_front_idx
+
+    pid = plate.plate_id
+    by_pair: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for fi, front in enumerate(active):
+        if pid in front.plate_ids:
+            by_pair[front.plate_ids].append(fi)
+    if not by_pair:
+        return active, node_front_idx
+
+    nb = inputs.neighbor_plate_id
+    in_band = inputs.dist_to_neighbor <= reach_rad
+    for other_id in np.unique(nb[nb >= 0]):
+        other_i = int(other_id)
+        pair = (min(pid, other_i), max(pid, other_i))
+        front_indices = by_pair.get(pair)
+        if not front_indices:
+            continue
+        pts_list, owner_list = [], []
+        for fi in front_indices:
+            f = active[fi]
+            local = f.side_a_points if f.plate_ids[0] == pid else f.side_b_points
+            if not len(local):
+                continue
+            pts_list.append(geometry.to_world(plate.frame, local))
+            owner_list.append(np.full(len(local), fi, dtype=np.int64))
+        if not pts_list:
+            continue
+        tree = cKDTree(np.concatenate(pts_list))
+        owners = np.concatenate(owner_list)
+        sel = np.flatnonzero(nb == other_i)
+        d, idx = tree.query(inputs.own_points[sel], distance_upper_bound=2.0 * reach_rad)
+        max_d = np.where(in_band[sel], reach_rad, 2.0 * reach_rad)
+        hit = np.isfinite(d) & (d <= max_d)
+        if np.any(hit):
+            node_front_idx[sel[hit]] = owners[idx[hit]]
+    return active, node_front_idx
 
 
 # --- Topology re-homing ----------------------------------------------------------------------
