@@ -1,0 +1,31 @@
+{
+ "note": "#1170 trench persistence: the code-default forces (#975's rifting baseline) and #998's model (B.1-B.3, static flow x4, contact brake 0.5; the UI fresh-world default). Both use RFC 0018's rift lines with #955's deeper-marks parameters, as #995 and #998 did.",
+ "common_params": {
+  "eps_dot0": 4.595934101500222e-08,
+  "s_warm": 0.15853359860913005,
+  "k_cap": 0.14,
+  "n_plume": 618452193851.9977,
+  "lam_grow": 0.543797610780998,
+  "l_tip_m": 143394.7340879273,
+  "oceanic_age_strength": true
+ },
+ "settings": {
+  "rifting-baseline": {
+   "params": {
+    "mark_power": 2.8
+   }
+  },
+  "flow4-brake0.5": {
+   "params": {
+    "mark_power": 2.8
+   },
+   "world_knobs": {
+    "ridge_push_form": "potential_energy",
+    "slab_drag_form": "trench_normal",
+    "age_force_column": true,
+    "contact_drag_multiplier": 0.5,
+    "mantle_flow_multiplier": 4.0
+   }
+  }
+ }
+}

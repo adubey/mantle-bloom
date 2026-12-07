@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 520" role="img" aria-labelledby="title desc">
+  <title id="title">What happens in one model step, in order</title>
+  <desc id="desc">Five boxes in a row show the order within a step: motion solve, prepass, deform, commit, topology. Each box says what it reads and what it writes. A return arrow shows that anything decided at the commit step takes effect from the next step's motion solve.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#4c6878"/>
+    </marker>
+    <marker id="arrowred" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#b5483a"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="520" fill="#fff"/>
+  <text x="38" y="40" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#17212b">What happens in one step, in order</text>
+  <text x="38" y="66" font-family="Arial, sans-serif" font-size="16" fill="#4a555c">The slab record is read at the start of a step and updated near the end, so pull always uses last step's slab.</text>
+
+  <!-- Boxes -->
+  <g font-family="Arial, sans-serif">
+    <rect x="40" y="100" width="180" height="170" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
+    <text x="56" y="128" font-size="16" font-weight="700" fill="#17212b">1  Motion solve</text>
+    <text x="56" y="152" font-size="13" fill="#344b57">Plates are pushed and</text>
+    <text x="56" y="168" font-size="13" fill="#344b57">pulled. Each front's</text>
+    <text x="56" y="184" font-size="13" fill="#344b57">pull uses the slab as</text>
+    <text x="56" y="200" font-size="13" fill="#344b57">the last step left it.</text>
+
+    <rect x="245" y="100" width="180" height="170" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
+    <text x="261" y="128" font-size="16" font-weight="700" fill="#17212b">2  Prepass</text>
+    <text x="261" y="152" font-size="13" fill="#344b57">The plates move. Fronts</text>
+    <text x="261" y="168" font-size="13" fill="#344b57">are rebuilt from the new</text>
+    <text x="261" y="184" font-size="13" fill="#344b57">positions and matched to</text>
+    <text x="261" y="200" font-size="13" fill="#344b57">the old ones.</text>
+
+    <rect x="450" y="100" width="180" height="170" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
+    <text x="466" y="128" font-size="16" font-weight="700" fill="#17212b">3  Deform</text>
+    <text x="466" y="152" font-size="13" fill="#344b57">Cells that go down the</text>
+    <text x="466" y="168" font-size="13" fill="#344b57">trench are counted, by</text>
+    <text x="466" y="184" font-size="13" fill="#344b57">the front side they</text>
+    <text x="466" y="200" font-size="13" fill="#344b57">went down at.</text>
+
+    <rect x="655" y="100" width="180" height="170" rx="8" fill="#f6ede1" stroke="#a5742f" stroke-width="2"/>
+    <text x="671" y="128" font-size="16" font-weight="700" fill="#17212b">4  Commit</text>
+    <text x="671" y="152" font-size="13" fill="#344b57">The counts grow C, the</text>
+    <text x="671" y="168" font-size="13" fill="#344b57">ribbon and the inventory.</text>
+    <text x="671" y="184" font-size="13" fill="#344b57">Clocks advance and</text>
+    <text x="671" y="200" font-size="13" fill="#344b57">thresholds are checked.</text>
+
+    <rect x="860" y="100" width="180" height="170" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
+    <text x="876" y="128" font-size="16" font-weight="700" fill="#17212b">5  Topology</text>
+    <text x="876" y="152" font-size="13" fill="#344b57">Plates merge or split.</text>
+    <text x="876" y="168" font-size="13" fill="#344b57">Fronts are moved to the</text>
+    <text x="876" y="184" font-size="13" fill="#344b57">plates they now belong</text>
+    <text x="876" y="200" font-size="13" fill="#344b57">to.</text>
+  </g>
+
+  <!-- Arrows between boxes -->
+  <g stroke="#4c6878" stroke-width="3" marker-end="url(#arrow)">
+    <line x1="222" y1="185" x2="243" y2="185"/>
+    <line x1="427" y1="185" x2="448" y2="185"/>
+    <line x1="632" y1="185" x2="653" y2="185"/>
+    <line x1="837" y1="185" x2="858" y2="185"/>
+  </g>
+
+  <!-- Reads / writes -->
+  <g font-family="Arial, sans-serif" font-size="12.5" fill="#4a555c">
+    <text x="56" y="228">Reads: fronts from last step</text>
+    <text x="56" y="246">Writes: the pull it used</text>
+    <text x="261" y="228">Reads: moved plates</text>
+    <text x="261" y="246">Writes: front geometry</text>
+    <text x="466" y="228">Reads: matched fronts</text>
+    <text x="466" y="246">Writes: tallies per side</text>
+    <text x="671" y="228">Reads: the tallies</text>
+    <text x="671" y="246">Writes: C, ribbon, inventory</text>
+    <text x="876" y="228">Reads: merges and splits</text>
+    <text x="876" y="246">Writes: re-homed fronts</text>
+  </g>
+
+  <!-- Return arrow: commit -> next solve -->
+  <path d="M745 272 L745 330 L130 330 L130 275" fill="none" stroke="#b5483a" stroke-width="3" marker-end="url(#arrowred)"/>
+  <text x="440" y="322" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#8c3427">Next step</text>
+
+  <rect x="40" y="360" width="1000" height="130" rx="8" fill="#f6f8f9" stroke="#c9d3d9"/>
+  <text x="58" y="388" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#283d48">Why the order matters</text>
+  <text x="58" y="412" font-family="Arial, sans-serif" font-size="14" fill="#344b57">Pull in a step uses the slab as it was at the end of the step before. This one-step lag is accepted, and a unit test pins it.</text>
+  <text x="58" y="434" font-family="Arial, sans-serif" font-size="14" fill="#344b57">A threshold crossed in step 4 (a slab detaching, a trench dying) acts from the next motion solve, never partway through a step.</text>
+  <text x="58" y="452" font-family="Arial, sans-serif" font-size="14" fill="#344b57">Longer steps therefore change when thresholds act, not how the forces in a step are computed.</text>
+  <text x="58" y="474" font-family="Arial, sans-serif" font-size="12.5" fill="#6a7a86">Phase 1 shown. Phase 2 adds dip at commit, and Phase 3 adds the flow snapshot before step 1 and sinking at commit.</text>
+</svg>

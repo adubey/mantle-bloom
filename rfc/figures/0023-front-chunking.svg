@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 700" role="img" aria-labelledby="title desc">
+  <title id="title">A plate boundary cut into fronts, and the fronts matched from one step to the next</title>
+  <desc id="desc">A top-down view of two plates meeting along one boundary. The boundary is cut into chunks about 1,250 kilometres long, each called a front. The first two fronts have plate A diving under plate B, the third has plate B diving under plate A, and the fourth is a transform with no slab. In the next step the plates have moved and the boundary has shifted. Each new chunk is matched to the old front it overlaps, so the slab record carries over.</desc>
+  <rect width="1080" height="700" fill="#fff"/>
+  <text x="38" y="40" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#17212b">One boundary, cut into fronts</text>
+  <text x="38" y="66" font-family="Arial, sans-serif" font-size="16" fill="#4a555c">A front is a chunk of boundary about 1,250 km long. It remembers its slab from one step to the next.</text>
+
+  <!-- ============ Step t ============ -->
+  <text x="40" y="112" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#17212b">Step t</text>
+  <path d="M40 125 L240 125 L240 150 L232 250 L255 350 L238 450 L246 560 L246 585 L40 585 Z" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
+  <path d="M470 125 L240 125 L240 150 L232 250 L255 350 L238 450 L246 560 L246 585 L470 585 Z" fill="#f0e9f2" stroke="#8a7393" stroke-width="2"/>
+  <text x="60" y="150" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#283d48">Plate A</text>
+  <text x="395" y="150" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#493d50">Plate B</text>
+
+  <!-- fronts -->
+  <path d="M240 150 L232 250" stroke="#c0504d" stroke-width="8" stroke-linecap="butt"/>
+  <path d="M232 250 L255 350" stroke="#e08a1e" stroke-width="8"/>
+  <path d="M255 350 L238 450" stroke="#2d7d57" stroke-width="8"/>
+  <path d="M238 450 L246 560" stroke="#8a8f94" stroke-width="8" stroke-dasharray="10 6"/>
+  <!-- teeth: overriding plate side -->
+  <g fill="#17212b">
+    <path d="M242 168 L242 182 L254 175 Z"/><path d="M240 202 L240 216 L252 209 Z"/>
+    <path d="M241 268 L241 282 L253 275 Z"/><path d="M246 300 L246 314 L258 307 Z"/>
+    <path d="M254 368 L254 382 L242 375 Z"/><path d="M247 402 L247 416 L235 409 Z"/>
+  </g>
+  <text x="270" y="190" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#8c2b2a">F1</text>
+  <text x="270" y="206" font-family="Arial, sans-serif" font-size="13" fill="#344b57">A dives under B</text>
+  <text x="280" y="290" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#a55f0f">F2</text>
+  <text x="280" y="306" font-family="Arial, sans-serif" font-size="13" fill="#344b57">A dives under B</text>
+  <text x="70" y="390" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#1f5a3e">F3</text>
+  <text x="70" y="406" font-family="Arial, sans-serif" font-size="13" fill="#344b57">B dives under A</text>
+  <text x="270" y="510" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#5a5f63">F4</text>
+  <text x="270" y="526" font-family="Arial, sans-serif" font-size="13" fill="#344b57">slides past: no slab</text>
+
+  <!-- ============ Step t+1 ============ -->
+  <text x="550" y="112" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#17212b">Step t + 1: the plates have moved</text>
+  <g transform="translate(510 0)">
+    <path d="M40 125 L276 125 L276 150 L268 252 L292 352 L272 452 L282 560 L282 585 L40 585 Z" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
+    <path d="M470 125 L276 125 L276 150 L268 252 L292 352 L272 452 L282 560 L282 585 L470 585 Z" fill="#f0e9f2" stroke="#8a7393" stroke-width="2"/>
+    <text x="60" y="150" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#283d48">Plate A</text>
+    <text x="395" y="150" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#493d50">Plate B</text>
+    <!-- ghost of old boundary -->
+    <path d="M240 150 L232 250 L255 350 L238 450 L246 560" fill="none" stroke="#6a7a86" stroke-width="2" stroke-dasharray="4 5"/>
+    <path d="M276 150 L268 252" stroke="#c0504d" stroke-width="8"/>
+    <path d="M268 252 L292 352" stroke="#e08a1e" stroke-width="8"/>
+    <path d="M292 352 L272 452" stroke="#2d7d57" stroke-width="8"/>
+    <path d="M272 452 L282 560" stroke="#8a8f94" stroke-width="8" stroke-dasharray="10 6"/>
+    <text x="305" y="190" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#8c2b2a">F1</text>
+    <text x="305" y="290" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#a55f0f">F2</text>
+    <text x="95" y="395" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#1f5a3e">F3</text>
+    <text x="305" y="510" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#5a5f63">F4</text>
+  </g>
+
+  <!-- Notes -->
+  <rect x="40" y="602" width="1000" height="84" rx="6" fill="#f6f8f9" stroke="#c9d3d9"/>
+  <text x="56" y="626" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#283d48">What each front remembers</text>
+  <text x="56" y="646" font-family="Arial, sans-serif" font-size="14" fill="#344b57">Which side is attached to a slab, how much ocean floor it has consumed (C), when it started, and when it last consumed.</text>
+  <text x="56" y="666" font-family="Arial, sans-serif" font-size="14" fill="#344b57">After the plates move, each new chunk is matched to the old front it overlaps (same colour). The dashed line shows the old boundary.</text>
+  <text x="56" y="682" font-family="Arial, sans-serif" font-size="12" fill="#6a7a86">Black teeth mark the overriding plate. A front with no teeth has no attached slab.</text>
+</svg>

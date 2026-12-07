@@ -1,0 +1,238 @@
+{
+ "rifting-baseline": {
+  "seed": 591453549,
+  "setting": "rifting-baseline",
+  "spacing_rad": 0.019620153822005965,
+  "reach_rad": 0.058860461466017894,
+  "constants": {
+   "link_spacings": 2.5,
+   "chunk_spacings": 10.0,
+   "min_chunk_nodes": 4,
+   "min_aspect": 1.2
+  },
+  "at": {
+   "1.0": {
+    "plates": 26,
+    "band_nodes": 9410,
+    "fronts": 166,
+    "coverage_node_share": 0.9996811902231668,
+    "dropped_node_slots_by_reason": {
+     "too_few_nodes": 3,
+     "one_sided": 0,
+     "no_clear_direction": 0
+    },
+    "front_length_km_p10_p50_p90": [
+     1211.178794411741,
+     1534.9225536756946,
+     1945.006225114907
+    ],
+    "nodes_per_front_p10_p50_p90": [
+     34.5,
+     57.5,
+     77.0
+    ],
+    "angle_front_normal_vs_nearest_node_dir_deg_p10_p50_p90": [
+     4.693590565576879,
+     24.29450612858755,
+     68.12681721020394
+    ],
+    "angle_motion_vs_front_normal_deg_p10_p50_p90": [
+     16.289347181497842,
+     111.5626638177469,
+     169.6931595869045
+    ],
+    "angle_motion_vs_nearest_node_dir_deg_p10_p50_p90": [
+     16.52789601730528,
+     102.85141115840757,
+     166.12580749120508
+    ],
+    "speed_cm_per_yr_p10_p50_p90": [
+     0.09015204332065252,
+     0.43610070623120784,
+     1.0678951402383883
+    ],
+    "transform_share_current_cutoff_nearest_node": 0.941320293398533,
+    "transform_share_current_cutoff_front_normal": 0.9270755820133942,
+    "transform_share_angle_test": {
+     "10deg": 0.07164877219092165,
+     "20deg": 0.1447857978101414,
+     "30deg": 0.25821196980971617
+    },
+    "closing_share_front_normal": 0.04432869140002126,
+    "closing_share_nearest_node": 0.03603699372807484,
+    "gather_boundary_inputs_s": 0.03149641677737236,
+    "build_fronts_s": 0.02421395806595683
+   },
+   "120.0": {
+    "plates": 26,
+    "band_nodes": 9521,
+    "fronts": 165,
+    "coverage_node_share": 0.9915975212687743,
+    "dropped_node_slots_by_reason": {
+     "too_few_nodes": 2,
+     "one_sided": 0,
+     "no_clear_direction": 78
+    },
+    "front_length_km_p10_p50_p90": [
+     1181.622325690322,
+     1548.008016289785,
+     1881.7675637380137
+    ],
+    "nodes_per_front_p10_p50_p90": [
+     38.2,
+     59.0,
+     76.0
+    ],
+    "angle_front_normal_vs_nearest_node_dir_deg_p10_p50_p90": [
+     5.1967246013453225,
+     27.610468502717687,
+     70.98645512183775
+    ],
+    "angle_motion_vs_front_normal_deg_p10_p50_p90": [
+     20.366170677794543,
+     83.22760779422975,
+     164.34553931624387
+    ],
+    "angle_motion_vs_nearest_node_dir_deg_p10_p50_p90": [
+     15.690746060223029,
+     84.9583134324557,
+     161.1450341256018
+    ],
+    "speed_cm_per_yr_p10_p50_p90": [
+     0.08398892889687873,
+     0.3927232556542927,
+     1.086710376989762
+    ],
+    "transform_share_current_cutoff_nearest_node": 0.9406842495498359,
+    "transform_share_current_cutoff_front_normal": 0.9412138544645694,
+    "transform_share_angle_test": {
+     "10deg": 0.09956572396991845,
+     "20deg": 0.1953182925537549,
+     "30deg": 0.29636691028492745
+    },
+    "closing_share_front_normal": 0.034424319457684566,
+    "closing_share_nearest_node": 0.031670373901069804,
+    "gather_boundary_inputs_s": 0.03202645806595683,
+    "build_fronts_s": 0.024339457973837852
+   }
+  }
+ },
+ "flow4-brake0.5": {
+  "seed": 591453549,
+  "setting": "flow4-brake0.5",
+  "spacing_rad": 0.019620153822005965,
+  "reach_rad": 0.058860461466017894,
+  "constants": {
+   "link_spacings": 2.5,
+   "chunk_spacings": 10.0,
+   "min_chunk_nodes": 4,
+   "min_aspect": 1.2
+  },
+  "at": {
+   "1.0": {
+    "plates": 26,
+    "band_nodes": 9384,
+    "fronts": 164,
+    "coverage_node_share": 0.9996803069053708,
+    "dropped_node_slots_by_reason": {
+     "too_few_nodes": 3,
+     "one_sided": 0,
+     "no_clear_direction": 0
+    },
+    "front_length_km_p10_p50_p90": [
+     1177.6006290611788,
+     1561.8592374088241,
+     1919.103652934041
+    ],
+    "nodes_per_front_p10_p50_p90": [
+     36.0,
+     59.5,
+     75.0
+    ],
+    "angle_front_normal_vs_nearest_node_dir_deg_p10_p50_p90": [
+     4.811149977928772,
+     24.44961543310653,
+     68.05669751303193
+    ],
+    "angle_motion_vs_front_normal_deg_p10_p50_p90": [
+     15.343167717284427,
+     112.04740979980114,
+     170.1576324139463
+    ],
+    "angle_motion_vs_nearest_node_dir_deg_p10_p50_p90": [
+     17.240533899978207,
+     104.35041068888286,
+     165.21283106124088
+    ],
+    "speed_cm_per_yr_p10_p50_p90": [
+     0.63094523567611,
+     2.533672177550811,
+     5.870312553630507
+    ],
+    "transform_share_current_cutoff_nearest_node": 0.39452083999573606,
+    "transform_share_current_cutoff_front_normal": 0.379170664108304,
+    "transform_share_angle_test": {
+     "10deg": 0.06619763351455069,
+     "20deg": 0.14486728493763992,
+     "30deg": 0.21895320328323206
+    },
+    "closing_share_front_normal": 0.2985822406992858,
+    "closing_share_nearest_node": 0.2833386632555165,
+    "gather_boundary_inputs_s": 0.031211458146572113,
+    "build_fronts_s": 0.025064249988645315
+   },
+   "120.0": {
+    "plates": 45,
+    "band_nodes": 11991,
+    "fronts": 217,
+    "coverage_node_share": 0.950212659494621,
+    "dropped_node_slots_by_reason": {
+     "too_few_nodes": 21,
+     "one_sided": 5,
+     "no_clear_direction": 570
+    },
+    "front_length_km_p10_p50_p90": [
+     845.1244789305566,
+     1433.1279382970783,
+     1825.5706424967627
+    ],
+    "nodes_per_front_p10_p50_p90": [
+     20.0,
+     53.0,
+     81.4
+    ],
+    "angle_front_normal_vs_nearest_node_dir_deg_p10_p50_p90": [
+     5.1796679146036455,
+     27.62941066488797,
+     76.85662883421445
+    ],
+    "angle_motion_vs_front_normal_deg_p10_p50_p90": [
+     9.265567271665216,
+     58.999594699234535,
+     155.78748937724015
+    ],
+    "angle_motion_vs_nearest_node_dir_deg_p10_p50_p90": [
+     12.398455587234752,
+     70.9464882171215,
+     158.0261001992975
+    ],
+    "speed_cm_per_yr_p10_p50_p90": [
+     0.4622713010443016,
+     2.0323193616702993,
+     9.794869308077253
+    ],
+    "transform_share_current_cutoff_nearest_node": 0.43505353694927157,
+    "transform_share_current_cutoff_front_normal": 0.4074951728980165,
+    "transform_share_angle_test": {
+     "10deg": 0.05406354221520098,
+     "20deg": 0.13621204142531157,
+     "30deg": 0.2225732841846586
+    },
+    "closing_share_front_normal": 0.366245392311743,
+    "closing_share_nearest_node": 0.32745304546252413,
+    "gather_boundary_inputs_s": 0.058494833298027515,
+    "build_fronts_s": 0.035341665614396334
+   }
+  }
+ }
+}
