@@ -634,6 +634,23 @@ everywhere it is read (`mantle.world_flow_at`, #998). What this field does and d
 speeds and neighbour coherence, and why the UI's fresh-world default is flow x4 with the contact brake at 0.5,
 is in [analysis/issue998/README.md](../../analysis/issue998/README.md).
 
+**Exogenous warm-up pressure ([RFC 0023](../../rfc/0023-slabs-and-persistent-boundaries.md), #1175).** When
+`World.slab_memory` is enabled and `World.warmup_centres` is non-empty, `mantle.world_flow_at` adds a fading
+regional downwelling field after scaling the static centres by `World.mantle_flow_multiplier`, so flow x4 does
+not amplify the warm-up. `mantle.build_warmup_centres` places one `ConvectionCenter` per seeded initial-slab
+front, fixed in the world frame at the front's midpoint offset `WARMUP_OFFSET_M` (300 km) along the great circle
+toward the overriding plate, with downwelling strength
+`-k_warm * MANTLE_FLOW_REFERENCE_RATE * (length_m / WARMUP_REF_LENGTH_M)` (`WARMUP_K_DEFAULT = 1.0`,
+`WARMUP_REF_LENGTH_M = 1,250 km`) and Gaussian falloff `WARMUP_FALLOFF_RAD` (0.25 rad, about 1,600 km).
+`mantle.warmup_flow_at` evaluates those centres at unit weight, clips each point's speed magnitude to
+`k_warm * WARMUP_CLIP_SPEED` (5 cm/yr in rad/yr, preserving vector direction), and multiplies by the
+exponential decay weight from `mantle.warmup_weight` (`WARMUP_TAU_YEARS = 50 Myr`). During a step, the weight is
+the step mean `(tau_warm / dt) * (exp(-t0 / tau_warm) - exp(-(t0 + dt) / tau_warm))`; clipping before applying
+the linear weight keeps the accumulated impulse independent of step partitioning even where overlapping centres
+bind against the speed cap. Callers outside a step (renders, cross-sections, generation's read-only solves) use
+the instantaneous weight `exp(-elapsed_years / tau_warm)`. Worlds with `slab_memory` off, or with empty
+`warmup_centres` (premade and painted worlds), skip the warm-up term and leave `world_flow_at` unchanged.
+
 Every step, each plate samples this field at its own current footprint (every terrain node
 plus its boundary loop -- already available, no separate sampling grid needed) and fits
 the best-fit rigid rotation via ordinary least squares: minimize
