@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 
 PLANET_RADIUS_KM = 6371.0
+PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 KM_PER_CM = 1e-5
 
 
@@ -32,6 +33,16 @@ MANTLE_FLOW_REFERENCE_RATE = cm_per_yr_to_rad_per_yr(4.0)
 MIN_PLATE_RATE = cm_per_yr_to_rad_per_yr(0.5)
 MAX_PLATE_RATE = cm_per_yr_to_rad_per_yr(15.0)
 VELOCITY_DAMPING = 0.3  # fraction of the way from current omega toward the freshly-fit target
+
+# Phase 1d exogenous warm-up pressure at seeded initial-slab fronts (RFC 0023, #1175): fixed
+# mantle-frame downwelling centres offset into the overriding plate, evaluated at unit weight,
+# speed-clipped per node, and faded exponentially over `WARMUP_TAU_YEARS`.
+WARMUP_TAU_YEARS = 50e6
+WARMUP_K_DEFAULT = 1.0
+WARMUP_FALLOFF_RAD = 0.25
+WARMUP_OFFSET_M = 300_000.0
+WARMUP_REF_LENGTH_M = 1_250_000.0
+WARMUP_CLIP_SPEED = cm_per_yr_to_rad_per_yr(5.0)
 
 _CUBE_FACES = ["+x", "-x", "+y", "-y", "+z", "-z"]
 
@@ -130,11 +141,162 @@ def fit_center_strengths(points: np.ndarray, targets: np.ndarray, positions: np.
     return [ConvectionCenter(position=np.asarray(p, dtype=float), strength=float(s), falloff=FIT_CENTER_FALLOFF_RAD) for p, s in zip(positions, strengths)]
 
 
-def world_flow_at(world, xyz: np.ndarray) -> np.ndarray:
-    """`flow_at` over the world's centres, times its `mantle_flow_multiplier` (#998): the static field's amplitude is a
-    live world knob, so one multiplier scales the flow every reader sees (basal drag, splitting, the cross-section).
-    A world saved before the field existed reads 1.0, and x1.0 leaves the field bit-identical."""
-    return flow_at(xyz, world.mantle_centers) * getattr(world, "mantle_flow_multiplier", 1.0)
+def build_warmup_centres(
+    midpoints: np.ndarray,
+    upper_normals: np.ndarray,
+    lengths_m: np.ndarray,
+    *,
+    k_warm: float = WARMUP_K_DEFAULT,
+    falloff_rad: float = WARMUP_FALLOFF_RAD,
+    offset_m: float = WARMUP_OFFSET_M,
+    ref_length_m: float = WARMUP_REF_LENGTH_M,
+) -> list[ConvectionCenter]:
+    """Build Phase 1d's fixed mantle-frame downwelling `ConvectionCenter`s from initial-slab
+    front midpoints, unit normals pointing toward the overriding (upper) plate, and front
+    lengths in metres (RFC 0023, #1175). Each centre sits `offset_m` along the great circle
+    into the upper plate with strength `-k_warm * MANTLE_FLOW_REFERENCE_RATE * (L / ref_length_m)`."""
+    if k_warm < 0.0:
+        raise ValueError(f"k_warm must be non-negative, got {k_warm!r}")
+    if falloff_rad <= 0.0:
+        raise ValueError(f"falloff_rad must be positive, got {falloff_rad!r}")
+    if ref_length_m <= 0.0:
+        raise ValueError(f"ref_length_m must be positive, got {ref_length_m!r}")
+
+    lengths_arr = np.asarray(lengths_m, dtype=float).reshape(-1)
+    midpoints_arr = np.asarray(midpoints, dtype=float)
+    normals_arr = np.asarray(upper_normals, dtype=float)
+    if lengths_arr.size == 0 and midpoints_arr.size == 0 and normals_arr.size == 0:
+        return []
+    if midpoints_arr.ndim == 1 and midpoints_arr.size == 3:
+        midpoints_arr = midpoints_arr.reshape(1, 3)
+    if normals_arr.ndim == 1 and normals_arr.size == 3:
+        normals_arr = normals_arr.reshape(1, 3)
+
+    n = lengths_arr.shape[0]
+    if midpoints_arr.shape != (n, 3) or normals_arr.shape != (n, 3):
+        raise ValueError(
+            f"midpoints {midpoints_arr.shape}, upper_normals {normals_arr.shape}, and lengths_m {lengths_arr.shape} must align as (n, 3), (n, 3), (n,)"
+        )
+    if np.any(lengths_arr < 0.0):
+        raise ValueError("lengths_m must be non-negative")
+
+    offset_rad = float(offset_m) / PLANET_RADIUS_M
+    centres: list[ConvectionCenter] = []
+    for midpoint, upper_normal, length_m in zip(midpoints_arr, normals_arr, lengths_arr):
+        mid_norm = float(np.linalg.norm(midpoint))
+        if mid_norm < 1e-12:
+            raise ValueError("midpoint must be non-zero")
+        m_unit = midpoint / mid_norm
+        if abs(offset_rad) < 1e-15:
+            position = m_unit
+        else:
+            tangent = upper_normal - float(np.dot(upper_normal, m_unit)) * m_unit
+            tangent_norm = float(np.linalg.norm(tangent))
+            if tangent_norm < 1e-12:
+                raise ValueError("upper_normal must have a non-zero tangential component at midpoint")
+            direction = tangent / tangent_norm
+            position = np.cos(offset_rad) * m_unit + np.sin(offset_rad) * direction
+            position = position / np.linalg.norm(position)
+        raw_strength = -float(k_warm) * MANTLE_FLOW_REFERENCE_RATE * (float(length_m) / float(ref_length_m))
+        strength = 0.0 if raw_strength == 0.0 else raw_strength
+        centres.append(ConvectionCenter(position=position, strength=strength, falloff=float(falloff_rad)))
+    return centres
+
+
+def warmup_weight(
+    t0_yr: float,
+    dt_yr: float | None = 0.0,
+    tau_yr: float = WARMUP_TAU_YEARS,
+) -> float:
+    """Step-mean decay weight `(tau / dt) * (exp(-t0 / tau) - exp(-(t0 + dt) / tau))` for
+    `dt_yr > 0`, or the instantaneous weight `exp(-t0 / tau)` when `dt_yr <= 0` or `None`
+    (callers outside a step: renders, cross-sections, generation read-only solves; RFC 0023, #1175)."""
+    tau = float(tau_yr)
+    if tau <= 0.0:
+        raise ValueError(f"tau_yr must be positive, got {tau_yr!r}")
+    t0 = float(t0_yr)
+    if dt_yr is None or dt_yr <= 0.0:
+        return float(np.exp(-t0 / tau))
+    x = float(dt_yr) / tau
+    # `-expm1(-x) / x` is algebraically identical to `(1 - exp(-x)) / x`, avoiding cancellation
+    # when `dt_yr << tau_yr` while matching `(tau / dt) * (exp(-t0/tau) - exp(-(t0+dt)/tau))`.
+    return float(np.exp(-t0 / tau) * (-np.expm1(-x) / x))
+
+
+def warmup_flow_at(
+    xyz: np.ndarray,
+    warmup_centres: list[ConvectionCenter] | tuple[ConvectionCenter, ...],
+    *,
+    weight: float = 1.0,
+    k_warm: float = WARMUP_K_DEFAULT,
+    clip_speed: float = WARMUP_CLIP_SPEED,
+) -> np.ndarray:
+    """Evaluate `warmup_centres` at unit weight, clip each point's speed magnitude to
+    `k_warm * clip_speed` (keeping direction), and multiply by `weight` (RFC 0023, #1175).
+    Clipping before the linear decay weight keeps the accumulated impulse independent of step
+    length even where overlapping centres bind against the cap."""
+    if k_warm < 0.0:
+        raise ValueError(f"k_warm must be non-negative, got {k_warm!r}")
+    if clip_speed < 0.0:
+        raise ValueError(f"clip_speed must be non-negative, got {clip_speed!r}")
+    xyz_arr = np.asarray(xyz, dtype=float)
+    if not warmup_centres or weight == 0.0 or k_warm == 0.0 or clip_speed == 0.0:
+        return np.zeros_like(xyz_arr)
+    unit_flow = flow_at(xyz_arr, list(warmup_centres))
+    cap = float(k_warm) * float(clip_speed)
+    speed = np.linalg.norm(unit_flow, axis=-1, keepdims=True)
+    over_cap = speed > cap
+    safe_speed = np.where(over_cap, speed, 1.0)
+    clipped = np.where(over_cap, unit_flow * (cap / safe_speed), unit_flow)
+    return clipped * float(weight)
+
+
+def _resolve_world_warmup_weight(
+    world,
+    warmup_step_weight: float | None,
+    dt_yr: float | None,
+) -> float:
+    """Read an explicit or step-stored warm-up mean weight on `world`, falling back outside a
+    step to the instantaneous weight at `world.elapsed_years` (or `age_years` on test stubs)."""
+    if warmup_step_weight is not None:
+        return float(warmup_step_weight)
+    stored_weight = getattr(world, "warmup_step_weight", None)
+    if stored_weight is not None:
+        return float(stored_weight)
+    slab_step = getattr(world, "slab_step", None)
+    if slab_step is not None:
+        step_weight = getattr(slab_step, "warmup_step_weight", None)
+        if step_weight is None:
+            step_weight = getattr(slab_step, "warmup_weight", None)
+        if step_weight is not None:
+            return float(step_weight)
+    elapsed = getattr(world, "elapsed_years", None)
+    t0_yr = float(elapsed) if elapsed is not None else float(getattr(world, "age_years", 0.0))
+    tau_yr = float(getattr(world, "warmup_tau_years", WARMUP_TAU_YEARS))
+    step_dt = dt_yr if dt_yr is not None else getattr(world, "warmup_step_dt_yr", None)
+    return warmup_weight(t0_yr, step_dt, tau_yr)
+
+
+def world_flow_at(
+    world,
+    xyz: np.ndarray,
+    *,
+    warmup_step_weight: float | None = None,
+    dt_yr: float | None = None,
+) -> np.ndarray:
+    """`flow_at` over the world's centres, times its `mantle_flow_multiplier` (#998), plus
+    Phase 1d's fading warm-up field when `world.slab_memory` and `world.warmup_centres` are
+    truthy (RFC 0023, #1175). Adding warm-up after `mantle_flow_multiplier` keeps flow x4 from
+    amplifying it, and worlds with `slab_memory` off take the bit-identical static path."""
+    base = flow_at(xyz, world.mantle_centers) * getattr(world, "mantle_flow_multiplier", 1.0)
+    if not getattr(world, "slab_memory", False):
+        return base
+    warmup_centres = getattr(world, "warmup_centres", ())
+    if not warmup_centres:
+        return base
+    weight = _resolve_world_warmup_weight(world, warmup_step_weight, dt_yr)
+    k_warm = float(getattr(world, "warmup_k", WARMUP_K_DEFAULT))
+    return base + warmup_flow_at(xyz, warmup_centres, weight=weight, k_warm=k_warm)
 
 
 def _skew_batch_neg(points: np.ndarray) -> np.ndarray:
