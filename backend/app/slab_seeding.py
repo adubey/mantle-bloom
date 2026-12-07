@@ -1,0 +1,517 @@
+"""Initial slab seeding at world generation (RFC 0023, Phase 1c; #1180).
+
+Builds starting contact fronts on the generated layout, selects a concentrated set of
+non-diverging subduction trenches up to ``f_seed`` of total front length (grouped into
+contiguous trench systems), marks them mature (``C_0 = L_sink``), and back-fills each
+system's initial age ``a_0`` at ``V_SEED_M_YR``: slices above 660 km enter
+``world.slab_ribbons``, older slices enter ``world.slab_inventory`` at their Phase 3
+``v_lm`` depths, and slices already past 2,890 km are assimilated and excluded from
+``world.slab_ledger.opening_balance_m3``. For random worlds with ``use_warmup=True``,
+populates ``world.warmup_centres`` via ``mantle.build_warmup_centres``.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+
+from . import (
+    contact_fronts,
+    geometry,
+    initial_rock_ages,
+    lithosphere,
+    mantle,
+    rift_strength,
+    slabs,
+    terranes,
+    torque,
+)
+from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
+from .surface_fields import SURFACE_FIELDS
+
+if TYPE_CHECKING:
+    from .world import World
+
+INITIAL_SLAB_STREAM = 2301
+F_SEED_DEFAULT = 0.20
+V_SEED_M_YR = 0.05  # 5 cm/yr
+A0_MEDIAN_MYR = 66.0
+A0_CLIP_MYR = (10.0, 200.0)
+
+# Phase 2 rung-1 dips (used here only to place initial slices above/below 660 km).
+_SHALLOW_OCEANIC_DEG = 42.5
+_SHALLOW_CONTINENTAL_DEG = 27.5
+_DEEP_INTERCEPT_DEG = 58.0
+_DEEP_UPN_TERM_DEG = 10.0
+_DIP_TRANSITION_M = 125_000.0
+_DIP_MIN_DEG = 10.0
+_DIP_MAX_DEG = 80.0
+
+# Phase 3 lower-mantle sinking law (660 km -> 1,700 km -> 2,890 km).
+_Z_660_M = 660_000.0
+_Z_1700_M = 1_700_000.0
+_Z_CMB_M = 2_890_000.0
+_V_LM_660_M_YR = 0.025
+_V_LM_1700_M_YR = 0.012
+_LM_SLOPE_PER_YR = (_V_LM_660_M_YR - _V_LM_1700_M_YR) / (_Z_1700_M - _Z_660_M)
+_T_1700_YR = math.log(_V_LM_660_M_YR / _V_LM_1700_M_YR) / _LM_SLOPE_PER_YR
+
+
+@dataclass
+class _ContactView:
+    plate: object
+    points: np.ndarray
+    inputs: torque.BoundaryForceInputs
+    contested: np.ndarray
+
+
+@dataclass
+class _SideOceanicStats:
+    has_oceanic: bool
+    oceanic_area_m2: float
+    b4b_age_yr: float
+    mean_hm_m: float
+    mean_force_hm_m: float
+    mean_age_yr: float
+    mean_plateau_m: float
+    mean_arc_m: float
+    is_continental_majority: bool
+
+
+@dataclass
+class _Candidate:
+    front: contact_fronts.ContactFront
+    downgoing_id: int
+    overriding_id: int
+    overriding_is_continental: bool
+    closing_m_per_s: float
+    rank_age_yr: float
+    midpoint: np.ndarray
+    upper_normal: np.ndarray
+    side: _SideOceanicStats
+    system_id: int = -1
+    trace_pos: float = 0.0
+
+
+def _sink_below_660(t_since_660_yr: float) -> float:
+    """Closed-form depth (m) for a parcel sinking at piecewise-linear ``v_lm(z)`` below 660 km."""
+    if t_since_660_yr <= 0.0:
+        return _Z_660_M
+    if t_since_660_yr <= _T_1700_YR:
+        return _Z_660_M + (_V_LM_660_M_YR / _LM_SLOPE_PER_YR) * (1.0 - math.exp(-_LM_SLOPE_PER_YR * t_since_660_yr))
+    return _Z_1700_M + _V_LM_1700_M_YR * (t_since_660_yr - _T_1700_YR)
+
+
+def _plate_force_hm(world: "World", plate, hm: np.ndarray, age_yr: np.ndarray) -> np.ndarray:
+    if not getattr(world, "age_force_column", False):
+        return hm
+    params = rift_strength.RiftLineParams.with_overrides(getattr(world, "rift_line_params", {}))
+    law = rift_strength.RiftLineParams(
+        ocean_cooling_m_per_sqrt_myr=params.ocean_cooling_m_per_sqrt_myr,
+        ocean_plate_thickness_m=params.ocean_plate_thickness_m,
+    )
+    return rift_strength.oceanic_strength_hm(plate.collect("crustal_thickness_m"), hm, age_yr, 0.0, law)
+
+
+def _gather_plate_fields(world: "World", plates_by_id: dict[int, object], spacing_rad: float) -> dict[int, dict]:
+    sentinel = SURFACE_FIELDS["node_created_years"].sentinel
+    out: dict[int, dict] = {}
+    for pid, plate in plates_by_id.items():
+        codes = plate.collect("crust_type_code")
+        continental = effective_is_continental_from_codes(codes, plate.crust_type == "continental")
+        areas = plate.accounting_areas_m2(spacing_rad)
+        hm = plate.collect("mantle_lithosphere_thickness_m")
+        created = plate.collect("node_created_years")
+        age_yr = np.where(created == sentinel, math.nan, world.elapsed_years - created)
+        force_hm = _plate_force_hm(world, plate, hm, age_yr)
+        plateau, arc, _ = terranes.plate_tracers(plate)
+        out[pid] = {
+            "continental": continental,
+            "areas": areas,
+            "hm": hm,
+            "force_hm": force_hm,
+            "age_yr": age_yr,
+            "plateau": plateau,
+            "arc": arc,
+        }
+    return out
+
+
+def _side_stats(fields: dict, mask: np.ndarray, plate_is_continental: bool) -> _SideOceanicStats:
+    total_area = float(fields["areas"][mask].sum()) if np.any(mask) else 0.0
+    cont_area = float(fields["areas"][mask & fields["continental"]].sum()) if np.any(mask) else 0.0
+    is_cont_maj = (cont_area > 0.5 * total_area) if total_area > 0.0 else plate_is_continental
+
+    ocn = mask & ~fields["continental"]
+    if not np.any(ocn):
+        return _SideOceanicStats(False, 0.0, math.inf, 0.0, 0.0, math.nan, 0.0, 0.0, is_cont_maj)
+
+    w = fields["areas"][ocn]
+    area = float(w.sum())
+    if area <= 0.0:
+        return _SideOceanicStats(False, 0.0, math.inf, 0.0, 0.0, math.nan, 0.0, 0.0, is_cont_maj)
+
+    ages = fields["age_yr"][ocn]
+    dated = np.isfinite(ages)
+    dated_w = float(w[dated].sum()) if np.any(dated) else 0.0
+    mean_age = float(np.dot(ages[dated], w[dated]) / dated_w) if dated_w > 0.0 else math.nan
+    b4b_age = mean_age if math.isfinite(mean_age) else math.inf
+    return _SideOceanicStats(
+        has_oceanic=True,
+        oceanic_area_m2=area,
+        b4b_age_yr=b4b_age,
+        mean_hm_m=float(np.dot(fields["hm"][ocn], w) / area),
+        mean_force_hm_m=float(np.dot(fields["force_hm"][ocn], w) / area),
+        mean_age_yr=mean_age,
+        mean_plateau_m=float(np.dot(fields["plateau"][ocn], w) / area),
+        mean_arc_m=float(np.dot(fields["arc"][ocn], w) / area),
+        is_continental_majority=is_cont_maj,
+    )
+
+
+def _evaluate_candidate(
+    front: contact_fronts.ContactFront,
+    plates_by_id: dict[int, object],
+    plate_fields: dict[int, dict],
+    node_front_id: dict[int, np.ndarray],
+    omegas: dict[int, np.ndarray],
+) -> _Candidate | None:
+    a, b = front.plate_ids
+    plate_a, plate_b = plates_by_id[a], plates_by_id[b]
+    midpoint = contact_fronts._front_world_midpoint(front, plate_a, plate_b)
+    v_rel = np.cross(omegas[a] - omegas[b], midpoint)
+    closing = float(np.dot(v_rel, front.normal)) * lithosphere.PLANET_RADIUS_M / torque.SECONDS_PER_YEAR
+    if closing < -torque.BOUNDARY_TRANSFORM_RATE_M_PER_S:
+        return None
+
+    stats_a = _side_stats(plate_fields[a], node_front_id[a] == front.front_id, plate_a.crust_type == "continental")
+    stats_b = _side_stats(plate_fields[b], node_front_id[b] == front.front_id, plate_b.crust_type == "continental")
+    if not stats_a.has_oceanic and not stats_b.has_oceanic:
+        return None
+
+    if stats_a.has_oceanic and not stats_b.has_oceanic:
+        pick_a = True
+    elif stats_b.has_oceanic and not stats_a.has_oceanic:
+        pick_a = False
+    elif not math.isclose(stats_a.b4b_age_yr, stats_b.b4b_age_yr, rel_tol=1e-9, abs_tol=1.0):
+        pick_a = stats_a.b4b_age_yr > stats_b.b4b_age_yr
+    else:
+        pick_a = stats_a.oceanic_area_m2 >= stats_b.oceanic_area_m2
+
+    if pick_a:
+        down_id, over_id, down_stats, over_stats = a, b, stats_a, stats_b
+        upper_normal = front.normal.copy()
+    else:
+        down_id, over_id, down_stats, over_stats = b, a, stats_b, stats_a
+        upper_normal = -front.normal.copy()
+
+    rank_age = down_stats.mean_age_yr if math.isfinite(down_stats.mean_age_yr) else initial_rock_ages.OCEANIC_MAX_AGE_YEARS
+    return _Candidate(
+        front=front,
+        downgoing_id=down_id,
+        overriding_id=over_id,
+        overriding_is_continental=over_stats.is_continental_majority,
+        closing_m_per_s=closing,
+        rank_age_yr=rank_age,
+        midpoint=midpoint,
+        upper_normal=upper_normal,
+        side=down_stats,
+    )
+
+
+def _group_trench_systems(
+    candidates: list[_Candidate],
+    plates_by_id: dict[int, object],
+    spacing_rad: float,
+) -> list[list[_Candidate]]:
+    """Group neighbouring candidates of the same plate pair into trench systems, ordered along each system's trace."""
+    by_pair: dict[tuple[int, int], list[_Candidate]] = defaultdict(list)
+    for c in candidates:
+        by_pair[c.front.plate_ids].append(c)
+
+    link_rad = contact_fronts.LINK_SPACINGS * spacing_rad
+    systems: list[list[_Candidate]] = []
+    for pair in sorted(by_pair):
+        group = by_pair[pair]
+        if len(group) == 1:
+            group[0].system_id = len(systems)
+            group[0].trace_pos = 0.0
+            systems.append(group)
+            continue
+
+        plate_a, plate_b = plates_by_id[pair[0]], plates_by_id[pair[1]]
+        pts_list, owner_list = [], []
+        for idx, c in enumerate(group):
+            pa = geometry.to_world(plate_a.frame, c.front.side_a_points) if len(c.front.side_a_points) else np.empty((0, 3))
+            pb = geometry.to_world(plate_b.frame, c.front.side_b_points) if len(c.front.side_b_points) else np.empty((0, 3))
+            pts = np.vstack([pa, pb]) if (len(pa) or len(pb)) else c.midpoint[None, :]
+            pts_list.append(pts)
+            owner_list.append(np.full(len(pts), idx, dtype=np.int64))
+
+        all_pts = np.vstack(pts_list)
+        all_owner = np.concatenate(owner_list)
+        pairs_ij = cKDTree(all_pts).query_pairs(link_rad, output_type="ndarray")
+        n = len(group)
+        if len(pairs_ij):
+            oa, ob = all_owner[pairs_ij[:, 0]], all_owner[pairs_ij[:, 1]]
+            diff = oa != ob
+            graph = coo_matrix((np.ones(int(np.count_nonzero(diff))), (oa[diff], ob[diff])), shape=(n, n))
+        else:
+            graph = coo_matrix((n, n))
+        _, labels = connected_components(graph, directed=False)
+
+        for lab in np.unique(labels):
+            members = [group[i] for i in np.flatnonzero(labels == lab)]
+            if len(members) > 1:
+                mids = np.array([m.midpoint for m in members])
+                centre = mids.mean(axis=0)
+                up = centre / max(float(np.linalg.norm(centre)), 1e-30)
+                flat = mids - np.outer(mids @ up, up)
+                flat -= flat.mean(axis=0)
+                _, vecs = np.linalg.eigh(flat.T @ flat)
+                tangent = vecs[:, -1]
+                for m, coord in zip(members, flat @ tangent):
+                    m.trace_pos = float(coord)
+                members.sort(key=lambda m: (m.trace_pos, m.front.front_id))
+            sys_id = len(systems)
+            for m in members:
+                m.system_id = sys_id
+            systems.append(members)
+    return systems
+
+
+def _select_systems(
+    systems: list[list[_Candidate]],
+    target_length_m: float,
+    rng: np.random.Generator,
+    is_premade_or_painted: bool,
+) -> list[tuple[_Candidate, float]]:
+    if target_length_m <= 0.0 or not systems:
+        return []
+
+    if is_premade_or_painted:
+        ordered_cands = sorted(
+            (c for s in systems for c in s),
+            key=lambda c: (c.front.plate_ids[0], c.front.plate_ids[1], c.system_id, c.trace_pos, c.front.front_id),
+        )
+        key_of: dict[int, float] = {}
+        for c in ordered_cands:
+            u = max(float(rng.random()), 1e-15)
+            w = c.front.length_m * max(c.closing_m_per_s, 0.0)
+            key_of[c.front.front_id] = (u ** (1.0 / w)) if w > 0.0 else 0.0
+        ranked_systems = sorted(
+            systems,
+            key=lambda s: (-max(key_of[c.front.front_id] for c in s), s[0].system_id),
+        )
+    else:
+        ranked_systems = sorted(
+            systems,
+            key=lambda s: (
+                -max(c.rank_age_yr * c.front.length_m for c in s),
+                -max(c.closing_m_per_s for c in s),
+                s[0].system_id,
+            ),
+        )
+
+    a0_scale_yr = (A0_MEDIAN_MYR * 1e6) / math.log(2.0)
+    a0_lo_yr, a0_hi_yr = A0_CLIP_MYR[0] * 1e6, A0_CLIP_MYR[1] * 1e6
+    selected: list[tuple[_Candidate, float]] = []
+    seeded_len = 0.0
+    for sys_fronts in ranked_systems:
+        a0_years = float(np.clip(rng.exponential(scale=a0_scale_yr), a0_lo_yr, a0_hi_yr))
+        for cand in sys_fronts:
+            selected.append((cand, a0_years))
+            seeded_len += cand.front.length_m
+            if seeded_len >= target_length_m:
+                return selected
+    return selected
+
+
+def _backfill_front(
+    world: "World",
+    cand: _Candidate,
+    a0_years: float,
+    l_sink_m: float,
+    ribbon_rows: list[slabs.SlabRibbon],
+    inv_rows: dict[str, list],
+) -> float:
+    front = cand.front
+    front.attached_side = cand.downgoing_id
+    front.set_side_c(cand.downgoing_id, l_sink_m)
+    front.set_side_c(cand.overriding_id, 0.0)
+    now_years = float(world.elapsed_years)
+    if cand.downgoing_id == front.plate_ids[0]:
+        front.initial_slab_a = True
+        front.onset_a_years = now_years
+        front.last_consumption_a_years = now_years
+    else:
+        front.initial_slab_b = True
+        front.onset_b_years = now_years
+        front.last_consumption_b_years = now_years
+
+    delta_d = _DEEP_INTERCEPT_DEG + (-_DEEP_UPN_TERM_DEG if cand.overriding_is_continental else _DEEP_UPN_TERM_DEG)
+    delta_d = min(max(delta_d, _DIP_MIN_DEG), _DIP_MAX_DEG)
+    delta_s = _SHALLOW_CONTINENTAL_DEG if cand.overriding_is_continental else _SHALLOW_OCEANIC_DEG
+    delta_s = min(max(delta_s, _DIP_MIN_DEG), delta_d)
+    sin_s = math.sin(math.radians(delta_s))
+    sin_d = math.sin(math.radians(delta_d))
+    l_125 = _DIP_TRANSITION_M / sin_s
+    l_660 = l_125 + (_Z_660_M - _DIP_TRANSITION_M) / sin_d
+    t_660_yr = l_660 / V_SEED_M_YR
+
+    g_drho = lithosphere.GRAVITY_M_S2 * (lithosphere.RHO_LITHOSPHERE_MANTLE - lithosphere.RHO_ASTHENOSPHERE)
+    n_slices = max(1, int(math.ceil(a0_years / slabs.WINDOW_YEARS)))
+    rib_fids, rib_win, rib_vol, rib_area, rib_load = [], [], [], [], []
+    opened_vol = 0.0
+
+    for k in range(n_slices):
+        t_lo = k * slabs.WINDOW_YEARS
+        t_hi = min((k + 1) * slabs.WINDOW_YEARS, a0_years)
+        dt_slice = t_hi - t_lo
+        if dt_slice <= 0.0:
+            continue
+        l_top = t_lo * V_SEED_M_YR
+        z_top = l_top * sin_s if l_top <= l_125 else _DIP_TRANSITION_M + (l_top - l_125) * sin_d
+        area_m2 = front.length_m * V_SEED_M_YR * dt_slice
+        vol_m3 = cand.side.mean_hm_m * area_m2
+        load_n = g_drho * max(cand.side.mean_force_hm_m, 0.0) * area_m2
+
+        if z_top < _Z_660_M:
+            rib_fids.append(front.front_id)
+            rib_win.append(-(k + 1))
+            rib_vol.append(vol_m3)
+            rib_area.append(area_m2)
+            rib_load.append(load_n)
+            opened_vol += vol_m3
+        else:
+            t_mid = 0.5 * (t_lo + t_hi)
+            depth_m = _sink_below_660(max(t_mid - t_660_yr, 0.0))
+            if depth_m < _Z_CMB_M and (vol_m3 > 0.0 or load_n > 0.0):
+                inv_rows["position"].append(cand.midpoint)
+                inv_rows["depth_m"].append(depth_m)
+                inv_rows["volume_m3"].append(vol_m3)
+                inv_rows["load_n"].append(load_n)
+                inv_rows["age_years"].append(cand.side.mean_age_yr)
+                inv_rows["placed_years"].append(float(world.elapsed_years))
+                inv_rows["placed_depth_m"].append(depth_m)
+                inv_rows["origin"].append(slabs.ORIGIN_INITIAL)
+                inv_rows["front_id"].append(front.front_id)
+                opened_vol += vol_m3
+
+    if rib_fids:
+        n_rib = len(rib_fids)
+        ribbon_rows.append(
+            slabs.SlabRibbon(
+                front_id=np.array(rib_fids, dtype=np.int64),
+                window=np.array(rib_win, dtype=np.int64),
+                volume_m3=np.array(rib_vol, dtype=np.float64),
+                area_m2=np.array(rib_area, dtype=np.float64),
+                age_years=np.full(n_rib, cand.side.mean_age_yr, dtype=np.float64),
+                load_n=np.array(rib_load, dtype=np.float64),
+                plateau_crust_m=np.full(n_rib, cand.side.mean_plateau_m, dtype=np.float64),
+                arc_crust_m=np.full(n_rib, cand.side.mean_arc_m, dtype=np.float64),
+            )
+        )
+    return opened_vol
+
+
+def seed_initial_slabs(
+    world: "World",
+    *,
+    age_force_column: bool = False,
+    f_seed: float = F_SEED_DEFAULT,
+    use_warmup: bool = True,
+    is_premade_or_painted: bool = False,
+) -> None:
+    """Populate initial contact fronts, mature seeded slabs, ribbons, inventory, ledger and warm-up centres."""
+    if age_force_column:
+        world.age_force_column = True
+
+    plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
+    if not plates:
+        world.slab_step = None
+        world.boundary_search_cache = None
+        return
+
+    spacing_rad = line_spacing_rad(world.node_density)
+    reach_rad = torque.boundary_force_reach_rad(spacing_rad)
+    cache = world.boundary_search_cache
+    if cache is None:
+        cache = torque.BoundarySearchCache()
+        world.boundary_search_cache = cache
+
+    omegas = torque.solve_plates_quasistatic(world)
+    contacts: dict[int, _ContactView] = {}
+    for plate in plates:
+        neighbours = cache.neighbours(plate, plates, reach_rad)
+        inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache)
+        _, _, _, contested = torque.classify_boundary_nodes(plate, neighbours, inputs, reach_rad, cache)
+        contacts[plate.plate_id] = _ContactView(
+            plate=plate,
+            points=inputs.own_points,
+            inputs=inputs,
+            contested=contested,
+        )
+
+    step = contact_fronts.update_fronts(world, contacts, spacing_rad, reach_rad)
+    plates_by_id = {p.plate_id: p for p in plates}
+    plate_fields = _gather_plate_fields(world, plates_by_id, spacing_rad)
+
+    candidates: list[_Candidate] = []
+    for front in world.contact_fronts:
+        cand = _evaluate_candidate(front, plates_by_id, plate_fields, step.node_front_id, omegas)
+        if cand is not None:
+            candidates.append(cand)
+
+    total_length = sum(f.length_m for f in world.contact_fronts)
+    systems = _group_trench_systems(candidates, plates_by_id, spacing_rad)
+    rng = np.random.default_rng([int(world.seed), INITIAL_SLAB_STREAM])
+    selected = _select_systems(systems, float(f_seed) * total_length, rng, is_premade_or_painted)
+
+    l_sink_m = float(getattr(world, "slab_l_sink_m", torque.SUBDUCTION_LSINK_M))
+    ribbon_rows: list[slabs.SlabRibbon] = []
+    inv_rows: dict[str, list] = {f: [] for f in slabs._INVENTORY_FIELDS}
+    opened_vol = 0.0
+    for cand, a0_years in selected:
+        opened_vol += _backfill_front(world, cand, a0_years, l_sink_m, ribbon_rows, inv_rows)
+
+    if ribbon_rows:
+        world.slab_ribbons = slabs.ribbon_append(world.slab_ribbons, slabs._concat(ribbon_rows))
+    if inv_rows["volume_m3"]:
+        new_inv = slabs.SlabInventory(
+            position=np.asarray(inv_rows["position"], dtype=np.float64),
+            depth_m=np.array(inv_rows["depth_m"], dtype=np.float64),
+            volume_m3=np.array(inv_rows["volume_m3"], dtype=np.float64),
+            load_n=np.array(inv_rows["load_n"], dtype=np.float64),
+            age_years=np.array(inv_rows["age_years"], dtype=np.float64),
+            placed_years=np.array(inv_rows["placed_years"], dtype=np.float64),
+            placed_depth_m=np.array(inv_rows["placed_depth_m"], dtype=np.float64),
+            origin=np.array(inv_rows["origin"], dtype=np.int8),
+            front_id=np.array(inv_rows["front_id"], dtype=np.int64),
+        )
+        world.slab_inventory = slabs.SlabInventory(
+            *(np.concatenate([getattr(world.slab_inventory, f), getattr(new_inv, f)]) for f in slabs._INVENTORY_FIELDS)
+        )
+    world.slab_ledger.opening_balance_m3 += opened_vol
+
+    if use_warmup and not is_premade_or_painted and selected:
+        mids = np.array([c.midpoint for c, _ in selected], dtype=np.float64)
+        normals = np.array([c.upper_normal for c, _ in selected], dtype=np.float64)
+        lengths = np.array([c.front.length_m for c, _ in selected], dtype=np.float64)
+        k_warm = float(getattr(world, "warmup_k", mantle.WARMUP_K_DEFAULT))
+        falloff_rad = float(getattr(world, "warmup_falloff_rad", mantle.WARMUP_FALLOFF_RAD))
+        world.warmup_centres = mantle.build_warmup_centres(
+            mids, normals, lengths, k_warm=k_warm, falloff_rad=falloff_rad
+        )
+    else:
+        world.warmup_centres = []
+
+    world.slab_step = None
+    world.boundary_search_cache = None
