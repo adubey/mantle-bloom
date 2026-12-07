@@ -271,7 +271,10 @@ def test_combined_attributes_combine_elevation_and_biome_sections(small_world):
     assert arrays["biome_land_id"].max() <= len(biomes.BIOME_NAMES)
 
 
-def test_terrain_flags_are_sent_only_when_asked_and_only_on_land(small_world):
+@pytest.mark.parametrize("resample_mode", ["kdtree", "healpix"])
+def test_terrain_flags_are_sent_only_when_asked_and_only_on_land(small_world, monkeypatch, resample_mode):
+    # HEALPix's pixel index has no radius search, so the relief pass builds its own KD-tree.
+    monkeypatch.setattr(small_world, "node_cloud_resample_mode", resample_mode)
     mesh = globe_mesh.globe_mesh(small_world)
     terrain = globe_mesh.FLAG_MOUNTAIN | globe_mesh.FLAG_PLAINS_PLATEAU
     plain = globe_mesh.field_attributes(small_world, mesh, "elevation")

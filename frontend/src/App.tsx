@@ -3079,8 +3079,8 @@ export default function App() {
             </ProbePopup>
           )}
           <MeasureOverlay
-            // A zoom or a change of map moves the ground under a placed measurement: drop it.
-            key={meshField && meshCamera ? `${projection}|${meshCamera.distance}` : projection}
+            // A rotation, zoom or change of map moves the ground under a placed measurement: drop it.
+            key={`${projection}|${rotation.join()}|${meshField && meshCamera ? meshCamera.distance : ""}`}
             projection={projection}
             width={meshField && meshCamera ? meshCamera.width : RENDER_WIDTH}
             height={meshField && meshCamera ? meshCamera.height : RENDER_HEIGHT}
