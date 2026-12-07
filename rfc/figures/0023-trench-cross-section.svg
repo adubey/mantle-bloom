@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 700" role="img" aria-labelledby="title desc">
+  <title id="title">A trench in cross-section: the slab ribbon, its two dips, and the depths that matter</title>
+  <desc id="desc">A side view of a subduction zone. An ocean plate on the left bends down under a continental plate on the right. The sinking slab is drawn as a ribbon of one-million-year slices, first at a shallow dip then at a steeper dip. A volcanic arc sits where the slab is about 110 kilometres deep. Only the part of the slab above 212 kilometres pulls its plate directly. At 660 kilometres the slab pieces leave the ribbon and join an inventory that sinks slowly through the lower mantle. A jam can break the slab off, and mantle flows toward the sinking slab. The picture is schematic: depths and dips are drawn to a common scale, but lengths along the surface are not to scale.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#2d7d57"/>
+    </marker>
+    <marker id="arrowflow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#6a7a86"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="700" fill="#fff"/>
+  <text x="38" y="40" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#17212b">A trench in cross-section</text>
+  <text x="38" y="66" font-family="Arial, sans-serif" font-size="16" fill="#4a555c">The ocean floor that goes down is recorded as a ribbon of slices. Where it is on the way down sets what it does.</text>
+
+  <!-- Mantle: upper and lower -->
+  <rect x="40" y="170" width="1000" height="363" fill="#eef3f6"/>
+  <rect x="40" y="533" width="1000" height="120" fill="#e1e7ec"/>
+  <text x="1030" y="560" text-anchor="end" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#4a555c">Lower mantle (stiffer)</text>
+  <text x="1030" y="196" text-anchor="end" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#4a555c" opacity="0">.</text>
+  <text x="1030" y="262" text-anchor="end" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#4a555c">Upper mantle</text>
+
+  <!-- Overriding plate (continental) -->
+  <path d="M262 152 L1040 152 L1040 236 L335 236 L262 168 Z" fill="#ead9c2" stroke="#8a6a43" stroke-width="3"/>
+  <text x="700" y="200" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#5e4a2e">Overriding plate</text>
+
+  <!-- Down-going ocean plate -->
+  <rect x="40" y="162" width="222" height="16" fill="#9dbfd1" stroke="#4c6878" stroke-width="2"/>
+  <text x="60" y="198" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#283d48">Down-going plate</text>
+  <path d="M60 146 L225 146" stroke="#2d7d57" stroke-width="5" marker-end="url(#arrow)"/>
+  <text x="60" y="130" font-family="Arial, sans-serif" font-size="14" fill="#1f5a3e">pulled toward the trench</text>
+
+  <!-- Slab ribbon -->
+  <path d="M262 170 L335 239 L519 533" fill="none" stroke="#9dbfd1" stroke-width="16" stroke-linejoin="round" stroke-linecap="butt"/>
+  <g stroke="#35566a" stroke-width="1.6">
+    <line x1="278.2" y1="200.4" x2="291.8" y2="185.6"/>
+    <line x1="303.2" y1="223.4" x2="316.8" y2="208.6"/>
+    <line x1="363.3" y1="303.1" x2="380.3" y2="292.5"/>
+    <line x1="400.1" y1="361.9" x2="417.1" y2="351.3"/>
+    <line x1="436.9" y1="420.7" x2="453.9" y2="410.1"/>
+    <line x1="473.7" y1="479.5" x2="490.7" y2="468.9"/>
+  </g>
+
+  <!-- Volcanic arc -->
+  <path d="M316 152 L336 152 L326 134 Z" fill="#b5483a"/>
+  <path d="M326 152 L326 231" stroke="#b5483a" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="350" y="132" font-family="Arial, sans-serif" font-size="14" fill="#8c3427">Volcanic arc: where the slab is about 110 km deep</text>
+  <text x="350" y="149" font-family="Arial, sans-serif" font-size="14" fill="#8c3427" opacity="0">.</text>
+
+  <!-- Dips -->
+  <text x="60" y="226" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#283d48">Shallow dip δs near the trench:</text>
+  <text x="60" y="243" font-family="Arial, sans-serif" font-size="14" fill="#344b57">42.5° under an oceanic plate,</text>
+  <text x="60" y="260" font-family="Arial, sans-serif" font-size="14" fill="#344b57">27.5° under a continental one</text>
+  <text x="400" y="398" text-anchor="end" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#283d48">Deeper dip δd:</text>
+  <text x="400" y="415" text-anchor="end" font-family="Arial, sans-serif" font-size="14" fill="#344b57">58° on average</text>
+
+  <!-- Depth lines -->
+  <path d="M40 287 L1040 287" stroke="#2d7d57" stroke-width="2" stroke-dasharray="8 5"/>
+  <text x="560" y="279" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#1f5a3e">212 km: pull depth</text>
+  <text x="560" y="306" font-family="Arial, sans-serif" font-size="14" fill="#1f5a3e">Only slab above this line pulls the plate it hangs from.</text>
+  <path d="M40 533 L1040 533" stroke="#6a7a86" stroke-width="3"/>
+  <text x="1030" y="525" text-anchor="end" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#4a555c">660 km: bottom of the upper mantle</text>
+
+  <!-- Ribbon note -->
+  <text x="450" y="345" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#283d48">Slab ribbon</text>
+  <text x="450" y="362" font-family="Arial, sans-serif" font-size="14" fill="#344b57">One slice for each million years of ocean floor</text>
+  <text x="450" y="379" font-family="Arial, sans-serif" font-size="14" fill="#344b57">that went down (the tick marks).</text>
+
+  <!-- Detachment -->
+  <path d="M427 405 L437 413 L443 402 L453 410 L459 400" fill="none" stroke="#c0392b" stroke-width="3"/>
+  <path d="M466 405 L560 425" stroke="#c0392b" stroke-width="1.5"/>
+  <text x="566" y="425" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#8c2b20">Detachment</text>
+  <text x="566" y="442" font-family="Arial, sans-serif" font-size="14" fill="#8c2b20">If the trench jams (a continent arrives), the slab can</text>
+  <text x="566" y="459" font-family="Arial, sans-serif" font-size="14" fill="#8c2b20">break off 10–20 Myr later. The ribbon then leaves the plate.</text>
+
+  <!-- Mantle flow -->
+  <path d="M110 482 C 220 492, 340 487, 462 468" fill="none" stroke="#6a7a86" stroke-width="3" marker-end="url(#arrowflow)"/>
+  <text x="60" y="507" font-family="Arial, sans-serif" font-size="14" fill="#4a555c">Mantle flows toward the sinking slab and</text>
+  <text x="60" y="524" font-family="Arial, sans-serif" font-size="14" fill="#4a555c">drags the plates (Phase 3).</text>
+
+  <!-- Inventory -->
+  <g stroke="#b3c7d3" stroke-width="14" stroke-linecap="round">
+    <line x1="524" y1="548" x2="542" y2="584"/>
+    <line x1="552" y1="602" x2="566" y2="630"/>
+  </g>
+  <text x="600" y="575" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#283d48">Inventory (Phase 3)</text>
+  <text x="600" y="592" font-family="Arial, sans-serif" font-size="14" fill="#344b57">Slices that went below 660 km, or detached, no longer belong to a plate.</text>
+  <text x="600" y="609" font-family="Arial, sans-serif" font-size="14" fill="#344b57">They sink slowly (10–40 mm/yr) to the core–mantle boundary at 2,890 km</text>
+  <text x="600" y="626" font-family="Arial, sans-serif" font-size="14" fill="#344b57">(not drawn), then count as absorbed.</text>
+
+  <text x="38" y="684" font-family="Arial, sans-serif" font-size="13" fill="#6a7a86">Schematic. Depths and dips share one scale; distances along the surface are compressed.</text>
+</svg>

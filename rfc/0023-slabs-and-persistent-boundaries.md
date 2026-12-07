@@ -88,6 +88,11 @@ concentrates, and in this model only the random flow does. The code-default forc
 
 ### What happens in nature
 
+The figure below is a side view of one trench. Most of the terms used later (ribbon, dips, pull depth, arc, detachment,
+inventory) are marked on it.
+
+![A side view of a trench: an ocean plate bends down under a continental plate as a ribbon of one-million-year slices, with the volcanic arc, the 212 km pull depth, a possible detachment, the 660 km boundary and the inventory below it.](figures/0023-trench-cross-section.svg)
+
 - **Slabs drive the plates.**
   - Observed plate motions are best predicted if slabs in the upper mantle are attached to their plates and generate
     slab pull forces that account for about half of the total driving force on plates. Slabs in the lower mantle are
@@ -183,6 +188,8 @@ follow Earth's flat-slab arc behaviour, and to assign initial slabs at random in
 `world.step_world_progress` runs the motion solve before the collision-polarity prepass, and the deform pass after it.
 Slab state is read and written at fixed points in that order:
 
+![Five boxes in a row: motion solve, prepass, deform, commit, topology, each with what it reads and writes, and a return arrow showing that decisions at commit act from the next step.](figures/0023-step-order.svg)
+
 1. **Motion solve** (`torque.shift_plates_quasistatic`, now given the step length).
    - **What it reads.** The fronts as the previous step left them. Each band node finds its front, and the pull reads
      that front's attached side.
@@ -219,6 +226,8 @@ weight. Fronts use their own KD-trees, not `BoundarySearchCache`, so building th
 force or deform passes.
 
 ### Phase 1a: persistent contact fronts (no behaviour change)
+
+![A boundary between two plates cut into four fronts, each with its attached side, and the same fronts matched after the plates move.](figures/0023-front-chunking.svg)
 
 **What a front is.** A `ContactFront` (new) is one paired segment of boundary between two plates. Its stored schema is
 fixed from Phase 1 on, so later phases add no stored fields (see Saves). It holds:
@@ -755,6 +764,8 @@ The model's own fronts are a diagnostic only.
    then re-matched, a fast-retreating trench matched at 2 Myr steps, and a bucket shift along a long trench. Failure
    after the budget steps down to rung 2.
 3. **G2: what concentrates subduction (MVS gate for 1b–1d).** Arms are cumulative, so each adds one piece:
+
+   ![A ladder of experiment arms A0, A1p and A1 to A4, each with what it adds and what comparing it with the arm above shows.](figures/0023-gate-g2-arms.svg)
 
    | Arm | Contents |
    |---|---|
