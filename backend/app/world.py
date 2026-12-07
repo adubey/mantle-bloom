@@ -26,6 +26,7 @@ from . import (
     painted_world,
     phase_budget,
     plumes,
+    slabs,
     terranes,
     torque,
     trace,
@@ -63,6 +64,9 @@ MAX_EVENT_LOG_LENGTH = 200
 # past MAX_EVENT_LOG_LENGTH since removal is per-node, not per-event -- see
 # World.record_removed_points and the "Added/Removed Points" (`nodeAge`) debug render view.
 MAX_REMOVED_POINTS_LOG = 20_000
+# Whether a newly generated world runs with slab memory (RFC 0023). False until Phase 1 is adopted; the adopting PR
+# flips it. `generate_world_progress` takes `slab_memory` as a parameter whose default is this.
+SLAB_MEMORY_FOR_NEW_WORLDS = False
 
 
 # The dimensionless geomorphic-budget tuning knobs on World (see the field group below),
@@ -332,6 +336,24 @@ class World:
     # (`collision_polarity.PolarityFrame`), set by the prepass before any plate deforms and
     # left in place until the next step's prepass replaces it.
     collision_polarity_frame: object | None = None
+    # Slab memory (RFC 0023, issue #1174). The persistent contact fronts, the slab ribbons and inventory, their live
+    # ledger and the warm-up centres are tables with a schema fixed for Phases 1-3 (`contact_fronts.ContactFront`,
+    # `slabs`), so no later phase adds a stored field. `default_factory` fields -> backfilled on load; the rest are
+    # plain defaults an old pickle falls through to. `slab_memory` False (every save from before this RFC) keeps the
+    # model exactly as it was; `slab_diagnostics` builds and records the tables beside the unchanged model (G1).
+    # `slab_phase` is the highest adopted phase this world runs (0-3). `slab_step` is step-scoped scratch
+    # (`contact_fronts.SlabStep`), None outside a step, never saved.
+    contact_fronts: list = field(default_factory=list)
+    slab_ribbons: slabs.SlabRibbon = field(default_factory=slabs.SlabRibbon)
+    slab_inventory: slabs.SlabInventory = field(default_factory=slabs.SlabInventory)
+    slab_ledger: slabs.SlabLedger = field(default_factory=slabs.SlabLedger)
+    warmup_centres: list = field(default_factory=list)
+    slab_memory: bool = False
+    slab_diagnostics: bool = False
+    slab_phase: int = 0
+    slab_attached_flow: str = "split"
+    next_contact_front_id: int = 0
+    slab_step: object | None = None
     # Step-scoped scratch, None outside the passes that use it: motion creates the boundary
     # cache, the post-rotation prepass repopulates it, and deform() shares those searches
     # (`torque.BoundarySearchCache`); also the (parent, child)
@@ -842,6 +864,7 @@ def generate_world_progress(
     painted: worldsketch.SketchMasks | None = None,
     painted_cratons: bool = True,
     painted_plates: painted_world.PaintedPlates | None = None,
+    slab_memory: bool = SLAB_MEMORY_FOR_NEW_WORLDS,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -976,6 +999,8 @@ def generate_world_progress(
         node_density=node_density,
         climate_density=climate_density,
         fluid_density=fluid_density,
+        slab_memory=bool(slab_memory),
+        slab_phase=1 if slab_memory else 0,
     )
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
@@ -1162,7 +1187,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         # so record subduction evidence and freeze each continental front's lower/upper plate
         # now, independent of the deform order below. Rotation invalidated the motion-phase
         # node trees; this prepass repopulates the cache for the following deformation pass.
-        collision_polarity.observe_contacts(world, years)
+        collision_polarity.observe_contacts(world, years, retreat_distances=distances)
         # Fail before any plate deforms, not at the first polarized front mid-pass.
         crust_transfer.partition(world)
         world.suture_root_capacity = {}
@@ -1184,7 +1209,7 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
                 plate.deform(world, others, years, distances.get(plate.plate_id, 0.0))
                 done_units += 1
                 yield ("progress", done_units / total_units, "Reshaping plates")
-        collision_polarity.finish_deform_pass(world)
+        collision_polarity.finish_deform_pass(world, years)
         world.suture_root_capacity = None
         audit.settle("audit_clipped_m3")
         # Buoyant-crust tracers (RFC 0007, issue #581): the deform pass instruments

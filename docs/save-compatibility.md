@@ -85,6 +85,14 @@ surface fields `rift_strain`, `rift_warm_strain` and `rift_broken`. A save from 
 on the `"great_circle"` method with empty overrides and zero damage, so it steps as it did.
 `World.rift_runtime` is per-step scratch and is never saved.
 
+**Contact fronts and slab ribbons.** RFC 0023 Phase 1a (#1174) added `World.contact_fronts`,
+`World.slab_ribbons`, `World.slab_inventory`, `World.slab_ledger`, `World.warmup_centres`,
+`World.slab_memory` (default `False`), `World.slab_diagnostics` (default `False`),
+`World.slab_phase` (default `0`), `World.slab_attached_flow` (`"split"`), and
+`World.next_contact_front_id` (`0`) with a fixed Phase 1–3 schema. Saves from before them load
+with `slab_memory=False`, `slab_phase=0`, and empty tables so they step identically to before.
+`World.slab_step` is per-step scratch (`_DERIVED_SCRATCH`) and is never saved.
+
 **Cached humidity without units.** Before #522 the pickled `World.climate_cache` held
 `humidity`, a unitless index. `persistence._migrate_climate_humidity_units` renames it to
 `humidity_g_kg` and multiplies it by `climate.HUMIDITY_INDEX_G_KG` (12.3), the factor the

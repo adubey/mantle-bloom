@@ -111,6 +111,15 @@ blocked-edge classification until a later frame. Its candidate force capacity is
 for deformable continental material, rising linearly to 1.5×10¹³ N/m with the weaker side's
 craton strength. These are pilot values, not universal collision strengths.
 
+When `World.slab_memory` or `World.slab_diagnostics` is enabled (RFC 0023 Phase 1a,
+`contact_fronts.py`, `slabs.py`), `collision_polarity.observe_contacts` also chunks each
+plate pair's boundary band into ~1,250 km persistent `ContactFront` segments matched in
+plate-local frames, `_retreat` routes `subducted = removed & ~donors` cells to front-side
+ribbons (oceanic cells at an attached side) or `slab_inventory` (continental, unfronted, or
+non-attached-side cells), `collision_polarity.finish_deform_pass(world, dt)` commits tallies
+and closes `World.slab_ledger`, and topology changes re-home fronts before `rift_damage.damage_pass`
+and at `end_topology`. With both flags off (Phase 1a default), behaviour is unchanged.
+
 A node is **contested** if it's now geometrically contained in some other live plate's
 territory (`Plate.contains_batch`, checked only for nodes a cheap bounding-sphere prefilter
 can't already rule out). Contested nodes are what used to be "convergent"; nodes that are uncontested and

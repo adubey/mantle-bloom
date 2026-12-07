@@ -348,6 +348,8 @@ def _backfill_added_fields(world: World) -> None:
     pickle falls through to), a `field(default_factory=...)` sets no class attribute, so an
     old save's `__dict__` simply won't have the key and the first access `AttributeError`s.
     Only mutable-default fields need listing here."""
+    from . import slabs
+
     for name, make in (
         ("stranded_basin_tracks", list),
         ("gap_tracks", list),
@@ -371,6 +373,11 @@ def _backfill_added_fields(world: World) -> None:
         ("hm_source_sink_ledger", dict),
         ("hm_suture_budget", dict),
         ("suture_transfer_stats", dict),
+        ("contact_fronts", list),
+        ("slab_ribbons", slabs.SlabRibbon),
+        ("slab_inventory", slabs.SlabInventory),
+        ("slab_ledger", slabs.SlabLedger),
+        ("warmup_centres", list),
     ):
         if not hasattr(world, name):
             setattr(world, name, make())
@@ -480,3 +487,4 @@ def _drop_derived_caches(world: World) -> None:
     world.node_healpix_index_cache = None
     world.node_kdtree_relief_cache = None
     world.node_hillshade_cache = None
+    world.slab_step = None
