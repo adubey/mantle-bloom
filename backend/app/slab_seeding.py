@@ -185,7 +185,7 @@ def _evaluate_candidate(
 ) -> _Candidate | None:
     a, b = front.plate_ids
     plate_a, plate_b = plates_by_id[a], plates_by_id[b]
-    midpoint = contact_fronts._front_world_midpoint(front, plate_a, plate_b)
+    midpoint = contact_fronts.front_world_midpoint(front, plate_a, plate_b)
     v_rel = np.cross(omegas[a] - omegas[b], midpoint)
     closing = float(np.dot(v_rel, front.normal)) * lithosphere.PLANET_RADIUS_M / torque.SECONDS_PER_YEAR
     if closing < -torque.BOUNDARY_TRANSFORM_RATE_M_PER_S:
