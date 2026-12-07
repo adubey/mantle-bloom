@@ -108,25 +108,20 @@ def _model_attached_side(world, chunk: dict, match_rad: float) -> int | None:
     return None
 
 
-def _initial_slab_persistence(world) -> dict[str, float]:
-    """Share of initial-slab front length still pulling (attached and active) at the current step."""
+def _initial_slab_persistence(world, seeded_init_length_m: float) -> dict[str, float]:
+    """Share of t=0 initial-slab front length still pulling (attached and active) at the current step."""
     fronts = getattr(world, "contact_fronts", None) or []
-    init_len = 0.0
     pulling_len = 0.0
     for cf in fronts:
         if cf.attached_side not in cf.plate_ids:
             continue
         is_init = cf.initial_slab_a if cf.attached_side == cf.plate_ids[0] else cf.initial_slab_b
-        if not is_init:
-            continue
-        L = float(cf.length_m)
-        init_len += L
-        if np.isnan(cf.inactive_since_years) and cf.side_c(cf.attached_side) > 0.0:
-            pulling_len += L
+        if is_init and np.isnan(cf.inactive_since_years) and cf.side_c(cf.attached_side) > 0.0:
+            pulling_len += float(cf.length_m)
     return {
-        "initial_slab_front_length_m": init_len,
+        "initial_slab_front_length_m": seeded_init_length_m,
         "initial_slab_pulling_length_m": pulling_len,
-        "initial_slab_pulling_share": pulling_len / init_len if init_len > 0.0 else float("nan"),
+        "initial_slab_pulling_share": pulling_len / seeded_init_length_m if seeded_init_length_m > 0.0 else float("nan"),
     }
 
 
@@ -163,7 +158,7 @@ def _seeded_scale_metrics(world) -> dict[str, float]:
     from app import slabs
 
     fronts = getattr(world, "contact_fronts", None) or []
-    ribbon = getattr(world, "slab_ribbon", None)
+    ribbon = getattr(world, "slab_ribbons", None)
     inv = getattr(world, "slab_inventory", None)
     live_hm = sum(
         float(np.dot(p.collect("mantle_lithosphere_thickness_m"), p.node_areas_m2()))
@@ -185,7 +180,7 @@ def _seeded_scale_metrics(world) -> dict[str, float]:
 def _slab_ledger_residual(world) -> float:
     from app import slabs
 
-    ribbon = getattr(world, "slab_ribbon", None)
+    ribbon = getattr(world, "slab_ribbons", None)
     inv = getattr(world, "slab_inventory", None)
     ledger = getattr(world, "slab_ledger", None)
     if ribbon is None or inv is None or ledger is None:
@@ -229,6 +224,8 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
     world = world_module.generate_world(args.seed, node_density=args.node_density, **gen_kwargs)
     world.simulate_climate_biomes = False
     for name, value in world_knobs.items():
+        if not hasattr(world, name):
+            sys.exit(f"the world has no knob {name!r}")
         setattr(world, name, value)
     world.split_method = setting["split_method"]
     world.rift_line_params = dict(setting["params"])
@@ -248,6 +245,7 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
     total_steps = max(steps, round(max_pos / args.step_myr) + 1) if max_pos > 0.0 else steps
 
     seeded_scale = _seeded_scale_metrics(world)
+    seeded_init_len_m = seeded_scale["seeded_front_length_km"] * 1e3
     splits_count, merges_count = 0, 0
     orig_split, orig_merge = merge_split.maybe_split_plate, merge_split.merge_plates
 
@@ -325,7 +323,7 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
                         "splits_per_100myr": splits_count / (myr / 100.0),
                         "merges_per_100myr": merges_count / (myr / 100.0),
                         **sc.validity_and_flow_watch(world, built["fronts"], tracker, grid),
-                        **_initial_slab_persistence(world),
+                        **_initial_slab_persistence(world, seeded_init_len_m),
                         **_warmup_center_distances_km(world),
                     }
                     if speed_eval is not None:
@@ -535,7 +533,7 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
         if r1 and r2:
             step_check = check_step_consistency(r1, r2)
     deltas = compute_attribution_deltas(arm_summaries)
-    gate = evaluate_g2_gate(arm_summaries, deltas, step_check=step_check)
+    gate = evaluate_g2_gate(arm_summaries, deltas, step_check=step_check, has_initial_slabs=not args.no_initial_slabs)
     result = {
         "protocol": "RFC0023-g2-evaluation-v1",
         "arms": arm_summaries,
@@ -584,6 +582,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     e.add_argument("--runs", type=Path, required=True)
     e.add_argument("--a0-baseline", type=Path)
     e.add_argument("--step2-runs", type=Path)
+    e.add_argument("--no-initial-slabs", action="store_true")
     e.add_argument("--out", type=Path, required=True)
     e.set_defaults(fn=cmd_evaluate)
     return ap

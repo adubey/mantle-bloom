@@ -130,8 +130,43 @@ def test_cmd_evaluate_with_g0_baseline(tmp_path: Path):
         runs=tmp_path / "runs",
         a0_baseline=REPO / "analysis/rfc0023/g0-baseline.json",
         step2_runs=None,
+        no_initial_slabs=False,
         out=out,
     ))
     data = json.loads(out.read_text())
     assert "A0" in data["arms"] and "A4" in data["arms"]
     assert data["gate"]["passed"] is True
+
+
+def test_slab_ribbons_and_initial_persistence_denominator():
+    import numpy as np
+    from app import contact_fronts as cf_mod
+    from app import slabs
+    from app.world import World
+
+    w = World(seed=1, plates=[])
+    ribbon = slabs.ribbon_add(
+        slabs.SlabRibbon(), front_id=1, t0_years=0.0, t1_years=1e6,
+        volume_m3=1e15, area_m2=1e10, age_years=50e6, load_n=1e17,
+    )
+    w.slab_ribbons = ribbon
+    w.slab_ledger.opening_balance_m3 = 1e15
+    assert g2._slab_ledger_residual(w) == pytest.approx(0.0)
+    scale = g2._seeded_scale_metrics(w)
+    assert scale["seeded_ribbon_volume_m3"] == pytest.approx(1e15)
+
+    # 1,000 km active initial front vs 2,500 km seeded at t=0 -> 0.40 persistence (not 1.0 from survivorship bias).
+    w.contact_fronts = [
+        cf_mod.ContactFront(
+            front_id=1, plate_ids=(1, 2), side_a_points=np.zeros((1, 3)), side_b_points=np.zeros((1, 3)),
+            normal=np.array([1.0, 0.0, 0.0]), length_m=1_000_000.0, attached_side=1,
+            c_a_m=100_000.0, initial_slab_a=True,
+        ),
+        cf_mod.ContactFront(
+            front_id=2, plate_ids=(1, 3), side_a_points=np.zeros((1, 3)), side_b_points=np.zeros((1, 3)),
+            normal=np.array([1.0, 0.0, 0.0]), length_m=1_500_000.0, attached_side=-1,
+            c_a_m=0.0, initial_slab_a=True,
+        ),
+    ]
+    pers = g2._initial_slab_persistence(w, 2_500_000.0)
+    assert pers["initial_slab_pulling_share"] == pytest.approx(0.40)
