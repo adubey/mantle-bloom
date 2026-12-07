@@ -176,19 +176,6 @@ def _side_stats(fields: dict, mask: np.ndarray, plate_is_continental: bool) -> _
     )
 
 
-def _front_midpoint(front: contact_fronts.ContactFront, plate_a, plate_b) -> np.ndarray:
-    pts = []
-    if len(front.side_a_points):
-        pts.append(geometry.to_world(plate_a.frame, front.side_a_points))
-    if len(front.side_b_points):
-        pts.append(geometry.to_world(plate_b.frame, front.side_b_points))
-    if not pts:
-        return np.array([1.0, 0.0, 0.0])
-    mean = np.concatenate(pts).mean(axis=0)
-    norm = float(np.linalg.norm(mean))
-    return mean / norm if norm > 0.0 else np.array([1.0, 0.0, 0.0])
-
-
 def _evaluate_candidate(
     front: contact_fronts.ContactFront,
     plates_by_id: dict[int, object],
@@ -198,7 +185,7 @@ def _evaluate_candidate(
 ) -> _Candidate | None:
     a, b = front.plate_ids
     plate_a, plate_b = plates_by_id[a], plates_by_id[b]
-    midpoint = _front_midpoint(front, plate_a, plate_b)
+    midpoint = contact_fronts._front_world_midpoint(front, plate_a, plate_b)
     v_rel = np.cross(omegas[a] - omegas[b], midpoint)
     closing = float(np.dot(v_rel, front.normal)) * lithosphere.PLANET_RADIUS_M / torque.SECONDS_PER_YEAR
     if closing < -torque.BOUNDARY_TRANSFORM_RATE_M_PER_S:
@@ -359,14 +346,15 @@ def _backfill_front(
     front.attached_side = cand.downgoing_id
     front.set_side_c(cand.downgoing_id, l_sink_m)
     front.set_side_c(cand.overriding_id, 0.0)
+    now_years = float(world.elapsed_years)
     if cand.downgoing_id == front.plate_ids[0]:
         front.initial_slab_a = True
-        front.onset_a_years = 0.0
-        front.last_consumption_a_years = 0.0
+        front.onset_a_years = now_years
+        front.last_consumption_a_years = now_years
     else:
         front.initial_slab_b = True
-        front.onset_b_years = 0.0
-        front.last_consumption_b_years = 0.0
+        front.onset_b_years = now_years
+        front.last_consumption_b_years = now_years
 
     delta_d = _DEEP_INTERCEPT_DEG + (-_DEEP_UPN_TERM_DEG if cand.overriding_is_continental else _DEEP_UPN_TERM_DEG)
     delta_d = min(max(delta_d, _DIP_MIN_DEG), _DIP_MAX_DEG)
@@ -449,6 +437,7 @@ def seed_initial_slabs(
     plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
     if not plates:
         world.slab_step = None
+        world.boundary_search_cache = None
         return
 
     spacing_rad = line_spacing_rad(world.node_density)
@@ -525,3 +514,4 @@ def seed_initial_slabs(
         world.warmup_centres = []
 
     world.slab_step = None
+    world.boundary_search_cache = None
