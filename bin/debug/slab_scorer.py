@@ -1,0 +1,1291 @@
+"""Offline slab and persistent-boundary scorer for RFC 0023's diagnosis gates (#1173).
+
+Builds fronts offline with #1170's construction from each sampled step's pre-rotation solve geometry, so every arm
+(A0 control and Phases 1-3 treatments alike) is judged by one yardstick. In the run it scores, `torque.SOLVE_CAPTURE`
+records each plate's boundary band, line weights (`boundary_node_length_m`) and applied pull forces from the actual
+solve, and a tap on `quad_tectonics._retreat` records each step's removed cells with their world positions, areas,
+oceanic flags, mantle-lithosphere volumes and subducted vs donor dispositions.
+
+Subcommands:
+    flow-rms  Measure G0's fixed physical constants (RMS of today's x1 and x4 random surface mantle flow in cm/yr on
+              the nside=16 HEALPix grid across the 20 development seeds):
+              backend/.venv/bin/python bin/debug/slab_scorer.py flow-rms \\
+                  --seeds-file analysis/issue958/development-seeds.json --out analysis/rfc0023/flow-rms.json
+
+    run       Step one seed plates-only and write its compact per-seed score JSON:
+              backend/.venv/bin/python bin/debug/slab_scorer.py run --settings analysis/issue1170/settings.json \\
+                  --setting flow4-brake0.5 --seed 591453549 --years 200 --step-myr 1 \\
+                  --pb2002-steps ~/mantle-bloom-captures/rfc0023/pb2002/PB2002_steps.dat.txt \\
+                  --out ~/mantle-bloom-captures/rfc0023/a0/591453549.json
+
+    queue     Run a seed list sequentially (one process per seed, skipping existing outputs so interrupted runs resume):
+              backend/.venv/bin/python bin/debug/slab_scorer.py queue --settings analysis/issue1170/settings.json \\
+                  --setting flow4-brake0.5 --seeds-file analysis/issue958/development-seeds.json --years 200 \\
+                  --pb2002-steps ~/mantle-bloom-captures/rfc0023/pb2002/PB2002_steps.dat.txt \\
+                  --out ~/mantle-bloom-captures/rfc0023/a0
+
+    summarize Aggregate per-seed score JSONs into cohort medians (and optional P1 regression validation):
+              backend/.venv/bin/python bin/debug/slab_scorer.py summarize \\
+                  --runs ~/mantle-bloom-captures/rfc0023/a0 --flow-rms analysis/rfc0023/flow-rms.json \\
+                  --p1 analysis/issue1170/trench-persistence.json --out analysis/rfc0023/g0-baseline.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+sys.path[:0] = [str(HERE), str(REPO / "backend")]
+
+RADIUS_M = 6_371_000.0
+CHUNK_M = 1_250_000.0
+LINK_SPACINGS = 2.5
+MIN_CHUNK_NODES = 4
+MIN_ASPECT = 1.2
+MATCH_SPACINGS = 1.5
+MATCH_CAP_M = 625_000.0
+TOTAL_INHERIT_MIN = 0.50
+TOP_INHERIT_MIN = 0.35
+EPISODE_GAP_MYR = 3.0
+SMEAR_WINDOW_MYR = 10.0
+SAMPLE_MYR = (50.0, 100.0, 150.0, 200.0)
+P1_MATCH_BINS = 2.5
+P1_GAP_STEPS = 3
+HELDOUT_0023 = REPO / "analysis/rfc0023/heldout-seeds.json"
+
+
+# --- Geometry and interval algebra -----------------------------------------------------------------------------------
+
+
+def merge_intervals(intervals: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Coalesce overlapping or touching `[lo, hi]` intervals along a 1-D front axis."""
+    clean = sorted((float(lo), float(hi)) for lo, hi in intervals if hi > lo)
+    if not clean:
+        return []
+    merged = [clean[0]]
+    for lo, hi in clean[1:]:
+        prev_lo, prev_hi = merged[-1]
+        if lo <= prev_hi + 1e-12:
+            merged[-1] = (prev_lo, max(prev_hi, hi))
+        else:
+            merged.append((lo, hi))
+    return merged
+
+
+def intervals_length(intervals: list[tuple[float, float]]) -> float:
+    return float(sum(hi - lo for lo, hi in merge_intervals(intervals)))
+
+
+def intersect_intervals(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    ma, mb = merge_intervals(a), merge_intervals(b)
+    out: list[tuple[float, float]] = []
+    i = j = 0
+    while i < len(ma) and j < len(mb):
+        lo = max(ma[i][0], mb[j][0])
+        hi = min(ma[i][1], mb[j][1])
+        if hi > lo:
+            out.append((lo, hi))
+        if ma[i][1] < mb[j][1]:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
+def project_side_intervals(
+    along_m: np.ndarray,
+    weights_m: np.ndarray,
+    active: np.ndarray,
+    front_len_m: float,
+) -> list[tuple[float, float]]:
+    """Map one side's active nodes onto `[0, front_len_m]` as boundary-length intervals.
+
+    Several band rows can share one front location (and `boundary_node_length_m` already split `ds` across them).
+    Active intervals are centred on each node's projected coordinate, clipped to `[0, front_len_m]`; when multiple
+    active rows sit at nearly the same coordinate, coalescing overlaps could lose their shared `ds` sum if they were
+    centred identically, so coincident active nodes within `1e-6` m are packed edge-to-edge around their centroid first.
+    """
+    sel = np.asarray(active, dtype=bool) & (np.asarray(weights_m, dtype=float) > 0.0)
+    if not np.any(sel) or front_len_m <= 0.0:
+        return []
+    pos = np.asarray(along_m, dtype=float)[sel]
+    w = np.asarray(weights_m, dtype=float)[sel]
+    order = np.argsort(pos)
+    pos, w = pos[order], w[order]
+    intervals: list[tuple[float, float]] = []
+    k = 0
+    while k < len(pos):
+        end = k + 1
+        while end < len(pos) and pos[end] - pos[k] <= 1e-3:
+            end += 1
+        total_w = float(w[k:end].sum())
+        mid = float(pos[k:end].mean())
+        lo, hi = mid - 0.5 * total_w, mid + 0.5 * total_w
+        if lo < 0.0:
+            lo, hi = 0.0, min(front_len_m, hi - lo)
+        elif hi > front_len_m:
+            lo, hi = max(0.0, lo - (hi - front_len_m)), front_len_m
+        if hi > lo:
+            intervals.append((lo, hi))
+        k = end
+    return merge_intervals(intervals)
+
+
+def front_pull_shares(fronts: list[dict]) -> dict[str, float]:
+    """Compute S1, two-sided share and total front length from per-front side projections."""
+    total_len = 0.0
+    union_len = 0.0
+    inter_len = 0.0
+    for f in fronts:
+        L = float(f["length_m"])
+        if L <= 0.0:
+            continue
+        ia = project_side_intervals(f["along_a_m"], f["weight_a_m"], f["pull_a"], L)
+        ib = project_side_intervals(f["along_b_m"], f["weight_b_m"], f["pull_b"], L)
+        u = intervals_length(ia + ib)
+        it = intervals_length(intersect_intervals(ia, ib))
+        total_len += L
+        union_len += min(u, L)
+        inter_len += min(it, L)
+    return {
+        "total_front_length_m": total_len,
+        "pull_union_length_m": union_len,
+        "pull_intersection_length_m": inter_len,
+        "s1_pulling_share_once": union_len / total_len if total_len > 0.0 else float("nan"),
+        "two_sided_share": inter_len / union_len if union_len > 0.0 else 0.0,
+    }
+
+
+def _connected_labels(pts: np.ndarray, link_rad: float) -> np.ndarray:
+    n = len(pts)
+    if n < 2:
+        return np.zeros(n, dtype=int)
+    pairs = cKDTree(pts).query_pairs(link_rad, output_type="ndarray")
+    graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n)) if len(pairs) else coo_matrix((n, n))
+    return connected_components(graph, directed=False)[1]
+
+
+def _tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+    centre = pts.mean(axis=0)
+    norm = float(np.linalg.norm(centre))
+    up = centre / (norm if norm > 1e-12 else 1.0)
+    flat = pts - np.outer(pts @ up, up)
+    flat -= flat.mean(axis=0)
+    vals, vecs = np.linalg.eigh(flat.T @ flat)
+    tangent = vecs[:, -1]
+    tangent -= up * float(tangent @ up)
+    t_norm = float(np.linalg.norm(tangent))
+    if t_norm <= 1e-12:
+        return np.zeros(3), np.zeros(3), 0.0
+    tangent /= t_norm
+    normal = np.cross(up, tangent)
+    if float((b_pts.mean(axis=0) - a_pts.mean(axis=0)) @ normal) < 0.0:
+        normal = -normal
+    aspect = float(np.sqrt(max(vals[-1], 0.0) / max(float(vals[-2]), 1e-30)))
+    return tangent, normal, aspect
+
+
+def _chunk_stretch(
+    pts: np.ndarray,
+    owner: np.ndarray,
+    row_idx: np.ndarray,
+    lo: int,
+    hi: int,
+    spacing_rad: float,
+    chunk_m: float,
+) -> tuple[list[dict], dict[str, int]]:
+    """Bucket a connected stretch along its principal axis, split each bucket into connected components (so U-turns do
+    not fold two walls into one chunk), and fit each valid chunk's tangent, normal and projected coordinates."""
+    dropped = {"too_few_nodes": 0, "one_sided": 0, "no_clear_direction": 0}
+    centre = pts.mean(axis=0)
+    up = centre / max(float(np.linalg.norm(centre)), 1e-12)
+    flat = pts - np.outer(pts @ up, up)
+    flat_c = flat - flat.mean(axis=0)
+    _, vecs = np.linalg.eigh(flat_c.T @ flat_c)
+    along = flat_c @ vecs[:, -1]
+    chunk_rad = chunk_m / RADIUS_M
+    nchunk = max(1, int(round(float(along.max() - along.min()) / chunk_rad)))
+    edges = np.linspace(float(along.min()), float(along.max()) + 1e-12, nchunk + 1)
+    bucket = np.clip(np.searchsorted(edges, along, side="right") - 1, 0, nchunk - 1)
+    chunks: list[dict] = []
+    for c in range(nchunk):
+        in_b = np.flatnonzero(bucket == c)
+        if not len(in_b):
+            continue
+        sub_labels = _connected_labels(pts[in_b], LINK_SPACINGS * spacing_rad)
+        for sl in np.unique(sub_labels):
+            m = in_b[sub_labels == sl]
+            ma, mb = m[owner[m] == lo], m[owner[m] == hi]
+            if len(m) < MIN_CHUNK_NODES:
+                dropped["too_few_nodes"] += len(m)
+                continue
+            if not len(ma) or not len(mb):
+                dropped["one_sided"] += len(m)
+                continue
+            tangent, normal, aspect = _tangent_normal(pts[m], pts[ma], pts[mb])
+            if aspect < MIN_ASPECT:
+                dropped["no_clear_direction"] += len(m)
+                continue
+            mid = pts[m].mean(axis=0)
+            mid /= max(float(np.linalg.norm(mid)), 1e-12)
+            proj = (pts[m] - mid) @ tangent
+            p_min = float(proj.min()) - 0.5 * spacing_rad
+            length_m = (float(proj.max() - proj.min()) + spacing_rad) * RADIUS_M
+            along_m = np.clip((proj - p_min) * RADIUS_M, 0.0, length_m)
+            is_a = owner[m] == lo
+            chunks.append({
+                "plates": (lo, hi),
+                "midpoint": mid,
+                "tangent": tangent,
+                "normal": normal,
+                "origin": mid + p_min * tangent,
+                "length_m": length_m,
+                "aspect": aspect,
+                "pts": pts[m],
+                "owner": owner[m],
+                "rows_a": row_idx[m[is_a]],
+                "rows_b": row_idx[m[~is_a]],
+                "along_a_m": along_m[is_a],
+                "along_b_m": along_m[~is_a],
+            })
+    return chunks, dropped
+
+
+def build_offline_fronts(
+    captures: list[dict],
+    spacing_rad: float,
+    chunk_m: float = CHUNK_M,
+    initial_front_keys: set[tuple[int, int, int]] | None = None,
+) -> dict:
+    """Build offline fronts from `torque.SOLVE_CAPTURE` records for one step."""
+    by_plate = {int(c["plate_id"]): c for c in captures}
+    pairs: dict[tuple[int, int], list[tuple[int, np.ndarray, np.ndarray]]] = defaultdict(list)
+    for pid, cap in sorted(by_plate.items()):
+        nbr = cap["neighbour"]
+        for other in np.unique(nbr):
+            other_id = int(other)
+            if other_id < 0 or other_id not in by_plate:
+                continue
+            rows = np.flatnonzero(nbr == other_id)
+            key = (min(pid, other_id), max(pid, other_id))
+            pairs[key].append((pid, rows, cap["points"][rows]))
+    fronts: list[dict] = []
+    dropped_total = {"too_few_nodes": 0, "one_sided": 0, "no_clear_direction": 0}
+    covered_weight_m = 0.0
+    total_band_weight_m = sum(float(c["length_m"].sum()) for c in captures)
+    covered_nodes = 0
+    total_band_nodes = sum(len(c["length_m"]) for c in captures)
+    for (lo, hi), sides in sorted(pairs.items()):
+        pts = np.concatenate([s[2] for s in sides])
+        owner = np.concatenate([np.full(len(s[1]), s[0], dtype=np.int64) for s in sides])
+        row_idx = np.concatenate([s[1] for s in sides])
+        labels = _connected_labels(pts, LINK_SPACINGS * spacing_rad)
+        for lab in np.unique(labels):
+            sel = labels == lab
+            chunks, dropped = _chunk_stretch(pts[sel], owner[sel], row_idx[sel], lo, hi, spacing_rad, chunk_m)
+            for k, v in dropped.items():
+                dropped_total[k] += v
+            for ch in chunks:
+                ca, cb = by_plate[lo], by_plate[hi]
+                ra, rb = ch["rows_a"], ch["rows_b"]
+                ds_m = spacing_rad * RADIUS_M
+                # Interval projection uses each node's grid spacing `ds_m` (overlapping band rows coalesce via
+                # `merge_intervals`), whereas `covered_weight_m` and `S1w` use `boundary_node_length_m`.
+                ch["weight_a_m"] = np.full(len(ra), ds_m)
+                ch["weight_b_m"] = np.full(len(rb), ds_m)
+                ch["pull_a_n"] = ca["pull_n"][ra]
+                ch["pull_b_n"] = cb["pull_n"][rb]
+                ch["pull_a"] = ch["pull_a_n"] > 0.0
+                ch["pull_b"] = ch["pull_b_n"] > 0.0
+                ch["initial_seeded"] = False if initial_front_keys is None else ((lo, hi, len(fronts)) in initial_front_keys)
+                covered_weight_m += float(ca["length_m"][ra].sum() + cb["length_m"][rb].sum())
+                covered_nodes += len(ra) + len(rb)
+                fronts.append(ch)
+    return {
+        "fronts": fronts,
+        "dropped": dropped_total,
+        "band_nodes": total_band_nodes,
+        "covered_nodes": covered_nodes,
+        "band_weight_m": total_band_weight_m,
+        "covered_weight_m": covered_weight_m,
+        "uncovered_perimeter_share": (
+            max(0.0, 1.0 - covered_weight_m / total_band_weight_m) if total_band_weight_m > 0.0 else 0.0
+        ),
+    }
+
+
+# --- Offline front tracker, consumption episodes and smearing watch --------------------------------------------------
+
+
+@dataclass
+class TrackedFront:
+    track_id: int
+    plates: tuple[int, int]
+    pts: np.ndarray
+    midpoint: np.ndarray
+    tangent: np.ndarray
+    normal: np.ndarray
+    origin: np.ndarray
+    length_m: float
+    from_initial_slab: bool = False
+    episode_onset_myr: float | None = None
+    last_consumed_myr: float | None = None
+    attached_side: int | None = None  # plate_id of first consuming side in current episode (offline proxy when model has none)
+    consumption_events: list[tuple[float, np.ndarray]] = field(default_factory=list)  # (myr, world_xyz[k, 3])
+
+
+class OfflineFrontTracker:
+    """Tracks offline-built fronts across steps, maintaining consumption episodes (3 Myr gap allowance), longest-parent
+    merge inheritance, initial-slab lineage, smearing-watch history and non-attached consumption."""
+
+    def __init__(self, spacing_rad: float, episode_gap_myr: float = EPISODE_GAP_MYR, chunk_m: float = CHUNK_M) -> None:
+        self.spacing_rad = spacing_rad
+        self.episode_gap_myr = episode_gap_myr
+        self.chunk_m = chunk_m
+        self.next_id = 0
+        self.live: dict[int, TrackedFront] = {}
+
+    def _match_chunks(self, chunks: list[dict], max_shift_rad: float) -> tuple[dict[int, int], dict[int, list[int]]]:
+        """Return `(chunk_idx -> inherited_track_id, chunk_idx -> all_overlapping_parent_ids)`."""
+        if not self.live or not chunks:
+            return {}, {}
+        prev_pts_list, prev_tid_list = [], []
+        for tid, tf in self.live.items():
+            if len(tf.pts):
+                prev_pts_list.append(tf.pts)
+                prev_tid_list.append(np.full(len(tf.pts), tid, dtype=np.int64))
+        if not prev_pts_list:
+            return {}, {}
+        tree = cKDTree(np.concatenate(prev_pts_list))
+        prev_tids = np.concatenate(prev_tid_list)
+        match_rad = min(max(MATCH_SPACINGS * self.spacing_rad, max_shift_rad), MATCH_CAP_M / RADIUS_M)
+        claims: dict[int, list[tuple[int, float, int]]] = defaultdict(list)
+        parents_of: dict[int, list[int]] = {}
+        for ci, ch in enumerate(chunks):
+            d, idx = tree.query(ch["pts"], distance_upper_bound=match_rad)
+            hit = np.isfinite(d)
+            total_share = float(np.mean(hit)) if len(hit) else 0.0
+            if total_share < TOTAL_INHERIT_MIN:
+                continue
+            vals, counts = np.unique(prev_tids[idx[hit]], return_counts=True)
+            order = np.argsort(-counts)
+            top_tid = int(vals[order[0]])
+            top_share = float(counts[order[0]] / len(ch["pts"]))
+            if top_share < TOP_INHERIT_MIN:
+                continue
+            parents_of[ci] = [int(v) for v in vals[order]]
+            claims[top_tid].append((int(counts[order[0]]), top_share, ci))
+        winner: dict[int, int] = {}
+        for tid, cl in claims.items():
+            best_ci = max(cl)[2]
+            winner[best_ci] = tid
+        return winner, parents_of
+
+    def step(
+        self,
+        myr: float,
+        chunks: list[dict],
+        removals: list[dict],
+        max_shift_rad: float = 0.0,
+        model_initial_Matcher=None,
+        model_attached_side=None,
+    ) -> dict:
+        """Advance front tracking to `myr`, attribute `removals` (subducted cells) to fronts, update episode ages, and
+        return this step's front-level metrics."""
+        winner, parents_of = self._match_chunks(chunks, max_shift_rad)
+        new_live: dict[int, TrackedFront] = {}
+        for ci, ch in enumerate(chunks):
+            parents = [self.live[p] for p in parents_of.get(ci, []) if p in self.live]
+            seeded = bool(ch.get("initial_seeded", False))
+            if model_initial_Matcher is not None:
+                seeded = seeded or bool(model_initial_Matcher(ch))
+            if ci in winner or parents:
+                if ci in winner:
+                    tid = winner[ci]
+                    donor = max(parents, key=lambda p: p.length_m) if len(parents) > 1 else self.live[tid]
+                    ev_sources = parents
+                else:
+                    # Split child (another chunk won the parent's id): copy longest parent's episode state & lineage.
+                    donor = max(parents, key=lambda p: p.length_m)
+                    tid = self.next_id
+                    self.next_id += 1
+                    ev_sources = [donor]
+                events = [ev for p in ev_sources for ev in p.consumption_events if myr - ev[0] <= SMEAR_WINDOW_MYR + 1e-9]
+                tf = TrackedFront(
+                    track_id=tid, plates=ch["plates"], pts=ch["pts"], midpoint=ch["midpoint"],
+                    tangent=ch["tangent"], normal=ch["normal"], origin=ch["origin"], length_m=ch["length_m"],
+                    from_initial_slab=donor.from_initial_slab or seeded,
+                    episode_onset_myr=donor.episode_onset_myr, last_consumed_myr=donor.last_consumed_myr,
+                    attached_side=donor.attached_side, consumption_events=events,
+                )
+            else:
+                tid = self.next_id
+                self.next_id += 1
+                tf = TrackedFront(
+                    track_id=tid, plates=ch["plates"], pts=ch["pts"], midpoint=ch["midpoint"],
+                    tangent=ch["tangent"], normal=ch["normal"], origin=ch["origin"], length_m=ch["length_m"],
+                    from_initial_slab=seeded,
+                )
+            if model_attached_side is not None:
+                side = model_attached_side(ch)
+                if side is not None:
+                    tf.attached_side = side
+            ch["track_id"] = tf.track_id
+            new_live[tf.track_id] = tf
+        self.live = new_live
+        return self._attribute_consumption(myr, chunks, removals, max_shift_rad)
+
+    def _attribute_consumption(self, myr: float, chunks: list[dict], removals: list[dict], max_shift_rad: float) -> dict:
+        match_rad = min(max(MATCH_SPACINGS * self.spacing_rad, max_shift_rad), MATCH_CAP_M / RADIUS_M)
+        by_plate_pts: dict[int, list[np.ndarray]] = defaultdict(list)
+        by_plate_tids: dict[int, list[np.ndarray]] = defaultdict(list)
+        for tf in self.live.values():
+            if not len(tf.pts):
+                continue
+            tids_arr = np.full(len(tf.pts), tf.track_id, dtype=np.int64)
+            for pid in tf.plates:
+                by_plate_pts[pid].append(tf.pts)
+                by_plate_tids[pid].append(tids_arr)
+        plate_trees: dict[int, tuple[cKDTree, np.ndarray]] = {
+            pid: (cKDTree(np.concatenate(by_plate_pts[pid])), np.concatenate(by_plate_tids[pid]))
+            for pid in by_plate_pts
+        }
+
+        routed_hm_vol = 0.0
+        unfronted_hm_vol = 0.0
+        consumed_ocean_area_by_front_side: dict[tuple[int, int], float] = defaultdict(float)
+        consumed_pts_by_front: dict[int, list[np.ndarray]] = defaultdict(list)
+        unfronted_ocean_area = 0.0
+
+        for rec in removals:
+            sub = rec["subducted"]
+            if not np.any(sub):
+                continue
+            pts = rec["points"][sub]
+            areas = rec["areas_m2"][sub]
+            hm_vol = rec["hm_m"][sub] * areas
+            oceanic = rec["is_oceanic"][sub]
+            pid = int(rec["plate_id"])
+            routed_hm_vol += float(hm_vol.sum())
+            entry = plate_trees.get(pid)
+            if entry is None:
+                unfronted_hm_vol += float(hm_vol.sum())
+                unfronted_ocean_area += float(areas[oceanic].sum())
+                continue
+            tree, front_tids = entry
+            d, idx = tree.query(pts, distance_upper_bound=match_rad)
+            hit = np.isfinite(d)
+            unfronted_hm_vol += float(hm_vol[~hit].sum())
+            unfronted_ocean_area += float(areas[(~hit) & oceanic].sum())
+            for k in np.flatnonzero(hit):
+                if oceanic[k]:
+                    tid = int(front_tids[idx[k]])
+                    consumed_ocean_area_by_front_side[(tid, pid)] += float(areas[k])
+                    consumed_pts_by_front[tid].append(pts[k])
+
+        non_attached_area = 0.0
+        fronted_ocean_area = 0.0
+        consuming_tids: set[int] = set()
+        for tid, tf in self.live.items():
+            # Expire stale episode before checking new consumption.
+            if tf.last_consumed_myr is not None and (myr - tf.last_consumed_myr) > self.episode_gap_myr + 1e-9:
+                tf.episode_onset_myr = None
+                tf.last_consumed_myr = None
+                tf.attached_side = None
+            a_id, b_id = tf.plates
+            area_a = consumed_ocean_area_by_front_side.get((tid, a_id), 0.0)
+            area_b = consumed_ocean_area_by_front_side.get((tid, b_id), 0.0)
+            tot = area_a + area_b
+            if tot > 0.0:
+                consuming_tids.add(tid)
+                fronted_ocean_area += tot
+                if tf.episode_onset_myr is None:
+                    tf.episode_onset_myr = myr
+                tf.last_consumed_myr = myr
+                if tf.attached_side is None:
+                    tf.attached_side = a_id if area_a >= area_b else b_id
+                other_area = area_b if tf.attached_side == a_id else area_a
+                non_attached_area += other_area
+                tf.consumption_events.append((myr, np.asarray(consumed_pts_by_front[tid], dtype=float)))
+            tf.consumption_events = [ev for ev in tf.consumption_events if myr - ev[0] <= SMEAR_WINDOW_MYR + 1e-9]
+
+        return {
+            "routed_hm_volume_m3": routed_hm_vol,
+            "unfronted_hm_volume_m3": unfronted_hm_vol,
+            "fronted_ocean_area_m2": fronted_ocean_area,
+            "unfronted_ocean_area_m2": unfronted_ocean_area,
+            "non_attached_ocean_area_m2": non_attached_area,
+            "consuming_front_ids": consuming_tids,
+        }
+
+    def score_episodes_and_smearing(self, myr: float, chunks: list[dict]) -> dict:
+        """Compute length-weighted episode trench ages (all & fresh-only), fresh-trench share, and smearing watch."""
+        ages_all, w_all = [], []
+        ages_fresh, w_fresh = [], []
+        consuming_len = 0.0
+        fresh_consuming_len = 0.0
+        pulling_len = 0.0
+        smeared_len = 0.0
+        chunk_rad = self.chunk_m / RADIUS_M
+
+        for ch in chunks:
+            tf = self.live.get(int(ch["track_id"]))
+            if tf is None:
+                continue
+            L = float(ch["length_m"])
+            active_ep = (
+                tf.episode_onset_myr is not None
+                and tf.last_consumed_myr is not None
+                and (myr - tf.last_consumed_myr) <= self.episode_gap_myr + 1e-9
+            )
+            if active_ep:
+                age = max(0.0, myr - float(tf.episode_onset_myr))
+                ages_all.append(age)
+                w_all.append(L)
+                consuming_len += L
+                if not tf.from_initial_slab:
+                    ages_fresh.append(age)
+                    w_fresh.append(L)
+                    fresh_consuming_len += L
+
+            ia = project_side_intervals(ch["along_a_m"], ch["weight_a_m"], ch["pull_a"], L)
+            ib = project_side_intervals(ch["along_b_m"], ch["weight_b_m"], ch["pull_b"], L)
+            u_iv = merge_intervals(ia + ib)
+            u_len = min(intervals_length(u_iv), L)
+            if u_len <= 0.0:
+                continue
+            pulling_len += u_len
+            recent = [ev[1] for ev in tf.consumption_events if myr - ev[0] <= SMEAR_WINDOW_MYR + 1e-9 and len(ev[1])]
+            if not recent:
+                smeared_len += u_len
+                continue
+            c_pts = np.concatenate(recent, axis=0)
+            # Consumption points within match band of this front, projected onto `[0, L]` with +-chunk_m window.
+            d_front, _ = cKDTree(tf.pts).query(c_pts)
+            near = c_pts[d_front <= chunk_rad]
+            if not len(near):
+                smeared_len += u_len
+                continue
+            c_along = ((near - tf.origin) @ tf.tangent) * RADIUS_M
+            covered_iv = merge_intervals([(float(x - self.chunk_m), float(x + self.chunk_m)) for x in c_along])
+            near_len = intervals_length(intersect_intervals(u_iv, covered_iv))
+            smeared_len += max(0.0, u_len - min(near_len, u_len))
+
+        return {
+            "active_consuming_fronts": len(ages_all),
+            "trench_age_all_median_myr": weighted_median(np.array(ages_all, dtype=float), np.array(w_all, dtype=float)),
+            "trench_age_all_p90_myr": weighted_quantile(np.array(ages_all, dtype=float), np.array(w_all, dtype=float), 0.9),
+            "trench_age_fresh_median_myr": weighted_median(np.array(ages_fresh, dtype=float), np.array(w_fresh, dtype=float)),
+            "fresh_trench_share": fresh_consuming_len / consuming_len if consuming_len > 0.0 else float("nan"),
+            "smearing_no_consumption_share": smeared_len / pulling_len if pulling_len > 0.0 else float("nan"),
+        }
+
+
+def weighted_quantile(values: np.ndarray, weights: np.ndarray, q: float) -> float:
+    if not len(values) or float(weights.sum()) <= 0.0:
+        return float("nan")
+    order = np.argsort(values)
+    v, w = values[order], weights[order]
+    cum = np.cumsum(w)
+    idx = min(int(np.searchsorted(cum, q * cum[-1])), len(v) - 1)
+    return float(v[idx])
+
+
+def weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
+    return weighted_quantile(values, weights, 0.5)
+
+
+# --- Plate-level S1w, S2, P1 per-site age, flow watch & #998 acceptance ----------------------------------------------
+
+
+def score_plate_pull(captures: list[dict]) -> dict[str, float]:
+    """Compute S1w (total applied pull / reference L_sink pull of all down-going band nodes) and S2 (area share of
+    plates with <10% of their own band perimeter pulled)."""
+    total_pull_n = sum(float(c["pull_n"].sum()) for c in captures)
+    total_ref_n = sum(float(c["ref_pull_n"].sum()) for c in captures)
+    total_area = sum(float(c["area_m2"]) for c in captures)
+    low_pull_area = 0.0
+    total_band_m = 0.0
+    total_pulling_m = 0.0
+    for c in captures:
+        band_m = float(c["length_m"].sum())
+        pull_m = float(c["length_m"][c["pull_n"] > 0.0].sum())
+        total_band_m += band_m
+        total_pulling_m += pull_m
+        share = pull_m / band_m if band_m > 0.0 else 0.0
+        if share < 0.10:
+            low_pull_area += float(c["area_m2"])
+    return {
+        "s1w_force_weighted": total_pull_n / total_ref_n if total_ref_n > 0.0 else float("nan"),
+        "s2_area_share_plates_pulled_under_10pct": low_pull_area / total_area if total_area > 0.0 else float("nan"),
+        "band_perimeter_both_sides_m": total_band_m,
+        "pulling_perimeter_both_sides_m": total_pulling_m,
+    }
+
+
+def p1_site_ages(site_history: list[tuple[float, np.ndarray]], bin_rad: float, step_myr: float, sample_myr: float) -> np.ndarray:
+    """#1170 P1's per-site consumption age (`trench_persistence.site_ages`), kept alongside episode age for continuity."""
+    by_t = {round(t, 6): pts for t, pts in site_history if len(pts)}
+    pts = by_t.get(round(sample_myr, 6))
+    if pts is None or not len(pts):
+        return np.zeros(0, dtype=float)
+    ages = np.full(len(pts), step_myr, dtype=float)
+    alive = np.ones(len(pts), dtype=bool)
+    misses = np.zeros(len(pts), dtype=int)
+    t = sample_myr - step_myr
+    min_t = min(by_t) if by_t else sample_myr
+    while alive.any() and t >= min_t - 1e-6:
+        prev = by_t.get(round(t, 6))
+        if prev is not None and len(prev):
+            d, _ = cKDTree(prev).query(pts[alive])
+            hit = d <= P1_MATCH_BINS * bin_rad
+        else:
+            hit = np.zeros(int(alive.sum()), dtype=bool)
+        idx = np.flatnonzero(alive)
+        misses[idx[hit]] = 0
+        ages[idx[hit]] = sample_myr - t + step_myr
+        misses[idx[~hit]] += 1
+        alive[idx[misses[idx] > P1_GAP_STEPS]] = False
+        t -= step_myr
+    return ages
+
+
+def measure_flow_rms_cm_per_yr(seeds: list[int], nside: int = 16) -> dict:
+    """Measure G0's fixed physical constants: RMS of today's x1 and x4 random surface mantle flow on the 3,072-pixel
+    `nside=16` equal-area HEALPix grid across the 20 development worlds."""
+    from app import healpix_grid, mantle
+    from app import world as world_module
+
+    grid = healpix_grid.build(nside)
+    per_seed = []
+    sq_all = []
+    for seed in seeds:
+        w = world_module.generate_world(int(seed), node_density=1.0)
+        flow_x1 = mantle.flow_at(grid.world_xyz, w.mantle_centers)  # rad/yr
+        speed_cm = mantle.rad_per_yr_to_cm_per_yr(np.linalg.norm(flow_x1, axis=1))
+        rms1 = float(np.sqrt(np.mean(speed_cm ** 2)))
+        sq_all.append(speed_cm ** 2)
+        per_seed.append({
+            "seed": int(seed),
+            "rms_x1_cm_per_yr": rms1,
+            "rms_x4_cm_per_yr": 4.0 * rms1,
+            "peak_x1_cm_per_yr": float(speed_cm.max()),
+            "peak_x4_cm_per_yr": float(4.0 * speed_cm.max()),
+        })
+    pooled_rms_x1 = float(np.sqrt(np.mean(np.concatenate(sq_all))))
+    median_rms_x1 = float(np.median([r["rms_x1_cm_per_yr"] for r in per_seed]))
+    mean_rms_x1 = float(np.mean([r["rms_x1_cm_per_yr"] for r in per_seed]))
+    return {
+        "protocol": "RFC0023-G0-flow-rms-v1",
+        "grid": f"HEALPix nside={nside} ({grid.npix} equal-area pixels)",
+        "n_seeds": len(seeds),
+        "rms_x1_pooled_cm_per_yr": pooled_rms_x1,
+        "rms_x4_pooled_cm_per_yr": 4.0 * pooled_rms_x1,
+        "rms_x1_mean_over_seeds_cm_per_yr": mean_rms_x1,
+        "rms_x4_mean_over_seeds_cm_per_yr": 4.0 * mean_rms_x1,
+        "rms_x1_median_over_seeds_cm_per_yr": median_rms_x1,
+        "rms_x4_median_over_seeds_cm_per_yr": 4.0 * median_rms_x1,
+        "per_seed": per_seed,
+    }
+
+
+def validity_and_flow_watch(world, chunks: list[dict], tracker: OfflineFrontTracker, grid) -> dict[str, float]:
+    """Validity watch at a sample step: plate count, land fraction, craton area, mean crust speed, and composed flow's
+    RMS, peak, along-trench and overriding-plate trench-normal speeds (cm/yr)."""
+    from app import cratons, mantle
+    from app.elevation_lines import effective_is_continental_from_codes
+
+    flow_grid = mantle.world_flow_at(world, grid.world_xyz)
+    speed_grid_cm = mantle.rad_per_yr_to_cm_per_yr(np.linalg.norm(flow_grid, axis=1))
+    flow_rms_cm = float(np.sqrt(np.mean(speed_grid_cm ** 2)))
+    flow_peak_cm = float(speed_grid_cm.max())
+
+    along_speeds, along_w = [], []
+    over_normal_speeds, over_w = [], []
+    for ch in chunks:
+        tf = tracker.live.get(int(ch.get("track_id", -1)))
+        if tf is None:
+            continue
+        pull_a_len = float(ch["weight_a_m"][ch["pull_a"]].sum())
+        pull_b_len = float(ch["weight_b_m"][ch["pull_b"]].sum())
+        if pull_a_len <= 0.0 and pull_b_len <= 0.0:
+            continue
+        # Down-going side: attached side if known, else the side with more pulling length.
+        lo, hi = ch["plates"]
+        if tf.attached_side in (lo, hi):
+            down_id = tf.attached_side
+        else:
+            down_id = lo if pull_a_len >= pull_b_len else hi
+        into_overriding = ch["normal"] if down_id == lo else -ch["normal"]
+        v_mid = mantle.world_flow_at(world, ch["midpoint"][None, :])[0]
+        v_along_cm = abs(float(mantle.rad_per_yr_to_cm_per_yr(float(v_mid @ ch["tangent"]))))
+        along_speeds.append(v_along_cm)
+        along_w.append(float(ch["length_m"]))
+        # Sample composed flow 300 km into the overriding plate (where overriding-plate suction acts).
+        offset_rad = 300_000.0 / RADIUS_M
+        over_pt = math.cos(offset_rad) * ch["midpoint"] + math.sin(offset_rad) * into_overriding
+        over_pt /= max(float(np.linalg.norm(over_pt)), 1e-12)
+        v_over = mantle.world_flow_at(world, over_pt[None, :])[0]
+        # Positive when flow pulls the overriding plate trenchward (against `into_overriding`).
+        trenchward_cm = float(mantle.rad_per_yr_to_cm_per_yr(float(-v_over @ into_overriding)))
+        over_normal_speeds.append(trenchward_cm)
+        over_w.append(float(ch["length_m"]))
+
+    total_area = 0.0
+    land_area = 0.0
+    speed_area_sum = 0.0
+    cont_speed_sum, cont_area = 0.0, 0.0
+    ocean_speed_sum, ocean_area = 0.0, 0.0
+    plates = [p for p in world.plates if p.node_count() > 0]
+    for p in plates:
+        pts, elev = p.all_points_and_elevation()
+        areas = p.node_areas_m2()
+        a_sum = float(areas.sum())
+        total_area += a_sum
+        land_area += float(areas[elev > world.sea_level_m].sum())
+        sp_cm = np.linalg.norm(np.cross(p.omega, pts), axis=1) * RADIUS_M * 100.0
+        speed_area_sum += float(np.dot(sp_cm, areas))
+        cont = effective_is_continental_from_codes(p.collect("crust_type_code"), p.crust_type == "continental")
+        cont_speed_sum += float(np.dot(sp_cm[cont], areas[cont]))
+        cont_area += float(areas[cont].sum())
+        ocean_speed_sum += float(np.dot(sp_cm[~cont], areas[~cont]))
+        ocean_area += float(areas[~cont].sum())
+    craton_diag = cratons.diagnostics(world)
+
+    return {
+        "plates": len(plates),
+        "land_fraction": land_area / total_area if total_area > 0.0 else float("nan"),
+        "craton_area_km2": float(craton_diag["craton_area_m2"]) / 1e6,
+        "mean_crust_speed_cm_per_yr": speed_area_sum / total_area if total_area > 0.0 else float("nan"),
+        "continental_speed_cm_per_yr": cont_speed_sum / cont_area if cont_area > 0.0 else float("nan"),
+        "oceanic_speed_cm_per_yr": ocean_speed_sum / ocean_area if ocean_area > 0.0 else float("nan"),
+        "composed_flow_rms_cm_per_yr": flow_rms_cm,
+        "composed_flow_peak_cm_per_yr": flow_peak_cm,
+        "composed_flow_along_trench_median_cm_per_yr": weighted_median(np.array(along_speeds), np.array(along_w)),
+        "composed_flow_overriding_trenchward_median_cm_per_yr": weighted_median(np.array(over_normal_speeds), np.array(over_w)),
+    }
+
+
+def build_speed_acceptance_evaluator(pb2002_steps: Path | None):
+    """Build #998's amended speed acceptance scorer (`score_speed_samples.py`) when PB2002 steps are supplied."""
+    if pb2002_steps is None:
+        return None
+    import earth_speed_reference as earth
+    import plate_speed_samples as pss
+    import score_speed_samples as sss
+
+    ref = json.loads((REPO / "analysis/issue998/earth-reference.json").read_text())
+    node_loglik = sss.make_scorer(ref)
+    threshold = sss.earth_threshold(earth.read_steps(pb2002_steps), node_loglik, np.random.default_rng(998))
+
+    def evaluate(world, seed: int, myr: float) -> dict:
+        from app import torque
+
+        # Mute SOLVE_CAPTURE during this read-only diagnostic solve.
+        saved = torque.SOLVE_CAPTURE
+        torque.SOLVE_CAPTURE = None
+        try:
+            omegas = torque.solve_plates_quasistatic(world)
+        finally:
+            torque.SOLVE_CAPTURE = saved
+        sample = {"myr": myr, **pss.record_contacts(world, omegas)}
+        row, _ = sss.score_sample(sample, node_loglik, seed, threshold)
+        return {
+            "speed_998_accepted": not row["rejected"],
+            "speed_998_accepted_v1_one_sided": not row["rejected_v1"],
+            "speed_998_L": float(row["L"]),
+            "speed_998_ks": float(row["ks"]),
+            "median_contact_speed_cm_per_yr": float(row["median_contact_speed"]) if row["median_contact_speed"] is not None else float("nan"),
+        }
+
+    return evaluate
+
+
+# --- Stepping runner (`run`, `queue`, `summarize`, `flow-rms`) -------------------------------------------------------
+
+
+def refused_seeds(allow_heldout: bool = False) -> set[int]:
+    if allow_heldout:
+        return set()
+    import calibrate_plate_forces as cal
+
+    seeds = cal.refused_seeds()
+    if HELDOUT_0023.exists():
+        seeds |= {int(s) for s in json.loads(HELDOUT_0023.read_text())["heldout_seeds"]}
+    return seeds
+
+
+class RetreatCaptureTap:
+    """Wraps `quad_tectonics._retreat` and `_dock_consumable_patches` to capture each step's removed cells and their
+    exact `subducted = removed & ~donors` dispositions without changing simulation behaviour or RNG state."""
+
+    def __init__(self) -> None:
+        self.step_removals: list[dict] = []
+        self._orig_retreat = None
+        self._orig_dock = None
+
+    def __enter__(self):
+        from app import quad_tectonics as qt
+        from app.elevation_lines import effective_is_continental_from_codes
+
+        self._orig_retreat = qt._retreat
+        self._orig_dock = qt._dock_consumable_patches
+        tap = self
+        last_docked: dict[str, np.ndarray | None] = {"mask": None}
+
+        def tapped_dock(world, plate, consumable, plateau, arc, moment, hc, areas):
+            docked = tap._orig_dock(world, plate, consumable, plateau, arc, moment, hc, areas)
+            last_docked["mask"] = docked.copy()
+            return docked
+
+        def tapped_retreat(plate, world, ctx, max_distance, max_cells, years=0.0):
+            codes = plate.collect("crust_type_code").copy()
+            continental = effective_is_continental_from_codes(codes, plate.crust_type == "continental")
+            fate = qt._retreat_disposition(ctx, continental)
+            own_points = ctx.own_points.copy()
+            areas = plate.node_areas_m2().copy()
+            hm = plate.collect("mantle_lithosphere_thickness_m").copy()
+            last_docked["mask"] = None
+
+            survivors = tap._orig_retreat(plate, world, ctx, max_distance, max_cells, years=years)
+            removed = ~survivors
+            if np.any(removed):
+                donors = removed & fate.donor
+                if last_docked["mask"] is not None:
+                    donors = donors | last_docked["mask"]
+                tap.step_removals.append({
+                    "plate_id": plate.plate_id,
+                    "points": own_points[removed],
+                    "areas_m2": areas[removed],
+                    "hm_m": hm[removed],
+                    "is_oceanic": ~continental[removed],
+                    "subducted": (~donors)[removed],
+                })
+            return survivors
+
+        qt._dock_consumable_patches = tapped_dock
+        qt._retreat = tapped_retreat
+        return self
+
+    def __exit__(self, *exc) -> None:
+        from app import quad_tectonics as qt
+
+        if self._orig_dock is not None:
+            qt._dock_consumable_patches = self._orig_dock
+        if self._orig_retreat is not None:
+            qt._retreat = self._orig_retreat
+
+
+def _finalize_pending_sample(
+    pending: tuple[str, dict] | None,
+    captures: list[dict],
+    built: dict,
+    samples: dict[str, dict],
+) -> None:
+    """Attach pre-rotation solve metrics (`S1`, `S1w`, `S2`, `two_sided_share`, front coverage) captured at
+    `elapsed = t` to the sample recorded at the end of the previous step (`myr == t`)."""
+    if pending is None:
+        return
+    key, row = pending
+    pull_shares = front_pull_shares(built["fronts"])
+    plate_pull = score_plate_pull(captures)
+    row.update({
+        "fronts": len(built["fronts"]),
+        "band_coverage_node_share": built["covered_nodes"] / built["band_nodes"] if built["band_nodes"] else float("nan"),
+        "uncovered_perimeter_share": built["uncovered_perimeter_share"],
+        **pull_shares,
+        **plate_pull,
+    })
+    samples[key] = row
+
+
+def run_seed(args: argparse.Namespace) -> dict:
+    import calibrate_plate_forces as cal
+    import run_rift_lines_d1 as d1
+    from app import collision_polarity as cp
+    from app import geometry, healpix_grid, merge_split, rift_damage, torque
+    from app import world as world_module
+    from app.elevation_lines import line_spacing_rad
+
+    if args.seed in refused_seeds(args.heldout):
+        sys.exit(f"seed {args.seed} is held out (pass --heldout only for acceptance)")
+    setting = cal.load_setting(args.settings, args.setting)
+    t_gen0 = time.perf_counter()
+    world = d1.make_world(SimpleNamespace(
+        seed=args.seed, node_density=args.node_density,
+        world_knobs=setting["world_knobs"], split_method=setting["split_method"], params=setting["params"],
+    ))
+    cal.apply_module_knobs(setting["module_knobs"])
+    gen_s = time.perf_counter() - t_gen0
+
+    spacing = line_spacing_rad(world.node_density)
+    bin_rad = cp.EVIDENCE_BIN_SPACINGS * spacing
+    tracker = OfflineFrontTracker(spacing_rad=spacing, episode_gap_myr=EPISODE_GAP_MYR, chunk_m=args.chunk_km * 1e3)
+    grid = healpix_grid.build(16)
+    speed_eval = build_speed_acceptance_evaluator(args.pb2002_steps)
+    samples_wanted = {round(float(t), 6) for t in args.at}
+    steps = round(args.years / args.step_myr)
+    max_positive_sample = max((t for t in samples_wanted if t > 0.0), default=0.0)
+    total_steps = max(steps, round(max_positive_sample / args.step_myr) + 1) if max_positive_sample > 0.0 else steps
+    pending_sample: tuple[str, dict] | None = None
+
+    splits_count = 0
+    merges_count = 0
+    orig_split = merge_split.maybe_split_plate
+    orig_merge = merge_split.merge_plates
+
+    def counting_split(w, plate, step_years=0.0):
+        nonlocal splits_count
+        res = orig_split(w, plate, step_years)
+        if res is not None:
+            splits_count += 1
+        return res
+
+    def counting_merge(w, id_keep, id_absorb):
+        nonlocal merges_count
+        orig_merge(w, id_keep, id_absorb)
+        merges_count += 1
+
+    cum_routed_hm = 0.0
+    cum_unfronted_hm = 0.0
+    cum_fronted_ocean_area = 0.0
+    cum_non_attached_area = 0.0
+    scorer_s = 0.0
+    step_sim_s = 0.0
+    site_history: list[tuple[float, np.ndarray]] = []
+    samples: dict[str, dict] = {}
+    since_elapsed = world.elapsed_years
+
+    recorder = None
+    if setting["split_method"] == "rift_lines":
+        import rift_line_recorder as rec
+
+        recorder = rec.Recorder(rift_damage.runtime(world).params.eps_cand)
+
+    # Evaluate t=0 speed acceptance if requested.
+    if 0.0 in samples_wanted and speed_eval is not None:
+        samples["0"] = speed_eval(world, args.seed, 0.0)
+
+    merge_split.maybe_split_plate = counting_split
+    merge_split.merge_plates = counting_merge
+    try:
+        with RetreatCaptureTap() as retreat_tap:
+            for k in range(1, total_steps + 1):
+                captures: list[dict] = []
+                retreat_tap.step_removals.clear()
+                torque.SOLVE_CAPTURE = captures
+                t0 = time.perf_counter()
+                try:
+                    world_module.step_world(world, args.step_myr * 1e6)
+                finally:
+                    torque.SOLVE_CAPTURE = None
+                if k <= steps:
+                    step_sim_s += time.perf_counter() - t0
+                if recorder is not None and k <= steps:
+                    recorder.observe(world, args.step_myr * 1e6)
+
+                t_sc0 = time.perf_counter()
+                built = build_offline_fronts(captures, spacing, chunk_m=args.chunk_km * 1e3)
+                if pending_sample is not None:
+                    _finalize_pending_sample(pending_sample, captures, built, samples)
+                    pending_sample = None
+                if k > steps:
+                    scorer_s += time.perf_counter() - t_sc0
+                    break
+                myr = round(k * args.step_myr, 6)
+                # Collect P1 overriding-side consumption bins observed this step for per-site age continuity.
+                step_sites = []
+                for p in world.plates:
+                    store = world.collision_evidence.get(p.plate_id)
+                    if store is None or not len(store) or p.node_count() == 0:
+                        continue
+                    sel = (store.last_seen >= since_elapsed) & (store.source == cp.SOURCE_CONSUMPTION) & (store.role == cp.ROLE_UPPER)
+                    if np.any(sel):
+                        step_sites.append(geometry.to_world(p.frame, store.local_points()[sel]))
+                since_elapsed = world.elapsed_years
+                site_history.append((myr, np.concatenate(step_sites, axis=0) if step_sites else np.zeros((0, 3))))
+
+                # Maximum plate surface displacement this step (radians) bounds trench retreat matching.
+                max_rate = max((float(np.linalg.norm(p.omega)) for p in world.plates if p.node_count() > 0), default=0.0)
+                max_shift_rad = max_rate * args.step_myr * 1e6
+                att = tracker.step(myr, built["fronts"], retreat_tap.step_removals, max_shift_rad=max_shift_rad)
+                cum_routed_hm += att["routed_hm_volume_m3"]
+                cum_unfronted_hm += att["unfronted_hm_volume_m3"]
+                cum_fronted_ocean_area += att["fronted_ocean_area_m2"]
+                cum_non_attached_area += att["non_attached_ocean_area_m2"]
+
+                if myr in samples_wanted:
+                    ep_scores = tracker.score_episodes_and_smearing(myr, built["fronts"])
+                    p1_ages = p1_site_ages(site_history, bin_rad, args.step_myr, myr)
+                    watch = validity_and_flow_watch(world, built["fronts"], tracker, grid)
+                    row = {
+                        "myr": myr,
+                        **ep_scores,
+                        "p1_site_median_age_myr": float(np.median(p1_ages)) if len(p1_ages) else float("nan"),
+                        "p1_site_count": int(len(p1_ages)),
+                        "non_attached_consumed_area_share_cum": (
+                            cum_non_attached_area / cum_fronted_ocean_area if cum_fronted_ocean_area > 0.0 else 0.0
+                        ),
+                        "unfronted_routed_volume_share_cum": (
+                            cum_unfronted_hm / cum_routed_hm if cum_routed_hm > 0.0 else 0.0
+                        ),
+                        "splits_per_100myr": splits_count / (myr / 100.0),
+                        "merges_per_100myr": merges_count / (myr / 100.0),
+                        **watch,
+                    }
+                    if speed_eval is not None:
+                        row.update(speed_eval(world, args.seed, myr))
+                    key = str(int(myr)) if float(myr).is_integer() else str(myr)
+                    pending_sample = (key, row)
+                scorer_s += time.perf_counter() - t_sc0
+                if k % 25 == 0 or myr in samples_wanted:
+                    print(json.dumps({
+                        "seed": args.seed, "myr": myr, "plates": len(world.plates), "fronts": len(built["fronts"]),
+                        "sim_s": round(step_sim_s, 1), "scorer_s": round(scorer_s, 2),
+                    }), flush=True)
+    finally:
+        merge_split.maybe_split_plate = orig_split
+        merge_split.merge_plates = orig_merge
+
+    result = {
+        "protocol": "RFC0023-slab-scorer-v1",
+        "seed": int(args.seed),
+        "setting": args.setting,
+        "years_myr": float(steps * args.step_myr),
+        "step_myr": float(args.step_myr),
+        "node_density": float(args.node_density),
+        "chunk_km": float(args.chunk_km),
+        "timings": {
+            "generate_s": gen_s,
+            "step_sim_s": step_sim_s,
+            "scorer_s": scorer_s,
+            "scorer_share_of_step": scorer_s / step_sim_s if step_sim_s > 0.0 else 0.0,
+            "scorer_ms_per_step": 1e3 * scorer_s / max(steps, 1),
+        },
+        "totals": {
+            "splits": splits_count,
+            "merges": merges_count,
+            "routed_hm_volume_m3": cum_routed_hm,
+            "unfronted_hm_volume_m3": cum_unfronted_hm,
+            "fronted_ocean_area_m2": cum_fronted_ocean_area,
+            "non_attached_ocean_area_m2": cum_non_attached_area,
+        },
+        "samples": samples,
+    }
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, indent=1) + "\n")
+    return result
+
+
+def validate_against_p1(runs: list[dict], p1_path: Path, setting: str = "flow4-brake0.5") -> dict:
+    """Compare per-seed S2 and S1 on RFC 0018's 5 stage-1 seeds against P1 (`analysis/issue1170/trench-persistence.json`)."""
+    p1 = json.loads(p1_path.read_text())
+    p1_by_seed = {int(r["seed"]): r for r in p1["runs"] if r["setting"] == setting}
+    by_seed = {int(r["seed"]): r for r in runs if r["setting"] == setting and int(r["seed"]) in p1_by_seed}
+    checks = []
+    max_s2_diff = 0.0
+    all_s2_within_002 = True
+    all_s1_in_bounds = True
+    age_unsaturated = True
+    for seed, run in sorted(by_seed.items()):
+        p1_run = p1_by_seed[seed]
+        for t in ("50", "100", "150", "200"):
+            if t not in run["samples"] or t not in p1_run["samples"]:
+                continue
+            s = run["samples"][t]
+            ps = p1_run["samples"][t]
+            s2 = float(s["s2_area_share_plates_pulled_under_10pct"])
+            p1_s2 = float(ps["area_share_plates_pulled_under_10pct"])
+            s2_diff = abs(s2 - p1_s2)
+            max_s2_diff = max(max_s2_diff, s2_diff)
+            s2_ok = s2_diff <= 0.02
+            all_s2_within_002 = all_s2_within_002 and s2_ok
+
+            s1 = float(s["s1_pulling_share_once"])
+            lo = float(ps["pulling_share_once_lower"])
+            hi = float(ps["pulling_share_once_upper"])
+            s1_ok = lo <= s1 <= hi
+            all_s1_in_bounds = all_s1_in_bounds and s1_ok
+
+            ep_age = float(s["trench_age_all_median_myr"])
+            p1_track_age = float(ps["median_trench_age_myr"])
+            if float(t) >= 100.0 and ep_age >= float(t) - 5.0:
+                age_unsaturated = False
+            checks.append({
+                "seed": seed, "myr": int(t),
+                "s2": s2, "p1_s2": p1_s2, "s2_diff": s2_diff, "s2_within_0.02": s2_ok,
+                "s1": s1, "p1_s1_lower": lo, "p1_s1_upper": hi, "s1_in_p1_interval": s1_ok,
+                "trench_age_all_median_myr": ep_age, "p1_track_age_myr": p1_track_age,
+                "p1_site_median_age_myr": float(s["p1_site_median_age_myr"]),
+                "historical_p1_site_median_age_myr": float(ps["site_median_age_myr"]),
+            })
+    return {
+        "setting": setting,
+        "seeds_compared": sorted(by_seed),
+        "n_Seed_samples": len(checks),
+        "max_abs_s2_diff": max_s2_diff,
+        "all_s2_within_0.02": all_s2_within_002,
+        "all_s1_inside_p1_interval": all_s1_in_bounds,
+        "all_trench_age_unsaturated": age_unsaturated,
+        "passed": bool(by_seed) and all_s2_within_002 and all_s1_in_bounds and age_unsaturated,
+        "per_seed_sample": checks,
+    }
+
+
+def summarize_runs(runs: list[dict], flow_rms: dict | None = None, p1_path: Path | None = None) -> dict:
+    """Aggregate per-seed `slab_scorer.py run` JSON files into cohort medians, speed ratios and #998 acceptance counts."""
+    by_setting: dict[str, dict] = {}
+    for setting in sorted({r["setting"] for r in runs}):
+        group = sorted((r for r in runs if r["setting"] == setting), key=lambda r: int(r["seed"]))
+        sample_keys = sorted({k for r in group for k in r["samples"]}, key=float)
+        medians: dict[str, dict] = {}
+        for sk in sample_keys:
+            rows = [r["samples"][sk] for r in group if sk in r["samples"]]
+            if not rows:
+                continue
+            med_row: dict[str, float | int] = {"n_worlds": len(rows)}
+            numeric_keys = [k for k, v in rows[0].items() if k != "myr" and isinstance(v, (int, float)) and not isinstance(v, bool)]
+            for nk in numeric_keys:
+                vals = [float(row[nk]) for row in rows if nk in row and np.isfinite(row[nk])]
+                med_row[nk] = float(np.median(vals)) if vals else None
+            if "mean_crust_speed_cm_per_yr" in rows[0]:
+                speeds = [float(row["mean_crust_speed_cm_per_yr"]) for row in rows if np.isfinite(row.get("mean_crust_speed_cm_per_yr", float("nan")))]
+                if speeds and min(speeds) > 0.0:
+                    med_row["fastest_to_slowest_world_speed_ratio"] = float(max(speeds) / min(speeds))
+            if "speed_998_accepted" in rows[0]:
+                med_row["speed_998_accepted_count"] = int(sum(bool(row["speed_998_accepted"]) for row in rows))
+                med_row["speed_998_accepted_v1_count"] = int(sum(bool(row["speed_998_accepted_v1_one_sided"]) for row in rows))
+            medians[sk] = med_row
+        shares = [float(r["timings"]["scorer_share_of_step"]) for r in group]
+        ms = [float(r["timings"]["scorer_ms_per_step"]) for r in group]
+        sim_s = [float(r["timings"]["step_sim_s"]) for r in group]
+        by_setting[setting] = {
+            "n_seeds": len(group),
+            "seeds": [int(r["seed"]) for r in group],
+            "cost": {
+                "median_step_sim_s": float(np.median(sim_s)),
+                "median_scorer_ms_per_step": float(np.median(ms)),
+                "median_scorer_share_of_step": float(np.median(shares)),
+            },
+            "median_over_seeds": medians,
+        }
+    out: dict = {"protocol": "RFC0023-slab-scorer-summary-v1", "summary": by_setting}
+    if flow_rms is not None:
+        out["flow_rms_constants"] = {k: v for k, v in flow_rms.items() if k != "per_seed"}
+    if p1_path is not None:
+        out["p1_validation"] = validate_against_p1(runs, p1_path)
+    out["runs"] = runs
+    return out
+
+
+def cmd_flow_rms(args: argparse.Namespace) -> None:
+    seeds = args.seeds or [int(s) for s in json.loads(args.seeds_file.read_text())[args.seed_key]]
+    res = measure_flow_rms_cm_per_yr(seeds, nside=args.nside)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(res, indent=1) + "\n")
+    print(json.dumps({k: v for k, v in res.items() if k != "per_seed"}, indent=1))
+
+
+def cmd_queue(args: argparse.Namespace) -> None:
+    seeds = args.seeds or [int(s) for s in json.loads(args.seeds_file.read_text())[args.seed_key]]
+    args.out.mkdir(parents=True, exist_ok=True)
+    for idx, seed in enumerate(seeds, start=1):
+        target = args.out / f"{seed}.json"
+        if target.exists():
+            print(f"[{idx}/{len(seeds)}] seed {seed}: exists, skipping", flush=True)
+            continue
+        cmd = [
+            sys.executable, str(Path(__file__).resolve()), "run",
+            "--settings", str(args.settings), "--setting", args.setting, "--seed", str(seed),
+            "--years", str(args.years), "--step-myr", str(args.step_myr),
+            "--node-density", str(args.node_density), "--chunk-km", str(args.chunk_km),
+            "--at", *(str(t) for t in args.at), "--out", str(target),
+        ]
+        if args.pb2002_steps is not None:
+            cmd += ["--pb2002-steps", str(args.pb2002_steps)]
+        if args.heldout:
+            cmd.append("--heldout")
+        print(f"[{idx}/{len(seeds)}] running seed {seed} -> {target}", flush=True)
+        rc = subprocess.run(cmd).returncode
+        if rc != 0:
+            sys.exit(f"seed {seed} failed with exit code {rc}")
+
+
+def cmd_summarize(args: argparse.Namespace) -> None:
+    files = sorted(p for p in args.runs.glob("*.json") if p.stem.isdigit())
+    if args.seeds_file is not None:
+        allow = {int(s) for s in json.loads(args.seeds_file.read_text())[args.seed_key]}
+        files = [p for p in files if int(p.stem) in allow]
+    runs = [json.loads(p.read_text()) for p in files]
+    flow_rms = json.loads(args.flow_rms.read_text()) if args.flow_rms else None
+    result = summarize_runs(runs, flow_rms=flow_rms, p1_path=args.p1)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(result, indent=1) + "\n")
+    print(json.dumps({k: v for k, v in result.items() if k != "runs"}, indent=1))
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    f = sub.add_parser("flow-rms")
+    f.add_argument("--seeds-file", type=Path, default=REPO / "analysis/issue958/development-seeds.json")
+    f.add_argument("--seed-key", default="seeds")
+    f.add_argument("--seeds", type=int, nargs="*")
+    f.add_argument("--nside", type=int, default=16)
+    f.add_argument("--out", type=Path, required=True)
+    f.set_defaults(fn=cmd_flow_rms)
+
+    for name, fn in (("run", run_seed), ("queue", cmd_queue)):
+        p = sub.add_parser(name)
+        p.add_argument("--settings", type=Path, required=True)
+        p.add_argument("--setting", required=True)
+        if name == "run":
+            p.add_argument("--seed", type=int, required=True)
+        else:
+            p.add_argument("--seeds-file", type=Path, default=REPO / "analysis/issue958/development-seeds.json")
+            p.add_argument("--seed-key", default="seeds")
+            p.add_argument("--seeds", type=int, nargs="*")
+        p.add_argument("--years", type=float, default=200.0)
+        p.add_argument("--step-myr", type=float, default=1.0)
+        p.add_argument("--node-density", type=float, default=1.0)
+        p.add_argument("--chunk-km", type=float, default=1250.0)
+        p.add_argument("--at", type=float, nargs="+", default=[0.0, 50.0, 100.0, 150.0, 200.0])
+        p.add_argument("--pb2002-steps", type=Path)
+        p.add_argument("--heldout", action="store_true")
+        p.add_argument("--out", type=Path, required=True)
+        p.set_defaults(fn=fn)
+
+    s = sub.add_parser("summarize")
+    s.add_argument("--runs", type=Path, required=True)
+    s.add_argument("--seeds-file", type=Path)
+    s.add_argument("--seed-key", default="seeds")
+    s.add_argument("--flow-rms", type=Path)
+    s.add_argument("--p1", type=Path)
+    s.add_argument("--out", type=Path, required=True)
+    s.set_defaults(fn=cmd_summarize)
+    return ap
+
+
+def main() -> None:
+    args = build_arg_parser().parse_args()
+    args.fn(args)
+
+
+if __name__ == "__main__":
+    main()

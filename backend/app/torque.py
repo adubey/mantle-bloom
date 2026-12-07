@@ -133,6 +133,11 @@ SLAB_DRAG_FORMS = ("isotropic", "trench_normal")  # B.2
 SUBDUCTION_TESTS = ("gate", "ramp", "geometric")  # B.4: today's 1 cm/yr gate, (a) a ramp from zero, (b) geometric
 _RIFT_DEFAULTS = rift_strength.RiftLineParams()
 
+# RFC 0023 G0 (#1173): an opt-in capture of each plate's solve-time boundary inputs. `bin/debug/slab_scorer.py` sets this
+# to a list; the solve then appends one record per plate from the same pre-rotation pass that builds the torques. None
+# (the default) costs one `is not None` test per plate and changes nothing.
+SOLVE_CAPTURE: list | None = None
+
 
 @dataclass(frozen=True)
 class ForceForms:
@@ -1316,6 +1321,29 @@ def contact_jam_factor(plate, world, neighbours: list, inputs: BoundaryForceInpu
     return np.maximum(own, np.where(_jam_contact(plate, inputs, reach_rad), other, 0.0))
 
 
+def capture_solve_inputs(plate, inputs: BoundaryForceInputs, subducting: np.ndarray, spacing_rad: float, reach_rad: float) -> dict:
+    """One plate's boundary band as the solve sees it (RFC 0023 G0): per band node its position, neighbour, line weight
+    (`boundary_node_length_m`), applied pull in N (zero off the subducting mask), the pull it would have at full
+    `SUBDUCTION_LSINK_M` and no ramp if it is a down-going oceanic node (`ref_pull_n`), and the direction to the neighbour."""
+    band = (inputs.dist_to_neighbor <= reach_rad) & (inputs.neighbor_plate_id >= 0)
+    length = boundary_node_length_m(inputs, spacing_rad)
+    pull = np.zeros(len(band))
+    pull[subducting] = slab_pull_force_n(plate, inputs, subducting, spacing_rad)
+    down = band & ~own_is_continental(plate, inputs)
+    ref = np.zeros(len(band))
+    if down.any():
+        buoyancy = column_buoyancy_pa(
+            continental_crust_m(plate, inputs)[down], inputs.column_hm[down], inputs.own_craton_m[down]
+        )
+        ref[down] = np.clip(buoyancy, 0.0, None) * SUBDUCTION_LSINK_M * length[down] * inputs.forms.pull_fraction
+    return {
+        "plate_id": plate.plate_id, "area_m2": float(plate.node_areas_m2().sum()), "node": np.flatnonzero(band),
+        "points": inputs.own_points[band].copy(), "neighbour": inputs.neighbor_plate_id[band].copy(),
+        "length_m": length[band].copy(), "pull_n": pull[band], "ref_pull_n": ref[band],
+        "direction": inputs.direction_to_neighbor[band].copy(), "subducting": subducting[band].copy(),
+    }
+
+
 def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[int, np.ndarray]:
     """Assemble and solve one coupled motion system without changing plate geometry.
 
@@ -1364,6 +1392,8 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
         basal_b, local_drag = basal_drag_coefficients(plate, world, spacing_rad)
         local_drag += slab_drag_coefficient_matrix(inputs, slab_drag_nodes(plate, inputs, subducting), spacing_rad)
         drag[start : start + 3, start : start + 3] = local_drag
+        if SOLVE_CAPTURE is not None:
+            SOLVE_CAPTURE.append(capture_solve_inputs(plate, inputs, subducting, spacing_rad, reach_rad))
         slab_pull = slab_pull_torque(plate, inputs, subducting, spacing_rad)
         ridge_push = ridge_push_torque(plate, inputs, divergent, spacing_rad)
         driving_terms_by_id[plate.plate_id] = {
