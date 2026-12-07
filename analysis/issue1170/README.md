@@ -53,20 +53,23 @@ Median over 5 seeds of the per-site age:
   once (`bin/debug/earth_boundary_shares.py`). Rescored (`pulling_share_once_*` in the JSON), medians over seeds at
   50–200 Myr:
 
-  | Setting | Two-sided sum (as first reported) | Counted once, lower bound | Counted once, upper bound | Pulling bins facing a pulling bin |
+  | Setting | Two-sided sum (as first reported) | Counted once, low estimate | Counted once, high estimate | Pulling bins facing a pulling bin |
   |---|---|---|---|---|
   | rifting-baseline | 0.025–0.042 | 0.029–0.056 | 0.049–0.085 | 0.76–0.84 |
   | flow4-brake0.5 | 0.22–0.27 | 0.26–0.31 | 0.45–0.53 | 0.81–0.83 |
 
-  The interface length is half the two-sided band sum. The upper bound counts a contact where both sides pull twice;
-  the lower bound removes the second side, using the share of one step's pulling bins that face a pulling bin of the
+  The interface length is taken as half the two-sided band sum, which assumes both sides' bands are equally long. The
+  high estimate counts a contact where both sides pull twice; the low estimate removes the second side, using the share of one step's pulling bins that face a pulling bin of the
   neighbour within 1.5 bins (an estimate from bin counts, not lengths). **About four in five pulling bins face a pulling
   bin**: under the default `gate` test both plates pull at most ocean–ocean contacts, where on Earth one side goes down.
-  On Earth's convention, flow4 pulls on at least 0.26–0.31 of boundary, above Earth's 0.197 (inside the prediction);
+  These are estimates, not guaranteed bounds (#1171 round-2 review): the two sides' band lengths can differ, the bin
+  share is unweighted by length, and the pulling bins are recorded before the step's deformation while the lengths are
+  recomputed after it. RFC 0023's G0 scorer measures pulling length along each front directly. On Earth's convention,
+  flow4 pulls on about 0.26–0.31 of boundary, above Earth's 0.197 (inside the prediction);
   the baseline still barely pulls.
 - **S2, area share of plates with < 10% of perimeter pulled:** baseline 0.88–0.94; flow4 0.21–0.27 (Earth 0.63;
   predicted < 0.3, which flow4 meets and the baseline does not).
-- **S3, pull with a slab:** 0.65–0.84 in both settings (predicted < 0.5, so the prediction failed; not above 0.9).
+- **S3, pull with a slab:** 0.71–0.84 in the baseline and 0.65–0.77 in flow4 (predicted < 0.5, so the prediction failed; not above 0.9).
 - **Reading.** Neither setting looks like Earth. The baseline barely pulls (2.5–4% of boundary) and its trenches are
   mixed in age. flow4 pulls on more boundary than Earth (once the convention is matched), on almost every plate, and
   mostly from both sides of ocean–ocean contacts, with trenches that mostly last. Persistence alone does not explain

@@ -114,7 +114,8 @@ G3 failure ([#898](https://github.com/adubey/mantle-bloom/issues/898),
 RFC 0023 gives the model's slabs a physical existence, in three separately shippable phases. Phase 1 adds persistent
 contact fronts that remember how much plate has actually been consumed on each side of each trench. Only a side that
 has consumed plate pulls, and its pull ramps in over the first 250 km consumed. New worlds start with slabs at a concentrated set of trenches, and a fading exogenous warm-up pressure
-stands in for the flow those slabs would drive. Phase 2 adds slab ribbons with dip, detachment and arc position. Phase
+stands in for the flow those slabs would drive. Each trench also records what went down, its slab ribbon, which is kept
+in saves. Phase 2 gives the ribbon a dip, pull from its real depth, detachment and the arc's position. Phase
 3 drives mantle flow from the slab inventory, replacing the random convection centres and #998's ×4. It comes from the
 [#1170](https://github.com/adubey/mantle-bloom/issues/1170) exploration, absorbs #1134, and is the slab-driven flow
 alternative that RFC 0021 deferred.
