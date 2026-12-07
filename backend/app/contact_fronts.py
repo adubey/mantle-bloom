@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
@@ -151,7 +151,7 @@ class SlabStep:
 # --- Construction ----------------------------------------------------------------------------
 
 
-def _tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+def tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
     """`(tangent, normal, aspect)` in the tangent plane at `pts` centroid, normal pointing from A to B."""
     centre = pts.mean(axis=0)
     up = centre / np.linalg.norm(centre)
@@ -169,14 +169,15 @@ def _tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray) -> tu
     return tangent, normal, aspect
 
 
-def _connected_labels(points: np.ndarray, link_rad: float) -> np.ndarray:
-    """Connected component labels for `points` linked within `link_rad`, using a local cKDTree."""
+def _link_graph(points: np.ndarray, link_rad: float) -> csr_matrix:
+    """Sparse adjacency graph for `points` linked within `link_rad`, using a local cKDTree."""
     n = len(points)
     if n < 2:
-        return np.arange(n, dtype=np.int64)
+        return csr_matrix((n, n))
     pairs = cKDTree(points).query_pairs(link_rad, output_type="ndarray")
-    graph = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n)) if len(pairs) else coo_matrix((n, n))
-    return connected_components(graph, directed=False)[1]
+    if not len(pairs):
+        return csr_matrix((n, n))
+    return coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n)).tocsr()
 
 
 def _boundary_class(plate_a, plate_b, centre: np.ndarray, normal: np.ndarray) -> str:
@@ -197,11 +198,12 @@ def _chunk_stretch(
     owner: np.ndarray,
     node_idx: np.ndarray,
     members: np.ndarray,
+    graph: csr_matrix,
     spacing_rad: float,
     plates_by_id: dict,
 ) -> list[_BuiltChunk]:
     """Bucket one stretch into ~1,250 km bins along its principal axis, then split each bucket into connected
-    components so a U-shaped or closed boundary cannot fold two walls into one chunk."""
+    components (reusing `graph`) so a U-shaped or closed boundary cannot fold two walls into one chunk."""
     lo, hi = pair
     sub = pts[members]
     centre = sub.mean(axis=0)
@@ -212,40 +214,45 @@ def _chunk_stretch(
     along = flat @ vecs[:, -1]
     span_m = float(along.max() - along.min()) * lithosphere.PLANET_RADIUS_M
     nchunk = max(1, int(round(span_m / CHUNK_LENGTH_M)))
-    edges = np.linspace(along.min(), along.max() + 1e-12, nchunk + 1)
-    bucket = np.clip(np.searchsorted(edges, along, side="right") - 1, 0, nchunk - 1)
-    link_rad = LINK_SPACINGS * spacing_rad
+    if nchunk == 1:
+        buckets = [members]
+    else:
+        edges = np.linspace(along.min(), along.max() + 1e-12, nchunk + 1)
+        bucket = np.clip(np.searchsorted(edges, along, side="right") - 1, 0, nchunk - 1)
+        buckets = []
+        for c in range(nchunk):
+            bm = members[bucket == c]
+            if len(bm) < MIN_CHUNK_NODES:
+                continue
+            comp_labels = connected_components(graph[bm][:, bm], directed=False)[1]
+            for lab in np.unique(comp_labels):
+                m = bm[comp_labels == lab]
+                if len(m) >= MIN_CHUNK_NODES:
+                    buckets.append(m)
+
     chunks: list[_BuiltChunk] = []
-    for c in range(nchunk):
-        bm = members[bucket == c]
-        if len(bm) < MIN_CHUNK_NODES:
+    for m in buckets:
+        a_mask, b_mask = owner[m] == lo, owner[m] == hi
+        if not np.any(a_mask) or not np.any(b_mask):
             continue
-        comp_labels = _connected_labels(pts[bm], link_rad)
-        for lab in np.unique(comp_labels):
-            m = bm[comp_labels == lab]
-            if len(m) < MIN_CHUNK_NODES:
-                continue
-            a_mask, b_mask = owner[m] == lo, owner[m] == hi
-            if not np.any(a_mask) or not np.any(b_mask):
-                continue
-            tangent, normal, aspect = _tangent_normal(pts[m], pts[m[a_mask]], pts[m[b_mask]])
-            if aspect < MIN_ASPECT:
-                continue
-            chunk_centre = pts[m].mean(axis=0)
-            length_m = (float(np.ptp((pts[m] - chunk_centre) @ tangent)) + spacing_rad) * lithosphere.PLANET_RADIUS_M
-            bclass = _boundary_class(plates_by_id[lo], plates_by_id[hi], chunk_centre, normal)
-            chunks.append(
-                _BuiltChunk(
-                    pair=pair,
-                    idx_a=node_idx[m[a_mask]],
-                    idx_b=node_idx[m[b_mask]],
-                    pts_a_world=pts[m[a_mask]],
-                    pts_b_world=pts[m[b_mask]],
-                    normal=normal,
-                    length_m=length_m,
-                    boundary_class=bclass,
-                )
+        tangent, normal, aspect = tangent_normal(pts[m], pts[m[a_mask]], pts[m[b_mask]])
+        if aspect < MIN_ASPECT:
+            continue
+        chunk_centre = pts[m].mean(axis=0)
+        length_m = (float(np.ptp((pts[m] - chunk_centre) @ tangent)) + spacing_rad) * lithosphere.PLANET_RADIUS_M
+        bclass = _boundary_class(plates_by_id[lo], plates_by_id[hi], chunk_centre, normal)
+        chunks.append(
+            _BuiltChunk(
+                pair=pair,
+                idx_a=node_idx[m[a_mask]],
+                idx_b=node_idx[m[b_mask]],
+                pts_a_world=pts[m[a_mask]],
+                pts_b_world=pts[m[b_mask]],
+                normal=normal,
+                length_m=length_m,
+                boundary_class=bclass,
             )
+        )
     return chunks
 
 
@@ -274,12 +281,13 @@ def build_chunks(contacts: dict, spacing_rad: float, reach_rad: float) -> dict[t
         pts = np.concatenate([s[2] for s in sides])
         owner = np.concatenate([np.full(len(s[1]), s[0], dtype=np.int64) for s in sides])
         node_idx = np.concatenate([s[1] for s in sides])
-        labels = _connected_labels(pts, link_rad)
+        graph = _link_graph(pts, link_rad)
+        labels = connected_components(graph, directed=False)[1]
         chunks: list[_BuiltChunk] = []
         for lab in np.unique(labels):
             members = np.flatnonzero(labels == lab)
             if len(members) >= MIN_CHUNK_NODES:
-                chunks.extend(_chunk_stretch(pair, pts, owner, node_idx, members, spacing_rad, plates_by_id))
+                chunks.extend(_chunk_stretch(pair, pts, owner, node_idx, members, graph, spacing_rad, plates_by_id))
         if chunks:
             out[pair] = chunks
     return out
@@ -778,6 +786,22 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
 # --- Topology re-homing ----------------------------------------------------------------------
 
 
+def topology_context(
+    world: "World", frames_before: dict[int, np.ndarray], lineage: list[tuple[int, int]]
+) -> tuple[dict[int, object], dict[int, list[int]], float]:
+    """Shared pre-topology lookup `(live_by_id, children, rehome_tol_rad)`."""
+    live = {p.plate_id: p for p in world.plates}
+    children: dict[int, list[int]] = defaultdict(list)
+    for parent, child in lineage:
+        children[parent].append(child)
+    return live, children, REHOME_SPACINGS * line_spacing_rad(world.node_density)
+
+
+def plate_changed(pid: int, live: dict, children: dict[int, list[int]], frames_before: dict[int, np.ndarray]) -> bool:
+    plate = live.get(pid)
+    return plate is None or pid in children or not np.allclose(plate.frame, frames_before.get(pid, plate.frame))
+
+
 def _descendants(pid: int, children: dict[int, list[int]], live: dict[int, object]) -> list[int]:
     seen, stack, out = {pid}, [pid], []
     if pid in live:
@@ -792,9 +816,10 @@ def _descendants(pid: int, children: dict[int, list[int]], live: dict[int, objec
     return sorted(set(out))
 
 
-def _owners(
+def topology_owners(
     pid: int, local: np.ndarray, frames_before: dict[int, np.ndarray], children: dict[int, list[int]], live: dict, tol: float
 ) -> tuple[np.ndarray, np.ndarray]:
+    """World positions of `local` (in `pid`'s pre-topology frame) and the descendant plate now holding each (-1 if none)."""
     frame = frames_before.get(pid)
     if frame is None or not len(local):
         return np.zeros((0, 3)), np.zeros(0, dtype=np.int64)
@@ -812,7 +837,7 @@ def _owners(
     return world_xyz, owner
 
 
-def _partners(parts: list[tuple[int, np.ndarray]], others: list[tuple[int, np.ndarray]]) -> list[np.ndarray]:
+def topology_partners(parts: list[tuple[int, np.ndarray]], others: list[tuple[int, np.ndarray]]) -> list[np.ndarray]:
     if len(others) == 1:
         return [np.zeros(len(pts), dtype=int) for _, pts in parts]
     trees = [cKDTree(pts) for _, pts in others]
@@ -896,31 +921,22 @@ def rehome_topology(world: "World", frames_before: dict[int, np.ndarray], lineag
     """Re-home `world.contact_fronts` across plate merges, removals, defragmentation and splits."""
     if not world.contact_fronts:
         return
-    live = {p.plate_id: p for p in world.plates}
-    children: dict[int, list[int]] = defaultdict(list)
-    for parent, child in lineage:
-        children[parent].append(child)
-
-    def changed(pid: int) -> bool:
-        plate = live.get(pid)
-        return plate is None or pid in children or not np.allclose(plate.frame, frames_before.get(pid, plate.frame))
-
-    tol = REHOME_SPACINGS * line_spacing_rad(world.node_density)
+    live, children, tol = topology_context(world, frames_before, lineage)
     now_years = world.elapsed_years
     kept: list[ContactFront] = []
 
     for front in world.contact_fronts:
         a, b = front.plate_ids
-        if not changed(a) and not changed(b):
+        if not plate_changed(a, live, children, frames_before) and not plate_changed(b, live, children, frames_before):
             kept.append(front)
             continue
 
         parts: dict[int, list[tuple[int, np.ndarray]]] = {}
         for side, local in ((a, front.side_a_points), (b, front.side_b_points)):
-            if not changed(side):
+            if not plate_changed(side, live, children, frames_before):
                 parts[side] = [(side, geometry.to_world(live[side].frame, local))]
             else:
-                wxyz, own = _owners(side, local, frames_before, children, live, tol)
+                wxyz, own = topology_owners(side, local, frames_before, children, live, tol)
                 parts[side] = [(int(pid), wxyz[own == pid]) for pid in np.unique(own[own >= 0])]
 
         if not parts[a] or not parts[b]:
@@ -930,7 +946,7 @@ def rehome_topology(world: "World", frames_before: dict[int, np.ndarray], lineag
             )
             continue
 
-        partner = {a: _partners(parts[a], parts[b]), b: _partners(parts[b], parts[a])}
+        partner = {a: topology_partners(parts[a], parts[b]), b: topology_partners(parts[b], parts[a])}
         combos = {(ka, int(kb)) for ka, near in enumerate(partner[a]) for kb in np.unique(near)}
         combos |= {(int(ka), kb) for kb, near in enumerate(partner[b]) for ka in np.unique(near)}
 

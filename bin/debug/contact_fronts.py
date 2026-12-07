@@ -36,20 +36,12 @@ THETAS_DEG = (10.0, 20.0, 30.0)
 
 def _tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray):
     """(tangent, normal, aspect) of one chunk, in the tangent plane at its centroid, normal pointing from A toward B."""
-    centre = pts.mean(axis=0)
-    up = centre / np.linalg.norm(centre)
-    flat = pts - np.outer(pts @ up, up)
-    flat -= flat.mean(axis=0)
-    vals, vecs = np.linalg.eigh(flat.T @ flat)
-    tangent = vecs[:, -1]
-    tangent -= up * (tangent @ up)
-    tangent /= np.linalg.norm(tangent)
-    normal = np.cross(up, tangent)
-    across = b_pts.mean(axis=0) - a_pts.mean(axis=0)
-    if across @ normal < 0:
-        normal = -normal
-    aspect = float(np.sqrt(vals[-1] / max(vals[-2:-1].sum(), 1e-30)))
-    return tangent, normal, aspect
+    backend_dir = str(HERE.parents[1] / "backend")
+    if backend_dir not in sys.path:
+        sys.path.insert(0, backend_dir)
+    from app.contact_fronts import tangent_normal
+
+    return tangent_normal(pts, a_pts, b_pts)
 
 
 def build_fronts(plates, band_inputs: dict, spacing: float) -> dict:
