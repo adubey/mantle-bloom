@@ -45,6 +45,7 @@ _ELEVATION_ATTRIBUTES: tuple[tuple[str, str], ...] = (
 )
 _BIOME_GRIDS: tuple[tuple[str, str, int], ...] = (
     ("biome_land_rgb", "uint8", 3), ("biome_ocean_rgb", "uint8", 3),
+    ("biome_land_id", "uint8", 1), ("biome_ocean_id", "uint8", 1),
 )
 
 # Per field, the per-vertex attribute sections in payload order, after `positions` and
@@ -68,6 +69,10 @@ FLAG_OCEAN = 1 << 0
 FLAG_INLAND_SEA = 1 << 1
 FLAG_GLACIER = 1 << 2
 FLAG_FROZEN_LAKE = 1 << 3
+# The Elevation view's "Mountains" / "Plains & Plateaus" legend toggles, set only when asked for
+# (`terrain_relief`): the relief search costs too much to run for every mesh.
+FLAG_MOUNTAIN = 1 << 4
+FLAG_PLAINS_PLATEAU = 1 << 5
 
 # `lake_shore_m` on a vertex with no lake vertex beside it: far below any visibility threshold.
 FAR_FROM_LAKE_M = -1000.0
@@ -218,6 +223,7 @@ def lake_shore_field(
 
 def elevation_attributes(
     world: World, mesh: GlobeMesh, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
+    terrain_relief: bool = False,
 ) -> dict[str, np.ndarray]:
     """Per-vertex inputs of the 2D Elevation view's colouring (`render_image._render_map_png`),
     evaluated at the nodes rather than at grid cells. See `FLAG_*` for the `flags` bits and
@@ -260,6 +266,8 @@ def elevation_attributes(
         | frozen_flag.astype(np.uint8) * FLAG_FROZEN_LAKE
     )
     shore = lake_shore_field(edges, wet, (lake_depth + lake_cap)[idx], all_elev[idx])
+    if terrain_relief:
+        flags = flags | _terrain_flags(world)[idx]
     return {
         "elevation_m": (all_elev + glacier)[idx].astype(np.float32),
         "hillshade": np.asarray(hillshade)[idx].astype(np.float32),
@@ -267,6 +275,19 @@ def elevation_attributes(
         "flags": flags.astype(np.uint8),
         "sea_ice_cover": _unit_byte(sea_weight[idx]),
     }
+
+
+def _terrain_flags(world: World) -> np.ndarray:
+    """Per-node FLAG_MOUNTAIN / FLAG_PLAINS_PLATEAU bits, classified as the 2D Elevation view
+    does (`render_image._classify_terrain_relief`)."""
+    all_points, all_elev, _owner, tree = render_image._node_cloud_and_tree(world)
+    if world.node_cloud_resample_mode == "healpix":
+        tree = render_image._relief_kdtree(world, all_points)
+    codes = render_image._classify_terrain_relief(all_points, all_elev, tree, world.sea_level_m)
+    return (
+        (codes == render_image._TERRAIN_MOUNTAIN).astype(np.uint8) * FLAG_MOUNTAIN
+        | (codes == render_image._TERRAIN_PLAINS_PLATEAU).astype(np.uint8) * FLAG_PLAINS_PLATEAU
+    )
 
 
 # Columns copied from each edge of a biome grid onto the other before the nearest-cell fill,
@@ -300,9 +321,14 @@ def _biome_grids(
     rgb = render_image._biome_blend_rgb(ids, np.asarray(share, dtype=float), np.asarray(runner))
     rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint8).reshape(grid_h, grid_w, 3)
     ocean_cells = np.isin(ids, list(biomes.OCEAN_IDS)).reshape(grid_h, grid_w)
+    # The dominant class as `biome_id + 1`, the code the 2D maps carry in alpha, for the
+    # legend's click-to-highlight.
+    codes = (ids.reshape(grid_h, grid_w, 1) + 1).astype(np.uint8)
     grids = {
         "biome_land_rgb": _fill_from_nearest(rgb, ~ocean_cells),
         "biome_ocean_rgb": _fill_from_nearest(rgb, ocean_cells),
+        "biome_land_id": _fill_from_nearest(codes, ~ocean_cells),
+        "biome_ocean_id": _fill_from_nearest(codes, ocean_cells),
     }
     return grids, fields, ids, ocean_cells, (grid_h, grid_w)
 
@@ -366,6 +392,7 @@ _FIELD_COMPUTERS = {
 
 def field_attributes(
     world: World, mesh: GlobeMesh | None, field: str, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
+    terrain_relief: bool = False,
 ) -> dict[str, np.ndarray]:
     """`field`'s attributes for `mesh`; empty for an empty world (encode fills them in)."""
     compute = _FIELD_COMPUTERS.get(field)
@@ -373,7 +400,11 @@ def field_attributes(
         raise ValueError(f"unknown globe field {field!r}")
     if mesh is None:
         return {}
-    return compute(world, mesh, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge)
+    options = {"smooth_sea_ice": smooth_sea_ice, "soft_sea_ice_edge": soft_sea_ice_edge}
+    # The terrain toggles are the Elevation legend's own; the other fields never carry them.
+    if field == "elevation" and terrain_relief:
+        options["terrain_relief"] = True
+    return compute(world, mesh, **options)
 
 
 def _base_palette() -> dict:
@@ -395,6 +426,9 @@ def palette(field: str) -> dict:
             "glacier_tone_range": render_image.GLACIER_TONE_RANGE,
             "glacier_tone_full_elevation_m": render_image.GLACIER_TONE_FULL_ELEVATION_M,
             "lake_visible_depth_m": hydrology.LAKE_MIN_VISIBLE_DEPTH_M,
+            "mountain_rgb": list(render_image.MOUNTAIN_OVERLAY_RGB),
+            "plains_plateau_rgb": list(render_image.PLAINS_PLATEAU_OVERLAY_RGB),
+            "terrain_overlay_alpha": render_image.TERRAIN_OVERLAY_ALPHA,
         }
     if field == "biome":
         # The colours travel in the biome grids themselves.
@@ -406,6 +440,8 @@ def palette(field: str) -> dict:
             "relief_blend_max": render_image.RELIEF_BLEND_MAX,
             "relief_elevation_range_m": render_image.RELIEF_ELEVATION_RANGE_M,
             "ocean_pelagic_relief_blend": render_image.OCEAN_PELAGIC_RELIEF_BLEND,
+            "lake_id_code": render_image.COMBINED_LAKE_ID_CODE,
+            "sea_id_code": render_image.COMBINED_SEA_ID_CODE,
         }
     raise ValueError(f"unknown globe field {field!r}")
 

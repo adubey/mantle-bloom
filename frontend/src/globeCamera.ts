@@ -9,7 +9,7 @@
 // model matrix and the camera never moves for rotation.
 
 import type { Projection } from "./api";
-import { getRenderTransform, type Mat3, type RenderTransform } from "./rotation";
+import { getRenderTransform, type Mat3, type RenderTransform, type Vec3 } from "./rotation";
 
 export const GLOBE_FOV_DEG = 30;
 // Reference width (px) matching backend render_image.REFERENCE_WIDTH_PX for blur and line widths.
@@ -58,6 +58,32 @@ export function initialDistance(fovDeg: number, viewportWidthPx: number, viewpor
   const radiusPx = (INITIAL_FILL * Math.min(viewportWidthPx, viewportHeightPx)) / 2;
   const angle = Math.atan(radiusPx / focalPx(fovDeg, viewportHeightPx));
   return clampDistance(1 / Math.sin(angle));
+}
+
+// Where a display-frame point lands on the perspective globe's viewport (px, y down), or null
+// when the globe hides it: a unit-sphere point is visible while d * x >= 1.
+export function perspectiveProject(
+  [x, y, z]: Vec3, cameraDistance: number, width: number, height: number,
+): [number, number] | null {
+  if (x * cameraDistance < 1) return null;
+  const f = focalPx(GLOBE_FOV_DEG, height) / (cameraDistance - x);
+  return [width / 2 + f * y, height / 2 - f * z];
+}
+
+// The inverse: the display-frame point under a viewport pixel (the near side of the globe), or
+// null off the globe.
+export function perspectiveUnproject(
+  px: number, py: number, cameraDistance: number, width: number, height: number,
+): Vec3 | null {
+  const f = focalPx(GLOBE_FOV_DEG, height);
+  const u = (px - width / 2) / f;
+  const v = (height / 2 - py) / f;
+  // The ray (d - t, u t, v t) meets the sphere where (1 + u^2 + v^2) t^2 - 2 d t + d^2 - 1 = 0.
+  const a = 1 + u * u + v * v;
+  const disc = cameraDistance * cameraDistance - a * (cameraDistance * cameraDistance - 1);
+  if (disc < 0) return null;
+  const t = (cameraDistance - Math.sqrt(disc)) / a;
+  return [cameraDistance - t, u * t, v * t];
 }
 
 // The flat maps' cube-map face size: two texels per drawing-buffer pixel around the equator

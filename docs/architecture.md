@@ -71,7 +71,11 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   (`GET /worlds/{world_id}/rivers`'s `map_rivers`), plate boundaries (`GET /worlds/{world_id}/plates`),
   coastline (`coastline_segments`), and a 30° graticule — are batched in `globeLines.ts`,
   toggled via `tessellatedLines.ts` / `OverlayControls.tsx`, and rendered as instanced
-  screen-space capsules (`globeLineShaders.ts`, `globeLinePass.ts`). The globe projection is a
+  screen-space capsules (`globeLineShaders.ts`, `globeLinePass.ts`). The climate wash and the
+  wind, current and plate-motion arrows (#1179) come from `GET /worlds/{world_id}/map-layers`
+  (`mapLayers.ts`): the wash is a full-screen pass (`globeShadingPass.ts`) and the arrows are
+  drawn on a 2D canvas above (`arrowDrawing.ts`). Probing and measuring unproject through
+  `tessellatedPicking.ts`. These are the default map views (`viewDefaults.ts`). The globe projection is a
   perspective camera on the mesh; Behrmann and Eckert IV render the mesh once into a cube map
   and unproject each pixel into it. Drag and wheel only change a rotation, the camera distance
   (`globeCamera.ts`) or one uniform, so rotating or zooming makes no request; the committed
@@ -852,6 +856,8 @@ globe_mesh.py        the tessellated views' data for /worlds/{world_id}/globe: a
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated
                      bounded `rayon` pool outside the session lock (#1039)
+map_layer_data.py    the same climate layers, and plate-motion arrows, as data for
+                     /worlds/{world_id}/map-layers, which the tessellated views draw (#1179)
 map_overlays.py      the transparent overlay layers (temperature, humidity, precipitation,
                      wind, ocean currents, plate boundaries) composited over the
                      Elevation/Biome/Combined maps in the app and /view (#1132)

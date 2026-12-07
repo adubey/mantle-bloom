@@ -266,24 +266,28 @@ def _unpremultiply(rgb: np.ndarray, alpha: np.ndarray) -> Image.Image:
     return Image.fromarray(np.clip(np.round(out), 0, 255).astype(np.uint8), mode="RGBA")
 
 
-def _flow_layer(world: World, layer: str, projection: str, width: int, height: int, view_rotation: np.ndarray) -> Image.Image:
-    """The #805 super arrows (prevailing wind, or warm/cold-coloured ocean currents with swell
-    rings) on a transparent layer, with the same halos the standalone views draw."""
+def flow_arrow_set(world: World, layer: str) -> tuple[list[flow_arrows.FlowArrow], list[tuple[int, int, int]], np.ndarray]:
+    """`(arrows, colors, swell_xyz)` for the wind or ocean-currents layer: the #805 super arrows
+    (prevailing wind, or warm/cold-coloured currents) and the swell positions (currents only).
+    Shared by the PNG layer here and the tessellated views' data (map_layer_data.py)."""
     fields = climate.compute_climate_cached(world)
-    scale, offset_x, offset_y = _sphere_transform(projection, width, height)
-    pixel_scale = render_image._stroke_scale(width)
     if layer == WIND_LAYER:
         arrows = flow_arrows.trace_flow_arrows(fields.wind_u, fields.wind_v, np.ones_like(fields.is_ocean), flow_arrows.WIND_PARAMS)
-        colors = [render_image.WIND_ARROW_COLOR] * len(arrows)
-    else:
-        arrows = flow_arrows.trace_flow_arrows(fields.current_u, fields.current_v, fields.is_ocean, flow_arrows.CURRENT_PARAMS)
-        colors = render_image._current_arrow_colors(arrows)
+        return arrows, [render_image.WIND_ARROW_COLOR] * len(arrows), np.zeros((0, 3))
+    arrows = flow_arrows.trace_flow_arrows(fields.current_u, fields.current_v, fields.is_ocean, flow_arrows.CURRENT_PARAMS)
+    return arrows, render_image._current_arrow_colors(arrows), fields.world_xyz[fields.swell_rows, fields.swell_cols]
+
+
+def _flow_layer(world: World, layer: str, projection: str, width: int, height: int, view_rotation: np.ndarray) -> Image.Image:
+    """The flow arrows (and swell rings) on a transparent layer, with the same halos the
+    standalone views draw."""
+    arrows, colors, swell_xyz = flow_arrow_set(world, layer)
+    scale, offset_x, offset_y = _sphere_transform(projection, width, height)
+    pixel_scale = render_image._stroke_scale(width)
     image = render_image.flow_arrow_layer(
         (width, height), arrows, colors, projection, scale, offset_x, offset_y, pixel_scale, view_rotation,
     )
-    if layer == OCEAN_CURRENTS_LAYER:
-        swell_xyz = fields.world_xyz[fields.swell_rows, fields.swell_cols]
-        _draw_swell_rings(image, swell_xyz, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
+    _draw_swell_rings(image, swell_xyz, projection, scale, offset_x, offset_y, pixel_scale, view_rotation)
     return image
 
 

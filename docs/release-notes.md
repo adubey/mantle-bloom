@@ -1,5 +1,18 @@
 # Release notes
 
+## Tessellated views are the default
+
+**Elevation & Biome**, **Elevation** and **Biome** are now the tessellated views, and open by
+default (#1179). The server-drawn maps stay in the list as **Elevation & Biome (2D)**,
+**Elevation (2D)** and **Biome (2D)**. A browser that remembered one of the old maps opens on
+its tessellated version once; choosing "(2D)" after that is remembered.
+
+The tessellated views gain the climate shading (temperature, moisture, precipitation), wind and
+ocean current arrows, new **Plate motion** arrows showing each plate's direction and speed,
+click-to-probe, Shift+click measuring, and the legend's biome highlight and Mountains / Plains &
+Plateaus toggles. Recordings include the layers that are on. A recording of these views is drawn
+by the browser tab, so the tab has to stay open while it runs.
+
 ## Tessellated views
 
 **Elevation & Biome (tessellated)** (#1160), **Elevation (tessellated)** and

@@ -81,7 +81,10 @@ describe("TessellatedLinePicker (#1159)", () => {
     const seen: TessellatedLines[] = [];
     render(
       <TessellatedHarness
-        initial={{ rivers: true, plateBoundaries: false, coastline: false, graticule: false }}
+        initial={{
+          rivers: true, plateBoundaries: false, coastline: false, graticule: false,
+          wind: false, oceanCurrents: false, plateMotion: false, shading: null,
+        }}
         seen={seen}
       />,
     );
@@ -95,6 +98,10 @@ describe("TessellatedLinePicker (#1159)", () => {
       plateBoundaries: true,
       coastline: true,
       graticule: true,
+      wind: false,
+      oceanCurrents: false,
+      plateMotion: false,
+      shading: null,
     });
     assert.ok(screen.getByRole("button", { name: /Overlays: 4 on/ }));
   });

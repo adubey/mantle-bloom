@@ -117,6 +117,33 @@ function CheckboxDropdown({
   );
 }
 
+function ShadingSelect({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: ScalarOverlay | null;
+  onChange: (next: ScalarOverlay | null) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <select
+      aria-label="Shading"
+      value={value ?? ""}
+      disabled={disabled}
+      onChange={(e) => onChange((e.target.value || null) as ScalarOverlay | null)}
+      style={{ width: "100%", fontSize: 12 }}
+    >
+      <option value="">Orbital view</option>
+      {SCALAR_OVERLAYS.map(({ id, label }) => (
+        <option key={id} value={id}>
+          {label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 // The full app's map overlay picker (#1132), inside the sidebar's Map View box: a select for
 // the shading (one translucent wash at a time, since two washes mix into colours neither
 // legend describes; "Orbital view" is the plain map, as seen from orbit) and an "Overlays"
@@ -126,20 +153,11 @@ export function OverlayPicker({ overlays, onChange, disabled }: Props) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>
-      <select
-        aria-label="Shading"
-        value={scalar ?? ""}
+      <ShadingSelect
+        value={scalar}
+        onChange={(next) => onChange(withScalarOverlay(overlays, next))}
         disabled={disabled}
-        onChange={(e) => onChange(withScalarOverlay(overlays, (e.target.value || null) as ScalarOverlay | null))}
-        style={{ width: "100%", fontSize: 12 }}
-      >
-        <option value="">Orbital view</option>
-        {SCALAR_OVERLAYS.map(({ id, label }) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </select>
+      />
       <CheckboxDropdown
         options={LINE_OVERLAYS}
         isChecked={(id) => overlays.includes(id as LineOverlay)}
@@ -150,8 +168,8 @@ export function OverlayPicker({ overlays, onChange, disabled }: Props) {
   );
 }
 
-// Line-layer picker for the tessellated views (#1159): toggles WebGL rivers, plate boundaries,
-// coastline, and graticule without any server round-trip.
+// The tessellated views' picker (#1159, #1179): the same shading select as the 2D maps, and one
+// dropdown of every line and arrow layer.
 export function TessellatedLinePicker({
   lines,
   onChange,
@@ -162,7 +180,12 @@ export function TessellatedLinePicker({
   disabled?: boolean;
 }) {
   return (
-    <div style={{ marginBottom: 6 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>
+      <ShadingSelect
+        value={lines.shading}
+        onChange={(shading) => onChange({ ...lines, shading })}
+        disabled={disabled}
+      />
       <CheckboxDropdown
         options={TESSELLATED_LINE_OPTIONS}
         isChecked={(id) => lines[id as TessellatedLineLayer]}

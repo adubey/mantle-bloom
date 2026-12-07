@@ -52,6 +52,7 @@ describe("globeSurface", () => {
     assert.equal(surface.triangles.length / 3, 8 * 16);
     assert.deepEqual(Object.keys(surface.channels), [
       "elevation_m", "hillshade", "sea_ice", "coast", "lake", "inland_sea", "glacier", "frozen_lake",
+      "mountain", "plains_plateau",
     ]);
     for (const values of Object.values(surface.channels)) assert.equal(values.length, vertexCount);
   });

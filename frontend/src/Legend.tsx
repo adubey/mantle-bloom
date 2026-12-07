@@ -35,7 +35,7 @@ interface Props {
   onTogglePlainsPlateaus?: () => void;
   // The map overlays drawn over this view (#1132, see mapOverlays.ts), bottom first; each gets
   // its own compact entry under the base map's legend.
-  overlays?: MapOverlay[];
+  overlays?: (MapOverlay | "plateMotion")[];
   // False on the tessellated views' perspective globe, whose perspective has no single map scale.
   showScaleBar?: boolean;
 }
@@ -145,7 +145,7 @@ function SymbolRow({ symbol, onClick, selected }: { symbol: LegendSymbol; onClic
 
 // The active overlays' entries, below a rule under the base map's legend: a narrow gradient
 // for a scalar wash, then its symbols, side by side so several overlays stay one or two rows.
-function OverlayLegends({ overlays }: { overlays: MapOverlay[] }) {
+function OverlayLegends({ overlays }: { overlays: (MapOverlay | "plateMotion")[] }) {
   if (overlays.length === 0) return null;
   return (
     <div

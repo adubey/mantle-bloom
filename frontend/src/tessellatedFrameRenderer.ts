@@ -4,8 +4,11 @@
 import { type Projection, type RecordingFrameData } from "./api";
 import { decodeGlobeMesh } from "./globeMesh";
 import { globeSurface } from "./globeSurface";
+import { drawArrowLayers } from "./arrowDrawing";
+import { arrowLayers } from "./mapLayers";
 import { type Mat3 } from "./rotation";
-import { createGlobeScene, disposeGlobeScene, emptyUploadedRefs, placeCamera, renderFrame, setViewRotation, showMesh, syncDataLines, syncGraticule } from "./tessellatedRenderer";
+import { createGlobeScene, disposeGlobeScene, emptyUploadedRefs, placeCamera, renderFrame, setViewRotation, showMesh, syncDataLines, syncGraticule, syncShading } from "./tessellatedRenderer";
+import { tessellatedProjector } from "./tessellatedPicking";
 import type { TessellatedLines } from "./tessellatedLines";
 import type { FrameSource } from "./tessellatedRecorder";
 
@@ -31,6 +34,13 @@ export function createGlFrameRenderer(options: FrameRendererOptions): FrameSourc
   setViewRotation(globe, rotation);
   // The graticule is static, so it is built once; the data layers are new objects every frame.
   const graticule = emptyUploadedRefs();
+  // The arrows are drawn in 2D, over a copy of the GL frame.
+  const composite = document.createElement("canvas");
+  composite.width = width;
+  composite.height = height;
+  const context = composite.getContext("2d");
+  if (!context) throw new Error("couldn't get a 2D context for the recording");
+  const project = tessellatedProjector({ projection, distance, width, height }, rotation);
   let contextLost = false;
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
@@ -50,9 +60,13 @@ export function createGlFrameRenderer(options: FrameRendererOptions): FrameSourc
         coastlineSegments: frame.lines.coastline_segments ?? [],
         plates: frame.lines.plates ?? [],
       });
+      const mapLayers = frame.lines.map_layers ?? null;
+      syncShading(globe, { shading: null }, lines, mapLayers);
       renderFrame(globe, projection, { width, height }, lines);
+      context.drawImage(canvas, 0, 0);
+      drawArrowLayers(context, arrowLayers(mapLayers, lines), project, width);
       return new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("couldn't encode the frame as PNG"))), "image/png");
+        composite.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("couldn't encode the frame as PNG"))), "image/png");
       });
     },
     dispose() {

@@ -16,6 +16,9 @@ interface Props {
   displayWidth: number; // CSS px
   displayHeight: number;
   disabled?: boolean;
+  // Overrides the 2D maps' unprojection of a backing-store pixel (the tessellated globe's
+  // perspective camera). Returns display-frame radians, or null off the map.
+  latLonAt?: (backingX: number, backingY: number) => [number, number] | null;
 }
 
 interface MeasureState {
@@ -26,7 +29,7 @@ interface MeasureState {
   active: boolean; // still waiting for the second click vs. finalized and dismissable
 }
 
-export default function MeasureOverlay({ projection, width, height, displayWidth, displayHeight, disabled }: Props) {
+export default function MeasureOverlay({ projection, width, height, displayWidth, displayHeight, disabled, latLonAt }: Props) {
   const [shiftHeld, setShiftHeld] = useState(false);
   const [measure, setMeasure] = useState<MeasureState | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -58,7 +61,10 @@ export default function MeasureOverlay({ projection, width, height, displayWidth
     const displayY = clientY - (rect?.top ?? 0);
     const backingX = displayX * (width / displayWidth);
     const backingY = displayY * (height / displayHeight);
-    return { display: { x: displayX, y: displayY }, latLon: backingPixelsToDisplayLatLon(projection, width, height, backingX, backingY) };
+    const latLon = latLonAt
+      ? latLonAt(backingX, backingY)
+      : backingPixelsToDisplayLatLon(projection, width, height, backingX, backingY);
+    return { display: { x: displayX, y: displayY }, latLon };
   };
 
   // While a measurement is pending its second click, the line follows the free-floating mouse
