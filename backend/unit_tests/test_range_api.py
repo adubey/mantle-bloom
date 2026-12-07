@@ -1,3 +1,4 @@
+import json
 import struct
 
 import numpy as np
@@ -27,16 +28,22 @@ def test_create_step_and_read_a_frame(client):
     frame = client.get("/range/api/frame").content
 
     assert stepped["years"] == 20_000
-    magic, n, coarse = struct.unpack_from("<4sII", frame)
-    assert (magic, n, coarse) == (b"MBR1", 100, 100)
-    assert len(frame) == 12 + 7 * n * n + 2 * coarse * coarse
-    elevation = np.frombuffer(frame, "<u2", n * n, 12) * range_api.ELEVATION_STEP_M
+    magic, n, coarse, state_bytes = struct.unpack_from("<4sIII", frame)
+    assert (magic, n, coarse) == (b"MBR2", 100, 100)
+    assert len(frame) == 16 + state_bytes + 7 * n * n + 2 * coarse * coarse
+    assert json.loads(frame[16:16 + state_bytes])["years"] == 20_000  # travels with the grids
+    elevation = np.frombuffer(frame, "<u2", n * n, 16 + state_bytes) * range_api.ELEVATION_STEP_M
     np.testing.assert_allclose(
         elevation + range_api.ELEVATION_OFFSET_M, range_api._range.z.ravel(), atol=0.2)
 
 
 def test_unsupported_resolution_is_refused(client):
     assert client.post("/range/api/new", json={"resolution_m": 100}).status_code == 422
+
+
+@pytest.mark.parametrize("years", [1000, 100_000])
+def test_step_length_outside_the_tested_range_is_refused(client, years):
+    assert client.post("/range/api/step", json={"step_years": years}).status_code == 422
 
 
 def test_routes_are_owner_only():

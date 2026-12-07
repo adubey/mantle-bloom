@@ -54,7 +54,9 @@ class Collision:
         along = coarse_noise(rng, n, n / 4)[0]
         self.suture_y = size_m * 0.55 + 55_000.0 * np.sin(2 * np.pi * x / size_m * 0.8 + rng.uniform(0, 6)) \
             + 18_000.0 * along
-        self.strength = np.clip(1.0 + 0.25 * coarse_noise(rng, n, n / 6)[1], 0.5, 1.6)
+        # Some strips thicken more and others less (lateral escape); the total is fixed.
+        strength = np.clip(1.0 + 0.25 * coarse_noise(rng, n, n / 6)[1], 0.5, 1.6)
+        self.strength = strength / strength.mean()
         self.front_wiggle = 12_000.0 * coarse_noise(rng, n, n / 10)[2]
         self.thrusts = np.exp(0.3 * coarse_noise(rng, n, n / 20))
         self.shortening_m = 0.0
@@ -78,7 +80,7 @@ class Collision:
         # Individual thrust sheets take uneven shares, without changing a strip's total.
         profile = ((1 - FRONT_SHARE) * wedge + FRONT_SHARE * front) * self.thrusts
         profile /= np.maximum(profile.sum(axis=0, keepdims=True) * self.dx, 1e-12)
-        # Each north-south strip receives the crust that converged into it.
+        # `strength` averages 1, so the whole map gains exactly what converged.
         converged = THICKENING_SHARE * CRUST_THICKNESS_M * convergence_m_per_yr * dt_yr
         added = converged * profile * self.strength[None, :]
         self.shortening_m += convergence_m_per_yr * dt_yr

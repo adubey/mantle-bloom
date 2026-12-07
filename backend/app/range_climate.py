@@ -1,7 +1,8 @@
 """Precipitation and temperature for the regional mountain-range view (range_model.py).
 
 Moist air enters from one side and is marched downwind. Rising ground wrings water out of it,
-and what is rained out is no longer there for the lee side: the rain shadow.
+and what is rained out is no longer there for the lee side: the rain shadow. Rain on level
+ground evaporates back into the air, so flat lowland gets the rainfall asked for.
 """
 
 from __future__ import annotations
@@ -9,12 +10,13 @@ from __future__ import annotations
 import numpy as np
 from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
 
-# Distance over which air over flat ground rains out its moisture.
+# The air carries as much water as falls on level ground over this distance.
 BACKGROUND_REACH_M = 900_000.0
 # Climb that removes 1 - 1/e of the remaining moisture.
 LIFT_SCALE_M = 5000.0
-# Descending air warms and dries.
+# Descending air warms and dries: rain falls to this share once the ground drops this steeply.
 LEE_SUPPRESSION = 0.35
+LEE_FULL_SLOPE = 0.01
 CONVECTIVE_SHARE = 0.08
 LAPSE_K_PER_M = 0.0065
 DEGREE_DAY_M = 0.006
@@ -38,7 +40,7 @@ def precipitation(
     north = centre + s[:, None] * downwind[1] + s[None, :] * across[1]
     along = map_coordinates(gaussian_filter(height, 5.0), [north, east], order=1, mode="nearest")
 
-    inflow = background_m_per_yr * BACKGROUND_REACH_M
+    inflow = (1 - CONVECTIVE_SHARE) * background_m_per_yr * BACKGROUND_REACH_M
     flux = np.full(m, inflow)
     rain = np.empty_like(along)
     previous = along[0]
@@ -46,12 +48,14 @@ def precipitation(
         climb = along[row] - previous
         previous = along[row]
         lifted = flux * -np.expm1(-np.maximum(climb, 0.0) / LIFT_SCALE_M)
-        drizzle = flux * dx / BACKGROUND_REACH_M * np.where(climb < 0, LEE_SUPPRESSION, 1.0)
+        descent = np.clip(-climb / (dx * LEE_FULL_SLOPE), 0.0, 1.0)
+        drizzle = flux * dx / BACKGROUND_REACH_M * (1 - (1 - LEE_SUPPRESSION) * descent)
         fallen = np.minimum(lifted + drizzle, flux)
         # Local convection still rains a little on ground the incoming air has left dry.
         rain[row] = fallen / dx + CONVECTIVE_SHARE * background_m_per_yr
-        # Evaporation and mixing from the sides slowly restore the air.
-        flux = flux - fallen + (inflow - flux) * dx / (3 * BACKGROUND_REACH_M)
+        # Only what the climb wrings out is lost to the air downwind (drizzle is recycled), and
+        # mixing from the sides slowly restores it.
+        flux = flux - np.minimum(lifted, flux) + (inflow - flux) * dx / (3 * BACKGROUND_REACH_M)
         flux = gaussian_filter1d(flux, 1.0, mode="nearest")
 
     rows, cols = np.mgrid[0:n, 0:n] - centre

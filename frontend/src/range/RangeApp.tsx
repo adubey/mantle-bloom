@@ -49,12 +49,12 @@ export default function RangeApp() {
   }, [options]);
 
   useEffect(() => {
-    if (session.snapshot) rendererRef.current?.setFrame(session.snapshot.frame, session.snapshot.state.suture_km);
+    if (session.snapshot) rendererRef.current?.setFrame(session.snapshot, session.snapshot.state.suture_km);
   }, [session.snapshot]);
 
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const renderer = rendererRef.current;
-    const frame = session.snapshot?.frame;
+    const frame = session.snapshot;
     if (!renderer || !frame || event.buttons) return;
     const point = renderer.pick(event.nativeEvent.offsetX, event.nativeEvent.offsetY);
     setReading(point ? readCell(frame, point.eastKm, point.northKm) : null);

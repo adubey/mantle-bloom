@@ -75,7 +75,12 @@ class MountainRange:
         self.controls = controls
         self.collision = Collision(rng, coarse, SIZE_M)
         self.years = 0.0
+        # Rock volume ledger (m^3). The change in volume above any datum is
+        # added - sediment out - edge out - flexure.
+        self.rock_added_m3 = 0.0
         self.sediment_out_m3 = 0.0
+        self.edge_out_m3 = 0.0
+        self.flexure_m3 = 0.0
         # Low rolling country, with enough small-scale roughness to seed a drainage network.
         suture = _upsample(np.tile(self.collision.suture_y / SIZE_M, (coarse, 1)), n)
         north = ((np.arange(n) + 0.5) / n)[:, None]
@@ -84,6 +89,7 @@ class MountainRange:
         for wavelength_m, amplitude in ((200_000, 120), (50_000, 60), (12_000, 25), (3_000, 8)):
             z += amplitude * coarse_noise(rng, n, wavelength_m / self.dx)
         self.z = z + rng.uniform(0.0, 1.0, z.shape)
+        self.z[[0, -1]] = BASE_ELEVATION_M
         # Rock strength varies; weak beds and fault zones steer the valleys.
         self.erodibility = np.exp(
             0.35 * coarse_noise(rng, n, 30_000 / self.dx) + 0.25 * coarse_noise(rng, n, 5_000 / self.dx)
@@ -106,7 +112,7 @@ class MountainRange:
         c = self.controls
         precip = _upsample(self.precip, self.n).astype(np.float64)
         snow, melt = snow_and_melt(self.z, precip, c.latitude_deg, c.temperature_offset_c)
-        z, discharge, ice, lake, flow_dir, sediment_out = _rust.range_surface_step_rs(
+        z, discharge, ice, lake, flow_dir, sediment_out, edge_out = _rust.range_surface_step_rs(
             self.z.ravel(), self.n, precip.ravel(), snow.ravel(), melt.ravel(),
             self.erodibility.ravel(), RUNOFF_COEFFICIENT, BASE_ELEVATION_M, self.dx, dt_yr,
         )
@@ -117,20 +123,31 @@ class MountainRange:
         self.lake = lake.reshape(shape)
         self.flow_dir = flow_dir.reshape(shape)
         self.sediment_out_m3 += sediment_out
+        self.edge_out_m3 += edge_out
 
     def step(self, dt_yr: float = 20_000.0) -> None:
         added = self.collision.thickening(self.controls.convergence_mm_per_yr / 1000.0, dt_yr)
         before = _block_mean(self.z, self.coarse_n)
         self.precip = self._precipitation()
         self.z += _upsample(added, self.n)
+        self.rock_added_m3 += float(added.sum()) * (SIZE_M / self.coarse_n) ** 2
         self._surface_step(dt_yr)
         # The plate bends under the net load: new crust, less what rivers and ice carried away,
         # plus what they left behind.
         load = _block_mean(self.z, self.coarse_n) - before
-        self.z -= _upsample(flexure(load, SIZE_M / self.coarse_n), self.n)
+        deflection = flexure(load, SIZE_M / self.coarse_n)
+        self.z -= _upsample(deflection, self.n)
+        self.flexure_m3 += float(deflection.sum()) * (SIZE_M / self.coarse_n) ** 2
         spread = gravitational_spreading(_block_mean(self.z, self.coarse_n), SIZE_M / self.coarse_n, dt_yr)
         self.z += _upsample(spread, self.n)
+        self._pin_base_level()
         self.years += dt_yr
+
+    def _pin_base_level(self) -> None:
+        """Flexure bends the whole grid; the north and south edges stay at base level."""
+        edges = self.z[[0, -1]]
+        self.edge_out_m3 += float((edges - BASE_ELEVATION_M).sum()) * self.dx**2
+        self.z[[0, -1]] = BASE_ELEVATION_M
 
     def stats(self) -> dict:
         return {
@@ -143,5 +160,8 @@ class MountainRange:
             "max_discharge_m3s": float(self.discharge.max()),
             "wedge_width_km": self.collision.width_m / 1000.0,
             "shortening_km": self.collision.shortening_m / 1000.0,
+            "rock_added_km3": self.rock_added_m3 / 1e9,
             "sediment_out_km3": self.sediment_out_m3 / 1e9,
+            "edge_out_km3": self.edge_out_m3 / 1e9,
+            "flexure_km3": self.flexure_m3 / 1e9,
         }

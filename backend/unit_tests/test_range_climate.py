@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from app import range_climate as c
 
@@ -7,6 +8,13 @@ def _ridge():
     """A 3 km west-east ridge across the middle of a 400 km square."""
     y = np.arange(100)
     return np.tile(3000.0 * np.exp(-(((y - 50) / 8.0) ** 2))[:, None], (1, 100))
+
+
+@pytest.mark.parametrize("asked", [0.3, 1.0, 3.0])
+def test_level_ground_gets_the_rainfall_asked_for(asked):
+    rain = c.precipitation(np.full((100, 100), 200.0), 10_000.0, 200.0, asked)
+
+    np.testing.assert_allclose(rain, asked, rtol=1e-6)
 
 
 def test_windward_slope_is_wetter_than_the_rain_shadow():

@@ -20,7 +20,8 @@ const NEIGHBOURS: [(isize, isize); 8] = [
     (1, -1),
 ];
 const SECONDS_PER_YEAR: f64 = 3.156e7;
-/// Rise per cell across a filled depression, so flats still drain.
+/// Rise per cell across a filled depression, so flats still drain. It builds up over long
+/// flats, so it only ever steers routing; water depth uses the true spill level.
 const FILL_EPS_M: f64 = 1e-3;
 /// Shallower standing water than this is a wet channel, not a lake.
 const LAKE_DEPTH_M: f64 = 1.0;
@@ -46,6 +47,8 @@ const DEPOSIT_LENGTH_M: f64 = 120_000.0;
 const MAX_DEPOSIT_SLOPE: f64 = 0.04;
 /// Below this ice discharge (m^3/yr) a cell has snow patches, not a flowing glacier.
 const MIN_ICE_FLUX: f64 = 2.0e6;
+/// Volume of ice holding a unit volume of water.
+const ICE_PER_WATER: f64 = 1000.0 / 917.0;
 /// Glen's A (Pa^-3 yr^-1) times four, standing in for basal sliding.
 const ICE_FLOW_A: f64 = 3.0e-16;
 const ICE_RHO_G: f64 = 917.0 * 9.81;
@@ -91,8 +94,10 @@ struct Drainage {
     dir: Vec<u8>,
     /// Every cell, each after its receiver.
     order: Vec<u32>,
-    /// Water surface after filling depressions; above `z` inside a lake.
+    /// Surface the flow is routed down: filled depressions, tilted by `FILL_EPS_M` a cell.
     filled: Vec<f64>,
+    /// True water level (the spill height inside a depression), above `z` only in a lake.
+    level: Vec<f64>,
 }
 
 #[derive(PartialEq, PartialOrd)]
@@ -107,9 +112,10 @@ impl Ord for Level {
 
 /// Priority-flood (Barnes et al. 2014) from the map edge, then steepest descent on the
 /// filled surface.
-fn fill_depressions(grid: &Grid, z: &[f64]) -> Vec<f64> {
+fn fill_depressions(grid: &Grid, z: &[f64]) -> (Vec<f64>, Vec<f64>) {
     let n = z.len();
     let mut filled = vec![f64::NAN; n];
+    let mut level = z.to_vec();
     let mut heap = BinaryHeap::new();
     let mut pit: VecDeque<usize> = VecDeque::new();
     for i in 0..n {
@@ -133,6 +139,7 @@ fn fill_depressions(grid: &Grid, z: &[f64]) -> Vec<f64> {
             if !filled[j].is_nan() {
                 continue;
             }
+            level[j] = z[j].max(level[i]);
             if z[j] <= filled[i] {
                 filled[j] = filled[i] + FILL_EPS_M;
                 pit.push_back(j);
@@ -142,7 +149,7 @@ fn fill_depressions(grid: &Grid, z: &[f64]) -> Vec<f64> {
             }
         }
     }
-    filled
+    (filled, level)
 }
 
 /// A fixed pseudo-random number in [0, 1) for each cell and direction.
@@ -158,7 +165,7 @@ fn hash01(i: usize, d: usize) -> f64 {
 
 fn drain(grid: &Grid, z: &[f64]) -> Drainage {
     let n = z.len();
-    let filled = fill_depressions(grid, z);
+    let (filled, level) = fill_depressions(grid, z);
     let mut receiver: Vec<u32> = (0..n as u32).collect();
     let mut dir = vec![OUTLET_DIR; n];
     for i in 0..n {
@@ -185,6 +192,7 @@ fn drain(grid: &Grid, z: &[f64]) -> Drainage {
         dir,
         order,
         filled,
+        level,
     }
 }
 
@@ -250,9 +258,9 @@ fn route_fluxes(
         let width = if ice[i] < MIN_ICE_FLUX {
             grid.dx
         } else {
-            glacier_width(ice[i]).max(grid.dx)
+            glacier_width(ice[i] * ICE_PER_WATER).max(grid.dx)
         };
-        let melted = if drainage.filled[i] - z[i] > LAKE_DEPTH_M {
+        let melted = if drainage.level[i] - z[i] > LAKE_DEPTH_M {
             supply
         } else {
             // Net ablation acts on the full width; snow already fell cell by cell.
@@ -286,7 +294,7 @@ struct Glaciers {
     erosion: Vec<f64>,
 }
 
-/// Valley width grows slowly with discharge: ~0.6 km at 1e6 m^3/yr, ~4 km at 1e10.
+/// Valley width grows slowly with discharge: ~0.6 km at 1e6 m^3 of ice a year, ~4 km at 1e10.
 fn glacier_width(flux: f64) -> f64 {
     40.0 * flux.powf(0.2)
 }
@@ -312,9 +320,10 @@ fn glaciers(grid: &Grid, z: &[f64], drainage: &Drainage, ice: &[f64]) -> Glacier
             continue;
         }
         let slope = (drainage.filled[i] - drainage.filled[r]) / grid.step_length(drainage.dir[i]);
-        let h = glacier_thickness(ice[i], slope);
-        let width = glacier_width(ice[i]);
-        let speed = ice[i] / (width * h);
+        let flux = ice[i] * ICE_PER_WATER;
+        let h = glacier_thickness(flux, slope);
+        let width = glacier_width(flux);
+        let speed = flux / (width * h);
         let rate = (GLACIAL_K * speed).min(MAX_GLACIAL_EROSION);
         stamp_cross_section(grid, z, i, h, width, rate, &mut thickness, &mut erosion);
     }
@@ -373,7 +382,7 @@ fn incise(
             continue;
         }
         let len = grid.step_length(drainage.dir[i]);
-        let lake = drainage.filled[i] - z[i] > LAKE_DEPTH_M;
+        let lake = drainage.level[i] - z[i] > LAKE_DEPTH_M;
         if !lake {
             let f = FLUVIAL_K * erodibility[i] * dt * erosive[i].sqrt() / len;
             z[i] = (z[i] + f * z[r]) / (1.0 + f);
@@ -389,8 +398,8 @@ struct Lakes {
     cells: Vec<Vec<u32>>,
 }
 
-fn find_lakes(grid: &Grid, z: &[f64], filled: &[f64]) -> Lakes {
-    let wet = |i: usize| filled[i] - z[i] > LAKE_DEPTH_M;
+fn find_lakes(grid: &Grid, z: &[f64], level: &[f64]) -> Lakes {
+    let wet = |i: usize| level[i] - z[i] > LAKE_DEPTH_M;
     let mut id = vec![u32::MAX; z.len()];
     let mut cells: Vec<Vec<u32>> = Vec::new();
     for start in 0..z.len() {
@@ -450,14 +459,14 @@ fn transport_sediment(
     let n = z.len();
     let area = grid.dx * grid.dx;
     // Basins as they stood before this step: a freshly cut channel is not a lake.
-    let lakes = find_lakes(grid, before, &drainage.filled);
+    let lakes = find_lakes(grid, before, &drainage.level);
     // Room left in each lake and the fill it has caught, both as summed depth (m).
     let mut room: Vec<f64> = lakes
         .cells
         .iter()
         .map(|m| {
             m.iter()
-                .map(|&i| (drainage.filled[i as usize] - z[i as usize]).max(0.0))
+                .map(|&i| (drainage.level[i as usize] - z[i as usize]).max(0.0))
                 .sum()
         })
         .collect();
@@ -510,24 +519,29 @@ fn transport_sediment(
 /// and south edges, far out on the two continents, are fixed at the base level their rivers
 /// run down to. The west and east edges, which the range runs through, erode as fast as their
 /// inland neighbour did, and flexure can't sink them far below it.
-fn set_edges(grid: &Grid, z: &mut [f64], before: &[f64], base_level: f64) {
+/// Returns the rock volume (m^3) this took off the map; negative if it added rock.
+fn set_edges(grid: &Grid, z: &mut [f64], before: &[f64], base_level: f64) -> f64 {
     let (nx, ny) = (grid.nx, grid.ny);
+    let mut removed = 0.0;
     for y in 0..ny {
         for x in 0..nx {
             let i = y * nx + x;
             if !grid.is_edge(i) {
                 continue;
             }
+            let old = z[i];
             if y == 0 || y == ny - 1 {
                 z[i] = base_level;
-                continue;
+            } else {
+                let inland = y * nx + x.clamp(1, nx - 2);
+                let eroded = (before[inland] - z[inland]).max(0.0);
+                let lowered = (old - eroded).max(old.min(base_level));
+                z[i] = lowered.max((z[inland] - 0.5).min(base_level));
             }
-            let inland = y * nx + x.clamp(1, nx - 2);
-            let eroded = (before[inland] - z[inland]).max(0.0);
-            let lowered = (z[i] - eroded).max(z[i].min(base_level));
-            z[i] = lowered.max((z[inland] - 0.5).min(base_level));
+            removed += (old - z[i]) * grid.dx * grid.dx;
         }
     }
+    removed
 }
 
 struct Settings {
@@ -543,6 +557,7 @@ struct StepOutput {
     lake: Vec<f32>,
     dir: Vec<u8>,
     sediment_out: f64,
+    edge_out: f64,
 }
 
 fn step(
@@ -565,11 +580,11 @@ fn step(
     }
     incise(grid, &mut z, &drainage, &fluxes.erosive, erodibility, dt);
     let sediment_out = transport_sediment(grid, &mut z, &before, &drainage, &fluxes.erosive, dt);
-    set_edges(grid, &mut z, &before, settings.base_level);
+    let edge_out = set_edges(grid, &mut z, &before, settings.base_level);
     // Depth of the water that stood in each basin while this step's rivers ran.
     let lake = (0..z.len())
         .map(|i| {
-            let depth = drainage.filled[i] - before[i];
+            let depth = drainage.level[i] - before[i];
             if depth > LAKE_DEPTH_M {
                 depth as f32
             } else {
@@ -588,11 +603,12 @@ fn step(
         dir: drainage.dir,
         z,
         sediment_out,
+        edge_out,
     }
 }
 
 /// One surface-process step on an `ny` x `nx` grid (row-major, flattened). Returns
-/// `(z, discharge_m3s, ice_m, lake_depth_m, flow_dir, sediment_out_m3)`.
+/// `(z, discharge_m3s, ice_m, lake_depth_m, flow_dir, sediment_out_m3, edge_out_m3)`.
 #[pyfunction]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn range_surface_step_rs<'py>(
@@ -613,6 +629,7 @@ pub fn range_surface_step_rs<'py>(
     Bound<'py, PyArray1<f32>>,
     Bound<'py, PyArray1<f32>>,
     Bound<'py, PyArray1<u8>>,
+    f64,
     f64,
 )> {
     let n = z.len();
@@ -644,5 +661,6 @@ pub fn range_surface_step_rs<'py>(
         PyArray1::from_vec(py, out.lake),
         PyArray1::from_vec(py, out.dir),
         out.sediment_out,
+        out.edge_out,
     ))
 }

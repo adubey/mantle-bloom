@@ -2,17 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_CONTROLS, fetchRangeFrame, fetchRangeState, newRange, stepRange, type RangeControls, type RangeState,
+  DEFAULT_CONTROLS, fetchRangeFrame, newRange, stepRange,
 } from "./rangeApi";
-import type { RangeFrame } from "./rangeFrame";
-
-export interface RangeSnapshot {
-  state: RangeState;
-  frame: RangeFrame;
-}
+import type { RangeControls, RangeFrame } from "./rangeFrame";
 
 export function useRangeSession(stepYears: number) {
-  const [snapshot, setSnapshot] = useState<RangeSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<RangeFrame | null>(null);
   const [controls, setControls] = useState<RangeControls>(DEFAULT_CONTROLS);
   const [busy, setBusy] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -23,13 +18,15 @@ export function useRangeSession(stepYears: number) {
     latest.current = { controls, stepYears };
   }, [controls, stepYears]);
 
-  const run = useCallback(async (work: () => Promise<RangeState | null>) => {
+  // Do `work` on the server, then show the range it holds.
+  const run = useCallback(async (work?: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
-      const state = await work();
-      if (state) setSnapshot({ state, frame: await fetchRangeFrame() });
-      return state;
+      await work?.();
+      const frame = await fetchRangeFrame();
+      if (frame) setSnapshot(frame);
+      return frame;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
       setPlaying(false);
@@ -41,7 +38,7 @@ export function useRangeSession(stepYears: number) {
 
   // Pick up the range the server already holds, e.g. after a reload.
   useEffect(() => {
-    void run(fetchRangeState).then((state) => state && setControls(state.controls));
+    void run().then((frame) => frame && setControls(frame.state.controls));
   }, [run]);
 
   const create = useCallback((resolutionM: number, seed: number) => {

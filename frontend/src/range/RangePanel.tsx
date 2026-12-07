@@ -1,7 +1,7 @@
 // The mountain-range view's controls and readouts.
 
 import { useState } from "react";
-import type { RangeControls } from "./rangeApi";
+import type { RangeControls } from "./rangeFrame";
 import type { RangeViewOptions } from "./rangeRenderer";
 import type { useRangeSession } from "./useRangeSession";
 

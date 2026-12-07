@@ -1464,8 +1464,8 @@ Owner-only. One range per process, in memory (see [mountain-range.md](mountain-r
 |---|---|---|
 | `POST /range/api/new` | `{"resolution_m": 500\|1000\|2000, "seed": 1, "controls": {...}}` | The state. Replaces any existing range. |
 | `GET /range/api/state` | | The state: statistics, `controls` and `suture_km`. `404` before `new`. |
-| `POST /range/api/step` | `{"steps": 1-20, "step_years": 1000-100000, "controls": {...}}` | The state after stepping. |
-| `GET /range/api/frame` | | Binary grids, laid out as in `range_api.encode_frame`. |
+| `POST /range/api/step` | `{"steps": 1-20, "step_years": 5000-50000, "controls": {...}}` | The state after stepping. |
+| `GET /range/api/frame` | | The state and binary grids from one snapshot, laid out as in `range_api.encode_frame`. `404` before `new`. |
 
 `controls` holds `convergence_mm_per_yr`, `wind_from_deg` (compass bearing),
 `rainfall_m_per_yr`, `temperature_offset_c` and `latitude_deg`.

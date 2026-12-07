@@ -6,6 +6,7 @@ resolution is seconds of CPU and the grid is hundreds of megabytes.
 
 from __future__ import annotations
 
+import json
 import struct
 import threading
 
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/range/api", tags=["mountain range"])
 _lock = threading.Lock()
 _range: range_model.MountainRange | None = None
 
-FRAME_MAGIC = b"MBR1"
+FRAME_MAGIC = b"MBR2"
 # Elevation is sent as unsigned quarter-metres above this.
 ELEVATION_OFFSET_M = -4000.0
 ELEVATION_STEP_M = 0.25
@@ -42,7 +43,7 @@ class NewRange(BaseModel):
 
 class Step(BaseModel):
     steps: int = Field(1, ge=1, le=20)
-    step_years: float = Field(20_000.0, ge=1000, le=100_000)
+    step_years: float = Field(20_000.0, ge=5000, le=50_000)
     controls: Controls | None = None
 
 
@@ -62,18 +63,24 @@ def _describe(model: range_model.MountainRange) -> dict:
 
 
 def encode_frame(model: range_model.MountainRange) -> bytes:
-    """Header `MBR1, n, coarse_n` (little-endian uint32), then row-major arrays, south row
-    first: uint16 elevation, uint16 ice (decimetres), uint16 precipitation (mm/yr, coarse
-    grid), uint8 log-discharge, uint8 flow direction, uint8 lake depth (m)."""
+    """Header `MBR2, n, coarse_n, state_bytes` (little-endian uint32), the state as JSON
+    (space-padded to a multiple of 4), then row-major arrays, south row first: uint16
+    elevation, uint16 ice (decimetres), uint16 precipitation (mm/yr, coarse grid), uint8
+    log-discharge, uint8 flow direction, uint8 lake depth (m).
+
+    The state travels with the grids so a page can't pair one range's terrain with another's."""
     def u16(values: np.ndarray) -> bytes:
         return np.clip(np.rint(values), 0, 65535).astype("<u2").tobytes()
 
     def u8(values: np.ndarray) -> bytes:
         return np.clip(np.rint(values), 0, 255).astype(np.uint8).tobytes()
 
+    state = json.dumps(_describe(model)).encode()
+    state += b" " * (-len(state) % 4)
     return b"".join((
         FRAME_MAGIC,
-        struct.pack("<II", model.n, model.precip.shape[0]),
+        struct.pack("<III", model.n, model.precip.shape[0], len(state)),
+        state,
         u16((model.z - ELEVATION_OFFSET_M) / ELEVATION_STEP_M),
         u16(model.ice * 10.0),
         u16(model.precip * 1000.0),

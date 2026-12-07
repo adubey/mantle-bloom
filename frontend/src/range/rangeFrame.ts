@@ -5,10 +5,34 @@ export const MAP_KM = 1000;
 const ELEVATION_OFFSET_M = -4000;
 const ELEVATION_STEP_M = 0.25;
 const DISCHARGE_CODES_PER_DECADE = 40;
-const HEADER_BYTES = 12;
+const HEADER_BYTES = 16;
 const OUTLET = 8;
 
+// The server's description of the range the grids were read from.
+export interface RangeState {
+  n: number;
+  dx_m: number;
+  years: number;
+  max_elevation_m: number;
+  mean_elevation_m: number;
+  ice_area_km2: number;
+  max_discharge_m3s: number;
+  wedge_width_km: number;
+  shortening_km: number;
+  controls: RangeControls;
+  suture_km: number[];
+}
+
+export interface RangeControls {
+  convergence_mm_per_yr: number;
+  wind_from_deg: number;
+  rainfall_m_per_yr: number;
+  temperature_offset_c: number;
+  latitude_deg: number;
+}
+
 export interface RangeFrame {
+  state: RangeState;
   n: number;
   coarseN: number;
   // Row-major, south row first.
@@ -22,16 +46,18 @@ export interface RangeFrame {
 export function decodeRangeFrame(buffer: ArrayBuffer): RangeFrame {
   const view = new DataView(buffer);
   const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
-  if (magic !== "MBR1") throw new Error("range frame: bad magic");
+  if (magic !== "MBR2") throw new Error("range frame: bad magic");
   const n = view.getUint32(4, true);
   const coarseN = view.getUint32(8, true);
+  const stateBytes = view.getUint32(12, true);
   const cells = n * n;
   const coarse = coarseN * coarseN;
-  const expected = HEADER_BYTES + cells * 7 + coarse * 2;
+  const expected = HEADER_BYTES + stateBytes + cells * 7 + coarse * 2;
   if (buffer.byteLength !== expected) {
     throw new Error(`range frame: ${buffer.byteLength} bytes, expected ${expected}`);
   }
-  let offset = HEADER_BYTES;
+  const state = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, HEADER_BYTES, stateBytes))) as RangeState;
+  let offset = HEADER_BYTES + stateBytes;
   const u16 = (count: number) => {
     const values = new Uint16Array(buffer, offset, count);
     offset += count * 2;
@@ -56,6 +82,7 @@ export function decodeRangeFrame(buffer: ArrayBuffer): RangeFrame {
     surface[4 * i + 2] = lake[i];
   }
   return {
+    state,
     n,
     coarseN,
     elevationM: Float32Array.from(elevation, (v) => v * ELEVATION_STEP_M + ELEVATION_OFFSET_M),

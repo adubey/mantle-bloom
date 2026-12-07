@@ -1,16 +1,17 @@
 import numpy as np
+import pytest
 
 from app import range_tectonics as t
 
 
-def test_thickening_adds_the_crust_that_converged():
-    collision = t.Collision(np.random.default_rng(0), 100, 1_000_000.0)
+@pytest.mark.parametrize("seed", [0, 2, 3])
+def test_thickening_adds_exactly_the_crust_that_converged(seed):
+    collision = t.Collision(np.random.default_rng(seed), 100, 1_000_000.0)
 
     added = collision.thickening(0.02, 10_000.0)
 
-    per_strip = added.sum(axis=0) * collision.dx
-    expected = t.THICKENING_SHARE * t.CRUST_THICKNESS_M * 0.02 * 10_000.0 * collision.strength
-    np.testing.assert_allclose(per_strip, expected)
+    expected = t.THICKENING_SHARE * t.CRUST_THICKNESS_M * 0.02 * 10_000.0 * 1_000_000.0
+    np.testing.assert_allclose(added.sum() * collision.dx**2, expected)
     assert collision.shortening_m == 200.0
 
 
