@@ -32,7 +32,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | [0020](0020-ux-telemetry-and-experiments.md) | Logging & Experimentation | Draft |
 | [0021](0021-plate-force-calibration.md) | Plates are driven by their slabs: correct and calibrate the plate forces and the rifting knobs together | Accepted, paused: requires revision (owner, 2026-11-22; see [#995](https://github.com/adubey/mantle-bloom/issues/995) and [#998](https://github.com/adubey/mantle-bloom/issues/998)) |
 | [0022](0022-annual-climate-wind-and-lfpm.md) | Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model | Accepted (revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks) |
-| [0023](0023-slabs-and-persistent-boundaries.md) | Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow | Draft |
+| [0023](0023-slabs-and-persistent-boundaries.md) | Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow | Accepted (2026-12-06; [#1172](https://github.com/adubey/mantle-bloom/issues/1172)) |
 
 
 RFCs 0001–0007 come from one investigation: a 19.2 Gyr run (seed 456862899) that lost
