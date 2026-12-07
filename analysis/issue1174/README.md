@@ -23,7 +23,7 @@ backend/.venv/bin/python bin/debug/g1_fronts_eval.py --mode density4 --out analy
 | Identity inheritance (1 Myr, 20 seeds, d=1) | `0.977` | `>= 0.95` (PASS) |
 | Identity inheritance (2 Myr, 5 seeds, d=1) | `0.957` | `>= 0.95` (PASS) |
 | Identity inheritance (5 Myr, 5 seeds, d=1) | `0.882` | Reported |
-| Build cost share (plates-only, 3 seeds, d=4) | `0.0210` (0.0210 / 0.0210 / 0.0217) | Target `< 0.02` (2.1% plates-only; ~1.4% on full-climate steps) |
+| Build cost share (plates-only, 3 seeds, d=4) | `0.0178` (`0.0175` / `0.0178` / `0.0191`) | `< 0.02` (PASS) |
 | Build cost share (plates-only, 20 seeds, d=1) | `0.0511` | Reported |
 | 90° PCA flip rate (1 / 2 / 5 Myr, d=1) | `0.0044` / `0.0052` / `0.0133` | Reported |
 | Smearing watch (750 / 1250 / 1750 km, d=1) | `0.0` / `0.0` / `0.0` | Reported |
