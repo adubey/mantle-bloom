@@ -1,0 +1,123 @@
+.range-app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  background: #0b0d12;
+  color: #e6e8ee;
+  font-size: 13px;
+  text-align: left;
+}
+
+.range-panel {
+  overflow-y: auto;
+  padding: 12px;
+  background: #151821;
+}
+
+.range-panel h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.range-panel a {
+  color: #8ab4f8;
+}
+
+.range-panel fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px;
+  border: 1px solid #2c3140;
+  border-radius: 6px;
+}
+
+.range-panel label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.range-panel input[type="number"] {
+  width: 90px;
+}
+
+.range-panel label.range-slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.range-slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.range-panel label.range-check {
+  justify-content: flex-start;
+}
+
+.range-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.range-stats > div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.range-stats dd {
+  margin: 0;
+}
+
+.range-app main {
+  position: relative;
+  min-width: 0;
+}
+
+.range-app canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.range-hint,
+.range-scale,
+.range-reading,
+.range-message {
+  position: absolute;
+  padding: 4px 8px;
+  background: rgb(11 13 18 / 75%);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.range-hint {
+  top: 8px;
+  left: 8px;
+}
+
+.range-reading {
+  bottom: 8px;
+  left: 8px;
+}
+
+.range-scale {
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 0;
+  border-bottom: 3px solid #e6e8ee;
+  border-radius: 0;
+  text-align: center;
+}
+
+.range-message {
+  top: 40px;
+  left: 8px;
+}
+
+.range-error {
+  color: #ff9b9b;
+}

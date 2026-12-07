@@ -1,0 +1,130 @@
+"""Routes for the mountain-range view (`/range`, range_model.py).
+
+One range per process, held in memory. The routes are owner-only (auth.py): a step at full
+resolution is seconds of CPU and the grid is hundreds of megabytes.
+"""
+
+from __future__ import annotations
+
+import json
+import struct
+import threading
+
+import numpy as np
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field
+
+from . import range_model
+
+router = APIRouter(prefix="/range/api", tags=["mountain range"])
+_lock = threading.Lock()
+_range: range_model.MountainRange | None = None
+
+FRAME_MAGIC = b"MBR2"
+# Elevation is sent as unsigned quarter-metres above this.
+ELEVATION_OFFSET_M = -4000.0
+ELEVATION_STEP_M = 0.25
+DISCHARGE_CODES_PER_DECADE = 40.0
+
+
+class Controls(BaseModel):
+    convergence_mm_per_yr: float = Field(20.0, ge=0, le=80)
+    wind_from_deg: float = Field(200.0, ge=0, le=360)
+    rainfall_m_per_yr: float = Field(1.0, ge=0.05, le=4)
+    temperature_offset_c: float = Field(0.0, ge=-15, le=10)
+    latitude_deg: float = Field(32.0, ge=0, le=70)
+
+
+class NewRange(BaseModel):
+    resolution_m: int = Field(500, description="Grid spacing: 500, 1000 or 2000 m.")
+    seed: int = Field(1, ge=0, le=2**31 - 1)
+    controls: Controls = Controls()
+
+
+class Step(BaseModel):
+    steps: int = Field(1, ge=1, le=20)
+    step_years: float = Field(20_000.0, ge=5000, le=50_000)
+    controls: Controls | None = None
+
+
+def _current() -> range_model.MountainRange:
+    if _range is None:
+        raise HTTPException(404, "no mountain range yet")
+    return _range
+
+
+def _describe(model: range_model.MountainRange) -> dict:
+    suture = model.collision.suture_y / 1000.0
+    return {
+        **model.stats(),
+        "controls": vars(model.controls),
+        "suture_km": [round(float(v), 2) for v in suture],
+    }
+
+
+def encode_frame(model: range_model.MountainRange) -> bytes:
+    """Header `MBR2, n, coarse_n, state_bytes` (little-endian uint32), the state as JSON
+    (space-padded to a multiple of 4), then row-major arrays, south row first: uint16
+    elevation, uint16 ice (decimetres), uint16 precipitation (mm/yr, coarse grid), uint8
+    log-discharge, uint8 flow direction, uint8 lake depth (m).
+
+    The state travels with the grids so a page can't pair one range's terrain with another's."""
+    def u16(values: np.ndarray) -> bytes:
+        return np.clip(np.rint(values), 0, 65535).astype("<u2").tobytes()
+
+    def u8(values: np.ndarray) -> bytes:
+        return np.clip(np.rint(values), 0, 255).astype(np.uint8).tobytes()
+
+    state = json.dumps(_describe(model)).encode()
+    state += b" " * (-len(state) % 4)
+    return b"".join((
+        FRAME_MAGIC,
+        struct.pack("<III", model.n, model.precip.shape[0], len(state)),
+        state,
+        u16((model.z - ELEVATION_OFFSET_M) / ELEVATION_STEP_M),
+        u16(model.ice * 10.0),
+        u16(model.precip * 1000.0),
+        u8(np.log10(1.0 + model.discharge) * DISCHARGE_CODES_PER_DECADE),
+        model.flow_dir.tobytes(),
+        u8(model.lake),
+    ))
+
+
+@router.post("/new")
+def new_range(request: NewRange) -> dict:
+    global _range
+    if request.resolution_m not in (500, 1000, 2000):
+        raise HTTPException(422, "resolution_m must be 500, 1000 or 2000")
+    if not range_model.available():
+        raise HTTPException(503, "the Rust extension is not built (run ./bin/setup.sh)")
+    with _lock:
+        _range = None  # release the old grid before allocating the new one
+        _range = range_model.MountainRange(
+            n=int(range_model.SIZE_M // request.resolution_m),
+            seed=request.seed,
+            controls=range_model.RangeControls(**request.controls.model_dump()),
+        )
+        return _describe(_range)
+
+
+@router.get("/state")
+def state() -> dict:
+    with _lock:
+        return _describe(_current())
+
+
+@router.post("/step")
+def step(request: Step) -> dict:
+    with _lock:
+        model = _current()
+        if request.controls is not None:
+            model.set_controls(**request.controls.model_dump())
+        for _ in range(request.steps):
+            model.step(request.step_years)
+        return _describe(model)
+
+
+@router.get("/frame")
+def frame() -> Response:
+    with _lock:
+        return Response(encode_frame(_current()), media_type="application/octet-stream")

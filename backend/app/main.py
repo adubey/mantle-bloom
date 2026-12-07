@@ -48,6 +48,7 @@ from . import (
     plates,
     projections,
     public_view,
+    range_api,
     render_image,
     replay_log,
     rift_damage,
@@ -137,6 +138,7 @@ _frontend_origins = frozenset({f"http://localhost:{_frontend_port}", "http://loc
 app.add_middleware(auth.AuthMiddleware, extra_origins=_frontend_origins)
 app.include_router(auth.router)
 app.include_router(billing.router)
+app.include_router(range_api.router)
 
 
 @app.get("/demo/", include_in_schema=False)
