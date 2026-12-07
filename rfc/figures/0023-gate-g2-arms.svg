@@ -1,87 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 760" role="img" aria-labelledby="title desc">
-  <title id="title">The G2 experiment: six arms, each adding one piece</title>
-  <desc id="desc">A ladder of six experiment arms, A0 to A4 with an extra arm A1p. Each row names the arm, says what it adds to the arm above, and says what the comparison with the arm above shows. The gate compares the last arm, A4, with the control A0.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 850" role="img" aria-labelledby="title desc">
+  <title id="title">The G2 experiment: seven arms, each adding one piece</title>
+  <desc id="desc">A ladder of seven experiment arms, A0, A1p, A1m, A1, A2, A3 and A4. Each row names the arm, says what it adds to the arm above, and says what the comparison with the arm above shows. The gate compares the last arm, A4, with the control A0.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 Z" fill="#4c6878"/>
     </marker>
   </defs>
-  <rect width="1080" height="760" fill="#fff"/>
-  <text x="38" y="40" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#17212b">The G2 experiment: six arms, each adding one piece</text>
-  <text x="38" y="66" font-family="Arial, sans-serif" font-size="16" fill="#4a555c">The same 10 worlds are run six ways. Comparing neighbours shows which piece made the difference.</text>
-
-  <!-- column heads -->
+  <rect width="1080" height="850" fill="#fff"/>
+  <text x="38" y="40" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#17212b">The G2 experiment: seven arms, each adding one piece</text>
+  <text x="38" y="66" font-family="Arial, sans-serif" font-size="16" fill="#4a555c">The same 10 worlds are run seven ways. Comparing neighbours shows which piece made the difference.</text>
   <g font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#4a555c">
     <text x="120" y="104">Arm</text>
     <text x="340" y="104">What it adds</text>
     <text x="710" y="104">What comparing with the arm above shows</text>
   </g>
   <line x1="40" y1="114" x2="1040" y2="114" stroke="#c9d3d9"/>
-
   <g font-family="Arial, sans-serif">
-    <!-- A0 -->
     <rect x="40" y="124" width="170" height="76" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
     <text x="56" y="150" font-size="18" font-weight="700" fill="#17212b">A0</text>
     <text x="56" y="172" font-size="14" fill="#344b57">Control</text>
-    <text x="230" y="156" font-size="14" fill="#344b57">Today's code. Nothing changed.</text>
-    <text x="710" y="156" font-size="14" fill="#344b57">The baseline for every other arm.</text>
-
-    <!-- A1p -->
+    <text x="230" y="160" font-size="14" fill="#344b57">Today's code. Nothing changed.</text>
+    <text x="710" y="160" font-size="14" fill="#344b57">The baseline for every other arm.</text>
     <rect x="40" y="216" width="170" height="76" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
     <text x="56" y="242" font-size="18" font-weight="700" fill="#17212b">A1p</text>
     <text x="56" y="264" font-size="14" fill="#344b57">One side, no memory</text>
-    <text x="230" y="238" font-size="14" fill="#344b57">Today's gate, but only one side of a contact pulls:</text>
-    <text x="230" y="256" font-size="14" fill="#344b57">the one with the older floor. No fronts, no memory.</text>
-    <text x="710" y="238" font-size="14" fill="#344b57">How much of the gain is just ending the</text>
-    <text x="710" y="256" font-size="14" fill="#344b57">two-sided pull, with no memory at all?</text>
-
-    <!-- A1 -->
+    <text x="230" y="246" font-size="14" fill="#344b57">Today's gate (positive closing speed), but only</text>
+    <text x="230" y="264" font-size="14" fill="#344b57">one side pulls: the one with the older floor.</text>
+    <text x="710" y="246" font-size="14" fill="#344b57">How much of the gain is just ending the</text>
+    <text x="710" y="264" font-size="14" fill="#344b57">two-sided pull, with no memory at all?</text>
     <rect x="40" y="308" width="170" height="76" rx="8" fill="#f6ede1" stroke="#a5742f" stroke-width="2"/>
-    <text x="56" y="334" font-size="18" font-weight="700" fill="#17212b">A1</text>
+    <text x="56" y="334" font-size="18" font-weight="700" fill="#17212b">A1m</text>
     <text x="56" y="356" font-size="14" fill="#344b57">Fronts and memory</text>
-    <text x="230" y="330" font-size="14" fill="#344b57">Persistent fronts. A side pulls only where its</text>
-    <text x="230" y="348" font-size="14" fill="#344b57">trench has consumed ocean floor, at full length.</text>
-    <text x="710" y="330" font-size="14" font-weight="700" fill="#17212b">A1 against A1p: does remembering a</text>
-    <text x="710" y="348" font-size="14" font-weight="700" fill="#17212b">trench add anything beyond one side?</text>
-
-    <!-- A2 -->
+    <text x="230" y="338" font-size="14" fill="#344b57">A1p's side choice and closing gate, plus fronts.</text>
+    <text x="230" y="356" font-size="14" fill="#344b57">A side pulls only where it has consumed plate.</text>
+    <text x="710" y="338" font-size="14" font-weight="700" fill="#17212b">A1m against A1p: does remembering a trench</text>
+    <text x="710" y="356" font-size="14" font-weight="700" fill="#17212b">add anything? (the matched test of memory)</text>
     <rect x="40" y="400" width="170" height="76" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
-    <text x="56" y="426" font-size="18" font-weight="700" fill="#17212b">A2</text>
-    <text x="56" y="448" font-size="14" fill="#344b57">A1 plus a ramp</text>
-    <text x="230" y="422" font-size="14" fill="#344b57">Pull grows over the first 250 km of ocean floor</text>
-    <text x="230" y="440" font-size="14" fill="#344b57">consumed, instead of switching on at full strength.</text>
-    <text x="710" y="422" font-size="14" fill="#344b57">Does a gradual start help new trenches,</text>
-    <text x="710" y="440" font-size="14" fill="#344b57">or only slow them?</text>
-
-    <!-- A3 -->
+    <text x="56" y="426" font-size="18" font-weight="700" fill="#17212b">A1</text>
+    <text x="56" y="448" font-size="14" fill="#344b57">Attachment package</text>
+    <text x="230" y="430" font-size="14" fill="#344b57">Side chosen by first consumption, no speed gate,</text>
+    <text x="230" y="448" font-size="14" fill="#344b57">and the attached-side couplings (jam, terranes).</text>
+    <text x="710" y="430" font-size="14" fill="#344b57">Does the full attachment rule change</text>
+    <text x="710" y="448" font-size="14" fill="#344b57">anything beyond memory itself?</text>
     <rect x="40" y="492" width="170" height="76" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
-    <text x="56" y="518" font-size="18" font-weight="700" fill="#17212b">A3</text>
-    <text x="56" y="540" font-size="14" fill="#344b57">A2 plus starting slabs</text>
-    <text x="230" y="514" font-size="14" fill="#344b57">The world begins with slabs under some of its</text>
-    <text x="230" y="532" font-size="14" fill="#344b57">trenches, assigned at random.</text>
-    <text x="710" y="514" font-size="14" fill="#344b57">Do starting slabs keep the first trenches</text>
-    <text x="710" y="532" font-size="14" fill="#344b57">alive long enough to matter?</text>
-
-    <!-- A4 -->
-    <rect x="40" y="584" width="170" height="76" rx="8" fill="#f6ede1" stroke="#a5742f" stroke-width="2"/>
-    <text x="56" y="610" font-size="18" font-weight="700" fill="#17212b">A4</text>
-    <text x="56" y="632" font-size="14" fill="#344b57">A3 plus warm-up</text>
-    <text x="230" y="606" font-size="14" fill="#344b57">A temporary extra downwelling near each starting</text>
-    <text x="230" y="624" font-size="14" fill="#344b57">trench, fading over about 50 Myr.</text>
-    <text x="710" y="606" font-size="14" fill="#344b57">Is a warm-up needed for the slabs to hold,</text>
-    <text x="710" y="624" font-size="14" fill="#344b57">or do they hold without it?</text>
+    <text x="56" y="518" font-size="18" font-weight="700" fill="#17212b">A2</text>
+    <text x="56" y="540" font-size="14" fill="#344b57">A1 plus a ramp</text>
+    <text x="230" y="522" font-size="14" fill="#344b57">Pull grows over the first 250 km of ocean floor</text>
+    <text x="230" y="540" font-size="14" fill="#344b57">consumed, instead of full strength at once.</text>
+    <text x="710" y="522" font-size="14" fill="#344b57">Does a gradual start help new trenches,</text>
+    <text x="710" y="540" font-size="14" fill="#344b57">or only slow them?</text>
+    <rect x="40" y="584" width="170" height="76" rx="8" fill="#e5edf1" stroke="#4c6878" stroke-width="2"/>
+    <text x="56" y="610" font-size="18" font-weight="700" fill="#17212b">A3</text>
+    <text x="56" y="632" font-size="14" fill="#344b57">A2 plus starting slabs</text>
+    <text x="230" y="614" font-size="14" fill="#344b57">The world begins with slabs under some of its</text>
+    <text x="230" y="632" font-size="14" fill="#344b57">trenches, assigned at random.</text>
+    <text x="710" y="614" font-size="14" fill="#344b57">Do starting slabs keep the first trenches</text>
+    <text x="710" y="632" font-size="14" fill="#344b57">alive long enough to matter?</text>
+    <rect x="40" y="676" width="170" height="76" rx="8" fill="#f6ede1" stroke="#a5742f" stroke-width="2"/>
+    <text x="56" y="702" font-size="18" font-weight="700" fill="#17212b">A4</text>
+    <text x="56" y="724" font-size="14" fill="#344b57">A3 plus warm-up</text>
+    <text x="230" y="706" font-size="14" fill="#344b57">A temporary extra downwelling near each starting</text>
+    <text x="230" y="724" font-size="14" fill="#344b57">trench, fading over about 50 Myr.</text>
+    <text x="710" y="706" font-size="14" fill="#344b57">Is a warm-up needed for the slabs to hold,</text>
+    <text x="710" y="724" font-size="14" fill="#344b57">or do they hold without it?</text>
   </g>
-
-  <!-- ladder arrows -->
   <g stroke="#4c6878" stroke-width="2.5" marker-end="url(#arrow)">
     <line x1="125" y1="201" x2="125" y2="214"/>
     <line x1="125" y1="293" x2="125" y2="306"/>
     <line x1="125" y1="385" x2="125" y2="398"/>
     <line x1="125" y1="477" x2="125" y2="490"/>
     <line x1="125" y1="569" x2="125" y2="582"/>
+    <line x1="125" y1="661" x2="125" y2="674"/>
   </g>
-
-  <rect x="40" y="680" width="1000" height="64" rx="8" fill="#f6f8f9" stroke="#c9d3d9"/>
-  <text x="58" y="705" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#283d48">The gate itself</text>
-  <text x="58" y="725" font-family="Arial, sans-serif" font-size="14" fill="#344b57">The pass or fail test compares A4 with A0 on 20 worlds. The ladder above, on 10 of them, only explains where a gain came from.</text>
+  <rect x="40" y="776" width="1000" height="64" rx="8" fill="#f6f8f9" stroke="#c9d3d9"/>
+  <text x="58" y="801" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#283d48">The gate itself</text>
+  <text x="58" y="821" font-family="Arial, sans-serif" font-size="14" fill="#344b57">The pass or fail test compares A4 with A0 on 20 worlds. The ladder above, on 10 of them, only explains where a gain came from.</text>
 </svg>

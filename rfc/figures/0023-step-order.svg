@@ -80,7 +80,7 @@
   <rect x="40" y="360" width="1000" height="130" rx="8" fill="#f6f8f9" stroke="#c9d3d9"/>
   <text x="58" y="388" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#283d48">Why the order matters</text>
   <text x="58" y="412" font-family="Arial, sans-serif" font-size="14" fill="#344b57">Pull in a step uses the slab as it was at the end of the step before. This one-step lag is accepted, and a unit test pins it.</text>
-  <text x="58" y="434" font-family="Arial, sans-serif" font-size="14" fill="#344b57">A threshold crossed in step 4 (a slab detaching, a trench dying, a change of attached side) acts from the next motion solve,</text>
-  <text x="58" y="452" font-family="Arial, sans-serif" font-size="14" fill="#344b57">never partway through a step. Longer steps therefore change when thresholds act, not how the forces in a step are computed.</text>
-  <text x="58" y="474" font-family="Arial, sans-serif" font-size="12.5" fill="#6a7a86">Phase 1 only. The RFC adds the Phase 2 and Phase 3 steps (dip, flow) when it specifies where they run.</text>
+  <text x="58" y="434" font-family="Arial, sans-serif" font-size="14" fill="#344b57">A threshold crossed in step 4 (a slab detaching, a trench dying) acts from the next motion solve, never partway through a step.</text>
+  <text x="58" y="452" font-family="Arial, sans-serif" font-size="14" fill="#344b57">Longer steps therefore change when thresholds act, not how the forces in a step are computed.</text>
+  <text x="58" y="474" font-family="Arial, sans-serif" font-size="12.5" fill="#6a7a86">Phase 1 shown. Phase 2 adds dip at commit, and Phase 3 adds the flow snapshot before step 1 and sinking at commit.</text>
 </svg>
