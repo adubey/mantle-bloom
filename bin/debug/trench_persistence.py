@@ -256,6 +256,36 @@ def site_ages(myr: np.ndarray, xyz: np.ndarray, bin_rad: float, step_myr: float,
     return ages
 
 
+def two_sided_pull_share(plate: np.ndarray, neighbour: np.ndarray, xyz: np.ndarray, bin_rad: float) -> float:
+    """Share of one step's pulling bins whose neighbour also pulls toward this plate within `NEAR_BINS` bins: the
+    contacts where both sides pull (ocean meeting ocean under the gate test), which PB2002 counts once."""
+    from scipy.spatial import cKDTree
+
+    if not len(xyz):
+        return float("nan")
+    tree = cKDTree(xyz)
+    both = np.zeros(len(xyz), dtype=bool)
+    for i, near in enumerate(tree.query_ball_point(xyz, NEAR_BINS * bin_rad)):
+        both[i] = any(plate[j] == neighbour[i] and neighbour[j] == plate[i] for j in near)
+    return float(both.mean())
+
+
+def earth_convention_pulling(pulling_m: float, band_m: float, plate: np.ndarray, neighbour: np.ndarray, xyz: np.ndarray,
+                             bin_rad: float) -> dict:
+    """The pulling share on PB2002's convention (#1171 review): each interface counted once. `band_m` sums both sides
+    of every interface, so half of it is the interface length. The upper bound counts a contact where both sides pull
+    twice; the lower bound removes the second side, estimated from the share of pulling bins that face a pulling bin."""
+    if band_m <= 0:
+        return {}
+    both = two_sided_pull_share(plate, neighbour, xyz, bin_rad)
+    upper = pulling_m / (0.5 * band_m)
+    return {
+        "two_sided_pull_bin_share": both,
+        "pulling_share_once_upper": float(upper),
+        "pulling_share_once_lower": float(upper * (1.0 - 0.5 * both)) if np.isfinite(both) else float("nan"),
+    }
+
+
 def _weighted_median(values: np.ndarray, weights: np.ndarray) -> float:
     if not len(values):
         return float("nan")
@@ -303,6 +333,7 @@ def analyze_run(path: Path) -> dict:
             area = lengths[:, 2]
             row["subducting_share_of_boundary"] = float(mask.sum() / band.sum()) if band.sum() else float("nan")
             row["pulling_share_of_boundary"] = float(pulling.sum() / band.sum()) if band.sum() else float("nan")
+            row.update(earth_convention_pulling(pulling.sum(), band.sum(), d["plate"][pull], d["neighbour"][pull], xyz[pull], bin_rad))
             per_plate = np.divide(pulling, band, out=np.zeros_like(band), where=band > 0)
             row["area_share_plates_pulled_under_10pct"] = float(area[per_plate < 0.10].sum() / area.sum())
             row["plates"] = int(len(lengths))

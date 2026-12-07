@@ -48,12 +48,29 @@ Median over 5 seeds of the per-site age:
 - **Thresholds, at 150 and 200 Myr:** baseline medians (21, 15) fall in the "mixed" band (10–30), so the preregistered
   H1/H2 call is mixed for the baseline. flow4 (29, 37) is at the 30 Myr line, mixed to H2-leaning.
 - **S1, pulling share of boundary:** baseline 0.025–0.042; flow4 0.22–0.27 (Earth 0.197; predicted 0.30–0.45).
+  **Corrected 2026-12-06 (#1171 review): these are not on Earth's convention.** The model's denominator sums each
+  plate's own boundary band, so every interface is counted twice, once from each side; PB2002 counts each interface
+  once (`bin/debug/earth_boundary_shares.py`). Rescored (`pulling_share_once_*` in the JSON), medians over seeds at
+  50–200 Myr:
+
+  | Setting | Two-sided sum (as first reported) | Counted once, lower bound | Counted once, upper bound | Pulling bins facing a pulling bin |
+  |---|---|---|---|---|
+  | rifting-baseline | 0.025–0.042 | 0.029–0.056 | 0.049–0.085 | 0.76–0.84 |
+  | flow4-brake0.5 | 0.22–0.27 | 0.26–0.31 | 0.45–0.53 | 0.81–0.83 |
+
+  The interface length is half the two-sided band sum. The upper bound counts a contact where both sides pull twice;
+  the lower bound removes the second side, using the share of one step's pulling bins that face a pulling bin of the
+  neighbour within 1.5 bins (an estimate from bin counts, not lengths). **About four in five pulling bins face a pulling
+  bin**: under the default `gate` test both plates pull at most ocean–ocean contacts, where on Earth one side goes down.
+  On Earth's convention, flow4 pulls on at least 0.26–0.31 of boundary, above Earth's 0.197 (inside the prediction);
+  the baseline still barely pulls.
 - **S2, area share of plates with < 10% of perimeter pulled:** baseline 0.88–0.94; flow4 0.21–0.27 (Earth 0.63;
   predicted < 0.3, which flow4 meets and the baseline does not).
 - **S3, pull with a slab:** 0.65–0.84 in both settings (predicted < 0.5, so the prediction failed; not above 0.9).
 - **Reading.** Neither setting looks like Earth. The baseline barely pulls (2.5–4% of boundary) and its trenches are
-  mixed in age. flow4 pulls on a near-Earth share of boundary, but on almost every plate, with trenches that mostly last.
-  Persistence alone does not explain #995: flow4 trenches last and every plate still pulls, which is the H2 pattern.
+  mixed in age. flow4 pulls on more boundary than Earth (once the convention is matched), on almost every plate, and
+  mostly from both sides of ocean–ocean contacts, with trenches that mostly last. Persistence alone does not explain
+  #995: flow4 trenches last and every plate still pulls, which is the H2 pattern.
 
 ## 3. P2: contact-front construction prototype (#1134 stage 1)
 
@@ -136,7 +153,11 @@ roughly 10–20 Myr. In the model it is at full strength from the first step.
   - slab dip correlates with the overriding plate's absolute motion, more strongly where the slab reaches or crosses
     the 670 km discontinuity; mean slab dip is 58 ± 14°, steeper under oceanic overriding plates;
   - back-arc spreading occurs where deep dip exceeds 50°;
-  - back-arc shortening occurs only where deep dip is under 30°.
+  - back-arc shortening occurs only where deep dip is under 30°;
+  - slabs dip about 20° more steeply under oceanic overriding plates than under continental ones, and about 10° more
+    near slab edges;
+  - dip does **not** correlate with slab pull, the age of the subducting plate at the trench, its thermal regime, the
+    convergence rate or the polarity. Their 159 transects exclude ridge, plateau and seamount subduction.
 - Arc volcanoes sit where the slab top is 65–130 km deep, clustering at 100–130 km (England et al. 2004; Syracuse &
   Abers 2006: 839 volcanic centres along 33,000 km of arc). The depth is near-constant within an arc segment and differs by
   tens of km between segments. Its correlation with dip is weak (r = 0.54 over 45 segments), and some arcs move without any change in slab
@@ -148,10 +169,9 @@ roughly 10–20 Myr. In the model it is at full strength from the first step.
   thesis and is not in the paper. Independent verification is hard because the plateau no longer exists at the surface.
 
 **For the model.** A slab's dip can be read from state the model already has, which makes these behaviours endogenous:
-- the buoyancy of what entered the trench (age-dependent `force_column_hm`; plateau and continental crust via the
-  existing `jam_factor` and `column_buoyancy_pa`);
-- the overriding plate's absolute motion toward or away from the trench;
-- the slab's own depth.
+- the overriding plate's absolute motion toward or away from the trench, and whether it is oceanic or continental;
+- buoyant plateau crust entering the trench, for flat slabs only (Liu et al.; Lallemand et al. excluded these cases).
+  Ordinary floor age should not set dip, since Lallemand et al. find no correlation with it.
 
 Dip then sets where the arc is (replacing today's fixed `reach_rad` arc band), whether the back arc spreads or shortens,
 and, at low dip, a flat segment under the overriding plate. That flat segment is the Rocky-Mountains case: shortening
@@ -200,6 +220,14 @@ range; Syracuse & Abers 2006 compilation and its dip correlation; Lallemand et a
 the thesis extent. Not rechecked: Conrad & Lithgow-Bertelloni 2002 totals, Hager & O'Connell, Ricard et al. 1993,
 Lithgow-Bertelloni & Richards 1998, England et al. 2004, Duretz et al. 2011, and Lallemand's back-arc spreading threshold of
 50° (only the shortening threshold of 30° was re-read). Cortial et al. is cited for its approach, not its physics.
+
+Rechecked 2026-12-06 against the abstracts (OpenAlex), after #1171's reviews: Conrad & Lithgow-Bertelloni 2002's
+"about half of the total driving force"; Lithgow-Bertelloni & Richards 1998's ">90%" from subducted slabs (most from
+lower-mantle slabs under whole-mantle convection); Lallemand et al.'s 50° and 30° thresholds (both for deep dips, below
+125 km), their 20° oceanic/continental difference and their null correlation with plate age and convergence rate;
+Gurnis et al. 2004's 2–3 × 10¹² N/m peak resisting force, 100–150 km of underthrusting, the dominance of cumulative
+convergence and the Cenozoic share. Still not rechecked: Conrad & Lithgow-Bertelloni's force totals, and Lallemand et
+al.'s mean shallow dip (above 125 km; a reviewer reads it as about 32°), which are not in the abstracts.
 
 ### Prior art in procedural planets
 

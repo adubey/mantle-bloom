@@ -28,6 +28,9 @@
      "pull_bins_with_slab_share": 0.6523750771128933,
      "subducting_share_of_boundary": 0.4124341087557019,
      "pulling_share_of_boundary": 0.2245070349081543,
+     "two_sided_pull_bin_share": 0.8287560581583199,
+     "pulling_share_once_upper": 0.4490140698163086,
+     "pulling_share_once_lower": 0.267115899707639,
      "area_share_plates_pulled_under_10pct": 0.21790334161063712
     },
     "100": {
@@ -42,6 +45,9 @@
      "pull_bins_with_slab_share": 0.7204595185995624,
      "subducting_share_of_boundary": 0.3567283751352158,
      "pulling_share_of_boundary": 0.22913488651562455,
+     "two_sided_pull_bin_share": 0.8246518824136153,
+     "pulling_share_once_upper": 0.4582697730312491,
+     "pulling_share_once_lower": 0.26369023744437226,
      "area_share_plates_pulled_under_10pct": 0.21092126815900178
     },
     "150": {
@@ -56,6 +62,9 @@
      "pull_bins_with_slab_share": 0.7329392799570124,
      "subducting_share_of_boundary": 0.35060865280232867,
      "pulling_share_of_boundary": 0.26675918503981744,
+     "two_sided_pull_bin_share": 0.8226759806555616,
+     "pulling_share_once_upper": 0.5335183700796349,
+     "pulling_share_once_lower": 0.30873591850131354,
      "area_share_plates_pulled_under_10pct": 0.26598995387477214
     },
     "200": {
@@ -70,6 +79,9 @@
      "pull_bins_with_slab_share": 0.7653528872593951,
      "subducting_share_of_boundary": 0.36104297017261894,
      "pulling_share_of_boundary": 0.23855218605804776,
+     "two_sided_pull_bin_share": 0.811778992106861,
+     "pulling_share_once_upper": 0.4771043721160955,
+     "pulling_share_once_lower": 0.28831982417730073,
      "area_share_plates_pulled_under_10pct": 0.20784605350359248
     }
    }
@@ -95,6 +107,9 @@
      "pull_bins_with_slab_share": 0.711484593837535,
      "subducting_share_of_boundary": 0.03706936223983615,
      "pulling_share_of_boundary": 0.033227881335620844,
+     "two_sided_pull_bin_share": 0.7619047619047619,
+     "pulling_share_once_upper": 0.06645576267124169,
+     "pulling_share_once_lower": 0.03990603395699562,
      "area_share_plates_pulled_under_10pct": 0.9210606155576049
     },
     "100": {
@@ -109,6 +124,9 @@
      "pull_bins_with_slab_share": 0.8422949105709272,
      "subducting_share_of_boundary": 0.04421042047884695,
      "pulling_share_of_boundary": 0.04241062616962514,
+     "two_sided_pull_bin_share": 0.8407022255891097,
+     "pulling_share_once_upper": 0.08482125233925028,
+     "pulling_share_once_lower": 0.05645365384457797,
      "area_share_plates_pulled_under_10pct": 0.9063904233525476
     },
     "150": {
@@ -123,6 +141,9 @@
      "pull_bins_with_slab_share": 0.8023383951311631,
      "subducting_share_of_boundary": 0.04328847520368422,
      "pulling_share_of_boundary": 0.0397458275163582,
+     "two_sided_pull_bin_share": 0.8291161483043402,
+     "pulling_share_once_upper": 0.0794916550327164,
+     "pulling_share_once_lower": 0.049282258140890954,
      "area_share_plates_pulled_under_10pct": 0.8761197368142521
     },
     "200": {
@@ -137,6 +158,9 @@
      "pull_bins_with_slab_share": 0.8338368580060423,
      "subducting_share_of_boundary": 0.024730092056824728,
      "pulling_share_of_boundary": 0.024730092056824728,
+     "two_sided_pull_bin_share": 0.8323262839879154,
+     "pulling_share_once_upper": 0.049460184113649455,
+     "pulling_share_once_lower": 0.028926713739194983,
      "area_share_plates_pulled_under_10pct": 0.9413276900947168
     }
    }
@@ -161,6 +185,9 @@
      "pull_bins_with_slab_share": 0.6523750771128933,
      "subducting_share_of_boundary": 0.4541150468786662,
      "pulling_share_of_boundary": 0.2498560417837949,
+     "two_sided_pull_bin_share": 0.8454657618753856,
+     "pulling_share_once_upper": 0.4997120835675898,
+     "pulling_share_once_lower": 0.28846735484168545,
      "area_share_plates_pulled_under_10pct": 0.21790334161063712,
      "plates": 34
     },
@@ -176,6 +203,9 @@
      "pull_bins_with_slab_share": 0.7754615842763549,
      "subducting_share_of_boundary": 0.3952034531500522,
      "pulling_share_of_boundary": 0.2883360418964134,
+     "two_sided_pull_bin_share": 0.8070279928528886,
+     "pulling_share_once_upper": 0.5766720837928268,
+     "pulling_share_once_lower": 0.3439768266340179,
      "area_share_plates_pulled_under_10pct": 0.21092126815900178,
      "plates": 53
     },
@@ -191,6 +221,9 @@
      "pull_bins_with_slab_share": 0.7008326155612977,
      "subducting_share_of_boundary": 0.42774247384112796,
      "pulling_share_of_boundary": 0.295878084071127,
+     "two_sided_pull_bin_share": 0.7955785242606948,
+     "pulling_share_once_upper": 0.591756168142254,
+     "pulling_share_once_lower": 0.356361918655865,
      "area_share_plates_pulled_under_10pct": 0.26598995387477214,
      "plates": 57
     },
@@ -206,6 +239,9 @@
      "pull_bins_with_slab_share": 0.6638944651562948,
      "subducting_share_of_boundary": 0.36104297017261894,
      "pulling_share_of_boundary": 0.23405573851080047,
+     "two_sided_pull_bin_share": 0.7978204760539145,
+     "pulling_share_once_upper": 0.46811147702160094,
+     "pulling_share_once_lower": 0.2813770162997636,
      "area_share_plates_pulled_under_10pct": 0.2954622806716123,
      "plates": 71
     }
@@ -236,6 +272,9 @@
      "pull_bins_with_slab_share": 0.7064382752510336,
      "subducting_share_of_boundary": 0.43109287771052474,
      "pulling_share_of_boundary": 0.2607730832304393,
+     "two_sided_pull_bin_share": 0.8340224453632605,
+     "pulling_share_once_upper": 0.5215461664608786,
+     "pulling_share_once_lower": 0.3040555619001105,
      "area_share_plates_pulled_under_10pct": 0.11733265317947138,
      "plates": 14
     },
@@ -251,6 +290,9 @@
      "pull_bins_with_slab_share": 0.6807632800412584,
      "subducting_share_of_boundary": 0.3796829201484542,
      "pulling_share_of_boundary": 0.22928051024583115,
+     "two_sided_pull_bin_share": 0.8246518824136153,
+     "pulling_share_once_upper": 0.4585610204916623,
+     "pulling_share_once_lower": 0.26948441611668345,
      "area_share_plates_pulled_under_10pct": 0.13624378616677543,
      "plates": 24
     },
@@ -266,6 +308,9 @@
      "pull_bins_with_slab_share": 0.7588652482269503,
      "subducting_share_of_boundary": 0.35060865280232867,
      "pulling_share_of_boundary": 0.26675918503981744,
+     "two_sided_pull_bin_share": 0.8426418439716312,
+     "pulling_share_once_upper": 0.5335183700796349,
+     "pulling_share_once_lower": 0.30873591850131354,
      "area_share_plates_pulled_under_10pct": 0.11772590206791947,
      "plates": 35
     },
@@ -281,6 +326,9 @@
      "pull_bins_with_slab_share": 0.7958174904942966,
      "subducting_share_of_boundary": 0.3766776318077457,
      "pulling_share_of_boundary": 0.30102414883292666,
+     "two_sided_pull_bin_share": 0.8296577946768061,
+     "pulling_share_once_upper": 0.6020482976658533,
+     "pulling_share_once_lower": 0.3523012662006647,
      "area_share_plates_pulled_under_10pct": 0.0892760623300991,
      "plates": 48
     }
@@ -311,6 +359,9 @@
      "pull_bins_with_slab_share": 0.535271943995692,
      "subducting_share_of_boundary": 0.4124341087557019,
      "pulling_share_of_boundary": 0.2178535174502917,
+     "two_sided_pull_bin_share": 0.8287560581583199,
+     "pulling_share_once_upper": 0.4357070349005834,
+     "pulling_share_once_lower": 0.2551596125225549,
      "area_share_plates_pulled_under_10pct": 0.20460189275274518,
      "plates": 21
     },
@@ -326,6 +377,9 @@
      "pull_bins_with_slab_share": 0.7083854818523154,
      "subducting_share_of_boundary": 0.33018988724477116,
      "pulling_share_of_boundary": 0.21444835422421524,
+     "two_sided_pull_bin_share": 0.7903629536921152,
+     "pulling_share_once_upper": 0.4288967084484305,
+     "pulling_share_once_lower": 0.25940467378936677,
      "area_share_plates_pulled_under_10pct": 0.3025187618670835,
      "plates": 23
     },
@@ -341,6 +395,9 @@
      "pull_bins_with_slab_share": 0.7329392799570124,
      "subducting_share_of_boundary": 0.3850025620254415,
      "pulling_share_of_boundary": 0.29395526090559576,
+     "two_sided_pull_bin_share": 0.8226759806555616,
+     "pulling_share_once_upper": 0.5879105218111915,
+     "pulling_share_once_lower": 0.3460805892768191,
      "area_share_plates_pulled_under_10pct": 0.0708267493304447,
      "plates": 28
     },
@@ -356,6 +413,9 @@
      "pull_bins_with_slab_share": 0.7653528872593951,
      "subducting_share_of_boundary": 0.3999101725163148,
      "pulling_share_of_boundary": 0.32108849773719317,
+     "two_sided_pull_bin_share": 0.8175985334555453,
+     "pulling_share_once_upper": 0.6421769954743863,
+     "pulling_share_once_lower": 0.379655510615013,
      "area_share_plates_pulled_under_10pct": 0.02090616439653492,
      "plates": 36
     }
@@ -386,6 +446,9 @@
      "pull_bins_with_slab_share": 0.6379398266190719,
      "subducting_share_of_boundary": 0.3359956411567315,
      "pulling_share_of_boundary": 0.1859530221036914,
+     "two_sided_pull_bin_share": 0.7246302906680265,
+     "pulling_share_once_upper": 0.3719060442073828,
+     "pulling_share_once_lower": 0.237158851749787,
      "area_share_plates_pulled_under_10pct": 0.3035263264185966,
      "plates": 25
     },
@@ -401,6 +464,9 @@
      "pull_bins_with_slab_share": 0.7271095152603232,
      "subducting_share_of_boundary": 0.3567283751352158,
      "pulling_share_of_boundary": 0.22913488651562455,
+     "two_sided_pull_bin_share": 0.8491921005385996,
+     "pulling_share_once_upper": 0.4582697730312491,
+     "pulling_share_once_lower": 0.26369023744437226,
      "area_share_plates_pulled_under_10pct": 0.08837378353447374,
      "plates": 32
     },
@@ -416,6 +482,9 @@
      "pull_bins_with_slab_share": 0.7098976109215017,
      "subducting_share_of_boundary": 0.2566506027365042,
      "pulling_share_of_boundary": 0.17314001319518926,
+     "two_sided_pull_bin_share": 0.8185437997724687,
+     "pulling_share_once_upper": 0.3462800263903785,
+     "pulling_share_once_lower": 0.20455734209693294,
      "area_share_plates_pulled_under_10pct": 0.41100186764228763,
      "plates": 41
     },
@@ -431,6 +500,9 @@
      "pull_bins_with_slab_share": 0.6800242865816636,
      "subducting_share_of_boundary": 0.24181263734445052,
      "pulling_share_of_boundary": 0.16555503442791808,
+     "two_sided_pull_bin_share": 0.811778992106861,
+     "pulling_share_once_upper": 0.33111006885583616,
+     "pulling_share_once_lower": 0.19671596986972414,
      "area_share_plates_pulled_under_10pct": 0.4318580036639324,
      "plates": 42
     }
@@ -461,6 +533,9 @@
      "pull_bins_with_slab_share": 0.6962351727694688,
      "subducting_share_of_boundary": 0.3259193301170913,
      "pulling_share_of_boundary": 0.2245070349081543,
+     "two_sided_pull_bin_share": 0.8102114492006188,
+     "pulling_share_once_upper": 0.4490140698163086,
+     "pulling_share_once_lower": 0.267115899707639,
      "area_share_plates_pulled_under_10pct": 0.3516989653741302,
      "plates": 30
     },
@@ -476,6 +551,9 @@
      "pull_bins_with_slab_share": 0.7204595185995624,
      "subducting_share_of_boundary": 0.27770635118849407,
      "pulling_share_of_boundary": 0.19474975650113016,
+     "two_sided_pull_bin_share": 0.8512035010940919,
+     "pulling_share_once_upper": 0.3894995130022603,
+     "pulling_share_once_lower": 0.22372783843127644,
      "area_share_plates_pulled_under_10pct": 0.4261235755837392,
      "plates": 38
     },
@@ -491,6 +569,9 @@
      "pull_bins_with_slab_share": 0.8176710929519918,
      "subducting_share_of_boundary": 0.24877395707249222,
      "pulling_share_of_boundary": 0.21963923587545647,
+     "two_sided_pull_bin_share": 0.830949948927477,
+     "pulling_share_once_upper": 0.43927847175091295,
+     "pulling_share_once_lower": 0.2567692599177323,
      "area_share_plates_pulled_under_10pct": 0.4763608847688132,
      "plates": 55
     },
@@ -506,6 +587,9 @@
      "pull_bins_with_slab_share": 0.7730836236933798,
      "subducting_share_of_boundary": 0.2980511936285676,
      "pulling_share_of_boundary": 0.23855218605804776,
+     "two_sided_pull_bin_share": 0.7913763066202091,
+     "pulling_share_once_upper": 0.4771043721160955,
+     "pulling_share_once_lower": 0.28831982417730073,
      "area_share_plates_pulled_under_10pct": 0.20784605350359248,
      "plates": 66
     }
@@ -536,6 +620,9 @@
      "pull_bins_with_slab_share": 0.7336197636949516,
      "subducting_share_of_boundary": 0.18364749270609187,
      "pulling_share_of_boundary": 0.15390975664033915,
+     "two_sided_pull_bin_share": 0.8152524167561761,
+     "pulling_share_once_upper": 0.3078195132806783,
+     "pulling_share_once_lower": 0.1823442122172869,
      "area_share_plates_pulled_under_10pct": 0.5369723290117064,
      "plates": 25
     },
@@ -551,6 +638,9 @@
      "pull_bins_with_slab_share": 0.7769130998702983,
      "subducting_share_of_boundary": 0.13271607020937332,
      "pulling_share_of_boundary": 0.1121379644159368,
+     "two_sided_pull_bin_share": 0.8495460440985733,
+     "pulling_share_once_upper": 0.2242759288318736,
+     "pulling_share_once_lower": 0.1290095647690479,
      "area_share_plates_pulled_under_10pct": 0.5696094051313789,
      "plates": 29
     },
@@ -566,6 +656,9 @@
      "pull_bins_with_slab_share": 0.7670384138785625,
      "subducting_share_of_boundary": 0.12886224903782637,
      "pulling_share_of_boundary": 0.10613826048814977,
+     "two_sided_pull_bin_share": 0.8079306071871127,
+     "pulling_share_once_upper": 0.21227652097629954,
+     "pulling_share_once_lower": 0.12652417173432476,
      "area_share_plates_pulled_under_10pct": 0.5487861690261379,
      "plates": 29
     },
@@ -581,6 +674,9 @@
      "pull_bins_with_slab_share": 0.8338368580060423,
      "subducting_share_of_boundary": 0.0946838002739073,
      "pulling_share_of_boundary": 0.07633978530709801,
+     "two_sided_pull_bin_share": 0.8323262839879154,
+     "pulling_share_once_upper": 0.15267957061419601,
+     "pulling_share_once_lower": 0.08913996078910386,
      "area_share_plates_pulled_under_10pct": 0.530077854630475,
      "plates": 32
     }
@@ -611,6 +707,9 @@
      "pull_bins_with_slab_share": 0.2857142857142857,
      "subducting_share_of_boundary": 0.0016939457937346003,
      "pulling_share_of_boundary": 0.0016939457937346003,
+     "two_sided_pull_bin_share": 0.2857142857142857,
+     "pulling_share_once_upper": 0.0033878915874692005,
+     "pulling_share_once_lower": 0.0029039070749736005,
      "area_share_plates_pulled_under_10pct": 1.0,
      "plates": 15
     },
@@ -626,6 +725,9 @@
      "pull_bins_with_slab_share": 0.8407079646017699,
      "subducting_share_of_boundary": 0.05256343136362257,
      "pulling_share_of_boundary": 0.052216873046222946,
+     "two_sided_pull_bin_share": 0.831858407079646,
+     "pulling_share_once_upper": 0.10443374609244589,
+     "pulling_share_once_lower": 0.06099670125753477,
      "area_share_plates_pulled_under_10pct": 0.6996792933184453,
      "plates": 16
     },
@@ -641,6 +743,9 @@
      "pull_bins_with_slab_share": 0.9090909090909091,
      "subducting_share_of_boundary": 0.04500189971867996,
      "pulling_share_of_boundary": 0.04435660520626449,
+     "two_sided_pull_bin_share": 0.8095238095238095,
+     "pulling_share_once_upper": 0.08871321041252898,
+     "pulling_share_once_lower": 0.05280548238841011,
      "area_share_plates_pulled_under_10pct": 0.7256366049048831,
      "plates": 18
     },
@@ -656,6 +761,9 @@
      "pull_bins_with_slab_share": 0.8512396694214877,
      "subducting_share_of_boundary": 0.04888287326874082,
      "pulling_share_of_boundary": 0.04823331085817212,
+     "two_sided_pull_bin_share": 0.7851239669421488,
+     "pulling_share_once_upper": 0.09646662171634424,
+     "pulling_share_once_lower": 0.05859749335662232,
      "area_share_plates_pulled_under_10pct": 0.7238701605738752,
      "plates": 17
     }
@@ -686,6 +794,9 @@
      "pull_bins_with_slab_share": 0.16666666666666666,
      "subducting_share_of_boundary": 0.0007406899389616623,
      "pulling_share_of_boundary": 0.00033605376860297646,
+     "two_sided_pull_bin_share": 0.5,
+     "pulling_share_once_upper": 0.0006721075372059529,
+     "pulling_share_once_lower": 0.0005040806529044647,
      "area_share_plates_pulled_under_10pct": 1.0,
      "plates": 17
     },
@@ -701,6 +812,9 @@
      "pull_bins_with_slab_share": NaN,
      "subducting_share_of_boundary": 0.0,
      "pulling_share_of_boundary": 0.0,
+     "two_sided_pull_bin_share": NaN,
+     "pulling_share_once_upper": 0.0,
+     "pulling_share_once_lower": NaN,
      "area_share_plates_pulled_under_10pct": 1.0,
      "plates": 18
     },
@@ -716,6 +830,9 @@
      "pull_bins_with_slab_share": NaN,
      "subducting_share_of_boundary": 0.0,
      "pulling_share_of_boundary": 0.0,
+     "two_sided_pull_bin_share": NaN,
+     "pulling_share_once_upper": 0.0,
+     "pulling_share_once_lower": NaN,
      "area_share_plates_pulled_under_10pct": 1.0,
      "plates": 18
     },
@@ -731,6 +848,9 @@
      "pull_bins_with_slab_share": 0.0,
      "subducting_share_of_boundary": 0.000165070050546365,
      "pulling_share_of_boundary": 0.000165070050546365,
+     "two_sided_pull_bin_share": 1.0,
+     "pulling_share_once_upper": 0.00033014010109273,
+     "pulling_share_once_lower": 0.000165070050546365,
      "area_share_plates_pulled_under_10pct": 1.0,
      "plates": 18
     }
@@ -761,6 +881,9 @@
      "pull_bins_with_slab_share": 0.711484593837535,
      "subducting_share_of_boundary": 0.11731114967264077,
      "pulling_share_of_boundary": 0.09556812506538911,
+     "two_sided_pull_bin_share": 0.7619047619047619,
+     "pulling_share_once_upper": 0.19113625013077823,
+     "pulling_share_once_lower": 0.11832244055714843,
      "area_share_plates_pulled_under_10pct": 0.7739609679602963,
      "plates": 25
     },
@@ -776,6 +899,9 @@
      "pull_bins_with_slab_share": 0.8438818565400844,
      "subducting_share_of_boundary": 0.042009460547698683,
      "pulling_share_of_boundary": 0.03815491453439178,
+     "two_sided_pull_bin_share": 0.8565400843881856,
+     "pulling_share_once_upper": 0.07630982906878356,
+     "pulling_share_once_lower": 0.043628615353671615,
      "area_share_plates_pulled_under_10pct": 0.9347934383793238,
      "plates": 27
     },
@@ -791,6 +917,9 @@
      "pull_bins_with_slab_share": 0.8376383763837638,
      "subducting_share_of_boundary": 0.04328847520368422,
      "pulling_share_of_boundary": 0.0397458275163582,
+     "two_sided_pull_bin_share": 0.8487084870848709,
+     "pulling_share_once_upper": 0.0794916550327164,
+     "pulling_share_once_lower": 0.0457590338933718,
      "area_share_plates_pulled_under_10pct": 0.8761197368142521,
      "plates": 30
     },
@@ -806,6 +935,9 @@
      "pull_bins_with_slab_share": 0.8909090909090909,
      "subducting_share_of_boundary": 0.024730092056824728,
      "pulling_share_of_boundary": 0.024730092056824728,
+     "two_sided_pull_bin_share": 0.8303030303030303,
+     "pulling_share_once_upper": 0.049460184113649455,
+     "pulling_share_once_lower": 0.028926713739194983,
      "area_share_plates_pulled_under_10pct": 0.9413276900947168,
      "plates": 34
     }
@@ -836,6 +968,9 @@
      "pull_bins_with_slab_share": 0.7696078431372549,
      "subducting_share_of_boundary": 0.03706936223983615,
      "pulling_share_of_boundary": 0.033227881335620844,
+     "two_sided_pull_bin_share": 0.7990196078431373,
+     "pulling_share_once_upper": 0.06645576267124169,
+     "pulling_share_once_lower": 0.03990603395699562,
      "area_share_plates_pulled_under_10pct": 0.9210606155576049,
      "plates": 26
     },
@@ -851,6 +986,9 @@
      "pull_bins_with_slab_share": 0.844,
      "subducting_share_of_boundary": 0.04421042047884695,
      "pulling_share_of_boundary": 0.04241062616962514,
+     "two_sided_pull_bin_share": 0.776,
+     "pulling_share_once_upper": 0.08482125233925028,
+     "pulling_share_once_lower": 0.05191060643162117,
      "area_share_plates_pulled_under_10pct": 0.9063904233525476,
      "plates": 26
     },
@@ -866,6 +1004,9 @@
      "pull_bins_with_slab_share": 0.3333333333333333,
      "subducting_share_of_boundary": 0.0002000755604510214,
      "pulling_share_of_boundary": 0.0002000755604510214,
+     "two_sided_pull_bin_share": 1.0,
+     "pulling_share_once_upper": 0.0004001511209020428,
+     "pulling_share_once_lower": 0.0002000755604510214,
      "area_share_plates_pulled_under_10pct": 1.0,
      "plates": 25
     },
@@ -881,6 +1022,9 @@
      "pull_bins_with_slab_share": 0.8041237113402062,
      "subducting_share_of_boundary": 0.019416301754272572,
      "pulling_share_of_boundary": 0.01697960260905629,
+     "two_sided_pull_bin_share": 0.8969072164948454,
+     "pulling_share_once_upper": 0.03395920521811258,
+     "pulling_share_once_lower": 0.01873007710483529,
      "area_share_plates_pulled_under_10pct": 0.9606414264262512,
      "plates": 26
     }
