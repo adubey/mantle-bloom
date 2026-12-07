@@ -1,8 +1,8 @@
 # RFC 0023: Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow
 
-- **Status:** Draft
+- **Status:** Accepted (2026-12-06)
 - **Date:** 2026-12-06
-- **Tracking issue:** to be created at acceptance (`start-rfc`)
+- **Tracking issue:** #1172
 - **Related:** #1170 (the exploration this RFC comes from; its
   [Exploration summary](https://github.com/adubey/mantle-bloom/issues/1170) and
   [`analysis/issue1170/`](../analysis/issue1170/README.md)),
