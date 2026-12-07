@@ -1455,3 +1455,17 @@ text-safe JSON payload, unlike the PNG/GIF routes above) -- see
 [hex-export-format.md](hex-export-format.md) for the full shape and, since the user-facing
 point of this route is a file another application will parse, pseudocode for how a client
 finds a tile's neighbors from it.
+
+## Mountain-range routes (`/range/api/*`)
+
+Owner-only. One range per process, in memory (see [mountain-range.md](mountain-range.md)).
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST /range/api/new` | `{"resolution_m": 500\|1000\|2000, "seed": 1, "controls": {...}}` | The state. Replaces any existing range. |
+| `GET /range/api/state` | | The state: statistics, `controls` and `suture_km`. `404` before `new`. |
+| `POST /range/api/step` | `{"steps": 1-20, "step_years": 1000-100000, "controls": {...}}` | The state after stepping. |
+| `GET /range/api/frame` | | Binary grids, laid out as in `range_api.encode_frame`. |
+
+`controls` holds `convergence_mm_per_yr`, `wind_from_deg` (compass bearing),
+`rainfall_m_per_yr`, `temperature_offset_c` and `latitude_deg`.

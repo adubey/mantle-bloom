@@ -298,7 +298,9 @@ def _route_path(scope) -> tuple[str, str]:
 
 def _is_admin_only_route(path: str) -> bool:
     # /debug/scenarios, generate_debug, and replay-logs stay owner/local-only (#953).
-    return path.startswith("/debug/") or path.endswith("/generate_debug") or path.endswith("/replay-logs")
+    # /range/api: the mountain-range view's simulation is heavy compute (range_api.py).
+    return (path.startswith(("/debug/", "/range/api/"))
+            or path.endswith("/generate_debug") or path.endswith("/replay-logs"))
 
 
 def _is_world_route(path: str) -> bool:
