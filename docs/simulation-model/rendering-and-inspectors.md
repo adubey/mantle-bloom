@@ -329,14 +329,13 @@ drag itself.
 
 ## Tessellated views
 
-The Map View list's "Elevation & Biome (tessellated)", "Elevation (tessellated)" and "Biome (tessellated)" draw the planet as a
+The Map View list's "Elevation & Biome" (the default), "Elevation" and "Biome" draw the planet as a
 triangle mesh in the browser with WebGL (`frontend/src/TessellatedMap.tsx`), so rotating and
 zooming need no server call, and colour it from values rather than from a server-drawn image.
 They use the sidebar's projection select like the 2D maps: Behrmann and Eckert IV are flat
 maps, and "Globe (perspective)" is a globe seen by a perspective camera. They show the plain
-"Orbital view" shading with WebGL line overlays (rivers, plate boundaries, coastline, and
-graticule); climate washes, wind/current arrows, measuring, and click-to-probe stay on the
-server-drawn maps.
+same shading and overlays as the server-drawn "(2D)" maps, plus rivers, coastline, graticule
+and plate-motion layers of their own.
 
 **Mesh.** `backend/app/globe_mesh.py` triangulates the raw plate nodes: on the unit sphere the
 spherical Delaunay triangulation is the convex hull of the nodes' unit vectors (Qhull, via
@@ -449,13 +448,28 @@ subdivided along great circles, rendered into an offscreen mask target as instan
 capsules with `MaxEquation` blending (preventing double-alpha at vertices, confluences, and
 shared plate edges), and composited onto all three projections with zero per-frame CPU work or
 network requests during drags and zooms. Rivers start on by default and Coastline/Graticule off
-(persisted in `mantle-bloom-view`'s `tessellatedLines`); Plate boundaries share App's
-`mapOverlays` state and legend entry with the 2D views.
+(persisted in `mantle-bloom-view`'s `tessellatedLines`, as is Plate motion); Plate boundaries,
+like the shading, Wind and Ocean currents, share App's `mapOverlays` state with the 2D views.
 
-**Recording.** File > Make Animation works for these views (#1166), with the line layers as
+**Climate and motion layers** (#1179). `GET /worlds/{world_id}/map-layers`
+(`backend/app/map_layer_data.py`) sends the enabled layers in the world's own frame, so rotating
+needs no new request. A scalar wash is the 50 km overlay grid with its colour and encoded value
+per cell; a full-screen pass (`globeShadingPass.ts`) finds each pixel's latitude and longitude,
+samples it and cuts the isolines there, so their width is even on every projection. Wind and
+current arrows are the same traced arrows and swell rings as the 2D overlays; **Plate motion**
+adds an arrow at each of 180 evenly spread points, along `omega × r` of the plate that owns the
+nearest node, 2.5° long per cm/yr (at most 15°, none below 0.4 cm/yr). The arrows are drawn on
+a 2D canvas over the WebGL one (`arrowDrawing.ts`), mirroring the server's arrow geometry.
+
+**Legend highlight and terrain toggles.** The Biome and Elevation & Biome meshes carry the
+dominant class of each biome-grid cell, and the shaders gray out unselected classes. The
+Elevation view's Mountains and Plains & Plateaus toggles refetch the mesh with
+`terrain_relief=true`, which flags the vertices as `render_image._classify_terrain_relief` does.
+
+**Recording.** File > Make Animation works for these views (#1166), with the layers as
 enabled when the recording starts. The browser draws the frames and the server encodes them:
 the server steps the world and, at each frame boundary, publishes that frame's data (the same
-mesh `/globe` returns plus the enabled line layers); the tab renders it offscreen with the live
+mesh `/globe` returns plus the enabled layers); the tab renders it offscreen with the live
 view's renderer (`tessellatedRenderer.ts`, driven by `tessellatedRecorder.ts`) at the recording
 size, and uploads the PNG, which the server feeds to the same H.264 encoder the 2D views use.
 Because the tab does the drawing, **the tab must stay open**: the server keeps at most three
@@ -466,9 +480,9 @@ resumes from the world's last frame boundary, which can be up to three frames ah
 frames published but never uploaded before a Stop or crash are not in the video and are not redone.
 
 **Interaction.** The legend shows the field's own legend, with the scale bar on the flat maps
-and the Plate boundaries overlay legend when active. Measuring, scalar climate
-washes, wind/current arrows, and click-to-probe are not available in these views. A browser
-without WebGL2 gets a message and a button back to the matching 2D view.
+and the entries of the layers that are on. A click probes the point under it and Shift+click
+measures, unprojecting through the perspective camera on the globe (`tessellatedPicking.ts`).
+A browser without WebGL2 gets a message and a button to the matching "(2D)" view.
 
 [Tessellated views API](../api-reference.md#get-worldsworld_idglobefieldelevationbiomecombinedsmooth_sea_icetruesoft_sea_ice_edgetrue)
 

@@ -724,11 +724,11 @@ hemisphere facing the viewer as an orthographic disc (see
 - `image_base64` decodes to a PNG. The frontend builds `data:image/png;base64,<this>` as an
   `<img>` source and draws it onto the canvas with `drawImage` -- see `MapCanvas.tsx`.
 
-## `GET /worlds/{world_id}/globe?field=elevation|biome|combined&smooth_sea_ice=true&soft_sea_ice_edge=true`
+## `GET /worlds/{world_id}/globe?field=elevation|biome|combined&smooth_sea_ice=true&soft_sea_ice_edge=true&terrain_relief=false`
 
-The tessellated views' data (Elevation & Biome, Elevation, and Biome, tessellated): a triangle
+The tessellated views' data (the default Elevation & Biome, Elevation, and Biome maps): a triangle
 mesh over the world's plate nodes and one field's values at each vertex (and, for Biome and
-Elevation & Biome, two lat/lon colour grids), as one binary body (`application/octet-stream`,
+Elevation & Biome, lat/lon colour and class grids), as one binary body (`application/octet-stream`,
 `Cache-Control: no-store`).
 The browser colours the mesh in shaders and rotates and zooms it without further requests;
 see [simulation-model/rendering-and-inspectors.md#tessellated-views](simulation-model/rendering-and-inspectors.md#tessellated-views)
@@ -768,23 +768,38 @@ column 0 starting at longitude −180°, the layout of the 2D Biome view's grid
 | all | `elevation_m` | float32 | surface elevation, bed plus grounded glacier (m) |
 | elevation, combined | `hillshade` | float32 | the Elevation view's per-node hillshade multiplier |
 | elevation, combined | `lake_shore_m` | float32 | signed lake-shore field: the water column (m, at least 2 × `lake_visible_depth_m`) on a lake vertex; on a dry vertex beside one, minus its height above the highest neighbouring lake surface (capped at 0); −1000 elsewhere |
-| all | `flags` | uint8 | bit 0 ocean; Elevation and Combined only: bit 1 inland sea, bit 2 grounded glacier, bit 3 frozen lake (bits 1 and 3 grown one vertex ring past the water) |
+| all | `flags` | uint8 | bit 0 ocean; Elevation and Combined only: bit 1 inland sea, bit 2 grounded glacier, bit 3 frozen lake (bits 1 and 3 grown one vertex ring past the water); Elevation with `terrain_relief=true`: bit 4 mountain, bit 5 plains or plateau |
 | elevation, combined | `sea_ice_cover` | uint8 | sea-ice colour weight × 255 (0 under glacier or frozen lake) |
 | combined | `biome_shade` | float32 | per-vertex elevation-rank brightness multiplier within each biome (`biomes.biome_relative_shade_factor`), sampled from the land grid filled across the coast |
 | biome, combined | `biome_land_rgb` | uint8 × 3 | grid: the 2D Biome view's blended colour on land cells, each ocean cell taking the nearest land cell's colour |
 | biome, combined | `biome_ocean_rgb` | uint8 × 3 | grid: the same on ocean cells, each land cell taking the nearest ocean cell's colour |
+| biome, combined | `biome_land_id`, `biome_ocean_id` | uint8 | grids: each cell's dominant class as `biome_id + 1`, filled across the coast the same way, for the legend highlight |
 
 The elevation `palette` holds `stops_m`, `stops_rgb`, `lake_rgb`, `sea_rgb`, `glacier_rgb`,
-`glacier_tone_base`, `glacier_tone_range`, `glacier_tone_full_elevation_m` and
-`lake_visible_depth_m`; the combined `palette` holds `stops_m`, `stops_rgb`, `lake_rgb`,
+`glacier_tone_base`, `glacier_tone_range`, `glacier_tone_full_elevation_m`,
+`lake_visible_depth_m`, `mountain_rgb`, `plains_plateau_rgb` and `terrain_overlay_alpha`; the combined `palette` holds `stops_m`, `stops_rgb`, `lake_rgb`,
 `sea_rgb`, `glacier_rgb`, `lake_visible_depth_m`, `relief_blend_max`,
-`relief_elevation_range_m` and `ocean_pelagic_relief_blend`; the biome palette is empty, as
+`relief_elevation_range_m`, `ocean_pelagic_relief_blend`, `lake_id_code` and `sea_id_code`; the biome palette is empty, as
 its colours travel in the grids. A body
 is 50 bytes per vertex for Elevation, about 1.6 MB at node density 1 and 6.2 MB at density 4.
-Biome is 41 bytes per vertex plus 6 bytes per grid cell: the grids are 200 × 400 at climate
-detail 1 (0.5 MB) and 801 × 1601 at detail 4 (7.7 MB, 12.8 MB total at node density 4).
-Combined is 54 bytes per vertex plus the same two grids (14.4 MB total at node density 4 and
+Biome is 41 bytes per vertex plus 8 bytes per grid cell: the grids are 200 × 400 at climate
+detail 1 (0.6 MB) and 801 × 1601 at detail 4 (10.3 MB, 15.4 MB total at node density 4).
+Combined is 54 bytes per vertex plus the same grids (17.0 MB total at node density 4 and
 climate detail 4).
+
+## `GET /worlds/{world_id}/map-layers?layers=temperatureLayer,windLayer,plateMotion`
+
+The tessellated views' climate and motion layers as data in the world's own frame (#1179,
+`backend/app/map_layer_data.py`). `layers` is a comma-separated list of `temperatureLayer`,
+`humidityLayer`, `precipitationLayer`, `windLayer`, `oceanCurrentsLayer` and `plateMotion`; the
+response has one key per layer asked for. `400` for an unknown or empty list, `404` before
+generate. Access rules are the same as `/render`'s.
+
+- A scalar layer is `{width, height, rgba_base64, levels: [{code, major}], alpha: [low, high]}`:
+  an equirectangular grid (row 0 north, column 0 at −180°) of colour plus encoded value (1–255),
+  the encoded value of each isoline, and the wash opacity at the ends of the range.
+- An arrow layer is `{arrows: [{points, width_frac, color}], swells}`: unit vectors tail to tip,
+  a width from 0 to 1 and an RGB colour. `swells` is non-empty only for ocean currents.
 
 ## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&show_boundaries=false&show_faults=false&show_plumes=false`
 
@@ -899,10 +914,11 @@ which are drawn in the browser. These require, and only these accept, a `client_
 
 ```json
 { "client_render": { "rivers": true, "plate_boundaries": true, "coastline": false,
-                     "graticule": false, "globe_distance": 3.2 } }
+                     "graticule": false, "wind": true, "ocean_currents": false,
+                     "plate_motion": false, "shading": "temperatureLayer", "globe_distance": 3.2 } }
 ```
 
-The booleans are the WebGL line layers to include; `globe_distance` is the perspective globe's
+The booleans are the layers to include and `shading` is one scalar layer or `null`; `globe_distance` is the perspective globe's
 camera distance, fixed for the run. `preview_intermediate_steps` is ignored. The job's `GET
 /worlds/{world_id}/run` `animation` object gains `mode` (`"client_rendered"` or
 `"server_rendered"`) and `client_render` (the object above plus `width`, `height` and `rotation`),

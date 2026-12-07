@@ -210,6 +210,21 @@ function beginMaskTarget(renderer: WebGLRenderer, target: WebGLRenderTarget): vo
   renderer.clearColor();
 }
 
+// The uniforms a screen-space overlay pass needs to place things on any of the projections.
+export function setScreenUniforms(
+  u: ShaderMaterial["uniforms"], projection: Projection, viewport: { width: number; height: number }, buffer: Vector2,
+): void {
+  u.uProjection.value = projection === "globe" ? 2 : projection === "behrmann" ? 0 : 1;
+  u.uBufferHeight.value = buffer.y;
+  (u.uBufferSize.value as Vector2).set(buffer.x, buffer.y);
+  u.uPixelScale.value = buffer.x / REFERENCE_WIDTH_PX;
+  if (projection !== "globe") {
+    const transform = flatMapTransform(projection, viewport.width, viewport.height, buffer.x);
+    u.uScale.value = transform.scale;
+    (u.uOffset.value as Vector2).set(transform.offsetX, transform.offsetY);
+  }
+}
+
 export function renderLinePass(
   renderer: WebGLRenderer, pass: LinePass, target: WebGLRenderTarget, camera: PerspectiveCamera,
   projection: Projection, rotation: Mat3, viewport: { width: number; height: number }, buffer: Vector2,
@@ -222,15 +237,7 @@ export function renderLinePass(
     rotation[3], rotation[4], rotation[5],
     rotation[6], rotation[7], rotation[8],
   );
-  u.uProjection.value = projection === "globe" ? 2 : projection === "behrmann" ? 0 : 1;
-  u.uBufferHeight.value = buffer.y;
-  (u.uBufferSize.value as Vector2).set(buffer.x, buffer.y);
-  u.uPixelScale.value = buffer.x / REFERENCE_WIDTH_PX;
-  if (projection !== "globe") {
-    const transform = flatMapTransform(projection, viewport.width, viewport.height, buffer.x);
-    u.uScale.value = transform.scale;
-    (u.uOffset.value as Vector2).set(transform.offsetX, transform.offsetY);
-  }
+  setScreenUniforms(u, projection, viewport, buffer);
 
   const prevAutoClear = renderer.autoClear;
   renderer.autoClear = false;

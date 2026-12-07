@@ -85,7 +85,7 @@ describe("globeLines", () => {
     assert.deepEqual(normalizePersistedTessellatedLines(undefined), DEFAULT_PERSISTED_TESSELLATED_LINES);
     assert.deepEqual(
       normalizePersistedTessellatedLines({ rivers: false, coastline: true, graticule: "bad" }),
-      { rivers: false, coastline: true, graticule: false },
+      { rivers: false, coastline: true, graticule: false, plateMotion: false },
     );
   });
 });

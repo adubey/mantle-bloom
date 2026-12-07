@@ -21,6 +21,8 @@ const FLAG_OCEAN = 1 << 0;
 const FLAG_INLAND_SEA = 1 << 1;
 const FLAG_GLACIER = 1 << 2;
 const FLAG_FROZEN_LAKE = 1 << 3;
+const FLAG_MOUNTAIN = 1 << 4;
+const FLAG_PLAINS_PLATEAU = 1 << 5;
 
 export interface GlobeSurface {
   header: GlobeMeshHeader;
@@ -81,6 +83,10 @@ function channelsFor(data: GlobeMeshData): Record<string, Float32Array> {
     glacier: flagChannel(flags, FLAG_GLACIER),
     frozen_lake: flagChannel(flags, FLAG_FROZEN_LAKE),
   };
+  if (data.header.field === "elevation") {
+    channels.mountain = flagChannel(flags, FLAG_MOUNTAIN);
+    channels.plains_plateau = flagChannel(flags, FLAG_PLAINS_PLATEAU);
+  }
   if (data.header.field === "combined") {
     channels.biome_shade = Float32Array.from(attribute(data, "biome_shade"));
   }

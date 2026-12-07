@@ -770,7 +770,7 @@ export function legendFor(view: MapView): LegendSpec | null {
 // Legend entries for the map overlays (#1132, see mapOverlays.ts), shown under the base map's
 // own legend. Scalar overlays describe both their translucent wash (the gradient) and their
 // isolines; the line overlays their strokes.
-export function overlayLegendFor(overlay: MapOverlay): LegendSpec {
+export function overlayLegendFor(overlay: MapOverlay | "plateMotion"): LegendSpec {
   switch (overlay) {
     case "temperature":
       return {
@@ -809,6 +809,13 @@ export function overlayLegendFor(overlay: MapOverlay): LegendSpec {
         // wider than the model applies it, so they can disagree with the computed current.
         note:
           "Arrows are smoothed: they follow the prevailing current, not every local turn. Within about 3° of a coast they show the model's rule that turns currents along the shore, drawn wider than the model applies it, so there they can differ from the computed current.",
+      };
+    case "plateMotion":
+      return {
+        title: "Plate motion",
+        // backend map_layer_data.PLATE_MOTION_RGB and PLATE_MOTION_DEG_PER_CM_YR.
+        symbols: [{ kind: "arrow", color: "rgb(255, 214, 92)", label: "Direction (longer is faster)" }],
+        note: "An arrow spanning 10° of the planet is about 4 cm/yr; they stop growing at 6. Plates slower than 0.4 cm/yr have none.",
       };
     case "plateBoundaries":
       return {

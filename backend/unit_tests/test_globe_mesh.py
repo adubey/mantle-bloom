@@ -264,7 +264,23 @@ def test_combined_attributes_combine_elevation_and_biome_sections(small_world):
         assert arrays[name].dtype == np.dtype(dtype)
     for name, _dtype, components in globe_mesh.GRID_SECTIONS["combined"]:
         grid = header["grids"][name]
-        assert arrays[name].shape == (grid["height"] * grid["width"], components)
+        cells = grid["height"] * grid["width"]
+        assert arrays[name].shape == ((cells,) if components == 1 else (cells, components))
+    # Class codes are `biome_id + 1`, as the 2D maps carry them, for the legend highlight.
+    assert arrays["biome_land_id"].min() >= 1
+    assert arrays["biome_land_id"].max() <= len(biomes.BIOME_NAMES)
+
+
+def test_terrain_flags_are_sent_only_when_asked_and_only_on_land(small_world):
+    mesh = globe_mesh.globe_mesh(small_world)
+    terrain = globe_mesh.FLAG_MOUNTAIN | globe_mesh.FLAG_PLAINS_PLATEAU
+    plain = globe_mesh.field_attributes(small_world, mesh, "elevation")
+    assert not np.any(plain["flags"] & terrain)
+    flagged = globe_mesh.field_attributes(small_world, mesh, "elevation", terrain_relief=True)["flags"]
+    _points, elevation, *_ = render_image._node_cloud_and_tree(small_world)
+    on_land = elevation[mesh.source_index] > small_world.sea_level_m
+    np.testing.assert_array_equal((flagged & terrain) != 0, on_land)
+    assert not np.any((flagged & terrain) == terrain)
 
 
 def test_fill_from_nearest_wraps_across_the_seam():

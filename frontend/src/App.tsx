@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import "./index.css";
 import {
   animateWorld, attachAnimationStream, fetchAnimationFrame, parseRecordingFrame, uploadAnimationFrame, createWorld, deleteWorld, dismissAnimationResult, fetchAnimationRecovery, fetchControls, fetchDebugScenarios, fetchEarthquakes, fetchElevationPointAt, fetchFaults, fetchLakes, fetchNodeAt, fetchPlates, fetchPointSample, fetchRivers, fetchRunState, fetchStats, fetchStatsHistory, fetchSuggestedName, fetchVolcanoes, fetchWorldSummary, fetchWorlds, generateDebugWorld, generateWorld, patchWorld, renderWorld, setRunState, stopAnimation, suggestPaintPlates, updateControls, worldLabel,
-  RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, tessellatedField,
+  RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, linesFromClientRender, tessellatedField,
 } from "./api";
 import type {
   AnimateProgress, AnimateResponse, AnimationRecovery, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
@@ -43,11 +43,15 @@ import Legend from "./Legend";
 import { OverlayPicker, TessellatedLinePicker } from "./OverlayControls";
 import { createTessellatedRecorder, type TessellatedRecorder } from "./tessellatedRecorder";
 import { GLOBE_FOV_DEG, initialDistance } from "./globeCamera";
-import { normalizeOverlays, overlayForLegacyView, supportsOverlays, withLineOverlay, type MapOverlay } from "./mapOverlays";
 import {
-  DEFAULT_PERSISTED_TESSELLATED_LINES, normalizePersistedTessellatedLines, type PersistedTessellatedLines,
-  type TessellatedLines,
+  normalizeOverlays, overlayForLegacyView, supportsOverlays, withLineOverlay, withScalarOverlay, type MapOverlay,
+} from "./mapOverlays";
+import {
+  DEFAULT_PERSISTED_TESSELLATED_LINES, normalizePersistedTessellatedLines, tessellatedLinesFor,
+  type PersistedTessellatedLines, type TessellatedLines,
 } from "./tessellatedLines";
+import { displayLatLonAt, type TessellatedCamera } from "./tessellatedPicking";
+import { DEFAULT_MAP_VIEW, migratedMapView, VIEW_COOKIE_VERSION } from "./viewDefaults";
 import { useMapOverlayImages } from "./useMapOverlayImages";
 import MeasureOverlay from "./MeasureOverlay";
 import ProgressBar from "./ProgressBar";
@@ -268,6 +272,7 @@ function loadViewCookie(): ViewCookie | null {
         ? "combinedTessellated"
         : "elevationTessellated";
     }
+    parsed.mapView = migratedMapView(parsed.mapView, parsed.version);
     if (!PROJECTION_CHOICES.has(parsed.projection) || !MAP_VIEW_CHOICES.has(parsed.mapView)) return null;
     if (!Array.isArray(parsed.rotation) || parsed.rotation.length !== 9 || !parsed.rotation.every((v: unknown) => typeof v === "number" && Number.isFinite(v))) {
       return null;
@@ -366,13 +371,13 @@ export default function App() {
   // Never start on a debug view before `session` resolves: a paid user visiting `/?deb`
   // with a debug view in their saved cookie must not fire a debug render on initial load.
   const [mapView, setMapView] = useState<MapView>(
-    initialView && !DEBUG_MAP_VIEWS.has(initialView.mapView) ? initialView.mapView : "combined",
+    initialView && !DEBUG_MAP_VIEWS.has(initialView.mapView) ? initialView.mapView : DEFAULT_MAP_VIEW,
   );
   useEffect(() => {
     if (session?.admin && HAS_DEB_PARAM && initialView && DEBUG_MAP_VIEWS.has(initialView.mapView)) {
       setMapView(initialView.mapView);
     } else if (session && !session.admin && DEBUG_MAP_VIEWS.has(mapView)) {
-      setMapView("combined");
+      setMapView(DEFAULT_MAP_VIEW);
     }
   }, [session, mapView]);
   // Overlays on the Elevation/Biome/Combined maps (#1132): kept across view switches, drawn
@@ -382,7 +387,7 @@ export default function App() {
     initialView?.tessellatedLines ?? DEFAULT_PERSISTED_TESSELLATED_LINES,
   );
   const tessellatedLines: TessellatedLines = useMemo(
-    () => ({ ...persistedTessellatedLines, plateBoundaries: mapOverlays.includes("plateBoundaries") }),
+    () => tessellatedLinesFor(persistedTessellatedLines, mapOverlays),
     [persistedTessellatedLines, mapOverlays],
   );
   const handleTessellatedLinesChange = useCallback((next: TessellatedLines) => {
@@ -390,12 +395,15 @@ export default function App() {
       rivers: next.rivers,
       coastline: next.coastline,
       graticule: next.graticule,
+      plateMotion: next.plateMotion,
     });
-    setMapOverlays((prev) =>
-      prev.includes("plateBoundaries") === next.plateBoundaries
-        ? prev
-        : withLineOverlay(prev, "plateBoundaries", next.plateBoundaries),
-    );
+    setMapOverlays((prev) => {
+      let overlays = withScalarOverlay(prev, next.shading);
+      for (const id of ["wind", "oceanCurrents", "plateBoundaries"] as const) {
+        overlays = withLineOverlay(overlays, id, next[id]);
+      }
+      return overlays.join() === prev.join() ? prev : overlays;
+    });
   }, []);
   // The mesh field when a tessellated view (#1157) is shown, else null.
   const meshField = tessellatedField(mapView);
@@ -445,16 +453,15 @@ export default function App() {
   // than silently carrying a stale selection into a view whose legend can't reflect or clear it.
   const [highlightedBiome, setHighlightedBiome] = useState<string | null>(null);
   useEffect(() => {
-    if (
-      mapView !== "biome" && mapView !== "combined" && mapView !== "elevReason" && mapView !== "platesAndFaults"
-    ) {
+    const view = tessellatedField(mapView) ?? mapView;
+    if (view !== "biome" && view !== "combined" && view !== "elevReason" && view !== "platesAndFaults") {
       setHighlightedBiome(null);
     }
   }, [mapView]);
   // Memoized so its identity only changes with the selection itself, not on every render --
   // MapCanvas.tsx's highlight-toggle effect is keyed directly on this object's identity.
   const highlightTarget = useMemo(
-    () => (highlightedBiome ? highlightTargetFor(mapView, highlightedBiome) : null),
+    () => (highlightedBiome ? highlightTargetFor(tessellatedField(mapView) ?? mapView, highlightedBiome) : null),
     [mapView, highlightedBiome],
   );
   // Elevation view's own "Mountains" / "Plains & Plateaus" legend toggles (see Legend.tsx) --
@@ -465,7 +472,7 @@ export default function App() {
   const [showMountains, setShowMountains] = useState(false);
   const [showPlainsPlateaus, setShowPlainsPlateaus] = useState(false);
   useEffect(() => {
-    if (mapView !== "elevation") {
+    if ((tessellatedField(mapView) ?? mapView) !== "elevation") {
       setShowMountains(false);
       setShowPlainsPlateaus(false);
     }
@@ -475,6 +482,10 @@ export default function App() {
   // call sites, the same `mapViewRef` pattern used just above for the same reason.
   // (High-res sea ice and its soft edge used to be toggles here too; both are always on now,
   // renderWorld's defaults.)
+  const meshHighlight = useMemo(
+    () => ({ idCodes: highlightTarget?.idCodes ?? [], mountains: showMountains, plainsPlateaus: showPlainsPlateaus }),
+    [highlightTarget, showMountains, showPlainsPlateaus],
+  );
   const terrainOverlayRef = useRef({ showMountains, showPlainsPlateaus });
   terrainOverlayRef.current = { showMountains, showPlainsPlateaus };
   // Every world in this server process and the one this tab is showing (#563).
@@ -573,7 +584,8 @@ export default function App() {
   useEffect(() => {
     probeRequestIdRef.current++;
     setProbe(null);
-  }, [mapView, projection, rotation, renderData]);
+    // The tessellated views have no renderData; their steps show in the world's revision.
+  }, [mapView, projection, rotation, renderData, summary?.revision]);
   // The "Added/Removed Points" (nodeAge) view's own click-to-inspect popup -- same shape and
   // lifecycle as `probe` above, kept as a separate state (rather than widening PointSample's
   // union) since the two views' popups show entirely different fields.
@@ -760,6 +772,15 @@ export default function App() {
   // The globe's camera distance, as the user has zoomed it: a tessellated recording fixes it
   // for the run (#1166).
   const globeDistanceRef = useRef(initialDistance(GLOBE_FOV_DEG, DISPLAY_WIDTH, DISPLAY_HEIGHT));
+  // The tessellated map's camera as laid out and zoomed, for measuring on it.
+  const [meshCamera, setMeshCamera] = useState<TessellatedCamera | null>(null);
+  const handleCameraChange = useCallback((camera: TessellatedCamera) => {
+    globeDistanceRef.current = camera.distance;
+    setMeshCamera(camera);
+    // A zoom or resize moves the ground out from under an open probe popup.
+    probeRequestIdRef.current++;
+    setProbe(null);
+  }, []);
   const recorderRef = useRef<TessellatedRecorder | null>(null);
   // The latest frame this tab drew for a tessellated recording, shown over the (frozen) map.
   const [recordingPreviewUrl, setRecordingPreviewUrl] = useState<string | null>(null);
@@ -1347,15 +1368,7 @@ export default function App() {
           undefined,
           unbounded,
           previewIntermediateSteps,
-          recorder
-            ? {
-              rivers: lines.rivers,
-              plateBoundaries: lines.plateBoundaries,
-              coastline: lines.coastline,
-              graticule: lines.graticule,
-              globeDistance: distance,
-            }
-            : undefined,
+          recorder ? { ...lines, globeDistance: distance } : undefined,
           recorder ? (frame) => recorder.frameReady(frame) : undefined,
         );
         await finishAnimationSuccess(id!, result, numFrames, unbounded);
@@ -1399,12 +1412,7 @@ export default function App() {
         unbounded: false,
         resume: {
           view: failed.recovery.view as MapView,
-          lines: failed.recovery.client_render && {
-            rivers: failed.recovery.client_render.rivers,
-            plateBoundaries: failed.recovery.client_render.plate_boundaries,
-            coastline: failed.recovery.client_render.coastline,
-            graticule: failed.recovery.client_render.graticule,
-          },
+          lines: failed.recovery.client_render && linesFromClientRender(failed.recovery.client_render),
           distance: failed.recovery.client_render?.globe_distance,
         },
       });
@@ -1526,6 +1534,7 @@ export default function App() {
   // page load's `initialView` (see loadViewCookie above) picks up wherever the user left off.
   useEffect(() => {
     setCookie(VIEW_COOKIE_NAME, JSON.stringify({
+      version: VIEW_COOKIE_VERSION,
       projection, mapView, rotation, overlays: mapOverlays, tessellatedLines: persistedTessellatedLines,
     }));
   }, [projection, mapView, rotation, mapOverlays, persistedTessellatedLines]);
@@ -2084,9 +2093,7 @@ export default function App() {
             return startRecorder(worldId, {
               projection: job.projection,
               rotation: cr.rotation ? cr.rotation.split(",").map(Number) : IDENTITY_ROTATION,
-              lines: {
-                rivers: cr.rivers, plateBoundaries: cr.plate_boundaries, coastline: cr.coastline, graticule: cr.graticule,
-              },
+              lines: linesFromClientRender(cr),
               distance: cr.globe_distance,
               width: cr.width,
               height: cr.height,
@@ -2419,12 +2426,12 @@ export default function App() {
               style={{ width: "100%", marginBottom: 6, fontSize: 12 }}
             >
               <optgroup label="Maps">
-                <option value="combined">Elevation &amp; Biome</option>
-                <option value="elevation">Elevation</option>
-                <option value="biome">Biome</option>
-                <option value="combinedTessellated">Elevation &amp; Biome (tessellated)</option>
-                <option value="elevationTessellated">Elevation (tessellated)</option>
-                <option value="biomeTessellated">Biome (tessellated)</option>
+                <option value="combinedTessellated">Elevation &amp; Biome</option>
+                <option value="elevationTessellated">Elevation</option>
+                <option value="biomeTessellated">Biome</option>
+                <option value="combined">Elevation &amp; Biome (2D)</option>
+                <option value="elevation">Elevation (2D)</option>
+                <option value="biome">Biome (2D)</option>
                 <option value="crossSection">Lithosphere cross-section</option>
                 <option value="resources">Resources</option>
                 <option value="soilQuality">Soil Quality</option>
@@ -2842,7 +2849,9 @@ export default function App() {
                 disabled={animating}
                 onError={(e) => setError(String(e))}
                 onFallback={() => setMapView(meshField)}
-                onDistanceChange={(d) => { globeDistanceRef.current = d; }}
+                onCameraChange={handleCameraChange}
+                highlight={meshHighlight}
+                onProbe={handleProbe}
               />
               {/* The latest frame this tab drew for the recording, over the frozen live map. */}
               {animating && recordingPreviewUrl && (
@@ -3070,18 +3079,20 @@ export default function App() {
             </ProbePopup>
           )}
           <MeasureOverlay
+            // A zoom or a change of map moves the ground under a placed measurement: drop it.
+            key={meshField && meshCamera ? `${projection}|${meshCamera.distance}` : projection}
             projection={projection}
-            width={RENDER_WIDTH}
-            height={RENDER_HEIGHT}
-            displayWidth={DISPLAY_WIDTH}
-            displayHeight={DISPLAY_HEIGHT}
-            disabled={animating || mapView === "crossSection" || meshField !== null}
+            width={meshField && meshCamera ? meshCamera.width : RENDER_WIDTH}
+            height={meshField && meshCamera ? meshCamera.height : RENDER_HEIGHT}
+            displayWidth={meshField && meshCamera ? meshCamera.width : DISPLAY_WIDTH}
+            displayHeight={meshField && meshCamera ? meshCamera.height : DISPLAY_HEIGHT}
+            latLonAt={meshField && meshCamera ? (x, y) => displayLatLonAt(meshCamera, x, y) : undefined}
+            disabled={animating || mapView === "crossSection"}
           />
           </div>
           <Legend
-            // A tessellated view shows its field's own legend (no click-to-highlight or terrain
-            // toggles there: those work on the server-drawn image), and a scale bar on its flat
-            // maps but not on the perspective globe, whose perspective has no single scale.
+            // A tessellated view shows its field's own legend, and a scale bar on its flat maps
+            // but not on the perspective globe, whose perspective has no single scale.
             mapView={meshField ?? mapView}
             showScaleBar={!(meshField && projection === "globe")}
             projection={projection}
@@ -3092,18 +3103,18 @@ export default function App() {
             mapWrapperRef={mapWrapperRef}
             hasWorld={!!summary}
             highlightedBiome={highlightedBiome}
-            onBiomeClick={meshField ? undefined : (label) => setHighlightedBiome((cur) => (cur === label ? null : label))}
+            onBiomeClick={(label) => setHighlightedBiome((cur) => (cur === label ? null : label))}
             showMountains={showMountains}
-            onToggleMountains={meshField ? undefined : () => setShowMountains((cur) => !cur)}
+            onToggleMountains={() => setShowMountains((cur) => !cur)}
             showPlainsPlateaus={showPlainsPlateaus}
-            onTogglePlainsPlateaus={meshField ? undefined : () => setShowPlainsPlateaus((cur) => !cur)}
+            onTogglePlainsPlateaus={() => setShowPlainsPlateaus((cur) => !cur)}
             overlays={
               animating
                 ? undefined
                 : supportsOverlays(mapView)
                   ? mapOverlays
-                  : meshField && tessellatedLines.plateBoundaries
-                    ? ["plateBoundaries"]
+                  : meshField
+                    ? tessellatedLines.plateMotion ? [...mapOverlays, "plateMotion"] : mapOverlays
                     : undefined
             }
           />

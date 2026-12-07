@@ -34,6 +34,27 @@ float limbShade() {
 }
 `;
 
+// The legend's click-to-highlight, as MapCanvas does it on the 2D maps: every pixel whose class
+// code isn't selected turns a dim gray.
+const HIGHLIGHT_GLSL = /* glsl */ `
+uniform sampler2D uLandId;
+uniform sampler2D uOceanId;
+uniform int uHighlightCount;
+uniform int uHighlightCodes[16];
+
+float classCode(sampler2D grid, vec2 uv) {
+  return floor(texture(grid, uv).r * 255.0 + 0.5);
+}
+
+vec3 highlighted(vec3 rgb, float code) {
+  if (uHighlightCount == 0) return rgb;
+  for (int i = 0; i < uHighlightCount; i++) {
+    if (abs(code - float(uHighlightCodes[i])) < 0.5) return rgb;
+  }
+  return vec3(dot(rgb, vec3(0.3, 0.59, 0.11)) * 0.35);
+}
+`;
+
 const ELEVATION_VERTEX_IO = /* glsl */ `
 in float elevation_m;
 in float hillshade;
@@ -72,9 +93,17 @@ void passElevationSurface() {
 // `inland_sea`, `glacier` and `frozen_lake` are cut at 0 or 0.5 per pixel, so their edges
 // curve (globeSurface.ts explains the [-1, 1] coding of the first two).
 export const ELEVATION_VERTEX_SHADER = /* glsl */ `
+in float mountain;
+in float plains_plateau;
+
+out float vMountain;
+out float vPlains;
+
 ${ELEVATION_VERTEX_IO}
 
 void main() {
+  vMountain = mountain;
+  vPlains = plains_plateau;
   passElevationSurface();
 }
 `;
@@ -130,6 +159,14 @@ precision highp float;
 
 ${ELEVATION_FRAGMENT_COMMON}
 uniform vec3 uGlacierTone; // base, range, full elevation (m)
+uniform vec3 uMountainRGB;
+uniform vec3 uPlainsRGB;
+uniform float uTerrainAlpha;
+uniform float uShowMountains;
+uniform float uShowPlains;
+
+in float vMountain;
+in float vPlains;
 
 void main() {
   float eRaw = vElevation - uSeaLevel;
@@ -142,6 +179,9 @@ void main() {
   float water = edgeMask(vLake, 0.0);
   float frozenLake = edgeMask(vFrozenLake, 0.5) * water * (1.0 - glacier);
   vec3 rgb = mix(hypsometric(eSea), hypsometric(eLand), landMask) * vHillshade;
+  // Under the water and ice, which win over a terrain tint as on the 2D view.
+  rgb = mix(rgb, uMountainRGB, uTerrainAlpha * uShowMountains * edgeMask(vMountain, 0.5));
+  rgb = mix(rgb, uPlainsRGB, uTerrainAlpha * uShowPlains * edgeMask(vPlains, 0.5));
   vec3 waterRgb = vInlandSea > 0.5 ? uSeaRGB : uLakeRGB;
   rgb = mix(rgb, waterRgb, water);
   rgb = mix(rgb, uGlacierRGB, vSeaIce * (1.0 - max(glacier, frozenLake)));
@@ -194,6 +234,7 @@ export const BIOME_FRAGMENT_SHADER = /* glsl */ `
 precision highp float;
 
 ${BIOME_GRID_UV}
+${HIGHLIGHT_GLSL}
 
 in vec3 vBody;
 in float vCoast;
@@ -207,6 +248,7 @@ void main() {
   float w = max(fwidth(vCoast), 1e-4);
   float landMask = smoothstep(-w, w, vCoast);
   vec3 rgb = mix(texture(uOceanGrid, uv).rgb, texture(uLandGrid, uv).rgb, landMask);
+  rgb = highlighted(rgb, vCoast > 0.0 ? classCode(uLandId, uv) : classCode(uOceanId, uv));
   fragColor = vec4(rgb * limbShade(), 1.0);
 }
 `;
@@ -237,6 +279,9 @@ precision highp float;
 
 ${ELEVATION_FRAGMENT_COMMON}
 ${BIOME_GRID_UV}
+${HIGHLIGHT_GLSL}
+uniform float uLakeCode;
+uniform float uSeaCode;
 uniform float uReliefBlendMax;
 uniform float uReliefElevationRangeM;
 uniform float uOceanPelagicReliefBlend;
@@ -264,6 +309,10 @@ void main() {
   // Combined passes glacier_tone = 1.0 to _surface_ice_colors, unlike Elevation's GLACIER_TONE_*.
   rgb = mix(rgb, uGlacierRGB, frozenLake);
   rgb = mix(rgb, min(uGlacierRGB * vHillshade, vec3(1.0)), glacier);
+  float code = landMask > 0.5 ? classCode(uLandId, uv) : classCode(uOceanId, uv);
+  // Open water has its own legend rows; ice over it keeps the grid's ice class.
+  if (water > 0.5 && max(glacier, frozenLake) <= 0.5) code = vInlandSea > 0.5 ? uSeaCode : uLakeCode;
+  rgb = highlighted(rgb, code);
   fragColor = vec4(clamp(rgb, 0.0, 1.0) * limbShade(), 1.0);
 }
 `;

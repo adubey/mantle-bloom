@@ -18,12 +18,17 @@ export interface BaseElevationUniformValues {
 
 export interface ElevationUniformValues extends BaseElevationUniformValues {
   glacierTone: [number, number, number]; // base, range, full elevation (m)
+  mountainRGB: [number, number, number];
+  plainsRGB: [number, number, number];
+  terrainAlpha: number;
 }
 
 export interface CombinedUniformValues extends BaseElevationUniformValues {
   reliefBlendMax: number;
   reliefElevationRangeM: number;
   oceanPelagicReliefBlend: number;
+  lakeCode: number;
+  seaCode: number;
 }
 
 function unitRgb(rgb: number[]): [number, number, number] {
@@ -47,6 +52,9 @@ export function elevationUniformValues(palette: ElevationPalette): ElevationUnif
   return {
     ...baseUniformValues(palette),
     glacierTone: [palette.glacier_tone_base, palette.glacier_tone_range, palette.glacier_tone_full_elevation_m],
+    mountainRGB: unitRgb(palette.mountain_rgb),
+    plainsRGB: unitRgb(palette.plains_plateau_rgb),
+    terrainAlpha: palette.terrain_overlay_alpha,
   };
 }
 
@@ -56,5 +64,7 @@ export function combinedUniformValues(palette: CombinedPalette): CombinedUniform
     reliefBlendMax: palette.relief_blend_max,
     reliefElevationRangeM: palette.relief_elevation_range_m,
     oceanPelagicReliefBlend: palette.ocean_pelagic_relief_blend,
+    lakeCode: palette.lake_id_code,
+    seaCode: palette.sea_id_code,
   };
 }

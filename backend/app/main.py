@@ -16,6 +16,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -41,6 +42,7 @@ from . import (
     healpix_grid,
     lithosphere_plate,
     mantle,
+    map_layer_data,
     map_overlays,
     npz_save,
     painted_world,
@@ -343,14 +345,33 @@ class ClientRenderRequest(BaseModel):
     plate_boundaries: bool = False
     coastline: bool = False
     graticule: bool = False
+    # The climate and motion layers (#1179): wind, ocean currents, plate motion, and at most one
+    # scalar shading, named as its overlay layer.
+    wind: bool = False
+    ocean_currents: bool = False
+    plate_motion: bool = False
+    shading: Literal["temperatureLayer", "humidityLayer", "precipitationLayer"] | None = None
     globe_distance: float = 3.0
+
+    def map_layers(self) -> set[str]:
+        """The `map_layer_data` layers the enabled flags ask for."""
+        flags = (
+            (self.wind, map_overlays.WIND_LAYER),
+            (self.ocean_currents, map_overlays.OCEAN_CURRENTS_LAYER),
+            (self.plate_motion, map_layer_data.PLATE_MOTION_LAYER),
+        )
+        layers = {layer for on, layer in flags if on}
+        if self.shading is not None:
+            layers.add(self.shading)
+        return layers
 
     def params(self) -> dict:
         """The fields as a recovery record and a reattaching tab read them. `graticule` needs no
         server data: it is drawn from the flag alone."""
         return {
             "rivers": self.rivers, "plate_boundaries": self.plate_boundaries, "coastline": self.coastline,
-            "graticule": self.graticule, "globe_distance": self.globe_distance,
+            "graticule": self.graticule, "wind": self.wind, "ocean_currents": self.ocean_currents,
+            "plate_motion": self.plate_motion, "shading": self.shading, "globe_distance": self.globe_distance,
         }
 
 
@@ -993,6 +1014,8 @@ def _line_layers_payload(world: World, layers: ClientRenderRequest) -> dict:
             payload["coastline_segments"] = lines["coastline_segments"]
     if layers.plate_boundaries:
         payload["plates"] = _plates_payload(world)["plates"]
+    if layers.map_layers():
+        payload["map_layers"] = map_layer_data.layer_data(world, layers.map_layers())
     return payload
 
 
@@ -2228,13 +2251,17 @@ def _admin_preview(session, projection, view, width, height, rotation, has_relie
     return None if entry is None else entry["image_base64"]
 
 
-def _globe_payload(world: World, world_id: str, field: str, smooth_sea_ice: bool, soft_sea_ice_edge: bool) -> bytes:
+def _globe_payload(
+    world: World, world_id: str, field: str, smooth_sea_ice: bool, soft_sea_ice_edge: bool,
+    terrain_relief: bool = False,
+) -> bytes:
     """`/globe`'s binary mesh for `world`; the caller holds the session lock (or the run does)."""
     started = time.perf_counter()
     mesh = globe_mesh.globe_mesh(world)
     meshed = time.perf_counter()
     attributes = globe_mesh.field_attributes(
         world, mesh, field, smooth_sea_ice=smooth_sea_ice, soft_sea_ice_edge=soft_sea_ice_edge,
+        terrain_relief=terrain_relief,
     )
     sampled = time.perf_counter()
     payload = globe_mesh.encode(world, field, mesh, attributes, world_id=world_id)
@@ -2247,7 +2274,10 @@ def _globe_payload(world: World, world_id: str, field: str, smooth_sea_ice: bool
 
 
 @app.get("/worlds/{world_id}/globe")
-def globe(world_id: str, field: str = "elevation", smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True) -> Response:
+def globe(
+    world_id: str, field: str = "elevation", smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
+    terrain_relief: bool = False,
+) -> Response:
     """The tessellated views' mesh: the node triangulation plus `field`'s per-vertex values, in
     globe_mesh's binary container (docs/api-reference.md). The browser colours and rotates it,
     so a rotation needs no new request. `400` for an unknown field, `404` before generate.
@@ -2258,8 +2288,21 @@ def globe(world_id: str, field: str = "elevation", smooth_sea_ice: bool = True, 
         raise HTTPException(status_code=400, detail=f"unknown globe field {field!r}; choices are {globe_mesh.FIELDS}")
     with session.lock:
         world = _require_world(session)
-        payload = _globe_payload(world, world_id, field, smooth_sea_ice, soft_sea_ice_edge)
+        payload = _globe_payload(world, world_id, field, smooth_sea_ice, soft_sea_ice_edge, terrain_relief)
     return Response(content=payload, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/worlds/{world_id}/map-layers")
+def map_layers(world_id: str, layers: str) -> dict:
+    """The tessellated views' climate and motion layers as data in the world's own frame
+    (map_layer_data.py), so the browser can rotate them with the mesh (#1179). `layers` is a
+    comma-separated list. `400` for an unknown layer, `404` before generate."""
+    session = _session_or_404(world_id)
+    wanted = {name for name in layers.split(",") if name}
+    if not wanted or wanted.difference(map_layer_data.LAYERS):
+        raise HTTPException(status_code=400, detail=f"unknown map layers {layers!r}; choices are {map_layer_data.LAYERS}")
+    with session.lock:
+        return map_layer_data.layer_data(_require_world(session), wanted)
 
 
 @app.get("/worlds/{world_id}/cross-section")

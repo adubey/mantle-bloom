@@ -15,6 +15,9 @@ describe("globePalette", () => {
       glacier_tone_range: 0.07,
       glacier_tone_full_elevation_m: 4500,
       lake_visible_depth_m: 1,
+      mountain_rgb: [255, 0, 0],
+      plains_plateau_rgb: [0, 255, 0],
+      terrain_overlay_alpha: 0.35,
     });
     assert.deepEqual(Array.from(values.stopE), stops);
     assert.deepEqual(Array.from(values.stopRGB.subarray(0, 3)), [1, 0, 0.2].map((v) => Math.fround(v)));
@@ -34,6 +37,8 @@ describe("globePalette", () => {
       relief_blend_max: 0.55,
       relief_elevation_range_m: 6000,
       ocean_pelagic_relief_blend: 0.5,
+      lake_id_code: 38,
+      sea_id_code: 40,
     });
     assert.deepEqual(Array.from(values.stopE), stops);
     assert.deepEqual(Array.from(values.stopRGB.subarray(0, 3)), [0.2, 0.4, 0.6].map((v) => Math.fround(v)));
@@ -46,6 +51,7 @@ describe("globePalette", () => {
     assert.throws(() => elevationUniformValues({
       stops_m: [0], stops_rgb: [[0, 0, 0]], lake_rgb: [0, 0, 0], sea_rgb: [0, 0, 0], glacier_rgb: [0, 0, 0],
       glacier_tone_base: 1, glacier_tone_range: 0, glacier_tone_full_elevation_m: 1, lake_visible_depth_m: 1,
+      mountain_rgb: [0, 0, 0], plains_plateau_rgb: [0, 0, 0], terrain_overlay_alpha: 0,
     }), /11 elevation stops/);
   });
 });

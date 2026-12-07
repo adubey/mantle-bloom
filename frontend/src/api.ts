@@ -2,6 +2,8 @@ import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type Columna
 import { requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
 import type { MapOverlayLayer } from "./mapOverlays";
+import type { MapLayerData, MapLayerName, ScalarLayerName } from "./mapLayers";
+import type { TessellatedLines } from "./tessellatedLines";
 
 export type { WorldId } from "./worldRoutes";
 
@@ -947,16 +949,7 @@ export interface AnimationJobStatus {
   // "client_rendered" for a tessellated view, whose frames this tab draws (#1166);
   // `client_render` then says how, so a reloaded tab can carry on.
   mode?: "server_rendered" | "client_rendered";
-  client_render?: {
-    rivers: boolean;
-    plate_boundaries: boolean;
-    coastline: boolean;
-    graticule: boolean;
-    globe_distance: number;
-    width: number;
-    height: number;
-    rotation: string | null;
-  } | null;
+  client_render?: (ClientRenderRecord & { width: number; height: number; rotation: string | null }) | null;
 }
 
 // Play/Stop (backend app/run_control.py, #375): the server steps the world itself while
@@ -1032,9 +1025,16 @@ export function renderWorld(
 // globeMesh.ts's decodeGlobeMesh reads (see docs/api-reference.md, GET /worlds/{world_id}/globe).
 // Takes the route's smooth_sea_ice / soft_sea_ice_edge defaults, as renderWorld does for the
 // 2D maps today; a UI toggle for either would have to be passed here too.
-export function fetchGlobeMesh(worldId: WorldId, field: GlobeField, signal?: AbortSignal): Promise<ArrayBuffer> {
+export function fetchGlobeMesh(worldId: WorldId, field: GlobeField, terrainRelief = false): Promise<ArrayBuffer> {
   const params = new URLSearchParams({ field });
-  return fetch(`${worldBase(API_BASE, worldId)}/globe?${params}`, { signal }).then(asArrayBuffer);
+  if (terrainRelief) params.set("terrain_relief", "true");
+  return fetch(`${worldBase(API_BASE, worldId)}/globe?${params}`).then(asArrayBuffer);
+}
+
+// The tessellated views' climate and motion layers as data (#1179, see mapLayers.ts).
+export function fetchMapLayers(worldId: WorldId, layers: MapLayerName[]): Promise<MapLayerData> {
+  const params = new URLSearchParams({ layers: layers.join(",") });
+  return fetch(`${worldBase(API_BASE, worldId)}/map-layers?${params}`).then(asJson<MapLayerData>);
 }
 
 // Fetch one rendered frame from the shallow mantle cross-section route. The output size is
@@ -1484,15 +1484,7 @@ export async function animateWorld(
         num_frames: numFrames,
         unbounded,
         preview_intermediate_steps: previewIntermediateSteps,
-        client_render: clientRender
-          ? {
-            rivers: clientRender.rivers,
-            plate_boundaries: clientRender.plateBoundaries,
-            coastline: clientRender.coastline,
-            graticule: clientRender.graticule,
-            globe_distance: clientRender.globeDistance,
-          }
-          : undefined,
+        client_render: clientRender ? clientRenderBody(clientRender) : undefined,
       }),
     },
     { projection, view, width, height, requestedFrames: numFrames, stepsPerFrame, unbounded, previewIntermediateSteps },
@@ -1502,21 +1494,57 @@ export async function animateWorld(
   );
 }
 
-// What the browser needs to draw a tessellated recording's frames (#1166): the line layers as
+// What the browser needs to draw a tessellated recording's frames (#1166): the layers as
 // enabled when it started, and the globe camera distance, fixed for the whole run.
-export interface ClientRenderParams {
+export type ClientRenderParams = TessellatedLines & { globeDistance: number };
+
+// The same as the server records it, for a reload or a recovery.
+export interface ClientRenderRecord {
   rivers: boolean;
-  plateBoundaries: boolean;
+  plate_boundaries: boolean;
   coastline: boolean;
   graticule: boolean;
-  globeDistance: number;
+  wind?: boolean;
+  ocean_currents?: boolean;
+  plate_motion?: boolean;
+  shading?: ScalarLayerName | null;
+  globe_distance: number;
+}
+
+export function clientRenderBody(params: ClientRenderParams): ClientRenderRecord {
+  return {
+    rivers: params.rivers,
+    plate_boundaries: params.plateBoundaries,
+    coastline: params.coastline,
+    graticule: params.graticule,
+    wind: params.wind,
+    ocean_currents: params.oceanCurrents,
+    plate_motion: params.plateMotion,
+    shading: params.shading && `${params.shading}Layer`,
+    globe_distance: params.globeDistance,
+  };
+}
+
+export function linesFromClientRender(record: ClientRenderRecord): TessellatedLines {
+  return {
+    rivers: record.rivers,
+    plateBoundaries: record.plate_boundaries,
+    coastline: record.coastline,
+    graticule: record.graticule,
+    wind: record.wind ?? false,
+    oceanCurrents: record.ocean_currents ?? false,
+    plateMotion: record.plate_motion ?? false,
+    shading: record.shading ? (record.shading.replace(/Layer$/, "") as TessellatedLines["shading"]) : null,
+  };
 }
 
 // One frame of a tessellated recording to draw: the GET /globe mesh and the line data the
 // enabled layers draw (keys of a disabled layer are absent).
 export interface RecordingFrameData {
   mesh: ArrayBuffer;
-  lines: { map_rivers?: MapRiverSegments; coastline_segments?: Segment[]; plates?: PlateSummary[] };
+  lines: {
+    map_rivers?: MapRiverSegments; coastline_segments?: Segment[]; plates?: PlateSummary[]; map_layers?: MapLayerData;
+  };
 }
 
 // Splits GET /animate/frames/{n}'s body: a u32 little-endian mesh length, the mesh, then JSON.
@@ -1604,13 +1632,7 @@ export interface AnimationRecovery {
   width: number;
   height: number;
   // Present when the interrupted run was a tessellated recording (#1166).
-  client_render?: {
-    rivers: boolean;
-    plate_boundaries: boolean;
-    coastline: boolean;
-    graticule: boolean;
-    globe_distance: number;
-  };
+  client_render?: ClientRenderRecord;
 }
 
 export async function fetchAnimationRecovery(worldId: WorldId): Promise<AnimationRecovery | null> {

@@ -34,12 +34,17 @@ export interface ElevationPalette extends BaseElevationPalette {
   glacier_tone_base: number;
   glacier_tone_range: number;
   glacier_tone_full_elevation_m: number;
+  mountain_rgb: number[];
+  plains_plateau_rgb: number[];
+  terrain_overlay_alpha: number;
 }
 
 export interface CombinedPalette extends BaseElevationPalette {
   relief_blend_max: number;
   relief_elevation_range_m: number;
   ocean_pelagic_relief_blend: number;
+  lake_id_code: number;
+  sea_id_code: number;
 }
 
 // Empty: Biome's colours travel in its grids.

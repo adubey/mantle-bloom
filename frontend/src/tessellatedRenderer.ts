@@ -5,7 +5,7 @@
 
 import {
   BufferAttribute, BufferGeometry, ClampToEdgeWrapping, CubeCamera, DataTexture, DoubleSide, FrontSide, GLSL3,
-  LinearFilter, LinearMipmapLinearFilter, Matrix3, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
+  LinearFilter, LinearMipmapLinearFilter, Matrix3, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
   RGBAFormat, RepeatWrapping, Scene, ShaderMaterial, Sphere, UnsignedByteType, Vector2, Vector3, WebGLCubeRenderTarget,
   WebGLRenderTarget, WebGLRenderer,
 } from "three";
@@ -17,6 +17,7 @@ import {
   buildCoastlineBatch, buildGraticuleBatch, buildPlateBoundaryBatch, buildRiverBatches,
 } from "./globeLines";
 import { createLinePass, disposeLinePass, renderLinePass, setLineBatch, type LinePass } from "./globeLinePass";
+import { createShadingPass, disposeShadingPass, renderShadingPass, setShading, type ShadingPass } from "./globeShadingPass";
 import { type CombinedPalette, type ElevationPalette, type GlobeGrid } from "./globeMesh";
 import { combinedUniformValues, elevationUniformValues, type BaseElevationUniformValues } from "./globePalette";
 import {
@@ -26,6 +27,7 @@ import {
 } from "./globeShaders";
 import { rgbaTexels, type GlobeSurface } from "./globeSurface";
 import { IDENTITY_ROTATION, type Mat3 } from "./rotation";
+import { shadingData, type MapLayerData, type ScalarLayerData } from "./mapLayers";
 import type { TessellatedLines } from "./tessellatedLines";
 
 export const BACKGROUND = 0x0b1020; // render_image.BACKGROUND_RGB
@@ -65,6 +67,28 @@ export interface GlobeScene {
   flat: FlatPass | null;
   blur: BlurPass | null;
   linePass: LinePass;
+  shading: ShadingPass;
+  // The legend's biome highlight and terrain toggles, applied to every mesh shown.
+  highlight: LegendHighlight;
+}
+
+export interface LegendHighlight {
+  // Class codes to keep lit (legendData.ts HighlightTarget.idCodes); empty highlights nothing.
+  idCodes: number[];
+  mountains: boolean;
+  plainsPlateaus: boolean;
+}
+
+export const NO_HIGHLIGHT: LegendHighlight = { idCodes: [], mountains: false, plainsPlateaus: false };
+
+// The most codes one legend row names (legendData.ts's largest group fits comfortably).
+export const MAX_HIGHLIGHT_CODES = 16;
+
+function highlightUniforms() {
+  return {
+    uHighlightCount: { value: 0 },
+    uHighlightCodes: { value: new Array<number>(MAX_HIGHLIGHT_CODES).fill(0) },
+  };
 }
 
 export function buildGeometry(data: GlobeSurface): BufferGeometry {
@@ -100,6 +124,11 @@ export function elevationMaterial(data: GlobeSurface): ShaderMaterial {
     uniforms: {
       ...baseElevationUniforms(data.header.sea_level_m, values),
       uGlacierTone: { value: new Vector3(...values.glacierTone) },
+      uMountainRGB: { value: new Vector3(...values.mountainRGB) },
+      uPlainsRGB: { value: new Vector3(...values.plainsRGB) },
+      uTerrainAlpha: { value: values.terrainAlpha },
+      uShowMountains: { value: 0 },
+      uShowPlains: { value: 0 },
     },
   });
 }
@@ -117,16 +146,29 @@ export function biomeTexture(grid: GlobeGrid): DataTexture {
   return texture;
 }
 
-export function biomeMaterial(land: DataTexture, ocean: DataTexture): ShaderMaterial {
+// Class codes must be read exactly, never blended between cells.
+export function biomeIdTexture(grid: GlobeGrid): DataTexture {
+  const texture = biomeTexture(grid);
+  texture.minFilter = NearestFilter;
+  texture.magFilter = NearestFilter;
+  return texture;
+}
+
+export function biomeMaterial(land: DataTexture, ocean: DataTexture, landId: DataTexture, oceanId: DataTexture): ShaderMaterial {
   return new ShaderMaterial({
     glslVersion: GLSL3,
     vertexShader: BIOME_VERTEX_SHADER,
     fragmentShader: BIOME_FRAGMENT_SHADER,
-    uniforms: { uLandGrid: { value: land }, uOceanGrid: { value: ocean }, uLimbShade: { value: 1 } },
+    uniforms: {
+      uLandGrid: { value: land }, uOceanGrid: { value: ocean }, uLimbShade: { value: 1 },
+      uLandId: { value: landId }, uOceanId: { value: oceanId }, ...highlightUniforms(),
+    },
   });
 }
 
-export function combinedMaterial(data: GlobeSurface, land: DataTexture, ocean: DataTexture): ShaderMaterial {
+export function combinedMaterial(
+  data: GlobeSurface, land: DataTexture, ocean: DataTexture, landId: DataTexture, oceanId: DataTexture,
+): ShaderMaterial {
   const values = combinedUniformValues(data.header.palette as CombinedPalette);
   return new ShaderMaterial({
     glslVersion: GLSL3,
@@ -139,6 +181,11 @@ export function combinedMaterial(data: GlobeSurface, land: DataTexture, ocean: D
       uReliefBlendMax: { value: values.reliefBlendMax },
       uReliefElevationRangeM: { value: values.reliefElevationRangeM },
       uOceanPelagicReliefBlend: { value: values.oceanPelagicReliefBlend },
+      uLandId: { value: landId },
+      uOceanId: { value: oceanId },
+      uLakeCode: { value: values.lakeCode },
+      uSeaCode: { value: values.seaCode },
+      ...highlightUniforms(),
     },
   });
 }
@@ -167,12 +214,15 @@ export function showMesh(globe: GlobeScene, data: GlobeSurface) {
   if (data.header.vertex_count === 0) return;
   const needsGrids = data.header.field === "biome" || data.header.field === "combined";
   const textures = needsGrids
-    ? [biomeTexture(grid(data, "biome_land_rgb")), biomeTexture(grid(data, "biome_ocean_rgb"))]
+    ? [
+      biomeTexture(grid(data, "biome_land_rgb")), biomeTexture(grid(data, "biome_ocean_rgb")),
+      biomeIdTexture(grid(data, "biome_land_id")), biomeIdTexture(grid(data, "biome_ocean_id")),
+    ]
     : [];
   const material = data.header.field === "combined"
-    ? combinedMaterial(data, textures[0], textures[1])
+    ? combinedMaterial(data, textures[0], textures[1], textures[2], textures[3])
     : data.header.field === "biome"
-    ? biomeMaterial(textures[0], textures[1])
+    ? biomeMaterial(textures[0], textures[1], textures[2], textures[3])
     : elevationMaterial(data);
   const mesh = new Mesh(buildGeometry(data), material);
   mesh.matrixAutoUpdate = false;
@@ -180,6 +230,28 @@ export function showMesh(globe: GlobeScene, data: GlobeSurface) {
   globe.mesh = mesh;
   globe.textures = textures;
   globe.scene.add(mesh);
+  applyHighlight(globe);
+}
+
+function applyHighlight(globe: GlobeScene) {
+  const uniforms = globe.mesh?.material.uniforms;
+  if (!uniforms) return;
+  const { idCodes, mountains, plainsPlateaus } = globe.highlight;
+  if (uniforms.uHighlightCount) {
+    uniforms.uHighlightCount.value = Math.min(idCodes.length, MAX_HIGHLIGHT_CODES);
+    (uniforms.uHighlightCodes.value as number[]).forEach((_, i, codes) => { codes[i] = idCodes[i] ?? 0; });
+  }
+  if (uniforms.uShowMountains) {
+    uniforms.uShowMountains.value = mountains ? 1 : 0;
+    uniforms.uShowPlains.value = plainsPlateaus ? 1 : 0;
+  }
+}
+
+export function setHighlight(globe: GlobeScene, highlight: LegendHighlight) {
+  globe.highlight = highlight;
+  applyHighlight(globe);
+  // The flat maps sample the mesh's colours from the cube map.
+  if (globe.flat) globe.flat.stale = true;
 }
 
 // The server's display frame applies p' = R p (render_image._rotate); R is the mesh's model
@@ -222,7 +294,7 @@ export function createGlobeScene(canvas: HTMLCanvasElement, options: GlobeSceneO
   camera.up.set(0, 0, 1);
   return {
     renderer, scene: new Scene(), camera, mesh: null, textures: [], rotation: IDENTITY_ROTATION, flat: null, blur: null,
-    linePass: createLinePass(),
+    linePass: createLinePass(), shading: createShadingPass(), highlight: NO_HIGHLIGHT,
   };
 }
 
@@ -396,6 +468,10 @@ export function renderFrame(
   globe.renderer.setClearColor(BACKGROUND, 1);
   globe.renderer.render(blur.scene, blur.camera);
 
+  // Over the surface and under every line, as the 2D maps stack their overlays.
+  if (lines.shading) {
+    renderShadingPass(globe.renderer, globe.shading, projection, globe.rotation, globe.camera.position.x, viewport, buffer);
+  }
   renderLinePass(
     globe.renderer, globe.linePass, blur.midTarget, globe.camera, projection, globe.rotation, viewport, buffer, lines,
   );
@@ -427,6 +503,16 @@ export function syncGraticule(globe: GlobeScene, uploaded: UploadedLineRefs, lin
   }
 }
 
+// Uploads the climate wash the toggles ask for, if it changed since `uploaded` was updated.
+export function syncShading(
+  globe: GlobeScene, uploaded: { shading: ScalarLayerData | null }, lines: TessellatedLines, data: MapLayerData | null,
+) {
+  const wanted = shadingData(data, lines);
+  if (uploaded.shading === wanted) return;
+  setShading(globe.shading, wanted);
+  uploaded.shading = wanted;
+}
+
 // Uploads the data layers that are on and changed since `uploaded` was last updated.
 export function syncDataLines(globe: GlobeScene, uploaded: UploadedLineRefs, lines: TessellatedLines, data: LineData) {
   if (lines.rivers && uploaded.mapRiversRef !== data.mapRivers) {
@@ -451,5 +537,6 @@ export function disposeGlobeScene(globe: GlobeScene) {
   disposeFlatPass(globe);
   disposeBlurPass(globe);
   disposeLinePass(globe.linePass);
+  disposeShadingPass(globe.shading);
   globe.renderer.dispose();
 }
