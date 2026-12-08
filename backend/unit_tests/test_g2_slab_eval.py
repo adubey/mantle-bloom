@@ -42,12 +42,13 @@ def _sample_row(
     }
 
 
-def _make_run(seed: int, arm: str, by_myr: dict[str, dict], residual: float = 1e-14) -> dict:
+def _make_run(seed: int, arm: str, by_myr: dict[str, dict], residual: float = 1e-14, hm_residual: float = 1e-14) -> dict:
     return {
         "protocol": "RFC0023-g2-slab-eval-v1",
         "arm": arm,
         "seed": seed,
         "max_slab_ledger_relative_residual": residual,
+        "max_hm_ledger_relative_residual": hm_residual,
         "samples": by_myr,
     }
 
@@ -81,7 +82,10 @@ def test_attribution_deltas_and_passing_gate():
         "A4": [_make_run(s, "A4", {t: _sample_row(s2=0.52, s1=0.20, two_sided=0.02, age_all=45.0, age_fresh=36.0, fresh_share=0.42, init_pull=0.75 if s < 16 else 0.30) for t in ("50", "100", "150", "200")}) for s in range(20)],
     }
     summaries = {arm: g2.aggregate_arm_runs(runs) for arm, runs in arm_runs.items()}
-    deltas = g2.compute_attribution_deltas(summaries)
+    deltas = g2.compute_attribution_deltas(arm_runs)
+    assert deltas["A1m-A1p"]["n"] == 10
+    assert deltas["A4-A3"]["n"] == 10
+    assert deltas["A4-A0"]["n"] == 20
     assert deltas["A1m-A1p"]["200"]["s2_area_share_plates_pulled_under_10pct"] == pytest.approx(0.08)
     assert deltas["A2-A1"]["200"]["s2_area_share_plates_pulled_under_10pct"] == pytest.approx(0.08)
 
@@ -97,15 +101,16 @@ def test_attribution_deltas_and_passing_gate():
 def test_gate_falsification_and_step_check_failures():
     a0_samples = {t: _sample_row(s2=0.20, s1=0.40, two_sided=0.45, age_all=10.0, age_fresh=10.0, fresh_share=1.0) for t in ("50", "100", "150", "200")}
     a4_samples = {t: _sample_row(s2=0.24, s1=0.20, two_sided=0.05, age_all=12.0, age_fresh=20.0, fresh_share=0.10, init_pull=0.20) for t in ("50", "100", "150", "200")}
-    summaries = {
-        "A0": g2.aggregate_arm_runs([_make_run(s, "A0", a0_samples) for s in range(10)]),
-        "A1p": g2.aggregate_arm_runs([_make_run(s, "A1p", a4_samples) for s in range(10)]),
-        "A1m": g2.aggregate_arm_runs([_make_run(s, "A1m", a4_samples) for s in range(10)]),
-        "A1": g2.aggregate_arm_runs([_make_run(s, "A1", a4_samples) for s in range(10)]),
-        "A2": g2.aggregate_arm_runs([_make_run(s, "A2", a4_samples) for s in range(10)]),
-        "A4": g2.aggregate_arm_runs([_make_run(s, "A4", a4_samples, residual=1e-5) for s in range(10)]),
+    arm_runs = {
+        "A0": [_make_run(s, "A0", a0_samples) for s in range(10)],
+        "A1p": [_make_run(s, "A1p", a4_samples) for s in range(10)],
+        "A1m": [_make_run(s, "A1m", a4_samples) for s in range(10)],
+        "A1": [_make_run(s, "A1", a4_samples) for s in range(10)],
+        "A2": [_make_run(s, "A2", a4_samples) for s in range(10)],
+        "A4": [_make_run(s, "A4", a4_samples, residual=1e-5, hm_residual=1e-5) for s in range(10)],
     }
-    deltas = g2.compute_attribution_deltas(summaries)
+    summaries = {arm: g2.aggregate_arm_runs(runs) for arm, runs in arm_runs.items()}
+    deltas = g2.compute_attribution_deltas(arm_runs)
     bad_step2 = [_make_run(s, "A4", {t: _sample_row(s2=0.40, s1=0.20, two_sided=0.05, age_all=12.0, age_fresh=20.0, fresh_share=0.10) for t in ("50", "100", "150", "200")}) for s in range(5)]
     sc = g2.check_step_consistency([_make_run(s, "A4", a4_samples) for s in range(5)], bad_step2)
     assert sc["passed"] is False
@@ -113,6 +118,8 @@ def test_gate_falsification_and_step_check_failures():
     gate = g2.evaluate_g2_gate(summaries, deltas, step_check=sc)
     assert gate["passed"] is False
     assert gate["checks"]["slab_ledger_closure"] is False
+    assert gate["checks"]["hm_ledger_closure"] is False
+    assert gate["checks"]["cohort_20_seeds"] is False
     assert gate["falsification"]["memory_does_not_concentrate"] is True
     assert gate["falsification"]["memory_adds_nothing_beyond_one_sided"] is True
     assert gate["falsification"]["concentration_only_imposed"] is True
@@ -120,12 +127,39 @@ def test_gate_falsification_and_step_check_failures():
 
 
 def test_cmd_evaluate_with_g0_baseline(tmp_path: Path):
+    dev = json.loads((REPO / "analysis/issue958/development-seeds.json").read_text())
+    a4_dir = tmp_path / "runs" / "A4"
+    step2_dir = tmp_path / "step2"
+    a4_dir.mkdir(parents=True)
+    step2_dir.mkdir(parents=True)
+    for s in dev["seeds"]:
+        run = _make_run(int(s), "A4", {t: _sample_row(s2=0.55, s1=0.20, two_sided=0.02, age_all=45.0, age_fresh=38.0, fresh_share=0.45, plates=45.0) for t in ("50", "100", "150", "200")})
+        (a4_dir / f"{s}.json").write_text(json.dumps(run))
+    for s in dev["stage1"]:
+        run = _make_run(int(s), "A4", {t: _sample_row(s2=0.53, s1=0.21, two_sided=0.02, age_all=43.0, age_fresh=36.0, fresh_share=0.44, plates=45.0) for t in ("50", "100", "150", "200")})
+        (step2_dir / f"{s}.json").write_text(json.dumps(run))
+    out = tmp_path / "eval.json"
+    g2.cmd_evaluate(Namespace(
+        runs=tmp_path / "runs",
+        a0_baseline=REPO / "analysis/rfc0023/g0-baseline.json",
+        step2_runs=step2_dir,
+        no_initial_slabs=False,
+        out=out,
+    ))
+    data = json.loads(out.read_text())
+    assert "A0" in data["arms"] and "A4" in data["arms"]
+    assert data["attribution_deltas"]["A4-A0"]["n"] == 20
+    assert data["gate"]["passed"] is True
+
+
+def test_truncated_cohort_and_missing_step_check_fail_closed(tmp_path: Path):
+    dev = json.loads((REPO / "analysis/issue958/development-seeds.json").read_text())
     a4_dir = tmp_path / "runs" / "A4"
     a4_dir.mkdir(parents=True)
-    for s in range(20):
-        run = _make_run(s, "A4", {t: _sample_row(s2=0.55, s1=0.20, two_sided=0.02, age_all=45.0, age_fresh=38.0, fresh_share=0.45, plates=45.0) for t in ("50", "100", "150", "200")})
+    for s in dev["seeds"]:
+        run = _make_run(int(s), "A4", {t: _sample_row(s2=0.55, s1=0.20, two_sided=0.02, age_all=45.0, age_fresh=38.0, fresh_share=0.45, plates=45.0) for t in ("50", "100")})
         (a4_dir / f"{s}.json").write_text(json.dumps(run))
-    out = tmp_path / "eval.json"
+    out = tmp_path / "eval_trunc.json"
     g2.cmd_evaluate(Namespace(
         runs=tmp_path / "runs",
         a0_baseline=REPO / "analysis/rfc0023/g0-baseline.json",
@@ -134,8 +168,19 @@ def test_cmd_evaluate_with_g0_baseline(tmp_path: Path):
         out=out,
     ))
     data = json.loads(out.read_text())
-    assert "A0" in data["arms"] and "A4" in data["arms"]
-    assert data["gate"]["passed"] is True
+    assert data["gate"]["passed"] is False
+    assert "step_check_2myr" in data["gate"]["missing"]
+    assert "fresh_trench_share_200" in data["gate"]["missing"]
+
+
+def test_seed_subprocess_cmd_forwards_heldout(tmp_path: Path):
+    args = Namespace(
+        settings=Path("s.json"), setting="flow4-brake0.5", years=200.0, step_myr=1.0,
+        node_density=1.0, chunk_km=1250.0, at=[0.0, 50.0, 100.0, 150.0, 200.0],
+        pb2002_steps=None, f_seed=None, world_knobs={}, heldout=True,
+    )
+    cmd = g2._seed_subprocess_cmd(args, "A4", 123, tmp_path / "out.json")
+    assert "--heldout" in cmd
 
 
 def test_slab_ribbons_and_initial_persistence_denominator():
