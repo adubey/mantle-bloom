@@ -19,10 +19,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from scipy.ndimage import distance_transform_edt
 
 from app import _render_rust, animation_job, checkpoint, geometry, main, persistence, plates, render_image
-from app.hydroclimate import biomes, climate, hydrology, sea_ice
+from app.hydroclimate import _biomes_rust, _spill_path_rust, biomes, climate, sea_ice
 from app.world import World, generate_world, step_world
 
 
@@ -43,47 +42,16 @@ def _decode_png(png_bytes: bytes) -> np.ndarray:
     return np.asarray(Image.open(io.BytesIO(png_bytes)))
 
 
+def _force_python(monkeypatch) -> None:
+    """Turn off the Rust render pipeline and the native kernels the Python render path calls
+    (biome classification and shading, lake spill paths), for an all-Python reference image."""
+    for module in (_render_rust, _biomes_rust, _spill_path_rust):
+        monkeypatch.setattr(module, "RUST_AVAILABLE", False)
+
+
 def test_rust_render_extension_available():
     assert _render_rust.RUST_AVAILABLE is True
     assert _render_rust.render_pool_threads() >= 1
-
-
-def test_biome_kernels_match_python(monkeypatch):
-    rng = np.random.default_rng(7)
-    h, w = 48, 96
-    is_ocean = rng.random((h, w)) < 0.45
-    temp = np.linspace(-25.0, 28.0, h)[:, None] + rng.normal(0.0, 3.0, (h, w))
-    precip = np.exp(rng.uniform(3.0, 8.0, (h, w)))
-    elev = np.where(is_ocean, -2000.0, rng.uniform(0.0, 4500.0, (h, w)))
-    # Introduce exact ties to verify rankdata(method="average") parity.
-    elev[10:20, 10:20] = 500.0
-    lat = np.linspace(88.0, -88.0, h)
-    has_ice = is_ocean & (temp < -2.0)
-    sea_w = np.where(has_ice, 0.85, 0.15)
-
-    cont_rs = biomes.grid_continentality(is_ocean)
-    dist_rs = biomes.grid_dist_to_land_rad(is_ocean)
-    w_id_rs, w_sh_rs, ru_rs = biomes.smooth_biome_field_blend(
-        temp, precip, elev, np.zeros_like(elev), is_ocean,
-        lat_deg=lat, axial_tilt_deg=23.5, has_sea_ice=has_ice, sea_ice_weight=sea_w,
-    )
-    shade_rs = biomes.biome_relative_shade_factor(w_id_rs, elev)
-
-    monkeypatch.setattr(_render_rust, "RUST_AVAILABLE", False)
-    cont_py = biomes.grid_continentality(is_ocean)
-    dist_py = biomes.grid_dist_to_land_rad(is_ocean)
-    w_id_py, w_sh_py, ru_py = biomes.smooth_biome_field_blend(
-        temp, precip, elev, np.zeros_like(elev), is_ocean,
-        lat_deg=lat, axial_tilt_deg=23.5, has_sea_ice=has_ice, sea_ice_weight=sea_w,
-    )
-    shade_py = biomes.biome_relative_shade_factor(w_id_py, elev)
-
-    np.testing.assert_allclose(cont_rs, cont_py, rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(dist_rs, dist_py, rtol=1e-12, atol=1e-12)
-    np.testing.assert_array_equal(w_id_rs, w_id_py)
-    np.testing.assert_array_equal(ru_rs, ru_py)
-    np.testing.assert_allclose(w_sh_rs, w_sh_py, rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(shade_rs, shade_py, rtol=1e-12, atol=1e-12)
 
 
 @pytest.mark.parametrize("projection", ["behrmann", "eckert4", "globe"])
@@ -108,7 +76,7 @@ def test_alpha_id_channel_bit_exact_parity(monkeypatch, projection, view, rotate
         else np.eye(3)
     )
     rust_bytes = render_image.render_png(w, projection, view, 440, 244, rot)
-    monkeypatch.setattr(_render_rust, "RUST_AVAILABLE", False)
+    _force_python(monkeypatch)
     py_bytes = render_image.render_png(w, projection, view, 440, 244, rot)
 
     rust_rgba = _decode_png(rust_bytes)
@@ -127,7 +95,7 @@ def test_rgb_visual_parity(monkeypatch, projection, view):
     if view == "elevation":
         kwargs = {"show_mountains": True, "show_plains_plateaus": True}
     rust_img = _decode_png(render_image.render_png(w, projection, view, 440, 244, rot, **kwargs))
-    monkeypatch.setattr(_render_rust, "RUST_AVAILABLE", False)
+    _force_python(monkeypatch)
     py_img = _decode_png(render_image.render_png(w, projection, view, 440, 244, rot, **kwargs))
 
     rust_rgb = rust_img[:, :, :3].astype(np.int16)
@@ -148,14 +116,14 @@ def test_sea_ice_toggles_parity(monkeypatch):
                 smooth_sea_ice=smooth, soft_sea_ice_edge=soft,
             )
         )
-        monkeypatch.setattr(_render_rust, "RUST_AVAILABLE", False)
-        py_img = _decode_png(
-            render_image.render_png(
-                w, "behrmann", "combined", 320, 180, None,
-                smooth_sea_ice=smooth, soft_sea_ice_edge=soft,
+        with monkeypatch.context() as python_only:
+            _force_python(python_only)
+            py_img = _decode_png(
+                render_image.render_png(
+                    w, "behrmann", "combined", 320, 180, None,
+                    smooth_sea_ice=smooth, soft_sea_ice_edge=soft,
+                )
             )
-        )
-        monkeypatch.setattr(_render_rust, "RUST_AVAILABLE", True)
         np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
         assert float(np.abs(rust_img[:, :, :3].astype(int) - py_img[:, :, :3].astype(int)).mean()) <= 1.5
 
@@ -165,8 +133,11 @@ def test_disable_rust_env_falls_back_cleanly():
     env["MANTLE_BLOOM_DISABLE_RUST"] = "1"
     code = (
         "from app import _render_rust, render_image; "
+        "from app.hydroclimate import _biomes_rust, _spill_path_rust; "
         "from app.world import generate_world; "
         "assert _render_rust.RUST_AVAILABLE is False; "
+        "assert _biomes_rust.RUST_AVAILABLE is False; "
+        "assert _spill_path_rust.RUST_AVAILABLE is False; "
         "w = generate_world(seed=1, num_plates=4, node_density=0.5); "
         "b = render_image.render_png(w, 'behrmann', 'combined', 120, 68); "
         "assert b[:8] == b'\\x89PNG\\r\\n\\x1a\\n'"
@@ -358,65 +329,6 @@ def test_parallel_animation_mid_batch_failure_keeps_mp4_frame_without_progress_y
         assert sum(1 for _ in container.decode(video=0)) == 2
 
 
-def test_all_land_and_all_ocean_edt_continentality_biome_parity(monkeypatch):
-    land = np.ones((4, 8), dtype=bool)
-    np.testing.assert_allclose(_render_rust.grid_edt(land), distance_transform_edt(land), rtol=0.0, atol=1e-12)
-
-    all_land_ocean = np.zeros((4, 8), dtype=bool)
-    all_ocean = np.ones((4, 8), dtype=bool)
-    temp = np.full((4, 8), 10.0, dtype=np.float64)
-    precip = np.full((4, 8), 600.0, dtype=np.float64)
-    elev = np.full((4, 8), 200.0, dtype=np.float64)
-    slope = np.zeros((4, 8), dtype=np.float64)
-    lat_1d = np.full(4, 45.0, dtype=np.float64)
-
-    rs_cont = biomes.grid_continentality(all_land_ocean)
-    rs_dist = biomes.grid_dist_to_land_rad(all_land_ocean)
-    rs_ids = biomes.smooth_biome_field(temp, precip, elev, slope, all_land_ocean, lat_deg=lat_1d)
-    rs_blend = _render_rust.smooth_biome_field_blend(temp, precip, all_land_ocean, lat_1d, 23.5)
-
-    monkeypatch.setattr(_render_rust, "RUST_AVAILABLE", False)
-    py_cont = biomes.grid_continentality(all_land_ocean)
-    py_dist = biomes.grid_dist_to_land_rad(all_land_ocean)
-    py_ids = biomes.smooth_biome_field(temp, precip, elev, slope, all_land_ocean, lat_deg=lat_1d)
-
-    np.testing.assert_allclose(rs_cont, py_cont, atol=1e-12)
-    np.testing.assert_allclose(rs_dist, py_dist, atol=1e-12)
-    np.testing.assert_array_equal(rs_ids, py_ids)
-    np.testing.assert_array_equal(rs_blend[0], py_ids)
-    assert np.all(rs_ids == biomes.koppen_index("Dfa"))
-
-    # All-ocean EDT must stay 0.0 for distance-to-land and continentality.
-    monkeypatch.undo()
-    assert np.all(biomes.grid_continentality(all_ocean) == 0.0)
-    assert np.all(biomes.grid_dist_to_land_rad(all_ocean) == 0.0)
-
-
-def test_smooth_biome_field_blend_sea_ice_shape_mismatch_raises_value_error():
-    temp = np.zeros((4, 8), dtype=np.float64)
-    precip = np.full((4, 8), 500.0, dtype=np.float64)
-    is_ocean = np.ones((4, 8), dtype=bool)
-    lat = np.linspace(60.0, -60.0, 4)
-
-    with pytest.raises(ValueError, match="has_sea_ice"):
-        _render_rust.smooth_biome_field_blend(
-            temp, precip, is_ocean, lat, 23.5, has_sea_ice=np.zeros((3, 8), dtype=bool)
-        )
-    with pytest.raises(ValueError, match="sea_ice_weight"):
-        _render_rust.smooth_biome_field_blend(
-            temp, precip, is_ocean, lat, 23.5, sea_ice_weight=np.zeros((3, 8), dtype=np.float64)
-        )
-
-
-def test_out_of_range_biome_ids_shade_factor_parity(monkeypatch):
-    ids = np.array([-5, -5, 0, 0, 40, 42, 42, 99, 99, 99], dtype=np.int64)
-    elev = np.array([10.0, 50.0, 100.0, 100.0, 20.0, 5.0, 15.0, 10.0, 10.0, 40.0], dtype=np.float64)
-    rs_shade = biomes.biome_relative_shade_factor(ids, elev)
-    monkeypatch.setattr(_render_rust, "RUST_AVAILABLE", False)
-    py_shade = biomes.biome_relative_shade_factor(ids, elev)
-    np.testing.assert_allclose(rs_shade, py_shade, rtol=0.0, atol=1e-12)
-
-
 def test_empty_zero_node_plates_fall_back_gracefully(monkeypatch):
     w = generate_world(seed=5, num_plates=3, node_density=0.5, climate_density=0.5)
     for plate in w.plates:
@@ -430,46 +342,6 @@ def test_empty_zero_node_plates_fall_back_gracefully(monkeypatch):
     assert _render_rust.build_render_snapshot(w, "behrmann", "elevation", 120, 68, None) is None
     png_bytes = render_image.render_png(w, "behrmann", "elevation", 120, 68)
     assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
-
-
-def test_spill_path_rs_matches_python_numba_paths():
-    # Diamond graph with an equal-elevation tie (source 0 -> {1, 2} -> 3), high rim 4, ocean 5.
-    adj = [
-        [1, 2, 4],
-        [0, 3],
-        [0, 3],
-        [1, 2, 5],
-        [0, 5],
-        [3, 4],
-    ]
-    indptr = np.zeros(len(adj) + 1, dtype=np.int64)
-    flat = []
-    for i, nbrs in enumerate(adj):
-        indptr[i + 1] = indptr[i] + len(nbrs)
-        flat.extend(nbrs)
-    indices = np.asarray(flat, dtype=np.int64)
-    elev = np.array([10.0, 20.0, 20.0, 15.0, 80.0, -5.0], dtype=np.float64)
-    is_ocean = np.array([False, False, False, False, False, True], dtype=np.bool_)
-
-    for target, ceiling, max_nodes in [(5, 50.0, 64), (5, 19.0, 64), (5, 50.0, 2), (3, 50.0, 64)]:
-        py_pass = hydrology._spill_pass_level(indptr, indices, elev, is_ocean, 0, target, float(ceiling), int(max_nodes))
-        py_path = [] if not np.isfinite(py_pass) else list(
-            hydrology._fewest_hops_path(indptr, indices, elev, is_ocean, 0, target, float(py_pass))
-        )
-        rs_path = _render_rust.spill_path(indptr, indices, elev, is_ocean, 0, target, ceiling, max_nodes)
-        assert rs_path == py_path
-
-
-def test_can_use_rust_biomes_monkeypatch_guards(monkeypatch):
-    elev = np.zeros((4, 8), dtype=np.float64)
-    lat = np.linspace(60.0, -60.0, 4)
-    assert biomes._can_use_rust_biomes(elev, lat)[0] is True
-
-    for attr in ("classify_koppen", "classify_koppen_soft", "classify_pelagic", "classify_pelagic_soft", "grid_continentality", "grid_dist_to_land_rad"):
-        orig = getattr(biomes, attr)
-        monkeypatch.setattr(biomes, attr, lambda *a, _o=orig, **kw: _o(*a, **kw))
-        assert biomes._can_use_rust_biomes(elev, lat) == (False, None)
-        monkeypatch.undo()
 
 
 def test_pipelined_animation_boundary_checkpoint_controls_and_failure_match_sequential(tmp_path, monkeypatch):
@@ -610,23 +482,9 @@ def test_http_render_admission_bounded_by_semaphore(monkeypatch):
         main._registry.remove(session.world_id)
 
 
-def test_spill_path_and_render_entrypoints_validate_inputs_without_panicking():
+def test_render_entrypoints_validate_inputs_without_panicking():
     rust = _render_rust._rust
     assert rust is not None
-
-    indptr = np.array([0, 1, 2], dtype=np.int64)
-    indices = np.array([1, 0], dtype=np.int64)
-    elev = np.array([10.0, 5.0], dtype=np.float64)
-    ocean = np.array([False, True], dtype=np.bool_)
-
-    with pytest.raises(ValueError, match="out of bounds"):
-        rust.spill_path_rs(indptr, indices, elev, ocean, 99, 1, 50.0, 16)
-    with pytest.raises(ValueError, match="out of bounds"):
-        rust.spill_path_rs(indptr, indices, elev, ocean, 0, 99, 50.0, 16)
-    with pytest.raises(ValueError, match="shape mismatch"):
-        rust.spill_path_rs(np.array([0, 1], dtype=np.int64), indices, elev, ocean, 0, 1, 50.0, 16)
-    with pytest.raises(ValueError, match="neighbor index out of bounds"):
-        rust.spill_path_rs(indptr, np.array([5, 0], dtype=np.int64), elev, ocean, 0, 1, 50.0, 16)
 
     w = _stepped_world(seed=7, steps=1)
     climate.compute_climate_cached(w)
@@ -667,17 +525,6 @@ def test_spill_path_and_render_entrypoints_validate_inputs_without_panicking():
             snap_elev.river_color_alpha, snap_elev.river_canyon_fill, True, False,
             snap_elev.stroke_scale_override,
         )
-
-
-def test_biome_relative_shade_factor_propagates_nan_like_python(monkeypatch):
-    # Bucket 5 has a single NaN (len == 1 -> 1.0); bucket 1 has a NaN in len == 3 -> all NaN;
-    # bucket 2 is finite (len == 2 -> 0.75, 1.25).
-    ids = np.array([1, 1, 1, 2, 2, 5], dtype=np.int64)
-    elev = np.array([10.0, np.nan, 20.0, 5.0, 15.0, np.nan], dtype=np.float64)
-    rs_out = biomes.biome_relative_shade_factor(ids, elev)
-    monkeypatch.setattr(_render_rust, "RUST_AVAILABLE", False)
-    py_out = biomes.biome_relative_shade_factor(ids, elev)
-    np.testing.assert_allclose(rs_out, py_out, rtol=0.0, atol=1e-12, equal_nan=True)
 
 
 def test_rust_render_constants_match_python_tables():

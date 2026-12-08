@@ -27,7 +27,9 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   connected-ocean sea-level flood/bisection, via `hydroclimate/_lakes_rust.py` for lake
   component grouping, catchment roots, depression hierarchy events, and multi-member volume
   integration, via `hydroclimate/_routing_rust.py` for flow direction, DAG ordering, downstream
-  accumulation, and river-reservoir sweeps, via
+  accumulation, and river-reservoir sweeps, via `hydroclimate/_spill_path_rust.py` for lake
+  spill paths, via `hydroclimate/_biomes_rust.py` for biome classification, distance
+  transforms and relief shading, via
   `_generation_rust.py` for world generation's priority flood, small-source
   nearest distances, plate-label component counts (#1042) and plate-boundary
   refinement (#1043), and via
@@ -868,7 +870,9 @@ globe_mesh.py        the tessellated views' data for /worlds/{world_id}/globe: a
                      encoder (see simulation-model/rendering-and-inspectors.md#tessellated-views)
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated
-                     bounded `rayon` pool outside the session lock (#1039)
+                     bounded `rayon` pool outside the session lock (#1039). Rendering only:
+                     simulation modules call their own kernel adapters and never import it or
+                     render_image.py (#1184)
 map_layer_data.py    the same climate layers, and plate-motion arrows, as data for
                      /worlds/{world_id}/map-layers, which the tessellated views draw (#1179)
 map_overlays.py      the transparent overlay layers (temperature, humidity, precipitation,

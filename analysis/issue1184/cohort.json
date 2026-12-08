@@ -1,0 +1,421 @@
+{
+ "source": "analysis/exploration-affected-test-cost (#1184 report): backend/-relative paths each merged PR changed",
+ "pinned_baseline": "6af657a7e0",
+ "prs": [
+  {
+   "pr": 1182,
+   "merged": "2026-12-07",
+   "files": [
+    "app/globe_mesh.py",
+    "app/main.py",
+    "app/map_layer_data.py",
+    "app/map_overlays.py",
+    "unit_tests/test_globe_mesh.py",
+    "unit_tests/test_map_layer_data.py"
+   ]
+  },
+  {
+   "pr": 1181,
+   "merged": "2026-12-07",
+   "files": [
+    "app/auth.py",
+    "app/main.py",
+    "app/range_api.py",
+    "app/range_climate.py",
+    "app/range_model.py",
+    "app/range_tectonics.py",
+    "rust/src/lib.rs",
+    "rust/src/range.rs",
+    "unit_tests/test_range_api.py",
+    "unit_tests/test_range_climate.py",
+    "unit_tests/test_range_model.py",
+    "unit_tests/test_range_tectonics.py"
+   ]
+  },
+  {
+   "pr": 1178,
+   "merged": "2026-12-07",
+   "files": [
+    "app/collision_polarity.py",
+    "app/contact_fronts.py",
+    "app/merge_split.py",
+    "app/npz_save.py",
+    "app/persistence.py",
+    "app/quad_tectonics.py",
+    "app/slabs.py",
+    "app/world.py",
+    "unit_tests/test_contact_fronts.py",
+    "unit_tests/test_persistence.py",
+    "unit_tests/test_slabs.py"
+   ]
+  },
+  {
+   "pr": 1177,
+   "merged": "2026-12-07",
+   "files": [
+    "app/mantle.py",
+    "unit_tests/test_mantle.py"
+   ]
+  },
+  {
+   "pr": 1167,
+   "merged": "2026-12-06",
+   "files": [
+    "app/animation_job.py",
+    "app/client_animation.py",
+    "app/main.py",
+    "app/render_image.py",
+    "unit_tests/test_client_animation.py",
+    "unit_tests/test_main.py"
+   ]
+  },
+  {
+   "pr": 1165,
+   "merged": "2026-12-06",
+   "files": [
+    "app/_render_rust.py",
+    "app/main.py",
+    "app/render_image.py",
+    "unit_tests/test_main.py",
+    "unit_tests/test_render_image.py"
+   ]
+  },
+  {
+   "pr": 1164,
+   "merged": "2026-12-06",
+   "files": [
+    "app/geometry.py",
+    "app/lithosphere_plate.py",
+    "app/main.py",
+    "app/mantle.py",
+    "app/painted_world.py",
+    "app/real_plates.py",
+    "app/surface_parity.py",
+    "app/world.py",
+    "app/worldsketch.py",
+    "stress_tests/test_painted_world.py",
+    "unit_tests/test_legacy_conversion.py",
+    "unit_tests/test_main.py",
+    "unit_tests/test_painted_world.py",
+    "unit_tests/test_real_plates.py"
+   ]
+  },
+  {
+   "pr": 1163,
+   "merged": "2026-12-05",
+   "files": [
+    "app/globe_mesh.py",
+    "unit_tests/test_globe_mesh.py",
+    "unit_tests/test_main.py"
+   ]
+  },
+  {
+   "pr": 1162,
+   "merged": "2026-12-05",
+   "files": [
+    "app/lithosphere_plate.py",
+    "app/main.py",
+    "app/painted_world.py",
+    "app/trace.py",
+    "app/world.py",
+    "app/worldsketch.py",
+    "stress_tests/test_painted_world.py",
+    "unit_tests/test_main.py",
+    "unit_tests/test_painted_world.py"
+   ]
+  },
+  {
+   "pr": 1158,
+   "merged": "2026-12-05",
+   "files": [
+    "app/globe_mesh.py",
+    "app/main.py",
+    "app/render_image.py",
+    "unit_tests/test_auth.py",
+    "unit_tests/test_globe_mesh.py",
+    "unit_tests/test_hosted.py",
+    "unit_tests/test_main.py"
+   ]
+  },
+  {
+   "pr": 1155,
+   "merged": "2026-12-05",
+   "files": [
+    "unit_tests/test_build_earth_save.py"
+   ]
+  },
+  {
+   "pr": 1151,
+   "merged": "2026-12-04",
+   "files": [
+    "app/npz_save.py",
+    "app/persistence.py",
+    "app/world.py",
+    "unit_tests/test_npz_save.py"
+   ]
+  },
+  {
+   "pr": 1148,
+   "merged": "2026-12-04",
+   "files": [
+    "app/continent_layout.py",
+    "app/lithosphere_plate.py",
+    "app/main.py",
+    "app/plate_partition.py",
+    "app/synthetic_relief.py",
+    "unit_tests/test_continent_layout.py",
+    "unit_tests/test_faults.py",
+    "unit_tests/test_gaps.py",
+    "unit_tests/test_main.py",
+    "unit_tests/test_npz_save.py",
+    "unit_tests/test_plate_partition.py",
+    "unit_tests/test_plates.py",
+    "unit_tests/test_river_substeps.py",
+    "unit_tests/test_synthetic_relief.py",
+    "unit_tests/test_world_smoke.py",
+    "unit_tests/test_world_stepping.py"
+   ]
+  },
+  {
+   "pr": 1147,
+   "merged": "2026-12-04",
+   "files": [
+    "app/hydroclimate/climate_wind.py",
+    "app/hydroclimate/coupled_climate.py",
+    "unit_tests/test_climate_wind.py"
+   ]
+  },
+  {
+   "pr": 1145,
+   "merged": "2026-12-03",
+   "files": [
+    "unit_tests/test_b2_saves.py",
+    "unit_tests/test_build_save_corpus.py",
+    "unit_tests/test_compute_budget.py"
+   ]
+  },
+  {
+   "pr": 1144,
+   "merged": "2026-12-03",
+   "files": [
+    "unit_tests/test_render_ab_maps.py"
+   ]
+  },
+  {
+   "pr": 1143,
+   "merged": "2026-12-03",
+   "files": [
+    "unit_tests/test_peer_review.py"
+   ]
+  },
+  {
+   "pr": 1139,
+   "merged": "2026-12-03",
+   "files": [
+    "unit_tests/test_auth.py",
+    "unit_tests/test_public_view.py"
+   ]
+  },
+  {
+   "pr": 1133,
+   "merged": "2026-12-03",
+   "files": [
+    "app/hosted.py",
+    "app/main.py",
+    "app/map_overlays.py",
+    "app/public_view.py",
+    "app/render_image.py",
+    "unit_tests/test_auth.py",
+    "unit_tests/test_hosted.py",
+    "unit_tests/test_main.py",
+    "unit_tests/test_map_overlays.py",
+    "unit_tests/test_public_view.py"
+   ]
+  },
+  {
+   "pr": 1128,
+   "merged": "2026-12-02",
+   "files": [
+    "app/hydroclimate/climate.py",
+    "app/hydroclimate/coupled_climate.py",
+    "rust/src/climate_wind.rs",
+    "rust/src/healpix_face_wind.rs",
+    "rust/src/lfpm.rs",
+    "unit_tests/test_climate.py",
+    "unit_tests/test_climate_moisture.py",
+    "unit_tests/test_lfpm.py",
+    "unit_tests/test_lfpm_reference.py"
+   ]
+  },
+  {
+   "pr": 1127,
+   "merged": "2026-12-02",
+   "files": [
+    "app/healpix_grid.py",
+    "app/hydroclimate/_climate_rust.py",
+    "app/hydroclimate/atmosphere_cfd.py",
+    "app/hydroclimate/climate.py",
+    "app/hydroclimate/climate_wind.py",
+    "app/hydroclimate/coupled_climate.py",
+    "app/main.py",
+    "app/npz_save.py",
+    "app/persistence.py",
+    "app/render_image.py",
+    "app/replay_log.py",
+    "app/surface_parity.py",
+    "app/trace.py",
+    "app/world.py",
+    "rust/src/climate.rs",
+    "rust/src/lib.rs",
+    "stress_tests/test_cfd_rust.py",
+    "stress_tests/test_climate.py",
+    "stress_tests/test_climate_rust.py",
+    "unit_tests/test_atmosphere_cfd.py",
+    "unit_tests/test_climate.py",
+    "unit_tests/test_main.py",
+    "unit_tests/test_npz_save.py",
+    "unit_tests/test_persistence.py",
+    "unit_tests/test_render_image.py",
+    "unit_tests/test_replay_log.py",
+    "unit_tests/test_trace.py",
+    "unit_tests/test_world_smoke.py"
+   ]
+  },
+  {
+   "pr": 1122,
+   "merged": "2026-12-02",
+   "files": [
+    "app/hydroclimate/_climate_rust.py",
+    "app/hydroclimate/atmosphere_cfd.py",
+    "app/hydroclimate/climate.py",
+    "app/hydroclimate/climate_moisture.py",
+    "app/hydroclimate/climate_wind.py",
+    "app/hydroclimate/coupled_climate.py",
+    "app/render_image.py",
+    "app/world.py",
+    "rust/src/climate_wind.rs",
+    "rust/src/lib.rs",
+    "unit_tests/test_climate.py",
+    "unit_tests/test_climate_wind.py"
+   ]
+  },
+  {
+   "pr": 1121,
+   "merged": "2026-12-02",
+   "files": [
+    "app/hydroclimate/fluid_dynamics_healpix.py",
+    "app/main.py",
+    "app/render_image.py",
+    "app/replay_log.py",
+    "app/trace.py",
+    "app/world_registry.py",
+    "unit_tests/test_hosted.py",
+    "unit_tests/test_main.py",
+    "unit_tests/test_public_view.py",
+    "unit_tests/test_render_rust.py",
+    "unit_tests/test_replay_log.py",
+    "unit_tests/test_review_fixes.py",
+    "unit_tests/test_trace.py",
+    "unit_tests/test_world_registry.py"
+   ]
+  },
+  {
+   "pr": 1120,
+   "merged": "2026-12-02",
+   "files": [
+    "app/healpix_faces.py",
+    "app/hydroclimate/climate_moisture.py",
+    "app/hydroclimate/climate_wind.py",
+    "app/hydroclimate/lfpm.py",
+    "app/hydroclimate/lfpm_reference.py",
+    "app/hydroclimate/lfpm_remap.py",
+    "app/hydroclimate/lfpm_transport.py",
+    "unit_tests/test_climate_moisture.py"
+   ]
+  },
+  {
+   "pr": 1118,
+   "merged": "2026-12-02",
+   "files": [
+    "app/flow_arrows.py",
+    "app/healpix_grid.py",
+    "app/hydroclimate/_glacier_rust.py",
+    "app/hydroclimate/atmosphere_cfd.py",
+    "app/hydroclimate/eustasy.py",
+    "app/hydroclimate/fluid_dynamics_healpix.py",
+    "app/hydroclimate/hydrology.py",
+    "app/hydroclimate/ice_sheet.py",
+    "app/plate_partition.py",
+    "constraints.txt",
+    "requirements-runtime.txt",
+    "rust/src/eustasy.rs",
+    "rust/src/lib.rs",
+    "unit_tests/test_atmosphere_cfd.py",
+    "unit_tests/test_eustasy.py",
+    "unit_tests/test_hosted.py",
+    "unit_tests/test_replay_log.py",
+    "unit_tests/test_routing_rust.py"
+   ]
+  },
+  {
+   "pr": 1117,
+   "merged": "2026-12-01",
+   "files": [
+    "app/healpix_grid.py",
+    "app/hydroclimate/_climate_rust.py",
+    "app/hydroclimate/climate_wind.py",
+    "rust/src/cfd.rs",
+    "rust/src/climate_wind.rs",
+    "rust/src/lib.rs",
+    "unit_tests/test_climate_wind.py"
+   ]
+  },
+  {
+   "pr": 1115,
+   "merged": "2026-12-03",
+   "files": [
+    "app/hydroclimate/hydrology.py",
+    "app/hydroclimate/ice_sheet.py",
+    "unit_tests/test_hydrology.py",
+    "unit_tests/test_ice_sheet.py"
+   ]
+  },
+  {
+   "pr": 1114,
+   "merged": "2026-12-01",
+   "files": [
+    "app/_generation_rust.py",
+    "app/faults.py",
+    "app/healpix_grid.py",
+    "app/hydroclimate/fluid_dynamics.py",
+    "app/hydroclimate/fluid_dynamics_healpix.py",
+    "app/hydroclimate/hydrology.py",
+    "app/plate_partition.py",
+    "rust/src/cfd.rs",
+    "rust/src/lib.rs",
+    "rust/src/plate_partition.rs",
+    "unit_tests/test_fluid_dynamics.py",
+    "unit_tests/test_healpix_grid.py",
+    "unit_tests/test_hydrology.py",
+    "unit_tests/test_plate_partition.py"
+   ]
+  },
+  {
+   "pr": 1106,
+   "merged": "2026-12-01",
+   "files": [
+    "app/hydroclimate/_glacier_rust.py",
+    "rust/src/eustasy.rs",
+    "rust/src/graph.rs",
+    "unit_tests/test_glacier_rust.py"
+   ]
+  },
+  {
+   "pr": 1105,
+   "merged": "2026-12-01",
+   "files": [
+    "rust/src/plastic.rs"
+   ]
+  }
+ ]
+}
