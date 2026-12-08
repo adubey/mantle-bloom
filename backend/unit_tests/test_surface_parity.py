@@ -419,6 +419,25 @@ def test_run_can_continue_a_saved_world(tmp_path):
         sp.run_world(config, 5, initial_world=path, log=lambda _: None)
 
 
+def test_render_checkpoints_call_the_renderer_passed_in(tmp_path):
+    # Rendering is injected, so these metrics don't import the renderer (#1184).
+    config = sp.RunConfig(
+        "render", node_density=0.25, step_years=1e6, checkpoints_myr=(), audit_every=1, samples=200,
+        load_checks=False, render=True, render_size=(8, 4),
+    )
+    with pytest.raises(ValueError, match="render_views"):
+        sp.run_world(config, 4, tmp_path, log=lambda _: None)
+    calls = []
+
+    def render_views(world, renders_dir, name, size):
+        calls.append((renders_dir, name, size))
+        return 0.5
+
+    _document, timings = sp.run_world(config, 4, tmp_path, log=lambda _: None, render_views=render_views)
+    assert calls == [(tmp_path / "renders", sp.run_name(4), (8, 4))]
+    assert timings["checkpoints"][0]["render_s"] == 0.5
+
+
 def test_hydrology_finite_check_allows_the_no_rim_sentinel_only():
     from types import SimpleNamespace
 

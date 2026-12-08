@@ -60,3 +60,42 @@ def test_lake_summary_floor_is_the_lowest_ground_under_sub_cell_relief():
         <= out["water_elevation_m"]
         <= out["outlet_elevation_m"]
     )
+
+
+def test_lake_summary_reports_a_spill_only_while_the_lake_holds_water():
+    # A two-node basin (floor 0, rim member 1) spilling over its own rim toward node 2, as
+    # test_hydrology.py's spilling-rim case leaves it after compute_hydrology (#506). The
+    # payload reads the rim and the spill off the solved Lake (#1184 moved this check here).
+    import types
+
+    elevation = np.array([50.0, 210.0, 200.0])
+    lake = lakes.Lake(
+        lake_id=0,
+        members=np.array([0, 1], dtype=np.int64),
+        floor_elevation=50.0,
+        min_depth=50.0,
+        max_depth=210.0,
+        outlet_node_idx=1,
+        current_water_elevation=215.0,
+        is_spilling=True,
+        sink_node_idx=0,
+        outlet_target_idx=2,
+    )
+    points = np.eye(3)
+    wet = types.SimpleNamespace(
+        elevation=elevation, lake_depth=np.array([165.0, 5.0, 0.0]), points=points, hypsometry=None
+    )
+
+    out = hydro_inspector.lake_basin_summary(wet, lake, 0, [], {}, is_lake=True)
+
+    assert out["is_spilling"]
+    assert out["outlet_elevation_m"] == pytest.approx(210.0)
+    assert out["outlet_xyz"] == hydro_inspector._round_coords(points[1])
+    assert out["member_count"] == 2
+    # No river has formed at the spill target yet, so there is no outflow to show.
+    assert out["outflow_river"] is None
+
+    dry = types.SimpleNamespace(elevation=elevation, lake_depth=np.zeros(3), points=points, hypsometry=None)
+    dry_out = hydro_inspector.lake_basin_summary(dry, lake, 0, [], {}, is_lake=True)
+    assert not dry_out["is_spilling"]
+    assert dry_out["water_elevation_m"] is None

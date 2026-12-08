@@ -44,6 +44,7 @@ from . import (
     body_limit,
     checkpoint,
     client_animation,
+    client_frames,
     continent_layout,
     cross_section as cross_section_view,
     debug_worlds,
@@ -2515,7 +2516,7 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
         view=req.view,
         elapsed_years=initial_elapsed,
         client_render=_client_render_summary(req),
-        exchange=client_animation.ClientFrameExchange(req.width, req.height) if tessellated else None,
+        exchange=client_frames.ClientFrameExchange(req.width, req.height) if tessellated else None,
     )
     sub = job.subscribe(replay_latest=False)
 
@@ -2596,7 +2597,7 @@ async def animate_frame_upload(world_id: str, frame: int, request: Request) -> d
         accepted = await asyncio.to_thread(job.exchange.submit, frame, body)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"frame {frame} is not waiting to be rendered") from None
-    except client_animation.FrameUploadError as exc:
+    except client_frames.FrameUploadError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"status": "ok", "accepted": accepted}
 

@@ -54,6 +54,7 @@ EXTRA_TEST_DEPENDENCIES = {
     REPO_ROOT / "bin" / "list_affected_tests.py": TESTS_DIR / "test_list_affected_tests.py",
     REPO_ROOT / "bin" / "peer_review.py": TESTS_DIR / "test_peer_review.py",
     REPO_ROOT / "bin" / "debug" / "ledger_history.py": TESTS_DIR / "test_ledger_history.py",
+    REPO_ROOT / "bin" / "debug" / "build_earth_save.py": TESTS_DIR / "test_build_earth_save.py",
 }
 
 

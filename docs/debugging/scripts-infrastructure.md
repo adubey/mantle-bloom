@@ -14,7 +14,9 @@ parallel with `--jobs`) and judges them: `comparison.json` holds every gate resu
 seed's world, optionally continuing a save (`--from-world`). `judge` re-judges an existing
 output directory. Presets (`surface_parity.PRESETS`) are `smoke`, `standard`, `long` and
 `issue147`, and any preset field can be overridden. `--render` writes elevation and
-platesDetail PNGs at each checkpoint. Gates and presets are documented in
+platesDetail PNGs at each checkpoint through `app/surface_parity_renders.py`, which the script
+passes to `surface_parity.run_world` so the parity metrics don't import the renderer. Gates and
+presets are documented in
 [surface-parity.md](../surface-parity.md).
 
 ```bash

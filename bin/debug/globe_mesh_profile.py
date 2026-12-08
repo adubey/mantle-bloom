@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-from app import globe_mesh, persistence, render_image  # noqa: E402
+from app import globe_mesh, globe_mesh_core, persistence, render_image  # noqa: E402
 from app.elevation_lines import PLANET_RADIUS_KM  # noqa: E402
 
 
@@ -39,7 +39,7 @@ def _profile_module(save: bytes) -> None:
         return
     print(f"node cloud      {_ms(clouded - started)}")
     print(f"triangulation   {_ms(meshed - clouded)}  V={len(mesh.positions):,} T={len(mesh.triangles):,}")
-    print(f"longest edge    {globe_mesh.max_edge_length_rad(mesh) * PLANET_RADIUS_KM:8.0f} km")
+    print(f"longest edge    {globe_mesh_core.max_edge_length_rad(mesh) * PLANET_RADIUS_KM:8.0f} km")
     for field in globe_mesh.FIELDS:
         t0 = time.perf_counter()
         attributes = globe_mesh.field_attributes(world, mesh, field)

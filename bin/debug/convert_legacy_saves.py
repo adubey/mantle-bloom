@@ -37,7 +37,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "backend"))
 
 
-from app import legacy_conversion, persistence, surface_parity  # noqa: E402
+from app import legacy_conversion, persistence, surface_parity, surface_parity_renders  # noqa: E402
 from app.surface_parity_gates import QUAD_MULTIPLY_COVERED_FAIL, QUAD_MULTIPLY_COVERED_WARN  # noqa: E402
 from app import world as world_mod  # noqa: E402
 
@@ -129,7 +129,7 @@ def convert_one(path: Path, out_dir: Path, steps: int, step_years: float, render
     audit, signatures = surface_parity.audit_world(quad, {})
     round_trip = surface_parity.state_hash(persistence.load_world_bytes(persistence.save_world_bytes(quad))) == surface_parity.state_hash(quad)
     if render:
-        surface_parity._render(quad, out_dir / "renders", f"{path.stem}-quad", 0, (1100, 611))
+        surface_parity_renders.render_views(quad, out_dir / "renders", f"{path.stem}-quad", (1100, 611))
 
     series, step_audits = [], []
     for step in range(steps):

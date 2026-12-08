@@ -732,7 +732,7 @@ Elevation & Biome, lat/lon colour and class grids), as one binary body (`applica
 `Cache-Control: no-store`).
 The browser colours the mesh in shaders and rotates and zooms it without further requests;
 see [simulation-model/rendering-and-inspectors.md#tessellated-views](simulation-model/rendering-and-inspectors.md#tessellated-views)
-and `backend/app/globe_mesh.py`. `400` for an unknown `field`, `404` before generate. An
+and `backend/app/globe_mesh.py` (encoder: `globe_mesh_core.encode_payload`). `400` for an unknown `field`, `404` before generate. An
 empty world returns `200` with zero counts and zero-length sections. `smooth_sea_ice` and
 `soft_sea_ice_edge` mean what they mean on `/worlds/{world_id}/render`. The route holds the
 session lock, so it waits out an in-progress step like `/render` does. The access rules are

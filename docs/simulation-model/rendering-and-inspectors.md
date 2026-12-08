@@ -338,9 +338,9 @@ maps, and "Globe (perspective)" is a globe seen by a perspective camera. They sh
 same shading and overlays as the server-drawn "(2D)" maps, plus rivers, coastline, graticule
 and plate-motion layers of their own.
 
-**Mesh.** `backend/app/globe_mesh.py` triangulates the raw plate nodes: on the unit sphere the
-spherical Delaunay triangulation is the convex hull of the nodes' unit vectors (Qhull, via
-`scipy.spatial.ConvexHull`). Each node is a vertex, so per-vertex values are gathers from the
+**Mesh.** `backend/app/globe_mesh.py` triangulates the raw plate nodes with
+`globe_mesh_core.triangulate_sphere`: on the unit sphere the spherical Delaunay triangulation
+is the convex hull of the nodes' unit vectors (Qhull, via `scipy.spatial.ConvexHull`). Each node is a vertex, so per-vertex values are gathers from the
 `plates.collect_all_*` arrays, which share one node order. Nodes closer than 1e-6 rad (about
 6 m) are merged first, triangles are wound counter-clockwise seen from outside, and the
 vertex indices are compacted. The mesh is cached per world until a step or load replaces the
@@ -373,7 +373,7 @@ smoothed coast channel (below sea level is sea, as in `elevation_colors`), and t
 elevation is held on its side of sea level, so smoothing shades the shelf without moving the
 coast. A lake is where the shore field shows visible water. On a lake vertex the field is the
 water column; on a dry vertex beside one it is minus the vertex's height above the lake
-surface (`globe_mesh.lake_shore_field`), so a lake reaches further up a gentle shore than a
+surface (`globe_mesh_core.lake_shore_field`), so a lake reaches further up a gentle shore than a
 steep one. The inland-sea and frozen-lake flags are grown one vertex ring on the server so
 they cover water that now reaches past the last lake vertex. Glacier stays a flag rather than
 an ice-depth cut, because ice thins toward its margin and a depth cut would move the edge. The
@@ -389,7 +389,7 @@ the node spacing, because each cell takes the nearest node's land or ocean. So t
 from the mesh instead: each vertex carries its ocean flag, smoothed like the Elevation coast,
 and the shader samples one of two grids. The land grid carries land colours across the coast
 into ocean cells, each from the nearest land cell, and the ocean grid does the reverse
-(`globe_mesh._fill_from_nearest`), so a pixel on either side never picks up the other side's
+(`globe_mesh_core.fill_from_nearest`), so a pixel on either side never picks up the other side's
 colour.
 
 **Elevation & Biome** combines the Elevation attributes and the unshaded Biome colour grids

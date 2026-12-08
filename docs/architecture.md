@@ -765,6 +765,12 @@ hydroclimate/        climate, hydrology, and surface-process package: atmospheri
 hydroclimate/climate.py           annual temperature, wind, currents, humidity and precipitation
                      on a latitude–longitude interface with seasonal HEALPix wind and moisture
                      solves (see simulation-model/climate.md#climate-climatepy)
+hydroclimate/climate_grid.py      the climate grid's layout: density choices, grid_dimensions,
+                     cell centres (build_grid) and grid_cell_indices. Re-exported by climate.py
+hydroclimate/insolation.py        the annual heating index, the W/m² insolation flux and the
+                     heating-index-to-temperature calibration. Re-exported by climate.py.
+                     It and climate_grid.py import no world code, so climate_wind.py and
+                     climate_moisture.py take arrays without importing climate.py (#1184)
 hydroclimate/sea_ice.py           annual floating sea-ice state from the climate grid (RFC 0015 D6)
                      for map renders and the point inspector, with no stored mass
 hydroclimate/erosion.py           every-step rain/river/weathering/glacier erosion + downstream sediment
@@ -850,6 +856,11 @@ run_control.py       the run/stopped status and the background thread that steps
                      world (see #run-and-checkpoint above)
 animation_job.py     per-world background animation state and NDJSON pub/sub so recordings
                      survive page refreshes and reconnected tabs can control or collect them (#1033)
+client_animation.py  the tessellated views' recording run: steps the world and encodes the
+                     frames the browser renders (#1166)
+client_frames.py     ClientFrameExchange, the thread-safe hand-off of frame snapshots and
+                     uploaded PNGs between that run and the frame routes; kept apart so the
+                     registry and animation job don't import the run or the renderer (#1184)
 trace.py             nested wall-clock spans: the run overlay's phase labels, groups and
                      fractions, and the profiler's timings (see #trace-spans below)
 checkpoint.py        atomic world and run-status checkpoints on persistent storage, and
@@ -864,10 +875,13 @@ render_image.py      renders /worlds/{world_id}/render's requested view/resoluti
                      (see simulation-model/rendering-and-inspectors.md#render-image and simulation-model/climate.md#climate-climatepy),
                      plus /worlds/{world_id}/animate's streamed H.264/MP4 rendering (stream_animation_mp4)
                      and the "speckle" coastal-dither debug overlay (see debugging/map-views.md)
-globe_mesh.py        the tessellated views' data for /worlds/{world_id}/globe: a spherical Delaunay
-                     triangulation of the plate nodes (cached per node cloud), per-vertex
-                     elevation/biome-shade values, the biome colour grids, and the binary
-                     encoder (see simulation-model/rendering-and-inspectors.md#tessellated-views)
+globe_mesh.py        the tessellated views' data for /worlds/{world_id}/globe: the node mesh
+                     (cached per node cloud), per-vertex elevation/biome-shade values sampled
+                     from the world, the biome colour grids and the palette (see
+                     simulation-model/rendering-and-inspectors.md#tessellated-views)
+globe_mesh_core.py   the same views' array-level parts: spherical Delaunay triangulation,
+                     mesh-edge helpers and the binary encoder, over supplied arrays with no
+                     world or renderer import (#1184)
 _render_rust.py      flat-array `RenderSnapshot` builder and PyO3 bridge to `mantle_bloom_rust`
                      for `combined`, `biome`, `elevation`, and `globe` rendering on a dedicated
                      bounded `rayon` pool outside the session lock (#1039). Rendering only:

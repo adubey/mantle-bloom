@@ -11,7 +11,7 @@ the plate, so every module downstream (render_image.py, erosion.py, hydrology.py
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 import numpy as np
 
@@ -23,8 +23,19 @@ from .elevation_lines import (
     PLANET_RADIUS_KM,
 )
 
-if TYPE_CHECKING:
-    from .plates import Plate
+
+class PlateColumns(Protocol):
+    """The part of `plates.Plate` the column helpers below read and write. Declared here
+    rather than imported, even for type checking, so this module stays a leaf: the
+    affected-test selector follows type-only imports, and `plates` sits in the large
+    world/climate/hydrology import cycle (#1184)."""
+
+    crust_type: str
+
+    def collect(self, field_name: str) -> np.ndarray: ...
+
+    def set_fields_on_plate(self, **fields: np.ndarray) -> None: ...
+
 
 PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 GRAVITY_M_S2 = 9.81
@@ -295,7 +306,7 @@ def _with_ice_deflection(bare_elevation: np.ndarray, deflection: np.ndarray) -> 
     return z, z - bare_elevation
 
 
-def sync_plate_elevation(plate: "Plate") -> None:
+def sync_plate_elevation(plate: PlateColumns) -> None:
     """Recompute elevation from Hc/Hm through the representation-neutral surface API.
     Density is per-node (`node_crust_density`, resolving each node's own `crust_type_code`
     against this plate's nominal `crust_type`) rather than one scalar for the whole plate, so
@@ -310,7 +321,7 @@ def sync_plate_elevation(plate: "Plate") -> None:
     plate.set_fields_on_plate(elevation=z, ice_load_deflection_m=deflection)
 
 
-def clamp_column_caps(plate: "Plate") -> bool:
+def clamp_column_caps(plate: PlateColumns) -> bool:
     """Clip every node's Hc/Hm into [MIN, MAX] and shift its elevation by the isostatic change
     the clip makes, keeping whatever erosion/texture residual it carried. Each Hc/Hm writer
     applies its own caps; this is the once-per-step backstop that makes "Hc, Hm within caps"

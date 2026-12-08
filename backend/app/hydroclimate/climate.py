@@ -13,9 +13,31 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import geometry, plates, trace
+from .. import plates, trace
 from ..spatial_index import SpatialIndex
 from . import _climate_rust, biomes, hydrology
+from .climate_grid import (
+    CLIMATE_DENSITY_CHOICES as CLIMATE_DENSITY_CHOICES,
+    DEFAULT_CLIMATE_DENSITY as DEFAULT_CLIMATE_DENSITY,
+    GRID_HEIGHT,
+    GRID_WIDTH,
+    build_grid as _build_grid,
+    grid_cell_indices as grid_cell_indices,
+    grid_dimensions,
+)
+from .insolation import (
+    ANNUAL_INSOLATION_SAMPLES as ANNUAL_INSOLATION_SAMPLES,
+    AXIAL_TILT_DECLINATION_SAMPLES as AXIAL_TILT_DECLINATION_SAMPLES,
+    INSOLATION_FLOOR as INSOLATION_FLOOR,
+    LAND_TEMP_MIN_C,
+    LAND_TEMP_RANGE_C,
+    SOLAR_CONSTANT_W_M2 as SOLAR_CONSTANT_W_M2,
+    SUNLIGHT as SUNLIGHT,
+    WATER_TEMP_MIN_C,
+    WATER_TEMP_RANGE_C,
+    compute_heating_index,
+    compute_insolation_w_m2,
+)
 
 if TYPE_CHECKING:
     from ..world import World
@@ -25,12 +47,10 @@ if TYPE_CHECKING:
 # Grid
 # ---------------------------------------------------------------------------------------
 
-# Starting resolution -- tunable/benchmarked the same way GRID_SPACING_KM was tuned for the
-# render grid. 2 degrees per cell in each direction. Reference value for the default
-# World.climate_density == 1.0 -- see grid_dimensions below for how a world's own chosen
-# density (set once at generation, like plates.py's own node_density) scales it at runtime.
-GRID_HEIGHT = 90
-GRID_WIDTH = 180
+# The grid's layout (GRID_HEIGHT/GRID_WIDTH, the density choices, grid_dimensions,
+# _build_grid, grid_cell_indices) is in climate_grid.py, and the heating index and its
+# baseline temperatures are in insolation.py, so the wind kernel can use them without
+# importing this module (#1184). Both are re-exported here.
 
 # A fixed reference width so the offset distances for coastal wakes stay
 # physically meaningful if GRID_WIDTH is retuned later -- including at runtime now, via
@@ -38,39 +58,11 @@ GRID_WIDTH = 180
 _REFERENCE_WIDTH = 180
 _REFERENCE_CELL_DEG = 360.0 / _REFERENCE_WIDTH
 
-# UI-facing choices for World.climate_density (the "climate & biome resolution" generation
-# choice) -- a discrete set, not a free-form slider, same reasoning plates.py's own
-# NODE_DENSITY_CHOICES gives for node_density: there's no natural continuous unit for "how
-# many grid cells," only "how many times as many per dimension." 0.5 (half the default
-# multiplier) is a lower-resolution option -- a coarser grid, so climate-and-biomes-only
-# stepping (or any step where climate.py's own grid computation dominates the cost) runs
-# faster. 4.0 (the default, the UI's "Standard") is the finest option most worlds pay for --
-# quadruple the reference resolution in each dimension (16x the reference cell count), for
-# sharp Temperature/Wind/Currents/Humidity/Precipitation/Biome/Combined/Resources/
-# Soil-Quality maps at a real per-step cost. 8.0 (the UI's "High," paired there with
-# node_density=6.0 -- see frontend App.tsx's DETAIL_CHOICES) doubles that again: 8x the
-# reference resolution per dimension, 64x the reference cell count, for the rare case where
-# even 4.0's maps read as blocky.
-CLIMATE_DENSITY_CHOICES = (0.5, 1.0, 2.0, 4.0, 8.0)
-DEFAULT_CLIMATE_DENSITY = 4.0
 
 # Accepted by legacy generation clients (#1109).
 FLUID_DENSITY_CHOICES = (0.5, 1.0, 2.0)
 DEFAULT_FLUID_DENSITY = 2.0
 
-
-def grid_dimensions(climate_density: float) -> tuple[int, int]:
-    """(height, width) for a world generated at `climate_density` -- GRID_HEIGHT/GRID_WIDTH
-    each scaled directly by the density multiplier (not sqrt, unlike plates.py's own
-    node_density -> line_spacing_rad relationship): the UI's own framing is "double the
-    density in each dimension," so density=2.0 means literally double the rows *and* double
-    the columns (4x the total cells), not double the total cell count. Every caller that
-    computes climate against a specific World should pass this rather than the bare
-    GRID_HEIGHT/GRID_WIDTH constants, so a world generated at a non-default density stays
-    self-consistent for its entire life (every step, not just the moment it's generated) --
-    the same "thread the world's own chosen density through, don't read the bare module
-    constant" precedent elevation_lines.line_spacing_rad already sets."""
-    return round(GRID_HEIGHT * climate_density), round(GRID_WIDTH * climate_density)
 
 _EPS = 1e-9
 
@@ -114,19 +106,8 @@ class ClimateFields:
 
 
 # ---------------------------------------------------------------------------------------
-# Grid construction + elevation/crust sampling
+# Elevation/crust sampling
 # ---------------------------------------------------------------------------------------
-
-
-def _build_grid(height: int, width: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Row 0 = north pole, row increases southward; column increases eastward, wraps.
-    Returns (lat_deg (H,), lon_deg (W,), world_xyz (H,W,3))."""
-    lat_deg = 90.0 - (np.arange(height) + 0.5) * (180.0 / height)
-    lon_deg = -180.0 + (np.arange(width) + 0.5) * (360.0 / width)
-    lat_grid = np.repeat(lat_deg[:, None], width, axis=1)
-    lon_grid = np.repeat(lon_deg[None, :], height, axis=0)
-    world_xyz = geometry.latlon_to_xyz(np.radians(lat_grid), np.radians(lon_grid))
-    return lat_deg, lon_deg, world_xyz
 
 
 def _sample_elevation_and_crust(
@@ -201,16 +182,6 @@ def _sample_elevation_and_crust(
 # ---------------------------------------------------------------------------------------
 
 
-def grid_cell_indices(
-    lat_deg: np.ndarray, lon_deg: np.ndarray, shape: tuple[int, int],
-) -> tuple[np.ndarray, np.ndarray]:
-    """Nearest cell centers in the unrotated climate grid. Longitude wraps at the seam."""
-    height, width = shape
-    row = np.clip(np.floor((90.0 - lat_deg) / (180.0 / height)).astype(np.intp), 0, height - 1)
-    col = np.floor((lon_deg + 180.0) / (360.0 / width)).astype(np.intp) % width
-    return row, col
-
-
 def _sample_at_offset(field: np.ndarray, dir_u: np.ndarray, dir_v: np.ndarray, dist_deg: float, lat_deg: np.ndarray) -> np.ndarray:
     """Samples `field` at each cell's own position offset by `dist_deg` along (dir_u, dir_v)
     (already unit-length), nearest-cell. Same closed-form lat/lon -> row/col technique used
@@ -276,36 +247,8 @@ def weighted_sample_without_replacement(rng: np.random.Generator, weights: np.nd
 
 
 # ---------------------------------------------------------------------------------------
-# Insolation
+# Insolation (the heating index and insolation flux are in insolation.py)
 # ---------------------------------------------------------------------------------------
-
-# Temperature is driven by a normalised heating index, not by W/m² (#522). The index is the
-# annual mean of the noon zenith-angle cosine -- not a physical flux -- and the land/ocean
-# temperature mappings below are calibrated against it. It stays the driver because a W/m²
-# mapping calibrated at Earth's tilt misbehaves at other tilts: real annual insolation alone
-# can't produce Earth's polar cold, which comes from ice albedo and longwave loss, so any
-# T(W/m²) lookup either loses the poles at tilt 23.5 or swings them by many degrees per degree
-# of tilt (#522's review). `compute_insolation_w_m2` is the physical flux, a readable field
-# (`ClimateFields.insolation_w_m2`) for an energy-balance model to drive temperature from.
-#
-# Full sunlight. An earlier value of 0.85 dimmed the sun to pull the *displayed median*
-# temperature toward a target (and humidity/precipitation down with it, since the evaporation
-# ceiling is ocean-temperature-driven -- see compute_humidity). That coupled two things that
-# shouldn't be coupled: it also crushed the equator-to-pole *land* temperature profile down to
-# a near-glacial one (equatorial land ~18C, mid-latitude land already below freezing). The
-# insolation->temperature mapping (LAND_TEMP_MIN_C/RANGE, WATER_TEMP_MIN_C/RANGE) is now
-# calibrated directly against a realistic latitudinal profile instead, at full sun, and any
-# residual over-wetness is a knob on the precipitation side (PRECIP_HUMIDITY_COEFFICIENT_MM).
-# `solar_multiplier` (World.solar_multiplier, default 1.0 -- the UI's "Controls" window, see
-# main.py's /world/controls) still scales this live.
-SUNLIGHT = 1.0
-INSOLATION_FLOOR = 0.03
-AXIAL_TILT_DECLINATION_SAMPLES = 24
-# Earth's total solar irradiance (Kopp & Lean 2011), W/m², scaled by `solar_multiplier`.
-SOLAR_CONSTANT_W_M2 = 1361.0
-# Solar-longitude samples over one (circular) orbit for the annual-mean flux. 48 is within
-# 0.2 W/m² of a 360-sample mean at every latitude for Earth's tilt.
-ANNUAL_INSOLATION_SAMPLES = 48
 
 # --- Ice ages --------------------------------------------------------------------------
 # `World.ice_age_period_years` (the Controls "Ice Age Frequency" slider, 0 = disabled) sets
@@ -342,57 +285,13 @@ def ice_age_cooling_c(world: "World") -> float:
     return ICE_AGE_MAX_COOLING_C * ice_age_glacial_intensity(world)
 
 
-def compute_insolation_w_m2(lat_deg: np.ndarray, axial_tilt_deg: float, solar_multiplier: float = 1.0) -> np.ndarray:
-    """Annual-mean top-of-atmosphere insolation in W/m², the shape of `lat_deg`: the
-    daily-mean flux `S/pi * (h0 sin(lat) sin(dec) + cos(lat) cos(dec) sin(h0))`, with `h0` the
-    sunset hour angle (polar day and night handled by clipping `cos h0`), averaged over a
-    circular orbit's declinations `asin(sin(tilt) sin(solar longitude))`. With no tilt this is
-    `S/pi * cos(lat)`: ~433 W/m² at the equator and 0 at the poles; at Earth's tilt it runs
-    ~415 at the equator down to ~172 at the poles. Diagnostic only -- temperature reads
-    `compute_heating_index` (see SUNLIGHT's comment)."""
-    lat_r = np.radians(np.asarray(lat_deg, dtype=float))[..., None]
-    solar_longitude = np.linspace(0.0, 2.0 * np.pi, ANNUAL_INSOLATION_SAMPLES, endpoint=False)
-    declination = np.arcsin(np.sin(np.radians(axial_tilt_deg)) * np.sin(solar_longitude))
-    sunset_hour_angle = np.arccos(np.clip(-np.tan(lat_r) * np.tan(declination), -1.0, 1.0))
-    daily = (
-        sunset_hour_angle * np.sin(lat_r) * np.sin(declination)
-        + np.cos(lat_r) * np.cos(declination) * np.sin(sunset_hour_angle)
-    )
-    return np.clip(daily.mean(axis=-1), 0.0, None) * (SOLAR_CONSTANT_W_M2 * solar_multiplier / np.pi)
-
-
-def compute_heating_index(lat_deg: np.ndarray, axial_tilt_deg: float, solar_multiplier: float = 1.0) -> np.ndarray:
-    """Annual-mean heating index (normalised, ~1 at the equator), (H,) broadcastable -- the
-    temperature driver (see SUNLIGHT's comment; the physical flux is
-    `compute_insolation_w_m2`). Flat zenith-angle cosine law with no tilt; with tilt, the mean of that same law (clipped at 0, sun below horizon) over
-    `AXIAL_TILT_DECLINATION_SAMPLES` declinations swept between -tilt and +tilt -- the
-    sub-solar latitude's annual sweep, not an actual season cycle (this model has no
-    calendar; one step spans thousands to millions of years)."""
-    sunlight = SUNLIGHT * solar_multiplier
-    lat_r = np.radians(lat_deg)
-    if axial_tilt_deg <= 1e-6:
-        return np.clip(np.cos(lat_r), INSOLATION_FLOOR, 1.0) * sunlight
-    declinations = np.radians(np.linspace(-axial_tilt_deg, axial_tilt_deg, AXIAL_TILT_DECLINATION_SAMPLES))
-    cos_zenith = np.cos(lat_r[:, None] - declinations[None, :])
-    return np.clip(np.clip(cos_zenith, 0.0, None).mean(axis=1), INSOLATION_FLOOR, 1.0) * sunlight
-
-
 # ---------------------------------------------------------------------------------------
 # Temperature: land (solar heating + lapse rate), ocean baseline, air (moderated)
 # ---------------------------------------------------------------------------------------
 
-# insolation -> temperature. Calibrated at full sun (SUNLIGHT = 1.0) against a realistic
-# annual-mean latitudinal profile: with axial tilt 23.5 the tilt-averaged insolation runs
-# ~0.97 at the equator down to ~0.11 at the poles, so `MIN + RANGE * insol` gives land
-# ~25C / ~10C / ~-1C / ~-22C at lat 0 / 45 / 60 / 90 and ocean ~27C / ~19C / ~1C over the
-# same span (narrower range + a freezing floor for water's far greater thermal inertia). The
-# old -60/95 land mapping put the equator at ~18C and everything poleward of ~40 degrees
-# below freezing -- see SUNLIGHT's comment.
-LAND_TEMP_MIN_C = -28.0
-LAND_TEMP_RANGE_C = 55.0
+# The heating-index -> temperature calibration (LAND_TEMP_*/WATER_TEMP_*) is in
+# insolation.py; the lapse rate is applied only here.
 LAPSE_RATE_C_PER_KM = 6.5
-WATER_TEMP_MIN_C = -2.0
-WATER_TEMP_RANGE_C = 30.0
 
 
 def compute_land_temperature(insolation_row: np.ndarray, elevation_m: np.ndarray) -> np.ndarray:

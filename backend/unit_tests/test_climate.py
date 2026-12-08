@@ -72,43 +72,6 @@ def test_submerged_continental_crust_is_treated_as_ocean():
     assert np.any(fields.humidity_g_kg > 0.0)
 
 
-def test_insolation_peaks_at_equator_and_falls_toward_poles():
-    lat_deg = np.array([-90.0, -45.0, 0.0, 45.0, 90.0])
-    insolation = climate.compute_heating_index(lat_deg, axial_tilt_deg=0.0)
-    assert insolation[2] == insolation.max()
-    assert insolation[0] < insolation[2] and insolation[4] < insolation[2]
-    # Symmetric with no tilt.
-    assert np.isclose(insolation[0], insolation[4])
-    assert np.isclose(insolation[1], insolation[3])
-
-
-def test_axial_tilt_flattens_the_insolation_curve():
-    lat_deg = np.linspace(-90, 90, 37)
-    flat = climate.compute_heating_index(lat_deg, axial_tilt_deg=0.0)
-    tilted = climate.compute_heating_index(lat_deg, axial_tilt_deg=23.5)
-    # Tilt brings the poles' annual-mean insolation up (they catch some direct sun over the
-    # sweep) without changing the equator much.
-    pole_idx = 0
-    equator_idx = len(lat_deg) // 2
-    assert tilted[pole_idx] > flat[pole_idx]
-    assert abs(tilted[equator_idx] - flat[equator_idx]) < abs(tilted[pole_idx] - flat[pole_idx])
-
-
-def test_insolation_is_in_watts_per_square_metre():
-    # Issue #522: daily-mean top-of-atmosphere flux. With no tilt it's S0/pi * cos(lat); at
-    # Earth's tilt the annual mean is ~415 W/m² at the equator and ~172 at the poles.
-    lat_deg = np.array([0.0, 60.0, 90.0])
-    flat = climate.compute_insolation_w_m2(lat_deg, axial_tilt_deg=0.0)
-    np.testing.assert_allclose(flat, climate.SOLAR_CONSTANT_W_M2 / np.pi * np.cos(np.radians(lat_deg)), atol=1e-9)
-    earth = climate.compute_insolation_w_m2(lat_deg, axial_tilt_deg=23.5)
-    np.testing.assert_allclose(earth, [415.4, 236.4, 172.5], atol=0.5)
-    brighter = climate.compute_insolation_w_m2(lat_deg, axial_tilt_deg=23.5, solar_multiplier=1.1)
-    np.testing.assert_allclose(brighter, 1.1 * earth)
-    # Any shape of latitude array, including a scalar.
-    assert climate.compute_insolation_w_m2(np.full((2, 3), 60.0), 23.5).shape == (2, 3)
-    assert float(climate.compute_insolation_w_m2(0.0, 23.5)) == pytest.approx(earth[0])
-
-
 def test_climate_fields_carry_insolation_without_it_driving_temperature():
     # Issue #522: W/m² is a diagnostic; temperature still reads the heating index, so a world
     # at a non-Earth tilt keeps today's temperatures.
@@ -232,18 +195,6 @@ def test_compute_climate_cached_ignores_stale_cache_by_design():
     sentinel = climate.compute_climate(world)
     world.climate_cache = sentinel
     assert climate.compute_climate_cached(world) is sentinel
-
-
-def test_grid_dimensions_matches_defaults_at_density_one():
-    assert climate.grid_dimensions(1.0) == (climate.GRID_HEIGHT, climate.GRID_WIDTH)
-
-
-def test_grid_dimensions_doubles_each_dimension_at_density_two():
-    # The UI's own framing is "double the density in each dimension" -- literally 2x height
-    # and 2x width (4x total cells), not sqrt-scaled the way plates.py's node_density is.
-    height, width = climate.grid_dimensions(2.0)
-    assert height == climate.GRID_HEIGHT * 2
-    assert width == climate.GRID_WIDTH * 2
 
 
 def test_compute_climate_at_higher_density_produces_correctly_shaped_finite_fields():

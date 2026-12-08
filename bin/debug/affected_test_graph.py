@@ -18,6 +18,14 @@ The cohort file is JSON: {"prs": [{"pr": 1167, "files": ["app/main.py", ...]}, .
 relative to backend/. Counts follow the selector's rules: a dependency pin, a non-module app
 file or a test helper selects every test file (marked *), and backend/rust changes map to
 RUST_AFFECTED_MODULES.
+
+Splitting a test file can raise the selected file count while cutting the tests that run, so
+--collected also reports selected test cases. Give one `pytest --collect-only -q unit_tests`
+output per --tree, in the same order (#1184 step 3):
+
+    (cd <tree>/backend && .venv/bin/python -m pytest --collect-only -q unit_tests) > <tree>.txt
+    backend/.venv/bin/python bin/debug/affected_test_graph.py --cohort analysis/issue1184/cohort.json \
+        --tree <base> --collected <base>.txt --tree . --collected branch.txt
 """
 
 from __future__ import annotations
@@ -117,23 +125,28 @@ class Graph:
     def select(self, changed: list[str]) -> tuple[int, bool]:
         """(selected test files, whether the selector's full-suite fallback fired) for
         backend/-relative changed paths."""
+        selected, full = self.selected_files(changed)
+        return len(selected), full
+
+    def selected_files(self, changed: list[str]) -> tuple[set[str], bool]:
+        """The selected test file names, and whether the full-suite fallback fired."""
         modules: set[str] = set()
         tests: set[str] = set()
         for path in changed:
             if path in self.full_suite_names:
-                return len(self.tests), True
+                return set(self.tests), True
             if path.startswith("rust/"):
                 if not path.startswith("rust/target/"):
                     modules |= self.rust_modules
             elif path.startswith("app/"):
                 mod = self.lat.module_name(self.lat.BACKEND / path)
                 if mod is None:
-                    return len(self.tests), True
+                    return set(self.tests), True
                 modules.add(mod)
             elif path.startswith("unit_tests/"):
                 name = path.removeprefix("unit_tests/")
                 if "/" in name or not fnmatch(name, "test_*.py"):
-                    return len(self.tests), True
+                    return set(self.tests), True
                 tests.add(name)
         affected: set[str] = set()
         frontier = list(modules)
@@ -142,7 +155,24 @@ class Graph:
             if mod not in affected:
                 affected.add(mod)
                 frontier.extend(self.importers.get(mod, ()))
-        return sum(1 for name, deps in self.tests.items() if name in tests or deps & affected), False
+        return {name for name, deps in self.tests.items() if name in tests or deps & affected}, False
+
+
+def collected_counts(path: Path) -> dict[str, int]:
+    """Test cases per test file name, from `pytest --collect-only -q` output."""
+    counts: dict[str, int] = {}
+    for line in path.read_text().splitlines():
+        if "::" in line:
+            name = Path(line.split("::", 1)[0]).name
+            counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def _cell(graph: Graph, changed: list[str], cases: dict[str, int] | None) -> tuple[str, int, int | None]:
+    selected, full = graph.selected_files(changed)
+    n_cases = None if cases is None else sum(cases.get(name, 0) for name in selected)
+    text = f"{len(selected)}{'*' if full else ''}" + ("" if n_cases is None else f" ({n_cases})")
+    return text, len(selected), n_cases
 
 
 def main() -> int:
@@ -151,10 +181,17 @@ def main() -> int:
     parser.add_argument("--modules", nargs="*", default=list(DEFAULT_MODULES), help="app modules to report edits of")
     parser.add_argument("--cohort", type=Path, help="JSON list of PR changed files to replay")
     parser.add_argument("--quiet-cycle", action="store_true", help="omit the cycle's member list")
+    parser.add_argument(
+        "--collected", action="append", type=Path,
+        help="pytest --collect-only -q output per --tree, in order: also report selected test cases",
+    )
     args = parser.parse_args()
 
     trees = [t.resolve() for t in (args.tree or [REPO_ROOT])]
     graphs = [Graph(t) for t in trees]
+    if args.collected and len(args.collected) != len(trees):
+        parser.error("give one --collected per --tree")
+    cases = [collected_counts(p) for p in args.collected] if args.collected else [None] * len(trees)
     for tree, graph in zip(trees, graphs):
         cycle = graph.largest_cycle()
         print(f"== {tree}: {len(graph.modules)} app modules, {len(graph.tests)} test files")
@@ -165,26 +202,40 @@ def main() -> int:
             if target in graph.modules:
                 inside = sorted(m for m in cycle if target in graph.deps[m])
                 print(f"  in-group importers of {target}: {', '.join(inside) or '-'}")
+    for tree, graph, tree_cases in zip(trees, graphs, cases):
+        print(f"== edits in {tree.name}: test files (test cases)")
         for mod in args.modules:
-            count = graph.select([f"app/{mod.replace('.', '/')}.py"])[0] if mod in graph.modules else None
-            print(f"  edit {mod}: {'absent' if count is None else f'{count} test files'}")
+            if mod not in graph.modules:
+                print(f"  edit {mod}: absent")
+                continue
+            path = "app/" + mod.replace(".", "/") + ".py"
+            print(f"  edit {mod}: {_cell(graph, [path], tree_cases)[0]}")
 
     if args.cohort:
         prs = json.loads(args.cohort.read_text())["prs"]
         print("\nPR | " + " | ".join(t.name for t in trees))
         totals: list[list[int]] = [[] for _ in graphs]
+        case_totals: list[list[int]] = [[] for _ in graphs]
         for pr in prs:
             cells = []
             for i, graph in enumerate(graphs):
-                count, full = graph.select(pr["files"])
+                text, count, n_cases = _cell(graph, pr["files"], cases[i])
                 totals[i].append(count)
-                cells.append(f"{count}{'*' if full else ''}")
+                if n_cases is not None:
+                    case_totals[i].append(n_cases)
+                cells.append(text)
             print(f"#{pr['pr']} | " + " | ".join(cells))
-        for tree, graph, counts in zip(trees, graphs, totals):
-            print(
-                f"{tree.name}: median {statistics.median(counts)} of {len(graph.tests)}, "
+        for tree, graph, counts, case_counts, tree_cases in zip(trees, graphs, totals, case_totals, cases):
+            line = (
+                f"{tree.name}: median {statistics.median(counts)} of {len(graph.tests)} files, "
                 f"{sum(c >= 90 for c in counts)} PRs at >= 90"
             )
+            if tree_cases is not None:
+                line += (
+                    f"; cases median {statistics.median(case_counts)} of {sum(tree_cases.values())}, "
+                    f"total {sum(case_counts)}"
+                )
+            print(line)
     return 0
 
 

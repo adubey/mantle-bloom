@@ -17,7 +17,7 @@ import numpy as np
 
 from ..geometry import xyz_to_latlon
 from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, build
-from . import _climate_rust, climate, fluid_dynamics_healpix
+from . import _climate_rust, climate_grid, fluid_dynamics_healpix, insolation
 
 _CORIOLIS_OMEGA_RAD_S = 7.2921e-5
 _AIR_DENSITY_KG_M3 = 1.2
@@ -203,7 +203,7 @@ def build_wind_geometry(
     )
     broad_children = (wind_nside // broad_nside) ** 2
 
-    target_lat, target_lon, target_xyz = climate._build_grid(*target_shape)
+    target_lat, target_lon, target_xyz = climate_grid.build_grid(*target_shape)
     flat_xyz = target_xyz.reshape(-1, 3)
     flat_lon = np.tile(np.radians(target_lon), len(target_lat))
     target_east, target_north = geographic_frame(flat_xyz, flat_lon)
@@ -258,7 +258,7 @@ def wind_geometry_for_density(
 ) -> WindGridGeometry:
     """Return cached WindGridGeometry for the given climate_density."""
     nside = wind_nside_for_density(climate_density)
-    shape = climate.grid_dimensions(float(climate_density)) if target_shape is None else target_shape
+    shape = climate_grid.grid_dimensions(float(climate_density)) if target_shape is None else target_shape
     return build_wind_geometry(
         nside,
         shape,
@@ -290,14 +290,14 @@ def _compute_thermal_anomalies(
     solar_multiplier: float,
 ) -> np.ndarray:
     """Build broad-smoothed seasonal sea-level temperature anomalies minus zonal ring mean."""
-    ring_insol = climate.compute_heating_index(
+    ring_insol = insolation.compute_heating_index(
         np.degrees(geom.ring_lat_rad),
         axial_tilt_deg,
         solar_multiplier,
     )
-    insolation = ring_insol[geom.ring_groups]
-    sea_level_land = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insolation
-    water_baseline = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * insolation
+    heating = ring_insol[geom.ring_groups]
+    sea_level_land = insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating
+    water_baseline = insolation.WATER_TEMP_MIN_C + insolation.WATER_TEMP_RANGE_C * heating
     sea_level_temp = np.where(is_land, sea_level_land, water_baseline)
     seasonal_amp = np.where(is_land, params.land_seasonal_amp_c, params.ocean_seasonal_amp_c)
     z = geom.grid.world_xyz[:, 2]
@@ -443,7 +443,7 @@ def compute_seasonal_winds(
     is_land: np.ndarray,
     axial_tilt_deg: float,
     *,
-    climate_density: float = climate.DEFAULT_CLIMATE_DENSITY,
+    climate_density: float = climate_grid.DEFAULT_CLIMATE_DENSITY,
     geometry: WindGridGeometry | None = None,
     params: SeasonalWindParams = DEFAULT_WIND_PARAMS,
     solar_multiplier: float = 1.0,

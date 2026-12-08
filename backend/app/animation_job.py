@@ -15,7 +15,7 @@ import uuid
 from typing import TYPE_CHECKING, AsyncIterator, Iterator
 
 if TYPE_CHECKING:  # numpy-free at import: the hosted entry point imports this module
-    from .client_animation import ClientFrameExchange
+    from .client_frames import ClientFrameExchange
 
 # Cap unread preview/heartbeat lines buffered per slow subscriber so a stalled
 # reader cannot accumulate hundreds of base64 PNGs in memory while the terminal
