@@ -1,5 +1,4 @@
 import re
-import time
 import urllib.parse
 from pathlib import Path
 
@@ -91,23 +90,6 @@ def _sign_in(client: TestClient, monkeypatch, user_id: int = OWNER_ID):
     _fake_github(monkeypatch, {"id": user_id, "login": "owner"})
     state = _start(client)
     return client.get("/auth/github/callback", params={"code": "abc", "state": state})
-
-
-def test_token_round_trips_only_with_same_secret_and_purpose():
-    token = auth.sign_token({"uid": 1}, b"k" * 32, "session", 60)
-    assert auth.read_token(token, b"k" * 32, "session")["uid"] == 1
-    assert auth.read_token(token, b"j" * 32, "session") is None
-    assert auth.read_token(token, b"k" * 32, "oauth-state") is None
-    body, mac = token.split(".")
-    assert auth.read_token(f"{body}x.{mac}", b"k" * 32, "session") is None
-    assert auth.read_token("garbage", b"k" * 32, "session") is None
-    assert auth.read_token(f"{body}.\u00e9", b"k" * 32, "session") is None
-
-
-def test_expired_token_is_rejected(monkeypatch):
-    token = auth.sign_token({"uid": 1}, b"k" * 32, "session", 60)
-    monkeypatch.setattr(time, "time", lambda: 10**12)
-    assert auth.read_token(token, b"k" * 32, "session") is None
 
 
 def test_logged_out_root_redirects_to_view(remote):

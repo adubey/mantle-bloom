@@ -392,7 +392,11 @@ def test_real_step_progress_lines_all_carry_phase_labels(client):
     # The full path, not a fake: every line of a real step's stream carries a usable
     # label for the run overlay (#629).
     _post_generate(client, json={"seed": 9, "num_plates": 6})
+    before = client.get(f"/public/worlds/{_default_session.world_id}/world").json()["world"]
     lines = [json.loads(line) for line in _post_step(client, json={"years": 1_000_000}).text.splitlines() if line.strip()]
+    after = client.get(f"/public/worlds/{_default_session.world_id}/world").json()["world"]
+    assert after["revision"] != before["revision"]
+    assert after["elapsed_years"] == before["elapsed_years"] + 1_000_000
     progress = [m for m in lines if m["type"] == "progress"]
     # One line per user-visible span (#801), each with its label and group; the bar's
     # fraction never decreases and only the final "done" line completes it.

@@ -25,6 +25,16 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from scipy.spatial import cKDTree
 
+from . import public_routes, session_checkpoint
+from .hydro_inspector import (
+    lake_basin_summary as _lake_basin_summary,
+    lake_components_sorted as _lake_components_sorted,
+    leaf_lakes_by_node as _leaf_lakes_by_node,
+    river_by_node as _river_by_node,
+    river_summary as _river_summary,
+    smallest_lake_containing as _smallest_lake_containing,
+)
+from .plate_summary import plates_payload as _plates_payload
 from . import (
     animation_job,
     auth,
@@ -66,7 +76,7 @@ from . import (
 )
 from .frontend_files import mount_frontend
 from .world_registry import UnknownWorldError, WorldLimitReached, WorldRegistry, WorldSession
-from .hydroclimate import climate, coastline, eustasy, hydrology, lakes, stranded_basins
+from .hydroclimate import climate, coastline, eustasy, hydrology, stranded_basins
 from .elevation_lines import NODE_DENSITY_CHOICES
 from .world import (
     DEFAULT_MANTLE_CENTERS,
@@ -110,8 +120,6 @@ MAX_STEP_YEARS = 100_000_000.0
 # lock release carry the fairness guarantee instead of a separate total.
 MAX_STEPS_PER_FRAME = 100
 _hosted_worker = os.environ.get("MANTLE_BLOOM_HOSTED_WORKER") == "1"
-_public_render_slots = threading.BoundedSemaphore(public_view.GUEST_MAX_WAITERS)
-_owner_step_waiters = threading.BoundedSemaphore(public_view.GUEST_MAX_WAITERS)
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
@@ -868,111 +876,10 @@ def _round_coords(arr: np.ndarray) -> list:
     return np.round(arr, _COORD_DECIMALS).tolist()
 
 
-def _plate_overlaps(world: World) -> dict[int, list[dict]]:
-    """For every plate, which other plates its territory currently overlaps and by how much
-    (`fraction` = share of *this* plate's own nodes that sit on top of that other plate),
-    plus `since_years` -- the earliest `world.elapsed_years` at which any of this plate's
-    still-overlapping nodes first went over that partner (the `overlap_onset_years` field,
-    stamped by merge_split.update_overlap_tracking; None if the save predates the field or the
-    overlap only appeared this step). The node-cloud overlap itself is
-    `plates.compute_node_overlap`, shared with that tracker so the two can't drift."""
-    overlap = plates.compute_node_overlap(world.plates)
-    active = [p for p in world.plates if p.node_count() > 0]
-    result: dict[int, list[dict]] = {p.plate_id: [] for p in active}
-    for src_plate in active:
-        info = overlap.get(src_plate.plate_id)
-        if info is None or not info["by_partner"]:
-            continue
-        count = src_plate.node_count()
-        mask = info["overlap_mask"]
-        onset = src_plate.collect("overlap_onset_years")
-        # A per-node partner id isn't tracked, so `since_years` is the earliest non-zero
-        # onset over *all* of this plate's overlapping nodes -- close enough for "how long
-        # has this plate been stuck on top of something", which is what the number is for.
-        overlapping_onsets = onset[mask & (onset > 0.0)]
-        since = float(overlapping_onsets.min()) if len(overlapping_onsets) else None
-        for partner_id, n in info["by_partner"].items():
-            result[src_plate.plate_id].append(
-                {
-                    "plate_id": partner_id,
-                    "fraction": round(n / count, 4),
-                    "since_years": since,
-                }
-            )
-    for plate_id in result:
-        result[plate_id].sort(key=lambda entry: -entry["fraction"])
-    return result
 
 
-def _plate_summary(plate: plates.Plate, world: World, overlaps: dict[int, list[dict]]) -> dict:
-    outline = plate.get_bounding_polygon()
-    node_points, node_elevation = plate.all_points_and_elevation()
-    ellipse = plates.plate_bounding_ellipse(node_points)
-    omega = np.asarray(plate.omega, dtype=float)
-    rate_rad = float(np.linalg.norm(omega))
-    euler_pole = None
-    if rate_rad > 0.0:
-        pole_lat, pole_lon = geometry.xyz_to_latlon((omega / rate_rad)[None, :])
-        euler_pole = {"lat_deg": round(float(np.degrees(pole_lat[0])), 2), "lon_deg": round(float(np.degrees(pole_lon[0])), 2)}
-    submerged = (
-        float(np.mean(node_elevation <= world.sea_level_m)) if len(node_elevation) else 0.0
-    )
-    collisions = [
-        {"plate_id": other, "years": years}
-        for (a, b), years in world.collision_progress.items()
-        for other in ((b,) if a == plate.plate_id else (a,) if b == plate.plate_id else ())
-    ]
-    return {
-        "plate_id": plate.plate_id,
-        "crust_type": plate.crust_type,
-        # Plate motion (torque.py's dynamic omega): surface speed at the planet's radius, the
-        # Euler-rotation pole, and whether the plate is pinned at mantle.MAX_PLATE_RATE (a
-        # long-run pathology when it's true for most plates -- see GitHub issue #119).
-        "speed_cm_per_yr": round(mantle.rad_per_yr_to_cm_per_yr(rate_rad), 3),
-        "at_max_rate": bool(rate_rad >= mantle.MAX_PLATE_RATE - 1e-12),
-        "euler_pole": euler_pole,
-        "age_years": plate.age_years,
-        # Median height of the plate's own nodes and the share of them at/below sea level --
-        # a continental plate reading mostly-submerged is a red flag for over-stretching.
-        "median_elevation_m": round(float(np.median(node_elevation)), 1) if len(node_elevation) else None,
-        "submerged_fraction": round(submerged, 3),
-        # Other plates this plate's territory currently sits on top of (see _plate_overlaps),
-        # and any sustained-collision timers involving it (merge_split.update_collision_progress).
-        "overlaps": overlaps.get(plate.plate_id, []),
-        "collisions": collisions,
-        "num_points": plate.node_count(),
-        "outline": _round_coords(outline),
-        # Every node's own position (not just the outline loop) -- lets the client plot each
-        # point individually (see docs/simulation-model/rendering-and-inspectors.md#plate-inspector), highlighted for
-        # the selected plate and dimmed for every other one.
-        "points": _round_coords(node_points),
-        "bounding_ellipse": None
-        if ellipse is None
-        else {
-            "center_xyz": _round_coords(ellipse.center_xyz),
-            "diameter_a_km": ellipse.diameter_a_km,
-            "diameter_b_km": ellipse.diameter_b_km,
-            "outline": _round_coords(ellipse.outline_xyz),
-        },
-    }
 
 
-def _river_summary(fields: hydrology.HydrologyFields, river: hydrology.RiverInfo, river_id: int) -> dict:
-    from_idx, to_idx, _, _ = hydrology.flow_segments(fields, river.member_idx)
-    from_points = fields.points[from_idx]
-    to_points = fields.points[to_idx]
-    segments = np.round(np.stack([from_points, to_points], axis=1), _COORD_DECIMALS).tolist()
-    return {
-        "river_id": river_id,
-        "num_nodes": int(len(river.member_idx)),
-        "length_m": river.length_m,
-        "segments": segments,
-        "mouth_xyz": _round_coords(fields.points[river.mouth_idx]),
-        "mouth_type": river.mouth_type,
-        "flow_rate": river.flow_rate,
-        "speed": river.speed,
-        "num_tributaries": river.num_tributaries,
-    }
 
 
 def _coastline_segments_json(world: World) -> list:
@@ -1029,170 +936,14 @@ def _client_frame_snapshot(world: World, world_id: str, field: str, layers: Clie
     return struct.pack("<I", len(mesh)) + mesh + lines
 
 
-def _leaf_lakes_by_node(forest: list[lakes.Lake]) -> dict[int, lakes.Lake]:
-    """Every land node that belongs to some real catchment (i.e. isn't on a chain that drains
-    straight to the ocean without ever passing a local minimum -- see lakes.py's own
-    `_OCEAN_CATCHMENT`), mapped to its own *leaf* `Lake` -- the basin the Lake Inspector shows
-    for a click that lands on dry, never-merged land."""
-    by_node: dict[int, lakes.Lake] = {}
-    for lake in lakes.iter_all_lakes(forest):
-        if lake.children:
-            continue
-        for member in lake.members.tolist():
-            by_node[member] = lake
-    return by_node
 
 
-def _smallest_lake_containing(forest: list[lakes.Lake], wet_set: set[int]) -> lakes.Lake | None:
-    """The smallest `Lake` tree node (leaf or merged parent) whose own `members` fully contains
-    `wet_set` -- i.e. the basin exactly as currently manifested by a connected body of standing
-    water that may already span more than one original leaf catchment. Searches top-down rather
-    than needing parent pointers on `Lake` (which nothing else in lakes.py needs): a level whose
-    `members` doesn't yet contain the whole wet set can't be the answer, so every other branch at
-    that level is skipped."""
-
-    def search(lake: lakes.Lake) -> lakes.Lake | None:
-        if not wet_set.issubset(lake.members.tolist()):
-            return None
-        for child in lake.children:
-            found = search(child)
-            if found is not None:
-                return found
-        return lake
-
-    for root in forest:
-        found = search(root)
-        if found is not None:
-            return found
-    return None
 
 
-def _river_by_node(rivers: list[hydrology.RiverInfo]) -> dict[int, tuple[int, hydrology.RiverInfo]]:
-    """Every river-network member node mapped to `(river_id, river)` -- built once per request
-    (same "compute the list, then look members up in it" shape as `_leaf_lakes_by_node`) so
-    `_lake_basin_summary`'s outflow-river lookup (see its own docstring) doesn't re-scan every
-    river's `member_idx` for every basin in a `/worlds/{world_id}/lakes` call."""
-    by_node: dict[int, tuple[int, hydrology.RiverInfo]] = {}
-    for river_id, river in enumerate(rivers):
-        for member in river.member_idx.tolist():
-            by_node[member] = (river_id, river)
-    return by_node
 
 
-def _lake_components_sorted(fields: hydrology.HydrologyFields) -> list[np.ndarray]:
-    """Every currently-visible lake's node group (`hydrology.lake_components`), in a fixed,
-    deterministic order (by each component's own lowest node index) -- so the index into this
-    list (`lake_id`) means the same thing across a `/worlds/{world_id}/lakes` call and a same-step
-    `/worlds/{world_id}/lake_at` call, the same "meaningful only against this step" contract `river_id`
-    already has (see hydrology.group_rivers)."""
-    components = hydrology.lake_components(fields.lake_depth > hydrology.LAKE_MIN_VISIBLE_DEPTH_M, fields.neighbor_idx)
-    components.sort(key=lambda members: int(members.min()))
-    return components
 
 
-def _lake_basin_summary(
-    fields: hydrology.HydrologyFields,
-    lake: lakes.Lake,
-    lake_id: int | None,
-    rivers: list[hydrology.RiverInfo],
-    river_by_node: dict[int, tuple[int, hydrology.RiverInfo]],
-    is_lake: bool,
-) -> dict:
-    """One basin's full inspector payload, for both a currently-wet lake (`is_lake=True`, `lake`
-    is whatever `_smallest_lake_containing` resolved) and a dry, never-flooded basin
-    (`is_lake=False`, `lake` is the leaf catchment straight from `_leaf_lakes_by_node`) -- same
-    shape either way, since "a basin nonetheless" (the user's own framing) should read as the
-    same kind of information, just without live water. `outlet_*`/`water_elevation_m`/
-    `is_spilling` are read directly off `lake` itself (`max_depth`/
-    `current_water_elevation`/`is_spilling`, already resolved by `lakes.solve_lakes_prognostic` -- see
-    `HydrologyFields.lake_forest`'s own docstring for why this must be the *same* `Lake` object
-    that produced `fields.lake_depth`, not a hierarchy rebuilt from a different elevation/silt
-    snapshot: the two can genuinely disagree on basin topology, which used to surface as a
-    lake's own `outlet_elevation_m` reading *below* its `floor_elevation_m`) -- `outlet_*` is
-    `None` for an unresolved closed/endorheic basin with no known spill (a legitimate case, see
-    lakes.py's own docstring), not a bug. Rivers "feeding into" this basin are simply every
-    `RiverInfo` whose own mouth lands on one of this basin's members, regardless of that
-    river's own `mouth_type` label ("lake", or "other" for a river dead-ending in a currently-dry
-    sink) -- from this basin's own point of view both are equally "a river that ends here".
-
-    The river actually carrying this basin's *outflow* is different in kind, not just
-    direction, from an inflow: an inflow is identified by its mouth landing somewhere inside
-    `members` (this basin is wherever it ends), but a basin's own outflow starts just *outside*
-    `members` -- at `lake.outlet_target_idx`, the node on the far side of the governing rim
-    (see lakes.py's own `compute_spill_routing` docstring) -- so it's found by which river
-    network (if any) that specific node belongs to, via `river_by_node`. `None` whenever
-    there's no live outflow to show at all: a closed/endorheic basin with no known spill
-    (`outlet_target_idx == -1`), a resolved rim that isn't currently `is_spilling` (nothing is
-    actually flowing out this step), or -- a real, if narrow, gap right at the moment a lake
-    first breaches -- a spilling rim whose own flow hasn't yet cleared
-    `hydrology.RIVER_FLOW_PERCENTILE` to register as its own river network at all."""
-    members = lake.members
-
-    # `lake.members` is the *geometric* catchment -- every node on the way down to this basin's
-    # own floor, not just whichever of them are currently underwater (a leaf's own catchment
-    # routinely includes dry higher ground, see lakes.py's own docstring). For a currently-wet
-    # lake, the *displayed* extent (what's drawn as water, and what a click needs to land on to
-    # read back as "lake") should be the actual flooded subset (`fields.lake_depth`, this step's
-    # real, continuity-resolved water state), not the full basin outline -- a dry basin has no
-    # such distinction to make, so it keeps showing its whole catchment.
-    wet_mask = fields.lake_depth[members] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M
-    wet_members = members[wet_mask]
-    display_members = wet_members if is_lake and len(wet_members) > 0 else members
-
-    # Bare elevation only picks *which* node represents the floor for the map marker's
-    # position. The reported value is the basin's lowest ground under the same hypsometry
-    # `lakes.resolve_lakes` used: `lake.floor_elevation` is the lowest cell *mean*, and a lake
-    # wet only in its floor cell's low ground has its surface below that (issue #344). That
-    # ground is never above `lake.floor_elevation`, so it stays at or below `outlet_elev`.
-    floor_node = int(display_members[np.argmin(fields.elevation[display_members])])
-    floor_elevation = lake.floor_elevation if fields.hypsometry is None else fields.hypsometry.dry_level(members)
-    outlet_elev = lake.max_depth
-    outlet_node = lake.outlet_node_idx
-
-    water_elevation = lake.current_water_elevation if len(wet_members) > 0 else None
-    is_spilling = bool(lake.is_spilling) if water_elevation is not None else False
-
-    # Rivers "feeding into" this basin are matched against the full geometric catchment, not
-    # just `display_members` -- a river can plausibly end anywhere in the basin (e.g. a dry
-    # higher-elevation sink not yet part of the standing water), and that's still meaningfully
-    # "a river that ends in this basin" from the user's point of view.
-    member_set = set(members.tolist())
-    inflow_rivers = [
-        {
-            "mouth_xyz": _round_coords(fields.points[river.mouth_idx]),
-            "flow_rate": river.flow_rate,
-            "num_nodes": int(len(river.member_idx)),
-            "length_m": river.length_m,
-        }
-        for river in rivers
-        if river.mouth_idx in member_set
-    ]
-
-    # See this function's own docstring for why an outflow is looked up by river membership at
-    # `outlet_target_idx`, not by mouth like an inflow -- and why `None` covers three distinct,
-    # all-legitimate cases (no known spill at all, a resolved-but-dry rim, and a spilling rim
-    # too fresh to have grown its own river network yet).
-    outflow_river = None
-    if is_spilling and lake.outlet_target_idx >= 0:
-        found = river_by_node.get(lake.outlet_target_idx)
-        if found is not None:
-            river_id, river = found
-            outflow_river = _river_summary(fields, river, river_id)
-
-    return {
-        "lake_id": lake_id,
-        "is_lake": is_lake,
-        "member_count": int(len(display_members)),
-        "member_xyz": _round_coords(fields.points[display_members]),
-        "floor_xyz": _round_coords(fields.points[floor_node]),
-        "floor_elevation_m": float(floor_elevation),
-        "outlet_xyz": None if outlet_elev is None else _round_coords(fields.points[outlet_node]),
-        "outlet_elevation_m": outlet_elev,
-        "water_elevation_m": None if water_elevation is None else float(water_elevation),
-        "is_spilling": bool(is_spilling),
-        "inflow_rivers": inflow_rivers,
-        "outflow_river": outflow_river,
-    }
 
 
 def _drain_progress(progress) -> World | None:
@@ -3098,12 +2849,6 @@ def _controls_state(world: World) -> dict:
     }
 
 
-def _plates_payload(world: World) -> dict:
-    overlaps = _plate_overlaps(world)
-    return {
-        "elapsed_years": world.elapsed_years,
-        "plates": [_plate_summary(p, world, overlaps) for p in world.plates],
-    }
 
 
 @app.get("/worlds/{world_id}/plates")
@@ -3727,210 +3472,16 @@ def _guest_allowance(request: Request, guest_demo: bool = False) -> tuple[auth.A
     return config, public_view.steps_remaining(request, config, guest_demo)
 
 
-@app.get("/public/worlds")
-def public_worlds() -> dict:
-    """The public worlds a logged-out viewer may open (#563)."""
-    worlds = []
-    for session in _registry.list():
-        # name/is_public are mutated under the session lock by patch_world; the
-        # feed summary has its own mutex.
-        with session.lock:
-            summary = session.feed.summary()
-            running = _session_running(session)
-            # A generated world answers while it is public -- and while its run
-            # loop is on even when private, so /view can watch a planet that is
-            # currently stepping (#597). It drops back out when the run stops.
-            if summary is not None and _is_publicly_visible(session.world_id, session.is_public, running):
-                worlds.append({
-                    "world_id": session.world_id, "name": session.feed.name(), "running": running,
-                    "is_default": session.is_default, **summary,
-                })
-    return {"worlds": worlds}
 
 
-@app.get("/public/worlds/{world_id}/world")
-async def public_world(
-    world_id: str, request: Request, after: str | None = None, guest_demo: bool = False, following: bool = False,
-    progress: int | None = None,
-) -> dict:
-    """What the viewer shows for one public world: its revision and age, this
-    browser's remaining step allowance, and a guest step's live progress, if one
-    is computing.
-
-    With `after`, a long poll (#374): while `after` is still the current revision, wait up to
-    public_view.GUEST_POLL_WAIT_S for the world to change before answering. This is how every
-    viewer follows steps that others (or the owner) take without computing anything itself.
-    The poll also answers when a guest step publishes new progress without a new revision
-    yet, which is what drives /view's wait progress bar mid-step (#653), and on any owner
-    change to the world's record (#711), then 404s if that made the world private.
-    Async, so a waiting viewer holds no worker thread."""
-    session = _public_session_or_404(world_id)
-    if _hosted_worker and following:
-        session.feed.note_follower()
-    if after is not None:
-        # `progress` is the cursor of the last answer this viewer saw: a phase change that landed
-        # since then answers at once, instead of becoming the baseline of a fresh wait (#801).
-        seen_seq = session.progress_seq() if progress is None else progress
-        await session.feed.wait_past(
-            after, public_view.GUEST_POLL_WAIT_S,
-            changed=lambda: session.progress_seq() != seen_seq,
-        )
-        # The world may have gone private during the wait (#711).
-        session = _public_session_or_404(world_id)
-    _, remaining = _guest_allowance(request, guest_demo)
-    # The cursor first, like `_run_summary`: a change landing after it is read can pair newer
-    # progress with an older cursor (one harmless extra answer), never the reverse (#801).
-    progress_seq = session.progress_seq()
-    return {
-        "name": session.feed.name(),
-        "world": session.feed.summary(),
-        "running": _session_running(session),
-        # The shared presentation every viewer of this world sees (#755).
-        "is_default": session.is_default,
-        "view": _viewer_view(session),
-        "rotation": _viewer_rotation_list(session),
-        "steps_remaining": remaining,
-        "step_limit": public_view.GUEST_STEP_LIMIT,
-        "step_years": public_view.GUEST_STEP_YEARS,
-        "step_progress": _public_step_progress(session),
-        "progress_seq": progress_seq,
-    }
 
 
-@app.get("/public/worlds/{world_id}/render")
-def public_render(world_id: str, view: str = "elevation", width: int = 1100, height: int = 611) -> dict:
-    """The admin render restricted to the viewer's fixed choices: Eckert IV and the
-    world's shared view and orientation (#755), so every caller is served the one
-    image the owner chose -- a `view` naming another viewer view is answered with
-    the shared one, not a render of its own (review on #756). Each (view, size) is
-    rendered once per world revision and then served from that world's RenderCache
-    without touching the world. `503` if the owner holds the world for longer than
-    GUEST_LOCK_WAIT_S."""
-    session = _public_session_or_404(world_id)
-    if view not in public_view.GUEST_VIEWS:
-        raise HTTPException(status_code=400, detail=f"unknown view {view!r}; choices are {public_view.GUEST_VIEWS}")
-    limit = public_view.GUEST_MAX_RENDER_PX
-    if not (1 <= width <= limit and 1 <= height <= limit):
-        raise HTTPException(status_code=400, detail=f"width/height must be in [1, {limit}]")
-    view = _viewer_view(session)
-    key = (view, width, height)
-    cached = session.public_renders.get(session.feed.revision(), key)
-    if cached is not None:
-        return cached
-    # A cold in-memory cache (a restart restored the world from its
-    # checkpoint) is served the default world's on-disk image instead of
-    # re-rendering (#755): repopulate memory from it and answer. The entry
-    # keeps the revision it was validated against; if the world published
-    # while the file was read, fall through to the locked path rather than
-    # relabel the old image with the new revision (review on #756).
-    disk_entry = _disk_viewer_image(session, view, width, height)
-    if disk_entry is not None and session.feed.revision() == disk_entry["revision"]:
-        session.public_renders.put(disk_entry["revision"], key, disk_entry)
-        return disk_entry
-    if not _public_render_slots.acquire(blocking=False):
-        raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
-    try:
-        return _render_uncached_public_world(session, width, height)
-    finally:
-        _public_render_slots.release()
 
 
-@app.get("/public/worlds/{world_id}/overlay")
-def public_overlay(world_id: str, layer: str, width: int = public_view.GUEST_DEFAULT_WIDTH, height: int = public_view.GUEST_DEFAULT_HEIGHT) -> dict:
-    """One overlay layer (public_view.GUEST_OVERLAY_LAYERS, see map_overlays.py) of the world's
-    shared presentation -- Eckert IV, the owner's orientation -- as a transparent PNG the
-    viewer composites over the shared map (#1132). Each (layer, size) is rendered once per world
-    revision and then served from the world's RenderCache, in a store of its own so overlays
-    never evict the map image itself. Nothing is pre-rendered: overlays start off, so /view's
-    first paint is the map alone, as before. Same limits as `public_render`: `400` for an
-    unknown layer or a size past GUEST_MAX_RENDER_PX, `503` if the owner holds the world for
-    longer than GUEST_LOCK_WAIT_S or too many renders are already waiting."""
-    session = _public_session_or_404(world_id)
-    if layer not in public_view.GUEST_OVERLAY_LAYERS:
-        raise HTTPException(status_code=400, detail=f"unknown layer {layer!r}; choices are {public_view.GUEST_OVERLAY_LAYERS}")
-    limit = public_view.GUEST_MAX_RENDER_PX
-    if not (1 <= width <= limit and 1 <= height <= limit):
-        raise HTTPException(status_code=400, detail=f"width/height must be in [1, {limit}]")
-    key = (layer, width, height)
-    cached = session.public_renders.get_overlay(session.feed.revision(), key)
-    if cached is not None:
-        return cached
-    if not _public_render_slots.acquire(blocking=False):
-        raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
-    try:
-        if not session.lock.acquire(timeout=public_view.GUEST_LOCK_WAIT_S):
-            raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
-        try:
-            _public_session_or_404(session.world_id)
-            _hydrate_locked(session)
-            _public_session_or_404(session.world_id)
-            revision = session.feed.revision()
-            entry = session.public_renders.get_overlay(revision, key)
-            if entry is None:
-                image_base64 = render_image.render_png_base64(
-                    _require_world(session), public_view.GUEST_PROJECTION, layer, width, height, _viewer_rotation(session),
-                )
-                entry = {**session.feed.summary(), "image_base64": image_base64}
-                session.public_renders.put_overlay(revision, key, entry)
-        finally:
-            session.lock.release()
-    finally:
-        _public_render_slots.release()
-    return entry
 
 
-def _render_uncached_public_world(session: WorldSession, width: int, height: int) -> dict:
-    # Timed, not blocking: the owner can hold the session lock for minutes, and
-    # parking here would pin a viewer thread for that long.
-    if not session.lock.acquire(timeout=public_view.GUEST_LOCK_WAIT_S):
-        raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
-    try:
-        _public_session_or_404(session.world_id)
-        _hydrate_locked(session)
-        _public_session_or_404(session.world_id)
-        view = _viewer_view(session)
-        key = (view, width, height)
-        # Look again: viewers that arrive together after a step queue here, and only
-        # the first of them needs to render.
-        revision = session.feed.revision()
-        entry = session.public_renders.get(revision, key)
-        if entry is None:
-            world = _require_world(session)
-            image_base64 = render_image.render_png_base64(
-                world, public_view.GUEST_PROJECTION, view, width, height, _viewer_rotation(session), False, False
-            )
-            entry = {**session.feed.summary(), "image_base64": image_base64}
-            session.public_renders.put(revision, key, entry)
-            # The canonical viewer image of the default world is also
-            # written through to disk (#755); other sizes and views stay
-            # memory-only, as before.
-            if (view, width, height) == (
-                _viewer_view(session), public_view.GUEST_DEFAULT_WIDTH, public_view.GUEST_DEFAULT_HEIGHT
-            ):
-                _save_disk_viewer_image(session, world, view, width, height, image_base64)
-    finally:
-        session.lock.release()
-    return entry
 
 
-def _await_owner_step(session: WorldSession, seen_revision: str) -> bool:
-    """True when the world moved past `seen_revision` within the share window. Called
-    after the guest coordinator reports `busy` -- almost always the owner's step or
-    animation holding the world -- so a viewer asking for the same advance shares the
-    owner's result instead of failing (#653). Sync polling, not the feed's async wait:
-    this route is sync (it may compute), and a waiter that arrived here holds a worker
-    thread either way. Costs nothing when the owner already finished."""
-    if not _owner_step_waiters.acquire(blocking=False):
-        return False
-    try:
-        deadline = time.monotonic() + public_view.GUEST_OWNER_STEP_WAIT_S
-        while session.feed.revision() == seen_revision:
-            if time.monotonic() >= deadline:
-                return False
-            time.sleep(public_view.GUEST_OWNER_STEP_POLL_S)
-        return True
-    finally:
-        _owner_step_waiters.release()
 
 
 def _run_guest_step(session: WorldSession) -> None:
@@ -3958,39 +3509,8 @@ def _run_guest_step(session: WorldSession) -> None:
         _world_changed(session, completed)
 
 
-@app.post("/public/worlds/{world_id}/step")
-def public_step(world_id: str, req: public_view.PublicStepRequest, request: Request, response: Response, guest_demo: bool = False) -> dict:
-    """Advances one public world by public_view.GUEST_STEP_YEARS, charging this browser's
-    allowance only if this request is the one that computes it. The allowance is per
-    browser across all public worlds, not per world. `computed` says whether it did; a
-    stale `revision`, or a step another viewer already has running, is answered with the
-    resulting world for free. `429` when a computation is needed and the allowance is
-    spent, `503` if the owner is using the world, `404` for a private or unknown world.
-    A `busy` owner step is shared, not refused, when it lands in time: viewers all
-    asking for the same advance get the resulting world however it was computed (#653)."""
-    session = _public_session_or_404(world_id)
-    config, remaining = _guest_allowance(request, guest_demo)
-    outcome = session.guest_steps.request_step(
-        req.revision,
-        may_compute=remaining is None or remaining > 0,
-        current_revision=session.feed.revision,
-        world_lock=session.lock,
-        compute=lambda: _run_guest_step(session),
-    )
-    if outcome.status == "exhausted":
-        raise HTTPException(status_code=429, detail="step allowance used up")
-    if outcome.status == "busy" and _await_owner_step(session, req.revision):
-        outcome = public_view.StepOutcome("shared")
-    if outcome.status == "busy":
-        raise HTTPException(status_code=503, detail="the world is busy; try again shortly")
-    if outcome.status == "computed" and remaining is not None:
-        remaining -= 1
-        public_view.set_steps_used(response, public_view.GUEST_STEP_LIMIT - remaining, config)
-    return {
-        "world": session.feed.summary(),
-        "computed": outcome.status == "computed",
-        "steps_remaining": remaining,
-    }
+
+
 
 
 # --- Run status and checkpoint (#375, #563) -------------------------------------------------
@@ -4003,57 +3523,16 @@ _checkpoint_root: checkpoint.CheckpointStore | None = None
 _checkpoint_error: str | None = None
 
 
-# Serializes _save_index's read-all-records + atomic write. Without it, a step's
-# per-change save on one world interleaves with a rename/create/delete save on
-# another and the last writer wins with a stale snapshot (lost update), and a
-# save can catch a half-mutated record. Every mutation is followed by its own
-# save, so serialized saves always converge on current memory. The registry lock
-# inside list() stays a leaf (never held across a session lock), so this adds no
-# lock-order edge. Deadlock audit: index -> registry only.
-_index_lock = threading.Lock()
-_index_dirty = False
+_checkpoint_service = session_checkpoint.SessionCheckpointService(_logger)
 
 
 def _save_index() -> None:
-    # Best-effort, like _checkpoint_world below: a failing index write (a full or
-    # unmounted volume) is logged rather than raised, so it can never skip the
-    # lock releases in a stream's finally or wedge every world.
-    if _checkpoint_root is None:
-        return
-    global _index_dirty
-    with _index_lock:
-        try:
-            _checkpoint_root.save_index([session.record() for session in _registry.list()])
-            _index_dirty = False
-        except Exception:  # noqa: BLE001 -- e.g. a full volume mustn't fail the request
-            # Sleep would expose stale visibility from disk. Retry at the idle
-            # probe even if there are no more edits to trigger another write.
-            _index_dirty = True
-            _logger.exception("checkpoint: couldn't save the registry index")
+    _checkpoint_service.save_index(_checkpoint_root, _registry.list)
 
 
 def _checkpoint_world(session: WorldSession) -> bool:
-    """Write `session`'s world to its checkpoint; the caller holds the session
-    lock. A failed write is logged rather than raised: the world in memory is
-    fine, and the next change retries. Returns whether the checkpoint now matches
-    the world -- false only when a save was attempted and failed, so dependents
-    (the animation recovery sidecar, #638) can stay consistent with it rather than
-    running ahead of what is actually on disk."""
-    world = session.world
-    if session.checkpoint_store is None or world is None or session.deleted:
-        return True
-    try:
-        session.checkpoint_store.save_world(world)
-    except Exception:  # noqa: BLE001 -- e.g. a full or unmounted volume mustn't fail the step
-        session.checkpoint_dirty = True
-        _logger.exception("checkpoint: couldn't save the world")
-        return False
-    session.checkpoint_dirty = False
-    if _hosted_worker:
-        _save_hosted_summary(session)
-    if session.runner is not None:
-        session.runner.retry_unsaved_status()
-    return True
+    """Commit this session's world while its lock is held."""
+    return _checkpoint_service.save_world(session, _hosted_worker, _save_hosted_summary)
 
 
 def _save_hosted_summary(session: WorldSession) -> None:
@@ -4068,19 +3547,7 @@ def _save_hosted_summary(session: WorldSession) -> None:
 
 def _rollback_hosted_world(session: WorldSession) -> None:
     """Drop partial compute and retain the last committed revision and image."""
-    if session.deleted:
-        return
-    store = session.checkpoint_store
-    session.public_renders.clear()
-    session.deferred_summary = store.load_hosted_summary() if store else None
-    session.world = None
-    if session.deferred_summary is not None:
-        session.feed.restore(session.deferred_summary, session.name)
-        session.checkpoint_dirty = False
-    elif store is None or not _load_checkpoint_session(session, restore_run_status=False):
-        session.feed.publish(None, session.name)
-        session.checkpoint_dirty = False
-    _logger.warning("discarded incomplete operation for world %s", session.world_id)
+    _checkpoint_service.rollback_hosted_world(session, _load_checkpoint_session)
 
 
 def _save_run_status(session: WorldSession, status: checkpoint.RunStatus) -> None:
@@ -4256,51 +3723,13 @@ def _restore_checkpoint() -> None:
 
 
 def _restore_checkpoint_session(session: WorldSession) -> None:
-    store = session.checkpoint_store
-    if _hosted_worker:
-        status = store.load_status()
-        summary = store.load_hosted_summary()
-        if summary is not None and not status.running:
-            session.world = None
-            session.load_error = None
-            session.deferred_summary = summary
-            session.feed.restore(summary, session.name)
-            session.runner.set_status(status, persist=False)
-            return
-    _load_checkpoint_session(session)
+    _checkpoint_service.restore_session(session, _hosted_worker, _save_hosted_summary)
 
 
 def _load_checkpoint_session(session: WorldSession, *, restore_run_status: bool = True) -> bool:
-    """Restore one world with the session locked, keeping a committed revision on wake."""
-    store = session.checkpoint_store
-    had_world_file = store.world_path.exists()
-    try:
-        world, status = store.load()
-    except OSError as exc:
-        _logger.exception("checkpoint: couldn't load world %s", session.world_id)
-        session.load_error = f"couldn't load the checkpointed world: {exc}"
-        return False
-    saved = store.load_hosted_summary() if _hosted_worker else None
-    session.world = world
-    session.load_error = None
-    if world is not None and saved is not None and (world.seed, world.elapsed_years) == (saved["seed"], saved["elapsed_years"]):
-        session.feed.restore(saved, session.name)
-    else:
-        session.feed.publish(world, session.name)
-    if world is None and had_world_file:
-        session.load_error = (
-            "the checkpointed world couldn't be loaded; the unreadable file "
-            "was moved aside with an `.invalid-` suffix for inspection"
-        )
-    if _hosted_worker and world is not None:
-        # A pre-sleep checkpoint can acquire metadata without rewriting its arrays.
-        session.checkpoint_dirty = False
-        if saved is None or saved["revision"] != session.feed.revision():
-            _save_hosted_summary(session)
-    if restore_run_status:
-        session.runner.set_status(status, persist=False)
-    session.deferred_summary = None
-    return True
+    return _checkpoint_service.load_session(
+        session, _hosted_worker, _save_hosted_summary, restore_run_status=restore_run_status
+    )
 
 
 def _import_legacy_checkpoint(store: checkpoint.CheckpointStore) -> None:
@@ -4353,6 +3782,27 @@ def _make_replay_log(world_id: str) -> replay_log.ReplayLog | None:
     except OSError:
         _logger.exception("replay log: can't use %s; running without it", directory)
         return None
+
+
+
+app.include_router(public_routes.create_router(public_routes.PublicRouteServices(
+    hosted=_hosted_worker,
+    find_session=lambda world_id: _registry.find(world_id),
+    list_sessions=lambda: _registry.list(),
+    is_running=_session_running,
+    is_visible=_is_publicly_visible,
+    guest_allowance=_guest_allowance,
+    hydrate_locked=_hydrate_locked,
+    require_world=_require_world,
+    viewer_view=_viewer_view,
+    viewer_rotation=_viewer_rotation,
+    viewer_rotation_list=_viewer_rotation_list,
+    step_progress=_public_step_progress,
+    render_png_base64=lambda *args, **kwargs: render_image.render_png_base64(*args, **kwargs),
+    disk_viewer_image=lambda *args: _disk_viewer_image(*args),
+    save_disk_viewer_image=lambda *args: _save_disk_viewer_image(*args),
+    run_guest_step=_run_guest_step,
+)))
 
 
 def _step_progress(session: WorldSession, world: World, years: float):
@@ -4458,9 +3908,9 @@ def healthz() -> dict:
 def _worker_idle() -> dict:
     if _checkpoint_root is None:
         return {"idle": False}
-    if _index_dirty:
+    if _checkpoint_service.index_dirty:
         _save_index()
-    return {"idle": not _index_dirty and all(_session_can_sleep(session) for session in _registry.list())}
+    return {"idle": not _checkpoint_service.index_dirty and all(_session_can_sleep(session) for session in _registry.list())}
 
 
 def _session_can_sleep(session: WorldSession) -> bool:

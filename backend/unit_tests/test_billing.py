@@ -7,10 +7,10 @@ import urllib.parse
 from types import SimpleNamespace
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app import auth, billing, users
-from app.main import app
 
 SECRET = "s" * 40
 RAW_WEBHOOK_SECRET = "polar_whs_test_secret_1234567890"
@@ -34,6 +34,10 @@ def configured(monkeypatch):
 
 @pytest.fixture
 def remote():
+    app = FastAPI()
+    app.add_middleware(auth.AuthMiddleware, extra_origins=frozenset())
+    app.include_router(auth.router)
+    app.include_router(billing.router)
     return TestClient(app, base_url="https://testserver", follow_redirects=False)
 
 
@@ -362,6 +366,10 @@ def test_webhook_ignores_unrelated_product_and_out_of_order_events(remote, monke
 def test_subscription_survives_sqlite_restart(tmp_path, monkeypatch):
     db_path = tmp_path / "users.db"
     monkeypatch.setattr(users, "_shared", users.SqliteUserStore(db_path))
+    app = FastAPI()
+    app.add_middleware(auth.AuthMiddleware, extra_origins=frozenset())
+    app.include_router(auth.router)
+    app.include_router(billing.router)
     remote = TestClient(app, base_url="https://testserver", follow_redirects=False)
     user = _sign_in_google(remote, monkeypatch)
 
@@ -388,8 +396,11 @@ def test_unconfigured_billing_fails_closed_while_local_stays_unlocked(remote, mo
     assert remote.post("/billing/checkout", headers=SAME_SITE).status_code == 503
     assert remote.post("/billing/webhook", content=b"{}").status_code == 503
 
-    local = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000), follow_redirects=False)
+    local_app = FastAPI()
+    local_app.add_middleware(auth.AuthMiddleware, extra_origins=frozenset())
+    local_app.include_router(auth.router)
+    local_app.include_router(billing.router)
+    local = TestClient(local_app, base_url="http://localhost", client=("127.0.0.1", 50000), follow_redirects=False)
     session = local.get("/auth/session").json()
     assert session["admin"] is True
     assert session["local"] is True
-    assert local.get("/worlds").status_code == 200

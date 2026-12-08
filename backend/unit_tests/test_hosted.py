@@ -274,7 +274,7 @@ def test_failed_operation_rolls_back_and_allows_retirement(tmp_path, monkeypatch
     monkeypatch.setattr(main, "_registry", registry)
     monkeypatch.setattr(main, "_checkpoint_root", root)
     monkeypatch.setattr(main, "_hosted_worker", True)
-    monkeypatch.setattr(main, "_index_dirty", False)
+    monkeypatch.setattr(main._checkpoint_service, "index_dirty", False)
     session = main._wire_session(registry.create("Sleep test", is_public=True))
     session.checkpoint_store = store
     session.world = World(seed=7)
@@ -299,7 +299,7 @@ def test_idle_probe_retries_failed_index_write(tmp_path, monkeypatch):
     registry = WorldRegistry(max_worlds=1)
     monkeypatch.setattr(main, "_registry", registry)
     monkeypatch.setattr(main, "_checkpoint_root", root)
-    monkeypatch.setattr(main, "_index_dirty", True)
+    monkeypatch.setattr(main._checkpoint_service, "index_dirty", True)
     session = main._wire_session(registry.create("Sleep test"))
     assert main._worker_idle() == {"idle": True}
     assert root.load_index() == [session.record()]
@@ -334,7 +334,7 @@ def test_done_line_commits_partial_animation_batch_before_disconnect(tmp_path, m
     registry = WorldRegistry(max_worlds=1)
     monkeypatch.setattr(main, "_hosted_worker", True)
     monkeypatch.setattr(main, "_checkpoint_root", root)
-    monkeypatch.setattr(main, "_index_dirty", False)
+    monkeypatch.setattr(main._checkpoint_service, "index_dirty", False)
     monkeypatch.setattr(main, "_registry", registry)
     session = main._wire_session(registry.create("Sleep test"))
     session.world = World(seed=7)

@@ -825,6 +825,14 @@ hydroclimate/atmosphere_cfd.py      legacy atmospheric CFD type retained for des
                      and standalone diagnostics. fluid_dynamics.py and
                      fluid_dynamics_healpix.py support the standalone solver.
 main.py              FastAPI routes
+public_routes.py     the production public-world router, wired to session lookup, stepping,
+                     rendering and checkpoint services by main.py
+session_checkpoint.py serializes registry index writes and commits session worlds, with
+                     dirty-state tracking for retry and hosted summary callbacks
+plate_summary.py     plate-overlap and inspector payload builders shared by the API and
+                     offline plate diagnostics
+hydro_inspector.py   river and lake inspector payload builders shared by the API and
+                     offline river diagnostics
 world_names.py       default world names in exoplanet style: a star name plus a lowercase
                      discovery letter (#597)
 auth.py              the request guard, the owner's GitHub login, Google sign-in for free

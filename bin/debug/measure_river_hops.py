@@ -17,7 +17,7 @@ globe centred on `--center LAT LON` at each checkpoint.
 
 With `--timing N`, each checkpoint also records the median of N timings (seconds) of an
 elevation map (`render_png`, Behrmann 1600x800), the `/world/rivers` payload
-(`group_rivers` plus every `main._river_summary`), and `flow_segments` over every river node.
+(`group_rivers` plus every `hydro_inspector.river_summary`), and `flow_segments` over every river node.
 "Cold" clears the per-fields spill-path cache first (`_spill_path_cache`, where the backend
 has one); "warm" repeats the call straight after. One untimed render first builds the render's
 own caches. `--backend` points at the backend to import, so the same script measures both trees:
@@ -55,7 +55,7 @@ def _seconds(call) -> float:
 
 def _timings(world, repeats: int) -> dict:
     """Median cold and warm seconds of the map, the rivers payload and the spill paths."""
-    from app import main as app_main  # noqa: E402
+    from app import hydro_inspector  # noqa: E402
     from app import render_image  # noqa: E402
     from app.hydroclimate import hydrology  # noqa: E402
 
@@ -70,7 +70,7 @@ def _timings(world, repeats: int) -> dict:
 
     def rivers_payload() -> None:
         for i, river in enumerate(hydrology.group_rivers(fields)):
-            app_main._river_summary(fields, river, i)
+            hydro_inspector.river_summary(fields, river, i)
 
     def spill_paths() -> None:
         if hasattr(hydrology, "flow_segments"):
