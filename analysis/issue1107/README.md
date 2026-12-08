@@ -794,11 +794,101 @@ SHA256SUMS remain in the private capture directory. Reproduce with
 `issue1107_humidity_exchange.py <save> --out <capture>`; `--columns-only` runs the
 limiting checks without a climate solve.
 
-The experiment supports a material role for humidity-aware phase exchange and
-separate surface/cloud thermal references, with a much larger inland response than
-retention alone. It also exposes how thresholding averaged states can create
-unrealistic dry zones. A next investigation should discriminate lifting/cloud
-variability from mean transport/thermal errors, using observed latitude and
-coast-distance precipitation before any RFC or implementation choice. Energy
-closure, observed SST, initial zero recycling and additional worlds remain
-independent controls/validation tasks.
+The experiment supported a material role for humidity-aware phase exchange and
+separate surface/cloud thermal references, with a larger inland response than
+retention alone. It also exposed how thresholding averaged states can create
+unrealistic dry zones. The cloud-fraction follow-up below tests one variability
+closure but does not identify the physical cause. Energy closure, observed SST,
+initial zero recycling and additional worlds remain independent controls or
+validation tasks.
+
+## Cloud-fraction variation and the #1192 Earth-classification score
+
+This varies subgrid vapor spread alone around the prior 1 km cloud-temperature
+hard-threshold diagnostic. It therefore **inherits that diagnostic**; it is not
+a production-model-only intervention. It does not stack observed SST, marine
+retention, wind or evaporation changes. The hard-threshold arm reproduces the
+earlier 1 km map exactly. The run uses the same Earth save and model base
+`504fac86`; no production code changed.
+
+| Arm | Global rain | Ocean rain | Land rain | Coast <500 km | Deep inland >1500 km |
+|---|---:|---:|---:|---:|---:|
+| Earth reference | 953 | 1,037 | 763 | not measured | not measured |
+| Production baseline | 2,270.3 | 2,889.2 | 693.2 | 1,184.8 | 42.0 |
+| 1 km hard-threshold control | 1,569.2 | 1,858.2 | 832.5 | 1,317.2 | 223.3 |
+| Vapor-PDF half-width 0.05 | 1,574.4 | 1,866.2 | 830.7 | 1,314.5 | 222.4 |
+| **Vapor-PDF half-width 0.10 (primary)** | **1,582.1** | **1,877.9** | **828.4** | **1,311.3** | **220.7** |
+| Vapor-PDF half-width 0.15 | 1,590.4 | 1,890.4 | 825.9 | 1,308.3 | 218.7 |
+
+Rain values are mm/year. Earth global/ocean/land references are 953/1,037/763
+mm/year from the [GPCP climatology](https://www.dwd.de/EN/ourservices/gpcc/reports_publications/Global_Precipitation_LB.pdf?__blob=publicationFile&v=2#page=18);
+Earth coast-distance and deep-interior references are unavailable. At the
+primary width, global rain rises 0.83% and ocean rain rises 1.06% versus the hard
+control, while land and deep-interior rain fall slightly. Ocean rain remains
+1.81 times Earth's mean. Wider PDFs move rain into some previously dry cells but
+do not solve the excess ocean mean.
+
+| Native ocean coverage | Production | Hard control | PDF 0.05 | PDF 0.10 | PDF 0.15 | Earth |
+|---|---:|---:|---:|---:|---:|---|
+| Area below 1 mm/year | 0.00% | 50.16% | 48.98% | 47.39% | 45.35% | not measured |
+| Area below 100 mm/year | 0.00% | 58.62% | 56.73% | 54.60% | 52.37% | not measured |
+| Area above 6,000 mm/year | 11.14% | 10.38% | 10.33% | 10.16% | 9.96% | not measured |
+
+The primary width clears the preregistered partial-response screen: it cuts the
+<1 mm/year ocean area by 2.77 percentage points, retains a 30.3% global rain
+reduction versus production, and produces 220.7 mm/year deep-interior rain. It
+misses the stronger dry-area resolution target of 25%. The primary screen hides
+the adverse rise in mean ocean rain, so this is not a net fix for #1107.
+
+### Exploratory Köppen check from #1192
+
+After the rain maps were available, [#1192](https://github.com/adubey/mantle-bloom/pull/1192)
+merged a present-day Earth Köppen scorer. We applied its
+`classifier_on_1deg_fields/modelled_t_modelled_p` method
+to each arm: model temperature was held fixed and only the saved rain map changed.
+This is a **post-run exploratory score**, not a preregistered gate. It tests the
+same classifier path, not #1192's rendered Biome view.
+
+| Arm | Exact class | Major group | Near match |
+|---|---:|---:|---:|
+| Earth observed T and P through classifier | 55.82% | 77.78% | 89.00% |
+| #1192 model T and P reference | 18.19% | 43.91% | 56.88% |
+| This run: production baseline | 18.03% | 43.55% | 56.30% |
+| Hard-threshold control | 19.02% | 44.84% | 54.30% |
+| PDF 0.05 | 19.20% | 45.18% | 54.76% |
+| **PDF 0.10 (primary)** | **19.35%** | **45.40%** | **55.15%** |
+| PDF 0.15 | 19.42% | 45.63% | 55.53% |
+
+Versus hard control, the primary PDF arm gains 0.33 percentage points in exact
+class, 0.56 in major group and 0.85 in near match. Exact/major scores rise with
+PDF width, while all PDF arms stay below the production baseline on the near
+metric. Even with observed climate inputs, the classifier reaches only 55.82%
+exact match, so its own error is substantial.
+
+The production baseline here is below #1192's modelled-field reference by 0.15
+exact, 0.36 major and 0.57 near percentage points. #1192 used a later model
+revision (`1382559d`); within-run arm deltas are comparable because all arms use
+the same held-fixed temperature and scoring method, but cross-run baseline values
+are not an exact reproduction. Scoring implementation came from merged commit
+`7ca1402e`.
+
+### Validity and outcome
+
+The hard control's maximum rain-map error versus the previous 1 km run was 0.0
+mm/year. Column expectations match independent quadrature, implicit roots match
+independent bracketing, and the zero-width limit exactly reproduces the hard rule.
+Local water steps and seasonal/global ledgers close within the registered
+tolerances. Arms ran serially in 124.5 seconds with 0.852 GB peak RSS.
+
+This gives a small spatial and classifier-based improvement, but slightly
+worsens mean ocean rain and leaves the dry subtropical belts unresolved. The
+larger rain-partition change came from the inherited hard-threshold
+cloud-temperature diagnostic, whose dry-belt artifact remains. Do not keep
+increasing PDF width to tune the Earth score. A next experiment should test a
+physical cause of ascent/cloud formation or multi-layer moisture transport, then
+check both observed precipitation fields and the #1192 classification score.
+
+Reproduce the saved-rain score with
+[`issue1107_koppen_score.py`](../../bin/debug/issue1107_koppen_score.py); compact
+metrics are in [`cloud-fraction-results.json`](cloud-fraction-results.json). The
+vapor-PDF preregistration is [on issue #1107](https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7512620615).

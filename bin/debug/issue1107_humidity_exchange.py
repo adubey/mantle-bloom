@@ -119,8 +119,8 @@ class Transport:
         return self.incoming(values) - self.out * values
 
 
-def convergence(transport, vapor, cloud, k, ss, sc, beta):
-    r, e, p = fluxes(vapor, cloud, k, ss, sc, beta)
+def convergence(transport, vapor, cloud, k, ss, sc, beta, flux_fn=fluxes):
+    r, e, p = flux_fn(vapor, cloud, k, ss, sc, beta)
     v_res = transport.net(vapor) - r + e
     c_res = transport.net(cloud) + r - p
     scale = max(float(e.mean()), float(p.mean()), 1e-30)
@@ -135,7 +135,7 @@ def temperature_from_saturation(saturation):
     return 243.04 * x / (17.625 - x)
 
 
-def integrate(season, forcing, height, out, label):
+def integrate(season, forcing, height, out, label, *, step_fn=reaction_step, flux_fn=fluxes):
     ss = forcing['saturation_kg_m2']
     temperature = temperature_from_saturation(ss)
     sc = lfpm.saturation_column(temperature - 6.5 * height)
@@ -150,16 +150,16 @@ def integrate(season, forcing, height, out, label):
     started = time.perf_counter()
     for step in range(1, 200001):
         adv_v, adv_c = transport.advance(v), transport.advance(c)
-        v, c = reaction_step(adv_v, adv_c, k, ss, sc, beta, transport.dt)
+        v, c = step_fn(adv_v, adv_c, k, ss, sc, beta, transport.dt)
         if step % 250 == 0:
             if not np.isfinite(v + c).all() or min(v.min(), c.min()) < 0:
                 raise RuntimeError('nonfinite or negative water')
-            r, e, p = fluxes(v, c, k, ss, sc, beta)
+            r, e, p = flux_fn(v, c, k, ss, sc, beta)
             error = float(abs(v + c - adv_v - adv_c - transport.dt * (e - p)).max() / max(float((adv_v + adv_c).max()), 1e-30))
             worst_step = max(worst_step, error)
             if worst_step >= 1e-12:
                 raise RuntimeError(f'local reaction water ledger failed: {worst_step}')
-            check = convergence(transport, v, c, k, ss, sc, beta)
+            check = convergence(transport, v, c, k, ss, sc, beta, flux_fn)
             if step % 1000 == 0:
                 print(label, step, check, flush=True)
                 np.savez_compressed(out / f'{label}-checkpoint.npz', vapor=v, cloud=c, cloud_sat=sc)
@@ -183,15 +183,15 @@ def summarize_season(water, ss, sc, ocean, check):
             'turnover_days': float((water.vapor_kg_m2 + water.cloud_kg_m2).sum() / water.effective_precipitation_kg_m2_s.sum() / 86400)}
 
 
-def run_arm(height, fields, surface, prepared, forcing, out):
-    name = 'baseline' if height is None else f'cloud_{height:g}km'
+def run_arm(height, fields, surface, prepared, forcing, out, *, integrator=integrate, arm_name=None):
+    name = arm_name or ('baseline' if height is None else f'cloud_{height:g}km')
     seasons, waters, arrays = [], [], {}
     for k, season in enumerate(prepared):
         f = forcing[id(season.production)]
         if height is None:
             w, check, sc = season.production.water, {'global_ledger': float(season.production.water.relative_ledger_residual)}, f['saturation_kg_m2']
         else:
-            w, check, sc = integrate(season, f, height, out, f'{name}-season{k}')
+            w, check, sc = integrator(season, f, height, out, f'{name}-season{k}')
         waters.append(w)
         seasons.append(summarize_season(w, f['saturation_kg_m2'], sc, surface.coarse_ocean, check))
         for key in ('vapor_kg_m2', 'cloud_kg_m2', 'evaporation_kg_m2_s', 'effective_precipitation_kg_m2_s'):
@@ -214,16 +214,24 @@ def run_arm(height, fields, surface, prepared, forcing, out):
             'transfer': transfer, 'global_input_relative_error': float(global_error)}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def prepare_column_probe(description, checker, *, prior_control=False):
+    """Parse shared probe options and persist equation-level checks before any solve."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('save', type=Path, nargs='?')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--columns-only', action='store_true')
+    if prior_control:
+        parser.add_argument('--prior-control', type=Path)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    checks = column_checks()
+    checks = checker()
     (args.out / 'column-checks.json').write_text(json.dumps(checks, indent=2) + '\n')
     print('column checks', checks, flush=True)
+    return parser, args, checks
+
+
+def main():
+    parser, args, checks = prepare_column_probe(__doc__, column_checks)
     if args.columns_only:
         return
     if args.save is None:
