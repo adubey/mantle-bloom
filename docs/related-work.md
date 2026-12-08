@@ -7,7 +7,8 @@ example of each, so readers can judge what Mantle-Bloom can and cannot explain.
 Mantle-Bloom evolves an invented or Earth-like planet's surface, with plates, climate,
 water, ice and erosion acting on one another over geological time. It trades physical
 detail in each part for coupling and interactive speed. Projects closer to it in purpose are
-listed under [Similar tools](#similar-tools).
+listed under [Similar tools](#similar-tools), with a closer look at
+[World Orogen](#world-orogen).
 
 | | [CESM](https://www.cesm.ucar.edu/) | [GPlates](https://www.gplates.org/) | [ASPECT](https://aspect.geodynamics.org/) | Mantle-Bloom |
 |---|---|---|---|---|
@@ -74,9 +75,29 @@ activity were checked on GitHub in December 2026.
 | [Demiurge](https://github.com/owenyuwono/demiurge) | Browser prototype in which plates drive uplift, erosion and climate | MIT | 2026-08 |
 | [Tectonics.js](https://github.com/davidson16807/tectonics.js) | 3D plate tectonics in the browser | CC BY 4.0 | 2020-08 |
 | [goSPL](https://github.com/Geodels/gospl) | Research model of global landscape and sediment evolution, driven by supplied tectonics and climate | GPL-3.0 | 2026-12 |
+| [plate-tectonics](https://github.com/Mindwerks/plate-tectonics) | C++ plate simulation library with Python bindings, used by world generators | LGPL-3.0 | 2025-11 |
+| [Geoplanetary Simulator](https://github.com/dahinojosa/geoplanetary-simulator) | Small command-line project coupling tectonics, climate, hydrology and biomes with a history simulator | MIT | 2026-12 |
 
-World Orogen is the closest peer: it shares the audience and covers a similar chain from
-plates to climate and water.
+## World Orogen
+
+World Orogen is the closest peer, covering a similar chain from plates to climate and water.
+The two aim differently: World Orogen is geared toward world building, and Mantle-Bloom
+toward science education. This comparison comes from reading World Orogen's design notes and main
+source files (commit `ed466f9`); neither was run against the other.
+
+| | World Orogen | Mantle-Bloom |
+|---|---|---|
+| Plate motion | Force balance with relative coefficients | Force balance, largely in physical units |
+| Slabs | Trenches persist and pull harder as crust goes down | Pull is recomputed each step; [slab memory](../rfc/0023-slabs-and-persistent-boundaries.md) is off by default |
+| Supercontinent cycle | Steered, with forced rifts and speed limits | No imposed cycle; plates that stay heavily overlapped are force-merged, and new UI worlds scale up mantle flow |
+| Height | Mountain belts drawn from history profiles, with fixed wear times | Set by each cell's crust and mantle-lithosphere thickness |
+| Temperature | Seasonal energy balance | Set baselines adjusted for sunlight, elevation and ice age |
+| Ocean | Wind-driven gyres, upwelling and overturning that feed temperature | Diagnostic currents that carry sea temperature |
+| Surface feedback | River and height records do not feed back into the history | Climate drives erosion, which changes crust thickness |
+
+World Orogen's climate has more physics, and it reports its
+[Köppen match against observations](https://github.com/raguilar011095/planet_heightmap_generation/blob/main/plans/CLIMATE_REBUILD_REPORT.md).
+Mantle-Bloom couples terrain, tectonics and surface processes more closely.
 
 ## Licences
 
