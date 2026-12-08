@@ -21,7 +21,7 @@ Every tool also takes `--json` for structured, scriptable output.
 
 ## `python -m app.plate_diagnostics` -- plate geometry
 
-Reuses `main._plate_summary` / `main._plate_overlaps` -- the exact code path behind
+Reuses `app.plate_summary` payload builders -- the exact code path behind
 `GET /worlds/{world_id}/plates` and the in-app Plate Inspector.
 
 ```

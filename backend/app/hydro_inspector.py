@@ -5,12 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from .hydroclimate import hydrology, lakes
-
-_COORD_DECIMALS = 6
-
-
-def _round_coords(arr: np.ndarray) -> list:
-    return np.round(arr, _COORD_DECIMALS).tolist()
+from .inspector_format import round_coords as _round_coords
 
 
 def river_summary(
@@ -19,9 +14,7 @@ def river_summary(
     from_idx, to_idx, _, _ = hydrology.flow_segments(fields, river.member_idx)
     from_points = fields.points[from_idx]
     to_points = fields.points[to_idx]
-    segments = np.round(
-        np.stack([from_points, to_points], axis=1), _COORD_DECIMALS
-    ).tolist()
+    segments = _round_coords(np.stack([from_points, to_points], axis=1))
     return {
         "river_id": river_id,
         "num_nodes": int(len(river.member_idx)),

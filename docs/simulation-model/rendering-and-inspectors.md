@@ -563,7 +563,7 @@ surface speed in cm/yr and whether it is railed at `mantle.MAX_PLATE_RATE`, its 
 its age in steps, its median node elevation and submerged fraction (flagged when a
 continental plate is mostly under water), the other plates its territory currently overlaps
 (and by what share of its own nodes -- one global `cKDTree` pair query in
-`main._plate_overlaps`), and any `world.collision_progress` sustained-collision timers it is
+`app.plate_summary.plate_overlaps`), and any `world.collision_progress` sustained-collision timers it is
 part of. These are pure read-outs of existing state (`torque.py`'s `Plate.omega`,
 `world.collision_progress`), surfaced because "the plates look wrong on a long run" was
 otherwise only diagnosable with an ad-hoc script. See `docs/api-reference.md#get-worldplates`.

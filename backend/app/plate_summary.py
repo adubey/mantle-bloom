@@ -5,13 +5,8 @@ from __future__ import annotations
 import numpy as np
 
 from . import geometry, mantle, plates
+from .inspector_format import round_coords as _round_coords
 from .world import World
-
-_COORD_DECIMALS = 6
-
-
-def _round_coords(arr: np.ndarray) -> list:
-    return np.round(arr, _COORD_DECIMALS).tolist()
 
 
 def plate_overlaps(world: World) -> dict[int, list[dict]]:

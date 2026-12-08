@@ -26,6 +26,8 @@ from pydantic import BaseModel, Field
 from scipy.spatial import cKDTree
 
 from . import public_routes, session_checkpoint
+from .inspector_format import COORD_DECIMALS as _COORD_DECIMALS
+from .inspector_format import round_coords as _round_coords
 from .hydro_inspector import (
     lake_basin_summary as _lake_basin_summary,
     lake_components_sorted as _lake_components_sorted,
@@ -581,16 +583,8 @@ def _is_publicly_visible(world_id: str, is_public: bool, running: bool) -> bool:
 
 
 def _public_session_or_404(world_id: str) -> WorldSession:
-    """A session the public viewer may address. Private idle worlds and unknown
-    IDs are indistinguishable (both 404) so the public API cannot reveal private
-    worlds -- but an admin world whose run loop is on answers while it runs (#597), so
-    anyone can watch a planet that is currently stepping."""
-    session = _registry.find(world_id)
-    if session is None or session.deleted or (session.world is None and session.deferred_summary is None):
-        raise HTTPException(status_code=404, detail="no such public world")
-    if not _is_publicly_visible(world_id, session.is_public, _session_running(session)):
-        raise HTTPException(status_code=404, detail="no such public world")
-    return session
+    """Use the public router's single visibility rule for worker and step callbacks."""
+    return _public_router.session_or_404(world_id)
 
 
 def _world_changed(session: WorldSession, completed: bool = True) -> None:
@@ -862,20 +856,6 @@ def _summary(session: WorldSession, world: World) -> dict:
         # `events`, which is saved World state.
         "replay_logs": session.replay_log.recent_events() if session.replay_log is not None else [],
     }
-
-
-#  Rounding every coordinate sent to the client to this many decimal places -- plenty for a
-# unit sphere (1e-6 rad is sub-meter at planet scale, far finer than anything visible on
-# screen) -- meaningfully shrinks the /worlds/{world_id}/plates payload now that it includes every node
-# point per plate (`_plate_summary`'s "points" field), not just the much shorter outline/
-# ellipse loops.
-_COORD_DECIMALS = 6
-
-
-def _round_coords(arr: np.ndarray) -> list:
-    return np.round(arr, _COORD_DECIMALS).tolist()
-
-
 
 
 
@@ -3785,24 +3765,25 @@ def _make_replay_log(world_id: str) -> replay_log.ReplayLog | None:
 
 
 
-app.include_router(public_routes.create_router(public_routes.PublicRouteServices(
-    hosted=_hosted_worker,
+_public_router = public_routes.PublicRoutes(public_routes.PublicRouteServices(
+    hosted=lambda: _hosted_worker,
     find_session=lambda world_id: _registry.find(world_id),
     list_sessions=lambda: _registry.list(),
-    is_running=_session_running,
-    is_visible=_is_publicly_visible,
-    guest_allowance=_guest_allowance,
-    hydrate_locked=_hydrate_locked,
-    require_world=_require_world,
-    viewer_view=_viewer_view,
-    viewer_rotation=_viewer_rotation,
-    viewer_rotation_list=_viewer_rotation_list,
-    step_progress=_public_step_progress,
+    is_running=lambda session: _session_running(session),
+    is_visible=lambda world_id, is_public, running: _is_publicly_visible(world_id, is_public, running),
+    guest_allowance=lambda request, guest_demo: _guest_allowance(request, guest_demo),
+    hydrate_locked=lambda session: _hydrate_locked(session),
+    require_world=lambda session: _require_world(session),
+    viewer_view=lambda session: _viewer_view(session),
+    viewer_rotation=lambda session: _viewer_rotation(session),
+    viewer_rotation_list=lambda session: _viewer_rotation_list(session),
+    step_progress=lambda session: _public_step_progress(session),
     render_png_base64=lambda *args, **kwargs: render_image.render_png_base64(*args, **kwargs),
     disk_viewer_image=lambda *args: _disk_viewer_image(*args),
     save_disk_viewer_image=lambda *args: _save_disk_viewer_image(*args),
-    run_guest_step=_run_guest_step,
-)))
+    run_guest_step=lambda session: _run_guest_step(session),
+))
+app.include_router(_public_router.router)
 
 
 def _step_progress(session: WorldSession, world: World, years: float):

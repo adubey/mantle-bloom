@@ -14,7 +14,7 @@ from . import public_view
 
 @dataclass
 class PublicRouteServices:
-    hosted: bool
+    hosted: Callable[[], bool]
     find_session: Callable[[str], object]
     list_sessions: Callable[[], list]
     is_running: Callable[[object], bool]
@@ -59,6 +59,7 @@ class PublicRoutes:
         )
 
     def session_or_404(self, world_id: str):
+        """Resolve the single production visibility rule for public route lookups."""
         session = self.services.find_session(world_id)
         if (
             session is None
@@ -73,12 +74,15 @@ class PublicRoutes:
         return session
 
     def render_uncached(self, session, width: int, height: int) -> dict:
+        # Timed, not blocking: the owner can hold the session lock for minutes, and
+        # parking here would pin a viewer thread for that long.
         if not session.lock.acquire(timeout=public_view.GUEST_LOCK_WAIT_S):
             raise HTTPException(
                 status_code=503, detail="the world is busy; try again shortly"
             )
         try:
             self.session_or_404(session.world_id)
+            # Hydration can restore a deferred private world; recheck visibility after it.
             self.services.hydrate_locked(session)
             self.session_or_404(session.world_id)
             view = self.services.viewer_view(session)
@@ -156,17 +160,22 @@ class PublicRoutes:
         progress: int | None = None,
     ) -> dict:
         session = self.session_or_404(world_id)
-        if self.services.hosted and following:
+        if self.services.hosted() and following:
             session.feed.note_follower()
         if after is not None:
+            # Preserve the caller's last-seen cursor: a phase change during the poll should
+            # answer this request instead of becoming the baseline of another wait (#801).
             seen_seq = session.progress_seq() if progress is None else progress
             await session.feed.wait_past(
                 after,
                 public_view.GUEST_POLL_WAIT_S,
                 changed=lambda: session.progress_seq() != seen_seq,
             )
+            # A world may have gone private while this request was waiting (#711).
             session = self.session_or_404(world_id)
         _, remaining = self.services.guest_allowance(request, guest_demo)
+        # Read the cursor before the payload so a change landing after it was read can pair
+        # newer progress only with an older cursor, never vice versa (#801).
         progress_seq = session.progress_seq()
         return {
             "name": session.feed.name(),
@@ -206,6 +215,7 @@ class PublicRoutes:
         if cached is not None:
             return cached
         disk_entry = self.services.disk_viewer_image(session, view, width, height)
+        # Do not relabel a disk image read for an old publication with a newer revision (#756).
         if disk_entry is not None and session.feed.revision() == disk_entry["revision"]:
             session.public_renders.put(disk_entry["revision"], key, disk_entry)
             return disk_entry
@@ -245,11 +255,13 @@ class PublicRoutes:
                 status_code=503, detail="the world is busy; try again shortly"
             )
         try:
+            # As for map renders, don't pin a request thread while an owner holds the lock.
             if not session.lock.acquire(timeout=public_view.GUEST_LOCK_WAIT_S):
                 raise HTTPException(
                     status_code=503, detail="the world is busy; try again shortly"
                 )
             try:
+                # Hydration can change visibility, so repeat the lookup after it completes.
                 self.session_or_404(session.world_id)
                 self.services.hydrate_locked(session)
                 self.session_or_404(session.world_id)

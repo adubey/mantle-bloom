@@ -55,9 +55,13 @@ def _seconds(call) -> float:
 
 def _timings(world, repeats: int) -> dict:
     """Median cold and warm seconds of the map, the rivers payload and the spill paths."""
-    from app import hydro_inspector  # noqa: E402
     from app import render_image  # noqa: E402
     from app.hydroclimate import hydrology  # noqa: E402
+    try:
+        from app.hydro_inspector import river_summary  # noqa: E402
+    except ImportError:
+        # The script can also measure the pinned baseline tree, which predates the extraction.
+        from app.main import _river_summary as river_summary  # noqa: E402
 
     fields = world.hydrology_cache
     river_idx = np.flatnonzero(fields.is_river)
@@ -70,7 +74,7 @@ def _timings(world, repeats: int) -> dict:
 
     def rivers_payload() -> None:
         for i, river in enumerate(hydrology.group_rivers(fields)):
-            hydro_inspector.river_summary(fields, river, i)
+            river_summary(fields, river, i)
 
     def spill_paths() -> None:
         if hasattr(hydrology, "flow_segments"):

@@ -760,7 +760,7 @@ def compute_node_overlap(plate_list: list[Plate]) -> dict[int, dict]:
     Containment, not node proximity: the same test deform's contested classification uses.
     Two cell lattices in different frames never line up node for node, so a proximity
     tolerance misses about a third of the nodes that really sit on another plate (issue #228
-    Phase 4). Shared by main._plate_overlaps (the Plate Inspector / diagnostics view) and
+    Phase 4). Shared by app.plate_summary.plate_overlaps (the Plate Inspector / diagnostics view) and
     merge_split.update_overlap_tracking (the per-node onset stamp), so the two can't drift."""
     active = [p for p in plate_list if p.node_count() > 0]
     result: dict[int, dict] = {

@@ -18,15 +18,24 @@ class SessionCheckpointService:
     def save_index(self, store, sessions: Callable[[], list]) -> None:
         if store is None:
             return
+        # Lock order is index -> registry only: callers release registry mutation locks
+        # before saving, so a create/rename/delete cannot deadlock with this snapshot.
         with self._index_lock:
             try:
                 store.save_index([session.record() for session in sessions()])
                 self.index_dirty = False
             except Exception:  # noqa: BLE001 -- disk errors must not wedge a request
+                # Keep requests moving, but retry before the worker sleeps; otherwise disk
+                # would advertise stale visibility after a restart.
                 self.index_dirty = True
                 self._logger.exception("checkpoint: couldn't save the registry index")
 
     def save_world(self, session, hosted: bool, save_summary: Callable) -> bool:
+        """Best-effort checkpoint; false means animation progress must not advance (#638).
+
+        The animation recovery sidecar is written only after this returns true, so a failed
+        world write resumes from the previous committed frame instead of skipping work.
+        """
         world = session.world
         if session.checkpoint_store is None or world is None or session.deleted:
             return True

@@ -833,6 +833,7 @@ plate_summary.py     plate-overlap and inspector payload builders shared by the 
                      offline plate diagnostics
 hydro_inspector.py   river and lake inspector payload builders shared by the API and
                      offline river diagnostics
+inspector_format.py  stable coordinate rounding shared by API payload builders
 world_names.py       default world names in exoplanet style: a star name plus a lowercase
                      discovery letter (#597)
 auth.py              the request guard, the owner's GitHub login, Google sign-in for free

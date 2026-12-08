@@ -277,7 +277,7 @@ async def _world_state(
         # yield time to the step, even if the client immediately polls again.
         now = clock()
         # `progress` is the cursor of the viewer's last answer (#801): a phase change since then
-        # answers at once, as in main.public_world. A sleeping worker has no cursor, so it answers
+        # answers at once, as in public_routes.public_world. A sleeping worker has no cursor, so it answers
         # once and the viewer drops its own, which ends the exchange rather than spinning.
         if (state["world"]["revision"] != after or state != first or now >= deadline
                 or (progress is not None and state.get("progress_seq") != progress)
