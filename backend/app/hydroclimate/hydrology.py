@@ -97,7 +97,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from .. import cratons, geometry, healpix_grid, trace
-from . import _glacier_rust, _lakes_rust, _routing_rust, breaching, lakes, river_substeps
+from . import _glacier_rust, _lakes_rust, _routing_rust, _spill_path_rust, breaching, lakes, river_substeps
 from ..elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, line_spacing_rad
 from ..spatial_index import SpatialIndex
 from ..plates import (
@@ -4034,6 +4034,22 @@ def _fewest_hops_path(indptr, indices, elevation, is_ocean, source, target, leve
     return path
 
 
+# The reference implementations as defined, so a test that monkeypatches either one also
+# routes `_spill_path` through it rather than through the native kernel.
+_REFERENCE_SPILL_PASS_LEVEL = _spill_pass_level
+_REFERENCE_FEWEST_HOPS_PATH = _fewest_hops_path
+
+
+def _spill_path_can_use_rust() -> bool:
+    """True when the native spill-path kernel is loaded and neither reference search is
+    monkeypatched."""
+    return (
+        _spill_path_rust.RUST_AVAILABLE
+        and _spill_pass_level is _REFERENCE_SPILL_PASS_LEVEL
+        and _fewest_hops_path is _REFERENCE_FEWEST_HOPS_PATH
+    )
+
+
 def _spill_path(fields: HydrologyFields, adjacency: tuple[np.ndarray, np.ndarray], source: int, target: int) -> list[int]:
     """The nodes a spill from `source` to `target` crosses over `adjacency`'s neighbour edges:
     the fewest hops among paths that never rise above the lowest pass between them (found
@@ -4046,10 +4062,8 @@ def _spill_path(fields: HydrologyFields, adjacency: tuple[np.ndarray, np.ndarray
     elevation = np.asarray(fields.elevation, dtype=np.float64)
     is_ocean = np.asarray(fields.is_ocean, dtype=np.bool_)
     ceiling = float(_spill_path_ceiling(fields, source))
-    from .. import _render_rust
-
-    if _render_rust.spill_path_can_use_rust():
-        return _render_rust.spill_path(
+    if _spill_path_can_use_rust():
+        return _spill_path_rust.spill_path(
             indptr, indices, elevation, is_ocean, source, target, ceiling, SPILL_PATH_MAX_NODES
         )
     level = _spill_pass_level(
