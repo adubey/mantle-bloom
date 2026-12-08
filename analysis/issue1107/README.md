@@ -1,0 +1,254 @@
+# RFC 0022 G4 follow-up: ocean rain-out and inland delivery
+
+Issue: [#1107](https://github.com/adubey/mantle-bloom/issues/1107)
+
+## Question
+
+Which accepted LFPM terms control ocean rain-out, and which control moisture delivery
+to land and inland regions? Diagnose them on RFC 0022's registered tuning worlds before
+proposing a retuned candidate or structural change. Use the ETOPO2022 Earth save as an
+additional real-topography plausibility case, not as a substitute for the registered
+tuning set or a held-out cohort.
+
+**Design principle at stake:** Principle 3, *model fast processes in aggregate over long
+steps*. The seasonal LFPM equilibrium must partition precipitation plausibly while its
+effective rainfall remains suitable for the geological-step hydrology and ice budgets.
+
+## Starting evidence
+
+The accepted G4 candidate uses the G3b settings in `analysis/issue1093/g3b-params.json`:
+
+| Term | G3b value |
+|---|---:|
+| `tau_c_s`, `tau_f_s` | 2,200 s, 2,500 s |
+| `beta0`, `h0_m`, `beta_min` | 45, 700 m, 0.5 |
+| `gamma_sst`, `gamma_conv` | 2.5, 0.5 |
+| `c_adv`, `ld_m`, `d_bg` | 1.3, 10 km, 100,000 m²/s |
+| `ce`, `hmix_m`, vegetation recycling | 0.001, 2,000 m, enabled |
+
+In G4's late window (30–50 Myr), the candidate produced 2,693–3,362 mm/yr over ocean
+and 240–275 mm/yr over land, versus 1,408–1,520 and 419–512 mm/yr for the current
+model. Candidate global mean precipitation was 1,563–1,882 mm/yr. The two G4 worlds
+had 47–48% land, so the Earth partition is informative but not directly transferable.
+G4 accepted this candidate for the MVP; the open follow-up is non-blocking.
+
+## Earth topography case
+
+Local input: `earth-etopo2022.bloom` (`~/Documents/Mantle-Bloom Saves/`), SHA-256
+`a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7`. Its v5 manifest
+identifies `Earth (ETOPO 2022)`, age 0, seed 1, node and climate density 4, 66 plates,
+and 23.5° axial tilt.
+
+The Earth case reports the land fraction alongside global, ocean, and land mean rain.
+Its real hypsometry and coastlines test whether a candidate that improves the registered
+worlds also behaves plausibly on Earth's 29%-land geometry. Do not use this single save
+to tune coefficients or claim held-out validation.
+
+### Baseline snapshot (2026-12-07)
+
+Ran `bin/debug/measure_climate_fields.py --myr 0` with the accepted production LFPM at
+commit `504fac86fa4eca146dc4ecfdb4fbe990ac595bd1`:
+
+| Metric | Earth ETOPO2022 save |
+|---|---:|
+| Land fraction (hydrology grid) | 28.087% |
+| Land fraction (rainfall reporting grid) | 28.180% |
+| Land precipitation | 693.155 mm/yr |
+| Ocean precipitation | 2,889.169 mm/yr |
+| Global precipitation | 2,270.327 mm/yr |
+| Ocean / land precipitation | 4.168 |
+| Land share of total precipitation | 8.6% |
+| Near-coast / deep-interior land precipitation | 1,184.8 / 42.0 mm/yr |
+| Polar-land precipitation | 339.1 mm/yr |
+
+The land mean is near the roughly 750 mm/yr Earth reference in #1107, while ocean rain
+(roughly 1,100 mm/yr reference) and the global mean (roughly 1,000 mm/yr energy-limited
+reference) are high. The ocean/land ratio is also high. This puts the issue's ocean
+rain-out and inland-reach concerns on realistic land fraction and topography; the saved
+world supplies ETOPO2022 terrain, not observed precipitation forcing.
+
+Both seasonal LFPM ledgers close (maximum atmospheric residual `9.15e-15`); the interface
+residual is zero and maximum parent-transfer residual is `1.27e-16`. Ocean supplies
+98.3% of evaporation and receives 92.3–92.5% of effective precipitation. Atmospheric
+residence time is 1.14 days in both solstice solves. The deep-interior mean (42 mm/yr)
+shows that the inland-delivery follow-up remains relevant on this geometry.
+
+Private capture `earth-g3b-baseline.json` has SHA-256
+`0d0bcaa6aec3e497d8c7fce1f4bbba8d9e9f8055fe2e6f59ce84cd8b401732fa` (recorded in its
+private `SHA256SUMS`). The accepted-candidate baseline precedes the sensitivity below;
+no legacy-control comparison has run yet.
+
+### 2.7× evaporation coefficient sensitivity (2026-12-07)
+
+Ran `bin/debug/issue1107_evaporation_sensitivity.py` on the same save and commit, scaling
+only `MoistureParams.ce` from `0.001` to `0.0027`. All other forcings and LFPM parameters
+were held fixed. This is an out-of-range stress test: the G3 sensitivity interval was
+`[0.001, 0.0018]`.
+
+| Metric | Baseline | 2.7× `ce` | Change |
+|---|---:|---:|---:|
+| Land precipitation | 693.2 mm/yr | 1,398.3 mm/yr | 2.02× |
+| Ocean precipitation | 2,889.2 mm/yr | 5,528.7 mm/yr | 1.91× |
+| Global precipitation | 2,270.3 mm/yr | 4,364.8 mm/yr | 1.92× |
+| Ocean / land ratio | 4.17 | 3.95 | −5.1% |
+| Land share of rain | 8.6% | 9.03% | +0.43 percentage points |
+
+The evaporation response itself is sublinear: both solstice solves produce about 1.92×
+the baseline effective evaporation, despite a 2.7× transfer coefficient. This reflects
+the LFPM's saturation-limited evaporation. More evaporation raises land rainfall to about
+1.6–1.8× Earth's land mean, while ocean rain rises to about 5× Earth's ocean mean and the global
+mean to about 4.4× Earth's. The ocean/land partition improves only slightly. This points
+to evaporation supply affecting the absolute rain amount, while the excessive ocean share
+and short inland reach need separate transport/condensation diagnosis; it does not support
+adopting `ce=0.0027`.
+
+Private capture `earth-ce-2p7.json` has SHA-256
+`1517c696fb626ed9b435c0866a3f68f2067fc833c1e09516c4e5b566ae2384c1`
+(recorded in the private `SHA256SUMS`).
+
+## Fixed evaporation experiment
+
+Longer marine retention increased rainfall near the coast substantially, while doubled
+advection delivered more moisture into continental interiors. Combining the changes
+raised the land mean from 693 to 1,022 mm/yr and the deep-interior mean from 42 to
+82 mm/yr. All four arms retained the prescribed global mean of 2,270.33 mm/yr.
+
+The [preregistered plan](experiment1-plan.md) was committed at `3bddd90d` and
+[published on the issue](https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7506733163)
+before execution. The run used the same ETOPO2022 save described above, two solstices,
+age zero, climate density 4 and model base `504fac86`. Larger marine beta
+approximately doubles the isolated marine vapor/rain timescale. Advection doubles
+along all existing directions, including onshore and offshore transport. Diffusion,
+convergence-dependent beta, SST, land reaction terms and seasonal evaporation maps
+stay at their captured production values.
+
+| Metric | Control | 2× marine beta | 2× advection | Both |
+|---|---:|---:|---:|---:|
+| Land rain (mm/yr) | 693.16 | 928.91 | 792.92 | 1,021.66 |
+| Coastal land rain, within 500 km (mm/yr) | 1,184.81 | 1,602.55 | 1,289.21 | 1,679.71 |
+| Deep-interior land rain, beyond 1,500 km (mm/yr) | 42.04 | 43.26 | 76.35 | 81.92 |
+| Ocean rain (mm/yr) | 2,889.17 | 2,796.67 | 2,850.02 | 2,760.27 |
+| Reporting-grid land share of rain (%) | 8.60 | 11.53 | 9.84 | 12.68 |
+| Ocean-source rain reaching native land (% of ocean evaporation) | 6.52 | 9.85 | 7.94 | 11.19 |
+| Ocean-source deep-interior rain (mm/yr) | 8.14 | 9.35 | 31.38 | 36.92 |
+| Atmospheric turnover time, two-season mean (days) | 1.146 | 1.962 | 1.040 | 1.764 |
+
+Both marine retention and advection meet the preregistered threshold of one percentage
+point more ocean evaporation raining on native land. The marine-only change adds
+3.33 percentage points, but it adds just 1.22 mm/yr in deep interiors. The advection
+change adds 1.42 percentage points and 34.31 mm/yr in the interior. Extra marine
+moisture mostly rains near coasts under the existing land reactions and transport.
+Faster advection improves inland reach. The combined interior increase is 39.87 mm/yr,
+about 95%. The ocean-source portion of interior rain rises from 8.14 to 36.92 mm/yr.
+The interactions are small relative to the main effects for these perturbations.
+
+| Primary screening metric | Control | Experiment | Δ | Variability / allowance | Target | Status |
+|---|---:|---:|---:|---|---|---|
+| Ocean-source fraction raining on native land, marine beta (%) | 6.516 | 9.850 | +3.334 pp | Single deterministic snapshot | ≥ +1 pp | PASS |
+| Ocean-source fraction raining on native land, advection (%) | 6.516 | 7.936 | +1.420 pp | Single deterministic snapshot | ≥ +1 pp | PASS |
+| Interior rain, marine beta (mm/yr) | 42.042 | 43.259 | +1.217 | Numerical allowance 0.01 | ≥ +20 | FAIL |
+| Interior rain, advection (mm/yr) | 42.042 | 76.348 | +34.306 | Numerical allowance 0.01 | ≥ +20 | PASS |
+| Interior rain, combined (mm/yr) | 42.042 | 81.917 | +39.875 | Numerical allowance 0.01 | ≥ +20 | PASS |
+
+These screening results establish causal responses for this snapshot. Global rain stays
+high because the experiment prescribes the captured evaporation. It therefore leaves
+the effect on interactive evaporation unresolved. Continental rain remains concentrated
+near the coast in every arm, including the combined case. The maps show broader wet
+coastal fringes for stronger marine retention and a shallower inland rainfall decline
+under faster advection. The dry regions across continental interiors and preexisting
+ocean texture persist.
+
+### Validity and reproduction
+
+The fixed-source control reproduces production rain to `5.96e-10 mm/yr` maximum
+cell error. All columns are finite and nonnegative. The largest atmosphere ledger
+residual is `1.77e-11`, source-superposition error `1.90e-11`, native coastal
+budget residual `3.07e-13`, and rainfall transfer residual `1.89e-16`. Global input
+closure is within `1.70e-11` relative. Marine-retention and combined total solves used
+the S3 fallback within the preregistered tolerance. The other total solves used S1.
+Source attribution independently solves ocean and land evaporation and reconstructs
+both vapor and cloud columns.
+
+The run emitted the existing `astropy-healpix` neighbor warning and completed every
+validity check. It took 10.48 seconds with peak RSS 0.752 GB. The owner authorized the
+compute override while the RFC 0023 queue and simulation were running. Its wall time
+is recorded as execution cost.
+
+Run the four arms serially with
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 backend/.venv/bin/python \
+  bin/debug/issue1107_fixed_evaporation.py "<earth-save>" --out "<private-captures>"
+```
+
+The [compact result](experiment1-results.json) records all four arms and exact
+diagnostics. The run used diagnostic script SHA-256
+`74133695b4e713684235af127ee813aa062d82c36fdd8198b869c4d294164950`.
+Private captures include `prepared-forcings.npz`, per-arm precipitation and ocean-source
+maps, per-arm JSON, `summary.json` and `rainfall-comparison.png`. Checksums are in the
+adjacent private `SHA256SUMS`.
+
+## Diagnostic plan
+
+### What the existing budget can tell us
+
+Combining the two equal-duration solstice budgets on the native moisture grid gives
+7.61% of effective precipitation and 1.64% of external evaporation over land. Their
+difference is net atmospheric import onto land at steady state, about 135.5 mm/yr
+expressed as a depth over the whole globe, or 69,000 km³/yr. That is about 6% of
+ocean evaporation by volume, compared with roughly 10% on Earth. Absolute model
+import already exceeds the Earth reference of roughly 40,000–46,000 km³/yr. Excess
+ocean cycling, the distribution of rain after landfall and weak local moisture sources
+can therefore coexist with substantial net import.
+([Trenberth et al.](https://doi.org/10.1175/2011JCLI4171.1),
+[Rodell et al.](https://doi.org/10.1175/JCLI-D-14-00555.1))
+
+The land share on the reporting grid is 8.6%, about one percentage point higher than on
+the native grid. An area-weighted coastline audit can quantify that difference. At the
+reporting-grid land fraction, uniformly scaling global rain to 1,000 mm/yr would leave
+about 305 mm/yr over land. A 760–850 mm/yr land mean at that total would require roughly
+21–24% of the rain to fall on land. These are arithmetic comparisons of the captured
+snapshot and Earth benchmarks.
+
+The native seasonal column holds about 7.1 kg/m² of vapor plus cloud and turns over in
+1.14 days. The [earlier ERA5 sample](../rfc0017/README.md#g1-era5-sample-and-calibration-screen)
+gave 23.7 kg/m² of vapor and a column-to-rain ratio of 8.1 days. The production LFPM
+uses an effective layer, so compare the difference in scale without treating the
+full-atmosphere value as a direct target for a single parameter.
+
+### Proposed controlled snapshots
+
+| Order | Mechanism | Comparison and discriminating result |
+|---|---|---|
+| 1 | Fast ocean rainout versus weak transport | Freeze each season’s realized evaporation map and reproduce the baseline. Cross slower marine rainout with stronger onshore transport in a 2×2 comparison. Freeze convergence-dependent condensation when changing transport. Measure how much ocean-source rain reaches land and how far inland it falls. A rise in coastal rain alone distinguishes crossing the coast from reaching the interior. |
+| 2 | Excess ocean evaporation or warm SST | Compare seasonal SST, the bulk saturation deficit, effective surface wind and latent heat flux with Earth. Run separate SST substitutions in the saturation calculation and the marine stability factor. Hold other inputs fixed, then re-enable interactive evaporation after the fixed-source rainout probe to measure the feedback. |
+| 3 | Weak land moisture recycling or missing ascent | At equal total water input, redistribute some prescribed evaporation from ocean to land, using a reference land flux pattern on Earth. Separately test moist ascent over windward slopes and convergent warm land, holding moisture transport and evaporation fixed. Track extra rain by coast distance and source. A physical land source would need to debit the soil or surface water budget. |
+| 4 | Vertical structure or missing weather variability | Compare seasonal onshore water vapor flux with reanalysis and estimate the flux missed when winds and humidity are averaged separately. Test observed transport with the single-layer reactions held fixed before a two-layer sensitivity. Compare cyclone rain and other transient contributions by region against the residual bias. |
+
+The marine rainout probe can use `beta` and the condensation and fallout times
+(`tau_c_s`, `tau_f_s`). Larger `beta` favors return from cloud to vapor. In an
+isolated steady cell without recycling or transport, vapor mass divided by gross rain
+equals `tau_c_s + beta * tau_f_s`. Fast rainout can keep the vapor column dry and
+increase the saturation deficit that drives evaporation. Diagnose both the water
+column and the saturation deficit before interpreting high rain as high humidity.
+Use `c_adv` and the dispersion terms (`ld_m`,
+`d_bg`) separately for advection and mixing. A change to `c_adv` alone also changes
+speed-dependent diffusion and convergence in production, so separate those effects
+in the experiment.
+
+Reuse the [source attribution method](../issue1093/mountain-mechanism.md) and
+[coastal import snapshot](../issue1119/README.md). Issue #1119’s wind correction
+increased coastal rain by 24.6 mm/yr and deep-interior rain by 0.04 mm/yr on one tuning
+world. In G3, changing the marine SST anomaly gain from 0.25 to 2.5 strongly changed
+local current contrasts while moving global rain and the interior/coast ratio by less
+than 1%. The earlier two-layer ridge experiment weakened the ridge contribution with
+its tested upper-layer reaction terms. These results distinguish a few specific
+mechanisms from the broader hypotheses. ([G3 experiments](../issue1093/README.md))
+
+Use registered tuning seeds 910211954, 507012855 and 762517225 for parameter probes.
+Use ETOPO2022 for the Earth reference comparison. Log global rain, land share on both
+grids, rainfall by coast distance, water residence time and gross onshore and net
+moisture flux. Check atmospheric closure, nonnegative water and conservative rainfall
+transfers. Any fixed-source comparison must recover its prescribed global water input.
+Record gross and effective rain separately where recycling is active. If proposed G3
+or G4 criteria change, route the revision through `edit-rfc`.
