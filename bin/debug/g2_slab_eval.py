@@ -26,6 +26,7 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import subprocess
 import sys
@@ -177,6 +178,17 @@ def _seeded_scale_metrics(world) -> dict[str, float]:
     }
 
 
+def _hm_ledger_residual(world, inv0: float, net0: float) -> float:
+    from app import hm_ledger
+
+    if not getattr(world, "debug_diagnostics", False) or not getattr(world, "hm_source_sink_ledger", None):
+        return 0.0
+    inv = hm_ledger.inventory_scopes_m3(world)["all"]
+    cum = hm_ledger.cumulative_scopes(world)["all"]
+    expected = inv0 + ((cum["source_m3"] - cum["sink_m3"]) - net0)
+    return float(abs(inv - expected) / max(inv0, inv, 1.0))
+
+
 def _slab_ledger_residual(world) -> float:
     from app import slabs
 
@@ -221,8 +233,11 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
     gen_kwargs = arm_generation_kwargs(args.arm, world_knobs, f_seed=args.f_seed)
 
     t_gen0 = time.perf_counter()
+    if "world_knobs" in inspect.signature(world_module.generate_world_progress).parameters:
+        gen_kwargs["world_knobs"] = world_knobs
     world = world_module.generate_world(args.seed, node_density=args.node_density, **gen_kwargs)
     world.simulate_climate_biomes = False
+    world.debug_diagnostics = True
     for name, value in world_knobs.items():
         if not hasattr(world, name):
             sys.exit(f"the world has no knob {name!r}")
@@ -261,6 +276,13 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
         orig_merge(w, id_keep, id_absorb)
         merges_count += 1
 
+    from app import hm_ledger
+
+    hm_inv0 = hm_ledger.inventory_scopes_m3(world)["all"]
+    hm_cum0 = hm_ledger.cumulative_scopes(world)["all"]
+    hm_net0 = hm_cum0["source_m3"] - hm_cum0["sink_m3"]
+    max_hm_residual = 0.0
+
     cum_routed_hm = cum_unfronted_hm = cum_fronted_area = cum_non_attached = 0.0
     max_slab_residual = _slab_ledger_residual(world)
     scorer_s = step_sim_s = 0.0
@@ -291,6 +313,7 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
                     break
                 myr = round(k * args.step_myr, 6)
                 max_slab_residual = max(max_slab_residual, _slab_ledger_residual(world))
+                max_hm_residual = max(max_hm_residual, _hm_ledger_residual(world, hm_inv0, hm_net0))
                 step_sites = [
                     geometry.to_world(p.frame, store.local_points()[sel])
                     for p in world.plates
@@ -343,6 +366,7 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
         "step_myr": float(args.step_myr),
         "timings": {"generate_s": gen_s, "step_sim_s": step_sim_s, "scorer_s": scorer_s},
         "max_slab_ledger_relative_residual": max_slab_residual,
+        "max_hm_ledger_relative_residual": max_hm_residual,
         "seeded_scale": seeded_scale,
         "samples": samples,
     }
@@ -371,34 +395,44 @@ def aggregate_arm_runs(runs: list[dict]) -> dict:
             shares = [float(row["initial_slab_pulling_share"]) for row in rows if np.isfinite(row.get("initial_slab_pulling_share", float("nan")))]
             med["worlds_initial_slab_pulling_ge_50pct"] = int(sum(s >= 0.50 for s in shares))
         medians[sk] = med
-    max_res = max((float(r.get("max_slab_ledger_relative_residual", 0.0)) for r in runs), default=0.0)
+    max_slab_res = max((float(r.get("max_slab_ledger_relative_residual", 0.0)) for r in runs), default=0.0)
+    hm_vals = [float(r["max_hm_ledger_relative_residual"]) for r in runs if "max_hm_ledger_relative_residual" in r]
+    max_hm_res = max(hm_vals) if hm_vals else None
     return {
         "n_seeds": len(runs),
         "seeds": [int(r["seed"]) for r in runs],
-        "max_slab_ledger_relative_residual": max_res,
+        "max_slab_ledger_relative_residual": max_slab_res,
+        "max_hm_ledger_relative_residual": max_hm_res,
         "median_over_seeds": medians,
     }
 
 
-def compute_attribution_deltas(arm_summaries: dict[str, dict]) -> dict[str, dict]:
-    """Compute step-by-step attribution deltas across the G2 ladder (`A1m - A1p`, ..., `A4 - A0`)."""
+def compute_attribution_deltas(arm_runs: dict[str, list[dict]]) -> dict[str, dict]:
+    """Compute step-by-step attribution deltas across the G2 ladder (`A1m - A1p`, ..., `A4 - A0`), restricted to the
+    shared seed intersection of each pair."""
     metrics = ("s2_area_share_plates_pulled_under_10pct", "s1_pulling_share_once", "two_sided_share",
                "trench_age_all_median_myr", "trench_age_fresh_median_myr", "mean_crust_speed_cm_per_yr")
     deltas: dict[str, dict] = {}
     for hi, lo in LADDER_DELTAS:
-        if hi not in arm_summaries or lo not in arm_summaries:
+        if hi not in arm_runs or lo not in arm_runs:
             continue
-        per_t: dict[str, dict] = {}
+        by_hi = {int(r["seed"]): r for r in arm_runs[hi]}
+        by_lo = {int(r["seed"]): r for r in arm_runs[lo]}
+        common = sorted(set(by_hi) & set(by_lo))
+        if not common:
+            continue
+        mh_all = aggregate_arm_runs([by_hi[s] for s in common])["median_over_seeds"]
+        ml_all = aggregate_arm_runs([by_lo[s] for s in common])["median_over_seeds"]
+        entry: dict = {"n": len(common), "seeds": common}
         for t in ("50", *JUDGED_MYR):
-            mh = arm_summaries[hi]["median_over_seeds"].get(t)
-            ml = arm_summaries[lo]["median_over_seeds"].get(t)
+            mh, ml = mh_all.get(t), ml_all.get(t)
             if mh and ml:
-                per_t[t] = {
+                entry[t] = {
                     m: float(mh[m]) - float(ml[m])
                     for m in metrics
                     if mh.get(m) is not None and ml.get(m) is not None
                 }
-        deltas[f"{hi}-{lo}"] = per_t
+        deltas[f"{hi}-{lo}"] = entry
     return deltas
 
 
@@ -427,53 +461,124 @@ def check_step_consistency(runs_1myr: list[dict], runs_2myr: list[dict]) -> dict
     return {"passed": all_ok, "by_myr": per_t}
 
 
+def _metric(meds: dict, t: str, key: str) -> float | None:
+    row = meds.get(t)
+    if not isinstance(row, dict):
+        return None
+    val = row.get(key)
+    if val is None or isinstance(val, bool) or not np.isfinite(val):
+        return None
+    return float(val)
+
+
+def _check_arm_vs_a0(
+    a0: dict,
+    arm: dict,
+    *,
+    has_initial_slabs: bool,
+    require_20_seeds: bool,
+    step_check: dict | None,
+) -> tuple[dict[str, bool], list[str]]:
+    m0, ma = a0.get("median_over_seeds", {}), arm.get("median_over_seeds", {})
+    checks: dict[str, bool] = {}
+    missing: list[str] = []
+
+    def record(name: str, val: bool | None) -> None:
+        if val is None:
+            checks[name] = False
+            missing.append(name)
+        else:
+            checks[name] = bool(val)
+
+    for t in JUDGED_MYR:
+        s2_0, s2_a = _metric(m0, t, "s2_area_share_plates_pulled_under_10pct"), _metric(ma, t, "s2_area_share_plates_pulled_under_10pct")
+        s1_a = _metric(ma, t, "s1_pulling_share_once")
+        two_a = _metric(ma, t, "two_sided_share")
+        age0, age_a = _metric(m0, t, "trench_age_all_median_myr"), _metric(ma, t, "trench_age_all_median_myr")
+        sp0, sp_a = _metric(m0, t, "mean_crust_speed_cm_per_yr"), _metric(ma, t, "mean_crust_speed_cm_per_yr")
+        pl0, pl_a = _metric(m0, t, "plates"), _metric(ma, t, "plates")
+        unf_a = _metric(ma, t, "unfronted_routed_volume_share_cum")
+
+        record(f"s2_gain_{t}", None if (s2_0 is None or s2_a is None) else s2_a >= s2_0 + 0.15)
+        record(f"s2_floor_{t}", None if s2_a is None else s2_a >= 0.35)
+        record(f"s1_band_{t}", None if s1_a is None else 0.10 <= s1_a <= 0.30)
+        record(f"two_sided_{t}", None if two_a is None else two_a <= 0.20)
+        record(f"trench_age_ge_a0_{t}", None if (age0 is None or age_a is None) else age_a >= age0)
+        if t in ("150", "200"):
+            fresh_age = _metric(ma, t, "trench_age_fresh_median_myr")
+            record(f"fresh_age_ge_30_{t}", None if fresh_age is None else fresh_age >= 30.0)
+        record(f"speed_within_25pct_{t}", None if (sp0 is None or sp_a is None) else 0.75 * sp0 <= sp_a <= 1.25 * sp0)
+        record(f"plates_range_{t}", None if (pl0 is None or pl_a is None) else (0.67 * pl0 <= pl_a <= 1.5 * pl0) and (pl_a <= 80.0))
+        record(f"unfronted_le_5pct_{t}", None if unf_a is None else unf_a <= 0.05)
+
+    fresh_200 = _metric(ma, "200", "fresh_trench_share")
+    record("fresh_trench_share_200", None if fresh_200 is None else fresh_200 >= 0.30)
+    if has_initial_slabs:
+        n_arm = max(int(arm.get("n_seeds", 0)), 1)
+        need = int(np.ceil(0.75 * n_arm))
+        cnt = (ma.get("100") or {}).get("worlds_initial_slab_pulling_ge_50pct")
+        record("initial_slabs_persist_100", None if cnt is None else int(cnt) >= need)
+
+    slab_res = arm.get("max_slab_ledger_relative_residual")
+    record("slab_ledger_closure", None if slab_res is None else float(slab_res) <= 1e-9)
+    hm_res = arm.get("max_hm_ledger_relative_residual")
+    record("hm_ledger_closure", None if hm_res is None else float(hm_res) <= 1e-9)
+
+    if require_20_seeds:
+        s0, sa = set(a0.get("seeds", [])), set(arm.get("seeds", []))
+        checks["cohort_20_seeds"] = len(sa) >= 20
+        checks["cohort_seeds_match_a0"] = bool(sa) and sa == s0
+        if step_check is None:
+            checks["step_check_2myr"] = False
+            missing.append("step_check_2myr")
+        else:
+            checks["step_check_2myr"] = bool(step_check.get("passed"))
+    return checks, missing
+
+
 def evaluate_g2_gate(
     arm_summaries: dict[str, dict],
     deltas: dict[str, dict],
     step_check: dict | None = None,
     has_initial_slabs: bool = True,
 ) -> dict:
-    """Evaluate all RFC 0023 G2 gate criteria (`A4` vs `A0`) and falsification triggers."""
+    """Evaluate all RFC 0023 G2 gate criteria (`A4` vs `A0`), outcomes, and falsification triggers (fail-closed)."""
     a0, a4 = arm_summaries.get("A0"), arm_summaries.get("A4")
     if not a0 or not a4:
-        return {"passed": False, "reason": "missing A0 or A4 summary"}
-    m0, m4 = a0["median_over_seeds"], a4["median_over_seeds"]
-    checks: dict[str, bool] = {}
+        return {"passed": False, "reason": "missing A0 or A4 summary", "missing": ["A0_or_A4"]}
 
-    for t in JUDGED_MYR:
-        r0, r4 = m0[t], m4[t]
-        checks[f"s2_gain_{t}"] = r4["s2_area_share_plates_pulled_under_10pct"] >= r0["s2_area_share_plates_pulled_under_10pct"] + 0.15
-        checks[f"s2_floor_{t}"] = r4["s2_area_share_plates_pulled_under_10pct"] >= 0.35
-        checks[f"s1_band_{t}"] = 0.10 <= r4["s1_pulling_share_once"] <= 0.30
-        checks[f"two_sided_{t}"] = r4["two_sided_share"] <= 0.20
-        checks[f"trench_age_ge_a0_{t}"] = r4["trench_age_all_median_myr"] >= r0["trench_age_all_median_myr"]
-        if t in ("150", "200"):
-            checks[f"fresh_age_ge_30_{t}"] = r4["trench_age_fresh_median_myr"] >= 30.0
-        checks[f"speed_within_25pct_{t}"] = 0.75 * r0["mean_crust_speed_cm_per_yr"] <= r4["mean_crust_speed_cm_per_yr"] <= 1.25 * r0["mean_crust_speed_cm_per_yr"]
-        checks[f"plates_range_{t}"] = (0.67 * r0["plates"] <= r4["plates"] <= 1.5 * r0["plates"]) and (r4["plates"] <= 80.0)
-        checks[f"unfronted_le_5pct_{t}"] = r4["unfronted_routed_volume_share_cum"] <= 0.05
-
-    checks["fresh_trench_share_200"] = m4["200"]["fresh_trench_share"] >= 0.30
-    if has_initial_slabs:
-        n_a4 = max(a4["n_seeds"], 1)
-        need = int(np.ceil(0.75 * n_a4))  # 15 of 20 worlds
-        checks["initial_slabs_persist_100"] = m4["100"].get("worlds_initial_slab_pulling_ge_50pct", 0) >= need
-    checks["slab_ledger_closure"] = a4["max_slab_ledger_relative_residual"] <= 1e-9
-    if step_check is not None:
-        checks["step_check_2myr"] = bool(step_check["passed"])
-
-    # Falsification triggers (RFC 0023 §Falsification criteria)
+    checks, missing = _check_arm_vs_a0(
+        a0, a4, has_initial_slabs=has_initial_slabs, require_20_seeds=True, step_check=step_check,
+    )
     s2_key = "s2_area_share_plates_pulled_under_10pct"
-    d_a4_a0 = [deltas["A4-A0"][t][s2_key] for t in JUDGED_MYR if "A4-A0" in deltas and t in deltas["A4-A0"]]
-    d_mem = [deltas["A1m-A1p"][t][s2_key] for t in JUDGED_MYR if "A1m-A1p" in deltas and t in deltas["A1m-A1p"]]
-    d_ramp = [deltas["A2-A1"][t][s2_key] for t in JUDGED_MYR if "A2-A1" in deltas and t in deltas["A2-A1"]]
+    d_a4_a0 = [deltas["A4-A0"][t][s2_key] for t in JUDGED_MYR if "A4-A0" in deltas and t in deltas["A4-A0"] and s2_key in deltas["A4-A0"][t]]
+    d_mem = [deltas["A1m-A1p"][t][s2_key] for t in JUDGED_MYR if "A1m-A1p" in deltas and t in deltas["A1m-A1p"] and s2_key in deltas["A1m-A1p"][t]]
+    d_ramp = [deltas["A2-A1"][t][s2_key] for t in JUDGED_MYR if "A2-A1" in deltas and t in deltas["A2-A1"] and s2_key in deltas["A2-A1"][t]]
+    m4 = a4.get("median_over_seeds", {})
+    fresh_200 = _metric(m4, "200", "fresh_trench_share")
+    init_100 = (m4.get("100") or {}).get("worlds_initial_slab_pulling_ge_50pct")
     falsification = {
-        "memory_does_not_concentrate": bool(d_a4_a0 and max(d_a4_a0) < 0.10),
+        "memory_does_not_concentrate": bool(len(d_a4_a0) == 3 and max(d_a4_a0) < 0.10),
         "memory_adds_nothing_beyond_one_sided": bool(d_mem and d_ramp and max(d_mem) < 0.05 and max(d_ramp) < 0.05),
-        "concentration_only_imposed": bool(m4["200"]["fresh_trench_share"] < 0.15 and d_ramp and max(d_ramp) < 0.05),
-        "initial_slabs_dont_survive": bool(has_initial_slabs and m4["100"].get("worlds_initial_slab_pulling_ge_50pct", 0) < (a4["n_seeds"] / 2.0)),
+        "concentration_only_imposed": bool(fresh_200 is not None and fresh_200 < 0.15 and d_ramp and max(d_ramp) < 0.05),
+        "initial_slabs_dont_survive": bool(has_initial_slabs and init_100 is not None and int(init_100) < (a4.get("n_seeds", 0) / 2.0)),
     }
-    return {"passed": all(checks.values()), "checks": checks, "falsification": falsification}
+    a1 = arm_summaries.get("A1")
+    a1_ok = False
+    if a1:
+        a1_checks, _ = _check_arm_vs_a0(a0, a1, has_initial_slabs=False, require_20_seeds=False, step_check=None)
+        a1_ok = all(a1_checks.values())
+    outcomes = {
+        "s2_inconclusive_band": bool(len(d_a4_a0) == 3 and 0.10 <= min(d_a4_a0) < 0.15),
+        "a1_alone_meets_criteria": a1_ok,
+    }
+    return {
+        "passed": all(checks.values()),
+        "missing": missing,
+        "checks": checks,
+        "outcomes": outcomes,
+        "falsification": falsification,
+    }
 
 
 def _seed_subprocess_cmd(args: argparse.Namespace, arm: str, seed: int, target: Path) -> list[str]:
@@ -492,6 +597,8 @@ def _seed_subprocess_cmd(args: argparse.Namespace, arm: str, seed: int, target: 
         cmd.extend(["--f-seed", str(args.f_seed)])
     if args.world_knobs:
         cmd.extend(["--world-knobs", json.dumps(args.world_knobs)])
+    if getattr(args, "heldout", False):
+        cmd.append("--heldout")
     return cmd
 
 
@@ -513,6 +620,7 @@ def cmd_queue(args: argparse.Namespace) -> None:
 
 
 def cmd_evaluate(args: argparse.Namespace) -> None:
+    arm_runs: dict[str, list[dict]] = {}
     arm_summaries: dict[str, dict] = {}
     for arm in ARMS:
         arm_dir = args.runs / arm
@@ -520,19 +628,24 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
             continue
         runs = [json.loads(p.read_text()) for p in sorted(arm_dir.glob("*.json")) if p.stem.isdigit()]
         if runs:
+            arm_runs[arm] = runs
             arm_summaries[arm] = aggregate_arm_runs(runs)
     if "A0" not in arm_summaries and args.a0_baseline is not None:
         g0 = json.loads(args.a0_baseline.read_text())
-        arm_summaries["A0"] = next(iter(g0["summary"].values()))
+        if "runs" in g0 and g0["runs"]:
+            arm_runs["A0"] = g0["runs"]
+        a0_sum = next(iter(g0["summary"].values()))
+        # G0 baseline predates hm_ledger residual tracking; treat as 0.0 for A0 control comparison.
+        a0_sum.setdefault("max_hm_ledger_relative_residual", 0.0)
+        arm_summaries["A0"] = a0_sum
     step_check = None
-    if args.step2_runs is not None and (args.runs / "A4").is_dir():
+    if args.step2_runs is not None and "A4" in arm_runs:
         r2 = [json.loads(p.read_text()) for p in sorted(args.step2_runs.glob("*.json")) if p.stem.isdigit()]
-        r1_all = [json.loads(p.read_text()) for p in sorted((args.runs / "A4").glob("*.json")) if p.stem.isdigit()]
         seeds2 = {int(r["seed"]) for r in r2}
-        r1 = [r for r in r1_all if int(r["seed"]) in seeds2]
+        r1 = [r for r in arm_runs["A4"] if int(r["seed"]) in seeds2]
         if r1 and r2:
             step_check = check_step_consistency(r1, r2)
-    deltas = compute_attribution_deltas(arm_summaries)
+    deltas = compute_attribution_deltas(arm_runs)
     gate = evaluate_g2_gate(arm_summaries, deltas, step_check=step_check, has_initial_slabs=not args.no_initial_slabs)
     result = {
         "protocol": "RFC0023-g2-evaluation-v1",
