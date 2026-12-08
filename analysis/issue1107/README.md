@@ -671,3 +671,134 @@ the same save checksum recorded in earlier plans. The audit performs no solve,
 uses no compute override and changes no production code. The private plot groups
 ocean rainfall by its cell's saturation ratio; it is a diagnostic association, with
 no directly comparable Earth observation supplied. Ruff and quality checks passed.
+
+## Humidity-aware exchange with a cooler cloud reference
+
+The owner authorized the recommended diagnostic. The
+[preregistered plan](https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7509855593)
+substituted only effective vapor/cloud exchange, with surface temperatures,
+evaporation coefficients, winds, transport, baseline beta, timescales and masks
+held fixed. All archived native forcing arrays exactly match the prior baseline.
+
+Let S_s be the production saturation column for evaporation and S_c the column
+computed at an effective cloud temperature, T_c=T_surface−6.5*h °C, with h in km.
+The primary h=1 km was bracketed by prespecified 0.5/2 km cases, not fitted to Earth
+rain. The diagnostic uses:
+
+- R = max(V−S_c,0)/tau_c − beta*C*max(1−V/S_c,0)/tau_c;
+- E = k*max(S_s−V,0), unchanged;
+- P = C/tau_f, unchanged; identical signed R is transferred between species.
+
+Existing cloud evaporates below S_c and vapor condenses above it. The substitution
+changes both forward condensation and humidity dependence of cloud return, so this
+experiment does not attribute the outcome to either change individually. Surface
+SST/land temperatures and their seasonal offsets remain production values, with
+no observed-SST substitution or marine beta multiplier. Air pressure, mixing depth
+and density retain their effective-layer convention; cloud height is a diagnostic
+thermal offset, not resolved cloud base or a measured height distribution.
+
+### Column checks and numerical method
+
+The diagnostic uses positive conservative explicit upwind/diffusive transport
+under dt=0.85/max(outgoing rate), followed by an exact positive backward-Euler
+local reaction step. The below-cloud-threshold reaction reduces to a stable
+quadratic; the above-threshold branch is linear. The evaporation active branch is
+chosen consistently. There is no clipping of water. At a steady fixed point,
+this IMEX step obeys the intended steady transport/reaction balances; the measured
+component residual checks the actual steady equations rather than step size alone.
+
+Column checks passed: dry/no-cloud/no-source state unchanged; existing cloud
+returns to vapor below threshold; excess vapor forms cloud; local water error
+1.03e-16 of represented surface saturation stock. The warm ocean at 20°C and
+cloud reference 13.5°C with wind 5 m/s has steady E=P=925.278223 mm/year, matching
+the exact relation P=k*(S_s−S_c)/(1+k*tau_c). The identical-threshold column gives
+zero rain and evaporation below 6e-12 mm/year. These isolated-column identities
+are implementation checks, with no Earth observational counterpart.
+
+### Rainfall results, including Earth references
+
+| Rain, mm/year | Baseline | Cloud reference 0.5 km | **1 km primary** | 2 km | Earth reference |
+|---|---:|---:|---:|---:|---:|
+| Global | 2270.33 | 1451.78 | **1569.15** | 1844.80 | 953 |
+| Ocean | 2889.17 | 1705.29 | **1858.21** | 2248.27 | 1037 |
+| Land | 693.16 | 805.69 | **832.47** | 816.53 | 763 |
+| Coast <500 km | 1184.81 | 1249.52 | **1317.21** | 1339.24 | not measured |
+| Interior >1500 km | 42.04 | 247.28 | **223.34** | 180.67 | not measured |
+| Polar land | 339.09 | 615.59 | **600.53** | 546.36 | not measured |
+
+The primary global reduction is 30.88%, with ocean reduction 35.68%, satisfying
+both the preregistered rough 30–60% prediction and the >=20% primary contribution
+threshold. It explains 53.23% of global excess above 953 mm/year. Global rain
+remains 1.647 times Earth and ocean rain 1.792 times Earth. Land rain rises 20.10%,
+while deep interior rises 5.31-fold. Earth coast-distance references remain
+unmeasured, so the larger inland amount cannot by itself establish realism.
+
+As predicted, colder effective cloud references (larger h) increase total rain:
+0.5,1,2 km give global reductions 36.05%,30.88%,18.74%. The 2 km bracket is below
+the primary 20% screening threshold, which was specified for 1 km. No case was
+retuned after inspecting results. This sensitivity underscores the need for an
+observationally supported temperature/cloud/lifting interpretation.
+
+At 1 km, mean ocean vapor/surface-saturation fraction rises from 0.232 to 0.499,
+global vapor/cloud stock from 7.122 to 15.411 kg/m², and turnover from 1.146 to
+3.587 days. Global evaporation falls to 1569.15 mm/year (latent heat demand about
+121.8 W/m²), with ocean evaporation 2127.86 mm/year. None of the six substituted
+seasonal solves has any ocean cell exceeding the surface evaporation saturation
+column. Their maximum ratios span 0.503–0.926 (primary <=0.7592). Thus the extreme
+surface-threshold excursions in high-beta runs are absent in this diagnostic.
+This does not validate cloud microphysics or the effective humidity as surface RH.
+
+### Spatial defect hidden by improved means
+
+Inspected common-scale maps show large nearly rain-free subtropical ocean belts
+and sharp latitude transitions, with rain concentrated in equatorial and
+extratropical bands. Post-run native-grid diagnostics quantify this:
+
+| Ocean area metric | Baseline | 0.5 km | 1 km | 2 km | Earth reference |
+|---|---:|---:|---:|---:|---|
+| Rain <1 mm/year, % | 0.00 | 58.61 | 50.16 | 31.23 | not measured |
+| Rain <100 mm/year, % | 0.00 | 67.24 | 58.62 | 39.43 | not measured |
+| Rain >6000 mm/year, % | 11.14 | 10.38 | 10.38 | 12.60 | not measured |
+
+The 1 km native ocean band at 15–30° averages only 1.08 mm/year (baseline 1883.46),
+while 0–15° remains 5277.62 mm/year (baseline 5712.53). Better global/land means
+therefore coexist with an unacceptable diagnostic spatial regime. This is a
+physical-validation concern, not a mass-conservation failure. A hard threshold
+applied to two seasonal mean states omits subgrid/temporal cloud and lifting
+variability. Its role in the dry belts is a hypothesis requiring a controlled
+follow-up, not an established unique cause. The current experiment is not suitable
+for adoption as tested, and choosing a height to fit the total would hide this defect.
+
+### Validity, provenance and interpretation
+
+All preregistered numerical gates passed. Each substituted season converged in
+2500–2750 steps. Max local reaction water error <=4.14e-16 of stock; max seasonal
+E/P residual 1.342e-10; normalized component residual <=9.782e-8; annual E/P
+mismatch <=9.614e-11; parent/interface residual <=1.483e-16. Baseline remap matches
+production. Saved-array checks confirm original beta/rates/surface saturation and
+source coefficient fields unchanged, exact interactive evaporation reconstruction,
+finite nonnegative water, and exact archived run-source hash.
+
+The six substituted seasons ran serially; baseline capture uses existing
+production seasonal scheduling. Run HEAD 84475c47, production model 504fac86,
+Earth seed1 age0 density4, same save checksum as the plan. Wall time55.85 s,
+peak RSS0.788 GB, with two RFC0023 runs present and owner-approved compute override;
+runtime is not comparable. This numpy integrator is a diagnostic rather than a
+production solver. A shared forcing-capture helper was factored after archiving
+the exact run source; helper-array preservation and column checks passed afterward.
+Ruff/dead-code/duplicate-code checks passed. No production model was changed.
+
+Compact data and post-run checks: `humidity-exchange-results.json`. Raw forcings,
+per-season checkpoints/results, maps, inspected figure, exact run sources and
+SHA256SUMS remain in the private capture directory. Reproduce with
+`issue1107_humidity_exchange.py <save> --out <capture>`; `--columns-only` runs the
+limiting checks without a climate solve.
+
+The experiment supports a material role for humidity-aware phase exchange and
+separate surface/cloud thermal references, with a much larger inland response than
+retention alone. It also exposes how thresholding averaged states can create
+unrealistic dry zones. A next investigation should discriminate lifting/cloud
+variability from mean transport/thermal errors, using observed latitude and
+coast-distance precipitation before any RFC or implementation choice. Energy
+closure, observed SST, initial zero recycling and additional worlds remain
+independent controls/validation tasks.

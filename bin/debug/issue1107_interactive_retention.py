@@ -16,7 +16,7 @@ import time
 
 import numpy as np
 
-from issue1107_observed_sst import ROOT, capture, finish_capture, persistence, solve_arm
+from issue1107_observed_sst import ROOT, capture, finish_capture, native_forcings, persistence, solve_arm
 
 
 def main():
@@ -33,15 +33,7 @@ def main():
     data = args.save.read_bytes()
     world = persistence.load_world_bytes(data)
     fields, surface, prepared, forcing = capture(world)
-    inputs = {'native_ocean': surface.coarse_ocean,
-              'latitude': np.degrees(surface.geometry.coarse.lat_rad),
-              'longitude': np.degrees(surface.geometry.coarse.lon_rad)}
-    for k, season in enumerate(prepared):
-        for key, value in forcing[id(season.production)].items():
-            inputs[f'season_{k}_{key}'] = value
-        for key in ('pairs', 'rates', 'beta'):
-            inputs[f'season_{k}_{key}'] = getattr(season, key)
-    np.savez_compressed(args.out / 'forcings.npz', **inputs)
+    np.savez_compressed(args.out / 'forcings.npz', **native_forcings(surface, prepared, forcing))
     summary = {
         'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         'model_base_commit': '504fac86fa4eca146dc4ecfdb4fbe990ac595bd1',

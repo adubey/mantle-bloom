@@ -145,6 +145,19 @@ def solve_arm(name, observed, fields, surface, prepared, forcings, out, *, marin
             'global_input_relative_error': float(error), 'baseline_max_error_mm_yr': reproduction}
 
 
+def native_forcings(surface, prepared, forcing):
+    """Collect the unchanged native inputs shared by controlled Earth probes."""
+    inputs = {'native_ocean': surface.coarse_ocean,
+              'latitude': np.degrees(surface.geometry.coarse.lat_rad),
+              'longitude': np.degrees(surface.geometry.coarse.lon_rad)}
+    for k, season in enumerate(prepared):
+        for key, value in forcing[id(season.production)].items():
+            inputs[f'season_{k}_{key}'] = value
+        for key in ('pairs', 'rates', 'beta'):
+            inputs[f'season_{k}_{key}'] = getattr(season, key)
+    return inputs
+
+
 def finish_capture(summary, out, started):
     """Write shared provenance and checksums after a serial climate probe."""
     summary['wall_seconds'] = time.perf_counter() - started
@@ -167,12 +180,8 @@ def main():
     world = persistence.load_world_bytes(data)
     fields, surface, prepared, forcing = capture(world)
     observed, diagnostics = project_observations(args.observations, surface.geometry.coarse, surface.coarse_ocean)
-    inputs = {'native_ocean': surface.coarse_ocean, 'latitude': np.degrees(surface.geometry.coarse.lat_rad)}
+    inputs = native_forcings(surface, prepared, forcing)
     for k, season in enumerate(prepared):
-        for key, value in forcing[id(season.production)].items():
-            inputs[f'season_{k}_{key}'] = value
-        for key in ('pairs', 'rates', 'beta'):
-            inputs[f'season_{k}_{key}'] = getattr(season, key)
         inputs[f'season_{k}_observed_sst_c'] = observed[k]
     np.savez_compressed(args.out / 'forcings.npz', **inputs)
     summary = {
