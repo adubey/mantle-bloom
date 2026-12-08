@@ -6,6 +6,8 @@ git repo -- there's no meaningful way to unit-test that in-process."""
 
 from __future__ import annotations
 
+import importlib.util
+import re
 import shutil
 import subprocess
 import sys
@@ -265,16 +267,73 @@ def test_changed_script_affects_its_own_test(fake_repo):
     assert _affected(_run(fake_repo)) == {"unit_tests/test_list_affected_tests.py"}
 
 
-def test_changed_rust_source_affects_glacier_modules(fake_repo):
-    _write(fake_repo / "backend/app/hydroclimate/__init__.py", "")
-    _write(fake_repo / "backend/app/hydroclimate/_glacier_rust.py", "RUST_AVAILABLE = True\n")
-    _write(fake_repo / "backend/app/hydroclimate/ice_sheet.py", "from . import _glacier_rust\n")
+@pytest.fixture
+def rust_repo(fake_repo) -> Path:
+    """fake_repo plus a crate: ice.rs and lakes.rs each export one function to their own
+    bridge, both use shared.rs, and probe.rs is called only by a test."""
+    src = fake_repo / "backend/rust/src"
     _write(
-        fake_repo / "backend/unit_tests/test_glacier_rust.py",
-        "from app.hydroclimate import ice_sheet\n\ndef test_ok():\n    assert ice_sheet._glacier_rust.RUST_AVAILABLE\n",
+        src / "lib.rs",
+        "mod ice;\nmod lakes;\nmod probe;\nmod shared;\n"
+        "m.add_function(wrap_pyfunction!(ice::step_ice, m)?)?;\n"
+        "m.add_function(wrap_pyfunction!(lakes::fill_lakes, m)?)?;\n"
+        "m.add_class::<probe::Probe>()?;\n",
     )
+    _write(src / "ice.rs", "use crate::shared::Grid;\n")
+    _write(src / "lakes.rs", "use crate::{shared::Grid};\n")
+    _write(src / "probe.rs", "\n")
+    _write(src / "shared.rs", "\n")
+    _write(fake_repo / "backend/rust/Cargo.toml", "[package]\n")
+    for name, call in (("ice_bridge", "step_ice"), ("lake_bridge", "fill_lakes")):
+        _write(fake_repo / f"backend/app/{name}.py", f"import mantle_bloom_rust\nrun = mantle_bloom_rust.{call}\n")
+        _write(fake_repo / f"backend/unit_tests/test_{name}.py", f"from app import {name}\n")
+    _write(fake_repo / "backend/unit_tests/test_probe.py", "import mantle_bloom_rust\nmantle_bloom_rust.Probe()\n")
     _git(fake_repo, "add", "-A")
-    _git(fake_repo, "commit", "-q", "-m", "add rust bridge")
+    _git(fake_repo, "commit", "-q", "-m", "add crate")
+    return fake_repo
 
-    _write(fake_repo / "backend/rust/src/lib.rs", "// updated\n")
-    assert _affected(_run(fake_repo)) == {"unit_tests/test_glacier_rust.py"}
+
+_ICE = "unit_tests/test_ice_bridge.py"
+_LAKE = "unit_tests/test_lake_bridge.py"
+_PROBE = "unit_tests/test_probe.py"
+
+
+@pytest.mark.parametrize(
+    ("changed", "expected"),
+    [
+        ("src/ice.rs", {_ICE}),
+        ("src/lakes.rs", {_LAKE}),
+        # used by both ice.rs and lakes.rs
+        ("src/shared.rs", {_ICE, _LAKE}),
+        # no app caller, only a test that imports the extension itself
+        ("src/probe.rs", {_PROBE}),
+        # nothing to trace from: every caller
+        ("src/lib.rs", {_ICE, _LAKE, _PROBE}),
+        ("Cargo.toml", {_ICE, _LAKE, _PROBE}),
+        ("src/unregistered.rs", {_ICE, _LAKE, _PROBE}),
+    ],
+)
+def test_rust_change_follows_exports_to_their_callers(rust_repo, changed, expected):
+    path = rust_repo / "backend/rust" / changed
+    _write(path, (path.read_text() if path.exists() else "") + "// updated\n")
+    assert _affected(_run(rust_repo)) == expected
+
+
+def test_every_native_export_is_traceable():
+    """The trace above relies on lib.rs registering each export in a form it parses, and on
+    Python naming it. This file mentions mantle_bloom_rust, so a lib.rs edit runs it."""
+    spec = importlib.util.spec_from_file_location("list_affected_tests_real", SCRIPT)
+    selector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selector)
+
+    lib = (selector.RUST_SOURCE / "lib.rs").read_text()
+    exports = selector.rust_exports()
+    names = {name for module_names in exports.values() for name in module_names}
+    assert len(names) == len(re.findall(r"\bm\.add\w*", lib)), "a registration the selector can't parse"
+    python = [*selector.APP_DIR.rglob("*.py"), *selector.TESTS_DIR.glob("*.py")]
+    text = "\n".join(p.read_text() for p in python if p != Path(__file__).resolve())
+    untraceable = {
+        module for module, module_names in exports.items()
+        if not any(re.search(rf"\b{name}\b", text) for name in module_names)
+    }
+    assert untraceable == set()

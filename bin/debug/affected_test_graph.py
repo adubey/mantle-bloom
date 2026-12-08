@@ -16,8 +16,9 @@ Usage (from the repo root; any checkout works as a tree, e.g. a `git archive` ex
 
 The cohort file is JSON: {"prs": [{"pr": 1167, "files": ["app/main.py", ...]}, ...]}, paths
 relative to backend/. Counts follow the selector's rules: a dependency pin, a non-module app
-file or a test helper selects every test file (marked *), and backend/rust changes map to
-RUST_AFFECTED_MODULES.
+file or a test helper selects every test file (marked *), and backend/rust changes follow the
+tree's own rule: its `rust_dependents` trace, or in older trees RUST_AFFECTED_MODULES. An
+extract to measure a Rust edit therefore needs backend/rust too.
 
 Splitting a test file can raise the selected file count while cutting the tests that run, so
 --collected also reports selected test cases. Give one `pytest --collect-only -q unit_tests`
@@ -75,8 +76,16 @@ class Graph:
         self.tests = {
             t.name: lat.imported_app_modules(t, known) or set() for t in sorted(lat.TESTS_DIR.glob("test_*.py"))
         }
-        self.rust_modules = {m for m in lat.RUST_AFFECTED_MODULES if m in known}
         self.full_suite_names = {p.relative_to(lat.BACKEND).as_posix() for p in lat.FULL_SUITE_FILES}
+
+    def _rust_reach(self, path: str) -> tuple[set[str], set[str]]:
+        """(app modules, test file names) a changed backend/rust file counts as changing."""
+        if not hasattr(self.lat, "rust_dependents"):
+            return {m for m in self.lat.RUST_AFFECTED_MODULES if m in self.modules}, set()
+        python_files = [*self.modules.values(), *sorted(self.lat.TESTS_DIR.glob("test_*.py"))]
+        reached = self.lat.rust_dependents({self.lat.BACKEND / path}, python_files)
+        modules = {m for m, p in self.modules.items() if p in reached}
+        return modules, {p.name for p in reached if p.parent == self.lat.TESTS_DIR}
 
     def largest_cycle(self) -> list[str]:
         """The largest strongly connected component (iterative Tarjan)."""
@@ -137,7 +146,9 @@ class Graph:
                 return set(self.tests), True
             if path.startswith("rust/"):
                 if not path.startswith("rust/target/"):
-                    modules |= self.rust_modules
+                    reached_modules, reached_tests = self._rust_reach(path)
+                    modules |= reached_modules
+                    tests |= reached_tests
             elif path.startswith("app/"):
                 mod = self.lat.module_name(self.lat.BACKEND / path)
                 if mod is None:
