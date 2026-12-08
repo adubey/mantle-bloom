@@ -252,3 +252,79 @@ moisture flux. Check atmospheric closure, nonnegative water and conservative rai
 transfers. Any fixed-source comparison must recover its prescribed global water input.
 Record gross and effective rain separately where recycling is active. If proposed G3
 or G4 criteria change, route the revision through `edit-rfc`.
+## Water budget audit and observed SST comparison
+
+The unmodified Earth snapshot's excessive global rainfall is supplied by excessive
+evaporation. Recomputing the mean from the preserved native seasonal source maps
+gives 2270.326582750034 mm/year, matching interface rainfall
+2270.3265827500322 mm/year to 8.0e-16 relative error. Ocean evaporation is
+3069.859 mm/year and land evaporation 136.470 mm/year on the native masks;
+98.362% of evaporation originates over ocean. Native and interface coastlines
+differ, so regional means should not be mixed across those masks.
+
+Code inspection confirms the intended conversions: 1 kg/m² is 1 mm of water,
+the year is 31,557,600 seconds, and two solstice rain rates are averaged before
+multiplication by seconds/year. Equal-area native cells feed conservative parent
+and interface transfers. There is no identified factor-of-two seasonal summation
+or mm/metre error. This verifies the implemented two-season approximation; it
+does not validate that approximation as an annual climate. Existing per-season
+water and remap checks are reported above. No fresh cell-level audit was run.
+
+At latent heat 2.45 MJ/kg, the global evaporation implies 176.26 W/m². Earth's
+latent heat flux is approximately 88 W/m² in the
+[NASA energy budget](https://ceres.larc.nasa.gov/documents/STM/2018-09/gettelman_erb18.pdf).
+[CERES](https://ceres.larc.nasa.gov/science/) explains that surface radiation
+constrains the hydrological cycle. The current bulk evaporation rule contains
+wind and humidity deficit but no surface energy balance. Its temperature field
+also has no evaporative cooling feedback. Missing energetics is a hypothesis
+supported by this discrepancy, not proof that adding a simple local cap is the
+correct implementation. Governing design principles are conservation/accounting
+and principle 9, verification versus physical validation.
+
+NOAA OISST v2.1 monthly 1991–2020 climatology, supplied by NOAA PSL, Boulder,
+Colorado, USA, was downloaded from the
+[NOAA catalog](https://psl.noaa.gov/thredds/catalog/Datasets/noaa.oisst.v2.highres/catalog.html).
+Month-length weights and cosine-latitude area weights give these annual SSTs.
+Model bands come from the existing Earth baseline. Both hemispheres are folded
+together, and each dataset uses its own ocean mask.
+
+| Absolute latitude | Model SST °C | NOAA SST °C | Model minus NOAA °C |
+|---|---:|---:|---:|
+| 0–15° | 26.63 | 27.54 | −0.91 |
+| 15–30° | 24.95 | 24.52 | +0.43 |
+| 30–45° | 20.61 | 16.79 | +3.82 |
+| 45–60° | 15.08 | 6.10 | +8.98 |
+| 60–75° | 9.57 | 0.36 | +9.21 |
+| 75–90° | 4.65 | −1.11 | +5.76 |
+
+The warm high-latitude bias is substantial. The SST baseline is −2 + 30 times
+the annual heating index; currents sample this baseline up to six degrees
+upstream. This is a prescribed temperature relationship, not a solved ocean heat
+budget. Polar SSTs remain far above freezing. Sea-ice-influenced OISST estimates
+and differing coastlines limit precise polar comparisons, but should not be
+ignored when validating evaporation forcing. The moisture solve adds opposing
+solstice offsets with amplitude 8 sin(23.5°) sin(latitude) ≈ 3.19 sin(latitude) °C.
+
+Tropical SST is slightly cool despite tropical ocean rain of 5678 mm/year in
+the baseline. Therefore the spatial pattern does not support treating uniform
+ocean cooling as a complete explanation. The other leading mechanism is rapid
+vapor depletion by the LFPM reactions, sustaining a large surface humidity
+deficit and allowing repeated evaporation without energy feedback. The previous
+fixed-source experiment cannot measure that interactive feedback.
+
+Recommended next causal comparisons: replace only evaporation's seasonal SST
+forcing with observed SST while holding wind, transport and beta fixed; separately
+change marine retention with interactive evaporation. Preregister each before
+running. Report global and ocean evaporation, latitude budgets, humidity deficit,
+stock, turnover and coastal delivery. These are future experiments, not performed
+here, and no production coefficients were changed.
+
+Reproduction: `bin/debug/issue1107_cached_audit.py --baseline <baseline.json>
+--forcings <prepared-forcings.npz> --oisst <sst.mon.ltm.1991-2020.nc> --out <capture>`.
+The observation reader and plotter ran in an isolated environment with numpy,
+matplotlib and netCDF4; backend dependencies were unchanged. Compact values and
+input checksums are in `audit-results.json`; raw data and the inspected figure
+are in the private capture directory. A fresh snapshot was initially queued
+under compute-budget WAIT, then cancelled because existing captures sufficed.
+This analysis did not launch another heavy simulation.
+
