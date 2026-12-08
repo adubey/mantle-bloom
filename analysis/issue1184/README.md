@@ -162,10 +162,10 @@ backend/.venv/bin/python bin/debug/affected_test_graph.py --cohort analysis/issu
 
 | New leaf | Taken from | Tests over it |
 |---|---|---|
-| `globe_mesh_core`: triangulation, mesh edges, lake shore field, nearest fill, `encode_payload` over a mesh, attributes and header values | `globe_mesh` (keeps the mesh cache, world sampling, palette and an `encode(world, …)` wrapper) | `test_globe_mesh_core.py` |
+| `globe_mesh_core`: triangulation, mesh edges, lake shore field, nearest fill, `encode_payload` over a mesh, attributes and header values | `globe_mesh` (keeps the mesh cache, world sampling, palette and an `encode(world, …)` wrapper, and re-exports the rest) | `test_globe_mesh_core.py` |
 | `hydroclimate.climate_grid`: grid sizes, density choices, `build_grid`, `grid_cell_indices` | `climate` (re-exports them) | `test_climate_grid.py` |
 | `hydroclimate.insolation`: solar constants, annual insolation, heating index, land and water temperature ranges | `climate` (re-exports them) | `test_insolation.py` |
-| `client_frames`: `ClientFrameExchange`, `FrameUploadError` | `client_animation` | `test_client_frames.py` |
+| `client_frames`: `ClientFrameExchange`, `FrameUploadError` | `client_animation` (re-exports `FrameUploadError`) | `test_client_frames.py` |
 | `surface_parity_renders.render_views` | `surface_parity` (now takes `render_views=` from its caller) | `test_surface_parity.py` |
 
 Two import edges change without a new module:

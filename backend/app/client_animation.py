@@ -23,6 +23,7 @@ from typing import Callable
 
 from . import render_image
 from .client_frames import ClientFrameExchange
+from .client_frames import FrameUploadError as FrameUploadError
 from .world import HeartbeatClock, World
 
 # Unrendered snapshots allowed at once. A tab that isn't attached stalls the run after this many.

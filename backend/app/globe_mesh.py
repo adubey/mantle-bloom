@@ -24,8 +24,10 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, plates, render_image
+from . import geometry, globe_mesh_core, plates, render_image
 from .globe_mesh_core import (
+    ATTRIBUTE_SECTIONS as ATTRIBUTE_SECTIONS,
+    FAR_FROM_LAKE_M as FAR_FROM_LAKE_M,
     FIELDS,
     FLAG_FROZEN_LAKE,
     FLAG_GLACIER,
@@ -33,11 +35,14 @@ from .globe_mesh_core import (
     FLAG_MOUNTAIN,
     FLAG_OCEAN,
     FLAG_PLAINS_PLATEAU,
+    FORMAT_VERSION as FORMAT_VERSION,
+    GRID_SECTIONS as GRID_SECTIONS,
+    MAGIC as MAGIC,
     GlobeMesh,
     dilate,
     encode_payload,
     fill_from_nearest,
-    lake_shore_field,
+    max_edge_length_rad as max_edge_length_rad,
     mesh_edges,
     triangulate_sphere,
     unit_byte,
@@ -81,6 +86,12 @@ def globe_mesh(world: World) -> GlobeMesh | None:
         while len(_mesh_cache) > _CACHE_LIMIT:
             _mesh_cache.popitem(last=False)
     return mesh
+
+
+def lake_shore_field(edges: np.ndarray, wet: np.ndarray, column_m: np.ndarray, elevation_m: np.ndarray) -> np.ndarray:
+    """`globe_mesh_core.lake_shore_field` at the renderer's visible lake depth,
+    `hydrology.LAKE_MIN_VISIBLE_DEPTH_M`."""
+    return globe_mesh_core.lake_shore_field(edges, wet, column_m, elevation_m, hydrology.LAKE_MIN_VISIBLE_DEPTH_M)
 
 
 def elevation_attributes(
@@ -127,9 +138,7 @@ def elevation_attributes(
         | glacier_mask[idx].astype(np.uint8) * FLAG_GLACIER
         | frozen_flag.astype(np.uint8) * FLAG_FROZEN_LAKE
     )
-    shore = lake_shore_field(
-        edges, wet, (lake_depth + lake_cap)[idx], all_elev[idx], hydrology.LAKE_MIN_VISIBLE_DEPTH_M,
-    )
+    shore = lake_shore_field(edges, wet, (lake_depth + lake_cap)[idx], all_elev[idx])
     if terrain_relief:
         flags = flags | _terrain_flags(world)[idx]
     return {
