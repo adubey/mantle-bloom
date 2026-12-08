@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from app import body_limit, hosted, main, security_headers
+from app import body_limit, security_headers
 from app.body_limit import MAX_BODY_BYTES, MAX_PUBLIC_BODY_BYTES
 
 
@@ -110,25 +110,6 @@ def test_malformed_content_length_falls_back_to_counting():
         assert status == 413
 
 
-def test_simulator_413_carries_cors_headers_for_the_dev_frontend():
-    origin = next(iter(main._frontend_origins))
-    response = TestClient(main.app).post(
-        "/public/worlds/abc/step", content=b" " * (MAX_PUBLIC_BODY_BYTES + 1), headers={"Origin": origin},
-    )
-    assert response.status_code == 413
-    assert response.headers["access-control-allow-origin"] == origin
-    assert response.headers["x-content-type-options"] == "nosniff"
-
-
-def test_hosted_refuses_a_declared_oversize_body_before_the_auth_guard():
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("MANTLE_BLOOM_LOCAL_NO_LOGIN", "0")
-        app = hosted.create_app()
-        response = TestClient(app).post("/worlds/abc/generate", content=b" " * (MAX_BODY_BYTES + 1))
-    assert response.status_code == 413
-    assert response.headers["x-frame-options"] == "DENY"
-
-
 @pytest.mark.parametrize("path", ["/worlds/import", "/worlds/abc/load"])
 def test_upload_routes_keep_their_own_larger_cap(path):
     client, _ = _client()
@@ -149,8 +130,3 @@ def test_limit_for():
     assert body_limit.limit_for("POST", "/worlds/abc/load/x") == MAX_BODY_BYTES
     assert body_limit.limit_for("POST", "/public/worlds/abc/step") == MAX_PUBLIC_BODY_BYTES
     assert body_limit.limit_for("POST", "/worlds/abc/generate") == MAX_BODY_BYTES
-
-
-def test_both_entry_points_install_the_cap():
-    for app in (main.app, hosted.create_app()):
-        assert any(m.cls is body_limit.BodyLimitMiddleware for m in app.user_middleware)

@@ -7,8 +7,8 @@ Loads a `.mbworld` file (same pickle format as "File > Load", see persistence.py
 the per-plate motion / shape / overlap table, the territory-overlap list, the
 sustained-collision timers, and the total node count against a clean-tiling estimate -- the
 exact set of numbers the plate-geometry investigation in GitHub issue #119 keeps needing for its
-"is this save's geometry healthy?" re-verify. It reuses `main._plate_summary` /
-`main._plate_overlaps` (the same code path behind `GET /world/plates` and the Plate
+"is this save's geometry healthy?" re-verify. It reuses `plate_summary` /
+`plate_overlaps` (the same code path behind `GET /world/plates` and the Plate
 Inspector), so the CLI and the UI never drift.
 
 This is a read-only offline tool: it never starts the server or binds a port. See
@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 
 from . import elevation_lines, mantle, merge_split, persistence
-from .main import _plate_overlaps, _plate_summary
+from .plate_summary import plate_overlaps as _plate_overlaps, plate_summary as _plate_summary
 from .world import World
 
 # Convention only -- nothing in the engine hardcodes a step size (see world.step_world, which
@@ -47,7 +47,7 @@ def clean_tiling_node_estimate(node_density: float) -> float:
 
 def build_report(world: World) -> dict:
     """Structured diagnostics for `world` -- the payload behind both the text dump and
-    `--json`. Plate rows are `main._plate_summary` trimmed to the scalar fields (the full
+    `--json`. Plate rows are `plate_summary` trimmed to the scalar fields (the full
     version also carries every node coordinate, which a diagnostics dump has no use for)."""
     overlaps = _plate_overlaps(world)
     keep = (
@@ -97,7 +97,7 @@ def _fmt_pole(pole: dict | None) -> str:
     return f"{pole['lat_deg']:+6.1f},{pole['lon_deg']:+7.1f}"
 
 
-# Overlap fractions below this are still real (the KDTree tolerance in main._plate_overlaps
+# Overlap fractions below this are still real (the KDTree tolerance in plate_overlaps
 # already excludes ordinary shared boundaries), but a fringe of a few contested nodes along
 # a long boundary buries the handful of entries that matter in the text dump. The full,
 # unfiltered list is always in `--json`.

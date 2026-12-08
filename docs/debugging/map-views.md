@@ -305,7 +305,7 @@ Per plate, alongside the geometry: `speed_cm_per_yr` + `at_max_rate` (railed at
 `median_elevation_m` + `submerged_fraction` (red when a continental plate is >50% under
 water), `overlaps` (which other plates this one's territory sits on top of, by what fraction
 of its own nodes, and `since_years` -- the earliest `elapsed_years` any still-overlapping node
-first went over another plate; `main._plate_overlaps` / the `overlap_onset_years` field,
+first went over another plate; `app.plate_summary.plate_overlaps` / the `overlap_onset_years` field,
 see the `overlapAge` view above), and `collisions` (`world.collision_progress` timers
 involving the plate). Full field reference: [api-reference.md](../api-reference.md)
 (`GET /worlds/{world_id}/plates`).

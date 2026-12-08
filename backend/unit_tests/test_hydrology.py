@@ -1120,9 +1120,9 @@ def test_compute_hydrology_spilling_lake_also_erodes_its_own_rim_when_that_is_th
     assert lake.is_spilling
     assert fields.flow_target[lake.sink_node_idx] == lake.outlet_target_idx
     assert fields.discharge_m3_s[lake.outlet_target_idx] > 0.0
-    from app import main
+    from app.hydro_inspector import lake_basin_summary
 
-    inspector = main._lake_basin_summary(fields, lake, 0, [], {}, is_lake=True)
+    inspector = lake_basin_summary(fields, lake, 0, [], {}, is_lake=True)
     assert inspector["is_spilling"]
 
 
