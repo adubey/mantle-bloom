@@ -1,0 +1,15 @@
+## Preregistered fixed evaporation experiment
+
+The owner requested the first diagnostic experiment on the Earth ETOPO2022 save. This is an exploratory attribution run for #1107.
+
+**Input and controls.** Use `earth-etopo2022.bloom`, SHA-256 `a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7`, seed 1, age 0, climate density 4, at model commit `504fac86fa4eca146dc4ecfdb4fbe990ac595bd1`. Capture each solstice's realized evaporation, native beta, transport coefficients, ocean masks and baseline solve. The saved case starts with zero vegetation recycling. Use these identical seasonal evaporation maps as prescribed sources in all arms. Keep diffusion, convergence-dependent beta, SST, terrain, land reactions and all grid transfers fixed.
+
+**Four arms.** (A) fixed-source baseline, (B) double marine beta, (C) double advective transport rates everywhere, (D) combine B and C. Larger beta favors cloud-to-vapor return and lengthens local rainout. B approximately doubles marine retention; its isolated-cell vapor/rain timescale is tau_c + beta*tau_f. C doubles both onshore and offshore advection along existing directions, with baseline diffusion and convergence forcing. It tests transport speed independently of evaporation or pattern changes.
+
+**Predictions and decision rules.** Predict that B and C each increase the fraction of ocean-source evaporation raining on land by order 1–5 percentage points, and that D gives the largest increase. An increase of at least 1 percentage point supports a material contribution of that mechanism to the ocean/land partition. Predict that C increases rain beyond 1500 km inland by at least 20 mm/yr; this threshold supports a material improvement in inland reach. Evaluate B against the same interior threshold and report all interactions and null results. These are exploratory screening thresholds. Global precipitation should stay constant at the captured evaporation input, approximately 2270 mm/yr. Deterministic numerical differences should be below 0.01 mm/yr in baseline reproduction.
+
+**Measurements.** Native and interface land shares, land/ocean/global means, coast-distance rainfall bins, ocean-source rainfall reaching land and deep interiors, atmospheric stock and turnover time, signed net cross-coast water transport and gross directional cross-coast transfer. Tag ocean and land sources separately, checking their sum reproduces the total solution. Retain precipitation maps with common plotting scales.
+
+**Validity.** Require nonnegative finite columns, atmosphere closure below 1e-10 (1e-8 for S3), parent/interface transfer residuals below 1e-12, baseline reproduction within 0.01 mm/yr, source superposition within 1e-8 relative and cross-coast net transport equal to native land effective rain minus local evaporation within 1e-8 of total input. Run arms and tagged solves serially under the shared compute budget. Report every arm, its diagnostics and any failed validity checks.
+
+Published before the run in [the issue preregistration](https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7506733163).
