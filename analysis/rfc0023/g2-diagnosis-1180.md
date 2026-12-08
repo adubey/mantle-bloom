@@ -75,9 +75,43 @@ leaves 870996356 ~unchanged (0.856 -> 0.832). World-to-world divergence
 dominates the knob, consistent with merge lineage transfer (not silence)
 being the main loss path. Hm cross-check passes in all three runs.
 
-**Gate iteration 2 verdict: G2 still fails** (`initial_slabs_persist_100`,
-plus S2/S1 criteria from iteration 1). Next triage candidates in RFC
-range order: `f_seed` (0.10-0.30), warm-up `tau_warm`/`k_warm`/`f_warm`,
+`f_seed`=0.30 (same 3 seeds, `--f-seed 0.30`) is worse on all three
+(0.022 / 0.187 / 0.330 vs default 0.080 / 0.476 / 0.856): seeding more
+trench length dilutes the seeded set with marginal fronts. Hm
+cross-check passes in all runs (<=6.8e-15). `f_seed`=0.10 is also worse
+on all three (0.000 / 0.093 / 0.239), so the default `f_seed`=0.20 sits
+between two worse settings and seeding fraction is not the lever.
+Warm-up strength triage (`warmup_k`=2, `warmup_tau_years`=100 Myr,
+`--world-knobs`) is also worse on all three (0.000 / 0.073 / 0.331):
+stronger exogenous flow disrupts the seeded trenches it was meant to
+sustain. `L_sink`=400 km (`slab_l_sink_m`) is also worse on all three
+(0.050 / 0.108 / 0.245).
+
+**Sweep summary** (share at 100 Myr; 3 screening seeds, not a gate run):
+
+| Setting | 106533960 | 604997962 | 870996356 |
+|---|---|---|---|
+| Default (`T_dead` 10, `f_seed` 0.20, warm-up k1/τ50, `L_sink` 250 km) | 0.080 | 0.476 | 0.856 |
+| `T_dead` 20 Myr | 0.283 | 0.233 | 0.832 |
+| `f_seed` 0.30 | 0.022 | 0.187 | 0.330 |
+| `f_seed` 0.10 | 0.000 | 0.093 | 0.239 |
+| Warm-up k2 / τ100 Myr | 0.000 | 0.073 | 0.331 |
+| `L_sink` 400 km | 0.050 | 0.108 | 0.245 |
+
+The default setting is best or near-best on every seed; no swept knob
+reaches 0.50 on the two weak seeds. This is the RFC's *Initial slabs
+don't survive* falsification pattern at screening scale. What killed
+them (fate probe, seed 106533960): merge lineage transfer and `T_dead`
+death dominate; `jam_clock_years` was 0.0 in every sampled disappearance,
+so jams are not the observed killer; a dedicated flow-divergence census
+was not run. Gate iteration 3 (last in budget) should either test the
+Phase 1 fallback ladder (rung 2 initiation resistance; rung 2 for
+initial slabs = seed every down-going candidate mature) on the 10-seed
+ladder, or go to the owner with this report, per the RFC outcome rules.
+
+**Gate iteration 2 verdict so far: G2 still fails**
+(`initial_slabs_persist_100`, plus S2/S1 criteria from iteration 1).
+Remaining triage: `f_seed`=0.10, warm-up `tau_warm`/`k_warm`/`f_warm`,
 then the Phase 1 fallback ladder in the RFC. The 20-seed A4 vs A0 run
 and the `SLAB_MEMORY_FOR_NEW_WORLDS` flip wait for a setting that passes
 persistence + S2 on the 10-seed ladder.
