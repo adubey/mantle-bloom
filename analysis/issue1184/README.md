@@ -294,3 +294,27 @@ The full suite took 13 min 48 s at `-n 2`. 3,332 tests passed. The other, in `te
   `python -m unit_tests.test_globe_mesh` reproduces the committed bytes.
 - **Helper files:** `globe_fixtures.py` and `render_fixtures.py` are not `test_*.py` files.
   An edit to either one selects the full suite through the selector's fallback.
+
+### Rust changes
+
+The selector used to count any change under `backend/rust/` as a change to
+`_glacier_rust.py`. That reached most Rust callers only while they sat in the large group, so
+moving modules out of it (steps 1 and 3) dropped their tests from Rust edits.
+`rust_dependents` in `bin/list_affected_tests.py` now follows the edited source file, the Rust
+files that use it, the exports `lib.rs` registers from those, and the app modules and tests
+that name them. `lib.rs`, Cargo files and a source nothing in Python names count as every
+Rust caller.
+
+| Edit under `backend/rust/` | Test files |
+|---|---:|
+| `src/healpix_wind_probe.rs` | 1 |
+| `src/range.rs` | 10 |
+| `src/flow_arrows.rs` | 18 |
+| each other source file | 100 to 107 |
+| `src/lib.rs`, `Cargo.toml` | 115 |
+
+Most stay broad because their Python callers are in the large group. The change is mainly one
+of coverage: for example, a `render` edit now selects `test_biomes_rust.py`, and an
+`lfpm.rs` edit selects `test_lfpm.py`. `test_every_native_export_is_traceable` fails if
+`lib.rs` gains a registration the selector can't parse, or a module whose exports no Python
+file names.
