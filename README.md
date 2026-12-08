@@ -39,6 +39,8 @@ Support the project: [Buy Me a Coffee](https://buymeacoffee.com/mantlebloom).
   projections, climate, hydrology and glaciation, and why each
   simplification was an acceptable line to draw. Topic pages live under
   `docs/simulation-model/`.
+- **[docs/related-work.md](docs/related-work.md)** — how Mantle-Bloom compares
+  with CESM, GPlates and ASPECT, their licences, and the Earth data it uses.
 - **[docs/design-principles.md](docs/design-principles.md)** — the principles
   a model change is judged against.
 - **[docs/api-reference.md](docs/api-reference.md)** — the full HTTP surface:
