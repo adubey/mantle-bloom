@@ -972,3 +972,6 @@ The [compact results](two-layer-results.json) record save and wind input hashes,
 per-arm diagnostics, and scoring method. Use
 `bin/debug/issue1107_prepare_layer_winds.py`, `bin/debug/issue1107_two_layer.py`,
 and `bin/debug/issue1107_koppen_score.py --arms` to reproduce the comparison.
+
+A subsequent [exchange audit](two-layer-exchange-audit.md) compares the rule with
+PlaSim and other models and checks the diagnosed air flux against ERA5.
