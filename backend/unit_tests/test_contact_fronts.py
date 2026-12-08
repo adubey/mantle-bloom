@@ -439,3 +439,80 @@ def test_g2_underthrust_then_released_and_capped_retreat():
     in0 = torque.gather_boundary_force_inputs(pa, [pb], spacing, reach)
     assert np.any(torque.subducting_boundary_mask(pa, in0, reach, world=world))
 
+
+def test_a1m_records_consumption_and_expiry_per_side_independently():
+    from app import mantle, torque
+
+    world = _fake_world()
+    world.slab_memory = True
+    world.slab_arm = "A1m"
+    world.elapsed_years = 50_000_000.0
+    world.age_force_column = False
+    world.rift_line_params = {}
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+    pa = _fake_plate(0, _band_points(np.zeros(8), lons))
+    pb = _fake_plate(1, _band_points(np.full(8, 0.5), lons))
+    # Younger side pa (10 Myr) consumes MORE (3 cells) than older side pb (50 Myr, 1 cell).
+    pa._created = np.full(8, 40_000_000.0)
+    pb._created = np.full(8, 0.0)
+    fast = mantle.cm_per_yr_to_rad_per_yr(3.0)
+    pa.set_omega(np.array([0.0, -fast, 0.0]))
+    pb.set_omega(np.array([0.0, fast, 0.0]))
+    world.plates = [pa, pb]
+    areas = np.full(8, lithosphere.node_area_m2(spacing))
+
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    mask_a = np.zeros(8, dtype=bool)
+    mask_a[:3] = True
+    mask_b = np.zeros(8, dtype=bool)
+    mask_b[:1] = True
+    contact_fronts.record_subduction(world, pa, mask_a, pa._points, pa._codes, areas)
+    contact_fronts.record_subduction(world, pb, mask_b, pb._points, pb._codes, areas)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+
+    f = world.contact_fronts[0]
+    assert f.attached_side == -1
+    assert f.c_a_m > f.c_b_m > 0.0
+    assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+
+    # Under A1m, only older floor (pb) pulls; younger floor (pa) does not pull despite larger consumption.
+    for p, nbr in ((pa, pb), (pb, pa)):
+        p.node_count = lambda p=p: len(p._points)
+        p.accounting_areas_m2 = lambda _s, p=p: np.full(len(p._points), lithosphere.node_area_m2(spacing))
+        p.get_node_kdtree = lambda p=p: __import__("scipy.spatial").spatial.cKDTree(p._points)
+        p.get_neighbours = lambda _others, threshold_rad=0.0, nbr=nbr: [nbr]
+    in0 = torque.gather_boundary_force_inputs(pa, [pb], spacing, reach)
+    in1 = torque.gather_boundary_force_inputs(pb, [pa], spacing, reach)
+    world.ridge_push_form = "water_load"
+    world.slab_drag_form = "isotropic"
+    world.subduction_test = "gate"
+    world.slab_pull_fraction = 1.0
+    world.subduction_gate_cm_per_yr = 1.0
+    forms = torque.force_forms(world)
+    torque.apply_force_forms(world, pa, [pb], in0, forms)
+    torque.apply_force_forms(world, pb, [pa], in1, forms)
+    torque.apply_slab_memory(world, pa, in0, reach)
+    torque.apply_slab_memory(world, pb, in1, reach)
+    assert not np.any(torque.subducting_boundary_mask(pa, in0, reach, world=world))
+    assert np.any(torque.subducting_boundary_mask(pb, in1, reach, world=world))
+
+    # Younger side silent past T_dead expires independently while older side stays active.
+    world.elapsed_years = 61_000_000.0
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    contact_fronts.record_subduction(world, pb, mask_b, pb._points, pb._codes, areas)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+    assert f.c_a_m == 0.0 and f.c_b_m > 0.0
+    assert slabs.ribbon_volume(world.slab_ribbons) > 0.0
+    assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+
+    # Once older side also expires past T_dead, ribbons detach and ledger closes.
+    world.elapsed_years = 72_000_000.0
+    contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+    assert f.c_a_m == 0.0 and f.c_b_m == 0.0
+    assert slabs.ribbon_volume(world.slab_ribbons) == 0.0
+    assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+
+

@@ -275,3 +275,63 @@ def test_b4b_older_ocean_floor_goes_down_and_undated_counts_as_older():
     finally:
         torque.solve_plates_quasistatic = orig_solve
     assert w2.contact_fronts[0].attached_side == 0
+
+
+def test_generation_world_knobs_reach_seeding_and_keep_a0_parity():
+    w_a0 = generate_world(seed=101, node_density=0.5, slab_memory=False)
+    w_a1p = generate_world(seed=101, node_density=0.5, slab_memory=True, slab_arm="A1p", age_force_column=True)
+    w_a4_default = generate_world(seed=101, node_density=0.5, slab_memory=True, slab_arm="A4")
+    knobs = {
+        "age_force_column": True,
+        "ridge_push_form": "potential_energy",
+        "slab_drag_form": "trench_normal",
+        "contact_drag_multiplier": 0.5,
+        "mantle_flow_multiplier": 4.0,
+        "slab_l_sink_m": 400_000.0,
+        "warmup_k": 2.0,
+        "warmup_falloff_rad": 0.55,
+        "warmup_tau_years": 20_000_000.0,
+    }
+    w_a4_custom = generate_world(seed=101, node_density=0.5, slab_memory=True, slab_arm="A4", world_knobs=knobs)
+
+    for w_other in (w_a1p, w_a4_custom):
+        assert len(w_other.plates) == len(w_a0.plates)
+        assert w_other.initial_rock_ages == w_a0.initial_rock_ages
+        for pa, pb in zip(w_a0.plates, w_other.plates):
+            np.testing.assert_array_equal(pa.cell_keys, pb.cell_keys)
+            np.testing.assert_array_equal(pa.collect("crustal_thickness_m"), pb.collect("crustal_thickness_m"))
+            np.testing.assert_array_equal(
+                pa.collect("mantle_lithosphere_thickness_m"), pb.collect("mantle_lithosphere_thickness_m")
+            )
+            np.testing.assert_array_equal(pa.collect("elevation"), pb.collect("elevation"))
+            np.testing.assert_array_equal(pa.collect("node_created_years"), pb.collect("node_created_years"))
+
+    seeded = [f for f in w_a4_custom.contact_fronts if f.attached_side >= 0]
+    assert seeded
+    assert all(math.isclose(f.side_c(f.attached_side), 400_000.0) for f in seeded)
+    assert w_a4_custom.warmup_centres
+    assert all(math.isclose(c.falloff, 0.55) for c in w_a4_custom.warmup_centres)
+    total_default = abs(sum(c.strength for c in w_a4_default.warmup_centres))
+    total_custom = abs(sum(c.strength for c in w_a4_custom.warmup_centres))
+    assert total_custom > 1.5 * total_default
+
+
+def test_evaluate_candidate_uses_midpoint_closing_not_tail():
+    # Front along equator (-15 to +15 deg lon): midpoint is at x-axis ([1, 0, 0]).
+    # Rotate plate 1 around z -> v = omega x p moves in +y at midpoint? Set normal = +z:
+    # Choose omega_0 = 0, omega_1 = [w, 0, 0]: v_1(p) = [0, -w*z, w*y].
+    # At midpoint [1, 0, 0]: v_1 . normal(+z) = 0; at +lon tail (y > 0): v_1 . +z = w*y -> strong divergence if w < 0.
+    lons = np.linspace(-15.0, 15.0, 24)
+    p0 = _fake_plate(0, _band_points(np.zeros(24), lons), crust_type="oceanic", created_yr=-80e6)
+    p1 = _fake_plate(1, _band_points(np.full(24, 0.5), lons), crust_type="continental", created_yr=-500e6)
+    world = _fake_world([p0, p1])
+    w_spin = -mantle.cm_per_yr_to_rad_per_yr(10.0) / math.sin(math.radians(15.0))
+    orig_solve = torque.solve_plates_quasistatic
+    torque.solve_plates_quasistatic = lambda _w: {0: np.zeros(3), 1: np.array([w_spin, 0.0, 0.0])}
+    try:
+        slab_seeding.seed_initial_slabs(world, f_seed=1.0)
+    finally:
+        torque.solve_plates_quasistatic = orig_solve
+    assert len(world.contact_fronts) >= 1
+    assert any(f.attached_side == 0 for f in world.contact_fronts)
+

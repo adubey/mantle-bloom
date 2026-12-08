@@ -183,6 +183,12 @@ def _evaluate_candidate(
     node_front_id: dict[int, np.ndarray],
     omegas: dict[int, np.ndarray],
 ) -> _Candidate | None:
+    """Evaluate one `ContactFront` as an initial-slab candidate (`None` if purely continental or diverging).
+
+    Approximations vs RFC 0023 prose: (1) non-diverging is tested from the closing rate at `front_world_midpoint`
+    rather than averaged over every boundary node along the chunk; (2) the equal-age down-going tie-break uses
+    `oceanic_area_m2` in place of oceanic along-front length (near-proportional for ~1,250 km chunks).
+    """
     a, b = front.plate_ids
     plate_a, plate_b = plates_by_id[a], plates_by_id[b]
     midpoint = contact_fronts.front_world_midpoint(front, plate_a, plate_b)
@@ -203,6 +209,7 @@ def _evaluate_candidate(
     elif not math.isclose(stats_a.b4b_age_yr, stats_b.b4b_age_yr, rel_tol=1e-9, abs_tol=1.0):
         pick_a = stats_a.b4b_age_yr > stats_b.b4b_age_yr
     else:
+        # Equal-age tie-break uses oceanic_area_m2 as a smooth proxy for oceanic along-front length.
         pick_a = stats_a.oceanic_area_m2 >= stats_b.oceanic_area_m2
 
     if pick_a:
@@ -311,6 +318,8 @@ def _select_systems(
             key=lambda s: (-max(key_of[c.front.front_id] for c in s), s[0].system_id),
         )
     else:
+        # Rank whole trench systems by their best member front's age * length score (then closing rate)
+        # rather than ordering individual candidates independently.
         ranked_systems = sorted(
             systems,
             key=lambda s: (

@@ -1430,3 +1430,48 @@ def test_phase1b_attribution_arms_and_rift_damage_l_bar():
     # Exactly one side pulls on equal-age contact (lower plate id wins)
     assert np.any(m0) and not np.any(m1)
 
+
+def test_phase1b_mixed_band_25pct_jam_stops_extrapolation_and_b4_ramp_bypassed():
+    # Unjammed ocean band extrapolates C + r * t -> l_bar_solve_a_m = 125_000.0.
+    w_free, p0_f, p1_f, spacing, reach = _make_front_world(attached_side=0, c_a_m=100_000.0, rate_a=0.05)
+    p0_f.set_omega(np.zeros(3))
+    p1_f.set_omega(np.zeros(3))
+    in_free = torque.gather_boundary_force_inputs(p0_f, [p1_f], spacing, reach)
+    torque.apply_slab_memory(w_free, p0_f, in_free, reach, dt_years=1_000_000.0)
+    assert w_free.contact_fronts[0].l_bar_solve_a_m == 125_000.0
+
+    # Mixed band (~25% continental jammed nodes, <50%): stops extrapolation so l_bar_solve_a_m == 100_000.0.
+    w_mix, p0, p1, spacing, reach = _make_front_world(attached_side=0, c_a_m=100_000.0, rate_a=0.05)
+    p0.set_omega(np.zeros(3))
+    p1.set_omega(np.zeros(3))
+    in_pre = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    band_idx = np.flatnonzero((in_pre.dist_to_neighbor <= reach) & (in_pre.neighbor_plate_id == p1.plate_id))
+    assert len(band_idx) >= 4
+    n_jam = max(1, len(band_idx) // 4)
+    codes = p0.collect("crust_type_code").copy()
+    hc = p0.collect("crustal_thickness_m").copy()
+    codes[band_idx[:n_jam]] = CRUST_TYPE_CONTINENTAL
+    hc[band_idx[:n_jam]] = 35_000.0
+    p0.set_fields_on_plate(crust_type_code=codes, crustal_thickness_m=hc)
+    in_mix = torque.gather_boundary_force_inputs(p0, [p1], spacing, reach)
+    torque.apply_slab_memory(w_mix, p0, in_mix, reach, dt_years=1_000_000.0)
+    assert w_mix.contact_fronts[0].l_bar_solve_a_m == 100_000.0
+
+    # Under A4, B.4 ramp (`subduction_test="ramp"`) is bypassed so stationary seeded slabs pull at full strength.
+    w4, p0_4, p1_4, spacing4, reach4 = _make_front_world(attached_side=0, c_a_m=250_000.0, arm="A4")
+    p0_4.set_omega(np.zeros(3))
+    p1_4.set_omega(np.zeros(3))
+    in_gate = torque.gather_boundary_force_inputs(p0_4, [p1_4], spacing4, reach4)
+    torque.apply_slab_memory(w4, p0_4, in_gate, reach4, dt_years=1_000_000.0)
+    mask4 = torque.subducting_boundary_mask(p0_4, in_gate, reach4, world=w4)
+    pull_gate = torque.slab_pull_force_n(p0_4, in_gate, mask4, spacing4)
+
+    w4.subduction_test = "ramp"
+    in_ramp = torque.gather_boundary_force_inputs(p0_4, [p1_4], spacing4, reach4)
+    torque.apply_force_forms(w4, p0_4, [p1_4], in_ramp, torque.force_forms(w4))
+    torque.apply_slab_memory(w4, p0_4, in_ramp, reach4, dt_years=1_000_000.0)
+    assert torque.subduction_pull_weight(p0_4, in_ramp, mask4) is None
+    pull_ramp = torque.slab_pull_force_n(p0_4, in_ramp, mask4, spacing4)
+    np.testing.assert_allclose(pull_ramp, pull_gate)
+
+

@@ -543,7 +543,9 @@ def apply_slab_memory(
                 lb = saved if saved > 0.0 else min(c_x, l_sink)
             else:
                 band_sel = sel & in_band
-                jammed = bool(np.any(band_sel) and np.mean(own_cont[band_sel] & (own_jam_fac[band_sel] > 0.0) & non_div[band_sel]) > 0.5)
+                # Any jammed continental node in the attached band signals trench jamming and stops C + r*t
+                # extrapolation, even in mixed ocean/continent bands where <50% of band nodes are continental.
+                jammed = bool(np.any(band_sel) and np.any(own_cont[band_sel] & (own_jam_fac[band_sel] > 0.0) & non_div[band_sel]))
                 diverging = (f.boundary_class == "divergent") or (np.any(band_sel) and not np.any(non_div[band_sel]))
                 rate = f.consumption_rate_a_m_per_yr if f.plate_ids[0] == pid else f.consumption_rate_b_m_per_yr
                 lb = contact_fronts.step_mean_l_bar(c_x, rate, dt_years, l_sink, extrapolate=(not jammed and not diverging))
@@ -632,9 +634,9 @@ def subducting_boundary_mask(plate, inputs: BoundaryForceInputs, reach_rad: floa
 
 
 def subduction_pull_weight(plate, inputs: BoundaryForceInputs, subducting_mask: np.ndarray) -> np.ndarray | None:
-    """B.4a's ramp (RFC 0021): per subducting node, `clip(closing / v_gate, 0, 1)`; None under the other tests,
-    which pull at full strength. The drag on the same nodes is not scaled: it already vanishes with the motion."""
-    if inputs.forms.subduction_test != "ramp":
+    """B.4a's ramp (RFC 0021): per subducting node, `clip(closing / v_gate, 0, 1)`; None under the other tests
+    and under RFC 0023 front-memory arms (`A1`–`A4`), which replace B.4 with `L_bar / L_sink`."""
+    if inputs.slab_attached_own is not None or inputs.forms.subduction_test != "ramp":
         return None
     gate_rad_per_yr = inputs.forms.gate_cm_per_yr / 100.0 / lithosphere.PLANET_RADIUS_M
     return np.clip(closing_rad_per_yr(plate, inputs)[subducting_mask] / gate_rad_per_yr, 0.0, 1.0)
