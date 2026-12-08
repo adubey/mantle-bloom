@@ -401,3 +401,75 @@ isolated netCDF4 environment, then running `issue1107_observed_sst.py <save>
 The next discriminating experiment is marine retention with interactive evaporation:
 it tests whether rapid rainout maintains the humidity deficit that draws too much
 water from the ocean. Energy closure remains an independent structural concern.
+
+## Marine retention with interactive evaporation
+
+The [preregistered follow-up](https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7508163256)
+doubled final marine beta exactly as in the fixed-source experiment, with
+interactive evaporation and original model SST. Land beta, saturation fields,
+evaporation coefficients, transport, timescales, masks and remapping were fixed.
+
+| Rain, mm/year | Baseline | Doubled marine retention | Change | Earth reference |
+|---|---:|---:|---:|---:|
+| Global | 2270.33 | 1985.42 | −12.55% | 953 |
+| Ocean | 2889.17 | 2432.72 | −15.80% | 1037 |
+| Land | 693.16 | 845.46 | +21.97% | 763 |
+| Coast <500 km | 1184.81 | 1453.32 | +22.66% | not measured |
+| Interior >1500 km | 42.04 | 43.04 | +2.37% | not measured |
+
+The predicted feedback occurred. Ocean vapor increases from 9.112 to 13.950
+kg/m² (+53.1%), its saturation deficit falls from 30.118 to 25.558 kg/m²
+(−15.1%), and ocean evaporation falls from 3069.86 to 2682.28 mm/year (−12.6%).
+The mean native ocean vapor/saturation fraction increases from 0.232 to 0.356.
+Global vapor plus cloud stock rises from 7.122 to 10.716 kg/m², with turnover
+increasing from 1.146 to 1.971 days. These are effective-layer diagnostics, not
+surface relative humidity measurements.
+
+This passes the preregistered >=10% global reduction threshold and the expected
+vapor/deficit directions. It explains 21.63% of the global excess above 953 mm/year,
+failing the >=50% dominance threshold. Ocean rain remains 2.346 times the Earth
+reference. The experiment supports rapid rainout maintaining excessive uptake as
+one material contributor. It does not identify a physically correct value of beta.
+Latent heat demand remains about 154.1 W/m² globally, leaving the energy concern.
+
+With prescribed evaporation, the same marine beta change produced 928.91 mm/year
+on land and 1602.55 near coasts. Interactive evaporation yields 845.46 and 1453.32,
+respectively, as predicted when source strength is allowed to weaken. Deep inland
+rain remains effectively unchanged (+1.00 mm/year). The improved land average
+therefore does not resolve weak interior delivery. Common-scale maps show some
+narrow equatorial rain bands intensifying despite reduced tropical-band mean rain;
+this redistribution warrants scrutiny before treating the perturbation as an
+improvement in spatial realism.
+
+| Absolute latitude | Baseline ocean E, mm/year | Doubled retention ocean E |
+|---|---:|---:|
+| 0–15° | 4117.02 | 3460.93 |
+| 15–30° | 4180.32 | 3955.26 |
+| 30–45° | 2360.93 | 2067.48 |
+| 45–60° | 1869.84 | 1404.02 |
+| 60–75° | 1242.62 | 1045.87 |
+| 75–90° | 998.74 | 875.18 |
+
+All validity checks passed: baseline reproduction error zero, finite nonnegative
+columns, maximum atmospheric residual 2.6083e-12 (the treatment used one S3 and
+one S1 solve), parent/interface residuals <=2.155e-16, global E/P discrepancy
+<=1.323e-12. Post-run array checks confirmed beta exactly doubled only over ocean,
+identical saturation fields between arms, and evaporation reconstructed exactly
+from the preserved coefficients, saturation and solved vapor.
+
+The diagnostic ran at preregistration commit 0121a98a, unchanged production model
+504fac86, Earth seed 1, age 0, density 4. Runtime 5.19 seconds, peak RSS 0.827 GB,
+with two RFC0023 simulations present and an owner-approved compute override;
+runtime is not comparable. Compact seasonal results, input/source checksums and
+post-run checks are in `interactive-retention-results.json`. Native forcing,
+per-arm maps, inspected plot, exact run sources and SHA256SUMS are private captures.
+The snapshot, two-season approximation and effective atmospheric layer limit
+physical generalization; no production coefficients were changed.
+
+Reproduction: `backend/.venv/bin/python bin/debug/issue1107_interactive_retention.py
+<save> --out <capture>`. The shared diagnostic solver now accepts a marine beta
+multiplier and records ocean vapor/deficit statistics. After this run, duplicate
+output-writing code was factored into a shared helper; its JSON and checksums
+were checked separately, without repeating the physical probe. Exact run sources
+were archived before that refactor. Ruff, dead-code and duplicate-code checks
+passed. No production modules or their unit tests changed.

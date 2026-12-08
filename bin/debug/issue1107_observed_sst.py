@@ -87,7 +87,7 @@ def band_metrics(water, saturation, temp, lat, ocean):
     return rows
 
 
-def solve_arm(name, observed, fields, surface, prepared, forcings, out):
+def solve_arm(name, observed, fields, surface, prepared, forcings, out, *, marine_beta_factor=1.0):
     ocean = surface.coarse_ocean
     solutions, seasons, arrays = [], [], {}
     for k, (season, obs) in enumerate(zip(prepared, observed, strict=True)):
@@ -95,8 +95,9 @@ def solve_arm(name, observed, fields, surface, prepared, forcings, out):
         saturation = forcing['saturation_kg_m2'].copy()
         if name == 'observed_sst':
             saturation[ocean] = lfpm.saturation_column(obs[ocean])
+        beta = season.beta * np.where(ocean, marine_beta_factor, 1.0)
         answer = lfpm.solve_lfpm_rates(
-            len(ocean), season.pairs, season.rates, season.beta, season.tau_c_s, season.tau_f_s,
+            len(ocean), season.pairs, season.rates, beta, season.tau_c_s, season.tau_f_s,
             recycling=forcing['recycling'], evap_rate_s=forcing['evap_rate_s'],
             saturation_kg_m2=saturation, coarse_start=False,
         )
@@ -117,12 +118,16 @@ def solve_arm(name, observed, fields, surface, prepared, forcings, out):
             'evaporation_ocean_mm_yr': float(w.evaporation_kg_m2_s[ocean].mean() * YEAR),
             'evaporation_land_mm_yr': float(w.evaporation_kg_m2_s[~ocean].mean() * YEAR),
             'vapor_kg_m2': float(w.vapor_kg_m2.mean()), 'cloud_kg_m2': float(w.cloud_kg_m2.mean()),
+            'ocean_vapor_kg_m2': float(w.vapor_kg_m2[ocean].mean()),
+            'ocean_saturation_deficit_kg_m2': float(np.maximum(saturation - w.vapor_kg_m2, 0)[ocean].mean()),
+            'ocean_column_saturation_fraction': float((w.vapor_kg_m2[ocean] / saturation[ocean]).mean()),
             'turnover_days': float((w.vapor_kg_m2 + w.cloud_kg_m2).sum() / w.effective_precipitation_kg_m2_s.sum() / 86400),
             'ocean_bands': band_metrics(w, saturation, temp, np.degrees(surface.geometry.coarse.lat_rad), ocean),
         })
         for field in ('vapor_kg_m2', 'cloud_kg_m2', 'evaporation_kg_m2_s', 'effective_precipitation_kg_m2_s'):
             arrays[f'season_{k}_{field}'] = getattr(w, field)
         arrays[f'season_{k}_saturation'] = saturation
+        arrays[f'season_{k}_beta'] = beta
         solutions.append(w)
     child_beta = climate_moisture._terrain_beta(surface.terrain, climate_moisture.DEFAULT_MOISTURE_PARAMS)
     rain, transfer = annual_interface(solutions, surface.geometry, child_beta)
@@ -138,6 +143,16 @@ def solve_arm(name, observed, fields, surface, prepared, forcings, out):
     np.savez_compressed(out / f'{name}.npz', **arrays)
     return {'rain_mm_yr': metrics, 'seasons': seasons, 'transfers': transfer,
             'global_input_relative_error': float(error), 'baseline_max_error_mm_yr': reproduction}
+
+
+def finish_capture(summary, out, started):
+    """Write shared provenance and checksums after a serial climate probe."""
+    summary['wall_seconds'] = time.perf_counter() - started
+    summary['peak_rss_gb'] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e9
+    (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+    (out / 'SHA256SUMS').write_text(''.join(
+        f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n'
+        for p in sorted(out.iterdir()) if p.is_file() and p.name != 'SHA256SUMS'))
 
 
 def main():
@@ -172,12 +187,7 @@ def main():
     for name in ('baseline', 'observed_sst'):
         summary['arms'][name] = solve_arm(name, observed, fields, surface, prepared, forcing, args.out)
         print(name, summary['arms'][name]['rain_mm_yr'], flush=True)
-    summary['wall_seconds'] = time.perf_counter() - started
-    summary['peak_rss_gb'] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e9
-    (args.out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
-    (args.out / 'SHA256SUMS').write_text(''.join(
-        f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n'
-        for p in sorted(args.out.iterdir()) if p.is_file() and p.name != 'SHA256SUMS'))
+    finish_capture(summary, args.out, started)
 
 
 if __name__ == '__main__':
