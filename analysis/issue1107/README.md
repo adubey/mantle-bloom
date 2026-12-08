@@ -473,3 +473,89 @@ output-writing code was factored into a shared helper; its JSON and checksums
 were checked separately, without repeating the physical probe. Exact run sources
 were archived before that refactor. Ruff, dead-code and duplicate-code checks
 passed. No production modules or their unit tests changed.
+
+## Stronger retention response and saturation excursions
+
+The owner requested larger marine retention. The
+[preregistered 4×/8× experiment](https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7508412284)
+used the same initial Earth snapshot, original SST and interactive evaporation,
+with all other forcing fixed. Factors are relative to production, not to the
+prior 2× setting. The prior 2× result is reused below.
+
+| Rain, mm/year | Baseline | 2× | 4× | 8× | Earth reference |
+|---|---:|---:|---:|---:|---:|
+| Global | 2270.33 | 1985.42 | 1737.68 | 1559.05 | 953 |
+| Ocean | 2889.17 | 2432.72 | 2030.07 | 1730.65 | 1037 |
+| Land | 693.16 | 845.46 | 992.52 | 1121.70 | 763 |
+| Coast <500 km | 1184.81 | 1453.32 | 1715.37 | 1948.19 | not measured |
+| Interior >1500 km | 42.04 | 43.04 | 43.78 | 44.27 | not measured |
+
+Global rain drops 23.46% at 4× and 31.33% at 8×. The 4× prediction of 20–35%
+was met; the 8× prediction of 35–50% was missed, although the primary >=30%
+response threshold passed. Response diminishes with each doubling. At 8×,
+53.99% of the global excess above 953 mm/year is removed, but ocean rainfall is
+still 1.669 times the Earth reference, land is wetter on average and the interior
+remains very dry. Both treatments satisfy the predicted interior <60 mm/year.
+This supports the mechanism's large response range but does not select a
+physically valid production coefficient.
+
+| Atmospheric diagnostic | Baseline | 2× | 4× | 8× |
+|---|---:|---:|---:|---:|
+| Ocean vapor, kg/m² | 9.11 | 13.95 | 20.79 | 31.42 |
+| Ocean saturation deficit, kg/m² | 30.12 | 25.56 | 21.94 | 19.41 |
+| Ocean mean vapor/saturation ratio | 0.232 | 0.356 | 0.521 | 0.758 |
+| Global vapor + cloud stock, kg/m² | 7.12 | 10.72 | 15.76 | 23.57 |
+| Global stock/rain turnover, days | 1.146 | 1.971 | 3.313 | 5.521 |
+| Ocean evaporation, mm/year | 3069.86 | 2682.28 | 2345.08 | 2101.70 |
+
+The preregistered inspection of saturation excursions found a physical concern
+hidden by means. Baseline ocean cells never exceed the saturation column used in
+their evaporation forcing. At 4×, 4.31–4.52% do, with maximum vapor/saturation
+6.89–8.03; at 8×, 10.98–12.08% do, with maximum 20.31–25.00. A post-hoc check of
+the archived 2× run finds 1.72–1.75%, maximum 2.30–2.39. These ratios compare the
+effective slab vapor with its evaporation saturation column, not a measured
+near-surface relative humidity. Nevertheless, the rapidly growing inconsistency
+prevents treating the lower mean rain as sufficient physical validation.
+
+Code inspection of `lfpm_reference.solve_lfpm_matrix` shows vapor-to-cloud and
+cloud-to-vapor conversion terms controlled by timescales and beta. Saturation
+enters the evaporation active set, not an explicit condensation-to-saturation
+adjustment. Transport can accumulate vapor above that threshold while local
+bulk evaporation switches off. This is a mechanistic explanation for the observed
+excursions. A humidity-dependent condensation closure is a narrower hypothesis
+to investigate before committing to additional vertical layers.
+
+The broader terms in the discussion mean the following. **Energy treatment:**
+the model's bulk evaporation responds to wind and humidity deficit, while its SST
+is prescribed without an evaporative cooling feedback or a solved surface heat
+budget. Evaporation transfers latent heat; surface energy availability constrains
+Earth's water cycle ([NASA/CERES](https://ceres.larc.nasa.gov/science/)). At 8×,
+latent heat demand is still about 121 W/m² globally. **Atmospheric structure:**
+the effective layer has vapor/cloud species but no separately resolved surface
+boundary layer and cloud-forming altitude, vertical heat/moisture exchange, or
+winds at multiple heights. Real ascent expands and cools air toward condensation
+([NWS cloud development](https://www.weather.gov/source/zhu/ZHU_Training_Page/clouds/cloud_development/clouds.htm)).
+The experiments establish neither the required number of layers nor a particular
+energy implementation. They motivate testing thermodynamic reaction behavior
+and energy consistency as distinct hypotheses.
+
+All numerical validity checks passed: baseline interface reproduction error zero,
+finite nonnegative columns, treatment S3 residuals <=1.481e-11, parent/interface
+residuals <=1.85e-16, global E/P discrepancy <=1.436e-11. Saved arrays confirm
+exact beta multipliers only on ocean cells, unchanged saturation fields, and
+exact evaporation reconstruction from coefficient times positive saturation
+deficit. Saturation excursions are model-validation failures under a uniform
+slab interpretation, not failures of the solver's water-accounting invariant.
+
+Run HEAD 8b80153d, production model 504fac86, seed 1, age 0, density 4, same
+save SHA as the plan. Runtime 7.22 seconds, peak RSS 0.750 GB, with two RFC0023
+simulations and owner-approved serial-batch override; runtime is not comparable.
+All three arms ran serially in one process. Compact seasonal metrics and post-run
+checks are in `strong-retention-results.json`. Private captures retain native
+forcings, maps, inspected plot and exact sources with SHA256SUMS. Ruff and quality
+checks passed. No production defaults changed.
+
+Reproduce with `issue1107_interactive_retention.py <save> --factors 4 8
+--preregistration-url <plan-comment-url> --out <capture>`. The driver now accepts
+explicit factor lists and records invalid arms separately. The completed run
+exercised the new factor-list path; no additional simulation was needed for checks.
