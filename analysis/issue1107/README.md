@@ -328,3 +328,76 @@ are in the private capture directory. A fresh snapshot was initially queued
 under compute-budget WAIT, then cancelled because existing captures sufficed.
 This analysis did not launch another heavy simulation.
 
+
+## Observed SST substitution in interactive evaporation
+
+The [preregistered experiment](https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7508008917)
+replaced only ocean evaporation's saturation column with NOAA December/June
+climatology. All wind, transport, reaction coefficients, land forcing, ocean masks,
+and remapping stayed at baseline. No extra model seasonal offset was added to
+observations. Baseline interactive solves were replayed before substitution.
+
+| Rain, mm/year | Baseline | Observed SST | Change | Earth reference |
+|---|---:|---:|---:|---:|
+| Global | 2270.33 | 2101.02 | −7.46% | 953 |
+| Ocean | 2889.17 | 2660.11 | −7.93% | 1037 |
+| Land | 693.16 | 676.12 | −2.46% | 763 |
+| Coast <500 km | 1184.81 | 1149.62 | −2.97% | not measured |
+| Interior >1500 km | 42.04 | 43.11 | +2.55% | not measured |
+| Polar land | 339.09 | 200.79 | −40.78% | not measured |
+
+Earth reference values use the GPCP benchmark cited above. Correcting SST explains
+12.85% of the global excess above 953 mm/year. Ocean rain remains 2.565 times the
+1037 mm/year reference. The primary >=10% global reduction threshold was not met;
+the >=50% excess-explained threshold was not met. SST contributes but is not the
+dominant global explanation under this intervention. This is an attribution of
+SST's evaporation pathway, not of a coupled climate response to changed ocean heat.
+
+| Absolute latitude | Baseline ocean E, mm/year | Observed SST ocean E | Change |
+|---|---:|---:|---:|
+| 0–15° | 4117.02 | 4408.59 | +7.08% |
+| 15–30° | 4180.32 | 4182.96 | +0.06% |
+| 30–45° | 2360.93 | 1801.06 | −23.71% |
+| 45–60° | 1869.84 | 1009.31 | −46.02% |
+| 60–75° | 1242.62 | 632.06 | −49.13% |
+| 75–90° | 998.74 | 637.67 | −36.16% |
+
+The predicted strong high-latitude response occurred. Tropical evaporation rose
+because observed SST is warmer there, and ocean rain at 0–15° increased from
+5712.53 to 6006.22 mm/year on the native grid. This partly offsets extratropical
+reductions. Global mean evaporation drops from 2270.33 to 2101.02 mm/year;
+ocean E from 3069.86 to 2837.79 mm/year. Latent heat demand remains about
+163.11 W/m² globally. Atmospheric stock drops from 7.12 to 6.47 kg/m² and turnover
+from 1.146 to 1.124 days. The ocean slab's mean vapor/saturation ratio by band
+remains approximately 0.17–0.29. This is an effective layer metric, not an observed
+near-surface relative humidity; it nevertheless confirms a large modeled
+saturation deficit after the SST correction.
+
+Baseline reproduction error was zero at interface cells. All four serial replay
+solves were S1; maximum atmospheric residual 1.0341e-14, parent transfer residual
+1.27e-16, interface residual zero, global E/P discrepancy <=6.01e-16. Columns
+were finite and nonnegative. Observation projection needed nearest-valid ocean
+fill for 2.84% of native ocean cells. Mean sampling distance was 16.93 km,
+p99 306.99 km, maximum 1344.01 km. Different coastlines and inland-water masks
+make that long tail a limitation; the experiment does not establish exact regional
+observational agreement. Ice-influenced NOAA SST was retained, with no new sea-ice
+suppression of evaporation. Monthly means approximate solstice states, and two
+solstices still approximate an annual cycle.
+
+Run metadata and full seasonal metrics are in `observed-sst-results.json`; the
+complete controls are in `observed-sst-plan.md`. Run HEAD was 2ea6bbc8, model base
+504fac86, seed 1, age 0, density 4, same Earth save and observation checksums as
+the plan. Runtime 6.17 seconds, peak RSS 0.803 GB, with two RFC0023 simulations
+and a unit-test process present; owner authorized the compute override. Runtime
+is not a comparable performance benchmark. Native inputs, per-arm maps, original
+observation fields, plot source, inspected figure and SHA256SUMS are in the private
+capture directory. Production defaults were not changed. The diagnostic ran
+successfully; full ruff and quality checks passed, with no production module tests
+needed for these diagnostic-only changes.
+
+Reproduce by extracting December/June SST with `issue1107_prepare_sst.py` in an
+isolated netCDF4 environment, then running `issue1107_observed_sst.py <save>
+--observations <seasons.npz> --out <capture>` with the backend environment.
+The next discriminating experiment is marine retention with interactive evaporation:
+it tests whether rapid rainout maintains the humidity deficit that draws too much
+water from the ocean. Energy closure remains an independent structural concern.
