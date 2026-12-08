@@ -48,9 +48,27 @@ def _make_run(seed: int, arm: str, by_myr: dict[str, dict], residual: float = 1e
         "arm": arm,
         "seed": seed,
         "max_slab_ledger_relative_residual": residual,
-        "max_hm_ledger_relative_residual": hm_residual,
+        "max_hm_crosscheck_relative_residual": hm_residual,
         "samples": by_myr,
     }
+
+
+def test_hm_crosscheck_residual_uses_routed_vs_sink():
+    # RFC 0023 cross-check (#1180): routed subduction == hm sink, not inventory closure.
+    class _Ledger:
+        routed_subduction_m3 = 2.0e18
+
+    class _World:
+        slab_ledger = _Ledger()
+        hm_source_sink_ledger = {
+            "oceanic_and_deep_subduction": {"scopes": {"all": {"sink_m3": 2.0e18 * (1.0 - 5e-10)}}}
+        }
+
+    assert g2._hm_crosscheck_residual(_World()) == pytest.approx(5e-10)
+    _World.hm_source_sink_ledger["oceanic_and_deep_subduction"]["scopes"]["all"]["sink_m3"] = 1.0e18
+    assert g2._hm_crosscheck_residual(_World()) == pytest.approx(0.5)
+    _World.slab_ledger = None
+    assert g2._hm_crosscheck_residual(_World()) == 0.0
 
 
 def test_arm_generation_kwargs():

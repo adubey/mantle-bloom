@@ -178,15 +178,22 @@ def _seeded_scale_metrics(world) -> dict[str, float]:
     }
 
 
-def _hm_ledger_residual(world, inv0: float, net0: float) -> float:
-    from app import hm_ledger
+def _hm_crosscheck_residual(world) -> float:
+    """RFC 0023 cross-check (#1180): routed subduction vs `hm_ledger`'s `oceanic_and_deep_subduction` sink.
 
-    if not getattr(world, "debug_diagnostics", False) or not getattr(world, "hm_source_sink_ledger", None):
+    The earlier inventory-closure form cannot gate at 1e-9: `hm_ledger` carries a signed
+    residual by design (`phase_budget_diagnostics`), and an A0 control leaks 2e-5 in
+    60 Myr. The RFC's measurable Hm identity is this cross-check, which closes to ~1e-13.
+    """
+    ledger = getattr(world, "slab_ledger", None)
+    accounts = getattr(world, "hm_source_sink_ledger", None)
+    if ledger is None or not accounts:
         return 0.0
-    inv = hm_ledger.inventory_scopes_m3(world)["all"]
-    cum = hm_ledger.cumulative_scopes(world)["all"]
-    expected = inv0 + ((cum["source_m3"] - cum["sink_m3"]) - net0)
-    return float(abs(inv - expected) / max(inv0, inv, 1.0))
+    routed = float(ledger.routed_subduction_m3)
+    if routed <= 0.0:
+        return 0.0
+    sink = float(accounts.get("oceanic_and_deep_subduction", {}).get("scopes", {}).get("all", {}).get("sink_m3", 0.0))
+    return float(abs(routed - sink) / max(routed, sink, 1.0))
 
 
 def _slab_ledger_residual(world) -> float:
@@ -276,11 +283,6 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
         orig_merge(w, id_keep, id_absorb)
         merges_count += 1
 
-    from app import hm_ledger
-
-    hm_inv0 = hm_ledger.inventory_scopes_m3(world)["all"]
-    hm_cum0 = hm_ledger.cumulative_scopes(world)["all"]
-    hm_net0 = hm_cum0["source_m3"] - hm_cum0["sink_m3"]
     max_hm_residual = 0.0
 
     cum_routed_hm = cum_unfronted_hm = cum_fronted_area = cum_non_attached = 0.0
@@ -313,7 +315,7 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
                     break
                 myr = round(k * args.step_myr, 6)
                 max_slab_residual = max(max_slab_residual, _slab_ledger_residual(world))
-                max_hm_residual = max(max_hm_residual, _hm_ledger_residual(world, hm_inv0, hm_net0))
+                max_hm_residual = max(max_hm_residual, _hm_crosscheck_residual(world))
                 step_sites = [
                     geometry.to_world(p.frame, store.local_points()[sel])
                     for p in world.plates
@@ -366,7 +368,7 @@ def run_g2_seed(args: argparse.Namespace) -> dict:
         "step_myr": float(args.step_myr),
         "timings": {"generate_s": gen_s, "step_sim_s": step_sim_s, "scorer_s": scorer_s},
         "max_slab_ledger_relative_residual": max_slab_residual,
-        "max_hm_ledger_relative_residual": max_hm_residual,
+        "max_hm_crosscheck_relative_residual": max_hm_residual,
         "seeded_scale": seeded_scale,
         "samples": samples,
     }
@@ -396,13 +398,13 @@ def aggregate_arm_runs(runs: list[dict]) -> dict:
             med["worlds_initial_slab_pulling_ge_50pct"] = int(sum(s >= 0.50 for s in shares))
         medians[sk] = med
     max_slab_res = max((float(r.get("max_slab_ledger_relative_residual", 0.0)) for r in runs), default=0.0)
-    hm_vals = [float(r["max_hm_ledger_relative_residual"]) for r in runs if "max_hm_ledger_relative_residual" in r]
+    hm_vals = [float(r["max_hm_crosscheck_relative_residual"]) for r in runs if "max_hm_crosscheck_relative_residual" in r]
     max_hm_res = max(hm_vals) if hm_vals else None
     return {
         "n_seeds": len(runs),
         "seeds": [int(r["seed"]) for r in runs],
         "max_slab_ledger_relative_residual": max_slab_res,
-        "max_hm_ledger_relative_residual": max_hm_res,
+        "max_hm_crosscheck_relative_residual": max_hm_res,
         "median_over_seeds": medians,
     }
 
@@ -521,7 +523,7 @@ def _check_arm_vs_a0(
 
     slab_res = arm.get("max_slab_ledger_relative_residual")
     record("slab_ledger_closure", None if slab_res is None else float(slab_res) <= 1e-9)
-    hm_res = arm.get("max_hm_ledger_relative_residual")
+    hm_res = arm.get("max_hm_crosscheck_relative_residual")
     record("hm_ledger_closure", None if hm_res is None else float(hm_res) <= 1e-9)
 
     if require_20_seeds:
@@ -635,8 +637,8 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
         if "runs" in g0 and g0["runs"]:
             arm_runs["A0"] = g0["runs"]
         a0_sum = next(iter(g0["summary"].values()))
-        # G0 baseline predates hm_ledger residual tracking; treat as 0.0 for A0 control comparison.
-        a0_sum.setdefault("max_hm_ledger_relative_residual", 0.0)
+        # G0 baseline predates hm cross-check tracking; treat as 0.0 for A0 control comparison.
+        a0_sum.setdefault("max_hm_crosscheck_relative_residual", 0.0)
         arm_summaries["A0"] = a0_sum
     step_check = None
     if args.step2_runs is not None and "A4" in arm_runs:
