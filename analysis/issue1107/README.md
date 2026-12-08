@@ -559,3 +559,115 @@ Reproduce with `issue1107_interactive_retention.py <save> --factors 4 8
 --preregistration-url <plan-comment-url> --out <capture>`. The driver now accepts
 explicit factor lists and records invalid arms separately. The completed run
 exercised the new factor-list path; no additional simulation was needed for checks.
+
+## Condensation-rule investigation
+
+This investigation traces the production equations and audits archived baseline,
+2×, 4× and 8× captures. No new climate solve or candidate condensation model was
+run. `issue1107_condensation_audit.py` reconstructs vapor and cloud transport,
+phase exchange and precipitation separately from saved arrays; compact results
+and input checksums are in `condensation-audit.json`.
+
+### The implemented rule and its meaning
+
+Both native Rust `lfpm.rs::Block::new` and Python `lfpm_reference.solve_lfpm_matrix`
+implement net vapor-to-cloud transfer R = (V − beta*C)/tau_c, precipitation
+P = C/tau_f, and bulk evaporation E = k*max(S_surface − V, 0), with tau_c=2200 s
+and tau_f=2500 s. The same R is subtracted from vapor and added to cloud, preserving
+water. The evaporation active set uses saturation; R does not. Temperature and
+convergence affect beta upstream, rather than providing a saturation adjustment.
+
+This agrees with the accepted RFC and the parent
+[LFPM paper's equations 6–11](https://gmd.copernicus.org/articles/15/2063/2022/).
+The paper deliberately uses a linear vapor/cloud equilibrium rather than prescribing
+an equilibrium vapor content, to represent orographic and continental precipitation
+in a simple integrated model. The issue is the physical adequacy of coupling this
+approximation to thermodynamic bulk evaporation and convergent global winds, not an
+identified transcription error. Relevant design principles are 1 (model boundary),
+5 (quantity interpretation) and 9 (verification versus validation).
+
+### Findings from the existing Earth cases
+
+| Rain, mm/year | Baseline | 2× retention | 4× | 8× | Earth reference |
+|---|---:|---:|---:|---:|---:|
+| Global | 2270 | 1985 | 1738 | 1559 | 953 |
+| Ocean | 2889 | 2433 | 2030 | 1731 | 1037 |
+| Land | 693 | 845 | 993 | 1122 | 763 |
+| Coast <500 km | 1185 | 1453 | 1715 | 1948 | not measured |
+| Interior >1500 km | 42 | 43 | 44 | 44 | not measured |
+
+These rainfall values are from the prior runs, not new condensation-rule results.
+Earth uses the GPCP benchmark cited above. The reaction audit adds these facts:
+
+- No baseline ocean cell exceeds its evaporation saturation column. Approximately
+  99.87% of native ocean rain occurs in cells below half that column. A correction
+  acting only above this threshold would initially be inactive throughout the
+  baseline ocean. The small baseline land exceedance (0.10–0.21% of native land)
+  means this does not prove an exactly unchanged whole-globe coupled solution.
+- At 8×, only 10.98–12.08% of native ocean area exceeds the threshold, but those
+  cells supply 64.30–65.81% of ocean rainfall. This is concentrated transport and
+  rain, not just a small stock anomaly. The corresponding fraction of ocean rain
+  is 14.41–14.94% at 2× and 41.34–42.14% at 4×.
+- At the most excessive 8× cells, evaporation is exactly zero. Net horizontal
+  vapor import equals net cloud production to numerical precision. For example,
+  the positive-declination cell at 2.388°N, 56.953°E has vapor 1333.28 kg/m²,
+  surface-saturation column 53.32 kg/m² and import/cloud production 0.00366745
+  kg/m²/s. Thus local evaporation is already shut off; imported vapor sustains
+  the high stock. Raising beta reduces the ability of cloud conversion to remove
+  this accumulated vapor without increasing its stock.
+- The two gross linear conversion terms nearly cancel: the globally integrated
+  forward conversion is about 44 times surface rainfall at baseline and 216 times
+  rainfall at 8×. These are effective-model exchange rates, not observations of
+  physical microphysics. The conservative net is numerically resolved: both
+  component budgets have normalized residual <=2.33e-12 across all cases.
+
+The column/surface-saturation ratio is not literal observed surface RH. A vertically
+integrated column can contain dry near-surface air and saturated clouds aloft, and
+seasonal snapshots omit weather variability. Therefore the below-half association
+alone does not prove Earth cannot rain in those columns. It does demonstrate that
+this reaction law is insensitive to the thermodynamic deficit driving evaporation.
+The extreme 20–25× ratios expose an untenable uniform-temperature slab interpretation.
+
+### Equation-level checks and a misleading shortcut
+
+In an isolated uniform steady ocean box under the existing rule, E=P and
+V=(tau_c+beta*tau_f)*P. With k fixed and saturation S, this gives
+P=k*S/(1+k*(tau_c+beta*tau_f)). This can sustain rain while vapor is far below S.
+At 20°C, wind 5 m/s, beta=45 and the production coefficient/depth, it yields
+2126.32 mm/year with V/S=0.22285. These are exact algebraic identities, verified
+by substituting back into both balances. They are not a global Earth prediction
+or a comparison with an observed isolated box.
+
+Simply replacing the exchange with excess-only condensation above the same S
+used for surface evaporation has an opposite problem. Positive steady E requires
+V<S; positive net condensation then requires V>S. Without transport or another
+source they cannot both be positive: V=S and C=0 gives E=P=0. Hence this shortcut
+would suppress a uniform box's water cycle rather than provide physically grounded
+cloud formation. This is an analytical counterexample, not an implemented perturbation.
+
+A thermodynamic treatment needs to distinguish surface saturation from saturation
+at cloud-forming air temperature, or represent unresolved lifting and cloud fraction.
+[NWS cloud development](https://www.weather.gov/source/zhu/ZHU_Training_Page/clouds/cloud_development/clouds.htm)
+describes ascent/expansion cooling toward condensation. This distinction can be
+examined with an effective cloud temperature before choosing additional resolved
+layers. A full vertical model is not established as necessary by these results.
+
+### Discriminating follow-up
+
+Separate two hypotheses: (1) add conservative removal of above-threshold vapor to
+identify how much it changes the high-retention equatorial accumulation, expecting
+little direct action over the baseline ocean; (2) examine humidity-aware exchange
+with cloud-level temperature or an explicit lifting approximation, testing whether
+it permits a moist ocean boundary layer while precipitating under ascent. Before
+any such probe, specify the thermal reference, conserve vapor-to-cloud transfers,
+verify dry/no-lift and moist/lifting column limits, preregister its prediction and
+compare Earth totals plus coastal/interior delivery. Do not select a humidity
+threshold by fitting the Earth global rain alone. Energy closure remains independent.
+
+Reproduction: `backend/.venv/bin/python bin/debug/issue1107_condensation_audit.py
+--captures <issue1107-capture-root> --out <compact-json>`. Source arrays are the
+archived Earth seed 1, age 0, density 4, production base 504fac86 captures, all with
+the same save checksum recorded in earlier plans. The audit performs no solve,
+uses no compute override and changes no production code. The private plot groups
+ocean rainfall by its cell's saturation ratio; it is a diagnostic association, with
+no directly comparable Earth observation supplied. Ruff and quality checks passed.
