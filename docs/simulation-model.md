@@ -17,6 +17,9 @@ points to the main Python modules that implement each part. When model behavior 
 update the matching topic page so readers and developers have the same description of the
 current model.
 
+For how this model compares with climate models, plate reconstruction tools and geodynamics
+codes, see [Related work](related-work.md).
+
 ## Topics and implementation map
 
 | Topic | Start here for | Main implementation areas |

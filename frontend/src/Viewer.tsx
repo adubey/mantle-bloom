@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE, fetchWorlds, saveWorld, type WorldRecord } from "./api";
+import { DATA_SOURCES_URL } from "./DataCredit";
 import { downloadBlob } from "./download";
 import FullVersionPreview, { BillingActionButton } from "./FullVersionPreview";
 import Legend from "./Legend";
@@ -482,6 +483,7 @@ export default function Viewer({ learnMoreDwellMs }: { learnMoreDwellMs?: number
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2, flexShrink: 0 }}>
           <a href={REPO_URL}><GitHubIcon />Source (GitHub)</a>
           <a href={COFFEE_URL} target="_blank" rel="noreferrer">☕ Buy me a coffee</a>
+          <a href={DATA_SOURCES_URL} target="_blank" rel="noreferrer">Data sources</a>
           <AccountLink />
         </div>
       </header>
