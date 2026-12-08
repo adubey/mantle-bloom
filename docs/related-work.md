@@ -77,7 +77,7 @@ activity were checked on GitHub in December 2026.
 | [goSPL](https://github.com/Geodels/gospl) | Research model of global landscape and sediment evolution, driven by supplied tectonics and climate | GPL-3.0 | 2026-12 |
 | [plate-tectonics](https://github.com/Mindwerks/plate-tectonics) | C++ plate simulation library with Python bindings, used by world generators | LGPL-3.0 | 2025-11 |
 | [Geoplanetary Simulator](https://github.com/dahinojosa/geoplanetary-simulator) | Small command-line project coupling tectonics, climate, hydrology and biomes with a history simulator | MIT | 2026-12 |
-| [Tectonic Explorer](https://tectonic-explorer.concord.org/) | Browser app for exploring plate tectonics, aimed at education, with subduction, uplift, erosion and crust thickness set by rules, not a convection solver. Its licence is not stated | Not found | Not found |
+| [Tectonic Explorer](https://tectonic-explorer.concord.org/) | Browser app for education from the Concord Consortium, used in its [plate tectonics module](https://learn.concord.org/resources/1405/plate-tectonics-module) for grades 5–12 and higher education. Subduction, uplift, erosion and crust thickness are set by rules, not a convection solver | App not stated; the module is CC BY-NC-ND 3.0 | Not found |
 
 ## World Orogen
 
