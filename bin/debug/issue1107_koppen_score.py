@@ -29,6 +29,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
 KOPPEN_COMMIT = "7ca1402e0f339c54c86984e0e35e918894f4ef5a"
+CLOUD_FRACTION_ARMS = ("production_baseline", "hard_control", "pdf_0.05", "pdf_0.1", "pdf_0.15")
 
 
 def load_merged_scorer():
@@ -46,6 +47,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("save", "captures", "koppen", "observed", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--arms", nargs="+", default=CLOUD_FRACTION_ARMS,
+                        help="capture file stems in scoring order, including production_baseline")
     args = parser.parse_args()
 
     sys.path.insert(0, str(BACKEND))
@@ -74,7 +77,7 @@ def main() -> None:
 
     metric_names = ("exact", "major", "near")
     scores = {}
-    for arm in ("production_baseline", "hard_control", "pdf_0.05", "pdf_0.1", "pdf_0.15"):
+    for arm in args.arms:
         with np.load(args.captures / f"{arm}.npz") as saved:
             candidate_rain = saved["rain"]
         model_rain = scorer.nearest(cached.lat_deg, cached.lon_deg, candidate_rain, mesh_lat, mesh_lon)
@@ -104,14 +107,12 @@ def main() -> None:
             metric: 100 * (scores["production_baseline"][metric] - published[metric])
             for metric in metric_names
         },
-        "cloud_fraction_vs_hard_control_percentage_points": {
-            arm: {
-                metric: 100 * (scores[arm][metric] - scores["hard_control"][metric])
-                for metric in metric_names
-            }
-            for arm in ("pdf_0.05", "pdf_0.1", "pdf_0.15")
-        },
     }
+    if tuple(args.arms) == CLOUD_FRACTION_ARMS:
+        result["cloud_fraction_vs_hard_control_percentage_points"] = {
+            arm: {metric: 100 * (scores[arm][metric] - scores["hard_control"][metric]) for metric in metric_names}
+            for arm in CLOUD_FRACTION_ARMS[2:]
+        }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))

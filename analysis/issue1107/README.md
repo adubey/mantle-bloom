@@ -892,3 +892,83 @@ Reproduce the saved-rain score with
 [`issue1107_koppen_score.py`](../../bin/debug/issue1107_koppen_score.py); compact
 metrics are in [`cloud-fraction-results.json`](cloud-fraction-results.json). The
 vapor-PDF preregistration is [on issue #1107](https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7512620615).
+
+## Earth run with vertical moisture transport from balanced ERA5 winds
+
+The [registered comparison](two-layer-plan.md) uses ERA5 winds for two equal air
+masses on the native HEALPix mesh. The two-layer arms share the same horizontal
+wind and diffusion, production rainout and remap. Each pair changes the vertical
+moisture exchange alone. Its off control leaves the upper layer dry and is an
+intentional knockout. The experiments do not use the earlier condensation,
+cloud-fraction, temperature or retention changes.
+
+### Rainfall compared with Earth
+
+| Run | Global | Ocean | Land | Coast <500 km | Inland >1,500 km |
+|---|---:|---:|---:|---:|---:|
+| Earth observations | 953 | 1,037 | 763 | — | — |
+| Production baseline | 2,270.3 | 2,889.2 | 693.2 | 1,184.8 | 42.0 |
+| ERA5, interactive evaporation, exchange off | 1,717.9 | 2,160.8 | 589.3 | 1,009.2 | 16.70 |
+| ERA5, interactive evaporation, exchange on | 1,743.6 | 2,193.2 | 597.9 | 1,025.5 | 16.84 |
+| ERA5, fixed evaporation, exchange off | 2,270.3 | 2,861.2 | 764.4 | 1,308.2 | 18.34 |
+| ERA5, fixed evaporation, exchange on | 2,270.3 | 2,862.4 | 761.3 | 1,305.2 | 18.41 |
+
+Rainfall is in mm/year. Earth means are from the [GPCP benchmark](https://www.dwd.de/EN/ourservices/gpcc/reports_publications/Global_Precipitation_LB.pdf?__blob=publicationFile&v=2#page=18).
+The benchmark does not provide the coast or inland means used here.
+
+The interactive exchange missed the registered improvement screen. Relative to
+the matched control, inland rain increased 0.13 mm/year (+0.8%), ocean rain
+increased 32.42 mm/year (+1.5%), and global rain increased 25.70 mm/year
+(+1.5%). The winds and effective lower-layer evaporation treatment are already
+different in the off control, so the lower ocean mean versus production cannot
+be attributed to vertical exchange. Compared with Earth, the exchange-on ocean
+mean is 2.12 times the reference and the land mean is 22% low. Compared with
+production, deep inland rain falls 60%.
+
+At fixed evaporation, the gain deep inland was 0.07 mm/year (+0.4%).
+Exchange increased ocean rain by 1.23 mm/year, reduced land rain by 3.13, and
+reduced net coast-crossing moisture delivery by 0.76 mm/year expressed over
+the globe. This isolates a small net effect on land delivery from vertical
+transport itself. Maps show larger local changes, centered on tropical ocean
+rain bands and some coasts. Broad interiors barely respond. Only 3.5–4.3% of
+rain fell from the upper layer across either pair's two seasons.
+
+### Köppen compared with Earth
+
+Uses the annual-input classification method from [#1192](https://github.com/adubey/mantle-bloom/pull/1192)
+and the [Beck 1991–2020 reference map](https://doi.org/10.6084/m9.figshare.21789074).
+All simulation rows use the same unmodified model temperature, observation
+mask and sample locations. The observed-input row from #1192 shows classifier
+agreement when given Earth's observed annual temperature and rain. The scores
+are for its 1° classification method.
+
+| Run | Exact class | Major group | Near match |
+|---|---:|---:|---:|
+| Earth observed temperature and rain through classifier | 55.82% | 77.78% | 89.00% |
+| Production baseline | 18.03% | 43.55% | 56.30% |
+| ERA5, interactive evaporation, exchange off | 18.74% | 42.99% | 57.66% |
+| ERA5, interactive evaporation, exchange on | 18.78% | 43.01% | 57.68% |
+| ERA5, fixed evaporation, exchange off | 18.57% | 43.03% | 57.87% |
+| ERA5, fixed evaporation, exchange on | 18.67% | 43.04% | 57.87% |
+
+Vertical exchange moved exact class agreement by +0.0315 percentage points
+with interactive evaporation and +0.0987 with fixed evaporation. Changes to
+major and near match stayed below 0.02 percentage points in both pairs.
+
+### Validity and limits
+
+The maximum relative air balance residual was 2.52e−11, the atmospheric water
+ledger residual 2.21e−11, the independent local water residual 9.79e−10
+relative to mean evaporation, and the rain transfer residual 4.20e−16.
+All states were finite and nonnegative. The corrections to the total
+horizontal air rates were 24–26% of the uncorrected rates in RMS, so this
+is a substantial projection of prescribed wind fields. The experiment tests
+the seasonal mean transport in the lower part of the atmosphere. The
+prescribed June and December winds neither respond to condensation heating nor
+represent convective plumes and transient transport.
+
+Run took 13.5 seconds and peaked at 0.629 GB RSS for the five serial arms.
+The [compact results](two-layer-results.json) record save and wind input hashes,
+per-arm diagnostics, and scoring method. Use
+`bin/debug/issue1107_prepare_layer_winds.py`, `bin/debug/issue1107_two_layer.py`,
+and `bin/debug/issue1107_koppen_score.py --arms` to reproduce the comparison.
