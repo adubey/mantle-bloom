@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { decodeGlobeMesh, type GlobeMeshData } from "../src/globeMesh.js";
 import { SHORE_GRADE_M, coastChannel, globeSurface, lakeChannel, rgbaTexels } from "../src/globeSurface.js";
 
-// Golden fixture (backend test_globe_mesh._octahedron_payload): elevation_m
+// Golden fixture (backend unit_tests/globe_fixtures.octahedron_mesh_and_attributes): elevation_m
 // [-4000, -200, 0, 40, 1200, 6000], lake_shore_m [-1000, -1000, -3, 12, -1000, -1000],
 // flags [1, 1, 0, 2, 4, 8], sea_ice_cover [255, 128, 0, 0, 0, 0], sea level 0, lake
 // visibility depth 1 m.

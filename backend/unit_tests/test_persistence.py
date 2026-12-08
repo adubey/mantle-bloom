@@ -5,8 +5,7 @@ import zipfile
 
 import numpy as np
 import pytest
-from PIL import Image
-from app import legacy_conversion, persistence, render_image, sparse_quad_patch
+from app import legacy_conversion, persistence, sparse_quad_patch
 from app.collision_polarity import PlateCollisionMasks, PolarityFrame
 from app.hydroclimate import atmosphere_cfd, biomes, climate, hydrology, ice_sheet
 from app.elevation_lines import line_spacing_rad
@@ -332,14 +331,7 @@ def test_legacy_pickle_discards_cfd_and_migrates_cached_humidity():
     assert "humidity" not in vars(loaded.climate_cache)
     np.testing.assert_allclose(loaded.climate_cache.humidity_g_kg, 0.5 * climate.HUMIDITY_INDEX_G_KG)
     np.testing.assert_array_equal(loaded.climate_cache.precipitation_mm, precipitation)
-
-    for view in ("temperature", "wind"):
-        png = render_image.render_png(loaded, "eckert4", view, 400, 222)
-        with Image.open(io.BytesIO(png)) as image:
-            pixels = np.asarray(image.convert("RGB"))
-        assert np.any(np.any(pixels != render_image.BACKGROUND_RGB, axis=-1))
-        if view == "wind":
-            assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
+    # The loaded world's climate views: test_render_image.py (#1184).
 
     step_world(loaded, 500_000)
     assert loaded.elapsed_years == 500_000

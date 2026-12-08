@@ -1,4 +1,6 @@
-# #1184 step 1: the render and simulation import cycle
+# #1184 steps 1 and 3: the render cycle and contract-only test files
+
+Step 1 is below; [step 3](#step-3-contract-tests-out-of-the-cycle) follows it.
 
 Step 1 of [#1184](https://github.com/adubey/mantle-bloom/issues/1184) removes the import
 edges from simulation code into the rendering bridge. Rendering now depends on simulation and
@@ -138,3 +140,157 @@ move because most PRs in the cohort edit world stepping, climate or hydrology.
 - **Monkeypatch guards:** a test that replaces `hydrology._spill_pass_level` or
   `hydrology._fewest_hops_path` still routes spill paths through the replacement.
   `biomes._can_use_rust_biomes` keeps its guards.
+
+## Step 3: contract tests out of the cycle
+
+Step 3 splits broad test modules so that tests over supplied arrays sit in files that import
+only leaf modules. Splitting a test file narrows selection only when its contract half avoids
+the large group: a file that imports any group member is selected by every edit to every
+member. So the split comes with small source moves that give the contract tests a leaf to
+import. Counts are static replays against `6a90573b` (`main` after step 1). Each count gives
+test files, with collected test cases in parentheses:
+
+```bash
+# <base> is a checkout of 6a90573b with its own backend/.venv.
+(cd <base>/backend && .venv/bin/python -m pytest --collect-only -q) > base.txt
+(cd backend && .venv/bin/python -m pytest --collect-only -q) > branch.txt
+backend/.venv/bin/python bin/debug/affected_test_graph.py --cohort analysis/issue1184/cohort.json \
+    --tree <base> --collected base.txt --tree . --collected branch.txt
+```
+
+### Source moves
+
+| New leaf | Taken from | Tests over it |
+|---|---|---|
+| `globe_mesh_core`: triangulation, mesh edges, lake shore field, nearest fill, `encode_payload` over a mesh, attributes and header values | `globe_mesh` (keeps the mesh cache, world sampling, palette and an `encode(world, …)` wrapper, and re-exports the rest) | `test_globe_mesh_core.py` |
+| `hydroclimate.climate_grid`: grid sizes, density choices, `build_grid`, `grid_cell_indices` | `climate` (re-exports them) | `test_climate_grid.py` |
+| `hydroclimate.insolation`: solar constants, annual insolation, heating index, land and water temperature ranges | `climate` (re-exports them) | `test_insolation.py` |
+| `client_frames`: `ClientFrameExchange`, `FrameUploadError` | `client_animation` (re-exports `FrameUploadError`) | `test_client_frames.py` |
+| `surface_parity_renders.render_views` | `surface_parity` (now takes `render_views=` from its caller) | `test_surface_parity.py` |
+
+Two import edges change without a new module:
+
+- `climate_wind` imports `climate_grid` and `insolation` rather than `climate`. It was the
+  seasonal wind kernel's only route into the group.
+- `lithosphere` declares the two `Plate` methods it calls as a local `PlateColumns` Protocol
+  rather than importing `plates` under `TYPE_CHECKING`. The selector follows type-only
+  imports.
+
+The largest group falls from 56 to 47 modules. Leaving it: `climate_wind`, `climate_moisture`,
+`lithosphere`, `rheology`, `rift_lines`, `rift_strength`, `shortening`, `terranes` and
+`thin_shell`.
+
+### Test splits
+
+| Before | After |
+|---|---|
+| `test_globe_mesh.py` (21 tests) | `test_globe_mesh_core.py`: triangulation, edges, encoder and the shared golden fixture over a hand-built octahedron. `test_globe_mesh.py`: sampling a generated world, the palette, and an `encode(world, …)` check against the same fixture. Both share `globe_fixtures.py` |
+| `test_render_rust.py` (37) | `test_render_rust.py`: kernel parity and fallbacks. `test_render_snapshot.py`, `test_render_animation.py`, `test_render_routes.py`. Stepped-world fixtures in `render_fixtures.py` |
+| `test_hydrology.py` (193 cases) | `test_hydrology.py`: 96 array and field contracts, 0.4 s serial. `test_hydrology_world.py`: 97 generated- and stepped-world cases, 16.5 s |
+| `test_climate.py` grid and insolation tests | `test_climate_grid.py`, `test_insolation.py` |
+| `test_client_animation.py` exchange tests | `test_client_frames.py` |
+| `test_persistence.py` legacy-save render loop | `test_render_image.py` |
+
+The lake spill assertion moved from a hydrology world test to
+`test_inspector_payloads.py`, beside the other `lake_basin_summary` checks, as a
+supplied-arrays test. `bin/debug/build_earth_save.py` now maps to `test_build_earth_save.py`
+in the selector's `EXTRA_TEST_DEPENDENCIES`. Its numerical checks already sat beside their
+helpers, and its end-to-end save test is unchanged.
+
+The suite collects 3,333 tests against 3,327 at the baseline. Every baseline test id is still
+collected except one renamed globe encoder test. The six new tests cover:
+
+- an empty mesh;
+- the golden fixture's palette;
+- an unknown globe field;
+- a lake's spill;
+- the injected surface-parity renderer;
+- legacy-save rendering, which moved from `test_persistence.py`.
+
+### Selection
+
+| Edit to | Baseline | This branch |
+|---|---:|---:|
+| `render_image.py`, `_render_rust.py`, `map_overlays.py` | 23 (758) | 17 (535) |
+| `globe_mesh.py` | 10 (377) | 10 (334) |
+| `globe_mesh_core.py` | | 11 (346) |
+| `client_animation.py` | 13 (383) | 10 (329) |
+| `hydro_inspector.py` | 11 (551) | 10 (325) |
+| `main.py` | 9 (356) | 9 (322) |
+| `world.py`, `hydrology.py`, `climate.py`, `persistence.py` | 106 (2,732) | 100 (2,604) |
+| `climate_wind.py` | 106 (2,732) | 102 (2,619) |
+| `lithosphere.py` | 106 (2,732) | 107 (2,696) |
+
+A render edit no longer selects `test_persistence`, `test_npz_save`, `test_legacy_conversion`,
+`test_date_saved_world`, `test_river_substeps`, `test_session_checkpoint`,
+`test_world_registry`, `test_surface_parity` or `test_animation_job`. It now selects the three
+new render files. A `world.py` edit no longer selects the climate wind and moisture tests, the
+five lithosphere-mechanics tests, `test_g1_world_checks`, `test_build_earth_save` or
+`test_animation_job`. Edits to the leaves themselves select about as much as before, because
+the group imports them. A leaf edit can select one file more than a `world.py` edit (as
+`lithosphere.py` does): the leaf's own test file stays selected, and the group still reaches
+the leaf.
+
+Cohort replay of the 30 PRs:
+
+| PR | Baseline | This branch |
+|---|---:|---:|
+| [#1182](https://github.com/adubey/mantle-bloom/pull/1182) | 23 (758) | 17 (535) |
+| [#1167](https://github.com/adubey/mantle-bloom/pull/1167) | 23 (758) | 20 (552) |
+| [#1165](https://github.com/adubey/mantle-bloom/pull/1165) | 23 (758) | 17 (535) |
+| [#1158](https://github.com/adubey/mantle-bloom/pull/1158) | 25 (853) | 19 (630) |
+| [#1133](https://github.com/adubey/mantle-bloom/pull/1133) | 27 (869) | 23 (656) |
+| [#1163](https://github.com/adubey/mantle-bloom/pull/1163) | 10 (377) | 10 (334) |
+| [#1164](https://github.com/adubey/mantle-bloom/pull/1164) | 118 (2,877) | 122 (2,858) |
+| [#1118](https://github.com/adubey/mantle-bloom/pull/1118) | 150\* (3,327) | 158\* (3,333) |
+| 17 PRs that edit world stepping, climate or hydrology | 106 to 114 | 100 to 108, 113 to 128 fewer cases each |
+| 5 PRs that edit no group member | unchanged | unchanged |
+| Median of 30 | 106 (2,732) | 100 (2,604) |
+| Total cases over 30 | 57,649 | 54,453 |
+| PRs at 90 files or more | 19 | 19 |
+
+All five rendering and map-layer PRs now select at most 25 files, the target in step 4.
+#1164 rises by four files: its edits reach both halves of the split hydrology and render
+modules. It still selects 19 fewer cases. #1118 changed a dependency pin, so it selects the
+full suite.
+
+### Wall time
+
+One machine, both trees' own venvs with the native extension built, run one after another
+with `pytest -n 2 --durations=15` over each tree's own selection:
+
+| Selection | Baseline | This branch |
+|---|---:|---:|
+| `render_image.py` edit | 23 files, 758 tests, 412 s | 17 files, 535 tests, 329 s |
+| `world.py` edit | 106 files, 2,732 tests, 784 s | 100 files, 2,604 tests, 794 s |
+
+A render edit runs 20% faster. Serial times of the files it drops: `test_persistence` 92 s,
+`test_npz_save` 34 s, `test_legacy_conversion` 24 s, `test_world_registry` 16 s,
+`test_river_substeps` 10 s, `test_date_saved_world` 7 s, `test_surface_parity` 6 s; the rest under
+a second. A `world.py` edit's run is unchanged within noise: the ten files it drops are fast
+contract tests, 1.3 s serially in all. The world-edit cost sits in tests that step real worlds
+(`test_faults`, `test_tuning_knobs`, `test_atmosphere_cfd` and the like), which a world edit
+should select.
+
+One test sets the floor at two workers for both selections:
+`test_render_rust.py::test_disable_rust_env_falls_back_cleanly` takes 116 to 121 s in every
+arm, because it renders and steps with every native bridge turned off. It is the largest single
+item in either selection and a candidate for a separate change.
+
+The full suite took 13 min 48 s at `-n 2`. 3,332 tests passed. The other, in `test_main`, read
+`globe_mesh.MAGIC`; it now reads `globe_mesh_core.MAGIC` and passes.
+
+### Not changed
+
+- **`world.py`:** nothing moved. Dropping `world` imports would not take `client_animation`,
+  `map_layer_data` or `world_registry` out of the group, because each also imports
+  `persistence` or `hydrology`. No test file imports `world` only for a constant.
+- **Hydrology selection:** both halves still import `hydrology`, which is in the group, so a
+  hydrology edit selects the same files. The split buys run time: the contract half runs in
+  0.4 s serial. Selection would narrow only if the routing and depression kernels moved into
+  a leaf module, a larger change than this step.
+- **Golden fixture:** `encode_payload` writes the same header keys in the same order, so
+  `frontend/tests/fixtures/globe_mesh_v1.bin` is byte-identical. Regenerating it with
+  `python -m unit_tests.test_globe_mesh` reproduces the committed bytes.
+- **Helper files:** `globe_fixtures.py` and `render_fixtures.py` are not `test_*.py` files.
+  An edit to either one selects the full suite through the selector's fallback.

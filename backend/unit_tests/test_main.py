@@ -3457,7 +3457,7 @@ def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_s
     import struct
     import threading as _threading
 
-    from app import globe_mesh as _globe_mesh
+    from app import globe_mesh_core as _globe_mesh_core
 
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     result: dict = {}
@@ -3473,7 +3473,7 @@ def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_s
             assert _wait_until(lambda: client.get(f"/world/animate/frames/{frame}").status_code == 200, timeout=60)
             snapshot = client.get(f"/world/animate/frames/{frame}").content
             (mesh_length,) = struct.unpack_from("<I", snapshot)
-            assert snapshot[4:8] == _globe_mesh.MAGIC
+            assert snapshot[4:8] == _globe_mesh_core.MAGIC
             lines = json.loads(snapshot[4 + mesh_length:])
             assert set(lines) == {"map_rivers", "coastline_segments", "plates"}
             wrong = io.BytesIO()

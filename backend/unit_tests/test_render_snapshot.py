@@ -1,0 +1,64 @@
+"""Render snapshots: built from a world, isolated from a concurrent step, and absent for a
+world with no nodes (#1039, #1184)."""
+
+from __future__ import annotations
+
+import copy
+import threading
+
+import numpy as np
+
+from app import _render_rust, plates, render_image
+from app.hydroclimate import climate
+from app.world import generate_world, step_world
+
+from .render_fixtures import stepped_world
+
+
+def test_concurrent_rust_render_matches_sequential_while_stepping():
+    w = stepped_world(seed=3, steps=1)
+    climate.compute_climate_cached(w)
+    snap = _render_rust.build_render_snapshot(w, "behrmann", "combined", 240, 136, None)
+    seq_png, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
+    assert seq_png is not None
+
+    # Run step_world concurrently on a clone (#1043: no compute gate serializes
+    # worlds anymore); Rust snapshot rendering must still match sequential bytes.
+    w_step = copy.deepcopy(w)
+    stepping = threading.Event()
+    step_done = threading.Event()
+    step_err: list[BaseException] = []
+
+    def _step():
+        stepping.set()
+        try:
+            step_world(w_step, 500_000.0)
+            step_done.set()
+        except BaseException as exc:  # noqa: BLE001 -- re-assert cleanly on caller thread
+            step_err.append(exc)
+
+    t = threading.Thread(target=_step, daemon=True)
+    t.start()
+    assert stepping.wait(timeout=15.0)
+    try:
+        conc_png, _ = _render_rust.render_snapshot(snap, want_png=True, want_rgb=False)
+        assert conc_png == seq_png
+    finally:
+        t.join(timeout=60.0)
+    assert step_err == []
+    assert step_done.is_set()
+
+
+def test_empty_zero_node_plates_fall_back_gracefully(monkeypatch):
+    w = generate_world(seed=5, num_plates=3, node_density=0.5, climate_density=0.5)
+    for plate in w.plates:
+        monkeypatch.setattr(
+            plate,
+            "all_points_and_elevation",
+            lambda: (np.empty((0, 3), dtype=np.float64), np.empty(0, dtype=np.float64)),
+        )
+        monkeypatch.setattr(plate, "get_bounding_polygon", lambda: np.empty((0, 3), dtype=np.float64))
+    assert plates.collect_all_points(w.plates) is None
+    assert _render_rust.build_render_snapshot(w, "behrmann", "elevation", 120, 68, None) is None
+    png_bytes = render_image.render_png(w, "behrmann", "elevation", 120, 68)
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"

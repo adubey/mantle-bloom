@@ -58,7 +58,7 @@ export function coastChannel(data: GlobeMeshData): Float32Array {
 
 // +1 where the server's lake_shore_m shows visible water, else minus the vertex's height above
 // the neighbouring lake surface over SHORE_GRADE_M, capped at -1 (backend
-// globe_mesh.lake_shore_field).
+// globe_mesh_core.lake_shore_field).
 export function lakeChannel(data: GlobeMeshData): Float32Array {
   const visible = (data.header.palette as ElevationPalette | CombinedPalette).lake_visible_depth_m;
   return Float32Array.from(attribute(data, "lake_shore_m"), (value) =>
