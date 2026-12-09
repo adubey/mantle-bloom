@@ -75,7 +75,10 @@ exchange but does not take part in shallow vapor mixing.
 The two-layer structure uses a fixed lower air-mass share of `0.425` within the existing
 `2,400 kg/m²` column. These fixed ratios and the shared surface-wind direction are a
 production approximation: the model does not yet calculate a vertical wind profile or
-seasonal layer temperatures. The structure is represented by
+seasonal layer temperatures. Both layers inherit the column's terrain, convergence and
+marine condensation modifier rather than calculating separate layer forcing. The values
+`0.7`, `1.6`, `0.425` and `100,000 s` were selected on the single Earth snapshot; they are
+exploratory settings, not independent physical constraints. The structure is represented by
 `MoistureLayerStructure`; `SINGLE_LAYER_MOISTURE` keeps the previous one-column solver
 available for paired comparisons. In the production Earth snapshot, this partially improves
 the ocean/land rainfall partition compared with the previous production solver, but still

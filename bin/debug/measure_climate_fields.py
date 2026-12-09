@@ -127,7 +127,7 @@ def _add_arguments(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--moisture-layers", choices=("single", "two"), default=None,
                     help="select one-column baseline or two-layer candidate")
     ap.add_argument("--field-capture", type=Path,
-                    help="save the annual precipitation grid for post-run scoring")
+                    help="save the first climate snapshot's annual precipitation grid for scoring")
 
 
 def main() -> None:

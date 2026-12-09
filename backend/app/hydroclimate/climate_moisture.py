@@ -23,6 +23,7 @@ from .lfpm_remap import area_remap, parent_transfer_residual, prolong
 from .lfpm_transport import DualTransport, outward, prepare_dual_transport
 
 SECONDS_PER_YEAR = 365.25 * 86400.0
+AIR_DENSITY_KG_M3 = 1.2
 
 
 @dataclass(frozen=True)
@@ -217,7 +218,6 @@ def _solve_season(
         return _solve_layered_season(
             u, v, geometry, beta, diffusivity, forcing, params, layers,
         )
-    rates = geometry.transport.rates(u, v, diffusivity)
     if lfpm.solve_lfpm_rs is None:
         water = solve_lfpm_graph_reference(n, pairs, rates, beta, params.tau_c_s, params.tau_f_s, **forcing)
         return lfpm.LFPMSolution(water, "scipy")
@@ -280,8 +280,9 @@ def _solve_layered_season(
     high_diff = params.d_bg + np.hypot(high_u, high_v) * params.ld_m
     low_rates = geometry.transport.rates(low_u, low_v, low_diff)
     high_rates = geometry.transport.rates(high_u, high_v, high_diff)
-    lower_mass = layers.lower_air_mass_fraction * 2400.0
-    upper_mass = (1.0 - layers.lower_air_mass_fraction) * 2400.0
+    column_air_mass = AIR_DENSITY_KG_M3 * params.hmix_m
+    lower_mass = layers.lower_air_mass_fraction * column_air_mass
+    upper_mass = (1.0 - layers.lower_air_mass_fraction) * column_air_mass
     low_rates, high_rates, upward_air = _project_column_winds(
         low_rates, high_rates, geometry, lower_mass, upper_mass,
     )
@@ -290,40 +291,35 @@ def _solve_layered_season(
                             np.column_stack((np.arange(n), np.arange(n) + n))))
     horizontal = np.concatenate((low_rates, high_rates))
     horizontal_four = np.column_stack((horizontal[:, 0], horizontal[:, 1], horizontal[:, 0], horizontal[:, 1]))
-    mixing_mass_flux = min(lower_mass, upper_mass) / layers.shallow_mixing_time_s
-    vertical = np.column_stack((
-        np.maximum(upward_air, 0.0) / lower_mass + mixing_mass_flux / lower_mass,
-        np.maximum(-upward_air, 0.0) / upper_mass + mixing_mass_flux / upper_mass,
-        np.maximum(upward_air, 0.0) / lower_mass,
-        np.maximum(-upward_air, 0.0) / upper_mass,
-    ))
+    vertical = _vertical_exchange_rates(
+        upward_air, lower_mass, upper_mass, layers.shallow_mixing_time_s,
+    )
     rates = np.concatenate((horizontal_four, vertical))
     lower_fraction = layers.lower_air_mass_fraction
     saturation = forcing["saturation_kg_m2"]
-    recycling = np.concatenate((forcing["recycling"], forcing["recycling"], np.zeros(2 * n)))
+    recycling = np.concatenate((forcing["recycling"], forcing["recycling"]))
     fields = {
         "recycling": recycling,
-        "evap_rate_s": np.concatenate((forcing["evap_rate_s"] / lower_fraction,
-                                         np.zeros(n), np.zeros(2 * n))),
+        "evap_rate_s": np.concatenate((forcing["evap_rate_s"] / lower_fraction, np.zeros(n))),
         "saturation_kg_m2": np.concatenate((saturation * lower_fraction,
-                                              saturation * (1.0 - lower_fraction), np.zeros(2 * n))),
+                                              saturation * (1.0 - lower_fraction))),
     }
     coefficients = {
-        "beta": np.concatenate((beta, beta, np.ones(2 * n))),
+        "beta": np.concatenate((beta, beta)),
         "recycling": fields["recycling"],
         "evap_rate_s": fields["evap_rate_s"],
         "saturation_kg_m2": fields["saturation_kg_m2"],
     }
     if lfpm.solve_lfpm_rs is None:
         water = solve_lfpm_graph_reference(
-            4 * n, pairs, rates, coefficients["beta"], params.tau_c_s, params.tau_f_s,
+            2 * n, pairs, rates, coefficients["beta"], params.tau_c_s, params.tau_f_s,
             recycling=coefficients["recycling"], evap_rate_s=coefficients["evap_rate_s"],
             saturation_kg_m2=coefficients["saturation_kg_m2"],
         )
         solution = lfpm.LFPMSolution(water, "scipy")
     else:
         solution = lfpm.solve_lfpm_rates(
-            4 * n, pairs, rates, coefficients["beta"], params.tau_c_s, params.tau_f_s,
+            2 * n, pairs, rates, coefficients["beta"], params.tau_c_s, params.tau_f_s,
             recycling=coefficients["recycling"], evap_rate_s=coefficients["evap_rate_s"],
             saturation_kg_m2=coefficients["saturation_kg_m2"], coarse_start=False,
         )
@@ -340,7 +336,29 @@ def _solve_layered_season(
     return lfpm.LFPMSolution(
         combined, solution.solver_tier, solution.krylov_steps, solution.relaxation_sweeps,
         solution.relative_linear_residual,
+        (
+            (raw.vapor_kg_m2[:n], raw.cloud_kg_m2[:n]),
+            (raw.vapor_kg_m2[n:2*n], raw.cloud_kg_m2[n:2*n]),
+        ),
     )
+
+
+def _vertical_exchange_rates(
+    upward_air_kg_m2_s: np.ndarray,
+    lower_air_mass_kg_m2: float,
+    upper_air_mass_kg_m2: float,
+    mixing_time_s: float,
+) -> np.ndarray:
+    """Return directed vapor/cloud rates for conservative inter-layer air exchange."""
+    mixing_mass_flux = min(lower_air_mass_kg_m2, upper_air_mass_kg_m2) / mixing_time_s
+    upward = np.maximum(upward_air_kg_m2_s, 0.0)
+    downward = np.maximum(-upward_air_kg_m2_s, 0.0)
+    return np.column_stack((
+        (upward + mixing_mass_flux) / lower_air_mass_kg_m2,
+        (downward + mixing_mass_flux) / upper_air_mass_kg_m2,
+        upward / lower_air_mass_kg_m2,
+        downward / upper_air_mass_kg_m2,
+    ))
 
 
 def _mean_fine_rain(

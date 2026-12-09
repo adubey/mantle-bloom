@@ -71,6 +71,10 @@ upper transport velocities therefore use explicit `0.7×` and `1.6×` scales of 
 not independently resolved vertical winds. The lower air-mass share is fixed at `0.425` of
 the existing `2,400 kg/m²` column. These are declared approximations carried from the
 diagnostic direction; the observed-rainfall run does not validate them on held-out worlds.
+All four layer settings were selected on the same Earth snapshot; none is an independent
+physical constraint. Both layers inherit the existing column-level terrain, convergence and
+marine condensation modifier. The reported water ledger sums both layer reservoirs and
+exchange terms before comparing total evaporation with effective precipitation.
 Groundwater remains separate under RFC 0016.
 
 ## Reproduction

@@ -10,14 +10,19 @@ import pytest
 from app import healpix_faces
 from app.hydroclimate import lfpm
 from app.hydroclimate.climate_moisture import (
+    AIR_DENSITY_KG_M3,
     DEFAULT_MOISTURE_PARAMS,
+    DEFAULT_MOISTURE_LAYERS,
     MoistureSurface,
     SINGLE_LAYER_MOISTURE,
+    _project_column_winds,
+    _vertical_exchange_rates,
     build_moisture_geometry,
     compute_seasonal_moisture,
 )
 from app.hydroclimate.climate_wind import SeasonalWindSnapshot, build_wind_geometry
 from app.hydroclimate.lfpm_remap import parent_transfer_residual, prolong
+from app.hydroclimate.lfpm_transport import outward
 
 
 @pytest.fixture
@@ -57,12 +62,23 @@ def test_two_seasons_close_water_ledger_and_remap(forcing):
         assert water.relative_ledger_residual < 1e-12
         assert np.all(water.vapor_kg_m2 >= 0)
         assert np.all(water.cloud_kg_m2 >= 0)
+        assert solution.layer_states is not None
+        for vapor, cloud in solution.layer_states:
+            assert np.all(vapor >= 0)
+            assert np.all(cloud >= 0)
+            assert np.all(cloud / DEFAULT_MOISTURE_PARAMS.tau_f_s >= 0)
         frozen_land = (~surface.is_ocean) & (surface.land_temperature_c < -4)
         assert frozen_land.any()
         assert np.all(water.evaporation_kg_m2_s[frozen_land] == 0.0)
         np.testing.assert_allclose(
             water.effective_precipitation_kg_m2_s,
             (1 - surface.recycling) * water.precipitation_kg_m2_s,
+        )
+        np.testing.assert_allclose(
+            water.vapor_kg_m2, sum(layer[0] for layer in solution.layer_states), rtol=1e-14,
+        )
+        np.testing.assert_allclose(
+            water.cloud_kg_m2, sum(layer[1] for layer in solution.layer_states), rtol=1e-14,
         )
     assert not np.allclose(result.seasons[0].water.cloud_kg_m2, result.seasons[1].water.cloud_kg_m2)
     np.testing.assert_allclose(result.fine_rain_kg_m2_s, np.mean(
@@ -84,6 +100,52 @@ def test_single_layer_comparison_path_remains_conservative(forcing):
     for solution in result.seasons:
         assert solution.water.relative_ledger_residual < 1e-12
         assert solution.water.vapor_kg_m2.shape == surface.is_ocean.shape
+
+
+def test_column_wind_projection_and_interlayer_transfer_are_conservative(forcing):
+    _winds, wind_geometry, _surface = forcing
+    geometry = build_moisture_geometry(wind_geometry.wind_nside, wind_geometry.target_shape)
+    n = geometry.coarse.npix
+    u = -5 * geometry.coarse.world_xyz[:, 0]
+    v = 4 * geometry.coarse.world_xyz[:, 2]
+    lower_mass = DEFAULT_MOISTURE_LAYERS.lower_air_mass_fraction * AIR_DENSITY_KG_M3 * DEFAULT_MOISTURE_PARAMS.hmix_m
+    upper_mass = (1 - DEFAULT_MOISTURE_LAYERS.lower_air_mass_fraction) * AIR_DENSITY_KG_M3 * DEFAULT_MOISTURE_PARAMS.hmix_m
+    lower_rates = geometry.transport.rates(
+        u * DEFAULT_MOISTURE_LAYERS.lower_wind_scale,
+        v * DEFAULT_MOISTURE_LAYERS.lower_wind_scale, np.full(n, 100_000.0),
+    )
+    upper_rates = geometry.transport.rates(
+        u * DEFAULT_MOISTURE_LAYERS.upper_wind_scale,
+        v * DEFAULT_MOISTURE_LAYERS.upper_wind_scale, np.full(n, 100_000.0),
+    )
+    lower_rates, upper_rates, upward = _project_column_winds(
+        lower_rates, upper_rates, geometry, lower_mass, upper_mass,
+    )
+    faces = geometry.transport.adv_indices
+    lower_flux = lower_mass * (lower_rates[faces, 0] - lower_rates[faces, 1])
+    upper_flux = upper_mass * (upper_rates[faces, 0] - upper_rates[faces, 1])
+    column_residual = outward(n, geometry.transport.pairs[faces], lower_flux + upper_flux)
+    column_scale = max(float(np.max(np.abs(outward(
+        n, geometry.transport.pairs[faces], lower_flux,
+    )))), 1e-30)
+    assert np.max(np.abs(column_residual)) / column_scale < 1e-8
+    np.testing.assert_allclose(
+        outward(n, geometry.transport.pairs[faces], lower_flux), -upward, atol=1e-12,
+    )
+
+    vertical = _vertical_exchange_rates(
+        upward, lower_mass, upper_mass, DEFAULT_MOISTURE_LAYERS.shallow_mixing_time_s,
+    )
+    assert np.all(vertical >= 0)
+    np.testing.assert_allclose(vertical[:, 2], np.maximum(upward, 0.0) / lower_mass)
+    np.testing.assert_allclose(vertical[:, 3], np.maximum(-upward, 0.0) / upper_mass)
+    low_water = np.linspace(0.0, 3.0, n)
+    high_water = np.linspace(3.0, 0.0, n)
+    flux_low_to_high = vertical[:, 0] * low_water
+    flux_high_to_low = vertical[:, 1] * high_water
+    lower_tendency = flux_high_to_low - flux_low_to_high
+    upper_tendency = flux_low_to_high - flux_high_to_low
+    np.testing.assert_allclose(lower_tendency + upper_tendency, 0.0, atol=1e-14)
 
 
 def test_all_dry_zero_tilt_has_zero_rain(forcing):

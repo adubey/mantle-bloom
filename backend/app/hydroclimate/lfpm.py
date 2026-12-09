@@ -23,6 +23,7 @@ class LFPMSolution:
     krylov_steps: int = 0
     relaxation_sweeps: int = 0
     relative_linear_residual: float | None = None
+    layer_states: tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]] | None = None
 
 
 def solve_lfpm(

@@ -395,7 +395,7 @@ pub fn solve_lfpm_rs<'py>(
     if n < 12
         || n % 12 != 0
         || !(n / 12).is_power_of_two()
-        || (n / 12).trailing_zeros() % 2 != 0
+        || (coarse_start && (n / 12).trailing_zeros() % 2 != 0)
         || fields.ncols() != 5
         || pairs.ncols() != 2
         || rates.nrows() != pairs.nrows()
