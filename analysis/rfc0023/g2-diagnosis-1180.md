@@ -99,15 +99,33 @@ sustain. `L_sink`=400 km (`slab_l_sink_m`) is also worse on all three
 | `L_sink` 400 km | 0.050 | 0.108 | 0.245 |
 
 The default setting is best or near-best on every seed; no swept knob
-reaches 0.50 on the two weak seeds. This is the RFC's *Initial slabs
-don't survive* falsification pattern at screening scale. What killed
-them (fate probe, seed 106533960): merge lineage transfer and `T_dead`
-death dominate; `jam_clock_years` was 0.0 in every sampled disappearance,
-so jams are not the observed killer; a dedicated flow-divergence census
-was not run. Gate iteration 3 (last in budget) should either test the
-Phase 1 fallback ladder (rung 2 initiation resistance; rung 2 for
-initial slabs = seed every down-going candidate mature) on the 10-seed
-ladder, or go to the owner with this report, per the RFC outcome rules.
+reaches 0.50 on the two weak seeds. What killed them (fate probe, seed
+106533960): merge lineage transfer and `T_dead` death dominate;
+`jam_clock_years` was 0.0 in every sampled disappearance, so jams are
+not the observed killer; a dedicated flow-divergence census was not run.
+
+## Gate iteration 3: fallback rung 2 for initial slabs (screened, fails)
+
+Implemented `slab_seed_all_candidates` (seed every oceanic down-going
+candidate mature; RFC Phase 1 rung 2 for initial slabs) and screened A4
+on the 10 development seeds at 200 Myr
+(`~/mantle-bloom-captures/rfc0023/g2-rung2`):
+
+- Persistence: 0/10 worlds >= 0.50 at 100 Myr (shares 0.000-0.264);
+  median S2 0.207 / 0.356 / 0.374 at 100/150/200 Myr (gains over A0 of
+  +0.014 / +0.162 / +0.099); median S1 ~0.46 at all judged times;
+  two-sided ~0.000; ledgers close (Hm cross-check 1.1e-14, slab 9.5e-15).
+
+Interpretation, with the owner's caveat recorded: rung 2 seeds far
+beyond Earth's subduction share (`f_seed` 0.20 mirrors PB2002's 0.197),
+and its S1 ~0.46 — nearly half the boundary pulling, against Earth's
+0.197 and the gate's 0.10-0.30 band — shows the over-seeded world is a
+different, unrealistic regime. Its failure therefore does **not**
+falsify the survival mechanism at Earth-like seeding density, and it
+does not pass as an adopted configuration either. The Earth-density
+evidence stands on the fate probes above. Remaining routes are the
+pull-memory rung 2 (initiation resistance, a solve change aimed at the
+S2 weakness) or an owner decision on the RFC, per its outcome rules.
 
 **Gate iteration 2 verdict so far: G2 still fails**
 (`initial_slabs_persist_100`, plus S2/S1 criteria from iteration 1).

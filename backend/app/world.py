@@ -353,6 +353,7 @@ class World:
     slab_phase: int = 0
     slab_arm: str = "A4"
     slab_l_sink_m: float = 250_000.0
+    slab_seed_all_candidates: bool = False  # RFC 0023 Phase 1 rung 2 for initial slabs (#1180)
     slab_t_dead_years: float = 10_000_000.0
     warmup_k: float = 1.0
     warmup_tau_years: float = 50_000_000.0
@@ -877,6 +878,7 @@ def _seed_initial_slabs_if_active(
         "age_force_column": bool(world.age_force_column),
         "use_warmup": (world.slab_arm == "A4"),
         "is_premade_or_painted": (premade_world_id in ("earth", "pangaea")) or (painted is not None),
+        "seed_all_candidates": bool(getattr(world, "slab_seed_all_candidates", False)),
     }
     if slab_f_seed is not None:
         seeding_kwargs["f_seed"] = float(slab_f_seed)

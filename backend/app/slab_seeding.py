@@ -438,8 +438,13 @@ def seed_initial_slabs(
     f_seed: float = F_SEED_DEFAULT,
     use_warmup: bool = True,
     is_premade_or_painted: bool = False,
+    seed_all_candidates: bool = False,
 ) -> None:
-    """Populate initial contact fronts, mature seeded slabs, ribbons, inventory, ledger and warm-up centres."""
+    """Populate initial contact fronts, mature seeded slabs, ribbons, inventory, ledger and warm-up centres.
+
+    `seed_all_candidates` is RFC 0023's Phase 1 fallback rung 2 for initial slabs (#1180):
+    every oceanic down-going candidate is seeded mature, ignoring the `f_seed` target.
+    """
     if age_force_column:
         world.age_force_column = True
 
@@ -482,7 +487,8 @@ def seed_initial_slabs(
     total_length = sum(f.length_m for f in world.contact_fronts)
     systems = _group_trench_systems(candidates, plates_by_id, spacing_rad)
     rng = np.random.default_rng([int(world.seed), INITIAL_SLAB_STREAM])
-    selected = _select_systems(systems, float(f_seed) * total_length, rng, is_premade_or_painted)
+    target = math.inf if seed_all_candidates else float(f_seed) * total_length
+    selected = _select_systems(systems, target, rng, is_premade_or_painted)
 
     l_sink_m = float(getattr(world, "slab_l_sink_m", torque.SUBDUCTION_LSINK_M))
     ribbon_rows: list[slabs.SlabRibbon] = []

@@ -106,6 +106,24 @@ def test_seed_initial_slabs_reaches_f_seed_within_one_front_and_closes_ledger():
     assert world.slab_ledger.opening_balance_m3 > 0.0
 
 
+def test_seed_all_candidates_seeds_every_candidate_mature():
+    # RFC 0023 Phase 1 rung 2 for initial slabs (#1180): no f_seed target.
+    w_rung1 = generate_world(seed=101, node_density=0.5)
+    slab_seeding.seed_initial_slabs(w_rung1, f_seed=0.20)
+    w_rung2 = generate_world(seed=101, node_density=0.5)
+    slab_seeding.seed_initial_slabs(w_rung2, seed_all_candidates=True)
+
+    def seeded_len(w):
+        return sum(f.length_m for f in w.contact_fronts if f.attached_side >= 0)
+
+    assert seeded_len(w_rung2) > seeded_len(w_rung1)
+    for f in w_rung2.contact_fronts:
+        if f.attached_side >= 0:
+            assert math.isclose(f.side_c(f.attached_side), torque.SUBDUCTION_LSINK_M)
+            assert f.initial_slab_a or f.initial_slab_b
+    assert slabs.ledger_closes(w_rung2.slab_ribbons, w_rung2.slab_inventory, w_rung2.slab_ledger)
+
+
 def test_trench_system_cut_is_contiguous_along_trace():
     # Build one long 4-chunk trench (~45 deg along the equator) between oceanic plate 0 and continental plate 1.
     lons = np.linspace(-22.0, 22.0, 44)
