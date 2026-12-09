@@ -94,6 +94,13 @@ def main() -> None:
         path = OUT / f"glacier-{label}.png"
         _render_range(model, path)
         frames.append(Image.open(path).convert("RGB"))
+    points = Image.open(OUT / "elevation-points.png")
+    w, h = points.size
+    zoom = points.crop((int(w * 0.28), int(h * 0.30), int(w * 0.52), int(h * 0.72)))
+    zoom.resize((zoom.width * 3, zoom.height * 3), Image.NEAREST).save(
+        OUT / "elevation-points-zoom.png")
+    print("points zoom -> elevation-points-zoom.png")
+
     frames[0].save(OUT / "glacier-march.gif", save_all=True,
                    append_images=frames[1:], duration=900, loop=0)
 

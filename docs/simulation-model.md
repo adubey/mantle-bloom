@@ -8,7 +8,7 @@ The short version: plates of rock drift and collide to build the ground. Wind an
 
 *This overview drawing is a teaching picture, not a rendered world. The twelve pages below lead with real renders instead.*
 
-## The twelve pages
+## Contents
 
 | # | Page | What it covers |
 |---|---|---|
