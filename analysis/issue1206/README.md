@@ -31,7 +31,7 @@ while near-coast rain moves farther away and deep-inland rain remains severely l
 one deterministic snapshot, so run-to-run noise and held-out-world performance are not
 measured.
 
-| Metric (mm/year unless stated) | Control (one layer @ `e962d1e8`) | Experiment (two layers @ `b015711e`) | Δ | Variability / Noise | Gate / Target | Earth / Paper Ref | Status |
+| Metric (mm/year unless stated) | Control (one layer @ `e962d1e8`) | Experiment (two layers @ `7770df73`) | Δ | Variability / Noise | Gate / Target | Earth / Paper Ref | Status |
 |---|---:|---:|---:|---|---|---:|---|
 | Global rainfall error to Earth | 1,192 | 869 | -323 | Single snapshot; unmeasured | Lower error | 1,078 rainfall | `PASS` |
 | Ocean rainfall error to Earth | 1,721 | 1,227 | -494 | Single snapshot; unmeasured | Lower error | 1,168 rainfall | `PASS` |
@@ -62,9 +62,14 @@ climate-class result is mixed.
 
 ## Conservation and implementation limits
 
-The maximum seasonal atmospheric water-ledger residual was `5.91e-15`; the interface
-rainfall-remap residual was zero. The two-layer solve used 53 and 56 Krylov iterations for
-the two solstices, compared with 31 for each one-layer solve.
+The post-review Earth snapshot ran at commit `7770df73` on the same save
+(`a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7`). Its maximum
+seasonal atmospheric water-ledger residual was `6.20e-15`; the interface remap residual was
+zero. After removing inactive graph slots, the rain field matched the earlier two-layer
+capture within `1.82e-11 mm/year`. The solve now uses `2N` active states (twice the one-layer
+state count) plus one column-wind projection per season; it used 56 and 53 Krylov iterations
+for the two solstices, compared with 31 for each one-layer solve. A wall-clock before/after
+benchmark was not recorded.
 
 Production currently computes a single seasonal surface wind field. The added lower and
 upper transport velocities therefore use explicit `0.7×` and `1.6×` scales of that field,
