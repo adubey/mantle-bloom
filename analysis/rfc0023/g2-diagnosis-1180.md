@@ -216,3 +216,17 @@ lowers S2 at 150 Myr relative to sticky alone (0.312 vs 0.380). No
 there is still no 20-seed gate run and
 `SLAB_MEMORY_FOR_NEW_WORLDS` stays `False`. The next step remains an
 owner decision on RFC 0023.
+
+## MVP buoyancy onset: 3-seed screen (S1 unmoved, persistence holds)
+
+Knob `slab_buoyancy_onset` (off by default, `56d2fae6`): a fresh front
+attaches only to the older floor and only with >= 20 Myr of floor-age
+contrast when both sides consume and are dated; equal-buoyancy
+collisions book to inventory with no pull. Screened with sticky slabs
+on the three weak seeds at 100 Myr
+(`~/mantle-bloom-captures/rfc0023/g2-mvp-buoyancy-screen`): persistence
+0.586 / 1.090 / 1.645 (all >= 0.50, vs sticky-only 0.753 / 1.479 /
+1.437); S1 0.454 / 0.451 / 0.451 (vs 0.442 / 0.412 / 0.430 -- unmoved);
+S2 0.477 / 0.276 / 0.506 (vs 0.459 / 0.436 / 0.116 -- up in two seeds).
+Reading: fresh-onset gating does not set S1, which is dominated by
+seeded and clear-contrast fronts; the 10-seed ladder decides S2.
