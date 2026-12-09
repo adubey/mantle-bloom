@@ -46,3 +46,68 @@ test("a reading reports the river beside the pointer", () => {
 test("channel width grows with the square root of discharge", () => {
   assert.equal(channelWidthM(400), 2 * channelWidthM(100));
 });
+
+
+test("same-sized frames overwrite borrowed pixels but publish new state wrappers", () => {
+  const first = decodeRangeFrame(frameBytes());
+  const bytes = frameBytes();
+  new DataView(bytes).setUint16(GRIDS, 32000, true);
+  new DataView(bytes).setUint16(GRIDS + 8, 100, true);
+  new DataView(bytes).setUint16(GRIDS + 16, 2500, true);
+  new Uint8Array(bytes)[GRIDS + 18] = 40;
+  const next = decodeRangeFrame(bytes, first);
+  assert.notEqual(next, first);
+  assert.notEqual(next.state, first.state);
+  for (const field of ["elevationM", "iceM", "rainM", "surface"] as const) {
+    assert.equal(next[field], first[field]);
+  }
+  assert.equal(next.elevationM[0], 4000);
+  assert.equal(next.iceM[0], 10);
+  assert.equal(next.rainM[0], 2.5);
+  assert.equal(next.surface[0], 40);
+});
+
+test("a resolution change replaces only incompatible grids", () => {
+  const first = decodeRangeFrame(frameBytes());
+  const buffer = new ArrayBuffer(GRIDS + 7 * 16 + 2);
+  new Uint8Array(buffer).set(new Uint8Array(frameBytes(), 0, GRIDS));
+  new DataView(buffer).setUint32(4, 4, true);
+  const next = decodeRangeFrame(buffer, first);
+  assert.equal(next.n, 4);
+  assert.equal(next.elevationM.length, 16);
+  assert.equal(next.iceM.length, 16);
+  assert.equal(next.surface.length, 64);
+  assert.notEqual(next.elevationM, first.elevationM);
+  assert.notEqual(next.iceM, first.iceM);
+  assert.notEqual(next.surface, first.surface);
+  assert.equal(next.rainM, first.rainM);
+});
+
+test("rainfall resolution can change independently of the terrain grid", () => {
+  const first = decodeRangeFrame(frameBytes());
+  const buffer = new ArrayBuffer(GRIDS + 7 * 4 + 2 * 4);
+  new Uint8Array(buffer).set(new Uint8Array(frameBytes(), 0, GRIDS));
+  new DataView(buffer).setUint32(8, 2, true);
+  const next = decodeRangeFrame(buffer, first);
+  assert.equal(next.rainM.length, 4);
+  assert.notEqual(next.rainM, first.rainM);
+  assert.equal(next.elevationM, first.elevationM);
+});
+
+test("a rejected frame leaves borrowed pixels intact", () => {
+  const first = decodeRangeFrame(frameBytes());
+  const pixels = {
+    elevationM: first.elevationM.slice(),
+    iceM: first.iceM.slice(),
+    rainM: first.rainM.slice(),
+    surface: first.surface.slice(),
+  };
+  assert.throws(() => decodeRangeFrame(frameBytes().slice(0, GRIDS + 18), first), /expected/);
+  const badState = frameBytes();
+  new Uint8Array(badState)[16] = 0;
+  assert.throws(() => decodeRangeFrame(badState, first), SyntaxError);
+  assert.deepEqual(first.elevationM, pixels.elevationM);
+  assert.deepEqual(first.iceM, pixels.iceM);
+  assert.deepEqual(first.rainM, pixels.rainM);
+  assert.deepEqual(first.surface, pixels.surface);
+});
