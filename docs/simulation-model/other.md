@@ -2,7 +2,7 @@
 
 [Back to the Simulation Model index](../simulation-model.md) · Previous: [Maps and inspectors](maps-and-inspectors.md)
 
-![Plumes view. Quiet on this imported Earth-like world, because it carries no active plume heads.](../img/user-guide/plumes.png)
+![Plumes view. Quiet on this imported Earth, because it carries no active plume heads.](../img/user-guide/plumes.png)
 
 ## What's left out
 

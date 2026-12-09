@@ -28,7 +28,7 @@ Sea level itself can rise and fall for the whole planet at once, for example whe
 
 ## How this differs from other climate models
 
-In research climate models the ocean is a full partner. It is divided into boxes like the air, stepped forward in time, and allowed to store heat for centuries, surge, and mix warm surface water with cold deep water. Currents there are an outcome of the whole coupled calculation.
+In research climate models such as **CESM** the ocean is a full partner. It is divided into boxes like the air, stepped forward in time, and allowed to store heat for centuries, surge, and mix warm surface water with cold deep water. Currents there are an outcome of the whole coupled calculation.
 
 Here the ocean is a pattern worked out from the current shape of the basins and the winds, more like a map of prevailing drifts than a living fluid. Currents do not evolve hour by hour, carry no deep overturning, and remember no heat from past centuries. Sea temperature is carried along the currents to give the coast a temperature, and that is where their weather work ends.
 

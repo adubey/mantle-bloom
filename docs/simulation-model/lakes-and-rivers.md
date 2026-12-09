@@ -6,13 +6,13 @@
 
 *Blue lines are the larger rivers, blue patches are lakes, and white is ice. The biggest river here carries about as much water as a large river on Earth. Below is the same idea on a whole planet: low green land is where water collects.*
 
-![Elevation view of an Earth-like world. Low green lowlands and pale shallow coasts are where rivers gather and lakes sit.](../img/user-guide/lakes-rivers-world.png)
+![Elevation view of an Earth. Low green lowlands and pale shallow coasts are where rivers gather and lakes sit.](../img/user-guide/lakes-rivers-world.png)
 
 ## Rivers and lakes at a glance
 
 Water always runs downhill, so look at the low ground first. Short steep streams pour off the range on both sides. On flat ground they join into fewer, bigger rivers. Where the ground dips into a bowl, water stops and makes a lake. The lakes in the picture sit in the flat ground next to the range, because the crust there sags under the range's weight and makes a bowl.
 
-Three words help with everything on this page. A **basin** is all the land that drains into one low spot. A **catchment** is all the land upstream of a point on a river. **Discharge** is how much water passes a point each second, like counting buckets per second on a huge scale.
+Three words help with everything that follows. A **basin** is all the land that drains into one low spot. A **catchment** is all the land upstream of a point on a river. **Discharge** is how much water passes a point each second, like counting buckets per second on a huge scale.
 
 ## How rivers work
 

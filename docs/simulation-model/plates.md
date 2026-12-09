@@ -44,7 +44,7 @@ Reconstruction tools such as **GPlates** work backwards. Given shapes and motion
 
 Geodynamics codes such as **ASPECT** work from the bottom up. They solve how hot rock flows and deforms, in great detail and at great cost. A serious ASPECT run wants a workstation or a computing cluster, and a full climate model such as **CESM** wants a supercomputer. Mantle-Bloom borrows their force-balance idea but keeps the deep flow simple: fixed rising and sinking centres that sinking slabs do not change. It cannot show convection reorganising itself, and it runs on a laptop instead.
 
-World generators such as **WorldEngine** and **World Orogen** work from the top down, drawing believable mountains and climates from rules and noise. Mantle-Bloom shares their audience but ties its surface more tightly to its plates: height comes from rock columns, and climate feeds back into erosion, which changes the columns.
+World generators such as **WorldEngine** and **World Orogen** work from the top down, drawing believable mountains and climates from rules and noise. Mantle-Bloom ties its surface more tightly to its plates: height comes from rock columns, and climate feeds back into erosion, which changes the columns.
 
 The bargain, then, is detail for coupling and speed. Each part is simpler than the specialist tool for that part. In exchange, every part can push on every other part, on a laptop, while you watch.
 

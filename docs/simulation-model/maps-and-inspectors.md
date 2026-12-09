@@ -22,6 +22,8 @@ Deeper views show one hidden thing at a time: plates, crust thickness, mantle-la
 
 Maps show patterns. Inspectors answer questions about one thing.
 
+[add image here: screenshot of the Map View drop-down menu with the inspector entries visible]
+
 The **Plate Inspector** is covered in [Plates](plates.md#the-plate-inspector). The **River Inspector** lists and draws the river network and reports how much water each reach carries. The **Lake Inspector** shows each lake, its level, its spill point, and the family of lakes above and below it. The **Plates and Faults** view lays plate outlines over cracks inside plates and recent shakes, so you can see how boundary quakes and interior faults differ.
 
 The cross-section view cuts the planet along a great circle and shows the rock columns under the line: surface, crust, mantle lithosphere, and the softer mantle below. It is the best companion to [Lithosphere](lithosphere.md), because it turns the two thickness maps into one picture you can point at.

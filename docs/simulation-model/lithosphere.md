@@ -10,7 +10,11 @@ The two maps below show the same shell from above. The first colours crust thick
 
 ![Crust thickness map. Yellow is thick crust under high land.](../img/user-guide/lithosphere-hc.png)
 
+*Crust thickness from above. The thick yellow crust sits under plateaus and young ranges.*
+
 ![Mantle lithosphere thickness map.](../img/user-guide/lithosphere-hm.png)
+
+*Mantle-layer thickness from above. The two maps together describe the full column at each place.*
 
 ## The shell in cross-section
 
@@ -34,7 +38,7 @@ There is a cap on how thick the mantle layer may grow. Without a cap, a collisio
 
 Not all change comes from plate edges. A **mantle plume** is a column of hot rock rising slowly from deep below, like a blob in a lava lamp. Where a plume reaches the shell it can dome the land up, thin the column from below, and feed huge eruptions that flood the surface with lava. The cooled lava can become a plateau in the middle of a plate, far from any boundary.
 
-The plumes map shows where this heat reaches the surface. On an imported Earth-like world the map is quiet. On a world grown by the model, hot spots mark active plumes and the plateaus they built.
+The plumes map shows where this heat reaches the surface. On this imported Earth the map is quiet. On a world grown by the model, hot spots mark active plumes and the plateaus they built.
 
 Deep mantle flow also drags gently on the bottom of every plate. That drag is one of the forces that decides which way plates drift in [Plates](plates.md).
 

@@ -2,7 +2,7 @@
 
 [Back to the Simulation Model index](../simulation-model.md) · Previous: [Lakes and rivers](lakes-and-rivers.md) · Next: [Oceans](oceans.md)
 
-![Rain map of an Earth-like world. Dark blue over the ocean is wet air, and the paler land shows where less rain falls.](../img/user-guide/rain.png)
+![Rain map of an Earth. Dark blue over the ocean is wet air, and the paler land shows where less rain falls.](../img/user-guide/rain.png)
 
 *Dark blue is the wettest air. Much of it sits over warm ocean. A lot of that water never reaches deep into the land, and the maps below explain why.*
 
@@ -26,13 +26,13 @@ Plants give some water back. Forests breathe water vapour into the air, and that
 
 ## Temperature
 
-Temperature ties this page together. High ground is colder than low ground at the same latitude, by about 6.5 degrees Celsius for each kilometre of height. That steady drop with height is why snow sits on tropical mountains. A colder planet-wide setting lowers temperatures everywhere, which grows ice at the poles and on peaks.
+Temperature ties wind and rain together. High ground is colder than low ground at the same latitude, by about 6.5 degrees Celsius for each kilometre of height. That steady drop with height is why snow sits on tropical mountains. A colder planet-wide setting lowers temperatures everywhere, which grows ice at the poles and on peaks.
 
 The temperature map mixes three readings. Over land it shows air temperature. Over open ocean it shows water temperature carried by currents. Over ice it shows the ice surface temperature. So a sharp colour change at a coast is expected, not an error.
 
 ## How this differs from other climate models
 
-Research climate models divide the air into boxes stacked many layers high and step the weather forward minutes at a time, solving how air, water, and heat move and interact. Given enough computing, they can grow storms, seasons, and responses to changing gases. A single run can take a supercomputer, and the ground under them stays fixed.
+Research climate models such as **CESM**, and lighter ones such as **PlaSim**, divide the air into boxes stacked many layers high and step the weather forward minutes at a time, solving how air, water, and heat move and interact. Given enough computing, they can grow storms, seasons, and responses to changing gases. A single CESM run can take a supercomputer, and the ground under them stays fixed.
 
 No model stepping minutes at a time can run for a million years. Mantle-Bloom therefore does not simulate weather at all. It computes the *pattern* weather averages into: winds for the two opposite seasons, blended into a yearly picture, and rain as a yearly average. There are no individual storms, no rainy weeks, and no year-to-year variation. Temperature comes from set baselines adjusted for sunlight, height, and ice age, with no input for greenhouse gases.
 
@@ -42,7 +42,7 @@ What it buys with that simplicity is a moving planet. Because one climate solve 
 
 If land is dry under wet ocean air, look upwind for a range or a cold current. If one side of a range is green and the other is desert, you have found a rain shadow. Short bent arrows right at a coast are drawn for readability over a wider band than the model uses, so trust the open-ocean arrows most.
 
-Rain is handed to the rivers and lakes each step, so this page drives [Lakes and rivers](lakes-and-rivers.md). What falls as snow instead feeds [Glaciers](glaciers.md).
+Rain is handed to the rivers and lakes each step, so it drives [Lakes and rivers](lakes-and-rivers.md). What falls as snow instead feeds [Glaciers](glaciers.md).
 
 ## Try it
 
