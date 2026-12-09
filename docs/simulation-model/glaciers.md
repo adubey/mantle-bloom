@@ -46,6 +46,10 @@ The same story runs on the full planet, in a simpler form. Snow that survives th
 
 One limit is worth knowing. The model treats ice as settled into each step's climate, so a march shorter than one time step will not show. Glaciers also do not dig below their own bed level in the range model, so the deep finger-shaped lakes that real glaciers leave behind do not appear there.
 
+## Sources and further reading
+
+Snow and ice melt here follow the degree-day idea reviewed by Hock (2003) and measured by Braithwaite (1995, 2008): melt is counted from warm days above freezing, scaled by a factor fitted to real glaciers. How fast ice erodes its bed follows the field evidence collected by Cook et al. (2020), with an Alpine case in Herman et al. (2015). Settling fast ice inside a slow climate step follows the asynchronous coupling idea of Pollard et al. (1990). Sea-level bookkeeping for marine ice follows Goelzer et al. (2020), and the great ice-age volumes are Lambeck et al. (2014).
+
 ## Try it
 
 In the range view, set the temperature shift to a warm value and run the world forward. Then lower the temperature in two steps and run the same span again. Compare the glacier area readout with the biggest river. The river often peaks later, because it takes time for a bigger glacier to melt more water.

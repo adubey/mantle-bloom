@@ -30,6 +30,10 @@ Soil closes a loop. Good soil holds water and feeds denser cover. Denser cover r
 
 A desert under wet winds means a rain shadow or a cold current, not a mistake. Green poles mean a warm world setting or land that drifted there in a hot age. Rich resources with no mountains nearby mean old mountains, now worn flat. Check the crust map to confirm.
 
+## Sources and further reading
+
+The climate classes behind the living cover follow the Köppen-Geiger scheme as mapped by Peel, Finlayson, and McMahon (2007), the standard world map of those classes.
+
 ## Try it
 
 Find the largest desert on the combined map. Use the wind and temperature maps to name its cause before you look anything up: sinking dry air, a rain shadow, a cold current, or cold itself.

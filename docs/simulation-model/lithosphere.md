@@ -6,15 +6,7 @@
 
 *This is the lithosphere from the side. The slice is cut along a curve on the planet and depth is stretched so the layers can be seen. The top line is the surface. Below it sit the crust and then the mantle lithosphere, together forming the hard shell. The teal arrows show slow mantle flow beneath the shell. Labels mark 100 to 350 kilometres down.*
 
-The two maps below show the same shell from above. The first colours crust thickness: yellow is thick crust under high plateaus and young ranges, and ocean crust stays thin. The second colours the mantle layer underneath.
-
-![Crust thickness map. Yellow is thick crust under high land.](../img/user-guide/lithosphere-hc.png)
-
-*Crust thickness from above. The thick yellow crust sits under plateaus and young ranges.*
-
-![Mantle lithosphere thickness map.](../img/user-guide/lithosphere-hm.png)
-
-*Mantle-layer thickness from above. The two maps together describe the full column at each place.*
+The rest of this page explains the two thicknesses in that slice, then shows them from above.
 
 ## The shell in cross-section
 
@@ -47,6 +39,20 @@ Deep mantle flow also drags gently on the bottom of every plate. That drag is on
 Continents keep their oldest cores, called **cratons**, for billions of years. Craton rock is strong and hard to tear, so rifts and collisions tend to bend around it. In the craton map, red cratons are older than the run, orange ones formed during it, grey is ordinary land crust, and teal marks belts that were welded or torn and will not become craton.
 
 Volcanoes add new crust where one plate dives under another, and at plume hot spots. Faults are cracks inside a plate where the ground slips in small jumps. The Plates and Faults view collects those cracks and the shakes they cause. See [Maps and inspectors](maps-and-inspectors.md).
+
+## The two thicknesses from above
+
+![Crust thickness map. Yellow is thick crust under high land.](../img/user-guide/lithosphere-hc.png)
+
+*Crust thickness from above. The thick yellow crust sits under plateaus and young ranges, and ocean crust stays thin.*
+
+![Zoomed crust thickness at a mountain range meeting the ocean, on the west coast of South America. Thick yellow crust runs along the coast, with thin ocean crust offshore.](../img/user-guide/lithosphere-hc-zoom.png)
+
+*Zoomed in where a range meets the ocean: thick crust along the coastal range, thin crust offshore, and the boundary between them is the plate edge. This is the dynamic place to compare with the elevation map.*
+
+![Mantle lithosphere thickness map.](../img/user-guide/lithosphere-hm.png)
+
+*Mantle-layer thickness from above. The two maps together describe the full column at each place.*
 
 ## Reading the maps
 

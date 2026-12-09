@@ -23,7 +23,7 @@ The short version: plates of rock drift and collide to build the ground. Wind an
 | 9 | [Ledgers](simulation-model/ledgers.md) | The account books that prove no rock or water was created from nothing |
 | 10 | [Tuning a world and imaginary worlds](simulation-model/making-and-tuning.md) | Birth choices, painted and sketched worlds, tuning knobs, loading and saving |
 | 11 | [Maps and inspectors](simulation-model/maps-and-inspectors.md) | How to read each view and ask about one place |
-| 12 | [Other topics](simulation-model/other.md) | What's left out |
+| 12 | [Limitations](simulation-model/other.md) | What's left out |
 
 Pictures and how to remake them are in [img/user-guide/README.md](img/user-guide/README.md). Pages for builders of the program — architecture, the interface reference, and debugging guides — sit alongside this guide in the docs folder.
 

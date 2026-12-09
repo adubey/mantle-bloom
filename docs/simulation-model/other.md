@@ -1,4 +1,4 @@
-# 12. Other topics
+# 12. Limitations
 
 [Back to the Simulation Model index](../simulation-model.md) · Previous: [Maps and inspectors](maps-and-inspectors.md)
 
@@ -14,6 +14,10 @@ Plates are treated as one shell of tiles, so some fine behaviour at boundaries i
 
 None of this makes the model useless. It means you should trust its big patterns more than its small ones. A rain shadow in the right place is a real result. The exact year a particular valley floods is not.
 
+
+## Related work
+
+How this model compares with research climate models, plate reconstruction tools, and geodynamics codes is kept on its own page: [Related work](../related-work.md).
 
 ## The end of the tour
 

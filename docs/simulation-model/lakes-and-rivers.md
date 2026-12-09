@@ -2,9 +2,9 @@
 
 [Back to the Simulation Model index](../simulation-model.md) · Previous: [Glaciers](glaciers.md) · Next: [Wind and rain](wind-and-rain.md)
 
-![Mountain-range view. Thin blue lines are rivers, and the flat blue areas are lakes in the low ground on both sides of the range.](../img/user-guide/range-rivers-lakes.png)
+![Flat lowland from the mountain-range view, with no mountains in frame. Thin blue lines are rivers crossing flat land, and blue patches are lakes.](../img/user-guide/lakes-flat.png)
 
-*Blue lines are the larger rivers, blue patches are lakes, and white is ice. The biggest river here carries about as much water as a large river on Earth. Below is the same idea on a whole planet: low green land is where water collects.*
+*This is the mountain-range view cropped to its flat lowland, so no mountains are in frame. Rivers wander across the flat land and end in lakes where the ground dips. The biggest river in the full range run carries about as much water as a large river on Earth. Below is the same idea on a whole planet: low green land is where water collects.*
 
 ![Elevation view of an Earth. Low green lowlands and pale shallow coasts are where rivers gather and lakes sit.](../img/user-guide/lakes-rivers-world.png)
 
@@ -55,6 +55,10 @@ Fast water carries more rock waste than slow water. A steep mountain stream can 
 In the mountains, rivers saw down into the rock and carve valleys. At the mountain foot, the load drops and builds a fan of sediment. Across plains, dropped sediment raises the flat land bit by bit. In lakes, fine mud settles to the bottom, so lakes slowly fill in and turn into flat lake beds. At the coast, the last of the load spreads into shallow water and can push the shoreline out.
 
 Ice melt, rain, and slope all feed this system, so a colder or wetter world usually moves more rock. See [Glaciers](glaciers.md) for how ice does the same job with different tools.
+
+## Sources and further reading
+
+River speed in the model follows the measured relation in Raymond et al. (2012), which links a reach's mean velocity to its discharge. How rain splits between runoff and drying follows the Budyko framework, in the form given by Fu, which balances available water against available energy. The full range picture behind the crop above is `range-rivers-lakes.png` in this guide's image folder.
 
 ## Try it
 

@@ -1,6 +1,6 @@
 # 11. Maps and inspectors
 
-[Back to the Simulation Model index](../simulation-model.md) · Previous: [Tuning a world and imaginary worlds](making-and-tuning.md) · Next: [Other topics](other.md)
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Tuning a world and imaginary worlds](making-and-tuning.md) · Next: [Limitations](other.md)
 
 ![Combined map. This is the everyday view: living cover colours over shaded land height.](../img/user-guide/combined.png)
 
@@ -17,6 +17,12 @@ The **elevation** view shows height and depth with colour and shading. It is the
 The climate views show temperature, rain, wind, currents, and humidity one at a time. They all come from the same worked-out moment, so they agree with each other. The wind and current views draw a few long smooth arrows along the main flow instead of one stubby arrow per cell. Long arrows are easier to read, but they are a smoothed sketch of the true flow, so trust them most in open country and open ocean.
 
 Deeper views show one hidden thing at a time: plates, crust thickness, mantle-layer thickness, plumes, cratons, resources, and soil quality. The lithosphere page explains the rock views. Debug views exist too, such as one that colours each patch by whether it gained or lost height last step, and one that colours it by which process last touched it. Those two are the fastest way to see erosion and mountain building pull in opposite directions.
+
+## Finding the inspectors
+
+The inspectors are not in the main Map View list. Load the page with the debug flag (`?deb` at the end of the address), then open **Map View → Debug**, where Plate Inspector, Rivers, Lake Inspector, and Plates & Faults live alongside the diagnostic views. Without that step the inspectors appear to be missing, which is the most common confusion with them.
+
+[add image here: screenshot of the Map View menu open at Debug, with the inspector entries visible]
 
 ## The inspectors
 

@@ -32,9 +32,15 @@ A saved world keeps the plates, their tiles, and everything written on the tiles
 
 Old saves keep working as the model grows. New fields start at sensible empty values in old worlds rather than breaking the load. If an old world looks strangely empty of lakes or ice at first open, step it once before judging it. Imaginary worlds you paint yourself save and load exactly like grown ones, so an experiment can be kept, shared, and resumed.
 
-## The range world
+## Limitations of a made-up world
 
-The mountain-range view is its own small tuning bench. Its sliders set how fast the plates converge, which way the wind blows, how much rain falls, and how warm the air is. Because it runs fast and saves nothing, it is the safest place to build intuition before tuning a whole planet. Start with the exercises in [Glaciers](glaciers.md) and [Lakes and rivers](lakes-and-rivers.md).
+Every world in this model is Earth-sized, with Earth's gravity and a similar rock makeup assumed throughout. There is no smaller or larger planet option, so a Mars-sized or super-Earth world cannot be made by tuning.
+
+The model also starts from a ready-made planet. It does not simulate the early solar system: no cooling from a molten start, no forming Moon, and no planetary impacts, whether the giant impact that made Earth's Moon or the asteroid that ended the dinosaurs. Worlds begin with plates and relief already in place, as described above, and history runs forward from there.
+
+## The range view is not a world
+
+The mountain-range view is not a world and is not supposed to be one. It saves nothing and shares nothing with the planet simulation. It is its own small tuning bench. Its sliders set how fast the plates converge, which way the wind blows, how much rain falls, and how warm the air is. Because it runs fast and saves nothing, it is the safest place to build intuition before tuning a whole planet. Start with the exercises in [Glaciers](glaciers.md) and [Lakes and rivers](lakes-and-rivers.md).
 
 ## Try it
 
