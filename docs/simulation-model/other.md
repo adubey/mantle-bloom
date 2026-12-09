@@ -1,63 +1,31 @@
-# 9. Other topics
+# 12. Other topics
 
-[Back to the Simulation Model index](../simulation-model.md) · Previous: [Ledgers](ledgers.md)
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Making and tuning a world](making-and-tuning.md)
 
-![Temperature view: annual land air temperature, advected sea-surface temperature over open ocean, and ice-surface temperature over glaciers and sea ice.](../img/user-guide/temperature.png)
+![Plumes view. Quiet on this imported Earth-like world, because it carries no active plume heads.](../img/user-guide/plumes.png)
 
-*Temperature render (`view=temperature`, Behrmann) of `earth-etopo2022.bloom`. Temperature
-drives biomes, ice, and hydrology, but it is a field produced by the layers in the earlier
-pages rather than a layer of its own — which is why it lives here.*
+## What is left
 
-## What did not fit the eight layers
+The first eleven pages follow rock and water through the planet. This page collects what does not belong to one layer: what the model leaves out, how worlds are stored, and where to go next.
 
-The first eight pages follow water and rock through the planet. Everything else the model
-does — making the picture, classifying the surface, tuning the knobs, and the reference
-detail behind each page — is gathered here so nothing from the original docs is lost.
+## What the model leaves out
 
-### Making the picture
+The model is a sketch of a planet, not the planet. It leaves out weather from day to day, so rain is a yearly average, not storms. Ice is settled into each step's climate, so marches shorter than a step do not show. Rivers keep to their downhill network and do not meander, flood sideways, or cut new channels across plains in the way real rivers do. Glaciers in the range world do not dig below their beds, so they leave no deep finger lakes.
 
-Projections (`projections.py`, Behrmann and Eckert IV among them), the PNG renderer
-(`render_image.py`, with parallel Rust rendering), view rotation shared by every map, the
-tessellated WebGL views that draw the plate node mesh in the browser, and the four inspectors
-(Plate, River, Lake, Plates & Faults) that draw raw JSON client-side. Ice smoothing on the
-maps also lives here. See [Rendering and inspectors](rendering-and-inspectors.md) and
-[Debug map views](../debugging/map-views.md) for the diagnostic views (`geomorph`,
-`elevReason`, `overlapAge`, `nodeAge`, `speckle`, and friends).
+Plates are treated as one shell of tiles, so some fine behaviour at boundaries is smoothed over. Old ocean crust gains its mantle layer as it cools by a simple rule rather than a full heat simulation. Sea ice is drawn smoothly on maps even where the stored edge is jagged.
 
-### Biomes, resources, and soil
+None of this makes the model useless. It means you should trust its big patterns more than its small ones. A rain shadow in the right place is a real result. The exact year a particular valley floods is not.
 
-Biome classification (`biomes.py`) reads the climate fields and paints the combined view.
-Resources and soil quality (`geology.py`, plus volcanism's own eruption roll) get their own
-map views (`resources`, `soilQuality`). Live tuning knobs
-(`world.TUNING_MULTIPLIER_FIELDS`) scale process rates without restarting the world; their
-effect sizes are tabulated in the reference. See [Climate: biomes](climate.md#biomes-biomespy)
-and [Surface processes: resources and soil](surface-processes.md#resources-and-soil-geologypy-plus-volcanismpys-own-eruption-roll).
+## Saving and loading worlds
 
-### Generation extras
+A saved world keeps the plates, their tiles, and everything written on the tiles: height, water, ice, channels, and more. Weather answers are worked out again after loading, so a freshly loaded world needs one step before its rivers and ice look fully alive again.
 
-Painted worlds, outline sketches, and the synthetic relief that gives a newborn world a
-tectonic past live with plate generation in [Foundations and generation](foundations.md).
-The mountain-range model has its own page: [Mountain-range view](../mountain-range.md).
+Old saves keep working as the model grows. New fields start at sensible empty values in old worlds rather than breaking the load. If an old world looks strangely empty of lakes or ice at first open, step it once before judging it.
 
-### Around the model
+## Around the model
 
-- [Architecture](../architecture.md) — stack, request flow, module map.
-- [API reference](../api-reference.md) — every route the frontend uses, including
-  `/worlds/{world_id}/render`, `/plates`, `/rivers`, `/lakes`, and `/range/api`.
-- [Save compatibility](../save-compatibility.md) — what may change in pickled state.
-- [Design principles](../design-principles.md) and [Related work](../related-work.md).
-- [Debugging](../debugging.md) — offline CLI, replay logs, and the per-topic script guides.
-- [Profiling](../profiling.md), [Hosting](../hosting.md), [Packaging](../packaging.md),
-  [Release notes](../release-notes.md), [Hex export format](../hex-export-format.md).
+The architecture guide explains how the program is put together. The application programming interface reference lists every address the front end calls. The debugging guides cover the offline tools and the diagnostic map views. Release notes, hosting, and packaging notes sit alongside them in the docs folder. Those pages are written for builders of the program, while these twelve pages are written for readers of the planet.
 
-### Detailed reference (the original topic pages)
+## The end of the tour
 
-These six pages keep the full rules, units, constants, and code locations behind the eight
-layer pages, with their original anchors intact:
-
-- [Foundations and generation](foundations.md)
-- [Tectonics and lithosphere](tectonics.md)
-- [Climate and atmospheric flow](climate.md)
-- [Surface processes and resources](surface-processes.md)
-- [Hydrology and glaciation](hydrology.md)
-- [Rendering and inspectors](rendering-and-inspectors.md)
+You now have the whole loop. Plates build the ground. Wind and rain weather it. Oceans move its heat. Rivers, lakes, and ice carry its crumbs downhill. The rock below floats, bends, and occasionally erupts. Accounts check that nothing was invented along the way. When a world surprises you, walk the loop in that order and the surprise usually names itself.

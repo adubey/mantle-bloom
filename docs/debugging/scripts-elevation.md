@@ -2,7 +2,7 @@
 
 These scripts check whether elevation is backed by its crustal column, how often land
 saturates at `MAX_ELEVATION_M`, and how Earth-like a world's relief is. The isostasy model is
-described in [simulation-model/foundations.md](../simulation-model/foundations.md).
+described in [simulation-model/making-and-tuning.md](../simulation-model/making-and-tuning.md).
 
 Except for `measure_initial_relief.py`, these scripts come from the #171 sweep investigation.
 They reuse [`sweep_lib.py`](scripts-infrastructure.md#sweep_libpy)'s seeds (`SWEEP_SEEDS`),

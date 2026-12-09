@@ -2,77 +2,40 @@
 
 [Back to the Simulation Model index](../simulation-model.md) · Next: [Glaciers](glaciers.md)
 
-![Plates view of an Earth-like world: each colour is one tectonic plate. Oceanic plates are the large blue areas; continental plates carry the landmasses.](../img/user-guide/plates.png)
+![Plates view of an Earth-like world. Each colour is one tectonic plate.](../img/user-guide/plates.png)
 
-*Plates render (`view=plates`, Behrmann projection) of the imported Earth world
-(`earth-etopo2022.bloom`, 66 plates). This is the same plate data the Plate Inspector shows:
-the Inspector (`PlateInspector.tsx`) draws it client-side from `GET /worlds/{world_id}/plates`
-instead of a baked PNG. Open it with Map View → Plate Inspector (needs `?deb`).*
+*Each colour is one plate. The big blue plates sit under the oceans, and the smaller plates carry most of the land. This picture comes from an Earth-like world with 66 plates.*
 
 ## What you are seeing
 
-Every colour is one plate. A plate is a flexible sheet of four-sided cells on a sphere, not a
-fixed grid tile: a large cell can split into four smaller cells where more detail is needed.
-Each cell carries a vertical rock column (see [Lithosphere](lithosphere.md)), and the surface
-height comes from that column, so when you look at a normal elevation map you are looking at
-the tops of these plates.
+The hard outer shell of a planet is broken into huge slabs called **plates**. The plates float on hotter, softer rock below, and they drift very slowly. Mantle-Bloom builds its whole world out of plates, so this is the page to start with.
 
-Things to notice in the screenshot:
+Each plate is made of many small four-sided patches joined together like tiles on a curved roof. Each tile holds a column of rock, and the top of that column is the ground you see on an elevation map. Where tiles need more detail, such as along a busy coast, one big tile can split into four small ones.
 
-- **Plate size varies a lot.** A few oceanic plates cover whole ocean basins, while
-  continental areas are broken into more, smaller plates. Plate count is chosen automatically
-  from the seed at generation; it is not a user slider.
-- **Boundaries are where the action is.** Where two colours meet, plates push together, pull
-  apart, or slide past each other. That contact thickens or thins the rock columns, builds
-  mountains and ocean basins, and feeds volcanoes and faults.
-- **Plates carry their terrain with them.** Terrain cells rotate exactly with their own plate,
-  so fields stored per cell (elevation, lake depth, glacier depth, channels) need no advection
-  scheme to follow the crust. See [Interfaces between layers](interfaces.md).
+Two things are worth noticing in the picture. First, plates come in very different sizes, and that is normal. Second, almost everything interesting happens where two colours meet. Plates meet in three ways, and each way makes a different landscape.
 
-In the Plate Inspector itself, clicking a plate reports its `speed_cm_per_yr` (shown red when
-railed at `mantle.MAX_PLATE_RATE`), its Euler pole, median elevation and submerged fraction
-(red when a continental plate is more than half under water), which plates it overlaps and
-since when, and any active collision timers. Concentric rings, one plate's dots sitting inside
-a neighbour's outline, or a long straight sawtooth chord across open ocean are the visual
-signs of pole winding, overlap, and an over-extended lattice. The full field walkthrough is in
-[Debug map views](../debugging/map-views.md#plate-inspector-fields).
+## Where plates push, pull, and slide
 
-## How plates move and change
+When two plates **push together**, the land can crumple up into mountains. If one plate is under the ocean, it usually dives under the other plate instead. That diving can melt rock below, and the melt can rise and build a line of volcanoes.
 
-Each step first rotates every plate, then reconciles territory. The motion phase runs once
-for the whole world through `torque.shift_plates_quasistatic(world, years)`: it gathers force
-inputs from the same pre-step geometry, assembles a coupled drag system, solves all angular
-rates at once, and only then rotates the plates. After rotation, `Plate.deform` checks each
-plate's footprint against the sphere minus every other plate's territory. Overlap means crust
-is being overridden or compressed; open space is where a boundary may advance. Deformation
-still runs once per plate in a freshly randomised order each turn.
+When two plates **pull apart**, the ground thins and sinks. A valley can open on land, and if the pulling goes on long enough, a new ocean can fill the gap. New ocean floor is made in the middle of that gap.
 
-At the boundary, the rock columns change by contact type:
+When two plates **slide past** each other, the ground mostly shakes and cracks along the line where they grind. The land may lift a little, but it does not grow tall mountains the way a head-on push does.
 
-- **Push together:** continental crust and its mantle lithosphere thicken, building mountains.
-  Oceanic crust usually subducts; where it sinks under a continent, melting adds volcanic-arc
-  crust.
-- **Pull apart:** crust and mantle lithosphere thin, and if the crust gets thin enough, melting
-  adds new oceanic crust at the opening.
-- **Slide past:** a small local surface uplift, with no column-thickness change from that term.
+Over millions of years, plates can also join into one plate, split into two, or slide so far that one sits on top of another. The planet fixes these messes as it goes. It fills gaps with new tiles, removes tiles that get swallowed, and keeps the shell covered with no holes.
 
-Plates also merge, split along rift lines, heal gaps, and host cratons, faults, mantle plumes
-and volcanism. Those live in [Lithosphere](lithosphere.md) and the detailed reference.
+## Why the world is not drawn on graph paper
 
-## Where plates come from
+Many planet models use a fixed grid of squares, like graph paper wrapped around a ball. That causes trouble near the poles, because the squares get squeezed into thin wedges there.
 
-A new world starts from a cratons-first layout (`continent_layout.py`, `plate_partition.py`):
-stable continental cores are placed first, plates are partitioned around them, and a synthetic
-tectonic history paints starting relief (`synthetic_relief.py`). You can also paint a world
-(`painted_world.py`) or sketch an outline (`worldsketch.py`). Because the cells are not a
-latitude–longitude grid, the model avoids pinching cells at the poles; each plate keeps its
-own local frame.
+Mantle-Bloom does not use a fixed grid. Each plate carries its own tiles, and the tiles move with the plate. A lake, a glacier, or a river channel written on a tile stays on that tile as the plate drifts. Nothing needs to be redrawn onto a new grid each step, and the poles work the same as everywhere else.
 
-## Detailed reference
+## The Plate Inspector
 
-- [Tectonics and lithosphere](tectonics.md) — boundary evolution, quad deformation, merge and
-  split, gap filling, cratons, plumes, volcanism, faults.
-- [Foundations and generation](foundations.md) — why not a grid, plate-local frames, initial
-  generation, painted and sketched worlds, mantle flow, known simplifications.
-- [Rendering and inspectors](rendering-and-inspectors.md#plate-inspector) — Inspector layout
-  and the bounding-ellipse fit; [Fault inspector](rendering-and-inspectors.md#fault-inspector).
+The Plate Inspector shows this same plate data in a form you can click. Pick a plate and it tells you how fast the plate moves, which way it is turning, how high its land sits on average, and how much of it is under water. It also shows which neighbours the plate is sitting on top of, and for how long.
+
+Three patterns are worth learning to spot there. Rings like ripples can mean a plate's turning is drawn badly. One plate's dots sitting inside another plate's outline means the plates overlap. A long straight saw-tooth edge across open ocean means a plate has stretched too far and needs a closer look.
+
+## Try it
+
+Open the Plate Inspector and click the biggest ocean plate you can find. Note its speed. Then click a small plate next to a mountain belt and compare. Small plates near busy edges usually move and change faster than huge quiet ocean plates.

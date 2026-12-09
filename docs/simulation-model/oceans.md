@@ -2,62 +2,34 @@
 
 [Back to the Simulation Model index](../simulation-model.md) · Previous: [Wind and rain](wind-and-rain.md) · Next: [Lithosphere](lithosphere.md)
 
-![Ocean currents view: teal arrows are the broad gyre flow, red arrows are warm western-boundary-style currents, and blue arrows are cold flow.](../img/user-guide/ocean-currents.png)
+![Ocean currents map. Teal arrows are broad slow flows, red arrows are warm fast flows along coasts, and blue arrows are cold flows.](../img/user-guide/ocean-currents.png)
 
-*Ocean currents render (`view=oceanCurrents`, Behrmann) of `earth-etopo2022.bloom`. Arrows
-are super arrows traced from the computed annual current field; see the coastal caveat in
-[Wind and rain](wind-and-rain.md).*
+*The arrows curl into big loops called gyres. Red marks the warm fast limbs along western coasts, and blue marks cold returns.*
 
 ## What you are seeing
 
-The arrows organise into gyres: broad, slow turning in the ocean basins, with fast, narrow
-flow where a gyre runs against a western coastline. The red arrows are the warm, fast limbs
-(the Gulf Stream and Kuroshio pattern); the blue arrows are cold returns. Continents steer
-everything — there is no current through a landmass, and a basin that a continent closes off
-gets its own circulation.
+Ocean water moves. Wind drags the surface, the planet's spin bends the flow, and continents block it. The result is a set of huge slow loops, one or more in each ocean basin. Water crawls across the middle of a gyre, then races back along the western edge of the basin in a narrow fast current, the way water jets along one side of a stirred bowl.
 
-Currents matter beyond the map because they move heat. The model advects baseline sea-surface
-temperature upstream along the currents, then hands that temperature field to the moisture
-solve and to the temperature map. A warm current offshore keeps the coast wet and mild; a
-cold current dries and chills it. This is the ocean's half of the rain shadows in
-[Wind and rain](wind-and-rain.md).
+The famous pattern on Earth is the Gulf Stream in the Atlantic and its twin in the Pacific. They carry warm tropical water toward the poles. The cold flows that complete each loop bring chilly water back toward the equator.
 
-## What counts as ocean
+## Why currents matter for the land
 
-Ocean is not "below sea level". A cell is ocean only when its water connects to the world
-ocean through other ocean cells; an enclosed depression below sea level is land carrying a
-lake (see [Lakes and rivers](lakes-and-rivers.md)). Hydrology owns that connectivity mask,
-and climate uses it on both of its grids, so a newly flooded basin changes the currents only
-when it truly joins the sea. The wind grid calls a pixel ocean at 50% overlap; the coarser
-moisture grid takes the majority of its wind pixels and resolves ties as ocean.
+Currents carry heat, and heat changes weather. Warm water offshore evaporates more, warms the air, and often makes the coast wetter and milder. Cold water offshore chills the air and can leave a coast dry even with ocean right there. Some of Earth's driest coasts sit next to cold currents.
 
-## Bathymetry, sea level, and ice
+The model carries sea-surface temperature along the currents and uses that temperature in its rain and temperature maps. So if you change the shape of an ocean basin, you change the currents, and then the rain on nearby land changes too. The ocean is not a blue backdrop. It is part of the weather machine in [Wind and rain](wind-and-rain.md).
 
-The seafloor is part of the same rock columns as the land: young oceanic crust near a ridge
-sits high, old crust subsides as it cools, and isostasy sets the depth from crust and
-mantle-lithosphere thickness (`bathymetry.py`). Eustatic sea level (`eustasy.py`) then moves
-the shoreline over that floor as ocean volume changes. Sea ice smooths and softens at its edge
-on the maps; temperature over perennial ice shows ice-surface temperature rather than water
-temperature.
+Currents also need a joined-up ocean. Water that is cut off in a basin below sea level is a lake, not sea, and no current runs through it. See [Lakes and rivers](lakes-and-rivers.md#how-lakes-work).
 
-Because currents are computed from the current coastline and bathymetry, they are downstream
-of tectonics: open a gateway between basins in [Plates](plates.md) and the gyres reorganise
-next step. Deposition from rivers (see [Lakes and rivers](lakes-and-rivers.md#erosion-and-deposition))
-shallows the shelf meanwhile, and the `geomorph` view shows where the coast is gaining or
-losing ground each step.
+## The sea floor and sea level
+
+The floor under the ocean is the top of the same rock columns that make the land. New ocean floor near a spreading gap sits high, because it is hot. As it ages and cools it sinks, so old deep basins are far from the places where new floor is made. Thick light crust floats high and thin dense crust sits low, which is the main reason continents stand above the sea at all. That balance is explained in [Lithosphere](lithosphere.md).
+
+Sea level itself can rise and fall for the whole planet at once, for example when ice caps grow and lock up water on land. A falling sea can join islands to a continent and turn shallow sea into dry plains. A rising sea can drown low coasts and cut new straits, which then reroutes the currents.
 
 ## Reading the map
 
-- **A gyre with no fast limb** usually means the basin is wide open with no western boundary
-  to squeeze against.
-- **Arrows crossing a coastline** are the coastal drawing band, not flow over land; the model
-  terminates a current streamline where the valid (ocean) fraction drops below one half.
-- **Warm arrow, dry coast** points upwind: check for a range between the current and the
-  interior before blaming the ocean.
+A gyre with no fast red limb usually means a wide open basin with no coast to squeeze against. Arrows that seem to cross a coastline are a drawing aid near coasts, not water flowing over land. Real currents stop at land. If a warm current flows past a dry coast, look inland for a mountain wall before blaming the ocean.
 
-## Detailed reference
+## Try it
 
-- [Climate](climate.md#climate-climatepy) — current computation and SST advection in the
-  climate pipeline.
-- [Surface processes](surface-processes.md) — bathymetry, isostasy, and eustatic sea level;
-  [Hydrology](hydrology.md#which-water-below-sea-level-is-ocean) — the ocean mask.
+Pick an ocean basin and trace one full loop with your finger. Note where the loop runs fast and warm, and which coast that warms. Then check that coast on the rain map.

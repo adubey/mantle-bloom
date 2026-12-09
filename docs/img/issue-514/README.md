@@ -20,12 +20,12 @@ art can be replaced without rebuilding the annotations.
 ## Figures created
 
 - `plate-territory.svg` — oblique view of one plate's cell footprint and its independent
-  neighbor lattice; used in [Plate-local frames](../../simulation-model/foundations.md#plate-local-frames).
+  neighbor lattice; used in [Plate-local frames](../../simulation-model/plates.md).
 - `plate-relief.svg` — the plate lattice carrying elevation relief and surface fields; also
-  used in [Plate-local frames](../../simulation-model/foundations.md#plate-local-frames).
+  used in [Plate-local frames](../../simulation-model/plates.md).
 - `lithosphere-cross-section.svg` — conceptual convergent mountain belt with ground surface,
   Moho, crust, thickened mantle lithosphere, lithosphere base and asthenosphere; used in the
-  [tectonics and lithosphere](../../simulation-model/tectonics.md) page.
+  [tectonics and lithosphere](../../simulation-model/plates.md) page.
 
 ## Useful next figures
 

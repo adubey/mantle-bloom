@@ -1,0 +1,35 @@
+# 11. Making and tuning a world
+
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Biomes, resources, and soil](biomes-resources-soil.md) · Next: [Other topics](other.md)
+
+![Elevation view of a young world. The land is still close to how it was first laid out.](../img/user-guide/lakes-rivers-world.png)
+
+## What you are seeing
+
+Every world starts as an act of layout. The model first places the old strong cores of continents, then divides the shell into plates around them, then gives the land a rough past. That rough past matters. A world that starts perfectly smooth would take ages to grow its first mountains, so new worlds start with relief already sketched in, as if tectonics had been running before you arrived.
+
+The number of plates is chosen for you from the seed. Your main choices at birth are the seed itself, how much of the shell is continental, how much of the surface is land, and whether land is kept away from the poles. The same seed always makes the same starting world. Change the seed to shop for a geography you like.
+
+Point density is the other birth choice worth knowing. Denser worlds have more, smaller tiles. They show finer coasts and rivers, and they run slower. Climate density is separate and controls how finely wind and rain are worked out.
+
+## Painting and sketching a world
+
+You do not have to accept a random geography. A painted world lets you place land, plates, and motions by hand, so you can ask what-if questions such as what happens when one continent rams another. An outline sketch lets you draw continent shapes in ink and have the model fill in plates beneath them.
+
+Painted and sketched worlds are best for learning. Random worlds mix every cause at once. A painted collision isolates one cause, so when mountains rise in the painted spot and nowhere else, you know why.
+
+## Tuning while the world runs
+
+Tuning knobs are multipliers that make one process stronger or weaker while the world runs: more erosion, weaker volcanism, faster cooling, and so on. They do not rebuild the world. They change the rates from the next step onward.
+
+Use one knob at a time, and write down what you changed. If you turn three knobs and the world improves, you have learned nothing about which knob helped. Turn one, step the world, and read the maps and accounts before touching another. The [Ledgers](ledgers.md) are especially useful here, because a knob that quietly creates or destroys material shows up as a growing leftover.
+
+Knobs are for exploring, not for fixing faults. If a knob only hides a problem, the problem is still there at other settings. A good habit is to return every knob to its middle value and check that the behaviour you liked still makes sense.
+
+## The range world
+
+The mountain-range view is its own small tuning bench. Its sliders set how fast the plates converge, which way the wind blows, how much rain falls, and how warm the air is. Because it runs fast and saves nothing, it is the safest place to build intuition before tuning a whole planet. Start with the exercises in [Glaciers](glaciers.md) and [Lakes and rivers](lakes-and-rivers.md).
+
+## Try it
+
+Make two worlds from nearby seeds with the same settings. Step both the same span. Note which features differ wildly, such as continent shape, and which stay similar, such as how wet the windward coasts are. The first kind is luck of the layout. The second kind is the physics showing through.

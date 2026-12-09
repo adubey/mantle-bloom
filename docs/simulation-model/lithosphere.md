@@ -2,82 +2,48 @@
 
 [Back to the Simulation Model index](../simulation-model.md) · Previous: [Oceans](oceans.md) · Next: [Interfaces between layers](interfaces.md)
 
-![Crust thickness (Hc) view: yellow is thick crust. The Tibetan Plateau and the Andes stand out; ocean crust stays thin and blue.](../img/user-guide/lithosphere-hc.png)
+![Crust thickness map. Yellow is thick crust, and it sits under the highest land such as great plateaus and young mountain belts.](../img/user-guide/lithosphere-hc.png)
 
-*Crust thickness (`view=hc`, Behrmann) of `earth-etopo2022.bloom`. The matching
-mantle-lithosphere thickness (`view=hm`) is below. On a generated world these two fields vary
-far more than on this imported Earth, where they are initialised from elevation.*
+*Yellow means thick crust. On this Earth-like world the thickest crust sits under the great plateau of central Asia and the long western range of South America. Ocean crust stays thin. The next map shows the layer underneath.*
 
-![Mantle-lithosphere thickness (Hm) view.](../img/user-guide/lithosphere-hm.png)
+![Mantle lithosphere thickness map.](../img/user-guide/lithosphere-hm.png)
 
 ## What you are seeing
 
-Every terrain cell hides a vertical rock column with two thicknesses:
+The **lithosphere** is the planet's hard outer shell. It is the part that breaks into plates. Under every patch of ground, the model keeps a column of rock with two thicknesses.
 
-- **Hc — crust thickness.** The outer rocky layer: continents and ocean floor.
-- **Hm — mantle-lithosphere thickness.** The strong uppermost mantle that rides with the
-  crust as part of the plate. It is only the rigid top of the mantle, not the whole mantle.
+The first is **crust thickness**, the rocky outer layer. Land crust is thick and light. Ocean crust is thin and denser. Typical land crust starts near 35 kilometres thick, and mature ocean crust near 11 kilometres.
 
-A typical continental column starts near 35 km of crust over 100 km of mantle lithosphere. A
-mature ocean-floor column starts near 11 km over 40 km, and very young crust at a mid-ocean
-ridge starts with thin mantle lithosphere that grows as it cools. The crust–mantle boundary
-is the **Moho**.
+The second is **mantle-lithosphere thickness**, the strong top part of the mantle that is locked to the crust and moves with it. It is only the rigid skin of the mantle, not the whole mantle. Typical land columns carry about 100 kilometres of it, and ocean columns about 40 kilometres. Brand-new ocean crust starts with a thin mantle layer that thickens as it cools.
 
-In the Hc screenshot, thick yellow crust sits exactly under the high ground: Tibet and the
-Andes. That is not a coincidence drawn for the map. The two thicknesses set the column's
-buoyancy — thick, light crust raises the surface, dense mantle lithosphere lowers it — and
-isostasy recomputes elevation whenever either changes. Mountains are high because their
-columns are thick, and ocean basins are deep because theirs are thin and dense.
+The line between crust and mantle has a name, the **Moho**. Cross-section views draw it, so you can see a mountain belt's crust bulge downward like the root of an iceberg.
 
-![Conceptual convergent mountain-belt cross section showing thickened crust and mantle lithosphere, with Hc, Hm, the Moho and lithosphere base marked.](../img/issue-514/lithosphere-cross-section.svg)
+## Why thickness sets height
 
-*Conceptual cross-section (not a render). The app's own Mantle Cross-Section view cuts a real
-world along any great circle and shows the same layers from saved columns.*
+Think of the columns as blocks of wood and metal floating in water. A thick block of light wood floats high. A thin dense block sits low. The crust is the wood and the mantle lithosphere is closer to metal. Add them together and you get how high that column floats.
 
-## Hm max, and why caps exist
+That floating balance is called **isostasy**, and it is the main rule that sets elevation in the model. Thicken the crust in a collision and the land rises. Thin it in a rift and the land sinks. Load a column with ice, water, or sediment and it sags a little. Take the load away and it rebounds.
 
-Because Hm adds dense load, unchecked thickening would sink a collision zone instead of
-raising it. The model therefore caps mantle-lithosphere thickness — the **Hm max** you will
-meet in tuning and diagnostics — and routes the excess into the behaviours that relieve it:
-crustal thickening, delamination, and surface uplift through isostasy. When you see a mature
-range stop gaining height while convergence continues, Hm saturation is the first suspect:
-the column can no longer store the shortening underneath, so the work shows up as crust,
-erosion feed, or sideways spreading instead. Check the `hm` view first, then the
-`elevReason` debug view, which colours each cell by the process that last moved it.
+There is a cap on how thick the mantle layer may grow. Without a cap, a collision zone could keep piling dense mantle rock underneath until the column sank instead of rising. When the cap is reached, extra squeezing must go somewhere else: into thicker crust, into rock that breaks off and sinks away, or into sideways spreading. If a range stops gaining height while plates still push, this cap is the first thing to suspect.
 
-## Mantle plumes
+## Hot spots from below: mantle plumes
 
-![Plumes view: heat and plateau signatures over the plate backdrop.](../img/user-guide/plumes.png)
+Not all change comes from plate edges. A **mantle plume** is a column of hot rock rising slowly from deep below, like a blob in a lava lamp. Where a plume reaches the shell it can dome the land up, thin the column from below, and feed huge eruptions that flood the surface with lava. The cooled lava can become a plateau in the middle of a plate, far from any boundary.
 
-*Plumes render (`view=plumes`) of the Earth world — quiet here, because this imported world
-carries no active plume heads. On a generated world, hot spots mark rising plume material.*
+The plumes map shows where this heat reaches the surface. On an imported Earth-like world the map is quiet. On a world grown by the model, hot spots mark active plumes and the plateaus they built.
 
-A mantle plume is a column of hot material rising from deep in the mantle (`plumes.py`,
-`terranes.py`). Where it reaches the lithosphere it can dome the surface, thin the column
-from below, feed flood volcanism, and weld new terranes onto a plate. Plumes are the main
-exception to "everything happens at plate boundaries": a plume can build a plateau in the
-middle of a plate, and that plateau then erodes, sheds rivers, and loads the lithosphere like
-any other high ground. Mantle flow beneath the plates (`mantle.py`) also drags plate bases,
-which is part of the force balance that moves plates in [Plates](plates.md).
+Deep mantle flow also drags gently on the bottom of every plate. That drag is one of the forces that decides which way plates drift in [Plates](plates.md).
 
-The rest of the lithosphere cast: cratons are the old, strong continental cores that resist
-reworking (red in the `craton` view predates the run, orange formed during it, teal is belt
-crust that never cratonises); faults slip inside plates (`faults.py`); volcanism adds crust at
-arcs and hot spots. Every one of those processes books its gains and losses — see
-[Ledgers](ledgers.md).
+## Old strong cores, volcanoes, and cracks
+
+Continents keep their oldest cores, called **cratons**, for billions of years. Craton rock is strong and hard to tear, so rifts and collisions tend to bend around it. In the craton map, red cratons are older than the run, orange ones formed during it, grey is ordinary land crust, and teal marks belts that were welded or torn and will not become craton.
+
+Volcanoes add new crust where one plate dives under another, and at plume hot spots. Faults are cracks inside a plate where the ground slips in small jumps. The Plates and Faults view collects those cracks and the shakes they cause. See [Maps and inspectors](maps-and-inspectors.md).
 
 ## Reading the maps
 
-- **Thick Hc, low elevation** means dense or thin Hm is holding the surface down, or erosion
-  has already planed it — compare `hc` with `elevation` before concluding anything.
-- **Thin Hm under a continent** is rift-prone crust; plates prefer to split there.
-- **A plume plateau with no boundary nearby** should show radial drainage in
-  [Lakes and rivers](lakes-and-rivers.md); if it does not, the world has not been stepped
-  since the uplift.
+Thick crust with low land usually means dense material underneath is holding it down, or erosion has already planed it flat. Thin mantle layer under land means weak shell that a future rift may follow. A round plateau with no plate edge nearby is a plume suspect, and it should shed rivers in all directions like water off an upturned bowl.
 
-## Detailed reference
+## Try it
 
-- [Tectonics and lithosphere](tectonics.md) — Hc and Hm rules, boundary evolution, merge and
-  split, gap filling, cratons, plumes, volcanism, faults.
-- [Surface processes: isostasy](surface-processes.md#isostasy) and
-  [Foundations: mantle flow](foundations.md#mantle-flow-mantlepy).
+Compare the crust map with the elevation map at one mountain belt. The yellow thick crust and the high land should match. Then find a place where they do not match, and use the mantle-layer map to explain the odd one out.

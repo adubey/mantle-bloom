@@ -3,7 +3,7 @@
 These scripts measure what happens at plate contacts and in the plate-motion solve: craton
 jams, collision overlap and the force that would stop it, collision polarity, the force-proxy
 rules, and how rotation rate moves land. The model is in
-[simulation-model/tectonics.md](../simulation-model/tectonics.md).
+[simulation-model/plates.md](../simulation-model/plates.md).
 
 Each probe replays a full world in one process and only taps the step, so nothing it measures
 feeds back into the run. Each holds a full world in memory, so follow the

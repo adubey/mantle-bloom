@@ -1,59 +1,35 @@
 # 8. Ledgers
 
-[Back to the Simulation Model index](../simulation-model.md) · Previous: [Interfaces between layers](interfaces.md) · Next: [Other topics](other.md)
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Interfaces between layers](interfaces.md) · Next: [Maps and inspectors](maps-and-inspectors.md)
 
-![Craton view: deep red cratons predate the run, orange formed during it, grey is ordinary continental crust, teal is belt crust, dark blue is oceanic. Every change in these areas is booked in the craton ledger.](../img/user-guide/craton.png)
+![Craton map. Red cratons are older than the run, orange ones formed during it, grey is ordinary land crust, teal is welded or torn belt crust, and dark blue is ocean crust.](../img/user-guide/craton.png)
 
-*Craton render (`view=craton`, Behrmann) of `earth-etopo2022.bloom`. Destruction is recorded
-per mechanism in `World.craton_ledger`, and `cratons.balance_error_m3` checks the books
-against the live volume.*
+*This map colours the old strong cores of continents. Every gain and loss of craton rock is written into an account, and the account is checked against what the map still shows.*
 
 ## What a ledger is
 
-A ledger is the model's double-entry habit: whenever a process moves rock, water, ice, or
-sediment across a boundary, both sides write the amount down, and a residual reports whatever
-did not balance. A ledger that closes to round-off is the strongest evidence that a process
-conserves what it claims to conserve. A growing residual is a bug with a number attached.
+A **ledger** is simply an account book. Whenever a process moves rock, water, ice, or sediment from one store to another, both sides write the amount down. At the end of the step the book must balance. What went in, minus what went out, must equal the change in what is stored.
 
-Ledgers are per-step unless noted, and most are exposed on the step's fields or in the Stats
-window rather than drawn on a map. The craton view above is the exception: it colours the
-state that the craton ledger accounts for.
+If the book balances to the last drop, the process kept everything it moved. If a leftover amount appears, called a **residual**, something gained or lost material without writing it down. A growing residual is a fault with a number attached, which makes it far easier to hunt than a vague feeling that a lake looks wrong.
 
-## The main ledgers
+Most ledgers are read as numbers in the stats display, not drawn on maps. The craton map above is the exception, because it colours the very thing its account tracks.
 
-| Ledger | Books | Watch it when |
-|---|---|---|
-| Rock volume (`/range`) | Change in volume = crust added − sediment out − edge exchange − flexural deflection (`rock_added_m3`, `sediment_out_m3`, `edge_out_m3`, `flexure_m3`) | A range gains or loses height with no visible cause |
-| Craton (`World.craton_ledger`) | One account per destruction mechanism: rifting, subduction, delamination, collisional reworking, erosion, topology removal; `audit_clipped_m3` kept apart, `unattributed_m3` should stay near zero | Cratons vanish; a step losing more than `CRATON_EVENT_FRACTION` of live cratons also hits the Event Console |
-| Lake water (`lake_water_ledger`) | Storage change, evaporation and sublimation, overflow leaving lakes, internal transfers, pre-routing residual (m³) | A lake fills or drains without rain or spill to explain it |
-| River water (`river_water_ledger`, `land_water_ledger`) | Reach storage closure, rain, melt, evapotranspiration, ocean export, and any exported overflow that could not reach the ocean | Discharge appears or disappears between two cells |
-| Glacier water (`glacier_water_ledger`, per-body ice ledgers) | Frozen precipitation in, meltwater, calving and overflow out; closes to round-off per body | Ice area and meltwater discharge disagree |
-| Slab (`World.slab_ledger`, RFC 0023) | Subducted cells routed to contact fronts or slab inventory, committed at the end of the deform pass | Material disappears at a convergent boundary |
-| Atmosphere (LFPM) | Evaporation, effective rain, vegetation recycling, residence time; residuals for grid-child transfer and the remap to the consumer grid | Global rain does not match global evaporation over a step |
-| Erosion and deposition | Net elevation change per cell, kept on `World.erosion_cache` for the `geomorph` view | A coast speckles or a plain silts up (see issue #122) |
+## The main accounts
 
-## A worked example: the range in numbers
+The **rock account** for the mountain-range world tracks four numbers: crust added by the collision, sediment carried out by water and ice, rock exchanged at the map edges, and crust bent by flexing. In one long wet run, about 560,000 cubic kilometres of crust were added, about 463,000 were carried out as sediment, and the rest is explained by edge exchange and bending. Leave any one number out and roughly a fifth of the range would appear or vanish with no cause.
 
-The warm, wet range run behind [Lakes and rivers](lakes-and-rivers.md) closed 1.6 million
-years with about 560,000 km³ of crust added by collision, about 463,000 km³ of sediment
-carried out, about 1,800 km³ exchanged at the edges, and about 77,000 km³ of flexural
-deflection. The point of reading those four numbers together is that none of them is
-optional: a model that only tracked the first would invent or destroy roughly a fifth of the
-range. The same discipline on the planet is why lake overflow that cannot reach the ocean is
-reported with its volume and node instead of being quietly dropped.
+The **lake account** tracks water stored, water dried into the air, water spilling out, and water passed between lakes. The **river account** tracks rain and melt coming in, water held in channels, and water delivered to lakes and the sea. The **ice account** tracks snowfall kept, meltwater released, and ice lost at the margins. Each ice body has its own book, and it must balance on its own.
 
-## Reading a residual
+The **craton account** records each way old core rock is destroyed: torn by rifting, dragged down where plates dive, broken off from below, reworked in collisions, worn away, or removed when tiles are deleted. One catch-all entry is kept apart from the real causes. If that entry grows, the account is confessing that it does not know where the rock went.
 
-A residual near zero at machine precision means the books close. A small, steady residual
-usually names a real, modelled loss (transit loss, edge export) that belongs in the account.
-A residual that jumps in one step names the step, and usually the seam, to investigate first —
-return to [Interfaces between layers](interfaces.md#when-a-seam-is-the-bug). Ledger history
-for a save can be replayed offline; see the craton and crust-budget debug scripts.
+The **air account** tracks water vapour taken up from the sea, rain dropped, and vapour given back by forests. Over a full step, global rain and global evaporation must nearly match, because the air cannot store much water for long.
 
-## Detailed reference
+## How to read a leftover amount
 
-- [Hydrology](hydrology.md) — lake, river, land-water, and glacier ledger definitions in
-  place; [Tectonics](tectonics.md) — craton and slab accounting.
-- [Craton scripts](../debugging/scripts-cratons.md), [Crust budgets](../debugging/scripts-crust-budgets.md),
-  [Water and ice scripts](../debugging/scripts-water-ice.md) — offline ledger tooling;
-  [Mountain-range view](../mountain-range.md#grid) — the range rock-volume ledger.
+A leftover of almost exactly zero means the book balances. A small steady leftover usually names a real planned loss, such as water lost while travelling down a dry river bed, and that loss belongs in the account by name. A leftover that jumps in one step names the step to study. A leftover that grows every step names a slow leak, and the seam between layers in [Interfaces between layers](interfaces.md) is the first place to look.
+
+The point of all this bookkeeping is trust. When the books balance, you can believe the story the maps tell. When they do not, the books tell you which store to open first.
+
+## Try it
+
+Run the range world warm and wet for a long span and read its four rock numbers together. Then ask where each cubic kilometre went. If you can answer for all four, you understand the range.
