@@ -1475,3 +1475,65 @@ def test_phase1b_mixed_band_25pct_jam_stops_extrapolation_and_b4_ramp_bypassed()
     np.testing.assert_allclose(pull_ramp, pull_gate)
 
 
+
+def test_initiation_capacity_ramps_to_zero_at_l_init():
+    # RFC 0023 pull-memory rung 2 (#1180): capacity is a force, linear in remaining initiation length.
+    cap = torque.initiation_capacity_n_per_m
+    assert cap(0.0, 150_000.0, 2.5e12) == pytest.approx(2.5e12)
+    assert cap(75_000.0, 150_000.0, 2.5e12) == pytest.approx(1.25e12)
+    assert cap(150_000.0, 150_000.0, 2.5e12) == 0.0
+    assert cap(300_000.0, 150_000.0, 2.5e12) == 0.0
+
+
+def _initiation_fake_world():
+    from scipy.spatial import cKDTree
+
+    from app import contact_fronts
+
+    def plate(pid, lat):
+        pts = geometry.latlon_to_xyz(np.radians(np.full(4, lat)), np.radians(np.linspace(-2.0, 2.0, 4)))
+        p = SimpleNamespace(plate_id=pid, frame=np.eye(3), _pts=pts, _created=np.full(4, -80e6))
+        p.get_node_kdtree = lambda: cKDTree(p._pts)
+        p.collect = lambda name: p._created
+        return p
+
+    pa, pb = plate(0, 0.0), plate(1, 0.5)
+    front = contact_fronts.ContactFront(
+        front_id=0, plate_ids=(0, 1),
+        side_a_points=pa._pts.copy(), side_b_points=pb._pts.copy(),
+        normal=np.array([0.0, 0.0, 1.0]), length_m=1_000_000.0,
+        boundary_class="convergent", attached_side=0, c_a_m=0.0,
+    )
+    world = SimpleNamespace(
+        elapsed_years=0.0, contact_fronts=[front],
+        slab_l_init_m=150_000.0, slab_r_peak_n_per_m=2.5e12,
+    )
+    return world, [pa, pb], front
+
+
+def test_initiation_contact_holds_below_capacity_and_yields_above_at_any_step():
+    # Virgin contact (C=0 on the older/attached side): below capacity the bounded
+    # contact holds closing at zero; above capacity it yields and closes. The
+    # capacity is a force, so the same loads give the same result at 1 or 2 Myr steps.
+    from app.quasistatic import solve_quasistatic_contacts
+
+    world, plates, _front = _initiation_fake_world()
+    index = {0: 0, 1: 1}
+    b_map, a_map, capacity, pairs = torque._initiation_resistance_response(world, plates, index)
+    assert pairs == [(0, 1)]
+    assert capacity == pytest.approx([2.5e12])
+
+    drag = np.eye(6) * 1e30
+    for _dt_myr in (1.0, 2.0):  # step length never enters the force capacity
+        # Drive plate A along the contact's own closing direction.
+        omega_free = np.zeros(6)
+        omega_free[:3] = a_map[0, :3] / np.linalg.norm(a_map[0, :3]) * 1e-11
+        assert a_map[0] @ omega_free > 0.0
+        driving = drag @ omega_free
+        held = solve_quasistatic_contacts(drag, driving, b_map, a_map, capacity)
+        assert abs(held.closing_rate[0]) < 1e-12
+        # Load far beyond capacity: contact yields at capacity and closing resumes.
+        driving_big = drag @ (omega_free * 1e10)
+        yielded = solve_quasistatic_contacts(drag, driving_big, b_map, a_map, capacity)
+        assert yielded.contact_force_n_per_m[0] == pytest.approx(capacity[0], rel=1e-6)
+        assert yielded.closing_rate[0] > 0.0

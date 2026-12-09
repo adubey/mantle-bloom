@@ -133,7 +133,12 @@ selects G2 attribution arms (`A1p`, `A1m`, `A1`, `A2`, `A3`, `A4`). On arms `A3`
 initial slab seeding (`slab_seeding.seed_initial_slabs`), attaching mature starting slabs along
 trench systems up to `f_seed` (recording ribbons above 660 km and deeper inventory parcels into
 `slab_ledger.opening_balance_m3`) and placing Phase 1d fading warm-up centres (`World.warmup_centres`)
-on random worlds under `A4`.
+on random worlds under `A4`. Two Phase 1 fallback rungs are opt-in knobs, off by default:
+`World.slab_seed_all_candidates` seeds every oceanic down-going candidate mature (initial-slab
+rung 2), and `World.slab_initiation_resistance` adds one bounded contact per young front
+(`C < slab_l_init_m`) to the quasi-static solve, with force capacity
+`slab_r_peak_n_per_m (1 - C / slab_l_init_m)` on the attached or older-floor candidate side
+(pull-memory rung 2, `torque._initiation_resistance_response`).
 
 A node is **contested** if it's now geometrically contained in some other live plate's
 territory (`Plate.contains_batch`, checked only for nodes a cheap bounding-sphere prefilter

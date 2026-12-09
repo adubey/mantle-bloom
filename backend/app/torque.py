@@ -1572,6 +1572,14 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None, dt_years
     contact_torque, contact_closing, contact_capacity, contact_pairs = _blocked_contact_response(
         world, plates, inputs_by_id, index_by_id, spacing_rad
     )
+    if getattr(world, "slab_initiation_resistance", False):
+        # RFC 0023 pull-memory rung 2 (#1180): bounded initiation contacts, off by default.
+        it_torque, it_closing, it_capacity, it_pairs = _initiation_resistance_response(world, plates, index_by_id)
+        if len(it_capacity):
+            contact_torque = np.hstack([contact_torque, it_torque])
+            contact_closing = np.vstack([contact_closing, it_closing])
+            contact_capacity = np.concatenate([contact_capacity, it_capacity])
+            contact_pairs = [*contact_pairs, *it_pairs]
 
     # Debug worlds can prescribe selected plate rates. Eliminate those degrees of freedom
     # before solving so their neighbours feel the same fixed motion from this snapshot. Do
@@ -1728,6 +1736,86 @@ def shift_plates_quasistatic(world, years: float, *, diagnostics: dict | None = 
             plate, old_points_by_id[plate.plate_id], omega_by_id[plate.plate_id], years
         )
     return distances
+
+
+def initiation_capacity_n_per_m(c_m: float, l_init_m: float, r_peak_n_per_m: float) -> float:
+    """RFC 0023 rung 2 initiation capacity (#1180): `R_peak (1 - C / L_init)`, 0 at/above `L_init`."""
+    if l_init_m <= 0.0:
+        return 0.0
+    return float(r_peak_n_per_m * max(0.0, 1.0 - max(float(c_m), 0.0) / float(l_init_m)))
+
+
+def _front_candidate_side(world, front, by_id) -> tuple[int, float]:
+    """Resisting side and its `C` for an initiation contact: attached side, else larger `C`,
+    else (virgin contact) the older-floor side (undated counts as older, cf. B.4b)."""
+    a, b = front.plate_ids
+    if front.attached_side in (a, b):
+        return int(front.attached_side), float(front.side_c(front.attached_side))
+    if front.c_a_m > 0.0 or front.c_b_m > 0.0:
+        return (a, float(front.c_a_m)) if front.c_a_m >= front.c_b_m else (b, float(front.c_b_m))
+    sentinel = SURFACE_FIELDS["node_created_years"].sentinel
+
+    def mean_age(pid: int, local_pts: np.ndarray) -> float:
+        plate = by_id.get(pid)
+        if plate is None or not len(local_pts):
+            return -np.inf
+        _, idx = plate.get_node_kdtree().query(local_pts)
+        created = np.asarray(plate.collect("node_created_years"), dtype=float)[idx]
+        ages = np.where(created == sentinel, np.inf, float(world.elapsed_years) - created)
+        return float(np.mean(ages)) if len(ages) else -np.inf
+
+    age_a = mean_age(a, front.side_a_points)
+    age_b = mean_age(b, front.side_b_points)
+    return (a, 0.0) if age_a >= age_b else (b, 0.0)
+
+
+def _initiation_resistance_response(world, plates, index_by_id):
+    """Bounded contacts for RFC 0023 rung 2 initiation resistance (#1180).
+
+    One contact per active convergent `ContactFront` whose resisting side has
+    `C < L_init`. The capacity is a force (`R_peak (1 - C/L_init)`), so the yield
+    load does not depend on step length; it is independent of
+    `contact_drag_multiplier` and the continent-continent collision mask.
+    """
+    dimension = 3 * len(plates)
+    by_id = {p.plate_id: p for p in plates}
+    l_init = float(getattr(world, "slab_l_init_m", 150_000.0))
+    r_peak = float(getattr(world, "slab_r_peak_n_per_m", 2.5e12))
+    columns, rows, capacities, pairs = [], [], [], []
+    radius = lithosphere.PLANET_RADIUS_M
+    for front in getattr(world, "contact_fronts", ()) or ():
+        a, b = front.plate_ids
+        if a not in index_by_id or b not in index_by_id:
+            continue
+        if front.boundary_class != "convergent" or not np.isnan(front.inactive_since_years):
+            continue
+        _side, c_x = _front_candidate_side(world, front, by_id)
+        capacity = initiation_capacity_n_per_m(c_x, l_init, r_peak)
+        if capacity <= 0.0 or front.length_m <= 0.0:
+            continue
+        pts = []
+        for pid, local in ((a, front.side_a_points), (b, front.side_b_points)):
+            if len(local):
+                pts.append(geometry.to_world(by_id[pid].frame, local))
+        if not pts:
+            continue
+        geom = np.mean([np.cross(p, front.normal) for p in np.concatenate(pts, axis=0)], axis=0)
+        if float(np.linalg.norm(geom)) <= 0.0:
+            continue
+        col = np.zeros(dimension)
+        row = np.zeros(dimension)
+        sa, sb = slice(3 * index_by_id[a], 3 * index_by_id[a] + 3), slice(3 * index_by_id[b], 3 * index_by_id[b] + 3)
+        col[sa] = -radius * front.length_m * geom
+        col[sb] = radius * front.length_m * geom
+        row[sa] = (radius / SECONDS_PER_YEAR) * geom
+        row[sb] = -(radius / SECONDS_PER_YEAR) * geom
+        columns.append(col)
+        rows.append(row)
+        capacities.append(capacity)
+        pairs.append((a, b))
+    if not capacities:
+        return np.zeros((dimension, 0)), np.zeros((0, dimension)), np.zeros(0), []
+    return np.column_stack(columns), np.vstack(rows), np.asarray(capacities), pairs
 
 
 def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_rad):

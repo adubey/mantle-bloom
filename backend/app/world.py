@@ -354,6 +354,9 @@ class World:
     slab_arm: str = "A4"
     slab_l_sink_m: float = 250_000.0
     slab_seed_all_candidates: bool = False  # RFC 0023 Phase 1 rung 2 for initial slabs (#1180)
+    slab_initiation_resistance: bool = False  # RFC 0023 Phase 1 rung 2 for pull memory (#1180)
+    slab_l_init_m: float = 150_000.0
+    slab_r_peak_n_per_m: float = 2.5e12
     slab_t_dead_years: float = 10_000_000.0
     warmup_k: float = 1.0
     warmup_tau_years: float = 50_000_000.0
