@@ -979,3 +979,7 @@ PlaSim and other models and checks the diagnosed air flux against ERA5.
 The [QTCM2-inspired two-region run](qtcm2-inspired-results.md) substantially
 improved the resolved air flux and isolated the separate effect of shallow
 vapor mixing on annual rainfall and Köppen agreement.
+
+The [latitude-band moisture budget](latitude-budget.md) compares vapor inventory,
+effective transport speed, characteristic rainout distance and open-ocean
+evaporation with ERA5 for production and both interactive two-region arms.
