@@ -21,6 +21,7 @@ export interface RangeState {
   shortening_km: number;
   controls: RangeControls;
   suture_km: number[];
+  faults_km: { frontal_thrust: number[] };
 }
 
 export interface RangeControls {

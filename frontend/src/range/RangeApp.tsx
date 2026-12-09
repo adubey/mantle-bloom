@@ -27,7 +27,7 @@ function Reading({ reading }: { reading: CellReading }) {
 export default function RangeApp() {
   const [stepYears, setStepYears] = useState(20000);
   const [options, setOptions] = useState<RangeViewOptions>({
-    mode: 0, showRivers: true, exaggerateChannels: true, showSuture: false, exaggeration: 5,
+    mode: 0, showRivers: true, exaggerateChannels: true, showSuture: false, showFaults: false, exaggeration: 5,
   });
   const session = useRangeSession(stepYears);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -49,7 +49,7 @@ export default function RangeApp() {
   }, [options]);
 
   useEffect(() => {
-    if (session.snapshot) rendererRef.current?.setFrame(session.snapshot, session.snapshot.state.suture_km);
+    if (session.snapshot) rendererRef.current?.setFrame(session.snapshot, session.snapshot.state.suture_km, session.snapshot.state.faults_km.frontal_thrust);
   }, [session.snapshot]);
 
   const onPointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {

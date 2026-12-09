@@ -49,3 +49,23 @@ def test_step_length_outside_the_tested_range_is_refused(client, years):
 def test_routes_are_owner_only():
     assert auth._is_admin_only_route("/range/api/step")
     assert not auth._is_admin_only_route("/range")
+
+
+def test_describe_exposes_the_frontal_thrust_trace_south_of_the_suture():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from app import range_api, range_tectonics
+
+    collision = range_tectonics.Collision(np.random.default_rng(0), 40, 1_000_000.0)
+    model = SimpleNamespace(
+        collision=collision, controls=SimpleNamespace(), stats=lambda: {"years": 0.0},
+    )
+
+    state = range_api._describe(model)
+
+    thrust = state["faults_km"]["frontal_thrust"]
+    assert len(thrust) == len(state["suture_km"]) == 40
+    assert all(f < s for f, s in zip(thrust, state["suture_km"]))
+    assert thrust == [round(v / 1000.0, 2) for v in collision.front_y()]
