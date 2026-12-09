@@ -975,3 +975,7 @@ and `bin/debug/issue1107_koppen_score.py --arms` to reproduce the comparison.
 
 A subsequent [exchange audit](two-layer-exchange-audit.md) compares the rule with
 PlaSim and other models and checks the diagnosed air flux against ERA5.
+
+The [QTCM2-inspired two-region run](qtcm2-inspired-results.md) substantially
+improved the resolved air flux and isolated the separate effect of shallow
+vapor mixing on annual rainfall and Köppen agreement.
