@@ -69,8 +69,8 @@ def project_wind(lon, lat, east, north, grid):
     return np.einsum("ij,ij->i", vector_at_cell, e), np.einsum("ij,ij->i", vector_at_cell, n)
 
 
-def remove_column_divergence(face_pairs, layer_rates, n):
-    """Project summed face rates onto zero divergence, sharing the correction equally."""
+def remove_column_divergence(face_pairs, layer_rates, n, *, lower_share=0.5, mass_scale=1200.0):
+    """Project summed face rates onto zero divergence, sharing the correction by layer."""
     i, j = face_pairs.T
     edges = np.arange(len(i))
     incidence = coo_matrix(
@@ -87,7 +87,7 @@ def remove_column_divergence(face_pairs, layer_rates, n):
     if info:
         raise RuntimeError(f"air mass balance projection failed: {info}")
     correction = reduced.T @ potential
-    adjusted = layer_rates - 0.5 * correction
+    adjusted = layer_rates - np.stack((lower_share * correction, (1 - lower_share) * correction))
     up = -(incidence @ adjusted[0])
     residual = float(abs(incidence @ adjusted[1] - up).max())
     relative = residual / max(float(abs(divergence).max()), 1e-30)
@@ -96,7 +96,7 @@ def remove_column_divergence(face_pairs, layer_rates, n):
     diagnostics = {
         "relative_air_balance_residual": relative,
         "column_face_correction_rms_fraction": float(np.linalg.norm(correction) / np.linalg.norm(summed)),
-        "upward_air_flux_kg_m2_s_rms": float(1200 * np.sqrt(np.mean(up**2))),
+        "upward_air_flux_kg_m2_s_rms": float(mass_scale * np.sqrt(np.mean(up**2))),
         "upward_area_fraction": float((up > 0).mean()),
     }
     return adjusted, up, diagnostics
@@ -129,20 +129,29 @@ def layer_rates(surface, seasons, winds):
 
 
 def solve_season(season, forcing, horizontal, up, *, exchange, fixed):
-    n = len(up)
+    vertical = np.column_stack((np.maximum(up, 0), np.maximum(-up, 0)))
+    return solve_layer_graph(season, forcing, horizontal,
+                             vertical if exchange else np.zeros_like(vertical), fixed=fixed, lower_fraction=.5)
+
+
+def solve_layer_graph(season, forcing, horizontal, vertical, *, fixed, lower_fraction):
+    """Use shared horizontal water rates and optional distinct vertical vapor/cloud rates."""
+    n = len(vertical)
     # The Rust graph API accepts HEALPix-sized arrays. Leave the other two
     # slots per column isolated, with no source or transport.
     cells = np.arange(n)
     pairs = np.concatenate((season.pairs, season.pairs + n, np.column_stack((cells, cells + n))))
-    vertical = np.column_stack((np.maximum(up, 0), np.maximum(-up, 0)))
-    rates = np.concatenate((*horizontal, vertical if exchange else np.zeros_like(vertical)))
+    horizontal_rates = np.concatenate(horizontal)
+    if vertical.shape[1] == 4:
+        horizontal_rates = np.tile(horizontal_rates, (1, 2))
+    rates = np.concatenate((horizontal_rates, vertical))
     pad = (0, 3 * n)
     beta = np.concatenate((season.beta, season.beta, np.ones(2 * n)))
     answer = lfpm.solve_lfpm_rates(
         4 * n, pairs, rates, beta, season.tau_c_s, season.tau_f_s, coarse_start=False,
         evaporation_kg_m2_s=np.pad(season.evaporation, pad) if fixed else 0.,
-        evap_rate_s=0. if fixed else np.pad(2 * forcing["evap_rate_s"], pad),
-        saturation_kg_m2=0. if fixed else np.pad(0.5 * forcing["saturation_kg_m2"], pad),
+        evap_rate_s=0. if fixed else np.pad(forcing["evap_rate_s"] / lower_fraction, pad),
+        saturation_kg_m2=0. if fixed else np.pad(lower_fraction * forcing["saturation_kg_m2"], pad),
     )
     water = answer.water
     v, c, e, p = (getattr(water, name) for name in (
@@ -151,10 +160,10 @@ def solve_season(season, forcing, horizontal, up, *, exchange, fixed):
         raise RuntimeError("nonfinite, negative or nonzero inactive water")
     if abs(e.sum() - p.sum()) / e.sum() >= 1e-8 or water.relative_ledger_residual >= 1e-8:
         raise RuntimeError("water ledger failed")
-    stock = v + c
     # Independent local water check, including the air-driven flux at the shared interface.
     a, b = pairs.T
-    signed_edge = rates[:, 0] * stock[a] - rates[:, 1] * stock[b]
+    cloud_rates = rates[:, -2:]
+    signed_edge = rates[:, 0] * v[a] - rates[:, 1] * v[b] + cloud_rates[:, 0] * c[a] - cloud_rates[:, 1] * c[b]
     water_error = float(abs(e - p - outward(4 * n, pairs, signed_edge)).max() / e[:n].mean())
     if water_error >= 1e-6:
         raise RuntimeError(f"local water ledger failed: {water_error}")
@@ -168,7 +177,13 @@ def solve_season(season, forcing, horizontal, up, *, exchange, fixed):
     return total, arrays, metrics
 
 
-def measure_arm(name, fields, surface, seasons, forcing, winds, out):
+def solve_original_arm(name, season, forcing, horizontal, up):
+    return solve_season(season, forcing, horizontal, up,
+                        exchange=name in ("interactive_exchange", "fixed_exchange"),
+                        fixed=name.startswith("fixed"))
+
+
+def measure_arm(name, fields, surface, seasons, forcing, winds, out, *, case_solver=solve_original_arm):
     ocean = surface.coarse_ocean
     results, metrics, saved = [], [], {}
     for i, (season, (horizontal, up, _)) in enumerate(zip(seasons, winds, strict=True)):
@@ -177,9 +192,7 @@ def measure_arm(name, fields, surface, seasons, forcing, winds, out):
             arrays = {"rain": water.effective_precipitation_kg_m2_s[None, :]}
             m = {"ledger": float(water.relative_ledger_residual)}
         else:
-            water, arrays, m = solve_season(season, forcing[id(season.production)], horizontal, up,
-                                             exchange=name.endswith("_exchange") and not name.endswith("_no_exchange"),
-                                             fixed=name.startswith("fixed"))
+            water, arrays, m = case_solver(name, season, forcing[id(season.production)], horizontal, up)
             m["cross_coast_net_water_mm_yr_global"] = float(sum(
                 coastal_flux(season.pairs, rates, v + c, ocean)[2]
                 for rates, v, c in zip(horizontal, arrays["vapor"], arrays["cloud"], strict=True)
@@ -201,14 +214,18 @@ def measure_arm(name, fields, surface, seasons, forcing, winds, out):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def layer_probe_arguments(description):
+    """Prepare shared run arguments and read the snapshot for a layer probe."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("save", type=Path)
     parser.add_argument("--winds", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    started = time.perf_counter()
-    data = args.save.read_bytes()
+    return args, time.perf_counter(), args.save.read_bytes()
+
+
+def main():
+    args, started, data = layer_probe_arguments(__doc__.splitlines()[0])
     world = persistence.load_world_bytes(data)
     fields, surface, prepared, forcing = capture(world)
     with np.load(args.winds) as winds:

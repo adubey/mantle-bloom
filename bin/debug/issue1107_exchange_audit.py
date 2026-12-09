@@ -44,8 +44,7 @@ def scalar_on_grid(data, winds, grid):
     return interpolator(np.column_stack((x, np.degrees(grid.lat_rad))))
 
 
-def reanalysis_upward(winds, omega, grid, levels, pressure, uv):
-    depth = LAYER_PRESSURE_PA
+def reanalysis_upward(winds, omega, grid, levels, pressure, uv, *, depth=LAYER_PRESSURE_PA):
     omega_at_interface = at_pressure(omega, levels, pressure, depth)
     angles = np.radians(winds["latitude"])
     lon_step = np.radians(winds["longitude"][1] - winds["longitude"][0])
