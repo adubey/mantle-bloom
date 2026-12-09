@@ -2,11 +2,9 @@
 
 [Back to the Simulation Model index](../simulation-model.md) · Previous: [Glaciers](glaciers.md) · Next: [Wind and rain](wind-and-rain.md)
 
-![Flat lowland from the mountain-range view, with no mountains in frame. Thin blue lines are rivers crossing flat land, and blue patches are lakes.](../img/user-guide/lakes-flat.png)
+![The mountain-range view at the start, before any step. The land is low and rolling, with no rivers or lakes yet.](../img/user-guide/range-initial.png)
 
-*This is the mountain-range view cropped to its flat lowland, so no mountains are in frame. Rivers wander across the flat land and end in lakes where the ground dips. The biggest river in the full range run carries about as much water as a large river on Earth. Below is the same idea on a whole planet: low green land is where water collects.*
-
-![Elevation view of an Earth. Low green lowlands and pale shallow coasts are where rivers gather and lakes sit.](../img/user-guide/lakes-rivers-world.png)
+*The range view starts like this: low rolling land, no range yet, and no water moving. Rivers and lakes only appear once the world is stepped and rain has somewhere to go. Everything below is what grows from this flat start.*
 
 ## Rivers and lakes at a glance
 
@@ -21,6 +19,10 @@ Rain falls, some soaks away or dries back into the air, and the rest starts down
 Rivers also hold water back for a while. A long slow reach acts like a wide pipe full of water, so the river keeps flowing after rain stops. Fast steep reaches pass water on quickly.
 
 The River Inspector draws this whole network and reports how much water each reach carries. On screen, big rivers are drawn wider than small ones, and small streams are widened on purpose so you can see them at all. At true scale most would be thinner than one pixel.
+
+![Flat lowland after stepping, cropped so no mountains are in frame. Rivers cross the flat land and end in lakes.](../img/user-guide/lakes-flat.png)
+
+*Later, the same lowland carries rivers and lakes. This crop of the stepped range view keeps mountains out of frame on purpose: on flat land, slope is tiny, so water spreads, joins slowly, and stops in every dip.*
 
 ## Why lakes and rivers need their own clock
 
@@ -48,6 +50,10 @@ Lakes join into families. A small high lake spills into a bigger one below, whic
 
 Not all water below sea level is sea. If a bowl is cut off from the ocean, it holds a lake even if its floor is below sea level. It only becomes sea when water can flow in from the ocean.
 
+![Elevation view of Earth. Low green lowlands and pale shallow coasts are where rivers gather and lakes sit.](../img/user-guide/lakes-rivers-world.png)
+
+*On a whole planet the pattern repeats: lowlands collect drainage, highlands shed it.*
+
 ## How water wears land down and builds it up
 
 Fast water carries more rock waste than slow water. A steep mountain stream can move gravel, while the same water spread across a flat plain can barely move sand. So rivers cut where the land is steep and drop their load where the land flattens. That one rule explains a lot of the map.
@@ -58,7 +64,7 @@ Ice melt, rain, and slope all feed this system, so a colder or wetter world usua
 
 ## Sources and further reading
 
-River speed in the model follows the measured relation in Raymond et al. (2012), which links a reach's mean velocity to its discharge. How rain splits between runoff and drying follows the Budyko framework, in the form given by Fu, which balances available water against available energy. The full range picture behind the crop above is `range-rivers-lakes.png` in this guide's image folder.
+River speed in the model follows the measured relation in [Raymond et al. (2012)](../simulation-model/other.md#bibliography), which links a reach's mean velocity to its discharge. How rain splits between runoff and drying follows the Budyko framework, in the form given by Fu, which balances available water against available energy. The full range picture behind the crop above is `range-rivers-lakes.png` in this guide's image folder.
 
 ## Try it
 

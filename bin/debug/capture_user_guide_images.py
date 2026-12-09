@@ -84,6 +84,9 @@ def main() -> None:
     (OUT / "lithosphere-side.png").write_bytes(base64.b64decode(b64))
     print("cross-section -> lithosphere-side.png")
 
+    initial = range_model.MountainRange(n=500, seed=1)
+    _render_range(initial, OUT / "range-initial.png")
+
     frames = []
     for temp, label in [(2.0, "warm"), (-3.0, "cool"), (-8.0, "cold")]:
         model = range_model.MountainRange(

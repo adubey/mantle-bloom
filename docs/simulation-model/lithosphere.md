@@ -50,6 +50,8 @@ Volcanoes add new crust where one plate dives under another, and at plume hot sp
 
 *Zoomed in where a range meets the ocean: thick crust along the coastal range, thin crust offshore, and the boundary between them is the plate edge. This is the dynamic place to compare with the elevation map.*
 
+Crust is only the top of the column. The mantle layer underneath can thicken or thin on its own, and it often does not match the crust map, especially under old continents and young ocean floor.
+
 ![Mantle lithosphere thickness map.](../img/user-guide/lithosphere-hm.png)
 
 *Mantle-layer thickness from above. The two maps together describe the full column at each place.*

@@ -34,11 +34,16 @@ The word ocean means the same thing everywhere. Climate does not guess which low
 
 Short-lived answers are not saved as facts. Flow direction and water speed are worked out fresh each step from that step's weather. Saving them would freeze yesterday's weather into the ground.
 
-## A few code pointers
+## The actual interfaces
 
-This page is the one place where naming code helps more than it hurts, because a reader chasing a hand-off needs to know where it lives. Climate sampling and the map grids live with the climate code (`hydroclimate/climate.py` and its wind and moisture companions). Rivers, lakes, and ice live in `hydroclimate/hydrology.py`, `lakes.py`, and `ice_sheet.py`. Column thickness and boundary change live in `lithosphere_plate.py` and `quad_tectonics.py`. Drawing lives in `render_image.py` and the inspector components. The accounts named on the next page are fields on the step's results, such as `lake_water_ledger` and `river_water_ledger`.
-
-Read those names as addresses, not as explanations. The explanations are the pages around this one.
+| Interface | What crosses it | Form it takes |
+|---|---|---|
+| Plate surface → climate | Ground height, water depth, which water is sea | Copied onto a wrapping latitude-longitude grid (360 × 720 at default density), with finer equal-area grids for wind and moisture (`hydroclimate/climate.py`) |
+| Climate → rivers, lakes, and ice | Yearly rain, land temperature | Rain in millimetres per year handed to the water store; snow share split by temperature (`hydroclimate/hydrology.py`) |
+| Water ↔ ice | Meltwater, frozen lake caps, ice taken over by glaciers | Volumes in cubic metres, booked on both sides (see [Ledgers](ledgers.md)) |
+| Surface → rock columns | Sediment, water, and ice loads; eroded thickness | Load bends the crust; column thickness resets height by floating balance (`lithosphere_plate.py`) |
+| Boundaries → plates | Overlap, gaps, contact kind (push, pull, slide) | Tile gains and losses per step, then one shared motion solve (`quad_tectonics.py`, `torque.py`) |
+| World → maps and inspectors | One saved moment of the world | Drawn map images, plus inspector lists from `/worlds/{world_id}/plates`, `/rivers`, and `/lakes` |
 
 ## When a hand-off is the problem
 

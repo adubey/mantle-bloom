@@ -48,7 +48,7 @@ One limit is worth knowing. The model treats ice as settled into each step's cli
 
 ## Sources and further reading
 
-Snow and ice melt here follow the degree-day idea reviewed by Hock (2003) and measured by Braithwaite (1995, 2008): melt is counted from warm days above freezing, scaled by a factor fitted to real glaciers. How fast ice erodes its bed follows the field evidence collected by Cook et al. (2020), with an Alpine case in Herman et al. (2015). Settling fast ice inside a slow climate step follows the asynchronous coupling idea of Pollard et al. (1990). Sea-level bookkeeping for marine ice follows Goelzer et al. (2020), and the great ice-age volumes are Lambeck et al. (2014).
+Snow and ice melt here follow the degree-day idea reviewed by [Hock (2003)](https://doi.org/10.1016/S0022-1694(03)00257-9) and measured by [Braithwaite (1995)](https://doi.org/10.3189/S0022143000017846): melt is counted from warm days above freezing, scaled by a factor fitted to real glaciers. How fast ice erodes its bed follows the field evidence collected by [Cook et al. (2020)](https://doi.org/10.1038/s41467-020-14583-8), with an Alpine case in [Herman et al. (2015)](https://doi.org/10.1126/science.aab2386). Settling fast ice inside a slow climate step follows the asynchronous coupling idea of [Pollard et al. (1990)](https://doi.org/10.3189/S0260305500008685). Sea-level bookkeeping for marine ice follows [Goelzer et al. (2020)](https://doi.org/10.5194/tc-14-833-2020), and the great ice-age volumes are [Lambeck et al. (2014)](https://doi.org/10.1073/pnas.1411762111). Full entries are in the [Bibliography](other.md#bibliography).
 
 ## Try it
 

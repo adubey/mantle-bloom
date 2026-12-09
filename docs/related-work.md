@@ -115,13 +115,4 @@ Check each dataset before redistributing it.
 
 ## Data sources
 
-Mantle-Bloom's Earth data and comparisons use these sources.
-
-| Source | Used for | Terms |
-|---|---|---|
-| Bird (2003), [PB2002](https://doi.org/10.1029/2001GC000252), via Hugo Ahlenius and Nordpil's [tectonicplates](https://github.com/fraxen/tectonicplates) | Ridge and trench positions (shipped) | [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/); credit required |
-| Argus, Gordon and DeMets (2011), NNR-MORVEL56, via [platemotion](https://pypi.org/project/platemotion) | Earth plate outlines and motion (shipped) | Package is MIT; cite the paper |
-| [Natural Earth](https://www.naturalearthdata.com/) | Earth coastline (shipped) | Public domain |
-| Bird's PB2002 files | Plate speed and boundary comparisons (downloaded) | Cite the paper |
-| [NOAA ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) | Building a realistic Earth save (downloaded) | Cite NOAA |
-| ERA5, via WeatherBench 2 | Climate comparisons (downloaded) | CC BY 4.0 |
+Moved to the simulation guide's [Limitations](simulation-model/other.md#data-sources) page.

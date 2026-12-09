@@ -32,7 +32,7 @@ A desert under wet winds means a rain shadow or a cold current, not a mistake. G
 
 ## Sources and further reading
 
-The climate classes behind the living cover follow the Köppen-Geiger scheme as mapped by Peel, Finlayson, and McMahon (2007), the standard world map of those classes.
+The climate classes behind the living cover follow the Köppen-Geiger scheme as mapped by [Peel, Finlayson, and McMahon (2007)](https://doi.org/10.5194/hess-11-1633-2007), the standard world map of those classes. See the [Bibliography](other.md#bibliography).
 
 ## Try it
 
