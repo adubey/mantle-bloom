@@ -13,6 +13,8 @@ Real renders for the [simulation-model guide](../../simulation-model.md), captur
 | `rain.png`, `wind.png` | `view=precipitation` / `wind` |
 | `ocean-currents.png` | `view=oceanCurrents` |
 | `lithosphere-hc.png`, `lithosphere-hm.png`, `plumes.png`, `craton.png`, `geomorph.png` | `view=hc` / `hm` / `plumes` / `craton` / `geomorph` |
+| `elevation-points.png`, `biome.png` | `view=platesDetail` / `biome` |
+| `lithosphere-side.png` | Mantle cross-section slice (20°, position 400, boundaries and plumes shown) |
 | `glacier-warm/cool/cold.png`, `glacier-march.gif` | `MountainRange` at +2 / −3 / −8 °C, 60 × 20,000 yr; ice 9,332 → 19,480 → 37,424 km² |
 | `range-rivers-lakes.png` | `MountainRange` at +4 °C, 2 m/yr rain, 80 × 20,000 yr; max discharge ≈ 26,533 m³/s |
 

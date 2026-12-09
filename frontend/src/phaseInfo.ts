@@ -15,7 +15,7 @@ const WIKI = "https://en.wikipedia.org/wiki";
 const PHASE_LINKS: Record<string, PhaseLink[]> = {
   "Creating continents": [
     { label: "Continent — Wikipedia", url: `${WIKI}/Continent` },
-    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#what-you-are-seeing` },
+    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#birth-of-a-world-at-a-glance` },
   ],
   "Creating cratons": [
     { label: "Craton — Wikipedia", url: `${WIKI}/Craton` },
@@ -66,14 +66,14 @@ const PHASE_LINKS: Record<string, PhaseLink[]> = {
   "Laying out continents and mountain belts": [
     { label: "Continent — Wikipedia", url: `${WIKI}/Continent` },
     { label: "Orogeny — Wikipedia", url: `${WIKI}/Orogeny` },
-    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#what-you-are-seeing` },
+    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#birth-of-a-world-at-a-glance` },
   ],
   "Dividing the sphere into plates": [
     { label: "Voronoi diagram — Wikipedia", url: `${WIKI}/Voronoi_diagram` },
-    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#what-you-are-seeing` },
+    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#birth-of-a-world-at-a-glance` },
   ],
   "Building pseudo-history": [
-    { label: "How worlds get a starting landscape", url: `${DOCS}/making-and-tuning.md#what-you-are-seeing` },
+    { label: "How worlds get a starting landscape", url: `${DOCS}/making-and-tuning.md#birth-of-a-world-at-a-glance` },
   ],
   "Shaping initial bathymetry": [{ label: "Bathymetry — Wikipedia", url: `${WIKI}/Bathymetry` }],
   "Dating the initial rocks": [{ label: "Radiometric dating — Wikipedia", url: `${WIKI}/Radiometric_dating` }],

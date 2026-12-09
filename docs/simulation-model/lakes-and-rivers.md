@@ -8,7 +8,7 @@
 
 ![Elevation view of an Earth-like world. Low green lowlands and pale shallow coasts are where rivers gather and lakes sit.](../img/user-guide/lakes-rivers-world.png)
 
-## What you are seeing
+## Rivers and lakes at a glance
 
 Water always runs downhill, so look at the low ground first. Short steep streams pour off the range on both sides. On flat ground they join into fewer, bigger rivers. Where the ground dips into a bowl, water stops and makes a lake. The lakes in the picture sit in the flat ground next to the range, because the crust there sags under the range's weight and makes a bowl.
 
@@ -21,6 +21,24 @@ Rain falls, some soaks away or dries back into the air, and the rest starts down
 Rivers also hold water back for a while. A long slow reach acts like a wide pipe full of water, so the river keeps flowing after rain stops. Fast steep reaches pass water on quickly.
 
 The River Inspector draws this whole network and reports how much water each reach carries. On screen, big rivers are drawn wider than small ones, and small streams are widened on purpose so you can see them at all. At true scale most would be thinner than one pixel.
+
+## Why lakes and rivers need their own clock
+
+Rivers answer rain in hours to years. Lakes fill and spill in years to centuries. A geological step is far longer than either. If rivers were advanced one geological step at a time, a river would have to carry a million years of rain in a single lurch, and lakes would fill and empty without ever showing the level between.
+
+So water, like ice, runs on a faster clock inside the step. The step hands down a year's worth of average rain, and the rivers and lakes settle toward the pattern that rain would maintain: channels carrying their settled discharge, lakes at their settled levels, spills running where they must. The planet step then works with the settled pattern.
+
+## What convergence means here
+
+The settling repeats passes over the network, moving water downhill, filling basins, and spilling what overflows. After each pass the calculation asks how much the stored water changed. When the change per pass falls below a small limit, the network is called **converged** and the passes stop. Converged water is not perfectly still. It means what is left unsettled is smaller than the limit, and far smaller than the water actually moving.
+
+This is also why a freshly loaded world can look briefly odd. Its saved rivers describe the last settled pattern, and one step is needed to settle them against the current rain again.
+
+## How this compares with other models
+
+River-routing tools for real landscapes usually work from a fixed height map and compute flow once, in fine detail. They do not have plates moving under the rivers. Earth-system models run rivers on weather time steps of hours to days, at enormous cost, and cannot afford geological spans.
+
+Mantle-Bloom trades both extremes away. Its rivers are cruder than a dedicated routing tool's and its weather is a yearly average, but its rivers live on moving plates for millions of years, and lakes are tracked as real stored bodies whose filling and spilling the erosion model can spend.
 
 ## How lakes work
 

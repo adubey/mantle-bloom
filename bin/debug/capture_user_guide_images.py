@@ -33,6 +33,8 @@ WORLD_VIEWS = [
     ("plumes", "plumes.png"),
     ("craton", "craton.png"),
     ("geomorph", "geomorph.png"),
+    ("platesDetail", "elevation-points.png"),
+    ("biome", "biome.png"),
 ]
 
 
@@ -72,6 +74,15 @@ def main() -> None:
         png = render_image.render_png(world, "behrmann", view, 1400, 770)
         (OUT / fname).write_bytes(png)
         print(f"{view} -> {fname} ({len(png) // 1024} KB)")
+
+    import base64
+
+    from app import cross_section
+
+    b64, _meta = cross_section.render_png_base64(
+        world, 20.0, 400, 1400, 700, show_boundaries=True, show_plumes=True)
+    (OUT / "lithosphere-side.png").write_bytes(base64.b64decode(b64))
+    print("cross-section -> lithosphere-side.png")
 
     frames = []
     for temp, label in [(2.0, "warm"), (-3.0, "cool"), (-8.0, "cold")]:

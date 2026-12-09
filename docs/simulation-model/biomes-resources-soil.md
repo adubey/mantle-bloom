@@ -1,12 +1,12 @@
-# 10. Biomes, resources, and soil
+# 6. Biomes
 
-[Back to the Simulation Model index](../simulation-model.md) · Previous: [Maps and inspectors](maps-and-inspectors.md) · Next: [Making and tuning a world](making-and-tuning.md)
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Oceans](oceans.md) · Next: [Lithosphere](lithosphere.md)
 
-![Temperature map. Warm colours near the equator grade to cold poles and cold high ground.](../img/user-guide/temperature.png)
+![Biome map. Dark green is wet forest, pale tan is dry land, and white is ice. Warm colours near the equator grade to cold poles and cold high ground.](../img/user-guide/biome.png)
 
-*Temperature is half of what decides the living cover. Rain, from [Wind and rain](wind-and-rain.md), is the other half.*
+*Dark green is wet forest, tan is dry country, and white is ice. Temperature, from [Wind and rain](wind-and-rain.md), together with rain decides which colour each place gets.*
 
-## What you are seeing
+## The living cover at a glance
 
 A **biome** is a kind of living cover: desert, grassland, forest, tundra, and their kin. The model does not plant them by hand. It works each biome out from temperature and rain, the same two things that decide them on Earth. Hot and wet makes rainforest. Hot and dry makes desert. Cold makes tundra and ice, no matter how much snow falls.
 

@@ -6,7 +6,11 @@
 
 *Each colour is one plate. The big blue plates sit under the oceans, and the smaller plates carry most of the land. This picture comes from an Earth-like world with 66 plates.*
 
-## What you are seeing
+![Actual elevation points. Every tile centre is drawn at its true height, with plate boundaries outlined.](../img/user-guide/elevation-points.png)
+
+*These are the actual elevation points the model works with: one value per tile, coloured by height, with the plate boundaries drawn over them. The smooth maps elsewhere are filled in from these points. Where the points look ragged along an edge, the plate edge itself is ragged.*
+
+## The plates at a glance
 
 The hard outer shell of a planet is broken into huge slabs called **plates**. The plates float on hotter, softer rock below, and they drift very slowly. Mantle-Bloom builds its whole world out of plates, so this is the page to start with.
 
@@ -23,6 +27,24 @@ When two plates **pull apart**, the ground thins and sinks. A valley can open on
 When two plates **slide past** each other, the ground mostly shakes and cracks along the line where they grind. The land may lift a little, but it does not grow tall mountains the way a head-on push does.
 
 Over millions of years, plates can also join into one plate, split into two, or slide so far that one sits on top of another. The planet fixes these messes as it goes. It fills gaps with new tiles, removes tiles that get swallowed, and keeps the shell covered with no holes.
+
+## How a plate is represented
+
+A plate is not a solid sheet in the model. It is a crowd of tiles that agree to move together. Each tile knows its own place on the sphere, its height, its crust and mantle-layer thickness, and what is stored on it, such as water, ice, channels, and soil. When a tile is swallowed at a boundary, its stores are handed on or written into the accounts in [Ledgers](ledgers.md). When plates merge, their tiles simply change allegiance. When a plate splits, its tiles divide between the two children, which is why a river written on tiles can survive a split on the correct side.
+
+Each tile also knows what kind of crust it holds: young ocean crust, old ocean crust, ordinary land crust, or craton, the old strong core described in [Lithosphere](lithosphere.md). That kind decides how the tile answers a squeeze or a stretch, so two tiles at the same boundary can behave differently.
+
+Geological processes, in this model, are what happens tile by tile at the edges and inside the shell. Collisions thicken columns and raise land. Diving plates melt at depth and feed volcano lines. Rifts thin columns and can tear a plate along its weakest line. Cracks inside a plate slip as faults. Hot plumes thin the shell from below. Erosion then planes down whatever tectonics built. No single process draws the map. The map is the sum of all of them, step after step.
+
+## How this compares with other models
+
+Reconstruction tools work backwards. Given shapes and motions measured from real rocks, they put Earth's plates back where they were at a chosen age. They are faithful to Earth's past, but they cannot run a planet that has no measurements, and they do not work out forces.
+
+Geodynamics codes work from the bottom up. They solve how hot rock flows and deforms, in great detail and at great cost, often on large computers. Mantle-Bloom borrows their force-balance idea but keeps the deep flow simple: fixed rising and sinking centres that sinking slabs do not change. It cannot show convection reorganising itself.
+
+World generators work from the top down, drawing believable mountains and climates from rules and noise. Mantle-Bloom shares their audience but ties its surface more tightly to its plates: height comes from rock columns, and climate feeds back into erosion, which changes the columns.
+
+The bargain, then, is detail for coupling and speed. Each part is simpler than the specialist tool for that part. In exchange, every part can push on every other part, on a laptop, while you watch.
 
 ## Why the world is not drawn on graph paper
 

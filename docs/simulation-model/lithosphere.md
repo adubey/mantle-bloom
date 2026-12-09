@@ -1,14 +1,18 @@
-# 6. Lithosphere
+# 7. Lithosphere
 
-[Back to the Simulation Model index](../simulation-model.md) · Previous: [Oceans](oceans.md) · Next: [Interfaces between layers](interfaces.md)
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Biomes](biomes-resources-soil.md) · Next: [Interfaces between layers](interfaces.md)
 
-![Crust thickness map. Yellow is thick crust, and it sits under the highest land such as great plateaus and young mountain belts.](../img/user-guide/lithosphere-hc.png)
+![Side view of the lithosphere. A curved slice 3,000 kilometres long shows the surface, the crust, the mantle lithosphere beneath it, and the softer mantle below, down to 350 kilometres.](../img/user-guide/lithosphere-side.png)
 
-*Yellow means thick crust. On this Earth-like world the thickest crust sits under the great plateau of central Asia and the long western range of South America. Ocean crust stays thin. The next map shows the layer underneath.*
+*This is the lithosphere from the side. The slice is cut along a curve on the planet and depth is stretched so the layers can be seen. The top line is the surface. Below it sit the crust and then the mantle lithosphere, together forming the hard shell. The teal arrows show slow mantle flow beneath the shell. Labels mark 100 to 350 kilometres down.*
+
+The two maps below show the same shell from above. The first colours crust thickness: yellow is thick crust under high plateaus and young ranges, and ocean crust stays thin. The second colours the mantle layer underneath.
+
+![Crust thickness map. Yellow is thick crust under high land.](../img/user-guide/lithosphere-hc.png)
 
 ![Mantle lithosphere thickness map.](../img/user-guide/lithosphere-hm.png)
 
-## What you are seeing
+## The shell in cross-section
 
 The **lithosphere** is the planet's hard outer shell. It is the part that breaks into plates. Under every patch of ground, the model keeps a column of rock with two thicknesses.
 

@@ -1,4 +1,4 @@
-# 7. Interfaces between layers
+# 8. Interfaces between layers
 
 [Back to the Simulation Model index](../simulation-model.md) · Previous: [Lithosphere](lithosphere.md) · Next: [Ledgers](ledgers.md)
 
@@ -6,7 +6,7 @@
 
 *Every boundary in this picture is a place where two layers handed something to each other in the last step.*
 
-## What you are seeing
+## The cycle at a glance
 
 No layer of the planet works alone. Plates make the ground. Climate reads that ground and makes wind and rain. Rain feeds rivers, lakes, and ice. Rivers and ice move rock and pile it up elsewhere. That moving load bends the crust, which changes the ground the plates carry. Then the cycle repeats.
 
@@ -33,6 +33,12 @@ Stores ride with the plates. Water depth, ice depth, and river channels are writ
 The word ocean means the same thing everywhere. Climate does not guess which low ground is sea. It asks the water layer, which knows which water joins the world ocean. A cut-off bowl stays a lake on every map at once.
 
 Short-lived answers are not saved as facts. Flow direction and water speed are worked out fresh each step from that step's weather. Saving them would freeze yesterday's weather into the ground.
+
+## A few code pointers
+
+This page is the one place where naming code helps more than it hurts, because a reader chasing a hand-off needs to know where it lives. Climate sampling and the map grids live with the climate code (`hydroclimate/climate.py` and its wind and moisture companions). Rivers, lakes, and ice live in `hydroclimate/hydrology.py`, `lakes.py`, and `ice_sheet.py`. Column thickness and boundary change live in `lithosphere_plate.py` and `quad_tectonics.py`. Drawing lives in `render_image.py` and the inspector components. The accounts named on the next page are fields on the step's results, such as `lake_water_ledger` and `river_water_ledger`.
+
+Read those names as addresses, not as explanations. The explanations are the pages around this one.
 
 ## When a hand-off is the problem
 

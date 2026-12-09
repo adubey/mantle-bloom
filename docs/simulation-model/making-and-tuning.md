@@ -1,10 +1,10 @@
-# 11. Making and tuning a world
+# 10. Tuning a world and imaginary worlds
 
-[Back to the Simulation Model index](../simulation-model.md) · Previous: [Biomes, resources, and soil](biomes-resources-soil.md) · Next: [Other topics](other.md)
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Ledgers](ledgers.md) · Next: [Maps and inspectors](maps-and-inspectors.md)
 
 ![Elevation view of a young world. The land is still close to how it was first laid out.](../img/user-guide/lakes-rivers-world.png)
 
-## What you are seeing
+## Birth of a world at a glance
 
 Every world starts as an act of layout. The model first places the old strong cores of continents, then divides the shell into plates around them, then gives the land a rough past. That rough past matters. A world that starts perfectly smooth would take ages to grow its first mountains, so new worlds start with relief already sketched in, as if tectonics had been running before you arrived.
 
@@ -25,6 +25,12 @@ Tuning knobs are multipliers that make one process stronger or weaker while the 
 Use one knob at a time, and write down what you changed. If you turn three knobs and the world improves, you have learned nothing about which knob helped. Turn one, step the world, and read the maps and accounts before touching another. The [Ledgers](ledgers.md) are especially useful here, because a knob that quietly creates or destroys material shows up as a growing leftover.
 
 Knobs are for exploring, not for fixing faults. If a knob only hides a problem, the problem is still there at other settings. A good habit is to return every knob to its middle value and check that the behaviour you liked still makes sense.
+
+## Loading and saving a world
+
+A saved world keeps the plates, their tiles, and everything written on the tiles: height, water, ice, channels, and more. Weather answers are worked out again after loading, so a freshly loaded world needs one step before its rivers and ice settle against the current rain, as explained in [Lakes and rivers](lakes-and-rivers.md).
+
+Old saves keep working as the model grows. New fields start at sensible empty values in old worlds rather than breaking the load. If an old world looks strangely empty of lakes or ice at first open, step it once before judging it. Imaginary worlds you paint yourself save and load exactly like grown ones, so an experiment can be kept, shared, and resumed.
 
 ## The range world
 

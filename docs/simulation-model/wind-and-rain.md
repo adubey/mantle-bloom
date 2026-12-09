@@ -8,7 +8,7 @@
 
 ![Wind map. Long white arrows show the main surface winds.](../img/user-guide/wind.png)
 
-## What you are seeing
+## Wind and rain at a glance
 
 The white arrows are the planet's main winds. Winds blow because the sun heats the equator more than the poles. Warm air rises near the equator, spreads toward the poles high up, sinks in the dry belts, and flows back along the ground. The planet's spin bends these flows sideways, which is why the arrows curve.
 
@@ -29,6 +29,14 @@ Plants give some water back. Forests breathe water vapour into the air, and that
 Temperature ties this page together. High ground is colder than low ground at the same latitude, by about 6.5 degrees Celsius for each kilometre of height. That steady drop with height is why snow sits on tropical mountains. A colder planet-wide setting lowers temperatures everywhere, which grows ice at the poles and on peaks.
 
 The temperature map mixes three readings. Over land it shows air temperature. Over open ocean it shows water temperature carried by currents. Over ice it shows the ice surface temperature. So a sharp colour change at a coast is expected, not an error.
+
+## How this differs from other climate models
+
+Research climate models divide the air into boxes stacked many layers high and step the weather forward minutes at a time, solving how air, water, and heat move and interact. Given enough computing, they can grow storms, seasons, and responses to changing gases. A single run can take a supercomputer, and the ground under them stays fixed.
+
+No model stepping minutes at a time can run for a million years. Mantle-Bloom therefore does not simulate weather at all. It computes the *pattern* weather averages into: winds for the two opposite seasons, blended into a yearly picture, and rain as a yearly average. There are no individual storms, no rainy weeks, and no year-to-year variation. Temperature comes from set baselines adjusted for sunlight, height, and ice age, with no input for greenhouse gases.
+
+What it buys with that simplicity is a moving planet. Because one climate solve is cheap, the climate can be re-solved on new geography every geological step, and its rain can be spent by rivers, lakes, and ice that reshape the ground the next solve will read. The specialist models are better climates. This one is a climate that can keep up with its own mountains.
 
 ## Reading the maps
 

@@ -1,6 +1,6 @@
-# 8. Ledgers
+# 9. Ledgers
 
-[Back to the Simulation Model index](../simulation-model.md) · Previous: [Interfaces between layers](interfaces.md) · Next: [Maps and inspectors](maps-and-inspectors.md)
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Interfaces between layers](interfaces.md) · Next: [Tuning a world and imaginary worlds](making-and-tuning.md)
 
 ![Craton map. Red cratons are older than the run, orange ones formed during it, grey is ordinary land crust, teal is welded or torn belt crust, and dark blue is ocean crust.](../img/user-guide/craton.png)
 

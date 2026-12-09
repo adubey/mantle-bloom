@@ -6,7 +6,7 @@
 
 *Watch the white patches. At first only the highest peaks hold ice. As the air gets colder, the patches join along the crest, and then tongues of ice march down the valleys toward the blue lakes. Ice covers about 9,000 square kilometres in the warm frame and about 37,000 in the cold frame.*
 
-## What you are seeing
+## Ice on the march
 
 This is the mountain-range view, a separate small world that shows one range where two plates collide. It is a 1,000-kilometre square, and you can change its temperature with one slider. That makes it the easiest place to watch glaciers work.
 
@@ -21,6 +21,24 @@ Moving ice is a powerful tool for wearing land away. Ice scrapes the bed it slid
 A glacier does not destroy the rock it scrapes up. It carries the rubble along and drops it where the ice melts or slows. Meltwater streams then sort that rubble and spread it out. Where a valley meets flat ground, the water slows, drops its load, and builds a fan of gravel and sand. Lakes trap even more of it.
 
 The weight also matters. A thick sheet of ice is heavy, and the crust bends down a little under it. When the ice melts, the crust slowly springs back up. So a glaciated land can rise after the ice leaves, even with no plate push at all.
+
+## Why glaciers need their own clock
+
+A geological step in this model lasts thousands to millions of years. A glacier answers a cold snap in years to centuries. If ice were marched forward in geological steps, each step would smear centuries of advance and retreat into one jump, and the ice would always be wrong for the climate that made it.
+
+So glaciers run on a faster clock inside the step. The step hands ice a climate, ice settles toward the shape that climate would maintain, and the settled ice is what the rest of the step sees. The range world makes the settling visible: step it cold and the ice does not teleport to its new size. It thickens, flows faster, and the front marches.
+
+## What convergence means here
+
+Settling raises a question: when is the ice done settling? The answer used here is **convergence**. The ice calculation repeats its passes, and after each pass it asks how much changed. While the change is large, it keeps going. When the change per pass falls below a small limit, it calls the ice converged and stops. Converged does not mean exact. It means further passes would change the picture by less than the limit, so the remaining error is smaller than other errors already accepted.
+
+The same idea appears in the lake and river settling in the next page. Fast systems converge inside the step; slow systems, like the plates themselves, simply take the step.
+
+## How this compares with other models
+
+Dedicated ice-sheet models march ice forward in small time steps of their own, tracking temperature inside the ice and how the bed bends and rebounds over thousands of years. They resolve advances and retreats that this model smooths away.
+
+Landscape models often skip flowing ice and treat glaciers as extra erosion in cold places. Mantle-Bloom sits between the two: ice really flows downhill and its thickness comes from that flow, but it is settled to each step's climate rather than marched year by year.
 
 ## Ice on the whole planet
 

@@ -1,10 +1,10 @@
-# 9. Maps and inspectors
+# 11. Maps and inspectors
 
-[Back to the Simulation Model index](../simulation-model.md) · Previous: [Ledgers](ledgers.md) · Next: [Biomes, resources, and soil](biomes-resources-soil.md)
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Tuning a world and imaginary worlds](making-and-tuning.md) · Next: [Other topics](other.md)
 
 ![Combined map. This is the everyday view: living cover colours over shaded land height.](../img/user-guide/combined.png)
 
-## What you are seeing
+## Views at a glance
 
 A planet is too much to take in at once, so the app cuts it into views. Each view answers one question. The combined view answers the everyday question: what does this world look like? Other views strip the world down to one thing at a time, such as rain alone, crust thickness alone, or plates alone.
 
