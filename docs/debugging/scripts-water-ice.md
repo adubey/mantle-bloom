@@ -364,3 +364,16 @@ and thresholds.
 backend/.venv/bin/python bin/debug/issue1107_longer_rainout.py earth-etopo2022.bloom \
     --previous ISSUE1107_CAPTURE --out NEW_CAPTURE
 ```
+
+### `issue1107_two_layer_rainout.py`
+
+Applies the longer-rainout exchange to the two pressure regions used in the
+QTCM2-inspired Earth diagnostic. It compares resolved exchange and resolved
+plus shallow vapor mixing, with interactive evaporation and with the same
+prescribed evaporation maps. The [experiment plan](../../analysis/issue1107/two-layer-longer-rainout-plan.md)
+describes the required archived inputs, reaction checks and reporting metrics.
+
+```bash
+backend/.venv/bin/python bin/debug/issue1107_two_layer_rainout.py earth-etopo2022.bloom \
+    --previous ISSUE1107_CAPTURE --out NEW_CAPTURE
+```
