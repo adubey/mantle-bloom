@@ -223,3 +223,41 @@ ERA5 mean ice fractions in December–June order on the same 1.5° lat/lon
 grid as the scalar climatology, in a `sea_ice` array. The compact run output
 records the SHA-256 hashes of both ERA5 inputs and the model captures. Its
 own SHA-256 is `a26c09d598400ca5f552759b28d211f7fd44f16bb7cd6eaa4e2f4f7cdaecd153`.
+
+## Rainout distance in the earlier retention runs
+
+Rescored the archived marine-retention and 1 km cloud-reference runs against
+the same June–December ERA5 reference. The native transport rates and ocean
+masks are identical across the rescored model runs. The 1 km run changes
+humidity-dependent vapor–cloud exchange independently of marine retention.
+
+| Run | Rainout distance (km) | Vapor depletion (days) | Open-ocean evaporation (mm/year) | Coastal land rain (mm/year) | Deep-inland rain (mm/year) |
+|:--|--:|--:|--:|--:|--:|
+| Earth (ERA5) | 3,564 | 8.19 | 1,395 | 898 | 464 |
+| Production | 695 | 1.12 | 3,181 | 1,185 | 42 |
+| 2× marine retention | 1,083 | 1.94 | 2,753 | 1,453 | 43 |
+| 4× marine retention | 1,559 | 3.28 | 2,387 | 1,715 | 44 |
+| 8× marine retention | 2,091 | 5.49 | 2,126 | 1,948 | 44 |
+| Humidity-aware exchange, 1 km cloud reference | 2,019 | 3.56 | 2,169 | 1,317 | 223 |
+
+Coastal land is within 500 km of ocean. Deep-inland land is beyond 1,500 km.
+The two regional metrics use the same ETOPO2022 land and coast-distance masks
+for both ERA5 and the model, area-weighted on the 0.5° reporting grid. ERA5
+rain is interpolated from the 1.5° climatology and annualized from June and
+December. Area weighting reproduces the archived model rain scorecard.
+
+The 8× experiment nearly triples the global rainout distance and reduces
+open-ocean evaporation, but deep-inland rainfall rises just 2 mm/year while
+coastal rainfall rises 763 mm/year. Native ocean vapor exceeded the slab's
+surface evaporation saturation column in 11–12% of cells. The humidity-aware
+experiment gives a similar global distance and 223 mm/year inland, but leaves
+50% of native ocean area below 1 mm/year. Its local distance estimates in
+nearly rain-free bands are unstable as a measure of actual moisture travel.
+
+The two experiments distinguish longer global rainout distance from delivery
+past coastal rain belts. A useful next test would isolate how condensation
+depends on ascent and humidity over both land and ocean. Track characteristic
+distance by latitude, the fraction of ocean-sourced rain reaching deep
+inland, coastal and ocean rainfall, saturation and the closed water budget.
+Use conservative vapor–cloud exchange and evaluate the ocean dry belts and
+Köppen agreement alongside the global means.
