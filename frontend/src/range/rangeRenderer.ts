@@ -2,12 +2,13 @@
 // the level of detail its distance needs. World units are km: x east, -z north, y up.
 
 import {
-  BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, FloatType, GLSL3, Mesh, NearestFilter,
-  PerspectiveCamera, RedFormat, RGBAFormat, Scene, ShaderMaterial, Sphere, UnsignedByteType, Vector2, Vector3,
+  BufferAttribute, BufferGeometry, DataTexture, GLSL3, Mesh,
+  PerspectiveCamera, Scene, ShaderMaterial, Sphere, Vector2, Vector3,
   WebGLRenderer,
 } from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { MAP_KM, type RangeFrame } from "./rangeFrame";
+import { updateRangeTexture, updateSutureTexture } from "./rangeTextures";
 import { TERRAIN_FRAGMENT_SHADER, TERRAIN_VERTEX_SHADER } from "./rangeShaders";
 
 const CHUNKS = 8;
@@ -66,17 +67,6 @@ function chunkGeometry(segments: number): BufferGeometry {
   geometry.setAttribute("skirt", new BufferAttribute(skirt, 1));
   geometry.setIndex(index);
   return geometry;
-}
-
-function floatTexture(data: Float32Array, width: number, height: number): DataTexture {
-  return dataTexture(new DataTexture(data, width, height, RedFormat, FloatType));
-}
-
-function dataTexture(texture: DataTexture): DataTexture {
-  texture.minFilter = texture.magFilter = NearestFilter;
-  texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
-  texture.needsUpdate = true;
-  return texture;
 }
 
 export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
@@ -185,11 +175,6 @@ export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
   const resize = new ResizeObserver(requestDraw);
   resize.observe(canvas);
 
-  function replace(slot: { value: DataTexture | null }, texture: DataTexture) {
-    slot.value?.dispose();
-    slot.value = texture;
-  }
-
   function heightAt(eastKm: number, northKm: number): number {
     if (!frame) return 0;
     const col = Math.min(Math.max(Math.floor((eastKm / MAP_KM) * frame.n), 0), frame.n - 1);
@@ -201,12 +186,12 @@ export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
     setFrame(next, sutureKm, thrustKm) {
       frame = next;
       uniforms.uCells.value = next.n;
-      replace(uniforms.uElevation, floatTexture(next.elevationM, next.n, next.n));
-      replace(uniforms.uIce, floatTexture(next.iceM, next.n, next.n));
-      replace(uniforms.uRain, floatTexture(next.rainM, next.coarseN, next.coarseN));
-      replace(uniforms.uSurface, dataTexture(new DataTexture(next.surface, next.n, next.n, RGBAFormat, UnsignedByteType)));
-      replace(uniforms.uSuture, floatTexture(Float32Array.from(sutureKm), sutureKm.length, 1));
-      replace(uniforms.uThrust, floatTexture(Float32Array.from(thrustKm), thrustKm.length, 1));
+      updateRangeTexture(uniforms.uElevation, next.elevationM, next.n, next.n);
+      updateRangeTexture(uniforms.uIce, next.iceM, next.n, next.n);
+      updateRangeTexture(uniforms.uRain, next.rainM, next.coarseN, next.coarseN);
+      updateRangeTexture(uniforms.uSurface, next.surface, next.n, next.n);
+      updateSutureTexture(uniforms.uSuture, sutureKm);
+      updateSutureTexture(uniforms.uThrust, thrustKm);
       requestDraw();
     },
     setOptions(options) {
