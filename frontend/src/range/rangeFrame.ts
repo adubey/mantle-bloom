@@ -89,15 +89,18 @@ export function decodeRangeFrame(buffer: ArrayBuffer, previous?: RangeFrame | nu
     surface[4 * i + 1] = direction[i];
     surface[4 * i + 2] = lake[i];
   }
-  return {
-    state,
-    n,
-    coarseN,
-    elevationM,
-    iceM,
-    rainM,
-    surface,
-  };
+  // The pixel arrays are not enumerable. The frame travels through React props and state, and
+  // React's development build walks enumerable props to describe them in the performance
+  // timeline, which makes Firefox and Safari spend minutes (or all their memory) on millions
+  // of cells per render. Plain property access is unaffected.
+  const frame = { state, n, coarseN } as RangeFrame;
+  Object.defineProperties(frame, {
+    elevationM: { value: elevationM },
+    iceM: { value: iceM },
+    rainM: { value: rainM },
+    surface: { value: surface },
+  });
+  return frame;
 }
 
 // TypedArray.from(source, mapFn) can materialize millions of intermediate JS values in
