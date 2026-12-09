@@ -123,9 +123,32 @@ and its S1 ~0.46 — nearly half the boundary pulling, against Earth's
 different, unrealistic regime. Its failure therefore does **not**
 falsify the survival mechanism at Earth-like seeding density, and it
 does not pass as an adopted configuration either. The Earth-density
-evidence stands on the fate probes above. Remaining routes are the
-pull-memory rung 2 (initiation resistance, a solve change aimed at the
-S2 weakness) or an owner decision on the RFC, per its outcome rules.
+evidence stands on the fate probes above.
+
+## Pull-memory rung 2: initiation resistance (screened, fails)
+
+Implemented `slab_initiation_resistance` (off by default): one bounded
+contact per active convergent front with `C < slab_l_init_m` (150 km) in
+`quasistatic.solve_quasistatic_contacts`, capacity
+`slab_r_peak_n_per_m (1 - C/L_init)` (2.5e12 N/m) on the attached or
+older-floor candidate side — a force threshold, independent of step
+length and of `contact_drag_multiplier`. Manufactured tests load a
+virgin contact below/above capacity at 1 and 2 Myr formulations
+(`test_torque.py`). Screened A4 on the 10 development seeds at 200 Myr
+(`~/mantle-bloom-captures/rfc0023/g2-rung2-pull`):
+
+- Persistence: 1/10 worlds >= 0.50 at 100 Myr — still fails.
+- Median S2 vs default A4: 0.380 vs 0.328 at 100 Myr, 0.276 vs 0.392 at
+  150 Myr, 0.428 vs 0.423 at 200 Myr — mixed, no sustained gain.
+- Median S1 ~0.44-0.45 (still outside the 0.10-0.30 band, as in default
+  A4); two-sided ~0.001; ledgers close (Hm 1.3e-14, slab 4.6e-15).
+
+Both pre-authorized Phase 1 rungs now fail G2 screening at their
+adopted settings, and the 3-iteration gate budget is spent. G2 remains
+failed: no 20-seed run, no step check, and
+`SLAB_MEMORY_FOR_NEW_WORLDS` stays `False`. The next step is an owner
+decision on RFC 0023 (revise via `edit-rfc`, e.g. Phase 3 first per the
+falsification rules, or accept a further iteration).
 
 **Gate iteration 2 verdict so far: G2 still fails**
 (`initial_slabs_persist_100`, plus S2/S1 criteria from iteration 1).
