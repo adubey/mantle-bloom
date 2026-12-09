@@ -2,7 +2,7 @@
 
 Runs MountainRange at 2 km resolution (default seed/controls, 20 mm/yr) and, at each snapshot,
 averages elevation over columns in bins of signed distance from (a) the suture and (b) the
-frontal thrust trace. Writes profile.json and profile.png beside this script.
+frontal thrust trace. Writes profile.json beside this script; plot.py draws profile.png from it.
 """
 import json
 import sys

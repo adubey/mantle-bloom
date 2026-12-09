@@ -46,21 +46,19 @@ def test_nothing_spreads_below_the_ceiling():
     assert not t.gravitational_spreading(height, 4000.0, 1e5).any()
 
 
-def test_frontal_thrust_trace_is_where_the_foothill_uplift_peaks():
-    collision = t.Collision(np.random.default_rng(0), 100, 1_000_000.0)
+def test_frontal_thrust_trace_is_the_centre_of_the_frontal_band():
+    collision = t.Collision(np.random.default_rng(0), 400, 1_000_000.0)
     collision.thrusts[:] = 1.0  # isolate the fault band from the random sheet shares
-
-    added = collision.thickening(0.02, 10_000.0)
+    collision.strength[:] = 1.0
+    t.FRONT_SHARE, share = 1.0, t.FRONT_SHARE  # front band alone, wedge term removed
+    try:
+        added = collision.thickening(0.02, 10_000.0)
+    finally:
+        t.FRONT_SHARE = share
 
     y = (np.arange(collision.n) + 0.5) * collision.dx
-    front = collision.front_y()
-    suture = collision.suture_y
-    assert np.all(front < suture)  # on the underthrusting (south) side
-    # The band is narrower than a cell is wide on this grid, so compare against the local maximum
-    # of the front band alone: uplift just either side of the trace is lower than at the trace.
-    for column in range(0, collision.n, 7):
-        row = int(np.argmin(np.abs(y - front[column])))
-        assert added[row, column] > added[max(row - 12, 0), column]
+    centroid = (added * y[:, None]).sum(axis=0) / added.sum(axis=0)
+    np.testing.assert_allclose(centroid, collision.front_y(), atol=collision.dx)
 
 
 def test_frontal_thrust_trace_moves_south_as_the_wedge_widens():
