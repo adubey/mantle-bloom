@@ -983,3 +983,8 @@ vapor mixing on annual rainfall and Köppen agreement.
 The [latitude-band moisture budget](latitude-budget.md) compares vapor inventory,
 effective transport speed, characteristic rainout distance and open-ocean
 evaporation with ERA5 for production and both interactive two-region arms.
+
+The [longer-rainout baseline](longer-rainout-results.md) extends global rainout
+distance and improves inland rainfall on ETOPO2022. Independent follow-on tests
+isolate the additional effects of lower ocean evaporation and
+convergence-dependent cloud cooling.
