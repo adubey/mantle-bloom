@@ -645,7 +645,8 @@ rtree_index.py      minimal bulk-loaded (STR-packed) R-tree over 2D points -- bo
                     neighbor queries, used by PlateWithRTree
 spatial_index.py   SpatialIndex, the shared 3D point index (#1042): `cKDTree`'s `query`,
                    `query_ball_point` and `query_pairs` with bit-identical distances, plus
-                   flat CSR radius queries (`query_ball_point_csr`). Backed by
+                   flat CSR radius queries (`query_ball_point_csr`), and the shared query_workers
+                   parallelism policy (also re-exported by plates.py). Backed by
                    `mantle_bloom_rust.KdIndex` (`backend/rust/src/spatial/`, the same tree the
                    Rust renderer uses), or a `cKDTree` without the extension. Behind
                    `Plate.get_node_kdtree`, `Plate.get_bounding_polygon_tree`,
@@ -792,6 +793,13 @@ hydroclimate/hydrology.py         every-step flow routing over the geology node 
                      (group_rivers) and answers the River Inspector's click hit-test
                      (river_at), on demand rather than every step (see
                      simulation-model/hydrology.md#river-inspector)
+hydroclimate/hydrology_routing.py array-only flow direction, DAG ordering, downstream transport,
+                     river reservoirs, unit conversions and river/source ledger records.
+                     Hydrology re-exports its names for callers and older saves (#1193)
+hydroclimate/hydrology_ocean.py   k-NN graph construction and below-sea component/ocean classification.
+                     Hydrology supplies its cached node index and current ocean thresholds
+hydroclimate/hydrology_seasonal.py closed-form seasonal degree and temperature integrals over arrays.
+                     These three leaves import no world, plate, climate, lake or ice-sheet orchestration
 hydroclimate/ice_sheet.py         every-step glacier solve, called from hydrology.compute_hydrology:
                      groups ice into bodies, conserves each body's volume with a backward-
                      Euler update of its extent, shapes it with a plastic ice-sheet profile

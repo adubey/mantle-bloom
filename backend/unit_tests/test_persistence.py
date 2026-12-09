@@ -653,3 +653,20 @@ def test_populated_slab_world_round_trips_through_v5():
     assert loaded.slab_step is None
     assert slabs.ledger_closes(loaded.slab_ribbons, loaded.slab_inventory, loaded.slab_ledger)
 
+
+@pytest.mark.parametrize("name", [
+    "RiverWaterLedger", "MeltwaterSourceLedger", "RiverRoutingResult", "DownstreamRoutingResult",
+])
+def test_extracted_routing_records_keep_old_pickle_and_manifest_paths(name):
+    from app import legacy_conversion, npz_save
+    from app.hydroclimate import hydrology, hydrology_routing
+
+    cls = getattr(hydrology_routing, name)
+    assert getattr(hydrology, name) is cls
+    for module in ("app.hydrology", "app.hydroclimate.hydrology"):
+        assert legacy_conversion.legacy_unpickler(b"").find_class(module, name) is cls
+    # Protocol 0 GLOBAL uses the class path carried by pickles written before extraction.
+    old_global = f"capp.hydroclimate.hydrology\n{name}\n.".encode()
+    assert pickle.loads(old_global) is cls
+    assert npz_save._resolve(f"app.hydroclimate.hydrology.{name}") is cls
+    assert npz_save._resolve(f"{cls.__module__}.{name}") is cls
