@@ -155,15 +155,15 @@ def run(args):
         persist()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def parse_rainout_arguments(description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("save", type=Path)
     parser.add_argument("--previous", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    run(args)
+    return args
 
 
 if __name__ == "__main__":
-    main()
+    run(parse_rainout_arguments(__doc__.splitlines()[0]))

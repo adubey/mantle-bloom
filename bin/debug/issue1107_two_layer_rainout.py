@@ -8,19 +8,17 @@ See analysis/issue1107/two-layer-longer-rainout-plan.md.
 """
 from __future__ import annotations
 
-import argparse
 from dataclasses import dataclass
 from functools import partial
 import hashlib
 import json
-from pathlib import Path
 import time
 
 import numpy as np
 
 import issue1107_humidity_exchange as single
 from issue1107_latitude_budget import fields, summarize, two_region_ivt
-from issue1107_longer_rainout import BackgroundExchange, Scoring
+from issue1107_longer_rainout import BackgroundExchange, Scoring, parse_rainout_arguments
 from issue1107_qtcm2 import vertical_rates
 from issue1107_two_layer import finish_capture, measure_arm
 
@@ -161,12 +159,7 @@ def score_arm(scoring, rates, path, prepared, arm):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("save", type=Path)
-    parser.add_argument("--previous", type=Path, required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
+    args = parse_rainout_arguments(__doc__.splitlines()[0])
     started = time.perf_counter()
     data = args.save.read_bytes()
     closure = BackgroundExchange(.01)
