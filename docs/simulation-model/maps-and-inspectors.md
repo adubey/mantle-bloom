@@ -24,7 +24,9 @@ The inspectors are not in the main Map View list, and they are not available to 
 
 ![The Plate Inspector selected in the Map View control, with the inspector open beside it.](../img/user-guide/plate-inspector-ui.png)
 
-*The Map View control reads "Plate Inspector" once it is chosen from the Debug group. The open menu is drawn by the computer system, so a headless browser cannot photograph it open; the selected control and the opened view are the verifiable states.*
+*The Map View control reads "Plate Inspector" once it is chosen from the Debug group.*
+
+[add image here: dropdown-debug-inspectors.png — capture in a desktop browser (the open menu is drawn by the operating system, so headless browsers cannot photograph it open). Steps: start the app with ./bin/restart.sh --port <free port>, open http://127.0.0.1:<port>/?deb signed in as admin (local loopback is admin), create or load any world so Map View enables, click the Map View select, and capture the open menu with "Plate Inspector", "Rivers", "Lake Inspector", and "Plates & Faults" all visible in the "Debug >" group at about 1400x900, save as docs/img/user-guide/dropdown-debug-inspectors.png, and place it here above the Plate Inspector screenshot.]
 
 ## The inspectors
 
