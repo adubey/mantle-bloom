@@ -26,6 +26,20 @@ Rainfall units are mm/year.
 | Production, one layer | 2,270 | 2,889 | 693 | 1,185 | 42 |
 | Production, two layers + shallow mixing | 1,947 | 2,395 | 804 | 1,335 | 30 |
 
+The single age-zero snapshot moves global, ocean and land rain closer to the ERA5 reference,
+while near-coast rain moves farther away and deep-inland rain remains severely low. This is
+one deterministic snapshot, so run-to-run noise and held-out-world performance are not
+measured.
+
+| Metric (mm/year unless stated) | Control (one layer @ `e962d1e8`) | Experiment (two layers @ `b015711e`) | Δ | Variability / Noise | Gate / Target | Earth / Paper Ref | Status |
+|---|---:|---:|---:|---|---|---:|---|
+| Global rainfall error to Earth | 1,192 | 869 | -323 | Single snapshot; unmeasured | Lower error | 1,078 rainfall | `PASS` |
+| Ocean rainfall error to Earth | 1,721 | 1,227 | -494 | Single snapshot; unmeasured | Lower error | 1,168 rainfall | `PASS` |
+| Land rainfall error to Earth | 156 | 45 | -111 | Single snapshot; unmeasured | Lower error | 849 rainfall | `PASS` |
+| Near-coast land rainfall error to Earth | 287 | 437 | +150 | Single snapshot; unmeasured | Lower error | 898 rainfall | `FAIL` |
+| Deep-inland rainfall error to Earth | 422 | 434 | +12 | Single snapshot; unmeasured | Lower error | 464 rainfall | `FAIL` |
+| Köppen major-group agreement (%) | 43.55 | 41.83 | -1.72 pp | One scoring sample; unmeasured | Higher agreement | 77.78 Earth observed | `FAIL` |
+
 The two-layer solve moves rainfall toward land: the land mean rises 16%, ocean mean falls
 17%, and global mean falls 14% relative to the one-layer run. The ocean mean is still
 about 2.05 times Earth's value. Coastal rainfall moves farther above Earth, from 1,185 to
