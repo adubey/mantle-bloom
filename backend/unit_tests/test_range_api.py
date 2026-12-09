@@ -51,6 +51,40 @@ def test_routes_are_owner_only():
     assert not auth._is_admin_only_route("/range")
 
 
+def test_lower_brush_edits_the_ground_and_it_persists_through_steps(client):
+    client.post("/range/api/new", json={"resolution_m": 2000})
+    model = range_api._range
+    row, col = 50, 50
+    before = float(model.z[row, col])
+    far = model.z[60, 90].copy()
+    assert before > range_model.BASE_ELEVATION_M + 50
+
+    reply = client.post("/range/api/lower", json={
+        "east_km": 50.5 * model.dx / 1000, "north_km": 50.5 * model.dx / 1000,
+        "radius_km": 20, "depth_m": 40})
+    assert reply.status_code == 200
+    assert reply.json()["edited_km3"] > 0
+    assert model.z[row, col] == pytest.approx(before - 40, abs=0.5)  # centre takes the full depth
+    assert model.z[60, 90] == far  # outside the circle is untouched
+    assert model.z[0].max() == range_model.BASE_ELEVATION_M
+
+    # The next step starts from the edit rather than from the old ground.
+    unedited = range_model.MountainRange(n=100, seed=1)
+    unedited.step(10_000)
+    client.post("/range/api/step", json={"steps": 1, "step_years": 10_000})
+    assert model.z[row, col] != pytest.approx(unedited.z[row, col], abs=1.0)
+
+
+def test_lower_brush_never_digs_below_base_level_or_into_the_edge_rows(client):
+    client.post("/range/api/new", json={"resolution_m": 2000})
+    model = range_api._range
+    lowest_before = float(model.z.min())
+    client.post("/range/api/lower", json={"east_km": 500, "north_km": 0, "radius_km": 100, "depth_m": 2000})
+    assert model.z.min() >= min(range_model.BASE_ELEVATION_M, lowest_before)
+    assert np.all(model.z[[0, -1]] == range_model.BASE_ELEVATION_M)
+    assert client.post("/range/api/lower", json={"east_km": 5000, "north_km": 0}).status_code == 422
+
+
 def test_describe_exposes_the_frontal_thrust_trace_south_of_the_suture():
     from types import SimpleNamespace
 

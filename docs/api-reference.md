@@ -1481,6 +1481,7 @@ Owner-only. One range per process, in memory (see [mountain-range.md](mountain-r
 | `POST /range/api/new` | `{"resolution_m": 500\|1000\|2000, "seed": 1, "controls": {...}}` | The state. Replaces any existing range. |
 | `GET /range/api/state` | | The state: statistics, `controls`, `suture_km` and `faults_km.frontal_thrust` (km north of the south edge, per column). `404` before `new`. |
 | `POST /range/api/step` | `{"steps": 1-20, "step_years": 5000-50000, "controls": {...}}` | The state after stepping. |
+| `POST /range/api/lower` | `{"east_km": 0-1000, "north_km": 0-1000, "radius_km": 0-100, "depth_m": 0-2000}` | The state after one dab of the lowering brush: elevation under the circle falls by up to `depth_m` at its centre, fading to nothing at the rim; never below base level, edge rows untouched. Only elevation changes: rivers, lakes and ice show the previous step until the next `step`. The removed rock is `edited_km3` in the state. |
 | `GET /range/api/frame` | | The state and binary grids from one snapshot, laid out as in `range_api.encode_frame`. `404` before `new`. |
 
 `controls` holds `convergence_mm_per_yr`, `wind_from_deg` (compass bearing),

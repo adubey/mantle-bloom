@@ -96,6 +96,24 @@ def test_rock_volume_is_accounted_for_over_whole_steps():
     assert change == pytest.approx(named, abs=1e-6 * model.rock_added_m3)
 
 
+def test_brushed_rock_is_a_named_sink_in_the_volume_ledger():
+    model = m.MountainRange(n=100, seed=2)
+    start = model.z.sum() * model.dx**2
+    model.step(50_000.0)
+    before_dab = model.z.sum() * model.dx**2
+
+    removed = model.lower_terrain(500.0, 500.0, 30.0, 100.0)
+    assert removed > 0
+    assert model.z.sum() * model.dx**2 == pytest.approx(before_dab - removed, rel=1e-9)
+    assert model.stats()["edited_km3"] == pytest.approx(removed / 1e9)
+
+    model.step(50_000.0)
+    change = model.z.sum() * model.dx**2 - start
+    named = (model.rock_added_m3 - model.sediment_out_m3 - model.edge_out_m3
+             - model.flexure_m3 - model.edited_m3)
+    assert change == pytest.approx(named, abs=1e-6 * model.rock_added_m3)
+
+
 def test_north_and_south_edges_stay_at_base_level():
     model = m.MountainRange(n=100)
 

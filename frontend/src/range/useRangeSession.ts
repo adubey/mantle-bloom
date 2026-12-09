@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_CONTROLS, fetchRangeFrame, newRange, stepRange,
+  DEFAULT_CONTROLS, fetchRangeFrame, lowerRange, newRange, stepRange,
 } from "./rangeApi";
 import type { RangeControls, RangeFrame } from "./rangeFrame";
 
@@ -21,7 +21,7 @@ export function useRangeSession(stepYears: number) {
   }, [controls, stepYears]);
 
   // Do `work` on the server, then show the range it holds.
-  const run = useCallback(async (work?: () => Promise<unknown>) => {
+  const runNow = useCallback(async (work?: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
@@ -43,6 +43,15 @@ export function useRangeSession(stepYears: number) {
     }
   }, []);
 
+  // One at a time, in order, so a brush dab and a step never overlap and a slower earlier
+  // frame can't replace a newer one.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const run = useCallback((work?: () => Promise<unknown>) => {
+    const job = queue.current.then(() => runNow(work));
+    queue.current = job;
+    return job;
+  }, [runNow]);
+
   // Pick up the range the server already holds, e.g. after a reload.
   useEffect(() => {
     void run().then((frame) => frame && setControls(frame.state.controls));
@@ -58,10 +67,17 @@ export function useRangeSession(stepYears: number) {
     [run],
   );
 
+  // One dab of the brush, in map km; the edit is on the server before the frame is fetched.
+  const lower = useCallback(
+    (eastKm: number, northKm: number, radiusKm: number, depthM: number) =>
+      run(() => lowerRange(eastKm, northKm, radiusKm, depthM)),
+    [run],
+  );
+
   // Play: each finished step starts the next.
   useEffect(() => {
     if (playing && !busy) void step(1);
   }, [playing, busy, step]);
 
-  return { snapshot, controls, setControls, busy, playing, setPlaying, error, create, step };
+  return { snapshot, controls, setControls, busy, playing, setPlaying, error, create, step, lower };
 }
