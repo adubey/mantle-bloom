@@ -428,7 +428,7 @@ export default function App() {
   const mapViewRef = useRef(mapView);
   mapViewRef.current = mapView;
   // The map's current view orientation (see rotation.ts and
-  // docs/simulation-model/maps-and-inspectors.md#what-you-are-seeing) -- lives entirely here, like
+  // docs/simulation-model/maps-and-inspectors.md#views-at-a-glance) -- lives entirely here, like
   // projection/mapView, sent fresh with every render call rather than stored server-side
   // (it's client-local view state, not simulation state). centerLatLon is derived display
   // state: it tracks `rotation` normally, but during an active drag MapCanvas overrides it

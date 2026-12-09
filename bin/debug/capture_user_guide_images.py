@@ -11,6 +11,8 @@ Usage: backend/.venv/bin/python bin/debug/capture_user_guide_images.py
 
 from __future__ import annotations
 
+import base64
+import os
 import sys
 from pathlib import Path
 
@@ -19,7 +21,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-OUT = Path("docs/img/user-guide")
+OUT = Path(__file__).resolve().parents[1] / "docs/img/user-guide"
 WORLD_VIEWS = [
     ("plates", "plates.png"),
     ("elevation", "lakes-rivers-world.png"),
@@ -67,15 +69,13 @@ def main() -> None:
     from app.persistence import load_world_bytes
 
     OUT.mkdir(parents=True, exist_ok=True)
-    bloom = Path.home() / "Documents/Mantle-Bloom Saves/earth-etopo2022.bloom"
+    bloom = Path(os.environ.get("MANTLE_BLOOM_EARTH_BLOOM", Path.home() / "Documents/Mantle-Bloom Saves/earth-etopo2022.bloom"))
     world = load_world_bytes(bloom.read_bytes())
     print(f"world: {len(world.plates)} plates, sea level {world.sea_level_m:.0f} m")
     for view, fname in WORLD_VIEWS:
         png = render_image.render_png(world, "behrmann", view, 1400, 770)
         (OUT / fname).write_bytes(png)
         print(f"{view} -> {fname} ({len(png) // 1024} KB)")
-
-    import base64
 
     from app import cross_section
 
