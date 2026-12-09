@@ -230,3 +230,28 @@ on the three weak seeds at 100 Myr
 S2 0.477 / 0.276 / 0.506 (vs 0.459 / 0.436 / 0.116 -- up in two seeds).
 Reading: fresh-onset gating does not set S1, which is dominated by
 seeded and clear-contrast fronts; the 10-seed ladder decides S2.
+
+## MVP buoyancy onset ladder: early S2 gain does not hold
+
+A4 on the 10 development seeds at 200 Myr with
+`slab_sticky_initial_slabs` + `slab_buoyancy_onset`
+(`analysis/rfc0023/g2-mvp-buoyancy-evaluation.json`):
+
+- **Persistence passes**: 9/10 worlds >= 0.50 at 100 Myr (sticky alone
+  8/10, sticky + initiation 9/10). Ledgers close (Hm 1.1e-14, slab
+  6.7e-15); two-sided share ~0.000.
+- **Concentration still fails**: median S2 0.379 / 0.315 / 0.290 at
+  100/150/200 Myr, gains over A0 of +0.186 / +0.121 / +0.015 (gate
+  needs >= +0.15 at each time). The 100 Myr gain passes and then
+  decays; the 200 Myr gain is near zero. S1 0.451 / 0.455 / 0.440
+  (band 0.10-0.30, unmoved in every arm); fresh-only trench age
+  10-14.5 Myr (< 30); mean speed +42% / +31% / +47% over A0.
+
+Reading: the buoyancy-onset hypothesis is not confirmed as the
+concentration mechanism. Blocking equal-age fresh onsets buys an
+early S2 gain, but the worlds diverge and the gain is gone by
+200 Myr, and S1 never moves -- the pulling length is dominated by
+seeded and clear-contrast fronts, not by equal-buoyancy onsets.
+No 10-seed setting passes persistence + S2 + S1 together, so there
+is still no 20-seed gate run and `SLAB_MEMORY_FOR_NEW_WORLDS` stays
+`False`. The next step remains an owner decision on RFC 0023.
