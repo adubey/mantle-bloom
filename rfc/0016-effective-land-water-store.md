@@ -156,7 +156,7 @@ The bucket, reach reservoir and ledger add `O(N)` work, one persistent groundwat
 - `backend/app/surface_fields.py`: register groundwater and river-water inventories as persistent extensive fields with conservative remapping semantics.
 - `backend/app/plates.py`, `backend/app/hydroclimate/erosion.py`, `backend/app/world.py`: gather/commit the field and keep within-step climate/hydrology state ordering explicit.
 - Tests: `backend/unit_tests/test_hydrology.py`, `test_climate.py`, `test_persistence.py`, and surface-field/remapping tests. Add unit checks for volume conversion, nonnegative capped storage, one-step transpiration lag, source attribution, remap conservation and full ledger closure.
-- Docs: `docs/architecture.md`, `docs/simulation-model/hydrology.md`, `docs/simulation-model/climate.md`, and `docs/save-compatibility.md`.
+- Docs: `docs/architecture.md`, `docs/simulation-model/lakes-and-rivers.md`, `docs/simulation-model/wind-and-rain.md`, and `docs/save-compatibility.md`.
 - New diagnostic tooling, if needed: `bin/debug/measure_land_water.py` (new), with a usage docstring; compact findings in `analysis/rfc0016/README.md`. Keep saves and full replay outputs outside the repository.
 
 ## Assumptions and uncertainty

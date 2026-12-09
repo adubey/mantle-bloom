@@ -12,7 +12,7 @@
 
 The accepted implementation path is complete. G1 and boundary-load normalization were recorded in #465 and #468; the reduced quasi-static contact pilot landed in [PR #491](https://github.com/adubey/mantle-bloom/pull/491), with G2 accepted by the project owner with the caveats below; G3's rift/transform transfer diagnostics are recorded in #535; and merge-rate ownership plus its matched characterization landed in [PR #684](https://github.com/adubey/mantle-bloom/pull/684), completing [#547](https://github.com/adubey/mantle-bloom/issues/547). Evidence is retained in [analysis/rfc0012](../analysis/rfc0012/README.md) and [analysis/issue547](../analysis/issue547/README.md).
 
-The selected implementation adds no persistent state. Existing saves remain compatible; the G2 state inputs and derived layer partition are documented in “Cost and saves.” The merge behavior is described in [the tectonics model documentation](../docs/simulation-model/tectonics.md). The targeted quasi-static, torque, merge, persistence and save tests passed (168 tests); the RFC 0012 implementation PR's affected test gate passed 1,827 tests, and both its backend and frontend CI checks passed.
+The selected implementation adds no persistent state. Existing saves remain compatible; the G2 state inputs and derived layer partition are documented in “Cost and saves.” The merge behavior is described in [the tectonics model documentation](../docs/simulation-model/plates.md). The targeted quasi-static, torque, merge, persistence and save tests passed (168 tests); the RFC 0012 implementation PR's affected test gate passed 1,827 tests, and both its backend and frontend CI checks passed.
 
 Results retain their limits: merge-only timestep sensitivity is mixed and does not establish timestep invariance. G2's density-4 runtime evidence is provisional: matched cProfile medians showed +6.1%, while an earlier five-step phase-tapped sample showed +94.8%. The owner accepted G2 without a clean unprofiled repeat; this RFC does not claim a definitive runtime bound. G3 demonstrates diagnostic transferability only; a production integrated-strength law was not selected. Split-rate assignments remain deferred to RFC 0010. The quiet-host, extreme-rate and adaptive-step follow-ups remain in [#493](https://github.com/adubey/mantle-bloom/issues/493), [#494](https://github.com/adubey/mantle-bloom/issues/494) and [#682](https://github.com/adubey/mantle-bloom/issues/682), respectively.
 
@@ -666,8 +666,8 @@ this pilot.
 - Tests, if the gates select an implementation: equation-level force/torque cases; paired
   action/reaction; rigid-rotation limiting case; zero-load and zero-strength limits; timestep
   and resolution comparisons; material ledger closure; old-save loading for any new state.
-- Docs: `docs/architecture.md`, `docs/simulation-model/foundations.md`, and
-  `docs/simulation-model/tectonics.md` if the step flow or physical behavior changes.
+- Docs: `docs/architecture.md`, `docs/simulation-model/making-and-tuning.md`, and
+  `docs/simulation-model/plates.md` if the step flow or physical behavior changes.
 
 ## Assumptions and uncertainty
 

@@ -90,7 +90,7 @@ Railway's variables, not committed to the repository:
 
 The hosted service doesn't run the production lake and river model. `.railway/railway.ts` sets
 `MANTLE_BLOOM_RIVER_ARM=outlet-bound` and `MANTLE_BLOOM_DEPTH_CAP_M=20000`, two experiment
-knobs from #867 (see [hydrology](simulation-model/hydrology.md)). The first lets a basin whose
+knobs from #867 (see [hydrology](simulation-model/lakes-and-rivers.md)). The first lets a basin whose
 water reached the ocean on the previous step cut its outlet open. The second raises the
 per-node notch and channel-depth ceilings from 2,000 m to 20 km. Neither is physical: both
 hold back the oversized inland water the production model makes, and that excess comes from

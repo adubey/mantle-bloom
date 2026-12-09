@@ -2,8 +2,8 @@
 
 These scripts measure rivers, lakes, depression breaching, glaciers and the ice load.
 Hydrology, lakes and ice are described in
-[simulation-model/hydrology.md](../simulation-model/hydrology.md) and
-[simulation-model/surface-processes.md](../simulation-model/surface-processes.md). For lake and
+[simulation-model/lakes-and-rivers.md](../simulation-model/lakes-and-rivers.md) and
+[simulation-model/lakes-and-rivers.md](../simulation-model/lakes-and-rivers.md). For lake and
 basin structure in a single save, the
 [`stranded_basins` and `lake_hierarchy_diagnostics` CLIs](offline-cli.md) are quicker.
 
@@ -98,7 +98,7 @@ default) or continues a save, steps it with the production model, and at every c
 writes a loadable `.bloom` save and combined and elevation maps, so each checkpoint opens in
 the Lake Inspector. `branch` loads one checkpoint and runs each `--arm` from the same bytes
 with the same step schedule: `off`, `outlet-bound[:all]`, `uplift-bound[:all]` and
-`march:<substeps>` (see [hydrology.md](../simulation-model/hydrology.md#river-substep-arms)).
+`march:<substeps>` (see [hydrology.md](../simulation-model/lakes-and-rivers.md)).
 Every step records inland-water area and volume by tier, the largest bodies, endorheic
 roots, the exporting land area and old-outlet retention, channel and notch geometry, the
 erosion budget's closure, the lake, land-water and glacier ledgers, runtime and peak RSS,

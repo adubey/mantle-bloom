@@ -1,0 +1,55 @@
+# 2. Glaciers
+
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Plates](plates.md) · Next: [Lakes and rivers](lakes-and-rivers.md)
+
+![Glacier march in the mountain-range view. As the temperature drops, small snow patches join into one sheet of ice that spills down the valleys.](../img/user-guide/glacier-march.gif)
+
+*Watch the white patches. At first only the highest peaks hold ice. As the air gets colder, the patches join along the crest, and then tongues of ice march down the valleys toward the blue lakes. Ice covers about 9,000 square kilometres in the warm frame and about 37,000 in the cold frame.*
+
+## Ice on the march
+
+This is the mountain-range view, a separate small world that shows one range where two plates collide. It is a 1,000-kilometre square, and you can change its temperature with one slider. That makes it the easiest place to watch glaciers work.
+
+A **glacier** is a river of ice. Snow falls on high ground, and in a cold year not all of it melts. The snow that stays gets buried by next year's snow, packs down into ice, and slowly flows downhill under its own weight. The front of the glacier, where ice arrives faster than it melts, is said to advance or march.
+
+As the temperature drops in the animation, the line above which snow survives moves downhill. Ice that was stuck on separate peaks joins into one sheet. The sheet then flows, because thick ice flows faster than thin ice, so the front pushes into valleys that get no extra snow at all.
+
+## How ice wears the land down and builds it up
+
+Moving ice is a powerful tool for wearing land away. Ice scrapes the bed it slides over, and rocks frozen into its base act like teeth on a file. The fastest ice, under the thick middle of the glacier, does the most scraping. Slow thin ice at the edges does very little. This is why glaciated valleys are often wide with steep sides, like a bathtub rather than a V.
+
+A glacier does not destroy the rock it scrapes up. It carries the rubble along and drops it where the ice melts or slows. Meltwater streams then sort that rubble and spread it out. Where a valley meets flat ground, the water slows, drops its load, and builds a fan of gravel and sand. Lakes trap even more of it.
+
+The weight also matters. A thick sheet of ice is heavy, and the crust bends down a little under it. When the ice melts, the crust slowly springs back up. So a glaciated land can rise after the ice leaves, even with no plate push at all.
+
+## Why glaciers need their own clock
+
+A geological step in this model lasts thousands to millions of years. A glacier answers a cold snap in years to centuries. If ice were marched forward in geological steps, each step would smear centuries of advance and retreat into one jump, and the ice would always be wrong for the climate that made it.
+
+So glaciers run on a faster clock inside the step. The step hands ice a climate, ice settles toward the shape that climate would maintain, and the settled ice is what the rest of the step sees. The range world makes the settling visible: step it cold and the ice does not teleport to its new size. It thickens, flows faster, and the front marches.
+
+## What convergence means here
+
+Settling raises a question: when is the ice done settling? The answer used here is **convergence**. The ice calculation repeats its passes, and after each pass it asks how much changed. While the change is large, it keeps going. When the change per pass falls below a small limit, it calls the ice converged and stops. Converged does not mean exact. It means further passes would change the picture by less than the limit, so the remaining error is smaller than other errors already accepted.
+
+The same idea appears in the lake and river settling in the next page. Fast systems converge inside the step; slow systems, like the plates themselves, simply take the step.
+
+## How this compares with other models
+
+Dedicated ice-sheet models march ice forward in small time steps of their own, tracking temperature inside the ice and how the bed bends and rebounds over thousands of years. They resolve advances and retreats that this model smooths away.
+
+Landscape models often skip flowing ice and treat glaciers as extra erosion in cold places. Mantle-Bloom sits between the two: ice really flows downhill and its thickness comes from that flow, but it is settled to each step's climate rather than marched year by year.
+
+## Ice on the whole planet
+
+The same story runs on the full planet, in a simpler form. Snow that survives the summer becomes ice, ice flows toward lower ground, and meltwater joins the rivers. Lakes can freeze over in winter. A frozen lake still counts as a lake, and its ice cap can join a glacier that grows over it. Cold poles grow ice caps, and when the planet cools, those caps march toward the equator just as the range ice marches downhill.
+
+One limit is worth knowing. The model treats ice as settled into each step's climate, so a march shorter than one time step will not show. Glaciers also do not dig below their own bed level in the range model, so the deep finger-shaped lakes that real glaciers leave behind do not appear there.
+
+## Sources and further reading
+
+Snow and ice melt here follow the degree-day idea reviewed by [Hock (2003)](https://doi.org/10.1016/S0022-1694(03)00257-9) and measured by [Braithwaite (1995)](https://doi.org/10.3189/S0022143000017846): melt is counted from warm days above freezing, scaled by a factor fitted to real glaciers. How fast ice erodes its bed follows the field evidence collected by [Cook et al. (2020)](https://doi.org/10.1038/s41467-020-14583-8), with an Alpine case in [Herman et al. (2015)](https://doi.org/10.1126/science.aab2386). Settling fast ice inside a slow climate step follows the asynchronous coupling idea of [Pollard et al. (1990)](https://doi.org/10.3189/S0260305500008685). Sea-level bookkeeping for marine ice follows [Goelzer et al. (2020)](https://doi.org/10.5194/tc-14-833-2020), and the great ice-age volumes are [Lambeck et al. (2014)](https://doi.org/10.1073/pnas.1411762111). Full entries are in the [Bibliography](other.md#bibliography).
+
+## Try it
+
+In the range view, set the temperature shift to a warm value and run the world forward. Then lower the temperature in two steps and run the same span again. Compare the glacier area readout with the biggest river. The river often peaks later, because it takes time for a bigger glacier to melt more water.

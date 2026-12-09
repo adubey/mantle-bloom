@@ -5,7 +5,7 @@ The browser draws the mesh with WebGL and colours it in shaders
 server sends values, not colours: the colour constants travel in the payload's header
 (`palette`) so the browser carries no second hand-synced copy of them. See
 docs/api-reference.md for the binary layout and
-docs/simulation-model/rendering-and-inspectors.md#tessellated-views for the rendering model.
+docs/simulation-model/maps-and-inspectors.md for the rendering model.
 
 The mesh is the spherical Delaunay triangulation of the node cloud, which on the unit sphere is
 the convex hull of the nodes' unit vectors. Each node is one vertex, so per-vertex values are

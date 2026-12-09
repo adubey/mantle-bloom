@@ -500,7 +500,7 @@ GLACIER_STEP_YEARS_RANGE = (100.0, 1000.0)
 
 
 def _parse_view_rotation(rotation: str | None) -> np.ndarray:
-    """The map's current view orientation (see docs/simulation-model/rendering-and-inspectors.md#rotating-the-view),
+    """The map's current view orientation (see docs/simulation-model/maps-and-inspectors.md),
     a row-major 3x3 rotation matrix as 9 comma-separated floats -- default identity (today's
     behavior, center at lat=0/lon=0) when omitted. This is purely a render-time transform;
     it's never stored on `World` (see world.py) since it's client-local view state, not
@@ -2838,7 +2838,7 @@ def list_plates(world_id: str) -> dict:
     "Plate Inspector" map mode -- unlike /worlds/{world_id}/render, the client renders this itself
     interactively rather than receiving a baked PNG. Un-rotated/true-frame throughout (no
     `rotation` param): the client applies its current view rotation only at draw time, same
-    philosophy as climate/render-grid geometry (see docs/simulation-model/rendering-and-inspectors.md#rotating-the-view).
+    philosophy as climate/render-grid geometry (see docs/simulation-model/maps-and-inspectors.md).
     `404` if no world has been generated yet."""
     session = _session_or_404(world_id)
     with session.lock:
@@ -3250,7 +3250,7 @@ def list_rivers(world_id: str) -> dict:
     """Every distinct river network's path + endpoint metadata, plus the current coastline, as
     JSON, for the "River Inspector" map mode -- same philosophy as /worlds/{world_id}/plates: the client
     renders and drives this itself rather than receiving a baked PNG (see
-    docs/simulation-model/hydrology.md#hydrology and docs/simulation-model/hydrology.md#river-inspector). Rivers are grouped fresh from
+    docs/simulation-model/lakes-and-rivers.md and docs/simulation-model/lakes-and-rivers.md). Rivers are grouped fresh from
     the current world.hydrology_cache (see hydrology.group_rivers) on every call rather than
     persisted -- hydrology_cache itself is already at most one step stale by design (see
     World.hydrology_cache), and grouping it is cheap. `coastline_segments` is computed the

@@ -3,7 +3,7 @@
 These scripts measure and draw where plates, continents, cratons and belts sit relative to
 each other. Most were written for [RFC 0009](../../rfc/0009-craton-mosaic.md), the
 cratons-first layout
-([simulation-model/foundations.md](../simulation-model/foundations.md#cratons-first-layout-continent_layoutpy-plate_partitionpy)). The run-time craton ledger is covered by the
+([simulation-model/making-and-tuning.md](../simulation-model/making-and-tuning.md)). The run-time craton ledger is covered by the
 [craton scripts](scripts-cratons.md).
 
 Run them from the repository root. Scripts whose usage shows `PYTHONPATH=backend` need it.

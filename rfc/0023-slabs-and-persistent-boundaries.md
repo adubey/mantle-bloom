@@ -1114,7 +1114,7 @@ The model's own fronts are a diagnostic only.
 - Scripts:
   - `bin/debug/trench_persistence.py` and `bin/debug/contact_fronts.py`, from #1170;
   - `bin/debug/slab_scorer.py` and `bin/debug/freeze_rfc0023_heldout.py`, new in G0.
-- Docs: `docs/simulation-model/tectonics.md` (fronts, slab memory, ribbons), `docs/simulation-model/foundations.md`
+- Docs: `docs/simulation-model/plates.md` (fronts, slab memory, ribbons), `docs/simulation-model/making-and-tuning.md`
   (mantle flow), `docs/architecture.md` (new modules), `docs/save-compatibility.md` (new fields and `slab_phase`).
 
 ## Assumptions and uncertainty

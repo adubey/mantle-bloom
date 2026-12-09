@@ -1,0 +1,43 @@
+# 5. Oceans
+
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Wind and rain](wind-and-rain.md) · Next: [Biomes](biomes-resources-soil.md)
+
+![Ocean currents map. Teal arrows are broad slow flows, red arrows are warm fast flows along coasts, and blue arrows are cold flows.](../img/user-guide/ocean-currents.png)
+
+*The arrows curl into big loops called gyres. Red marks the warm fast limbs along western coasts, and blue marks cold returns.*
+
+## Currents at a glance
+
+Ocean water moves. Wind drags the surface, the planet's spin bends the flow, and continents block it. The result is a set of huge slow loops, one or more in each ocean basin. Water crawls across the middle of a gyre, then races back along the western edge of the basin in a narrow fast current, the way water jets along one side of a stirred bowl.
+
+The famous pattern on Earth is the Gulf Stream in the Atlantic and its twin in the Pacific. They carry warm tropical water toward the poles. The cold flows that complete each loop bring chilly water back toward the equator.
+
+## Why currents matter for the land
+
+Currents carry heat, and heat changes weather. Warm water offshore evaporates more, warms the air, and often makes the coast wetter and milder. Cold water offshore chills the air and can leave a coast dry even with ocean right there. Some of Earth's driest coasts sit next to cold currents.
+
+The model carries sea-surface temperature along the currents and uses that temperature in its rain and temperature maps. So if you change the shape of an ocean basin, you change the currents, and then the rain on nearby land changes too. The ocean is not a blue backdrop. It is part of the weather machine in [Wind and rain](wind-and-rain.md).
+
+Currents also need a joined-up ocean. Water that is cut off in a basin below sea level is a lake, not sea, and no current runs through it. See [Lakes and rivers](lakes-and-rivers.md#how-lakes-work).
+
+## The sea floor and sea level
+
+The floor under the ocean is the top of the same rock columns that make the land. New ocean floor near a spreading gap sits high, because it is hot. As it ages and cools it sinks, so old deep basins are far from the places where new floor is made. Thick light crust floats high and thin dense crust sits low, which is the main reason continents stand above the sea at all. That balance is explained in [Lithosphere](lithosphere.md).
+
+Sea level itself can rise and fall for the whole planet at once, for example when ice caps grow and lock up water on land. A falling sea can join islands to a continent and turn shallow sea into dry plains. A rising sea can drown low coasts and cut new straits, which then reroutes the currents.
+
+## How this differs from other climate models
+
+In research climate models such as **CESM** the ocean is a full partner. It is divided into boxes like the air, stepped forward in time, and allowed to store heat for centuries, surge, and mix warm surface water with cold deep water. Currents there are an outcome of the whole coupled calculation.
+
+Here the ocean is a pattern worked out from the current shape of the basins and the winds, more like a map of prevailing drifts than a living fluid. Currents do not evolve hour by hour, carry no deep overturning, and remember no heat from past centuries. Sea temperature is carried along the currents to give the coast a temperature, and that is where their weather work ends.
+
+The reason is the same bargain as in [Wind and rain](wind-and-rain.md): the basins themselves are being rebuilt by plate motion, so the currents must be cheap enough to redraw whenever a strait opens or a sea closes. A current system that took a supercomputer season to spin up could never follow a moving world.
+
+## Reading the map
+
+A gyre with no fast red limb usually means a wide open basin with no coast to squeeze against. Arrows that seem to cross a coastline are a drawing aid near coasts, not water flowing over land. Real currents stop at land. If a warm current flows past a dry coast, look inland for a mountain wall before blaming the ocean.
+
+## Try it
+
+Pick an ocean basin and trace one full loop with your finger. Note where the loop runs fast and warm, and which coast that warms. Then check that coast on the rain map.

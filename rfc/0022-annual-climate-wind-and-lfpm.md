@@ -590,8 +590,8 @@ same-host density-4 timing and the test procedure.
    reports the LFPM ledgers, residence time, ocean flux shares, area-weighted
    ocean, land and global rainfall, and the G3b regional pattern metrics.
    See the [diagnostic smoke check](../analysis/issue1108/README.md).
-   The [climate](../docs/simulation-model/climate.md),
-   [hydrology](../docs/simulation-model/hydrology.md) and
+   The [climate](../docs/simulation-model/wind-and-rain.md),
+   [hydrology](../docs/simulation-model/lakes-and-rivers.md) and
    [architecture](../docs/architecture.md) docs describe the shipped pipeline.
 
 ### Post-MVP Extension Roadmap (Non-Blocking)
@@ -625,7 +625,7 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
   - [x] Atmospheric water ledger closes to $< 10^{-10}$ ($< 10^{-8}$ under S3) relative residual; density-4 total `compute_climate` runtime remains strictly $< 0.29765\text{ s}$. *(Ledger max 2.58e−14. Runtime accepted on the reference-host pass of the previous candidate, 280.97 ms, plus same-host paired timing showing γ_sst adds no cost.)*
 - [x] **G4 accepted for the MVP** (failed as preregistered 2026-12-01, [#1098](https://github.com/adubey/mantle-bloom/issues/1098); owner MVP acceptance in the [revision note](#2026-12-01--owner-mvp-acceptance-of-g4)): Coupled 50 Myr replays on two fresh seeds at both `0.5 Myr` and `2.0 Myr` step sizes confirm timestep consistency and plausible erosion, lake levels, RFC 0015 glacier accumulation, RFC 0016 land-water balance (under H1 or documented H2), and Köppen biome diversity; old `.mbworld` and v5 `.npz` saves load and step cleanly.
 - [x] **Phase 5 coverage, diagnostics, and documentation** ([#1108](https://github.com/adubey/mantle-bloom/issues/1108)). The [Phase 5 evidence](#phase-5-unit-tests-diagnostics-and-documentation) links the HEALPix tests, legacy-save checks and diagnostic guide.
-- [ ] All pre-push checks (`cargo test --locked`, `./bin/affected_test.sh --base origin/main`, `ruff check`, `./bin/quality_check.sh`, frontend lint/build/tests) and documentation updates (`docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, `docs/architecture.md`) pass across implementation PRs.
+- [ ] All pre-push checks (`cargo test --locked`, `./bin/affected_test.sh --base origin/main`, `ruff check`, `./bin/quality_check.sh`, frontend lint/build/tests) and documentation updates (`docs/simulation-model/wind-and-rain.md`, `docs/simulation-model/lakes-and-rivers.md`, `docs/architecture.md`) pass across implementation PRs.
 
 ## Falsification criteria
 
