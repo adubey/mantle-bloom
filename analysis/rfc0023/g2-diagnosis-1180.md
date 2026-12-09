@@ -163,3 +163,30 @@ persistence + S2 on the 10-seed ladder.
   passes persistence + S2 on the 10-seed ladder).
 - `SLAB_MEMORY_FOR_NEW_WORLDS = True` flip (only once G2 passes).
 - Held-out seeds in `heldout-seeds.json` were not used.
+
+## MVP repair: sticky seeded slabs (persistence fixed, concentration not)
+
+Knob `slab_sticky_initial_slabs` (off by default) makes two changes in
+`contact_fronts`: a merged front keeps initial-slab lineage if any
+same-side part was seeded, and a seeded attached side is exempt from
+`T_dead` trench death. Both deviate from the RFC's current merge and
+trench-death rules, so adoption needs an RFC amendment. Screened A4 on
+the 10 development seeds at 200 Myr
+(`analysis/rfc0023/g2-mvp-sticky-evaluation.json`):
+
+- **Persistence passes**: 8/10 worlds >= 0.50 at 100 Myr (was 1/10);
+  per-world shares 0.264-1.479 (shares > 1: sticky descendants lengthen).
+- **Concentration still fails**: median S2 0.278 / 0.380 / 0.337 vs
+  default A4 0.328 / 0.392 / 0.423 at 100/150/200 Myr (gains over A0
+  below +0.15 at 100 and 200); S1 ~0.44-0.47 (band 0.10-0.30);
+  fresh-only trench age 10.5-15 Myr (< 30); speed +51% over A0 at
+  100 Myr. Ledgers close (Hm 1.1e-14, slab 7.9e-15).
+
+Reading: keeping seeded slabs alive is necessary but not sufficient —
+live seeded slabs pull, but pull still spreads over too much boundary
+(S1) instead of concentrating (S2). The MVP is a keeper as the carrier
+fix; claim 2 needs its own mechanism (the initiation-resistance rung
+moved S2 at 100 Myr only). Combining sticky slabs with initiation
+resistance is the obvious next experiment, followed by the 20-seed
+gate run only if the 10-seed ladder passes S2 + S1 + persistence
+together.
