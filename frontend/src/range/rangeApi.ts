@@ -31,8 +31,8 @@ export function stepRange(steps: number, stepYears: number, controls: RangeContr
 }
 
 // The server's range, or null when none has been made yet.
-export async function fetchRangeFrame(): Promise<RangeFrame | null> {
+export async function fetchRangeFrame(previous?: RangeFrame | null): Promise<RangeFrame | null> {
   const response = await fetch(`${base()}/frame`);
   if (response.status === 404) return null;
-  return decodeRangeFrame(await asArrayBuffer(response));
+  return decodeRangeFrame(await asArrayBuffer(response), previous);
 }

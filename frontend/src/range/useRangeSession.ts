@@ -7,6 +7,7 @@ import {
 import type { RangeControls, RangeFrame } from "./rangeFrame";
 
 export function useRangeSession(stepYears: number) {
+  const frameStorage = useRef<RangeFrame | null>(null);
   const [snapshot, setSnapshot] = useState<RangeFrame | null>(null);
   const [controls, setControls] = useState<RangeControls>(DEFAULT_CONTROLS);
   const [busy, setBusy] = useState(false);
@@ -24,8 +25,11 @@ export function useRangeSession(stepYears: number) {
     setError(null);
     try {
       await work?.();
-      const frame = await fetchRangeFrame();
-      if (frame) setSnapshot(frame);
+      const frame = await fetchRangeFrame(frameStorage.current);
+      if (frame) {
+        frameStorage.current = frame;
+        setSnapshot(frame);
+      }
       return frame;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
