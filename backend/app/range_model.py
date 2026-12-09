@@ -76,12 +76,12 @@ class MountainRange:
         self.collision = Collision(rng, coarse, SIZE_M)
         self.years = 0.0
         # Rock volume ledger (m^3). The change in volume above any datum is
-        # added - sediment out - edge out - flexure.
+        # added - sediment out - edge out - flexure - edited.
         self.rock_added_m3 = 0.0
         self.sediment_out_m3 = 0.0
         self.edge_out_m3 = 0.0
         self.flexure_m3 = 0.0
-        # Rock removed by `lower_terrain` (m^3, positive), so the ledger still closes.
+        # Rock removed by `lower_terrain` (m^3, positive): a named sink, so the ledger closes.
         self.edited_m3 = 0.0
         # Low rolling country, with enough small-scale roughness to seed a drainage network.
         suture = _upsample(np.tile(self.collision.suture_y / SIZE_M, (coarse, 1)), n)

@@ -19,7 +19,7 @@ export function useRangeSession(stepYears: number) {
   }, [controls, stepYears]);
 
   // Do `work` on the server, then show the range it holds.
-  const run = useCallback(async (work?: () => Promise<unknown>) => {
+  const runNow = useCallback(async (work?: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
@@ -35,6 +35,15 @@ export function useRangeSession(stepYears: number) {
       setBusy(false);
     }
   }, []);
+
+  // One at a time, in order, so a brush dab and a step never overlap and a slower earlier
+  // frame can't replace a newer one.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const run = useCallback((work?: () => Promise<unknown>) => {
+    const job = queue.current.then(() => runNow(work));
+    queue.current = job;
+    return job;
+  }, [runNow]);
 
   // Pick up the range the server already holds, e.g. after a reload.
   useEffect(() => {

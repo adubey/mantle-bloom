@@ -153,8 +153,8 @@ void main() {
   float openLake = smoothstep(8.0, 40.0, lake);
   if (uMode != 2) color = mix(color, vec3(0.13, 0.36, 0.60), openLake);
   if (uShowRivers && ice < 5.0) {
-    // Rivers stop at the shore: no channel is drawn where the lake tint is.
-    color = mix(color, vec3(0.10, 0.33, 0.72), riverCoverage(g, pixelCells) * (1.0 - openLake));
+    // Rivers stop at the shore: no channel is drawn where the lake tint is (not drawn in rainfall view).
+    color = mix(color, vec3(0.10, 0.33, 0.72), riverCoverage(g, pixelCells) * (uMode != 2 ? 1.0 - openLake : 1.0));
   }
   if (uMode != 2) {
     vec3 glacier = mix(vec3(0.93, 0.96, 0.98), vec3(0.66, 0.80, 0.90), smoothstep(80.0, 400.0, ice));

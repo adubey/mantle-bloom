@@ -43,6 +43,14 @@ export interface RangeFrame {
   surface: Uint8Array;
 }
 
+// `values * scale + offset` as float32. A plain loop: Firefox's `Float32Array.from(array, fn)`
+// builds a throwaway copy of the source first, which ran a 2000 x 2000 frame out of memory.
+function scaled(values: Uint16Array, scale: number, offset: number): Float32Array {
+  const out = new Float32Array(values.length);
+  for (let i = 0; i < values.length; i++) out[i] = values[i] * scale + offset;
+  return out;
+}
+
 export function decodeRangeFrame(buffer: ArrayBuffer): RangeFrame {
   const view = new DataView(buffer);
   const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
@@ -85,9 +93,9 @@ export function decodeRangeFrame(buffer: ArrayBuffer): RangeFrame {
     state,
     n,
     coarseN,
-    elevationM: Float32Array.from(elevation, (v) => v * ELEVATION_STEP_M + ELEVATION_OFFSET_M),
-    iceM: Float32Array.from(ice, (v) => v / 10),
-    rainM: Float32Array.from(rain, (v) => v / 1000),
+    elevationM: scaled(elevation, ELEVATION_STEP_M, ELEVATION_OFFSET_M),
+    iceM: scaled(ice, 0.1, 0),
+    rainM: scaled(rain, 0.001, 0),
     surface,
   };
 }
