@@ -12,6 +12,7 @@ from app.hydroclimate import lfpm
 from app.hydroclimate.climate_moisture import (
     DEFAULT_MOISTURE_PARAMS,
     MoistureSurface,
+    SINGLE_LAYER_MOISTURE,
     build_moisture_geometry,
     compute_seasonal_moisture,
 )
@@ -72,6 +73,17 @@ def test_two_seasons_close_water_ledger_and_remap(forcing):
         remap.target_area_fractions @ result.precipitation_mm.ravel(),
         result.fine_rain_kg_m2_s.mean() * (365.25 * 86400), rtol=1e-12,
     )
+
+
+def test_single_layer_comparison_path_remains_conservative(forcing):
+    winds, geometry, surface = forcing
+    result = compute_seasonal_moisture(*forcing, layers=SINGLE_LAYER_MOISTURE)
+    assert result.precipitation_mm.shape == geometry.target_shape
+    assert result.interface_residual < 1e-12
+    assert len(result.seasons) == len(winds)
+    for solution in result.seasons:
+        assert solution.water.relative_ledger_residual < 1e-12
+        assert solution.water.vapor_kg_m2.shape == surface.is_ocean.shape
 
 
 def test_all_dry_zero_tilt_has_zero_rain(forcing):

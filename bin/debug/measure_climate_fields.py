@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 from inspect import signature
+from pathlib import Path
 
 import numpy as np
 from replay_lib import load_replay, parse_replay_args, run_replay
@@ -98,15 +99,24 @@ def _lfpm_diagnostics(world, fields, surface, result):
     }
 
 
-def _compute_snapshot(climate, world):
+def _compute_snapshot(climate, world, moisture_layers=None):
     """Capture native LFPM diagnostics from the same solve as the interface fields."""
     shape = climate.grid_dimensions(world.climate_density)
+    extra = {}
+    if moisture_layers is not None:
+        if "moisture_layers" not in signature(climate.compute_climate).parameters:
+            raise SystemExit("This backend does not support selecting moisture layers.")
+        from app.hydroclimate.climate_moisture import DEFAULT_MOISTURE_LAYERS, SINGLE_LAYER_MOISTURE
+
+        extra["moisture_layers"] = (
+            SINGLE_LAYER_MOISTURE if moisture_layers == "single" else DEFAULT_MOISTURE_LAYERS
+        )
     # Historical backends still support the original snapshot format.
     if "on_moisture_solved" not in signature(climate.compute_climate).parameters:
-        return climate.compute_climate(world, *shape), None
+        return climate.compute_climate(world, *shape, **extra), None
     solved = []
     fields = climate.compute_climate(
-        world, *shape, on_moisture_solved=lambda surface, result: solved.append((surface, result)),
+        world, *shape, on_moisture_solved=lambda surface, result: solved.append((surface, result)), **extra,
     )
     return fields, _lfpm_diagnostics(world, fields, *solved[0])
 
@@ -114,6 +124,10 @@ def _compute_snapshot(climate, world):
 def _add_arguments(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--noise-salt-offset", type=int, default=0)
     ap.add_argument("--noise-redraw", action="store_true", help="redraw the noise each step, as before #575")
+    ap.add_argument("--moisture-layers", choices=("single", "two"), default=None,
+                    help="select one-column baseline or two-layer candidate")
+    ap.add_argument("--field-capture", type=Path,
+                    help="save the annual precipitation grid for post-run scoring")
 
 
 def main() -> None:
@@ -130,6 +144,7 @@ def main() -> None:
         if hasattr(climate, salt):
             setattr(climate, salt, getattr(climate, salt) + args.noise_salt_offset)
     result["noise_salt_offset"] = args.noise_salt_offset
+    result["moisture_layers"] = args.moisture_layers or "production default"
 
     def redraw(seed, salt, elapsed_years, shape):
         return np.random.default_rng((seed, round(elapsed_years), salt)).standard_normal(shape)
@@ -139,6 +154,7 @@ def main() -> None:
 
     land_classes = len(biomes.KOPPEN_CODES)
     group_of_biome = np.array([code[0] for code in biomes.KOPPEN_CODES] + [""] * len(biomes.PELAGIC_NAMES))
+    capture_written = False
 
     def humidity_g_kg(fields) -> tuple[np.ndarray, np.ndarray | None]:
         if hasattr(fields, "humidity_g_kg"):
@@ -146,7 +162,12 @@ def main() -> None:
         return fields.humidity * LEGACY_HUMIDITY_INDEX_G_KG, fields.humidity
 
     def climate_snapshot() -> dict:
-        fields, lfpm = _compute_snapshot(climate, world)
+        nonlocal capture_written
+        fields, lfpm = _compute_snapshot(climate, world, args.moisture_layers)
+        if args.field_capture is not None and not capture_written:
+            args.field_capture.parent.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(args.field_capture, rain=fields.precipitation_mm)
+            capture_written = True
         weight = np.repeat(np.cos(np.radians(fields.lat_deg))[:, None], len(fields.lon_deg), axis=1)
         ocean = fields.is_ocean
         land = ~ocean

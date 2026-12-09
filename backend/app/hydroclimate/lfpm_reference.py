@@ -55,11 +55,18 @@ def solve_lfpm_graph_reference(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                                recycling, evap_rate_s, saturation_kg_m2, max_iterations=100):
     """Apply the SciPy oracle to the same positive dual graph as the seasonal solve."""
     i, j = pairs.T
-    forward, reverse = rates.T
+    if rates.shape[1] == 2:
+        transport = _link_matrix(n, i, j, rates[:, 0], rates[:, 1])
+        cloud_transport = None
+    elif rates.shape[1] == 4:
+        transport = _link_matrix(n, i, j, rates[:, 0], rates[:, 1])
+        cloud_transport = _link_matrix(n, i, j, rates[:, 2], rates[:, 3])
+    else:
+        raise ValueError("graph rates must have two or four directed components")
     return solve_lfpm_matrix(
-        _link_matrix(n, i, j, forward, reverse), beta, tau_c_s, tau_f_s,
+        transport, beta, tau_c_s, tau_f_s,
         recycling=recycling, evap_rate_s=evap_rate_s, saturation_kg_m2=saturation_kg_m2,
-        max_iterations=max_iterations,
+        max_iterations=max_iterations, cloud_transport=cloud_transport,
     )
 
 

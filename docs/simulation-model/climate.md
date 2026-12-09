@@ -47,7 +47,8 @@ that grid, while the wind and moisture solvers work on nested equal-area HEALPix
    along the currents, then transfer the result to HEALPix by wet overlap. Only uncovered
    fine pixels whose parent moisture cell is ocean borrow the nearest ocean temperature;
    land-parent pixels do not need projected SST.
-5. Solve the vapor and cloud columns and effective precipitation for each solstice.
+5. Solve lower-boundary and free-troposphere vapor and cloud reservoirs, then sum their
+   effective precipitation for each solstice.
    Open ocean supplies evaporation. Lake and channel depths supply an inland wet
    fraction where the seasonal land temperature is above freezing. The fraction is
    the sum of lake depth divided by 20 m and channel depth divided by 50 m, capped
@@ -58,6 +59,34 @@ that grid, while the wind and moisture solvers work on nested equal-area HEALPix
 6. Combine the fields into a latitude–longitude snapshot and classify the surface biomes.
    Horizontal diffusion mixes annual land air temperature for hydrology, erosion,
    and biomes. LFPM evaluates seasonal land temperature on its own grid.
+
+### Vertically layered moisture (`climate_moisture.py`)
+
+Each HEALPix moisture cell carries vapor and cloud water in two atmospheric reservoirs.
+Surface evaporation enters the lower reservoir. Both reservoirs use the same condensation
+and fallout rules; rain from both is added before the existing conservative transfers to
+the wind and consumer grids. The layer graph uses separate horizontal transport rates,
+with wind scales of `0.7` and `1.6` applied to the production seasonal surface wind. A
+column-continuity projection balances their combined horizontal air flux. Its remaining
+lower-layer divergence drives conservative vertical air exchange; a `100,000 s` shallow
+mixing time adds vapor exchange between the layers. Cloud water follows vertical air
+exchange but does not take part in shallow vapor mixing.
+
+The two-layer structure uses a fixed lower air-mass share of `0.425` within the existing
+`2,400 kg/m²` column. These fixed ratios and the shared surface-wind direction are a
+production approximation: the model does not yet calculate a vertical wind profile or
+seasonal layer temperatures. The structure is represented by
+`MoistureLayerStructure`; `SINGLE_LAYER_MOISTURE` keeps the previous one-column solver
+available for paired comparisons. In the production Earth snapshot, this partially improves
+the ocean/land rainfall partition compared with the previous production solver, but still
+over-rains coastal land, under-rains deep inland, and scores lower on major-group Köppen
+agreement. It is not a reproduction of the separate longer-rainout diagnostic in
+[#1107](https://github.com/adubey/mantle-bloom/issues/1107).
+
+This production option retains LFPM's existing linear vapor-cloud exchange. The humidity-aware
+condensation rule and 1% background branch selected in the #1107 longer-rainout experiment are
+not part of this change; the diagnostic's two-layer rainfall values therefore do not describe
+this production implementation.
 
 ### Moisture recycling
 

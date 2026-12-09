@@ -113,6 +113,7 @@ class SeasonalSurface:
 
     def solve_moisture(
         self, world, world_xyz, target_ocean, sst, cooling, *, observer: MoistureObserver | None = None,
+        moisture_layers: climate_moisture.MoistureLayerStructure | None = None,
     ):
         geometry = self.geometry
         # Heating depends only on latitude. Evaluate once per HEALPix ring, then
@@ -133,7 +134,10 @@ class SeasonalSurface:
             land_temperature, self.land_water_fraction,
             _recycling(world, geometry, land_temperature, self.coarse_ocean, lagged_rain),
         )
-        result = climate_moisture.compute_seasonal_moisture(self.wind.seasons, self.wind_geometry, surface)
+        result = climate_moisture.compute_seasonal_moisture(
+            self.wind.seasons, self.wind_geometry, surface,
+            **({} if moisture_layers is None else {"layers": moisture_layers}),
+        )
         history = climate.ClimateMoistureHistory(
             world.elapsed_years,
             geometry.restrict(result.fine_rain_kg_m2_s) * climate_moisture.SECONDS_PER_YEAR,

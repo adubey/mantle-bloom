@@ -1,0 +1,76 @@
+# Production two-layer moisture follow-up
+
+This follow-up makes the two-layer moisture solve the production default, with the earlier
+one-column solver retained for controlled comparison. It follows completed RFC 0022 and
+builds on the Earth diagnostics in [#1107](https://github.com/adubey/mantle-bloom/issues/1107).
+The two-layer experiment is a partial rainfall-partition improvement, not a complete Earth
+climate solution.
+
+The #1107 experiment used a different, humidity-aware condensation law with a 1% linear
+background-exchange branch. This production change retains the existing linear LFPM
+condensation rule. Porting that nonlinear law requires a solver change and is outside this
+follow-up; therefore these production numbers must not be described as a reproduction of the
+two-layer-plus-shallow-mixing diagnostic on the longer-rainout baseline.
+
+## Earth snapshot comparison
+
+Both model arms use the same `earth-etopo2022.bloom` state at 0 Myr, climate density 4,
+and the two production solstice wind snapshots. `single-layer` explicitly selects
+`SINGLE_LAYER_MOISTURE`; `two-layer` selects the production default. Earth rainfall references
+are the 1990–2019 ERA5 June/December mean, equally weighted and annualized by 365.25 days.
+Rainfall units are mm/year.
+
+| Run | Global | Ocean | Land | Near-coast land | Deep inland |
+|---|---:|---:|---:|---:|---:|
+| Earth (ERA5) | 1,078 | 1,168 | 849 | 898 | 464 |
+| Production, one layer | 2,270 | 2,889 | 693 | 1,185 | 42 |
+| Production, two layers + shallow mixing | 1,947 | 2,395 | 804 | 1,335 | 30 |
+
+The two-layer solve moves rainfall toward land: the land mean rises 16%, ocean mean falls
+17%, and global mean falls 14% relative to the one-layer run. The ocean mean is still
+about 2.05 times Earth's value. Coastal rainfall moves farther above Earth, from 1,185 to
+1,335 mm/year; deep-inland rainfall remains much too low and falls from 42 to 30 mm/year.
+
+## Köppen agreement
+
+The same #1192 classifier and Beck reference method samples 160,000 points. Earth observed
+temperature and rainfall passed through the classifier score 55.82% exact, 77.78% major
+group, and 89.00% near match.
+
+| Run | Exact | Major group | Near match |
+|---|---:|---:|---:|
+| Production, one layer | 18.03% | 43.55% | 56.30% |
+| Production, two layers + shallow mixing | 18.27% | 41.83% | 57.54% |
+
+The two-layer variant adds 0.23 percentage points exact and 1.24 near match, while major
+group agreement falls 1.72 points. The precipitation partition improves, but the overall
+climate-class result is mixed.
+
+## Conservation and implementation limits
+
+The maximum seasonal atmospheric water-ledger residual was `5.91e-15`; the interface
+rainfall-remap residual was zero. The two-layer solve used 53 and 56 Krylov iterations for
+the two solstices, compared with 31 for each one-layer solve.
+
+Production currently computes a single seasonal surface wind field. The added lower and
+upper transport velocities therefore use explicit `0.7×` and `1.6×` scales of that field,
+not independently resolved vertical winds. The lower air-mass share is fixed at `0.425` of
+the existing `2,400 kg/m²` column. These are declared approximations carried from the
+diagnostic direction; the observed-rainfall run does not validate them on held-out worlds.
+Groundwater remains separate under RFC 0016.
+
+## Reproduction
+
+Run the snapshot script from the repository root, substituting the local save and output
+locations:
+
+```sh
+backend/.venv/bin/python bin/debug/measure_climate_fields.py <earth-etopo2022.bloom> \
+  --myr 0 --moisture-layers single --field-capture <single-rain.npz> --out <single.json>
+backend/.venv/bin/python bin/debug/measure_climate_fields.py <earth-etopo2022.bloom> \
+  --myr 0 --moisture-layers two --field-capture <two-rain.npz> --out <two.json>
+```
+
+Köppen scoring uses `bin/debug/issue1107_koppen_score.py` from the #1107 diagnostic work,
+the #1192 classifier commit `7ca1402e0f339c54c86984e0e35e918894f4ef5a`, and the same Beck
+reference artifacts used by #1107. Full maps and capture files stay outside the repository.

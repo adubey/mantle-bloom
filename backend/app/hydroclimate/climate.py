@@ -42,6 +42,7 @@ from .insolation import (
 if TYPE_CHECKING:
     from ..world import World
     from .coupled_climate import MoistureObserver
+    from .climate_moisture import MoistureLayerStructure
 
 # ---------------------------------------------------------------------------------------
 # Grid
@@ -628,6 +629,7 @@ def compute_climate(
     skip_moisture: bool = False,
     *,
     on_moisture_solved: MoistureObserver | None = None,
+    moisture_layers: MoistureLayerStructure | None = None,
 ) -> ClimateFields:
     """Resolve annual fields from the current plate surface.
 
@@ -666,7 +668,8 @@ def compute_climate(
         moisture_history = None
     else:
         humidity, precipitation_mm, moisture_history = seasonal.solve_moisture(
-            world, world_xyz, is_ocean, ocean_temperature_c, cooling, observer=on_moisture_solved,
+            world, world_xyz, is_ocean, ocean_temperature_c, cooling,
+            observer=on_moisture_solved, moisture_layers=moisture_layers,
         )
 
     air_temperature_c = compute_air_temperature_diagnostic(land_temperature_c, ocean_temperature_c, is_ocean)
