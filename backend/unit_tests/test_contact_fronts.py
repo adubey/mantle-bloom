@@ -516,3 +516,65 @@ def test_a1m_records_consumption_and_expiry_per_side_independently():
     assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
 
 
+
+
+def test_sticky_initial_slab_survives_merge_and_t_dead():
+    # MVP repair (#1180): with slab_sticky_initial_slabs on, a seeded front merged
+    # into a longer non-seeded front keeps its lineage, and a seeded attached side
+    # silent for >= T_dead does not detach. With the knob off, both losses occur.
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+
+    def build(sticky: bool):
+        world = _fake_world()
+        world.slab_sticky_initial_slabs = sticky
+        lons1 = np.linspace(-5.0, 1.0, 10)
+        lons2 = np.linspace(1.5, 4.5, 6)
+        world.contact_fronts = [
+            contact_fronts.ContactFront(
+                front_id=10, plate_ids=(0, 1),
+                side_a_points=_band_points(np.zeros(10), lons1),
+                side_b_points=_band_points(np.full(10, 0.5), lons1),
+                normal=np.array([0.0, 0.0, 1.0]), length_m=700_000.0,
+                attached_side=0, c_a_m=200_000.0, onset_a_years=2.0e6,
+            ),
+            contact_fronts.ContactFront(
+                front_id=11, plate_ids=(0, 1),
+                side_a_points=_band_points(np.zeros(6), lons2),
+                side_b_points=_band_points(np.full(6, 0.5), lons2),
+                normal=np.array([0.0, 0.0, 1.0]), length_m=300_000.0,
+                attached_side=0, c_a_m=250_000.0, onset_a_years=0.0,
+                initial_slab_a=True, last_consumption_a_years=0.0,
+            ),
+        ]
+        world.next_contact_front_id = 12
+        lons_merged = np.linspace(-5.0, 4.5, 16)
+        pa = _fake_plate(0, _band_points(np.zeros(16), lons_merged))
+        pb = _fake_plate(1, _band_points(np.full(16, 0.5), lons_merged))
+        world.elapsed_years = 5.0e6
+        contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+        return world
+
+    merged_on = build(True).contact_fronts[0]
+    assert merged_on.initial_slab_a is True
+    merged_off = build(False).contact_fronts[0]
+    assert merged_off.initial_slab_a is False
+
+    # T_dead: seeded front silent since t=0, commit at 20 Myr.
+    for sticky, expect_attached in ((True, 0), (False, -1)):
+        world = _fake_world()
+        world.slab_sticky_initial_slabs = sticky
+        world.elapsed_years = 20.0e6
+        world.plates = []
+        front = contact_fronts.ContactFront(
+            front_id=0, plate_ids=(0, 1),
+            side_a_points=_band_points(np.zeros(4), np.linspace(-2.0, 2.0, 4)),
+            side_b_points=_band_points(np.full(4, 0.5), np.linspace(-2.0, 2.0, 4)),
+            normal=np.array([0.0, 0.0, 1.0]), length_m=500_000.0,
+            attached_side=0, c_a_m=250_000.0, onset_a_years=0.0,
+            initial_slab_a=True, last_consumption_a_years=0.0,
+        )
+        world.contact_fronts = [front]
+        world.slab_step = contact_fronts.SlabStep()
+        contact_fronts.commit_deform_pass(world, 1.0e6)
+        assert front.attached_side == expect_attached

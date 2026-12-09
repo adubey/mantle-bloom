@@ -470,6 +470,15 @@ def _merge_contributing_parts(
     opposite = [(p, r) for p, r in attached_parts if p.attached_side != win_side]
 
     _copy_front_state(winner, target)
+    if getattr(world, "slab_sticky_initial_slabs", False):
+        # MVP repair (#1180): a seeded slab merged into a longer front keeps its
+        # initial-slab lineage on the winning side, instead of losing it to the
+        # longest-part rule that the G2 fate probes showed killing persistence.
+        if any(p.initial_slab_a if win_side == p.plate_ids[0] else p.initial_slab_b for p, _ in same_side):
+            if win_side == target.plate_ids[0]:
+                target.initial_slab_a = True
+            else:
+                target.initial_slab_b = True
     total_len = sum(max(p.length_m, 1.0) for p, _ in same_side)
     mean_c = sum(p.side_c(win_side) * max(p.length_m, 1.0) for p, _ in same_side) / total_len
     other_id = target.plate_ids[1] if win_side == target.plate_ids[0] else target.plate_ids[0]
@@ -921,7 +930,13 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
                 _book_inventory_tally(world, tally, t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
 
         # Trench death for attached side silent >= T_dead (suspended when jam_clock > 0).
-        if front.attached_side >= 0 and front.jam_clock_years <= 0.0:
+        # MVP repair (#1180): seeded slabs are exempt -- a consumption pause does not kill them.
+        attached_is_initial = front.attached_side >= 0 and (
+            front.initial_slab_a if front.attached_side == front.plate_ids[0] else front.initial_slab_b
+        )
+        if front.attached_side >= 0 and front.jam_clock_years <= 0.0 and not (
+            getattr(world, "slab_sticky_initial_slabs", False) and attached_is_initial
+        ):
             last_c = _last_side_consumption(front, front.attached_side)
             if not math.isnan(last_c) and t1 - last_c >= t_dead:
                 _detach_front_ribbon(world, front, plates_by_id, t1)
