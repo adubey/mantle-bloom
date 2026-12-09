@@ -2,6 +2,10 @@
 
 [Back to the Simulation Model index](../simulation-model.md).
 
+*Detailed reference for [Plates](../simulation-model/plates.md) and
+[Interfaces between layers](../simulation-model/interfaces.md). Start there for the guided
+tour; this page keeps the full rules and code locations.*
+
 Mantle-Bloom stores terrain on cells that belong to plates. When a plate moves, its cells
 move with it. A **cell** represents a small patch of the planet's surface, and a **plate** is
 the connected region of crust that moves together in this model. The diagrams show the

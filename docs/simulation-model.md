@@ -1,8 +1,8 @@
 # Simulation Model
 
-This guide explains how Mantle-Bloom builds and changes a planet. Each topic begins with
-its main ideas in plain language, then gives the rules, units, and code locations that
-explain how the simulation works.
+This guide explains how Mantle-Bloom builds and changes a planet. It is organised as a walk
+down through the planet's layers. Each page starts with a picture from a real run and
+explains what you are seeing, then gives the rules, units, and code locations behind it.
 
 The simulation represents terrain as cells attached to moving plates. Climate, water, ice,
 and erosion act on that terrain; map views turn the model state into pictures.
@@ -10,30 +10,46 @@ and erosion act on that terrain; map views turn the model state into pictures.
 ![A conceptual planet with callouts for moving plates, mountain building, climate, surface water, and the mantle.](img/issue-514/simulation-model-overview-annotated.svg)
 
 *Conceptual overview of the systems described in these pages. The arrows identify features
-in the illustration; it is an educational image, not a rendered Mantle-Bloom world.*
-
-Use the topic pages below for the full explanation. The topic list is also a code map: it
-points to the main Python modules that implement each part. When model behavior changes,
-update the matching topic page so readers and developers have the same description of the
-current model.
+in the illustration; it is an educational image, not a rendered Mantle-Bloom world. The
+layer pages below lead with renders from a real world instead.*
 
 For how this model compares with climate models, plate reconstruction tools and geodynamics
 codes, see [Related work](related-work.md).
 
-## Topics and implementation map
+## The planet, layer by layer
 
-| Topic | Start here for | Main implementation areas |
+| # | Page | Start here for |
 |---|---|---|
-| [Foundations and generation](simulation-model/foundations.md) | Sphere geometry, plate-local coordinates, initial and sketch-driven worlds, mantle flow | `geometry.py`, `plates.py` generation, `continent_layout.py`, `plate_partition.py`, `layout_lattice.py`, `synthetic_relief.py`, `painted_world.py`, `worldsketch.py`, `mantle.py` |
-| [Tectonics and lithosphere](simulation-model/tectonics.md) | Plate motion, boundary deformation, crust and mantle columns, faults, volcanism, mantle plumes | `plates.py`, `quad_tectonics.py`, `lithosphere_plate.py`, `rheology.py`, `orogeny.py`, `merge_split.py`, `gaps.py`, `cratons.py`, `faults.py`, `volcanism.py`, `plumes.py`, `terranes.py` |
-| [Climate and atmospheric flow](simulation-model/climate.md) | Climate fields, biomes, atmospheric solver and grid transfers | `hydroclimate/climate.py`, `climate_wind.py`, `climate_moisture.py`, `biomes.py` |
-| [Surface processes and resources](simulation-model/surface-processes.md) | Erosion, isostasy, bathymetry, sea level, tuning and geology | `hydroclimate/erosion.py`, `bathymetry.py`, `eustasy.py`, `geology.py`, `lithosphere.py` |
-| [Hydrology and glaciation](simulation-model/hydrology.md) | Flow routing, rivers, lakes, lake hierarchy, glaciers and coastlines | `hydroclimate/hydrology.py`, `lakes.py`, `ice_sheet.py`, `coastline.py` |
-| [Rendering and inspectors](simulation-model/rendering-and-inspectors.md) | Map projections, image generation, view rotation, plate and fault inspection | `projections.py`, `render_image.py`, backend routes in `main.py`, frontend map and inspector components |
+| 1 | [Plates](simulation-model/plates.md) | What a plate is, how plates move, collide, split and merge, and how to read the Plate Inspector |
+| 2 | [Glaciers](simulation-model/glaciers.md) | The glacier march in `/range` as temperature falls, and how ice erodes and deposits |
+| 3 | [Lakes and rivers](simulation-model/lakes-and-rivers.md) | Drainage at low elevation, the lake tree, stream-power erosion, and sediment deposition |
+| 4 | [Wind and rain](simulation-model/wind-and-rain.md) | Seasonal wind, evaporation, rain shadows, and moisture recycling |
+| 5 | [Oceans](simulation-model/oceans.md) | Currents and gyres, heat transport, what counts as ocean, bathymetry and sea level |
+| 6 | [Lithosphere](simulation-model/lithosphere.md) | Hc and Hm, Hm max, isostasy, mantle plumes, cratons, faults and volcanism |
+| 7 | [Interfaces between layers](simulation-model/interfaces.md) | Every hand-off between plates, climate, water, ice, rock, saves and maps |
+| 8 | [Ledgers](simulation-model/ledgers.md) | The rock, water, ice, craton, slab and atmosphere accounts, and how to read a residual |
+| 9 | [Other topics](simulation-model/other.md) | Rendering, biomes, resources, tuning, generation extras, and the detailed reference pages |
+
+Screenshots are documented in [img/user-guide/README.md](img/user-guide/README.md), with the
+capture script in `bin/debug/capture_user_guide_images.py`. When model behaviour changes,
+update the matching layer page so readers and developers keep the same description of the
+current model.
+
+## Detailed reference and implementation map
+
+The six reference pages keep the full rules and the code map. Their anchors are unchanged, so
+existing links from RFCs, issues, and the debugging guides keep working.
+
+| Reference page | Main implementation areas |
+|---|---|
+| [Foundations and generation](simulation-model/foundations.md) | `geometry.py`, `plates.py` generation, `continent_layout.py`, `plate_partition.py`, `layout_lattice.py`, `synthetic_relief.py`, `painted_world.py`, `worldsketch.py`, `mantle.py` |
+| [Tectonics and lithosphere](simulation-model/tectonics.md) | `plates.py`, `quad_tectonics.py`, `lithosphere_plate.py`, `rheology.py`, `orogeny.py`, `merge_split.py`, `gaps.py`, `cratons.py`, `faults.py`, `volcanism.py`, `plumes.py`, `terranes.py` |
+| [Climate and atmospheric flow](simulation-model/climate.md) | `hydroclimate/climate.py`, `climate_wind.py`, `climate_moisture.py`, `biomes.py` |
+| [Surface processes and resources](simulation-model/surface-processes.md) | `hydroclimate/erosion.py`, `bathymetry.py`, `eustasy.py`, `geology.py`, `lithosphere.py` |
+| [Hydrology and glaciation](simulation-model/hydrology.md) | `hydroclimate/hydrology.py`, `lakes.py`, `ice_sheet.py`, `coastline.py` |
+| [Rendering and inspectors](simulation-model/rendering-and-inspectors.md) | `projections.py`, `render_image.py`, backend routes in `main.py`, frontend map and inspector components |
 
 ## Detailed section links
-
-Use these Markdown links to jump directly to detailed sections on the topic pages.
 
 - [Why not a grid](simulation-model/foundations.md#why-not-a-grid)
 - [Plate-local frames](simulation-model/foundations.md#plate-local-frames)

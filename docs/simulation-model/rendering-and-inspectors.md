@@ -2,6 +2,10 @@
 
 [Back to the Simulation Model index](../simulation-model.md).
 
+*Detailed reference for [Plates](../simulation-model/plates.md) and
+[Other topics](../simulation-model/other.md). Start there for the guided tour; this page
+keeps the full rules and code locations.*
+
 This part explains how simulation data becomes maps and interactive inspection views. The
 map renderer samples the planet into pixels for display; it does not alter the stored terrain.
 An **inspector** is a view that lets you select a feature, such as a plate or river, and read

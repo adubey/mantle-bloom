@@ -2,6 +2,10 @@
 
 [Back to the Simulation Model index](../simulation-model.md).
 
+*Detailed reference for [Wind and rain](../simulation-model/wind-and-rain.md) and
+[Oceans](../simulation-model/oceans.md). Start there for the guided tour; this page keeps
+the full rules and code locations.*
+
 Climate describes how sunlight, terrain, air, and water shape temperature, wind, and rain.
 The simulator resolves seasonal wind and moisture from the current terrain, then
 uses annual fields to drive surface processes over a geological step.

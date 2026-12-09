@@ -2,6 +2,10 @@
 
 [Back to the Simulation Model index](../simulation-model.md).
 
+*Detailed reference for [Lakes and rivers](../simulation-model/lakes-and-rivers.md),
+[Oceans](../simulation-model/oceans.md), and [Other topics](../simulation-model/other.md).
+Start there for the guided tour; this page keeps the full rules and code locations.*
+
 Surface processes change the ground after tectonic motion builds or breaks crust. **Erosion**
 removes rock and loose sediment; rivers and ice can carry some of it downhill, while
 deposition puts sediment back. **Isostasy** is the model's rule for how crust and mantle

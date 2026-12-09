@@ -2,6 +2,10 @@
 
 [Back to the Simulation Model index](../simulation-model.md).
 
+*Detailed reference for [Glaciers](../simulation-model/glaciers.md) and
+[Lakes and rivers](../simulation-model/lakes-and-rivers.md). Start there for the guided
+tour; this page keeps the full rules and code locations.*
+
 Hydrology is the movement and storage of water on land. Rain and melting ice flow downhill,
 feed streams, collect in low areas, and eventually reach the ocean. Mantle-Bloom approximates
 this by connecting nearby terrain cells into a graph: each cell is a point in the data, and

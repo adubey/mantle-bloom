@@ -2,6 +2,10 @@
 
 [Back to the Simulation Model index](../simulation-model.md).
 
+*Detailed reference for [Plates](../simulation-model/plates.md) and
+[Lithosphere](../simulation-model/lithosphere.md). Start there for the guided tour; this
+page keeps the full rules and code locations.*
+
 ## The short version
 
 Tectonic plates move across the planet's surface. Where they meet, they can push together,
