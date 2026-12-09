@@ -96,10 +96,18 @@ test("rainfall resolution can change independently of the terrain grid", () => {
 
 test("a rejected frame leaves borrowed pixels intact", () => {
   const first = decodeRangeFrame(frameBytes());
-  const pixels = first.elevationM.slice();
+  const pixels = {
+    elevationM: first.elevationM.slice(),
+    iceM: first.iceM.slice(),
+    rainM: first.rainM.slice(),
+    surface: first.surface.slice(),
+  };
   assert.throws(() => decodeRangeFrame(frameBytes().slice(0, GRIDS + 18), first), /expected/);
   const badState = frameBytes();
   new Uint8Array(badState)[16] = 0;
   assert.throws(() => decodeRangeFrame(badState, first), SyntaxError);
-  assert.deepEqual(first.elevationM, pixels);
+  assert.deepEqual(first.elevationM, pixels.elevationM);
+  assert.deepEqual(first.iceM, pixels.iceM);
+  assert.deepEqual(first.rainM, pixels.rainM);
+  assert.deepEqual(first.surface, pixels.surface);
 });
