@@ -35,6 +35,8 @@ CEILING_M = 5000.0
 SPREAD_DIFFUSIVITY = 0.4
 # Share of the thickening taken up by the active frontal thrust, which builds the foothills.
 FRONT_SHARE = 0.2
+# 1/e half-width of the frontal thrust's Gaussian uplift band.
+FRONT_HALF_WIDTH_M = 15_000.0
 
 
 def coarse_noise(rng: np.random.Generator, n: int, wavelength_cells: float) -> np.ndarray:
@@ -65,6 +67,10 @@ class Collision:
     def width_m(self) -> float:
         return min(float(np.sqrt(INITIAL_WIDTH_M**2 + WIDTH_GROWTH_M * self.shortening_m)), MAX_WIDTH_M)
 
+    def front_y(self) -> np.ndarray:
+        """Where the active frontal thrust sits, metres north of the south edge, per column."""
+        return self.suture_y - 0.85 * self.width_m * PRO_SHARE + self.front_wiggle
+
     def thickening(self, convergence_m_per_yr: float, dt_yr: float) -> np.ndarray:
         """Crust (m) added to each coarse cell over `dt_yr`, and advance the wedge."""
         width = self.width_m
@@ -73,8 +79,8 @@ class Collision:
         d = y[:, None] - self.suture_y[None, :]
         half = np.where(d < 0, width * PRO_SHARE, width * (1 - PRO_SHARE))
         wedge = np.where(np.abs(d) < half, 0.5 * (1 + np.cos(np.pi * np.clip(d / half, -1, 1))), 0.0)
-        front_at = -0.85 * width * PRO_SHARE + self.front_wiggle[None, :]
-        front = np.exp(-(((d - front_at) / 15_000.0) ** 2))
+        front_at = (self.front_y() - self.suture_y)[None, :]
+        front = np.exp(-(((d - front_at) / FRONT_HALF_WIDTH_M) ** 2))
         wedge /= np.maximum(wedge.sum(axis=0, keepdims=True) * self.dx, 1.0)
         front /= np.maximum(front.sum(axis=0, keepdims=True) * self.dx, 1.0)
         # Individual thrust sheets take uneven shares, without changing a strip's total.

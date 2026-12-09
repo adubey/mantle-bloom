@@ -24,7 +24,9 @@ A step (5,000 to 50,000 years; the server refuses others) in `MountainRange.step
    suture. Half of the converging 35 km crust (unevenly along the range, exactly half in total)
    thickens a wedge that widens as it grows,
    `W = sqrt(W0² + 216 km × shortening)`, 65% of it south of the suture. A fifth of the
-   thickening goes to a frontal thrust, which builds foothills.
+   thickening goes to a frontal thrust, which builds foothills. The "Plate suture" toggle draws
+   the suture (dashed red) and "Thrust faults" the frontal thrust (solid orange), both from the
+   same traces the model uses (`suture_km`, `faults_km.frontal_thrust`).
 2. **Precipitation** (`range_climate.py`). Moist air is marched downwind. Climbing ground
    removes moisture, which leaves less for the lee side. Rain on level ground evaporates back
    into the air, so flat lowland gets the chosen rainfall. Snowfall and melt come from a
