@@ -81,6 +81,8 @@ class MountainRange:
         self.sediment_out_m3 = 0.0
         self.edge_out_m3 = 0.0
         self.flexure_m3 = 0.0
+        # Rock removed by `lower_terrain` (m^3, positive), so the ledger still closes.
+        self.edited_m3 = 0.0
         # Low rolling country, with enough small-scale roughness to seed a drainage network.
         suture = _upsample(np.tile(self.collision.suture_y / SIZE_M, (coarse, 1)), n)
         north = ((np.arange(n) + 0.5) / n)[:, None]
@@ -102,6 +104,28 @@ class MountainRange:
 
     def set_controls(self, **changes: float) -> None:
         self.controls = replace(self.controls, **changes)
+
+    def lower_terrain(self, east_km: float, north_km: float, radius_km: float, depth_m: float) -> float:
+        """Lower the ground under a circular brush by up to `depth_m` at its centre, fading
+        smoothly to nothing at the rim. Never digs below base level, and leaves the base-level
+        edge rows alone. The edit is made on the live elevation, so the next step's flexure,
+        drainage and erosion start from it. Returns the rock removed (m^3)."""
+        x = (np.arange(self.n) + 0.5) * self.dx / 1000.0
+        reach = int(np.ceil(radius_km * 1000.0 / self.dx)) + 1
+        col0 = int(east_km * 1000.0 / self.dx)
+        row0 = int(north_km * 1000.0 / self.dx)
+        rows = slice(max(row0 - reach, 1), min(row0 + reach + 1, self.n - 1))
+        cols = slice(max(col0 - reach, 0), min(col0 + reach + 1, self.n))
+        if rows.start >= rows.stop or cols.start >= cols.stop:
+            return 0.0
+        d2 = ((x[cols][None, :] - east_km) ** 2 + (x[rows][:, None] - north_km) ** 2) / radius_km**2
+        weight = np.clip(1.0 - d2, 0.0, 1.0) ** 2
+        window = self.z[rows, cols]
+        lowered = np.maximum(window - depth_m * weight, np.minimum(window, BASE_ELEVATION_M))
+        removed = float((window - lowered).sum()) * self.dx**2
+        self.z[rows, cols] = lowered
+        self.edited_m3 += removed
+        return removed
 
     def _precipitation(self) -> np.ndarray:
         c = self.controls
@@ -164,4 +188,5 @@ class MountainRange:
             "sediment_out_km3": self.sediment_out_m3 / 1e9,
             "edge_out_km3": self.edge_out_m3 / 1e9,
             "flexure_km3": self.flexure_m3 / 1e9,
+            "edited_km3": self.edited_m3 / 1e9,
         }

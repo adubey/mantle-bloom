@@ -3,7 +3,14 @@
 import { useState } from "react";
 import type { RangeControls } from "./rangeFrame";
 import type { RangeViewOptions } from "./rangeRenderer";
+import type { useCanvasRecorder } from "./useCanvasRecorder";
 import type { useRangeSession } from "./useRangeSession";
+
+export interface BrushSettings {
+  active: boolean;
+  radiusKm: number;
+  strengthM: number;
+}
 
 type Session = ReturnType<typeof useRangeSession>;
 
@@ -58,8 +65,11 @@ export default function RangePanel(props: {
   onOptions: (options: RangeViewOptions) => void;
   stepYears: number;
   onStepYears: (years: number) => void;
+  brush: BrushSettings;
+  onBrush: (brush: BrushSettings) => void;
+  recorder: ReturnType<typeof useCanvasRecorder>;
 }) {
-  const { session, options, onOptions } = props;
+  const { session, options, onOptions, brush, onBrush, recorder } = props;
   const [resolution, setResolution] = useState(500);
   const [seed, setSeed] = useState(1);
   const ready = Boolean(session.snapshot);
@@ -109,6 +119,35 @@ export default function RangePanel(props: {
           <button type="button" disabled={session.busy || session.playing} onClick={() => void session.step(1)}>Step</button>
           <button type="button" disabled={session.busy || session.playing} onClick={() => void session.step(10)}>Step ×10</button>
         </div>
+      </fieldset>
+
+      <fieldset disabled={!ready}>
+        <legend>Lowering brush</legend>
+        <label className="range-check">
+          <input type="checkbox" checked={brush.active} onChange={(e) => onBrush({ ...brush, active: e.target.checked })} />
+          Brush on (hold the pointer on the map)
+        </label>
+        <Slider
+          label="Radius" min={2} max={60} step={1} unit="km" value={brush.radiusKm}
+          onChange={(radiusKm) => onBrush({ ...brush, radiusKm })}
+        />
+        <Slider
+          label="Strength per dab" min={5} max={300} step={5} unit="m" value={brush.strengthM}
+          onChange={(strengthM) => onBrush({ ...brush, strengthM })}
+        />
+      </fieldset>
+
+      <fieldset>
+        <legend>Video</legend>
+        <div className="range-buttons">
+          <button type="button" disabled={!ready && !recorder.recording} onClick={recorder.recording ? () => void recorder.stop() : recorder.start}>
+            {recorder.recording ? "Stop and download" : "Record"}
+          </button>
+          {recorder.recording && (
+            <span className="range-recording">● Recording {Math.floor(recorder.seconds / 60)}:{String(recorder.seconds % 60).padStart(2, "0")}</span>
+          )}
+        </div>
+        {recorder.error && <span className="range-error">{recorder.error}</span>}
       </fieldset>
 
       <fieldset>

@@ -47,6 +47,15 @@ class Step(BaseModel):
     controls: Controls | None = None
 
 
+class Lower(BaseModel):
+    """One dab of the elevation-lowering brush, in map kilometres."""
+
+    east_km: float = Field(ge=0, le=1000)
+    north_km: float = Field(ge=0, le=1000)
+    radius_km: float = Field(10.0, gt=0, le=100)
+    depth_m: float = Field(100.0, gt=0, le=2000)
+
+
 def _current() -> range_model.MountainRange:
     if _range is None:
         raise HTTPException(404, "no mountain range yet")
@@ -121,6 +130,14 @@ def step(request: Step) -> dict:
             model.set_controls(**request.controls.model_dump())
         for _ in range(request.steps):
             model.step(request.step_years)
+        return _describe(model)
+
+
+@router.post("/lower")
+def lower(request: Lower) -> dict:
+    with _lock:
+        model = _current()
+        model.lower_terrain(request.east_km, request.north_km, request.radius_km, request.depth_m)
         return _describe(model)
 
 

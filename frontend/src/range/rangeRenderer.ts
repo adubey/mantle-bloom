@@ -33,6 +33,8 @@ export interface Pointer {
 export interface RangeRenderer {
   setFrame(frame: RangeFrame, sutureKm: number[]): void;
   setOptions(options: RangeViewOptions): void;
+  // Off while a tool owns the pointer: dragging must not also move the camera.
+  setCameraEnabled(enabled: boolean): void;
   // The map point under a canvas pixel, or null off the map.
   pick(x: number, y: number): Pointer | null;
   // Kilometres spanned by one CSS pixel at the view's centre.
@@ -212,6 +214,9 @@ export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
       uniforms.uShowSuture.value = options.showSuture;
       uniforms.uExaggeration.value = options.exaggeration;
       requestDraw();
+    },
+    setCameraEnabled(enabled) {
+      controls.enabled = enabled;
     },
     pick(x, y) {
       const ray = new Vector3((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2, 0.5)

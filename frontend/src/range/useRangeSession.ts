@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_CONTROLS, fetchRangeFrame, newRange, stepRange,
+  DEFAULT_CONTROLS, fetchRangeFrame, lowerRange, newRange, stepRange,
 } from "./rangeApi";
 import type { RangeControls, RangeFrame } from "./rangeFrame";
 
@@ -51,10 +51,17 @@ export function useRangeSession(stepYears: number) {
     [run],
   );
 
+  // One dab of the brush, in map km; the edit is on the server before the frame is fetched.
+  const lower = useCallback(
+    (eastKm: number, northKm: number, radiusKm: number, depthM: number) =>
+      run(() => lowerRange(eastKm, northKm, radiusKm, depthM)),
+    [run],
+  );
+
   // Play: each finished step starts the next.
   useEffect(() => {
     if (playing && !busy) void step(1);
   }, [playing, busy, step]);
 
-  return { snapshot, controls, setControls, busy, playing, setPlaying, error, create, step };
+  return { snapshot, controls, setControls, busy, playing, setPlaying, error, create, step, lower };
 }

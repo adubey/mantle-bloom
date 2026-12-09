@@ -36,3 +36,8 @@ export async function fetchRangeFrame(): Promise<RangeFrame | null> {
   if (response.status === 404) return null;
   return decodeRangeFrame(await asArrayBuffer(response));
 }
+
+// One dab of the elevation-lowering brush; the server edits the range it steps from.
+export function lowerRange(eastKm: number, northKm: number, radiusKm: number, depthM: number): Promise<RangeState> {
+  return post("/lower", { east_km: eastKm, north_km: northKm, radius_km: radiusKm, depth_m: depthM });
+}

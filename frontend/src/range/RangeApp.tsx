@@ -3,8 +3,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { channelWidthM, MAP_KM, readCell, type CellReading } from "./rangeFrame";
-import RangePanel from "./RangePanel";
-import { createRangeRenderer, type RangeRenderer, type RangeViewOptions } from "./rangeRenderer";
+import RangePanel, { type BrushSettings } from "./RangePanel";
+import { createRangeRenderer, type Pointer, type RangeRenderer, type RangeViewOptions } from "./rangeRenderer";
+import { useCanvasRecorder } from "./useCanvasRecorder";
 import { useRangeSession } from "./useRangeSession";
 import "./range.css";
 
@@ -29,8 +30,13 @@ export default function RangeApp() {
   const [options, setOptions] = useState<RangeViewOptions>({
     mode: 0, showRivers: true, exaggerateChannels: true, showSuture: false, exaggeration: 5,
   });
+  const [brush, setBrush] = useState<BrushSettings>({ active: false, radiusKm: 15, strengthM: 40 });
   const session = useRangeSession(stepYears);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const recorder = useCanvasRecorder(canvasRef);
+  // Where the held brush is now, in map km; null while the pointer is up.
+  const brushAt = useRef<Pointer | null>(null);
+  const latest = useRef({ brush, lower: session.lower });
   const rendererRef = useRef<RangeRenderer | null>(null);
   const [reading, setReading] = useState<CellReading | null>(null);
   const [kmPerPixel, setKmPerPixel] = useState(1);
@@ -49,6 +55,11 @@ export default function RangeApp() {
   }, [options]);
 
   useEffect(() => {
+    latest.current = { brush, lower: session.lower };
+    rendererRef.current?.setCameraEnabled(!brush.active);
+  }, [brush, session.lower]);
+
+  useEffect(() => {
     if (session.snapshot) rendererRef.current?.setFrame(session.snapshot, session.snapshot.state.suture_km);
   }, [session.snapshot]);
 
@@ -60,6 +71,22 @@ export default function RangeApp() {
     setReading(point ? readCell(frame, point.eastKm, point.northKm) : null);
   };
 
+  // While the pointer is held each dab waits for the last one's frame, as Play does.
+  const brushLoop = useRef(false);
+  const startBrush = async () => {
+    if (brushLoop.current) return;
+    brushLoop.current = true;
+    while (brushAt.current) {
+      const { brush: b, lower } = latest.current;
+      const at = brushAt.current;
+      if (!(await lower(at.eastKm, at.northKm, b.radiusKm, b.strengthM))) break;
+    }
+    brushLoop.current = false;
+  };
+  const aimBrush = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    brushAt.current = rendererRef.current?.pick(event.nativeEvent.offsetX, event.nativeEvent.offsetY) ?? null;
+  };
+
   const scaleKm = kmPerPixel * SCALE_BAR_PX;
 
   return (
@@ -67,11 +94,24 @@ export default function RangeApp() {
       <RangePanel
         session={session} options={options} onOptions={setOptions}
         stepYears={stepYears} onStepYears={setStepYears}
+        brush={brush} onBrush={setBrush} recorder={recorder}
       />
       <main>
         <canvas
           ref={canvasRef}
-          onPointerMove={onPointerMove}
+          className={brush.active ? "range-brushing" : undefined}
+          onPointerDown={(event) => {
+            if (!brush.active || event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            aimBrush(event);
+            void startBrush();
+          }}
+          onPointerUp={() => { brushAt.current = null; }}
+          onPointerCancel={() => { brushAt.current = null; }}
+          onPointerMove={(event) => {
+            if (brushAt.current) aimBrush(event);
+            onPointerMove(event);
+          }}
           onWheel={() => setKmPerPixel(rendererRef.current?.kmPerPixel() ?? 1)}
           onPointerEnter={() => setKmPerPixel(rendererRef.current?.kmPerPixel() ?? 1)}
         />
