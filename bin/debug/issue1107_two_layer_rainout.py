@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from functools import partial
 import hashlib
 import json
+import sys
 import time
 
 import numpy as np
@@ -36,7 +37,7 @@ class LayerInputs:
 def verify_reaction(closure):
     share = np.array([[.425], [.575]])
     v, c, k, ss, sc, beta = [np.array(row) for row in (
-        (0., .6, 1., 1.3), (.1, .035, .028, .01), (0., 0., 0., 0.),
+        (0., .6, 1., 1.3), (.1, .035, .028, .01), (2.5e-6, 2e-6, 1e-6, .5e-6),
         (1.3, 1.3, 1.3, 1.3), (1., 1., 1., 1.), (45., 12., 2., 20.),
     )]
     key = (v, c, k, ss, sc, beta)
@@ -180,6 +181,7 @@ def main():
                   "rates_sha256": hashlib.sha256(layer_rates.read_bytes()).hexdigest(), "arms": {},
                   "air_checks": [d for _, _, d in winds]}
         case = partial(solve_arm, closure=closure, ocean=surface.coarse_ocean)
+        invalid = []
         for name in ARMS:
             try:
                 arm = measure_arm(name, fields_out, surface, prepared, forcing, winds, args.out, case_solver=case)
@@ -188,8 +190,11 @@ def main():
                 print(name, arm["rain_mm_yr"], arm["budget"]["Global"]["distance_km"], flush=True)
             except RuntimeError as exc:
                 result["arms"][name] = {"invalid": str(exc)}
-                print(name, "INVALID", exc, flush=True)
+                invalid.append(name)
+                print(f"ERROR: {name} INVALID: {exc}", file=sys.stderr, flush=True)
             finish_capture(result, args.out, started)
+        if invalid:
+            raise SystemExit(f"one or more rainout arms were invalid: {', '.join(invalid)}")
 
 
 if __name__ == "__main__":

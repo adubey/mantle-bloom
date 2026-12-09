@@ -26,7 +26,11 @@ production LFPM rainout law.
 | Fixed evaporation, resolved exchange | 2,270.3 | 2,857.4 | 774.2 | 1,322.5 | 21.86 |
 | Fixed evaporation, resolved + shallow | 2,270.3 | 2,843.1 | 810.5 | 1,374.9 | 29.12 |
 
-Rainfall is in mm/year. The first row uses the established
+Rainfall is in mm/year. The Earth global/ocean/land row uses the annual GPCP
+benchmark (953/1,037/763 mm/year), scored against the common model reporting
+mask. It is a different source and period from the June/December ERA5 rows in
+the later longer-rainout reports; do not compare values across those tables as
+if they shared one Earth climatology. Source:
 [GPCP benchmark](https://www.dwd.de/EN/ourservices/gpcc/reports_publications/Global_Precipitation_LB.pdf?__blob=publicationFile&v=2#page=18).
 Coast-distance reference values are unavailable. The two-region exchange-off
 control is a moisture knockout. The later rows share its region geometry and

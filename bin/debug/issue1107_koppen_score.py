@@ -3,17 +3,26 @@
 
     backend/.venv/bin/python bin/debug/issue1107_koppen_score.py \
         --save "$HOME/Documents/Mantle-Bloom Saves/earth-etopo2022.bloom" \
-        --captures "$HOME/mantle-bloom-captures/issue-1107/cloud-fraction" \
-        --koppen "$HOME/mantle-bloom-captures/issue1191/koppen_geiger_0p1.tif" \
-        --observed "$HOME/mantle-bloom-captures/issue1191/beck_annual.npz" \
-        --out analysis/issue1107/cloud-fraction-koppen.json
+        --captures "$ISSUE1107_CAPTURE" \
+        --koppen "$KOPPEN_TIF" --observed "$OBSERVED_NPZ" \
+        --out analysis/issue1107/two-layer-longer-rainout-koppen.json \
+        --arms production_baseline=cloud-fraction/production_baseline.npz \
+              one_column_longer_rainout=longer-rainout/background_0.01.npz \
+              resolved=two-layer-longer-rainout/resolved.npz \
+              shallow=two-layer-longer-rainout/shallow.npz \
+              fixed_resolved=two-layer-longer-rainout/fixed_resolved.npz \
+              fixed_shallow=two-layer-longer-rainout/fixed_shallow.npz
 
 This post-run diagnostic feeds each saved 1-degree rain map to the exact
 "modelled temperature, modelled precipitation" classifier arm from #1192.
+The two-layer captures store this annual remapped map as `rain`, alongside
+seasonal per-layer fields; the scorer uses `rain` once rather than rebuilding
+the annual field from seasonal arrays.
 Temperature, observation grid, classifier and reference points remain fixed.
 The scorer module is loaded from the merged #1192 commit to avoid duplicating
 its scoring definitions. This is an exploratory secondary outcome, not a
-preregistered gate for the cloud-fraction intervention.
+preregistered gate. A fresh clone must have commit
+`7ca1402e0f339c54c86984e0e35e918894f4ef5a` available locally for `git show`.
 """
 from __future__ import annotations
 
@@ -43,12 +52,23 @@ def load_merged_scorer():
     return module
 
 
+def parse_arm(spec: str, captures: Path) -> tuple[str, Path]:
+    """Accept a capture stem or an explicit NAME=NPZ path relative to captures."""
+    if "=" in spec:
+        name, filename = spec.split("=", 1)
+        if not name or not filename:
+            raise ValueError(f"invalid arm specification: {spec!r}")
+        path = Path(filename)
+        return name, path if path.is_absolute() else captures / path
+    return spec, captures / f"{spec}.npz"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("save", "captures", "koppen", "observed", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--arms", nargs="+", default=CLOUD_FRACTION_ARMS,
-                        help="capture file stems in scoring order, including production_baseline")
+                        help="capture stems or NAME=NPZ paths relative to --captures, in output order")
     args = parser.parse_args()
 
     sys.path.insert(0, str(BACKEND))
@@ -77,12 +97,31 @@ def main() -> None:
 
     metric_names = ("exact", "major", "near")
     scores = {}
-    for arm in args.arms:
-        with np.load(args.captures / f"{arm}.npz") as saved:
-            candidate_rain = saved["rain"]
+    for arm_spec in args.arms:
+        arm, capture_path = parse_arm(arm_spec, args.captures)
+        if arm in scores:
+            raise ValueError(f"duplicate arm name: {arm}")
+        with np.load(capture_path) as saved:
+            if "rain" not in saved:
+                raise ValueError(f"{capture_path} does not contain the annual remapped 'rain' field")
+            candidate_rain = np.asarray(saved["rain"], dtype=float)
+        if not np.isfinite(candidate_rain).all():
+            raise ValueError(f"{capture_path} annual rain contains nonfinite values")
+        if candidate_rain.shape != cached.air_temperature_c.shape:
+            raise ValueError(
+                f"{capture_path} rain shape {candidate_rain.shape} does not match model grid "
+                f"{cached.air_temperature_c.shape}"
+            )
         model_rain = scorer.nearest(cached.lat_deg, cached.lon_deg, candidate_rain, mesh_lat, mesh_lon)
+        scored_cells = ~is_ocean
+        if not np.isfinite(model_temp[scored_cells]).all():
+            raise ValueError(f"{arm} has nonfinite sampled model temperature on scored land cells")
+        if not np.isfinite(model_rain[scored_cells]).all():
+            raise ValueError(f"{arm} has nonfinite sampled rainfall on scored land cells")
+        safe_temp = np.where(is_ocean, 0.0, model_temp)
+        safe_rain = np.where(is_ocean, 0.0, model_rain)
         ids = biomes.smooth_biome_field(
-            np.nan_to_num(model_temp), np.nan_to_num(model_rain), np.zeros_like(model_rain),
+            safe_temp, safe_rain, np.zeros_like(model_rain),
             np.zeros_like(model_rain), is_ocean, 0.0,
             lat_deg=o_lat, axial_tilt_deg=world.axial_tilt_deg,
         )
@@ -103,11 +142,12 @@ def main() -> None:
         "save": args.save.name,
         "arms": scores,
         "published_1192_modelled_t_modelled_p": published,
-        "production_baseline_vs_published_1192_percentage_points": {
+    }
+    if "production_baseline" in scores:
+        result["production_baseline_vs_published_1192_percentage_points"] = {
             metric: 100 * (scores["production_baseline"][metric] - published[metric])
             for metric in metric_names
-        },
-    }
+        }
     if tuple(args.arms) == CLOUD_FRACTION_ARMS:
         result["cloud_fraction_vs_hard_control_percentage_points"] = {
             arm: {metric: 100 * (scores[arm][metric] - scores["hard_control"][metric]) for metric in metric_names}

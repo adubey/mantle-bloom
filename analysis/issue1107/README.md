@@ -990,6 +990,9 @@ isolate the additional effects of lower ocean evaporation and
 convergence-dependent cloud cooling.
 
 The [follow-up with a free troposphere](two-layer-longer-rainout-results.md)
-restores near-Earth global moisture budgets with shallow mixing and substantially
-reduces the dry ocean belts. It also measures the remaining coastal bias at fixed
-evaporation and compares Köppen agreement.
+brings the global rain total close to the matched ERA5 value, but that total is
+constrained by the water ledger. Shallow mixing still over-rains coasts, under-rains
+deep inland, leaves too much dry ocean area, and lowers major-group Köppen
+agreement. The report includes the committed [Köppen output](two-layer-longer-rainout-koppen.json)
+and a reproducible scorer command; these are exploratory diagnostics, not a
+production model change.

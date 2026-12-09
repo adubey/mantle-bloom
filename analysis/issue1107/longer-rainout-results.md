@@ -5,7 +5,9 @@ The humidity-aware case with 1% background exchange passed the
 for longer-rainout experiments. It extends the global characteristic rainout
 distance from 695 to 2,193 km and raises deep-inland rain from 42 to
 236 mm/year. Earth reaches 3,564 km and 464 mm/year with the matched metrics.
-The new control still produces strong subtropical dry belts.
+The control was selected against that screen on the same ETOPO save and ERA5
+reference used for these scores. The gains are in-sample diagnostics, not
+held-out validation; strong subtropical dry belts remain.
 
 The baseline uses the prior 0.5 km cloud-temperature reference and 10%
 subcell humidity spread. It blends 99% of that humidity-aware transfer with
@@ -16,10 +18,12 @@ Neither follow-on uses the other follow-on's changes.
 
 ## Rainfall and moisture budget
 
-Rain and evaporation are in mm/year. ERA5 uses the 1990–2019 June–December
-mean, annualized and interpolated to the same land and ocean reporting mask
-as the model for the regional rainfall scores. The earlier annual GPCP
-scorecard uses a different period and climatology. Coastal land is within
+Rain and evaporation are in mm/year. Earth rows use the 1990–2019 ERA5 June
+and December mean, equally weighted and annualized by 365.25 days, then
+interpolated to the same land and ocean reporting mask as the model. Model
+rows use the same two seasonal weights. Earlier scorecards use annual GPCP
+references (953/1,037/763 mm/year globally/ocean/land) and a different period
+and climatology. Coastal land is within
 500 km of ocean. Deep inland is beyond 1,500 km. The ocean evaporation
 comparison uses the matched open-ocean mask from the
 [latitude budget](latitude-budget.md).
@@ -38,14 +42,17 @@ comparison uses the matched open-ocean mask from the
 | Ocean area below 1 mm/year | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% |
 | Ocean area below 100 mm/year | 2.9% | 0.0% | 38.0% | 47.8% | 38.0% |
 
-The new baseline is much closer to Earth on inland and global rain, and
+The new baseline moves global and inland rain toward the matched ERA5 values, and
 no native ocean cell exceeds its surface evaporation saturation column.
 Although the background branch eliminates near-zero ocean cells under
 1 mm/year, the 15–30° north and south bands each receive only about
 60 mm/year over land and ocean combined. Their local characteristic
 rainout length exceeds 40,000 km because the denominator is very small.
-The equatorial bands remain too wet and too short-ranged. The globally
-averaged rainout distance and the dry-area score should be monitored together.
+The equatorial bands remain too wet and too short-ranged. Rainout ratios are
+precipitation-weighted and strongly right-skewed; their mean ± spatial SD is
+descriptive, not an uncertainty interval. The global distance and dry-area
+score should be monitored together: a longer distance can reflect a weaker
+rain sink rather than better delivery.
 
 Reducing ocean evaporation 30% at the coefficient improves global and
 coastal rain totals and open-ocean evaporation. Mean vapor stock falls 12%.

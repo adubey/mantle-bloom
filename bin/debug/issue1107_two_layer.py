@@ -35,19 +35,21 @@ ARMS = ("production_baseline", "interactive_no_exchange", "interactive_exchange"
         "fixed_no_exchange", "fixed_exchange")
 
 
-def at_pressure(field, levels, surface, depth_pa):
-    """Linear interpolation among pressure levels above the monthly ground pressure."""
+def at_pressure(field, levels, surface, depth_pa, *, return_clipped=False):
+    """Interpolate above-ground levels and optionally flag targets outside sampled levels."""
     if not (np.diff(levels) > 0).all():
         raise ValueError("pressure levels must ascend")
     deepest = np.searchsorted(levels, surface, side="right") - 1
     if deepest.min() < 0:
         raise ValueError("no above-ground ERA5 winds")
     target = surface - depth_pa
+    clipped = (target < levels[0]) | (target > levels[deepest])
     upper = np.clip(np.searchsorted(levels, target, side="right") - 1, 0, deepest)
     lower = np.minimum(upper + 1, deepest)
     weight = np.clip((target - levels[upper]) / np.maximum(levels[lower] - levels[upper], 1), 0, 1)
     top, bottom = (np.take_along_axis(field, ix[None], axis=0)[0] for ix in (upper, lower))
-    return (1 - weight) * top + weight * bottom
+    result = (1 - weight) * top + weight * bottom
+    return (result, clipped) if return_clipped else result
 
 
 def project_wind(lon, lat, east, north, grid):
@@ -110,15 +112,23 @@ def layer_rates(surface, seasons, winds):
         index = month_index[12 if season.declination_rad < 0 else 6]
         pressure = winds["surface_pressure"][index]
         wind_fields = [winds[f"{key}_component_of_wind"][index] for key in ("u", "v")]
-        raw_faces = []
+        raw_faces, clipped_by_layer = [], []
         for depth in (0.5 * LAYER_PRESSURE_PA, 1.5 * LAYER_PRESSURE_PA):
-            uv = [at_pressure(wind, level_pa, pressure, depth) for wind in wind_fields]
+            samples = [at_pressure(wind, level_pa, pressure, depth, return_clipped=True)
+                       for wind in wind_fields]
+            uv = [sample[0] for sample in samples]
+            if not np.array_equal(samples[0][1], samples[1][1]):
+                raise ValueError("wind components used different pressure interpolation bounds")
+            clipped_by_layer.append(samples[0][1])
             east, north = project_wind(winds["longitude"], winds["latitude"], *uv, grid)
             raw_faces.append(horizontal.wind.apply(east, north))
         if not np.array_equal(horizontal.pairs, season.pairs):
             raise ValueError("wind projection does not share the captured transport edges")
         adj, up, diag = remove_column_divergence(horizontal.pairs[horizontal.adv_indices],
                                                   np.stack(raw_faces), grid.npix)
+        diag["pressure_level_clipped_fraction_by_layer"] = [float(mask.mean()) for mask in clipped_by_layer]
+        diag["pressure_level_clipped_cells_by_layer"] = [int(mask.sum()) for mask in clipped_by_layer]
+        diag["pressure_level_clipped_fraction_any_layer"] = float(np.logical_or.reduce(clipped_by_layer).mean())
         diffusion = season.rates - season.advection
         if diffusion.min() < 0 or not np.allclose(diffusion[:, 0], diffusion[:, 1], rtol=0, atol=1e-18):
             raise ValueError("captured diffusion must be symmetric and nonnegative")
