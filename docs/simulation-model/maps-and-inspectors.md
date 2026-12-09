@@ -20,15 +20,11 @@ Deeper views show one hidden thing at a time: plates, crust thickness, mantle-la
 
 ## Finding the inspectors
 
-The inspectors are not in the main Map View list. Load the page with the debug flag (`?deb` at the end of the address), then open **Map View → Debug**, where Plate Inspector, Rivers, Lake Inspector, and Plates & Faults live alongside the diagnostic views. Without that step the inspectors appear to be missing, which is the most common confusion with them.
-
-[add image here: screenshot of the Map View menu open at Debug, with the inspector entries visible]
+The inspectors are not in the main Map View list, and they are not available to every reader. They need an **admin session** — the owner's own signed-in session, as on a local instance — plus the debug flag. With an admin session active, add `?deb` to the end of the page address, then open **Map View → Debug**, where Plate Inspector, Rivers, Lake Inspector, and Plates & Faults live alongside the diagnostic views. Without an admin session the Debug group never appears, no matter what the address says, and the inspectors appear to be missing. That gate is the most common confusion with them.
 
 ## The inspectors
 
 Maps show patterns. Inspectors answer questions about one thing.
-
-[add image here: screenshot of the Map View drop-down menu with the inspector entries visible]
 
 The **Plate Inspector** is covered in [Plates](plates.md#the-plate-inspector). The **River Inspector** lists and draws the river network and reports how much water each reach carries. The **Lake Inspector** shows each lake, its level, its spill point, and the family of lakes above and below it. The **Plates and Faults** view lays plate outlines over cracks inside plates and recent shakes, so you can see how boundary quakes and interior faults differ.
 

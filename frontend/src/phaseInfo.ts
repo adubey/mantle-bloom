@@ -23,7 +23,7 @@ const PHASE_LINKS: Record<string, PhaseLink[]> = {
   ],
   "Starting mantle convection": [
     { label: "Mantle convection — Wikipedia", url: `${WIKI}/Mantle_convection` },
-    { label: "Mantle flow in the model", url: `${DOCS}/lithosphere.md` },
+    { label: "Mantle flow in the model", url: `${DOCS}/lithosphere.md#mantle-flow` },
   ],
   "Seeding climate and oceans": [
     { label: "Climate — Wikipedia", url: `${WIKI}/Climate` },
@@ -39,11 +39,11 @@ const PHASE_LINKS: Record<string, PhaseLink[]> = {
   ],
   "Merging and splitting plates": [
     { label: "Plate tectonics — Wikipedia", url: `${WIKI}/Plate_tectonics` },
-    { label: "Merge and split in the model", url: `${DOCS}/plates.md#where-plates-push-pull-and-slide` },
+    { label: "Merge and split in the model", url: `${DOCS}/plates.md#joining-splitting-and-rifts` },
   ],
   "Filling seafloor gaps": [
     { label: "Seafloor spreading — Wikipedia", url: `${WIKI}/Seafloor_spreading` },
-    { label: "Gap filling in the model", url: `${DOCS}/plates.md#where-plates-push-pull-and-slide` },
+    { label: "Gap filling in the model", url: `${DOCS}/plates.md#filling-the-gaps` },
   ],
   "Moving magma": [{ label: "Magma — Wikipedia", url: `${WIKI}/Magma` }],
   "Raising mantle plumes": [
@@ -84,12 +84,12 @@ const PHASE_LINKS: Record<string, PhaseLink[]> = {
   ],
   "Finding rifts": [
     { label: "Rift — Wikipedia", url: `${WIKI}/Rift` },
-    { label: "Splitting along rift lines", url: `${DOCS}/plates.md#where-plates-push-pull-and-slide` },
+    { label: "Splitting along rift lines", url: `${DOCS}/plates.md#joining-splitting-and-rifts` },
   ],
   "Solving mantle flow and plate motion": [
     { label: "Mantle convection — Wikipedia", url: `${WIKI}/Mantle_convection` },
     { label: "Plate tectonics — Wikipedia", url: `${WIKI}/Plate_tectonics` },
-    { label: "Mantle flow in the model", url: `${DOCS}/lithosphere.md` },
+    { label: "Mantle flow in the model", url: `${DOCS}/lithosphere.md#mantle-flow` },
   ],
   "Detecting collisions": [
     { label: "Convergent boundary — Wikipedia", url: `${WIKI}/Convergent_boundary` },

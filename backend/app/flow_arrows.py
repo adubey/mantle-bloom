@@ -6,7 +6,7 @@ instead draw a few long, curved arrows that follow the prevailing flow. This mod
 those arrows in a vector field on the climate module's equirectangular grid. It changes no
 model state. The arrows are an interpretation, not a plot: smoothed for legibility, and near
 coasts drawing the model's coastal rule wider than the model applies it, so there they can
-disagree with the computed field (see docs/simulation-model/climate.md).
+disagree with the computed field (see docs/simulation-model/wind-and-rain.md).
 
 The method follows the issue's sketch, made concrete as evenly-spaced streamline placement
 (Jobard & Lefer 1997):

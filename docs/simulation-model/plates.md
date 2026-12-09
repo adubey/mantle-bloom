@@ -12,7 +12,9 @@ The hard outer shell of a planet is broken into huge slabs called **plates**. Th
 
 Each plate is made of many small four-sided patches joined together like tiles on a curved roof. Each tile holds a column of rock, and the top of that column is the ground you see on an elevation map. Where tiles need more detail, such as along a busy coast, one big tile can split into four small ones.
 
-[add image here: a single quad tile and its four children after a split, drawn large enough that the four-sided shape and the rock column under it can be seen]
+![One plate's tiles, drawn as a patch of four-sided cells on the sphere.](../img/issue-514/plate-territory.svg)
+
+*One plate's territory as the model holds it: a patch of four-sided tiles fitted to the sphere. [add image here: a single quad tile split into its four children, drawn large enough that the four-sided shape and the rock column under it can be seen]*
 
 Two things are worth noticing in the picture. First, plates come in very different sizes, and that is normal. Second, almost everything interesting happens where two plates meet. Plates meet in three ways, and each way makes a different landscape.
 
@@ -24,7 +26,15 @@ When two plates **pull apart**, the ground thins and sinks. A valley can open on
 
 When two plates **slide past** each other, the ground mostly shakes and cracks along the line where they grind. The land may lift a little, but it does not grow tall mountains the way a head-on push does.
 
-Over millions of years, plates can also join into one plate, split into two, or slide so far that one sits on top of another. The planet fixes these messes as it goes. It fills gaps with new tiles, removes tiles that get swallowed, and keeps the shell covered with no holes.
+Over millions of years, plates can also join, split, or slide so far that one sits on top of another, as the next two sections describe.
+
+## Joining, splitting, and rifts
+
+Two plates that keep pushing and overlapping can join into one plate, and their tiles simply continue under the new shared motion. A plate under tension can do the opposite. It tears along its weakest line, a **rift**, and the two halves drift apart with new ocean floor growing between them. Rifts prefer thin, weak crust, which is why the thickness maps in [Lithosphere](lithosphere.md) predict where a future split is likely.
+
+## Filling the gaps
+
+Motion leaves messes behind: gaps where a plate pulled away, and doubled ground where one plate slid over another. The planet fixes these every step. Gaps are filled with new tiles carrying young crust. Swallowed tiles are removed and their stores handed on. The shell stays covered, with no holes and no tile counted twice for long.
 
 ## How a plate is represented
 
@@ -55,8 +65,6 @@ Many planet models use a fixed grid of squares, like graph paper wrapped around 
 Mantle-Bloom does not use a fixed grid. Each plate carries its own tiles, and the tiles move with the plate. A lake, a glacier, or a river channel written on a tile stays on that tile as the plate drifts. Nothing needs to be redrawn onto a new grid each step, and the poles work the same as everywhere else.
 
 ## The Plate Inspector
-
-[add image here: screenshot of the Map View drop-down menu with Plate Inspector highlighted]
 
 The Plate Inspector shows this same plate data in a form you can click. Pick a plate and it tells you how fast the plate moves, which way it is turning, how high its land sits on average, and how much of it is under water. It also shows which neighbours the plate is sitting on top of, and for how long.
 

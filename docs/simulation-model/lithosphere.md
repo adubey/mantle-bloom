@@ -32,6 +32,8 @@ Not all change comes from plate edges. A **mantle plume** is a column of hot roc
 
 The plumes map shows where this heat reaches the surface. On this imported Earth the map is quiet. On a world grown by the model, hot spots mark active plumes and the plateaus they built.
 
+### Mantle flow
+
 Deep mantle flow also drags gently on the bottom of every plate. That drag is one of the forces that decides which way plates drift in [Plates](plates.md).
 
 ## Old strong cores, volcanoes, and cracks
