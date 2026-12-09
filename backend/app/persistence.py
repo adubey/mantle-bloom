@@ -488,3 +488,8 @@ def _drop_derived_caches(world: World) -> None:
     world.node_kdtree_relief_cache = None
     world.node_hillshade_cache = None
     world.slab_step = None
+    world.warmup_step_weight = None
+    if getattr(world, "contact_fronts", None):
+        from . import contact_fronts
+
+        contact_fronts.clear_step_solve_lengths(world)

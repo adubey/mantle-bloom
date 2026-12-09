@@ -718,6 +718,8 @@ contact_fronts.py    persistent ~1,250 km contact fronts (RFC 0023 Phase 1a): pl
                      matching, split/merge/expiry, subduction attribution, topology re-homing
 slabs.py             slab ribbons (1 Myr entry-window segments), flat-array slab inventory
                      and live `SlabLedger` conservation (RFC 0023 Phase 1a)
+slab_seeding.py      initial-slab selection, trench-system back-fill, opening balance
+                     and Phase 1d warm-up centre seeding at world generation (RFC 0023 Phase 1c)
 terranes.py          shared buoyant-crust tracers and ledger (RFC 0007): per-plate plateau,
                      arc and mobile-cover moments, docking-probability draws, and the
                      emplaced/thinned/reset/subducted/converted/foundered/clipped balance

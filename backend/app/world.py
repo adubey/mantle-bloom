@@ -351,9 +351,22 @@ class World:
     slab_memory: bool = False
     slab_diagnostics: bool = False
     slab_phase: int = 0
+    slab_arm: str = "A4"
+    slab_l_sink_m: float = 250_000.0
+    slab_seed_all_candidates: bool = False  # RFC 0023 Phase 1 rung 2 for initial slabs (#1180)
+    slab_initiation_resistance: bool = False  # RFC 0023 Phase 1 rung 2 for pull memory (#1180)
+    slab_sticky_initial_slabs: bool = False  # MVP repair: seeded slabs keep lineage, exempt from T_dead (#1180)
+    slab_buoyancy_onset: bool = False  # MVP repair: fresh fronts attach only to the older floor with age contrast (#1180)
+    slab_l_init_m: float = 150_000.0
+    slab_r_peak_n_per_m: float = 2.5e12
+    slab_t_dead_years: float = 10_000_000.0
+    warmup_k: float = 1.0
+    warmup_tau_years: float = 50_000_000.0
+    warmup_falloff_rad: float = 0.25
     slab_attached_flow: str = "split"
     next_contact_front_id: int = 0
     slab_step: object | None = None
+    warmup_step_weight: float | None = None
     # Step-scoped scratch, None outside the passes that use it: motion creates the boundary
     # cache, the post-rotation prepass repopulates it, and deform() shares those searches
     # (`torque.BoundarySearchCache`); also the (parent, child)
@@ -843,6 +856,40 @@ def _rotate_world_to_clear_poles(world: World) -> None:
     world.pinned_omegas = {plate_id: rotation @ omega for plate_id, omega in world.pinned_omegas.items()}
 
 
+def _apply_generation_world_knobs(world: World, world_knobs: dict[str, object] | None) -> None:
+    """Apply `world_knobs` onto `world` after initial rock ages so generation-time seeding sees them."""
+    if not world_knobs:
+        return
+    for name, value in world_knobs.items():
+        if not hasattr(world, name):
+            raise ValueError(f"World has no knob {name!r}")
+        setattr(world, name, value)
+    if world.slab_memory and world.slab_phase < 1:
+        world.slab_phase = 1
+
+
+def _seed_initial_slabs_if_active(
+    world: World,
+    slab_f_seed: float | None,
+    premade_world_id: str | None,
+    painted: worldsketch.SketchMasks | None,
+) -> None:
+    """Populate Phase 1c initial slabs and Phase 1d warm-up centres on arms A3/A4."""
+    if not (world.slab_memory and world.slab_arm in ("A3", "A4")):
+        return
+    from . import slab_seeding
+
+    seeding_kwargs: dict[str, object] = {
+        "age_force_column": bool(world.age_force_column),
+        "use_warmup": (world.slab_arm == "A4"),
+        "is_premade_or_painted": (premade_world_id in ("earth", "pangaea")) or (painted is not None),
+        "seed_all_candidates": bool(getattr(world, "slab_seed_all_candidates", False)),
+    }
+    if slab_f_seed is not None:
+        seeding_kwargs["f_seed"] = float(slab_f_seed)
+    slab_seeding.seed_initial_slabs(world, **seeding_kwargs)
+
+
 def generate_world_progress(
     seed: int,
     num_plates: int | None = None,
@@ -865,6 +912,10 @@ def generate_world_progress(
     painted_cratons: bool = True,
     painted_plates: painted_world.PaintedPlates | None = None,
     slab_memory: bool = SLAB_MEMORY_FOR_NEW_WORLDS,
+    slab_arm: str = "A4",
+    age_force_column: bool = False,
+    slab_f_seed: float | None = None,
+    world_knobs: dict[str, object] | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -999,8 +1050,6 @@ def generate_world_progress(
         node_density=node_density,
         climate_density=climate_density,
         fluid_density=fluid_density,
-        slab_memory=bool(slab_memory),
-        slab_phase=1 if slab_memory else 0,
     )
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
@@ -1039,8 +1088,15 @@ def generate_world_progress(
         yield ("heartbeat", 3 / 4)
 
     # After the relief passes, once crust types have settled. The solve is read-only: it only
-    # says which boundaries are ridges, so plate motion and the world's streams are untouched.
+    # says which boundaries are ridges, so plate motion and the world's streams are untouched;
+    # slab_memory and world_knobs activate right after it so A0..A4 share identical starting layouts and ages.
     world.initial_rock_ages = initial_rock_ages.assign_initial_rock_ages(world, torque.solve_plates_quasistatic(world))
+    world.slab_memory = bool(slab_memory)
+    world.slab_phase = 1 if slab_memory else 0
+    world.slab_arm = slab_arm
+    world.age_force_column = bool(age_force_column)
+    _apply_generation_world_knobs(world, world_knobs)
+    _seed_initial_slabs_if_active(world, slab_f_seed, premade_world_id, painted)
 
     n_continents = sum(1 for p in plates if p.crust_type == "continental")
     for tick in finish_generation(
@@ -1305,6 +1361,11 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         # overlap makes any step length exact; multiplier 0 is a strict no-op.
         yield ("progress", done_units / total_units, "Raising mantle plumes")
         plumes.apply(world, years)
+        if world.slab_memory or world.slab_diagnostics:
+            from . import contact_fronts
+
+            contact_fronts.clear_step_solve_lengths(world)
+            world.warmup_step_weight = None
         # Topology behind us; climate/erosion ahead. The tail has no per-plate loop,
         # so an overdue tick here is the only sign of life a slow step sends (#611).
         if clock.due():

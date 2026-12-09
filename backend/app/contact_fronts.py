@@ -146,6 +146,7 @@ class SlabStep:
     front_tallies: dict[tuple[int, int], _SideTally] = field(default_factory=dict)
     continental_tallies: list[tuple[int, _SideTally]] = field(default_factory=list)
     unfronted_tally: _SideTally = field(default_factory=_SideTally)
+    side_blocked: dict[tuple[int, int], bool] = field(default_factory=dict)
 
 
 # --- Construction ----------------------------------------------------------------------------
@@ -370,7 +371,7 @@ def _copy_front_state(src: ContactFront, dst: ContactFront) -> None:
     dst.inactive_since_years = math.nan
 
 
-def _front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
+def front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
     pts = []
     if len(front.side_a_points):
         pts.append(geometry.to_world(plate_a.frame, front.side_a_points))
@@ -383,6 +384,65 @@ def _front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
     return mean / norm if norm > 0.0 else np.array([1.0, 0.0, 0.0])
 
 
+def _clear_side_state(front: ContactFront, side: int) -> None:
+    """Reset one side's accumulated slab-memory fields on `front`."""
+    front.set_side_c(side, 0.0)
+    if side == front.plate_ids[0]:
+        front.onset_a_years = math.nan
+        front.last_consumption_a_years = math.nan
+        front.initial_slab_a = False
+        front.consumption_rate_a_m_per_yr = 0.0
+        front.l_bar_solve_a_m = 0.0
+    else:
+        front.onset_b_years = math.nan
+        front.last_consumption_b_years = math.nan
+        front.initial_slab_b = False
+        front.consumption_rate_b_m_per_yr = 0.0
+        front.l_bar_solve_b_m = 0.0
+
+
+def _copy_side_fields(src: ContactFront, dst: ContactFront, side: int, mean_c: float | None = None) -> None:
+    """Copy one side's slab-memory state from `src` to `dst`, optionally overriding `C`."""
+    c_val = src.side_c(side) if mean_c is None else mean_c
+    dst.set_side_c(side, c_val)
+    if side == dst.plate_ids[0]:
+        src_is_a = src.plate_ids[0] == side
+        dst.onset_a_years = src.onset_a_years if src_is_a else src.onset_b_years
+        dst.last_consumption_a_years = src.last_consumption_a_years if src_is_a else src.last_consumption_b_years
+        dst.initial_slab_a = src.initial_slab_a if src_is_a else src.initial_slab_b
+        dst.consumption_rate_a_m_per_yr = src.consumption_rate_a_m_per_yr if src_is_a else src.consumption_rate_b_m_per_yr
+        dst.l_bar_solve_a_m = src.l_bar_solve_a_m if src_is_a else src.l_bar_solve_b_m
+    else:
+        src_is_a = src.plate_ids[0] == side
+        dst.onset_b_years = src.onset_a_years if src_is_a else src.onset_b_years
+        dst.last_consumption_b_years = src.last_consumption_a_years if src_is_a else src.last_consumption_b_years
+        dst.initial_slab_b = src.initial_slab_a if src_is_a else src.initial_slab_b
+        dst.consumption_rate_b_m_per_yr = src.consumption_rate_a_m_per_yr if src_is_a else src.consumption_rate_b_m_per_yr
+        dst.l_bar_solve_b_m = src.l_bar_solve_a_m if src_is_a else src.l_bar_solve_b_m
+
+
+def _merge_a1m_parts(world: "World", parts: list[tuple[ContactFront, slabs.SlabRibbon]], target: ContactFront) -> None:
+    """Merge front history independently per side for A1m, where `attached_side` stays `-1`."""
+    longest = max(parts, key=lambda pr: (pr[0].length_m, -pr[0].front_id))[0]
+    target.contact_age_years = longest.contact_age_years
+    target.attached_side = -1
+    target.jam_clock_years = max(p.jam_clock_years for p, _ in parts)
+    target.inactive_since_years = math.nan
+    for side in target.plate_ids:
+        side_parts = [p for p, _ in parts if p.side_c(side) > 0.0]
+        if not side_parts:
+            _clear_side_state(target, side)
+            continue
+        winner = max(side_parts, key=lambda p: (p.length_m, -p.front_id))
+        total_len = sum(max(p.length_m, 1.0) for p in side_parts)
+        mean_c = sum(p.side_c(side) * max(p.length_m, 1.0) for p in side_parts) / total_len
+        _copy_side_fields(winner, target, side, mean_c=mean_c)
+    for _, rows in parts:
+        if len(rows):
+            relabeled = slabs.ribbon_scaled(rows, 1.0, front_id=target.front_id)
+            world.slab_ribbons = slabs.ribbon_append(world.slab_ribbons, relabeled)
+
+
 def _merge_contributing_parts(
     world: "World",
     parts: list[tuple[ContactFront, slabs.SlabRibbon]],
@@ -392,6 +452,9 @@ def _merge_contributing_parts(
     now_years: float,
 ) -> None:
     """Merge contributing `(parent_snapshot, ribbon_rows)` parts into `target`."""
+    if getattr(world, "slab_arm", "A4") == "A1m":
+        _merge_a1m_parts(world, parts, target)
+        return
     attached_parts = [(p, r) for p, r in parts if p.attached_side >= 0]
     if not attached_parts:
         longest = max(parts, key=lambda pr: (pr[0].length_m, -pr[0].front_id))[0]
@@ -407,23 +470,20 @@ def _merge_contributing_parts(
     opposite = [(p, r) for p, r in attached_parts if p.attached_side != win_side]
 
     _copy_front_state(winner, target)
+    if getattr(world, "slab_sticky_initial_slabs", False):
+        # MVP repair (#1180): a seeded slab merged into a longer front keeps its
+        # initial-slab lineage on the winning side, instead of losing it to the
+        # longest-part rule that the G2 fate probes showed killing persistence.
+        if any(p.initial_slab_a if win_side == p.plate_ids[0] else p.initial_slab_b for p, _ in same_side):
+            if win_side == target.plate_ids[0]:
+                target.initial_slab_a = True
+            else:
+                target.initial_slab_b = True
     total_len = sum(max(p.length_m, 1.0) for p, _ in same_side)
     mean_c = sum(p.side_c(win_side) * max(p.length_m, 1.0) for p, _ in same_side) / total_len
     other_id = target.plate_ids[1] if win_side == target.plate_ids[0] else target.plate_ids[0]
     target.set_side_c(win_side, mean_c)
-    target.set_side_c(other_id, 0.0)
-    if win_side == target.plate_ids[0]:
-        target.onset_b_years = math.nan
-        target.last_consumption_b_years = math.nan
-        target.initial_slab_b = False
-        target.consumption_rate_b_m_per_yr = 0.0
-        target.l_bar_solve_b_m = 0.0
-    else:
-        target.onset_a_years = math.nan
-        target.last_consumption_a_years = math.nan
-        target.initial_slab_a = False
-        target.consumption_rate_a_m_per_yr = 0.0
-        target.l_bar_solve_a_m = 0.0
+    _clear_side_state(target, other_id)
 
     for _, rows in same_side:
         if len(rows):
@@ -433,7 +493,7 @@ def _merge_contributing_parts(
     for opp, rows in opposite:
         if len(rows):
             vol, load, age = slabs.ribbon_totals(rows)
-            pos = _front_world_midpoint(opp, plate_a, plate_b)
+            pos = front_world_midpoint(opp, plate_a, plate_b)
             world.slab_inventory = slabs.inventory_add(
                 world.slab_inventory, pos, vol, load, age, now_years, slabs.ORIGIN_DETACHED, opp.front_id
             )
@@ -509,13 +569,14 @@ def _match_pair(
         active.append(front)
 
     unmatched: list[ContactFront] = []
+    t_dead = float(getattr(world, "slab_t_dead_years", T_DEAD_YEARS))
     for j, front in enumerate(stored):
         if j in matched_parents:
             continue
         if math.isnan(front.inactive_since_years):
             front.inactive_since_years = now_years
-        if now_years - front.inactive_since_years >= T_DEAD_YEARS:
-            pos = _front_world_midpoint(front, plate_a, plate_b)
+        if now_years - front.inactive_since_years >= t_dead:
+            pos = front_world_midpoint(front, plate_a, plate_b)
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
                 world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years
             )
@@ -535,6 +596,37 @@ def _assign_contested_nodes(plate, contested: np.ndarray, front_ids: np.ndarray,
     _, nearest = cKDTree(points[have_idx]).query(points[need])
     out[need] = front_ids[have_idx[nearest]]
     return out
+
+
+def _side_blocked_flags(
+    fronts: list[ContactFront],
+    contacts: dict,
+    node_front_id: dict[int, np.ndarray],
+    reach_rad: float,
+) -> dict[tuple[int, int], bool]:
+    """Record per-(front_id, plate_id) whether the contact was jammed or diverging when observed."""
+    active_by_id = {f.front_id: f for f in fronts if math.isnan(f.inactive_since_years)}
+    blocked: dict[tuple[int, int], bool] = {}
+    for pid, c in contacts.items():
+        inputs = c.inputs
+        if not isinstance(inputs, torque.BoundaryForceInputs) or len(c.points) == 0:
+            continue
+        fids = node_front_id[pid]
+        if not np.any(fids >= 0):
+            continue
+        own_cont = torque.own_is_continental(c.plate, inputs)
+        own_jam_fac = torque.jam_factor(torque.continental_crust_m(c.plate, inputs))
+        non_div = torque._jam_contact(c.plate, inputs, reach_rad)
+        in_band = inputs.dist_to_neighbor <= reach_rad
+        for fid in np.unique(fids[fids >= 0]):
+            front = active_by_id.get(int(fid))
+            if front is None:
+                continue
+            band_sel = (fids == int(fid)) & in_band
+            jammed = bool(np.any(band_sel) and np.any(own_cont[band_sel] & (own_jam_fac[band_sel] > 0.0) & non_div[band_sel]))
+            diverging = (front.boundary_class == "divergent") or (np.any(band_sel) and not np.any(non_div[band_sel]))
+            blocked[(int(fid), pid)] = jammed or diverging
+    return blocked
 
 
 def update_fronts(
@@ -584,6 +676,7 @@ def update_fronts(
     step = SlabStep(
         node_keys={pid: c.plate.cell_keys.copy() for pid, c in contacts.items()},
         node_front_id=node_front_id,
+        side_blocked=_side_blocked_flags(next_fronts, contacts, node_front_id, reach_rad),
     )
     world.slab_step = step
     return step
@@ -656,6 +749,23 @@ def record_subduction(
             t.add(hm[sel], force_hm[sel], areas[sel], age_yr[sel], plateau[sel], arc[sel], own_points[sel])
 
 
+BUOYANCY_ONSET_MIN_CONTRAST_YEARS = 20_000_000.0
+
+
+def _buoyancy_allows_onset(front: ContactFront, ta: _SideTally | None, tb: _SideTally | None, candidate: int) -> bool:
+    """MVP repair gate (#1180): with both sides consuming and dated, attach only to the older
+    floor and only when the age contrast is at least `BUOYANCY_ONSET_MIN_CONTRAST_YEARS`.
+    Equal-buoyancy oceanic collisions then consume to inventory without earning slab pull.
+    A single consuming side, or an undated side, is allowed: no contrast can be proven."""
+    if ta is None or tb is None:
+        return True
+    age_a, age_b = ta.mean_age(), tb.mean_age()
+    if math.isnan(age_a) or math.isnan(age_b):
+        return True
+    older = front.plate_ids[0] if age_a > age_b else front.plate_ids[1]
+    return candidate == older and abs(age_a - age_b) >= BUOYANCY_ONSET_MIN_CONTRAST_YEARS
+
+
 def _choose_onset_side(front: ContactFront, ta: _SideTally | None, tb: _SideTally | None) -> int:
     """Pick the attached side for an unattached front: larger consumed area, tie by older floor (NaN = older),
     then lower plate id."""
@@ -697,6 +807,98 @@ def _book_inventory_tally(world: "World", tally: _SideTally, t1: float, origin: 
         world.slab_ledger.routed_other_side_m3 += tally.volume_m3
 
 
+def _record_side_consumption(
+    world: "World",
+    front: ContactFront,
+    side: int,
+    tally: _SideTally,
+    step: SlabStep,
+    t0: float,
+    t1: float,
+    dt_years: float,
+) -> None:
+    """Append `tally` to `C`, rate, and `slab_ribbons` on `side`."""
+    dc = tally.area_m2 / max(front.length_m, 1.0)
+    front.set_side_c(side, front.side_c(side) + dc)
+    rate = 0.0 if step.side_blocked.get((front.front_id, side), False) else (dc / dt_years if dt_years > 0.0 else 0.0)
+    if side == front.plate_ids[0]:
+        if math.isnan(front.onset_a_years):
+            front.onset_a_years = t1
+        front.last_consumption_a_years = t1
+        front.consumption_rate_a_m_per_yr = rate
+    else:
+        if math.isnan(front.onset_b_years):
+            front.onset_b_years = t1
+        front.last_consumption_b_years = t1
+        front.consumption_rate_b_m_per_yr = rate
+    world.slab_ribbons = slabs.ribbon_add(
+        world.slab_ribbons,
+        front.front_id,
+        t0,
+        t1,
+        tally.volume_m3,
+        tally.area_m2,
+        tally.mean_age(),
+        tally.load_n,
+        tally.plateau_area_sum / tally.area_m2,
+        tally.arc_area_sum / tally.area_m2,
+    )
+    world.slab_ledger.routed_subduction_m3 += tally.volume_m3
+    world.slab_ledger.routed_ribbon_m3 += tally.volume_m3
+
+
+def _last_side_consumption(front: ContactFront, side: int) -> float:
+    if side == front.plate_ids[0]:
+        return front.last_consumption_a_years if not math.isnan(front.last_consumption_a_years) else front.onset_a_years
+    return front.last_consumption_b_years if not math.isnan(front.last_consumption_b_years) else front.onset_b_years
+
+
+def _detach_front_ribbon(world: "World", front: ContactFront, plates_by_id: dict, t1: float) -> None:
+    """Detach `front`'s active ribbon into `world.slab_inventory` at its current world midpoint."""
+    a, b = front.plate_ids
+    pa, pb = plates_by_id.get(a), plates_by_id.get(b)
+    pos = front_world_midpoint(front, pa, pb) if (pa and pb) else np.array([1.0, 0.0, 0.0])
+    world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
+        world.slab_ribbons, world.slab_inventory, front.front_id, pos, t1
+    )
+
+
+def _commit_a1m_front(
+    world: "World",
+    front: ContactFront,
+    ta: _SideTally | None,
+    tb: _SideTally | None,
+    step: SlabStep,
+    plates_by_id: dict,
+    t0: float,
+    t1: float,
+    dt_years: float,
+    t_dead: float,
+) -> None:
+    """Under A1m, record consumption (`C`) and `T_dead` expiry per side without choosing an `attached_side`."""
+    a, b = front.plate_ids
+    for side, tally in ((a, ta), (b, tb)):
+        if tally is None:
+            if side == a:
+                front.consumption_rate_a_m_per_yr = 0.0
+            else:
+                front.consumption_rate_b_m_per_yr = 0.0
+        else:
+            _record_side_consumption(world, front, side, tally, step, t0, t1, dt_years)
+
+    if front.jam_clock_years <= 0.0:
+        expired_any = False
+        for side in (a, b):
+            if front.side_c(side) <= 0.0:
+                continue
+            last_c = _last_side_consumption(front, side)
+            if not math.isnan(last_c) and t1 - last_c >= t_dead:
+                _clear_side_state(front, side)
+                expired_any = True
+        if expired_any and front.c_a_m <= 0.0 and front.c_b_m <= 0.0:
+            _detach_front_ribbon(world, front, plates_by_id, t1)
+
+
 def commit_deform_pass(world: "World", dt_years: float) -> None:
     """Commit this step's subduction tallies to ribbons, `C`, inventory and `slab_ledger`."""
     step: SlabStep | None = getattr(world, "slab_step", None)
@@ -705,6 +907,8 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
     t0 = world.elapsed_years
     t1 = t0 + dt_years
     plates_by_id = {p.plate_id: p for p in world.plates}
+    t_dead = float(getattr(world, "slab_t_dead_years", T_DEAD_YEARS))
+    is_a1m = getattr(world, "slab_arm", "A4") == "A1m"
 
     _book_inventory_tally(world, step.unfronted_tally, t1, slabs.ORIGIN_UNFRONTED, -1)
     for fid, tally in step.continental_tallies:
@@ -718,12 +922,19 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
         ta = step.front_tallies.get((front.front_id, a))
         tb = step.front_tallies.get((front.front_id, b))
 
+        if is_a1m:
+            _commit_a1m_front(world, front, ta, tb, step, plates_by_id, t0, t1, dt_years, t_dead)
+            continue
+
         if front.attached_side < 0 and (ta is not None or tb is not None):
-            front.attached_side = _choose_onset_side(front, ta, tb)
-            if front.attached_side == a:
-                front.onset_a_years = t1
-            else:
-                front.onset_b_years = t1
+            candidate = _choose_onset_side(front, ta, tb)
+            # MVP repair (#1180): buoyant, evenly matched collisions earn no slab pull.
+            if not getattr(world, "slab_buoyancy_onset", False) or _buoyancy_allows_onset(front, ta, tb, candidate):
+                front.attached_side = candidate
+                if front.attached_side == a:
+                    front.onset_a_years = t1
+                else:
+                    front.onset_b_years = t1
 
         for side, tally in ((a, ta), (b, tb)):
             if tally is None:
@@ -734,53 +945,121 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
                         front.consumption_rate_b_m_per_yr = 0.0
                 continue
             if side == front.attached_side:
-                dc = tally.area_m2 / max(front.length_m, 1.0)
-                front.set_side_c(side, front.side_c(side) + dc)
-                rate = dc / dt_years if dt_years > 0.0 else 0.0
-                if side == a:
-                    front.last_consumption_a_years = t1
-                    front.consumption_rate_a_m_per_yr = rate
-                else:
-                    front.last_consumption_b_years = t1
-                    front.consumption_rate_b_m_per_yr = rate
-                world.slab_ribbons = slabs.ribbon_add(
-                    world.slab_ribbons,
-                    front.front_id,
-                    t0,
-                    t1,
-                    tally.volume_m3,
-                    tally.area_m2,
-                    tally.mean_age(),
-                    tally.load_n,
-                    tally.plateau_area_sum / tally.area_m2,
-                    tally.arc_area_sum / tally.area_m2,
-                )
-                world.slab_ledger.routed_subduction_m3 += tally.volume_m3
-                world.slab_ledger.routed_ribbon_m3 += tally.volume_m3
+                _record_side_consumption(world, front, side, tally, step, t0, t1, dt_years)
             else:
                 _book_inventory_tally(world, tally, t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
 
-        # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
-        if front.attached_side >= 0 and front.jam_clock_years <= 0.0:
-            last_c = front.last_consumption_a_years if front.attached_side == a else front.last_consumption_b_years
-            if not math.isnan(last_c) and t1 - last_c >= T_DEAD_YEARS:
-                pa, pb = plates_by_id.get(a), plates_by_id.get(b)
-                pos = _front_world_midpoint(front, pa, pb) if (pa and pb) else np.array([1.0, 0.0, 0.0])
-                world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
-                    world.slab_ribbons, world.slab_inventory, front.front_id, pos, t1
-                )
-                front.set_side_c(front.attached_side, 0.0)
-                if front.attached_side == a:
-                    front.onset_a_years = math.nan
-                    front.last_consumption_a_years = math.nan
-                    front.consumption_rate_a_m_per_yr = 0.0
-                else:
-                    front.onset_b_years = math.nan
-                    front.last_consumption_b_years = math.nan
-                    front.consumption_rate_b_m_per_yr = 0.0
+        # Trench death for attached side silent >= T_dead (suspended when jam_clock > 0).
+        # MVP repair (#1180): seeded slabs are exempt -- a consumption pause does not kill them.
+        attached_is_initial = front.attached_side >= 0 and (
+            front.initial_slab_a if front.attached_side == front.plate_ids[0] else front.initial_slab_b
+        )
+        if front.attached_side >= 0 and front.jam_clock_years <= 0.0 and not (
+            getattr(world, "slab_sticky_initial_slabs", False) and attached_is_initial
+        ):
+            last_c = _last_side_consumption(front, front.attached_side)
+            if not math.isnan(last_c) and t1 - last_c >= t_dead:
+                _detach_front_ribbon(world, front, plates_by_id, t1)
+                _clear_side_state(front, front.attached_side)
                 front.attached_side = -1
 
     world.slab_step = None
+
+
+# --- Solve / force-pass lookups --------------------------------------------------------------
+
+
+MAX_EXTRAPOLATION_DT_YEARS = 2_000_000.0
+
+
+def step_mean_l_bar(
+    c_m: float,
+    rate_m_per_yr: float,
+    dt_years: float,
+    l_sink_m: float,
+    *,
+    extrapolate: bool = True,
+) -> float:
+    """Closed-form step mean `(1/dt) * integral_0^dt min(C + r * t, L_sink) dt`.
+
+    Extrapolates only when `extrapolate` is True and `0 < dt_years <= 2 Myr`; otherwise returns `min(C, L_sink)`.
+    """
+    c_clamped = min(max(float(c_m), 0.0), float(l_sink_m))
+    if (
+        not extrapolate
+        or dt_years <= 0.0
+        or dt_years > MAX_EXTRAPOLATION_DT_YEARS
+        or rate_m_per_yr <= 0.0
+        or c_clamped >= l_sink_m
+    ):
+        return c_clamped
+    t_cap = (l_sink_m - c_clamped) / rate_m_per_yr
+    if t_cap >= dt_years:
+        return c_clamped + 0.5 * rate_m_per_yr * dt_years
+    area_ramp = 0.5 * (c_clamped + l_sink_m) * t_cap
+    area_flat = l_sink_m * (dt_years - t_cap)
+    return (area_ramp + area_flat) / dt_years
+
+
+def clear_step_solve_lengths(world: "World") -> None:
+    """Clear per-step `L_bar_solve` values at the end of a step or on cache drop."""
+    for front in getattr(world, "contact_fronts", ()):
+        front.l_bar_solve_a_m = 0.0
+        front.l_bar_solve_b_m = 0.0
+
+
+def band_front_lookup(
+    world: "World",
+    plate,
+    inputs,
+    reach_rad: float,
+) -> tuple[list[ContactFront], np.ndarray]:
+    """Match each node of `plate` with a valid `neighbor_plate_id` to its nearest active `ContactFront`
+    of the corresponding plate pair using its own KD-trees (never touching `BoundarySearchCache`).
+
+    Returns `(active_fronts, node_front_idx)` where `node_front_idx` holds `-1` for unmatched nodes.
+    """
+    n = len(inputs.own_points)
+    active = [f for f in getattr(world, "contact_fronts", ()) if math.isnan(f.inactive_since_years)]
+    node_front_idx = np.full(n, -1, dtype=np.int64)
+    if not n or not active:
+        return active, node_front_idx
+
+    pid = plate.plate_id
+    by_pair: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for fi, front in enumerate(active):
+        if pid in front.plate_ids:
+            by_pair[front.plate_ids].append(fi)
+    if not by_pair:
+        return active, node_front_idx
+
+    nb = inputs.neighbor_plate_id
+    in_band = inputs.dist_to_neighbor <= reach_rad
+    for other_id in np.unique(nb[nb >= 0]):
+        other_i = int(other_id)
+        pair = (min(pid, other_i), max(pid, other_i))
+        front_indices = by_pair.get(pair)
+        if not front_indices:
+            continue
+        pts_list, owner_list = [], []
+        for fi in front_indices:
+            f = active[fi]
+            local = f.side_a_points if f.plate_ids[0] == pid else f.side_b_points
+            if not len(local):
+                continue
+            pts_list.append(geometry.to_world(plate.frame, local))
+            owner_list.append(np.full(len(local), fi, dtype=np.int64))
+        if not pts_list:
+            continue
+        tree = cKDTree(np.concatenate(pts_list))
+        owners = np.concatenate(owner_list)
+        sel = np.flatnonzero(nb == other_i)
+        d, idx = tree.query(inputs.own_points[sel], distance_upper_bound=2.0 * reach_rad)
+        max_d = np.where(in_band[sel], reach_rad, 2.0 * reach_rad)
+        hit = np.isfinite(d) & (d <= max_d)
+        if np.any(hit):
+            node_front_idx[sel[hit]] = owners[idx[hit]]
+    return active, node_front_idx
 
 
 # --- Topology re-homing ----------------------------------------------------------------------

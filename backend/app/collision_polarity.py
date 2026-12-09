@@ -437,9 +437,14 @@ def observe_contacts(
     plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
     by_id = {p.plate_id: p for p in plates}
     contacts: dict[int, _Contact] = {}
+    slab_mem = getattr(world, "slab_memory", False)
+    slab_arm = getattr(world, "slab_arm", "A4") if slab_mem else "A0"
+    forms = torque.force_forms(world) if slab_mem else None
     for plate in plates:
         neighbours = cache.neighbours(plate, plates, reach_rad)
         inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache)
+        if forms is not None:
+            torque.apply_force_forms(world, plate, neighbours, inputs, forms)
         convergent, _, _, contested = torque.classify_boundary_nodes(plate, neighbours, inputs, reach_rad, cache)
         contacts[plate.plate_id] = _Contact(
             plate=plate,
@@ -451,7 +456,14 @@ def observe_contacts(
         )
         closing = torque.boundary_closing_rate_m_per_s(plate, inputs)
         _observe(world, by_id, contacts[plate.plate_id], continental_arc_band(plate, inputs, closing), SOURCE_ARC, ROLE_UPPER)
-        _observe(world, by_id, contacts[plate.plate_id], torque.subducting_boundary_mask(plate, inputs, reach_rad), SOURCE_SLAB, ROLE_LOWER)
+        if not slab_mem:
+            _observe(world, by_id, contacts[plate.plate_id], torque.subducting_boundary_mask(plate, inputs, reach_rad), SOURCE_SLAB, ROLE_LOWER)
+    if (slab_mem and slab_arm != "A1p") or getattr(world, "slab_diagnostics", False):
+        contact_fronts.update_fronts(world, contacts, spacing_rad, reach_rad, retreat_distances)
+    if slab_mem:
+        for plate in plates:
+            c = contacts[plate.plate_id]
+            _observe(world, by_id, c, torque.subducting_boundary_mask(plate, c.inputs, reach_rad, world=world), SOURCE_SLAB, ROLE_LOWER)
     _expire_evidence(world, now)
 
     fronts_by_pair = _detect_fronts(contacts, spacing_rad)
@@ -503,8 +515,6 @@ def observe_contacts(
     frame = PolarityFrame(elapsed_years=now, masks=masks, polarity=polarity)
     frame.contacts = _pair_contacts(frame, contacts, by_id, spacing_rad, reach_rad)
     world.collision_polarity_frame = frame
-    if getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False):
-        contact_fronts.update_fronts(world, contacts, spacing_rad, reach_rad, retreat_distances)
     stats["prepass_calls"] += 1
     stats["prepass_searches"] += cache.searches - searches_before
     stats["prepass_seconds"] += time.perf_counter() - start

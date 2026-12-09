@@ -120,6 +120,26 @@ non-attached-side cells), `collision_polarity.finish_deform_pass(world, dt)` com
 and closes `World.slab_ledger`, and topology changes re-home fronts before `rift_damage.damage_pass`
 and at `end_topology`. With both flags off (Phase 1a default), behaviour is unchanged.
 
+When `World.slab_memory` is True (RFC 0023 Phase 1b, `torque.py`), slab pull and sunk-slab
+drag read each front's attached side (chosen by first oceanic consumption, with no 1 cm/yr
+closing-speed gate) and scale with the closed-form step-mean consumed length `L̄_X` of
+`min(C_X + r_X t, slab_l_sink_m)` (extrapolated only for `dt <= 2 Myr` when neither jammed nor
+diverging; `rift_damage.force_inputs` reads the same `L̄_solve`). `torque.slab_attached_continent`,
+`torque.contact_jam_factor`'s `behind_slab` mirror read, `lithosphere_plate.boundary_context`'s
+terrane donor mask, and `collision_polarity`'s slab evidence all read the front's attached side
+so both plates see the same jam even after the last ocean cell subducts. `World.slab_arm`
+selects G2 attribution arms (`A1p`, `A1m`, `A1`, `A2`, `A3`, `A4`). On arms `A3`/`A4`,
+`generate_world_progress` applies `world_knobs` after `initial_rock_ages` and then runs Phase 1c
+initial slab seeding (`slab_seeding.seed_initial_slabs`), attaching mature starting slabs along
+trench systems up to `f_seed` (recording ribbons above 660 km and deeper inventory parcels into
+`slab_ledger.opening_balance_m3`) and placing Phase 1d fading warm-up centres (`World.warmup_centres`)
+on random worlds under `A4`. Two Phase 1 fallback rungs are opt-in knobs, off by default:
+`World.slab_seed_all_candidates` seeds every oceanic down-going candidate mature (initial-slab
+rung 2), and `World.slab_initiation_resistance` adds one bounded contact per young front
+(`C < slab_l_init_m`) to the quasi-static solve, with force capacity
+`slab_r_peak_n_per_m (1 - C / slab_l_init_m)` on the attached or older-floor candidate side
+(pull-memory rung 2, `torque._initiation_resistance_response`).
+
 A node is **contested** if it's now geometrically contained in some other live plate's
 territory (`Plate.contains_batch`, checked only for nodes a cheap bounding-sphere prefilter
 can't already rule out). Contested nodes are what used to be "convergent"; nodes that are uncontested and

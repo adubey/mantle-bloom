@@ -518,7 +518,7 @@ def boundary_context(
     # is: at a triple junction that can be an oceanic third plate, and the cell must still
     # transfer to its frozen upper plate rather than subduct or spend the #177 budget.
     accrete |= suture_hm_subduct
-    terrane = torque.slab_attached_continent(plate, inputs, reach_rad)
+    terrane = torque.slab_attached_continent(plate, inputs, reach_rad, world=world)
 
     # Continental arc band: this plate's own nodes within `reach_rad` of a *converging
     # oceanic* neighbour -- the volcanic arc + accreted forearc / underplated wedge sits
