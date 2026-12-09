@@ -988,3 +988,8 @@ The [longer-rainout baseline](longer-rainout-results.md) extends global rainout
 distance and improves inland rainfall on ETOPO2022. Independent follow-on tests
 isolate the additional effects of lower ocean evaporation and
 convergence-dependent cloud cooling.
+
+The [follow-up with a free troposphere](two-layer-longer-rainout-results.md)
+restores near-Earth global moisture budgets with shallow mixing and substantially
+reduces the dry ocean belts. It also measures the remaining coastal bias at fixed
+evaporation and compares Köppen agreement.
