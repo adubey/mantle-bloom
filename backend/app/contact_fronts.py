@@ -749,6 +749,23 @@ def record_subduction(
             t.add(hm[sel], force_hm[sel], areas[sel], age_yr[sel], plateau[sel], arc[sel], own_points[sel])
 
 
+BUOYANCY_ONSET_MIN_CONTRAST_YEARS = 20_000_000.0
+
+
+def _buoyancy_allows_onset(front: ContactFront, ta: _SideTally | None, tb: _SideTally | None, candidate: int) -> bool:
+    """MVP repair gate (#1180): with both sides consuming and dated, attach only to the older
+    floor and only when the age contrast is at least `BUOYANCY_ONSET_MIN_CONTRAST_YEARS`.
+    Equal-buoyancy oceanic collisions then consume to inventory without earning slab pull.
+    A single consuming side, or an undated side, is allowed: no contrast can be proven."""
+    if ta is None or tb is None:
+        return True
+    age_a, age_b = ta.mean_age(), tb.mean_age()
+    if math.isnan(age_a) or math.isnan(age_b):
+        return True
+    older = front.plate_ids[0] if age_a > age_b else front.plate_ids[1]
+    return candidate == older and abs(age_a - age_b) >= BUOYANCY_ONSET_MIN_CONTRAST_YEARS
+
+
 def _choose_onset_side(front: ContactFront, ta: _SideTally | None, tb: _SideTally | None) -> int:
     """Pick the attached side for an unattached front: larger consumed area, tie by older floor (NaN = older),
     then lower plate id."""
@@ -910,11 +927,14 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
             continue
 
         if front.attached_side < 0 and (ta is not None or tb is not None):
-            front.attached_side = _choose_onset_side(front, ta, tb)
-            if front.attached_side == a:
-                front.onset_a_years = t1
-            else:
-                front.onset_b_years = t1
+            candidate = _choose_onset_side(front, ta, tb)
+            # MVP repair (#1180): buoyant, evenly matched collisions earn no slab pull.
+            if not getattr(world, "slab_buoyancy_onset", False) or _buoyancy_allows_onset(front, ta, tb, candidate):
+                front.attached_side = candidate
+                if front.attached_side == a:
+                    front.onset_a_years = t1
+                else:
+                    front.onset_b_years = t1
 
         for side, tally in ((a, ta), (b, tb)):
             if tally is None:

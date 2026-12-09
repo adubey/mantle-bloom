@@ -356,6 +356,7 @@ class World:
     slab_seed_all_candidates: bool = False  # RFC 0023 Phase 1 rung 2 for initial slabs (#1180)
     slab_initiation_resistance: bool = False  # RFC 0023 Phase 1 rung 2 for pull memory (#1180)
     slab_sticky_initial_slabs: bool = False  # MVP repair: seeded slabs keep lineage, exempt from T_dead (#1180)
+    slab_buoyancy_onset: bool = False  # MVP repair: fresh fronts attach only to the older floor with age contrast (#1180)
     slab_l_init_m: float = 150_000.0
     slab_r_peak_n_per_m: float = 2.5e12
     slab_t_dead_years: float = 10_000_000.0

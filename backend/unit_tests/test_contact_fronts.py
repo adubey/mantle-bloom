@@ -578,3 +578,44 @@ def test_sticky_initial_slab_survives_merge_and_t_dead():
         world.slab_step = contact_fronts.SlabStep()
         contact_fronts.commit_deform_pass(world, 1.0e6)
         assert front.attached_side == expect_attached
+
+
+def test_buoyancy_onset_blocks_equal_age_ocean_ocean_attachment():
+    # MVP repair (#1180): with slab_buoyancy_onset on, two oceanic sides of
+    # near-equal floor age both consuming do not attach (no slab pull is
+    # earned), while a clear age contrast still attaches to the older side.
+    # With the knob off, the older side attaches in both cases.
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+
+    def run(created_a: float, created_b: float, gate: bool):
+        world = _fake_world()
+        world.slab_memory = True
+        world.slab_arm = "A2"
+        world.slab_buoyancy_onset = gate
+        world.elapsed_years = 50_000_000.0
+        pa = _fake_plate(0, _band_points(np.zeros(8), lons))
+        pb = _fake_plate(1, _band_points(np.full(8, 0.5), lons))
+        pa._created = np.full(8, created_a)
+        pb._created = np.full(8, created_b)
+        world.plates = [pa, pb]
+        contact_fronts.update_fronts(world, {0: _contact(pa, 1), 1: _contact(pb, 0)}, spacing, reach)
+        areas = np.full(8, lithosphere.node_area_m2(spacing))
+        mask = np.zeros(8, dtype=bool)
+        mask[:2] = True
+        contact_fronts.record_subduction(world, pa, mask, pa._points, pa._codes, areas)
+        contact_fronts.record_subduction(world, pb, mask, pb._points, pb._codes, areas)
+        contact_fronts.commit_deform_pass(world, 1_000_000.0)
+        return world
+
+    # Near-equal ages (20 vs 22 Myr): gate blocks onset, both sides book to inventory.
+    blocked = run(30_000_000.0, 28_000_000.0, True)
+    front = blocked.contact_fronts[0]
+    assert front.attached_side == -1 and front.c_a_m == 0.0 and front.c_b_m == 0.0
+    assert len(blocked.slab_ribbons) == 0 and len(blocked.slab_inventory) == 2
+    assert slabs.ledger_closes(blocked.slab_ribbons, blocked.slab_inventory, blocked.slab_ledger)
+    # Same ages with the knob off: the older side (plate 1) attaches as before.
+    assert run(30_000_000.0, 28_000_000.0, False).contact_fronts[0].attached_side == 1
+    # Clear contrast (20 vs 50 Myr): gate still attaches to the older side.
+    assert run(30_000_000.0, 0.0, True).contact_fronts[0].attached_side == 1
