@@ -66,6 +66,10 @@ Mantle-Bloom does not use a fixed grid. Each plate carries its own tiles, and th
 
 ## The Plate Inspector
 
+![The Plate Inspector open in the app. The Map View control reads Plate Inspector, and each plate is drawn in its own colour with its outline.](../img/user-guide/plate-inspector-ui.png)
+
+*The Plate Inspector in the app (seed 42 world, 15 plates). The Map View control at the left reads "Plate Inspector"; choosing it there is how the view is opened. The open menu itself is drawn by the computer system, so it cannot be photographed by a headless browser.*
+
 The Plate Inspector shows this same plate data in a form you can click. Pick a plate and it tells you how fast the plate moves, which way it is turning, how high its land sits on average, and how much of it is under water. It also shows which neighbours the plate is sitting on top of, and for how long.
 
 Three patterns are worth learning to spot there. Rings like ripples can mean a plate's turning is drawn badly. One plate's dots sitting inside another plate's outline means the plates overlap. A long straight saw-tooth edge across open ocean means a plate has stretched too far and needs a closer look.

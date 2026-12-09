@@ -13,6 +13,7 @@ Real renders for the [simulation-model guide](../../simulation-model.md), captur
 | `rain.png`, `wind.png` | `view=precipitation` / `wind` |
 | `ocean-currents.png` | `view=oceanCurrents` |
 | `lithosphere-hc.png`, `lithosphere-hm.png`, `plumes.png`, `craton.png`, `geomorph.png` | `view=hc` / `hm` / `plumes` / `craton` / `geomorph` |
+| `plate-inspector-ui.png` | Real app screenshot (headless Chrome via Playwright, local admin session, `?deb`, seed 42 world): Map View reads Plate Inspector, inspector open |
 | `quad-tile-split.png` | Diagram drawn by Codex via `bin/swarm.py` from the model's quad-cell geometry (schematic, not a render) |
 | `elevation-points.png`, `elevation-points-zoom.png`, `biome.png` | `view=platesDetail` / `biome` |
 | `lithosphere-side.png` | Mantle cross-section slice (20°, position 400, boundaries and plumes shown) |

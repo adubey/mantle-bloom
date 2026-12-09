@@ -22,6 +22,10 @@ Deeper views show one hidden thing at a time: plates, crust thickness, mantle-la
 
 The inspectors are not in the main Map View list, and they are not available to every reader. They need an **admin session** — the owner's own signed-in session, as on a local instance — plus the debug flag. With an admin session active, add `?deb` to the end of the page address, then open **Map View → Debug**, where Plate Inspector, Rivers, Lake Inspector, and Plates & Faults live alongside the diagnostic views. Without an admin session the Debug group never appears, no matter what the address says, and the inspectors appear to be missing. That gate is the most common confusion with them.
 
+![The Plate Inspector selected in the Map View control, with the inspector open beside it.](../img/user-guide/plate-inspector-ui.png)
+
+*The Map View control reads "Plate Inspector" once it is chosen from the Debug group. The open menu is drawn by the computer system, so a headless browser cannot photograph it open; the selected control and the opened view are the verifiable states.*
+
 ## The inspectors
 
 Maps show patterns. Inspectors answer questions about one thing.
