@@ -215,7 +215,11 @@ that overlay over Elevation & Biome. Recordings show no overlays. The event cons
 A separate regional model beside the planet simulation. `range_api.py` serves `/range/api/*`
 and holds one `range_model.MountainRange`, which uses `range_tectonics.py`,
 `range_climate.py` and the `rust/src/range.rs` kernel. The page is `frontend/src/range/`,
-loaded lazily by `main.tsx`. See [mountain-range.md](mountain-range.md).
+loaded lazily by `main.tsx`. `useRangeSession` owns the current decoded pixel buffers;
+`rangeFrame.ts` overwrites compatible buffers on the next response while returning a new
+state wrapper. These arrays represent the live view, not retained historical snapshots.
+`rangeTextures.ts` updates existing three.js textures; grid dimensions or pixel type changes
+dispose and replace the affected textures. See [mountain-range.md](mountain-range.md).
 
 ## Access control (`backend/app/auth.py`)
 

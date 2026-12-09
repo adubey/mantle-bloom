@@ -1479,7 +1479,7 @@ Owner-only. One range per process, in memory (see [mountain-range.md](mountain-r
 | Route | Body | Returns |
 |---|---|---|
 | `POST /range/api/new` | `{"resolution_m": 500\|1000\|2000, "seed": 1, "controls": {...}}` | The state. Replaces any existing range. |
-| `GET /range/api/state` | | The state: statistics, `controls` and `suture_km`. `404` before `new`. |
+| `GET /range/api/state` | | The state: statistics, `controls`, `suture_km` and `faults_km.frontal_thrust` (km north of the south edge, per column). `404` before `new`. |
 | `POST /range/api/step` | `{"steps": 1-20, "step_years": 5000-50000, "controls": {...}}` | The state after stepping. |
 | `GET /range/api/frame` | | The state and binary grids from one snapshot, laid out as in `range_api.encode_frame`. `404` before `new`. |
 

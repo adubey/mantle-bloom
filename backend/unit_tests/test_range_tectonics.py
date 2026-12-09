@@ -44,3 +44,27 @@ def test_nothing_spreads_below_the_ceiling():
     height = np.random.default_rng(0).uniform(0, t.CEILING_M, (10, 10))
 
     assert not t.gravitational_spreading(height, 4000.0, 1e5).any()
+
+
+def test_frontal_thrust_trace_is_the_centre_of_the_frontal_band():
+    collision = t.Collision(np.random.default_rng(0), 400, 1_000_000.0)
+    collision.thrusts[:] = 1.0  # isolate the fault band from the random sheet shares
+    collision.strength[:] = 1.0
+    t.FRONT_SHARE, share = 1.0, t.FRONT_SHARE  # front band alone, wedge term removed
+    try:
+        added = collision.thickening(0.02, 10_000.0)
+    finally:
+        t.FRONT_SHARE = share
+
+    y = (np.arange(collision.n) + 0.5) * collision.dx
+    centroid = (added * y[:, None]).sum(axis=0) / added.sum(axis=0)
+    np.testing.assert_allclose(centroid, collision.front_y(), atol=collision.dx)
+
+
+def test_frontal_thrust_trace_moves_south_as_the_wedge_widens():
+    collision = t.Collision(np.random.default_rng(1), 50, 1_000_000.0)
+    before = collision.front_y().copy()
+
+    collision.thickening(0.05, 2e6)
+
+    assert np.all(collision.front_y() < before)

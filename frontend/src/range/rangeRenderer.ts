@@ -2,12 +2,13 @@
 // the level of detail its distance needs. World units are km: x east, -z north, y up.
 
 import {
-  BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, FloatType, GLSL3, Mesh, NearestFilter,
-  PerspectiveCamera, RedFormat, RGBAFormat, Scene, ShaderMaterial, Sphere, UnsignedByteType, Vector2, Vector3,
+  BufferAttribute, BufferGeometry, DataTexture, GLSL3, Mesh,
+  PerspectiveCamera, Scene, ShaderMaterial, Sphere, Vector2, Vector3,
   WebGLRenderer,
 } from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { MAP_KM, type RangeFrame } from "./rangeFrame";
+import { updateRangeTexture, updateSutureTexture } from "./rangeTextures";
 import { TERRAIN_FRAGMENT_SHADER, TERRAIN_VERTEX_SHADER } from "./rangeShaders";
 
 const CHUNKS = 8;
@@ -22,6 +23,7 @@ export interface RangeViewOptions {
   showRivers: boolean;
   exaggerateChannels: boolean;
   showSuture: boolean;
+  showFaults: boolean;
   exaggeration: number;
 }
 
@@ -31,7 +33,7 @@ export interface Pointer {
 }
 
 export interface RangeRenderer {
-  setFrame(frame: RangeFrame, sutureKm: number[]): void;
+  setFrame(frame: RangeFrame, sutureKm: number[], thrustKm: number[]): void;
   setOptions(options: RangeViewOptions): void;
   // The map point under a canvas pixel, or null off the map.
   pick(x: number, y: number): Pointer | null;
@@ -67,17 +69,6 @@ function chunkGeometry(segments: number): BufferGeometry {
   return geometry;
 }
 
-function floatTexture(data: Float32Array, width: number, height: number): DataTexture {
-  return dataTexture(new DataTexture(data, width, height, RedFormat, FloatType));
-}
-
-function dataTexture(texture: DataTexture): DataTexture {
-  texture.minFilter = texture.magFilter = NearestFilter;
-  texture.wrapS = texture.wrapT = ClampToEdgeWrapping;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -100,12 +91,14 @@ export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
     uRain: { value: null as DataTexture | null },
     uSurface: { value: null as DataTexture | null },
     uSuture: { value: null as DataTexture | null },
+    uThrust: { value: null as DataTexture | null },
     uCells: { value: 1 },
     uExaggeration: { value: 5 },
     uMode: { value: 0 },
     uShowRivers: { value: true },
     uExaggerateChannels: { value: true },
     uShowSuture: { value: false },
+    uShowFaults: { value: false },
   };
 
   const geometries = new Map<number, BufferGeometry>();
@@ -182,11 +175,6 @@ export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
   const resize = new ResizeObserver(requestDraw);
   resize.observe(canvas);
 
-  function replace(slot: { value: DataTexture | null }, texture: DataTexture) {
-    slot.value?.dispose();
-    slot.value = texture;
-  }
-
   function heightAt(eastKm: number, northKm: number): number {
     if (!frame) return 0;
     const col = Math.min(Math.max(Math.floor((eastKm / MAP_KM) * frame.n), 0), frame.n - 1);
@@ -195,14 +183,15 @@ export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
   }
 
   return {
-    setFrame(next, sutureKm) {
+    setFrame(next, sutureKm, thrustKm) {
       frame = next;
       uniforms.uCells.value = next.n;
-      replace(uniforms.uElevation, floatTexture(next.elevationM, next.n, next.n));
-      replace(uniforms.uIce, floatTexture(next.iceM, next.n, next.n));
-      replace(uniforms.uRain, floatTexture(next.rainM, next.coarseN, next.coarseN));
-      replace(uniforms.uSurface, dataTexture(new DataTexture(next.surface, next.n, next.n, RGBAFormat, UnsignedByteType)));
-      replace(uniforms.uSuture, floatTexture(Float32Array.from(sutureKm), sutureKm.length, 1));
+      updateRangeTexture(uniforms.uElevation, next.elevationM, next.n, next.n);
+      updateRangeTexture(uniforms.uIce, next.iceM, next.n, next.n);
+      updateRangeTexture(uniforms.uRain, next.rainM, next.coarseN, next.coarseN);
+      updateRangeTexture(uniforms.uSurface, next.surface, next.n, next.n);
+      updateSutureTexture(uniforms.uSuture, sutureKm);
+      updateSutureTexture(uniforms.uThrust, thrustKm);
       requestDraw();
     },
     setOptions(options) {
@@ -210,6 +199,7 @@ export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
       uniforms.uShowRivers.value = options.showRivers;
       uniforms.uExaggerateChannels.value = options.exaggerateChannels;
       uniforms.uShowSuture.value = options.showSuture;
+      uniforms.uShowFaults.value = options.showFaults;
       uniforms.uExaggeration.value = options.exaggeration;
       requestDraw();
     },
@@ -239,7 +229,7 @@ export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
       controls.dispose();
       for (const geometry of geometries.values()) geometry.dispose();
       for (const { mesh } of chunks) mesh.material.dispose();
-      for (const slot of [uniforms.uElevation, uniforms.uIce, uniforms.uRain, uniforms.uSurface, uniforms.uSuture]) {
+      for (const slot of [uniforms.uElevation, uniforms.uIce, uniforms.uRain, uniforms.uSurface, uniforms.uSuture, uniforms.uThrust]) {
         slot.value?.dispose();
       }
       renderer.dispose();

@@ -21,6 +21,7 @@ export interface RangeState {
   shortening_km: number;
   controls: RangeControls;
   suture_km: number[];
+  faults_km: { frontal_thrust: number[] };
 }
 
 export interface RangeControls {
@@ -43,7 +44,10 @@ export interface RangeFrame {
   surface: Uint8Array;
 }
 
-export function decodeRangeFrame(buffer: ArrayBuffer): RangeFrame {
+// A session may lend its previous arrays to the next decode (#1202). The returned wrapper
+// and state are new, but same-sized pixel arrays are overwritten: these are live view data,
+// not historical snapshots. Validate the entire envelope before touching lent storage.
+export function decodeRangeFrame(buffer: ArrayBuffer, previous?: RangeFrame | null): RangeFrame {
   const view = new DataView(buffer);
   const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
   if (magic !== "MBR2") throw new Error("range frame: bad magic");
@@ -75,7 +79,11 @@ export function decodeRangeFrame(buffer: ArrayBuffer): RangeFrame {
   const direction = u8(cells);
   const lake = u8(cells);
 
-  const surface = new Uint8Array(cells * 4);
+  const sameGrid = previous?.n === n;
+  const elevationM = scaled(elevation, sameGrid ? previous.elevationM : undefined, ELEVATION_STEP_M, ELEVATION_OFFSET_M);
+  const iceM = scaled(ice, sameGrid ? previous.iceM : undefined, 0.1);
+  const rainM = scaled(rain, previous?.coarseN === coarseN ? previous.rainM : undefined, 0.001);
+  const surface = sameGrid ? previous.surface : new Uint8Array(cells * 4);
   for (let i = 0; i < cells; i++) {
     surface[4 * i] = discharge[i];
     surface[4 * i + 1] = direction[i];
@@ -85,11 +93,19 @@ export function decodeRangeFrame(buffer: ArrayBuffer): RangeFrame {
     state,
     n,
     coarseN,
-    elevationM: Float32Array.from(elevation, (v) => v * ELEVATION_STEP_M + ELEVATION_OFFSET_M),
-    iceM: Float32Array.from(ice, (v) => v / 10),
-    rainM: Float32Array.from(rain, (v) => v / 1000),
+    elevationM,
+    iceM,
+    rainM,
     surface,
   };
+}
+
+// TypedArray.from(source, mapFn) can materialize millions of intermediate JS values in
+// Firefox. Write straight into the reusable destination instead (#1202).
+function scaled(source: Uint16Array, previous: Float32Array | undefined, scale: number, offset = 0): Float32Array {
+  const result = previous ?? new Float32Array(source.length);
+  for (let i = 0; i < source.length; i++) result[i] = source[i] * scale + offset;
+  return result;
 }
 
 export function decodeDischarge(code: number): number {

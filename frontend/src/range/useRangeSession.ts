@@ -7,6 +7,8 @@ import {
 import type { RangeControls, RangeFrame } from "./rangeFrame";
 
 export function useRangeSession(stepYears: number) {
+  // Decodes lend these buffers, so keep this fetch path serialized; concurrent decodes would alias them.
+  const frameStorage = useRef<RangeFrame | null>(null);
   const [snapshot, setSnapshot] = useState<RangeFrame | null>(null);
   const [controls, setControls] = useState<RangeControls>(DEFAULT_CONTROLS);
   const [busy, setBusy] = useState(false);
@@ -24,10 +26,15 @@ export function useRangeSession(stepYears: number) {
     setError(null);
     try {
       await work?.();
-      const frame = await fetchRangeFrame();
-      if (frame) setSnapshot(frame);
+      const frame = await fetchRangeFrame(frameStorage.current);
+      if (frame) {
+        frameStorage.current = frame;
+        setSnapshot(frame);
+      }
       return frame;
     } catch (reason) {
+      // Keep the last good frame visible, show a recoverable message, and retain details for diagnosis.
+      console.error("[range] Failed to refresh frame; keeping the last good frame", reason);
       setError(reason instanceof Error ? reason.message : String(reason));
       setPlaying(false);
       return null;
