@@ -25,7 +25,11 @@ from .elevation_lines import (
     ElevationPoint,
     iter_local_lattice,
 )
-from .spatial_index import SpatialIndex
+from .spatial_index import (
+    PARALLEL_QUERY_MIN_POINTS as PARALLEL_QUERY_MIN_POINTS,
+    SpatialIndex,
+    query_workers as query_workers,
+)
 from .surface_fields import SURFACE_FIELDS, SurfaceField
 
 if TYPE_CHECKING:
@@ -608,23 +612,6 @@ def plate_bounding_ellipse(points_world_xyz: np.ndarray) -> BoundingEllipse | No
     )
 
 
-# Below this many query points, spinning up cKDTree.query's workers=-1 thread pool costs
-# more than it saves -- benchmarked against an ~80k-point tree: workers=-1 was ~15x *slower*
-# than workers=1 (the default, serial) at 5 query points, still slightly slower at 500, and
-# only became a clear win (~2x faster) at 5000+. boundary.py's/hydrology.py's/volcanism.py's
-# own per-plate cKDTree queries range from a handful of points (a small or freshly-spawned
-# plate) to tens of thousands (an established one at this simulation's default node_density),
-# so query_workers below decides per call rather than hardcoding one choice for every plate.
-PARALLEL_QUERY_MIN_POINTS = 2000
-
-
-def query_workers(n: int) -> int:
-    """-1 (parallel across every core) if `n` query points is large enough for that to pay
-    for itself, else 1 (serial) -- see PARALLEL_QUERY_MIN_POINTS's own comment for the
-    benchmark behind the cutoff."""
-    return -1 if n >= PARALLEL_QUERY_MIN_POINTS else 1
-
-
 def gather_node_positions(plate_list: list[Plate]) -> tuple[np.ndarray, list[Plate]]:
     """Every elevation-node's current world position, concatenated, alongside the ordered
     list of contributing plates (every plate in `plate_list` with `node_count() > 0`, in the
@@ -760,7 +747,7 @@ def compute_node_overlap(plate_list: list[Plate]) -> dict[int, dict]:
     Containment, not node proximity: the same test deform's contested classification uses.
     Two cell lattices in different frames never line up node for node, so a proximity
     tolerance misses about a third of the nodes that really sit on another plate (issue #228
-    Phase 4). Shared by main._plate_overlaps (the Plate Inspector / diagnostics view) and
+    Phase 4). Shared by app.plate_summary.plate_overlaps (the Plate Inspector / diagnostics view) and
     merge_split.update_overlap_tracking (the per-node onset stamp), so the two can't drift."""
     active = [p for p in plate_list if p.node_count() > 0]
     result: dict[int, dict] = {

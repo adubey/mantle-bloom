@@ -1,7 +1,7 @@
 """The logged-out viewer's world access and its per-cookie step allowance (#373).
 
 Anyone can open `/view` and look at the shared world, but only through the narrow `/public/*`
-routes in main.py: a map render in the Eckert IV projection, and a fixed-size
+routes in `public_routes.py`: a map render in the Eckert IV projection, and a fixed-size
 step. Everything that creates, saves, loads or reconfigures a world stays behind the admin
 guard (auth.py).
 

@@ -37,6 +37,7 @@ from scipy.special import erf
 from scipy.stats import rankdata
 
 from ..elevation_lines import PLANET_RADIUS_KM
+from . import _biomes_rust
 
 # Earth's real tilt -- the reference the seasonal-amplitude synthesis is calibrated against,
 # and the default when a caller has no World handy (kept in sync with world.DEFAULT_AXIAL_TILT_DEG
@@ -207,12 +208,6 @@ BIOME_SHADE_MIN = 1.0 - BIOME_SHADE_AMPLITUDE
 BIOME_SHADE_MAX = 1.0 + BIOME_SHADE_AMPLITUDE
 
 
-def _rust_bridge():
-    from .. import _render_rust
-
-    return _render_rust
-
-
 def biome_relative_shade_factor(biome_ids: np.ndarray, elevation_m: np.ndarray) -> np.ndarray:
     """Per-cell brightness multiplier, same shape as `biome_ids`: a continuous ramp from
     BIOME_SHADE_MIN at a class's lowest-elevation cell to BIOME_SHADE_MAX at its highest,
@@ -228,9 +223,8 @@ def biome_relative_shade_factor(biome_ids: np.ndarray, elevation_m: np.ndarray) 
     corduroy across terrain that is actually uniform. Equal elevation must mean equal shade."""
     biome_ids = np.asarray(biome_ids)
     elevation_m = np.asarray(elevation_m)
-    rust = _rust_bridge()
-    if rust.RUST_AVAILABLE and biome_ids.size > 0:
-        return rust.biome_relative_shade_factor(biome_ids, elevation_m)
+    if _biomes_rust.RUST_AVAILABLE and biome_ids.size > 0:
+        return _biomes_rust.biome_relative_shade_factor(biome_ids, elevation_m)
     flat_ids = biome_ids.reshape(-1)
     flat_elevation = elevation_m.reshape(-1)
 
@@ -930,8 +924,7 @@ def grid_continentality(is_ocean: np.ndarray) -> np.ndarray:
     land = ~np.asarray(is_ocean, dtype=bool)
     if not land.any():
         return np.zeros(land.shape, dtype=float)
-    rust = _rust_bridge()
-    edt = rust.grid_edt(land) if rust.RUST_AVAILABLE else distance_transform_edt(land)
+    edt = _biomes_rust.grid_edt(land) if _biomes_rust.RUST_AVAILABLE else distance_transform_edt(land)
     dist_rad = edt * (_equator_cell_km(land.shape[1]) / PLANET_RADIUS_KM)
     return np.clip(dist_rad / CONTINENTALITY_SATURATION_RAD, 0.0, 1.0)
 
@@ -941,8 +934,7 @@ def grid_dist_to_land_rad(is_ocean: np.ndarray) -> np.ndarray:
     ocean = np.asarray(is_ocean, dtype=bool)
     if not ocean.any() or ocean.all():
         return np.zeros(ocean.shape, dtype=float)
-    rust = _rust_bridge()
-    edt = rust.grid_edt(ocean) if rust.RUST_AVAILABLE else distance_transform_edt(ocean)
+    edt = _biomes_rust.grid_edt(ocean) if _biomes_rust.RUST_AVAILABLE else distance_transform_edt(ocean)
     return edt * (_equator_cell_km(ocean.shape[1]) / PLANET_RADIUS_KM)
 
 
@@ -1044,9 +1036,8 @@ _ORIG_GRID_DIST_TO_LAND_RAD = grid_dist_to_land_rad
 
 
 def _can_use_rust_biomes(elevation_m: np.ndarray, lat_deg: np.ndarray) -> tuple[bool, np.ndarray | None]:
-    rust = _rust_bridge()
     if (
-        not rust.RUST_AVAILABLE
+        not _biomes_rust.RUST_AVAILABLE
         or _neighbour_vote is not _ORIG_NEIGHBOUR_VOTE
         or classify_biomes is not _ORIG_CLASSIFY_BIOMES
         or classify_koppen is not _ORIG_CLASSIFY_KOPPEN
@@ -1090,7 +1081,7 @@ def smooth_biome_field(
         raise ValueError("smooth_biome_field needs 2D grid inputs; use classify_biomes for a flat array")
     use_rust, lat_1d = _can_use_rust_biomes(elev_arr, lat_deg)
     if use_rust and lat_1d is not None:
-        biome_ids, _share, _ru = _rust_bridge().smooth_biome_field_blend(
+        biome_ids, _share, _ru = _biomes_rust.smooth_biome_field_blend(
             temperature_c,
             precipitation_mm,
             is_ocean,
@@ -1148,7 +1139,7 @@ def smooth_biome_field_blend(
         raise ValueError("smooth_biome_field needs 2D grid inputs; use classify_biomes for a flat array")
     use_rust, lat_1d = _can_use_rust_biomes(elev_arr, lat_deg)
     if use_rust and lat_1d is not None:
-        return _rust_bridge().smooth_biome_field_blend(
+        return _biomes_rust.smooth_biome_field_blend(
             temperature_c,
             precipitation_mm,
             is_ocean,

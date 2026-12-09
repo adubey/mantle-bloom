@@ -170,6 +170,7 @@ The `combined`, `biome`, and `elevation` views (and `globe` resampling over Behr
 
 - **Snapshot and thread isolation:** `build_render_snapshot` copies only the flat contiguous arrays required for the requested view under `session.lock`, then `render_snapshot` releases the GIL (`py.detach`) and runs on a dedicated bounded `rayon::ThreadPool` (`MANTLE_BLOOM_RENDER_THREADS`, defaulting to `1` on machines with `<= 4` hardware threads and `2` otherwise). Because this path only holds `session.lock` for the snapshot copy, `GET /worlds/{world_id}/render` renders concurrently with steps on other worlds once `world.climate_cache` is populated (#1043).
 - **Fused biome blending:** Biome classification, 2-pass 8-neighbor vote, 2D Euclidean distance transforms, inline top-2 soft blending (avoiding a full 41-layer grid tensor), rank-based relief shading, 3D k-d tree resampling, cell rasterization, separable 3-pass box blur, river/canyon compositing, and PNG encoding run in Rust. `combined` and `biome` preserve un-blurred `255 - id_code` alpha IDs for click-to-highlight (`MapCanvas.tsx`).
+- **Import direction:** Rendering depends on simulation, never the reverse (#1184). The Python paths of `biomes` and `hydrology` call the Rust biome and spill-path kernels through `hydroclimate/_biomes_rust.py` and `hydroclimate/_spill_path_rust.py`, which import only the extension and NumPy. Each adapter checks its own exports and falls back to the Python reference when one is missing. `_render_rust.py` keeps snapshot construction, image rendering and the render-availability check.
 - **Pipelined animations and previews:** In `stream_animation_mp4`, Rust renders return raw `rgb24` frames directly to PyAV (`_encode_rgb_to_mp4`) alongside PNG progress bytes, pipeline frame `i`'s render/encode while frame `i + 1` steps (`MANTLE_BLOOM_PARALLEL_RENDER=0` disables pipelining), and render intermediate step previews on a non-blocking background worker (`_ParallelRustPreviewRenderer`).
 
 ### Ice on the maps
@@ -337,9 +338,9 @@ maps, and "Globe (perspective)" is a globe seen by a perspective camera. They sh
 same shading and overlays as the server-drawn "(2D)" maps, plus rivers, coastline, graticule
 and plate-motion layers of their own.
 
-**Mesh.** `backend/app/globe_mesh.py` triangulates the raw plate nodes: on the unit sphere the
-spherical Delaunay triangulation is the convex hull of the nodes' unit vectors (Qhull, via
-`scipy.spatial.ConvexHull`). Each node is a vertex, so per-vertex values are gathers from the
+**Mesh.** `backend/app/globe_mesh.py` triangulates the raw plate nodes with
+`globe_mesh_core.triangulate_sphere`: on the unit sphere the spherical Delaunay triangulation
+is the convex hull of the nodes' unit vectors (Qhull, via `scipy.spatial.ConvexHull`). Each node is a vertex, so per-vertex values are gathers from the
 `plates.collect_all_*` arrays, which share one node order. Nodes closer than 1e-6 rad (about
 6 m) are merged first, triangles are wound counter-clockwise seen from outside, and the
 vertex indices are compacted. The mesh is cached per world until a step or load replaces the
@@ -372,7 +373,7 @@ smoothed coast channel (below sea level is sea, as in `elevation_colors`), and t
 elevation is held on its side of sea level, so smoothing shades the shelf without moving the
 coast. A lake is where the shore field shows visible water. On a lake vertex the field is the
 water column; on a dry vertex beside one it is minus the vertex's height above the lake
-surface (`globe_mesh.lake_shore_field`), so a lake reaches further up a gentle shore than a
+surface (`globe_mesh_core.lake_shore_field`), so a lake reaches further up a gentle shore than a
 steep one. The inland-sea and frozen-lake flags are grown one vertex ring on the server so
 they cover water that now reaches past the last lake vertex. Glacier stays a flag rather than
 an ice-depth cut, because ice thins toward its margin and a depth cut would move the edge. The
@@ -388,7 +389,7 @@ the node spacing, because each cell takes the nearest node's land or ocean. So t
 from the mesh instead: each vertex carries its ocean flag, smoothed like the Elevation coast,
 and the shader samples one of two grids. The land grid carries land colours across the coast
 into ocean cells, each from the nearest land cell, and the ocean grid does the reverse
-(`globe_mesh._fill_from_nearest`), so a pixel on either side never picks up the other side's
+(`globe_mesh_core.fill_from_nearest`), so a pixel on either side never picks up the other side's
 colour.
 
 **Elevation & Biome** combines the Elevation attributes and the unshaded Biome colour grids
@@ -563,7 +564,7 @@ surface speed in cm/yr and whether it is railed at `mantle.MAX_PLATE_RATE`, its 
 its age in steps, its median node elevation and submerged fraction (flagged when a
 continental plate is mostly under water), the other plates its territory currently overlaps
 (and by what share of its own nodes -- one global `cKDTree` pair query in
-`main._plate_overlaps`), and any `world.collision_progress` sustained-collision timers it is
+`app.plate_summary.plate_overlaps`), and any `world.collision_progress` sustained-collision timers it is
 part of. These are pure read-outs of existing state (`torque.py`'s `Plate.omega`,
 `world.collision_progress`), surfaced because "the plates look wrong on a long run" was
 otherwise only diagnosable with an ad-hoc script. See `docs/api-reference.md#get-worldplates`.

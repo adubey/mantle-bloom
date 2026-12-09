@@ -1,4 +1,9 @@
-"""Thin Python bridge and immutable flat-array snapshot for Rust map rendering (#1039)."""
+"""Thin Python bridge and immutable flat-array snapshot for Rust map rendering (#1039).
+
+Rendering side only: snapshot assembly, image rendering and render availability. The array
+kernels simulation code also calls (biome classification and shading, lake spill paths) live
+in `hydroclimate._biomes_rust` and `hydroclimate._spill_path_rust`, so simulation modules
+never import this one (#1184)."""
 
 from __future__ import annotations
 
@@ -22,11 +27,7 @@ _DISABLE_RUST = os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1"
 
 _REQUIRED_RUST_EXPORTS = (
     "render_pool_threads",
-    "grid_edt",
-    "smooth_biome_field_blend_rs",
-    "biome_relative_shade_factor_rs",
     "fill_rects_rs",
-    "spill_path_rs",
     "render_biome_or_combined",
     "render_elevation",
     "render_constants_rs",
@@ -66,12 +67,6 @@ RUST_RENDER_PROJECTIONS = frozenset({"behrmann", "eckert4", "globe"})
 _ORIG_SAMPLE_IS_OCEAN = hydrology.sample_is_ocean
 _ORIG_SAMPLE_IS_SEA = hydrology.sample_is_sea
 _ORIG_SAMPLE_PERENNIAL_LAKE_ICE = hydrology.sample_perennial_lake_ice
-_ORIG_SPILL_PASS_LEVEL = hydrology._spill_pass_level
-_ORIG_FEWEST_HOPS_PATH = hydrology._fewest_hops_path
-
-
-def _f64(arr) -> np.ndarray:
-    return np.ascontiguousarray(arr, dtype=np.float64)
 
 
 def _i64(arr) -> np.ndarray:
@@ -82,55 +77,11 @@ def _u8(arr) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.uint8)
 
 
-def _bool(arr) -> np.ndarray:
-    return np.ascontiguousarray(arr, dtype=np.bool_)
-
-
 def render_pool_threads() -> int:
     """Number of worker threads in the dedicated Rust rendering pool."""
     if _rust is None:
         return 0
     return int(_rust.render_pool_threads())
-
-
-def grid_edt(mask: np.ndarray) -> np.ndarray:
-    """2D Euclidean distance transform of a boolean grid via Rust."""
-    return _rust.grid_edt(_bool(mask))
-
-
-def smooth_biome_field_blend(
-    temperature_c: np.ndarray,
-    precipitation_mm: np.ndarray,
-    is_ocean: np.ndarray,
-    lat_deg: np.ndarray,
-    axial_tilt_deg: float,
-    has_sea_ice: np.ndarray | None = None,
-    sea_ice_weight: np.ndarray | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Run smoothed biome classification + inline top-2 soft blend in Rust."""
-    lat = np.asarray(lat_deg, dtype=np.float64)
-    if lat.ndim == 2:
-        lat = lat[:, 0]
-    return _rust.smooth_biome_field_blend_rs(
-        _f64(temperature_c),
-        _f64(precipitation_mm),
-        _bool(is_ocean),
-        _f64(lat),
-        float(axial_tilt_deg),
-        None if has_sea_ice is None else _bool(has_sea_ice),
-        None if sea_ice_weight is None else _f64(sea_ice_weight),
-    )
-
-
-def biome_relative_shade_factor(biome_ids: np.ndarray, elevation_m: np.ndarray) -> np.ndarray:
-    """Compute per-class rank-based relief shade factor in Rust."""
-    ids = np.asarray(biome_ids)
-    elev = np.asarray(elevation_m)
-    out = _rust.biome_relative_shade_factor_rs(
-        _i64(ids.reshape(-1)),
-        _f64(elev.reshape(-1)),
-    )
-    return out.reshape(ids.shape)
 
 
 def fill_rects(
@@ -149,40 +100,6 @@ def fill_rects(
         _i64(y0),
         _i64(y1),
         _u8(colors),
-    )
-
-
-def spill_path_can_use_rust() -> bool:
-    """True when Rust is enabled and spill-path Numba helpers are not monkeypatched."""
-    return (
-        RUST_AVAILABLE
-        and hydrology._spill_pass_level is _ORIG_SPILL_PASS_LEVEL
-        and hydrology._fewest_hops_path is _ORIG_FEWEST_HOPS_PATH
-    )
-
-
-def spill_path(
-    indptr: np.ndarray,
-    indices: np.ndarray,
-    elevation: np.ndarray,
-    is_ocean: np.ndarray,
-    source: int,
-    target: int,
-    ceiling: float,
-    max_nodes: int,
-) -> list[int]:
-    """Compute minimax + fewest-hop spill path in Rust without entering Numba."""
-    return list(
-        _rust.spill_path_rs(
-            _i64(indptr),
-            _i64(indices),
-            _f64(elevation),
-            _bool(is_ocean),
-            int(source),
-            int(target),
-            float(ceiling),
-            int(max_nodes),
-        )
     )
 
 

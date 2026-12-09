@@ -97,9 +97,67 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 from .. import cratons, geometry, healpix_grid, trace
-from . import _glacier_rust, _lakes_rust, _routing_rust, breaching, lakes, river_substeps
-from ..elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, line_spacing_rad
+from . import _routing_rust as _routing_rust
+from . import _glacier_rust, _lakes_rust, _spill_path_rust, breaching, lakes, river_substeps
+from ..elevation_lines import DEFAULT_NODE_DENSITY as DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, line_spacing_rad
 from ..spatial_index import SpatialIndex
+
+from . import hydrology_ocean
+from .hydrology_routing import (
+    CHANNEL_PREFERENCE_THRESHOLD_M as CHANNEL_PREFERENCE_THRESHOLD_M,
+    RIVER_SPEED_COEFFICIENT as RIVER_SPEED_COEFFICIENT,
+    RIVER_SPEED_DISCHARGE_EXPONENT as RIVER_SPEED_DISCHARGE_EXPONENT,
+    RIVER_MAX_RESIDENCE_SECONDS as RIVER_MAX_RESIDENCE_SECONDS,
+    RIVER_EVAPORATION_REFERENCE_TEMP_C as RIVER_EVAPORATION_REFERENCE_TEMP_C,
+    RIVER_EVAPORATION_RATE_PER_MYR as RIVER_EVAPORATION_RATE_PER_MYR,
+    RIVER_EVAPORATION_MAX_FRACTION as RIVER_EVAPORATION_MAX_FRACTION,
+    RIVER_TRANSIT_LOSS_REFERENCE_YEARS as RIVER_TRANSIT_LOSS_REFERENCE_YEARS,
+    SECONDS_PER_YEAR as SECONDS_PER_YEAR,
+    RIVER_REFERENCE_CELL_AREA_M2 as RIVER_REFERENCE_CELL_AREA_M2,
+    RiverWaterLedger as RiverWaterLedger,
+    MeltwaterSourceLedger as MeltwaterSourceLedger,
+    RiverRoutingResult as RiverRoutingResult,
+    DownstreamRoutingResult as DownstreamRoutingResult,
+    partition_precipitation_m3 as partition_precipitation_m3,
+    river_evaporation_fraction as river_evaporation_fraction,
+    river_transit_loss_fraction as river_transit_loss_fraction,
+    discharge_m3_s_to_flow_accum_mm_yr as discharge_m3_s_to_flow_accum_mm_yr,
+    flow_accum_mm_yr_to_discharge_m3_s as flow_accum_mm_yr_to_discharge_m3_s,
+    _extend_river_mask_downstream as _extend_river_mask_downstream,
+    _compute_flow_direction as _compute_flow_direction,
+    _flow_edge_length_m as _flow_edge_length_m,
+    _slope_to_flow_target as _slope_to_flow_target,
+    compute_river_speed as compute_river_speed,
+    _routing_order as _routing_order,
+    flow_cycles as flow_cycles,
+    _apply_downstream_node_losses as _apply_downstream_node_losses,
+    route_downstream as route_downstream,
+    _deliver_unowned_river_overflow_to_ocean as _deliver_unowned_river_overflow_to_ocean,
+    _route_external_water_sources as _route_external_water_sources,
+    river_residence_time_s as river_residence_time_s,
+    _sweep_river_reaches_python as _sweep_river_reaches_python,
+    _sweep_river_reaches as _sweep_river_reaches,
+    route_river_reservoirs as route_river_reservoirs,
+    _meltwater_source_ledger as _meltwater_source_ledger,
+    _merge_river_passes as _merge_river_passes,
+)
+from .hydrology_seasonal import (
+    FREEZE_POINT_C as FREEZE_POINT_C,
+    GLACIER_MELT_THRESHOLD_C as GLACIER_MELT_THRESHOLD_C,
+    seasonal_positive_degrees as seasonal_positive_degrees,
+    seasonal_fraction_above as seasonal_fraction_above,
+    seasonal_open_mean_c as seasonal_open_mean_c,
+    seasonal_freezing_degrees as seasonal_freezing_degrees,
+)
+from .hydrology_ocean import (
+    FLOW_NEIGHBOR_COUNT as FLOW_NEIGHBOR_COUNT,
+    ENCLOSED_OCEAN_MIN_AREA_KM2 as ENCLOSED_OCEAN_MIN_AREA_KM2,
+    ENCLOSED_OCEAN_KEEP_AREA_KM2 as ENCLOSED_OCEAN_KEEP_AREA_KM2,
+    ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION as ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
+    _below_sea_components_kernel as _below_sea_components_kernel,
+    _below_sea_components as _below_sea_components,
+    _enclosed_ocean_components as _enclosed_ocean_components,
+)
 from ..plates import (
     Plate,
     cached_node_position_tree,
@@ -124,9 +182,6 @@ if TYPE_CHECKING:
 
 _logger = logging.getLogger(__name__)
 
-# Same 8-neighbor D8 structure as a regular grid's adjacency -- the graph every algorithm
-# below runs on.
-FLOW_NEIGHBOR_COUNT = 8
 
 # Top ~7% of land physical discharge counts as "a river" -- used for both rendering and the
 # major_river_fraction stat. Raised from an earlier 88.0 (top ~12%): at that lower bar a
@@ -139,12 +194,6 @@ FLOW_NEIGHBOR_COUNT = 8
 # out.
 RIVER_FLOW_PERCENTILE = 93.0
 
-# How established a downhill neighbor's own channel needs to be before flow direction
-# prefers it over the literal steepest candidate -- see _compute_flow_direction. Deliberately
-# far below erosion.CHANNEL_BOOST_REFERENCE_M (200m, where channel_boost saturates): this
-# only needs to detect "a real channel exists here at all," not "a mature one," so routing
-# starts favoring it as soon as there's genuine, non-noise incision.
-CHANNEL_PREFERENCE_THRESHOLD_M = 5.0
 
 # Threshold above which a node's lake_depth counts as "a visible lake" -- used both for
 # rendering (render_image.py, coastline.py) and for excluding flooded nodes from is_river/
@@ -178,45 +227,6 @@ def lake_substeps(years: float, step_years: float | None = None) -> int:
     slice_years = min(LAKE_MAX_SLICE_YEARS, max(LAKE_MIN_SLICE_YEARS, years / 100.0))
     return min(LAKE_MAX_SUBSTEPS, max(1, int(np.ceil(years / slice_years))))
 
-# `connected_ocean_mask`'s rule for a below-sea-level body that isn't joined to the largest
-# one: it is ocean too when it is ocean-sized, at least `ENCLOSED_OCEAN_MIN_AREA_KM2`, not by
-# its share of the largest body (#758). The old rule (5% of the largest component's nodes) left
-# a 15.1 million km^2 basin of young, still-spreading oceanic crust a lake at 4.7%: no currents,
-# ocean temperature or ocean-strength humidity, and the share moved whenever the main ocean
-# did. A body cut off from the main ocean is still an ocean at this size, for climate: the lake
-# model has no circulation or heat capacity to give a body the size of the Arctic Ocean. The
-# cost is that its surface is held at sea level, as a strait too narrow for the node graph
-# would hold it, whatever its real sill (that basin's sits about 1.4 km above sea level at node
-# centres).
-#
-# Area alone, not crust: a drowned continental shelf tens of millions of km^2 across splits
-# from and rejoins the main ocean across a one-cell land bridge, and a crust test made it a dry
-# lake each time it split, moving sea level by 170 m in one step
-# (test_sea_level_and_land_carry_over_and_the_world_keeps_stepping's 41-47 million km^2 shelf).
-# 8 million km^2 is about half the Arctic Ocean and larger than any of Earth's marginal seas
-# (the Philippine and Coral Seas, about 5 million km^2). It sits in a wide gap on nine mature
-# saves: no other enclosed body exceeded 2.4 million km^2 except a 5.0 million km^2 one on a
-# world whose sea level stands at +4,856 m, and the basin above is 15.1 million
-# (`bin/debug/survey_enclosed_basins.py`, `analysis/issue758/`).
-# In km^2 rather than nodes, so the rule doesn't move with node density (design principle 4).
-ENCLOSED_OCEAN_MIN_AREA_KM2 = 8.0e6
-
-# Hysteresis: a body that held last step's ocean stays ocean down to this area. Without it a
-# body near the threshold flips class whenever sea level or a strait moves its area a few
-# percent, and every flip moves its whole volume between the lake and ocean budgets -- the
-# flicker the old share rule was itself introduced to stop (an 11,151-node basin oscillating
-# in and out of the lake list as the strait to the main ocean opened and closed). The same
-# test keeps a piece that splits off the main ocean as ocean. Half the entry area, still above
-# every enclosed lake the survey found.
-ENCLOSED_OCEAN_KEEP_AREA_KM2 = 4.0e6
-
-# "Held last step's ocean" means most of the body was ocean, not any one cell (#758 review):
-# `prior_ocean` is a nearest-neighbour resample, so a cell or two can alias across a
-# one-cell ridge, and a single aliased cell must not drop a 4-8 million km^2 lake to the
-# keep-area threshold -- latched, its own cells become next step's prior and it would hold
-# itself ocean until it shrank under the keep area. A body that splits off the main ocean
-# overlaps almost completely, so a majority (by area) keeps it ocean.
-ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION = 0.5
 
 # A spilling lake's outlet channel erodes based on the *lake's* own surface area, not just
 # the ordinary precip-routed flow passing through that one node. Real overflowing lakes carry
@@ -249,35 +259,7 @@ ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION = 0.5
 # grind its own rim down and, eventually, drain.
 LAKE_BREACH_EROSION_COEFFICIENT = 4000.0
 
-# Glaciers use flat per-Myr rates (linear in dt_myr), not an exponential-decay formula like
-# the lake evaporation rate above -- so they don't blow up the same way at mantle-bloom's
-# larger typical step size -- a bigger step just melts/grows proportionally more, same
-# character as every other elevation delta in this codebase (boundary.py's uplift/trench
-# rates are also flat per-Myr rates applied directly).
-#
-# A step spans far more than a year, so seasons aren't stepped through, but their effect on
-# melt is imputed. Each node's annual cycle is taken as a sinusoid of its annual-mean
-# temperature with a half-amplitude synthesized from latitude, continentality, relief and
-# axial tilt (`biomes.seasonal_temp_amplitude`, passed in by erosion.py), and surface melt
-# scales with that cycle's mean positive degrees above GLACIER_MELT_THRESHOLD_C
-# (`seasonal_positive_degrees`) -- a positive-degree-day melt model. A valley whose annual
-# mean is -8C but whose summer peaks at +7C melts every summer; a maritime cell at the same
-# -8C with a 4C swing never thaws. With zero amplitude (a tilt-0 world, or a caller that
-# passes none) this reduces to melt above an annual mean of 0C.
-#
-# Melt still competes with accumulation every step, so the ice margin settles where a
-# summer's positive degrees just balance that node's snowfall -- for typical precipitation,
-# where the warmest-month mean is a degree or two above freezing (about an annual mean of
-# -12.5C under a 15C half-amplitude), close to where real glacier equilibrium lines sit.
-#
-# FREEZE_POINT_C is the real phase-change point: precipitation on a node whose annual mean is
-# below it falls as snow rather than rain (see compute_hydrology). It doesn't freeze liquid
-# water: rivers and lakes stay liquid at any temperature (RFC 0014 D2(b), #539). Snow on a node
-# between the two thresholds (annual mean below 0C, summer above it) still melts back every
-# step, so it doesn't build a permanent glacier.
-FREEZE_POINT_C = 0.0
 LAKE_ICE_SUBLIMATION_M_PER_YR = 0.6
-GLACIER_MELT_THRESHOLD_C = 0.0
 GLACIER_MELT_RATE_M_PER_MYR = 400.0
 GLACIER_MELT_REFERENCE_DEGREES_C = 20.0
 GLACIER_MELT_MAX_FACTOR = 3.0
@@ -293,27 +275,6 @@ LAKES_USE_CLOSING_GLACIER_ICE = True
 # sheet on real Earth.
 GLACIER_MAX_DEPTH_M = 5000.0
 
-# River evaporation: a fraction of a river's own downstream flux evaporates at every node it
-# passes through this step -- warmer nodes lose a bigger fraction, up to
-# RIVER_EVAPORATION_MAX_FRACTION (capped well short of 1.0 so a single very large step can't
-# evaporate a river's entire flow in one hop). This is the "evaporation decreases the amount of
-# water in rivers" half of the moisture-recycling ask; the *other* half -- that lost water
-# actually reappearing as atmospheric humidity -- lives in climate.py's own land-surface
-# moisture source, not here: climate.py runs strictly *before* this module each step (it
-# produces the precipitation/temperature this module consumes), so this step's real
-# evaporation loss can't feed back into this same step's climate. climate.py's own term is a
-# same-step stand-in sized from the *persisted* channel_depth instead (see that module's own
-# docstring for why that isn't circular). The per-Myr loss rate scales linearly with step length.
-RIVER_EVAPORATION_REFERENCE_TEMP_C = 25.0
-RIVER_EVAPORATION_RATE_PER_MYR = 0.2
-RIVER_EVAPORATION_MAX_FRACTION = 0.6
-
-# River speed -- a stylized, unitless quantity (faster where slope is steeper and discharge is
-# larger); discharge is first mapped to the default-density reference scale below. Lives here
-# rather than erosion.py so the River Inspector's per-river mouth speed can share it without a
-# hydrology.py -> erosion.py reverse import.
-RIVER_SPEED_COEFFICIENT = 4.0
-RIVER_SPEED_DISCHARGE_EXPONENT = 0.2
 
 # Issue #297 part 1: least-cost depression breaching (see breaching.py). When on, each step's
 # depression hierarchy uses notched passage elevations: established channels plus the notches
@@ -521,50 +482,6 @@ class HydrologyFields:
 
 
 @dataclass
-class RiverWaterLedger:
-    """Per-step whole-network river inventory budget, all volumes in m^3. Evaporation is the
-    in-transit loss the routing has always charged; it now comes out of the reach outflow.
-    `land_settlement_m3` reached a land sink or lake sink. Reach transfers are internal.
-    `unlocated_ocean_export_m3` is the subset of ocean export without a resolved river mouth."""
-
-    input_m3: float
-    lake_overflow_m3: float
-    initial_storage_m3: float
-    final_storage_m3: float
-    gross_outflow_m3: float
-    evaporation_m3: float
-    land_settlement_m3: float
-    ocean_export_m3: float
-    residual_m3: float
-    max_reach_residual_m3: float
-    unlocated_ocean_export_m3: float = 0.0
-
-
-@dataclass
-class MeltwaterSourceLedger:
-    """Destinations of one step's new meltwater input, in m³ (#1019).
-
-    River storage is the share of this step's input retained in reaches. Water already
-    in a reach at the start is accounted for by the river ledger, independently of these
-    source budgets.
-    """
-
-    input_m3: float
-    lake_supply_m3: float
-    land_settlement_m3: float
-    ocean_export_m3: float
-    transit_loss_m3: float
-    river_storage_m3: float
-
-    @property
-    def residual_m3(self) -> float:
-        return (
-            self.input_m3 - self.lake_supply_m3 - self.land_settlement_m3
-            - self.ocean_export_m3 - self.transit_loss_m3 - self.river_storage_m3
-        )
-
-
-@dataclass
 class GlacierDrainageDiagnostics:
     """Filled hydraulic pits, connected filled regions and interval throughput (#1019)."""
 
@@ -572,29 +489,6 @@ class GlacierDrainageDiagnostics:
     filled_region_count: int
     filled_pit_throughput_m3: float
     unresolved_m3: float
-
-
-@dataclass
-class RiverRoutingResult:
-    """Reservoir update and routed interval volumes aligned to HydrologyFields nodes."""
-
-    initial_storage_m3: np.ndarray
-    storage_m3: np.ndarray
-    outflow_m3: np.ndarray
-    routed_m3: np.ndarray
-    settled_runoff_m3: np.ndarray
-    settled_meltwater_m3: np.ndarray
-    settled_prior_storage_m3: np.ndarray
-    cycle_settlement_m3: np.ndarray
-    ocean_export_m3: np.ndarray
-    evaporation_m3: np.ndarray
-    inflow_m3: np.ndarray
-    reach_residual_m3: np.ndarray
-    ledger: RiverWaterLedger
-
-    @property
-    def settled_m3(self) -> np.ndarray:
-        return self.settled_runoff_m3 + self.settled_meltwater_m3 + self.settled_prior_storage_m3
 
 
 @dataclass
@@ -648,20 +542,6 @@ def full_land_water_residual_m3(land: LandWaterLedger, glacier: "GlacierWaterLed
     )
 
 
-def partition_precipitation_m3(
-    precipitation_mm: np.ndarray, is_frozen: np.ndarray, area_m2: np.ndarray, years: float
-) -> tuple[np.ndarray, np.ndarray]:
-    """(liquid, frozen) physical volume per node over `years`, RFC 0016 G0's partition of the
-    diagnostic precipitation on the existing mask, before any scaled glacier conversion (#732)."""
-    volume_m3 = np.clip(precipitation_mm, 0.0, None) / 1000.0 * area_m2 * years
-    return np.where(is_frozen, 0.0, volume_m3), np.where(is_frozen, volume_m3, 0.0)
-
-
-# Residence-time ceiling for a reach with almost no flow: an engineering regularization so
-# stored water drains from a dry reach, not a measured hydraulic value (RFC 0016 G0, #725).
-RIVER_MAX_RESIDENCE_SECONDS = 365.25 * 24.0 * 60.0 * 60.0
-
-
 def _gather_nodes(
     world: "World",
     node_cloud: tuple[np.ndarray, list[Plate]] | None = None,
@@ -703,78 +583,9 @@ def _gather_nodes(
 
 
 def _build_neighbor_graph(points: np.ndarray, world: "World | None" = None) -> np.ndarray:
-    n = len(points)
-    k = min(FLOW_NEIGHBOR_COUNT, n - 1)
-    # `world`, when passed (compute_hydrology's own per-step call does), shares this tree via
-    # plates.cached_node_position_tree with every other per-step full-node-cloud query
-    # (climate.py's own resample, erosion.py's slope/earthquake/wind-deposit queries) instead
-    # of rebuilding an equivalent one from scratch -- see that function's own docstring.
-    # `world=None` (connected_ocean_mask's own fallback build, and direct unit-test calls)
-    # builds a fresh index, queried exactly once (one batched k-NN query over every node at
-    # once). Either way, an exact k-nearest-neighbor search -- results unchanged.
-    tree = (
-        cached_node_position_tree(world, points)
-        if world is not None
-        else SpatialIndex(points)
-    )
-    _, neighbor_idx = tree.query(points, k=k + 1, workers=query_workers(n))
-    # Column 0 is always the point itself, at distance 0. Dropping it leaves a strided view;
-    # one contiguous int64 copy here saves every Rust kernel that reads the table from
-    # copying it again on each call (#1043).
-    return np.ascontiguousarray(neighbor_idx[:, 1:], dtype=np.int64)
-
-
-def _below_sea_components_kernel(below: np.ndarray, neighbor_idx: np.ndarray) -> np.ndarray:
-    """Union-find over the `neighbor_idx` edges joining two `below` nodes, labelled in
-    order of each component's lowest node index."""
-    n, k = neighbor_idx.shape
-    parent = np.arange(n)
-    for i in range(n):
-        if not below[i]:
-            continue
-        for j in range(k):
-            nb = neighbor_idx[i, j]
-            if not below[nb]:
-                continue
-            ri = i
-            while parent[ri] != ri:
-                parent[ri] = parent[parent[ri]]
-                ri = parent[ri]
-            rj = nb
-            while parent[rj] != rj:
-                parent[rj] = parent[parent[rj]]
-                rj = parent[rj]
-            if ri != rj:
-                parent[ri] = rj
-    labels = np.empty(n, dtype=np.int32)
-    root_label = np.full(n, -1, dtype=np.int32)
-    count = 0
-    for i in range(n):
-        r = i
-        while parent[r] != r:
-            parent[r] = parent[parent[r]]
-            r = parent[r]
-        if root_label[r] < 0:
-            root_label[r] = count
-            count += 1
-        labels[i] = root_label[r]
-    return labels
-
-
-def _below_sea_components(below: np.ndarray, neighbor_idx: np.ndarray, *, rust_graph=None) -> np.ndarray:
-    """Connected-component label per node over the `neighbor_idx` edges joining two
-    below-sea-level nodes. Shared by `connected_ocean_mask` and
-    `force_earth_strait_connections`, which must agree on the components.
-
-    A union-find over the neighbor table (#147: the glacier march asks once per substep,
-    and building a sparse graph for `scipy.sparse.csgraph.connected_components` each time
-    cost more than the labelling). Labels are numbered by each component's lowest node,
-    as scipy numbers them, so callers that pick a component by label see no change."""
-    if _glacier_rust.RUST_AVAILABLE:
-        return _glacier_rust.below_sea_components(below, neighbor_idx, rust_graph=rust_graph)
-    return _below_sea_components_kernel(
-        np.ascontiguousarray(below, dtype=np.bool_), np.ascontiguousarray(neighbor_idx, dtype=np.int64)
-    )
+    """Share the world's per-step node index while the leaf owns the graph query (#1193)."""
+    tree = cached_node_position_tree(world, points) if world is not None else None
+    return hydrology_ocean._build_neighbor_graph(points, tree=tree)
 
 
 def connected_ocean_mask(
@@ -787,101 +598,14 @@ def connected_ocean_mask(
     prior_ocean: np.ndarray | None = None,
     rust_graph=None,
 ) -> np.ndarray:
-    """Per-node bool, True only where a node is both below sea level *and* part of the world
-    ocean -- the single largest connected below-sea-level body, plus any other body that is an
-    enclosed ocean (`_enclosed_ocean_components`: at least `ENCLOSED_OCEAN_MIN_AREA_KM2`, or
-    `ENCLOSED_OCEAN_KEEP_AREA_KM2` for a body that was ocean last step; see those constants for
-    why). Found by a connected-components pass
-    (`scipy.sparse.csgraph`, same tool `plates.node_components` uses) over the k-NN graph
-    restricted to below-sea-level nodes. Every *other* below-sea-level region -- an enclosed
-    interior depression that erosion or plate deformation dropped beneath sea level without
-    ever connecting it to open water -- comes back False, so hydrology treats it as an ordinary
-    endorheic basin (rivers pool there and silt it in, see lakes.py) and biome/climate code
-    stops painting it as shallow ocean.
-
-    `areas_m2` is each node's area (equal cells over the sphere when omitted), and
-    `prior_ocean` last step's ocean resampled onto these nodes (no hysteresis when omitted). `neighbor_idx` (this module's own FLOW_NEIGHBOR_COUNT graph) is reused when
-    passed, else a fresh graph is built from `points`. Returns the bare `elevation <=
-    sea_level_m` mask unchanged when there are too few nodes to build a graph, or when every
-    below-sea-level node is already one connected body -- the ordinary single-ocean world, the
-    common case."""
-    below = elevation <= sea_level_m
-    n = len(elevation)
-    if areas_m2 is not None and len(areas_m2) != n:
-        raise ValueError(f"areas_m2 has {len(areas_m2)} entries for {n} nodes")
-    if prior_ocean is not None and len(prior_ocean) != n:
-        raise ValueError(f"prior_ocean has {len(prior_ocean)} entries for {n} nodes")
-    if n == 0 or not below.any() or below.all():
-        return below
-    if neighbor_idx is None:
-        if n <= FLOW_NEIGHBOR_COUNT:
-            return below
-        neighbor_idx = _build_neighbor_graph(points)
-
-    if _glacier_rust.RUST_AVAILABLE:
-        return _glacier_rust.connected_ocean_mask(
-            elevation,
-            sea_level_m,
-            neighbor_idx,
-            areas_m2=areas_m2,
-            prior_ocean=prior_ocean,
-            enclosed_min_area_km2=ENCLOSED_OCEAN_MIN_AREA_KM2,
-            enclosed_keep_area_km2=ENCLOSED_OCEAN_KEEP_AREA_KM2,
-            planet_radius_km=PLANET_RADIUS_KM,
-            rust_graph=rust_graph,
-        )
-
-    labels = _below_sea_components(below, neighbor_idx)
-
-    below_idx = np.nonzero(below)[0]
-    below_labels = labels[below_idx]
-    if np.unique(below_labels).size <= 1:
-        return below  # every below-sea-level node is one connected ocean already
-    counts = np.bincount(below_labels)
-    # The largest component (by area, matching the enclosed-basin rule below; on a
-    # variable-density node cloud the largest by node count need not be the largest body)
-    # is always ocean, whatever its floor -- the enclosed-basin rule only gates whether some
-    # *other* component also counts, and must not demote the whole ocean to "no ocean at
-    # all" on a small world, toy test fixtures included.
-    qualifies, component_area_m2 = _enclosed_ocean_components(
-        below_idx, below_labels, len(counts), n,
-        areas_m2=areas_m2, prior_ocean=prior_ocean,
+    """Classify supplied arrays using the current hydrology ocean thresholds (#1193)."""
+    return hydrology_ocean.connected_ocean_mask(
+        points, elevation, sea_level_m, neighbor_idx, areas_m2=areas_m2,
+        prior_ocean=prior_ocean, rust_graph=rust_graph,
+        enclosed_min_area_km2=ENCLOSED_OCEAN_MIN_AREA_KM2,
+        enclosed_keep_area_km2=ENCLOSED_OCEAN_KEEP_AREA_KM2,
+        enclosed_keep_overlap_fraction=ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
     )
-    qualifies[component_area_m2.argmax()] = True
-    ocean_labels = np.nonzero(qualifies)[0]
-    return below & np.isin(labels, ocean_labels)
-
-
-def _enclosed_ocean_components(
-    below_idx: np.ndarray,
-    below_labels: np.ndarray,
-    n_labels: int,
-    n: int,
-    *,
-    areas_m2: np.ndarray | None,
-    prior_ocean: np.ndarray | None,
-) -> np.ndarray:
-    """Per component label, whether it is an enclosed ocean: at least
-    `ENCLOSED_OCEAN_MIN_AREA_KM2`, or `ENCLOSED_OCEAN_KEEP_AREA_KM2` when most of its area
-    was ocean last step (`prior_ocean`; see `ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION`).
-    Also returns each component's area in m^2, so the caller can pick the largest body by
-    area rather than by node count."""
-    node_area = (
-        np.asarray(areas_m2, dtype=float)[below_idx] if areas_m2 is not None
-        else np.full(len(below_idx), 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2 / n)
-    )
-    area_m2 = np.bincount(below_labels, weights=node_area, minlength=n_labels)
-    prior_ocean_area_m2 = (
-        np.bincount(
-            below_labels,
-            weights=np.where(np.asarray(prior_ocean, dtype=bool)[below_idx], node_area, 0.0),
-            minlength=n_labels,
-        )
-        if prior_ocean is not None else np.zeros(n_labels)
-    )
-    was_ocean = prior_ocean_area_m2 >= ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION * area_m2
-    threshold_m2 = np.where(was_ocean, ENCLOSED_OCEAN_KEEP_AREA_KM2, ENCLOSED_OCEAN_MIN_AREA_KM2) * 1e6
-    return area_m2 >= threshold_m2, area_m2
 
 
 # (lon, lat) degrees on each side of a real strait narrower than this engine can ever resolve
@@ -1123,102 +847,6 @@ def _lake_component_sizes(is_lake: np.ndarray, neighbor_idx: np.ndarray) -> np.n
     return sizes
 
 
-# In-transit river evaporation on real-unit (m^3/yr) fluxes -- the breach gate and the lake
-# inflow -- is a property of the river, not of the step. Those paths take the per-node loss
-# at this reference step length (`river_transit_loss_fraction`). The model-unit routing of
-# `water_source` keeps `river_evaporation_fraction`'s step-scaled rule.
-RIVER_TRANSIT_LOSS_REFERENCE_YEARS = 100_000.0
-
-
-def river_evaporation_fraction(temperature_c: np.ndarray, years: float, excluded: np.ndarray) -> np.ndarray:
-    """Share of the water passing through each node lost to in-transit river evaporation this
-    step (see RIVER_EVAPORATION_*), zero where `excluded`."""
-    years_myr = years / 1_000_000.0
-    fraction = np.clip(temperature_c / RIVER_EVAPORATION_REFERENCE_TEMP_C, 0.0, 1.0) * RIVER_EVAPORATION_RATE_PER_MYR * years_myr
-    return np.where(excluded, 0.0, np.clip(fraction, 0.0, RIVER_EVAPORATION_MAX_FRACTION))
-
-
-def river_transit_loss_fraction(temperature_c: np.ndarray, excluded: np.ndarray) -> np.ndarray:
-    """Per-node in-transit evaporation for real-unit fluxes, independent of step length (see
-    RIVER_TRANSIT_LOSS_REFERENCE_YEARS)."""
-    return river_evaporation_fraction(temperature_c, RIVER_TRANSIT_LOSS_REFERENCE_YEARS, excluded)
-
-
-# Water units (issue #355). Three kinds of water move along `flow_target`:
-# - Physical water, in m^3/yr: precipitation on the lagged wet fraction goes directly to lake
-#   storage; dry-area Budyko runoff (`breaching.runoff_mm`) and glacier meltwater
-#   (`meltwater_m3_per_yr`) are routed. Dry runoff uses dry-area-scaled transit loss; meltwater
-#   keeps the existing per-node transit loss. The source split is exposed on `HydrologyFields` for the
-#   D1 lake resolver. Routed through-flow is river discharge, reported in m^3/s
-#   (`HydrologyFields.discharge_m3_s`).
-# - Glacier meltwater comes from the step's ice ledger. Surface melt, basal melt, overflow,
-#   guard shedding and bare-ground snowmelt convert from ice volume to water with the
-#   density ratio. Calving goes to the ocean and accumulation stays in the glacier.
-# - Liquid water reaching a cold sink enters the lake balance (#539, #991).
-# - The breach surge (`HydrologyFields.breach_surge`) is a spilling lake's erosive forcing.
-#   It's sized by node count (LAKE_BREACH_EROSION_COEFFICIENT) and is in model units. It is
-#   never physical discharge.
-# `flow_accum`/`water_deposited` are the legacy routing: stacked mm/yr of liquid
-# precipitation, melt and breach surge, with step-scaled evaporation. Step 3 moved erosion,
-# width, speed, Inspector flow values and the geology river-mouth boost to physical discharge
-# (erosion also gets separately-routed `breach_surge_accum`), and lake silt reads the physical
-# lake inflow (#363). No live consumer reads the legacy fields now: they remain only as the
-# fallback for hand-built fixtures and caches without `discharge_m3_s`.
-SECONDS_PER_YEAR = 3.15576e7
-# A reference cell area maps physical catchment discharge back to the old stacked-rainfall
-# scale at the default node density. Keeping the old scalar calibration on this fixed area
-# preserves its default-density meaning while making a fixed catchment independent of the
-# actual node density. The square-spacing estimate is intentionally a reference, not a claim
-# about each irregular node's true accounting area.
-RIVER_REFERENCE_CELL_AREA_M2 = (PLANET_RADIUS_KM * 1000.0 * line_spacing_rad(DEFAULT_NODE_DENSITY)) ** 2
-
-
-def discharge_m3_s_to_flow_accum_mm_yr(discharge_m3_s: np.ndarray) -> np.ndarray:
-    """Map physical discharge to the legacy mm/yr-equivalent scale at default node density."""
-    return np.clip(np.asarray(discharge_m3_s, dtype=float), 0.0, None) * SECONDS_PER_YEAR * 1000.0 / RIVER_REFERENCE_CELL_AREA_M2
-
-
-def flow_accum_mm_yr_to_discharge_m3_s(flow_accum_mm_yr: np.ndarray | float) -> np.ndarray:
-    """Convert the legacy accumulated mm/yr scalar to discharge at the reference cell area."""
-    return np.clip(np.asarray(flow_accum_mm_yr, dtype=float), 0.0, None) * RIVER_REFERENCE_CELL_AREA_M2 / (SECONDS_PER_YEAR * 1000.0)
-
-
-def _extend_river_mask_downstream(
-    is_river: np.ndarray,
-    flow_target: np.ndarray,
-    discharge_m3_s: np.ndarray,
-    is_ocean: np.ndarray,
-    is_lake: np.ndarray,
-) -> np.ndarray:
-    """Keep a qualifying river connected to its mouth across positive-flow transit losses.
-
-    Physical discharge can decrease downstream through evaporation, so applying the percentile
-    independently at every node can punch gaps in an otherwise-real channel. Once a node is
-    selected, include its positive-discharge downstream path up to the first ocean, lake, or dry
-    node. The shared visited set keeps this linear in the routed graph even when many selected
-    headwaters feed the same mainstem.
-    """
-    selected = np.array(is_river, dtype=bool, copy=True)
-    visited: set[int] = set()
-    for source in np.flatnonzero(selected):
-        node = int(source)
-        while True:
-            target = int(flow_target[node])
-            if (
-                target < 0
-                or target >= len(selected)
-                or is_ocean[target]
-                or is_lake[target]
-                or discharge_m3_s[target] <= 0.0
-                or target in visited
-            ):
-                break
-            visited.add(target)
-            selected[target] = True
-            node = target
-    return selected
-
-
 def meltwater_m3_per_yr(melt_m: np.ndarray, areas_m2: np.ndarray, years: float) -> np.ndarray:
     """Glacier meltwater as a rate in m^3/yr: `ice_sheet.step_ice`'s per-node melt (metres of
     ice over the cell, summed over the step) times cell area, divided by the step length. Its
@@ -1268,703 +896,9 @@ def _partition_precipitation_sources(
     return direct_wet, runoff, dry_et
 
 
-def _compute_flow_direction(
-    elevation: np.ndarray,
-    is_ocean: np.ndarray,
-    neighbor_idx: np.ndarray,
-    water_surface_offset: np.ndarray,
-    filled_elevation: np.ndarray,
-    spill_target: np.ndarray,
-    prev_channel_depth: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Flow target per node, among its k nearest neighbors strictly below its own elevation
-    (a downhill candidate) -- preferring whichever candidate already has the deepest
-    established channel (`prev_channel_depth > CHANNEL_PREFERENCE_THRESHOLD_M`), falling back
-    to plain steepest descent only when *no* downhill candidate has a real channel yet. Real
-    rivers meander within, and stay inside, their own existing valley rather than
-    recalculating the mathematically steepest path every step -- this is that preference
-    applied to routing itself, distinct from (and upstream of) erosion.py's own
-    channel_boost, which only affects how *fast* a node erodes once water is already flowing
-    there. -1 if there's no downhill candidate at all (a sink) -- unless the sink's current
-    water surface (elevation + `water_surface_offset`, the previous step's water surface above
-    the cell's centre, a one-step-lagged "memory" of the water surface; compute_hydrology
-    recovers it from lake_depth through lakes.CellHypsometry) has already reached its
-    basin's true spill point, in which case it redirects to spill_target instead of staying
-    a dead-end sink forever. Ocean nodes are never routed (they're a destination, not a
-    source).
-
-    Also returns `should_spill`, the exact per-node mask of which sinks got redirected this
-    way -- `compute_hydrology` needs this specific mask (not something recomputed after the
-    fact from `flow_target == spill_target`, which could false-positive on an ordinary
-    steepest-descent node that happens to coincide with a neighboring basin's spill_target) to
-    know which lakes just found a real outlet, for the breach-erosion term (see its own
-    docstring in `compute_hydrology`).
-
-    The target routes liquid on the ground even at sub-zero annual mean. At an ice margin
-    it also receives material routed off the glacier surface (#539, #991)."""
-    if _routing_rust.RUST_AVAILABLE:
-        return _routing_rust.flow_direction(
-            elevation, is_ocean, neighbor_idx, water_surface_offset, filled_elevation,
-            spill_target, prev_channel_depth, CHANNEL_PREFERENCE_THRESHOLD_M,
-        )
-    n = len(elevation)
-    neighbor_elev = elevation[neighbor_idx]  # (n, k)
-    own_elev = elevation[:, None]
-    lower_mask = neighbor_elev < own_elev
-
-    steepest_masked = np.where(lower_mask, neighbor_elev, np.inf)
-    steepest_col = np.argmin(steepest_masked, axis=1)
-    rows = np.arange(n)
-    has_lower = np.isfinite(steepest_masked[rows, steepest_col])
-
-    neighbor_channel = prev_channel_depth[neighbor_idx]  # (n, k)
-    channelized_mask = lower_mask & (neighbor_channel > CHANNEL_PREFERENCE_THRESHOLD_M)
-    has_channelized = np.any(channelized_mask, axis=1)
-    channel_masked = np.where(channelized_mask, neighbor_channel, -np.inf)
-    channel_col = np.argmax(channel_masked, axis=1)
-
-    best_col = np.where(has_channelized, channel_col, steepest_col)
-    flow_target = np.where(has_lower, neighbor_idx[rows, best_col], -1).astype(np.int64)
-
-    is_sink = (flow_target < 0) & ~is_ocean
-    water_surface = elevation + water_surface_offset
-    # A rim at or below the sink's own centre (a breach notch cut to the floor, issue #297)
-    # spills whatever water the sink holds. The water surface of a partly wet cell sits below
-    # its centre (CellHypsometry), so testing it against a centre-height rim held a breached
-    # pit's first shallow water forever -- and with it rivers of up to 13,000 m^3/s (#503).
-    should_spill = is_sink & ((water_surface >= filled_elevation) | (filled_elevation <= elevation))
-    flow_target = np.where(should_spill, spill_target, flow_target).astype(np.int64)
-    flow_target = np.where(is_ocean, -1, flow_target).astype(np.int64)
-    return flow_target, should_spill
-
-
-def _flow_edge_length_m(points: np.ndarray, flow_target: np.ndarray) -> np.ndarray:
-    """Geodesic length of each node's flow edge, floored at 1 m (1 m for a node with no target)."""
-    safe_target = np.where(flow_target >= 0, flow_target, 0)
-    run_m = geometry.angular_distance(points, points[safe_target]) * PLANET_RADIUS_KM * 1000.0
-    return np.where(flow_target >= 0, np.maximum(run_m, 1.0), 1.0)
-
-
-def _slope_to_flow_target(points: np.ndarray, elevation: np.ndarray, flow_target: np.ndarray) -> np.ndarray:
-    """Dimensionless rise/run from each node to its own flow_target (0 for a node with no
-    target) -- the slope a river's mouth speed uses (see group_rivers), distinct from
-    erosion.py's own SLOPE_NEIGHBOR_COUNT=4 "lowest of k neighbors" slope: it follows
-    `flow_target` (this module's own k=FLOW_NEIGHBOR_COUNT graph), not erosion's separate,
-    smaller neighborhood."""
-    has_target = flow_target >= 0
-    safe_target = np.where(has_target, flow_target, 0)
-    drop = np.where(has_target, elevation - elevation[safe_target], 0.0)
-    return np.where(has_target, np.clip(drop, 0.0, None) / _flow_edge_length_m(points, flow_target), 0.0)
-
-
-def compute_river_speed(slope: np.ndarray, discharge_m3_s: np.ndarray | float) -> np.ndarray:
-    """Stylized, unitless speed using physical discharge on the default-density reference scale."""
-    flow_scale = discharge_m3_s_to_flow_accum_mm_yr(np.asarray(discharge_m3_s, dtype=float))
-    return RIVER_SPEED_COEFFICIENT * np.sqrt(np.clip(slope, 0.0, None)) * np.power(flow_scale, RIVER_SPEED_DISCHARGE_EXPONENT)
-
-
-def _routing_order(elevation: np.ndarray, is_ocean: np.ndarray, flow_target: np.ndarray) -> tuple[list[int], list[int]]:
-    """Land nodes in an order where every node comes before its own flow_target, plus any
-    nodes on a flow cycle. Each node has one outgoing edge, so a cycle cannot drain to a sink.
-
-    Elevation-descending is such an order whenever every land->land edge runs strictly
-    downhill, which is the common case. But spill routing (a filled lake's outlet) and ice
-    routing (`ice_flow_target`, judged against elevation + lake + ice) can point a node at a
-    higher neighbour, and an elevation sweep then adds that node's flux to a target it already
-    visited -- flux that is never passed on or deposited (issue #275: ~0.1% of routed
-    sediment and ~9% of glacier-carried sediment silently vanished per step). In that case
-    this falls back to Kahn's algorithm, highest available node first, so the order still
-    matches the elevation sweep wherever the graph allows."""
-    land_indices = np.nonzero(~is_ocean)[0]
-    targets = flow_target[land_indices]
-    land_edge = targets >= 0
-    land_edge[land_edge] = ~is_ocean[targets[land_edge]]
-    if not np.any(elevation[targets[land_edge]] >= elevation[land_indices[land_edge]]):
-        return land_indices[np.argsort(-elevation[land_indices])].tolist(), []
-
-    # NumPy's downhill sort preserves its tie order; NaNs keep Python's heap
-    # behavior, while off-ice infinities do not prevent native routing (#1046).
-    if (
-        _routing_rust.has_kernel("routing_order_rs")
-        and not np.any(np.isnan(elevation[land_indices]))
-    ):
-        return _routing_rust.routing_order(elevation, is_ocean, flow_target)
-
-    n = len(elevation)
-    indegree = np.bincount(targets[land_edge], minlength=n)
-    heap = [(-float(elevation[i]), int(i)) for i in land_indices[indegree[land_indices] == 0]]
-    heapq.heapify(heap)
-    flow_target_list = flow_target.tolist()
-    is_ocean_list = is_ocean.tolist()
-    indegree_list = indegree.tolist()
-    elevation_list = elevation.tolist()
-    order = []
-    while heap:
-        _, i = heapq.heappop(heap)
-        order.append(i)
-        target = flow_target_list[i]
-        if target >= 0 and not is_ocean_list[target]:
-            indegree_list[target] -= 1
-            if indegree_list[target] == 0:
-                heapq.heappush(heap, (-elevation_list[target], target))
-    if len(order) == len(land_indices):
-        return order, []
-    placed = np.zeros(n, dtype=bool)
-    placed[order] = True
-    return order, land_indices[~placed[land_indices]].tolist()
-
-
-def flow_cycles(flow_target: np.ndarray) -> list[np.ndarray]:
-    """Every cycle in the `flow_target` graph, as an array of its nodes. Pointer doubling
-    finds one node on each cycle (whatever doesn't end at -1 after `n` hops sits on one); a
-    short walk from it lists the rest."""
-    n = len(flow_target)
-    if n == 0:
-        return []
-    jump = np.append(np.where(flow_target >= 0, flow_target, n), n)
-    hops = 1
-    while hops < n:
-        jump = jump[jump]
-        hops *= 2
-    ends = jump[:n]
-    cycles: list[np.ndarray] = []
-    seen: set[int] = set()
-    for start in np.unique(ends[ends < n]).tolist():
-        if start in seen:
-            continue
-        cycle = [start]
-        node = int(flow_target[start])
-        while node != start:
-            cycle.append(node)
-            node = int(flow_target[node])
-        seen.update(cycle)
-        cycles.append(np.asarray(cycle, dtype=np.int64))
-    return cycles
-
-
-@dataclass(frozen=True)
-class DownstreamRoutingResult:
-    """Named outcomes from one downstream routing pass.
-
-    Iteration preserves the historical two- or three-array unpacking interface, while the
-    named destination arrays make cycle settlement visible to callers that audit a budget.
-    `deposited` remains the compatibility sum of retained material and terminal settlements.
-    """
-
-    through_flux: np.ndarray
-    deposited: np.ndarray
-    retained: np.ndarray
-    sink_settlement: np.ndarray
-    ocean_export: np.ndarray
-    cycle_settlement: np.ndarray
-    evaporated: np.ndarray
-    erosion_only_flux: np.ndarray | None = None
-    residual: float = 0.0
-
-    def __iter__(self):
-        yield self.through_flux
-        yield self.deposited
-        if self.erosion_only_flux is not None:
-            yield self.erosion_only_flux
-
-    def __len__(self) -> int:
-        return 3 if self.erosion_only_flux is not None else 2
-
-    def __getitem__(self, index: int) -> np.ndarray:
-        return tuple(iter(self))[index]
-
-
-def _apply_downstream_node_losses(
-    node: int,
-    through_flux: list[float],
-    erosion_only_flux: list[float] | None,
-    loss: list[float],
-    retain: list[float],
-    deposited: list[float],
-    retained: list[float],
-    evaporated: list[float],
-) -> None:
-    evaporated_here = through_flux[node] * loss[node]
-    through_flux[node] -= evaporated_here
-    evaporated[node] += evaporated_here
-    if erosion_only_flux is not None:
-        erosion_only_flux[node] -= erosion_only_flux[node] * loss[node]
-    retained_here = through_flux[node] * retain[node]
-    through_flux[node] -= retained_here
-    deposited[node] += retained_here
-    retained[node] += retained_here
-
-
-def route_downstream(
-    elevation: np.ndarray,
-    is_ocean: np.ndarray,
-    flow_target: np.ndarray,
-    source_amount: np.ndarray,
-    retain_fraction: np.ndarray | None = None,
-    loss_fraction: np.ndarray | None = None,
-    erosion_only_source_amount: np.ndarray | None = None,
-) -> DownstreamRoutingResult:
-    """Single forward sweep over land nodes in elevation-descending order, accumulating
-    `source_amount` downstream along `flow_target` edges. Correct in one pass because every
-    node's target is visited *later* in this same order -- see `_routing_order` for the
-    spill/ice edges that point uphill and the topological order used when they exist. `loss_fraction` is an in-transit evaporative loss (see
-    hydrology.RIVER_EVAPORATION_* constants): unlike `retain_fraction`, which *deposits* the
-    retained share locally (sediment settling out of the flow), a lost share simply vanishes
-    -- it isn't added to `deposited` at all, since it left as atmospheric moisture, not as
-    material staying in the channel. Applied first, at every node's own turn, before
-    retention -- so, like flow_accum itself, the lost fraction compounds along a long flow
-    path rather than being taken once at the very end. The result's `through_flux` and
-    `deposited` arrays preserve the old return values. It also names retained volume, dead-end
-    settlement, ocean export, cycle settlement, evaporation and the residual; callers auditing
-    a budget must inspect these destinations instead of inferring them from `deposited`. When
-    `erosion_only_source_amount` is supplied, it is propagated beside the primary source with
-    the same losses but without retention/deposition, and remains the third item when unpacked."""
-    n = len(elevation)
-    if _routing_rust.has_kernel("route_downstream_rs"):
-        order, stuck = _routing_order(elevation, is_ocean, flow_target)
-        arrays = _routing_rust.route_downstream(
-            order, stuck, flow_target, is_ocean, source_amount,
-            retain_fraction if retain_fraction is not None else np.zeros(n),
-            loss_fraction if loss_fraction is not None else np.zeros(n), erosion_only_source_amount,
-        )
-        through, deposited, retained, sink, export, cycle, evaporated, erosion = arrays
-        source_total = float(np.where(~is_ocean, source_amount, 0.0).sum())
-        residual = source_total - (
-            sum(retained.tolist()) + sum(sink.tolist()) + sum(export.tolist())
-            + sum(cycle.tolist()) + sum(evaporated.tolist())
-        )
-        return DownstreamRoutingResult(
-            through, deposited, retained, sink, export, cycle, evaporated,
-            erosion if erosion_only_source_amount is not None else None, residual,
-        )
-    through_flux = np.where(~is_ocean, source_amount, 0.0).astype(np.float64).tolist()
-    erosion_only_flux = (
-        np.where(~is_ocean, erosion_only_source_amount, 0.0).astype(np.float64).tolist()
-        if erosion_only_source_amount is not None
-        else None
-    )
-    deposited = [0.0] * n
-    retained = [0.0] * n
-    sink_settlement = [0.0] * n
-    ocean_export = [0.0] * n
-    cycle_settlement = [0.0] * n
-    evaporated = [0.0] * n
-    retain = (retain_fraction if retain_fraction is not None else np.zeros(n)).tolist()
-    loss = (loss_fraction if loss_fraction is not None else np.zeros(n)).tolist()
-    is_ocean_list = is_ocean.tolist()
-    flow_target_list = flow_target.tolist()
-
-    order, stuck = _routing_order(elevation, is_ocean, flow_target)
-    for i in order:
-        _apply_downstream_node_losses(
-            i, through_flux, erosion_only_flux, loss, retain, deposited, retained, evaporated
-        )
-
-        target = flow_target_list[i]
-        if target < 0:
-            deposited[i] += through_flux[i]
-            sink_settlement[i] += through_flux[i]
-            continue
-        if is_ocean_list[target]:
-            deposited[target] += through_flux[i]
-            ocean_export[target] += through_flux[i]
-        else:
-            through_flux[target] += through_flux[i]
-            if erosion_only_flux is not None:
-                erosion_only_flux[target] += erosion_only_flux[i]
-    # A node on a flow cycle has no valid place in the sweep. Apply its losses and retention,
-    # then name the remainder as cycle settlement instead of making it indistinguishable from
-    # ordinary sink settlement (#731).
-    for i in stuck:
-        _apply_downstream_node_losses(
-            i, through_flux, erosion_only_flux, loss, retain, deposited, retained, evaporated
-        )
-        deposited[i] += through_flux[i]
-        cycle_settlement[i] += through_flux[i]
-        if erosion_only_flux is not None:
-            erosion_only_flux[i] = 0.0
-
-    source_total = float(np.where(~is_ocean, source_amount, 0.0).sum())
-    residual = source_total - (
-        sum(retained) + sum(sink_settlement) + sum(ocean_export) + sum(cycle_settlement) + sum(evaporated)
-    )
-    if erosion_only_flux is not None:
-        erosion_only_result = np.array(erosion_only_flux)
-    else:
-        erosion_only_result = None
-    return DownstreamRoutingResult(
-        np.array(through_flux), np.array(deposited), np.array(retained), np.array(sink_settlement),
-        np.array(ocean_export), np.array(cycle_settlement), np.array(evaporated), erosion_only_result,
-        residual,
-    )
-
-
-def _deliver_unowned_river_overflow_to_ocean(route: RiverRoutingResult, is_ocean: np.ndarray):
-    """Give exported lake water that stops on land a named ocean destination (#731).
-
-    Lake-to-lake transfers are resolved in `lakes.solve_lakes_prognostic`. Any remainder
-    settled by the river pass at a land sink or cycle has no lake body to receive it, so credit
-    it to the ocean. Return any remainder and its node for the no-ocean warning.
-    """
-    land_settlement = route.settled_m3.copy()
-    land_settlement[is_ocean] = 0.0
-    nodes = np.flatnonzero(land_settlement > 0.0)
-    if not len(nodes):
-        return 0.0, -1
-    ocean_nodes = np.flatnonzero(is_ocean)
-    total = float(land_settlement.sum())
-    if not len(ocean_nodes):
-        return total, int(nodes[np.argmax(land_settlement[nodes])])
-
-    # Global ocean credit has no resolved river mouth (#731). Keep it out of spatial
-    # settlement arrays so geology and saved-discharge initialization see only real outlets.
-    for settled_source in (
-        route.settled_runoff_m3, route.settled_meltwater_m3, route.settled_prior_storage_m3,
-    ):
-        settled_source[~is_ocean] = 0.0
-    route.ledger.unlocated_ocean_export_m3 += total
-    route.cycle_settlement_m3[~is_ocean] = 0.0
-    route.routed_m3[nodes] = 0.0
-    route.ledger.land_settlement_m3 = 0.0
-    route.ledger.ocean_export_m3 += total
-    route.ledger.residual_m3 = (
-        route.ledger.input_m3 + route.ledger.initial_storage_m3 - route.ledger.final_storage_m3
-        - route.ledger.evaporation_m3 - route.ledger.ocean_export_m3
-    )
-    return 0.0, -1
-
-
 def _warn_if_stranded_overflow(volume_m3: float, node_idx: int) -> None:
     if volume_m3 > 0.0:
         _logger.warning("Lake overflow stranded on land: %.6g m^3 total; largest settlement at node %d", volume_m3, node_idx)
-
-
-def _route_external_water_sources(
-    elevation: np.ndarray,
-    is_ocean: np.ndarray,
-    targets: np.ndarray,
-    dry_runoff_m3: np.ndarray,
-    wet_precip_m3: np.ndarray,
-    meltwater_m3: np.ndarray,
-    dry_transit_loss: np.ndarray,
-    transit_loss: np.ndarray,
-) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """Route physical sources with their own transit-loss rules (#587)."""
-    return {
-        "dry_runoff": route_downstream(
-            elevation, is_ocean, targets, dry_runoff_m3, loss_fraction=dry_transit_loss
-        ),
-        "meltwater": route_downstream(
-            elevation, is_ocean, targets, meltwater_m3, loss_fraction=transit_loss
-        ),
-        "wet_precip": route_downstream(
-            elevation, is_ocean, targets, wet_precip_m3, loss_fraction=np.zeros(len(elevation))
-        ),
-    }
-
-
-def river_residence_time_s(length_m: np.ndarray, discharge_m3_s: np.ndarray) -> np.ndarray:
-    """Reach travel time `L/U` from Raymond et al.'s (2012) mean velocity `U = 0.19 Q^0.29`,
-    bounded by RIVER_MAX_RESIDENCE_SECONDS for vanishing discharge (RFC 0016 G0, #725)."""
-    length = np.maximum(np.asarray(length_m, dtype=float), 1.0)
-    velocity = 0.19 * np.power(np.clip(np.asarray(discharge_m3_s, dtype=float), 0.0, None), 0.29)
-    residence = np.full(np.broadcast_shapes(length.shape, velocity.shape), RIVER_MAX_RESIDENCE_SECONDS)
-    np.divide(length, velocity, out=residence, where=velocity > 0.0)
-    return np.clip(residence, 1.0, RIVER_MAX_RESIDENCE_SECONDS)
-
-
-def _sweep_river_reaches_python(
-    order, target, is_ocean, stores, tau_s, dt_s, storage_0, runoff, melt, prior, runoff_loss, melt_loss,
-):
-    """The reservoir form of `route_downstream`: each node in `order` applies the exact
-    constant-inflow update, then loses and passes on its outflow as that sweep would. A node
-    that doesn't store water passes on all it receives (`storage_0` included). Mutates the
-    source arrays, which accumulate inflow as the sweep moves down."""
-    n = len(target)
-    storage_1 = np.zeros(n)
-    gross_out = np.zeros(n)
-    routed = np.zeros(n)
-    settled_runoff = np.zeros(n)
-    settled_melt = np.zeros(n)
-    settled_prior = np.zeros(n)
-    ocean_export = np.zeros(n)
-    evaporation = np.zeros(n)
-    inflow = np.zeros(n)
-    residual = np.zeros(n)
-    for i in order:
-        total_in = runoff[i] + melt[i] + prior[i]
-        inflow[i] = total_in
-        pass_fraction = 1.0
-        released = storage_0[i]
-        if stores[i] and dt_s > 0.0:
-            ratio = dt_s / tau_s[i]
-            drained = -np.expm1(-ratio)
-            released = storage_0[i] * drained
-            held = total_in * drained / ratio
-            storage_1[i] = storage_0[i] - released + held
-            pass_fraction = 1.0 - drained / ratio
-        elif stores[i]:
-            released = 0.0
-            pass_fraction = 0.0
-            storage_1[i] = storage_0[i]
-        out_runoff = runoff[i] * pass_fraction
-        out_melt = melt[i] * pass_fraction
-        out_prior = prior[i] * pass_fraction + released
-        gross_out[i] = out_runoff + out_melt + out_prior
-        residual[i] = storage_0[i] + total_in - storage_1[i] - gross_out[i]
-        # Water released from storage is mostly channel runoff, so it takes the runoff loss.
-        kept_runoff = out_runoff * (1.0 - runoff_loss[i])
-        kept_melt = out_melt * (1.0 - melt_loss[i])
-        kept_prior = out_prior * (1.0 - runoff_loss[i])
-        routed[i] = kept_runoff + kept_melt + kept_prior
-        evaporation[i] = gross_out[i] - routed[i]
-        downstream = target[i]
-        if downstream < 0:
-            settled_runoff[i] += kept_runoff
-            settled_melt[i] += kept_melt
-            settled_prior[i] += kept_prior
-        elif is_ocean[downstream]:
-            settled_runoff[downstream] += kept_runoff
-            settled_melt[downstream] += kept_melt
-            settled_prior[downstream] += kept_prior
-            ocean_export[downstream] += routed[i]
-        else:
-            runoff[downstream] += kept_runoff
-            melt[downstream] += kept_melt
-            prior[downstream] += kept_prior
-    return (
-        storage_1, gross_out, routed, settled_runoff, settled_melt, settled_prior, ocean_export,
-        evaporation, inflow, residual,
-    )
-
-
-def _sweep_river_reaches(
-    order, target, is_ocean, stores, tau_s, dt_s, storage_0, runoff, melt, prior, runoff_loss, melt_loss,
-):
-    arrays = (order, target, is_ocean, stores, tau_s, storage_0, runoff, melt, prior, runoff_loss, melt_loss)
-    dtypes = (np.int64, np.int64, bool, bool, np.float64, np.float64, np.float64, np.float64,
-              np.float64, np.float64, np.float64)
-    if (
-        _routing_rust.has_kernel("sweep_river_reaches_rs")
-        and all(isinstance(a, np.ndarray) and a.dtype == dtype and a.flags.c_contiguous
-                for a, dtype in zip(arrays, dtypes, strict=True))
-        and all(a.flags.writeable for a in (runoff, melt, prior))
-        and not any(np.shares_memory(arrays[i], b) for i in (6, 7, 8)
-                    for j, b in enumerate(arrays) if i != j)
-    ):
-        return _routing_rust.sweep_river_reaches(
-            order, target, is_ocean, stores, tau_s, dt_s, storage_0, runoff, melt, prior, runoff_loss, melt_loss,
-        )
-    return _sweep_river_reaches_python(
-        order, target, is_ocean, stores, tau_s, dt_s, storage_0, runoff, melt, prior, runoff_loss, melt_loss,
-    )
-
-
-def route_river_reservoirs(
-    points: np.ndarray,
-    elevation: np.ndarray,
-    is_ocean: np.ndarray,
-    flow_target: np.ndarray,
-    stores_water: np.ndarray,
-    runoff_m3_per_yr: np.ndarray,
-    meltwater_m3_per_yr: np.ndarray,
-    prior_storage_m3: np.ndarray,
-    discharge_m3_s: np.ndarray,
-    years: float,
-    runoff_loss: np.ndarray,
-    meltwater_loss: np.ndarray,
-    *,
-    initial_discharge_m3_s: np.ndarray | None = None,
-) -> RiverRoutingResult:
-    """Integrate RFC 0016's conservative linear reservoir over each routed reach (#725).
-
-    `V1 = V0 e^(-dt/tau) + I tau (1 - e^(-dt/tau))`, and the outflow `V0 + I dt - V1` goes to the
-    reach's own target. A steady reach therefore delivers exactly what `route_downstream` does.
-    `discharge_m3_s` sets each reach's travel time, so the update stays linear in its inflow.
-    Only `stores_water` reaches hold water: lake-covered nodes, sinks and flow cycles pass it on
-    unchanged, so lake and river reservoirs stay disjoint and destinations match the control.
-    Water left on a node that stopped being a reach moves on, into a lake or the ocean.
-    `initial_discharge_m3_s` starts storage at `Q tau(Q)`, booked as initial state, not as input.
-    """
-    n = len(flow_target)
-    interval_years = max(float(years), 0.0)
-    target = np.asarray(flow_target, dtype=np.int64).copy()
-    is_ocean = np.asarray(is_ocean, dtype=bool)
-    order, stuck = _routing_order(elevation, is_ocean, target)
-    target[stuck] = -1
-    sweep_order = np.asarray(order + stuck, dtype=np.int64)
-    stores = np.asarray(stores_water, dtype=bool) & (target >= 0) & ~is_ocean
-    tau_s = river_residence_time_s(_flow_edge_length_m(points, target), discharge_m3_s)
-
-    storage_0 = np.maximum(np.asarray(prior_storage_m3, dtype=float), 0.0).copy()
-    if initial_discharge_m3_s is not None:
-        initial_q = np.maximum(initial_discharge_m3_s, 0.0)
-        initial_tau_s = river_residence_time_s(_flow_edge_length_m(points, target), initial_q)
-        storage_0 = np.where(stores, initial_q * initial_tau_s, 0.0)
-    initial_storage = storage_0.copy()
-    initial_total = float(storage_0.sum())
-    # Land that drowned this step hands its river water straight to the ocean.
-    drowned_m3 = np.where(is_ocean, storage_0, 0.0)
-    storage_0[is_ocean] = 0.0
-
-    runoff = np.where(is_ocean, 0.0, np.maximum(runoff_m3_per_yr, 0.0)) * interval_years
-    melt = np.where(is_ocean, 0.0, np.maximum(meltwater_m3_per_yr, 0.0)) * interval_years
-    input_total = float(runoff.sum() + melt.sum())
-    (
-        storage_1, outflow, routed, settled_runoff, settled_melt, settled_prior, ocean_export,
-        evaporation, inflow, reach_residual,
-    ) = _sweep_river_reaches(
-        sweep_order, target, is_ocean, stores, tau_s, interval_years * SECONDS_PER_YEAR, storage_0,
-        runoff, melt, np.zeros(n),
-        np.clip(np.asarray(runoff_loss, dtype=float), 0.0, 1.0),
-        np.clip(np.asarray(meltwater_loss, dtype=float), 0.0, 1.0),
-    )
-    settled_prior += drowned_m3
-    ocean_export += drowned_m3
-    outflow += drowned_m3
-
-    final_total = float(storage_1.sum())
-    evaporation_total = float(evaporation.sum())
-    ocean_total = float(ocean_export.sum())
-    settled = settled_runoff + settled_melt + settled_prior
-    cycle_settlement = np.zeros(n)
-    cycle_settlement[stuck] = settled[stuck]
-    land_settlement = float(settled[~is_ocean].sum())
-    ledger = RiverWaterLedger(
-        input_m3=input_total,
-        lake_overflow_m3=0.0,
-        initial_storage_m3=initial_total,
-        final_storage_m3=final_total,
-        gross_outflow_m3=float(outflow.sum()),
-        evaporation_m3=evaporation_total,
-        land_settlement_m3=land_settlement,
-        ocean_export_m3=ocean_total,
-        residual_m3=(
-            input_total + initial_total - final_total - evaporation_total - ocean_total
-            - land_settlement
-        ),
-        max_reach_residual_m3=float(np.abs(reach_residual).max()) if n else 0.0,
-    )
-    return RiverRoutingResult(
-        initial_storage, storage_1, outflow, routed, settled_runoff, settled_melt, settled_prior,
-        cycle_settlement, ocean_export, evaporation, inflow, reach_residual, ledger,
-    )
-
-
-def _meltwater_source_ledger(
-    source_m3_per_yr: np.ndarray,
-    source_loss: np.ndarray,
-    points: np.ndarray,
-    elevation: np.ndarray,
-    is_ocean: np.ndarray,
-    targets: np.ndarray,
-    river_reach: np.ndarray,
-    discharge_m3_s: np.ndarray,
-    years: float,
-    lake_owned: np.ndarray,
-    *,
-    ocean_source_m3_per_yr: float = 0.0,
-    input_m3_per_yr: float | None = None,
-) -> MeltwaterSourceLedger:
-    """Attribute this interval's source through the linear river reservoirs (#1019).
-
-    `input_m3_per_yr` may retain the pre-routing input so the glacier ledger also checks
-    the mass transferred from the ice drainage graph to ground routing.
-    """
-    zeros = np.zeros(len(source_m3_per_yr))
-    routed = route_river_reservoirs(
-        points, elevation, is_ocean, targets, river_reach, zeros, source_m3_per_yr,
-        zeros, discharge_m3_s, years, source_loss, source_loss,
-    )
-    settled = routed.settled_meltwater_m3
-    return MeltwaterSourceLedger(
-        input_m3=(
-            routed.ledger.input_m3 + ocean_source_m3_per_yr * years
-            if input_m3_per_yr is None else input_m3_per_yr * years
-        ),
-        lake_supply_m3=float(settled[~is_ocean & lake_owned].sum()),
-        land_settlement_m3=float(settled[~is_ocean & ~lake_owned].sum()),
-        ocean_export_m3=routed.ledger.ocean_export_m3 + ocean_source_m3_per_yr * years,
-        transit_loss_m3=routed.ledger.evaporation_m3,
-        river_storage_m3=routed.ledger.final_storage_m3,
-    )
-
-
-def _merge_river_passes(runoff: RiverRoutingResult, overflow: RiverRoutingResult) -> RiverWaterLedger:
-    """One network budget for the runoff pass and the exported-overflow pass that follows it.
-    The overflow pass's input is water the lake ledger already debited as it left."""
-    first, second = runoff.ledger, overflow.ledger
-    return RiverWaterLedger(
-        input_m3=first.input_m3,
-        lake_overflow_m3=second.input_m3,
-        initial_storage_m3=first.initial_storage_m3 + second.initial_storage_m3,
-        final_storage_m3=first.final_storage_m3 + second.final_storage_m3,
-        gross_outflow_m3=first.gross_outflow_m3 + second.gross_outflow_m3,
-        evaporation_m3=first.evaporation_m3 + second.evaporation_m3,
-        land_settlement_m3=first.land_settlement_m3 + second.land_settlement_m3,
-        ocean_export_m3=first.ocean_export_m3 + second.ocean_export_m3,
-        residual_m3=first.residual_m3 + second.residual_m3,
-        max_reach_residual_m3=max(first.max_reach_residual_m3, second.max_reach_residual_m3),
-        unlocated_ocean_export_m3=first.unlocated_ocean_export_m3 + second.unlocated_ocean_export_m3,
-    )
-
-
-def seasonal_positive_degrees(mean_c: np.ndarray, amplitude_c: np.ndarray, threshold_c: float = GLACIER_MELT_THRESHOLD_C) -> np.ndarray:
-    """Year-averaged degrees above `threshold_c` of a sinusoidal annual cycle with annual mean
-    `mean_c` and half-amplitude `amplitude_c`: mean of max(mean + amplitude * cos(t) -
-    threshold, 0) over t. Closed form, with d = mean - threshold and phi = arccos(-d /
-    amplitude) the half-width of the above-threshold part of the cycle:
-    (d * phi + sqrt(amplitude^2 - d^2)) / pi when |d| < amplitude, d when the whole year is
-    above, 0 when it's all below. Zero amplitude reduces to max(d, 0). Smooth and increasing
-    in both `mean_c` and `amplitude_c` (for d < amplitude)."""
-    d = np.asarray(mean_c, dtype=float) - threshold_c
-    amp = np.clip(np.asarray(amplitude_c, dtype=float), 0.0, None)
-    d, amp = np.broadcast_arrays(d, amp)
-    out = np.clip(d, 0.0, None)
-    partial = np.abs(d) < amp
-    if np.any(partial):
-        dp, ap = d[partial], amp[partial]
-        out[partial] = (dp * np.arccos(-dp / ap) + np.sqrt(ap * ap - dp * dp)) / np.pi
-    return out
-
-
-def seasonal_fraction_above(mean_c: np.ndarray, amplitude_c: np.ndarray, threshold_c: float = FREEZE_POINT_C) -> np.ndarray:
-    """Fraction of a sinusoidal year spent above `threshold_c` (issue #608).
-
-    The above-threshold interval is `2 * phi`, where `phi = arccos(-d / amplitude)` and
-    `d = mean - threshold`. With no seasonal swing, the whole year is above only when the
-    mean is strictly above the threshold. At exactly the threshold with zero amplitude, use
-    the 0.5 limit as amplitude approaches zero from above.
-    """
-    d = np.asarray(mean_c, dtype=float) - threshold_c
-    amp = np.clip(np.asarray(amplitude_c, dtype=float), 0.0, None)
-    d, amp = np.broadcast_arrays(d, amp)
-    fraction = np.where(d > 0.0, 1.0, np.where((d == 0.0) & (amp == 0.0), 0.5, 0.0))
-    partial = (amp > 0.0) & (np.abs(d) < amp)
-    if np.any(partial):
-        fraction[partial] = np.arccos(np.clip(-d[partial] / amp[partial], -1.0, 1.0)) / np.pi
-    return np.clip(fraction, 0.0, 1.0)
-
-
-def seasonal_open_mean_c(mean_c: np.ndarray, amplitude_c: np.ndarray, threshold_c: float = FREEZE_POINT_C) -> np.ndarray:
-    """Mean temperature during the above-threshold part of a sinusoidal year (#608)."""
-    mean = np.asarray(mean_c, dtype=float)
-    amp = np.clip(np.asarray(amplitude_c, dtype=float), 0.0, None)
-    mean, amp = np.broadcast_arrays(mean, amp)
-    d = mean - threshold_c
-    open_mean = np.full(d.shape, threshold_c, dtype=float)
-    always_open = d >= amp
-    open_mean[always_open] = mean[always_open]
-    partial = (amp > 0.0) & (d > -amp) & (d < amp)
-    if np.any(partial):
-        phi = np.arccos(np.clip(-d[partial] / amp[partial], -1.0, 1.0))
-        open_mean[partial] = mean[partial] + amp[partial] * np.sin(phi) / phi
-    return open_mean
-
-
-def seasonal_freezing_degrees(mean_c: np.ndarray, amplitude_c: np.ndarray, threshold_c: float = FREEZE_POINT_C) -> np.ndarray:
-    """Year-averaged degrees below `threshold_c` in a sinusoidal cycle (#608)."""
-    return seasonal_positive_degrees(threshold_c - np.asarray(mean_c, dtype=float), amplitude_c, 0.0)
 
 
 def _lake_water_surface_temperature_c(
@@ -4034,6 +2968,22 @@ def _fewest_hops_path(indptr, indices, elevation, is_ocean, source, target, leve
     return path
 
 
+# The reference implementations as defined, so a test that monkeypatches either one also
+# routes `_spill_path` through it rather than through the native kernel.
+_REFERENCE_SPILL_PASS_LEVEL = _spill_pass_level
+_REFERENCE_FEWEST_HOPS_PATH = _fewest_hops_path
+
+
+def _spill_path_can_use_rust() -> bool:
+    """True when the native spill-path kernel is loaded and neither reference search is
+    monkeypatched."""
+    return (
+        _spill_path_rust.RUST_AVAILABLE
+        and _spill_pass_level is _REFERENCE_SPILL_PASS_LEVEL
+        and _fewest_hops_path is _REFERENCE_FEWEST_HOPS_PATH
+    )
+
+
 def _spill_path(fields: HydrologyFields, adjacency: tuple[np.ndarray, np.ndarray], source: int, target: int) -> list[int]:
     """The nodes a spill from `source` to `target` crosses over `adjacency`'s neighbour edges:
     the fewest hops among paths that never rise above the lowest pass between them (found
@@ -4046,10 +2996,8 @@ def _spill_path(fields: HydrologyFields, adjacency: tuple[np.ndarray, np.ndarray
     elevation = np.asarray(fields.elevation, dtype=np.float64)
     is_ocean = np.asarray(fields.is_ocean, dtype=np.bool_)
     ceiling = float(_spill_path_ceiling(fields, source))
-    from .. import _render_rust
-
-    if _render_rust.spill_path_can_use_rust():
-        return _render_rust.spill_path(
+    if _spill_path_can_use_rust():
+        return _spill_path_rust.spill_path(
             indptr, indices, elevation, is_ocean, source, target, ceiling, SPILL_PATH_MAX_NODES
         )
     level = _spill_pass_level(

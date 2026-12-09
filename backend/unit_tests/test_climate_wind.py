@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from app.healpix_grid import build as build_healpix_grid
-from app.hydroclimate import _climate_rust, climate, climate_wind, fluid_dynamics_healpix
+from app.hydroclimate import _climate_rust, climate_grid, climate_wind, fluid_dynamics_healpix
 
 
 def _ring_spread(values: np.ndarray, ring_groups: np.ndarray, n_rings: int) -> float:
@@ -25,12 +25,12 @@ def _ring_spread(values: np.ndarray, ring_groups: np.ndarray, n_rings: int) -> f
 
 def test_density_grid_mapping_and_solstice_declinations():
     expected_nside = {0.5: 32, 1.0: 32, 2.0: 128, 4.0: 128, 8.0: 128}
-    assert set(expected_nside) == set(climate.CLIMATE_DENSITY_CHOICES)
+    assert set(expected_nside) == set(climate_grid.CLIMATE_DENSITY_CHOICES)
     for density, nside in expected_nside.items():
         assert climate_wind.wind_nside_for_density(density) == nside
     geom = climate_wind.wind_geometry_for_density(1.0)
     assert geom.wind_nside == 32
-    assert geom.target_shape == climate.grid_dimensions(1.0)
+    assert geom.target_shape == climate_grid.grid_dimensions(1.0)
 
     with pytest.raises(ValueError, match="climate_density"):
         climate_wind.wind_nside_for_density(0.0)
@@ -354,8 +354,8 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
         tilt_deg,
         smooth_thermal=partial(_thermal_smoother(grid, 8)),
     )
-    target_shape = climate.grid_dimensions(1.0)
-    target_lat, target_lon, target_xyz = climate._build_grid(*target_shape)
+    target_shape = climate_grid.grid_dimensions(1.0)
+    target_lat, target_lon, target_xyz = climate_grid.build_grid(*target_shape)
     flat_xyz = target_xyz.reshape(-1, 3)
     target_basis = geographic_basis(flat_xyz, np.tile(np.radians(target_lon), len(target_lat)))
     target_indices = _pixels_at_xyz(grid, flat_xyz)

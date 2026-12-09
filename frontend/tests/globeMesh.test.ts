@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { decodeGlobeMesh, type ElevationPalette } from "../src/globeMesh.js";
 
-// Written by backend unit_tests/test_globe_mesh.py (write_golden_fixture), which checks its
-// encoder against the same bytes.
+// Written by backend unit_tests/test_globe_mesh.py (write_golden_fixture). It and
+// test_globe_mesh_core.py check the encoder against the same bytes.
 function fixture(): ArrayBuffer {
   const bytes = readFileSync(new URL("./fixtures/globe_mesh_v1.bin", import.meta.url));
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;

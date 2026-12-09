@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from app.hydroclimate import _routing_rust, hydrology
+from app.hydroclimate import _routing_rust, hydrology_routing as hydrology
 
 
 @pytest.mark.skipif(not _routing_rust.RUST_AVAILABLE, reason="Rust extension unavailable")

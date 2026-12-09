@@ -61,6 +61,7 @@ import ModalShell from "./ModalShell";
 import AdminSession from "./AdminSession";
 import { isDebugUiEnabled, useSession } from "./session";
 import ProbePopup from "./ProbePopup";
+import DataCredit from "./DataCredit";
 import { PREMADE_WORLDS } from "./premadeWorlds";
 import { CRATON_LEGEND_LABEL, faultKindForLegendLabel, highlightTargetFor } from "./legendData";
 import { centerOfRotation, IDENTITY_ROTATION, rotationForCenter } from "./rotation";
@@ -3294,6 +3295,7 @@ export default function App() {
                   fit; "Dragons &amp; Zombie World" is an original interpretation of a
                   well-known fantasy world's geography, not a reproduction of any map.
                 </div>
+                <DataCredit />
               </div>
             )}
 

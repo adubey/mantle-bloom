@@ -1,4 +1,5 @@
-"""Client-rendered (tessellated) recordings (#1166): the frame exchange and the run loop."""
+"""Client-rendered (tessellated) recordings (#1166): the run loop. The frame exchange on its own
+is tested in test_client_frames.py (#1184)."""
 
 import io
 import threading
@@ -10,7 +11,8 @@ import pytest
 from PIL import Image
 
 from app import client_animation
-from app.client_animation import ClientFrameExchange, FrameUploadError, stream_client_rendered_animation
+from app.client_animation import stream_client_rendered_animation
+from app.client_frames import ClientFrameExchange
 
 W, H = 64, 48
 
@@ -104,32 +106,6 @@ def test_stop_before_any_upload_is_an_error_not_an_empty_video():
         _run(_fake_world(), exchange, stop=stop)
 
 
-def test_wrong_size_unreadable_and_unpublished_uploads_are_refused():
-    exchange = ClientFrameExchange(W, H)
-    exchange.offer(0, b"x", 0.0)
-    with pytest.raises(FrameUploadError, match="expected 64x48"):
-        exchange.submit(0, _png(width=W + 2))
-    with pytest.raises(FrameUploadError):
-        exchange.submit(0, b"not a png")
-    with pytest.raises(KeyError):
-        exchange.submit(5, _png())
-    assert exchange.submit(0, _png(mode="RGBA"))  # alpha is dropped
-
-
-def test_duplicate_uploads_do_nothing_and_out_of_order_uploads_wait():
-    exchange = ClientFrameExchange(W, H)
-    for k in range(3):
-        exchange.offer(k, b"s", float(k))
-    assert exchange.submit(1, _png())
-    assert exchange.take_ready() is None  # frame 0 hasn't arrived
-    assert exchange.submit(1, _png()) is False  # same frame again
-    assert exchange.submit(0, _png())
-    assert [exchange.take_ready()[0], exchange.take_ready()[0]] == [0, 1]
-    assert exchange.submit(0, _png()) is False  # already encoded
-    assert exchange.snapshot(0) is None  # ...so its snapshot is gone
-    assert exchange.snapshot(2) == b"s"
-
-
 def test_an_odd_size_is_cropped_to_even_like_the_2d_path():
     exchange = ClientFrameExchange(W + 1, H + 1)
 
@@ -192,19 +168,3 @@ def test_frame_ready_is_not_dropped_when_a_slow_subscriber_overflows_its_preview
     job.finish_done("done\n", stopped_early=False, error=None, elapsed_years=0.0)
     lines = list(job.iter_stream(sub))
     assert "ready0\n" in lines
-
-
-def test_an_upload_racing_a_close_is_not_kept():
-    exchange = ClientFrameExchange(W, H)
-    exchange.offer(0, b"s", 0.0)
-    real_open = Image.open
-
-    def closing_open(*args, **kwargs):  # the run ends while the PNG is being decoded
-        exchange.close()
-        return real_open(*args, **kwargs)
-
-    from unittest import mock
-
-    with mock.patch.object(Image, "open", closing_open):
-        assert exchange.submit(0, _png()) is False
-    assert exchange.take_ready() is None

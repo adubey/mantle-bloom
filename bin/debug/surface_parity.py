@@ -34,7 +34,7 @@ sys.path.insert(0, str(REPO / "backend"))
 import numpy as np  # noqa: E402
 import scipy  # noqa: E402
 
-from app import surface_parity, surface_parity_gates  # noqa: E402
+from app import surface_parity, surface_parity_gates, surface_parity_renders  # noqa: E402
 
 
 def config_from_args(args: argparse.Namespace) -> surface_parity.RunConfig:
@@ -74,7 +74,10 @@ def provenance(argv: list[str]) -> dict:
 
 
 def _run_one(config: surface_parity.RunConfig, seed: int, out: Path, initial_world: Path | None = None) -> str:
-    surface_parity.run_world(config, seed, out, log=lambda message: print(message, flush=True), initial_world=initial_world)
+    surface_parity.run_world(
+        config, seed, out, log=lambda message: print(message, flush=True), initial_world=initial_world,
+        render_views=surface_parity_renders.render_views,
+    )
     return surface_parity.run_name(seed)
 
 

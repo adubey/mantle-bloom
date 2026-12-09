@@ -24,12 +24,18 @@ __init__.py, a non-Python file like app/data/*.json, a unit_tests/ helper such a
 quad_fixtures.py, a parse error -- falls back to "affected == everything", as does a change to
 the backend's dependency pins (FULL_SUITE_FILES), since a wrong "nothing affected" is a
 silent gap in coverage where a wrong "run everything" just costs time.
+
+A change under backend/rust/ is traced through the extension (rust_dependents): the edited
+source file, the Rust files that use it, the functions and classes lib.rs registers from
+those, and the app modules and tests that name them. Anything that can't be traced that way
+(lib.rs, Cargo files, a source nothing in Python names) counts as every Rust caller.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import re
 import subprocess
 import sys
 from fnmatch import fnmatch
@@ -47,13 +53,19 @@ FULL_SUITE_FILES = {
     BACKEND / "requirements.txt",
     BACKEND / "requirements-runtime.txt",
 }
-# Files outside backend/app that map directly to Python modules in the import graph.
-RUST_AFFECTED_MODULES = ("hydroclimate._glacier_rust",)
+# The native extension built from RUST_DIR, and how its sources name each other and register
+# what Python can call (see rust_dependents).
+RUST_EXTENSION = "mantle_bloom_rust"
+RUST_SOURCE = RUST_DIR / "src"
+RUST_REGISTRATION = re.compile(r"(?:wrap_pyfunction!\(\s*|add_class::<\s*)(\w+)::(?:\w+::)*(\w+)")
+RUST_PATH = re.compile(r"\b(?:crate|super)::(\w+)")
+RUST_PATH_GROUP = re.compile(r"\b(?:crate|super)::\{([^;]*)\}")
 # Files outside backend/ that a test exercises without importing them.
 EXTRA_TEST_DEPENDENCIES = {
     REPO_ROOT / "bin" / "list_affected_tests.py": TESTS_DIR / "test_list_affected_tests.py",
     REPO_ROOT / "bin" / "peer_review.py": TESTS_DIR / "test_peer_review.py",
     REPO_ROOT / "bin" / "debug" / "ledger_history.py": TESTS_DIR / "test_ledger_history.py",
+    REPO_ROOT / "bin" / "debug" / "build_earth_save.py": TESTS_DIR / "test_build_earth_save.py",
 }
 
 
@@ -106,6 +118,69 @@ def module_name(path: Path) -> str | None:
     if path.suffix != ".py" or path.name == "__init__.py":
         return None
     return ".".join(path.relative_to(APP_DIR).with_suffix("").parts)
+
+
+def rust_source_module(path: Path) -> str | None:
+    """The crate's top-level module a source file belongs to ("render" for
+    src/render/biomes.rs), or None for lib.rs and anything that isn't a Rust source."""
+    if path.suffix != ".rs" or RUST_SOURCE not in path.parents:
+        return None
+    name = Path(path.relative_to(RUST_SOURCE).parts[0]).stem
+    return None if name == "lib" else name
+
+
+def rust_exports() -> dict[str, set[str]]:
+    """Crate module -> the Python names lib.rs registers from it."""
+    lib = RUST_SOURCE / "lib.rs"
+    exports: dict[str, set[str]] = {}
+    for module, name in RUST_REGISTRATION.findall(lib.read_text() if lib.exists() else ""):
+        exports.setdefault(module, set()).add(name)
+    return exports
+
+
+def rust_users() -> dict[str, set[str]]:
+    """Crate module -> the other crate modules that refer to it through `crate::`/`super::`."""
+    users: dict[str, set[str]] = {}
+    for path in RUST_SOURCE.rglob("*.rs"):
+        module = rust_source_module(path)
+        if module is None:
+            continue
+        text = path.read_text()
+        used = set(RUST_PATH.findall(text))
+        for group in RUST_PATH_GROUP.findall(text):
+            used.update(re.findall(r"(?:^|,)\s*(\w+)", group))
+        for other in used - {module}:
+            users.setdefault(other, set()).add(module)
+    return users
+
+
+def rust_dependents(changed: set[Path], python_files: list[Path]) -> set[Path]:
+    """The app modules and test files among `python_files` that changes to these backend/rust
+    files can reach."""
+    sources = {path: path.read_text() for path in python_files}
+    exports, users = rust_exports(), rust_users()
+
+    def naming(names: set[str]) -> set[Path]:
+        if not names:
+            return set()
+        pattern = re.compile(r"\b(?:" + "|".join(sorted(names)) + r")\b")
+        return {path for path, text in sources.items() if pattern.search(text)}
+
+    every_caller = {path for path, text in sources.items() if RUST_EXTENSION in text}
+    every_caller |= naming(set().union(*exports.values()) if exports else set())
+
+    reached: set[Path] = set()
+    for path in changed:
+        module = rust_source_module(path)
+        affected: set[str] = set()
+        frontier = [module] if module else []
+        while frontier:
+            current = frontier.pop()
+            if current not in affected:
+                affected.add(current)
+                frontier.extend(users.get(current, ()))
+        reached |= naming({name for m in affected for name in exports.get(m, ())}) or every_caller
+    return reached
 
 
 def imported_app_modules(path: Path, known_modules: set[str]) -> set[str] | None:
@@ -211,11 +286,16 @@ def main() -> int:  # noqa: C901
     changed_modules: set[str] = set()
     unresolved: set[Path] = set()
     extra_tests: set[Path] = set()
+    rust_changed = {f for f in changed if RUST_DIR in f.parents and (RUST_DIR / "target") not in f.parents}
+    if rust_changed:
+        for f in rust_dependents(rust_changed, app_files + test_files):
+            if APP_DIR not in f.parents:
+                extra_tests.add(f)
+            elif mod := module_name(f):
+                changed_modules.add(mod)
     for f in changed:
         if f in EXTRA_TEST_DEPENDENCIES:
             extra_tests.add(EXTRA_TEST_DEPENDENCIES[f])
-        elif RUST_DIR in f.parents and (RUST_DIR / "target") not in f.parents:
-            changed_modules.update(m for m in RUST_AFFECTED_MODULES if m in app_module_names)
         elif APP_DIR in f.parents:
             mod = module_name(f)
             if mod is None:

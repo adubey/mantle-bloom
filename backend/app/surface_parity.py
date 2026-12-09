@@ -1062,12 +1062,21 @@ def run_name(seed: int) -> str:
     return f"seed{seed}"
 
 
-def run_world(config: RunConfig, seed: int, out_dir: Path | None = None, log=print, initial_world: Path | None = None) -> tuple[dict, dict]:
+def run_world(
+    config: RunConfig, seed: int, out_dir: Path | None = None, log=print, initial_world: Path | None = None,
+    render_views=None,
+) -> tuple[dict, dict]:
     """Generate and step one world, returning (metrics document, timings document) and writing
     both under `out_dir` when given. With `initial_world`, continue a saved `.mbworld`
     instead of generating one: `seed` must match the save, checkpoint ages count from the
     save's own age, and the world's own densities apply (the config's are ignored). A
-    line-backed save converts on load, like any other load."""
+    line-backed save converts on load, like any other load.
+
+    `config.render` writes PNGs at each checkpoint through `render_views`
+    (`surface_parity_renders.render_views`). It is passed in rather than imported so the
+    parity metrics, and their tests, don't depend on the renderer (#1184)."""
+    if config.render and out_dir is not None and render_views is None:
+        raise ValueError("config.render needs render_views (surface_parity_renders.render_views)")
     checkpoint_steps = set(config.checkpoint_steps)
     sample = geometry.fibonacci_sphere(config.samples)
     instrumentation = Instrumentation()
@@ -1146,7 +1155,7 @@ def run_world(config: RunConfig, seed: int, out_dir: Path | None = None, log=pri
                     f"uncovered {metrics['coverage']['uncovered']:.4f}"
                 )
                 if renders_dir is not None:
-                    timing_row["render_s"] = _render(world, renders_dir, run_name(seed), step, config.render_size)
+                    timing_row["render_s"] = render_views(world, renders_dir, run_name(seed), config.render_size)
                 if config.load_checks:
                     result, loaded = load_check(world)
                     result["step"] = step
@@ -1169,17 +1178,6 @@ def _continuation_identical(world, loaded, years: float) -> bool:
     world_mod.step_world(world, years)
     world_mod.step_world(loaded, years)
     return state_hash(world) == state_hash(loaded)
-
-
-def _render(world, renders_dir: Path, name: str, step: int, size: tuple[int, int]) -> float:
-    from . import render_image
-
-    renders_dir.mkdir(parents=True, exist_ok=True)
-    started = time.perf_counter()
-    for view in ("elevation", "platesDetail"):
-        png = render_image.render_png(world, "eckert4", view, size[0], size[1])
-        (renders_dir / f"{name}-{world.elapsed_years / 1e6:g}myr-{view}.png").write_bytes(png)
-    return time.perf_counter() - started
 
 
 def load_results(out_dir: Path) -> list[tuple[dict, dict | None]]:

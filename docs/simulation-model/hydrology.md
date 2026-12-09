@@ -33,6 +33,14 @@ neighbor graph by finding the nearest cells across the whole planet (`FLOW_NEIGH
 8`, the same technique `erosion.py` already uses for its own whole-world slope pass), then
 runs the same three algorithms directly on it.
 
+`hydrology.py` owns the world adapter and the lake/glacier step order. Its array kernels
+live in `hydrology_routing.py` (flow direction, transport, reservoirs and their ledgers),
+`hydrology_ocean.py` (neighbours and ocean connectivity), and `hydrology_seasonal.py`
+(annual sinusoid integrals). These modules take supplied arrays without importing world or
+plate orchestration. Existing `hydrology` names remain available; its ocean wrapper passes
+the current thresholds, and its neighbour wrapper supplies the world's shared spatial index.
+River grouping and spill-path drawing still operate on `HydrologyFields` in `hydrology.py`.
+
 **Persistence comes for free.** A fixed-grid tectonic model has plates moving relative to
 its grid, so a persistent field like `channel_depth` needs deliberate semi-Lagrangian
 advection every step just to keep following the crust. mantle-bloom's terrain nodes already
@@ -1070,8 +1078,8 @@ reservoirs. See [Moisture recycling](climate.md#moisture-recycling).
 layer beyond the same `LAKE_COLOR_RGB`-style baking treatment lakes get (mantle-bloom has no
 SNOW biome, so this uses its own `GLACIER_COLOR_RGB`, distinct from both `LAKE_COLOR_RGB` and
 `elevation_colors`' own high-peak white/gray stops, applied the same nearest-neighbor-grid-resample way as lakes via
-`plates.collect_all_glacier_depth`), no stepped seasonal cycle (seasons are imputed into melt
-only; accumulation is still annual-mean-gated, with no seasonal rain/snow split). Issue #353
+`plates.collect_all_glacier_depth`), no stepped seasonal cycle (the rain/snow split and melt are
+imputed from an annual sinusoid). Issue #353
 also leaves out physical mass-balance units, calving from partly marine margins, seasonal
 basal hydrology (Schoof 2010), longitudinal stress coupling (its 1-10 ice-thickness length,
 Kamb & Echelmeyer 1986, is below node spacing), ice-shelf buttressing, and coupling the

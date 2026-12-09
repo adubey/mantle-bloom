@@ -18,12 +18,10 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from app.lithosphere_plate import generate_plates
 from app import main, persistence, plates
-from app.hydroclimate import hydrology
 from app.main import app
 from app.plates import MAX_AUTO_PLATES, MIN_AUTO_PLATES
 from app.plate_partition import MICROPLATE_TARGETS_KM2
 
-from .river_fixtures import spill_hop_fields
 
 
 _default_session = None
@@ -272,18 +270,6 @@ def test_generate_progress_lines_carry_phase_labels(client, monkeypatch):
     ]
 
 
-def test_river_summary_draws_a_spill_hop_along_neighbour_edges():
-    # Issue #520: the River Inspector's segments follow sink 2's spill path over the dry basin,
-    # not one straight segment from the sink to node 6 beyond the rim.
-    fields = spill_hop_fields(lake_m=0.0)
-    (river,) = hydrology.group_rivers(fields)
-
-    summary = main._river_summary(fields, river, 0)
-
-    step = float(np.linalg.norm(fields.points[1] - fields.points[0]))
-    lengths = [np.linalg.norm(np.subtract(b, a)) for a, b in summary["segments"]]
-    assert len(lengths) == 7
-    assert max(lengths) == pytest.approx(step, rel=1e-3)
 
 
 def test_render_before_generate_returns_404(client):
@@ -392,7 +378,11 @@ def test_real_step_progress_lines_all_carry_phase_labels(client):
     # The full path, not a fake: every line of a real step's stream carries a usable
     # label for the run overlay (#629).
     _post_generate(client, json={"seed": 9, "num_plates": 6})
+    before = client.get(f"/public/worlds/{_default_session.world_id}/world").json()["world"]
     lines = [json.loads(line) for line in _post_step(client, json={"years": 1_000_000}).text.splitlines() if line.strip()]
+    after = client.get(f"/public/worlds/{_default_session.world_id}/world").json()["world"]
+    assert after["revision"] != before["revision"]
+    assert after["elapsed_years"] == before["elapsed_years"] + 1_000_000
     progress = [m for m in lines if m["type"] == "progress"]
     # One line per user-visible span (#801), each with its label and group; the bar's
     # fraction never decreases and only the final "done" line completes it.
@@ -1263,34 +1253,6 @@ def test_lakes_and_lake_at_are_empty_before_the_first_step(client):
     assert at == {"kind": "no_basin", "basin": None}
 
 
-def test_lake_summary_floor_is_the_lowest_ground_under_sub_cell_relief():
-    # Issue #344: a one-cell lake wet only in its cell's low ground (relief 20 m about a
-    # 180.17 m mean) has its surface below the cell mean. The reported floor is that low
-    # ground, the level the lake model holds no water at, so it's never above the water.
-    import types
-
-    import numpy as np
-
-    from app.hydroclimate import hydrology, lakes
-
-    elevation = np.array([180.17, 185.0, 186.0])
-    hyps = lakes.CellHypsometry(elevation, np.full(3, 1.0e9), np.array([20.0, 0.0, 0.0]), 1.0e9)
-    members = np.array([0], dtype=np.int64)
-    water = 179.32
-    lake_depth = np.zeros(3)
-    lake_depth[0] = hyps.mean_depth(water, members)[0]
-    assert lake_depth[0] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M
-    lake = lakes.Lake(
-        lake_id=0, members=members, floor_elevation=180.17, min_depth=180.17, max_depth=180.34,
-        outlet_node_idx=0, current_water_elevation=water, sink_node_idx=0,
-    )
-    fields = types.SimpleNamespace(elevation=elevation, lake_depth=lake_depth, points=np.eye(3), hypsometry=hyps)
-
-    out = main._lake_basin_summary(fields, lake, 0, [], {}, is_lake=True)
-
-    assert out["water_elevation_m"] == pytest.approx(water)
-    assert out["floor_elevation_m"] == pytest.approx(160.17)
-    assert out["floor_elevation_m"] <= out["water_elevation_m"] <= out["outlet_elevation_m"]
 
 
 def test_lake_at_rejects_non_finite_query(client):
@@ -3495,7 +3457,7 @@ def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_s
     import struct
     import threading as _threading
 
-    from app import globe_mesh as _globe_mesh
+    from app import globe_mesh_core as _globe_mesh_core
 
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     result: dict = {}
@@ -3511,7 +3473,7 @@ def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_s
             assert _wait_until(lambda: client.get(f"/world/animate/frames/{frame}").status_code == 200, timeout=60)
             snapshot = client.get(f"/world/animate/frames/{frame}").content
             (mesh_length,) = struct.unpack_from("<I", snapshot)
-            assert snapshot[4:8] == _globe_mesh.MAGIC
+            assert snapshot[4:8] == _globe_mesh_core.MAGIC
             lines = json.loads(snapshot[4 + mesh_length:])
             assert set(lines) == {"map_rivers", "coastline_segments", "plates"}
             wrong = io.BytesIO()

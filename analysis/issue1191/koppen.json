@@ -1,0 +1,344 @@
+{
+ "save": "earth-etopo2022.bloom",
+ "elapsed_years": 0.0,
+ "node_density": 4.0,
+ "climate_density": 4.0,
+ "points": 160000,
+ "reference_land_points": 47637,
+ "spinup_relative_rain_change": [
+  0.08162742668140027,
+  0.005984008513662354,
+  0.005088529050222815,
+  0.005166960305158613,
+  0.005162041884542221,
+  0.005167300831277322,
+  0.005162041884542221,
+  0.005167300831277322
+ ],
+ "maps": {
+  "biome_view": {
+   "exact": 0.24367613409744526,
+   "major": 0.47670928060121337,
+   "near": 0.5853831703276515,
+   "continent_mean_exact": 0.17640611177076373,
+   "per_continent_exact": {
+    "North America": 0.1483152403778373,
+    "South America": 0.09891266222378113,
+    "Europe": 0.12157089228992203,
+    "Africa": 0.2166970314007073,
+    "Asia": 0.209722890737812,
+    "Australia": 0.26321795359452266
+   },
+   "reference_land_modelled_as_land": 0.9520120914415265
+  },
+  "climate_grid": {
+   "exact": 0.1910279824506161,
+   "major": 0.4492726242206688,
+   "near": 0.5552586678767799,
+   "continent_mean_exact": 0.17812699493815046,
+   "per_continent_exact": {
+    "North America": 0.15522345974904836,
+    "South America": 0.10031567870922484,
+    "Europe": 0.11983829049956685,
+    "Africa": 0.21541099560604438,
+    "Asia": 0.21247335487863578,
+    "Australia": 0.26550019018638266
+   },
+   "reference_land_modelled_as_land": 0.9251632134685224
+  }
+ },
+ "maps_without_recycling": {
+  "biome_view": {
+   "exact": 0.24226966433654512,
+   "major": 0.472888720952201,
+   "near": 0.5797084522022807,
+   "continent_mean_exact": 0.17407105628995687,
+   "per_continent_exact": {
+    "North America": 0.14958409699703934,
+    "South America": 0.09084531743247984,
+    "Europe": 0.11608431995379728,
+    "Africa": 0.2157325045547101,
+    "Asia": 0.209722890737812,
+    "Australia": 0.2624572080639026
+   },
+   "reference_land_modelled_as_land": 0.9520120914415265
+  },
+  "climate_grid": {
+   "exact": 0.1890547263681592,
+   "major": 0.44526313579780424,
+   "near": 0.5495011322464829,
+   "continent_mean_exact": 0.17511023365106734,
+   "per_continent_exact": {
+    "North America": 0.1559283800930495,
+    "South America": 0.09031918625043844,
+    "Europe": 0.11175281547790933,
+    "Africa": 0.2143392991104919,
+    "Asia": 0.2120607852575122,
+    "Australia": 0.26626093571700266
+   },
+   "reference_land_modelled_as_land": 0.9251632134685224
+  }
+ },
+ "classifier_on_1deg_fields": {
+  "observed_t_observed_p": {
+   "exact": 0.55815857421752,
+   "major": 0.7778197619497449,
+   "near": 0.8900163657251968,
+   "continent_mean_exact": 0.5458998126038773,
+   "per_continent_exact": {
+    "North America": 0.44452276892711123,
+    "South America": 0.42634163451420554,
+    "Europe": 0.49783424776205604,
+    "Africa": 0.6778480334369307,
+    "Asia": 0.45403286804648285,
+    "Australia": 0.7748193229364777
+   },
+   "reference_land_modelled_as_land": 0.9768247370741231
+  },
+  "modelled_t_observed_p": {
+   "exact": 0.3426748115960283,
+   "major": 0.6456116044251318,
+   "near": 0.8059163085998509,
+   "continent_mean_exact": 0.366834212897346,
+   "per_continent_exact": {
+    "North America": 0.4507260679543212,
+    "South America": 0.2951595931252192,
+    "Europe": 0.3312157089228992,
+    "Africa": 0.3686635944700461,
+    "Asia": 0.36649934676476653,
+    "Australia": 0.3887409661468239
+   },
+   "reference_land_modelled_as_land": 0.9768247370741231
+  },
+  "observed_t_modelled_p": {
+   "exact": 0.3346978189222663,
+   "major": 0.5168671410878098,
+   "near": 0.6284609798243829,
+   "continent_mean_exact": 0.2804022626237046,
+   "per_continent_exact": {
+    "North America": 0.1610038065698576,
+    "South America": 0.12855138547877937,
+    "Europe": 0.2191741264799307,
+    "Africa": 0.3937412924659736,
+    "Asia": 0.27442755965069104,
+    "Australia": 0.5055154050969951
+   },
+   "reference_land_modelled_as_land": 0.9768247370741231
+  },
+  "modelled_t_modelled_p": {
+   "exact": 0.18187543296177341,
+   "major": 0.4390704704326469,
+   "near": 0.568780918517582,
+   "continent_mean_exact": 0.1797336084008301,
+   "per_continent_exact": {
+    "North America": 0.18172846468349077,
+    "South America": 0.09733426867765696,
+    "Europe": 0.09875830205024545,
+    "Africa": 0.22452041581824028,
+    "Asia": 0.22044970088702467,
+    "Australia": 0.25561049828832255
+   },
+   "reference_land_modelled_as_land": 0.9768247370741231
+  }
+ },
+ "baselines": {
+  "one_class_everywhere": {
+   "exact": 0.1443205911371413,
+   "major": 0.28484161471125385,
+   "near": 0.31610151661283886,
+   "continent_mean_exact": 0.1633259515953894,
+   "per_continent_exact": {
+    "North America": 0.030029606654448048,
+    "South America": 0.01350403367239565,
+    "Europe": 0.0,
+    "Africa": 0.39824241774729396,
+    "Asia": 0.12205184624905453,
+    "Australia": 0.41612780524914417
+   },
+   "reference_land_modelled_as_land": 1.0
+  },
+  "best_class_per_5deg_latitude": {
+   "exact": 0.5042299053256922,
+   "major": 0.7079580997963768,
+   "near": 0.7797972582778584,
+   "continent_mean_exact": 0.4697704911355474,
+   "per_continent_exact": {
+    "North America": 0.42140138164387425,
+    "South America": 0.4419501929147667,
+    "Europe": 0.4091827894888825,
+    "Africa": 0.5942557067838388,
+    "Asia": 0.412844667537647,
+    "Australia": 0.5389882084442754
+   },
+   "reference_land_modelled_as_land": 1.0
+  }
+ },
+ "annual_land_errors": {
+  "temperature_c": {
+   "reference_mean": 9.664749300288747,
+   "model_mean": 9.42066350294171,
+   "rmse": 10.182271937002538,
+   "correlation": 0.7931603576738698
+  },
+  "precipitation_mm": {
+   "reference_mean": 799.2064619909165,
+   "model_mean": 709.2541583352893,
+   "rmse": 1403.8307204606947,
+   "correlation": 0.41671365348180156,
+   "reference_land_share_under_50mm": 0.06883715304618739,
+   "model_land_share_under_50mm": 0.4084442155289176
+  }
+ },
+ "classes_biome_view": {
+  "Af": {
+   "reference_share": 0.050548943048470726,
+   "model_share": 0.03472091021684825,
+   "recall": 0.37583056478405313
+  },
+  "Am": {
+   "reference_share": 0.03402817137938997,
+   "model_share": 0.02225161114259924,
+   "recall": 0.107958050586058
+  },
+  "Aw": {
+   "reference_share": 0.12242584545626299,
+   "model_share": 0.014715452274492516,
+   "recall": 0.05109739368998628
+  },
+  "BWh": {
+   "reference_share": 0.1443205911371413,
+   "model_share": 0.161702038331549,
+   "recall": 0.3275636363636364
+  },
+  "BWk": {
+   "reference_share": 0.03417511598127506,
+   "model_share": 0.32191363855826355,
+   "recall": 0.6947174447174447
+  },
+  "BSh": {
+   "reference_share": 0.05764426811092218,
+   "model_share": 0.02529546361021895,
+   "recall": 0.03750910415149308
+  },
+  "BSk": {
+   "reference_share": 0.04870163948191532,
+   "model_share": 0.04383147553372379,
+   "recall": 0.11379310344827587
+  },
+  "Csa": {
+   "reference_share": 0.012259378214413166,
+   "model_share": 0.0013015093309822197,
+   "recall": 0.008561643835616438
+  },
+  "Csb": {
+   "reference_share": 0.006969372546549951,
+   "model_share": 0.008018976845729161,
+   "recall": 0.05120481927710843
+  },
+  "Csc": {
+   "reference_share": 2.099208598358419e-05,
+   "model_share": 0.00014694460188508933,
+   "recall": 0.0
+  },
+  "Cwa": {
+   "reference_share": 0.02726871969267586,
+   "model_share": 0.03218086781283456,
+   "recall": 0.12240184757505773
+  },
+  "Cwb": {
+   "reference_share": 0.01037009047589059,
+   "model_share": 0.018724940697357098,
+   "recall": 0.2813765182186235
+  },
+  "Cwc": {
+   "reference_share": 2.099208598358419e-05,
+   "model_share": 0.00014694460188508933,
+   "recall": 0.0
+  },
+  "Cfa": {
+   "reference_share": 0.04299179209438042,
+   "model_share": 0.007347230094254466,
+   "recall": 0.03759765625
+  },
+  "Cfb": {
+   "reference_share": 0.0220416902827634,
+   "model_share": 0.025631336985956293,
+   "recall": 0.2780952380952381
+  },
+  "Cfc": {
+   "reference_share": 0.0009866280412284569,
+   "model_share": 0.00016793668786867352,
+   "recall": 0.0
+  },
+  "Dsa": {
+   "reference_share": 0.0022671452862270923,
+   "model_share": 0.0,
+   "recall": 0.0
+  },
+  "Dsb": {
+   "reference_share": 0.005604886957616979,
+   "model_share": 0.0015324222768016457,
+   "recall": 0.026217228464419477
+  },
+  "Dsc": {
+   "reference_share": 0.010538027163759263,
+   "model_share": 0.001427461846883725,
+   "recall": 0.00597609561752988
+  },
+  "Dsd": {
+   "reference_share": 4.198417196716838e-05,
+   "model_share": 0.0,
+   "recall": 0.0
+  },
+  "Dwa": {
+   "reference_share": 0.00686441211663203,
+   "model_share": 0.0,
+   "recall": 0.0
+  },
+  "Dwb": {
+   "reference_share": 0.011335726431135461,
+   "model_share": 2.099208598358419e-05,
+   "recall": 0.0
+  },
+  "Dwc": {
+   "reference_share": 0.017906249343997312,
+   "model_share": 6.297625795075257e-05,
+   "recall": 0.0
+  },
+  "Dwd": {
+   "reference_share": 0.0015953985347523984,
+   "model_share": 0.0,
+   "recall": 0.0
+  },
+  "Dfa": {
+   "reference_share": 0.015471167369901548,
+   "model_share": 0.0013854776749165564,
+   "recall": 0.010854816824966078
+  },
+  "Dfb": {
+   "reference_share": 0.06912693914394273,
+   "model_share": 0.013413942943510296,
+   "recall": 0.047069541451563925
+  },
+  "Dfc": {
+   "reference_share": 0.09956546382013981,
+   "model_share": 0.041081512269874255,
+   "recall": 0.1596036263967953
+  },
+  "Dfd": {
+   "reference_share": 0.0007976992673761992,
+   "model_share": 0.00010496042991792095,
+   "recall": 0.0
+  },
+  "ET": {
+   "reference_share": 0.050443982618552805,
+   "model_share": 0.0816592144761425,
+   "recall": 0.47440699126092384
+  },
+  "EF": {
+   "reference_share": 0.09366668765875265,
+   "model_share": 0.09322585385309738,
+   "recall": 0.8339309726580009
+  }
+ }
+}

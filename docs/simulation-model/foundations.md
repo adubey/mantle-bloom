@@ -708,34 +708,26 @@ Two long-run corrections (2026-09):
 This list names major processes the model intentionally leaves out or represents with a
 shortcut. These limits help readers judge what the simulation can and cannot explain.
 
-Deliberate scoping decisions for v1 (elevation only), each an acceptable line to draw rather
-than an oversight:
-
 - **Plume heat is a countdown, not diffusing temperature.** Conductivity, advection of
   heat with the deforming lithosphere, and the plume's own thermal evolution are all
   folded into the `plume_heat_myr` halo and the `PLUME_CRATON_WEAKENING` factor (see
   [Mantle plumes](tectonics.md#mantle-plumes)), and a head arrival adds breakup stress
-  as a lump `PLUME_HEAD_STRESS` rather than integrating a time-varying load;
-
+  as a lump `PLUME_HEAD_STRESS` rather than integrating a time-varying load.
 - **Two plates' lattices can't tile a shared boundary exactly.** Each plate's cells sit in
   its own rotated frame, so whole cells leave a thin uncovered or doubly-covered margin where
   two plates meet; gap filling closes the uncovered side and the overlap stays bounded (see
   [Plate motion: shift and deform](tectonics.md#boundary-evolution) and
   [docs/surface-parity.md](../surface-parity.md)'s C3 gate).
-- **Vegetation is a derived climate classification, not a persisted field.** Climate (see
-  [Climate](climate.md#climate-climatepy)) feeds erosion, deposition, hydrology, and glaciation (see
-  [Erosion](surface-processes.md#erosion-erosionpy), [Hydrology](hydrology.md#hydrology-rivers-and-lakes-hydrologypy), and [Glaciation](hydrology.md#glaciation-hydrologypy):
-  rain/river/weathering/glacier erosion, downstream deposition, rivers, lakes, and glaciers,
-  with glacier flattening as a mantle-bloom-original addition) and, since the moisture-
-  recycling addition (see [Climate](climate.md#climate-climatepy)'s own "Moisture recycling" section), humidity's
-  evapotranspiration term feeds back the other way too, sourced from `biomes.classify_biomes`.
-  Vegetation still isn't a *persisted* per-node field anywhere, though (`biomes.py`'s
-  classification, and climate.py's own transpiration weight derived from it, are both
-  recomputed fresh from climate every call) -- so weathering's own vegetation boost
-  (erosion.py) and soil formation's vegetation input (geology.py, which still falls back to a
-  warmth/moisture `productivity` proxy) remain out of scope, since neither has a persisted
-  field to read like hydrology.py's `lake_depth`/`channel_depth`.
-- **No glacial eustatic sea-level coupling, no seasons.** Glaciation is purely local/per-node
-  here -- see [Glaciation](hydrology.md#glaciation-hydrologypy).
-- **Single in-memory world, no persistence.** See
-  [World state](../architecture.md#world-state).
+- **Mantle flow is prescribed.** The convection centres are fixed and slabs do not change
+  them (see [Mantle flow](#mantle-flow-mantlepy)).
+- **Temperature is not solved from an energy budget.** It starts from set baselines, with no
+  greenhouse-gas input, and ocean currents are diagnostic (see
+  [Climate](climate.md#climate-climatepy)).
+- **Vegetation is derived from climate, not stored.** Moisture recycling uses Köppen classes
+  from land temperature and the previous step's rain (see
+  [Moisture recycling](climate.md#moisture-recycling)). Weathering has no vegetation boost,
+  and soil formation uses a warmth and moisture `productivity` proxy.
+- **Seasons are approximated, not stepped through.** Wind and moisture are solved at the two
+  solstices (once at zero tilt). Biomes, glaciers, lakes and sea ice impute an annual cycle
+  from mean temperature and a seasonal amplitude (see
+  [Glaciation](hydrology.md#glaciation-hydrologypy)).
