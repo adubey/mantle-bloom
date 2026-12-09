@@ -73,7 +73,7 @@ export default function RangePanel(props: {
   const [resolution, setResolution] = useState(500);
   const [seed, setSeed] = useState(1);
   const ready = Boolean(session.snapshot);
-  const toggle = (key: "showRivers" | "exaggerateChannels" | "showSuture", label: string) => (
+  const toggle = (key: "showRivers" | "exaggerateChannels" | "showSuture" | "showFaults", label: string) => (
     <label className="range-check">
       <input type="checkbox" checked={options[key]} onChange={(e) => onOptions({ ...options, [key]: e.target.checked })} />
       {label}
@@ -177,6 +177,7 @@ export default function RangePanel(props: {
         {toggle("showRivers", "Rivers")}
         {toggle("exaggerateChannels", "Widen small channels")}
         {toggle("showSuture", "Plate suture")}
+        {toggle("showFaults", "Thrust faults")}
       </fieldset>
 
       <Stats session={session} />

@@ -48,12 +48,14 @@ ${SAMPLING}
 uniform sampler2D uIce;
 uniform sampler2D uRain;
 uniform sampler2D uSurface;  // log-discharge code, flow direction, lake depth
+uniform sampler2D uThrust;   // frontal thrust, km north of the south edge, west to east
 uniform sampler2D uSuture;   // km north of the south edge, west to east
 uniform float uExaggeration;
 uniform int uMode;           // 0 natural, 1 elevation, 2 rainfall
 uniform bool uShowRivers;
 uniform bool uExaggerateChannels;
 uniform bool uShowSuture;
+uniform bool uShowFaults;
 in vec2 vMapKm;
 out vec4 outColor;
 
@@ -175,6 +177,12 @@ void main() {
     float off = abs(vMapKm.y - north) / max(fwidth(vMapKm.y), 1e-4);
     float dash = step(0.5, fract(vMapKm.x / 14.0));
     color = mix(color, vec3(0.85, 0.15, 0.10), dash * clamp(1.8 - off, 0.0, 1.0));
+  }
+  if (uShowFaults) {
+    // Solid dark-orange line (the suture is dashed red) on the frontal thrust.
+    float north = texel(uThrust, ivec2(int(vMapKm.x / MAP_KM * float(textureSize(uThrust, 0).x)), 0));
+    float off = abs(vMapKm.y - north) / max(fwidth(vMapKm.y), 1e-4);
+    color = mix(color, vec3(0.95, 0.55, 0.05), clamp(1.8 - off, 0.0, 1.0));
   }
   outColor = vec4(color, 1.0);
 }

@@ -68,6 +68,8 @@ def _describe(model: range_model.MountainRange) -> dict:
         **model.stats(),
         "controls": vars(model.controls),
         "suture_km": [round(float(v), 2) for v in suture],
+        # The thrust that builds the foothills, in the same coordinates as the suture.
+        "faults_km": {"frontal_thrust": [round(float(v), 2) for v in model.collision.front_y() / 1000.0]},
     }
 
 

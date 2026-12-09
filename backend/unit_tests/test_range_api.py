@@ -83,3 +83,23 @@ def test_lower_brush_never_digs_below_base_level_or_into_the_edge_rows(client):
     assert model.z.min() >= min(range_model.BASE_ELEVATION_M, lowest_before)
     assert np.all(model.z[[0, -1]] == range_model.BASE_ELEVATION_M)
     assert client.post("/range/api/lower", json={"east_km": 5000, "north_km": 0}).status_code == 422
+
+
+def test_describe_exposes_the_frontal_thrust_trace_south_of_the_suture():
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from app import range_api, range_tectonics
+
+    collision = range_tectonics.Collision(np.random.default_rng(0), 40, 1_000_000.0)
+    model = SimpleNamespace(
+        collision=collision, controls=SimpleNamespace(), stats=lambda: {"years": 0.0},
+    )
+
+    state = range_api._describe(model)
+
+    thrust = state["faults_km"]["frontal_thrust"]
+    assert len(thrust) == len(state["suture_km"]) == 40
+    assert all(f < s for f, s in zip(thrust, state["suture_km"]))
+    assert thrust == [round(v / 1000.0, 2) for v in collision.front_y()]
