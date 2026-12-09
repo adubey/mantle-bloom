@@ -190,3 +190,29 @@ moved S2 at 100 Myr only). Combining sticky slabs with initiation
 resistance is the obvious next experiment, followed by the 20-seed
 gate run only if the 10-seed ladder passes S2 + S1 + persistence
 together.
+
+## MVP combo: sticky slabs plus initiation resistance (concentration still fails)
+
+A4 on the 10 development seeds at 200 Myr with both
+`slab_sticky_initial_slabs` and `slab_initiation_resistance` on
+(`analysis/rfc0023/g2-mvp-combo-evaluation.json`; the run was
+interrupted by a machine reboot after 1 seed and resumed with
+`--resume`, so all 10 seeds are present):
+
+- **Persistence passes**: 9/10 worlds >= 0.50 at 100 Myr (sticky alone
+  was 8/10, default A4 1/10); per-world shares 0.320-1.650.
+- **Concentration still fails**: median S2 0.322 / 0.312 / 0.369 at
+  100/150/200 Myr, gains over A0 of +0.129 / +0.118 / +0.094 (gate
+  needs >= +0.15 at each time, and S2 >= 0.35 at 100/150 Myr).
+  S1 ~0.46 at all times (band 0.10-0.30); fresh-only trench age
+  12.5-15 Myr (< 30); mean speed +47% / +51% / +54% over A0 (gate
+  needs within 25%). Two-sided share ~0.000 and ledgers close
+  (Hm 1.1e-14, slab 7.7e-15).
+
+Reading: adding initiation resistance to sticky slabs keeps one more
+world over the persistence line but does not concentrate pull; it
+lowers S2 at 150 Myr relative to sticky alone (0.312 vs 0.380). No
+10-seed setting so far passes persistence + S2 + S1 together, so
+there is still no 20-seed gate run and
+`SLAB_MEMORY_FOR_NEW_WORLDS` stays `False`. The next step remains an
+owner decision on RFC 0023.
