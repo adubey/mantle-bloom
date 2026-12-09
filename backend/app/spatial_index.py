@@ -294,3 +294,20 @@ class SpatialIndex:
         if output_type == "set":
             return set(map(tuple, pairs.tolist()))
         return pairs
+
+
+# Below this many query points, spinning up cKDTree.query's workers=-1 thread pool costs
+# more than it saves -- benchmarked against an ~80k-point tree: workers=-1 was ~15x *slower*
+# than workers=1 (the default, serial) at 5 query points, still slightly slower at 500, and
+# only became a clear win (~2x faster) at 5000+. boundary.py's/hydrology.py's/volcanism.py's
+# own per-plate cKDTree queries range from a handful of points (a small or freshly-spawned
+# plate) to tens of thousands (an established one at this simulation's default node_density),
+# so query_workers below decides per call rather than hardcoding one choice for every plate.
+PARALLEL_QUERY_MIN_POINTS = 2000
+
+
+def query_workers(n: int) -> int:
+    """-1 (parallel across every core) if `n` query points is large enough for that to pay
+    for itself, else 1 (serial) -- see PARALLEL_QUERY_MIN_POINTS's own comment for the
+    benchmark behind the cutoff."""
+    return -1 if n >= PARALLEL_QUERY_MIN_POINTS else 1
