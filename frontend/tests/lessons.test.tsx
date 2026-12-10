@@ -1,12 +1,13 @@
 import "./domSetup";
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { LessonSlider } from "../src/lessons/Control";
 import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
 import { formatSigned, nextIndex, previousIndex } from "../src/lessons/stepMath";
 import { landGainPercent, landLossPercent, millionKm2 } from "../src/lessons/seaLevel/seaLevelModel";
+import { LESSON_IDLE_MS, useIdleTimeout } from "../src/lessons/useIdleTimeout";
 import { useSeaLevel, type SeaLevelApi } from "../src/lessons/seaLevel/useEarthWorld";
 import { Wizard, type WizardStep } from "../src/lessons/Wizard";
 
@@ -164,5 +165,54 @@ describe("useSeaLevel", () => {
     await waitFor(() => assert.equal(result.current.shown?.levelM, 0));
     unmount();
     await waitFor(() => assert.deepEqual(resets, ["earth-1"]));
+  });
+});
+
+describe("Wizard finish button", () => {
+  const steps: WizardStep[] = [{ title: "One", prompt: "First." }, { title: "Two", prompt: "Last." }];
+
+  it("offers Done only on the last step", () => {
+    let done = 0;
+    function Harness() {
+      const [index, setIndex] = useState(0);
+      return <Wizard title="T" steps={steps} index={index} onIndex={setIndex} stage={null} finish={{ label: "Done", onClick: () => { done++; } }} />;
+    }
+    render(<Harness />);
+    assert.equal(screen.queryByRole("button", { name: "Done" }), null);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    assert.equal(done, 1);
+  });
+});
+
+describe("useIdleTimeout", () => {
+  afterEach(() => mock.timers.reset());
+
+  it("fires once after the idle time and restarts on activity", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    let idle = 0;
+    renderHook(() => useIdleTimeout(LESSON_IDLE_MS, () => { idle++; }));
+    mock.timers.tick(LESSON_IDLE_MS - 1000);
+    window.dispatchEvent(new window.Event("pointerdown"));
+    mock.timers.tick(LESSON_IDLE_MS - 1000);
+    assert.equal(idle, 0, "activity restarted the clock");
+    mock.timers.tick(1000);
+    assert.equal(idle, 1);
+    mock.timers.tick(LESSON_IDLE_MS * 2);
+    assert.equal(idle, 1, "does not repeat");
+  });
+
+  it("does nothing while disabled and stops on unmount", () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    let idle = 0;
+    renderHook(() => useIdleTimeout(1000, () => { idle++; }, false));
+    const { unmount } = renderHook(() => useIdleTimeout(1000, () => { idle++; }));
+    unmount();
+    mock.timers.tick(5000);
+    assert.equal(idle, 0);
+  });
+
+  it("is ten minutes", () => {
+    assert.equal(LESSON_IDLE_MS, 600000);
   });
 });

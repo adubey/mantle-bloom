@@ -81,6 +81,8 @@
   font: inherit;
   font-weight: 600;
 }
+.lesson-app a.lesson-btn { display: inline-block; text-decoration: none; }
+.lesson-app a.lesson-btn[data-variant="quiet"] { color: var(--accent); }
 .lesson-btn[data-variant="quiet"] { background: transparent; color: var(--accent); }
 .lesson-btn:disabled { opacity: 0.4; }
 .lesson-btn:focus-visible, .lesson-choice:focus-visible, .lesson-tip-button:focus-visible,
@@ -137,3 +139,6 @@
 .lesson-list a:hover, .lesson-list a:focus-visible { border-color: var(--accent); }
 .lesson-list span { display: block; color: var(--muted); font-size: 14px; }
 .lesson-index { max-width: 640px; margin: 0 auto; padding: 32px 16px; display: grid; gap: var(--gap); }
+
+.lesson-ended { margin-top: 12vh; text-align: center; }
+.lesson-ended .lesson-nav { justify-content: center; align-items: center; gap: 20px; }

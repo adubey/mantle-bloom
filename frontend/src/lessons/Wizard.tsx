@@ -23,9 +23,11 @@ export interface WizardProps {
   // The visual that stays on screen across steps (a map, a section, a chart).
   stage: ReactNode;
   homeHref?: string;
+  // A button on the last step that ends the lesson (and lets the lesson release what it holds).
+  finish?: { label: string; onClick: () => void };
 }
 
-export function Wizard({ title, steps, index, onIndex, stage, homeHref = "/lessons" }: WizardProps) {
+export function Wizard({ title, steps, index, onIndex, stage, homeHref = "/lessons", finish }: WizardProps) {
   // A lesson that shrinks its steps must not leave the wizard pointing past the end.
   const at = Math.min(Math.max(index, 0), steps.length - 1);
   const step = steps[at];
@@ -53,6 +55,9 @@ export function Wizard({ title, steps, index, onIndex, stage, homeHref = "/lesso
           <div className="lesson-nav">
             <button type="button" className="lesson-btn" data-variant="quiet"
               disabled={at === 0} onClick={() => onIndex(previousIndex(at))}>Back</button>
+            {last && finish && (
+              <button type="button" className="lesson-btn" onClick={finish.onClick}>{finish.label}</button>
+            )}
             {!last && (
               <button type="button" className="lesson-btn"
                 disabled={step.canContinue === false} onClick={() => onIndex(nextIndex(at, steps.length))}>Next</button>

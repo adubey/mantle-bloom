@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { LessonSlider } from "../Control";
 import { formatSigned } from "../stepMath";
+import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
 import {
   FALL_TARGET_M, GUESSES, landGainPercent, landLossPercent, millionKm2, RISE_TARGET_M, SEA_MAX_M, SEA_MIN_M, SEA_STEP_M,
@@ -72,10 +73,11 @@ function Result({ sea, guess }: { sea: SeaLevelView; guess: Guess | null }) {
   );
 }
 
-function Lesson({ worldId }: { worldId: string }) {
+function Lesson({ worldId, onEnd }: { worldId: string; onEnd: (reason: EndReason) => void }) {
   const sea = useSeaLevel(worldId);
   const [index, setIndex] = useState(0);
   const [guess, setGuess] = useState<Guess | null>(null);
+  useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
 
   const steps: WizardStep[] = [
     {
@@ -120,12 +122,32 @@ function Lesson({ worldId }: { worldId: string }) {
     },
   ];
 
-  return <Wizard title="How does sea level move the shoreline?" steps={steps} index={index} onIndex={setIndex} stage={<Stage sea={sea} />} />;
+  return <Wizard title="How does sea level move the shoreline?" steps={steps} index={index} onIndex={setIndex} stage={<Stage sea={sea} />}
+    finish={{ label: "Done", onClick: () => onEnd("done") }} />;
+}
+
+type EndReason = "done" | "idle";
+
+// Shown once the lesson has let go of the shared world: leaving Lesson unmounts it, and its
+// cleanup puts Earth back at today's sea level (the page does not say so).
+function Ended({ reason, onRestart }: { reason: EndReason; onRestart: () => void }) {
+  return (
+    <main className="lesson-index lesson-ended">
+      <h1>{reason === "done" ? "All done" : "Still there?"}</h1>
+      {reason === "idle" && <p>You were away for a while, so the lesson ended.</p>}
+      <div className="lesson-nav">
+        <button type="button" className="lesson-btn" onClick={onRestart}>Start again</button>
+        <a className="lesson-btn" data-variant="quiet" href="/lessons">All lessons</a>
+      </div>
+    </main>
+  );
 }
 
 export default function SeaLevelLesson() {
   const earth = useEarthWorld();
-  if (earth.status === "ready") return <Lesson worldId={earth.worldId} />;
+  const [ended, setEnded] = useState<EndReason | null>(null);
+  if (ended) return <Ended reason={ended} onRestart={() => setEnded(null)} />;
+  if (earth.status === "ready") return <Lesson worldId={earth.worldId} onEnd={setEnded} />;
   const message = {
     loading: "Looking for Earth…",
     missing: `This lesson needs the world named "Earth (ETOPO 2022)". Load earth-etopo2022.bloom from File > Load World in the main app, then reload this page.`,
