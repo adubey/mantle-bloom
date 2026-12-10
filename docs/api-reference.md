@@ -197,7 +197,7 @@ All fields optional. `num_plates` defaults to `null` -- omit it (or check the fr
 "Auto" box, the default) to let the world tile itself into a plausible plate count from
 `seed` alone (`plates.MIN_AUTO_PLATES` to `plates.MAX_AUTO_PLATES`, the same range the UI's
 own plate-count slider covers when "Auto" is unchecked, see
-[simulation-model/foundations.md#initial-plate-generation](simulation-model/foundations.md#initial-plate-generation-platespy)),
+[simulation-model/making-and-tuning.md#initial-plate-generation](simulation-model/making-and-tuning.md)),
 or pass an explicit count to override it. `continental_fraction` and `land_fraction` are the
 UI's two generation sliders (0 to 1, defaulting in the frontend to
 `plates.DEFAULT_CONTINENTAL_FRACTION = 0.70` and `plates.DEFAULT_LAND_FRACTION = 0.29`);
@@ -207,7 +207,7 @@ is a share of plates on today's plates-first worlds and a share of the surface o
 cratons-first ones (`plates.CONTINENTAL_AREA_FRACTION = 0.5` when omitted; the requested
 share is bounded to 0.05–0.9), a layout
 selected by `cratons_first` -- see
-[simulation-model/foundations.md#initial-plate-generation](simulation-model/foundations.md#initial-plate-generation-platespy).
+[simulation-model/making-and-tuning.md#initial-plate-generation](simulation-model/making-and-tuning.md).
 Explicit `num_plates` values must be 1–64, and `num_mantle_centers` must be 0–64; values
 outside those bounds return `400` before generation starts. The UI's manual plate slider is
 8–40.
@@ -222,7 +222,7 @@ the cratons-first relief is generated as before (omission follows
 `synthetic_relief.SYNTHETIC_RELIEF_DEFAULT`). `name` and `is_public` are the Generate
 World dialog's name field and Public checkbox: applied to the record being generated
 into (a null name keeps the record's name). See
-[simulation-model/foundations.md#synthetic-relief](simulation-model/foundations.md#relief-from-a-synthetic-tectonic-history-synthetic_reliefpy).
+[simulation-model/making-and-tuning.md#synthetic-relief](simulation-model/making-and-tuning.md).
 `keep_land_off_poles` is the Advanced-settings option for Random worlds. When true, the
 backend rigidly reorients the generated geography to keep initial land nodes outside 10° caps
 around both poles when possible. If no such orientation exists, it samples candidate axes and
@@ -231,7 +231,7 @@ fraction; sketches and premade worlds ignore it.
 `axial_tilt_deg` is the UI's third generation slider (degrees), defaulting to
 `world.DEFAULT_AXIAL_TILT_DEG = 23.5` (Earth's real tilt) -- doesn't affect plate generation,
 only `climate.py`'s insolation on future renders (see
-[simulation-model/climate.md#climate](simulation-model/climate.md#climate-climatepy)), which is why it's stored on
+[simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)), which is why it's stored on
 `World` rather than consumed once here. `num_mantle_centers` defaults to
 `world.DEFAULT_MANTLE_CENTERS = 8`. `node_density` is the UI's "point density" choice
 (`plates.NODE_DENSITY_CHOICES = (0.5, 1.0, 2.0, 4.0)`, defaults to
@@ -241,7 +241,7 @@ a lower-resolution middle ground (half the default), `0.5` the coarsest, fastest
 fifth generation slider (0 to 1, defaults to `0.0` -- a fully barren starting world, no soil
 on any land node) -- a one-time seed for `soil_depth`/`soil_mineral_content`/
 `soil_organic_content` (see
-[simulation-model/surface-processes.md#resources-and-soil](simulation-model/surface-processes.md#resources-and-soil-geologypy-plus-volcanismpys-own-eruption-roll)), not
+[simulation-model/lakes-and-rivers.md#resources-and-soil](simulation-model/biomes-resources-soil.md)), not
 stored on `World` afterward. `climate_density` is the UI's "climate & biome resolution"
 choice (`climate.CLIMATE_DENSITY_CHOICES = (0.5, 1.0, 2.0, 4.0)`, defaults to
 `climate.DEFAULT_CLIMATE_DENSITY = 4.0`) -- `400` if it isn't one of those four values.
@@ -251,13 +251,13 @@ quadruples it (16x the reference cell count), for the sharpest climate/biome map
 halves it, for a coarser but faster grid -- stored on `World` (unlike `initial_soil_maturity`)
 since every future step/render
 reads it again, same reasoning `node_density`'s own storage gives (see
-[simulation-model/climate.md#climate](simulation-model/climate.md#climate-climatepy)). For compatibility, generation accepts and stores `fluid_density` values `0.5`, `1.0`,
+[simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)). For compatibility, generation accepts and stores `fluid_density` values `0.5`, `1.0`,
 and `2.0`. Climate physics and rendering use `climate_density`.
 Replaces whatever world previously existed.
 
 `sketch` (the Generate World dialog's "Premade worlds" tab) is optional and omitted by the
 "Random" tab entirely -- `{"image_base64": "<a PNG>"}`, an outline sketch (see
-[simulation-model/foundations.md#outline-sketches](simulation-model/foundations.md#outline-sketches-worldsketchpy) for the ink convention and
+[simulation-model/making-and-tuning.md#outline-sketches](simulation-model/making-and-tuning.md) for the ink convention and
 what it changes). When present, land/sea for continental crust comes from this image instead
 of noise (`land_fraction` above is then ignored), and plate sites/boundaries are fit to its
 landmasses and open ocean rather than scattered at random. `400` if the bytes aren't a
@@ -267,7 +267,7 @@ decodable image.
 WebP>", "cratons": true}`, a painted map: blue water, any other color land, brown land
 mountains. When present every node is land exactly where the painting is, and plates are laid
 over the painted continents (see
-[simulation-model/foundations.md#painted-worlds](simulation-model/foundations.md#painted-worlds-painted_worldpy)).
+[simulation-model/making-and-tuning.md#painted-worlds](simulation-model/making-and-tuning.md)).
 `cratons` (default true) seeds the continents' deep interiors as starting cratons.
 `plates` (optional) draws the plates: `{"image_base64": "<label map PNG>", "plates":
 [{"crust": "auto", "motion": {"lat_deg": 0, "lon_deg": -90, "east_cm_per_yr": 4,
@@ -311,7 +311,7 @@ output (#611), then the summary above as `{"type": "done", ...}`.
 entries, oldest dropped first), not just what changed this call -- simplest for the frontend,
 which just replaces its displayed console with it on every response, and small enough not to
 matter on the wire. See
-[simulation-model/tectonics.md#merge-and-split](simulation-model/tectonics.md#merge-and-split) for what generates
+[simulation-model/plates.md](simulation-model/plates.md) for what generates
 an event (merges, plates disappearing, splits, a plate fragmenting into disconnected
 landmasses or shedding stranded nodes -- a collision merely starting is deliberately not
 logged) and how each one is worded.
@@ -333,7 +333,7 @@ dark coastline or silhouette on a light background, flood-filled from the corner
 `{"image_base64": "<PNG>"}`, the map stretched onto the 1440 x 720 paint grid in the
 painter's colors. `400` if the bytes aren't a PNG, JPEG or WebP image. Gated like the other
 world routes. See
-[simulation-model/foundations.md#painted-worlds](simulation-model/foundations.md#painted-worlds-painted_worldpy).
+[simulation-model/making-and-tuning.md#painted-worlds](simulation-model/making-and-tuning.md).
 
 ## `POST /worlds/paint/plates`
 
@@ -523,10 +523,10 @@ only whichever control the user touched):
 Live-adjusts `World.sea_level_m` (default `0.0`), `World.solar_multiplier` (default `1.0`,
 scales `climate.SUNLIGHT` and the `insolation_w_m2` diagnostic), `World.ice_age_period_years` (default `0.0` = disabled; the full
 period in years of a glacial↔interglacial temperature cycle -- see
-simulation-model/hydrology.md#glaciation, negative is clamped to `0`), `World.simulate_plate_movement`,
+simulation-model/lakes-and-rivers.md#glaciation, negative is clamped to `0`), `World.simulate_plate_movement`,
 `World.simulate_climate_biomes` (both default `true`), `World.simulate_glacier_march`
 (default `true`; `false` solves the ice once per step and freezes it there -- minutes
-cheaper per long step, see simulation-model/hydrology.md#glaciation), `World.lake_step_years`
+cheaper per long step, see simulation-model/lakes-and-rivers.md#glaciation), `World.lake_step_years`
 (default `1000.0`, range `50`–`1000` yr), `World.lake_stop_mode` (`"resolve"` default: lump
 remaining time into one slice once settled; `"exhaust"`: run every slice; `"max"`: stop on
 settle or after `World.lake_max_substeps` normal slices and lump the remaining time into one
@@ -548,7 +548,7 @@ level visibly floods the elevation map immediately.
 `world.step_world` -- see that function's own docstring. With `simulate_plate_movement`
 `false`, a step skips every plate's `shift`/`deform` (rotation, boundary classification,
 elevation deltas, growth/shrink/claim, inline regularization -- see
-simulation-model/tectonics.md#boundary-evolution), topology changes, and volcanism. With
+simulation-model/plates.md), topology changes, and volcanism. With
 `simulate_climate_biomes` `false`, a
 step skips erosion (and the `climate.compute_climate` call inside it), hydrology,
 bathymetry, and resource formation -- by far the most expensive part of a step. Either can
@@ -562,12 +562,12 @@ and `"cfd"`. Both use the seasonal HEALPix climate.
 other value) picks where plate-boundary deformation is applied: `"boundary"` is the smooth
 distance-band thickening at the polygon edge, `"fault"` localises it onto active fault traces
 (and scales the fault-relief layer up to compensate), `"both"` runs both. See
-simulation-model/tectonics.md#faults.
+simulation-model/lithosphere.md.
 
 `split_method` (`"great_circle"` default, or `"rift_lines"` -- a `400` for any other value)
 picks how plates break up: `"great_circle"` cuts along a great circle between mantle-flow
 regimes, `"rift_lines"` uses RFC 0018's weak-line damage and rifting algorithm. See
-simulation-model/tectonics.md#splitting-along-rift-lines.
+simulation-model/plates.md.
 
 The body also accepts the nineteen **geomorphic-budget tuning multipliers**
 (`world.TUNING_MULTIPLIER_FIELDS`): `rain_erosion_multiplier`, `river_erosion_multiplier`,
@@ -592,7 +592,7 @@ the cross-section); `1.0` is bit-identical to a world saved before the field exi
 RFC 0021's force forms `ridge_push_form` (`water_load` or `potential_energy`), `slab_drag_form`
 (`isotropic` or `trench_normal`) and `age_force_column` (bool), validated against `torque.RIDGE_PUSH_FORMS`
 and `torque.SLAB_DRAG_FORMS` (an unknown value is a `400`); `GET` echoes them. See
-[simulation-model/surface-processes.md#tuning-knobs](simulation-model/surface-processes.md#live-tuning-knobs-worldtuning_multiplier_fields) for what each one scales
+[simulation-model/lakes-and-rivers.md#tuning-knobs](simulation-model/making-and-tuning.md) for what each one scales
 and measured effect sizes.
 
 Forces an immediate `climate.compute_climate` recompute (stored back onto
@@ -615,12 +615,12 @@ multipliers:
 
 Renders the current world as a PNG, base64-encoded. All drawing (elevation fill, plate-color
 fill, boundary outlines, pole markers, rotation arcs, per-node dots) happens server-side
-(see [simulation-model/rendering-and-inspectors.md#render-image](simulation-model/rendering-and-inspectors.md#render-image-render_imagepy)) -- the client
+(see [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)) -- the client
 just decodes and paints the image, it never sees raw coordinate data. `400` for an
 unrecognized projection/view name, a width/height outside `[1, main.MAX_RENDER_DIMENSION_PX]`
 (4000), or a malformed `rotation`, `404` if no world has been generated yet. `globe` draws the
 hemisphere facing the viewer as an orthographic disc (see
-[simulation-model/rendering-and-inspectors.md#projections](simulation-model/rendering-and-inspectors.md#projections-projectionspy)).
+[simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)).
 
 ```json
 {
@@ -643,25 +643,25 @@ hemisphere facing the viewer as an orthographic disc (see
   and `"combined"` (Köppen-colored land, pelagic-province + hypsometric ocean,
   lakes/glaciers/rivers overlaid) are a categorical classification -- 31 Köppen-Geiger land
   classes + 10 pelagic ocean classes (see
-  [simulation-model/climate.md#biomes](simulation-model/climate.md#biomes-biomespy)). `"combined"` alone returns an
+  [simulation-model/wind-and-rain.md#biomes](simulation-model/biomes-resources-soil.md)). `"combined"` alone returns an
   **RGBA** PNG whose alpha channel encodes a per-pixel class id for the client's
   click-to-identify feature: `code = 255 - alpha`, where `code` is `0` for a gap between
   cells, `biome_index + 1` (`1`..`41`, land Köppen then ocean pelagic) for a classified cell,
   `42` for a lake, or `43` for glacier cover. Alpha is a data channel, not real transparency
   (the range is only ~`212`..`255`). Five more views come from
-  `climate.py` (see [simulation-model/climate.md#climate](simulation-model/climate.md#climate-climatepy)):
+  `climate.py` (see [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)):
   `"temperature"`, `"humidity"`, and `"precipitation"` are heatmaps (each also drawing the
-  current coastline -- see [simulation-model/hydrology.md#coastline](simulation-model/hydrology.md#coastline-coastlinepy) --
+  current coastline -- see [simulation-model/lakes-and-rivers.md#coastline](simulation-model/lakes-and-rivers.md) --
   since a color-scale view carries no land/ocean cue on its own); `"wind"` and
   `"oceanCurrents"` draw a few long, curved arrows along the prevailing flow, wider where it
-  is faster (see [simulation-model/climate.md](simulation-model/climate.md#climate-climatepy));
+  is faster (see [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md));
   current arrows are coloured warm (poleward), cold (equatorward) or neutral, and
   `"oceanCurrents"` also marks detected ocean swells with small circles. All five views use
   `ClimateFields`. Heatmaps and backdrops use the seasonal wind model's HEALPix grid
   resolution. Arrows trace the latitude–longitude wind and current vectors. These five stay
   renderable for API clients, recordings and debugging, but the app no longer offers them as
   map views: it draws the same fields as the overlay layers below. `"resources"` and `"soilQuality"` (see
-  [simulation-model/surface-processes.md#resources-and-soil](simulation-model/surface-processes.md#resources-and-soil-geologypy-plus-volcanismpys-own-eruption-roll)) are
+  [simulation-model/lakes-and-rivers.md#resources-and-soil](simulation-model/biomes-resources-soil.md)) are
   node-cloud-derived like elevation/plates, not climate-grid-derived -- `"resources"` overlays
   coal/oil & gas/mineral deposit richness on a muted land/ocean backdrop, `"soilQuality"` is a
   continuous fertility heatmap (barren to rich) plus the coastline overlay. `"geomorph"` (a
@@ -702,7 +702,7 @@ hemisphere facing the viewer as an orthographic disc (see
   Every layer is transparent outside what it draws, and is placed exactly as the base maps are
   for the same projection, rotation and size. `/worlds/{world_id}/animate` doesn't accept them.
 - `rotation` is the map's current view orientation (see
-  [simulation-model/rendering-and-inspectors.md#rotating-the-view](simulation-model/rendering-and-inspectors.md#rotating-the-view)): a
+  [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)): a
   row-major 3x3 rotation matrix as 9 comma-separated floats, applied to every real-world
   position immediately before it's projected. Optional, defaults to identity (today's
   behavior, center at lat=0/lon=0). Purely a render-time transform -- it's never stored on
@@ -731,7 +731,7 @@ mesh over the world's plate nodes and one field's values at each vertex (and, fo
 Elevation & Biome, lat/lon colour and class grids), as one binary body (`application/octet-stream`,
 `Cache-Control: no-store`).
 The browser colours the mesh in shaders and rotates and zooms it without further requests;
-see [simulation-model/rendering-and-inspectors.md#tessellated-views](simulation-model/rendering-and-inspectors.md#tessellated-views)
+see [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)
 and `backend/app/globe_mesh.py` (encoder: `globe_mesh_core.encode_payload`). `400` for an unknown `field`, `404` before generate. An
 empty world returns `200` with zero counts and zero-length sections. `smooth_sea_ice` and
 `soft_sea_ice_edge` mean what they mean on `/worlds/{world_id}/render`. The route holds the
@@ -983,7 +983,7 @@ already recovered); `503` while a run is still in progress. Read-only.
 ## `GET /worlds/{world_id}/plates`
 
 The "Plate Inspector" map mode's data source (see
-[simulation-model/rendering-and-inspectors.md#plate-inspector](simulation-model/rendering-and-inspectors.md#plate-inspector)) -- unlike
+[simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)) -- unlike
 `/worlds/{world_id}/render`, this returns plain JSON, not a baked PNG; `frontend/src/PlateInspector.tsx`
 renders and drives the interaction itself. Un-rotated/true-frame throughout (no `rotation`
 param -- the client applies its current view rotation only at draw time). `404` if no world
@@ -1029,7 +1029,7 @@ has been generated yet.
   run to tens of thousands of entries for a whole world.
 - `bounding_ellipse` is `null` for an empty plate (`num_points == 0`), otherwise the minimum-
   area ellipse enclosing every one of the plate's nodes (see
-  [simulation-model/rendering-and-inspectors.md#plate-inspector](simulation-model/rendering-and-inspectors.md#plate-inspector) for the fitting
+  [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md) for the fitting
   method) -- `diameter_a_km`/`diameter_b_km` are the major/minor diameters in real km,
   `outline` is ~72 sampled world-space points around its perimeter for drawing.
 - `speed_cm_per_yr` is `|Plate.omega|` as a surface speed at the planet's radius;
@@ -1088,7 +1088,7 @@ The route returns `400` for non-finite coordinates and `404` before world genera
 ## `GET /worlds/{world_id}/rivers`
 
 The "River Inspector" map mode's data source (see
-[simulation-model/hydrology.md#river-inspector](simulation-model/hydrology.md#river-inspector)) -- same "plain
+[simulation-model/lakes-and-rivers.md](simulation-model/lakes-and-rivers.md)) -- same "plain
 JSON, client renders it" contract as `/worlds/{world_id}/plates`; `frontend/src/RiverInspector.tsx`
 renders and drives the interaction itself. Un-rotated/true-frame throughout, same as
 `/worlds/{world_id}/plates`. Regrouped fresh from `world.hydrology_cache` on every call (see
@@ -1130,7 +1130,7 @@ runs once). `404` if no world has been generated yet.
   since a river network can branch. An ordinary member contributes one segment, to its own
   `flow_target`. A spilling lake sink whose `flow_target` lies beyond the rim contributes its
   spill path instead: several segments, stopping at visible lake water (#520; see
-  [simulation-model/hydrology.md](simulation-model/hydrology.md#lake-vs-sea-tiers-a-depth-ceiling-by-size-2026-09-10)). Every
+  [simulation-model/lakes-and-rivers.md](simulation-model/lakes-and-rivers.md)). Every
   coordinate in this response is rounded to 6 decimal places before serializing, same as
   `/worlds/{world_id}/plates`.
 - `mouth_xyz` is the network's downstream-most member, the location the River Inspector marks
@@ -1138,7 +1138,7 @@ runs once). `404` if no world has been generated yet.
 - `mouth_type` is `"ocean"` or `"lake"` (based on what the mouth's own `flow_target` empties
   into, not the mouth itself, and `"lake"` for a sink whose spill path reaches visible lake
   water -- see
-  [simulation-model/hydrology.md#river-inspector](simulation-model/hydrology.md#river-inspector)), or `"other"`
+  [simulation-model/lakes-and-rivers.md](simulation-model/lakes-and-rivers.md)), or `"other"`
   (a true dead-end sink, `flow_target == -1` -- the prognostic lake solver integrates its
   stored volume each step, so this flips to `"lake"` once the basin's water crosses
   `LAKE_MIN_VISIBLE_DEPTH_M`).
@@ -1146,10 +1146,10 @@ runs once). `404` if no world has been generated yet.
   `HydrologyFields.discharge_m3_s`. `speed` is the stylized, unitless
   `hydrology.compute_river_speed` value evaluated there.
 - `num_tributaries` counts separate headwater branches feeding the network -- see
-  [simulation-model/hydrology.md#river-inspector](simulation-model/hydrology.md#river-inspector) for the exact
+  [simulation-model/lakes-and-rivers.md](simulation-model/lakes-and-rivers.md) for the exact
   definition (an original one; no precedent to port).
 - `coastline_segments` is the land/ocean/lake boundary (see
-  [simulation-model/hydrology.md#coastline](simulation-model/hydrology.md#coastline-coastlinepy)), same segment-pair shape as
+  [simulation-model/lakes-and-rivers.md#coastline](simulation-model/lakes-and-rivers.md)), same segment-pair shape as
   `segments` above -- included because this view draws no filled backdrop at all, so without
   it there's no land/ocean/lake cue in the River Inspector whatsoever. The exact same segments
   are also drawn server-side into the `temperature`/`humidity`/`precipitation` views returned
@@ -1178,7 +1178,7 @@ world with no land steep/wet enough to route any).
 ## `GET /worlds/{world_id}/lakes`
 
 The "Lake Inspector" map mode's data source (see
-[simulation-model/hydrology.md#lake-inspector](simulation-model/hydrology.md#lake-inspector)) -- same "plain
+[simulation-model/lakes-and-rivers.md](simulation-model/lakes-and-rivers.md)) -- same "plain
 JSON, client renders it" contract as `/worlds/{world_id}/rivers`; `frontend/src/LakeInspector.tsx` renders
 and drives the interaction itself. A "lake" here is one connected component of
 `hydrology.LAKE_MIN_VISIBLE_DEPTH_M`-deep nodes -- exactly what's drawn as standing water
@@ -1286,11 +1286,11 @@ been generated yet.
 ## `GET /worlds/{world_id}/faults`
 
 One of the "Plates & Faults" map mode's data sources (see
-[simulation-model/rendering-and-inspectors.md#fault-inspector](simulation-model/rendering-and-inspectors.md#fault-inspector)) -- same "plain
+[simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)) -- same "plain
 JSON, client renders it" contract as `/worlds/{world_id}/rivers`; `frontend/src/PlatesAndFaults.tsx`
 renders the fault traces + systems over the plates (display-only there -- plate selection is
 what interaction drives). These are **intraplate** faults (see `faults.py` /
-[simulation-model/tectonics.md#faults](simulation-model/tectonics.md#faults)), distinct from plate boundaries.
+[simulation-model/lithosphere.md](simulation-model/lithosphere.md)), distinct from plate boundaries.
 Unlike `river_id` / `lake_id`, `fault_id` is a **persistent** identity for the fault's whole
 lifetime (a monotonic `World.next_fault_id` counter), so a selection survives a step. `faults`
 is `[]` before the first step. `404` if no world has been generated yet.
@@ -1341,7 +1341,7 @@ is `[]` before the first step. `404` if no world has been generated yet.
   family's first member's `fault_id`) for a member of a tight sub-parallel fault family.
 - `system_id` is non-`null` for a strand of a **fault system** -- the entry in `fault_systems`
   with the matching id holds that zone's long, gently curving master lineament (`trace`) and
-  belt-scale metadata (see [simulation-model/tectonics.md#faults](simulation-model/tectonics.md#faults)). The
+  belt-scale metadata (see [simulation-model/lithosphere.md](simulation-model/lithosphere.md)). The
   master trace applies no relief of its own; its strands (the `faults` entries carrying the
   `system_id`) do. `fault_systems` is `[]` before the first step.
 - `distance_from_boundary_km` is recomputed live each call (nearest cross-plate node), so it
@@ -1349,7 +1349,7 @@ is `[]` before the first step. `404` if no world has been generated yet.
 
 ## `GET /worlds/{world_id}/earthquakes`
 
-Recent earthquakes (see `faults.Earthquake` / [simulation-model/tectonics.md#faults](simulation-model/tectonics.md#faults))
+Recent earthquakes (see `faults.Earthquake` / [simulation-model/lithosphere.md](simulation-model/lithosphere.md))
 for the fading epicentre overlay in the "Plates & Faults" view. The backend prunes anything
 older than `faults.EARTHQUAKE_RETAIN_MYR` (~5 Myr) every step, so this list only ever holds
 the last few Myr of activity. `[]` before the first step. `404` if no world has been generated yet.
@@ -1481,6 +1481,7 @@ Owner-only. One range per process, in memory (see [mountain-range.md](mountain-r
 | `POST /range/api/new` | `{"resolution_m": 500\|1000\|2000, "seed": 1, "controls": {...}}` | The state. Replaces any existing range. |
 | `GET /range/api/state` | | The state: statistics, `controls`, `suture_km` and `faults_km.frontal_thrust` (km north of the south edge, per column). `404` before `new`. |
 | `POST /range/api/step` | `{"steps": 1-20, "step_years": 5000-50000, "controls": {...}}` | The state after stepping. |
+| `POST /range/api/lower` | `{"east_km": 0-1000, "north_km": 0-1000, "radius_km": 0-100, "depth_m": 0-2000}` | The state after one dab of the lowering brush: elevation under the circle falls by up to `depth_m` at its centre, fading to nothing at the rim; never below base level, edge rows untouched. Only elevation changes: rivers, lakes and ice show the previous step until the next `step`. The removed rock is `edited_km3` in the state. |
 | `GET /range/api/frame` | | The state and binary grids from one snapshot, laid out as in `range_api.encode_frame`. `404` before `new`. |
 
 `controls` holds `convergence_mm_per_yr`, `wind_from_deg` (compass bearing),

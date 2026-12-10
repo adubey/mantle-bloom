@@ -162,7 +162,7 @@ Run these only after the project owner accepts this Draft RFC. Record scripts, s
 - `backend/app/hydroclimate/atmosphere_cfd.py`: supply its current wind through the same `ClimateFields` interface; do not add moisture state in option A. Diagnostic wind remains through `climate.py`'s existing wind path.
 - `backend/app/hydroclimate/erosion.py`, `hydrology.py`, `biomes.py`, RFC 0015 glacier code, and RFC 0016 land-water code: audit precipitation consumers and source ownership; avoid independent water writers in climate.
 - Tests: add focused coverage in `backend/unit_tests/test_climate.py` for cell/global closure, available-water limits, source totals, cap conversion, source-free transport, both wind modes, pole/seam faces, resolution changes, and persistence compatibility. Add only a stress test if the production solve cost or coupled long-run behavior requires it.
-- `docs/simulation-model/climate.md`, `docs/simulation-model/hydrology.md`, and `docs/architecture.md`: update the climate field contract, physical source units, diagnostic/prognostic boundary, and request flow after implementation.
+- `docs/simulation-model/wind-and-rain.md`, `docs/simulation-model/lakes-and-rivers.md`, and `docs/architecture.md`: update the climate field contract, physical source units, diagnostic/prognostic boundary, and request flow after implementation.
 - `bin/debug/measure_climate_fields.py`: reuse for the existing metrics; add an RFC-specific ledger/ERA5 diagnostic only if the current script cannot provide the required measurements.
 
 ## Assumptions and uncertainty

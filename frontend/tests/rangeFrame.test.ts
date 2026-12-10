@@ -31,6 +31,14 @@ test("decodes elevation, ice, rain and the packed surface fields", () => {
   assert.deepEqual([...frame.surface.slice(4, 8)], [80, 0, 12, 0]);
 });
 
+test("the pixel arrays are hidden from enumeration, so React's dev build cannot walk them", () => {
+  const frame = decodeRangeFrame(frameBytes());
+
+  assert.deepEqual(Object.keys(frame).sort(), ["coarseN", "n", "state"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(frame)).state.years, 40000);
+  assert.equal(frame.elevationM.length, 4); // still readable by name
+});
+
 test("rejects a truncated frame", () => {
   assert.throws(() => decodeRangeFrame(frameBytes().slice(0, GRIDS + 18)), /expected/);
 });

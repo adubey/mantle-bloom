@@ -51,28 +51,6 @@ def _link_matrix(n, i, j, outgoing_i, outgoing_j):
                        (np.concatenate((i, i, j, j)), np.concatenate((i, j, i, j)))), shape=(n, n)).tocsr()
 
 
-def solve_lfpm_graph_reference(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
-                               recycling, evap_rate_s, saturation_kg_m2, max_iterations=100,
-                               evaporation_kg_m2_s=0.0, condensation_rate_s=None,
-                               cloud_exchange_rate_s=None):
-    """Apply the SciPy oracle to the same positive dual graph as the seasonal solve."""
-    i, j = pairs.T
-    if rates.shape[1] == 2:
-        transport = _link_matrix(n, i, j, rates[:, 0], rates[:, 1])
-        cloud_transport = None
-    elif rates.shape[1] == 4:
-        transport = _link_matrix(n, i, j, rates[:, 0], rates[:, 1])
-        cloud_transport = _link_matrix(n, i, j, rates[:, 2], rates[:, 3])
-    else:
-        raise ValueError("graph rates must have two or four directed components")
-    return solve_lfpm_matrix(
-        transport, beta, tau_c_s, tau_f_s, evaporation_kg_m2_s,
-        recycling=recycling, evap_rate_s=evap_rate_s, saturation_kg_m2=saturation_kg_m2,
-        max_iterations=max_iterations, cloud_transport=cloud_transport,
-        condensation_rate_s=condensation_rate_s, cloud_exchange_rate_s=cloud_exchange_rate_s,
-    )
-
-
 def _humidity_pdf_moments(vapor, saturation, width, background):
     """Expected excess, deficit and their vapor derivatives for the uniform humidity PDF."""
     spread = np.minimum(width * saturation, vapor)

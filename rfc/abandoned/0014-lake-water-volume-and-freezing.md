@@ -8,7 +8,7 @@
 
 **Abandoned by the project owner on 2026-10-31.** RFC 0014 does not satisfy the original G7 partition-stability criterion: the fixed-forcing comparison measured deep-event storage differences of 4.963% and 8.846% at 10 and 25 kyr, and a 3.586% shallow-event difference at 10 kyr; deep-event anchor connectivity also differed. Ledgers closed, but that does not make the original ≤1% criterion pass ([G7 issue #687](https://github.com/adubey/mantle-bloom/issues/687)). G7 was later revised to characterize partition sensitivity rather than use that threshold as a defect test; that characterization is recorded, but the original criterion remains unmet. G8 is incomplete: its registered diagnostic-only sediment ablation did not meet the materiality threshold, while the source-supported mechanism screens were blocked or not run; this is not a G8 pass ([#680](https://github.com/adubey/mantle-bloom/issues/680)).
 
-The RFC tracker records the delivered D1a–c (#587–#589), D2(a)–(c) (#539, #608 and #632), D3 (#661) and D4 (#553) work ([#538](https://github.com/adubey/mantle-bloom/issues/538)). Those behaviors remain in production and are documented in [the hydrology model page](../../docs/simulation-model/hydrology.md). RFC 0015's liquid-under-ice and bounded lake-ice prerequisites remain delivered. The failed G7/G8 work does not roll back those changes. The body-budget sublimation redesign from G9 was deferred; the current inventory-limited cell-wise sink remains.
+The RFC tracker records the delivered D1a–c (#587–#589), D2(a)–(c) (#539, #608 and #632), D3 (#661) and D4 (#553) work ([#538](https://github.com/adubey/mantle-bloom/issues/538)). Those behaviors remain in production and are documented in [the hydrology model page](../../docs/simulation-model/lakes-and-rivers.md). RFC 0015's liquid-under-ice and bounded lake-ice prerequisites remain delivered. The failed G7/G8 work does not roll back those changes. The body-budget sublimation redesign from G9 was deferred; the current inventory-limited cell-wise sink remains.
 
 The unresolved lake-volume mechanisms remain open for separate work. G8's issue is retained as a standalone follow-up; its partial diagnostic results are not treated as completed G8 evidence. RFC 0015 continues independently from its own tracking issue.
 
@@ -357,7 +357,7 @@ Neither set includes the development save, seed 308161711. All runs use the ice-
   - `test_hydrology.py`: the wet-fraction source split, rivers into cold sinks;
   - `test_persistence.py`: the new field;
   - `backend/stress_tests/`: multi-step replays.
-- **Docs:** `docs/simulation-model/hydrology.md` (balanced lakes, lake tree, tiers, frozen lakes, rivers, the ledger), `docs/simulation-model/climate.md` (lake temperature), `docs/save-compatibility.md`.
+- **Docs:** `docs/simulation-model/lakes-and-rivers.md` (balanced lakes, lake tree, tiers, frozen lakes, rivers, the ledger), `docs/simulation-model/wind-and-rain.md` (lake temperature), `docs/save-compatibility.md`.
 - **Diagnostics (new):** a `bin/debug/` replay script for G0, G1, G4 and G5 metrics and the lake ledger, built from #519's probes (in the shared handoff directory), with a usage docstring.
 
 ## Assumptions and uncertainty

@@ -721,7 +721,7 @@ in a shared projection and legend.
       branch, the `f_break` rule, stray-piece attachment and its limit, the `a_min` daughter
       minimum, line validity and two-daughter splits.
 - [ ] The pictures above are in the gate report.
-- [ ] `docs/simulation-model/tectonics.md` documents rift damage, bands and breakup, and
+- [ ] `docs/simulation-model/plates.md` documents rift damage, bands and breakup, and
       `docs/architecture.md` lists any new module.
 
 ### Falsification criteria
@@ -791,7 +791,7 @@ in a shared projection and legend.
   its per-cell strain test and band-first path search are replaced.
 - Tests: `test_rift_damage.py` (new), `test_merge_split.py`, `test_sparse_quad_patch.py`,
   `test_cratons.py`, `test_faults.py`, `test_persistence.py`.
-- Docs: `docs/simulation-model/tectonics.md`, `docs/architecture.md`.
+- Docs: `docs/simulation-model/plates.md`, `docs/architecture.md`.
 
 ## Assumptions and uncertainty
 

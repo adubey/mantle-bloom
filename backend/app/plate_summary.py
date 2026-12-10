@@ -95,7 +95,7 @@ def plate_summary(
         "num_points": plate.node_count(),
         "outline": _round_coords(outline),
         # Every node's own position (not just the outline loop) -- lets the client plot each
-        # point individually (see docs/simulation-model/rendering-and-inspectors.md#plate-inspector), highlighted for
+        # point individually (see docs/simulation-model/maps-and-inspectors.md), highlighted for
         # the selected plate and dimmed for every other one.
         "points": _round_coords(node_points),
         "bounding_ellipse": None

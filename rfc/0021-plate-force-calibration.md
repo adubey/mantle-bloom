@@ -470,7 +470,7 @@ removed.
   `test_persistence.py` (old saves load with the new fields).
 - Scripts: `bin/debug/plate_torque_breakdown.py`, `summarize_torque_breakdown.py`, `summarize_speed_census.py`
   (#942); a new `bin/debug/calibrate_plate_forces.py` (new) for G2 settings and scoring.
-- Docs: `docs/simulation-model/tectonics.md` and `docs/simulation-model/foundations.md` (the mantle flow and
+- Docs: `docs/simulation-model/plates.md` and `docs/simulation-model/making-and-tuning.md` (the mantle flow and
   torque engine sections), `docs/api-reference.md` if new tuners reach the API.
 
 ## Assumptions and uncertainty

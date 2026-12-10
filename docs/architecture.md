@@ -48,15 +48,15 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   client-side views are `rotation.ts` — a
   small, dependency-free port of just enough backend geometry/projection math to drive the
   "rotate the planet" drag gesture and preview it live client-side (see
-  [simulation-model/rendering-and-inspectors.md#rotating-the-view](simulation-model/rendering-and-inspectors.md#rotating-the-view)) — and the
+  [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)) — and the
   Plate Inspector (`PlateInspector.tsx`), River Inspector (`RiverInspector.tsx`), Lake
   Inspector (`LakeInspector.tsx`), and Plates & Faults (`PlatesAndFaults.tsx`) views,
   which each render and drive their whole interaction
   client-side from raw JSON rather than a baked PNG (see
-  [simulation-model/rendering-and-inspectors.md#plate-inspector](simulation-model/rendering-and-inspectors.md#plate-inspector),
-  [simulation-model/hydrology.md#river-inspector](simulation-model/hydrology.md#river-inspector),
-  [simulation-model/hydrology.md#lake-inspector](simulation-model/hydrology.md#lake-inspector), and
-  [simulation-model/rendering-and-inspectors.md#fault-inspector](simulation-model/rendering-and-inspectors.md#fault-inspector)). Those four
+  [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md),
+  [simulation-model/lakes-and-rivers.md](simulation-model/lakes-and-rivers.md),
+  [simulation-model/lakes-and-rivers.md](simulation-model/lakes-and-rivers.md), and
+  [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md)). Those four
   share `InspectorCanvas.tsx` (the focusable canvas, rotate-drag, click-to-select and
   Tab/Shift+Tab cycling), and with `MapCanvas.tsx` they share `screenProjector.ts`, which
   projects true world points through the live view rotation. The mantle cross-section
@@ -82,7 +82,7 @@ and [the Phase 2 checks](../analysis/issue1111/README.md).
   and unproject each pixel into it. Drag and wheel only change a rotation, the camera distance
   (`globeCamera.ts`) or one uniform, so rotating or zooming makes no request; the committed
   rotation is App's shared `rotation`, so the 2D maps follow it. See
-  [simulation-model/rendering-and-inspectors.md#tessellated-views](simulation-model/rendering-and-inspectors.md#tessellated-views).
+  [simulation-model/maps-and-inspectors.md](simulation-model/maps-and-inspectors.md).
 
 ## Request flow
 
@@ -94,7 +94,7 @@ Browser (App.tsx)
 FastAPI (main.py)
   │  world.generate_world(seed, continental_fraction, land_fraction) -- builds the plate
   │  mosaic (total plate count is chosen automatically from the seed; the two fractions are
-  │  the UI's generation sliders -- see simulation-model/foundations.md#initial-plate-generation),
+  │  the UI's generation sliders -- see simulation-model/making-and-tuning.md#initial-plate-generation),
   │  stores it as the single in-memory World (see below)
   ▼
   { seed, elapsed_years, num_plates, events }
@@ -102,7 +102,7 @@ FastAPI (main.py)
 Browser then fetches, for whichever projection/map view/resolution/rotation is selected:
   GET /worlds/{world_id}/render?projection=...&view=...&width=...&height=...&rotation=...
   → a PNG, base64-encoded, rendered entirely server-side -- see api-reference below and
-    simulation-model/rendering-and-inspectors.md#render-image. `rotation` (see simulation-model/rendering-and-inspectors.md#rotating-the-view)
+    simulation-model/maps-and-inspectors.md#render-image. `rotation` (see simulation-model/maps-and-inspectors.md#rotating-the-view)
     is the map's current view orientation, driven by a long-press-and-drag gesture on the
     canvas -- client-local view state, not simulation state, so it's sent fresh with every
     render call rather than stored server-side. The shallow mantle cross-section has its own
@@ -123,19 +123,19 @@ Time-stepping:
     in a freshly randomized order each turn) -- collision/subduction uplift or trench elevation where a plate's
     rotated territory now overlaps a neighbor's, rift fill (or, occasionally, a fresh
     volcano) where it opens unclaimed space, transform uplift where it's merely close --
-    see simulation-model/tectonics.md#boundary-evolution. Then topology changes (at most one collision
+    see simulation-model/plates.md. Then topology changes (at most one collision
     merge per step, only after a sustained 50-100
-    Myr collision -- see simulation-model/tectonics.md#merge-and-split), erode elevation and route
+    Myr collision -- see simulation-model/plates.md), erode elevation and route
     rivers/lakes/glaciers from the world's current climate (every step -- see
-    simulation-model/surface-processes.md#erosion, simulation-model/hydrology.md#hydrology, and
-    simulation-model/hydrology.md#glaciation); lake volume is integrated through the step over
+    simulation-model/lakes-and-rivers.md#erosion, simulation-model/lakes-and-rivers.md#hydrology, and
+    simulation-model/lakes-and-rivers.md#glaciation); lake volume is integrated through the step over
     the depression hierarchy, with only overflow exported to downstream discharge and a
     per-step water ledger, and roll each active volcano's own eruption chance (every
-    step -- see simulation-model/tectonics.md#volcanism). (Submerged crust's depth is set directly by
+    step -- see simulation-model/lithosphere.md). (Submerged crust's depth is set directly by
     isostasy, not a per-step relaxation; `bathymetry.py` now only grades continent/ocean
-    margins once, at generation -- see simulation-model/surface-processes.md#bathymetry.) Boundary advance into
+    margins once, at generation -- see simulation-model/lakes-and-rivers.md#bathymetry.) Boundary advance into
     open ground happens inside every `deform()` call; whatever it leaves uncovered is filled
-    by `gaps.py` every step (see simulation-model/tectonics.md#gap-filling)
+    by `gaps.py` every step (see simulation-model/plates.md)
   → browser re-fetches /worlds/{world_id}/render, and appends any new `events` to the console
 
 When climate and biomes are enabled, erosion resolves the annual fields for the current
@@ -145,7 +145,7 @@ When the "Plate Inspector" or "Plates & Faults" map view is active, the browser 
 (also on every generate/step, but never on a projection/rotation-only change) fetches:
   GET /worlds/{world_id}/plates
   → every plate's outline + metadata as JSON, not a PNG -- see api-reference.md and
-    simulation-model/rendering-and-inspectors.md#plate-inspector. Clicking a plate sends its unprojected true
+    simulation-model/maps-and-inspectors.md#plate-inspector. Clicking a plate sends its unprojected true
     lat/lon to GET /worlds/{world_id}/plate_at, a nearest-node lookup answering "which plate is here."
   "Plates & Faults" also fetches GET /worlds/{world_id}/faults, GET /worlds/{world_id}/earthquakes and
     GET /worlds/{world_id}/volcanoes (fault traces + fault systems, recent earthquake epicentres, and
@@ -159,9 +159,9 @@ When the "Plate Inspector" or "Plates & Faults" map view is active, the browser 
 When the "River Inspector" map view is active, the browser instead fetches (same cadence):
   GET /worlds/{world_id}/rivers
   → every distinct river network's flow-edge segments + mouth metadata, plus the current
-    coastline (coastline_segments -- see simulation-model/hydrology.md#coastline, the same segments
+    coastline (coastline_segments -- see simulation-model/lakes-and-rivers.md#coastline, the same segments
     drawn server-side into the temperature/humidity/precipitation renders below), as JSON,
-    not a PNG -- see api-reference.md and simulation-model/hydrology.md#river-inspector. Grouped fresh
+    not a PNG -- see api-reference.md and simulation-model/lakes-and-rivers.md. Grouped fresh
     from world.hydrology_cache/climate_cache on every call (no persistent river identity
     across steps -- see hydrology.group_rivers), empty before the first step. Clicking a
     river sends its unprojected true lat/lon to GET /worlds/{world_id}/river_at, the same nearest-node
@@ -171,13 +171,13 @@ When the "Lake Inspector" map view is active, the browser instead fetches (same 
   GET /worlds/{world_id}/lakes
   → every currently-visible lake's basin info (floor, outlet, current water level, inflowing
     rivers), as JSON, not a PNG -- see api-reference.md and
-    simulation-model/hydrology.md#lake-inspector. Regrouped fresh from world.hydrology_cache on every
+    simulation-model/lakes-and-rivers.md. Regrouped fresh from world.hydrology_cache on every
     call, same non-persistent-identity contract as river_id, empty before the first step.
     Clicking anywhere on land -- not just a visible lake -- sends its unprojected true lat/lon
     to GET /worlds/{world_id}/lake_at, which always resolves to something informative: a lake, a dry but
     real basin, "drains straight to the ocean, no basin here," or open ocean.
 
-GET /worlds/{world_id}/faults (see faults.py / simulation-model/tectonics.md#faults) returns every intraplate
+GET /worlds/{world_id}/faults (see faults.py / simulation-model/lithosphere.md) returns every intraplate
 fault as a true-frame trace polyline + type/motion/age metadata plus the fault systems and
 the shared coastline_segments, as JSON not a PNG -- see api-reference.md. It backs the
 "Plates & Faults" view (above). GET /worlds/{world_id}/fault_at is a nearest-trace hit-test (currently
@@ -190,7 +190,7 @@ returned PNG onto the canvas (`MapCanvas.tsx`). That component also owns the rot
 long-press-and-drag interaction that previews a cheap wireframe graticule client-side (via
 `rotation.ts`) while dragging, then commits the real rotation and lets the usual
 `/worlds/{world_id}/render` re-fetch replace it with the actual detailed frame (see
-simulation-model/rendering-and-inspectors.md#rotating-the-view); that gesture itself was later extracted into
+simulation-model/maps-and-inspectors.md#rotating-the-view); that gesture itself was later extracted into
 `rotationDrag.ts`'s `useRotationDrag` hook so `PlateInspector.tsx` could reuse it for a
 completely different kind of content (translucent plate ellipses, click-to-select,
 Tab/Shift+Tab). The tessellated views are the other exception to the PNG flow: they re-fetch their mesh
@@ -560,7 +560,7 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
 
 - `plates: list[Plate]` -- see below.
 - `mantle_centers` -- the convection-cell flow field (see
-  [simulation-model/foundations.md#mantle-flow](simulation-model/foundations.md#mantle-flow-mantlepy)), fixed for the life of
+  [simulation-model/making-and-tuning.md#mantle-flow](simulation-model/lithosphere.md)), fixed for the life of
   the world.
 - `elapsed_years`, `next_plate_id` (a monotonically increasing counter so a plate created by
   a split never collides with an existing id, even after other plates have been removed).
@@ -568,21 +568,21 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   the thing it gates is about accumulated topology drift, not elapsed time). Drives the
   cadence of `merge_split.py`'s geometric plate defragmentation pass
   (`DEFRAG_INTERVAL_STEPS`, see
-  [simulation-model/tectonics.md#merge-and-split](simulation-model/tectonics.md#merge-and-split)). A plain-int
+  [simulation-model/plates.md](simulation-model/plates.md)). A plain-int
   dataclass default is a class attribute, so worlds pickled before this field existed still
   load, reading 0.
 - `collision_progress: dict[(int, int), float]` -- sustained-collision tracking for
   merge_split.py, pair of plate ids -> accumulated convergent (or craton-jammed, #401) years (see
-  [simulation-model/tectonics.md#merge-and-split](simulation-model/tectonics.md#merge-and-split)).
+  [simulation-model/plates.md](simulation-model/plates.md)).
 - `axial_tilt_deg` -- a fixed generation-time property like `seed`, read by `climate.py`'s
   insolation calculation on every future render (see
-  [simulation-model/climate.md#climate](simulation-model/climate.md#climate-climatepy)).
+  [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)).
 - `sea_level_m`/`solar_multiplier` -- live-adjustable via `POST /worlds/{world_id}/controls` (the UI's
   "Controls" window, unlike every other generation-time property here), read fresh by
   `climate.py`/`hydrology.py`/`bathymetry.py`/`render_image.py` on every call rather than
   cached, and forced to an immediate `climate_cache` recompute when changed (see
   api-reference.md) so a render/stats call reflects the change immediately. The climate
-  cache also stores [H2 rainfall history](simulation-model/climate.md#moisture-recycling)
+  cache also stores [H2 rainfall history](simulation-model/wind-and-rain.md)
   for the next step's vegetation recycling.
 - `events: list[(float, str)]` -- the event log for the UI's console (elapsed_years,
   message), capped at `MAX_EVENT_LOG_LENGTH = 200` entries. Appended to via `World.log_event`.
@@ -595,8 +595,8 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
 - `climate_cache`/`hydrology_cache` -- this step's climate/flow-routing snapshot, populated
   by `erosion.py` (which needs a fresh one every step regardless) and reused by
   `/worlds/{world_id}/stats`, a climate map render, and river/lake rendering so they don't each trigger
-  their own recomputation the same turn (see simulation-model/climate.md#climate-climatepy and
-  simulation-model/hydrology.md#hydrology). Up to one step stale by design, not a bug.
+  their own recomputation the same turn (see simulation-model/wind-and-rain.md#climate-climatepy and
+  simulation-model/lakes-and-rivers.md#hydrology). Up to one step stale by design, not a bug.
 - `atmosphere_cfd_state` is a legacy save field. Loading drops its payload. The
   seasonal climate snapshot in `climate_cache` supplies land temperature, wind,
   humidity, and precipitation.
@@ -611,12 +611,12 @@ Each `Plate` (`backend/app/plates.py`) is:
   lattice in the plate's own local frame (`PlateWithSparseQuadPatch`,
   `backend/app/sparse_quad_patch.py`), one terrain node per cell at its centre. This is the
   central data structure; see
-  [simulation-model/foundations.md#plate-local-frames](simulation-model/foundations.md#plate-local-frames). Every
+  [simulation-model/plates.md](simulation-model/plates.md). Every
   per-node field in `surface_fields.SURFACE_FIELDS` -- `elevation`, crustal and
   mantle-lithosphere thickness, `channel_depth`/`channel_width`/`lake_depth`/`river_water_m`/
-  `silt_depth`/`glacier_depth` (persistent, land-only -- see simulation-model/hydrology.md#hydrology and
-  simulation-model/hydrology.md#glaciation), `is_volcano`/`volcano_active_years_remaining`
-  (persistent -- see simulation-model/tectonics.md#volcanism) and the provenance fields -- is one
+  `silt_depth`/`glacier_depth` (persistent, land-only -- see simulation-model/lakes-and-rivers.md#hydrology and
+  simulation-model/lakes-and-rivers.md#glaciation), `is_volcano`/`volcano_active_years_remaining`
+  (persistent -- see simulation-model/lithosphere.md) and the provenance fields -- is one
   parallel array over the plate's cells, so it rotates with the plate for free, no advection
   scheme needed. Read fields with `Plate.collect` / `Plate.surface_nodes` and write them with
   `Plate.set_fields_on_plate`; a cell edit (insert, remove, refine, merge) carries every
@@ -627,7 +627,7 @@ A plate has no separately-tracked boundary polygon at all -- an earlier version 
 "Plates" map view's outline overlay, and it visibly drifted out of sync with the real
 territory after enough stepping. `Plate.outline_world()` replaces it: the outline is traced
 live from the plate's boundary cells, cached per topology/geometry revision, so it can never
-be stale (see [simulation-model/tectonics.md#boundary-evolution](simulation-model/tectonics.md#boundary-evolution)).
+be stale (see [simulation-model/plates.md](simulation-model/plates.md)).
 
 ## The simulation pipeline, module by module
 
@@ -636,7 +636,7 @@ geometry.py       unit-vector <-> lat/lon conversion, Rodrigues-formula rotation
                    plate-local coordinate frames, local tangent bases + azimuthal-equidistant
                    projection (for the Plate Inspector's bounding-ellipse fit)
 ellipse.py         minimum-volume enclosing ellipse (Khachiyan's algorithm), sphere-agnostic
-                   pure 2D math -- see simulation-model/rendering-and-inspectors.md#plate-inspector
+                   pure 2D math -- see simulation-model/maps-and-inspectors.md#plate-inspector
 projections.py     Behrmann and Eckert IV map projections, vectorized
 noise.py           cheap smooth sphere noise for initial terrain texture: SphereNoise (one
                    sinusoid per octave) and IsotropicSphereNoise (many random-direction waves
@@ -737,7 +737,7 @@ hydroclimate/volcanism.py          every-step eruption lifecycle for existing vo
                      countdown, per-step eruption roll, elevation/mineral_deposit_m growth) --
                      volcanic-field *creation* now happens inline inside `deform()`'s own
                      overstretched-rift handling, not a separate periodic detection pass (see
-                     simulation-model/tectonics.md#volcanism)
+                     simulation-model/lithosphere.md)
 faults.py            every-step intraplate fault-line lifecycle (stress-weighted Poisson
                      spawn near boundaries, Andersonian regime pick, sub-parallel fault
                      sets, per-regime relief within ~45 km of the trace, lock-up into
@@ -746,7 +746,7 @@ faults.py            every-step intraplate fault-line lifecycle (stress-weighted
                      trace) -- an *additive* layer that never touches deform()'s own
                      boundary classification; re-homed across merges/splits by
                      reconcile_faults from world.step_world; backs the "Plates & Faults" map
-                     view (GET /worlds/{world_id}/faults, /worlds/{world_id}/fault_at) -- see simulation-model/tectonics.md#faults
+                     view (GET /worlds/{world_id}/faults, /worlds/{world_id}/fault_at) -- see simulation-model/lithosphere.md
 _faults_rust.py      optional native fault geometry, conservative crust transfer, boundary
                      classification and earthquake calculations (`backend/rust/src/faults.rs`);
                      keeps NumPy fallbacks and seeded random draws in Python (#1046)
@@ -755,12 +755,12 @@ painted_world.py     reads a painted map (Generate World's "Human-made" tab, #11
                      the painted continents on the layout lattice and pins the generated
                      coastline to the painting; reads drawn plates (label map, crust type,
                      motion), suggests boundaries (POST /worlds/paint/plates) and fits mantle
-                     centers to requested motions -- see simulation-model/foundations.md#painted-worlds.
+                     centers to requested motions -- see simulation-model/making-and-tuning.md#painted-worlds.
                      Consumed by lithosphere_plate.py's painted_layout and world.py's
                      generate_world_progress (their `painted`/`painted_plates` params)
 worldsketch.py       parses an outline sketch (Generate World's "Premade worlds" tab) into
                      land/mountain/river masks + plate seed sites -- see
-                     simulation-model/foundations.md#outline-sketches. Consumed by lithosphere_plate.py's
+                     simulation-model/making-and-tuning.md#outline-sketches. Consumed by lithosphere_plate.py's
                      generate_plates (its `sketch` param), not part of the per-step pipeline
 world.py             World/Plate orchestration: generate_world, step_world
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates
@@ -769,7 +769,7 @@ hydroclimate/        climate, hydrology, and surface-process package: atmospheri
                      bathymetry, surface cover, volcanism, and their shared numerics
 hydroclimate/climate.py           annual temperature, wind, currents, humidity and precipitation
                      on a latitude–longitude interface with seasonal HEALPix wind and moisture
-                     solves (see simulation-model/climate.md#climate-climatepy)
+                     solves (see simulation-model/wind-and-rain.md#climate-climatepy)
 hydroclimate/climate_grid.py      the climate grid's layout: density choices, grid_dimensions,
                      cell centres (build_grid) and grid_cell_indices. Re-exported by climate.py
 hydroclimate/insolation.py        the annual heating index, the W/m² insolation flux and the
@@ -783,7 +783,7 @@ hydroclimate/erosion.py           every-step rain/river/weathering/glacier erosi
                      (near-sea-level wave-cut planation + sheltered-shelf silting, emergent
                      barrier islands), elevation deltas driven by climate.py's
                      current fields and hydrology.py's flow routing/glacier state (see
-                     simulation-model/surface-processes.md#erosion) -- the weather-influences-geology half of
+                     simulation-model/lakes-and-rivers.md#erosion) -- the weather-influences-geology half of
                      the coupling; climate.py's own elevation-reading mechanics (lapse rate,
                      mountain wind deflection, orographic rain shadow) are the other half
 hydroclimate/hydrology.py         every-step flow routing over the geology node cloud (a k-nearest-
@@ -792,11 +792,11 @@ hydroclimate/hydrology.py         every-step flow routing over the geology node 
                      mass balance and shape (via ice_sheet.py), and prognostic lake fill-spill-merge
                      with a conservative volume ledger -- feeds erosion.py's river/glacier erosion and
                      deposition and the rendered river/lake/glacier overlay (see
-                     simulation-model/hydrology.md#hydrology and simulation-model/hydrology.md#glaciation); also
+                     simulation-model/lakes-and-rivers.md#hydrology and simulation-model/lakes-and-rivers.md#glaciation); also
                      groups the flat is_river mask into distinct drainage networks
                      (group_rivers) and answers the River Inspector's click hit-test
                      (river_at), on demand rather than every step (see
-                     simulation-model/hydrology.md#river-inspector)
+                     simulation-model/lakes-and-rivers.md)
 hydroclimate/hydrology_routing.py array-only flow direction, DAG ordering, downstream transport,
                      river reservoirs, unit conversions and river/source ledger records.
                      Hydrology re-exports its names for callers and older saves (#1193)
@@ -809,22 +809,22 @@ hydroclimate/ice_sheet.py         every-step glacier solve, called from hydrolog
                      Euler update of its extent, shapes it with a plastic ice-sheet profile
                      (an ordered-upwind numba sweep on the k-NN graph), books an ice ledger,
                      and diagnoses balance flux and the basal sliding speed erosion.py's
-                     glacial abrasion reads (see simulation-model/hydrology.md#glaciation)
+                     glacial abrasion reads (see simulation-model/lakes-and-rivers.md#glaciation)
 hydroclimate/lakes.py              every-step lake growth/evaporation/merge/split/silt, an explicit n-ary
                      tree of Lake objects built from a depression-hierarchy pass over
                      hydroclimate/hydrology.py's own k-NN graph -- called from hydrology.compute_hydrology,
                      projects back down into the same flat lake_depth array every other
-                     consumer already reads (see simulation-model/hydrology.md#lakes-are-an-explicit-tree);
+                     consumer already reads (see simulation-model/lakes-and-rivers.md);
                      also rebuilt fresh, on demand, by main.py to answer the Lake Inspector's
                      GET /worlds/{world_id}/lakes and GET /worlds/{world_id}/lake_at (see
-                     simulation-model/hydrology.md#lake-inspector)
+                     simulation-model/lakes-and-rivers.md)
 hydroclimate/river_substeps.py    the #867 exploration's river-substep arms, every one off by default:
                      a module knob (like hydrology.MARCH_GLACIERS) that lets a breached
                      threatened outlet carve beyond the ordinary budget (the outlet and
                      uplift bounds, through breaching.OutletRelief) or marches one step's
                      river incision and routing in slices (march_rivers, called from
                      erosion.apply_erosion). Driven by bin/debug/river_substep_arms.py
-                     (see simulation-model/hydrology.md#river-substep-arms)
+                     (see simulation-model/lakes-and-rivers.md#river-substep-arms)
 hydroclimate/stranded_basins.py   diagnostic-only: finds endorheic below-sea-level basins with no ocean
                      drainage (the "land-locked coastal pit") in lakes.py's forest, and
                      tracks how long each has persisted across steps (world.stranded_basin_
@@ -836,11 +836,11 @@ hydroclimate/bathymetry.py        the shelf-width constant geology.py keys off, 
                      continental interiors toward abyssal depth by distance from land and
                      grades every continent/ocean plate margin into a slope, so the seabed
                      reads as real relief rather than a bright shelf and hard cliffs (see
-                     simulation-model/surface-processes.md#bathymetry)
+                     simulation-model/lakes-and-rivers.md#bathymetry)
 hydroclimate/coastline.py          traces the land/ocean and lake boundary as line segments over
                      hydroclimate/climate.py's own grid, on demand (not every step) -- drawn into the
                      temperature/humidity/precipitation renders and sent as JSON alongside
-                     GET /worlds/{world_id}/rivers and GET /worlds/{world_id}/lakes (see simulation-model/hydrology.md#coastline)
+                     GET /worlds/{world_id}/rivers and GET /worlds/{world_id}/lakes (see simulation-model/lakes-and-rivers.md#coastline)
 hydroclimate/atmosphere_cfd.py      legacy atmospheric CFD type retained for deserialization
                      and standalone diagnostics. fluid_dynamics.py and
                      fluid_dynamics_healpix.py support the standalone solver.
@@ -884,13 +884,13 @@ public_view.py       the logged-out viewer's step allowance cookie, the coordina
                      world revision feed and render cache viewers follow (see
                      #public-viewer above)
 render_image.py      renders /worlds/{world_id}/render's requested view/resolution to a PNG server-side
-                     (see simulation-model/rendering-and-inspectors.md#render-image and simulation-model/climate.md#climate-climatepy),
+                     (see simulation-model/maps-and-inspectors.md#render-image and simulation-model/wind-and-rain.md#climate-climatepy),
                      plus /worlds/{world_id}/animate's streamed H.264/MP4 rendering (stream_animation_mp4)
                      and the "speckle" coastal-dither debug overlay (see debugging/map-views.md)
 globe_mesh.py        the tessellated views' data for /worlds/{world_id}/globe: the node mesh
                      (cached per node cloud), per-vertex elevation/biome-shade values sampled
                      from the world, the biome colour grids and the palette (see
-                     simulation-model/rendering-and-inspectors.md#tessellated-views)
+                     simulation-model/maps-and-inspectors.md#tessellated-views)
 globe_mesh_core.py   the same views' array-level parts: spherical Delaunay triangulation,
                      mesh-edge helpers and the binary encoder, over supplied arrays with no
                      world or renderer import (#1184)
@@ -905,7 +905,7 @@ map_overlays.py      the transparent overlay layers (temperature, humidity, prec
                      wind, ocean currents, plate boundaries) composited over the
                      Elevation/Biome/Combined maps in the app and /view (#1132)
 flow_arrows.py       traces the wind and ocean-current views' super arrows: a few long
-                     streamlines along the prevailing flow (see simulation-model/climate.md#climate-climatepy)
+                     streamlines along the prevailing flow (see simulation-model/wind-and-rain.md#climate-climatepy)
 persistence.py       whole-World save/load to a single versioned envelope: v5 is a zip of
                      `.npy` arrays plus a JSON manifest (see npz_save.py); v1-v4 pickle saves
                      still load (File > Save/Load World -- see api-reference.md's

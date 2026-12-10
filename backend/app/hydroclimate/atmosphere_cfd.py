@@ -31,7 +31,7 @@ VISCOSITY_M2_S = 6.0e4
 # target's 10 m speeds (climate.OCEAN_WIND_SPEED_M_S), not near them (#530) -- while still
 # leaving Coriolis, the pressure-gradient/thermal term, and orographic deflection free to
 # reshape the flow away from a pure zonal band -- tuned against a 60-step run (see
-# docs/simulation-model/climate.md#atmosphere-cfd).
+# docs/simulation-model/wind-and-rain.md).
 WIND_FORCING_RELAXATION_PER_S = 1.0e-4
 
 MOUNTAIN_OBSTACLE_ELEVATION_M = 2000.0

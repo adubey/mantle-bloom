@@ -5,7 +5,7 @@ continental-material ledger: where collisions, retreat, topology clean-up, erosi
 thickness caps lose or move material. For a per-phase Hc/Hm budget over a short interval,
 start with the [`phase_budget_diagnostics` CLI](offline-cli.md#python--m-appphase_budget_diagnostics----per-phase-hchm-budget).
 The ledgers are described in
-[simulation-model/tectonics.md](../simulation-model/tectonics.md).
+[simulation-model/plates.md](../simulation-model/plates.md).
 
 Scripts with a `--backend` option import that backend, so one script can measure both an
 `origin/main` worktree and a branch. See

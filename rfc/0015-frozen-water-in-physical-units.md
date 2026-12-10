@@ -12,10 +12,10 @@ debit, sea ice and ice-aware maps landed through PRs [#806](https://github.com/a
 [#973](https://github.com/adubey/mantle-bloom/pull/973), [#992](https://github.com/adubey/mantle-bloom/pull/992),
 [#1011](https://github.com/adubey/mantle-bloom/pull/1011), [#1015](https://github.com/adubey/mantle-bloom/pull/1015),
 and [#1032](https://github.com/adubey/mantle-bloom/pull/1032). Their current behavior is described in
-[`docs/simulation-model/hydrology.md`](../docs/simulation-model/hydrology.md),
-[`climate.md`](../docs/simulation-model/climate.md),
-[`surface-processes.md`](../docs/simulation-model/surface-processes.md), and
-[`rendering-and-inspectors.md`](../docs/simulation-model/rendering-and-inspectors.md).
+[`docs/simulation-model/lakes-and-rivers.md`](../docs/simulation-model/lakes-and-rivers.md),
+[`climate.md`](../docs/simulation-model/wind-and-rain.md),
+[`surface-processes.md`](../docs/simulation-model/lakes-and-rivers.md), and
+[`rendering-and-inspectors.md`](../docs/simulation-model/maps-and-inspectors.md).
 
 The gates and the 16 acceptance items are recorded in this RFC and tracking issue [#544](https://github.com/adubey/mantle-bloom/issues/544).
 G3's partial result was accepted by the owner on 2026-11-20; strict timestep insensitivity
@@ -459,7 +459,7 @@ D2's fixes are chosen.
 
 **RFC 0014 was withdrawn on 2026-10-31, and what it delivered stays.** Its D1a–c (#587–#589),
 D2(a)–(c) (#539, #608, #632), D3 (#661) and D4 (#553) work is in production and is described in
-[the hydrology model page](../docs/simulation-model/hydrology.md). The mechanisms it didn't
+[the hydrology model page](../docs/simulation-model/lakes-and-rivers.md). The mechanisms it didn't
 settle (partition stability, G7 and G8, and G9's body-budget sublimation, where the cell-wise
 sink stays) are open for separate work and aren't things this RFC relies on. So where this
 RFC says "RFC 0014" below, it means that delivered behaviour: liquid water reaching its sink
@@ -1465,9 +1465,9 @@ withdrawal can be handled part by part.
   - `test_biomes.py`, `test_render_image.py`: perennial ice drawn on land, marine, lake and sea
     cells in each view; the surface-elevation colour on glacier ice;
   - `test_persistence.py`; a `backend/stress_tests/` replay comparing 0.25 and 1 Myr steps.
-- **Docs:** `docs/simulation-model/hydrology.md` (glaciers, ice flow, meltwater, freezing, sea
-  ice), `docs/simulation-model/climate.md` (surface temperature),
-  `docs/simulation-model/rendering-and-inspectors.md` (surface elevation, perennial ice).
+- **Docs:** `docs/simulation-model/lakes-and-rivers.md` (glaciers, ice flow, meltwater, freezing, sea
+  ice), `docs/simulation-model/wind-and-rain.md` (surface temperature),
+  `docs/simulation-model/maps-and-inspectors.md` (surface elevation, perennial ice).
 - **Diagnostics:** `bin/debug/measure_ice_sheet.py` (#368's scaling flags; G0's arms, root
   enumeration and per-step checkpoints, new) and `bin/debug/measure_frozen_water.py`.
 
@@ -1576,7 +1576,7 @@ it is not the averaged ledger criterion here. Ice-age saves don't gate any item 
   cells in the Elevation, Combined and Biome views, and glacier ice's Elevation value equal to
   bed + ice. As a model check (reported, not pass/fail): the share of drawn land ice whose
   lapse-corrected warmest month is above 0 °C.
-  *Met: D7 landed with D6 in #1014 / [PR #1015](https://github.com/adubey/mantle-bloom/pull/1015); the rendering tests and surfaces are recorded there and in `docs/simulation-model/rendering-and-inspectors.md`.*
+  *Met: D7 landed with D6 in #1014 / [PR #1015](https://github.com/adubey/mantle-bloom/pull/1015); the rendering tests and surfaces are recorded there and in `docs/simulation-model/maps-and-inspectors.md`.*
 - [x] **Scale check** (reported, not pass/fail): global ice volume and its sea-level effect
   against the LGM's ~52 × 10⁶ km³ of extra grounded ice and ~134 m
   [[Lambeck et al., 2014]](#ref-lambeck2014), with the world's ocean area and the velocity
@@ -1590,7 +1590,7 @@ it is not the averaged ledger criterion here. Ice-age saves don't gate any item 
 - [x] **Saves:** old saves load.
   *Met: the six #548 saves, captured 2026-10-23 before D1–D2 landed, load and replay on main (#870). `test_save_without_glacier_water_account_loads_unopened_and_new_saves_round_trip` covers the account field.*
 - [x] **Docs** updated as listed above.
-  *Met: D6/D7 behavior is documented in `docs/simulation-model/climate.md` and `docs/simulation-model/rendering-and-inspectors.md`; D1–D5/D8 hydrology and routing are covered in `docs/simulation-model/hydrology.md` and `docs/simulation-model/surface-processes.md` (D6/D7: #1014 / PR #1015; D8: #1019 / PR #1032).*
+  *Met: D6/D7 behavior is documented in `docs/simulation-model/wind-and-rain.md` and `docs/simulation-model/maps-and-inspectors.md`; D1–D5/D8 hydrology and routing are covered in `docs/simulation-model/lakes-and-rivers.md` and `docs/simulation-model/lakes-and-rivers.md` (D6/D7: #1014 / PR #1015; D8: #1019 / PR #1032).*
 
 ## Falsification criteria
 

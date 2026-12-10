@@ -26,7 +26,7 @@ planet's energy budget, so it can estimate the response to greenhouse gases. It 
 years to millennia on a fixed geography. Deep-time studies run it as separate snapshots,
 each with its own reconstructed geography.
 
-Mantle-Bloom's [climate](simulation-model/climate.md) is much simpler. Temperature starts
+Mantle-Bloom's [climate](simulation-model/wind-and-rain.md) is much simpler. Temperature starts
 from set baselines adjusted for sunlight, elevation and ice age, with no greenhouse-gas
 input. Surface wind and moisture are solved for the two solstices, and ocean currents are
 diagnostic. In exchange, the climate follows moving continents and feeds erosion, rivers,
@@ -57,7 +57,7 @@ parameter files and can add physics as plugins. It can couple to the FastScape l
 model, and can take GPlates velocities as a surface boundary condition.
 
 Mantle-Bloom does not solve mantle flow. Its
-[mantle](simulation-model/foundations.md#mantle-flow-mantlepy) is a set of fixed upwelling
+[mantle](simulation-model/lithosphere.md) is a set of fixed upwelling
 and downwelling centres that sinking slabs do not change, so it cannot show how convection
 reorganises or how a supercontinent's own insulation helps break it up.
 [RFC 0023](../rfc/0023-slabs-and-persistent-boundaries.md) proposes slab-driven flow.
@@ -115,13 +115,4 @@ Check each dataset before redistributing it.
 
 ## Data sources
 
-Mantle-Bloom's Earth data and comparisons use these sources.
-
-| Source | Used for | Terms |
-|---|---|---|
-| Bird (2003), [PB2002](https://doi.org/10.1029/2001GC000252), via Hugo Ahlenius and Nordpil's [tectonicplates](https://github.com/fraxen/tectonicplates) | Ridge and trench positions (shipped) | [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/); credit required |
-| Argus, Gordon and DeMets (2011), NNR-MORVEL56, via [platemotion](https://pypi.org/project/platemotion) | Earth plate outlines and motion (shipped) | Package is MIT; cite the paper |
-| [Natural Earth](https://www.naturalearthdata.com/) | Earth coastline (shipped) | Public domain |
-| Bird's PB2002 files | Plate speed and boundary comparisons (downloaded) | Cite the paper |
-| [NOAA ETOPO 2022](https://www.ncei.noaa.gov/products/etopo-global-relief-model) | Building a realistic Earth save (downloaded) | Cite NOAA |
-| ERA5, via WeatherBench 2 | Climate comparisons (downloaded) | CC BY 4.0 |
+Moved to the simulation guide's [Limitations](simulation-model/other.md#data-sources) page.

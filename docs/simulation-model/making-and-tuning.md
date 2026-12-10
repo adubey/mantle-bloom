@@ -1,0 +1,47 @@
+# 10. Tuning a world and imaginary worlds
+
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Ledgers](ledgers.md) · Next: [Maps and inspectors](maps-and-inspectors.md)
+
+![Elevation view of a young world. The land is still close to how it was first laid out.](../img/user-guide/lakes-rivers-world.png)
+
+## Birth of a world at a glance
+
+Every world starts as an act of layout. The model first places the old strong cores of continents, then divides the shell into plates around them, then gives the land a rough past. That rough past matters. A world that starts perfectly smooth would take ages to grow its first mountains, so new worlds start with relief already sketched in, as if tectonics had been running before you arrived.
+
+The number of plates is chosen for you from the seed. Your main choices at birth are the seed itself, how much of the shell is continental, how much of the surface is land, and whether land is kept away from the poles. The same seed always makes the same starting world. Change the seed to shop for a geography you like.
+
+Point density is the other birth choice worth knowing. Denser worlds have more, smaller tiles. They show finer coasts and rivers, and they run slower. Climate density is separate and controls how finely wind and rain are worked out.
+
+## Painting and sketching a world
+
+You do not have to accept a random geography. A painted world lets you place land, plates, and motions by hand, so you can ask what-if questions such as what happens when one continent rams another. An outline sketch lets you draw continent shapes in ink and have the model fill in plates beneath them.
+
+Painted and sketched worlds are best for learning. Random worlds mix every cause at once. A painted collision isolates one cause, so when mountains rise in the painted spot and nowhere else, you know why.
+
+## Tuning while the world runs
+
+Tuning knobs are multipliers that make one process stronger or weaker while the world runs: more erosion, weaker volcanism, faster cooling, and so on. They do not rebuild the world. They change the rates from the next step onward.
+
+Use one knob at a time, and write down what you changed. If you turn three knobs and the world improves, you have learned nothing about which knob helped. Turn one, step the world, and read the maps and accounts before touching another. The [Ledgers](ledgers.md) are especially useful here, because a knob that quietly creates or destroys material shows up as a growing leftover.
+
+Knobs are for exploring, not for fixing faults. If a knob only hides a problem, the problem is still there at other settings. A good habit is to return every knob to its middle value and check that the behaviour you liked still makes sense.
+
+## Loading and saving a world
+
+A saved world keeps the plates, their tiles, and everything written on the tiles: height, water, ice, channels, and more. Weather answers are worked out again after loading, so a freshly loaded world needs one step before its rivers and ice settle against the current rain, as explained in [Lakes and rivers](lakes-and-rivers.md).
+
+Old saves keep working as the model grows. New fields start at sensible empty values in old worlds rather than breaking the load. If an old world looks strangely empty of lakes or ice at first open, step it once before judging it. Imaginary worlds you paint yourself save and load exactly like grown ones, so an experiment can be kept, shared, and resumed.
+
+## Limitations of a made-up world
+
+Every world in this model is Earth-sized, with Earth's gravity and a similar rock makeup assumed throughout. There is no smaller or larger planet option, so a Mars-sized or super-Earth world cannot be made by tuning.
+
+The model also starts from a ready-made planet. It does not simulate the early solar system: no cooling from a molten start, no forming Moon, and no planetary impacts, whether the giant impact that made Earth's Moon or the asteroid that ended the dinosaurs. Worlds begin with plates and relief already in place, as described above, and history runs forward from there.
+
+## The range view is not a world
+
+The mountain-range view is not a world and is not supposed to be one. It saves nothing and shares nothing with the planet simulation. It is its own small tuning bench. Its sliders set how fast the plates converge, which way the wind blows, how much rain falls, and how warm the air is. Because it runs fast and saves nothing, it is the safest place to build intuition before tuning a whole planet. Start with the exercises in [Glaciers](glaciers.md) and [Lakes and rivers](lakes-and-rivers.md).
+
+## Try it
+
+Make two worlds from nearby seeds with the same settings. Step both the same span. Note which features differ wildly, such as continent shape, and which stay similar, such as how wet the windward coasts are. The first kind is luck of the layout. The second kind is the physics showing through.

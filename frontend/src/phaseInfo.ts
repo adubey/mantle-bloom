@@ -15,110 +15,110 @@ const WIKI = "https://en.wikipedia.org/wiki";
 const PHASE_LINKS: Record<string, PhaseLink[]> = {
   "Creating continents": [
     { label: "Continent — Wikipedia", url: `${WIKI}/Continent` },
-    { label: "How worlds are generated", url: `${DOCS}/foundations.md#initial-plate-generation-platespy` },
+    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#birth-of-a-world-at-a-glance` },
   ],
   "Creating cratons": [
     { label: "Craton — Wikipedia", url: `${WIKI}/Craton` },
-    { label: "Cratons in the model", url: `${DOCS}/tectonics.md#cratons` },
+    { label: "Cratons in the model", url: `${DOCS}/lithosphere.md#old-strong-cores-volcanoes-and-cracks` },
   ],
   "Starting mantle convection": [
     { label: "Mantle convection — Wikipedia", url: `${WIKI}/Mantle_convection` },
-    { label: "Mantle flow in the model", url: `${DOCS}/foundations.md#mantle-flow-mantlepy` },
+    { label: "Mantle flow in the model", url: `${DOCS}/lithosphere.md#mantle-flow` },
   ],
   "Seeding climate and oceans": [
     { label: "Climate — Wikipedia", url: `${WIKI}/Climate` },
-    { label: "Climate in the model", url: `${DOCS}/climate.md#climate-climatepy` },
+    { label: "Climate in the model", url: `${DOCS}/wind-and-rain.md` },
   ],
   "Moving plates": [
     { label: "Plate tectonics — Wikipedia", url: `${WIKI}/Plate_tectonics` },
-    { label: "How a plate changes each step", url: `${DOCS}/tectonics.md#how-a-plate-changes-during-each-time-step` },
+    { label: "How a plate changes each step", url: `${DOCS}/plates.md#where-plates-push-pull-and-slide` },
   ],
   "Reshaping plates": [
     { label: "Plate tectonics — Wikipedia", url: `${WIKI}/Plate_tectonics` },
-    { label: "How a plate changes each step", url: `${DOCS}/tectonics.md#how-a-plate-changes-during-each-time-step` },
+    { label: "How a plate changes each step", url: `${DOCS}/plates.md#where-plates-push-pull-and-slide` },
   ],
   "Merging and splitting plates": [
     { label: "Plate tectonics — Wikipedia", url: `${WIKI}/Plate_tectonics` },
-    { label: "Merge and split in the model", url: `${DOCS}/tectonics.md#merge-and-split` },
+    { label: "Merge and split in the model", url: `${DOCS}/plates.md#joining-splitting-and-rifts` },
   ],
   "Filling seafloor gaps": [
     { label: "Seafloor spreading — Wikipedia", url: `${WIKI}/Seafloor_spreading` },
-    { label: "Gap filling in the model", url: `${DOCS}/tectonics.md#gap-filling` },
+    { label: "Gap filling in the model", url: `${DOCS}/plates.md#filling-the-gaps` },
   ],
   "Moving magma": [{ label: "Magma — Wikipedia", url: `${WIKI}/Magma` }],
   "Raising mantle plumes": [
     { label: "Mantle plume — Wikipedia", url: `${WIKI}/Mantle_plume` },
-    { label: "Mantle plumes in the model", url: `${DOCS}/tectonics.md#mantle-plumes` },
+    { label: "Mantle plumes in the model", url: `${DOCS}/lithosphere.md#hot-spots-from-below-mantle-plumes` },
   ],
   "Resolving glaciers": [
     { label: "Glacier — Wikipedia", url: `${WIKI}/Glacier` },
-    { label: "Glaciation in the model", url: `${DOCS}/hydrology.md#glaciation-hydrologypy` },
+    { label: "Glaciation in the model", url: `${DOCS}/glaciers.md` },
   ],
   "Raising volcanoes": [
     { label: "Volcano — Wikipedia", url: `${WIKI}/Volcano` },
-    { label: "Volcanism in the model", url: `${DOCS}/tectonics.md#volcanism` },
+    { label: "Volcanism in the model", url: `${DOCS}/lithosphere.md#old-strong-cores-volcanoes-and-cracks` },
   ],
   "Forming natural resources": [
     { label: "Ore — Wikipedia", url: `${WIKI}/Ore` },
-    { label: "Surface processes and resources", url: `${DOCS}/surface-processes.md` },
+    { label: "Resources in the model", url: `${DOCS}/biomes-resources-soil.md#resources` },
   ],
   // Span-driven labels (#801): the same names as backend app/trace.py's user-visible spans.
   "Laying out continents and mountain belts": [
     { label: "Continent — Wikipedia", url: `${WIKI}/Continent` },
     { label: "Orogeny — Wikipedia", url: `${WIKI}/Orogeny` },
-    { label: "How worlds are generated", url: `${DOCS}/foundations.md#initial-plate-generation-platespy` },
+    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#birth-of-a-world-at-a-glance` },
   ],
   "Dividing the sphere into plates": [
     { label: "Voronoi diagram — Wikipedia", url: `${WIKI}/Voronoi_diagram` },
-    { label: "How worlds are generated", url: `${DOCS}/foundations.md#initial-plate-generation-platespy` },
+    { label: "How worlds are generated", url: `${DOCS}/making-and-tuning.md#birth-of-a-world-at-a-glance` },
   ],
   "Building pseudo-history": [
-    { label: "Relief from a synthetic tectonic history", url: `${DOCS}/foundations.md#relief-from-a-synthetic-tectonic-history-synthetic_reliefpy` },
+    { label: "How worlds get a starting landscape", url: `${DOCS}/making-and-tuning.md#birth-of-a-world-at-a-glance` },
   ],
   "Shaping initial bathymetry": [{ label: "Bathymetry — Wikipedia", url: `${WIKI}/Bathymetry` }],
   "Dating the initial rocks": [{ label: "Radiometric dating — Wikipedia", url: `${WIKI}/Radiometric_dating` }],
   "Seeding rivers and glaciers": [
     { label: "River — Wikipedia", url: `${WIKI}/River` },
     { label: "Glacier — Wikipedia", url: `${WIKI}/Glacier` },
-    { label: "Rivers and lakes in the model", url: `${DOCS}/hydrology.md#hydrology-rivers-and-lakes-hydrologypy` },
+    { label: "Rivers and lakes in the model", url: `${DOCS}/lakes-and-rivers.md#how-rivers-work` },
   ],
   "Finding rifts": [
     { label: "Rift — Wikipedia", url: `${WIKI}/Rift` },
-    { label: "Splitting along rift lines", url: `${DOCS}/tectonics.md#splitting-along-rift-lines` },
+    { label: "Splitting along rift lines", url: `${DOCS}/plates.md#joining-splitting-and-rifts` },
   ],
   "Solving mantle flow and plate motion": [
     { label: "Mantle convection — Wikipedia", url: `${WIKI}/Mantle_convection` },
     { label: "Plate tectonics — Wikipedia", url: `${WIKI}/Plate_tectonics` },
-    { label: "Mantle flow in the model", url: `${DOCS}/foundations.md#mantle-flow-mantlepy` },
+    { label: "Mantle flow in the model", url: `${DOCS}/lithosphere.md#mantle-flow` },
   ],
   "Detecting collisions": [
     { label: "Convergent boundary — Wikipedia", url: `${WIKI}/Convergent_boundary` },
-    { label: "How a plate changes each step", url: `${DOCS}/tectonics.md#how-a-plate-changes-during-each-time-step` },
+    { label: "How a plate changes each step", url: `${DOCS}/plates.md#where-plates-push-pull-and-slide` },
   ],
   "Updating faults": [
     { label: "Fault — Wikipedia", url: `${WIKI}/Fault_(geology)` },
-    { label: "Faults in the model", url: `${DOCS}/tectonics.md#faults` },
+    { label: "Faults in the model", url: `${DOCS}/lithosphere.md#old-strong-cores-volcanoes-and-cracks` },
   ],
   "Resolving climate": [
     { label: "Climate — Wikipedia", url: `${WIKI}/Climate` },
-    { label: "Climate in the model", url: `${DOCS}/climate.md#climate-climatepy` },
+    { label: "Climate in the model", url: `${DOCS}/wind-and-rain.md` },
   ],
   "Resolving rivers and lakes": [
     { label: "River — Wikipedia", url: `${WIKI}/River` },
     { label: "Lake — Wikipedia", url: `${WIKI}/Lake` },
-    { label: "Rivers and lakes in the model", url: `${DOCS}/hydrology.md#hydrology-rivers-and-lakes-hydrologypy` },
+    { label: "Rivers and lakes in the model", url: `${DOCS}/lakes-and-rivers.md#how-rivers-work` },
   ],
   "Marching glaciers": [
     { label: "Glacier — Wikipedia", url: `${WIKI}/Glacier` },
-    { label: "Glaciation in the model", url: `${DOCS}/hydrology.md#glaciation-hydrologypy` },
+    { label: "Glaciation in the model", url: `${DOCS}/glaciers.md` },
   ],
   "Eroding and depositing sediment": [
     { label: "Erosion — Wikipedia", url: `${WIKI}/Erosion` },
-    { label: "Erosion in the model", url: `${DOCS}/surface-processes.md#erosion-erosionpy` },
+    { label: "Erosion in the model", url: `${DOCS}/lakes-and-rivers.md#how-water-wears-land-down-and-builds-it-up` },
   ],
   "Balancing sea level": [
     { label: "Sea level — Wikipedia", url: `${WIKI}/Sea_level` },
-    { label: "Eustatic sea level in the model", url: `${DOCS}/surface-processes.md#eustatic-sea-level-eustasypy` },
+    { label: "Eustatic sea level in the model", url: `${DOCS}/oceans.md#the-sea-floor-and-sea-level` },
   ],
 };
 

@@ -121,3 +121,12 @@
 .range-error {
   color: #ff9b9b;
 }
+
+.range-recording {
+  align-self: center;
+  color: #ff6b6b;
+}
+
+.range-app canvas.range-brushing {
+  cursor: crosshair;
+}

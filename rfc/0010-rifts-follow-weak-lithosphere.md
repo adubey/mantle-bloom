@@ -879,7 +879,7 @@ source or explicit design-choice status, and the sensitivity plan before impleme
 - Follow-up: `backend/app/quad_merge.py` and `merge_split.merge_plates` for the boundary jump.
 - `bin/debug/probe_rift_settings.py`: the census and route probe, extended for Gates D1 and D2.
 - Tests: `backend/unit_tests/test_rifts.py` (new), and `test_persistence.py` for old saves.
-- Docs: `docs/simulation-model/tectonics.md`, `docs/architecture.md`,
+- Docs: `docs/simulation-model/plates.md`, `docs/architecture.md`,
   `docs/save-compatibility.md`.
 
 **Earlier provisional touchpoints:**
@@ -915,7 +915,7 @@ source or explicit design-choice status, and the sensitivity plan before impleme
 - Tests: timestep-partition invariance; damage bounds and no damage under compression; localized
   weakening; tip advance/arrest; segment linkage via distributed shear; oceanic propagation; split
   only after a connected viable boundary; remap/save compatibility; ledger closure.
-- Docs: update `docs/simulation-model/tectonics.md` and the architecture module map when the model
+- Docs: update `docs/simulation-model/plates.md` and the architecture module map when the model
   design is accepted for implementation.
 
 ## Assumptions and uncertainty

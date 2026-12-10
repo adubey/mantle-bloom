@@ -15,7 +15,7 @@ down to 4 million km² (`ENCLOSED_OCEAN_KEEP_AREA_KM2`). Lake water on a
 cell that becomes ocean is exported to the ocean by the lake solve, with its lake ice, which the
 solve opens with since #757 and books as melt. Eustasy then fills the basin to sea level from
 the conserved budget. See
-[Which water below sea level is ocean](../../docs/simulation-model/hydrology.md#which-water-below-sea-level-is-ocean).
+[Which water below sea level is ocean](../../docs/simulation-model/lakes-and-rivers.md).
 
 ## Survey: where the threshold falls
 

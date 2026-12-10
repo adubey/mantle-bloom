@@ -1,0 +1,75 @@
+# 4. Wind and rain
+
+[Back to the Simulation Model index](../simulation-model.md) · Previous: [Lakes and rivers](lakes-and-rivers.md) · Next: [Oceans](oceans.md)
+
+![Rain map of an Earth. Dark blue over the ocean is wet air, and the paler land shows where less rain falls.](../img/user-guide/rain.png)
+
+*Dark blue is the wettest air. Much of it sits over warm ocean. A lot of that water never reaches deep into the land, and the maps below explain why.*
+
+![Wind map. Long white arrows show the main surface winds.](../img/user-guide/wind.png)
+
+## Wind and rain at a glance
+
+The white arrows are the planet's main winds. Winds blow because the sun heats the equator more than the poles. Warm air rises near the equator, spreads toward the poles high up, sinks in the dry belts, and flows back along the ground. The planet's spin bends these flows sideways, which is why the arrows curve.
+
+Mountains push back. Air that meets a range must climb, spill around the ends, or slow down. Rough land also drags on the wind more than smooth ocean does. So the wind map already knows where your mountains are, even before any rain falls.
+
+The model works out the winds for the two opposite seasons of the year and blends them. A tilted planet gets different summer and winter patterns. A planet with no tilt gets one steady pattern instead.
+
+## Where rain comes from
+
+Air over warm ocean picks up water vapour, the invisible gas form of water. Vapour alone is not rain. Air must cool for the vapour to turn back into droplets and fall. The surest way to cool air is to make it climb, because air cools as it rises.
+
+That is why coasts facing the wind are wet, and why the windward side of a range is wettest of all. Air climbs the range, cools, and drops its water. By the time the air crosses the crest and sinks down the far side, it has little water left, and sinking air warms and dries further. The dry land in the lee of a range is called a **rain shadow**. Move a range with plate motion, wait, and the desert moves too.
+
+Plants give some water back. Forests breathe water vapour into the air, and that vapour can fall again further inland. The model counts this recycling, so a large wet forest can help keep land wet far from the sea.
+
+The moisture calculation represents each grid cell with a lower air reservoir and an upper
+reservoir. Each holds water vapour and cloud water. The lower reservoir holds 42.5% of the
+2,400 kg/m² air column. Ocean evaporation enters it; both layers use the same seasonal wind
+direction, scaled to 0.7 below and 1.6 above. A column-continuity correction balances their
+combined horizontal flow before water is exchanged vertically. A 100,000-second
+shallow-mixing time moves vapour between layers; cloud water moves with vertical air flow
+but does not participate in shallow mixing. Rain from both layers is added before it is
+passed to rivers, lakes and glaciers.
+
+The amount that condenses depends on how close the local vapour is to saturation. The model
+estimates a uniform humidity range within each grid cell, with half-width equal to 10% of
+saturation or the cell-average vapour, whichever is smaller. A 1% background exchange lets a
+small amount condense even when the cell average is dry. The condensation timescale is
+2,200 seconds and cloud fallout takes 2,500 seconds. Because rainout changes with humidity,
+the solver repeatedly linearizes the rule near its current estimate and solves a sparse
+transport system for the correction. It uses a step that keeps vapour and cloud water
+nonnegative, and stops when the original rainout rule and the global water ledger both
+balance. This is a sequence of linear solves for a nonlinear atmosphere; it does not require
+a single dense nonlinear solve.
+
+The two-layer calculation improves the ocean-to-land rainfall split on the saved Earth
+snapshot, but raises coastal rain too much, leaves deep inland rain too low, and lowers
+agreement with the observed Köppen climate groups. The one-layer/two-layer rainfall
+comparison and its Earth reference values are in
+[analysis/issue1206](../../analysis/issue1206/README.md).
+
+## Temperature
+
+Temperature ties wind and rain together. High ground is colder than low ground at the same latitude, by about 6.5 degrees Celsius for each kilometre of height. That steady drop with height is why snow sits on tropical mountains. A colder planet-wide setting lowers temperatures everywhere, which grows ice at the poles and on peaks.
+
+The temperature map mixes three readings. Over land it shows air temperature. Over open ocean it shows water temperature carried by currents. Over ice it shows the ice surface temperature. So a sharp colour change at a coast is expected, not an error.
+
+## How this differs from other climate models
+
+Research climate models such as **CESM**, and lighter ones such as **PlaSim**, divide the air into boxes stacked many layers high and step the weather forward minutes at a time, solving how air, water, and heat move and interact. Given enough computing, they can grow storms, seasons, and responses to changing gases. A single CESM run can take a supercomputer, and the ground under them stays fixed.
+
+No model stepping minutes at a time can run for a million years. Mantle-Bloom therefore does not simulate weather at all. It computes the *pattern* weather averages into: winds for the two opposite seasons, blended into a yearly picture, and rain as a yearly average. There are no individual storms, no rainy weeks, and no year-to-year variation. Temperature comes from set baselines adjusted for sunlight, height, and ice age, with no input for greenhouse gases.
+
+What it buys with that simplicity is a moving planet. Because one climate solve is cheap, the climate can be re-solved on new geography every geological step, and its rain can be spent by rivers, lakes, and ice that reshape the ground the next solve will read. The specialist models are better climates. This one is a climate that can keep up with its own mountains.
+
+## Reading the maps
+
+If land is dry under wet ocean air, look upwind for a range or a cold current. If one side of a range is green and the other is desert, you have found a rain shadow. Short bent arrows right at a coast are drawn for readability over a wider band than the model uses, so trust the open-ocean arrows most.
+
+Rain is handed to the rivers and lakes each step, so it drives [Lakes and rivers](lakes-and-rivers.md). What falls as snow instead feeds [Glaciers](glaciers.md).
+
+## Try it
+
+Find a range on the rain map and compare its two sides. Then check the wind map to see which side faces the wind. The wet side should face the incoming arrows.
