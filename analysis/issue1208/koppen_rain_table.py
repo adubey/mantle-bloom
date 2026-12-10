@@ -62,7 +62,7 @@ DIFFUSIVITY_M2_YR = 2.0e6  # rms radial spread of a pulse is sqrt(4 D t) = 200 k
 CAPACITY_M = 20.0
 RELEASE_MIN_BARE_SHARE = 0.01
 STABLE_FRACTION = 0.2
-RECYCLING_MAX = 0.9
+RECYCLING_MAX = 0.5
 
 CTX: dict = {"arm": "direct", "k": 1.0, "aquifer": None, "years": 0.0, "calls": [], "bare_share": None}
 
@@ -76,7 +76,7 @@ def drainage_mm(rain_mm, pet_mm):
 def calibrate_k(rain_mm, temperature_c, weight, target=ET_SHARE) -> float:
     """Bisect K so the rain-weighted ET share is ET_SHARE for K * (300 + 60 T)."""
     pet = breaching.open_water_evaporation_mm(temperature_c)
-    low, high = 0.05, 20.0
+    low, high = 0.05, 200.0
     for _ in range(60):
         mid = np.sqrt(low * high)
         share = 1.0 - np.sum(weight * breaching.runoff_mm(rain_mm, mid * pet)) / np.sum(weight * rain_mm)
@@ -237,6 +237,9 @@ def recycling_for_table(world, geometry, land_temperature, is_ocean, lagged_rain
     et_share = np.zeros_like(land_temperature)
     pet = breaching.open_water_evaporation_mm(land_temperature[land])
     et_share[land] = 1.0 - drainage_mm(lagged_rain[land], pet) / lagged_rain[land]
+    # The land receives net rain, (1 - recycling) x fallout, so ET of a share e of it needs recycling = e / (1 + e) (#1211).
+    if CTX.get("corrected", True):
+        et_share = et_share / (1.0 + et_share)
     return np.clip(et_share, 0.0, RECYCLING_MAX)
 
 

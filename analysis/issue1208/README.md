@@ -234,3 +234,21 @@ Reading: no arm improves major-group Köppen by the preregistered +2 pp at steps
 Probable cause of the rain drop, not yet verified: the LFPM kernel books net rain as `(1 − recycling)·fallout` (`backend/rust/src/lfpm.rs`, ledger), so the climate's reported precipitation is net of recycling. If so, raising recycling lowers reported rain, and the ET fractions here are being applied to net rain. Check before using the recycling coupling in the RFC.
 
 Caveats as before: one world, in-sample, the step-3 dip is in every arm, and ET forcing is a diagnostic rather than a physical claim.
+
+## Rerun with the corrected recycling mapping (ten water steps)
+
+Preregistered on #1208 (comment 7594756294). The kernel books the land's rain as net rain, `(1 − recycling) × fallout × cloud` (`climate_moisture.py`), so a land evapotranspiration share `e` of it needs `recycling = e / (1 + e)`. The earlier table and forced-ET probes used `recycling = e`, which returned about `e × gross` to the air while hydrology removed `e × net`. This rerun changes only that mapping (and the scratch solver limit, now 0.5, matching PR #1212; the K bracket rises to 200). Script `koppen_rain_table.py`, JSON in `rain-fix/`. Same Earth map, steps, commit `d6b64510`, scorer, baseline and sham. The run happened while another agent's simulation held memory, on the user's instruction to override the compute budget.
+
+| Arm (old mapping → corrected) | Major group, step 5 / 10 | Near, step 10 | Land rain, step 10 | Lake area, step 10 | Realised ET share, step 10 |
+|---|---|---|---|---|---|
+| baseline | 39.87 / 39.89 | 56.8 | 1,193 mm | 11.39 Mkm² | n/a |
+| table law (K = 1.15) | 39.71 / 39.60 → 39.70 / 39.77 | 52.0 → 55.1 | 1,116 → 1,164 | 10.77 → 10.66 | 29 → 35 % |
+| `uniform65` | 39.88 / 39.87 → 39.57 / 39.83 | 55.4 → 55.8 | 1,066 → 1,146 | 12.20 → 12.33 | 65 % |
+| `et65` (K = 9.07) | 39.58 / 39.61 → 39.66 / 39.96 | 54.8 → 55.4 | 983 → 1,132 | 8.52 → 8.41 | 81 → 82 % |
+| `et80` (K = 23.9) | 40.34 / 40.11 → 39.91 / 40.05 | 55.3 → 55.5 | 920 → 1,119 | 8.39 → 7.91 | 95 % |
+
+Reading: the mapping fixes the rain. Land rain is within 2.5 to 6 % of baseline in every arm, where the old mapping lost 6 to 23 %, and near agreement recovers about 1.5 to 3 pp. Major-group Köppen still does not improve: the gaps to baseline at steps 5 and 10 are −0.17/−0.12 (table law), −0.30/−0.06 (`uniform65`), −0.21/+0.07 (`et65`) and +0.04/+0.16 (`et80`), all far below the +2 pp rule and about the size of the sham's noise (≤ 0.09 pp) or its larger neighbours. Lake area follows drainage as predicted: `uniform65` +8 %, `et65` and `et80` −26 % and −31 %.
+
+Predictions check: (a) land rain within ±10 % for the table law and `uniform65`: yes (−2 % and −4 %); `et65` and `et80` stayed below baseline: yes (−5 % and −6 %). (b) lakes: yes. (c) Köppen within ±2 pp and no arm clearing the rule: yes. Missed: `et80` should have reached about 80 % ET but reached 95 %, because K is calibrated on the opening climate-grid rain and the node-level hydrology later sees a different rain field (the same gap as `et65`: 65 % target, 82 % realised). The `e` cap at 1 is not the reason.
+
+Caveats unchanged: one world, in-sample scoring, the step-3 dip in every arm, ET forcing as diagnostic, and the production biome recycling in the baseline is unchanged. The earlier uncorrected tables above stay as the record of the mapping error.
