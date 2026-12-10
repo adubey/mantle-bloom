@@ -22,12 +22,16 @@ Support the project: [Buy Me a Coffee](https://buymeacoffee.com/mantlebloom).
 - **Surface:** erosion, rivers and lakes (an explicit lake hierarchy),
   glaciers and ice sheets, sea level and coastlines — all stepped together
   with the plates.
-- **Ways to look at it:** rendered map views (elevation, biome, combined,
-  resources, soil quality, and more) with temperature, humidity,
-  precipitation, wind, ocean-current and plate-boundary overlays, a rotatable globe, Plate / River / Lake
-  inspectors, a Plates & Faults view and a mantle cross-section. Worlds can
-  be generated from a seed, painted by hand, or picked
-  from premade worlds, then saved and reloaded as `.bloom` files.
+
+## Lessons
+
+Short, guided lessons for students, one step at a time, each running on the
+real model. They live at [mantle-bloom.com/lessons](https://mantle-bloom.com/lessons).
+
+- **[How does sea level move the shoreline?](https://mantle-bloom.com/lessons/sea-level)**
+  — Guess how much land a 100 m rise in sea level would flood, then raise and
+  lower the sea on a real map of Earth and compare your guess with what the
+  model does.
 
 ## Where to look
 
