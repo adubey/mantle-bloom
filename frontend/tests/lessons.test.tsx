@@ -177,6 +177,33 @@ describe("useSeaLevel", () => {
     assert.equal(result.current.landByLevel[100], 900);
   });
 
+  it("does not drop a slider move that arrives during the quiet baseline fetch", async () => {
+    let failFirst = true;
+    const gate = deferred<{ levelM: number; imageUrl: string; landKm2: number }>();
+    let baselineAsked = false;
+    const api: SeaLevelApi = {
+      apply: (level) => {
+        if (failFirst) {
+          failFirst = false;
+          return Promise.reject(new Error("down"));
+        }
+        if (level === 0 && !baselineAsked) {
+          baselineAsked = true;
+          return gate.promise;
+        }
+        return Promise.resolve(answer(level));
+      },
+    };
+    const { result } = renderHook(() => useSeaLevel(api));
+    await waitFor(() => assert.match(result.current.error ?? "", /down/));
+    act(() => result.current.setLevel(100));
+    await waitFor(() => assert.equal(baselineAsked, true));
+    assert.equal(result.current.shown?.levelM, 100);
+    act(() => result.current.setLevel(40));
+    await act(async () => { gate.resolve(answer(0)); });
+    await waitFor(() => assert.equal(result.current.shown?.levelM, 40));
+  });
+
   it("keys the map and land by the level the server drew", async () => {
     const api: SeaLevelApi = { apply: async (level) => answer(Math.min(level, 250)) };
     const { result } = renderHook(() => useSeaLevel(api));

@@ -51,24 +51,21 @@ export function useSeaLevel(api: SeaLevelApi = lessonApi): SeaLevelView {
     running.current = true;
     const run = async () => {
       setBusy(true);
+      setError(null);
       try {
-        while (alive.current && wanted.current !== null) {
-          const level = wanted.current;
+        // Today's land is what every comparison is measured against. If the first request failed,
+        // fetch it quietly when nothing newer is wanted, without changing the map on screen. It
+        // is in the same loop so a slider move that arrives meanwhile is picked up next.
+        while (alive.current && (wanted.current !== null || !haveBaseline.current)) {
+          const level = wanted.current ?? 0;
+          const quiet = wanted.current === null;
           wanted.current = null;
           const drawn = await api.apply(level);
           if (!alive.current) return;
           if (drawn.levelM === 0) haveBaseline.current = true;
-          setShown({ levelM: drawn.levelM, imageUrl: drawn.imageUrl });
+          if (!quiet) setShown({ levelM: drawn.levelM, imageUrl: drawn.imageUrl });
           setLandByLevel((prev) => ({ ...prev, [drawn.levelM]: drawn.landKm2 }));
           setError(null);
-        }
-        // Today's land is what every comparison is measured against. If the first request failed,
-        // get it quietly now, without changing the map the student is looking at.
-        if (alive.current && !haveBaseline.current) {
-          const today = await api.apply(0);
-          if (!alive.current) return;
-          haveBaseline.current = true;
-          setLandByLevel((prev) => ({ ...prev, [today.levelM]: today.landKm2 }));
         }
       } catch (err) {
         if (alive.current) setError(String(err));
