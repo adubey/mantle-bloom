@@ -12,19 +12,29 @@ import {
 import { useEarthWorld, useSeaLevel, type SeaLevelView } from "./useEarthWorld";
 
 function Stage({ sea }: { sea: SeaLevelView }) {
-  const land = sea.landByLevel[sea.levelM];
+  // The readout is for the map beside it, not for the slider, which may be a request ahead.
+  const drawn = sea.shown?.levelM;
+  const land = drawn === undefined ? undefined : sea.landByLevel[drawn];
+  const stale = sea.busy || drawn !== sea.levelM;
   return (
     <>
-      {sea.imageUrl ? (
-        <img className="lesson-map" src={sea.imageUrl} alt="Map of Earth's land and sea at the chosen sea level" />
+      {sea.shown ? (
+        <img className="lesson-map" data-stale={stale && !sea.error} src={sea.shown.imageUrl}
+          alt={`Map of Earth's land and sea with the sea ${formatSigned(sea.shown.levelM)} metres from today's level`} />
       ) : (
-        <p className="lesson-note" role="status">Loading Earth…</p>
+        <p className="lesson-note" role="status">{sea.error ? "Earth did not load." : "Loading Earth…"}</p>
       )}
       <div className="lesson-readout">
-        <span>Sea level<br /><strong>{formatSigned(sea.levelM)} m</strong></span>
+        <span>Map drawn at<br /><strong>{drawn === undefined ? "…" : `${formatSigned(drawn)} m`}</strong></span>
         <span>Land area<br /><strong>{land === undefined ? "…" : `${millionKm2(land)} million km²`}</strong></span>
+        {stale && !sea.error && <span role="status">Updating…</span>}
       </div>
-      {sea.error && <p className="lesson-note" data-tone="warn" role="alert">{sea.error}</p>}
+      {sea.error && (
+        <p className="lesson-note" data-tone="warn" role="alert">
+          The model did not answer. {sea.error}{" "}
+          <button type="button" className="lesson-btn" data-variant="quiet" onClick={sea.retry}>Try again</button>
+        </p>
+      )}
     </>
   );
 }

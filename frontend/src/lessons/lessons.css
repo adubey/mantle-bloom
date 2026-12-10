@@ -67,6 +67,7 @@
 }
 .lesson-stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; align-self: start; }
 .lesson-panel { display: flex; flex-direction: column; gap: var(--gap); align-self: start; }
+.lesson-words { display: flex; flex-direction: column; gap: var(--gap); }
 .lesson-panel .lesson-step-label { font-size: 13px; color: var(--muted); }
 .lesson-panel p { margin: 0; }
 
@@ -117,7 +118,8 @@
 }
 .lesson-tip:hover .lesson-tip-text, .lesson-tip:focus-within .lesson-tip-text { display: block; }
 
-.lesson-map { width: 100%; height: auto; border-radius: 10px; background: #0b1020; display: block; }
+.lesson-map { width: 100%; height: auto; border-radius: 10px; background: #0b1020; display: block; transition: opacity 0.15s; }
+.lesson-map[data-stale="true"] { opacity: 0.55; }
 .lesson-readout { display: flex; gap: 24px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
 .lesson-readout strong { color: var(--ink); font-size: 18px; font-variant-numeric: tabular-nums; }
 .lesson-note { font-size: 14px; color: var(--muted); }

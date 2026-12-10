@@ -26,32 +26,36 @@ export interface WizardProps {
 }
 
 export function Wizard({ title, steps, index, onIndex, stage, homeHref = "/lessons" }: WizardProps) {
-  const step = steps[index];
-  const last = index === steps.length - 1;
+  // A lesson that shrinks its steps must not leave the wizard pointing past the end.
+  const at = Math.min(Math.max(index, 0), steps.length - 1);
+  const step = steps[at];
+  const last = at === steps.length - 1;
   return (
     <>
       <header className="lesson-header">
         <a className="lesson-home" href={homeHref}>All lessons</a>
         <h1>{title}</h1>
-        <div className="lesson-dots" role="img" aria-label={`Step ${index + 1} of ${steps.length}`}>
+        <div className="lesson-dots" role="img" aria-label={`Step ${at + 1} of ${steps.length}`}>
           {steps.map((s, i) => (
-            <span key={s.title} className="lesson-dot" data-state={i < index ? "done" : i === index ? "current" : "todo"} />
+            <span key={s.title} className="lesson-dot" data-state={i < at ? "done" : i === at ? "current" : "todo"} />
           ))}
         </div>
       </header>
       <div className="lesson-body">
         <section className="lesson-stage" aria-label="Simulation">{stage}</section>
-        <section className="lesson-panel" aria-live="polite">
-          <span className="lesson-step-label">Step {index + 1} of {steps.length}</span>
-          <h2>{step.title}</h2>
-          <p>{step.prompt}</p>
+        <section className="lesson-panel">
+          <div className="lesson-words" aria-live="polite">
+            <span className="lesson-step-label">Step {at + 1} of {steps.length}</span>
+            <h2>{step.title}</h2>
+            <p>{step.prompt}</p>
+          </div>
           {step.body}
           <div className="lesson-nav">
             <button type="button" className="lesson-btn" data-variant="quiet"
-              disabled={index === 0} onClick={() => onIndex(previousIndex(index))}>Back</button>
+              disabled={at === 0} onClick={() => onIndex(previousIndex(at))}>Back</button>
             {!last && (
               <button type="button" className="lesson-btn"
-                disabled={step.canContinue === false} onClick={() => onIndex(nextIndex(index, steps.length))}>Next</button>
+                disabled={step.canContinue === false} onClick={() => onIndex(nextIndex(at, steps.length))}>Next</button>
             )}
           </div>
         </section>

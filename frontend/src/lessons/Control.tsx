@@ -29,16 +29,17 @@ export interface LessonSliderProps {
 
 export function LessonSlider(props: LessonSliderProps) {
   const { label, tip, icon, value, min, max, step, unit, onChange } = props;
+  const id = useId();
   return (
-    <label className="lesson-slider">
+    <div className="lesson-slider">
       <span className="lesson-slider-label">
         {icon && <Icon name={icon} />}
-        {label}
+        <label htmlFor={id}>{label}</label>
         <Tip text={tip} />
       </span>
-      <output>{formatSigned(value)} {unit}</output>
-      <input type="range" min={min} max={max} step={step} value={value}
+      <output htmlFor={id}>{formatSigned(value)} {unit}</output>
+      <input id={id} type="range" min={min} max={max} step={step} value={value}
         onChange={(event) => onChange(Number(event.target.value))} />
-    </label>
+    </div>
   );
 }

@@ -1,12 +1,13 @@
 import "./domSetup";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { LessonSlider } from "../src/lessons/Control";
 import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
 import { formatSigned, nextIndex, previousIndex } from "../src/lessons/stepMath";
 import { landGainPercent, landLossPercent, millionKm2 } from "../src/lessons/seaLevel/seaLevelModel";
+import { useSeaLevel, type SeaLevelApi } from "../src/lessons/seaLevel/useEarthWorld";
 import { Wizard, type WizardStep } from "../src/lessons/Wizard";
 
 afterEach(cleanup);
@@ -30,6 +31,9 @@ describe("lesson helpers", () => {
     assert.equal(lessonSlug("/lessons/"), null);
     assert.equal(lessonSlug("/lessons/sea-level"), "sea-level");
     assert.equal(lessonSlug("/lessons/sea-level/"), "sea-level");
+    // A deeper path and a malformed escape reach the "no such lesson" page; neither throws.
+    assert.equal(lessonSlug("/lessons/foo/bar"), "foo/bar");
+    assert.equal(lessonSlug("/lessons/%E0%A4%A"), "%E0%A4%A");
     assert.ok(LESSONS.some((l) => l.slug === "sea-level"));
   });
 
@@ -82,5 +86,83 @@ describe("LessonSlider", () => {
     assert.ok(screen.getByText("+100 m"));
     fireEvent.change(screen.getByRole("slider"), { target: { value: "30" } });
     assert.deepEqual(seen, [30]);
+  });
+
+  it("keeps the tooltip button out of the slider's label", () => {
+    render(<LessonSlider label="Sea level" unit="m" tip="Help." value={0} min={-10} max={10} step={1} onChange={() => {}} />);
+    const label = screen.getByText("Sea level");
+    assert.equal(label.tagName, "LABEL");
+    assert.equal(label.querySelector("button"), null);
+    assert.equal(screen.getByRole("slider").getAttribute("id"), label.getAttribute("for"));
+  });
+});
+
+describe("Wizard bounds", () => {
+  it("clamps an index past the last step instead of throwing", () => {
+    const steps: WizardStep[] = [{ title: "Only", prompt: "The only step." }];
+    render(<Wizard title="T" steps={steps} index={5} onIndex={() => {}} stage={null} />);
+    assert.ok(screen.getByText("The only step."));
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("useSeaLevel", () => {
+  const answer = (levelM: number) => ({ imageUrl: `map-${levelM}`, landKm2: 1000 - levelM });
+
+  it("serializes requests and only asks for the latest level", async () => {
+    const calls: number[] = [];
+    const gate = deferred<{ imageUrl: string; landKm2: number }>();
+    const api: SeaLevelApi = {
+      apply: (_id, level) => {
+        calls.push(level);
+        return calls.length === 1 ? gate.promise : Promise.resolve(answer(level));
+      },
+      reset: async () => {},
+    };
+    const { result } = renderHook(() => useSeaLevel("w", api));
+    act(() => { result.current.setLevel(10); result.current.setLevel(20); result.current.setLevel(30); });
+    assert.deepEqual(calls, [0]);
+    await act(async () => { gate.resolve(answer(0)); });
+    await waitFor(() => assert.equal(result.current.shown?.levelM, 30));
+    assert.deepEqual(calls, [0, 30]);
+    assert.equal(result.current.landByLevel[30], 970);
+  });
+
+  it("reports a failure and recovers when asked again", async () => {
+    let failNext = true;
+    const api: SeaLevelApi = {
+      apply: async (_id, level) => {
+        if (failNext) {
+          failNext = false;
+          throw new Error("engine down");
+        }
+        return answer(level);
+      },
+      reset: async () => {},
+    };
+    const { result } = renderHook(() => useSeaLevel("w", api));
+    await waitFor(() => assert.match(result.current.error ?? "", /engine down/));
+    assert.equal(result.current.landByLevel[0], undefined);
+    act(() => result.current.retry());
+    await waitFor(() => assert.equal(result.current.landByLevel[0], 1000));
+    assert.equal(result.current.error, null);
+  });
+
+  it("puts the shared world back to today's sea level when the lesson closes", async () => {
+    const resets: string[] = [];
+    const api: SeaLevelApi = { apply: async (_id, level) => answer(level), reset: async (id) => { resets.push(id); } };
+    const { result, unmount } = renderHook(() => useSeaLevel("earth-1", api));
+    await waitFor(() => assert.equal(result.current.shown?.levelM, 0));
+    unmount();
+    await waitFor(() => assert.deepEqual(resets, ["earth-1"]));
   });
 });

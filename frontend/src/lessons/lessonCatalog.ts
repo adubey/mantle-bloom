@@ -15,7 +15,14 @@ export const LESSONS: LessonEntry[] = [
 ];
 
 // The lesson slug in a page path, or null for the index. `/lessons` and `/lessons/` are the index.
+// Anything else after `/lessons/` is returned as written (decoded when it can be), so a deeper
+// path or a malformed escape reaches the "no such lesson" page instead of throwing.
 export function lessonSlug(pathname: string): string | null {
-  const match = /^\/lessons\/([^/]+)\/?$/.exec(pathname);
-  return match ? decodeURIComponent(match[1]) : null;
+  const rest = pathname.replace(/^\/lessons\/?/, "").replace(/\/+$/, "");
+  if (rest === "") return null;
+  try {
+    return decodeURIComponent(rest);
+  } catch {
+    return rest;
+  }
 }

@@ -2,7 +2,6 @@
 
 const PATHS = {
   wave: "M2 12c3-4 5-4 8 0s5 4 8 0 3-2 4-2M2 18c3-4 5-4 8 0s5 4 8 0 3-2 4-2",
-  info: "M12 8h.01M11 12h1v5h1",
 } as const;
 
 export type IconName = keyof typeof PATHS;
