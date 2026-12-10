@@ -1,0 +1,49 @@
+{
+  "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+  "elapsed_myr": 0.0,
+  "climate_density": 4,
+  "rainfall_units": "mm/year",
+  "earth_era5_1990_2019_june_december": {
+    "global": 1078,
+    "ocean": 1168,
+    "land": 849,
+    "near_coast_land": 898,
+    "deep_inland": 464
+  },
+  "longer_rainout_one_layer": {
+    "global": 1498.510,
+    "ocean": 1772.771,
+    "land": 799.533,
+    "near_coast_land": 1235.680,
+    "deep_inland": 235.676,
+    "koppen_exact": 0.2028465,
+    "koppen_major": 0.4669060,
+    "koppen_near": 0.5824729,
+    "closure_iterations_by_season": [43, 44],
+    "ledger_max": 3.570474342878022e-15
+  },
+  "longer_rainout_two_layers_shallow_mixing": {
+    "global": 798.567,
+    "ocean": 679.748,
+    "land": 1101.386,
+    "near_coast_land": 1779.190,
+    "deep_inland": 190.391,
+    "koppen_exact": 0.1814346,
+    "koppen_major": 0.4008649,
+    "koppen_near": 0.5691442,
+    "closure_iterations_by_season": [10, 10],
+    "krylov_steps_by_season": [729, 754],
+    "relaxation_sweeps_by_season": [7672, 6984],
+    "ledger_max": 8.491160364849585e-15,
+    "interface_residual": 1.3389151656054406e-16,
+    "parent_transfer_residual": 2.0397966403619356e-16
+  },
+  "koppen_reference": {
+    "earth_observed_exact": 0.5582,
+    "earth_observed_major": 0.7778,
+    "earth_observed_near": 0.8900,
+    "method_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a",
+    "sample_points": 160000
+  },
+  "notes": "Single age-zero snapshot; in-sample exploratory score. Spatially autocorrelated Köppen points; no confidence intervals or held-out worlds."
+}

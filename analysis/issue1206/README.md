@@ -1,91 +1,87 @@
 # Production two-layer moisture follow-up
 
-This follow-up makes the two-layer moisture solve the production default, with the earlier
-one-column solver retained for controlled comparison. It follows completed RFC 0022 and
-builds on the Earth diagnostics in [#1107](https://github.com/adubey/mantle-bloom/issues/1107).
-The two-layer experiment is a partial rainfall-partition improvement, not a complete Earth
-climate solution.
+This follow-up makes the tested two-layer moisture solve the production default, with the
+one-column solve retained for comparison. It follows completed RFC 0022 and builds on the
+selected humidity-aware, longer-rainout baseline from
+[#1107](https://github.com/adubey/mantle-bloom/issues/1107). The nonlinear rainout law is
+solved by Newton linearizations over the existing sparse transport graph, with a
+positivity-preserving line search. Groundwater remains separate under RFC 0016.
 
-The #1107 experiment used a different, humidity-aware condensation law with a 1% linear
-background-exchange branch. This production change retains the existing linear LFPM
-condensation rule. Porting that nonlinear law requires a solver change and is outside this
-follow-up; therefore these production numbers must not be described as a reproduction of the
-two-layer-plus-shallow-mixing diagnostic on the longer-rainout baseline.
+The baseline applies the selected humidity-PDF condensation law and its 1% background
+exchange in both layers. Each Newton iteration solves a linear correction system; the final
+state is accepted only after the original nonlinear residual closes. The model remains
+tractable at the tested climate density, although the additional nonlinear solves increase
+runtime.
 
 ## Earth snapshot comparison
 
-Both model arms use the same `earth-etopo2022.bloom` state at 0 Myr, climate density 4,
-and the two production solstice wind snapshots. `single-layer` explicitly selects
-`SINGLE_LAYER_MOISTURE`; `two-layer` selects the production default. Earth rainfall references
-are the 1990–2019 ERA5 June/December mean, equally weighted and annualized by 365.25 days.
-Rainfall units are mm/year.
+Both arms use the same `earth-etopo2022.bloom` state at 0 Myr, climate density 4 and the two
+production solstice wind snapshots. The one-layer arm explicitly selects
+`SINGLE_LAYER_MOISTURE`; the two-layer arm selects the production default. Earth rainfall
+references are the 1990–2019 ERA5 June/December mean, equally weighted and annualized by
+365.25 days. Rainfall units are mm/year.
 
 | Run | Global | Ocean | Land | Near-coast land | Deep inland |
 |---|---:|---:|---:|---:|---:|
 | Earth (ERA5) | 1,078 | 1,168 | 849 | 898 | 464 |
-| Production, one layer | 2,270 | 2,889 | 693 | 1,185 | 42 |
-| Production, two layers + shallow mixing | 1,947 | 2,395 | 804 | 1,335 | 30 |
+| Longer-rainout, one layer | 1,499 | 1,773 | 800 | 1,236 | 236 |
+| Longer-rainout, two layers + shallow mixing | 799 | 680 | 1,101 | 1,779 | 190 |
 
-The single age-zero snapshot moves global, ocean and land rain closer to the ERA5 reference,
-while near-coast rain moves farther away and deep-inland rain remains severely low. This is
-one deterministic snapshot, so run-to-run noise and held-out-world performance are not
-measured.
+The two-layer solve shifts rain strongly from ocean to land. Ocean rain drops from 1,773 to
+680 mm/year and is now 42% below Earth's mean. Land rain rises from 800 to 1,101 mm/year,
+30% above Earth. Global rain falls from 1,499 to 799 mm/year, 26% below Earth. Coastal rain
+is nearly twice Earth's mean, and deep-inland rain remains 59% low.
 
-| Metric (mm/year unless stated) | Control (one layer @ `e962d1e8`) | Experiment (two layers @ `7770df73`) | Δ | Variability / Noise | Gate / Target | Earth / Paper Ref | Status |
-|---|---:|---:|---:|---|---|---:|---|
-| Global rainfall error to Earth | 1,192 | 869 | -323 | Single snapshot; unmeasured | Lower error | 1,078 rainfall | `PASS` |
-| Ocean rainfall error to Earth | 1,721 | 1,227 | -494 | Single snapshot; unmeasured | Lower error | 1,168 rainfall | `PASS` |
-| Land rainfall error to Earth | 156 | 45 | -111 | Single snapshot; unmeasured | Lower error | 849 rainfall | `PASS` |
-| Near-coast land rainfall error to Earth | 287 | 437 | +150 | Single snapshot; unmeasured | Lower error | 898 rainfall | `FAIL` |
-| Deep-inland rainfall error to Earth | 422 | 434 | +12 | Single snapshot; unmeasured | Lower error | 464 rainfall | `FAIL` |
-| Köppen major-group agreement (%) | 43.55 | 41.83 | -1.72 pp | One scoring sample; unmeasured | Higher agreement | 77.78 Earth observed | `FAIL` |
+| Metric (mm/year unless stated) | One layer | Two layers | Change in error to Earth | Earth reference |
+|---|---:|---:|---:|---:|
+| Global rainfall | 1,499 | 799 | 420 → 279 (improves) | 1,078 |
+| Ocean rainfall | 1,773 | 680 | 605 → 488 (improves) | 1,168 |
+| Land rainfall | 800 | 1,101 | 49 → 252 (worsens) | 849 |
+| Near-coast land rainfall | 1,236 | 1,779 | 338 → 881 (worsens) | 898 |
+| Deep-inland rainfall | 236 | 190 | 228 → 274 (worsens) | 464 |
 
-The two-layer solve moves rainfall toward land: the land mean rises 16%, ocean mean falls
-17%, and global mean falls 14% relative to the one-layer run. The ocean mean is still
-about 2.05 times Earth's value. Coastal rainfall moves farther above Earth, from 1,185 to
-1,335 mm/year; deep-inland rainfall remains much too low and falls from 42 to 30 mm/year.
+This is a substantial improvement to the ocean/land partition, not a complete climate fix.
+The global water total and the coastal/interior distribution remain inaccurate.
 
 ## Köppen agreement
 
-The same #1192 classifier and Beck reference method samples 160,000 points. Earth observed
-temperature and rainfall passed through the classifier score 55.82% exact, 77.78% major
-group, and 89.00% near match.
+Scores use the #1192 classifier with the Beck 1991–2020 reference map and 160,000 Fibonacci
+sample points. Earth observed temperature and rainfall passed through the same classifier
+score 55.82% exact, 77.78% major-group and 89.00% near-match agreement. The model arms use
+model temperature and the captured annual rain field.
 
 | Run | Exact | Major group | Near match |
 |---|---:|---:|---:|
-| Production, one layer | 18.03% | 43.55% | 56.30% |
-| Production, two layers + shallow mixing | 18.27% | 41.83% | 57.54% |
+| Earth observed input | 55.82% | 77.78% | 89.00% |
+| Longer-rainout, one layer | 20.28% | 46.69% | 58.25% |
+| Longer-rainout, two layers + shallow mixing | 18.14% | 40.09% | 56.91% |
 
-The two-layer variant adds 0.23 percentage points exact and 1.24 near match, while major
-group agreement falls 1.72 points. The precipitation partition improves, but the overall
-climate-class result is mixed.
+Against the one-column control, the two-layer run loses 2.13 percentage points exact,
+6.60 points major-group and 1.33 points near-match agreement. The rainfall partition moves
+closer to Earth's ocean mean, but Köppen agreement gets worse. These are single-snapshot,
+in-sample exploratory scores with spatially autocorrelated points; no confidence intervals
+or held-out-world results are available.
 
-## Conservation and implementation limits
+## Conservation and solver work
 
-The post-review Earth snapshot ran at commit `7770df73` on the same save
-(`a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7`). Its maximum
-seasonal atmospheric water-ledger residual was `6.20e-15`; the interface remap residual was
-zero. After removing inactive graph slots, the rain field matched the earlier two-layer
-capture within `1.82e-11 mm/year`. The solve now uses `2N` active states (twice the one-layer
-state count) plus one column-wind projection per season; it used 56 and 53 Krylov iterations
-for the two solstices, compared with 31 for each one-layer solve. A wall-clock before/after
-benchmark was not recorded.
+The age-zero Earth snapshot's maximum seasonal atmospheric water-ledger residual is
+`8.49e-15`. Interface remap residual is `1.34e-16`, and parent-transfer residual is
+`2.04e-16`. The one-layer humidity closure converged in 43 and 44 Newton iterations for the
+two solstices; the two-layer closure converged in 10 and 10. The two-layer run used 729 and
+754 Krylov steps plus 7,672 and 6,984 positive relaxation sweeps across the two seasons.
+Some Newton correction systems use the positive relaxation fallback. The implementation
+uses twice the one-layer moisture state count plus nonlinear iterations and remains
+materially more expensive than the former linear-only solve.
 
-Production currently computes a single seasonal surface wind field. The added lower and
-upper transport velocities therefore use explicit `0.7×` and `1.6×` scales of that field,
-not independently resolved vertical winds. The lower air-mass share is fixed at `0.425` of
-the existing `2,400 kg/m²` column. These are declared approximations carried from the
-diagnostic direction; the observed-rainfall run does not validate them on held-out worlds.
-All four layer settings were selected on the same Earth snapshot; none is an independent
-physical constraint. Both layers inherit the existing column-level terrain, convergence and
-marine condensation modifier. The reported water ledger sums both layer reservoirs and
-exchange terms before comparing total evaporation with effective precipitation.
-Groundwater remains separate under RFC 0016.
+Production still derives lower- and upper-layer winds from one seasonal column wind field,
+using the tested 0.7× and 1.6× speed scales. The lower air-mass share is fixed at 0.425 of
+the 2,400 kg/m² column. These are explicit approximations, and the parameters were selected
+or evaluated on the same Earth snapshot rather than on held-out worlds. Both layers inherit
+the column-level terrain, convergence and marine condensation modifiers. The global water
+ledger sums both layer reservoirs and exchange terms before comparing evaporation with
+effective precipitation.
 
 ## Reproduction
-
-Run the snapshot script from the repository root, substituting the local save and output
-locations:
 
 ```sh
 backend/.venv/bin/python bin/debug/measure_climate_fields.py <earth-etopo2022.bloom> \
@@ -94,6 +90,6 @@ backend/.venv/bin/python bin/debug/measure_climate_fields.py <earth-etopo2022.bl
   --myr 0 --moisture-layers two --field-capture <two-rain.npz> --out <two.json>
 ```
 
-Köppen scoring uses `bin/debug/issue1107_koppen_score.py` from the #1107 diagnostic work,
-the #1192 classifier commit `7ca1402e0f339c54c86984e0e35e918894f4ef5a`, and the same Beck
-reference artifacts used by #1107. Full maps and capture files stay outside the repository.
+The Köppen comparison uses `bin/debug/issue1107_koppen_score.py` from the #1107 diagnostic
+work, the #1192 classifier commit `7ca1402e0f339c54c86984e0e35e918894f4ef5a`, and the same
+Beck reference artifacts used by #1107. Full maps and capture files stay outside the repo.

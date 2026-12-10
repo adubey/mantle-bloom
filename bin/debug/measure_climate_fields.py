@@ -89,7 +89,10 @@ def _lfpm_diagnostics(world, fields, surface, result):
         "interface_residual": result.interface_residual,
         "max_parent_transfer_residual": result.max_parent_transfer_residual,
         "seasons": [
-            season_water_budget(wind.declination_rad, season, surface.coarse_ocean)
+            {
+                **season_water_budget(wind.declination_rad, season, surface.coarse_ocean),
+                "closure_iterations": season.closure_iterations,
+            }
             for wind, season in zip(surface.wind.seasons, result.seasons, strict=True)
         ],
         "g3b_regions": region_metrics(

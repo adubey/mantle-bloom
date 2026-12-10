@@ -57,7 +57,11 @@ def test_two_seasons_close_water_ledger_and_remap(forcing):
     assert np.all(result.precipitation_mm >= 0)
     assert result.precipitation_mm.max() > 0
     for solution in result.seasons:
-        assert solution.solver_tier == ("scipy" if lfpm.solve_lfpm_rs is None else "S1")
+        expected_tier = "scipy" if lfpm.solve_lfpm_rs is None else (
+            "S3" if solution.relaxation_sweeps else "S1"
+        )
+        assert solution.solver_tier == expected_tier
+        assert solution.closure_iterations > 0
         water = solution.water
         assert water.relative_ledger_residual < 1e-12
         assert np.all(water.vapor_kg_m2 >= 0)
