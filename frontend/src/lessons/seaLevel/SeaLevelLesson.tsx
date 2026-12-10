@@ -10,7 +10,7 @@ import {
   FALL_TARGET_M, GUESSES, landGainPercent, landLossPercent, millionKm2, RISE_TARGET_M, SEA_MAX_M, SEA_MIN_M, SEA_STEP_M,
   type Guess,
 } from "./seaLevelModel";
-import { useEarthWorld, useSeaLevel, type SeaLevelView } from "./useEarthWorld";
+import { useSeaLevel, type SeaLevelView } from "./useSeaLevel";
 
 function Stage({ sea }: { sea: SeaLevelView }) {
   // The readout is for the map beside it, not for the slider, which may be a request ahead.
@@ -73,8 +73,8 @@ function Result({ sea, guess }: { sea: SeaLevelView; guess: Guess | null }) {
   );
 }
 
-function Lesson({ worldId, onEnd }: { worldId: string; onEnd: (reason: EndReason) => void }) {
-  const sea = useSeaLevel(worldId);
+function Lesson({ onEnd }: { onEnd: (reason: EndReason) => void }) {
+  const sea = useSeaLevel();
   const [index, setIndex] = useState(0);
   const [guess, setGuess] = useState<Guess | null>(null);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
@@ -144,19 +144,7 @@ function Ended({ reason, onRestart }: { reason: EndReason; onRestart: () => void
 }
 
 export default function SeaLevelLesson() {
-  const earth = useEarthWorld();
   const [ended, setEnded] = useState<EndReason | null>(null);
   if (ended) return <Ended reason={ended} onRestart={() => setEnded(null)} />;
-  if (earth.status === "ready") return <Lesson worldId={earth.worldId} onEnd={setEnded} />;
-  const message = {
-    loading: "Looking for Earth…",
-    missing: `This lesson needs the world named "Earth (ETOPO 2022)". Load earth-etopo2022.bloom from File > Load World in the main app, then reload this page.`,
-    error: earth.status === "error" ? earth.message : "",
-  }[earth.status];
-  return (
-    <div className="lesson-index">
-      <a href="/lessons">All lessons</a>
-      <p role="status">{message}</p>
-    </div>
-  );
+  return <Lesson onEnd={setEnded} />;
 }

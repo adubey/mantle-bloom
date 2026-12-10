@@ -8,7 +8,7 @@ import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
 import { formatSigned, nextIndex, previousIndex } from "../src/lessons/stepMath";
 import { landGainPercent, landLossPercent, millionKm2 } from "../src/lessons/seaLevel/seaLevelModel";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../src/lessons/useIdleTimeout";
-import { useSeaLevel, type SeaLevelApi } from "../src/lessons/seaLevel/useEarthWorld";
+import { useSeaLevel, type SeaLevelApi } from "../src/lessons/seaLevel/useSeaLevel";
 import { Wizard, type WizardStep } from "../src/lessons/Wizard";
 
 afterEach(cleanup);
@@ -123,13 +123,12 @@ describe("useSeaLevel", () => {
     const calls: number[] = [];
     const gate = deferred<{ imageUrl: string; landKm2: number }>();
     const api: SeaLevelApi = {
-      apply: (_id, level) => {
+      apply: (level) => {
         calls.push(level);
         return calls.length === 1 ? gate.promise : Promise.resolve(answer(level));
       },
-      reset: async () => {},
     };
-    const { result } = renderHook(() => useSeaLevel("w", api));
+    const { result } = renderHook(() => useSeaLevel(api));
     act(() => { result.current.setLevel(10); result.current.setLevel(20); result.current.setLevel(30); });
     assert.deepEqual(calls, [0]);
     await act(async () => { gate.resolve(answer(0)); });
@@ -141,30 +140,20 @@ describe("useSeaLevel", () => {
   it("reports a failure and recovers when asked again", async () => {
     let failNext = true;
     const api: SeaLevelApi = {
-      apply: async (_id, level) => {
+      apply: async (level) => {
         if (failNext) {
           failNext = false;
           throw new Error("engine down");
         }
         return answer(level);
       },
-      reset: async () => {},
     };
-    const { result } = renderHook(() => useSeaLevel("w", api));
+    const { result } = renderHook(() => useSeaLevel(api));
     await waitFor(() => assert.match(result.current.error ?? "", /engine down/));
     assert.equal(result.current.landByLevel[0], undefined);
     act(() => result.current.retry());
     await waitFor(() => assert.equal(result.current.landByLevel[0], 1000));
     assert.equal(result.current.error, null);
-  });
-
-  it("puts the shared world back to today's sea level when the lesson closes", async () => {
-    const resets: string[] = [];
-    const api: SeaLevelApi = { apply: async (_id, level) => answer(level), reset: async (id) => { resets.push(id); } };
-    const { result, unmount } = renderHook(() => useSeaLevel("earth-1", api));
-    await waitFor(() => assert.equal(result.current.shown?.levelM, 0));
-    unmount();
-    await waitFor(() => assert.deepEqual(resets, ["earth-1"]));
   });
 });
 
