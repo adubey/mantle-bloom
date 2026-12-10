@@ -160,7 +160,7 @@ def test_signed_trial_is_explicit_and_matches_scipy():
 
 @pytest.mark.parametrize("recycling,accepted", [(0.5, True), (0.51, False)])
 def test_native_recycling_bound_admits_every_evapotranspiration_share(recycling, accepted):
-    """Recycling e / (1 + e) is below 0.5 for any evapotranspiration share e up to 1 (#1211)."""
+    """Recycling e / (1 + e) is at most 0.5 for any evapotranspiration share e up to 1 (#1211)."""
     faces = build_transport_faces(1)
     inputs = dict(beta=4, tau_c_s=1500, tau_f_s=1500, evaporation_kg_m2_s=1e-5, recycling=recycling)
     if accepted:

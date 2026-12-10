@@ -14,7 +14,7 @@ from ..healpix_faces import HealpixFaces
 from ..healpix_grid import PLANET_RADIUS_M
 
 # Largest accepted per-cell recycling, equal to the Rust kernel's `RECYCLING_MAX`. Evapotranspiration of a
-# share e of the rain reaching the ground needs recycling = e / (1 + e) < 0.5. The old 0.35 cap read
+# share e of the rain reaching the ground needs recycling = e / (1 + e) <= 0.5. The old 0.35 cap read
 # regional recycling ratios (van der Ent et al., 2010) as a per-cell bound (#1211).
 RECYCLING_MAX = 0.5
 

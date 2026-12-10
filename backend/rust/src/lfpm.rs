@@ -8,7 +8,7 @@ type Water = [f64; 2];
 
 // Largest accepted per-cell recycling: the share of a cell's fallout returned to vapour in the cell.
 // Land evapotranspiration e (a share of the rain that reaches the ground) needs recycling = e / (1 + e),
-// which is below 0.5 for any e up to 1, so 0.5 admits every evapotranspiration share. The earlier
+// which is at most 0.5 for any e up to 1, so 0.5 admits every evapotranspiration share. The earlier
 // 0.35 cap came from reading regional recycling ratios as a per-cell bound (#1211).
 const RECYCLING_MAX: f64 = 0.5;
 
