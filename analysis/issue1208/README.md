@@ -50,6 +50,63 @@ bodies per step.
 
 First look at the reference stepped save: 85% of lake-node supply is dry-area Fu–Budyko runoff, 13%
 rain on the lake and 1.4% meltwater; mean precipitation over lake nodes is 276 mm/yr; 43% of bodies
-(1.5 Mkm², mostly one to three nodes) have supply below open-water evaporation at their current area.
+(1.5 Mkm², mostly one to three nodes) show supply below open-water evaporation at their current area, but that
+figure is unreliable: the supply field excludes water spilling in from upstream lakes (see step 5).
 The pit census at step 0 was uninformative because the depression hierarchy counts every local minimum as
 a closed pit (1,198 of 1,208 land leaves).
+
+## Step 5: lake fill times and lateral capacity
+
+`lake_timescales.py`; results in `step5/lake_timescales.json`. Control (2 × 10 kyr), run twice with the
+world's own lake settings: default (1,000-year slices, stop when settled) and 100-year slices with no
+early stop. The recorder wraps the lake solve's slice update and records total lake volume after every
+slice. Preregistered on #1208 before the run.
+
+**Filling from the empty map (step 1).**
+
+| Lake slices | To 50% of final volume | To 90% | To 99% | Final volume, km³ |
+|---|---|---|---|---|
+| 1,000 years (default; 7 of 10 slices run, then the rest lumped) | 1,000 | 2,000 | 6,000 | 422,885 |
+| 100 years, no early stop | 200 | 1,200 | 4,700 | 424,069 |
+
+Lake volume after step 2 is 283,000 km³ (283,082 and 283,046 for the two settings), a third below step 1.
+Preregistered prediction for the 100-year run (90% within 1,000 years) was missed by 200 years; the 1,000-year
+prediction (90% within 3 slices) and agreement of the final states held (0.3%).
+
+**Per-lake time scales** (316 bodies; fill time is final volume over supply minus open-water evaporation
+on annual-mean temperature, so only bodies with positive net supply have one). Of 316 bodies, 124 have net supply
+at or below zero by this estimate; that is partly an artefact, because the supply field excludes spill from upstream
+lakes.
+
+| Quantity | 10th / 50th / 90th percentile |
+|---|---|
+| fill time, years | 8 / 46 / 307 |
+
+73% of bodies fill in under 100 years, 96% in under 1,000, none in over 10,000.
+
+**Aquifer response time** `S_y L² / (π² T)`, `S_y` = 0.1 (assumed), years:
+
+| T, m²/s | L = 10 km | 50 km | 100 km |
+|---|---|---|---|
+| 1e-1 | 0.3 | 8 | 32 |
+| 1e-2 | 3 | 80 | 320 |
+| 1e-3 | 32 | 800 | 3,200 |
+| 1e-4 | 320 | 8,000 | 32,000 |
+
+**Lateral capacity.** Upper bound on steady seepage `T (Δh / ℓ) W` as a share of each lake's external supply.
+`Δh` is the lake level minus the lowest ground within the stated number of rings of nodes (the first run used one
+ring, where a lake filled to its rim has `Δh` = 0 and every share came out as zero, so it is not used), `ℓ` the distance
+to that node and `W` the perimeter of a circle of equal area. `T` is an assumed range. Median head 99 m at two rings
+and 240 m at three.
+
+| Rings | T, m²/s | Median share of supply | Share of bodies losing at least 10% |
+|---|---|---|---|
+| 2 | 1e-3 | 0.1% | 2% |
+| 2 | 1e-2 | 1.1% | 15% |
+| 2 | 1e-1 | 10.5% | 51% |
+| 3 | 1e-3 | 0.2% | 2% |
+| 3 | 1e-2 | 1.8% | 21% |
+| 3 | 1e-1 | 18.1% | 61% |
+
+Transmissivity needed for half of a lake's net supply (bodies with net supply above zero): median 0.17 m²/s
+(two rings, 175 bodies) and 0.13 m²/s (three rings, 185 bodies).
