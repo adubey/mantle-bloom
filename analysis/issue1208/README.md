@@ -140,3 +140,21 @@ run's own sensitivity; no sham arm was run. Lake volume by step for control and 
 Predictions: (1) settled area within 2% for every τ: held (largest 0.89%). (2) time to 90% lengthens by about τ:
 held (0, +100 and +1,500 years for τ of 10, 100 and 1,000). (3) the store holds under 2% of lake-side water:
 ill-posed, since a store with constant inflow holds inflow × τ; it is 1.7, 17 and 170 times the lake volume.
+
+## Köppen probe of transpiration recycling (PR #1207's baseline)
+
+Question: on the Earth map at age 0, does recycling from a root-zone store's transpiration, or from unstressed (groundwater-fed) transpiration, improve Köppen agreement with Beck 1991–2020 over PR #1207's baseline? Preregistration and its amendment are on [#1208](https://github.com/adubey/mantle-bloom/issues/1208). Script: `koppen_transpiration.py`. Results: `koppen/arms.json` (none, biome and shams), `koppen/transp.json` (the two transpiration arms), `koppen/control.json` (the control alone, before the arm run).
+
+Setup: PR #1207 head `d6b64510`, `earth-etopo2022.bloom` (SHA-256 `a707bbd6…25b7`), climate density 4, production two-layer moisture, the #1192 classifier arm `modelled_t_modelled_p` at `7ca1402e`, 160,000 points. Only the recycling fraction changes, spun up at age 0 until land rain moves by under 0.5%. The Rust solver was rebuilt from the PR's source for this probe. The transpiration fraction is clipped to the humidity solver's accepted range, 0 to 0.35 (an amendment after the first attempt was rejected as invalid forcing).
+
+| Arm | Exact, % | Major group, % | Near, % | Land rain, mm/yr | Pixels at the 0.35 cap |
+|---|---:|---:|---:|---:|---:|
+| none (#1207 baseline) | 18.14 | 40.09 | 56.91 | 1,101 | |
+| biome proxy (production) | 18.09 | 40.25 | 56.96 | 1,085 | |
+| biome × 0.98, × 1.02 (shams) | 18.09 / 18.09 | 40.25 / 40.24 | 56.96 / 56.96 | 1,085 | |
+| transpiration, G1a central | 17.88 | 39.84 | 55.82 | 1,075 | 30% |
+| unstressed transpiration (groundwater upper bound) | 18.01 | 39.90 | 55.56 | 1,072 | 76% |
+
+Result against the preregistered rule: transpiration recycling does **not** improve Köppen agreement. It is 0.25 points lower in major group than the baseline and 0.41 lower than the biome proxy, with near agreement 1.1 points lower than both. The rule required a gain of at least 2 points over both. Prediction 2 (a change under 2 points) held; the expected small gain did not appear. The unstressed arm, an upper bound on any benefit from groundwater-fed plants within the solver's recycling limit, is no better. Every recycling arm lowers area-weighted land rain by 1.5% to 2.6% relative to no recycling. The control reproduces #1207's published numbers exactly.
+
+What this does and does not show: it is one world at age 0, in sample against Beck, with deterministic single runs. The shams moved major group by 0.01 points, so differences of tenths of a point are above the probe's sensitivity but are small against the 40-point gap to Earth's own classification (77.78% major group from observed inputs). The recycling field is capped at 0.35, so the unstressed arm is not a full groundwater test. Lake seepage (RFC 0016 Part 2) has no channel to rain or temperature and was not tested. Per-class changes were not analysed.
