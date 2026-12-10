@@ -1,6 +1,6 @@
 # RFC 0022: Climatological Geostrophic-Ekman wind and Linear Feedback Precipitation Model
 
-**Status:** Accepted (revised 2026-12-03 for ocean wind terrain; revised 2026-12-02 for Phase 5 coverage; revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
+**Status:** Accepted (revised 2026-12-10 for the recycling bound; revised 2026-12-03 for ocean wind terrain; revised 2026-12-02 for Phase 5 coverage; revised 2026-12-01 for Phase 3 climate coupling; revised 2026-12-01 for Phase 2 HEALPix moisture; revised 2026-12-01 for Phase 1 HEALPix wind spec and density grid mapping; revised 2026-12-01 for owner MVP acceptance of G4; revised 2026-11-30 for owner MVP acceptance of G3; revised 2026-11-30 for the G3 polar cohort criterion; revised 2026-11-30 after the G3 held-out evaluation; revised 2026-11-30 for the G3 mountain-transect scorecard; revised 2026-11-30 for the coarse two-solstice MVP; revised 2026-11-30 for HEALPix climate transport; revised 2026-11-30 for HEALPix G1; revised 2026-11-29 for Rust-first MVP plan and wind/solver fallbacks; owner confirmation 2026-11-29)
 
 **Tracking:** [#1081](https://github.com/adubey/mantle-bloom/issues/1081); HEALPix G1 investigation [#1085](https://github.com/adubey/mantle-bloom/issues/1085)
 **Date:** 2026-11-29
@@ -38,7 +38,7 @@ To ship a physically grounded Minimal Viable Product (MVP) without getting stuck
 
 1. **Latitudinal rain bands modulated by land and ocean currents:** An intense equatorial ITCZ rain belt (`~2000–4000+ mm/yr`), arid subtropical high-pressure belts (`~20°–35°`, especially dry along subtropical west coasts cooled by eastern-boundary currents), wet mid-latitude storm-track belts (`~40°–60°`) extending into wet plumes downwind of warm western-boundary ocean currents, and dry polar caps (`< 250 mm/yr`).
 2. **Distinct orographic rain shadows:** Sharp windward precipitation maxima on coastal and continental mountain ranges paired with deep, persistent leeward dry shadows.
-3. **Dry continental interiors:** Progressive inland moisture decay across large continents, with bounded rainforest recycling (`<= 0.35`) preventing runaway wetness.
+3. **Dry continental interiors:** Progressive inland moisture decay across large continents, with land evapotranspiration returned to the air as per-cell recycling, bounded below 0.5 (see §3.2).
 4. **Conserved budget and fast execution:** Exact finite-volume atmospheric water closure and density-4 (HEALPix `nside=128`) runtime strictly below G0's `0.29765 s` ceiling via a **Rust-first** implementation (`backend/rust/`).
 
 **Why Track 1 stalled (`#1078`, `PR #1079`):** After `PR #1077` replaced the three-cell zonal pressure-belt basis with an unproven temperature-potential pressure model and gated all downstream work on matching ±25% seasonal vector and hourly scalar speeds across all 17 ocean latitude bands × 4 seasons plus transient wind–moisture covariance, the fixed-height isothermal candidate produced poleward-increasing sea-level pressure (opposing mid-latitude westerlies; passing 4–5 of 17 bands), even observed ERA5 seasonal MSLP passed only 6–8 of 17 bands in the single-slab balance, and WeatherBench2's climatology Zarr yielded zero finite wind–humidity pairs (while full hourly ERA5 requires ~1.75 TB across 525,936 object requests). Rather than leaving G2–G4 blocked indefinitely on an atmospheric GCM wind-tuning loop, this revision specifies a Rust-first MVP implementation plan with tiered fallbacks across wind, solver, pattern modulation, and hydrology coupling, while preserving clean extension seams for future wind and climate improvements.
@@ -52,7 +52,7 @@ Orographic precipitation and continental moisture penetration depend on two coup
 ### Alternatives considered
 
 1. **Option A — 4-Season Geostrophic-Ekman Wind Solver + 2D Spherical Finite-Volume LFPM (Recommended):**
-   Replace both `atmosphere_cfd.py` and the heuristic `compute_wind` / 1D moisture sweeps with: (i) a closed-form diagnostic Geostrophic-Ekman planetary boundary layer (PBL) wind solver with surface roughness $z_0$ and Froude-number blocking evaluated at four cardinal astronomical seasons (January, April, July, October); and (ii) a steady-state, two-component 2D spherical finite-volume LFPM solve ($W_v, W_c$ in $\text{kg/m}^2$) per season, fed by bulk aerodynamic ocean/lake evaporation [[EUMETSAT SAF CM, 2011]](#ref-eumetsat2011) and bounded vegetation recycling [[van der Ent et al., 2010]](#ref-vanderent2010), averaged into annual precipitation and wind.
+   Replace both `atmosphere_cfd.py` and the heuristic `compute_wind` / 1D moisture sweeps with: (i) a closed-form diagnostic Geostrophic-Ekman planetary boundary layer (PBL) wind solver with surface roughness $z_0$ and Froude-number blocking evaluated at four cardinal astronomical seasons (January, April, July, October); and (ii) a steady-state, two-component 2D spherical finite-volume LFPM solve ($W_v, W_c$ in $\text{kg/m}^2$) per season, fed by bulk aerodynamic ocean/lake evaporation [[EUMETSAT SAF CM, 2011]](#ref-eumetsat2011) and per-cell vegetation recycling (§3.2), averaged into annual precipitation and wind.
    - *Trade-offs:* Replaces the prognostic CFD wind state completely (keeping legacy fields only for old save compatibility); solves four steady sparse linear systems per `compute_climate` call (or one when `axial_tilt_deg == 0`), requiring linear-time solver performance (`< 1.5×` current diagnostic climate cost at density 4).
 
 2. **Option B — Retain Single-Component Column Budget (RFC 0019) + Planar Fourier Smith-Barstad Filter:**
@@ -196,7 +196,7 @@ where:
 - $\tau_f \approx 1500\text{ s}$ is the hydrometeor fallout timescale,
 - $\beta(\phi, \lambda) > 0$ is the dimensionless vapor-to-cloud equilibrium ratio ($W_v / W_c = \beta$ at dynamic balance),
 - $P = W_c / \tau_f$ ($\text{kg}/(\text{m}^2\cdot\text{s})$) is the gross surface precipitation rate,
-- $\epsilon_{\text{biome}} \in [0, 0.35]$ is the bounded immediate vegetation transpiration recycling fraction, so net runoff-contributing precipitation is $P_{\text{eff}} = (1 - \epsilon_{\text{biome}}) P$,
+- $\epsilon_{\text{biome}} \in [0, 0.5]$ is the per-cell recycling fraction, the share of a cell's gross fallout returned to vapour in that cell (a land evapotranspiration share $e$ of the rain reaching the ground needs $\epsilon = e/(1+e)$), so net runoff-contributing precipitation is $P_{\text{eff}} = (1 - \epsilon_{\text{biome}}) P$,
 - $E_{\text{surf}} \ge 0$ ($\text{kg}/(\text{m}^2\cdot\text{s})$) is the explicit surface evaporation flux from oceans, lakes, and rivers,
 - $D = |\mathbf{v}| L_d + D_{\text{bg}}$ ($\text{m}^2/\text{s}$) is horizontal turbulent/synoptic-eddy diffusivity, combining shear-scaled transversal dispersion ($L_d \approx 15\text{ km}$) with a small synoptic eddy background diffusivity $D_{\text{bg}} \approx 10^5\text{ m}^2/\text{s}$ representing storm-track mixing across weak wind regions (kept strictly bounded and calibrated in G2/G3).
 
@@ -269,17 +269,17 @@ where:
 
 #### 3.2 Bounded vegetation transpiration recycling and ownership
 
-Vegetation transpiration uses the same one-step-lagged biome classification from `world.climate_cache` as existing `climate.py` (zero on cold start when `world.climate_cache is None`, self-correcting after one step), mapped to a dimensionless recycling efficiency $\epsilon_{\text{biome}} \in [0, 0.35]$:
+Vegetation transpiration uses the same one-step-lagged biome classification from `world.climate_cache` as existing `climate.py` (zero on cold start when `world.climate_cache is None`, self-correcting after one step), mapped to a dimensionless recycling efficiency $\epsilon_{\text{biome}} \in [0, 0.5]$. The H2 values below are design choices, not literature values: van der Ent et al. [[van der Ent et al., 2010]](#ref-vanderent2010) report scale-dependent regional recycling ratios (the share of a region's rain evaporated in the same region is 4% for a 1.5° cell, 12% for 9° × 9° and 28% for the Amazon; the share of its evaporation that falls back on it is 7%, 21% and 48%), which are outputs of moisture transport, not a per-cell bound. Forests probably need more than 0.35: evapotranspiration of 0.65 of ground rain is $\epsilon \approx 0.39$ ([#1211](https://github.com/adubey/mantle-bloom/issues/1211)).
 - Tropical rainforest / monsoon (`Af`, `Am`): $\epsilon_{\text{biome}} = 0.25\text{--}0.35$
 - Temperate / moist broadleaf forests (`Cfa`, `Cfb`, `Dfb`, etc.): $\epsilon_{\text{biome}} = 0.15\text{--}0.22$
 - Savanna / grassland / dry woodland (`Aw`, `As`, `BSh`, `BSk`, `Csa`, etc.): $\epsilon_{\text{biome}} = 0.03\text{--}0.10$
 - Desert / tundra / glacial ice / ocean (`BWh`, `BWk`, `ET`, `EF`, pelagic): $\epsilon_{\text{biome}} = 0.0$
 
-Because $\epsilon_{\text{biome}} \le 0.35 < 1.0$ strictly, integrating $+\epsilon_{\text{biome}} W_c / \tau_f$ into the steady LFPM operator preserves strict column-sum dominance of the $2N\times 2N$ system: the net sink on $(W_v + W_c)$ at every land cell is $(1 - \epsilon_{\text{biome}}) W_c / \tau_f \ge 0.65 W_c / \tau_f > 0$, making infinite runaway mathematically impossible.
+Because $\epsilon_{\text{biome}} \le 0.5 < 1.0$ strictly (any bound below 1 would do; this is a stability margin, not a physical limit), integrating $+\epsilon_{\text{biome}} W_c / \tau_f$ into the steady LFPM operator preserves strict column-sum dominance of the $2N\times 2N$ system: the net sink on $(W_v + W_c)$ at every land cell is $(1 - \epsilon_{\text{biome}}) W_c / \tau_f \ge 0.5 W_c / \tau_f > 0$, making infinite runaway mathematically impossible.
 
 **Single-owner accounting with `hydrology.py` / `lakes.py` (Fallback Ladder H1 → H2):**
 - **H1 (Full G0 single-owner seam):** Surface reservoirs own physical water loss once: climate supplies potential lake, river, and land ET demand, `hydrology.py` / `lakes.py` (and RFC 0016's soil-water store once landed) allocate and debit available liquid/ice/soil water once, and return exact realized source fluxes (`kg/(m^2 s)`) to the atmospheric solve with any retained lag carried as explicit pending water.
-- **H2 (MVP Phase-3 fallback):** Because RFC 0016's soil-water store still has open gates (`G1b`, ledger closure, ET coupling), MVP can ship cleanly without blocking on RFC 0016 by running LFPM with open-ocean + non-frozen lake/river bulk evaporation (`E_water`) and bounded one-step-lagged vegetation recycling ($\epsilon_{\text{biome}} \le 0.35$) closed inside the atmospheric ledger (`rel_residual < 1e-10`), passing `precipitation_mm` to existing `hydrology.py` and `lakes.py` while keeping `LandWaterLedger` untouched except for explicit pending-lag documentation until H1 lands.
+- **H2 (MVP Phase-3 fallback):** Because RFC 0016's soil-water store still has open gates (`G1b`, ledger closure, ET coupling), MVP can ship cleanly without blocking on RFC 0016 by running LFPM with open-ocean + non-frozen lake/river bulk evaporation (`E_water`) and bounded one-step-lagged vegetation recycling ($\epsilon_{\text{biome}} \le 0.5$) closed inside the atmospheric ledger (`rel_residual < 1e-10`), passing `precipitation_mm` to existing `hydrology.py` and `lakes.py` while keeping `LandWaterLedger` untouched except for explicit pending-lag documentation until H1 lands.
 
 #### 3.3 Spherical finite-volume discretization and Rust $O(N)$ solver (Fallback Ladder S1 → S2 → S3)
 
@@ -306,7 +306,7 @@ To ensure an MVP can always be delivered and verified without deadlocking on any
 | **Wind physics** | **W1:** Rust hybrid $C^2$ 3-cell pressure belt + thermal anomaly + Guldberg-Mohn drag + Froude blocking | **W2:** Rust kinematic 3-cell belt + thermal monsoon + $z_0$ drag + Froude blocking | **W3:** Seasonalized `compute_wind` + $z_0$ land slowdown | W1 or W2 fails G1 physical checks after bounded calibration |
 | **LFPM solver & runtime** | **S1:** Rust $2\times 2$ block-preconditioned BiCGSTAB | **MVP S2a + S2b:** Two solstices with density-2 LFPM and conservative $1/\beta$ prolongation at density 4 | **S3:** Graph-compatible Rust $2\times 2$ block-Gauss-Seidel (`rtol=1e-6`) | Benchmark the combined MVP against `0.29765 s`. Use S3 on Krylov stall. |
 | **Rain bands & ocean currents** | **P1:** Current-advected SST + dynamical $\beta_{\text{conv}}(\chi)$ + marine stability $\beta_{\text{sst}}$ | **P2:** Add smooth conservative overturning belt $\beta_{\text{lat}}(\phi, \delta_k)$ | — | G3 equatorial/subtropical/storm-track band contrast unmet under P1 |
-| **Hydrology / surface flux** | **H1:** Full G0 two-way realized-flux seam with `hydrology.py` / `lakes.py` | **H2:** Closed atmospheric ledger (`E_water` + lagged $\epsilon_{\text{biome}} \le 0.35$) feeding `precipitation_mm` | — | RFC 0016 soil store still open at Phase 3 integration |
+| **Hydrology / surface flux** | **H1:** Full G0 two-way realized-flux seam with `hydrology.py` / `lakes.py` | **H2:** Closed atmospheric ledger (`E_water` + lagged $\epsilon_{\text{biome}} \le 0.5$) feeding `precipitation_mm` | — | RFC 0016 soil store still open at Phase 3 integration |
 
 **Extension seams (leaving climate and wind open for future directions):**
 1. **`WindModel` & `SeasonalWindSnapshot` seam (`climate_wind.rs`):** LFPM consumes only an abstract `SeasonalWindSnapshot { u, v, u_eff, pressure_pa, divergence, elevation_factor }`. Future two-layer baroclinic winds, validated temperature-potential pressure models, 850 hPa moisture-transport winds, or ERA5-calibrated EKE/stress closures can replace W1 behind the `WindModel` trait/enum with zero changes to `lfpm.rs`.
@@ -438,7 +438,7 @@ All gates run after owner acceptance of this RFC and before production sub-issue
 | Transversal dispersion $L_d$, eddy floor $D_{\text{bg}}$ | $15\text{ km}$, $10^5\text{ m}^2/\text{s}$ | [[Hergarten & Robl, 2022]](#ref-hergartenrobl2022) ($5\text{--}25\text{ km}$) | Sensitivity $[5, 25]\text{ km}$ in G2/G3 |
 | Mixing depth $H_{\text{mix}}$, advection factor $c_{\text{adv}}$ | $2000\text{ m}$, $1.0$ | RFC 0019 G1 ERA5 depth ($1.69\text{--}2.45\text{ km}$) & IVT check | Sensitivity $H_{\text{mix}} \in [1500, 3000]\text{ m}$, $c_{\text{adv}} \in [0.7, 1.3]$ in G3 |
 | Convergence & SST modulation $\gamma_{\text{conv}}, \gamma_{\text{sst}}, \gamma_{\text{lat}}$ | $0.5, 0.25, 0.0$ | Design choice (P1 primary; P2 $\gamma_{\text{lat}}>0$ fallback) | Tune ITCZ & ocean-current contrast in G2/G3 |
-| Vegetation recycling $\epsilon_{\text{biome}}$ max | $0.30$ | [[van der Ent et al., 2010]](#ref-vanderent2010); bounded $< 1$ | Sensitivity $[0.0, 0.35]$ in G3/G4 |
+| Vegetation recycling $\epsilon_{\text{biome}}$ production value | $0.30$ (tropical forest) | Design choice, probably low; bound $0.5$ keeps column dominance (§3.2, [#1211](https://github.com/adubey/mantle-bloom/issues/1211)) | Sensitivity $[0.0, 0.5]$ in G3/G4 |
 | Solver tolerance, coarse warm start and seasonal mode | S1, nested warm start off, combined S2a + S2b | Measured on the G2 prototype | Compare with four seasons and enable warm starts only if measured end-to-end time improves |
 
 ---
@@ -479,7 +479,7 @@ The implementation is structured into **five self-contained, sequential sub-issu
 `WindGridGeometry`. `MoistureSurface` takes signed terrain on the wind grid and
 the ocean mask, projected SST, annual land-temperature baseline, inland water
 area fraction and lagged recycling fraction on the moisture grid. Recycling is
-bounded to `[0, 0.35]`. `MoistureParams` holds the accepted
+bounded to `[0, 0.5]`. `MoistureParams` holds the accepted
 [G3b coefficients](../analysis/issue1093/g3b-params.json).
 
 1. Densities `0.5` and `1` solve at nested HEALPix `nside=32`. Densities `2`, `4`
@@ -636,6 +636,10 @@ Once the Rust MVP is landed and verified, the extension seams in §3.4 allow inc
 - **Downstream coupling falsified (G4):** If physically calibrated LFPM precipitation causes catastrophic desert runaway, glacier starvation, or unphysical lake desiccation across both `0.5 Myr` and `2.0 Myr` step lengths despite closed ledgers, halt implementation and reconcile surface hydrology / land-water coupling before merging.
 
 ## Revision note
+
+### 2026-12-10 — Recycling bound
+
+The RFC bounded per-cell recycling at 0.35 and cited van der Ent et al. (2010) for a 0.30 maximum. Reading the paper ([#1211](https://github.com/adubey/mantle-bloom/issues/1211)) shows its recycling ratios are scale-dependent regional results (the Amazon-wide precipitation recycling ratio is 28%, the 1.5° cell value 4%, and the authors call the exact values "of little matter"), not a per-cell parameter, so they do not support a cap. The kernel's recycling is the share of a cell's fallout returned to vapour in the cell, and the land receives net rain $(1 - \epsilon) \times$ fallout; land evapotranspiration of a share $e$ of that net rain needs $\epsilon = e/(1+e) < 0.5$. The accepted maximum is now 0.5, in the Rust kernel and the Python reference solver. The production biome values (0.30, 0.18, 0.07) are unchanged and are design choices, probably too low for forests. No gate or acceptance criterion changes.
 
 ### 2026-12-02 — Phase 5 coverage
 

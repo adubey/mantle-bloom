@@ -29,7 +29,7 @@ def test_native_matches_scipy_on_sphere(nside, max_krylov, tier, ledger_limit):
     saturation = np.where(xyz[:, 2] > 0.7, 0.0, 32.0)
     inputs = dict(beta=6 + 4 * xyz[:, 2], tau_c_s=1500, tau_f_s=1900,
                   evaporation_kg_m2_s=np.where(polar_or_exceptional, 3e-5, 0.0),
-                  recycling=np.clip(0.25 * (1 + xyz[:, 1]), 0, 0.35),
+                  recycling=np.clip(0.25 * (1 + xyz[:, 1]), 0, 0.5),
                   evap_rate_s=rate, saturation_kg_m2=saturation)
     expected = solve_lfpm_reference(faces, wind, 1.2e5, **inputs)
     result = lfpm.solve_lfpm(faces, wind, 1.2e5, max_krylov=max_krylov, **inputs)
@@ -156,3 +156,17 @@ def test_signed_trial_is_explicit_and_matches_scipy():
     assert actual.water.vapor_kg_m2[2] < 0
     np.testing.assert_allclose(actual.water.vapor_kg_m2, expected.vapor_kg_m2, atol=1e-11)
     np.testing.assert_allclose(actual.water.cloud_kg_m2, expected.cloud_kg_m2, atol=1e-11)
+
+
+@pytest.mark.parametrize("recycling,accepted", [(0.5, True), (0.51, False)])
+def test_native_recycling_bound_admits_every_evapotranspiration_share(recycling, accepted):
+    """Recycling e / (1 + e) is below 0.5 for any evapotranspiration share e up to 1 (#1211)."""
+    faces = build_transport_faces(1)
+    inputs = dict(beta=4, tau_c_s=1500, tau_f_s=1500, evaporation_kg_m2_s=1e-5, recycling=recycling)
+    if accepted:
+        result = lfpm.solve_lfpm(faces, 0, 1e5, **inputs)
+        assert result.water.relative_ledger_residual < 1e-12
+        np.testing.assert_allclose(result.water.effective_precipitation_kg_m2_s, 1e-5, rtol=1e-9)
+    else:
+        with pytest.raises(ValueError, match="invalid LFPM cell coefficients"):
+            lfpm.solve_lfpm(faces, 0, 1e5, **inputs)
