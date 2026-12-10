@@ -252,3 +252,25 @@ Reading: the mapping fixes the rain. Land rain is within 2.5 to 6 % of baseline 
 Predictions check: (a) land rain within ±10 % for the table law and `uniform65`: yes (−2 % and −4 %); `et65` and `et80` stayed below baseline: yes (−5 % and −6 %). (b) lakes: yes. (c) Köppen within ±2 pp and no arm clearing the rule: yes. Missed: `et80` should have reached about 80 % ET but reached 95 %, because K is calibrated on the opening climate-grid rain and the node-level hydrology later sees a different rain field (the same gap as `et65`: 65 % target, 82 % realised). The `e` cap at 1 is not the reason.
 
 Caveats unchanged: one world, in-sample scoring, the step-3 dip in every arm, ET forcing as diagnostic, and the production biome recycling in the baseline is unchanged. The earlier uncorrected tables above stay as the record of the mapping error.
+
+## Lake count and lake volume as the metrics (size-binned rerun)
+
+Preregistered on #1208 (comment 7596402227). Köppen reads annual rain and temperature only, so it cannot see stored or transpired water except through rain; lake count and lake volume respond to the water balance directly. Same Earth map, ten 1,000-year water steps, plates off, 100-year lake slices, PR #1207's head `d6b64510`, solver limit 0.5, corrected recycling `e / (1 + e)` (PR #1212). Scripts `koppen_water_steps.py` (`base`) and `koppen_rain_table.py` (the others) now record lake sizes; JSON in `lakes/`. The baseline reproduces its earlier step-1 numbers exactly. `local` and `transport` are rerun with the corrected mapping (the earlier ones used the old one). A "small" lake is 1–2 nodes (median node area 4,382 km², so about 4,400–8,800 km²).
+
+Step 10 (steps 5 and 1 in the JSON):
+
+| Arm | Volume, 10³ km³ (step 1 / 5 / 10) | Volume vs base, step 10 | All lakes (1 / 5 / 10) | 1–2-node lakes (1 / 5 / 10) | Small lakes vs base, step 10 | 3–10-node lakes | > 10-node lakes | Volume in > 10-node lakes, 10³ km³ |
+|---|---|---|---|---|---|---|---|---|
+| base | 734 / 776 / 755 | — | 570 / 549 / 560 | 351 / 338 / 345 | — | 167 | 48 | 506 |
+| table law (`direct`) | 704 / 725 / 720 | −5 % | 535 / 518 / 520 | 326 / 312 / 314 | −9 % | 164 | 42 | 477 |
+| `uniform65` | 748 / 742 / 741 | −2 % | 696 / 666 / 670 | 459 / 429 / 427 | +24 % | 193 | 50 | 480 |
+| `et65` | 592 / 589 / 580 | −23 % | 475 / 469 / 478 | 296 / 296 / 300 | −13 % | 147 | 31 | 359 |
+| `et80` | 559 / 558 / 552 | −27 % | 453 / 449 / 456 | 289 / 292 / 291 | −16 % | 136 | 29 | 343 |
+| `local` store | 697 / 725 / 720 | −5 % | 523 / 519 / 520 | 318 / 314 / 314 | −9 % | 164 | 42 | 477 |
+| store + 200 km transport | 696 / 722 / 719 | −5 % | 521 / 517 / 520 | 316 / 312 / 313 | −9 % | 165 | 42 | 477 |
+
+Earth reference: Messager et al. (2016) give about 1.43 million lakes of at least 10 ha and about 182 × 10³ km³ total volume (abstract-level figures; the paper text was unreadable here, sources quote 181.9, 182.9 and 187.9 × 10³ km³; reservoirs included). The model's baseline volume is 4.1 times that. No Earth target exists for the small-lake count at this grid size.
+
+Rule check: the preregistered improvement rule (volume at least 25 % below base at steps 5 and 10, small-lake count no more than 25 % below) is met only by `et80` (−28 % at step 5, −27 % at step 10; small lakes −16 %). `et65` misses it narrowly (−24 % at step 5, −23 % at step 10). The aquifer rule: `local` and `transport` differ from `direct` by 0.0 % and −0.1 % in volume and by 0.0 % and −0.3 % in small-lake count, far below the 10 % threshold, so neither the store nor its transport matters. Predictions: baseline about 4× Earth (yes); no arm within a factor of 2 of Earth's volume (yes, best 552 × 10³ km³, 3.0×); small-lake count follows the total, highest in `uniform65`, lowest in `et65` and `et80` (yes); small lakes are most of the count (yes, 61–64 %); aquifer arms within 10 % of `direct` (yes).
+
+Reading: the lake metrics separate the arms where Köppen did not, and what moves them is the share of rain that drains, not storage or transport of groundwater. About 63–67 % of the volume sits in the 28–50 lakes of more than 10 nodes, so total volume mostly tracks a few large basins and the small-lake count is a separate signal. Even the best arm holds 3 times Earth's volume, so ET forcing alone does not bring the lake volume to Earth's. Caveats: one world; a 71 km grid cannot hold Earth's small lakes; the step-3 dip is unexplained; the arms are diagnostics, not candidate designs; the compute budget was overridden by the user.

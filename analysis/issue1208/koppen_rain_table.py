@@ -358,7 +358,8 @@ def main() -> None:
             **{metric: scores[metric] for metric in kt.METRICS},
             "land_rain_mm": kt.land_mean(cached, cached.precipitation_mm),
             "land_lake_area_mkm2": lake["land_lake_area_mkm2"], "bodies_land": lake["bodies_land"],
-            "volume_km3_total": lake["volume_km3_total"], "partition": partition,
+            "volume_km3_total": lake["volume_km3_total"],
+            "lake_sizes": {key: lake[key] for key in ("bodies_nodes_1_2", "bodies_nodes_3_10", "bodies_nodes_gt10", "area_mkm2_nodes_1_2", "area_mkm2_nodes_3_10", "area_mkm2_nodes_gt10", "volume_km3_nodes_1_2", "volume_km3_nodes_3_10", "volume_km3_nodes_gt10", "node_area_km2_median")}, "partition": partition,
         })
         print(args.arm, step, {metric: round(100 * rows[-1][metric], 2) for metric in kt.METRICS},
               round(rows[-1]["land_lake_area_mkm2"], 2), partition, round(time.perf_counter() - started), "s", flush=True)

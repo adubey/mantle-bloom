@@ -77,6 +77,9 @@ def metrics(world) -> dict:
     out["area_mkm2_lt10m"] = float(wa[wd < 10].sum() / 1e12)
     vols = np.array([float(np.dot(depth[c], area[c])) for c in comps]); maxd = np.array([depth[c].max() for c in comps])
     out["volume_km3_total"] = float(vols.sum() / 1e9)
+    for name, pick in (("nodes_1_2", sizes <= 2), ("nodes_3_10", (sizes > 2) & (sizes <= 10)), ("nodes_gt10", sizes > 10)):
+        out[f"volume_km3_{name}"] = float(vols[pick].sum() / 1e9)
+    out["node_area_km2_median"] = float(np.median(area[land]) / 1e6)
     out["volume_share_in_bodies_deeper_1000m"] = float(vols[maxd > 1000].sum() / max(vols.sum(), 1.0))
     top = np.argsort(-a)[:5]
     out["top_bodies"] = [dict(lat=round(float(lat[comps[i]].mean()), 1), lon=round(float(lon[comps[i]].mean()), 1), area_mkm2=round(float(a[i]), 3), max_depth_m=round(float(maxd[i]), 0)) for i in top]
