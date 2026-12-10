@@ -1,0 +1,61 @@
+// The wizard frame every lesson uses: one step at a time, a stage for the visual and a panel
+// with the step's words, its controls and Back / Next (#1225). The lesson owns the step index
+// so it can react when a step changes.
+
+import type { ReactNode } from "react";
+import { nextIndex, previousIndex } from "./stepMath";
+
+export interface WizardStep {
+  title: string;
+  // One or two sentences: what to do or notice in this step.
+  prompt: string;
+  // The step's controls or results, shown under the prompt.
+  body?: ReactNode;
+  // False holds the Next button until the student has done the step's one thing.
+  canContinue?: boolean;
+}
+
+export interface WizardProps {
+  title: string;
+  steps: WizardStep[];
+  index: number;
+  onIndex: (index: number) => void;
+  // The visual that stays on screen across steps (a map, a section, a chart).
+  stage: ReactNode;
+  homeHref?: string;
+}
+
+export function Wizard({ title, steps, index, onIndex, stage, homeHref = "/lessons" }: WizardProps) {
+  const step = steps[index];
+  const last = index === steps.length - 1;
+  return (
+    <>
+      <header className="lesson-header">
+        <a className="lesson-home" href={homeHref}>All lessons</a>
+        <h1>{title}</h1>
+        <div className="lesson-dots" role="img" aria-label={`Step ${index + 1} of ${steps.length}`}>
+          {steps.map((s, i) => (
+            <span key={s.title} className="lesson-dot" data-state={i < index ? "done" : i === index ? "current" : "todo"} />
+          ))}
+        </div>
+      </header>
+      <div className="lesson-body">
+        <section className="lesson-stage" aria-label="Simulation">{stage}</section>
+        <section className="lesson-panel" aria-live="polite">
+          <span className="lesson-step-label">Step {index + 1} of {steps.length}</span>
+          <h2>{step.title}</h2>
+          <p>{step.prompt}</p>
+          {step.body}
+          <div className="lesson-nav">
+            <button type="button" className="lesson-btn" data-variant="quiet"
+              disabled={index === 0} onClick={() => onIndex(previousIndex(index))}>Back</button>
+            {!last && (
+              <button type="button" className="lesson-btn"
+                disabled={step.canContinue === false} onClick={() => onIndex(nextIndex(index, steps.length))}>Next</button>
+            )}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

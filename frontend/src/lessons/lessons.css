@@ -1,0 +1,137 @@
+/* The lesson pages' one stylesheet (#1225). Every colour, size and radius comes from these
+   tokens so a new lesson looks like the others without its own CSS. */
+.lesson-app {
+  --ink: #1b2a41;
+  --muted: #5b6b82;
+  --paper: #f7f5ef;
+  --card: #ffffff;
+  --line: #e3dfd3;
+  --accent: #1f7a8c;
+  --accent-soft: #dcecef;
+  --accent-ink: #ffffff;
+  --warn: #b4572b;
+  --radius: 14px;
+  --gap: 16px;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--font);
+  text-align: left;
+  color-scheme: light;
+}
+
+.lesson-app a { color: var(--accent); }
+.lesson-app h1, .lesson-app h2 { margin: 0; line-height: 1.2; }
+.lesson-app h1 { font-size: 22px; }
+.lesson-app h2 { font-size: 20px; }
+
+.lesson-header {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.lesson-header .lesson-home { font-size: 14px; text-decoration: none; }
+.lesson-header h1 { margin-right: auto; }
+
+.lesson-dots { display: flex; gap: 8px; }
+.lesson-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+.lesson-dot[data-state="done"] { background: var(--accent); opacity: 0.45; }
+.lesson-dot[data-state="current"] { background: var(--accent); }
+
+.lesson-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--gap);
+  padding: var(--gap) 24px 24px;
+  flex: 1;
+  min-height: 0;
+}
+@media (max-width: 820px) {
+  .lesson-body { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+}
+
+.lesson-stage, .lesson-panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--gap);
+}
+.lesson-stage { display: flex; flex-direction: column; gap: 12px; min-width: 0; align-self: start; }
+.lesson-panel { display: flex; flex-direction: column; gap: var(--gap); align-self: start; }
+.lesson-panel .lesson-step-label { font-size: 13px; color: var(--muted); }
+.lesson-panel p { margin: 0; }
+
+.lesson-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.lesson-btn {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 999px;
+  padding: 8px 20px;
+  font: inherit;
+  font-weight: 600;
+}
+.lesson-btn[data-variant="quiet"] { background: transparent; color: var(--accent); }
+.lesson-btn:disabled { opacity: 0.4; }
+.lesson-btn:focus-visible, .lesson-choice:focus-visible, .lesson-tip-button:focus-visible,
+.lesson-slider input:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
+
+.lesson-choices { display: grid; gap: 8px; }
+.lesson-choice {
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: inherit;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font: inherit;
+}
+.lesson-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+
+.lesson-slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.lesson-slider-label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.lesson-slider output { font-variant-numeric: tabular-nums; color: var(--muted); }
+.lesson-slider input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+
+.lesson-tip { position: relative; display: inline-flex; }
+.lesson-tip-button {
+  width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--card); color: var(--muted);
+  font: 600 13px/1 var(--font);
+}
+.lesson-tip-text {
+  display: none;
+  position: absolute; z-index: 5; left: 50%; bottom: calc(100% + 8px);
+  transform: translateX(-50%); width: 240px;
+  background: var(--ink); color: #fff; border-radius: 10px; padding: 8px 12px;
+  font-size: 14px; font-weight: 400; line-height: 1.4;
+}
+.lesson-tip:hover .lesson-tip-text, .lesson-tip:focus-within .lesson-tip-text { display: block; }
+
+.lesson-map { width: 100%; height: auto; border-radius: 10px; background: #0b1020; display: block; }
+.lesson-readout { display: flex; gap: 24px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+.lesson-readout strong { color: var(--ink); font-size: 18px; font-variant-numeric: tabular-nums; }
+.lesson-note { font-size: 14px; color: var(--muted); }
+.lesson-note[data-tone="warn"] { color: var(--warn); }
+
+.lesson-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lesson-compare > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.lesson-compare strong { display: block; font-size: 24px; }
+
+.lesson-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.lesson-list a {
+  display: block; text-decoration: none; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px;
+}
+.lesson-list a:hover, .lesson-list a:focus-visible { border-color: var(--accent); }
+.lesson-list span { display: block; color: var(--muted); font-size: 14px; }
+.lesson-index { max-width: 640px; margin: 0 auto; padding: 32px 16px; display: grid; gap: var(--gap); }
