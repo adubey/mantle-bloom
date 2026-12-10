@@ -141,6 +141,20 @@ Open to anyone, for the logged-out `/view` page (#373). See
   past that window,
   `404` for a private, unknown, or still-empty world.
 
+## Lesson routes
+
+Open to everyone, like the public viewer routes, and handled apart from the world registry:
+a lesson world is loaded from a save on the server, never stepped, never listed and never
+counted toward `MANTLE_BLOOM_MAX_WORLDS`.
+
+- `GET /public/lessons/sea-level?level=<metres>`: the ETOPO Earth map with the sea at `level` metres
+  and the land area at that level, as `{"sea_level_m", "land_area_km2", "image_base64"}`. The level is
+  clamped to -150..250 m and snapped to the nearest 10 m, so only 41 maps exist and each is rendered
+  once, then served from memory (`Cache-Control: public, max-age=3600`). The map is 1100 x 611 Eckert IV,
+  the elevation view. The answer depends only on `level`: nothing is kept per student. `400` for a
+  non-finite level, `422` for a non-number, `503` when the lesson save is not on the server, and on the
+  hosted entry point `429` past 60 requests in 10 seconds from one client.
+
 ## World registry routes
 
 World identity and management metadata live outside the pickled `World` (#563),

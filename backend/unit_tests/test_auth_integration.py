@@ -161,6 +161,7 @@ _PUBLIC_ROUTES = {
     "/public/worlds/{world_id}/render",
     "/public/worlds/{world_id}/overlay",
     "/public/worlds/{world_id}/step",
+    "/public/lessons/sea-level",
 }
 
 
