@@ -7,15 +7,17 @@ import { API_BASE } from "../../api";
 // What the sea-level hook needs from the server, so a test can stand in for it.
 export interface SeaLevelApi {
   // The map drawn at a sea level and the land area the server reports for it.
-  apply(levelM: number): Promise<{ imageUrl: string; landKm2: number }>;
+  // `levelM` is the level the server drew, which may differ from the one asked for.
+  apply(levelM: number): Promise<{ levelM: number; imageUrl: string; landKm2: number }>;
 }
 
 export const lessonApi: SeaLevelApi = {
   async apply(levelM) {
     const res = await fetch(`${API_BASE}/public/lessons/sea-level?level=${levelM}`);
     if (!res.ok) throw new Error(`The lesson server answered ${res.status}.`);
-    const body = (await res.json()) as { image_base64: string; land_area_km2: number };
-    return { imageUrl: `data:image/png;base64,${body.image_base64}`, landKm2: body.land_area_km2 };
+    const body = (await res.json()) as { sea_level_m: number; image_base64: string; land_area_km2: number };
+    return {
+      levelM: body.sea_level_m, imageUrl: `data:image/png;base64,${body.image_base64}`, landKm2: body.land_area_km2 };
   },
 };
 
@@ -42,7 +44,7 @@ export function useSeaLevel(api: SeaLevelApi = lessonApi): SeaLevelView {
   const wanted = useRef<number | null>(0);
   const alive = useRef(true);
   const running = useRef(false);
-  const inFlight = useRef<Promise<void> | null>(null);
+  const haveBaseline = useRef(false);
 
   const pump = useCallback(() => {
     if (running.current) return;
@@ -53,11 +55,20 @@ export function useSeaLevel(api: SeaLevelApi = lessonApi): SeaLevelView {
         while (alive.current && wanted.current !== null) {
           const level = wanted.current;
           wanted.current = null;
-          const { imageUrl, landKm2 } = await api.apply(level);
+          const drawn = await api.apply(level);
           if (!alive.current) return;
-          setShown({ levelM: level, imageUrl });
-          setLandByLevel((prev) => ({ ...prev, [level]: landKm2 }));
+          if (drawn.levelM === 0) haveBaseline.current = true;
+          setShown({ levelM: drawn.levelM, imageUrl: drawn.imageUrl });
+          setLandByLevel((prev) => ({ ...prev, [drawn.levelM]: drawn.landKm2 }));
           setError(null);
+        }
+        // Today's land is what every comparison is measured against. If the first request failed,
+        // get it quietly now, without changing the map the student is looking at.
+        if (alive.current && !haveBaseline.current) {
+          const today = await api.apply(0);
+          if (!alive.current) return;
+          haveBaseline.current = true;
+          setLandByLevel((prev) => ({ ...prev, [today.levelM]: today.landKm2 }));
         }
       } catch (err) {
         if (alive.current) setError(String(err));
@@ -66,7 +77,7 @@ export function useSeaLevel(api: SeaLevelApi = lessonApi): SeaLevelView {
         if (alive.current) setBusy(false);
       }
     };
-    inFlight.current = run();
+    void run();
   }, [api]);
 
   useEffect(() => {

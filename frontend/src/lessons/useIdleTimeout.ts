@@ -1,6 +1,6 @@
 // Calls `onIdle` once after `ms` without the student touching the page (#1225). A lesson uses
-// it to let go of its shared server world, so a walked-away tab does not hold it (and the
-// hosted worker behind it) forever.
+// it to end the lesson for a student who has walked away. The server keeps no state per student
+// (#1229), so this is only a lesson-flow choice.
 
 import { useEffect, useRef } from "react";
 

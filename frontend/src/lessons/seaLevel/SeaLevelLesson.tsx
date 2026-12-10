@@ -128,8 +128,7 @@ function Lesson({ onEnd }: { onEnd: (reason: EndReason) => void }) {
 
 type EndReason = "done" | "idle";
 
-// Shown once the lesson has let go of the shared world: leaving Lesson unmounts it, and its
-// cleanup puts Earth back at today's sea level (the page does not say so).
+// Shown when the student is done or has been away; the server holds nothing for them.
 function Ended({ reason, onRestart }: { reason: EndReason; onRestart: () => void }) {
   return (
     <main className="lesson-index lesson-ended">

@@ -117,11 +117,11 @@ function deferred<T>() {
 }
 
 describe("useSeaLevel", () => {
-  const answer = (levelM: number) => ({ imageUrl: `map-${levelM}`, landKm2: 1000 - levelM });
+  const answer = (levelM: number) => ({ levelM, imageUrl: `map-${levelM}`, landKm2: 1000 - levelM });
 
   it("serializes requests and only asks for the latest level", async () => {
     const calls: number[] = [];
-    const gate = deferred<{ imageUrl: string; landKm2: number }>();
+    const gate = deferred<{ levelM: number; imageUrl: string; landKm2: number }>();
     const api: SeaLevelApi = {
       apply: (level) => {
         calls.push(level);
@@ -154,6 +154,36 @@ describe("useSeaLevel", () => {
     act(() => result.current.retry());
     await waitFor(() => assert.equal(result.current.landByLevel[0], 1000));
     assert.equal(result.current.error, null);
+  });
+
+  it("fetches today's land quietly when the first request failed", async () => {
+    let failFirst = true;
+    const calls: number[] = [];
+    const api: SeaLevelApi = {
+      apply: async (level) => {
+        calls.push(level);
+        if (failFirst) {
+          failFirst = false;
+          throw new Error("down");
+        }
+        return answer(level);
+      },
+    };
+    const { result } = renderHook(() => useSeaLevel(api));
+    await waitFor(() => assert.match(result.current.error ?? "", /down/));
+    act(() => result.current.setLevel(100));
+    await waitFor(() => assert.equal(result.current.landByLevel[0], 1000));
+    assert.equal(result.current.shown?.levelM, 100);
+    assert.equal(result.current.landByLevel[100], 900);
+  });
+
+  it("keys the map and land by the level the server drew", async () => {
+    const api: SeaLevelApi = { apply: async (level) => answer(Math.min(level, 250)) };
+    const { result } = renderHook(() => useSeaLevel(api));
+    await waitFor(() => assert.equal(result.current.shown?.levelM, 0));
+    act(() => result.current.setLevel(999));
+    await waitFor(() => assert.equal(result.current.shown?.levelM, 250));
+    assert.equal(result.current.landByLevel[999], undefined);
   });
 });
 

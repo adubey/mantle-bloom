@@ -1,7 +1,5 @@
 // Pure helpers for the sea-level lesson (#1224, under #1225).
 
-// The ETOPO Earth save's own name (bin/debug/build_earth_save.py stamps it into the save).
-
 export const SEA_MIN_M = -150;
 export const SEA_MAX_M = 250;
 export const SEA_STEP_M = 10;
