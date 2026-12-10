@@ -18,7 +18,8 @@ LESSON_SAVE_FILES = {"sea-level": "earth-etopo2022.bloom"}
 
 
 def snap_sea_level(level_m: float) -> int:
-    """The lesson's own sea level nearest to `level_m`, clamped to its range.
+    """The lesson's own sea level nearest to `level_m`, clamped to its range (a tie goes to the
+    even multiple of the step, as Python's `round` does).
 
     Snapping bounds the number of renders any client can cause to 41, which is also what lets
     the server cache them all. Raises ValueError for NaN or infinity."""

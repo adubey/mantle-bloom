@@ -43,7 +43,11 @@ user-created worlds, and lesson worlds come on top of it. The worker loads one o
 request and keeps it, never steps it and never checkpoints it. A lesson's save is read from
 `MANTLE_BLOOM_LESSON_DIR`, else `lessons/` on the volume; the sea-level lesson needs
 `earth-etopo2022.bloom` there (build it with `bin/debug/build_earth_save.py`, about 29 MB).
-A missing save answers `503` and nothing else is affected.
+A missing or unusable save answers `503` and nothing else is affected.
+
+The request limit (60 per 10 s) is counted per client address, taken from the last
+`X-Forwarded-For` entry, which is right only while the platform's proxy appends or replaces that
+header. A classroom behind one address shares the allowance.
 
 Students share one read-only world per lesson. What differs between them is one number held in
 the browser (the sea level), and every answer depends only on that number, so a student leaves

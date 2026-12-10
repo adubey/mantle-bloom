@@ -88,7 +88,11 @@ class LessonStore:
     def sea_level(self) -> SeaLevelLesson:
         with self._lock:
             if self._sea_level is None:
-                self._sea_level = SeaLevelLesson(self._load(LESSON_SAVE_FILES["sea-level"]))
+                world = self._load(LESSON_SAVE_FILES["sea-level"])
+                try:
+                    self._sea_level = SeaLevelLesson(world)
+                except Exception as exc:  # a save that reads but cannot be set up is also unavailable
+                    raise LessonUnavailable("the lesson save could not be set up") from exc
             return self._sea_level
 
     def _load(self, filename: str):
