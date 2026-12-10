@@ -158,3 +158,34 @@ Setup: PR #1207 head `d6b64510`, `earth-etopo2022.bloom` (SHA-256 `a707bbd6…25
 Result against the preregistered rule: transpiration recycling does **not** improve Köppen agreement. It is 0.25 points lower in major group than the baseline and 0.41 lower than the biome proxy, with near agreement 1.1 points lower than both. The rule required a gain of at least 2 points over both. Prediction 2 (a change under 2 points) held; the expected small gain did not appear. The unstressed arm, an upper bound on any benefit from groundwater-fed plants within the solver's recycling limit, is no better. Every recycling arm lowers area-weighted land rain by 1.5% to 2.6% relative to no recycling. The control reproduces #1207's published numbers exactly.
 
 What this does and does not show: it is one world at age 0, in sample against Beck, with deterministic single runs. The shams moved major group by 0.01 points, so differences of tenths of a point are above the probe's sensitivity but are small against the 40-point gap to Earth's own classification (77.78% major group from observed inputs). The recycling field is capped at 0.35, so the unstressed arm is not a full groundwater test. Lake seepage (RFC 0016 Part 2) has no channel to rain or temperature and was not tested. Per-class changes were not analysed.
+
+## Köppen agreement after several water steps
+
+Follow-up to the age-0 probe, at the owner's request: groundwater and transpiration can only matter as water builds up, so the world is stepped. Preregistration: [#1208 comment](https://github.com/adubey/mantle-bloom/issues/1208#issuecomment-7581028552). Script: `koppen_water_steps.py`; results (annual land-error blocks removed for size): `koppen-water/`.
+
+A water step is `step_world` with plate movement off, 1,000 years, ten steps from the empty-lake Earth map, 100-year lake slices without early stop in every arm, on PR #1207's head `d6b64510`. Scored after steps 1, 2, 3, 5 and 10 with the #1192 classifier's `modelled_t_modelled_p` arm. One deterministic run per arm. `leak` and `lag` are scratch stand-ins for groundwater loss and lag (0.3 m/yr unreturned lake loss; a 1,000-year linear store between land runoff and lakes), not the RFC's Part 2 law.
+
+Major-group agreement, %, with land lake area in Mkm² in brackets:
+
+| Arm | Step 1 | Step 2 | Step 3 | Step 5 | Step 10 |
+|---|---:|---:|---:|---:|---:|
+| base | 39.66 (10.87) | 40.04 (10.94) | 38.29 (11.23) | 39.87 (11.23) | 39.89 (11.39) |
+| sham, runoff × 0.998 | 39.66 | 40.05 | 38.29 | 39.86 | 39.98 |
+| transpiration (G1a store) | 39.60 (10.69) | 39.48 | 38.10 | 39.66 | 39.78 (11.06) |
+| unstressed transpiration | 39.70 (10.57) | 39.53 | 38.07 | 39.71 | 39.80 (11.02) |
+| lake loss 0.3 m/yr | 39.66 (9.56) | 40.09 | 38.31 | 39.88 | 39.92 (9.99) |
+| 1,000-year runoff lag | 39.66 (8.56) | 40.09 | 38.31 | 39.90 | 39.99 (11.61) |
+| transpiration + loss + lag | 39.60 (7.67) | 39.53 | 38.18 | 39.75 | 39.73 (9.70) |
+
+Near-match agreement at step 10: base 56.80, transpiration 55.79, unstressed 55.62, loss 56.73, lag 56.85, all three 55.67.
+
+Result against the preregistered rule: **no arm improves Köppen agreement.** No arm gains 2 points in major group at step 5 or step 10; the largest gap from `base` is −0.21 points, and the sham moves major group by at most 0.09. The two transpiration arms and the combined arm lose about 1 point of near agreement, as at age 0. The accumulation reading is not supported: for the combined arm the gap to `base` is −0.06 at step 1 and −0.16 at step 10, a change of 0.10 against the 1 point required. Predictions 1 to 3 held.
+
+What it does show about water: the loss arm cuts land lake area by 12% at step 10 (and by 12% at step 1), and the lag arm starts 21% low at step 1 and is 2% above `base` by step 10, a transient that has gone by step 5, as in G2b. Neither changes land rain: it is within 0.2% of `base` at every checkpoint for those two, because lakes enter the humidity solve only through land water fraction.
+
+Caveats, in order of importance:
+
+- **A step-3 dip in every arm.** Land rain jumps from about 1,100 to 1,190 mm/yr between steps 2 and 3 in every arm, and major group drops by about 1.7 points at step 3, then recovers. The cause is not found (the lagged-rain history is one candidate). It is larger than any arm effect, so single checkpoints are noisy at about that size; the arm-minus-base gaps are paired and small, which is why they are still readable.
+- **Lake area is large.** `base` holds 10.9 to 11.4 Mkm² of land lake after 1,000 years and stays there, against 4.36 Mkm² in the earlier 2 × 10 kyr control with plates on. The differences in step length, lake slice, early stop and plate movement are not separated here, so this probe's lake areas are not comparable with the earlier tables.
+- The ledger closure checks named in the preregistration were not recorded by this script, so no arm is shown valid on them; the same patches closed in G2b and the earlier probes.
+- One world, in sample against Beck, ten kyr of water steps; the groundwater arms are proxies. Recycling is capped at 0.35 by the solver.
