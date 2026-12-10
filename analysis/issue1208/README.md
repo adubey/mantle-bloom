@@ -189,3 +189,28 @@ Caveats, in order of importance:
 - **Lake area is large.** `base` holds 10.9 to 11.4 Mkm² of land lake after 1,000 years and stays there, against 4.36 Mkm² in the earlier 2 × 10 kyr control with plates on. The differences in step length, lake slice, early stop and plate movement are not separated here, so this probe's lake areas are not comparable with the earlier tables.
 - The ledger closure checks named in the preregistration were not recorded by this script, so no arm is shown valid on them; the same patches closed in G2b and the earlier probes.
 - One world, in sample against Beck, ten kyr of water steps; the groundwater arms are proxies. Recycling is capped at 0.35 by the solver.
+
+## Rainfall partition table and a transporting groundwater store (ten water steps)
+
+Preregistered on #1208 (comments 7593011294, amendments 7593119316 and 7593194185). Script `koppen_rain_table.py`, JSON in `rain-table/`, captures outside Git. Same setup as the water-step probe: Earth map, ten 1,000-year water steps, plates off, 100-year lake slices, PR #1207's head `d6b64510` with the humidity solver's recycling limit lifted from 0.35 to 0.9 (Python check and Rust kernel, scratch worktree only), scorer 7ca1402e. The baseline and sham rows are the earlier water-step run.
+
+Law: drainage = Fu-Budyko runoff with potential evaporation `K·(300 + 60 T)`, K = 1.153 calibrated on Beck's observed land climate so that Earth's rain-weighted ET share is 65 %; the same K is applied to the model's climate. Drainage splits 22.5 : 12.5 into direct runoff and recharge. Evapotranspiration returns to the air as that ET share of lagged rain. Aquifer: capacity 20 m, overflow to the node's runoff, ocean nodes sink, optional diffusion with a receiver-headroom factor (1 − s). Self-test: a point pulse matches 4Dt within 2 % at 1,000, 2,000 and 5,000 years on the 124,564-node Earth graph (median spacing 70.9 km).
+
+Major-group Köppen agreement, % (land lake area, Mkm², in brackets):
+
+| Arm | Step 1 | Step 3 | Step 5 | Step 10 |
+|---|---|---|---|---|
+| baseline (current model) | 39.66 (10.87) | 38.29 | 39.87 | 39.89 (11.39) |
+| sham, runoff × 0.998 | 39.66 | 38.29 | 39.86 | 39.98 |
+| table, recharge returned at once | 38.88 (9.58) | 38.03 | 39.71 | 39.60 (10.77) |
+| table, local store | 38.88 (9.39) | 38.03 | 39.73 | 39.61 (10.75) |
+| table, store + diffusion, 200 km | 38.88 (9.38) | 38.03 | 39.71 | 39.62 (10.69) |
+| table, store + diffusion, 400 km | 38.88 (9.36) | 38.03 | 39.71 | 39.62 (10.37) |
+
+Near agreement falls from 56.8 % to 52.0 % in every table arm, and land rain falls from 1,193 to about 1,116 mm/yr at step 10.
+
+Realised partition on the model's own climate at step 10 (share of land rain): ET 29 %, direct runoff 45 %, recharge 25 %. The table's 65 % ET is reproduced on Earth's observed climate by construction, but not on the model's, because its rain is spiky and wet-tailed (calibrating on the model's rain gives K = 9, which makes ET nearly equal to rain in ordinary cells; not run). Store ledger closure is below 1e-16, and the store holds 0.83–1.24 million km³ with 22–33 % of nodes saturated. Transport sends 0.12 to 0.36 million km³ over ten steps into the sea (about 0.5 % and 1.4 % of recharge).
+
+Reading: no table arm beats the baseline (preregistered rule: at least +2 pp at steps 5 and 10; the arms are 0.2 to 0.3 pp below). The store and its transport do not matter for Köppen: local against direct differs by at most 0.02 pp, and 200 km against none by 0.02 pp, both below the 0.5 pp rule. Lake area differs from the no-store arm by under 0.1 Mkm² except the 400 km arm (−0.4 Mkm², about 4 %), below the 10 % rule. The drop against baseline comes from the changed recycling law (lower recycling in the wettest cells and a different split in dry ones), not from the aquifer.
+
+Caveats: one world, scored in-sample; the first `transport-wide` run silently reused D = 2×10⁶ because an edit removed its override (identical digits exposed it; kept as `INVALID-...` locally, rerun once); the aquifer's capacity, 100 m depth, overflow rule and the (1 − s) preference are untested design values; the transpiration and direct-evaporation split is not modelled (both are the same recycling); the step-3 dip remains in every arm.
