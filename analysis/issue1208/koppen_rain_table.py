@@ -6,7 +6,7 @@ from a tree at PR #1207's head with this directory's scripts copied in, after li
 solver's recycling limit (0.35 to 0.9 in `app/hydroclimate/lfpm.py` and `backend/rust/src/lfpm.rs`, then
 `bin/build_rust.py`):
 
-    <tree>/backend/.venv/bin/python -I analysis/issue1208/koppen_rain_table.py --arm direct|local|transport|transport-wide \
+    <tree>/backend/.venv/bin/python -I analysis/issue1208/koppen_rain_table.py --arm direct|local|transport|transport-wide|et65|et80|uniform65 \
         --save <earth-etopo2022.bloom> --koppen <koppen_geiger_0p1.tif> --observed <beck_annual.npz> --out <dir>
     <tree>/backend/.venv/bin/python -I analysis/issue1208/koppen_rain_table.py --selftest --save <earth.bloom>
 
@@ -20,6 +20,8 @@ K bisected so that the rain-weighted evapotranspiration share on the Earth map i
   transport  as local, plus lateral diffusion, D = 2e6 m^2/yr (rms spread sqrt(4 D t) = 200 km at 5,000 yr), flux to
              the less saturated neighbour weighted by the receiver's headroom (1 - s); ocean nodes are sinks
   transport-wide  the same with D = 8e6 m^2/yr (400 km)
+  et65, et80  no aquifer; K calibrated on the model's own opening land rain so its rain-weighted ET share is 65 or 80 %
+  uniform65   no aquifer; every land cell evapotranspires 65 % of its rain, whatever its climate
 
 Evapotranspiration returns to the atmosphere through `coupled_climate._recycling` as the same ET share of
 lagged rain. Water booked: `dry_et` carries ET plus the aquifer's change, so rain = runoff + dry_et holds.
@@ -66,17 +68,19 @@ CTX: dict = {"arm": "direct", "k": 1.0, "aquifer": None, "years": 0.0, "calls": 
 
 
 def drainage_mm(rain_mm, pet_mm):
+    if CTX.get("uniform") is not None:
+        return np.clip(np.asarray(rain_mm, dtype=float), 0.0, None) * (1.0 - CTX["uniform"])
     return breaching.runoff_mm(rain_mm, CTX["k"] * np.asarray(pet_mm, dtype=float))
 
 
-def calibrate_k(rain_mm, temperature_c, weight) -> float:
+def calibrate_k(rain_mm, temperature_c, weight, target=ET_SHARE) -> float:
     """Bisect K so the rain-weighted ET share is ET_SHARE for K * (300 + 60 T)."""
     pet = breaching.open_water_evaporation_mm(temperature_c)
     low, high = 0.05, 20.0
     for _ in range(60):
         mid = np.sqrt(low * high)
         share = 1.0 - np.sum(weight * breaching.runoff_mm(rain_mm, mid * pet)) / np.sum(weight * rain_mm)
-        low, high = (low, mid) if share > ET_SHARE else (mid, high)
+        low, high = (low, mid) if share > target else (mid, high)
     return float(np.sqrt(low * high))
 
 
@@ -282,7 +286,7 @@ def selftest(save: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--arm", choices=("direct", "local", "transport", "transport-wide"))
+    parser.add_argument("--arm", choices=("direct", "local", "transport", "transport-wide", "et65", "et80", "uniform65"))
     parser.add_argument("--selftest", action="store_true")
     for name in ("save", "koppen", "observed", "out"):
         parser.add_argument(f"--{name}", type=Path, required=name == "save")
@@ -316,12 +320,19 @@ def main() -> None:
     model_pet = breaching.open_water_evaporation_mm(cache.land_temperature_c[land])
     realised = 1.0 - np.sum(weight * drainage_mm(cache.precipitation_mm[land], model_pet)) / np.sum(weight * cache.precipitation_mm[land])
     print("K", CTX["k"], "model rain-weighted ET share at the opening climate", realised, flush=True)
+    if args.arm in ("et65", "et80"):
+        target = 0.65 if args.arm == "et65" else 0.80
+        CTX["k"] = calibrate_k(cache.precipitation_mm[land], cache.land_temperature_c[land], weight, target)
+        forced = 1.0 - np.sum(weight * drainage_mm(cache.precipitation_mm[land], model_pet)) / np.sum(weight * cache.precipitation_mm[land])
+        print("forced K", CTX["k"], "rain-weighted ET share", forced, flush=True)
+    if args.arm == "uniform65":
+        CTX["uniform"] = 0.65
 
     global DIFFUSIVITY_M2_YR
     if args.arm == "transport-wide":
         DIFFUSIVITY_M2_YR = 8.0e6
     print("D", DIFFUSIVITY_M2_YR, flush=True)
-    CTX["aquifer"] = None if args.arm == "direct" else Aquifer(args.arm.startswith("transport"))
+    CTX["aquifer"] = None if args.arm in ("direct", "et65", "et80", "uniform65") else Aquifer(args.arm.startswith("transport"))
     install_hooks(args.arm)
     coupled_climate._recycling = recycling_for_table
     world = persistence.load_world_bytes(args.save.read_bytes())

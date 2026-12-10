@@ -214,3 +214,23 @@ Realised partition on the model's own climate at step 10 (share of land rain): E
 Reading: no table arm beats the baseline (preregistered rule: at least +2 pp at steps 5 and 10; the arms are 0.2 to 0.3 pp below). The store and its transport do not matter for Köppen: local against direct differs by at most 0.02 pp, and 200 km against none by 0.02 pp, both below the 0.5 pp rule. Lake area differs from the no-store arm by under 0.1 Mkm² except the 400 km arm (−0.4 Mkm², about 4 %), below the 10 % rule. The drop against baseline comes from the changed recycling law (lower recycling in the wettest cells and a different split in dry ones), not from the aquifer.
 
 Caveats: one world, scored in-sample; the first `transport-wide` run silently reused D = 2×10⁶ because an edit removed its override (identical digits exposed it; kept as `INVALID-...` locally, rerun once); the aquifer's capacity, 100 m depth, overflow rule and the (1 − s) preference are untested design values; the transpiration and direct-evaporation split is not modelled (both are the same recycling); the step-3 dip remains in every arm.
+
+## Forcing most land rain to evapotranspiration (ten water steps)
+
+Preregistered on #1208 (comment 7593998144). Same setup, commit and baseline as the rainfall-table probe; script `koppen_rain_table.py` arms `et65`, `et80`, `uniform65`; JSON in `rain-force/`. No aquifer in these arms.
+
+| Arm | Realised ET share of land rain, steps 1 / 5 / 10 | Major group, step 5 / 10 | Near, step 10 | Land rain, step 10 | Lake area, step 10 |
+|---|---|---|---|---|---|
+| baseline | 29 % (opening climate) | 39.87 / 39.89 | 56.8 | 1,193 mm | 11.39 Mkm² |
+| table law (K = 1.15) | 35 / 29 / 29 % | 39.71 / 39.60 | 52.0 | 1,116 | 10.77 |
+| `et65` (K = 9.07) | 87 / 81 / 81 % | 39.58 / 39.61 | 54.8 | 983 | 8.52 |
+| `et80` (K hit its 20 limit) | 96 / 96 / 95 % | 40.34 / 40.11 | 55.3 | 920 | 8.39 |
+| `uniform65` | 65 / 65 / 65 % | 39.88 / 39.87 | 55.4 | 1,066 | 12.20 |
+
+Validity: `et80` is not an 80 % arm. Its bisection reached the upper limit K = 20 and gave about 96 % ET, so it is a "nearly all rain evaporates" arm. `et65` was calibrated on the opening climate-grid rain, but the hydrology's node rain and later steps give 81–87 %. Only `uniform65` sits at its target. Rain = runoff + dry_et per call holds in every arm (the ledgers are the same code path as before).
+
+Reading: no arm improves major-group Köppen by the preregistered +2 pp at steps 5 and 10; the best is `et80` at +0.47 and +0.22 pp. Near agreement stays 1.5–2 pp below baseline. Predictions that failed: land rain did not rise (it fell 11 to 23 %), and lake area fell 25–26 % in `et65` and `et80` but rose 7 % in `uniform65`, because a uniform 35 % drainage sends water to arid cells where the Budyko law gives almost none.
+
+Probable cause of the rain drop, not yet verified: the LFPM kernel books net rain as `(1 − recycling)·fallout` (`backend/rust/src/lfpm.rs`, ledger), so the climate's reported precipitation is net of recycling. If so, raising recycling lowers reported rain, and the ET fractions here are being applied to net rain. Check before using the recycling coupling in the RFC.
+
+Caveats as before: one world, in-sample, the step-3 dip is in every arm, and ET forcing is a diagnostic rather than a physical claim.
