@@ -9,9 +9,9 @@ positivity-preserving line search. Groundwater remains separate under RFC 0016.
 
 The baseline applies the selected humidity-PDF condensation law and its 1% background
 exchange in both layers. Each Newton iteration solves a linear correction system; the final
-state is accepted only after the original nonlinear residual closes. The model remains
-tractable at the tested climate density, although the additional nonlinear solves increase
-runtime.
+state is accepted only after the original nonlinear residual closes. This demonstrates
+convergence on the tested age-zero Earth snapshot; there is no evolved-world robustness
+result or wall-clock comparison yet.
 
 ## Earth snapshot comparison
 
@@ -69,9 +69,12 @@ The age-zero Earth snapshot's maximum seasonal atmospheric water-ledger residual
 `2.04e-16`. The one-layer humidity closure converged in 43 and 44 Newton iterations for the
 two solstices; the two-layer closure converged in 10 and 10. The two-layer run used 729 and
 754 Krylov steps plus 7,672 and 6,984 positive relaxation sweeps across the two seasons.
-Some Newton correction systems use the positive relaxation fallback. The implementation
-uses twice the one-layer moisture state count plus nonlinear iterations and remains
-materially more expensive than the former linear-only solve.
+The positive relaxation fallback applies to individual Newton correction systems; it is not
+a fallback for failure of the nonlinear closure. If line search, the 200-iteration limit,
+or the nonlinear ledger check fails, the climate solve returns an error. We have not tested
+that failure path or replayed an evolved world. The implementation uses twice the one-layer
+moisture state count plus nonlinear iterations and adds solver work; no wall-clock benchmark
+was recorded.
 
 Production still derives lower- and upper-layer winds from one seasonal column wind field,
 using the tested 0.7× and 1.6× speed scales. The lower air-mass share is fixed at 0.425 of

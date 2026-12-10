@@ -42,7 +42,10 @@ the solver repeatedly linearizes the rule near its current estimate and solves a
 transport system for the correction. It uses a step that keeps vapour and cloud water
 nonnegative, and stops when the original rainout rule and the global water ledger both
 balance. This is a sequence of linear solves for a nonlinear atmosphere; it does not require
-a single dense nonlinear solve.
+a single dense nonlinear solve. The positive relaxation fallback applies to a Newton
+correction system; if the nonlinear closure itself fails its line search, iteration limit or
+ledger check, the climate calculation returns an error rather than falling back to the former
+linear-only closure.
 
 The two-layer calculation improves the ocean-to-land rainfall split on the saved Earth
 snapshot, but raises coastal rain too much, leaves deep inland rain too low, and lowers
