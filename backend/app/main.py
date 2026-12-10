@@ -25,7 +25,7 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from scipy.spatial import cKDTree
 
-from . import public_routes, session_checkpoint
+from . import lesson_routes, lesson_store, public_routes, session_checkpoint
 from .inspector_format import COORD_DECIMALS as _COORD_DECIMALS
 from .inspector_format import round_coords as _round_coords
 from .hydro_inspector import (
@@ -3785,6 +3785,8 @@ _public_router = public_routes.PublicRoutes(public_routes.PublicRouteServices(
     run_guest_step=lambda session: _run_guest_step(session),
 ))
 app.include_router(_public_router.router)
+# Lesson worlds live outside the registry, so they never count toward the world limit (#1229).
+app.include_router(lesson_routes.create_router(lesson_store.LessonStore.from_env()))
 
 
 def _step_progress(session: WorldSession, world: World, years: float):

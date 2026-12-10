@@ -34,6 +34,24 @@ The service is a small hosted deployment with three access levels (see
   simulation and rendering at the detail you use -- since #1043 every world may step at
   once, so budget for all worlds' step temporaries live simultaneously, not one.
 
+## Lesson worlds
+
+The lesson pages at `/lessons` (see `frontend/src/lessons/`) read their worlds through
+`GET /public/lessons/<lesson>` ([API](api-reference.md#lesson-routes)). A lesson world lives outside
+the world registry, so it does not count toward `MANTLE_BLOOM_MAX_WORLDS`: that limit is for
+user-created worlds, and lesson worlds come on top of it. The worker loads one on the first
+request and keeps it, never steps it and never checkpoints it. A lesson's save is read from
+`MANTLE_BLOOM_LESSON_DIR`, else `lessons/` on the volume; the sea-level lesson needs
+`earth-etopo2022.bloom` there (build it with `bin/debug/build_earth_save.py`, about 29 MB).
+A missing save answers `503` and nothing else is affected.
+
+Students share one read-only world per lesson. What differs between them is one number held in
+the browser (the sea level), and every answer depends only on that number, so a student leaves
+nothing on the server to clear. Each level's map is rendered once and cached. The worker stays on
+its normal idle timeout. Measured locally through the hosted entry point (Earth, density 4): the
+first request when no worker is running takes 1.4 to 1.7 s including worker start and loading
+the save (the worker retired by itself after its idle time, and woke again on the next request), a cached level 7 ms, a new level 0.15 s, and the worker about 470 MB.
+
 ## Idle worker and memory
 
 On `/view`, the public process reads the last committed map from the volume. After painting

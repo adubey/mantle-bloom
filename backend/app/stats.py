@@ -285,6 +285,12 @@ def _total_land_area_and_continental_volume(world: World) -> tuple[float, float,
     return land_area, continental_volume, land_nodes
 
 
+def land_area_km2(world: World) -> float:
+    """Total land area in km^2 at the world's current sea level: the number `compute_stats` reports
+    as `total_land_area_km2`, without the climate and ledger work around it (#1229)."""
+    return _total_land_area_and_continental_volume(world)[0] / 1.0e6
+
+
 def _is_water(fields: "climate.ClimateFields", is_ocean: np.ndarray) -> np.ndarray:
     """`is_ocean` plus every cell covered by a real, visible lake or sea (see this module's
     own docstring) -- the mask `land_fraction`/`ocean_fraction` actually want, as opposed to
