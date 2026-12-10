@@ -110,3 +110,33 @@ and 240 m at three.
 
 Transmissivity needed for half of a lake's net supply (bodies with net supply above zero): median 0.17 m²/s
 (two rings, 175 bodies) and 0.13 m²/s (three rings, 185 bodies).
+
+## G2b lag screen
+
+`lag_probe.py`; results in `g2b/tau<τ>-<schedule>.json`. Preregistered on #1208 before the run. A linear store of
+time constant `τ` sits between dry-area runoff and lake supply inside the lake solve's 100-year slices (no early
+stop), empty at step 1 and carried across steps; wet-cell rain and meltwater are not lagged. Because the node set
+changes by about 40 nodes per step, the store is carried by moving each old node's volume to the nearest new node,
+which conserves it. The first attempt stopped on that node-count change and is not reported. Store identity
+(input = delivered + change in store) holds to 1e-15 in every arm; the lake ledger closes to 7e-14; the
+land-water ledger shows a residual of 7e-6 to 1e-3 of input, equal to the water held in the store, as expected.
+
+| Schedule | τ, years | Bodies | Land lake area, Mkm² | vs control | End lake volume, km³ | Step-1 time to 50% / 90% of volume | Store at end, 10⁶ km³ |
+|---|---|---|---|---|---|---|---|
+| 2 × 10 kyr | control | 316 | 4.3613 | | 277,574 | 200 / 1,200 | |
+| | 10 | 316 | 4.3613 | 0.000% | 277,574 | 200 / 1,200 | 0.48 |
+| | 100 | 316 | 4.3613 | 0.000% | 277,574 | 300 / 1,300 | 4.8 |
+| | 1,000 | 316 | 4.3613 | 0.000% | 277,575 | 700 / 2,700 | 47.6 |
+| 20 × 1 kyr | control | 394 | 6.1176 | | 375,679 | 200 / 500 | |
+| | 10 | 396 | 6.1223 | +0.08% | 381,786 (+1.6%) | 200 / 500 | 0.53 |
+| | 100 | 393 | 6.1177 | +0.00% | 376,141 (+0.1%) | 200 / 500 | 5.3 |
+| | 1,000 | 391 | 6.1722 | +0.89% | 383,384 (+2.1%) | 300 / 700 | 53.4 |
+
+On 20 × 1 kyr the response is not monotonic in `τ`, so the 1.6–2.1% volume differences are of the order of the
+run's own sensitivity; no sham arm was run. Lake volume by step for control and `τ` = 1,000 years (10³ km³):
+617, 333, 294, 481, 423, 375, 359, 371, 354, 354, 352, 369, 363, 357, 362, 377, 362, 365, 359, 376 against
+522, 285, 271, 519, 526, 458, 428, 428, 400, 387, 377, 387, 377, 372, 370, 388, 377, 369, 365, 383.
+
+Predictions: (1) settled area within 2% for every τ: held (largest 0.89%). (2) time to 90% lengthens by about τ:
+held (0, +100 and +1,500 years for τ of 10, 100 and 1,000). (3) the store holds under 2% of lake-side water:
+ill-posed, since a store with constant inflow holds inflow × τ; it is 1.7, 17 and 170 times the lake volume.
