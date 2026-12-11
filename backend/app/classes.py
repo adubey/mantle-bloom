@@ -5,9 +5,10 @@ exchange a join credential (a long link token or a short typed code) for a devic
 session token, and that token, not the code, authorizes lesson routes. A seat is one live
 device session. Only an optional nickname is stored about a student.
 
-Secrets (the link token, the short code and each session token) are random and stored only as
-SHA-256 digests or, for the short code, as the code itself so a teacher can read it back; the
-short code is low-entropy by design and is protected by rate limits and expiry, not secrecy.
+Session tokens are random and stored only as SHA-256 digests, so a copy of the database cannot
+be replayed as a cookie. The link token and the short code are stored as they are, because the
+teacher page shows them back; the short code is low-entropy by design and is protected by rate
+limits and expiry, not secrecy.
 
 The store keeps its own tables in the user database file (or in memory when none is set), and
 does not touch `PRAGMA user_version`, so it cannot disturb the user schema's migrations.
@@ -81,6 +82,7 @@ class ClassRecord:
     expires_at: str
     closed: bool
     link_token: str
+    expired: bool
 
 
 @dataclass(frozen=True)
@@ -99,7 +101,11 @@ class ClassStore:
         if path:
             resolved = os.path.realpath(path)
             os.makedirs(os.path.dirname(resolved) or ".", exist_ok=True)
+            fresh = not os.path.exists(resolved)
             self._conn = sqlite3.connect(resolved, check_same_thread=False)
+            if fresh:
+                # Shares the user database's file, whichever store opens it first: owner-only.
+                os.chmod(resolved, 0o600)
         else:
             self._conn = sqlite3.connect(":memory:", check_same_thread=False)
         with self._lock:
@@ -151,7 +157,7 @@ class ClassStore:
         return ClassRecord(
             id=row[0], user_id=row[1], name=row[2], seat_cap=row[3], short_code=row[4],
             code_expires_at=row[5], joining_open=bool(row[6]), expires_at=row[7], closed=bool(row[8]),
-            link_token=row[9],
+            link_token=row[9], expired=row[7] <= _iso(_now()),
         )
 
     def _audit(self, class_id: str, event: str, detail: str | None = None) -> None:
@@ -184,7 +190,8 @@ class ClassStore:
         now = _now()
         with self._lock:
             owned = self._conn.execute(
-                "SELECT COUNT(*) FROM classes WHERE user_id = ? AND closed = 0", (user_id,)
+                "SELECT COUNT(*) FROM classes WHERE user_id = ? AND closed = 0 AND expires_at > ?",
+                (user_id, _iso(now)),
             ).fetchone()[0]
             if owned >= MAX_CLASSES_PER_TEACHER:
                 raise ClassError(f"at most {MAX_CLASSES_PER_TEACHER} open classes per teacher", 409)
@@ -207,19 +214,35 @@ class ClassStore:
             ).fetchall()
         return [self._record(row) for row in rows]
 
-    def owned_class(self, user_id: int, class_id: str) -> ClassRecord:
-        """The class if this teacher owns it. Someone else's class is reported as missing."""
+    def seats_used(self, user_id: int) -> dict[str, int]:
+        """Live sessions per class for this teacher's classes, in one query."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT c.id, COUNT(s.id) FROM classes c LEFT JOIN class_sessions s "
+                "ON s.class_id = c.id AND s.revoked = 0 WHERE c.user_id = ? AND c.closed = 0 GROUP BY c.id",
+                (user_id,),
+            ).fetchall()
+        return dict(rows)
+
+    def owned_class(self, user_id: int, class_id: str, *, live: bool = False) -> ClassRecord:
+        """The class if this teacher owns it. Someone else's class is reported as missing. With
+        `live`, a closed or expired class is refused too, so it cannot be changed again."""
         with self._lock:
             row = self._conn.execute(
                 f"SELECT {self._COLUMNS} FROM classes WHERE id = ? AND user_id = ?", (class_id, user_id)
             ).fetchone()
         if row is None:
             raise ClassError("no such class", 404)
-        return self._record(row)
+        record = self._record(row)
+        if live and record.closed:
+            raise ClassError("this class is closed", 409)
+        if live and record.expired:
+            raise ClassError("this class has ended; close it and make a new one", 409)
+        return record
 
     def rotate_code(self, user_id: int, class_id: str) -> ClassRecord:
         """A fresh short code with a fresh expiry. The old code stops working; sessions stay."""
-        self.owned_class(user_id, class_id)
+        self.owned_class(user_id, class_id, live=True)
         with self._lock:
             self._conn.execute(
                 "UPDATE classes SET short_code = ?, code_expires_at = ? WHERE id = ?",
@@ -230,7 +253,7 @@ class ClassStore:
         return self.owned_class(user_id, class_id)
 
     def set_joining(self, user_id: int, class_id: str, open_: bool) -> ClassRecord:
-        self.owned_class(user_id, class_id)
+        self.owned_class(user_id, class_id, live=True)
         with self._lock:
             self._conn.execute("UPDATE classes SET joining_open = ? WHERE id = ?", (int(open_), class_id))
             self._audit(class_id, "joining_open" if open_ else "joining_paused")
@@ -238,8 +261,10 @@ class ClassStore:
         return self.owned_class(user_id, class_id)
 
     def close_class(self, user_id: int, class_id: str) -> None:
-        """End the class: no new joins and every session stops authorizing."""
-        self.owned_class(user_id, class_id)
+        """End the class: no new joins and every session stops authorizing. An expired class can
+        still be closed, which removes it from the teacher's list."""
+        if self.owned_class(user_id, class_id).closed:
+            raise ClassError("this class is already closed", 409)
         with self._lock:
             self._conn.execute("UPDATE classes SET closed = 1, joining_open = 0 WHERE id = ?", (class_id,))
             self._conn.execute("UPDATE class_sessions SET revoked = 1 WHERE class_id = ?", (class_id,))
@@ -257,7 +282,7 @@ class ClassStore:
         return [SessionRecord(*row) for row in rows]
 
     def remove_session(self, user_id: int, class_id: str, session_id: str) -> None:
-        self.owned_class(user_id, class_id)
+        self.owned_class(user_id, class_id, live=True)
         with self._lock:
             done = self._conn.execute(
                 "UPDATE class_sessions SET revoked = 1 WHERE id = ? AND class_id = ? AND revoked = 0",
@@ -337,21 +362,20 @@ class ClassStore:
         closed or expired."""
         if not token:
             return None
+        columns = ", ".join(f"c.{name.strip()}" for name in self._COLUMNS.split(","))
         with self._lock:
             row = self._conn.execute(
-                "SELECT s.id, s.class_id, s.nickname, s.created_at, c.expires_at, c.closed "
+                f"SELECT s.id, s.class_id, s.nickname, s.created_at, {columns} "
                 "FROM class_sessions s JOIN classes c ON c.id = s.class_id "
                 "WHERE s.token_hash = ? AND s.revoked = 0",
                 (_digest(token),),
             ).fetchone()
-            class_row = None
-            if row is not None:
-                class_row = self._conn.execute(
-                    f"SELECT {self._COLUMNS} FROM classes WHERE id = ?", (row[1],)
-                ).fetchone()
-        if row is None or row[5] or row[4] <= _iso(_now()) or class_row is None:
+        if row is None:
             return None
-        return SessionRecord(*row[:4]), self._record(class_row)
+        record = self._record(row[4:])
+        if record.closed or record.expired:
+            return None
+        return SessionRecord(*row[:4]), record
 
 
 _shared: ClassStore | None = None

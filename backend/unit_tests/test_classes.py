@@ -267,3 +267,62 @@ def test_sign_in_ignores_any_other_return_page(monkeypatch):
         done = _google_round_trip(_client(), monkeypatch, "/auth/google?next=" + urllib.parse.quote(sneaky))
         assert done.headers["location"] == "/view", sneaky
     assert _google_round_trip(_client(), monkeypatch).headers["location"] == "/view"
+
+
+def _age(store, **columns):
+    with store._lock:
+        for name, value in columns.items():
+            store._conn.execute(f"UPDATE classes SET {name} = ?", (value,))
+        store._conn.commit()
+
+
+def test_a_closed_class_cannot_be_changed_again(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    teacher.delete(f"/classes/{made['id']}")
+    for path in ("rotate-code",):
+        assert teacher.post(f"/classes/{made['id']}/{path}").status_code == 409
+    assert teacher.post(f"/classes/{made['id']}/joining", json={"open": True}).status_code == 409
+    assert teacher.delete(f"/classes/{made['id']}").status_code == 409
+    events = [e["event"] for e in classes.shared_store().audit_log(1, made["id"])]
+    assert events == ["created", "closed"], "a refused change leaves no audit entry"
+
+
+def test_an_expired_class_is_listed_as_ended_and_does_not_use_the_quota(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    _age(classes.shared_store(), expires_at="2000-01-01T00:00:00+00:00")
+    listed = teacher.get("/classes").json()["classes"]
+    assert [(c["id"], c["expired"]) for c in listed] == [(made["id"], True)]
+    assert teacher.post(f"/classes/{made['id']}/rotate-code").status_code == 409
+    store = classes.shared_store()
+    for _ in range(classes.MAX_CLASSES_PER_TEACHER):
+        store.create_class(1, "Another", 5)
+    with pytest.raises(classes.ClassError):
+        store.create_class(1, "One too many", 5)
+    assert teacher.delete(f"/classes/{made['id']}").status_code == 200, "an ended class can still be closed"
+
+
+def test_the_listing_counts_seats_for_every_class_at_once(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    first, second = _make_class(teacher), _make_class(teacher)
+    _client().post("/class/join", json={"credential": first["short_code"]})
+    _client().post("/class/join", json={"credential": first["short_code"]})
+    seats = {c["id"]: c["seats_used"] for c in teacher.get("/classes").json()["classes"]}
+    assert seats == {first["id"]: 2, second["id"]: 0}
+
+
+def test_a_class_behind_one_address_can_join_together(monkeypatch):
+    made = _make_class(_teacher(monkeypatch), cap=40)
+    one_address = _client()
+    # Thirty-five students on one school address, each with a typo first: none is locked out.
+    for _ in range(35):
+        one_address.post("/class/join", json={"credential": "TYPO11"})
+        student = TestClient(one_address.app, base_url=HTTPS)
+        assert student.post("/class/join", json={"credential": made["short_code"]}).status_code == 200
+
+
+def test_a_fresh_class_database_file_is_owner_only(tmp_path):
+    path = tmp_path / "users.db"
+    classes.ClassStore(str(path))
+    assert path.stat().st_mode & 0o777 == 0o600

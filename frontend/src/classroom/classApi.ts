@@ -11,6 +11,7 @@ export interface ClassSummary {
   code_expires_at: string;
   joining_open: boolean;
   expires_at: string;
+  expired: boolean;
   join_url: string;
 }
 

@@ -181,8 +181,10 @@ accounts and nothing is stored about them except the optional nickname (30 chara
 - Rotating the code leaves existing sessions valid. Pausing joining blocks new joins only.
   Removing a session or closing the class ends that access at once.
 - The seat cap is checked on the server when a session is created. A seat is one device session.
-- Wrong codes lock one client out after 8 misses in 10 minutes, and the service as a whole after
-  300 misses a minute. Every rotation, pause, removal and refused-full join is in the class's
+- Wrong codes lock one client out after 60 misses in 10 minutes (a school can share one address),
+  and the service as a whole after 120 misses a minute. A class that has ended or been closed
+  cannot be changed; an ended class stays on the teacher page, marked, until it is closed, and
+  does not count toward the 20 open classes. Every rotation, pause, removal and refused-full join is in the class's
   audit log.
 - Teachers manage classes at `/teacher` (sign in with Google; the sign-in returns there). It shows
   the code large for a projector, the join link, a QR code (drawn in the browser, downloadable as

@@ -20,11 +20,13 @@ from .lesson_limits import RateLimiter
 CLASS_COOKIE = "mb_class"
 CLASS_COOKIE_MAX_AGE_S = 30 * 24 * 3600
 # Wrong guesses lock one client out for a while; a service-wide cap bounds a spread-out guesser.
-CLIENT_FAILURES = 8
+# A whole school can sit behind one address, and a class joins in the first minutes of a period,
+# so these allow a few classes' worth of typos and joins from one address.
+CLIENT_FAILURES = 60
 CLIENT_FAILURE_WINDOW_S = 10 * 60
-GLOBAL_FAILURES = 300
+GLOBAL_FAILURES = 120
 GLOBAL_FAILURE_WINDOW_S = 60.0
-CLIENT_ATTEMPTS = 30
+CLIENT_ATTEMPTS = 300
 CLIENT_ATTEMPT_WINDOW_S = 5 * 60
 
 
@@ -67,6 +69,7 @@ def _class_view(record: classes.ClassRecord, request: Request, sessions: int | N
         "code_expires_at": record.code_expires_at,
         "joining_open": record.joining_open,
         "expires_at": record.expires_at,
+        "expired": record.expired,
         "join_url": f"{base}/join?c={quote(record.link_token, safe='')}",
     }
     if sessions is not None:
@@ -107,10 +110,8 @@ def create_router(
     def list_classes(request: Request) -> dict:
         teacher = _teacher_id(request)
         store = classes.shared_store()
-        return {"classes": [
-            _class_view(record, request, len(store.list_sessions(teacher, record.id)))
-            for record in store.list_classes(teacher)
-        ]}
+        seats = store.seats_used(teacher)
+        return {"classes": [_class_view(record, request, seats.get(record.id, 0)) for record in store.list_classes(teacher)]}
 
     @router.get("/classes/{class_id}")
     def class_detail(class_id: str, request: Request) -> dict:

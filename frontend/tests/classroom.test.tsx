@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); mock.restoreAll(); });
 const CLASS = {
   id: "c1", name: "Period 3", seat_cap: 30, seats_used: 2, short_code: "ABCDEF",
   code_expires_at: "2030-01-01T00:00:00+00:00", joining_open: true, expires_at: "2031-01-01T00:00:00+00:00",
-  join_url: "https://bloom.example/join?c=tok",
+  join_url: "https://bloom.example/join?c=tok", expired: false,
 };
 
 function serve(session: object, routes: Record<string, unknown> = {}) {
@@ -53,6 +53,18 @@ describe("teacher page", () => {
     assert.ok(await screen.findByText("ABC DEF"));
     assert.ok(screen.getByText("2 of 30 seats"));
     assert.equal((screen.getByLabelText("Join link") as HTMLInputElement).value, CLASS.join_url);
+  });
+
+  it("marks an ended class and offers only to close it", async () => {
+    serve(
+      { admin: false, local: false, login: null, login_available: true, user: { name: "Ada", provider: "google" } },
+      { "GET /classes": { classes: [{ ...CLASS, expired: true }] } },
+    );
+    render(<TeacherApp />);
+    assert.ok(await screen.findByText("Class ended"));
+    assert.equal(screen.queryByRole("button", { name: "New code" }), null);
+    assert.equal(screen.queryByLabelText("Join link"), null);
+    assert.ok(screen.getByRole("button", { name: "Close class" }));
   });
 
   it("rotates the code and reloads the list", async () => {

@@ -75,27 +75,35 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
         <h2>{summary.name}</h2>
         <span className="class-seats">{used} of {summary.seat_cap} seats</span>
       </header>
-      <p className="class-code" aria-label="Join code">{summary.joining_open ? spacedCode(summary.short_code) : "Joining paused"}</p>
-      <p className="class-hint">
+      <p className="class-code" aria-label="Join code">
+        {summary.expired ? "Class ended" : summary.joining_open ? spacedCode(summary.short_code) : "Joining paused"}
+      </p>
+      {summary.expired ? <p className="class-hint">This class ended on {new Date(summary.expires_at).toLocaleDateString()}. Close it to remove it from this list.</p> : <p className="class-hint">
         Students go to <strong>{new URL(summary.join_url).host}/join</strong> and type the code, or open the link below.
         The code stops working at {new Date(summary.code_expires_at).toLocaleString()}.
-      </p>
-      <div className="class-link">
-        <input readOnly value={summary.join_url} aria-label="Join link" onFocus={(e) => e.currentTarget.select()} />
-        <button type="button" onClick={copy}>{copied ? "Copied" : "Copy link"}</button>
-      </div>
+      </p>}
+      {!summary.expired && (
+        <div className="class-link">
+          <input readOnly value={summary.join_url} aria-label="Join link" onFocus={(e) => e.currentTarget.select()} />
+          <button type="button" onClick={copy}>{copied ? "Copied" : "Copy link"}</button>
+        </div>
+      )}
       <div className="class-actions">
-        <button type="button" onClick={() => act(rotateCode(summary.id))}>New code</button>
-        <button type="button" onClick={() => act(setJoining(summary.id, !summary.joining_open))}>
-          {summary.joining_open ? "Pause joining" : "Reopen joining"}
-        </button>
-        <button type="button" onClick={() => setShowQr(!showQr)}>{showQr ? "Hide QR code" : "Show QR code"}</button>
+        {!summary.expired && (
+          <>
+            <button type="button" onClick={() => act(rotateCode(summary.id))}>New code</button>
+            <button type="button" onClick={() => act(setJoining(summary.id, !summary.joining_open))}>
+              {summary.joining_open ? "Pause joining" : "Reopen joining"}
+            </button>
+            <button type="button" onClick={() => setShowQr(!showQr)}>{showQr ? "Hide QR code" : "Show QR code"}</button>
+          </>
+        )}
         <button type="button" onClick={() => setShowStudents(!showStudents)}>{showStudents ? "Hide students" : "Show students"}</button>
         <button type="button" className="class-danger" onClick={() => { if (window.confirm(`Close "${summary.name}"? Every student is signed out.`)) act(closeClass(summary.id)); }}>
           Close class
         </button>
       </div>
-      {showQr && (
+      {showQr && !summary.expired && (
         <>
           <QrCode text={summary.join_url} />
           <div className="class-actions">
@@ -104,7 +112,7 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
           </div>
         </>
       )}
-      <p className="class-hint">A new code leaves students who already joined signed in.</p>
+      {!summary.expired && <p className="class-hint">A new code leaves students who already joined signed in.</p>}
       {showStudents && (
         <ul className="class-students">
           {detail === null ? <li>Loading…</li> : detail.sessions.length === 0 ? <li>No one has joined yet.</li> : detail.sessions.map((s) => (
