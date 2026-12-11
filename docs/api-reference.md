@@ -163,8 +163,7 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   `carve_along[i]` is how far the bowl or dome moved the ground under cell `i`. `lake_depth_m[k]` is the deepest
   standing water on the river's cells and `lake_along[k][i]` the depth on each cell. `images[k]` is the range after
   `k` steps as a base64 JPEG (500 x 500, river flowing down to its outlet at the bottom, in the `/range` natural
-  view): the followed river in yellow, pink where it has cut lower than the unchanged river plus the bowl's own
-  sinking, the sea (ground below sea level) dark blue, and a ring for every 100 m of
+  view): the followed river in yellow along its whole length, the sea (ground below sea level) dark blue, and a ring for every 100 m of
   sinking. `cut_overlays[k]` is a transparent base64 PNG of the same size tinting the other land that has cut lower in
   the same sense (orange), for the page to lay over the map or hide. The range is the fixed seed 22 after 200,000 years of collision. The change is clamped to -500..300 m
   and snapped to 100 m, so nine runs exist, each computed once (the range is built in memory from a fixed seed; no

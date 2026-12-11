@@ -1,8 +1,7 @@
 """A mountain-range map for the river lesson (#1217), drawn the way `/range` shows its natural view:
 vegetation by rainfall, hillshade, blue rivers and lakes, white ice. On top, the lesson marks the
 river it follows (yellow), its outlet (a ringed dot) and, once the outlet has moved, the land that has
-been cut lower than it would have been with no change (orange; the followed river itself turns pink
-where it has been cut)."""
+been cut lower than it would have been with no change (orange). The followed river stays yellow its whole length."""
 
 from __future__ import annotations
 
@@ -21,7 +20,6 @@ CUT_THRESHOLD_M = 30.0
 RING_EVERY_M = 100.0
 JPEG_QUALITY = 78
 RIVER_COLOR = (1.0, 0.85, 0.10)
-CUT_RIVER_COLOR = (1.0, 0.10, 0.55)
 CUT_LAND_COLOR = (0.95, 0.50, 0.10)
 _LIGHT = np.array([-0.6, 0.6, 0.55])
 _LIGHT = _LIGHT / np.linalg.norm(_LIGHT)
@@ -101,7 +99,6 @@ def render_map(
     cut &= ~ocean
     thick = binary_dilation(on_path, iterations=1)
     color = _mix(color, RIVER_COLOR, thick.astype(float))
-    color = _mix(color, CUT_RIVER_COLOR, (thick & binary_dilation(cut & on_path, iterations=2)).astype(float))
     row, col = path[0]
     yy, xx = np.ogrid[:n, :n]
     d2 = (yy - row) ** 2 + (xx - col) ** 2
