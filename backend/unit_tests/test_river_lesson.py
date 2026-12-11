@@ -177,3 +177,12 @@ def test_other_cut_land_comes_as_a_separate_transparent_overlay(lesson):
     alpha = np.asarray(overlay)[..., 3]
     assert alpha.max() > 0 and (alpha == 0).mean() > 0.5, "mostly transparent, with cut land tinted"
     assert np.asarray(Image.open(io.BytesIO(base64.b64decode(lesson.run(0).cut_overlays[-1]))).convert("RGBA"))[..., 3].max() == 0
+
+
+def test_a_sinking_outlet_never_shows_the_river_running_uphill(lesson):
+    for change in (0, -500):
+        for frame in lesson.run(change).frames:
+            assert all(a <= b for a, b in zip(frame[1:], frame[2:])), "the bed never rises toward the outlet"
+            assert frame[0] <= frame[1] + 10, "the outlet is no higher than the bed beside it, give or take noise"
+    dam = lesson.run(300)
+    assert dam.frames[1][0] > dam.frames[1][len(dam.frames[1]) // 2], "a dome really does dam the river"

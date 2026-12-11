@@ -101,10 +101,16 @@ class RiverLesson:
         self._lock = threading.Lock()
         self._runs: dict[int, RiverRun] = {}
 
-    def _profile(self, model: range_model.MountainRange) -> list[int]:
-        """Bed heights above the lesson's sea level (see `OUTLET_ABOVE_SEA_M`)."""
+    def _profile(self, model: range_model.MountainRange, downhill: bool) -> list[int]:
+        """Bed heights above the lesson's sea level (see `OUTLET_ABOVE_SEA_M`). With `downhill`, the bed
+        never rises toward the outlet: a bump on the fixed path (a sediment bar, or a cell the river has
+        left) is not part of the river, so each cell takes the lowest height anywhere above it. The outlet
+        cell itself is held by the model at an exact height, so it keeps it."""
         shift = OUTLET_ABOVE_SEA_M - range_model.BASE_ELEVATION_M
-        return [int(round(v + shift)) for v in model.z[self._rows, self._cols]]
+        bed = model.z[self._rows, self._cols] + shift
+        if downhill:
+            bed[1:] = np.minimum.accumulate(bed[:0:-1])[::-1]
+        return [int(round(v)) for v in bed]
 
     def _water(self, model: range_model.MountainRange) -> list[int]:
         return [int(round(v)) for v in model.lake[self._rows, self._cols]]
@@ -135,7 +141,10 @@ class RiverLesson:
         zs = [model.z.copy()] if keep else []
         if keep:
             self._still_z = zs  # images of this run compare with themselves: nothing is cut
-        frames = [self._profile(model)]
+        # A raised dome dams the river, so its bed really does climb toward the outlet: only a sinking or
+        # unchanged outlet gets the downhill-only profile.
+        downhill = change_m <= 0
+        frames = [self._profile(model, True)]
         water = [self._water(model)]
         delta = np.zeros_like(model.z)
         pictures = [self._image(model, 0, delta)]
@@ -147,7 +156,7 @@ class RiverLesson:
             model.step(STEP_YEARS)
             if keep:
                 zs.append(model.z.copy())
-            frames.append(self._profile(model))
+            frames.append(self._profile(model, downhill))
             pictures.append(self._image(model, k, delta))
             water.append(self._water(model))
             lakes.append(max(water[-1]))
