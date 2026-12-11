@@ -56,7 +56,7 @@ function Stage({ river, frame, predicted, showCut }: { river: RiverView; frame: 
           <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} cut={cutMask(shown, still, k)} water={shown.lakeAlong[k]}
             {...heightAxis(still.frames[0])}
             prediction={predicted} />
-          <figcaption>The yellow river from the side (drawn smoothed)</figcaption>
+          <figcaption>The yellow river from the side (drawn smoothed, and never uphill)</figcaption>
         </figure>
       </div>
       <div className="lesson-readout">
