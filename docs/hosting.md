@@ -83,6 +83,13 @@ The API schema and its viewers (`/openapi.json`, `/docs`, `/redoc`) answer `401`
 without the owner's session. The first owner request for the schema starts the worker so the
 hosted docs include the admin API.
 
+`GET /statusz` (owner session only) reports memory without starting the worker: the
+container's cgroup (used, peak, limit, and the anonymous/page-cache split), this process's
+resident set, and the worker's while it runs. Railway doesn't document whether its Metrics
+tab samples the cgroup or process memory, so compare `/statusz` with `railway metrics --memory`
+when measuring (#1229). Figures are null off Linux. To measure a lesson, request it first
+(`/public/lessons/sea-level?level=0` loads the lesson into the worker), then read `/statusz`.
+
 To avoid generating on the host at all, generate locally and upload the result: File > Save
 World on the local app, then File > Load World on the hosted app (admin only, like every
 `/worlds/*` route). The upload streams to a temp file and loads from disk rather than
