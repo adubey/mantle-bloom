@@ -1,0 +1,269 @@
+"""Classroom access (#1236): teacher-owned classes, join codes, device sessions, limits."""
+
+import urllib.parse
+from datetime import timedelta
+
+import pytest
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+
+from app import auth, class_routes, classes, users
+from app.lesson_limits import RateLimiter
+from unit_tests.auth_test_helpers import GOOGLE_USER, SECRET, _fake_google
+
+HTTPS = "https://testserver"
+
+
+@pytest.fixture(autouse=True)
+def configured(monkeypatch):
+    monkeypatch.setenv("MANTLE_BLOOM_GOOGLE_CLIENT_ID", "gid")
+    monkeypatch.setenv("MANTLE_BLOOM_GOOGLE_CLIENT_SECRET", "gsecret")
+    monkeypatch.setenv("MANTLE_BLOOM_SESSION_SECRET", SECRET)
+    monkeypatch.delenv("MANTLE_BLOOM_PUBLIC_URL", raising=False)
+    monkeypatch.delenv("MANTLE_BLOOM_LOCAL_NO_LOGIN", raising=False)
+    monkeypatch.setattr(users, "_shared", users.MemoryUserStore())
+    monkeypatch.setattr(classes, "_shared", classes.ClassStore())
+
+
+def _app():
+    app = FastAPI()
+    app.add_middleware(auth.AuthMiddleware, allow_local=False)
+    app.include_router(auth.router)
+    app.include_router(class_routes.create_router())
+
+    @app.get("/lesson", dependencies=[Depends(class_routes.require_class_session)])
+    def lesson():
+        return {"ok": True}
+
+    return app
+
+
+def _client():
+    return TestClient(_app(), base_url=HTTPS)
+
+
+def _teacher(monkeypatch, client=None):
+    client = client or _client()
+    _fake_google(monkeypatch, GOOGLE_USER)
+    state = _state(client)
+    client.get("/auth/google/callback", params={"code": "abc", "state": state})
+    return client
+
+
+def _state(client):
+    location = client.get("/auth/google", follow_redirects=False).headers["location"]
+    return urllib.parse.parse_qs(urllib.parse.urlsplit(location).query)["state"][0]
+
+
+def _make_class(teacher, cap=3):
+    response = teacher.post("/classes", json={"name": "Period 3", "seat_cap": cap})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_teacher_routes_need_a_signed_in_account():
+    anonymous = _client()
+    assert anonymous.post("/classes", json={"name": "x", "seat_cap": 5}).status_code == 401
+    assert anonymous.get("/classes").status_code == 401
+
+
+def test_teacher_creates_and_lists_a_class(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    assert len(made["short_code"]) == classes.CODE_LENGTH
+    assert made["join_url"].startswith(f"{HTTPS}/join?c=")
+    assert [c["id"] for c in teacher.get("/classes").json()["classes"]] == [made["id"]]
+
+
+def test_another_teacher_cannot_see_a_class(monkeypatch):
+    first = _teacher(monkeypatch)
+    made = _make_class(first)
+    other_store = users.shared_store()
+    stranger = other_store.create_user("Other")
+    store = classes.shared_store()
+    with pytest.raises(classes.ClassError) as refused:
+        store.owned_class(stranger.id, made["id"])
+    assert refused.value.status == 404
+
+
+def test_student_joins_by_code_and_is_remembered_by_cookie(monkeypatch):
+    made = _make_class(_teacher(monkeypatch))
+    student = _client()
+    assert student.get("/lesson").status_code == 401
+    joined = student.post("/class/join", json={"credential": made["short_code"].lower(), "nickname": "Sam"})
+    assert joined.status_code == 200
+    assert student.get("/lesson").status_code == 200
+    assert student.get("/class/session").json() == {"class": "Period 3", "nickname": "Sam"}
+
+
+def test_student_joins_by_link_token(monkeypatch):
+    made = _make_class(_teacher(monkeypatch))
+    token = made["join_url"].split("c=")[1]
+    student = _client()
+    assert student.post("/class/join", json={"credential": token}).status_code == 200
+    assert student.get("/lesson").status_code == 200
+
+
+def test_rotating_code_fails_old_code_and_keeps_sessions(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    student = _client()
+    student.post("/class/join", json={"credential": made["short_code"]})
+    rotated = teacher.post(f"/classes/{made['id']}/rotate-code").json()
+    assert rotated["short_code"] != made["short_code"]
+    assert _client().post("/class/join", json={"credential": made["short_code"]}).status_code == 404
+    assert _client().post("/class/join", json={"credential": rotated["short_code"]}).status_code == 200
+    assert student.get("/lesson").status_code == 200
+
+
+def test_pausing_joining_blocks_new_joins_but_not_sessions(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    student = _client()
+    student.post("/class/join", json={"credential": made["short_code"]})
+    teacher.post(f"/classes/{made['id']}/joining", json={"open": False})
+    assert _client().post("/class/join", json={"credential": made["short_code"]}).status_code == 404
+    assert student.get("/lesson").status_code == 200
+    teacher.post(f"/classes/{made['id']}/joining", json={"open": True})
+    assert _client().post("/class/join", json={"credential": made["short_code"]}).status_code == 200
+
+
+def test_seat_cap_is_enforced(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher, cap=2)
+    for _ in range(2):
+        assert _client().post("/class/join", json={"credential": made["short_code"]}).status_code == 200
+    full = _client().post("/class/join", json={"credential": made["short_code"]})
+    assert full.status_code == 409
+    assert "full" in full.json()["detail"]
+
+
+def test_removing_a_session_ends_that_device_and_frees_a_seat(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher, cap=1)
+    student = _client()
+    student.post("/class/join", json={"credential": made["short_code"], "nickname": "Kim"})
+    detail = teacher.get(f"/classes/{made['id']}").json()
+    assert [s["nickname"] for s in detail["sessions"]] == ["Kim"]
+    assert teacher.delete(f"/classes/{made['id']}/sessions/{detail['sessions'][0]['id']}").status_code == 200
+    assert student.get("/lesson").status_code == 401
+    assert _client().post("/class/join", json={"credential": made["short_code"]}).status_code == 200
+
+
+def test_closing_a_class_ends_every_session_and_joining(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    student = _client()
+    student.post("/class/join", json={"credential": made["short_code"]})
+    assert teacher.delete(f"/classes/{made['id']}").status_code == 200
+    assert student.get("/lesson").status_code == 401
+    assert _client().post("/class/join", json={"credential": made["short_code"]}).status_code == 404
+
+
+def test_expired_code_fails_but_link_token_still_works(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    store = classes.shared_store()
+    with store._lock:
+        store._conn.execute("UPDATE classes SET code_expires_at = ?", ("2000-01-01T00:00:00+00:00",))
+        store._conn.commit()
+    assert _client().post("/class/join", json={"credential": made["short_code"]}).status_code == 404
+    assert _client().post("/class/join", json={"credential": made["join_url"].split("c=")[1]}).status_code == 200
+
+
+def test_expired_class_stops_authorizing(monkeypatch):
+    made = _make_class(_teacher(monkeypatch))
+    student = _client()
+    student.post("/class/join", json={"credential": made["short_code"]})
+    store = classes.shared_store()
+    with store._lock:
+        store._conn.execute("UPDATE classes SET expires_at = ?", ("2000-01-01T00:00:00+00:00",))
+        store._conn.commit()
+    assert student.get("/lesson").status_code == 401
+
+
+def test_repeated_wrong_codes_lock_the_client_out(monkeypatch):
+    made = _make_class(_teacher(monkeypatch))
+    student = _client()
+    for _ in range(class_routes.CLIENT_FAILURES):
+        assert student.post("/class/join", json={"credential": "WRONG1"}).status_code == 404
+    locked = student.post("/class/join", json={"credential": made["short_code"]})
+    assert locked.status_code == 429
+
+
+def test_global_failure_cap_blocks_spread_out_guessing(monkeypatch):
+    made = _make_class(_teacher(monkeypatch))
+    app = FastAPI()
+    app.add_middleware(auth.AuthMiddleware, allow_local=False)
+    app.include_router(class_routes.create_router(
+        global_failures=RateLimiter(2, 60.0, max_keys=1),
+    ))
+    client = TestClient(app, base_url=HTTPS)
+    client.post("/class/join", json={"credential": "NOPE11"})
+    client.post("/class/join", json={"credential": "NOPE22"})
+    assert client.post("/class/join", json={"credential": made["short_code"]}).status_code == 429
+
+
+def test_nickname_is_trimmed_and_optional():
+    store = classes.shared_store()
+    record = store.create_class(1, "Room", 5)
+    _, session, _ = store.join(record.short_code, "  " + "n" * 80 + "  ")
+    assert session.nickname == "n" * classes.MAX_NICKNAME_LEN
+    _, anonymous, _ = store.join(record.short_code, "   ")
+    assert anonymous.nickname is None
+
+
+def test_codes_avoid_look_alike_characters():
+    assert not set("01OILZSB258") & set(classes.CODE_ALPHABET)
+
+
+def test_class_inputs_are_validated():
+    store = classes.shared_store()
+    for name, cap in [("", 5), ("x", 0), ("x", classes.MAX_SEAT_CAP + 1), ("x" * 101, 5)]:
+        with pytest.raises(classes.ClassError):
+            store.create_class(1, name, cap)
+
+
+def test_classes_and_sessions_survive_a_restart(tmp_path):
+    path = str(tmp_path / "users.db")
+    first = classes.ClassStore(path)
+    record = first.create_class(7, "Room", 5)
+    token, _, _ = first.join(record.short_code, "Ana")
+    second = classes.ClassStore(path)
+    assert [c.id for c in second.list_classes(7)] == [record.id]
+    found = second.session_for_token(token)
+    assert found is not None and found[0].nickname == "Ana"
+
+
+def test_audit_log_records_rotation_and_removal(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    teacher.post(f"/classes/{made['id']}/rotate-code")
+    events = [e["event"] for e in teacher.get(f"/classes/{made['id']}").json()["audit"]]
+    assert events == ["created", "code_rotated"]
+
+
+def test_timedelta_ttl_is_respected():
+    store = classes.shared_store()
+    record = store.create_class(1, "Short", 5, ttl=timedelta(seconds=-1))
+    with pytest.raises(classes.ClassError):
+        store.join(record.short_code, None)
+
+
+def _google_round_trip(client, monkeypatch, start="/auth/google"):
+    _fake_google(monkeypatch, GOOGLE_USER)
+    location = client.get(start, follow_redirects=False).headers["location"]
+    state = urllib.parse.parse_qs(urllib.parse.urlsplit(location).query)["state"][0]
+    return client.get("/auth/google/callback", params={"code": "abc", "state": state}, follow_redirects=False)
+
+
+def test_sign_in_returns_to_the_teacher_page_when_it_started_there(monkeypatch):
+    done = _google_round_trip(_client(), monkeypatch, "/auth/google?next=/teacher")
+    assert done.headers["location"] == "/teacher"
+
+
+def test_sign_in_ignores_any_other_return_page(monkeypatch):
+    for sneaky in ("https://evil.example/", "//evil.example", "/worlds", "/teacher/../x"):
+        done = _google_round_trip(_client(), monkeypatch, "/auth/google?next=" + urllib.parse.quote(sneaky))
+        assert done.headers["location"] == "/view", sneaky
+    assert _google_round_trip(_client(), monkeypatch).headers["location"] == "/view"

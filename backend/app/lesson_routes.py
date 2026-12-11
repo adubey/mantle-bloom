@@ -15,7 +15,12 @@ _CACHEABLE = {"Cache-Control": "public, max-age=3600"}
 def create_router(store: LessonStore) -> APIRouter:
     router = APIRouter()
 
+    # The same lesson under two prefixes (#1236): /public is open to everyone, and the hosted
+    # front process admits /classroom only to students who have joined a class. A lesson that is
+    # costly to compute is registered under /classroom alone. The worker trusts no one by path,
+    # but it is reachable only through the front process, which does the gating.
     @router.get("/public/lessons/sea-level")
+    @router.get("/classroom/lessons/sea-level")
     def sea_level_lesson(level: float = 0.0) -> JSONResponse:
         """The ETOPO Earth map with the sea at `level` metres (snapped to the lesson's 10 m grid and
         clamped to its range) and the land area at that level."""

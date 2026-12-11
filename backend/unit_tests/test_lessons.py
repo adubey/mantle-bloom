@@ -144,3 +144,39 @@ def test_hosted_process_validates_and_limits_before_waking_the_worker(tmp_path, 
         assert client.get("/public/lessons/sea-level", headers={"x-forwarded-for": "6.6.6.6, 9.9.9.9"}).status_code == 200
         assert client.get("/public/lessons/sea-level", headers={"x-forwarded-for": "7.7.7.7, 9.9.9.9"}).status_code == 200
         assert client.get("/public/lessons/sea-level", headers={"x-forwarded-for": "8.8.8.8, 9.9.9.9"}).status_code == 429
+
+
+def test_worker_serves_the_lesson_under_both_prefixes(lesson_dir):
+    client = _client(lesson_store.LessonStore(lesson_dir))
+    public = client.get("/public/lessons/sea-level", params={"level": 20})
+    classroom = client.get("/classroom/lessons/sea-level", params={"level": 20})
+    assert public.status_code == classroom.status_code == 200
+    assert public.json() == classroom.json()
+
+
+def test_classroom_lesson_needs_a_joined_class_and_is_limited_per_session(tmp_path, monkeypatch):
+    from app import classes, users
+
+    _checkpoint(tmp_path, monkeypatch)
+    monkeypatch.setattr(users, "_shared", users.MemoryUserStore())
+    monkeypatch.setattr(classes, "_shared", classes.ClassStore())
+    record = classes.shared_store().create_class(1, "Period 3", 5)
+    forwarded = []
+
+    async def forward(self, request, activity=True):
+        forwarded.append(request.url.path)
+        return Response(b"{}", media_type="application/json")
+
+    monkeypatch.setattr(HostedWorker, "forward", forward)
+    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 2)
+    with TestClient(hosted.create_app(), base_url="https://testserver") as student:
+        assert student.get("/classroom/lessons/sea-level").status_code == 401
+        assert forwarded == [], "no class session never reaches the worker"
+        assert student.post("/class/join", json={"credential": record.short_code}).status_code == 200
+        assert [student.get("/classroom/lessons/sea-level", params={"level": v}).status_code for v in (0, 10, 20)] == [200, 200, 429]
+        # The public lesson is still open, and a second device in the same class has its own allowance.
+        assert student.get("/public/lessons/sea-level").status_code == 200
+        with TestClient(student.app, base_url="https://testserver") as second:
+            assert second.post("/class/join", json={"credential": record.short_code}).status_code == 200
+            assert second.get("/classroom/lessons/sea-level").status_code == 200
+        assert "/classroom/lessons/sea-level" in forwarded

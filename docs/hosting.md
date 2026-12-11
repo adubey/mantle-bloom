@@ -169,6 +169,35 @@ today; it exists so a subscription and a user's worlds have an account to attach
 While the consent screen is in Google's "Testing" state, only the test users listed there
 can sign in.
 
+### Classroom access
+
+A signed-in teacher account (Google sign-in, above) can create classes (#1236). Each class has a
+seat cap, a long join link and a short code (6 characters, no look-alike letters, expiring after
+24 hours or when the teacher rotates it). A student opens the link or types the code, optionally
+gives a nickname, and receives an httpOnly device cookie (`mb_class`); that cookie, not the code,
+authorizes class-only routes through `class_routes.require_class_session`. Students have no
+accounts and nothing is stored about them except the optional nickname (30 characters).
+
+- Rotating the code leaves existing sessions valid. Pausing joining blocks new joins only.
+  Removing a session or closing the class ends that access at once.
+- The seat cap is checked on the server when a session is created. A seat is one device session.
+- Wrong codes lock one client out after 8 misses in 10 minutes, and the service as a whole after
+  300 misses a minute. Every rotation, pause, removal and refused-full join is in the class's
+  audit log.
+- Teachers manage classes at `/teacher` (sign in with Google; the sign-in returns there). It shows
+  the code large for a projector, the join link, a QR code (drawn in the browser, downloadable as
+  SVG or printable), the seats and each joined device. Students open the link or go to `/join`
+  and type the code; a device that has joined is not asked again.
+- Lessons exist under two prefixes: `/public/lessons/...` for everyone and
+  `/classroom/lessons/...` for a joined student, rate-limited per device session because a
+  class often shares one school address. A lesson that is costly to compute belongs under
+  `/classroom` only.
+- Classes and sessions are tables in the user database (`MANTLE_BLOOM_USER_DB_PATH`); without
+  it they live in memory and a restart forgets them. Desktop/local mode never mounts these routes.
+- A code proves possession, not identity: a student can pass it on. The cap, expiry and rotation
+  bound that. Who may hold a class is `classes.can_own_classes`, which is where a paid
+  entitlement will be checked once billing (#560) works.
+
 ### Polar subscription billing
 
 Polar handles paid subscriptions (#945), updating `UserStore` via signed webhooks so

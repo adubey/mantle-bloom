@@ -1,0 +1,368 @@
+"""Teacher-owned classes and device sessions for classroom access (#1236).
+
+A class belongs to a signed-in teacher account (`users.py`). Students have no account: they
+exchange a join credential (a long link token or a short typed code) for a device-bound
+session token, and that token, not the code, authorizes lesson routes. A seat is one live
+device session. Only an optional nickname is stored about a student.
+
+Secrets (the link token, the short code and each session token) are random and stored only as
+SHA-256 digests or, for the short code, as the code itself so a teacher can read it back; the
+short code is low-entropy by design and is protected by rate limits and expiry, not secrecy.
+
+The store keeps its own tables in the user database file (or in memory when none is set), and
+does not touch `PRAGMA user_version`, so it cannot disturb the user schema's migrations.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import secrets
+import sqlite3
+import threading
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+# No 0/O, 1/I/L, 2/Z, 5/S or 8/B: easy to misread on a projector or mistype on a phone.
+CODE_ALPHABET = "ACDEFGHJKMNPQRTUVWXY3467"
+CODE_LENGTH = 6
+CODE_TTL = timedelta(hours=24)
+DEFAULT_CLASS_TTL = timedelta(days=120)
+MAX_SEAT_CAP = 500
+MAX_NAME_LEN = 100
+MAX_NICKNAME_LEN = 30
+MAX_CLASSES_PER_TEACHER = 20
+
+
+class ClassError(Exception):
+    """A refusal with a message that is safe to show a teacher or student."""
+
+    def __init__(self, message: str, status: int = 400) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(moment: datetime) -> str:
+    return moment.isoformat()
+
+
+def _digest(secret: str) -> str:
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def new_short_code() -> str:
+    return "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+
+
+def normalize_code(raw: str) -> str:
+    """Uppercase and drop spaces and dashes, so '  ab-cd ef ' types the same as 'ABCDEF'."""
+    return "".join(ch for ch in raw.upper() if ch not in " -")
+
+
+def can_own_classes(user_id: int) -> bool:
+    """Whether this teacher account may hold classes. Every signed-in account may today; payment
+    (#560) will gate it here, with one change, once a class entitlement exists."""
+    return user_id > 0
+
+
+@dataclass(frozen=True)
+class ClassRecord:
+    id: str
+    user_id: int
+    name: str
+    seat_cap: int
+    short_code: str
+    code_expires_at: str
+    joining_open: bool
+    expires_at: str
+    closed: bool
+    link_token: str
+
+
+@dataclass(frozen=True)
+class SessionRecord:
+    id: str
+    class_id: str
+    nickname: str | None
+    created_at: str
+
+
+class ClassStore:
+    """SQLite-backed classes, sessions and audit log. One connection plus a lock."""
+
+    def __init__(self, path: str | None = None) -> None:
+        self._lock = threading.Lock()
+        if path:
+            resolved = os.path.realpath(path)
+            os.makedirs(os.path.dirname(resolved) or ".", exist_ok=True)
+            self._conn = sqlite3.connect(resolved, check_same_thread=False)
+        else:
+            self._conn = sqlite3.connect(":memory:", check_same_thread=False)
+        with self._lock:
+            self._conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS classes(
+                    id TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL,
+                    name TEXT NOT NULL,
+                    seat_cap INTEGER NOT NULL,
+                    short_code TEXT NOT NULL,
+                    code_expires_at TEXT NOT NULL,
+                    joining_open INTEGER NOT NULL DEFAULT 1,
+                    expires_at TEXT NOT NULL,
+                    closed INTEGER NOT NULL DEFAULT 0,
+                    link_token TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_classes_user ON classes(user_id);
+                CREATE INDEX IF NOT EXISTS idx_classes_code ON classes(short_code);
+                CREATE TABLE IF NOT EXISTS class_sessions(
+                    id TEXT PRIMARY KEY,
+                    class_id TEXT NOT NULL REFERENCES classes(id),
+                    token_hash TEXT NOT NULL UNIQUE,
+                    nickname TEXT,
+                    created_at TEXT NOT NULL,
+                    revoked INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_class_sessions_class ON class_sessions(class_id);
+                CREATE TABLE IF NOT EXISTS class_audit(
+                    id INTEGER PRIMARY KEY,
+                    class_id TEXT NOT NULL,
+                    at TEXT NOT NULL,
+                    event TEXT NOT NULL,
+                    detail TEXT
+                );
+                """
+            )
+            self._conn.commit()
+
+    # -- helpers --------------------------------------------------------------------------
+
+    _COLUMNS = (
+        "id, user_id, name, seat_cap, short_code, code_expires_at, joining_open, expires_at, closed, link_token"
+    )
+
+    @staticmethod
+    def _record(row: tuple) -> ClassRecord:
+        return ClassRecord(
+            id=row[0], user_id=row[1], name=row[2], seat_cap=row[3], short_code=row[4],
+            code_expires_at=row[5], joining_open=bool(row[6]), expires_at=row[7], closed=bool(row[8]),
+            link_token=row[9],
+        )
+
+    def _audit(self, class_id: str, event: str, detail: str | None = None) -> None:
+        self._conn.execute(
+            "INSERT INTO class_audit(class_id, at, event, detail) VALUES (?, ?, ?, ?)",
+            (class_id, _iso(_now()), event, detail),
+        )
+
+    def _unused_code(self) -> str:
+        """A short code no live class holds, so a code names one class. Caller holds the lock."""
+        now = _iso(_now())
+        for _ in range(50):
+            code = new_short_code()
+            clash = self._conn.execute(
+                "SELECT 1 FROM classes WHERE short_code = ? AND code_expires_at > ? AND closed = 0",
+                (code, now),
+            ).fetchone()
+            if clash is None:
+                return code
+        raise ClassError("could not make a join code; try again", 503)
+
+    # -- teacher side ---------------------------------------------------------------------
+
+    def create_class(self, user_id: int, name: str, seat_cap: int, ttl: timedelta = DEFAULT_CLASS_TTL) -> ClassRecord:
+        name = name.strip()
+        if not name or len(name) > MAX_NAME_LEN:
+            raise ClassError(f"class name must be 1-{MAX_NAME_LEN} characters")
+        if isinstance(seat_cap, bool) or not isinstance(seat_cap, int) or not 1 <= seat_cap <= MAX_SEAT_CAP:
+            raise ClassError(f"seat cap must be a whole number from 1 to {MAX_SEAT_CAP}")
+        now = _now()
+        with self._lock:
+            owned = self._conn.execute(
+                "SELECT COUNT(*) FROM classes WHERE user_id = ? AND closed = 0", (user_id,)
+            ).fetchone()[0]
+            if owned >= MAX_CLASSES_PER_TEACHER:
+                raise ClassError(f"at most {MAX_CLASSES_PER_TEACHER} open classes per teacher", 409)
+            class_id = secrets.token_urlsafe(9)
+            self._conn.execute(
+                "INSERT INTO classes(id, user_id, name, seat_cap, short_code, code_expires_at, expires_at, "
+                "link_token, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (class_id, user_id, name, seat_cap, self._unused_code(), _iso(now + CODE_TTL),
+                 _iso(now + ttl), secrets.token_urlsafe(32), _iso(now)),
+            )
+            self._audit(class_id, "created", f"cap={seat_cap}")
+            self._conn.commit()
+        return self.owned_class(user_id, class_id)
+
+    def list_classes(self, user_id: int) -> list[ClassRecord]:
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {self._COLUMNS} FROM classes WHERE user_id = ? AND closed = 0 ORDER BY created_at, id",
+                (user_id,),
+            ).fetchall()
+        return [self._record(row) for row in rows]
+
+    def owned_class(self, user_id: int, class_id: str) -> ClassRecord:
+        """The class if this teacher owns it. Someone else's class is reported as missing."""
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {self._COLUMNS} FROM classes WHERE id = ? AND user_id = ?", (class_id, user_id)
+            ).fetchone()
+        if row is None:
+            raise ClassError("no such class", 404)
+        return self._record(row)
+
+    def rotate_code(self, user_id: int, class_id: str) -> ClassRecord:
+        """A fresh short code with a fresh expiry. The old code stops working; sessions stay."""
+        self.owned_class(user_id, class_id)
+        with self._lock:
+            self._conn.execute(
+                "UPDATE classes SET short_code = ?, code_expires_at = ? WHERE id = ?",
+                (self._unused_code(), _iso(_now() + CODE_TTL), class_id),
+            )
+            self._audit(class_id, "code_rotated")
+            self._conn.commit()
+        return self.owned_class(user_id, class_id)
+
+    def set_joining(self, user_id: int, class_id: str, open_: bool) -> ClassRecord:
+        self.owned_class(user_id, class_id)
+        with self._lock:
+            self._conn.execute("UPDATE classes SET joining_open = ? WHERE id = ?", (int(open_), class_id))
+            self._audit(class_id, "joining_open" if open_ else "joining_paused")
+            self._conn.commit()
+        return self.owned_class(user_id, class_id)
+
+    def close_class(self, user_id: int, class_id: str) -> None:
+        """End the class: no new joins and every session stops authorizing."""
+        self.owned_class(user_id, class_id)
+        with self._lock:
+            self._conn.execute("UPDATE classes SET closed = 1, joining_open = 0 WHERE id = ?", (class_id,))
+            self._conn.execute("UPDATE class_sessions SET revoked = 1 WHERE class_id = ?", (class_id,))
+            self._audit(class_id, "closed")
+            self._conn.commit()
+
+    def list_sessions(self, user_id: int, class_id: str) -> list[SessionRecord]:
+        self.owned_class(user_id, class_id)
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, class_id, nickname, created_at FROM class_sessions "
+                "WHERE class_id = ? AND revoked = 0 ORDER BY created_at, id",
+                (class_id,),
+            ).fetchall()
+        return [SessionRecord(*row) for row in rows]
+
+    def remove_session(self, user_id: int, class_id: str, session_id: str) -> None:
+        self.owned_class(user_id, class_id)
+        with self._lock:
+            done = self._conn.execute(
+                "UPDATE class_sessions SET revoked = 1 WHERE id = ? AND class_id = ? AND revoked = 0",
+                (session_id, class_id),
+            ).rowcount
+            if not done:
+                raise ClassError("no such student session", 404)
+            self._audit(class_id, "session_removed", session_id)
+            self._conn.commit()
+
+    def audit_log(self, user_id: int, class_id: str) -> list[dict]:
+        self.owned_class(user_id, class_id)
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT at, event, detail FROM class_audit WHERE class_id = ? ORDER BY id", (class_id,)
+            ).fetchall()
+        return [{"at": at, "event": event, "detail": detail} for at, event, detail in rows]
+
+    # -- student side ---------------------------------------------------------------------
+
+    def _joinable(self, credential: str) -> ClassRecord | None:
+        """The open class a link token or short code names, or None. Both failure modes (no such
+        credential, a class that isn't taking joins) look the same to the caller."""
+        now = _iso(_now())
+        with self._lock:
+            row = self._conn.execute(
+                f"SELECT {self._COLUMNS} FROM classes WHERE link_token = ?", (credential,)
+            ).fetchone()
+            via_code = False
+            if row is None:
+                via_code = True
+                row = self._conn.execute(
+                    f"SELECT {self._COLUMNS} FROM classes WHERE short_code = ? AND code_expires_at > ? "
+                    "AND closed = 0",
+                    (normalize_code(credential), now),
+                ).fetchone()
+        if row is None:
+            return None
+        record = self._record(row)
+        # Codes are compared in constant time as a belt on top of the indexed lookup.
+        expected = record.short_code if via_code else record.link_token
+        given = normalize_code(credential) if via_code else credential
+        if not secrets.compare_digest(expected.encode(), given.encode()):
+            return None
+        if record.closed or not record.joining_open or record.expires_at <= now:
+            return None
+        return record
+
+    def join(self, credential: str, nickname: str | None) -> tuple[str, SessionRecord, ClassRecord]:
+        """Trade a link token or short code for a new device session. Returns the secret session
+        token (shown once, never stored), its record and the class."""
+        nickname = (nickname or "").strip()[:MAX_NICKNAME_LEN] or None
+        record = self._joinable(credential)
+        if record is None:
+            raise ClassError("that code or link doesn't work; ask your teacher for a new one", 404)
+        token = secrets.token_urlsafe(32)
+        session_id = secrets.token_urlsafe(9)
+        created = _iso(_now())
+        with self._lock:
+            # Count and insert under one lock, so concurrent joins cannot pass the cap together.
+            taken = self._conn.execute(
+                "SELECT COUNT(*) FROM class_sessions WHERE class_id = ? AND revoked = 0", (record.id,)
+            ).fetchone()[0]
+            if taken >= record.seat_cap:
+                self._audit(record.id, "join_refused_full")
+                self._conn.commit()
+                raise ClassError(f"this class is full ({record.seat_cap} seats); ask your teacher", 409)
+            self._conn.execute(
+                "INSERT INTO class_sessions(id, class_id, token_hash, nickname, created_at) VALUES (?, ?, ?, ?, ?)",
+                (session_id, record.id, _digest(token), nickname, created),
+            )
+            self._conn.commit()
+        return token, SessionRecord(session_id, record.id, nickname, created), record
+
+    def session_for_token(self, token: str | None) -> tuple[SessionRecord, ClassRecord] | None:
+        """The live session behind a cookie value, or None once it is revoked or its class has
+        closed or expired."""
+        if not token:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT s.id, s.class_id, s.nickname, s.created_at, c.expires_at, c.closed "
+                "FROM class_sessions s JOIN classes c ON c.id = s.class_id "
+                "WHERE s.token_hash = ? AND s.revoked = 0",
+                (_digest(token),),
+            ).fetchone()
+            class_row = None
+            if row is not None:
+                class_row = self._conn.execute(
+                    f"SELECT {self._COLUMNS} FROM classes WHERE id = ?", (row[1],)
+                ).fetchone()
+        if row is None or row[5] or row[4] <= _iso(_now()) or class_row is None:
+            return None
+        return SessionRecord(*row[:4]), self._record(class_row)
+
+
+_shared: ClassStore | None = None
+_shared_lock = threading.Lock()
+
+
+def shared_store() -> ClassStore:
+    """This process's one class store, in the user database file when one is configured so that
+    classes and sessions survive a restart."""
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = ClassStore(os.environ.get("MANTLE_BLOOM_USER_DB_PATH", "").strip() or None)
+        return _shared
