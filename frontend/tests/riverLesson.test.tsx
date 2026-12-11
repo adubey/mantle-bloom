@@ -18,7 +18,7 @@ function fakeRun(changeM: number): RiverRun {
   for (let k = 1; k <= 4; k++) {
     frames.push(START.map((h, i) => (changeM < 0 && DIST[i] <= k * 20 ? h + changeM : h)));
   }
-  return { changeM, stepYears: 20000, distanceKm: DIST, frames, lakeDepthM: [0, 0, 0, 0, 0], lakeAlong: frames.map((f) => f.map(() => 0)), imageUrls: frames.map((_, k) => `data:image/jpeg;base64,${k}`) };
+  return { changeM, stepYears: 20000, distanceKm: DIST, frames, lakeDepthM: [0, 0, 0, 0, 0], carveAlong: DIST.map((d) => (changeM < 0 && d <= 20 ? changeM : 0)), lakeAlong: frames.map((f) => f.map(() => 0)), imageUrls: frames.map((_, k) => `data:image/jpeg;base64,${k}`) };
 }
 
 const api: RiverApi = { run: async (c) => fakeRun(c) };
@@ -44,7 +44,8 @@ describe("river model helpers", () => {
     assert.equal(cutReachKm(fall, still, 0), 0);
     assert.ok(cutReachKm(fall, still, 4) > cutReachKm(fall, still, 1));
     assert.equal(cutMask(fall, still, 0).some(Boolean), false);
-    assert.equal(cutMask(fall, still, 4)[0], true);
+    assert.equal(cutMask(fall, still, 4)[0], false, "the bowl's own sinking is not counted as a cut");
+    assert.equal(cutMask(fall, still, 4)[4], true, "upstream of the bowl the river has cut");
   });
 });
 

@@ -10,6 +10,7 @@ const PAD = { left: 52, right: 14, top: 14, bottom: 46 };
 // The map's colours (lesson_river_render.py), as CSS.
 const GROUND = "rgb(117 133 69)";
 const WATER = "rgb(33 92 153)";
+const SEA = "rgb(56 127 189)";
 const RIVER = "rgb(255 217 26)";
 const CUT = "rgb(255 26 140)";
 
@@ -41,8 +42,8 @@ export function ProfileChart({ distanceKm, start, now, cut, water, prediction, y
   const point = (i: number) => `${x(distanceKm[i]).toFixed(1)},${y(n[i]).toFixed(1)}`;
   const floor = SIZE - PAD.bottom;
   const sea = y(0);
-  const ground = `M${x(0).toFixed(1)},${sea.toFixed(1)} ` + n.map((_, i) => `L${point(i)}`).join(" ")
-    + ` L${x(xMax).toFixed(1)},${sea.toFixed(1)} Z`;
+  const ground = `M${x(0).toFixed(1)},${floor} ` + n.map((_, i) => `L${point(i)}`).join(" ")
+    + ` L${x(xMax).toFixed(1)},${floor} Z`;
   const line = (values: number[]) => values.map((v, i) => `${i === 0 ? "M" : "L"}${x(distanceKm[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const outlet = n[0];
   // Standing water, drawn from the model's own depth on each cell of the river.
@@ -55,8 +56,9 @@ export function ProfileChart({ distanceKm, start, now, cut, water, prediction, y
     `to its outlet on the right, ${Math.round(outlet)} metres above sea level.`;
   return (
     <svg className="lesson-chart" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={description}>
-      <rect x={PAD.left} y={sea} width={SIZE - PAD.left - PAD.right} height={floor - sea} fill={WATER} opacity={0.35} />
+      <rect x={PAD.left} y={sea} width={SIZE - PAD.left - PAD.right} height={floor - sea} fill={SEA} />
       <path d={ground} fill={GROUND} />
+      <line x1={PAD.left} x2={SIZE - PAD.right} y1={sea} y2={sea} className="lesson-sea-line" />
       {lakePath && <path d={lakePath} fill={WATER} stroke={WATER} strokeWidth={1} />}
       <path d={line(s)} className="lesson-line" data-line="start" />
       {p && <path d={line(p)} className="lesson-line" data-line="prediction" />}

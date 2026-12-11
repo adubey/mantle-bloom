@@ -8,7 +8,7 @@ const SEA_MARGIN_M = 150;
 const HEAD_MARGIN_M = 100;
 export const DROP_TARGET_M = -500;
 // A stretch counts as "cut" once its bed is this far below where it would be with no change.
-export const CUT_THRESHOLD_M = 20;
+export const CUT_THRESHOLD_M = 30;
 
 // One run from the server: bed height along the river after each step.
 export interface RiverRun {
@@ -17,6 +17,8 @@ export interface RiverRun {
   distanceKm: number[];
   frames: number[][];
   lakeDepthM: number[];
+  // How far the bowl (negative) or dome (positive) at the outlet moved the ground under each cell of the river.
+  carveAlong: number[];
   // Water depth (m) on each cell of the river after each step.
   lakeAlong: number[][];
   // The range after each step, as ready-to-show image URLs (north up).
@@ -60,12 +62,12 @@ export function predictionProfile(id: PredictionId, start: number[], distanceKm:
   return start;
 }
 
-// Which stretches of the river (outlet first) are more than CUT_THRESHOLD_M lower at step `k` than
-// they are with no change: the stretches the map draws pink.
+// Which stretches of the river (outlet first) are more than CUT_THRESHOLD_M lower at step `k` than the
+// unchanged river plus the bowl's own sinking: the stretches the map draws pink.
 export function cutMask(run: RiverRun, still: RiverRun, k: number): boolean[] {
   const now = smooth(run.frames[k]);
   const base = smooth(still.frames[k]);
-  return now.map((h, i) => base[i] - h > CUT_THRESHOLD_M);
+  return now.map((h, i) => base[i] + run.carveAlong[i] - h > CUT_THRESHOLD_M);
 }
 
 // How far up the river (km from the outlet) the cut has reached at step `k`. Zero before any step.

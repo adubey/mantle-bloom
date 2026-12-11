@@ -166,3 +166,4 @@
 .lesson-pair .lesson-map[data-shape="square"] { max-width: none; width: 100%; }
 @media (max-width: 760px) { .lesson-pair { grid-template-columns: minmax(0, 1fr); } }
 .lesson-legend [data-key="water"] { color: #215c99; }
+.lesson-sea-line { stroke: #ffffff; stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.8; }

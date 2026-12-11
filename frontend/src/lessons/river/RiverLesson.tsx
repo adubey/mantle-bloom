@@ -20,9 +20,9 @@ const PLAY_MS = 500;
 function OutletSlider({ river, min = CHANGE_MIN_M, max = 0 }: { river: RiverView; min?: number; max?: number }) {
   return (
     <LessonSlider
-      label="Outlet height change" unit="m" value={river.changeM} min={min} max={max} step={CHANGE_STEP_M}
+      label={max > 0 ? "Sink or raise the land at the outlet" : "Land sinks at the outlet"} unit="m" value={river.changeM} min={min} max={max} step={CHANGE_STEP_M}
       onChange={river.setChange}
-      tip="How far the place where the river meets the sea or lowland moves, compared with where it started. Negative is a fall. Each value is a real run of the model."
+      tip="How far the ground sinks at the middle of a round bowl around the river's outlet. The slope is gentle and the bowl is 250 km wide, so part of it is off the map. Where it falls below sea level, the sea comes in. Each value is a real run of the model."
     />
   );
 }
@@ -56,17 +56,17 @@ function Stage({ river, frame, predicted }: { river: RiverView; frame: number; p
         </figure>
       </div>
       <p className="lesson-legend">
-        <span data-key="river">Yellow</span> the river we follow. <span data-key="cut">Pink</span> where it has been cut lower than it
-        would have been. <span data-key="land">Orange</span> other land cut lower. <span data-key="water">Blue</span> other
-        rivers and lakes. White dot: the outlet. Grey line: the river before.{predicted ? " Dashed purple: your prediction." : ""} The side view is drawn smoothed.
+        <span data-key="river">Yellow</span> the river we follow. <span data-key="cut">Pink</span> where it has cut lower than the bowl
+        alone made it. <span data-key="land">Orange</span> other land cut lower. <span data-key="water">Blue</span> other
+        rivers and lakes; darker blue is the sea. Rings: every 100 m the land has sunk. White dot: the outlet. Grey line: the river before.{predicted ? " Dashed purple: your prediction." : ""} The side view is drawn smoothed.
       </p>
       <div className="lesson-readout">
         <span>Outlet height above sea<br /><strong>{Math.round(now[0])} m</strong></span>
         <span>Time<br /><strong>{k * shown.stepYears / 1000} thousand years</strong></span>
-        {run && river.changeM < 0 && k > 0 && (
-          <span>Cut has reached<br /><strong>{Math.round(cutReachKm(run, still, k))} km up the river</strong></span>
+        {run && river.changeM < 0 && k > 0 && cutReachKm(run, still, k) > 0 && (
+          <span>River cut as far as<br /><strong>{Math.round(cutReachKm(run, still, k))} km from the outlet</strong></span>
         )}
-        {shown.lakeDepthM[k] > 0 && <span>Water behind the outlet<br /><strong>{Math.round(shown.lakeDepthM[k])} m deep</strong></span>}
+        {shown.lakeDepthM[k] > 0 && <span>Standing water on the river<br /><strong>{Math.round(shown.lakeDepthM[k])} m deep</strong></span>}
         {river.busy && <span role="status">Running the model…</span>}
       </div>
       {river.error && (
@@ -115,12 +115,13 @@ function Result({ river, choice }: { river: RiverView; choice: PredictionId | nu
     <>
       <div className="lesson-compare">
         <div>Your prediction<strong>{mine ? mine.id === "wave" ? "A wave" : mine.id === "all" ? "All at once" : "Near the outlet" : "—"}</strong></div>
-        <div>The model<strong>A wave</strong>{Math.round(cutReachKm(run, still, last))} km upstream after {(last * run.stepYears / 1000)} thousand years</div>
+        <div>The model<strong>A wave</strong>cut {Math.round(cutReachKm(run, still, last))} km from the outlet after {(last * run.stepYears / 1000)} thousand years</div>
       </div>
       <p>
-        The outlet fell {Math.abs(run.changeM)} m at once. Water can only cut a bed as fast as it flows over it, so each
-        stretch has to wait for the one below it to lower. The change moves upstream like a wave, and the head of the
-        river has hardly felt it yet.
+        The land around the outlet sank into a bowl, up to {Math.abs(run.changeM)} m in the middle, and the sea came in. The
+        river then ran steeper toward the sea. Water can only cut a bed as fast as it flows over it, so each stretch has to
+        wait for the one below it to lower: the cut moves upstream like a wave, past the edge of the bowl, and the head of
+        the river has hardly felt it yet.
       </p>
     </>
   );
@@ -156,7 +157,7 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
     },
     {
       title: "Make a prediction",
-      prompt: "The river's outlet is 500 metres above the sea. Suppose it suddenly drops all the way to sea level, as if the river found a much lower valley. What will happen to the river upstream?",
+      prompt: "The river leaves the land 400 metres above the sea, across a flat plain. Suppose the ground around its mouth sinks into a wide, gentle bowl, up to 500 metres in the middle, and the sea floods the centre. What will happen to the river upstream?",
       canContinue: choice !== null,
       body: (
         <div className="lesson-choices">
@@ -169,8 +170,8 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
       ),
     },
     {
-      title: "Drop the outlet",
-      prompt: `Move the slider to ${DROP_TARGET_M} m, down to sea level. The outlet drops straight away. Look at the rest of the river.`,
+      title: "Sink the land",
+      prompt: `Move the slider to ${DROP_TARGET_M} m. The land sinks into a bowl around the outlet, and the sea comes into the middle. Look at the rings on the map and at the rest of the river.`,
       canContinue: river.visited.has(DROP_TARGET_M),
       body: <OutletSlider river={river} />,
     },
@@ -182,16 +183,16 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
     },
     {
       title: "What you found",
-      prompt: "Here is your prediction beside the model's river. Then try raising the outlet instead.",
+      prompt: "Here is your prediction beside the model's river. Then try raising the land at the outlet instead.",
       body: (
         <>
           <Result river={river} choice={choice} />
           <OutletSlider river={river} min={CHANGE_MIN_M} max={CHANGE_MAX_M} />
           <TimeControl river={river} frame={frame} setFrame={move} last={last} />
           <p className="lesson-note">
-            The model is a mountain range with rivers and sediment, not a real one: its rates are not calibrated, it has no sea or
-            delta, no meanders, and it cannot tell sand from gravel. A raised outlet floods a whole strip at once, so it is
-            a lake, not a dam. {dropped ? `Outlet now ${formatSigned(river.changeM)} m.` : ""}
+            The model is a mountain range with rivers and sediment, not a real one: its rates are not calibrated, it has no waves, tides or
+            delta, no meanders, and it cannot tell sand from gravel. The bowl appears at once, as if by magic; the real ground
+            would sink or the sea would fall over thousands of years. A raised dome is not a dam, either. {dropped ? `Land at the outlet ${formatSigned(river.changeM)} m.` : ""}
           </p>
         </>
       ),
