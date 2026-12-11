@@ -19,7 +19,10 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
-from . import auth, billing, body_limit, checkpoint, public_view, security_headers, users
+from . import (
+    auth, billing, body_limit, checkpoint, lesson_limits, lesson_params, memory_probe, public_view,
+    security_headers, users,
+)
 from .frontend_files import mount_frontend
 from .hosted_worker import HostedWorker, WorkerUnavailable
 
@@ -77,6 +80,7 @@ async def _lifespan(app: FastAPI):
         app.state.public_warm_after = 0.0
         app.state.openapi_lock = asyncio.Lock()
         app.state.openapi = None
+        app.state.lesson_limiter = lesson_limits.RateLimiter(_LESSON_REQUESTS, _LESSON_WINDOW_S)
         supervisor = asyncio.create_task(_supervise_worker(root, worker))
         try:
             yield
@@ -412,6 +416,32 @@ async def _render(
     return await _proxy(request)
 
 
+# Lesson requests allowed per client in a window. A student dragging the slider asks for a few
+# maps a second at most, and every map is cached after its first render.
+_LESSON_REQUESTS = 60
+_LESSON_WINDOW_S = 10.0
+
+
+def _client_key(request: Request) -> str:
+    """Who a request counts against: the address the platform's proxy appended last to
+    `X-Forwarded-For` (a client can only add to the left of it), else the socket's peer."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    last = forwarded.rsplit(",", 1)[-1].strip()
+    return last or (request.client.host if request.client else "unknown")
+
+
+async def _lesson_sea_level(request: Request, level: float = 0.0) -> Response:
+    """A lesson map (#1229). Validated and rate-limited here, so a bad or excessive request never
+    wakes the simulation; every valid one is the worker's to render and cache."""
+    try:
+        lesson_params.snap_sea_level(level)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
 async def _overlay(
     world_id: str, request: Request, layer: str = "",
     width: int = public_view.GUEST_DEFAULT_WIDTH, height: int = public_view.GUEST_DEFAULT_HEIGHT,
@@ -511,6 +541,12 @@ def _health() -> dict:
     return {"status": "ok"}
 
 
+def _statusz(request: Request) -> JSONResponse:
+    """Memory of the container, this process and the worker (#1229). Reads only: it never starts
+    the worker, so measuring a sleeping service leaves it asleep."""
+    return JSONResponse(memory_probe.snapshot(request.app.state.worker), headers=_NO_STORE)
+
+
 def _require_admin(request: Request) -> None:
     if not auth.is_admin(request, auth.load_config(request)):
         raise HTTPException(401, "Login required")
@@ -539,6 +575,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/docs/oauth2-redirect", get_swagger_ui_oauth2_redirect_html, include_in_schema=False,
                       dependencies=owner_only)
     app.add_api_route("/redoc", _redoc, include_in_schema=False, dependencies=owner_only)
+    app.add_api_route("/statusz", _statusz, include_in_schema=False, dependencies=owner_only)
     app.add_api_route("/demo", _demo)
     app.add_api_route("/public/worlds", _public_records)
     app.add_api_route(_WORLD_PATH + "/world", _world_state)
@@ -547,6 +584,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route(_WORLD_PATH + "/preview.png", _preview)
     app.add_api_route(_WORLD_PATH + "/warm", _warm_world, methods=["POST"])
     app.add_api_route(_WORLD_PATH + "/step", _step, methods=["POST"])
+    app.add_api_route("/public/lessons/sea-level", _lesson_sea_level)
     app.add_api_route("/worlds", _admin_list)
     app.add_api_route("/_worker/{path:path}", _private_route, include_in_schema=False)
     app.routes.append(Route("/worlds/{world_id}/run", _admin_run, methods=["GET"]))

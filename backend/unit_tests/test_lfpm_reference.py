@@ -6,7 +6,7 @@ from app.healpix_faces import build_transport_faces
 from app.hydroclimate.lfpm_reference import solve_lfpm_reference, transport_matrix
 
 
-@pytest.mark.parametrize("recycling", [0.0, 0.2, 0.35])
+@pytest.mark.parametrize("recycling", [0.0, 0.2, 0.35, 0.5])
 def test_uniform_reaction_solution_and_closed_ledger(recycling):
     faces = build_transport_faces(2)
     result = solve_lfpm_reference(faces, 0, 1e5, beta=4, tau_c_s=1000,
@@ -60,4 +60,4 @@ def test_invalid_parameters_rejected():
     with pytest.raises(ValueError):
         solve_lfpm_reference(faces, 0, 0, 0, 1500, 1500)
     with pytest.raises(ValueError):
-        solve_lfpm_reference(faces, 0, 0, 1, 1500, 1500, recycling=0.5)
+        solve_lfpm_reference(faces, 0, 0, 1, 1500, 1500, recycling=0.51)

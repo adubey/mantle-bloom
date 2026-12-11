@@ -13,6 +13,11 @@ from scipy.sparse.linalg import spsolve
 from ..healpix_faces import HealpixFaces
 from ..healpix_grid import PLANET_RADIUS_M
 
+# Largest accepted per-cell recycling, equal to the Rust kernel's `RECYCLING_MAX`. Evapotranspiration of a
+# share e of the rain reaching the ground needs recycling = e / (1 + e) <= 0.5. The old 0.35 cap read
+# regional recycling ratios (van der Ent et al., 2010) as a per-cell bound (#1211).
+RECYCLING_MAX = 0.5
+
 
 @dataclass(frozen=True)
 class LFPMReferenceResult:
@@ -172,7 +177,7 @@ def solve_lfpm_matrix(transport, beta, tau_c_s, tau_f_s, evaporation_kg_m2_s=0.0
     if np.any(beta == 0) or not np.isfinite([tau_c_s, tau_f_s]).all() or min(tau_c_s, tau_f_s) <= 0:
         raise ValueError('beta and timescales must be positive')
     source = _field(evaporation_kg_m2_s, n, 'evaporation', 0)
-    eps = _field(recycling, n, 'recycling', 0, 0.35)
+    eps = _field(recycling, n, 'recycling', 0, RECYCLING_MAX)
     rate = _field(evap_rate_s, n, 'evaporation rate', 0)
     saturation = _field(saturation_kg_m2, n, 'saturation', 0)
     if max_iterations < 1:

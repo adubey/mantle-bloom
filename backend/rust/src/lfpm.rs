@@ -6,6 +6,12 @@ use std::collections::BTreeMap;
 
 type Water = [f64; 2];
 
+// Largest accepted per-cell recycling: the share of a cell's fallout returned to vapour in the cell.
+// Land evapotranspiration e (a share of the rain that reaches the ground) needs recycling = e / (1 + e),
+// which is at most 0.5 for any e up to 1, so 0.5 admits every evapotranspiration share. The earlier
+// 0.35 cap came from reading regional recycling ratios as a per-cell bound (#1211).
+const RECYCLING_MAX: f64 = 0.5;
+
 #[derive(Clone, Copy)]
 struct Face {
     i: usize,
@@ -620,7 +626,7 @@ pub fn solve_lfpm_rs<'py>(
         };
         if row.iter().any(|x| !x.is_finite() || *x < 0.0)
             || c.beta == 0.0
-            || c.recycling > 0.35
+            || c.recycling > RECYCLING_MAX
             || c.condensation == 0.0
             || c.exchange == 0.0
             || (row.len() == 8 && c.cloud_saturation == 0.0)

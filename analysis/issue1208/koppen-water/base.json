@@ -1,0 +1,64 @@
+{
+ "arm": "base",
+ "scorer_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a",
+ "step_years": 1000.0,
+ "plates": false,
+ "seconds": 153.1,
+ "checkpoints": [
+  {
+   "step": 1,
+   "elapsed_years": 1000.0,
+   "exact": 0.1814765833280853,
+   "major": 0.39662447257383965,
+   "near": 0.5679880667009929,
+   "land_rain_mm": 1088.0983013029963,
+   "land_lake_area_mkm2": 10.8734796820326,
+   "bodies_land": 570,
+   "volume_km3_total": 733593.225899825
+  },
+  {
+   "step": 2,
+   "elapsed_years": 2000.0,
+   "exact": 0.17939836681571047,
+   "major": 0.4004240401368684,
+   "near": 0.5731888529127629,
+   "land_rain_mm": 1101.1747163230916,
+   "land_lake_area_mkm2": 10.937478540284223,
+   "bodies_land": 567,
+   "volume_km3_total": 709175.6888204674
+  },
+  {
+   "step": 3,
+   "elapsed_years": 3000.0,
+   "exact": 0.17572475176858324,
+   "major": 0.38293763251254276,
+   "near": 0.5554235608415949,
+   "land_rain_mm": 1190.0912045988164,
+   "land_lake_area_mkm2": 11.230034608889676,
+   "bodies_land": 549,
+   "volume_km3_total": 731544.7083422665
+  },
+  {
+   "step": 5,
+   "elapsed_years": 5000.0,
+   "exact": 0.1817494804458719,
+   "major": 0.3986607049142473,
+   "near": 0.5667866939972739,
+   "land_rain_mm": 1199.5191328296153,
+   "land_lake_area_mkm2": 11.232144217702507,
+   "bodies_land": 549,
+   "volume_km3_total": 776320.74166069
+  },
+  {
+   "step": 10,
+   "elapsed_years": 10000.0,
+   "exact": 0.18156055167201965,
+   "major": 0.39893360203203393,
+   "near": 0.5679552423712432,
+   "land_rain_mm": 1193.2945618465837,
+   "land_lake_area_mkm2": 11.386679428860653,
+   "bodies_land": 560,
+   "volume_km3_total": 755310.0852502732
+  }
+ ]
+}

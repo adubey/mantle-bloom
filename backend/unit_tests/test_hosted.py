@@ -292,6 +292,20 @@ def test_api_schema_and_docs_are_owner_only_and_do_not_wake_the_worker(tmp_path,
     schema.assert_not_awaited()
 
 
+def test_statusz_is_owner_only_and_reports_without_waking_the_worker(tmp_path, monkeypatch):
+    _checkpoint(tmp_path, monkeypatch)
+    with TestClient(hosted.create_app()) as client:
+        assert client.get("/statusz").status_code == 401
+        _owner_client(client, monkeypatch)
+        response = client.get("/statusz")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        report = response.json()
+        assert report["worker"]["running"] is False
+        assert {"container", "public", "uptime_s"} <= report.keys()
+        assert not client.app.state.worker.running
+
+
 def test_invalid_idle_timeout_names_the_environment_variable(monkeypatch):
     monkeypatch.setenv("MANTLE_BLOOM_IDLE_SECONDS", "invalid")
     with pytest.raises(ValueError, match="MANTLE_BLOOM_IDLE_SECONDS"):
@@ -356,7 +370,7 @@ def _all_routes(routes) -> list:
 
 def _owner_only(path: str) -> bool:
     return path == "/worlds" or path.startswith(("/worlds/", "/debug/")) or path in {
-        "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc",
+        "/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc", "/statusz",
     }
 
 
@@ -368,6 +382,7 @@ _HOSTED_PUBLIC_ROUTES = {
     "/public/worlds", "/public/worlds/{world_id}/world", "/public/worlds/{world_id}/render",
     "/public/worlds/{world_id}/overlay",
     "/public/worlds/{world_id}/preview.png", "/public/worlds/{world_id}/warm", "/public/worlds/{world_id}/step",
+    "/public/lessons/sea-level",
     "/_worker/{path:path}",
 }
 

@@ -1,0 +1,124 @@
+{
+ "arm": "base",
+ "scorer_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a",
+ "step_years": 1000.0,
+ "plates": false,
+ "seconds": 166.3,
+ "checkpoints": [
+  {
+   "step": 1,
+   "elapsed_years": 1000.0,
+   "exact": 0.1814765833280853,
+   "major": 0.39662447257383965,
+   "near": 0.5679880667009929,
+   "land_rain_mm": 1088.0983013029963,
+   "land_lake_area_mkm2": 10.8734796820326,
+   "bodies_land": 570,
+   "volume_km3_total": 733593.225899825,
+   "lake_sizes": {
+    "bodies_nodes_1_2": 351,
+    "bodies_nodes_3_10": 168,
+    "bodies_nodes_gt10": 51,
+    "area_mkm2_nodes_1_2": 1.9278274500450854,
+    "area_mkm2_nodes_3_10": 3.484282319772217,
+    "area_mkm2_nodes_gt10": 5.461369912215298,
+    "volume_km3_nodes_1_2": 68138.85182829916,
+    "volume_km3_nodes_3_10": 160193.5144756573,
+    "volume_km3_nodes_gt10": 505260.8595958685,
+    "node_area_km2_median": 4382.098676342717
+   }
+  },
+  {
+   "step": 2,
+   "elapsed_years": 2000.0,
+   "exact": 0.17939836681571047,
+   "major": 0.4004240401368684,
+   "near": 0.5731888529127629,
+   "land_rain_mm": 1101.1747163230916,
+   "land_lake_area_mkm2": 10.937478540284223,
+   "bodies_land": 567,
+   "volume_km3_total": 709175.6888204674,
+   "lake_sizes": {
+    "bodies_nodes_1_2": 358,
+    "bodies_nodes_3_10": 160,
+    "bodies_nodes_gt10": 49,
+    "area_mkm2_nodes_1_2": 1.9657438493892834,
+    "area_mkm2_nodes_3_10": 3.2715174399912046,
+    "area_mkm2_nodes_gt10": 5.700217250903735,
+    "volume_km3_nodes_1_2": 72972.17719260982,
+    "volume_km3_nodes_3_10": 163993.87931368736,
+    "volume_km3_nodes_gt10": 472209.63231417036,
+    "node_area_km2_median": 4378.816784883339
+   }
+  },
+  {
+   "step": 3,
+   "elapsed_years": 3000.0,
+   "exact": 0.17572475176858324,
+   "major": 0.38293763251254276,
+   "near": 0.5554235608415949,
+   "land_rain_mm": 1190.0912045988164,
+   "land_lake_area_mkm2": 11.230034608889676,
+   "bodies_land": 549,
+   "volume_km3_total": 731544.7083422665,
+   "lake_sizes": {
+    "bodies_nodes_1_2": 339,
+    "bodies_nodes_3_10": 160,
+    "bodies_nodes_gt10": 50,
+    "area_mkm2_nodes_1_2": 1.8479958255125446,
+    "area_mkm2_nodes_3_10": 3.276691665264093,
+    "area_mkm2_nodes_gt10": 6.105347118113037,
+    "volume_km3_nodes_1_2": 64123.18220903811,
+    "volume_km3_nodes_3_10": 179114.29165820024,
+    "volume_km3_nodes_gt10": 488307.2344750281,
+    "node_area_km2_median": 4379.977116571547
+   }
+  },
+  {
+   "step": 5,
+   "elapsed_years": 5000.0,
+   "exact": 0.1817494804458719,
+   "major": 0.3986607049142473,
+   "near": 0.5667866939972739,
+   "land_rain_mm": 1199.5191328296153,
+   "land_lake_area_mkm2": 11.232144217702507,
+   "bodies_land": 549,
+   "volume_km3_total": 776320.74166069,
+   "lake_sizes": {
+    "bodies_nodes_1_2": 338,
+    "bodies_nodes_3_10": 164,
+    "bodies_nodes_gt10": 47,
+    "area_mkm2_nodes_1_2": 1.8321502725320125,
+    "area_mkm2_nodes_3_10": 3.3657516416412934,
+    "area_mkm2_nodes_gt10": 6.034242303529198,
+    "volume_km3_nodes_1_2": 73236.11370031447,
+    "volume_km3_nodes_3_10": 171762.42398817174,
+    "volume_km3_nodes_gt10": 531322.2039722038,
+    "node_area_km2_median": 4382.098676342154
+   }
+  },
+  {
+   "step": 10,
+   "elapsed_years": 10000.0,
+   "exact": 0.18156055167201965,
+   "major": 0.39893360203203393,
+   "near": 0.5679552423712432,
+   "land_rain_mm": 1193.2945618465837,
+   "land_lake_area_mkm2": 11.386679428860653,
+   "bodies_land": 560,
+   "volume_km3_total": 755310.0852502732,
+   "lake_sizes": {
+    "bodies_nodes_1_2": 345,
+    "bodies_nodes_3_10": 167,
+    "bodies_nodes_gt10": 48,
+    "area_mkm2_nodes_1_2": 1.891723139620097,
+    "area_mkm2_nodes_3_10": 3.427630463124011,
+    "area_mkm2_nodes_gt10": 6.067325826116544,
+    "volume_km3_nodes_1_2": 73163.82341899913,
+    "volume_km3_nodes_3_10": 176389.09228911359,
+    "volume_km3_nodes_gt10": 505757.16954216064,
+    "node_area_km2_median": 4380.92039515359
+   }
+  }
+ ]
+}

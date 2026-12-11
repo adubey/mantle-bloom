@@ -1,0 +1,72 @@
+{
+ "scorer_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a",
+ "save": "earth-etopo2022.bloom",
+ "arms": {
+  "transp": {
+   "exact": 0.17876860423620294,
+   "major": 0.3984297919684279,
+   "near": 0.5581665792742105,
+   "spinup_relative_rain_change": [
+    0.042305821796211035,
+    0.0031088075781636896
+   ],
+   "land_rain_mm_area_weighted": 1074.9523053329117,
+   "annual_land_errors": {
+    "temperature_c": {
+     "reference_mean": 9.664749300288747,
+     "model_mean": 9.42066350294171,
+     "rmse": 10.182271937002538,
+     "correlation": 0.7931603576738698
+    },
+    "precipitation_mm": {
+     "reference_mean": 799.2064619909165,
+     "model_mean": 1025.086284478011,
+     "rmse": 2656.411941114178,
+     "correlation": 0.19125806161951558,
+     "reference_land_share_under_50mm": 0.06883715304618739,
+     "model_land_share_under_50mm": 0.20328252098078345
+    }
+   },
+   "recycling": {
+    "land_pixels": 13397,
+    "mean_transpiration_mm": 158.5000899763284,
+    "mean_recycling": 0.23862121638092237,
+    "share_capped_at_max": 0.3038740016421587
+   },
+   "seconds": 44.2
+  },
+  "unstressed": {
+   "exact": 0.18013308982513593,
+   "major": 0.3989545941180175,
+   "near": 0.5555661067786589,
+   "spinup_relative_rain_change": [
+    0.04581089280597253,
+    0.0018065525564031338
+   ],
+   "land_rain_mm_area_weighted": 1072.4311185052588,
+   "annual_land_errors": {
+    "temperature_c": {
+     "reference_mean": 9.664749300288747,
+     "model_mean": 9.42066350294171,
+     "rmse": 10.182271937002538,
+     "correlation": 0.7931603576738698
+    },
+    "precipitation_mm": {
+     "reference_mean": 799.2064619909165,
+     "model_mean": 1022.8263059643213,
+     "rmse": 2663.0453181770818,
+     "correlation": 0.1905111651747809,
+     "reference_land_share_under_50mm": 0.06883715304618739,
+     "model_land_share_under_50mm": 0.2158565878064757
+    }
+   },
+   "recycling": {
+    "land_pixels": 13397,
+    "mean_transpiration_mm": 337.664654325512,
+    "mean_recycling": 0.283861664027181,
+    "share_capped_at_max": 0.7574083750093304
+   },
+   "seconds": 44.5
+  }
+ }
+}
