@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { LessonSlider } from "../Control";
-import { Ended, type EndReason } from "../Ended";
+import { Restartable, type EndReason } from "../Ended";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
@@ -12,7 +12,7 @@ import { Intro } from "./Intro";
 import { Legend } from "./Legend";
 import { ProfileChart } from "./ProfileChart";
 import {
-  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutMask, cutReachKm, formatYears, heightAxis, DROP_TARGET_M, predictionProfile, PREDICTIONS,
+  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutReachKm, formatYears, heightAxis, DROP_TARGET_M, predictionProfile, PREDICTIONS,
   type PredictionId,
 } from "./riverModel";
 import { riverApi, useRiverRun, type RiverApi, type RiverView } from "./useRiverRun";
@@ -58,7 +58,7 @@ function Stage({ river, frame, predicted, showCut }: { river: RiverView; frame: 
           <figcaption>Map, seen from above</figcaption>
         </figure>
         <figure>
-          <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} cut={cutMask(shown, still, k)} water={shown.lakeAlong[k]}
+          <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} water={shown.lakeAlong[k]}
             {...heightAxis(still.frames[0])}
             prediction={predicted} />
           <figcaption>The yellow river from the side (drawn smoothed, and never uphill)</figcaption>
@@ -221,9 +221,5 @@ function Run({ api, skipIntro, onEnd }: { api: RiverApi; skipIntro: boolean; onE
 }
 
 export default function RiverLesson({ api = riverApi }: { api?: RiverApi }) {
-  const [ended, setEnded] = useState<EndReason | null>(null);
-  // Each run starts from a fresh slider and nothing visited, so a restart is a new Run.
-  const [run, setRun] = useState(0);
-  if (ended) return <Ended reason={ended} onRestart={() => { setEnded(null); setRun((n) => n + 1); }} />;
-  return <Run key={run} api={api} skipIntro={run > 0} onEnd={setEnded} />;
+  return <Restartable>{(skipIntro, onEnd) => <Run api={api} skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
 }

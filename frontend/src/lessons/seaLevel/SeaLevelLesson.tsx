@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { LessonSlider } from "../Control";
-import { Ended, type EndReason } from "../Ended";
+import { Restartable, type EndReason } from "../Ended";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
@@ -137,9 +137,5 @@ function Run({ skipIntro, onEnd }: { skipIntro: boolean; onEnd: (reason: EndReas
 }
 
 export default function SeaLevelLesson() {
-  const [ended, setEnded] = useState<EndReason | null>(null);
-  // Each run starts from a fresh slider and nothing visited, so a restart is a new Run.
-  const [run, setRun] = useState(0);
-  if (ended) return <Ended reason={ended} onRestart={() => { setEnded(null); setRun((n) => n + 1); }} />;
-  return <Run key={run} skipIntro={run > 0} onEnd={setEnded} />;
+  return <Restartable>{(skipIntro, onEnd) => <Run skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
 }
