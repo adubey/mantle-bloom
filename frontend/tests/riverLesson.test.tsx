@@ -18,7 +18,7 @@ function fakeRun(changeM: number): RiverRun {
   for (let k = 1; k <= 4; k++) {
     frames.push(START.map((h, i) => (changeM < 0 && DIST[i] <= k * 20 ? h + changeM : h)));
   }
-  return { changeM, stepYears: 20000, distanceKm: DIST, frames, lakeDepthM: [0, 0, 0, 0, 0] };
+  return { changeM, stepYears: 20000, distanceKm: DIST, frames, lakeDepthM: [0, 0, 0, 0, 0], imageUrls: frames.map((_, k) => `data:image/jpeg;base64,${k}`) };
 }
 
 const api: RiverApi = { run: async (c) => fakeRun(c) };
@@ -75,7 +75,7 @@ describe("RiverLesson", () => {
 
   it("holds Next until the prediction is made, then walks through to the result", async () => {
     render(<RiverLesson api={api} />);
-    await waitFor(() => assert.ok(screen.getByRole("img", { name: /Profile of a river/ })));
+    await waitFor(() => assert.ok(screen.getByRole("img", { name: /Map of a mountain range/ })));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, true);
     fireEvent.click(screen.getByRole("button", { name: /moves upstream/ }));
@@ -91,6 +91,7 @@ describe("RiverLesson", () => {
     await waitFor(() => assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, false));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     assert.ok(screen.getByText("What you found"));
+    assert.ok(screen.getByRole("img", { name: /Profile of a river/ }), "the side view appears with the prediction");
     assert.ok(screen.getAllByText("A wave").length >= 2);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     assert.ok(screen.getByText("All done"));

@@ -14,6 +14,8 @@ export interface RiverRun {
   distanceKm: number[];
   frames: number[][];
   lakeDepthM: number[];
+  // The range after each step, as ready-to-show image URLs (north up).
+  imageUrls: string[];
 }
 
 export type PredictionId = "mouth" | "wave" | "all";

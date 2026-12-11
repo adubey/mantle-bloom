@@ -14,11 +14,12 @@ export const riverApi: RiverApi = {
     const res = await fetch(`${API_BASE}/public/lessons/river?change=${changeM}`);
     if (!res.ok) throw new Error(`The lesson server answered ${res.status}.`);
     const body = (await res.json()) as {
-      change_m: number; step_years: number; distance_km: number[]; frames: number[][]; lake_depth_m: number[];
+      change_m: number; step_years: number; distance_km: number[]; frames: number[][]; lake_depth_m: number[]; images: string[];
     };
     return {
       changeM: body.change_m, stepYears: body.step_years, distanceKm: body.distance_km,
       frames: body.frames, lakeDepthM: body.lake_depth_m,
+      imageUrls: body.images.map((b64) => `data:image/jpeg;base64,${b64}`),
     };
   },
 };

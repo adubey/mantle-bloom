@@ -152,3 +152,10 @@
 .lesson-line[data-line="now"] { stroke: var(--accent); }
 .lesson-line[data-line="prediction"] { stroke: var(--warn); stroke-dasharray: 8 6; }
 .lesson-outlet { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+
+.lesson-map[data-shape="square"] { max-width: 560px; margin: 0 auto; }
+.lesson-legend { margin: 0; font-size: 14px; color: var(--muted); }
+.lesson-legend span { font-weight: 700; }
+.lesson-legend [data-key="river"] { color: #b8930a; }
+.lesson-legend [data-key="cut"] { color: #d6246f; }
+.lesson-legend [data-key="land"] { color: #d9780f; }
