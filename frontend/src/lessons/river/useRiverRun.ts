@@ -140,6 +140,7 @@ export function useRiverRun(api: RiverApi = riverApi, warm: number[] = WARM_CHAN
 
   const retry = useCallback(() => {
     inflight.current.clear();
+    setError(null);
     setAttempt((n) => n + 1);
   }, []);
   return {

@@ -2,7 +2,7 @@
 // The student predicts, drops the outlet on the real mountain-range engine, and watches the cut
 // travel upstream.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LessonSlider } from "../Control";
 import { Restartable, type EndReason } from "../Ended";
 import { formatSigned } from "../stepMath";
@@ -110,7 +110,8 @@ function TimeControl({ river, frame, setFrame, last }: { river: RiverView; frame
 }
 
 function Result({ river, choice }: { river: RiverView; choice: PredictionId | null }) {
-  const { run, still } = river;
+  // The map and the numbers stay on the last drawn run while a new slider value loads.
+  const { shown: run, still } = river;
   const dropped = run && still && run.changeM < 0;
   if (!run || !still || !dropped) return <p className="lesson-note">Drop the outlet to see the comparison.</p>;
   const last = run.frames.length - 1;
@@ -141,7 +142,7 @@ function Lesson({ river, onEnd }: { river: RiverView; onEnd: (reason: EndReason)
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
   const last = (river.shown?.frames.length ?? 1) - 1;
   // The play timer asks for "the next frame" with -1, so it never needs the current value.
-  const move = (k: number) => setFrame((f) => (k < 0 ? Math.min(f + 1, last) : Math.min(k, last)));
+  const move = useCallback((k: number) => setFrame((f) => (k < 0 ? Math.min(f + 1, last) : Math.min(k, last))), [last]);
   useEffect(() => {
     if (index === WATCH && frame >= last && last > 0 && river.changeM < 0) setWatched(true);
   }, [index, frame, last, river.changeM]);
@@ -152,8 +153,9 @@ function Lesson({ river, onEnd }: { river: RiverView; onEnd: (reason: EndReason)
     if (i === SINK || i === WATCH) setFrame(1);
     setIndex(i);
   };
-  const dropped = river.run !== null && river.changeM < 0;
-  const final = river.run && river.still ? predictionProfile(choice ?? "wave", river.still.frames[0], river.still.distanceKm, river.changeM) : undefined;
+  const dropped = river.shown !== null && river.shown.changeM < 0;
+  // "A wave" has no curve of its own: the model run is the wave, so only the other guesses are drawn.
+  const final = river.shown && river.still && choice !== "wave" ? predictionProfile(choice ?? "mouth", river.still.frames[0], river.still.distanceKm, river.shown.changeM) : undefined;
 
   const steps: WizardStep[] = [
     {
