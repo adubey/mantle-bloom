@@ -8,6 +8,7 @@ import { Ended, type EndReason } from "../Ended";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
+import { Legend } from "./Legend";
 import { ProfileChart } from "./ProfileChart";
 import {
   CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutMask, cutReachKm, heightAxis, DROP_TARGET_M, predictionProfile, PREDICTIONS,
@@ -27,7 +28,7 @@ function OutletSlider({ river, min = CHANGE_MIN_M, max = 0 }: { river: RiverView
   );
 }
 
-function Stage({ river, frame, predicted }: { river: RiverView; frame: number; predicted?: number[] }) {
+function Stage({ river, frame, predicted, showCut }: { river: RiverView; frame: number; predicted?: number[]; showCut: boolean }) {
   const { run, still } = river;
   if (!still) {
     return (
@@ -44,22 +45,20 @@ function Stage({ river, frame, predicted }: { river: RiverView; frame: number; p
     <>
       <div className="lesson-pair">
         <figure>
-          <img className="lesson-map" data-shape="square" src={shown.imageUrls[k]}
-            alt={`Map of a mountain range with one river in yellow flowing down to its outlet at the bottom, ${Math.round(now[0])} metres high.`} />
+          <div className="lesson-mapwrap">
+            <img className="lesson-map" data-shape="square" src={shown.imageUrls[k]}
+              alt={`Map of a mountain range with one river in yellow flowing down to its outlet at the bottom, ${Math.round(now[0])} metres high.`} />
+            {showCut && <img className="lesson-map-overlay" src={shown.cutOverlayUrls[k]} alt="" />}
+          </div>
           <figcaption>Map, seen from above</figcaption>
         </figure>
         <figure>
           <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} cut={cutMask(shown, still, k)} water={shown.lakeAlong[k]}
             {...heightAxis(still.frames[0])}
             prediction={predicted} />
-          <figcaption>The yellow river from the side</figcaption>
+          <figcaption>The yellow river from the side (drawn smoothed)</figcaption>
         </figure>
       </div>
-      <p className="lesson-legend">
-        <span data-key="river">Yellow</span> the river we follow. <span data-key="cut">Pink</span> where it has cut lower than the bowl
-        alone made it. <span data-key="land">Orange</span> other land cut lower. <span data-key="water">Blue</span> other
-        rivers and lakes; darker blue is the sea. Rings: every 100 m the land has sunk. White dot: the outlet. Grey line: the river before.{predicted ? " Dashed purple: your prediction." : ""} The side view is drawn smoothed.
-      </p>
       <div className="lesson-readout">
         <span>Outlet height above sea<br /><strong>{Math.round(now[0])} m</strong></span>
         <span>Time<br /><strong>{k * shown.stepYears / 1000} thousand years</strong></span>
@@ -133,6 +132,8 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
   const [choice, setChoice] = useState<PredictionId | null>(null);
   const [frame, setFrame] = useState(0);
   const [watched, setWatched] = useState(false);
+  // Other land cut lower is drawn orange over the map. It hides the land below, so it starts off.
+  const [showCut, setShowCut] = useState(false);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
   const last = (river.run?.frames.length ?? 1) - 1;
   // The play timer asks for "the next frame" with -1, so it never needs the current value.
@@ -201,7 +202,8 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
 
   const predicted = index === 4 && dropped ? final : undefined;
   return (
-    <Wizard title="Rivers and base level" steps={steps} index={index} onIndex={goTo} stage={<Stage river={river} frame={index === 4 || index === 3 ? frame : index === 2 ? 1 : 0} predicted={predicted} />}
+    <Wizard title="Rivers and base level" steps={steps} index={index} onIndex={goTo} stage={<Stage river={river} frame={index === 4 || index === 3 ? frame : index === 2 ? 1 : 0} predicted={predicted} showCut={showCut} />}
+      aside={<Legend showCut={showCut} onShowCut={setShowCut} showPrediction={predicted !== undefined} />}
       finish={{ label: "Done", onClick: () => onEnd("done") }} />
   );
 }

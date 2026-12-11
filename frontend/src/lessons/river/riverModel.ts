@@ -23,6 +23,8 @@ export interface RiverRun {
   lakeAlong: number[][];
   // The range after each step, as ready-to-show image URLs (north up).
   imageUrls: string[];
+  // Transparent images of the other land cut lower, the same size as the maps, to lay over them.
+  cutOverlayUrls: string[];
 }
 
 export type PredictionId = "mouth" | "wave" | "all";

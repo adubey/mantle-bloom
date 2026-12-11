@@ -18,7 +18,7 @@ function fakeRun(changeM: number): RiverRun {
   for (let k = 1; k <= 4; k++) {
     frames.push(START.map((h, i) => (changeM < 0 && DIST[i] <= k * 20 ? h + changeM : h)));
   }
-  return { changeM, stepYears: 20000, distanceKm: DIST, frames, lakeDepthM: [0, 0, 0, 0, 0], carveAlong: DIST.map((d) => (changeM < 0 && d <= 20 ? changeM : 0)), lakeAlong: frames.map((f) => f.map(() => 0)), imageUrls: frames.map((_, k) => `data:image/jpeg;base64,${k}`) };
+  return { changeM, stepYears: 20000, distanceKm: DIST, frames, lakeDepthM: [0, 0, 0, 0, 0], carveAlong: DIST.map((d) => (changeM < 0 && d <= 20 ? changeM : 0)), lakeAlong: frames.map((f) => f.map(() => 0)), imageUrls: frames.map((_, k) => `data:image/jpeg;base64,${k}`), cutOverlayUrls: frames.map((_, k) => `data:image/png;base64,${k}`) };
 }
 
 const api: RiverApi = { run: async (c) => fakeRun(c) };
@@ -98,6 +98,21 @@ describe("RiverLesson", () => {
     assert.ok(screen.getAllByText("A wave").length >= 2);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     assert.ok(screen.getByText("All done"));
+  });
+
+  it("keeps a legend under the step box and shows the orange cut land only when asked", async () => {
+    const { container } = render(<RiverLesson api={api} />);
+    await waitFor(() => assert.ok(screen.getByRole("img", { name: /Map of a mountain range/ })));
+    assert.ok(screen.getByText("What the colours mean"));
+    const box = screen.getByRole("checkbox", { name: /Show other land cut lower/ }) as HTMLInputElement;
+    assert.equal(box.checked, false, "the orange land starts hidden");
+    assert.equal(container.querySelector(".lesson-map-overlay"), null);
+    fireEvent.click(box);
+    assert.ok(container.querySelector(".lesson-map-overlay"));
+    fireEvent.click(box);
+    assert.equal(container.querySelector(".lesson-map-overlay"), null);
+    const side = container.querySelector(".lesson-side")!;
+    assert.ok(side.querySelector(".lesson-panel") && side.querySelector(".lesson-aside"), "the legend is under the step box");
   });
 
   it("says so when the model does not answer", async () => {
