@@ -45,6 +45,11 @@ request and keeps it, never steps it and never checkpoints it. A lesson's save i
 `earth-etopo2022.bloom` there (build it with `bin/debug/build_earth_save.py`, about 29 MB).
 A missing or unusable save answers `503` and nothing else is affected.
 
+Lesson saves are provisioned by hand. They are not in git and a deploy never creates them, so a
+new, restored or second volume has none: put each save in `lessons/` on the volume (`/data/lessons/`
+on Railway) under the filename above, then request the lesson to check it loads. Adding a lesson
+that needs its own save adds this step. Which saves ship is the owner's decision (#1229).
+
 The request limit (60 per 10 s) is counted per client address, taken from the last
 `X-Forwarded-For` entry, which is right only while the platform's proxy appends or replaces that
 header. A classroom behind one address shares the allowance.
