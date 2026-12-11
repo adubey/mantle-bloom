@@ -273,12 +273,25 @@ describe("sea-level lesson intro", () => {
   it("says what the lesson is and never holds Start back", () => {
     let started = 0;
     render(<Intro sea={view({ busy: true })} onStart={() => { started++; }} />);
-    assert.ok(screen.getByText(/Guess how much of today's land/));
+    assert.ok(screen.getByText(/A coastline looks permanent/));
+    assert.ok(screen.getByText(/how a change in sea level changes what the Earth looks like/));
     assert.equal(screen.queryByText(/ready/i), null);
     const start = screen.getByRole("button", { name: "Start" }) as HTMLButtonElement;
     assert.equal(start.disabled, false);
     fireEvent.click(start);
     assert.equal(started, 1);
+  });
+
+  it("points to the three open textbooks, each link opening in a new tab", () => {
+    render(<Intro sea={view({})} onStart={() => {}} />);
+    const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    for (const part of ["opentextbc.ca/physicalgeology2ed", "geo.libretexts.org", "pressbooks.lib.vt.edu/introearthscience2e"]) {
+      assert.ok(hrefs.some((h) => h?.includes(part)), part);
+    }
+    for (const link of screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("https://"))) {
+      assert.equal(link.getAttribute("target"), "_blank");
+      assert.match(link.getAttribute("rel") ?? "", /noopener/);
+    }
   });
 
   it("offers a retry when the map did not load", () => {
