@@ -1,8 +1,11 @@
 """The river-and-base-level lesson (#1217): the base-level control and the lesson's runs."""
 
+import base64
+import io
 import math
 
 import pytest
+from PIL import Image
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -119,3 +122,24 @@ def test_hosted_process_validates_and_limits_the_river_route_before_the_worker(t
         assert forwarded == []
         codes = [client.get("/public/lessons/river", params={"change": v}).status_code for v in (0, -100, -200)]
         assert codes == [200, 200, 429] and len(forwarded) == 2
+
+
+def _pixels(encoded: str):
+    return Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGB")
+
+
+def test_every_step_has_a_north_up_map_and_a_fall_turns_the_cut_river_pink(lesson):
+    import numpy as np
+
+    fall, still = lesson.run(-300), lesson.run(0)
+    assert len(fall.images) == len(still.images) == lesson_river.RESPONSE_STEPS + 1
+    first = np.asarray(_pixels(fall.images[0]))
+    assert first.shape[:2] == (lesson_river.GRID_CELLS, lesson_river.GRID_CELLS)
+
+    def pink(image):
+        r, g, b = (np.asarray(image)[..., i].astype(int) for i in range(3))
+        return int(((r > 220) & (g < 70) & (b > 100) & (b < 190)).sum())
+
+    assert pink(first) == 0, "nothing is cut at the moment of the change"
+    assert pink(_pixels(fall.images[-1])) > pink(_pixels(fall.images[2])) > 20, "the cut river grows upstream"
+    assert pink(_pixels(still.images[-1])) == 0, "the unchanged range has no cut to mark"

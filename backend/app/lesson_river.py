@@ -7,13 +7,14 @@ and steps the copy, so an answer depends only on the outlet change asked for."""
 
 from __future__ import annotations
 
+import base64
 import copy
 import threading
 from dataclasses import dataclass
 
 import numpy as np
 
-from . import range_model
+from . import lesson_river_render, range_model
 
 SEED = 1
 GRID_CELLS = 500  # 2 km cells
@@ -35,6 +36,8 @@ class RiverRun:
     frames: list[list[int]]
     # Deepest standing water on the river's cells after each step (0 for a free-flowing river).
     lake_depth_m: list[int]
+    # images[k]: the range after k steps, as base64 JPEG (north up), with the river and the cut marked.
+    images: list[str]
 
 
 def trace_main_river(model: range_model.MountainRange) -> list[tuple[int, int]]:
@@ -75,25 +78,47 @@ class RiverLesson:
         self._rows, self._cols = rows, cols
         hops = np.hypot(np.diff(rows), np.diff(cols)) * model.dx / 1000.0
         self._distance_km = [round(float(v), 1) for v in np.concatenate(([0.0], np.cumsum(hops)))]
+        self._path_array = np.stack([rows, cols], axis=1)
+        # Elevation of the unchanged range after each step, for marking where land has been cut.
+        self._still_z: list[np.ndarray] | None = None
         self._lock = threading.Lock()
         self._runs: dict[int, RiverRun] = {}
 
     def _profile(self, model: range_model.MountainRange) -> list[int]:
         return [int(round(v)) for v in model.z[self._rows, self._cols]]
 
+    def _image(self, model: range_model.MountainRange, k: int) -> str:
+        unchanged = self._still_z[k] if self._still_z is not None else None
+        return base64.b64encode(lesson_river_render.render_map(model, self._path_array, unchanged)).decode("ascii")
+
     def run(self, change_m: int) -> RiverRun:
         with self._lock:
             cached = self._runs.get(change_m)
             if cached is not None:
                 return cached
-            model = copy.deepcopy(self._start)
-            frames = [self._profile(model)]
-            model.set_base_level(model.base_elevation_m + change_m)
-            lakes = [0]
-            for _ in range(RESPONSE_STEPS):
-                model.step(STEP_YEARS)
-                frames.append(self._profile(model))
-                lakes.append(int(round(float(model.lake[self._rows, self._cols].max()))))
-            run = RiverRun(change_m, STEP_YEARS, self._distance_km, frames, lakes)
+            if self._still_z is None:
+                self._runs[0] = self._simulate(0)
+            run = self._runs.get(change_m) or self._simulate(change_m)
             self._runs[change_m] = run
             return run
+
+    def _simulate(self, change_m: int) -> RiverRun:
+        """Step a copy of the starting range. The unchanged run is made first and keeps its
+        elevations, which every other run is compared with."""
+        model = copy.deepcopy(self._start)
+        keep = change_m == 0
+        zs = [model.z.copy()] if keep else []
+        if keep:
+            self._still_z = zs  # images of this run compare with themselves: nothing is cut
+        frames = [self._profile(model)]
+        images = [self._image(model, 0)]
+        model.set_base_level(model.base_elevation_m + change_m)
+        lakes = [0]
+        for k in range(1, RESPONSE_STEPS + 1):
+            model.step(STEP_YEARS)
+            if keep:
+                zs.append(model.z.copy())
+            frames.append(self._profile(model))
+            images.append(self._image(model, k))
+            lakes.append(int(round(float(model.lake[self._rows, self._cols].max()))))
+        return RiverRun(change_m, STEP_YEARS, self._distance_km, frames, lakes, images)
