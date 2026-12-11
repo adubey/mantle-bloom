@@ -13,11 +13,14 @@ state is accepted only after the original nonlinear residual closes. This demons
 convergence on the tested age-zero Earth snapshot; there is no evolved-world robustness
 result or wall-clock comparison yet.
 
-## Earth snapshot comparison
+## Original Earth snapshot comparison (pre-#1209 defaults)
+
+The following results document the initial two-layer experiment before the constrained
+parameter optimization below. They are not the tuned production defaults now in the code.
 
 Both arms use the same `earth-etopo2022.bloom` state at 0 Myr, climate density 4 and the two
 production solstice wind snapshots. The one-layer arm explicitly selects
-`SINGLE_LAYER_MOISTURE`; the two-layer arm selects the production default. Earth rainfall
+`SINGLE_LAYER_MOISTURE`; the two-layer arm uses the initial two-layer candidate settings. Earth rainfall
 references are the 1990–2019 ERA5 June/December mean, equally weighted and annualized by
 365.25 days. Rainfall units are mm/year.
 
@@ -61,6 +64,40 @@ Against the one-column control, the two-layer run loses 2.13 percentage points e
 closer to Earth's ocean mean, but Köppen agreement gets worse. These are single-snapshot,
 in-sample exploratory scores with spatially autocorrelated points; no confidence intervals
 or held-out-world results are available.
+
+## Earth-tuned production defaults
+
+The original two-layer settings missed the Principle 9 validation target: rainfall error was
+large in multiple surface regions and near-Köppen agreement was below the observed-input
+reference. A constrained parameter search for #1209 minimized the unweighted mean of the
+ocean, near-coast and deep-inland relative rainfall errors, subject to near-Köppen agreement
+strictly above 70%. The search used the same age-zero Earth save and classifier inputs, so
+these scores are calibration evidence, not an independent validation. The selected value is
+only 0.00041 percentage points above the Köppen threshold; small implementation or data
+changes may make it infeasible.
+
+| Metric | Earth reference | Tuned two-layer default |
+|---|---:|---:|
+| Global rain (mm/year) | 1,078 | 980.9 |
+| Ocean rain (mm/year) | 1,168 | 1,065.6 |
+| Land rain (mm/year) | 849 | 764.9 |
+| Near-coast land rain (mm/year) | 898 | 832.5 |
+| Deep-inland rain (mm/year) | 464 | 565.4 |
+| Equal-weight relative rain error (ocean/coast/inland) | — | 12.64% |
+| Exact Köppen agreement | 55.82% observed-input reference | 20.84% |
+| Major-group Köppen agreement | 77.78% observed-input reference | 48.55% |
+| Near-Köppen agreement | 89.00% observed-input reference | 70.00041% |
+
+The production moisture defaults now use `beta0=7.5419`, `beta_min=0.5`, `h0_m=22400`,
+`gamma_conv=0.5`, `gamma_sst=2.5`, `c_adv=1.3`, `d_bg=5200000`, `ld_m=10000`,
+`ce=0.00018`, `hmix_m=12000`, `tau_c_s=1100`, `tau_f_s=625`, and a moisture wind speed
+multiplier of `2`. The two-layer structure remains at lower/upper wind scales `0.7`/`1.6`,
+lower air-mass fraction `0.425`, and shallow mixing time `100000 s`. The compact replay
+record is [tuned-default-results.json](tuned-default-results.json); the objective and search
+method were tracked under [#1209](https://github.com/adubey/mantle-bloom/issues/1209). The
+search evaluated 79 candidates (75 converged, 4 solver failures) and its bounded differential
+evolution passes reached their iteration limits, so this is the best feasible point observed,
+not a global optimum.
 
 ## Conservation and solver work
 

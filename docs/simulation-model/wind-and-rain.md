@@ -26,9 +26,11 @@ Plants give some water back. Forests breathe water vapour into the air, and that
 
 The moisture calculation represents each grid cell with a lower air reservoir and an upper
 reservoir. Each holds water vapour and cloud water. The lower reservoir holds 42.5% of the
-2,400 kg/m² air column. Ocean evaporation enters it; both layers use the same seasonal wind
-direction, scaled to 0.7 below and 1.6 above. A column-continuity correction balances their
-combined horizontal flow before water is exchanged vertically. A 100,000-second
+14,400 kg/m² air column. Ocean evaporation enters it; both layers use the same seasonal wind
+direction, scaled to 0.7 below and 1.6 above. The calibrated moisture calculation doubles
+the input wind speed before applying those layer scales, including for evaporation. A
+column-continuity correction balances their combined horizontal flow before water is
+exchanged vertically. A 100,000-second
 shallow-mixing time moves vapour between layers; cloud water moves with vertical air flow
 but does not participate in shallow mixing. Rain from both layers is added before it is
 passed to rivers, lakes and glaciers.
@@ -36,8 +38,9 @@ passed to rivers, lakes and glaciers.
 The amount that condenses depends on how close the local vapour is to saturation. The model
 estimates a uniform humidity range within each grid cell, with half-width equal to 10% of
 saturation or the cell-average vapour, whichever is smaller. A 1% background exchange lets a
-small amount condense even when the cell average is dry. The condensation timescale is
-2,200 seconds and cloud fallout takes 2,500 seconds. Because rainout changes with humidity,
+small amount condense even when the cell average is dry. The calibrated condensation
+timescale is 1,100 seconds and cloud fallout takes 625 seconds. The moisture column is
+12,000 m deep. Because rainout changes with humidity,
 the solver repeatedly linearizes the rule near its current estimate and solves a sparse
 transport system for the correction. It uses a step that keeps vapour and cloud water
 nonnegative, and stops when the original rainout rule and the global water ledger both
@@ -47,10 +50,10 @@ correction system; if the nonlinear closure itself fails its line search, iterat
 ledger check, the climate calculation returns an error rather than falling back to the former
 linear-only closure.
 
-The two-layer calculation improves the ocean-to-land rainfall split on the saved Earth
-snapshot, but raises coastal rain too much, leaves deep inland rain too low, and lowers
-agreement with the observed Köppen climate groups. The one-layer/two-layer rainfall
-comparison and its Earth reference values are in
+The two-layer calculation and its Earth-tuned coefficients are evaluated on one saved Earth
+snapshot. The selected rain-error candidate keeps near-Köppen agreement just above 70%, but
+does not establish performance on evolved worlds or independent Earth data. The rainfall
+comparison, Earth reference values and tuning limits are in
 [analysis/issue1206](../../analysis/issue1206/README.md).
 
 ## Temperature

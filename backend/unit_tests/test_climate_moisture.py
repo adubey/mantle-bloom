@@ -1,8 +1,6 @@
 """Production HEALPix seasonal moisture, surface sources and interface transfers (#1111)."""
 
 from dataclasses import fields, replace
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -41,11 +39,39 @@ def forcing():
     return winds, geometry, surface
 
 
-def test_moisture_params_match_g3b():
-    root = Path(__file__).resolve().parents[2]
-    g3b = json.loads((root / "analysis/issue1093/g3b-params.json").read_text())
-    for field in fields(DEFAULT_MOISTURE_PARAMS):
-        assert getattr(DEFAULT_MOISTURE_PARAMS, field.name) == g3b[field.name]
+def test_moisture_params_match_constrained_earth_calibration():
+    expected = {
+        "beta0": 7.5419,
+        "beta_min": 0.5,
+        "h0_m": 22400.0,
+        "c_adv": 1.3,
+        "d_bg": 5200000.0,
+        "ld_m": 10000.0,
+        "gamma_conv": 0.5,
+        "gamma_sst": 2.5,
+        "ce": 0.00018,
+        "hmix_m": 12000.0,
+        "tau_c_s": 1100.0,
+        "tau_f_s": 625.0,
+        "wind_speed_multiplier": 2.0,
+    }
+    assert {field.name: getattr(DEFAULT_MOISTURE_PARAMS, field.name) for field in fields(
+        DEFAULT_MOISTURE_PARAMS
+    )} == expected
+
+
+def test_wind_speed_multiplier_matches_scaled_input_winds(forcing):
+    winds, geometry, surface = forcing
+    scaled_winds = tuple(
+        replace(snapshot, u=snapshot.u * 2, v=snapshot.v * 2, u_eff=snapshot.u_eff * 2)
+        for snapshot in winds
+    )
+    production = compute_seasonal_moisture(winds, geometry, surface)
+    scaled_input = compute_seasonal_moisture(
+        scaled_winds, geometry, surface,
+        params=replace(DEFAULT_MOISTURE_PARAMS, wind_speed_multiplier=1.0),
+    )
+    np.testing.assert_array_equal(production.precipitation_mm, scaled_input.precipitation_mm)
 
 
 def test_two_seasons_close_water_ledger_and_remap(forcing):

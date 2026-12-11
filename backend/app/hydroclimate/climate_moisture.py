@@ -1,7 +1,7 @@
 """Seasonal HEALPix moisture and conservative rainfall transfers for RFC 0022 Phase 2."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache, partial
 
 import numpy as np
@@ -27,20 +27,25 @@ AIR_DENSITY_KG_M3 = 1.2
 
 @dataclass(frozen=True)
 class MoistureParams:
-    """Physical coefficients frozen at the accepted G3b settings (#1093)."""
+    """Moisture coefficients set to the constrained Earth calibration from #1209."""
 
-    beta0: float = 45.0
+    beta0: float = 7.5419
     beta_min: float = 0.5
-    h0_m: float = 700.0
+    h0_m: float = 22_400.0
     c_adv: float = 1.3
-    d_bg: float = 100_000.0  # m²/s
+    d_bg: float = 5_200_000.0  # m²/s
     ld_m: float = 10_000.0
     gamma_conv: float = 0.5
     gamma_sst: float = 2.5
-    ce: float = 0.001
-    hmix_m: float = 2000.0
-    tau_c_s: float = 2200.0
-    tau_f_s: float = 2500.0
+    ce: float = 0.00018
+    hmix_m: float = 12_000.0
+    tau_c_s: float = 1100.0
+    tau_f_s: float = 625.0
+    wind_speed_multiplier: float = 2.0
+
+    def __post_init__(self) -> None:
+        if not np.isfinite(self.wind_speed_multiplier) or self.wind_speed_multiplier <= 0.0:
+            raise ValueError("wind speed multiplier must be finite and positive")
 
 
 DEFAULT_MOISTURE_PARAMS = MoistureParams()
@@ -437,6 +442,12 @@ def compute_seasonal_moisture(
     """Solve one zero-tilt season or two solstices and return effective annual rainfall."""
     if len(winds) not in (1, 2):
         raise ValueError("expected one zero-tilt wind or two solstice winds")
+    if params.wind_speed_multiplier != 1.0:
+        scale = params.wind_speed_multiplier
+        winds = tuple(
+            replace(snapshot, u=snapshot.u * scale, v=snapshot.v * scale, u_eff=snapshot.u_eff * scale)
+            for snapshot in winds
+        )
     geometry = build_moisture_geometry(wind_geometry.wind_nside, wind_geometry.target_shape)
     _validate_surface(surface, geometry)
     terrain_beta = _terrain_beta(geometry.restrict(surface.terrain_m), params)
