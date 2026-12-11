@@ -4,7 +4,7 @@ import { afterEach, describe, it } from "node:test";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { LESSONS } from "../src/lessons/lessonCatalog";
 import RiverLesson from "../src/lessons/river/RiverLesson";
-import { cutReachKm, predictionProfile, smooth, type RiverRun } from "../src/lessons/river/riverModel";
+import { cutMask, cutReachKm, predictionProfile, smooth, type RiverRun } from "../src/lessons/river/riverModel";
 import { useRiverRun, type RiverApi } from "../src/lessons/river/useRiverRun";
 
 afterEach(cleanup);
@@ -18,7 +18,7 @@ function fakeRun(changeM: number): RiverRun {
   for (let k = 1; k <= 4; k++) {
     frames.push(START.map((h, i) => (changeM < 0 && DIST[i] <= k * 20 ? h + changeM : h)));
   }
-  return { changeM, stepYears: 20000, distanceKm: DIST, frames, lakeDepthM: [0, 0, 0, 0, 0], imageUrls: frames.map((_, k) => `data:image/jpeg;base64,${k}`) };
+  return { changeM, stepYears: 20000, distanceKm: DIST, frames, lakeDepthM: [0, 0, 0, 0, 0], lakeAlong: frames.map((f) => f.map(() => 0)), imageUrls: frames.map((_, k) => `data:image/jpeg;base64,${k}`) };
 }
 
 const api: RiverApi = { run: async (c) => fakeRun(c) };
@@ -43,6 +43,8 @@ describe("river model helpers", () => {
     const still = fakeRun(0);
     assert.equal(cutReachKm(fall, still, 0), 0);
     assert.ok(cutReachKm(fall, still, 4) > cutReachKm(fall, still, 1));
+    assert.equal(cutMask(fall, still, 0).some(Boolean), false);
+    assert.equal(cutMask(fall, still, 4)[0], true);
   });
 });
 
@@ -91,7 +93,7 @@ describe("RiverLesson", () => {
     await waitFor(() => assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, false));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     assert.ok(screen.getByText("What you found"));
-    assert.ok(screen.getByRole("img", { name: /Profile of a river/ }), "the side view appears with the prediction");
+    assert.ok(screen.getByRole("img", { name: /Side view of the river/ }), "the side view is beside the map");
     assert.ok(screen.getAllByText("A wave").length >= 2);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     assert.ok(screen.getByText("All done"));

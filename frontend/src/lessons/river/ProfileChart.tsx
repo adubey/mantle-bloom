@@ -1,56 +1,76 @@
-// The river's long profile: height of the bed against distance upstream from the outlet (#1217).
+// The river's side view, drawn to match the map beside it (#1217): the ground in the map's green,
+// the river bed yellow where the map's river is yellow and pink where it has been cut, water blue,
+// and the outlet a white dot. The river runs downhill, left to right, as it does down the map.
 
 import { extentOf, smooth } from "./riverModel";
 
-const W = 800;
-const H = 340;
-const PAD = { left: 56, right: 16, top: 16, bottom: 44 };
+const SIZE = 480;
+const PAD = { left: 52, right: 14, top: 14, bottom: 46 };
+
+// The map's colours (lesson_river_render.py), as CSS.
+const GROUND = "rgb(117 133 69)";
+const WATER = "rgb(33 92 153)";
+const RIVER = "rgb(255 217 26)";
+const CUT = "rgb(255 26 140)";
 
 export interface ProfileChartProps {
+  // Distance upstream of the outlet for each point, as the server sends it (outlet first).
   distanceKm: number[];
-  // Where the river started: drawn grey for every step after the first.
+  // Where the river started: drawn as a grey line.
   start: number[];
-  // The river now.
+  // The river now, and which of its stretches are cut.
   now: number[];
+  cut: boolean[];
+  // Depth of standing water (m) on each cell of the river.
+  water: number[];
   // The student's expectation, drawn dashed.
   prediction?: number[];
-  // Water standing over the river's cells (m); drawn as a note.
-  lakeDepthM?: number;
-  outletM: number;
 }
 
-function path(values: number[], xs: number[], x: (v: number) => number, y: (v: number) => number): string {
-  return values.map((v, i) => `${i === 0 ? "M" : "L"}${x(xs[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-}
-
-export function ProfileChart({ distanceKm, start, now, prediction, lakeDepthM = 0, outletM }: ProfileChartProps) {
+export function ProfileChart({ distanceKm, start, now, cut, water, prediction }: ProfileChartProps) {
   const s = smooth(start);
   const n = smooth(now);
   const p = prediction ? smooth(prediction) : undefined;
   const { xMax, yMin, yMax } = extentOf(p ? [s, n, p] : [s, n], distanceKm);
-  const x = (v: number) => PAD.left + (v / xMax) * (W - PAD.left - PAD.right);
-  const y = (v: number) => H - PAD.bottom - ((v - yMin) / (yMax - yMin)) * (H - PAD.top - PAD.bottom);
-  const description = `Profile of a river from its outlet on the left to its head ${Math.round(xMax)} kilometres upstream. ` +
-    `The outlet is ${Math.round(outletM)} metres above sea level.`;
+  // Left is the river's head and right is the outlet.
+  const x = (d: number) => PAD.left + ((xMax - d) / xMax) * (SIZE - PAD.left - PAD.right);
+  const y = (v: number) => SIZE - PAD.bottom - ((v - yMin) / (yMax - yMin)) * (SIZE - PAD.top - PAD.bottom);
+  const point = (i: number) => `${x(distanceKm[i]).toFixed(1)},${y(n[i]).toFixed(1)}`;
+  const floor = SIZE - PAD.bottom;
+  const ground = `M${x(0).toFixed(1)},${floor} ` + n.map((_, i) => `L${point(i)}`).join(" ")
+    + ` L${x(xMax).toFixed(1)},${floor} Z`;
+  const line = (values: number[]) => values.map((v, i) => `${i === 0 ? "M" : "L"}${x(distanceKm[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const outlet = n[0];
+  // Standing water, drawn from the model's own depth on each cell of the river.
+  const lakePath = water.map((depth, i) => {
+    if (i === 0 || depth <= 0 || water[i - 1] <= 0) return "";
+    const at = (j: number) => `${x(distanceKm[j]).toFixed(1)},${y(n[j] + water[j]).toFixed(1)}`;
+    return `M${point(i - 1)} L${at(i - 1)} L${at(i)} L${point(i)} Z`;
+  }).join(" ");
+  const description = `Side view of the river from its head on the left, ${Math.round(xMax)} kilometres upstream, ` +
+    `to its outlet on the right, ${Math.round(outlet)} metres above sea level.`;
   return (
-    <svg className="lesson-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={description}>
-      <line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={H - PAD.bottom} className="lesson-axis" />
-      <line x1={PAD.left} x2={W - PAD.right} y1={H - PAD.bottom} y2={H - PAD.bottom} className="lesson-axis" />
+    <svg className="lesson-chart" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={description}>
+      <path d={ground} fill={GROUND} />
+      {lakePath && <path d={lakePath} fill={WATER} stroke={WATER} strokeWidth={1} />}
+      <path d={line(s)} className="lesson-line" data-line="start" />
+      {p && <path d={line(p)} className="lesson-line" data-line="prediction" />}
+      {n.slice(1).map((_, j) => {
+        const i = j + 1;
+        return (
+          <path key={i} d={`M${point(i - 1)} L${point(i)}`} className="lesson-line" data-line="now"
+            stroke={cut[i - 1] && cut[i] ? CUT : RIVER} />
+        );
+      })}
+      <circle cx={x(0)} cy={y(outlet)} r={6} className="lesson-outlet" />
+      <line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={floor} className="lesson-axis" />
+      <line x1={PAD.left} x2={SIZE - PAD.right} y1={floor} y2={floor} className="lesson-axis" />
       <text x={PAD.left - 8} y={y(yMax) + 4} textAnchor="end" className="lesson-tick">{Math.round(yMax)}</text>
       <text x={PAD.left - 8} y={y(yMin)} textAnchor="end" className="lesson-tick">{Math.round(yMin)}</text>
-      <text x={PAD.left} y={H - PAD.bottom + 16} textAnchor="middle" className="lesson-tick">0</text>
-      <text x={W - PAD.right} y={H - PAD.bottom + 16} textAnchor="end" className="lesson-tick">{Math.round(xMax)}</text>
-      <text x={(W + PAD.left) / 2} y={H - 6} textAnchor="middle" className="lesson-tick">Distance upstream from the outlet (km)</text>
-      <text transform={`translate(14 ${H / 2}) rotate(-90)`} textAnchor="middle" className="lesson-tick">Height of the river bed (m)</text>
-      <path d={path(s, distanceKm, x, y)} className="lesson-line" data-line="start" />
-      {p && <path d={path(p, distanceKm, x, y)} className="lesson-line" data-line="prediction" />}
-      <path d={path(n, distanceKm, x, y)} className="lesson-line" data-line="now" />
-      <circle cx={x(0)} cy={y(n[0])} r={5} className="lesson-outlet" />
-      {lakeDepthM > 0 && (
-        <text x={x(0) + 10} y={y(n[0]) - 10} className="lesson-tick" data-tone="warn">
-          Water stands up to {Math.round(lakeDepthM)} m deep behind the outlet
-        </text>
-      )}
+      <text x={PAD.left} y={floor + 16} textAnchor="start" className="lesson-tick">head</text>
+      <text x={SIZE - PAD.right} y={floor + 16} textAnchor="end" className="lesson-tick">outlet</text>
+      <text x={(SIZE + PAD.left) / 2} y={SIZE - 6} textAnchor="middle" className="lesson-tick">Along the river, {Math.round(xMax)} km (downhill →)</text>
+      <text transform={`translate(13 ${SIZE / 2}) rotate(-90)`} textAnchor="middle" className="lesson-tick">Height of the river bed (m)</text>
     </svg>
   );
 }

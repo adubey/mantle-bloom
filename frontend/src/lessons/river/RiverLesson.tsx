@@ -10,7 +10,7 @@ import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
 import { ProfileChart } from "./ProfileChart";
 import {
-  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutReachKm, DROP_TARGET_M, predictionProfile, PREDICTIONS,
+  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutMask, cutReachKm, DROP_TARGET_M, predictionProfile, PREDICTIONS,
   type PredictionId,
 } from "./riverModel";
 import { riverApi, useRiverRun, type RiverApi, type RiverView } from "./useRiverRun";
@@ -42,11 +42,22 @@ function Stage({ river, frame, predicted }: { river: RiverView; frame: number; p
   const now = shown.frames[k];
   return (
     <>
-      <img className="lesson-map" data-shape="square" src={shown.imageUrls[k]}
-        alt={`Map of a mountain range with one river in yellow. The outlet is at the ringed dot, ${Math.round(now[0])} metres high.`} />
+      <div className="lesson-pair">
+        <figure>
+          <img className="lesson-map" data-shape="square" src={shown.imageUrls[k]}
+            alt={`Map of a mountain range with one river in yellow flowing down to its outlet at the bottom, ${Math.round(now[0])} metres high.`} />
+          <figcaption>Map, seen from above</figcaption>
+        </figure>
+        <figure>
+          <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} cut={cutMask(shown, still, k)} water={shown.lakeAlong[k]}
+            prediction={predicted} />
+          <figcaption>The yellow river from the side</figcaption>
+        </figure>
+      </div>
       <p className="lesson-legend">
         <span data-key="river">Yellow</span> the river we follow. <span data-key="cut">Pink</span> where it has been cut lower than it
-        would have been. <span data-key="land">Orange</span> other land cut lower. Blue: other rivers and lakes. White dot: the outlet.
+        would have been. <span data-key="land">Orange</span> other land cut lower. <span data-key="water">Blue</span> other
+        rivers and lakes. White dot: the outlet. Grey line: the river before.{predicted ? " Dashed purple: your prediction." : ""} The side view is drawn smoothed.
       </p>
       <div className="lesson-readout">
         <span>Outlet height<br /><strong>{Math.round(now[0])} m</strong></span>
@@ -62,13 +73,6 @@ function Stage({ river, frame, predicted }: { river: RiverView; frame: number; p
           The model did not answer. {river.error}{" "}
           <button type="button" className="lesson-btn" data-variant="quiet" onClick={river.retry}>Try again</button>
         </p>
-      )}
-      {predicted && (
-        <>
-          <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} prediction={predicted}
-            lakeDepthM={shown.lakeDepthM[k]} outletM={now[0]} />
-          <p className="lesson-note">Side view of the yellow river, outlet on the left. Grey: before. Teal: now. Dashed: your prediction.</p>
-        </>
       )}
     </>
   );
@@ -147,7 +151,7 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
   const steps: WizardStep[] = [
     {
       title: "Meet the river",
-      prompt: "This is a mountain range the model built, seen from above with north at the top. Rivers drain the high ground. We will follow the yellow one down to its outlet, the white dot at the edge of the map, where it leaves the land.",
+      prompt: "This is a mountain range the model built, seen from above, with its side view next to it. Rivers run downhill. We will follow the yellow one down the map to its outlet, the white dot at the bottom edge, where it leaves the land.",
     },
     {
       title: "Make a prediction",

@@ -14,6 +14,8 @@ export interface RiverRun {
   distanceKm: number[];
   frames: number[][];
   lakeDepthM: number[];
+  // Water depth (m) on each cell of the river after each step.
+  lakeAlong: number[][];
   // The range after each step, as ready-to-show image URLs (north up).
   imageUrls: string[];
 }
@@ -55,15 +57,21 @@ export function predictionProfile(id: PredictionId, start: number[], distanceKm:
   return start;
 }
 
-// How far upstream (km) the bed is more than CUT_THRESHOLD_M lower than it is with no change,
-// at step `k`. Zero before any step.
-export function cutReachKm(run: RiverRun, still: RiverRun, k: number): number {
+// Which stretches of the river (outlet first) are more than CUT_THRESHOLD_M lower at step `k` than
+// they are with no change: the stretches the map draws pink.
+export function cutMask(run: RiverRun, still: RiverRun, k: number): boolean[] {
   const now = smooth(run.frames[k]);
   const base = smooth(still.frames[k]);
+  return now.map((h, i) => base[i] - h > CUT_THRESHOLD_M);
+}
+
+// How far up the river (km from the outlet) the cut has reached at step `k`. Zero before any step.
+export function cutReachKm(run: RiverRun, still: RiverRun, k: number): number {
+  const cut = cutMask(run, still, k);
   let reach = 0;
-  for (let i = 0; i < now.length; i++) {
-    if (base[i] - now[i] > CUT_THRESHOLD_M) reach = run.distanceKm[i];
-  }
+  cut.forEach((c, i) => {
+    if (c) reach = run.distanceKm[i];
+  });
   return reach;
 }
 

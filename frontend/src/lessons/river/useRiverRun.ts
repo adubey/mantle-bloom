@@ -9,16 +9,20 @@ export interface RiverApi {
   run(changeM: number): Promise<RiverRun>;
 }
 
+// Answers are cached by the browser for an hour; bump this when the response's shape changes so a
+// page never meets an older cached copy of it.
+const RESPONSE_VERSION = 2;
+
 export const riverApi: RiverApi = {
   async run(changeM) {
-    const res = await fetch(`${API_BASE}/public/lessons/river?change=${changeM}`);
+    const res = await fetch(`${API_BASE}/public/lessons/river?change=${changeM}&v=${RESPONSE_VERSION}`);
     if (!res.ok) throw new Error(`The lesson server answered ${res.status}.`);
     const body = (await res.json()) as {
-      change_m: number; step_years: number; distance_km: number[]; frames: number[][]; lake_depth_m: number[]; images: string[];
+      change_m: number; step_years: number; distance_km: number[]; frames: number[][]; lake_depth_m: number[]; lake_along: number[][]; images: string[];
     };
     return {
       changeM: body.change_m, stepYears: body.step_years, distanceKm: body.distance_km,
-      frames: body.frames, lakeDepthM: body.lake_depth_m,
+      frames: body.frames, lakeDepthM: body.lake_depth_m, lakeAlong: body.lake_along,
       imageUrls: body.images.map((b64) => `data:image/jpeg;base64,${b64}`),
     };
   },
