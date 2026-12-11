@@ -47,7 +47,7 @@ container's life.
 
 ## Not measured
 
-- Cold wake time of the first lesson request after the worker retires.
+- Cold wake time of the first lesson request after the worker retires, on Railway. `docs/hosting.md` has a local figure (1.4 to 1.7 s including worker start and loading the save); it has not been checked on Railway.
 - A baseline with the worker asleep. Every reading had it running, kept up by something other than
   the lesson (probably an open admin tab).
 - The end state of the first worker after the sweep, because it retired before the third reading.
