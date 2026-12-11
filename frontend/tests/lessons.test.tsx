@@ -8,7 +8,9 @@ import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
 import { formatSigned, nextIndex, previousIndex } from "../src/lessons/stepMath";
 import { landGainPercent, landLossPercent, millionKm2 } from "../src/lessons/seaLevel/seaLevelModel";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../src/lessons/useIdleTimeout";
-import { useSeaLevel, type SeaLevelApi } from "../src/lessons/seaLevel/useSeaLevel";
+import { Intro } from "../src/lessons/seaLevel/Intro";
+import SeaLevelLesson from "../src/lessons/seaLevel/SeaLevelLesson";
+import { useSeaLevel, type SeaLevelApi, type SeaLevelView } from "../src/lessons/seaLevel/useSeaLevel";
 import { Wizard, type WizardStep } from "../src/lessons/Wizard";
 
 afterEach(cleanup);
@@ -260,5 +262,67 @@ describe("useIdleTimeout", () => {
 
   it("is ten minutes", () => {
     assert.equal(LESSON_IDLE_MS, 600000);
+  });
+});
+
+describe("sea-level lesson intro", () => {
+  const view = (over: Partial<SeaLevelView>): SeaLevelView => ({
+    levelM: 0, setLevel: () => {}, retry: () => {}, shown: null, landByLevel: {}, busy: false, error: null, ...over,
+  });
+
+  it("says what the lesson is and never holds Start back", () => {
+    let started = 0;
+    render(<Intro sea={view({ busy: true })} onStart={() => { started++; }} />);
+    assert.ok(screen.getByText(/A coastline looks permanent/));
+    assert.ok(screen.getByText(/how a change in sea level changes what the Earth looks like/));
+    assert.equal(screen.queryByText(/ready/i), null);
+    const start = screen.getByRole("button", { name: "Start" }) as HTMLButtonElement;
+    assert.equal(start.disabled, false);
+    fireEvent.click(start);
+    assert.equal(started, 1);
+  });
+
+  it("points to the three open textbooks, each link opening in a new tab", () => {
+    render(<Intro sea={view({})} onStart={() => {}} />);
+    const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    for (const part of ["opentextbc.ca/physicalgeology2ed", "geo.libretexts.org", "pressbooks.lib.vt.edu/introearthscience2e"]) {
+      assert.ok(hrefs.some((h) => h?.includes(part)), part);
+    }
+    for (const link of screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("https://"))) {
+      assert.equal(link.getAttribute("target"), "_blank");
+      assert.match(link.getAttribute("rel") ?? "", /noopener/);
+    }
+  });
+
+  it("offers a retry when the map did not load", () => {
+    let retried = 0;
+    render(<Intro sea={view({ error: "down", retry: () => { retried++; } })} onStart={() => {}} />);
+    assert.ok(screen.getByText(/The map did not load/));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    assert.equal(retried, 1);
+  });
+});
+
+describe("sea-level lesson run", () => {
+  afterEach(() => mock.restoreAll());
+
+  it("requests Earth from the intro, so the first step opens on a drawn map", async () => {
+    const urls: string[] = [];
+    mock.method(globalThis, "fetch", async (url: string) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ sea_level_m: 0, image_base64: "AAAA", land_area_km2: 1.5e8 }), { status: 200 });
+    });
+    render(<SeaLevelLesson />);
+    assert.ok(screen.getByRole("heading", { name: "How does sea level move the shoreline?" }));
+    assert.equal(screen.queryByText("Earth today"), null);
+    await waitFor(() => assert.equal(urls.length, 1));
+    assert.match(urls[0], /\/public\/lessons\/sea-level\?level=0$/);
+    // Let the answer land, as it would while the student reads.
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    assert.ok(screen.getByText("Earth today"));
+    assert.ok(screen.getByRole("img", { name: /Map of Earth/ }));
+    assert.equal(screen.queryByText("Loading Earth…"), null);
+    assert.equal(urls.length, 1);
   });
 });

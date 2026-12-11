@@ -10,6 +10,7 @@ import {
   FALL_TARGET_M, GUESSES, landGainPercent, landLossPercent, millionKm2, RISE_TARGET_M, SEA_MAX_M, SEA_MIN_M, SEA_STEP_M,
   type Guess,
 } from "./seaLevelModel";
+import { Intro } from "./Intro";
 import { useSeaLevel, type SeaLevelView } from "./useSeaLevel";
 
 function Stage({ sea }: { sea: SeaLevelView }) {
@@ -73,8 +74,7 @@ function Result({ sea, guess }: { sea: SeaLevelView; guess: Guess | null }) {
   );
 }
 
-function Lesson({ onEnd }: { onEnd: (reason: EndReason) => void }) {
-  const sea = useSeaLevel();
+function Lesson({ sea, onEnd }: { sea: SeaLevelView; onEnd: (reason: EndReason) => void }) {
   const [index, setIndex] = useState(0);
   const [guess, setGuess] = useState<Guess | null>(null);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
@@ -142,8 +142,19 @@ function Ended({ reason, onRestart }: { reason: EndReason; onRestart: () => void
   );
 }
 
+// One run of the lesson: the opening screen, then the steps. The map is requested from the
+// opening screen on, so it is drawn by the time the student starts (#1229). A restart skips the
+// opening, since the server is already awake.
+function Run({ skipIntro, onEnd }: { skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
+  const sea = useSeaLevel();
+  const [started, setStarted] = useState(skipIntro);
+  return started ? <Lesson sea={sea} onEnd={onEnd} /> : <Intro sea={sea} onStart={() => setStarted(true)} />;
+}
+
 export default function SeaLevelLesson() {
   const [ended, setEnded] = useState<EndReason | null>(null);
-  if (ended) return <Ended reason={ended} onRestart={() => setEnded(null)} />;
-  return <Lesson onEnd={setEnded} />;
+  // Each run starts from a fresh slider and nothing visited, so a restart is a new Run.
+  const [run, setRun] = useState(0);
+  if (ended) return <Ended reason={ended} onRestart={() => { setEnded(null); setRun((n) => n + 1); }} />;
+  return <Run key={run} skipIntro={run > 0} onEnd={setEnded} />;
 }
