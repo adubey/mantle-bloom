@@ -87,8 +87,8 @@ class RiverLesson:
             if cached is not None:
                 return cached
             model = copy.deepcopy(self._start)
-            model.set_base_level(model.base_elevation_m + change_m)
             frames = [self._profile(model)]
+            model.set_base_level(model.base_elevation_m + change_m)
             lakes = [0]
             for _ in range(RESPONSE_STEPS):
                 model.step(STEP_YEARS)

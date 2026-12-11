@@ -154,6 +154,13 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   the elevation view. The answer depends only on `level`: nothing is kept per student. `400` for a
   non-finite level, `422` for a non-number, `503` when the lesson save is not on the server, and on the
   hosted entry point `429` past 60 requests in 10 seconds from one client.
+- `GET /public/lessons/river?change=<metres>`: one river on a relaxed mountain range after its outlet
+  moves by `change` metres, as `{"change_m", "step_years", "distance_km", "frames", "lake_depth_m"}`.
+  `frames[k][i]` is the bed height (m) `distance_km[i]` upstream of the outlet after `k` steps of
+  20,000 years (`frames[0]` is before the change); `lake_depth_m[k]` is the deepest standing water on
+  the river's cells. The change is clamped to -500..300 m and snapped to 100 m, so nine runs exist,
+  each computed once (the range is built in memory from a fixed seed; no save is needed) and cached.
+  Same errors and rate limit as the sea-level route; `503` if the Rust extension is not built.
 
 ## World registry routes
 

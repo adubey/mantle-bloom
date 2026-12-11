@@ -32,6 +32,22 @@ def test_base_level_defaults_to_the_old_constant_and_pins_the_edges():
     assert float(model.z[0].max()) == -50.0 and float(model.z[-1].min()) == -50.0
 
 
+def test_base_level_must_be_finite_and_books_its_rock():
+    model = range_model.MountainRange(n=250, seed=2)
+    with pytest.raises(ValueError):
+        model.set_base_level(math.nan)
+    before = model.edge_out_m3
+    model.set_base_level(300.0)
+    assert float(model.z[0].min()) == 300.0
+    assert model.edge_out_m3 < before  # rock was added at the edge
+
+
+def test_a_fall_starts_cutting_inland_in_its_first_step(lesson):
+    still, fall = lesson.run(0), lesson.run(-300)
+    assert fall.frames[0] == still.frames[0]
+    assert any(a < b for a, b in zip(fall.frames[1][1:], still.frames[1][1:]))
+
+
 def test_the_river_runs_from_its_outlet_upstream(lesson):
     run = lesson.run(0)
     assert run.distance_km[0] == 0.0 and run.distance_km == sorted(run.distance_km)
@@ -55,6 +71,7 @@ def test_a_fall_cuts_the_mouth_at_once_and_the_wave_moves_upstream(lesson):
 def test_a_rise_drowns_the_river_mouth_then_fills(lesson):
     rise = lesson.run(300)
     assert rise.frames[1][0] == range_model.BASE_ELEVATION_M + 300
+    assert rise.lake_depth_m[1] > 20, "the first step after a rise already sees the new outlet"
     assert max(rise.lake_depth_m) > 20
     assert rise.lake_depth_m[-1] < max(rise.lake_depth_m)
 

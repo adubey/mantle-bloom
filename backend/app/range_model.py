@@ -8,6 +8,7 @@ Rows run south to north, columns west to east. Anything leaving the map is gone.
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass, replace
 
@@ -108,10 +109,14 @@ class MountainRange:
         self.controls = replace(self.controls, **changes)
 
     def set_base_level(self, elevation_m: float) -> None:
-        """Move the height the north and south edges drain to. The edge rows jump to it on the
-        next step; rivers then cut down to it (a fall) or back up behind it (a rise), at the pace
-        the stream-power law allows. The rock this adds or removes is booked as edge exchange."""
+        """Move the height the north and south edges drain to. The edge rows jump to it now, so the
+        next step's drainage, incision and lakes already see the new outlet; rivers then cut down to
+        it (a fall) or back up behind it (a rise), at the pace the stream-power law allows. The
+        rock this adds or removes is booked as edge exchange."""
+        if not math.isfinite(elevation_m):
+            raise ValueError("base level must be a finite number of metres")
         self.base_elevation_m = float(elevation_m)
+        self._pin_base_level()
 
     def lower_terrain(self, east_km: float, north_km: float, radius_km: float, depth_m: float) -> float:
         """Lower the ground under a circular brush by up to `depth_m` at its centre, fading
