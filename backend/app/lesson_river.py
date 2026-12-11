@@ -36,6 +36,8 @@ class RiverRun:
     frames: list[list[int]]
     # Deepest standing water on the river's cells after each step (0 for a free-flowing river).
     lake_depth_m: list[int]
+    # lake_along[k][i]: depth of standing water (m) on the river's cell i after k steps (0 if none).
+    lake_along: list[list[int]]
     # images[k]: the range after k steps, as base64 JPEG (north up), with the river and the cut marked.
     images: list[str]
 
@@ -87,6 +89,9 @@ class RiverLesson:
     def _profile(self, model: range_model.MountainRange) -> list[int]:
         return [int(round(v)) for v in model.z[self._rows, self._cols]]
 
+    def _water(self, model: range_model.MountainRange) -> list[int]:
+        return [int(round(v)) for v in model.lake[self._rows, self._cols]]
+
     def _image(self, model: range_model.MountainRange, k: int) -> str:
         unchanged = self._still_z[k] if self._still_z is not None else None
         return base64.b64encode(lesson_river_render.render_map(model, self._path_array, unchanged)).decode("ascii")
@@ -114,11 +119,13 @@ class RiverLesson:
         images = [self._image(model, 0)]
         model.set_base_level(model.base_elevation_m + change_m)
         lakes = [0]
+        water = [self._water(model)]
         for k in range(1, RESPONSE_STEPS + 1):
             model.step(STEP_YEARS)
             if keep:
                 zs.append(model.z.copy())
             frames.append(self._profile(model))
             images.append(self._image(model, k))
-            lakes.append(int(round(float(model.lake[self._rows, self._cols].max()))))
-        return RiverRun(change_m, STEP_YEARS, self._distance_km, frames, lakes, images)
+            water.append(self._water(model))
+            lakes.append(max(water[-1]))
+        return RiverRun(change_m, STEP_YEARS, self._distance_km, frames, lakes, water, images)

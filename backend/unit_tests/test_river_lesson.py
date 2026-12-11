@@ -76,6 +76,7 @@ def test_a_rise_drowns_the_river_mouth_then_fills(lesson):
     assert rise.frames[1][0] == range_model.BASE_ELEVATION_M + 300
     assert rise.lake_depth_m[1] > 20, "the first step after a rise already sees the new outlet"
     assert max(rise.lake_depth_m) > 20
+    assert len(rise.lake_along[1]) == len(rise.distance_km) and max(rise.lake_along[1]) == rise.lake_depth_m[1]
     assert rise.lake_depth_m[-1] < max(rise.lake_depth_m)
 
 
@@ -95,7 +96,7 @@ def test_route_returns_the_snapped_run_and_rejects_nonsense(lesson, monkeypatch)
     assert reply.status_code == 200
     body = reply.json()
     assert body["change_m"] == -300 and body["step_years"] == 20_000.0
-    assert len(body["frames"]) == len(body["lake_depth_m"]) == lesson_river.RESPONSE_STEPS + 1
+    assert len(body["frames"]) == len(body["lake_depth_m"]) == len(body["lake_along"]) == lesson_river.RESPONSE_STEPS + 1
     assert "max-age" in reply.headers["cache-control"]
     assert client.get("/public/lessons/river", params={"change": "nan"}).status_code == 400
     assert client.get("/public/lessons/river", params={"change": "deep"}).status_code == 422
@@ -141,5 +142,15 @@ def test_every_step_has_a_north_up_map_and_a_fall_turns_the_cut_river_pink(lesso
         return int(((r > 220) & (g < 70) & (b > 100) & (b < 190)).sum())
 
     assert pink(first) == 0, "nothing is cut at the moment of the change"
-    assert pink(_pixels(fall.images[-1])) > pink(_pixels(fall.images[2])) > 20, "the cut river grows upstream"
+    assert pink(_pixels(fall.images[-1])) > 100 > pink(_pixels(fall.images[1])) < pink(_pixels(fall.images[6])) < pink(_pixels(fall.images[-1])), "the cut river grows upstream"
     assert pink(_pixels(still.images[-1])) == 0, "the unchanged range has no cut to mark"
+
+
+def test_the_outlet_is_drawn_at_the_bottom_of_the_map(lesson):
+    import numpy as np
+
+    pixels = np.asarray(_pixels(lesson.run(0).images[0])).astype(int)
+    white = (pixels > 240).all(axis=2)
+    rows = np.nonzero(white)[0]
+    assert (white[-14:].sum()) > 30, "the white outlet dot sits in the bottom rows"
+    assert rows.size and rows.max() > pixels.shape[0] - 8

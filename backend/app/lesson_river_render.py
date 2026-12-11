@@ -43,19 +43,23 @@ def _ground(z: np.ndarray, rain: np.ndarray) -> np.ndarray:
     return _mix(color, (0.50, 0.48, 0.47), _smoothstep(3800.0, 4800.0, z))
 
 
-def _hillshade(z: np.ndarray, dx: float) -> np.ndarray:
+def _hillshade(z: np.ndarray, dx: float, light_from: tuple[float, float] = (-1.0, 1.0)) -> np.ndarray:
+    """Shading lit from the upper left of the picture; `light_from` is the (east, north) sign of the
+    light's side in the model's own axes, which changes when the map is turned over."""
     dz_north, dz_east = np.gradient(z, dx)
     slope_east, slope_north = dz_east * EXAGGERATION, dz_north * EXAGGERATION
     norm = np.sqrt(slope_east**2 + slope_north**2 + 1.0)
-    light = np.maximum((-slope_east * _LIGHT[0] - slope_north * _LIGHT[1] + _LIGHT[2]) / norm, 0.0)
+    east, north = light_from[0] * abs(_LIGHT[0]), light_from[1] * abs(_LIGHT[1])
+    light = np.maximum((-slope_east * east - slope_north * north + _LIGHT[2]) / norm, 0.0)
     return 0.45 + 0.9 * light
 
 
 def render_map(
     model: range_model.MountainRange, path: np.ndarray, unchanged_z: np.ndarray | None = None,
 ) -> bytes:
-    """A JPEG of the range with north up. `path` is the (row, column) cells of the followed river,
-    outlet first; `unchanged_z` is the elevation the same moment would have with no outlet change."""
+    """A JPEG of the range. `path` is the (row, column) cells of the followed river,
+    outlet first, and the map is turned so the river flows down the picture to its outlet at the bottom
+    (which puts north at the bottom when the outlet is on the north edge); `unchanged_z` is the elevation the same moment would have with no outlet change."""
     z, n = model.z, model.n
     rain = range_model._upsample(model.precip, n)
     color = _ground(z, rain)
@@ -68,7 +72,9 @@ def render_map(
     glacier = _mix(np.broadcast_to(np.array([0.93, 0.96, 0.98]), z.shape + (3,)), (0.66, 0.80, 0.90),
                    _smoothstep(80.0, 400.0, model.ice))
     color = _mix(color, glacier, _smoothstep(2.0, 25.0, model.ice))
-    color = color * _hillshade(z, model.dx)[..., None]
+    north_edge = int(path[0, 0]) > n // 2
+    # Shaded as if lit from the upper left of the picture, whichever way the map is turned.
+    color = color * _hillshade(z, model.dx, (1.0, -1.0) if north_edge else (-1.0, 1.0))[..., None]
     on_path = np.zeros(z.shape, bool)
     on_path[path[:, 0], path[:, 1]] = True
     cut = (unchanged_z - z) > CUT_THRESHOLD_M if unchanged_z is not None else np.zeros(z.shape, bool)
@@ -81,7 +87,11 @@ def render_map(
     d2 = (yy - row) ** 2 + (xx - col) ** 2
     color = _mix(color, (0.1, 0.1, 0.1), (d2 <= 49).astype(float))
     color = _mix(color, (1.0, 1.0, 1.0), (d2 <= 25).astype(float))
-    pixels = np.clip(np.flipud(color) * 255.0, 0, 255).astype(np.uint8)
+    # Row 0 is the south edge. A river leaving by the south edge is already at the bottom once the
+    # rows are flipped; one leaving by the north edge is at the bottom with the rows left as they are
+    # and the columns flipped, which keeps the picture a turn, not a mirror image.
+    turned = np.fliplr(color) if north_edge else np.flipud(color)
+    pixels = np.clip(turned * 255.0, 0, 255).astype(np.uint8)
     out = io.BytesIO()
     Image.fromarray(pixels).save(out, format="JPEG", quality=JPEG_QUALITY)
     return out.getvalue()
