@@ -270,21 +270,21 @@ describe("sea-level lesson intro", () => {
     levelM: 0, setLevel: () => {}, retry: () => {}, shown: null, landByLevel: {}, busy: false, error: null, ...over,
   });
 
-  it("says the map is loading, then ready, and never holds Start back", () => {
+  it("says what the lesson is and never holds Start back", () => {
     let started = 0;
-    const { rerender } = render(<Intro sea={view({ busy: true })} onStart={() => { started++; }} />);
-    assert.ok(screen.getByText("Getting Earth ready…"));
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    render(<Intro sea={view({ busy: true })} onStart={() => { started++; }} />);
+    assert.ok(screen.getByText(/Guess how much of today's land/));
+    assert.equal(screen.queryByText(/ready/i), null);
+    const start = screen.getByRole("button", { name: "Start" }) as HTMLButtonElement;
+    assert.equal(start.disabled, false);
+    fireEvent.click(start);
     assert.equal(started, 1);
-    rerender(<Intro sea={view({ shown: { levelM: 0, imageUrl: "map" } })} onStart={() => { started++; }} />);
-    assert.ok(screen.getByText("Earth is ready."));
-    assert.equal((screen.getByRole("button", { name: "Start" }) as HTMLButtonElement).disabled, false);
   });
 
   it("offers a retry when the map did not load", () => {
     let retried = 0;
     render(<Intro sea={view({ error: "down", retry: () => { retried++; } })} onStart={() => {}} />);
-    assert.ok(screen.getByText("Earth did not load."));
+    assert.ok(screen.getByText(/The map did not load/));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     assert.equal(retried, 1);
   });
@@ -302,9 +302,10 @@ describe("sea-level lesson run", () => {
     render(<SeaLevelLesson />);
     assert.ok(screen.getByRole("heading", { name: "How does sea level move the shoreline?" }));
     assert.equal(screen.queryByText("Earth today"), null);
-    await waitFor(() => assert.ok(screen.getByText("Earth is ready.")));
-    assert.equal(urls.length, 1);
+    await waitFor(() => assert.equal(urls.length, 1));
     assert.match(urls[0], /\/public\/lessons\/sea-level\?level=0$/);
+    // Let the answer land, as it would while the student reads.
+    await act(async () => { await Promise.resolve(); });
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     assert.ok(screen.getByText("Earth today"));
     assert.ok(screen.getByRole("img", { name: /Map of Earth/ }));
