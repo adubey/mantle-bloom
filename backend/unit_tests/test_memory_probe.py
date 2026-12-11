@@ -65,3 +65,10 @@ def test_snapshot_reads_the_worker_only_while_it_runs(tmp_path, monkeypatch):
     awake = SimpleNamespace(running=True, ready=True, generation=3, process=SimpleNamespace(pid=7))
     worker = memory_probe.snapshot(awake)["worker"]
     assert worker["rss_bytes"] == 409_600 and worker["peak_rss_bytes"] == 512_000 and worker["pid"] == 7
+
+
+def test_an_unparseable_status_line_is_skipped_not_fatal(tmp_path, monkeypatch):
+    monkeypatch.setattr(memory_probe, "_PROC", tmp_path)
+    (tmp_path / "self").mkdir()
+    (tmp_path / "self" / "status").write_text("VmHWM:\t?? kB\nVmRSS:\t8 kB\n")
+    assert memory_probe.process_memory() == {"pid": None, "rss_bytes": 8192, "peak_rss_bytes": None}

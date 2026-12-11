@@ -57,7 +57,10 @@ def process_memory(pid: int | str = "self") -> dict | None:
     for line in text.splitlines():
         name, _, rest = line.partition(":")
         if name in ("VmRSS", "VmHWM"):
-            figures[name] = int(rest.split()[0]) * _KIB
+            try:
+                figures[name] = int(rest.split()[0]) * _KIB
+            except (ValueError, IndexError):
+                continue
     if "VmRSS" not in figures:
         return None
     return {"pid": int(pid) if pid != "self" else None, "rss_bytes": figures["VmRSS"],
@@ -66,7 +69,8 @@ def process_memory(pid: int | str = "self") -> dict | None:
 
 def container_memory() -> dict:
     """The container's cgroup, in bytes. `used_bytes` is what the limit is enforced against, so
-    it counts page cache as well as the processes' own memory; `anon_bytes` is the latter."""
+    it counts page cache as well as the processes' own memory; `anon_bytes` is the latter. On
+    cgroup v1 it is the kernel's `rss`, which also counts swap cache (zero unless the host swaps)."""
     if (_CGROUP / "memory.current").exists():  # cgroup v2
         stat = _keyed(_CGROUP / "memory.stat")
         return {

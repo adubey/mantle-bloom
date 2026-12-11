@@ -87,7 +87,8 @@ hosted docs include the admin API.
 container's cgroup (used, peak, limit, and the anonymous/page-cache split), this process's
 resident set, and the worker's while it runs. Railway doesn't document whether its Metrics
 tab samples the cgroup or process memory, so compare `/statusz` with `railway metrics --memory`
-when measuring (#1229). Figures are null off Linux. To measure a lesson, request it first
+when measuring (#1229). Figures are null off Linux. On cgroup v1 `anon_bytes` is the kernel's
+`rss`, which also counts swap cache. To measure a lesson, request it first
 (`/public/lessons/sea-level?level=0` loads the lesson into the worker), then read `/statusz`.
 
 To avoid generating on the host at all, generate locally and upload the result: File > Save
