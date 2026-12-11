@@ -4,7 +4,7 @@ import { afterEach, describe, it } from "node:test";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { LESSONS } from "../src/lessons/lessonCatalog";
 import RiverLesson from "../src/lessons/river/RiverLesson";
-import { cutMask, cutReachKm, predictionProfile, smooth, type RiverRun } from "../src/lessons/river/riverModel";
+import { cutMask, cutReachKm, formatYears, predictionProfile, smooth, type RiverRun } from "../src/lessons/river/riverModel";
 import { riverApi, useRiverRun, type RiverApi } from "../src/lessons/river/useRiverRun";
 
 afterEach(cleanup);
@@ -23,7 +23,21 @@ function fakeRun(changeM: number): RiverRun {
 
 const api: RiverApi = { run: async (c) => fakeRun(c) };
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
 describe("river model helpers", () => {
+  it("writes model time in thousands of years, then millions", () => {
+    assert.equal(formatYears(0), "0 thousand years");
+    assert.equal(formatYears(50_000), "50 thousand years");
+    assert.equal(formatYears(950_000), "950 thousand years");
+    assert.equal(formatYears(1_000_000), "1 million years");
+    assert.equal(formatYears(1_500_000), "1.5 million years");
+  });
+
   it("smooths the middle and keeps the outlet exact", () => {
     const out = smooth([0, 0, 100, 0, 0, 0, 7]);
     assert.equal(out[0], 0);
@@ -97,6 +111,41 @@ describe("riverApi", () => {
   });
 });
 
+describe("warm-up and the picture while a run loads", () => {
+  it("warms the first runs in the background and counts them", async () => {
+    const asked: number[] = [];
+    const counting: RiverApi = { run: async (c) => { asked.push(c); return fakeRun(c); } };
+    const { result } = renderHook(() => useRiverRun(counting, [0, -500, -100]));
+    await waitFor(() => assert.equal(result.current.warmed, 3));
+    assert.deepEqual(asked, [0, -500, -100], "each run is asked for once, in order");
+    assert.equal(result.current.warmTotal, 3);
+  });
+
+  it("keeps drawing the last run, not the unchanged river, while a new one is on its way", async () => {
+    const gate = deferred<RiverRun>();
+    const slow: RiverApi = { run: (c) => (c === -300 ? gate.promise : Promise.resolve(fakeRun(c))) };
+    const { result } = renderHook(() => useRiverRun(slow, [0, -500]));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    act(() => result.current.setChange(-500));
+    await waitFor(() => assert.equal(result.current.shown?.changeM, -500));
+    act(() => result.current.setChange(-300));
+    assert.equal(result.current.run, null);
+    assert.equal(result.current.shown?.changeM, -500, "still the last picture, not 0 m");
+    assert.equal(result.current.busy, true);
+    await act(async () => { gate.resolve(fakeRun(-300)); });
+    await waitFor(() => assert.equal(result.current.shown?.changeM, -300));
+  });
+
+  it("asks only once when the warm-up and the slider want the same run", async () => {
+    let calls = 0;
+    const once: RiverApi = { run: async (c) => { calls++; await new Promise((r) => setTimeout(r, 5)); return fakeRun(c); } };
+    const { result } = renderHook(() => useRiverRun(once, [0, -500]));
+    act(() => result.current.setChange(-500));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.equal(calls, 2);
+  });
+});
+
 describe("RiverLesson", () => {
   it("is listed in the catalog", () => {
     assert.ok(LESSONS.some((l) => l.slug === "river"));
@@ -105,6 +154,10 @@ describe("RiverLesson", () => {
   it("holds Next until the prediction is made, then walks through to the result", async () => {
     render(<RiverLesson api={api} />);
     await waitFor(() => assert.ok(screen.getByRole("img", { name: /Map of a mountain range/ })));
+    // The introduction: held until the model has warmed up, with pointers to open textbooks.
+    await waitFor(() => assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, false));
+    assert.ok(screen.getByRole("link", { name: /Earle, Physical Geology, 13.2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, true);
     fireEvent.click(screen.getByRole("button", { name: /moves upstream/ }));
@@ -116,6 +169,8 @@ describe("RiverLesson", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     // Step 4: held until the time slider reaches the end.
     assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, true);
+    // The watching step starts from the picture the student left, not from the unchanged river.
+    assert.equal((screen.getByRole("slider") as HTMLInputElement).value, "1");
     fireEvent.change(screen.getByRole("slider"), { target: { value: "4" } });
     await waitFor(() => assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, false));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));

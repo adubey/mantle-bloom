@@ -11,7 +11,7 @@ export interface RiverApi {
 
 // Answers are cached by the browser for an hour; bump this when the response's shape changes so a
 // page never meets an older cached copy of it.
-const RESPONSE_VERSION = 7;
+const RESPONSE_VERSION = 8;
 
 interface RiverBody {
   change_m: number; step_years: number; distance_km: number[]; frames: number[][]; lake_depth_m: number[];
@@ -45,58 +45,106 @@ export const riverApi: RiverApi = {
   },
 };
 
+// Outlet changes fetched in the background while the student reads the introduction, in this order, so a
+// slider move in the lesson finds its run ready. The raised-dome runs are fetched only if asked for.
+export const WARM_CHANGES = [0, -500, -100, -200, -300, -400];
+
 export interface RiverView {
-  // Where the slider is. `run` is for the level the server last answered for.
+  // Where the slider is. `run` is for that value once it has arrived.
   changeM: number;
   setChange: (changeM: number) => void;
-  // The run for the slider's value once it has arrived, else null.
   run: RiverRun | null;
+  // What to draw: the run for the slider's value, else the last run that was drawn, so the picture never
+  // jumps back to the unchanged river while a new run is on its way.
+  shown: RiverRun | null;
   // The run with no change, which every comparison is measured against.
   still: RiverRun | null;
   // Outlet changes the student has seen a run for.
   visited: Set<number>;
+  // How many of the warm-up runs have arrived, out of how many.
+  warmed: number;
+  warmTotal: number;
   busy: boolean;
   error: string | null;
   retry: () => void;
 }
 
-export function useRiverRun(api: RiverApi = riverApi): RiverView {
+export function useRiverRun(api: RiverApi = riverApi, warm: number[] = WARM_CHANGES): RiverView {
   const [changeM, setChangeM] = useState(0);
   const [runs, setRuns] = useState<Record<number, RiverRun>>({});
   const [visited, setVisited] = useState<Set<number>>(new Set());
+  const [lastShown, setLastShown] = useState<RiverRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-
+  const alive = useRef(true);
+  const inflight = useRef(new Map<number, Promise<RiverRun>>());
   const known = useRef(runs);
   known.current = runs;
 
-  // The slider's value and, until we have it, the unchanged river.
+  // One request per outlet change at a time, whoever asks: the warm-up or the slider.
+  const load = useCallback((changeValue: number): Promise<RiverRun> => {
+    let pending = inflight.current.get(changeValue);
+    if (!pending) {
+      pending = api.run(changeValue).then((got) => {
+        if (alive.current) setRuns((prev) => ({ ...prev, [got.changeM]: got }));
+        return got;
+      });
+      pending.catch(() => inflight.current.delete(changeValue));
+      inflight.current.set(changeValue, pending);
+    }
+    return pending;
+  }, [api]);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // The slider's value.
+  useEffect(() => {
+    if (known.current[changeM] !== undefined) return;
+    setError(null);
+    load(changeM).catch((err) => {
+      if (alive.current) setError(String(err));
+    });
+  }, [changeM, attempt, load]);
+
+  // The warm-up, one run after another so the server is not asked for them all at once.
   useEffect(() => {
     let live = true;
-    const wanted = [changeM, 0].filter((c, i, all) => all.indexOf(c) === i && known.current[c] === undefined);
-    if (wanted.length === 0) return;
-    setError(null);
-    Promise.all(wanted.map((c) => api.run(c)))
-      .then((got) => {
-        if (!live) return;
-        setRuns((prev) => ({ ...prev, ...Object.fromEntries(got.map((r) => [r.changeM, r])) }));
-      })
-      .catch((err) => {
-        if (live) setError(String(err));
-      });
+    void (async () => {
+      for (const value of warm) {
+        if (!live || !alive.current) return;
+        if (known.current[value] !== undefined) continue;
+        try {
+          await load(value);
+        } catch (err) {
+          if (live && alive.current) setError(String(err));
+          return;
+        }
+      }
+    })();
     return () => {
       live = false;
     };
-  }, [api, changeM, attempt]);
+  }, [warm, attempt, load]);
 
   const run = runs[changeM] ?? null;
   useEffect(() => {
-    if (run) setVisited((prev) => (prev.has(changeM) ? prev : new Set(prev).add(changeM)));
+    if (!run) return;
+    setLastShown(run);
+    setVisited((prev) => (prev.has(changeM) ? prev : new Set(prev).add(changeM)));
   }, [run, changeM]);
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const retry = useCallback(() => {
+    inflight.current.clear();
+    setAttempt((n) => n + 1);
+  }, []);
   return {
-    changeM, setChange: setChangeM, run, still: runs[0] ?? null, visited,
+    changeM, setChange: setChangeM, run, shown: run ?? lastShown ?? runs[0] ?? null, still: runs[0] ?? null, visited,
+    warmed: warm.filter((value) => runs[value] !== undefined).length, warmTotal: warm.length,
     busy: run === null && error === null, error, retry,
   };
 }

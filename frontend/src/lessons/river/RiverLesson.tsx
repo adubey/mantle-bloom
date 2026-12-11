@@ -11,12 +11,24 @@ import { Wizard, type WizardStep } from "../Wizard";
 import { Legend } from "./Legend";
 import { ProfileChart } from "./ProfileChart";
 import {
-  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutMask, cutReachKm, heightAxis, DROP_TARGET_M, predictionProfile, PREDICTIONS,
+  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutMask, cutReachKm, formatYears, heightAxis, DROP_TARGET_M, predictionProfile, PREDICTIONS,
   type PredictionId,
 } from "./riverModel";
 import { riverApi, useRiverRun, type RiverApi, type RiverView } from "./useRiverRun";
 
 const PLAY_MS = 500;
+
+// The steps, by position.
+const SINK = 3;
+const WATCH = 4;
+const FOUND = 5;
+
+// Free, open textbooks on rivers and base level (see #1188).
+const READINGS = [
+  { label: "Earle, Physical Geology, 13.2 Drainage basins (base level and a dam)", href: "https://opentextbc.ca/physicalgeology2ed/chapter/13-2-drainage-basins/" },
+  { label: "Earle, Physical Geology, 13.3 Stream erosion and deposition", href: "https://opentextbc.ca/physicalgeology2ed/chapter/13-3-stream-erosion-and-deposition/" },
+  { label: "Ritter, The Physical Environment, ch. 18 Fluvial systems", href: "https://geo.libretexts.org/Bookshelves/Geography_%28Physical%29/The_Physical_Environment_%28Ritter%29/18%3A_Fluvial_Systems" },
+];
 
 function OutletSlider({ river, min = CHANGE_MIN_M, max = 0 }: { river: RiverView; min?: number; max?: number }) {
   return (
@@ -29,8 +41,8 @@ function OutletSlider({ river, min = CHANGE_MIN_M, max = 0 }: { river: RiverView
 }
 
 function Stage({ river, frame, predicted, showCut }: { river: RiverView; frame: number; predicted?: number[]; showCut: boolean }) {
-  const { run, still } = river;
-  if (!still) {
+  const { shown, still } = river;
+  if (!still || !shown) {
     return (
       <p className="lesson-note" role={river.error ? "alert" : "status"} data-tone={river.error ? "warn" : undefined}>
         {river.error ? `The model did not answer. ${river.error}` : "Building the river…"}{" "}
@@ -38,7 +50,6 @@ function Stage({ river, frame, predicted, showCut }: { river: RiverView; frame: 
       </p>
     );
   }
-  const shown = run ?? still;
   const k = Math.min(frame, shown.frames.length - 1);
   const now = shown.frames[k];
   return (
@@ -61,12 +72,12 @@ function Stage({ river, frame, predicted, showCut }: { river: RiverView; frame: 
       </div>
       <div className="lesson-readout">
         <span>Outlet height above sea<br /><strong>{Math.round(now[0])} m</strong></span>
-        <span>Time<br /><strong>{k * shown.stepYears / 1000} thousand years</strong></span>
-        {run && river.changeM < 0 && k > 0 && cutReachKm(run, still, k) > 0 && (
-          <span>River cut as far as<br /><strong>{Math.round(cutReachKm(run, still, k))} km from the outlet</strong></span>
+        <span>Time<br /><strong>{formatYears(k * shown.stepYears)}</strong></span>
+        {shown.changeM < 0 && k > 0 && cutReachKm(shown, still, k) > 0 && (
+          <span>River cut as far as<br /><strong>{Math.round(cutReachKm(shown, still, k))} km from the outlet</strong></span>
         )}
         {shown.lakeDepthM[k] > 0 && <span>Standing water on the river<br /><strong>{Math.round(shown.lakeDepthM[k])} m deep</strong></span>}
-        {river.busy && <span role="status">Running the model…</span>}
+        {river.busy && <span role="status">Running the model for {formatSigned(river.changeM)} m…</span>}
       </div>
       {river.error && (
         <p className="lesson-note" data-tone="warn" role="alert">
@@ -88,13 +99,13 @@ function TimeControl({ river, frame, setFrame, last }: { river: RiverView; frame
   useEffect(() => {
     if (playing && frame >= last) setPlaying(false);
   }, [playing, frame, last]);
-  const step = river.run?.stepYears ?? 20_000;
+  const step = river.shown?.stepYears ?? 50_000;
   return (
     <div className="lesson-slider">
       <span className="lesson-slider-label">
         <label htmlFor="river-time">Time</label>
       </span>
-      <output htmlFor="river-time">{(frame * step / 1000)} thousand years</output>
+      <output htmlFor="river-time">{formatYears(frame * step)}</output>
       <input id="river-time" type="range" min={0} max={last} step={1} value={frame}
         onChange={(event) => { setPlaying(false); setFrame(Number(event.target.value)); }} />
       <button type="button" className="lesson-btn" onClick={() => { if (frame >= last) setFrame(0); setPlaying(!playing); }}>
@@ -114,7 +125,7 @@ function Result({ river, choice }: { river: RiverView; choice: PredictionId | nu
     <>
       <div className="lesson-compare">
         <div>Your prediction<strong>{mine ? mine.id === "wave" ? "A wave" : mine.id === "all" ? "All at once" : "Near the outlet" : "—"}</strong></div>
-        <div>The model<strong>A wave</strong>cut {Math.round(cutReachKm(run, still, last))} km from the outlet after {(last * run.stepYears / 1000)} thousand years</div>
+        <div>The model<strong>A wave</strong>cut {Math.round(cutReachKm(run, still, last))} km from the outlet after {formatYears(last * run.stepYears)}</div>
       </div>
       <p>
         The land around the outlet sank into a bowl, up to {Math.abs(run.changeM)} m in the middle, and the sea came in. The
@@ -135,23 +146,44 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
   // Other land cut lower is drawn orange over the map. It hides the land below, so it starts off.
   const [showCut, setShowCut] = useState(false);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
-  const last = (river.run?.frames.length ?? 1) - 1;
+  const last = (river.shown?.frames.length ?? 1) - 1;
   // The play timer asks for "the next frame" with -1, so it never needs the current value.
   const move = (k: number) => setFrame((f) => (k < 0 ? Math.min(f + 1, last) : Math.min(k, last)));
   useEffect(() => {
-    if (index === 3 && frame >= last && last > 0 && river.changeM < 0) setWatched(true);
+    if (index === WATCH && frame >= last && last > 0 && river.changeM < 0) setWatched(true);
   }, [index, frame, last, river.changeM]);
 
   const goTo = (i: number) => {
-    // The first step after the drop shows the moment of the change; the watching step starts at it.
-    if (i === 2) setFrame(1);
-    if (i === 3) setFrame(0);
+    // The sinking step shows the moment after the change, and the watching step starts from the same
+    // picture, so the view stays where the student left it; Play runs on from there.
+    if (i === SINK || i === WATCH) setFrame(1);
     setIndex(i);
   };
   const dropped = river.run !== null && river.changeM < 0;
   const final = river.run && river.still ? predictionProfile(choice ?? "wave", river.still.frames[0], river.still.distanceKm, river.changeM) : undefined;
 
+  const ready = river.still !== null && river.visited.has(0) && river.warmed >= 2;
   const steps: WizardStep[] = [
+    {
+      title: "Before we start",
+      prompt: "A river can only cut its bed as fast as water flows over it, and it cannot cut below the level it flows into, its base level, usually the sea. If that level drops, the river gets steeper near its mouth and starts to cut, and the change travels upstream. The model is warming up so the sliders will answer quickly.",
+      canContinue: ready,
+      body: (
+        <>
+          <p className="lesson-note" role="status">
+            {river.error ? "The model did not answer." : ready && river.warmed >= river.warmTotal ? "The model is ready."
+              : `Warming up the model: ${river.warmed} of ${river.warmTotal} runs ready…`}
+          </p>
+          <progress className="lesson-progress" max={river.warmTotal} value={river.warmed} aria-label="Model warm-up" />
+          <div className="lesson-note">
+            Free, open textbooks to read more:
+            <ul className="lesson-readings">
+              {READINGS.map((r) => <li key={r.href}><a href={r.href} target="_blank" rel="noopener noreferrer">{r.label}</a></li>)}
+            </ul>
+          </div>
+        </>
+      ),
+    },
     {
       title: "Meet the river",
       prompt: "This is a mountain range the model built, seen from above, with its side view next to it. Rivers run downhill. We will follow the yellow one down the map to its outlet, the white dot at the bottom edge, where it leaves the land.",
@@ -178,7 +210,7 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
     },
     {
       title: "Watch the cut travel",
-      prompt: "Press Play. Each tick is 20,000 years of model time, far slower than a human lifetime. Where is the river cutting down, and where is it still unchanged?",
+      prompt: `Press Play. Each tick is ${(river.shown?.stepYears ?? 50_000).toLocaleString("en-US")} years of model time and the whole run is a million years, far slower than a human lifetime. Where is the river cutting down, and where is it still unchanged?`,
       canContinue: watched,
       body: <TimeControl river={river} frame={frame} setFrame={move} last={last} />,
     },
@@ -200,9 +232,9 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
     },
   ];
 
-  const predicted = index === 4 && dropped ? final : undefined;
+  const predicted = index === FOUND && dropped ? final : undefined;
   return (
-    <Wizard title="Rivers and base level" steps={steps} index={index} onIndex={goTo} stage={<Stage river={river} frame={index === 4 || index === 3 ? frame : index === 2 ? 1 : 0} predicted={predicted} showCut={showCut} />}
+    <Wizard title="Rivers and base level" steps={steps} index={index} onIndex={goTo} stage={<Stage river={river} frame={index === WATCH || index === FOUND ? frame : index === SINK ? 1 : 0} predicted={predicted} showCut={showCut} />}
       aside={<Legend showCut={showCut} onShowCut={setShowCut} showPrediction={predicted !== undefined} />}
       finish={{ label: "Done", onClick: () => onEnd("done") }} />
   );

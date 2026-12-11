@@ -87,3 +87,9 @@ export function cutReachKm(run: RiverRun, still: RiverRun, k: number): number {
 export function heightAxis(start: number[]): { yMin: number; yMax: number } {
   return { yMin: -(SEA_MARGIN_M), yMax: Math.max(...start) + HEAD_MARGIN_M };
 }
+
+// "300 thousand years", "1 million years".
+export function formatYears(years: number): string {
+  if (years >= 1_000_000) return `${+(years / 1_000_000).toFixed(2)} million years`;
+  return `${+(years / 1000).toFixed(1)} thousand years`;
+}
