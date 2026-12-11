@@ -55,13 +55,13 @@ def test_the_river_runs_from_its_outlet_upstream(lesson):
     run = lesson.run(0)
     assert run.distance_km[0] == 0.0 and run.distance_km == sorted(run.distance_km)
     assert len(run.distance_km) == len(run.frames[0]) > 20
-    assert run.frames[0][0] == range_model.BASE_ELEVATION_M
+    assert run.frames[0][0] == lesson_river.OUTLET_ABOVE_SEA_M
     assert len(run.frames) == lesson_river.RESPONSE_STEPS + 1
 
 
 def test_a_fall_cuts_the_mouth_at_once_and_the_wave_moves_upstream(lesson):
     still, fall = lesson.run(0), lesson.run(-300)
-    assert fall.frames[1][0] == range_model.BASE_ELEVATION_M - 300
+    assert fall.frames[1][0] == lesson_river.OUTLET_ABOVE_SEA_M - 300
 
     def lowered(k):  # cells whose bed is more than 20 m below the unchanged river
         return sum(1 for a, b in zip(fall.frames[k], still.frames[k]) if b - a > 20)
@@ -73,7 +73,7 @@ def test_a_fall_cuts_the_mouth_at_once_and_the_wave_moves_upstream(lesson):
 
 def test_a_rise_drowns_the_river_mouth_then_fills(lesson):
     rise = lesson.run(300)
-    assert rise.frames[1][0] == range_model.BASE_ELEVATION_M + 300
+    assert rise.frames[1][0] == lesson_river.OUTLET_ABOVE_SEA_M + 300
     assert rise.lake_depth_m[1] > 20, "the first step after a rise already sees the new outlet"
     assert max(rise.lake_depth_m) > 20
     assert len(rise.lake_along[1]) == len(rise.distance_km) and max(rise.lake_along[1]) == rise.lake_depth_m[1]
@@ -154,3 +154,9 @@ def test_the_outlet_is_drawn_at_the_bottom_of_the_map(lesson):
     rows = np.nonzero(white)[0]
     assert (white[-14:].sum()) > 30, "the white outlet dot sits in the bottom rows"
     assert rows.size and rows.max() > pixels.shape[0] - 8
+
+
+def test_the_river_starts_on_the_mountain_and_a_full_fall_ends_at_the_sea(lesson):
+    run = lesson.run(-500)
+    assert max(run.frames[0]) > 2000, "the head of the river is high on the range"
+    assert run.frames[0][0] == 500 and run.frames[1][0] == 0

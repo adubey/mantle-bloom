@@ -16,7 +16,13 @@ import numpy as np
 
 from . import lesson_river_render, range_model
 
-SEED = 1
+# Seeds 1 to 12 were tried: in most, the mountains' rain is caught in the foreland basins on the way to
+# the north or south edge, so the biggest river there starts on the plain. Seed 8's biggest river
+# (6,660 m^3/s at the mouth) starts at 3,162 m on the range's crest.
+SEED = 8
+# The lesson shows the outlet 500 m above sea level, so that dropping it by up to 500 m ends at the
+# sea. The model's own base level is lower; this only moves the zero of the heights shown.
+OUTLET_ABOVE_SEA_M = 500
 GRID_CELLS = 500  # 2 km cells
 BUILD_STEPS = 40
 RELAX_STEPS = 10
@@ -87,7 +93,9 @@ class RiverLesson:
         self._runs: dict[int, RiverRun] = {}
 
     def _profile(self, model: range_model.MountainRange) -> list[int]:
-        return [int(round(v)) for v in model.z[self._rows, self._cols]]
+        """Bed heights above the lesson's sea level (see `OUTLET_ABOVE_SEA_M`)."""
+        shift = OUTLET_ABOVE_SEA_M - range_model.BASE_ELEVATION_M
+        return [int(round(v + shift)) for v in model.z[self._rows, self._cols]]
 
     def _water(self, model: range_model.MountainRange) -> list[int]:
         return [int(round(v)) for v in model.lake[self._rows, self._cols]]

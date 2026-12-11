@@ -156,7 +156,7 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   hosted entry point `429` past 60 requests in 10 seconds from one client.
 - `GET /public/lessons/river?change=<metres>`: one river on a relaxed mountain range after its outlet
   moves by `change` metres, as `{"change_m", "step_years", "distance_km", "frames", "lake_depth_m", "lake_along", "images"}`.
-  `frames[k][i]` is the bed height (m) `distance_km[i]` upstream of the outlet after `k` steps of
+  `frames[k][i]` is the bed height (m above the lesson's sea level, which is 500 m below the outlet's starting height; the range itself is the fixed seed 8, whose biggest river starts on the crest) `distance_km[i]` upstream of the outlet after `k` steps of
   20,000 years (`frames[0]` is before the change); `lake_depth_m[k]` is the deepest standing water on
   the river's cells and `lake_along[k][i]` the water depth on each cell; `images[k]` is the range after `k` steps as a base64 JPEG (500 x 500, north up, in the
   `/range` natural view) with the followed river in yellow, pink where it has been cut lower than it
