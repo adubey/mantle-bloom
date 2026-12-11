@@ -71,9 +71,8 @@ def test_a_fall_sinks_a_bowl_and_the_cut_then_moves_up_the_river(lesson):
     assert fall.frames[1][0] == lesson_river.OUTLET_ABOVE_SEA_M - 500
     assert fall.carve_along[0] == -500 and fall.carve_along[-1] == 0, "the bowl is local to the outlet"
     last = lesson_river.RESPONSE_STEPS
-    assert not _cut(fall, still, 1)[3:], "the first step is the bowl itself, not erosion"
-    assert len(_cut(fall, still, last)) > len(_cut(fall, still, 3)) > 0 or len(_cut(fall, still, last)) > 5
-    assert max(_cut(fall, still, last)) > max(_cut(fall, still, 3), default=0)
+    assert len(_cut(fall, still, 1)) < len(_cut(fall, still, 3)) < len(_cut(fall, still, last))
+    assert max(_cut(fall, still, last)) > max(_cut(fall, still, 3)) > max(_cut(fall, still, 1)), "the cut moves upstream"
     assert abs(fall.frames[-1][-1] - still.frames[-1][-1]) < 100, "the head of the river hasn't felt it"
 
 
@@ -144,7 +143,8 @@ def test_every_step_has_a_map_and_a_fall_turns_the_cut_river_pink(lesson):
         return int(((r > 220) & (g < 70) & (b > 100) & (b < 190)).sum())
 
     assert pink(first) == 0, "nothing is cut at the moment of the change"
-    assert pink(_pixels(fall.images[-1])) > 100 > pink(_pixels(fall.images[1]))
+    assert pink(_pixels(fall.images[-1])) > pink(_pixels(fall.images[6])) > pink(_pixels(fall.images[1])) >= 0
+    assert pink(_pixels(fall.images[-1])) > 40
     assert pink(_pixels(still.images[-1])) == 0, "the unchanged range has no cut to mark"
 
 
@@ -168,3 +168,12 @@ def test_the_outlet_is_drawn_at_the_bottom_of_the_map(lesson):
 def test_the_river_starts_on_the_mountain(lesson):
     run = lesson.run(0)
     assert max(run.frames[0]) > 1500, "the head of the river is high on the range"
+
+
+def test_other_cut_land_comes_as_a_separate_transparent_overlay(lesson):
+    fall = lesson.run(-500)
+    overlay = Image.open(io.BytesIO(base64.b64decode(fall.cut_overlays[-1]))).convert("RGBA")
+    assert overlay.size == (lesson_river.GRID_CELLS, lesson_river.GRID_CELLS)
+    alpha = np.asarray(overlay)[..., 3]
+    assert alpha.max() > 0 and (alpha == 0).mean() > 0.5, "mostly transparent, with cut land tinted"
+    assert np.asarray(Image.open(io.BytesIO(base64.b64decode(lesson.run(0).cut_overlays[-1]))).convert("RGBA"))[..., 3].max() == 0

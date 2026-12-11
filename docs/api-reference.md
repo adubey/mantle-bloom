@@ -157,15 +157,16 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
 - `GET /public/lessons/river?change=<metres>`: one river on a young mountain range after the ground around its
   outlet sinks (negative) or rises (positive) by `change` metres at the middle of a round, gentle bowl or dome 250 km
   in radius, centred on the outlet at the map edge (so half of it is off the map). The reply is
-  `{"change_m", "step_years", "distance_km", "frames", "lake_depth_m", "carve_along", "lake_along", "images"}`.
+  `{"change_m", "step_years", "distance_km", "frames", "lake_depth_m", "carve_along", "lake_along", "images", "cut_overlays"}`.
   `frames[k][i]` is the bed height (m above the lesson's sea level, 400 m below the outlet's starting height)
   `distance_km[i]` upstream of the outlet after `k` steps of 20,000 years; `frames[0]` is before the change.
   `carve_along[i]` is how far the bowl or dome moved the ground under cell `i`. `lake_depth_m[k]` is the deepest
   standing water on the river's cells and `lake_along[k][i]` the depth on each cell. `images[k]` is the range after
   `k` steps as a base64 JPEG (500 x 500, river flowing down to its outlet at the bottom, in the `/range` natural
   view): the followed river in yellow, pink where it has cut lower than the unchanged river plus the bowl's own
-  sinking, other such land orange, the sea (ground below sea level) dark blue, and a ring for every 100 m of
-  sinking. The range is the fixed seed 13 after 200,000 years of collision. The change is clamped to -500..300 m
+  sinking, the sea (ground below sea level) dark blue, and a ring for every 100 m of
+  sinking. `cut_overlays[k]` is a transparent base64 PNG of the same size tinting the other land that has cut lower in
+  the same sense (orange), for the page to lay over the map or hide. The range is the fixed seed 22 after 200,000 years of collision. The change is clamped to -500..300 m
   and snapped to 100 m, so nine runs exist, each computed once (the range is built in memory from a fixed seed; no
   save is needed) and cached.
   Same errors and rate limit as the sea-level route; `503` if the Rust extension is not built.

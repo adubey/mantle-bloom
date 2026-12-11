@@ -48,7 +48,7 @@ def create_router(store: LessonStore) -> APIRouter:
         return JSONResponse(
             {
                 "change_m": run.change_m, "step_years": run.step_years, "distance_km": run.distance_km,
-                "frames": run.frames, "lake_depth_m": run.lake_depth_m, "carve_along": run.carve_along, "lake_along": run.lake_along, "images": run.images,
+                "frames": run.frames, "lake_depth_m": run.lake_depth_m, "carve_along": run.carve_along, "lake_along": run.lake_along, "images": run.images, "cut_overlays": run.cut_overlays,
             },
             headers=_CACHEABLE,
         )
