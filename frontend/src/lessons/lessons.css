@@ -142,3 +142,13 @@
 
 .lesson-ended { margin-top: 12vh; text-align: center; }
 .lesson-ended .lesson-nav { justify-content: center; align-items: center; gap: 20px; }
+
+.lesson-chart { width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; display: block; }
+.lesson-axis { stroke: var(--line); stroke-width: 1.5; }
+.lesson-tick { font-size: 12px; fill: var(--muted); }
+.lesson-tick[data-tone="warn"] { fill: var(--warn); }
+.lesson-line { fill: none; stroke-width: 3; stroke-linejoin: round; }
+.lesson-line[data-line="start"] { stroke: var(--line); stroke-width: 4; }
+.lesson-line[data-line="now"] { stroke: var(--accent); }
+.lesson-line[data-line="prediction"] { stroke: var(--warn); stroke-dasharray: 8 6; }
+.lesson-outlet { fill: var(--accent); stroke: var(--card); stroke-width: 2; }

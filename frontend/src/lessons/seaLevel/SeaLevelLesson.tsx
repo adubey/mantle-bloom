@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { LessonSlider } from "../Control";
+import { Ended, type EndReason } from "../Ended";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
@@ -124,22 +125,6 @@ function Lesson({ onEnd }: { onEnd: (reason: EndReason) => void }) {
 
   return <Wizard title="How does sea level move the shoreline?" steps={steps} index={index} onIndex={setIndex} stage={<Stage sea={sea} />}
     finish={{ label: "Done", onClick: () => onEnd("done") }} />;
-}
-
-type EndReason = "done" | "idle";
-
-// Shown when the student is done or has been away; the server holds nothing for them.
-function Ended({ reason, onRestart }: { reason: EndReason; onRestart: () => void }) {
-  return (
-    <main className="lesson-index lesson-ended">
-      <h1>{reason === "done" ? "All done" : "Still there?"}</h1>
-      {reason === "idle" && <p>You were away for a while, so the lesson ended.</p>}
-      <div className="lesson-nav">
-        <button type="button" className="lesson-btn" onClick={onRestart}>Start again</button>
-        <a className="lesson-btn" data-variant="quiet" href="/lessons">All lessons</a>
-      </div>
-    </main>
-  );
 }
 
 export default function SeaLevelLesson() {

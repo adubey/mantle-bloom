@@ -1,0 +1,85 @@
+// Pure helpers for the river and base-level lesson (#1217).
+
+export const CHANGE_MIN_M = -500;
+export const CHANGE_MAX_M = 300;
+export const CHANGE_STEP_M = 100;
+export const DROP_TARGET_M = -300;
+// A stretch counts as "cut" once its bed is this far below where it would be with no change.
+export const CUT_THRESHOLD_M = 20;
+
+// One run from the server: bed height along the river after each step.
+export interface RiverRun {
+  changeM: number;
+  stepYears: number;
+  distanceKm: number[];
+  frames: number[][];
+  lakeDepthM: number[];
+}
+
+export type PredictionId = "mouth" | "wave" | "all";
+
+export interface Prediction {
+  id: PredictionId;
+  label: string;
+}
+
+export const PREDICTIONS: Prediction[] = [
+  { id: "mouth", label: "Only near the outlet. The rest of the river stays as it is." },
+  { id: "wave", label: "The change moves upstream from the outlet, one stretch after another." },
+  { id: "all", label: "The whole river drops by the same amount at once." },
+];
+
+// The model's profile is jagged where the cut is passing; a short moving average makes the
+// shape readable. The ends keep their true values, so the outlet height is exact.
+export function smooth(profile: number[], half = 2): number[] {
+  return profile.map((value, i) => {
+    if (i === 0 || i === profile.length - 1) return value;
+    const lo = Math.max(0, i - half);
+    const hi = Math.min(profile.length - 1, i + half);
+    let sum = 0;
+    for (let j = lo; j <= hi; j++) sum += profile[j];
+    return sum / (hi - lo + 1);
+  });
+}
+
+// What the student expected, drawn at the final moment: the starting profile with their idea
+// applied to a change of `changeM` at the outlet.
+export function predictionProfile(id: PredictionId, start: number[], distanceKm: number[], changeM: number): number[] {
+  if (id === "all") return start.map((h) => h + changeM);
+  if (id === "mouth") {
+    const reachKm = 20;
+    return start.map((h, i) => h + changeM * Math.max(0, 1 - distanceKm[i] / reachKm));
+  }
+  return start;
+}
+
+// How far upstream (km) the bed is more than CUT_THRESHOLD_M lower than it is with no change,
+// at step `k`. Zero before any step.
+export function cutReachKm(run: RiverRun, still: RiverRun, k: number): number {
+  const now = smooth(run.frames[k]);
+  const base = smooth(still.frames[k]);
+  let reach = 0;
+  for (let i = 0; i < now.length; i++) {
+    if (base[i] - now[i] > CUT_THRESHOLD_M) reach = run.distanceKm[i];
+  }
+  return reach;
+}
+
+export interface Extent {
+  xMax: number;
+  yMin: number;
+  yMax: number;
+}
+
+export function extentOf(lines: number[][], distanceKm: number[]): Extent {
+  let yMin = Infinity;
+  let yMax = -Infinity;
+  for (const line of lines) {
+    for (const v of line) {
+      if (v < yMin) yMin = v;
+      if (v > yMax) yMax = v;
+    }
+  }
+  const pad = Math.max((yMax - yMin) * 0.05, 10);
+  return { xMax: distanceKm[distanceKm.length - 1] ?? 1, yMin: yMin - pad, yMax: yMax + pad };
+}

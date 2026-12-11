@@ -12,6 +12,11 @@ export const LESSONS: LessonEntry[] = [
     title: "How does sea level move the shoreline?",
     blurb: "Raise and lower the sea on a real map of Earth and watch the coasts change.",
   },
+  {
+    slug: "river",
+    title: "What does a river do when its outlet drops?",
+    blurb: "Lower the height a river drains to and watch the cut travel upstream, over thousands of years.",
+  },
 ];
 
 // The lesson slug in a page path, or null for the index. `/lessons` and `/lessons/` are the index.
