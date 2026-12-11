@@ -8,6 +8,7 @@ import { Ended, type EndReason } from "../Ended";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
+import { Intro } from "./Intro";
 import { Legend } from "./Legend";
 import { ProfileChart } from "./ProfileChart";
 import {
@@ -19,16 +20,9 @@ import { riverApi, useRiverRun, type RiverApi, type RiverView } from "./useRiver
 const PLAY_MS = 500;
 
 // The steps, by position.
-const SINK = 3;
-const WATCH = 4;
-const FOUND = 5;
-
-// Free, open textbooks on rivers and base level (see #1188).
-const READINGS = [
-  { label: "Earle, Physical Geology, 13.2 Drainage basins (base level and a dam)", href: "https://opentextbc.ca/physicalgeology2ed/chapter/13-2-drainage-basins/" },
-  { label: "Earle, Physical Geology, 13.3 Stream erosion and deposition", href: "https://opentextbc.ca/physicalgeology2ed/chapter/13-3-stream-erosion-and-deposition/" },
-  { label: "Ritter, The Physical Environment, ch. 18 Fluvial systems", href: "https://geo.libretexts.org/Bookshelves/Geography_%28Physical%29/The_Physical_Environment_%28Ritter%29/18%3A_Fluvial_Systems" },
-];
+const SINK = 2;
+const WATCH = 3;
+const FOUND = 4;
 
 function OutletSlider({ river, min = CHANGE_MIN_M, max = 0 }: { river: RiverView; min?: number; max?: number }) {
   return (
@@ -137,8 +131,7 @@ function Result({ river, choice }: { river: RiverView; choice: PredictionId | nu
   );
 }
 
-function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: RiverApi }) {
-  const river = useRiverRun(api);
+function Lesson({ river, onEnd }: { river: RiverView; onEnd: (reason: EndReason) => void }) {
   const [index, setIndex] = useState(0);
   const [choice, setChoice] = useState<PredictionId | null>(null);
   const [frame, setFrame] = useState(0);
@@ -162,28 +155,7 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
   const dropped = river.run !== null && river.changeM < 0;
   const final = river.run && river.still ? predictionProfile(choice ?? "wave", river.still.frames[0], river.still.distanceKm, river.changeM) : undefined;
 
-  const ready = river.still !== null && river.visited.has(0) && river.warmed >= 2;
   const steps: WizardStep[] = [
-    {
-      title: "Before we start",
-      prompt: "A river can only cut its bed as fast as water flows over it, and it cannot cut below the level it flows into, its base level, usually the sea. If that level drops, the river gets steeper near its mouth and starts to cut, and the change travels upstream. The model is warming up so the sliders will answer quickly.",
-      canContinue: ready,
-      body: (
-        <>
-          <p className="lesson-note" role="status">
-            {river.error ? "The model did not answer." : ready && river.warmed >= river.warmTotal ? "The model is ready."
-              : `Warming up the model: ${river.warmed} of ${river.warmTotal} runs ready…`}
-          </p>
-          <progress className="lesson-progress" max={river.warmTotal} value={river.warmed} aria-label="Model warm-up" />
-          <div className="lesson-note">
-            Free, open textbooks to read more:
-            <ul className="lesson-readings">
-              {READINGS.map((r) => <li key={r.href}><a href={r.href} target="_blank" rel="noopener noreferrer">{r.label}</a></li>)}
-            </ul>
-          </div>
-        </>
-      ),
-    },
     {
       title: "Meet the river",
       prompt: "This is a mountain range the model built, seen from above, with its side view next to it. Rivers run downhill. We will follow the yellow one down the map to its outlet, the white dot at the bottom edge, where it leaves the land.",
@@ -210,7 +182,7 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
     },
     {
       title: "Watch the cut travel",
-      prompt: `Press Play. Each tick is ${(river.shown?.stepYears ?? 50_000).toLocaleString("en-US")} years of model time and the whole run is a million years, far slower than a human lifetime. Where is the river cutting down, and where is it still unchanged?`,
+      prompt: `Press Play. Each step is ${(river.shown?.stepYears ?? 50_000).toLocaleString("en-US")} years of model time and the whole run is a million years, far slower than a human lifetime. Where is the river cutting down, and where is it still unchanged?`,
       canContinue: watched,
       body: <TimeControl river={river} frame={frame} setFrame={move} last={last} />,
     },
@@ -240,8 +212,18 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
   );
 }
 
+// One run of the lesson: the opening screen, then the steps. The six warm-up runs start from the
+// opening screen, so the sliders answer quickly. A restart skips the opening; the server is awake.
+function Run({ api, skipIntro, onEnd }: { api: RiverApi; skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
+  const river = useRiverRun(api);
+  const [started, setStarted] = useState(skipIntro);
+  return started ? <Lesson river={river} onEnd={onEnd} /> : <Intro river={river} onStart={() => setStarted(true)} />;
+}
+
 export default function RiverLesson({ api = riverApi }: { api?: RiverApi }) {
   const [ended, setEnded] = useState<EndReason | null>(null);
-  if (ended) return <Ended reason={ended} onRestart={() => setEnded(null)} />;
-  return <Lesson onEnd={setEnded} api={api} />;
+  // Each run starts from a fresh slider and nothing visited, so a restart is a new Run.
+  const [run, setRun] = useState(0);
+  if (ended) return <Ended reason={ended} onRestart={() => { setEnded(null); setRun((n) => n + 1); }} />;
+  return <Run key={run} api={api} skipIntro={run > 0} onEnd={setEnded} />;
 }

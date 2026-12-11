@@ -153,10 +153,13 @@ describe("RiverLesson", () => {
 
   it("holds Next until the prediction is made, then walks through to the result", async () => {
     render(<RiverLesson api={api} />);
+    // The opening screen is its own page, with pointers to open textbooks; Start is never held back.
+    assert.ok(screen.getByRole("heading", { name: /What does a river do/ }));
+    assert.equal(screen.queryByRole("img", { name: /Map of a mountain range/ }), null);
+    assert.ok(screen.getByRole("link", { name: "Drainage Basins" }));
+    assert.equal((screen.getByRole("button", { name: "Start" }) as HTMLButtonElement).disabled, false);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => assert.ok(screen.getByRole("img", { name: /Map of a mountain range/ })));
-    // The introduction: held until the model has warmed up, with pointers to open textbooks.
-    await waitFor(() => assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, false));
-    assert.ok(screen.getByRole("link", { name: /Earle, Physical Geology, 13.2/ }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, true);
@@ -183,6 +186,7 @@ describe("RiverLesson", () => {
 
   it("keeps a legend under the step box and shows the orange cut land only when asked", async () => {
     const { container } = render(<RiverLesson api={api} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => assert.ok(screen.getByRole("img", { name: /Map of a mountain range/ })));
     assert.ok(screen.getByText("What the colours mean"));
     const box = screen.getByRole("checkbox", { name: /Show other land cut lower/ }) as HTMLInputElement;
@@ -198,6 +202,7 @@ describe("RiverLesson", () => {
 
   it("says so when the model does not answer", async () => {
     render(<RiverLesson api={{ run: async () => { throw new Error("offline"); } }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => assert.match(screen.getByRole("alert").textContent ?? "", /offline/));
   });
 });

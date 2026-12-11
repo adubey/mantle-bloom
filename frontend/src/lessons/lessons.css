@@ -141,6 +141,10 @@
 .lesson-index { max-width: 640px; margin: 0 auto; padding: 32px 16px; display: grid; gap: var(--gap); }
 
 .lesson-ended { margin-top: 12vh; text-align: center; }
+.lesson-intro { margin-top: 8vh; }
+.lesson-readmore h2 { font-size: 16px; color: var(--muted); }
+.lesson-readmore ul { margin: 8px 0 0; padding-left: 20px; font-size: 15px; }
+.lesson-readmore li { margin-bottom: 6px; }
 .lesson-ended .lesson-nav { justify-content: center; align-items: center; gap: 20px; }
 
 .lesson-chart { width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; display: block; }
@@ -180,5 +184,3 @@
 .lesson-swatch[data-swatch="prediction"] { background: repeating-linear-gradient(90deg, #7b3fa0 0 6px, transparent 6px 9px); height: 3px; }
 .lesson-mapwrap { position: relative; }
 .lesson-map-overlay { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; pointer-events: none; }
-.lesson-progress { width: 100%; accent-color: var(--accent); }
-.lesson-readings { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }

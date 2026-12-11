@@ -45,6 +45,11 @@ request and keeps it, never steps it and never checkpoints it. A lesson's save i
 `earth-etopo2022.bloom` there (build it with `bin/debug/build_earth_save.py`, about 29 MB).
 A missing or unusable save answers `503` and nothing else is affected.
 
+Lesson saves are provisioned by hand. They are not in git and a deploy never creates them, so a
+new, restored or second volume has none: put each save in `lessons/` on the volume (`/data/lessons/`
+on Railway) under the filename above, then request the lesson to check it loads. Adding a lesson
+that needs its own save adds this step. Which saves ship is the owner's decision (#1229).
+
 The request limit (60 per 10 s) is counted per client address, taken from the last
 `X-Forwarded-For` entry, which is right only while the platform's proxy appends or replaces that
 header. A classroom behind one address shares the allowance.
@@ -82,6 +87,14 @@ run on loopback. Use the desktop or development entry point for local admin acce
 The API schema and its viewers (`/openapi.json`, `/docs`, `/redoc`) answer `401` to anyone
 without the owner's session. The first owner request for the schema starts the worker so the
 hosted docs include the admin API.
+
+`GET /statusz` (owner session only) reports memory without starting the worker: the
+container's cgroup (used, peak, limit, and the anonymous/page-cache split), this process's
+resident set, and the worker's while it runs. Railway doesn't document whether its Metrics
+tab samples the cgroup or process memory, so compare `/statusz` with `railway metrics --memory`
+when measuring (#1229). Figures are null off Linux. On cgroup v1 `anon_bytes` is the kernel's
+`rss`, which also counts swap cache. To measure a lesson, request it first
+(`/public/lessons/sea-level?level=0` loads the lesson into the worker), then read `/statusz`.
 
 To avoid generating on the host at all, generate locally and upload the result: File > Save
 World on the local app, then File > Load World on the hosted app (admin only, like every
