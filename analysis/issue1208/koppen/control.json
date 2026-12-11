@@ -1,0 +1,31 @@
+{
+ "scorer_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a",
+ "save": "earth-etopo2022.bloom",
+ "arms": {
+  "none": {
+   "exact": 0.18143459915611815,
+   "major": 0.4008648739425237,
+   "near": 0.5691442215489358,
+   "spinup_relative_rain_change": [],
+   "land_rain_mm_area_weighted": 1101.385942011357,
+   "annual_land_errors": {
+    "temperature_c": {
+     "reference_mean": 9.664749300288747,
+     "model_mean": 9.42066350294171,
+     "rmse": 10.182271937002538,
+     "correlation": 0.7931603576738698
+    },
+    "precipitation_mm": {
+     "reference_mean": 799.2064619909165,
+     "model_mean": 1049.7619797645136,
+     "rmse": 2627.3001102172157,
+     "correlation": 0.19868558642540457,
+     "reference_land_share_under_50mm": 0.06883715304618739,
+     "model_land_share_under_50mm": 0.18139110594226807
+    }
+   },
+   "recycling": {},
+   "seconds": 19.0
+  }
+ }
+}

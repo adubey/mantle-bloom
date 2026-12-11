@@ -1,0 +1,95 @@
+{
+ "arm": "table-direct",
+ "scorer_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a",
+ "step_years": 1000.0,
+ "plates": false,
+ "k": 1.1528706276846472,
+ "seconds": 194.1,
+ "checkpoints": [
+  {
+   "step": 1,
+   "elapsed_years": 1000.0,
+   "exact": 0.17872662006423579,
+   "major": 0.3955538761886769,
+   "near": 0.5514980239149755,
+   "land_rain_mm": 1045.4892393951293,
+   "land_lake_area_mkm2": 10.193447264937953,
+   "bodies_land": 535,
+   "volume_km3_total": 703538.0251477838,
+   "partition": {
+    "calls": 1,
+    "years": 1000.0,
+    "rain_km3": 115378103.3268139,
+    "drain_share_of_rain": 0.638621797263637
+   }
+  },
+  {
+   "step": 2,
+   "elapsed_years": 2000.0,
+   "exact": 0.18011209773915235,
+   "major": 0.39442030354556334,
+   "near": 0.5510627381026192,
+   "land_rain_mm": 1072.9783931152645,
+   "land_lake_area_mkm2": 9.982484301433955,
+   "bodies_land": 516,
+   "volume_km3_total": 667555.8500672552,
+   "partition": {
+    "calls": 1,
+    "years": 1000.0,
+    "rain_km3": 103622939.53208043,
+    "drain_share_of_rain": 0.6424082981218983
+   }
+  },
+  {
+   "step": 3,
+   "elapsed_years": 3000.0,
+   "exact": 0.17492705250120705,
+   "major": 0.3803765980225455,
+   "near": 0.5362098603896294,
+   "land_rain_mm": 1159.9893644508047,
+   "land_lake_area_mkm2": 10.43503855470778,
+   "bodies_land": 515,
+   "volume_km3_total": 706849.1551650182,
+   "partition": {
+    "calls": 1,
+    "years": 1000.0,
+    "rain_km3": 108849077.13276267,
+    "drain_share_of_rain": 0.646960658334398
+   }
+  },
+  {
+   "step": 5,
+   "elapsed_years": 5000.0,
+   "exact": 0.18153955958603607,
+   "major": 0.3970023301215442,
+   "near": 0.5503708276010938,
+   "land_rain_mm": 1170.924539240213,
+   "land_lake_area_mkm2": 10.43586141776082,
+   "bodies_land": 518,
+   "volume_km3_total": 724514.9281115608,
+   "partition": {
+    "calls": 1,
+    "years": 1000.0,
+    "rain_km3": 109466668.02607684,
+    "drain_share_of_rain": 0.648821546398841
+   }
+  },
+  {
+   "step": 10,
+   "elapsed_years": 10000.0,
+   "exact": 0.1817704725318555,
+   "major": 0.39765308478703526,
+   "near": 0.5505269282349268,
+   "land_rain_mm": 1164.0831400648246,
+   "land_lake_area_mkm2": 10.656000451923633,
+   "bodies_land": 520,
+   "volume_km3_total": 720130.198797112,
+   "partition": {
+    "calls": 1,
+    "years": 1000.0,
+    "rain_km3": 109296535.49488667,
+    "drain_share_of_rain": 0.6469953729876737
+   }
+  }
+ ]
+}

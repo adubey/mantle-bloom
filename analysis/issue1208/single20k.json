@@ -1,0 +1,54 @@
+{
+ "arm": "control",
+ "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+ "seconds": 10.2,
+ "steps": [
+  {
+   "lake_area_km2": 4861223.7169320965,
+   "lake_volume_km3": 377810.70598468115,
+   "lake_ice_km3": 5877.041484109058,
+   "sea_tier_area_km2": 0.0,
+   "sea_tier_volume_km3": 0.0,
+   "lake_bodies": 309,
+   "large_bodies": 108,
+   "largest_bodies_km2": [
+    314449.5,
+    146907.1,
+    142298.7,
+    90239.7,
+    83671.2
+   ],
+   "endorheic_roots": 0,
+   "endorheic_area_km2": 0.0,
+   "land_lake_area_mkm2": 4.330352215558005,
+   "land_lake_share_pct": 3.082794929686166,
+   "bodies_land": 309,
+   "area_mkm2_nodes_1_2": 1.0517845129672907,
+   "bodies_nodes_1_2": 201,
+   "area_mkm2_nodes_3_10": 1.8352342639624417,
+   "bodies_nodes_3_10": 92,
+   "area_mkm2_nodes_gt10": 1.443333438628272,
+   "bodies_nodes_gt10": 16,
+   "ocean_discharge_m3_s": 1515879.63398299,
+   "max_discharge_Mississippi": 40.26946059945167,
+   "max_discharge_Ganges": 32.039101556814295,
+   "max_discharge_Yellow": 21.85053690902071,
+   "max_discharge_Amazon": 8897.201648083656,
+   "max_discharge_Nile": 146.30556964806883,
+   "max_discharge_Yangtze": 55.00566051457573,
+   "ledgers": {
+    "land_water_residual_frac": 0.0,
+    "lake_ledger_residual_frac": -9.13896743953788e-16,
+    "erosion_removed_km3": 1678007.1099615165,
+    "erosion_deposited_km3": 1678007.1099615162,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 777.4784291391995,
+    "erosion_glacial_km3": 144907.5212086787,
+    "rock_residual_frac": 1.489862578745173e-16,
+    "continental_tracked_km3": 12753991440.751183
+   },
+   "step": 1,
+   "elapsed_years": 20000.0
+  }
+ ]
+}
