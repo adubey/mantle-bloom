@@ -19,7 +19,7 @@ EXAGGERATION = 5.0
 CUT_THRESHOLD_M = 30.0
 # The bowl is outlined with a ring for every this many metres of sinking.
 RING_EVERY_M = 100.0
-JPEG_QUALITY = 86
+JPEG_QUALITY = 78
 RIVER_COLOR = (1.0, 0.85, 0.10)
 CUT_RIVER_COLOR = (1.0, 0.10, 0.55)
 CUT_LAND_COLOR = (0.95, 0.50, 0.10)

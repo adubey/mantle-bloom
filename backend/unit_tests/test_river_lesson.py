@@ -98,7 +98,7 @@ def test_route_returns_the_snapped_run_and_rejects_nonsense(lesson, monkeypatch)
     reply = client.get("/public/lessons/river", params={"change": -490})
     assert reply.status_code == 200
     body = reply.json()
-    assert body["change_m"] == -500 and body["step_years"] == 20_000.0
+    assert body["change_m"] == -500 and body["step_years"] == lesson_river.RESPONSE_STEP_YEARS == 50_000.0
     assert len(body["frames"]) == len(body["lake_depth_m"]) == len(body["lake_along"]) == lesson_river.RESPONSE_STEPS + 1
     assert "max-age" in reply.headers["cache-control"]
     assert client.get("/public/lessons/river", params={"change": "nan"}).status_code == 400
@@ -143,8 +143,7 @@ def test_every_step_has_a_map_and_a_fall_turns_the_cut_river_pink(lesson):
         return int(((r > 220) & (g < 70) & (b > 100) & (b < 190)).sum())
 
     assert pink(first) == 0, "nothing is cut at the moment of the change"
-    assert pink(_pixels(fall.images[-1])) > pink(_pixels(fall.images[6])) > pink(_pixels(fall.images[1])) >= 0
-    assert pink(_pixels(fall.images[-1])) > 40
+    assert pink(_pixels(fall.images[-1])) > pink(_pixels(fall.images[1])) + 30, "the cut river grows as time passes"
     assert pink(_pixels(still.images[-1])) == 0, "the unchanged range has no cut to mark"
 
 

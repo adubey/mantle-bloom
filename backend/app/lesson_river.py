@@ -32,7 +32,10 @@ GRID_CELLS = 500  # 2 km cells
 BUILD_STEPS = 10
 RELAX_STEPS = 8
 STEP_YEARS = 20_000.0
-RESPONSE_STEPS = 12  # 240,000 years
+# The response runs a million years in 20 steps of 50,000 years (the range model's longest step), so a run
+# is 20 maps rather than 50.
+RESPONSE_STEP_YEARS = 50_000.0
+RESPONSE_STEPS = 20
 
 # Flow directions as the Rust model numbers them: (row, column) offset to the receiver.
 _OFFSETS = ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1))
@@ -153,7 +156,7 @@ class RiverLesson:
             delta = model.reshape_ground((col + 0.5) * model.dx / 1000.0, (row + 0.5) * model.dx / 1000.0, BOWL_RADIUS_KM, float(change_m))
         lakes = [max(water[0])]
         for k in range(1, RESPONSE_STEPS + 1):
-            model.step(STEP_YEARS)
+            model.step(RESPONSE_STEP_YEARS)
             if keep:
                 zs.append(model.z.copy())
             frames.append(self._profile(model, downhill))
@@ -161,4 +164,4 @@ class RiverLesson:
             water.append(self._water(model))
             lakes.append(max(water[-1]))
         carve = [int(round(v)) for v in delta[self._rows, self._cols]]
-        return RiverRun(change_m, STEP_YEARS, self._distance_km, frames, lakes, carve, water, [p[0] for p in pictures], [p[1] for p in pictures])
+        return RiverRun(change_m, RESPONSE_STEP_YEARS, self._distance_km, frames, lakes, carve, water, [p[0] for p in pictures], [p[1] for p in pictures])
