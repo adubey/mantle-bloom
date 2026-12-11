@@ -141,4 +141,5 @@
 .lesson-index { max-width: 640px; margin: 0 auto; padding: 32px 16px; display: grid; gap: var(--gap); }
 
 .lesson-ended { margin-top: 12vh; text-align: center; }
+.lesson-intro { margin-top: 8vh; }
 .lesson-ended .lesson-nav { justify-content: center; align-items: center; gap: 20px; }
