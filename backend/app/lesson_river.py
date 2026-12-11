@@ -16,18 +16,23 @@ import numpy as np
 
 from . import lesson_river_render, range_model
 
-# Seeds 1 to 12 were tried: in most, the mountains' rain is caught in the foreland basins on the way to
-# the north or south edge, so the biggest river there starts on the plain. Seed 8's biggest river
-# (6,660 m^3/s at the mouth) starts at 3,162 m on the range's crest.
-SEED = 8
-# The lesson shows the outlet 500 m above sea level, so that dropping it by up to 500 m ends at the
-# sea. The model's own base level is lower; this only moves the zero of the heights shown.
-OUTLET_ABOVE_SEA_M = 500
+# A young range: 10 steps of collision (200,000 years) give crests near 2 km, so a 500 m change at the
+# outlet is a quarter of the relief. Seeds 1 to 16 were tried at that age: in many, the mountains' rain
+# is caught in the foreland basins on the way to the north or south edge, so the biggest river there
+# starts on the plain. Seed 13's biggest river (8,270 m^3/s at the mouth) starts at 1,891 m, almost on
+# the crest.
+SEED = 13
+# The lesson shows the outlet 400 m above sea level, so that sinking it by 500 m puts the middle of the
+# bowl 100 m under the sea. The model's own base level is lower; this only moves the zero of the heights.
+OUTLET_ABOVE_SEA_M = 400
+# The bowl (or dome) the student makes at the outlet: a circle this wide, centred on the outlet, which sits
+# on the map edge, so half the circle is off the map.
+BOWL_RADIUS_KM = 250.0
 GRID_CELLS = 500  # 2 km cells
-BUILD_STEPS = 40
-RELAX_STEPS = 10
+BUILD_STEPS = 10
+RELAX_STEPS = 8
 STEP_YEARS = 20_000.0
-RESPONSE_STEPS = 12  # 240,000 years: the fall's wave is well inland, the rise's lake mostly filled
+RESPONSE_STEPS = 12  # 240,000 years
 
 # Flow directions as the Rust model numbers them: (row, column) offset to the receiver.
 _OFFSETS = ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1))
@@ -42,6 +47,8 @@ class RiverRun:
     frames: list[list[int]]
     # Deepest standing water on the river's cells after each step (0 for a free-flowing river).
     lake_depth_m: list[int]
+    # How far the bowl (negative) or dome (positive) moved the ground at each cell of the river (m).
+    carve_along: list[int]
     # lake_along[k][i]: depth of standing water (m) on the river's cell i after k steps (0 if none).
     lake_along: list[list[int]]
     # images[k]: the range after k steps, as base64 JPEG (north up), with the river and the cut marked.
@@ -100,9 +107,12 @@ class RiverLesson:
     def _water(self, model: range_model.MountainRange) -> list[int]:
         return [int(round(v)) for v in model.lake[self._rows, self._cols]]
 
-    def _image(self, model: range_model.MountainRange, k: int) -> str:
-        unchanged = self._still_z[k] if self._still_z is not None else None
-        return base64.b64encode(lesson_river_render.render_map(model, self._path_array, unchanged)).decode("ascii")
+    def _image(self, model: range_model.MountainRange, k: int, delta: np.ndarray) -> str:
+        # Where the ground would stand with no erosion beyond the bowl's own sinking: cut land is lower than this.
+        expected = self._still_z[k] + delta if self._still_z is not None else None
+        sea_z = range_model.BASE_ELEVATION_M - OUTLET_ABOVE_SEA_M
+        picture = lesson_river_render.render_map(model, self._path_array, expected, sea_z, delta)
+        return base64.b64encode(picture).decode("ascii")
 
     def run(self, change_m: int) -> RiverRun:
         with self._lock:
@@ -124,16 +134,20 @@ class RiverLesson:
         if keep:
             self._still_z = zs  # images of this run compare with themselves: nothing is cut
         frames = [self._profile(model)]
-        images = [self._image(model, 0)]
-        model.set_base_level(model.base_elevation_m + change_m)
-        lakes = [0]
         water = [self._water(model)]
+        delta = np.zeros_like(model.z)
+        images = [self._image(model, 0, delta)]
+        if change_m:
+            row, col = self._path[0]
+            delta = model.reshape_ground((col + 0.5) * model.dx / 1000.0, (row + 0.5) * model.dx / 1000.0, BOWL_RADIUS_KM, float(change_m))
+        lakes = [max(water[0])]
         for k in range(1, RESPONSE_STEPS + 1):
             model.step(STEP_YEARS)
             if keep:
                 zs.append(model.z.copy())
             frames.append(self._profile(model))
-            images.append(self._image(model, k))
+            images.append(self._image(model, k, delta))
             water.append(self._water(model))
             lakes.append(max(water[-1]))
-        return RiverRun(change_m, STEP_YEARS, self._distance_km, frames, lakes, water, images)
+        carve = [int(round(v)) for v in delta[self._rows, self._cols]]
+        return RiverRun(change_m, STEP_YEARS, self._distance_km, frames, lakes, carve, water, images)

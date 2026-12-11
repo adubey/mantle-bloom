@@ -154,14 +154,20 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   the elevation view. The answer depends only on `level`: nothing is kept per student. `400` for a
   non-finite level, `422` for a non-number, `503` when the lesson save is not on the server, and on the
   hosted entry point `429` past 60 requests in 10 seconds from one client.
-- `GET /public/lessons/river?change=<metres>`: one river on a relaxed mountain range after its outlet
-  moves by `change` metres, as `{"change_m", "step_years", "distance_km", "frames", "lake_depth_m", "lake_along", "images"}`.
-  `frames[k][i]` is the bed height (m above the lesson's sea level, which is 500 m below the outlet's starting height; the range itself is the fixed seed 8, whose biggest river starts on the crest) `distance_km[i]` upstream of the outlet after `k` steps of
-  20,000 years (`frames[0]` is before the change); `lake_depth_m[k]` is the deepest standing water on
-  the river's cells and `lake_along[k][i]` the water depth on each cell; `images[k]` is the range after `k` steps as a base64 JPEG (500 x 500, north up, in the
-  `/range` natural view) with the followed river in yellow, pink where it has been cut lower than it
-  would be with no change, and other cut land orange. The change is clamped to -500..300 m and snapped to 100 m, so nine runs exist,
-  each computed once (the range is built in memory from a fixed seed; no save is needed) and cached.
+- `GET /public/lessons/river?change=<metres>`: one river on a young mountain range after the ground around its
+  outlet sinks (negative) or rises (positive) by `change` metres at the middle of a round, gentle bowl or dome 250 km
+  in radius, centred on the outlet at the map edge (so half of it is off the map). The reply is
+  `{"change_m", "step_years", "distance_km", "frames", "lake_depth_m", "carve_along", "lake_along", "images"}`.
+  `frames[k][i]` is the bed height (m above the lesson's sea level, 400 m below the outlet's starting height)
+  `distance_km[i]` upstream of the outlet after `k` steps of 20,000 years; `frames[0]` is before the change.
+  `carve_along[i]` is how far the bowl or dome moved the ground under cell `i`. `lake_depth_m[k]` is the deepest
+  standing water on the river's cells and `lake_along[k][i]` the depth on each cell. `images[k]` is the range after
+  `k` steps as a base64 JPEG (500 x 500, river flowing down to its outlet at the bottom, in the `/range` natural
+  view): the followed river in yellow, pink where it has cut lower than the unchanged river plus the bowl's own
+  sinking, other such land orange, the sea (ground below sea level) dark blue, and a ring for every 100 m of
+  sinking. The range is the fixed seed 13 after 200,000 years of collision. The change is clamped to -500..300 m
+  and snapped to 100 m, so nine runs exist, each computed once (the range is built in memory from a fixed seed; no
+  save is needed) and cached.
   Same errors and rate limit as the sea-level route; `503` if the Rust extension is not built.
 
 ## World registry routes

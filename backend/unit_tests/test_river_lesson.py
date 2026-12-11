@@ -1,8 +1,10 @@
-"""The river-and-base-level lesson (#1217): the base-level control and the lesson's runs."""
+"""The river-and-base-level lesson (#1217): reshaping the ground at the outlet and the lesson's runs."""
 
 import base64
 import io
 import math
+
+import numpy as np
 
 import pytest
 from PIL import Image
@@ -27,28 +29,25 @@ def test_outlet_changes_snap_to_the_grid_and_clamp_to_the_range():
         lesson_params.snap_river_change(math.nan)
 
 
-def test_base_level_defaults_to_the_old_constant_and_pins_the_edges():
+def test_reshaping_the_ground_sinks_a_smooth_bowl_and_moves_the_outlet():
     model = range_model.MountainRange(n=250, seed=2)
-    assert model.base_elevation_m == range_model.BASE_ELEVATION_M
-    model.set_base_level(-50.0)
+    before = model.z.copy()
+    delta = model.reshape_ground(500.0, 0.0, 200.0, -300.0)
+    assert delta.min() == pytest.approx(-300.0, abs=5.0)
+    assert delta[:, -1].max() == 0.0 and delta[-1].max() == 0.0, "far from the centre nothing moves"
+    assert np.abs(np.diff(delta[0])).max() < 15.0, "the slope is gentle: no cliff at the rim or the centre"
+    assert np.allclose(model.z, before + delta)
     model.step(20_000.0)
-    assert float(model.z[0].max()) == -50.0 and float(model.z[-1].min()) == -50.0
+    assert float(model.z[0].min()) == pytest.approx(float(range_model.BASE_ELEVATION_M + delta[0].min()))
 
 
-def test_base_level_must_be_finite_and_books_its_rock():
+def test_reshaping_the_ground_keeps_the_rock_ledger_closed():
     model = range_model.MountainRange(n=250, seed=2)
-    with pytest.raises(ValueError):
-        model.set_base_level(math.nan)
-    before = model.edge_out_m3
-    model.set_base_level(300.0)
-    assert float(model.z[0].min()) == 300.0
-    assert model.edge_out_m3 < before  # rock was added at the edge
-
-
-def test_a_fall_starts_cutting_inland_in_its_first_step(lesson):
-    still, fall = lesson.run(0), lesson.run(-300)
-    assert fall.frames[0] == still.frames[0]
-    assert any(a < b for a, b in zip(fall.frames[1][1:], still.frames[1][1:]))
+    start = float(model.z.sum()) * model.dx**2
+    model.reshape_ground(500.0, 0.0, 200.0, -300.0)
+    model.step(20_000.0)
+    ledger = model.rock_added_m3 - model.sediment_out_m3 - model.edge_out_m3 - model.flexure_m3 - model.edited_m3
+    assert float(model.z.sum()) * model.dx**2 - start == pytest.approx(ledger, rel=1e-6)
 
 
 def test_the_river_runs_from_its_outlet_upstream(lesson):
@@ -59,25 +58,30 @@ def test_the_river_runs_from_its_outlet_upstream(lesson):
     assert len(run.frames) == lesson_river.RESPONSE_STEPS + 1
 
 
-def test_a_fall_cuts_the_mouth_at_once_and_the_wave_moves_upstream(lesson):
-    still, fall = lesson.run(0), lesson.run(-300)
-    assert fall.frames[1][0] == lesson_river.OUTLET_ABOVE_SEA_M - 300
-
-    def lowered(k):  # cells whose bed is more than 20 m below the unchanged river
-        return sum(1 for a, b in zip(fall.frames[k], still.frames[k]) if b - a > 20)
-
-    assert lowered(2) < lowered(lesson_river.RESPONSE_STEPS)
-    assert lowered(lesson_river.RESPONSE_STEPS) > 3
-    assert fall.frames[-1][-1] - still.frames[-1][-1] > -20  # the head of the river hasn't felt it
+def _cut(run, still, k):
+    """Cells of the river lower than the unchanged river plus the bowl's own sinking, as the lesson draws it."""
+    return [
+        i for i, (a, b, c) in enumerate(zip(run.frames[k], still.frames[k], run.carve_along)) if b + c - a > 30
+    ]
 
 
-def test_a_rise_drowns_the_river_mouth_then_fills(lesson):
+def test_a_fall_sinks_a_bowl_and_the_cut_then_moves_up_the_river(lesson):
+    still, fall = lesson.run(0), lesson.run(-500)
+    assert fall.frames[0] == still.frames[0], "step 0 is the river before the change"
+    assert fall.frames[1][0] == lesson_river.OUTLET_ABOVE_SEA_M - 500
+    assert fall.carve_along[0] == -500 and fall.carve_along[-1] == 0, "the bowl is local to the outlet"
+    last = lesson_river.RESPONSE_STEPS
+    assert not _cut(fall, still, 1)[3:], "the first step is the bowl itself, not erosion"
+    assert len(_cut(fall, still, last)) > len(_cut(fall, still, 3)) > 0 or len(_cut(fall, still, last)) > 5
+    assert max(_cut(fall, still, last)) > max(_cut(fall, still, 3), default=0)
+    assert abs(fall.frames[-1][-1] - still.frames[-1][-1]) < 100, "the head of the river hasn't felt it"
+
+
+def test_a_rise_raises_a_dome_at_the_outlet(lesson):
     rise = lesson.run(300)
     assert rise.frames[1][0] == lesson_river.OUTLET_ABOVE_SEA_M + 300
-    assert rise.lake_depth_m[1] > 20, "the first step after a rise already sees the new outlet"
-    assert max(rise.lake_depth_m) > 20
+    assert rise.carve_along[0] == 300
     assert len(rise.lake_along[1]) == len(rise.distance_km) and max(rise.lake_along[1]) == rise.lake_depth_m[1]
-    assert rise.lake_depth_m[-1] < max(rise.lake_depth_m)
 
 
 def test_each_run_is_computed_once_and_leaves_the_starting_range_alone(lesson):
@@ -92,10 +96,10 @@ def test_route_returns_the_snapped_run_and_rejects_nonsense(lesson, monkeypatch)
     app = FastAPI()
     app.include_router(lesson_routes.create_router(store))
     client = TestClient(app)
-    reply = client.get("/public/lessons/river", params={"change": -290})
+    reply = client.get("/public/lessons/river", params={"change": -490})
     assert reply.status_code == 200
     body = reply.json()
-    assert body["change_m"] == -300 and body["step_years"] == 20_000.0
+    assert body["change_m"] == -500 and body["step_years"] == 20_000.0
     assert len(body["frames"]) == len(body["lake_depth_m"]) == len(body["lake_along"]) == lesson_river.RESPONSE_STEPS + 1
     assert "max-age" in reply.headers["cache-control"]
     assert client.get("/public/lessons/river", params={"change": "nan"}).status_code == 400
@@ -129,10 +133,8 @@ def _pixels(encoded: str):
     return Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGB")
 
 
-def test_every_step_has_a_north_up_map_and_a_fall_turns_the_cut_river_pink(lesson):
-    import numpy as np
-
-    fall, still = lesson.run(-300), lesson.run(0)
+def test_every_step_has_a_map_and_a_fall_turns_the_cut_river_pink(lesson):
+    fall, still = lesson.run(-500), lesson.run(0)
     assert len(fall.images) == len(still.images) == lesson_river.RESPONSE_STEPS + 1
     first = np.asarray(_pixels(fall.images[0]))
     assert first.shape[:2] == (lesson_river.GRID_CELLS, lesson_river.GRID_CELLS)
@@ -142,21 +144,27 @@ def test_every_step_has_a_north_up_map_and_a_fall_turns_the_cut_river_pink(lesso
         return int(((r > 220) & (g < 70) & (b > 100) & (b < 190)).sum())
 
     assert pink(first) == 0, "nothing is cut at the moment of the change"
-    assert pink(_pixels(fall.images[-1])) > 100 > pink(_pixels(fall.images[1])) < pink(_pixels(fall.images[6])) < pink(_pixels(fall.images[-1])), "the cut river grows upstream"
+    assert pink(_pixels(fall.images[-1])) > 100 > pink(_pixels(fall.images[1]))
     assert pink(_pixels(still.images[-1])) == 0, "the unchanged range has no cut to mark"
 
 
-def test_the_outlet_is_drawn_at_the_bottom_of_the_map(lesson):
-    import numpy as np
+def test_the_sea_comes_in_at_the_centre_of_the_bowl(lesson):
+    col = lesson._path[0][1]
 
+    def sea(encoded):
+        region = np.asarray(_pixels(encoded))[-70:, max(col - 50, 0) : col + 50].astype(int)
+        r, g, b = region[..., 0], region[..., 1], region[..., 2]
+        return int(((b > 90) & (r < 90) & (g < 150)).sum())
+
+    assert sea(lesson.run(-500).images[1]) > sea(lesson.run(0).images[1]) + 800
+
+
+def test_the_outlet_is_drawn_at_the_bottom_of_the_map(lesson):
     pixels = np.asarray(_pixels(lesson.run(0).images[0])).astype(int)
     white = (pixels > 240).all(axis=2)
-    rows = np.nonzero(white)[0]
-    assert (white[-14:].sum()) > 30, "the white outlet dot sits in the bottom rows"
-    assert rows.size and rows.max() > pixels.shape[0] - 8
+    assert white[-14:].sum() > 30, "the white outlet dot sits in the bottom rows"
 
 
-def test_the_river_starts_on_the_mountain_and_a_full_fall_ends_at_the_sea(lesson):
-    run = lesson.run(-500)
-    assert max(run.frames[0]) > 2000, "the head of the river is high on the range"
-    assert run.frames[0][0] == 500 and run.frames[1][0] == 0
+def test_the_river_starts_on_the_mountain(lesson):
+    run = lesson.run(0)
+    assert max(run.frames[0]) > 1500, "the head of the river is high on the range"

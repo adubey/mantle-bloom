@@ -16,7 +16,9 @@ from . import range_model
 
 EXAGGERATION = 5.0
 # Land is "cut" once it stands this far below where it would with no change (m).
-CUT_THRESHOLD_M = 20.0
+CUT_THRESHOLD_M = 30.0
+# The bowl is outlined with a ring for every this many metres of sinking.
+RING_EVERY_M = 100.0
 JPEG_QUALITY = 86
 RIVER_COLOR = (1.0, 0.85, 0.10)
 CUT_RIVER_COLOR = (1.0, 0.10, 0.55)
@@ -55,14 +57,19 @@ def _hillshade(z: np.ndarray, dx: float, light_from: tuple[float, float] = (-1.0
 
 
 def render_map(
-    model: range_model.MountainRange, path: np.ndarray, unchanged_z: np.ndarray | None = None,
+    model: range_model.MountainRange, path: np.ndarray, expected_z: np.ndarray | None, sea_z: float, bowl: np.ndarray | None = None,
 ) -> bytes:
     """A JPEG of the range. `path` is the (row, column) cells of the followed river,
     outlet first, and the map is turned so the river flows down the picture to its outlet at the bottom
-    (which puts north at the bottom when the outlet is on the north edge); `unchanged_z` is the elevation the same moment would have with no outlet change."""
+    (which puts north at the bottom when the outlet is on the north edge); `expected_z` is where the ground would stand with no erosion beyond the bowl's own sinking, and `sea_z` is the
+    model height of sea level: ground below it is ocean. `bowl` is how far the ground was sunk or raised at
+    each cell; it is outlined with rings so a gentle slope can be seen."""
     z, n = model.z, model.n
     rain = range_model._upsample(model.precip, n)
     color = _ground(z, rain)
+    # Low ground fades to pale coastal plain, so a gentle bowl reads as a slope toward the sea.
+    above_sea = z - sea_z
+    color = _mix(color, (0.80, 0.76, 0.52), 0.55 * (1.0 - _smoothstep(0.0, 350.0, above_sea)))
     color = _mix(color, (0.13, 0.36, 0.60), _smoothstep(8.0, 40.0, model.lake))
     discharge = model.discharge
     iced = model.ice >= 5.0
@@ -74,10 +81,23 @@ def render_map(
     color = _mix(color, glacier, _smoothstep(2.0, 25.0, model.ice))
     north_edge = int(path[0, 0]) > n // 2
     # Shaded as if lit from the upper left of the picture, whichever way the map is turned.
-    color = color * _hillshade(z, model.dx, (1.0, -1.0) if north_edge else (-1.0, 1.0))[..., None]
+    shade = _hillshade(z, model.dx, (1.0, -1.0) if north_edge else (-1.0, 1.0))
+    ocean = z < sea_z
+    color = color * np.where(ocean, 1.0, shade)[..., None]
+    depth = _smoothstep(0.0, 250.0, sea_z - z)
+    sea_color = _mix(np.broadcast_to(np.array([0.22, 0.50, 0.74]), z.shape + (3,)), (0.06, 0.19, 0.44), depth)
+    color = np.where(ocean[..., None], sea_color, color)
+    if bowl is not None and np.any(bowl):
+        level = np.floor(bowl / RING_EVERY_M)
+        ring = np.zeros(z.shape, bool)
+        ring[:, :-1] |= level[:, :-1] != level[:, 1:]
+        ring[:-1, :] |= level[:-1, :] != level[1:, :]
+        color = _mix(color, (1.0, 1.0, 1.0), ring * 0.4 * ~ocean)
     on_path = np.zeros(z.shape, bool)
     on_path[path[:, 0], path[:, 1]] = True
-    cut = (unchanged_z - z) > CUT_THRESHOLD_M if unchanged_z is not None else np.zeros(z.shape, bool)
+    on_path &= ~ocean
+    cut = (expected_z - z) > CUT_THRESHOLD_M if expected_z is not None else np.zeros(z.shape, bool)
+    cut &= ~ocean
     color = _mix(color, CUT_LAND_COLOR, binary_dilation(cut, iterations=1) * 0.55)
     thick = binary_dilation(on_path, iterations=1)
     color = _mix(color, RIVER_COLOR, thick.astype(float))
