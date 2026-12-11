@@ -11,15 +11,31 @@ export interface RiverApi {
 
 // Answers are cached by the browser for an hour; bump this when the response's shape changes so a
 // page never meets an older cached copy of it.
-const RESPONSE_VERSION = 5;
+const RESPONSE_VERSION = 6;
+
+interface RiverBody {
+  change_m: number; step_years: number; distance_km: number[]; frames: number[][]; lake_depth_m: number[];
+  carve_along: number[]; lake_along: number[][]; images: string[]; cut_overlays: string[];
+}
+
+// A cached or older answer may lack a field the page needs.
+function isComplete(body: Partial<RiverBody>): body is RiverBody {
+  return [body.distance_km, body.frames, body.lake_depth_m, body.carve_along, body.lake_along, body.images, body.cut_overlays]
+    .every(Array.isArray);
+}
+
+async function fetchBody(changeM: number, cache: RequestCache): Promise<Partial<RiverBody>> {
+  const res = await fetch(`${API_BASE}/public/lessons/river?change=${changeM}&v=${RESPONSE_VERSION}`, { cache });
+  if (!res.ok) throw new Error(`The lesson server answered ${res.status}.`);
+  return (await res.json()) as Partial<RiverBody>;
+}
 
 export const riverApi: RiverApi = {
   async run(changeM) {
-    const res = await fetch(`${API_BASE}/public/lessons/river?change=${changeM}&v=${RESPONSE_VERSION}`);
-    if (!res.ok) throw new Error(`The lesson server answered ${res.status}.`);
-    const body = (await res.json()) as {
-      change_m: number; step_years: number; distance_km: number[]; frames: number[][]; lake_depth_m: number[]; carve_along: number[]; lake_along: number[][]; images: string[]; cut_overlays: string[];
-    };
+    let body = await fetchBody(changeM, "default");
+    // Ask again past the browser's cache once, in case an out-of-date answer was kept.
+    if (!isComplete(body)) body = await fetchBody(changeM, "reload");
+    if (!isComplete(body)) throw new Error("The lesson server's answer was incomplete.");
     return {
       changeM: body.change_m, stepYears: body.step_years, distanceKm: body.distance_km,
       frames: body.frames, lakeDepthM: body.lake_depth_m, lakeAlong: body.lake_along, carveAlong: body.carve_along,

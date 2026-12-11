@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 import { LESSONS } from "../src/lessons/lessonCatalog";
 import RiverLesson from "../src/lessons/river/RiverLesson";
 import { cutMask, cutReachKm, predictionProfile, smooth, type RiverRun } from "../src/lessons/river/riverModel";
-import { useRiverRun, type RiverApi } from "../src/lessons/river/useRiverRun";
+import { riverApi, useRiverRun, type RiverApi } from "../src/lessons/river/useRiverRun";
 
 afterEach(cleanup);
 
@@ -68,6 +68,32 @@ describe("useRiverRun", () => {
     act(() => result.current.retry());
     await waitFor(() => assert.ok(result.current.still));
     assert.equal(result.current.error, null);
+  });
+});
+
+describe("riverApi", () => {
+  const complete = {
+    change_m: 0, step_years: 20000, distance_km: [0, 1], frames: [[1, 2]], lake_depth_m: [0], carve_along: [0, 0],
+    lake_along: [[0, 0]], images: ["a"], cut_overlays: ["b"],
+  };
+  const realFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = realFetch; });
+
+  it("asks again past the cache when the answer it got lacks a field", async () => {
+    const seen: (string | undefined)[] = [];
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      seen.push(init?.cache);
+      const { cut_overlays: _drop, ...old } = complete;
+      return new Response(JSON.stringify(seen.length === 1 ? old : complete));
+    }) as typeof fetch;
+    const run = await riverApi.run(0);
+    assert.deepEqual(seen, ["default", "reload"]);
+    assert.equal(run.cutOverlayUrls[0], "data:image/png;base64,b");
+  });
+
+  it("gives up with a clear message when the answer stays incomplete", async () => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({ frames: [] }))) as typeof fetch;
+    await assert.rejects(riverApi.run(0), /incomplete/);
   });
 });
 
