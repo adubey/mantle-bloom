@@ -45,9 +45,31 @@ The scale was fitted to the limit and assumed for the memory figures; the maximu
 `/statusz` supports it. `average_mb` is not meaningful: the window starts partway into the
 container's life.
 
+## Cold wake
+
+`cold_wake.sh`-style timing from one client against production, three rounds: wait 130 s (past the
+90 s idle timeout), time one request to `/public/lessons/sea-level?level=0`, then time it again.
+Total time in seconds, first byte in brackets.
+
+| Round | Cold (worker retired) | Warm (same level, cached) |
+|---|---:|---:|
+| 1 | 3.90 (3.81) | 0.30 (0.22) |
+| 2 | 4.20 (4.10) | 0.19 (0.12) |
+| 3 | 3.85 (3.72) | 0.20 (0.12) |
+| Mean | **3.98** | 0.23 |
+
+- A student who arrives after the worker has retired waits about **4 s** for the first map, and
+  every later request is about 0.2 s, most of which is the network round trip. The three cold
+  runs are within 0.35 s of each other.
+- That is about 3.75 s more than a warm request. It covers starting the worker, importing the
+  backend, loading the save from the volume, building the climate grid, and rendering level 0.
+  The local figure in `docs/hosting.md` is 1.4 to 1.7 s, so Railway is about 2.4 times slower.
+- Whether the worker really was asleep before each cold request was not checked (no session cookie
+  was given to the script, so `/statusz` was not read). The 20-fold gap between cold and warm in
+  every round says it was, but it is inferred.
+
 ## Not measured
 
-- Cold wake time of the first lesson request after the worker retires, on Railway. `docs/hosting.md` has a local figure (1.4 to 1.7 s including worker start and loading the save); it has not been checked on Railway.
 - A baseline with the worker asleep. Every reading had it running, kept up by something other than
   the lesson (probably an open admin tab).
 - The end state of the first worker after the sweep, because it retired before the third reading.
