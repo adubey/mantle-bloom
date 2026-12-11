@@ -1,0 +1,99 @@
+"""The river-and-base-level lesson (#1217): one river on a relaxed mountain range, and what it
+does when the height it drains to moves.
+
+The world is built in memory from a fixed seed (no save is needed), brought to rest with the
+collision switched off, and never stepped itself. Each request copies it, moves the base level
+and steps the copy, so an answer depends only on the outlet change asked for."""
+
+from __future__ import annotations
+
+import copy
+import threading
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import range_model
+
+SEED = 1
+GRID_CELLS = 500  # 2 km cells
+BUILD_STEPS = 40
+RELAX_STEPS = 10
+STEP_YEARS = 20_000.0
+RESPONSE_STEPS = 12  # 240,000 years: the fall's wave is well inland, the rise's lake mostly filled
+
+# Flow directions as the Rust model numbers them: (row, column) offset to the receiver.
+_OFFSETS = ((0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1))
+
+
+@dataclass(frozen=True)
+class RiverRun:
+    change_m: int
+    step_years: float
+    distance_km: list[float]  # from the outlet, upstream
+    # frames[k][i]: bed height (m) at distance i after k steps; frames[0] is the starting profile.
+    frames: list[list[int]]
+    # Deepest standing water on the river's cells after each step (0 for a free-flowing river).
+    lake_depth_m: list[int]
+
+
+def trace_main_river(model: range_model.MountainRange) -> list[tuple[int, int]]:
+    """Cells of the largest river, outlet first, found by walking upstream from the edge cell
+    with the most discharge and always taking the largest tributary."""
+    q, d, n = model.discharge, model.flow_dir, model.n
+    edge_cells = [(0, int(np.argmax(q[0]))), (n - 1, int(np.argmax(q[n - 1])))]
+    path = [max(edge_cells, key=lambda c: q[c])]
+    seen = set(path)
+    while True:
+        y, x = path[-1]
+        best, best_q = None, 0.0
+        for dy, dx in _OFFSETS:
+            yy, xx = y + dy, x + dx
+            if not (0 <= yy < n and 0 <= xx < n) or d[yy, xx] >= 8 or (yy, xx) in seen:
+                continue
+            ry, rx = _OFFSETS[d[yy, xx]]
+            if (yy + ry, xx + rx) == (y, x) and q[yy, xx] > best_q:
+                best, best_q = (yy, xx), float(q[yy, xx])
+        if best is None:
+            return path
+        path.append(best)
+        seen.add(best)
+
+
+class RiverLesson:
+    def __init__(self) -> None:
+        model = range_model.MountainRange(n=GRID_CELLS, seed=SEED)
+        for _ in range(BUILD_STEPS):
+            model.step(STEP_YEARS)
+        model.set_controls(convergence_mm_per_yr=0.0)
+        for _ in range(RELAX_STEPS):
+            model.step(STEP_YEARS)
+        self._start = model
+        self._path = trace_main_river(model)
+        rows = np.array([c[0] for c in self._path])
+        cols = np.array([c[1] for c in self._path])
+        self._rows, self._cols = rows, cols
+        hops = np.hypot(np.diff(rows), np.diff(cols)) * model.dx / 1000.0
+        self._distance_km = [round(float(v), 1) for v in np.concatenate(([0.0], np.cumsum(hops)))]
+        self._lock = threading.Lock()
+        self._runs: dict[int, RiverRun] = {}
+
+    def _profile(self, model: range_model.MountainRange) -> list[int]:
+        return [int(round(v)) for v in model.z[self._rows, self._cols]]
+
+    def run(self, change_m: int) -> RiverRun:
+        with self._lock:
+            cached = self._runs.get(change_m)
+            if cached is not None:
+                return cached
+            model = copy.deepcopy(self._start)
+            model.set_base_level(model.base_elevation_m + change_m)
+            frames = [self._profile(model)]
+            lakes = [0]
+            for _ in range(RESPONSE_STEPS):
+                model.step(STEP_YEARS)
+                frames.append(self._profile(model))
+                lakes.append(int(round(float(model.lake[self._rows, self._cols].max()))))
+            run = RiverRun(change_m, STEP_YEARS, self._distance_km, frames, lakes)
+            self._runs[change_m] = run
+            return run

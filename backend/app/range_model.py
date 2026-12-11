@@ -83,6 +83,8 @@ class MountainRange:
         self.flexure_m3 = 0.0
         # Rock removed by `lower_terrain` (m^3, positive): a named sink, so the ledger closes.
         self.edited_m3 = 0.0
+        # Height the north and south edges are held at; `set_base_level` moves it between steps.
+        self.base_elevation_m = BASE_ELEVATION_M
         # Low rolling country, with enough small-scale roughness to seed a drainage network.
         suture = _upsample(np.tile(self.collision.suture_y / SIZE_M, (coarse, 1)), n)
         north = ((np.arange(n) + 0.5) / n)[:, None]
@@ -105,6 +107,12 @@ class MountainRange:
     def set_controls(self, **changes: float) -> None:
         self.controls = replace(self.controls, **changes)
 
+    def set_base_level(self, elevation_m: float) -> None:
+        """Move the height the north and south edges drain to. The edge rows jump to it on the
+        next step; rivers then cut down to it (a fall) or back up behind it (a rise), at the pace
+        the stream-power law allows. The rock this adds or removes is booked as edge exchange."""
+        self.base_elevation_m = float(elevation_m)
+
     def lower_terrain(self, east_km: float, north_km: float, radius_km: float, depth_m: float) -> float:
         """Lower the ground under a circular brush by up to `depth_m` at its centre, fading
         smoothly to nothing at the rim. Never digs below base level, and leaves the base-level
@@ -121,7 +129,7 @@ class MountainRange:
         d2 = ((x[cols][None, :] - east_km) ** 2 + (x[rows][:, None] - north_km) ** 2) / radius_km**2
         weight = np.clip(1.0 - d2, 0.0, 1.0) ** 2
         window = self.z[rows, cols]
-        lowered = np.maximum(window - depth_m * weight, np.minimum(window, BASE_ELEVATION_M))
+        lowered = np.maximum(window - depth_m * weight, np.minimum(window, self.base_elevation_m))
         removed = float((window - lowered).sum()) * self.dx**2
         self.z[rows, cols] = lowered
         self.edited_m3 += removed
@@ -138,7 +146,7 @@ class MountainRange:
         snow, melt = snow_and_melt(self.z, precip, c.latitude_deg, c.temperature_offset_c)
         z, discharge, ice, lake, flow_dir, sediment_out, edge_out = _rust.range_surface_step_rs(
             self.z.ravel(), self.n, precip.ravel(), snow.ravel(), melt.ravel(),
-            self.erodibility.ravel(), RUNOFF_COEFFICIENT, BASE_ELEVATION_M, self.dx, dt_yr,
+            self.erodibility.ravel(), RUNOFF_COEFFICIENT, self.base_elevation_m, self.dx, dt_yr,
         )
         shape = (self.n, self.n)
         self.z = z.reshape(shape)
@@ -170,8 +178,8 @@ class MountainRange:
     def _pin_base_level(self) -> None:
         """Flexure bends the whole grid; the north and south edges stay at base level."""
         edges = self.z[[0, -1]]
-        self.edge_out_m3 += float((edges - BASE_ELEVATION_M).sum()) * self.dx**2
-        self.z[[0, -1]] = BASE_ELEVATION_M
+        self.edge_out_m3 += float((edges - self.base_elevation_m).sum()) * self.dx**2
+        self.z[[0, -1]] = self.base_elevation_m
 
     def stats(self) -> dict:
         return {
