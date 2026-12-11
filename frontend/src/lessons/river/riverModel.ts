@@ -3,7 +3,10 @@
 export const CHANGE_MIN_M = -500;
 export const CHANGE_MAX_M = 300;
 export const CHANGE_STEP_M = 100;
-export const DROP_TARGET_M = -300;
+// Room under sea level and over the head of the river on the side view.
+const SEA_MARGIN_M = 150;
+const HEAD_MARGIN_M = 100;
+export const DROP_TARGET_M = -500;
 // A stretch counts as "cut" once its bed is this far below where it would be with no change.
 export const CUT_THRESHOLD_M = 20;
 
@@ -75,21 +78,8 @@ export function cutReachKm(run: RiverRun, still: RiverRun, k: number): number {
   return reach;
 }
 
-export interface Extent {
-  xMax: number;
-  yMin: number;
-  yMax: number;
-}
-
-export function extentOf(lines: number[][], distanceKm: number[]): Extent {
-  let yMin = Infinity;
-  let yMax = -Infinity;
-  for (const line of lines) {
-    for (const v of line) {
-      if (v < yMin) yMin = v;
-      if (v > yMax) yMax = v;
-    }
-  }
-  const pad = Math.max((yMax - yMin) * 0.05, 10);
-  return { xMax: distanceKm[distanceKm.length - 1] ?? 1, yMin: yMin - pad, yMax: yMax + pad };
+// The side view's height axis, fixed for a whole lesson so the land never seems to rise or fall as the
+// outlet moves: from a little under sea level to a little above the river's head.
+export function heightAxis(start: number[]): { yMin: number; yMax: number } {
+  return { yMin: -(SEA_MARGIN_M), yMax: Math.max(...start) + HEAD_MARGIN_M };
 }

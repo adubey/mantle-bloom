@@ -2,7 +2,7 @@
 // the river bed yellow where the map's river is yellow and pink where it has been cut, water blue,
 // and the outlet a white dot. The river runs downhill, left to right, as it does down the map.
 
-import { extentOf, smooth } from "./riverModel";
+import { smooth } from "./riverModel";
 
 const SIZE = 480;
 const PAD = { left: 52, right: 14, top: 14, bottom: 46 };
@@ -25,20 +25,24 @@ export interface ProfileChartProps {
   water: number[];
   // The student's expectation, drawn dashed.
   prediction?: number[];
+  // The height axis (m above sea level), fixed by the lesson.
+  yMin: number;
+  yMax: number;
 }
 
-export function ProfileChart({ distanceKm, start, now, cut, water, prediction }: ProfileChartProps) {
+export function ProfileChart({ distanceKm, start, now, cut, water, prediction, yMin, yMax }: ProfileChartProps) {
   const s = smooth(start);
   const n = smooth(now);
   const p = prediction ? smooth(prediction) : undefined;
-  const { xMax, yMin, yMax } = extentOf(p ? [s, n, p] : [s, n], distanceKm);
+  const xMax = distanceKm[distanceKm.length - 1] || 1;
   // Left is the river's head and right is the outlet.
   const x = (d: number) => PAD.left + ((xMax - d) / xMax) * (SIZE - PAD.left - PAD.right);
   const y = (v: number) => SIZE - PAD.bottom - ((v - yMin) / (yMax - yMin)) * (SIZE - PAD.top - PAD.bottom);
   const point = (i: number) => `${x(distanceKm[i]).toFixed(1)},${y(n[i]).toFixed(1)}`;
   const floor = SIZE - PAD.bottom;
-  const ground = `M${x(0).toFixed(1)},${floor} ` + n.map((_, i) => `L${point(i)}`).join(" ")
-    + ` L${x(xMax).toFixed(1)},${floor} Z`;
+  const sea = y(0);
+  const ground = `M${x(0).toFixed(1)},${sea.toFixed(1)} ` + n.map((_, i) => `L${point(i)}`).join(" ")
+    + ` L${x(xMax).toFixed(1)},${sea.toFixed(1)} Z`;
   const line = (values: number[]) => values.map((v, i) => `${i === 0 ? "M" : "L"}${x(distanceKm[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const outlet = n[0];
   // Standing water, drawn from the model's own depth on each cell of the river.
@@ -51,6 +55,7 @@ export function ProfileChart({ distanceKm, start, now, cut, water, prediction }:
     `to its outlet on the right, ${Math.round(outlet)} metres above sea level.`;
   return (
     <svg className="lesson-chart" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={description}>
+      <rect x={PAD.left} y={sea} width={SIZE - PAD.left - PAD.right} height={floor - sea} fill={WATER} opacity={0.35} />
       <path d={ground} fill={GROUND} />
       {lakePath && <path d={lakePath} fill={WATER} stroke={WATER} strokeWidth={1} />}
       <path d={line(s)} className="lesson-line" data-line="start" />
@@ -66,7 +71,8 @@ export function ProfileChart({ distanceKm, start, now, cut, water, prediction }:
       <line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={floor} className="lesson-axis" />
       <line x1={PAD.left} x2={SIZE - PAD.right} y1={floor} y2={floor} className="lesson-axis" />
       <text x={PAD.left - 8} y={y(yMax) + 4} textAnchor="end" className="lesson-tick">{Math.round(yMax)}</text>
-      <text x={PAD.left - 8} y={y(yMin)} textAnchor="end" className="lesson-tick">{Math.round(yMin)}</text>
+      <text x={PAD.left - 8} y={sea + 4} textAnchor="end" className="lesson-tick">0</text>
+      <text x={PAD.left + 6} y={sea + 16} className="lesson-tick">sea level</text>
       <text x={PAD.left} y={floor + 16} textAnchor="start" className="lesson-tick">head</text>
       <text x={SIZE - PAD.right} y={floor + 16} textAnchor="end" className="lesson-tick">outlet</text>
       <text x={(SIZE + PAD.left) / 2} y={SIZE - 6} textAnchor="middle" className="lesson-tick">Along the river, {Math.round(xMax)} km (downhill →)</text>

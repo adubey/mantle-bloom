@@ -39,7 +39,7 @@ describe("river model helpers", () => {
   });
 
   it("measures how far upstream the cut has reached", () => {
-    const fall = fakeRun(-300);
+    const fall = fakeRun(-500);
     const still = fakeRun(0);
     assert.equal(cutReachKm(fall, still, 0), 0);
     assert.ok(cutReachKm(fall, still, 4) > cutReachKm(fall, still, 1));
@@ -82,9 +82,9 @@ describe("RiverLesson", () => {
     assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, true);
     fireEvent.click(screen.getByRole("button", { name: /moves upstream/ }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    // Step 3: held until the outlet has been dropped to -300 m.
+    // Step 3: held until the outlet has been dropped to -500 m.
     assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, true);
-    fireEvent.change(screen.getByRole("slider"), { target: { value: "-300" } });
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "-500" } });
     await waitFor(() => assert.equal((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled, false));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     // Step 4: held until the time slider reaches the end.

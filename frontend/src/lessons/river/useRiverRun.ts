@@ -11,7 +11,7 @@ export interface RiverApi {
 
 // Answers are cached by the browser for an hour; bump this when the response's shape changes so a
 // page never meets an older cached copy of it.
-const RESPONSE_VERSION = 2;
+const RESPONSE_VERSION = 3;
 
 export const riverApi: RiverApi = {
   async run(changeM) {

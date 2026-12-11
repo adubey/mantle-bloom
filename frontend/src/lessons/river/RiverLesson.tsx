@@ -10,7 +10,7 @@ import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
 import { ProfileChart } from "./ProfileChart";
 import {
-  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutMask, cutReachKm, DROP_TARGET_M, predictionProfile, PREDICTIONS,
+  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutMask, cutReachKm, heightAxis, DROP_TARGET_M, predictionProfile, PREDICTIONS,
   type PredictionId,
 } from "./riverModel";
 import { riverApi, useRiverRun, type RiverApi, type RiverView } from "./useRiverRun";
@@ -50,6 +50,7 @@ function Stage({ river, frame, predicted }: { river: RiverView; frame: number; p
         </figure>
         <figure>
           <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} cut={cutMask(shown, still, k)} water={shown.lakeAlong[k]}
+            {...heightAxis(still.frames[0])}
             prediction={predicted} />
           <figcaption>The yellow river from the side</figcaption>
         </figure>
@@ -60,7 +61,7 @@ function Stage({ river, frame, predicted }: { river: RiverView; frame: number; p
         rivers and lakes. White dot: the outlet. Grey line: the river before.{predicted ? " Dashed purple: your prediction." : ""} The side view is drawn smoothed.
       </p>
       <div className="lesson-readout">
-        <span>Outlet height<br /><strong>{Math.round(now[0])} m</strong></span>
+        <span>Outlet height above sea<br /><strong>{Math.round(now[0])} m</strong></span>
         <span>Time<br /><strong>{k * shown.stepYears / 1000} thousand years</strong></span>
         {run && river.changeM < 0 && k > 0 && (
           <span>Cut has reached<br /><strong>{Math.round(cutReachKm(run, still, k))} km up the river</strong></span>
@@ -155,7 +156,7 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
     },
     {
       title: "Make a prediction",
-      prompt: "Suppose the outlet suddenly drops by 300 metres, as if the sea fell or the river found a lower valley. What will happen to the river upstream?",
+      prompt: "The river's outlet is 500 metres above the sea. Suppose it suddenly drops all the way to sea level, as if the river found a much lower valley. What will happen to the river upstream?",
       canContinue: choice !== null,
       body: (
         <div className="lesson-choices">
@@ -169,7 +170,7 @@ function Lesson({ onEnd, api }: { onEnd: (reason: EndReason) => void; api: River
     },
     {
       title: "Drop the outlet",
-      prompt: `Move the slider to ${DROP_TARGET_M} m. The outlet drops straight away. Look at the rest of the river.`,
+      prompt: `Move the slider to ${DROP_TARGET_M} m, down to sea level. The outlet drops straight away. Look at the rest of the river.`,
       canContinue: river.visited.has(DROP_TARGET_M),
       body: <OutletSlider river={river} />,
     },
