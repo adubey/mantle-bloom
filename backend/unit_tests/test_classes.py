@@ -326,3 +326,47 @@ def test_a_fresh_class_database_file_is_owner_only(tmp_path):
     path = tmp_path / "users.db"
     classes.ClassStore(str(path))
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+def test_join_validates_the_class_while_holding_the_seat_lock():
+    """Validation, the seat count and the insert are one critical section, so a close, pause,
+    rotation or expiry cannot land between them (review of #1238)."""
+    store = classes.shared_store()
+    record = store.create_class(1, "Room", 5)
+    held = []
+    real = store._joinable_locked
+
+    def watching(credential):
+        held.append(store._lock.locked())
+        return real(credential)
+
+    store._joinable_locked = watching
+    token, _, _ = store.join(record.short_code, None)
+    assert held == [True]
+    # And a close that follows the join revokes its seat, so none outlives the class.
+    store.close_class(1, record.id)
+    assert store.session_for_token(token) is None
+    with store._lock:
+        assert store._conn.execute("SELECT COUNT(*) FROM class_sessions WHERE revoked = 0").fetchone()[0] == 0
+
+
+def test_a_device_rejoining_its_own_class_keeps_one_seat(monkeypatch):
+    made = _make_class(_teacher(monkeypatch), cap=1)
+    student = _client()
+    assert student.post("/class/join", json={"credential": made["short_code"], "nickname": "Sam"}).status_code == 200
+    again = student.post("/class/join", json={"credential": made["join_url"].split("c=")[1]})
+    assert again.status_code == 200, "a cap-1 class does not refuse its own student"
+    assert student.get("/lesson").status_code == 200
+    assert classes.shared_store().seats_used(1)[made["id"]] == 1
+
+
+def test_a_device_joining_another_class_gets_a_new_session(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    first, second = _make_class(teacher), _make_class(teacher)
+    student = _client()
+    student.post("/class/join", json={"credential": first["short_code"]})
+    switched = student.post("/class/join", json={"credential": second["short_code"]})
+    assert switched.json()["class"] == "Period 3"
+    assert student.get("/class/session").status_code == 200
+    seats = classes.shared_store().seats_used(1)
+    assert seats == {first["id"]: 1, second["id"]: 1}, "the teacher can remove the abandoned seat"

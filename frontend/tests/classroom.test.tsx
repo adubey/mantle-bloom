@@ -134,6 +134,13 @@ describe("student join page", () => {
     assert.match((await screen.findByRole("alert")).textContent ?? "", /class is full/);
   });
 
+  it("lets a device that already joined use another class's link", async () => {
+    mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(joined), { status: 200 }));
+    render(<JoinApp search="?c=other-class" />);
+    assert.ok(await screen.findByRole("button", { name: "Join" }));
+    assert.equal(screen.queryByText("You're in Period 3"), null);
+  });
+
   it("does not ask a device that already joined", async () => {
     mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(joined), { status: 200 }));
     render(<JoinApp search="" />);

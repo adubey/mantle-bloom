@@ -180,3 +180,9 @@ def test_classroom_lesson_needs_a_joined_class_and_is_limited_per_session(tmp_pa
             assert second.post("/class/join", json={"credential": record.short_code}).status_code == 200
             assert second.get("/classroom/lessons/sea-level").status_code == 200
         assert "/classroom/lessons/sea-level" in forwarded
+
+
+def test_only_the_public_lesson_may_be_cached_by_a_shared_cache(lesson_dir):
+    client = _client(lesson_store.LessonStore(lesson_dir))
+    assert client.get("/public/lessons/sea-level").headers["cache-control"].startswith("public")
+    assert client.get("/classroom/lessons/sea-level").headers["cache-control"].startswith("private")

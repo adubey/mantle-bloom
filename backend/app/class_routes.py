@@ -170,7 +170,9 @@ def create_router(
             raise HTTPException(429, "too many attempts; wait a few minutes and try again")
         store = classes.shared_store()
         try:
-            token, session, record = store.join(body.credential[:200], body.nickname)
+            token, session, record = store.join(
+                body.credential[:200], body.nickname, request.cookies.get(CLASS_COOKIE),
+            )
         except classes.ClassError as exc:
             if exc.status == 404:
                 client_failures.allow(key)

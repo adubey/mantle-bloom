@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from .lesson_params import snap_sea_level
 from .lesson_store import LessonStore, LessonUnavailable
 
-# A map for a given level never changes, so a browser or proxy may keep it.
-_CACHEABLE = {"Cache-Control": "public, max-age=3600"}
+# A map for a given level never changes, so a browser may keep it. Only the public lesson may sit
+# in a shared cache: a gated copy there would be served to people who have not joined a class.
+_PUBLIC_CACHE = {"Cache-Control": "public, max-age=3600"}
+_CLASSROOM_CACHE = {"Cache-Control": "private, max-age=3600"}
 
 
 def create_router(store: LessonStore) -> APIRouter:
@@ -21,7 +23,7 @@ def create_router(store: LessonStore) -> APIRouter:
     # but it is reachable only through the front process, which does the gating.
     @router.get("/public/lessons/sea-level")
     @router.get("/classroom/lessons/sea-level")
-    def sea_level_lesson(level: float = 0.0) -> JSONResponse:
+    def sea_level_lesson(request: Request, level: float = 0.0) -> JSONResponse:
         """The ETOPO Earth map with the sea at `level` metres (snapped to the lesson's 10 m grid and
         clamped to its range) and the land area at that level."""
         try:
@@ -34,7 +36,7 @@ def create_router(store: LessonStore) -> APIRouter:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return JSONResponse(
             {"sea_level_m": frame.sea_level_m, "land_area_km2": frame.land_area_km2, "image_base64": frame.image_base64},
-            headers=_CACHEABLE,
+            headers=_CLASSROOM_CACHE if request.url.path.startswith("/classroom/") else _PUBLIC_CACHE,
         )
 
     return router

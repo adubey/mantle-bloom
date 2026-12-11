@@ -12,10 +12,12 @@ export default function JoinApp({ search = window.location.search }: { search?: 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // A device that already joined is not asked again.
+  // A device that already joined is not asked again, unless it opened another class's link: that
+  // link is a request to join that class, and the server keeps the device in the same class
+  // without a second seat when the link is the one it already used.
   useEffect(() => {
-    currentClass().then(setJoined).catch(() => undefined);
-  }, []);
+    if (token === null) currentClass().then(setJoined).catch(() => undefined);
+  }, [token]);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();

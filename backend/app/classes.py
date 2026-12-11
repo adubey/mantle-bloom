@@ -303,22 +303,22 @@ class ClassStore:
 
     # -- student side ---------------------------------------------------------------------
 
-    def _joinable(self, credential: str) -> ClassRecord | None:
+    def _joinable_locked(self, credential: str) -> ClassRecord | None:
         """The open class a link token or short code names, or None. Both failure modes (no such
-        credential, a class that isn't taking joins) look the same to the caller."""
+        credential, a class that isn't taking joins) look the same to the caller. The caller
+        holds the lock, so what it reads stays true until it has inserted its session."""
         now = _iso(_now())
-        with self._lock:
+        row = self._conn.execute(
+            f"SELECT {self._COLUMNS} FROM classes WHERE link_token = ?", (credential,)
+        ).fetchone()
+        via_code = False
+        if row is None:
+            via_code = True
             row = self._conn.execute(
-                f"SELECT {self._COLUMNS} FROM classes WHERE link_token = ?", (credential,)
+                f"SELECT {self._COLUMNS} FROM classes WHERE short_code = ? AND code_expires_at > ? "
+                "AND closed = 0",
+                (normalize_code(credential), now),
             ).fetchone()
-            via_code = False
-            if row is None:
-                via_code = True
-                row = self._conn.execute(
-                    f"SELECT {self._COLUMNS} FROM classes WHERE short_code = ? AND code_expires_at > ? "
-                    "AND closed = 0",
-                    (normalize_code(credential), now),
-                ).fetchone()
         if row is None:
             return None
         record = self._record(row)
@@ -327,22 +327,29 @@ class ClassStore:
         given = normalize_code(credential) if via_code else credential
         if not secrets.compare_digest(expected.encode(), given.encode()):
             return None
-        if record.closed or not record.joining_open or record.expires_at <= now:
+        if record.closed or not record.joining_open or record.expired:
             return None
         return record
 
-    def join(self, credential: str, nickname: str | None) -> tuple[str, SessionRecord, ClassRecord]:
-        """Trade a link token or short code for a new device session. Returns the secret session
-        token (shown once, never stored), its record and the class."""
+    def join(
+        self, credential: str, nickname: str | None, current_token: str | None = None,
+    ) -> tuple[str, SessionRecord, ClassRecord]:
+        """Trade a link token or short code for a device session. Returns the secret session
+        token (shown once, never stored), its record and the class. A device that already holds
+        a live session in this class keeps it instead of taking a second seat."""
         nickname = (nickname or "").strip()[:MAX_NICKNAME_LEN] or None
-        record = self._joinable(credential)
-        if record is None:
-            raise ClassError("that code or link doesn't work; ask your teacher for a new one", 404)
         token = secrets.token_urlsafe(32)
         session_id = secrets.token_urlsafe(9)
         created = _iso(_now())
+        # Validation, the seat count and the insert are one critical section, so a pause, close,
+        # rotation or expiry cannot land between them and leave a seat in a class that refused it.
         with self._lock:
-            # Count and insert under one lock, so concurrent joins cannot pass the cap together.
+            record = self._joinable_locked(credential)
+            if record is None:
+                raise ClassError("that code or link doesn't work; ask your teacher for a new one", 404)
+            held = self._held_session_locked(current_token, record.id)
+            if held is not None:
+                return current_token or "", held, record
             taken = self._conn.execute(
                 "SELECT COUNT(*) FROM class_sessions WHERE class_id = ? AND revoked = 0", (record.id,)
             ).fetchone()[0]
@@ -356,6 +363,17 @@ class ClassStore:
             )
             self._conn.commit()
         return token, SessionRecord(session_id, record.id, nickname, created), record
+
+    def _held_session_locked(self, token: str | None, class_id: str) -> SessionRecord | None:
+        """The live session this cookie value holds in `class_id`, if it holds one."""
+        if not token:
+            return None
+        row = self._conn.execute(
+            "SELECT id, class_id, nickname, created_at FROM class_sessions "
+            "WHERE token_hash = ? AND class_id = ? AND revoked = 0",
+            (_digest(token), class_id),
+        ).fetchone()
+        return None if row is None else SessionRecord(*row)
 
     def session_for_token(self, token: str | None) -> tuple[SessionRecord, ClassRecord] | None:
         """The live session behind a cookie value, or None once it is revoked or its class has
