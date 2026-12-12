@@ -1,0 +1,97 @@
+{
+  "issue": 1240,
+  "purpose": "Profile climate runtime regression; no simulation behavior changes",
+  "baseline_commit": "7ed65d7396ca8370933ad9dc8bfbf9c28751fc01",
+  "comparison_commit": "0df2aeaedb6084fdb79c22fd836ef1f6688d60ae",
+  "save": {
+    "name": "earth-etopo2022.bloom",
+    "sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7"
+  },
+  "direct_climate": {
+    "processes_per_revision": 3,
+    "calls_per_process": 4,
+    "cold_median_seconds": {
+      "baseline": 3.153,
+      "comparison": 3.966
+    },
+    "warm_median_seconds": {
+      "baseline": 0.315,
+      "comparison": 2.058
+    },
+    "warm_range_seconds": {
+      "baseline": [0.307, 0.334],
+      "comparison": [2.005, 2.675]
+    },
+    "comparison_to_baseline_warm_ratio": 6.53,
+    "peak_rss_mb": {
+      "baseline_range": [800, 883],
+      "comparison_range": [720, 742]
+    },
+    "climate_density": 4.0,
+    "interface_grid": [360, 720],
+    "baseline_moisture": {
+      "layers": 1,
+      "nside": 64,
+      "cells": 49152,
+      "solver_tier": "S1",
+      "krylov_steps_per_season": 31,
+      "relaxation_sweeps_per_season": 0
+    },
+    "comparison_moisture": {
+      "layers": 2,
+      "nside_per_layer": 32,
+      "cells_per_layer": 12288,
+      "native_graph_cells": 24576,
+      "solver_tier": "S3",
+      "closure_iterations_per_season": 7,
+      "krylov_steps_per_season": [919, 887],
+      "relaxation_sweeps_per_season": [3572, 3564],
+      "relaxation_phase": "dry-air initialization",
+      "scaled_nonlinear_residuals": [7.52e-13, 1.65e-12],
+      "water_ledger_residuals_approx": 1e-15
+    },
+    "comparison_inclusive_stage_seconds_approx": {
+      "native_lfpm_both_seasons": 3.57,
+      "seasonal_wind_solve": 0.035,
+      "two_column_wind_projections": 0.095,
+      "vertical_exchange_rates": "<0.001"
+    }
+  },
+  "inclusive_stack_samples": {
+    "climate": {"lfpm": 10880, "dry_air_seed": 5342, "preconditioner": 3923},
+    "world_steps": {"lfpm": 9200, "dry_air_seed": 4865, "preconditioner": 3498},
+    "note": "Seed and preconditioner samples overlap. These are worker stack counts."
+  },
+  "world_step_control": {
+    "tests": 3,
+    "steps": 53,
+    "serial_runs_per_condition": 3,
+    "all_runs_passed": true,
+    "median_pytest_elapsed_seconds": {
+      "baseline_climate_on": 43.49,
+      "baseline_climate_off": 33.69,
+      "comparison_climate_on": 154.33,
+      "comparison_climate_off": 44.87
+    },
+    "incremental_climate_seconds_per_step": {
+      "baseline": 0.185,
+      "comparison": 2.065,
+      "difference": 1.88
+    },
+    "comparison_climate_on_range_seconds": [151.35, 155.24],
+    "baseline_climate_on_range_seconds": [43.16, 45.85],
+    "climate_increment_share_of_climate_on_gap_approx": 0.90
+  },
+  "issue_scale_context": {
+    "affected_test_ids": 2703,
+    "reported_baseline_elapsed": "10:35",
+    "reported_comparison_elapsed": "52:34",
+    "selected_control_elapsed_gap_seconds": 110.84,
+    "share_of_reported_gap_percent_approx": 4.4,
+    "steps_at_measured_increment_to_explain_full_gap_approx": 1340,
+    "full_suite_causality_established": false
+  },
+  "conclusion": "Layered moisture closure's native LFPM linear solves dominate the measured climate slowdown. The selected test subset supports this mechanism but does not establish the cause of the full affected-suite gap.",
+  "candidate_follow_up": "Measure why the initial dry-air solve enters relaxation. Compare cheaper seeds and inexact Newton steps at fixed final nonlinear and ledger tolerances.",
+  "raw_profiles": "Stored outside repository; files checksummed in adjacent capture SHA256SUMS."
+}
