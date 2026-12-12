@@ -132,7 +132,7 @@ def _pixels(encoded: str):
     return Image.open(io.BytesIO(base64.b64decode(encoded))).convert("RGB")
 
 
-def test_every_step_has_a_map_and_the_followed_river_stays_yellow(lesson):
+def test_every_step_has_a_map_and_the_river_turns_red_below_the_first_cut(lesson):
     fall, still = lesson.run(-500), lesson.run(0)
     assert len(fall.images) == len(still.images) == lesson_river.RESPONSE_STEPS + 1
     first = np.asarray(_pixels(fall.images[0]))
@@ -142,9 +142,9 @@ def test_every_step_has_a_map_and_the_followed_river_stays_yellow(lesson):
         r, g, b = (np.asarray(image)[..., i].astype(int) for i in range(3))
         return int(((r > 220) & (g < 70) & (b > 100) & (b < 190)).sum())
 
-    assert pink(first) == 0
-    assert pink(_pixels(fall.images[-1])) == 0, "the river is not recoloured where it has cut"
-    assert pink(_pixels(still.images[-1])) == 0
+    assert pink(first) == 0, "nothing has cut at the moment of the change"
+    assert pink(_pixels(fall.images[-1])) > 30, "below the first cut the river is red"
+    assert pink(_pixels(still.images[-1])) == 0, "an unchanged river stays yellow"
 
 
 def test_the_sea_comes_in_at_the_centre_of_the_bowl(lesson):

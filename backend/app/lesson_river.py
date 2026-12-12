@@ -122,7 +122,7 @@ class RiverLesson:
         # Where the ground would stand with no erosion beyond the bowl's own sinking: cut land is lower than this.
         expected = self._still_z[k] + delta if self._still_z is not None else None
         sea_z = range_model.BASE_ELEVATION_M - OUTLET_ABOVE_SEA_M
-        picture, cut = lesson_river_render.render_map(model, self._path_array, expected, sea_z, delta)
+        picture, cut = lesson_river_render.render_map(model, self._path_array, expected, sea_z)
         return base64.b64encode(picture).decode("ascii"), base64.b64encode(cut).decode("ascii")
 
     def run(self, change_m: int) -> RiverRun:
