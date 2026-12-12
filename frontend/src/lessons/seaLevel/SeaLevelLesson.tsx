@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { LessonSlider } from "../Control";
+import { Restartable, type EndReason } from "../Ended";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
@@ -126,22 +127,6 @@ function Lesson({ sea, onEnd }: { sea: SeaLevelView; onEnd: (reason: EndReason) 
     finish={{ label: "Done", onClick: () => onEnd("done") }} />;
 }
 
-type EndReason = "done" | "idle";
-
-// Shown when the student is done or has been away; the server holds nothing for them.
-function Ended({ reason, onRestart }: { reason: EndReason; onRestart: () => void }) {
-  return (
-    <main className="lesson-index lesson-ended">
-      <h1>{reason === "done" ? "All done" : "Still there?"}</h1>
-      {reason === "idle" && <p>You were away for a while, so the lesson ended.</p>}
-      <div className="lesson-nav">
-        <button type="button" className="lesson-btn" onClick={onRestart}>Start again</button>
-        <a className="lesson-btn" data-variant="quiet" href="/lessons">All lessons</a>
-      </div>
-    </main>
-  );
-}
-
 // One run of the lesson: the opening screen, then the steps. The map is requested from the
 // opening screen on, so it is drawn by the time the student starts (#1229). A restart skips the
 // opening, since the server is already awake.
@@ -152,9 +137,5 @@ function Run({ skipIntro, onEnd }: { skipIntro: boolean; onEnd: (reason: EndReas
 }
 
 export default function SeaLevelLesson() {
-  const [ended, setEnded] = useState<EndReason | null>(null);
-  // Each run starts from a fresh slider and nothing visited, so a restart is a new Run.
-  const [run, setRun] = useState(0);
-  if (ended) return <Ended reason={ended} onRestart={() => { setEnded(null); setRun((n) => n + 1); }} />;
-  return <Run key={run} skipIntro={run > 0} onEnd={setEnded} />;
+  return <Restartable>{(skipIntro, onEnd) => <Run skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
 }

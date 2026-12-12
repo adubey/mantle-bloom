@@ -59,7 +59,7 @@
   .lesson-body { grid-template-columns: minmax(0, 1fr); padding: 12px; }
 }
 
-.lesson-stage, .lesson-panel {
+.lesson-stage, .lesson-panel, .lesson-aside {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -146,3 +146,39 @@
 .lesson-readmore ul { margin: 8px 0 0; padding-left: 20px; font-size: 15px; }
 .lesson-readmore li { margin-bottom: 6px; }
 .lesson-ended .lesson-nav { justify-content: center; align-items: center; gap: 20px; }
+
+.lesson-chart { width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; display: block; }
+.lesson-axis { stroke: var(--line); stroke-width: 1.5; }
+.lesson-tick { font-size: 12px; fill: var(--muted); }
+.lesson-tick[data-tone="warn"] { fill: var(--warn); }
+.lesson-line { fill: none; stroke-width: 3; stroke-linejoin: round; }
+.lesson-line[data-line="start"] { stroke: #8d8d8d; stroke-width: 2; }
+.lesson-line[data-line="now"] { stroke-width: 4; stroke-linecap: round; }
+.lesson-line[data-line="prediction"] { stroke: #7b3fa0; stroke-dasharray: 8 6; }
+.lesson-outlet { fill: #fff; stroke: #1a1a1a; stroke-width: 2; }
+
+.lesson-map[data-shape="square"] { max-width: 560px; margin: 0 auto; }
+
+.lesson-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lesson-pair figure { margin: 0; display: grid; gap: 4px; }
+.lesson-pair figcaption { font-size: 13px; color: var(--muted); text-align: center; }
+.lesson-pair .lesson-map[data-shape="square"] { max-width: none; width: 100%; }
+@media (max-width: 760px) { .lesson-pair { grid-template-columns: minmax(0, 1fr); } }
+.lesson-sea-line { stroke: #ffffff; stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.8; }
+
+.lesson-side { display: flex; flex-direction: column; gap: var(--gap); align-self: start; min-width: 0; }
+.lesson-panel { align-self: stretch; }
+.lesson-aside h3 { margin: 0 0 8px; font-size: 15px; }
+.lesson-key { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+.lesson-key li { display: flex; align-items: center; gap: 10px; }
+.lesson-key label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.lesson-swatch { flex: none; width: 22px; height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.15); }
+.lesson-swatch[data-swatch="river"] { background: rgb(255 217 26); }
+.lesson-swatch[data-swatch="land"] { background: rgb(242 128 26 / 0.6); }
+.lesson-swatch[data-swatch="cut"] { background: rgb(255 26 140); }
+.lesson-swatch[data-swatch="water"] { background: rgb(26 84 184); }
+.lesson-swatch[data-swatch="sea"] { background: rgb(56 127 189); }
+.lesson-swatch[data-swatch="before"] { background: #8d8d8d; height: 3px; }
+.lesson-swatch[data-swatch="prediction"] { background: repeating-linear-gradient(90deg, #7b3fa0 0 6px, transparent 6px 9px); height: 3px; }
+.lesson-mapwrap { position: relative; }
+.lesson-map-overlay { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; pointer-events: none; }
