@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from app import trace
 from app.hydroclimate import climate
 from app.torque import shift_plates_quasistatic
@@ -47,7 +48,8 @@ def test_step_world_skips_recording_stats_when_climate_is_off():
     assert len(world.stats_history) == 1
 
 
-def test_step_world_progress_labels_phases_in_order(climate_on):
+@pytest.mark.usefixtures("climate_on")
+def test_step_world_progress_labels_phases_in_order():
     # The run overlay's phase text (#629): per-pass labels plus one label per tail
     # phase boundary, fractions non-decreasing to exactly 1.0.
     world = generate_world(seed=10, num_plates=8)
@@ -92,7 +94,8 @@ def test_step_world_gives_plates_nonzero_omega():
     assert any(r > 0 for r in rates)
 
 
-def test_hydrology_cache_step_freezes_when_climate_toggled_off(climate_on):
+@pytest.mark.usefixtures("climate_on")
+def test_hydrology_cache_step_freezes_when_climate_toggled_off():
     # World.hydrology_cache_step (see its own docstring, GitHub issue #121) is how
     # stats.compute_stats tells "hydrology_cache reflects this step" apart from "hydrology_
     # cache is frozen from whenever simulate_climate_biomes was last on" -- it must track
@@ -284,7 +287,8 @@ def test_step_world_ends_with_every_column_inside_its_caps(monkeypatch):
     assert clamp["sum_hm_after"] != clamp["sum_hm_before"]
 
 
-def test_step_world_progress_sends_heartbeats_from_its_slow_tail(climate_on, monkeypatch):
+@pytest.mark.usefixtures("climate_on")
+def test_step_world_progress_sends_heartbeats_from_its_slow_tail(monkeypatch):
     # GitHub issue #611: the tail past the plate loops (topology, climate/erosion,
     # caps, sea level) has no per-plate loop of its own, so a slow step went silent.
     # An overdue tick must fire at each slow sub-boundary carrying the tail fraction --
@@ -308,7 +312,8 @@ def test_step_world_progress_sends_heartbeats_from_its_slow_tail(climate_on, mon
     assert all(m[1] == fractions[-2] for m in heartbeats)  # tail fraction, no progress implied
 
 
-def test_step_world_progress_stays_silent_between_ticks_when_fast(climate_on):
+@pytest.mark.usefixtures("climate_on")
+def test_step_world_progress_stays_silent_between_ticks_when_fast():
     # The mirror: a fast step's own per-plate ticks already prove life, so no
     # heartbeat should pad the stream (progress lines still carry their labels, #629).
     world = generate_world(seed=10, num_plates=8)

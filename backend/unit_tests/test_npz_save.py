@@ -558,7 +558,8 @@ def _summarize(world):
     }
 
 
-def test_compact_profile_step_lands_within_tolerance(climate_on):
+@pytest.mark.usefixtures("climate_on")
+def test_compact_profile_step_lands_within_tolerance():
     # The approximate continuation gate: a compact load rebuilds its step-read caches
     # as it goes, landing close to but not on the uninterrupted state. Tolerances are
     # ~5x the land-fraction and ~4x the sea-level divergence measured on the reference

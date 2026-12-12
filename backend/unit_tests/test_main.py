@@ -374,7 +374,8 @@ def test_step_progress_lines_carry_phase_labels(client, monkeypatch):
     ]
 
 
-def test_real_step_progress_lines_all_carry_phase_labels(climate_on, client):
+@pytest.mark.usefixtures("climate_on")
+def test_real_step_progress_lines_all_carry_phase_labels(client):
     # The full path, not a fake: every line of a real step's stream carries a usable
     # label for the run overlay (#629).
     _post_generate(client, json={"seed": 9, "num_plates": 6})
@@ -1889,7 +1890,8 @@ def test_animate_forwards_heartbeats_while_a_frame_batch_runs_slowly(client, mon
     assert done["elapsed_years"] == 200_000.0  # the run itself is undisturbed
 
 
-def test_step_forwards_heartbeats_from_its_slow_tail(climate_on, client, monkeypatch):
+@pytest.mark.usefixtures("climate_on")
+def test_step_forwards_heartbeats_from_its_slow_tail(client, monkeypatch):
     # GitHub issue #611, step half: the tail's overdue ticks must reach the client as
     # heartbeat lines while the progress fractions stay exactly what they were.
     from app.world import PROGRESS_HEARTBEAT_INTERVAL_S

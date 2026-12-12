@@ -82,7 +82,8 @@ def test_load_world_file_matches_load_world_bytes(tmp_path):
         ]
 
 
-def test_round_trip_keeps_step_read_caches(climate_on):
+@pytest.mark.usefixtures("climate_on")
+def test_round_trip_keeps_step_read_caches():
     # v5 saves (#596) keep every cache the next step reads before refreshing it -- the
     # H9 gate requires a post-load step to land on identical authoritative state. Only
     # the erosion cache (overwritten whole by every erosion call) and derived scratch
