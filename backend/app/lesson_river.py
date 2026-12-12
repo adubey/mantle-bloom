@@ -118,11 +118,11 @@ class RiverLesson:
     def _water(self, model: range_model.MountainRange) -> list[int]:
         return [int(round(v)) for v in model.lake[self._rows, self._cols]]
 
-    def _image(self, model: range_model.MountainRange, k: int, delta: np.ndarray) -> tuple[str, str]:
+    def _image(self, model: range_model.MountainRange, k: int, delta: np.ndarray, seen: np.ndarray) -> tuple[str, str]:
         # Where the ground would stand with no erosion beyond the bowl's own sinking: cut land is lower than this.
         expected = self._still_z[k] + delta if self._still_z is not None else None
         sea_z = range_model.BASE_ELEVATION_M - OUTLET_ABOVE_SEA_M
-        picture, cut = lesson_river_render.render_map(model, self._path_array, expected, sea_z)
+        picture, cut = lesson_river_render.render_map(model, self._path_array, expected, sea_z, seen)
         return base64.b64encode(picture).decode("ascii"), base64.b64encode(cut).decode("ascii")
 
     def run(self, change_m: int) -> RiverRun:
@@ -150,7 +150,8 @@ class RiverLesson:
         frames = [self._profile(model, True)]
         water = [self._water(model)]
         delta = np.zeros_like(model.z)
-        pictures = [self._image(model, 0, delta)]
+        seen = np.zeros(model.z.shape, bool)
+        pictures = [self._image(model, 0, delta, seen)]
         if change_m:
             row, col = self._path[0]
             delta = model.reshape_ground((col + 0.5) * model.dx / 1000.0, (row + 0.5) * model.dx / 1000.0, BOWL_RADIUS_KM, float(change_m))
@@ -160,7 +161,7 @@ class RiverLesson:
             if keep:
                 zs.append(model.z.copy())
             frames.append(self._profile(model, downhill))
-            pictures.append(self._image(model, k, delta))
+            pictures.append(self._image(model, k, delta, seen))
             water.append(self._water(model))
             lakes.append(max(water[-1]))
         carve = [int(round(v)) for v in delta[self._rows, self._cols]]
