@@ -6,42 +6,36 @@ Mantle-Bloom engine. The rest of this page says what every lesson must be, then 
 the warm-up and the prerendering are done. Hosting and the lesson API are in
 [hosting.md](hosting.md#lesson-worlds).
 
-## What every lesson must be
+## What every lesson is
 
-The requirements from #1225, which all lessons share one shell to meet:
+Every lesson meets these requirements (#1225), and the shared shell is what makes that cheap:
 
-1. **A standalone page on the engine.** A lesson is its own page (not a panel of the planet app) and
-   shows the model's own results, not a drawing of them. The hosted app serves lessons from a small
+1. **A standalone page on the engine.** A lesson is its own page, not a panel of the planet app, and it
+   shows the model's own results, not a drawing of them. The hosted app serves lessons from a
    read-only lesson API on shared worlds (#1229), so a class does not need a live engine each.
 2. **High-school accessible and wizard-like.** One thing at a time: a clear current step, Back and
    Next, and a short prompt per step. Next waits until the student has done the step's one thing.
-3. **Understandable controls, not an overwhelming panel.** A few controls per step, each with a short
-   name, an optional icon and a plain-words tooltip.
-4. **Consistent, minimal and beautiful.** One design system across lessons: type, colour,
-   spacing, chart style and map rendering come from the shell (`lessons.css`, `Wizard`, `Control`),
-   not from each lesson.
-5. **A shared learner output.** The pattern is predict, experiment, observe, explain, ending in a
-   result card that shows the student's prediction beside the model's result. A lesson decides whether
-   it scores the guess or only shows it side by side. Export (image, PDF, teacher collection) is out
-   of scope for now.
-6. **A place for the question box.** Tracked separately (#1226). The shell reserves room for it.
+3. **Understandable controls.** A few controls per step, each with a short name, an optional icon and a
+   plain-words tooltip.
+4. **One design system.** Type, colour, spacing, chart style and map rendering come from the shell
+   (`lessons.css`, `Wizard`, `Control`), not from each lesson.
+5. **A shared learner output.** Predict, experiment, observe, explain, ending in a result card that
+   shows the student's prediction beside the model's result. Each lesson decides whether it scores
+   the guess or only shows it side by side. Export (image, PDF, teacher collection) is out of scope.
+6. **A place for the question box** (#1226). The shell reserves room for it. The box itself is not built.
+7. **Text separate from implementation.** What the student reads lives in language files, not in
+   components, so a lesson can be translated or reworded without touching code
+   ([Where the words live](#where-the-words-live)).
+8. **An introduction page where the simulation warms up.** The first screen is static: background,
+   a reading list and a Start button. It needs no simulation result to show, so the engine (about 4 s
+   to start cold on Railway) wakes and the first results are fetched while the student reads
+   ([The introduction page](#the-introduction-page)).
+9. **Prerendering as much as possible while the student steps.** What a later step needs is
+   computed and drawn during earlier steps, so moving on does not make the student wait for the model
+   ([Warming up and prerendering](#warming-up-and-prerendering-while-the-student-steps)).
 
-Three more requirements were added by the owner, and they shape how a lesson is written:
-
-7. **Text is separate from the implementation.** What the student reads lives in
-   language files, not in components, so a lesson can be translated or reworded without touching
-   code (see [Where the words live](#where-the-words-live)).
-8. **An introduction page where the simulation warms up.** The first screen is static: background
-   reading, a reading list and a Start button. It needs no simulation result to show, so the engine
-   (cold start about 4 s on Railway) wakes and the first results are fetched while the student reads
-   (see [The introduction page](#the-introduction-page)).
-9. **Prerender as much as possible, while the student steps.** Anything a later step will need is
-   computed and drawn ahead of time, during earlier steps, so moving on never makes the student wait
-   for the model (see [Warming up and prerendering](#warming-up-and-prerendering-while-the-student-steps)).
-
-Where the code stands: requirements 1 to 5, 7 and 8 are met by the two lessons (sea level, river).
-Requirement 6 waits on #1226. Requirement 9 is met by the river lesson, which keeps fetching its
-six runs through the steps, and is a principle, not yet a shared helper, for the rest.
+The sea-level and river lessons meet 1 to 5, 7 and 8. The river lesson also meets 9: it keeps
+fetching its six runs through the steps. For the sea-level lesson, 9 is a rule with no shared helper yet.
 
 ## Where the words live
 
@@ -78,7 +72,7 @@ every other language has exactly English's keys and placeholders, and that no me
 3. Open any lesson with `?lang=es`. Without the parameter the browser's language list decides, and
    `fr-CA` uses `fr` if only `fr` exists.
 
-Not done yet: a language picker in the page, right-to-left layout, and the lessons' server-side
+Not built: a language picker in the page, right-to-left layout, and the lessons' server-side
 text (the lesson API sends none). The worked example data, such as the "400 metres" in the river
 prompt, is inside the message, so a translator who changes the world must change it there too.
 
@@ -103,9 +97,9 @@ These turn requirements 7 to 9 into rules for writing a lesson.
 7. **A restart skips the introduction.** The server is awake and the student has read it.
 
 ### Warming up and prerendering while the student steps
-Today the river lesson warms six runs behind its introduction and they keep arriving during the steps. The
+The river lesson warms six runs behind its introduction and they keep arriving during the steps. The
 sea-level lesson has one baseline request and no list. Warming the next step's inputs while the student reads
-the current one (9) is the rule for new lessons, not yet a shared helper.
+the current one (requirement 9) applies to every lesson; there is no shared helper yet.
 
 8. **Warm in the order the student will need things.** `WARM_CHANGES` lists the first step's values
    before the later ones. Put the baseline, which every comparison uses, first.
