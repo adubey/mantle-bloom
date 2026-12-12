@@ -455,6 +455,17 @@ async def _lesson(request: Request, level: float, limiter: lesson_limits.RateLim
     return await _proxy(request)
 
 
+async def _lesson_river(request: Request, change: float = 0.0) -> Response:
+    """A river lesson run (#1217), validated and limited like the sea-level map."""
+    try:
+        lesson_params.snap_river_change(change)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
 async def _overlay(
     world_id: str, request: Request, layer: str = "",
     width: int = public_view.GUEST_DEFAULT_WIDTH, height: int = public_view.GUEST_DEFAULT_HEIGHT,
@@ -599,6 +610,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route(_WORLD_PATH + "/warm", _warm_world, methods=["POST"])
     app.add_api_route(_WORLD_PATH + "/step", _step, methods=["POST"])
     app.add_api_route("/public/lessons/sea-level", _lesson_sea_level)
+    app.add_api_route("/public/lessons/river", _lesson_river)
     app.add_api_route("/classroom/lessons/sea-level", _classroom_sea_level)
     app.add_api_route("/worlds", _admin_list)
     app.add_api_route("/_worker/{path:path}", _private_route, include_in_schema=False)

@@ -161,7 +161,7 @@ _PUBLIC_ROUTES = {
     "/public/worlds/{world_id}/render",
     "/public/worlds/{world_id}/overlay",
     "/public/worlds/{world_id}/step",
-    "/public/lessons/sea-level",
+    "/public/lessons/sea-level", "/public/lessons/river",
     # The worker's copy of the classroom lesson (#1236); the hosted front process gates it.
     "/classroom/lessons/sea-level",
 }

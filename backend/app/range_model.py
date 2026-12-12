@@ -92,6 +92,8 @@ class MountainRange:
             z += amplitude * coarse_noise(rng, n, wavelength_m / self.dx)
         self.z = z + rng.uniform(0.0, 1.0, z.shape)
         self.z[[0, -1]] = BASE_ELEVATION_M
+        # Where each cell of the south and north edge rows is held: base level until reshape_ground moves it.
+        self.edge_target = np.full((2, n), BASE_ELEVATION_M)
         # Rock strength varies; weak beds and fault zones steer the valleys.
         self.erodibility = np.exp(
             0.35 * coarse_noise(rng, n, 30_000 / self.dx) + 0.25 * coarse_noise(rng, n, 5_000 / self.dx)
@@ -104,6 +106,20 @@ class MountainRange:
 
     def set_controls(self, **changes: float) -> None:
         self.controls = replace(self.controls, **changes)
+
+    def reshape_ground(self, east_km: float, north_km: float, radius_km: float, change_m: float) -> np.ndarray:
+        """Sink (negative `change_m`) or raise the ground inside a circle by up to `change_m` at its centre,
+        fading smoothly to nothing at the rim, so the slope is gentle and continuous. The centre may lie on
+        or beyond the map edge, where only part of the circle is on the map. The north and south edge
+        rows are held at their new height from then on, which is how the model's outlets move. Returns the
+        change made to every cell (m); the rock it adds or removes is booked as an edit, so the ledger closes."""
+        x = (np.arange(self.n) + 0.5) * self.dx / 1000.0
+        d2 = ((x[None, :] - east_km) ** 2 + (x[:, None] - north_km) ** 2) / radius_km**2
+        delta = change_m * np.clip(1.0 - d2, 0.0, 1.0) ** 2
+        self.z += delta
+        self.edge_target += delta[[0, -1]]
+        self.edited_m3 -= float(delta.sum()) * self.dx**2
+        return delta
 
     def lower_terrain(self, east_km: float, north_km: float, radius_km: float, depth_m: float) -> float:
         """Lower the ground under a circular brush by up to `depth_m` at its centre, fading
@@ -168,10 +184,11 @@ class MountainRange:
         self.years += dt_yr
 
     def _pin_base_level(self) -> None:
-        """Flexure bends the whole grid; the north and south edges stay at base level."""
+        """Flexure bends the whole grid; the north and south edges stay at their outlet heights (base level
+        unless `reshape_ground` moved them)."""
         edges = self.z[[0, -1]]
-        self.edge_out_m3 += float((edges - BASE_ELEVATION_M).sum()) * self.dx**2
-        self.z[[0, -1]] = BASE_ELEVATION_M
+        self.edge_out_m3 += float((edges - self.edge_target).sum()) * self.dx**2
+        self.z[[0, -1]] = self.edge_target
 
     def stats(self) -> dict:
         return {
