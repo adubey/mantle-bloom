@@ -382,7 +382,7 @@ _HOSTED_PUBLIC_ROUTES = {
     "/public/worlds", "/public/worlds/{world_id}/world", "/public/worlds/{world_id}/render",
     "/public/worlds/{world_id}/overlay",
     "/public/worlds/{world_id}/preview.png", "/public/worlds/{world_id}/warm", "/public/worlds/{world_id}/step",
-    "/public/lessons/sea-level",
+    "/public/lessons/sea-level", "/public/lessons/river",
     "/_worker/{path:path}",
 }
 
