@@ -124,7 +124,10 @@ class MoistureGridGeometry:
             raise ValueError("restriction requires one scalar per wind pixel")
         if self.coarse is self.fine:
             return field
-        return field.reshape(-1, 4).mean(axis=1)
+        children = self.fine.npix // self.coarse.npix
+        if children < 1 or self.fine.npix != children * self.coarse.npix:
+            raise ValueError("moisture grids must have a whole number of nested children per parent")
+        return field.reshape(self.coarse.npix, children).mean(axis=1)
 
 
 @dataclass(frozen=True, eq=False)
@@ -158,9 +161,10 @@ class SeasonalMoistureResult:
 @lru_cache(maxsize=8)
 def build_moisture_geometry(wind_nside: int, target_shape: tuple[int, int]) -> MoistureGridGeometry:
     """Build static geometry once per resolution, including 16×16 overlap samples."""
-    # Phase 1 uses nside 32 for densities 0.5/1 and nside 128 for densities 2/4/8.
+    # Keep the moisture solve at nside 32 for every wind resolution. At nside
+    # 128, its 16 children are conservatively remapped to each moisture parent.
     fine = build(wind_nside)
-    coarse = build(64) if wind_nside == 128 else fine
+    coarse = build(32) if wind_nside == 128 else fine
     east, north = geographic_frame(coarse.world_xyz, coarse.lon_rad)
     transport = prepare_dual_transport(coarse, build_transport_faces(coarse.nside), east, north)
     pairs = transport.pairs[transport.adv_indices]

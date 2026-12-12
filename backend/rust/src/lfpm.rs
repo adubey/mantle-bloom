@@ -333,12 +333,16 @@ impl Solver {
         }
         let mut error = vec![[0.0; 2]; rhs.len()];
         if report.sweeps == 0 && self.max_krylov > 0 {
+            // Signed Newton corrections are accepted at 5e-11 below; stop BiCGSTAB
+            // at a stricter 1e-11 residual instead of spending work on the S1
+            // solution's 2e-14 target.
+            let relative_target: f64 = if self.signed_trial { 1e-11 } else { 2e-14 };
             report.krylov_steps += bicgstab(
                 rows,
                 blocks,
                 rhs,
                 &mut report.water,
-                4e-28 * norm_sq,
+                relative_target * relative_target * norm_sq,
                 self.max_krylov,
             );
             residual(rows, blocks, rhs, &report.water, &mut error);

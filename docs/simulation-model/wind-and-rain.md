@@ -50,6 +50,11 @@ correction system; if the nonlinear closure itself fails its line search, iterat
 ledger check, the climate calculation returns an error rather than falling back to the former
 linear-only closure.
 
+For high-resolution winds (nside 128), the two-layer moisture solve runs on nested nside 32
+parents, each representing 16 wind pixels. Surface inputs are area-averaged to those parents;
+solved rainfall is distributed back to the 16 children using inverse-beta weights. Each
+parent's mean rainfall is preserved before the field is area-remapped to the climate map.
+
 The two-layer calculation and its Earth-tuned coefficients are evaluated on one saved Earth
 snapshot. The selected rain-error candidate keeps near-Köppen agreement just above 70%, but
 does not establish performance on evolved worlds or independent Earth data. The rainfall

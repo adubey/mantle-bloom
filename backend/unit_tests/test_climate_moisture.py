@@ -188,17 +188,29 @@ def test_all_dry_zero_tilt_has_zero_rain(forcing):
     np.testing.assert_array_equal(result.precipitation_mm, 0.0)
 
 
-def test_inverse_beta_prolongation_conserves_each_nside_64_parent():
-    parent_count = 12 * 64**2
+@pytest.mark.parametrize(("parent_nside", "child_count"), [(64, 4), (32, 16)])
+def test_inverse_beta_prolongation_conserves_each_parent(parent_nside, child_count):
+    parent_count = 12 * parent_nside**2
     rain = np.linspace(0.0, 3e-4, parent_count)
-    beta = np.tile([1.0, 2.0, 3.0, 4.0], parent_count)
+    beta = np.tile(np.arange(1.0, child_count + 1.0), parent_count)
     fine = prolong(rain, beta)
-    assert fine.size == 12 * 128**2
-    children = fine.reshape(parent_count, 4)
+    child_nside = parent_nside * int(np.sqrt(child_count))
+    assert fine.size == 12 * child_nside**2
+    children = fine.reshape(parent_count, child_count)
     assert np.all(np.diff(children[1:], axis=1) < 0.0)
     np.testing.assert_array_equal(children[0], 0.0)
     np.testing.assert_allclose(children.mean(axis=1), rain, rtol=1e-15, atol=0.0)
     assert parent_transfer_residual(rain, fine) < 1e-15
+
+
+def test_high_resolution_wind_uses_conservative_nside_32_moisture_parents():
+    # The target grid must resolve the fine wind pixels for the overlap sampler.
+    geometry = build_moisture_geometry(128, (128, 256))
+    assert geometry.fine.nside == 128
+    assert geometry.coarse.nside == 32
+    fine = np.arange(geometry.fine.npix, dtype=float)
+    restricted = geometry.restrict(fine)
+    np.testing.assert_allclose(restricted, fine.reshape(geometry.coarse.npix, 16).mean(axis=1))
 
 
 @pytest.mark.skipif(lfpm.solve_lfpm_rs is None, reason="native/SciPy comparison needs Rust")

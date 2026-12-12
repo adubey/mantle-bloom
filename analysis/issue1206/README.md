@@ -113,6 +113,36 @@ that failure path or replayed an evolved world. The implementation uses twice th
 moisture state count plus nonlinear iterations and adds solver work; no wall-clock benchmark
 was recorded.
 
+## High-resolution solve runtime fix
+
+The 128-nside production wind grid originally drove a 64-nside two-layer moisture solve
+(98,304 layer-cells). The nonlinear closure made climate-heavy unit tests take about 80 s
+locally, compared with 5.7 s on `origin/main`; the CI ledger test took 804 s. The high
+resolution grid was not adding corresponding accuracy to the coarse climate interface.
+The solve now uses nested 32-nside parents (24,576 layer-cells), area-averages each set of
+16 wind-pixel surface inputs, then redistributes rain to those 16 children with the existing
+inverse-beta weighting. SST coverage and vapor remapping use the same parent-child ratio.
+Parent rainfall means remain conserved.
+
+On the same local test, `test_stepping_a_world_keeps_the_craton_ledger_closed` fell from
+79.6 s before the resolution change to 11.5 s after it (7× faster; `origin/main` is 5.7 s).
+The Earth snapshot rainfall remains close to the tuned-resolution result:
+
+| Region | Earth reference | Tuned defaults before grid change | nside 32 solve | Difference vs Earth |
+|---|---:|---:|---:|---:|
+| Global | 1,078 | 980.9 | 977.1 | −100.9 |
+| Ocean | 1,168 | 1,065.6 | 1,065.3 | −102.7 |
+| Land | 849 | 764.9 | 752.3 | −96.7 |
+| Near-coast land | 898 | 832.5 | 811.5 | −86.5 |
+| Deep inland | 464 | 565.4 | 566.9 | +102.9 |
+
+The two seasonal atmospheric ledger residuals are `1.01e-15` and `1.48e-16`; the largest
+parent-transfer residual is `1.53e-16`. This addresses the Design Principle 2 runtime
+regression while preserving the water-budget invariants. The exact/major/near Köppen scores
+were not recomputed because the Beck raster used by the earlier score is not checked into
+this worktree; the small rainfall changes above are not a substitute for that score. Full
+compact climate metrics are in [nside32-two-layer-results.json](nside32-two-layer-results.json).
+
 Production still derives lower- and upper-layer winds from one seasonal column wind field,
 using the tested 0.7× and 1.6× speed scales. The lower air-mass share is fixed at 0.425 of
 the 2,400 kg/m² column. These are explicit approximations, and the parameters were selected

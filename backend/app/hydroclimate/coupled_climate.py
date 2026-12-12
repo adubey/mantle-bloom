@@ -64,7 +64,11 @@ def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
     projected = overlap @ np.where(is_ocean, sst, 0.0).ravel()
     empty = wet_overlap == 0
     np.divide(projected, wet_overlap, out=projected, where=~empty)
-    fine_parent_ocean = coarse_ocean if geometry.coarse is geometry.fine else np.repeat(coarse_ocean, 4)
+    children_per_parent = geometry.fine.npix // geometry.coarse.npix
+    fine_parent_ocean = (
+        coarse_ocean if geometry.coarse is geometry.fine
+        else np.repeat(coarse_ocean, children_per_parent)
+    )
     fill = empty & fine_parent_ocean
     if fill.any():
         _, nearest = cKDTree(world_xyz[is_ocean]).query(geometry.fine.world_xyz[fill])
@@ -147,7 +151,7 @@ class SeasonalSurface:
         )
         vapor = np.mean([s.water.vapor_kg_m2 for s in result.seasons], axis=0)
         if geometry.coarse is not geometry.fine:
-            vapor = np.repeat(vapor, 4)
+            vapor = np.repeat(vapor, geometry.fine.npix // geometry.coarse.npix)
         conversion = 1000.0 / (_AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
         humidity = (geometry.mass_map @ vapor) * conversion / geometry.target_area_fractions
         if observer is not None:
