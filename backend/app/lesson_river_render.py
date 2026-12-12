@@ -58,12 +58,14 @@ def _hillshade(z: np.ndarray, dx: float, light_from: tuple[float, float] = (-1.0
 
 def render_map(
     model: range_model.MountainRange, path: np.ndarray, expected_z: np.ndarray | None, sea_z: float,
+    cut_seen: np.ndarray | None = None,
 ) -> bytes:
     """The range as a JPEG, and the land cut lower as a separate transparent PNG of the same size (orange), so
     the page can show or hide it. `path` is the (row, column) cells of the followed river,
     outlet first, and the map is turned so the river flows down the picture to its outlet at the bottom
     (which puts north at the bottom when the outlet is on the north edge); `expected_z` is where the ground would stand with no erosion beyond the bowl's own sinking, and `sea_z` is the
-    model height of sea level: ground below it is ocean."""
+    model height of sea level: ground below it is ocean. `cut_seen` is the land cut at any earlier step of this run; it is
+    updated here."""
     z, n = model.z, model.n
     rain = range_model._upsample(model.precip, n)
     color = _ground(z, rain)
@@ -91,6 +93,10 @@ def render_map(
     on_path[path[:, 0], path[:, 1]] = True
     on_path &= ~ocean
     cut = (expected_z - z) > CUT_THRESHOLD_M if expected_z is not None else np.zeros(z.shape, bool)
+    if cut_seen is not None:
+        # Land that has cut stays marked: sediment settling back by a few metres must not make the cut retreat.
+        cut_seen |= cut
+        cut = cut_seen.copy()
     cut &= ~ocean
     # The river is yellow from its head down to the first stretch that has cut or sunk below the sea,
     # red from there on, and sea at its mouth: one change at each point, never back and forth. The mouth is
