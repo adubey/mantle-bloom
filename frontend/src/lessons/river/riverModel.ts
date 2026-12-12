@@ -64,12 +64,19 @@ export function predictionProfile(id: PredictionId, start: number[], distanceKm:
   return start;
 }
 
-// Which stretches of the river (outlet first) are more than CUT_THRESHOLD_M lower at step `k` than the
+// Which stretches of the river (outlet first) have been more than CUT_THRESHOLD_M lower, at step `k` or earlier, than the
 // unchanged river plus the bowl's own sinking: the stretches the map draws pink.
 export function cutMask(run: RiverRun, still: RiverRun, k: number): boolean[] {
-  const now = smooth(run.frames[k]);
-  const base = smooth(still.frames[k]);
-  return now.map((h, i) => base[i] + run.carveAlong[i] - h > CUT_THRESHOLD_M);
+  // Cut at this step or any earlier one: sediment settling back a few metres must not make the cut retreat.
+  const cut = run.frames[0].map(() => false);
+  for (let j = 1; j <= k; j++) {
+    const now = smooth(run.frames[j]);
+    const base = smooth(still.frames[j]);
+    now.forEach((h, i) => {
+      if (base[i] + run.carveAlong[i] - h > CUT_THRESHOLD_M) cut[i] = true;
+    });
+  }
+  return cut;
 }
 
 // Gaps this short in the river's cells under the sea still count as sea (the server uses the same number).

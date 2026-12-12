@@ -11,7 +11,7 @@ export interface RiverApi {
 
 // Answers are cached by the browser for an hour; bump this when the response's shape changes so a
 // page never meets an older cached copy of it.
-const RESPONSE_VERSION = 12;
+const RESPONSE_VERSION = 13;
 
 interface RiverBody {
   change_m: number; step_years: number; distance_km: number[]; frames: number[][]; lake_depth_m: number[];
