@@ -190,10 +190,6 @@ accounts and nothing is stored about them except the optional nickname (30 chara
   the code large for a projector, the join link, a QR code (drawn in the browser, downloadable as
   SVG or printable), the seats and each joined device. Students open the link or go to `/join`
   and type the code; a device that has joined is not asked again.
-- "Email it to me" mails the join code, link and QR image (a PNG the browser draws) to the
-  teacher's own verified Google address, and to no other address, at most 6 a hour. It needs
-  `MANTLE_BLOOM_RESEND_KEY` (a [Resend](https://resend.com) API key) and `MANTLE_BLOOM_MAIL_FROM`
-  (a sender on a domain verified with Resend); without both the button is hidden.
 - Lessons exist under two prefixes: `/public/lessons/...` for everyone and
   `/classroom/lessons/...` for a joined student, rate-limited per device session because a
   class often shares one school address. A lesson that is costly to compute belongs under

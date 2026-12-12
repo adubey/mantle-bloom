@@ -89,10 +89,6 @@ class UserStore(ABC):
         """The user behind a provider login, or None."""
 
     @abstractmethod
-    def email_for_user(self, user_id: int) -> str | None:
-        """A verified email address a provider login gave for this user, or None."""
-
-    @abstractmethod
     def set_subscription(
         self,
         user_id: int,
@@ -189,10 +185,6 @@ class MemoryUserStore(UserStore):
     def user_for_identity(self, provider: str, subject: str) -> User | None:
         hit = self._identities.get((provider, subject))
         return self._users.get(hit[0]) if hit else None
-
-    def email_for_user(self, user_id: int) -> str | None:
-        with self._lock:
-            return next((email for uid, email in self._identities.values() if uid == user_id and email), None)
 
     def set_subscription(
         self,
@@ -386,14 +378,6 @@ class SqliteUserStore(UserStore):
                 (provider, subject, user_id, email, _now()),
             )
             self._conn.commit()
-
-    def email_for_user(self, user_id: int) -> str | None:
-        row = self._one(
-            "SELECT email FROM identities WHERE user_id = ? AND email IS NOT NULL AND email != ''"
-            " ORDER BY created_at LIMIT 1",
-            (user_id,),
-        )
-        return row[0] if row else None
 
     def user_for_identity(self, provider: str, subject: str) -> User | None:
         row = self._one(

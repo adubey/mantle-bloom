@@ -28,21 +28,3 @@ export function qrSvgFile(text: string): string | null {
   if (qr === null) return null;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${qr.size} ${qr.size}" width="480" height="480" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${qr.path}" fill="#000"/></svg>`;
 }
-
-/** The QR code as base64 PNG data (no `data:` prefix), drawn in the browser, or null if it is too long. */
-export async function qrPngBase64(text: string): Promise<string | null> {
-  const svg = qrSvgFile(text);
-  if (svg === null) return null;
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 480;
-    canvas.getContext("2d")?.drawImage(image, 0, 0, 480, 480);
-    return canvas.toDataURL("image/png").split(",")[1] ?? null;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
