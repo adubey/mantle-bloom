@@ -12,11 +12,8 @@ lessons (`seaLevel/`, `river/`) are the worked examples.
 
 ## 1. Start the work
 
-- A lesson has its own GitHub issue. It is often a child of the lessons tracker (#1188), but need
-  not be. Whatever its parent, use [`start-issue`](../start-issue/SKILL.md) for the worktree and
-  [`create-issue`](../create-issue/SKILL.md) if there is no issue yet.
-- Write down the one idea the lesson teaches and the one prediction the student makes. If
-  there are two ideas, there are two lessons.
+- A lesson usually has its own GitHub issue.
+- Write down the one idea the lesson teaches and the one prediction the student makes.
 - Keep it cheap to host. The lesson's data is read-only and per-student state is a number in the browser, so
   the hosted worker can sleep. End the lesson with a Done button and after ten idle minutes
   (`useIdleTimeout`, `Ended`).
@@ -45,7 +42,6 @@ The introduction is the first screen and is static: it needs no simulation resul
 - **Never hold Start back.** A student who clicks at once sees the lesson's own loading line on the
   stage, not a locked button.
 - **A failed first request shows on the intro with Try again**, not on step 1.
-- **A restart skips the introduction.** The server is awake and the student has read it.
 
 ## 3. Write the words for a high-school student
 
