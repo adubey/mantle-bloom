@@ -45,6 +45,11 @@ request and keeps it, never steps it and never checkpoints it. A lesson's save i
 `earth-etopo2022.bloom` there (build it with `bin/debug/build_earth_save.py`, about 29 MB).
 A missing or unusable save answers `503` and nothing else is affected.
 
+Lesson saves are provisioned by hand. They are not in git and a deploy never creates them, so a
+new, restored or second volume has none: put each save in `lessons/` on the volume (`/data/lessons/`
+on Railway) under the filename above, then request the lesson to check it loads. Adding a lesson
+that needs its own save adds this step. Which saves ship is the owner's decision (#1229).
+
 The request limit (60 per 10 s) is counted per client address, taken from the last
 `X-Forwarded-For` entry, which is right only while the platform's proxy appends or replaces that
 header. A classroom behind one address shares the allowance.
@@ -82,6 +87,14 @@ run on loopback. Use the desktop or development entry point for local admin acce
 The API schema and its viewers (`/openapi.json`, `/docs`, `/redoc`) answer `401` to anyone
 without the owner's session. The first owner request for the schema starts the worker so the
 hosted docs include the admin API.
+
+`GET /statusz` (owner session only) reports memory without starting the worker: the
+container's cgroup (used, peak, limit, and the anonymous/page-cache split), this process's
+resident set, and the worker's while it runs. Railway doesn't document whether its Metrics
+tab samples the cgroup or process memory, so compare `/statusz` with `railway metrics --memory`
+when measuring (#1229). Figures are null off Linux. On cgroup v1 `anon_bytes` is the kernel's
+`rss`, which also counts swap cache. To measure a lesson, request it first
+(`/public/lessons/sea-level?level=0` loads the lesson into the worker), then read `/statusz`.
 
 To avoid generating on the host at all, generate locally and upload the result: File > Save
 World on the local app, then File > Load World on the hosted app (admin only, like every
@@ -160,6 +173,37 @@ today; it exists so a subscription and a user's worlds have an account to attach
 
 While the consent screen is in Google's "Testing" state, only the test users listed there
 can sign in.
+
+### Classroom access
+
+A signed-in teacher account (Google sign-in, above) can create classes (#1236). Each class has a
+seat cap, a long join link and a short code (6 characters, no look-alike letters, expiring after
+24 hours or when the teacher rotates it). A student opens the link or types the code, optionally
+gives a nickname, and receives an httpOnly device cookie (`mb_class`); that cookie, not the code,
+authorizes class-only routes through `class_routes.require_class_session`. Students have no
+accounts and nothing is stored about them except the optional nickname (30 characters).
+
+- Rotating the code leaves existing sessions valid. Pausing joining blocks new joins only.
+  Removing a session or closing the class ends that access at once.
+- The seat cap is checked on the server when a session is created. A seat is one device session.
+- Wrong codes lock one client out after 60 misses in 10 minutes (a school can share one address),
+  and the service as a whole after 120 misses a minute. A class that has ended or been closed
+  cannot be changed; an ended class stays on the teacher page, marked, until it is closed, and
+  does not count toward the 20 open classes. Every rotation, pause, removal and refused-full join is in the class's
+  audit log.
+- Teachers manage classes at `/teacher` (sign in with Google; the sign-in returns there). It shows
+  the code large for a projector, the join link, a QR code (drawn in the browser, downloadable as
+  SVG or printable), the seats and each joined device. Students open the link or go to `/join`
+  and type the code; a device that has joined is not asked again.
+- Lessons exist under two prefixes: `/public/lessons/...` for everyone and
+  `/classroom/lessons/...` for a joined student, rate-limited per device session because a
+  class often shares one school address. A lesson that is costly to compute belongs under
+  `/classroom` only.
+- Classes and sessions are tables in the user database (`MANTLE_BLOOM_USER_DB_PATH`); without
+  it they live in memory and a restart forgets them. Desktop/local mode never mounts these routes.
+- A code proves possession, not identity: a student can pass it on. The cap, expiry and rotation
+  bound that. Who may hold a class is `classes.can_own_classes`, which is where a paid
+  entitlement will be checked once billing (#560) works.
 
 ### Polar subscription billing
 

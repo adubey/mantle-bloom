@@ -460,7 +460,22 @@ def _login_failure(code: str, provider: str = "github") -> RedirectResponse:
     return response
 
 
-def _start_oauth(config: AuthConfig, provider: str, authorize_url: str, params: dict) -> Response:
+# Pages a sign-in may return to (#1236). A fixed list, never the caller's text, so the sign-in
+# can't be turned into a redirect to another site.
+_RETURN_PATHS = frozenset({"/teacher"})
+
+
+def _state_return_path(request: Request, config: AuthConfig, provider: str, default: str) -> str:
+    """The allowed page this sign-in started from, else `default`. The state cookie is signed,
+    so the value is the one `_start_oauth` stored."""
+    expected = read_token(request.cookies.get(STATE_COOKIE), config.session_secret, f"oauth-state-{provider}")
+    back = expected.get("next") if expected else None
+    return back if isinstance(back, str) and back in _RETURN_PATHS else default
+
+
+def _start_oauth(
+    config: AuthConfig, provider: str, authorize_url: str, params: dict, back: str | None = None,
+) -> Response:
     """Redirect to a provider's authorize page with fresh state and a PKCE challenge, both
     kept in a signed cookie scoped to that provider's routes."""
     state = secrets.token_urlsafe(24)
@@ -472,8 +487,10 @@ def _start_oauth(config: AuthConfig, provider: str, authorize_url: str, params: 
     })
     response = RedirectResponse(f"{authorize_url}?{query}", status_code=303)
     # The purpose names the provider, so one provider's state can't complete another's flow.
-    token = sign_token({"state": state, "verifier": verifier}, config.session_secret,
-                       f"oauth-state-{provider}", STATE_MAX_AGE_S)
+    payload = {"state": state, "verifier": verifier}
+    if back in _RETURN_PATHS:
+        payload["next"] = back
+    token = sign_token(payload, config.session_secret, f"oauth-state-{provider}", STATE_MAX_AGE_S)
     _set_cookie(response, STATE_COOKIE, token, STATE_MAX_AGE_S, path=f"/auth/{provider}")
     return response
 
@@ -611,7 +628,7 @@ def github_callback(
 
 
 @router.get("/auth/google", include_in_schema=False)
-def google_start(request: Request) -> Response:
+def google_start(request: Request, next: str | None = None) -> Response:
     config = load_config()
     if not config.google_configured:
         return RedirectResponse("/login?error=unconfigured", status_code=303)
@@ -620,7 +637,7 @@ def google_start(request: Request) -> Response:
         "redirect_uri": _callback_url(request, config, "google"),
         "response_type": "code",
         "scope": "openid email profile",
-    })
+    }, back=next)
 
 
 def _google_store_user(info: dict) -> users.User | None:
@@ -663,7 +680,8 @@ def google_callback(
     if user is None:
         return _login_failure("google", "google")
     # `user`, never `uid`: this session can't satisfy session_user, so it is never admin.
-    return _signed_in(config, "google", {"user": user.id, "via": "google"}, "/view")
+    destination = _state_return_path(request, config, "google", "/view")
+    return _signed_in(config, "google", {"user": user.id, "via": "google"}, destination)
 
 
 @router.post("/logout", include_in_schema=False)
