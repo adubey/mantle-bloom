@@ -21,7 +21,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 
-OUT = Path(__file__).resolve().parents[1] / "docs/img/user-guide"
+OUT = Path(__file__).resolve().parents[2] / "docs/img/user-guide"
 WORLD_VIEWS = [
     ("plates", "plates.png"),
     ("elevation", "lakes-rivers-world.png"),

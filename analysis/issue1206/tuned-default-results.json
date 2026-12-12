@@ -1,0 +1,66 @@
+{
+  "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+  "elapsed_myr": 0.0,
+  "climate_density": 4,
+  "earth_rain_mm_per_year": {
+    "global": 1078.0,
+    "ocean": 1168.0,
+    "land": 849.0,
+    "near_coast_land": 898.0,
+    "deep_inland": 464.0
+  },
+  "production_moisture_params": {
+    "beta0": 7.5419,
+    "beta_min": 0.5,
+    "h0_m": 22400.0,
+    "gamma_conv": 0.5,
+    "gamma_sst": 2.5,
+    "c_adv": 1.3,
+    "d_bg": 5200000.0,
+    "ld_m": 10000.0,
+    "ce": 0.00018,
+    "hmix_m": 12000.0,
+    "tau_c_s": 1100.0,
+    "tau_f_s": 625.0,
+    "wind_speed_multiplier": 2.0
+  },
+  "production_layers": {
+    "lower_wind_scale": 0.7,
+    "upper_wind_scale": 1.6,
+    "lower_air_mass_fraction": 0.425,
+    "shallow_mixing_time_s": 100000.0
+  },
+  "tuned_candidate_rain_mm_per_year": {
+    "global": 980.8524739376012,
+    "ocean": 1065.5894655430805,
+    "land": 764.8933917373421,
+    "near_coast_land": 832.5293756425596,
+    "deep_inland": 565.3845361330881
+  },
+  "tuned_candidate_rain_error": {
+    "definition": "Equal-weight mean absolute relative error across ocean, near-coast land, and deep inland",
+    "value": 0.12636285387854737
+  },
+  "search": {
+    "candidate_runs": 79,
+    "converged": 75,
+    "solver_failures": 4,
+    "method": "One-factor screen and local refinement, followed by bounded differential evolution on beta0 with other selected values fixed and threshold bracketing",
+    "optimizer_converged": false
+  },
+  "koppen_agreement": {
+    "scoring": "160000 Fibonacci points, #1192 classifier, Beck 1991-2020 reference",
+    "earth_observed_input": {
+      "exact": 0.55815857421752,
+      "major": 0.7778197619497449,
+      "near": 0.8900163657251968
+    },
+    "tuned_two_layer": {
+      "exact": 0.2084304217310074,
+      "major": 0.48550496462833514,
+      "near": 0.7000040880648999
+    }
+  },
+  "run_seconds": 23.411560124979587,
+  "notes": "Single in-sample age-zero Earth snapshot. Parameters were selected against this score; no held-out-world validation. Near-Koppen exceeds the strict 70% constraint by only 0.00041 percentage points."
+}

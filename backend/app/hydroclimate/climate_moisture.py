@@ -1,11 +1,12 @@
 """Seasonal HEALPix moisture and conservative rainfall transfers for RFC 0022 Phase 2."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache, partial
 
 import numpy as np
-from scipy.sparse import csr_matrix
+from scipy.sparse import coo_matrix, csr_matrix, diags
+from scipy.sparse.linalg import cg
 
 from ..healpix_faces import build_transport_faces
 from ..healpix_grid import HealpixGrid, build
@@ -17,32 +18,88 @@ from .climate_wind import (
     restrict_wind_to_parent,
     sample_ring_neighbors,
 )
-from .lfpm_reference import solve_lfpm_graph_reference
 from .lfpm_remap import area_remap, parent_transfer_residual, prolong
 from .lfpm_transport import DualTransport, outward, prepare_dual_transport
 
 SECONDS_PER_YEAR = 365.25 * 86400.0
+AIR_DENSITY_KG_M3 = 1.2
 
 
 @dataclass(frozen=True)
 class MoistureParams:
-    """Physical coefficients frozen at the accepted G3b settings (#1093)."""
+    """Moisture coefficients set to the constrained Earth calibration from #1209."""
 
-    beta0: float = 45.0
+    beta0: float = 7.5419
     beta_min: float = 0.5
-    h0_m: float = 700.0
+    h0_m: float = 22_400.0
     c_adv: float = 1.3
-    d_bg: float = 100_000.0  # m²/s
+    d_bg: float = 5_200_000.0  # m²/s
     ld_m: float = 10_000.0
     gamma_conv: float = 0.5
     gamma_sst: float = 2.5
-    ce: float = 0.001
-    hmix_m: float = 2000.0
-    tau_c_s: float = 2200.0
-    tau_f_s: float = 2500.0
+    ce: float = 0.00018
+    hmix_m: float = 12_000.0
+    tau_c_s: float = 1100.0
+    tau_f_s: float = 625.0
+    wind_speed_multiplier: float = 2.0
+
+    def __post_init__(self) -> None:
+        if not np.isfinite(self.wind_speed_multiplier) or self.wind_speed_multiplier <= 0.0:
+            raise ValueError("wind speed multiplier must be finite and positive")
 
 
 DEFAULT_MOISTURE_PARAMS = MoistureParams()
+
+
+@dataclass(frozen=True)
+class HumidityClosureParams:
+    """Humidity-PDF condensation settings selected in the Earth study (#1107)."""
+
+    humidity_spread_fraction: float = 0.10
+    background_exchange_fraction: float = 0.01
+    cloud_temperature_drop_c: float = 3.25
+    max_iterations: int = 200
+    convergence_tolerance: float = 1e-8
+    state_relaxation: float = 0.2
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.humidity_spread_fraction < 0.5:
+            raise ValueError("humidity spread fraction must be in [0, 0.5)")
+        if not 0.0 < self.background_exchange_fraction <= 1.0:
+            raise ValueError("background exchange fraction must be in (0, 1]")
+        if not np.isfinite(self.cloud_temperature_drop_c) or self.cloud_temperature_drop_c < 0.0:
+            raise ValueError("cloud temperature drop must be finite and nonnegative")
+        if (self.max_iterations < 1 or not 0.0 < self.convergence_tolerance < 1.0
+                or not 0.0 < self.state_relaxation <= 1.0):
+            raise ValueError("invalid humidity closure iteration settings")
+
+
+DEFAULT_HUMIDITY_CLOSURE = HumidityClosureParams()
+
+
+@dataclass(frozen=True)
+class MoistureLayerStructure:
+    """Two-region moisture column settings introduced from the Earth probe (#1206)."""
+
+    lower_wind_scale: float = 0.7
+    upper_wind_scale: float = 1.6
+    lower_air_mass_fraction: float = 0.425
+    shallow_mixing_time_s: float = 100_000.0
+    enabled: bool = True
+
+    def __post_init__(self) -> None:
+        values = (self.lower_wind_scale, self.upper_wind_scale, self.lower_air_mass_fraction,
+                  self.shallow_mixing_time_s)
+        if not np.isfinite(values).all():
+            raise ValueError("layer settings must be finite")
+        if min(self.lower_wind_scale, self.upper_wind_scale, self.shallow_mixing_time_s) <= 0.0:
+            raise ValueError("layer wind scales and mixing time must be positive")
+        if not 0.0 < self.lower_air_mass_fraction < 1.0:
+            raise ValueError("lower air mass fraction must be within (0, 1)")
+
+
+DEFAULT_MOISTURE_LAYERS = MoistureLayerStructure()
+SINGLE_LAYER_MOISTURE = MoistureLayerStructure(enabled=False)
 
 
 @dataclass(frozen=True, eq=False)
@@ -53,6 +110,8 @@ class MoistureGridGeometry:
     coarse: HealpixGrid
     target_shape: tuple[int, int]
     transport: DualTransport
+    continuity_incidence: csr_matrix
+    continuity_laplacian: csr_matrix
     convergence_ring: np.ndarray
     ring_latitudes: np.ndarray
     ring_groups: np.ndarray
@@ -65,7 +124,10 @@ class MoistureGridGeometry:
             raise ValueError("restriction requires one scalar per wind pixel")
         if self.coarse is self.fine:
             return field
-        return field.reshape(-1, 4).mean(axis=1)
+        children = self.fine.npix // self.coarse.npix
+        if children < 1 or self.fine.npix != children * self.coarse.npix:
+            raise ValueError("moisture grids must have a whole number of nested children per parent")
+        return field.reshape(self.coarse.npix, children).mean(axis=1)
 
 
 @dataclass(frozen=True, eq=False)
@@ -99,17 +161,29 @@ class SeasonalMoistureResult:
 @lru_cache(maxsize=8)
 def build_moisture_geometry(wind_nside: int, target_shape: tuple[int, int]) -> MoistureGridGeometry:
     """Build static geometry once per resolution, including 16×16 overlap samples."""
-    # Phase 1 uses nside 32 for densities 0.5/1 and nside 128 for densities 2/4/8.
+    # Keep the moisture solve at nside 32 for every wind resolution. At nside
+    # 128, its 16 children are conservatively remapped to each moisture parent.
     fine = build(wind_nside)
-    coarse = build(64) if wind_nside == 128 else fine
+    coarse = build(32) if wind_nside == 128 else fine
     east, north = geographic_frame(coarse.world_xyz, coarse.lon_rad)
     transport = prepare_dual_transport(coarse, build_transport_faces(coarse.nside), east, north)
+    pairs = transport.pairs[transport.adv_indices]
+    edge_ids = np.arange(len(pairs))
+    incidence = coo_matrix(
+        (np.r_[np.ones(len(pairs)), -np.ones(len(pairs))],
+         (np.r_[pairs[:, 0], pairs[:, 1]], np.tile(edge_ids, 2))),
+        shape=(coarse.npix, len(pairs)),
+    ).tocsr()
+    reduced_incidence = incidence[:-1]
+    laplacian = (reduced_incidence @ reduced_incidence.T).tocsc()
     ring = sample_ring_neighbors(coarse, east, north, 500.0)
     latitudes, groups = np.unique(coarse.lat_rad, return_inverse=True)
     mass_map, target_areas = area_remap(fine, target_shape)
     for array in (ring, latitudes, groups, target_areas, mass_map.data, mass_map.indices, mass_map.indptr):
         array.flags.writeable = False
-    return MoistureGridGeometry(fine, coarse, target_shape, transport, ring, latitudes, groups, mass_map, target_areas)
+    return MoistureGridGeometry(
+        fine, coarse, target_shape, transport, incidence, laplacian, ring, latitudes, groups, mass_map, target_areas,
+    )
 
 
 def _validate_surface(surface: MoistureSurface, geometry: MoistureGridGeometry) -> None:
@@ -126,6 +200,31 @@ def _validate_surface(surface: MoistureSurface, geometry: MoistureGridGeometry) 
 
 def _terrain_beta(terrain_m: np.ndarray, params: MoistureParams) -> np.ndarray:
     return np.maximum(params.beta_min, params.beta0 * np.exp(-np.maximum(terrain_m, 0) / params.h0_m))
+
+
+def _solve_humidity_closure(
+    n: int,
+    pairs: np.ndarray,
+    rates: np.ndarray,
+    beta: np.ndarray,
+    tau_c_s: float,
+    tau_f_s: float,
+    forcing: dict[str, np.ndarray],
+    cloud_saturation: np.ndarray,
+    closure: HumidityClosureParams,
+) -> lfpm.LFPMSolution:
+    """Solve the nonlinear humidity-PDF closure by positive Newton linearizations."""
+    return lfpm.solve_lfpm_humidity_rates(
+        n, pairs, rates, beta, tau_c_s, tau_f_s,
+        recycling=forcing["recycling"], evap_rate_s=forcing["evap_rate_s"],
+        saturation_kg_m2=forcing["saturation_kg_m2"],
+        evaporation_kg_m2_s=forcing.get("evaporation_kg_m2_s", 0.0),
+        cloud_saturation_kg_m2=cloud_saturation,
+        humidity_spread_fraction=closure.humidity_spread_fraction,
+        background_exchange_fraction=closure.background_exchange_fraction,
+        max_nonlinear=closure.max_iterations,
+        humidity_tolerance=closure.convergence_tolerance,
+    )
 
 
 def _marine_beta(surface: MoistureSurface, geometry: MoistureGridGeometry, gain: float) -> np.ndarray:
@@ -151,11 +250,13 @@ def _solve_season(
     terrain_beta: np.ndarray,
     marine_beta: np.ndarray,
     params: MoistureParams,
+    layers: MoistureLayerStructure,
+    closure: HumidityClosureParams,
 ) -> lfpm.LFPMSolution:
     u, v, speed = restrict_wind_to_parent(snapshot, wind_geometry, geometry.coarse)
     u, v = u * params.c_adv, v * params.c_adv
-    diffusivity = params.d_bg + np.hypot(u, v) * params.ld_m
     n, pairs = geometry.coarse.npix, geometry.transport.pairs
+    diffusivity = params.d_bg + np.hypot(u, v) * params.ld_m
     rates = geometry.transport.rates(u, v, diffusivity)
     divergence = outward(n, pairs, rates[:, 0] - rates[:, 1])
     divergence = 0.5 * (divergence + divergence[geometry.convergence_ring].mean(axis=0))
@@ -173,10 +274,153 @@ def _solve_season(
         "evap_rate_s": evaporation,
         "saturation_kg_m2": lfpm.saturation_column(water_temp, params.hmix_m),
     }
-    if lfpm.solve_lfpm_rs is None:
-        water = solve_lfpm_graph_reference(n, pairs, rates, beta, params.tau_c_s, params.tau_f_s, **forcing)
-        return lfpm.LFPMSolution(water, "scipy")
-    return lfpm.solve_lfpm_rates(n, pairs, rates, beta, params.tau_c_s, params.tau_f_s, coarse_start=False, **forcing)
+    cloud_saturation = lfpm.saturation_column(
+        water_temp - closure.cloud_temperature_drop_c, params.hmix_m,
+    )
+    if layers.enabled:
+        return _solve_layered_season(
+            u, v, geometry, beta, diffusivity, forcing, cloud_saturation, params, layers, closure,
+        )
+    return _solve_humidity_closure(
+        n, pairs, rates, beta, params.tau_c_s, params.tau_f_s,
+        forcing, cloud_saturation, closure,
+    )
+
+
+def _project_column_winds(
+    low_rates: np.ndarray,
+    high_rates: np.ndarray,
+    geometry: MoistureGridGeometry,
+    lower_mass: float,
+    upper_mass: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Balance the two horizontal air fluxes and return the lower-to-upper flux."""
+    indices = geometry.transport.adv_indices
+    incidence = geometry.continuity_incidence
+    low_flux = low_rates[indices, 0] - low_rates[indices, 1]
+    high_flux = high_rates[indices, 0] - high_rates[indices, 1]
+    low_diffusion = np.minimum(low_rates[indices, 0], low_rates[indices, 1])
+    high_diffusion = np.minimum(high_rates[indices, 0], high_rates[indices, 1])
+    total_divergence = incidence @ (lower_mass * low_flux + upper_mass * high_flux)
+    rhs = total_divergence[:-1]
+    diagonal = geometry.continuity_laplacian.diagonal()
+    potential, info = cg(
+        geometry.continuity_laplacian, rhs, M=diags(1.0 / diagonal), rtol=1e-10, atol=0.0, maxiter=6000,
+    )
+    if info != 0:
+        raise RuntimeError(f"moisture column wind balance did not converge: {info}")
+    correction = geometry.continuity_incidence[:-1].T @ potential
+    total_mass = lower_mass + upper_mass
+    low_flux -= correction / total_mass
+    high_flux -= correction / total_mass
+    lower_divergence = incidence @ (lower_mass * low_flux)
+    residual = incidence @ (lower_mass * low_flux + upper_mass * high_flux)
+    scale = max(float(np.max(np.abs(total_divergence))), 1e-30)
+    if float(np.max(np.abs(residual))) / scale >= 1e-8:
+        raise RuntimeError("moisture column wind balance residual exceeds tolerance")
+    low_rates[indices, 0] = low_diffusion + np.maximum(low_flux, 0.0)
+    low_rates[indices, 1] = low_diffusion + np.maximum(-low_flux, 0.0)
+    high_rates[indices, 0] = high_diffusion + np.maximum(high_flux, 0.0)
+    high_rates[indices, 1] = high_diffusion + np.maximum(-high_flux, 0.0)
+    return low_rates, high_rates, -lower_divergence
+
+
+def _solve_layered_season(
+    u: np.ndarray,
+    v: np.ndarray,
+    geometry: MoistureGridGeometry,
+    beta: np.ndarray,
+    diffusivity: np.ndarray,
+    forcing: dict[str, np.ndarray],
+    cloud_saturation: np.ndarray,
+    params: MoistureParams,
+    layers: MoistureLayerStructure,
+    closure: HumidityClosureParams,
+) -> lfpm.LFPMSolution:
+    """Solve lower-boundary and free-troposphere moisture on one conservative graph."""
+    n = len(beta)
+    low_u, low_v = u * layers.lower_wind_scale, v * layers.lower_wind_scale
+    high_u, high_v = u * layers.upper_wind_scale, v * layers.upper_wind_scale
+    low_diff = params.d_bg + np.hypot(low_u, low_v) * params.ld_m
+    high_diff = params.d_bg + np.hypot(high_u, high_v) * params.ld_m
+    low_rates = geometry.transport.rates(low_u, low_v, low_diff)
+    high_rates = geometry.transport.rates(high_u, high_v, high_diff)
+    column_air_mass = AIR_DENSITY_KG_M3 * params.hmix_m
+    lower_mass = layers.lower_air_mass_fraction * column_air_mass
+    upper_mass = (1.0 - layers.lower_air_mass_fraction) * column_air_mass
+    low_rates, high_rates, upward_air = _project_column_winds(
+        low_rates, high_rates, geometry, lower_mass, upper_mass,
+    )
+
+    pairs = np.concatenate((geometry.transport.pairs, geometry.transport.pairs + n,
+                            np.column_stack((np.arange(n), np.arange(n) + n))))
+    horizontal = np.concatenate((low_rates, high_rates))
+    horizontal_four = np.column_stack((horizontal[:, 0], horizontal[:, 1], horizontal[:, 0], horizontal[:, 1]))
+    vertical = _vertical_exchange_rates(
+        upward_air, lower_mass, upper_mass, layers.shallow_mixing_time_s,
+    )
+    rates = np.concatenate((horizontal_four, vertical))
+    lower_fraction = layers.lower_air_mass_fraction
+    saturation = forcing["saturation_kg_m2"]
+    recycling = np.concatenate((forcing["recycling"], forcing["recycling"]))
+    fields = {
+        "recycling": recycling,
+        "evap_rate_s": np.concatenate((forcing["evap_rate_s"] / lower_fraction, np.zeros(n))),
+        "saturation_kg_m2": np.concatenate((saturation * lower_fraction,
+                                              saturation * (1.0 - lower_fraction))),
+    }
+    coefficients = {
+        "beta": np.concatenate((beta, beta)),
+        "recycling": fields["recycling"],
+        "evap_rate_s": fields["evap_rate_s"],
+        "saturation_kg_m2": fields["saturation_kg_m2"],
+    }
+    layer_cloud_saturation = np.concatenate((
+        cloud_saturation * lower_fraction,
+        cloud_saturation * (1.0 - lower_fraction),
+    ))
+    solution = _solve_humidity_closure(
+        2 * n, pairs, rates, coefficients["beta"], params.tau_c_s, params.tau_f_s,
+        {**coefficients, "evaporation_kg_m2_s": np.zeros(2 * n)},
+        layer_cloud_saturation, closure,
+    )
+    raw = solution.water
+    combined = lfpm.LFPMReferenceResult(
+        raw.vapor_kg_m2[:n] + raw.vapor_kg_m2[n:2*n],
+        raw.cloud_kg_m2[:n] + raw.cloud_kg_m2[n:2*n],
+        raw.evaporation_kg_m2_s[:n] + raw.evaporation_kg_m2_s[n:2*n],
+        raw.precipitation_kg_m2_s[:n] + raw.precipitation_kg_m2_s[n:2*n],
+        raw.effective_precipitation_kg_m2_s[:n] + raw.effective_precipitation_kg_m2_s[n:2*n],
+        raw.relative_ledger_residual,
+        raw.iterations,
+    )
+    return lfpm.LFPMSolution(
+        combined, solution.solver_tier, solution.krylov_steps, solution.relaxation_sweeps,
+        solution.relative_linear_residual,
+        (
+            (raw.vapor_kg_m2[:n], raw.cloud_kg_m2[:n]),
+            (raw.vapor_kg_m2[n:2*n], raw.cloud_kg_m2[n:2*n]),
+        ),
+        solution.closure_iterations,
+    )
+
+
+def _vertical_exchange_rates(
+    upward_air_kg_m2_s: np.ndarray,
+    lower_air_mass_kg_m2: float,
+    upper_air_mass_kg_m2: float,
+    mixing_time_s: float,
+) -> np.ndarray:
+    """Return directed vapor/cloud rates for conservative inter-layer air exchange."""
+    mixing_mass_flux = min(lower_air_mass_kg_m2, upper_air_mass_kg_m2) / mixing_time_s
+    upward = np.maximum(upward_air_kg_m2_s, 0.0)
+    downward = np.maximum(-upward_air_kg_m2_s, 0.0)
+    return np.column_stack((
+        (upward + mixing_mass_flux) / lower_air_mass_kg_m2,
+        (downward + mixing_mass_flux) / upper_air_mass_kg_m2,
+        upward / lower_air_mass_kg_m2,
+        downward / upper_air_mass_kg_m2,
+    ))
 
 
 def _mean_fine_rain(
@@ -196,16 +440,25 @@ def compute_seasonal_moisture(
     surface: MoistureSurface,
     *,
     params: MoistureParams = DEFAULT_MOISTURE_PARAMS,
+    layers: MoistureLayerStructure = DEFAULT_MOISTURE_LAYERS,
+    closure: HumidityClosureParams = DEFAULT_HUMIDITY_CLOSURE,
 ) -> SeasonalMoistureResult:
     """Solve one zero-tilt season or two solstices and return effective annual rainfall."""
     if len(winds) not in (1, 2):
         raise ValueError("expected one zero-tilt wind or two solstice winds")
+    if params.wind_speed_multiplier != 1.0:
+        scale = params.wind_speed_multiplier
+        winds = tuple(
+            replace(snapshot, u=snapshot.u * scale, v=snapshot.v * scale, u_eff=snapshot.u_eff * scale)
+            for snapshot in winds
+        )
     geometry = build_moisture_geometry(wind_geometry.wind_nside, wind_geometry.target_shape)
     _validate_surface(surface, geometry)
     terrain_beta = _terrain_beta(geometry.restrict(surface.terrain_m), params)
     marine_beta = _marine_beta(surface, geometry, params.gamma_sst)
     solve = partial(_solve_season, wind_geometry=wind_geometry, geometry=geometry,
-                    surface=surface, terrain_beta=terrain_beta, marine_beta=marine_beta, params=params)
+                    surface=surface, terrain_beta=terrain_beta, marine_beta=marine_beta,
+                    params=params, layers=layers, closure=closure)
     if len(winds) == 1:
         seasons = (solve(winds[0]),)
     else:

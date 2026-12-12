@@ -40,11 +40,22 @@ def overlap_slab(hp, width, sine_top, delta, offsets):
 
 
 def prolong(rain, beta):
-    weights = (1 / beta).reshape(-1, 4)
-    return (rain[:, None] * 4 * weights / weights.sum(axis=1, keepdims=True)).ravel()
+    beta = np.asarray(beta)
+    if beta.ndim != 1 or beta.size % rain.size:
+        raise ValueError("fine beta must contain a whole number of children per parent")
+    child_count = beta.size // rain.size
+    if child_count < 1:
+        raise ValueError("fine beta must contain at least one child per parent")
+    weights = (1 / beta).reshape(rain.size, child_count)
+    return (rain[:, None] * child_count * weights / weights.sum(axis=1, keepdims=True)).ravel()
 
 
 def parent_transfer_residual(parent_rain, child_rain):
     scale = parent_rain.max()
-    discrepancy = np.max(abs(child_rain.reshape(-1, 4).mean(axis=1) - parent_rain))
+    if child_rain.size % parent_rain.size:
+        raise ValueError("fine rain must contain a whole number of children per parent")
+    child_count = child_rain.size // parent_rain.size
+    if child_count < 1:
+        raise ValueError("fine rain must contain at least one child per parent")
+    discrepancy = np.max(abs(child_rain.reshape(parent_rain.size, child_count).mean(axis=1) - parent_rain))
     return float(discrepancy / scale if scale else discrepancy)

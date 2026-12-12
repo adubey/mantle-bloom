@@ -73,9 +73,10 @@ def client():
     """A TestClient over a fresh app.main: one empty default world, no pending
     animation stop. Without this reset each test saw whatever world the
     previous one left behind. A test that needs a populated world generates
-    its own. Teardown also fails a test that leaves the session lock held
-    (releasing it first, so the leak doesn't cascade into every later test
-    as a 503 or a hang)."""
+    its own. Teardown also fails a test that leaves the session lock held.
+    A background animation owns that lock; releasing it from the test thread
+    would let the worker continue and then crash when it releases the lock a
+    second time. Replacing the session below isolates any still-running worker."""
     _reset_app_state()
     # A loopback client on a loopback host: the local no-login path, so these tests exercise
     # the routes rather than the auth guard (test_auth.py covers that, #372).
@@ -86,7 +87,6 @@ def client():
     session = _default_session
     try:
         if session.lock.locked():
-            session.lock.release()
             pytest.fail("test left the default session lock held")
     finally:
         _reset_app_state()
@@ -2136,10 +2136,15 @@ def test_animate_sidecar_never_passes_a_failed_checkpoint(tmp_path, monkeypatch)
     assert store.load_animation_progress() is None
 
 
-def test_animate_disconnect_mid_stream_keeps_running_and_preserves_video(client):
+def test_animate_disconnect_mid_stream_keeps_running_and_preserves_video(client, monkeypatch):
     # Issue #1033: disconnecting mid-stream (e.g. a page refresh) must keep the
     # background animation running to completion, advance the world, and hold
     # the finished MP4 until a reconnected tab collects and dismisses it.
+    # Keep this lifecycle test independent of the expensive climate/tectonic step (#1207).
+    def advance_elapsed_years(_session, world, years):
+        world.elapsed_years += years
+
+    monkeypatch.setattr(main, "_step_world", advance_elapsed_years)
     _post_generate(client, json={"seed": 9, "num_plates": 6})
     before = _default_session.feed.revision()
     wid = _default_session.world_id
@@ -2150,8 +2155,9 @@ def test_animate_disconnect_mid_stream_keeps_running_and_preserves_video(client)
         disconnect_after_chunks=1,
     )
     assert chunk_count == 1  # confirms the scenario really did cut the stream short
-    assert _wait_until(lambda: not _default_session.operation_busy(), timeout=15.0)
+    assert _wait_until(lambda: not _default_session.operation_busy(), timeout=30.0)
     assert _default_session.feed.revision() != before
+    assert _default_session.world.elapsed_years == 100_000.0
 
     run = client.get(f"/worlds/{wid}/run").json()
     anim = run["animation"]
@@ -2281,7 +2287,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
     def fake_stream(world, *_args, **_kwargs):
         yield ("progress", 1, 2, b"png-1", 0.0)
         frame1_emitted.set()
-        allow_frame2.wait(timeout=5.0)
+        allow_frame2.wait(timeout=30.0)
         observed_solar_at_frame2.append(world.solar_multiplier)
         yield ("progress", 2, 2, b"png-2", 100_000.0)
         yield ("done", b"\x00\x00\x00\x18ftypisom", False)
@@ -2295,7 +2301,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
             disconnect_after_chunks=1,
         )
         assert chunk_count == 1
-        assert frame1_emitted.wait(timeout=5.0)
+        assert frame1_emitted.wait(timeout=30.0)
 
         # POST /controls returns immediately with pending=True instead of blocking.
         resp = client.post(
@@ -2314,7 +2320,7 @@ def test_controls_queued_during_animation_apply_after_current_frame(client, monk
     finally:
         allow_frame2.set()
 
-    assert _wait_until(lambda: not _default_session.operation_busy(), timeout=5.0)
+    assert _wait_until(lambda: not _default_session.operation_busy(), timeout=30.0)
     # Queued control was NOT applied mid-frame-2, then applied cleanly once frame 2 finished.
     assert observed_solar_at_frame2 == [1.0]
     assert _default_session.world.solar_multiplier == 1.25

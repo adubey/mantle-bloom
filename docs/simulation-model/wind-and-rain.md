@@ -24,6 +24,43 @@ That is why coasts facing the wind are wet, and why the windward side of a range
 
 Plants give some water back. Forests breathe water vapour into the air, and that vapour can fall again further inland. The model counts this recycling, so a large wet forest can help keep land wet far from the sea.
 
+The moisture calculation represents each grid cell with a lower air reservoir and an upper
+reservoir. Each holds water vapour and cloud water. The lower reservoir holds 42.5% of the
+14,400 kg/m² air column. Ocean evaporation enters it; both layers use the same seasonal wind
+direction, scaled to 0.7 below and 1.6 above. The calibrated moisture calculation doubles
+the input wind speed before applying those layer scales, including for evaporation. A
+column-continuity correction balances their combined horizontal flow before water is
+exchanged vertically. A 100,000-second
+shallow-mixing time moves vapour between layers; cloud water moves with vertical air flow
+but does not participate in shallow mixing. Rain from both layers is added before it is
+passed to rivers, lakes and glaciers.
+
+The amount that condenses depends on how close the local vapour is to saturation. The model
+estimates a uniform humidity range within each grid cell, with half-width equal to 10% of
+saturation or the cell-average vapour, whichever is smaller. A 1% background exchange lets a
+small amount condense even when the cell average is dry. The calibrated condensation
+timescale is 1,100 seconds and cloud fallout takes 625 seconds. The moisture column is
+12,000 m deep. Because rainout changes with humidity,
+the solver repeatedly linearizes the rule near its current estimate and solves a sparse
+transport system for the correction. It uses a step that keeps vapour and cloud water
+nonnegative, and stops when the original rainout rule and the global water ledger both
+balance. This is a sequence of linear solves for a nonlinear atmosphere; it does not require
+a single dense nonlinear solve. The positive relaxation fallback applies to a Newton
+correction system; if the nonlinear closure itself fails its line search, iteration limit or
+ledger check, the climate calculation returns an error rather than falling back to the former
+linear-only closure.
+
+For high-resolution winds (nside 128), the two-layer moisture solve runs on nested nside 32
+parents, each representing 16 wind pixels. Surface inputs are area-averaged to those parents;
+solved rainfall is distributed back to the 16 children using inverse-beta weights. Each
+parent's mean rainfall is preserved before the field is area-remapped to the climate map.
+
+The two-layer calculation and its Earth-tuned coefficients are evaluated on one saved Earth
+snapshot. The selected rain-error candidate keeps near-Köppen agreement just above 70%, but
+does not establish performance on evolved worlds or independent Earth data. The rainfall
+comparison, Earth reference values and tuning limits are in
+[analysis/issue1206](../../analysis/issue1206/README.md).
+
 ## Temperature
 
 Temperature ties wind and rain together. High ground is colder than low ground at the same latitude, by about 6.5 degrees Celsius for each kilometre of height. That steady drop with height is why snow sits on tropical mountains. A colder planet-wide setting lowers temperatures everywhere, which grows ice at the poles and on peaks.

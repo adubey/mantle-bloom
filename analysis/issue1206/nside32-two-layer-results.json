@@ -1,0 +1,412 @@
+{
+ "issue": 522,
+ "backend": "/Users/adubey/.codex/worktrees/issue-1206/Mantle-Bloom/backend",
+ "commit": "75d084f9a85d3dd62f45508384e7a5bc06e8b932",
+ "save": "/Users/adubey/Documents/Mantle-Bloom Saves/earth-etopo2022.bloom",
+ "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+ "step_years": 100000.0,
+ "checkpoints": [
+  {
+   "elapsed_myr": 0.0,
+   "land_pct": 28.087,
+   "ice_cap_pct_of_land": 6.985,
+   "ice_volume_km3": 23725858.9,
+   "air_temp_land_c": 9.008,
+   "air_temp_ocean_c": 20.982,
+   "humidity_land_g_kg": 0.86,
+   "humidity_ocean_g_kg": 1.203,
+   "precip_global_mm": 977.068,
+   "precip_land_mm": 752.29,
+   "precip_ocean_mm": 1065.266,
+   "land_precip_share_pct": 21.7,
+   "lfpm": {
+    "atmospheric_residual": 1.005215124329879e-15,
+    "interface_residual": 0.0,
+    "max_parent_transfer_residual": 1.5341560290671318e-16,
+    "seasons": [
+     {
+      "declination_rad": -0.41015237421866746,
+      "tier": "S3",
+      "krylov_steps": 919,
+      "sweeps": 3572,
+      "active_iterations": 7,
+      "linear_residual": 7.519727140790586e-13,
+      "ledger": 1.005215124329879e-15,
+      "independent_ledger": 1.2924194455669868e-15,
+      "evap_kg_m2_s": 3.1458503357917064e-05,
+      "rain_kg_m2_s": 3.1458503357917104e-05,
+      "min_vapor_kg_m2": 4.020341966703226,
+      "min_cloud_kg_m2": 0.0025779624412976443,
+      "residence_time_days": 5.94887981144028,
+      "inland_water_evap_kg_m2_s": 1.7601627751500075e-06,
+      "recycled_kg_m2_s": 0.0,
+      "ocean_evaporation_share": 0.9846460140746452,
+      "ocean_precipitation_share": 0.7918524491636073,
+      "closure_iterations": 7
+     },
+     {
+      "declination_rad": 0.41015237421866746,
+      "tier": "S3",
+      "krylov_steps": 887,
+      "sweeps": 3564,
+      "active_iterations": 7,
+      "linear_residual": 1.6548978640920221e-12,
+      "ledger": 1.4828833907634605e-16,
+      "independent_ledger": 1.3345950516871127e-15,
+      "evap_kg_m2_s": 3.046435802141598e-05,
+      "rain_kg_m2_s": 3.046435802141602e-05,
+      "min_vapor_kg_m2": 2.6525671915653763,
+      "min_cloud_kg_m2": 0.0025748661114950635,
+      "residence_time_days": 5.9783419169650704,
+      "inland_water_evap_kg_m2_s": 1.7351316958094425e-06,
+      "recycled_kg_m2_s": 0.0,
+      "ocean_evaporation_share": 0.984370439144496,
+      "ocean_precipitation_share": 0.7869192161409965,
+      "closure_iterations": 7
+     }
+    ],
+    "g3b_regions": {
+     "region_mean_mm_yr": {
+      "equatorial_ocean": 1597.3542694687314,
+      "subtropical_ocean": 931.9886620535486,
+      "warm_coastal_sst_proxy": 1238.6120138451417,
+      "cold_coastal_sst_proxy": 739.5924739239222,
+      "near_coast_land": 811.5006819509172,
+      "deep_interior": 566.9338329910626,
+      "polar_land": 610.2122628302225
+     },
+     "matched_boundary_currents": [
+      {
+       "hemisphere": "S",
+       "lower_latitude_deg": 25,
+       "area_fraction": [
+        0.0001019852927127224,
+        7.453314488278864e-05
+       ],
+       "rain_mm_yr": [
+        833.4314517649451,
+        664.1267792843801
+       ]
+      },
+      {
+       "hemisphere": "S",
+       "lower_latitude_deg": 30,
+       "area_fraction": [
+        3.108105331126695e-05,
+        0.0005411911649845118
+       ],
+       "rain_mm_yr": [
+        731.2618961314402,
+        993.8323831770412
+       ]
+      },
+      {
+       "hemisphere": "S",
+       "lower_latitude_deg": 50,
+       "area_fraction": [
+        3.7101296420230215e-06,
+        0.0009776215544372996
+       ],
+       "rain_mm_yr": [
+        723.2844216480131,
+        815.2583220906342
+       ]
+      },
+      {
+       "hemisphere": "N",
+       "lower_latitude_deg": 25,
+       "area_fraction": [
+        0.0004078164205727369,
+        0.0001116206549116014
+       ],
+       "rain_mm_yr": [
+        814.5823475277035,
+        603.5973003652018
+       ]
+      },
+      {
+       "hemisphere": "N",
+       "lower_latitude_deg": 30,
+       "area_fraction": [
+        0.00012482544426990207,
+        0.0006944566137091692
+       ],
+       "rain_mm_yr": [
+        956.7149416530514,
+        653.0638310835951
+       ]
+      },
+      {
+       "hemisphere": "N",
+       "lower_latitude_deg": 35,
+       "area_fraction": [
+        6.257338074474054e-05,
+        0.000979923690862626
+       ],
+       "rain_mm_yr": [
+        901.9187508203562,
+        705.0867619080791
+       ]
+      },
+      {
+       "hemisphere": "N",
+       "lower_latitude_deg": 45,
+       "area_fraction": [
+        2.452024480616086e-05,
+        0.0006212279760025345
+       ],
+       "rain_mm_yr": [
+        808.3453684640731,
+        731.8388908607701
+       ]
+      },
+      {
+       "hemisphere": "N",
+       "lower_latitude_deg": 50,
+       "area_fraction": [
+        0.00010241566970224681,
+        0.0012447399531890233
+       ],
+       "rain_mm_yr": [
+        1069.0782354114353,
+        661.3591218437751
+       ]
+      },
+      {
+       "hemisphere": "N",
+       "lower_latitude_deg": 55,
+       "area_fraction": [
+        0.00071425169418799,
+        0.0011522667186759702
+       ],
+       "rain_mm_yr": [
+        1063.5641027843212,
+        572.8581586827273
+       ]
+      }
+     ],
+     "open_ocean_row_striping_fraction": 0.014391190501194933,
+     "common_band_striping": {
+      "native": 0.10474610011241381,
+      "compatibility": 0.10434737665858759,
+      "uniform_remap_control": 0.002079133113653804
+     },
+     "region_area_fraction": {
+      "equatorial_ocean": 0.13793473817659463,
+      "subtropical_ocean": 0.12219964774195377,
+      "warm_coastal_sst_proxy": 0.00892331524890846,
+      "cold_coastal_sst_proxy": 0.03268207588967513,
+      "near_coast_land": 0.15010274100566695,
+      "deep_interior": 0.02120616937427678,
+      "polar_land": 0.048248896540762365
+     },
+     "equatorial_subtropical_ratio": 1.7139202809067577,
+     "warm_cold_coastal_sst_proxy_ratio": 1.674722306561155,
+     "interior_coast_ratio": 0.6986239760490466,
+     "land_rain_by_coast_distance_mm_yr": [
+      811.5006819509172,
+      685.0374473819886,
+      746.1037620573935,
+      612.7277814382265,
+      471.00632008503635
+     ],
+     "global_mean_mm_yr": 977.0684451322215,
+     "global_min_mm_yr": 149.60815547581117,
+     "global_max_mm_yr": 12713.76675413438,
+     "area_fraction_over_6000_mm_yr": 0.00017705023867269754
+    }
+   },
+   "bands": [
+    {
+     "band": "0-15",
+     "air_temp_land_c": 21.559,
+     "sst_c": 26.633,
+     "land_area_share_pct": 21.02,
+     "humidity_land_g_kg": 1.03,
+     "humidity_ocean_g_kg": 1.343,
+     "precip_land_mm": 1146.339,
+     "precip_ocean_mm": 1585.145,
+     "humidity_land_quantiles": [
+      0.767,
+      0.982,
+      1.347
+     ],
+     "humidity_ocean_quantiles": [
+      1.06,
+      1.339,
+      1.626
+     ],
+     "precip_land_quantiles": [
+      658.012,
+      1126.602,
+      1661.211
+     ],
+     "precip_ocean_quantiles": [
+      1091.208,
+      1586.482,
+      2076.296
+     ]
+    },
+    {
+     "band": "15-30",
+     "air_temp_land_c": 17.061,
+     "sst_c": 24.955,
+     "land_area_share_pct": 24.93,
+     "humidity_land_g_kg": 1.185,
+     "humidity_ocean_g_kg": 1.543,
+     "precip_land_mm": 676.644,
+     "precip_ocean_mm": 923.366,
+     "humidity_land_quantiles": [
+      0.793,
+      1.206,
+      1.519
+     ],
+     "humidity_ocean_quantiles": [
+      1.269,
+      1.573,
+      1.778
+     ],
+     "precip_land_quantiles": [
+      406.038,
+      632.554,
+      978.061
+     ],
+     "precip_ocean_quantiles": [
+      639.756,
+      921.546,
+      1195.655
+     ]
+    },
+    {
+     "band": "30-45",
+     "air_temp_land_c": 7.912,
+     "sst_c": 20.612,
+     "land_area_share_pct": 20.16,
+     "humidity_land_g_kg": 0.854,
+     "humidity_ocean_g_kg": 1.192,
+     "precip_land_mm": 703.936,
+     "precip_ocean_mm": 955.676,
+     "humidity_land_quantiles": [
+      0.56,
+      0.827,
+      1.191
+     ],
+     "humidity_ocean_quantiles": [
+      0.935,
+      1.213,
+      1.405
+     ],
+     "precip_land_quantiles": [
+      466.789,
+      628.345,
+      1028.681
+     ],
+     "precip_ocean_quantiles": [
+      665.075,
+      933.546,
+      1290.168
+     ]
+    },
+    {
+     "band": "45-60",
+     "air_temp_land_c": 1.957,
+     "sst_c": 15.077,
+     "land_area_share_pct": 16.77,
+     "humidity_land_g_kg": 0.577,
+     "humidity_ocean_g_kg": 0.917,
+     "precip_land_mm": 574.058,
+     "precip_ocean_mm": 888.473,
+     "humidity_land_quantiles": [
+      0.367,
+      0.565,
+      0.812
+     ],
+     "humidity_ocean_quantiles": [
+      0.702,
+      0.933,
+      1.097
+     ],
+     "precip_land_quantiles": [
+      347.623,
+      530.315,
+      884.751
+     ],
+     "precip_ocean_quantiles": [
+      604.759,
+      860.124,
+      1197.314
+     ]
+    },
+    {
+     "band": "60-75",
+     "air_temp_land_c": -7.895,
+     "sst_c": 9.566,
+     "land_area_share_pct": 13.18,
+     "humidity_land_g_kg": 0.475,
+     "humidity_ocean_g_kg": 0.644,
+     "precip_land_mm": 521.778,
+     "precip_ocean_mm": 604.328,
+     "humidity_land_quantiles": [
+      0.325,
+      0.483,
+      0.613
+     ],
+     "humidity_ocean_quantiles": [
+      0.487,
+      0.651,
+      0.789
+     ],
+     "precip_land_quantiles": [
+      304.933,
+      495.168,
+      765.166
+     ],
+     "precip_ocean_quantiles": [
+      348.31,
+      556.784,
+      956.661
+     ]
+    },
+    {
+     "band": "75-90",
+     "air_temp_land_c": -16.754,
+     "sst_c": 4.647,
+     "land_area_share_pct": 3.94,
+     "humidity_land_g_kg": 0.42,
+     "humidity_ocean_g_kg": 0.454,
+     "precip_land_mm": 906.207,
+     "precip_ocean_mm": 439.707,
+     "humidity_land_quantiles": [
+      0.35,
+      0.426,
+      0.491
+     ],
+     "humidity_ocean_quantiles": [
+      0.393,
+      0.447,
+      0.528
+     ],
+     "precip_land_quantiles": [
+      381.383,
+      596.31,
+      1261.82
+     ],
+     "precip_ocean_quantiles": [
+      224.115,
+      429.435,
+      670.211
+     ]
+    }
+   ],
+   "koppen_land_pct": {
+    "A": 10.15,
+    "B": 11.76,
+    "C": 32.5,
+    "D": 29.22,
+    "E": 16.36
+   }
+  }
+ ],
+ "noise_salt_offset": 0,
+ "moisture_layers": "two"
+}

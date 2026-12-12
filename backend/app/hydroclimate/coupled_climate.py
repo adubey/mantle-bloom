@@ -64,7 +64,11 @@ def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
     projected = overlap @ np.where(is_ocean, sst, 0.0).ravel()
     empty = wet_overlap == 0
     np.divide(projected, wet_overlap, out=projected, where=~empty)
-    fine_parent_ocean = coarse_ocean if geometry.coarse is geometry.fine else np.repeat(coarse_ocean, 4)
+    children_per_parent = geometry.fine.npix // geometry.coarse.npix
+    fine_parent_ocean = (
+        coarse_ocean if geometry.coarse is geometry.fine
+        else np.repeat(coarse_ocean, children_per_parent)
+    )
     fill = empty & fine_parent_ocean
     if fill.any():
         _, nearest = cKDTree(world_xyz[is_ocean]).query(geometry.fine.world_xyz[fill])
@@ -113,6 +117,7 @@ class SeasonalSurface:
 
     def solve_moisture(
         self, world, world_xyz, target_ocean, sst, cooling, *, observer: MoistureObserver | None = None,
+        moisture_layers: climate_moisture.MoistureLayerStructure | None = None,
     ):
         geometry = self.geometry
         # Heating depends only on latitude. Evaluate once per HEALPix ring, then
@@ -133,7 +138,10 @@ class SeasonalSurface:
             land_temperature, self.land_water_fraction,
             _recycling(world, geometry, land_temperature, self.coarse_ocean, lagged_rain),
         )
-        result = climate_moisture.compute_seasonal_moisture(self.wind.seasons, self.wind_geometry, surface)
+        result = climate_moisture.compute_seasonal_moisture(
+            self.wind.seasons, self.wind_geometry, surface,
+            **({} if moisture_layers is None else {"layers": moisture_layers}),
+        )
         history = climate.ClimateMoistureHistory(
             world.elapsed_years,
             geometry.restrict(result.fine_rain_kg_m2_s) * climate_moisture.SECONDS_PER_YEAR,
@@ -143,7 +151,7 @@ class SeasonalSurface:
         )
         vapor = np.mean([s.water.vapor_kg_m2 for s in result.seasons], axis=0)
         if geometry.coarse is not geometry.fine:
-            vapor = np.repeat(vapor, 4)
+            vapor = np.repeat(vapor, geometry.fine.npix // geometry.coarse.npix)
         conversion = 1000.0 / (_AIR_DENSITY_KG_M3 * climate_moisture.DEFAULT_MOISTURE_PARAMS.hmix_m)
         humidity = (geometry.mass_map @ vapor) * conversion / geometry.target_area_fractions
         if observer is not None:
