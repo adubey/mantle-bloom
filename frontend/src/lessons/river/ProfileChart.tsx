@@ -1,5 +1,5 @@
 // The river's side view, drawn to match the map beside it (#1217): the ground in the map's green,
-// the river bed yellow down from the head and red from the first cut stretch to the outlet, as on the map; water blue,
+// the river bed yellow down from the head and red from the first cut stretch down to the sea, as on the map, where the bed under the sea is the ground's green; water blue,
 // and the outlet a white dot. The river runs downhill, left to right, as it does down the map.
 
 import { smooth } from "./riverModel";
@@ -21,8 +21,8 @@ export interface ProfileChartProps {
   start: number[];
   // The river now.
   now: number[];
-  // How many cells from the outlet are red (cut or under the sea); the rest are yellow.
-  redCells: number;
+  // Cells from the outlet: the first `mouth` are under the sea (drawn as ground), the first `red` are red, the rest yellow.
+  zones: { mouth: number; red: number };
   // Depth of standing water (m) on each cell of the river.
   water: number[];
   // The student's expectation, drawn dashed.
@@ -32,7 +32,7 @@ export interface ProfileChartProps {
   yMax: number;
 }
 
-export function ProfileChart({ distanceKm, start, now, redCells, water, prediction, yMin, yMax }: ProfileChartProps) {
+export function ProfileChart({ distanceKm, start, now, zones, water, prediction, yMin, yMax }: ProfileChartProps) {
   const s = smooth(start);
   const n = smooth(now);
   const p = prediction ? smooth(prediction) : undefined;
@@ -67,7 +67,7 @@ export function ProfileChart({ distanceKm, start, now, redCells, water, predicti
         const i = j + 1;
         return (
           <path key={i} d={`M${point(i - 1)} L${point(i)}`} className="lesson-line" data-line="now"
-            stroke={i <= redCells ? CUT : RIVER} />
+            stroke={i <= zones.mouth ? GROUND : i <= zones.red ? CUT : RIVER} />
         );
       })}
       <circle cx={x(0)} cy={y(outlet)} r={6} className="lesson-outlet" />

@@ -4,7 +4,7 @@ import { afterEach, describe, it } from "node:test";
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { LESSONS } from "../src/lessons/lessonCatalog";
 import RiverLesson from "../src/lessons/river/RiverLesson";
-import { cutMask, cutReachKm, formatYears, predictionProfile, smooth, type RiverRun } from "../src/lessons/river/riverModel";
+import { cutMask, cutReachKm, formatYears, predictionProfile, riverZones, smooth, type RiverRun } from "../src/lessons/river/riverModel";
 import { riverApi, useRiverRun, type RiverApi } from "../src/lessons/river/useRiverRun";
 
 afterEach(cleanup);
@@ -60,6 +60,22 @@ describe("river model helpers", () => {
     assert.equal(cutMask(fall, still, 0).some(Boolean), false);
     assert.equal(cutMask(fall, still, 4)[0], false, "the bowl's own sinking is not counted as a cut");
     assert.equal(cutMask(fall, still, 4)[4], true, "upstream of the bowl the river has cut");
+  });
+});
+
+describe("riverZones", () => {
+  it("colours the river once: sea at the mouth (bridging a bump), red above it, yellow beyond", () => {
+    const cells = 8;
+    const make = (frames: number[][]): RiverRun => ({
+      ...fakeRun(0), distanceKm: Array.from({ length: cells }, (_, i) => i * 10), frames, carveAlong: Array(cells).fill(0),
+    });
+    const heights = [-50, -40, 20, -30, 300, 300, 300, 300];
+    const still = make([Array(cells).fill(500), heights]);
+    const noCut = make([Array(cells).fill(500), heights]);
+    const z = riverZones(noCut, still, 1);
+    assert.equal(z.mouth, 4, "the bump at cell 2 sits inside the sea run");
+    assert.equal(z.red, 4);
+    assert.deepEqual(riverZones(noCut, still, 0), { mouth: 0, red: 0 });
   });
 });
 

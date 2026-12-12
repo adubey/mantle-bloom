@@ -72,15 +72,25 @@ export function cutMask(run: RiverRun, still: RiverRun, k: number): boolean[] {
   return now.map((h, i) => base[i] + run.carveAlong[i] - h > CUT_THRESHOLD_M);
 }
 
-// How many cells from the outlet are drawn red at step `k`: up to the cell furthest upstream that has cut or
-// gone under the sea (display height below 0). Beyond it the river is yellow, so the colour changes once.
-export function redCells(run: RiverRun, still: RiverRun, k: number): number {
+// Gaps this short in the river's cells under the sea still count as sea (the server uses the same number).
+const SEA_GAP_CELLS = 12;
+
+// How the river is coloured at step `k`, in cells counted from the outlet: the first `mouth` cells are under
+// the sea (display height below 0, bridging short gaps), and the first `red` cells are cut or under the sea.
+// Past `red` the river is yellow, so the colour changes once; the mouth is not drawn, as on the map.
+export function riverZones(run: RiverRun, still: RiverRun, k: number): { mouth: number; red: number } {
   const cut = cutMask(run, still, k);
-  let last = -1;
+  let mouth = 0;
+  let red = 0;
+  let open = true;
   run.frames[k].forEach((h, i) => {
-    if (h < 0 || cut[i]) last = i;
+    if (h < 0) {
+      if (open && i - mouth <= SEA_GAP_CELLS) mouth = i + 1;
+      else open = false;
+    }
+    if (h < 0 || cut[i]) red = i + 1;
   });
-  return last + 1;
+  return { mouth, red };
 }
 
 // How far up the river (km from the outlet) the cut has reached at step `k`. Zero before any step.
