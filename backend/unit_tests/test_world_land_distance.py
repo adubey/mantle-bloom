@@ -63,7 +63,7 @@ def test_distance_from_land_approx_caches_the_kdtree_until_invalidated():
     assert world.land_kdtree_cache is cached
 
 
-def test_step_world_rebuilds_land_kdtree_cache_each_step():
+def test_step_world_rebuilds_land_kdtree_cache_each_step(climate_on):
     world = generate_world(seed=20, num_plates=8, continental_fraction=0.5, land_fraction=0.35)
     world.distance_from_land_approx(np.zeros((0, 3)))  # force a build this "step"
     stale_cache = world.land_kdtree_cache
