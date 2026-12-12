@@ -2,6 +2,7 @@
 // the river bed yellow down from the head and red from the first cut stretch down to the sea, as on the map, where the bed under the sea is the ground's green; water blue,
 // and the outlet a white dot. The river runs downhill, left to right, as it does down the map.
 
+import { t } from "../i18n";
 import { smooth } from "./riverModel";
 
 const SIZE = 480;
@@ -75,11 +76,11 @@ export function ProfileChart({ distanceKm, start, now, zones, water, prediction,
       <line x1={PAD.left} x2={SIZE - PAD.right} y1={floor} y2={floor} className="lesson-axis" />
       <text x={PAD.left - 8} y={y(yMax) + 4} textAnchor="end" className="lesson-tick">{Math.round(yMax)}</text>
       <text x={PAD.left - 8} y={sea + 4} textAnchor="end" className="lesson-tick">0</text>
-      <text x={PAD.left + 6} y={sea + 16} className="lesson-tick">sea level</text>
-      <text x={PAD.left} y={floor + 16} textAnchor="start" className="lesson-tick">head</text>
-      <text x={SIZE - PAD.right} y={floor + 16} textAnchor="end" className="lesson-tick">outlet</text>
-      <text x={(SIZE + PAD.left) / 2} y={SIZE - 6} textAnchor="middle" className="lesson-tick">Along the river, {Math.round(xMax)} km (downhill →)</text>
-      <text transform={`translate(13 ${SIZE / 2}) rotate(-90)`} textAnchor="middle" className="lesson-tick">Height of the river bed (m)</text>
+      <text x={PAD.left + 6} y={sea + 16} className="lesson-tick">{t("river.chart.seaLevel")}</text>
+      <text x={PAD.left} y={floor + 16} textAnchor="start" className="lesson-tick">{t("river.chart.head")}</text>
+      <text x={SIZE - PAD.right} y={floor + 16} textAnchor="end" className="lesson-tick">{t("river.chart.outlet")}</text>
+      <text x={(SIZE + PAD.left) / 2} y={SIZE - 6} textAnchor="middle" className="lesson-tick">{t("river.chart.xAxis", { km: Math.round(xMax) })}</text>
+      <text transform={`translate(13 ${SIZE / 2}) rotate(-90)`} textAnchor="middle" className="lesson-tick">{t("river.chart.yAxis")}</text>
     </svg>
   );
 }

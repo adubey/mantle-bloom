@@ -1542,6 +1542,7 @@ def test_bare_ground_snow_melts_within_the_step_and_never_enters_the_account():
     assert world.glacier_water_account_m3 == 0.0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_each_world_step_commits_the_glacier_account_for_the_next():
     world = generate_world(seed=42, num_plates=2, node_density=0.25, climate_density=0.25, fluid_density=0.25)
     assert world.glacier_water_account_m3 is None
@@ -1933,6 +1934,7 @@ def test_march_takes_the_fast_path_with_no_ice_and_no_snow():
         assert fields.ice.surface_melt_depth_m is not None
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_march_sea_level_resolve_uses_the_seeded_mask(monkeypatch):
     # Review of #806 item 6a: the march's per-substep re-solve must take the seeded
     # path (march's own current-step mask, #806 review), never silently fall through
@@ -1976,6 +1978,7 @@ def test_march_skips_the_final_sea_level_resolve(monkeypatch):
 
 
 @pytest.mark.usefixtures("march_glaciers")
+@pytest.mark.usefixtures("climate_on")
 def test_step_world_honors_the_march_flag():
     # The flag reaches the march through a real step, not just compute_hydrology.
     kw = dict(seed=42, num_plates=2, node_density=0.25, climate_density=0.25, fluid_density=0.25)

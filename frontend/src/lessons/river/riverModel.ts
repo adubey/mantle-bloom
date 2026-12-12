@@ -1,5 +1,7 @@
 // Pure helpers for the river and base-level lesson (#1217).
 
+import { formatNumber, t, type MessageKey } from "../i18n";
+
 export const CHANGE_MIN_M = -500;
 export const CHANGE_MAX_M = 300;
 export const CHANGE_STEP_M = 100;
@@ -31,13 +33,15 @@ export type PredictionId = "mouth" | "upstream" | "all";
 
 export interface Prediction {
   id: PredictionId;
-  label: string;
+  // Message keys, so the words can be translated: the full choice, and a short name for the result card.
+  label: MessageKey;
+  short: MessageKey;
 }
 
 export const PREDICTIONS: Prediction[] = [
-  { id: "mouth", label: "Only near the outlet. The rest of the river stays as it is." },
-  { id: "upstream", label: "The change moves upstream from the outlet, one stretch after another." },
-  { id: "all", label: "The whole river drops by the same amount at once." },
+  { id: "mouth", label: "river.prediction.mouth", short: "river.prediction.mouthShort" },
+  { id: "upstream", label: "river.prediction.upstream", short: "river.prediction.upstreamShort" },
+  { id: "all", label: "river.prediction.all", short: "river.prediction.allShort" },
 ];
 
 // The model's profile is jagged where the cut is passing; a short moving average makes the
@@ -118,6 +122,6 @@ export function heightAxis(start: number[]): { yMin: number; yMax: number } {
 
 // "300 thousand years", "1 million years".
 export function formatYears(years: number): string {
-  if (years >= 1_000_000) return `${+(years / 1_000_000).toFixed(2)} million years`;
-  return `${+(years / 1000).toFixed(1)} thousand years`;
+  if (years >= 1_000_000) return t("units.years.million", { n: formatNumber(years / 1_000_000, 2, 0) });
+  return t("units.years.thousand", { n: formatNumber(years / 1000, 1, 0) });
 }

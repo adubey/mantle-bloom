@@ -3,6 +3,7 @@
 // so it can react when a step changes.
 
 import type { ReactNode } from "react";
+import { t } from "./i18n";
 import { nextIndex, previousIndex } from "./stepMath";
 
 export interface WizardStep {
@@ -38,33 +39,33 @@ export function Wizard({ title, steps, index, onIndex, stage, aside, homeHref = 
   return (
     <>
       <header className="lesson-header">
-        <a className="lesson-home" href={homeHref}>All lessons</a>
+        <a className="lesson-home" href={homeHref}>{t("nav.allLessons")}</a>
         <h1>{title}</h1>
-        <div className="lesson-dots" role="img" aria-label={`Step ${at + 1} of ${steps.length}`}>
+        <div className="lesson-dots" role="img" aria-label={t("nav.stepOf", { n: at + 1, total: steps.length })}>
           {steps.map((s, i) => (
             <span key={s.title} className="lesson-dot" data-state={i < at ? "done" : i === at ? "current" : "todo"} />
           ))}
         </div>
       </header>
       <div className="lesson-body">
-        <section className="lesson-stage" aria-label="Simulation">{stage}</section>
+        <section className="lesson-stage" aria-label={t("nav.simulation")}>{stage}</section>
         <div className="lesson-side">
         <section className="lesson-panel">
           <div className="lesson-words" aria-live="polite">
-            <span className="lesson-step-label">Step {at + 1} of {steps.length}</span>
+            <span className="lesson-step-label">{t("nav.stepOf", { n: at + 1, total: steps.length })}</span>
             <h2>{step.title}</h2>
             <p>{step.prompt}</p>
           </div>
           {step.body}
           <div className="lesson-nav">
             <button type="button" className="lesson-btn" data-variant="quiet"
-              disabled={at === 0} onClick={() => onIndex(previousIndex(at))}>Back</button>
+              disabled={at === 0} onClick={() => onIndex(previousIndex(at))}>{t("nav.back")}</button>
             {last && finish && (
               <button type="button" className="lesson-btn" onClick={finish.onClick}>{finish.label}</button>
             )}
             {!last && (
               <button type="button" className="lesson-btn"
-                disabled={step.canContinue === false} onClick={() => onIndex(nextIndex(at, steps.length))}>Next</button>
+                disabled={step.canContinue === false} onClick={() => onIndex(nextIndex(at, steps.length))}>{t("nav.next")}</button>
             )}
           </div>
         </section>

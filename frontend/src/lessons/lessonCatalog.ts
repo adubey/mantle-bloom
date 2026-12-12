@@ -1,21 +1,24 @@
+import type { MessageKey } from "./i18n";
+
 // The lessons the /lessons index offers (#1225). Add a lesson here and in LessonsApp's switch.
 
+// `title` and `blurb` are message keys (locales/*.json), not text.
 export interface LessonEntry {
   slug: string;
-  title: string;
-  blurb: string;
+  title: MessageKey;
+  blurb: MessageKey;
 }
 
 export const LESSONS: LessonEntry[] = [
   {
     slug: "sea-level",
-    title: "How does sea level move the shoreline?",
-    blurb: "Raise and lower the sea on a real map of Earth and watch the coasts change.",
+    title: "lesson.seaLevel.title",
+    blurb: "lesson.seaLevel.blurb",
   },
   {
     slug: "river",
-    title: "What does a river do when its outlet drops?",
-    blurb: "Lower the height a river drains to and watch the cut travel upstream, over thousands of years.",
+    title: "lesson.river.title",
+    blurb: "lesson.river.blurb",
   },
 ];
 

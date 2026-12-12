@@ -16,6 +16,7 @@ from app.world import generate_world, step_world
 def stepped_world():
     """A small stepped world: caches populated, cheap enough to save once per test."""
     world = generate_world(seed=11, num_plates=2, node_density=0.5)
+    world.simulate_climate_biomes = True  # the compact-profile test rebuilds climate on load
     step_world(world, 1_000_000)
     return world
 
@@ -557,6 +558,7 @@ def _summarize(world):
     }
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compact_profile_step_lands_within_tolerance():
     # The approximate continuation gate: a compact load rebuilds its step-read caches
     # as it goes, landing close to but not on the uninterrupted state. Tolerances are

@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { LessonSlider } from "../Control";
 import { Restartable, type EndReason } from "../Ended";
+import { t } from "../i18n";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
@@ -23,19 +24,19 @@ function Stage({ sea }: { sea: SeaLevelView }) {
     <>
       {sea.shown ? (
         <img className="lesson-map" data-stale={stale && !sea.error} src={sea.shown.imageUrl}
-          alt={`Map of Earth's land and sea with the sea ${formatSigned(sea.shown.levelM)} metres from today's level`} />
+          alt={t("seaLevel.stage.alt", { level: formatSigned(sea.shown.levelM) })} />
       ) : (
-        <p className="lesson-note" role="status">{sea.error ? "Earth did not load." : "Loading Earth…"}</p>
+        <p className="lesson-note" role="status">{sea.error ? t("seaLevel.stage.loadFailed") : t("seaLevel.stage.loading")}</p>
       )}
       <div className="lesson-readout">
-        <span>Map drawn at<br /><strong>{drawn === undefined ? "…" : `${formatSigned(drawn)} m`}</strong></span>
-        <span>Land area<br /><strong>{land === undefined ? "…" : `${millionKm2(land)} million km²`}</strong></span>
-        {stale && !sea.error && <span role="status">Updating…</span>}
+        <span>{t("seaLevel.stage.drawnAt")}<br /><strong>{drawn === undefined ? t("common.loadingValue") : `${formatSigned(drawn)} m`}</strong></span>
+        <span>{t("seaLevel.stage.landArea")}<br /><strong>{land === undefined ? t("common.loadingValue") : t("units.millionKm2", { n: millionKm2(land) })}</strong></span>
+        {stale && !sea.error && <span role="status">{t("seaLevel.stage.updating")}</span>}
       </div>
       {sea.error && (
         <p className="lesson-note" data-tone="warn" role="alert">
-          The model did not answer. {sea.error}{" "}
-          <button type="button" className="lesson-btn" data-variant="quiet" onClick={sea.retry}>Try again</button>
+          {t("common.modelNoAnswerWith", { error: sea.error })}{" "}
+          <button type="button" className="lesson-btn" data-variant="quiet" onClick={sea.retry}>{t("common.tryAgain")}</button>
         </p>
       )}
     </>
@@ -45,9 +46,9 @@ function Stage({ sea }: { sea: SeaLevelView }) {
 function SeaSlider({ sea }: { sea: SeaLevelView }) {
   return (
     <LessonSlider
-      label="Sea level" icon="wave" unit="m" value={sea.levelM}
+      label={t("seaLevel.slider.label")} icon="wave" unit="m" value={sea.levelM}
       min={SEA_MIN_M} max={SEA_MAX_M} step={SEA_STEP_M} onChange={sea.setLevel}
-      tip="How high the ocean's surface sits compared with today. Zero is today. The map redraws from the real model each time you move it."
+      tip={t("seaLevel.slider.tip")}
     />
   );
 }
@@ -57,20 +58,16 @@ function Result({ sea, guess }: { sea: SeaLevelView; guess: Guess | null }) {
   const risen = sea.landByLevel[RISE_TARGET_M];
   const fallen = sea.landByLevel[FALL_TARGET_M];
   if (base === undefined || risen === undefined || fallen === undefined) {
-    return <p className="lesson-note">Visit +{RISE_TARGET_M} m and {FALL_TARGET_M} m to see the comparison.</p>;
+    return <p className="lesson-note">{t("seaLevel.result.needVisits", { rise: RISE_TARGET_M, fall: FALL_TARGET_M })}</p>;
   }
   return (
     <>
       <div className="lesson-compare">
-        <div>Your guess<strong>{guess ? `${guess.percent}%` : "—"}</strong>of today's land under water at +{RISE_TARGET_M} m</div>
-        <div>The model<strong>{landLossPercent(base, risen).toFixed(0)}%</strong>of today's land under water</div>
+        <div>{t("seaLevel.result.yourGuess")}<strong>{guess ? `${guess.percent}%` : t("common.dash")}</strong>{t("seaLevel.result.guessUnder", { rise: RISE_TARGET_M })}</div>
+        <div>{t("seaLevel.result.theModel")}<strong>{landLossPercent(base, risen).toFixed(0)}%</strong>{t("seaLevel.result.modelUnder")}</div>
       </div>
-      <p>At {FALL_TARGET_M} m, roughly an ice-age low, the model has {landGainPercent(base, fallen).toFixed(0)}% more land than today.</p>
-      <p className="lesson-note">
-        The slider sets sea level directly. In the real world it moves when ice melts or grows, over thousands of years.
-        This model leaves out waves, tides and coastal erosion, and the land does not rise or sink as the water changes.
-        It is a good picture of where the shoreline would be, not a forecast.
-      </p>
+      <p>{t("seaLevel.result.fallLine", { fall: FALL_TARGET_M, gain: landGainPercent(base, fallen).toFixed(0) })}</p>
+      <p className="lesson-note">{t("seaLevel.result.caveat")}</p>
     </>
   );
 }
@@ -82,38 +79,38 @@ function Lesson({ sea, onEnd }: { sea: SeaLevelView; onEnd: (reason: EndReason) 
 
   const steps: WizardStep[] = [
     {
-      title: "Earth today",
-      prompt: "This is Earth with its real land heights. The coastline is where the land meets the sea. What happens to it if the sea moves?",
+      title: t("seaLevel.step1.title"),
+      prompt: t("seaLevel.step1.prompt"),
     },
     {
-      title: "Make a guess",
-      prompt: `If the sea rose ${RISE_TARGET_M} metres, about as high as a 30-storey building, how much of today's land would go under water?`,
+      title: t("seaLevel.step2.title"),
+      prompt: t("seaLevel.step2.prompt", { rise: RISE_TARGET_M }),
       canContinue: guess !== null,
       body: (
         <div className="lesson-choices">
           {GUESSES.map((g) => (
             <button key={g.label} type="button" className="lesson-choice" aria-pressed={guess === g} onClick={() => setGuess(g)}>
-              {g.label}
+              {t(g.label)}
             </button>
           ))}
         </div>
       ),
     },
     {
-      title: "Raise the sea",
-      prompt: `Move the slider to +${RISE_TARGET_M} m. Watch the low, flat coasts first.`,
+      title: t("seaLevel.step3.title"),
+      prompt: t("seaLevel.step3.prompt", { rise: RISE_TARGET_M }),
       canContinue: sea.landByLevel[RISE_TARGET_M] !== undefined,
       body: <SeaSlider sea={sea} />,
     },
     {
-      title: "Lower the sea",
-      prompt: `Now go the other way, to ${FALL_TARGET_M} m. During the last ice age the sea was about this low. What appears?`,
+      title: t("seaLevel.step4.title"),
+      prompt: t("seaLevel.step4.prompt", { fall: FALL_TARGET_M }),
       canContinue: sea.landByLevel[FALL_TARGET_M] !== undefined,
       body: <SeaSlider sea={sea} />,
     },
     {
-      title: "What you found",
-      prompt: "Here is your guess next to what the model did. Then explore any level you like.",
+      title: t("seaLevel.step5.title"),
+      prompt: t("seaLevel.step5.prompt"),
       body: (
         <>
           <Result sea={sea} guess={guess} />
@@ -123,8 +120,8 @@ function Lesson({ sea, onEnd }: { sea: SeaLevelView; onEnd: (reason: EndReason) 
     },
   ];
 
-  return <Wizard title="How does sea level move the shoreline?" steps={steps} index={index} onIndex={setIndex} stage={<Stage sea={sea} />}
-    finish={{ label: "Done", onClick: () => onEnd("done") }} />;
+  return <Wizard title={t("lesson.seaLevel.title")} steps={steps} index={index} onIndex={setIndex} stage={<Stage sea={sea} />}
+    finish={{ label: t("nav.done"), onClick: () => onEnd("done") }} />;
 }
 
 // One run of the lesson: the opening screen, then the steps. The map is requested from the

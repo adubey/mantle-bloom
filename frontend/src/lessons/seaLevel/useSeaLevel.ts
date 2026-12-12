@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "../../api";
+import { t } from "../i18n";
 
 // What the sea-level hook needs from the server, so a test can stand in for it.
 export interface SeaLevelApi {
@@ -33,7 +34,7 @@ export function makeLessonApi(): SeaLevelApi {
   return {
     async apply(levelM) {
       const res = await lessonResponse(levelM);
-      if (!res.ok) throw new Error(`The lesson server answered ${res.status}.`);
+      if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
       const body = (await res.json()) as { sea_level_m: number; image_base64: string; land_area_km2: number };
       return {
         levelM: body.sea_level_m, imageUrl: `data:image/png;base64,${body.image_base64}`, landKm2: body.land_area_km2 };
