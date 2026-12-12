@@ -1,5 +1,6 @@
 """Classroom access (#1236): teacher-owned classes, join codes, device sessions, limits."""
 
+import base64
 import urllib.parse
 from datetime import timedelta
 
@@ -7,7 +8,7 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from app import auth, class_routes, classes, users
+from app import auth, class_routes, classes, mailer, users
 from app.lesson_limits import RateLimiter
 from unit_tests.auth_test_helpers import GOOGLE_USER, SECRET, _fake_google
 
@@ -370,3 +371,54 @@ def test_a_device_joining_another_class_gets_a_new_session(monkeypatch):
     assert student.get("/class/session").status_code == 200
     seats = classes.shared_store().seats_used(1)
     assert seats == {first["id"]: 1, second["id"]: 1}, "the teacher can remove the abandoned seat"
+
+
+# --- Emailing the QR code (#1236) -------------------------------------------------------
+
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 20).decode()
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    sent = []
+    monkeypatch.setenv("MANTLE_BLOOM_RESEND_KEY", "k")
+    monkeypatch.setenv("MANTLE_BLOOM_MAIL_FROM", "Mantle-Bloom <noreply@example.com>")
+    monkeypatch.setattr(mailer, "send", lambda to, subject, text, attachments=None: sent.append((to, subject, text, attachments)))
+    return sent
+
+
+def test_qr_is_emailed_only_to_the_teachers_own_verified_address(monkeypatch, outbox):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    assert teacher.get("/classes").json()["classes"][0]["can_email"] is True
+    response = teacher.post(f"/classes/{made['id']}/email-qr", json={"png_base64": PNG})
+    assert response.status_code == 200, response.text
+    (to, subject, text, attachments), = outbox
+    assert to == GOOGLE_USER["email"]
+    assert made["short_code"] in text and made["join_url"] in text
+    assert attachments[0][0] == "join-qr.png" and attachments[0][1].startswith(b"\x89PNG")
+
+
+def test_email_is_unavailable_without_a_provider_key(monkeypatch):
+    monkeypatch.delenv("MANTLE_BLOOM_RESEND_KEY", raising=False)
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    assert teacher.get("/classes").json()["classes"][0]["can_email"] is False
+    assert teacher.post(f"/classes/{made['id']}/email-qr", json={"png_base64": PNG}).status_code == 409
+
+
+def test_email_refuses_bad_images_other_teachers_classes_and_floods(monkeypatch, outbox):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    url = f"/classes/{made['id']}/email-qr"
+    for bad in ("not base64!", base64.b64encode(b"GIF89a").decode(), base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 300_000).decode()[:299_999]):
+        assert teacher.post(url, json={"png_base64": bad}).status_code in (400, 422)
+    assert not outbox
+    assert _anonymous_post(url).status_code == 401
+    for _ in range(class_routes.EMAIL_PER_HOUR):
+        assert teacher.post(url, json={"png_base64": PNG}).status_code == 200
+    assert teacher.post(url, json={"png_base64": PNG}).status_code == 429
+
+
+def _anonymous_post(url):
+    return _client().post(url, json={"png_base64": PNG})

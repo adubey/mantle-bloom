@@ -78,6 +78,32 @@ describe("teacher page", () => {
     await waitFor(() => assert.equal(calls.filter((c) => c === "GET /classes").length, 2));
   });
 
+  it("emails the QR code to the teacher only when the server offers it", async () => {
+    const user = { name: "Ada", provider: "google" };
+    const session = { admin: false, local: false, login: null, login_available: true, user };
+    serve(session, { "GET /classes": { classes: [CLASS] } });
+    const first = render(<TeacherApp makePng={async () => "UE5H"} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show QR code" }));
+    assert.equal(screen.queryByRole("button", { name: "Email it to me" }), null);
+    first.unmount();
+
+    const calls: string[] = [];
+    const bodies: unknown[] = [];
+    mock.restoreAll();
+    mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), "http://x").pathname;
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+      if (path === "/auth/session") return new Response(JSON.stringify(session));
+      if (path === "/classes/c1/email-qr") { bodies.push(JSON.parse(String(init?.body))); return new Response('{"sent":true}'); }
+      return new Response(JSON.stringify({ classes: [{ ...CLASS, can_email: true }] }));
+    });
+    render(<TeacherApp makePng={async () => "UE5H"} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show QR code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Email it to me" }));
+    assert.ok(await screen.findByText(/Sent to your Google account/));
+    assert.deepEqual(bodies, [{ png_base64: "UE5H" }]);
+  });
+
   it("shows the server's message when a request is refused", async () => {
     serve({ admin: true, local: false, login: "owner", login_available: true, user: { name: "Owner", provider: "github" } });
     render(<TeacherApp />);

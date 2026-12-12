@@ -5,9 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { API_BASE } from "../api";
 import { useSession } from "../session";
 import { QrCode } from "./QrCode";
-import { qrSvgFile } from "./qr";
+import { qrPngBase64, qrSvgFile } from "./qr";
 import {
-  classDetail, closeClass, createClass, listClasses, removeStudent, rotateCode, setJoining, spacedCode,
+  classDetail, closeClass, createClass, emailQr, listClasses, removeStudent, rotateCode, setJoining, spacedCode,
   type ClassDetail, type ClassSummary,
 } from "./classApi";
 
@@ -37,7 +37,10 @@ function NewClassForm({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: () => void }) {
+type MakePng = (text: string) => Promise<string | null>;
+
+function ClassCard({ summary, onChanged, makePng }: { summary: ClassSummary; onChanged: () => void; makePng: MakePng }) {
+  const [emailed, setEmailed] = useState(false);
   const [detail, setDetail] = useState<ClassDetail | null>(null);
   const [showStudents, setShowStudents] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -67,6 +70,15 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
     anchor.download = `join-${summary.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.svg`;
     anchor.click();
     URL.revokeObjectURL(url);
+  };
+
+  const email = () => {
+    setError(null);
+    setEmailed(false);
+    makePng(summary.join_url)
+      .then((png) => (png === null ? Promise.reject(new Error("This link is too long for a QR code.")) : emailQr(summary.id, png)))
+      .then(() => setEmailed(true))
+      .catch((e) => setError(messageOf(e)));
   };
 
   return (
@@ -109,9 +121,11 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
           <div className="class-actions">
             <button type="button" onClick={downloadQr}>Download QR code</button>
             <button type="button" onClick={() => window.print()}>Print</button>
+            {summary.can_email && <button type="button" onClick={email}>Email it to me</button>}
           </div>
         </>
       )}
+      {emailed && <p role="status" className="class-hint">Sent to your Google account's email address.</p>}
       {!summary.expired && <p className="class-hint">A new code leaves students who already joined signed in.</p>}
       {showStudents && (
         <ul className="class-students">
@@ -128,7 +142,7 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
   );
 }
 
-function Classes() {
+function Classes({ makePng }: { makePng: MakePng }) {
   const [classes, setClasses] = useState<ClassSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -144,14 +158,14 @@ function Classes() {
   if (classes === null) return <p role="status">Loading…</p>;
   return (
     <>
-      {classes.map((c) => <ClassCard key={c.id} summary={c} onChanged={load} />)}
+      {classes.map((c) => <ClassCard key={c.id} summary={c} onChanged={load} makePng={makePng} />)}
       {classes.length === 0 && <p>You have no classes yet. Make one to get a code for your students.</p>}
       <NewClassForm onCreated={load} />
     </>
   );
 }
 
-export default function TeacherApp() {
+export default function TeacherApp({ makePng = qrPngBase64 }: { makePng?: MakePng }) {
   const session = useSession();
   return (
     <div className="lesson-app">
@@ -170,7 +184,7 @@ export default function TeacherApp() {
             <form method="post" action={`${API_BASE}/logout`} className="class-signout">
               {session.user.name ?? "Signed in"} · <button type="submit">Sign out</button>
             </form>
-            <Classes />
+            <Classes makePng={makePng} />
           </>
         )}
       </main>

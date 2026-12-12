@@ -13,6 +13,8 @@ export interface ClassSummary {
   expires_at: string;
   expired: boolean;
   join_url: string;
+  /** The server can mail this teacher their QR code (a provider key and a verified address exist). */
+  can_email?: boolean;
 }
 
 export interface ClassStudent {
@@ -54,6 +56,8 @@ export const rotateCode = (id: string) => request<ClassSummary>(`/classes/${id}/
 export const setJoining = (id: string, open: boolean) => request<ClassSummary>(`/classes/${id}/joining`, "POST", { open });
 export const removeStudent = (id: string, sessionId: string) =>
   request<unknown>(`/classes/${id}/sessions/${sessionId}`, "DELETE");
+export const emailQr = (id: string, pngBase64: string) =>
+  request<{ sent: boolean }>(`/classes/${id}/email-qr`, "POST", { png_base64: pngBase64 });
 export const closeClass = (id: string) => request<unknown>(`/classes/${id}`, "DELETE");
 
 /** A short code as typed on a phone: "ABC DEF", so it is easier to read off a board. */
