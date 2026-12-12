@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
 from . import (
-    auth, billing, body_limit, checkpoint, lesson_limits, lesson_params, memory_probe, public_view,
+    auth, billing, body_limit, checkpoint, class_routes, lesson_limits, lesson_params, memory_probe, public_view,
     security_headers, users,
 )
 from .frontend_files import mount_frontend
@@ -81,6 +81,7 @@ async def _lifespan(app: FastAPI):
         app.state.openapi_lock = asyncio.Lock()
         app.state.openapi = None
         app.state.lesson_limiter = lesson_limits.RateLimiter(_LESSON_REQUESTS, _LESSON_WINDOW_S)
+        app.state.classroom_limiter = lesson_limits.RateLimiter(_LESSON_REQUESTS, _LESSON_WINDOW_S)
         supervisor = asyncio.create_task(_supervise_worker(root, worker))
         try:
             yield
@@ -433,8 +434,31 @@ def _client_key(request: Request) -> str:
 async def _lesson_sea_level(request: Request, level: float = 0.0) -> Response:
     """A lesson map (#1229). Validated and rate-limited here, so a bad or excessive request never
     wakes the simulation; every valid one is the worker's to render and cache."""
+    return await _lesson(request, level, request.app.state.lesson_limiter, _client_key(request))
+
+
+async def _classroom_sea_level(
+    request: Request, level: float = 0.0, found: tuple = Depends(class_routes.require_class_session),
+) -> Response:
+    """The same lesson for a student who has joined a class (#1236). It is limited per device
+    session, not per address: a whole class behind one school connection shares an address."""
+    return await _lesson(request, level, request.app.state.classroom_limiter, found[0].id)
+
+
+async def _lesson(request: Request, level: float, limiter: lesson_limits.RateLimiter, key: str) -> Response:
     try:
         lesson_params.snap_sea_level(level)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not limiter.allow(key):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
+async def _lesson_river(request: Request, change: float = 0.0) -> Response:
+    """A river lesson run (#1217), validated and limited like the sea-level map."""
+    try:
+        lesson_params.snap_river_change(change)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     if not request.app.state.lesson_limiter.allow(_client_key(request)):
@@ -565,6 +589,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     security_headers.install(app)
     app.include_router(auth.router)
     app.include_router(billing.router)
+    app.include_router(class_routes.create_router())
     app.add_api_route("/healthz", _health)
     # The schema describes the admin API and waking the worker to build it costs memory, so
     # the schema and its viewers are owner-only (#555 follow-up). Guarded here, not in
@@ -585,6 +610,8 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route(_WORLD_PATH + "/warm", _warm_world, methods=["POST"])
     app.add_api_route(_WORLD_PATH + "/step", _step, methods=["POST"])
     app.add_api_route("/public/lessons/sea-level", _lesson_sea_level)
+    app.add_api_route("/public/lessons/river", _lesson_river)
+    app.add_api_route("/classroom/lessons/sea-level", _classroom_sea_level)
     app.add_api_route("/worlds", _admin_list)
     app.add_api_route("/_worker/{path:path}", _private_route, include_in_schema=False)
     app.routes.append(Route("/worlds/{world_id}/run", _admin_run, methods=["GET"]))

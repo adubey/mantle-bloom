@@ -382,7 +382,11 @@ _HOSTED_PUBLIC_ROUTES = {
     "/public/worlds", "/public/worlds/{world_id}/world", "/public/worlds/{world_id}/render",
     "/public/worlds/{world_id}/overlay",
     "/public/worlds/{world_id}/preview.png", "/public/worlds/{world_id}/warm", "/public/worlds/{world_id}/step",
-    "/public/lessons/sea-level",
+    "/public/lessons/sea-level", "/public/lessons/river", "/classroom/lessons/sea-level",
+    # Classroom access (#1236): teacher routes check the account themselves, student routes
+    # check a join credential or device session; test_classes.py covers each refusal.
+    "/classes", "/classes/{class_id}", "/classes/{class_id}/rotate-code", "/classes/{class_id}/joining",
+    "/classes/{class_id}/sessions/{session_id}", "/class/join", "/class/session",
     "/_worker/{path:path}",
 }
 
