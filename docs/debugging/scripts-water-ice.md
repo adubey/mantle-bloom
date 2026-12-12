@@ -350,3 +350,30 @@ means, and net atmospheric water import onto land. Use the output wind arrays
 for vector differences and the exact climate save for paired map rendering.
 The [ocean-wind comparison](../../analysis/issue1119/README.md) gives the
 commands and controls.
+
+### `issue1107_longer_rainout.py`
+
+Screens a longer-rainout seasonal moisture control on the age-zero ETOPO2022 Earth
+save. It measures the production control and experimental arms against the #1107
+ERA5 inputs. If a candidate passes, the driver tests lower ocean evaporation and
+convergence-dependent cloud cooling independently against that candidate. See the
+[experiment plan](../../analysis/issue1107/longer-rainout-plan.md) for the metrics
+and thresholds.
+
+```bash
+backend/.venv/bin/python bin/debug/issue1107_longer_rainout.py earth-etopo2022.bloom \
+    --previous ISSUE1107_CAPTURE --out NEW_CAPTURE
+```
+
+### `issue1107_two_layer_rainout.py`
+
+Applies the longer-rainout exchange to the two pressure regions used in the
+QTCM2-inspired Earth diagnostic. It compares resolved exchange and resolved
+plus shallow vapor mixing, with interactive evaporation and with the same
+prescribed evaporation maps. The [experiment plan](../../analysis/issue1107/two-layer-longer-rainout-plan.md)
+describes the required archived inputs, reaction checks and reporting metrics.
+
+```bash
+backend/.venv/bin/python bin/debug/issue1107_two_layer_rainout.py earth-etopo2022.bloom \
+    --previous ISSUE1107_CAPTURE --out NEW_CAPTURE
+```

@@ -1,0 +1,59 @@
+{
+  "method": "#1192 classifier_on_1deg_fields/modelled_t_modelled_p",
+  "method_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a",
+  "save": "earth-etopo2022.bloom",
+  "sample_points": 160000,
+  "arms": {
+    "resolved": {
+      "exact": 0.20679303902428783,
+      "major": 0.45158175367886305,
+      "near": 0.6169130229723049
+    },
+    "fixed_shallow": {
+      "exact": 0.18407960199004975,
+      "major": 0.40382475806620904,
+      "near": 0.5774838000189693
+    },
+    "production_baseline": {
+      "exact": 0.18034301068497177,
+      "major": 0.43550181581543757,
+      "near": 0.5630334854236093
+    },
+    "fixed_resolved": {
+      "exact": 0.2015450175283918,
+      "major": 0.4491466717047673,
+      "near": 0.617572147771822
+    },
+    "shallow": {
+      "exact": 0.18882381342233978,
+      "major": 0.4066167055020257,
+      "near": 0.5769007105038985
+    },
+    "one_column_longer_rainout": {
+      "exact": 0.20284652685937402,
+      "major": 0.46690597644687953,
+      "near": 0.5824729183664644
+    }
+  },
+  "published_1192_modelled_t_modelled_p": {
+    "exact": 0.18187543296177341,
+    "major": 0.4390704704326469,
+    "near": 0.568780918517582,
+    "continent_mean_exact": 0.1797336084008301,
+    "per_continent_exact": {
+      "North America": 0.18172846468349077,
+      "South America": 0.09733426867765696,
+      "Europe": 0.09875830205024545,
+      "Africa": 0.22452041581824028,
+      "Asia": 0.22044970088702467,
+      "Australia": 0.25561049828832255
+    },
+    "reference_land_modelled_as_land": 0.9768247370741231
+  },
+  "production_baseline_vs_published_1192_percentage_points": {
+    "exact": -0.15324222768016427,
+    "major": -0.35686546172093436,
+    "near": -0.5747433093972631
+  },
+  "evaluation_note": "Exploratory spatial agreement on the same ETOPO save and ERA5-derived model temperature; the 160,000 Fibonacci samples are spatially autocorrelated and no confidence intervals are estimated."
+}

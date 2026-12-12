@@ -1,0 +1,279 @@
+{
+  "commit": "014875f72133f7423d2eb06245ba328ebf560c77",
+  "script_sha256": "1e25eec1da8a20b91f3eb13b9713aa9f13ba35e4ae320c4943e040ec3affae0c",
+  "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+  "wind_sha256": "e6176ec72660fd6524ca1acd8a6b97ba890290ac37b012ab6523259a92915092",
+  "air": [
+    {
+      "relative_air_balance_residual": 2.359796588324931e-11,
+      "column_face_correction_rms_fraction": 0.011010759071194113,
+      "upward_air_flux_kg_m2_s_rms": 0.003915035423260522,
+      "upward_area_fraction": 0.4836018880208333,
+      "free_troposphere_mean_air_mass_kg_m2": 7500.38515280093,
+      "open_ocean_rms_kg_m2_s": 0.0023348305867676735,
+      "era5_ocean_within_60deg": {
+        "rms_model": 0.0023348305867676735,
+        "rms_reference": 0.0024115890024710564,
+        "correlation": 0.9381220202819055,
+        "sign_agreement_pct": 95.30618093812693
+      }
+    },
+    {
+      "relative_air_balance_residual": 2.5467866085757995e-11,
+      "column_face_correction_rms_fraction": 0.015942346136579598,
+      "upward_air_flux_kg_m2_s_rms": 0.0034864377030625958,
+      "upward_area_fraction": 0.46875,
+      "free_troposphere_mean_air_mass_kg_m2": 7502.349683969092,
+      "open_ocean_rms_kg_m2_s": 0.0021834838004021347,
+      "era5_ocean_within_60deg": {
+        "rms_model": 0.0021834838004021347,
+        "rms_reference": 0.002199815398301036,
+        "correlation": 0.9256889613253433,
+        "sign_agreement_pct": 93.17899563735949
+      }
+    }
+  ],
+  "arms": {
+    "production_baseline": {
+      "rain_mm_yr": {
+        "global": 2270.3265827500322,
+        "ocean": 2889.1694910544807,
+        "land": 693.1553382740095,
+        "near_coast": 1184.8054404252132,
+        "deep_interior": 42.04215944010826
+      },
+      "remap": {
+        "parent": 1.2698749994916787e-16,
+        "interface": 0.0
+      },
+      "seasons": [
+        {
+          "ledger": 9.148421686512455e-15
+        },
+        {
+          "ledger": 6.380489635126185e-16
+        }
+      ],
+      "evap_mm_yr": 2270.3265827500336,
+      "native_ocean_below_1_mm_yr_pct": 0.0,
+      "koppen_pct": {
+        "exact": 18.03430106849718,
+        "major": 43.550181581543754,
+        "near": 56.30334854236093
+      }
+    },
+    "qtcm_no_exchange": {
+      "rain_mm_yr": {
+        "global": 1614.4712449608946,
+        "ocean": 2021.5640241553833,
+        "land": 576.9623447805157,
+        "near_coast": 979.8105032415659,
+        "deep_interior": 17.252813394120015
+      },
+      "remap": {
+        "parent": 2.5593490424806938e-16,
+        "interface": 1.32453653886761e-16
+      },
+      "seasons": [
+        {
+          "ledger": 3.492444443523729e-15,
+          "local_water_residual": 3.951264332291695e-13,
+          "upper_rain_share": 0.0,
+          "tier": "S1",
+          "gross_upward_water_mm_yr_global": 0.0,
+          "gross_downward_water_mm_yr_global": 0.0,
+          "cross_coast_net_water_mm_yr_global": 103.63452583863948
+        },
+        {
+          "ledger": 3.394028146168453e-15,
+          "local_water_residual": 1.0293283518557503e-12,
+          "upper_rain_share": 0.0,
+          "tier": "S1",
+          "gross_upward_water_mm_yr_global": 0.0,
+          "gross_downward_water_mm_yr_global": 0.0,
+          "cross_coast_net_water_mm_yr_global": 118.90607607097525
+        }
+      ],
+      "evap_mm_yr": 1614.4712449608955,
+      "native_ocean_below_1_mm_yr_pct": 0.0,
+      "koppen_pct": {
+        "exact": 19.814429959905116,
+        "major": 44.085479774125155,
+        "near": 58.756445894553146
+      }
+    },
+    "qtcm_resolved": {
+      "rain_mm_yr": {
+        "global": 1669.1933772514378,
+        "ocean": 2094.2632122713167,
+        "land": 585.8684951349826,
+        "near_coast": 999.1412693211715,
+        "deep_interior": 19.53485608067385
+      },
+      "remap": {
+        "parent": 1.2631777589625338e-16,
+        "interface": 1.281113491130072e-16
+      },
+      "seasons": [
+        {
+          "ledger": 9.4097609422839e-15,
+          "local_water_residual": 5.598203897652098e-13,
+          "upper_rain_share": 0.08932443511277768,
+          "tier": "S1",
+          "gross_upward_water_mm_yr_global": 153.40912062874474,
+          "gross_downward_water_mm_yr_global": 1.8393095023112784,
+          "cross_coast_net_water_mm_yr_global": 105.72226973375544
+        },
+        {
+          "ledger": 1.1637404487004075e-14,
+          "local_water_residual": 3.467610007706398e-13,
+          "upper_rain_share": 0.07416064581210209,
+          "tier": "S1",
+          "gross_upward_water_mm_yr_global": 123.34229165740992,
+          "gross_downward_water_mm_yr_global": 1.60456976029853,
+          "cross_coast_net_water_mm_yr_global": 118.08681266184387
+        }
+      ],
+      "evap_mm_yr": 1669.1933772514385,
+      "native_ocean_below_1_mm_yr_pct": 0.0,
+      "koppen_pct": {
+        "exact": 20.015953985347522,
+        "major": 44.28910300816592,
+        "near": 58.996222986095844
+      }
+    },
+    "qtcm_shallow": {
+      "rain_mm_yr": {
+        "global": 1999.6676668623707,
+        "ocean": 2504.886653477562,
+        "land": 712.0761841774098,
+        "near_coast": 1207.659056412678,
+        "deep_interior": 27.140488994420448
+      },
+      "remap": {
+        "parent": 1.3024642827690594e-16,
+        "interface": 2.1387815488932084e-16
+      },
+      "seasons": [
+        {
+          "ledger": 7.017832506496086e-16,
+          "local_water_residual": 4.253859173812622e-13,
+          "upper_rain_share": 0.43979573123702825,
+          "tier": "S1",
+          "gross_upward_water_mm_yr_global": 1334.7977157074176,
+          "gross_downward_water_mm_yr_global": 441.3873038546008,
+          "cross_coast_net_water_mm_yr_global": 138.73421281162294
+        },
+        {
+          "ledger": 1.1590891920686672e-14,
+          "local_water_residual": 3.505520375262687e-13,
+          "upper_rain_share": 0.4352224102513479,
+          "tier": "S1",
+          "gross_upward_water_mm_yr_global": 1280.8351220780094,
+          "gross_downward_water_mm_yr_global": 424.35482896571443,
+          "cross_coast_net_water_mm_yr_global": 144.28847322249115
+        }
+      ],
+      "evap_mm_yr": 1999.6676668623725,
+      "native_ocean_below_1_mm_yr_pct": 0.0,
+      "koppen_pct": {
+        "exact": 18.85299242185696,
+        "major": 41.539139744316394,
+        "near": 57.495509488391804
+      }
+    },
+    "qtcm_fixed_resolved": {
+      "rain_mm_yr": {
+        "global": 2270.326582698536,
+        "ocean": 2857.3881219000727,
+        "land": 774.152729945926,
+        "near_coast": 1322.4773880980079,
+        "deep_interior": 21.85554088267914
+      },
+      "remap": {
+        "parent": 1.8743604452551635e-16,
+        "interface": 1.8838048862204013e-16
+      },
+      "seasons": [
+        {
+          "ledger": 2.1682624788275335e-11,
+          "local_water_residual": 4.509672060400525e-10,
+          "upper_rain_share": 0.09042101093303982,
+          "tier": "S3",
+          "gross_upward_water_mm_yr_global": 211.08539712463775,
+          "gross_downward_water_mm_yr_global": 2.546103775880402,
+          "cross_coast_net_water_mm_yr_global": 144.9179156809943
+        },
+        {
+          "ledger": 2.3712962119153767e-11,
+          "local_water_residual": 4.5973718018082376e-10,
+          "upper_rain_share": 0.07273955303867684,
+          "tier": "S3",
+          "gross_upward_water_mm_yr_global": 164.71028487212357,
+          "gross_downward_water_mm_yr_global": 2.185492727269958,
+          "cross_coast_net_water_mm_yr_global": 165.79879776710237
+        }
+      ],
+      "evap_mm_yr": 2270.3265827500336,
+      "native_ocean_below_1_mm_yr_pct": 0.0,
+      "koppen_pct": {
+        "exact": 19.738858450364212,
+        "major": 44.30799588555115,
+        "near": 59.275213784585034
+      }
+    },
+    "qtcm_fixed_shallow": {
+      "rain_mm_yr": {
+        "global": 2270.326582750032,
+        "ocean": 2843.1263261616114,
+        "land": 810.5000709989317,
+        "near_coast": 1374.8521023295448,
+        "deep_interior": 29.118868749615356
+      },
+      "remap": {
+        "parent": 2.288483275441108e-16,
+        "interface": 1.8838048861776734e-16
+      },
+      "seasons": [
+        {
+          "ledger": 9.148421686512455e-15,
+          "local_water_residual": 5.201155890252564e-13,
+          "upper_rain_share": 0.443366941158801,
+          "tier": "S1",
+          "gross_upward_water_mm_yr_global": 1536.2712262918933,
+          "gross_downward_water_mm_yr_global": 513.7275981058815,
+          "cross_coast_net_water_mm_yr_global": 161.99989119253385
+        },
+        {
+          "ledger": 9.060295281879102e-15,
+          "local_water_residual": 1.179114484571314e-13,
+          "upper_rain_share": 0.43824250102378437,
+          "tier": "S1",
+          "gross_upward_water_mm_yr_global": 1473.6929667546183,
+          "gross_downward_water_mm_yr_global": 494.510824557049,
+          "cross_coast_net_water_mm_yr_global": 171.50346499176106
+        }
+      ],
+      "evap_mm_yr": 2270.3265827500336,
+      "native_ocean_below_1_mm_yr_pct": 0.0,
+      "koppen_pct": {
+        "exact": 18.460440413963937,
+        "major": 41.117198816046354,
+        "near": 57.34498982296885
+      }
+    }
+  },
+  "wall_seconds": 13.42265654169023,
+  "peak_rss_gb": 0.768606208,
+  "earth_rain_mm_yr": {
+    "global": 953,
+    "ocean": 1037,
+    "land": 763
+  },
+  "earth_observed_fields_koppen_pct": {
+    "exact": 55.8158574,
+    "major": 77.7819762,
+    "near": 89.0016366
+  },
+  "koppen_method_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a"
+}
