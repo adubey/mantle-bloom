@@ -17,6 +17,8 @@ from . import range_model
 EXAGGERATION = 5.0
 # Land is "cut" once it stands this far below where it would with no change (m).
 CUT_THRESHOLD_M = 30.0
+# Gaps this short in the river's cells under the sea are still counted as sea (cells).
+SEA_GAP_CELLS = 12
 JPEG_QUALITY = 78
 CUT_RIVER_COLOR = (1.0, 0.10, 0.55)
 RIVER_COLOR = (1.0, 0.85, 0.10)
@@ -90,18 +92,28 @@ def render_map(
     on_path &= ~ocean
     cut = (expected_z - z) > CUT_THRESHOLD_M if expected_z is not None else np.zeros(z.shape, bool)
     cut &= ~ocean
-    # The river is yellow from its head down to the first stretch that has cut or sunk below the sea, and
-    # red from there to the outlet: one change of colour, never back and forth. Where the red stretch is
-    # under the sea, the sea shows instead.
-    in_sea = (z < sea_z)[path[:, 0], path[:, 1]]
-    changed = in_sea | cut[path[:, 0], path[:, 1]]
+    # The river is yellow from its head down to the first stretch that has cut or sunk below the sea,
+    # red from there on, and sea at its mouth: one change at each point, never back and forth. The mouth is
+    # the run of the river's cells under the sea counted from the outlet, bridging gaps of a few cells where a
+    # sediment bump pokes above it, so those bumps are not left as red dashes in the water.
+    rows, cols = path[:, 0], path[:, 1]
+    sea_cells = np.nonzero((z < sea_z)[rows, cols])[0]
+    mouth = -1
+    for i in sea_cells:
+        if i - mouth > SEA_GAP_CELLS + 1:
+            break
+        mouth = int(i)
+    changed = (z < sea_z)[rows, cols] | cut[rows, cols]
     reach = int(np.max(np.nonzero(changed)[0])) if changed.any() else -1
     red_path = np.zeros(z.shape, bool)
-    red_path[path[: reach + 1, 0], path[: reach + 1, 1]] = True
+    red_path[rows[mouth + 1: reach + 1], cols[mouth + 1: reach + 1]] = True
     red_path &= ~ocean
-    yellow_path = on_path & ~red_path
+    mouth_path = np.zeros(z.shape, bool)
+    mouth_path[rows[: mouth + 1], cols[: mouth + 1]] = True
+    yellow_path = on_path & ~red_path & ~mouth_path
     color = _mix(color, RIVER_COLOR, (binary_dilation(yellow_path, iterations=1) & ~red_path).astype(float))
     color = _mix(color, CUT_RIVER_COLOR, (binary_dilation(red_path, iterations=1) & ~ocean).astype(float))
+    color = _mix(color, (0.22, 0.50, 0.74), binary_dilation(mouth_path, iterations=1).astype(float))
     row, col = path[0]
     yy, xx = np.ogrid[:n, :n]
     d2 = (yy - row) ** 2 + (xx - col) ** 2
