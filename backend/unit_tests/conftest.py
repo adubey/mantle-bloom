@@ -10,6 +10,7 @@ path as the world flag off (one opening-state solve, ice frozen for the step).
 import pytest
 
 from app.hydroclimate import hydrology
+from app.world import World
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -21,7 +22,31 @@ def _unit_tests_do_not_march_glaciers():
         # Same default for the lake substeps (#875): one slice in the suite,
         # production substepping opt-in via the `substep_lakes` fixture.
         mp.setattr(hydrology, "SUBSTEP_LAKES", False)
+        # Climate and biomes are off by default too (#1184): most unit tests check tectonics,
+        # saves or routes and never read climate, and climate is the costliest part of a step.
+        # Tests that do read it request the `climate_on` fixture.
+        original_init = World.__init__
+
+        def init_without_climate(self, *args, **kwargs):
+            original_init(self, *args, **kwargs)
+            if "simulate_climate_biomes" not in kwargs:
+                self.simulate_climate_biomes = _climate_default["on"]
+
+        mp.setattr(World, "__init__", init_without_climate)
         yield
+
+
+_climate_default = {"on": False}
+
+
+@pytest.fixture
+def climate_on():
+    """Create worlds with climate and biomes stepping (the production default) for this test.
+
+    Function-scoped, so a module-scoped world fixture still gets the suite default."""
+    _climate_default["on"] = True
+    yield
+    _climate_default["on"] = False
 
 
 @pytest.fixture
@@ -35,3 +60,4 @@ def march_glaciers(monkeypatch):
     """Opt back into the glacier march, for the few unit tests that assert marched ice
     (short, bounded marches only -- full-length marches belong in stress_tests)."""
     monkeypatch.setattr(hydrology, "MARCH_GLACIERS", True)
+

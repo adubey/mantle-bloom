@@ -1097,6 +1097,7 @@ def test_old_earthquake_without_trigger_reads_as_tectonic():
     assert q.trigger == faults.TRIGGER_TECTONIC
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_step_world_hands_this_steps_unloading_to_the_faults(monkeypatch):
     calls = []
     monkeypatch.setattr(faults, "trigger_unloading_earthquakes", lambda w, points, change, years: calls.append((points, change, years)) or [])

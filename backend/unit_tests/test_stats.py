@@ -357,6 +357,7 @@ def test_compute_stats_land_fraction_stale_false_when_hydrology_cache_never_popu
     assert result["land_fraction_stale"] is False
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compute_stats_land_fraction_stale_true_once_climate_is_toggled_off():
     # End-to-end version of test_world_stepping.py's
     # test_hydrology_cache_step_freezes_when_climate_toggled_off: once simulate_climate_biomes
