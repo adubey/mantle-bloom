@@ -1,8 +1,47 @@
-# Lessons: text, translation and principles for new lessons
+# Lessons: what they are, how they are built, and principles for new ones
 
-The lessons at `/lessons` (`frontend/src/lessons/`, shell in #1225) are small wizards on the
-engine. This page covers how their words are kept, how to add a language, and the principles to
-follow when writing another lesson. Hosting and the lesson API are in [hosting.md](hosting.md#lesson-worlds).
+The lessons at `/lessons` (`frontend/src/lessons/`, shell in #1225, set of lessons in #1188) are
+standalone web pages that let a high-school student explore one idea by driving the real
+Mantle-Bloom engine. The rest of this page says what every lesson must be, then how the words,
+the warm-up and the prerendering are done. Hosting and the lesson API are in
+[hosting.md](hosting.md#lesson-worlds).
+
+## What every lesson must be
+
+The requirements from #1225, which all lessons share one shell to meet:
+
+1. **A standalone page on the engine.** A lesson is its own page (not a panel of the planet app) and
+   shows the model's own results, not a drawing of them. The hosted app serves lessons from a small
+   read-only lesson API on shared worlds (#1229), so a class does not need a live engine each.
+2. **High-school accessible and wizard-like.** One thing at a time: a clear current step, Back and
+   Next, and a short prompt per step. Next waits until the student has done the step's one thing.
+3. **Understandable controls, not an overwhelming panel.** A few controls per step, each with a short
+   name, an optional icon and a plain-words tooltip.
+4. **Consistent, minimal and beautiful.** One design system across lessons: type, colour,
+   spacing, chart style and map rendering come from the shell (`lessons.css`, `Wizard`, `Control`),
+   not from each lesson.
+5. **A shared learner output.** The pattern is predict, experiment, observe, explain, ending in a
+   result card that shows the student's prediction beside the model's result. A lesson decides whether
+   it scores the guess or only shows it side by side. Export (image, PDF, teacher collection) is out
+   of scope for now.
+6. **A place for the question box.** Tracked separately (#1226). The shell reserves room for it.
+
+Three more requirements were added by the owner, and they shape how a lesson is written:
+
+7. **Text is separate from the implementation.** What the student reads lives in
+   language files, not in components, so a lesson can be translated or reworded without touching
+   code (see [Where the words live](#where-the-words-live)).
+8. **An introduction page where the simulation warms up.** The first screen is static: background
+   reading, a reading list and a Start button. It needs no simulation result to show, so the engine
+   (cold start about 4 s on Railway) wakes and the first results are fetched while the student reads
+   (see [The introduction page](#the-introduction-page)).
+9. **Prerender as much as possible, while the student steps.** Anything a later step will need is
+   computed and drawn ahead of time, during earlier steps, so moving on never makes the student wait
+   for the model (see [Warming up and prerendering](#warming-up-and-prerendering-while-the-student-steps)).
+
+Where the code stands: requirements 1 to 5, 7 and 8 are met by the two lessons (sea level, river).
+Requirement 6 waits on #1226. Requirement 9 is met by the river lesson, which keeps fetching its
+six runs through the steps, and is a principle, not yet a shared helper, for the rest.
 
 ## Where the words live
 
@@ -44,6 +83,8 @@ text (the lesson API sends none). The worked example data, such as the "400 metr
 prompt, is inside the message, so a translator who changes the world must change it there too.
 
 ## Principles for a new lesson
+
+These turn requirements 7 to 9 into rules for writing a lesson.
 
 ### Words
 1. **Text is data.** Write the English into `en.json` first and the component second. If you
