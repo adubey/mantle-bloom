@@ -1,6 +1,7 @@
 // The lesson slider: a short name, an optional icon, a value readout and a plain-words tooltip (#1225).
 
 import { useId } from "react";
+import { t } from "./i18n";
 import { Icon, type IconName } from "./Icon";
 import { formatSigned } from "./stepMath";
 
@@ -8,7 +9,7 @@ export function Tip({ text }: { text: string }) {
   const id = useId();
   return (
     <span className="lesson-tip">
-      <button type="button" className="lesson-tip-button" aria-label="What is this?" aria-describedby={id}>?</button>
+      <button type="button" className="lesson-tip-button" aria-label={t("common.tipButton")} aria-describedby={id}>?</button>
       <span role="tooltip" id={id} className="lesson-tip-text">{text}</span>
     </span>
   );

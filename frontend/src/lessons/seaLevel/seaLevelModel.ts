@@ -1,5 +1,7 @@
 // Pure helpers for the sea-level lesson (#1224, under #1225).
 
+import { formatNumber, type MessageKey } from "../i18n";
+
 export const SEA_MIN_M = -150;
 export const SEA_MAX_M = 250;
 export const SEA_STEP_M = 10;
@@ -18,18 +20,19 @@ export function landGainPercent(baselineKm2: number, nowKm2: number): number {
 }
 
 export function millionKm2(km2: number): string {
-  return (km2 / 1e6).toFixed(1);
+  return formatNumber(km2 / 1e6, 1);
 }
 
 export interface Guess {
-  label: string;
+  // A message key, so the label can be translated.
+  label: MessageKey;
   // The share of land the student expects to flood, as a number, for the comparison card.
   percent: number;
 }
 
 export const GUESSES: Guess[] = [
-  { label: "A little: about 5%", percent: 5 },
-  { label: "Some: about 15%", percent: 15 },
-  { label: "A lot: about 30%", percent: 30 },
-  { label: "Half: about 50%", percent: 50 },
+  { label: "seaLevel.guess.5", percent: 5 },
+  { label: "seaLevel.guess.15", percent: 15 },
+  { label: "seaLevel.guess.30", percent: 30 },
+  { label: "seaLevel.guess.50", percent: 50 },
 ];
