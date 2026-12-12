@@ -119,13 +119,13 @@ function Result({ river, choice }: { river: RiverView; choice: PredictionId | nu
   return (
     <>
       <div className="lesson-compare">
-        <div>Your prediction<strong>{mine ? mine.id === "wave" ? "A wave" : mine.id === "all" ? "All at once" : "Near the outlet" : "—"}</strong></div>
-        <div>The model<strong>A wave</strong>cut {Math.round(cutReachKm(run, still, last))} km from the outlet after {formatYears(last * run.stepYears)}</div>
+        <div>Your prediction<strong>{mine ? mine.id === "upstream" ? "Spreads upstream" : mine.id === "all" ? "All at once" : "Near the outlet" : "—"}</strong></div>
+        <div>The model<strong>Spreads upstream</strong>cut {Math.round(cutReachKm(run, still, last))} km from the outlet after {formatYears(last * run.stepYears)}</div>
       </div>
       <p>
         The land around the outlet sank into a bowl, up to {Math.abs(run.changeM)} m in the middle, and the sea came in. The
         river then ran steeper toward the sea. Water can only cut a bed as fast as it flows over it, so each stretch has to
-        wait for the one below it to lower: the cut moves upstream like a wave, past the edge of the bowl, and the head of
+        wait for the one below it to lower: the cut travels upstream, stretch by stretch, past the edge of the bowl, and the head of
         the river has hardly felt it yet.
       </p>
     </>
@@ -154,8 +154,8 @@ function Lesson({ river, onEnd }: { river: RiverView; onEnd: (reason: EndReason)
     setIndex(i);
   };
   const dropped = river.shown !== null && river.shown.changeM < 0;
-  // "A wave" has no curve of its own: the model run is the wave, so only the other guesses are drawn.
-  const final = river.shown && river.still && choice !== "wave" ? predictionProfile(choice ?? "mouth", river.still.frames[0], river.still.distanceKm, river.shown.changeM) : undefined;
+  // "Spreads upstream" has no curve of its own: the model run is that spread, so only the other guesses are drawn.
+  const final = river.shown && river.still && choice !== "upstream" ? predictionProfile(choice ?? "mouth", river.still.frames[0], river.still.distanceKm, river.shown.changeM) : undefined;
 
   const steps: WizardStep[] = [
     {

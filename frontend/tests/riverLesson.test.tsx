@@ -47,7 +47,7 @@ describe("river model helpers", () => {
 
   it("draws each prediction at the final moment", () => {
     assert.deepEqual(predictionProfile("all", [10, 20], [0, 50], -5), [5, 15]);
-    assert.deepEqual(predictionProfile("wave", [10, 20], [0, 50], -5), [10, 20]);
+    assert.deepEqual(predictionProfile("upstream", [10, 20], [0, 50], -5), [10, 20]);
     const mouth = predictionProfile("mouth", [10, 20, 30], [0, 10, 40], -10);
     assert.deepEqual(mouth, [0, 15, 30]);
   });
@@ -195,7 +195,7 @@ describe("RiverLesson", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     assert.ok(screen.getByText("What you found"));
     assert.ok(screen.getByRole("img", { name: /Side view of the river/ }), "the side view is beside the map");
-    assert.ok(screen.getAllByText("A wave").length >= 2);
+    assert.ok(screen.getAllByText("Spreads upstream").length >= 2);
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     assert.ok(screen.getByText("All done"));
   });

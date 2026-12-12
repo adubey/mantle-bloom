@@ -27,7 +27,7 @@ export interface RiverRun {
   cutOverlayUrls: string[];
 }
 
-export type PredictionId = "mouth" | "wave" | "all";
+export type PredictionId = "mouth" | "upstream" | "all";
 
 export interface Prediction {
   id: PredictionId;
@@ -36,7 +36,7 @@ export interface Prediction {
 
 export const PREDICTIONS: Prediction[] = [
   { id: "mouth", label: "Only near the outlet. The rest of the river stays as it is." },
-  { id: "wave", label: "The change moves upstream from the outlet, one stretch after another." },
+  { id: "upstream", label: "The change moves upstream from the outlet, one stretch after another." },
   { id: "all", label: "The whole river drops by the same amount at once." },
 ];
 
