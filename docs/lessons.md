@@ -94,10 +94,6 @@ These turn requirements 7 to 9 into rules for writing a lesson.
 7. **A restart skips the introduction.** The server is awake and the student has read it.
 
 ### Warming up and prerendering while the student steps
-The river lesson warms six runs behind its introduction and they keep arriving during the steps. The
-sea-level lesson has one baseline request and no list. Warming the next step's inputs while the student reads
-the current one (requirement 9) applies to every lesson; there is no shared helper yet.
-
 8. **Warm in the order the student will need things.** `WARM_CHANGES` lists the first step's values
    before the later ones. Put the baseline, which every comparison uses, first.
 9. **Warm what the *next* step needs while the student reads *this* one.** The warm-up belongs to
