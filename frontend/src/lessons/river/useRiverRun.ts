@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "../../api";
+import { t } from "../i18n";
 import type { RiverRun } from "./riverModel";
 
 export interface RiverApi {
@@ -26,7 +27,7 @@ function isComplete(body: Partial<RiverBody>): body is RiverBody {
 
 async function fetchBody(changeM: number, cache: RequestCache): Promise<Partial<RiverBody>> {
   const res = await fetch(`${API_BASE}/public/lessons/river?change=${changeM}&v=${RESPONSE_VERSION}`, { cache });
-  if (!res.ok) throw new Error(`The lesson server answered ${res.status}.`);
+  if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
   return (await res.json()) as Partial<RiverBody>;
 }
 
@@ -35,7 +36,7 @@ export const riverApi: RiverApi = {
     let body = await fetchBody(changeM, "default");
     // Ask again past the browser's cache once, in case an out-of-date answer was kept.
     if (!isComplete(body)) body = await fetchBody(changeM, "reload");
-    if (!isComplete(body)) throw new Error("The lesson server's answer was incomplete.");
+    if (!isComplete(body)) throw new Error(t("error.incomplete"));
     return {
       changeM: body.change_m, stepYears: body.step_years, distanceKm: body.distance_km,
       frames: body.frames, lakeDepthM: body.lake_depth_m, lakeAlong: body.lake_along, carveAlong: body.carve_along,

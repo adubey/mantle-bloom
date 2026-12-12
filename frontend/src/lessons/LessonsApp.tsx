@@ -2,6 +2,7 @@
 // system. Mounted at /lessons by main.tsx and, as its own small bundle, by lessons.html.
 
 import { lazy, Suspense } from "react";
+import { t } from "./i18n";
 import { LESSONS, lessonSlug } from "./lessonCatalog";
 import "./lessons.css";
 
@@ -11,14 +12,14 @@ const RiverLesson = lazy(() => import("./river/RiverLesson"));
 function Index() {
   return (
     <main className="lesson-index">
-      <h1>Lessons</h1>
-      <p>Pick one. Each takes a few minutes and moves one step at a time.</p>
+      <h1>{t("index.title")}</h1>
+      <p>{t("index.intro")}</p>
       <ul className="lesson-list">
         {LESSONS.map((lesson) => (
           <li key={lesson.slug}>
             <a href={`/lessons/${lesson.slug}`}>
-              {lesson.title}
-              <span>{lesson.blurb}</span>
+              {t(lesson.title)}
+              <span>{t(lesson.blurb)}</span>
             </a>
           </li>
         ))}
@@ -31,9 +32,9 @@ export default function LessonsApp({ pathname = window.location.pathname }: { pa
   const slug = lessonSlug(pathname);
   return (
     <div className="lesson-app">
-      <Suspense fallback={<p className="lesson-index" role="status">Loading…</p>}>
+      <Suspense fallback={<p className="lesson-index" role="status">{t("app.loading")}</p>}>
         {slug === "sea-level" ? <SeaLevelLesson /> : slug === "river" ? <RiverLesson /> : slug === null ? <Index /> : (
-          <main className="lesson-index"><p>There is no lesson called "{slug}".</p><a href="/lessons">All lessons</a></main>
+          <main className="lesson-index"><p>{t("app.noSuchLesson", { slug })}</p><a href="/lessons">{t("nav.allLessons")}</a></main>
         )}
       </Suspense>
     </div>
