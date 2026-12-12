@@ -10,7 +10,7 @@ import { landGainPercent, landLossPercent, millionKm2 } from "../src/lessons/sea
 import { LESSON_IDLE_MS, useIdleTimeout } from "../src/lessons/useIdleTimeout";
 import { Intro } from "../src/lessons/seaLevel/Intro";
 import SeaLevelLesson from "../src/lessons/seaLevel/SeaLevelLesson";
-import { useSeaLevel, type SeaLevelApi, type SeaLevelView } from "../src/lessons/seaLevel/useSeaLevel";
+import { makeLessonApi, useSeaLevel, type SeaLevelApi, type SeaLevelView } from "../src/lessons/seaLevel/useSeaLevel";
 import { Wizard, type WizardStep } from "../src/lessons/Wizard";
 
 afterEach(cleanup);
@@ -310,19 +310,51 @@ describe("sea-level lesson run", () => {
     const urls: string[] = [];
     mock.method(globalThis, "fetch", async (url: string) => {
       urls.push(String(url));
+      // Not in a class: the classroom route refuses, so the page asks the public one.
+      if (String(url).includes("/classroom/")) return new Response("{}", { status: 401 });
       return new Response(JSON.stringify({ sea_level_m: 0, image_base64: "AAAA", land_area_km2: 1.5e8 }), { status: 200 });
     });
     render(<SeaLevelLesson />);
     assert.ok(screen.getByRole("heading", { name: "How does sea level move the shoreline?" }));
     assert.equal(screen.queryByText("Earth today"), null);
-    await waitFor(() => assert.equal(urls.length, 1));
-    assert.match(urls[0], /\/public\/lessons\/sea-level\?level=0$/);
+    await waitFor(() => assert.equal(urls.length, 2));
+    assert.match(urls[0], /\/classroom\/lessons\/sea-level\?level=0$/);
+    assert.match(urls[1], /\/public\/lessons\/sea-level\?level=0$/);
     // Let the answer land, as it would while the student reads.
     await act(async () => { await Promise.resolve(); });
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     assert.ok(screen.getByText("Earth today"));
     assert.ok(screen.getByRole("img", { name: /Map of Earth/ }));
     assert.equal(screen.queryByText("Loading Earth…"), null);
-    assert.equal(urls.length, 1);
+    assert.equal(urls.length, 2);
+  });
+});
+
+describe("lesson API in a class", () => {
+  afterEach(() => mock.restoreAll());
+  const answer = () => new Response(JSON.stringify({ sea_level_m: 10, image_base64: "AAAA", land_area_km2: 1 }), { status: 200 });
+
+  it("stays on the classroom route while the class session holds", async () => {
+    const urls: string[] = [];
+    mock.method(globalThis, "fetch", async (url: string) => { urls.push(String(url)); return answer(); });
+    const api = makeLessonApi();
+    await api.apply(10);
+    await api.apply(20);
+    assert.deepEqual(urls.map((u) => u.replace(/^.*\/(classroom|public)\//, "$1/")), ["classroom/lessons/sea-level?level=10", "classroom/lessons/sea-level?level=20"]);
+  });
+
+  it("falls back to the public lesson once, when the class session ends", async () => {
+    const urls: string[] = [];
+    let ended = false;
+    mock.method(globalThis, "fetch", async (url: string) => {
+      urls.push(String(url));
+      return String(url).includes("/classroom/") && ended ? new Response("{}", { status: 401 }) : answer();
+    });
+    const api = makeLessonApi();
+    await api.apply(10);
+    ended = true;
+    await api.apply(20);
+    await api.apply(30);
+    assert.deepEqual(urls.map((u) => (u.includes("/classroom/") ? "c" : "p")), ["c", "c", "p", "p"]);
   });
 });
