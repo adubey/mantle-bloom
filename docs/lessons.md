@@ -34,9 +34,6 @@ Every lesson meets these requirements (#1225), and the shared shell is what make
    computed and drawn during earlier steps, so moving on does not make the student wait for the model
    ([Warming up and prerendering](#warming-up-and-prerendering-while-the-student-steps)).
 
-The sea-level and river lessons meet 1 to 5, 7 and 8. The river lesson also meets 9: it keeps
-fetching its six runs through the steps. For the sea-level lesson, 9 is a rule with no shared helper yet.
-
 ## Where the words live
 
 Every sentence a student reads is in `frontend/src/lessons/locales/<language>.json`, one flat
