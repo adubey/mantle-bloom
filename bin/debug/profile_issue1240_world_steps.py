@@ -25,8 +25,7 @@ TESTS = (
 
 
 class _DisableClimate:
-    def pytest_configure(self, config) -> None:
-        del config
+    def install(self) -> None:
         from app import world as world_module
 
         original = world_module.step_world_progress
@@ -42,10 +41,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--climate", choices=("on", "off"), required=True)
     args = parser.parse_args()
+    if args.climate == "off":
+        _DisableClimate().install()
     import pytest
 
-    plugins = [_DisableClimate()] if args.climate == "off" else None
-    raise SystemExit(pytest.main(["-q", "-n", "0", "--durations=5", *TESTS], plugins=plugins))
+    raise SystemExit(pytest.main(["-q", "-n", "0", "--durations=5", *TESTS]))
 
 
 if __name__ == "__main__":
