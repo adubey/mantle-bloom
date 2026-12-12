@@ -1,7 +1,7 @@
 // The words of the lessons live in locales/<language>.json, not in the components (#1225), so a
 // translator edits one JSON file and never touches code. `t(key, params)` looks a message up by key
 // and fills its {placeholders}. A language with a missing key falls back to English, so a half-done
-// translation still works. See docs/lessons-text.md for how to add a language.
+// translation still works. See docs/lessons.md for how to add a language.
 
 import en from "./locales/en.json";
 

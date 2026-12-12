@@ -19,9 +19,14 @@ lessons (`seaLevel/`, `river/`) are the worked examples.
   (`useIdleTimeout`, `Ended`).
 - Pick the engine access: a read-only route on a shared lesson world
   ([hosting.md](../../../docs/hosting.md#lesson-worlds)), so no per-student state is kept on the
-  server (#1229). A lesson whose save is not in git adds the step of putting that save on the volume.
+  server (#1229). A lesson that loads a save, rather than building its world from a fixed seed as `river` does,
+  adds the step of putting that save on the volume by hand; saves never go in git.
 - Backend: a route in `backend/app/lesson_routes.py` with snapped, clamped parameters
-  (`lesson_params.py`), a world loader in `lesson_store.py`, and tests in `backend/unit_tests/`.
+  (`lesson_params.py`, which must not import numpy or the simulation), a world loader in
+  `lesson_store.py`, and tests in `backend/unit_tests/`. Railway's front process proxies only the lesson
+  routes it lists, so also register the route in `backend/app/hosted.py` (`/public/lessons/<slug>`, and
+  `/classroom/lessons/<slug>` if only joined classes may use it), validated through `lesson_params` and
+  rate-limited like the existing ones. Access rules are in [hosting.md](../../../docs/hosting.md#classroom-access).
 - Frontend: a folder `frontend/src/lessons/<slug>/` with `<Slug>Lesson.tsx`, `<slug>Model.ts` (pure
   numbers and shapes, unit-tested), a `use<Slug>` data hook, and an `Intro.tsx` wrapper over the
   shared `IntroScreen`. Register it in `lessonCatalog.ts` and in `LessonsApp`'s switch.
@@ -31,8 +36,9 @@ lessons (`seaLevel/`, `river/`) are the worked examples.
 The introduction is the first screen and is static: it needs no simulation result to show.
 
 - **A brief overview of the earth science.** One or two short paragraphs on the principle the lesson
-  is about and why it matters, then one sentence on what the student will do today. Give background and,
-  if one fits, a teaser; do not say exactly what the student will do, and do not force a teaser in. The
+  is about and why it matters, then one broad sentence on what the student will look at today ("we're going to drop the land at a
+  river's mouth and watch how the river answers"). Give background and, if one fits, a teaser. Do not
+  list the steps or give away the result, and do not force a teaser in. The
   project owner writes or approves this text, so draft it in the issue first.
 - **Further reading.** A short list of free, open sources, each a real link checked to load, in the
   messages `<slug>.intro.read1…`. Prefer open textbooks (Earle, *Physical Geology*; Ritter, *The Physical
@@ -41,7 +47,8 @@ The introduction is the first screen and is static: it needs no simulation resul
   wakes (about 4 s cold on Railway) while the student reads.
 - **Never hold Start back.** A student who clicks at once sees the lesson's own loading line on the
   stage, not a locked button.
-- **A failed first request shows on the intro with Try again**, not on step 1.
+- **A failed first request shows on the intro with Try again** while the intro is open. A student who
+  pressed Start before it settled sees the failure on the stage, with Try again there too.
 
 ## 3. Write the words for a high-school student
 
@@ -108,8 +115,10 @@ possible, so a step never waits for the model.
   warmed waits for that request instead of starting another.
 - **Warm one at a time.** The hosted engine has one worker. Queue the warm-up so it never floods the worker.
   The student's own request is sent at once, not queued behind it.
-- **Never gate Next on warming.** `canContinue` depends on what the student did, not on what has
-  arrived. If a result is not ready, the stage shows its loading state and the page stays usable.
+- **Never gate Next on warming.** Background warming never blocks Next. `canContinue` depends on what the student did, and a step
+  that asks the student to look at a result may wait for that result to arrive, so Next never moves on
+  while the stage still shows the previous one. If a result is not ready, the stage shows its loading
+  state and the page stays usable.
 - **Never replace the picture with a blank while a result loads.** Keep the last drawn result on the
   stage, marked as updating.
 - **Warming is reads of a shared, read-only world**, so a warm-up the student never uses costs only a
@@ -124,7 +133,7 @@ possible, so a step never waits for the model.
 - Predict, experiment, observe, explain. Ask for a guess, let the student move the real model, then
   show the guess beside the model's answer. A lesson decides whether to score the guess.
 - Put the lesson's numbers and shapes in `<slug>Model.ts` with unit tests; the component is for layout and words.
-- The shell reserves a place for the question box (#1226).
+- A question box (#1226) is planned; the shell has no slot for it yet beyond the side `aside` area.
 
 ## 6. Check it
 
@@ -133,5 +142,6 @@ possible, so a step never waits for the model.
 - Run the page against a local backend with the lesson's save, go through every step, and read the whole
   page once as the student (section 3).
 - Follow [`pre-push-check`](../pre-push-check/SKILL.md), then open the PR. Update
-  [hosting.md](../../../docs/hosting.md#lesson-worlds) if the lesson needs a save, and
+  [hosting.md](../../../docs/hosting.md#lesson-worlds) if the lesson needs a save,
+  [api-reference.md](../../../docs/api-reference.md#lesson-routes) for the new route, and
   [docs/lessons.md](../../../docs/lessons.md) if it changes what every lesson is.

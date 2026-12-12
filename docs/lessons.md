@@ -1,9 +1,10 @@
-# Lessons: what they are, how they are built, and principles for new ones
+# Lessons: what they are and how their text is kept
 
 The lessons at `/lessons` (`frontend/src/lessons/`, shell in #1225, set of lessons in #1188) are
 standalone web pages that let a high-school student explore one idea by driving the real
-Mantle-Bloom engine. The rest of this page says what every lesson must be, then how the words,
-the warm-up and the prerendering are done. Hosting and the lesson API are in
+Mantle-Bloom engine. The rest of this page says what every lesson must be, then how the words
+are kept and translated. The steps and rules for writing a lesson, including its introduction, warm-up and
+prerendering, are in the [`lesson-creation` skill](../.agents/skills/lesson-creation/SKILL.md). Hosting and the lesson API are in
 [hosting.md](hosting.md#lesson-worlds).
 
 ## What every lesson is
@@ -22,7 +23,7 @@ Every lesson meets these requirements (#1225), and the shared shell is what make
 5. **A shared learner output.** Predict, experiment, observe, explain, ending in a result card that
    shows the student's prediction beside the model's result. Each lesson decides whether it scores
    the guess or only shows it side by side. Export (image, PDF, teacher collection) is out of scope.
-6. **A place for the question box** (#1226). The shell reserves room for it. The box itself is not built.
+6. **A question box** (#1226) where students can ask about the simulation. It is planned; the shell has no slot for it yet beyond the side `aside` area.
 7. **Text separate from implementation.** What the student reads lives in language files, not in
    components, so a lesson can be translated or reworded without touching code
    ([Where the words live](#where-the-words-live)).
@@ -72,5 +73,3 @@ every other language has exactly English's keys and placeholders, and that no me
 Not built: a language picker in the page, right-to-left layout, and the lessons' server-side
 text (the lesson API sends none). The worked example data, such as the "400 metres" in the river
 prompt, is inside the message, so a translator who changes the world must change it there too.
-
-To write a new lesson, follow the [`lesson-creation` skill](../.agents/skills/lesson-creation/SKILL.md). It holds the steps and the rules for the introduction, the warm-up and the student's words.
