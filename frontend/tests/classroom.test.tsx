@@ -55,6 +55,16 @@ describe("teacher page", () => {
     assert.equal((screen.getByLabelText("Join link") as HTMLInputElement).value, CLASS.join_url);
   });
 
+  it("says when the short code has expired", async () => {
+    serve(
+      { admin: false, local: false, login: null, login_available: true, user: { name: "Ada", provider: "google" } },
+      { "GET /classes": { classes: [{ ...CLASS, code_expires_at: "2020-01-01T00:00:00+00:00" }] } },
+    );
+    render(<TeacherApp />);
+    assert.ok(await screen.findByText("Code expired"));
+    assert.equal(screen.queryByText("ABC DEF"), null);
+  });
+
   it("marks an ended class and offers only to close it", async () => {
     serve(
       { admin: false, local: false, login: null, login_available: true, user: { name: "Ada", provider: "google" } },

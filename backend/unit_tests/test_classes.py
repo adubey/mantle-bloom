@@ -370,3 +370,13 @@ def test_a_device_joining_another_class_gets_a_new_session(monkeypatch):
     assert student.get("/class/session").status_code == 200
     seats = classes.shared_store().seats_used(1)
     assert seats == {first["id"]: 1, second["id"]: 1}, "the teacher can remove the abandoned seat"
+
+
+def test_student_cookie_lasts_as_long_as_the_class_and_teacher_reads_are_not_cached(monkeypatch):
+    teacher = _teacher(monkeypatch)
+    made = _make_class(teacher)
+    assert teacher.get("/classes").headers["cache-control"] == "no-store"
+    assert teacher.get(f"/classes/{made['id']}").headers["cache-control"] == "no-store"
+    joined = _client().post("/class/join", json={"credential": made["short_code"], "nickname": ""})
+    max_age = int(joined.headers["set-cookie"].split("Max-Age=")[1].split(";")[0])
+    assert abs(max_age - 120 * 24 * 3600) < 120

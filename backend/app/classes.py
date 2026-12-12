@@ -28,6 +28,7 @@ from datetime import datetime, timedelta, timezone
 CODE_ALPHABET = "ACDEFGHJKMNPQRTUVWXY3467"
 CODE_LENGTH = 6
 CODE_TTL = timedelta(hours=24)
+AUDIT_LIMIT = 200  # most recent audit entries a teacher request returns
 DEFAULT_CLASS_TTL = timedelta(days=120)
 MAX_SEAT_CAP = 500
 MAX_NAME_LEN = 100
@@ -224,13 +225,12 @@ class ClassStore:
             ).fetchall()
         return dict(rows)
 
-    def owned_class(self, user_id: int, class_id: str, *, live: bool = False) -> ClassRecord:
-        """The class if this teacher owns it. Someone else's class is reported as missing. With
-        `live`, a closed or expired class is refused too, so it cannot be changed again."""
-        with self._lock:
-            row = self._conn.execute(
-                f"SELECT {self._COLUMNS} FROM classes WHERE id = ? AND user_id = ?", (class_id, user_id)
-            ).fetchone()
+    def _owned_locked(self, user_id: int, class_id: str, live: bool) -> ClassRecord:
+        """`owned_class` for a caller already holding the lock, so a check and the write that
+        depends on it cannot be separated by another request."""
+        row = self._conn.execute(
+            f"SELECT {self._COLUMNS} FROM classes WHERE id = ? AND user_id = ?", (class_id, user_id)
+        ).fetchone()
         if row is None:
             raise ClassError("no such class", 404)
         record = self._record(row)
@@ -240,10 +240,16 @@ class ClassStore:
             raise ClassError("this class has ended; close it and make a new one", 409)
         return record
 
+    def owned_class(self, user_id: int, class_id: str, *, live: bool = False) -> ClassRecord:
+        """The class if this teacher owns it. Someone else's class is reported as missing. With
+        `live`, a closed or expired class is refused too, so it cannot be changed again."""
+        with self._lock:
+            return self._owned_locked(user_id, class_id, live)
+
     def rotate_code(self, user_id: int, class_id: str) -> ClassRecord:
         """A fresh short code with a fresh expiry. The old code stops working; sessions stay."""
-        self.owned_class(user_id, class_id, live=True)
         with self._lock:
+            self._owned_locked(user_id, class_id, True)
             self._conn.execute(
                 "UPDATE classes SET short_code = ?, code_expires_at = ? WHERE id = ?",
                 (self._unused_code(), _iso(_now() + CODE_TTL), class_id),
@@ -253,8 +259,8 @@ class ClassStore:
         return self.owned_class(user_id, class_id)
 
     def set_joining(self, user_id: int, class_id: str, open_: bool) -> ClassRecord:
-        self.owned_class(user_id, class_id, live=True)
         with self._lock:
+            self._owned_locked(user_id, class_id, True)
             self._conn.execute("UPDATE classes SET joining_open = ? WHERE id = ?", (int(open_), class_id))
             self._audit(class_id, "joining_open" if open_ else "joining_paused")
             self._conn.commit()
@@ -263,9 +269,9 @@ class ClassStore:
     def close_class(self, user_id: int, class_id: str) -> None:
         """End the class: no new joins and every session stops authorizing. An expired class can
         still be closed, which removes it from the teacher's list."""
-        if self.owned_class(user_id, class_id).closed:
-            raise ClassError("this class is already closed", 409)
         with self._lock:
+            if self._owned_locked(user_id, class_id, False).closed:
+                raise ClassError("this class is already closed", 409)
             self._conn.execute("UPDATE classes SET closed = 1, joining_open = 0 WHERE id = ?", (class_id,))
             self._conn.execute("UPDATE class_sessions SET revoked = 1 WHERE class_id = ?", (class_id,))
             self._audit(class_id, "closed")
@@ -282,8 +288,8 @@ class ClassStore:
         return [SessionRecord(*row) for row in rows]
 
     def remove_session(self, user_id: int, class_id: str, session_id: str) -> None:
-        self.owned_class(user_id, class_id, live=True)
         with self._lock:
+            self._owned_locked(user_id, class_id, True)
             done = self._conn.execute(
                 "UPDATE class_sessions SET revoked = 1 WHERE id = ? AND class_id = ? AND revoked = 0",
                 (session_id, class_id),
@@ -297,9 +303,10 @@ class ClassStore:
         self.owned_class(user_id, class_id)
         with self._lock:
             rows = self._conn.execute(
-                "SELECT at, event, detail FROM class_audit WHERE class_id = ? ORDER BY id", (class_id,)
+                "SELECT at, event, detail FROM class_audit WHERE class_id = ? ORDER BY id DESC LIMIT ?",
+                (class_id, AUDIT_LIMIT),
             ).fetchall()
-        return [{"at": at, "event": event, "detail": detail} for at, event, detail in rows]
+        return [{"at": at, "event": event, "detail": detail} for at, event, detail in reversed(rows)]
 
     # -- student side ---------------------------------------------------------------------
 

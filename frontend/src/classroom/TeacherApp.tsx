@@ -37,6 +37,12 @@ function NewClassForm({ onCreated }: { onCreated: () => void }) {
   );
 }
 
+function codeLabel(summary: ClassSummary, codeExpired: boolean): string {
+  if (summary.expired) return "Class ended";
+  if (!summary.joining_open) return "Joining paused";
+  return codeExpired ? "Code expired" : spacedCode(summary.short_code);
+}
+
 function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: () => void }) {
   const [detail, setDetail] = useState<ClassDetail | null>(null);
   const [showStudents, setShowStudents] = useState(false);
@@ -58,6 +64,7 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
   };
   const used = summary.seats_used ?? 0;
   const [showQr, setShowQr] = useState(false);
+  const codeExpired = Date.parse(summary.code_expires_at) <= Date.now();
   const downloadQr = () => {
     const svg = qrSvgFile(summary.join_url);
     if (svg === null) return setError("This link is too long for a QR code.");
@@ -76,8 +83,9 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
         <span className="class-seats">{used} of {summary.seat_cap} seats</span>
       </header>
       <p className="class-code" aria-label="Join code">
-        {summary.expired ? "Class ended" : summary.joining_open ? spacedCode(summary.short_code) : "Joining paused"}
+        {codeLabel(summary, codeExpired)}
       </p>
+      {!summary.expired && summary.joining_open && codeExpired && <p className="class-hint">The code has expired. Press New code for a fresh one; the link and QR code below still work.</p>}
       {summary.expired ? <p className="class-hint">This class ended on {new Date(summary.expires_at).toLocaleDateString()}. Close it to remove it from this list.</p> : <p className="class-hint">
         Students go to <strong>{new URL(summary.join_url).host}/join</strong> and type the code, or open the link below.
         The code stops working at {new Date(summary.code_expires_at).toLocaleString()}.
@@ -118,7 +126,7 @@ function ClassCard({ summary, onChanged }: { summary: ClassSummary; onChanged: (
           {detail === null ? <li>Loading…</li> : detail.sessions.length === 0 ? <li>No one has joined yet.</li> : detail.sessions.map((s) => (
             <li key={s.id}>
               <span>{s.nickname ?? "No nickname"} <small>joined {new Date(s.joined_at).toLocaleTimeString()}</small></span>
-              <button type="button" onClick={() => act(removeStudent(summary.id, s.id))}>Remove</button>
+              {!summary.expired && <button type="button" onClick={() => act(removeStudent(summary.id, s.id))}>Remove</button>}
             </li>
           ))}
         </ul>

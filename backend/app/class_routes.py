@@ -8,6 +8,7 @@ no account: `POST /class/join` trades a credential for a device session cookie, 
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -18,7 +19,6 @@ from . import auth, classes
 from .lesson_limits import RateLimiter
 
 CLASS_COOKIE = "mb_class"
-CLASS_COOKIE_MAX_AGE_S = 30 * 24 * 3600
 # Wrong guesses lock one client out for a while; a service-wide cap bounds a spread-out guesser.
 # A whole school can sit behind one address, and a class joins in the first minutes of a period,
 # so these allow a few classes' worth of typos and joins from one address.
@@ -107,14 +107,16 @@ def create_router(
             raise _refuse(exc) from exc
 
     @router.get("/classes")
-    def list_classes(request: Request) -> dict:
+    def list_classes(request: Request, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
         teacher = _teacher_id(request)
         store = classes.shared_store()
         seats = store.seats_used(teacher)
         return {"classes": [_class_view(record, request, seats.get(record.id, 0)) for record in store.list_classes(teacher)]}
 
     @router.get("/classes/{class_id}")
-    def class_detail(class_id: str, request: Request) -> dict:
+    def class_detail(class_id: str, request: Request, response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
         teacher = _teacher_id(request)
         store = classes.shared_store()
         try:
@@ -179,7 +181,9 @@ def create_router(
                 global_failures.allow("all")
             raise _refuse(exc) from exc
         response = JSONResponse({"class": record.name, "nickname": session.nickname})
-        response.set_cookie(CLASS_COOKIE, token, max_age=CLASS_COOKIE_MAX_AGE_S, path="/",
+        # The cookie lives as long as the class: a shorter one would strand the device's seat.
+        remaining = int((datetime.fromisoformat(record.expires_at) - datetime.now(UTC)).total_seconds())
+        response.set_cookie(CLASS_COOKIE, token, max_age=max(1, remaining), path="/",
                             secure=True, httponly=True, samesite="lax")
         return response
 
