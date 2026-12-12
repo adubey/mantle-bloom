@@ -71,8 +71,7 @@ jobs:
           # A PR is checked out as its merge into the base, so diffing against the base is
           # exactly the PR's change; a push to main diffs against the previous tip.
           if [ "$EVENT" = pull_request ]; then
-            PYTHONPATH="$GITHUB_WORKSPACE/.github${PYTHONPATH:+:$PYTHONPATH}" \
-              ./bin/affected_test.sh --base "origin/$BASE_REF" --durations=15 -p pytest_live_test_log
+            ./bin/affected_test.sh --base "origin/$BASE_REF" --durations=15
           elif [ "$EVENT" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             ./bin/affected_test.sh --base "$BEFORE" --durations=15
           else
