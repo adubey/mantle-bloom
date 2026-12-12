@@ -73,9 +73,10 @@ def client():
     """A TestClient over a fresh app.main: one empty default world, no pending
     animation stop. Without this reset each test saw whatever world the
     previous one left behind. A test that needs a populated world generates
-    its own. Teardown also fails a test that leaves the session lock held
-    (releasing it first, so the leak doesn't cascade into every later test
-    as a 503 or a hang)."""
+    its own. Teardown also fails a test that leaves the session lock held.
+    A background animation owns that lock; releasing it from the test thread
+    would let the worker continue and then crash when it releases the lock a
+    second time. Replacing the session below isolates any still-running worker."""
     _reset_app_state()
     # A loopback client on a loopback host: the local no-login path, so these tests exercise
     # the routes rather than the auth guard (test_auth.py covers that, #372).
@@ -86,7 +87,6 @@ def client():
     session = _default_session
     try:
         if session.lock.locked():
-            session.lock.release()
             pytest.fail("test left the default session lock held")
     finally:
         _reset_app_state()

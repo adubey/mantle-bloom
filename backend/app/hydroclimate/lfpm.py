@@ -6,7 +6,9 @@ import numpy as np
 
 from ..healpix_faces import HealpixFaces
 from ..healpix_grid import PLANET_RADIUS_M
-from .lfpm_reference import LFPMReferenceResult, solve_lfpm_reference
+from .lfpm_reference import (
+    LFPMReferenceResult, solve_lfpm_humidity_graph_reference, solve_lfpm_reference,
+)
 
 try:
     if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
@@ -23,6 +25,8 @@ class LFPMSolution:
     krylov_steps: int = 0
     relaxation_sweeps: int = 0
     relative_linear_residual: float | None = None
+    layer_states: tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]] | None = None
+    closure_iterations: int = 0
 
 
 def solve_lfpm(
@@ -67,7 +71,8 @@ def solve_lfpm(
 
 def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_s=0.0,
                      recycling=0.0, evap_rate_s=0.0, saturation_kg_m2=0.0,
-                     coarse_start=True, max_krylov=300, max_active=100, initial=None, signed_trial=False):
+                     coarse_start=True, max_krylov=300, max_active=100, initial=None, signed_trial=False,
+                     condensation_rate_s=None, cloud_exchange_rate_s=None):
     """Solve with transfer rates normalized by cell area.
 
     Explicit signed trials can undershoot and must be checked for positivity
@@ -78,6 +83,14 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
     fields = np.column_stack(np.broadcast_arrays(
         beta, recycling, evaporation_kg_m2_s, evap_rate_s, saturation_kg_m2, np.zeros(n),
     )[:-1]).astype(float, copy=False)
+    if condensation_rate_s is not None or cloud_exchange_rate_s is not None:
+        if condensation_rate_s is None or cloud_exchange_rate_s is None:
+            raise ValueError("both local condensation and cloud exchange rates are required")
+        fields = np.column_stack((
+            fields,
+            np.broadcast_to(condensation_rate_s, (n,)),
+            np.broadcast_to(cloud_exchange_rate_s, (n,)),
+        ))
     columns, krylov, sweeps, active, residual, ledger = solve_lfpm_rs(
         pairs, rates, fields, tau_c_s, tau_f_s,
         coarse_start=coarse_start, max_krylov=max_krylov, max_active=max_active, initial=initial,
@@ -90,6 +103,52 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
     # Label intermediate signed results separately from accepted S1 solutions.
     tier = "signed_trial" if signed_trial else ("S3" if sweeps else "S1")
     return LFPMSolution(water, tier, krylov, sweeps, residual)
+
+
+def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
+                              recycling, evap_rate_s, saturation_kg_m2,
+                              cloud_saturation_kg_m2, evaporation_kg_m2_s=0.0,
+                              humidity_spread_fraction=0.10,
+                              background_exchange_fraction=0.01,
+                              max_nonlinear=200, humidity_tolerance=1e-8):
+    """Solve the selected humidity-PDF rainout closure on the native sparse graph."""
+    if solve_lfpm_rs is None:
+        water = solve_lfpm_humidity_graph_reference(
+            n, np.asarray(pairs), np.asarray(rates), beta, tau_c_s, tau_f_s,
+            recycling=recycling, evap_rate_s=evap_rate_s, saturation_kg_m2=saturation_kg_m2,
+            cloud_saturation_kg_m2=cloud_saturation_kg_m2,
+            humidity_spread_fraction=humidity_spread_fraction,
+            background_exchange_fraction=background_exchange_fraction,
+            evaporation_kg_m2_s=evaporation_kg_m2_s, tolerance=humidity_tolerance,
+            max_iterations=max_nonlinear,
+        )
+        return LFPMSolution(water, "scipy", relative_linear_residual=None,
+                            closure_iterations=water.iterations)
+    fields = np.column_stack(np.broadcast_arrays(
+        beta, recycling, evaporation_kg_m2_s, evap_rate_s, saturation_kg_m2,
+        cloud_saturation_kg_m2, humidity_spread_fraction, background_exchange_fraction, np.zeros(n),
+    )[:-1]).astype(float, copy=False)
+    if (fields.shape != (n, 8) or fields[:, 0].min() <= 0.0 or fields[:, 1].min() < 0.0
+            or fields[:, 1].max() > 0.35 or fields[:, 2:5].min() < 0.0
+            or fields[:, 5].min() <= 0.0 or fields[:, 6].min() < 0.0
+            or fields[:, 6].max() >= 0.5 or fields[:, 7].min() <= 0.0
+            or fields[:, 7].max() > 1.0):
+        raise ValueError("invalid humidity LFPM forcing")
+    pairs = np.asarray(pairs, dtype=np.int64)
+    rates = np.asarray(rates, dtype=float)
+    columns, krylov, sweeps, iterations, residual, ledger = solve_lfpm_rs(
+        pairs, rates, fields, tau_c_s, tau_f_s, coarse_start=False,
+        max_krylov=1200,
+        max_nonlinear=max_nonlinear, humidity_tolerance=humidity_tolerance,
+    )
+    vapor, cloud = columns.T
+    evaporation = fields[:, 2] + fields[:, 3] * np.maximum(fields[:, 4] - vapor, 0.0)
+    rain = cloud / tau_f_s
+    water = LFPMReferenceResult(vapor, cloud, evaporation, rain,
+                               (1.0 - fields[:, 1]) * rain, ledger, iterations)
+    tier = "S3" if sweeps else "S1"
+    return LFPMSolution(water, tier, krylov, sweeps, residual,
+                        closure_iterations=iterations)
 
 
 def saturation_column(temp_c, mixing_depth_m=2000.0):

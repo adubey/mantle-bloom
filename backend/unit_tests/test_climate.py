@@ -9,14 +9,14 @@ from .quad_fixtures import globe_plate
 
 
 def test_project_sst_fills_only_uncovered_ocean_parent_pixels(monkeypatch):
-    fine_xyz = np.arange(24.0).reshape(8, 3)
+    fine_xyz = np.arange(96.0).reshape(32, 3)
     geometry = type("Geometry", (), {
-        "fine": type("Grid", (), {"nside": 1, "npix": 8, "world_xyz": fine_xyz})(),
+        "fine": type("Grid", (), {"nside": 2, "npix": 32, "world_xyz": fine_xyz})(),
         "coarse": type("Grid", (), {"npix": 2})(),
         "target_shape": (1, 2),
-        "restrict": lambda self, field: field.reshape(-1, 4).mean(axis=1),
+        "restrict": lambda self, field: field.reshape(-1, 16).mean(axis=1),
     })()
-    monkeypatch.setattr(coupled_climate, "_surface_overlap", lambda *args: (np.zeros((8, 2)), np.ones(8)))
+    monkeypatch.setattr(coupled_climate, "_surface_overlap", lambda *args: (np.zeros((32, 2)), np.ones(32)))
     queried = []
 
     class Tree:
@@ -30,11 +30,11 @@ def test_project_sst_fills_only_uncovered_ocean_parent_pixels(monkeypatch):
     monkeypatch.setattr(coupled_climate, "cKDTree", Tree)
     result = coupled_climate.project_sst(
         geometry, np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]),
-        np.array([True, True]), np.array([10.0, 20.0]), np.zeros(8), np.array([True, False]),
+        np.array([True, True]), np.array([10.0, 20.0]), np.zeros(32), np.array([True, False]),
     )
 
     np.testing.assert_array_equal(result, [10.0, 0.0])
-    assert queried == [4]
+    assert queried == [16]
 
 
 def _world(seed=1, num_plates=12, continental_fraction=0.7, land_fraction=0.29, steps=0, years=5_000_000, climate_density=1.0):
