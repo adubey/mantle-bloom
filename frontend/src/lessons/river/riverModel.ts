@@ -72,6 +72,17 @@ export function cutMask(run: RiverRun, still: RiverRun, k: number): boolean[] {
   return now.map((h, i) => base[i] + run.carveAlong[i] - h > CUT_THRESHOLD_M);
 }
 
+// How many cells from the outlet are drawn red at step `k`: up to the cell furthest upstream that has cut or
+// gone under the sea (display height below 0). Beyond it the river is yellow, so the colour changes once.
+export function redCells(run: RiverRun, still: RiverRun, k: number): number {
+  const cut = cutMask(run, still, k);
+  let last = -1;
+  run.frames[k].forEach((h, i) => {
+    if (h < 0 || cut[i]) last = i;
+  });
+  return last + 1;
+}
+
 // How far up the river (km from the outlet) the cut has reached at step `k`. Zero before any step.
 export function cutReachKm(run: RiverRun, still: RiverRun, k: number): number {
   const cut = cutMask(run, still, k);

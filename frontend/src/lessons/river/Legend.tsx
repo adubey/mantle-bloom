@@ -15,7 +15,8 @@ export function Legend({ showCut, onShowCut, showPrediction }: LegendProps) {
     <>
       <h3>What the colours mean</h3>
       <ul className="lesson-key">
-        <li><span className="lesson-swatch" data-swatch="river" />The river we follow</li>
+        <li><span className="lesson-swatch" data-swatch="river" />The river we follow, above any change</li>
+        <li><span className="lesson-swatch" data-swatch="cut" />The river we follow, where it has cut or sunk</li>
         <li>
           <span className="lesson-swatch" data-swatch="land" />
           <label htmlFor={cutId}>
@@ -25,8 +26,6 @@ export function Legend({ showCut, onShowCut, showPrediction }: LegendProps) {
         </li>
         <li><span className="lesson-swatch" data-swatch="water" />Other rivers and lakes</li>
         <li><span className="lesson-swatch" data-swatch="sea" />The sea</li>
-        <li><span className="lesson-swatch" data-swatch="ring" />A ring for every 100 m the land has sunk</li>
-        <li><span className="lesson-swatch" data-swatch="outlet" />The outlet, where the river meets the sea</li>
         <li><span className="lesson-swatch" data-swatch="before" />Side view: the river before</li>
         {showPrediction && <li><span className="lesson-swatch" data-swatch="prediction" />Side view: your prediction</li>}
       </ul>

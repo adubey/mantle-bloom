@@ -12,7 +12,7 @@ import { Intro } from "./Intro";
 import { Legend } from "./Legend";
 import { ProfileChart } from "./ProfileChart";
 import {
-  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutReachKm, formatYears, heightAxis, DROP_TARGET_M, predictionProfile, PREDICTIONS,
+  CHANGE_MAX_M, CHANGE_MIN_M, CHANGE_STEP_M, cutReachKm, formatYears, redCells, heightAxis, DROP_TARGET_M, predictionProfile, PREDICTIONS,
   type PredictionId,
 } from "./riverModel";
 import { riverApi, useRiverRun, type RiverApi, type RiverView } from "./useRiverRun";
@@ -58,7 +58,7 @@ function Stage({ river, frame, predicted, showCut }: { river: RiverView; frame: 
           <figcaption>Map, seen from above</figcaption>
         </figure>
         <figure>
-          <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} water={shown.lakeAlong[k]}
+          <ProfileChart distanceKm={shown.distanceKm} start={still.frames[0]} now={now} redCells={redCells(shown, still, k)} water={shown.lakeAlong[k]}
             {...heightAxis(still.frames[0])}
             prediction={predicted} />
           <figcaption>The yellow river from the side (drawn smoothed, and never uphill)</figcaption>

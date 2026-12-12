@@ -175,10 +175,9 @@
 .lesson-swatch { flex: none; width: 22px; height: 12px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.15); }
 .lesson-swatch[data-swatch="river"] { background: rgb(255 217 26); }
 .lesson-swatch[data-swatch="land"] { background: rgb(242 128 26 / 0.6); }
+.lesson-swatch[data-swatch="cut"] { background: rgb(255 26 140); }
 .lesson-swatch[data-swatch="water"] { background: rgb(26 84 184); }
 .lesson-swatch[data-swatch="sea"] { background: rgb(56 127 189); }
-.lesson-swatch[data-swatch="ring"] { background: transparent; border: 1px solid #999; border-radius: 50%; width: 12px; }
-.lesson-swatch[data-swatch="outlet"] { background: #fff; border: 2px solid #1a1a1a; border-radius: 50%; width: 12px; }
 .lesson-swatch[data-swatch="before"] { background: #8d8d8d; height: 3px; }
 .lesson-swatch[data-swatch="prediction"] { background: repeating-linear-gradient(90deg, #7b3fa0 0 6px, transparent 6px 9px); height: 3px; }
 .lesson-mapwrap { position: relative; }
