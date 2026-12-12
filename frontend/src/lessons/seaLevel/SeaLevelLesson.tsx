@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { LessonSlider } from "../Control";
+import { Restartable, type EndReason } from "../Ended";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
@@ -10,6 +11,7 @@ import {
   FALL_TARGET_M, GUESSES, landGainPercent, landLossPercent, millionKm2, RISE_TARGET_M, SEA_MAX_M, SEA_MIN_M, SEA_STEP_M,
   type Guess,
 } from "./seaLevelModel";
+import { Intro } from "./Intro";
 import { useSeaLevel, type SeaLevelView } from "./useSeaLevel";
 
 function Stage({ sea }: { sea: SeaLevelView }) {
@@ -73,8 +75,7 @@ function Result({ sea, guess }: { sea: SeaLevelView; guess: Guess | null }) {
   );
 }
 
-function Lesson({ onEnd }: { onEnd: (reason: EndReason) => void }) {
-  const sea = useSeaLevel();
+function Lesson({ sea, onEnd }: { sea: SeaLevelView; onEnd: (reason: EndReason) => void }) {
   const [index, setIndex] = useState(0);
   const [guess, setGuess] = useState<Guess | null>(null);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
@@ -126,24 +127,15 @@ function Lesson({ onEnd }: { onEnd: (reason: EndReason) => void }) {
     finish={{ label: "Done", onClick: () => onEnd("done") }} />;
 }
 
-type EndReason = "done" | "idle";
-
-// Shown when the student is done or has been away; the server holds nothing for them.
-function Ended({ reason, onRestart }: { reason: EndReason; onRestart: () => void }) {
-  return (
-    <main className="lesson-index lesson-ended">
-      <h1>{reason === "done" ? "All done" : "Still there?"}</h1>
-      {reason === "idle" && <p>You were away for a while, so the lesson ended.</p>}
-      <div className="lesson-nav">
-        <button type="button" className="lesson-btn" onClick={onRestart}>Start again</button>
-        <a className="lesson-btn" data-variant="quiet" href="/lessons">All lessons</a>
-      </div>
-    </main>
-  );
+// One run of the lesson: the opening screen, then the steps. The map is requested from the
+// opening screen on, so it is drawn by the time the student starts (#1229). A restart skips the
+// opening, since the server is already awake.
+function Run({ skipIntro, onEnd }: { skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
+  const sea = useSeaLevel();
+  const [started, setStarted] = useState(skipIntro);
+  return started ? <Lesson sea={sea} onEnd={onEnd} /> : <Intro sea={sea} onStart={() => setStarted(true)} />;
 }
 
 export default function SeaLevelLesson() {
-  const [ended, setEnded] = useState<EndReason | null>(null);
-  if (ended) return <Ended reason={ended} onRestart={() => setEnded(null)} />;
-  return <Lesson onEnd={setEnded} />;
+  return <Restartable>{(skipIntro, onEnd) => <Run skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
 }

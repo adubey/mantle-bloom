@@ -19,7 +19,10 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
-from . import auth, billing, body_limit, checkpoint, lesson_limits, lesson_params, public_view, security_headers, users
+from . import (
+    auth, billing, body_limit, checkpoint, lesson_limits, lesson_params, memory_probe, public_view,
+    security_headers, users,
+)
 from .frontend_files import mount_frontend
 from .hosted_worker import HostedWorker, WorkerUnavailable
 
@@ -549,6 +552,12 @@ def _health() -> dict:
     return {"status": "ok"}
 
 
+def _statusz(request: Request) -> JSONResponse:
+    """Memory of the container, this process and the worker (#1229). Reads only: it never starts
+    the worker, so measuring a sleeping service leaves it asleep."""
+    return JSONResponse(memory_probe.snapshot(request.app.state.worker), headers=_NO_STORE)
+
+
 def _require_admin(request: Request) -> None:
     if not auth.is_admin(request, auth.load_config(request)):
         raise HTTPException(401, "Login required")
@@ -577,6 +586,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/docs/oauth2-redirect", get_swagger_ui_oauth2_redirect_html, include_in_schema=False,
                       dependencies=owner_only)
     app.add_api_route("/redoc", _redoc, include_in_schema=False, dependencies=owner_only)
+    app.add_api_route("/statusz", _statusz, include_in_schema=False, dependencies=owner_only)
     app.add_api_route("/demo", _demo)
     app.add_api_route("/public/worlds", _public_records)
     app.add_api_route(_WORLD_PATH + "/world", _world_state)
