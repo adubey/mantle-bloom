@@ -110,6 +110,7 @@ def test_outlet_bound_relief_names_threatened_pits_only():
     assert everywhere.eligible.sum() >= relief.eligible.sum()
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_uplift_bound_relief_is_the_rise_since_the_last_erosion_pass():
     world = _small_world()
     step_world(world, 100_000)
@@ -184,6 +185,7 @@ def test_a_one_slice_march_is_the_baseline_bit_for_bit():
     assert not river_substeps.LOG
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_the_march_runs_logs_and_keeps_the_ledgers_closed():
     world = _run("march:3")
     entry = river_substeps.LOG[-1]
@@ -201,6 +203,7 @@ def test_the_march_runs_logs_and_keeps_the_ledgers_closed():
     assert channel.max() > 0.0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_the_bound_arms_run_through_a_real_step_and_log_their_pits():
     for arm in ("outlet-bound", "outlet-bound:all", "uplift-bound"):
         world = _run(arm, steps=2)
@@ -213,6 +216,7 @@ def test_the_bound_arms_run_through_a_real_step_and_log_their_pits():
         assert abs(hydrology.full_land_water_residual_m3(land, fields.glacier_water_ledger)) <= 1e-9 * (land.rain_m3 + land.meltwater_m3)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_march_inputs_stay_out_of_saves():
     from app import persistence
 

@@ -27,3 +27,19 @@ def snap_sea_level(level_m: float) -> int:
         raise ValueError("sea level must be a finite number of metres")
     clamped = min(max(level_m, SEA_LEVEL_MIN_M), SEA_LEVEL_MAX_M)
     return int(round(clamped / SEA_LEVEL_STEP_M)) * SEA_LEVEL_STEP_M
+
+
+# The river lesson's slider: how far the outlet moves from where the river started, in 100 m
+# steps (a fall is negative). Nine distinct runs exist, so the server can cache them all.
+RIVER_CHANGE_MIN_M = -500
+RIVER_CHANGE_MAX_M = 300
+RIVER_CHANGE_STEP_M = 100
+
+
+def snap_river_change(change_m: float) -> int:
+    """The river lesson's outlet change nearest to `change_m`, clamped to its range. Raises
+    ValueError for NaN or infinity."""
+    if not math.isfinite(change_m):
+        raise ValueError("the outlet change must be a finite number of metres")
+    clamped = min(max(change_m, RIVER_CHANGE_MIN_M), RIVER_CHANGE_MAX_M)
+    return int(round(clamped / RIVER_CHANGE_STEP_M)) * RIVER_CHANGE_STEP_M

@@ -1,0 +1,29 @@
+/* The teacher class page (#1236), on the lesson design tokens in lessons.css. */
+.class-page { max-width: 760px; width: 100%; margin: 0 auto; padding: 24px; display: grid; gap: var(--gap); }
+.class-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: grid; gap: 12px; }
+.class-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.class-seats { color: var(--muted); }
+.class-code { margin: 0; text-align: center; font-size: clamp(40px, 12vw, 88px); font-weight: 700; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
+.class-hint { margin: 0; color: var(--muted); font-size: 14px; }
+.class-link { display: flex; gap: 8px; }
+.class-link input { flex: 1; min-width: 0; }
+.class-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.class-page button, .class-page input, .class-primary { font: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+.class-page button { cursor: pointer; min-height: 44px; }
+.class-page .class-primary, a.class-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); text-decoration: none; justify-self: start; }
+.class-page .class-danger { color: var(--warn); border-color: var(--warn); }
+.class-new label { display: grid; gap: 4px; }
+.class-students { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.class-students li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.class-error { color: var(--warn); margin: 0; }
+.class-signout { justify-self: end; color: var(--muted); font-size: 14px; }
+.class-qr { width: min(100%, 280px); justify-self: center; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.class-page label { display: grid; gap: 4px; }
+.class-code-input { font-size: 32px; letter-spacing: 0.12em; text-transform: uppercase; text-align: center; }
+@media print {
+  .lesson-header, .class-actions, .class-link, .class-signout, .class-new, .class-hint, .class-students { display: none; }
+  .lesson-app { position: static; }
+}
+.class-page input { box-sizing: border-box; width: 100%; min-width: 0; }
+.class-page .class-card { min-width: 0; }
+.class-page, .class-card { box-sizing: border-box; }

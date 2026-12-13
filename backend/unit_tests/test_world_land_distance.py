@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 from app.world import World, generate_world, step_world
 
 from .quad_fixtures import node_points, quad_plate
@@ -63,6 +64,7 @@ def test_distance_from_land_approx_caches_the_kdtree_until_invalidated():
     assert world.land_kdtree_cache is cached
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_step_world_rebuilds_land_kdtree_cache_each_step():
     world = generate_world(seed=20, num_plates=8, continental_fraction=0.5, land_fraction=0.35)
     world.distance_from_land_approx(np.zeros((0, 3)))  # force a build this "step"

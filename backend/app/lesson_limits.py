@@ -23,6 +23,17 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._events: OrderedDict[str, deque[float]] = OrderedDict()
 
+    def exhausted(self, key: str) -> bool:
+        """Whether `key` is at its limit now, without counting an event."""
+        now = self._clock()
+        with self._lock:
+            events = self._events.get(key)
+            if events is None:
+                return False
+            while events and now - events[0] >= self.window_s:
+                events.popleft()
+            return len(events) >= self.max_events
+
     def allow(self, key: str) -> bool:
         now = self._clock()
         with self._lock:

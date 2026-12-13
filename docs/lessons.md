@@ -1,0 +1,75 @@
+# Lessons: what they are and how their text is kept
+
+The lessons at `/lessons` (`frontend/src/lessons/`, shell in #1225, set of lessons in #1188) are
+standalone web pages that let a high-school student explore one idea by driving the real
+Mantle-Bloom engine. The rest of this page says what every lesson must be, then how the words
+are kept and translated. The steps and rules for writing a lesson, including its introduction, warm-up and
+prerendering, are in the [`lesson-creation` skill](../.agents/skills/lesson-creation/SKILL.md). Hosting and the lesson API are in
+[hosting.md](hosting.md#lesson-worlds).
+
+## What every lesson is
+
+Every lesson meets these requirements (#1225), and the shared shell is what makes that cheap:
+
+1. **A standalone page on the engine.** A lesson is its own page, not a panel of the planet app, and it
+   shows the model's own results, not a drawing of them. The hosted app serves lessons from a
+   read-only lesson API on shared worlds (#1229), so a class does not need a live engine each.
+2. **High-school accessible and wizard-like.** Every word and image is written for a high-school student, and nothing on the page can confuse one. One thing at a time: a clear current step, Back and
+   Next, and a short prompt per step. Next waits until the student has done the step's one thing.
+3. **Understandable controls.** A few controls per step, each with a short name, an optional icon and a
+   plain-words tooltip.
+4. **One design system.** Type, colour, spacing, chart style and map rendering come from the shell
+   (`lessons.css`, `Wizard`, `Control`), not from each lesson.
+5. **A shared learner output.** Predict, experiment, observe, explain, ending in a result card that
+   shows the student's prediction beside the model's result. Each lesson decides whether it scores
+   the guess or only shows it side by side. Export (image, PDF, teacher collection) is out of scope.
+6. **A question box** (#1226) where students can ask about the simulation. It is planned; the shell has no slot for it yet beyond the side `aside` area.
+7. **Text separate from implementation.** What the student reads lives in language files, not in
+   components, so a lesson can be translated or reworded without touching code
+   ([Where the words live](#where-the-words-live)).
+8. **An introduction page where the simulation warms up.** The first screen is static: a brief overview of the
+   earth science behind the lesson, a reading list for going further, and a Start button. It needs no simulation result to show, so the engine (about 4 s
+   to start cold on Railway) wakes and the first results are fetched while the student reads
+   ([the lesson-creation skill](../.agents/skills/lesson-creation/SKILL.md#2-write-the-introduction-page)).
+9. **Prerendering as much as possible while the student steps.** What a later step needs is
+   computed and drawn during earlier steps, so moving on does not make the student wait for the model
+   ([the lesson-creation skill](../.agents/skills/lesson-creation/SKILL.md#4-warm-up-and-prerender-while-the-student-steps)).
+
+## Where the words live
+
+Every sentence a student reads is in `frontend/src/lessons/locales/<language>.json`, one flat
+`"key": "message"` file per language. Components call `t("river.step1.title")`, never a string
+literal. `t` fills `{placeholders}` (`t("nav.stepOf", { n: 2, total: 5 })`), and a key that a
+language lacks falls back to English, so a half-finished translation still runs.
+
+Message rules:
+
+- **A message is a whole sentence or phrase.** Never build a sentence from pieces in code,
+  because word order differs between languages. Give a number or value its own `{placeholder}` and
+  let the translator move it.
+- **Numbers go through `formatNumber`**, so `50,000` becomes `50.000` where that is the habit.
+  Signed heights such as `+100 m` are still formatted by `formatSigned`.
+- **Light markup only:** `[text](https://…)` is a link that opens in a new tab, and `*Title*` is a
+  book title in italics. Reading lists are messages (`seaLevel.intro.read1`), so a translated
+  lesson can point to local textbooks. Anything else, HTML included, shows as plain text. Only
+  `https` links work.
+- **Data carries keys, not words.** A predicted-answer list holds `{ id, label: "river.prediction.mouth" }`.
+  The lesson catalog holds `title` and `blurb` keys.
+- **No words in pictures.** The server-drawn maps carry no text. A caption goes in a message or in the
+  SVG chart through `t`.
+- Error messages the student can see (`error.*`) are messages too.
+
+Tests (`frontend/tests/lessonText.test.tsx`) enforce that every message is used by the code, that
+every other language has exactly English's keys and placeholders, and that no message contains HTML.
+
+### Adding a language
+
+1. Copy `locales/en.json` to `locales/<tag>.json` (for example `es.json`) and translate the values.
+   Keep every `{placeholder}` and every URL.
+2. Import it in `i18n.ts` and add it to `CATALOGS`.
+3. Open any lesson with `?lang=es`. Without the parameter the browser's language list decides, and
+   `fr-CA` uses `fr` if only `fr` exists.
+
+Not built: a language picker in the page, right-to-left layout, and the lessons' server-side
+text (the lesson API sends none). The worked example data, such as the "400 metres" in the river
+prompt, is inside the message, so a translator who changes the world must change it there too.

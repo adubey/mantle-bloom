@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE } from "../../api";
+import { t } from "../i18n";
 
 // What the sea-level hook needs from the server, so a test can stand in for it.
 export interface SeaLevelApi {
@@ -11,15 +12,37 @@ export interface SeaLevelApi {
   apply(levelM: number): Promise<{ levelM: number; imageUrl: string; landKm2: number }>;
 }
 
-export const lessonApi: SeaLevelApi = {
-  async apply(levelM) {
-    const res = await fetch(`${API_BASE}/public/lessons/sea-level?level=${levelM}`);
-    if (!res.ok) throw new Error(`The lesson server answered ${res.status}.`);
-    const body = (await res.json()) as { sea_level_m: number; image_base64: string; land_area_km2: number };
-    return {
-      levelM: body.sea_level_m, imageUrl: `data:image/png;base64,${body.image_base64}`, landKm2: body.land_area_km2 };
-  },
-};
+// A student who joined a class (#1236) asks the classroom route, which limits each device on its
+// own instead of the whole school's shared address. Anyone else, or a student whose class has
+// ended, gets the public lesson. What this page has learned is kept per API object.
+export function makeLessonApi(): SeaLevelApi {
+  let inClass: boolean | null = null;
+
+  async function lessonResponse(levelM: number): Promise<Response> {
+    const query = `lessons/sea-level?level=${levelM}`;
+    if (inClass !== false) {
+      const res = await fetch(`${API_BASE}/classroom/${query}`);
+      if (res.status !== 401) {
+        inClass = true;
+        return res;
+      }
+      inClass = false;
+    }
+    return fetch(`${API_BASE}/public/${query}`);
+  }
+
+  return {
+    async apply(levelM) {
+      const res = await lessonResponse(levelM);
+      if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
+      const body = (await res.json()) as { sea_level_m: number; image_base64: string; land_area_km2: number };
+      return {
+        levelM: body.sea_level_m, imageUrl: `data:image/png;base64,${body.image_base64}`, landKm2: body.land_area_km2 };
+    },
+  };
+}
+
+export const lessonApi = makeLessonApi();
 
 export interface SeaLevelView {
   // Where the slider is. The map may still show an earlier level while a request runs.

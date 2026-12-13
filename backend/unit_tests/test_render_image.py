@@ -565,6 +565,7 @@ def test_geomorph_colors_diverge_around_zero():
     assert tuple(hi) == tuple(render_image._GEOMORPH_STOP_RGB[-1].astype(int))
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_geomorph_view_renders_neutral_before_a_step_then_varies_after():
     world = _world(seed=7, num_plates=8)
     # erosion_cache is None until the first climate/erosion step -- the view falls back to a
@@ -1624,6 +1625,7 @@ def test_render_png_healpix_mode_renders_without_crashing_including_terrain_reli
     assert world.node_kdtree_relief_cache is not None
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_step_world_rebuilds_healpix_index_cache_but_keeps_the_grid_cache():
     world = _world(seed=4, num_plates=8)
     world.node_cloud_resample_mode = "healpix"
