@@ -169,6 +169,16 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   and snapped to 100 m, so nine runs exist, each computed once (the range is built in memory from a fixed seed; no
   save is needed) and cached.
   Same errors and rate limit as the sea-level route; `503` if the Rust extension is not built.
+- `GET /public/lessons/glacier?temp=<deg_c>`: a 1D valley glacier (`range_glacier.py`) on a fixed-seed
+  mountain range (seed 22, 300,000 years of collision at latitude 46 deg, spun up to steady state at
+  0 deg C offset) after a step temperature change `temp` (-4..+4 deg C, snapped to 1 deg C, so nine runs
+  exist and are cached). The reply is
+  `{"temp_offset_c", "step_years", "distance_km", "bed_m", "snowline_m", "baseline_snowline_m", "ice_frames", "length_km", "images"}`.
+  `ice_frames[k][i]` is the ice thickness (m) along the valley (`distance_km[i]` from the headwall, bed
+  height `bed_m[i]`) after `k` steps of 25 model years (20 steps, 500 years; `k=0` is before the change).
+  `length_km[k]` is the glacier length at step `k`, and `images[k]` is a cropped 480 x 480 base64 JPEG
+  around the upper valley showing the snowline contour and the glacier tongue. Same errors and rate limit
+  as the river route.
 
 - `GET /public/lessons/rain-shadow?wind_from=<bearing>`: the rain on one mountain range under a wind that crosses it.
   `wind_from` is any compass bearing, snapped to `180` or `0` (a tie goes to `180`), so two answers exist. The range is the

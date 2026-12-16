@@ -5,6 +5,8 @@ pin the two properties that matter: 1.0 is a genuine no-op (bit-identical to the
 existing), and turning a knob up/down actually moves the corresponding process.
 """
 
+import copy
+
 import numpy as np
 import pytest
 
@@ -12,6 +14,17 @@ from app.hydroclimate import erosion, volcanism
 from app.world import TUNING_MULTIPLIER_FIELDS, World, generate_world, step_world
 
 from .quad_fixtures import quad_plate
+
+
+_GENERATED: dict[int, World] = {}
+
+
+def _generated(seed: int) -> World:
+    """A fresh, unstepped 8-plate world at default density; a deepcopy of one generated once
+    per process, as generation (2.8 s) dominates these tests (#1184). Safe to mutate."""
+    if seed not in _GENERATED:
+        _GENERATED[seed] = generate_world(seed=seed, num_plates=8)
+    return copy.deepcopy(_GENERATED[seed])
 
 
 def _elevation_snapshot(world: World) -> np.ndarray:
@@ -30,7 +43,7 @@ def test_old_pickle_without_the_fields_reads_one():
     # fields existed (simulated by deleting them from __dict__) still reads 1.0 on load.
     from app import persistence
 
-    world = generate_world(seed=5, num_plates=8)
+    world = _generated(5)
     for name in TUNING_MULTIPLIER_FIELDS:
         world.__dict__.pop(name, None)
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
@@ -44,7 +57,7 @@ def test_old_pickle_without_glacier_march_flag_marches():
     # changes a world's ice physics (#806).
     from app import persistence
 
-    world = generate_world(seed=5, num_plates=8)
+    world = _generated(5)
     assert world.simulate_glacier_march is True
     world.__dict__.pop("simulate_glacier_march", None)
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
@@ -55,7 +68,7 @@ def test_old_pickle_without_time_step_controls_uses_defaults():
     # #999: older saves lacking lake/glacier substep and stop-mode fields load with defaults.
     from app import persistence
 
-    world = generate_world(seed=5, num_plates=8)
+    world = _generated(5)
     for field in ("lake_step_years", "lake_stop_mode", "lake_max_substeps", "glacier_step_years", "glacier_stop_mode", "glacier_max_substeps"):
         world.__dict__.pop(field, None)
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
@@ -73,7 +86,7 @@ def test_brake_multipliers_reach_the_quasistatic_solve(monkeypatch):
     # solver rather than only the coefficient function.
     from app import torque
 
-    world = generate_world(seed=21, num_plates=8)
+    world = _generated(21)
     world.contact_drag_multiplier = 2.0
     world.craton_drag_multiplier = 0.5
     gains = []
@@ -113,7 +126,7 @@ def test_mantle_flow_multiplier_scales_the_basal_flow_torque_and_one_is_exact():
     # its coupling `K` (a property of the plate, not the flow) does not, and x1.0 is bit-identical to no multiplier.
     from app import torque
 
-    world = generate_world(seed=21, num_plates=8)
+    world = _generated(21)
     plate = max(world.plates, key=lambda p: p.node_count())
     spacing = 0.05
     b1, k1 = torque.basal_drag_coefficients(plate, world, spacing)
@@ -130,8 +143,8 @@ def test_mantle_flow_multiplier_scales_the_basal_flow_torque_and_one_is_exact():
 
 
 def test_erosion_multipliers_at_one_are_bit_identical_to_untuned():
-    a = generate_world(seed=21, num_plates=8)
-    b = generate_world(seed=21, num_plates=8)
+    a = _generated(21)
+    b = _generated(21)
     for name in TUNING_MULTIPLIER_FIELDS:
         setattr(b, name, 1.0)  # explicitly, vs. `a` which never touches them
     erosion.apply_erosion(a, years=5_000_000)
@@ -140,8 +153,8 @@ def test_erosion_multipliers_at_one_are_bit_identical_to_untuned():
 
 
 def test_zeroing_every_erosion_knob_nearly_freezes_the_surface():
-    frozen = generate_world(seed=21, num_plates=8)
-    normal = generate_world(seed=21, num_plates=8)
+    frozen = _generated(21)
+    normal = _generated(21)
     before = _elevation_snapshot(frozen)
     for name in (
         "rain_erosion_multiplier", "river_erosion_multiplier", "wind_erosion_multiplier",
@@ -160,9 +173,9 @@ def test_zeroing_every_erosion_knob_nearly_freezes_the_surface():
 
 @pytest.mark.parametrize("knob", ["rain_erosion_multiplier", "river_erosion_multiplier", "ocean_erosion_multiplier"])
 def test_turning_an_erosion_knob_up_erodes_more(knob):
-    before = _elevation_snapshot(generate_world(seed=21, num_plates=8))
-    low = generate_world(seed=21, num_plates=8)
-    high = generate_world(seed=21, num_plates=8)
+    before = _elevation_snapshot(_generated(21))
+    low = _generated(21)
+    high = _generated(21)
     setattr(low, knob, 0.0)
     setattr(high, knob, 3.0)
     erosion.apply_erosion(low, years=5_000_000)
@@ -173,9 +186,9 @@ def test_turning_an_erosion_knob_up_erodes_more(knob):
 
 
 def test_ocean_deposition_knob_builds_or_starves_the_shelf():
-    before = _elevation_snapshot(generate_world(seed=21, num_plates=8))
-    starved = generate_world(seed=21, num_plates=8)
-    fed = generate_world(seed=21, num_plates=8)
+    before = _elevation_snapshot(_generated(21))
+    starved = _generated(21)
+    fed = _generated(21)
     starved.ocean_deposition_multiplier = 0.0
     fed.ocean_deposition_multiplier = 3.0
     erosion.apply_erosion(starved, years=5_000_000)

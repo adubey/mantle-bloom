@@ -6,7 +6,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from . import lesson_rain_render, lesson_rain_sandbox, range_model
-from .lesson_params import parse_sandbox_terrain, snap_rain_wind, snap_river_change, snap_sandbox_wind, snap_sea_level
+from .lesson_params import (
+    parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind, snap_river_change, snap_sandbox_wind, snap_sea_level,
+)
 from .lesson_store import LessonStore, LessonUnavailable
 
 # A map for a given level never changes, so a browser may keep it. Only the public lesson may sit
@@ -57,6 +59,34 @@ def create_router(store: LessonStore) -> APIRouter:
             {
                 "change_m": run.change_m, "step_years": run.step_years, "distance_km": run.distance_km,
                 "frames": run.frames, "lake_depth_m": run.lake_depth_m, "carve_along": run.carve_along, "lake_along": run.lake_along, "images": run.images, "cut_overlays": run.cut_overlays,
+            },
+            headers=_PUBLIC_CACHE,
+        )
+
+    @router.get("/public/lessons/glacier")
+    def glacier_lesson(temp: float = 0.0) -> JSONResponse:
+        """A 1D valley glacier on a young mountain range after a step temperature change `temp`
+        (deg C, snapped to 1 C and clamped to -4..+4 C): snowline, ice thickness along the valley,
+        glacier length, and cropped valley maps at each 25-year step from 0 to 500 model years."""
+        try:
+            snapped = snap_glacier_temp(temp)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            run = store.glacier().run(snapped)
+        except LessonUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return JSONResponse(
+            {
+                "temp_offset_c": run.temp_offset_c,
+                "step_years": run.step_years,
+                "distance_km": run.distance_km,
+                "bed_m": run.bed_m,
+                "snowline_m": run.snowline_m,
+                "baseline_snowline_m": run.baseline_snowline_m,
+                "ice_frames": run.ice_frames,
+                "length_km": run.length_km,
+                "images": run.images,
             },
             headers=_PUBLIC_CACHE,
         )

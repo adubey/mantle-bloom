@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from .range_climate import precipitation, snow_and_melt
+from .range_climate import precipitation, snow_and_melt, snowline_elevation_m
 from .range_tectonics import Collision, coarse_noise, flexure, gravitational_spreading
 
 try:
@@ -148,10 +148,21 @@ class MountainRange:
         height = _block_mean(self.z, self.coarse_n)
         return precipitation(height, SIZE_M / self.coarse_n, c.wind_from_deg, c.rainfall_m_per_yr)
 
-    def _surface_step(self, dt_yr: float) -> None:
+    def snow_and_melt(self) -> tuple[np.ndarray, np.ndarray]:
+        """Per-cell (snowfall, melt potential) in metres of water per year for current controls."""
         c = self.controls
         precip = _upsample(self.precip, self.n).astype(np.float64)
-        snow, melt = snow_and_melt(self.z, precip, c.latitude_deg, c.temperature_offset_c)
+        return snow_and_melt(self.z, precip, c.latitude_deg, c.temperature_offset_c)
+
+    def snowline_m(self) -> np.ndarray:
+        """Per-cell equilibrium snowline elevation (m) where snowfall equals melt potential."""
+        c = self.controls
+        precip = _upsample(self.precip, self.n).astype(np.float64)
+        return snowline_elevation_m(precip, c.latitude_deg, c.temperature_offset_c)
+
+    def _surface_step(self, dt_yr: float) -> None:
+        precip = _upsample(self.precip, self.n).astype(np.float64)
+        snow, melt = self.snow_and_melt()
         z, discharge, ice, lake, flow_dir, sediment_out, edge_out = _rust.range_surface_step_rs(
             self.z.ravel(), self.n, precip.ravel(), snow.ravel(), melt.ravel(),
             self.erodibility.ravel(), RUNOFF_COEFFICIENT, BASE_ELEVATION_M, self.dx, dt_yr,
