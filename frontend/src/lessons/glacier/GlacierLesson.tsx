@@ -1,0 +1,262 @@
+// Lesson: how do a snowline and a glacier's end answer a warmer or cooler climate? (#1218, #1249)
+
+import { useCallback, useEffect, useState } from "react";
+import { ChoiceList, LessonSlider, TimeControl } from "../Control";
+import { Restartable, type EndReason } from "../Ended";
+import { formatNumber, t } from "../i18n";
+import { formatSigned } from "../stepMath";
+import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
+import { Wizard, type WizardStep } from "../Wizard";
+import { LengthTimeChart, ValleyProfileChart } from "./GlacierChart";
+import {
+  heightAxis, lagYears, lengthChangeKm, PREDICTIONS, TEMP_MAX_C, TEMP_MIN_C, TEMP_STEP_C, WARM_TARGET_C,
+  type PredictionId,
+} from "./glacierModel";
+import { Intro } from "./Intro";
+import { glacierApi, useGlacierRun, type GlacierApi, type GlacierView } from "./useGlacierRun";
+
+const PLAY_MS = 350;
+const WARM_STEP = 2;
+const WATCH_STEP = 3;
+const RESULT_STEP = 4;
+
+function TempSlider({ glacier }: { glacier: GlacierView }) {
+  return (
+    <LessonSlider
+      label={t("glacier.slider.label")}
+      unit="°C"
+      value={glacier.tempOffsetC}
+      min={TEMP_MIN_C}
+      max={TEMP_MAX_C}
+      step={TEMP_STEP_C}
+      onChange={glacier.setTemp}
+      tip={t("glacier.slider.tip")}
+    />
+  );
+}
+
+function GlacierTime({
+  stepYears, frame, setFrame, last,
+}: { stepYears: number; frame: number; setFrame: (k: number) => void; last: number }) {
+  return (
+    <TimeControl
+      frame={frame}
+      last={last}
+      playMs={PLAY_MS}
+      label={t("glacier.units.modelYears", { n: formatNumber(frame * stepYears) })}
+      setFrame={setFrame}
+    />
+  );
+}
+
+function Stage({
+  glacier, frame, showTimeChart, markedYear, onMarkYear,
+}: {
+  glacier: GlacierView;
+  frame: number;
+  showTimeChart: boolean;
+  markedYear: number | null;
+  onMarkYear?: (year: number) => void;
+}) {
+  const { shown } = glacier;
+  if (!shown) {
+    return (
+      <p className="lesson-note" role={glacier.error ? "alert" : "status"} data-tone={glacier.error ? "warn" : undefined}>
+        {glacier.error ? t("common.modelNoAnswerWith", { error: glacier.error }) : t("glacier.stage.building")}{" "}
+        {glacier.error && (
+          <button type="button" className="lesson-btn" data-variant="quiet" onClick={glacier.retry}>{t("common.tryAgain")}</button>
+        )}
+      </p>
+    );
+  }
+  const k = Math.min(frame, shown.iceFrames.length - 1);
+  const lengthNow = shown.lengthKm[k] ?? 0;
+  return (
+    <>
+      <div className="lesson-pair">
+        <figure>
+          <div className="lesson-mapwrap">
+            <img
+              className="lesson-map"
+              data-shape="square"
+              src={shown.imageUrls[k]}
+              alt={t("glacier.stage.mapAlt", { temp: formatSigned(shown.tempOffsetC), length: lengthNow })}
+            />
+          </div>
+          <figcaption>{t("glacier.stage.mapCaption")}</figcaption>
+        </figure>
+        <figure>
+          {showTimeChart ? (
+            <LengthTimeChart
+              lengthKm={shown.lengthKm}
+              stepYears={shown.stepYears}
+              frame={k}
+              markedYear={markedYear}
+              onMarkYear={onMarkYear}
+            />
+          ) : (
+            <ValleyProfileChart
+              distanceKm={shown.distanceKm}
+              bedM={shown.bedM}
+              iceM={shown.iceFrames[k]}
+              snowlineM={shown.snowlineM}
+              baselineSnowlineM={shown.baselineSnowlineM}
+              tempOffsetC={shown.tempOffsetC}
+              {...heightAxis(shown.bedM, shown.iceFrames)}
+            />
+          )}
+          <figcaption>{showTimeChart ? t("glacier.stage.timeCaption") : t("glacier.stage.profileCaption")}</figcaption>
+        </figure>
+      </div>
+      <div className="lesson-readout">
+        <span>{t("glacier.stage.snowline")}<br /><strong>{formatNumber(shown.snowlineM)} m</strong></span>
+        <span>{t("glacier.stage.length")}<br /><strong>{lengthNow.toFixed(1)} km</strong></span>
+        <span>{t("common.time")}<br /><strong>{t("glacier.units.modelYears", { n: formatNumber(k * shown.stepYears) })}</strong></span>
+        {glacier.busy && <span role="status">{t("glacier.stage.running", { temp: formatSigned(glacier.tempOffsetC) })}</span>}
+      </div>
+      {glacier.error && (
+        <p className="lesson-note" data-tone="warn" role="alert">
+          {t("common.modelNoAnswerWith", { error: glacier.error })}{" "}
+          <button type="button" className="lesson-btn" data-variant="quiet" onClick={glacier.retry}>{t("common.tryAgain")}</button>
+        </p>
+      )}
+    </>
+  );
+}
+
+function Result({
+  glacier, choice, markedYear,
+}: { glacier: GlacierView; choice: PredictionId | null; markedYear: number | null }) {
+  const { shown: run } = glacier;
+  if (!run) return null;
+  const mine = PREDICTIONS.find((p) => p.id === choice);
+  const lag = lagYears(run.lengthKm, run.stepYears);
+  const deltaLen = lengthChangeKm(run.lengthKm, run.lengthKm.length - 1);
+  const snowShift = run.snowlineM - run.baselineSnowlineM;
+  return (
+    <>
+      <div className="lesson-compare">
+        <div>
+          {t("glacier.result.yours")}
+          <strong>{mine ? t(mine.short) : t("common.dash")}</strong>
+          {markedYear !== null && (
+            <span>{t("glacier.result.markedLag", { years: formatNumber(markedYear) })}</span>
+          )}
+        </div>
+        <div>
+          {t("glacier.result.model")}
+          <strong>{t("glacier.prediction.lagsShort")}</strong>
+          <span>
+            {t("glacier.result.modelSummary", {
+              snowShift: formatSigned(snowShift),
+              lengthChange: formatSigned(deltaLen),
+              lag: formatNumber(lag),
+            })}
+          </span>
+        </div>
+      </div>
+      <p className="lesson-note">{t("glacier.result.robson")}</p>
+    </>
+  );
+}
+
+function Lesson({ glacier, onEnd }: { glacier: GlacierView; onEnd: (reason: EndReason) => void }) {
+  const [index, setIndex] = useState(0);
+  const [choice, setChoice] = useState<PredictionId | null>(null);
+  const [frame, setFrame] = useState(0);
+  const [watched, setWatched] = useState(false);
+  const [markedYear, setMarkedYear] = useState<number | null>(null);
+  useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
+
+  const last = (glacier.shown?.iceFrames.length ?? 1) - 1;
+  const move = useCallback((k: number) => setFrame((f) => (k < 0 ? Math.min(f + 1, last) : Math.min(k, last))), [last]);
+
+  useEffect(() => {
+    if (index === WATCH_STEP && frame >= last && last > 0 && glacier.tempOffsetC !== 0) {
+      setWatched(true);
+    }
+  }, [index, frame, last, glacier.tempOffsetC]);
+
+  const goTo = (i: number) => {
+    if (i === WARM_STEP) setFrame(0);
+    setIndex(i);
+  };
+
+  const steps: WizardStep[] = [
+    {
+      title: t("glacier.step1.title"),
+      prompt: t("glacier.step1.prompt"),
+    },
+    {
+      title: t("glacier.step2.title"),
+      prompt: t("glacier.step2.prompt", { target: formatSigned(WARM_TARGET_C) }),
+      canContinue: choice !== null,
+      body: <ChoiceList options={PREDICTIONS} selected={choice} onSelect={setChoice} />,
+    },
+    {
+      title: t("glacier.step3.title"),
+      prompt: t("glacier.step3.prompt", { target: formatSigned(WARM_TARGET_C) }),
+      canContinue: glacier.visited.has(WARM_TARGET_C),
+      body: <TempSlider glacier={glacier} />,
+    },
+    {
+      title: t("glacier.step4.title"),
+      prompt: t("glacier.step4.prompt"),
+      canContinue: watched,
+      body: (
+        <GlacierTime
+          stepYears={glacier.shown?.stepYears ?? 25}
+          frame={frame}
+          setFrame={move}
+          last={last}
+        />
+      ),
+    },
+    {
+      title: t("glacier.step5.title"),
+      prompt: t("glacier.step5.prompt"),
+      body: (
+        <>
+          <Result glacier={glacier} choice={choice} markedYear={markedYear} />
+          <TempSlider glacier={glacier} />
+          <GlacierTime
+            stepYears={glacier.shown?.stepYears ?? 25}
+            frame={frame}
+            setFrame={move}
+            last={last}
+          />
+          <p className="lesson-note">{t("glacier.result.caveat")}</p>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <Wizard
+      title={t("glacier.title")}
+      steps={steps}
+      index={index}
+      onIndex={goTo}
+      stage={
+        <Stage
+          glacier={glacier}
+          frame={index === WATCH_STEP || index === RESULT_STEP ? frame : 0}
+          showTimeChart={index === RESULT_STEP}
+          markedYear={markedYear}
+          onMarkYear={index === RESULT_STEP ? setMarkedYear : undefined}
+        />
+      }
+      finish={{ label: t("nav.done"), onClick: () => onEnd("done") }}
+    />
+  );
+}
+
+function Run({ api, skipIntro, onEnd }: { api: GlacierApi; skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
+  const glacier = useGlacierRun(api);
+  const [started, setStarted] = useState(skipIntro);
+  return started ? <Lesson glacier={glacier} onEnd={onEnd} /> : <Intro glacier={glacier} onStart={() => setStarted(true)} />;
+}
+
+export default function GlacierLesson({ api = glacierApi }: { api?: GlacierApi }) {
+  return <Restartable>{(skipIntro, onEnd) => <Run api={api} skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
+}
