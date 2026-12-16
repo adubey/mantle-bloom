@@ -81,7 +81,7 @@ def create_router(store: LessonStore) -> APIRouter:
                 "height_m": transect.height_m, "rain_mm_per_yr": transect.rain_mm_per_yr,
                 "upwind_mm_per_yr": transect.upwind_mm_per_yr, "lee_mm_per_yr": transect.lee_mm_per_yr,
                 "rain_ramp": [{"mm_per_yr": mm, "rgb": list(rgb)} for mm, rgb in lesson_rain_render.RAIN_RAMP],
-                "image_base64": run.image_base64,
+                "image_base64": run.image_base64, "relief_base64": run.relief_base64,
             },
             headers=_PUBLIC_CACHE,
         )

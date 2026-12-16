@@ -117,6 +117,8 @@ class RainRun:
     wind_from_deg: int
     transect: Transect
     image_base64: str
+    # The same view with no rain on it, for the steps before the student has seen the rain.
+    relief_base64: str
 
 
 class RainLesson:
@@ -145,6 +147,9 @@ class RainLesson:
             rain = rain_for_wind(self._height, self._dx, wind_from_deg, RAINFALL_M_PER_YR)
             transect = crest_transect(self._height, rain, self._dx, wind_from_deg)
             picture = lesson_rain_render.render_rain_map(self._model, rain, wind_from_deg)
-            run = RainRun(wind_from_deg, transect, base64.b64encode(picture).decode("ascii"))
+            relief = lesson_rain_render.render_relief_map(self._model, wind_from_deg)
+            run = RainRun(
+                wind_from_deg, transect, base64.b64encode(picture).decode("ascii"), base64.b64encode(relief).decode("ascii"),
+            )
             self._runs[wind_from_deg] = run
             return run

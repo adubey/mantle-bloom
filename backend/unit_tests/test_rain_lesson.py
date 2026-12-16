@@ -114,6 +114,9 @@ def test_the_map_is_a_picture_of_the_range_with_its_crest_marked(lesson):
     assert (pixels.min(axis=2) > 235).mean() > 0.002, "the white crest line is drawn"
     left, right = pixels[:, :150].mean(axis=(0, 1)), pixels[:, -150:].mean(axis=(0, 1))
     assert left[2] != pytest.approx(right[2], abs=5), "the two sides of the range differ in colour"
+    relief = np.asarray(Image.open(io.BytesIO(base64.b64decode(run.relief_base64))).convert("RGB")).astype(int)
+    assert relief.shape == pixels.shape
+    assert np.abs(relief[..., 0] - relief[..., 2]).max() < 12, "the no-rain map is grey: rain colours are only for rain"
 
 
 @pytestmark_range
@@ -128,7 +131,7 @@ def test_route_returns_the_snapped_answer_and_rejects_nonsense(lesson):
     body = reply.json()
     assert body["wind_from_deg"] == 0 and len(body["distance_km"]) == len(body["rain_mm_per_yr"]) == len(body["height_m"])
     assert body["rain_ramp"][0] == {"mm_per_yr": 0, "rgb": list(lesson_rain_render.RAIN_RAMP[0][1])}
-    assert body["lee_mm_per_yr"] < body["upwind_mm_per_yr"]
+    assert body["relief_base64"] and body["lee_mm_per_yr"] < body["upwind_mm_per_yr"]
     assert "max-age" in reply.headers["cache-control"]
     assert client.get("/public/lessons/rain-shadow", params={"wind_from": "nan"}).status_code == 400
     assert client.get("/public/lessons/rain-shadow", params={"wind_from": "north"}).status_code == 422
