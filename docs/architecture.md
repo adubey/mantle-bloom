@@ -214,7 +214,9 @@ that overlay over Elevation & Biome. Recordings show no overlays. The event cons
 
 A separate regional model beside the planet simulation. `range_api.py` serves `/range/api/*`
 and holds one `range_model.MountainRange`, which uses `range_tectonics.py`,
-`range_climate.py` and the `rust/src/range.rs` kernel. The page is `frontend/src/range/`,
+`range_climate.py` and the `rust/src/range.rs` kernel; `range_glacier.py` provides a 1D
+transient flowline glacier solver on a traced valley without changing the geological step.
+The page is `frontend/src/range/`,
 loaded lazily by `main.tsx`. `useRangeSession` owns the current decoded pixel buffers;
 `rangeFrame.ts` overwrites compatible buffers on the next response while returning a new
 state wrapper. These arrays represent the live view, not retained historical snapshots.

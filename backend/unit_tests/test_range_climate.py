@@ -36,3 +36,14 @@ def test_high_cold_ground_keeps_more_snow_than_it_can_melt():
 
     assert snow[0] < melt[0]
     assert snow[1] > melt[1]
+
+
+def test_snowline_elevation_matches_zero_balance_and_rises_when_warmer():
+    precip = np.array([1.5, 1.5])
+    ela_cool = c.snowline_elevation_m(precip, 32.0, -2.0)
+    ela_warm = c.snowline_elevation_m(precip, 32.0, +2.0)
+
+    snow, melt = c.snow_and_melt(ela_cool, precip, 32.0, -2.0)
+    np.testing.assert_allclose(snow, melt, atol=1e-3)
+    assert np.all(ela_warm > ela_cool)
+    assert np.isinf(c.snowline_elevation_m(0.0, 32.0, 0.0))
