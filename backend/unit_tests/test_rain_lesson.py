@@ -48,6 +48,11 @@ def test_a_wind_from_the_north_reads_the_map_turned_over_so_upwind_is_still_on_t
     assert north.upwind_mm_per_yr == 0 and north.lee_mm_per_yr == 500
 
 
+def test_the_shadow_ratio_is_one_when_there_is_no_upwind_rain_to_compare_with():
+    dry = lesson_rain.Transect([0.0], [0], [0], 0, 5)
+    assert dry.shadow_ratio == 1.0
+
+
 def test_the_transect_refuses_a_wind_along_the_range():
     height = _ridge()
     with pytest.raises(ValueError):

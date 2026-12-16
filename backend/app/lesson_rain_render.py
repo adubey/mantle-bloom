@@ -50,7 +50,7 @@ def turn_for_wind(grid: np.ndarray, wind_from_deg: int) -> np.ndarray:
 def _crest_mask(model: range_model.MountainRange) -> np.ndarray:
     """The crest line, three cells wide, so it survives JPEG and a small screen."""
     n = model.n
-    crest = lesson_rain.crest_rows(range_model._block_mean(model.z, model.coarse_n), SIZE_COARSE_DX)
+    crest = lesson_rain.crest_rows(range_model._block_mean(model.z, model.coarse_n), range_model.SIZE_M / model.coarse_n)
     scale = n // model.coarse_n
     middle = np.repeat(crest, scale) * scale + scale // 2
     on_crest = np.zeros((n, n), bool)
@@ -90,5 +90,3 @@ def render_relief_map(model: range_model.MountainRange, wind_from_deg: int) -> b
     color = np.where(_crest_mask(model)[..., None], np.array(CREST_COLOR) / 255.0, color)
     return _jpeg(color, wind_from_deg)
 
-
-SIZE_COARSE_DX = range_model.SIZE_M / range_model.COARSE_N

@@ -50,8 +50,9 @@ class Transect:
 
     @property
     def shadow_ratio(self) -> float:
-        """Lee rain over upwind rain: 1 means no rain shadow, and the smaller, the stronger."""
-        return self.lee_mm_per_yr / self.upwind_mm_per_yr
+        """Lee rain over upwind rain: 1 means no rain shadow, and the smaller, the stronger. 1 when there is
+        no upwind rain to compare with."""
+        return self.lee_mm_per_yr / self.upwind_mm_per_yr if self.upwind_mm_per_yr else 1.0
 
 
 def rain_for_wind(height: np.ndarray, dx: float, wind_from_deg: float, rainfall_m_per_yr: float) -> np.ndarray:
