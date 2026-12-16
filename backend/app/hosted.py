@@ -501,6 +501,24 @@ async def _lesson_rain_sandbox(request: Request, terrain: str, wind_from: float 
     return await _proxy(request)
 
 
+async def _lesson_glacier_custom(request: Request) -> Response:
+    """A custom-profile glacier lesson run (#1249), validated and rate-limited."""
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(400, "invalid JSON body") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("bed_m"), list):
+        raise HTTPException(400, "bed_m list is required")
+    try:
+        lesson_params.clamp_glacier_bed([float(v) for v in payload["bed_m"]])
+        lesson_params.snap_glacier_temp(float(payload.get("temp_offset_c", 0.0)))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
 async def _overlay(
     world_id: str, request: Request, layer: str = "",
     width: int = public_view.GUEST_DEFAULT_WIDTH, height: int = public_view.GUEST_DEFAULT_HEIGHT,
@@ -649,6 +667,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/lessons/glacier", _lesson_glacier)
     app.add_api_route("/public/lessons/rain-shadow", _lesson_rain_shadow)
     app.add_api_route("/public/lessons/rain-shadow/sandbox", _lesson_rain_sandbox)
+    app.add_api_route("/public/lessons/glacier/custom", _lesson_glacier_custom, methods=["POST"])
     app.add_api_route("/classroom/lessons/sea-level", _classroom_sea_level)
     app.add_api_route("/worlds", _admin_list)
     app.add_api_route("/_worker/{path:path}", _private_route, include_in_schema=False)

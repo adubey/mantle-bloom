@@ -132,6 +132,9 @@ possible, so a step never waits for the model.
   keyboard focus). Do not add a panel of everything.
 - Predict, experiment, observe, explain. Ask for a guess, let the student move the real model, then
   show the guess beside the model's answer. A lesson decides whether to score the guess.
+- **Free exploration at the end.** After the comparison, give the student a free-exploration step
+  (or open the controls on the final step) where they can try their own inputs—such as drawing
+  their own mountain-range profile and changing temperature themselves—backed by the real engine.
 - Put the lesson's numbers and shapes in `<slug>Model.ts` with unit tests; the component is for layout and words.
 - A question box (#1226) is planned; the shell has no slot for it yet beyond the side `aside` area.
 

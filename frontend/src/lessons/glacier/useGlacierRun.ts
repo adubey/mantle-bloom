@@ -8,6 +8,7 @@ import type { GlacierRun } from "./glacierModel";
 
 export interface GlacierApi {
   run(tempOffsetC: number): Promise<GlacierRun>;
+  runCustom(bedM: number[], tempOffsetC: number): Promise<GlacierRun>;
 }
 
 const RESPONSE_VERSION = 1;
@@ -55,6 +56,35 @@ export const glacierApi: GlacierApi = {
       iceFrames: body.ice_frames,
       lengthKm: body.length_km,
       imageUrls: body.images.map((b64) => `data:image/jpeg;base64,${b64}`),
+    };
+  },
+  async runCustom(bedM, tempOffsetC) {
+    const res = await fetch(`${API_BASE}/public/lessons/glacier/custom`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bed_m: bedM, temp_offset_c: tempOffsetC }),
+    });
+    if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
+    const body = (await res.json()) as Partial<GlacierBody>;
+    if (
+      typeof body.temp_offset_c !== "number" ||
+      typeof body.step_years !== "number" ||
+      typeof body.snowline_m !== "number" ||
+      typeof body.baseline_snowline_m !== "number" ||
+      ![body.distance_km, body.bed_m, body.ice_frames, body.length_km].every(Array.isArray)
+    ) {
+      throw new Error(t("error.incomplete"));
+    }
+    return {
+      tempOffsetC: body.temp_offset_c,
+      stepYears: body.step_years,
+      distanceKm: body.distance_km as number[],
+      bedM: body.bed_m as number[],
+      snowlineM: body.snowline_m,
+      baselineSnowlineM: body.baseline_snowline_m,
+      iceFrames: body.ice_frames as number[][],
+      lengthKm: body.length_km as number[],
+      imageUrls: [],
     };
   },
 };

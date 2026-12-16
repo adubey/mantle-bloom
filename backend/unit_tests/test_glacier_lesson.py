@@ -77,3 +77,14 @@ def test_glacier_route_returns_run_and_validates_query(lesson):
 
     bad = client.get("/public/lessons/glacier?temp=nan")
     assert bad.status_code == 400
+
+    custom_bed = [3200 - 150 * i for i in range(lesson_params.GLACIER_PROFILE_POINTS)]
+    custom_ok = client.post("/public/lessons/glacier/custom", json={"bed_m": custom_bed, "temp_offset_c": -2})
+    assert custom_ok.status_code == 200
+    custom_body = custom_ok.json()
+    assert custom_body["temp_offset_c"] == -2
+    assert len(custom_body["ice_frames"]) == lesson_glacier.RESPONSE_STEPS + 1
+    assert custom_body["length_km"][-1] > custom_body["length_km"][0]
+
+    custom_bad = client.post("/public/lessons/glacier/custom", json={"bed_m": [1000.0], "temp_offset_c": 0})
+    assert custom_bad.status_code == 400

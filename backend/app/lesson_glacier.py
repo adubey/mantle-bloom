@@ -20,7 +20,7 @@ SEED = 22
 GRID_CELLS = 500  # 2 km cells
 BUILD_STEPS = 15
 BUILD_STEP_YEARS = 20_000.0
-LATITUDE_DEG = 46.0
+LATITUDE_DEG = 48.0
 SPINUP_YEARS = 600.0
 RESPONSE_STEP_YEARS = 25.0
 RESPONSE_STEPS = 20  # 0 to 500 model years
@@ -171,3 +171,40 @@ class GlacierLesson:
             self._model, ice_crop_m, temp_offset_c, self._window,
         )
         return base64.b64encode(jpeg).decode("ascii")
+
+    def custom_run(self, bed_m: list[float], temp_offset_c: int) -> GlacierRun:
+        """Run the 1D transient solver on a student-drawn mountain profile `bed_m`."""
+        precip = self._crop.precip_m_per_yr[self._local_rows, self._local_cols]
+        dx_m = self._crop.dx_m
+        custom_flowline = range_glacier.GlacierFlowline(
+            bed_m=np.asarray(bed_m, dtype=np.float64),
+            width_m=np.full(len(bed_m), dx_m, dtype=np.float64),
+            precip_m_per_yr=precip,
+            dx_m=dx_m,
+            latitude_deg=LATITUDE_DEG,
+            temperature_offset_c=0.0,
+        )
+        glacier = range_glacier.FlowlineGlacier(custom_flowline)
+        glacier.step(SPINUP_YEARS)
+        baseline_snowline = int(round(float(glacier.snowline_m().mean())))
+        ice_frames = [[int(round(float(v))) for v in glacier.ice_m]]
+        length_km = [round(glacier.glacier_length_km(), 1)]
+
+        glacier.set_temperature_offset(float(temp_offset_c))
+        snowline_m = int(round(float(glacier.snowline_m().mean())))
+        for _ in range(RESPONSE_STEPS):
+            glacier.step(RESPONSE_STEP_YEARS)
+            ice_frames.append([int(round(float(v))) for v in glacier.ice_m])
+            length_km.append(round(glacier.glacier_length_km(), 1))
+
+        return GlacierRun(
+            temp_offset_c=temp_offset_c,
+            step_years=RESPONSE_STEP_YEARS,
+            distance_km=self._distance_km,
+            bed_m=[int(round(float(v))) for v in bed_m],
+            snowline_m=snowline_m,
+            baseline_snowline_m=baseline_snowline,
+            ice_frames=ice_frames,
+            length_km=length_km,
+            images=[],
+        )
