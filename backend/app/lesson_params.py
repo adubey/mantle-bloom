@@ -43,3 +43,19 @@ def snap_river_change(change_m: float) -> int:
         raise ValueError("the outlet change must be a finite number of metres")
     clamped = min(max(change_m, RIVER_CHANGE_MIN_M), RIVER_CHANGE_MAX_M)
     return int(round(clamped / RIVER_CHANGE_STEP_M)) * RIVER_CHANGE_STEP_M
+
+
+# The glacier lesson's slider: temperature offset from today's mountain climate, in 1 deg C
+# steps (-4 to +4 C). Nine distinct runs exist, so the server can cache them all.
+GLACIER_TEMP_MIN_C = -4
+GLACIER_TEMP_MAX_C = 4
+GLACIER_TEMP_STEP_C = 1
+
+
+def snap_glacier_temp(temp_c: float) -> int:
+    """The glacier lesson's temperature offset nearest to `temp_c`, clamped to its range.
+    Raises ValueError for NaN or infinity."""
+    if not math.isfinite(temp_c):
+        raise ValueError("temperature change must be a finite number of degrees")
+    clamped = min(max(temp_c, GLACIER_TEMP_MIN_C), GLACIER_TEMP_MAX_C)
+    return int(round(clamped / GLACIER_TEMP_STEP_C)) * GLACIER_TEMP_STEP_C
