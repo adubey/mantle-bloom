@@ -64,6 +64,9 @@ water ledgers were `5.49e-15` and `7.21e-15`. Vapor and cloud stayed positive, w
 A fresh four-call profile of the built fast-seed path on that same evolved save measured warm
 calls at `1.318`, `1.224` and `1.203 s` (median `1.224 s`, peak RSS 840 MB). It used zero
 predictor sweeps in both seasons, with the same closure counts, nonlinear residuals and ledgers.
+These historical profiles predate seed-failure telemetry. Their zero sweep counts exclude a
+Gauss-Seidel seed fallback, but do not establish whether an earlier Krylov seed error fell back
+to zero; new profiles expose both `seed_failures` and `strict_retry` directly.
 
 ## Contiguous graph experiment
 
@@ -140,7 +143,17 @@ repeat timing before keeping that part of the patch. The other issue hypotheses 
 unevaluated. The experiment does not support loosening the final nonlinear residual, water
 ledger, positivity, or the strict recovery path.
 
-The comparison harness is `bin/debug/compare_issue1241_seed_tolerance.py`. Raw JSON captures,
+Review follow-up: predictor solves now accept up to five times their requested linear residual,
+avoiding an unnecessary relaxation retry for a small true-residual overshoot. Rust unit tests
+cover humidity closure, seed failure recovery, strict retry, and coarse humidity-field averaging.
+The debug profiles include seed-failure and strict-retry counts. The experiment-only comparison
+harness was removed because its temporary strict-Newton switch is absent from the production
+head.
+
+The strict-vs-inexact Newton comparison used a temporary experiment harness and
+`MANTLE_BLOOM_STRICT_NEWTON` switch. Both were removed after capture; the published measurements
+below are historical captures, not a runnable A/B harness on the production head. The current
+profiling harness reports seed failures and strict retries for future runs. Raw JSON captures,
 traces, and their SHA-256 manifest are kept in the private issue capture directory rather than
 in the repository. The JSON capture checksums are:
 
@@ -162,17 +175,15 @@ in the repository. The JSON capture checksums are:
 | `earth-regions-koppen.json` | `ac2ed51fcc25be2504696887ab34a9c424d7a2c01314cdb7667cb9a12441a482` |
 | `evolved-67myr-regions-koppen.json` | `1fb285a8f1a30fd4ad65b03e1559c6b65352df1af88b65d27336c494d8043c8c` |
 
-The initial instrumented A/B used the issue #1241 scripts against a temporary PR #1207
-worktree with `MANTLE_BLOOM_LFPM_TRACE=1`; the candidate also set
-`MANTLE_BLOOM_SEED_TOLERANCE=1e-8`. The strict-vs-inexact field comparison used a temporary
-`MANTLE_BLOOM_STRICT_NEWTON` switch that was removed from the production source after capture.
-The production-path profiles used
+The initial instrumented A/B used issue #1241 scripts against a temporary PR #1207 worktree
+with `MANTLE_BLOOM_LFPM_TRACE=1`; the candidate also set
+`MANTLE_BLOOM_SEED_TOLERANCE=1e-8`. The production-path profiles used
 `profile_issue1240_climate.py <save> --runs 4 --out <capture.json>` against the issue-specific
 fast-seed branch stacked on PR #1207. The regional/Köppen harness made one control and one
 candidate call per save in the instrumented experiment.
 
 The profile JSON `commit` field is the PR #1207 base commit because these measurements were
-made with uncommitted issue changes. The current solver patch has SHA-256
+made with uncommitted issue changes. The solver patch used for these historical captures had SHA-256
 `ab53d73681a57988a967b81583b4e7b6993bfb037942085cbff1df06d02a4f4b`; the full-step harness
 `bin/debug/profile_issue1241_world_step.py` has SHA-256
 `554a1d93f36114de131c29f3de686699ea5db09e9b31c57185ffec11c8f28c1f`.

@@ -27,6 +27,8 @@ class LFPMSolution:
     relative_linear_residual: float | None = None
     layer_states: tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]] | None = None
     closure_iterations: int = 0
+    seed_failures: int = 0
+    strict_retry: bool = False
 
 
 def solve_lfpm(
@@ -91,7 +93,7 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
             np.broadcast_to(condensation_rate_s, (n,)),
             np.broadcast_to(cloud_exchange_rate_s, (n,)),
         ))
-    columns, krylov, sweeps, active, residual, ledger = solve_lfpm_rs(
+    columns, krylov, sweeps, active, residual, ledger, seed_failures, strict_retry = solve_lfpm_rs(
         pairs, rates, fields, tau_c_s, tau_f_s,
         coarse_start=coarse_start, max_krylov=max_krylov, max_active=max_active, initial=initial,
         signed_trial=signed_trial,
@@ -102,7 +104,11 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
     water = LFPMReferenceResult(vapor, cloud, evaporation, rain, (1 - fields[:, 1]) * rain, ledger, active)
     # Label intermediate signed results separately from accepted S1 solutions.
     tier = "signed_trial" if signed_trial else ("S3" if sweeps else "S1")
-    return LFPMSolution(water, tier, krylov, sweeps, residual)
+    return LFPMSolution(
+        water, tier, krylov, sweeps, residual,
+        seed_failures=seed_failures,
+        strict_retry=strict_retry,
+    )
 
 
 def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
@@ -136,7 +142,7 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
         raise ValueError("invalid humidity LFPM forcing")
     pairs = np.asarray(pairs, dtype=np.int64)
     rates = np.asarray(rates, dtype=float)
-    columns, krylov, sweeps, iterations, residual, ledger = solve_lfpm_rs(
+    columns, krylov, sweeps, iterations, residual, ledger, seed_failures, strict_retry = solve_lfpm_rs(
         pairs, rates, fields, tau_c_s, tau_f_s, coarse_start=False,
         max_krylov=1200,
         max_nonlinear=max_nonlinear, humidity_tolerance=humidity_tolerance,
@@ -148,7 +154,8 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                                (1.0 - fields[:, 1]) * rain, ledger, iterations)
     tier = "S3" if sweeps else "S1"
     return LFPMSolution(water, tier, krylov, sweeps, residual,
-                        closure_iterations=iterations)
+                        closure_iterations=iterations, seed_failures=seed_failures,
+                        strict_retry=strict_retry)
 
 
 def saturation_column(temp_c, mixing_depth_m=2000.0):

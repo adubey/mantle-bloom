@@ -402,6 +402,8 @@ def _solve_layered_season(
             (raw.vapor_kg_m2[n:2*n], raw.cloud_kg_m2[n:2*n]),
         ),
         solution.closure_iterations,
+        solution.seed_failures,
+        solution.strict_retry,
     )
 
 

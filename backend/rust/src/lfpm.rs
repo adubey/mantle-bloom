@@ -352,6 +352,21 @@ struct Report {
     active_steps: usize,
     relative_linear: f64,
     ledger: f64,
+    seed_failures: usize,
+    strict_retry: bool,
+}
+
+fn recover_strictly(
+    fast: Result<Report, &'static str>,
+    strict_attempt: impl FnOnce() -> Result<Report, &'static str>,
+) -> Result<Report, &'static str> {
+    match fast {
+        Ok(report) => Ok(report),
+        Err(_) => strict_attempt().map(|mut report| {
+            report.strict_retry = true;
+            report
+        }),
+    }
 }
 
 impl Solver {
@@ -389,6 +404,10 @@ impl Solver {
             report.relative_linear = (dot(&error, &error) / norm_sq).sqrt();
             let tolerance = if self.signed_trial {
                 5.0 * self.signed_krylov_tolerance
+            } else if self.seed_predictor {
+                // #1241: a seed is only a predictor, so accept a small true-residual
+                // overshoot rather than restarting the positive solve with relaxation.
+                5.0 * self.positive_krylov_tolerance.max(1e-14)
             } else {
                 self.positive_krylov_tolerance.max(5e-14)
             };
@@ -446,6 +465,8 @@ impl Solver {
             active_steps: 0,
             relative_linear: 0.0,
             ledger: 0.0,
+            seed_failures: 0,
+            strict_retry: false,
         };
         let mut active: Vec<_> = cells
             .iter()
@@ -503,15 +524,15 @@ impl Solver {
         tolerance: f64,
     ) -> Result<Report, &'static str> {
         // #1241: try a cheap seed first, then retry strictly if nonlinear closure stalls.
-        self.solve_humidity_with_seed_tolerance(
+        let fast = self.solve_humidity_with_seed_tolerance(
             cells,
             faces,
             max_nonlinear,
             tolerance,
             HUMIDITY_SEED_TOLERANCE,
             true,
-        )
-        .or_else(|_| {
+        );
+        recover_strictly(fast, || {
             self.solve_humidity_with_seed_tolerance(
                 cells,
                 faces,
@@ -546,9 +567,9 @@ impl Solver {
             ..*self
         };
         let seed = seed_solver.solve_with_graph(&seed_cells, &graph, vec![[0.0; 2]; cells.len()]);
-        let (mut water, mut total_krylov, mut total_sweeps) = match seed {
-            Ok(report) => (report.water, report.krylov_steps, report.sweeps),
-            Err(_) => (vec![[0.0; 2]; cells.len()], 0, 0),
+        let (mut water, mut total_krylov, mut total_sweeps, seed_failures) = match seed {
+            Ok(report) => (report.water, report.krylov_steps, report.sweeps, 0),
+            Err(_) => (vec![[0.0; 2]; cells.len()], 0, 0, 1),
         };
         for nonlinear_step in 1..=max_nonlinear {
             let (residual, norm, objective, _) = humidity_residual(&graph, cells, &water, self.fallout);
@@ -562,6 +583,8 @@ impl Solver {
                         active_steps: nonlinear_step - 1,
                         relative_linear: norm,
                         ledger: error,
+                        seed_failures,
+                        strict_retry: false,
                     })
                 } else {
                     Err("LFPM humidity closure water ledger exceeds tolerance")
@@ -592,6 +615,8 @@ impl Solver {
                 active_steps: 0,
                 relative_linear: 0.0,
                 ledger: 0.0,
+                seed_failures: 0,
+                strict_retry: false,
             };
             let signed_krylov_tolerance = if inexact_newton {
                 (norm.sqrt() * 1e-3).clamp(STRICT_SIGNED_KRYLOV_TOLERANCE, 1e-3)
@@ -696,7 +721,7 @@ pub fn solve_lfpm_rs<'py>(
     signed_trial: bool,
     max_nonlinear: usize,
     humidity_tolerance: f64,
-) -> PyResult<(Bound<'py, PyArray2<f64>>, usize, usize, usize, f64, f64)> {
+) -> PyResult<(Bound<'py, PyArray2<f64>>, usize, usize, usize, f64, f64, usize, bool)> {
     let (pairs, rates, fields) = (pairs.as_array(), rates_s.as_array(), fields.as_array());
     let n = fields.nrows();
     if n < 12
@@ -819,6 +844,8 @@ pub fn solve_lfpm_rs<'py>(
         report.active_steps,
         report.relative_linear,
         report.ledger,
+        report.seed_failures,
+        report.strict_retry,
     ))
 }
 
@@ -869,6 +896,26 @@ mod tests {
         }
     }
 
+    fn humidity_cells() -> Vec<Cell> {
+        let mut cells = vec![
+            Cell {
+                beta: 6.0,
+                recycling: 0.18,
+                source: 1e-6,
+                evap: 6e-6,
+                saturation: 30.0,
+                condensation: 1.0 / 1500.0,
+                exchange: 6.0 / 1500.0,
+                cloud_saturation: 24.0,
+                humidity_spread: 0.1,
+                background_exchange: 0.01,
+            };
+            12
+        ];
+        cells[0].source = 3e-5;
+        cells
+    }
+
     #[test]
     fn closed_transport_conserves_water_and_fallback_matches_krylov() {
         let (cells, faces) = closed_ring();
@@ -899,5 +946,94 @@ mod tests {
             .unwrap();
         assert_eq!(report.water, vec![[0.0; 2]; cells.len()]);
         assert_eq!(report.ledger, 0.0);
+    }
+
+    #[test]
+    fn humidity_closure_converges_and_reports_seed_status() {
+        let cells = humidity_cells();
+        let report = solver(300)
+            .solve_humidity(&cells, &[], 40, 1e-8)
+            .unwrap();
+        assert!(report.relative_linear <= 1e-8);
+        assert!(report.ledger < 1e-8);
+        assert!(positive(&report.water));
+        assert_eq!(report.seed_failures, 0);
+        assert!(!report.strict_retry);
+    }
+
+    #[test]
+    fn humidity_seed_failure_is_visible_and_closure_recovers_from_zero() {
+        let cells = humidity_cells();
+        let mut limited = solver(300);
+        // Make only the linear predictor fail; nonlinear closure still has its Newton solve.
+        limited.max_active = 0;
+        let report = limited
+            .solve_humidity_with_seed_tolerance(
+                &cells,
+                &[],
+                40,
+                1e-8,
+                HUMIDITY_SEED_TOLERANCE,
+                true,
+            )
+            .unwrap();
+        assert_eq!(report.seed_failures, 1);
+        assert!(!report.strict_retry);
+        assert!(report.ledger < 1e-8);
+        assert!(positive(&report.water));
+    }
+
+    #[test]
+    fn strict_retry_runs_after_fast_closure_error() {
+        let cells = humidity_cells();
+        let strict_solver = solver(300);
+        let report = recover_strictly(Err("injected fast-path failure"), || {
+            strict_solver.solve_humidity_with_seed_tolerance(
+                &cells,
+                &[],
+                40,
+                1e-8,
+                STRICT_HUMIDITY_SEED_TOLERANCE,
+                false,
+            )
+        })
+        .unwrap();
+        assert!(report.strict_retry);
+        assert_eq!(report.seed_failures, 0);
+        assert!(report.ledger < 1e-8);
+        assert!(positive(&report.water));
+    }
+
+    #[test]
+    fn coarse_problem_averages_humidity_closure_fields() {
+        let mut cells = humidity_cells();
+        for (i, cell) in cells.iter_mut().enumerate() {
+            let value = i as f64;
+            cell.beta = 2.0 + value;
+            cell.recycling = value / 100.0;
+            cell.source = 1.0 + value;
+            cell.evap = 1.0 + value;
+            cell.saturation = 10.0 + 2.0 * value;
+            cell.condensation = 0.1 + value;
+            cell.exchange = 0.2 + value;
+            cell.cloud_saturation = 20.0 + value;
+            cell.humidity_spread = value / 100.0;
+            cell.background_exchange = 0.01 + value / 100.0;
+        }
+        let (coarse, edges) = coarse_problem(&cells, &[]);
+        assert_eq!(coarse.len(), 3);
+        assert!(edges.is_empty());
+        let mean = |values: &[f64]| values.iter().sum::<f64>() / 4.0;
+        let first = &coarse[0];
+        assert_eq!(first.beta, mean(&[2.0, 3.0, 4.0, 5.0]));
+        assert_eq!(first.recycling, mean(&[0.0, 0.01, 0.02, 0.03]));
+        assert_eq!(first.source, mean(&[1.0, 2.0, 3.0, 4.0]));
+        assert_eq!(first.condensation, mean(&[0.1, 1.1, 2.1, 3.1]));
+        assert_eq!(first.exchange, mean(&[0.2, 1.2, 2.2, 3.2]));
+        assert_eq!(first.cloud_saturation, mean(&[20.0, 21.0, 22.0, 23.0]));
+        assert_eq!(first.humidity_spread, mean(&[0.0, 0.01, 0.02, 0.03]));
+        assert_eq!(first.background_exchange, mean(&[0.01, 0.02, 0.03, 0.04]));
+        let weighted_saturation = (1.0 * 10.0 + 2.0 * 12.0 + 3.0 * 14.0 + 4.0 * 16.0) / 10.0;
+        assert_eq!(first.saturation, weighted_saturation);
     }
 }
