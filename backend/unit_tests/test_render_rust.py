@@ -12,8 +12,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from app import _render_rust, geometry, render_image
+from app import _render_rust, geometry, persistence, render_image
 from app.hydroclimate import biomes, climate, sea_ice
+from app.world import generate_world
 
 from .render_fixtures import decode_png, force_python, stepped_world
 
@@ -97,22 +98,33 @@ def test_sea_ice_toggles_parity(monkeypatch):
         assert float(np.abs(rust_img[:, :, :3].astype(int) - py_img[:, :, :3].astype(int)).mean()) <= 1.5
 
 
-def test_disable_rust_env_falls_back_cleanly():
+def test_disable_rust_env_falls_back_cleanly(tmp_path):
+    # The world is generated here, with Rust, and only loaded and rendered in the Rust-disabled
+    # child. Generating inside the child ran the whole seasonal moisture solve in pure Python
+    # (131 s, and slower with each moisture change, #1184), which is not what this test is about:
+    # it checks that the adapters report unavailable and the render path still produces a PNG.
+    save = tmp_path / "world.bloom"
+    save.write_bytes(
+        persistence.save_world_bytes(
+            generate_world(seed=1, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+        )
+    )
     env = os.environ.copy()
     env["MANTLE_BLOOM_DISABLE_RUST"] = "1"
     code = (
-        "from app import _render_rust, render_image; "
-        "from app.hydroclimate import _biomes_rust, _spill_path_rust; "
-        "from app.world import generate_world; "
+        "import sys; "
+        "from app import _render_rust, render_image, persistence; "
+        "from app.hydroclimate import _biomes_rust, _spill_path_rust, hydrology; "
         "assert _render_rust.RUST_AVAILABLE is False; "
         "assert _biomes_rust.RUST_AVAILABLE is False; "
         "assert _spill_path_rust.RUST_AVAILABLE is False; "
-        "w = generate_world(seed=1, num_plates=4, node_density=0.5); "
+        "assert hydrology._spill_path_can_use_rust() is False; "
+        "w = persistence.load_world_bytes(open(sys.argv[1], 'rb').read()); "
         "b = render_image.render_png(w, 'behrmann', 'combined', 120, 68); "
         "assert b[:8] == b'\\x89PNG\\r\\n\\x1a\\n'"
     )
     proc = subprocess.run(
-        [sys.executable, "-c", code],
+        [sys.executable, "-c", code, str(save)],
         cwd=os.path.dirname(os.path.dirname(__file__)),
         env=env,
         capture_output=True,
