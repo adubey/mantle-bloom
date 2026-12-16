@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import binary_dilation
 
-from . import lesson_river_render, range_model
+from . import lesson_river_render, range_climate, range_model
 
 MAP_SIZE_PX = 480
 # Minimum ice thickness (m) drawn as glacier ice on the valley map.
@@ -25,18 +25,22 @@ def render_valley_map(
     model: range_model.MountainRange,
     path: np.ndarray,
     ice_m: np.ndarray,
-    snowline_m: float,
+    temp_offset_c: float,
     window: tuple[int, int, int, int],
 ) -> bytes:
     """Render the cropped valley window `(r0, r1, c0, c1)` as a JPEG showing terrain,
-    the current snowline contour, and the 1D glacier thickness `ice_m` along `path`."""
+    the local precipitation-dependent snowline contour, and the 1D glacier thickness
+    `ice_m` along `path`."""
     r0, r1, c0, c1 = window
     z = model.z[r0:r1, c0:c1]
     rain = range_model._upsample(model.precip, model.n)[r0:r1, c0:c1]
     color = lesson_river_render._ground(z, rain)
 
-    # Mark the snowline contour where terrain crosses `snowline_m`.
-    above = z >= snowline_m
+    # Mark the local snowline contour where terrain crosses the equilibrium line.
+    snowline_grid = range_climate.snowline_elevation_m(
+        rain, model.controls.latitude_deg, temp_offset_c,
+    )
+    above = z >= snowline_grid
     snowline_band = binary_dilation(above, iterations=1) & ~above
     color = lesson_river_render._mix(color, SNOWLINE_COLOR, snowline_band.astype(float) * 0.85)
 

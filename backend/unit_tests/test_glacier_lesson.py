@@ -28,6 +28,8 @@ def test_temperature_snaps_to_grid_and_clamps():
 
 
 def test_glacier_advances_under_cooling_and_retreats_with_lag_under_warming(lesson):
+    assert lesson._model.ice.max() > 0.0
+    assert lesson._start_ice.max() > 0.0
     base = lesson.run(0)
     cool = lesson.run(-3)
     warm = lesson.run(3)

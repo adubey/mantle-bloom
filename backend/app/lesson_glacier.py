@@ -108,6 +108,9 @@ class GlacierLesson:
         return r0, r0 + 2 * CROP_HALF_CELLS, c0, c0 + 2 * CROP_HALF_CELLS
 
     def run(self, temp_offset_c: int) -> GlacierRun:
+        cached = self._runs.get(temp_offset_c)
+        if cached is not None:
+            return cached
         with self._lock:
             cached = self._runs.get(temp_offset_c)
             if cached is not None:
@@ -121,7 +124,7 @@ class GlacierLesson:
         ice_frames = [[int(round(float(v))) for v in glacier.ice_m]]
         length_km = [round(glacier.glacier_length_km(), 1)]
         # Frame 0 shows the baseline (0 C) state before the temperature step takes effect.
-        images = [self._render(glacier.ice_m, self._baseline_snowline_m)]
+        images = [self._render(glacier.ice_m, 0.0)]
 
         glacier.set_temperature_offset(float(temp_offset_c))
         snowline_m = int(round(float(glacier.snowline_m().mean())))
@@ -129,7 +132,7 @@ class GlacierLesson:
             glacier.step(RESPONSE_STEP_YEARS)
             ice_frames.append([int(round(float(v))) for v in glacier.ice_m])
             length_km.append(round(glacier.glacier_length_km(), 1))
-            images.append(self._render(glacier.ice_m, snowline_m))
+            images.append(self._render(glacier.ice_m, float(temp_offset_c)))
 
         return GlacierRun(
             temp_offset_c=temp_offset_c,
@@ -143,8 +146,8 @@ class GlacierLesson:
             images=images,
         )
 
-    def _render(self, ice_m: np.ndarray, snowline_m: float) -> str:
-        png = lesson_glacier_render.render_valley_map(
-            self._model, self._path, ice_m, float(snowline_m), self._window,
+    def _render(self, ice_m: np.ndarray, temp_offset_c: float) -> str:
+        jpeg = lesson_glacier_render.render_valley_map(
+            self._model, self._path, ice_m, temp_offset_c, self._window,
         )
-        return base64.b64encode(png).decode("ascii")
+        return base64.b64encode(jpeg).decode("ascii")
