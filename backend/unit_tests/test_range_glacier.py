@@ -43,6 +43,48 @@ def test_flowline_conserves_ice_volume_across_advance_and_retreat():
     assert change == pytest.approx(budget, rel=1e-9, abs=1e-6)
 
 
+@pytest.mark.skipif(not m.available(), reason="needs the Rust extension")
+def test_2d_crop_conserves_volume_and_responds_with_lag():
+    ny, nx = 16, 16
+    dx = 2000.0
+    y, x = np.mgrid[0:ny, 0:nx]
+    bed = 3200.0 - 150.0 * y - 40.0 * np.abs(x - 8)
+    precip = np.full((ny, nx), 1.5)
+
+    crop = g.GlacierCrop2D(bed_m=bed, precip_m_per_yr=precip, dx_m=dx, latitude_deg=48.0)
+    start_vol = float(crop.ice_m.sum()) * dx**2
+    crop.step(400.0)
+    assert crop.ice_area_km2() > 0.0
+
+    crop.step(25.0, temperature_offset_c=+3.0)
+    vol_25 = float(crop.ice_m.sum()) * dx**2
+    crop.step(150.0)
+    vol_175 = float(crop.ice_m.sum()) * dx**2
+
+    assert vol_175 < vol_25
+    change = vol_175 - start_vol
+    budget = crop.snow_added_m3 - crop.melted_m3 - crop.edge_out_m3
+    assert change == pytest.approx(budget, rel=1e-9, abs=1e-4)
+
+
+@pytest.mark.skipif(not m.available(), reason="needs the Rust extension")
+def test_2d_thin_donor_next_to_thick_ice_conserves_volume():
+    ny, nx = 8, 8
+    dx = 1000.0
+    bed = np.tile(np.linspace(3000.0, 2000.0, nx), (ny, 1))
+    ice = np.zeros((ny, nx))
+    ice[3, 3] = 0.01
+    ice[3, 4] = 400.0
+    crop = g.GlacierCrop2D(
+        bed_m=bed, precip_m_per_yr=np.zeros((ny, nx)), dx_m=dx, latitude_deg=48.0, ice_m=ice,
+    )
+    start_vol = float(crop.ice_m.sum()) * dx**2
+    crop.step(5.0)
+    change = float(crop.ice_m.sum()) * dx**2 - start_vol
+    budget = crop.snow_added_m3 - crop.melted_m3 - crop.edge_out_m3
+    assert change == pytest.approx(budget, rel=1e-9, abs=1e-4)
+
+
 def test_cooling_grows_glacier_and_warming_shrinks_it():
     cool = g.FlowlineGlacier(_synthetic_flowline(temperature_offset_c=-2.0))
     cool.step(300.0)

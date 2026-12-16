@@ -16,6 +16,7 @@ mod lfpm;
 mod plastic;
 mod plate_partition;
 mod range;
+mod range_glacier;
 mod render;
 mod spatial;
 mod tectonics;
@@ -26,6 +27,7 @@ use pyo3::prelude::*;
 fn mantle_bloom_rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(lfpm::solve_lfpm_rs, m)?)?;
     m.add_function(wrap_pyfunction!(range::range_surface_step_rs, m)?)?;
+    m.add_function(wrap_pyfunction!(range_glacier::range_glacier_sia_step_rs, m)?)?;
     m.add_function(wrap_pyfunction!(climate_wind::solve_seasonal_winds_rs, m)?)?;
     m.add_function(wrap_pyfunction!(healpix_face_wind::project_face_wind_rs, m)?)?;
     m.add_function(wrap_pyfunction!(healpix_wind_probe::healpix_probe_pressure, m)?)?;
