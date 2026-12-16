@@ -101,6 +101,7 @@ export function useSandbox(api: SandboxApi = sandboxApi, settleMs = SETTLE_MS): 
       latest.current += 1;
       setAnswer(null);
       setBusy(false);
+      setError(null);
       return;
     }
     const mine = ++latest.current;

@@ -279,4 +279,13 @@ describe("useSandbox", () => {
     await waitFor(() => assert.ok(result.current.answer));
     assert.equal(result.current.error, null);
   });
+
+  it("drops an old error when the ground is cleared, since there is nothing left to ask about", async () => {
+    const failing: SandboxApi = { answer: async () => { throw new Error("down"); } };
+    const { result } = renderHook(() => useSandbox(failing, 1));
+    act(() => result.current.startWithRidge());
+    await waitFor(() => assert.match(result.current.error ?? "", /down/));
+    act(() => result.current.clear());
+    await waitFor(() => assert.equal(result.current.error, null));
+  });
 });
