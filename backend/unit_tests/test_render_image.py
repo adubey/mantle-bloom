@@ -30,8 +30,13 @@ def test_fill_rects_fallback_preserves_overlap_and_strided_buffers(monkeypatch, 
     np.testing.assert_array_equal(pixels, expected)
     assert not backing[:, 1::2].any()
 
-def _world(seed=1, num_plates=10, continental_fraction=0.4):
-    return generate_world(seed, num_plates=num_plates, continental_fraction=continental_fraction, cratons_first=False)
+def _world(seed=1, num_plates=10, continental_fraction=0.4, *, coarse=True):
+    # Coarse grids unless a test needs terrain detail (#1184): most of these check rendering
+    # mechanics, and generation at default density dominated their time.
+    grids = dict(node_density=0.5, climate_density=0.5, fluid_density=0.5) if coarse else {}
+    return generate_world(
+        seed, num_plates=num_plates, continental_fraction=continental_fraction, cratons_first=False, **grids
+    )
 
 
 def _set_one_node_channel(world, depth_m, width_m) -> int:
@@ -170,7 +175,7 @@ def test_render_grid_arrays_terrain_relief_is_opt_in():
 
 
 def test_render_png_terrain_toggles_only_change_the_elevation_view():
-    world = _world(num_plates=8)
+    world = _world(num_plates=8, coarse=False)  # needs enough relief for the tints to show
     plain = render_image.render_png(world, "behrmann", "elevation", 200, 111)
     with_mountains = render_image.render_png(world, "behrmann", "elevation", 200, 111, show_mountains=True)
     with_plains = render_image.render_png(world, "behrmann", "elevation", 200, 111, show_plains_plateaus=True)
