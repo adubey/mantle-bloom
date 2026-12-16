@@ -5,7 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from .lesson_params import snap_river_change, snap_sea_level
+from . import lesson_rain_render
+from .lesson_params import snap_rain_wind, snap_river_change, snap_sea_level
 from .lesson_store import LessonStore, LessonUnavailable
 
 # A map for a given level never changes, so a browser may keep it. Only the public lesson may sit
@@ -56,6 +57,31 @@ def create_router(store: LessonStore) -> APIRouter:
             {
                 "change_m": run.change_m, "step_years": run.step_years, "distance_km": run.distance_km,
                 "frames": run.frames, "lake_depth_m": run.lake_depth_m, "carve_along": run.carve_along, "lake_along": run.lake_along, "images": run.images, "cut_overlays": run.cut_overlays,
+            },
+            headers=_PUBLIC_CACHE,
+        )
+
+    @router.get("/public/lessons/rain-shadow")
+    def rain_shadow_lesson(wind_from: float = 180.0) -> JSONResponse:
+        """The rain on one mountain range under a wind from the south (180) or the north (0): `wind_from` is
+        snapped to whichever is nearer. The reply is the rain across the range lined up on its crest, and a map
+        of the rain turned so the wind blows from left to right."""
+        try:
+            snapped = snap_rain_wind(wind_from)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            run = store.rain().run(snapped)
+        except LessonUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        transect = run.transect
+        return JSONResponse(
+            {
+                "wind_from_deg": run.wind_from_deg, "distance_km": transect.distance_km,
+                "height_m": transect.height_m, "rain_mm_per_yr": transect.rain_mm_per_yr,
+                "upwind_mm_per_yr": transect.upwind_mm_per_yr, "lee_mm_per_yr": transect.lee_mm_per_yr,
+                "rain_ramp": [{"mm_per_yr": mm, "rgb": list(rgb)} for mm, rgb in lesson_rain_render.RAIN_RAMP],
+                "image_base64": run.image_base64,
             },
             headers=_PUBLIC_CACHE,
         )

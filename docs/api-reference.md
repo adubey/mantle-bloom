@@ -170,6 +170,20 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   save is needed) and cached.
   Same errors and rate limit as the sea-level route; `503` if the Rust extension is not built.
 
+- `GET /public/lessons/rain-shadow?wind_from=<bearing>`: the rain on one mountain range under a wind that crosses it,
+  from the south (`180`) or the north (`0`); `wind_from` is any compass bearing, snapped to the nearer of the two
+  (a tie goes to `180`), so two answers exist. The range is the fixed seed 22 after 40 steps of 20,000 years (about
+  4.2 km at the crest), built in memory (no save) and never stepped again: the wind only moves the rain, computed by
+  `range_climate.precipitation`, the call the range model makes each step. The reply is
+  `{"wind_from_deg", "distance_km", "height_m", "rain_mm_per_yr", "upwind_mm_per_yr", "lee_mm_per_yr", "rain_ramp", "image_base64"}`.
+  The first four arrays are the crest transect: every column is lined up on its own crest, then ground height and rain
+  are averaged at each distance from it, `-200` to `200` km in 4 km steps, upwind (negative) on the left whichever wind
+  blows. `upwind_mm_per_yr` and `lee_mm_per_yr` are the mean rain 20 to 100 km upwind and downwind of the crest (about
+  2,900 and 400 to 600 mm/yr, so the lee side gets about a fifth). `image_base64` is a 500 x 500 JPEG of the rain over
+  shaded relief, turned a quarter turn so the wind always blows from left to right, with the crest as a white line;
+  `rain_ramp` lists the `{mm_per_yr, rgb}` colour stops it uses, so a chart legend can match it. Same errors and
+  rate limit as the river route.
+
 ## World registry routes
 
 World identity and management metadata live outside the pickled `World` (#563),

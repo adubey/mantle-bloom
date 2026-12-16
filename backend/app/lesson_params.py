@@ -43,3 +43,18 @@ def snap_river_change(change_m: float) -> int:
         raise ValueError("the outlet change must be a finite number of metres")
     clamped = min(max(change_m, RIVER_CHANGE_MIN_M), RIVER_CHANGE_MAX_M)
     return int(round(clamped / RIVER_CHANGE_STEP_M)) * RIVER_CHANGE_STEP_M
+
+
+# The rain-shadow lesson (#1221) turns the wind between the two directions that cross its range: from the
+# south (180) and from the north (0). Two answers exist, so the server can cache both.
+RAIN_WINDS = (0, 180)
+
+
+def snap_rain_wind(wind_from_deg: float) -> int:
+    """The rain lesson's wind nearest to the compass bearing `wind_from_deg` (any angle, so 359 is a wind
+    from the north). A tie goes to the south wind. Raises ValueError for NaN or infinity."""
+    if not math.isfinite(wind_from_deg):
+        raise ValueError("the wind must be a finite compass bearing")
+    # Distance of the bearing from due north, 0 (north) to 180 (south).
+    from_north = abs((wind_from_deg + 180.0) % 360.0 - 180.0)
+    return 0 if from_north < 90.0 else 180
