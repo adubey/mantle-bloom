@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Choices } from "../Choices";
-import { LessonSlider } from "../Control";
+import { LessonSlider, TimeControl } from "../Control";
 import { Restartable, type EndReason } from "../Ended";
 import { formatNumber, t } from "../i18n";
 import { formatSigned } from "../stepMath";
@@ -85,30 +85,9 @@ function Stage({ river, frame, predicted, showCut }: { river: RiverView; frame: 
   );
 }
 
-function TimeControl({ river, frame, setFrame, last }: { river: RiverView; frame: number; setFrame: (k: number) => void; last: number }) {
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setInterval(() => setFrame(-1), PLAY_MS);
-    return () => clearInterval(timer);
-  }, [playing, setFrame]);
-  useEffect(() => {
-    if (playing && frame >= last) setPlaying(false);
-  }, [playing, frame, last]);
+function RiverTime({ river, frame, setFrame, last }: { river: RiverView; frame: number; setFrame: (k: number) => void; last: number }) {
   const step = river.shown?.stepYears ?? 50_000;
-  return (
-    <div className="lesson-slider">
-      <span className="lesson-slider-label">
-        <label htmlFor="river-time">{t("common.time")}</label>
-      </span>
-      <output htmlFor="river-time">{formatYears(frame * step)}</output>
-      <input id="river-time" type="range" min={0} max={last} step={1} value={frame}
-        onChange={(event) => { setPlaying(false); setFrame(Number(event.target.value)); }} />
-      <button type="button" className="lesson-btn" onClick={() => { if (frame >= last) setFrame(0); setPlaying(!playing); }}>
-        {playing ? t("common.pause") : t("common.play")}
-      </button>
-    </div>
-  );
+  return <TimeControl frame={frame} last={last} playMs={PLAY_MS} label={formatYears(frame * step)} setFrame={setFrame} />;
 }
 
 function Result({ river, choice }: { river: RiverView; choice: PredictionId | null }) {
@@ -175,7 +154,7 @@ function Lesson({ river, onEnd }: { river: RiverView; onEnd: (reason: EndReason)
       title: t("river.step4.title"),
       prompt: t("river.step4.prompt", { stepYears: formatNumber(river.shown?.stepYears ?? 50_000) }),
       canContinue: watched,
-      body: <TimeControl river={river} frame={frame} setFrame={move} last={last} />,
+      body: <RiverTime river={river} frame={frame} setFrame={move} last={last} />,
     },
     {
       title: t("river.step5.title"),
@@ -184,7 +163,7 @@ function Lesson({ river, onEnd }: { river: RiverView; onEnd: (reason: EndReason)
         <>
           <Result river={river} choice={choice} />
           <OutletSlider river={river} min={CHANGE_MIN_M} max={CHANGE_MAX_M} />
-          <TimeControl river={river} frame={frame} setFrame={move} last={last} />
+          <RiverTime river={river} frame={frame} setFrame={move} last={last} />
           <p className="lesson-note">
             {t("river.result.caveat")} {dropped ? t("river.result.landAt", { change: formatSigned(river.changeM) }) : ""}
           </p>
