@@ -20,14 +20,14 @@ SEED = 22
 GRID_CELLS = 500  # 2 km cells
 BUILD_STEPS = 15
 BUILD_STEP_YEARS = 20_000.0
-LATITUDE_DEG = 46.0
+LATITUDE_DEG = 48.0
 SPINUP_YEARS = 600.0
 RESPONSE_STEP_YEARS = 25.0
 RESPONSE_STEPS = 20  # 0 to 500 model years
 # Slice the traced valley to the upper reach where the glacier forms and advances/retreats,
-# with downstream margin so the profile chart stays focused on the glacier.
-VALLEY_CELLS = 24
-CROP_HALF_CELLS = 35
+# with a tight crop around the glacier so it fills the map and profile chart clearly.
+VALLEY_CELLS = 16
+CROP_HALF_CELLS = 14
 
 
 @dataclass(frozen=True)
@@ -101,8 +101,9 @@ class GlacierLesson:
 
     @staticmethod
     def _crop_window(rows: np.ndarray, cols: np.ndarray, n: int) -> tuple[int, int, int, int]:
-        mid_r = int(np.mean(rows))
-        mid_c = int(np.mean(cols))
+        focus = slice(0, min(10, len(rows)))
+        mid_r = int(np.mean(rows[focus]))
+        mid_c = int(np.mean(cols[focus]))
         r0 = max(0, min(mid_r - CROP_HALF_CELLS, n - 2 * CROP_HALF_CELLS))
         c0 = max(0, min(mid_c - CROP_HALF_CELLS, n - 2 * CROP_HALF_CELLS))
         return r0, r0 + 2 * CROP_HALF_CELLS, c0, c0 + 2 * CROP_HALF_CELLS
@@ -119,12 +120,17 @@ class GlacierLesson:
             self._runs[temp_offset_c] = result
             return result
 
-    def _simulate(self, temp_offset_c: int) -> GlacierRun:
-        glacier = range_glacier.FlowlineGlacier(self._flowline, ice_m=self._start_ice.copy())
+    def _step_run(
+        self,
+        glacier: range_glacier.FlowlineGlacier,
+        bed_m: list[int],
+        baseline_snowline: int,
+        temp_offset_c: int,
+        with_images: bool,
+    ) -> GlacierRun:
         ice_frames = [[int(round(float(v))) for v in glacier.ice_m]]
         length_km = [round(glacier.glacier_length_km(), 1)]
-        # Frame 0 shows the baseline (0 C) state before the temperature step takes effect.
-        images = [self._render(glacier.ice_m, 0.0)]
+        images = [self._render(glacier.ice_m, 0.0)] if with_images else []
 
         glacier.set_temperature_offset(float(temp_offset_c))
         snowline_m = int(round(float(glacier.snowline_m().mean())))
@@ -132,22 +138,45 @@ class GlacierLesson:
             glacier.step(RESPONSE_STEP_YEARS)
             ice_frames.append([int(round(float(v))) for v in glacier.ice_m])
             length_km.append(round(glacier.glacier_length_km(), 1))
-            images.append(self._render(glacier.ice_m, float(temp_offset_c)))
+            if with_images:
+                images.append(self._render(glacier.ice_m, float(temp_offset_c)))
 
         return GlacierRun(
             temp_offset_c=temp_offset_c,
             step_years=RESPONSE_STEP_YEARS,
             distance_km=self._distance_km,
-            bed_m=self._bed_m,
+            bed_m=bed_m,
             snowline_m=snowline_m,
-            baseline_snowline_m=self._baseline_snowline_m,
+            baseline_snowline_m=baseline_snowline,
             ice_frames=ice_frames,
             length_km=length_km,
             images=images,
         )
+
+    def _simulate(self, temp_offset_c: int) -> GlacierRun:
+        glacier = range_glacier.FlowlineGlacier(self._flowline, ice_m=self._start_ice.copy())
+        return self._step_run(glacier, self._bed_m, self._baseline_snowline_m, temp_offset_c, True)
 
     def _render(self, ice_m: np.ndarray, temp_offset_c: float) -> str:
         jpeg = lesson_glacier_render.render_valley_map(
             self._model, self._path, ice_m, temp_offset_c, self._window,
         )
         return base64.b64encode(jpeg).decode("ascii")
+
+    def custom_run(self, bed_m: list[float], temp_offset_c: int) -> GlacierRun:
+        """Run the 1D transient solver on a student-drawn mountain profile `bed_m`."""
+        f = self._flowline
+        custom_flowline = range_glacier.GlacierFlowline(
+            bed_m=np.asarray(bed_m, dtype=np.float64),
+            width_m=f.width_m,
+            precip_m_per_yr=f.precip_m_per_yr,
+            dx_m=f.dx_m,
+            latitude_deg=f.latitude_deg,
+            temperature_offset_c=0.0,
+        )
+        glacier = range_glacier.FlowlineGlacier(custom_flowline)
+        glacier.step(SPINUP_YEARS)
+        baseline_snowline = int(round(float(glacier.snowline_m().mean())))
+        return self._step_run(
+            glacier, [int(round(float(v))) for v in bed_m], baseline_snowline, temp_offset_c, False,
+        )

@@ -154,6 +154,7 @@
   "glacier.stage.mapAlt": "Mountain valley map at {temp} °C temperature change, glacier length {length} km",
   "glacier.stage.mapCaption": "Top view: the amber line is the snowline; white and blue ice fills the valley.",
   "glacier.stage.profileCaption": "Side view: ice thickness along the valley, with the dashed snowline.",
+  "glacier.stage.customProfileCaption": "Drag across the ridge and valley to draw your own mountain range.",
   "glacier.stage.timeCaption": "Glacier length over model years. Click the chart to mark where the front catches up.",
   "glacier.stage.snowline": "Snowline",
   "glacier.stage.length": "Glacier length",
@@ -185,5 +186,8 @@
   "glacier.step4.title": "Watch the front move",
   "glacier.step4.prompt": "Press Play or drag Time to step forward. Watch how many model years the glacier's end keeps moving after the temperature stopped changing.",
   "glacier.step5.title": "What you found",
-  "glacier.step5.prompt": "Click the time chart where the glacier stops retreating, then compare your prediction with the model. Try cooling (-4 °C) or warming (+4 °C) to see both directions."
+  "glacier.step5.prompt": "Click the time chart where the glacier stops retreating, then compare your prediction with the model. Next, try drawing your own mountain range.",
+  "glacier.step6.title": "Draw your own mountain",
+  "glacier.step6.prompt": "Drag on the mountain profile to reshape the peaks and valley, then change Temperature change and press Play to watch how a glacier answers.",
+  "glacier.free.reset": "Reset mountain"
 }

@@ -1,5 +1,6 @@
 // Side-profile valley chart and length-vs-time lag chart for the glacier lesson (#1218, #1249).
 
+import { useRef } from "react";
 import { t } from "../i18n";
 
 const SIZE = 480;
@@ -20,15 +21,41 @@ export interface ValleyProfileChartProps {
   tempOffsetC: number;
   yMin: number;
   yMax: number;
+  onDrawBed?: (bedM: number[]) => void;
+  onDrawEnd?: () => void;
 }
 
 export function ValleyProfileChart({
-  distanceKm, bedM, iceM, snowlineM, baselineSnowlineM, tempOffsetC, yMin, yMax,
+  distanceKm, bedM, iceM, snowlineM, baselineSnowlineM, tempOffsetC, yMin, yMax, onDrawBed, onDrawEnd,
 }: ValleyProfileChartProps) {
+  const dragging = useRef(false);
   const xMax = distanceKm[distanceKm.length - 1] || 1;
   const x = (d: number) => PAD.left + (d / xMax) * (SIZE - PAD.left - PAD.right);
   const y = (v: number) => SIZE - PAD.bottom - ((v - yMin) / (yMax - yMin)) * (SIZE - PAD.top - PAD.bottom);
   const floor = SIZE - PAD.bottom;
+
+  const paintAt = (clientX: number, clientY: number, svg: SVGSVGElement) => {
+    if (!onDrawBed) return;
+    const rect = svg.getBoundingClientRect();
+    const svgX = ((clientX - rect.left) / rect.width) * SIZE;
+    const svgY = ((clientY - rect.top) / rect.height) * SIZE;
+    const fracX = Math.min(Math.max((svgX - PAD.left) / (SIZE - PAD.left - PAD.right), 0), 1);
+    const fracY = Math.min(Math.max((floor - svgY) / (SIZE - PAD.top - PAD.bottom), 0), 1);
+    const targetKm = fracX * xMax;
+    const elev = Math.round(yMin + fracY * (yMax - yMin));
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < distanceKm.length; i++) {
+      const dist = Math.abs(distanceKm[i] - targetKm);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    const next = [...bedM];
+    next[best] = elev;
+    onDrawBed(next);
+  };
 
   const bedPath = `M${x(distanceKm[0]).toFixed(1)},${floor} `
     + bedM.map((b, i) => `L${x(distanceKm[i]).toFixed(1)},${y(b).toFixed(1)}`).join(" ")
@@ -43,7 +70,22 @@ export function ValleyProfileChart({
 
   return (
     <svg className="lesson-chart" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img"
-      aria-label={t("glacier.chart.profileAria", { snowline: snowlineM })}>
+      aria-label={t("glacier.chart.profileAria", { snowline: snowlineM })}
+      style={onDrawBed ? { cursor: "crosshair", touchAction: "none" } : undefined}
+      onPointerDown={onDrawBed ? (e) => {
+        dragging.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        paintAt(e.clientX, e.clientY, e.currentTarget);
+      } : undefined}
+      onPointerMove={onDrawBed ? (e) => {
+        if (dragging.current) paintAt(e.clientX, e.clientY, e.currentTarget);
+      } : undefined}
+      onPointerUp={onDrawBed ? () => {
+        if (dragging.current) {
+          dragging.current = false;
+          onDrawEnd?.();
+        }
+      } : undefined}>
       <path d={bedPath} fill={GROUND} />
       <path d={icePath} fill={ICE} stroke={ICE_STROKE} strokeWidth={1.5} />
       {tempOffsetC !== 0 && (

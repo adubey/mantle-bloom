@@ -19,6 +19,7 @@ const PLAY_MS = 350;
 const WARM_STEP = 2;
 const WATCH_STEP = 3;
 const RESULT_STEP = 4;
+const FREE_STEP = 5;
 
 function TempSlider({ glacier }: { glacier: GlacierView }) {
   return (
@@ -49,16 +50,96 @@ function GlacierTime({
   );
 }
 
+function StagePanels({
+  shown, k, lengthNow, showTimeChart, markedYear, onMarkYear, customBed, customRun, onDrawBed, onDrawEnd,
+}: {
+  shown: import("./glacierModel").GlacierRun;
+  k: number;
+  lengthNow: number;
+  showTimeChart: boolean;
+  markedYear: number | null;
+  onMarkYear?: (year: number) => void;
+  customBed: number[] | null;
+  customRun: import("./glacierModel").GlacierRun | null;
+  onDrawBed?: (bedM: number[]) => void;
+  onDrawEnd?: () => void;
+}) {
+  const drawing = Boolean(onDrawBed);
+  const bedShown = drawing && customBed ? customBed : shown.bedM;
+  const iceShown = drawing && customBed && !customRun ? bedShown.map(() => 0) : shown.iceFrames[k];
+  const timeView = showTimeChart || drawing;
+  return (
+    <div className="lesson-pair">
+      {drawing ? (
+        <figure>
+          <ValleyProfileChart
+            distanceKm={shown.distanceKm}
+            bedM={bedShown}
+            iceM={iceShown}
+            snowlineM={shown.snowlineM}
+            baselineSnowlineM={shown.baselineSnowlineM}
+            tempOffsetC={shown.tempOffsetC}
+            yMin={0}
+            yMax={4000}
+            onDrawBed={onDrawBed}
+            onDrawEnd={onDrawEnd}
+          />
+          <figcaption>{t("glacier.stage.customProfileCaption")}</figcaption>
+        </figure>
+      ) : (
+        <figure>
+          <div className="lesson-mapwrap">
+            <img
+              className="lesson-map"
+              data-shape="square"
+              src={shown.imageUrls[k]}
+              alt={t("glacier.stage.mapAlt", { temp: formatSigned(shown.tempOffsetC), length: lengthNow })}
+            />
+          </div>
+          <figcaption>{t("glacier.stage.mapCaption")}</figcaption>
+        </figure>
+      )}
+      <figure>
+        {timeView ? (
+          <LengthTimeChart
+            lengthKm={shown.lengthKm}
+            stepYears={shown.stepYears}
+            frame={k}
+            markedYear={drawing ? null : markedYear}
+            onMarkYear={drawing ? undefined : onMarkYear}
+          />
+        ) : (
+          <ValleyProfileChart
+            distanceKm={shown.distanceKm}
+            bedM={shown.bedM}
+            iceM={shown.iceFrames[k]}
+            snowlineM={shown.snowlineM}
+            baselineSnowlineM={shown.baselineSnowlineM}
+            tempOffsetC={shown.tempOffsetC}
+            {...heightAxis(shown.bedM, shown.iceFrames)}
+          />
+        )}
+        <figcaption>{timeView ? t("glacier.stage.timeCaption") : t("glacier.stage.profileCaption")}</figcaption>
+      </figure>
+    </div>
+  );
+}
+
 function Stage({
-  glacier, frame, showTimeChart, markedYear, onMarkYear,
+  glacier, frame, showTimeChart, markedYear, onMarkYear, customRun, customBed, customBusy, onDrawBed, onDrawEnd,
 }: {
   glacier: GlacierView;
   frame: number;
   showTimeChart: boolean;
   markedYear: number | null;
   onMarkYear?: (year: number) => void;
+  customRun: import("./glacierModel").GlacierRun | null;
+  customBed: number[] | null;
+  customBusy: boolean;
+  onDrawBed?: (bedM: number[]) => void;
+  onDrawEnd?: () => void;
 }) {
-  const { shown } = glacier;
+  const shown = onDrawBed ? (customRun ?? glacier.shown) : glacier.shown;
   if (!shown) {
     return (
       <p className="lesson-note" role={glacier.error ? "alert" : "status"} data-tone={glacier.error ? "warn" : undefined}>
@@ -73,46 +154,23 @@ function Stage({
   const lengthNow = shown.lengthKm[k] ?? 0;
   return (
     <>
-      <div className="lesson-pair">
-        <figure>
-          <div className="lesson-mapwrap">
-            <img
-              className="lesson-map"
-              data-shape="square"
-              src={shown.imageUrls[k]}
-              alt={t("glacier.stage.mapAlt", { temp: formatSigned(shown.tempOffsetC), length: lengthNow })}
-            />
-          </div>
-          <figcaption>{t("glacier.stage.mapCaption")}</figcaption>
-        </figure>
-        <figure>
-          {showTimeChart ? (
-            <LengthTimeChart
-              lengthKm={shown.lengthKm}
-              stepYears={shown.stepYears}
-              frame={k}
-              markedYear={markedYear}
-              onMarkYear={onMarkYear}
-            />
-          ) : (
-            <ValleyProfileChart
-              distanceKm={shown.distanceKm}
-              bedM={shown.bedM}
-              iceM={shown.iceFrames[k]}
-              snowlineM={shown.snowlineM}
-              baselineSnowlineM={shown.baselineSnowlineM}
-              tempOffsetC={shown.tempOffsetC}
-              {...heightAxis(shown.bedM, shown.iceFrames)}
-            />
-          )}
-          <figcaption>{showTimeChart ? t("glacier.stage.timeCaption") : t("glacier.stage.profileCaption")}</figcaption>
-        </figure>
-      </div>
+      <StagePanels
+        shown={shown}
+        k={k}
+        lengthNow={lengthNow}
+        showTimeChart={showTimeChart}
+        markedYear={markedYear}
+        onMarkYear={onMarkYear}
+        customBed={customBed}
+        customRun={customRun}
+        onDrawBed={onDrawBed}
+        onDrawEnd={onDrawEnd}
+      />
       <div className="lesson-readout">
         <span>{t("glacier.stage.snowline")}<br /><strong>{formatNumber(shown.snowlineM)} m</strong></span>
         <span>{t("glacier.stage.length")}<br /><strong>{lengthNow.toFixed(1)} km</strong></span>
         <span>{t("common.time")}<br /><strong>{t("glacier.units.modelYears", { n: formatNumber(k * shown.stepYears) })}</strong></span>
-        {glacier.busy && <span role="status">{t("glacier.stage.running", { temp: formatSigned(glacier.tempOffsetC) })}</span>}
+        {(glacier.busy || customBusy) && <span role="status">{t("glacier.stage.running", { temp: formatSigned(glacier.tempOffsetC) })}</span>}
       </div>
       {glacier.error && (
         <p className="lesson-note" data-tone="warn" role="alert">
@@ -160,16 +218,34 @@ function Result({
   );
 }
 
-function Lesson({ glacier, onEnd }: { glacier: GlacierView; onEnd: (reason: EndReason) => void }) {
+function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView; onEnd: (reason: EndReason) => void }) {
   const [index, setIndex] = useState(0);
   const [choice, setChoice] = useState<PredictionId | null>(null);
   const [frame, setFrame] = useState(0);
   const [watched, setWatched] = useState(false);
   const [markedYear, setMarkedYear] = useState<number | null>(null);
+  const [customBed, setCustomBed] = useState<number[] | null>(null);
+  const [customRun, setCustomRun] = useState<import("./glacierModel").GlacierRun | null>(null);
+  const [customBusy, setCustomBusy] = useState(false);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
 
-  const last = (glacier.shown?.iceFrames.length ?? 1) - 1;
+  const activeRun = index === FREE_STEP ? (customRun ?? glacier.shown) : glacier.shown;
+  const last = (activeRun?.iceFrames.length ?? 1) - 1;
   const move = useCallback((k: number) => setFrame((f) => (k < 0 ? Math.min(f + 1, last) : Math.min(k, last))), [last]);
+
+  const solveCustom = useCallback((bed: number[], tempC: number) => {
+    setCustomBusy(true);
+    void api.runCustom(bed, tempC).then((got) => {
+      setCustomRun(got);
+      setCustomBusy(false);
+    }).catch(() => setCustomBusy(false));
+  }, [api]);
+
+  useEffect(() => {
+    if (index === FREE_STEP && customBed !== null) {
+      solveCustom(customBed, glacier.tempOffsetC);
+    }
+  }, [index, glacier.tempOffsetC, customBed, solveCustom]);
 
   useEffect(() => {
     if (index === WATCH_STEP && frame >= last && last > 0 && glacier.tempOffsetC !== 0) {
@@ -229,6 +305,32 @@ function Lesson({ glacier, onEnd }: { glacier: GlacierView; onEnd: (reason: EndR
         </>
       ),
     },
+    {
+      title: t("glacier.step6.title"),
+      prompt: t("glacier.step6.prompt"),
+      body: (
+        <>
+          <TempSlider glacier={glacier} />
+          <GlacierTime
+            stepYears={activeRun?.stepYears ?? 25}
+            frame={frame}
+            setFrame={move}
+            last={last}
+          />
+          <button
+            type="button"
+            className="lesson-btn"
+            data-variant="quiet"
+            onClick={() => {
+              setCustomBed(null);
+              setCustomRun(null);
+            }}
+          >
+            {t("glacier.free.reset")}
+          </button>
+        </>
+      ),
+    },
   ];
 
   return (
@@ -240,10 +342,15 @@ function Lesson({ glacier, onEnd }: { glacier: GlacierView; onEnd: (reason: EndR
       stage={
         <Stage
           glacier={glacier}
-          frame={index === WATCH_STEP || index === RESULT_STEP ? frame : 0}
+          frame={index === WATCH_STEP || index === RESULT_STEP || index === FREE_STEP ? frame : 0}
           showTimeChart={index === RESULT_STEP}
           markedYear={markedYear}
           onMarkYear={index === RESULT_STEP ? setMarkedYear : undefined}
+          customRun={customRun}
+          customBed={customBed}
+          customBusy={customBusy}
+          onDrawBed={index === FREE_STEP ? (bed) => { setCustomBed(bed); } : undefined}
+          onDrawEnd={index === FREE_STEP && customBed ? () => solveCustom(customBed, glacier.tempOffsetC) : undefined}
         />
       }
       finish={{ label: t("nav.done"), onClick: () => onEnd("done") }}
@@ -254,7 +361,7 @@ function Lesson({ glacier, onEnd }: { glacier: GlacierView; onEnd: (reason: EndR
 function Run({ api, skipIntro, onEnd }: { api: GlacierApi; skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
   const glacier = useGlacierRun(api);
   const [started, setStarted] = useState(skipIntro);
-  return started ? <Lesson glacier={glacier} onEnd={onEnd} /> : <Intro glacier={glacier} onStart={() => setStarted(true)} />;
+  return started ? <Lesson api={api} glacier={glacier} onEnd={onEnd} /> : <Intro glacier={glacier} onStart={() => setStarted(true)} />;
 }
 
 export default function GlacierLesson({ api = glacierApi }: { api?: GlacierApi }) {
