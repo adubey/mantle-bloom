@@ -150,7 +150,7 @@ describe("RainShadowLesson", () => {
 
   it("holds Next until each step's task is done, shows no rain before the guess, then compares", async () => {
     render(<RainShadowLesson api={api} drawApi={drawApi} />);
-    assert.ok(screen.getByRole("heading", { name: /Why is one side of a mountain range wetter/ }));
+    assert.ok(screen.getByRole("heading", { name: /Which side of a mountain range is wetter/ }));
     assert.ok(screen.getByRole("link", { name: "Clouds and Precipitation" }));
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     // Steps 1 and 2: the ground only. The rain map must not give the answer away before the guess.

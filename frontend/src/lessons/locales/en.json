@@ -34,7 +34,7 @@
   "lesson.seaLevel.blurb": "Raise and lower the sea on a real map of Earth and watch the coasts change.",
   "lesson.river.title": "What does a river do when its outlet drops?",
   "lesson.river.blurb": "Lower the height a river drains to and watch the cut travel upstream, over thousands of years.",
-  "lesson.rain.title": "Why is one side of a mountain range wetter?",
+  "lesson.rain.title": "Which side of a mountain range is wetter?",
   "lesson.rain.blurb": "Watch rain fall on a mountain range, then turn the wind round and see the dry side move.",
 
   "seaLevel.intro.p1": "A coastline looks permanent, but it is only the line where today's sea meets today's land. About 20,000 years ago, at the peak of the last ice age, so much water was locked up in ice sheets that the sea stood roughly 120 metres lower than it does now. You could have walked from Britain to France, and from Siberia to Alaska.",
@@ -132,7 +132,7 @@
   "river.step5.prompt": "Here is your prediction beside the model's river. Then try raising the land at the outlet instead.",
 
   "rain.title": "The rain shadow",
-  "rain.intro.title": "Why is one side of a mountain range wetter?",
+  "rain.intro.title": "Which side of a mountain range is wetter?",
   "rain.intro.p1": "Mountains do more than stand in the way of the wind: they change where the rain falls. Air that is pushed up a slope cools, and cool air can hold less water. What happens to that water, and to the air that gets over the top, is why a desert can sit right beside a forest.",
   "rain.intro.p2": "Today, we're going to watch rain fall on a mountain range the model built, then turn the wind round and see what changes.",
   "rain.intro.read1": "Ritter, *The Physical Environment*, §7.3 [Adiabatic Temperature Change and Stability](https://geo.libretexts.org/Bookshelves/Geography_(Physical)/The_Physical_Environment_(Ritter)/07%3A_Atmospheric_Moisture/7.03%3A_Adiabatic_Temperature_Change_and_Stability)",
