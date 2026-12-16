@@ -1,0 +1,77 @@
+"""The glacier-and-climate lesson (#1218, #1248): parameter snapping, transient runs, and route."""
+
+import base64
+import io
+import math
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app import lesson_glacier, lesson_params, lesson_routes, lesson_store, range_model
+
+pytestmark = pytest.mark.skipif(not range_model.available(), reason="needs the Rust extension")
+
+
+@pytest.fixture(scope="module")
+def lesson():
+    return lesson_glacier.GlacierLesson()
+
+
+def test_temperature_snaps_to_grid_and_clamps():
+    assert lesson_params.snap_glacier_temp(-2.4) == -2
+    assert lesson_params.snap_glacier_temp(1e9) == lesson_params.GLACIER_TEMP_MAX_C
+    assert lesson_params.snap_glacier_temp(-1e9) == lesson_params.GLACIER_TEMP_MIN_C
+    with pytest.raises(ValueError):
+        lesson_params.snap_glacier_temp(math.nan)
+
+
+def test_glacier_advances_under_cooling_and_retreats_with_lag_under_warming(lesson):
+    base = lesson.run(0)
+    cool = lesson.run(-3)
+    warm = lesson.run(3)
+
+    assert base.distance_km[0] == 0.0
+    assert base.distance_km == sorted(base.distance_km)
+    assert len(base.ice_frames) == lesson_glacier.RESPONSE_STEPS + 1
+    assert len(base.length_km) == lesson_glacier.RESPONSE_STEPS + 1
+    assert base.length_km[0] == pytest.approx(base.length_km[-1])
+
+    # Cooling lowers the snowline immediately and grows the glacier over time.
+    assert cool.snowline_m < base.snowline_m
+    assert cool.length_km[-1] > base.length_km[0]
+
+    # Warming raises the snowline immediately, while the glacier retreats across multiple frames.
+    assert warm.snowline_m > base.snowline_m
+    assert warm.length_km[0] == base.length_km[0]
+    assert warm.length_km[-1] < warm.length_km[0]
+    assert warm.length_km[1] > warm.length_km[-1]
+
+
+def test_glacier_images_are_valid_jpegs(lesson):
+    run = lesson.run(0)
+    assert len(run.images) == lesson_glacier.RESPONSE_STEPS + 1
+    raw = base64.b64decode(run.images[0])
+    img = Image.open(io.BytesIO(raw))
+    assert img.format == "JPEG"
+    assert img.size == (480, 480)
+
+
+def test_glacier_route_returns_run_and_validates_query(lesson):
+    store = lesson_store.LessonStore(None)
+    store._glacier = lesson
+    app = FastAPI()
+    app.include_router(lesson_routes.create_router(store))
+    client = TestClient(app)
+
+    ok = client.get("/public/lessons/glacier?temp=2.2")
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["temp_offset_c"] == 2
+    assert body["step_years"] == lesson_glacier.RESPONSE_STEP_YEARS
+    assert len(body["ice_frames"]) == lesson_glacier.RESPONSE_STEPS + 1
+    assert ok.headers["cache-control"] == "public, max-age=3600"
+
+    bad = client.get("/public/lessons/glacier?temp=nan")
+    assert bad.status_code == 400

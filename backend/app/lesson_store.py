@@ -17,7 +17,7 @@ import threading
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import checkpoint, lesson_river, persistence, range_model, render_image, stats
+from . import checkpoint, lesson_glacier, lesson_river, persistence, range_model, render_image, stats
 from .hydroclimate import climate, eustasy
 from .lesson_params import (
     LESSON_SAVE_FILES, SEA_LEVEL_LESSON_HEIGHT, SEA_LEVEL_LESSON_WIDTH,
@@ -77,6 +77,7 @@ class LessonStore:
         self._lock = threading.Lock()
         self._sea_level: SeaLevelLesson | None = None
         self._river: lesson_river.RiverLesson | None = None
+        self._glacier: lesson_glacier.GlacierLesson | None = None
 
     @classmethod
     def from_env(cls) -> LessonStore:
@@ -104,6 +105,15 @@ class LessonStore:
                     raise LessonUnavailable("the mountain-range model is not built on this server")
                 self._river = lesson_river.RiverLesson()
             return self._river
+
+    def glacier(self) -> lesson_glacier.GlacierLesson:
+        """The glacier lesson needs no save: its range is built from a fixed seed on first use."""
+        with self._lock:
+            if self._glacier is None:
+                if not range_model.available():
+                    raise LessonUnavailable("the mountain-range model is not built on this server")
+                self._glacier = lesson_glacier.GlacierLesson()
+            return self._glacier
 
     def _load(self, filename: str):
         if self.directory is None:

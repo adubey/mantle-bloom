@@ -1,0 +1,150 @@
+"""The glacier-and-climate lesson (#1218, #1248): a 1D valley glacier on a young mountain range
+responding to a step change in temperature.
+
+The range is built in memory from a fixed seed (no save is needed), brought to steady state at
+0 deg C offset, and never mutated by requests. Each request steps a fresh `FlowlineGlacier`
+from that steady state under the requested `temperature_offset_c` (snapped to -4..+4 C), so
+answers are deterministic and cached per temperature stop."""
+
+from __future__ import annotations
+
+import base64
+import threading
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import lesson_glacier_render, range_glacier, range_model
+
+SEED = 22
+GRID_CELLS = 500  # 2 km cells
+BUILD_STEPS = 15
+BUILD_STEP_YEARS = 20_000.0
+LATITUDE_DEG = 46.0
+SPINUP_YEARS = 600.0
+RESPONSE_STEP_YEARS = 25.0
+RESPONSE_STEPS = 20  # 0 to 500 model years
+# Slice the traced valley to the upper reach where the glacier forms and advances/retreats,
+# with downstream margin so the profile chart stays focused on the glacier.
+VALLEY_CELLS = 24
+CROP_HALF_CELLS = 35
+
+
+@dataclass(frozen=True)
+class GlacierRun:
+    temp_offset_c: int
+    step_years: float
+    distance_km: list[float]
+    bed_m: list[int]
+    snowline_m: int
+    baseline_snowline_m: int
+    # ice_frames[k][i]: ice thickness (m) at valley cell i after k steps (k=0 is before change).
+    ice_frames: list[list[int]]
+    # length_km[k]: glacier length (km) after k steps.
+    length_km: list[float]
+    # images[k]: cropped valley map as base64 JPEG after k steps.
+    images: list[str]
+
+
+def _trace_path(model: range_model.MountainRange) -> np.ndarray:
+    """Cells (row, col) of the traced glacier valley, headwall first."""
+    n = model.n
+    glacier_cells = model.ice > 0.0
+    target = np.where(glacier_cells, model.z, -np.inf) if glacier_cells.any() else model.z
+    r0, c0 = np.unravel_index(int(np.argmax(target)), model.z.shape)
+    path = [(int(r0), int(c0))]
+    seen = {path[0]}
+    while len(path) < VALLEY_CELLS:
+        r, c = path[-1]
+        d = int(model.flow_dir[r, c])
+        if d >= 8:
+            break
+        dr, dc = range_glacier._OFFSETS[d]
+        nr, nc = r + dr, c + dc
+        if not (0 <= nr < n and 0 <= nc < n) or (nr, nc) in seen:
+            break
+        path.append((nr, nc))
+        seen.add((nr, nc))
+    return np.array(path, dtype=int)
+
+
+class GlacierLesson:
+    def __init__(self) -> None:
+        controls = range_model.RangeControls(latitude_deg=LATITUDE_DEG)
+        model = range_model.MountainRange(n=GRID_CELLS, seed=SEED, controls=controls)
+        for _ in range(BUILD_STEPS):
+            model.step(BUILD_STEP_YEARS)
+        self._model = model
+        self._path = _trace_path(model)
+        rows, cols = self._path[:, 0], self._path[:, 1]
+        total_m = float(np.hypot(np.diff(rows), np.diff(cols)).sum() * model.dx)
+        dx_m = total_m / (len(self._path) - 1)
+        precip = range_model._upsample(model.precip, model.n)[rows, cols].astype(np.float64)
+        self._flowline = range_glacier.GlacierFlowline(
+            bed_m=model.z[rows, cols].copy(),
+            width_m=np.full(len(self._path), float(model.dx), dtype=np.float64),
+            precip_m_per_yr=precip,
+            dx_m=dx_m,
+            latitude_deg=LATITUDE_DEG,
+            temperature_offset_c=0.0,
+        )
+        baseline = range_glacier.FlowlineGlacier(self._flowline)
+        baseline.step(SPINUP_YEARS)
+        self._start_ice = baseline.ice_m.copy()
+        self._baseline_snowline_m = int(round(float(baseline.snowline_m().mean())))
+        hops = np.hypot(np.diff(rows), np.diff(cols)) * model.dx / 1000.0
+        self._distance_km = [round(float(v), 1) for v in np.concatenate(([0.0], np.cumsum(hops)))]
+        self._bed_m = [int(round(float(v))) for v in self._flowline.bed_m]
+        self._window = self._crop_window(rows, cols, model.n)
+        self._lock = threading.Lock()
+        self._runs: dict[int, GlacierRun] = {}
+
+    @staticmethod
+    def _crop_window(rows: np.ndarray, cols: np.ndarray, n: int) -> tuple[int, int, int, int]:
+        mid_r = int(np.mean(rows))
+        mid_c = int(np.mean(cols))
+        r0 = max(0, min(mid_r - CROP_HALF_CELLS, n - 2 * CROP_HALF_CELLS))
+        c0 = max(0, min(mid_c - CROP_HALF_CELLS, n - 2 * CROP_HALF_CELLS))
+        return r0, r0 + 2 * CROP_HALF_CELLS, c0, c0 + 2 * CROP_HALF_CELLS
+
+    def run(self, temp_offset_c: int) -> GlacierRun:
+        with self._lock:
+            cached = self._runs.get(temp_offset_c)
+            if cached is not None:
+                return cached
+            result = self._simulate(temp_offset_c)
+            self._runs[temp_offset_c] = result
+            return result
+
+    def _simulate(self, temp_offset_c: int) -> GlacierRun:
+        glacier = range_glacier.FlowlineGlacier(self._flowline, ice_m=self._start_ice.copy())
+        ice_frames = [[int(round(float(v))) for v in glacier.ice_m]]
+        length_km = [round(glacier.glacier_length_km(), 1)]
+        # Frame 0 shows the baseline (0 C) state before the temperature step takes effect.
+        images = [self._render(glacier.ice_m, self._baseline_snowline_m)]
+
+        glacier.set_temperature_offset(float(temp_offset_c))
+        snowline_m = int(round(float(glacier.snowline_m().mean())))
+        for _ in range(RESPONSE_STEPS):
+            glacier.step(RESPONSE_STEP_YEARS)
+            ice_frames.append([int(round(float(v))) for v in glacier.ice_m])
+            length_km.append(round(glacier.glacier_length_km(), 1))
+            images.append(self._render(glacier.ice_m, snowline_m))
+
+        return GlacierRun(
+            temp_offset_c=temp_offset_c,
+            step_years=RESPONSE_STEP_YEARS,
+            distance_km=self._distance_km,
+            bed_m=self._bed_m,
+            snowline_m=snowline_m,
+            baseline_snowline_m=self._baseline_snowline_m,
+            ice_frames=ice_frames,
+            length_km=length_km,
+            images=images,
+        )
+
+    def _render(self, ice_m: np.ndarray, snowline_m: float) -> str:
+        png = lesson_glacier_render.render_valley_map(
+            self._model, self._path, ice_m, float(snowline_m), self._window,
+        )
+        return base64.b64encode(png).decode("ascii")
