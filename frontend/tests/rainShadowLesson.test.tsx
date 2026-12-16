@@ -5,9 +5,11 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 import { LESSONS } from "../src/lessons/lessonCatalog";
 import RainShadowLesson from "../src/lessons/rainShadow/RainShadowLesson";
 import {
-  bandGuess, leePercent, rainAxisMax, rainColor, wetterSide, WIND_NORTH, WIND_SOUTH, type RainRun, type RampStop, type WindFrom,
+  bandGuess, bandRole, leePercent, rainAxisMax, rainColor, wetterSide, windAngle, WIND_NORTH, WIND_SOUTH, type RainRun, type RampStop, type WindFrom,
 } from "../src/lessons/rainShadow/rainShadowModel";
+import { blankLevels, CELLS, isBlank, MAX_LEVEL, paint, ridge, sandboxAngle, SANDBOX_WINDS, toTerrain } from "../src/lessons/rainShadow/sandboxModel";
 import { rainApi, useRainShadow, type RainApi } from "../src/lessons/rainShadow/useRainShadow";
+import { useSandbox, type SandboxAnswer, type SandboxApi } from "../src/lessons/rainShadow/useSandbox";
 
 afterEach(cleanup);
 
@@ -20,10 +22,15 @@ const DIST = Array.from({ length: 11 }, (_, i) => (i - 5) * 40);
 function fakeRun(windFrom: WindFrom): RainRun {
   return {
     windFrom, distanceKm: DIST, heightM: DIST.map((d) => 4000 - Math.abs(d) * 15), rainMm: DIST.map((d) => (d < 0 ? 2900 : 500)),
-    upwindMm: 2900, leeMm: 500, ramp: RAMP, mapUrl: `data:image/jpeg;base64,map${windFrom}`, reliefUrl: `data:image/jpeg;base64,relief${windFrom}`,
+    upwindMm: 2900, leeMm: 500, upwindSide: windFrom === WIND_SOUTH ? "left" : "right", ramp: RAMP, mapUrl: `data:image/jpeg;base64,map${windFrom}`, reliefUrl: `data:image/jpeg;base64,relief${windFrom}`,
   };
 }
 const api: RainApi = { run: async (w) => fakeRun(w) };
+const drawApi: SandboxApi = {
+  answer: async (_terrain, windFrom): Promise<SandboxAnswer> => ({
+    windFrom, ramp: RAMP, mapUrl: `data:image/jpeg;base64,drawn${windFrom}`, driestMm: 120, wettestMm: 2800,
+  }),
+};
 
 describe("rain shadow helpers", () => {
   it("says which side the model shows as wetter, and calls close bands the same", () => {
@@ -56,6 +63,16 @@ describe("rain shadow helpers", () => {
   it("keeps one rain axis for both winds, never below 3,000", () => {
     assert.equal(rainAxisMax([]), 3000);
     assert.equal(rainAxisMax([{ ...fakeRun(WIND_SOUTH), rainMm: [100, 3120] }]), 3500);
+  });
+});
+
+describe("the wind on the screen", () => {
+  it("points the arrows the way the wind blows and names the upwind band from the side it comes from", () => {
+    assert.equal(windAngle(fakeRun(WIND_SOUTH)), 0, "blowing toward the right");
+    assert.equal(windAngle(fakeRun(WIND_NORTH)), 180, "blowing toward the left");
+    assert.equal(bandRole(fakeRun(WIND_SOUTH), "left"), "upwind");
+    assert.equal(bandRole(fakeRun(WIND_SOUTH), "right"), "lee");
+    assert.equal(bandRole(fakeRun(WIND_NORTH), "left"), "lee");
   });
 });
 
@@ -99,7 +116,7 @@ describe("useRainShadow", () => {
 
 describe("rainApi", () => {
   const complete = {
-    wind_from_deg: 180, distance_km: [0, 4], height_m: [1, 2], rain_mm_per_yr: [3, 4], upwind_mm_per_yr: 3, lee_mm_per_yr: 1,
+    wind_from_deg: 180, distance_km: [0, 4], height_m: [1, 2], rain_mm_per_yr: [3, 4], upwind_mm_per_yr: 3, lee_mm_per_yr: 1, upwind_side: "left",
     rain_ramp: [{ mm_per_yr: 0, rgb: [1, 2, 3] }], image_base64: "a", relief_base64: "b",
   };
   const realFetch = globalThis.fetch;
@@ -132,7 +149,7 @@ describe("RainShadowLesson", () => {
   const nextDisabled = () => (screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled;
 
   it("holds Next until each step's task is done, shows no rain before the guess, then compares", async () => {
-    render(<RainShadowLesson api={api} />);
+    render(<RainShadowLesson api={api} drawApi={drawApi} />);
     assert.ok(screen.getByRole("heading", { name: /Why is one side of a mountain range wetter/ }));
     assert.ok(screen.getByRole("link", { name: "Clouds and Precipitation" }));
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
@@ -149,21 +166,30 @@ describe("RainShadowLesson", () => {
     await waitFor(() => assert.equal((screen.getByRole("img", { name: /painted by the rain/ }) as HTMLImageElement).src, "data:image/jpeg;base64,map180"));
     assert.ok(screen.getAllByText("you: wetter").length >= 1 && screen.getAllByText("you: drier").length >= 1);
     assert.ok(screen.getByText("2,900 mm a year"));
+    assert.equal(screen.queryByText(/south|north/i), null, "the wind is shown by arrows, never named");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     // Step 4: held until the wind has been turned.
     assert.equal(nextDisabled(), true);
-    fireEvent.click(screen.getByRole("button", { name: "Wind from the north" }));
+    fireEvent.click(screen.getByRole("button", { name: "Wind blowing toward the left" }));
     await waitFor(() => assert.equal(nextDisabled(), false));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     assert.ok(screen.getByText("What you found"));
     assert.equal(screen.getAllByText("Far side wetter").length, 1, "your prediction, once");
     assert.equal(screen.getAllByText("Wind's side wetter").length, 1, "the model's answer, once");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    // Step 6: paint a range of your own.
+    assert.ok(screen.getByText("Try your own"));
+    assert.ok(screen.getByText("Paint some ground to see its rain."));
+    fireEvent.click(screen.getByRole("button", { name: "Start with a ridge" }));
+    await waitFor(() => assert.equal((screen.getByRole("img", { name: /rain the model makes on the range you painted/ }) as HTMLImageElement).src, "data:image/jpeg;base64,drawn270"));
+    fireEvent.click(screen.getByRole("button", { name: "Wind blowing toward the top" }));
+    await waitFor(() => assert.equal((screen.getByRole("img", { name: /rain the model makes/ }) as HTMLImageElement).src, "data:image/jpeg;base64,drawn180"));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     assert.ok(screen.getByText("All done"));
   });
 
   it("goes back to the south wind when the student steps back to the rain", async () => {
-    render(<RainShadowLesson api={api} />);
+    render(<RainShadowLesson api={api} drawApi={drawApi} />);
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => assert.ok(screen.getByRole("img", { name: /in grey/ })));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -171,9 +197,86 @@ describe("RainShadowLesson", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => assert.equal(nextDisabled(), false));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    fireEvent.click(screen.getByRole("button", { name: "Wind from the north" }));
+    fireEvent.click(screen.getByRole("button", { name: "Wind blowing toward the left" }));
     await waitFor(() => assert.equal(nextDisabled(), false));
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await waitFor(() => assert.equal((screen.getByRole("img", { name: /painted by the rain/ }) as HTMLImageElement).src, "data:image/jpeg;base64,map180"));
+  });
+});
+
+describe("sandbox model", () => {
+  it("raises ground most at the centre of a stroke, fading to nothing at the rim, within 0 to 9", () => {
+    const levels = blankLevels();
+    paint(levels, 20, 20, 1);
+    assert.ok(levels[19 * CELLS + 19] > levels[19 * CELLS + 17] && levels[19 * CELLS + 17] > 0);
+    assert.equal(levels[0], 0);
+    for (let i = 0; i < 40; i++) paint(levels, 20, 20, 1);
+    assert.equal(Math.max(...levels), MAX_LEVEL);
+    for (let i = 0; i < 80; i++) paint(levels, 20, 20, -1);
+    assert.equal(Math.min(...levels), 0);
+    assert.ok(isBlank(levels));
+  });
+
+  it("stays on the map at the edges", () => {
+    const levels = blankLevels();
+    paint(levels, 0, 0, 1);
+    paint(levels, CELLS, CELLS, 1);
+    assert.equal(levels.length, CELLS * CELLS);
+  });
+
+  it("sends one digit per cell, top row first", () => {
+    const levels = blankLevels();
+    levels[0] = 9;
+    levels[CELLS * CELLS - 1] = 3.6;
+    const terrain = toTerrain(levels);
+    assert.equal(terrain.length, CELLS * CELLS);
+    assert.equal(terrain[0], "9");
+    assert.equal(terrain[terrain.length - 1], "4");
+    assert.match(terrain, /^\d+$/);
+  });
+
+  it("offers a ridge down the middle and eight winds whose arrows match their bearings", () => {
+    const start = ridge();
+    assert.ok(start[CELLS / 2] > 5 && start[0] === 0);
+    assert.equal(SANDBOX_WINDS.length, 8);
+    assert.equal(sandboxAngle(270), 0, "a wind from the west blows toward the right");
+    assert.equal(sandboxAngle(180), 270, "a wind from the south blows toward the top");
+    assert.equal(new Set(SANDBOX_WINDS.map((w) => w.from)).size, 8);
+  });
+});
+
+describe("useSandbox", () => {
+  it("asks nothing until something is painted, then once per settled change, the latest winning", async () => {
+    const asked: [string, number][] = [];
+    const slowFirst: SandboxApi = {
+      answer: async (terrain, windFrom) => {
+        asked.push([terrain, windFrom]);
+        if (asked.length === 1) await new Promise((r) => setTimeout(r, 30));
+        return drawApi.answer(terrain, windFrom);
+      },
+    };
+    const { result } = renderHook(() => useSandbox(slowFirst, 5));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(asked, [], "nothing is drawn, so there is nothing to ask");
+    act(() => result.current.startWithRidge());
+    await waitFor(() => assert.equal(asked.length, 1));
+    act(() => result.current.setWind(90));
+    await waitFor(() => assert.equal(result.current.answer?.windFrom, 90));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(result.current.answer?.windFrom, 90, "the slower, older answer did not overwrite the newer one");
+    act(() => result.current.clear());
+    await waitFor(() => assert.equal(result.current.answer, null));
+  });
+
+  it("reports a failure and recovers on retry", async () => {
+    let fail = true;
+    const flaky: SandboxApi = { answer: async (t, w) => { if (fail) throw new Error("down"); return drawApi.answer(t, w); } };
+    const { result } = renderHook(() => useSandbox(flaky, 1));
+    act(() => result.current.startWithRidge());
+    await waitFor(() => assert.match(result.current.error ?? "", /down/));
+    fail = false;
+    act(() => result.current.retry());
+    await waitFor(() => assert.ok(result.current.answer));
+    assert.equal(result.current.error, null);
   });
 });

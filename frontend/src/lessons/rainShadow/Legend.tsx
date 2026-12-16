@@ -9,9 +9,11 @@ export interface LegendProps {
   ramp: RampStop[] | null;
   // Whether the chart marks the student's guess on the two bands.
   showBands: boolean;
+  // Whether the crest line is on the picture (the lesson's own range has one; a range the student draws does not).
+  showCrest?: boolean;
 }
 
-export function Legend({ ramp, showBands }: LegendProps) {
+export function Legend({ ramp, showBands, showCrest = true }: LegendProps) {
   return (
     <>
       <h3>{t("rain.legend.title")}</h3>
@@ -23,7 +25,7 @@ export function Legend({ ramp, showBands }: LegendProps) {
           </li>
         ))}
         <li><span className="lesson-swatch" data-swatch="ground" />{t("rain.legend.ground")}</li>
-        <li><span className="lesson-swatch" data-swatch="crest" />{t("rain.legend.crest")}</li>
+        {showCrest && <li><span className="lesson-swatch" data-swatch="crest" />{t("rain.legend.crest")}</li>}
         {showBands && <li><span className="lesson-swatch" data-swatch="band" />{t("rain.legend.bands")}</li>}
       </ul>
     </>

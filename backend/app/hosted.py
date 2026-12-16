@@ -477,6 +477,19 @@ async def _lesson_rain_shadow(request: Request, wind_from: float = 180.0) -> Res
     return await _proxy(request)
 
 
+async def _lesson_rain_sandbox(request: Request, terrain: str, wind_from: float = 270.0) -> Response:
+    """A drawn-range rain answer (#1221). The terrain is checked here, so a malformed or oversized request never wakes the
+    simulation; it is counted against the same per-client allowance as every other lesson request."""
+    try:
+        lesson_params.parse_sandbox_terrain(terrain)
+        lesson_params.snap_sandbox_wind(wind_from)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    return await _proxy(request)
+
+
 async def _overlay(
     world_id: str, request: Request, layer: str = "",
     width: int = public_view.GUEST_DEFAULT_WIDTH, height: int = public_view.GUEST_DEFAULT_HEIGHT,
@@ -623,6 +636,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/lessons/sea-level", _lesson_sea_level)
     app.add_api_route("/public/lessons/river", _lesson_river)
     app.add_api_route("/public/lessons/rain-shadow", _lesson_rain_shadow)
+    app.add_api_route("/public/lessons/rain-shadow/sandbox", _lesson_rain_sandbox)
     app.add_api_route("/classroom/lessons/sea-level", _classroom_sea_level)
     app.add_api_route("/worlds", _admin_list)
     app.add_api_route("/_worker/{path:path}", _private_route, include_in_schema=False)

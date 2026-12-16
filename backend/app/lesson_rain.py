@@ -38,15 +38,18 @@ CREST_SMOOTH_KM = 20.0
 
 @dataclass(frozen=True)
 class Transect:
-    """Mean ground height and rainfall by distance from the crest, upwind first.
+    """Mean ground height and rainfall by distance from the crest, as the picture shows them.
 
-    `distance_km` runs from the upwind side (negative) to the lee side (positive); 0 is the crest."""
+    `distance_km` runs from the left of the picture (negative) to the right (positive); 0 is the crest. The
+    picture is never turned, so the chart and the map agree; which side the wind comes from is `upwind_side`."""
 
     distance_km: list[float]
     height_m: list[int]
     rain_mm_per_yr: list[int]
     upwind_mm_per_yr: int
     lee_mm_per_yr: int
+    # "left" when the wind blows toward the right of the picture, "right" when it blows toward the left.
+    upwind_side: str
 
     @property
     def shadow_ratio(self) -> float:
@@ -71,17 +74,16 @@ def crest_rows(height: np.ndarray, dx: float) -> np.ndarray:
 def crest_transect(
     height: np.ndarray, rain: np.ndarray, dx: float, wind_from_deg: float,
 ) -> Transect:
-    """Ground height and rain lined up on the crest, upwind on the left.
+    """Ground height and rain lined up on the crest, left to right as the picture shows them (row 0 of the
+    grids is the picture's left edge).
 
-    Only the two cross-range winds in `WIND_CHOICES` are measured this way: a wind along the range has
-    no windward side across it. A wind from the north is read with the map turned over, so upwind is
-    always on the left."""
+    Only the two cross-range winds in `WIND_CHOICES` are measured this way: a wind along the range has no
+    windward side across it. The wind from the south blows toward increasing rows, so the picture's left is
+    upwind; the wind from the north blows toward decreasing rows, so its right is."""
     if wind_from_deg not in WIND_CHOICES:
         raise ValueError(f"the transect is only defined for winds from {WIND_CHOICES}")
     n = height.shape[0]
     crest = crest_rows(height, dx)
-    if wind_from_deg == WIND_FROM_NORTH:
-        height, rain, crest = height[::-1], rain[::-1], n - 1 - crest
     reach = int(TRANSECT_REACH_KM * 1000.0 / dx)
     offsets = np.arange(-reach, reach + 1)
     rows = np.clip(crest[None, :] + offsets[:, None], 0, n - 1)
@@ -89,6 +91,7 @@ def crest_transect(
     mean_height = height[rows, cols].mean(axis=1)
     mean_rain = rain[rows, cols].mean(axis=1) * 1000.0
     distance = offsets * dx / 1000.0
+    upwind_sign = -1 if wind_from_deg == WIND_FROM_SOUTH else 1
 
     def band(sign: int) -> float:
         inside = (sign * distance >= BAND_NEAR_KM) & (sign * distance <= BAND_FAR_KM)
@@ -98,8 +101,9 @@ def crest_transect(
         [round(float(v), 1) for v in distance],
         [int(round(v)) for v in mean_height],
         [int(round(v)) for v in mean_rain],
-        int(round(band(-1))),
-        int(round(band(1))),
+        int(round(band(upwind_sign))),
+        int(round(band(-upwind_sign))),
+        "left" if upwind_sign < 0 else "right",
     )
 
 
@@ -147,8 +151,8 @@ class RainLesson:
 
             rain = rain_for_wind(self._height, self._dx, wind_from_deg, RAINFALL_M_PER_YR)
             transect = crest_transect(self._height, rain, self._dx, wind_from_deg)
-            picture = lesson_rain_render.render_rain_map(self._model, rain, wind_from_deg)
-            relief = lesson_rain_render.render_relief_map(self._model, wind_from_deg)
+            picture = lesson_rain_render.render_rain_map(self._model, rain)
+            relief = lesson_rain_render.render_relief_map(self._model)
             run = RainRun(
                 wind_from_deg, transect, base64.b64encode(picture).decode("ascii"), base64.b64encode(relief).decode("ascii"),
             )

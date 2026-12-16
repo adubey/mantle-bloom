@@ -11,17 +11,18 @@ export interface RainApi {
 }
 
 // Answers are cached by the browser for an hour; bump this when the response's shape changes.
-const RESPONSE_VERSION = 1;
+const RESPONSE_VERSION = 2;
 
 interface RainBody {
   wind_from_deg: WindFrom; distance_km: number[]; height_m: number[]; rain_mm_per_yr: number[];
-  upwind_mm_per_yr: number; lee_mm_per_yr: number; rain_ramp: { mm_per_yr: number; rgb: [number, number, number] }[];
+  upwind_mm_per_yr: number; lee_mm_per_yr: number; upwind_side: "left" | "right"; rain_ramp: { mm_per_yr: number; rgb: [number, number, number] }[];
   image_base64: string; relief_base64: string;
 }
 
 function isComplete(body: Partial<RainBody>): body is RainBody {
   return [body.distance_km, body.height_m, body.rain_mm_per_yr, body.rain_ramp].every(Array.isArray)
     && typeof body.image_base64 === "string" && typeof body.relief_base64 === "string"
+    && (body.upwind_side === "left" || body.upwind_side === "right")
     && typeof body.upwind_mm_per_yr === "number" && typeof body.lee_mm_per_yr === "number";
 }
 
@@ -39,7 +40,7 @@ export const rainApi: RainApi = {
     if (!isComplete(body)) throw new Error(t("error.incomplete"));
     return {
       windFrom: body.wind_from_deg, distanceKm: body.distance_km, heightM: body.height_m, rainMm: body.rain_mm_per_yr,
-      upwindMm: body.upwind_mm_per_yr, leeMm: body.lee_mm_per_yr,
+      upwindMm: body.upwind_mm_per_yr, leeMm: body.lee_mm_per_yr, upwindSide: body.upwind_side,
       ramp: body.rain_ramp.map((s) => ({ mmPerYr: s.mm_per_yr, rgb: s.rgb })),
       mapUrl: `data:image/jpeg;base64,${body.image_base64}`, reliefUrl: `data:image/jpeg;base64,${body.relief_base64}`,
     };

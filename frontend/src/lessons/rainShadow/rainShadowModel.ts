@@ -9,6 +9,16 @@ export const WIND_SOUTH: WindFrom = 180;
 export const WIND_NORTH: WindFrom = 0;
 export const WINDS: WindFrom[] = [WIND_SOUTH, WIND_NORTH];
 
+// Which way the wind blows on the screen, as an angle in degrees (0 is toward the right, 180 toward the left).
+export function windAngle(run: Pick<RainRun, "upwindSide">): number {
+  return run.upwindSide === "left" ? 0 : 180;
+}
+
+// The role of the band on one side of the crest: the one the wind reaches first is "upwind".
+export function bandRole(run: Pick<RainRun, "upwindSide">, side: "left" | "right"): "upwind" | "lee" {
+  return run.upwindSide === side ? "upwind" : "lee";
+}
+
 // The bands (km each side of the crest) the server averages the upwind and lee rain over.
 export const BAND_NEAR_KM = 20;
 export const BAND_FAR_KM = 100;
@@ -29,6 +39,9 @@ export interface RainRun {
   rainMm: number[];
   upwindMm: number;
   leeMm: number;
+  // Which side of the picture the wind comes from. The picture is never turned, so this is how the chart
+  // knows which band is upwind.
+  upwindSide: "left" | "right";
   ramp: RampStop[];
   // The rain map and the same view with no rain on it, as ready-to-show image URLs (wind blows left to right).
   mapUrl: string;

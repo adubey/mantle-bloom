@@ -1,6 +1,7 @@
 // Lesson: why is one side of a mountain range wetter? (#1221, on the #1225 shell.) The student predicts which
-// side the rain falls on, watches the model's rain on a real mountain-range run, then turns the wind and sees
-// the rain shadow move to the other side.
+// side the rain falls on, watches the model's rain on a real mountain-range run, reverses the wind and sees
+// the rain shadow move to the other side, then paints a range of their own and tries winds on it. The wind is
+// shown by arrows, and the picture is never turned.
 
 import { useState } from "react";
 import { Choices } from "../Choices";
@@ -12,21 +13,23 @@ import { Intro } from "./Intro";
 import { Legend } from "./Legend";
 import { RainChart } from "./RainChart";
 import {
-  leePercent, PREDICTIONS, rainAxisMax, wetterSide, WIND_NORTH, WIND_SOUTH, type PredictionId, type WindFrom,
+  leePercent, PREDICTIONS, rainAxisMax, wetterSide, windAngle, WIND_NORTH, WIND_SOUTH, type PredictionId,
 } from "./rainShadowModel";
+import { SandboxControls, SandboxLegend, SandboxStage } from "./Sandbox";
 import { rainApi, useRainShadow, type RainApi, type RainView } from "./useRainShadow";
+import { sandboxApi, useSandbox, type SandboxApi } from "./useSandbox";
+import { WindArrows, WindButton } from "./WindArrows";
 
 // The steps, by position.
 const RAIN = 2;
+const DRAW = 5;
 
 function WindChoice({ rain }: { rain: RainView }) {
+  // Two arrows: press the one that points the way the wind should blow.
   return (
-    <div className="lesson-choices" role="group" aria-label={t("rain.wind.label")}>
-      {([WIND_SOUTH, WIND_NORTH] as WindFrom[]).map((wind) => (
-        <button key={wind} type="button" className="lesson-choice" aria-pressed={rain.windFrom === wind} onClick={() => rain.setWind(wind)}>
-          {t(wind === WIND_SOUTH ? "rain.wind.south" : "rain.wind.north")}
-        </button>
-      ))}
+    <div className="lesson-wind-choice" role="group" aria-label={t("rain.wind.label")}>
+      <WindButton angleDeg={180} label={t("rain.wind.toLeft")} pressed={rain.windFrom === WIND_NORTH} onClick={() => rain.setWind(WIND_NORTH)} />
+      <WindButton angleDeg={0} label={t("rain.wind.toRight")} pressed={rain.windFrom === WIND_SOUTH} onClick={() => rain.setWind(WIND_SOUTH)} />
     </div>
   );
 }
@@ -45,8 +48,11 @@ function Stage({ rain, showRain, choice }: { rain: RainView; showRain: boolean; 
     <>
       <div className="lesson-pair">
         <figure>
-          <img className="lesson-map" data-shape="square" src={showRain ? shown.mapUrl : shown.reliefUrl}
-            alt={t(showRain ? "rain.stage.mapAltRain" : "rain.stage.mapAltGround")} />
+          <div className="lesson-mapwrap">
+            <img className="lesson-map" data-shape="square" src={showRain ? shown.mapUrl : shown.reliefUrl}
+              alt={t(showRain ? "rain.stage.mapAltRain" : "rain.stage.mapAltGround")} />
+            <WindArrows angleDeg={windAngle(shown)} />
+          </div>
           <figcaption>{t("rain.stage.mapCaption")}</figcaption>
         </figure>
         <figure>
@@ -55,7 +61,6 @@ function Stage({ rain, showRain, choice }: { rain: RainView; showRain: boolean; 
         </figure>
       </div>
       <div className="lesson-readout">
-        <span>{t("rain.stage.windFrom")}<br /><strong>{t(shown.windFrom === WIND_SOUTH ? "rain.stage.south" : "rain.stage.north")}</strong></span>
         {showRain && <span>{t("rain.stage.upwindRain")}<br /><strong>{t("rain.stage.mmPerYear", { mm: formatNumber(shown.upwindMm) })}</strong></span>}
         {showRain && <span>{t("rain.stage.leeRain")}<br /><strong>{t("rain.stage.mmPerYear", { mm: formatNumber(shown.leeMm) })}</strong></span>}
         {rain.busy && <span role="status">{t("rain.stage.running")}</span>}
@@ -88,8 +93,9 @@ function Result({ rain, choice }: { rain: RainView; choice: PredictionId | null 
   );
 }
 
-function Lesson({ rain, onEnd }: { rain: RainView; onEnd: (reason: EndReason) => void }) {
+function Lesson({ rain, sandboxApi: api, onEnd }: { rain: RainView; sandboxApi: SandboxApi; onEnd: (reason: EndReason) => void }) {
   const [index, setIndex] = useState(0);
+  const sandbox = useSandbox(api);
   const [choice, setChoice] = useState<PredictionId | null>(null);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
 
@@ -130,25 +136,32 @@ function Lesson({ rain, onEnd }: { rain: RainView; onEnd: (reason: EndReason) =>
         </>
       ),
     },
+    {
+      title: t("rain.step6.title"),
+      prompt: t("rain.step6.prompt"),
+      body: <SandboxControls sandbox={sandbox} />,
+    },
   ];
 
   const showRain = index >= RAIN;
+  const drawing = index === DRAW;
   return (
     <Wizard title={t("rain.title")} steps={steps} index={index} onIndex={goTo}
-      stage={<Stage rain={rain} showRain={showRain} choice={index >= RAIN ? choice : null} />}
-      aside={<Legend ramp={showRain ? rain.shown?.ramp ?? null : null} showBands={showRain && choice !== null} />}
+      stage={drawing ? <SandboxStage sandbox={sandbox} /> : <Stage rain={rain} showRain={showRain} choice={choice} />}
+      aside={drawing ? <SandboxLegend sandbox={sandbox} />
+        : <Legend ramp={showRain ? rain.shown?.ramp ?? null : null} showBands={showRain && choice !== null} />}
       finish={{ label: t("nav.done"), onClick: () => onEnd("done") }} />
   );
 }
 
 // One run of the lesson: the opening screen, then the steps. Both winds' answers start loading from the
 // opening screen. A restart skips the opening; the server is awake.
-function Run({ api, skipIntro, onEnd }: { api: RainApi; skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
+function Run({ api, sandboxApi: drawApi, skipIntro, onEnd }: { api: RainApi; sandboxApi: SandboxApi; skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
   const rain = useRainShadow(api);
   const [started, setStarted] = useState(skipIntro);
-  return started ? <Lesson rain={rain} onEnd={onEnd} /> : <Intro rain={rain} onStart={() => setStarted(true)} />;
+  return started ? <Lesson rain={rain} sandboxApi={drawApi} onEnd={onEnd} /> : <Intro rain={rain} onStart={() => setStarted(true)} />;
 }
 
-export default function RainShadowLesson({ api = rainApi }: { api?: RainApi }) {
-  return <Restartable>{(skipIntro, onEnd) => <Run api={api} skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
+export default function RainShadowLesson({ api = rainApi, drawApi = sandboxApi }: { api?: RainApi; drawApi?: SandboxApi }) {
+  return <Restartable>{(skipIntro, onEnd) => <Run api={api} sandboxApi={drawApi} skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
 }

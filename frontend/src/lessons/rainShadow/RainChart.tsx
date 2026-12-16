@@ -1,10 +1,10 @@
 // The rain across the range, drawn to match the map beside it (#1221): the rain curve coloured with the
-// map's own ramp, the ground under it in grey, the crest a white line as on the map, and the wind always
-// blowing from left to right. Before the student has seen the rain, only the ground is drawn.
+// map's own ramp, the ground under it in grey and the crest a white line as on the map. The picture is the
+// same for both winds; a small arrow shows which way the wind blows. Before the student has seen the rain, only the ground is drawn.
 
 import { formatNumber, t } from "../i18n";
 import {
-  BAND_FAR_KM, BAND_NEAR_KM, BAND_WORDS, bandGuess, rainColor, type PredictionId, type RainRun,
+  BAND_FAR_KM, BAND_NEAR_KM, BAND_WORDS, bandGuess, bandRole, rainColor, windAngle, type PredictionId, type RainRun,
 } from "./rainShadowModel";
 
 const W = 480;
@@ -40,9 +40,10 @@ export function RainChart({ run, showRain, rainMax, choice }: RainChartProps) {
   const groundPath = `M${x(distanceKm[0]).toFixed(1)},${groundBottom} `
     + distanceKm.map((d, i) => `L${x(d).toFixed(1)},${yGround(heightM[i]).toFixed(1)}`).join(" ")
     + ` L${x(distanceKm[distanceKm.length - 1]).toFixed(1)},${groundBottom} Z`;
-  const band = (side: "upwind" | "lee") => {
-    const from = side === "upwind" ? -BAND_FAR_KM : BAND_NEAR_KM;
-    const guess = bandGuess(choice, side);
+  // The two bands, one each side of the crest. Which is upwind depends on the arrows, so a guess is marked by role.
+  const band = (side: "left" | "right") => {
+    const from = side === "left" ? -BAND_FAR_KM : BAND_NEAR_KM;
+    const guess = bandGuess(choice, bandRole(run, side));
     return (
       <g key={side}>
         <rect x={x(from)} y={PAD.top} width={x(from + BAND_FAR_KM - BAND_NEAR_KM) - x(from)} height={rainH} className="lesson-band" />
@@ -61,8 +62,8 @@ export function RainChart({ run, showRain, rainMax, choice }: RainChartProps) {
     <svg className="lesson-chart" viewBox={`0 0 ${W} ${bottom}`} role="img" aria-label={description}>
       {showRain && (
         <>
-          {band("upwind")}
-          {band("lee")}
+          {band("left")}
+          {band("right")}
           <line x1={PAD.left} x2={PAD.left} y1={PAD.top} y2={PAD.top + rainH} className="lesson-axis" />
           <line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + rainH} y2={PAD.top + rainH} className="lesson-axis" />
           {rainMm.slice(1).map((mm, j) => (
@@ -82,10 +83,12 @@ export function RainChart({ run, showRain, rainMax, choice }: RainChartProps) {
       <text transform={`translate(13 ${(groundTop + groundBottom) / 2}) rotate(-90)`} textAnchor="middle" className="lesson-tick">{t("rain.chart.groundAxis")}</text>
       <line x1={x(0)} x2={x(0)} y1={showRain ? PAD.top : groundTop} y2={groundBottom} className="lesson-crest" data-part="edge" />
       <line x1={x(0)} x2={x(0)} y1={showRain ? PAD.top : groundTop} y2={groundBottom} className="lesson-crest" data-part="line" />
-      <text x={PAD.left} y={14} className="lesson-tick">{t("rain.chart.wind")}</text>
-      <text x={PAD.left} y={bottom - 28} textAnchor="start" className="lesson-tick">{t("rain.chart.before", { km: Math.round(reach) })}</text>
+      <g transform={`translate(${PAD.left + 4} 10) rotate(${windAngle(run)} 22 0)`} aria-hidden="true">
+        <path d="M0 0H40M32 -6L40 0L32 6" className="lesson-wind-mark" />
+      </g>
+      <text x={PAD.left} y={bottom - 28} textAnchor="start" className="lesson-tick">{t("rain.chart.leftEnd", { km: Math.round(reach) })}</text>
       <text x={x(0)} y={bottom - 28} textAnchor="middle" className="lesson-tick">{t("rain.chart.crest")}</text>
-      <text x={W - PAD.right} y={bottom - 28} textAnchor="end" className="lesson-tick">{t("rain.chart.after", { km: Math.round(reach) })}</text>
+      <text x={W - PAD.right} y={bottom - 28} textAnchor="end" className="lesson-tick">{t("rain.chart.rightEnd", { km: Math.round(reach) })}</text>
       <text x={(PAD.left + W - PAD.right) / 2} y={bottom - 8} textAnchor="middle" className="lesson-tick">{t("rain.chart.xAxis")}</text>
     </svg>
   );

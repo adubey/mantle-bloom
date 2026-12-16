@@ -2,8 +2,9 @@
 
 One colour ramp (`RAIN_RAMP`) is the single source for both, so a colour means the same rainfall on the map
 and in the chart's legend. The ground under the rain is shaded relief only, with no rivers, ice or vegetation
-colours, so a colour on the map is rain and nothing else. The map is turned so the wind always blows from the
-left of the picture to the right, the way the chart reads (upwind on its left)."""
+colours, so a colour on the map is rain and nothing else. The map is never turned: the picture shows one fixed
+view of the range and the chart beside it reads the same way, so the wind is shown by arrows, not by rotating
+the map."""
 
 from __future__ import annotations
 
@@ -37,14 +38,11 @@ def rain_colors(rain_mm: np.ndarray) -> np.ndarray:
     return np.stack([np.interp(rain_mm, stops, colors[:, k]) for k in range(3)], axis=-1)
 
 
-def turn_for_wind(grid: np.ndarray, wind_from_deg: int) -> np.ndarray:
-    """Turn a map array (row 0 the south edge, column 0 the west edge) a quarter turn so the wind blows left
-    to right: with the wind from the south the south edge is on the left, from the north the north edge is."""
-    if wind_from_deg == lesson_rain.WIND_FROM_SOUTH:
-        return np.swapaxes(grid, 0, 1)
-    if wind_from_deg == lesson_rain.WIND_FROM_NORTH:
-        return np.swapaxes(grid, 0, 1)[::-1, ::-1]
-    raise ValueError(f"wind must be one of {lesson_rain.WIND_CHOICES}")
+def to_picture(grid: np.ndarray) -> np.ndarray:
+    """A map array (row 0 the south edge, column 0 the west edge) as the lesson draws it: rows run left to right
+    and columns top to bottom, so the range runs up and down the picture and a wind along the rows blows across it.
+    Both winds use this one picture; only the arrows and the rain change, so nobody has to turn a map in their head."""
+    return np.swapaxes(grid, 0, 1)
 
 
 def _crest_mask(model: range_model.MountainRange) -> np.ndarray:
@@ -59,34 +57,44 @@ def _crest_mask(model: range_model.MountainRange) -> np.ndarray:
     return on_crest
 
 
-def _jpeg(color: np.ndarray, wind_from_deg: int) -> bytes:
-    pixels = np.clip(turn_for_wind(color, wind_from_deg) * 255.0, 0, 255).astype(np.uint8)
+def _jpeg(color: np.ndarray) -> bytes:
+    pixels = np.clip(to_picture(color) * 255.0, 0, 255).astype(np.uint8)
     out = io.BytesIO()
     Image.fromarray(pixels).save(out, format="JPEG", quality=JPEG_QUALITY)
     return out.getvalue()
 
 
-def _relief(model: range_model.MountainRange, wind_from_deg: int) -> np.ndarray:
-    # Lit from the upper left of the picture, which is a different side of the map for each wind.
-    light = (-1.0, -1.0) if wind_from_deg == lesson_rain.WIND_FROM_SOUTH else (1.0, 1.0)
-    return lesson_river_render._hillshade(model.z, model.dx, light)
+def _relief(model: range_model.MountainRange) -> np.ndarray:
+    # Lit from the upper left of the picture, whose left edge is the south edge and top edge the west.
+    return lesson_river_render._hillshade(model.z, model.dx, (-1.0, -1.0))
 
 
-def render_rain_map(model: range_model.MountainRange, precip: np.ndarray, wind_from_deg: int) -> bytes:
+def render_rain_map(model: range_model.MountainRange, precip: np.ndarray) -> bytes:
     """A JPEG of `precip` (m/yr on the model's coarse grid) over the range's relief, with the crest marked."""
     rain_mm = range_model._upsample(precip, model.n) * 1000.0
-    relief = _relief(model, wind_from_deg)
+    relief = _relief(model)
     color = rain_colors(rain_mm) * (1.0 + RELIEF_STRENGTH * (relief - 1.0))[..., None]
     color = np.where(_crest_mask(model)[..., None], np.array(CREST_COLOR) / 255.0, color)
-    return _jpeg(color, wind_from_deg)
+    return _jpeg(color)
 
 
-def render_relief_map(model: range_model.MountainRange, wind_from_deg: int) -> bytes:
+def render_relief_map(model: range_model.MountainRange) -> bytes:
     """The same view with no rain, for the steps before the student has seen it: grey ground, darker where
     higher (the ramp's blues and sand are kept for rain), shaded relief and the crest line."""
     height = np.clip(model.z / HEIGHT_FOR_DARKEST_M, 0.0, 1.0)
-    grey = (0.90 - 0.55 * height) * np.clip(0.5 + 0.5 * _relief(model, wind_from_deg), 0.0, 1.4)
+    grey = (0.90 - 0.55 * height) * np.clip(0.5 + 0.5 * _relief(model), 0.0, 1.4)
     color = np.repeat(grey[..., None], 3, axis=-1)
     color = np.where(_crest_mask(model)[..., None], np.array(CREST_COLOR) / 255.0, color)
-    return _jpeg(color, wind_from_deg)
+    return _jpeg(color)
 
+
+
+def render_sandbox_map(height: np.ndarray, rain: np.ndarray) -> bytes:
+    """The rain over a student-drawn terrain (both on the 4 km coarse grid, row 0 the south edge) as a JPEG with north
+    at the top, the way the student drew it. The same ramp and relief strength as the lesson's own map."""
+    relief = lesson_river_render._hillshade(height, range_model.SIZE_M / range_model.COARSE_N, (-1.0, 1.0))
+    color = rain_colors(rain * 1000.0) * (1.0 + RELIEF_STRENGTH * (relief - 1.0))[..., None]
+    pixels = np.clip(color[::-1] * 255.0, 0, 255).astype(np.uint8)
+    out = io.BytesIO()
+    Image.fromarray(pixels).save(out, format="JPEG", quality=JPEG_QUALITY)
+    return out.getvalue()
