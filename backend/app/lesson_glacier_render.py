@@ -36,13 +36,16 @@ def render_valley_map(
     rain = range_model._upsample(model.precip, model.n)[r0:r1, c0:c1]
     color = lesson_river_render._ground(z, rain)
 
-    # Mark the local snowline contour where terrain crosses the equilibrium line.
+    # Cover ground above the local snowline with snow so high peaks match the snowline contour,
+    # then draw the amber snowline contour and the blue-white valley glacier tongue.
     snowline_grid = range_climate.snowline_elevation_m(
         rain, model.controls.latitude_deg, temp_offset_c,
     )
     above = z >= snowline_grid
+    snow_cover = lesson_river_render._smoothstep(0.0, 120.0, z - snowline_grid) * 0.85
+    color = lesson_river_render._mix(color, (0.94, 0.96, 0.98), snow_cover)
     snowline_band = binary_dilation(above, iterations=1) & ~above
-    color = lesson_river_render._mix(color, SNOWLINE_COLOR, snowline_band.astype(float) * 0.85)
+    color = lesson_river_render._mix(color, SNOWLINE_COLOR, snowline_band.astype(float) * 0.9)
 
     # Paint the 1D glacier thickness onto the valley path inside the cropped window.
     ice_grid = np.zeros(z.shape, dtype=float)
@@ -52,11 +55,11 @@ def render_valley_map(
     # Dilate by 1 cell so the valley glacier has visible width in the cropped view.
     has_ice = binary_dilation(ice_grid >= MIN_DRAWN_ICE_M, iterations=1)
     glacier_color = lesson_river_render._mix(
-        np.broadcast_to(np.array([0.93, 0.96, 0.98]), z.shape + (3,)),
-        (0.66, 0.80, 0.90),
+        np.broadcast_to(np.array([0.74, 0.88, 0.97]), z.shape + (3,)),
+        (0.50, 0.72, 0.88),
         lesson_river_render._smoothstep(80.0, 300.0, ice_grid),
     )
-    color = lesson_river_render._mix(color, glacier_color, has_ice.astype(float) * 0.92)
+    color = lesson_river_render._mix(color, glacier_color, has_ice.astype(float) * 0.94)
 
     shade = lesson_river_render._hillshade(z, model.dx)
     color = color * shade[..., None]
