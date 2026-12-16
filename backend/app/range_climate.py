@@ -69,14 +69,33 @@ def sea_level_temperature(latitude_deg: float) -> float:
     return 27.0 - 45.0 * np.sin(np.radians(latitude_deg)) ** 2
 
 
-def snow_and_melt(
-    height: np.ndarray, precip: np.ndarray, latitude_deg: float, temperature_offset_c: float,
-) -> tuple[np.ndarray, np.ndarray]:
-    """(snowfall, melt potential), both metres of water per year, from a sinusoidal year."""
+def _seasonal_snow_melt_table(latitude_deg: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(table_t, snow_fraction, melt_m_per_yr) over a sinusoidal year at `latitude_deg`."""
     table_t = np.linspace(-60.0, 45.0, 421)
     amplitude = 3.0 + 0.2 * abs(latitude_deg)
     months = table_t[:, None] + amplitude * np.cos(2 * np.pi * (np.arange(12) + 0.5) / 12)[None, :]
     snow_fraction = np.clip((2.0 - months) / 2.0, 0.0, 1.0).mean(axis=1)
     melt = DEGREE_DAY_M * (365.0 / 12) * np.maximum(months, 0.0).sum(axis=1)
+    return table_t, snow_fraction, melt
+
+
+def snow_and_melt(
+    height: np.ndarray, precip: np.ndarray, latitude_deg: float, temperature_offset_c: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """(snowfall, melt potential), both metres of water per year, from a sinusoidal year."""
+    table_t, snow_fraction, melt = _seasonal_snow_melt_table(latitude_deg)
     mean_t = sea_level_temperature(latitude_deg) + temperature_offset_c - LAPSE_K_PER_M * height
     return precip * np.interp(mean_t, table_t, snow_fraction), np.interp(mean_t, table_t, melt)
+
+
+def snowline_elevation_m(
+    precip_m_per_yr: np.ndarray | float, latitude_deg: float, temperature_offset_c: float,
+) -> np.ndarray:
+    """Elevation (m) where annual snowfall equals melt potential (`inf` where precip <= 0)."""
+    table_t, snow_fraction, melt = _seasonal_snow_melt_table(latitude_deg)
+    valid = snow_fraction > 0.0
+    ratio = melt[valid] / snow_fraction[valid]
+    precip = np.asarray(precip_m_per_yr, dtype=np.float64)
+    t_ela = np.interp(np.maximum(precip, 0.0), ratio, table_t[valid])
+    z_ela = (sea_level_temperature(latitude_deg) + temperature_offset_c - t_ela) / LAPSE_K_PER_M
+    return np.where(precip > 0.0, z_ela, np.inf)

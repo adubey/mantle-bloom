@@ -162,3 +162,22 @@ def test_glacier_reaches_agree_between_grid_spacings():
         snouts.append(np.nonzero((ice > 5).any(axis=1))[0].min() * dx)
 
     assert abs(snouts[0] - snouts[1]) <= 3000.0
+
+
+def test_range_exposes_snow_melt_and_snowline():
+    from app import range_climate as rc
+
+    model = m.MountainRange(n=100, seed=3)
+    snow, melt = model.snow_and_melt()
+    ela = model.snowline_m()
+
+    assert snow.shape == (100, 100)
+    assert melt.shape == (100, 100)
+    assert ela.shape == (100, 100)
+    assert np.all(np.isfinite(ela))
+
+    precip = m._upsample(model.precip, model.n).astype(np.float64)
+    snow_at_ela, melt_at_ela = rc.snow_and_melt(
+        ela, precip, model.controls.latitude_deg, model.controls.temperature_offset_c,
+    )
+    np.testing.assert_allclose(snow_at_ela, melt_at_ela, atol=2e-3)
