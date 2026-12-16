@@ -5,7 +5,10 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from .lesson_params import snap_glacier_temp, snap_river_change, snap_sea_level
+from . import lesson_rain_render, lesson_rain_sandbox, range_model
+from .lesson_params import (
+    parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind, snap_river_change, snap_sandbox_wind, snap_sea_level,
+)
 from .lesson_store import LessonStore, LessonUnavailable
 
 # A map for a given level never changes, so a browser may keep it. Only the public lesson may sit
@@ -87,5 +90,45 @@ def create_router(store: LessonStore) -> APIRouter:
             },
             headers=_PUBLIC_CACHE,
         )
+
+    @router.get("/public/lessons/rain-shadow")
+    def rain_shadow_lesson(wind_from: float = 180.0) -> JSONResponse:
+        """The rain on one mountain range under a wind from the south (180) or the north (0): `wind_from` is
+        snapped to whichever is nearer. The reply is the rain across the range lined up on its crest, and a map
+        of the rain. The picture is the same for both winds: 180 blows toward the right of it, 0 toward the left."""
+        try:
+            snapped = snap_rain_wind(wind_from)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            run = store.rain().run(snapped)
+        except LessonUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        transect = run.transect
+        return JSONResponse(
+            {
+                "wind_from_deg": run.wind_from_deg, "distance_km": transect.distance_km,
+                "height_m": transect.height_m, "rain_mm_per_yr": transect.rain_mm_per_yr,
+                "upwind_mm_per_yr": transect.upwind_mm_per_yr, "lee_mm_per_yr": transect.lee_mm_per_yr,
+                "upwind_side": transect.upwind_side,
+                "rain_ramp": [{"mm_per_yr": mm, "rgb": list(rgb)} for mm, rgb in lesson_rain_render.RAIN_RAMP],
+                "image_base64": run.image_base64, "relief_base64": run.relief_base64,
+            },
+            headers=_PUBLIC_CACHE,
+        )
+
+    @router.get("/public/lessons/rain-shadow/sandbox")
+    def rain_shadow_sandbox(terrain: str, wind_from: float = 270.0) -> JSONResponse:
+        """The rain on a range the student drew: `terrain` is 1,600 digits (a 40 x 40 grid of height levels 0 to 9,
+        500 m each, top row of the picture first) and `wind_from` a compass bearing snapped to the nearest 45 degrees.
+        Computed fresh from the request, so nothing is stored and nothing is shared."""
+        try:
+            levels = parse_sandbox_terrain(terrain)
+            snapped = snap_sandbox_wind(wind_from)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not range_model.available():
+            raise HTTPException(status_code=503, detail="the mountain-range model is not built on this server")
+        return JSONResponse(lesson_rain_sandbox.sandbox_answer(levels, snapped), headers=_PUBLIC_CACHE)
 
     return router

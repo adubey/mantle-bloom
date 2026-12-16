@@ -59,3 +59,41 @@ def snap_glacier_temp(temp_c: float) -> int:
         raise ValueError("temperature change must be a finite number of degrees")
     clamped = min(max(temp_c, GLACIER_TEMP_MIN_C), GLACIER_TEMP_MAX_C)
     return int(round(clamped / GLACIER_TEMP_STEP_C)) * GLACIER_TEMP_STEP_C
+
+
+# The rain-shadow lesson (#1221) turns the wind between the two directions that cross its range: from the
+# south (180) and from the north (0). Two answers exist, so the server can cache both.
+RAIN_WINDS = (0, 180)
+
+
+def snap_rain_wind(wind_from_deg: float) -> int:
+    """The rain lesson's wind nearest to the compass bearing `wind_from_deg` (any angle, so 359 is a wind
+    from the north). A tie goes to the south wind. Raises ValueError for NaN or infinity."""
+    if not math.isfinite(wind_from_deg):
+        raise ValueError("the wind must be a finite compass bearing")
+    # Distance of the bearing from due north, 0 (north) to 180 (south).
+    from_north = abs((wind_from_deg + 180.0) % 360.0 - 180.0)
+    return 0 if from_north < 90.0 else 180
+
+
+# The rain lesson's "draw your own range" step (#1221): a square of SANDBOX_CELLS x SANDBOX_CELLS cells, each a
+# height level 0 to 9, one digit each (SANDBOX_LEVEL_M metres a level), sent row by row from the top of the picture, and a wind from
+# one of eight directions. The request is the whole of the student's state, so nothing is kept per student.
+SANDBOX_CELLS = 40
+SANDBOX_LEVEL_M = 500
+
+
+def parse_sandbox_terrain(terrain: str) -> tuple[int, ...]:
+    """The drawn terrain as heights levels, from SANDBOX_CELLS * SANDBOX_CELLS digits. Raises ValueError for
+    anything else, so a client cannot make the server compute from a malformed or oversized request."""
+    if len(terrain) != SANDBOX_CELLS * SANDBOX_CELLS or not terrain.isascii() or not terrain.isdigit():
+        raise ValueError(f"the terrain must be {SANDBOX_CELLS * SANDBOX_CELLS} digits, one per cell")
+    return tuple(int(c) for c in terrain)
+
+
+def snap_sandbox_wind(wind_from_deg: float) -> int:
+    """The sandbox wind nearest to the compass bearing `wind_from_deg`, one of eight 45 degree steps (any
+    angle: 350 is a wind from the north). Raises ValueError for NaN or infinity."""
+    if not math.isfinite(wind_from_deg):
+        raise ValueError("the wind must be a finite compass bearing")
+    return int(round((wind_from_deg % 360.0) / 45.0)) % 8 * 45
