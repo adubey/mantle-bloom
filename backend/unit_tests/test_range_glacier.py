@@ -96,3 +96,18 @@ def test_trace_flowline_from_range_extracts_downhill_valley():
     glacier = g.FlowlineGlacier(flowline)
     glacier.step(50.0)
     assert np.all(np.isfinite(glacier.ice_m))
+
+
+def test_thin_donor_next_to_thick_ice_conserves_volume():
+    flowline = _synthetic_flowline(n=10, dx_m=1000.0, precip_m_per_yr=0.0)
+    ice_init = np.zeros(10)
+    ice_init[2] = 0.01  # thin donor
+    ice_init[3] = 400.0  # thick neighbour
+    glacier = g.FlowlineGlacier(flowline, ice_m=ice_init)
+    start_vol = _total_volume(glacier)
+
+    glacier.step(5.0)
+
+    change = _total_volume(glacier) - start_vol
+    budget = glacier.snow_added_m3 - glacier.melted_m3 - glacier.ice_out_m3
+    assert change == pytest.approx(budget, rel=1e-9, abs=1e-6)

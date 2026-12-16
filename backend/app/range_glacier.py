@@ -25,6 +25,7 @@ ICE_RHO_G = 917.0 * 9.81
 # Shallow Ice Approximation prefactor 2 / (n + 2) * A * (rho_i * g)^n for n = 3.
 GLEN_PREFACTOR = 0.4 * ICE_FLOW_A * (ICE_RHO_G ** 3)
 MIN_GLACIER_ICE_M = 1.0
+MAX_SUBSTEP_YR = 5.0
 MAX_SUBSTEPS = 20_000
 
 # Flow directions as the Rust model numbers them: (row, column) offset to the receiver.
@@ -122,6 +123,11 @@ class FlowlineGlacier:
         w = f.width_m
         w_face = 0.5 * (w[:-1] + w[1:])
         remaining = float(dt_yr)
+        ice = self.ice_m.copy()
+        years = self.years
+        snow_added = self.snow_added_m3
+        melted = self.melted_m3
+        ice_out = self.ice_out_m3
         substeps = 0
 
         while remaining > 0.0:
@@ -129,33 +135,40 @@ class FlowlineGlacier:
             if substeps > MAX_SUBSTEPS:
                 raise RuntimeError(f"1D glacier solver exceeded {MAX_SUBSTEPS} substeps")
 
-            s = f.bed_m + self.ice_m
+            s = f.bed_m + ice
             grad_s = (s[1:] - s[:-1]) / dx
-            donor_has_ice = np.where(grad_s < 0.0, self.ice_m[:-1] > 0.0, self.ice_m[1:] > 0.0)
-            h_face = np.where(donor_has_ice, 0.5 * (self.ice_m[:-1] + self.ice_m[1:]), 0.0)
+            # Centred face thickness with an upwind dry-donor guard so empty cells never donate ice.
+            donor_has_ice = np.where(grad_s < 0.0, ice[:-1] > 0.0, ice[1:] > 0.0)
+            h_face = np.where(donor_has_ice, 0.5 * (ice[:-1] + ice[1:]), 0.0)
             d_face = GLEN_PREFACTOR * (h_face ** 5) * (grad_s ** 2)
             vol_flux = w_face * (-d_face * grad_s)
 
             # Free downstream outflow when ice reaches the outlet cell.
             out_slope = max(-(s[-1] - s[-2]) / dx, 0.0)
-            d_out = GLEN_PREFACTOR * (self.ice_m[-1] ** 5) * (out_slope ** 2)
-            out_flux = w[-1] * d_out * out_slope if self.ice_m[-1] > 0.0 else 0.0
+            d_out = GLEN_PREFACTOR * (ice[-1] ** 5) * (out_slope ** 2)
+            out_flux = w[-1] * d_out * out_slope if ice[-1] > 0.0 else 0.0
 
             d_max = max(float(d_face.max()), float(d_out))
-            dt_sub = min(remaining, 0.2 * (dx ** 2) / d_max) if d_max > 1e-12 else remaining
+            dt_cfl = 0.2 * (dx ** 2) / d_max if d_max > 1e-12 else MAX_SUBSTEP_YR
+            dt_sub = min(remaining, MAX_SUBSTEP_YR, dt_cfl)
 
-            vol = w * self.ice_m * dx
+            # Scale each cell's outgoing face fluxes if they would drain more ice than it holds,
+            # keeping volume exact without collapsing dt_sub on thin-donor/thick-neighbour faces.
+            vol = w * ice * dx
+            out_rate = np.zeros_like(vol)
+            out_rate[:-1] += np.maximum(vol_flux, 0.0)
+            out_rate[1:] += np.maximum(-vol_flux, 0.0)
+            out_rate[-1] += out_flux
+            needed = out_rate * dt_sub
+            scale = np.where(needed > vol, np.divide(vol, needed, out=np.ones_like(vol), where=needed > 0.0), 1.0)
+            face_scale = np.where(vol_flux >= 0.0, scale[:-1], scale[1:])
+            vol_flux = vol_flux * face_scale
+            out_flux = out_flux * float(scale[-1])
+
             flux_net = np.zeros_like(vol)
             flux_net[1:] += vol_flux
             flux_net[:-1] -= vol_flux
             flux_net[-1] -= out_flux
-
-            # Guard against emptying a cell in one substep on steep thickness gradients.
-            draining = flux_net < 0.0
-            if np.any(draining):
-                max_safe = float(np.min(vol[draining] / (-flux_net[draining])))
-                if max_safe < dt_sub:
-                    dt_sub = max(0.5 * max_safe, min(dt_sub, 1e-6))
 
             snow_w, melt_w = snow_and_melt(
                 s, f.precip_m_per_yr, f.latitude_deg, f.temperature_offset_c,
@@ -165,14 +178,18 @@ class FlowlineGlacier:
 
             available = np.maximum(vol + flux_net * dt_sub + snow_vol, 0.0)
             melted_vol = np.minimum(available, melt_pot_vol)
-            vol_new = available - melted_vol
-
-            self.ice_m = vol_new / (w * dx)
-            self.snow_added_m3 += float(snow_vol.sum())
-            self.melted_m3 += float(melted_vol.sum())
-            self.ice_out_m3 += float(out_flux * dt_sub)
-            self.years += dt_sub
+            ice = (available - melted_vol) / (w * dx)
+            snow_added += float(snow_vol.sum())
+            melted += float(melted_vol.sum())
+            ice_out += float(out_flux * dt_sub)
+            years += dt_sub
             remaining -= dt_sub
+
+        self.ice_m = ice
+        self.years = years
+        self.snow_added_m3 = snow_added
+        self.melted_m3 = melted
+        self.ice_out_m3 = ice_out
 
 
 def trace_flowline_from_range(
@@ -183,7 +200,9 @@ def trace_flowline_from_range(
     """Extract a 1D downstream valley flowline from `model` following `model.flow_dir`.
 
     If `start` is omitted, starts from the highest cell that holds glacier ice (or the
-    highest cell on the range if no ice is present).
+    highest cell on the range if no ice is present). Uses the mean step length along the
+    path as a uniform `dx_m` and a constant `model.dx` valley width unless `width_m` is
+    given.
     """
     n = model.n
     if start is None:
