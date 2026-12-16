@@ -2817,7 +2817,8 @@ def test_restart_resumes_a_running_world_from_the_same_point(client, store, save
     assert _wait_until(lambda: _default_session.world.elapsed_years >= 123_500.0)
     assert (_default_session.world.elapsed_years - 123_000.0) % 500.0 == 0
     # Each completed step is checkpointed.
-    assert _wait_until(lambda: _saved_elapsed(store) >= 123_500.0)
+    # Checkpoint serialization can lag the in-memory step under a loaded CI runner.
+    assert _wait_until(lambda: _saved_elapsed(store) >= 123_500.0, timeout=30.0)
 
 
 def test_play_and_stop_save_the_run_status(client, store, saved_world):

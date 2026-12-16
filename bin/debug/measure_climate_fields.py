@@ -92,6 +92,8 @@ def _lfpm_diagnostics(world, fields, surface, result):
             {
                 **season_water_budget(wind.declination_rad, season, surface.coarse_ocean),
                 "closure_iterations": season.closure_iterations,
+                "seed_failures": season.seed_failures,
+                "strict_retry": season.strict_retry,
             }
             for wind, season in zip(surface.wind.seasons, result.seasons, strict=True)
         ],

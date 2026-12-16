@@ -88,6 +88,8 @@ def test_two_seasons_close_water_ledger_and_remap(forcing):
         )
         assert solution.solver_tier == expected_tier
         assert solution.closure_iterations > 0
+        assert solution.seed_failures == 0
+        assert not solution.strict_retry
         water = solution.water
         assert water.relative_ledger_residual < 1e-12
         assert np.all(water.vapor_kg_m2 >= 0)

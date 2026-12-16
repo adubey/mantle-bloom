@@ -55,6 +55,8 @@ def _solver_row(solution) -> dict:
         iteration_key: int(solution.closure_iterations if humidity else water.iterations),
         "krylov_steps": int(solution.krylov_steps),
         "relaxation_sweeps": int(solution.relaxation_sweeps),
+        "seed_failures": int(solution.seed_failures),
+        "strict_retry": bool(solution.strict_retry),
         residual_key: solution.relative_linear_residual,
         "water_ledger_residual": float(water.relative_ledger_residual),
     }
