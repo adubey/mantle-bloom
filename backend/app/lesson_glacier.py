@@ -127,11 +127,7 @@ class GlacierLesson:
         return r0, r0 + 2 * CROP_HALF_CELLS, c0, c0 + 2 * CROP_HALF_CELLS
 
     def _valley_length_km(self, ice_crop: np.ndarray) -> float:
-        valley_ice = ice_crop[self._local_rows, self._local_cols]
-        indices = np.flatnonzero(valley_ice >= range_glacier.MIN_GLACIER_ICE_M)
-        if indices.size == 0:
-            return 0.0
-        return round(float(self._distance_km[int(indices[-1])] - self._distance_km[int(indices[0])]), 1)
+        return self._line_length_km(ice_crop[self._local_rows, self._local_cols])
 
     def run(self, temp_offset_c: int) -> GlacierRun:
         cached = self._runs.get(temp_offset_c)
@@ -232,7 +228,12 @@ class GlacierLesson:
         )
 
     def _line_length_km(self, line_ice: np.ndarray) -> float:
-        indices = np.flatnonzero(line_ice >= range_glacier.MIN_GLACIER_ICE_M)
-        if indices.size == 0:
+        mask = line_ice >= range_glacier.MIN_GLACIER_ICE_M
+        if not mask.any():
             return 0.0
-        return round(float(self._distance_km[int(indices[-1])] - self._distance_km[int(indices[0])]), 1)
+        # Sum contiguous ice-covered segments so two separate peaks don't count the bare valley between them.
+        padded = np.concatenate(([False], mask, [False]))
+        starts = np.flatnonzero(~padded[:-1] & padded[1:])
+        ends = np.flatnonzero(padded[:-1] & ~padded[1:]) - 1
+        total = sum(self._distance_km[int(e)] - self._distance_km[int(s)] for s, e in zip(starts, ends, strict=True))
+        return round(float(total), 1)

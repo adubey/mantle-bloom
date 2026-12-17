@@ -93,3 +93,15 @@ def test_glacier_route_returns_run_and_validates_query(lesson):
 
     custom_bad = client.post("/public/lessons/glacier/custom", json={"bed_m": [1000.0], "temp_offset_c": 0})
     assert custom_bad.status_code == 400
+
+
+def test_two_separate_glacier_segments_exclude_bare_valley(lesson):
+    ice = np.zeros(lesson_params.GLACIER_PROFILE_POINTS, dtype=np.float64)
+    ice[2:6] = 20.0
+    ice[30:35] = 20.0
+    expected = round(
+        (lesson._distance_km[5] - lesson._distance_km[2])
+        + (lesson._distance_km[34] - lesson._distance_km[30]),
+        1,
+    )
+    assert lesson._line_length_km(ice) == expected

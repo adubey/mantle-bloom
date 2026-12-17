@@ -22,13 +22,15 @@ export interface ValleyProfileChartProps {
   yMin: number;
   yMax: number;
   onDrawBed?: (bedM: number[]) => void;
-  onDrawEnd?: () => void;
+  onDrawEnd?: (bedM: number[]) => void;
 }
 
 export function ValleyProfileChart({
   distanceKm, bedM, iceM, snowlineM, baselineSnowlineM, tempOffsetC, yMin, yMax, onDrawBed, onDrawEnd,
 }: ValleyProfileChartProps) {
   const dragging = useRef(false);
+  const lastPainted = useRef<{ idx: number; elev: number } | null>(null);
+  const draftBed = useRef<number[]>(bedM);
   const xMax = distanceKm[distanceKm.length - 1] || 1;
   const x = (d: number) => PAD.left + (d / xMax) * (SIZE - PAD.left - PAD.right);
   const y = (v: number) => SIZE - PAD.bottom - ((v - yMin) / (yMax - yMin)) * (SIZE - PAD.top - PAD.bottom);
@@ -52,8 +54,20 @@ export function ValleyProfileChart({
         best = i;
       }
     }
-    const next = [...bedM];
-    next[best] = elev;
+    const next = [...draftBed.current];
+    const prev = lastPainted.current;
+    if (prev && prev.idx !== best) {
+      const step = best > prev.idx ? 1 : -1;
+      const span = Math.abs(best - prev.idx);
+      for (let idx = prev.idx + step; idx !== best + step; idx += step) {
+        const tFrac = Math.abs(idx - prev.idx) / span;
+        next[idx] = Math.round(prev.elev + tFrac * (elev - prev.elev));
+      }
+    } else {
+      next[best] = elev;
+    }
+    draftBed.current = next;
+    lastPainted.current = { idx: best, elev };
     onDrawBed(next);
   };
 
@@ -74,6 +88,8 @@ export function ValleyProfileChart({
       style={onDrawBed ? { cursor: "crosshair", touchAction: "none" } : undefined}
       onPointerDown={onDrawBed ? (e) => {
         dragging.current = true;
+        lastPainted.current = null;
+        draftBed.current = [...bedM];
         e.currentTarget.setPointerCapture(e.pointerId);
         paintAt(e.clientX, e.clientY, e.currentTarget);
       } : undefined}
@@ -83,8 +99,13 @@ export function ValleyProfileChart({
       onPointerUp={onDrawBed ? () => {
         if (dragging.current) {
           dragging.current = false;
-          onDrawEnd?.();
+          lastPainted.current = null;
+          onDrawEnd?.(draftBed.current);
         }
+      } : undefined}
+      onPointerCancel={onDrawBed ? () => {
+        dragging.current = false;
+        lastPainted.current = null;
       } : undefined}>
       <path d={bedPath} fill={GROUND} />
       <path d={icePath} fill={ICE} stroke={ICE_STROKE} strokeWidth={1.5} />

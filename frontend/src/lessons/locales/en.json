@@ -236,7 +236,7 @@
 
   "glacier.stage.building": "Building the mountain valley…",
   "glacier.stage.mapAlt": "Mountain valley map at {temp} °C temperature change, glacier length {length} km",
-  "glacier.stage.mapCaption": "3D view: drag to orbit or zoom; white and blue ice fills the valleys.",
+  "glacier.stage.mapCaption": "Bird's eye view: drag to orbit or zoom; white and blue ice fills the valleys.",
   "glacier.stage.profileCaption": "Side view: ice thickness along the valley, with the dashed snowline.",
   "glacier.stage.customProfileCaption": "Drag across the ridge and valley to draw your own mountain range.",
   "glacier.stage.timeCaption": "Glacier length over model years. Click the chart to mark where the front catches up.",

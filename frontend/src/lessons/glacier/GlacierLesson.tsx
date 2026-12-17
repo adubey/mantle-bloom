@@ -1,6 +1,6 @@
 // Lesson: how do a snowline and a glacier's end answer a warmer or cooler climate? (#1218, #1249)
 
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ChoiceList, LessonSlider, TimeControl } from "../Control";
 import { Restartable, type EndReason } from "../Ended";
 import { formatNumber, t } from "../i18n";
@@ -64,7 +64,7 @@ function StagePanels({
   customBed: number[] | null;
   customRun: import("./glacierModel").GlacierRun | null;
   onDrawBed?: (bedM: number[]) => void;
-  onDrawEnd?: () => void;
+  onDrawEnd?: (bedM: number[]) => void;
 }) {
   const drawing = Boolean(onDrawBed);
   const bedShown = drawing && customBed ? customBed : shown.bedM;
@@ -144,7 +144,7 @@ function Stage({
   customBed: number[] | null;
   customBusy: boolean;
   onDrawBed?: (bedM: number[]) => void;
-  onDrawEnd?: () => void;
+  onDrawEnd?: (bedM: number[]) => void;
 }) {
   const shown = onDrawBed ? (customRun ?? glacier.shown) : glacier.shown;
   if (!shown) {
@@ -232,6 +232,8 @@ function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView
   const [watched, setWatched] = useState(false);
   const [markedYear, setMarkedYear] = useState<number | null>(null);
   const [customBed, setCustomBed] = useState<number[] | null>(null);
+  const customBedRef = useRef<number[] | null>(null);
+  const customReqId = useRef(0);
   const [customRun, setCustomRun] = useState<import("./glacierModel").GlacierRun | null>(null);
   const [customBusy, setCustomBusy] = useState(false);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
@@ -241,18 +243,22 @@ function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView
   const move = useCallback((k: number) => setFrame((f) => (k < 0 ? Math.min(f + 1, last) : Math.min(k, last))), [last]);
 
   const solveCustom = useCallback((bed: number[], tempC: number) => {
+    const reqId = ++customReqId.current;
     setCustomBusy(true);
     void api.runCustom(bed, tempC).then((got) => {
+      if (reqId !== customReqId.current) return;
       setCustomRun(got);
       setCustomBusy(false);
-    }).catch(() => setCustomBusy(false));
+    }).catch(() => {
+      if (reqId === customReqId.current) setCustomBusy(false);
+    });
   }, [api]);
 
   useEffect(() => {
-    if (index === FREE_STEP && customBed !== null) {
-      solveCustom(customBed, glacier.tempOffsetC);
+    if (index === FREE_STEP && customBedRef.current !== null) {
+      solveCustom(customBedRef.current, glacier.tempOffsetC);
     }
-  }, [index, glacier.tempOffsetC, customBed, solveCustom]);
+  }, [index, glacier.tempOffsetC, solveCustom]);
 
   useEffect(() => {
     if (index === WATCH_STEP && frame >= last && last > 0 && glacier.tempOffsetC !== 0) {
@@ -329,8 +335,11 @@ function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView
             className="lesson-btn"
             data-variant="quiet"
             onClick={() => {
+              customReqId.current += 1;
+              customBedRef.current = null;
               setCustomBed(null);
               setCustomRun(null);
+              setCustomBusy(false);
             }}
           >
             {t("glacier.free.reset")}
@@ -356,8 +365,15 @@ function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView
           customRun={customRun}
           customBed={customBed}
           customBusy={customBusy}
-          onDrawBed={index === FREE_STEP ? (bed) => { setCustomBed(bed); } : undefined}
-          onDrawEnd={index === FREE_STEP && customBed ? () => solveCustom(customBed, glacier.tempOffsetC) : undefined}
+          onDrawBed={index === FREE_STEP ? (bed) => {
+            customBedRef.current = bed;
+            setCustomBed(bed);
+            setCustomRun(null);
+          } : undefined}
+          onDrawEnd={index === FREE_STEP ? (bed) => {
+            customBedRef.current = bed;
+            solveCustom(bed, glacier.tempOffsetC);
+          } : undefined}
         />
       }
       finish={{ label: t("nav.done"), onClick: () => onEnd("done") }}
