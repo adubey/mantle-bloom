@@ -32,6 +32,15 @@ real model. They live at [mantle-bloom.com/lessons](https://mantle-bloom.com/les
   — Guess how much land a 100 m rise in sea level would flood, then raise and
   lower the sea on a real map of Earth and compare your guess with what the
   model does.
+- **[What does a river do when its outlet drops?](https://mantle-bloom.com/lessons/river)**
+  — Lower the height a river drains to and watch the cut travel upstream,
+  over thousands of years.
+- **[Which side of a mountain range is wetter?](https://mantle-bloom.com/lessons/rain-shadow)**
+  — Watch rain fall on a mountain range, then turn the wind round and see
+  the dry side move.
+- **[How does a glacier answer a changing climate?](https://mantle-bloom.com/lessons/glacier)**
+  — Warm or cool a mountain valley and watch the snowline move at once
+  while the glacier's end lags behind.
 
 ## Where to look
 
