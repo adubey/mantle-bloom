@@ -34,6 +34,9 @@ Every lesson meets these requirements (#1225), and the shared shell is what make
 9. **Prerendering as much as possible while the student steps.** What a later step needs is
    computed and drawn during earlier steps, so moving on does not make the student wait for the model
    ([the lesson-creation skill](../.agents/skills/lesson-creation/SKILL.md#4-warm-up-and-prerender-while-the-student-steps)).
+10. **A free exploration step.** After the result card, let the student test their own ideas on the
+    real engine without the guided target—for example, sketching their own mountain-range profile
+    and adjusting temperature or other controls themselves.
 
 ## Where the words live
 

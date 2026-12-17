@@ -50,6 +50,9 @@ def snap_river_change(change_m: float) -> int:
 GLACIER_TEMP_MIN_C = -4
 GLACIER_TEMP_MAX_C = 4
 GLACIER_TEMP_STEP_C = 1
+GLACIER_PROFILE_POINTS = 40
+GLACIER_BED_MIN_M = 0.0
+GLACIER_BED_MAX_M = 5000.0
 
 
 def snap_glacier_temp(temp_c: float) -> int:
@@ -97,3 +100,15 @@ def snap_sandbox_wind(wind_from_deg: float) -> int:
     if not math.isfinite(wind_from_deg):
         raise ValueError("the wind must be a finite compass bearing")
     return int(round((wind_from_deg % 360.0) / 45.0)) % 8 * 45
+
+
+def clamp_glacier_bed(bed_m: list[float]) -> list[float]:
+    """Validate and clamp a user-drawn 1D mountain profile for `/public/lessons/glacier/custom`."""
+    if len(bed_m) != GLACIER_PROFILE_POINTS:
+        raise ValueError(f"bed_m must have {GLACIER_PROFILE_POINTS} elevation points")
+    out: list[float] = []
+    for v in bed_m:
+        if not math.isfinite(v):
+            raise ValueError("bed elevations must be finite numbers of metres")
+        out.append(min(max(float(v), GLACIER_BED_MIN_M), GLACIER_BED_MAX_M))
+    return out

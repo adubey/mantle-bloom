@@ -157,7 +157,7 @@
 .lesson-line[data-line="prediction"] { stroke: #7b3fa0; stroke-dasharray: 8 6; }
 .lesson-outlet { fill: #fff; stroke: #1a1a1a; stroke-width: 2; }
 
-.lesson-map[data-shape="square"] { max-width: 560px; margin: 0 auto; }
+.lesson-map[data-shape="square"] { max-width: 560px; margin: 0 auto; aspect-ratio: 1; }
 
 .lesson-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .lesson-pair figure { margin: 0; display: grid; gap: 4px; align-content: start; }

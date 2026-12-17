@@ -1,7 +1,7 @@
 // The lesson slider: a short name, an optional icon, a value readout and a plain-words tooltip (#1225).
 
-import { useId } from "react";
-import { t } from "./i18n";
+import { useEffect, useId, useState } from "react";
+import { t, type MessageKey } from "./i18n";
 import { Icon, type IconName } from "./Icon";
 import { formatSigned } from "./stepMath";
 
@@ -41,6 +41,67 @@ export function LessonSlider(props: LessonSliderProps) {
       <output htmlFor={id}>{formatSigned(value)} {unit}</output>
       <input id={id} type="range" min={min} max={max} step={step} value={value}
         onChange={(event) => onChange(Number(event.target.value))} />
+    </div>
+  );
+}
+
+export interface TimeControlProps {
+  frame: number;
+  last: number;
+  label: string;
+  playMs?: number;
+  setFrame: (k: number) => void;
+}
+
+export function TimeControl({ frame, last, label, playMs = 500, setFrame }: TimeControlProps) {
+  const id = useId();
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => setFrame(-1), playMs);
+    return () => clearInterval(timer);
+  }, [playing, playMs, setFrame]);
+  useEffect(() => {
+    if (playing && frame >= last) setPlaying(false);
+  }, [playing, frame, last]);
+  return (
+    <div className="lesson-slider">
+      <span className="lesson-slider-label">
+        <label htmlFor={id}>{t("common.time")}</label>
+      </span>
+      <output htmlFor={id}>{label}</output>
+      <input
+        id={id}
+        type="range"
+        min={0}
+        max={last}
+        step={1}
+        value={frame}
+        onChange={(event) => { setPlaying(false); setFrame(Number(event.target.value)); }}
+      />
+      <button type="button" className="lesson-btn" onClick={() => { if (frame >= last) setFrame(0); setPlaying(!playing); }}>
+        {playing ? t("common.pause") : t("common.play")}
+      </button>
+    </div>
+  );
+}
+
+export function ChoiceList<T extends string>({
+  options,
+  selected,
+  onSelect,
+}: {
+  options: readonly { id: T; label: MessageKey }[];
+  selected: T | null;
+  onSelect: (id: T) => void;
+}) {
+  return (
+    <div className="lesson-choices">
+      {options.map((opt) => (
+        <button key={opt.id} type="button" className="lesson-choice" aria-pressed={selected === opt.id} onClick={() => onSelect(opt.id)}>
+          {t(opt.label)}
+        </button>
+      ))}
     </div>
   );
 }

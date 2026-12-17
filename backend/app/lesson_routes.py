@@ -7,7 +7,8 @@ from fastapi.responses import JSONResponse
 
 from . import lesson_rain_render, lesson_rain_sandbox, range_model
 from .lesson_params import (
-    parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind, snap_river_change, snap_sandbox_wind, snap_sea_level,
+    clamp_glacier_bed, parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind,
+    snap_river_change, snap_sandbox_wind, snap_sea_level,
 )
 from .lesson_store import LessonStore, LessonUnavailable
 
@@ -15,6 +16,38 @@ from .lesson_store import LessonStore, LessonUnavailable
 # in a shared cache: a gated copy there would be served to people who have not joined a class.
 _PUBLIC_CACHE = {"Cache-Control": "public, max-age=3600"}
 _CLASSROOM_CACHE = {"Cache-Control": "private, max-age=3600"}
+
+
+def _glacier_payload(run) -> dict:
+    return {
+        "temp_offset_c": run.temp_offset_c,
+        "step_years": run.step_years,
+        "distance_km": run.distance_km,
+        "bed_m": run.bed_m,
+        "snowline_m": run.snowline_m,
+        "baseline_snowline_m": run.baseline_snowline_m,
+        "ice_frames": run.ice_frames,
+        "length_km": run.length_km,
+        "crop_n": run.crop_n,
+        "crop_z_b64": run.crop_z_b64,
+        "crop_rain_b64": run.crop_rain_b64,
+        "crop_ice_frames_b64": run.crop_ice_frames_b64,
+    }
+
+
+async def _parse_glacier_custom_request(request: Request) -> tuple[list[float], int]:
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="invalid JSON body") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("bed_m"), list):
+        raise HTTPException(status_code=400, detail="bed_m list is required")
+    try:
+        bed = clamp_glacier_bed([float(v) for v in payload["bed_m"]])
+        snapped = snap_glacier_temp(float(payload.get("temp_offset_c", 0.0)))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return bed, snapped
 
 
 def create_router(store: LessonStore) -> APIRouter:
@@ -76,20 +109,17 @@ def create_router(store: LessonStore) -> APIRouter:
             run = store.glacier().run(snapped)
         except LessonUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return JSONResponse(
-            {
-                "temp_offset_c": run.temp_offset_c,
-                "step_years": run.step_years,
-                "distance_km": run.distance_km,
-                "bed_m": run.bed_m,
-                "snowline_m": run.snowline_m,
-                "baseline_snowline_m": run.baseline_snowline_m,
-                "ice_frames": run.ice_frames,
-                "length_km": run.length_km,
-                "images": run.images,
-            },
-            headers=_PUBLIC_CACHE,
-        )
+        return JSONResponse(_glacier_payload(run), headers=_PUBLIC_CACHE)
+
+    @router.post("/public/lessons/glacier/custom")
+    async def glacier_custom_lesson(request: Request) -> JSONResponse:
+        """Run the 1D glacier solver on a student-drawn mountain profile."""
+        bed, snapped = await _parse_glacier_custom_request(request)
+        try:
+            run = store.glacier().custom_run(bed, snapped)
+        except LessonUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return JSONResponse(_glacier_payload(run))
 
     @router.get("/public/lessons/rain-shadow")
     def rain_shadow_lesson(wind_from: float = 180.0) -> JSONResponse:
