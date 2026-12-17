@@ -1,8 +1,8 @@
-"""The glacier-and-climate lesson (#1218, #1248): a 1D valley glacier on a young mountain range
-responding to a step change in temperature.
+"""The glacier-and-climate lesson (#1218, #1248): a 2D valley glacier (`GlacierCrop2D`) on a
+1 km mountain range responding to a step change in temperature.
 
-The range is built in memory from a fixed seed (no save is needed), brought to steady state at
-0 deg C offset, and never mutated by requests. Each request steps a fresh `FlowlineGlacier`
+The range is built in memory from a fixed seed (no save is needed), spun up to steady state at
+0 deg C offset, and never mutated by requests. Each request steps a fresh `GlacierCrop2D`
 from that steady state under the requested `temperature_offset_c` (snapped to -4..+4 C), so
 answers are deterministic and cached per temperature stop."""
 
@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import base64
 import threading
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 
-from . import range_glacier, range_model
+from . import lesson_params, range_glacier, range_model
 
 SEED = 22
 GRID_CELLS = 1000  # 1 km cells
@@ -114,8 +115,10 @@ class GlacierLesson:
         hops = np.hypot(np.diff(rows), np.diff(cols)) * model.dx / 1000.0
         self._distance_km = [round(float(v), 1) for v in np.concatenate(([0.0], np.cumsum(hops)))]
         self._bed_m = [int(round(float(v))) for v in self._crop.bed_m[self._local_rows, self._local_cols]]
+        assert len(self._local_rows) == lesson_params.GLACIER_PROFILE_POINTS
         self._lock = threading.Lock()
         self._runs: dict[int, GlacierRun] = {}
+        self._custom_runs: OrderedDict[tuple[tuple[int, ...], int], GlacierRun] = OrderedDict()
 
     @staticmethod
     def _crop_window(rows: np.ndarray, cols: np.ndarray, n: int) -> tuple[int, int, int, int]:
@@ -127,7 +130,7 @@ class GlacierLesson:
         return r0, r0 + 2 * CROP_HALF_CELLS, c0, c0 + 2 * CROP_HALF_CELLS
 
     def _valley_length_km(self, ice_crop: np.ndarray) -> float:
-        return self._line_length_km(ice_crop[self._local_rows, self._local_cols])
+        return self._line_length_km(ice_crop[self._local_rows, self._local_cols], self._distance_km)
 
     def run(self, temp_offset_c: int) -> GlacierRun:
         cached = self._runs.get(temp_offset_c)
@@ -153,6 +156,7 @@ class GlacierLesson:
         return self._step_crop_run(
             crop=crop,
             bed_m=self._bed_m,
+            distance_km=self._distance_km,
             baseline_snowline_m=self._baseline_snowline_m,
             temp_offset_c=temp_offset_c,
             extract_line=lambda m: m[self._local_rows, self._local_cols],
@@ -163,9 +167,20 @@ class GlacierLesson:
         """Extrude a student-drawn 1D profile `bed_m` into a 2D valley and run 2D SIA."""
         nx = len(bed_m)
         ny = nx
+        assert nx == len(self._local_rows)
+        cache_key = (tuple(int(round(float(v))) for v in bed_m), temp_offset_c)
+        with self._lock:
+            cached = self._custom_runs.get(cache_key)
+            if cached is not None:
+                self._custom_runs.move_to_end(cache_key)
+                return cached
+
         dx_m = self._crop.dx_m
-        # Valley cross-section rises away from the centreline so ice converges into the valley.
-        flanks = 40.0 * np.abs(np.arange(ny, dtype=np.float64) - (ny - 1) / 2.0)[:, None]
+        dx_km = dx_m / 1000.0
+        distance_km = [round(i * dx_km, 1) for i in range(nx)]
+        mid = ny // 2
+        # Valley cross-section rises away from row `mid` (0 m at centreline) so ice converges into the valley.
+        flanks = 40.0 * np.abs(np.arange(ny, dtype=np.float64) - mid)[:, None]
         bed_2d = np.asarray(bed_m, dtype=np.float64)[None, :] + flanks
         precip_1d = self._crop.precip_m_per_yr[self._local_rows, self._local_cols]
         precip_2d = np.tile(precip_1d, (ny, 1))
@@ -179,21 +194,28 @@ class GlacierLesson:
         )
         crop.step(SPINUP_YEARS)
         baseline_snowline = int(round(float(crop.snowline_m().mean())))
-        mid = ny // 2
-        return self._step_crop_run(
+        result = self._step_crop_run(
             crop=crop,
             bed_m=[int(round(float(v))) for v in bed_m],
+            distance_km=distance_km,
             baseline_snowline_m=baseline_snowline,
             temp_offset_c=temp_offset_c,
             extract_line=lambda m: m[mid],
-            measure_length=lambda m: self._line_length_km(m[mid]),
+            measure_length=lambda m: self._line_length_km(m[mid], distance_km),
         )
+        with self._lock:
+            self._custom_runs[cache_key] = result
+            self._custom_runs.move_to_end(cache_key)
+            if len(self._custom_runs) > 64:
+                self._custom_runs.popitem(last=False)
+        return result
 
     def _step_crop_run(
         self,
         *,
         crop: range_glacier.GlacierCrop2D,
         bed_m: list[int],
+        distance_km: list[float],
         baseline_snowline_m: int,
         temp_offset_c: int,
         extract_line: Callable[[np.ndarray], np.ndarray],
@@ -215,7 +237,7 @@ class GlacierLesson:
         return GlacierRun(
             temp_offset_c=temp_offset_c,
             step_years=RESPONSE_STEP_YEARS,
-            distance_km=self._distance_km,
+            distance_km=distance_km,
             bed_m=bed_m,
             snowline_m=snowline_m,
             baseline_snowline_m=baseline_snowline_m,
@@ -227,7 +249,7 @@ class GlacierLesson:
             crop_ice_frames_b64=crop_ice,
         )
 
-    def _line_length_km(self, line_ice: np.ndarray) -> float:
+    def _line_length_km(self, line_ice: np.ndarray, distance_km: list[float]) -> float:
         mask = line_ice >= range_glacier.MIN_GLACIER_ICE_M
         if not mask.any():
             return 0.0
@@ -235,5 +257,5 @@ class GlacierLesson:
         padded = np.concatenate(([False], mask, [False]))
         starts = np.flatnonzero(~padded[:-1] & padded[1:])
         ends = np.flatnonzero(padded[:-1] & ~padded[1:]) - 1
-        total = sum(self._distance_km[int(e)] - self._distance_km[int(s)] for s, e in zip(starts, ends, strict=True))
+        total = sum(distance_km[int(e)] - distance_km[int(s)] for s, e in zip(starts, ends, strict=True))
         return round(float(total), 1)

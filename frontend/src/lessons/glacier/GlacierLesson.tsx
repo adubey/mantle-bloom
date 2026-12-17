@@ -10,7 +10,7 @@ import { Wizard, type WizardStep } from "../Wizard";
 import { LengthTimeChart, ValleyProfileChart } from "./GlacierChart";
 import {
   heightAxis, lagYears, lengthChangeKm, PREDICTIONS, TEMP_MAX_C, TEMP_MIN_C, TEMP_STEP_C, WARM_TARGET_C,
-  type PredictionId,
+  type GlacierRun, type PredictionId,
 } from "./glacierModel";
 import { Intro } from "./Intro";
 import { glacierApi, useGlacierRun, type GlacierApi, type GlacierView } from "./useGlacierRun";
@@ -55,14 +55,14 @@ function GlacierTime({
 function StagePanels({
   shown, k, lengthNow, showTimeChart, markedYear, onMarkYear, customBed, customRun, onDrawBed, onDrawEnd,
 }: {
-  shown: import("./glacierModel").GlacierRun;
+  shown: GlacierRun;
   k: number;
   lengthNow: number;
   showTimeChart: boolean;
   markedYear: number | null;
   onMarkYear?: (year: number) => void;
   customBed: number[] | null;
-  customRun: import("./glacierModel").GlacierRun | null;
+  customRun: GlacierRun | null;
   onDrawBed?: (bedM: number[]) => void;
   onDrawEnd?: (bedM: number[]) => void;
 }) {
@@ -97,7 +97,7 @@ function StagePanels({
             baselineSnowlineM={shown.baselineSnowlineM}
             tempOffsetC={shown.tempOffsetC}
             yMin={0}
-            yMax={4000}
+            yMax={5000}
             onDrawBed={onDrawBed}
             onDrawEnd={onDrawEnd}
           />
@@ -133,16 +133,17 @@ function StagePanels({
 }
 
 function Stage({
-  glacier, frame, showTimeChart, markedYear, onMarkYear, customRun, customBed, customBusy, onDrawBed, onDrawEnd,
+  glacier, frame, showTimeChart, markedYear, onMarkYear, customRun, customBed, customBusy, customError, onDrawBed, onDrawEnd,
 }: {
   glacier: GlacierView;
   frame: number;
   showTimeChart: boolean;
   markedYear: number | null;
   onMarkYear?: (year: number) => void;
-  customRun: import("./glacierModel").GlacierRun | null;
+  customRun: GlacierRun | null;
   customBed: number[] | null;
   customBusy: boolean;
+  customError: string | null;
   onDrawBed?: (bedM: number[]) => void;
   onDrawEnd?: (bedM: number[]) => void;
 }) {
@@ -159,6 +160,7 @@ function Stage({
   }
   const k = Math.min(frame, shown.iceFrames.length - 1);
   const lengthNow = shown.lengthKm[k] ?? 0;
+  const stageError = onDrawBed ? (customError ?? glacier.error) : glacier.error;
   return (
     <>
       <StagePanels
@@ -179,10 +181,12 @@ function Stage({
         <span>{t("common.time")}<br /><strong>{t("glacier.units.modelYears", { n: formatNumber(k * shown.stepYears) })}</strong></span>
         {(glacier.busy || customBusy) && <span role="status">{t("glacier.stage.running", { temp: formatSigned(glacier.tempOffsetC) })}</span>}
       </div>
-      {glacier.error && (
+      {stageError && (
         <p className="lesson-note" data-tone="warn" role="alert">
-          {t("common.modelNoAnswerWith", { error: glacier.error })}{" "}
-          <button type="button" className="lesson-btn" data-variant="quiet" onClick={glacier.retry}>{t("common.tryAgain")}</button>
+          {t("common.modelNoAnswerWith", { error: stageError })}{" "}
+          {glacier.error && (
+            <button type="button" className="lesson-btn" data-variant="quiet" onClick={glacier.retry}>{t("common.tryAgain")}</button>
+          )}
         </p>
       )}
     </>
@@ -234,8 +238,9 @@ function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView
   const [customBed, setCustomBed] = useState<number[] | null>(null);
   const customBedRef = useRef<number[] | null>(null);
   const customReqId = useRef(0);
-  const [customRun, setCustomRun] = useState<import("./glacierModel").GlacierRun | null>(null);
+  const [customRun, setCustomRun] = useState<GlacierRun | null>(null);
   const [customBusy, setCustomBusy] = useState(false);
+  const [customError, setCustomError] = useState<string | null>(null);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
 
   const activeRun = index === FREE_STEP ? (customRun ?? glacier.shown) : glacier.shown;
@@ -245,12 +250,15 @@ function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView
   const solveCustom = useCallback((bed: number[], tempC: number) => {
     const reqId = ++customReqId.current;
     setCustomBusy(true);
+    setCustomError(null);
     void api.runCustom(bed, tempC).then((got) => {
       if (reqId !== customReqId.current) return;
       setCustomRun(got);
       setCustomBusy(false);
-    }).catch(() => {
-      if (reqId === customReqId.current) setCustomBusy(false);
+    }).catch((err: unknown) => {
+      if (reqId !== customReqId.current) return;
+      setCustomBusy(false);
+      setCustomError(err instanceof Error ? err.message : t("error.incomplete"));
     });
   }, [api]);
 
@@ -340,6 +348,7 @@ function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView
               setCustomBed(null);
               setCustomRun(null);
               setCustomBusy(false);
+              setCustomError(null);
             }}
           >
             {t("glacier.free.reset")}
@@ -365,10 +374,12 @@ function Lesson({ api, glacier, onEnd }: { api: GlacierApi; glacier: GlacierView
           customRun={customRun}
           customBed={customBed}
           customBusy={customBusy}
+          customError={customError}
           onDrawBed={index === FREE_STEP ? (bed) => {
             customBedRef.current = bed;
             setCustomBed(bed);
             setCustomRun(null);
+            setCustomError(null);
           } : undefined}
           onDrawEnd={index === FREE_STEP ? (bed) => {
             customBedRef.current = bed;

@@ -87,6 +87,12 @@ def test_glacier_route_returns_run_and_validates_query(lesson):
     assert custom_ok.status_code == 200
     custom_body = custom_ok.json()
     assert custom_body["temp_offset_c"] == 3
+    assert custom_body["distance_km"] == [float(i) for i in range(lesson_params.GLACIER_PROFILE_POINTS)]
+    assert custom_body["bed_m"] == custom_bed
+    custom_z = np.frombuffer(base64.b64decode(custom_body["crop_z_b64"]), dtype="<f4").reshape(
+        custom_body["crop_n"], custom_body["crop_n"]
+    )
+    assert list(custom_z[custom_body["crop_n"] // 2]) == pytest.approx(custom_bed)
     assert len(custom_body["ice_frames"]) == lesson_glacier.RESPONSE_STEPS + 1
     assert len(custom_body["crop_ice_frames_b64"]) == lesson_glacier.RESPONSE_STEPS + 1
     assert custom_body["length_km"][-1] < custom_body["length_km"][0]
@@ -104,4 +110,4 @@ def test_two_separate_glacier_segments_exclude_bare_valley(lesson):
         + (lesson._distance_km[34] - lesson._distance_km[30]),
         1,
     )
-    assert lesson._line_length_km(ice) == expected
+    assert lesson._line_length_km(ice, lesson._distance_km) == expected

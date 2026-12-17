@@ -169,8 +169,8 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   and snapped to 100 m, so nine runs exist, each computed once (the range is built in memory from a fixed seed; no
   save is needed) and cached.
   Same errors and rate limit as the sea-level route; `503` if the Rust extension is not built.
-- `GET /public/lessons/glacier?temp=<deg_c>`: a 1D valley glacier (`range_glacier.py`) on a fixed-seed
-  mountain range (seed 22, 300,000 years of collision at latitude 46 deg, spun up to steady state at
+- `GET /public/lessons/glacier?temp=<deg_c>`: a 2D valley glacier (`GlacierCrop2D` in `range_glacier.py`) on a fixed-seed
+  1 km mountain range (seed 22, 300,000 years of collision at latitude 48 deg, spun up to steady state at
   0 deg C offset) after a step temperature change `temp` (-4..+4 deg C, snapped to 1 deg C, so nine runs
   exist and are cached). The reply is
   `{"temp_offset_c", "step_years", "distance_km", "bed_m", "snowline_m", "baseline_snowline_m", "ice_frames", "length_km", "crop_n", "crop_z_b64", "crop_rain_b64", "crop_ice_frames_b64"}`.

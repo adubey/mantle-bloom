@@ -92,8 +92,8 @@ export default function GlacierMesh({
     if (!canvas) return;
     try {
       const r = createRangeRenderer(canvas);
-      // The 96 km crop spans MAP_KM = 1000 in the range shader, so 30x exaggeration
-      // gives a natural 3x vertical relief.
+      // Preset crops span 160 km (exaggeration 20) and custom valleys span 40 km (exaggeration 30)
+      // when mapped onto MAP_KM = 1000 in the range shader, keeping ~3x vertical relief.
       r.setOptions({
         mode: 0,
         showRivers: false,

@@ -35,6 +35,7 @@ function decodeBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+// Typed-array views assume little-endian host byte order, matching the backend's `<f4`/`<u2` framing.
 function decodeFloat32(b64: string): Float32Array {
   const bytes = decodeBytes(b64);
   return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
@@ -62,6 +63,19 @@ function isComplete(body: Partial<GlacierBody>): body is GlacierBody {
 }
 
 function toRun(body: GlacierBody): GlacierRun {
+  const expected = body.crop_n * body.crop_n;
+  const cropZ = decodeFloat32(body.crop_z_b64);
+  const cropRain = decodeFloat32(body.crop_rain_b64);
+  const cropIceFrames = body.crop_ice_frames_b64.map(decodeIceDecimetres);
+  if (
+    expected <= 0
+    || cropZ.length !== expected
+    || cropRain.length !== expected
+    || cropIceFrames.length !== body.ice_frames.length
+    || cropIceFrames.some((f) => f.length !== expected)
+  ) {
+    throw new Error(t("error.incomplete"));
+  }
   return {
     tempOffsetC: body.temp_offset_c,
     stepYears: body.step_years,
@@ -72,9 +86,9 @@ function toRun(body: GlacierBody): GlacierRun {
     iceFrames: body.ice_frames,
     lengthKm: body.length_km,
     cropN: body.crop_n,
-    cropZ: decodeFloat32(body.crop_z_b64),
-    cropRain: decodeFloat32(body.crop_rain_b64),
-    cropIceFrames: body.crop_ice_frames_b64.map(decodeIceDecimetres),
+    cropZ,
+    cropRain,
+    cropIceFrames,
   };
 }
 
