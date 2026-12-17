@@ -14,7 +14,13 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import range_model
-from .range_climate import snow_and_melt, snowline_elevation_m
+from .range_climate import (
+    LAPSE_K_PER_M,
+    _seasonal_snow_melt_table,
+    sea_level_temperature,
+    snow_and_melt,
+    snowline_elevation_m,
+)
 from .range_model import MountainRange
 
 # Physical constants matching backend/rust/src/range.rs.
@@ -242,3 +248,94 @@ def trace_flowline_from_range(
         latitude_deg=model.controls.latitude_deg,
         temperature_offset_c=model.controls.temperature_offset_c,
     )
+
+
+@dataclass
+class GlacierCrop2D:
+    """Persistent 2D glacier state on a frozen `/range` crop stepped via Rust SIA (#1256)."""
+
+    bed_m: np.ndarray
+    precip_m_per_yr: np.ndarray
+    dx_m: float
+    latitude_deg: float = 32.0
+    temperature_offset_c: float = 0.0
+    ice_m: np.ndarray = field(default=None)  # type: ignore[assignment]
+    years: float = 0.0
+    snow_added_m3: float = 0.0
+    melted_m3: float = 0.0
+    edge_out_m3: float = 0.0
+
+    def __post_init__(self) -> None:
+        bed = np.asarray(self.bed_m, dtype=np.float64)
+        precip = np.asarray(self.precip_m_per_yr, dtype=np.float64)
+        if bed.ndim != 2 or bed.shape[0] < 3 or bed.shape[1] < 3:
+            raise ValueError("bed_m must be a 2D array of at least 3 x 3")
+        if precip.shape != bed.shape:
+            raise ValueError("precip_m_per_yr must match bed_m shape")
+        if self.dx_m <= 0.0:
+            raise ValueError("dx_m must be positive")
+        self.bed_m = bed
+        self.precip_m_per_yr = precip
+        if self.ice_m is None:
+            self.ice_m = np.zeros_like(bed)
+        else:
+            ice = np.asarray(self.ice_m, dtype=np.float64).copy()
+            if ice.shape != bed.shape:
+                raise ValueError("ice_m must match bed_m shape")
+            self.ice_m = np.maximum(ice, 0.0)
+
+    @classmethod
+    def from_range_window(
+        cls, model: MountainRange, r0: int, r1: int, c0: int, c1: int,
+    ) -> GlacierCrop2D:
+        """Build a 2D glacier crop from `[r0:r1, c0:c1]` of `model`."""
+        precip = range_model._upsample(model.precip, model.n)[r0:r1, c0:c1].astype(np.float64)
+        return cls(
+            bed_m=model.z[r0:r1, c0:c1].copy(),
+            precip_m_per_yr=precip,
+            dx_m=float(model.dx),
+            latitude_deg=model.controls.latitude_deg,
+            temperature_offset_c=model.controls.temperature_offset_c,
+        )
+
+    def snowline_m(self) -> np.ndarray:
+        """Per-cell equilibrium snowline elevation (m) for current climate."""
+        return snowline_elevation_m(self.precip_m_per_yr, self.latitude_deg, self.temperature_offset_c)
+
+    def ice_area_km2(self, min_ice_m: float = MIN_GLACIER_ICE_M) -> float:
+        """Total area (km^2) in the crop covered by at least `min_ice_m` of ice."""
+        return float((self.ice_m >= min_ice_m).sum() * (self.dx_m / 1000.0) ** 2)
+
+    def step(self, dt_yr: float, temperature_offset_c: float | None = None) -> None:
+        """Advance the 2D glacier field by `dt_yr` model years using Rust SIA."""
+        if dt_yr < 0.0:
+            raise ValueError("dt_yr must be non-negative")
+        if temperature_offset_c is not None:
+            self.temperature_offset_c = float(temperature_offset_c)
+        if dt_yr == 0.0:
+            return
+        if range_model._rust is None or not hasattr(range_model._rust, "range_glacier_sia_step_rs"):
+            raise RuntimeError("the 2D glacier solver needs the Rust extension (./bin/setup.sh)")
+        table_t, snow_frac, melt = _seasonal_snow_melt_table(self.latitude_deg)
+        table_dt = float(table_t[1] - table_t[0])
+        sea_t = sea_level_temperature(self.latitude_deg) + self.temperature_offset_c
+        nx = self.bed_m.shape[1]
+        ice_out, snow_m3, melted_m3, edge_m3 = range_model._rust.range_glacier_sia_step_rs(
+            self.bed_m.ravel(),
+            self.ice_m.ravel(),
+            nx,
+            self.dx_m,
+            float(dt_yr),
+            self.precip_m_per_yr.ravel(),
+            sea_t,
+            LAPSE_K_PER_M,
+            float(table_t[0]),
+            table_dt,
+            snow_frac,
+            melt,
+        )
+        self.ice_m = ice_out.reshape(self.bed_m.shape)
+        self.snow_added_m3 += snow_m3
+        self.melted_m3 += melted_m3
+        self.edge_out_m3 += edge_m3
+        self.years += dt_yr
