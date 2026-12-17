@@ -1,8 +1,53 @@
 // Interactive 3D Three.js mountain-range mesh stage for the glacier lesson (#1249).
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RangeFrame, RangeState } from "../../range/rangeFrame";
 import { createRangeRenderer, type RangeRenderer } from "../../range/rangeRenderer";
+
+function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return 0.5 * (
+    2 * p1
+    + (-p0 + p2) * t
+    + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
+    + (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+  );
+}
+
+// Separable bicubic upsample so the 3D mesh and glacier margins are smooth without inflating payloads.
+function upsampleGrid(src: Float32Array, n: number, scale: number, clampMin?: number): Float32Array {
+  const outN = n * scale;
+  const tmp = new Float32Array(n * outN);
+  const dst = new Float32Array(outN * outN);
+  const at = (arr: Float32Array, stride: number, row: number, col: number) =>
+    arr[Math.min(Math.max(row, 0), n - 1) * stride + Math.min(Math.max(col, 0), n - 1)];
+
+  for (let r = 0; r < n; r++) {
+    for (let oc = 0; oc < outN; oc++) {
+      const gx = (oc + 0.5) / scale - 0.5;
+      const c = Math.floor(gx);
+      const t = gx - c;
+      tmp[r * outN + oc] = catmullRom(
+        at(src, n, r, c - 1), at(src, n, r, c), at(src, n, r, c + 1), at(src, n, r, c + 2), t,
+      );
+    }
+  }
+  for (let or = 0; or < outN; or++) {
+    const gy = (or + 0.5) / scale - 0.5;
+    const r = Math.floor(gy);
+    const t = gy - r;
+    const r0 = Math.min(Math.max(r - 1, 0), n - 1);
+    const r1 = Math.min(Math.max(r, 0), n - 1);
+    const r2 = Math.min(Math.max(r + 1, 0), n - 1);
+    const r3 = Math.min(Math.max(r + 2, 0), n - 1);
+    for (let oc = 0; oc < outN; oc++) {
+      const v = catmullRom(tmp[r0 * outN + oc], tmp[r1 * outN + oc], tmp[r2 * outN + oc], tmp[r3 * outN + oc], t);
+      dst[or * outN + oc] = clampMin !== undefined && v < clampMin ? clampMin : v;
+    }
+  }
+  return dst;
+}
 
 const EMPTY_STATE: RangeState = {
   n: 96,
@@ -68,20 +113,27 @@ export default function GlacierMesh({
     }
   }, []);
 
+  const scale = cropN < 64 ? 4 : 3;
+  const upN = cropN * scale;
+  const upElevation = useMemo(() => upsampleGrid(elevationM, cropN, scale), [elevationM, cropN, scale]);
+  const upRain = useMemo(() => upsampleGrid(rainM, cropN, scale, 0), [rainM, cropN, scale]);
+  const upIce = useMemo(() => upsampleGrid(iceM, cropN, scale, 0), [iceM, cropN, scale]);
+  const emptySurface = useMemo(() => new Uint8Array(upN * upN * 4), [upN]);
+
   useEffect(() => {
     const r = rendererRef.current;
     if (!r) return;
     const frame: RangeFrame = {
-      state: { ...EMPTY_STATE, n: cropN },
-      n: cropN,
-      coarseN: cropN,
-      elevationM,
-      iceM,
-      rainM,
-      surface: new Uint8Array(cropN * cropN * 4),
+      state: { ...EMPTY_STATE, n: upN },
+      n: upN,
+      coarseN: upN,
+      elevationM: upElevation,
+      iceM: upIce,
+      rainM: upRain,
+      surface: emptySurface,
     };
     r.setFrame(frame, [], []);
-  }, [cropN, elevationM, rainM, iceM]);
+  }, [upN, upElevation, upRain, upIce, emptySurface]);
 
   if (webglError) {
     return <p className="lesson-note" role="status">{alt}</p>;
