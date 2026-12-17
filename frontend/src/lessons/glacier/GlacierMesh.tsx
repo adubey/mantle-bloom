@@ -113,7 +113,7 @@ export default function GlacierMesh({
     }
   }, []);
 
-  const scale = cropN < 64 ? 4 : 3;
+  const scale = cropN < 64 ? 4 : cropN < 128 ? 3 : 2;
   const upN = cropN * scale;
   const upElevation = useMemo(() => upsampleGrid(elevationM, cropN, scale), [elevationM, cropN, scale]);
   const upRain = useMemo(() => upsampleGrid(rainM, cropN, scale, 0), [rainM, cropN, scale]);
@@ -123,6 +123,14 @@ export default function GlacierMesh({
   useEffect(() => {
     const r = rendererRef.current;
     if (!r) return;
+    r.setOptions({
+      mode: 0,
+      showRivers: false,
+      exaggerateChannels: false,
+      showSuture: false,
+      showFaults: false,
+      exaggeration: cropN > 100 ? 20 : 30,
+    });
     const frame: RangeFrame = {
       state: { ...EMPTY_STATE, n: upN },
       n: upN,
@@ -133,7 +141,7 @@ export default function GlacierMesh({
       surface: emptySurface,
     };
     r.setFrame(frame, [], []);
-  }, [upN, upElevation, upRain, upIce, emptySurface]);
+  }, [cropN, upN, upElevation, upRain, upIce, emptySurface]);
 
   if (webglError) {
     return <p className="lesson-note" role="status">{alt}</p>;

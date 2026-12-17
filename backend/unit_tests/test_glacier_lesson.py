@@ -53,7 +53,7 @@ def test_glacier_advances_under_cooling_and_retreats_with_lag_under_warming(less
 def test_glacier_crop_arrays_match_dimensions(lesson):
     run = lesson.run(0)
     n = run.crop_n
-    assert n == 96
+    assert n == 2 * lesson_glacier.CROP_HALF_CELLS
     assert len(run.crop_ice_frames_b64) == lesson_glacier.RESPONSE_STEPS + 1
     z = np.frombuffer(base64.b64decode(run.crop_z_b64), dtype="<f4")
     rain = np.frombuffer(base64.b64decode(run.crop_rain_b64), dtype="<f4")

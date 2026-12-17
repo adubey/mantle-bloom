@@ -28,7 +28,7 @@ RESPONSE_STEPS = 20  # 0 to 500 model years
 # Slice the traced valley to the upper reach where the glacier forms and advances/retreats,
 # with downstream margin so the profile chart stays focused on the glacier.
 VALLEY_CELLS = 40
-CROP_HALF_CELLS = 48
+CROP_HALF_CELLS = 80
 
 
 @dataclass(frozen=True)
