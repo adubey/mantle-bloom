@@ -714,7 +714,10 @@ impl Solver {
             let (_, norm, objective, _) = humidity_residual(&graph, cells, state, self.fallout);
             norm <= tolerance && objective.is_finite()
         });
-        if coarse_start && cells.len() > 12 && !warm_is_converged {
+        if coarse_start
+            && can_coarsen(cells.len(), self.paired_layer_size)
+            && !warm_is_converged
+        {
             let (coarse_cells, coarse_faces) = coarse_problem(cells, faces);
             let coarse_initial = predictor.as_ref().filter(|state| state.len() == cells.len())
                 .map(|state| state.chunks_exact(4).map(|group| [
@@ -766,6 +769,9 @@ impl Solver {
                     Some(candidate),
                 ) {
                     report.warm_start_accepted = had_initial && !coarse_start_used;
+                    // These flags describe the caller's full-resolution state. A coarse
+                    // predictor can be derived from it, but coarse_start_used reports that
+                    // path separately (#1241).
                     report.warm_start_rejected = had_initial && coarse_start_used;
                     report.coarse_start_used = coarse_start_used;
                     return Ok(report);
@@ -1000,6 +1006,13 @@ fn coarse_problem(cells: &[Cell], faces: &[Face]) -> (Vec<Cell>, Vec<Face>) {
     (coarse_cells, coarse_faces)
 }
 
+fn can_coarsen(cell_count: usize, paired_layer_size: Option<usize>) -> bool {
+    let cells_per_layer = paired_layer_size.unwrap_or(cell_count);
+    // NESTED HEALPix can only be restricted by fours above nside=1. In paired mode,
+    // checking each layer prevents the last 12 cells of one layer joining the next (#1241).
+    cells_per_layer > 12 && cells_per_layer % 4 == 0
+}
+
 #[pyfunction]
 #[pyo3(signature = (pairs, rates_s, fields, tau_c_s, tau_f_s, *, coarse_start=true, max_krylov=300, max_active=100, initial=None, signed_trial=false, max_nonlinear=200, humidity_tolerance=1e-8, paired_layer_size=None))]
 pub fn solve_lfpm_rs<'py>(
@@ -1095,17 +1108,20 @@ pub fn solve_lfpm_rs<'py>(
         seed_predictor: false,
         paired_layer_size: paired_layer_size.filter(|size| *size > 0 && n == 2 * *size),
     };
-    let initial = initial.and_then(|initial| {
+    let initial = match initial {
+        Some(initial) => {
             let values = initial.as_array();
             if values.dim() != (n, 2) || values.iter().any(|&x| !x.is_finite() || x < 0.0) {
-                return None;
+                return Err(PyValueError::new_err("invalid LFPM warm start"));
             }
             Some(values
                 .rows()
                 .into_iter()
                 .map(|row| [row[0], row[1]])
                 .collect())
-        });
+        }
+        None => None,
+    };
     let from_caller = initial.is_some();
     let humidity_closure = fields.ncols() == 8;
     let report = py
@@ -1116,7 +1132,11 @@ pub fn solve_lfpm_rs<'py>(
                 )
             } else {
                 let mut initial = initial.unwrap_or_else(|| vec![[0.0; 2]; n]);
-                if !from_caller && coarse_start && max_krylov > 0 && n > 12 {
+                if !from_caller
+                    && coarse_start
+                    && max_krylov > 0
+                    && can_coarsen(n, solver.paired_layer_size)
+                {
                     let (coarse, edges) = coarse_problem(&cells, &faces);
                     if let Ok(approx) = solver.solve(&coarse, &edges, vec![[0.0; 2]; coarse.len()]) {
                         for (cell, w) in initial.iter_mut().enumerate() {
@@ -1275,6 +1295,13 @@ mod tests {
         assert!(warm.relative_linear <= 1e-8);
         assert!(warm.ledger < 1e-8);
         assert!(positive(&warm.water));
+    }
+
+    #[test]
+    fn coarse_start_does_not_combine_the_nside_one_layers() {
+        assert!(!can_coarsen(24, Some(12)));
+        assert!(can_coarsen(96, Some(48)));
+        assert!(can_coarsen(48, None));
     }
 
     #[test]

@@ -290,3 +290,18 @@ initial cached climate state with the first changed forcing.
 The profile and generated input captures remain in the private issue capture directory; its
 `SHA256SUMS` manifest covers the new ten seed saves and paired profile JSONs alongside earlier
 captures. The raw files are intentionally not checked into the repository.
+
+## Peer-review follow-up
+
+The review round added a guard so coarse restriction cannot merge layers at the nside-1
+resolution, and a Rust test for the paired-layer boundary. The Python humidity wrapper continues
+to reject malformed cached states and falls back cold; direct callers of the lower-level LFPM
+binding retain the existing `ValueError` for malformed initial arrays. Coverage now checks
+wrong-shaped and nonfinite cached states, and compares warm and cold climate results after a
+small solar-forcing change while holding lagged rain fixed. The two paths agree within
+`1e-7` relative tolerance for humidity and rainfall. Warm starts remain guesses, so bitwise
+trajectory equality between a continuous run and a cold save/reload run is not guaranteed;
+the nonlinear residual and water-ledger acceptance checks still apply.
+
+After these fixes, the focused Python climate/moisture/LFPM/persistence run passed 124 tests, and
+`cargo test --lib lfpm` passed 11 tests. Ruff and `quality_check.sh` also passed.
