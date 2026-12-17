@@ -325,14 +325,11 @@ class World:
     # `default_factory` field -> backfilled on load (see persistence._backfill_added_fields).
     stats_history: list[dict] = field(default_factory=list)
     # Collision polarity (issue #318, collision_polarity.py): plate id -> that plate's binned
-    # subduction evidence in its own local frame, the persistent continental contact-front
-    # records with their frozen lower/upper plate, and cumulative diagnostics counters.
-    # `default_factory` fields -> backfilled on load; `next_collision_front_id` is a plain-int
-    # default, so an old pickle falls through to 0.
+    # subduction evidence in its own local frame, and cumulative diagnostics counters.
+    # Continental front polarities are stored on unified `contact_fronts` (`ContactFront.polarity`).
+    # `default_factory` fields -> backfilled on load.
     collision_evidence: dict = field(default_factory=dict)
-    collision_fronts: list = field(default_factory=list)
     collision_polarity_stats: dict = field(default_factory=dict)
-    next_collision_front_id: int = 0
     # This step's frozen polarity and per-plate lower/upper masks
     # (`collision_polarity.PolarityFrame`), set by the prepass before any plate deforms and
     # left in place until the next step's prepass replaces it.

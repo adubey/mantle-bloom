@@ -1185,41 +1185,15 @@ def closing_rate_under(omegas: dict[int, np.ndarray], plate, neighbours: list, i
     return rheology.normal_closing_rate_m_per_s(omegas[plate.plate_id], neighbour_omega, inputs.own_points, inputs.direction_to_neighbor)
 
 
-def classify_boundary_nodes(
+def contested_boundary_mask(
     plate, neighbours: list, inputs: BoundaryForceInputs, reach_rad: float, cache: BoundarySearchCache | None = None
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """(convergent, divergent, transform, contested) for this plate's own nodes.
-
-    `contested` is the geometric test (a node currently falls inside some neighbour's
-    polygon) -- still the trigger for node deletion / continental retreat, and still widened
-    by the bounding-sphere prefilter so a plate that has slid *deep* over a neighbour is
-    caught (see below). The other three partition this plate's near-boundary band
-    (`dist_to_neighbor <= reach_rad`) by the *sign and size* of the relative closing rate
-    (`boundary_closing_rate_m_per_s`), not by geometry: a boundary that is genuinely
-    converging builds an orogen before any polygon overlap accumulates, and a transform
-    contact is finally its own class rather than being lumped in with divergence. `contested`
-    is folded into `convergent` so a deep overrun still thickens / subducts.
-
-    Computed independently of `deform()` since `shift()` runs *before* `deform()` each step
-    and needs its own read of the *pre-rotation* configuration to size this step's forces."""
+) -> np.ndarray:
+    """Geometric overlap test: nodes falling inside some neighbour's polygon."""
     n = len(inputs.own_points)
     if n == 0 or not neighbours:
-        z = np.zeros(n, dtype=bool)
-        return z, z.copy(), z.copy(), z.copy()
+        return np.zeros(n, dtype=bool)
     own_points = inputs.own_points
 
-    # `near` (within reach_rad of a neighbour node) is the ordinary boundary-local band.
-    # But a plate that has slid *deep* over a neighbour has its deep-interior overlapping
-    # nodes far from any neighbour node, so they'd never get the polygon test and would sit
-    # in neither `contested` nor `divergent` -- no thickening, no subduction, the overlap
-    # just persists (reported: "plates 21 and 0 have quite some overlapping" -- 15% of one
-    # plate's nodes on top of the other, static). Also test any node inside a neighbour's
-    # bounding sphere (cheap triangle-inequality prefilter, same one
-    # merge_split.find_continental_collision_pairs uses); the polygon `contains_batch` below
-    # still only actually runs on nodes genuinely inside a sphere, so this costs ~one
-    # angular_distance per neighbour when there's no real overlap. A deep continental
-    # overlap then classifies contested -> rheology thickens Hc/Hm -> mountain uplift; a
-    # deep oceanic overlap classifies contested -> subduction deletion -> the overlap heals.
     consider = inputs.dist_to_neighbor <= reach_rad
     for neighbour in neighbours:
         if cache is None:
@@ -1249,6 +1223,38 @@ def classify_boundary_nodes(
                 contested |= cache.inside(plate, neighbour, own_points, consider)
                 if np.all(contested[consider]):
                     break
+    return contested
+
+
+def classify_boundary_nodes(
+    plate,
+    neighbours: list,
+    inputs: BoundaryForceInputs,
+    reach_rad: float,
+    cache: BoundarySearchCache | None = None,
+    *,
+    contested: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """(convergent, divergent, transform, contested) for this plate's own nodes.
+
+    `contested` is the geometric test (a node currently falls inside some neighbour's
+    polygon) -- still the trigger for node deletion / continental retreat, and still widened
+    by the bounding-sphere prefilter so a plate that has slid *deep* over a neighbour is
+    caught (see below). The other three partition this plate's near-boundary band
+    (`dist_to_neighbor <= reach_rad`) by the *sign and size* of the relative closing rate
+    (`boundary_closing_rate_m_per_s`), not by geometry: a boundary that is genuinely
+    converging builds an orogen before any polygon overlap accumulates, and a transform
+    contact is finally its own class rather than being lumped in with divergence. `contested`
+    is folded into `convergent` so a deep overrun still thickens / subducts.
+
+    Computed independently of `deform()` since `shift()` runs *before* `deform()` each step
+    and needs its own read of the *pre-rotation* configuration to size this step's forces."""
+    n = len(inputs.own_points)
+    if n == 0 or not neighbours:
+        z = np.zeros(n, dtype=bool)
+        return z, z.copy(), z.copy(), z.copy()
+    if contested is None:
+        contested = contested_boundary_mask(plate, neighbours, inputs, reach_rad, cache)
 
     # Motion partition of the near-boundary band (not the deep-overlap extension above -- an
     # uncontested deep-interior node is just interior, not an active boundary).

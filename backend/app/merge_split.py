@@ -1021,6 +1021,8 @@ def apply_topology_changes(world: "World", years: float) -> list[str]:
     if world.steps_taken % DEFRAG_INTERVAL_STEPS == 0:
         events.extend(defragment_plates(world))
 
+    collision_polarity.rehome_pre_merge(world)
+
     ready_pairs = update_collision_progress(world, years)
     merged_this_step = False
     if ready_pairs:
