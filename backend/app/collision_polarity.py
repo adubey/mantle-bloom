@@ -503,8 +503,7 @@ def observe_contacts(
     frame = PolarityFrame(elapsed_years=now, masks=masks, polarity=polarity)
     frame.contacts = _pair_contacts(frame, contacts, by_id, spacing_rad, reach_rad)
     world.collision_polarity_frame = frame
-    if getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False):
-        contact_fronts.update_fronts(world, contacts, spacing_rad, reach_rad, retreat_distances)
+    contact_fronts.update_fronts(world, contacts, spacing_rad, reach_rad, retreat_distances)
     stats["prepass_calls"] += 1
     stats["prepass_searches"] += cache.searches - searches_before
     stats["prepass_seconds"] += time.perf_counter() - start
@@ -589,8 +588,7 @@ def _pair_contacts(
 def finish_deform_pass(world: "World", years: float = 0.0) -> None:
     """Book how much of the deform pass the prepass's searches spared, and drop the step's
     search cache."""
-    if getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False):
-        contact_fronts.commit_deform_pass(world, years)
+    contact_fronts.commit_deform_pass(world, years)
     cache = world.boundary_search_cache
     if cache is not None:
         stats = _stats(world)

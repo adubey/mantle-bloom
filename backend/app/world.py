@@ -11,6 +11,7 @@ from scipy.spatial import ConvexHull, QhullError
 
 from . import (
     collision_polarity,
+    contact_fronts,
     cratons,
     crust_transfer,
     faults,
@@ -840,6 +841,8 @@ def _rotate_world_to_clear_poles(world: World) -> None:
         plate.set_omega(rotation @ plate.omega)
     for center in world.mantle_centers:
         center.position = rotation @ center.position
+    for front in world.contact_fronts:
+        front.normal = geometry.normalize(rotation @ front.normal)
     world.pinned_omegas = {plate_id: rotation @ omega for plate_id, omega in world.pinned_omegas.items()}
 
 
@@ -1033,6 +1036,7 @@ def generate_world_progress(
         geology.seed_initial_soil(world.plates, seed, initial_soil_maturity)
     if keep_land_off_poles and sketch is None and premade_world_id is None and painted is None:
         _rotate_world_to_clear_poles(world)
+    contact_fronts.ensure_fronts(world)
     # 3/4: relief and soil behind us, into the finish bootstrap. Arbitrary equal
     # subdivision of the final third, same fiction as the thirds themselves (#611).
     if clock.due():
@@ -1078,6 +1082,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     continental_ledger.ensure_initialized(world)
     # Seed the starting continents' deep interiors as pre-existing cratons (cratons.py).
     cratons.ensure_initialized(world)
+    contact_fronts.ensure_fronts(world)
     world.log_event(log_message)
     world.record_stats(force=True)  # the elapsed_years=0 baseline entry -- see World.stats_history
 

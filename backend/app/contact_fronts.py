@@ -1,11 +1,11 @@
-"""Persistent contact fronts (RFC 0023, Phase 1a; #1174).
+"""Persistent contact fronts (RFC 0023, Phase 1a / #1174, unified in #1261).
 
 A `ContactFront` is a ~1,250 km paired segment of boundary between two plates, tracked from step to step in each
-plate's own local frame. Its stored schema is fixed for Phases 1-3 so later phases add no stored fields.
+plate's own local frame.
 
-In Phase 1a, fronts and ribbons are built and tracked only when `World.slab_memory` or `World.slab_diagnostics` is on.
-When `slab_memory` is False (the Phase 1a default), no force, retreat, or polarity consumer reads them, so replays are
-bit-identical to `origin/main`.
+Boundary construction, matching, lifecycle aging, and topology re-homing run unconditionally. Slab-pull memory
+(`attached_side`, `C`, ribbons, inventory, and `slab_ledger`) stays paused unless `World.slab_memory` or
+`World.slab_diagnostics` is on.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -151,6 +152,11 @@ class SlabStep:
 # --- Construction ----------------------------------------------------------------------------
 
 
+def _slab_recording_enabled(world: "World") -> bool:
+    """Whether slab-pull/ribbon/inventory recording is active on `world`."""
+    return bool(getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False))
+
+
 def tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
     """`(tangent, normal, aspect)` in the tangent plane at `pts` centroid, normal pointing from A to B."""
     centre = pts.mean(axis=0)
@@ -163,6 +169,16 @@ def tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray) -> tup
     tangent /= max(float(np.linalg.norm(tangent)), 1e-30)
     normal = np.cross(up, tangent)
     across = b_pts.mean(axis=0) - a_pts.mean(axis=0)
+    across_t = across - up * (across @ up)
+    across_norm = float(np.linalg.norm(across_t))
+    if across_norm > 1e-30:
+        across_u = across_t / across_norm
+        # A 1-column stub is deeper across the band than long along strike, so PCA's major
+        # axis points across the boundary rather than along strike.
+        if abs(float(across_u @ tangent)) > abs(float(across_u @ normal)):
+            normal = across_u
+            tangent = np.cross(normal, up)
+            tangent /= max(float(np.linalg.norm(tangent)), 1e-30)
     if across @ normal < 0.0:
         normal = -normal
     aspect = float(np.sqrt(vals[-1] / max(vals[-2:-1].sum(), 1e-30)))
@@ -524,16 +540,36 @@ def _match_pair(
     return active, unmatched
 
 
-def _assign_contested_nodes(plate, contested: np.ndarray, front_ids: np.ndarray, points: np.ndarray) -> np.ndarray:
-    """Assign any contested node not yet in a front to the front of its nearest assigned band node."""
+def _assign_contested_nodes(
+    contested: np.ndarray,
+    front_ids: np.ndarray,
+    points: np.ndarray,
+    neighbor_plate_id: np.ndarray | None = None,
+    front_opponent: np.ndarray | None = None,
+) -> np.ndarray:
+    """Assign any contested node not yet in a front to the front of its nearest assigned band node
+    facing the same opponent plate (`neighbor_plate_id == front_opponent`), avoiding triple-junction
+    cross-plate mixing."""
     need = contested & (front_ids < 0)
     have = front_ids >= 0
     if not np.any(need) or not np.any(have):
         return front_ids
     out = front_ids.copy()
-    have_idx = np.flatnonzero(have)
-    _, nearest = cKDTree(points[have_idx]).query(points[need])
-    out[need] = front_ids[have_idx[nearest]]
+    if neighbor_plate_id is None or front_opponent is None:
+        have_idx = np.flatnonzero(have)
+        _, nearest = cKDTree(points[have_idx]).query(points[need])
+        out[need] = front_ids[have_idx[nearest]]
+        return out
+    need_idx = np.flatnonzero(need)
+    for opp in np.unique(neighbor_plate_id[need_idx]):
+        if opp < 0:
+            continue
+        opp_need = need_idx[neighbor_plate_id[need_idx] == opp]
+        opp_have = np.flatnonzero(have & (front_opponent == opp))
+        if not len(opp_have):
+            continue
+        _, nearest = cKDTree(points[opp_have]).query(points[opp_need])
+        out[opp_need] = front_ids[opp_have[nearest]]
     return out
 
 
@@ -555,6 +591,7 @@ def update_fronts(
 
     plates_by_id = {pid: c.plate for pid, c in contacts.items()}
     node_front_id = {pid: np.full(len(c.points), -1, dtype=np.int64) for pid, c in contacts.items()}
+    node_opponent = {pid: np.full(len(c.points), -1, dtype=np.int64) for pid, c in contacts.items()}
     next_fronts: list[ContactFront] = []
 
     for pair in sorted(set(chunks_by_pair) | set(stored_by_pair)):
@@ -574,11 +611,14 @@ def update_fronts(
         for chunk, front in zip(chunks, active):
             node_front_id[a][chunk.idx_a] = front.front_id
             node_front_id[b][chunk.idx_b] = front.front_id
+            node_opponent[a][chunk.idx_a] = b
+            node_opponent[b][chunk.idx_b] = a
         next_fronts.extend(active)
         next_fronts.extend(unmatched)
 
     for pid, c in contacts.items():
-        node_front_id[pid] = _assign_contested_nodes(c.plate, c.contested, node_front_id[pid], c.points)
+        nb = getattr(c.inputs, "neighbor_plate_id", None)
+        node_front_id[pid] = _assign_contested_nodes(c.contested, node_front_id[pid], c.points, nb, node_opponent[pid])
 
     world.contact_fronts = next_fronts
     step = SlabStep(
@@ -587,6 +627,53 @@ def update_fronts(
     )
     world.slab_step = step
     return step
+
+
+def initialize_fronts(world: "World") -> None:
+    """Build initial `world.contact_fronts` from current plate geometry without mutating polarity or slab state."""
+    plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
+    if len(plates) < 2:
+        return
+    spacing_rad = line_spacing_rad(world.node_density)
+    reach_rad = torque.BOUNDARY_FORCE_REACH_MULTIPLIER * spacing_rad
+    cache = getattr(world, "boundary_search_cache", None) or torque.BoundarySearchCache()
+    contacts = {}
+    for plate in plates:
+        neighbours = cache.neighbours(plate, plates, reach_rad)
+        inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache)
+        contacts[plate.plate_id] = SimpleNamespace(
+            plate=plate,
+            points=inputs.own_points,
+            inputs=inputs,
+            contested=np.zeros(len(inputs.own_points), dtype=bool),
+        )
+    update_fronts(world, contacts, spacing_rad, reach_rad)
+    world.slab_step = None
+
+
+def ensure_fronts(world: "World") -> None:
+    """Lazily populate `world.contact_fronts` when empty on a multi-plate world."""
+    if getattr(world, "contact_fronts", None):
+        return
+    if sum(1 for p in world.plates if p.node_count() > 0) < 2:
+        return
+    initialize_fronts(world)
+
+
+def refresh_front_classes(world: "World") -> None:
+    """Recompute `boundary_class` on active fronts from live plate omegas."""
+    if not getattr(world, "contact_fronts", None):
+        return
+    plates_by_id = {p.plate_id: p for p in world.plates if p.node_count() > 0}
+    for front in world.contact_fronts:
+        if not math.isnan(front.inactive_since_years):
+            continue
+        pa = plates_by_id.get(front.plate_ids[0])
+        pb = plates_by_id.get(front.plate_ids[1])
+        if pa is None or pb is None:
+            continue
+        centre = _front_world_midpoint(front, pa, pb)
+        front.boundary_class = _boundary_class(pa, pb, centre, front.normal)
 
 
 # --- Deform attribution and commit -----------------------------------------------------------
@@ -601,6 +688,8 @@ def record_subduction(
     areas: np.ndarray,
 ) -> None:
     """Attribute `subducted = removed & ~donors` cells in `_retreat` to front sides or unfronted/continental tallies."""
+    if not _slab_recording_enabled(world):
+        return
     step: SlabStep | None = getattr(world, "slab_step", None)
     if step is None or not np.any(subducted_mask):
         return
@@ -697,88 +786,104 @@ def _book_inventory_tally(world: "World", tally: _SideTally, t1: float, origin: 
         world.slab_ledger.routed_other_side_m3 += tally.volume_m3
 
 
+def _commit_front_slab_tallies(
+    world: "World",
+    front: ContactFront,
+    step: SlabStep,
+    plates_by_id: dict,
+    t0: float,
+    t1: float,
+    dt_years: float,
+) -> None:
+    """Commit one active front's consumption tallies to `C`, ribbons, inventory, and trench death."""
+    a, b = front.plate_ids
+    ta = step.front_tallies.get((front.front_id, a))
+    tb = step.front_tallies.get((front.front_id, b))
+
+    if front.attached_side < 0 and (ta is not None or tb is not None):
+        front.attached_side = _choose_onset_side(front, ta, tb)
+        if front.attached_side == a:
+            front.onset_a_years = t1
+        else:
+            front.onset_b_years = t1
+
+    for side, tally in ((a, ta), (b, tb)):
+        if tally is None:
+            if side == front.attached_side:
+                if side == a:
+                    front.consumption_rate_a_m_per_yr = 0.0
+                else:
+                    front.consumption_rate_b_m_per_yr = 0.0
+            continue
+        if side == front.attached_side:
+            dc = tally.area_m2 / max(front.length_m, 1.0)
+            front.set_side_c(side, front.side_c(side) + dc)
+            rate = dc / dt_years if dt_years > 0.0 else 0.0
+            if side == a:
+                front.last_consumption_a_years = t1
+                front.consumption_rate_a_m_per_yr = rate
+            else:
+                front.last_consumption_b_years = t1
+                front.consumption_rate_b_m_per_yr = rate
+            world.slab_ribbons = slabs.ribbon_add(
+                world.slab_ribbons,
+                front.front_id,
+                t0,
+                t1,
+                tally.volume_m3,
+                tally.area_m2,
+                tally.mean_age(),
+                tally.load_n,
+                tally.plateau_area_sum / tally.area_m2,
+                tally.arc_area_sum / tally.area_m2,
+            )
+            world.slab_ledger.routed_subduction_m3 += tally.volume_m3
+            world.slab_ledger.routed_ribbon_m3 += tally.volume_m3
+        else:
+            _book_inventory_tally(world, tally, t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
+
+    # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
+    if front.attached_side >= 0 and front.jam_clock_years <= 0.0:
+        last_c = front.last_consumption_a_years if front.attached_side == a else front.last_consumption_b_years
+        if not math.isnan(last_c) and t1 - last_c >= T_DEAD_YEARS:
+            pa, pb = plates_by_id.get(a), plates_by_id.get(b)
+            pos = _front_world_midpoint(front, pa, pb) if (pa and pb) else np.array([1.0, 0.0, 0.0])
+            world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
+                world.slab_ribbons, world.slab_inventory, front.front_id, pos, t1
+            )
+            front.set_side_c(front.attached_side, 0.0)
+            if front.attached_side == a:
+                front.onset_a_years = math.nan
+                front.last_consumption_a_years = math.nan
+                front.consumption_rate_a_m_per_yr = 0.0
+            else:
+                front.onset_b_years = math.nan
+                front.last_consumption_b_years = math.nan
+                front.consumption_rate_b_m_per_yr = 0.0
+            front.attached_side = -1
+
+
 def commit_deform_pass(world: "World", dt_years: float) -> None:
-    """Commit this step's subduction tallies to ribbons, `C`, inventory and `slab_ledger`."""
+    """Advance active front ages and clear `slab_step`; book slab tallies only when recording is enabled."""
     step: SlabStep | None = getattr(world, "slab_step", None)
     if step is None:
         return
+    recording = _slab_recording_enabled(world)
     t0 = world.elapsed_years
     t1 = t0 + dt_years
-    plates_by_id = {p.plate_id: p for p in world.plates}
+    plates_by_id = {p.plate_id: p for p in world.plates} if recording else {}
 
-    _book_inventory_tally(world, step.unfronted_tally, t1, slabs.ORIGIN_UNFRONTED, -1)
-    for fid, tally in step.continental_tallies:
-        _book_inventory_tally(world, tally, t1, slabs.ORIGIN_CONTINENTAL, fid)
+    if recording:
+        _book_inventory_tally(world, step.unfronted_tally, t1, slabs.ORIGIN_UNFRONTED, -1)
+        for fid, tally in step.continental_tallies:
+            _book_inventory_tally(world, tally, t1, slabs.ORIGIN_CONTINENTAL, fid)
 
     for front in world.contact_fronts:
         if not math.isnan(front.inactive_since_years):
             continue
         front.contact_age_years += dt_years
-        a, b = front.plate_ids
-        ta = step.front_tallies.get((front.front_id, a))
-        tb = step.front_tallies.get((front.front_id, b))
-
-        if front.attached_side < 0 and (ta is not None or tb is not None):
-            front.attached_side = _choose_onset_side(front, ta, tb)
-            if front.attached_side == a:
-                front.onset_a_years = t1
-            else:
-                front.onset_b_years = t1
-
-        for side, tally in ((a, ta), (b, tb)):
-            if tally is None:
-                if side == front.attached_side:
-                    if side == a:
-                        front.consumption_rate_a_m_per_yr = 0.0
-                    else:
-                        front.consumption_rate_b_m_per_yr = 0.0
-                continue
-            if side == front.attached_side:
-                dc = tally.area_m2 / max(front.length_m, 1.0)
-                front.set_side_c(side, front.side_c(side) + dc)
-                rate = dc / dt_years if dt_years > 0.0 else 0.0
-                if side == a:
-                    front.last_consumption_a_years = t1
-                    front.consumption_rate_a_m_per_yr = rate
-                else:
-                    front.last_consumption_b_years = t1
-                    front.consumption_rate_b_m_per_yr = rate
-                world.slab_ribbons = slabs.ribbon_add(
-                    world.slab_ribbons,
-                    front.front_id,
-                    t0,
-                    t1,
-                    tally.volume_m3,
-                    tally.area_m2,
-                    tally.mean_age(),
-                    tally.load_n,
-                    tally.plateau_area_sum / tally.area_m2,
-                    tally.arc_area_sum / tally.area_m2,
-                )
-                world.slab_ledger.routed_subduction_m3 += tally.volume_m3
-                world.slab_ledger.routed_ribbon_m3 += tally.volume_m3
-            else:
-                _book_inventory_tally(world, tally, t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
-
-        # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
-        if front.attached_side >= 0 and front.jam_clock_years <= 0.0:
-            last_c = front.last_consumption_a_years if front.attached_side == a else front.last_consumption_b_years
-            if not math.isnan(last_c) and t1 - last_c >= T_DEAD_YEARS:
-                pa, pb = plates_by_id.get(a), plates_by_id.get(b)
-                pos = _front_world_midpoint(front, pa, pb) if (pa and pb) else np.array([1.0, 0.0, 0.0])
-                world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
-                    world.slab_ribbons, world.slab_inventory, front.front_id, pos, t1
-                )
-                front.set_side_c(front.attached_side, 0.0)
-                if front.attached_side == a:
-                    front.onset_a_years = math.nan
-                    front.last_consumption_a_years = math.nan
-                    front.consumption_rate_a_m_per_yr = 0.0
-                else:
-                    front.onset_b_years = math.nan
-                    front.last_consumption_b_years = math.nan
-                    front.consumption_rate_b_m_per_yr = 0.0
-                front.attached_side = -1
+        if recording:
+            _commit_front_slab_tallies(world, front, step, plates_by_id, t0, t1, dt_years)
 
     world.slab_step = None
 
