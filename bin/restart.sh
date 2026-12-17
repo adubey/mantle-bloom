@@ -49,10 +49,14 @@ done
 # Both modes need the frontend's node_modules (the production build below, or
 # the Vite dev server with --dev). setup.sh leaves
 # node_modules/.package-lock.json as its install marker; without it the build
-# fails with cryptic tsc TS2688 errors about missing type packages (#775).
-if [ ! -f frontend/node_modules/.package-lock.json ]; then
-  echo "Frontend dependencies are missing -- run ./bin/setup.sh first." >&2
-  exit 1
+# fails with cryptic tsc TS2688 errors about missing type packages (#775). A
+# marker older than package-lock.json is just as broken -- a new dependency
+# (#1236's qrcode-generator) is absent from node_modules -- so check freshness
+# exactly as setup.sh does (bin/setup.sh:60), and install instead of failing:
+# setup.sh is safe to re-run and only reinstalls what is out of date.
+if [ ! -f frontend/node_modules/.package-lock.json ] || [ frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ]; then
+  echo "Frontend dependencies are missing or out of date -- running ./bin/setup.sh..."
+  "$SCRIPT_DIR/setup.sh"
 fi
 
 # Keep the native Rust extension in sync after pulling Rust changes (#1039);
