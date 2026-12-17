@@ -150,7 +150,7 @@ def force_inputs(world, plate):
     reach = torque.boundary_force_reach_rad(spacing)
     cache = world.boundary_search_cache
     neighbours = plate.get_neighbours(world.plates)
-    inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing, reach, cache)
+    inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing, reach, cache, world=world)
     torque.apply_force_forms(world, plate, neighbours, inputs, torque.force_forms(world))
     _convergent, divergent, _transform, contested = torque.classify_boundary_nodes(plate, neighbours, inputs, reach, cache)
     collision = torque.continental_contact_mask(plate, inputs, contested)
@@ -434,6 +434,10 @@ def damage_pass(world, years: float) -> None:
     """The damage step for every plate, once per world step, before any split is decided. Every plate is computed
     from the step-start world before any is written, so the result doesn't depend on plate order, and an error in
     any plate (a sub-step overrun, say) leaves the world untouched rather than partly strained (PR #950 review)."""
+    from . import contact_fronts
+
+    contact_fronts.ensure_fronts(world)
+    contact_fronts.refresh_front_classes(world)
     state = runtime(world)
     pending = [(plate, _compute_step(world, plate, years, state)) for plate in world.plates]
     state.steps = {}

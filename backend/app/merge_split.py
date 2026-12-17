@@ -28,10 +28,12 @@ pair large enough to approach MERGE_SIZE_UNLIKELY_FRACTION).
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.cluster.vq import kmeans2
+from scipy.spatial import cKDTree
 
 from . import (
     collision_polarity,
@@ -42,6 +44,7 @@ from . import (
     phase_budget,
     plates as plates_mod,
     rift_damage,
+    torque,
     trace,
 )
 from .hydroclimate import mobile_cover
@@ -389,6 +392,85 @@ def _accrete_stranded_terrane(
     return receiver
 
 
+def _front_target_points(
+    a: Plate,
+    b: Plate,
+    close_points: np.ndarray,
+    fallback_neighbors: np.ndarray,
+    active_fronts: list,
+    reach_rad: float,
+) -> np.ndarray:
+    """Use tangent-projected active `ContactFront` normals as closing targets where available,
+    falling back to raw nearest-neighbour points elsewhere (#1261)."""
+    if not active_fronts or len(close_points) == 0:
+        return fallback_neighbors
+    best_dist = np.full(len(close_points), np.inf)
+    best_normal = np.zeros_like(close_points)
+    for front in active_fronts:
+        a_is_first = front.plate_ids[0] == a.plate_id
+        local_pts = front.side_a_points if a_is_first else front.side_b_points
+        plate_ref = a
+        if len(local_pts) == 0:
+            local_pts = front.side_b_points if a_is_first else front.side_a_points
+            plate_ref = b
+        if len(local_pts) == 0:
+            continue
+        pts_w = geometry.to_world(plate_ref.frame, local_pts)
+        dists, _ = cKDTree(pts_w).query(close_points, distance_upper_bound=reach_rad)
+        closer = dists < best_dist
+        if np.any(closer):
+            best_dist[closer] = dists[closer]
+            best_normal[closer] = front.normal if a_is_first else -front.normal
+    matched = np.isfinite(best_dist)
+    if not np.any(matched):
+        return fallback_neighbors
+    pts = close_points[matched]
+    raw = best_normal[matched]
+    tangent = raw - np.sum(raw * pts, axis=-1, keepdims=True) * pts
+    norms = np.linalg.norm(tangent, axis=-1, keepdims=True)
+    ok = norms[:, 0] > 1e-12
+    targets = fallback_neighbors.copy()
+    matched_idx = np.flatnonzero(matched)[ok]
+    targets[matched_idx] = close_points[matched_idx] + tangent[ok] / norms[ok]
+    return targets
+
+
+def _pair_is_colliding(
+    a: Plate,
+    b: Plate,
+    pa: np.ndarray,
+    pb: np.ndarray,
+    ca: np.ndarray,
+    ra: float,
+    cb: np.ndarray,
+    rb: float,
+    merge_contact_distance_rad: float,
+    reach_rad: float,
+    trees: dict[int, SpatialIndex],
+    active_fronts: list,
+) -> bool:
+    centroid_dist = float(geometry.angular_distance(ca, cb))
+    if centroid_dist - ra - rb > merge_contact_distance_rad:
+        return False  # no point in either cloud can possibly be within contact distance
+
+    if b.plate_id not in trees:
+        trees[b.plate_id] = SpatialIndex(pb)
+
+    candidate_mask = geometry.angular_distance(pa, cb) <= rb + merge_contact_distance_rad
+    if not np.any(candidate_mask):
+        return False
+    candidate_idx = np.nonzero(candidate_mask)[0]
+    dist, idx = trees[b.plate_id].query(pa[candidate_idx], workers=query_workers(len(candidate_idx)))
+    close = dist < merge_contact_distance_rad
+    if np.sum(close) < MERGE_MIN_CONTACT_NODES:
+        return False
+
+    close_points = pa[candidate_idx[close]]
+    neighbor_points = _front_target_points(a, b, close_points, pb[idx[close]], active_fronts, reach_rad)
+    closing = closing_rate(close_points, a.omega, b.omega, neighbor_points)
+    return int(np.sum(closing > TRANSFORM_RATE_THRESHOLD)) >= MERGE_MIN_CONTACT_NODES
+
+
 def find_continental_collision_pairs(world: "World") -> list[tuple[int, int]]:
     """Continental plate pairs that are both close *and* actively converging.
 
@@ -412,7 +494,14 @@ def find_continental_collision_pairs(world: "World") -> list[tuple[int, int]]:
     # Scaled to this world's own node_density (see the module constants' own comment) --
     # ratio against TARGET_LINE_SPACING_RAD rather than a fresh 0.4 multiplier, so this
     # doesn't duplicate boundary.py's own MERGE_THRESHOLD_RAD derivation.
-    merge_contact_distance_rad = MERGE_THRESHOLD_RAD * (line_spacing_rad(world.node_density) / TARGET_LINE_SPACING_RAD)
+    spacing_rad = line_spacing_rad(world.node_density)
+    merge_contact_distance_rad = MERGE_THRESHOLD_RAD * (spacing_rad / TARGET_LINE_SPACING_RAD)
+    reach_rad = torque.BOUNDARY_FORCE_REACH_MULTIPLIER * spacing_rad
+
+    active_by_pair: dict[tuple[int, int], list] = {}
+    for front in getattr(world, "contact_fronts", ()):
+        if math.isnan(front.inactive_since_years):
+            active_by_pair.setdefault(front.plate_ids, []).append(front)
 
     # Each plate's continental nodes, whatever its majority type (RFC 0009, #447): a continent
     # on a mostly oceanic plate collides, and a continental plate's ocean floor doesn't.
@@ -432,41 +521,20 @@ def find_continental_collision_pairs(world: "World") -> list[tuple[int, int]]:
             pa, pb = points[a.plate_id], points[b.plate_id]
             if len(pa) == 0 or len(pb) == 0:
                 continue
-
-            ca, ra = spheres[a.plate_id]
-            cb, rb = spheres[b.plate_id]
-            centroid_dist = float(geometry.angular_distance(ca, cb))
-            if centroid_dist - ra - rb > merge_contact_distance_rad:
-                continue  # no point in either cloud can possibly be within contact distance
-
-            if b.plate_id not in trees:
-                trees[b.plate_id] = SpatialIndex(pb)
-
-            # Same triangle-inequality reasoning as the pair-level bounding-sphere prune
-            # above, just applied per point: a point of `pa` farther than rb +
-            # merge_contact_distance_rad from cb cannot possibly be within contact distance
-            # of any point in pb, so it can't affect the result below. Without this, the
-            # k-d tree query -- the actual cost once a pair survives the prune above -- ran
-            # over a continental plate's *entire* node cloud (thousands of interior nodes
-            # nowhere near the other plate) instead of just the handful of nodes near the
-            # shared edge that could ever come back "close".
-            candidate_mask = geometry.angular_distance(pa, cb) <= rb + merge_contact_distance_rad
-            if not np.any(candidate_mask):
-                continue
-            candidate_idx = np.nonzero(candidate_mask)[0]
-            dist, idx = trees[b.plate_id].query(pa[candidate_idx], workers=query_workers(len(candidate_idx)))
-            close = dist < merge_contact_distance_rad
-            if np.sum(close) < MERGE_MIN_CONTACT_NODES:
-                continue
-
-            close_points = pa[candidate_idx[close]]
-            neighbor_points = pb[idx[close]]
-            closing = closing_rate(close_points, a.omega, b.omega, neighbor_points)
-            if np.sum(closing > TRANSFORM_RATE_THRESHOLD) >= MERGE_MIN_CONTACT_NODES:
-                # Sorted so a pair's identity as a dict key (collision-duration tracking,
-                # see update_collision_progress) doesn't depend on world.plates' current
-                # iteration order, which can change step to step.
-                pairs.append(tuple(sorted((a.plate_id, b.plate_id))))
+            pair = tuple(sorted((a.plate_id, b.plate_id)))
+            if _pair_is_colliding(
+                a,
+                b,
+                pa,
+                pb,
+                *spheres[a.plate_id],
+                *spheres[b.plate_id],
+                merge_contact_distance_rad,
+                reach_rad,
+                trees,
+                active_by_pair.get(pair, []),
+            ):
+                pairs.append(pair)
     return pairs
 
 

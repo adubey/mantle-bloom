@@ -1384,3 +1384,90 @@ def rehome_topology(
         kept.extend(reversed(pieces_out))
 
     world.contact_fronts = kept
+
+
+def _populate_front_fields(active_by_id: dict[int, ContactFront], pid: int, inputs, fids: np.ndarray) -> None:
+    """Populate `front_id`, tangent-projected `front_normal`, normalized `front_length_m`,
+    and `front_neighbor_plate_id` on `inputs` from per-node front assignments `fids`."""
+    n = len(inputs.own_points)
+    front_id = np.full(n, -1, dtype=np.int64)
+    front_normal = np.zeros((n, 3), dtype=np.float64)
+    front_length_m = np.full(n, np.nan, dtype=np.float64)
+    front_neighbor = np.full(n, -1, dtype=np.int64)
+
+    for fid in np.unique(fids[fids >= 0]):
+        front = active_by_id.get(int(fid))
+        if front is None:
+            continue
+        mask = fids == fid
+        count = int(np.count_nonzero(mask))
+        opp = front.plate_ids[1] if front.plate_ids[0] == pid else front.plate_ids[0]
+        front_id[mask] = fid
+        front_neighbor[mask] = opp
+        front_length_m[mask] = front.length_m / count
+        raw = front.normal if pid == front.plate_ids[0] else -front.normal
+        pts = inputs.own_points[mask]
+        tangent = raw - (pts @ raw)[:, None] * pts
+        norms = np.linalg.norm(tangent, axis=1)
+        front_normal[mask] = np.divide(tangent, norms[:, None], out=np.zeros_like(tangent), where=norms[:, None] > 1e-12)
+
+    inputs.front_id = front_id
+    inputs.front_normal = front_normal
+    inputs.front_length_m = front_length_m
+    inputs.front_neighbor_plate_id = front_neighbor
+    inputs._front_by_id = active_by_id
+
+
+def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: float | None = None) -> None:
+    """Attach active `ContactFront` ids, tangent-projected outward normals, and normalized
+    per-node lengths (`sum == front.length_m`) onto `BoundaryForceInputs`."""
+    if world is None or not getattr(world, "contact_fronts", None) or len(inputs.own_points) == 0:
+        return
+    pid = plate.plate_id
+    active = [f for f in world.contact_fronts if math.isnan(f.inactive_since_years) and pid in f.plate_ids]
+    if not active:
+        return
+    active_by_id = {f.front_id: f for f in active}
+    step = getattr(world, "slab_step", None)
+    if step is not None and pid in step.node_keys and np.array_equal(step.node_keys[pid], plate.cell_keys):
+        fids = step.node_front_id[pid].copy()
+    else:
+        spacing_rad = line_spacing_rad(world.node_density)
+        reach = torque.BOUNDARY_FORCE_REACH_MULTIPLIER * spacing_rad if reach_rad is None else reach_rad
+        match_tol = max(MATCH_SPACINGS * spacing_rad, reach)
+        fids = np.full(len(inputs.own_points), -1, dtype=np.int64)
+        best_dist = np.full(len(inputs.own_points), np.inf)
+        band = (inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0)
+        for front in active:
+            opp = front.plate_ids[1] if front.plate_ids[0] == pid else front.plate_ids[0]
+            opp_mask = band & (inputs.neighbor_plate_id == opp)
+            if not np.any(opp_mask):
+                continue
+            local_pts = front.side_a_points if front.plate_ids[0] == pid else front.side_b_points
+            if not len(local_pts):
+                continue
+            idx = np.flatnonzero(opp_mask)
+            dists, _ = cKDTree(geometry.to_world(plate.frame, local_pts)).query(
+                inputs.own_points[idx], distance_upper_bound=match_tol
+            )
+            closer = dists < best_dist[idx]
+            best_dist[idx[closer]] = dists[closer]
+            fids[idx[closer]] = front.front_id
+    _populate_front_fields(active_by_id, pid, inputs, fids)
+
+
+def assign_contested_to_inputs(plate, inputs, contested: np.ndarray) -> None:
+    """Propagate deep unfronted `contested` nodes on `inputs` to nearest same-opponent band front."""
+    if inputs.front_id is None or inputs.front_neighbor_plate_id is None or not getattr(inputs, "_front_by_id", None):
+        return
+    if not np.any(contested & (inputs.front_id < 0)):
+        return
+    updated = _assign_contested_nodes(
+        contested,
+        inputs.front_id,
+        inputs.own_points,
+        inputs.neighbor_plate_id,
+        inputs.front_neighbor_plate_id,
+    )
+    if not np.array_equal(updated, inputs.front_id):
+        _populate_front_fields(inputs._front_by_id, plate.plate_id, inputs, updated)

@@ -1258,3 +1258,203 @@ def test_rust_boundary_nearest_preserves_ties_and_missing_neighbours():
     np.testing.assert_array_equal(d, [1.0, 3.0, 1.0, np.inf])
     np.testing.assert_array_equal(owner, [0, 1, 1, -1])
     np.testing.assert_array_equal(index, [4, 9, 10, -1])
+
+
+def test_slab_pull_and_drag_stay_raw_when_fronts_are_attached():
+    spacing = line_spacing_rad(1.0)
+    plate, raw_inputs, mask = _contact_band(spacing, 4, hc=11_000.0, hm=40_000.0)
+    plate.crust_type = "oceanic"
+    plate.plate_id = 0
+    plate.node_areas_m2 = lambda: np.ones(len(raw_inputs.own_points))
+    plate.omega = np.array([0.0, 0.0, mantle.cm_per_yr_to_rad_per_yr(0.5)])
+    raw_inputs.forms = _forms(subduction_test="ramp", slab_drag="trench_normal")
+
+    front_inputs = copy.deepcopy(raw_inputs)
+    n = len(front_inputs.own_points)
+    front_inputs.front_id = np.full(n, 7, dtype=np.int64)
+    front_inputs.front_neighbor_plate_id = np.ones(n, dtype=np.int64)
+    # Deliberately tilt front_normal and rescale front_length_m away from raw direction and ds/counts.
+    tilted = np.tile(np.array([0.0, 0.6, 0.8]), (n, 1))
+    tilted -= np.sum(tilted * front_inputs.own_points, axis=1)[:, None] * front_inputs.own_points
+    tilted /= np.linalg.norm(tilted, axis=1)[:, None]
+    front_inputs.front_normal = tilted
+    front_inputs.front_length_m = np.full(n, 123_456.0)
+
+    # Paused slab pull / slab drag / trench_normal / capture_solve_inputs stay strictly bit-identical to raw.
+    reach = torque.boundary_force_reach_rad(spacing)
+    raw_sub = torque.subducting_boundary_mask(plate, raw_inputs, reach)
+    front_sub = torque.subducting_boundary_mask(plate, front_inputs, reach)
+    np.testing.assert_array_equal(front_sub, raw_sub)
+    np.testing.assert_array_equal(
+        torque.subduction_pull_weight(plate, front_inputs, mask),
+        torque.subduction_pull_weight(plate, raw_inputs, mask),
+    )
+    np.testing.assert_array_equal(
+        torque.slab_pull_force_n(plate, front_inputs, mask, spacing),
+        torque.slab_pull_force_n(plate, raw_inputs, mask, spacing),
+    )
+    np.testing.assert_array_equal(
+        torque.slab_pull_force_vectors_n(plate, front_inputs, mask, spacing),
+        torque.slab_pull_force_vectors_n(plate, raw_inputs, mask, spacing),
+    )
+    np.testing.assert_array_equal(
+        torque.trench_normal(front_inputs, mask),
+        torque.trench_normal(raw_inputs, mask),
+    )
+    np.testing.assert_array_equal(
+        torque.slab_drag_force_vectors_n(front_inputs, mask, spacing, plate.omega),
+        torque.slab_drag_force_vectors_n(raw_inputs, mask, spacing, plate.omega),
+    )
+    np.testing.assert_array_equal(
+        torque.slab_drag_coefficient_matrix(front_inputs, mask, spacing),
+        torque.slab_drag_coefficient_matrix(raw_inputs, mask, spacing),
+    )
+    raw_cap = torque.capture_solve_inputs(plate, raw_inputs, mask, spacing, reach)
+    front_cap = torque.capture_solve_inputs(plate, front_inputs, mask, spacing, reach)
+    for key in ("length_m", "pull_n", "ref_pull_n", "direction"):
+        np.testing.assert_array_equal(front_cap[key], raw_cap[key])
+
+    # Non-slab consumers (ridge_push, contact_drag, closing_rate) read front-backed direction and length.
+    raw_inputs.own_hm[:] = 8_000.0
+    front_inputs.own_hm[:] = 8_000.0
+    div_f = torque.ridge_push_force_vectors_n(plate, front_inputs, mask, spacing)
+    div_r = torque.ridge_push_force_vectors_n(plate, raw_inputs, mask, spacing)
+    assert not np.allclose(div_f, div_r)
+    cd_f = torque.contact_drag_pa_s_per_m(plate, front_inputs, mask, spacing, jam=np.ones(n))
+    cd_r = torque.contact_drag_pa_s_per_m(plate, raw_inputs, mask, spacing, jam=np.ones(n))
+    assert not np.allclose(cd_f, cd_r)
+    assert not np.allclose(
+        torque.boundary_closing_rate_m_per_s(plate, front_inputs),
+        torque.boundary_closing_rate_m_per_s(plate, raw_inputs),
+        rtol=1e-6,
+        atol=0.0,
+    )
+
+
+def test_blocked_contact_response_uses_front_length_and_normal():
+    from app import collision_polarity as cp
+
+    spacing = line_spacing_rad(1.0)
+    pts_a = np.array([[1.0, 0.0, 0.0], [1.0, 0.01, 0.0]])
+    pts_a /= np.linalg.norm(pts_a, axis=1)[:, None]
+    pts_b = np.array([[1.0, 0.0, 0.01], [1.0, 0.01, 0.01]])
+    pts_b /= np.linalg.norm(pts_b, axis=1)[:, None]
+
+    def make_plate(pid, pts):
+        return SimpleNamespace(
+            plate_id=pid,
+            cell_keys=np.arange(len(pts), dtype=np.int64),
+            node_count=lambda pts=pts: len(pts),
+            collect=lambda name, n=len(pts): np.full(n, 20_000.0 if name == "craton_crust_m" else 35_000.0),
+        )
+
+    p0, p1 = make_plate(0, pts_a), make_plate(1, pts_b)
+    def make_inputs(pts, opp_pts, with_fronts: bool):
+        dvec = opp_pts - pts
+        dvec /= np.linalg.norm(dvec, axis=1)[:, None]
+        inp = torque.BoundaryForceInputs(
+            own_points=pts,
+            own_hc=np.full(len(pts), 35_000.0),
+            own_hm=np.full(len(pts), 80_000.0),
+            own_crust_type_codes=np.ones(len(pts), dtype=np.int8),
+            own_craton_m=np.full(len(pts), 20_000.0),
+            dist_to_neighbor=np.full(len(pts), 0.005),
+            direction_to_neighbor=dvec,
+            neighbor_is_oceanic=np.zeros(len(pts), dtype=bool),
+            neighbor_omega=np.zeros((len(pts), 3)),
+            neighbor_plate_id=np.full(len(pts), 1 if opp_pts is pts_b else 0, dtype=np.int64),
+            neighbor_node_index=np.arange(len(pts), dtype=np.int64),
+        )
+        if with_fronts:
+            inp.front_id = np.full(len(pts), 5, dtype=np.int64)
+            tilted = np.tile(np.array([0.0, 0.8, 0.6]), (len(pts), 1))
+            tilted -= np.sum(tilted * pts, axis=1)[:, None] * pts
+            tilted /= np.linalg.norm(tilted, axis=1)[:, None]
+            if opp_pts is pts_a:
+                tilted = -tilted
+            inp.front_normal = tilted
+            inp.front_length_m = np.full(len(pts), 200_000.0)
+        return inp
+
+    frame = cp.PolarityFrame(
+        elapsed_years=0.0,
+        polarity={5: (0, 1)},
+        masks={
+            pid: cp.PlateCollisionMasks(
+                lower=np.array([pid == 0, pid == 0]),
+                upper=np.array([pid == 1, pid == 1]),
+                front_id=np.array([5, 5], dtype=np.int64),
+                node_keys=np.arange(2, dtype=np.int64),
+                continental=np.ones(2, dtype=bool),
+                retreat_eligible=np.array([pid == 0, pid == 0]),
+                run_eligible=np.array([pid == 0, pid == 0]),
+                retreatable=np.array([pid == 0, pid == 0]),
+                override=np.array([pid == 1, pid == 1]),
+            )
+            for pid in (0, 1)
+        },
+    )
+    w_raw = SimpleNamespace(collision_polarity_frame=frame)
+    t_raw, c_raw, _, _ = torque._blocked_contact_response(
+        w_raw, [p0, p1], {0: make_inputs(pts_a, pts_b, False), 1: make_inputs(pts_b, pts_a, False)}, {0: 0, 1: 1}, spacing
+    )
+    t_front, c_front, _, _ = torque._blocked_contact_response(
+        w_raw, [p0, p1], {0: make_inputs(pts_a, pts_b, True), 1: make_inputs(pts_b, pts_a, True)}, {0: 0, 1: 1}, spacing
+    )
+    assert not np.allclose(t_raw, t_front)
+    assert not np.allclose(c_raw, c_front)
+
+
+def test_classify_boundary_nodes_reads_front_normal_per_node():
+    spacing = line_spacing_rad(1.0)
+    reach = torque.boundary_force_reach_rad(spacing)
+    # Two nodes on equator moving along +z (latitudinal): direction_to_neighbor points pure +y (transform=0),
+    # while node 0 has front_normal pointing +z (convergent) and node 1 is unfronted (stays transform).
+    pts = np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+    inputs = torque.BoundaryForceInputs(
+        own_points=pts,
+        own_hc=np.array([7_000.0, 7_000.0]),
+        own_hm=np.array([40_000.0, 40_000.0]),
+        own_crust_type_codes=np.zeros(2, dtype=np.int8),
+        dist_to_neighbor=np.array([0.001, 0.001]),
+        direction_to_neighbor=np.array([[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]),
+        neighbor_is_oceanic=np.ones(2, dtype=bool),
+        neighbor_omega=np.zeros((2, 3)),
+        neighbor_plate_id=np.array([1, 1], dtype=np.int64),
+        front_id=np.array([10, -1], dtype=np.int64),
+        front_normal=np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 0.0]]),
+        front_length_m=np.array([100_000.0, np.nan]),
+        front_neighbor_plate_id=np.array([1, -1], dtype=np.int64),
+    )
+    # plate.omega = [0, -rate, 0] -> omega x (1,0,0) = (0, 0, +rate)
+    plate = _OceanicPlate()
+    plate.omega = np.array([0.0, -mantle.cm_per_yr_to_rad_per_yr(4.0), 0.0])
+    plate.all_points_and_elevation = lambda: (pts, np.zeros(2))
+    dummy_neighbour = SimpleNamespace(plate_id=1, omega=np.zeros(3), contains_batch=lambda p: np.zeros(len(p), dtype=bool), all_points_and_elevation=lambda: (np.zeros((0, 3)), np.zeros(0)))
+    conv, div, trans, _ = torque.classify_boundary_nodes(plate, [dummy_neighbour], inputs, reach, None, contested=np.zeros(2, dtype=bool))
+    np.testing.assert_array_equal(conv, [True, False])
+    np.testing.assert_array_equal(trans, [False, True])
+    assert not np.any(div)
+
+
+def test_consumer_callers_attach_front_backed_inputs():
+    from app import initial_rock_ages, lithosphere_plate, quad_tectonics, rift_damage
+
+    world = copy.deepcopy(_small_world())
+    torque.solve_plates_quasistatic(world)
+    assert len(world.contact_fronts) > 0
+    for plate in world.plates:
+        if plate.node_count() == 0:
+            continue
+        ctx = lithosphere_plate.boundary_context(
+            world, plate, [o for o in world.plates if o is not plate], 100_000.0,
+            lambda mask, p=plate: quad_tectonics.components_of_at_least(p, mask, lithosphere_plate.CONTINENTAL_CONTESTED_RETREAT_MIN_RUN),
+        )
+        if np.any(ctx.inputs.dist_to_neighbor < np.inf):
+            assert ctx.inputs.front_id is not None and np.any(ctx.inputs.front_id >= 0)
+            break
+    p0 = next(p for p in world.plates if p.node_count() > 0)
+    forces, _ = rift_damage.force_inputs(world, p0)
+    assert len(forces.total_n) == p0.node_count()
+    ridges = initial_rock_ages._ridges(world, {p.plate_id: p.omega for p in world.plates})
+    assert isinstance(ridges, dict)

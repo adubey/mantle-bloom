@@ -20,7 +20,7 @@ unit systems.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -227,6 +227,11 @@ class BoundaryForceInputs:
     own_age_yr: np.ndarray | None = None  # (N,) node age, NaN where undated
     neighbor_age_yr: np.ndarray | None = None  # (N,) the nearest neighbour node's age, NaN where undated or none
     force_hm: np.ndarray | None = None  # (N,) the mantle lithosphere slab pull and ridge push read (B.3)
+    front_id: np.ndarray | None = None  # (N,) active ContactFront id, or -1 if unfronted (#1261)
+    front_normal: np.ndarray | None = None  # (N, 3) unit tangent vector along front.normal from own -> opponent
+    front_length_m: np.ndarray | None = None  # (N,) front.length_m split across this front's mapped nodes
+    front_neighbor_plate_id: np.ndarray | None = None  # (N,) opponent plate id from the mapped front
+    _front_by_id: dict | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         n = len(self.own_points)
@@ -370,7 +375,13 @@ class BoundarySearchCache:
 
 
 def gather_boundary_force_inputs(
-    plate, neighbours: list, spacing_rad: float, reach_rad: float, cache: BoundarySearchCache | None = None
+    plate,
+    neighbours: list,
+    spacing_rad: float,
+    reach_rad: float,
+    cache: BoundarySearchCache | None = None,
+    *,
+    world=None,
 ) -> BoundaryForceInputs:
     own_points, _ = plate.all_points_and_elevation()
     own_hc = plate.collect("crustal_thickness_m")
@@ -452,10 +463,15 @@ def gather_boundary_force_inputs(
         neighbor_omega[owned] = neighbour.omega
         neighbor_plate_id[owned] = neighbour.plate_id
     dist = np.where(best_dist <= reach_rad, best_dist, np.inf)
-    return BoundaryForceInputs(
+    inputs = BoundaryForceInputs(
         own_points, own_hc, own_hm, own_crust_type_codes, dist, direction, neighbor_is_oceanic, neighbor_omega,
         neighbor_plate_id, best_index, own_craton_m,
     )
+    if world is not None:
+        from . import contact_fronts
+
+        contact_fronts.attach_fronts_to_inputs(world, plate, inputs, reach_rad=reach_rad)
+    return inputs
 
 
 def node_age_yr(world, plate) -> np.ndarray:
@@ -512,14 +528,14 @@ def subducting_boundary_mask(plate, inputs: BoundaryForceInputs, reach_rad: floa
     older, so an undated ocean contact keeps both sides, as the gate does."""
     test = inputs.forms.subduction_test
     if test == "geometric":
-        contact = _jam_contact(plate, inputs, reach_rad) & down_going_crust(plate, inputs, reach_rad)
+        contact = _raw_jam_contact(plate, inputs, reach_rad) & down_going_crust(plate, inputs, reach_rad)
         if inputs.own_age_yr is None or inputs.neighbor_age_yr is None:
             return contact
         younger = inputs.neighbor_is_oceanic & (inputs.own_age_yr < inputs.neighbor_age_yr)  # NaN compares False
         return contact & ~younger
     band = inputs.dist_to_neighbor <= reach_rad
     threshold = 0.0 if test == "ramp" else TRANSFORM_RATE_THRESHOLD
-    return band & (closing_rad_per_yr(plate, inputs) > threshold) & down_going_crust(plate, inputs, reach_rad)
+    return band & (_raw_closing_rad_per_yr(plate, inputs) > threshold) & down_going_crust(plate, inputs, reach_rad)
 
 
 def subduction_pull_weight(plate, inputs: BoundaryForceInputs, subducting_mask: np.ndarray) -> np.ndarray | None:
@@ -528,7 +544,7 @@ def subduction_pull_weight(plate, inputs: BoundaryForceInputs, subducting_mask: 
     if inputs.forms.subduction_test != "ramp":
         return None
     gate_rad_per_yr = inputs.forms.gate_cm_per_yr / 100.0 / lithosphere.PLANET_RADIUS_M
-    return np.clip(closing_rad_per_yr(plate, inputs)[subducting_mask] / gate_rad_per_yr, 0.0, 1.0)
+    return np.clip(_raw_closing_rad_per_yr(plate, inputs)[subducting_mask] / gate_rad_per_yr, 0.0, 1.0)
 
 
 def own_is_continental(plate, inputs: BoundaryForceInputs) -> np.ndarray:
@@ -558,7 +574,7 @@ def slab_attached_continent(plate, inputs: BoundaryForceInputs, reach_rad: float
     `jam_mask`). Not diverging rather than converging past +1 cm/yr, for the reason `jam_mask`
     gives: a jam that slows the contact must not detach the continent from its slab."""
     continental = own_is_continental(plate, inputs)
-    return continental & _faces_slab_neighbour(inputs, ~continental & _jam_contact(plate, inputs, reach_rad))
+    return continental & _faces_slab_neighbour(inputs, ~continental & _raw_jam_contact(plate, inputs, reach_rad))
 
 
 def _faces_slab_neighbour(inputs: BoundaryForceInputs, slab: np.ndarray) -> np.ndarray:
@@ -567,12 +583,33 @@ def _faces_slab_neighbour(inputs: BoundaryForceInputs, slab: np.ndarray) -> np.n
     return np.isin(inputs.neighbor_plate_id, slab_ids[slab_ids >= 0])
 
 
+def effective_direction(inputs: BoundaryForceInputs) -> np.ndarray:
+    """Tangent-projected `front_normal` where a node maps to an active `ContactFront`,
+    falling back to `direction_to_neighbor` elsewhere (#1261)."""
+    if inputs.front_id is None or inputs.front_normal is None:
+        return inputs.direction_to_neighbor
+    use_front = (inputs.front_id >= 0) & np.any(inputs.front_normal != 0.0, axis=1)
+    if not np.any(use_front):
+        return inputs.direction_to_neighbor
+    return np.where(use_front[:, None], inputs.front_normal, inputs.direction_to_neighbor)
+
+
+def _raw_closing_rad_per_yr(plate, inputs: BoundaryForceInputs) -> np.ndarray:
+    v_self = np.cross(plate.omega, inputs.own_points)
+    v_neighbor = np.cross(inputs.neighbor_omega, inputs.own_points)
+    return np.sum((v_self - v_neighbor) * inputs.direction_to_neighbor, axis=-1)
+
+
+def _raw_jam_contact(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
+    return (inputs.dist_to_neighbor <= reach_rad) & (_raw_closing_rad_per_yr(plate, inputs) >= -TRANSFORM_RATE_THRESHOLD)
+
+
 def closing_rad_per_yr(plate, inputs: BoundaryForceInputs) -> np.ndarray:
     """Per node, the closing rate toward the nearest neighbour in rad/yr, the unit
     `TRANSFORM_RATE_THRESHOLD` is in (positive = converging)."""
     v_self = np.cross(plate.omega, inputs.own_points)
     v_neighbor = np.cross(inputs.neighbor_omega, inputs.own_points)
-    return np.sum((v_self - v_neighbor) * inputs.direction_to_neighbor, axis=-1)
+    return np.sum((v_self - v_neighbor) * effective_direction(inputs), axis=-1)
 
 
 def jam_factor(hc_cont: np.ndarray) -> np.ndarray:
@@ -667,6 +704,21 @@ def boundary_node_length_m(inputs: BoundaryForceInputs, spacing_rad: float) -> n
     inputs.boundary_length_m = lengths
     inputs.boundary_length_spacing_rad = spacing_rad
     return lengths
+
+
+raw_boundary_node_length_m = boundary_node_length_m
+
+
+def front_boundary_node_length_m(inputs: BoundaryForceInputs, spacing_rad: float) -> np.ndarray:
+    """Front-normalized per-node length (`sum == front.length_m`) where attached to an active
+    `ContactFront`, falling back to `raw_boundary_node_length_m` elsewhere (#1261)."""
+    raw = raw_boundary_node_length_m(inputs, spacing_rad)
+    if inputs.front_id is None or inputs.front_length_m is None:
+        return raw
+    use_front = (inputs.front_id >= 0) & np.isfinite(inputs.front_length_m)
+    if not np.any(use_front):
+        return raw
+    return np.where(use_front, inputs.front_length_m, raw)
 
 
 def pulling_nodes(plate, inputs: BoundaryForceInputs, mask: np.ndarray) -> np.ndarray:
@@ -804,7 +856,7 @@ def ridge_push_force_vectors_n(plate, inputs: BoundaryForceInputs, divergent_mas
     force = np.zeros_like(inputs.own_points, dtype=float)
     if not np.any(divergent_mask):
         return force
-    ds = boundary_node_length_m(inputs, spacing_rad)[divergent_mask]
+    ds = front_boundary_node_length_m(inputs, spacing_rad)[divergent_mask]
     rho_c = lithosphere.node_crust_density(inputs.own_crust_type_codes[divergent_mask], plate.crust_type)
     hc, hm = inputs.own_hc[divergent_mask], inputs.column_hm[divergent_mask]
     if inputs.forms.ridge_push == "potential_energy":
@@ -814,7 +866,7 @@ def ridge_push_force_vectors_n(plate, inputs: BoundaryForceInputs, divergent_mas
         z = lithosphere.isostatic_elevation(hc, hm, rho_c)
         e_r = np.clip(z - ABYSSAL_PLAIN_REFERENCE_ELEVATION_M, 0.0, None)
         force_mag = 0.5 * lithosphere.GRAVITY_M_S2 * (lithosphere.RHO_ASTHENOSPHERE - lithosphere.RHO_WATER) * e_r**2 * ds
-    direction = -inputs.direction_to_neighbor[divergent_mask]
+    direction = -effective_direction(inputs)[divergent_mask]
     # No neighbour within reach (an isolated ridge segment, direction left at zero) -- fall
     # back to the node's own outward radial tangent component is unnecessary here since
     # push-direction ambiguity without any neighbour reference just contributes no torque
@@ -978,7 +1030,7 @@ def contact_drag_pa_s_per_m(
     factor = np.clip(factor, 0.0, 1.0)
     v_ref_m_per_s = CONTACT_RESISTANCE_REF_CM_PER_YR * 0.01 / SECONDS_PER_YEAR
     node_area_m2 = plate.accounting_areas_m2(spacing_rad)
-    boundary_length_m = boundary_node_length_m(inputs, spacing_rad)
+    boundary_length_m = front_boundary_node_length_m(inputs, spacing_rad)
     return contact_gain * CONTACT_RESISTANCE_N_PER_M * boundary_length_m / (node_area_m2 * v_ref_m_per_s) * factor
 
 
@@ -1168,7 +1220,7 @@ def boundary_closing_rate_m_per_s(plate, inputs: BoundaryForceInputs) -> np.ndar
     if n == 0:
         return np.zeros(0)
     return rheology.normal_closing_rate_m_per_s(
-        np.asarray(plate.omega, dtype=float), inputs.neighbor_omega, inputs.own_points, inputs.direction_to_neighbor
+        np.asarray(plate.omega, dtype=float), inputs.neighbor_omega, inputs.own_points, effective_direction(inputs)
     )
 
 
@@ -1182,7 +1234,7 @@ def closing_rate_under(omegas: dict[int, np.ndarray], plate, neighbours: list, i
         mask = inputs.neighbor_plate_id == neighbour.plate_id
         if np.any(mask):
             neighbour_omega[mask] = omegas[neighbour.plate_id]
-    return rheology.normal_closing_rate_m_per_s(omegas[plate.plate_id], neighbour_omega, inputs.own_points, inputs.direction_to_neighbor)
+    return rheology.normal_closing_rate_m_per_s(omegas[plate.plate_id], neighbour_omega, inputs.own_points, effective_direction(inputs))
 
 
 def contested_boundary_mask(
@@ -1255,6 +1307,10 @@ def classify_boundary_nodes(
         return z, z.copy(), z.copy(), z.copy()
     if contested is None:
         contested = contested_boundary_mask(plate, neighbours, inputs, reach_rad, cache)
+    if inputs.front_id is not None and np.any(contested):
+        from . import contact_fronts
+
+        contact_fronts.assign_contested_to_inputs(plate, inputs, contested)
 
     # Motion partition of the near-boundary band (not the deep-overlap extension above -- an
     # uncontested deep-interior node is just interior, not an active boundary).
@@ -1361,8 +1417,11 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
     quasi-static: inertia and the per-plate rate clamp do not create motion or hide a
     force-balance residual.
     """
+    from . import contact_fronts
     from .quasistatic import contact_force_at_capacity, solve_quasistatic_contacts
 
+    contact_fronts.ensure_fronts(world)
+    contact_fronts.refresh_front_classes(world)
     spacing_rad = line_spacing_rad(world.node_density)
     reach_rad = boundary_force_reach_rad(spacing_rad)
     plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
@@ -1387,7 +1446,7 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
     for i, plate in enumerate(plates):
         start = 3 * i
         neighbours = cache.neighbours(plate, plates, reach_rad)
-        inputs = gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache)
+        inputs = gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache, world=world)
         apply_force_forms(world, plate, neighbours, inputs, forms)
         inputs_by_id[plate.plate_id] = inputs
         convergent, divergent, transform, contested = classify_boundary_nodes(
@@ -1674,14 +1733,14 @@ def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_
             )
             if not np.any(use):
                 continue
-            lengths = boundary_node_length_m(inputs, spacing_rad)[use]
+            lengths = front_boundary_node_length_m(inputs, spacing_rad)[use]
             total_length = float(lengths.sum())
             if total_length <= 0.0:
                 continue
             geometry = np.einsum(
                 "n,ni->i",
                 lengths,
-                np.cross(inputs.own_points[use], inputs.direction_to_neighbor[use]),
+                np.cross(inputs.own_points[use], effective_direction(inputs)[use]),
             ) / total_length
             side_geometry[plate_id] = (geometry, total_length)
             side_strength = np.minimum(cratons.strength(own_craton[use]), cratons.strength(other_craton[use]))

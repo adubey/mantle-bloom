@@ -691,8 +691,11 @@ synthetic_relief.py  optional cratons-first relief from a synthetic tectonic his
                      sutures between cratons, leading-edge cordilleras, coastlines from the
                      continental-crust edge, interior terrain types, all backed by Hc; caps
                      isolated submerged continental holes during initial generation (#785)
-torque.py            slab-pull/ridge-push load assembly, coupled quasi-static solve
-                     (`solve_plates_quasistatic`), and simultaneous plate rotation
+torque.py            slab-pull/ridge-push load assembly (`BoundaryForceInputs` with
+                     front-backed normals and lengths for ridge push, closing rates,
+                     and contact drag/blocking while slab pull stays on raw geometry),
+                     coupled quasi-static solve (`solve_plates_quasistatic`), and
+                     simultaneous plate rotation
 thin_shell.py        offline thin-shell membrane equilibrium diagnostic that transfers
                      `torque.PerNodeForceField` loads to incremental extensional resultants
                      and compares them with integrated normal-fault capacity for rift analysis
@@ -716,8 +719,11 @@ rift_lines.py        array kernels behind it: section pull, corridors, the line 
                      sub-stepped strain integrator, and the two-daughter split masks
 rift_strength.py     `RiftLineParams`, the line-cut load tensor, the capacity table lookup,
                      weakness multipliers, softening and the flank-transfer thinning
-contact_fronts.py    persistent ~1,250 km contact fronts (RFC 0023 Phase 1a): plate-local
-                     matching, split/merge/expiry, subduction attribution, topology re-homing
+contact_fronts.py    persistent ~1,250 km contact fronts (RFC 0023): unconditional
+                     plate-local matching, split/merge/expiry, topology re-homing,
+                     frozen `CollisionPolarity` attachment, `BoundaryForceInputs`
+                     attachment, and gated subduction attribution (`slab_memory` /
+                     `slab_diagnostics`)
 slabs.py             slab ribbons (1 Myr entry-window segments), flat-array slab inventory
                      and live `SlabLedger` conservation (RFC 0023 Phase 1a)
 terranes.py          shared buoyant-crust tracers and ledger (RFC 0007): per-plate plateau,

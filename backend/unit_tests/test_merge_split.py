@@ -1127,3 +1127,19 @@ def test_a_split_marks_the_band_along_its_cut_on_both_daughters(monkeypatch):
         band = np.abs(daughter.all_points_and_elevation()[0] @ cuts[0]) < band_sin
         assert np.any(band) and not np.all(band)
         np.testing.assert_array_equal(cratons.belt_mask(daughter, world.elapsed_years), band)
+
+
+def test_find_continental_collision_pairs_uses_front_normals_and_keeps_live_contact_gate():
+    from app import contact_fronts
+
+    world = _converging_pair_world()
+    contact_fronts.initialize_fronts(world)
+    assert any(f.plate_ids == (0, 1) for f in world.contact_fronts)
+    assert (0, 1) in merge_split.find_continental_collision_pairs(world)
+
+    # Separating plate 1 past merge_contact_distance_rad (0.4 * spacing) keeps the ContactFront
+    # active in world.contact_fronts, yet the live 0.4-spacing contact gate returns [].
+    p1 = world.plates[1]
+    p1.rotate(geometry.rotation_matrix(np.array([0.0, 1.0, 0.0]), 2.0 * merge_split.MERGE_CONTACT_DISTANCE_RAD))
+    assert merge_split.find_continental_collision_pairs(world) == []
+    assert any(f.plate_ids == (0, 1) for f in world.contact_fronts)

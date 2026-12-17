@@ -446,6 +446,7 @@ def observe_contacts(
 
     for plate in plates:
         c = contacts[plate.plate_id]
+        contact_fronts.attach_fronts_to_inputs(world, plate, c.inputs, reach_rad=reach_rad)
         neighbours = cache.neighbours(plate, plates, reach_rad)
         convergent, _, _, _ = torque.classify_boundary_nodes(plate, neighbours, c.inputs, reach_rad, cache, contested=c.contested)
         c.convergent = convergent
