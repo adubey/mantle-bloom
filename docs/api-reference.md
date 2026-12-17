@@ -179,9 +179,9 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   `length_km[k]` is the glacier length at step `k`, and `images[k]` is a cropped 480 x 480 base64 JPEG
   around the upper valley showing the snowline contour and the glacier tongue. Same errors and rate limit
   as the river route.
-- `POST /public/lessons/glacier/custom`: runs the 1D glacier solver on a student-drawn 16-point
+- `POST /public/lessons/glacier/custom`: runs the 1D/2D glacier solver on a student-drawn 20-point
   mountain profile (`{"bed_m": [...], "temp_offset_c": <deg_c>}`, `bed_m` clamped to `0..5000` m and
-  `temp_offset_c` snapped to `-4..+4` C), returning the same time-series fields without `images`.
+  `temp_offset_c` snapped to `-4..+4` C), returning the same time-series fields and top-down valley `images`.
 
 - `GET /public/lessons/rain-shadow?wind_from=<bearing>`: the rain on one mountain range under a wind that crosses it.
   `wind_from` is any compass bearing, snapped to `180` or `0` (a tie goes to `180`), so two answers exist. The range is the

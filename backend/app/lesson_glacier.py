@@ -173,29 +173,37 @@ class GlacierLesson:
         return base64.b64encode(jpeg).decode("ascii")
 
     def custom_run(self, bed_m: list[float], temp_offset_c: int) -> GlacierRun:
-        """Run the 1D transient solver on a student-drawn mountain profile `bed_m`."""
-        precip = self._crop.precip_m_per_yr[self._local_rows, self._local_cols]
+        """Extrude a student-drawn 1D profile `bed_m` into a 2D valley and run 2D SIA."""
+        nx = len(bed_m)
+        ny = nx
         dx_m = self._crop.dx_m
-        custom_flowline = range_glacier.GlacierFlowline(
-            bed_m=np.asarray(bed_m, dtype=np.float64),
-            width_m=np.full(len(bed_m), dx_m, dtype=np.float64),
-            precip_m_per_yr=precip,
+        # Valley cross-section rises away from the centreline so ice converges into the valley.
+        flanks = 120.0 * np.abs(np.arange(ny, dtype=np.float64) - (ny - 1) / 2.0)[:, None]
+        bed_2d = np.asarray(bed_m, dtype=np.float64)[None, :] + flanks
+        precip_1d = self._crop.precip_m_per_yr[self._local_rows, self._local_cols]
+        precip_2d = np.tile(precip_1d, (ny, 1))
+
+        crop = range_glacier.GlacierCrop2D(
+            bed_m=bed_2d,
+            precip_m_per_yr=precip_2d,
             dx_m=dx_m,
             latitude_deg=LATITUDE_DEG,
             temperature_offset_c=0.0,
         )
-        glacier = range_glacier.FlowlineGlacier(custom_flowline)
-        glacier.step(SPINUP_YEARS)
-        baseline_snowline = int(round(float(glacier.snowline_m().mean())))
-        ice_frames = [[int(round(float(v))) for v in glacier.ice_m]]
-        length_km = [round(glacier.glacier_length_km(), 1)]
+        crop.step(SPINUP_YEARS)
+        baseline_snowline = int(round(float(crop.snowline_m().mean())))
+        mid = ny // 2
+        ice_frames = [[int(round(float(v))) for v in crop.ice_m[mid]]]
+        length_km = [self._line_length_km(crop.ice_m[mid])]
+        images = [self._render_custom(bed_2d, precip_2d, crop.ice_m, dx_m, 0.0)]
 
-        glacier.set_temperature_offset(float(temp_offset_c))
-        snowline_m = int(round(float(glacier.snowline_m().mean())))
+        crop.temperature_offset_c = float(temp_offset_c)
+        snowline_m = int(round(float(crop.snowline_m().mean())))
         for _ in range(RESPONSE_STEPS):
-            glacier.step(RESPONSE_STEP_YEARS)
-            ice_frames.append([int(round(float(v))) for v in glacier.ice_m])
-            length_km.append(round(glacier.glacier_length_km(), 1))
+            crop.step(RESPONSE_STEP_YEARS)
+            ice_frames.append([int(round(float(v))) for v in crop.ice_m[mid]])
+            length_km.append(self._line_length_km(crop.ice_m[mid]))
+            images.append(self._render_custom(bed_2d, precip_2d, crop.ice_m, dx_m, float(temp_offset_c)))
 
         return GlacierRun(
             temp_offset_c=temp_offset_c,
@@ -206,5 +214,20 @@ class GlacierLesson:
             baseline_snowline_m=baseline_snowline,
             ice_frames=ice_frames,
             length_km=length_km,
-            images=[],
+            images=images,
         )
+
+    def _line_length_km(self, line_ice: np.ndarray) -> float:
+        indices = np.flatnonzero(line_ice >= range_glacier.MIN_GLACIER_ICE_M)
+        if indices.size == 0:
+            return 0.0
+        return round(float(self._distance_km[int(indices[-1])] - self._distance_km[int(indices[0])]), 1)
+
+    @staticmethod
+    def _render_custom(
+        bed_2d: np.ndarray, precip_2d: np.ndarray, ice_2d: np.ndarray, dx_m: float, temp_offset_c: float,
+    ) -> str:
+        jpeg = lesson_glacier_render.render_2d_map(
+            bed_2d, precip_2d, ice_2d, dx_m, LATITUDE_DEG, temp_offset_c,
+        )
+        return base64.b64encode(jpeg).decode("ascii")

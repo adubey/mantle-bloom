@@ -67,7 +67,19 @@ function StagePanels({
   const drawing = Boolean(onDrawBed);
   const bedShown = drawing && customBed ? customBed : shown.bedM;
   const iceShown = drawing && customBed && !customRun ? bedShown.map(() => 0) : shown.iceFrames[k];
-  const timeView = showTimeChart || drawing;
+  const mapFigure = (
+    <figure>
+      <div className="lesson-mapwrap">
+        <img
+          className="lesson-map"
+          data-shape="square"
+          src={shown.imageUrls[k]}
+          alt={t("glacier.stage.mapAlt", { temp: formatSigned(shown.tempOffsetC), length: lengthNow })}
+        />
+      </div>
+      <figcaption>{t("glacier.stage.mapCaption")}</figcaption>
+    </figure>
+  );
   return (
     <div className="lesson-pair">
       {drawing ? (
@@ -86,41 +98,31 @@ function StagePanels({
           />
           <figcaption>{t("glacier.stage.customProfileCaption")}</figcaption>
         </figure>
-      ) : (
+      ) : mapFigure}
+      {drawing ? mapFigure : (
         <figure>
-          <div className="lesson-mapwrap">
-            <img
-              className="lesson-map"
-              data-shape="square"
-              src={shown.imageUrls[k]}
-              alt={t("glacier.stage.mapAlt", { temp: formatSigned(shown.tempOffsetC), length: lengthNow })}
+          {showTimeChart ? (
+            <LengthTimeChart
+              lengthKm={shown.lengthKm}
+              stepYears={shown.stepYears}
+              frame={k}
+              markedYear={markedYear}
+              onMarkYear={onMarkYear}
             />
-          </div>
-          <figcaption>{t("glacier.stage.mapCaption")}</figcaption>
+          ) : (
+            <ValleyProfileChart
+              distanceKm={shown.distanceKm}
+              bedM={shown.bedM}
+              iceM={shown.iceFrames[k]}
+              snowlineM={shown.snowlineM}
+              baselineSnowlineM={shown.baselineSnowlineM}
+              tempOffsetC={shown.tempOffsetC}
+              {...heightAxis(shown.bedM, shown.iceFrames)}
+            />
+          )}
+          <figcaption>{showTimeChart ? t("glacier.stage.timeCaption") : t("glacier.stage.profileCaption")}</figcaption>
         </figure>
       )}
-      <figure>
-        {timeView ? (
-          <LengthTimeChart
-            lengthKm={shown.lengthKm}
-            stepYears={shown.stepYears}
-            frame={k}
-            markedYear={drawing ? null : markedYear}
-            onMarkYear={drawing ? undefined : onMarkYear}
-          />
-        ) : (
-          <ValleyProfileChart
-            distanceKm={shown.distanceKm}
-            bedM={shown.bedM}
-            iceM={shown.iceFrames[k]}
-            snowlineM={shown.snowlineM}
-            baselineSnowlineM={shown.baselineSnowlineM}
-            tempOffsetC={shown.tempOffsetC}
-            {...heightAxis(shown.bedM, shown.iceFrames)}
-          />
-        )}
-        <figcaption>{timeView ? t("glacier.stage.timeCaption") : t("glacier.stage.profileCaption")}</figcaption>
-      </figure>
     </div>
   );
 }

@@ -118,7 +118,7 @@ def create_router(store: LessonStore) -> APIRouter:
             run = store.glacier().custom_run(bed, snapped)
         except LessonUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return JSONResponse(_glacier_payload(run, include_images=False))
+        return JSONResponse(_glacier_payload(run, include_images=True))
 
     @router.get("/public/lessons/rain-shadow")
     def rain_shadow_lesson(wind_from: float = 180.0) -> JSONResponse:

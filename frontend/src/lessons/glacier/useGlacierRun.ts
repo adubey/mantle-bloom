@@ -71,7 +71,7 @@ export const glacierApi: GlacierApi = {
       typeof body.step_years !== "number" ||
       typeof body.snowline_m !== "number" ||
       typeof body.baseline_snowline_m !== "number" ||
-      ![body.distance_km, body.bed_m, body.ice_frames, body.length_km].every(Array.isArray)
+      ![body.distance_km, body.bed_m, body.ice_frames, body.length_km, body.images].every(Array.isArray)
     ) {
       throw new Error(t("error.incomplete"));
     }
@@ -84,7 +84,7 @@ export const glacierApi: GlacierApi = {
       baselineSnowlineM: body.baseline_snowline_m,
       iceFrames: body.ice_frames as number[][],
       lengthKm: body.length_km as number[],
-      imageUrls: [],
+      imageUrls: (body.images as string[]).map((b64) => `data:image/jpeg;base64,${b64}`),
     };
   },
 };
