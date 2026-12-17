@@ -290,7 +290,22 @@ def test_moisture_uses_connected_ocean_and_current_advected_sst(monkeypatch):
     assert not result.precipitation_mm.flags.writeable
 
 
+def test_old_climate_moisture_history_pickle_defaults_new_fields():
+    import pickle
+
+    old_history = climate.ClimateMoistureHistory(0.0, np.zeros((1, 1)), None, 0.0, 0.0)
+    for field in ("seasonal_humidity", "moisture_nside", "moisture_layer_count"):
+        old_history.__dict__.pop(field, None)
+
+    loaded_history = pickle.loads(pickle.dumps(old_history))
+
+    assert loaded_history.seasonal_humidity is None
+    assert loaded_history.moisture_nside is None
+    assert loaded_history.moisture_layer_count == 1
+
+
 def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
+    from dataclasses import replace
     from app import persistence
 
     world = _world(seed=2, climate_density=0.5)
@@ -300,14 +315,34 @@ def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
     world.climate_cache = opening
     opening_history = opening.moisture_history
     assert opening_history.lagged_rain_mm is None
+    assert opening_history.seasonal_humidity is not None
+    assert opening_history.moisture_nside is not None
+    assert opening_history.moisture_layer_count == 2
 
     world.elapsed_years += 500_000
     stepped = climate.compute_climate(world, *shape)
+    stepped_history = stepped.moisture_history
     np.testing.assert_array_equal(stepped.moisture_history.lagged_rain_mm, opening_history.rain_mm)
     world.climate_cache = stepped
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
-    same_time = climate.compute_climate(loaded, *shape)
+    loaded_history = loaded.climate_cache.moisture_history
+    assert loaded_history.seasonal_humidity is not None
+    for before, after in zip(stepped_history.seasonal_humidity, loaded_history.seasonal_humidity):
+        np.testing.assert_array_equal(before, after)
+    warm_seasons = []
+    same_time = climate.compute_climate(
+        loaded, *shape, on_moisture_solved=lambda _surface, result: warm_seasons.extend(result.seasons),
+    )
     np.testing.assert_array_equal(same_time.moisture_history.lagged_rain_mm, opening_history.rain_mm)
+    assert warm_seasons and all(season.warm_start_accepted for season in warm_seasons)
+    assert not any(season.warm_start_rejected for season in warm_seasons)
+
+    loaded.climate_cache.moisture_history = replace(loaded_history, moisture_nside=999)
+    cold_seasons = []
+    climate.compute_climate(
+        loaded, *shape, on_moisture_solved=lambda _surface, result: cold_seasons.extend(result.seasons),
+    )
+    assert cold_seasons and all(not season.warm_start_accepted for season in cold_seasons)
     np.testing.assert_array_equal(same_time.precipitation_mm, stepped.precipitation_mm)
 
     loaded.climate_cache.moisture_history = None

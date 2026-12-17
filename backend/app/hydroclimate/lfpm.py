@@ -29,6 +29,10 @@ class LFPMSolution:
     closure_iterations: int = 0
     seed_failures: int = 0
     strict_retry: bool = False
+    warm_start_accepted: bool = False
+    warm_start_rejected: bool = False
+    coarse_start_used: bool = False
+    preconditioner_seconds: float = 0.0
 
 
 def solve_lfpm(
@@ -93,10 +97,11 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
             np.broadcast_to(condensation_rate_s, (n,)),
             np.broadcast_to(cloud_exchange_rate_s, (n,)),
         ))
-    columns, krylov, sweeps, active, residual, ledger, seed_failures, strict_retry = solve_lfpm_rs(
+    (columns, krylov, sweeps, active, residual, ledger, seed_failures, strict_retry,
+     warm_start_accepted, warm_start_rejected, coarse_start_used, preconditioner_seconds) = solve_lfpm_rs(
         pairs, rates, fields, tau_c_s, tau_f_s,
         coarse_start=coarse_start, max_krylov=max_krylov, max_active=max_active, initial=initial,
-        signed_trial=signed_trial,
+        signed_trial=signed_trial, paired_layer_size=None,
     )
     vapor, cloud = columns.T
     evaporation = fields[:, 2] + fields[:, 3] * np.maximum(fields[:, 4] - vapor, 0)
@@ -108,6 +113,10 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
         water, tier, krylov, sweeps, residual,
         seed_failures=seed_failures,
         strict_retry=strict_retry,
+        warm_start_accepted=warm_start_accepted,
+        warm_start_rejected=warm_start_rejected,
+        coarse_start_used=coarse_start_used,
+        preconditioner_seconds=preconditioner_seconds,
     )
 
 
@@ -116,7 +125,8 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                               cloud_saturation_kg_m2, evaporation_kg_m2_s=0.0,
                               humidity_spread_fraction=0.10,
                               background_exchange_fraction=0.01,
-                              max_nonlinear=200, humidity_tolerance=1e-8):
+                              max_nonlinear=200, humidity_tolerance=1e-8,
+                              initial=None, paired_layer_size=None, coarse_start=False):
     """Solve the selected humidity-PDF rainout closure on the native sparse graph."""
     if solve_lfpm_rs is None:
         water = solve_lfpm_humidity_graph_reference(
@@ -140,12 +150,18 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
             or fields[:, 6].max() >= 0.5 or fields[:, 7].min() <= 0.0
             or fields[:, 7].max() > 1.0):
         raise ValueError("invalid humidity LFPM forcing")
+    if initial is not None:
+        initial = np.asarray(initial, dtype=float)
+        if initial.shape != (n, 2) or not np.isfinite(initial).all() or np.any(initial < 0.0):
+            initial = None
     pairs = np.asarray(pairs, dtype=np.int64)
     rates = np.asarray(rates, dtype=float)
-    columns, krylov, sweeps, iterations, residual, ledger, seed_failures, strict_retry = solve_lfpm_rs(
-        pairs, rates, fields, tau_c_s, tau_f_s, coarse_start=False,
+    (columns, krylov, sweeps, iterations, residual, ledger, seed_failures, strict_retry,
+     warm_start_accepted, warm_start_rejected, coarse_start_used, preconditioner_seconds) = solve_lfpm_rs(
+        pairs, rates, fields, tau_c_s, tau_f_s, coarse_start=coarse_start, initial=initial,
         max_krylov=1200,
         max_nonlinear=max_nonlinear, humidity_tolerance=humidity_tolerance,
+        paired_layer_size=paired_layer_size,
     )
     vapor, cloud = columns.T
     evaporation = fields[:, 2] + fields[:, 3] * np.maximum(fields[:, 4] - vapor, 0.0)
@@ -155,7 +171,11 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
     tier = "S3" if sweeps else "S1"
     return LFPMSolution(water, tier, krylov, sweeps, residual,
                         closure_iterations=iterations, seed_failures=seed_failures,
-                        strict_retry=strict_retry)
+                        strict_retry=strict_retry,
+                        warm_start_accepted=warm_start_accepted,
+                        warm_start_rejected=warm_start_rejected,
+                        coarse_start_used=coarse_start_used,
+                        preconditioner_seconds=preconditioner_seconds)
 
 
 def saturation_column(temp_c, mixing_depth_m=2000.0):

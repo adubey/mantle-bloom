@@ -70,13 +70,16 @@ _EPS = 1e-9
 
 @dataclass(frozen=True, eq=False)
 class ClimateMoistureHistory:
-    """Rainfall on the moisture grid and the older input used to compute it."""
+    """Rainfall plus the prior seasonal humidity state used to compute it."""
 
     elapsed_years: float
     rain_mm: np.ndarray
     lagged_rain_mm: np.ndarray | None
     atmospheric_residual: float
     interface_residual: float
+    seasonal_humidity: tuple[np.ndarray, ...] | None = None
+    moisture_nside: int | None = None
+    moisture_layer_count: int = 1
 
 
 @dataclass
@@ -630,6 +633,9 @@ def compute_climate(
     *,
     on_moisture_solved: MoistureObserver | None = None,
     moisture_layers: MoistureLayerStructure | None = None,
+    moisture_warm_start: bool = True,
+    moisture_paired_preconditioner: bool = False,
+    moisture_coarse_start: bool = False,
 ) -> ClimateFields:
     """Resolve annual fields from the current plate surface.
 
@@ -670,6 +676,9 @@ def compute_climate(
         humidity, precipitation_mm, moisture_history = seasonal.solve_moisture(
             world, world_xyz, is_ocean, ocean_temperature_c, cooling,
             observer=on_moisture_solved, moisture_layers=moisture_layers,
+            warm_start=moisture_warm_start,
+            paired_preconditioner=moisture_paired_preconditioner,
+            coarse_start=moisture_coarse_start,
         )
 
     air_temperature_c = compute_air_temperature_diagnostic(land_temperature_c, ocean_temperature_c, is_ocean)

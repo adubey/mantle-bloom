@@ -187,3 +187,106 @@ made with uncommitted issue changes. The solver patch used for these historical 
 `ab53d73681a57988a967b81583b4e7b6993bfb037942085cbff1df06d02a4f4b`; the full-step harness
 `bin/debug/profile_issue1241_world_step.py` has SHA-256
 `554a1d93f36114de131c29f3de686699ea5db09e9b31c57185ffec11c8f28c1f`.
+
+## Follow-on optimizations from issue comment #7787760059
+
+These changes address **Design Principle 2 (Keep the simulation moving at a useful pace)** by
+reusing a season's prior humidity state and testing two alternatives for the paired-layer
+Newton solve. They were implemented and measured against the local #1243 head (`1548d3ab`),
+before that PR landed, at the user's direction. The climate invariant is nonnegative vapor and
+cloud, scaled nonlinear residual below `1e-8`, and water-ledger residual below `1e-8`; the
+climate-comparison invariant is no changed land Köppen cells and only numerical-noise rainfall
+drift. The two-step world profile also records warm-start rejection and fallback behavior.
+
+For each saved world, each profile arm made two climate calls without advancing the world. The
+first call populated the cache and the second used the cached geometry; `--carry-cache` carried
+the first solution into the second call while keeping the lagged-rain forcing unchanged. Times
+below are the second calls, which isolate the solver options from cold geometry construction.
+The same five arms ran independently on Earth (`earth-etopo2022.bloom`) and the evolved
+67.4 Myr world (`mantle-bloom-seed443034896-67400000y.bloom`).
+
+| World | Baseline | Warm start | Paired preconditioner | Coarse predictor | All three |
+|---|---:|---:|---:|---:|---:|
+| Earth | 0.542 s | 0.238 s (−56.1%) | 0.540 s (−0.2%) | 0.623 s (+15.0%) | 0.241 s (−55.5%) |
+| 67.4 Myr | 0.582 s | 0.237 s (−59.2%) | 0.547 s (−6.0%) | 0.642 s (+10.2%) | 0.227 s (−61.1%) |
+
+On unchanged forcing, both cached seasonal states were accepted; the warm solve needed zero
+closure and Krylov iterations. The four-variable preconditioner changed Earth seasonal Krylov
+counts from `294/270` to `286/270` and evolved-world counts from `326/343` to `328/340`, with
+no consistent end-to-end gain. The coarse predictor kept the fine-grid closure at `7/7` Earth
+and `8/8` evolved iterations, so its extra solve cost increased climate time by 10–15%. It
+remains opt-in. With all options enabled, an exact warm state bypasses the coarse solve; the
+warm result is not replaced by a less accurate coarse predictor.
+
+The combined Earth profile had scaled residuals `1.49e-12` and `1.68e-12`, ledgers
+`3.49e-14` and `1.01e-13`, and minimum vapor/cloud of `1.16 kg/m²` and `0.00119 kg/m²`.
+The evolved profile had scaled residuals `2.00e-12` and `3.81e-13`, ledgers `4.90e-15` and
+`7.06e-15`, and minimum vapor/cloud of `0.00390 kg/m²` and `0.0000436 kg/m²`. Across all
+paired, coarse and combined climate comparisons, no land Köppen cells changed. Maximum absolute
+rainfall drift was `1.61e-9 mm/year` on Earth and `8.26e-10 mm/year` on the evolved world;
+ocean, coastal-under-500-km and inland-over-1500-km means also changed by less than those
+roundoff-scale bounds.
+
+For a two-step, 100 kyr world-step comparison on the evolved save, the cold baseline took
+`145.50 s` with climate enabled and `6.59 s` with climate disabled (`138.91 s` incremental).
+The combined run took `138.94 s` and `6.36 s` (`132.58 s` incremental). The climate solver
+calls accounted for `2.85 s` and `2.75 s`, respectively, out of those totals. In the changing
+steps, two of four seasonal warm guesses were rejected and safely fell back to the cold path;
+none required strict retry. The maximum scaled residual was `6.25e-9`, maximum water ledger
+`4.72e-13`, and all recorded water stayed positive. This single pair does not establish a
+repeatable total world-step improvement: most measured time was outside `compute_climate`, and
+run-to-run step timing varied by several seconds. The climate-call result is clear for repeated
+unchanged forcing; the changing-step result remains inconclusive.
+
+The final full affected test run passed `2,605` tests. After the predictor-selection fix, the
+targeted Rust solver suite passed `10` tests, the climate/moisture/LFPM Python files passed `63`
+tests, and a separate legacy-pickle compatibility test passed. Ruff passed, and
+`quality_check.sh` found no dead or duplicate code. The private capture directory contains
+per-arm JSON, baseline climate field arrays, and a `SHA256SUMS` manifest.
+The implementation keeps warm starts enabled by default and paired/coarse switches disabled;
+the latter two did not demonstrate a useful climate-time gain in these runs.
+
+## Ten-seed 10 kyr world-step profile
+
+To test whether the earlier small full-step change was specific to one evolved save, I profiled
+one 10 kyr step from ten fresh worlds using the repository's deterministic sweep seeds. Each
+seed's identical save bytes were run once with climate enabled and once with climate disabled,
+then the paired profile was repeated with the combined warm-start, paired-preconditioner and
+coarse-start options. Worlds began at 0 years with 20 plates and climate node density 4.0. The
+remote mature-world saves timed out while downloading, so these fresh starts provide a broader
+seed sample but do not replace an evolved-world cohort. Each number below is one run, so small
+differences remain sensitive to timing noise.
+
+| Seed | Baseline step (s) | Combined step (s) | Change (s) |
+|---:|---:|---:|---:|
+| 331006609 | 3.386 | 3.216 | −0.170 |
+| 331015891 | 3.568 | 3.486 | −0.081 |
+| 343559903 | 4.194 | 4.241 | +0.048 |
+| 495717634 | 3.318 | 3.169 | −0.149 |
+| 579428537 | 3.296 | 3.394 | +0.098 |
+| 673790085 | 4.232 | 4.134 | −0.098 |
+| 829071382 | 4.385 | 4.336 | −0.048 |
+| 875551829 | 3.976 | 3.930 | −0.046 |
+| 896200538 | 3.547 | 3.407 | −0.140 |
+| 926698457 | 3.676 | 3.753 | +0.077 |
+| **Median** | **3.622** | **3.619** | **−0.065** |
+| **Mean** | **3.758** | **3.707** | **−0.051** |
+
+Seven of ten combined runs were faster. The median full-step change was only 0.065 s (1.8%); the
+mean change was 0.051 s (1.4%). Median climate-compute time changed from 2.152 s to 2.133 s
+(0.9% faster), and median step time outside the measured climate call changed from 2.748 s to
+2.779 s (1.1% slower). The climate solver occupies only part of the world step, so its small
+timing gain does not translate into a clear end-to-end improvement in this sample. This supports
+the earlier explanation: the >50% solver-only profile measured work inside the moisture solver,
+while the world-step profile includes all other simulation work too.
+
+Across the 20 climate solver instances in the combined arm, 9 warm guesses were accepted and 11
+rejected safely; none used the coarse start or strict retry. Maximum scaled nonlinear residual
+was `8.27e-9`, maximum relative water-ledger residual was `6.22e-11`, and minimum vapor and cloud
+remained positive (`0.01135 kg/m²` and `4.20e-5 kg/m²`). Peak RSS was 0.94 GB. This is one 10 kyr
+step per seed, not a repeated-step run, so these warm-start counts concern compatibility of the
+initial cached climate state with the first changed forcing.
+
+The profile and generated input captures remain in the private issue capture directory; its
+`SHA256SUMS` manifest covers the new ten seed saves and paired profile JSONs alongside earlier
+captures. The raw files are intentionally not checked into the repository.
