@@ -173,15 +173,15 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   mountain range (seed 22, 300,000 years of collision at latitude 46 deg, spun up to steady state at
   0 deg C offset) after a step temperature change `temp` (-4..+4 deg C, snapped to 1 deg C, so nine runs
   exist and are cached). The reply is
-  `{"temp_offset_c", "step_years", "distance_km", "bed_m", "snowline_m", "baseline_snowline_m", "ice_frames", "length_km", "images"}`.
+  `{"temp_offset_c", "step_years", "distance_km", "bed_m", "snowline_m", "baseline_snowline_m", "ice_frames", "length_km", "crop_n", "crop_z_b64", "crop_rain_b64", "crop_ice_frames_b64"}`.
   `ice_frames[k][i]` is the ice thickness (m) along the valley (`distance_km[i]` from the headwall, bed
   height `bed_m[i]`) after `k` steps of 25 model years (20 steps, 500 years; `k=0` is before the change).
-  `length_km[k]` is the glacier length at step `k`, and `images[k]` is a cropped 960 x 960 base64 JPEG
-  around the upper valley showing the snowline contour and the glacier tongue. Same errors and rate limit
-  as the river route.
-- `POST /public/lessons/glacier/custom`: runs the 1D/2D glacier solver on a student-drawn 40-point
+  `length_km[k]` is the glacier length at step `k`, and `crop_z_b64` / `crop_rain_b64` / `crop_ice_frames_b64`
+  are base64 little-endian arrays (`float32` metres, `float32` m/yr, and `uint16` decimetres) on the `crop_n × crop_n`
+  grid for 3D mesh rendering. Same errors and rate limit as the river route.
+- `POST /public/lessons/glacier/custom`: runs the 2D glacier solver on a student-drawn 40-point
   mountain profile (`{"bed_m": [...], "temp_offset_c": <deg_c>}`, `bed_m` clamped to `0..5000` m and
-  `temp_offset_c` snapped to `-4..+4` C), returning the same time-series fields and top-down valley `images`.
+  `temp_offset_c` snapped to `-4..+4` C), returning the same time-series fields and `crop_*` arrays.
 
 - `GET /public/lessons/rain-shadow?wind_from=<bearing>`: the rain on one mountain range under a wind that crosses it.
   `wind_from` is any compass bearing, snapped to `180` or `0` (a tie goes to `180`), so two answers exist. The range is the

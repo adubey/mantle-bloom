@@ -18,8 +18,8 @@ _PUBLIC_CACHE = {"Cache-Control": "public, max-age=3600"}
 _CLASSROOM_CACHE = {"Cache-Control": "private, max-age=3600"}
 
 
-def _glacier_payload(run, *, include_images: bool) -> dict:
-    payload = {
+def _glacier_payload(run) -> dict:
+    return {
         "temp_offset_c": run.temp_offset_c,
         "step_years": run.step_years,
         "distance_km": run.distance_km,
@@ -28,10 +28,11 @@ def _glacier_payload(run, *, include_images: bool) -> dict:
         "baseline_snowline_m": run.baseline_snowline_m,
         "ice_frames": run.ice_frames,
         "length_km": run.length_km,
+        "crop_n": run.crop_n,
+        "crop_z_b64": run.crop_z_b64,
+        "crop_rain_b64": run.crop_rain_b64,
+        "crop_ice_frames_b64": run.crop_ice_frames_b64,
     }
-    if include_images:
-        payload["images"] = run.images
-    return payload
 
 
 async def _parse_glacier_custom_request(request: Request) -> tuple[list[float], int]:
@@ -108,7 +109,7 @@ def create_router(store: LessonStore) -> APIRouter:
             run = store.glacier().run(snapped)
         except LessonUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return JSONResponse(_glacier_payload(run, include_images=True), headers=_PUBLIC_CACHE)
+        return JSONResponse(_glacier_payload(run), headers=_PUBLIC_CACHE)
 
     @router.post("/public/lessons/glacier/custom")
     async def glacier_custom_lesson(request: Request) -> JSONResponse:
@@ -118,7 +119,7 @@ def create_router(store: LessonStore) -> APIRouter:
             run = store.glacier().custom_run(bed, snapped)
         except LessonUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        return JSONResponse(_glacier_payload(run, include_images=True))
+        return JSONResponse(_glacier_payload(run))
 
     @router.get("/public/lessons/rain-shadow")
     def rain_shadow_lesson(wind_from: float = 180.0) -> JSONResponse:

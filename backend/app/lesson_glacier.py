@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import base64
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 
-from . import lesson_glacier_render, range_glacier, range_model
+from . import range_glacier, range_model
 
 SEED = 22
 GRID_CELLS = 1000  # 1 km cells
@@ -42,8 +43,20 @@ class GlacierRun:
     ice_frames: list[list[int]]
     # length_km[k]: glacier length (km) after k steps.
     length_km: list[float]
-    # images[k]: cropped valley map as base64 JPEG after k steps.
-    images: list[str]
+    # 2D crop arrays for Three.js 3D mesh rendering: float32 bed/rain, uint16 decimetre ice frames.
+    crop_n: int
+    crop_z_b64: str
+    crop_rain_b64: str
+    crop_ice_frames_b64: list[str]
+
+
+def _b64_f32(arr: np.ndarray) -> str:
+    return base64.b64encode(np.asarray(arr, dtype="<f4").tobytes()).decode("ascii")
+
+
+def _b64_u16_dm(arr: np.ndarray) -> str:
+    clipped = np.clip(np.asarray(arr, dtype=np.float64) * 10.0, 0.0, 65535.0)
+    return base64.b64encode(np.rint(clipped).astype("<u2").tobytes()).decode("ascii")
 
 
 def _trace_path(model: range_model.MountainRange) -> np.ndarray:
@@ -141,36 +154,14 @@ class GlacierLesson:
             temperature_offset_c=0.0,
             ice_m=self._start_ice.copy(),
         )
-        ice_frames = [[int(round(float(v))) for v in crop.ice_m[self._local_rows, self._local_cols]]]
-        length_km = [self._valley_length_km(crop.ice_m)]
-        # Frame 0 shows the baseline (0 C) state before the temperature step takes effect.
-        images = [self._render(crop.ice_m, 0.0)]
-
-        crop.temperature_offset_c = float(temp_offset_c)
-        snowline_m = int(round(float(crop.snowline_m().mean())))
-        for _ in range(RESPONSE_STEPS):
-            crop.step(RESPONSE_STEP_YEARS)
-            ice_frames.append([int(round(float(v))) for v in crop.ice_m[self._local_rows, self._local_cols]])
-            length_km.append(self._valley_length_km(crop.ice_m))
-            images.append(self._render(crop.ice_m, float(temp_offset_c)))
-
-        return GlacierRun(
-            temp_offset_c=temp_offset_c,
-            step_years=RESPONSE_STEP_YEARS,
-            distance_km=self._distance_km,
+        return self._step_crop_run(
+            crop=crop,
             bed_m=self._bed_m,
-            snowline_m=snowline_m,
             baseline_snowline_m=self._baseline_snowline_m,
-            ice_frames=ice_frames,
-            length_km=length_km,
-            images=images,
+            temp_offset_c=temp_offset_c,
+            extract_line=lambda m: m[self._local_rows, self._local_cols],
+            measure_length=self._valley_length_km,
         )
-
-    def _render(self, ice_crop_m: np.ndarray, temp_offset_c: float) -> str:
-        jpeg = lesson_glacier_render.render_valley_map(
-            self._model, ice_crop_m, temp_offset_c, self._window,
-        )
-        return base64.b64encode(jpeg).decode("ascii")
 
     def custom_run(self, bed_m: list[float], temp_offset_c: int) -> GlacierRun:
         """Extrude a student-drawn 1D profile `bed_m` into a 2D valley and run 2D SIA."""
@@ -193,28 +184,51 @@ class GlacierLesson:
         crop.step(SPINUP_YEARS)
         baseline_snowline = int(round(float(crop.snowline_m().mean())))
         mid = ny // 2
-        ice_frames = [[int(round(float(v))) for v in crop.ice_m[mid]]]
-        length_km = [self._line_length_km(crop.ice_m[mid])]
-        images = [self._render_custom(bed_2d, precip_2d, crop.ice_m, dx_m, 0.0)]
+        return self._step_crop_run(
+            crop=crop,
+            bed_m=[int(round(float(v))) for v in bed_m],
+            baseline_snowline_m=baseline_snowline,
+            temp_offset_c=temp_offset_c,
+            extract_line=lambda m: m[mid],
+            measure_length=lambda m: self._line_length_km(m[mid]),
+        )
+
+    def _step_crop_run(
+        self,
+        *,
+        crop: range_glacier.GlacierCrop2D,
+        bed_m: list[int],
+        baseline_snowline_m: int,
+        temp_offset_c: int,
+        extract_line: Callable[[np.ndarray], np.ndarray],
+        measure_length: Callable[[np.ndarray], float],
+    ) -> GlacierRun:
+        """Step `crop` under `temp_offset_c` and package 1D profile + 3D crop arrays."""
+        ice_frames = [[int(round(float(v))) for v in extract_line(crop.ice_m)]]
+        length_km = [measure_length(crop.ice_m)]
+        crop_ice = [_b64_u16_dm(crop.ice_m)]
 
         crop.temperature_offset_c = float(temp_offset_c)
         snowline_m = int(round(float(crop.snowline_m().mean())))
         for _ in range(RESPONSE_STEPS):
             crop.step(RESPONSE_STEP_YEARS)
-            ice_frames.append([int(round(float(v))) for v in crop.ice_m[mid]])
-            length_km.append(self._line_length_km(crop.ice_m[mid]))
-            images.append(self._render_custom(bed_2d, precip_2d, crop.ice_m, dx_m, float(temp_offset_c)))
+            ice_frames.append([int(round(float(v))) for v in extract_line(crop.ice_m)])
+            length_km.append(measure_length(crop.ice_m))
+            crop_ice.append(_b64_u16_dm(crop.ice_m))
 
         return GlacierRun(
             temp_offset_c=temp_offset_c,
             step_years=RESPONSE_STEP_YEARS,
             distance_km=self._distance_km,
-            bed_m=[int(round(float(v))) for v in bed_m],
+            bed_m=bed_m,
             snowline_m=snowline_m,
-            baseline_snowline_m=baseline_snowline,
+            baseline_snowline_m=baseline_snowline_m,
             ice_frames=ice_frames,
             length_km=length_km,
-            images=images,
+            crop_n=int(crop.bed_m.shape[0]),
+            crop_z_b64=_b64_f32(crop.bed_m),
+            crop_rain_b64=_b64_f32(crop.precip_m_per_yr),
+            crop_ice_frames_b64=crop_ice,
         )
 
     def _line_length_km(self, line_ice: np.ndarray) -> float:
@@ -222,12 +236,3 @@ class GlacierLesson:
         if indices.size == 0:
             return 0.0
         return round(float(self._distance_km[int(indices[-1])] - self._distance_km[int(indices[0])]), 1)
-
-    @staticmethod
-    def _render_custom(
-        bed_2d: np.ndarray, precip_2d: np.ndarray, ice_2d: np.ndarray, dx_m: float, temp_offset_c: float,
-    ) -> str:
-        jpeg = lesson_glacier_render.render_2d_map(
-            bed_2d, precip_2d, ice_2d, dx_m, LATITUDE_DEG, temp_offset_c,
-        )
-        return base64.b64encode(jpeg).decode("ascii")

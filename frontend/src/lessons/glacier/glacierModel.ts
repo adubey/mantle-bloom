@@ -16,7 +16,10 @@ export interface GlacierRun {
   baselineSnowlineM: number;
   iceFrames: number[][];
   lengthKm: number[];
-  imageUrls: string[];
+  cropN: number;
+  cropZ: Float32Array;
+  cropRain: Float32Array;
+  cropIceFrames: Float32Array[];
 }
 
 export type PredictionId = "instant" | "lags" | "grows";

@@ -1,6 +1,6 @@
 // Lesson: how do a snowline and a glacier's end answer a warmer or cooler climate? (#1218, #1249)
 
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ChoiceList, LessonSlider, TimeControl } from "../Control";
 import { Restartable, type EndReason } from "../Ended";
 import { formatNumber, t } from "../i18n";
@@ -14,6 +14,8 @@ import {
 } from "./glacierModel";
 import { Intro } from "./Intro";
 import { glacierApi, useGlacierRun, type GlacierApi, type GlacierView } from "./useGlacierRun";
+
+const GlacierMesh = lazy(() => import("./GlacierMesh"));
 
 const PLAY_MS = 350;
 const WARM_STEP = 2;
@@ -70,12 +72,15 @@ function StagePanels({
   const mapFigure = (
     <figure>
       <div className="lesson-mapwrap">
-        <img
-          className="lesson-map"
-          data-shape="square"
-          src={shown.imageUrls[k]}
-          alt={t("glacier.stage.mapAlt", { temp: formatSigned(shown.tempOffsetC), length: lengthNow })}
-        />
+        <Suspense fallback={<p className="lesson-note" role="status">{t("app.loading")}</p>}>
+          <GlacierMesh
+            cropN={shown.cropN}
+            elevationM={shown.cropZ}
+            rainM={shown.cropRain}
+            iceM={shown.cropIceFrames[k]}
+            alt={t("glacier.stage.mapAlt", { temp: formatSigned(shown.tempOffsetC), length: lengthNow })}
+          />
+        </Suspense>
       </div>
       <figcaption>{t("glacier.stage.mapCaption")}</figcaption>
     </figure>

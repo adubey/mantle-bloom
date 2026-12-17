@@ -11,7 +11,7 @@ export interface GlacierApi {
   runCustom(bedM: number[], tempOffsetC: number): Promise<GlacierRun>;
 }
 
-const RESPONSE_VERSION = 1;
+const RESPONSE_VERSION = 2;
 
 interface GlacierBody {
   temp_offset_c: number;
@@ -22,7 +22,30 @@ interface GlacierBody {
   baseline_snowline_m: number;
   ice_frames: number[][];
   length_km: number[];
-  images: string[];
+  crop_n: number;
+  crop_z_b64: string;
+  crop_rain_b64: string;
+  crop_ice_frames_b64: string[];
+}
+
+function decodeBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function decodeFloat32(b64: string): Float32Array {
+  const bytes = decodeBytes(b64);
+  return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+}
+
+function decodeIceDecimetres(b64: string): Float32Array {
+  const bytes = decodeBytes(b64);
+  const u16 = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 2);
+  const out = new Float32Array(u16.length);
+  for (let i = 0; i < u16.length; i++) out[i] = u16[i] / 10;
+  return out;
 }
 
 function isComplete(body: Partial<GlacierBody>): body is GlacierBody {
@@ -31,8 +54,28 @@ function isComplete(body: Partial<GlacierBody>): body is GlacierBody {
     typeof body.step_years === "number" &&
     typeof body.snowline_m === "number" &&
     typeof body.baseline_snowline_m === "number" &&
-    [body.distance_km, body.bed_m, body.ice_frames, body.length_km, body.images].every(Array.isArray)
+    typeof body.crop_n === "number" &&
+    typeof body.crop_z_b64 === "string" &&
+    typeof body.crop_rain_b64 === "string" &&
+    [body.distance_km, body.bed_m, body.ice_frames, body.length_km, body.crop_ice_frames_b64].every(Array.isArray)
   );
+}
+
+function toRun(body: GlacierBody): GlacierRun {
+  return {
+    tempOffsetC: body.temp_offset_c,
+    stepYears: body.step_years,
+    distanceKm: body.distance_km,
+    bedM: body.bed_m,
+    snowlineM: body.snowline_m,
+    baselineSnowlineM: body.baseline_snowline_m,
+    iceFrames: body.ice_frames,
+    lengthKm: body.length_km,
+    cropN: body.crop_n,
+    cropZ: decodeFloat32(body.crop_z_b64),
+    cropRain: decodeFloat32(body.crop_rain_b64),
+    cropIceFrames: body.crop_ice_frames_b64.map(decodeIceDecimetres),
+  };
 }
 
 async function fetchBody(tempOffsetC: number, cache: RequestCache): Promise<Partial<GlacierBody>> {
@@ -46,17 +89,7 @@ export const glacierApi: GlacierApi = {
     let body = await fetchBody(tempOffsetC, "default");
     if (!isComplete(body)) body = await fetchBody(tempOffsetC, "reload");
     if (!isComplete(body)) throw new Error(t("error.incomplete"));
-    return {
-      tempOffsetC: body.temp_offset_c,
-      stepYears: body.step_years,
-      distanceKm: body.distance_km,
-      bedM: body.bed_m,
-      snowlineM: body.snowline_m,
-      baselineSnowlineM: body.baseline_snowline_m,
-      iceFrames: body.ice_frames,
-      lengthKm: body.length_km,
-      imageUrls: body.images.map((b64) => `data:image/jpeg;base64,${b64}`),
-    };
+    return toRun(body);
   },
   async runCustom(bedM, tempOffsetC) {
     const res = await fetch(`${API_BASE}/public/lessons/glacier/custom`, {
@@ -66,26 +99,8 @@ export const glacierApi: GlacierApi = {
     });
     if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
     const body = (await res.json()) as Partial<GlacierBody>;
-    if (
-      typeof body.temp_offset_c !== "number" ||
-      typeof body.step_years !== "number" ||
-      typeof body.snowline_m !== "number" ||
-      typeof body.baseline_snowline_m !== "number" ||
-      ![body.distance_km, body.bed_m, body.ice_frames, body.length_km, body.images].every(Array.isArray)
-    ) {
-      throw new Error(t("error.incomplete"));
-    }
-    return {
-      tempOffsetC: body.temp_offset_c,
-      stepYears: body.step_years,
-      distanceKm: body.distance_km as number[],
-      bedM: body.bed_m as number[],
-      snowlineM: body.snowline_m,
-      baselineSnowlineM: body.baseline_snowline_m,
-      iceFrames: body.ice_frames as number[][],
-      lengthKm: body.length_km as number[],
-      imageUrls: (body.images as string[]).map((b64) => `data:image/jpeg;base64,${b64}`),
-    };
+    if (!isComplete(body)) throw new Error(t("error.incomplete"));
+    return toRun(body);
   },
 };
 
