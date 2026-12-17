@@ -124,7 +124,14 @@ class _NdjsonResponse:
         return done
 
 
+# Coarse grids unless a test sets its own (#1184): most of these tests check routes and
+# bookkeeping, and generation at default density dominates their time.
+_COARSE_GRIDS = {"node_density": 0.5, "climate_density": 0.5, "fluid_density": 0.5}
+
+
 def _post_generate(client, **kwargs):
+    if isinstance(kwargs.get("json"), dict):
+        kwargs["json"] = {**_COARSE_GRIDS, **kwargs["json"]}
     return _NdjsonResponse(client.post("/world/generate", **kwargs))
 
 
@@ -926,7 +933,7 @@ def test_plates_endpoint_matches_directly_generated_plate_state(client):
     resp = _post_generate(client, json={"seed": 11, "num_plates": 9, "continental_fraction": 0.5})
     assert resp.status_code == 200
 
-    ground_truth = {p.plate_id: p for p in generate_plates(seed=11, num_plates=9, continental_fraction=0.5)}
+    ground_truth = {p.plate_id: p for p in generate_plates(seed=11, num_plates=9, continental_fraction=0.5, node_density=_COARSE_GRIDS["node_density"])}
     body = client.get("/world/plates").json()
     assert len(body["plates"]) == len(ground_truth)
 

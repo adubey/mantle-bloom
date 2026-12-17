@@ -3,6 +3,7 @@
 // travel upstream.
 
 import { useCallback, useEffect, useState } from "react";
+import { Choices } from "../Choices";
 import { LessonSlider } from "../Control";
 import { Restartable, type EndReason } from "../Ended";
 import { formatNumber, t } from "../i18n";
@@ -162,15 +163,7 @@ function Lesson({ river, onEnd }: { river: RiverView; onEnd: (reason: EndReason)
       title: t("river.step2.title"),
       prompt: t("river.step2.prompt"),
       canContinue: choice !== null,
-      body: (
-        <div className="lesson-choices">
-          {PREDICTIONS.map((p) => (
-            <button key={p.id} type="button" className="lesson-choice" aria-pressed={choice === p.id} onClick={() => setChoice(p.id)}>
-              {t(p.label)}
-            </button>
-          ))}
-        </div>
-      ),
+      body: <Choices options={PREDICTIONS} value={choice} onChange={setChoice} />,
     },
     {
       title: t("river.step3.title"),

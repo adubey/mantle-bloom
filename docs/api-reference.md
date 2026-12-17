@@ -169,6 +169,41 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   and snapped to 100 m, so nine runs exist, each computed once (the range is built in memory from a fixed seed; no
   save is needed) and cached.
   Same errors and rate limit as the sea-level route; `503` if the Rust extension is not built.
+- `GET /public/lessons/glacier?temp=<deg_c>`: a 1D valley glacier (`range_glacier.py`) on a fixed-seed
+  mountain range (seed 22, 300,000 years of collision at latitude 46 deg, spun up to steady state at
+  0 deg C offset) after a step temperature change `temp` (-4..+4 deg C, snapped to 1 deg C, so nine runs
+  exist and are cached). The reply is
+  `{"temp_offset_c", "step_years", "distance_km", "bed_m", "snowline_m", "baseline_snowline_m", "ice_frames", "length_km", "images"}`.
+  `ice_frames[k][i]` is the ice thickness (m) along the valley (`distance_km[i]` from the headwall, bed
+  height `bed_m[i]`) after `k` steps of 25 model years (20 steps, 500 years; `k=0` is before the change).
+  `length_km[k]` is the glacier length at step `k`, and `images[k]` is a cropped 480 x 480 base64 JPEG
+  around the upper valley showing the snowline contour and the glacier tongue. Same errors and rate limit
+  as the river route.
+
+- `GET /public/lessons/rain-shadow?wind_from=<bearing>`: the rain on one mountain range under a wind that crosses it.
+  `wind_from` is any compass bearing, snapped to `180` or `0` (a tie goes to `180`), so two answers exist. The range is the
+  fixed seed 22 after 40 steps of 20,000 years (about 4.2 km at the crest), built in memory (no save) and never stepped
+  again: the wind only moves the rain, computed by `range_climate.precipitation`, the call the range model makes each step.
+  The picture is the same for both winds and is never turned, so a student does not have to rotate it in their head: the
+  range runs up and down it, `180` blows toward its right and `0` toward its left, and the page shows the wind with arrows,
+  not words. The reply is
+  `{"wind_from_deg", "distance_km", "height_m", "rain_mm_per_yr", "upwind_mm_per_yr", "lee_mm_per_yr", "upwind_side", "rain_ramp", "image_base64", "relief_base64"}`.
+  The first four arrays are the crest transect: every column is lined up on its own crest, then ground height and rain
+  are averaged at each distance from it, `-200` to `200` km in 4 km steps, negative to the left of the crest in the picture.
+  `upwind_side` (`"left"` or `"right"`) is the side the wind arrives from, and `upwind_mm_per_yr` and `lee_mm_per_yr` are the
+  mean rain 20 to 100 km upwind and downwind of the crest (about 2,900 and 400 to 600 mm/yr, so the lee side gets about a
+  fifth). `image_base64` is a 500 x 500 JPEG of the rain over shaded relief with the crest as a white line; `relief_base64`
+  is the same view in grey with no rain, for the steps before the student has seen it; `rain_ramp` lists the
+  `{mm_per_yr, rgb}` colour stops the map uses, so a chart legend can match it. Same errors and rate limit as the river route.
+- `GET /public/lessons/rain-shadow/sandbox?terrain=<digits>&wind_from=<bearing>`: the model's rain on a range the student
+  drew. `terrain` is exactly 1,600 digits, a 40 x 40 grid of height levels `0` to `9` (500 m each, plus a 200 m base), the
+  picture's top row first; `wind_from` is a compass bearing snapped to the nearest 45 degrees. The grid is smoothed onto
+  the range model's 4 km climate grid and `range_climate.precipitation` is run on it, so nothing is stored or shared and
+  the answer depends only on the request (a few milliseconds, so it is not cached on the server). The reply is
+  `{"wind_from_deg", "rain_ramp", "image_base64", "driest_mm_per_yr", "wettest_mm_per_yr"}`, the image a 250 x 250 JPEG with
+  north at the top, as drawn. `400` for a terrain that is not exactly 1,600 digits or a non-finite wind, `422` for a missing
+  or non-number parameter; on the hosted entry point the same `429` limit as the other lesson routes, and `503` if the Rust
+  extension is not built.
 
 ## World registry routes
 
