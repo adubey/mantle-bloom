@@ -93,6 +93,7 @@ fn step_sia_2d(
                     continue;
                 }
                 let h_face = 0.5 * (ice[i0] + ice[i1]);
+                // Cross-slope is zeroed on the crop's outer rows/columns (lesson crop approximation).
                 let ds_dy = if r > 0 && r + 1 < ny {
                     0.25 * ((s[i0 + nx] - s[i0 - nx]) + (s[i1 + nx] - s[i1 - nx])) / dx
                 } else {
@@ -133,19 +134,19 @@ fn step_sia_2d(
             }
         }
 
-        // Free outflow across the four crop edges when ice slopes outward.
+        // Free outflow across the four crop edges when the terrain/ice slopes downward toward the edge.
         edge_flux.fill(0.0);
         for r in 0..ny {
             let left = r * nx;
             if ice[left] > 0.0 {
-                let slope = ((s[left] - s[left + 1]) / dx).max(0.0);
+                let slope = ((s[left + 1] - s[left]) / dx).max(0.0);
                 let d = GLEN_PREFACTOR * ice[left].powi(5) * slope * slope;
                 d_max = d_max.max(d);
                 edge_flux[left] += dx * d * slope;
             }
             let right = r * nx + nx - 1;
             if ice[right] > 0.0 {
-                let slope = ((s[right] - s[right - 1]) / dx).max(0.0);
+                let slope = ((s[right - 1] - s[right]) / dx).max(0.0);
                 let d = GLEN_PREFACTOR * ice[right].powi(5) * slope * slope;
                 d_max = d_max.max(d);
                 edge_flux[right] += dx * d * slope;
@@ -154,14 +155,14 @@ fn step_sia_2d(
         for c in 0..nx {
             let bot = c;
             if ice[bot] > 0.0 {
-                let slope = ((s[bot] - s[bot + nx]) / dx).max(0.0);
+                let slope = ((s[bot + nx] - s[bot]) / dx).max(0.0);
                 let d = GLEN_PREFACTOR * ice[bot].powi(5) * slope * slope;
                 d_max = d_max.max(d);
                 edge_flux[bot] += dx * d * slope;
             }
             let top = (ny - 1) * nx + c;
             if ice[top] > 0.0 {
-                let slope = ((s[top] - s[top - nx]) / dx).max(0.0);
+                let slope = ((s[top - nx] - s[top]) / dx).max(0.0);
                 let d = GLEN_PREFACTOR * ice[top].powi(5) * slope * slope;
                 d_max = d_max.max(d);
                 edge_flux[top] += dx * d * slope;
@@ -239,6 +240,7 @@ fn step_sia_2d(
             let mean_t = sea_level_t_c - lapse_k_per_m * s[i];
             let sf = interp_uniform(mean_t, table_t0, table_dt, snow_frac_table);
             let mp = interp_uniform(mean_t, table_t0, table_dt, melt_table);
+            // Note: snow on bare warm ground is added and melted in the same substep (zero net ice).
             let snow_vol = precip[i] * sf * ICE_PER_WATER * area * dt_sub;
             let melt_pot_vol = mp * ICE_PER_WATER * area * dt_sub;
             let vol = ice[i] * area;

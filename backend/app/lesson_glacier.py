@@ -82,19 +82,11 @@ class GlacierLesson:
         self._crop = range_glacier.GlacierCrop2D.from_range_window(model, r0, r1, c0, c1)
         self._crop.temperature_offset_c = 0.0
 
-        # Keep the 1D flowline too for custom student-drawn profiles if needed, while the
-        # main lesson runs on the 2D crop and samples the traced valley from it.
-        total_m = float(np.hypot(np.diff(rows), np.diff(cols)).sum() * model.dx)
-        dx_m = total_m / (len(self._path) - 1)
-        precip = range_model._upsample(model.precip, model.n)[rows, cols].astype(np.float64)
-        self._flowline = range_glacier.GlacierFlowline(
-            bed_m=model.z[rows, cols].copy(),
-            width_m=np.full(len(self._path), float(model.dx), dtype=np.float64),
-            precip_m_per_yr=precip,
-            dx_m=dx_m,
-            latitude_deg=LATITUDE_DEG,
-            temperature_offset_c=0.0,
-        )
+        self._local_rows = rows - r0
+        self._local_cols = cols - c0
+        ny, nx = self._crop.bed_m.shape
+        assert np.all((self._local_rows >= 0) & (self._local_rows < ny))
+        assert np.all((self._local_cols >= 0) & (self._local_cols < nx))
 
         baseline = range_glacier.GlacierCrop2D(
             bed_m=self._crop.bed_m,
@@ -106,11 +98,9 @@ class GlacierLesson:
         baseline.step(SPINUP_YEARS)
         self._start_ice = baseline.ice_m.copy()
         self._baseline_snowline_m = int(round(float(baseline.snowline_m().mean())))
-        self._local_rows = rows - r0
-        self._local_cols = cols - c0
         hops = np.hypot(np.diff(rows), np.diff(cols)) * model.dx / 1000.0
         self._distance_km = [round(float(v), 1) for v in np.concatenate(([0.0], np.cumsum(hops)))]
-        self._bed_m = [int(round(float(v))) for v in self._flowline.bed_m]
+        self._bed_m = [int(round(float(v))) for v in self._crop.bed_m[self._local_rows, self._local_cols]]
         self._lock = threading.Lock()
         self._runs: dict[int, GlacierRun] = {}
 

@@ -85,6 +85,34 @@ def test_2d_thin_donor_next_to_thick_ice_conserves_volume():
     assert change == pytest.approx(budget, rel=1e-9, abs=1e-4)
 
 
+@pytest.mark.skipif(not m.available(), reason="needs the Rust extension")
+def test_2d_and_1d_solvers_agree_on_a_uniform_slope():
+    ny, nx = 5, 20
+    dx = 1000.0
+    bed_1d = 3200.0 - 80.0 * np.arange(nx)
+    precip_1d = np.full(nx, 1.2)
+
+    g1 = g.FlowlineGlacier(
+        g.GlacierFlowline(
+            bed_m=bed_1d, width_m=np.full(nx, dx), precip_m_per_yr=precip_1d,
+            dx_m=dx, latitude_deg=48.0, temperature_offset_c=0.0,
+        ),
+    )
+    g2 = g.GlacierCrop2D(
+        bed_m=np.tile(bed_1d, (ny, 1)),
+        precip_m_per_yr=np.tile(precip_1d, (ny, 1)),
+        dx_m=dx,
+        latitude_deg=48.0,
+        temperature_offset_c=0.0,
+    )
+
+    g1.step(200.0)
+    g2.step(200.0)
+
+    # Interior row has zero y-flux, so it matches the 1D flowline solver.
+    np.testing.assert_allclose(g2.ice_m[ny // 2], g1.ice_m, rtol=5e-3, atol=1e-3)
+
+
 def test_cooling_grows_glacier_and_warming_shrinks_it():
     cool = g.FlowlineGlacier(_synthetic_flowline(temperature_offset_c=-2.0))
     cool.step(300.0)
