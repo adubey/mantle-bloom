@@ -17,7 +17,7 @@ import numpy as np
 from . import lesson_glacier_render, range_glacier, range_model
 
 SEED = 22
-GRID_CELLS = 500  # 2 km cells
+GRID_CELLS = 1000  # 1 km cells
 BUILD_STEPS = 15
 BUILD_STEP_YEARS = 20_000.0
 LATITUDE_DEG = 48.0
@@ -26,8 +26,8 @@ RESPONSE_STEP_YEARS = 25.0
 RESPONSE_STEPS = 20  # 0 to 500 model years
 # Slice the traced valley to the upper reach where the glacier forms and advances/retreats,
 # with downstream margin so the profile chart stays focused on the glacier.
-VALLEY_CELLS = 20
-CROP_HALF_CELLS = 24
+VALLEY_CELLS = 40
+CROP_HALF_CELLS = 48
 
 
 @dataclass(frozen=True)
@@ -106,7 +106,7 @@ class GlacierLesson:
 
     @staticmethod
     def _crop_window(rows: np.ndarray, cols: np.ndarray, n: int) -> tuple[int, int, int, int]:
-        focus = slice(0, min(10, len(rows)))
+        focus = slice(0, min(20, len(rows)))
         mid_r = int(np.mean(rows[focus]))
         mid_c = int(np.mean(cols[focus]))
         r0 = max(0, min(mid_r - CROP_HALF_CELLS, n - 2 * CROP_HALF_CELLS))
@@ -178,7 +178,7 @@ class GlacierLesson:
         ny = nx
         dx_m = self._crop.dx_m
         # Valley cross-section rises away from the centreline so ice converges into the valley.
-        flanks = 120.0 * np.abs(np.arange(ny, dtype=np.float64) - (ny - 1) / 2.0)[:, None]
+        flanks = 40.0 * np.abs(np.arange(ny, dtype=np.float64) - (ny - 1) / 2.0)[:, None]
         bed_2d = np.asarray(bed_m, dtype=np.float64)[None, :] + flanks
         precip_1d = self._crop.precip_m_per_yr[self._local_rows, self._local_cols]
         precip_2d = np.tile(precip_1d, (ny, 1))

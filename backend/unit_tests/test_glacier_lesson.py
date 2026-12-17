@@ -78,7 +78,7 @@ def test_glacier_route_returns_run_and_validates_query(lesson):
     bad = client.get("/public/lessons/glacier?temp=nan")
     assert bad.status_code == 400
 
-    custom_bed = [2600 - 120 * i for i in range(lesson_params.GLACIER_PROFILE_POINTS)]
+    custom_bed = [2600 - 60 * i for i in range(lesson_params.GLACIER_PROFILE_POINTS)]
     custom_ok = client.post("/public/lessons/glacier/custom", json={"bed_m": custom_bed, "temp_offset_c": 3})
     assert custom_ok.status_code == 200
     custom_body = custom_ok.json()

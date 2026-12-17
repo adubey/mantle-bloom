@@ -51,7 +51,7 @@ def render_2d_map(
         (0.66, 0.80, 0.90),
         lesson_river_render._smoothstep(80.0, 300.0, ice_hi),
     )
-    color = lesson_river_render._mix(color, glacier_color, lesson_river_render._smoothstep(1.0, 15.0, ice_hi))
+    color = lesson_river_render._mix(color, glacier_color, lesson_river_render._smoothstep(1.0, 3.0, ice_hi))
 
     shade = lesson_river_render._hillshade(z_hi, dx_hi)
     color = color * shade[..., None]
