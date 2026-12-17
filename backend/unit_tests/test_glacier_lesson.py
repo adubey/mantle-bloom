@@ -57,7 +57,7 @@ def test_glacier_images_are_valid_jpegs(lesson):
     raw = base64.b64decode(run.images[0])
     img = Image.open(io.BytesIO(raw))
     assert img.format == "JPEG"
-    assert img.size == (480, 480)
+    assert img.size == (960, 960)
 
 
 def test_glacier_route_returns_run_and_validates_query(lesson):

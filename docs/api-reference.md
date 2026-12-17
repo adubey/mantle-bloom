@@ -176,7 +176,7 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   `{"temp_offset_c", "step_years", "distance_km", "bed_m", "snowline_m", "baseline_snowline_m", "ice_frames", "length_km", "images"}`.
   `ice_frames[k][i]` is the ice thickness (m) along the valley (`distance_km[i]` from the headwall, bed
   height `bed_m[i]`) after `k` steps of 25 model years (20 steps, 500 years; `k=0` is before the change).
-  `length_km[k]` is the glacier length at step `k`, and `images[k]` is a cropped 480 x 480 base64 JPEG
+  `length_km[k]` is the glacier length at step `k`, and `images[k]` is a cropped 960 x 960 base64 JPEG
   around the upper valley showing the snowline contour and the glacier tongue. Same errors and rate limit
   as the river route.
 - `POST /public/lessons/glacier/custom`: runs the 1D/2D glacier solver on a student-drawn 20-point

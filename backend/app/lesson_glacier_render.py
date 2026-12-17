@@ -15,9 +15,9 @@ from scipy.ndimage import binary_dilation, zoom
 
 from . import lesson_river_render, range_climate, range_model
 
-MAP_SIZE_PX = 480
+MAP_SIZE_PX = 960
 SNOWLINE_COLOR = (0.95, 0.72, 0.15)
-JPEG_QUALITY = 90
+JPEG_QUALITY = 92
 
 
 def render_2d_map(
@@ -33,8 +33,8 @@ def render_2d_map(
     ny, nx = z.shape
     scale_y = MAP_SIZE_PX / ny
     scale_x = MAP_SIZE_PX / nx
-    z_hi = zoom(z, (scale_y, scale_x), order=1)
-    rain_hi = zoom(rain, (scale_y, scale_x), order=1)
+    z_hi = zoom(z, (scale_y, scale_x), order=3)
+    rain_hi = np.maximum(zoom(rain, (scale_y, scale_x), order=3), 0.0)
     ice_hi = np.maximum(zoom(ice_crop_m, (scale_y, scale_x), order=1), 0.0)
     dx_hi = dx / scale_x
 
@@ -43,7 +43,7 @@ def render_2d_map(
     # Crisp snowline contour at full display resolution.
     snowline_grid = range_climate.snowline_elevation_m(rain_hi, latitude_deg, temp_offset_c)
     above = z_hi >= snowline_grid
-    snowline_band = binary_dilation(above, iterations=2) & ~above
+    snowline_band = binary_dilation(above, iterations=3) & ~above
     color = lesson_river_render._mix(color, SNOWLINE_COLOR, snowline_band.astype(float) * 0.9)
 
     glacier_color = lesson_river_render._mix(
