@@ -1909,7 +1909,7 @@ def _march_glacier(
     last_change: float | None = None
     ice = None
     glacier_step_years = float(getattr(world, "glacier_step_years", ice_sheet.MARCH_SUBSTEP_YEARS))
-    glacier_stop_mode = getattr(world, "glacier_stop_mode", "exhaust")
+    glacier_stop_mode = getattr(world, "glacier_stop_mode", "resolve")
     stop_on_settle = glacier_stop_mode in ("resolve", "max")
     raw_max_substeps = getattr(world, "glacier_max_substeps", None)
     max_march_substeps = (

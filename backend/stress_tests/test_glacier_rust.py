@@ -25,7 +25,9 @@ def _step_from_world(world, monkeypatch, *, use_rust: bool):
 
     monkeypatch.setattr(ice_sheet, "step_ice", _capture)
     w = copy.deepcopy(world)
-    world_mod.step_world(w, 100_000.0)
+    # Parity is the claim (same opening state, Rust vs Python), not the integration span:
+    # 10 kyr still marches 40 substeps and cuts the march cost roughly tenfold.
+    world_mod.step_world(w, 10_000.0)
     march_log = dict(ice_sheet.MARCH_LOG[-1])
     return {
         "substeps": int(march_log["substeps"]),
