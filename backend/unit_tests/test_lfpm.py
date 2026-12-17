@@ -140,6 +140,43 @@ def test_unequal_transfers_and_positive_warm_start():
     np.testing.assert_allclose(result.water.vapor_kg_m2, expected.vapor_kg_m2, atol=1e-10, rtol=1e-9)
     np.testing.assert_allclose(result.water.cloud_kg_m2, expected.cloud_kg_m2, atol=1e-10, rtol=1e-9)
 
+
+@pytest.mark.parametrize(
+    "initial",
+    [np.zeros((12, 1)), np.full((12, 2), np.nan), np.full((12, 2), -1.0)],
+    ids=("wrong-shape", "nonfinite", "negative"),
+)
+def test_native_solver_rejects_malformed_warm_start(initial):
+    faces = build_transport_faces(1)
+    pairs = np.column_stack((faces.cell_i, faces.cell_j))
+    rates = np.zeros((len(pairs), 2))
+    with pytest.raises(ValueError, match="invalid LFPM warm start"):
+        lfpm.solve_lfpm_rates(
+            12, pairs, rates, beta=4.0, tau_c_s=1500.0, tau_f_s=1500.0, initial=initial,
+        )
+
+
+def test_coarse_humidity_start_keeps_nside_one_layer_boundary_without_paired_preconditioner():
+    n = 24  # two nside-1 layers; coarse restriction must not join them
+    solution = lfpm.solve_lfpm_humidity_rates(
+        n,
+        np.empty((0, 2), dtype=np.int64),
+        np.empty((0, 4)),
+        beta=np.full(n, 6.0),
+        tau_c_s=1500.0,
+        tau_f_s=1900.0,
+        recycling=np.full(n, 0.1),
+        evap_rate_s=np.zeros(n),
+        saturation_kg_m2=np.full(n, 30.0),
+        cloud_saturation_kg_m2=np.full(n, 24.0),
+        evaporation_kg_m2_s=np.full(n, 1e-5),
+        coarse_start=True,
+        coarse_layer_size=12,
+    )
+    assert not solution.coarse_start_used
+    assert solution.relative_linear_residual <= 1e-8
+    assert solution.water.relative_ledger_residual < 1e-8
+
 def test_signed_trial_is_explicit_and_matches_scipy():
     pairs = np.array([[0, 1], [1, 2]], dtype=np.int64)
     rates = np.array([[5e-6, 5e-6], [-1e-6, 0]])

@@ -212,6 +212,11 @@ def _solve_humidity_closure(
     forcing: dict[str, np.ndarray],
     cloud_saturation: np.ndarray,
     closure: HumidityClosureParams,
+    *,
+    initial: np.ndarray | None = None,
+    paired_layer_size: int | None = None,
+    coarse_layer_size: int | None = None,
+    coarse_start: bool = False,
 ) -> lfpm.LFPMSolution:
     """Solve the nonlinear humidity-PDF closure by positive Newton linearizations."""
     return lfpm.solve_lfpm_humidity_rates(
@@ -224,6 +229,10 @@ def _solve_humidity_closure(
         background_exchange_fraction=closure.background_exchange_fraction,
         max_nonlinear=closure.max_iterations,
         humidity_tolerance=closure.convergence_tolerance,
+        initial=initial,
+        paired_layer_size=paired_layer_size,
+        coarse_layer_size=coarse_layer_size,
+        coarse_start=coarse_start,
     )
 
 
@@ -252,6 +261,9 @@ def _solve_season(
     params: MoistureParams,
     layers: MoistureLayerStructure,
     closure: HumidityClosureParams,
+    initial_state: np.ndarray | None = None,
+    paired_preconditioner: bool = False,
+    coarse_start: bool = False,
 ) -> lfpm.LFPMSolution:
     u, v, speed = restrict_wind_to_parent(snapshot, wind_geometry, geometry.coarse)
     u, v = u * params.c_adv, v * params.c_adv
@@ -280,10 +292,13 @@ def _solve_season(
     if layers.enabled:
         return _solve_layered_season(
             u, v, geometry, beta, diffusivity, forcing, cloud_saturation, params, layers, closure,
+            initial_state=initial_state,
+            paired_preconditioner=paired_preconditioner,
+            coarse_start=coarse_start,
         )
     return _solve_humidity_closure(
         n, pairs, rates, beta, params.tau_c_s, params.tau_f_s,
-        forcing, cloud_saturation, closure,
+        forcing, cloud_saturation, closure, initial=initial_state, coarse_start=coarse_start,
     )
 
 
@@ -336,6 +351,10 @@ def _solve_layered_season(
     params: MoistureParams,
     layers: MoistureLayerStructure,
     closure: HumidityClosureParams,
+    *,
+    initial_state: np.ndarray | None = None,
+    paired_preconditioner: bool = False,
+    coarse_start: bool = False,
 ) -> lfpm.LFPMSolution:
     """Solve lower-boundary and free-troposphere moisture on one conservative graph."""
     n = len(beta)
@@ -382,7 +401,10 @@ def _solve_layered_season(
     solution = _solve_humidity_closure(
         2 * n, pairs, rates, coefficients["beta"], params.tau_c_s, params.tau_f_s,
         {**coefficients, "evaporation_kg_m2_s": np.zeros(2 * n)},
-        layer_cloud_saturation, closure,
+        layer_cloud_saturation, closure, initial=initial_state,
+        paired_layer_size=n if paired_preconditioner else None,
+        coarse_layer_size=n,
+        coarse_start=coarse_start,
     )
     raw = solution.water
     combined = lfpm.LFPMReferenceResult(
@@ -404,6 +426,10 @@ def _solve_layered_season(
         solution.closure_iterations,
         solution.seed_failures,
         solution.strict_retry,
+        solution.warm_start_accepted,
+        solution.warm_start_rejected,
+        solution.coarse_start_used,
+        solution.preconditioner_seconds,
     )
 
 
@@ -444,6 +470,9 @@ def compute_seasonal_moisture(
     params: MoistureParams = DEFAULT_MOISTURE_PARAMS,
     layers: MoistureLayerStructure = DEFAULT_MOISTURE_LAYERS,
     closure: HumidityClosureParams = DEFAULT_HUMIDITY_CLOSURE,
+    initial_states: tuple[np.ndarray, ...] | None = None,
+    paired_preconditioner: bool = False,
+    coarse_start: bool = False,
 ) -> SeasonalMoistureResult:
     """Solve one zero-tilt season or two solstices and return effective annual rainfall."""
     if len(winds) not in (1, 2):
@@ -458,14 +487,18 @@ def compute_seasonal_moisture(
     _validate_surface(surface, geometry)
     terrain_beta = _terrain_beta(geometry.restrict(surface.terrain_m), params)
     marine_beta = _marine_beta(surface, geometry, params.gamma_sst)
+    if initial_states is None or len(initial_states) != len(winds):
+        initial_states = (None,) * len(winds)
     solve = partial(_solve_season, wind_geometry=wind_geometry, geometry=geometry,
                     surface=surface, terrain_beta=terrain_beta, marine_beta=marine_beta,
-                    params=params, layers=layers, closure=closure)
+                    params=params, layers=layers, closure=closure,
+                    paired_preconditioner=paired_preconditioner, coarse_start=coarse_start)
     if len(winds) == 1:
-        seasons = (solve(winds[0]),)
+        seasons = (solve(winds[0], initial_state=initial_states[0]),)
     else:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            seasons = tuple(pool.map(solve, winds))
+            seasons = tuple(pool.map(lambda item: solve(item[0], initial_state=item[1]),
+                                     zip(winds, initial_states)))
     child_beta = _terrain_beta(surface.terrain_m, params) if geometry.fine is not geometry.coarse else None
     rain, parent_residual = _mean_fine_rain(seasons, child_beta)
     mass = geometry.mass_map @ rain

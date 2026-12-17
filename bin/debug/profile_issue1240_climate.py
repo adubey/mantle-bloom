@@ -20,9 +20,13 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
+
 from app import persistence
 from app.hydroclimate import climate, climate_moisture, climate_wind, lfpm
 from app.hydroclimate import coupled_climate
+from app.hydroclimate import biomes
+from rfc0022_climate_metrics import distance_to_mask
 
 
 def _time_calls(timings: dict, obj, attribute: str, label: str) -> None:
@@ -42,6 +46,12 @@ def _time_calls(timings: dict, obj, attribute: str, label: str) -> None:
 
 def _solver_row(solution) -> dict:
     water = solution.water
+    if solution.layer_states is None:
+        vapor = water.vapor_kg_m2
+        cloud = water.cloud_kg_m2
+    else:
+        vapor = np.concatenate([state[0] for state in solution.layer_states])
+        cloud = np.concatenate([state[1] for state in solution.layer_states])
     # In the profiled two-layer branch, Rust returns the final scaled humidity
     # residual in the same slot that holds the linear residual on main (#1240).
     humidity = getattr(solution, "layer_states", None) is not None or bool(
@@ -59,6 +69,41 @@ def _solver_row(solution) -> dict:
         "strict_retry": bool(solution.strict_retry),
         residual_key: solution.relative_linear_residual,
         "water_ledger_residual": float(water.relative_ledger_residual),
+        "minimum_vapor_kg_m2": float(np.min(vapor)),
+        "minimum_cloud_kg_m2": float(np.min(cloud)),
+        "warm_start_accepted": bool(solution.warm_start_accepted),
+        "warm_start_rejected": bool(solution.warm_start_rejected),
+        "coarse_start_used": bool(solution.coarse_start_used),
+        "preconditioner_seconds": float(solution.preconditioner_seconds),
+    }
+
+
+def _climate_metrics(world, fields) -> dict:
+    area = np.broadcast_to(np.cos(np.radians(fields.lat_deg))[:, None], fields.precipitation_mm.shape)
+    ocean = fields.is_ocean
+    land = ~ocean
+    ocean_distance_km = distance_to_mask(fields.world_xyz, ocean)
+    coastal = land & (ocean_distance_km < 500.0)
+    inland = land & (ocean_distance_km > 1500.0)
+
+    def mean(mask):
+        return float(np.average(fields.precipitation_mm[mask], weights=area[mask])) if mask.any() else None
+
+    koppen = biomes.classify_koppen(
+        fields.land_temperature_c,
+        fields.precipitation_mm,
+        np.broadcast_to(fields.lat_deg[:, None], fields.precipitation_mm.shape),
+        biomes.grid_continentality(ocean),
+        axial_tilt_deg=world.axial_tilt_deg,
+    )
+    return {
+        "rainfall_mean_mm_yr": {
+            "ocean": mean(ocean),
+            "coastal_land_under_500km": mean(coastal),
+            "inland_over_1500km": mean(inland),
+        },
+        "koppen_land_counts": np.bincount(koppen[land], minlength=len(biomes.KOPPEN_CODES)).tolist(),
+        "koppen_land_cells": int(land.sum()),
     }
 
 
@@ -67,6 +112,13 @@ def main() -> None:
     parser.add_argument("save", type=Path)
     parser.add_argument("--runs", type=int, default=4, help="total calls, including the cold first call")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--warm-start", action=argparse.BooleanOptionalAction, default=False)
+    parser.add_argument("--paired-preconditioner", action="store_true")
+    parser.add_argument("--coarse-start", action="store_true")
+    parser.add_argument("--field-out", type=Path)
+    parser.add_argument("--reference-fields", type=Path)
+    parser.add_argument("--carry-cache", action="store_true",
+                        help="carry solved climate history into the next fixed-world call")
     args = parser.parse_args()
     if args.runs < 2:
         parser.error("--runs must include at least one cold call and one warm call")
@@ -102,6 +154,9 @@ def main() -> None:
         wall_start = time.perf_counter()
         fields = climate.compute_climate(
             world, *shape, on_moisture_solved=lambda surface, result: solved.append((surface, result)),
+            moisture_warm_start=args.warm_start,
+            moisture_paired_preconditioner=args.paired_preconditioner,
+            moisture_coarse_start=args.coarse_start,
         )
         wall = time.perf_counter() - wall_start
         cpu = time.process_time() - cpu_start
@@ -118,7 +173,48 @@ def main() -> None:
             "seasons": [_solver_row(season) for season in solved[0][1].seasons],
             "stages": {key: value.copy() for key, value in stages.items()},
         }
+        if index == args.runs - 1:
+            metrics = _climate_metrics(world, fields)
+            row["climate_metrics"] = metrics
+            if args.field_out is not None:
+                args.field_out.parent.mkdir(parents=True, exist_ok=True)
+                koppen = biomes.classify_koppen(
+                    fields.land_temperature_c, fields.precipitation_mm,
+                    np.broadcast_to(fields.lat_deg[:, None], fields.precipitation_mm.shape),
+                    biomes.grid_continentality(fields.is_ocean),
+                    axial_tilt_deg=world.axial_tilt_deg,
+                )
+                np.savez_compressed(args.field_out, rain=fields.precipitation_mm, ocean=fields.is_ocean,
+                                    koppen=koppen,
+                                    rainfall=np.asarray(list(metrics["rainfall_mean_mm_yr"].values()), dtype=float))
+            if args.reference_fields is not None:
+                with np.load(args.reference_fields) as reference:
+                    if reference["rain"].shape != fields.precipitation_mm.shape:
+                        raise ValueError("reference climate grid does not match this save")
+                    same_land = ~fields.is_ocean & ~reference["ocean"]
+                    row["climate_differences"] = {
+                        "rainfall_max_abs_mm_yr": float(np.max(np.abs(fields.precipitation_mm - reference["rain"]))),
+                        "koppen_changed_land_cells": int(np.count_nonzero(
+                            same_land
+                            & (biomes.classify_koppen(
+                                fields.land_temperature_c, fields.precipitation_mm,
+                                np.broadcast_to(fields.lat_deg[:, None], fields.precipitation_mm.shape),
+                                biomes.grid_continentality(fields.is_ocean),
+                                axial_tilt_deg=world.axial_tilt_deg,
+                            ) != reference["koppen"])
+                        )),
+                        "koppen_land_cells_compared": int(same_land.sum()),
+                        "rainfall_regional_shifts_mm_yr": {
+                            key: None if row["climate_metrics"]["rainfall_mean_mm_yr"][key] is None else
+                            row["climate_metrics"]["rainfall_mean_mm_yr"][key] - float(reference["rainfall"][i])
+                            for i, key in enumerate(("ocean", "coastal_land_under_500km", "inland_over_1500km"))
+                        } if "rainfall" in reference else None,
+                    }
         rows.append(row)
+        if args.carry_cache:
+            # Reuse the just-solved humidity as the next call's initial state while
+            # holding the saved world and its lagged rainfall forcing fixed.
+            world.climate_cache = fields
         print(json.dumps({"event": "run_complete", **row}), flush=True)
 
     result = {
@@ -127,6 +223,12 @@ def main() -> None:
         "climate_density": float(world.climate_density),
         "interface_shape": list(shape),
         "process_peak_rss_bytes": int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
+        "solver_options": {
+            "warm_start": args.warm_start,
+            "paired_preconditioner": args.paired_preconditioner,
+            "coarse_start": args.coarse_start,
+            "carry_cache": args.carry_cache,
+        },
         "runs": rows,
         "note": "Stage timings are inclusive; seasonal solves may run concurrently. Process RSS includes imports and the loaded world.",
     }

@@ -50,6 +50,13 @@ correction system; if the nonlinear closure itself fails its line search, iterat
 ledger check, the climate calculation returns an error rather than falling back to the former
 linear-only closure.
 
+The solver reuses the previous climate step's humidity as a starting guess. It checks that
+guess against the current forcing and closure before accepting it; incompatible or malformed
+cached state falls back to a cold start. Saves without cached humidity, including older saves,
+also start cold. The warm start changes how quickly the solve reaches the answer, not the
+rainout rule or water-balance checks. Two-layer coarse starts also keep the lower-boundary and
+free-troposphere layers separate, including at the coarsest HEALPix resolution.
+
 For high-resolution winds (nside 128), the two-layer moisture solve runs on nested nside 32
 parents, each representing 16 wind pixels. Surface inputs are area-averaged to those parents;
 solved rainfall is distributed back to the 16 children using inverse-beta weights. Each

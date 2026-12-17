@@ -3,6 +3,7 @@ use numpy::{PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 type Water = [f64; 2];
 
@@ -88,6 +89,138 @@ fn transport(n: usize, faces: &[Face]) -> Graph {
 struct Block {
     matrix: [f64; 4],
     inv: [f64; 4],
+}
+
+#[derive(Clone, Copy)]
+struct PairedBlock {
+    inv: [[f64; 4]; 4],
+}
+
+fn invert_four(mut matrix: [[f64; 4]; 4]) -> Option<[[f64; 4]; 4]> {
+    let scale = matrix.iter().flatten().map(|v| v.abs()).fold(0.0_f64, f64::max);
+    if !scale.is_finite() || scale == 0.0 {
+        return None;
+    }
+    let mut inverse = [[0.0; 4]; 4];
+    for (i, row) in inverse.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    for column in 0..4 {
+        let pivot = (column..4).max_by(|&a, &b| {
+            matrix[a][column].abs().total_cmp(&matrix[b][column].abs())
+        })?;
+        if matrix[pivot][column].abs() <= scale * 1e-14 {
+            return None;
+        }
+        matrix.swap(column, pivot);
+        inverse.swap(column, pivot);
+        let diagonal = matrix[column][column];
+        for j in 0..4 {
+            matrix[column][j] /= diagonal;
+            inverse[column][j] /= diagonal;
+        }
+        for row in 0..4 {
+            if row == column {
+                continue;
+            }
+            let factor = matrix[row][column];
+            for j in 0..4 {
+                matrix[row][j] -= factor * matrix[column][j];
+                inverse[row][j] -= factor * inverse[column][j];
+            }
+        }
+    }
+    inverse.iter().flatten().all(|value| value.is_finite()).then_some(inverse)
+}
+
+fn paired_blocks(graph: &Graph, blocks: &[Block], layer_size: usize) -> Option<Vec<PairedBlock>> {
+    if layer_size == 0 || graph.rows.len() != 2 * layer_size {
+        return None;
+    }
+    let mut result = Vec::with_capacity(layer_size);
+    for column in 0..layer_size {
+        let lower = column;
+        let upper = column + layer_size;
+        let mut matrix = [[0.0; 4]; 4];
+        let low = blocks[lower].matrix;
+        let high = blocks[upper].matrix;
+        matrix[0][0] = low[0];
+        matrix[0][1] = low[1];
+        matrix[1][0] = low[2];
+        matrix[1][1] = low[3];
+        matrix[2][2] = high[0];
+        matrix[2][3] = high[1];
+        matrix[3][2] = high[2];
+        matrix[3][3] = high[3];
+
+        let lower_row = &graph.rows[lower];
+        let upper_row = &graph.rows[upper];
+        let lower_incoming = &graph.incoming[lower_row.incoming_start..lower_row.incoming_end];
+        let upper_incoming = &graph.incoming[upper_row.incoming_start..upper_row.incoming_end];
+        let to_lower = lower_incoming.iter().find(|(cell, _)| *cell == upper)?.1;
+        let to_upper = upper_incoming.iter().find(|(cell, _)| *cell == lower)?.1;
+        matrix[0][2] = -to_lower[0];
+        matrix[1][3] = -to_lower[1];
+        matrix[2][0] = -to_upper[0];
+        matrix[3][1] = -to_upper[1];
+        if lower_incoming.iter().any(|(cell, _)| (*cell >= layer_size) != (*cell == upper))
+            || upper_incoming.iter().any(|(cell, _)| (*cell < layer_size) != (*cell == lower))
+        {
+            return None;
+        }
+        result.push(PairedBlock { inv: invert_four(matrix)? });
+    }
+    Some(result)
+}
+
+fn solve_four(inv: &[[f64; 4]; 4], x: [f64; 4]) -> [f64; 4] {
+    let mut out = [0.0; 4];
+    for i in 0..4 {
+        out[i] = (0..4).map(|j| inv[i][j] * x[j]).sum();
+    }
+    out
+}
+
+fn precondition_paired(
+    graph: &Graph,
+    blocks: &[PairedBlock],
+    layer_size: usize,
+    x: &[Water],
+    out: &mut [Water],
+) {
+    let accumulate = |column: usize, local: &mut [f64; 4], out: &[Water], earlier: bool| {
+        for (layer, cell) in [column, column + layer_size].into_iter().enumerate() {
+            let row = &graph.rows[cell];
+            for &(neighbor, coefficient) in
+                &graph.incoming[row.incoming_start..row.incoming_end]
+            {
+                if neighbor == if layer == 0 { column + layer_size } else { column } {
+                    continue;
+                }
+                let neighbor_column = neighbor % layer_size;
+                if (earlier && neighbor_column < column) || (!earlier && neighbor_column > column) {
+                    local[layer * 2] += coefficient[0] * out[neighbor][0];
+                    local[layer * 2 + 1] += coefficient[1] * out[neighbor][1];
+                }
+            }
+        }
+    };
+    for column in 0..layer_size {
+        let mut local = [x[column][0], x[column][1], x[column + layer_size][0], x[column + layer_size][1]];
+        accumulate(column, &mut local, out, true);
+        let values = solve_four(&blocks[column].inv, local);
+        out[column] = [values[0], values[1]];
+        out[column + layer_size] = [values[2], values[3]];
+    }
+    for column in (0..layer_size).rev() {
+        let mut local = [0.0; 4];
+        accumulate(column, &mut local, out, false);
+        let correction = solve_four(&blocks[column].inv, local);
+        out[column][0] += correction[0];
+        out[column][1] += correction[1];
+        out[column + layer_size][0] += correction[2];
+        out[column + layer_size][1] += correction[3];
+    }
 }
 
 impl Block {
@@ -186,6 +319,8 @@ fn bicgstab(
     x: &mut [Water],
     target_sq: f64,
     max_steps: usize,
+    paired: Option<(&[PairedBlock], usize)>,
+    preconditioner_seconds: &mut f64,
 ) -> usize {
     let mut r = vec![[0.0; 2]; x.len()];
     residual(graph, blocks, rhs, x, &mut r);
@@ -208,7 +343,13 @@ fn bicgstab(
                 r[1] + beta * (p[1] - omega * v[1]),
             ];
         }
-        precondition(graph, blocks, &p, &mut z);
+        let start = Instant::now();
+        if let Some((paired_blocks, layer_size)) = paired {
+            precondition_paired(graph, paired_blocks, layer_size, &p, &mut z);
+        } else {
+            precondition(graph, blocks, &p, &mut z);
+        }
+        *preconditioner_seconds += start.elapsed().as_secs_f64();
         apply(graph, blocks, &z, &mut v);
         alpha = rho / dot(&shadow, &v);
         if !alpha.is_finite() {
@@ -219,7 +360,13 @@ fn bicgstab(
         if dot(&r, &r) <= target_sq {
             return step + 1;
         }
-        precondition(graph, blocks, &r, &mut z);
+        let start = Instant::now();
+        if let Some((paired_blocks, layer_size)) = paired {
+            precondition_paired(graph, paired_blocks, layer_size, &r, &mut z);
+        } else {
+            precondition(graph, blocks, &r, &mut z);
+        }
+        *preconditioner_seconds += start.elapsed().as_secs_f64();
         apply(graph, blocks, &z, &mut t);
         omega = dot(&t, &r) / dot(&t, &t);
         if omega == 0.0 || !omega.is_finite() {
@@ -339,6 +486,7 @@ struct Solver {
     signed_krylov_tolerance: f64,
     positive_krylov_tolerance: f64,
     seed_predictor: bool,
+    paired_layer_size: Option<usize>,
 }
 
 const HUMIDITY_SEED_TOLERANCE: f64 = 1e-8;
@@ -354,6 +502,10 @@ struct Report {
     ledger: f64,
     seed_failures: usize,
     strict_retry: bool,
+    warm_start_accepted: bool,
+    warm_start_rejected: bool,
+    coarse_start_used: bool,
+    preconditioner_seconds: f64,
 }
 
 fn recover_strictly(
@@ -391,6 +543,11 @@ impl Solver {
             } else {
                 self.positive_krylov_tolerance
             };
+            let paired_start = Instant::now();
+            let paired = self.paired_layer_size.and_then(|size| paired_blocks(graph, blocks, size));
+            if self.paired_layer_size.is_some() {
+                report.preconditioner_seconds += paired_start.elapsed().as_secs_f64();
+            }
             let krylov_steps = bicgstab(
                 graph,
                 blocks,
@@ -398,6 +555,8 @@ impl Solver {
                 &mut report.water,
                 relative_target * relative_target * norm_sq,
                 self.max_krylov,
+                paired.as_deref().map(|paired| (paired, self.paired_layer_size.unwrap_or(0))),
+                &mut report.preconditioner_seconds,
             );
             report.krylov_steps += krylov_steps;
             residual(graph, blocks, rhs, &report.water, &mut error);
@@ -467,6 +626,10 @@ impl Solver {
             ledger: 0.0,
             seed_failures: 0,
             strict_retry: false,
+            warm_start_accepted: false,
+            warm_start_rejected: false,
+            coarse_start_used: false,
+            preconditioner_seconds: 0.0,
         };
         let mut active: Vec<_> = cells
             .iter()
@@ -516,6 +679,7 @@ impl Solver {
         Err("LFPM evaporation active set did not stabilize")
     }
 
+    #[cfg(test)]
     fn solve_humidity(
         &self,
         cells: &[Cell],
@@ -523,27 +687,136 @@ impl Solver {
         max_nonlinear: usize,
         tolerance: f64,
     ) -> Result<Report, &'static str> {
-        // #1241: try a cheap seed first, then retry strictly if nonlinear closure stalls.
-        let fast = self.solve_humidity_with_seed_tolerance(
+        self.solve_humidity_with_options(cells, faces, max_nonlinear, tolerance, None, false, None)
+    }
+
+    fn solve_humidity_with_options(
+        &self,
+        cells: &[Cell],
+        faces: &[Face],
+        max_nonlinear: usize,
+        tolerance: f64,
+        initial: Option<Vec<Water>>,
+        coarse_start: bool,
+        coarse_layer_size: Option<usize>,
+    ) -> Result<Report, &'static str> {
+        let had_initial = initial.is_some();
+        let mut predictor = initial;
+        let mut coarse_start_used = false;
+        let graph = transport(cells.len(), faces);
+        let (_, zero_norm, zero_objective, _) =
+            humidity_residual(&graph, cells, &vec![[0.0; 2]; cells.len()], self.fallout);
+        let warm_is_converged = predictor.as_ref().is_some_and(|state| {
+            if state.len() != cells.len()
+                || !state.iter().flatten().all(|value| value.is_finite() && *value >= 0.0)
+            {
+                return false;
+            }
+            let (_, norm, objective, _) = humidity_residual(&graph, cells, state, self.fallout);
+            norm <= tolerance && objective.is_finite()
+        });
+        if coarse_start
+            && can_coarsen(cells.len(), coarse_layer_size.or(self.paired_layer_size))
+            && !warm_is_converged
+        {
+            let (coarse_cells, coarse_faces) = coarse_problem(cells, faces);
+            let coarse_initial = predictor.as_ref().filter(|state| state.len() == cells.len())
+                .map(|state| state.chunks_exact(4).map(|group| [
+                    group.iter().map(|water| water[0]).sum::<f64>() / 4.0,
+                    group.iter().map(|water| water[1]).sum::<f64>() / 4.0,
+                ]).collect());
+            let coarse_solver = Self {
+                paired_layer_size: self.paired_layer_size.map(|size| size / 4),
+                ..*self
+            };
+            if let Ok(approximation) = coarse_solver.solve_humidity_with_initial(
+                &coarse_cells,
+                &coarse_faces,
+                max_nonlinear,
+                tolerance,
+                HUMIDITY_SEED_TOLERANCE,
+                true,
+                coarse_initial,
+            ) {
+                let candidate: Vec<_> = (0..cells.len())
+                    .map(|cell| approximation.water[cell / 4])
+                    .collect();
+                let candidate_is_better = predictor.as_ref().is_none_or(|current| {
+                    let (_, current_norm, current_objective, _) =
+                        humidity_residual(&graph, cells, current, self.fallout);
+                    let (_, candidate_norm, candidate_objective, _) =
+                        humidity_residual(&graph, cells, &candidate, self.fallout);
+                    candidate_norm.is_finite()
+                        && candidate_objective.is_finite()
+                        && candidate_norm <= current_norm
+                        && candidate_objective <= current_objective
+                });
+                if candidate_is_better {
+                    predictor = Some(candidate);
+                    coarse_start_used = true;
+                }
+            }
+        }
+
+        let mut warm_rejected = false;
+        if let Some(candidate) = predictor.filter(|state| {
+            state.len() == cells.len()
+                && state.iter().flatten().all(|value| value.is_finite() && *value >= 0.0)
+        }) {
+            let (_, norm, objective, _) = humidity_residual(&graph, cells, &candidate, self.fallout);
+            if norm.is_finite() && objective.is_finite() && norm <= zero_norm && objective <= zero_objective {
+                if let Ok(mut report) = self.solve_humidity_with_initial(
+                    cells, faces, max_nonlinear, tolerance, HUMIDITY_SEED_TOLERANCE, true,
+                    Some(candidate),
+                ) {
+                    report.warm_start_accepted = had_initial && !coarse_start_used;
+                    // These flags describe the caller's full-resolution state. A coarse
+                    // predictor can be derived from it, but coarse_start_used reports that
+                    // path separately (#1241).
+                    report.warm_start_rejected = had_initial && coarse_start_used;
+                    report.coarse_start_used = coarse_start_used;
+                    return Ok(report);
+                }
+            }
+            warm_rejected = had_initial;
+        } else if had_initial {
+            warm_rejected = true;
+        }
+
+        // #1241: fall back to the cheap positive seed, then retry strictly if closure stalls.
+        let fast = self.solve_humidity_with_initial(
             cells,
             faces,
             max_nonlinear,
             tolerance,
             HUMIDITY_SEED_TOLERANCE,
             true,
+            None,
         );
+        let fast = fast.map(|mut report| {
+            report.warm_start_rejected = warm_rejected;
+            report.coarse_start_used = coarse_start_used;
+            report
+        });
         recover_strictly(fast, || {
-            self.solve_humidity_with_seed_tolerance(
+            self.solve_humidity_with_initial(
                 cells,
                 faces,
                 max_nonlinear,
                 tolerance,
                 STRICT_HUMIDITY_SEED_TOLERANCE,
                 false,
+                None,
             )
+            .map(|mut report| {
+                report.warm_start_rejected = warm_rejected;
+                report.coarse_start_used = coarse_start_used;
+                report
+            })
         })
     }
 
+    #[cfg(test)]
     fn solve_humidity_with_seed_tolerance(
         &self,
         cells: &[Cell],
@@ -552,6 +825,21 @@ impl Solver {
         tolerance: f64,
         seed_tolerance: f64,
         inexact_newton: bool,
+    ) -> Result<Report, &'static str> {
+        self.solve_humidity_with_initial(
+            cells, faces, max_nonlinear, tolerance, seed_tolerance, inexact_newton, None,
+        )
+    }
+
+    fn solve_humidity_with_initial(
+        &self,
+        cells: &[Cell],
+        faces: &[Face],
+        max_nonlinear: usize,
+        tolerance: f64,
+        seed_tolerance: f64,
+        inexact_newton: bool,
+        initial: Option<Vec<Water>>,
     ) -> Result<Report, &'static str> {
         let graph = transport(cells.len(), faces);
         // Seed Newton with a positive linear solve for the dry-air branch. Starting
@@ -566,10 +854,15 @@ impl Solver {
             seed_predictor: true,
             ..*self
         };
-        let seed = seed_solver.solve_with_graph(&seed_cells, &graph, vec![[0.0; 2]; cells.len()]);
-        let (mut water, mut total_krylov, mut total_sweeps, seed_failures) = match seed {
-            Ok(report) => (report.water, report.krylov_steps, report.sweeps, 0),
-            Err(_) => (vec![[0.0; 2]; cells.len()], 0, 0, 1),
+        let (mut water, mut total_krylov, mut total_sweeps, seed_failures, mut preconditioner_seconds) =
+            if let Some(initial) = initial.filter(|state| state.len() == cells.len()
+                && state.iter().flatten().all(|value| value.is_finite() && *value >= 0.0)) {
+                (initial, 0, 0, 0, 0.0)
+            } else {
+                match seed_solver.solve_with_graph(&seed_cells, &graph, vec![[0.0; 2]; cells.len()]) {
+                    Ok(report) => (report.water, report.krylov_steps, report.sweeps, 0, report.preconditioner_seconds),
+                    Err(_) => (vec![[0.0; 2]; cells.len()], 0, 0, 1, 0.0),
+                }
         };
         for nonlinear_step in 1..=max_nonlinear {
             let (residual, norm, objective, _) = humidity_residual(&graph, cells, &water, self.fallout);
@@ -585,6 +878,10 @@ impl Solver {
                         ledger: error,
                         seed_failures,
                         strict_retry: false,
+                        warm_start_accepted: false,
+                        warm_start_rejected: false,
+                        coarse_start_used: false,
+                        preconditioner_seconds,
                     })
                 } else {
                     Err("LFPM humidity closure water ledger exceeds tolerance")
@@ -617,6 +914,10 @@ impl Solver {
                 ledger: 0.0,
                 seed_failures: 0,
                 strict_retry: false,
+                warm_start_accepted: false,
+                warm_start_rejected: false,
+                coarse_start_used: false,
+                preconditioner_seconds: 0.0,
             };
             let signed_krylov_tolerance = if inexact_newton {
                 (norm.sqrt() * 1e-3).clamp(STRICT_SIGNED_KRYLOV_TOLERANCE, 1e-3)
@@ -631,6 +932,7 @@ impl Solver {
             signed_solver.linear(&graph, &blocks, &rhs, &mut delta_report)?;
             total_krylov += delta_report.krylov_steps;
             total_sweeps += delta_report.sweeps;
+            preconditioner_seconds += delta_report.preconditioner_seconds;
 
             let mut step = 1.0;
             let mut accepted = false;
@@ -705,8 +1007,15 @@ fn coarse_problem(cells: &[Cell], faces: &[Face]) -> (Vec<Cell>, Vec<Face>) {
     (coarse_cells, coarse_faces)
 }
 
+fn can_coarsen(cell_count: usize, layer_size: Option<usize>) -> bool {
+    let cells_per_layer = layer_size.unwrap_or(cell_count);
+    // NESTED HEALPix can only be restricted by fours above nside=1. In layered mode,
+    // checking each layer prevents the last 12 cells of one layer joining the next (#1241).
+    cells_per_layer > 12 && cells_per_layer % 4 == 0
+}
+
 #[pyfunction]
-#[pyo3(signature = (pairs, rates_s, fields, tau_c_s, tau_f_s, *, coarse_start=true, max_krylov=300, max_active=100, initial=None, signed_trial=false, max_nonlinear=200, humidity_tolerance=1e-8))]
+#[pyo3(signature = (pairs, rates_s, fields, tau_c_s, tau_f_s, *, coarse_start=true, max_krylov=300, max_active=100, initial=None, signed_trial=false, max_nonlinear=200, humidity_tolerance=1e-8, paired_layer_size=None, coarse_layer_size=None))]
 pub fn solve_lfpm_rs<'py>(
     py: Python<'py>,
     pairs: PyReadonlyArray2<'py, i64>,
@@ -721,13 +1030,14 @@ pub fn solve_lfpm_rs<'py>(
     signed_trial: bool,
     max_nonlinear: usize,
     humidity_tolerance: f64,
-) -> PyResult<(Bound<'py, PyArray2<f64>>, usize, usize, usize, f64, f64, usize, bool)> {
+    paired_layer_size: Option<usize>,
+    coarse_layer_size: Option<usize>,
+) -> PyResult<(Bound<'py, PyArray2<f64>>, usize, usize, usize, f64, f64, usize, bool, bool, bool, bool, f64)> {
     let (pairs, rates, fields) = (pairs.as_array(), rates_s.as_array(), fields.as_array());
     let n = fields.nrows();
     if n < 12
         || n % 12 != 0
         || !(n / 12).is_power_of_two()
-        || (coarse_start && (n / 12).trailing_zeros() % 2 != 0)
         || ![5, 7, 8].contains(&fields.ncols())
         || pairs.ncols() != 2
         || rates.nrows() != pairs.nrows()
@@ -798,36 +1108,45 @@ pub fn solve_lfpm_rs<'py>(
         signed_krylov_tolerance: STRICT_SIGNED_KRYLOV_TOLERANCE,
         positive_krylov_tolerance: 2e-14,
         seed_predictor: false,
+        paired_layer_size: paired_layer_size.filter(|size| *size > 0 && n == 2 * *size),
     };
-    let initial = initial
-        .map(|initial| {
+    let initial = match initial {
+        Some(initial) => {
             let values = initial.as_array();
             if values.dim() != (n, 2) || values.iter().any(|&x| !x.is_finite() || x < 0.0) {
                 return Err(PyValueError::new_err("invalid LFPM warm start"));
             }
-            Ok(values
+            Some(values
                 .rows()
                 .into_iter()
                 .map(|row| [row[0], row[1]])
                 .collect())
-        })
-        .transpose()?;
+        }
+        None => None,
+    };
     let from_caller = initial.is_some();
     let humidity_closure = fields.ncols() == 8;
     let report = py
         .detach(|| {
-            let mut initial = initial.unwrap_or_else(|| vec![[0.0; 2]; n]);
-            if !humidity_closure && !from_caller && coarse_start && max_krylov > 0 && n > 12 {
-                let (coarse, edges) = coarse_problem(&cells, &faces);
-                if let Ok(approx) = solver.solve(&coarse, &edges, vec![[0.0; 2]; coarse.len()]) {
-                    for (cell, w) in initial.iter_mut().enumerate() {
-                        *w = approx.water[cell / 4];
+            if humidity_closure {
+                solver.solve_humidity_with_options(
+                    &cells, &faces, max_nonlinear, humidity_tolerance, initial, coarse_start,
+                    coarse_layer_size,
+                )
+            } else {
+                let mut initial = initial.unwrap_or_else(|| vec![[0.0; 2]; n]);
+                if !from_caller
+                    && coarse_start
+                    && max_krylov > 0
+                    && can_coarsen(n, coarse_layer_size.or(solver.paired_layer_size))
+                {
+                    let (coarse, edges) = coarse_problem(&cells, &faces);
+                    if let Ok(approx) = solver.solve(&coarse, &edges, vec![[0.0; 2]; coarse.len()]) {
+                        for (cell, w) in initial.iter_mut().enumerate() {
+                            *w = approx.water[cell / 4];
+                        }
                     }
                 }
-            }
-            if humidity_closure {
-                solver.solve_humidity(&cells, &faces, max_nonlinear, humidity_tolerance)
-            } else {
                 solver.solve(&cells, &faces, initial)
             }
         })
@@ -846,6 +1165,10 @@ pub fn solve_lfpm_rs<'py>(
         report.ledger,
         report.seed_failures,
         report.strict_retry,
+        report.warm_start_accepted,
+        report.warm_start_rejected,
+        report.coarse_start_used,
+        report.preconditioner_seconds,
     ))
 }
 
@@ -893,6 +1216,7 @@ mod tests {
             signed_krylov_tolerance: STRICT_SIGNED_KRYLOV_TOLERANCE,
             positive_krylov_tolerance: 2e-14,
             seed_predictor: false,
+            paired_layer_size: None,
         }
     }
 
@@ -959,6 +1283,89 @@ mod tests {
         assert!(positive(&report.water));
         assert_eq!(report.seed_failures, 0);
         assert!(!report.strict_retry);
+    }
+
+    #[test]
+    fn humidity_accepts_a_valid_warm_start_without_running_the_seed() {
+        let cells = humidity_cells();
+        let cold = solver(300).solve_humidity(&cells, &[], 40, 1e-8).unwrap();
+        let warm = solver(300)
+            .solve_humidity_with_options(&cells, &[], 40, 1e-8, Some(cold.water), false, None)
+            .unwrap();
+        assert!(warm.warm_start_accepted);
+        assert!(!warm.warm_start_rejected);
+        assert_eq!(warm.seed_failures, 0);
+        assert!(warm.relative_linear <= 1e-8);
+        assert!(warm.ledger < 1e-8);
+        assert!(positive(&warm.water));
+    }
+
+    #[test]
+    fn coarse_start_does_not_combine_the_nside_one_layers() {
+        assert!(!can_coarsen(24, Some(12)));
+        assert!(can_coarsen(96, Some(48)));
+        assert!(can_coarsen(48, None));
+    }
+
+    #[test]
+    fn humidity_rejects_an_invalid_warm_start_and_uses_the_cold_recovery_path() {
+        let cells = humidity_cells();
+        let report = solver(300)
+            .solve_humidity_with_options(
+                &cells, &[], 40, 1e-8, Some(vec![[f64::NAN, -1.0]; cells.len()]), false, None,
+            )
+            .unwrap();
+        assert!(!report.warm_start_accepted);
+        assert!(report.warm_start_rejected);
+        assert!(report.relative_linear <= 1e-8);
+        assert!(report.ledger < 1e-8);
+        assert!(positive(&report.water));
+    }
+
+    #[test]
+    fn coarse_humidity_start_preserves_a_valid_full_grid_closure() {
+        let cells = humidity_cells().repeat(4);
+        let report = solver(300)
+            .solve_humidity_with_options(&cells, &[], 40, 1e-8, None, true, None)
+            .unwrap();
+        assert!(report.coarse_start_used);
+        assert!(report.relative_linear <= 1e-8);
+        assert!(report.ledger < 1e-8);
+        assert!(positive(&report.water));
+    }
+
+    #[test]
+    fn paired_preconditioner_inverts_each_vertical_column_block() {
+        let layer_size = 6;
+        let cells = vec![Cell {
+            beta: 2.0,
+            recycling: 0.1,
+            condensation: 1.0 / 1000.0,
+            exchange: 2.0 / 1000.0,
+            cloud_saturation: 20.0,
+            background_exchange: 0.01,
+            ..Cell::default()
+        }; layer_size * 2];
+        let faces: Vec<_> = (0..layer_size).map(|cell| Face {
+            i: cell,
+            j: cell + layer_size,
+            ij: [0.1, 0.2],
+            ji: [0.15, 0.25],
+        }).collect();
+        let graph = transport(cells.len(), &faces);
+        let blocks: Vec<_> = graph.rows.iter().zip(&cells)
+            .map(|(row, cell)| Block::new(row.outgoing, *cell, false, 1.0 / 1900.0))
+            .collect();
+        let paired = paired_blocks(&graph, &blocks, layer_size).unwrap();
+        let rhs: Vec<_> = (0..cells.len()).map(|i| [i as f64 + 1.0, 0.5 * i as f64 + 2.0]).collect();
+        let mut actual = vec![[0.0; 2]; cells.len()];
+        precondition_paired(&graph, &paired, layer_size, &rhs, &mut actual);
+        let mut reconstructed = vec![[0.0; 2]; cells.len()];
+        apply(&graph, &blocks, &actual, &mut reconstructed);
+        for (got, expected) in reconstructed.iter().flatten().zip(rhs.iter().flatten()) {
+            assert!((got - expected).abs() < 1e-10);
+        }
+        assert!(paired_blocks(&graph, &blocks, layer_size - 1).is_none());
     }
 
     #[test]

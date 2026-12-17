@@ -118,6 +118,9 @@ class SeasonalSurface:
     def solve_moisture(
         self, world, world_xyz, target_ocean, sst, cooling, *, observer: MoistureObserver | None = None,
         moisture_layers: climate_moisture.MoistureLayerStructure | None = None,
+        warm_start: bool = True,
+        paired_preconditioner: bool = False,
+        coarse_start: bool = False,
     ):
         geometry = self.geometry
         # Heating depends only on latitude. Evaluate once per HEALPix ring, then
@@ -138,9 +141,30 @@ class SeasonalSurface:
             land_temperature, self.land_water_fraction,
             _recycling(world, geometry, land_temperature, self.coarse_ocean, lagged_rain),
         )
+        initial_states = (
+            self._compatible_humidity_history(
+                world, geometry, moisture_layers, len(self.wind.seasons),
+            ) if warm_start else None
+        )
+        solver_options = {} if initial_states is None and not paired_preconditioner and not coarse_start else {
+            "initial_states": initial_states,
+            "paired_preconditioner": paired_preconditioner,
+            "coarse_start": coarse_start,
+        }
         result = climate_moisture.compute_seasonal_moisture(
             self.wind.seasons, self.wind_geometry, surface,
             **({} if moisture_layers is None else {"layers": moisture_layers}),
+            **solver_options,
+        )
+        layers = moisture_layers or climate_moisture.DEFAULT_MOISTURE_LAYERS
+        humidity_states = tuple(
+            np.column_stack((
+                np.concatenate((season.layer_states[0][0], season.layer_states[1][0]))
+                if season.layer_states is not None else season.water.vapor_kg_m2,
+                np.concatenate((season.layer_states[0][1], season.layer_states[1][1]))
+                if season.layer_states is not None else season.water.cloud_kg_m2,
+            ))
+            for season in result.seasons
         )
         history = climate.ClimateMoistureHistory(
             world.elapsed_years,
@@ -148,6 +172,9 @@ class SeasonalSurface:
             lagged_rain,
             max(s.water.relative_ledger_residual for s in result.seasons),
             result.interface_residual,
+            humidity_states,
+            geometry.coarse.nside,
+            2 if layers.enabled else 1,
         )
         vapor = np.mean([s.water.vapor_kg_m2 for s in result.seasons], axis=0)
         if geometry.coarse is not geometry.fine:
@@ -161,6 +188,30 @@ class SeasonalSurface:
             interface_rain.flags.writeable = False
             observer(self, replace(result, precipitation_mm=interface_rain))
         return humidity.reshape(geometry.target_shape), result.precipitation_mm, history
+
+    @staticmethod
+    def _compatible_humidity_history(world, geometry, moisture_layers, season_count):
+        cached = world.climate_cache
+        history = cached.moisture_history if cached is not None else None
+        if history is None or history.seasonal_humidity is None:
+            return None
+        layers = moisture_layers or climate_moisture.DEFAULT_MOISTURE_LAYERS
+        layer_count = 2 if layers.enabled else 1
+        if history.moisture_nside != geometry.coarse.nside or history.moisture_layer_count != layer_count:
+            return None
+        cells = geometry.coarse.npix * layer_count
+        states = history.seasonal_humidity
+        if len(states) != season_count:
+            return None
+        if any(
+            not isinstance(state, np.ndarray)
+            or state.shape != (cells, 2)
+            or not np.isfinite(state).all()
+            or np.any(state < 0)
+            for state in states
+        ):
+            return None
+        return states
 
 
 MoistureObserver = Callable[[SeasonalSurface, climate_moisture.SeasonalMoistureResult], None]
