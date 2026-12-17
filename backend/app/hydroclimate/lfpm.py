@@ -101,7 +101,7 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
      warm_start_accepted, warm_start_rejected, coarse_start_used, preconditioner_seconds) = solve_lfpm_rs(
         pairs, rates, fields, tau_c_s, tau_f_s,
         coarse_start=coarse_start, max_krylov=max_krylov, max_active=max_active, initial=initial,
-        signed_trial=signed_trial, paired_layer_size=None,
+        signed_trial=signed_trial, paired_layer_size=None, coarse_layer_size=None,
     )
     vapor, cloud = columns.T
     evaporation = fields[:, 2] + fields[:, 3] * np.maximum(fields[:, 4] - vapor, 0)
@@ -126,8 +126,9 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                               humidity_spread_fraction=0.10,
                               background_exchange_fraction=0.01,
                               max_nonlinear=200, humidity_tolerance=1e-8,
-                              initial=None, paired_layer_size=None, coarse_start=False):
-    """Solve the selected humidity-PDF rainout closure on the native sparse graph."""
+                              initial=None, paired_layer_size=None, coarse_layer_size=None,
+                              coarse_start=False):
+    """Solve the humidity-PDF closure; malformed optional warm states are treated as absent."""
     if solve_lfpm_rs is None:
         water = solve_lfpm_humidity_graph_reference(
             n, np.asarray(pairs), np.asarray(rates), beta, tau_c_s, tau_f_s,
@@ -161,7 +162,7 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
         pairs, rates, fields, tau_c_s, tau_f_s, coarse_start=coarse_start, initial=initial,
         max_krylov=1200,
         max_nonlinear=max_nonlinear, humidity_tolerance=humidity_tolerance,
-        paired_layer_size=paired_layer_size,
+        paired_layer_size=paired_layer_size, coarse_layer_size=coarse_layer_size,
     )
     vapor, cloud = columns.T
     evaporation = fields[:, 2] + fields[:, 3] * np.maximum(fields[:, 4] - vapor, 0.0)

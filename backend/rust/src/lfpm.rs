@@ -687,7 +687,7 @@ impl Solver {
         max_nonlinear: usize,
         tolerance: f64,
     ) -> Result<Report, &'static str> {
-        self.solve_humidity_with_options(cells, faces, max_nonlinear, tolerance, None, false)
+        self.solve_humidity_with_options(cells, faces, max_nonlinear, tolerance, None, false, None)
     }
 
     fn solve_humidity_with_options(
@@ -698,6 +698,7 @@ impl Solver {
         tolerance: f64,
         initial: Option<Vec<Water>>,
         coarse_start: bool,
+        coarse_layer_size: Option<usize>,
     ) -> Result<Report, &'static str> {
         let had_initial = initial.is_some();
         let mut predictor = initial;
@@ -715,7 +716,7 @@ impl Solver {
             norm <= tolerance && objective.is_finite()
         });
         if coarse_start
-            && can_coarsen(cells.len(), self.paired_layer_size)
+            && can_coarsen(cells.len(), coarse_layer_size.or(self.paired_layer_size))
             && !warm_is_converged
         {
             let (coarse_cells, coarse_faces) = coarse_problem(cells, faces);
@@ -1006,15 +1007,15 @@ fn coarse_problem(cells: &[Cell], faces: &[Face]) -> (Vec<Cell>, Vec<Face>) {
     (coarse_cells, coarse_faces)
 }
 
-fn can_coarsen(cell_count: usize, paired_layer_size: Option<usize>) -> bool {
-    let cells_per_layer = paired_layer_size.unwrap_or(cell_count);
-    // NESTED HEALPix can only be restricted by fours above nside=1. In paired mode,
+fn can_coarsen(cell_count: usize, layer_size: Option<usize>) -> bool {
+    let cells_per_layer = layer_size.unwrap_or(cell_count);
+    // NESTED HEALPix can only be restricted by fours above nside=1. In layered mode,
     // checking each layer prevents the last 12 cells of one layer joining the next (#1241).
     cells_per_layer > 12 && cells_per_layer % 4 == 0
 }
 
 #[pyfunction]
-#[pyo3(signature = (pairs, rates_s, fields, tau_c_s, tau_f_s, *, coarse_start=true, max_krylov=300, max_active=100, initial=None, signed_trial=false, max_nonlinear=200, humidity_tolerance=1e-8, paired_layer_size=None))]
+#[pyo3(signature = (pairs, rates_s, fields, tau_c_s, tau_f_s, *, coarse_start=true, max_krylov=300, max_active=100, initial=None, signed_trial=false, max_nonlinear=200, humidity_tolerance=1e-8, paired_layer_size=None, coarse_layer_size=None))]
 pub fn solve_lfpm_rs<'py>(
     py: Python<'py>,
     pairs: PyReadonlyArray2<'py, i64>,
@@ -1030,6 +1031,7 @@ pub fn solve_lfpm_rs<'py>(
     max_nonlinear: usize,
     humidity_tolerance: f64,
     paired_layer_size: Option<usize>,
+    coarse_layer_size: Option<usize>,
 ) -> PyResult<(Bound<'py, PyArray2<f64>>, usize, usize, usize, f64, f64, usize, bool, bool, bool, bool, f64)> {
     let (pairs, rates, fields) = (pairs.as_array(), rates_s.as_array(), fields.as_array());
     let n = fields.nrows();
@@ -1129,13 +1131,14 @@ pub fn solve_lfpm_rs<'py>(
             if humidity_closure {
                 solver.solve_humidity_with_options(
                     &cells, &faces, max_nonlinear, humidity_tolerance, initial, coarse_start,
+                    coarse_layer_size,
                 )
             } else {
                 let mut initial = initial.unwrap_or_else(|| vec![[0.0; 2]; n]);
                 if !from_caller
                     && coarse_start
                     && max_krylov > 0
-                    && can_coarsen(n, solver.paired_layer_size)
+                    && can_coarsen(n, coarse_layer_size.or(solver.paired_layer_size))
                 {
                     let (coarse, edges) = coarse_problem(&cells, &faces);
                     if let Ok(approx) = solver.solve(&coarse, &edges, vec![[0.0; 2]; coarse.len()]) {
@@ -1287,7 +1290,7 @@ mod tests {
         let cells = humidity_cells();
         let cold = solver(300).solve_humidity(&cells, &[], 40, 1e-8).unwrap();
         let warm = solver(300)
-            .solve_humidity_with_options(&cells, &[], 40, 1e-8, Some(cold.water), false)
+            .solve_humidity_with_options(&cells, &[], 40, 1e-8, Some(cold.water), false, None)
             .unwrap();
         assert!(warm.warm_start_accepted);
         assert!(!warm.warm_start_rejected);
@@ -1309,7 +1312,7 @@ mod tests {
         let cells = humidity_cells();
         let report = solver(300)
             .solve_humidity_with_options(
-                &cells, &[], 40, 1e-8, Some(vec![[f64::NAN, -1.0]; cells.len()]), false,
+                &cells, &[], 40, 1e-8, Some(vec![[f64::NAN, -1.0]; cells.len()]), false, None,
             )
             .unwrap();
         assert!(!report.warm_start_accepted);
@@ -1323,7 +1326,7 @@ mod tests {
     fn coarse_humidity_start_preserves_a_valid_full_grid_closure() {
         let cells = humidity_cells().repeat(4);
         let report = solver(300)
-            .solve_humidity_with_options(&cells, &[], 40, 1e-8, None, true)
+            .solve_humidity_with_options(&cells, &[], 40, 1e-8, None, true, None)
             .unwrap();
         assert!(report.coarse_start_used);
         assert!(report.relative_linear <= 1e-8);

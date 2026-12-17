@@ -203,7 +203,13 @@ class SeasonalSurface:
         states = history.seasonal_humidity
         if len(states) != season_count:
             return None
-        if any(state.shape != (cells, 2) or not np.isfinite(state).all() or np.any(state < 0) for state in states):
+        if any(
+            not isinstance(state, np.ndarray)
+            or state.shape != (cells, 2)
+            or not np.isfinite(state).all()
+            or np.any(state < 0)
+            for state in states
+        ):
             return None
         return states
 

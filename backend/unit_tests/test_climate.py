@@ -352,6 +352,9 @@ def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
     nonfinite = [state.copy() for state in loaded_history.seasonal_humidity]
     nonfinite[0][0, 0] = np.nan
     malformed_states.append(tuple(nonfinite))
+    missing = [state.copy() for state in loaded_history.seasonal_humidity]
+    missing[0] = None
+    malformed_states.append(tuple(missing))
     for states in malformed_states:
         loaded.climate_cache = replace(
             loaded.climate_cache,
@@ -364,24 +367,36 @@ def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
         )
         assert fallback_seasons and all(not season.warm_start_accepted for season in fallback_seasons)
 
-    # A small forcing change may reuse the cached humidity as a guess, but must still match
-    # the cold solve at the same new forcing and lagged-rain input (#1241).
-    loaded.climate_cache = replace(loaded.climate_cache, moisture_history=loaded_history)
-    loaded.solar_multiplier *= 1.0001
-    changed_warm_seasons = []
-    changed_warm = climate.compute_climate(
-        loaded, *shape, on_moisture_solved=lambda _surface, result: changed_warm_seasons.extend(result.seasons),
-    )
-    assert changed_warm_seasons and all(season.warm_start_accepted for season in changed_warm_seasons)
-    cold_history = replace(loaded_history, seasonal_humidity=None)
-    loaded.climate_cache = replace(loaded.climate_cache, moisture_history=cold_history)
-    changed_cold_seasons = []
-    changed_cold = climate.compute_climate(
-        loaded, *shape, on_moisture_solved=lambda _surface, result: changed_cold_seasons.extend(result.seasons),
-    )
-    assert changed_cold_seasons and all(not season.warm_start_accepted for season in changed_cold_seasons)
-    np.testing.assert_allclose(changed_warm.precipitation_mm, changed_cold.precipitation_mm, rtol=1e-7, atol=1e-8)
-    np.testing.assert_allclose(changed_warm.humidity_g_kg, changed_cold.humidity_g_kg, rtol=1e-7, atol=1e-8)
+    # Warm and cold starts under changed solar forcing must agree within solve tolerance while
+    # receiving the same lagged rain, for both a small perturbation and a large forcing jump
+    # (#1241).
+    base_solar_multiplier = loaded.solar_multiplier
+    for multiplier in (1.0001, 0.9):
+        loaded.climate_cache = replace(loaded.climate_cache, moisture_history=loaded_history)
+        loaded.solar_multiplier = base_solar_multiplier * multiplier
+        changed_warm_seasons = []
+        changed_warm = climate.compute_climate(
+            loaded, *shape,
+            on_moisture_solved=lambda _surface, result: changed_warm_seasons.extend(result.seasons),
+        )
+        assert changed_warm_seasons
+        if multiplier == 1.0001:
+            assert all(season.warm_start_accepted for season in changed_warm_seasons)
+
+        cold_history = replace(loaded_history, seasonal_humidity=None)
+        loaded.climate_cache = replace(loaded.climate_cache, moisture_history=cold_history)
+        changed_cold_seasons = []
+        changed_cold = climate.compute_climate(
+            loaded, *shape,
+            on_moisture_solved=lambda _surface, result: changed_cold_seasons.extend(result.seasons),
+        )
+        assert changed_cold_seasons and all(not season.warm_start_accepted for season in changed_cold_seasons)
+        np.testing.assert_allclose(
+            changed_warm.precipitation_mm, changed_cold.precipitation_mm, rtol=1e-7, atol=1e-8,
+        )
+        np.testing.assert_allclose(
+            changed_warm.humidity_g_kg, changed_cold.humidity_g_kg, rtol=1e-7, atol=1e-8,
+        )
 
     loaded.climate_cache.moisture_history = None
     without_lag = climate.compute_climate(loaded, *shape)

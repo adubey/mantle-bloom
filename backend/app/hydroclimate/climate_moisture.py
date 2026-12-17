@@ -215,6 +215,7 @@ def _solve_humidity_closure(
     *,
     initial: np.ndarray | None = None,
     paired_layer_size: int | None = None,
+    coarse_layer_size: int | None = None,
     coarse_start: bool = False,
 ) -> lfpm.LFPMSolution:
     """Solve the nonlinear humidity-PDF closure by positive Newton linearizations."""
@@ -230,6 +231,7 @@ def _solve_humidity_closure(
         humidity_tolerance=closure.convergence_tolerance,
         initial=initial,
         paired_layer_size=paired_layer_size,
+        coarse_layer_size=coarse_layer_size,
         coarse_start=coarse_start,
     )
 
@@ -401,6 +403,7 @@ def _solve_layered_season(
         {**coefficients, "evaporation_kg_m2_s": np.zeros(2 * n)},
         layer_cloud_saturation, closure, initial=initial_state,
         paired_layer_size=n if paired_preconditioner else None,
+        coarse_layer_size=n,
         coarse_start=coarse_start,
     )
     raw = solution.water
