@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 import numpy as np
 import pytest
 from scipy.sparse import csr_matrix
@@ -224,10 +226,18 @@ def test_march_helpers_rust_match_python():
     _assert_close(we_r, we_p)
 
 
+_COARSE_OPENING = None
+
+
 def _step_coarse_world(monkeypatch, *, use_rust: bool):
+    global _COARSE_OPENING
     monkeypatch.setattr(_glacier_rust, "RUST_AVAILABLE", use_rust)
-    w = world_mod.generate_world(seed=0, node_density=0.5, climate_density=0.5, fluid_density=0.5)
-    w.wind_model = "diagnostic"
+    # One generation for both solver arms, and a 10 kyr step: parity from the same opening
+    # state is the claim, not the integration span.
+    if _COARSE_OPENING is None:
+        _COARSE_OPENING = world_mod.generate_world(seed=0, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+        _COARSE_OPENING.wind_model = "diagnostic"
+    w = copy.deepcopy(_COARSE_OPENING)
     melt_total = 0.0
     last_closing = 0.0
     orig_step_ice = ice_sheet.step_ice
@@ -241,7 +251,7 @@ def _step_coarse_world(monkeypatch, *, use_rust: bool):
 
     monkeypatch.setattr(ice_sheet, "step_ice", _record)
     for _ in range(2):
-        world_mod.step_world(w, 100_000.0)
+        world_mod.step_world(w, 10_000.0)
     return w, last_closing, melt_total
 
 

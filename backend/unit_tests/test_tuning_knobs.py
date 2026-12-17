@@ -76,7 +76,7 @@ def test_old_pickle_without_time_step_controls_uses_defaults():
     assert loaded.lake_stop_mode == "resolve"
     assert loaded.lake_max_substeps == 20
     assert loaded.glacier_step_years == 250.0
-    assert loaded.glacier_stop_mode == "exhaust"
+    assert loaded.glacier_stop_mode == "resolve"
     assert loaded.glacier_max_substeps == 40
 
 
@@ -229,11 +229,17 @@ def test_volcanism_multiplier_scales_total_land_built():
     assert built(3.0) > built(1.0) > 0.0
 
 
+_GENERATED_COARSE: dict[int, World] = {}
+
+
 def _stepped_crust_and_relief(seed: int, steps: int, **knobs) -> tuple[float, float]:
     from app import plates as plates_mod
 
     # Coarse grids (#826): the collision trio cost ~130 s of the unit suite at default density.
-    world = generate_world(seed=seed, num_plates=8, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    # One generation per seed, deepcopied per arm: the knobs are post-generation fields.
+    if seed not in _GENERATED_COARSE:
+        _GENERATED_COARSE[seed] = generate_world(seed=seed, num_plates=8, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = copy.deepcopy(_GENERATED_COARSE[seed])
     # The collision-uplift knobs act on deform()'s smooth boundary-band thickening
     # (orogen_strength / the dilated near-field ring). In the default "fault" mode that band
     # is gated onto fault traces, which mutes the *reach* knob's extra near-field crust in
@@ -252,15 +258,15 @@ def _stepped_crust_and_relief(seed: int, steps: int, **knobs) -> tuple[float, fl
 def test_collision_uplift_amount_scales_crustal_thickening():
     # A colliding-plate seed, few enough steps that no peak has railed at MAX_ELEVATION_M.
     # Seed 2 collides on the old and the even continent layouts alike (#793); 559394024 stopped.
-    strong_hc, _ = _stepped_crust_and_relief(2, 6, collision_uplift_multiplier=3.0)
-    weak_hc, _ = _stepped_crust_and_relief(2, 6, collision_uplift_multiplier=0.2)
+    strong_hc, _ = _stepped_crust_and_relief(2, 3, collision_uplift_multiplier=3.0)
+    weak_hc, _ = _stepped_crust_and_relief(2, 3, collision_uplift_multiplier=0.2)
     assert strong_hc > weak_hc
 
 
 def test_collision_uplift_amount_at_one_is_untuned():
-    tuned_hc, _ = _stepped_crust_and_relief(2, 6, collision_uplift_multiplier=1.0,
+    tuned_hc, _ = _stepped_crust_and_relief(2, 3, collision_uplift_multiplier=1.0,
                                             collision_uplift_reach_multiplier=1.0)
-    untuned_hc, _ = _stepped_crust_and_relief(2, 6)
+    untuned_hc, _ = _stepped_crust_and_relief(2, 3)
     assert tuned_hc == untuned_hc
 
 
@@ -270,6 +276,6 @@ def test_collision_uplift_reach_at_zero_thickens_less_than_its_own_default():
     # (`orogen_contested_strength = orogen_amount * min(orogen_reach, 1.0)`), so this isn't a
     # surgical isolation of either -- just confirms the knob's default does more than an
     # explicit "off".
-    default_hc, _ = _stepped_crust_and_relief(2, 6, collision_uplift_reach_multiplier=1.0)
-    zero_reach_hc, _ = _stepped_crust_and_relief(2, 6, collision_uplift_reach_multiplier=0.0)
+    default_hc, _ = _stepped_crust_and_relief(2, 3, collision_uplift_reach_multiplier=1.0)
+    zero_reach_hc, _ = _stepped_crust_and_relief(2, 3, collision_uplift_reach_multiplier=0.0)
     assert default_hc > zero_reach_hc

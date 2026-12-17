@@ -1670,6 +1670,7 @@ def test_d3_march_continues_after_the_ice_sheet_melts_away():
     world = World(seed=0, plates=[_flow_line_plate_with_lake(
         0, theta, elevation, np.zeros(12), glacier_depth=np.full(12, 5.0),
     )])
+    world.glacier_stop_mode = "exhaust"  # D3 behaviour under test, not the default
     fields = hydrology.compute_hydrology(world, np.full(12, 500.0), np.full(12, 20.0), years=250_000)
     ledger = fields.ice.ledger
     available = ledger.opening_m3 + ledger.accumulation_m3
@@ -2140,6 +2141,7 @@ def test_real_march_keeps_integrating_after_recurrence_is_detected(monkeypatch):
     monkeypatch.setattr(ice_sheet, "MARCH_SETTLE_TOLERANCE", 0.0)
     world = _flow_line_march_world()
     world.glacier_erosion_multiplier = 0.0
+    world.glacier_stop_mode = "exhaust"  # keeps integrating past detection, by design
     _, entry = _march_with(monkeypatch, ice_sheet.MarchCost(recurrence=True), 200_000, world=world)
     assert entry["settle_test"] == "recurrence"
     assert entry["period"] == 3

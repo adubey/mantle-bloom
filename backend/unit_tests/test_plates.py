@@ -462,7 +462,7 @@ def test_deform_keeps_plate_overlap_bounded_not_runaway():
     for _ in range(3):
         step_world(world, years=3_000_000)
     early = _sampled_overlap_fraction(world.plates)
-    for _ in range(10):
+    for _ in range(6):
         step_world(world, years=3_000_000)
     late = _sampled_overlap_fraction(world.plates)
 

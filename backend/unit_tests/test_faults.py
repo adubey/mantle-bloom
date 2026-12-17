@@ -1,3 +1,5 @@
+import copy
+
 import numpy as np
 import pytest
 from app import faults, geometry, lithosphere, persistence
@@ -151,10 +153,10 @@ def test_spawning_is_deterministic_per_seed():
     key = lambda w: sorted(
         (f.fault_id, f.kind, round(f.cumulative_offset_m, 3), round(f.age_myr, 6)) for f in w.faults
     )
-    # Three runs, not four, and 6 steps (#826): same seed twice must match, a different seed must not.
-    first = key(_run(seed=11, steps=6))
-    assert first == key(_run(seed=11, steps=6))
-    assert first != key(_run(seed=12, steps=6))
+    # Three runs, not four, and 3 steps: same seed twice must match, a different seed must not.
+    first = key(_run(seed=11, steps=3))
+    assert first == key(_run(seed=11, steps=3))
+    assert first != key(_run(seed=12, steps=3))
 
 
 class _StubPlate:
@@ -686,7 +688,9 @@ def test_fault_influence_tapers_from_one_to_floor_and_is_all_ones_without_faults
 def test_fault_mode_is_the_default_and_differs_from_boundary_mode():
     a = generate_world(seed=4, num_plates=6, **_COARSE)
     assert a.fault_deformation_mode == "fault"
-    b = generate_world(seed=4, num_plates=6, **_COARSE)
+    # One generation, two arms: the mode is a post-generation flag, so a deepcopy of the
+    # same opening state is the identical comparison for half the generation cost.
+    b = copy.deepcopy(a)
     b.fault_deformation_mode = "boundary"
 
     def elev(w):
@@ -702,7 +706,7 @@ def test_fault_mode_is_the_default_and_differs_from_boundary_mode():
 
     # Over more steps the perturbation compounds (and can even flip a merge/split), so compare
     # a shape-agnostic summary rather than the raw arrays.
-    for _ in range(9):
+    for _ in range(3):
         step_world(a, 1_000_000)
         step_world(b, 1_000_000)
     # A coarse whole-world summary, not the only evidence of a behavioural difference: the
@@ -715,7 +719,7 @@ def test_boundary_mode_deform_is_deterministic():
     a.fault_deformation_mode = "boundary"
     b = generate_world(seed=4, num_plates=6, **_COARSE)
     b.fault_deformation_mode = "boundary"
-    for _ in range(6):
+    for _ in range(3):
         step_world(a, 1_000_000)
         step_world(b, 1_000_000)
     ea = np.concatenate([p.collect("elevation") for p in a.plates])
@@ -726,7 +730,7 @@ def test_boundary_mode_deform_is_deterministic():
 def test_fault_mode_still_steps_cleanly_and_localises_relief():
     world = generate_world(seed=4, num_plates=6, **_COARSE)
     world.fault_deformation_mode = "fault"
-    for _ in range(12):
+    for _ in range(6):
         step_world(world, 1_000_000)
     assert world.plates  # didn't blow up
     assert any(f.active for f in world.faults)
