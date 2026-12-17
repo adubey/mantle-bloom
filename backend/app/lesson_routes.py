@@ -5,14 +5,11 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-<<<<<<< HEAD
 from . import lesson_rain_render, lesson_rain_sandbox, range_model
 from .lesson_params import (
-    parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind, snap_river_change, snap_sandbox_wind, snap_sea_level,
+    clamp_glacier_bed, parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind,
+    snap_river_change, snap_sandbox_wind, snap_sea_level,
 )
-=======
-from .lesson_params import clamp_glacier_bed, snap_glacier_temp, snap_river_change, snap_sea_level
->>>>>>> b4eef94 (Enlarge starting glacier and add draw-your-own-mountain free exploration (#1249))
 from .lesson_store import LessonStore, LessonUnavailable
 
 # A map for a given level never changes, so a browser may keep it. Only the public lesson may sit
@@ -35,6 +32,21 @@ def _glacier_payload(run, *, include_images: bool) -> dict:
     if include_images:
         payload["images"] = run.images
     return payload
+
+
+async def _parse_glacier_custom_request(request: Request) -> tuple[list[float], int]:
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="invalid JSON body") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("bed_m"), list):
+        raise HTTPException(status_code=400, detail="bed_m list is required")
+    try:
+        bed = clamp_glacier_bed([float(v) for v in payload["bed_m"]])
+        snapped = snap_glacier_temp(float(payload.get("temp_offset_c", 0.0)))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return bed, snapped
 
 
 def create_router(store: LessonStore) -> APIRouter:
@@ -101,17 +113,7 @@ def create_router(store: LessonStore) -> APIRouter:
     @router.post("/public/lessons/glacier/custom")
     async def glacier_custom_lesson(request: Request) -> JSONResponse:
         """Run the 1D glacier solver on a student-drawn mountain profile."""
-        try:
-            payload = await request.json()
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail="invalid JSON body") from exc
-        if not isinstance(payload, dict) or not isinstance(payload.get("bed_m"), list):
-            raise HTTPException(status_code=400, detail="bed_m list is required")
-        try:
-            bed = clamp_glacier_bed([float(v) for v in payload["bed_m"]])
-            snapped = snap_glacier_temp(float(payload.get("temp_offset_c", 0.0)))
-        except (TypeError, ValueError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        bed, snapped = await _parse_glacier_custom_request(request)
         try:
             run = store.glacier().custom_run(bed, snapped)
         except LessonUnavailable as exc:
