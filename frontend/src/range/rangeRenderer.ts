@@ -71,13 +71,18 @@ function chunkGeometry(segments: number): BufferGeometry {
   return geometry;
 }
 
-export function createRangeRenderer(canvas: HTMLCanvasElement): RangeRenderer {
+export interface RangeRendererOptionsArg {
+  cameraPosition?: [number, number, number];
+}
+
+export function createRangeRenderer(canvas: HTMLCanvasElement, initOptions?: RangeRendererOptionsArg): RangeRenderer {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x0b0d12);
   const scene = new Scene();
   const camera = new PerspectiveCamera(FOV_DEG, 1, 0.5, 8000);
-  camera.position.set(MAP_KM / 2, 1350, -MAP_KM / 2 + 420);
+  const [cx, cy, cz] = initOptions?.cameraPosition ?? [MAP_KM / 2, 1350, -MAP_KM / 2 + 420];
+  camera.position.set(cx, cy, cz);
 
   const controls = new MapControls(camera, canvas);
   controls.target.set(MAP_KM / 2, 0, -MAP_KM / 2);

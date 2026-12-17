@@ -1,7 +1,7 @@
 // Interactive 3D Three.js mountain-range mesh stage for the glacier lesson (#1249).
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { RangeFrame, RangeState } from "../../range/rangeFrame";
+import { MAP_KM, type RangeFrame, type RangeState } from "../../range/rangeFrame";
 import { createRangeRenderer, type RangeRenderer } from "../../range/rangeRenderer";
 
 function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
@@ -91,7 +91,9 @@ export default function GlacierMesh({
     const canvas = canvasRef.current;
     if (!canvas) return;
     try {
-      const r = createRangeRenderer(canvas);
+      const r = createRangeRenderer(canvas, {
+        cameraPosition: [MAP_KM / 2, 850, -MAP_KM / 2 + 1280],
+      });
       // Preset crops span 160 km (exaggeration 20) and custom valleys span 40 km (exaggeration 30)
       // when mapped onto MAP_KM = 1000 in the range shader, keeping ~3x vertical relief.
       r.setOptions({
