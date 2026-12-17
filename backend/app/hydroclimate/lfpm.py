@@ -83,6 +83,8 @@ def solve_lfpm_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, evaporation_kg_m2_
 
     Explicit signed trials can undershoot and must be checked for positivity
     before the caller uses their fields. They have no S3 convergence guarantee.
+    With the native solver, a malformed optional ``initial`` array raises
+    ``ValueError("invalid LFPM warm start")``.
     """
     if solve_lfpm_rs is None:
         raise RuntimeError("Native transfer-graph solve requires mantle_bloom_rust")
@@ -128,7 +130,7 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                               max_nonlinear=200, humidity_tolerance=1e-8,
                               initial=None, paired_layer_size=None, coarse_layer_size=None,
                               coarse_start=False):
-    """Solve the humidity-PDF closure; malformed optional warm states are treated as absent."""
+    """Solve the humidity-PDF closure; invalid ndarray warm states are treated as absent."""
     if solve_lfpm_rs is None:
         water = solve_lfpm_humidity_graph_reference(
             n, np.asarray(pairs), np.asarray(rates), beta, tau_c_s, tau_f_s,

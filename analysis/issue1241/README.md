@@ -238,10 +238,9 @@ repeatable total world-step improvement: most measured time was outside `compute
 run-to-run step timing varied by several seconds. The climate-call result is clear for repeated
 unchanged forcing; the changing-step result remains inconclusive.
 
-The final full affected test run passed `2,605` tests. After the predictor-selection fix, the
-targeted Rust solver suite passed `10` tests, the climate/moisture/LFPM Python files passed `63`
-tests, and a separate legacy-pickle compatibility test passed. Ruff passed, and
-`quality_check.sh` found no dead or duplicate code. The private capture directory contains
+The final full affected test run passed `2,631` tests. The targeted Rust solver suite passed
+`11` tests, and the climate/moisture/LFPM/persistence Python files passed `125` tests. Ruff passed,
+and `quality_check.sh` found no dead or duplicate code. The private capture directory contains
 per-arm JSON, baseline climate field arrays, and a `SHA256SUMS` manifest.
 The implementation keeps warm starts enabled by default and paired/coarse switches disabled;
 the latter two did not demonstrate a useful climate-time gain in these runs.
