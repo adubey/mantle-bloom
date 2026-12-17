@@ -1310,16 +1310,25 @@ def rehome_topology(
     now_years = world.elapsed_years
     kept: list[ContactFront] = []
 
+    changed_cache: dict[int, bool] = {}
+
+    def _is_changed(pid: int) -> bool:
+        val = changed_cache.get(pid)
+        if val is None:
+            val = plate_changed(pid, live, children, frames_before)
+            changed_cache[pid] = val
+        return val
+
     for front in world.contact_fronts:
         a, b = front.plate_ids
-        if not plate_changed(a, live, children, frames_before) and not plate_changed(b, live, children, frames_before):
+        if not _is_changed(a) and not _is_changed(b):
             kept.append(front)
             continue
 
         parts: dict[int, list[tuple[int, np.ndarray]]] = {}
         orig_empty = {a: len(front.side_a_points) == 0, b: len(front.side_b_points) == 0}
         for side, local in ((a, front.side_a_points), (b, front.side_b_points)):
-            if not plate_changed(side, live, children, frames_before):
+            if not _is_changed(side):
                 parts[side] = [(side, geometry.to_world(live[side].frame, local))]
             elif orig_empty[side]:
                 desc = _descendants(side, children, live)
@@ -1395,27 +1404,80 @@ def _populate_front_fields(active_by_id: dict[int, ContactFront], pid: int, inpu
     front_length_m = np.full(n, np.nan, dtype=np.float64)
     front_neighbor = np.full(n, -1, dtype=np.int64)
 
-    for fid in np.unique(fids[fids >= 0]):
-        front = active_by_id.get(int(fid))
-        if front is None:
-            continue
-        mask = fids == fid
-        count = int(np.count_nonzero(mask))
-        opp = front.plate_ids[1] if front.plate_ids[0] == pid else front.plate_ids[0]
-        front_id[mask] = fid
-        front_neighbor[mask] = opp
-        front_length_m[mask] = front.length_m / count
-        raw = front.normal if pid == front.plate_ids[0] else -front.normal
-        pts = inputs.own_points[mask]
-        tangent = raw - (pts @ raw)[:, None] * pts
-        norms = np.linalg.norm(tangent, axis=1)
-        front_normal[mask] = np.divide(tangent, norms[:, None], out=np.zeros_like(tangent), where=norms[:, None] > 1e-12)
+    pos_idx = np.flatnonzero(fids >= 0)
+    if len(pos_idx):
+        fid_pos = fids[pos_idx]
+        uniq_fids, inverse, counts = np.unique(fid_pos, return_inverse=True, return_counts=True)
+        k = len(uniq_fids)
+        opp_arr = np.full(k, -1, dtype=np.int64)
+        len_arr = np.full(k, np.nan, dtype=np.float64)
+        raw_arr = np.zeros((k, 3), dtype=np.float64)
+        valid_group = np.ones(k, dtype=bool)
+        for idx_g, fid in enumerate(uniq_fids):
+            front = active_by_id.get(int(fid))
+            if front is None:
+                valid_group[idx_g] = False
+                continue
+            opp_arr[idx_g] = front.plate_ids[1] if front.plate_ids[0] == pid else front.plate_ids[0]
+            len_arr[idx_g] = front.length_m / counts[idx_g]
+            raw_arr[idx_g] = front.normal if pid == front.plate_ids[0] else -front.normal
+        keep = valid_group[inverse]
+        if np.any(keep):
+            pos_idx = pos_idx[keep]
+            inv = inverse[keep]
+            raw = raw_arr[inv]
+            pts = inputs.own_points[pos_idx]
+            tangent = raw - np.sum(raw * pts, axis=1, keepdims=True) * pts
+            norms = np.linalg.norm(tangent, axis=1, keepdims=True)
+            front_normal[pos_idx] = np.divide(tangent, norms, out=np.zeros_like(tangent), where=norms > 1e-12)
+            front_id[pos_idx] = fid_pos[keep]
+            front_neighbor[pos_idx] = opp_arr[inv]
+            front_length_m[pos_idx] = len_arr[inv]
 
     inputs.front_id = front_id
     inputs.front_normal = front_normal
     inputs.front_length_m = front_length_m
     inputs.front_neighbor_plate_id = front_neighbor
     inputs._front_by_id = active_by_id
+
+
+def _spatial_front_ids(plate, inputs, active: list[ContactFront], spacing_rad: float, reach: float) -> np.ndarray:
+    """Match band nodes to active `ContactFront`s with one batched `cKDTree` per opponent plate."""
+    pid = plate.plate_id
+    fids = np.full(len(inputs.own_points), -1, dtype=np.int64)
+    band_idx = np.flatnonzero((inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0))
+    if not len(band_idx):
+        return fids
+
+    by_opp: dict[int, list[tuple[int, np.ndarray]]] = defaultdict(list)
+    for front in active:
+        opp = front.plate_ids[1] if front.plate_ids[0] == pid else front.plate_ids[0]
+        local_pts = front.side_a_points if front.plate_ids[0] == pid else front.side_b_points
+        if len(local_pts):
+            by_opp[opp].append((front.front_id, local_pts))
+    if not by_opp:
+        return fids
+
+    match_tol = max(MATCH_SPACINGS * spacing_rad, reach)
+    band_opp = inputs.neighbor_plate_id[band_idx]
+    for opp in np.unique(band_opp):
+        entries = by_opp.get(int(opp))
+        if not entries:
+            continue
+        opp_idx = band_idx[band_opp == opp]
+        if len(entries) == 1:
+            fid, local_pts = entries[0]
+            pts_w = geometry.to_world(plate.frame, local_pts)
+            dists, _ = cKDTree(pts_w).query(inputs.own_points[opp_idx], distance_upper_bound=match_tol)
+            fids[opp_idx[np.isfinite(dists)]] = fid
+        else:
+            local_all = np.concatenate([pts for _, pts in entries])
+            owner_fid = np.concatenate([np.full(len(pts), fid, dtype=np.int64) for fid, pts in entries])
+            pts_w = geometry.to_world(plate.frame, local_all)
+            dists, nearest = cKDTree(pts_w).query(inputs.own_points[opp_idx], distance_upper_bound=match_tol)
+            ok = np.isfinite(dists)
+            fids[opp_idx[ok]] = owner_fid[nearest[ok]]
+    return fids
 
 
 def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: float | None = None) -> None:
@@ -1434,25 +1496,7 @@ def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: 
     else:
         spacing_rad = line_spacing_rad(world.node_density)
         reach = torque.BOUNDARY_FORCE_REACH_MULTIPLIER * spacing_rad if reach_rad is None else reach_rad
-        match_tol = max(MATCH_SPACINGS * spacing_rad, reach)
-        fids = np.full(len(inputs.own_points), -1, dtype=np.int64)
-        best_dist = np.full(len(inputs.own_points), np.inf)
-        band = (inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0)
-        for front in active:
-            opp = front.plate_ids[1] if front.plate_ids[0] == pid else front.plate_ids[0]
-            opp_mask = band & (inputs.neighbor_plate_id == opp)
-            if not np.any(opp_mask):
-                continue
-            local_pts = front.side_a_points if front.plate_ids[0] == pid else front.side_b_points
-            if not len(local_pts):
-                continue
-            idx = np.flatnonzero(opp_mask)
-            dists, _ = cKDTree(geometry.to_world(plate.frame, local_pts)).query(
-                inputs.own_points[idx], distance_upper_bound=match_tol
-            )
-            closer = dists < best_dist[idx]
-            best_dist[idx[closer]] = dists[closer]
-            fids[idx[closer]] = front.front_id
+        fids = _spatial_front_ids(plate, inputs, active, spacing_rad, reach)
     _populate_front_fields(active_by_id, pid, inputs, fids)
 
 

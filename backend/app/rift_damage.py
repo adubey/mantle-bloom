@@ -437,7 +437,6 @@ def damage_pass(world, years: float) -> None:
     from . import contact_fronts
 
     contact_fronts.ensure_fronts(world)
-    contact_fronts.refresh_front_classes(world)
     state = runtime(world)
     pending = [(plate, _compute_step(world, plate, years, state)) for plate in world.plates]
     state.steps = {}

@@ -1040,6 +1040,15 @@ def begin_topology(world: "World") -> dict[int, np.ndarray]:
     return frames
 
 
+def _topology_unchanged(world: "World", frames_before: dict[int, np.ndarray], lineage: list[tuple[int, int]]) -> bool:
+    if lineage or len(world.plates) != len(frames_before):
+        return False
+    return all(
+        (prev := frames_before.get(p.plate_id)) is not None and np.array_equal(p.frame, prev)
+        for p in world.plates
+    )
+
+
 def rehome_pre_merge(world: "World") -> None:
     """Re-home contact fronts after defunct-plate removal and defragmentation, before
     `merge_split.update_collision_progress` reads active fronts."""
@@ -1048,8 +1057,9 @@ def rehome_pre_merge(world: "World") -> None:
         return
     frames_before, offset = state
     lineage = world.topology_lineage or []
-    if world.contact_fronts:
-        contact_fronts.rehome_topology(world, frames_before, lineage[offset:], stats=_stats(world))
+    slice_lin = lineage[offset:]
+    if world.contact_fronts and not _topology_unchanged(world, frames_before, slice_lin):
+        contact_fronts.rehome_topology(world, frames_before, slice_lin, stats=_stats(world))
     _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
@@ -1060,8 +1070,9 @@ def rehome_pre_split(world: "World") -> None:
         return
     frames_before, offset = state
     lineage = world.topology_lineage or []
-    if world.contact_fronts:
-        contact_fronts.rehome_topology(world, frames_before, lineage[offset:], stats=_stats(world))
+    slice_lin = lineage[offset:]
+    if world.contact_fronts and not _topology_unchanged(world, frames_before, slice_lin):
+        contact_fronts.rehome_topology(world, frames_before, slice_lin, stats=_stats(world))
         contact_fronts.refresh_front_classes(world)
     _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
@@ -1075,8 +1086,10 @@ def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None:
     if world.contact_fronts:
         if state is not None:
             cf_frames, offset = state
-            contact_fronts.rehome_topology(world, cf_frames, lineage[offset:], stats=stats)
-        else:
+            slice_lin = lineage[offset:]
+            if not _topology_unchanged(world, cf_frames, slice_lin):
+                contact_fronts.rehome_topology(world, cf_frames, slice_lin, stats=stats)
+        elif not _topology_unchanged(world, frames_before, lineage):
             contact_fronts.rehome_topology(world, frames_before, lineage, stats=stats)
     live, children, tol = contact_fronts.topology_context(world, frames_before, lineage)
 

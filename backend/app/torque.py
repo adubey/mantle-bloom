@@ -1421,7 +1421,6 @@ def solve_plates_quasistatic(world, *, diagnostics: dict | None = None) -> dict[
     from .quasistatic import contact_force_at_capacity, solve_quasistatic_contacts
 
     contact_fronts.ensure_fronts(world)
-    contact_fronts.refresh_front_classes(world)
     spacing_rad = line_spacing_rad(world.node_density)
     reach_rad = boundary_force_reach_rad(spacing_rad)
     plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
