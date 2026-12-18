@@ -120,9 +120,9 @@ def _eval_seed(seed: int, node_density: float, step_myr: float, total_myr: float
         orig_update = contact_fronts.update_fronts
         build_times: list[float] = []
 
-        def timed_update(world_arg, contacts_arg, spacing_arg, reach_arg, retreat_arg=None):
+        def timed_update(world_arg, contacts_arg, spacing_arg, reach_arg, retreat_arg=None, **kwargs):
             t0 = time.perf_counter()
-            res = orig_update(world_arg, contacts_arg, spacing_arg, reach_arg, retreat_arg)
+            res = orig_update(world_arg, contacts_arg, spacing_arg, reach_arg, retreat_arg, **kwargs)
             build_times.append(time.perf_counter() - t0)
             band_tot, band_cov = 0, 0
             for pid, c in contacts_arg.items():

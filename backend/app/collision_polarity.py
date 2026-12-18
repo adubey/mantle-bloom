@@ -55,6 +55,7 @@ any front of the pair; only then a labelled heuristic (`_fallback`). See `_decid
 
 from __future__ import annotations
 
+import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -66,6 +67,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from . import contact_fronts, geometry, lithosphere, spatial_index, torque, trace
+from .contact_fronts import CollisionPolarity, ContactFront
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .lithosphere_plate import CONTINENTAL_CONTESTED_RETREAT_MIN_RUN, continental_arc_band
 
@@ -151,34 +153,24 @@ class EvidenceStore:
 
 @dataclass
 class CollisionFront:
-    """A persistent record of one continental contact front and its frozen polarity."""
+    """Legacy persistent continental contact record (pre-#1261 saves only).
+
+    New worlds and migrated saves store polarity on `contact_fronts.ContactFront.polarity`
+    (`CollisionPolarity`). Kept here so v1-v4 pickles and pre-#1261 v5 saves thaw cleanly.
+    """
 
     front_id: int
     plate_ids: tuple[int, int]  # ascending
     lower_plate_id: int
-    # "consumption", "slab" or "arc" when evidence decided; "inherited" when copied from
-    # another front of the same pair; "fallback" otherwise.
     source: str
-    # Evidence was present but contradictory (both physical directions, or arcs on both
-    # sides), so the fallback decided.
     ambiguous: bool
-    # "motion", "size" or "plate_id" for a fallback decision: which tier broke the tie.
     fallback_basis: str | None
-    # Signed evidence weight per source at decision time, positive toward plate_ids[0] being
-    # the upper plate.
     votes: dict[str, float]
     established_years: float
     last_contact_years: float
     contact_steps: int = 1
-    # The record this one took its polarity from: the record it split off, or the same-pair
-    # front it inherited from.
     parent_id: int | None = None
-    # Where the deciding evidence came from: "front" (near this front), "pair" (elsewhere along
-    # the pair's boundary), "record" (inherited), "fallback" -- see `_decide`.
     scope: str = "front"
-    # plate id -> (k, 3) every node of this front on that plate at its last contact, in that
-    # plate's local frame. All of them, not a sample: a topology split must see every
-    # stretch of contact each descendant holds (`end_topology`).
     side_points: dict[int, np.ndarray] = field(default_factory=dict)
 
     @property
@@ -419,9 +411,9 @@ def _stats(world: "World") -> dict:
 def observe_contacts(
     world: "World", years: float, *, retreat_distances: dict[int, float] | None = None
 ) -> PolarityFrame:
-    """The prepass: observe every plate's contacts, update evidence and front records, and
-    freeze this step's polarity and masks onto `world.collision_polarity_frame`. Run after
-    every plate has shifted and before any deforms."""
+    """The prepass: Pass A updates persistent `ContactFront`s from post-rotation raw pairing;
+    Pass B classifies boundaries, records evidence, decides continental polarity onto
+    `ContactFront.polarity`, and freezes `world.collision_polarity_frame`."""
     start = time.perf_counter()
     stats = _stats(world)
     spacing_rad = line_spacing_rad(world.node_density)
@@ -440,21 +432,29 @@ def observe_contacts(
     for plate in plates:
         neighbours = cache.neighbours(plate, plates, reach_rad)
         inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache)
-        convergent, _, _, contested = torque.classify_boundary_nodes(plate, neighbours, inputs, reach_rad, cache)
+        contested = torque.contested_boundary_mask(plate, neighbours, inputs, reach_rad, cache)
         contacts[plate.plate_id] = _Contact(
             plate=plate,
             points=inputs.own_points,
             continental=effective_is_continental_from_codes(inputs.own_crust_type_codes, plate.crust_type == "continental"),
             inputs=inputs,
-            convergent=convergent,
+            convergent=np.zeros(len(inputs.own_points), dtype=bool),
             contested=contested,
         )
-        closing = torque.boundary_closing_rate_m_per_s(plate, inputs)
-        _observe(world, by_id, contacts[plate.plate_id], continental_arc_band(plate, inputs, closing), SOURCE_ARC, ROLE_UPPER)
-        _observe(world, by_id, contacts[plate.plate_id], torque.subducting_boundary_mask(plate, inputs, reach_rad), SOURCE_SLAB, ROLE_LOWER)
+
+    step = contact_fronts.update_fronts(world, contacts, spacing_rad, reach_rad, retreat_distances, stats=stats)
+
+    for plate in plates:
+        c = contacts[plate.plate_id]
+        contact_fronts.attach_fronts_to_inputs(world, plate, c.inputs, reach_rad=reach_rad)
+        neighbours = cache.neighbours(plate, plates, reach_rad)
+        convergent, _, _, _ = torque.classify_boundary_nodes(plate, neighbours, c.inputs, reach_rad, cache, contested=c.contested)
+        c.convergent = convergent
+        closing = torque.boundary_closing_rate_m_per_s(plate, c.inputs)
+        _observe(world, by_id, c, continental_arc_band(plate, c.inputs, closing), SOURCE_ARC, ROLE_UPPER)
+        _observe(world, by_id, c, torque.subducting_boundary_mask(plate, c.inputs, reach_rad), SOURCE_SLAB, ROLE_LOWER)
     _expire_evidence(world, now)
 
-    fronts_by_pair = _detect_fronts(contacts, spacing_rad)
     masks = {
         pid: PlateCollisionMasks(
             lower=np.zeros(len(c.points), dtype=bool),
@@ -469,25 +469,25 @@ def observe_contacts(
         )
         for pid, c in contacts.items()
     }
-    # Expire first, so matching and every decision below only ever see live records.
-    expired = [r for r in world.collision_fronts if r.last_contact_years < now - FRONT_EXPIRY_YEARS]
-    if expired:
-        stats["fronts_expired"] += len(expired)
-        world.collision_fronts = [r for r in world.collision_fronts if r.last_contact_years >= now - FRONT_EXPIRY_YEARS]
 
+    pair_fronts = _collect_pair_collision_fronts(world, contacts, step, spacing_rad)
     polarity: dict[int, tuple[int, int]] = {}
-    for pair, fronts in fronts_by_pair.items():
-        segments = _match_fronts(world, pair, fronts, contacts, spacing_rad, now)
-        for segment, record in segments:
-            polarity[record.front_id] = (record.lower_plate_id, record.upper_plate_id)
+    for pair, front_segments in pair_fronts.items():
+        _update_pair_polarities(world, pair, front_segments, contacts, spacing_rad, now, stats)
+        for front, segment in front_segments:
+            pol = front.polarity
+            assert pol is not None
+            polarity[front.front_id] = (pol.lower_plate_id, front.upper_plate_id)
             for side, idx in segment.items():
+                if not len(idx):
+                    continue
                 m = masks[side]
-                if side == record.lower_plate_id:
+                if side == pol.lower_plate_id:
                     m.lower[idx] = True
                 else:
                     m.upper[idx] = True
-                m.front_id[idx] = record.front_id
-        stats["front_steps"] += len(segments)
+                m.front_id[idx] = front.front_id
+        stats["front_steps"] += len(front_segments)
 
     for pid, m in masks.items():
         contested = contacts[pid].contested
@@ -503,8 +503,6 @@ def observe_contacts(
     frame = PolarityFrame(elapsed_years=now, masks=masks, polarity=polarity)
     frame.contacts = _pair_contacts(frame, contacts, by_id, spacing_rad, reach_rad)
     world.collision_polarity_frame = frame
-    if getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False):
-        contact_fronts.update_fronts(world, contacts, spacing_rad, reach_rad, retreat_distances)
     stats["prepass_calls"] += 1
     stats["prepass_searches"] += cache.searches - searches_before
     stats["prepass_seconds"] += time.perf_counter() - start
@@ -589,8 +587,7 @@ def _pair_contacts(
 def finish_deform_pass(world: "World", years: float = 0.0) -> None:
     """Book how much of the deform pass the prepass's searches spared, and drop the step's
     search cache."""
-    if getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False):
-        contact_fronts.commit_deform_pass(world, years)
+    contact_fronts.commit_deform_pass(world, years)
     cache = world.boundary_search_cache
     if cache is not None:
         stats = _stats(world)
@@ -628,9 +625,103 @@ def _front_component_labels(points: np.ndarray, link: float) -> np.ndarray:
     return connected_components(graph, directed=False)[1]
 
 
-def _detect_fronts(contacts: dict[int, _Contact], spacing_rad: float) -> dict[tuple[int, int], list[dict[int, np.ndarray]]]:
-    """Every pair's connected continental contact fronts, each as {plate id: node indices}.
-    Pairs and fronts come out in a fixed order: pairs ascending, fronts by first node."""
+def _overlap_points(pts: np.ndarray, stored_pts: np.ndarray, tol: float) -> float:
+    if not len(pts) or not len(stored_pts):
+        return 0.0
+    near_f = np.isfinite(cKDTree(stored_pts).query(pts, distance_upper_bound=tol)[0])
+    near_r = np.isfinite(cKDTree(pts).query(stored_pts, distance_upper_bound=tol)[0])
+    return float(near_f.sum() + near_r.sum()) / float(len(pts) + len(stored_pts))
+
+
+def _match_or_create_continental_fallback(
+    world: "World",
+    pair: tuple[int, int],
+    contact_a: _Contact,
+    idx_a: np.ndarray,
+    contact_b: _Contact,
+    idx_b: np.ndarray,
+    spacing_rad: float,
+) -> ContactFront:
+    """Reuse an unmatched `ContactFront` of `pair` overlapping an uncovered continental-collision
+    component, or create a fallback `ContactFront` for it."""
+    a, b = pair
+    tol = FRONT_MATCH_SPACINGS * spacing_rad
+    pts_a = contact_a.points[idx_a]
+    pts_b = contact_b.points[idx_b]
+    best_score = 0.0
+    best_front: ContactFront | None = None
+    for f in world.contact_fronts:
+        if f.plate_ids != pair or math.isnan(f.inactive_since_years):
+            continue
+        score = 0.5 * _overlap_points(pts_a, geometry.to_world(contact_a.plate.frame, f.side_a_points), tol)
+        score += 0.5 * _overlap_points(pts_b, geometry.to_world(contact_b.plate.frame, f.side_b_points), tol)
+        if score > best_score:
+            best_score, best_front = score, f
+
+    created = contact_fronts.make_continental_fallback_front(world, pair, contact_a, idx_a, contact_b, idx_b, spacing_rad)
+    if best_front is not None:
+        best_front.side_a_points = created.side_a_points
+        best_front.side_b_points = created.side_b_points
+        best_front.normal = created.normal
+        best_front.length_m = created.length_m
+        best_front.boundary_class = created.boundary_class
+        best_front.inactive_since_years = math.nan
+        world.next_contact_front_id -= 1
+        return best_front
+    world.contact_fronts.append(created)
+    return created
+
+
+def _assign_component_to_fronts(
+    world: "World",
+    pair: tuple[int, int],
+    contacts: dict[int, _Contact],
+    step: contact_fronts.SlabStep,
+    pair_fronts: dict[int, ContactFront],
+    comp_a: np.ndarray,
+    comp_b: np.ndarray,
+    per_front: dict[int, dict[int, list[np.ndarray]]],
+    spacing_rad: float,
+) -> None:
+    a, b = pair
+    fids_a = step.node_front_id[a][comp_a]
+    fids_b = step.node_front_id[b][comp_b]
+    cov_a = np.isin(fids_a, list(pair_fronts)) if pair_fronts else np.zeros(len(comp_a), dtype=bool)
+    cov_b = np.isin(fids_b, list(pair_fronts)) if pair_fronts else np.zeros(len(comp_b), dtype=bool)
+    if np.any(cov_a) or np.any(cov_b):
+        for side, comp_idx, fids, cov in ((a, comp_a, fids_a, cov_a), (b, comp_b, fids_b, cov_b)):
+            for fid in np.unique(fids[cov]):
+                per_front[int(fid)][side].append(comp_idx[cov & (fids == fid)])
+        if not np.all(cov_a) or not np.all(cov_b):
+            cov_pts = np.concatenate([contacts[a].points[comp_a[cov_a]], contacts[b].points[comp_b[cov_b]]])
+            cov_fids = np.concatenate([fids_a[cov_a], fids_b[cov_b]])
+            tree = cKDTree(cov_pts)
+            for side, comp_idx, cov in ((a, comp_a, cov_a), (b, comp_b, cov_b)):
+                if not np.all(cov):
+                    uncov = comp_idx[~cov]
+                    _, near = tree.query(contacts[side].points[uncov])
+                    assigned = cov_fids[near]
+                    for fid in np.unique(assigned):
+                        per_front[int(fid)][side].append(uncov[assigned == fid])
+        return
+    fb = _match_or_create_continental_fallback(world, pair, contacts[a], comp_a, contacts[b], comp_b, spacing_rad)
+    pair_fronts[fb.front_id] = fb
+    if len(comp_a):
+        step.node_front_id[a][comp_a] = fb.front_id
+    if len(comp_b):
+        step.node_front_id[b][comp_b] = fb.front_id
+    per_front[fb.front_id][a].append(comp_a)
+    per_front[fb.front_id][b].append(comp_b)
+
+
+def _collect_pair_collision_fronts(
+    world: "World",
+    contacts: dict[int, _Contact],
+    step: contact_fronts.SlabStep,
+    spacing_rad: float,
+) -> dict[tuple[int, int], list[tuple[ContactFront, dict[int, np.ndarray]]]]:
+    """Group continental-collision nodes into connected components (`>= FRONT_MIN_NODES`) and project
+    eligible cells onto `ContactFront`s (creating fallback fronts only for uncovered components)."""
     sides: dict[tuple[int, int], dict[int, np.ndarray]] = defaultdict(dict)
     for pid, c in contacts.items():
         nb = c.inputs.neighbor_plate_id
@@ -644,171 +735,137 @@ def _detect_fronts(contacts: dict[int, _Contact], spacing_rad: float) -> dict[tu
             if len(sel):
                 sides[(min(pid, q), max(pid, q))][pid] = sel
 
+    active_by_pair: dict[tuple[int, int], dict[int, ContactFront]] = defaultdict(dict)
+    for f in world.contact_fronts:
+        if math.isnan(f.inactive_since_years):
+            active_by_pair[f.plate_ids][f.front_id] = f
+
     link = FRONT_LINK_SPACINGS * spacing_rad
-    out: dict[tuple[int, int], list[dict[int, np.ndarray]]] = {}
+    out: dict[tuple[int, int], list[tuple[ContactFront, dict[int, np.ndarray]]]] = {}
     for pair in sorted(sides):
         a, b = pair
         ia = sides[pair].get(a, np.zeros(0, dtype=np.int64))
         ib = sides[pair].get(b, np.zeros(0, dtype=np.int64))
         points = np.concatenate([contacts[a].points[ia], contacts[b].points[ib]])
-        n = len(points)
-        if n < FRONT_MIN_NODES:
+        if len(points) < FRONT_MIN_NODES:
             continue
         labels = _front_component_labels(points, link)
         _, first = np.unique(labels, return_index=True)
-        fronts = []
+        pair_fronts = active_by_pair[pair]
+        per_front: dict[int, dict[int, list[np.ndarray]]] = defaultdict(lambda: {a: [], b: []})
         for label in labels[np.sort(first)]:
             members = np.flatnonzero(labels == label)
             if len(members) < FRONT_MIN_NODES:
                 continue
-            fronts.append({a: ia[members[members < len(ia)]], b: ib[members[members >= len(ia)] - len(ia)]})
-        if fronts:
-            out[pair] = fronts
+            comp_a = ia[members[members < len(ia)]]
+            comp_b = ib[members[members >= len(ia)] - len(ia)]
+            _assign_component_to_fronts(world, pair, contacts, step, pair_fronts, comp_a, comp_b, per_front, spacing_rad)
+        if per_front:
+            out[pair] = [
+                (
+                    pair_fronts[fid],
+                    {
+                        side: (np.concatenate(parts) if parts else np.zeros(0, dtype=np.int64))
+                        for side, parts in per_front[fid].items()
+                    },
+                )
+                for fid in sorted(per_front)
+            ]
     return out
 
 
-def _overlap(front_points: np.ndarray, record_points: np.ndarray, tol: float) -> float:
-    """Dice overlap of two point sets on one plate: the share of both sets lying within `tol`
-    of the other."""
-    if not len(front_points) or not len(record_points):
-        return 0.0
-    near_f = np.isfinite(cKDTree(record_points).query(front_points, distance_upper_bound=tol)[0])
-    near_r = np.isfinite(cKDTree(front_points).query(record_points, distance_upper_bound=tol)[0])
-    return float(near_f.sum() + near_r.sum()) / float(len(front_points) + len(record_points))
-
-
-def _match_fronts(
-    world: "World", pair: tuple[int, int], fronts: list[dict[int, np.ndarray]], contacts: dict[int, _Contact], spacing_rad: float, now: float
-) -> list[tuple[dict[int, np.ndarray], CollisionFront]]:
-    """This pair's fronts matched to records: (segment, record) pairs, where a segment is a
-    front's nodes or, for a front two disagreeing records share, the part nearer one of them.
-
-    Fronts take prior records one to one by overlap. A front no free record overlaps but a
-    taken one does has split off it, and inherits its polarity. Several records overlapping
-    one front have grown together: records that agree on polarity merge into the oldest, and
-    records that disagree never merge -- each keeps the stretch nearer its own stored nodes,
-    so no stretch of contact ever changes polarity while it lasts."""
-    stats = _stats(world)
-    tol = FRONT_MATCH_SPACINGS * spacing_rad
-    records = [r for r in world.collision_fronts if r.plate_ids == pair]
-    stored_world = [
-        {side: geometry.to_world(contacts[side].plate.frame, r.side_points[side]) for side in pair if len(r.side_points.get(side, ()))}
-        for r in records
-    ]
-    scores = np.zeros((len(fronts), len(records)))
-    for j in range(len(records)):
-        for side, points in stored_world[j].items():
-            for i, front in enumerate(fronts):
-                scores[i, j] += 0.5 * _overlap(contacts[side].points[front[side]], points, tol)
-
-    assigned: dict[int, int] = {}
-    taken: set[int] = set()
-    candidates = sorted(
-        ((-scores[i, j], records[j].front_id, i, j) for i in range(len(fronts)) for j in range(len(records)) if scores[i, j] > 0.0)
-    )
-    for _, _, i, j in candidates:
-        if i in assigned or j in taken:
-            continue
-        assigned[i] = j
-        taken.add(j)
-
-    # Each matched front's group: its record plus every free record it also overlaps.
-    claimed = set(taken)
-    survivors: dict[int, list[int]] = {}
-    absorbed: set[int] = set()
-    for i in sorted(assigned):
-        group = [assigned[i]] + [int(j) for j in np.flatnonzero(scores[i] > 0.0) if int(j) not in claimed]
-        claimed.update(group)
-        by_lower: dict[int, list[int]] = defaultdict(list)
-        for j in group:
-            by_lower[records[j].lower_plate_id].append(j)
-        keep = []
-        for lower in sorted(by_lower):
-            members = sorted(by_lower[lower], key=lambda j: (records[j].established_years, records[j].front_id))
-            keep.append(members[0])
-            for j in members[1:]:
-                absorbed.add(records[j].front_id)
-                stats["fronts_merged"] += 1
-        if len(keep) > 1:
-            stats["conflicts_kept_apart"] += len(keep) - 1
-        survivors[i] = keep
-    if absorbed:
-        world.collision_fronts = [r for r in world.collision_fronts if r.front_id not in absorbed]
-
-    out: list[tuple[dict[int, np.ndarray], CollisionFront]] = []
-    for i, front in enumerate(fronts):
-        if i in survivors:
-            keep = survivors[i]
-            if len(keep) == 1:
-                segments = [(front, records[keep[0]])]
-            else:
-                segments = _segment(front, [stored_world[j] for j in keep], contacts)
-                segments = [(segment, records[keep[k]]) for k, segment in enumerate(segments) if segment is not None]
-            for _, record in segments:
-                record.contact_steps += 1
-        else:
-            overlapping = np.flatnonzero(scores[i] > 0.0)
-            if len(overlapping):
-                # Split: a front off a record already matched elsewhere inherits its polarity.
-                parent = records[int(max(overlapping, key=lambda j: (scores[i, j], -records[j].front_id)))]
-                record = _new_record(world, pair, now)
-                record.lower_plate_id = parent.lower_plate_id
-                record.source = parent.source
-                record.ambiguous = parent.ambiguous
-                record.fallback_basis = parent.fallback_basis
-                record.votes = dict(parent.votes)
-                record.established_years = parent.established_years
-                record.parent_id = parent.front_id
-                record.scope = parent.scope
-                stats["fronts_split"] += 1
-            else:
-                record = _new_record(world, pair, now)
-                _decide(world, record, front, contacts, spacing_rad)
-                stats["fronts_created"] += 1
-            world.collision_fronts.append(record)
-            segments = [(front, record)]
-        for segment, record in segments:
-            record.last_contact_years = now
-            for side in pair:
-                if len(segment[side]):
-                    record.side_points[side] = geometry.to_local(contacts[side].plate.frame, contacts[side].points[segment[side]])
-            out.append((segment, record))
-    return out
-
-
-def _segment(front: dict[int, np.ndarray], stored: list[dict[int, np.ndarray]], contacts: dict[int, _Contact]) -> list[dict[int, np.ndarray] | None]:
-    """Split one front's nodes between records that disagree: each node goes to the record
-    whose stored nodes on the same plate are nearest (ties to the first). None for a record
-    left with no nodes this step."""
-    owner: dict[int, np.ndarray] = {}
-    for side, idx in front.items():
-        points = contacts[side].points[idx]
-        dist = np.full((len(stored), len(idx)), np.inf)
-        for k, record_points in enumerate(stored):
-            if side in record_points and len(idx):
-                dist[k] = cKDTree(record_points[side]).query(points)[0]
-        owner[side] = np.argmin(dist, axis=0) if len(idx) else np.zeros(0, dtype=int)
-    out = []
-    for k in range(len(stored)):
-        segment = {side: idx[owner[side] == k] for side, idx in front.items()}
-        out.append(segment if any(len(v) for v in segment.values()) else None)
-    return out
-
-
-def _new_record(world: "World", pair: tuple[int, int], now: float) -> CollisionFront:
-    record = CollisionFront(
-        front_id=world.next_collision_front_id,
-        plate_ids=pair,
-        lower_plate_id=pair[0],
+def _new_polarity(pair: tuple[int, int], now: float) -> CollisionPolarity:
+    return CollisionPolarity(
+        lower_plate_id=int(pair[0]),
         source="fallback",
         ambiguous=False,
         fallback_basis=None,
         votes={},
-        established_years=now,
-        last_contact_years=now,
+        established_years=float(now),
+        last_contact_years=float(now),
     )
-    world.next_collision_front_id += 1
-    return record
+
+
+def _update_pair_polarities(
+    world: "World",
+    pair: tuple[int, int],
+    front_segments: list[tuple[ContactFront, dict[int, np.ndarray]]],
+    contacts: dict[int, _Contact],
+    spacing_rad: float,
+    now: float,
+    stats: dict,
+) -> None:
+    """Update existing polarities and run two-pass order-independent decision for newly colliding fronts."""
+    undecided: list[tuple[ContactFront, dict[int, np.ndarray]]] = []
+    for front, seg in front_segments:
+        if front.polarity is not None:
+            front.polarity.last_contact_years = float(now)
+            front.polarity.contact_steps += 1
+        else:
+            undecided.append((front, seg))
+    if not undecided:
+        return
+
+    a, b = pair
+    radius = EVIDENCE_LOOKUP_SPACINGS * spacing_rad
+    ambiguous_local: dict[int, dict[str, float]] = {}
+    remaining: list[tuple[ContactFront, dict[int, np.ndarray]]] = []
+
+    # Pass 1: evaluate local "front" evidence across all newly colliding fronts first.
+    for front, seg in undecided:
+        def near_front(side: int, store: EvidenceStore, seg=seg) -> np.ndarray:
+            other = b if side == a else a
+            look = contacts[side].points[seg[side]] if len(seg[side]) else contacts[other].points[seg[other]]
+            rows = geometry.to_world(contacts[side].plate.frame, store.local_points())
+            return np.isfinite(cKDTree(look).query(rows, distance_upper_bound=radius)[0])
+
+        pol = _new_polarity(pair, now)
+        positive, negative = _tally(world, pair, near_front)
+        outcome = _judge(world, pair, pol, positive, negative)
+        if outcome == "decided":
+            pol.votes = {name: float(positive[k] - negative[k]) for k, name in enumerate(SOURCE_NAMES)}
+            pol.scope = "front"
+            front.polarity = pol
+            stats["fronts_created"] += 1
+            stats[f"decided_{pol.source}"] += 1
+            stats["scope_front"] += 1
+        elif outcome == "ambiguous":
+            ambiguous_local[front.front_id] = {name: float(positive[k] - negative[k]) for k, name in enumerate(SOURCE_NAMES)}
+            remaining.append((front, seg))
+        else:
+            remaining.append((front, seg))
+
+    # Pass 2a: locally ambiguous fronts go straight to fallback.
+    still_undecided: list[tuple[ContactFront, dict[int, np.ndarray]]] = []
+    for front, seg in remaining:
+        if front.front_id in ambiguous_local:
+            pol = _new_polarity(pair, now)
+            pol.ambiguous = True
+            pol.votes = ambiguous_local[front.front_id]
+            pol.source = "fallback"
+            pol.scope = "fallback"
+            pol.lower_plate_id, pol.fallback_basis = _fallback(front, seg, contacts, spacing_rad)
+            front.polarity = pol
+            stats["fronts_created"] += 1
+            stats["decided_fallback"] += 1
+            stats["fallback_ambiguous"] += 1
+            stats[f"fallback_{pol.fallback_basis}"] += 1
+        else:
+            still_undecided.append((front, seg))
+
+    # Pass 2b: propagate / pair-evidence / fallback in deterministic nearest-sibling order.
+    while still_undecided:
+        candidates = []
+        for idx, (front, seg) in enumerate(still_undecided):
+            sibling, gap = _nearest_pair_record(world, front, seg, contacts)
+            candidates.append((gap, front.front_id, idx, front, seg, sibling))
+        candidates.sort(key=lambda item: (item[0], item[1]))
+        gap, _, chosen_idx, front, seg, sibling = candidates[0]
+        still_undecided.pop(chosen_idx)
+        pol = _new_polarity(pair, now)
+        _decide_nonlocal(world, pair, pol, front, seg, contacts, spacing_rad, (sibling, gap))
+        front.polarity = pol
+        stats["fronts_created"] += 1
 
 
 def _verdict(positive: float, negative: float) -> str | None:
@@ -841,18 +898,18 @@ def _tally(world: "World", pair: tuple[int, int], select) -> tuple[np.ndarray, n
     return positive, negative
 
 
-def _judge(world: "World", record: CollisionFront, positive: np.ndarray, negative: np.ndarray) -> str | None:
-    """Apply one tier's evidence to `record`: physical sources decide when they agree, the arc
+def _judge(world: "World", pair: tuple[int, int], pol: CollisionPolarity, positive: np.ndarray, negative: np.ndarray) -> str | None:
+    """Apply one tier's evidence to `pol`: physical sources decide when they agree, the arc
     cue only without them. Returns "decided", "ambiguous" or None (no evidence)."""
     stats = _stats(world)
-    a, b = record.plate_ids
+    a, b = pair
     physical = list(_PHYSICAL_SOURCES)
     verdict = _verdict(float(positive[physical].sum()), float(negative[physical].sum()))
     arc_verdict = _verdict(float(positive[SOURCE_ARC]), float(negative[SOURCE_ARC]))
     if verdict in ("a", "b"):
         winning = positive if verdict == "a" else negative
-        record.source = SOURCE_NAMES[physical[int(np.argmax(winning[physical]))]]
-        record.lower_plate_id = b if verdict == "a" else a
+        pol.source = SOURCE_NAMES[physical[int(np.argmax(winning[physical]))]]
+        pol.lower_plate_id = int(b if verdict == "a" else a)
         if arc_verdict in ("a", "b") and arc_verdict != verdict:
             stats["arc_overruled"] += 1
         return "decided"
@@ -860,8 +917,8 @@ def _judge(world: "World", record: CollisionFront, positive: np.ndarray, negativ
         stats["ambiguous_physical"] += 1
         return "ambiguous"
     if arc_verdict in ("a", "b"):
-        record.source = "arc"
-        record.lower_plate_id = b if arc_verdict == "a" else a
+        pol.source = "arc"
+        pol.lower_plate_id = int(b if arc_verdict == "a" else a)
         return "decided"
     if arc_verdict == "ambiguous":
         stats["ambiguous_opposing_arcs"] += 1
@@ -869,127 +926,100 @@ def _judge(world: "World", record: CollisionFront, positive: np.ndarray, negativ
     return None
 
 
-def _decide(world: "World", record: CollisionFront, front: dict[int, np.ndarray], contacts: dict[int, _Contact], spacing_rad: float) -> None:
-    """Set a new record's polarity, from the first of these that can decide:
-
-    1. "front": evidence on either plate within `EVIDENCE_LOOKUP_SPACINGS` of the front.
-    2. "record": a live front of the same pair within `FRONT_INHERIT_SPACINGS`, whose
-       polarity this one copies. A fragment beside an established front is part of the same
-       collision; deciding it afresh lets it disagree, and when the two grow together one of
-       them would have to give way.
-    3. "pair": evidence anywhere on either plate that names the other as the neighbour --
-       still this pair's own recent history, from elsewhere along their shared boundary. A
-       collision often starts as a few continental cells touching along a margin whose
-       subduction was recorded a few hundred km away.
-    4. "record": the nearest live front of the same pair at any distance.
-    5. "fallback": `_fallback`'s heuristic.
-
-    Contradictory evidence at the front stops the search there: it is ambiguous, and evidence
-    from farther away can't be trusted over it, so the fallback decides."""
+def _decide_nonlocal(
+    world: "World",
+    pair: tuple[int, int],
+    pol: CollisionPolarity,
+    front: ContactFront,
+    seg: dict[int, np.ndarray],
+    contacts: dict[int, _Contact],
+    spacing_rad: float,
+    sibling_info: tuple[ContactFront | None, float],
+) -> None:
+    """Pass 2b tiers (adjacent -> pair -> any_record -> fallback) for a newly colliding front
+    that had no local tier-1 evidence in Pass 1."""
     stats = _stats(world)
-    a, b = record.plate_ids
-    radius = EVIDENCE_LOOKUP_SPACINGS * spacing_rad
-
-    def near_front(side: int, store: EvidenceStore) -> np.ndarray:
-        other = b if side == a else a
-        look = contacts[side].points[front[side]] if len(front[side]) else contacts[other].points[front[other]]
-        rows = geometry.to_world(contacts[side].plate.frame, store.local_points())
-        return np.isfinite(cKDTree(look).query(rows, distance_upper_bound=radius)[0])
+    a, b = pair
+    sibling, gap = sibling_info
 
     def naming_other(side: int, store: EvidenceStore) -> np.ndarray:
         return store.neighbour == (b if side == a else a)
 
-    sibling, gap = _nearest_pair_record(world, record, front, contacts)
-
     def inherit() -> bool:
-        if sibling is None:
+        if sibling is None or sibling.polarity is None:
             return False
-        record.lower_plate_id = sibling.lower_plate_id
-        record.source = "inherited"
-        record.scope = "record"
-        record.parent_id = sibling.front_id
+        pol.lower_plate_id = int(sibling.polarity.lower_plate_id)
+        pol.source = "inherited"
+        pol.scope = "record"
+        pol.parent_id = int(sibling.front_id)
         stats["decided_inherited"] += 1
         stats["scope_record"] += 1
         return True
 
-    tiers = (("front", near_front), ("adjacent", None), ("pair", naming_other), ("any_record", None))
-    for scope, select in tiers:
-        if select is None:
-            # A front of the same pair close by is the same collision: copy it. Farther away,
-            # the pair's own evidence comes first.
-            if (scope == "any_record" or gap <= FRONT_INHERIT_SPACINGS * spacing_rad) and inherit():
-                return
-            continue
-        positive, negative = _tally(world, record.plate_ids, select)
-        outcome = _judge(world, record, positive, negative)
-        if outcome is None:
-            continue
-        record.votes = {name: float(positive[k] - negative[k]) for k, name in enumerate(SOURCE_NAMES)}
-        record.scope = scope
-        if outcome == "decided":
-            stats[f"decided_{record.source}"] += 1
-            stats[f"scope_{scope}"] += 1
-            return
-        record.ambiguous = True
-        break
+    if gap <= FRONT_INHERIT_SPACINGS * spacing_rad and inherit():
+        return
 
-    record.source = "fallback"
-    record.scope = "fallback"
-    record.lower_plate_id, record.fallback_basis = _fallback(record.plate_ids, front, contacts, spacing_rad)
+    positive, negative = _tally(world, pair, naming_other)
+    outcome = _judge(world, pair, pol, positive, negative)
+    if outcome is not None:
+        pol.votes = {name: float(positive[k] - negative[k]) for k, name in enumerate(SOURCE_NAMES)}
+        pol.scope = "pair"
+        if outcome == "decided":
+            stats[f"decided_{pol.source}"] += 1
+            stats["scope_pair"] += 1
+            return
+        pol.ambiguous = True
+    elif inherit():
+        return
+
+    pol.source = "fallback"
+    pol.scope = "fallback"
+    pol.lower_plate_id, pol.fallback_basis = _fallback(front, seg, contacts, spacing_rad)
     stats["decided_fallback"] += 1
-    stats["fallback_ambiguous" if record.ambiguous else "fallback_no_evidence"] += 1
-    stats[f"fallback_{record.fallback_basis}"] += 1
+    stats["fallback_ambiguous" if pol.ambiguous else "fallback_no_evidence"] += 1
+    stats[f"fallback_{pol.fallback_basis}"] += 1
 
 
 def _nearest_pair_record(
-    world: "World", record: CollisionFront, front: dict[int, np.ndarray], contacts: dict[int, _Contact]
-) -> tuple[CollisionFront | None, float]:
-    """The live record of the same pair whose stored nodes come closest to this front, ties to
-    the lower id, and that distance; (None, inf) if the pair has no other record."""
+    world: "World", front: ContactFront, seg: dict[int, np.ndarray], contacts: dict[int, _Contact]
+) -> tuple[ContactFront | None, float]:
+    """The live polarized front of the same pair whose stored nodes come closest to `seg`, ties
+    to the lower id, and that distance; (None, inf) if the pair has no other polarized front."""
     best: tuple[float, int] | None = None
     chosen = None
-    for other in world.collision_fronts:
-        if other.plate_ids != record.plate_ids or other.front_id == record.front_id:
+    a, b = front.plate_ids
+    for other in world.contact_fronts:
+        if other.plate_ids != front.plate_ids or other.front_id == front.front_id or other.polarity is None:
+            continue
+        if not math.isnan(other.inactive_since_years):
             continue
         gap = np.inf
-        for side in record.plate_ids:
-            stored = other.side_points.get(side)
-            if stored is None or not len(stored) or not len(front[side]):
+        for side, stored in ((a, other.side_a_points), (b, other.side_b_points)):
+            if not len(stored) or not len(seg[side]):
                 continue
             stored_world = geometry.to_world(contacts[side].plate.frame, stored)
-            gap = min(gap, float(cKDTree(stored_world).query(contacts[side].points[front[side]])[0].min()))
+            gap = min(gap, float(cKDTree(stored_world).query(contacts[side].points[seg[side]])[0].min()))
         key = (gap, other.front_id)
         if best is None or key < best:
             best, chosen = key, other
     return chosen, (best[0] if best is not None else np.inf)
 
 
-def _fallback(pair: tuple[int, int], front: dict[int, np.ndarray], contacts: dict[int, _Contact], spacing_rad: float) -> tuple[int, str]:
-    """Heuristic polarity when the evidence can't decide. Returns (lower plate id, basis).
-
-    1. "motion": the plate moving faster into the front, in the mantle frame (`omega` is
-       absolute), goes down -- it's the one being driven into the boundary. Absolute motion
-       depends on the reference frame and on trench motion, so this is a guess, not a test.
-    2. "size": within `FALLBACK_SPEED_TIE_M_PER_S`, the smaller plate by area goes down.
-    3. "plate_id": equal areas, the lower id goes down, so the result is still deterministic.
-
-    Column buoyancy is deliberately not used: without a thermal density term every column in
-    this model is buoyant (#315), so it can't say which side sinks."""
-    a, b = pair
+def _fallback(
+    front: ContactFront, seg: dict[int, np.ndarray], contacts: dict[int, _Contact], spacing_rad: float
+) -> tuple[int, str]:
+    """Heuristic polarity when the evidence can't decide. Returns (lower plate id, basis)."""
+    a, b = front.plate_ids
     speed = {}
-    for side in pair:
+    for side in (a, b):
         other = b if side == a else a
-        if len(front[side]):
-            points = contacts[side].points[front[side]]
-            toward = contacts[side].inputs.direction_to_neighbor[front[side]]
-        else:
-            points = contacts[other].points[front[other]]
-            toward = -contacts[other].inputs.direction_to_neighbor[front[other]]
+        points = contacts[side].points[seg[side]] if len(seg[side]) else contacts[other].points[seg[other]]
+        toward = front.normal if side == a else -front.normal
         velocity = np.cross(np.asarray(contacts[side].plate.omega, dtype=float), points)
         speed[side] = float(np.mean(np.sum(velocity * toward, axis=-1))) * lithosphere.PLANET_RADIUS_M / torque.SECONDS_PER_YEAR
     if abs(speed[a] - speed[b]) > FALLBACK_SPEED_TIE_M_PER_S:
         return (a if speed[a] > speed[b] else b), "motion"
-    area = {side: float(np.sum(contacts[side].plate.accounting_areas_m2(spacing_rad))) for side in pair}
+    area = {side: float(np.sum(contacts[side].plate.accounting_areas_m2(spacing_rad))) for side in (a, b)}
     if not np.isclose(area[a], area[b], rtol=1e-9, atol=0.0):
         return (a if area[a] < area[b] else b), "size"
     return a, "plate_id"
@@ -1010,38 +1040,59 @@ def begin_topology(world: "World") -> dict[int, np.ndarray]:
     return frames
 
 
-def rehome_pre_split(world: "World") -> None:
-    """Re-home contact fronts for merges, removals and defragmentation before `rift_damage.damage_pass`."""
+def _topology_unchanged(world: "World", frames_before: dict[int, np.ndarray], lineage: list[tuple[int, int]]) -> bool:
+    if lineage or len(world.plates) != len(frames_before):
+        return False
+    return all(
+        (prev := frames_before.get(p.plate_id)) is not None and np.array_equal(p.frame, prev)
+        for p in world.plates
+    )
+
+
+def rehome_pre_merge(world: "World") -> None:
+    """Re-home contact fronts after defunct-plate removal and defragmentation, before
+    `merge_split.update_collision_progress` reads active fronts."""
     state = _TOPOLOGY_STATE.get(id(world))
     if state is None:
         return
     frames_before, offset = state
     lineage = world.topology_lineage or []
-    if world.contact_fronts:
-        contact_fronts.rehome_topology(world, frames_before, lineage[offset:])
+    slice_lin = lineage[offset:]
+    if world.contact_fronts and not _topology_unchanged(world, frames_before, slice_lin):
+        contact_fronts.rehome_topology(world, frames_before, slice_lin, stats=_stats(world))
     _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
-def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None:  # noqa: C901
-    """Move evidence and front records onto the plates that now carry them. A plate that
-    merged into another, split, or fragmented hands each stored point to whichever of its
-    descendants now holds that ground; a plate that vanished with no descendant takes its
-    evidence and fronts with it. A front split between descendants keeps a record for every
-    stretch of contact that survives (at least `FRONT_MIN_NODES` nodes across both sides,
-    except the largest, which is always kept), all with the parent's frozen decision. A stretch whose
-    two sides end up on one plate is dropped: the suture is now internal."""
+def rehome_pre_split(world: "World") -> None:
+    """Re-home contact fronts for merges before `rift_damage.damage_pass`, and refresh front classes."""
+    state = _TOPOLOGY_STATE.get(id(world))
+    if state is None:
+        return
+    frames_before, offset = state
+    lineage = world.topology_lineage or []
+    slice_lin = lineage[offset:]
+    if world.contact_fronts and not _topology_unchanged(world, frames_before, slice_lin):
+        contact_fronts.rehome_topology(world, frames_before, slice_lin, stats=_stats(world))
+        contact_fronts.refresh_front_classes(world)
+    _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
+
+
+def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None:
+    """Move evidence and unified `ContactFront` records onto the plates that now carry them."""
     lineage = world.topology_lineage or []
     world.topology_lineage = None
     state = _TOPOLOGY_STATE.pop(id(world), None)
+    stats = _stats(world)
     if world.contact_fronts:
         if state is not None:
             cf_frames, offset = state
-            contact_fronts.rehome_topology(world, cf_frames, lineage[offset:])
-        else:
-            contact_fronts.rehome_topology(world, frames_before, lineage)
+            slice_lin = lineage[offset:]
+            if not _topology_unchanged(world, cf_frames, slice_lin):
+                contact_fronts.rehome_topology(world, cf_frames, slice_lin, stats=stats)
+        elif not _topology_unchanged(world, frames_before, lineage):
+            contact_fronts.rehome_topology(world, frames_before, lineage, stats=stats)
     live, children, tol = contact_fronts.topology_context(world, frames_before, lineage)
 
-    stats = _stats(world)
     for pid in sorted(world.collision_evidence):
         if not contact_fronts.plate_changed(pid, live, children, frames_before):
             continue
@@ -1062,71 +1113,6 @@ def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None: 
                     "count": store.count[sel],
                 },
             )
-
-    kept: list[CollisionFront] = []
-    for record in world.collision_fronts:
-        if not any(contact_fronts.plate_changed(side, live, children, frames_before) for side in record.plate_ids):
-            kept.append(record)
-            continue
-        # Each side's parts: (plate now holding them, their world positions), one per
-        # descendant holding any of the front's nodes on that side.
-        parts: dict[int, list[tuple[int, np.ndarray]]] = {}
-        for side in record.plate_ids:
-            stored = record.side_points.get(side, np.zeros((0, 3)))
-            if not contact_fronts.plate_changed(side, live, children, frames_before):
-                # Unchanged, it stays one part -- even with no stored nodes, as a front detected
-                # from the other side only has.
-                parts[side] = [(side, geometry.to_world(live[side].frame, stored))]
-                continue
-            world_xyz, owner = contact_fronts.topology_owners(side, stored, frames_before, children, live, tol)
-            parts[side] = [(int(pid), world_xyz[owner == pid]) for pid in np.unique(owner[owner >= 0])]
-        a, b = record.plate_ids
-        if not parts[a] or not parts[b]:
-            stats["fronts_dropped_topology"] += 1
-            continue
-        # Each node pairs with the part across the contact nearest to it. A pair of parts that
-        # some node pairs is a stretch of contact; it holds its nodes on both sides that chose
-        # that pairing. So a split on either side (or both) leaves one piece per surviving
-        # stretch, and the side that didn't split is shared out among them.
-        partner = {a: contact_fronts.topology_partners(parts[a], parts[b]), b: contact_fronts.topology_partners(parts[b], parts[a])}
-        combos = {(ka, int(kb)) for ka, near in enumerate(partner[a]) for kb in np.unique(near)}
-        combos |= {(int(ka), kb) for kb, near in enumerate(partner[b]) for ka in np.unique(near)}
-        pieces = []
-        for ka, kb in sorted(combos):
-            (pid_a, points_a), (pid_b, points_b) = parts[a][ka], parts[b][kb]
-            points_a = points_a[partner[a][ka] == kb]
-            points_b = points_b[partner[b][kb] == ka]
-            if pid_a == pid_b:
-                stats["fronts_fused"] += 1
-                continue
-            pieces.append((len(points_a) + len(points_b), pid_a, pid_b, points_a, points_b))
-        # The largest piece keeps the record whatever its size, as re-homing always has. Every
-        # other piece is a stretch a split left on another daughter: a child with the same
-        # frozen decision when it holds at least FRONT_MIN_NODES nodes across both sides (the
-        # threshold front detection applies), envelope fuzz otherwise.
-        pieces.sort(key=lambda piece: (-piece[0], piece[1], piece[2]))
-        pieces = pieces[:1] + [piece for piece in pieces[1:] if piece[0] >= FRONT_MIN_NODES]
-        if not pieces:
-            continue
-        for n, (_, pid_a, pid_b, points_a, points_b) in enumerate(pieces):
-            target = record if n == 0 else _new_record(world, record.plate_ids, record.established_years)
-            if n > 0:
-                target.source = record.source
-                target.ambiguous = record.ambiguous
-                target.fallback_basis = record.fallback_basis
-                target.votes = dict(record.votes)
-                target.scope = record.scope
-                target.last_contact_years = record.last_contact_years
-                target.contact_steps = record.contact_steps
-                target.parent_id = record.front_id
-                stats["fronts_split_topology"] += 1
-            target.lower_plate_id = pid_a if record.lower_plate_id == a else pid_b
-            target.plate_ids = (min(pid_a, pid_b), max(pid_a, pid_b))
-            target.side_points = {
-                pid: geometry.to_local(live[pid].frame, points) for pid, points in ((pid_a, points_a), (pid_b, points_b)) if len(points)
-            }
-            kept.append(target)
-    world.collision_fronts = kept
 
 
 def note_lineage(world: "World", parent_id: int, child_id: int) -> None:
@@ -1152,7 +1138,7 @@ def summary(world: "World") -> dict:
     return {
         "counters": stats,
         "fronts_active": len(world.collision_polarity_frame.polarity) if world.collision_polarity_frame is not None else 0,
-        "front_records": len(world.collision_fronts),
+        "front_records": sum(1 for f in world.contact_fronts if f.polarity is not None),
         "evidence_bins": int(sum(len(s) for s in world.collision_evidence.values())),
         "decision_share": {name: share(stats[f"decided_{name}"]) for name in sources},
         "scope_share": {name: share(stats[f"scope_{name}"]) for name in ("front", "record", "pair")},

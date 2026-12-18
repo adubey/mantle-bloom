@@ -11,6 +11,7 @@ from scipy.spatial import ConvexHull, QhullError
 
 from . import (
     collision_polarity,
+    contact_fronts,
     cratons,
     crust_transfer,
     faults,
@@ -324,14 +325,11 @@ class World:
     # `default_factory` field -> backfilled on load (see persistence._backfill_added_fields).
     stats_history: list[dict] = field(default_factory=list)
     # Collision polarity (issue #318, collision_polarity.py): plate id -> that plate's binned
-    # subduction evidence in its own local frame, the persistent continental contact-front
-    # records with their frozen lower/upper plate, and cumulative diagnostics counters.
-    # `default_factory` fields -> backfilled on load; `next_collision_front_id` is a plain-int
-    # default, so an old pickle falls through to 0.
+    # subduction evidence in its own local frame, and cumulative diagnostics counters.
+    # Continental front polarities are stored on unified `contact_fronts` (`ContactFront.polarity`).
+    # `default_factory` fields -> backfilled on load.
     collision_evidence: dict = field(default_factory=dict)
-    collision_fronts: list = field(default_factory=list)
     collision_polarity_stats: dict = field(default_factory=dict)
-    next_collision_front_id: int = 0
     # This step's frozen polarity and per-plate lower/upper masks
     # (`collision_polarity.PolarityFrame`), set by the prepass before any plate deforms and
     # left in place until the next step's prepass replaces it.
@@ -840,6 +838,8 @@ def _rotate_world_to_clear_poles(world: World) -> None:
         plate.set_omega(rotation @ plate.omega)
     for center in world.mantle_centers:
         center.position = rotation @ center.position
+    for front in getattr(world, "contact_fronts", ()):
+        front.normal = geometry.normalize(rotation @ front.normal)
     world.pinned_omegas = {plate_id: rotation @ omega for plate_id, omega in world.pinned_omegas.items()}
 
 
@@ -1033,6 +1033,7 @@ def generate_world_progress(
         geology.seed_initial_soil(world.plates, seed, initial_soil_maturity)
     if keep_land_off_poles and sketch is None and premade_world_id is None and painted is None:
         _rotate_world_to_clear_poles(world)
+    contact_fronts.ensure_fronts(world)
     # 3/4: relief and soil behind us, into the finish bootstrap. Arbitrary equal
     # subdivision of the final third, same fiction as the thirds themselves (#611).
     if clock.due():
@@ -1078,6 +1079,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     continental_ledger.ensure_initialized(world)
     # Seed the starting continents' deep interiors as pre-existing cratons (cratons.py).
     cratons.ensure_initialized(world)
+    contact_fronts.ensure_fronts(world)
     world.log_event(log_message)
     world.record_stats(force=True)  # the elapsed_years=0 baseline entry -- see World.stats_history
 

@@ -1,0 +1,258 @@
+{
+ "issue": 1261,
+ "baseline_commit": "919cb7ee4445d51605b5ca68bbf3316f8b3cefc6",
+ "b1_commit": "03a9456e",
+ "branch_commit": "184e4ae222af53488127aeacb2647bb235917f81",
+ "b1_bit_identity": {
+  "seed": 591453549,
+  "steps": 20,
+  "node_density": 1.0,
+  "baseline_sha256": "b84be9aa2c7fdc25358a1c19a76a58ca37a5392dd93fb89e70dee52f56f22474",
+  "b1_sha256": "b84be9aa2c7fdc25358a1c19a76a58ca37a5392dd93fb89e70dee52f56f22474",
+  "bit_identical": true
+ },
+ "density4_timing": {
+  "seeds": [
+   106533960,
+   146046339,
+   487506346
+  ],
+  "steps_per_seed": 10,
+  "base_total_s": 91.35750266499963,
+  "feat_total_s": 92.1273352460048,
+  "delta_pct": 0.84265939692779,
+  "base_per_seed": [
+   {
+    "seed": 106533960,
+    "mean_s": 3.1736007708001126,
+    "median_s": 3.1134391670020705,
+    "total_s": 31.736007708001125
+   },
+   {
+    "seed": 146046339,
+    "mean_s": 2.9746181789996626,
+    "median_s": 2.936276270498638,
+    "total_s": 29.746181789996626
+   },
+   {
+    "seed": 487506346,
+    "mean_s": 2.9875313167001876,
+    "median_s": 3.032544271001825,
+    "total_s": 29.875313167001877
+   }
+  ],
+  "feat_per_seed": [
+   {
+    "seed": 106533960,
+    "mean_s": 3.1375923497995246,
+    "median_s": 3.062860374997399,
+    "total_s": 31.375923497995245
+   },
+   {
+    "seed": 146046339,
+    "mean_s": 3.0613309832006053,
+    "median_s": 3.028486499995779,
+    "total_s": 30.613309832006053
+   },
+   {
+    "seed": 487506346,
+    "mean_s": 3.0138101916003506,
+    "median_s": 3.061993541501579,
+    "total_s": 30.138101916003507
+   }
+  ],
+  "g1_build_cost_share_median": 0.018830292787825012,
+  "g1_coverage_median": 0.9985182833058088,
+  "g1_ledger_max_residual": 1.5539538896901944e-15
+ },
+ "replay_5myr": {
+  "save_name": "mantle-bloom-seed443034896-67400000y.bloom",
+  "save_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+  "horizon_myr": 5.0,
+  "steps": 50,
+  "elapsed_myr": 72.4,
+  "base_concurrent_stress_load": true,
+  "base": {
+   "step_runtime_sum_s": 6263.231807667988,
+   "plate_count": 15,
+   "land_area_km2": 48364132.067593485,
+   "continental_area_km2": 297377477.2557616,
+   "emergent_continental_area_km2": 48291153.95009088,
+   "continental_material_live_km3": 178925079.787163,
+   "hm_volume_all_km3": 4226314459.8294525,
+   "hm_continental_km3": 600415649.087528,
+   "hm_oceanic_km3": 3625898810.741925,
+   "hm_ledger_residual_km3": 2.682209014892578e-07,
+   "unattributed_hm_sum_km3": 0.0
+  },
+  "feat": {
+   "step_runtime_sum_s": 5888.803405495986,
+   "wall_runtime_s": 5888.894309282303,
+   "peak_memory_mb": 1949.515625,
+   "plate_count": 14,
+   "land_area_km2": 47640130.93034615,
+   "continental_area_km2": 296827240.2444425,
+   "emergent_continental_area_km2": 47537469.75951197,
+   "continental_material_live_km3": 179514841.4478766,
+   "hm_volume_all_km3": 4224799875.4113684,
+   "hm_continental_km3": 601911786.5739567,
+   "hm_oceanic_km3": 3622888088.837412,
+   "hm_ledger_residual_km3": -2.682209014892578e-07,
+   "unattributed_hm_sum_km3": 0.0
+  }
+ },
+ "dev200_plates_only": {
+  "seeds": [
+   106533960,
+   146046339,
+   487506346,
+   494568917,
+   591453549
+  ],
+  "steps_per_seed": 200,
+  "base": [
+   {
+    "seed": 106533960,
+    "runtime_s": 440.9008761669975,
+    "plates": 71,
+    "land_frac": 0.27867655079852705,
+    "cont_frac": 0.3192252093940839,
+    "em_cont_km2": 144810912.84422705,
+    "hc_cont_m": 61342.3244700761,
+    "hm_mean_m": 56751.20597977431,
+    "active_contact_fronts": 0,
+    "polarized_fronts": 0,
+    "legacy_fronts": 30,
+    "slab_ledger_res": 0.0
+   },
+   {
+    "seed": 146046339,
+    "runtime_s": 406.3706692499982,
+    "plates": 80,
+    "land_frac": 0.38258289003356116,
+    "cont_frac": 0.4287089844499934,
+    "em_cont_km2": 190722509.4787759,
+    "hc_cont_m": 49374.11190361174,
+    "hm_mean_m": 59620.80108646912,
+    "active_contact_fronts": 0,
+    "polarized_fronts": 0,
+    "legacy_fronts": 64,
+    "slab_ledger_res": 0.0
+   },
+   {
+    "seed": 487506346,
+    "runtime_s": 374.3171739590034,
+    "plates": 69,
+    "land_frac": 0.3920724710325544,
+    "cont_frac": 0.4075892081594707,
+    "em_cont_km2": 196554060.50923875,
+    "hc_cont_m": 62328.72623210637,
+    "hm_mean_m": 60628.966066340676,
+    "active_contact_fronts": 0,
+    "polarized_fronts": 0,
+    "legacy_fronts": 50,
+    "slab_ledger_res": 0.0
+   },
+   {
+    "seed": 494568917,
+    "runtime_s": 349.12509899999714,
+    "plates": 65,
+    "land_frac": 0.25227782873684584,
+    "cont_frac": 0.3565204970297638,
+    "em_cont_km2": 127597921.18531531,
+    "hc_cont_m": 41561.62109208868,
+    "hm_mean_m": 58958.874554102076,
+    "active_contact_fronts": 0,
+    "polarized_fronts": 0,
+    "legacy_fronts": 26,
+    "slab_ledger_res": 0.0
+   },
+   {
+    "seed": 591453549,
+    "runtime_s": 396.45915799999784,
+    "plates": 66,
+    "land_frac": 0.2242912898522873,
+    "cont_frac": 0.43466865052497644,
+    "em_cont_km2": 113799694.63038275,
+    "hc_cont_m": 35653.90584576069,
+    "hm_mean_m": 62342.524421609254,
+    "active_contact_fronts": 0,
+    "polarized_fronts": 0,
+    "legacy_fronts": 41,
+    "slab_ledger_res": 0.0
+   }
+  ],
+  "feat": [
+   {
+    "seed": 106533960,
+    "runtime_s": 425.0295802920009,
+    "plates": 60,
+    "land_frac": 0.2722659769994645,
+    "cont_frac": 0.31228757170005556,
+    "em_cont_km2": 138800804.9512722,
+    "hc_cont_m": 64622.175207149645,
+    "hm_mean_m": 58748.22870136393,
+    "active_contact_fronts": 258,
+    "polarized_fronts": 33,
+    "legacy_fronts": null,
+    "slab_ledger_res": 0.0
+   },
+   {
+    "seed": 146046339,
+    "runtime_s": 315.87464183299744,
+    "plates": 41,
+    "land_frac": 0.38746687471684904,
+    "cont_frac": 0.4150808861861032,
+    "em_cont_km2": 192926543.35898358,
+    "hc_cont_m": 50648.319641606555,
+    "hm_mean_m": 62783.77570891266,
+    "active_contact_fronts": 205,
+    "polarized_fronts": 58,
+    "legacy_fronts": null,
+    "slab_ledger_res": 0.0
+   },
+   {
+    "seed": 487506346,
+    "runtime_s": 340.4811342920002,
+    "plates": 45,
+    "land_frac": 0.3704361524572364,
+    "cont_frac": 0.38102740744201025,
+    "em_cont_km2": 183998836.86781284,
+    "hc_cont_m": 66449.85739631526,
+    "hm_mean_m": 61468.38932451056,
+    "active_contact_fronts": 236,
+    "polarized_fronts": 55,
+    "legacy_fronts": null,
+    "slab_ledger_res": 0.0
+   },
+   {
+    "seed": 494568917,
+    "runtime_s": 346.54832299999543,
+    "plates": 66,
+    "land_frac": 0.247839564706552,
+    "cont_frac": 0.3626424747180326,
+    "em_cont_km2": 126319841.85795589,
+    "hc_cont_m": 41398.384654836875,
+    "hm_mean_m": 59854.329051074266,
+    "active_contact_fronts": 259,
+    "polarized_fronts": 37,
+    "legacy_fronts": null,
+    "slab_ledger_res": 0.0
+   },
+   {
+    "seed": 591453549,
+    "runtime_s": 341.0142369160021,
+    "plates": 48,
+    "land_frac": 0.23004185931975088,
+    "cont_frac": 0.44471496241505726,
+    "em_cont_km2": 116562159.738386,
+    "hc_cont_m": 35422.46346020342,
+    "hm_mean_m": 62600.377722318444,
+    "active_contact_fronts": 215,
+    "polarized_fronts": 42,
+    "legacy_fronts": null,
+    "slab_ledger_res": 0.0
+   }
+  ]
+ }
+}

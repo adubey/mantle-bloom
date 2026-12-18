@@ -671,3 +671,83 @@ def test_extracted_routing_records_keep_old_pickle_and_manifest_paths(name):
     assert pickle.loads(old_global) is cls
     assert npz_save._resolve(f"app.hydroclimate.hydrology.{name}") is cls
     assert npz_save._resolve(f"{cls.__module__}.{name}") is cls
+
+
+def test_legacy_collision_fronts_pickle_migrates_onto_contact_fronts():
+    from app import collision_polarity as cp
+
+    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.simulate_climate_biomes = False
+    step_world(world, 500_000)
+    assert len(world.contact_fronts) >= 1
+
+    # Take one real front's pair/points and construct two opposing legacy CollisionFronts overlapping it,
+    # plus a child referencing the first by parent_id and an unmatched fallback record.
+    f0 = world.contact_fronts[0]
+    a, b = f0.plate_ids
+    mid_a = max(1, len(f0.side_a_points) // 2)
+    mid_b = max(1, len(f0.side_b_points) // 2)
+    leg1 = cp.CollisionFront(
+        front_id=101,
+        plate_ids=(a, b),
+        lower_plate_id=a,
+        source="consumption",
+        ambiguous=False,
+        fallback_basis=None,
+        votes={"consumption": 4.0},
+        established_years=100_000.0,
+        last_contact_years=500_000.0,
+        side_points={a: f0.side_a_points[:mid_a].copy(), b: f0.side_b_points[:mid_b].copy()},
+    )
+    leg2 = cp.CollisionFront(
+        front_id=102,
+        plate_ids=(a, b),
+        lower_plate_id=b,
+        source="slab",
+        ambiguous=False,
+        fallback_basis=None,
+        votes={"slab": 3.0},
+        established_years=200_000.0,
+        last_contact_years=500_000.0,
+        parent_id=101,
+        side_points={a: f0.side_a_points[mid_a:].copy(), b: f0.side_b_points[mid_b:].copy()},
+    )
+    far_pt = -f0.side_a_points[:1]
+    far_pt /= np.linalg.norm(far_pt)
+    leg3 = cp.CollisionFront(
+        front_id=103,
+        plate_ids=(a, b),
+        lower_plate_id=a,
+        source="fallback",
+        ambiguous=False,
+        fallback_basis="plate_id",
+        votes={},
+        established_years=300_000.0,
+        last_contact_years=500_000.0,
+        parent_id=101,
+        side_points={a: far_pt, b: np.zeros((0, 3))},
+    )
+
+    f0.polarity = None
+    world.contact_fronts = [f0]
+    world.collision_fronts = [leg1, leg2, leg3]
+    world.next_collision_front_id = 104
+    if world.collision_polarity_frame is not None and a in world.collision_polarity_frame.masks:
+        m = world.collision_polarity_frame.masks[a]
+        m.front_id[:] = -1
+        m.front_id[0] = 101
+
+    loaded = persistence.load_world_bytes(pickle.dumps(world))
+    assert not hasattr(loaded, "collision_fronts")
+    assert not hasattr(loaded, "next_collision_front_id")
+    polarized = [f for f in loaded.contact_fronts if f.plate_ids == (a, b) and f.polarity is not None]
+    assert {f.polarity.lower_plate_id for f in polarized} == {a, b}
+    # Second split piece and unmatched leg3 kept parent_id remapped to surviving first piece's new front_id.
+    first_id = next(f.front_id for f in polarized if f.polarity.established_years == 100_000.0)
+    assert any(f.polarity.parent_id == first_id for f in polarized if f.polarity.established_years == 200_000.0)
+    unmatched = next(f for f in polarized if f.polarity.established_years == 300_000.0)
+    assert unmatched.polarity.parent_id == first_id
+    if loaded.collision_polarity_frame is not None and a in loaded.collision_polarity_frame.masks:
+        assert int(loaded.collision_polarity_frame.masks[a].front_id[0]) == first_id
+    assert loaded.next_contact_front_id > max(f.front_id for f in loaded.contact_fronts)
+    step_world(loaded, 100_000)

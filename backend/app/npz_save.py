@@ -108,6 +108,10 @@ _RETIRED_FIELDS = {
     # A transient per-node lake-ice trace, saved empty unless lineage tracing was on (#757).
     "app.hydroclimate.hydrology.HydrologyFields": frozenset({"lake_ice_trace"}),
 }
+# Dataclass-list columns added after earlier v5 saves, filled from dataclass defaults on load (#1261).
+_BACKFILL_DCLIST_FIELDS = {
+    "app.contact_fronts.ContactFront": frozenset({"polarity"}),
+}
 
 
 def _drop_for(*, profile: str) -> frozenset:
@@ -301,11 +305,25 @@ def thaw(node, zf: zipfile.ZipFile, plates_by_id: dict | None = None):
     if isinstance(node, dict) and set(node) == {"__dclist__", "cols"}:
         cls = _resolve(node["__dclist__"])
         names = [f.name for f in dataclasses.fields(cls)]
-        if set(node["cols"]) != set(names):
+        backfill = _BACKFILL_DCLIST_FIELDS.get(node["__dclist__"], frozenset())
+        col_names = set(node["cols"])
+        missing = set(names) - col_names
+        extra = col_names - set(names)
+        if extra or not missing.issubset(backfill):
             raise _corrupt(f"v5 dataclass list {node['__dclist__']!r} changed fields")
         cols = {k: _thaw_column(v, zf, plates_by_id) for k, v in node["cols"].items()}
+        n_items = len(next(iter(cols.values()))) if cols else 0
+        fields_by_name = {f.name: f for f in dataclasses.fields(cls)}
+        for k in missing:
+            f = fields_by_name[k]
+            if f.default is not dataclasses.MISSING:
+                cols[k] = [f.default for _ in range(n_items)]
+            elif f.default_factory is not dataclasses.MISSING:
+                cols[k] = [f.default_factory() for _ in range(n_items)]
+            else:
+                raise _corrupt(f"v5 dataclass list {node['__dclist__']!r} missing non-default field {k!r}")
         try:
-            return [cls(**{k: cols[k][i] for k in names}) for i in range(len(next(iter(cols.values()))))]
+            return [cls(**{k: cols[k][i] for k in names}) for i in range(n_items)]
         except (TypeError, IndexError) as exc:
             raise _corrupt(f"v5 dataclass list {node['__dclist__']!r} changed shape: {exc}") from exc
     if isinstance(node, dict) and len(node) == 1:

@@ -89,9 +89,16 @@ on the `"great_circle"` method with empty overrides and zero damage, so it steps
 `World.slab_ribbons`, `World.slab_inventory`, `World.slab_ledger`, `World.warmup_centres`,
 `World.slab_memory` (default `False`), `World.slab_diagnostics` (default `False`),
 `World.slab_phase` (default `0`), `World.slab_attached_flow` (`"split"`), and
-`World.next_contact_front_id` (`0`) with a fixed Phase 1–3 schema. Saves from before them load
-with `slab_memory=False`, `slab_phase=0`, and empty tables so they step identically to before.
-`World.slab_step` is per-step scratch (`_DERIVED_SCRATCH`) and is never saved.
+`World.next_contact_front_id` (`0`). Issue #1261 makes `ContactFront` creation, matching,
+aging and topology re-homing unconditional, and unifies `CollisionFront` onto
+`ContactFront.polarity` (`CollisionPolarity`), retiring `World.collision_fronts` and
+`World.next_collision_front_id`. Pre-#1261 v5 saves carrying 23-field `ContactFront`s
+backfill `polarity=None` on load (`npz_save._BACKFILL_DCLIST_FIELDS`), and legacy saves with
+`collision_fronts` migrate onto `ContactFront`s in `persistence._migrate_legacy_collision_fronts`
+(splitting conflicting overlaps and remapping `parent_id` and `collision_polarity_frame`
+IDs). Saves predating RFC 0023 load with `slab_memory=False`, `slab_phase=0`, empty fronts,
+and empty slab tables so they step cleanly (`contact_fronts.ensure_fronts` populates fronts on
+demand). `World.slab_step` is per-step scratch (`_DERIVED_SCRATCH`) and is never saved.
 
 **Cached humidity without units.** Before #522 the pickled `World.climate_cache` held
 `humidity`, a unitless index. `persistence._migrate_climate_humidity_units` renames it to
@@ -182,7 +189,7 @@ dropping it.
 | topology/geometry revisions, outline/row-lookup/KD-tree caches | dropped (derived) |
 | `collision_progress`, `overlap_progress`, `pinned_omegas` (plate-id keyed) | kept |
 | faults and fault systems (plate id + plate-local trace) | kept: frames are unchanged |
-| collision evidence and front records (plate id + plate-local points) | kept: frames are unchanged |
+| collision evidence and front records (plate id + plate-local points) | kept: evidence frames are unchanged; legacy `collision_fronts` migrate onto `World.contact_fronts` |
 | `collision_polarity_frame` (this step's per-node masks) | dropped; the next step's prepass rebuilds it |
 | magma parcels, earthquakes, gap/stranded-basin tracks, removed-points log (world-space) | kept |
 | `corner_notch_log` (line-row events) | dropped on load, from every pre-#251 save |

@@ -2,6 +2,7 @@ import math
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from app import contact_fronts, geometry, lithosphere, slabs
 from app.elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC, line_spacing_rad
@@ -287,15 +288,90 @@ def test_topology_split_and_merge_rehoming():
     assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
 
 
-def test_real_world_diagnostics_and_flag_off_noop():
-    # Flag off: zero fronts, zero ribbons, zero inventory
+def test_narrow_stub_tangent_normal_points_across_boundary():
+    # A 1-column stub deeper across the band (lat span > lon span) must still orient its
+    # normal from A to B rather than 90 degrees along strike.
+    a_pts = _band_points(np.array([-2.0, -2.0, -1.0, -1.0]), np.array([-0.2, 0.2, -0.2, 0.2]))
+    b_pts = _band_points(np.array([1.0, 1.0, 2.0, 2.0]), np.array([-0.2, 0.2, -0.2, 0.2]))
+    _, normal, _ = contact_fronts.tangent_normal(np.concatenate([a_pts, b_pts]), a_pts, b_pts)
+    across = geometry.normalize((b_pts.mean(axis=0) - a_pts.mean(axis=0))[None, :])[0]
+    assert float(normal @ across) > 0.9
+
+
+def test_triple_junction_contested_node_stays_with_same_opponent():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+    # Plate 0 band faces plate 1, plus two contested nodes: one facing plate 1 (gets front),
+    # one facing plate 2 (no band front against plate 2 -> stays -1 instead of mixing with plate 1).
+    pa_pts = np.concatenate([_band_points(np.zeros(8), lons), _band_points(np.array([1.0, 1.2]), np.array([0.0, 0.1]))])
+    pb_pts = _band_points(np.full(8, 0.5), lons)
+    pa = _fake_plate(0, pa_pts)
+    pb = _fake_plate(1, pb_pts)
+    c0 = _contact(pa, 1)
+    c0.inputs.dist_to_neighbor[-2:] = math.inf
+    c0.inputs.neighbor_plate_id[-1] = 2
+    c0.contested[-2:] = True
+    step = contact_fronts.update_fronts(world, {0: c0, 1: _contact(pb, 0)}, spacing, reach)
+    assert step.node_front_id[0][-2] == world.contact_fronts[0].front_id
+    assert step.node_front_id[0][-1] == -1
+
+
+def test_cold_start_ensure_fronts_is_idempotent():
+    from app.world import World
+
+    lons = np.linspace(-4.0, 4.0, 8)
+    pa = _fake_plate(0, _band_points(np.zeros(8), lons))
+    pb = _fake_plate(1, _band_points(np.full(8, 0.5), lons))
+    for p in (pa, pb):
+        p.node_count = lambda p=p: len(p._points)
+        p.all_points_and_elevation = lambda p=p: (p._points, np.zeros(len(p._points)))
+        p.get_neighbours = lambda others, threshold_rad=0.0, p=p: [o for o in others if o.plate_id != p.plate_id]
+        p.collect = lambda name, p=p: {
+            "crust_type_code": p._codes,
+            "mantle_lithosphere_thickness_m": p._hm,
+            "crustal_thickness_m": p._hc,
+            "node_created_years": p._created,
+            "plateau_crust_m": p._plateau,
+            "arc_crust_m": p._arc,
+            "craton_crust_m": np.zeros(len(p._points)),
+        }[name]
+    world = World(seed=0, plates=[pa, pb], next_plate_id=2, node_density=0.5)
+    assert world.contact_fronts == []
+    contact_fronts.ensure_fronts(world)
+    assert len(world.contact_fronts) == 1
+    assert world.slab_step is None
+    fid = world.contact_fronts[0].front_id
+    contact_fronts.ensure_fronts(world)
+    assert [f.front_id for f in world.contact_fronts] == [fid]
+
+
+def test_generation_pole_rotation_rotates_front_normals():
+    w = generate_world(seed=7, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, keep_land_off_poles=True)
+    assert len(w.contact_fronts) > 0
+    by_id = {p.plate_id: p for p in w.plates}
+    for f in w.contact_fronts:
+        pa, pb = by_id[f.plate_ids[0]], by_id[f.plate_ids[1]]
+        across = geometry.to_world(pb.frame, f.side_b_points).mean(axis=0) - geometry.to_world(pa.frame, f.side_a_points).mean(axis=0)
+        assert float(f.normal @ across) > 0.0
+
+
+def test_real_world_unconditional_fronts_and_paused_slab_recording():
+    # Slab memory off: fronts exist at generation and age each step, while slab tables stay empty.
     w_off = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    w_off.simulate_climate_biomes = False
     assert w_off.slab_memory is False
     assert w_off.slab_diagnostics is False
+    assert len(w_off.contact_fronts) > 0
     step_world(w_off, 1_000_000.0)
-    assert w_off.contact_fronts == []
+    assert len(w_off.contact_fronts) > 0
+    assert any(f.contact_age_years > 0.0 for f in w_off.contact_fronts)
+    assert w_off.slab_step is None
     assert len(w_off.slab_ribbons) == 0
     assert len(w_off.slab_inventory) == 0
+    assert w_off.slab_ledger == slabs.SlabLedger()
+    assert all(f.attached_side == -1 and f.c_a_m == 0.0 and f.c_b_m == 0.0 for f in w_off.contact_fronts)
 
     # Diagnostic mode on: builds fronts, attributes subduction, closes ledger to 1e-9
     w_diag = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
@@ -305,3 +381,63 @@ def test_real_world_diagnostics_and_flag_off_noop():
         step_world(w_diag, 1_000_000.0)
         assert slabs.ledger_closes(w_diag.slab_ribbons, w_diag.slab_inventory, w_diag.slab_ledger)
     assert len(w_diag.contact_fronts) > 0
+
+
+def test_attach_fronts_to_inputs_fast_path_and_length_conservation():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-4.0, 4.0, 10)
+    pa = _fake_plate(0, _band_points(np.zeros(10), lons))
+    pb = _fake_plate(1, _band_points(np.full(10, 0.5), lons))
+    c0, c1 = _contact(pa, 1), _contact(pb, 0)
+    step = contact_fronts.update_fronts(world, {0: c0, 1: c1}, spacing, reach)
+    front = world.contact_fronts[0]
+
+    # Fast path reads world.slab_step when keys match; spatial fallback gives identical ids when slab_step is None.
+    fast_inputs = c0.inputs
+    fast_inputs.own_points = pa._points
+    contact_fronts.attach_fronts_to_inputs(world, pa, fast_inputs, reach_rad=reach)
+    np.testing.assert_array_equal(fast_inputs.front_id, step.node_front_id[0])
+
+    world.slab_step = None
+    spatial_inputs = _contact(pa, 1).inputs
+    spatial_inputs.own_points = pa._points
+    contact_fronts.attach_fronts_to_inputs(world, pa, spatial_inputs, reach_rad=reach)
+    np.testing.assert_array_equal(spatial_inputs.front_id, fast_inputs.front_id)
+
+    m = fast_inputs.front_id == front.front_id
+    assert np.all(m)
+    np.testing.assert_allclose(np.sum(fast_inputs.front_normal[m] * fast_inputs.own_points[m], axis=1), 0.0, atol=1e-12)
+    np.testing.assert_allclose(np.linalg.norm(fast_inputs.front_normal[m], axis=1), 1.0, atol=1e-12)
+    assert float(fast_inputs.front_length_m[m].sum()) == pytest.approx(front.length_m)
+
+
+def test_assign_contested_to_inputs_isolates_opponents_and_conserves_front_length():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 8)
+    pa_pts = np.concatenate([_band_points(np.zeros(8), lons), _band_points(np.array([1.0, 1.2]), np.array([0.0, 0.1]))])
+    pb_pts = _band_points(np.full(8, 0.5), lons)
+    pa, pb = _fake_plate(0, pa_pts), _fake_plate(1, pb_pts)
+    c0, c1 = _contact(pa, 1), _contact(pb, 0)
+    c0.inputs.dist_to_neighbor[-2:] = math.inf
+    c0.inputs.neighbor_plate_id[-1] = 2
+    contact_fronts.update_fronts(world, {0: c0, 1: c1}, spacing, reach)
+    world.slab_step = None
+    inputs = _contact(pa, 1).inputs
+    inputs.own_points = pa_pts
+    inputs.dist_to_neighbor[-2:] = math.inf
+    inputs.neighbor_plate_id[-1] = 2
+    contact_fronts.attach_fronts_to_inputs(world, pa, inputs, reach_rad=reach)
+    assert inputs.front_id[-2] == -1 and inputs.front_id[-1] == -1
+
+    contested = np.zeros(len(pa_pts), dtype=bool)
+    contested[-2:] = True
+    contact_fronts.assign_contested_to_inputs(pa, inputs, contested)
+    front = world.contact_fronts[0]
+    assert inputs.front_id[-2] == front.front_id
+    assert inputs.front_id[-1] == -1
+    m = inputs.front_id == front.front_id
+    assert float(inputs.front_length_m[m].sum()) == pytest.approx(front.length_m)

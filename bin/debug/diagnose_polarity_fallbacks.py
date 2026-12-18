@@ -33,9 +33,9 @@ def main() -> None:
     state = {"step": 0}
     decisions: list[dict] = []
 
-    detect = cp._detect_fronts
+    collect = cp._collect_pair_collision_fronts
 
-    def detect_and_record(contacts, spacing_rad):
+    def collect_and_record(w, contacts, step_state, spacing_rad):
         step_rows: dict[tuple[int, int], dict] = {}
         for pid, c in contacts.items():
             nb = c.inputs.neighbor_plate_id
@@ -56,50 +56,55 @@ def main() -> None:
                 }
         for pair, row in step_rows.items():
             history[pair].append(row)
-        return detect(contacts, spacing_rad)
+        return collect(w, contacts, step_state, spacing_rad)
 
-    decide = cp._decide
+    update_polarities = cp._update_pair_polarities
 
-    def decide_and_record(w, record, front, contacts, spacing_rad):
-        decide(w, record, front, contacts, spacing_rad)
-        if state["step"] == 0:
+    def update_and_record(w, pair, front_segments, contacts, spacing_rad, now, stats):
+        newly_decided = [(front, seg) for front, seg in front_segments if front.polarity is None]
+        update_polarities(w, pair, front_segments, contacts, spacing_rad, now, stats)
+        if state["step"] == 0 or not newly_decided:
             return
-        sides = {}
-        for side in record.plate_ids:
-            other = [p for p in record.plate_ids if p != side][0]
-            look = contacts[side].points[front[side]] if len(front[side]) else contacts[other].points[front[other]]
-            store = w.collision_evidence.get(side)
-            entry = {"front_nodes": int(len(front[side])), "crust_type": contacts[side].plate.crust_type, "bins": 0}
-            if store is not None and len(store):
-                rows = geometry.to_world(contacts[side].plate.frame, store.local_points())
-                dist, _ = cKDTree(look).query(rows)
-                k = int(np.argmin(dist))
-                entry.update(
-                    bins=len(store),
-                    nearest_spacings=float(dist[k] / spacing_rad),
-                    nearest_source=cp.SOURCE_NAMES[int(store.source[k])],
-                    nearest_role=int(store.role[k]),
-                    nearest_age_myr=float((w.elapsed_years - store.last_seen[k]) / 1e6),
-                    nearest_neighbour=int(store.neighbour[k]),
-                    within_8_spacings=int((dist <= 8 * spacing_rad).sum()),
-                )
-            sides[str(side)] = entry
-        decisions.append(
-            {
-                "elapsed_myr": w.elapsed_years / 1e6,
-                "front_id": record.front_id,
-                "pair": list(record.plate_ids),
-                "source": record.source,
-                "ambiguous": record.ambiguous,
-                "lower": record.lower_plate_id,
-                "votes": record.votes,
-                "sides": sides,
-                "history": list(history[record.plate_ids]),
-            }
-        )
+        for front, seg in newly_decided:
+            pol = front.polarity
+            if pol is None:
+                continue
+            sides = {}
+            for side in front.plate_ids:
+                other = [p for p in front.plate_ids if p != side][0]
+                look = contacts[side].points[seg[side]] if len(seg[side]) else contacts[other].points[seg[other]]
+                store = w.collision_evidence.get(side)
+                entry = {"front_nodes": int(len(seg[side])), "crust_type": contacts[side].plate.crust_type, "bins": 0}
+                if store is not None and len(store):
+                    rows = geometry.to_world(contacts[side].plate.frame, store.local_points())
+                    dist, _ = cKDTree(look).query(rows)
+                    k = int(np.argmin(dist))
+                    entry.update(
+                        bins=len(store),
+                        nearest_spacings=float(dist[k] / spacing_rad),
+                        nearest_source=cp.SOURCE_NAMES[int(store.source[k])],
+                        nearest_role=int(store.role[k]),
+                        nearest_age_myr=float((w.elapsed_years - store.last_seen[k]) / 1e6),
+                        nearest_neighbour=int(store.neighbour[k]),
+                        within_8_spacings=int((dist <= 8 * spacing_rad).sum()),
+                    )
+                sides[str(side)] = entry
+            decisions.append(
+                {
+                    "elapsed_myr": w.elapsed_years / 1e6,
+                    "front_id": front.front_id,
+                    "pair": list(front.plate_ids),
+                    "source": pol.source,
+                    "ambiguous": pol.ambiguous,
+                    "lower": pol.lower_plate_id,
+                    "votes": pol.votes,
+                    "sides": sides,
+                    "history": list(history[front.plate_ids]),
+                }
+            )
 
-    cp._detect_fronts = detect_and_record
-    cp._decide = decide_and_record
+    cp._collect_pair_collision_fronts = collect_and_record
+    cp._update_pair_polarities = update_and_record
 
     def before_step(k: int) -> None:
         state["step"] = k

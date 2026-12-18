@@ -712,3 +712,55 @@ def test_a_stored_and_a_deflated_save_load_to_the_same_state(stepped_world):
     deflated = npz_save.save_world_v5(stepped_world, profile="default", compress=True)
     assert _methods(stored) == {zipfile.ZIP_STORED}
     assert state_hash(persistence.load_world_bytes(stored)) == state_hash(persistence.load_world_bytes(deflated))
+
+
+def test_v5_load_backfills_missing_polarity_column_on_contact_fronts(stepped_bytes):
+    manifest, _ = _manifest(stepped_bytes)
+    assert manifest["world"]["contact_fronts"]["__dclist__"] == "app.contact_fronts.ContactFront"
+    assert "polarity" in manifest["world"]["contact_fronts"]["cols"]
+
+    def drop_polarity(m):
+        m["world"]["contact_fronts"]["cols"].pop("polarity")
+
+    loaded = persistence.load_world_bytes(_remanifested(stepped_bytes, drop_polarity))
+    assert len(loaded.contact_fronts) > 0
+    assert all(front.polarity is None for front in loaded.contact_fronts)
+
+
+def test_v5_load_rejects_missing_required_or_unknown_contact_front_columns(stepped_bytes):
+    def drop_length(m):
+        m["world"]["contact_fronts"]["cols"].pop("length_m")
+
+    def add_extra(m):
+        cols = m["world"]["contact_fronts"]["cols"]
+        cols["rogue_col"] = [0] * len(cols["front_id"])
+
+    for mutator in (drop_length, add_extra):
+        with pytest.raises(persistence.CorruptSaveError, match="changed fields"):
+            persistence.load_world_bytes(_remanifested(stepped_bytes, mutator))
+
+
+def test_populated_polarity_v5_round_trips_and_continues_exact():
+    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.simulate_climate_biomes = False
+    for _ in range(3):
+        step_world(world, 1_000_000)
+    if not any(f.polarity is not None for f in world.contact_fronts):
+        # Ensure at least one ContactFront holds a populated CollisionPolarity for H9 check.
+        from app.contact_fronts import CollisionPolarity
+
+        f = world.contact_fronts[0]
+        f.polarity = CollisionPolarity(
+            lower_plate_id=f.plate_ids[0],
+            source="fallback",
+            ambiguous=False,
+            fallback_basis="plate_id",
+            votes={"consumption": 0.0, "slab": 0.0, "arc": 0.0},
+            established_years=world.elapsed_years,
+            last_contact_years=world.elapsed_years,
+        )
+    saved = persistence.save_exact_bytes(world)
+    loaded = persistence.load_world_bytes(saved)
+    step_world(world, 100_000)
+    step_world(loaded, 100_000)
+    assert state_hash(loaded) == state_hash(world)

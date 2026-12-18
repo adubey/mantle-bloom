@@ -235,7 +235,7 @@ def deform(plate: "PlateWithSparseQuadPatch", world: "World", other_plates: list
         areas,
     )
 
-    _place_ceiling_overflow(plate, world, ceiling_overflow, ctx.inputs.direction_to_neighbor)
+    _place_ceiling_overflow(plate, world, ceiling_overflow, torque.effective_direction(ctx.inputs))
 
     max_cells = max(1, round(MAX_EXTEND_NODES_PER_STEP * np.sqrt(world.node_density)))
     before = phase_budget.snapshot(plate, spacing_rad) if world.debug_diagnostics else None
@@ -656,7 +656,7 @@ def _retreat(
     mobile_cover.book_removed(world, plate, donors & (ctx.suture_upper_plate_id < 0), "accreted_m3")
     if np.any(donors):
         _accrete_onto_survivors(
-            plate, donors, ~removed, world, convergence_xyz=ctx.inputs.direction_to_neighbor, years=years,
+            plate, donors, ~removed, world, convergence_xyz=torque.effective_direction(ctx.inputs), years=years,
             overriders=ctx.neighbours, hm_subduct_mask=ctx.suture_hm_subduct,
             upper_plate_ids=ctx.suture_upper_plate_id, neighbour_plate_ids=ctx.inputs.neighbor_plate_id,
             terrane_mask=ctx.terrane,

@@ -103,7 +103,7 @@ def _ridges(world: World, omegas: dict[int, np.ndarray]) -> dict[int, tuple[np.n
         neighbours = plate.get_neighbours(world.plates, threshold_rad=reach)
         if plate.node_count() == 0 or not neighbours:
             continue
-        inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing, reach)
+        inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing, reach, world=world)
         closing = torque.closing_rate_under(omegas, plate, neighbours, inputs)
         oceanic = ~elevation_lines.effective_is_continental_from_codes(
             inputs.own_crust_type_codes, plate.crust_type == "continental"

@@ -467,11 +467,15 @@ def boundary_context(
     # (issue #318): a neighbour that hasn't deformed yet is answered from the prepass's own
     # search -- see torque.BoundarySearchCache.
     cache = getattr(world, "boundary_search_cache", None)
+    from . import contact_fronts
+
+    if world is not None:
+        contact_fronts.ensure_fronts(world)
     if cache is None:
         neighbours = plate.get_neighbours(other_plates, threshold_rad=reach_rad)
     else:
         neighbours = cache.neighbours(plate, other_plates, reach_rad)
-    inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache)
+    inputs = torque.gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache, world=world)
     # Motion-based: `convergent` is the whole converging band (not just the nodes that
     # already overlap a neighbour polygon), so a boundary builds an orogen before any overlap
     # accumulates; `contested` (the geometric overlap subset, folded into `convergent`) still
@@ -493,7 +497,7 @@ def boundary_context(
     else:
         fault_influence = np.ones(len(own_points))
 
-    closing_rate = rheology.normal_closing_rate_m_per_s(plate.omega, inputs.neighbor_omega, own_points, inputs.direction_to_neighbor)
+    closing_rate = torque.boundary_closing_rate_m_per_s(plate, inputs)
 
     # What may retreat this step. Oceanic crust: any contested node subducts. Continental
     # crust: any contested boundary node in a run of >= CONTINENTAL_CONTESTED_RETREAT_MIN_RUN
