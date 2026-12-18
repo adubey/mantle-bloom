@@ -1,0 +1,1703 @@
+{
+ "unit": {
+  "passed": 3463,
+  "wall_seconds": 379.89,
+  "duration_rows_ge_1s": [
+   {
+    "seconds": 18.34,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_spawning_is_deterministic_per_seed"
+   },
+   {
+    "seconds": 15.87,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_fault_mode_is_the_default_and_differs_from_boundary_mode"
+   },
+   {
+    "seconds": 15.28,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_volcanoes_returns_well_formed_entries"
+   },
+   {
+    "seconds": 14.15,
+    "phase": "call",
+    "test": "unit_tests/test_atmosphere_cfd.py::test_rust_step_matches_python"
+   },
+   {
+    "seconds": 13.0,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_fault_systems_age_and_go_inactive"
+   },
+   {
+    "seconds": 12.25,
+    "phase": "call",
+    "test": "unit_tests/test_plates.py::test_deform_keeps_plate_overlap_bounded_not_runaway"
+   },
+   {
+    "seconds": 10.94,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_faults_spawn_boundary_hugging"
+   },
+   {
+    "seconds": 10.8,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_fault_systems_spawn_with_long_master_traces_and_strand_families"
+   },
+   {
+    "seconds": 10.46,
+    "phase": "call",
+    "test": "unit_tests/test_tuning_knobs.py::test_collision_uplift_amount_at_one_is_untuned"
+   },
+   {
+    "seconds": 10.28,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_earthquakes_prune_past_the_retention_window"
+   },
+   {
+    "seconds": 10.21,
+    "phase": "call",
+    "test": "unit_tests/test_render_routes.py::test_pipelined_animation_boundary_checkpoint_controls_and_failure_match_sequential"
+   },
+   {
+    "seconds": 10.2,
+    "phase": "call",
+    "test": "unit_tests/test_tuning_knobs.py::test_collision_uplift_reach_at_zero_thickens_less_than_its_own_default"
+   },
+   {
+    "seconds": 10.16,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_faults_never_dangle_on_a_vanished_plate_over_a_run"
+   },
+   {
+    "seconds": 9.86,
+    "phase": "call",
+    "test": "unit_tests/test_tuning_knobs.py::test_collision_uplift_amount_scales_crustal_thickening"
+   },
+   {
+    "seconds": 9.77,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_faults_accumulate_with_a_mix_of_regimes_and_lock_up_as_scars"
+   },
+   {
+    "seconds": 9.66,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_fault_mode_still_steps_cleanly_and_localises_relief"
+   },
+   {
+    "seconds": 9.63,
+    "phase": "call",
+    "test": "unit_tests/test_glacier_rust.py::test_step_world_rust_matches_python_at_coarse_density"
+   },
+   {
+    "seconds": 9.37,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_boundary_mode_deform_is_deterministic"
+   },
+   {
+    "seconds": 9.27,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_faults_returns_well_formed_entries_after_stepping"
+   },
+   {
+    "seconds": 8.83,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_fault_systems_round_trip_through_a_save"
+   },
+   {
+    "seconds": 8.63,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_uplift_only_fades_channels_where_it_rises_across_them"
+   },
+   {
+    "seconds": 8.5,
+    "phase": "call",
+    "test": "unit_tests/test_world_registry.py::test_worlds_step_concurrently_with_sequential_results"
+   },
+   {
+    "seconds": 8.45,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_fault_relief_stamps_a_fault_reason_code_on_nearby_crust"
+   },
+   {
+    "seconds": 7.97,
+    "phase": "call",
+    "test": "unit_tests/test_overlap_tracking.py::test_stepping_a_world_keeps_land_bounded_and_populates_overlap_onset"
+   },
+   {
+    "seconds": 7.89,
+    "phase": "call",
+    "test": "unit_tests/test_render_animation.py::test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_preview"
+   },
+   {
+    "seconds": 7.62,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_earthquakes_increase_seismic_erosion_on_a_generated_world"
+   },
+   {
+    "seconds": 7.33,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_earthquakes_round_trip_and_next_id_preserved"
+   },
+   {
+    "seconds": 7.21,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_faults_round_trip_through_a_save"
+   },
+   {
+    "seconds": 7.05,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_round_trip_keeps_step_read_caches"
+   },
+   {
+    "seconds": 6.86,
+    "phase": "call",
+    "test": "unit_tests/test_npz_save.py::test_compact_profile_step_lands_within_tolerance"
+   },
+   {
+    "seconds": 6.84,
+    "phase": "call",
+    "test": "unit_tests/test_auth_integration.py::test_downgraded_free_user_can_list_and_export_own_worlds_only"
+   },
+   {
+    "seconds": 6.63,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag"
+   },
+   {
+    "seconds": 6.6,
+    "phase": "call",
+    "test": "unit_tests/test_river_substeps.py::test_the_bound_arms_run_through_a_real_step_and_log_their_pits"
+   },
+   {
+    "seconds": 6.47,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_generate_with_node_density"
+   },
+   {
+    "seconds": 6.45,
+    "phase": "call",
+    "test": "unit_tests/test_legacy_conversion.py::test_sea_level_and_land_carry_over_and_the_world_keeps_stepping"
+   },
+   {
+    "seconds": 6.29,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_earthquakes_endpoint"
+   },
+   {
+    "seconds": 6.0,
+    "phase": "setup",
+    "test": "unit_tests/test_legacy_conversion.py::test_sea_level_and_land_carry_over_and_the_world_keeps_stepping"
+   },
+   {
+    "seconds": 5.93,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_boundary_faults_are_regenerated_not_accumulated"
+   },
+   {
+    "seconds": 5.92,
+    "phase": "call",
+    "test": "unit_tests/test_cratons.py::test_stepping_a_world_keeps_the_craton_ledger_closed"
+   },
+   {
+    "seconds": 5.67,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_breach_notches_persist_apart_from_channel_depth"
+   },
+   {
+    "seconds": 5.64,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_a_reference_blended_with_the_unset_sentinel_counts_as_no_uplift"
+   },
+   {
+    "seconds": 5.63,
+    "phase": "call",
+    "test": "unit_tests/test_plates.py::test_generate_plates_node_density_quadruples_node_count"
+   },
+   {
+    "seconds": 5.46,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_animate_steps_per_frame_runs_every_step_but_renders_only_the_last"
+   },
+   {
+    "seconds": 5.4,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_step_world_reconciles_gap_tracks_alongside_fill_gaps"
+   },
+   {
+    "seconds": 5.26,
+    "phase": "call",
+    "test": "unit_tests/test_atmosphere_cfd.py::test_prevailing_wind_is_sustained_over_many_steps"
+   },
+   {
+    "seconds": 5.25,
+    "phase": "call",
+    "test": "unit_tests/test_contact_fronts.py::test_real_world_diagnostics_and_flag_off_noop"
+   },
+   {
+    "seconds": 5.22,
+    "phase": "call",
+    "test": "unit_tests/test_render_animation.py::test_parallel_animation_matches_sequential_deterministically[combined]"
+   },
+   {
+    "seconds": 4.97,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_a_line_save_converts_to_quads_on_load"
+   },
+   {
+    "seconds": 4.77,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_a_step_age_without_a_step_count_assumes_the_fallback_step_capped_at_world_age"
+   },
+   {
+    "seconds": 4.62,
+    "phase": "call",
+    "test": "unit_tests/test_stats.py::test_compute_stats_land_fraction_stale_true_once_climate_is_toggled_off"
+   },
+   {
+    "seconds": 4.59,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_pinned_omega_overrides_the_real_torque_balance"
+   },
+   {
+    "seconds": 4.56,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_hydrology_cache_step_freezes_when_climate_toggled_off"
+   },
+   {
+    "seconds": 4.53,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_round_trip_preserves_stats_history"
+   },
+   {
+    "seconds": 4.53,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_saves_declare_their_surface_and_the_loader_checks_it"
+   },
+   {
+    "seconds": 4.37,
+    "phase": "call",
+    "test": "unit_tests/test_plates.py::test_node_density_choices_all_produce_a_valid_world"
+   },
+   {
+    "seconds": 4.34,
+    "phase": "call",
+    "test": "unit_tests/test_render_animation.py::test_parallel_animation_stop_event_and_previews_leak_zero_threads"
+   },
+   {
+    "seconds": 4.34,
+    "phase": "call",
+    "test": "unit_tests/test_plates.py::test_generation_is_deterministic_for_same_seed"
+   },
+   {
+    "seconds": 4.31,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_generate_world_stores_climate_density_and_uses_the_default_when_omitted"
+   },
+   {
+    "seconds": 4.3,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_closes_volume_and_continental_ledger_on_a_quad_world"
+   },
+   {
+    "seconds": 4.27,
+    "phase": "call",
+    "test": "unit_tests/test_mobile_cover.py::test_settled_sediment_becomes_mobile_cover_and_its_inventory_closes"
+   },
+   {
+    "seconds": 4.21,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_carries_cap_overflow_on_instead_of_booking_numerical_loss"
+   },
+   {
+    "seconds": 4.19,
+    "phase": "call",
+    "test": "unit_tests/test_cratons.py::test_a_craton_resists_glacial_flattening_like_every_other_erosion_source"
+   },
+   {
+    "seconds": 4.17,
+    "phase": "call",
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_main_round_trips_a_saved_file"
+   },
+   {
+    "seconds": 4.16,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_line_save_whose_lines_predate_elev_change_reason_still_steps"
+   },
+   {
+    "seconds": 4.08,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_elev_reason_view_is_all_none_before_a_step_then_gains_process_codes"
+   },
+   {
+    "seconds": 4.06,
+    "phase": "call",
+    "test": "unit_tests/test_lake_hierarchy_diagnostics.py::test_main_round_trips_a_saved_file"
+   },
+   {
+    "seconds": 3.98,
+    "phase": "call",
+    "test": "unit_tests/test_debug_worlds.py::test_every_scenario_steps_without_crashing[three_colliding_pairs]"
+   },
+   {
+    "seconds": 3.97,
+    "phase": "setup",
+    "test": "unit_tests/test_plate_diagnostics.py::test_format_report_renders_every_section"
+   },
+   {
+    "seconds": 3.9,
+    "phase": "call",
+    "test": "unit_tests/test_plumes.py::test_pinned_branch_agrees_across_partitions"
+   },
+   {
+    "seconds": 3.9,
+    "phase": "call",
+    "test": "unit_tests/test_stranded_basins.py::test_main_round_trips_a_saved_file"
+   },
+   {
+    "seconds": 3.86,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_a_world_mixing_line_and_quad_plates_is_refused"
+   },
+   {
+    "seconds": 3.85,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_step_world_progress_labels_phases_in_order"
+   },
+   {
+    "seconds": 3.8,
+    "phase": "call",
+    "test": "unit_tests/test_mobile_cover.py::test_silt_depth_never_outlives_the_cover_holding_it"
+   },
+   {
+    "seconds": 3.76,
+    "phase": "setup",
+    "test": "unit_tests/test_plate_diagnostics.py::test_build_report_has_one_row_per_plate_and_a_node_budget"
+   },
+   {
+    "seconds": 3.76,
+    "phase": "call",
+    "test": "unit_tests/test_mobile_cover.py::test_burial_consolidation_only_moves_the_cover_substrate_split"
+   },
+   {
+    "seconds": 3.76,
+    "phase": "setup",
+    "test": "unit_tests/test_plate_diagnostics.py::test_report_is_json_serializable"
+   },
+   {
+    "seconds": 3.75,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_step_world_progress_stays_silent_between_ticks_when_fast"
+   },
+   {
+    "seconds": 3.73,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_ice_load_depresses_the_surface_and_meltback_rebounds_it_exactly"
+   },
+   {
+    "seconds": 3.72,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_step_world_progress_sends_heartbeats_from_its_slow_tail"
+   },
+   {
+    "seconds": 3.68,
+    "phase": "call",
+    "test": "unit_tests/test_mobile_cover.py::test_mobile_cover_survives_a_save_round_trip_and_quad_remaps"
+   },
+   {
+    "seconds": 3.63,
+    "phase": "call",
+    "test": "unit_tests/test_world_land_distance.py::test_step_world_rebuilds_land_kdtree_cache_each_step"
+   },
+   {
+    "seconds": 3.62,
+    "phase": "call",
+    "test": "unit_tests/test_mobile_cover.py::test_cover_is_remobilized_more_readily_than_bare_substrate"
+   },
+   {
+    "seconds": 3.61,
+    "phase": "setup",
+    "test": "unit_tests/test_plate_diagnostics.py::test_main_round_trips_a_saved_file"
+   },
+   {
+    "seconds": 3.57,
+    "phase": "call",
+    "test": "unit_tests/test_billing.py::test_webhook_lifecycle_updates_user_store_and_preserves_records"
+   },
+   {
+    "seconds": 3.54,
+    "phase": "call",
+    "test": "unit_tests/test_hydrology_world.py::test_sample_is_ocean_and_is_sea_healpix_mode_agree_closely_with_kdtree"
+   },
+   {
+    "seconds": 3.52,
+    "phase": "call",
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_build_report_sorts_phases_by_descending_hc_impact"
+   },
+   {
+    "seconds": 3.51,
+    "phase": "setup",
+    "test": "unit_tests/test_checkpoint.py::test_world_and_status_round_trip"
+   },
+   {
+    "seconds": 3.5,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_node_age_view_renders_more_once_points_have_been_added_and_removed"
+   },
+   {
+    "seconds": 3.49,
+    "phase": "call",
+    "test": "unit_tests/test_river_lesson.py::test_each_run_is_computed_once_and_leaves_the_starting_range_alone"
+   },
+   {
+    "seconds": 3.49,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_render_png_is_decodable_at_requested_size_with_doubled_climate_density"
+   },
+   {
+    "seconds": 3.48,
+    "phase": "call",
+    "test": "unit_tests/test_coastline.py::test_compute_coastline_segments_returns_unit_vectors_on_a_real_world"
+   },
+   {
+    "seconds": 3.47,
+    "phase": "call",
+    "test": "unit_tests/test_debug_worlds.py::test_every_scenario_steps_without_crashing[three_plate_mutual_collision]"
+   },
+   {
+    "seconds": 3.44,
+    "phase": "setup",
+    "test": "unit_tests/test_rain_lesson.py::test_the_lesson_range_has_a_clear_rain_shadow_under_either_wind"
+   },
+   {
+    "seconds": 3.44,
+    "phase": "call",
+    "test": "unit_tests/test_render_animation.py::test_parallel_animation_matches_sequential_deterministically[elevation]"
+   },
+   {
+    "seconds": 3.41,
+    "phase": "call",
+    "test": "unit_tests/test_debug_worlds.py::test_every_scenario_steps_without_crashing[two_colliding_pairs]"
+   },
+   {
+    "seconds": 3.39,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_step_world_advances_the_step_counter"
+   },
+   {
+    "seconds": 3.39,
+    "phase": "call",
+    "test": "unit_tests/test_debug_worlds.py::test_every_scenario_steps_without_crashing[two_continental_collision]"
+   },
+   {
+    "seconds": 3.38,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_stats_history_records_generate_and_each_step_and_survives_save_load"
+   },
+   {
+    "seconds": 3.38,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_compute_climate_uses_seasonal_wind_and_air_temperature_for_legacy_mode"
+   },
+   {
+    "seconds": 3.37,
+    "phase": "call",
+    "test": "unit_tests/test_gaps.py::test_fill_gaps_by_growing_neighbours_grows_existing_adjacent_plates_not_a_new_one"
+   },
+   {
+    "seconds": 3.32,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_boundary_fault_regime_matches_the_boundary_motion"
+   },
+   {
+    "seconds": 3.3,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_step_world_at_doubled_climate_density_does_not_crash_and_uses_the_finer_grid"
+   },
+   {
+    "seconds": 3.3,
+    "phase": "call",
+    "test": "unit_tests/test_river_lesson.py::test_a_rise_raises_a_dome_at_the_outlet"
+   },
+   {
+    "seconds": 3.3,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_save_then_load_round_trips_the_exact_world_state"
+   },
+   {
+    "seconds": 3.28,
+    "phase": "call",
+    "test": "unit_tests/test_hydrology_world.py::test_step_world_honors_the_march_flag"
+   },
+   {
+    "seconds": 3.26,
+    "phase": "call",
+    "test": "unit_tests/test_orogeny.py::test_stepping_a_quad_world_books_finite_relief_budgets"
+   },
+   {
+    "seconds": 3.25,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_compute_climate_handles_extreme_land_ocean_fractions"
+   },
+   {
+    "seconds": 3.21,
+    "phase": "call",
+    "test": "unit_tests/test_plumes.py::test_multiplier_zero_matches_plume_off_replay"
+   },
+   {
+    "seconds": 3.15,
+    "phase": "setup",
+    "test": "unit_tests/test_world_smoke.py::test_erosion_books_against_hc_and_survives_deform"
+   },
+   {
+    "seconds": 3.15,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_sample_elevation_and_crust_healpix_mode_agrees_closely_with_kdtree"
+   },
+   {
+    "seconds": 3.14,
+    "phase": "call",
+    "test": "unit_tests/test_river_lesson.py::test_a_fall_sinks_a_bowl_and_the_cut_then_moves_up_the_river"
+   },
+   {
+    "seconds": 3.13,
+    "phase": "call",
+    "test": "unit_tests/test_gaps.py::test_reconcile_gap_tracks_surfaces_a_cluster_smaller_than_min_gap_nodes"
+   },
+   {
+    "seconds": 3.13,
+    "phase": "call",
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_main_generates_a_fresh_world_when_no_save_is_given"
+   },
+   {
+    "seconds": 3.13,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_passes_seasonal_amplitude_to_hydrology"
+   },
+   {
+    "seconds": 3.12,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_thins_crust_where_it_erodes_and_isostasy_compensates"
+   },
+   {
+    "seconds": 3.1,
+    "phase": "call",
+    "test": "unit_tests/test_tuning_knobs.py::test_zeroing_every_erosion_knob_nearly_freezes_the_surface"
+   },
+   {
+    "seconds": 3.1,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_stream_animation_mp4_steps_per_frame_steps_every_time_but_renders_only_the_last"
+   },
+   {
+    "seconds": 3.08,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_step_world_rebuilds_healpix_index_cache_but_keeps_the_grid_cache"
+   },
+   {
+    "seconds": 3.08,
+    "phase": "setup",
+    "test": "unit_tests/test_npz_save.py::test_v5_save_is_a_zip_with_a_manifest"
+   },
+   {
+    "seconds": 3.06,
+    "phase": "call",
+    "test": "unit_tests/test_legacy_conversion.py::test_overlap_nodes_bring_every_field_onto_the_cell_they_stack_on"
+   },
+   {
+    "seconds": 3.06,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_routes_landslide_debris_into_basins_and_closes_the_ledger"
+   },
+   {
+    "seconds": 3.06,
+    "phase": "call",
+    "test": "unit_tests/test_npz_save.py::test_post_load_step_lands_on_identical_state"
+   },
+   {
+    "seconds": 3.04,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_never_routes_more_than_a_column_can_give_up"
+   },
+   {
+    "seconds": 3.02,
+    "phase": "call",
+    "test": "unit_tests/test_gaps.py::test_fill_gaps_by_growing_neighbours_ignores_a_gap_smaller_than_the_minimum"
+   },
+   {
+    "seconds": 2.99,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_stream_animation_mp4_stop_event_can_interrupt_mid_frame_batch"
+   },
+   {
+    "seconds": 2.99,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_server"
+   },
+   {
+    "seconds": 2.98,
+    "phase": "call",
+    "test": "unit_tests/test_hydrology_world.py::test_nearest_hydro_node_idx_cache_does_not_cross_contaminate_between_modes"
+   },
+   {
+    "seconds": 2.98,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_can_lower_a_submerged_range"
+   },
+   {
+    "seconds": 2.96,
+    "phase": "call",
+    "test": "unit_tests/test_mobile_cover.py::test_cover_above_a_thinned_column_is_clipped_and_reported_as_stale"
+   },
+   {
+    "seconds": 2.95,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_books_unplaceable_overflow_as_overloaded_root_delamination"
+   },
+   {
+    "seconds": 2.94,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_ocean_deposition_knob_below_one_declares_the_continental_sediment_it_withholds"
+   },
+   {
+    "seconds": 2.93,
+    "phase": "call",
+    "test": "unit_tests/test_hydrology_world.py::test_each_world_step_commits_the_glacier_account_for_the_next"
+   },
+   {
+    "seconds": 2.93,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_a_quad_plate_age_in_steps_loads_as_years_at_the_worlds_step_length"
+   },
+   {
+    "seconds": 2.93,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_treats_lateral_magma_as_a_sticky_structural_code"
+   },
+   {
+    "seconds": 2.93,
+    "phase": "call",
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_shortening_ledger_is_reported_apart_from_the_phases"
+   },
+   {
+    "seconds": 2.91,
+    "phase": "call",
+    "test": "unit_tests/test_river_substeps.py::test_a_one_slice_march_is_the_baseline_bit_for_bit"
+   },
+   {
+    "seconds": 2.9,
+    "phase": "call",
+    "test": "unit_tests/test_river_lesson.py::test_the_river_runs_from_its_outlet_upstream"
+   },
+   {
+    "seconds": 2.89,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_stream_animation_mp4_sends_a_heartbeat_while_a_frame_batch_runs_slowly"
+   },
+   {
+    "seconds": 2.89,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_deposition_fills_channels_back_in"
+   },
+   {
+    "seconds": 2.86,
+    "phase": "call",
+    "test": "unit_tests/test_lake_hierarchy_diagnostics.py::test_build_report_json_serializable_and_formats"
+   },
+   {
+    "seconds": 2.85,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_node_cloud_resample_mode_default_is_kdtree_and_unaffected_by_the_new_flag_existing"
+   },
+   {
+    "seconds": 2.84,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_truncated_save_raises_a_corrupt_save_error"
+   },
+   {
+    "seconds": 2.83,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_records_the_reference_elevation_for_next_steps_uplift"
+   },
+   {
+    "seconds": 2.83,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_landslides_lower_a_frozen_summit_that_water_cannot_drain"
+   },
+   {
+    "seconds": 2.81,
+    "phase": "call",
+    "test": "unit_tests/test_mobile_cover.py::test_loading_a_save_from_before_the_cover_backfills_an_empty_ledger"
+   },
+   {
+    "seconds": 2.81,
+    "phase": "call",
+    "test": "unit_tests/test_mobile_cover.py::test_the_silt_record_is_removed_with_the_cover_it_is_mixed_through"
+   },
+   {
+    "seconds": 2.81,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_step_world_progress_labels_interval_gated_tail_passes"
+   },
+   {
+    "seconds": 2.8,
+    "phase": "setup",
+    "test": "unit_tests/test_world_smoke.py::test_step_world_advances_time_and_stays_finite"
+   },
+   {
+    "seconds": 2.79,
+    "phase": "call",
+    "test": "unit_tests/test_stranded_basins.py::test_reconcile_world_tracks_accumulates_persistence_across_steps"
+   },
+   {
+    "seconds": 2.79,
+    "phase": "call",
+    "test": "unit_tests/test_render_animation.py::test_parallel_animation_mid_batch_failure_keeps_mp4_frame_without_progress_yield"
+   },
+   {
+    "seconds": 2.78,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_stamps_geomorphic_provenance_but_leaves_a_sticky_structural_code"
+   },
+   {
+    "seconds": 2.78,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_world_pickled_before_steps_taken_existed_defaults_to_zero"
+   },
+   {
+    "seconds": 2.75,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_compute_climate_at_higher_density_produces_correctly_shaped_finite_fields"
+   },
+   {
+    "seconds": 2.75,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_coastal_feedback_keeps_a_generated_world_sane"
+   },
+   {
+    "seconds": 2.7,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_controls_glacier_march_round_trip"
+   },
+   {
+    "seconds": 2.7,
+    "phase": "call",
+    "test": "unit_tests/test_stranded_basins.py::test_build_report_json_serializable_and_formats"
+   },
+   {
+    "seconds": 2.7,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_boundary_faults_survive_a_save_load_roundtrip"
+   },
+   {
+    "seconds": 2.68,
+    "phase": "call",
+    "test": "unit_tests/test_sparse_quad_patch.py::test_quad_world_round_trips_through_the_versioned_save_format"
+   },
+   {
+    "seconds": 2.68,
+    "phase": "call",
+    "test": "unit_tests/test_plates.py::test_cached_node_healpix_index_shares_grid_and_index_across_world_callers"
+   },
+   {
+    "seconds": 2.67,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_different_plates_generally_acquire_different_omegas_after_a_step"
+   },
+   {
+    "seconds": 2.66,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_keeps_elevation_finite_and_changing"
+   },
+   {
+    "seconds": 2.63,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_real_step_progress_lines_all_carry_phase_labels"
+   },
+   {
+    "seconds": 2.62,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_step_world_gives_plates_nonzero_omega"
+   },
+   {
+    "seconds": 2.6,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_world_pickled_before_plumes_existed_defaults_plume_fields"
+   },
+   {
+    "seconds": 2.59,
+    "phase": "call",
+    "test": "unit_tests/test_npz_save.py::test_exact_profile_step_lands_on_identical_state"
+   },
+   {
+    "seconds": 2.57,
+    "phase": "call",
+    "test": "unit_tests/test_stranded_basins.py::test_old_save_without_the_field_still_loads"
+   },
+   {
+    "seconds": 2.56,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_import_duplicate_name_from_another_seed_is_not_the_same_planet"
+   },
+   {
+    "seconds": 2.55,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_saves_carry_a_format_version_envelope"
+   },
+   {
+    "seconds": 2.54,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_round_trip_preserves_a_freshly_generated_world"
+   },
+   {
+    "seconds": 2.53,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_animate_advances_the_world_and_streams_progress_then_an_mp4"
+   },
+   {
+    "seconds": 2.52,
+    "phase": "call",
+    "test": "unit_tests/test_erosion.py::test_apply_erosion_respects_elevation_bounds"
+   },
+   {
+    "seconds": 2.52,
+    "phase": "call",
+    "test": "unit_tests/test_tuning_knobs.py::test_old_pickle_without_the_fields_reads_one"
+   },
+   {
+    "seconds": 2.52,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_an_invalid_step_age_in_an_old_quad_save_is_refused[None]"
+   },
+   {
+    "seconds": 2.51,
+    "phase": "call",
+    "test": "unit_tests/test_flow_arrows.py::test_rust_flow_tracing_matches_python[False-_vortex_about_x]"
+   },
+   {
+    "seconds": 2.5,
+    "phase": "call",
+    "test": "unit_tests/test_render_rust.py::test_alpha_id_channel_bit_exact_parity[False-combined-behrmann]"
+   },
+   {
+    "seconds": 2.5,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_overlay_layers_are_transparent_except_where_painted"
+   },
+   {
+    "seconds": 2.48,
+    "phase": "call",
+    "test": "unit_tests/test_render_snapshot.py::test_concurrent_rust_render_matches_sequential_while_stepping"
+   },
+   {
+    "seconds": 2.47,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_stream_animation_mp4_runs_to_completion_when_never_stopped"
+   },
+   {
+    "seconds": 2.45,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_stranded_basins_returns_well_formed_entries_after_stepping"
+   },
+   {
+    "seconds": 2.45,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_world_pickled_before_removed_points_log_existed_defaults_to_empty"
+   },
+   {
+    "seconds": 2.45,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_an_old_quad_plate_with_no_age_is_refused"
+   },
+   {
+    "seconds": 2.44,
+    "phase": "call",
+    "test": "unit_tests/test_flow_arrows.py::test_rust_flow_tracing_matches_python[True-_vortex_about_x]"
+   },
+   {
+    "seconds": 2.43,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_compute_climate_runs_end_to_end_under_healpix_mode"
+   },
+   {
+    "seconds": 2.43,
+    "phase": "call",
+    "test": "unit_tests/test_atmosphere_cfd.py::test_step_atmosphere_cfd_stays_bounded_over_many_steps"
+   },
+   {
+    "seconds": 2.43,
+    "phase": "call",
+    "test": "unit_tests/test_render_rust.py::test_sea_ice_toggles_parity"
+   },
+   {
+    "seconds": 2.42,
+    "phase": "call",
+    "test": "unit_tests/test_geodesic.py::test_export_hexgrid_against_a_real_world"
+   },
+   {
+    "seconds": 2.42,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_save_drops_the_retired_line_engine_state"
+   },
+   {
+    "seconds": 2.42,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_a_line_save_converts_plate_age_from_steps_to_years"
+   },
+   {
+    "seconds": 2.41,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_controls_accepts_legacy_wind_settings_and_steps_without_cfd"
+   },
+   {
+    "seconds": 2.41,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_pinned_omegas_backfilled_on_load_of_an_older_save"
+   },
+   {
+    "seconds": 2.41,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_world_pickled_before_stats_history_existed_defaults_to_empty"
+   },
+   {
+    "seconds": 2.41,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_step_forwards_heartbeats_from_its_slow_tail"
+   },
+   {
+    "seconds": 2.4,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_world_pickled_before_gap_tracks_existed_defaults_to_empty"
+   },
+   {
+    "seconds": 2.4,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_step_disconnect_mid_stream_still_finishes_the_step"
+   },
+   {
+    "seconds": 2.4,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_animate_forwards_heartbeats_while_a_frame_batch_runs_slowly"
+   },
+   {
+    "seconds": 2.4,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_generate_with_climate_density"
+   },
+   {
+    "seconds": 2.39,
+    "phase": "call",
+    "test": "unit_tests/test_river_substeps.py::test_the_march_runs_logs_and_keeps_the_ledgers_closed"
+   },
+   {
+    "seconds": 2.39,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_world_pickled_before_pending_magma_parcels_existed_defaults_to_empty"
+   },
+   {
+    "seconds": 2.37,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_compute_climate_biome_ids_matches_a_direct_smooth_biome_field_call"
+   },
+   {
+    "seconds": 2.36,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_a_line_save_holding_a_cached_row_lookup_converts_on_load"
+   },
+   {
+    "seconds": 2.33,
+    "phase": "call",
+    "test": "unit_tests/test_render_routes.py::test_http_render_admission_bounded_by_semaphore"
+   },
+   {
+    "seconds": 2.33,
+    "phase": "call",
+    "test": "unit_tests/test_npz_save.py::test_save_keeps_stale_hydrology_when_all_plate_references_remain_live[default]"
+   },
+   {
+    "seconds": 2.32,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_generate_replaces_previous_world"
+   },
+   {
+    "seconds": 2.31,
+    "phase": "call",
+    "test": "unit_tests/test_render_rust.py::test_rgb_visual_parity[combined-behrmann]"
+   },
+   {
+    "seconds": 2.31,
+    "phase": "call",
+    "test": "unit_tests/test_render_rust.py::test_disable_rust_env_falls_back_cleanly"
+   },
+   {
+    "seconds": 2.3,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_animate_progress_carries_a_live_stats_snapshot"
+   },
+   {
+    "seconds": 2.3,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_an_invalid_step_age_in_an_old_quad_save_is_refused[2.5]"
+   },
+   {
+    "seconds": 2.29,
+    "phase": "call",
+    "test": "unit_tests/test_npz_save.py::test_save_drops_hydrology_cache_with_retired_plate_reference[default]"
+   },
+   {
+    "seconds": 2.29,
+    "phase": "call",
+    "test": "unit_tests/test_flow_arrows.py::test_rust_flow_tracing_matches_python[True-_eastward]"
+   },
+   {
+    "seconds": 2.29,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_step_world_hands_this_steps_unloading_to_the_faults"
+   },
+   {
+    "seconds": 2.27,
+    "phase": "call",
+    "test": "unit_tests/test_flow_arrows.py::test_rust_flow_tracing_matches_python[False-_eastward]"
+   },
+   {
+    "seconds": 2.26,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_animate_clears_a_stale_stop_signal_from_a_previous_call"
+   },
+   {
+    "seconds": 2.24,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_an_invalid_step_age_in_an_old_quad_save_is_refused[-1]"
+   },
+   {
+    "seconds": 2.21,
+    "phase": "call",
+    "test": "unit_tests/test_river_substeps.py::test_march_inputs_stay_out_of_saves"
+   },
+   {
+    "seconds": 2.21,
+    "phase": "call",
+    "test": "unit_tests/test_plates.py::test_generation_relief_has_more_variety_than_a_smooth_base"
+   },
+   {
+    "seconds": 2.21,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_a_quad_plate_from_a_newer_build_makes_the_save_unsupported"
+   },
+   {
+    "seconds": 2.17,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_generate_disconnect_mid_stream_still_finishes_generating"
+   },
+   {
+    "seconds": 2.16,
+    "phase": "call",
+    "test": "unit_tests/test_review_fixes.py::test_animation_rejects_steps_per_frame_over_dialog_max"
+   },
+   {
+    "seconds": 2.16,
+    "phase": "call",
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_build_report_all_scope_is_the_sum_of_the_two_plate_type_scopes"
+   },
+   {
+    "seconds": 2.15,
+    "phase": "call",
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_build_report_steps_forward_and_turns_on_diagnostics"
+   },
+   {
+    "seconds": 2.15,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_controls_queued_during_animation_apply_after_current_frame"
+   },
+   {
+    "seconds": 2.14,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_seasonal_rain_is_steady_on_an_unchanged_surface"
+   },
+   {
+    "seconds": 2.14,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_climates_of_one_world_state_agree"
+   },
+   {
+    "seconds": 2.14,
+    "phase": "call",
+    "test": "unit_tests/test_collision_polarity.py::test_step_world_runs_the_prepass_and_reports_its_cost"
+   },
+   {
+    "seconds": 2.14,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_stream_animation_mp4_stop_event_ends_the_run_early_but_still_yields_a_video"
+   },
+   {
+    "seconds": 2.13,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_populated_slab_world_round_trips_through_v5"
+   },
+   {
+    "seconds": 2.1,
+    "phase": "call",
+    "test": "unit_tests/test_stats.py::test_total_land_area_uses_each_quad_cells_own_area"
+   },
+   {
+    "seconds": 2.09,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_animate_heartbeat_lines_do_not_checkpoint_the_world"
+   },
+   {
+    "seconds": 2.03,
+    "phase": "call",
+    "test": "unit_tests/test_climate.py::test_sample_elevation_and_crust_healpix_mode_builds_and_shares_the_index_cache"
+   },
+   {
+    "seconds": 2.03,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_controls_node_cloud_resample_mode_toggle_and_validation"
+   },
+   {
+    "seconds": 2.02,
+    "phase": "call",
+    "test": "unit_tests/test_surface_parity.py::test_run_can_continue_a_saved_world"
+   },
+   {
+    "seconds": 1.97,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_rivers_returns_map_rivers_with_matching_array_lengths"
+   },
+   {
+    "seconds": 1.97,
+    "phase": "call",
+    "test": "unit_tests/test_lessons.py::test_an_answer_depends_only_on_the_level_asked_for"
+   },
+   {
+    "seconds": 1.96,
+    "phase": "call",
+    "test": "unit_tests/test_faults.py::test_boundary_faults_line_the_plate_boundaries"
+   },
+   {
+    "seconds": 1.96,
+    "phase": "call",
+    "test": "unit_tests/test_plates.py::test_generate_world_matches_plate_count"
+   },
+   {
+    "seconds": 1.96,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_an_envelope_with_an_invalid_version_raises[True]"
+   },
+   {
+    "seconds": 1.96,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_plates_endpoint_matches_directly_generated_plate_state"
+   },
+   {
+    "seconds": 1.95,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_globe_route_serves_the_mesh_and_refreshes_after_a_step"
+   },
+   {
+    "seconds": 1.95,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_version_2_envelope_without_a_surface_still_works"
+   },
+   {
+    "seconds": 1.95,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_a_version_1_bare_world_pickle_still_works"
+   },
+   {
+    "seconds": 1.94,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_an_envelope_with_an_invalid_version_raises[3.0]"
+   },
+   {
+    "seconds": 1.94,
+    "phase": "call",
+    "test": "unit_tests/test_persistence.py::test_loading_an_envelope_with_an_invalid_version_raises[0]"
+   },
+   {
+    "seconds": 1.94,
+    "phase": "call",
+    "test": "unit_tests/test_main.py::test_step_accepts_ui_step_sizes_and_run_accepts_the_max"
+   },
+   {
+    "seconds": 1.93,
+    "phase": "call",
+    "test": "unit_tests/test_tuning_knobs.py::test_brake_multipliers_reach_the_quasistatic_solve"
+   },
+   {
+    "seconds": 1.92,
+    "phase": "call",
+    "test": "unit_tests/test_world_stepping.py::test_quad_world_keeps_its_represented_area_between_gap_fill_intervals"
+   },
+   {
+    "seconds": 1.91,
+    "phase": "setup",
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_build_report_sorts_phases_by_descending_hc_impact"
+   },
+   {
+    "seconds": 1.9,
+    "phase": "setup",
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_main_round_trips_a_saved_file"
+   },
+   {
+    "seconds": 1.9,
+    "phase": "call",
+    "test": "unit_tests/test_npz_save.py::test_loading_a_newer_v5_raises"
+   },
+   {
+    "seconds": 1.9,
+    "phase": "call",
+    "test": "unit_tests/test_sparse_quad_patch.py::test_quad_world_uses_shared_torque_pipeline_for_rigid_motion"
+   },
+   {
+    "seconds": 1.89,
+    "phase": "call",
+    "test": "unit_tests/test_render_image.py::test_stream_animation_mp4_cancels_mid_step_and_rolls_back_world"
+   }
+  ],
+  "per_test_top": [
+   {
+    "test": "unit_tests/test_faults.py::test_spawning_is_deterministic_per_seed",
+    "seconds": 18.34
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_fault_mode_is_the_default_and_differs_from_boundary_mode",
+    "seconds": 15.87
+   },
+   {
+    "test": "unit_tests/test_main.py::test_volcanoes_returns_well_formed_entries",
+    "seconds": 15.28
+   },
+   {
+    "test": "unit_tests/test_atmosphere_cfd.py::test_rust_step_matches_python",
+    "seconds": 14.15
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_fault_systems_age_and_go_inactive",
+    "seconds": 13.0
+   },
+   {
+    "test": "unit_tests/test_legacy_conversion.py::test_sea_level_and_land_carry_over_and_the_world_keeps_stepping",
+    "seconds": 12.45
+   },
+   {
+    "test": "unit_tests/test_plates.py::test_deform_keeps_plate_overlap_bounded_not_runaway",
+    "seconds": 12.25
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_faults_spawn_boundary_hugging",
+    "seconds": 10.94
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_fault_systems_spawn_with_long_master_traces_and_strand_families",
+    "seconds": 10.8
+   },
+   {
+    "test": "unit_tests/test_tuning_knobs.py::test_collision_uplift_amount_at_one_is_untuned",
+    "seconds": 10.46
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_earthquakes_prune_past_the_retention_window",
+    "seconds": 10.28
+   },
+   {
+    "test": "unit_tests/test_render_routes.py::test_pipelined_animation_boundary_checkpoint_controls_and_failure_match_sequential",
+    "seconds": 10.21
+   },
+   {
+    "test": "unit_tests/test_tuning_knobs.py::test_collision_uplift_reach_at_zero_thickens_less_than_its_own_default",
+    "seconds": 10.2
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_faults_never_dangle_on_a_vanished_plate_over_a_run",
+    "seconds": 10.16
+   },
+   {
+    "test": "unit_tests/test_tuning_knobs.py::test_collision_uplift_amount_scales_crustal_thickening",
+    "seconds": 9.86
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_faults_accumulate_with_a_mix_of_regimes_and_lock_up_as_scars",
+    "seconds": 9.77
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_fault_mode_still_steps_cleanly_and_localises_relief",
+    "seconds": 9.66
+   },
+   {
+    "test": "unit_tests/test_glacier_rust.py::test_step_world_rust_matches_python_at_coarse_density",
+    "seconds": 9.63
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_boundary_mode_deform_is_deterministic",
+    "seconds": 9.37
+   },
+   {
+    "test": "unit_tests/test_main.py::test_faults_returns_well_formed_entries_after_stepping",
+    "seconds": 9.27
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_fault_systems_round_trip_through_a_save",
+    "seconds": 8.83
+   },
+   {
+    "test": "unit_tests/test_erosion.py::test_uplift_only_fades_channels_where_it_rises_across_them",
+    "seconds": 8.63
+   },
+   {
+    "test": "unit_tests/test_world_registry.py::test_worlds_step_concurrently_with_sequential_results",
+    "seconds": 8.5
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_fault_relief_stamps_a_fault_reason_code_on_nearby_crust",
+    "seconds": 8.45
+   },
+   {
+    "test": "unit_tests/test_overlap_tracking.py::test_stepping_a_world_keeps_land_bounded_and_populates_overlap_onset",
+    "seconds": 7.97
+   },
+   {
+    "test": "unit_tests/test_render_animation.py::test_parallel_animation_keeps_stream_ages_monotonic_and_never_clobbers_preview",
+    "seconds": 7.89
+   },
+   {
+    "test": "unit_tests/test_erosion.py::test_earthquakes_increase_seismic_erosion_on_a_generated_world",
+    "seconds": 7.62
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_earthquakes_round_trip_and_next_id_preserved",
+    "seconds": 7.33
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_faults_round_trip_through_a_save",
+    "seconds": 7.21
+   },
+   {
+    "test": "unit_tests/test_persistence.py::test_round_trip_keeps_step_read_caches",
+    "seconds": 7.05
+   },
+   {
+    "test": "unit_tests/test_npz_save.py::test_compact_profile_step_lands_within_tolerance",
+    "seconds": 6.86
+   },
+   {
+    "test": "unit_tests/test_auth_integration.py::test_downgraded_free_user_can_list_and_export_own_worlds_only",
+    "seconds": 6.84
+   },
+   {
+    "test": "unit_tests/test_climate.py::test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag",
+    "seconds": 6.63
+   },
+   {
+    "test": "unit_tests/test_river_substeps.py::test_the_bound_arms_run_through_a_real_step_and_log_their_pits",
+    "seconds": 6.6
+   },
+   {
+    "test": "unit_tests/test_main.py::test_generate_with_node_density",
+    "seconds": 6.47
+   },
+   {
+    "test": "unit_tests/test_main.py::test_earthquakes_endpoint",
+    "seconds": 6.29
+   },
+   {
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_main_round_trips_a_saved_file",
+    "seconds": 6.07
+   },
+   {
+    "test": "unit_tests/test_faults.py::test_boundary_faults_are_regenerated_not_accumulated",
+    "seconds": 5.93
+   },
+   {
+    "test": "unit_tests/test_cratons.py::test_stepping_a_world_keeps_the_craton_ledger_closed",
+    "seconds": 5.92
+   },
+   {
+    "test": "unit_tests/test_erosion.py::test_breach_notches_persist_apart_from_channel_depth",
+    "seconds": 5.67
+   },
+   {
+    "test": "unit_tests/test_erosion.py::test_a_reference_blended_with_the_unset_sentinel_counts_as_no_uplift",
+    "seconds": 5.64
+   },
+   {
+    "test": "unit_tests/test_plates.py::test_generate_plates_node_density_quadruples_node_count",
+    "seconds": 5.63
+   },
+   {
+    "test": "unit_tests/test_main.py::test_animate_steps_per_frame_runs_every_step_but_renders_only_the_last",
+    "seconds": 5.46
+   },
+   {
+    "test": "unit_tests/test_phase_budget_diagnostics.py::test_build_report_sorts_phases_by_descending_hc_impact",
+    "seconds": 5.43
+   },
+   {
+    "test": "unit_tests/test_world_stepping.py::test_step_world_reconciles_gap_tracks_alongside_fill_gaps",
+    "seconds": 5.4
+   },
+   {
+    "test": "unit_tests/test_atmosphere_cfd.py::test_prevailing_wind_is_sustained_over_many_steps",
+    "seconds": 5.26
+   },
+   {
+    "test": "unit_tests/test_contact_fronts.py::test_real_world_diagnostics_and_flag_off_noop",
+    "seconds": 5.25
+   },
+   {
+    "test": "unit_tests/test_render_animation.py::test_parallel_animation_matches_sequential_deterministically[combined]",
+    "seconds": 5.22
+   },
+   {
+    "test": "unit_tests/test_persistence.py::test_a_line_save_converts_to_quads_on_load",
+    "seconds": 4.97
+   },
+   {
+    "test": "unit_tests/test_persistence.py::test_a_step_age_without_a_step_count_assumes_the_fallback_step_capped_at_world_age",
+    "seconds": 4.77
+   }
+  ],
+  "per_file": [
+   {
+    "file": "unit_tests/test_faults.py",
+    "seconds_listed_ge_1s": 166.2,
+    "tests_listed": 19
+   },
+   {
+    "file": "unit_tests/test_main.py",
+    "seconds_listed_ge_1s": 100.5,
+    "tests_listed": 29
+   },
+   {
+    "file": "unit_tests/test_persistence.py",
+    "seconds_listed_ge_1s": 90.5,
+    "tests_listed": 31
+   },
+   {
+    "file": "unit_tests/test_erosion.py",
+    "seconds_listed_ge_1s": 83.2,
+    "tests_listed": 22
+   },
+   {
+    "file": "unit_tests/test_world_stepping.py",
+    "seconds_listed_ge_1s": 45.0,
+    "tests_listed": 13
+   },
+   {
+    "file": "unit_tests/test_tuning_knobs.py",
+    "seconds_listed_ge_1s": 38.1,
+    "tests_listed": 6
+   },
+   {
+    "file": "unit_tests/test_render_image.py",
+    "seconds_listed_ge_1s": 35.0,
+    "tests_listed": 12
+   },
+   {
+    "file": "unit_tests/test_climate.py",
+    "seconds_listed_ge_1s": 34.6,
+    "tests_listed": 11
+   },
+   {
+    "file": "unit_tests/test_plates.py",
+    "seconds_listed_ge_1s": 33.4,
+    "tests_listed": 7
+   },
+   {
+    "file": "unit_tests/test_mobile_cover.py",
+    "seconds_listed_ge_1s": 27.7,
+    "tests_listed": 8
+   },
+   {
+    "file": "unit_tests/test_render_animation.py",
+    "seconds_listed_ge_1s": 23.7,
+    "tests_listed": 5
+   },
+   {
+    "file": "unit_tests/test_npz_save.py",
+    "seconds_listed_ge_1s": 22.1,
+    "tests_listed": 7
+   },
+   {
+    "file": "unit_tests/test_phase_budget_diagnostics.py",
+    "seconds_listed_ge_1s": 21.9,
+    "tests_listed": 6
+   },
+   {
+    "file": "unit_tests/test_atmosphere_cfd.py",
+    "seconds_listed_ge_1s": 21.8,
+    "tests_listed": 3
+   },
+   {
+    "file": "unit_tests/test_legacy_conversion.py",
+    "seconds_listed_ge_1s": 15.5,
+    "tests_listed": 2
+   },
+   {
+    "file": "unit_tests/test_plate_diagnostics.py",
+    "seconds_listed_ge_1s": 15.1,
+    "tests_listed": 4
+   },
+   {
+    "file": "unit_tests/test_debug_worlds.py",
+    "seconds_listed_ge_1s": 14.2,
+    "tests_listed": 4
+   },
+   {
+    "file": "unit_tests/test_river_substeps.py",
+    "seconds_listed_ge_1s": 14.1,
+    "tests_listed": 4
+   },
+   {
+    "file": "unit_tests/test_river_lesson.py",
+    "seconds_listed_ge_1s": 12.8,
+    "tests_listed": 4
+   },
+   {
+    "file": "unit_tests/test_hydrology_world.py",
+    "seconds_listed_ge_1s": 12.7,
+    "tests_listed": 4
+   },
+   {
+    "file": "unit_tests/test_render_routes.py",
+    "seconds_listed_ge_1s": 12.5,
+    "tests_listed": 2
+   },
+   {
+    "file": "unit_tests/test_stranded_basins.py",
+    "seconds_listed_ge_1s": 12.0,
+    "tests_listed": 4
+   },
+   {
+    "file": "unit_tests/test_cratons.py",
+    "seconds_listed_ge_1s": 10.1,
+    "tests_listed": 2
+   },
+   {
+    "file": "unit_tests/test_glacier_rust.py",
+    "seconds_listed_ge_1s": 9.6,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_render_rust.py",
+    "seconds_listed_ge_1s": 9.6,
+    "tests_listed": 4
+   },
+   {
+    "file": "unit_tests/test_gaps.py",
+    "seconds_listed_ge_1s": 9.5,
+    "tests_listed": 3
+   },
+   {
+    "file": "unit_tests/test_flow_arrows.py",
+    "seconds_listed_ge_1s": 9.5,
+    "tests_listed": 4
+   },
+   {
+    "file": "unit_tests/test_world_registry.py",
+    "seconds_listed_ge_1s": 8.5,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_overlap_tracking.py",
+    "seconds_listed_ge_1s": 8.0,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_plumes.py",
+    "seconds_listed_ge_1s": 7.1,
+    "tests_listed": 2
+   },
+   {
+    "file": "unit_tests/test_lake_hierarchy_diagnostics.py",
+    "seconds_listed_ge_1s": 6.9,
+    "tests_listed": 2
+   },
+   {
+    "file": "unit_tests/test_auth_integration.py",
+    "seconds_listed_ge_1s": 6.8,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_stats.py",
+    "seconds_listed_ge_1s": 6.7,
+    "tests_listed": 2
+   },
+   {
+    "file": "unit_tests/test_world_smoke.py",
+    "seconds_listed_ge_1s": 5.9,
+    "tests_listed": 2
+   },
+   {
+    "file": "unit_tests/test_contact_fronts.py",
+    "seconds_listed_ge_1s": 5.2,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_sparse_quad_patch.py",
+    "seconds_listed_ge_1s": 4.6,
+    "tests_listed": 2
+   },
+   {
+    "file": "unit_tests/test_world_land_distance.py",
+    "seconds_listed_ge_1s": 3.6,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_billing.py",
+    "seconds_listed_ge_1s": 3.6,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_checkpoint.py",
+    "seconds_listed_ge_1s": 3.5,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_coastline.py",
+    "seconds_listed_ge_1s": 3.5,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_rain_lesson.py",
+    "seconds_listed_ge_1s": 3.4,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_orogeny.py",
+    "seconds_listed_ge_1s": 3.3,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_render_snapshot.py",
+    "seconds_listed_ge_1s": 2.5,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_geodesic.py",
+    "seconds_listed_ge_1s": 2.4,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_review_fixes.py",
+    "seconds_listed_ge_1s": 2.2,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_collision_polarity.py",
+    "seconds_listed_ge_1s": 2.1,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_surface_parity.py",
+    "seconds_listed_ge_1s": 2.0,
+    "tests_listed": 1
+   },
+   {
+    "file": "unit_tests/test_lessons.py",
+    "seconds_listed_ge_1s": 2.0,
+    "tests_listed": 1
+   }
+  ]
+ },
+ "stress": null
+}

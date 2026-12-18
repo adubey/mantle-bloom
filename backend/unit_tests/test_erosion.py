@@ -1,3 +1,5 @@
+import copy
+
 import numpy as np
 import pytest
 
@@ -234,6 +236,7 @@ def test_earthquake_erosion_multiplier_bumps_near_the_epicentre_only():
 
 def test_earthquakes_increase_seismic_erosion_on_a_generated_world():
     base = generate_world(seed=21, num_plates=8)
+    quaked = copy.deepcopy(base)  # same opening state; the quake below is the only difference
     pts0, elev0, _, _, _, _ = erosion._gather_nodes(base)
     erosion.apply_erosion(base, years=1_000_000)
     elev_no_quake = _unloaded_elevation(base)
@@ -243,7 +246,6 @@ def test_earthquakes_increase_seismic_erosion_on_a_generated_world():
     target = int(np.argmax(eroded_land))
     assert np.isfinite(eroded_land[target])
 
-    quaked = generate_world(seed=21, num_plates=8)
     quaked.elapsed_years = 0.0
     quaked.earthquakes = [
         faults.Earthquake(
@@ -1252,8 +1254,8 @@ def test_uplift_only_fades_channels_where_it_rises_across_them(monkeypatch):
 
     monkeypatch.setattr(hydrology, "BREACH_DEPRESSIONS_ENABLED", False)
     still = generate_world(seed=21, num_plates=8)
-    even = generate_world(seed=21, num_plates=8)
-    patchy = generate_world(seed=21, num_plates=8)
+    even = copy.deepcopy(still)  # three arms of one opening state, set differently below
+    patchy = copy.deepcopy(still)
     _set_channel_state(still, 500.0, 0.0)
     _set_channel_state(even, 500.0, 300.0)
     _set_channel_state(patchy, 500.0, 0.0)

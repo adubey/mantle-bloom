@@ -2555,7 +2555,7 @@ def test_controls_time_step_and_stop_mode_round_trip_and_validation(client):
     assert defaults["lake_stop_mode"] == "resolve"
     assert defaults["lake_max_substeps"] == 20
     assert defaults["glacier_step_years"] == 250.0
-    assert defaults["glacier_stop_mode"] == "exhaust"
+    assert defaults["glacier_stop_mode"] == "resolve"
     assert defaults["glacier_max_substeps"] == 40
 
     resp = client.post("/world/controls", json={
