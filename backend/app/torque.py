@@ -586,12 +586,14 @@ def _faces_slab_neighbour(inputs: BoundaryForceInputs, slab: np.ndarray) -> np.n
 def effective_direction(inputs: BoundaryForceInputs) -> np.ndarray:
     """Tangent-projected `front_normal` where a node maps to an active `ContactFront`,
     falling back to `direction_to_neighbor` elsewhere (#1261)."""
-    if inputs.front_id is None or inputs.front_normal is None:
+    front_id = getattr(inputs, "front_id", None)
+    front_normal = getattr(inputs, "front_normal", None)
+    if front_id is None or front_normal is None:
         return inputs.direction_to_neighbor
-    use_front = (inputs.front_id >= 0) & np.any(inputs.front_normal != 0.0, axis=1)
+    use_front = (front_id >= 0) & np.any(front_normal != 0.0, axis=1)
     if not np.any(use_front):
         return inputs.direction_to_neighbor
-    return np.where(use_front[:, None], inputs.front_normal, inputs.direction_to_neighbor)
+    return np.where(use_front[:, None], front_normal, inputs.direction_to_neighbor)
 
 
 def _raw_closing_rad_per_yr(plate, inputs: BoundaryForceInputs) -> np.ndarray:
@@ -713,12 +715,14 @@ def front_boundary_node_length_m(inputs: BoundaryForceInputs, spacing_rad: float
     """Front-normalized per-node length (`sum == front.length_m`) where attached to an active
     `ContactFront`, falling back to `raw_boundary_node_length_m` elsewhere (#1261)."""
     raw = raw_boundary_node_length_m(inputs, spacing_rad)
-    if inputs.front_id is None or inputs.front_length_m is None:
+    front_id = getattr(inputs, "front_id", None)
+    front_length_m = getattr(inputs, "front_length_m", None)
+    if front_id is None or front_length_m is None:
         return raw
-    use_front = (inputs.front_id >= 0) & np.isfinite(inputs.front_length_m)
+    use_front = (front_id >= 0) & np.isfinite(front_length_m)
     if not np.any(use_front):
         return raw
-    return np.where(use_front, inputs.front_length_m, raw)
+    return np.where(use_front, front_length_m, raw)
 
 
 def pulling_nodes(plate, inputs: BoundaryForceInputs, mask: np.ndarray) -> np.ndarray:

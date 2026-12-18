@@ -838,7 +838,7 @@ def _rotate_world_to_clear_poles(world: World) -> None:
         plate.set_omega(rotation @ plate.omega)
     for center in world.mantle_centers:
         center.position = rotation @ center.position
-    for front in world.contact_fronts:
+    for front in getattr(world, "contact_fronts", ()):
         front.normal = geometry.normalize(rotation @ front.normal)
     world.pinned_omegas = {plate_id: rotation @ omega for plate_id, omega in world.pinned_omegas.items()}
 
