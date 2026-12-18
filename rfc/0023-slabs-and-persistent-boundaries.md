@@ -270,8 +270,9 @@ Each of these lags is pinned by a unit test, as Phase 1's is.
 
 ![A boundary between two plates cut into four fronts, each with its attached side, and the same fronts matched after the plates move.](figures/0023-front-chunking.svg)
 
-**What a front is.** A `ContactFront` (new) is one paired segment of boundary between two plates. Its stored schema is
-fixed from Phase 1 on, so later phases add no stored fields (see Saves). It holds:
+**What a front is.** A `ContactFront` (new) is one paired segment of boundary between two plates. Stage A
+(#1261) unified `CollisionPolarity` directly onto `ContactFront.polarity` (backfilled on v5 saves);
+the remaining schema is fixed so later phases add no further stored fields (see Saves). It holds:
 - an id, and both plate ids, with side A the lower plate id, so the normal's sign is reproducible;
 - each side's band nodes in that plate's local frame, as two point arrays (`side_a_points`, `side_b_points`);
 - a unit normal from side A to side B, and a length in m, counted once for the interface;

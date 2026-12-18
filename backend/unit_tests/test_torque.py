@@ -1272,7 +1272,7 @@ def test_slab_pull_and_drag_stay_raw_when_fronts_are_attached():
     front_inputs = copy.deepcopy(raw_inputs)
     n = len(front_inputs.own_points)
     front_inputs.front_id = np.full(n, 7, dtype=np.int64)
-    front_inputs.front_neighbor_plate_id = np.ones(n, dtype=np.int64)
+    front_inputs.front_neighbor_plate_id = np.full(n, 2, dtype=np.int64)
     # Deliberately tilt front_normal and rescale front_length_m away from raw direction and ds/counts.
     tilted = np.tile(np.array([0.0, 0.6, 0.8]), (n, 1))
     tilted -= np.sum(tilted * front_inputs.own_points, axis=1)[:, None] * front_inputs.own_points
@@ -1458,3 +1458,103 @@ def test_consumer_callers_attach_front_backed_inputs():
     assert len(forces.total_n) == p0.node_count()
     ridges = initial_rock_ages._ridges(world, {p.plate_id: p.omega for p in world.plates})
     assert isinstance(ridges, dict)
+
+
+def test_effective_direction_and_length_ignore_mismatched_opponent():
+    spacing = line_spacing_rad(1.0)
+    inputs = torque.BoundaryForceInputs(
+        own_points=np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]]),
+        own_hc=np.array([7_000.0, 7_000.0]),
+        own_hm=np.array([40_000.0, 40_000.0]),
+        own_crust_type_codes=np.zeros(2, dtype=np.int8),
+        dist_to_neighbor=np.array([0.001, 0.001]),
+        direction_to_neighbor=np.array([[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]),
+        neighbor_is_oceanic=np.ones(2, dtype=bool),
+        neighbor_omega=np.zeros((2, 3)),
+        neighbor_plate_id=np.array([1, 2], dtype=np.int64),
+        front_id=np.array([10, 10], dtype=np.int64),
+        front_normal=np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]),
+        front_length_m=np.array([500_000.0, 500_000.0]),
+        front_neighbor_plate_id=np.array([1, 1], dtype=np.int64),
+    )
+    eff = torque.effective_direction(inputs)
+    np.testing.assert_allclose(eff[0], [0.0, 0.0, 1.0])
+    np.testing.assert_allclose(eff[1], [0.0, 1.0, 0.0])
+    lengths = torque.front_boundary_node_length_m(inputs, spacing)
+    raw = torque.raw_boundary_node_length_m(inputs, spacing)
+    assert lengths[0] == pytest.approx(500_000.0)
+    assert lengths[1] == pytest.approx(raw[1])
+
+
+def test_contact_jam_factor_uses_consistent_front_geometry_on_both_sides():
+    from app import world as world_mod
+    from app.elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC
+
+    spacing = line_spacing_rad(1.0)
+    reach = torque.boundary_force_reach_rad(spacing)
+    pts = np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+    # Mixed ocean + continent plate 0 moving in +y; raw direction (-y) diverges, while front_normal (+z) is transform.
+    plate0 = _OceanicPlate()
+    plate0.plate_id = 0
+    plate0.crust_type = "continental"
+    plate0.omega = np.array([0.0, 0.0, mantle.cm_per_yr_to_rad_per_yr(4.0)])  # omega x (1,0,0) = (0, +4, 0)
+    plate0.cell_keys = np.array([10, 11], dtype=np.int64)
+    plate0.all_points_and_elevation = lambda: (pts, np.zeros(2))
+    plate0.collect = lambda name: {
+        "crustal_thickness_m": np.array([7_000.0, 40_000.0]),
+        "crust_type_code": np.array([CRUST_TYPE_OCEANIC, CRUST_TYPE_CONTINENTAL], dtype=np.int8),
+        "mantle_lithosphere_thickness_m": np.array([40_000.0, 80_000.0]),
+    }[name]
+
+    plate1 = _OceanicPlate()
+    plate1.plate_id = 1
+    plate1.crust_type = "continental"
+    plate1.omega = np.zeros(3)
+    plate1.cell_keys = np.array([20, 21], dtype=np.int64)
+    plate1.all_points_and_elevation = lambda: (pts, np.zeros(2))
+    plate1.collect = lambda name: {
+        "crustal_thickness_m": np.array([40_000.0, 40_000.0]),
+        "crust_type_code": np.array([CRUST_TYPE_CONTINENTAL, CRUST_TYPE_CONTINENTAL], dtype=np.int8),
+        "mantle_lithosphere_thickness_m": np.array([80_000.0, 80_000.0]),
+    }[name]
+
+    world = world_mod.World(seed=1, plates=[plate0, plate1])
+    inp0 = torque.BoundaryForceInputs(
+        own_points=pts,
+        own_hc=plate0.collect("crustal_thickness_m"),
+        own_hm=plate0.collect("mantle_lithosphere_thickness_m"),
+        own_crust_type_codes=plate0.collect("crust_type_code"),
+        dist_to_neighbor=np.array([0.001, 0.001]),
+        direction_to_neighbor=np.array([[0.0, -1.0, 0.0], [0.0, -1.0, 0.0]]),
+        neighbor_is_oceanic=np.array([False, False]),
+        neighbor_omega=np.zeros((2, 3)),
+        neighbor_plate_id=np.array([1, 1], dtype=np.int64),
+        neighbor_node_index=np.array([0, 1], dtype=np.int64),
+        front_id=np.array([10, 10], dtype=np.int64),
+        front_normal=np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]),
+        front_length_m=np.array([100_000.0, 100_000.0]),
+        front_neighbor_plate_id=np.array([1, 1], dtype=np.int64),
+    )
+    inp1 = torque.BoundaryForceInputs(
+        own_points=pts,
+        own_hc=plate1.collect("crustal_thickness_m"),
+        own_hm=plate1.collect("mantle_lithosphere_thickness_m"),
+        own_crust_type_codes=plate1.collect("crust_type_code"),
+        dist_to_neighbor=np.array([0.001, 0.001]),
+        direction_to_neighbor=np.array([[0.0, 1.0, 0.0], [0.0, 1.0, 0.0]]),
+        neighbor_is_oceanic=np.array([True, False]),
+        neighbor_omega=np.broadcast_to(plate0.omega, (2, 3)).copy(),
+        neighbor_plate_id=np.array([0, 0], dtype=np.int64),
+        neighbor_node_index=np.array([0, 1], dtype=np.int64),
+        front_id=np.array([10, 10], dtype=np.int64),
+        front_normal=np.array([[0.0, 0.0, -1.0], [0.0, 0.0, -1.0]]),
+        front_length_m=np.array([100_000.0, 100_000.0]),
+        front_neighbor_plate_id=np.array([0, 0], dtype=np.int64),
+    )
+    j0 = torque.contact_jam_factor(plate0, world, [plate1], inp0, reach)
+    j1 = torque.contact_jam_factor(plate1, world, [plate0], inp1, reach)
+    assert j0[1] == pytest.approx(1.0)
+    assert j1[1] == pytest.approx(1.0)
+    # Paused slab pull stays raw even when fronts indicate transform.
+    sub0 = torque.subducting_boundary_mask(plate0, inp0, reach)
+    assert not np.any(sub0)

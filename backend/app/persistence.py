@@ -213,10 +213,10 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     which differ only in where the save streams from."""
     _migrate_plate_ages(world)
     _backfill_added_fields(world)
+    _drop_derived_caches(world)
     _drop_incompatible_collision_polarity_frame(world)
     _migrate_legacy_collision_fronts(world)
     _drop_retired_state(world)
-    _drop_derived_caches(world)
     _migrate_climate_humidity_units(world)
     _backfill_water_budget(world)
     if not is_v5 and world.climate_cache is not None:
@@ -509,11 +509,12 @@ def _split_front_by_legacy_records(
     recs: list,
     plates_by_id: dict,
     spacing_rad: float,
-    old_to_new_id: dict[int, int],
+    old_to_new_ids: dict[int, list[int]],
 ) -> list:
     """Split a `ContactFront` overlapped by opposing-polarity legacy `CollisionFront` records."""
     from dataclasses import replace
     from scipy.spatial import cKDTree
+    from . import slabs
 
     by_lower: dict[int, list] = {}
     for rec in recs:
@@ -547,9 +548,10 @@ def _split_front_by_legacy_records(
         rep = reps[0]
         front.polarity = _legacy_to_polarity(rep)
         for rec in recs:
-            old_to_new_id[int(rec.front_id)] = int(front.front_id)
+            old_to_new_ids.setdefault(int(rec.front_id), []).append(int(front.front_id))
         return [front]
 
+    world.slab_ribbons, orig_rows = slabs.ribbon_pop(world.slab_ribbons, front.front_id)
     out = []
     for idx, (rep, pts_a_sub, pts_b_sub) in enumerate(segments):
         normal, length_m, bclass = _front_geometry_from_sides(pts_a_sub, pts_b_sub, pa, pb, spacing_rad, front.normal)
@@ -574,8 +576,17 @@ def _split_front_by_legacy_records(
             )
         seg.polarity = _legacy_to_polarity(rep)
         for rec in by_lower[int(rep.lower_plate_id)]:
-            old_to_new_id.setdefault(int(rec.front_id), int(seg.front_id))
+            targets = old_to_new_ids.setdefault(int(rec.front_id), [])
+            if int(seg.front_id) not in targets:
+                targets.append(int(seg.front_id))
         out.append(seg)
+    if len(orig_rows):
+        total_len = sum(max(float(seg.length_m), 1.0) for seg in out)
+        for seg in out:
+            share = max(float(seg.length_m), 1.0) / total_len
+            world.slab_ribbons = slabs.ribbon_append(
+                world.slab_ribbons, slabs.ribbon_scaled(orig_rows, share, front_id=seg.front_id)
+            )
     return out
 
 
@@ -616,8 +627,16 @@ def _materialize_legacy_front(world: World, rec, plates_by_id: dict, spacing_rad
     )
 
 
-def _remap_polarity_frame_ids(world: World, old_to_new_id: dict[int, int]) -> None:
-    """Remap legacy `front_id` entries in `collision_polarity_frame`, dropping the frame if unmappable."""
+def _remap_polarity_frame_ids(
+    world: World,
+    old_to_new_ids: dict[int, list[int]],
+    front_by_id: dict[int, object],
+    plates_by_id: dict[int, object],
+) -> None:
+    """Remap legacy `front_id` entries in `collision_polarity_frame.masks` and `frame.polarity`,
+    dropping the frame if any active ID is unmappable (#1261)."""
+    from scipy.spatial import cKDTree
+
     frame = getattr(world, "collision_polarity_frame", None)
     masks = getattr(frame, "masks", None)
     if frame is None or not isinstance(masks, dict):
@@ -625,14 +644,67 @@ def _remap_polarity_frame_ids(world: World, old_to_new_id: dict[int, int]) -> No
     for mask in masks.values():
         fids = np.asarray(mask.front_id, dtype=np.int64)
         pos = np.unique(fids[fids >= 0])
-        if len(pos) and not all(int(oid) in old_to_new_id for oid in pos):
+        if len(pos) and not all(old_to_new_ids.get(int(oid)) for oid in pos):
             world.collision_polarity_frame = None
             return
-    for mask in masks.values():
-        fids = np.asarray(mask.front_id, dtype=np.int64).copy()
-        for oid in np.unique(fids[fids >= 0]):
-            fids[mask.front_id == oid] = old_to_new_id[int(oid)]
+    frame_polarity = getattr(frame, "polarity", None) or {}
+    if not all(old_to_new_ids.get(int(oid)) for oid in frame_polarity):
+        world.collision_polarity_frame = None
+        return
+
+    for pid, mask in masks.items():
+        orig = np.asarray(mask.front_id, dtype=np.int64)
+        fids = orig.copy()
+        plate = plates_by_id.get(int(pid))
+        key_to_local = None
+        for oid in np.unique(orig[orig >= 0]):
+            targets = old_to_new_ids[int(oid)]
+            rows = np.flatnonzero(orig == oid)
+            if len(targets) == 1 or plate is None:
+                fids[rows] = targets[0]
+                continue
+            if key_to_local is None:
+                local_xyz = plate.surface_nodes().local_xyz
+                key_to_local = dict(zip(plate.cell_keys.tolist(), local_xyz))
+            pts = []
+            valid_rows = []
+            for r in rows:
+                xyz = key_to_local.get(int(mask.node_keys[r]))
+                if xyz is not None:
+                    pts.append(xyz)
+                    valid_rows.append(r)
+                else:
+                    fids[r] = targets[0]
+            if pts:
+                target_pts = []
+                target_fids = []
+                for tfid in targets:
+                    tf = front_by_id.get(tfid)
+                    if tf is None:
+                        continue
+                    spts = tf.side_a_points if int(pid) == tf.plate_ids[0] else tf.side_b_points
+                    if len(spts):
+                        target_pts.append(spts)
+                        target_fids.append(np.full(len(spts), tfid, dtype=np.int64))
+                if target_pts:
+                    _, nearest = cKDTree(np.concatenate(target_pts)).query(np.asarray(pts))
+                    owner_fid = np.concatenate(target_fids)
+                    fids[np.asarray(valid_rows, dtype=np.int64)] = owner_fid[nearest]
+                else:
+                    fids[np.asarray(valid_rows, dtype=np.int64)] = targets[0]
         mask.front_id = fids
+
+    new_polarity: dict[int, tuple[int, int]] = {}
+    for oid, (lower_id, upper_id) in frame_polarity.items():
+        for new_fid in old_to_new_ids[int(oid)]:
+            f = front_by_id.get(new_fid)
+            if f is not None and f.polarity is not None:
+                plower = int(f.polarity.lower_plate_id)
+                a, b = f.plate_ids
+                new_polarity[new_fid] = (plower, b if plower == a else a)
+            else:
+                new_polarity[new_fid] = (int(lower_id), int(upper_id))
+    frame.polarity = new_polarity
 
 
 def _migrate_legacy_collision_fronts(world: World) -> None:
@@ -661,7 +733,7 @@ def _migrate_legacy_collision_fronts(world: World) -> None:
         pair = tuple(sorted(int(pid) for pid in rec.plate_ids))
         legacy_by_pair.setdefault(pair, []).append(rec)
 
-    old_to_new_id: dict[int, int] = {}
+    old_to_new_ids: dict[int, list[int]] = {}
     matched_legacy_ids: set[int] = set()
     migrated: list = []
 
@@ -684,11 +756,13 @@ def _migrate_legacy_collision_fronts(world: World) -> None:
             oldest = min(matches, key=lambda r: (r.established_years, r.front_id))
             front.polarity = _legacy_to_polarity(oldest)
             for rec in matches:
-                old_to_new_id.setdefault(int(rec.front_id), int(front.front_id))
+                targets = old_to_new_ids.setdefault(int(rec.front_id), [])
+                if int(front.front_id) not in targets:
+                    targets.append(int(front.front_id))
             migrated.append(front)
         else:
             migrated.extend(
-                _split_front_by_legacy_records(world, front, matches, plates_by_id, spacing_rad, old_to_new_id)
+                _split_front_by_legacy_records(world, front, matches, plates_by_id, spacing_rad, old_to_new_ids)
             )
 
     for rec in legacy:
@@ -696,16 +770,18 @@ def _migrate_legacy_collision_fronts(world: World) -> None:
             continue
         front = _materialize_legacy_front(world, rec, plates_by_id, spacing_rad)
         if front is not None:
-            old_to_new_id[int(rec.front_id)] = int(front.front_id)
+            old_to_new_ids.setdefault(int(rec.front_id), []).append(int(front.front_id))
             migrated.append(front)
 
+    front_by_id = {int(f.front_id): f for f in migrated}
     for front in migrated:
         if front.polarity is not None and front.polarity.parent_id is not None:
-            front.polarity.parent_id = old_to_new_id.get(int(front.polarity.parent_id))
+            targets = old_to_new_ids.get(int(front.polarity.parent_id))
+            front.polarity.parent_id = targets[0] if targets else None
 
     world.contact_fronts = migrated
     world.next_contact_front_id = max((f.front_id for f in migrated), default=0) + 1
-    _remap_polarity_frame_ids(world, old_to_new_id)
+    _remap_polarity_frame_ids(world, old_to_new_ids, front_by_id, plates_by_id)
 
 
 def _drop_retired_state(world: World) -> None:

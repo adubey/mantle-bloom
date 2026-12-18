@@ -38,6 +38,7 @@ MATCH_SPACINGS = 1.5
 MAX_MATCH_DISTANCE_M = 625_000.0
 MIN_TOTAL_INHERIT = 0.5
 MIN_TOP_INHERIT = 0.35
+MIN_POLARITY_SHARE = 0.15
 T_DEAD_YEARS = 10_000_000.0
 FRONT_EXPIRY_YEARS = 5_000_000.0
 REHOME_SPACINGS = 2.0
@@ -580,15 +581,11 @@ def _assign_non_conflicting_polarity(
         front.polarity = None
         return
     oldest = pol_parents[0]
-    if reused_stored and front is oldest:
-        pass
-    elif reused_stored:
+    if not (reused_stored and front.front_id == oldest.front_id):
         front.polarity = clone_polarity(oldest.polarity, parent_id=oldest.front_id)
         _inc_stat(stats, "fronts_split")
-    else:
-        front.polarity = clone_polarity(oldest.polarity, parent_id=oldest.front_id)
-        _inc_stat(stats, "fronts_split")
-    _inc_stat(stats, "fronts_merged", len(pol_parents) - 1)
+    if len(pol_parents) > 1:
+        _inc_stat(stats, "fronts_merged", len(pol_parents) - 1)
 
 
 def _resolve_conflict_chunk(
@@ -597,8 +594,10 @@ def _resolve_conflict_chunk(
     parents: list[ContactFront],
     parts: list[tuple[ContactFront, slabs.SlabRibbon]],
     id_keeper_map: dict[int, int],
+    reused_front_ids: set[int],
     chunk_index: int,
     stored: list[ContactFront],
+    stored_snapshots: list[ContactFront],
     plate_a,
     plate_b,
     spacing_rad: float,
@@ -622,13 +621,20 @@ def _resolve_conflict_chunk(
     _inc_stat(stats, "conflicts_kept_apart", len(segments) - 1)
 
     total_len = sum(max(sub.length_m, 1.0) for sub, _ in segments)
-    stored_idx_by_id = {s.front_id: idx for idx, s in enumerate(stored)}
+    stored_idx_by_id = {s.front_id: idx for idx, s in enumerate(stored_snapshots)}
     out: list[tuple[_BuiltChunk, ContactFront]] = []
     for sub, rep in segments:
         rep_idx = stored_idx_by_id.get(rep.front_id)
-        can_reuse = rep_idx is not None and id_keeper_map.get(rep_idx, chunk_index) == chunk_index
+        keeper = id_keeper_map.get(rep_idx) if rep_idx is not None else -1
+        # Reuse a stored front object at most once across all conflicting and non-conflicting chunks.
+        can_reuse = (
+            rep_idx is not None
+            and rep.front_id not in reused_front_ids
+            and (keeper is None or keeper == chunk_index)
+        )
         if can_reuse:
-            front = rep
+            front = stored[rep_idx]
+            reused_front_ids.add(front.front_id)
             _update_front_geometry(front, sub, plate_a, plate_b)
         else:
             front = _new_front(world, sub, plate_a, plate_b)
@@ -657,9 +663,12 @@ def _match_pair(
     tol_a = _match_distance_rad(pair[0], spacing_rad, retreat_distances)
     tol_b = _match_distance_rad(pair[1], spacing_rad, retreat_distances)
     shares = _compute_overlap_shares(chunks, stored, plate_a, plate_b, tol_a, tol_b)
+    stored_snapshots = [replace(f, polarity=clone_polarity(f.polarity) if f.polarity is not None else None) for f in stored]
 
-    # Identify qualifying parents for each chunk, preferring oldest polarized parent when non-conflicting.
+    # Identify qualifying parents for each chunk. Keep argmax(shares[i]) for chunk ID identity,
+    # and require >= MIN_POLARITY_SHARE for polarized inheritance or conflict splitting.
     chunk_parents: dict[int, list[int]] = {}
+    polarity_parents: dict[int, list[int]] = {}
     top_parent_of: dict[int, int] = {}
     conflicting_chunks: set[int] = set()
     for i in range(len(chunks)):
@@ -669,15 +678,22 @@ def _match_pair(
             if shares[i, top] >= MIN_TOP_INHERIT:
                 ps = [int(j) for j in np.flatnonzero(shares[i] > 0.0)]
                 chunk_parents[i] = ps
-                pol_ps = [j for j in ps if stored[j].polarity is not None]
-                distinct_lowers = {stored[j].polarity.lower_plate_id for j in pol_ps}
+                top_parent_of[i] = top
+                pol_ps = [
+                    j for j in ps
+                    if stored_snapshots[j].polarity is not None and shares[i, j] >= MIN_POLARITY_SHARE
+                ]
+                polarity_parents[i] = pol_ps
+                distinct_lowers = {stored_snapshots[j].polarity.lower_plate_id for j in pol_ps}
                 if len(distinct_lowers) > 1:
                     conflicting_chunks.add(i)
-                    top_parent_of[i] = top
-                elif len(distinct_lowers) == 1:
-                    top_parent_of[i] = min(pol_ps, key=lambda j: (stored[j].polarity.established_years, stored[j].front_id))
-                else:
-                    top_parent_of[i] = top
+                elif len(distinct_lowers) == 1 and stored_snapshots[top].polarity is not None:
+                    # Agreeing polarized fronts growing together merge into the oldest qualifying parent,
+                    # whereas an unpolarized majority parent keeps its own id against weak polarized overlap.
+                    top_parent_of[i] = min(
+                        pol_ps,
+                        key=lambda j: (stored_snapshots[j].polarity.established_years, stored_snapshots[j].front_id),
+                    )
 
     # Which chunk keeps each stored front's id: largest overlap among non-conflicting claimants.
     id_keeper: dict[int, int] = {}
@@ -695,7 +711,7 @@ def _match_pair(
 
     chunk_parts: dict[int, list[tuple[ContactFront, slabs.SlabRibbon]]] = defaultdict(list)
     for j in matched_parents:
-        parent = replace(stored[j])
+        parent = stored_snapshots[j]
         world.slab_ribbons, rows = slabs.ribbon_pop(world.slab_ribbons, parent.front_id)
         consumers = parent_chunks[j]
         total_len = sum(max(chunks[i].length_m, 1.0) for i in consumers)
@@ -704,27 +720,43 @@ def _match_pair(
             chunk_parts[i].append((parent, slabs.ribbon_scaled(rows, share) if len(rows) else rows))
 
     active_pairs: list[tuple[_BuiltChunk, ContactFront]] = []
+    reused_front_ids: set[int] = set()
     for i, chunk in enumerate(chunks):
         if i not in chunk_parents:
             active_pairs.append((chunk, _new_front(world, chunk, plate_a, plate_b)))
             continue
-        parents = [stored[j] for j in chunk_parents[i]]
         if i in conflicting_chunks:
+            pol_snaps = [stored_snapshots[j] for j in polarity_parents[i]]
             active_pairs.extend(
                 _resolve_conflict_chunk(
-                    world, chunk, parents, chunk_parts[i], id_keeper, i, stored, plate_a, plate_b, spacing_rad, now_years, stats
+                    world,
+                    chunk,
+                    pol_snaps,
+                    chunk_parts[i],
+                    id_keeper,
+                    reused_front_ids,
+                    i,
+                    stored,
+                    stored_snapshots,
+                    plate_a,
+                    plate_b,
+                    spacing_rad,
+                    now_years,
+                    stats,
                 )
             )
             continue
         top = top_parent_of[i]
-        reused = id_keeper.get(top) == i
+        reused = id_keeper.get(top) == i and stored[top].front_id not in reused_front_ids
         if reused:
             front = stored[top]
+            reused_front_ids.add(front.front_id)
             _update_front_geometry(front, chunk, plate_a, plate_b)
         else:
             front = _new_front(world, chunk, plate_a, plate_b)
         _merge_contributing_parts(world, chunk_parts[i], front, plate_a, plate_b, now_years)
-        _assign_non_conflicting_polarity(front, parents, reused, stats)
+        pol_snaps = [stored_snapshots[j] for j in polarity_parents[i]]
+        _assign_non_conflicting_polarity(front, pol_snaps, reused, stats)
         active_pairs.append((chunk, front))
 
     unmatched: list[ContactFront] = []
@@ -792,10 +824,11 @@ def make_continental_fallback_front(
     contact_b,
     idx_b: np.ndarray,
     spacing_rad: float,
+    *,
+    reuse_front: ContactFront | None = None,
 ) -> ContactFront:
-    """Create a `ContactFront` for an eligible continental collision component uncovered by
+    """Create or update a `ContactFront` for an eligible continental collision component uncovered by
     ordinary chunks (e.g. a 3-node patch, low-aspect cluster, or one-sided contact)."""
-    a, b = pair
     pts_a = contact_a.points[idx_a] if len(idx_a) else np.zeros((0, 3))
     pts_b = contact_b.points[idx_b] if len(idx_b) else np.zeros((0, 3))
     combined = np.concatenate([pts_a, pts_b]) if (len(pts_a) and len(pts_b)) else (pts_a if len(pts_a) else pts_b)
@@ -824,6 +857,10 @@ def make_continental_fallback_front(
         length_m=length_m,
         boundary_class=bclass,
     )
+    if reuse_front is not None:
+        _update_front_geometry(reuse_front, chunk, contact_a.plate, contact_b.plate)
+        reuse_front.inactive_since_years = math.nan
+        return reuse_front
     return _new_front(world, chunk, contact_a.plate, contact_b.plate)
 
 
@@ -911,6 +948,10 @@ def initialize_fronts(world: "World") -> None:
 def ensure_fronts(world: "World") -> None:
     """Lazily populate `world.contact_fronts` when empty on a multi-plate world."""
     if getattr(world, "contact_fronts", None):
+        return
+    # A live `slab_step` means the prepass already ran for the current configuration and
+    # legitimately produced zero fronts; re-initializing here would wipe its subduction tallies.
+    if getattr(world, "slab_step", None) is not None:
         return
     if sum(1 for p in world.plates if p.node_count() > 0) < 2:
         return
@@ -1295,6 +1336,33 @@ def _make_rehomed_piece(
     return target
 
 
+def _rehome_empty_side(
+    desc: list[int],
+    other_parts: list[tuple[int, np.ndarray]],
+    live: dict,
+    tol: float,
+) -> list[tuple[int, np.ndarray]]:
+    """Assign an empty front side across descendant plates nearest the populated opponent side."""
+    if not desc:
+        return []
+    non_empty = [pts for _, pts in other_parts if len(pts)]
+    if len(desc) == 1 or not non_empty:
+        return [(desc[0], np.zeros((0, 3)))]
+    other_tree = cKDTree(np.concatenate(non_empty))
+    near_desc = []
+    best_pid, best_dist = desc[0], math.inf
+    for d_pid in desc:
+        d_pts, _ = live[d_pid].all_points_and_elevation()
+        if not len(d_pts):
+            continue
+        min_d = float(np.min(other_tree.query(d_pts)[0]))
+        if min_d <= tol:
+            near_desc.append(d_pid)
+        if min_d < best_dist:
+            best_pid, best_dist = d_pid, min_d
+    return [(d_pid, np.zeros((0, 3))) for d_pid in (near_desc if near_desc else [best_pid])]
+
+
 def rehome_topology(
     world: "World",
     frames_before: dict[int, np.ndarray],
@@ -1330,12 +1398,14 @@ def rehome_topology(
         for side, local in ((a, front.side_a_points), (b, front.side_b_points)):
             if not _is_changed(side):
                 parts[side] = [(side, geometry.to_world(live[side].frame, local))]
-            elif orig_empty[side]:
-                desc = _descendants(side, children, live)
-                parts[side] = [(desc[0], np.zeros((0, 3)))] if desc else []
-            else:
+            elif not orig_empty[side]:
                 wxyz, own = topology_owners(side, local, frames_before, children, live, tol)
                 parts[side] = [(int(pid), wxyz[own == pid]) for pid in np.unique(own[own >= 0])]
+
+        for side in (a, b):
+            if side not in parts:
+                other = b if side == a else a
+                parts[side] = _rehome_empty_side(_descendants(side, children, live), parts.get(other, ()), live, tol)
 
         if not parts[a] or not parts[b]:
             if front.polarity is not None:
@@ -1395,9 +1465,20 @@ def rehome_topology(
     world.contact_fronts = kept
 
 
-def _populate_front_fields(active_by_id: dict[int, ContactFront], pid: int, inputs, fids: np.ndarray) -> None:
-    """Populate `front_id`, tangent-projected `front_normal`, normalized `front_length_m`,
-    and `front_neighbor_plate_id` on `inputs` from per-node front assignments `fids`."""
+def _populate_front_fields(
+    active_by_id: dict[int, ContactFront],
+    pid: int,
+    inputs,
+    fids: np.ndarray,
+    *,
+    in_band: np.ndarray | None = None,
+) -> None:
+    """Populate `front_id`, tangent-projected `front_normal`, in-band normalized `front_length_m`,
+    and `front_neighbor_plate_id` on `inputs` from per-node front assignments `fids`.
+
+    When `in_band` is supplied, only `(fids >= 0) & in_band` nodes share `front.length_m` so out-of-reach
+    deep contested nodes inherit `front_id` and `front_normal` without diluting in-band length loads.
+    """
     n = len(inputs.own_points)
     front_id = np.full(n, -1, dtype=np.int64)
     front_normal = np.zeros((n, 3), dtype=np.float64)
@@ -1407,7 +1488,11 @@ def _populate_front_fields(active_by_id: dict[int, ContactFront], pid: int, inpu
     pos_idx = np.flatnonzero(fids >= 0)
     if len(pos_idx):
         fid_pos = fids[pos_idx]
-        uniq_fids, inverse, counts = np.unique(fid_pos, return_inverse=True, return_counts=True)
+        uniq_fids, inverse = np.unique(fid_pos, return_inverse=True)
+        in_band_mask = np.ones(n, dtype=bool) if in_band is None else np.asarray(in_band, dtype=bool)
+        band_pos = in_band_mask[pos_idx]
+        band_counts = np.bincount(inverse[band_pos], minlength=len(uniq_fids))
+
         k = len(uniq_fids)
         opp_arr = np.full(k, -1, dtype=np.int64)
         len_arr = np.full(k, np.nan, dtype=np.float64)
@@ -1419,20 +1504,23 @@ def _populate_front_fields(active_by_id: dict[int, ContactFront], pid: int, inpu
                 valid_group[idx_g] = False
                 continue
             opp_arr[idx_g] = front.plate_ids[1] if front.plate_ids[0] == pid else front.plate_ids[0]
-            len_arr[idx_g] = front.length_m / counts[idx_g]
+            if band_counts[idx_g] > 0:
+                len_arr[idx_g] = front.length_m / float(band_counts[idx_g])
             raw_arr[idx_g] = front.normal if pid == front.plate_ids[0] else -front.normal
         keep = valid_group[inverse]
         if np.any(keep):
-            pos_idx = pos_idx[keep]
+            kept_idx = pos_idx[keep]
             inv = inverse[keep]
             raw = raw_arr[inv]
-            pts = inputs.own_points[pos_idx]
+            pts = inputs.own_points[kept_idx]
             tangent = raw - np.sum(raw * pts, axis=1, keepdims=True) * pts
             norms = np.linalg.norm(tangent, axis=1, keepdims=True)
-            front_normal[pos_idx] = np.divide(tangent, norms, out=np.zeros_like(tangent), where=norms > 1e-12)
-            front_id[pos_idx] = fid_pos[keep]
-            front_neighbor[pos_idx] = opp_arr[inv]
-            front_length_m[pos_idx] = len_arr[inv]
+            front_normal[kept_idx] = np.divide(tangent, norms, out=np.zeros_like(tangent), where=norms > 1e-12)
+            front_id[kept_idx] = fid_pos[keep]
+            front_neighbor[kept_idx] = opp_arr[inv]
+            len_keep = keep & band_pos
+            if np.any(len_keep):
+                front_length_m[pos_idx[len_keep]] = len_arr[inverse[len_keep]]
 
     inputs.front_id = front_id
     inputs.front_normal = front_normal
@@ -1441,11 +1529,22 @@ def _populate_front_fields(active_by_id: dict[int, ContactFront], pid: int, inpu
     inputs._front_by_id = active_by_id
 
 
-def _spatial_front_ids(plate, inputs, active: list[ContactFront], spacing_rad: float, reach: float) -> np.ndarray:
+def _spatial_front_ids(
+    plate,
+    inputs,
+    active: list[ContactFront],
+    spacing_rad: float,
+    reach: float,
+    *,
+    mask: np.ndarray | None = None,
+) -> np.ndarray:
     """Match band nodes to active `ContactFront`s with one batched `cKDTree` per opponent plate."""
     pid = plate.plate_id
     fids = np.full(len(inputs.own_points), -1, dtype=np.int64)
-    band_idx = np.flatnonzero((inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0))
+    in_band = (inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0)
+    if mask is not None:
+        in_band &= mask
+    band_idx = np.flatnonzero(in_band)
     if not len(band_idx):
         return fids
 
@@ -1481,7 +1580,7 @@ def _spatial_front_ids(plate, inputs, active: list[ContactFront], spacing_rad: f
 
 
 def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: float | None = None) -> None:
-    """Attach active `ContactFront` ids, tangent-projected outward normals, and normalized
+    """Attach active `ContactFront` ids, tangent-projected outward normals, and in-band normalized
     per-node lengths (`sum == front.length_m`) onto `BoundaryForceInputs`."""
     if world is None or not getattr(world, "contact_fronts", None) or len(inputs.own_points) == 0:
         return
@@ -1490,22 +1589,41 @@ def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: 
     if not active:
         return
     active_by_id = {f.front_id: f for f in active}
+    spacing_rad = line_spacing_rad(world.node_density)
+    reach = torque.BOUNDARY_FORCE_REACH_MULTIPLIER * spacing_rad if reach_rad is None else reach_rad
+    in_band = (inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0)
     step = getattr(world, "slab_step", None)
     if step is not None and pid in step.node_keys and np.array_equal(step.node_keys[pid], plate.cell_keys):
         fids = step.node_front_id[pid].copy()
+        cached_pos = np.flatnonzero(fids >= 0)
+        if len(cached_pos):
+            opp_by_fid = {f.front_id: (f.plate_ids[1] if f.plate_ids[0] == pid else f.plate_ids[0]) for f in active}
+            cached_fids = fids[cached_pos]
+            expected_opp = np.array([opp_by_fid.get(int(fid), -1) for fid in cached_fids], dtype=np.int64)
+            mismatch = (expected_opp < 0) | (expected_opp != inputs.neighbor_plate_id[cached_pos])
+            if np.any(mismatch):
+                bad_idx = cached_pos[mismatch]
+                fids[bad_idx] = -1
+                rematch = np.zeros(len(fids), dtype=bool)
+                rematch[bad_idx] = True
+                rematch &= in_band
+                if np.any(rematch):
+                    rematched = _spatial_front_ids(plate, inputs, active, spacing_rad, reach, mask=rematch)
+                    fids[rematch] = rematched[rematch]
     else:
-        spacing_rad = line_spacing_rad(world.node_density)
-        reach = torque.BOUNDARY_FORCE_REACH_MULTIPLIER * spacing_rad if reach_rad is None else reach_rad
         fids = _spatial_front_ids(plate, inputs, active, spacing_rad, reach)
-    _populate_front_fields(active_by_id, pid, inputs, fids)
+    inputs._front_reach_rad = reach
+    _populate_front_fields(active_by_id, pid, inputs, fids, in_band=in_band)
 
 
-def assign_contested_to_inputs(plate, inputs, contested: np.ndarray) -> None:
+def assign_contested_to_inputs(plate, inputs, contested: np.ndarray, *, reach_rad: float | None = None) -> None:
     """Propagate deep unfronted `contested` nodes on `inputs` to nearest same-opponent band front."""
     if inputs.front_id is None or inputs.front_neighbor_plate_id is None or not getattr(inputs, "_front_by_id", None):
         return
     if not np.any(contested & (inputs.front_id < 0)):
         return
+    reach = getattr(inputs, "_front_reach_rad", None) if reach_rad is None else reach_rad
+    in_band = None if reach is None else ((inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0))
     updated = _assign_contested_nodes(
         contested,
         inputs.front_id,
@@ -1514,4 +1632,4 @@ def assign_contested_to_inputs(plate, inputs, contested: np.ndarray) -> None:
         inputs.front_neighbor_plate_id,
     )
     if not np.array_equal(updated, inputs.front_id):
-        _populate_front_fields(inputs._front_by_id, plate.plate_id, inputs, updated)
+        _populate_front_fields(inputs._front_by_id, plate.plate_id, inputs, updated, in_band=in_band)

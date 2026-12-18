@@ -527,15 +527,16 @@ def subducting_boundary_mask(plate, inputs: BoundaryForceInputs, reach_rad: floa
     where ocean meets ocean, since the denser, older floor goes under. An undated side counts as
     older, so an undated ocean contact keeps both sides, as the gate does."""
     test = inputs.forms.subduction_test
+    raw_down = _raw_down_going_crust(plate, inputs, reach_rad)
     if test == "geometric":
-        contact = _raw_jam_contact(plate, inputs, reach_rad) & down_going_crust(plate, inputs, reach_rad)
+        contact = _raw_jam_contact(plate, inputs, reach_rad) & raw_down
         if inputs.own_age_yr is None or inputs.neighbor_age_yr is None:
             return contact
         younger = inputs.neighbor_is_oceanic & (inputs.own_age_yr < inputs.neighbor_age_yr)  # NaN compares False
         return contact & ~younger
     band = inputs.dist_to_neighbor <= reach_rad
     threshold = 0.0 if test == "ramp" else TRANSFORM_RATE_THRESHOLD
-    return band & (_raw_closing_rad_per_yr(plate, inputs) > threshold) & down_going_crust(plate, inputs, reach_rad)
+    return band & (_raw_closing_rad_per_yr(plate, inputs) > threshold) & raw_down
 
 
 def subduction_pull_weight(plate, inputs: BoundaryForceInputs, subducting_mask: np.ndarray) -> np.ndarray | None:
@@ -549,6 +550,15 @@ def subduction_pull_weight(plate, inputs: BoundaryForceInputs, subducting_mask: 
 
 def own_is_continental(plate, inputs: BoundaryForceInputs) -> np.ndarray:
     return effective_is_continental_from_codes(inputs.own_crust_type_codes, plate.crust_type == "continental")
+
+
+def _raw_slab_attached_continent(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
+    continental = own_is_continental(plate, inputs)
+    return continental & _faces_slab_neighbour(inputs, ~continental & _raw_jam_contact(plate, inputs, reach_rad))
+
+
+def _raw_down_going_crust(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
+    return ~own_is_continental(plate, inputs) | _raw_slab_attached_continent(plate, inputs, reach_rad)
 
 
 def down_going_crust(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
@@ -574,7 +584,7 @@ def slab_attached_continent(plate, inputs: BoundaryForceInputs, reach_rad: float
     `jam_mask`). Not diverging rather than converging past +1 cm/yr, for the reason `jam_mask`
     gives: a jam that slows the contact must not detach the continent from its slab."""
     continental = own_is_continental(plate, inputs)
-    return continental & _faces_slab_neighbour(inputs, ~continental & _raw_jam_contact(plate, inputs, reach_rad))
+    return continental & _faces_slab_neighbour(inputs, ~continental & _jam_contact(plate, inputs, reach_rad))
 
 
 def _faces_slab_neighbour(inputs: BoundaryForceInputs, slab: np.ndarray) -> np.ndarray:
@@ -584,13 +594,16 @@ def _faces_slab_neighbour(inputs: BoundaryForceInputs, slab: np.ndarray) -> np.n
 
 
 def effective_direction(inputs: BoundaryForceInputs) -> np.ndarray:
-    """Tangent-projected `front_normal` where a node maps to an active `ContactFront`,
-    falling back to `direction_to_neighbor` elsewhere (#1261)."""
+    """Tangent-projected `front_normal` where a node maps to an active `ContactFront`
+    for its live nearest neighbour, falling back to `direction_to_neighbor` elsewhere (#1261)."""
     front_id = getattr(inputs, "front_id", None)
     front_normal = getattr(inputs, "front_normal", None)
     if front_id is None or front_normal is None:
         return inputs.direction_to_neighbor
     use_front = (front_id >= 0) & np.any(front_normal != 0.0, axis=1)
+    front_opp = getattr(inputs, "front_neighbor_plate_id", None)
+    if front_opp is not None:
+        use_front &= front_opp == inputs.neighbor_plate_id
     if not np.any(use_front):
         return inputs.direction_to_neighbor
     return np.where(use_front[:, None], front_normal, inputs.direction_to_neighbor)
@@ -713,13 +726,16 @@ raw_boundary_node_length_m = boundary_node_length_m
 
 def front_boundary_node_length_m(inputs: BoundaryForceInputs, spacing_rad: float) -> np.ndarray:
     """Front-normalized per-node length (`sum == front.length_m`) where attached to an active
-    `ContactFront`, falling back to `raw_boundary_node_length_m` elsewhere (#1261)."""
+    `ContactFront` for the node's live nearest neighbour, falling back to `raw_boundary_node_length_m` elsewhere (#1261)."""
     raw = raw_boundary_node_length_m(inputs, spacing_rad)
     front_id = getattr(inputs, "front_id", None)
     front_length_m = getattr(inputs, "front_length_m", None)
     if front_id is None or front_length_m is None:
         return raw
     use_front = (front_id >= 0) & np.isfinite(front_length_m)
+    front_opp = getattr(inputs, "front_neighbor_plate_id", None)
+    if front_opp is not None:
+        use_front &= front_opp == inputs.neighbor_plate_id
     if not np.any(use_front):
         return raw
     return np.where(use_front, front_length_m, raw)
@@ -1304,7 +1320,11 @@ def classify_boundary_nodes(
     is folded into `convergent` so a deep overrun still thickens / subducts.
 
     Computed independently of `deform()` since `shift()` runs *before* `deform()` each step
-    and needs its own read of the *pre-rotation* configuration to size this step's forces."""
+    and needs its own read of the *pre-rotation* configuration to size this step's forces.
+
+    When `inputs.front_id` is populated and `contested` contains unfronted nodes, this updates
+    `inputs.front_id`, `inputs.front_normal`, `inputs.front_length_m`, and
+    `inputs.front_neighbor_plate_id` in place before computing closing rates."""
     n = len(inputs.own_points)
     if n == 0 or not neighbours:
         z = np.zeros(n, dtype=bool)
@@ -1314,7 +1334,7 @@ def classify_boundary_nodes(
     if inputs.front_id is not None and np.any(contested):
         from . import contact_fronts
 
-        contact_fronts.assign_contested_to_inputs(plate, inputs, contested)
+        contact_fronts.assign_contested_to_inputs(plate, inputs, contested, reach_rad=reach_rad)
 
     # Motion partition of the near-boundary band (not the deep-overlap extension above -- an
     # uncontested deep-interior node is just interior, not an active boundary).
