@@ -18,13 +18,14 @@ if its chain never passes through a land local minimum first). Standalone caller
 pure steepest descent; `hydrology.compute_hydrology` and `river_substeps._reroute` pass their
 strictly downhill channel-preferred `downhill_target` (#1265) so catchments match the river
 routing graph and a pit's spill target can never point back into its own catchment. Spill
-redirection is still excluded from Phase 1 because Phase 2 computes spills. Without this phase, a naive Kruskal merge over every raw graph edge would wrongly
-treat every intermediate ridge/rim node passed on the way down to the ocean as its own trivial
-one-node "lake" (confirmed directly while developing this: a 4-node fixture with exactly one
-real depression produced a spurious extra merge level wrapping the rim node itself, before this
-phase was added) -- assigning nodes to catchments first means only genuine local minima ever
-become `Lake` leaves, and a catchment's own internal nodes are pre-merged as one component
-before the boundary-merge phase even starts.
+redirection is still excluded from Phase 1 because Phase 2 computes spills. Without this phase,
+a naive Kruskal merge over every raw graph edge would wrongly treat every intermediate
+ridge/rim node passed on the way down to the ocean as its own trivial one-node "lake"
+(confirmed directly while developing this: a 4-node fixture with exactly one real depression
+produced a spurious extra merge level wrapping the rim node itself, before this phase was
+added) -- assigning nodes to catchments first means only genuine local minima ever become
+`Lake` leaves, and a catchment's own internal nodes are pre-merged as one component before the
+boundary-merge phase even starts.
 
 Phase 2 walks catchment-boundary edges (an edge whose two endpoints belong to *different*
 catchments, weighted by `max(elevation[i], elevation[j])` -- the saddle/col height a path
@@ -1534,6 +1535,10 @@ def solve_lakes_prognostic(
         body.is_spilling = id(body) in ever_spilling_ids
         sinks = leaf_sinks(body)
         outlet_body = effective_outlets.get(id(body), body)
+        # Publish the effective outlet's rim level (rather than `body.max_depth` as in
+        # `compute_spill_routing`): post-solve `flow_target` reads `should_spill` directly,
+        # while `_spill_path_ceiling` needs the escalated ancestor's rim height to draw the
+        # spill path across it (#1265).
         if outlet_body.max_depth is not None:
             filled_elevation[sinks] = outlet_body.max_depth
         else:
@@ -2539,11 +2544,10 @@ def compute_spill_routing(
         outlet_body = effective_outlets.get(id(body), body)
         if outlet_body.outlet_target_idx < 0:
             filled_elevation[sinks] = np.inf
-        elif outlet_body is body:
-            filled_elevation[sinks] = body.max_depth if body.max_depth is not None else np.inf
         else:
-            # Keep the spilling body's trigger level so `_compute_flow_direction` redirects it
-            # through the escalated ancestor outlet instead of stalling below the higher rim.
+            # Keep `body.max_depth` as the pre-solve trigger level even when escalated to an
+            # ancestor outlet so `_compute_flow_direction` redirects the spilling sink instead
+            # of stalling below the higher ancestor rim (#1265).
             filled_elevation[sinks] = body.max_depth if body.max_depth is not None else np.inf
         spill_target[sinks] = outlet_body.outlet_target_idx
         rim_node_idx[sinks] = outlet_body.outlet_node_idx

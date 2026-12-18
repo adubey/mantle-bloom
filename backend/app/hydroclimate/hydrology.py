@@ -2573,8 +2573,9 @@ def compute_hydrology(
     )
     lake_result.lake_depth[:] = lake_depth_after_phase
     if has_interval:
-        # Rebuild sink targets from the final acyclic spill outlets (including active
-        # `drains_at_floor` bodies so mutually draining siblings escalate together, #1265).
+        # Rebuild from `downhill_target` (which matches `_compute_flow_direction` everywhere
+        # off sinks) and apply final acyclic spill outlets to all active draining sinks,
+        # including `drains_at_floor` bodies so mutually draining siblings escalate (#1265).
         flow_target = downhill_target.copy()
         draining = lake_result.should_spill
         if lake_result.floor_draining is not None:
@@ -2582,6 +2583,8 @@ def compute_hydrology(
         draining_idx = np.flatnonzero(draining)
         flow_target[draining_idx] = lake_result.spill_target[draining_idx]
     else:
+        # Zero-length generation bootstrap (`years <= 0`): `solve_lakes_prognostic` returns an
+        # empty result, so keep the acyclic pre-solve `compute_spill_routing` floor drains.
         flow_target = flow_target.copy()
         flow_target[leaf_sinks] = -1
     should_spill = lake_result.should_spill
