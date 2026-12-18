@@ -155,6 +155,7 @@ pub fn catchment_roots_core(
     neighbor_idx: &[i64],
     k: usize,
     ocean_catchment: i64,
+    downhill_target: Option<&[i64]>,
 ) -> Result<Vec<i64>, String> {
     let n = elevation.len();
     if is_ocean.len() != n {
@@ -177,24 +178,53 @@ pub fn catchment_roots_core(
     }
 
     let mut flow_target = vec![-1_i64; n];
-    for i in 0..n {
-        let own_z = elevation[i];
-        let mut best_val = f64::INFINITY;
-        let mut best_nb: i64 = -1;
-        let row = &neighbor_idx[i * k..(i + 1) * k];
-        for &nb_raw in row {
-            if nb_raw < 0 || (nb_raw as usize) >= n {
-                return Err(format!("neighbor_idx entry {nb_raw} out of range [0, {n})"));
-            }
-            let nb = nb_raw as usize;
-            let nz = elevation[nb];
-            if nz < own_z && nz < best_val {
-                best_val = nz;
-                best_nb = nb_raw;
-            }
+    if let Some(dt) = downhill_target {
+        if dt.len() != n {
+            return Err(format!(
+                "downhill_target length {} does not match elevation length {n}",
+                dt.len()
+            ));
         }
-        if best_val.is_finite() {
-            flow_target[i] = best_nb;
+        for i in 0..n {
+            if is_ocean[i] {
+                continue;
+            }
+            let raw = dt[i];
+            if raw < 0 {
+                continue;
+            }
+            if (raw as usize) >= n {
+                return Err(format!("downhill_target entry {raw} out of range [0, {n})"));
+            }
+            let j = raw as usize;
+            if !(elevation[j] < elevation[i]) {
+                return Err(format!(
+                    "downhill_target[{i}]={j} is not strictly downhill ({} >= {})",
+                    elevation[j], elevation[i]
+                ));
+            }
+            flow_target[i] = raw;
+        }
+    } else {
+        for i in 0..n {
+            let own_z = elevation[i];
+            let mut best_val = f64::INFINITY;
+            let mut best_nb: i64 = -1;
+            let row = &neighbor_idx[i * k..(i + 1) * k];
+            for &nb_raw in row {
+                if nb_raw < 0 || (nb_raw as usize) >= n {
+                    return Err(format!("neighbor_idx entry {nb_raw} out of range [0, {n})"));
+                }
+                let nb = nb_raw as usize;
+                let nz = elevation[nb];
+                if nz < own_z && nz < best_val {
+                    best_val = nz;
+                    best_nb = nb_raw;
+                }
+            }
+            if best_val.is_finite() {
+                flow_target[i] = best_nb;
+            }
         }
     }
 
@@ -255,6 +285,7 @@ pub fn lake_hierarchy_events_core(
     k: usize,
     interface_pass: Option<&[f64]>,
     ocean_catchment: i64,
+    downhill_target: Option<&[i64]>,
 ) -> Result<HierarchyEvents, String> {
     let n = elevation.len();
     if n > (u32::MAX as usize) {
@@ -283,7 +314,14 @@ pub fn lake_hierarchy_events_core(
         return Err("neighbor_idx must have at least one column when n > 0".to_string());
     }
 
-    let catchment_root = catchment_roots_core(elevation, is_ocean, neighbor_idx, k, ocean_catchment)?;
+    let catchment_root = catchment_roots_core(
+        elevation,
+        is_ocean,
+        neighbor_idx,
+        k,
+        ocean_catchment,
+        downhill_target,
+    )?;
 
     let ocean_idx = n;
     let mut parent: Vec<usize> = (0..=n).collect();
@@ -419,12 +457,14 @@ pub fn lake_components_rs<'py>(
 }
 
 #[pyfunction]
+#[pyo3(signature = (elevation, is_ocean, neighbor_idx, ocean_catchment, downhill_target=None))]
 pub fn catchment_roots_rs<'py>(
     py: Python<'py>,
     elevation: PyReadonlyArray1<'py, f64>,
     is_ocean: PyReadonlyArray1<'py, bool>,
     neighbor_idx: PyReadonlyArray2<'py, i64>,
     ocean_catchment: i64,
+    downhill_target: Option<PyReadonlyArray1<'py, i64>>,
 ) -> PyResult<Bound<'py, PyArray1<i64>>> {
     let n = elevation.len();
     if is_ocean.len() != n {
@@ -441,17 +481,30 @@ pub fn catchment_roots_rs<'py>(
         )));
     }
     let k = nb_shape[1];
+    let dt_vec = match &downhill_target {
+        Some(dt) => Some(copy_1d(dt)?),
+        None => None,
+    };
     let elev_vec = copy_1d(&elevation)?;
     let ocean_vec = copy_1d(&is_ocean)?;
     let nb_vec = copy_2d_row_major(&neighbor_idx)?;
     let roots = py
-        .detach(|| catchment_roots_core(&elev_vec, &ocean_vec, &nb_vec, k, ocean_catchment))
+        .detach(|| {
+            catchment_roots_core(
+                &elev_vec,
+                &ocean_vec,
+                &nb_vec,
+                k,
+                ocean_catchment,
+                dt_vec.as_deref(),
+            )
+        })
         .map_err(PyValueError::new_err)?;
     Ok(PyArray1::from_vec(py, roots))
 }
 
 #[pyfunction]
-#[pyo3(signature = (elevation, is_ocean, neighbor_idx, interface_pass=None, ocean_catchment=-2))]
+#[pyo3(signature = (elevation, is_ocean, neighbor_idx, interface_pass=None, ocean_catchment=-2, downhill_target=None))]
 pub fn lake_hierarchy_events_rs<'py>(
     py: Python<'py>,
     elevation: PyReadonlyArray1<'py, f64>,
@@ -459,6 +512,7 @@ pub fn lake_hierarchy_events_rs<'py>(
     neighbor_idx: PyReadonlyArray2<'py, i64>,
     interface_pass: Option<PyReadonlyArray2<'py, f64>>,
     ocean_catchment: i64,
+    downhill_target: Option<PyReadonlyArray1<'py, i64>>,
 ) -> PyResult<(
     Bound<'py, PyArray1<i64>>,
     Bound<'py, PyArray1<i8>>,
@@ -495,6 +549,10 @@ pub fn lake_hierarchy_events_rs<'py>(
         }
         None => None,
     };
+    let dt_vec = match &downhill_target {
+        Some(dt) => Some(copy_1d(dt)?),
+        None => None,
+    };
     let elev_vec = copy_1d(&elevation)?;
     let ocean_vec = copy_1d(&is_ocean)?;
     let nb_vec = copy_2d_row_major(&neighbor_idx)?;
@@ -508,6 +566,7 @@ pub fn lake_hierarchy_events_rs<'py>(
                 k,
                 pass_vec.as_deref(),
                 ocean_catchment,
+                dt_vec.as_deref(),
             )
         })
         .map_err(PyValueError::new_err)?;
@@ -789,7 +848,7 @@ mod tests {
         let elev = vec![30.0, 50.0, 30.0, -10.0];
         let is_ocean = vec![false, false, false, true];
         let nb = vec![1, 1, 0, 2, 1, 3, 2, 2];
-        let roots = catchment_roots_core(&elev, &is_ocean, &nb, 2, -2).unwrap();
+        let roots = catchment_roots_core(&elev, &is_ocean, &nb, 2, -2, None).unwrap();
         assert_eq!(roots, vec![0, 0, -2, -2]);
     }
 
@@ -800,7 +859,7 @@ mod tests {
         let elev = vec![2.0, 12.0, 9.0, 4.0, 30.0, -10.0];
         let is_ocean = vec![false, false, false, false, false, true];
         let nb = vec![1, 1, 0, 2, 1, 3, 2, 4, 3, 5, 4, 4];
-        let ev = lake_hierarchy_events_core(&elev, &is_ocean, &nb, 2, None, -2).unwrap();
+        let ev = lake_hierarchy_events_core(&elev, &is_ocean, &nb, 2, None, -2, None).unwrap();
         assert_eq!(ev.catchment_root, vec![0, 0, 3, 3, -2, -2]);
         assert_eq!(ev.ev_kind, vec![1, 0]);
         assert_eq!(ev.ev_a, vec![1, 3]);
@@ -815,7 +874,7 @@ mod tests {
         let elev = vec![-0.0, 0.0];
         let is_ocean = vec![false, true];
         let nb = vec![1, 0];
-        let ev = lake_hierarchy_events_core(&elev, &is_ocean, &nb, 1, None, -2).unwrap();
+        let ev = lake_hierarchy_events_core(&elev, &is_ocean, &nb, 1, None, -2, None).unwrap();
         assert_eq!(ev.ev_w.len(), 1);
         assert_eq!(ev.ev_w[0].to_bits(), 0.0_f64.to_bits());
     }

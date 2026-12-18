@@ -124,6 +124,7 @@ from .hydrology_routing import (
     discharge_m3_s_to_flow_accum_mm_yr as discharge_m3_s_to_flow_accum_mm_yr,
     flow_accum_mm_yr_to_discharge_m3_s as flow_accum_mm_yr_to_discharge_m3_s,
     _extend_river_mask_downstream as _extend_river_mask_downstream,
+    _downhill_flow_target as _downhill_flow_target,
     _compute_flow_direction as _compute_flow_direction,
     _flow_edge_length_m as _flow_edge_length_m,
     _slope_to_flow_target as _slope_to_flow_target,
@@ -2420,7 +2421,11 @@ def compute_hydrology(
         hypsometry = _lake_terrain(elevation, new_glacier_depth, areas, neighbor_idx)
     lake_elevation = hypsometry.elevation
     lake_pass = _lake_interface_pass(hypsometry, neighbor_idx, interface_pass)
-    forest = lakes.build_lake_hierarchy(lake_elevation, is_ocean, neighbor_idx, interface_pass_elevation=lake_pass)
+    downhill_target = _downhill_flow_target(lake_elevation, is_ocean, neighbor_idx, prev_channel_depth)
+    forest = lakes.build_lake_hierarchy(
+        lake_elevation, is_ocean, neighbor_idx,
+        interface_pass_elevation=lake_pass, downhill_target=downhill_target,
+    )
     # Partial-cell flooding (issue #297): lake_depth is each cell's mean water depth over its
     # sub-cell relief, so the water surface is recovered through the same hypsometry rather
     # than as elevation + depth.
@@ -2464,9 +2469,8 @@ def compute_hydrology(
     )
     # External sources must reach their natural leaf sinks before the prognostic solve. A
     # previously full lake can redirect its sink along the outlet edge in `flow_target`; make
-    # each hierarchy leaf sink terminal for this source pass so persisted spill state cannot
-    # route this step's entire supply past its lake (#588).
-    source_targets = flow_target.copy()
+    # each non-floor-draining leaf sink terminal and escalate mutually floor-draining siblings
+    # so persisted spill state cannot route supply past its lake or into a loop (#588, #1265).
     leaf_sinks = np.asarray(
         [
             leaf.sink_node_idx for leaf in lakes.iter_all_lakes(forest)
@@ -2475,7 +2479,7 @@ def compute_hydrology(
         dtype=np.int64,
     )
     leaf_sinks = leaf_sinks[(leaf_sinks >= 0) & (leaf_sinks < n)]
-    source_targets[leaf_sinks] = -1
+    source_targets = lakes.floor_drain_targets(forest, downhill_target)
     routed_sources = _route_external_water_sources(
         lake_elevation, is_ocean, source_targets, dry_runoff_m3, wet_precip_m3, meltwater_source_m3,
         dry_transit_loss, transit_loss,
@@ -2568,10 +2572,21 @@ def compute_hydrology(
         elevation + new_glacier_depth, neighbor_idx, new_glacier_depth, ice_flow_target,
     )
     lake_result.lake_depth[:] = lake_depth_after_phase
-    flow_target = flow_target.copy()
-    flow_target[leaf_sinks] = -1
-    spilling_sinks = leaf_sinks[np.isin(leaf_sinks, np.flatnonzero(lake_result.should_spill))]
-    flow_target[spilling_sinks] = lake_result.spill_target[spilling_sinks]
+    if has_interval:
+        # Rebuild from `downhill_target` (which matches `_compute_flow_direction` everywhere
+        # off sinks) and apply final acyclic spill outlets to all active draining sinks,
+        # including `drains_at_floor` bodies so mutually draining siblings escalate (#1265).
+        flow_target = downhill_target.copy()
+        draining = lake_result.should_spill
+        if lake_result.floor_draining is not None:
+            draining = draining | lake_result.floor_draining
+        draining_idx = np.flatnonzero(draining)
+        flow_target[draining_idx] = lake_result.spill_target[draining_idx]
+    else:
+        # Zero-length generation bootstrap (`years <= 0`): `solve_lakes_prognostic` returns an
+        # empty result, so keep the acyclic pre-solve `compute_spill_routing` floor drains.
+        flow_target = flow_target.copy()
+        flow_target[leaf_sinks] = -1
     should_spill = lake_result.should_spill
     filled_elevation = lake_result.filled_elevation
     spill_target = lake_result.spill_target

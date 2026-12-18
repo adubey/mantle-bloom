@@ -66,9 +66,13 @@ def catchment_roots(
     is_ocean: np.ndarray,
     neighbor_idx: np.ndarray,
     ocean_catchment: int,
+    downhill_target: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Pure steepest-descent catchment roots via Rust."""
-    return _rust.catchment_roots_rs(_f64(elevation), _bool(is_ocean), _i64(neighbor_idx), int(ocean_catchment))
+    """Catchment roots via Rust, following `downhill_target` when supplied (#1265)."""
+    dt_arr = None if downhill_target is None else _i64(downhill_target)
+    return _rust.catchment_roots_rs(
+        _f64(elevation), _bool(is_ocean), _i64(neighbor_idx), int(ocean_catchment), dt_arr,
+    )
 
 
 def lake_hierarchy_events(
@@ -77,15 +81,18 @@ def lake_hierarchy_events(
     neighbor_idx: np.ndarray,
     interface_pass_elevation: np.ndarray | None = None,
     ocean_catchment: int = -2,
+    downhill_target: np.ndarray | None = None,
 ):
     """Catchment roots and ordered Kruskal merge events via Rust."""
     pass_arr = None if interface_pass_elevation is None else _f64(interface_pass_elevation)
+    dt_arr = None if downhill_target is None else _i64(downhill_target)
     return _rust.lake_hierarchy_events_rs(
         _f64(elevation),
         _bool(is_ocean),
         _i64(neighbor_idx),
         pass_arr,
         int(ocean_catchment),
+        dt_arr,
     )
 
 

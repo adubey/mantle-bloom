@@ -287,8 +287,10 @@ def _reroute(world, hydro, elevation, channel, cover, notch, remaining_years, so
     hypsometry = hydrology._lake_terrain(elevation, glacier_depth, areas, neighbor_idx)
     lake_elevation = hypsometry.elevation
     lake_interface = hydrology._lake_interface_pass(hypsometry, neighbor_idx, interface)
+    downhill_target = hydrology._downhill_flow_target(lake_elevation, is_ocean, neighbor_idx, channel)
     forest = lakes.build_lake_hierarchy(
-        lake_elevation, is_ocean, neighbor_idx, interface_pass_elevation=lake_interface
+        lake_elevation, is_ocean, neighbor_idx,
+        interface_pass_elevation=lake_interface, downhill_target=downhill_target,
     )
     filled, spill_target, _ = lakes.compute_spill_routing(forest, lake_elevation, solved_water_m, hypsometry)
     offset = np.zeros(len(elevation))

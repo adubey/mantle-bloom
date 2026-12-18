@@ -1,0 +1,504 @@
+{
+  "control_commit": "ba550ce6",
+  "experiment_commit": "8161d81a",
+  "cases": {
+    "earth_1212": {
+      "control": {
+        "save_name": "earth-etopo2022-natural-earth-1212-rivers-year0.bloom",
+        "save_sha256": "391328f2907f2331887ad5a9fb90a83b8cbd2f9e7bdbba38fca6b711f2d01f4b",
+        "nodes": 124203,
+        "elapsed_years": 100000.0,
+        "steps": 1,
+        "step_years": 100000.0,
+        "runtime_s": 16.18,
+        "peak_rss_mb": 1097.6,
+        "flow_target_cycles": 280,
+        "flow_target_cycle_nodes": 720,
+        "ice_flow_target_cycles": 183,
+        "ice_flow_target_cycle_nodes": 431,
+        "land_area_ocean_pct": 42.49,
+        "land_area_sink_pct": 10.16,
+        "land_area_loop_pct": 47.35,
+        "global_cycle_settlement_m3_s": 1202962.7,
+        "land_ledger_residual_m3": -680.0,
+        "unlocated_ocean_export_m3": 1.55915243367578e+18,
+        "amazon": {
+          "box_land_nodes": 1830,
+          "box_loop_area_pct": 80.88,
+          "box_ocean_area_pct": 17.55,
+          "box_cycle_settlement_m3_s": 85578.7,
+          "manaus_box_cycle_settlement_m3_s": 52907.8,
+          "atlantic_mouth_top": [
+            {
+              "river_rank": 175,
+              "mouth_idx": 44129,
+              "mouth_type": "ocean",
+              "mouth_lat": -0.128,
+              "mouth_lon": -51.143,
+              "mouth_discharge_m3_s": 3550.2,
+              "node_count": 4
+            },
+            {
+              "river_rank": 169,
+              "mouth_idx": 43963,
+              "mouth_type": "lake",
+              "mouth_lat": -1.926,
+              "mouth_lon": -49.884,
+              "mouth_discharge_m3_s": 1556.2,
+              "node_count": 7
+            },
+            {
+              "river_rank": 165,
+              "mouth_idx": 43901,
+              "mouth_type": "lake",
+              "mouth_lat": -2.52,
+              "mouth_lon": -49.263,
+              "mouth_discharge_m3_s": 1269.8,
+              "node_count": 6
+            }
+          ],
+          "amazon_box_top_rivers": [
+            {
+              "river_rank": 150,
+              "mouth_idx": 43209,
+              "mouth_type": "other",
+              "mouth_lat": -8.02,
+              "mouth_lon": -62.963,
+              "mouth_discharge_m3_s": 8495.7,
+              "node_count": 51
+            },
+            {
+              "river_rank": 161,
+              "mouth_idx": 43739,
+              "mouth_type": "lake",
+              "mouth_lat": -3.771,
+              "mouth_lon": -62.892,
+              "mouth_discharge_m3_s": 5978.3,
+              "node_count": 36
+            },
+            {
+              "river_rank": 168,
+              "mouth_idx": 43800,
+              "mouth_type": "other",
+              "mouth_lat": -3.128,
+              "mouth_lon": -68.819,
+              "mouth_discharge_m3_s": 4353.1,
+              "node_count": 31
+            },
+            {
+              "river_rank": 175,
+              "mouth_idx": 44129,
+              "mouth_type": "ocean",
+              "mouth_lat": -0.128,
+              "mouth_lon": -51.143,
+              "mouth_discharge_m3_s": 3550.2,
+              "node_count": 4
+            },
+            {
+              "river_rank": 167,
+              "mouth_idx": 43573,
+              "mouth_type": "other",
+              "mouth_lat": -4.843,
+              "mouth_lon": -73.698,
+              "mouth_discharge_m3_s": 2795.1,
+              "node_count": 10
+            }
+          ]
+        }
+      },
+      "experiment": {
+        "save_name": "earth-etopo2022-natural-earth-1212-rivers-year0.bloom",
+        "save_sha256": "391328f2907f2331887ad5a9fb90a83b8cbd2f9e7bdbba38fca6b711f2d01f4b",
+        "nodes": 124203,
+        "elapsed_years": 100000.0,
+        "steps": 1,
+        "step_years": 100000.0,
+        "runtime_s": 16.09,
+        "peak_rss_mb": 1052.3,
+        "flow_target_cycles": 0,
+        "flow_target_cycle_nodes": 0,
+        "ice_flow_target_cycles": 0,
+        "ice_flow_target_cycle_nodes": 0,
+        "land_area_ocean_pct": 86.01,
+        "land_area_sink_pct": 13.99,
+        "land_area_loop_pct": 0.0,
+        "global_cycle_settlement_m3_s": 0.0,
+        "land_ledger_residual_m3": 150.107421875,
+        "unlocated_ocean_export_m3": 7.304209694020768e+16,
+        "amazon": {
+          "box_land_nodes": 1830,
+          "box_loop_area_pct": 0.0,
+          "box_ocean_area_pct": 98.43,
+          "box_cycle_settlement_m3_s": 0.0,
+          "manaus_box_cycle_settlement_m3_s": 0.0,
+          "atlantic_mouth_top": [
+            {
+              "river_rank": 138,
+              "mouth_idx": 44129,
+              "mouth_type": "ocean",
+              "mouth_lat": -0.128,
+              "mouth_lon": -51.143,
+              "mouth_discharge_m3_s": 29710.0,
+              "node_count": 6
+            },
+            {
+              "river_rank": 132,
+              "mouth_idx": 43901,
+              "mouth_type": "lake",
+              "mouth_lat": -2.52,
+              "mouth_lon": -49.263,
+              "mouth_discharge_m3_s": 4640.1,
+              "node_count": 21
+            },
+            {
+              "river_rank": 135,
+              "mouth_idx": 43963,
+              "mouth_type": "lake",
+              "mouth_lat": -1.926,
+              "mouth_lon": -49.884,
+              "mouth_discharge_m3_s": 3216.5,
+              "node_count": 21
+            }
+          ],
+          "amazon_box_top_rivers": [
+            {
+              "river_rank": 138,
+              "mouth_idx": 44129,
+              "mouth_type": "ocean",
+              "mouth_lat": -0.128,
+              "mouth_lon": -51.143,
+              "mouth_discharge_m3_s": 29710.0,
+              "node_count": 6
+            },
+            {
+              "river_rank": 128,
+              "mouth_idx": 43888,
+              "mouth_type": "lake",
+              "mouth_lat": -2.559,
+              "mouth_lon": -56.958,
+              "mouth_discharge_m3_s": 14141.6,
+              "node_count": 77
+            },
+            {
+              "river_rank": 136,
+              "mouth_idx": 43739,
+              "mouth_type": "lake",
+              "mouth_lat": -3.771,
+              "mouth_lon": -62.892,
+              "mouth_discharge_m3_s": 12569.4,
+              "node_count": 77
+            },
+            {
+              "river_rank": 132,
+              "mouth_idx": 43901,
+              "mouth_type": "lake",
+              "mouth_lat": -2.52,
+              "mouth_lon": -49.263,
+              "mouth_discharge_m3_s": 4640.1,
+              "node_count": 21
+            },
+            {
+              "river_rank": 135,
+              "mouth_idx": 43963,
+              "mouth_type": "lake",
+              "mouth_lat": -1.926,
+              "mouth_lon": -49.884,
+              "mouth_discharge_m3_s": 3216.5,
+              "node_count": 21
+            }
+          ]
+        }
+      }
+    },
+    "earth_depth": {
+      "control": {
+        "save_name": "earth-etopo2022-natural-earth-1212-rivers-depth-informed-year0.bloom",
+        "save_sha256": "9e5adee9749ca71c288c092fa186cef8b348225a10123ecb96583d93510765ba",
+        "nodes": 124203,
+        "elapsed_years": 100000.0,
+        "steps": 1,
+        "step_years": 100000.0,
+        "runtime_s": 15.49,
+        "peak_rss_mb": 1100.0,
+        "flow_target_cycles": 98,
+        "flow_target_cycle_nodes": 266,
+        "ice_flow_target_cycles": 36,
+        "ice_flow_target_cycle_nodes": 84,
+        "land_area_ocean_pct": 49.38,
+        "land_area_sink_pct": 18.58,
+        "land_area_loop_pct": 32.05,
+        "global_cycle_settlement_m3_s": 589522.8,
+        "land_ledger_residual_m3": 1332.0,
+        "unlocated_ocean_export_m3": 5.792933376988572e+17,
+        "amazon": {
+          "box_land_nodes": 1830,
+          "box_loop_area_pct": 75.76,
+          "box_ocean_area_pct": 15.56,
+          "box_cycle_settlement_m3_s": 48913.3,
+          "manaus_box_cycle_settlement_m3_s": 23146.7,
+          "atlantic_mouth_top": [
+            {
+              "river_rank": 229,
+              "mouth_idx": 44129,
+              "mouth_type": "ocean",
+              "mouth_lat": -0.128,
+              "mouth_lon": -51.143,
+              "mouth_discharge_m3_s": 1677.6,
+              "node_count": 4
+            },
+            {
+              "river_rank": 219,
+              "mouth_idx": 43963,
+              "mouth_type": "lake",
+              "mouth_lat": -1.926,
+              "mouth_lon": -49.884,
+              "mouth_discharge_m3_s": 1145.6,
+              "node_count": 8
+            },
+            {
+              "river_rank": 217,
+              "mouth_idx": 43901,
+              "mouth_type": "lake",
+              "mouth_lat": -2.52,
+              "mouth_lon": -49.263,
+              "mouth_discharge_m3_s": 1052.2,
+              "node_count": 6
+            }
+          ],
+          "amazon_box_top_rivers": [
+            {
+              "river_rank": 221,
+              "mouth_idx": 43745,
+              "mouth_type": "lake",
+              "mouth_lat": -3.777,
+              "mouth_lon": -59.322,
+              "mouth_discharge_m3_s": 9778.6,
+              "node_count": 1
+            },
+            {
+              "river_rank": 197,
+              "mouth_idx": 42649,
+              "mouth_type": "lake",
+              "mouth_lat": -12.845,
+              "mouth_lon": -64.913,
+              "mouth_discharge_m3_s": 4761.5,
+              "node_count": 35
+            },
+            {
+              "river_rank": 210,
+              "mouth_idx": 43746,
+              "mouth_type": "lake",
+              "mouth_lat": -3.777,
+              "mouth_lon": -58.727,
+              "mouth_discharge_m3_s": 1797.6,
+              "node_count": 14
+            },
+            {
+              "river_rank": 229,
+              "mouth_idx": 44129,
+              "mouth_type": "ocean",
+              "mouth_lat": -0.128,
+              "mouth_lon": -51.143,
+              "mouth_discharge_m3_s": 1677.6,
+              "node_count": 4
+            },
+            {
+              "river_rank": 215,
+              "mouth_idx": 43573,
+              "mouth_type": "other",
+              "mouth_lat": -4.843,
+              "mouth_lon": -73.698,
+              "mouth_discharge_m3_s": 1555.3,
+              "node_count": 11
+            }
+          ]
+        }
+      },
+      "experiment": {
+        "save_name": "earth-etopo2022-natural-earth-1212-rivers-depth-informed-year0.bloom",
+        "save_sha256": "9e5adee9749ca71c288c092fa186cef8b348225a10123ecb96583d93510765ba",
+        "nodes": 124203,
+        "elapsed_years": 100000.0,
+        "steps": 1,
+        "step_years": 100000.0,
+        "runtime_s": 15.3,
+        "peak_rss_mb": 1095.8,
+        "flow_target_cycles": 0,
+        "flow_target_cycle_nodes": 0,
+        "ice_flow_target_cycles": 0,
+        "ice_flow_target_cycle_nodes": 0,
+        "land_area_ocean_pct": 72.42,
+        "land_area_sink_pct": 27.58,
+        "land_area_loop_pct": 0.0,
+        "global_cycle_settlement_m3_s": 0.0,
+        "land_ledger_residual_m3": 1137.59765625,
+        "unlocated_ocean_export_m3": 1.5520470050269754e+17,
+        "amazon": {
+          "box_land_nodes": 1830,
+          "box_loop_area_pct": 0.0,
+          "box_ocean_area_pct": 90.77,
+          "box_cycle_settlement_m3_s": 0.0,
+          "manaus_box_cycle_settlement_m3_s": 0.0,
+          "atlantic_mouth_top": [
+            {
+              "river_rank": 210,
+              "mouth_idx": 44129,
+              "mouth_type": "ocean",
+              "mouth_lat": -0.128,
+              "mouth_lon": -51.143,
+              "mouth_discharge_m3_s": 14283.2,
+              "node_count": 8
+            },
+            {
+              "river_rank": 199,
+              "mouth_idx": 43901,
+              "mouth_type": "lake",
+              "mouth_lat": -2.52,
+              "mouth_lon": -49.263,
+              "mouth_discharge_m3_s": 2000.6,
+              "node_count": 9
+            },
+            {
+              "river_rank": 205,
+              "mouth_idx": 43963,
+              "mouth_type": "lake",
+              "mouth_lat": -1.926,
+              "mouth_lon": -49.884,
+              "mouth_discharge_m3_s": 1145.6,
+              "node_count": 7
+            }
+          ],
+          "amazon_box_top_rivers": [
+            {
+              "river_rank": 210,
+              "mouth_idx": 44129,
+              "mouth_type": "ocean",
+              "mouth_lat": -0.128,
+              "mouth_lon": -51.143,
+              "mouth_discharge_m3_s": 14283.2,
+              "node_count": 8
+            },
+            {
+              "river_rank": 184,
+              "mouth_idx": 42649,
+              "mouth_type": "lake",
+              "mouth_lat": -12.845,
+              "mouth_lon": -64.913,
+              "mouth_discharge_m3_s": 8783.8,
+              "node_count": 35
+            },
+            {
+              "river_rank": 196,
+              "mouth_idx": 43746,
+              "mouth_type": "lake",
+              "mouth_lat": -3.777,
+              "mouth_lon": -58.727,
+              "mouth_discharge_m3_s": 8048.9,
+              "node_count": 15
+            },
+            {
+              "river_rank": 206,
+              "mouth_idx": 43739,
+              "mouth_type": "lake",
+              "mouth_lat": -3.771,
+              "mouth_lon": -62.892,
+              "mouth_discharge_m3_s": 5756.8,
+              "node_count": 12
+            },
+            {
+              "river_rank": 193,
+              "mouth_idx": 42847,
+              "mouth_type": "lake",
+              "mouth_lat": -11.018,
+              "mouth_lon": -65.482,
+              "mouth_discharge_m3_s": 3925.7,
+              "node_count": 2
+            }
+          ]
+        }
+      }
+    },
+    "gen_67myr": {
+      "control": {
+        "save_name": "mantle-bloom-seed443034896-67400000y.bloom",
+        "save_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+        "nodes": 130320,
+        "elapsed_years": 67500000.0,
+        "steps": 1,
+        "step_years": 100000.0,
+        "runtime_s": 33.61,
+        "peak_rss_mb": 1121.5,
+        "flow_target_cycles": 171,
+        "flow_target_cycle_nodes": 557,
+        "ice_flow_target_cycles": 95,
+        "ice_flow_target_cycle_nodes": 191,
+        "land_area_ocean_pct": 35.35,
+        "land_area_sink_pct": 17.89,
+        "land_area_loop_pct": 46.76,
+        "global_cycle_settlement_m3_s": 5575141.4,
+        "land_ledger_residual_m3": -3217.99609375,
+        "unlocated_ocean_export_m3": 8.843964106094582e+18
+      },
+      "experiment": {
+        "save_name": "mantle-bloom-seed443034896-67400000y.bloom",
+        "save_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+        "nodes": 130320,
+        "elapsed_years": 67500000.0,
+        "steps": 1,
+        "step_years": 100000.0,
+        "runtime_s": 34.5,
+        "peak_rss_mb": 1130.5,
+        "flow_target_cycles": 0,
+        "flow_target_cycle_nodes": 0,
+        "ice_flow_target_cycles": 3,
+        "ice_flow_target_cycle_nodes": 6,
+        "land_area_ocean_pct": 42.87,
+        "land_area_sink_pct": 57.13,
+        "land_area_loop_pct": 0.0,
+        "global_cycle_settlement_m3_s": 0.0,
+        "land_ledger_residual_m3": 3796.96826171875,
+        "unlocated_ocean_export_m3": 7.400126724425017e+18
+      }
+    },
+    "gen_seed42": {
+      "control": {
+        "generated_seed": 42,
+        "nodes": 31951,
+        "elapsed_years": 200000.0,
+        "steps": 2,
+        "step_years": 100000.0,
+        "runtime_s": 13.71,
+        "peak_rss_mb": 908.8,
+        "flow_target_cycles": 24,
+        "flow_target_cycle_nodes": 74,
+        "ice_flow_target_cycles": 8,
+        "ice_flow_target_cycle_nodes": 18,
+        "land_area_ocean_pct": 50.54,
+        "land_area_sink_pct": 17.61,
+        "land_area_loop_pct": 31.85,
+        "global_cycle_settlement_m3_s": 607858.6,
+        "land_ledger_residual_m3": 2127.016845703125,
+        "unlocated_ocean_export_m3": 7.549581220232166e+17
+      },
+      "experiment": {
+        "generated_seed": 42,
+        "nodes": 31951,
+        "elapsed_years": 200000.0,
+        "steps": 2,
+        "step_years": 100000.0,
+        "runtime_s": 13.68,
+        "peak_rss_mb": 916.5,
+        "flow_target_cycles": 0,
+        "flow_target_cycle_nodes": 0,
+        "ice_flow_target_cycles": 0,
+        "ice_flow_target_cycle_nodes": 0,
+        "land_area_ocean_pct": 70.98,
+        "land_area_sink_pct": 29.02,
+        "land_area_loop_pct": 0.0,
+        "global_cycle_settlement_m3_s": 0.0,
+        "land_ledger_residual_m3": -419.572021484375,
+        "unlocated_ocean_export_m3": 5.032680292042807e+16
+      }
+    }
+  }
+}
