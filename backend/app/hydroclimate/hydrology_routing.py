@@ -264,6 +264,53 @@ def _extend_river_mask_downstream(
     return selected
 
 
+def _downhill_flow_target(
+    elevation: np.ndarray,
+    is_ocean: np.ndarray,
+    neighbor_idx: np.ndarray,
+    prev_channel_depth: np.ndarray,
+) -> np.ndarray:
+    """Strictly downhill neighbor per land node, preferring channels above
+    `CHANNEL_PREFERENCE_THRESHOLD_M` and returning -1 at pits and ocean (#1265).
+
+    Shared by `_compute_flow_direction` and `lakes.build_lake_hierarchy` so the lake
+    catchment partition matches the river routing graph and a pit's spill edge never
+    points back into its own channel-preferred catchment."""
+    n = len(elevation)
+    if n == 0:
+        return np.zeros(0, dtype=np.int64)
+    if _routing_rust.RUST_AVAILABLE:
+        targets, _ = _routing_rust.flow_direction(
+            elevation,
+            is_ocean,
+            neighbor_idx,
+            np.zeros(n),
+            np.full(n, np.inf),
+            np.full(n, -1, dtype=np.int64),
+            prev_channel_depth,
+            CHANNEL_PREFERENCE_THRESHOLD_M,
+        )
+        return targets
+    neighbor_elev = elevation[neighbor_idx]  # (n, k)
+    own_elev = elevation[:, None]
+    lower_mask = neighbor_elev < own_elev
+
+    steepest_masked = np.where(lower_mask, neighbor_elev, np.inf)
+    steepest_col = np.argmin(steepest_masked, axis=1)
+    rows = np.arange(n)
+    has_lower = np.isfinite(steepest_masked[rows, steepest_col])
+
+    neighbor_channel = prev_channel_depth[neighbor_idx]  # (n, k)
+    channelized_mask = lower_mask & (neighbor_channel > CHANNEL_PREFERENCE_THRESHOLD_M)
+    has_channelized = np.any(channelized_mask, axis=1)
+    channel_masked = np.where(channelized_mask, neighbor_channel, -np.inf)
+    channel_col = np.argmax(channel_masked, axis=1)
+
+    best_col = np.where(has_channelized, channel_col, steepest_col)
+    flow_target = np.where(has_lower & ~is_ocean, neighbor_idx[rows, best_col], -1).astype(np.int64)
+    return flow_target
+
+
 def _compute_flow_direction(
     elevation: np.ndarray,
     is_ocean: np.ndarray,
@@ -303,24 +350,7 @@ def _compute_flow_direction(
             elevation, is_ocean, neighbor_idx, water_surface_offset, filled_elevation,
             spill_target, prev_channel_depth, CHANNEL_PREFERENCE_THRESHOLD_M,
         )
-    n = len(elevation)
-    neighbor_elev = elevation[neighbor_idx]  # (n, k)
-    own_elev = elevation[:, None]
-    lower_mask = neighbor_elev < own_elev
-
-    steepest_masked = np.where(lower_mask, neighbor_elev, np.inf)
-    steepest_col = np.argmin(steepest_masked, axis=1)
-    rows = np.arange(n)
-    has_lower = np.isfinite(steepest_masked[rows, steepest_col])
-
-    neighbor_channel = prev_channel_depth[neighbor_idx]  # (n, k)
-    channelized_mask = lower_mask & (neighbor_channel > CHANNEL_PREFERENCE_THRESHOLD_M)
-    has_channelized = np.any(channelized_mask, axis=1)
-    channel_masked = np.where(channelized_mask, neighbor_channel, -np.inf)
-    channel_col = np.argmax(channel_masked, axis=1)
-
-    best_col = np.where(has_channelized, channel_col, steepest_col)
-    flow_target = np.where(has_lower, neighbor_idx[rows, best_col], -1).astype(np.int64)
+    flow_target = _downhill_flow_target(elevation, is_ocean, neighbor_idx, prev_channel_depth)
 
     is_sink = (flow_target < 0) & ~is_ocean
     water_surface = elevation + water_surface_offset

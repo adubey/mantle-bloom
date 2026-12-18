@@ -312,6 +312,41 @@ def test_nan_and_inf_elevations_match_python(monkeypatch):
 
 
 @pytest.mark.skipif(not _lakes_rust.RUST_AVAILABLE, reason="mantle_bloom_rust lake exports unavailable")
+def test_downhill_target_rust_matches_python_and_rejects_non_downhill(monkeypatch):
+    from app.hydroclimate import hydrology_routing
+
+    rng = np.random.default_rng(1265)
+    n, k = 400, 8
+    nb = _random_knn_graph(rng, n, k, asymmetric=True)
+    elev = rng.uniform(-100.0, 1000.0, size=n)
+    is_ocean = elev <= 0.0
+    chan = np.where(rng.random(n) < 0.3, rng.uniform(0.0, 60.0, size=n), 0.0)
+    downhill = hydrology_routing._downhill_flow_target(elev, is_ocean, nb, chan)
+
+    rust_roots = lakes._catchment_roots(elev, is_ocean, nb, downhill_target=downhill)
+    rust_forest = lakes.build_lake_hierarchy(elev, is_ocean, nb, downhill_target=downhill)
+    monkeypatch.setattr(_lakes_rust, "RUST_AVAILABLE", False)
+    py_roots = lakes._catchment_roots(elev, is_ocean, nb, downhill_target=downhill)
+    py_forest = lakes.build_lake_hierarchy(elev, is_ocean, nb, downhill_target=downhill)
+    monkeypatch.setattr(_lakes_rust, "RUST_AVAILABLE", True)
+
+    assert rust_roots == py_roots
+    _assert_forest_equal(rust_forest, py_forest)
+
+    bad = np.array([1, 0], dtype=np.int64)
+    for use_rust in (True, False):
+        monkeypatch.setattr(_lakes_rust, "RUST_AVAILABLE", use_rust)
+        with pytest.raises(ValueError, match="strictly downhill"):
+            lakes.build_lake_hierarchy(
+                np.array([10.0, 20.0]),
+                np.array([False, False]),
+                np.array([[1], [0]], dtype=np.int64),
+                downhill_target=bad,
+            )
+    monkeypatch.setattr(_lakes_rust, "RUST_AVAILABLE", True)
+
+
+@pytest.mark.skipif(not _lakes_rust.RUST_AVAILABLE, reason="mantle_bloom_rust lake exports unavailable")
 @pytest.mark.parametrize("with_sublimation", [False, True])
 @pytest.mark.parametrize("cap_mode", ["finite", "inf", "surplus"])
 def test_integrate_body_volume_rust_matches_python(monkeypatch, with_sublimation: bool, cap_mode: str):

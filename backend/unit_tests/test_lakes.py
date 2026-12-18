@@ -2149,3 +2149,146 @@ def test_parent_whose_tier_cap_is_below_saddle_does_not_merge_split_cycle():
 
     assert result.ledger.overflow_to_ocean_m3 == pytest.approx(1.0e12)
     assert result.ledger.residual_m3 == pytest.approx(0.0, abs=1.0e3)
+
+
+def test_channel_preferred_downhill_target_prevents_pit_with_uphill_spill_loop():
+    # Issue #1265: minimal pit-with-uphill-spill graph mirroring the Manaus Amazon loop.
+    # Node 0 is a pit (14.6 m); node 1 (25.5 m) drains to 0; node 2 (29.6 m) sits on the
+    # channel ridge with a deeper channel at 1 (38.5 m) than at 3 (12.2 m, ocean-draining).
+    # Pure steepest descent sent 2 -> 3, so build_lake_hierarchy put 2 outside 0's catchment
+    # and picked 2 as 0's spill target while _compute_flow_direction sent 2 -> 1 -> 0.
+    from app.hydroclimate import hydrology_routing
+
+    elevation = np.array([14.6, 25.5, 29.6, 12.2, -10.0])
+    is_ocean = np.array([False, False, False, False, True])
+    neighbor_idx = np.array([
+        [1, 2],  # 0 (pit)
+        [0, 2],  # 1 -> 0
+        [1, 3],  # 2: channel neighbor 1 (25.5 m) vs steepest neighbor 3 (12.2 m)
+        [2, 4],  # 3 -> ocean 4
+        [3, 3],  # 4 (ocean)
+    ], dtype=np.int64)
+    channel_depth = np.array([46.0, 38.5, 44.2, 0.0, 0.0])
+    # With channel-notched passages, edge (0, 2) has a low pass (14.6 m), tempting Kruskal to
+    # spill 0 -> 2 if 2 is mistakenly placed outside 0's catchment.
+    passage = np.array([14.6, 14.6, 12.2, 12.2, -10.0])
+    interface_pass = np.maximum(passage[:, None], passage[neighbor_idx])
+
+    downhill = hydrology_routing._downhill_flow_target(elevation, is_ocean, neighbor_idx, channel_depth)
+    assert downhill[2] == 1  # channel preference routes 2 -> 1 -> 0
+
+    forest = lakes.build_lake_hierarchy(
+        elevation, is_ocean, neighbor_idx,
+        interface_pass_elevation=interface_pass, downhill_target=downhill,
+    )
+    filled, spill_target, _ = lakes.compute_spill_routing(forest, elevation, np.zeros(5))
+    flow_target, should_spill = hydrology_routing._compute_flow_direction(
+        elevation, is_ocean, neighbor_idx, np.zeros(5), filled, spill_target, channel_depth
+    )
+
+    assert should_spill[0]
+    assert flow_target[0] == 3  # escapes past node 2 to downstream node 3
+    assert hydrology_routing.flow_cycles(flow_target) == []
+
+
+def test_breached_sibling_pair_escalates_spill_target_past_parent_and_leaves_no_cycle():
+    # Issue #1265: two drains_at_floor siblings under sub-cell relief stay unmerged in
+    # governing_bodies/_active_bodies because depth=0 gives dry_level < min_depth.
+    # Both compute_spill_routing, floor_drain_targets and solve_lakes_prognostic must
+    # escalate both sinks to the parent's outlet (node 2) instead of pointing at each other.
+    from app.hydroclimate import hydrology_routing
+
+    forest, elevation, climate, hyps = _breached_pit_pair(1.0e12, relief_m=10.0)
+    downhill = np.array([-1, -1, -1], dtype=np.int64)
+
+    _, spill, _ = lakes.compute_spill_routing(forest, elevation, np.zeros(3), hyps)
+    assert spill[0] == 2 and spill[1] == 2
+
+    src_targets = lakes.floor_drain_targets(forest, downhill)
+    assert src_targets[0] == 2 and src_targets[1] == 2
+    assert hydrology_routing.flow_cycles(src_targets) == []
+
+    result = lakes.solve_lakes_prognostic(
+        forest, elevation, np.zeros(3), 1.0, climate, hyps, substeps=1,
+        is_ocean=np.array([False, False, True]),
+    )
+    assert result.spill_target[0] == 2 and result.spill_target[1] == 2
+    assert result.floor_draining[0] and result.floor_draining[1]
+    assert hydrology_routing.flow_cycles(result.spill_target) == []
+
+
+def test_full_lake_and_perched_floor_drain_sibling_escalate_post_solve_without_bypassing_source_pass():
+    # Issue #1265: a deep lake (0, daf=False) paired with a perched floor-drain sibling (1,
+    # daf=True) at their shared saddle. Before the solve, `floor_drain_targets` keeps 0 terminal
+    # and routes 1 -> 0 so 1's runoff feeds lake 0. Once lake 0 fills and spills, both drain out
+    # and `solve_lakes_prognostic` escalates both to the parent's ocean outlet (2).
+    from app.hydroclimate import hydrology_routing
+
+    elevation = np.array([-100.0, 0.0, -200.0])
+    is_ocean = np.array([False, False, True])
+    left = lakes.Lake(
+        lake_id=0, members=np.array([0]), floor_elevation=-100.0, min_depth=-100.0,
+        max_depth=0.0, outlet_node_idx=0, sink_node_idx=0, outlet_target_idx=1,
+    )
+    right = lakes.Lake(
+        lake_id=1, members=np.array([1]), floor_elevation=0.0, min_depth=0.0,
+        max_depth=0.0, outlet_node_idx=1, sink_node_idx=1, outlet_target_idx=0,
+    )
+    parent = lakes.Lake(
+        lake_id=2, members=np.array([0, 1]), floor_elevation=-100.0, min_depth=0.0,
+        max_depth=50.0, outlet_node_idx=1, sink_node_idx=-1, outlet_target_idx=2,
+        children=[left, right],
+    )
+    lakes._mark_floor_drains([parent])
+    assert not left.drains_at_floor and right.drains_at_floor
+
+    src_targets = lakes.floor_drain_targets([parent], np.array([-1, -1, -1], dtype=np.int64))
+    assert src_targets[0] == -1 and src_targets[1] == 0
+    assert hydrology_routing.flow_cycles(src_targets) == []
+
+    hyps = lakes.CellHypsometry(elevation, np.full(3, 1.0e10), np.array([10.0, 10.0, 0.0]), 1.0e10)
+    supply = np.array([1.0e15, 0.0, 0.0])
+    result = lakes.solve_lakes_prognostic(
+        [parent], elevation, np.array([100.0, 0.0, 0.0]), 1.0,
+        lakes.LakeClimate(supply, np.zeros(3), supply), hyps, substeps=1, is_ocean=is_ocean,
+    )
+    assert result.should_spill[0]
+    assert result.spill_target[0] == 2 and result.spill_target[1] == 2
+    assert hydrology_routing.flow_cycles(result.spill_target) == []
+
+
+def test_depth_capped_sibling_pair_publishes_acyclic_parent_outlet():
+    # Issue #1265: a depth-capped sibling pair cannot merge into its parent. Its published
+    # spill_target must escalate to the parent's outlet (node 4, ocean) rather than looping.
+    from app.hydroclimate import hydrology_routing
+
+    supply = 1.0e15
+    forest, elevation, previous, climate, hyps = _capped_pair_fixture(2, supply)
+    forest = forest[:1]
+    forest[0].outlet_target_idx = 4
+    is_ocean = np.zeros(len(elevation), dtype=bool)
+    is_ocean[4] = True
+
+    result = lakes.solve_lakes_prognostic(
+        forest, elevation, previous, 1.0, climate, hyps, substeps=1, is_ocean=is_ocean,
+    )
+    assert result.spill_target[0] == 4 and result.spill_target[2] == 4
+    assert hydrology_routing.flow_cycles(result.spill_target) == []
+
+
+def test_nested_acyclic_spill_outlets_escalates_multiple_levels():
+    # Issue #1265: ((A, B) -> P, C) -> Q, and (Q, D) -> R. When A, B, C all drain while D does
+    # not, A, B and C must all escalate to Q's outlet (into D) rather than cycling inside Q.
+    a = lakes.Lake(0, np.array([0]), 0.0, 0.0, 5.0, outlet_node_idx=0, sink_node_idx=0, outlet_target_idx=1)
+    b = lakes.Lake(1, np.array([1]), 0.0, 0.0, 5.0, outlet_node_idx=1, sink_node_idx=1, outlet_target_idx=0)
+    p = lakes.Lake(2, np.array([0, 1]), 0.0, 5.0, 10.0, children=[a, b], outlet_node_idx=1, outlet_target_idx=2)
+    c = lakes.Lake(3, np.array([2]), 0.0, 0.0, 10.0, outlet_node_idx=2, sink_node_idx=2, outlet_target_idx=0)
+    q = lakes.Lake(4, np.array([0, 1, 2]), 0.0, 10.0, 20.0, children=[p, c], outlet_node_idx=2, outlet_target_idx=3)
+    d = lakes.Lake(5, np.array([3]), 0.0, 0.0, 20.0, outlet_node_idx=3, sink_node_idx=3, outlet_target_idx=2)
+    r = lakes.Lake(6, np.array([0, 1, 2, 3]), 0.0, 20.0, 30.0, children=[q, d], outlet_node_idx=3, outlet_target_idx=4)
+
+    outlets = lakes._acyclic_spill_outlets([r], [a, b, c, d], {id(a), id(b), id(c)})
+    assert outlets[id(a)] is q
+    assert outlets[id(b)] is q
+    assert outlets[id(c)] is q
+    assert id(d) not in outlets

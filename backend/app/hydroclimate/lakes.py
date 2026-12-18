@@ -295,6 +295,8 @@ class LakeSolveResult:
     spill_target: np.ndarray
     rim_node_idx: np.ndarray
     trace: "LakeSolveTrace | None" = None
+    # Sinks of final active bodies whose floor-drain outlet stays open regardless of inflow (#1265).
+    floor_draining: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -1512,9 +1514,15 @@ def solve_lakes_prognostic(
     silt_deposited = np.zeros(n)
     final_bodies = _active_bodies(forest, elevation, depth, hypsometry, prev_lake_depth, node_area_km2)
     should_spill = np.zeros(n, dtype=bool)
+    floor_draining = np.zeros(n, dtype=bool)
     filled_elevation = np.asarray(elevation, dtype=float).copy()
     spill_target = np.full(n, -1, dtype=np.int64)
     rim_node_idx = np.full(n, -1, dtype=np.int64)
+    draining_body_ids = {
+        id(body) for body in final_bodies
+        if id(body) in ever_spilling_ids or body.drains_at_floor
+    }
+    effective_outlets = _acyclic_spill_outlets(forest, final_bodies, draining_body_ids)
     _, final_body_leaf_ids = _body_leaf_mapping(final_bodies, leaf_of_node)
     silt_supply = _final_body_silt_supply(accounting, final_bodies, final_body_leaf_ids)
     for body, supply in zip(final_bodies, silt_supply):
@@ -1525,14 +1533,17 @@ def solve_lakes_prognostic(
         )
         body.is_spilling = id(body) in ever_spilling_ids
         sinks = leaf_sinks(body)
-        if body.max_depth is not None:
-            filled_elevation[sinks] = body.max_depth
+        outlet_body = effective_outlets.get(id(body), body)
+        if outlet_body.max_depth is not None:
+            filled_elevation[sinks] = outlet_body.max_depth
         else:
             filled_elevation[sinks] = np.inf
-        spill_target[sinks] = body.outlet_target_idx
-        rim_node_idx[sinks] = body.outlet_node_idx
+        spill_target[sinks] = outlet_body.outlet_target_idx
+        rim_node_idx[sinks] = outlet_body.outlet_node_idx
         if body.is_spilling:
             should_spill[sinks] = True
+        if body.drains_at_floor:
+            floor_draining[sinks] = True
         lake_depth[body.members] = depth[body.members]
         is_sea, _ = _classify_tier(body.members, prev_lake_depth, node_area_km2)
         wet_fraction = hypsometry.wet_fraction(body.current_water_elevation, body.members)
@@ -1574,7 +1585,7 @@ def solve_lakes_prognostic(
     return LakeSolveResult(
         lake_depth, silt_deposited, lake_is_sea, events, ledger,
         accounting.overflow_by_outlet, should_spill, filled_elevation, spill_target, rim_node_idx,
-        trace,
+        trace, floor_draining=floor_draining,
     )
 
 
@@ -1906,27 +1917,34 @@ def _make_leaf(lake_id: int, members: list[int], elevation_list: list[float], si
     )
 
 
-def _catchment_roots(elevation: np.ndarray, is_ocean: np.ndarray, neighbor_idx: np.ndarray) -> list[int]:
-    """Per node: the node index of the true local minimum its own pure steepest-descent chain
-    drains to, or `_OCEAN_CATCHMENT` if that chain reaches the ocean first. Steepest descent
-    here is deliberately the plain "lowest neighbor, full stop" rule -- see this module's own
-    docstring for why hydrology.py's own `_compute_flow_direction` (channel-preference-biased,
-    spill-redirecting) isn't reused. Resolved via iterative pointer-chasing with path
-    compression (the same amortized technique union-find's own `find` uses) rather than
-    recursion, since a chain's length is bounded only by the graph's diameter and a recursive
-    version risks Python's recursion limit on a large world."""
+def _catchment_roots(
+    elevation: np.ndarray,
+    is_ocean: np.ndarray,
+    neighbor_idx: np.ndarray,
+    downhill_target: np.ndarray | None = None,
+) -> list[int]:
+    """Per node: the node index of the true local minimum its downhill chain drains to, or
+    `_OCEAN_CATCHMENT` if that chain reaches the ocean first. Uses pure steepest descent when
+    `downhill_target` is omitted; when supplied (for example channel-preferred downhill flow,
+    #1265), every catchment matches that strictly downhill graph so spill outlets always leave
+    the basin. Resolved via iterative pointer-chasing with path compression."""
     if _lakes_rust.RUST_AVAILABLE:
-        return _lakes_rust.catchment_roots(elevation, is_ocean, neighbor_idx, _OCEAN_CATCHMENT).tolist()
+        return _lakes_rust.catchment_roots(
+            elevation, is_ocean, neighbor_idx, _OCEAN_CATCHMENT, downhill_target=downhill_target
+        ).tolist()
 
     n = len(elevation)
-    neighbor_elev = elevation[neighbor_idx]
-    own_elev = elevation[:, None]
-    lower_mask = neighbor_elev < own_elev
-    steepest_masked = np.where(lower_mask, neighbor_elev, np.inf)
-    steepest_col = np.argmin(steepest_masked, axis=1)
-    rows = np.arange(n)
-    has_lower = np.isfinite(steepest_masked[rows, steepest_col])
-    flow_target = np.where(has_lower, neighbor_idx[rows, steepest_col], -1).astype(np.int64)
+    if downhill_target is not None:
+        flow_target = _validated_downhill_target(downhill_target, elevation, is_ocean)
+    else:
+        neighbor_elev = elevation[neighbor_idx]
+        own_elev = elevation[:, None]
+        lower_mask = neighbor_elev < own_elev
+        steepest_masked = np.where(lower_mask, neighbor_elev, np.inf)
+        steepest_col = np.argmin(steepest_masked, axis=1)
+        rows = np.arange(n)
+        has_lower = np.isfinite(steepest_masked[rows, steepest_col])
+        flow_target = np.where(has_lower, neighbor_idx[rows, steepest_col], -1).astype(np.int64)
     flow_target_list = flow_target.tolist()
     is_ocean_list = is_ocean.tolist()
 
@@ -1952,6 +1970,22 @@ def _catchment_roots(elevation: np.ndarray, is_ocean: np.ndarray, neighbor_idx: 
         for node in path:
             catchment_root[node] = result
     return catchment_root
+
+
+def _validated_downhill_target(
+    downhill_target: np.ndarray, elevation: np.ndarray, is_ocean: np.ndarray
+) -> np.ndarray:
+    """Validate an externally supplied strictly downhill flow target array (#1265)."""
+    n = len(elevation)
+    dt = np.asarray(downhill_target, dtype=np.int64)
+    if dt.shape != (n,):
+        raise ValueError("downhill_target must match elevation length")
+    active = (~is_ocean) & (dt >= 0)
+    if np.any(dt[active] >= n):
+        raise ValueError("downhill_target entry out of range")
+    if np.any(~(elevation[dt[active]] < elevation[active])):
+        raise ValueError("downhill_target must be strictly downhill")
+    return np.where(active, dt, -1).astype(np.int64)
 
 
 def _init_catchment_lakes(
@@ -2035,10 +2069,11 @@ def _build_lake_hierarchy_python(
     is_ocean: np.ndarray,
     neighbor_idx: np.ndarray,
     interface_pass_elevation: np.ndarray | None,
+    downhill_target: np.ndarray | None = None,
 ) -> list["Lake"]:
     n = len(elevation)
     k = neighbor_idx.shape[1]
-    catchment_root = _catchment_roots(elevation, is_ocean, neighbor_idx)
+    catchment_root = _catchment_roots(elevation, is_ocean, neighbor_idx, downhill_target=downhill_target)
     elevation_list = elevation.tolist()
     catchment_members, component_lake, next_id = _init_catchment_lakes(catchment_root, elevation_list)
 
@@ -2125,6 +2160,7 @@ def build_lake_hierarchy(
     is_ocean: np.ndarray,
     neighbor_idx: np.ndarray,
     interface_pass_elevation: np.ndarray | None = None,
+    downhill_target: np.ndarray | None = None,
 ) -> list["Lake"]:
     """Returns the forest of top-level `Lake` roots: every lake that was either finalized by
     reaching the ocean (`max_depth` set) or is left as an unresolved closed/endorheic basin
@@ -2152,7 +2188,9 @@ def build_lake_hierarchy(
             raise ValueError("interface_pass_elevation must be finite")
 
     if not _lakes_rust.RUST_AVAILABLE:
-        return _build_lake_hierarchy_python(elevation, is_ocean, neighbor_idx, interface_pass_elevation)
+        return _build_lake_hierarchy_python(
+            elevation, is_ocean, neighbor_idx, interface_pass_elevation, downhill_target=downhill_target
+        )
 
     catchment_root, ev_kind, ev_a, ev_b, ev_w, ev_ra, _ev_rb = _lakes_rust.lake_hierarchy_events(
         elevation,
@@ -2160,6 +2198,7 @@ def build_lake_hierarchy(
         neighbor_idx,
         interface_pass_elevation,
         _OCEAN_CATCHMENT,
+        downhill_target=downhill_target,
     )
     elevation_list = elevation.tolist()
     _, component_lake, next_id = _init_catchment_lakes(catchment_root.tolist(), elevation_list)
@@ -2313,6 +2352,98 @@ def _already_merged(
     return True
 
 
+def _acyclic_spill_outlets(
+    forest: list[Lake],
+    bodies: list[Lake],
+    draining_body_ids: set[int],
+) -> dict[int, Lake]:
+    """Map each draining active body (`id(body)`) to its effective outlet ancestor (#1265).
+
+    In a Kruskal merge tree over an acyclic downhill graph, every active body's
+    `outlet_target_idx` lands in its sibling's subtree (or the ocean catchment for a root).
+    A spill cycle therefore forms iff both children of some ancestor drain without merging
+    (two `drains_at_floor` basins, a depth-capped sibling pair, or siblings that both spilled
+    in earlier slices). Climbing to the highest ancestor whose entire active subtree drains
+    routes both siblings through that ancestor's outlet, which lands in a non-fully-draining
+    sibling subtree (or the ocean / closed root `-1`). Each hop strictly increases ancestor
+    depth in the finite tree, so the resulting spill graph is acyclic. Runs in O(|forest|).
+    """
+    active_ids = {id(body) for body in bodies}
+    postorder: list[Lake] = []
+    stack: list[tuple[Lake, bool]] = [(root, False) for root in forest]
+    while stack:
+        node, visited = stack.pop()
+        if visited or id(node) in active_ids:
+            postorder.append(node)
+            continue
+        stack.append((node, True))
+        for child in node.children:
+            stack.append((child, False))
+
+    fully_draining: dict[int, bool] = {}
+    for node in postorder:
+        nid = id(node)
+        if nid in active_ids:
+            fully_draining[nid] = nid in draining_body_ids
+        elif node.children:
+            fully_draining[nid] = all(fully_draining.get(id(child), False) for child in node.children)
+        else:
+            fully_draining[nid] = False
+
+    effective: dict[int, Lake] = {}
+    top_stack: list[tuple[Lake, Lake | None]] = [(root, None) for root in forest]
+    while top_stack:
+        node, inherited = top_stack.pop()
+        nid = id(node)
+        if inherited is None and fully_draining.get(nid, False):
+            inherited = node
+        if nid in active_ids:
+            if nid in draining_body_ids and inherited is not None:
+                effective[nid] = inherited
+            continue
+        for child in node.children:
+            top_stack.append((child, inherited))
+    return effective
+
+
+def floor_drain_targets(forest: list[Lake], downhill_target: np.ndarray) -> np.ndarray:
+    """Routing graph for external sources before `solve_lakes_prognostic` (#1265).
+
+    Non-`drains_at_floor` leaf sinks remain terminal (-1) so external runoff feeds their
+    lakes; `drains_at_floor` leaf sinks route through `_acyclic_spill_outlets` so adjacent
+    breached/flat pits escalate to their parent's outlet instead of looping into each other.
+    """
+    targets = np.asarray(downhill_target, dtype=np.int64).copy()
+    if not forest:
+        return targets
+    n = len(targets)
+    leaves = [lake for lake in iter_all_lakes(forest) if not lake.children]
+    draining_ids = {id(leaf) for leaf in leaves if leaf.drains_at_floor}
+    effective = _acyclic_spill_outlets(forest, leaves, draining_ids)
+    for leaf in leaves:
+        sink = leaf.sink_node_idx
+        if 0 <= sink < n:
+            outlet_body = effective.get(id(leaf))
+            targets[sink] = outlet_body.outlet_target_idx if outlet_body is not None else -1
+    return targets
+
+
+def _sink_water_surface(
+    elevation: np.ndarray, prev_lake_depth: np.ndarray, hypsometry: CellHypsometry | None
+) -> np.ndarray:
+    """Opening water surface at each node, matching `hydrology.compute_hydrology`'s spill test."""
+    surface = np.asarray(elevation, dtype=float).copy()
+    if hypsometry is None:
+        return surface + prev_lake_depth
+    exposed = np.asarray(prev_lake_depth, dtype=float) > 0.0
+    if hypsometry.glacier_mask is not None:
+        exposed &= ~hypsometry.glacier_mask
+    wet = np.flatnonzero(exposed)
+    if len(wet):
+        surface[wet] = hypsometry.level_from_depth(prev_lake_depth[wet], wet)
+    return surface
+
+
 def compute_spill_routing(
     forest: list[Lake], elevation: np.ndarray, prev_lake_depth: np.ndarray, hypsometry: CellHypsometry | None = None
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -2380,6 +2511,10 @@ def compute_spill_routing(
     `O(total tree size)` work, the same complexity class as `_resolve` itself, not `O(depth x
     leaf count)`.
 
+    When two unmerged sibling bodies both satisfy the spill test (for example `drains_at_floor`
+    siblings or depth-capped siblings), `_acyclic_spill_outlets` escalates both to their
+    highest fully-draining ancestor's outlet so the resulting flow graph stays acyclic (#1265).
+
     Implemented as an explicit-stack walk, matching `_catchment_roots`/`build_lake_hierarchy`/
     `_resolve`'s own iterative style for the same reason: a long spill cascade's tree can run
     thousands of levels deep, well past Python's recursion limit."""
@@ -2387,11 +2522,31 @@ def compute_spill_routing(
     filled_elevation = elevation.copy()
     spill_target = np.full(n, -1, dtype=np.int64)
     rim_node_idx = np.full(n, -1, dtype=np.int64)
-    for body in governing_bodies(forest, elevation, prev_lake_depth, hypsometry):
+    bodies = governing_bodies(forest, elevation, prev_lake_depth, hypsometry)
+    water_surface = _sink_water_surface(elevation, prev_lake_depth, hypsometry)
+    body_sinks: list[tuple[Lake, np.ndarray]] = []
+    draining_body_ids: set[int] = set()
+    for body in bodies:
         sinks = leaf_sinks(body)
-        filled_elevation[sinks] = body.max_depth if body.max_depth is not None else np.inf
-        spill_target[sinks] = body.outlet_target_idx
-        rim_node_idx[sinks] = body.outlet_node_idx
+        body_sinks.append((body, sinks))
+        if body.max_depth is not None and (
+            body.drains_at_floor
+            or bool(np.any((water_surface[sinks] >= body.max_depth) | (body.max_depth <= elevation[sinks])))
+        ):
+            draining_body_ids.add(id(body))
+    effective_outlets = _acyclic_spill_outlets(forest, bodies, draining_body_ids)
+    for body, sinks in body_sinks:
+        outlet_body = effective_outlets.get(id(body), body)
+        if outlet_body.outlet_target_idx < 0:
+            filled_elevation[sinks] = np.inf
+        elif outlet_body is body:
+            filled_elevation[sinks] = body.max_depth if body.max_depth is not None else np.inf
+        else:
+            # Keep the spilling body's trigger level so `_compute_flow_direction` redirects it
+            # through the escalated ancestor outlet instead of stalling below the higher rim.
+            filled_elevation[sinks] = body.max_depth if body.max_depth is not None else np.inf
+        spill_target[sinks] = outlet_body.outlet_target_idx
+        rim_node_idx[sinks] = outlet_body.outlet_node_idx
     return filled_elevation, spill_target, rim_node_idx
 
 

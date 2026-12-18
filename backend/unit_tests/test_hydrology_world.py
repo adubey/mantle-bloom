@@ -2194,3 +2194,31 @@ def test_default_march_logs_pair_settles_only(monkeypatch):
     _, entry = _march_with(monkeypatch, ice_sheet.MarchCost(), 10_000)
     assert entry["settle_test"] in ("pair", None)
     assert entry["period"] is None and entry["trend_changes"] == []
+
+
+def test_compute_hydrology_pit_with_uphill_spill_and_channel_ridge_has_no_flow_cycles():
+    # Issue #1265: minimal pit-with-uphill-spill world where a channeled ridge node (11) has a
+    # lower non-channel neighbor to the ocean (15) while channel preference routes it back into
+    # pit 9. Without shared downhill catchments, 9 spills uphill to 11 and closes a 9 <-> 11 loop.
+    elevation = np.array([
+        200.0, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 60.0, 40.0,
+        14.6,  # 9: pit (all 8 nearest neighbors 5..8, 10..13 are higher)
+        25.5, 29.6, 28.0, 27.0,  # 10..13: sill; 11 sees both pit 9 (chan) and ocean 15
+        12.2, -10.0, -20.0, -30.0, -40.0, -50.0,
+    ])
+    n = len(elevation)
+    channel_depth = np.zeros(n)
+    channel_depth[9] = 46.0
+    channel_depth[10] = 38.5
+    channel_depth[11] = 44.2
+    plate = quad_plate(
+        0, "continental", columns=_row(n), elevation=elevation,
+        lake_depth=np.zeros(n), channel_depth=channel_depth,
+    )
+    world = World(seed=0, plates=[plate])
+    fields = hydrology.compute_hydrology(world, np.full(n, 2000.0), np.full(n, 20.0), years=100_000)
+
+    assert hydrology.flow_cycles(fields.flow_target) == []
+    assert fields.flow_target[11] == 9  # channel preference routes ridge node 11 into pit 9
+    assert fields.flow_target[9] != 11  # pit 9 escapes past its catchment instead of looping
+    assert float(fields.discharge_m3_s[fields.is_ocean].sum()) > 0.0
