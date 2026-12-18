@@ -1118,3 +1118,45 @@ def test_unified_topology_rehome_preserves_chunk_count_and_polarities():
         if f.polarity is not None
     )
     assert world.collision_polarity_stats["fronts_split_topology"] >= 1
+
+
+def test_fallback_front_reuse_requires_minimum_overlap_and_preserves_next_id():
+    a = _plate(1, _block((10, 20), (0, 16)))
+    b = _plate(2, _block((20, 30), (0, 16)))
+    world = _world(a, b)
+    sp = cp.line_spacing_rad(1.0)
+    pts_a_w = a.all_points_and_elevation()[0]
+    pts_b_w = b.all_points_and_elevation()[0]
+    c0 = cp._Contact(a, pts_a_w, np.ones(a.node_count(), dtype=bool), torque.gather_boundary_force_inputs(a, [b], sp, 0.1), np.ones(a.node_count(), dtype=bool), np.zeros(a.node_count(), dtype=bool))
+    c1 = cp._Contact(b, pts_b_w, np.ones(b.node_count(), dtype=bool), torque.gather_boundary_force_inputs(b, [a], sp, 0.1), np.ones(b.node_count(), dtype=bool), np.zeros(b.node_count(), dtype=bool))
+    pts_a = c0.points
+    pts_b = c1.points
+    # Inactive stored front covers one end (~100 nodes); tiny patch overlapping 1 corner node (score < 0.25).
+    d0 = np.linalg.norm(pts_a - pts_a[0], axis=1)
+    order_a = np.argsort(d0)
+    old_idx = order_a[:100]
+    # 1 node inside `old_idx`, 5 nodes far away -> tiny overlap score (<< 0.25).
+    far_idx = np.concatenate([[old_idx[-1]], order_a[-5:]])
+    d0_b = np.linalg.norm(pts_b - pts_a[0], axis=1)
+    order_b = np.argsort(d0_b)
+    old_b_idx = order_b[:100]
+    far_b_idx = np.concatenate([[old_b_idx[-1]], order_b[-5:]])
+    old = cp.ContactFront(
+        front_id=4,
+        plate_ids=(1, 2),
+        side_a_points=pts_a[old_idx].copy(),
+        side_b_points=pts_b[old_b_idx].copy(),
+        normal=np.array([0.0, 0.0, 1.0]),
+        length_m=1_500_000.0,
+        inactive_since_years=0.0,
+    )
+    world.contact_fronts = [old]
+    world.next_contact_front_id = 5
+    res = cp._match_or_create_continental_fallback(world, (1, 2), c0, far_idx, c1, far_b_idx, sp)
+    assert res is not old
+    assert res.front_id == 5
+    assert world.next_contact_front_id == 6
+    # High overlap (>= 0.25) reuses existing inactive front without incrementing next_contact_front_id.
+    res_reuse = cp._match_or_create_continental_fallback(world, (1, 2), c0, old_idx[:50], c1, old_b_idx[:50], sp)
+    assert res_reuse is old
+    assert world.next_contact_front_id == 6

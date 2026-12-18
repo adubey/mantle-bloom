@@ -1239,10 +1239,12 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         audit = cratons.PhaseAudit(world)
         frames_before = collision_polarity.begin_topology(world)
         buoyant_live_before = terranes.world_live_volumes_m3(world)
-        for message in merge_split.apply_topology_changes(world, years):
-            world.log_event(message)
-        # Hand collision evidence and front records to the plates now carrying them.
-        collision_polarity.end_topology(world, frames_before)
+        try:
+            for message in merge_split.apply_topology_changes(world, years):
+                world.log_event(message)
+        finally:
+            # Hand collision evidence and front records to the plates now carrying them.
+            collision_polarity.end_topology(world, frames_before)
         audit.settle("unattributed_m3", "topology_removed_m3")
         # Merge remaps conserve tracers, but a plate removed outright takes its
         # live buoyant crust with it: book the vanished volumes to the dedicated

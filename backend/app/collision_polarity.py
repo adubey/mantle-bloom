@@ -116,8 +116,11 @@ FRONT_MIN_NODES = CONTINENTAL_CONTESTED_RETREAT_MIN_RUN
 # twice the evidence lookup, comfortably past the matching tolerance.
 FRONT_INHERIT_SPACINGS = 8.0
 # A record with no matching front for this long expires: contact was lost, or the boundary
-# stopped converging.
-FRONT_EXPIRY_YEARS = 5_000_000.0
+# stopped converging. Single source of truth in contact_fronts.
+FRONT_EXPIRY_YEARS = contact_fronts.FRONT_EXPIRY_YEARS
+# Minimum bidirectional overlap score required before reusing an unmatched front for a
+# small continental fallback patch, keeping 1-node touches from hijacking unrelated fronts.
+MIN_FALLBACK_REUSE_SCORE = 0.25
 
 # Evidence one way is ambiguous when the opposing share exceeds this.
 AMBIGUOUS_MINORITY_SHARE = 0.25
@@ -658,16 +661,11 @@ def _match_or_create_continental_fallback(
         if score > best_score:
             best_score, best_front = score, f
 
+    if best_front is not None and best_score >= MIN_FALLBACK_REUSE_SCORE:
+        return contact_fronts.make_continental_fallback_front(
+            world, pair, contact_a, idx_a, contact_b, idx_b, spacing_rad, reuse_front=best_front
+        )
     created = contact_fronts.make_continental_fallback_front(world, pair, contact_a, idx_a, contact_b, idx_b, spacing_rad)
-    if best_front is not None:
-        best_front.side_a_points = created.side_a_points
-        best_front.side_b_points = created.side_b_points
-        best_front.normal = created.normal
-        best_front.length_m = created.length_m
-        best_front.boundary_class = created.boundary_class
-        best_front.inactive_since_years = math.nan
-        world.next_contact_front_id -= 1
-        return best_front
     world.contact_fronts.append(created)
     return created
 
@@ -1028,15 +1026,12 @@ def _fallback(
 # --- Topology --------------------------------------------------------------------------------
 
 
-_TOPOLOGY_STATE: dict[int, tuple[dict[int, np.ndarray], int]] = {}
-
-
 def begin_topology(world: "World") -> dict[int, np.ndarray]:
     """Before `merge_split.apply_topology_changes`: start recording plate lineage and keep
     each plate's frame, so stored local points can still be placed in the world afterwards."""
     world.topology_lineage = []
     frames = {p.plate_id: p.frame.copy() for p in world.plates}
-    _TOPOLOGY_STATE[id(world)] = (frames, 0)
+    world._topology_state = (frames, 0)
     return frames
 
 
@@ -1052,7 +1047,7 @@ def _topology_unchanged(world: "World", frames_before: dict[int, np.ndarray], li
 def rehome_pre_merge(world: "World") -> None:
     """Re-home contact fronts after defunct-plate removal and defragmentation, before
     `merge_split.update_collision_progress` reads active fronts."""
-    state = _TOPOLOGY_STATE.get(id(world))
+    state = getattr(world, "_topology_state", None)
     if state is None:
         return
     frames_before, offset = state
@@ -1060,12 +1055,12 @@ def rehome_pre_merge(world: "World") -> None:
     slice_lin = lineage[offset:]
     if world.contact_fronts and not _topology_unchanged(world, frames_before, slice_lin):
         contact_fronts.rehome_topology(world, frames_before, slice_lin, stats=_stats(world))
-    _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
+    world._topology_state = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
 def rehome_pre_split(world: "World") -> None:
     """Re-home contact fronts for merges before `rift_damage.damage_pass`, and refresh front classes."""
-    state = _TOPOLOGY_STATE.get(id(world))
+    state = getattr(world, "_topology_state", None)
     if state is None:
         return
     frames_before, offset = state
@@ -1074,14 +1069,15 @@ def rehome_pre_split(world: "World") -> None:
     if world.contact_fronts and not _topology_unchanged(world, frames_before, slice_lin):
         contact_fronts.rehome_topology(world, frames_before, slice_lin, stats=_stats(world))
         contact_fronts.refresh_front_classes(world)
-    _TOPOLOGY_STATE[id(world)] = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
+    world._topology_state = ({p.plate_id: p.frame.copy() for p in world.plates}, len(lineage))
 
 
 def end_topology(world: "World", frames_before: dict[int, np.ndarray]) -> None:
     """Move evidence and unified `ContactFront` records onto the plates that now carry them."""
     lineage = world.topology_lineage or []
     world.topology_lineage = None
-    state = _TOPOLOGY_STATE.pop(id(world), None)
+    state = getattr(world, "_topology_state", None)
+    world._topology_state = None
     stats = _stats(world)
     if world.contact_fronts:
         if state is not None:

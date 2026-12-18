@@ -736,6 +736,21 @@ def test_legacy_collision_fronts_pickle_migrates_onto_contact_fronts():
         m = world.collision_polarity_frame.masks[a]
         m.front_id[:] = -1
         m.front_id[0] = 101
+        world.collision_polarity_frame.polarity = {101: (a, b)}
+
+    from app import slabs
+    world.slab_ribbons = slabs.ribbon_add(
+        slabs.SlabRibbon(),
+        f0.front_id,
+        0.0,
+        1_000_000.0,
+        2.0e15,
+        1.0e10,
+        1_000_000.0,
+        1.0e19,
+        0.0,
+        0.0,
+    )
 
     loaded = persistence.load_world_bytes(pickle.dumps(world))
     assert not hasattr(loaded, "collision_fronts")
@@ -744,10 +759,98 @@ def test_legacy_collision_fronts_pickle_migrates_onto_contact_fronts():
     assert {f.polarity.lower_plate_id for f in polarized} == {a, b}
     # Second split piece and unmatched leg3 kept parent_id remapped to surviving first piece's new front_id.
     first_id = next(f.front_id for f in polarized if f.polarity.established_years == 100_000.0)
+    second_id = next(f.front_id for f in polarized if f.polarity.established_years == 200_000.0)
     assert any(f.polarity.parent_id == first_id for f in polarized if f.polarity.established_years == 200_000.0)
     unmatched = next(f for f in polarized if f.polarity.established_years == 300_000.0)
     assert unmatched.polarity.parent_id == first_id
-    if loaded.collision_polarity_frame is not None and a in loaded.collision_polarity_frame.masks:
+    # Split legacy front divides existing slab_ribbons across both child fronts proportionally, conserving total volume.
+    split_vols = {
+        fid: float(loaded.slab_ribbons.volume_m3[loaded.slab_ribbons.front_id == fid].sum())
+        for fid in (first_id, second_id)
+    }
+    assert sum(split_vols.values()) == pytest.approx(2.0e15)
+    assert split_vols[first_id] > 0.0 and split_vols[second_id] > 0.0
+    if loaded.collision_polarity_frame is not None and a in world.collision_polarity_frame.masks:
         assert int(loaded.collision_polarity_frame.masks[a].front_id[0]) == first_id
+        assert int(first_id) in loaded.collision_polarity_frame.polarity
+        assert 101 not in loaded.collision_polarity_frame.polarity
     assert loaded.next_contact_front_id > max(f.front_id for f in loaded.contact_fronts)
     step_world(loaded, 100_000)
+
+
+def test_legacy_migration_preserves_blocked_contact_response_on_first_solve():
+    from app import collision_polarity as cp, torque
+    from app.elevation_lines import line_spacing_rad
+
+    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.simulate_climate_biomes = False
+    step_world(world, 500_000)
+    f0 = next(f for f in world.contact_fronts if len(f.side_a_points) and len(f.side_b_points))
+    a, b = f0.plate_ids
+    pa = next(p for p in world.plates if p.plate_id == a)
+    pb = next(p for p in world.plates if p.plate_id == b)
+    sp = line_spacing_rad(world.node_density)
+    reach = torque.boundary_force_reach_rad(sp)
+    inpa = torque.gather_boundary_force_inputs(pa, [pb], sp, reach, world=world)
+    inpb = torque.gather_boundary_force_inputs(pb, [pa], sp, reach, world=world)
+    band_a = np.flatnonzero(inpa.dist_to_neighbor <= reach)
+    band_b = np.flatnonzero(inpb.dist_to_neighbor <= reach)
+    assert len(band_a) and len(band_b)
+    pa.set_fields_on_plate(craton_crust_m=np.full(pa.node_count(), 10_000.0))
+    pb.set_fields_on_plate(craton_crust_m=np.full(pb.node_count(), 10_000.0))
+
+    leg_id = 101
+    leg = cp.CollisionFront(
+        front_id=leg_id,
+        plate_ids=(a, b),
+        lower_plate_id=a,
+        source="consumption",
+        ambiguous=False,
+        fallback_basis=None,
+        votes={"consumption": 4.0},
+        established_years=100_000.0,
+        last_contact_years=500_000.0,
+        side_points={a: f0.side_a_points.copy(), b: f0.side_b_points.copy()},
+    )
+    ma = cp.PlateCollisionMasks(
+        lower=np.ones(pa.node_count(), dtype=bool),
+        upper=np.zeros(pa.node_count(), dtype=bool),
+        front_id=np.where(np.isin(np.arange(pa.node_count()), band_a), leg_id, -1).astype(np.int64),
+        node_keys=pa.cell_keys.copy(),
+        continental=np.ones(pa.node_count(), dtype=bool),
+        retreat_eligible=np.ones(pa.node_count(), dtype=bool),
+        run_eligible=np.zeros(pa.node_count(), dtype=bool),
+        retreatable=np.zeros(pa.node_count(), dtype=bool),
+        override=np.zeros(pa.node_count(), dtype=bool),
+    )
+    mb = cp.PlateCollisionMasks(
+        lower=np.zeros(pb.node_count(), dtype=bool),
+        upper=np.ones(pb.node_count(), dtype=bool),
+        front_id=np.where(np.isin(np.arange(pb.node_count()), band_b), leg_id, -1).astype(np.int64),
+        node_keys=pb.cell_keys.copy(),
+        continental=np.ones(pb.node_count(), dtype=bool),
+        retreat_eligible=np.zeros(pb.node_count(), dtype=bool),
+        run_eligible=np.zeros(pb.node_count(), dtype=bool),
+        retreatable=np.zeros(pb.node_count(), dtype=bool),
+        override=np.zeros(pb.node_count(), dtype=bool),
+    )
+    world.collision_fronts = [leg]
+    world.next_collision_front_id = 102
+    world.contact_fronts = [f0]
+    world.collision_polarity_frame = cp.PolarityFrame(
+        elapsed_years=world.elapsed_years,
+        masks={a: ma, b: mb},
+        polarity={leg_id: (a, b)},
+    )
+
+    loaded = persistence.load_world_bytes(pickle.dumps(world))
+    assert loaded.collision_polarity_frame is not None
+    assert leg_id not in loaded.collision_polarity_frame.polarity
+    plates = sorted((p for p in loaded.plates if p.node_count() > 0), key=lambda p: p.plate_id)
+    idx_by_id = {p.plate_id: i for i, p in enumerate(plates)}
+    inputs_by_id = {}
+    for p in plates:
+        nb = [q for q in plates if q is not p]
+        inputs_by_id[p.plate_id] = torque.gather_boundary_force_inputs(p, nb, sp, reach, world=loaded)
+    _, _, cap, pairs = torque._blocked_contact_response(loaded, plates, inputs_by_id, idx_by_id, sp)
+    assert len(cap) >= 1 and (a, b) in pairs

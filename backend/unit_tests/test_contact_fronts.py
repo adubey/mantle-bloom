@@ -435,9 +435,137 @@ def test_assign_contested_to_inputs_isolates_opponents_and_conserves_front_lengt
 
     contested = np.zeros(len(pa_pts), dtype=bool)
     contested[-2:] = True
-    contact_fronts.assign_contested_to_inputs(pa, inputs, contested)
+    contact_fronts.assign_contested_to_inputs(pa, inputs, contested, reach_rad=reach)
     front = world.contact_fronts[0]
     assert inputs.front_id[-2] == front.front_id
     assert inputs.front_id[-1] == -1
-    m = inputs.front_id == front.front_id
-    assert float(inputs.front_length_m[m].sum()) == pytest.approx(front.length_m)
+    in_band = (inputs.dist_to_neighbor <= reach) & (inputs.neighbor_plate_id >= 0)
+    m_band = (inputs.front_id == front.front_id) & in_band
+    assert float(inputs.front_length_m[m_band].sum()) == pytest.approx(front.length_m)
+    assert math.isnan(float(inputs.front_length_m[-2]))
+
+
+def test_match_pair_weak_polarized_overlap_keeps_unpolarized_id_and_skips_conflict():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    lons = np.linspace(-8.0, 8.0, 20)
+    pa = _fake_plate(0, _band_points(np.zeros(20), lons))
+    pb = _fake_plate(1, _band_points(np.full(20, 0.5), lons))
+    # Stored front X is unpolarized spanning 18/20 nodes; Y and Z are polarized 1-node touches (share ~0.05 < 0.15).
+    x_pts = pa._points[:18]
+    xb_pts = pb._points[:18]
+    y_pts = pa._points[18:19]
+    yb_pts = pb._points[18:19]
+    z_pts = pa._points[19:20]
+    zb_pts = pb._points[19:20]
+    pol_y = contact_fronts.CollisionPolarity(0, "consumption", False, None, {"consumption": 1.0}, 100_000.0, 500_000.0)
+    pol_z = contact_fronts.CollisionPolarity(1, "slab", False, None, {"slab": 1.0}, 200_000.0, 500_000.0)
+    fx = contact_fronts.ContactFront(10, (0, 1), x_pts.copy(), xb_pts.copy(), np.array([0.0, 0.0, 1.0]), 1_000_000.0, polarity=None)
+    fy = contact_fronts.ContactFront(11, (0, 1), y_pts.copy(), yb_pts.copy(), np.array([0.0, 0.0, 1.0]), 100_000.0, polarity=pol_y)
+    fz = contact_fronts.ContactFront(12, (0, 1), z_pts.copy(), zb_pts.copy(), np.array([0.0, 0.0, 1.0]), 100_000.0, polarity=pol_z)
+
+    chunk = contact_fronts._BuiltChunk(
+        pair=(0, 1),
+        idx_a=np.arange(20),
+        idx_b=np.arange(20),
+        pts_a_world=pa._points,
+        pts_b_world=pb._points,
+        normal=np.array([0.0, 0.0, 1.0]),
+        length_m=1_100_000.0,
+        boundary_class="convergent",
+    )
+    world.next_contact_front_id = 20
+    active, _ = contact_fronts._match_pair(world, (0, 1), [chunk], [fx, fy, fz], pa, pb, spacing, {}, 1_000_000.0)
+    assert len(active) == 1
+    assert active[0][1].front_id == 10
+    assert active[0][1].polarity is None
+
+
+def test_conflict_split_assigns_unique_front_ids_and_single_age_increment():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    lons = np.linspace(-10.0, 10.0, 21)
+    pa = _fake_plate(0, _band_points(np.zeros(21), lons))
+    pb = _fake_plate(1, _band_points(np.full(21, 0.5), lons))
+    pa.all_points_and_elevation = lambda: (pa._points, np.zeros(len(pa._points)))
+    pb.all_points_and_elevation = lambda: (pb._points, np.zeros(len(pb._points)))
+    pol_a = contact_fronts.CollisionPolarity(0, "consumption", False, None, {"consumption": 1.0}, 100_000.0, 0.0)
+    pol_b = contact_fronts.CollisionPolarity(1, "slab", False, None, {"slab": 1.0}, 200_000.0, 0.0)
+    stored = [
+        contact_fronts.ContactFront(10, (0, 1), pa._points[:6].copy(), pb._points[:6].copy(), np.array([0.0, 0.0, 1.0]), 600_000.0, polarity=pol_a),
+        contact_fronts.ContactFront(11, (0, 1), pa._points[6:15].copy(), pb._points[6:15].copy(), np.array([0.0, 0.0, 1.0]), 900_000.0, polarity=pol_b),
+        contact_fronts.ContactFront(12, (0, 1), pa._points[15:].copy(), pb._points[15:].copy(), np.array([0.0, 0.0, 1.0]), 600_000.0, polarity=contact_fronts.clone_polarity(pol_a)),
+    ]
+    world.contact_fronts = stored
+    world.next_contact_front_id = 20
+    # Split strip into two abutting chunks (10 nodes + 11 nodes), each straddling stored front 11.
+    chunk0 = contact_fronts._BuiltChunk((0, 1), np.arange(10), np.arange(10), pa._points[:10], pb._points[:10], np.array([0.0, 0.0, 1.0]), 900_000.0, "convergent")
+    chunk1 = contact_fronts._BuiltChunk((0, 1), np.arange(10, 21), np.arange(10, 21), pa._points[10:], pb._points[10:], np.array([0.0, 0.0, 1.0]), 1_000_000.0, "convergent")
+    active, _ = contact_fronts._match_pair(world, (0, 1), [chunk0, chunk1], stored, pa, pb, spacing, {}, 1_000_000.0)
+    world.contact_fronts = [f for _, f in active]
+    world.slab_step = contact_fronts.SlabStep()
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+    ids = [f.front_id for f in world.contact_fronts]
+    assert len(ids) == len(set(ids))
+    assert all(f.contact_age_years == 1_000_000.0 for f in world.contact_fronts)
+
+
+def test_ensure_fronts_preserves_live_slab_step_when_fronts_empty():
+    world = _fake_world()
+    pa = _fake_plate(0, _band_points(np.zeros(4), np.linspace(-2.0, 2.0, 4)))
+    pb = _fake_plate(1, _band_points(np.full(4, 30.0), np.linspace(-2.0, 2.0, 4)))
+    world.plates = [pa, pb]
+    live_step = contact_fronts.SlabStep(node_front_id={0: np.full(4, -1, dtype=np.int64)}, node_keys={0: pa.cell_keys})
+    world.slab_step = live_step
+    contact_fronts.ensure_fronts(world)
+    assert world.slab_step is live_step
+
+
+def test_attach_fronts_to_inputs_rematches_stale_cached_opponent_after_retreat():
+    world = _fake_world()
+    spacing = line_spacing_rad(1.0)
+    reach = 3.0 * spacing
+    lons = np.linspace(-3.0, 3.0, 6)
+    pa = _fake_plate(0, _band_points(np.zeros(6), lons))
+    pb = _fake_plate(1, _band_points(np.full(6, 0.5), lons))
+    pc = _fake_plate(2, _band_points(np.full(6, -0.5), lons))
+    f_ab = contact_fronts.ContactFront(10, (0, 1), pa._points.copy(), pb._points.copy(), np.array([0.0, 1.0, 0.0]), 600_000.0)
+    f_ac = contact_fronts.ContactFront(20, (0, 2), pa._points.copy(), pc._points.copy(), np.array([0.0, -1.0, 0.0]), 600_000.0)
+    world.contact_fronts = [f_ab, f_ac]
+    world.slab_step = contact_fronts.SlabStep(
+        node_front_id={0: np.full(6, 10, dtype=np.int64)},
+        node_keys={0: pa.cell_keys.copy()},
+    )
+    inputs = _contact(pa, 1).inputs
+    inputs.own_points = pa._points
+    inputs.neighbor_plate_id[-2:] = 2
+    contact_fronts.attach_fronts_to_inputs(world, pa, inputs, reach_rad=reach)
+    assert np.all(inputs.front_id[:-2] == 10)
+    assert np.all(inputs.front_id[-2:] == 20)
+    assert np.all(inputs.front_neighbor_plate_id == inputs.neighbor_plate_id)
+
+
+def test_rehome_topology_one_sided_split_picks_adjacent_descendant():
+    world = _fake_world()
+    world.plates = []
+    # Side 0 has zero stored points; parent 0 splits into distant 0 (lon=+80) and adjacent 10 (lon=0).
+    p_far = _fake_plate(0, _band_points(np.zeros(5), np.linspace(80.0, 84.0, 5)))
+    p_adj = _fake_plate(10, _band_points(np.zeros(5), np.linspace(-2.0, 2.0, 5)))
+    pb = _fake_plate(1, _band_points(np.full(5, 0.5), np.linspace(-2.0, 2.0, 5)))
+    for p in (p_far, p_adj, pb):
+        p.all_points_and_elevation = lambda pts=p._points: (pts, np.zeros(len(pts)))
+        p.node_count = lambda pts=p._points: len(pts)
+    world.plates = [p_far, p_adj, pb]
+    front = contact_fronts.ContactFront(
+        front_id=5,
+        plate_ids=(0, 1),
+        side_a_points=np.zeros((0, 3)),
+        side_b_points=pb._points.copy(),
+        normal=np.array([0.0, 1.0, 0.0]),
+        length_m=500_000.0,
+    )
+    world.contact_fronts = [front]
+    frames_before = {0: np.eye(3), 1: np.eye(3)}
+    contact_fronts.rehome_topology(world, frames_before, [(0, 0), (0, 10)])
+    assert len(world.contact_fronts) == 1
+    assert world.contact_fronts[0].plate_ids == (1, 10)
