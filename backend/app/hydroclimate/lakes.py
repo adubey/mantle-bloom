@@ -13,12 +13,12 @@ boundaries** -- the standard "watershed by immersion" / depression-hierarchy tec
 et al.'s fill-spill-merge family), adapted from a regular grid to this codebase's k-NN graph.
 
 Phase 1 (`_catchment_roots`) assigns every node to the catchment of the true local minimum its
-own *pure* steepest descent eventually drains to (or marks it as draining straight to the ocean,
-`_OCEAN_CATCHMENT`, if its chain never passes through a land local minimum first) -- a small,
-separate steepest-descent pass, deliberately **not** reusing hydrology.py's own
-`_compute_flow_direction` (which additionally biases toward existing channels and redirects a
-full sink toward its spill target, both river-*routing* concerns orthogonal to basin
-*geometry*). Without this phase, a naive Kruskal merge over every raw graph edge would wrongly
+downhill chain drains to (or marks it as draining straight to the ocean, `_OCEAN_CATCHMENT`,
+if its chain never passes through a land local minimum first). Standalone callers default to
+pure steepest descent; `hydrology.compute_hydrology` and `river_substeps._reroute` pass their
+strictly downhill channel-preferred `downhill_target` (#1265) so catchments match the river
+routing graph and a pit's spill target can never point back into its own catchment. Spill
+redirection is still excluded from Phase 1 because Phase 2 computes spills. Without this phase, a naive Kruskal merge over every raw graph edge would wrongly
 treat every intermediate ridge/rim node passed on the way down to the ocean as its own trivial
 one-node "lake" (confirmed directly while developing this: a 4-node fixture with exactly one
 real depression produced a spurious extra merge level wrapping the rim node itself, before this

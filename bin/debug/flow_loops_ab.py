@@ -96,34 +96,25 @@ def _amazon_metrics(
     # Locate Amazon mouth among grouped rivers discharging into Atlantic near equator (-5 to +3 lat, -55 to -46 lon).
     rivers = hydrology.group_rivers(hydro)
     mouth_candidates = []
-    for r in rivers:
-        mlat = float(np.degrees(np.arcsin(np.clip(r.mouth_xyz[2], -1.0, 1.0))))
-        mlon = float(np.degrees(np.arctan2(r.mouth_xyz[1], r.mouth_xyz[0])))
-        if -4.0 <= mlat <= 3.0 and -55.0 <= mlon <= -46.0:
-            mouth_candidates.append({
-                "river_id": r.river_id,
-                "mouth_kind": r.mouth_kind,
-                "mouth_lat": round(mlat, 3),
-                "mouth_lon": round(mlon, 3),
-                "mouth_discharge_m3_s": round(float(r.mouth_flow), 1),
-                "node_count": int(r.node_count),
-            })
-    mouth_candidates.sort(key=lambda d: -d["mouth_discharge_m3_s"])
-
-    # Also check largest river anywhere inside Amazon box (even if ending in a lake/loop/sink).
     box_rivers = []
-    for r in rivers:
-        mlat = float(np.degrees(np.arcsin(np.clip(r.mouth_xyz[2], -1.0, 1.0))))
-        mlon = float(np.degrees(np.arctan2(r.mouth_xyz[1], r.mouth_xyz[0])))
+    for idx, r in enumerate(rivers):
+        p = hydro.points[r.mouth_idx]
+        mlat = float(np.degrees(np.arcsin(np.clip(p[2], -1.0, 1.0))))
+        mlon = float(np.degrees(np.arctan2(p[1], p[0])))
+        entry = {
+            "river_rank": idx,
+            "mouth_idx": int(r.mouth_idx),
+            "mouth_type": r.mouth_type,
+            "mouth_lat": round(mlat, 3),
+            "mouth_lon": round(mlon, 3),
+            "mouth_discharge_m3_s": round(float(r.flow_rate), 1),
+            "node_count": int(len(r.member_idx)),
+        }
+        if -4.0 <= mlat <= 3.0 and -55.0 <= mlon <= -46.0:
+            mouth_candidates.append(entry)
         if -18.0 <= mlat <= 5.0 and -79.0 <= mlon <= -48.0:
-            box_rivers.append({
-                "river_id": r.river_id,
-                "mouth_kind": r.mouth_kind,
-                "mouth_lat": round(mlat, 3),
-                "mouth_lon": round(mlon, 3),
-                "mouth_discharge_m3_s": round(float(r.mouth_flow), 1),
-                "node_count": int(r.node_count),
-            })
+            box_rivers.append(entry)
+    mouth_candidates.sort(key=lambda d: -d["mouth_discharge_m3_s"])
     box_rivers.sort(key=lambda d: -d["mouth_discharge_m3_s"])
 
     box_area = float(areas[in_box].sum())
