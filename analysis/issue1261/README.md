@@ -17,20 +17,21 @@
    - **Primary metric:** Paired step-time delta (%) and front `build_cost_share_median`.
    - **Decision threshold:** Step-time overhead `<= +2.0%` and `build_cost_share_median < 0.02`.
 
-3. **Replay A/B against `origin/main` (`attribute_hm_ratchet.py`, 20 Myr, 5 Myr checkpoints):**
+3. **Replay A/B against `origin/main` (`attribute_hm_ratchet.py`, 5.0 Myr, 5.0 Myr checkpoint):**
+   - *Amendment (recorded prior to branch arm):* Originally preregistered at `20.0 Myr`; the 20 Myr baseline arm (`919cb7ee`) flushed a complete 50-step (`5.0 Myr`, `t = 72.4 Myr`) checkpoint in `9,820 s` (`6,263 s` step runtime under external load) and reached `8h 18m` before step 100 (`~22h+` projected for two 200-step arms). Aborted at `8h 18m`, retained the `5.0 Myr` baseline checkpoint (50 steps), and trimmed the branch arm to `--myr 5.0 --checkpoint-myr 5.0` (paired full-physics comparison at `t = 72.4 Myr`).
    - Save: `<local-save>` (`mantle-bloom-seed443034896-67400000y.bloom`, SHA-256 `f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a`).
-   - Command (both arms):
+   - Command:
      ```bash
      PYTHONPATH=backend backend/.venv/bin/python bin/debug/attribute_hm_ratchet.py \
-       "<local-save>" --myr 20.0 --checkpoint-myr 5.0 --out <scratch-output>
+       "<local-save>" --myr 5.0 --checkpoint-myr 5.0 --out <scratch-output>
      ```
    - **Primary metrics & expectation:**
      - Land / emergent continental area (`emergent_continental_area_km2`, `land_fraction`): expected small/neutral movement within ±2% variability (front-smoothed `front_normal` & `front_length_m` affect ridge push, contact drag/blocking, boundary closing rates, and merge closing test, while paused slab pull/drag stay raw and bit-identical).
      - Mantle-lithosphere & crust ledgers (`hm_total_m3`, `continental_material_m3`), unattributed Hm fraction, and cap saturation: expected near-parity (`|Δ| <= 2%`).
-     - Wall-clock runtime & peak RSS (flagged when run concurrently with external load if any).
+     - Wall-clock runtime & peak RSS (flagging baseline concurrent `stress` load and supplemented by an idle paired timing comparison).
 
-4. **Multi-seed Front & Polarity Stability (5 dev seeds from `analysis/issue958/development-seeds.json`, 200 steps × 1 Myr, `node_density=1.0`, plates-only):**
-   - **Primary metrics:** Unified `ContactFront` existence/coverage, active polarized fronts vs legacy `CollisionFront` absence, zero paused `slab_ledger` drift (`0.0`), and zero errors/invariants violated.
+4. **Multi-seed 200 Myr Tectonic A/B (first 5 seeds from `analysis/issue958/development-seeds.json`, 200 steps × 1 Myr, `node_density=1.0`, plates-only):**
+   - **Primary metrics:** Paired 200 Myr delta (`origin/main` `919cb7ee` vs `HEAD`) across land/continental area, mean `Hc`/`Hm`, plate count, unified `ContactFront` coverage (`>= 0.95`), polarized fronts, paused `slab_ledger` residual (`0.0`), and zero errors/invariants violated.
 
 ---
 
