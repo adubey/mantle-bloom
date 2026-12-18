@@ -14,7 +14,7 @@ On the ETOPO Earth map the model holds about 11 times Earth's lake area (13.98 M
 Both come from one design fact: **a river is stored on a node, but the things that decide where water goes are
 between nodes.**
 
-**1. Lakes pond behind rims the real river has already cut.** The Earth save samples the ETOPO 2022 bed at node
+**1. Lakes collect behind rims the real river has already cut.** The Earth save samples the ETOPO 2022 bed at node
 points. Lake surfaces are stored as flat ground, and a node is a 64 km, about 4,100 km² sample. The lake model
 overflows a basin at the lowest *pass* on its rim, where the pass between two neighbours is, by default, the higher
 of their two elevations (`breaching.interface_pass_elevation` takes the higher of the two nodes' passage heights). A
@@ -108,7 +108,7 @@ a river does at a lake. It costs more than A and needs a migration, so the plan 
 
 ### The edge record
 
-Each node *i* may carry one outgoing channel edge: `channel_out_key` (the cell key of the downstream neighbour,
+Each node *i* may carry one outgoing channel edge: `channel_out_key` (the plate and cell key of the downstream neighbour,
 so it survives the node cloud being rebuilt each step; -1 if none), `channel_floor_m` (bed height above sea level at the
 crossing, m; a sentinel when there is no edge), and the node's existing `channel_depth` and `channel_width` (m). All are persistent surface fields in
 `surface_fields.py`; `channel_out_key` is categorical (carried with its cell), the floor is intensive and fades with
@@ -133,6 +133,49 @@ neighbours.
 4. **Erosion.** The stream-power incision (`_river_erosion_amount`) lowers `channel_floor_m` along the edge, deposition
    raises it, and uplift lifts it with the node. The channel volume is taken from the upstream node's column and booked
    once in the sediment ledger (gate 2).
+
+### Other agents that cut a channel
+
+The record is the same whatever carved the floor, so the question is which agents write a floor and which only move
+material. In the code today:
+- **River incision** (stream power): the main writer, as above.
+- **Glacier erosion and overflow-ice scour:** `apply_erosion` already grows `channel_depth` from "this step's river- and
+  glacier-erosion terms, plus the scour of overflow-laden ice" (`OVERFLOW_ICE_SCOUR_*`), so glaciers already cut the
+  same record. As edges, a glacier-cut valley floor stays after the ice retreats and lowers the lake rims it crosses.
+  The ice's own routing (`ice_flow_target`) follows the ice surface, not the bed, and stays a separate graph.
+- **Breach notches** (`breach_notch_depth_m`): become edge floors (Phase 1).
+- **Lake outlet incision:** a lake's outlet is an ordinary edge, lowered by the river rule.
+- **Landslides and mass wasting** (`SEISMIC_EROSION_*`, `MASS_WASTING_*`): lower a slope and spread debris downhill. They
+  create no channel, but their debris can dam one, which is deposition on the edge floor (it raises it).
+- **Wind and weathering** (`WEATHERING_COEFFICIENT`): lower the surface broadly. Wind hollows are pits, not channels.
+- **Not in the model, and out of scope:** subglacial meltwater tunnels, submarine canyons, karst and groundwater
+  channels, lava channels.
+
+I have read the glacier and overflow-ice terms in the `apply_erosion` docstring; I have not traced the mass-wasting code
+into `channel_depth`.
+
+### Plate motion and tectonics
+
+Plates carry their terrain as cells on a lattice in the plate's own frame, and every per-node field is a parallel array
+that rotates with the plate (`docs/architecture.md`). The hydrology node cloud is rebuilt each step from world positions
+with each node's nearest neighbours, which can lie on another plate. So:
+- **Inside a plate,** an edge rotates rigidly with it. Its stored key stays valid until a cell edit removes the cell.
+- **Across a plate boundary,** the two cells move apart or together. The key stores the plate and the cell, and is
+  resolved each hydrology call. If the target is no longer a neighbour, the edge is dropped for that call and counted;
+  routing falls back to the ordinary rule, and the edge is rebuilt if the channel persists. At a relative speed of
+  5 cm/yr (an illustrative figure, not a model value) a boundary moves about 0.5 km in a 10 kyr step and 5 km in a
+  100 kyr step, against 64 km node spacing, so an edge survives several steps before it slips a node.
+- **Cell edits (insert, remove, refine, merge)** carry fields through each field's remap class. `channel_floor_m` is
+  intensive and coarsens and merges by keeping the lowest floor, as `channel_depth` keeps the maximum so a channel is not
+  averaged shut (`quad_merge`, `sparse_quad_patch`). A merged cell keeps the edge of its deepest member. An edge whose
+  target is subducted, rifted away or merged away is dropped.
+- **Uplift and subsidence** move the floor with the node. The existing pattern is `channel_reference_elevation_m`: erosion
+  reads the rise since the last pass and wears the channel down. Floors lift with the node by the same rule.
+- **New crust** (rifts, arcs, plateaus) has no edges and gets them through the creation rule. Rift nodes that appear
+  isolated and deep (#1264) are a separate defect.
+
+I have not read how cell keys are re-issued on merge or refinement, or whether nodes on opposite sides of a boundary
+are in each other's nearest-neighbour set. A synthetic two-plate test (candidate gate 6) checks both.
 
 ### Import for Earth saves
 
@@ -173,11 +216,11 @@ Two candidate sources, which gate 4 compares:
   both, the rim rule is not sufficient for generated worlds and the RFC is revised or withdrawn. Falling back a rung is
   pre-authorised.
 
-### Gates (set by the project owner, 2026-12-18)
+### Gates
 
-Each gate that steps the simulation is scored at 10 kyr and 100 kyr steps over the same total age (the owner's choice, 2026-12-18), has an
+Each gate that steps the simulation is scored at 10 kyr and 100 kyr steps over the same total age, has an
 iteration budget of 3, and is scored on a development cohort kept apart from the held-out seeds. Thresholds marked
-*proposed* are mine, for the owner to confirm or change.
+*proposed* are open for review.
 
 1. **Can the water budget be closed with edge channels?** The land-water ledger closes (`residual_m3` at its existing
    tolerance, per step and cumulatively), the river-water ledger closes, and cycle settlement and land-sink settlement
@@ -199,6 +242,20 @@ iteration budget of 3, and is scored on a development cohort kept apart from the
    median reduction of at least 50% against the no-edge control at equal age, which is what the cuts did to extra lake
    area on the Earth map (13.27 to 5.09 Mkm², a 62% fall). The gate passes if (a) or (b) does. Which one passes
    decides which creation rule ships.
+
+### Candidate additional gates (for reviewers to critique)
+
+The four gates test the water budget, erosion, and lakes. Three things they do not test:
+5. **The real lakes and rivers are not harmed.** On the Earth save the burn and cuts must not dry a real lake or push a
+   river farther from Earth than the standard map: real lake area at least 0.70 Mkm², no named guard lake (Victoria,
+   Tanganyika, Great Bear, Great Slave, Erie, Michigan, Huron, Superior, Ontario, Baikal) loses more than 20% of its wet
+   nodes, and no major river's discharge ratio to Earth worsens by more than a factor of 1.5 against the standard map.
+   A pass that merely drains lakes would satisfy gates 3 and 4; this gate catches it.
+6. **Edges survive plate motion.** On a synthetic two-plate world and on three development worlds over 1 Myr, the share of
+   edges resolved after each step is above a threshold (proposed: 90% inside plates, 70% across a boundary) and no flow
+   loop or land sink appears at a plate boundary that the control does not have.
+7. **Step-size robustness.** The gate results at 10 kyr and 100 kyr over the same age agree within a stated factor
+   (proposed: spurious lake area within 25%, ocean export within 5%).
 
 ### Measurements before implementation (not gates)
 
@@ -263,6 +320,7 @@ Phase 1 (MVS), with the four gates first:
 - [ ] Gate 2: erosion works with edge floors (the checks above).
 - [ ] Gate 3: fewer spurious lakes on 5–10 random worlds at 1 Myr (proposed: 80% of worlds, 25% at the median).
 - [ ] Gate 4: substantially fewer with (a) spin-up (100 climate steps of 10 kyr) or (b) deliberate cuts (proposed: 50% at the median).
+- [ ] Candidate gates 5–7 (the real lakes and rivers are not harmed, edges survive plate motion, step-size robustness) if adopted.
 - [ ] On the Earth save, steps of 10 kyr and 100 kyr (2 steps each as in the probe, and 1 Myr on one run): extra lake area at most 6 Mkm² (standard 13.27), real lake area at
       least 0.70 Mkm², flow loops 0, ocean export at least 34,000 km³/yr, at least 14 of 26 major rivers within
       ×2 of Earth (probe: 14; standard: 7), and no river worse than the probe's.
