@@ -1148,6 +1148,22 @@ def _book_inventory_tally(world: "World", tally: _SideTally, t1: float, origin: 
         world.slab_ledger.routed_other_side_m3 += tally.volume_m3
 
 
+def _front_overriding_geometry(front: ContactFront, plates_by_id: dict) -> tuple[bool, float, np.ndarray, np.ndarray]:
+    """`(overriding_is_continental, v_up_cm_per_yr, midpoint, upper_normal)` for an attached `front`."""
+    a, b = front.plate_ids
+    pa, pb = plates_by_id.get(a), plates_by_id.get(b)
+    midpoint = _front_world_midpoint(front, pa, pb) if (pa and pb) else np.array([1.0, 0.0, 0.0])
+    upper_normal = front.normal if front.attached_side == a else -front.normal
+    over_id = b if front.attached_side == a else a
+    over_plate = plates_by_id.get(over_id)
+    over_is_cont = True if over_plate is None else (over_plate.crust_type == "continental")
+    v_up_cm_per_yr = 0.0
+    if over_plate is not None:
+        v_world = np.cross(over_plate.omega, midpoint) * lithosphere.PLANET_RADIUS_M
+        v_up_cm_per_yr = float(np.dot(v_world, upper_normal)) * 100.0
+    return over_is_cont, v_up_cm_per_yr, midpoint, upper_normal
+
+
 def _commit_front_slab_tallies(
     world: "World",
     front: ContactFront,
@@ -1156,8 +1172,10 @@ def _commit_front_slab_tallies(
     t0: float,
     t1: float,
     dt_years: float,
+    *,
+    ribbon_front_ids: set[int] | None = None,
 ) -> None:
-    """Commit one active front's consumption tallies to `C`, ribbons, inventory, and trench death."""
+    """Commit one active front's consumption tallies to `C`, ribbons, inventory, 660 km transfer, and trench death."""
     a, b = front.plate_ids
     spatial_a = step.front_spatial_tallies.get((front.front_id, a))
     spatial_b = step.front_spatial_tallies.get((front.front_id, b))
@@ -1192,7 +1210,12 @@ def _commit_front_slab_tallies(
             over_id = b if side == a else a
             over_plate = plates_by_id.get(over_id)
             over_is_cont = True if over_plate is None else (over_plate.crust_type == "continental")
-            dip_shallow_rad, _ = slabs.compute_dips_rad(over_is_cont)
+            plateau_m = tally.plateau_area_sum / tally.area_m2
+            arc_m = tally.arc_area_sum / tally.area_m2
+            if plateau_m + arc_m > slabs.H_FLAT_M:
+                dip_shallow_rad = math.radians(slabs.DIP_FLAT_DEG)
+            else:
+                dip_shallow_rad, _ = slabs.compute_dips_rad(over_is_cont)
             world.slab_ribbons = slabs.ribbon_add(
                 world.slab_ribbons,
                 front.front_id,
@@ -1202,17 +1225,34 @@ def _commit_front_slab_tallies(
                 tally.area_m2,
                 tally.mean_age(),
                 tally.load_n,
-                tally.plateau_area_sum / tally.area_m2,
-                tally.arc_area_sum / tally.area_m2,
+                plateau_m,
+                arc_m,
                 down_dip_length_m=dc,
                 dip_shallow_rad=dip_shallow_rad,
             )
+            if ribbon_front_ids is not None:
+                ribbon_front_ids.add(front.front_id)
             world.slab_ledger.routed_subduction_m3 += tally.volume_m3
             world.slab_ledger.routed_ribbon_m3 += tally.volume_m3
         else:
             # Book losing-side removals directly from their preserved per-HEALPix spatial sub-tallies.
             for cell in sorted(spatial):
                 _book_inventory_tally(world, spatial[cell], t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
+
+    # Freeze dip_deep_rad at 125 km and transfer sub-660 km portions conservatively.
+    has_rows = ribbon_front_ids is None or front.front_id in ribbon_front_ids
+    if front.attached_side >= 0 and has_rows and len(world.slab_ribbons):
+        over_is_cont, v_up_cm_per_yr, midpoint, upper_normal = _front_overriding_geometry(front, plates_by_id)
+        k_v = float(getattr(world, "slab_dip_kv", 0.0))
+        _, deep_dip_now_rad = slabs.compute_dips_rad(over_is_cont, v_up_cm_per_yr, k_v=k_v)
+        rest, rows = slabs.ribbon_pop(world.slab_ribbons, front.front_id)
+        if len(rows):
+            kept, world.slab_inventory = slabs.freeze_dips_and_transfer_660(
+                rows, world.slab_inventory, deep_dip_now_rad, midpoint, upper_normal, t1, front.front_id
+            )
+            world.slab_ribbons = slabs.ribbon_append(rest, kept)
+            if not len(kept) and ribbon_front_ids is not None:
+                ribbon_front_ids.discard(front.front_id)
 
     # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
     if front.attached_side >= 0 and front.jam_clock_years <= 0.0:
@@ -1240,11 +1280,14 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
     for fid, cell in sorted(step.continental_tallies):
         _book_inventory_tally(world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid)
 
+    ribbon_front_ids = set(np.unique(world.slab_ribbons.front_id).tolist()) if len(world.slab_ribbons) else set()
     for front in world.contact_fronts:
         if not math.isnan(front.inactive_since_years):
             continue
         front.contact_age_years += dt_years
-        _commit_front_slab_tallies(world, front, step, plates_by_id, t0, t1, dt_years)
+        _commit_front_slab_tallies(
+            world, front, step, plates_by_id, t0, t1, dt_years, ribbon_front_ids=ribbon_front_ids
+        )
 
     world.slab_step = None
 

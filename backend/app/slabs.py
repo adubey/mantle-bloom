@@ -38,6 +38,7 @@ LEDGER_RTOL = 1e-9
 
 # Physical depth boundaries (m).
 Z_DIP_TRANSITION_M = 125_000.0
+Z_660_M = 660_000.0
 
 # Lallemand et al. (2005) rung-1 dips (deg) and rung-2 fixed fallbacks.
 DIP_SHALLOW_OCEANIC_DEG = 42.5
@@ -355,6 +356,210 @@ def _backfill_overriding_is_continental(front, plates_by_id: dict) -> bool:
     return plate.crust_type == "continental"
 
 
+@dataclass
+class RibbonSegmentGeometry:
+    """Cumulative 3-D cross-sectional geometry of one `SlabRibbon` row walked from the trench."""
+
+    row: int
+    z_top_m: float
+    z_bot_m: float
+    z_mid_m: float
+    x_top_m: float
+    x_bot_m: float
+    x_mid_m: float
+    l_m: float
+    is_flat: bool
+    dip_shallow_eff_rad: float
+    dip_deep_eff_rad: float
+
+
+def project_along_great_circle(midpoint: np.ndarray, upper_normal: np.ndarray, run_m: float) -> np.ndarray:
+    """Project `midpoint` along tangent-projected `upper_normal` by horizontal arc length `run_m` (m)."""
+    mid = np.asarray(midpoint, dtype=np.float64)
+    mid_norm = float(np.linalg.norm(mid))
+    if mid_norm <= 1e-12:
+        return np.array([1.0, 0.0, 0.0])
+    m_unit = mid / mid_norm
+    if abs(run_m) <= 0.0:
+        return m_unit
+    un = np.asarray(upper_normal, dtype=np.float64)
+    tangent = un - float(np.dot(un, m_unit)) * m_unit
+    t_norm = float(np.linalg.norm(tangent))
+    if t_norm <= 1e-12:
+        return m_unit
+    theta = run_m / geometry.PLANET_RADIUS_M if hasattr(geometry, "PLANET_RADIUS_M") else run_m / 6_371_000.0
+    out = math.cos(theta) * m_unit + math.sin(theta) * (tangent / t_norm)
+    out_norm = float(np.linalg.norm(out))
+    return out / out_norm if out_norm > 0.0 else m_unit
+
+
+def _advance_segment(
+    x: float,
+    z: float,
+    l_seg: float,
+    s_eff: float,
+    d_eff: float,
+) -> tuple[float, float, float, float]:
+    """Advance `(x, z)` down-dip by `l_seg`, splitting smoothly at `Z_DIP_TRANSITION_M` (125 km)."""
+    sin_s = max(math.sin(s_eff), 1e-6)
+    cos_s = math.cos(s_eff)
+    sin_d = max(math.sin(d_eff), 1e-6)
+    cos_d = math.cos(d_eff)
+    s_mid = 0.5 * l_seg
+    if z >= Z_DIP_TRANSITION_M:
+        return x + l_seg * cos_d, z + l_seg * sin_d, x + s_mid * cos_d, z + s_mid * sin_d
+    z_end_shallow = z + l_seg * sin_s
+    if z_end_shallow <= Z_DIP_TRANSITION_M:
+        return x + l_seg * cos_s, z_end_shallow, x + s_mid * cos_s, z + s_mid * sin_s
+    l_above = (Z_DIP_TRANSITION_M - z) / sin_s
+    l_below = l_seg - l_above
+    x_kink = x + l_above * cos_s
+    x_bot = x_kink + l_below * cos_d
+    z_bot = Z_DIP_TRANSITION_M + l_below * sin_d
+    if s_mid <= l_above:
+        x_mid, z_mid = x + s_mid * cos_s, z + s_mid * sin_s
+    else:
+        x_mid = x_kink + (s_mid - l_above) * cos_d
+        z_mid = Z_DIP_TRANSITION_M + (s_mid - l_above) * sin_d
+    return x_bot, z_bot, x_mid, z_mid
+
+
+def walk_ribbon_geometry(
+    rows: SlabRibbon,
+    *,
+    fallback_deep_rad: float | None = None,
+) -> list[RibbonSegmentGeometry]:
+    """Walk one front's `SlabRibbon` rows youngest-first (descending `window`) from `(x=0, z=0)`.
+
+    Uses each segment's own frozen `down_dip_length_m` and frozen dips (`DIP_FLAT_DEG` for flat
+    segments with `plateau_crust_m + arc_crust_m > H_FLAT_M`), never retroactively re-dipping
+    already-frozen segments.
+    """
+    n = len(rows)
+    if n == 0:
+        return []
+    default_s, default_d = compute_dips_rad(True)
+    fallback_d = default_d if (fallback_deep_rad is None or not math.isfinite(fallback_deep_rad)) else float(fallback_deep_rad)
+    flat_rad = math.radians(DIP_FLAT_DEG)
+
+    order = np.argsort(-rows.window, kind="stable")
+    out: list[RibbonSegmentGeometry] = []
+    x = 0.0
+    z = 0.0
+    for row in order:
+        ri = int(row)
+        l_seg = max(float(rows.down_dip_length_m[ri]), 0.0)
+        is_flat = float(rows.plateau_crust_m[ri] + rows.arc_crust_m[ri]) > H_FLAT_M
+        raw_s = float(rows.dip_shallow_rad[ri])
+        raw_d = float(rows.dip_deep_rad[ri])
+        s_eff = flat_rad if is_flat else (raw_s if math.isfinite(raw_s) else default_s)
+        d_eff = flat_rad if is_flat else (raw_d if math.isfinite(raw_d) else fallback_d)
+        x_bot, z_bot, x_mid, z_mid = _advance_segment(x, z, l_seg, s_eff, d_eff)
+        out.append(
+            RibbonSegmentGeometry(
+                row=ri,
+                z_top_m=z,
+                z_bot_m=z_bot,
+                z_mid_m=z_mid,
+                x_top_m=x,
+                x_bot_m=x_bot,
+                x_mid_m=x_mid,
+                l_m=l_seg,
+                is_flat=is_flat,
+                dip_shallow_eff_rad=s_eff,
+                dip_deep_eff_rad=d_eff,
+            )
+        )
+        x, z = x_bot, z_bot
+    return out
+
+
+def _copy_single_row(rows: SlabRibbon, row: int, scale: float = 1.0, length_override: float | None = None) -> SlabRibbon:
+    data = {f: np.array([getattr(rows, f)[row]]) for f in _RIBBON_FIELDS}
+    if scale != 1.0:
+        for name in _EXTENSIVE:
+            data[name] = data[name] * scale
+    if length_override is not None:
+        data["down_dip_length_m"] = np.array([length_override], dtype=np.float64)
+    return SlabRibbon(**data)
+
+
+def _segment_660_split(seg: RibbonSegmentGeometry) -> tuple[float, float, float, float]:
+    """For a segment straddling `Z_660_M`, return `(l_keep, f_keep, x_drop_mid, z_drop_mid)`."""
+    sin_s = max(math.sin(seg.dip_shallow_eff_rad), 1e-6)
+    cos_s = math.cos(seg.dip_shallow_eff_rad)
+    sin_d = max(math.sin(seg.dip_deep_eff_rad), 1e-6)
+    cos_d = math.cos(seg.dip_deep_eff_rad)
+    if seg.z_top_m >= Z_DIP_TRANSITION_M:
+        l_keep = (Z_660_M - seg.z_top_m) / sin_d
+        x_660 = seg.x_top_m + l_keep * cos_d
+    else:
+        l_above_125 = (Z_DIP_TRANSITION_M - seg.z_top_m) / sin_s
+        l_below_125 = (Z_660_M - Z_DIP_TRANSITION_M) / sin_d
+        l_keep = l_above_125 + l_below_125
+        x_660 = seg.x_top_m + l_above_125 * cos_s + l_below_125 * cos_d
+    l_keep = min(max(l_keep, 0.0), seg.l_m)
+    l_drop = seg.l_m - l_keep
+    f_keep = l_keep / seg.l_m if seg.l_m > 0.0 else 1.0
+    x_drop_mid = x_660 + 0.5 * l_drop * cos_d
+    z_drop_mid = 0.5 * (Z_660_M + seg.z_bot_m)
+    return l_keep, f_keep, x_drop_mid, z_drop_mid
+
+
+def freeze_dips_and_transfer_660(
+    rows: SlabRibbon,
+    inventory: SlabInventory,
+    deep_dip_now_rad: float,
+    midpoint: np.ndarray,
+    upper_normal: np.ndarray,
+    now_years: float,
+    front_id: int,
+) -> tuple[SlabRibbon, SlabInventory]:
+    """Freeze `dip_deep_rad` on segments crossing 125 km and transfer sub-660 km portions conservatively.
+
+    Already-finite `dip_deep_rad` values are never overwritten. Straddling segments split by down-dip
+    length fraction so the kept ribbon ends at exact 660 km and the dropped parcel lands at its true
+    3-D surface projection and depth.
+    """
+    if not len(rows):
+        return rows, inventory
+    segs = walk_ribbon_geometry(rows, fallback_deep_rad=deep_dip_now_rad)
+    updated_deep = rows.dip_deep_rad.copy()
+    flat_rad = math.radians(DIP_FLAT_DEG)
+    kept_tables: list[SlabRibbon] = []
+
+    for seg in segs:
+        ri = seg.row
+        if seg.z_bot_m > Z_DIP_TRANSITION_M and not math.isfinite(updated_deep[ri]):
+            updated_deep[ri] = flat_rad if seg.is_flat else float(deep_dip_now_rad)
+        # Build a row view carrying the newly frozen deep dip.
+        row_view = SlabRibbon(
+            **{f: (updated_deep if f == "dip_deep_rad" else getattr(rows, f)) for f in _RIBBON_FIELDS}
+        )
+        if seg.z_top_m >= Z_660_M:
+            pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m)
+            inventory = inventory_add(
+                inventory, pos, float(rows.volume_m3[ri]), float(rows.load_n[ri]),
+                float(rows.age_years[ri]), now_years, ORIGIN_DETACHED, front_id, depth_m=seg.z_mid_m,
+            )
+        elif seg.z_bot_m > Z_660_M and seg.l_m > 0.0:
+            l_keep, f_keep, x_drop_mid, z_drop_mid = _segment_660_split(seg)
+            f_drop = 1.0 - f_keep
+            if f_keep > 0.0:
+                kept_tables.append(_copy_single_row(row_view, ri, scale=f_keep, length_override=l_keep))
+            if f_drop > 0.0:
+                pos = project_along_great_circle(midpoint, upper_normal, x_drop_mid)
+                inventory = inventory_add(
+                    inventory, pos, float(rows.volume_m3[ri]) * f_drop, float(rows.load_n[ri]) * f_drop,
+                    float(rows.age_years[ri]), now_years, ORIGIN_DETACHED, front_id, depth_m=z_drop_mid,
+                )
+        else:
+            kept_tables.append(_copy_single_row(row_view, ri))
+
+    kept = coalesce(_concat(kept_tables)) if kept_tables else SlabRibbon()
+    return kept, inventory
+
+
 def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by_id: dict) -> SlabRibbon:
     """Backfill missing/short Stage 1a geometry columns on a legacy `SlabRibbon` in place (#1271).
 
@@ -400,21 +605,10 @@ def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by
             l_seg = max(float(down_dip[row]), 0.0)
             s_eff = flat_rad if is_flat else float(dip_s[row])
             d_eff = flat_rad if is_flat else default_d
-            sin_s = max(math.sin(s_eff), 1e-6)
-            sin_d = max(math.sin(d_eff), 1e-6)
-            if z < Z_DIP_TRANSITION_M:
-                z_end_shallow = z + l_seg * sin_s
-                if z_end_shallow <= Z_DIP_TRANSITION_M:
-                    z = z_end_shallow
-                else:
-                    l_above = (Z_DIP_TRANSITION_M - z) / sin_s
-                    z = Z_DIP_TRANSITION_M + (l_seg - l_above) * sin_d
-                    if need_deep:
-                        dip_d[row] = d_eff
-            else:
-                z += l_seg * sin_d
-                if need_deep:
-                    dip_d[row] = d_eff
+            _, z_next, _, _ = _advance_segment(0.0, z, l_seg, s_eff, d_eff)
+            if need_deep and z_next > Z_DIP_TRANSITION_M:
+                dip_d[row] = d_eff
+            z = z_next
 
     ribbon.down_dip_length_m = down_dip
     ribbon.dip_shallow_rad = dip_s
