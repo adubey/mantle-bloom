@@ -9,6 +9,7 @@ import concurrent.futures
 import contextlib
 import json
 import logging
+import math
 import struct
 import os
 import tempfile
@@ -2049,11 +2050,14 @@ def cross_section(
     show_boundaries: bool = False,
     show_faults: bool = False,
     show_plumes: bool = False,
+    depth_km: float = cross_section_view.SECTION_DEPTH_KM,
+    show_slabs: bool = True,
 ) -> dict:
-    """Render one surface-sampled section for the shallow mantle view (#360).
+    """Render one spherical-polar cross-section (#360, RFC 0023 Stage 1b).
 
-    The image uses existing per-column crust/lithosphere thicknesses and an illustrative
-    geotherm; the mantle below modeled lithosphere is schematic. `404` if no world exists.
+    The image uses existing per-column crust/lithosphere thicknesses, an illustrative
+    geotherm, optional zoomable depth from 350 km to 2,890 km, and passive slab
+    ribbons/inventory. `404` if no world exists.
     """
     session = _session_or_404(world_id)
     with session.lock:
@@ -2064,11 +2068,13 @@ def cross_section(
             raise HTTPException(status_code=400, detail="position_index must be in [0, 119]")
         if not (1 <= width <= MAX_RENDER_DIMENSION_PX and 1 <= height <= MAX_RENDER_DIMENSION_PX):
             raise HTTPException(status_code=400, detail=f"width/height must be in [1, {MAX_RENDER_DIMENSION_PX}]")
+        if not math.isfinite(depth_km):
+            raise HTTPException(status_code=400, detail="depth_km must be finite")
         try:
             _, result = cross_section_view.render_png_base64(
                 world, plane_angle_deg, position_index, width, height,
                 show_boundaries=show_boundaries, show_faults=show_faults,
-                show_plumes=show_plumes,
+                show_plumes=show_plumes, depth_km=depth_km, show_slabs=show_slabs,
             )
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc

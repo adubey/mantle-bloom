@@ -149,7 +149,7 @@ def test_render_keeps_sampled_crust_and_lithosphere_above_schematic_asthenospher
         "volcano_active_years_remaining": np.zeros(3),
         "moho_thermal_lag_c": np.zeros(3),
     }
-    monkeypatch.setattr(cross_section, "_great_circle_samples", lambda *_: (sample_xyz, tangent, distances))
+    monkeypatch.setattr(cross_section, "_great_circle_samples", lambda *_args, **_kwargs: (sample_xyz, tangent, distances))
     monkeypatch.setattr(cross_section, "_sample_fields", lambda *_: (fields, np.zeros(3, dtype=bool), sample_xyz))
     monkeypatch.setattr(cross_section, "_biome_colors", lambda *_: np.zeros((3, 3)))
     monkeypatch.setattr(cross_section.orogeny, "moho_temperature_c", lambda hc, hm, lag: np.zeros_like(hc))
@@ -186,25 +186,23 @@ def test_render_keeps_sampled_crust_and_lithosphere_above_schematic_asthenospher
     assert image.getpixel((sample_x + 40, surface_y + round(300 * vertical_scale))) == cross_section.ASTHENOSPHERE
     flow_depth_km = (35_000.0 + 120_000.0) / 1000.0
     flow_depth_km += (cross_section.SECTION_DEPTH_KM - flow_depth_km) * 0.5
-    flow_y = surface_y + round(flow_depth_km * vertical_scale)
+    flow_y = int(surface_y + flow_depth_km * vertical_scale)
     assert image.getpixel((sample_x + 1, flow_y)) == (71, 236, 210)
     assert image.getpixel((sample_x, surface_y - 2)) == (14, 20, 34)
     arc_half_angle = cross_section.ARC_LENGTH_KM / (2.0 * cross_section.PLANET_RADIUS_KM)
-    edge_x = int(np.ceil(800 / 2 + arc_width / 2))
-    edge_surface_y = surface_y + round(
+    # Option A radial geometry: at depth z=20 km, elev=-1 km, the crust edge slopes inward along the radius.
+    edge_r = cross_section.PLANET_RADIUS_KM - 21.0
+    edge_x = 800 / 2 + edge_r * np.sin(arc_half_angle) * horizontal_scale
+    edge_surface_y = surface_y + (
         cross_section.VERTICAL_EXAGGERATION
-        * cross_section.PLANET_RADIUS_KM
-        * (1.0 - np.cos(arc_half_angle))
+        * (cross_section.PLANET_RADIUS_KM - edge_r * np.cos(arc_half_angle))
         * horizontal_scale
     )
-    # The arc's last column is one drawn column wide, so the output filter blends it with
-    # the background: it must still carry crust, just not at full coverage.
-    edge = np.array(image.getpixel((edge_x, edge_surface_y + 2)), dtype=float)
-    background = np.array((14.0, 20.0, 34.0))
-    coverage = (edge - background) / (np.array(cross_section.CRUST_OCEANIC) - background)
-    assert coverage == pytest.approx(np.full(3, coverage[0]), abs=0.05)
-    assert coverage[0] > 0.3
-    assert image.getpixel((40, surface_y + 20)) == (14, 20, 34)
+    inside_edge = image.getpixel((int(np.floor(edge_x)) - 2, round(edge_surface_y)))
+    outside_edge = image.getpixel((int(np.ceil(edge_x)) + 3, round(edge_surface_y)))
+    assert inside_edge == cross_section.CRUST_OCEANIC
+    assert outside_edge == cross_section.BACKGROUND_COLOR
+    assert image.getpixel((40, surface_y + 20)) == cross_section.BACKGROUND_COLOR
 
 
 def test_sampling_empty_world_reports_no_active_surface_nodes():
@@ -295,7 +293,7 @@ def test_render_draws_plume_conduit_and_glyphs_once(monkeypatch):
         "volcano_active_years_remaining": np.zeros(3),
         "moho_thermal_lag_c": np.zeros(3),
     }
-    monkeypatch.setattr(cross_section, "_great_circle_samples", lambda *_: (sample_xyz, tangent, distances))
+    monkeypatch.setattr(cross_section, "_great_circle_samples", lambda *_args, **_kwargs: (sample_xyz, tangent, distances))
     monkeypatch.setattr(cross_section, "_sample_fields", lambda *_: (fields, np.zeros(3, dtype=bool), sample_xyz))
     monkeypatch.setattr(cross_section, "_biome_colors", lambda *_: np.zeros((3, 3)))
     monkeypatch.setattr(cross_section.orogeny, "moho_temperature_c", lambda hc, hm, lag: np.zeros_like(hc))
@@ -328,10 +326,11 @@ def test_render_draws_plume_conduit_and_glyphs_once(monkeypatch):
     # The tail sits on the arc's first sample, so the section edge clips its left half.
     half_width_px = cross_section.PLUME_TAIL_CONDUIT_RADIUS_KM * horizontal_scale
     assert conduit.sum(axis=1).max() == pytest.approx(half_width_px, abs=3.0)
-    # Flush with the floor: the conduit's last row sits on the section background.
+    # Flush with the curved floor along the tail's radial ray: the deepest conduit pixel
+    # sits on the section background with no asthenosphere beneath it.
     column = int(np.argmax(conduit.sum(axis=0)))
     floor_row = int(np.flatnonzero(conduit[:, column])[-1])
-    assert tuple(pixels[floor_row + 2, column]) == (14, 20, 34)
+    assert tuple(pixels[floor_row + 2, column]) == cross_section.BACKGROUND_COLOR
     assert not np.any(np.all(pixels[:, column] == cross_section.ASTHENOSPHERE, axis=-1)[floor_row:])
     # One head ellipse plus one tail ellipse worth of dark outline: the
     # per-column repaint drew one outline per owned column (~250 each here).
@@ -485,3 +484,143 @@ def test_parcel_markers_keep_only_parcels_inside_the_corridor():
     ])
 
     assert cross_section._parcel_markers(world, sample_xyz, 60.0) == [(middle, 0.25)]
+
+
+# Shared numeric (depth_km, VE, arc_length_km) vectors pinned with frontend/tests/crossSectionApi.test.ts.
+ZOOM_VECTOR_FIXTURES = (
+    (350.0, 2.0, 3000.0),
+    (700.0, 1.5929070369483649, 4970.027563593128),
+    (1400.0, 1.26867641417981, 6940.055127186257),
+    (2890.0, 1.0, 9000.0),
+)
+
+
+@pytest.mark.parametrize(("depth_km", "expected_ve", "expected_arc"), ZOOM_VECTOR_FIXTURES)
+def test_section_geometry_params_matches_shared_vectors(depth_km, expected_ve, expected_arc):
+    clamped, u, arc_length_km, ve = cross_section.section_geometry_params(depth_km)
+    assert clamped == pytest.approx(depth_km)
+    assert 0.0 <= u <= 1.0
+    assert ve == pytest.approx(expected_ve, rel=1e-12)
+    assert arc_length_km == pytest.approx(expected_arc, rel=1e-12)
+    if depth_km == 350.0:
+        assert u == 0.0
+    elif depth_km == 2890.0:
+        assert u == 1.0
+
+
+def test_section_geometry_params_clamps_finite_and_rejects_non_finite():
+    assert cross_section.section_geometry_params(50.0)[0] == 350.0
+    assert cross_section.section_geometry_params(9999.0)[0] == 2890.0
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError, match="finite"):
+            cross_section.section_geometry_params(bad)
+
+
+def test_two_axis_viewport_fit_keeps_cmb_inside_320x180_frame():
+    frame = cross_section._build_section_frame(0.0, 0, 320, 180, 2890.0, line=1)
+    assert frame.u == 1.0
+    # Height binds on 320x180 at 2,890 km (~0.0244 vs ~0.0293 px/km).
+    assert frame.horizontal_scale == pytest.approx(0.024444, abs=1e-4)
+    for angle in np.linspace(-frame.half_arc_angle, frame.half_arc_angle, 21):
+        x, y = cross_section._project_arc_depth(frame, float(angle), frame.depth_km)
+        assert 0.0 <= x <= frame.width
+        assert 0.0 <= y <= frame.height - frame.margin_bottom + 1e-6
+
+
+def test_horizons_and_tick_labels_obey_triggers_and_min_gap():
+    for output_width, output_height in ((1100, 611), (320, 180)):
+        for depth_km in (350.0, 659.9, 660.0, 700.0, 1400.0, 2889.0, 2890.0):
+            frame = cross_section._build_section_frame(0.0, 0, output_width, output_height, depth_km, line=1)
+            image = Image.new("RGB", (frame.width, frame.height), cross_section.BACKGROUND_COLOR)
+            draw = ImageDraw_for_test(image)
+            labels = cross_section._draw_horizons_and_ticks(draw, frame)
+            texts = [text for text, _, _, _ in labels]
+            assert ("660 km transition zone" in texts) == (depth_km >= 660.0)
+            assert ("2,890 km CMB" in texts) == (depth_km == 2890.0)
+            ys = sorted(y for _, _, y, _ in labels)
+            for a, b in zip(ys, ys[1:]):
+                assert b - a >= cross_section.MIN_LABEL_GAP_PX
+
+
+def Draw_helper(image):
+    from PIL import ImageDraw
+
+    return ImageDraw.Draw(image)
+
+
+ImageDraw_for_test = Draw_helper
+
+
+def test_render_draws_660_and_cmb_horizons_and_upper_mantle_only_flow(monkeypatch):
+    monkeypatch.setattr(
+        cross_section, "_sample_fields",
+        lambda _world, points: (
+            _sized_ocean_fields(len(points)), np.zeros(len(points), dtype=bool), points,
+        ),
+    )
+    monkeypatch.setattr(cross_section, "_biome_colors", lambda _w, pts, _e: np.zeros((len(pts), 3)))
+    monkeypatch.setattr(cross_section.orogeny, "moho_temperature_c", lambda hc, hm, lag: np.zeros_like(hc))
+    monkeypatch.setattr(cross_section, "_geotherm_temperature", lambda hc, hm, lag, depth: np.zeros_like(depth))
+    monkeypatch.setattr(
+        cross_section.mantle, "world_flow_at", lambda _w, pts: np.tile([0.0, 1.0, 0.0], (len(pts), 1)),
+    )
+    world = SimpleNamespace(
+        node_density=4.0,
+        sea_level_m=0.0,
+        elapsed_years=0.0,
+        solar_multiplier=1.0,
+        steps_taken=0,
+        mantle_centers=[],
+        pending_magma_parcels=[],
+    )
+    b64, meta = cross_section.render_png_base64(world, 0.0, 0, 800, 500, depth_km=2890.0)
+    pixels = np.asarray(Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB"))
+    assert meta["section_depth_km"] == 2890.0
+    assert meta["arc_length_km"] == 9000.0
+    assert meta["vertical_exaggeration"] == 1.0
+    assert meta["show_slabs"] is True
+    assert np.any(np.all(pixels == cross_section.LOWER_MANTLE_FILL, axis=-1))
+    assert np.any(np.all(pixels == cross_section.HORIZON_CMB_COLOR, axis=-1))
+    # Upper-mantle flow arrows stay strictly above the curved 660 km arc at their own x.
+    frame = cross_section._build_section_frame(0.0, 0, 800, 500, 2890.0, line=1)
+    r660 = cross_section.PLANET_RADIUS_KM - 660.0
+    flow_mask = np.all(pixels == (71, 236, 210), axis=-1)
+    assert np.any(flow_mask)
+    ys, xs = np.nonzero(flow_mask)
+    sin_a = np.clip((xs - frame.width / 2.0) / (r660 * frame.horizontal_scale), -1.0, 1.0)
+    cos_a = np.sqrt(np.maximum(1.0 - sin_a**2, 0.0))
+    y660_at_x = frame.surface_center_y + frame.ve * (cross_section.PLANET_RADIUS_KM - r660 * cos_a) * frame.horizontal_scale
+    assert np.all(ys < y660_at_x)
+
+
+def test_radial_surface_columns_stay_flush_with_crust_and_lithosphere_at_30_deg(monkeypatch):
+    monkeypatch.setattr(
+        cross_section, "_sample_fields",
+        lambda _world, points: (
+            _sized_ocean_fields(len(points)), np.zeros(len(points), dtype=bool), points,
+        ),
+    )
+    monkeypatch.setattr(cross_section, "_biome_colors", lambda _w, pts, _e: np.zeros((len(pts), 3)))
+    monkeypatch.setattr(cross_section.orogeny, "moho_temperature_c", lambda hc, hm, lag: np.zeros_like(hc))
+    monkeypatch.setattr(cross_section, "_geotherm_temperature", lambda hc, hm, lag, depth: np.zeros_like(depth))
+    monkeypatch.setattr(
+        cross_section.mantle, "world_flow_at", lambda _w, pts: np.zeros((len(pts), 3)),
+    )
+    world = SimpleNamespace(
+        node_density=4.0,
+        sea_level_m=0.0,
+        elapsed_years=0.0,
+        solar_multiplier=1.0,
+        steps_taken=0,
+        mantle_centers=[],
+        pending_magma_parcels=[],
+    )
+    b64, _ = cross_section.render_png_base64(world, 0.0, 0, 1100, 611, depth_km=2890.0)
+    img = Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")
+    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 2890.0, line=1)
+    alpha = np.radians(30.0)
+    # Check lithosphere base midpoint at alpha=+30 deg lies inside MANTLE_LITHOSPHERE above and ASTHENOSPHERE below.
+    x_in, y_in = cross_section._project_arc_depth(frame, alpha, 100.0)
+    x_out, y_out = cross_section._project_arc_depth(frame, alpha, 250.0)
+    assert img.getpixel((round(x_in), round(y_in))) == cross_section.MANTLE_LITHOSPHERE
+    assert img.getpixel((round(x_out), round(y_out))) == cross_section.ASTHENOSPHERE
