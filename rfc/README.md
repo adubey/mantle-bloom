@@ -112,14 +112,15 @@ G3 failure ([#898](https://github.com/adubey/mantle-bloom/issues/898),
 2026-11-29, on the project owner's decision, following RFC 0022's acceptance.
 
 RFC 0023 gives the model's slabs a physical existence and wires them into plate forces and mantle convection. After
-persistent boundaries and fixed slab save tables landed ([#1174](https://github.com/adubey/mantle-bloom/issues/1174),
-[#1261](https://github.com/adubey/mantle-bloom/issues/1261)) and standalone Phase 1 pull tuning failed to concentrate
-subduction under static ×4 random flow ([#1180](https://github.com/adubey/mantle-bloom/issues/1180)), the 2026-12-18
-revision stages the remaining work in three steps: Stage 1 builds unconditional passive 3-D slabs (one-sided ribbons,
-dips, detachment, 660 km transfer, lower-mantle sinking/assimilation, configurable initial seeding) and renders them in
-a depth-zoomable (`350–2,890 km`) cutaway side view; Stage 2 wires slabs into direct ribbon pull, slab-driven mantle
-convection, and optional ribbon arcs behind explicit knobs; Stage 3 calibrates pull, convection, and initial seeding
-jointly before enabling by default. It comes from the
+persistent boundaries and slab save tables landed ([#1174](https://github.com/adubey/mantle-bloom/issues/1174),
+[#1261](https://github.com/adubey/mantle-bloom/issues/1261)) and standalone Phase 1 pull tuning failed Gate G2 under
+static ×4 random flow ([#1180](https://github.com/adubey/mantle-bloom/issues/1180)), the 2026-12-18 revision stages the
+remaining work in three steps: Stage 1 builds unconditional passive 3-D slabs (Gate S1a: one-sided ribbons with frozen
+per-segment dips, persisted jam history, detachment, 660 km transfer, lower-mantle sinking/assimilation, and
+configurable initial seeding for new worlds) and renders them in a depth-zoomable (`350–2,890 km`) cutaway side view
+(Gate S1b); Stage 2 wires slabs into direct ribbon pull, slab-driven mantle convection, and optional ribbon arcs behind
+independent knobs (Gates S2a & S2b); Stage 3 calibrates pull, convection, and initial seeding jointly with pass/fail
+attribution controls (Gate S3) before enabling by default. It comes from the
 [#1170](https://github.com/adubey/mantle-bloom/issues/1170) exploration, absorbs #1134, and is the slab-driven flow
 alternative that RFC 0021 deferred.
 

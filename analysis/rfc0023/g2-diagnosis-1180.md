@@ -241,11 +241,14 @@ A4 on the 10 development seeds at 200 Myr with
   8/10, sticky + initiation 9/10). Ledgers close (Hm 1.1e-14, slab
   6.7e-15); two-sided share ~0.000.
 - **Concentration still fails**: median S2 0.379 / 0.315 / 0.290 at
-  100/150/200 Myr, gains over A0 of +0.186 / +0.121 / +0.015 (gate
-  needs >= +0.15 at each time). The 100 Myr gain passes and then
-  decays; the 200 Myr gain is near zero. S1 0.451 / 0.455 / 0.440
-  (band 0.10-0.30, unmoved in every arm); fresh-only trench age
-  10-14.5 Myr (< 30); mean speed +42% / +31% / +47% over A0.
+  100/150/200 Myr, gains over A0 of +0.186 / +0.121 / +0.015 against the
+  20-seed A0 median (matched 10-seed `g2-mvp-buoyancy-evaluation.json`
+  paired median `ΔS2` at 200 Myr is `-0.00136`; gate needs >= +0.15 at
+  each time). The 100 Myr gain passes and then decays; the 200 Myr gain
+  is near zero (slightly negative on the matched 10-seed cohort). S1
+  0.451 / 0.455 / 0.440 (band 0.10-0.30, unmoved in every arm);
+  fresh-only trench age 10-14.5 Myr (< 30); mean speed +42% / +31% /
+  +47% over A0.
 
 Reading: the buoyancy-onset hypothesis is not confirmed as the
 concentration mechanism. Blocking equal-age fresh onsets buys an
