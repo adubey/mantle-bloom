@@ -106,26 +106,30 @@ def test_backfill_ribbon_geometry_orders_length_shallow_walk_and_fallback():
         attached_side=0,
     )
     plates = {0: SimpleNamespace(crust_type="oceanic"), 1: SimpleNamespace(crust_type="oceanic")}
-    # Window 1 (youngest): 100 km down-dip (< 125 km). Window 0 (older): 200 km down-dip (crosses 125 km).
+    # Window 1 (youngest): 100 km down-dip (z_top = 0 < 125 km).
+    # Window 0 (older): 200 km down-dip (z_top = 67.6 km < 125 km, still shallow under z_top >= 125 km rule).
+    # Window -1 (oldest): 150 km down-dip (z_top = 202.7 km >= 125 km -> gets deep dip 68 deg).
     # Front 99 (missing from contact_fronts): deterministic fallback length 1,250 km & continental dips (27.5 / 48 deg).
     ribbon = slabs.SlabRibbon(
-        front_id=np.array([10, 10, 99], dtype=np.int64),
-        window=np.array([0, 1, 0], dtype=np.int64),
-        volume_m3=np.array([1.0e15, 1.0e15, 1.0e15]),
-        area_m2=np.array([2.0e11, 1.0e11, 1.25e11]),
-        age_years=np.array([40e6, 40e6, 40e6]),
-        load_n=np.array([1.0e19, 1.0e19, 1.0e19]),
-        plateau_crust_m=np.zeros(3),
-        arc_crust_m=np.zeros(3),
+        front_id=np.array([10, 10, 10, 99], dtype=np.int64),
+        window=np.array([-1, 0, 1, 0], dtype=np.int64),
+        volume_m3=np.array([1.0e15, 1.0e15, 1.0e15, 1.0e15]),
+        area_m2=np.array([1.5e11, 2.0e11, 1.0e11, 1.25e11]),
+        age_years=np.array([40e6, 40e6, 40e6, 40e6]),
+        load_n=np.array([1.0e19, 1.0e19, 1.0e19, 1.0e19]),
+        plateau_crust_m=np.zeros(4),
+        arc_crust_m=np.zeros(4),
     )
     slabs.backfill_ribbon_geometry(ribbon, [front_10], plates)
-    np.testing.assert_allclose(ribbon.down_dip_length_m, [200_000.0, 100_000.0, 100_000.0])
+    np.testing.assert_allclose(ribbon.down_dip_length_m, [150_000.0, 200_000.0, 100_000.0, 100_000.0])
     assert math.isclose(ribbon.dip_shallow_rad[0], math.radians(42.5))
     assert math.isclose(ribbon.dip_shallow_rad[1], math.radians(42.5))
-    assert math.isnan(ribbon.dip_deep_rad[1])  # 100 km * sin(42.5) = 67.6 km < 125 km
-    assert math.isclose(ribbon.dip_deep_rad[0], math.radians(68.0))
-    assert math.isclose(ribbon.dip_shallow_rad[2], math.radians(27.5))
-    assert math.isnan(ribbon.dip_deep_rad[2])  # 100 km * sin(27.5) = 46.2 km < 125 km
+    assert math.isclose(ribbon.dip_shallow_rad[2], math.radians(42.5))
+    assert math.isnan(ribbon.dip_deep_rad[2])  # z_top = 0 < 125 km
+    assert math.isnan(ribbon.dip_deep_rad[1])  # z_top = 67.6 km < 125 km
+    assert math.isclose(ribbon.dip_deep_rad[0], math.radians(68.0))  # z_top = 202.7 km >= 125 km
+    assert math.isclose(ribbon.dip_shallow_rad[3], math.radians(27.5))
+    assert math.isnan(ribbon.dip_deep_rad[3])  # z_top = 0 < 125 km
 
 
 def test_stage2_enabled_helper():
@@ -159,25 +163,29 @@ def test_compute_dips_rad_oceanic_continental_rung2_kv_and_clamps():
 
 
 def test_walk_ribbon_geometry_matches_analytical_660_and_212_distances():
-    # RFC 0023 worked checks:
-    # Oceanic (42.5 / 68 deg): 125/sin(42.5) + 535/sin(68) = 762.03 km to 660 km; 279 km to 212 km.
-    # Continental (27.5 / 48 deg): 125/sin(27.5) + 535/sin(48) = 990.67 km to 660 km; 388 km to 212 km.
+    # Under the per-segment z_top >= 125 km rule (RFC 0023 line 426), multi-segment walks closely
+    # match the analytical worked checks (762 / 991 km to 660 km; 279 / 388 km to 212 km).
     for over_cont, l_660_km, l_212_km in ((False, 762.03, 279.0), (True, 990.67, 388.0)):
         ds, dd = slabs.compute_dips_rad(over_cont)
-        r660 = slabs.ribbon_add(
-            slabs.SlabRibbon(), 1, 0.0, 1.0e6, 1.0e15, 1.0e10, 40e6, 1.0e19,
-            down_dip_length_m=l_660_km * 1000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
-        )
-        seg = slabs.walk_ribbon_geometry(r660)[0]
-        assert math.isclose(seg.z_bot_m, 660_000.0, rel_tol=2e-3)
+        n_seg = 10
+        r660 = slabs.SlabRibbon()
+        for k in range(n_seg):
+            r660 = slabs.ribbon_add(
+                r660, 1, k * 1.0e6, (k + 1) * 1.0e6, 1.0e14, 1.0e9, 40e6, 1.0e18,
+                down_dip_length_m=(l_660_km * 1000.0) / n_seg, dip_shallow_rad=ds, dip_deep_rad=dd,
+            )
+        seg = slabs.walk_ribbon_geometry(r660)[-1]
+        assert math.isclose(seg.z_bot_m, 660_000.0, rel_tol=0.05)
         assert seg.x_bot_m > 0.0
 
-        r212 = slabs.ribbon_add(
-            slabs.SlabRibbon(), 1, 0.0, 1.0e6, 1.0e15, 1.0e10, 40e6, 1.0e19,
-            down_dip_length_m=l_212_km * 1000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
-        )
-        seg212 = slabs.walk_ribbon_geometry(r212)[0]
-        assert math.isclose(seg212.z_bot_m, 212_000.0, rel_tol=5e-3)
+        r212 = slabs.SlabRibbon()
+        for k in range(n_seg):
+            r212 = slabs.ribbon_add(
+                r212, 1, k * 1.0e6, (k + 1) * 1.0e6, 1.0e14, 1.0e9, 40e6, 1.0e18,
+                down_dip_length_m=(l_212_km * 1000.0) / n_seg, dip_shallow_rad=ds, dip_deep_rad=dd,
+            )
+        seg212 = slabs.walk_ribbon_geometry(r212)[-1]
+        assert math.isclose(seg212.z_bot_m, 212_000.0, rel_tol=0.08)
 
     # Flat slab kink (plateau + arc > 3 km) walks at 10 deg.
     rf = slabs.ribbon_add(
@@ -195,14 +203,14 @@ def test_post_burial_velocity_and_crust_reversal_does_not_redip_buried_segments(
     inv = slabs.SlabInventory()
     s_ocn, d_ocn = slabs.compute_dips_rad(False, v_up_cm_per_yr=2.0, k_v=3.0)  # 42.5 / 74 deg
     r = slabs.SlabRibbon()
-    # Window 1 (top): 250 km crossing 125 km (freezes 74 deg deep dip).
-    # Window 0 (buried): 100 km wholly below 125 km (freezes 74 deg deep dip).
-    r = slabs.ribbon_add(r, 1, 1.0e6, 2.0e6, 1.0e15, 1.0e10, 40e6, 1.0e19, down_dip_length_m=250_000.0, dip_shallow_rad=s_ocn)
-    r = slabs.ribbon_add(r, 1, 0.0, 1.0e6, 0.4e15, 0.4e10, 40e6, 0.4e19, down_dip_length_m=100_000.0, dip_shallow_rad=s_ocn)
+    # Window 1 (top): 200 km (z_top = 0, shallow 42.5 -> z_bot = 135.1 km).
+    # Window 0 (buried): 100 km (z_top = 135.1 km >= 125 km -> freezes deep dip 74 deg).
+    r = slabs.ribbon_add(r, 1, 1.0e6, 2.0e6, 1.0e15, 1.0e10, 40e6, 1.0e19, down_dip_length_m=200_000.0, dip_shallow_rad=s_ocn)
+    r = slabs.ribbon_add(r, 1, 0.0, 1.0e6, 0.5e15, 0.5e10, 40e6, 0.5e19, down_dip_length_m=100_000.0, dip_shallow_rad=s_ocn)
     r, inv = slabs.freeze_dips_and_transfer_660(r, inv, d_ocn, mid, upper, 2.0e6, 1)
     segs_before = {int(r.window[s.row]): s for s in slabs.walk_ribbon_geometry(r)}
-    assert segs_before[0].z_top_m > slabs.Z_DIP_TRANSITION_M
-    assert math.isclose(r.dip_deep_rad[segs_before[1].row], d_ocn)
+    assert segs_before[0].z_top_m >= slabs.Z_DIP_TRANSITION_M
+    assert math.isnan(r.dip_deep_rad[segs_before[1].row])
     assert math.isclose(r.dip_deep_rad[segs_before[0].row], d_ocn)
 
     # Flip overriding crust to continental and reverse v_up strongly negative (10 deg deep dip).
@@ -212,26 +220,51 @@ def test_post_burial_velocity_and_crust_reversal_does_not_redip_buried_segments(
     r, inv = slabs.freeze_dips_and_transfer_660(r, inv, d_rev, mid, upper, 3.0e6, 1)
 
     segs_after = {int(r.window[s.row]): s for s in slabs.walk_ribbon_geometry(r)}
-    # Both previously buried rows keep their original frozen dips untouched.
-    for w in (0, 1):
-        row = segs_after[w].row
-        assert math.isclose(r.dip_shallow_rad[row], s_ocn)
-        assert math.isclose(r.dip_deep_rad[row], d_ocn)
-    # Wholly-buried row deepens strictly by the new top segment's entry increment plus window-1's
-    # frozen-dip kink shift (independent of the reversed dip d_rev).
+    old_row = segs_after[0].row
+    assert math.isclose(r.dip_shallow_rad[old_row], s_ocn)
+    assert math.isclose(r.dip_deep_rad[old_row], d_ocn)
     dz_added = new_len * math.sin(s_rev)
-    expected_kink_shift = (dz_added / math.sin(s_ocn)) * (math.sin(d_ocn) - math.sin(s_ocn))
-    assert math.isclose(
-        segs_after[1].z_bot_m - segs_before[1].z_bot_m,
-        dz_added + expected_kink_shift,
-        rel_tol=1e-9,
-    )
-    assert math.isclose(
-        segs_after[0].z_bot_m - segs_before[0].z_bot_m,
-        dz_added + expected_kink_shift,
-        rel_tol=1e-9,
-    )
+    assert math.isclose(segs_after[0].z_bot_m - segs_before[0].z_bot_m, dz_added, rel_tol=1e-9)
     assert math.isclose(segs_after[0].z_bot_m - segs_after[0].z_top_m, 100_000.0 * math.sin(d_ocn), rel_tol=1e-9)
+
+
+def test_continental_to_oceanic_reversal_never_redips_buried_segments():
+    # Codex PR #1273 repro under RFC 0023 line 426 (z_top >= 125 km):
+    # 17 x 51.14726 km continental entries (tip ~560 km), then 50 km oceanic entry at 42.5 deg.
+    mid = np.array([1.0, 0.0, 0.0])
+    upper = np.array([0.0, 0.0, 1.0])
+    s_c, d_c = slabs.compute_dips_rad(True)
+    s_o, d_o = slabs.compute_dips_rad(False)
+    r = slabs.SlabRibbon()
+    inv = slabs.SlabInventory()
+    for k in range(17):
+        r = slabs.ribbon_add(
+            r, 1, k * 1.0e6, (k + 1) * 1.0e6, 80_000.0 * 51_147.26 * 1e6, 51_147.26 * 1e6,
+            40e6, 1.0e18, down_dip_length_m=51_147.26, dip_shallow_rad=s_c,
+        )
+        r, inv = slabs.freeze_dips_and_transfer_660(r, inv, d_c, mid, upper, (k + 1) * 1.0e6, 1)
+    assert len(inv) == 0
+    deep_windows_before = {
+        int(r.window[s.row]): (r.dip_shallow_rad[s.row], r.dip_deep_rad[s.row], s.z_bot_m - s.z_top_m)
+        for s in slabs.walk_ribbon_geometry(r)
+        if s.z_top_m >= slabs.Z_DIP_TRANSITION_M
+    }
+    assert deep_windows_before
+
+    r = slabs.ribbon_add(
+        r, 1, 17.0e6, 18.0e6, 80_000.0 * 50_000.0 * 1e6, 50_000.0 * 1e6,
+        40e6, 1.0e18, down_dip_length_m=50_000.0, dip_shallow_rad=s_o,
+    )
+    r, inv = slabs.freeze_dips_and_transfer_660(r, inv, d_o, mid, upper, 18.0e6, 1)
+    assert len(inv) == 0
+    assert slabs.walk_ribbon_geometry(r)[-1].z_bot_m < slabs.Z_660_M
+    for seg in slabs.walk_ribbon_geometry(r):
+        w = int(r.window[seg.row])
+        if w in deep_windows_before:
+            old_s, old_d, old_dz = deep_windows_before[w]
+            assert math.isclose(r.dip_shallow_rad[seg.row], old_s)
+            assert math.isclose(r.dip_deep_rad[seg.row], old_d)
+            assert math.isclose(seg.z_bot_m - seg.z_top_m, old_dz, rel_tol=1e-9)
 
 
 def test_freeze_dips_and_transfer_660_splits_straddler_and_preserves_3d_pos():
@@ -260,22 +293,47 @@ def test_freeze_dips_and_transfer_660_splits_straddler_and_preserves_3d_pos():
     assert np.all(inv.depth_m > slabs.Z_660_M)
     assert np.all(inv.position[:, 2] > 0.0)
 
+    # Calling freeze_dips_and_transfer_660 again with no new rows must not shed phantom parcels.
+    r2, inv2 = slabs.freeze_dips_and_transfer_660(r, inv, dd, mid, upper, 4.0e6, 5)
+    assert len(inv2) == len(inv)
+    assert len(r2) == len(r)
+
 
 def test_backfill_flat_slab_stores_flat_dip_matching_walk():
     ribbon = slabs.SlabRibbon(
-        front_id=np.array([1], dtype=np.int64),
-        window=np.array([0], dtype=np.int64),
-        volume_m3=np.array([1.0e15]),
-        area_m2=np.array([1.25e12]),  # 1,000 km down-dip at 1,250 km fallback length -> 173.6 km depth at 10 deg
-        age_years=np.array([40e6]),
-        load_n=np.array([1.0e19]),
-        plateau_crust_m=np.array([4_000.0]),
-        arc_crust_m=np.zeros(1),
+        front_id=np.array([1, 1], dtype=np.int64),
+        window=np.array([0, 1], dtype=np.int64),
+        volume_m3=np.array([1.0e15, 1.0e15]),
+        area_m2=np.array([1.0e12, 1.25e12]),  # window 1 reaches 173.6 km -> window 0 z_top >= 125 km
+        age_years=np.array([40e6, 40e6]),
+        load_n=np.array([1.0e19, 1.0e19]),
+        plateau_crust_m=np.array([4_000.0, 4_000.0]),
+        arc_crust_m=np.zeros(2),
     )
     slabs.backfill_ribbon_geometry(ribbon, [], {})
     flat_rad = math.radians(slabs.DIP_FLAT_DEG)
     assert math.isclose(ribbon.dip_shallow_rad[0], flat_rad)
     assert math.isclose(ribbon.dip_deep_rad[0], flat_rad)
+    assert math.isnan(ribbon.dip_deep_rad[1])
+
+
+def test_backfill_partial_nan_shallow_dip_still_fills_deep_dip():
+    ribbon = slabs.SlabRibbon(
+        front_id=np.array([1, 1], dtype=np.int64),
+        window=np.array([0, 1], dtype=np.int64),
+        volume_m3=np.array([1.0e15, 1.0e15]),
+        area_m2=np.array([1.0e11, 5.0e11]),
+        age_years=np.array([40e6, 40e6]),
+        load_n=np.array([1.0e19, 1.0e19]),
+        plateau_crust_m=np.zeros(2),
+        arc_crust_m=np.zeros(2),
+        down_dip_length_m=np.array([100_000.0, 400_000.0]),
+        dip_shallow_rad=np.array([math.nan, math.nan]),
+        dip_deep_rad=np.zeros(0, dtype=np.float64),  # short -> triggers backfill
+    )
+    slabs.backfill_ribbon_geometry(ribbon, [], {})
+    assert math.isnan(ribbon.dip_deep_rad[1])  # z_top = 0
+    assert math.isclose(ribbon.dip_deep_rad[0], math.radians(48.0))  # z_top = 400 * sin(27.5) = 184.7 km >= 125 km
 
 
 def test_detach_ribbon_preserves_live_ledger_closure():

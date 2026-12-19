@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import geometry, healpix_grid
+from . import geometry, healpix_grid, lithosphere
 
 # Entry windows are this long, so a 5 Myr step fills the same windows five 1 Myr steps would.
 WINDOW_YEARS = 1_000_000.0
@@ -387,7 +387,7 @@ def project_along_great_circle(midpoint: np.ndarray, upper_normal: np.ndarray, r
     t_norm = float(np.linalg.norm(tangent))
     if t_norm <= 1e-12:
         return m_unit
-    theta = run_m / geometry.PLANET_RADIUS_M if hasattr(geometry, "PLANET_RADIUS_M") else run_m / 6_371_000.0
+    theta = run_m / lithosphere.PLANET_RADIUS_M
     out = math.cos(theta) * m_unit + math.sin(theta) * (tangent / t_norm)
     out_norm = float(np.linalg.norm(out))
     return out / out_norm if out_norm > 0.0 else m_unit
@@ -400,28 +400,18 @@ def _advance_segment(
     s_eff: float,
     d_eff: float,
 ) -> tuple[float, float, float, float]:
-    """Advance `(x, z)` down-dip by `l_seg`, splitting smoothly at `Z_DIP_TRANSITION_M` (125 km)."""
-    sin_s = max(math.sin(s_eff), 1e-6)
-    cos_s = math.cos(s_eff)
-    sin_d = max(math.sin(d_eff), 1e-6)
-    cos_d = math.cos(d_eff)
+    """Advance `(x, z)` down-dip by `l_seg` using one frozen dip per segment.
+
+    Per RFC 0023 (§"What each segment holds"), a segment uses `dip_shallow_rad` while its top sits
+    above `Z_DIP_TRANSITION_M` (125 km) and switches to its frozen `dip_deep_rad` once its top passes
+    125 km. This avoids recomputing the 125 km kink through already-buried segments when a steeper
+    incoming segment arrives (#1273 review).
+    """
+    dip = d_eff if z >= Z_DIP_TRANSITION_M else s_eff
+    sin_dip = max(math.sin(dip), 1e-6)
+    cos_dip = math.cos(dip)
     s_mid = 0.5 * l_seg
-    if z >= Z_DIP_TRANSITION_M:
-        return x + l_seg * cos_d, z + l_seg * sin_d, x + s_mid * cos_d, z + s_mid * sin_d
-    z_end_shallow = z + l_seg * sin_s
-    if z_end_shallow <= Z_DIP_TRANSITION_M:
-        return x + l_seg * cos_s, z_end_shallow, x + s_mid * cos_s, z + s_mid * sin_s
-    l_above = (Z_DIP_TRANSITION_M - z) / sin_s
-    l_below = l_seg - l_above
-    x_kink = x + l_above * cos_s
-    x_bot = x_kink + l_below * cos_d
-    z_bot = Z_DIP_TRANSITION_M + l_below * sin_d
-    if s_mid <= l_above:
-        x_mid, z_mid = x + s_mid * cos_s, z + s_mid * sin_s
-    else:
-        x_mid = x_kink + (s_mid - l_above) * cos_d
-        z_mid = Z_DIP_TRANSITION_M + (s_mid - l_above) * sin_d
-    return x_bot, z_bot, x_mid, z_mid
+    return x + l_seg * cos_dip, z + l_seg * sin_dip, x + s_mid * cos_dip, z + s_mid * sin_dip
 
 
 def walk_ribbon_geometry(
@@ -486,22 +476,14 @@ def _copy_single_row(rows: SlabRibbon, row: int, scale: float = 1.0, length_over
 
 def _segment_660_split(seg: RibbonSegmentGeometry) -> tuple[float, float, float, float]:
     """For a segment straddling `Z_660_M`, return `(l_keep, f_keep, x_drop_mid, z_drop_mid)`."""
-    sin_s = max(math.sin(seg.dip_shallow_eff_rad), 1e-6)
-    cos_s = math.cos(seg.dip_shallow_eff_rad)
-    sin_d = max(math.sin(seg.dip_deep_eff_rad), 1e-6)
-    cos_d = math.cos(seg.dip_deep_eff_rad)
-    if seg.z_top_m >= Z_DIP_TRANSITION_M:
-        l_keep = (Z_660_M - seg.z_top_m) / sin_d
-        x_660 = seg.x_top_m + l_keep * cos_d
-    else:
-        l_above_125 = (Z_DIP_TRANSITION_M - seg.z_top_m) / sin_s
-        l_below_125 = (Z_660_M - Z_DIP_TRANSITION_M) / sin_d
-        l_keep = l_above_125 + l_below_125
-        x_660 = seg.x_top_m + l_above_125 * cos_s + l_below_125 * cos_d
-    l_keep = min(max(l_keep, 0.0), seg.l_m)
+    dip = seg.dip_deep_eff_rad if seg.z_top_m >= Z_DIP_TRANSITION_M else seg.dip_shallow_eff_rad
+    sin_dip = max(math.sin(dip), 1e-6)
+    cos_dip = math.cos(dip)
+    l_keep = min(max((Z_660_M - seg.z_top_m) / sin_dip, 0.0), seg.l_m)
     l_drop = seg.l_m - l_keep
+    x_660 = seg.x_top_m + l_keep * cos_dip
     f_keep = l_keep / seg.l_m if seg.l_m > 0.0 else 1.0
-    x_drop_mid = x_660 + 0.5 * l_drop * cos_d
+    x_drop_mid = x_660 + 0.5 * l_drop * cos_dip
     z_drop_mid = 0.5 * (Z_660_M + seg.z_bot_m)
     return l_keep, f_keep, x_drop_mid, z_drop_mid
 
@@ -515,11 +497,11 @@ def freeze_dips_and_transfer_660(
     now_years: float,
     front_id: int,
 ) -> tuple[SlabRibbon, SlabInventory]:
-    """Freeze `dip_deep_rad` on segments crossing 125 km and transfer sub-660 km portions conservatively.
+    """Freeze `dip_deep_rad` once a segment's top passes 125 km and transfer sub-660 km portions conservatively.
 
     Already-finite `dip_deep_rad` values are never overwritten. Straddling segments split by down-dip
-    length fraction so the kept ribbon ends at exact 660 km and the dropped parcel lands at its true
-    3-D surface projection and depth.
+    length fraction (with a 1 m roundoff tolerance so silent fronts never shed phantom parcels) so
+    the kept ribbon ends at exact 660 km and the dropped parcel lands at its true 3-D projection and depth.
     """
     if not len(rows):
         return rows, inventory
@@ -530,7 +512,7 @@ def freeze_dips_and_transfer_660(
 
     for seg in segs:
         ri = seg.row
-        if seg.z_bot_m > Z_DIP_TRANSITION_M and not math.isfinite(updated_deep[ri]):
+        if seg.z_top_m >= Z_DIP_TRANSITION_M and not math.isfinite(updated_deep[ri]):
             updated_deep[ri] = flat_rad if seg.is_flat else float(deep_dip_now_rad)
         # Build a row view carrying the newly frozen deep dip.
         row_view = SlabRibbon(
@@ -542,17 +524,20 @@ def freeze_dips_and_transfer_660(
                 inventory, pos, float(rows.volume_m3[ri]), float(rows.load_n[ri]),
                 float(rows.age_years[ri]), now_years, ORIGIN_DETACHED, front_id, depth_m=seg.z_mid_m,
             )
-        elif seg.z_bot_m > Z_660_M and seg.l_m > 0.0:
+        elif seg.z_bot_m > Z_660_M + 1.0 and seg.l_m > 0.0:
             l_keep, f_keep, x_drop_mid, z_drop_mid = _segment_660_split(seg)
+            l_drop = seg.l_m - l_keep
             f_drop = 1.0 - f_keep
-            if f_keep > 0.0:
-                kept_tables.append(_copy_single_row(row_view, ri, scale=f_keep, length_override=l_keep))
-            if f_drop > 0.0:
+            if l_drop > 1.0:
+                if f_keep > 0.0:
+                    kept_tables.append(_copy_single_row(row_view, ri, scale=f_keep, length_override=l_keep))
                 pos = project_along_great_circle(midpoint, upper_normal, x_drop_mid)
                 inventory = inventory_add(
                     inventory, pos, float(rows.volume_m3[ri]) * f_drop, float(rows.load_n[ri]) * f_drop,
                     float(rows.age_years[ri]), now_years, ORIGIN_DETACHED, front_id, depth_m=z_drop_mid,
                 )
+            else:
+                kept_tables.append(_copy_single_row(row_view, ri))
         else:
             kept_tables.append(_copy_single_row(row_view, ri))
 
@@ -603,11 +588,12 @@ def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by
             if need_shallow:
                 dip_s[row] = flat_rad if is_flat else default_s
             l_seg = max(float(down_dip[row]), 0.0)
-            s_eff = flat_rad if is_flat else float(dip_s[row])
+            raw_s = float(dip_s[row])
+            s_eff = flat_rad if is_flat else (raw_s if math.isfinite(raw_s) else default_s)
             d_eff = flat_rad if is_flat else default_d
-            _, z_next, _, _ = _advance_segment(0.0, z, l_seg, s_eff, d_eff)
-            if need_deep and z_next > Z_DIP_TRANSITION_M:
+            if need_deep and z >= Z_DIP_TRANSITION_M:
                 dip_d[row] = d_eff
+            _, z_next, _, _ = _advance_segment(0.0, z, l_seg, s_eff, d_eff)
             z = z_next
 
     ribbon.down_dip_length_m = down_dip

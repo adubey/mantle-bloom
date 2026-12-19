@@ -1189,6 +1189,16 @@ def _commit_front_slab_tallies(
         else:
             front.onset_b_years = t1
 
+    # Compute the overriding plate's shallow/deep dip pair once using solve velocity and k_v.
+    shallow_now_rad = math.nan
+    deep_dip_now_rad = math.nan
+    midpoint = np.array([1.0, 0.0, 0.0])
+    upper_normal = front.normal
+    if front.attached_side >= 0:
+        over_is_cont, v_up_cm_per_yr, midpoint, upper_normal = _front_overriding_geometry(front, plates_by_id)
+        k_v = float(getattr(world, "slab_dip_kv", 0.0))
+        shallow_now_rad, deep_dip_now_rad = slabs.compute_dips_rad(over_is_cont, v_up_cm_per_yr, k_v=k_v)
+
     for side, tally, spatial in ((a, ta, spatial_a), (b, tb, spatial_b)):
         if tally is None:
             if side == front.attached_side:
@@ -1207,15 +1217,11 @@ def _commit_front_slab_tallies(
             else:
                 front.last_consumption_b_years = t1
                 front.consumption_rate_b_m_per_yr = rate
-            over_id = b if side == a else a
-            over_plate = plates_by_id.get(over_id)
-            over_is_cont = True if over_plate is None else (over_plate.crust_type == "continental")
             plateau_m = tally.plateau_area_sum / tally.area_m2
             arc_m = tally.arc_area_sum / tally.area_m2
-            if plateau_m + arc_m > slabs.H_FLAT_M:
-                dip_shallow_rad = math.radians(slabs.DIP_FLAT_DEG)
-            else:
-                dip_shallow_rad, _ = slabs.compute_dips_rad(over_is_cont)
+            dip_shallow_rad = (
+                math.radians(slabs.DIP_FLAT_DEG) if plateau_m + arc_m > slabs.H_FLAT_M else shallow_now_rad
+            )
             world.slab_ribbons = slabs.ribbon_add(
                 world.slab_ribbons,
                 front.front_id,
@@ -1239,12 +1245,9 @@ def _commit_front_slab_tallies(
             for cell in sorted(spatial):
                 _book_inventory_tally(world, spatial[cell], t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
 
-    # Freeze dip_deep_rad at 125 km and transfer sub-660 km portions conservatively.
+    # Freeze dip_deep_rad once a segment's top passes 125 km and transfer sub-660 km portions conservatively.
     has_rows = ribbon_front_ids is None or front.front_id in ribbon_front_ids
     if front.attached_side >= 0 and has_rows and len(world.slab_ribbons):
-        over_is_cont, v_up_cm_per_yr, midpoint, upper_normal = _front_overriding_geometry(front, plates_by_id)
-        k_v = float(getattr(world, "slab_dip_kv", 0.0))
-        _, deep_dip_now_rad = slabs.compute_dips_rad(over_is_cont, v_up_cm_per_yr, k_v=k_v)
         rest, rows = slabs.ribbon_pop(world.slab_ribbons, front.front_id)
         if len(rows):
             kept, world.slab_inventory = slabs.freeze_dips_and_transfer_660(

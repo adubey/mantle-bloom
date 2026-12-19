@@ -638,3 +638,36 @@ def test_t_dead_clears_all_attached_lineage_and_jam_fields():
     assert f.consumption_rate_a_m_per_yr == 0.0 and f.l_bar_solve_a_m == 0.0
     assert f.jam_clock_years == 0.0
     assert math.isnan(f.jam_break_age_years) and math.isnan(f.last_jam_years)
+
+
+@pytest.mark.parametrize("dt_yr", [1_000_000.0, 2_000_000.0])
+def test_commit_applies_velocity_dependent_shallow_clamp(dt_yr):
+    # Codex PR #1273 repro: continental overrider with v_up = -10 cm/yr, k_v = 3.0 -> both dips clamp to 18 deg.
+    pts_a = np.array([[1.0, 0.0, 0.0], [0.999, 0.0, 0.0447]])
+    pts_b = np.array([[1.0, 0.0, 0.0], [0.999, 0.0, 0.0447]])
+    pa = _fake_plate(0, pts_a, crust_type="oceanic")
+    # Overriding plate 1 at midpoint ~[1, 0, 0] with upper_normal = [0, 0, 1]:
+    # v_world = omega x [1, 0, 0] * R. Setting omega_y = +0.10 / R gives v_z = -0.10 m/yr = -10 cm/yr.
+    omega_y = 0.10 / lithosphere.PLANET_RADIUS_M
+    pb = _fake_plate(1, pts_b, omega=np.array([0.0, omega_y, 0.0]), crust_type="continental")
+    world = _fake_world()
+    world.plates = [pa, pb]
+    world.slab_dip_kv = 3.0
+    world.contact_fronts = [
+        contact_fronts.ContactFront(
+            front_id=10,
+            plate_ids=(0, 1),
+            side_a_points=pts_a.copy(),
+            side_b_points=pts_b.copy(),
+            normal=np.array([0.0, 0.0, 1.0]),
+            length_m=1_000_000.0,
+        )
+    ]
+    world.slab_step = contact_fronts.SlabStep(
+        node_front_id={0: np.array([10, 10], dtype=np.int64), 1: np.array([10, 10], dtype=np.int64)},
+        node_keys={0: pa.cell_keys.copy(), 1: pb.cell_keys.copy()},
+    )
+    contact_fronts.record_subduction(world, pa, np.ones(2, dtype=bool), pts_a, pa._codes, np.array([1.0e10, 1.0e10]))
+    contact_fronts.commit_deform_pass(world, dt_yr)
+    assert len(world.slab_ribbons) >= 1
+    np.testing.assert_allclose(world.slab_ribbons.dip_shallow_rad, math.radians(18.0), atol=1e-2)
