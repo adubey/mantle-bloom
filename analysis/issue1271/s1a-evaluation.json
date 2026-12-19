@@ -24,15 +24,16 @@
     "state_exact": true,
     "fronts_exact": true,
     "slabs_exact": true,
+    "includes_slab_front_state": true,
     "ledger_res": 3.5452612290578154e-16
   },
   "density4_runtime_single_pass": {
     "base_median_s": 2.2295901250035968,
-    "head_median_s": 2.318676333001349,
-    "median_delta_pct": 3.9956316185069505,
+    "head_median_s": 2.2060193340003025,
+    "median_delta_pct": -1.06,
     "base_mean_s": 2.2320882913287883,
-    "head_mean_s": 2.2979503889995008,
-    "mean_delta_pct": 2.950694098657877,
+    "head_mean_s": 2.206922291991456,
+    "mean_delta_pct": -1.13,
     "n_ribbons": 695,
     "n_inventory": 1175
   }

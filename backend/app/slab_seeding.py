@@ -75,6 +75,7 @@ class _Candidate:
     side: _SideOceanicStats
     system_id: int = -1
     trace_pos: float = 0.0
+    overriding_v_up_cm_per_yr: float = 0.0
 
 
 def _plate_force_hm(world: "World", plate, hm: np.ndarray, age_yr: np.ndarray) -> np.ndarray:
@@ -188,6 +189,8 @@ def _evaluate_candidate(
         if math.isfinite(down_stats.mean_age_yr)
         else initial_rock_ages.OCEANIC_MAX_AGE_YEARS
     )
+    v_over = np.cross(omegas[over_id], midpoint) * lithosphere.PLANET_RADIUS_M
+    v_up_cm_per_yr = float(np.dot(v_over, upper_normal)) * 100.0
     return _Candidate(
         front=front,
         downgoing_id=down_id,
@@ -198,6 +201,7 @@ def _evaluate_candidate(
         midpoint=midpoint,
         upper_normal=upper_normal,
         side=down_stats,
+        overriding_v_up_cm_per_yr=v_up_cm_per_yr,
     )
 
 
@@ -288,7 +292,8 @@ def _select_systems(
         for c in ordered_cands:
             u = max(float(rng.random()), 1e-15)
             w = c.front.length_m * max(c.closing_m_per_s, 0.0)
-            key_of[c.front.front_id] = (u ** (1.0 / w)) if w > 0.0 else 0.0
+            # Use log(u) / w instead of u ** (1 / w) so small SI weights never underflow to 0 (#1273).
+            key_of[c.front.front_id] = (math.log(u) / w) if w > 0.0 else -math.inf
         ranked_systems = sorted(
             systems,
             key=lambda s: (-max(key_of[c.front.front_id] for c in s), s[0].system_id),
@@ -379,7 +384,8 @@ def _backfill_front(
     if is_flat:
         dip_s = dip_d = math.radians(slabs.DIP_FLAT_DEG)
     else:
-        dip_s, dip_d = slabs.compute_dips_rad(cand.overriding_is_continental)
+        k_v = float(getattr(world, "slab_dip_kv", 0.0))
+        dip_s, dip_d = slabs.compute_dips_rad(cand.overriding_is_continental, cand.overriding_v_up_cm_per_yr, k_v=k_v)
     sin_s, cos_s = math.sin(dip_s), math.cos(dip_s)
     sin_d, cos_d = math.sin(dip_d), math.cos(dip_d)
     t_660_to_cmb = slabs.lower_mantle_travel_time_years(slabs.Z_660_M, slabs.Z_CMB_M)

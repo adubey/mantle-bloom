@@ -129,3 +129,66 @@ def test_backfill_front_respects_flat_slab_dip():
     finite_deep = rib.dip_deep_rad[np.isfinite(rib.dip_deep_rad)]
     if len(finite_deep):
         np.testing.assert_allclose(finite_deep, flat_rad)
+
+
+def test_select_systems_premade_log_key_avoids_underflow():
+    mid = np.array([1.0, 0.0, 0.0])
+    upper = np.array([0.0, 0.0, 1.0])
+    side = slab_seeding._SideOceanicStats(
+        has_oceanic=True, oceanic_area_m2=1.0e12, b4b_age_yr=50.0e6,
+        mean_hm_m=80_000.0, mean_force_hm_m=80_000.0, mean_age_yr=50.0e6,
+        mean_plateau_m=0.0, mean_arc_m=0.0, is_continental_majority=False,
+    )
+    closing = 0.05 / 31_557_600.0  # 5 cm/yr in m/s; w = 200 km * closing ~ 3.17e-4
+    c0 = slab_seeding._Candidate(
+        front=contact_fronts.ContactFront(1, (0, 1), np.zeros((0, 3)), np.zeros((0, 3)), upper, 200_000.0),
+        downgoing_id=0, overriding_id=1, overriding_is_continental=False,
+        closing_m_per_s=closing, rank_age_yr=50.0e6, midpoint=mid, upper_normal=upper, side=side, system_id=0,
+    )
+    c1 = slab_seeding._Candidate(
+        front=contact_fronts.ContactFront(2, (0, 1), np.zeros((0, 3)), np.zeros((0, 3)), upper, 200_000.0),
+        downgoing_id=0, overriding_id=1, overriding_is_continental=False,
+        closing_m_per_s=closing, rank_age_yr=50.0e6, midpoint=mid, upper_normal=upper, side=side, system_id=1,
+    )
+
+    class _StubRng:
+        def __init__(self, draws):
+            self._draws = iter(draws)
+
+        def random(self):
+            return next(self._draws)
+
+        def exponential(self, scale):
+            return 20.0e6
+
+    # Draws 0.2 and 0.5 both underflow u ** (1/w) to 0.0; log(u)/w picks system 1 (higher draw).
+    selected = slab_seeding._select_systems([[c0], [c1]], 100_000.0, _StubRng([0.2, 0.5]), True)
+    assert len(selected) == 1
+    assert selected[0][0].front.front_id == 2
+
+
+def test_backfill_front_uses_velocity_dependent_dip_kv():
+    mid = np.array([1.0, 0.0, 0.0])
+    upper = np.array([0.0, 0.0, 1.0])
+    front = contact_fronts.ContactFront(
+        front_id=5, plate_ids=(0, 1),
+        side_a_points=np.zeros((0, 3)), side_b_points=np.zeros((0, 3)),
+        normal=upper.copy(), length_m=1_000_000.0,
+    )
+    side = slab_seeding._SideOceanicStats(
+        has_oceanic=True, oceanic_area_m2=1.0e12, b4b_age_yr=50.0e6,
+        mean_hm_m=80_000.0, mean_force_hm_m=80_000.0, mean_age_yr=50.0e6,
+        mean_plateau_m=0.0, mean_arc_m=0.0, is_continental_majority=False,
+    )
+    cand = slab_seeding._Candidate(
+        front=front, downgoing_id=0, overriding_id=1, overriding_is_continental=True,
+        closing_m_per_s=1e-9, rank_age_yr=50.0e6, midpoint=mid, upper_normal=upper, side=side,
+        overriding_v_up_cm_per_yr=-10.0,
+    )
+    ribbon_rows: list[slabs.SlabRibbon] = []
+    inv_rows: dict[str, list] = {f: [] for f in slabs._INVENTORY_FIELDS}
+    slab_seeding._backfill_front(
+        SimpleNamespace(elapsed_years=0.0, slab_dip_kv=3.0), cand, 10.0e6, 500_000.0, ribbon_rows, inv_rows
+    )
+    rib = slabs._concat(ribbon_rows)
+    np.testing.assert_allclose(rib.dip_shallow_rad, math.radians(18.0), atol=1e-2)

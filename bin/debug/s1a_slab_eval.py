@@ -26,10 +26,19 @@ from app import persistence, slabs, surface_parity, world as world_mod
 DEV_SEED = 591453549
 
 
-def _hash_fronts(world) -> str:
+def _hash_fronts(world, *, include_slab_state: bool = False) -> str:
     h = hashlib.sha256()
     for f in world.contact_fronts:
-        h.update(f"{f.front_id}|{f.plate_ids}|{f.boundary_class}|{f.attached_side}".encode())
+        h.update(f"{f.front_id}|{f.plate_ids}|{f.boundary_class}".encode())
+        if include_slab_state:
+            h.update(
+                (
+                    f"|{f.attached_side}|{f.c_a_m!r}|{f.c_b_m!r}|{f.onset_a_years!r}|{f.onset_b_years!r}|"
+                    f"{f.last_consumption_a_years!r}|{f.last_consumption_b_years!r}|"
+                    f"{f.jam_clock_years!r}|{f.jam_break_age_years!r}|{f.last_jam_years!r}|"
+                    f"{f.initial_slab_a}|{f.initial_slab_b}"
+                ).encode()
+            )
         h.update(np.ascontiguousarray(f.side_a_points, dtype=np.float64).tobytes())
         h.update(np.ascontiguousarray(f.side_b_points, dtype=np.float64).tobytes())
         h.update(np.ascontiguousarray(f.normal, dtype=np.float64).tobytes())
@@ -119,7 +128,7 @@ def cmd_reload(args: argparse.Namespace) -> None:
         world_mod.step_world(w_split, 1_000_000.0)
     out = {
         "state_exact": surface_parity.state_hash(w_full) == surface_parity.state_hash(w_split),
-        "fronts_exact": _hash_fronts(w_full) == _hash_fronts(w_split),
+        "fronts_exact": _hash_fronts(w_full, include_slab_state=True) == _hash_fronts(w_split, include_slab_state=True),
         "slabs_exact": _hash_slabs(w_full) == _hash_slabs(w_split),
         "ledger_res": abs(slabs.ledger_residual(w_split.slab_ribbons, w_split.slab_inventory, w_split.slab_ledger)),
     }

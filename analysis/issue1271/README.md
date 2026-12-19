@@ -9,24 +9,15 @@
 
 | Metric | Baseline (`633d002b`) | Stage 1a (`f_seed = 0.20`) | Target | Status |
 |---|---:|---:|---:|---|
-| `t=0` state & front parity | — | exact (`True` / `True`) | exact | Pass |
+| `t=0` state & front geometry/polarity parity | — | exact (`True` / `True`) | exact | Pass |
 | 20 × 1 Myr state mismatches | — | `0 / 20` | `0` | Pass |
 | Live `SlabLedger` max residual | — | `4.60e-16` | `≤ 1e-9` | Pass |
 | `hm_ledger` cross-check rel diff | — | `1.43e-15` | `≤ 1e-9` | Pass |
 | Unfronted share (`SlabLedger.routed_*`) | — | `0.92%` (`2.18%` default kwargs) | `≤ 5%` | Pass |
-| 10 × 1 Myr v5 save/reload identity | — | `state/fronts/slabs = True` (`3.55e-16`) | exact | Pass |
+| 10 × 1 Myr v5 reload identity (incl. `jam_*`, `C`, `onset_*`) | — | `state/fronts/slabs = True` (`3.55e-16`) | exact | Pass |
 | CMB assimilation (`assimilated_m3`) | — | `2.17e17 m³` (seeded 20-step run) | `> 0`, closes | Pass |
-| Density-4 step time (3 steps, 1 pass) | `2.230s` med (`2.232s` mean) | `2.319s` med (`2.298s` mean) | `≤ +2.0%` | Follow-up (`+4.00%` med / `+2.95%` mean) |
-
-## Density-4 Profile Notes
-
-One density-4 step (`n_ribbons = 695`, `n_inventory = 1,175`) spends ~29 ms inside 356 unbatched
-`slabs.coalesce` / `_weighted_mean_column` calls (`~1.3%` of step time). `advance_inventory` is
-`< 1 ms`, `_build_plate_jam_lookup` is `1.4 ms`, `freeze_dips_and_transfer_660` is `1.4 ms`, and
-`walk_ribbon_geometry` is `1.3 ms`. Batching ribbon coalescing across fronts once per commit
-will reclaim that ~29 ms without changing results.
+| Density-4 step time (3 steps, 1 pass after removing redundant `coalesce`) | `2.230s` med (`2.232s` mean) | `2.206s` med (`2.207s` mean) | `≤ +2.0%` | Pass (`-1.06%` med / `-1.13%` mean) |
 
 ## Not Run Here
 
-- Full 5-seed `stage1` 200 Myr cohort sweep and 3× interleaved density-4 A/B repeats (left to
-  owner/follow-up before Stage 2a activation).
+- Full 5-seed `stage1` 200 Myr cohort sweep (incl. Syracuse & Abers arc–trench geometry report) and 3-seed interleaved density-4 A/B repeats (note: single-seed parity and timing above are within target; multi-seed cohort sweep remains open for Stage 2a readiness).

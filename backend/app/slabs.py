@@ -539,9 +539,10 @@ def freeze_dips_and_transfer_660(
         )
         if seg.z_top_m >= Z_660_M:
             pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m)
+            origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
             inventory = inventory_add(
                 inventory, pos, float(rows.volume_m3[ri]), float(rows.load_n[ri]),
-                float(rows.age_years[ri]), now_years, ORIGIN_DETACHED, front_id, depth_m=seg.z_mid_m,
+                float(rows.age_years[ri]), now_years, origin, front_id, depth_m=seg.z_mid_m,
             )
         elif seg.z_bot_m > Z_660_M + 1.0 and seg.l_m > 0.0:
             l_keep, f_keep, x_drop_mid, z_drop_mid = _segment_660_split(seg)
@@ -551,16 +552,17 @@ def freeze_dips_and_transfer_660(
                 if f_keep > 0.0:
                     kept_tables.append(_copy_single_row(row_view, ri, scale=f_keep, length_override=l_keep))
                 pos = project_along_great_circle(midpoint, upper_normal, x_drop_mid)
+                origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
                 inventory = inventory_add(
                     inventory, pos, float(rows.volume_m3[ri]) * f_drop, float(rows.load_n[ri]) * f_drop,
-                    float(rows.age_years[ri]), now_years, ORIGIN_DETACHED, front_id, depth_m=z_drop_mid,
+                    float(rows.age_years[ri]), now_years, origin, front_id, depth_m=z_drop_mid,
                 )
             else:
                 kept_tables.append(_copy_single_row(row_view, ri))
         else:
             kept_tables.append(_copy_single_row(row_view, ri))
 
-    kept = coalesce(_concat(kept_tables)) if kept_tables else SlabRibbon()
+    kept = _concat(kept_tables) if kept_tables else SlabRibbon()
     return kept, inventory
 
 
@@ -710,6 +712,7 @@ def detach_ribbon_rows_3d(
         if vol <= 0.0 and load <= 0.0:
             continue
         pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m) if use_offset else midpoint
+        origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
         inventory = inventory_add(
             inventory,
             pos,
@@ -717,7 +720,7 @@ def detach_ribbon_rows_3d(
             load,
             float(rows.age_years[ri]),
             now_years,
-            ORIGIN_DETACHED,
+            origin,
             front_id,
             depth_m=seg.z_mid_m,
         )

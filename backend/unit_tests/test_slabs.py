@@ -507,3 +507,25 @@ def test_advance_inventory_dt_eff_assimilation_and_ledger_closure():
     assert math.isclose(depths_sorted[1], 150_000.0, rel_tol=1e-15)  # t0 parcel sank by 50 km
     assert slabs.ledger_closes(slabs.SlabRibbon(), out, ledger)
     assert abs(slabs.ledger_residual(slabs.SlabRibbon(), out, ledger)) <= 1e-14
+
+
+def test_seeded_ribbon_preserves_origin_initial_on_660_and_detach():
+    mid = np.array([1.0, 0.0, 0.0])
+    upper = np.array([0.0, 0.0, 1.0])
+    ds, dd = slabs.compute_dips_rad(False)
+    # Seeded row (window = -2) sits below 660 km; live row (window = 0) sits above 660 km.
+    r = slabs.SlabRibbon()
+    r = slabs.ribbon_add(r, 5, 0.0, 1.0e6, 1.0e15, 1.0e10, 40.0e6, 1.0e19, down_dip_length_m=750_000.0, dip_shallow_rad=ds, dip_deep_rad=dd)
+    r = slabs.ribbon_add(r, 5, -2.0e6, -1.0e6, 2.0e15, 2.0e10, 40.0e6, 3.0e19, down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd)
+    kept, inv = slabs.freeze_dips_and_transfer_660(r, slabs.SlabInventory(), dd, mid, upper, 1.0e6, 5)
+    assert int(np.count_nonzero(inv.origin == slabs.ORIGIN_INITIAL)) == 1
+    assert int(np.count_nonzero(inv.origin == slabs.ORIGIN_DETACHED)) == 0
+    kept_init_load = float(kept.load_n[kept.window < 0].sum())
+    inv_init_load = float(inv.load_n[inv.origin == slabs.ORIGIN_INITIAL].sum())
+    assert inv_init_load > 0.0 and math.isclose(kept_init_load + inv_init_load, 3.0e19, rel_tol=1e-12)
+    # Also detach a mixed ribbon in 3-D and confirm initial vs live rows keep separate origins.
+    inv2 = slabs.detach_ribbon_rows_3d(r, slabs.SlabInventory(), mid, upper, 2.0e6, 5)
+    inv2 = slabs.coalesce_inventory(inv2)
+    assert math.isclose(float(inv2.load_n[inv2.origin == slabs.ORIGIN_INITIAL].sum()), 3.0e19, rel_tol=1e-12)
+    assert math.isclose(float(inv2.load_n[inv2.origin == slabs.ORIGIN_DETACHED].sum()), 1.0e19, rel_tol=1e-12)
+    assert len(kept) >= 1
