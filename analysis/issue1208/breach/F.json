@@ -1,0 +1,386 @@
+{
+ "name": "F",
+ "step_years": 1000.0,
+ "gate_scale": 10.0,
+ "steps": 20,
+ "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+ "seconds": 101.3,
+ "final": {
+  "lake_area_km2": 16762172.481065681,
+  "lake_volume_km3": 1264998.0374205948,
+  "lake_ice_km3": 18227.502521079055,
+  "sea_tier_area_km2": 3490120.143434149,
+  "sea_tier_volume_km3": 312220.283473785,
+  "lake_bodies": 675,
+  "large_bodies": 299,
+  "largest_bodies_km2": [
+   1202272.9,
+   794912.3,
+   492494.8,
+   415567.7,
+   285418.7
+  ],
+  "endorheic_roots": 0,
+  "endorheic_area_km2": 0.0,
+  "land_lake_area_mkm2": 16.04893484081033,
+  "land_lake_share_pct": 11.862215414583481,
+  "bodies_land": 675,
+  "area_mkm2_nodes_1_2": 2.0979223642805476,
+  "bodies_nodes_1_2": 376,
+  "area_mkm2_nodes_3_10": 4.888523526371816,
+  "bodies_nodes_3_10": 237,
+  "area_mkm2_nodes_gt10": 9.062488950157968,
+  "bodies_nodes_gt10": 62,
+  "ocean_discharge_m3_s": 1010509.4557666503,
+  "max_discharge_Mississippi": 8361.501916369505,
+  "max_discharge_Ganges": 22545.15285269933,
+  "max_discharge_Yellow": 10603.66231185018,
+  "max_discharge_Amazon": 10138.35562985442,
+  "max_discharge_Nile": 90.85286529074169,
+  "max_discharge_Yangtze": 10365.705664331748,
+  "depth_share_lt5m": 0.16594229670972832,
+  "depth_share_lt10m": 0.2903002836486225,
+  "depth_share_gt100m": 0.19946806443355564,
+  "area_mkm2_lt10m": 4.659010336545499,
+  "volume_km3_total": 1264316.3631034852,
+  "volume_km3_nodes_1_2": 142190.919786706,
+  "volume_km3_nodes_3_10": 268797.79282307817,
+  "volume_km3_nodes_gt10": 853327.6504937009,
+  "node_area_km2_median": 4382.084653024643,
+  "volume_share_in_bodies_deeper_1000m": 0.38261235727910364,
+  "top_bodies": [
+   {
+    "lat": 42.5,
+    "lon": 86.3,
+    "area_mkm2": 1.202,
+    "max_depth_m": 1139.0
+   },
+   {
+    "lat": 0.0,
+    "lon": 19.4,
+    "area_mkm2": 0.795,
+    "max_depth_m": 137.0
+   },
+   {
+    "lat": 45.0,
+    "lon": -82.1,
+    "area_mkm2": 0.492,
+    "max_depth_m": 341.0
+   },
+   {
+    "lat": 32.1,
+    "lon": 59.0,
+    "area_mkm2": 0.416,
+    "max_depth_m": 452.0
+   },
+   {
+    "lat": 64.7,
+    "lon": 125.3,
+    "area_mkm2": 0.285,
+    "max_depth_m": 153.0
+   }
+  ],
+  "region_lake_km2_Pannonian": 344291.4638699039,
+  "region_lake_km2_Columbia": 249052.51892239047,
+  "region_lake_km2_AmazonE": 222827.23216516414,
+  "region_lake_km2_AmazonW": 232538.09524973077,
+  "region_lake_km2_Egypt": 167249.79435739908,
+  "region_lake_km2_AralCaspian": 277563.40162233316,
+  "region_lake_km2_Orinoco": 122303.57261310976,
+  "ledgers": {
+   "land_water_residual_frac": 0.0,
+   "lake_ledger_residual_frac": -1.4688417941298057e-15,
+   "erosion_removed_km3": 241155.3498871685,
+   "erosion_deposited_km3": 241155.34988716853,
+   "erosion_terminal_km3": 0.0,
+   "erosion_lake_silt_km3": 302.89095022029994,
+   "erosion_glacial_km3": 12798.303851284125,
+   "rock_residual_frac": -1.2958451891953139e-16,
+   "continental_tracked_km3": 12753554623.957169
+  },
+  "step": 20,
+  "elapsed_years": 20000.0
+ },
+ "breach_log": [
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 15,
+   "closed_too_costly_or_blocked": 1069,
+   "endorheic": 21,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.068744744726924,
+    110.52559886923322,
+    502.09192364638756
+   ],
+   "breached_cost_m_median": 1.9156830464243135
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 30,
+   "closed_too_costly_or_blocked": 988,
+   "endorheic": 13,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    15.496769845245256,
+    105.0695321864755,
+    502.6476205038647
+   ],
+   "breached_cost_m_median": 0.24508100847317568
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 29,
+   "closed_too_costly_or_blocked": 988,
+   "endorheic": 14,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    15.368859209778858,
+    105.62074443640329,
+    531.5221196284049
+   ],
+   "breached_cost_m_median": 0.13587452796392527
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 24,
+   "closed_too_costly_or_blocked": 1053,
+   "endorheic": 10,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    15.91022440439928,
+    115.99664228093187,
+    537.7270648117483
+   ],
+   "breached_cost_m_median": 0.18205664918619402
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 28,
+   "closed_too_costly_or_blocked": 1060,
+   "endorheic": 12,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    15.741888279097179,
+    116.61514560115904,
+    544.0608001683808
+   ],
+   "breached_cost_m_median": 0.13901336382726903
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 25,
+   "closed_too_costly_or_blocked": 1033,
+   "endorheic": 11,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.542915814176666,
+    109.7586165968253,
+    538.6830491721004
+   ],
+   "breached_cost_m_median": 0.16731380297243498
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 27,
+   "closed_too_costly_or_blocked": 1025,
+   "endorheic": 11,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    17.049240344398942,
+    110.30414229451617,
+    535.7135296812914
+   ],
+   "breached_cost_m_median": 0.14976824045579
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 25,
+   "closed_too_costly_or_blocked": 1041,
+   "endorheic": 10,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.54018483936048,
+    112.46298809329734,
+    549.2913904431082
+   ],
+   "breached_cost_m_median": 0.17137372857809957
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 28,
+   "closed_too_costly_or_blocked": 1053,
+   "endorheic": 12,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.159029231893957,
+    113.96703130343333,
+    564.4689051910552
+   ],
+   "breached_cost_m_median": 0.11007017836941921
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 24,
+   "closed_too_costly_or_blocked": 1029,
+   "endorheic": 11,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.628647459992685,
+    110.00113082525093,
+    537.4251929807903
+   ],
+   "breached_cost_m_median": 0.13337840708727275
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 27,
+   "closed_too_costly_or_blocked": 1023,
+   "endorheic": 12,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.689929468489005,
+    108.07638576685535,
+    534.1387479982844
+   ],
+   "breached_cost_m_median": 0.0866994306259825
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 24,
+   "closed_too_costly_or_blocked": 1049,
+   "endorheic": 12,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.063900141453765,
+    111.07949577058153,
+    532.4126044259948
+   ],
+   "breached_cost_m_median": 0.13559049349706717
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 27,
+   "closed_too_costly_or_blocked": 1056,
+   "endorheic": 13,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.84878474966125,
+    113.03309167967461,
+    536.4643296776185
+   ],
+   "breached_cost_m_median": 0.09295522676177306
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 25,
+   "closed_too_costly_or_blocked": 1031,
+   "endorheic": 11,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.76033221263488,
+    108.3622399280521,
+    529.085295458709
+   ],
+   "breached_cost_m_median": 0.17136015986256886
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 25,
+   "closed_too_costly_or_blocked": 1033,
+   "endorheic": 12,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.80974999082045,
+    108.14151372884488,
+    530.1085765895842
+   ],
+   "breached_cost_m_median": 0.09532640863245283
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 24,
+   "closed_too_costly_or_blocked": 1050,
+   "endorheic": 11,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.87105306470229,
+    109.72063197929367,
+    533.5934799066807
+   ],
+   "breached_cost_m_median": 0.11852985013521285
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 26,
+   "closed_too_costly_or_blocked": 1054,
+   "endorheic": 13,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    17.018874132377018,
+    112.33826892834897,
+    536.3145780253604
+   ],
+   "breached_cost_m_median": 0.09624832518390526
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 24,
+   "closed_too_costly_or_blocked": 1022,
+   "endorheic": 14,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.853492393286977,
+    107.66235602132008,
+    532.7007480632799
+   ],
+   "breached_cost_m_median": 0.12654569010281938
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 27,
+   "closed_too_costly_or_blocked": 1022,
+   "endorheic": 13,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.835132964574612,
+    107.1137801807294,
+    527.9042074919561
+   ],
+   "breached_cost_m_median": 0.09524492872481764
+  },
+  {
+   "years": 1000.0,
+   "gate_years": 10000.0,
+   "breached": 23,
+   "closed_too_costly_or_blocked": 1046,
+   "endorheic": 14,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.764986739770748,
+    108.47025965032122,
+    525.4867689277133
+   ],
+   "breached_cost_m_median": 0.09533300579000374
+  }
+ ]
+}

@@ -1,0 +1,162 @@
+{
+ "name": "C",
+ "step_years": 5000.0,
+ "gate_scale": 2.0,
+ "steps": 4,
+ "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+ "seconds": 26.9,
+ "final": {
+  "lake_area_km2": 17130516.015456196,
+  "lake_volume_km3": 1294071.978408382,
+  "lake_ice_km3": 18718.465386840555,
+  "sea_tier_area_km2": 3489410.3808824862,
+  "sea_tier_volume_km3": 310529.2790449523,
+  "lake_bodies": 663,
+  "large_bodies": 300,
+  "largest_bodies_km2": [
+   1210815.9,
+   785906.9,
+   492494.8,
+   415567.7,
+   401033.6
+  ],
+  "endorheic_roots": 0,
+  "endorheic_area_km2": 0.0,
+  "land_lake_area_mkm2": 16.411457203130418,
+  "land_lake_share_pct": 12.19951358811673,
+  "bodies_land": 663,
+  "area_mkm2_nodes_1_2": 2.0351684502199188,
+  "bodies_nodes_1_2": 363,
+  "area_mkm2_nodes_3_10": 4.876311514856026,
+  "bodies_nodes_3_10": 236,
+  "area_mkm2_nodes_gt10": 9.499977238054473,
+  "bodies_nodes_gt10": 64,
+  "ocean_discharge_m3_s": 984130.5827172231,
+  "max_discharge_Mississippi": 8476.754864984523,
+  "max_discharge_Ganges": 25202.780104278132,
+  "max_discharge_Yellow": 5429.404932266546,
+  "max_discharge_Amazon": 2288.614709623648,
+  "max_discharge_Nile": 93.598622745635,
+  "max_discharge_Yangtze": 5316.391772038412,
+  "depth_share_lt5m": 0.16083030290019784,
+  "depth_share_lt10m": 0.27865010799609474,
+  "depth_share_gt100m": 0.21430239379781338,
+  "area_mkm2_lt10m": 4.573054322025578,
+  "volume_km3_total": 1293398.965320402,
+  "volume_km3_nodes_1_2": 136076.22693817562,
+  "volume_km3_nodes_3_10": 267501.1916904082,
+  "volume_km3_nodes_gt10": 889821.546691818,
+  "node_area_km2_median": 4384.276933978683,
+  "volume_share_in_bodies_deeper_1000m": 0.3402299476093913,
+  "top_bodies": [
+   {
+    "lat": 42.5,
+    "lon": 86.3,
+    "area_mkm2": 1.211,
+    "max_depth_m": 1139.0
+   },
+   {
+    "lat": 0.0,
+    "lon": 19.4,
+    "area_mkm2": 0.786,
+    "max_depth_m": 135.0
+   },
+   {
+    "lat": 45.0,
+    "lon": -82.1,
+    "area_mkm2": 0.492,
+    "max_depth_m": 341.0
+   },
+   {
+    "lat": 32.1,
+    "lon": 59.0,
+    "area_mkm2": 0.416,
+    "max_depth_m": 452.0
+   },
+   {
+    "lat": 74.2,
+    "lon": -43.2,
+    "area_mkm2": 0.401,
+    "max_depth_m": 550.0
+   }
+  ],
+  "region_lake_km2_Pannonian": 344291.4638699039,
+  "region_lake_km2_Columbia": 244660.13812378029,
+  "region_lake_km2_AmazonE": 209524.026113029,
+  "region_lake_km2_AmazonW": 223847.5128641145,
+  "region_lake_km2_Egypt": 167249.79435739908,
+  "region_lake_km2_AralCaspian": 277563.40162233316,
+  "region_lake_km2_Orinoco": 122303.57261310976,
+  "ledgers": {
+   "land_water_residual_frac": -9.558603057074585e-17,
+   "lake_ledger_residual_frac": 2.7180386764708352e-15,
+   "erosion_removed_km3": 997289.766404905,
+   "erosion_deposited_km3": 997267.6167796672,
+   "erosion_terminal_km3": 0.0,
+   "erosion_lake_silt_km3": 1514.1608779397452,
+   "erosion_glacial_km3": 76834.26036836984,
+   "rock_residual_frac": 2.220981903544083e-05,
+   "continental_tracked_km3": 12753478751.563354
+  },
+  "step": 4,
+  "elapsed_years": 20000.0
+ },
+ "breach_log": [
+  {
+   "years": 5000.0,
+   "gate_years": 10000.0,
+   "breached": 16,
+   "closed_too_costly_or_blocked": 1068,
+   "endorheic": 23,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    16.09034932062856,
+    110.61132309213974,
+    501.10624763956855
+   ],
+   "breached_cost_m_median": 1.9471041012542782
+  },
+  {
+   "years": 5000.0,
+   "gate_years": 10000.0,
+   "breached": 35,
+   "closed_too_costly_or_blocked": 990,
+   "endorheic": 17,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    15.35142654598205,
+    102.66012503185958,
+    524.6359136083838
+   ],
+   "breached_cost_m_median": 0.5181265015970921
+  },
+  {
+   "years": 5000.0,
+   "gate_years": 10000.0,
+   "breached": 26,
+   "closed_too_costly_or_blocked": 982,
+   "endorheic": 20,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    15.446637330806094,
+    101.5416534840092,
+    511.732369021737
+   ],
+   "breached_cost_m_median": 0.43867485600509726
+  },
+  {
+   "years": 5000.0,
+   "gate_years": 10000.0,
+   "breached": 28,
+   "closed_too_costly_or_blocked": 1058,
+   "endorheic": 16,
+   "budget_m": 3.0,
+   "closed_cost_m_quantiles_10_50_90": [
+    14.529495502132143,
+    107.61748634423205,
+    492.2373020709815
+   ],
+   "breached_cost_m_median": 0.4686813391097537
+  }
+ ]
+}
