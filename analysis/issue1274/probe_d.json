@@ -1,0 +1,78 @@
+{
+  "inputs": {
+    "bed_sha256": "a2cc72f8a4292dee928f439069457cdefc1fba319876807c626edce40258ba7a",
+    "rivers_sha256": "1eb8916c25081a870a2025ceacfaee1e947a06e4651930e994fb6f48d6dec55c",
+    "lakes_sha256": "79203bca1e35b45d6095246412347a6e945a49eb2bf15a3aeafceeddd4c02241"
+  },
+  "validity": {
+    "river_vertex_to_node_median_km": 26.17982601889092,
+    "river_vertex_to_node_p95_km": 39.53430023213665,
+    "through_minus_fine_floor_max_m": 0.0,
+    "through_le_fine_share": 1.0,
+    "through_node_stats": {
+      "processed_nodes": 31738,
+      "ports": 204777,
+      "max_ports": 10,
+      "port_graph_vertices": 236516,
+      "port_graph_edges": 879323
+    },
+    "sink_reaches": 3156,
+    "sink_nodes_scored": 1892,
+    "big_sink_nodes_scored": 315,
+    "exo_river_nodes_scored": 23464,
+    "big_exo_river_nodes_scored": 2949,
+    "exo_river_nodes_lake_excluded": 289,
+    "lake_pixels": 600191
+  },
+  "fine_exorheic_river_vertices_ponded_share": 0.4207169942718517,
+  "arms": {
+    "point": {
+      "A_false_ponding": 0.09222835819543407,
+      "A_big_rivers": 0.27959953686370176,
+      "B_sink_recall": 0.2251585623678647,
+      "B_big_sinks": 0.473015873015873,
+      "C_balanced": 0.5664651020862153,
+      "ponded_share_of_included_land": 0.11642980797362944
+    },
+    "mean": {
+      "A_false_ponding": 0.07667364691699952,
+      "A_big_rivers": 0.2549724843680222,
+      "B_sink_recall": 0.20190274841437633,
+      "B_big_sinks": 0.4603174603174603,
+      "C_balanced": 0.5626145507486884,
+      "ponded_share_of_included_land": 0.10215260545946674
+    },
+    "low-quantile": {
+      "A_false_ponding": 0.03709640125505351,
+      "A_big_rivers": 0.12196411162160745,
+      "B_sink_recall": 0.169661733615222,
+      "B_big_sinks": 0.39365079365079364,
+      "C_balanced": 0.5662826661800843,
+      "ponded_share_of_included_land": 0.060209722317806115
+    },
+    "edge-pass": {
+      "A_false_ponding": 0.003005628977349881,
+      "A_big_rivers": 0.007284521262196724,
+      "B_sink_recall": 0.05021141649048626,
+      "B_big_sinks": 0.1523809523809524,
+      "C_balanced": 0.5236028937565682,
+      "ponded_share_of_included_land": 0.015624412456638478
+    },
+    "through-node": {
+      "A_false_ponding": 0.5628041874765526,
+      "A_big_rivers": 0.7627744344978986,
+      "B_sink_recall": 0.75,
+      "B_big_sinks": 0.8571428571428571,
+      "C_balanced": 0.5935979062617237,
+      "ponded_share_of_included_land": 0.5598587871377988
+    },
+    "fine-direct": {
+      "A_false_ponding": 0.6035270265371178,
+      "A_big_rivers": 0.7978197454756741,
+      "B_sink_recall": 0.7785412262156448,
+      "B_big_sinks": 0.8698412698412699,
+      "C_balanced": 0.5875070998392635,
+      "ponded_share_of_included_land": 0.6002785437685892
+    }
+  }
+}
