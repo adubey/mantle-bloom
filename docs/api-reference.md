@@ -868,37 +868,64 @@ generate. Access rules are the same as `/render`'s.
 - An arrow layer is `{arrows: [{points, width_frac, color}], swells}`: unit vectors tail to tip,
   a width from 0 to 1 and an RGB colour. `swells` is non-empty only for ocean currents.
 
-## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&show_boundaries=false&show_faults=false&show_plumes=false`
+## `GET /worlds/{world_id}/cross-section?plane_angle_deg=0&position_index=0&width=1100&height=611&depth_km=350&show_boundaries=false&show_faults=false&show_plumes=false&show_slabs=true`
 
-Renders a surface-sampled shallow mantle section for the current world. `plane_angle_deg`
-selects a great-circle plane in `[-90, 90]`; `0` is the equator and either endpoint is a
-pole-crossing plane. `position_index` selects one of 120 evenly spaced centers along that
-circle in `[0, 119]`. `show_boundaries` and `show_faults` optionally draw surface markers
-where the arc crosses plate boundaries and fault traces. `show_plumes` optionally draws
-live mantle plumes intersecting the section: a head-stage plume gets an ellipse over its
-surface footprint band, and a tail-stage plume gets an ellipse plus a schematic 60 km radius
-conduit, domed under the lithosphere and open at the section floor because it continues
-below 350 km (head and tail stages never overlap, so a head never shows a conduit).
-`width` and `height` use the same `[1,
-main.MAX_RENDER_DIMENSION_PX]` limit as `/worlds/{world_id}/render`. `404` means there is no current world;
-`409` means the world has no active surface nodes. The JSON response contains `image_base64`
-(PNG), `world_revision`, `elapsed_years`, the request's plane and position, `arc_length_km`,
-`section_depth_km`, and `vertical_exaggeration`.
+Renders a zoomable spherical-polar mantle cross-section for the current world (RFC 0023 Stage 1b).
+`plane_angle_deg` selects a great-circle plane in `[-90, 90]`; `0` is the equator and either endpoint
+is a pole-crossing plane. `position_index` selects one of 120 evenly spaced centers along that circle
+in `[0, 119]`. `depth_km` controls the radial cut depth (finite values clamped to `[350, 2890]`;
+non-finite returns `400`). Zooming scales logarithmically with `u = log(depth_km / 350) / log(2890 / 350)`:
+vertical exaggeration moves smoothly from `2.0×` at `350 km` to `1.0×` at `2,890 km`, and the arc span
+widens from `3,000 km` to `9,000 km`. The renderer uses a two-axis viewport fit (`min(width_fit, height_fit)`)
+so the curved bottom arc stays in frame on compact thumbnails.
 
-The PNG samples existing per-column surface fields along the selected 3,000 km arc about once
-per drawn column. Continuous fields (elevation, crust and mantle-lithosphere thickness, ice,
-thermal lag) blend nearby nodes within two line spacings of `World.node_density`, so sharp
-peaks and trenches read lower than their stored values. Categorical crust type and volcano
-flags are nearest-node sampled, with no cross-boundary blending, and biome display colors
-interpolate between climate cells. Geometry is drawn at 3× and filtered down, with text added
-at output size. Crust and mantle-lithosphere thickness are drawn from their stored
-columns; the crustal temperature profile is illustrative and melt eligibility is hatched
-separately. The mantle below the stored lithosphere is schematic. Pending magma parcel origins
-and stored volcano vents are shown at the surface. Tangential mantle-flow directions are
-sampled from the surface field and drawn midway through the schematic asthenosphere to
-distinguish them from surface features; this is not depth-resolved mantle flow or a subsurface
-parcel trajectory. The color legend is rendered by the client. Section zoom is a client-side
-view control and does not change the sampling footprint or server request size.
+`show_boundaries` and `show_faults` optionally draw radial surface markers where the arc crosses plate
+boundaries and fault traces. `show_plumes` optionally draws live mantle plumes intersecting the section:
+a head-stage plume gets an ellipse over its surface footprint band, and a tail-stage plume gets an
+ellipse plus a schematic 60 km radius radial conduit, domed under the local column's lithosphere base and
+extending flush to the current section depth (`depth_km`, rather than stopping at a fixed 350 km floor;
+head and tail stages never overlap, so a head never shows a conduit). `show_slabs` (default `true`)
+draws passive Stage 1a slabs:
+- **Attached ribbons (`SlabRibbon`):** Each attached front's finite along-strike trace (using
+  `plate_a.frame` and `plate_b.frame`) is intersected with the section plane (within `1.0` node spacing
+  for non-crossing fallback), retaining crossings whose down-dip or oblique apparent reach can enter
+  the frame. Apparent dip obeys `tan δ_app = |cos θ| tan δ` before display vertical exaggeration, with
+  upper-face thickness `Hm = volume_m3 / area_m2` anchored at the trench's sampled seafloor elevation.
+  Flat-slab segments (`plateau_crust_m + arc_crust_m > H_FLAT_M`) render with a distinct fill and
+  diagonal hatch.
+- **Detached & lower-mantle slabs (`SlabInventory`):** Parcels within a `250 km` true perpendicular
+  corridor (surface-arc off-plane distance scaled by `(R - depth) / R`) render as oblate volume
+  symbols shaded monotonically from `660 km` to `2,890 km` CMB, capped at `rx <= 0.08 W` and
+  `ry <= 0.12 H`.
+- Setting `show_slabs=false` skips slab rendering entirely for exact 0-pixel parity against the same
+  world with empty `slab_ribbons` and `slab_inventory`.
+
+`width` and `height` use the same `[1, main.MAX_RENDER_DIMENSION_PX]` limit as `/worlds/{world_id}/render`.
+`400` means invalid parameters including non-finite `depth_km` (`nan`/`inf`); FastAPI returns `422` for
+non-numeric query values (e.g. `depth_km=abc`). `404` means there is no current world; `409` means the
+world has no active surface nodes. The JSON response contains `image_base64` (PNG),
+`world_revision`, `elapsed_years`, the request's plane and position, `arc_length_km`,
+`section_depth_km`, `vertical_exaggeration`, and `show_slabs`.
+
+The PNG samples existing per-column surface fields along the selected arc about once per drawn column.
+Continuous fields (elevation, crust and mantle-lithosphere thickness, ice, thermal lag) blend nearby
+nodes within two line spacings of `World.node_density`, so sharp peaks and trenches read lower than
+their stored values. Categorical crust type and volcano flags are nearest-node sampled, with no
+cross-boundary blending, and biome display colors interpolate between climate cells. Surface columns,
+mantle shells, conduits, horizons (`660 km transition zone` for `depth_km >= 660`, `2,890 km CMB` at full
+depth), and slabs all project along radii toward the planet center. Geometry is drawn at 3× and filtered
+down, with text added at output size. Tangential mantle-flow directions are sampled from the surface
+field and drawn inside the upper mantle (`<= 660 km`) to distinguish them from surface features; this
+is not depth-resolved mantle flow. The color legend is rendered by the client. Client-side surface zoom
+changes display magnification without changing the server request size, while section depth triggers a
+re-render (prefetch capped at `24` frames when `depth_km > 400`).
+
+**Known geometric limits:**
+- Trace-only front intersection misses cuts that pass through a slab's footprint without crossing the
+  trench trace (including oblique cuts through a slab's end and strike-parallel cuts behind the trench).
+- Midpoint-line point-parcel transfers can leave visual gaps past `660 km` more than `250 km` from the midpoint.
+- Detached/lower-mantle parcel ellipses are volume symbols, not resolved 3-D slab shapes.
+- Fixed `(0, ±1, 0)` great-circle poles fix cut obliquity against arbitrary trenches (an arbitrary trench-normal cut selector is a UX follow-up).
 
 ## `POST /worlds/{world_id}/animate`
 

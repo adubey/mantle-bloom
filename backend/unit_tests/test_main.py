@@ -327,6 +327,21 @@ def test_cross_section_route_renders_image_and_keeps_request_validation(client, 
     assert response.json()["world_revision"] == "revision"
     assert client.get("/world/cross-section", params={"position_index": 120}).status_code == 400
     assert client.get("/world/cross-section", params={"width": main.MAX_RENDER_DIMENSION_PX + 1}).status_code == 400
+    assert client.get("/world/cross-section", params={"depth_km": "nan"}).status_code == 400
+    assert client.get("/world/cross-section", params={"depth_km": "inf"}).status_code == 400
+    assert client.get("/world/cross-section", params={"depth_km": "-inf"}).status_code == 400
+
+    captured = {}
+
+    def _capture(*args, **kwargs):
+        captured.update(kwargs)
+        return ("cG5n", {"image_base64": "cG5n", "world_revision": "revision"})
+
+    monkeypatch.setattr(main.cross_section_view, "render_png_base64", _capture)
+    resp = client.get("/world/cross-section", params={"depth_km": 1400, "show_slabs": "false"})
+    assert resp.status_code == 200
+    assert captured["depth_km"] == 1400.0
+    assert captured["show_slabs"] is False
 
 
 def test_step_before_generate_returns_404(client):

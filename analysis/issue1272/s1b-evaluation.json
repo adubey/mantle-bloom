@@ -1,0 +1,199 @@
+{
+  "seed": 591453549,
+  "node_density": 1.0,
+  "f_seed": 0.2,
+  "steps_1myr": 50,
+  "world_sha256": "79dec10520652a6e76e9a9b4258dbc725d6735754436d977405bc40f6a8163ca",
+  "wall_seconds": 13.31,
+  "peak_rss_mb": 266.1,
+  "data_precheck": {
+    "attached_front_count": 63,
+    "ribbon_row_count": 500,
+    "ribbon_volume_m3": 3.191864894000884e+17,
+    "inventory_parcel_count": 1709,
+    "inventory_volume_m3": 8.447743100883935e+18,
+    "inventory_max_depth_km": 2875.52476919774,
+    "inventory_bands": {
+      "0_660_km": {
+        "count": 294,
+        "volume_m3": 1.9413423835032966e+17
+      },
+      "660_1700_km": {
+        "count": 1008,
+        "volume_m3": 3.4560760862841426e+18
+      },
+      "1700_2890_km": {
+        "count": 407,
+        "volume_m3": 4.797532776249462e+18
+      }
+    },
+    "has_deep_1700_plus_data": true
+  },
+  "coverage": {
+    "cuts_scanned": 720,
+    "plane_angles_deg": [
+      0.0,
+      30.0,
+      60.0,
+      90.0,
+      -30.0,
+      -60.0
+    ],
+    "attached_cut_count": 208,
+    "attached_cut_fraction": 0.28888888888888886,
+    "inventory_cut_count": 590,
+    "inventory_cut_fraction": 0.8194444444444444
+  },
+  "pixel_checks": {
+    "350": {
+      "cut": {
+        "plane_angle_deg": -30.0,
+        "position_index": 60,
+        "max_abs_cos_theta": 0.9115797203245674,
+        "max_z_km": 345.00840469143407,
+        "segment_count": 48
+      },
+      "required": true,
+      "band_km": [
+        0.0,
+        350.0
+      ],
+      "total_diff_pixels": 12561,
+      "band_diff_pixels": 12534,
+      "ribbon_band_diff_pixels": 9516,
+      "parcel_band_diff_pixels": 3086,
+      "parity_diff_pixels": 0,
+      "pass": true
+    },
+    "1000": {
+      "cut": {
+        "plane_angle_deg": -60.0,
+        "position_index": 66,
+        "max_abs_cos_theta": 0.9787870422872258,
+        "ribbon_660_to_parcel_gap_km": 331.18,
+        "ribbon_660_gaps_by_front_km": {
+          "196": 331.18
+        },
+        "straddle_parcel_depths_km": [
+          600.0,
+          650.0,
+          679.9003325016639,
+          704.4975256133273,
+          728.789167484867,
+          752.7790537347472,
+          752.7790537347472
+        ]
+      },
+      "required": true,
+      "band_km": [
+        560.0,
+        760.0
+      ],
+      "total_diff_pixels": 8143,
+      "band_diff_pixels": 2151,
+      "ribbon_band_diff_pixels": 174,
+      "parcel_band_diff_pixels": 1977,
+      "parity_diff_pixels": 0,
+      "pass": true
+    },
+    "2890": {
+      "cut": {
+        "plane_angle_deg": 30.0,
+        "position_index": 52,
+        "deepest_parcel_km": 2875.52476919774,
+        "deep_1700_plus_parcel_count": 96,
+        "sample_parcel_depths_km": [
+          2875.52476919774,
+          2875.524769197739,
+          2875.524769197738,
+          2827.5247691977397,
+          2827.5247691977384,
+          2827.5247691977384,
+          2779.5247691977393,
+          2779.524769197739
+        ]
+      },
+      "required": true,
+      "band_km": [
+        1700.0,
+        2890.0
+      ],
+      "total_diff_pixels": 27800,
+      "band_diff_pixels": 15989,
+      "ribbon_band_diff_pixels": 0,
+      "parcel_band_diff_pixels": 15989,
+      "parity_diff_pixels": 0,
+      "pass": true
+    }
+  },
+  "latency_cut": {
+    "plane_angle_deg": 30.0,
+    "position_index": 52
+  },
+  "branch_latency_ms": {
+    "350": {
+      "samples_ms": [
+        83.8,
+        83.99,
+        85.81,
+        84.74,
+        85.0
+      ],
+      "median_ms": 84.74,
+      "mean_ms": 84.67
+    },
+    "700": {
+      "samples_ms": [
+        87.96,
+        87.1,
+        87.38,
+        87.31,
+        87.77
+      ],
+      "median_ms": 87.38,
+      "mean_ms": 87.5
+    },
+    "1400": {
+      "samples_ms": [
+        90.59,
+        91.67,
+        91.55,
+        91.67,
+        90.96
+      ],
+      "median_ms": 91.55,
+      "mean_ms": 91.29
+    },
+    "2890": {
+      "samples_ms": [
+        97.69,
+        98.03,
+        97.58,
+        97.97,
+        98.52
+      ],
+      "median_ms": 97.97,
+      "mean_ms": 97.95
+    }
+  },
+  "baseline_350_ms": {
+    "samples_ms": [
+      78.17,
+      77.43,
+      77.46,
+      76.63,
+      77.47
+    ],
+    "median_ms": 77.46,
+    "mean_ms": 77.43
+  },
+  "ratio_2890_vs_baseline_350": 1.265,
+  "latency_pass_bar": 1.5,
+  "latency_pass": true,
+  "latency_status": "pass",
+  "prefetch_batch_estimate_s": {
+    "shallow_120_frames_s": 10.17,
+    "deep_24_frames_s": 2.35
+  },
+  "overall_pass": true
+}

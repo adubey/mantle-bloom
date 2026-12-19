@@ -37,7 +37,7 @@ Maps show patterns. Inspectors answer questions about one thing.
 
 The **Plate Inspector** is covered in [Plates](plates.md#the-plate-inspector). The **River Inspector** lists and draws the river network and reports how much water each reach carries. The **Lake Inspector** shows each lake, its level, its spill point, and the family of lakes above and below it. The **Plates and Faults** view lays plate outlines over cracks inside plates and recent shakes, so you can see how boundary quakes and interior faults differ.
 
-The cross-section view cuts the planet along a great circle and shows the rock columns under the line: surface, crust, mantle lithosphere, and the softer mantle below. It is the best companion to [Lithosphere](lithosphere.md), because it turns the two thickness maps into one picture you can point at.
+The cross-section view cuts the planet along a great circle from `350 km` down to the `2,890 km` core–mantle boundary (with a dashed `660 km` transition zone horizon) and shows the radial rock columns under the line: surface, crust, mantle lithosphere, upper and lower mantle, dipping subducting slabs (with hatched flat-slab segments), and sinking slab volume symbols below. It is the best companion to [Lithosphere](lithosphere.md), because it turns the thickness maps and slab records into one side-view picture you can point at.
 
 ## Reading maps well
 
