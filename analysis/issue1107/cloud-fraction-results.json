@@ -1,0 +1,140 @@
+{
+  "experiment": "Cloud-fraction vapor-PDF diagnostic; delta=.10 primary, .05/.15 sensitivity",
+  "preregistration": "https://github.com/adubey/mantle-bloom/issues/1107#issuecomment-7512620615",
+  "model_base_commit": "504fac86fa4eca146dc4ecfdb4fbe990ac595bd1",
+  "run_commit": "14391b330be6b883dd20057e34a2a2d3dba4a112",
+  "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+  "driver_sha256": "72fcf7e57a7a387ece4f41426ac49e324baac0b6f652f2271b9cd630a6ee9ddc",
+  "shared_integrator_sha256": "82aee90d4ffc2be97138cf6f113e718c6242e0a52be3d3661e4934309d1faaa0",
+  "earth_rain_reference_mm_year": {
+    "global": 953,
+    "ocean": 1037,
+    "land": 763,
+    "near_coast_lt500": null,
+    "deep_inland_gt1500": null
+  },
+  "koppen_method": {
+    "description": "#1192 classifier_on_1deg_fields/modelled_t_modelled_p; candidate rain substituted, model temperature held fixed",
+    "source_commit": "7ca1402e0f339c54c86984e0e35e918894f4ef5a",
+    "baseline_delta_percentage_points": {
+      "exact": -0.15324222768016427,
+      "major": -0.35686546172093436,
+      "near": -0.5747433093972631
+    },
+    "note": "Exploratory secondary analysis after rainout run; do not interpret its baseline difference as a cloud-fraction effect.",
+    "scores_are_percent": true,
+    "reference_baseline_pct": {
+      "exact": 18.187543296177342,
+      "major": 43.90704704326469,
+      "near": 56.87809185175819
+    }
+  },
+  "run": {
+    "seed": 1,
+    "elapsed_years": 0.0,
+    "climate_density": 4.0,
+    "wall_seconds": 124.5262172082439,
+    "peak_rss_gb": 0.851673088,
+    "hard_control_reproduction_max_rain_error_mm_year": 0.0,
+    "column_check_maxima": {
+      "moment_quadrature_error": 8.333340961730329e-11,
+      "water_step_error": 3.3639757646142243e-14,
+      "independent_root_error": 1.5987211554602254e-14,
+      "newton_steps": 6
+    }
+  },
+  "arms": {
+    "production_baseline": {
+      "rain_mm_year": {
+        "global": 2270.3265827500322,
+        "ocean": 2889.1694910544807,
+        "land": 693.1553382740095,
+        "near_coast": 1184.8054404252132,
+        "deep_interior": 42.04215944010826
+      },
+      "ocean_area_pct": null,
+      "koppen_pct": {
+        "exact": 18.03430106849718,
+        "major": 43.550181581543754,
+        "near": 56.30334854236093
+      }
+    },
+    "hard_control": {
+      "rain_mm_year": {
+        "global": 1569.1523582196337,
+        "ocean": 1858.2069932446727,
+        "land": 832.4732231333453,
+        "near_coast": 1317.2135043358303,
+        "deep_interior": 223.34262883038275
+      },
+      "ocean_area_pct": {
+        "ocean_area_below_1_mm_yr_pct": 50.16361348063207,
+        "ocean_area_below_100_mm_yr_pct": 58.61837505244022,
+        "ocean_area_above_6000_mm_yr_pct": 10.378967976506782
+      },
+      "koppen_pct": {
+        "exact": 19.020929109725635,
+        "major": 44.836996452337466,
+        "near": 54.29963876164881
+      }
+    },
+    "pdf_0.05": {
+      "rain_mm_year": {
+        "global": 1574.4329774476737,
+        "ocean": 1866.2433360910052,
+        "land": 830.730657656237,
+        "near_coast": 1314.4568753679935,
+        "deep_interior": 222.38039952195368
+      },
+      "ocean_area_pct": {
+        "ocean_area_below_1_mm_yr_pct": 48.97776534750384,
+        "ocean_area_below_100_mm_yr_pct": 56.73332401062788,
+        "ocean_area_above_6000_mm_yr_pct": 10.32582855544679
+      },
+      "koppen_pct": {
+        "exact": 19.19516342338938,
+        "major": 45.17916745386989,
+        "near": 54.76123381196204
+      }
+    },
+    "pdf_0.1": {
+      "rain_mm_year": {
+        "global": 1582.1292832617037,
+        "ocean": 1877.872349598581,
+        "land": 828.4041395775528,
+        "near_coast": 1311.3411762388953,
+        "deep_interior": 220.66206873920024
+      },
+      "ocean_area_pct": {
+        "ocean_area_below_1_mm_yr_pct": 47.394769962243046,
+        "ocean_area_below_100_mm_yr_pct": 54.599356733324015,
+        "ocean_area_above_6000_mm_yr_pct": 10.16361348063208
+      },
+      "koppen_pct": {
+        "exact": 19.34630644247119,
+        "major": 45.39538593950081,
+        "near": 55.14558754750302
+      }
+    },
+    "pdf_0.15": {
+      "rain_mm_year": {
+        "global": 1590.4435497806642,
+        "ocean": 1890.4144254530574,
+        "land": 825.9434917820356,
+        "near_coast": 1308.2695677372576,
+        "deep_interior": 218.68704553949456
+      },
+      "ocean_area_pct": {
+        "ocean_area_below_1_mm_yr_pct": 45.347503845616,
+        "ocean_area_below_100_mm_yr_pct": 52.367501048804364,
+        "ocean_area_above_6000_mm_yr_pct": 9.962243042931059
+      },
+      "koppen_pct": {
+        "exact": 19.419778743413733,
+        "major": 45.62629888532023,
+        "near": 55.52650139000814
+      }
+    }
+  },
+  "comparison_scope": "PDF arms change only humidity-distribution treatment relative to the 1 km cloud-temperature hard-threshold control. They inherit that exploratory control; no observed-SST, retention, wind or evaporation interventions are stacked into this run."
+}
