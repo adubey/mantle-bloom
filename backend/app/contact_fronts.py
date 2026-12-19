@@ -190,11 +190,6 @@ class SlabStep:
 # --- Construction ----------------------------------------------------------------------------
 
 
-def _slab_recording_enabled(_world: "World") -> bool:
-    """Stage 1a (#1271) records passive slab ribbons, inventory, and ledgers unconditionally."""
-    return True
-
-
 def tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
     """`(tangent, normal, aspect)` in the tangent plane at `pts` centroid, normal pointing from A to B."""
     centre = pts.mean(axis=0)
@@ -1022,8 +1017,6 @@ def record_subduction(
     areas: np.ndarray,
 ) -> None:
     """Attribute `subducted = removed & ~donors` cells in `_retreat` to front sides or unfronted/continental tallies."""
-    if not _slab_recording_enabled(world):
-        return
     step: SlabStep | None = getattr(world, "slab_step", None)
     if step is None or not np.any(subducted_mask):
         return
@@ -1196,6 +1189,10 @@ def _commit_front_slab_tallies(
             else:
                 front.last_consumption_b_years = t1
                 front.consumption_rate_b_m_per_yr = rate
+            over_id = b if side == a else a
+            over_plate = plates_by_id.get(over_id)
+            over_is_cont = True if over_plate is None else (over_plate.crust_type == "continental")
+            dip_shallow_rad, _ = slabs.compute_dips_rad(over_is_cont)
             world.slab_ribbons = slabs.ribbon_add(
                 world.slab_ribbons,
                 front.front_id,
@@ -1208,6 +1205,7 @@ def _commit_front_slab_tallies(
                 tally.plateau_area_sum / tally.area_m2,
                 tally.arc_area_sum / tally.area_m2,
                 down_dip_length_m=dc,
+                dip_shallow_rad=dip_shallow_rad,
             )
             world.slab_ledger.routed_subduction_m3 += tally.volume_m3
             world.slab_ledger.routed_ribbon_m3 += tally.volume_m3
@@ -1233,23 +1231,20 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
     step: SlabStep | None = getattr(world, "slab_step", None)
     if step is None:
         return
-    recording = _slab_recording_enabled(world)
     t0 = world.elapsed_years
     t1 = t0 + dt_years
-    plates_by_id = {p.plate_id: p for p in world.plates} if recording else {}
+    plates_by_id = {p.plate_id: p for p in world.plates}
 
-    if recording:
-        for cell in sorted(step.unfronted_tallies):
-            _book_inventory_tally(world, step.unfronted_tallies[cell], t1, slabs.ORIGIN_UNFRONTED, -1)
-        for fid, cell in sorted(step.continental_tallies):
-            _book_inventory_tally(world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid)
+    for cell in sorted(step.unfronted_tallies):
+        _book_inventory_tally(world, step.unfronted_tallies[cell], t1, slabs.ORIGIN_UNFRONTED, -1)
+    for fid, cell in sorted(step.continental_tallies):
+        _book_inventory_tally(world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid)
 
     for front in world.contact_fronts:
         if not math.isnan(front.inactive_since_years):
             continue
         front.contact_age_years += dt_years
-        if recording:
-            _commit_front_slab_tallies(world, front, step, plates_by_id, t0, t1, dt_years)
+        _commit_front_slab_tallies(world, front, step, plates_by_id, t0, t1, dt_years)
 
     world.slab_step = None
 

@@ -686,6 +686,32 @@ def test_populated_legacy_v5_save_backfills_ribbon_and_front_columns():
     assert slabs.ledger_closes(resaved.slab_ribbons, resaved.slab_inventory, resaved.slab_ledger)
 
 
+@pytest.mark.parametrize("populated", [False, True])
+def test_pickled_legacy_slab_ribbon_missing_geometry_attrs_loads_and_resaves_v5(populated):
+    from app import slabs
+
+    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.simulate_climate_biomes = False
+    if populated:
+        step_world(world, 1_000_000.0)
+        assert len(world.slab_ribbons) > 0
+    for attr in ("down_dip_length_m", "dip_shallow_rad", "dip_deep_rad"):
+        world.slab_ribbons.__dict__.pop(attr, None)
+
+    loaded = persistence.load_world_bytes(pickle.dumps(world))
+    n = len(loaded.slab_ribbons)
+    assert len(loaded.slab_ribbons.down_dip_length_m) == n
+    assert len(loaded.slab_ribbons.dip_shallow_rad) == n
+    assert len(loaded.slab_ribbons.dip_deep_rad) == n
+    assert slabs.ledger_closes(loaded.slab_ribbons, loaded.slab_inventory, loaded.slab_ledger)
+
+    resaved = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
+    assert len(resaved.slab_ribbons.down_dip_length_m) == n
+    assert len(resaved.slab_ribbons.dip_shallow_rad) == n
+    assert len(resaved.slab_ribbons.dip_deep_rad) == n
+    assert slabs.ledger_closes(resaved.slab_ribbons, resaved.slab_inventory, resaved.slab_ledger)
+
+
 def test_populated_slab_world_round_trips_through_v5():
     from app import slabs
 

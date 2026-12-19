@@ -377,6 +377,8 @@ def test_real_world_unconditional_passive_slab_recording():
     assert w.slab_step is None
     assert w.slab_ledger.routed_subduction_m3 > 0.0
     assert len(w.slab_ribbons) > 0 or len(w.slab_inventory) > 0
+    if len(w.slab_ribbons) > 0:
+        assert np.all(np.isfinite(w.slab_ribbons.dip_shallow_rad))
 
 
 def test_attach_fronts_to_inputs_fast_path_and_length_conservation():
@@ -605,6 +607,7 @@ def test_pre_onset_spatial_bins_preserved_for_losing_side_and_unfronted():
     assert np.linalg.norm(other_pos[0] - other_pos[1]) > 1.5  # opposite hemispheres, never averaged
     unfronted_mask = world.slab_inventory.origin == slabs.ORIGIN_UNFRONTED
     assert int(np.count_nonzero(unfronted_mask)) == 1
+    assert np.all(np.isfinite(world.slab_ribbons.dip_shallow_rad))
     assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
 
 

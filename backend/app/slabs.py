@@ -356,12 +356,17 @@ def _backfill_overriding_is_continental(front, plates_by_id: dict) -> bool:
 
 
 def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by_id: dict) -> SlabRibbon:
-    """Backfill missing/short Stage 1a geometry columns on a populated legacy `SlabRibbon` (#1271).
+    """Backfill missing/short Stage 1a geometry columns on a legacy `SlabRibbon` in place (#1271).
 
-    Order matters: `down_dip_length_m` first, then `dip_shallow_rad`, then a youngest-to-oldest walk to
-    decide which segments reached `Z_DIP_TRANSITION_M` (125 km) for `dip_deep_rad`. Any column whose
-    length already matches `len(ribbon)` is left untouched.
+    Initializes absent pickle attributes before checking row count so even empty pre-change
+    pickled tables survive v5 resaving. Order matters: `down_dip_length_m` first, then
+    `dip_shallow_rad`, then a youngest-to-oldest walk to decide which segments reached/crossed
+    `Z_DIP_TRANSITION_M` (125 km) for `dip_deep_rad`. Any column whose length already matches
+    `len(ribbon)` is left untouched.
     """
+    for attr in ("down_dip_length_m", "dip_shallow_rad", "dip_deep_rad"):
+        if not hasattr(ribbon, attr):
+            setattr(ribbon, attr, _empty(np.float64))
     n = len(ribbon)
     if n == 0:
         return ribbon
@@ -389,10 +394,10 @@ def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by
         for row in idx:
             if need_len:
                 down_dip[row] = max(float(ribbon.area_m2[row]), 0.0) / front_len
-            if need_shallow:
-                dip_s[row] = default_s
-            l_seg = max(float(down_dip[row]), 0.0)
             is_flat = float(ribbon.plateau_crust_m[row] + ribbon.arc_crust_m[row]) > H_FLAT_M
+            if need_shallow:
+                dip_s[row] = flat_rad if is_flat else default_s
+            l_seg = max(float(down_dip[row]), 0.0)
             s_eff = flat_rad if is_flat else float(dip_s[row])
             d_eff = flat_rad if is_flat else default_d
             sin_s = max(math.sin(s_eff), 1e-6)
@@ -405,11 +410,11 @@ def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by
                     l_above = (Z_DIP_TRANSITION_M - z) / sin_s
                     z = Z_DIP_TRANSITION_M + (l_seg - l_above) * sin_d
                     if need_deep:
-                        dip_d[row] = default_d
+                        dip_d[row] = d_eff
             else:
                 z += l_seg * sin_d
                 if need_deep:
-                    dip_d[row] = default_d
+                    dip_d[row] = d_eff
 
     ribbon.down_dip_length_m = down_dip
     ribbon.dip_shallow_rad = dip_s
