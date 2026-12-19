@@ -1247,19 +1247,41 @@ def _choose_onset_side(front: ContactFront, ta: _SideTally | None, tb: _SideTall
     return front.plate_ids[0]
 
 
-def _book_inventory_tally(world: "World", tally: _SideTally, t1: float, origin: int, front_id: int) -> None:
+def _book_inventory_tally(
+    world: "World",
+    tally: _SideTally,
+    t1: float,
+    origin: int,
+    front_id: int,
+    *,
+    inv_batches: list[slabs.SlabInventory] | None = None,
+) -> None:
     if tally.volume_m3 <= 0.0 and tally.load_n <= 0.0:
         return
-    world.slab_inventory = slabs.inventory_add(
-        world.slab_inventory,
-        tally.mean_position(),
-        tally.volume_m3,
-        tally.load_n,
-        tally.mean_age(),
-        t1,
-        origin,
-        front_id,
-    )
+    if inv_batches is not None:
+        inv_batches.append(
+            slabs.inventory_add(
+                slabs.SlabInventory(),
+                tally.mean_position(),
+                tally.volume_m3,
+                tally.load_n,
+                tally.mean_age(),
+                t1,
+                origin,
+                front_id,
+            )
+        )
+    else:
+        world.slab_inventory = slabs.inventory_add(
+            world.slab_inventory,
+            tally.mean_position(),
+            tally.volume_m3,
+            tally.load_n,
+            tally.mean_age(),
+            t1,
+            origin,
+            front_id,
+        )
     world.slab_ledger.routed_subduction_m3 += tally.volume_m3
     if origin == slabs.ORIGIN_UNFRONTED:
         world.slab_ledger.routed_unfronted_m3 += tally.volume_m3
@@ -1388,6 +1410,7 @@ def _commit_front_slab_tallies(
     *,
     ribbon_front_ids: set[int] | None = None,
     jam_lookups: dict[int, dict[int, bool] | None] | None = None,
+    inv_batches: list[slabs.SlabInventory] | None = None,
 ) -> None:
     """Commit one active front's consumption tallies to `C`, ribbons, inventory, 660 km transfer, jam, and trench death."""
     a, b = front.plate_ids
@@ -1457,7 +1480,9 @@ def _commit_front_slab_tallies(
         else:
             # Book losing-side removals directly from their preserved per-HEALPix spatial sub-tallies.
             for cell in sorted(spatial):
-                _book_inventory_tally(world, spatial[cell], t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
+                _book_inventory_tally(
+                    world, spatial[cell], t1, slabs.ORIGIN_OTHER_SIDE, front.front_id, inv_batches=inv_batches
+                )
 
     # Freeze dip_deep_rad once a segment's top passes 125 km and transfer sub-660 km portions conservatively.
     has_rows = ribbon_front_ids is None or front.front_id in ribbon_front_ids
@@ -1491,10 +1516,15 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
     t1 = t0 + dt_years
     plates_by_id = {p.plate_id: p for p in world.plates}
 
+    inv_batches: list[slabs.SlabInventory] = [world.slab_inventory] if len(world.slab_inventory) else []
     for cell in sorted(step.unfronted_tallies):
-        _book_inventory_tally(world, step.unfronted_tallies[cell], t1, slabs.ORIGIN_UNFRONTED, -1)
+        _book_inventory_tally(
+            world, step.unfronted_tallies[cell], t1, slabs.ORIGIN_UNFRONTED, -1, inv_batches=inv_batches
+        )
     for fid, cell in sorted(step.continental_tallies):
-        _book_inventory_tally(world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid)
+        _book_inventory_tally(
+            world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid, inv_batches=inv_batches
+        )
 
     ribbon_front_ids = set(np.unique(world.slab_ribbons.front_id).tolist()) if len(world.slab_ribbons) else set()
     attached_pids = {
@@ -1507,6 +1537,9 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
         for pid in attached_pids
         if pid in plates_by_id
     }
+    front_inv_batches: list[slabs.SlabInventory] = []
+    # Keep `world.slab_inventory` empty during the loop so per-front detaches/transfers don't copy history.
+    world.slab_inventory = slabs.SlabInventory()
     for front in world.contact_fronts:
         if not math.isnan(front.inactive_since_years):
             continue
@@ -1515,6 +1548,18 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
             world, front, step, plates_by_id, t0, t1, dt_years,
             ribbon_front_ids=ribbon_front_ids,
             jam_lookups=jam_lookups,
+            inv_batches=front_inv_batches,
+        )
+        if len(world.slab_inventory):
+            front_inv_batches.append(world.slab_inventory)
+            world.slab_inventory = slabs.SlabInventory()
+
+    world.slab_inventory = slabs.inventory_concat(inv_batches + front_inv_batches)
+    world.slab_inventory = slabs.advance_inventory(world.slab_inventory, world.slab_ledger, t1, dt_years)
+    if getattr(world, "debug_diagnostics", False):
+        res = slabs.ledger_residual(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+        assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger), (
+            f"SlabLedger failed to close at t={t1}: rel_residual={res:.3e}"
         )
 
     world.slab_step = None

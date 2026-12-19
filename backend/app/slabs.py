@@ -39,6 +39,16 @@ LEDGER_RTOL = 1e-9
 # Physical depth boundaries (m).
 Z_DIP_TRANSITION_M = 125_000.0
 Z_660_M = 660_000.0
+Z_1700_M = 1_700_000.0
+Z_CMB_M = 2_890_000.0
+
+# Closed-form sinking speeds (m/yr) and safety assimilation cap (yr) (RFC 0023 Stage 1a).
+V_UM_M_YR = 0.050
+V_LM_660_M_YR = 0.025
+V_LM_1700_M_YR = 0.012
+S_LM_PER_YR = (V_LM_660_M_YR - V_LM_1700_M_YR) / (Z_1700_M - Z_660_M)
+SAFETY_ASSIMILATION_YEARS = 500_000_000.0
+INVENTORY_COALESCE_DEPTH_M = 25_000.0
 
 # Lallemand et al. (2005) rung-1 dips (deg) and rung-2 fixed fallbacks.
 DIP_SHALLOW_OCEANIC_DEG = 42.5
@@ -712,6 +722,198 @@ def detach_ribbon_rows_3d(
             depth_m=seg.z_mid_m,
         )
     return inventory
+
+
+def inventory_concat(tables: list[SlabInventory]) -> SlabInventory:
+    """Concatenate a list of `SlabInventory` tables in one allocation."""
+    non_empty = [t for t in tables if len(t)]
+    if not non_empty:
+        return SlabInventory()
+    if len(non_empty) == 1:
+        return non_empty[0]
+    return SlabInventory(*(np.concatenate([getattr(t, f) for t in non_empty]) for f in _INVENTORY_FIELDS))
+
+
+def lower_mantle_travel_time_years(z_start_m: float, z_end_m: float) -> float:
+    """Exact travel time (yr) from `z_start_m` to `z_end_m` under the piecewise autonomous ODE
+    (`50 mm/yr` above 660 km, linear `25 -> 12 mm/yr` on 660-1,700 km, `12 mm/yr` to 2,890 km)."""
+    z0 = max(0.0, min(float(z_start_m), Z_CMB_M))
+    z1 = max(0.0, min(float(z_end_m), Z_CMB_M))
+    if z1 <= z0:
+        return 0.0
+    total = 0.0
+    if z0 < Z_660_M:
+        hi = min(z1, Z_660_M)
+        total += (hi - z0) / V_UM_M_YR
+        z0 = hi
+    if z0 < Z_1700_M and z1 > z0:
+        hi = min(z1, Z_1700_M)
+        v0 = V_LM_660_M_YR - S_LM_PER_YR * (z0 - Z_660_M)
+        v1 = V_LM_660_M_YR - S_LM_PER_YR * (hi - Z_660_M)
+        total += math.log(v0 / v1) / S_LM_PER_YR
+        z0 = hi
+    if z1 > z0:
+        total += (z1 - z0) / V_LM_1700_M_YR
+    return total
+
+
+def sink_depth_m(z_start_m: float, dt_years: float) -> float:
+    """Exact closed-form depth (m) after sinking for `dt_years` from `z_start_m` (semigroup-exact)."""
+    z = max(0.0, min(float(z_start_m), Z_CMB_M))
+    dt = float(dt_years)
+    if dt <= 0.0 or z >= Z_CMB_M:
+        return z
+    if z < Z_660_M:
+        t_um = (Z_660_M - z) / V_UM_M_YR
+        if dt <= t_um:
+            return z + V_UM_M_YR * dt
+        z = Z_660_M
+        dt -= t_um
+    if z < Z_1700_M:
+        v0 = V_LM_660_M_YR - S_LM_PER_YR * (z - Z_660_M)
+        t_mid = math.log(v0 / V_LM_1700_M_YR) / S_LM_PER_YR
+        if dt <= t_mid:
+            return Z_660_M + (V_LM_660_M_YR - v0 * math.exp(-S_LM_PER_YR * dt)) / S_LM_PER_YR
+        z = Z_1700_M
+        dt -= t_mid
+    return min(Z_CMB_M, z + V_LM_1700_M_YR * dt)
+
+
+def _sink_depths_array(depths_m: np.ndarray, dt_years: np.ndarray) -> np.ndarray:
+    """Vectorized closed-form sinking matching `sink_depth_m` elementwise."""
+    z = np.clip(depths_m.astype(np.float64, copy=True), 0.0, Z_CMB_M)
+    dt = np.maximum(dt_years.astype(np.float64, copy=True), 0.0)
+    # Region 1: upper mantle (0 .. 660 km).
+    um = (z < Z_660_M) & (dt > 0.0)
+    if np.any(um):
+        t_um = (Z_660_M - z[um]) / V_UM_M_YR
+        stay = dt[um] <= t_um
+        z_new = np.where(stay, z[um] + V_UM_M_YR * dt[um], Z_660_M)
+        dt_new = np.where(stay, 0.0, dt[um] - t_um)
+        z[um] = z_new
+        dt[um] = dt_new
+    # Region 2: upper lower mantle (660 .. 1,700 km, linear velocity taper).
+    mid = (z >= Z_660_M) & (z < Z_1700_M) & (dt > 0.0)
+    if np.any(mid):
+        v0 = V_LM_660_M_YR - S_LM_PER_YR * (z[mid] - Z_660_M)
+        t_mid = np.log(v0 / V_LM_1700_M_YR) / S_LM_PER_YR
+        stay = dt[mid] <= t_mid
+        z_stay = Z_660_M + (V_LM_660_M_YR - v0 * np.exp(-S_LM_PER_YR * np.where(stay, dt[mid], 0.0))) / S_LM_PER_YR
+        z[mid] = np.where(stay, z_stay, Z_1700_M)
+        dt[mid] = np.where(stay, 0.0, dt[mid] - t_mid)
+    # Region 3: deep lower mantle (1,700 .. 2,890 km, constant velocity).
+    deep = (z >= Z_1700_M) & (z < Z_CMB_M) & (dt > 0.0)
+    if np.any(deep):
+        z[deep] = np.minimum(Z_CMB_M, z[deep] + V_LM_1700_M_YR * dt[deep])
+    return z
+
+
+def coalesce_inventory(inventory: SlabInventory) -> SlabInventory:
+    """Deterministically coalesce parcels sharing `(hpix_nside16, depth_bin_25km, is_initial)`.
+    `ORIGIN_INITIAL` never mixes with non-initial parcels, conserving initial load attribution.
+    Representative `(origin, front_id)` follows `(-volume_m3, origin, front_id, row_index)`."""
+    n = len(inventory)
+    if n <= 1:
+        return inventory
+    hpix = xyz_to_healpix_nside16(inventory.position)
+    depth_bin = np.floor(inventory.depth_m / INVENTORY_COALESCE_DEPTH_M).astype(np.int64)
+    is_initial = (inventory.origin == ORIGIN_INITIAL).astype(np.int8)
+    row_idx = np.arange(n, dtype=np.int64)
+    order = np.lexsort((row_idx, inventory.front_id, inventory.origin, -inventory.volume_m3, is_initial, depth_bin, hpix))
+    hpix_s, dbin_s, init_s = hpix[order], depth_bin[order], is_initial[order]
+    new_group = np.ones(n, dtype=bool)
+    new_group[1:] = (hpix_s[1:] != hpix_s[:-1]) | (dbin_s[1:] != dbin_s[:-1]) | (init_s[1:] != init_s[:-1])
+    starts = np.flatnonzero(new_group)
+    if len(starts) == n:
+        return inventory
+
+    pos_s = inventory.position[order]
+    dep_s = inventory.depth_m[order]
+    vol_s = inventory.volume_m3[order]
+    load_s = inventory.load_n[order]
+    age_s = inventory.age_years[order]
+    py_s = inventory.placed_years[order]
+    pd_s = inventory.placed_depth_m[order]
+    ori_s = inventory.origin[order]
+    fid_s = inventory.front_id[order]
+
+    vol_sum = np.add.reduceat(vol_s, starts)
+    load_sum = np.add.reduceat(load_s, starts)
+    # Fallback to uniform count weights inside any zero-volume group so positions/depths stay finite.
+    safe_w = np.where(vol_s > 0.0, vol_s, 0.0)
+    w_sum = np.add.reduceat(safe_w, starts)
+    cnt = np.diff(np.append(starts, n)).astype(np.float64)
+    has_vol = w_sum > 0.0
+    denom = np.where(has_vol, w_sum, cnt)
+    w_eff = safe_w if np.all(has_vol) else np.where(np.repeat(has_vol, cnt.astype(np.int64)), safe_w, 1.0)
+
+    pos_sum = np.add.reduceat(pos_s * w_eff[:, None], starts, axis=0)
+    norms = np.linalg.norm(pos_sum, axis=1, keepdims=True)
+    pos_out = np.where(norms > 0.0, pos_sum / np.where(norms > 0.0, norms, 1.0), pos_s[starts])
+    dep_out = np.add.reduceat(dep_s * w_eff, starts) / denom
+    pd_out = np.add.reduceat(pd_s * w_eff, starts) / denom
+    py_out = np.minimum.reduceat(py_s, starts)
+
+    dated = np.isfinite(age_s) & (w_eff > 0.0)
+    age_w = np.where(dated, w_eff, 0.0)
+    age_w_sum = np.add.reduceat(age_w, starts)
+    age_num = np.add.reduceat(np.where(dated, age_s * age_w, 0.0), starts)
+    age_out = np.where(age_w_sum > 0.0, age_num / np.where(age_w_sum > 0.0, age_w_sum, 1.0), np.nan)
+
+    return SlabInventory(
+        position=pos_out,
+        depth_m=dep_out,
+        volume_m3=vol_sum,
+        load_n=load_sum,
+        age_years=age_out,
+        placed_years=py_out,
+        placed_depth_m=pd_out,
+        origin=ori_s[starts],
+        front_id=fid_s[starts],
+    )
+
+
+def advance_inventory(
+    inventory: SlabInventory,
+    ledger: SlabLedger,
+    t1_years: float,
+    dt_years: float,
+) -> SlabInventory:
+    """Sink parcels to `t1_years`, assimilate those at CMB or `>= 500 Myr`, and coalesce deterministically."""
+    if not len(inventory):
+        return inventory
+    dt_eff = np.minimum(float(dt_years), np.maximum(0.0, float(t1_years) - inventory.placed_years))
+    new_depth = _sink_depths_array(inventory.depth_m, dt_eff)
+    assimilate = (new_depth >= Z_CMB_M) | ((float(t1_years) - inventory.placed_years) >= SAFETY_ASSIMILATION_YEARS)
+    if np.any(assimilate):
+        ledger.assimilated_m3 += float(inventory.volume_m3[assimilate].sum())
+        keep = ~assimilate
+        if not np.any(keep):
+            return SlabInventory()
+        sunk = SlabInventory(
+            position=inventory.position[keep],
+            depth_m=new_depth[keep],
+            volume_m3=inventory.volume_m3[keep],
+            load_n=inventory.load_n[keep],
+            age_years=inventory.age_years[keep],
+            placed_years=inventory.placed_years[keep],
+            placed_depth_m=inventory.placed_depth_m[keep],
+            origin=inventory.origin[keep],
+            front_id=inventory.front_id[keep],
+        )
+    else:
+        sunk = SlabInventory(
+            position=inventory.position,
+            depth_m=new_depth,
+            volume_m3=inventory.volume_m3,
+            load_n=inventory.load_n,
+            age_years=inventory.age_years,
+            placed_years=inventory.placed_years,
+            placed_depth_m=inventory.placed_depth_m,
+            origin=inventory.origin,
+            front_id=inventory.front_id,
+        )
+    return coalesce_inventory(sunk)
 
 
 def detach_ribbon(

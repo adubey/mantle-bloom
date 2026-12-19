@@ -426,3 +426,84 @@ def test_detach_ribbon_rows_3d_preserves_buried_depths_and_offsets():
     assert np.all(inv.position[:, 2] > 0.0)
     assert inv.position[np.argmax(inv.depth_m), 2] > inv.position[np.argmin(inv.depth_m), 2]
     assert slabs.ledger_closes(r_out, inv, ledger)
+
+
+def test_lower_mantle_travel_time_and_closed_form_sinking_semigroup_exact():
+    t_um = slabs.lower_mantle_travel_time_years(0.0, slabs.Z_660_M)
+    t_mid = slabs.lower_mantle_travel_time_years(slabs.Z_660_M, slabs.Z_1700_M)
+    t_deep = slabs.lower_mantle_travel_time_years(slabs.Z_1700_M, slabs.Z_CMB_M)
+    t_lm = slabs.lower_mantle_travel_time_years(slabs.Z_660_M, slabs.Z_CMB_M)
+    assert math.isclose(t_um, 13.2e6, rel_tol=1e-12)
+    assert math.isclose(t_mid, math.log(25.0 / 12.0) / 1.25e-8, rel_tol=1e-12)
+    assert math.isclose(t_mid, 58.717534e6, rel_tol=1e-7)
+    assert math.isclose(t_deep, 99.16666666666667e6, rel_tol=1e-12)
+    assert math.isclose(t_mid + t_deep, t_lm, rel_tol=1e-12)
+
+    # Semigroup exactness across 1 Myr x 100, 2 Myr x 50, and 100 Myr x 1 from z = 300 km.
+    z1 = 300_000.0
+    for _ in range(100):
+        z1 = slabs.sink_depth_m(z1, 1.0e6)
+    z2 = 300_000.0
+    for _ in range(50):
+        z2 = slabs.sink_depth_m(z2, 2.0e6)
+    z100 = slabs.sink_depth_m(300_000.0, 100.0e6)
+    assert math.isclose(z1, z100, rel_tol=1e-12)
+    assert math.isclose(z2, z100, rel_tol=1e-12)
+
+    # Vectorized array path matches scalar path elementwise across all three depth regions.
+    starts = np.array([100_000.0, 660_000.0, 1_200_000.0, 1_700_000.0, 2_500_000.0])
+    dts = np.array([5.0e6, 20.0e6, 40.0e6, 60.0e6, 50.0e6])
+    vec = slabs._sink_depths_array(starts, dts)
+    sca = np.array([slabs.sink_depth_m(z, dt) for z, dt in zip(starts, dts)])
+    np.testing.assert_allclose(vec, sca, rtol=1e-13, atol=0.0)
+
+
+def test_coalesce_inventory_preserves_initial_origin_and_avoids_chain_collapse():
+    pos = np.array([1.0, 0.0, 0.0])
+    inv = slabs.SlabInventory()
+    # Continuous column from 660..2,860 km spaced every 25 km stays uncollapsed in fixed depth bins.
+    depths = np.arange(slabs.Z_660_M + 1_000.0, slabs.Z_CMB_M, slabs.INVENTORY_COALESCE_DEPTH_M)
+    for d in depths:
+        inv = slabs.inventory_add(inv, pos, 1.0e15, 1.0e19, 40.0e6, 0.0, slabs.ORIGIN_DETACHED, 1, depth_m=float(d))
+    c_col = slabs.coalesce_inventory(inv)
+    assert len(c_col) == len(depths)
+
+    # ORIGIN_INITIAL never mixes with ORIGIN_DETACHED in the same (hpix, depth_bin).
+    mixed = slabs.SlabInventory()
+    mixed = slabs.inventory_add(mixed, pos, 2.0e15, 3.0e19, 50.0e6, 0.0, slabs.ORIGIN_INITIAL, 10, depth_m=700_000.0)
+    mixed = slabs.inventory_add(mixed, pos, 1.0e15, 1.0e19, 30.0e6, 5.0e6, slabs.ORIGIN_INITIAL, 11, depth_m=710_000.0)
+    mixed = slabs.inventory_add(mixed, pos, 5.0e15, 7.0e19, 20.0e6, 2.0e6, slabs.ORIGIN_DETACHED, 12, depth_m=705_000.0)
+    c_mix = slabs.coalesce_inventory(mixed)
+    assert len(c_mix) == 2
+    init_mask = c_mix.origin == slabs.ORIGIN_INITIAL
+    assert int(np.count_nonzero(init_mask)) == 1
+    assert math.isclose(float(c_mix.load_n[init_mask][0]), 4.0e19, rel_tol=1e-15)
+    assert float(c_mix.placed_years[init_mask][0]) == 0.0  # min(placed_years) preserved
+    assert int(c_mix.front_id[init_mask][0]) == 10  # larger-volume representative wins
+
+    # Permuting input rows yields identical coalesced output.
+    perm = np.array([2, 0, 1], dtype=np.int64)
+    mixed_perm = slabs.SlabInventory(*(getattr(mixed, f)[perm] for f in slabs._INVENTORY_FIELDS))
+    c_perm = slabs.coalesce_inventory(mixed_perm)
+    np.testing.assert_allclose(c_perm.volume_m3, c_mix.volume_m3, rtol=1e-15)
+    np.testing.assert_array_equal(c_perm.origin, c_mix.origin)
+    np.testing.assert_array_equal(c_perm.front_id, c_mix.front_id)
+
+
+def test_advance_inventory_dt_eff_assimilation_and_ledger_closure():
+    pos = np.array([1.0, 0.0, 0.0])
+    inv = slabs.SlabInventory()
+    inv = slabs.inventory_add(inv, pos, 1.0e15, 1.0e19, 40.0e6, 10.0e6, slabs.ORIGIN_DETACHED, 1, depth_m=100_000.0)  # newly placed at t1
+    inv = slabs.inventory_add(inv, pos, 2.0e15, 2.0e19, 40.0e6, 9.0e6, slabs.ORIGIN_DETACHED, 2, depth_m=100_000.0)   # sinks 1 Myr
+    inv = slabs.inventory_add(inv, pos, 3.0e15, 3.0e19, 40.0e6, 0.0, slabs.ORIGIN_DETACHED, 3, depth_m=2_885_000.0)   # crosses CMB
+    inv = slabs.inventory_add(inv, pos, 4.0e15, 4.0e19, 40.0e6, -490.0e6, slabs.ORIGIN_DETACHED, 4, depth_m=800_000.0)  # >= 500 Myr cap
+    ledger = slabs.SlabLedger(opening_balance_m3=10.0e15)
+
+    out = slabs.advance_inventory(inv, ledger, 10.0e6, 1.0e6)
+    assert math.isclose(ledger.assimilated_m3, 7.0e15, rel_tol=1e-15)
+    assert len(out) == 2
+    depths_sorted = sorted(out.depth_m.tolist())
+    assert math.isclose(depths_sorted[0], 100_000.0, rel_tol=1e-15)  # t1 placement sank by 0.0
+    assert math.isclose(depths_sorted[1], 150_000.0, rel_tol=1e-15)  # t0 parcel sank by 50 km
+    assert slabs.ledger_closes(slabs.SlabRibbon(), out, ledger)
+    assert abs(slabs.ledger_residual(slabs.SlabRibbon(), out, ledger)) <= 1e-14
