@@ -819,11 +819,12 @@ def test_ribbon_apparent_dip_normal_and_mirrored_oblique_cuts():
 
 
 def test_ribbon_near_strike_terminates_monotonically_without_stacking():
-    """At theta=85 deg, segments past h_max_km must be omitted; at theta=90 deg, strike-parallel strips emit."""
-    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 700.0, line=1)
+    """At theta=85 deg, segments past h_max_km must be omitted; at mirrored 89.999 / 90.001 deg
+    cuts, both emit the same horizontal band of thickness h_perp_km (not full wedge depth)."""
+    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 350.0, line=1)
     ribbon = _make_ribbon(
-        [1, 1, 1, 1], [3, 2, 1, 0], [100_000.0, 100_000.0, 100_000.0, 100_000.0],
-        dip_shallow_deg=45.0, dip_deep_deg=45.0,
+        [1, 1, 1, 1], [3, 2, 1, 0], [100_000.0, 100_000.0, 100_000.0, 600_000.0],
+        dip_shallow_deg=45.0, dip_deep_deg=45.0, hm_m=50_000.0,
     )
     front_85 = _straight_front_along_azimuth(85.0, half_span_km=625.0)
     segs_85 = cross_section._ribbon_section_segments(_slab_test_world([front_85], ribbon), frame)
@@ -832,10 +833,52 @@ def test_ribbon_near_strike_terminates_monotonically_without_stacking():
     for s in segs_85:
         assert s.arc_end_km > s.arc_start_km
 
-    front_90 = _straight_front_along_azimuth(90.0, half_span_km=625.0)
-    segs_90 = cross_section._ribbon_section_segments(_slab_test_world([front_90], ribbon), frame)
-    assert len(segs_90) == 4
-    assert all(s.is_strike_parallel for s in segs_90)
+    expected_h_perp = 50.0 / math.cos(math.radians(45.0))
+    for az in (89.999, 90.001):
+        front = _straight_front_along_azimuth(az, half_span_km=625.0)
+        segs = cross_section._ribbon_section_segments(_slab_test_world([front], ribbon), frame)
+        assert len(segs) == 1
+        assert segs[0].is_strike_parallel is True
+        assert segs[0].arc_start_km == pytest.approx(-625.0, abs=1.0)
+        assert segs[0].arc_end_km == pytest.approx(625.0, abs=1.0)
+        assert segs[0].z_top_km == pytest.approx(0.0, abs=1e-6)
+        assert segs[0].z_bot_km == pytest.approx(expected_h_perp, abs=0.2)
+
+
+def test_off_viewport_trench_remains_visible_when_body_enters_frame():
+    """Regression (#1275 review): a trench at +1,600 km dipping left at 45 deg enters a
+    ±1,500 km frame at 100 km depth and reaches +1,250 km at the 350 km floor."""
+    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 350.0, line=1)
+    alpha = 1600.0 / cross_section.PLANET_RADIUS_KM
+    center = (math.cos(alpha), math.sin(alpha), 0.0)
+    # Normal cut dipping toward -arc (attached_side=2 flips upper normal to -tangent).
+    t_vec = _unit_vec([-math.sin(alpha), math.cos(alpha), 0.0])
+    s_hat = _unit_vec(np.cross(center, t_vec))
+    d_rad = 500.0 / cross_section.PLANET_RADIUS_KM
+    pts = np.asarray([_unit_vec(np.asarray(center) + s * s_hat) for s in np.linspace(-d_rad, d_rad, 11)])
+    front = _make_front(1, pts, pts, t_vec, attached_side=2, length_m=1_000_000.0)
+    ribbon = _make_ribbon([1], [0], [600_000.0], dip_shallow_deg=45.0, dip_deep_deg=45.0, hm_m=50_000.0)
+    segs = cross_section._ribbon_section_segments(_slab_test_world([front], ribbon), frame)
+    assert len(segs) == 1
+    assert segs[0].arc_start_km == pytest.approx(1600.0, abs=1.0)
+    assert segs[0].arc_end_km == pytest.approx(1250.0, abs=1.0)
+    assert segs[0].z_bot_km == pytest.approx(350.0, abs=1.0)
+
+
+def test_zero_thickness_ribbon_row_still_advances_horizontal_run():
+    """Regression (#1275 review): a zero-volume row must advance h_cum rather than stall."""
+    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 700.0, line=1)
+    ribbon = _make_ribbon(
+        [1, 1, 1], [2, 1, 0], [100_000.0, 100_000.0, 100_000.0],
+        dip_shallow_deg=45.0, dip_deep_deg=45.0, hm_m=[50_000.0, 0.0, 50_000.0],
+    )
+    segs = cross_section._ribbon_section_segments(
+        _slab_test_world([_straight_front_along_azimuth(0.0)], ribbon), frame,
+    )
+    assert len(segs) == 2
+    step = 100.0 * math.cos(math.radians(45.0))
+    assert segs[0].arc_end_km == pytest.approx(step, abs=0.5)
+    assert segs[1].arc_start_km == pytest.approx(2.0 * step, abs=0.5)
 
 
 def test_strike_parallel_strip_subdivides_along_curved_arc():
@@ -991,6 +1034,25 @@ def test_inventory_parcels_corridor_shading_monotonic_and_size_cap():
     huge = max(projected, key=lambda p: p.volume_m3)
     assert huge.rx_px <= 0.08 * frame.width + 1e-6
     assert huge.ry_px <= 0.12 * frame.height + 1e-6
+
+    # True perpendicular distance at depth: 200 km true off-plane at CMB (~366 km surface arc) is included.
+    r_cmb = r_km - 2890.0
+    cmb_inv = slabs_mod.SlabInventory(
+        position=np.asarray([
+            _unit_vec([1.0, 0.0, 200.0 / r_cmb]),
+            _unit_vec([1.0, 0.0, 280.0 / r_cmb]),
+        ]),
+        depth_m=np.asarray([2_890_000.0, 2_890_000.0]),
+        volume_m3=np.asarray([1e16, 1e16]),
+        load_n=np.zeros(2),
+        age_years=np.zeros(2),
+        placed_years=np.zeros(2),
+        placed_depth_m=np.zeros(2),
+        origin=np.zeros(2, dtype=np.int8),
+        front_id=np.full(2, -1, dtype=np.int64),
+    )
+    cmb_proj = cross_section._project_inventory_parcels(_slab_test_world([], slabs_mod.SlabRibbon(), cmb_inv), frame)
+    assert len(cmb_proj) == 1
 
 
 def test_show_slabs_false_exact_zero_pixel_parity_across_depths(monkeypatch):

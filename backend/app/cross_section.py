@@ -251,12 +251,6 @@ class _ProjectedParcel:
     color: tuple[int, int, int]
 
 
-def _slice_front_ribbon(ribbons: slabs.SlabRibbon, front_id: int) -> slabs.SlabRibbon:
-    """Return a single-front ``SlabRibbon`` preserving row order so ``seg.row`` indexes it directly."""
-    idx = np.flatnonzero(ribbons.front_id == front_id)
-    return slabs.SlabRibbon(**{name: getattr(ribbons, name)[idx] for name in slabs._RIBBON_FIELDS})
-
-
 def _front_trace_world(
     front, plate_a, plate_b, spacing_rad: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float] | None:
@@ -290,6 +284,8 @@ def _front_trace_world(
 
     s_coords = (pts - m) @ s_hat
     p_min, p_max = float(s_coords.min()), float(s_coords.max())
+    # Honoring front.length_m (which carries a +spacing pad in contact_fronts) can extend
+    # [s_min, s_max] slightly past the raw point span on each end (#1275 review).
     front_len_rad = max(float(getattr(front, "length_m", 0.0)), 0.0) / (PLANET_RADIUS_KM * 1000.0)
     half_len = 0.5 * max(p_max - p_min, front_len_rad)
     s_mid = 0.5 * (p_min + p_max)
@@ -327,14 +323,18 @@ def _dedupe_crossings(
 
 def _intersect_trace_with_plane(
     trace: np.ndarray, frame: _SectionFrame, spacing_rad: float,
+    *, max_reach_km: float = 0.0,
 ) -> list[np.ndarray]:
-    """Return deduplicated crossings on the visible section arc, or closest vertex within ``spacing_rad``."""
+    """Return deduplicated crossings whose down-dip reach can enter the visible arc,
+    or the single closest vertex within ``spacing_rad`` off-plane."""
     if len(trace) == 0:
         return []
     normal = frame.plane_normal
     signed = trace @ normal
     spacing_km = spacing_rad * PLANET_RADIUS_KM
-    half_arc_km = frame.half_arc_angle * PLANET_RADIUS_KM
+    # Retain crossings outside the trench viewport whenever the slab's down-dip reach
+    # can still enter the visible wedge (#1275 review).
+    reach_km = frame.half_arc_angle * PLANET_RADIUS_KM + max(max_reach_km, 0.0) + spacing_km
     crossings: list[np.ndarray] = []
     for k in range(len(trace) - 1):
         s0, s1 = float(signed[k]), float(signed[k + 1])
@@ -348,14 +348,14 @@ def _intersect_trace_with_plane(
             continue
         q = q / q_norm
         arc_km = float(_project_world_to_section(frame, q)[0])
-        if abs(arc_km) <= half_arc_km + spacing_km:
+        if abs(arc_km) <= reach_km:
             crossings.append(q)
     if crossings:
         return _dedupe_crossings(crossings, frame, spacing_km)
 
-    # No exact crossing on the visible arc: accept the single closest vertex inside 1 node spacing.
+    # No exact crossing in reach: accept the single closest vertex inside 1 node spacing.
     arc_km_all, _, _ = _project_world_to_section(frame, trace)
-    visible = np.flatnonzero(np.abs(arc_km_all) <= half_arc_km + spacing_km)
+    visible = np.flatnonzero(np.abs(arc_km_all) <= reach_km)
     if len(visible) == 0:
         return []
     abs_signed = np.abs(signed[visible])
@@ -385,14 +385,78 @@ def _sample_trench_elev_offset_km(
     world, p_int: np.ndarray, arc_int_km: float,
     arc_angles: np.ndarray | None, elev_km: np.ndarray | None,
 ) -> float:
-    if arc_angles is not None and elev_km is not None and len(arc_angles) > 0:
-        return float(np.interp(arc_int_km / PLANET_RADIUS_KM, arc_angles, elev_km))
+    arc_rad = arc_int_km / PLANET_RADIUS_KM
+    # Use pre-sampled arc only when the crossing lies inside it; off-viewport trenches
+    # sample directly at p_int instead of clamping to the edge column (#1275 review).
+    if (
+        arc_angles is not None
+        and elev_km is not None
+        and len(arc_angles) > 0
+        and float(arc_angles[0]) <= arc_rad <= float(arc_angles[-1])
+    ):
+        return float(np.interp(arc_rad, arc_angles, elev_km))
     try:
         sampled, _, _ = _sample_fields(world, p_int[None, :])
     except ValueError:
         return 0.0
     sea_level = float(getattr(world, "sea_level_m", 0.0))
     return (float(sampled["elevation"][0]) - sea_level) / 1000.0
+
+
+def _walk_strike_parallel(
+    front_id: int,
+    rows: slabs.SlabRibbon,
+    arc_int_km: float,
+    elev_offset_km: float,
+    cos_theta: float,
+    sin_signed: float,
+    s_int: float,
+    s_min: float,
+    s_max: float,
+    frame: _SectionFrame,
+) -> list[_RibbonSectionSegment]:
+    if abs(sin_signed) <= 1e-9:
+        return []
+    sign = 1.0 if cos_theta >= 0.0 else -1.0
+    half_arc_km = frame.half_arc_angle * PLANET_RADIUS_KM
+    max_slab_z_km = frame.depth_km + elev_offset_km
+    # Apply sign before sorting so mirrored cuts (e.g., 89.999 vs 90.001 deg) match (#1275 review).
+    p0 = arc_int_km + sign * ((s_min - s_int) * PLANET_RADIUS_KM / sin_signed)
+    p1 = arc_int_km + sign * ((s_max - s_int) * PLANET_RADIUS_KM / sin_signed)
+    a0 = max(-half_arc_km, min(p0, p1))
+    a1 = min(half_arc_km, max(p0, p1))
+    if a1 <= a0:
+        return []
+    # At the trench, a strike-parallel slice exposes a band of thickness h_perp_km (not the
+    # full down-dip depth interval of the ribbon; #1275 review).
+    for seg in slabs.walk_ribbon_geometry(rows):
+        if seg.l_m <= 0.0:
+            continue
+        area = max(float(rows.area_m2[seg.row]), 0.0)
+        vol = max(float(rows.volume_m3[seg.row]), 0.0)
+        hm_km = (vol / area) / 1000.0 if area > 0.0 else 0.0
+        if hm_km <= 0.0:
+            continue
+        dip_true = seg.dip_deep_eff_rad if seg.z_top_m >= slabs.Z_DIP_TRANSITION_M else seg.dip_shallow_eff_rad
+        dip_app = math.atan(abs(cos_theta) * math.tan(dip_true))
+        h_perp_km = hm_km * math.cos(dip_app) / max(math.cos(dip_true), 1e-3)
+        z_bot_km = min(h_perp_km, max_slab_z_km)
+        if z_bot_km <= 0.0:
+            return []
+        return [_RibbonSectionSegment(
+            front_id=front_id,
+            arc_start_km=a0,
+            arc_end_km=a1,
+            z_top_km=0.0,
+            z_bot_km=z_bot_km,
+            elev_offset_km=elev_offset_km,
+            h_perp_km=h_perp_km,
+            dip_app_rad=dip_app,
+            cos_theta=cos_theta,
+            is_flat=seg.is_flat,
+            is_strike_parallel=True,
+        )]
+    return []
 
 
 def _walk_crossing_segments(
@@ -407,55 +471,25 @@ def _walk_crossing_segments(
     s_max: float,
     frame: _SectionFrame,
 ) -> list[_RibbonSectionSegment]:
+    if abs(cos_theta) <= SLAB_STRIKE_PARALLEL_COS:
+        return _walk_strike_parallel(
+            front_id, rows, arc_int_km, elev_offset_km, cos_theta, sin_signed, s_int, s_min, s_max, frame,
+        )
     sign = 1.0 if cos_theta >= 0.0 else -1.0
     h_max_km = _exit_run_km(s_int, s_min, s_max, sin_signed)
     max_slab_z_km = frame.depth_km + elev_offset_km
     half_arc_km = frame.half_arc_angle * PLANET_RADIUS_KM
-    strike_parallel = abs(cos_theta) <= SLAB_STRIKE_PARALLEL_COS
     out: list[_RibbonSectionSegment] = []
     h_cum = 0.0
 
     for seg in slabs.walk_ribbon_geometry(rows):
         if seg.l_m <= 0.0:
             continue
-        area = max(float(rows.area_m2[seg.row]), 0.0)
-        vol = max(float(rows.volume_m3[seg.row]), 0.0)
-        hm_km = (vol / area) / 1000.0 if area > 0.0 else 0.0
-        if hm_km <= 0.0:
-            continue
         dip_true = seg.dip_deep_eff_rad if seg.z_top_m >= slabs.Z_DIP_TRANSITION_M else seg.dip_shallow_eff_rad
         dip_app = math.atan(abs(cos_theta) * math.tan(dip_true))
-        h_perp_km = hm_km * math.cos(dip_app) / max(math.cos(dip_true), 1e-3)
         z_top_km = seg.z_top_m / 1000.0
         z_bot_km = seg.z_bot_m / 1000.0
-        if z_top_km >= max_slab_z_km:
-            break
-
-        if strike_parallel:
-            if abs(sin_signed) <= 1e-9:
-                break
-            d0 = (s_min - s_int) * PLANET_RADIUS_KM / sin_signed
-            d1 = (s_max - s_int) * PLANET_RADIUS_KM / sin_signed
-            a0 = max(-half_arc_km, arc_int_km + sign * min(d0, d1))
-            a1 = min(half_arc_km, arc_int_km + sign * max(d0, d1))
-            if a1 <= a0:
-                continue
-            out.append(_RibbonSectionSegment(
-                front_id=front_id,
-                arc_start_km=a0,
-                arc_end_km=a1,
-                z_top_km=z_top_km,
-                z_bot_km=min(z_bot_km, max_slab_z_km),
-                elev_offset_km=elev_offset_km,
-                h_perp_km=h_perp_km,
-                dip_app_rad=dip_app,
-                cos_theta=cos_theta,
-                is_flat=seg.is_flat,
-                is_strike_parallel=True,
-            ))
-            continue
-
-        if h_cum >= h_max_km:
+        if z_top_km >= max_slab_z_km or h_cum >= h_max_km:
             break
         dz = z_bot_km - z_top_km
         h_seg = dz / max(math.tan(dip_app), 1e-9)
@@ -466,24 +500,44 @@ def _walk_crossing_segments(
             t_clip = min(t_clip, (max_slab_z_km - z_top_km) / dz)
         h_end = h_cum + h_seg * t_clip
         z_end = z_top_km + dz * t_clip
-        if h_end > h_cum or z_end > z_top_km:
-            out.append(_RibbonSectionSegment(
-                front_id=front_id,
-                arc_start_km=arc_int_km + sign * h_cum,
-                arc_end_km=arc_int_km + sign * h_end,
-                z_top_km=z_top_km,
-                z_bot_km=z_end,
-                elev_offset_km=elev_offset_km,
-                h_perp_km=h_perp_km,
-                dip_app_rad=dip_app,
-                cos_theta=cos_theta,
-                is_flat=seg.is_flat,
-                is_strike_parallel=False,
-            ))
+        area = max(float(rows.area_m2[seg.row]), 0.0)
+        vol = max(float(rows.volume_m3[seg.row]), 0.0)
+        hm_km = (vol / area) / 1000.0 if area > 0.0 else 0.0
+        if hm_km > 0.0 and (h_end > h_cum or z_end > z_top_km):
+            s0 = arc_int_km + sign * h_cum
+            s1 = arc_int_km + sign * h_end
+            # Keep only segments whose horizontal extent touches the visible arc (trench may be off-screen).
+            h_perp_km = hm_km * math.cos(dip_app) / max(math.cos(dip_true), 1e-3)
+            if max(s0, s1) >= -half_arc_km - h_perp_km and min(s0, s1) <= half_arc_km + h_perp_km:
+                out.append(_RibbonSectionSegment(
+                    front_id=front_id,
+                    arc_start_km=s0,
+                    arc_end_km=s1,
+                    z_top_km=z_top_km,
+                    z_bot_km=z_end,
+                    elev_offset_km=elev_offset_km,
+                    h_perp_km=h_perp_km,
+                    dip_app_rad=dip_app,
+                    cos_theta=cos_theta,
+                    is_flat=seg.is_flat,
+                    is_strike_parallel=False,
+                ))
+        # Always advance h_cum even for zero-thickness rows so deeper segments never stall (#1275 review).
         h_cum = h_end
         if t_clip < 1.0 - 1e-12:
             break
     return out
+
+
+def _group_ribbons_by_front(ribbons: slabs.SlabRibbon) -> dict[int, slabs.SlabRibbon]:
+    """Slice all fronts once in O(N) instead of scanning the full ribbon table per front."""
+    grouped: dict[int, list[int]] = {}
+    for row_idx, fid in enumerate(ribbons.front_id.tolist()):
+        grouped.setdefault(int(fid), []).append(row_idx)
+    return {
+        fid: slabs.SlabRibbon(**{name: getattr(ribbons, name)[idxs] for name in slabs._RIBBON_FIELDS})
+        for fid, idxs in grouped.items()
+    }
 
 
 def _ribbon_section_segments(
@@ -500,13 +554,14 @@ def _ribbon_section_segments(
         return []
     spacing_rad = line_spacing_rad(world.node_density)
     by_id = {plate.plate_id: plate for plate in getattr(world, "plates", ())}
+    by_front = _group_ribbons_by_front(ribbons)
     out: list[_RibbonSectionSegment] = []
 
     for front in fronts:
         if getattr(front, "attached_side", -1) < 0:
             continue
-        rows = _slice_front_ribbon(ribbons, front.front_id)
-        if len(rows) == 0:
+        rows = by_front.get(int(front.front_id))
+        if rows is None or len(rows) == 0:
             continue
         plate_a = by_id.get(front.plate_ids[0])
         plate_b = by_id.get(front.plate_ids[1])
@@ -514,8 +569,9 @@ def _ribbon_section_segments(
         if trace_info is None:
             continue
         trace, m, u_hat, s_hat, s_min, s_max = trace_info
-        emitted_strike_parallel = False
-        for p_int in _intersect_trace_with_plane(trace, frame, spacing_rad):
+        max_reach_km = float(np.sum(np.maximum(rows.down_dip_length_m, 0.0))) / 1000.0
+        seen_strike_spans: set[tuple[int, int]] = set()
+        for p_int in _intersect_trace_with_plane(trace, frame, spacing_rad, max_reach_km=max_reach_km):
             arc_int_km, _, t_sec = _project_world_to_section(frame, p_int)
             u_local = u_hat - float(np.dot(u_hat, p_int)) * p_int
             u_norm = float(np.linalg.norm(u_local))
@@ -523,18 +579,22 @@ def _ribbon_section_segments(
                 continue
             u_local = u_local / u_norm
             cos_theta = float(np.clip(np.dot(u_local, t_sec), -1.0, 1.0))
-            if abs(cos_theta) <= SLAB_STRIKE_PARALLEL_COS:
-                if emitted_strike_parallel:
-                    continue
-                emitted_strike_parallel = True
             sign = 1.0 if cos_theta >= 0.0 else -1.0
             sin_signed = float(np.dot(sign * t_sec, s_hat))
             s_int = float(np.dot(p_int - m, s_hat))
             elev_offset_km = _sample_trench_elev_offset_km(world, p_int, float(arc_int_km), arc_angles, elev_km)
-            out.extend(_walk_crossing_segments(
+            segs = _walk_crossing_segments(
                 int(front.front_id), rows, float(arc_int_km), elev_offset_km,
                 cos_theta, sin_signed, s_int, s_min, s_max, frame,
-            ))
+            )
+            if segs and segs[0].is_strike_parallel:
+                # Key strike-parallel dedupe on the emitted arc span so two disjoint in-plane
+                # stretches of a curved front both render (#1275 review).
+                key = (round(segs[0].arc_start_km), round(segs[0].arc_end_km))
+                if key in seen_strike_spans:
+                    continue
+                seen_strike_spans.add(key)
+            out.extend(segs)
     return out
 
 
@@ -623,14 +683,18 @@ def _draw_attached_slabs(
 
 
 def _project_inventory_parcels(world, frame: _SectionFrame) -> list[_ProjectedParcel]:
-    """Filter and project ``world.slab_inventory`` parcels within the 250 km section corridor."""
+    """Filter and project ``world.slab_inventory`` parcels within the 250 km true-distance corridor at depth."""
     inventory = getattr(world, "slab_inventory", None)
     if inventory is None or len(inventory) == 0:
         return []
     pos = np.asarray(inventory.position, dtype=float)
     depth_km = np.asarray(inventory.depth_m, dtype=float) / 1000.0
     volume_m3 = np.asarray(inventory.volume_m3, dtype=float)
-    arc_dist_km, perp_km, _ = _project_world_to_section(frame, pos)
+    arc_dist_km, perp_surface_km, _ = _project_world_to_section(frame, pos)
+    # Scale surface-arc off-plane distance by local shell radius so the 250 km corridor is
+    # a true perpendicular distance at depth instead of shrinking to ~137 km at the CMB (#1275 review).
+    radial_scale = np.maximum(PLANET_RADIUS_KM - depth_km, 0.0) / PLANET_RADIUS_KM
+    perp_km = perp_surface_km * radial_scale
     half_arc_km = frame.half_arc_angle * PLANET_RADIUS_KM
     valid = (
         np.isfinite(arc_dist_km)
@@ -1061,11 +1125,31 @@ def _draw_mantle_shells(
         draw.polygon(lm_top + lm_bot, fill=LOWER_MANTLE_FILL)
 
 
+def _fast_radial_quad(
+    frame: _SectionFrame,
+    s0: float, c0: float, s1: float, c1: float,
+    r_top: float, r_bot: float,
+) -> tuple[float, float, float, float, float, float, float, float]:
+    cx = frame.width * 0.5
+    cy = frame.surface_center_y
+    hs = frame.horizontal_scale
+    vhs = frame.ve * hs
+    r_km = PLANET_RADIUS_KM
+    return (
+        cx + r_top * s0 * hs, cy + (r_km - r_top * c0) * vhs,
+        cx + r_top * s1 * hs, cy + (r_km - r_top * c1) * vhs,
+        cx + r_bot * s1 * hs, cy + (r_km - r_bot * c1) * vhs,
+        cx + r_bot * s0 * hs, cy + (r_km - r_bot * c0) * vhs,
+    )
+
+
 def _draw_column_layers(
     draw: ImageDraw.ImageDraw,
     frame: _SectionFrame,
     a0: float,
     a1: float,
+    s0: float, c0: float, s1: float, c1: float,
+    use_fast: bool,
     elev_off: float,
     seabed: float,
     sea_level: float,
@@ -1080,33 +1164,34 @@ def _draw_column_layers(
     plume_role: str | None,
 ) -> None:
     line = frame.line
+    r_km = PLANET_RADIUS_KM
+
+    def _band(z_top: float, z_bot: float, et: float = elev_off, eb: float = elev_off):
+        if use_fast:
+            return _fast_radial_quad(frame, s0, c0, s1, c1, r_km - z_top + et, r_km - z_bot + eb)
+        return _radial_band_polygon(frame, a0, a1, z_top, z_bot, et, eb)
+
     if seabed < sea_level:
         deep = float(np.clip((sea_level - seabed) / 6000.0, 0.0, 1.0))
         water_color = _mix(SEA_LEVEL_COLOR, (8, 24, 54), deep * 0.82)
-        draw.polygon(_radial_band_polygon(frame, a0, a1, 0.0, 0.0, 0.0, elev_off), fill=water_color)
+        draw.polygon(_band(0.0, 0.0, 0.0, elev_off), fill=water_color)
     elif glacier_km > 0.0:
-        draw.polygon(_radial_band_polygon(frame, a0, a1, 0.0, 0.0, elev_off + glacier_km, elev_off), fill=(224, 237, 242))
+        draw.polygon(_band(0.0, 0.0, elev_off + glacier_km, elev_off), fill=(224, 237, 242))
     # Cap crust/lithosphere depth against the section floor so extreme thickness stays in-wedge.
     max_z = max(frame.depth_km + elev_off, 0.0)
     hcm_c = min(hcm, max_z)
     hml_c = min(hml, max_z)
     if hcm_c > 0.0:
-        draw.polygon(_radial_band_polygon(frame, a0, a1, 0.0, hcm_c, elev_off, elev_off), fill=base_color)
+        draw.polygon(_band(0.0, hcm_c), fill=base_color)
         lower_start = hcm_c * 0.5
         if hcm_c > lower_start:
             tint = float(np.clip((mid_t - 250.0) / 700.0, 0.0, 1.0) * 0.16)
-            draw.polygon(
-                _radial_band_polygon(frame, a0, a1, lower_start, hcm_c, elev_off, elev_off),
-                fill=_mix(base_color, (224, 93, 51), tint),
-            )
+            draw.polygon(_band(lower_start, hcm_c), fill=_mix(base_color, (224, 93, 51), tint))
         moho_tint = float(np.clip((moho_t - 250.0) / 700.0, 0.0, 1.0) * 0.2)
         moho_km = min(hcm_c, max(line / max(frame.vertical_scale, 1e-6), 0.5))
-        draw.polygon(
-            _radial_band_polygon(frame, a0, a1, max(0.0, hcm_c - 2.0 * moho_km), max(0.0, hcm_c - moho_km), elev_off, elev_off),
-            fill=_mix(base_color, (245, 152, 77), moho_tint),
-        )
+        draw.polygon(_band(max(0.0, hcm_c - 2.0 * moho_km), max(0.0, hcm_c - moho_km)), fill=_mix(base_color, (245, 152, 77), moho_tint))
     if hml_c > hcm_c:
-        draw.polygon(_radial_band_polygon(frame, a0, a1, hcm_c, hml_c, elev_off, elev_off), fill=MANTLE_LITHOSPHERE)
+        draw.polygon(_band(hcm_c, hml_c), fill=MANTLE_LITHOSPHERE)
     if is_melt_eligible and draw_hatch and hcm_c > 0.0:
         hatch_top = max(hcm_c - 8.0, 0.0)
         a_mid = 0.5 * (a0 + a1)
@@ -1115,10 +1200,7 @@ def _draw_column_layers(
         draw.line((x0, y0, x1, y1), fill=(255, 210, 120), width=line)
     if plume_role in ("head", "head_footprint"):
         head_km = 4.0 * line / max(frame.vertical_scale, 1e-6)
-        draw.polygon(
-            _radial_band_polygon(frame, a0, a1, 0.0, 0.0, elev_off + head_km, elev_off),
-            fill=PLUME_HEAD_FILL,
-        )
+        draw.polygon(_band(0.0, 0.0, elev_off + head_km, elev_off), fill=PLUME_HEAD_FILL)
 
 
 def _draw_surface_columns(
@@ -1139,26 +1221,36 @@ def _draw_surface_columns(
     plume_by_sample: dict[int, str],
 ) -> None:
     edges = _sample_angle_edges(arc_angles, frame)
+    sin_e = np.sin(edges)
+    cos_e = np.cos(edges)
+    elev_offs = (elev - sea_level) / 1000.0
+    hml_km = hc_km + hm_km
     hatch_stride = 7 * frame.line
     last_hatch_x = -hatch_stride
+    cx = frame.width * 0.5
+    hs = frame.horizontal_scale
     for i in range(len(arc_angles)):
         a0, a1 = float(edges[i]), float(edges[i + 1])
         if a1 <= a0:
             continue
         seabed = float(elev[i])
-        elev_off = (seabed - sea_level) / 1000.0
+        elev_off = float(elev_offs[i])
+        s0, c0, s1, c1 = float(sin_e[i]), float(cos_e[i]), float(sin_e[i + 1]), float(cos_e[i + 1])
+        use_fast = (a1 - a0) <= ARC_SUBDIV_STEP_RAD
         base_color = tuple(np.clip(land_colors[i], 0, 255).astype(int)) if continental[i] else CRUST_OCEANIC
         if seabed >= sea_level:
             before, after = max(i - 1, 0), min(i + 1, len(elev) - 1)
             slope = abs(float(elev[after] - elev[before])) / max(abs(float(distances[after] - distances[before])) * 1000.0, 1.0)
             base_color = _mix(base_color, (212, 216, 200) if slope > 0.08 else (22, 30, 28), 0.14)
-        mid_x, _ = _project_arc_depth(frame, 0.5 * (a0 + a1), 0.0, elev_off)
-        draw_hatch = (mid_x - last_hatch_x) >= hatch_stride
-        if draw_hatch and melt_eligible[i]:
-            last_hatch_x = mid_x
+        draw_hatch = False
+        if melt_eligible[i]:
+            mid_x = cx + (PLANET_RADIUS_KM + elev_off) * (0.5 * (s0 + s1)) * hs
+            if (mid_x - last_hatch_x) >= hatch_stride:
+                draw_hatch = True
+                last_hatch_x = mid_x
         _draw_column_layers(
-            draw, frame, a0, a1, elev_off, seabed, sea_level,
-            float(glacier_km[i]), float(hc_km[i]), float(hc_km[i] + hm_km[i]),
+            draw, frame, a0, a1, s0, c0, s1, c1, use_fast, elev_off, seabed, sea_level,
+            float(glacier_km[i]), float(hc_km[i]), float(hml_km[i]),
             base_color, float(mid_crust_temp[i]), float(moho_temp[i]),
             bool(melt_eligible[i]), draw_hatch, plume_by_sample.get(i),
         )
