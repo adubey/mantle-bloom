@@ -901,8 +901,9 @@ draws passive Stage 1a slabs:
   world with empty `slab_ribbons` and `slab_inventory`.
 
 `width` and `height` use the same `[1, main.MAX_RENDER_DIMENSION_PX]` limit as `/worlds/{world_id}/render`.
-`400` means invalid parameters (including non-finite `depth_km`); `404` means there is no current world;
-`409` means the world has no active surface nodes. The JSON response contains `image_base64` (PNG),
+`400` means invalid parameters including non-finite `depth_km` (`nan`/`inf`); FastAPI returns `422` for
+non-numeric query values (e.g. `depth_km=abc`). `404` means there is no current world; `409` means the
+world has no active surface nodes. The JSON response contains `image_base64` (PNG),
 `world_revision`, `elapsed_years`, the request's plane and position, `arc_length_km`,
 `section_depth_km`, `vertical_exaggeration`, and `show_slabs`.
 
@@ -920,7 +921,8 @@ changes display magnification without changing the server request size, while se
 re-render (prefetch capped at `24` frames when `depth_km > 400`).
 
 **Known geometric limits:**
-- Trace-only front intersection misses strike-parallel cuts positioned behind the trench trace.
+- Trace-only front intersection misses cuts that pass through a slab's footprint without crossing the
+  trench trace (including oblique cuts through a slab's end and strike-parallel cuts behind the trench).
 - Midpoint-line point-parcel transfers can leave visual gaps past `660 km` more than `250 km` from the midpoint.
 - Detached/lower-mantle parcel ellipses are volume symbols, not resolved 3-D slab shapes.
 - Fixed `(0, ±1, 0)` great-circle poles fix cut obliquity against arbitrary trenches (an arbitrary trench-normal cut selector is a UX follow-up).

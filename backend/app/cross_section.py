@@ -258,6 +258,7 @@ def _front_trace_world(
 
     Uses ``plate_a.frame`` for ``side_a_points`` and ``plate_b.frame`` for ``side_b_points``,
     and reuses ``contact_fronts._front_world_midpoint`` and ``_front_upper_normal``.
+    Assumes a single straight strike axis ``s_hat`` (strongly hooked fronts >90 deg can fold bins).
     """
     u_raw = contact_fronts._front_upper_normal(front)
     if u_raw is None:
@@ -589,6 +590,15 @@ def _ribbon_section_segments(
             sign = 1.0 if cos_theta >= 0.0 else -1.0
             sin_signed = float(np.dot(sign * t_sec, s_hat))
             s_int = float(np.dot(p_int - m, s_hat))
+            # Pre-cull off-viewport crossings before querying _sample_fields when finite strike exit
+            # cannot reach the frame (#1275 review).
+            half_arc_km = frame.half_arc_angle * PLANET_RADIUS_KM
+            if abs(cos_theta) > SLAB_STRIKE_PARALLEL_COS:
+                h_max_km = _exit_run_km(s_int, s_min, s_max, sin_signed)
+                if math.isfinite(h_max_km):
+                    end_km = float(arc_int_km) + sign * h_max_km
+                    if max(float(arc_int_km), end_km) < -half_arc_km - 200.0 or min(float(arc_int_km), end_km) > half_arc_km + 200.0:
+                        continue
             elev_offset_km = _sample_trench_elev_offset_km(world, p_int, float(arc_int_km), arc_angles, elev_km)
             segs = _walk_crossing_segments(
                 int(front.front_id), rows, float(arc_int_km), elev_offset_km,
@@ -1459,7 +1469,7 @@ def _inverse_project_arc_depth(frame: _SectionFrame, x: float, y: float) -> tupl
 
 
 def _draw_flow_arrows(
-    draw: ImageDraw.ImageDraw,
+    image: Image.Image,
     frame: _SectionFrame,
     arc_angles: np.ndarray,
     line_samples: np.ndarray,
@@ -1468,10 +1478,12 @@ def _draw_flow_arrows(
     col_lith_base_km: np.ndarray,
     asthenosphere_km: np.ndarray,
 ) -> None:
+    """Draw upper-mantle flow arrows clipped through the sampled asthenosphere mask so no
+    shaft or arrowhead pixel can cross a narrow lithospheric root or leave the wedge (#1275 review)."""
     line = frame.line
-    edges = _sample_angle_edges(arc_angles, frame)
     upper_bottom = min(frame.depth_km, TRANSITION_ZONE_DEPTH_KM)
     flow_max = max(float(np.max(np.abs(flow_along), initial=0.0)), 1e-15)
+    glyphs = []
     for j, value, depth, asthenosphere in zip(
         line_samples, flow_along, depth_km, asthenosphere_km,
     ):
@@ -1489,23 +1501,23 @@ def _draw_flow_arrows(
         head_x, head_y = end_x - ux * 5 * line, end_y - uy * 5 * line
         p1 = (head_x + nx * 3 * line, head_y + ny * 3 * line)
         p2 = (head_x - nx * 3 * line, head_y - ny * 3 * line)
-        # Check every glyph vertex against the local column's lithosphere base so arrows
-        # never paint into thicker neighboring lithosphere (#1275 review).
-        inside = True
-        for vx, vy in ((x, y), (end_x, end_y), p1, p2):
-            v_alpha, v_depth = _inverse_project_arc_depth(frame, vx, vy)
-            local_i = int(np.clip(np.searchsorted(edges, v_alpha, side="right") - 1, 0, len(col_lith_base_km) - 1))
-            if (
-                abs(v_alpha) > frame.half_arc_angle
-                or v_depth < float(col_lith_base_km[local_i])
-                or v_depth > upper_bottom
-            ):
-                inside = False
-                break
-        if not inside:
-            continue
-        draw.line((x, y, end_x, end_y), fill=(71, 236, 210), width=2 * line)
-        draw.polygon(((end_x, end_y), p1, p2), fill=(71, 236, 210))
+        glyphs.append((x, y, end_x, end_y, p1, p2))
+    if not glyphs:
+        return
+    # Exact sampled asthenosphere silhouette mask (same formula as _draw_mantle_shells/columns).
+    mask = Image.new("L", (frame.width, frame.height), 0)
+    mdraw = ImageDraw.Draw(mask)
+    clamped_base = np.minimum(col_lith_base_km, upper_bottom)
+    top_edge = _subdivided_edge(frame, arc_angles, clamped_base, np.zeros_like(clamped_base))
+    floor_edge = _arc_curve_points(frame, upper_bottom)[::-1]
+    if len(top_edge) + len(floor_edge) >= 3:
+        mdraw.polygon(top_edge + floor_edge, fill=255)
+    layer = image.copy()
+    ldraw = ImageDraw.Draw(layer)
+    for x, y, end_x, end_y, p1, p2 in glyphs:
+        ldraw.line((x, y, end_x, end_y), fill=(71, 236, 210), width=2 * line)
+        ldraw.polygon(((end_x, end_y), p1, p2), fill=(71, 236, 210))
+    image.paste(layer, (0, 0), mask)
 
 
 def render_png_base64(
@@ -1600,7 +1612,7 @@ def render_png_base64(
     asthenosphere_thickness_km = np.maximum(upper_bottom - lithosphere_base_km, 0.0)
     flow_depth_km = lithosphere_base_km + asthenosphere_thickness_km * 0.5
     _draw_flow_arrows(
-        draw, frame, arc_angles, line_samples, flow_along, flow_depth_km, col_lith_base_km, asthenosphere_thickness_km,
+        image, frame, arc_angles, line_samples, flow_along, flow_depth_km, col_lith_base_km, asthenosphere_thickness_km,
     )
 
     image = image.resize((output_width, output_height), Image.Resampling.BOX)

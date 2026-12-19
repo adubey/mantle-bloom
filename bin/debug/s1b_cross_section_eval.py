@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import base64
 import copy
+import hashlib
 import io
 import json
 import math
@@ -133,7 +134,7 @@ def _scan_coverage(w) -> tuple[dict, dict]:
             straddle_parcels = [p for p in parcels_1000 if 560.0 <= p.depth_km <= 760.0]
             if straddle_segs or straddle_parcels:
                 max_cos = max((abs(s.cos_theta) for s in segs_1000), default=0.0)
-                gap_km = _ribbon_660_gap_km(segs_1000, parcels_1000)
+                gap_km, per_front_gaps = _ribbon_660_gap_km(segs_1000, parcels_1000)
                 score = (
                     1 if max_cos >= 0.7 else 0,
                     len(straddle_segs),
@@ -141,7 +142,7 @@ def _scan_coverage(w) -> tuple[dict, dict]:
                     max_cos,
                 )
                 if best_1000 is None or score > best_1000[0]:
-                    best_1000 = (score, angle, pos, max_cos, gap_km, [p.depth_km for p in straddle_parcels])
+                    best_1000 = (score, angle, pos, max_cos, gap_km, per_front_gaps, [p.depth_km for p in straddle_parcels])
 
             # 2,890 km: prefer deepest in-corridor parcel (esp. >= 1,700 km).
             if parcels_2890:
@@ -155,10 +156,12 @@ def _scan_coverage(w) -> tuple[dict, dict]:
         _, a, p, mc, mz, ns = best_350
         frame_350 = {"plane_angle_deg": a, "position_index": p, "max_abs_cos_theta": mc, "max_z_km": mz, "segment_count": ns}
     if best_1000 is not None:
-        _, a, p, mc, gap, pd = best_1000
+        _, a, p, mc, gap, per_front_gaps, pd = best_1000
         frame_1000 = {
             "plane_angle_deg": a, "position_index": p, "max_abs_cos_theta": mc,
-            "ribbon_660_to_parcel_gap_km": gap, "straddle_parcel_depths_km": sorted(pd)[:8],
+            "ribbon_660_to_parcel_gap_km": gap,
+            "ribbon_660_gaps_by_front_km": per_front_gaps,
+            "straddle_parcel_depths_km": sorted(pd)[:8],
         }
     if best_2890 is not None:
         _, a, p, dp, dc, pd = best_2890
@@ -178,18 +181,28 @@ def _scan_coverage(w) -> tuple[dict, dict]:
     return coverage, {"350": frame_350, "1000": frame_1000, "2890": frame_2890}
 
 
-def _ribbon_660_gap_km(segs, parcels) -> float | None:
+def _ribbon_660_gap_km(segs, parcels) -> tuple[float | None, dict[str, float]]:
+    """Measure sea-level-datum distance from each front's terminal row (>= 560 km) to the nearest sub-660 parcel."""
     sub660 = [p for p in parcels if p.depth_km >= 660.0]
-    deep_ends = [s for s in segs if s.z_bot_km >= 560.0]
-    if not sub660 or not deep_ends:
-        return None
-    best = None
-    for s in deep_ends:
-        for p in sub660:
-            d = math.hypot(s.arc_end_km - p.arc_dist_km, s.z_bot_km - p.depth_km)
-            if best is None or d < best:
-                best = d
-    return best
+    if not sub660 or not segs:
+        return None, {}
+    # Pick the terminal (deepest) segment per front reaching the 660 handoff zone (#1275 review).
+    terminals = {}
+    for s in segs:
+        z_sea_km = s.z_bot_km - s.elev_offset_km
+        if z_sea_km < 560.0:
+            continue
+        prev = terminals.get(s.front_id)
+        if prev is None or z_sea_km > (prev.z_bot_km - prev.elev_offset_km):
+            terminals[s.front_id] = s
+    if not terminals:
+        return None, {}
+    per_front: dict[str, float] = {}
+    for fid, s in sorted(terminals.items()):
+        z_sea_km = s.z_bot_km - s.elev_offset_km
+        d_min = min(math.hypot(s.arc_end_km - p.arc_dist_km, z_sea_km - p.depth_km) for p in sub660)
+        per_front[str(fid)] = round(d_min, 3)
+    return min(per_front.values()), per_front
 
 
 def _diff_pixels_in_depth_band(
@@ -211,17 +224,21 @@ def _diff_pixels_in_depth_band(
     return count
 
 
-def _empty_slab_copy(w):
+def _clone_with(w, *, keep_ribbons: bool, keep_inventory: bool):
     clone = copy.copy(w)
-    clone.slab_ribbons = slabs.SlabRibbon()
-    clone.slab_inventory = slabs.SlabInventory()
+    if not keep_ribbons:
+        clone.slab_ribbons = slabs.SlabRibbon()
+    if not keep_inventory:
+        clone.slab_inventory = slabs.SlabInventory()
     return clone
 
 
 def _run_pixel_checks(w, cuts: dict, precheck: dict, captures_dir: Path | None) -> dict:
     if captures_dir is not None:
         captures_dir.mkdir(parents=True, exist_ok=True)
-    empty_w = _empty_slab_copy(w)
+    empty_w = _clone_with(w, keep_ribbons=False, keep_inventory=False)
+    no_ribbons_w = _clone_with(w, keep_ribbons=False, keep_inventory=True)
+    no_inventory_w = _clone_with(w, keep_ribbons=True, keep_inventory=False)
     results = {}
 
     specs = (
@@ -238,23 +255,38 @@ def _run_pixel_checks(w, cuts: dict, precheck: dict, captures_dir: Path | None) 
         b64_on, _ = cross_section.render_png_base64(w, angle, pos, WIDTH, HEIGHT, depth_km=depth_km, show_slabs=True)
         b64_off, _ = cross_section.render_png_base64(w, angle, pos, WIDTH, HEIGHT, depth_km=depth_km, show_slabs=False)
         b64_emp, _ = cross_section.render_png_base64(empty_w, angle, pos, WIDTH, HEIGHT, depth_km=depth_km, show_slabs=True)
+        b64_norib, _ = cross_section.render_png_base64(no_ribbons_w, angle, pos, WIDTH, HEIGHT, depth_km=depth_km, show_slabs=True)
+        b64_noinv, _ = cross_section.render_png_base64(no_inventory_w, angle, pos, WIDTH, HEIGHT, depth_km=depth_km, show_slabs=True)
         arr_on = _decode_rgb(b64_on)
         arr_off = _decode_rgb(b64_off)
         arr_emp = _decode_rgb(b64_emp)
+        arr_norib = _decode_rgb(b64_norib)
+        arr_noinv = _decode_rgb(b64_noinv)
         total_diff = int(np.count_nonzero(np.any(arr_on != arr_off, axis=-1)))
         frame = cross_section._build_section_frame(angle, pos, WIDTH, HEIGHT, depth_km, line=1)
         band_diff = _diff_pixels_in_depth_band(arr_on, arr_off, frame, lo_km, hi_km)
+        # Separate ribbon vs. inventory contributions so parcels cannot mask missing ribbons (#1275 review).
+        ribbon_band_diff = _diff_pixels_in_depth_band(arr_on, arr_norib, frame, lo_km, hi_km)
+        parcel_band_diff = _diff_pixels_in_depth_band(arr_on, arr_noinv, frame, lo_km, hi_km)
         parity_diff = int(np.count_nonzero(np.any(arr_off != arr_emp, axis=-1)))
         if captures_dir is not None:
             Image.fromarray(arr_on).save(captures_dir / f"s1b-{key}km-slabs-on.png")
             Image.fromarray(arr_off).save(captures_dir / f"s1b-{key}km-slabs-off.png")
-        passed = (parity_diff == 0) and (not required or band_diff >= MIN_DIFF_PIXELS)
+        if key == "350":
+            population_ok = ribbon_band_diff >= MIN_DIFF_PIXELS
+        elif key == "1000":
+            population_ok = ribbon_band_diff >= MIN_DIFF_PIXELS and parcel_band_diff >= MIN_DIFF_PIXELS
+        else:
+            population_ok = (not required) or (parcel_band_diff >= MIN_DIFF_PIXELS)
+        passed = (parity_diff == 0) and population_ok
         results[key] = {
             "cut": cut,
             "required": required,
             "band_km": [lo_km, hi_km],
             "total_diff_pixels": total_diff,
             "band_diff_pixels": band_diff,
+            "ribbon_band_diff_pixels": ribbon_band_diff,
+            "parcel_band_diff_pixels": parcel_band_diff,
             "parity_diff_pixels": parity_diff,
             "pass": passed,
         }
@@ -314,21 +346,50 @@ def _measure_baseline(baseline_dir: Path, world_path: Path, angle: float, pos: i
     return json.loads(proc.stdout.strip().splitlines()[-1])
 
 
+def _load_or_evolve_world(args: argparse.Namespace, captures_dir: Path | None) -> tuple[object, Path, str]:
+    name = f"world-{args.seed}-d{args.density}-f{args.f_seed}-{args.steps}myr.mbworld"
+    world_path = Path(args.world_path).expanduser() if args.world_path else (
+        (captures_dir / name) if captures_dir else Path(f"/tmp/{name}")
+    )
+    meta_path = world_path.with_suffix(".meta.json")
+    if args.reuse_world and world_path.exists():
+        raw = world_path.read_bytes()
+        sha = hashlib.sha256(raw).hexdigest()
+        w = persistence.load_world_bytes(raw)
+        if int(getattr(w, "seed", -1)) != args.seed:
+            raise SystemExit(f"World seed mismatch: file has {getattr(w, 'seed', None)}, expected {args.seed}")
+        if float(getattr(w, "node_density", -1.0)) != args.density:
+            raise SystemExit(f"World density mismatch: file has {getattr(w, 'node_density', None)}, expected {args.density}")
+        if int(getattr(w, "steps_taken", -1)) != args.steps:
+            raise SystemExit(f"World steps mismatch: file has {getattr(w, 'steps_taken', None)}, expected {args.steps}")
+        if meta_path.exists():
+            meta = json.loads(meta_path.read_text())
+            if meta.get("sha256") != sha or meta.get("f_seed") != args.f_seed:
+                raise SystemExit(f"World provenance mismatch in {meta_path}")
+        return w, world_path, sha
+
+    w = _evolve_dev_world(args.seed, args.density, args.f_seed, args.steps)
+    raw = persistence.save_world_bytes(w)
+    sha = hashlib.sha256(raw).hexdigest()
+    world_path.parent.mkdir(parents=True, exist_ok=True)
+    world_path.write_bytes(raw)
+    meta_path.write_text(json.dumps({
+        "seed": args.seed,
+        "node_density": args.density,
+        "f_seed": args.f_seed,
+        "steps_1myr": args.steps,
+        "sha256": sha,
+    }, indent=2) + "\n")
+    return w, world_path, sha
+
+
 def _cmd_eval(args: argparse.Namespace) -> None:
     t_start = time.perf_counter()
     captures_dir = Path(args.captures_dir).expanduser() if args.captures_dir else None
     if captures_dir is not None:
         captures_dir.mkdir(parents=True, exist_ok=True)
 
-    world_path = Path(args.world_path).expanduser() if args.world_path else (
-        (captures_dir / f"world-{args.seed}-{args.steps}myr.mbworld") if captures_dir else Path("/tmp/s1b-eval.mbworld")
-    )
-    if args.reuse_world and world_path.exists():
-        w = persistence.load_world_bytes(world_path.read_bytes())
-    else:
-        w = _evolve_dev_world(args.seed, args.density, args.f_seed, args.steps)
-        world_path.parent.mkdir(parents=True, exist_ok=True)
-        world_path.write_bytes(persistence.save_world_bytes(w))
+    w, world_path, world_sha = _load_or_evolve_world(args, captures_dir)
 
     precheck = _data_precheck(w)
     coverage, cuts = _scan_coverage(w)
@@ -339,12 +400,14 @@ def _cmd_eval(args: argparse.Namespace) -> None:
     baseline_lat = None
     ratio_2890 = None
     latency_pass = None
+    latency_status = "unmeasured"
     if args.baseline_dir:
         baseline_lat = _measure_baseline(
             Path(args.baseline_dir), world_path, lat_cut["plane_angle_deg"], lat_cut["position_index"], args.repeats,
         )
         ratio_2890 = branch_lat["2890"]["median_ms"] / max(baseline_lat["median_ms"], 1e-6)
         latency_pass = ratio_2890 <= MAX_LATENCY_RATIO
+        latency_status = "pass" if latency_pass else "fail"
 
     prefetch_est = {
         "shallow_120_frames_s": round(120 * branch_lat["350"]["median_ms"] / 1000.0, 2),
@@ -352,12 +415,14 @@ def _cmd_eval(args: argparse.Namespace) -> None:
     }
 
     checks_ok = all(item["pass"] for item in pixel_checks.values())
-    overall_pass = checks_ok and (latency_pass is not False)
+    # Require a measured origin/main baseline for Gate S1b overall_pass (#1275 review).
+    overall_pass = checks_ok and (latency_pass is True)
     report = {
         "seed": args.seed,
         "node_density": args.density,
         "f_seed": args.f_seed,
         "steps_1myr": args.steps,
+        "world_sha256": world_sha,
         "wall_seconds": round(time.perf_counter() - t_start, 2),
         "peak_rss_mb": round(_peak_rss_mb(), 1),
         "data_precheck": precheck,
@@ -369,6 +434,7 @@ def _cmd_eval(args: argparse.Namespace) -> None:
         "ratio_2890_vs_baseline_350": round(ratio_2890, 3) if ratio_2890 is not None else None,
         "latency_pass_bar": MAX_LATENCY_RATIO,
         "latency_pass": latency_pass,
+        "latency_status": latency_status,
         "prefetch_batch_estimate_s": prefetch_est,
         "overall_pass": overall_pass,
     }

@@ -916,6 +916,37 @@ def test_flow_arrows_do_not_paint_into_thick_neighbor_lithosphere(monkeypatch):
             assert depth >= 420.0 - 15.0
 
 
+def test_flow_arrows_do_not_cross_narrow_lithospheric_root(monkeypatch):
+    """Regression (#1275 review): a shaft must be masked out across a root between its endpoints."""
+    def _root_fields(_world, points):
+        fields = _sized_ocean_fields(len(points))
+        arc_km = np.arctan2(points[:, 1], points[:, 0]) * cross_section.PLANET_RADIUS_KM
+        # 100 km base everywhere except a narrow 420 km root from +50 to +110 km.
+        in_root = (arc_km >= 50.0) & (arc_km <= 110.0)
+        fields["mantle_lithosphere_thickness_m"] = np.where(in_root, 385_000.0, 65_000.0)
+        return fields, np.zeros(len(points), dtype=bool), points
+
+    monkeypatch.setattr(cross_section, "_sample_fields", _root_fields)
+    monkeypatch.setattr(cross_section, "_biome_colors", lambda _w, pts, _e: np.zeros((len(pts), 3)))
+    monkeypatch.setattr(cross_section.orogeny, "moho_temperature_c", lambda hc, hm, lag: np.zeros_like(hc))
+    monkeypatch.setattr(cross_section, "_geotherm_temperature", lambda hc, hm, lag, depth: np.zeros_like(depth))
+    monkeypatch.setattr(cross_section.mantle, "world_flow_at", lambda _w, pts: np.tile([0.0, 1.0, 0.0], (len(pts), 1)))
+    world = SimpleNamespace(
+        node_density=4.0, sea_level_m=0.0, elapsed_years=0.0, solar_multiplier=1.0,
+        steps_taken=0, mantle_centers=[], pending_magma_parcels=[],
+    )
+    b64, _ = cross_section.render_png_base64(world, 0.0, 0, 1100, 611, depth_km=2890.0)
+    pixels = np.asarray(Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB"))
+    teal = np.all(pixels == (71, 236, 210), axis=-1)
+    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 2890.0, line=1)
+    ys, xs = np.nonzero(teal)
+    for y, x in zip(ys, xs):
+        alpha, depth = cross_section._inverse_project_arc_depth(frame, float(x) + 0.5, float(y) + 0.5)
+        arc_km = alpha * cross_section.PLANET_RADIUS_KM
+        if 55.0 <= arc_km <= 105.0:
+            assert depth >= 420.0 - 15.0
+
+
 def test_zero_thickness_ribbon_row_still_advances_horizontal_run():
     """Regression (#1275 review): a zero-volume row must advance h_cum rather than stall."""
     frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 700.0, line=1)
