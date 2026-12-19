@@ -1,12 +1,16 @@
 # RFC 0023: Plates are pulled by slabs that exist: persistent boundaries, slab ribbons and slab-driven flow
 
-- **Status:** Accepted (2026-12-06)
+- **Status:** Accepted (revised 2026-12-18 after #1180 G2 failure and #1261 unified boundaries; accepted 2026-12-06)
 - **Date:** 2026-12-06
 - **Tracking issue:** #1172
+- **Revisions:** dated entries, newest first, are in the [Revision note](#revision-note) near the end.
 - **Related:** #1170 (the exploration this RFC comes from; its
   [Exploration summary](https://github.com/adubey/mantle-bloom/issues/1170) and
   [`analysis/issue1170/`](../analysis/issue1170/README.md)),
-  #1134 (contact fronts; closed 2026-12-06 and absorbed as Phase 1a), #995 and #998 (why RFC 0021 paused), #957 (RFC
+  #1134 (contact fronts; closed 2026-12-06 and absorbed as Phase 1a),
+  #1261 (persistent boundaries unified unconditionally on `ContactFront`, merged 2026-12-18; [`analysis/issue1261/`](../analysis/issue1261/README.md)),
+  #1180 (original Phase 1b/1c/G2 evidence that motivated the 2026-12-18 re-staging; [`analysis/rfc0023/g2-diagnosis-1180.md`](../analysis/rfc0023/g2-diagnosis-1180.md)),
+  #995 and #998 (why RFC 0021 paused), #957 (RFC
   0021 tracking), #942 (force breakdown), #318, #315 and #320 (collision polarity and crust transfer), #177 (arc-budgeted
   margin retreat); RFCs [0021](0021-plate-force-calibration.md) (plate forces; this RFC is its alternative C and supplies
   the slab memory its T2 lacked), [0008](0008-craton-collision-jamming.md) (contact brake),
@@ -95,18 +99,19 @@ concentrates, and in this model only the random flow does. The code-default forc
   two plates close, whether or not anything is removed.
 - **`C`.** How far a front's slab has been consumed, as a length: the consumed area divided by the front's length.
   Ocean floor 100 km deep-equivalent along a front gives `C` = 100 km.
-- **`L_sink` (250 km) and `L̄`.** `L_sink` is the `C` at which pull is full, as today. `L̄` is the average of
-  `min(C, L_sink)` over one step, which is what pull actually uses.
+- **`L_sink` (250 km) and `L̄_ribbon`.** `L_sink` is the reference sink length (`SUBDUCTION_LSINK_M`, 250 km), which sets
+  the default pull depth `z_pull = L_sink × sin 58° = 212 km`. `L̄_ribbon` is the step-mean equivalent slab length
+  (`Σ Δz_k / sin 58°`, capped at `z_pull / sin 58°`) integrated over one step for Stage 2a pull and drag.
 - **Attached side.** The plate whose slab hangs from it. It is the one side of a front that pulls.
 - **Ribbon.** The record of ocean floor that went down at a trench, kept as slices, one per million years.
 - **Inventory.** Slab no longer attached to a plate: detached, deeper than 660 km, or removed where no front
-  was. It sinks slowly and, from Phase 3, drives mantle flow.
+  was. It sinks slowly and, from Stage 2b, drives mantle flow.
 - **Opening balance.** The slab volume a world already holds when it is created.
 - **Pull depth (212 km).** Slab above this depth pulls its plate directly. See the figure below.
 - **Detachment and jam.** A jam is a continent arriving at a trench and stopping it. Detachment is the slab breaking
   off its plate.
 - **Trench system.** Neighbouring fronts of the same plate pair, treated together when choosing initial slabs.
-- **Saturation.** A step in which Phase 3's flow cap had to scale the slab-driven flow down.
+- **Saturation.** A step in which Stage 2b's flow cap had to scale the slab-driven flow down.
 
 ## Proposed solutions
 
@@ -158,9 +163,9 @@ inventory) are marked on it.
   - **Laramide.** Liu et al. tie the Laramide orogeny to the Shatsky Rise conjugate plateau passing under North America.
     Uplift followed the plateau's eclogitization and removal, not its arrival [[Liu et al., 2010]](#ref-liu2010).
   - **The arc.** On Earth, the volcanic arc shuts off above a flat slab, because no hot mantle wedge is left between
-    slab and plate. This RFC follows that behaviour on the owner's decision of 2026-12-06. A source quoting the volcanic
-    gaps is to be cited before G3b; the abstracts checked here do not state them. A reviewer reports that Pérez-Gussinyé
-    et al. (2008), on Andean volcanic and elastic-thickness data, supports it. That is to be verified before use.
+    slab and plate [[Gutscher et al., 2000]](#ref-gutscher2000). This RFC follows that behaviour on the owner's decision
+    of 2026-12-06; the flat-slab volcanic gap literature was verified in #1175 (PR #1177), alongside the Lallemand et al.
+    (2005) §4.4 shallow-dip medians (`42.5 ± 9.5°` oceanic, `27.5 ± 8.5°` continental).
 - **Slabs detach, sink and are eventually assimilated.**
   - In 3-D collision models, old, strong slabs break off 20–25 Myr after continental collision begins, and young or
     weak slabs about 10 Myr after. The tear then migrates along strike, at 100–150 mm/yr for old slabs and up to
@@ -186,93 +191,124 @@ closing share, and P1 found the UI default's trenches already last.
 material. It is the most physical option, but every per-node field, ledger and renderer assumes one surface plate per
 location. It is out of scope unless the slab ribbons below prove insufficient.
 
-**D. Slab memory, initial slabs and slab-driven flow, staged (recommended).**
-- **Phase 1 (the MVS).**
-  - Persistent contact fronts remember how much plate has actually gone down at each trench, and on which side.
-  - Only that side pulls, and its pull ramps with the consumed length, so a new contact must be forced through its
-    first few hundred km before it pulls in full.
-  - Each trench also records what went down, as its slab ribbon, so the material stays in the model and in saves.
-  - A new world starts with slabs at a concentrated set of trenches, and an exogenous warm-up pressure stands in for
-    the flow those slabs would drive.
-- **Phase 2.** The ribbon takes on geometry and physics: a dip, pull from the slab's real depth, detachment, and the
-  arc's position.
-- **Phase 3.** Mantle flow driven by the slabs, replacing the random centres and their ×4, with assimilation.
+**D. Physical slabs first (with zoomable cutaway visualization), then coupled force and convection calibration (recommended, revised 2026-12-18).**
+- **Stage 0 (landed on `main`).**
+  - G0 (`#1173`, PR #1183): held-out seed freeze, `bin/debug/slab_scorer.py`, and pre-#1261 baseline.
+  - Phase 1a + G1 (`#1174`, PR #1178) and unified boundaries (`#1261`, PR #1266 / PR #1269): `ContactFront` runs
+    unconditionally on every world with unified `CollisionPolarity`, non-slab-pull boundary consumers read front
+    geometry, and `SlabRibbon`, `SlabInventory` and `SlabLedger` are defined with a fixed `.bloom` v5 save schema.
+  - Phase 1d (`#1175`, PR #1177): fading regional warm-up utilities in `mantle.py` and Phase 2 literature verification.
+- **Stage 1 (the MVS — passive physical slabs + zoomable cutaway).**
+  - Run one-sided slab recording, 3-D ribbon geometry (shallow/deep dips and flat slabs), detachment (continental jam
+    and trench death), transfer below 660 km into `SlabInventory`, and lower-mantle sinking + assimilation to 2,890 km
+    unconditionally on every world, **without changing plate forces yet**.
+  - Seed initial slabs at world generation using a configurable `f_seed` (final seeding density decided in Stages 2–3).
+  - Make the cutaway side view (`cross_section.py`, `MantleCrossSection.tsx`) **zoomable in depth** from the existing
+    350 km lithosphere slice out to the 2,890 km core–mantle boundary, and draw both attached dipping ribbons and
+    detached lower-mantle slab remnants in it.
+- **Stage 2 (wire physical slabs into plate forces, mantle convection and arcs, behind explicit knobs).**
+  - **2a:** Compute one-sided slab pull and drag directly from each attached ribbon's submerged weight and vertical
+    extent (`z ≤ z_pull`), with attached-side jam/terrane couplings, replacing the provisional Phase 1b `C / L_sink`
+    proxy.
+  - **2b:** Drive mantle flow from `SlabInventory` and attached ribbons (configurable via `slab_attached_flow` and
+    blended smoothly with `mantle_flow_multiplier` from ×4 random down to ×1 or 0 slab-only flow).
+  - **2c (optional, separately gated):** Move `continental_arc_band` onto each ribbon's 110 km depth line, with
+    flat-slab arc shutoff.
+- **Stage 3 (joint parameter exploration & coupled calibration).**
+  - With real 3-D slabs visible in the cutaway and wired to both plate pull and mantle convection, calibrate the coupled
+    parameters together (pull strength/`z_pull`, slab suction `k_suction`/depth law, background flow weight, initial
+    seeding density `f_seed`, and resistance), then adopt the passing settings as the default for new worlds.
 
-Each phase ships alone and is gated alone.
+Each stage ships cleanly behind its own invariants and gate.
 
-**Recommendation: D.** It puts the missing state in the model, first as the cheapest physically grounded piece. Each
-later phase replaces a stand-in from the phase before: the warm-up pressure is replaced by slab-driven flow, and the
-fixed sink length by a ribbon's real depth. The owner chose on 2026-12-06 to start worlds with subducted slabs, to allow
-an exogenous warm-up pressure in the MVP, to include all three phases in this RFC, to keep ribbon data in saves, to
-follow Earth's flat-slab arc behaviour, and to assign initial slabs at random in premade and painted worlds. After round-3 review it also chose: an attached
-slab's weight is divided between pull and flow so no part is counted twice, with the literature's split (attached slab
-pulls only) kept as a setting the owner can pick; initial slabs hold only what fits above 660 km in the ribbon; and
-polarity flips are not modelled.
+**Recommendation: D.** The original 2026-12-06 plan attempted to pass G2's subduction-concentration gate with Phase 1's
+slab-pull proxy alone while static ×4 random mantle flow remained active underneath. In #1180 (PR #1196,
+[`analysis/rfc0023/g2-diagnosis-1180.md`](../analysis/rfc0023/g2-diagnosis-1180.md)), three gate iterations (RFC knob
+sweeps plus both pre-authorized Phase 1 fallback rungs) and three post-budget MVP repairs all left pulling share `S1`
+stuck near `~0.44–0.47` and failed Gate G2. Specifically, on the 10-seed default A4 ladder
+(`analysis/rfc0023/g2-10seed-evaluation.json`), `memory_does_not_concentrate` was `false` (`ΔS2` reached `+0.105 / +0.176 / +0.132`),
+while `memory_adds_nothing_beyond_one_sided` and `initial_slabs_dont_survive` both fired (`true`); changing `A1m -> A1`
+(onset side, removing the closing-speed gate, and adding attachment couplings under ×4 flow) moved 200 Myr `S1` from
+`0.307` to `0.480` and `S2` from `0.562` down to `0.397`. `memory_does_not_concentrate` fired only in the post-budget
+combo MVP (`g2-mvp-combo-evaluation.json`). On 2026-12-17/18 the owner decided to pause standalone Phase 1b tuning,
+complete persistent boundaries as first-class objects first (#1261), and build and draw physical slabs in a zoomable
+cutaway view first (Stage 1, split into S1a passive slabs and S1b cutaway), wire them cleanly into plate pull and
+mantle convection (Stage 2), and calibrate both couplings — including flow amplitude vs. flow geometry and one-sided vs.
+memory attribution — jointly once both exist (Stage 3). Earlier 2026-12-06 owner decisions stand: start new worlds with
+initial slabs (density tunable in Stage 3; pre-Stage-1 loaded saves stay unseeded), keep ribbon data in saves, follow
+Earth's flat-slab arc behaviour, assign initial slabs at random in premade and painted worlds, split attached-slab
+weight between pull and flow by default (`pull_only` kept as a setting), keep only slab above 660 km in the initial
+ribbon, and do not model polarity flips.
 
 ## Design
 
-### Order within a step (with `slab_memory` on)
+### Order within a step
 
 `world.step_world_progress` runs the motion solve before the collision-polarity prepass, and the deform pass after it.
-Slab state is read and written at fixed points in that order:
+Persistent `ContactFront` construction, matching, and topology re-homing already run unconditionally on every world
+(#1261). Stage 1 adds unconditional passive slab recording, ribbon geometry, detachment, and lower-mantle sinking in
+that same order without altering plate forces; Stage 2 wires the slab state into the motion solve (`slab_pull_enabled`)
+and mantle flow (`slab_flow_enabled`):
 
 ![Five boxes in a row: motion solve, prepass, deform, commit, topology, each with what it reads and writes, and a return arrow showing that decisions at commit act from the next step.](figures/0023-step-order.svg)
 
-1. **Motion solve** (`torque.shift_plates_quasistatic`, now given the step length).
-   - **What it reads.** The fronts as the previous step left them. Each band node finds its front, and the pull reads
-     that front's attached side.
-   - **What it stores.** The pull and drag lengths it used, on each front side (`L̄_solve` in Phase 1), and the warm-up's
-     step-mean weight. They are cleared at the end of the step, and listed with the other derived scratch
-     (`npz_save._DERIVED_SCRATCH`, `persistence._drop_derived_caches`).
-   - **Everything else is frozen.** Clocks, attachment and `C` are not changed here.
+1. **Flow snapshot & motion solve** (`torque.shift_plates_quasistatic`, given the step length).
+   - **Stage 1 (passive):** The motion solve keeps today's force and flow paths unchanged so Stage 1 is bit-identical
+     for authoritative plate dynamics.
+   - **Stage 2b (slab flow):** When `slab_flow_enabled` is on, the slab-driven mantle flow snapshot is built once at
+     the start of the step on the 3,072-point HEALPix grid from `slab_inventory` and attached ribbons as committed at
+     the end of the previous step. Every reader in the step reads that snapshot.
+   - **Stage 2a (ribbon pull):** When `slab_pull_enabled` is on, each band node reads its `ContactFront`'s attached
+     side and step-mean ribbon pull/drag values (`L̄_ribbon`, integrated over `dt ≤ 2 Myr` from the state committed at
+     the end of the previous step, storing derived per-step scratch cleared at step end in `npz_save._DERIVED_SCRATCH`
+     and `persistence._drop_derived_caches`).
+   - **Everything else is frozen.** Clocks, attachment, ribbons, dips, and `C` are not changed during the solve.
 2. **Prepass** (`collision_polarity.observe_contacts`). Plates have moved and none has deformed. Fronts are rebuilt
-   from the moved geometry and matched to the stored ones (Phase 1a). Geometry (normal, length, class) is updated. Slab
-   state is carried by identity, not grown.
-   - **Polarity evidence.** The prepass also records slab and arc polarity evidence. With `slab_memory` on, it reads the
-     front's attached side for slab evidence. Arc evidence keeps today's band until Phase 2b switches it to the
-     ribbon's arc band, attributed to the front's other plate, so G3b gates it.
+   from the moved geometry and matched to the stored ones (unconditional since #1261). Geometry (normal, length, class)
+   is updated. Slab state is carried by identity (overlap-weighted on splits), not grown.
+   - **Polarity evidence.** The prepass records slab and arc polarity evidence. When `slab_couplings_enabled` is on, slab
+     evidence reads the front's attached side; arc evidence keeps today's band until Stage 2c switches it to the
+     ribbon's arc band (gated by Gate S2b).
 3. **Deform** (`_retreat` inside each plate's `deform()`). Each cell that goes down the trench is attributed to the
    front side it went down at, using the `subducted = removed & ~donors` mask that `record_sink_by_mask` books. Terrane
    donors, docked plateau patches and suture donors are therefore excluded.
    - **Oceanic-coded cells** add their area to that side's consumption tally, and their volume and entry data to its
      ribbon tally.
    - **Continental cells** (#177 margins, or a continent following its slab) add their mantle lithosphere to the
-     inventory, at the surface. They add nothing to `C` or the ribbon, so a ribbon holds ocean floor only and every
-     load in it is positive.
+     inventory, at their spatial location at the surface. They add nothing to `C` or the ribbon, so a ribbon holds ocean
+     floor only and every load in it is positive.
    - **A cell with no front side** within the match distance (an interior carve, or a band node no front covers) goes
-     to an `unfronted` tally.
-4. **Commit** (`collision_polarity.finish_deform_pass`, which now takes the step length). The step's tallies grow `C`,
-   ribbons and the inventory under the attachment rule (Phase 1b). Clocks advance, and every time stamped here is the
-   step's end, `t₀ + dt`, so a long step followed by a short quiet one is not read as a long silence. Thresholds
-   crossed in this step take effect from the next motion solve: detachment and trench death.
-5. **Topology.** Inside `merge_split.apply_topology_changes`, fronts are re-homed for merges, removals and
-   defragmentation, through a new `collision_polarity` hook. This runs before `rift_damage.damage_pass`, which runs
-   within it. `collision_polarity.end_topology` then re-homes them for splits. Both happen before the gap fill, which
-   doesn't change plate ids.
+     to spatially binned `unfronted` tallies (binned per HEALPix `nside = 16` cell before booking to `slab_inventory`,
+     not averaged globally).
+4. **Commit** (`collision_polarity.finish_deform_pass`, given the step length). Runs unconditionally in Stage 1: the
+   step's tallies grow `C`, ribbons, and `slab_inventory` under the one-sided attachment rule, updating `slab_ledger`.
+   New ribbon segments freeze their entry shallow dip (`δ_s`) and entry `down_dip_length_m` at commit; segments crossing
+   125 km freeze their deep dip (`δ_d`) from the overriding plate and that step's solve velocity (never retroactively
+   re-dipping already-buried segments). Clocks advance with every timestamp stamped at step end (`t₀ + dt`), detachment
+   (`T_break(a)` / `T_dead`) and 660 km transfer move segments to `slab_inventory` at each segment's actual 3-D
+   surface projection and depth, and lower-mantle sinking + assimilation advance inventory parcels over `dt`. Thresholds
+   crossed here take effect from the next motion solve.
+5. **Topology.** Inside `merge_split.apply_topology_changes`, `collision_polarity.rehome_pre_merge` and
+   `collision_polarity.rehome_pre_split` re-home fronts and ribbons for merges, removals, and defragmentation before
+   `rift_damage.damage_pass`, and `collision_polarity.end_topology` re-homes them for splits (detaching retired or
+   opposite-side ribbons at each segment's actual 3-D position and depth *before* parent geometry is discarded). Both
+   happen before the gap fill, which doesn't change plate ids.
 
-So the pull in a step reads the slab as it was at the end of the step before: a one-step lag, accepted, and pinned by a
-unit test. Thresholds also act a step late, never partway through one. The rift-line load (`rift_damage.force_inputs`)
-reads each front side's `L̄_solve`, so it sees the forces the solve used, not the committed state. Callers outside a
-step (renders, `cross_section`, generation's read-only solves) use `min(C, L_sink)` and the instantaneous warm-up
-weight. Fronts use their own KD-trees, not `BoundarySearchCache`, so building them cannot change cache reuse in the
-force or deform passes.
+So forces in Stage 2 read the slab as it was at the end of the step before: a one-step lag, accepted, and pinned by unit
+tests (for pull, dip, detachment, and flow snapshot). Thresholds also act a step late, never partway through one. The
+rift-line load (`rift_damage.force_inputs`) reads the solve's cached ribbon pull/drag values (with matching
+front-normalized drag lengths) when `slab_pull_enabled` is on. Callers outside a step (renders, `cross_section`,
+generation's read-only solves) read the committed ribbons and inventory directly. Fronts use their own KD-trees, not
+`BoundarySearchCache`, so building them cannot change cache reuse in the force or deform passes.
 
-**What Phases 2 and 3 add to this order.**
-- **Dip** (Phase 2) is computed at commit, from the overriding plate's trench-normal velocity in that step's solve, and
-  read by the next step's solve. It never depends on a velocity the same solve is still finding.
-- **The flow snapshot** (Phase 3) is built at the start of a step, before the motion solve, from the inventory and
-  ribbons as committed at the end of the step before. Everything in the step reads that snapshot.
-- **Sinking and assimilation** (Phase 3) advance at commit, with the other state, over the step's `dt`.
-
-Each of these lags is pinned by a unit test, as Phase 1's is.
-
-### Phase 1a: persistent contact fronts (no behaviour change)
+### Stage 0 (landed): persistent contact fronts (#1174, #1261)
 
 ![A boundary between two plates cut into four fronts, each with its attached side, and the same fronts matched after the plates move.](figures/0023-front-chunking.svg)
 
-**What a front is.** A `ContactFront` (new) is one paired segment of boundary between two plates. Stage A
-(#1261) unified `CollisionPolarity` directly onto `ContactFront.polarity` (backfilled on v5 saves);
-the remaining schema is fixed so later phases add no further stored fields (see Saves). It holds:
+**What a front is.** A `ContactFront` (landed in #1174, unified in #1261) is one paired segment of boundary between two
+plates. Stage A (#1261) unified `CollisionPolarity` directly onto `ContactFront.polarity` (backfilled on v5 saves);
+Stage 1a extends `ContactFront` and `SlabRibbon` with explicit v5-backfilled geometry and jam-history fields (see Saves)
+so save/reload is bit-identical. It holds:
 - an id, and both plate ids, with side A the lower plate id, so the normal's sign is reproducible;
 - each side's band nodes in that plate's local frame, as two point arrays (`side_a_points`, `side_b_points`);
 - a unit normal from side A to side B, and a length in m, counted once for the interface;
@@ -282,8 +318,9 @@ the remaining schema is fixed so later phases add no further stored fields (see 
   - the consumed length `C` (m);
   - the onset time, the last consumption time, and whether the side descends from an initial slab;
   - the last step's consumption rate (m/yr);
-  - `L̄_solve`;
-- the Phase 2 jam clock, and an inactive-since time for a front not matched this step.
+  - step-scoped solve scratch (`l_bar_solve_*`, cleared at step end);
+- jam history (`jam_clock_years`, plus Stage 1a `jam_break_age_years` and `last_jam_years` so interrupted jams survive
+  save/reload), and an inactive-since time for a front not matched this step.
 
 **Construction** (as prototyped in #1170 P2), in the prepass, which already holds every plate's boundary search:
 1. For each plate pair, link both sides' band nodes (within `reach_rad`) that lie within 2.5 node spacings of each
@@ -306,16 +343,23 @@ within the match distance. The overlap is summed over both sides.
 - **Inheritance.** A chunk inherits from its largest overlapping parent when its total matched share, over all parents,
   is at least 0.5 and that parent's share is at least 0.35. Other parents with overlap merge into it. A trench whose
   buckets shift by one along its length therefore keeps its identity, instead of losing it at a 50/50 split.
-- **Two chunks claiming one front.** The larger overlap keeps the id. The other takes a new id, copies the parent's
-  onset, attachment and `C`, and takes its share of the parent's ribbon by along-strike share. `C` is a length per unit
-  of trench, so copying it double-counts nothing; ribbon volume is divided, never copied.
-- **Fronts merging.** The merged front takes the attached side, onset and lineage (descent from an initial slab) of its
-  longest attached part, the length-weighted mean `C` of the parts attached on that same side, and their ribbons
-  coalesced by entry window (below).
-  - **Opposite sides.** A part attached on the other side has its ribbon detached to the inventory where it lies, and
-    its `C` dropped. One plate's slab therefore never pulls the other plate.
-  - **Onset and lineage from the longest part, not the earliest.** Otherwise one old part would make every merged
-    front look old, which is the saturation P1's track-birth metric showed.
+- **Two chunks claiming one front (updated in Stage 1a).** The larger overlap keeps the id. Ribbon volume, area, and
+  load are divided across claiming chunks **in proportion to each chunk's matched overlap count/length with the parent**
+  (not by full destination chunk length, which would displace 50% of a ribbon onto an unseeded neighbour overlapping
+  by 5%). Only chunks whose parent-overlap share meets the inheritance threshold (`≥ 0.35`, or receiving `≥ 25%` of the
+  parent's attached overlap) inherit attachment and `C`; a tiny edge overlap (`< 0.35`) does not spread attachment
+  without consumption (its minor share detaches to `slab_inventory` or remains on the primary claimant). Ribbon volume
+  is divided, never copied.
+- **Fronts merging.** The merged front takes the attached side, onset, and lineage (descent from an initial slab) of
+  its longest attached part (note: initial-slab merge-lineage persistence is evaluated in Stage 1a/3 alongside #1180's
+  finding that re-bucketing transferred `initial_slab_*` onto longer unseeded chunks; scoring lineage stays frozen and
+  independent of any tuned merge rule), the length-weighted mean `C` of the parts attached on that same side, and their
+  ribbons coalesced by entry window (below).
+  - **Opposite sides.** A part attached on the other side has its ribbon detached to the inventory **at each segment's
+    actual 3-D surface projection and depth** before parent geometry is discarded, and its `C` dropped. One plate's slab
+    therefore never pulls the other plate.
+  - **Onset from the longest part, not the earliest.** Otherwise one old part would make every merged front look old,
+    which is the saturation P1's track-birth metric showed.
 - **Unmatched fronts.** A stored front not matched this step stays, inactive and not pulling, for `T_dead`, and can be
   matched again within that time. The #1170 prototype forgot such fronts at once. Its jam clock does not suspend
   `T_dead`. When it expires, the front is retired and its ribbon detaches to the inventory at its last known position,
@@ -330,518 +374,487 @@ within the match distance. The overlap is summed over both sides.
 **Contested nodes and plates with no neighbour.** A node with no neighbour within reach belongs to no front. A contested
 node (inside a neighbour's polygon) joins the front of its nearest band node. The contested test itself is unchanged.
 
-### Phase 1b: pull reads the slab that exists, on one side
+### Stage 1 (MVS): physical slabs, initial seeding, sinking and zoomable cutaway (passive)
 
-**Why consumption, not convergence.** The memory counts plate that has actually gone down, from the oceanic cells
+Stage 1 puts real, conserved 3-D slabs into every world and renders them in a depth-zoomable cutaway side view **without
+changing plate forces or mantle flow yet**. It ships behind two sequential gates so conserved slab mechanics never block
+on UI rendering: **Gate S1a** (passive 3-D ribbons, initial seeding, detachment, and lower-mantle sinking) and **Gate
+S1b** (zoomable cutaway rendering).
+
+#### 1a: one-sided consumption tracking, ribbons, geometry, detachment and sinking
+
+**Why consumption, not convergence.** The slab record counts plate that has actually gone down, from the oceanic cells
 `_retreat` removes. It does not count closing motion `v_n × dt`.
 - **What convergence would get wrong.** Closing motion keeps accumulating where nothing is consumed: at a contact
   jammed by continental crust, where #177's arc budget caps a margin's retreat, and against a craton edge. That would
-  grow pull from a slab that does not exist, which is the defect P1 measured: 16–35% of pulling bins had no consumption
-  nearby.
-- **What consumption gives.** Phase 1 already fills the ribbon from the same cells, so the volume has one owner.
+  grow a slab that does not exist, which is the defect P1 measured: 16–35% of pulling bins had no consumption nearby.
+- **What consumption gives.** Every subducted oceanic cell has one owner in `SlabRibbon` or `SlabInventory`.
 - **Its cost: grain.** Consumption arrives in whole cells. At density 1 a cell is 125 km across, so a 1,250 km front
   that loses one cell gains 12.5 km of `C`.
-- **Its cost: the cell cap.** `_retreat` peels at most `max_cells` per plate per step:
-  - **The cap.** 400 cells, 6.25 M km², at density 1; 800 cells, 3.1 M km², at density 4.
-  - **A fast trench.** One 10,000 km long closing at 10 cm/yr consumes 1 M km² per Myr.
-  - **When it binds.** Only for fast plates on long steps. Where it does, `C` errs short: the model sees a younger
-    slab than the kinematics imply, never one that isn't there. G1 reports how often it binds.
+- **Its cost: the cell cap.** `_retreat` peels at most `max_cells` per plate per step (400 cells / 6.25 M km² at
+  density 1; 800 cells / 3.1 M km² at density 4). Where it binds on fast plates and long steps, `C` errs short: the
+  model sees a younger slab than the kinematics imply, never one that isn't there.
 
-**One attached side per front.**
+**One attached side per front (unconditional in Stage 1).**
 - **`C` in units.** `C_X(t + dt) = C_X(t) + ΔA_X / L_front`. `ΔA_X` is the oceanic-coded area `_retreat` removed at side X
   this step, and `L_front` is the front's length (m, each interface counted once) as built in this step's prepass. `C` is
-  a stored length. It does not change when a front later lengthens or shortens, and a merge takes the length-weighted
-  mean.
+  a stored cumulative consumption length used for diagnostics and optional Stage 3 initiation resistance (`L_init`); Stage
+  2a pull reads the ribbon's stored down-dip geometry directly.
 - **Onset.** The first side to consume plate becomes the attached side. This is decided at commit, from the step's
   tallies once the whole deform pass is done: the side with more consumed area. A tie is broken by the older floor
   (RFC 0021's B.4b rule), then by the lower plate id. It does not depend on the order plates deform in, which is
-  shuffled. A seeded front starts attached on its down-going side (1c).
+  shuffled. A seeded front starts attached on its down-going side (1b).
 - **The other side.** It can still lose cells, as at an ocean–ocean contact where both plates lose floor. Their volume
-  goes to the inventory at their location, as slab with its entry data, not to a second ribbon. That side adds nothing
-  to `C` and does not pull.
-- **Flips are not modelled** (owner's decision, 2026-12-06). On Earth a trench can jam and a new one start with the
-  opposite polarity. Reviews of subduction initiation describe such a reversal as one of the commoner ways a new zone
-  starts, and a source is to be cited if a follow-up takes it up. Here there is no special rule:
-  - while the old trench is attached, the other side's consumption goes to the inventory and does not pull;
-  - once the attached side has been silent for `T_dead`, the front dies and its ribbon detaches;
-  - the next consumption then starts a new attachment, on whichever side consumes, with `C` = 0 and an empty ribbon.
+  goes to `slab_inventory` at their spatial location (surface depth), as slab with its entry data, not to a second
+  ribbon. That side adds nothing to `C` and gets no second slab in the cutaway.
+- **Flips are not modelled** (owner's decision, 2026-12-06). While the old trench is attached, the other side's
+  consumption goes to the inventory; once the attached side has been silent for `T_dead` (10 Myr) with no jam clock
+  running, the front dies and its ribbon detaches; subsequent consumption starts a new attachment with `C` = 0 and an
+  empty ribbon. Stage 3 reports the share of consumed area on non-attached sides; if cumulative non-attached consumption
+  exceeds `35%` in Stage 3, the owner revisits whether polarity flips should be modelled.
 
-  A flipped trench therefore waits up to `T_dead` before it pulls. G2 reports the share of consumed area on non-attached
-  sides, so the cost of leaving flips out is measured.
-- **Death and detachment.** An attached side with no consumption for `T_dead` (10 Myr), while its jam clock is not
-  running, detaches (in Phase 1 its ribbon simply moves to the inventory). Its `C` resets, and the front has no attached
-  side until consumption starts again.
-- **Fallback.** Rung 2's per-bin memory follows the same contract, per bin.
+**The ribbon.** Each attached front side owns a ribbon: a down-dip list of segments in `World.slab_ribbons` (extending
+the v5 flat-array table landed in #1174 with explicit backfilled geometry columns; see Saves).
+- **Entry windows.** Segments are binned by entry time in 1 Myr windows, spreading a step's removals across overlapping
+  windows in proportion to time so a 5 Myr step fills the same windows as five 1 Myr steps under steady consumption.
+- **What each segment holds (v5 table, extended in Stage 1a):**
+  - existing #1174 columns: `front_id`, `window`, `volume_m3` (`Hm × area`), `area_m2`, `age_years` (area-weighted floor
+    age at entry, NaN undated), `load_n` (`W_k = g (ρ_m − ρ_a) Hm × area`, age-cooled `Hm` where `age_force_column` is
+    on; `W_k ≥ 0`), `plateau_crust_m`, and `arc_crust_m`;
+  - new Stage 1a columns (backfilled cleanly on pre-Stage-1 saves): `down_dip_length_m` (frozen at entry as
+    `ΔA / L_front` so later front length drift never retroactively rescales buried slab depth), `dip_shallow_rad` (frozen
+    at entry from overriding crust type), and `dip_deep_rad` (NaN above 125 km, frozen once the segment's top passes
+    125 km).
+- **Geometry walk & coalescing.** Volume, area, and load are conserved and additive. Walking from the youngest segment
+  downward accumulates depth `z` and horizontal run `x` into the upper plate using each segment's own frozen
+  `down_dip_length_m` and frozen dip (`δ_flat` when flat, else `dip_shallow_rad` above 125 km and `dip_deep_rad` below
+  125 km). When fronts merge, same-window segments coalesce by summing `volume_m3`, `area_m2`, and `load_n` and taking
+  the area-weighted mean of `down_dip_length_m` and frozen dips so two equal fronts merging do not double slab depth.
+- **Dip (frozen per segment, never retroactively re-dipped):**
+  - `δ_s` governs a segment above 125 km and `δ_d` governs it below 125 km. Because Lallemand et al.'s dip–velocity
+    correlation is a cross-sectional tendency over mature transects rather than an instantaneous whole-slab swivel, a
+    segment's `dip_shallow_rad` freezes at entry and its `dip_deep_rad` freezes once the segment crosses 125 km. A later
+    velocity fluctuation or overriding-crust flip therefore cannot swing already-buried slab or ratchet segments one-way
+    across 660 km.
+  - **Rung 1, deep:** `δ_d = 58° + 10° × u + k_v × v_up`, clamped to [10°, 80°]. `u` is +1 under an oceanic overriding
+    plate and −1 under a continental one (Lallemand et al.'s 20° difference). `v_up` is the overriding plate's absolute
+    trench-normal velocity in cm/yr, positive away from the trench. `k_v` starts at 0 °/(cm/yr), sensitivity 0–3;
+  - **Rung 1, shallow:** 42.5° under an oceanic overriding plate and 27.5° under a continental one, clamped to
+    [10°, `δ_d`] (Lallemand et al. §4.4 medians verified in #1175: 42.5 ± 9.5° oceanic, 27.5 ± 8.5° continental);
+  - **Rung 2:** fixed dips of 58° and 32°;
+  - floor age does not set dip, because Lallemand et al. find no correlation with it.
+- **Flat slab.** A segment whose subducted cells carried more than `h_flat` (design choice: 3 km area-weighted mean) of
+  plateau or arc crust lies at `δ_flat` (design choice: 10°). Docked patches never enter a ribbon (RFC 0007).
+- **Below 660 km.** When a segment straddles or passes 660 km, the sub-660 km portion (or whole segment once its top
+  passes 660 km, splitting straddling segments conservatively by vertical fraction so no mass is double-counted or lost)
+  transfers to `World.slab_inventory` at **that segment's actual 3-D surface projection (trench midpoint offset into the
+  upper plate by cumulative horizontal run `x`) and depth (`z`)**, never at the surface.
+- **Detachment (with persistent jam history on `ContactFront`):**
+  - **Jam clock & persisted state:** `jam_clock_years` runs while more than half of the attached side's band nodes are
+    continental-coded with `jam_factor` > 0 at a non-diverging contact (committed nodes). When a jam starts from zero,
+    `ContactFront` freezes `jam_break_age_years` = area-weighted entry age `a` of segments between 100 and 300 km deep
+    (whole ribbon if none lie in that band; fallback `40 Myr` → `T_break = 15 Myr` if all segments are undated `NaN`).
+    `ContactFront.last_jam_years` records the last timestamp the jam was active. While jammed < half, `jam_clock_years`
+    pauses; if `now_years - last_jam_years ≥ T_dead`, `jam_clock_years`, `jam_break_age_years`, and `last_jam_years`
+    reset. On splits/merges, the longer jammed part's frozen `jam_break_age_years` and `last_jam_years` are inherited
+    (backfilled as `NaN` on legacy v5 saves).
+  - **Detachment by jam:** when `jam_clock_years ≥ T_break(a)`, where `T_break` rises linearly from 10 Myr at
+    `a ≤ 20 Myr` to 20 Myr at `a ≥ 60 Myr` [[van Hunen & Allen, 2011]](#ref-vanhunen2011), every ribbon segment detaches
+    into `slab_inventory` **at its own actual 3-D surface projection and depth** (fixing #1174's surface-only helper).
+  - **Trench death:** an attached side with no consumption for `T_dead` (10 Myr) while its jam clock is not running
+    detaches its ribbon into `slab_inventory` at each segment's actual 3-D position and depth. A jam therefore suspends
+    trench death.
+  - **Reset & tearing:** detachment resets `C` and jam history to zero and clears attachment. Because each ~1,250 km
+    chunk has its own clock, a tear migrates chunk by chunk (8–12 Myr per chunk at 100–150 mm/yr).
+  - **Opposite-side merges, retirements, and topology re-homing:** any ribbon detached during matching or topology
+    changes computes each segment's 3-D position and depth **before** parent front geometry is discarded, booking each
+    segment to `slab_inventory` at its true location and depth.
+- **Lower-mantle inventory, sinking and assimilation** (kinematic in Stage 1; drives flow in Stage 2b):
+  - **Spatial binning of unfronted & non-attached surface removals:** unfronted oceanic and continental mantle
+    lithosphere removals are binned per HEALPix `nside = 16` cell before booking to `slab_inventory` (never collapsed
+    into one global average).
+  - **Coalescing:** parcels in `slab_inventory` within the same HEALPix cell (`nside` 16, 3,072 equal-area cells) and
+    within 25 km of depth coalesce, summing `volume_m3` and `load_n` and keeping the volume-weighted depth and position.
+    (To support Stage 3's initial-inventory flow attribution, parcels with `origin == ORIGIN_INITIAL` coalesce only with
+    `ORIGIN_INITIAL` parcels, or track initial load fraction explicitly.)
+  - **Sinking:** detached parcels above 660 km sink at `v_um` (design choice: 50 mm/yr; sensitivity 25–100 mm/yr). Below
+    660 km, parcels sink at a piecewise-linear local velocity law `v_lm(z)` (design choice informed in order of
+    magnitude by [[van der Meer et al., 2010]](#ref-vandermeer2010) and [[van der Meer et al., 2018]](#ref-vandermeer2018),
+    who distinguish slab-averaged speeds from in-situ lower-mantle rates that can dip to 4–8 mm/yr): 25 mm/yr at 660 km
+    decreasing linearly to 12 mm/yr at 1,700 km, then constant 12 mm/yr to 2,890 km, integrated in closed form over `dt`
+    (`80 ln(25/12) + 1190/12 = 157.88 Myr` from 660 to 2,890 km).
+  - **Placement time:** every parcel stores `placed_years` and `placed_depth_m` and sinks only over elapsed time since
+    placement (`t₁ - placed_years` for newly placed parcels, `dt` thereafter).
+  - **Assimilation:** parcels reaching 2,890 km (safety cap 500 Myr) move their volume to `slab_ledger.assimilated_m3`.
+- **Conservation.** Live `World.slab_ledger` closes `ribbons + inventory + assimilated == opening_balance + routed_subduction`
+  to 1e-9 relative at every step, and in `debug_diagnostics` runs `routed_subduction` matches `hm_ledger`'s
+  `"oceanic_and_deep_subduction"` sink to 1e-9 relative (verified to `~1e-14` in #1180's cross-check fix). Unfronted
+  routed volume stays `≤ 5%`. Polarized-front `Hm` transfers (`crust_transfer`, `suture_hm_subducted_m3`) remain in
+  their own account.
 
-**Who pulls.** With `slab_memory` on, a band node pulls when:
-- it is on the attached side X of a front, with `C_X` > 0;
-- its crust goes down (`torque.down_going_crust`);
-- its contact is not diverging (`torque._jam_contact`, the test RFC 0021's geometric option uses).
+#### 1b: initial slabs at world generation
 
-This replaces `subducting_boundary_mask` and RFC 0021's B.4 options for that world.
-- **No speed gate.** The 1 cm/yr gate no longer decides, so a slab that exists keeps pulling at a stalled contact,
-  which is what B.4 aimed at. Seeded slabs also pull at t=0, when every plate is at rest.
-- **Continents behind a slab, and the mirror reads.** `torque.slab_attached_continent` marks continental nodes as forced
-  down only on the attached side. The same rule applies wherever the attached side is read: the deform pass's
-  forced-down set (`down_going_crust`, `forced_down_mask`, `jam_mask`), from the previous step's fronts; the upper plate's
-  `behind_slab` in `torque.contact_jam_factor`; `lithosphere_plate.boundary_context`'s terrane donor mask; and the
-  contact brake's opposite-side inference. Both plates therefore see the same jam, including after the last ocean cell
-  at a contact is consumed. This also changes which cells `_retreat` can remove on the non-attached side.
+At generation, after `initial_rock_ages.assign_initial_rock_ages` and `contact_fronts.ensure_fronts`, a seeding pass
+(`backend/app/slab_seeding.py`, ported from PR #1196) populates initial slabs on **new worlds** so newly generated worlds
+and their saves begin with realistic subduction zones visible in the cutaway immediately. (Pre-Stage-1 **loaded legacy
+saves** are *not* retroactively seeded on load; they keep `opening_balance_m3 = 0` and grow slabs organically as they
+step so legacy histories and ledgers stay intact.)
 
-**Pull and drag.** Per node,
+The seeding fraction `f_seed` is configurable from Stage 1 on (starting default `0.20`, matching PB2002's global `0.197`
+subduction share of total plate-boundary length — the same global once-per-interface denominator used by `S1`); **how
+many initial slabs new worlds start with is calibrated in Stage 3** (`f_seed` over `0.0–0.30`).
 
-    F_pull = max(B, 0) × L̄_X × ds × f_pull        (N)
-    K_drag uses L̄_X × ds in place of SUBDUCTION_LSINK_M × ds
+1. **Startup order & force column.** `generate_world_progress` accepts `f_seed` and force-column settings
+   (`age_force_column` and related knobs) **at generation** so initial slab loads are booked with the world's intended
+   force column before stepping begins. The read-only motion solve used by `assign_initial_rock_ages` and seeding
+   candidate screening always uses the standard background mantle field (never zero background flow, avoiding
+   `initial_rock_ages`'s no-ridge fallback) and runs without mutating `BoundarySearchCache` or existing RNG streams.
+2. **Candidates.** Fronts with an oceanic side, whose down-going side follows RFC 0021's B.4b rule (older
+   `node_created_years` goes down; undated counts as older; ties broken by longer oceanic length), excluding diverging
+   contacts under the read-only motion solve.
+3. **Choice.**
+   - **Random worlds** rank candidates by down-going floor age times front length (ties broken by closing rate).
+   - **Premade and painted worlds** (Earth, Pangaea, #1161) draw candidates at random weighted by front length times
+     non-negative closing rate under the fitted mantle, using key `u^(1/weight)` from `INITIAL_SLAB_STREAM` in
+     deterministic order.
+4. **Select** contiguous trench systems (neighbouring candidates of the same plate pair) until seeded front length
+   reaches `f_seed` of total front length (each interface counted once), cutting the crossing system at a front
+   boundary along its trace.
+5. **State & per-front travel-time depth split.** Each selected front starts attached on its down-going side with
+   `C₀ = L_sink` (250 km, for diagnostics / optional `L_init` initiation resistance) and draws a per-system initial age
+   `a₀` from an exponential with median 66 Myr clipped to [10, 200] Myr, back-filled at `v_seed` = 5 cm/yr (one slice
+   per Myr) along that front's own frozen shallow and deep dips:
+   - **Above 660 km → ribbon:** derived from each front's actual dips (`762 km / 15.24 Myr` under oceanic overriding
+     plate at `42.5°/68°`, `991 km / 19.81 Myr` under continental overriding plate at `27.5°/48°`, `867 km / 17.34 Myr`
+     under rung-2 `32°/58°`). Any slice straddling 660 km splits conservatively by vertical fraction between ribbon and
+     inventory.
+   - **660–2,890 km → `slab_inventory`:** older slices enter `slab_inventory` at the exact depth `v_lm(z)` integrates
+     over elapsed time since crossing 660 km (`157.88 Myr` under default `v_lm`, so total survival time is `173.1 Myr`
+     oceanic vs. `177.7 Myr` continental — derived dynamically from `v_lm(z)`, never hardcoded as `174 Myr`).
+   - **Past 2,890 km → excluded (already assimilated):** slices older than that front's 2,890 km travel time (~16% of
+     the unclipped exponential distribution above ~173–178 Myr, an explicit truncation modelling choice) are already
+     assimilated before `t = 0` and excluded from `opening_balance_m3`. Seeded ribbon + inventory volume is booked once
+     as `slab_ledger.opening_balance_m3`.
+6. **Random stream.** Uses `np.random.default_rng([seed, INITIAL_SLAB_STREAM])` so no existing generation draw shifts.
 
-- `B` is today's `column_buoyancy_pa`, with RFC 0021's force column where that is on, and `f_pull` its pull fraction.
-- `L̄_X` is the step mean of `min(C_X(t), L_sink)`, with `L_sink` = `SUBDUCTION_LSINK_M` (250 km). `C_X(t)` is
-  extrapolated from the side's last consumption rate `r_X`: `L̄_X = (1/dt) ∫₀^dt min(C_X + r_X t, L_sink) dt`, in
-  closed form.
-  - **When the extrapolation applies.** Only when `dt` is at most 2 Myr, and the contact was neither jammed nor
-    diverging at the last commit. Otherwise `L̄_X = min(C_X, L_sink)`, so a long step cannot jump a slab to full length
-    on a forecast.
-- Sunk-slab drag (`slab_drag_coefficient_matrix`) acts on the same nodes, through `slab_drag_nodes` and its form, and
-  scales with the same `L̄_X`. A short slab has less area to shear against the mantle. Pull and drag scale together, so
-  for a slab alone the terminal trench-normal speed does not change with length. The ramp acts through the balance with
-  basal drag, ridge push, the flow and the contact brake. G2's speed criterion is read with that in mind.
+#### 1c: zoomable cutaway side view with slabs (Gate S1b)
 
-**Scale check.**
-- **A worked example.** A front side with `C` = 100 km, ignoring extrapolation, pulls 100 / 250 = 40% of a mature slab's
-  pull and drags 40% as much. At `C` ≥ 250 km it pulls and drags in full, as today.
-- **Mature trenches.** A trench that has consumed at least 250 km pulls exactly as today. Mature pull averages
-  2.9×10¹² N/m in RFC 0021's G0.
-- **New trenches.** At Gurnis et al.'s 100–150 km transition, a ramped slab pulls 40–60% of that, 1.2–1.7×10¹² N/m.
-  That is below their 2–3×10¹² N/m peak resistance, so the ramp is consistent with a forced start. It is not a force
-  balance, though: the model has no bending resistance, so anything that pushes a contact through 250 km makes it pull.
-- **A 2-D figure on 3-D trenches.** Gurnis et al.'s figures are per metre of trench from 2-D models. Applying them along
-  the model's trenches is an extrapolation.
-- **Ramp duration.** At 5 cm/yr the ramp takes 5 Myr; at 1 cm/yr, 25 Myr. Under ×4 flow, plates move at Earth-like
-  speeds of several cm/yr (#998), so a contact the flow drives gets through the ramp in under 10 Myr. That is the main
-  risk to concentration (G2), and rung 2 of the ladder below adds the missing resistance.
+The cutaway view is rendered server-side as a PIL PNG in `backend/app/cross_section.py` (served via
+`/worlds/{world_id}/cross-section` in `backend/app/main.py` and displayed with locator/controls in
+`frontend/src/MantleCrossSection.tsx` via `frontend/src/api.ts`). Currently it draws a fixed `3,000 km × 350 km`
+shallow lithosphere slice at `2×` vertical exaggeration. Stage 1b upgrades `cross_section.py` and `MantleCrossSection.tsx`
+so users can zoom smoothly from shallow crust down to the core–mantle boundary and inspect real slabs:
 
-**Why this could concentrate.** Three effects, which G2 separates:
-- only one side pulls, removing the second side at about four in five pulling contacts;
-- a contact pulls only after plate has gone down there;
-- it pulls in full only after 250 km.
+- **Explicit zoom mapping (`depth_km` in `[350, 2890]` km).** Add `depth_km: float = 350.0` (plus UI zoom slider /
+  preset buttons at `350`, `700`, `1,400`, and `2,890 km` in `MantleCrossSection.tsx`), parameterized by
+  `u = log(depth_km / 350) / log(2890 / 350) ∈ [0, 1]`:
+  - **Vertical exaggeration:** `VE(depth_km) = 2.0^(1 − u)` (`2.0×` at `350 km` → `1.0×` true radial aspect at `2,890 km`).
+  - **Arc span:** `arc_length_km(depth_km) = 3000 + 6000 × u` (`3,000 km` at `350 km` → `9,000 km`, ~81° planetary wedge,
+    at `2,890 km`) so deep slabs descending beneath wide plates remain in frame without crushing the shell.
+  - **Reference horizons:** Dynamic depth ticks scaled to `depth_km`, plus explicit labelled horizons for the **660 km
+    mantle transition zone** (whenever `depth_km ≥ 660`) and the **2,890 km core–mantle boundary (CMB)** (at full depth).
+- **Attached dipping slabs (`SlabRibbon`), rendered in `cross_section.py`.** Add `show_slabs: bool = True` query
+  parameter and UI toggle:
+  - **True plane intersection (no off-plane false positives):** Intersect each active front's finite along-strike trace
+    with the cutaway's great-circle plane (accepting only fronts whose trace crosses the section plane or passes within
+    `≤ 1.0` node spacing of it — not half a chunk).
+  - **True apparent dip:** For a dipping sheet of true dip `δ` whose upper-plate down-dip unit vector makes angle `θ`
+    with the section's along-arc tangent vector, the intersection curve in the section plane has **apparent dip**
+    `tan δ_app = |cos θ| tan δ` (so an oblique cut is *shallower*, never steeper: e.g., a `45°` slab cut `60°` from
+    down-dip appears at `26.6°`, and a strike-parallel cut approaches horizontal, before applying display `VE`).
+  - **Drawing:** Walk each intersecting ribbon's frozen segments down `(δ_s, δ_d, δ_flat)` in the section plane,
+    drawing the slab polygon in `cross_section.py` with its actual oceanic mantle lithosphere thickness `Hm`
+    (`volume_m3 / area_m2`), distinct cold-slab shading (contrasting with asthenosphere and hot plume conduits), and
+    visual hatching/accent on flat-slab segments (`plateau_crust_m + arc_crust_m > h_flat`).
+- **Detached & lower-mantle slabs (`SlabInventory`), rendered in `cross_section.py`.** Project `SlabInventory` parcels
+  within a fixed cross-plane half-width (`≤ 250 km` great-circle perpendicular distance from the section plane) onto
+  `(arc_distance_km, depth_km)`, rendering them as sinking slab bodies sized by `volume_m3` and shaded by depth from
+  660 km down to the CMB.
+- **Caching.** Include `depthKm` and `showSlabs` in `MantleCrossSection.tsx`'s `frameCacheKey` and bump
+  `SECTION_STYLE_VERSION`.
 
-Trenches that are fed keep pulling. This is the hypothesis Phase 1's gate tests.
+### Stage 2: wire physical slabs into plate forces, mantle convection and arcs
 
-### Phase 1c: the initial world starts with slabs
+Once Stage 1's physical slabs pass Gates S1a and S1b, Stage 2 wires them into plate motion and mantle flow behind
+explicit, independent knobs (`slab_pull_enabled`, `slab_couplings_enabled`, `slab_flow_enabled`) so each mechanism can
+be verified, attributed, and calibrated cleanly in Stage 3.
 
-At generation, after `initial_rock_ages.assign_initial_rock_ages`, a seeding pass (new) builds the fronts on the
-starting layout and chooses which of them are already subduction zones.
-- **When it runs.** Only when the generation request asks for `slab_memory`, a new generation parameter whose default is
-  the module constant `SLAB_MEMORY_FOR_NEW_WORLDS`. Gate runs pass it at generation, not through `world_knobs` after it,
-  so gate worlds and user worlds take the same path.
-- **What it cannot see.** It runs after the read-only rock-age solve, so that solve does not see the warm-up.
+#### 2a: direct ribbon slab pull, drag and attached-side couplings
 
-1. **Candidates.** Fronts with an oceanic side, whose down-going side follows RFC 0021's B.4b rule: the older floor
-   (`node_created_years`) goes down, and an undated side counts as older. With equal ages, the side with the longer
-   oceanic length goes down. A candidate must not be diverging under the read-only motion solve.
-2. **Choice.**
-   - **Random worlds** rank candidates by down-going floor age times front length. Old floor is the densest, and Earth's
-     longest trenches consume old floor. Their t=0 solve reflects the random flow alone (#998), so its closing rate
-     only breaks ties.
-   - **Premade and painted worlds** (Earth, Pangaea, #1161) assign their initial slabs at random. Their inputs carry no
-     slabs. The draw is weighted by front length times closing rate under the fitted mantle (floored at zero, so a transform
-     contact has weight zero), which reproduces the input motions. Candidates are sorted by plate pair and then along
-     their trace. Each gets the key `u^(1/weight)`, with `u` from the `INITIAL_SLAB_STREAM` stream, and they are taken in
-     decreasing key order until `f_seed` is reached. Gate and user worlds therefore reproduce.
-   - **No warm-up for these worlds.** Their fitted flow already drives their plates, and a 5 cm/yr downwelling at
-     each initial slab would distort the motions it was fitted to reproduce. They skip Phase 1d.
-   - Pangaea's `pangaea_ridge_trench_candidates` are random ocean points for downwellings, not plate boundaries, so they
-     are not used.
-3. **Select** until the seeded length reaches `f_seed` of the world's total front length, each interface counted once
-   as PB2002 counts it (design choice: 0.20, Earth's 0.197).
-   - **Trench systems.** Neighbouring candidates of the same plate pair form one trench system and are taken together,
-     so a trench is not left with holes in its middle.
-   - **Overshoot.** The system that crosses `f_seed` is cut at a front boundary, taking fronts in order along its trace
-     from one end, so the seeded part is one contiguous run and the seeded share lands between `f_seed` and `f_seed`
-     plus one front.
-   - **Shortfall.** If the candidates total less, all are seeded.
-   - G2 reports the share actually seeded.
-4. **State.** Each selected front starts attached on its down-going side and **mature**, with `C₀ = L_sink`, so it pulls
-   in full from t=0.
-5. **Initial slabs and their age.** Each trench system draws an initial age `a₀` from an exponential with a median of
-   66 Myr, clipped to [10, 200] Myr.
-   - **Why per system.** The median follows "half began in the Cenozoic", a count of systems on Earth, so the draw is
-     per system, not per front, and is a weak prior.
-   - **What `a₀` builds.** The slab is back-filled at `v_seed` (design choice: 5 cm/yr) for `a₀`, one slice per Myr,
-     each with the down-going floor's `Hm` and its load. It is laid down the trench's shallow and deep dips (Phase 2's
-     rung 1), so each slice has a depth. Nothing in Phase 1's forces reads it.
-   - **Only what fits above 660 km goes in the ribbon.** At 5 cm/yr a slice reaches 660 km after about 16 Myr, which is
-     about 816 km along the dip. Older slices go into the inventory, at the depth the sinking law (Phase 3, `v_lm`) gives
-     them, counting from the time they crossed 660 km. The law takes about 174 Myr in all to reach 2,890 km (16 Myr to
-     660 km, 59 more to 1,700 km, 99 more to 2,890 km). A slice older than that is already assimilated and is left out
-     of the opening balance. A median system (66 Myr) therefore has about 800 km of ribbon and about 50 Myr of slab in
-     the inventory. A 200 Myr system has 16 Myr in the ribbon and 158 in the inventory. Placing 3,300 km of coherent
-     ribbon, or up to 10,000 km, would put most of it far below 660 km on day one.
-   - **Load uses the force column the world runs with.** Slice loads use age-cooled `Hm` where `age_force_column` is on.
-     That flag and RFC 0021's force settings are applied after generation today, so the seeding pass takes them as
-     generation parameters, and gate runs and the UI pass them at generation.
-   - **Booking.** The ribbon and inventory together are booked once as the opening balance (`initial_slab_hm_m3`).
-   - **Scale check.** G2 reports, for the seeded systems, ribbon length, inventory volume against the world's live
-     surface `Hm` volume, and the share below 660 km.
-   - **One placement rule.** The same rule moves old ribbon segments past 660 km when a Phase 1 save is moved to
-     Phase 2 (see Saves).
+Because Stage 1a already builds each front's 3-D ribbon and frozen dip geometry, Stage 2a computes slab pull directly
+from the ribbon's submerged down-dip weight, **superseding the original Phase 1b `C / L_sink` proxy**.
 
-- **Random stream.** The draws use their own stream, `np.random.default_rng([seed, INITIAL_SLAB_STREAM])`, with
-  `INITIAL_SLAB_STREAM` a fixed integer constant (new). It shifts no existing generation draw.
+- **Why vertical extent `Δz` is the physical force:** For a dipping segment of down-dip length `ℓ = Δz / sin δ` and
+  buoyancy load per unit area `w`, the component of negative buoyancy acting along the slab is
+  `w × (Δz / sin δ) × sin δ = w Δz` — independent of dip angle once depth is reached. Dividing by `sin δ_ref` (`δ_ref = 58°`)
+  normalizes to `SUBDUCTION_LSINK_M` (250 km) so a uniform `58°` fixture matches the historical proxy identically.
+- **Who pulls** (when `slab_pull_enabled` is on): a band node pulls when it is on the attached side X of a front with
+  non-empty ribbon (`z > 0`), its crust goes down (`torque.down_going_crust`), and its contact is not diverging
+  (`torque._jam_contact`). There is no 1 cm/yr speed gate, so existing and seeded slabs pull at stalled or `t = 0`
+  contacts.
+- **Attached-side couplings (independent flag `slab_couplings_enabled`):** `torque.slab_attached_continent`,
+  `torque.contact_jam_factor`'s `behind_slab`, `lithosphere_plate.boundary_context`'s terrane donor mask, the deform
+  pass's forced-down/jam masks, and the contact brake's opposite-side inference read the front's attached side when
+  `slab_couplings_enabled` is on. Separating this flag from `slab_pull_enabled` lets Stage 3 attribute force changes
+  independently of deform-pass coupling changes.
+- **Pull law, front-normalized weights, and step-mean extrapolation:**
+  - **Front-normalized node weights:** Both slab pull (`slab_pull_force_n`) and both slab drag paths
+    (`slab_drag_coefficient_matrix` and `rift_damage.force_inputs`) use `front_boundary_node_length_m` (from #1261,
+    summing to `front.length_m` over eligible pulling nodes on that front side, never raw grid-biased lengths that
+    under-count oblique boundaries down to `0.57×`), so integrated pull over a uniform uncapped front closes to
+    `f_pull × Σ W_k` (normalized at `δ_ref`) and drag torque closes exactly to `−K ω`. For partial eligibility along a
+    front, only eligible nodes pull with their individual `front_boundary_node_length_m` weights.
+  - **Instantaneous force per unit front length:**
+    `f_line = f_pull × max(0, Σ_k w_k Δz_k) / sin δ_ref` summed over segments above `z_pull` (default `212 km`), with
+    `f_pull` starting at `1.0` (parity at `δ_ref`) and `w_k = W_k / area_k`.
+  - **Step-mean integration (`dt ≤ 2 Myr`):** To prevent 2 Myr steps from lagging 1 Myr steps across onset and the
+    `z_pull` cap, when `dt ≤ 2 Myr` and the contact was neither jammed nor diverging at last commit, the solve forecasts
+    entering oceanic slab over `t ∈ [0, dt]` at the side's last consumption rate `r_X` (with surface column buoyancy
+    `w_in` and entry dip `δ_s`), pushing existing segments down-dip by `r_X t` and integrating `∫₀^dt (Σ_k w_k Δz_k(t)) dt / dt`
+    and the matching drag length `L̄_ribbon = (1/dt) ∫₀^dt (Σ_k Δz_k(t) / sin δ_ref) dt` in closed form across the `z_pull`
+    cap. Outside a step or when `dt > 2 Myr` / jammed / diverging, it evaluates at committed state (`r_X = 0`).
+  - **Worked check, uniform load `B` (fixed front width, committed state):**
 
-### Phase 1d: exogenous warm-up pressure
+    | Consumed length `C` | 80° fixture | 58° fixture (parity) | 42.5°/68° oceanic (Lallemand) | 27.5°/48° continental (Lallemand) | 10° flat slab |
+    |---|---|---|---|---|---|
+    | `C = 150 km` | `B × 174 km` | `B × 150 km` (exact proxy parity) | `B × 119 km` (`−20%`) | `B × 82 km` (`−46%`) | `B × 31 km` |
+    | `C` to reach `z_pull = 212 km` | `215 km` | `250 km` | `279 km` (`185 + 94 km`) | `388 km` (`271 + 117 km`) | `1,221 km` |
+    | Mature (`z ≥ 212 km`) | `B × 250 km` | `B × 250 km` | `B × 250 km` | `B × 250 km` | `B × 250 km` |
 
-Until Phase 3 exists, nothing makes the initial slabs drive mantle flow. The owner allowed an exogenous pressure to warm
-up the world (2026-12-06). **This RFC reads that as a prescribed, fading stand-in for the suction of the initial slabs
-(W1).** The owner should confirm this reading at review.
+    Parity with the historical `C` proxy is therefore a **uniform-`58°`, fixed-width fixture property**; under adopted
+    Lallemand dips, young trenches ramp 20–46% more slowly than #1180's A4 proxy (requiring 55% more consumption to
+    mature under continents), which is the physical consequence of shallow initial bending.
+  - **Inherited load:** pull reads the ribbon's stored `w_k`, not the surface column's `B`, so young floor entering
+    above an old slab still feels the old slab's load.
+  - **Drag:** `slab_drag_coefficient_matrix` uses `slab_drag_scale × L̄_ribbon` (default `slab_drag_scale = 1.0`, capped
+    at `z_pull / sin δ_ref`), using the same front-normalized node lengths and step-mean integral as pull.
+  - **Sensitivity / fallback knobs kept for Stage 3:**
+    - Mass-based pull (`Σ_k W_k` capped by depth) as a less-physical sensitivity arm.
+    - **Initiation resistance (pull-onset rung 2):** while `C_X < L_init` (150 km), add a bounded contact in
+      `quasistatic.solve_quasistatic_contacts` with force capacity `R_peak (1 − C_X / L_init)` (`R_peak = 2.5×10¹² N/m`,
+      [[Gurnis et al., 2004]](#ref-gurnis2004)), independent of step length and `contact_drag_multiplier`, and excluded
+      from `rift_damage.force_inputs`.
 
-- **Centres.** Each initial-slab front adds one downwelling convection centre (`mantle.ConvectionCenter`, negative
-  strength). It sits at the front's midpoint, offset 300 km toward the upper plate. Fronts are chunks of about
-  1,250 km, so a long trench gets a row of centres. That row acts like a line sink: their pulls along the trench cancel
-  except near its ends.
-- **Frame and life.** Centres are fixed at generation, in the mantle frame, owned by the world, and fade only by `w(t)`.
-  They do not follow a trench as it migrates, and are not removed when their slab detaches, dies or jams. Phase 1d is
-  therefore a fixed regional downwelling, not slab-following suction. G2 reports each centre's distance to its front at
-  50 and 100 Myr, and the pull at fronts a centre has been left behind by.
-- **Strength and reach.** A centre's strength is `−k_warm × MANTLE_FLOW_REFERENCE_RATE × (length / 1,250 km)`, with
-  the Gaussian falloff `f_warm` (design choice: 0.25 rad, about 1,600 km). That is regional, as upper-mantle slab suction
-  is, and narrower than the random centres' 0.6–1.4 rad.
-- **Clip, then weight.** The warm-up field is evaluated at unit weight and clipped at each plate node to `k_warm × 5 cm/yr` by scaling the vector down (direction kept),
-  so overlapping centres cannot add up without limit, and a sweep of `k_warm` scales the cap with it. It is then
-  multiplied by the step-mean weight of `w(t) = exp(−t / τ_warm)`, `(τ_warm / dt)(e^{−t₀/τ_warm} − e^{−t₁/τ_warm})`.
-  The clip comes first and the weight is linear, so the impulse does not depend on the step length.
-- **Placement in the flow.** The field is added to what `mantle.world_flow_at` returns, after
-  `mantle_flow_multiplier`, so ×4 does not amplify it. It is read only when `slab_memory` is on.
-- **Values.** `τ_warm` = 50 Myr and `k_warm` = 1, both design choices with no source. The warm-up is a stand-in that Phase 3
-  removes, so it is swept (G2: 20–100 Myr and 0.5–2) and not justified.
-- **Known artefacts.** A point downwelling pulls inward from every direction. That includes along the trench, and the
-  overriding plate toward the trench, which can manufacture the consumption that then sustains a seeded slab. G2 reports
-  the along-trench flow and the overriding plate's trench-normal flow at initial fronts, and the composed field's peak
-  speed against `mantle.MAX_PLATE_RATE` (15 cm/yr).
-- **What it does not touch.** The random centres and `mantle_flow_multiplier` are unchanged in Phase 1.
+#### 2b: slab-driven mantle flow (`mantle.py`)
 
-The other reading, a ×4 random flow that fades to ×1, would change the steady flow that every other G2 arm runs on. So
-it belongs with Phase 3, where retiring ×4 is the goal, not in Phase 1's ladder.
+With `slab_flow_enabled` on, buried slab pieces in `slab_inventory` (and, depending on `slab_attached_flow`, attached
+ribbon segments) excite convergent surface flow in `mantle.py` on a once-per-step 3,072-point HEALPix (`nside = 16`)
+snapshot interpolated to all plate nodes:
 
-**Fallback ladder for Phase 1.** Each rung is pre-authorized if the rung above it fails G1 or G2 after its iteration
-budget.
+- **What is a source (`slab_attached_flow`, owner picks at Stage 3):**
+  - **`split` (proposal default):** For each attached ribbon segment `k` of vertical extent `Δz_seg = z_bot − z_top`
+    and load `W_k`, the fraction above `z_pull` (`max(0, min(z_bot, z_pull) − z_top) / Δz_seg`) contributes to direct
+    ribbon pull, and the complementary fraction below `z_pull` (`max(0, z_bot − max(z_top, z_pull)) / Δz_seg`) drives
+    slab flow with load `W_flow,k = W_k × share_below` placed at the sub-`z_pull` midpoint depth. Pull share + flow
+    share of every segment — including segments straddling `z_pull` — sum to `W_k` **exactly once**. (Because segments
+    straddling 660 km split conservatively into ribbon vs. inventory in Stage 1a, no mass straddling 660 km is
+    double-counted either.)
+  - **`pull_only` (χ_att = 0, literature split):** attached slab pulls only; only `slab_inventory` parcels drive flow.
+  - **`all` (control, not adoptable):** every attached segment both pulls and drives flow, bounding double-counting.
+- **Kernel:** Each source is a downwelling at its surface projection (for attached segments, offset into the upper
+  plate by horizontal run `Σ Δl_j cos δ_j`), with:
+  - strength `−k_suction × W_i × a(z_i) × (f₀ / f(z_i))²`;
+  - Gaussian falloff `f(z) = f₀ + 0.8 rad × z / 2,890 km`, with `f₀ = 0.4 rad`;
+  - depth attenuation `a(z) = exp(−z / z_att)` (starting `z_att = 1,000 km`).
+  - **Coalescing invariance & lower-mantle attenuation note:** Because `flow_at` is linear in `W_i`, two coincident
+    parcels give the exact same vector as one coalesced parcel; Gate S2a tests that coalescing within a HEALPix cell /
+    25 km depth bin changes surface flow within a stated tolerance (`≤ 5%` RMS). Note also that at `z_att = 1,000 km`
+    and `f₀ = 0.4 rad`, `a(z) (f₀ / f(z))²` falls to `~0.6%` at the CMB (`2,890 km`), weighting upper- and mid-mantle
+    slabs far more heavily than CMB remnants despite whole-mantle buoyancy residing largely in the lower mantle
+    [[Lithgow-Bertelloni & Richards, 1998]](#ref-lithgowbertelloni1998). Stage 3 therefore explicitly tests larger
+    `z_att` (`2,000–3,000 km`) and `f₀` sensitivity (`0.25–0.60 rad`) to see how much deep lower-mantle coupling helps.
+- **Amplitude reference & RMS cap:**
+  - **Fixed `k_suction` reference:** `k_suction_ref` (in rad yr⁻¹ N⁻¹) is calibrated **once** on the 20 development
+    seeds at fixed reference seeding `f_seed = 0.20` so the slab-only RMS equals the G0 ×1 random field RMS
+    (`3.874 cm/yr`, [`analysis/rfc0023/flow-rms.json`](../analysis/rfc0023/flow-rms.json)). Keeping `k_suction_ref`
+    fixed decouples `k_suction` from Stage 3 `f_seed` sweeps and avoids division by zero at `f_seed = 0`.
+  - **What the `15.495 cm/yr` RMS cap scales:** Because 10/20 unchanged `×4` random backgrounds already exceed
+    `15.495 cm/yr` (`flow-rms.json`), the cap applies **to the slab-driven flow component** (scaling slab sources down
+    when slab-flow RMS exceeds `15.495 cm/yr` and counting the step as saturated, `≤ 10%` allowed); unchanged random-only
+    controls (A0 and amplitude-matched random controls) are exempt from the cap.
+- **Blending with background flow & valid startup combinations:** `mantle_flow_multiplier` remains an explicit knob
+  (`0` = slab-only rung 1, `1` = slab + ×1 random rung 2, `4` = legacy control). The degenerate combination
+  `(f_seed = 0, mantle_flow_multiplier = 0, warmup_k = 0)` has zero driving force at `t = 0` (#998 point 1) and is
+  **forbidden as a candidate configuration** (used only as a null control); `f_seed = 0` requires either
+  `mantle_flow_multiplier ≥ 1` (rung 2) or non-zero `warmup_k`. Premade and painted worlds keep their fitted centres
+  (with a Stage 3 pull-only validity watch on one premade world).
+- **Phase 1d exogenous warm-up centres (`warmup_centres`, landed in #1175):** Retained as an optional diagnostic toggle
+  (`warmup_k = 0` by default when `slab_flow_enabled` is on).
+
+#### 2c: ribbon-derived volcanic arc (optional, gated independently by Gate S2b)
+
+- **Where the arc is.** The arc line sits where the ribbon first reaches `z_arc` = 110 km deep, walking down its
+  frozen shallow and deep segments (~120 km from the trench at 42.5° and ~210 km at 27.5°).
+- **No arc** where the ribbon has not reached 110 km, or where the slab is flat beneath the arc line (owner's decision;
+  [[Gutscher et al., 2000]](#ref-gutscher2000)). The arc returns where the slab steepens.
+- **The band.** Upper-plate continental-coded nodes within `w_arc = max(50 km, ½ spacing)` of that line, measured via
+  the front's own KD-tree (not `dist_to_neighbor`, which is infinite beyond `reach_rad`). Intensity, closing rate and
+  polarity come from the front, normalized to match today's arc crust per unit trench length at a given closing rate.
+- **#177 budget.** Keeps today's per-plate rule, crediting realized post-cap arc crust growth. Replaces
+  `lithosphere_plate.continental_arc_band`'s band and switches arc polarity evidence to the ribbon only when Stage 2c
+  passes Gate S2b.
+
+### Stage 3: joint parameter exploration and coupled calibration
+
+Once physical slabs are in the world, inspectable in the cutaway, and wired to both plate pull (Stage 2a) and mantle
+convection (Stage 2b), Stage 3 works out the coupled parameters on the 20 development seeds
+(`analysis/issue958/development-seeds.json`) against the paired, refreshed post-#1261 A0 control baseline.
+
+- **Pre-registered 3-iteration staged search (bounding the ~15-knob space):**
+  - **Fixed before Stage 3:** Stage 1 dip laws (`δ_s`, `δ_d` at `k_v = 0`), detachment (`T_break(a)`), sinking
+    (`v_um`, `v_lm(z)`), merge-lineage rule (settled in Stage 1a, with scorer lineage kept frozen and independent), and
+    contact brake (`0.5`; never `< 0.2`).
+  - **Definition of 1 iteration:** One pre-registered screening batch (≤ 4 candidate settings on the 10-seed subset,
+    selecting the single winner by Gate S3 criteria) followed by at most 1 full 20-seed confirmation if a candidate
+    clears the 10-seed screen.
+  - **Iteration 1 — Mantle flow kernel & amplitude vs. geometry (pull fixed at parity `f_pull = 1.0`, `z_pull = 212 km`,
+    `f_seed = 0.20`):** Screen `k_suction` (`×0.5, ×1, ×2` of `k_suction_ref`), `z_att` (`1,000` vs. `2,000 km`), and
+    `mantle_flow_multiplier` (`0` vs. `1`), alongside the 10-seed attribution arms (paired A0, amplitude-matched random,
+    spatially scrambled, one-sided closing-gated `A1m`-equivalent, pull-only, couplings-only, flow-only, and
+    `slab_attached_flow` in `{split, pull_only, all}`). This directly resolves flow amplitude vs. flow geometry and
+    whether ribbon depth ramp adds concentration beyond one-sided pull under coupled flow.
+  - **Iteration 2 — Plate-pull balance (flow fixed at Iteration 1 winner):** Screen `z_pull` (`212` vs. `400 km`),
+    `f_pull` / `slab_drag_scale`, and (if concentration or onset still falls short) pull-onset rung 2 (`L_init`,
+    `R_peak`) or flat-pull rung 3.
+  - **Iteration 3 — Initial seeding density & confirmation (flow + pull fixed at Iteration 2 winner):** Screen `f_seed`
+    (`0.0` with rung 2 flow, `0.10`, `0.20`, `0.30`) and `T_dead` (`10` vs. `20 Myr`) to decide how many initial slabs
+    new worlds start with, then run the winning configuration on all 20 development seeds (+ 5-seed 2 Myr step check and
+    50 Myr full-stepping check on development seeds, plus 1 premade world validity watch).
+- **Compute budget estimate:** At the measured density-1 stepping rate (`~6.5 min` per 200 Myr seed in G0/G2), one
+  10-seed arm costs `~1.1 core-hours` (~35 min at 2 workers), and one 20-seed arm costs `~2.2 core-hours` (~1.1 h at 2
+  workers). Each Stage 3 iteration (4–6 10-seed screening/attribution arms) therefore budgets `~5–7 core-hours`, and full
+  20-seed confirmation + paired held-out acceptance adds `~7–9 core-hours` total (~25–30 core-hours across all of
+  Stage 3).
+
+**Fallback ladder (Stages 1–3).** Each rung is pre-authorized if the rung above it fails its gate after its 3-iteration
+budget:
 
 | Piece | Rung 1 (primary) | Rung 2 | Rung 3 |
 |---|---|---|---|
-| Front carrier | Chunked fronts tracked in plate-local frames (1a) | Per-bin memory on `collision_evidence`'s consumption bins, which already record each consumed cell and the plate that overrode it, with no fronts. Phases 2 and 3 need fronts, so adopting this rung means revising them through `edit-rfc` before G3a | Today's per-node mask with no memory (no change) |
-| Pull memory | One-sided, consumption-gated ramp (1b) | Rung 1 plus an initiation resistance (below) | One-sided consumption gate with no ramp (G2's arm A1) |
-| Initial slabs | Selection to `f_seed` (1c) | Every oceanic down-going candidate seeded mature | No initial slabs |
-| Warm-up | W1, fading regional downwelling at initial slabs (1d) | W3: none | |
-
-**Rung 2's initiation resistance.** While `C_X` < `L_init` (150 km), a contact is a bounded contact in
-`quasistatic.solve_quasistatic_contacts`. The resisting side is the attached side or, before any plate has been consumed
-(`C` = 0, no attached side yet), the candidate side given by the older-floor rule (B.4b), so the first increment of
-consumption also meets the resistance. Its capacity per metre of front is `R_peak (1 − C_X / L_init)`, with `R_peak` =
-2.5×10¹² N/m (Gurnis et al.). The contact holds the front from closing until the load across it reaches that capacity.
-Then it yields, closes and consumes. This is a force threshold, not today's linear contact drag, and it is independent
-of `contact_drag_multiplier` and the continent–continent `collision_mask`. It is the same at any step length, because
-the capacity is a force. It is left out of `rift_damage.force_inputs`, as today's `_blocked_contact_response` is. The
-per-bin carrier this rung needs (area-weighted removals in a time window; today's bins hold counts and first and last
-times) is new. Tests load a virgin contact below and above capacity at 1 and 2 Myr steps.
-
-### Phase 2: slab ribbons, detachment and the arc
-
-The ribbon is recorded from Phase 1 on. Phase 2 gives it geometry and lets it set the forces. It ships in two parts, so
-that changing where arcs write crust is gated apart from the rest.
-
-**The ribbon (stored from Phase 1).** Each attached front side owns a ribbon: a down-dip list of segments.
-- **Entry windows.** Segments are binned by entry time in 1 Myr windows. A step's removals are spread over the windows
-  it overlaps, in proportion to time. A 5 Myr step therefore fills the same windows as five 1 Myr steps when
-  consumption is steady within the step, and differs only in how it is spread inside the step.
-- **What each segment holds:**
-  - its entry window;
-  - its routed volume (`Hm` × area of the cells that went down);
-  - its consumed area;
-  - the area-weighted floor age at entry;
-  - its load `W_k` (N): `g (ρ_m − ρ_a) Hm` × area over its cells, with age-cooled `Hm` from RFC 0021's B.3 force column
-    where that is on. It has no crustal term, so every load is ≥ 0;
-  - the plateau and arc crust it carried (`plateau_crust_m`, `arc_crust_m`).
-- **What is derived, not stored.** Volume and load are the conserved, additive quantities. A segment's down-dip
-  length (its area over the front's length) is derived, as is its geometry below. A Phase 1 save therefore holds
-  everything Phase 2 needs.
-- **When fronts merge,** segments of the same entry window are coalesced: their volumes, areas and loads are summed,
-  and length follows from the merged front's length. Two equal fronts merging do not double the slab's depth.
-
-**2a: geometry, pull, conservation and detachment.**
-- **Dip, computed at each commit from the overriding plate and that step's solve velocities, and read by the next step.** Two dips, because the arc reads the shallow one and
-  back-arc stress the deep one:
-  - `δ_s` above 125 km and `δ_d` below it, with depth accumulated down the ribbon;
-  - **Rung 1, deep:** `δ_d = 58° + 10° × u + k_v × v_up`, clamped to [10°, 80°]. `u` is +1 under an oceanic overriding
-    plate and −1 under a continental one, which gives Lallemand et al.'s 20° difference. `v_up` is the overriding
-    plate's absolute trench-normal velocity in cm/yr, positive away from the trench. `k_v` is in degrees per cm/yr, with
-    `k_v` ≥ 0; it is a calibration knob starting at 0, with range 0–3;
-  - **Rung 1, shallow:** 42.5° under an oceanic overriding plate and 27.5° under a continental one, then clamped to
-    [10°, `δ_d`]. These are Lallemand et al.'s shallow-dip medians (§4.4), as a reviewer reports them. Rechecking them
-    against the full text is a G3a prerequisite;
-  - **Rung 2:** fixed dips of 58° and 32°;
-  - floor age does not set dip, because Lallemand et al. find no correlation with it. Dip is a tunable parameter, not a
-    law.
-- **Pull** is the component of the slab's weight along its dip, per metre of trench. For a segment of down-dip length
-  `ℓ` and load per unit area `w`, that component is `w ℓ sin δ = w Δz`, so only the vertical extent `Δz` matters.
-  - **It is the weight, not a depth proxy.** A slab four times as long at a fifth of the steepness pulls about the same,
-    because only the part of its weight along the dip reaches the plate. A reviewer asked whether this decouples force
-    from load. It does not: it is the load's down-dip component. The alternative, counting the whole weight as if the
-    slab hung vertically, `Σ_k W_k` capped by depth, is run as a sensitivity arm in G3a, so the choice is measured.
-  - **Normalized** so a slab at the reference dip `δ_ref` = 58° matches Phase 1 exactly:
-
-        F_pull = f_pull × ds × max(0, Σ_k w_k Δz_k) / sin δ_ref        z ≤ z_pull = L_sink × sin δ_ref (212 km)
-
-  - `w_k` is segment k's load per unit area (`W_k` over its area). `Δz_k` is its vertical extent above `z_pull`.
-  - **Worked check, uniform load `B`:**
-
-    | Consumed length | 80° slab | 58° slab | 10° slab |
-    |---|---|---|---|
-    | 150 km | B × 174 km | B × 150 km (Phase 1: 150 km) | B × 31 km |
-    | Mature (reaches 212 km deep) | B × 250 km | B × 250 km | B × 250 km |
-
-    So mature pull does not depend on dip, and a steeper slab reaches full pull sooner. A 1,000 km flat slab at 10°
-    reaches only 174 km deep, and pulls B × 205 km.
-
-    With the adopted shallow dips, 150 km of uniform load gives B × 120 km under an oceanic overriding plate (42.5°) and
-    B × 82 km under a continental one (27.5°). By design, a young slab pulls 20–45% less than in Phase 1. G3a measures
-    this step on a populated Phase 1 save.
-  - **An inherited load.** The surface column's `B` no longer multiplies the pull, so a young column entering above an
-    old, dense slab still feels the old slab. Every load is ≥ 0, so pull is ≥ 0 without a signed sum.
-  - **Raising the cap.** Raising `z_pull` toward 660 km would raise mature pull about 3 times. That is a calibration for
-    RFC 0021's revision, not part of this RFC.
-  - **Drag** uses the same equivalent length as pull, `L_drag = Σ_k Δz_k / sin δ_ref`, at most 250 km. It matches Phase 1
-    at any dip once the slab is mature. Scaling drag with the true down-dip length would raise it by 12–55% for mature
-    slabs at the adopted shallow dips, and nearly fivefold for a flat slab, for the same pull. A reviewer showed that this
-    would cut slab-dominated speeds. A flat slab in fact slides along the upper plate's base. That coupling, with inland
-    shortening, is a follow-up.
-- **Flat slab.** A segment whose subducted cells carried more than `h_flat` (design choice: 3 km area-weighted mean) of
-  plateau or arc crust lies at `δ_flat` (design choice: 10°).
-  - **Why tracers.** `column_buoyancy_pa` counts no oceanic crust, which `torque.continental_crust_m` leaves out because
-    it turns to eclogite as it subducts. So the trigger reads the plateau and arc tracers, not `B`.
-  - Docked patches never enter a ribbon (RFC 0007). Inland upper-plate shortening is a follow-up.
-- **Below 660 km.** A segment whose top passes 660 km moves to the inventory (Phase 3), which owns its volume and load
-  from then on.
-- **Detachment.**
-  - **The jam clock** runs while more than half of the attached side's band nodes are continental-coded with
-    `jam_factor` > 0, at a contact that is not diverging. The test reads the side's own crust. It does not use
-    `slab_attached_continent`, which drops out once a continent has consumed the ocean ahead of it. The clock pauses
-    when the jam drops below half, and resets after `T_dead` with no jam. The share is computed on the front's nodes as
-    committed at the last step, so re-chunking alone cannot carry a chunk over the threshold.
-  - **Detachment by jam.** The ribbon detaches when the clock reaches `T_break(a)`.
-    - **The age `a`** is the area-weighted entry age of the segments between 100 and 300 km deep when the jam began,
-      the slab near where it would neck. That depth band is a design choice, with sensitivity in G3a. If no segment lies
-      in the band, `a` is the area-weighted age of the whole ribbon. If the ribbon is empty there is nothing to detach,
-      and trench death applies.
-    - **The time.** `T_break` is 10 Myr at `a` ≤ 20 Myr, rising linearly to 20 Myr at `a` ≥ 60 Myr
-      [[van Hunen & Allen, 2011]](#ref-vanhunen2011).
-  - **Trench death.** An attached side with no consumption for `T_dead` (10 Myr) also detaches, while its jam clock is
-    not running. A jam therefore suspends trench death, and cannot be pre-empted by it.
-  - **Detachment resets the side.** `C` returns to zero and the attachment clears.
-  - **Tearing along the trench.** Each front is a chunk of about 1,250 km with its own clock, so a tear advances chunk by
-    chunk. At 100–150 mm/yr, a tear crosses a chunk in 8–12 Myr. The pull lost in one step is at most one chunk's.
-- **Conservation.** A live account (`World.slab_ledger`, kept from Phase 1, not the debug-only `hm_ledger`) holds:
-  - routed subduction (cumulative), including `unfronted`, the other side's removals and continental cells' mantle
-    lithosphere;
-  - the opening balance;
-  - the ribbons;
-  - the inventory;
-  - `assimilated`.
-
-  Every step, ribbons + inventory + assimilated = opening balance + routed subduction, to 1e-9 relative.
-  - **Unfronted cells** enter the inventory at their location, at the surface, with their floor age and load. G2 and G3a
-    watch their share of routed volume. Above 5%, front attribution needs fixing.
-  - **Cross-check.** In a run with `debug_diagnostics` on, routed subduction equals `hm_ledger`'s
-    `"oceanic_and_deep_subduction"` sink of the same run.
-  - **What stays out.** The `Hm` that polarized fronts transfer (`crust_transfer`, `suture_hm_subducted_m3`) keeps its
-    own account; bringing it in is a follow-up. Craton, continental-material and mobile-cover ledgers keep their current
-    sinks: a ribbon carries mantle lithosphere only.
-
-**2b: the arc reads the ribbon.**
-- **Where the arc is.** The arc line sits where the ribbon first reaches `z_arc` = 110 km deep, walking down its
-  shallow and deep segments. Its distance from the trench comes from that walk: about 120 km at 42.5° and about 210 km
-  at 27.5°.
-- **No arc** where the ribbon has not reached 110 km. Nor is there one where the slab is flat beneath the arc line: on
-  Earth a flat slab shuts the arc off (owner's decision). The arc returns where the slab steepens.
-- **The band.** It is the upper plate's continental-coded nodes within `w_arc` (design choice: the larger of 50 km and
-  half a node spacing) of that line. Distance is measured to the front's points with their own KD-tree, not through
-  `dist_to_neighbor`, which is infinite beyond `reach_rad`.
-- **Intensity, closing rate and polarity** come from the front: its normal and its two plates' rotations. They do not
-  come from `inputs.neighbor_omega`, which far inland can belong to another plate on the opposite margin.
-- **Production.** The intensity across the band is normalized so that a trench produces the same arc crust per unit
-  length, at a given closing rate, as today's fixed-reach band.
-- **Who earns and spends the #177 credit.** Today the budget is per plate: arc crust grown anywhere on a plate funds
-  eligible continental retreat anywhere on it. 2b keeps that rule, now crediting the arc crust actually grown
-  (area-weighted, after the crust cap). G3b measures its side effect: a plate with an active arc at one margin and an
-  unrelated overridden margin, before and after the arc shuts off.
-- **What changes.** The band replaces `lithosphere_plate.continental_arc_band`'s band. So it also sets #177's
-  margin-retreat budget (`oceanic_override_retreat_budget_hc`) and juvenile arc crust, and G3b measures both.
-
-**Fallback ladder for Phase 2.** Each rung is pre-authorized after its gate's iteration budget:
-- **Dips:** rung 1 to rung 2, the fixed dips. That waives G3a's criterion that oceanic-overriding dips be steeper.
-- **Arc:** if G3b fails, 2b is not shipped, and today's band stays with the ribbons of 2a.
-- **Detachment:** rung 2 uses a fixed `T_break` of 15 Myr, whatever the age and band. Rung 3 has no detachment: pull
-  continues through jams under the contact brake alone.
-
-### Phase 3: mantle flow from the slab inventory
-
-- **The inventory** holds parcels. Each has a continuous position and depth, a volume and a load `W` (N, ≥ 0), stored
-  as flat arrays.
-  - **Coalescing.** Parcels in the same HEALPix cell (`nside` 16, about 3,000 equal-area cells) within 25 km of depth
-    coalesce, summing volume and load and keeping the volume-weighted depth. Sinking therefore never snaps to a bin.
-  - **No ribbon references.** Below 660 km nothing pulls.
-- **Sinking.**
-  - **Attached.** A slab still attached in the upper mantle descends with its ribbon, at the trench's convergence.
-  - **Detached, above 660 km.** It sinks at `v_um` (design choice: 50 mm/yr, no source; sensitivity 25–100 mm/yr).
-  - **Below 660 km.** It sinks at `v_lm(z)`, falling from 25 mm/yr at 660 km to 12 mm/yr at 1,700 km, then constant
-    [[van der Meer et al., 2018]](#ref-vandermeer2018). `v_lm` is piecewise linear in depth, so the depth path within a
-    step is integrated in closed form.
-  - **Placement time.** Every parcel stores the world time and depth at which it was last placed: a slab detached in
-    Phase 1, an initial slab, or a segment moved at an upgrade. Phase 3 advances it from that time in closed form, so a
-    save that ran Phases 1 or 2 for a while does not freeze it.
-- **Assimilation.** A slab is assimilated when it reaches 2,890 km, which at these rates takes 100–200 Myr from 660 km.
-  Its volume moves to `assimilated`. A safety cap of 500 Myr in the inventory is a bound, not a knob.
-- **Flow, rung 1 (slab-driven only, random worlds).** In plain terms, each buried slab piece tugs the surface toward
-  itself, more weakly and over a wider area the deeper it is. The random centres are removed, and `mantle_flow_multiplier`
-  returns to 1, including the UI default.
-  - **What is a source.** Every inventory parcel is a source. Whether an *attached* slab also drives flow is a setting,
-    `slab_attached_flow`, which the owner picks at G4 with the results in hand:
-    - **`pull_only` (χ_att = 0, the literature's split).** An attached slab pulls through its ribbon and drives no flow.
-      Conrad & Lithgow-Bertelloni give attached upper-mantle slabs direct pull, and give the flow to lower-mantle and
-      detached slabs. Here pull stops at the 212 km pull depth, for parity with Phase 1. The part of an attached slab
-      below 212 km therefore does nothing in this setting, which is less than the literature credits to it. Raising the
-      pull depth belongs to RFC 0021's revision.
-    - **`split` (the proposal, the default).** An attached slab pulls above 212 km, and its segments below 212 km drive
-      flow like inventory parcels, each weighted by the share of the segment below the pull depth. Each part of its
-      weight acts once.
-    - **`all` (a control, not adoptable).** Every attached segment drives flow in full as well as pulling, so its weight
-      is counted twice. It shows how much a double count would change the result.
-
-    The default is a design choice with no source. The literature divides the forces at 660 km and this RFC divides
-    them at 212 km, so G4 compares the settings.
-  - **Each source** is a centre at its surface projection (for an attached segment, offset from the trench into the upper
-    plate by its horizontal run down the dip, `Σ Δl_j cos δ_j`, as in 2b's arc walk), with:
-    - strength `−k_suction × W_i × a(z_i) × (f₀ / f(z_i))²`;
-    - Gaussian falloff `f(z) = f₀ + 0.8 rad × z / 2,890 km`, with `f₀` = 0.4 rad: deeper sources act more broadly;
-    - attenuation `a(z) = exp(−z / z_att)` (design choice: `z_att` = 1,000 km), since surface traction from a deep load
-      decays with depth.
-  - **Footprint.** Every parcel is dense, so every source is a downwelling. Buoyant crust that subducts is not a slab
-    load: it stays in the continental ledger, as today. The `(f₀/f)²` factor keeps a broad deep source from carrying more
-    total traction than a shallow one of the same load.
-  - **`k_suction`** is in rad yr⁻¹ N⁻¹. Its starting value is amplitude-matched: chosen once, on the development cohort's initial-slab
-    inventory (Phase 1c, as built in G2's arm A3), so the RMS surface flow equals the ×1 random field measured in G0. Its range runs from ×0.25 to ×4 of that.
-  - **A cap on the field actually applied.** If in any step the RMS surface flow exceeds a fixed cap, the RMS of today's ×4 random field (a constant in cm/yr, measured once in G0 on the 20
-    development seeds),
-    the step's sources are scaled down to it, and the step is counted as saturated. G4 fails if more than 10% of steps
-    saturate. The same cap applies to every rung.
-  - **The depth law** is the strongest untested assumption in Phase 3.
-- **Flow, rung 2 (slab plus random).** Rung 1 plus the random field at ×1.
-- **Flow, rung 3.** The static random flow with #998's ×4 and brake 0.5 (today's UI default). A flow fitted to the
-  plates' own motions was considered and dropped: in a random world it would be circular.
-- **Premade and painted worlds** keep their fitted centres, which reproduce their input motions. Their initial slabs
-  pull as everywhere else. Moving them to slab-driven flow is a follow-up.
-- **One evaluation per step.** The flow is evaluated once per step on the 3,072-point HEALPix grid and interpolated to
-  nodes. Every reader in the step uses that snapshot: the force solve, the rift-line load, topology and gap fill.
-  Every falloff is at least 0.4 rad (about 2,550 km), over six times the grid spacing, so the grid loses little.
-- **The warm-up.** In random worlds, Phase 1d's centres are replaced by the initial slabs' own ribbons and inventory.
-  Premade and painted worlds never had them.
+| Front carrier | Unified chunked `ContactFront`s (#1261, landed) | Per-bin memory (requires `edit-rfc`) | — |
+| Cutaway view (Stage 1b) | Zoomable `350–2,890 km` continuous + preset depth with attached + inventory slabs | Fixed presets (`350`, `700`, `2,890 km`) with slabs | — |
+| Pull onset (Stage 2a/3) | Direct ribbon depth ramp (`z ≤ z_pull`) | Rung 1 + initiation resistance (`L_init`, `R_peak`) | Flat mature pull on any attached front (`C > 0`) |
+| Initial slabs (Stage 1b/3) | Selection to calibrated `f_seed` (starting `0.20`) | Seed all oceanic down-going candidates | No initial slabs (`f_seed = 0`, requires `mantle_flow_multiplier ≥ 1` or warm-up) |
+| Dips (Stage 1a/3) | Per-segment frozen Lallemand dips + `k_v v_up` | Fixed dips (`58°` deep, `32°` shallow) | — |
+| Detachment (Stage 1a/3) | Age-dependent `T_break(a)` (10–20 Myr) | Fixed `T_break = 15 Myr` | No jam detachment (contact brake alone) |
+| Mantle flow (Stage 2b/3) | Slab-driven flow only (`mantle_flow_multiplier = 0`) | Slab-driven + `×1` random flow | Keep physical slabs + cutaway + ribbon pull with existing flow (revise concentration targets with owner) |
+| Volcanic arc (Stage 2c) | Ribbon `z_arc = 110 km` band with flat-slab shutoff | Withhold Stage 2c; keep existing `continental_arc_band` | — |
 
 ### Bounds, timestep robustness and conservation
 
 - **Bounds.**
-  - `C ≥ 0`; `L̄` lies in [0, L_sink] and `w(t)` in [0, 1]; the warm-up speed is at most `k_warm × 5 cm/yr`.
-  - `δ_d` lies in [10°, 80°] and `δ_s` in [10°, `δ_d`]; loads and volumes are ≥ 0, so pull is ≥ 0.
-  - Assimilation never removes more than a parcel holds. `k_suction` lies within its range, and the applied field
-    within the cap.
+  - `C ≥ 0`; `L̄_ribbon` lies in `[0, z_pull / sin δ_ref]`; `f_pull ≥ 0`; `slab_drag_scale ≥ 0`; optional warm-up
+    weight `w(t) ∈ [0, 1]` and speed `≤ k_warm × 5 cm/yr`.
+  - `δ_d` lies in `[10°, 80°]` and `δ_s` in `[10°, δ_d]`; loads and volumes are `≥ 0`, so pull is `≥ 0`.
+  - Assimilation never removes more than a parcel holds. `k_suction` lies within its range, and the slab-driven flow
+    component lies within the `15.495 cm/yr` RMS cap.
 - **Timestep.**
   - **What is exact.**
-    - `C`, ribbon volume and load are sums of what `_retreat` removed.
-    - The warm-up impulse is exact at any step length, because the field is clipped first and the weight is linear.
-    - Sinking integrates each parcel's depth path.
-    - Detachment and trench death compare continuous elapsed time with `T_break` and `T_dead`, and act from the
-      next step.
-    - Front identity matches in plate-local frames, with a match distance covering a step's retreat.
+    - `C`, ribbon volume, area, and load are sums of what `_retreat` removed.
+    - Sinking integrates each parcel's depth path in closed form over elapsed time since placement.
+    - Detachment and trench death compare continuous elapsed time with `T_break(a)` and `T_dead`, acting next step.
+    - Front identity matches in plate-local frames, with match distance covering a step's retreat.
   - **What holds only approximately:**
-    - pull uses the step mean along the extrapolated path at steps up to 2 Myr, and lags by one step;
+    - pull and drag use the closed-form step-mean integral over forecasted consumption at `dt ≤ 2 Myr` (and lag by one
+      step);
     - entry windows assume steady consumption within a step;
     - the retreat cap can bind on long steps;
     - thresholds act up to one step late.
   - **Step sizes.** Every gate reports 1 and 2 Myr steps. 5 Myr steps fail RFC 0008's step check for unrelated reasons
-    (#452), so 2 Myr is the second step size. Users may step 5–10 Myr. The RFC makes no invariance claim there beyond the
-    stored ledgers closing. G1 reports identity inheritance at 5 Myr, not gated, and the adopting PR adds a warning to
-    the step-size control's help text above 2 Myr.
+    (#452), so 2 Myr is the second step size. Users may step 5–10 Myr; ledgers close at any step size, and the adopting
+    PR adds a help-text note above 2 Myr.
 - **Ownership.** One owner per volume, in this order:
   1. the surface plate, until `_retreat` removes the cell;
-  2. the attached side's ribbon for an oceanic-coded cell, or the inventory if the cell was continental, unfronted or on
-     the other side;
-  3. the inventory, once detached or below 660 km;
-  4. the assimilated sink.
+  2. the attached side's ribbon for an oceanic-coded cell, or `slab_inventory` (spatially binned at true location) if
+     the cell was continental, unfronted, or on the other side;
+  3. `slab_inventory` (at each segment's true 3-D position and depth), once detached or below 660 km;
+  4. `slab_ledger.assimilated_m3` once reaching 2,890 km.
 
-  Splits divide ribbon volume by along-strike share and never copy it. Merges coalesce by entry window. A retired
-  front's ribbon detaches. No volume is counted in two reservoirs.
+  Splits divide ribbon volume by **matched parent-overlap share** and never copy it. Merges coalesce by entry window. A
+  retired front's ribbon detaches at its segments' actual positions and depths. No volume is counted in two reservoirs.
 
 ### Runtime and saves
 
 - **Runtime.**
-  - **Fronts** cost 0.02–0.04 s per step at density 1 (P2). G1's binding budget is 2% of a step at density 4, measured
-    on 3 seeds. Density 1 is reported on 20 seeds. Front construction scales with band-node count, so density 4 is the
-    harder case. Rung 2 is the fallback if fronts go over budget.
-  - **Ribbons** add at most one segment per attached side per 1 Myr window.
-  - **Phase 3's flow** costs one grid evaluation per step over sources, about 3,000 points times the number of sources,
-    plus an interpolation. G4 measures it against a 5% budget at density 4.
-- **Saves: ribbon data is in the saves from Phase 1** (owner's decision).
-  - **Fixed schema.** Fronts, ribbon segments and inventory parcels are stored as tables of flat arrays, with the full
-    schema from Phase 1, so no later phase adds a stored field. The v5 `.bloom` loader (`npz_save`) rejects a stored
-    dataclass list whose fields change, which is why.
-  - **New fields.** `World` gains:
-    - `contact_fronts`, `slab_ribbons`, `slab_inventory`, `slab_ledger` and `warmup_centres` (mutable defaults, listed
-      in `persistence._backfill_added_fields`' table);
-    - `slab_memory`, `slab_phase` (0–3), `slab_attached_flow` and `next_contact_front_id` (plain defaults).
-- **Which physics a save runs.** A save loads with its `slab_phase`.
-  - **Phase 0** (any save made before this RFC) keeps `slab_memory` off and continues exactly as before.
-  - **Phase 1 and 2 saves** can be moved to a later phase. Every stored quantity the later phase reads is already
-    there: geometry is derived from stored segments and the current upper plate, and Phase 1's detached slabs carry
-    their detachment time.
-  - **Nothing arrives in one lump.** At the first Phase 2 step of a moved save, ribbon segments whose derived depth
-    passes 660 km are placed in the inventory by the same rule as initial slabs: time since they crossed 660 km, then
-    `v_lm`. Those past 2,890 km go straight to `assimilated`.
-  - Tests round-trip a populated world, and move a Phase 1 save to Phase 2 and a Phase 2 save to Phase 3. A mature
-    Phase 1 save run under Phase 3 is checked for live depth (at most 2,890 km), serialized size and step time.
-- **New worlds.** `generate_world_progress` takes `slab_memory` as a generation parameter. Its default is
-  `SLAB_MEMORY_FOR_NEW_WORLDS` (new), False until Phase 1 is adopted and flipped by the adopting PR. `slab_phase` is the
-  highest adopted phase.
+  - **Fronts** (#1174, #1261): already unconditional on `main` at `0.0189` median build-cost share and `+0.84%` total
+    step time at density 4 (well below the 2% budget).
+  - **Stage 1a ribbons, geometry, detachment, and sinking:** ribbons add at most one segment per attached side per 1 Myr
+    window; inventory coalesces onto the 3,072-cell HEALPix grid. Gate S1a requires `≤ 2%` step-time increase at
+    density 4 over post-#1261 `origin/main` and reports generation-time seeding cost.
+  - **Stage 1b cutaway rendering:** runs server-side per API frame (`/worlds/{world_id}/cross-section`), adding zero
+    simulation step cost; Gate S1b measures render latency across `350–2,890 km`.
+  - **Stage 2b slab-driven flow:** costs one grid evaluation per step over sources (~3,000 points × number of sources)
+    plus interpolation. Gate S2a/S3 measures total overhead (Stage 1 + Stage 2) against a `≤ 5%` budget at density 4.
+- **Saves: ribbon data is in the saves from Stage 0/1** (owner's decision).
+  - **Schema extension (explicit v5 migration in Stage 1a):** `ContactFront` (with `polarity` unified in #1261),
+    `SlabRibbon`, and `SlabInventory` are stored as flat-array tables. Stage 1a extends two landed v5 tables with
+    explicit backfilled defaults in `persistence._backfill_added_fields` and `npz_save`:
+    - `SlabRibbon` adds `down_dip_length_m` (float64; backfilled from `area_m2 / front.length_m` for legacy rows),
+      `dip_shallow_rad` (float64; backfilled from overriding crust type), and `dip_deep_rad` (float64; NaN above
+      125 km, backfilled from overriding crust type below 125 km);
+    - `ContactFront` adds `jam_break_age_years` (float64, default `NaN`) and `last_jam_years` (float64, default `NaN`)
+      so interrupted jams survive save/reload bit-identically.
+  - **Existing `World` fields (landed in #1174 / #1175 / #1261):**
+    - `contact_fronts`, `slab_ribbons`, `slab_inventory`, `slab_ledger`, and `warmup_centres` (listed in
+      `persistence._backfill_added_fields`);
+    - `slab_memory`, `slab_phase` (0–3), `slab_attached_flow`, and `next_contact_front_id`.
+  - **New plain-default flags (Stage 2):** `slab_pull_enabled` (default `False`), `slab_couplings_enabled` (default
+    `False`), and `slab_flow_enabled` (default `False`), with `slab_memory=True` preserved for backward compatibility as
+    enabling both `slab_pull_enabled` and `slab_couplings_enabled`.
+  - **`slab_phase` mapping onto Stages 0–3:** `0` = pre-RFC / Stage 0 legacy save (unseeded on load, passive Stage 1a
+    recording runs organically on subsequent steps); `1` = Stage 1 passive physical slabs (new worlds seeded at
+    generation, forces unchanged); `2` = Stage 2 wired forces/flow (knobs enabled explicitly); `3` = Stage 3 adopted
+    coupled defaults.
+- **Which physics a save runs.**
+  - **Pre-Stage-1 loaded saves (`slab_phase = 0`):** **Not** retroactively seeded on load (`opening_balance_m3` stays
+    `0.0`), keep legacy plate forces and random flow unchanged (`slab_pull_enabled = False`, `slab_couplings_enabled =
+    False`, `slab_flow_enabled = False`), and grow passive Stage 1a ribbons/inventory organically on subsequent steps.
+  - **New Stage 1 worlds and their saves (`slab_phase = 1`):** Seeded with initial slabs at generation (configurable
+    `f_seed`), recorded into `slab_ribbons`, `slab_inventory`, and `slab_ledger.opening_balance_m3`, and persisted in
+    saves with bit-identical load-and-continue behaviour.
+  - **Stage 1 → Stage 2/3 upgrades:** Stage 1 saves already hold populated ribbons with frozen dips/lengths, inventory
+    parcels at true 3-D positions/depths with placement times, and `slab_ledger`, so they continue cleanly under Stage 2
+    and Stage 3 with no lump arrivals.
+  - Tests round-trip a populated Stage 1 world (checking 10-step load-and-continue bit-identity including an interrupted
+    jam), verify pre-change saves load and step unchanged, and check Stage 1 → Stage 2 → Stage 3 continuations for live
+    depth (`≤ 2,890 km`), serialized size, and step time.
+- **New worlds.** Stage 1a enables unconditional passive slab recording and initial slab seeding (configurable
+  `f_seed`, default `0.20`) on newly generated worlds without changing plate forces. Force and flow coupling
+  (`slab_pull_enabled`, `slab_couplings_enabled`, `slab_flow_enabled`) stays off by default
+  (`SLAB_MEMORY_FOR_NEW_WORLDS = False`) until Stage 3's Gate S3 and single held-out acceptance pass.
 - **Retired fields.** No pickled field is removed. If one ever is, `npz_save._RETIRED_FIELDS` lists it.
 
 ### Knobs
 
 - **Development seeds:** the 20 in
-  [`analysis/issue958/development-seeds.json`](../analysis/issue958/development-seeds.json), for every search.
-- **Held-out seeds:** 20, frozen in G0 by a new `bin/debug/freeze_rfc0023_heldout.py`.
-  - **Derivation.** The same as RFC 0021's `freeze_rfc0021_heldout.py`, with the label
-    `mantle-bloom/rfc0023/v1/heldout/{index:02d}`. Each seed is the SHA-256 of its label: the first four bytes as a
-    big-endian integer, masked with `0x7fffffff`.
-  - **Exclusions.** A seed is skipped if it is zero, a repeat, or any seed in #797's preregistration, the development
-    set or RFC 0021's held-out set (`analysis/issue958/heldout-seeds.json`).
-  - **Output.** Its own file, `analysis/rfc0023/heldout-seeds.json`. It is scored once, at acceptance. G0 also names the
-    one held-out seed for the full-stepping acceptance run.
+  [`analysis/issue958/development-seeds.json`](../analysis/issue958/development-seeds.json), for every search, step
+  check, and full-stepping development check.
+- **Held-out seeds:** 20, frozen in G0 (`#1173`, PR #1183) by `bin/debug/freeze_rfc0023_heldout.py` in
+  [`analysis/rfc0023/heldout-seeds.json`](../analysis/rfc0023/heldout-seeds.json) (plus full-stepping seed
+  `1208867245`). **Never touched during #1180 or development iterations; reserved for a single final scoring run (with
+  paired held-out A0 control) strictly after all settings are frozen.**
 
-| Knob | Phase | Start | Source | Tuning |
+| Knob | Stage | Start | Source | Tuning |
 |---|---|---|---|---|
-| Chunk length; link distance; aspect gate | 1a | 1,250 km; 2.5 spacings; 1.2 | #1170 P2/P3 (tuned on early worlds only) | G1 sensitivity at 750 and 1,750 km |
-| Match distance; inheritance shares | 1a | max(1.5 spacings, a step's largest retreat); 0.5 total, 0.35 top | #1170 P3; design choice | G1 |
-| `L_sink` (ramp length) | 1b | 250 km | `SUBDUCTION_LSINK_M`; spans Gurnis et al.'s 100–150 km | G2 over 150–400 km |
-| `L_init`, `R_peak` (rung 2) | 1b | 150 km, 2.5×10¹² N/m | Gurnis et al. (2-D) | G2, only if rung 2 is reached |
-| `T_dead` | 1a, 1b | 10 Myr | Design choice | G2 over 5–20 Myr |
-| `f_seed` | 1c | 0.20 | Earth's 0.197 subduction share (PB2002, #995) | G2 over 0.10–0.30 |
-| `a₀` median, clip; `v_seed` | 1c | 66 Myr, [10, 200] Myr; 5 cm/yr | Gurnis et al. (weak prior); design choice | Phase 2 only; sensitivity at 40 and 100 Myr in G3a |
-| `τ_warm`, `k_warm`, `f_warm` | 1d | 50 Myr, 1, 0.25 rad | Design choice | G2 over 20–100 Myr, 0.5–2, 0.15–0.55 rad |
-| `δ_d` intercept and `u` term; `k_v` | 2a | 58°, ±10°; 0 °/(cm/yr) | Lallemand et al.; calibration | G3a, `k_v` over 0–3 |
-| `δ_s` medians; `δ_flat`; `h_flat` | 2a | 42.5° / 27.5°; 10°; 3 km | Lallemand et al. §4.4 (recheck first); design choice | G3a |
-| `z_pull`, `δ_ref` | 2a | 212 km, 58° | Parity with Phase 1 | Fixed here; RFC 0021's revision |
-| `T_break(a)`; necking band | 2a | 10 → 20 Myr over 20–60 Myr; 100–300 km | van Hunen & Allen; design choice | G3a over 10–25 Myr; band 50–150 and 200–400 km; ladder rung 2 is a fixed 15 Myr |
-| `z_arc`, `w_arc` | 2b | 110 km; max(50 km, ½ spacing) | Syracuse & Abers; design choice | G3b, `z_arc` over 90–130 km |
-| `v_um`, `v_lm(z)` | 3 | 50 mm/yr; 25 → 12 mm/yr | Design choice; van der Meer et al. 2010, 2018 (order of magnitude) | Fixed; sensitivity ×0.5 and ×2 |
-| `k_suction` | 3 | Amplitude-matched to the random field at ×1 | Design choice | G4 over ×0.25–×4 of the start |
-| `slab_attached_flow` | 3 | `split` | Design choice; `pull_only` is the literature's split | The owner picks at G4; `all` is a control |
-| `z_att`, falloff law | 3 | 1,000 km; 0.4 + 0.8 z/2,890 km rad | Design choice | G4 sensitivity at 500 and 2,000 km |
+| Chunk length; link distance; aspect gate | 0 (landed) | 1,250 km; 2.5 spacings; 1.2 | #1170 P2/P3; verified in G1 / #1261 | Fixed (G1 passed) |
+| Match distance; inheritance shares | 0 (landed) | max(1.5 spacings, plate retreat); 0.5 total, 0.35 top | #1170 P3; verified in G1 / #1261 | Fixed (G1 passed) |
+| `T_dead` | 1a, 3 | 10 Myr | Design choice | Stage 3 Iteration 3 (`10` vs. `20 Myr`) |
+| `δ_d` intercept and `u` term; `k_v` | 1a | 58°, ±10°; 0 °/(cm/yr) | Lallemand et al.; calibration | Fixed at `k_v = 0` in Stage 3; sensitivity `0–3` |
+| `δ_s` medians; `δ_flat`; `h_flat` | 1a | 42.5° / 27.5°; 10°; 3 km | Lallemand et al. §4.4 (verified #1175); design choice | Fixed in Stage 3 (rung 2 fallback `58° / 32°`) |
+| `T_break(a)`; necking band | 1a | 10 → 20 Myr over 20–60 Myr; 100–300 km | van Hunen & Allen; design choice | Fixed in Stage 3 (rung 2 fallback fixed `15 Myr`) |
+| `v_um`, `v_lm(z)` | 1a | 50 mm/yr; 25 → 12 mm/yr | Design choice (order of magnitude from van der Meer et al. 2010, 2018) | Fixed; Stage 3 sensitivity ×0.5 and ×2 |
+| `f_seed` (initial slab share of total front length) | 1a, 3 | 0.20 | Earth's 0.197 subduction share (PB2002, #995) | Configurable in Stage 1a; Stage 3 Iteration 3 (`0.0` with rung 2 flow, `0.10`, `0.20`, `0.30`) |
+| `a₀` median, clip; `v_seed` | 1a | 66 Myr, [10, 200] Myr; 5 cm/yr | Gurnis et al. (weak prior); design choice | Stage 3 sensitivity at 40 and 100 Myr |
+| Cutaway `depth_km`; `show_slabs` | 1b | 350 km (zoomable `[350, 2890]` km); `True` | UI / visualization design | Interactive user controls (no simulation effect) |
+| `f_pull`, `slab_drag_scale` | 2a, 3 | `1.0`, `1.0` | Parity with `SUBDUCTION_LSINK_M` at `δ_ref = 58°` | Stage 3 Iteration 2 |
+| `z_pull`, `δ_ref` | 2a, 3 | 212 km, 58° | Parity at `δ_ref = 58°` | Stage 3 Iteration 2 (`212` vs. `400 km`, toward `660 km` with RFC 0021 if needed) |
+| `L_init`, `R_peak` (pull rung 2) | 2a, 3 | 150 km, 2.5×10¹² N/m | Gurnis et al. (2-D) | Stage 3 Iteration 2, only if pull rung 2 is reached |
+| `k_suction` (relative to fixed `k_suction_ref` at `f_seed = 0.20`) | 2b, 3 | `1.0 × k_suction_ref` (matches G0 ×1 random RMS `3.874 cm/yr`) | Design choice | Stage 3 Iteration 1 (`×0.5, ×1, ×2`, range `×0.25–×4`) |
+| `slab_attached_flow` | 2b, 3 | `split` | Design choice; `pull_only` is literature split | Owner picks at Gate S3 (`all` is control) |
+| `z_att`, `f₀` (falloff law `f₀ + 0.8 z / 2,890 km`) | 2b, 3 | `1,000 km`, `0.4 rad` | Design choice | Stage 3 Iteration 1 (`z_att` `1,000` vs. `2,000 km`; `f₀` sensitivity `0.25–0.60 rad`) |
+| `mantle_flow_multiplier` (random background) | 2b, 3 | 4 (legacy) → 0 (rung 1) or 1 (rung 2) | #998 / Phase 3 target | Stage 3 Iteration 1 |
+| `τ_warm`, `k_warm`, `f_warm` (Phase 1d, optional) | 0 (landed) | 50 Myr, 0 (off with slab flow), 0.25 rad | #1175 diagnostic utility | Optional only when `slab_flow_enabled` is off or `f_seed = 0` |
+| `z_arc`, `w_arc` | 2c | 110 km; max(50 km, ½ spacing) | Syracuse & Abers; design choice | Gate S2b, `z_arc` over 90–130 km |
 
 The literature constrains `L_init`, `R_peak`, `f_seed`, the dip terms, `T_break` and `v_lm`, and the `a₀` median only
 weakly. The others are calibration assumptions, and each has a sensitivity run.
@@ -849,211 +862,170 @@ weakly. The others are calibration assumptions, and each has a sensitivity run.
 ### Diagnosis gates
 
 Every gate runs plates-only (`simulate_climate_biomes = False`) with `split_method = "rift_lines"` at the rifting
-baseline plus the `flow4-brake0.5` settings of [`analysis/issue1170/settings.json`](../analysis/issue1170/settings.json),
-which are the UI default. G4 changes the flow.
+baseline plus the `flow4-brake0.5` settings of [`analysis/issue1170/settings.json`](../analysis/issue1170/settings.json)
+(with Stage 2b/3 varying the mantle flow).
 - **Steps.** 1 Myr, with 2 Myr on five seeds as the step check.
+- **Paired controls (strict rule).** Every comparison rejects unequal seed sets or schedules: 10-seed attribution arms
+  compare against the matched 10-seed A0 subset, 20-seed development arms against the 20-seed post-#1261 development A0,
+  and 20-seed held-out acceptance against a paired 20-seed post-#1261 held-out A0 run once after settings freeze.
 - **Format.** Comparisons use the
   [`replay-ab` Scorecard Table](../.agents/skills/replay-ab/SKILL.md#scorecard-table).
-- **Budget.** The iteration budget is 3 per gate.
-- **Judging.** Criteria are judged on the medians over seeds at each of 100, 150 and 200 Myr, and each sample must pass.
-  50 Myr is reported, but trench ages are capped by elapsed time there.
-- **The brake.** The contact brake stays at 0.5 throughout. The falsification check on brakes under 0.2 applies only if
-  an iteration proposes tuning it.
+- **Budget.** The iteration budget is 3 per gate (with Stage 3's 3-iteration search pre-registered above).
+- **Judging.** Cohort metrics are judged on medians over seeds at each of 100, 150 and 200 Myr, and each sample must
+  pass. 50 Myr is reported, but trench ages are capped by elapsed time there.
+- **The brake.** The contact brake stays at 0.5 throughout unless an owner-approved Stage 3 iteration tests it. The
+  falsification check on brakes under 0.2 applies to any such iteration.
 
-**One scorer for every arm.** `bin/debug/slab_scorer.py` (new, G0) builds fronts offline with #1170's construction from
-each sampled step's geometry, for the control and the treatment alike, so no metric changes definition between arms.
-The model's own fronts are a diagnostic only.
-- **Pull** is read from the actual solve. The solver's diagnostics report plate torque norms only, so G0 adds a capture
-  hook that records each node's applied pull force, its line weight and its geometry from the same pre-rotation solve.
-- **Along the front.** Each side's pulling nodes are projected onto the front's trace as intervals of their boundary
-  length.
-- **What it reports:**
-  - **S1, pulling share, each interface counted once:** the union length of both sides' pulling intervals, over total
-    front length. Uncovered perimeter is reported. PB2002's 0.197 is context for subduction length, not an exact
-    equivalent.
-  - **S1w, force-weighted:** total pull, over the pull every down-going band node would have at `L_sink`.
-  - **Two-sided share:** the intersection length, over the union length.
-  - **S2:** the plate-area share on plates with less than 10% of their own perimeter pulled.
-  - **Trench age, all fronts:** time since the current *episode* of consumption on each offline-tracked front began,
-    from t=0 (initial ages `a₀` are ignored), weighted by length.
-    - **An episode** ends after a gap of 3 Myr of elapsed time, not steps, with no consumption on the front. Consumption
-      after that starts a new episode at age 0, so a long-lived contact cannot count as an old trench through a brief
-      restart.
-    - **Merged fronts** take the age and lineage of their longer parent, as the model's fronts do.
-    - **Fresh-only age** is reported for fronts not descended from initial slabs.
-    - #1170's per-site age is reported alongside, for continuity.
-  - **Fresh-trench share:** the share of consuming front length on fronts not descended from initial slabs.
-  - **Smearing watch:** the share of pulling front length with no consumption within one chunk length along strike in
-    the last 10 Myr (P1's "consumption nearby" measure, per front). G1's 750 and 1,750 km runs read it.
-  - **Non-attached consumption:** the share of consumed area on sides that are not attached, which is what leaving flips
-    out costs.
-  - **Validity watch:** plate count, splits and merges per 100 Myr, land fraction, craton area, the share of unfronted
-    routed volume, and the composed flow's peak, along-trench and overriding-plate trench-normal speeds.
-- **Unit tests** cover partial, disjoint, overlapping and unevenly sampled sides, and an episode that consumes, goes
-  quiet past the allowance and restarts.
+**One scorer for every arm.** `bin/debug/slab_scorer.py` (landed in G0, #1173) builds fronts offline with #1170's
+construction from each sampled step's geometry, for control and treatment alike, reading applied pull from the
+pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
+- **Pre-rotation lineage & fresh-trench scoring contract (updated for Stage 2a/3):** The evaluation runner maps
+  pre-rotation model `ContactFront` initial-slab lineage (`initial_slab_*`) and attached side onto offline fronts via
+  explicit node-overlap callbacks, with **scoring lineage frozen independently of any tuned model merge rule** and
+  cleared cleanly on episode resets (so a front that dies and later reattaches starts fresh). Empty fresh-trench
+  samples **fail closed** (recorded as gate failure rather than dropping `NaN`s from medians). Unit tests cover
+  seeded-only (`0%` fresh), split/merge lineage, and true reattachment after death.
+- **Metrics reported:** **S1** (pulling share, each interface counted once), **S1w** (force-weighted), **Two-sided
+  share**, **S2** (plate area share on plates with `< 10%` of perimeter pulled), **Trench age** (all fronts, fresh-only,
+  and P1 per-site continuity; episodes reset after 3 Myr silence), **Fresh-trench share**, **Smearing watch**,
+  **Non-attached consumption**, and **Validity watch** (plate count, splits/merges, land fraction, craton area,
+  unfronted routed volume share, composed flow peak/along-trench/overriding-plate speeds).
 
-1. **G0: harness and baseline.** We build the measuring instrument and score today's code on 20 worlds for 200 Myr, so
-   every later arm is judged against one yardstick.
-   - Freeze and commit the held-out set, and name the full-stepping seed.
-   - Build `slab_scorer.py` as a stepping instrument, like `trench_persistence.py`. In the run it scores, at every 1 Myr
-     step, it records geometry, node weights, applied forces, and each step's removals with time stamps and
-     dispositions. Its cost is reported.
-   - **Validation.** The manufactured tests above are the primary check. The comparison with P1 is a regression check
-     that needs captures this RFC cannot ship (P1's `.npz` files are local, and lack solve-time geometry), so G0
-     regenerates a small baseline: 5 seeds, 200 Myr, with the command and expected runtime in the analysis README. On
-     it, S2 must match P1's per-seed value within ±0.02, and S1 must lie inside P1's low–high interval. P1's own
-     figures remain historical.
-   - Check that the all-fronts trench age does not saturate at elapsed time in the control, as P1's track age did.
-   - Score the control A0, today's code under `flow4-brake0.5`, on the 20 development seeds for 200 Myr. Record every
-     metric above, mean crust speed and #998's acceptance count.
-2. **G1: fronts and ribbon recording (MVS gate for 1a).** We build fronts and ribbons beside the unchanged model and
-   check that they cover the boundary, keep their identity, cost little and change nothing. They are built as a
-   diagnostic, with `slab_memory` off. The gate requires:
-   - replays bit-identical to `origin/main`;
-   - front coverage of at least 0.95 of band nodes;
-   - identity inheritance of at least 0.95 per step at both 1 and 2 Myr;
-   - build cost under 2% of a step at density 4 on 3 seeds (density 1 reported on 20 seeds);
-   - the share of consuming plate-steps where `max_cells` binds, and `C` at 1 against 2 Myr on the same seeds, both
-     reported;
-   - identity inheritance at 5 Myr, and chunk lengths of 750 and 1,750 km read against the smearing watch, both
-     reported;
-   - how often a stretch's principal axis jumps by about 90° between steps on curved boundaries, reported;
-   - every save in `test_persistence.py`'s set loads unchanged, and a populated world round-trips.
+**Completed & superseded gates:**
 
-   Manufactured unit tests cover a plate split and a merge across a front, a front unmatched for less than `T_dead` and
-   then re-matched, a fast-retreating trench matched at 2 Myr steps, a bucket shift along a long trench, and a merge of two fronts attached on opposite sides (the loser's ribbon detaches, and
-   no plate's slab pulls the other). Failure
-   after the budget steps down to rung 2.
-3. **G2: what concentrates subduction (MVS gate for 1b–1d).** We run seven versions of the same 10 worlds for 200 Myr,
-   adding one piece each time, then test the last version against today's code on 20 worlds. Arms are cumulative, so
-   each adds one piece:
+1. **G0 (Done — #1173, PR #1183):** Held-out seeds frozen (`analysis/rfc0023/heldout-seeds.json`, full-stepping seed
+   `1208867245`), G0 random flow RMS measured (`3.874` / `15.495 cm/yr`, `analysis/rfc0023/flow-rms.json`), P1
+   validation passed, and pre-#1261 A0 baseline scored (`analysis/rfc0023/g0-baseline.json`). Gate S2a refreshes the
+   paired post-#1261 development A0 control before Stage 3.
+2. **G1 (Done — #1174, PR #1178) & Unified Boundaries (Done — #1261, PR #1266 / PR #1269):** Front coverage (`0.998`),
+   identity inheritance (`0.981`), density-4 build cost (`0.0189 < 0.02`, `+0.84%` total step time), `1e-15` live slab
+   ledger residual, and unified `CollisionPolarity` on `ContactFront` all passed and merged.
+3. **Original G2 (Historical — Failed / Superseded after #1180):** Tested Phase 1b/1c slab-pull proxy alone under
+   static ×4 random flow across 3/3 gate iterations plus 3 MVP repairs on 10 development seeds
+   (`analysis/rfc0023/g2-diagnosis-1180.md`, PR #1196). Two-sided share dropped to `~0.000` and ledgers closed to
+   `~1e-14`, but `S1` stayed `~0.44–0.47` and Gate G2 failed (with `memory_adds_nothing_beyond_one_sided` and
+   `initial_slabs_dont_survive` firing on default A4, and `memory_does_not_concentrate` firing on the combo MVP).
+   Superseded by Gates **S1a**, **S1b**, **S2a**, **S2b**, and **S3** below.
 
-   ![A ladder of seven experiment arms, A0, A1p, A1m, A1, A2, A3 and A4, each with what it adds and what comparing it with the arm above shows.](figures/0023-gate-g2-arms.svg)
+**Active gates (revised 2026-12-18):**
 
-   | Arm | Contents |
-   |---|---|
-   | A0 | Control (today) |
-   | A1p | Today's instantaneous gate (positive closing speed), but one side per contact by the older-floor rule; no fronts or memory |
-   | A1m | A1p plus fronts and the consumption gate. Same side choice and closing-speed gate. A side pulls only where it has consumed plate, at full length |
-   | A1 | A1m plus the attachment package: side chosen by first consumption, no speed gate, and the attached-side couplings (terrane donors, contact brake, jam mirror, forced-down set) |
-   | A2 | A1 + the 250 km ramp |
-   | A3 | A2 + initial slabs |
-   | A4 | A3 + the W1 warm-up (full Phase 1) |
-
-   - **Attribution.** Every arm runs on the same 10 development seeds, and each arm's S2 gain over the one before is
-     reported. A1m against A1p is the matched test of memory: the same side
-     choice and closing gate, with only the consumption gate added. A1 against A1m reports the attachment package as a
-     whole.
-   - **The gate** is A4, with the adopted rungs, against A0 on all 20 seeds:
-     - **S2:** at least A0's +0.15, and at least 0.35. Earth is 0.63; A0 is 0.21–0.27.
-     - **S1:** within 0.10–0.30 (Earth 0.197). This also keeps S2 from rising only because almost nothing pulls.
-     - **Two-sided share:** at most 0.20.
-     - **Trench age:** all fronts at least A0's; fresh-only at least 30 Myr at 150 and 200 Myr.
-     - **Initial slabs persist:** at 100 Myr, when the warm-up has faded to 14%, at least half of the initial-slab front
-       length still pulls, in at least 15 of 20 worlds. It is also reported for A3, without the warm-up.
-     - **Fresh trenches form:** at 200 Myr, at least 0.30 of consuming length is on fronts not descended from initial
-       slabs. This shows that concentration is not only imposed by seeding.
-     - **Mean crust speed:** within 25% of A0's, above or below.
-     - **Validity:** median plate count within 0.67 and 1.5 times A0's, and at most 80. The unfronted share of routed
-       volume is at most 5%.
-     - **Ledgers:** mantle-lithosphere ledger closure unchanged (1e-9 relative); the live slab identity holds.
-     - **Reported:** each warm-up centre's distance to its front at 50 and 100 Myr; the share of consumed area on
-       non-attached sides; and the seeded systems' scale (ribbon length, inventory volume against live surface `Hm`
-       volume, share below 660 km).
-     - **Step check:** on five seeds, 2 Myr within 15% of 1 Myr on S2, S1 and trench age.
-
-   **Outcomes.**
-   - **An S2 gain between +0.10 and +0.15** is inconclusive. It spends one remaining iteration, then goes to the owner.
-   - **If A1 alone meets every criterion,** the ramp is not needed for concentration. Phase 1 can ship as A1 plus
-     whatever A3 and A4 add, and the ramp stays a knob.
-   - **Rung 3 for initial slabs (none)** is judged without the persistence and fresh-trench criteria.
-
-   Manufactured unit tests:
-   - a contact underthrust by external forcing, then released;
-   - a seeded slab at zero closing pulls;
-   - a closing contact that consumes nothing never pulls;
-   - reciprocal losses at an ocean–ocean contact keep one attached side, chosen from the frozen tallies, in both deform
-     orders, with equal tallies broken by floor age and then plate id. Owner, pull and load are checked, not only volume;
-   - a flip: after the attached side is silent for `T_dead`, the old front dies and its ribbon detaches. The other side's
-     later consumption then starts a new attachment with `C` = 0 and an empty ribbon. Before that, its consumption goes
-     to the inventory and it does not pull;
-   - after the last ocean cell at a contact is consumed, both plates see the same jam;
-   - seeding puts only slab above 660 km in the ribbon, places the rest in the inventory at the depths the sinking law
-     gives, and leaves slab older than 174 Myr out of the opening balance;
-   - the accumulated pull impulse at 1 and 2 Myr steps, two ways. From `C` = 0 and `r` = 0 at onset, within 10% over
-     20 Myr. Across a cap crossing from `C` > 0, within 5%;
-   - a capped retreat;
-   - a jam that starts partway through a step.
-4. **G3a: ribbon geometry, pull and detachment (Phase 2a).** We turn on ribbon geometry, pull and detachment on the same
-   worlds, and pass if forces match Phase 1 where they should and the slab ledger closes.
-   - **Prerequisite:** Lallemand et al.'s shallow-dip medians rechecked against the full text.
-   - **Conservation:** the live identity holds to 1e-9 relative at every step. In a `debug_diagnostics` run, routed
-     subduction equals `hm_ledger`'s sink in the same run.
-   - **Parity:** with uniform load at `δ_ref`, pull matches Phase 1 within 1% per trench, including the worked cases
-     above.
-   - **Continuity:** reported, not gated. First-step pull and drag on a populated Phase 1 save moved to Phase 2, against
-     Phase 1's. A young slab at the adopted shallow dips is expected to pull 20–45% less (worked cases above). G2's
-     metrics holding within 10% is the criterion that matters.
-   - **Pull law:** a fixture of two ribbons with equal vertical extent but different down-dip length and mass, with the
-     expected pull under the adopted law, and a sensitivity arm using the mass-based alternative.
-   - **Inherited load:** a two-material fixture (young floor entering above an old slab) pulls by the old slab's load,
-     not the surface column's.
-   - **Detachment:**
-     - in a manufactured jam, the ribbon detaches `T_break(a)` after the jam began, acting from the next step, at 1 and
-       2 Myr;
-     - a trench-death case shows that the jam clock suspends `T_dead`;
-     - a jam that starts before any segment reaches 100 km uses the whole ribbon's age, and an empty ribbon is not detached;
-     - an along-trench case detaches adjacent chunks at separate times.
-   - **Split and merge:** a manufactured split divides ribbon volume, and a merge coalesces by entry window; totals are
-     unchanged.
-   - **Flat slab:** a manufactured plateau entering a trench gives segments at `δ_flat`.
-   - **Dip:** scored on non-flat, non-perturbed segments, the analogue of Lallemand et al.'s 117 transects, the
-     development cohort's deep dips have a mean of 58 ± 14°, with oceanic-overriding dips steeper than
-     continental-overriding ones (waived under rung 2). Flat and perturbed segments are reported separately.
-   - **G2 held:** G2's metrics do not regress by more than 10%.
-   - **Step check:** conservation, dip and G2 metrics at 1 and 2 Myr.
-5. **G3b: the arc (Phase 2b).** We let the arc follow the ribbon and pass if arcs and crust budgets stay within 20% of
-   G3a's.
-   - **Manufactured cases:**
-     - a moderately shallow slab whose arc lies beyond `reach_rad` produces arc crust with matching #177 budget credit;
-     - a flat slab produces none;
-     - a ribbon that never reaches 110 km produces none;
-     - steepening restores the arc;
-     - a plate with an active arc and an unrelated overridden margin: realized, post-cap arc growth funds the plate's
-       retreat as today, and the budget follows the arc when it shuts off. Ribbon-derived arc polarity evidence is
-       switched on here and not before.
-   - **The cohort:** arc crust production per unit of trench length, and #177's deep continental loss, stay within 20% of
-     G3a's. If they do not, the change is reported and goes to the owner, since it moves crust budgets.
-   - **Sensitivity:** `z_arc` at 90 and 130 km.
-   - **Step check:** at 2 Myr.
-6. **G4: slab-driven flow (Phase 3).** We replace the random flow with slab-driven flow on 20 worlds, and pass if plates
-   move at Earth-like speeds and G2's concentration holds. Brake 0.5, on the 20 development seeds, at 1 and 2 Myr steps (2 Myr within
-   15%), reported at 50, 100, 150 and 200 Myr. The gate requires:
-   - mean crust speed of 3–5 cm/yr (RFC 0021's T1) at every sample time;
-   - #998's acceptance of at least 10 of 20 worlds at 50 Myr (its section 5 rule), with its speed and coherence
-     metrics also reported at 150 and 200 Myr;
-   - a fastest-to-slowest world speed ratio of at most 3 (RFC 0021's T7);
-   - G2's S2 and S1 held;
-   - at most 10% of steps saturated by the field cap;
-   - flow cost within 5% of a step at density 4.
-
-   **Reported:** the initial inventory's share of the total flow forcing at 50 and 100 Myr, so later slabs are not
-   calibrated against the seeds' shadow; and a mature Phase 1 save run under Phase 3.
-
-   **Controls for attribution:**
-   - flow off;
-   - a random field amplitude-matched to the slab flow's RMS;
-   - a slab field rotated or spatially scrambled to the same power spectrum, which separates placement from amplitude;
-   - the three `slab_attached_flow` settings (`pull_only`, `split`, `all`). The owner picks the setting with these in
-     hand, and `all` shows what a double count would do;
-   - on a frozen slab, pull-only, flow-only and combined solves.
-
-   Manufactured tests:
-   - a detached slab produces convergent surface flow above itself;
-   - an attached slab drives flow only below the pull depth under `split`, and not at all under `pull_only`;
-   - coincident parcels and two ribbons entering one cell keep their summed volume and load.
-
-   Failure after the budget steps down rung by rung to rung 3, which keeps Phases 1–2 and today's flow.
+4. **Gate S1a: conserved passive 3-D slabs, initial seeding, detachment and sinking (Stage 1a MVS gate).** Verifies
+   that physical slabs work, conserve mass, and survive reload before cutaway rendering or force coupling:
+   - **Bit-identical passive physics (generation + stepping):** with `slab_pull_enabled = False`,
+     `slab_couplings_enabled = False`, and `slab_flow_enabled = False`, both freshly generated worlds (with initial
+     seeding on, proving neither `BoundarySearchCache` nor RNG streams shift) and 20 × 1 Myr replays (`seed=591453549`)
+     are bit-identical to post-#1261 `origin/main` on authoritative plate state.
+   - **Conservation:** live `SlabLedger` closes to `1e-9` relative at every step; in a `debug_diagnostics` run,
+     `routed_subduction_m3` equals `hm_ledger`'s `"oceanic_and_deep_subduction"` sink to `1e-9` relative; unfronted
+     routed volume `≤ 5%`.
+   - **Manufactured unit tests (1 and 2 Myr steps):**
+     - one-sided onset from frozen deform tallies (order-independent across deform order, tie-broken by older floor then
+       plate id); other-side removals go to `slab_inventory` at true spatial location;
+     - asymmetric remapping / split (`95%` / `5%` parent overlap, no consumption): overlap-weighted ribbon division
+       does not displace 50% of load onto the `5%` neighbour or expand pulling/attached length without consumption;
+     - initial seeding derives 660 km and 2,890 km cutoffs from each front's actual dips and `v_lm(z)` (oceanic
+       `15.24 + 157.88 = 173.1 Myr` vs. continental `19.81 + 157.88 = 177.7 Myr`, splitting straddling slices
+       conservatively), reaches `f_seed` within one front, and respects force-column knobs passed at generation;
+     - frozen per-segment dips: oceanic vs. continental overriding plate, `k_v v_up`, flat slab `δ_flat = 10°` at
+       `h_flat > 3 km`, and a **post-burial velocity/crust reversal test** proving buried segment depth changes by no
+       more than the sinking increment;
+     - detachment & persisted jam history: jam detaches at `T_break(a)` (acting next step, 1 & 2 Myr), undated-age
+       fallback (`15 Myr`), jam clock suspends `T_dead`, pre-100 km jam uses whole-ribbon age, empty ribbon does not
+       detach, adjacent chunks tear separately, `T_dead` flip resets `C` and ribbon, and an **interrupted jam across
+       save/reload** matches uninterrupted stepping bit-for-bit;
+     - 3-D position/depth preservation on **all** transfers: 660 km transfer, jam/`T_dead` detachment, retirement, and
+       opposite-side merge each book segments at their true 3-D projection and depth (never surface `depth_m = 0`); two
+       distant unfronted removals remain spatially separated in HEALPix bins; initial-slab load survives coalescing;
+       closed-form `v_um`/`v_lm(z)` sinking and 2,890 km assimilation conserve volume.
+   - **Cohort geometry check (development seeds, 1 and 2 Myr):** report trench-to-660 km horizontal offset, 110 km
+     arc–trench distance distribution against [[Syracuse & Abers, 2006]](#ref-syracuse2006), initial-slab scale (ribbon
+     length, inventory volume vs. live surface `Hm`, share below 660 km), and non-attached consumption share.
+   - **Runtime & saves:** density-4 step time increases by `≤ 2%` over post-#1261 `origin/main` on 3 seeds; generation
+     seeding cost reported; all pre-change saves in `test_persistence.py` load unseeded (`opening_balance_m3 = 0`) and
+     step unchanged; populated Stage 1 save passes **10-step load-and-continue bit-identity** against an uninterrupted
+     run.
+5. **Gate S1b: zoomable cutaway side view with slabs (Stage 1b visualization gate).**
+   - **Manufactured geometry tests (before display exaggeration):** normal (`θ = 0°`), oblique (`θ = 60°`, asserting
+     `45°` true dip renders at `26.6°` apparent dip via `tan δ_app = |cos θ| tan δ`), and near-strike cuts; finite-trace
+     intersection excludes fronts `> 1` node spacing off-plane; flat-slab kink rendering; detached inventory parcels
+     rendered at true depth across `660–2,890 km`; `depth_km` zoom formula (`350`, `700`, `1,400`, `2,890 km`) and
+     660 km / CMB horizons; `show_slabs = False` restores pre-Stage-1b render.
+   - **Pass/fail frame verification & UI checks:** automated render check on a seeded + 50 Myr evolved development world
+     confirming non-zero slab pixels at `350 km` (attached dipping slab above 350 km), `1,000 km` (slab crossing 660 km
+     horizon), and `2,890 km` (detached lower-mantle parcels approaching CMB), acceptable per-frame latency, and
+     frontend lint + `npm run build` green.
+6. **Gate S2a: slab pull and slab-driven flow wiring (Stage 2a + 2b gate).** Verifies that the force and mantle-flow
+   couplings are physically sound, conserved, and fast before Stage 3 calibration begins:
+   - **Manufactured force & flow unit tests (1 and 2 Myr steps):**
+     - direct ribbon pull parity within 1% of `B × min(C, L_sink)` on a uniform-`58°`, fixed-width fixture, plus all
+       worked dip cases (`80°`, `58°`, `42.5°/68°` oceanic, `27.5°/48°` continental, `10°` flat slab) and equal-`Δz` /
+       unequal-mass fixture;
+     - front-normalized force & drag closure: integrated pull under rotation closes to `f_pull × Σ W_k` (at `δ_ref`),
+       partial eligibility weights match node share, and drag torque matches `−K ω` identically across torque and
+       `rift_damage.force_inputs`;
+     - step-mean extrapolation impulse check: `200 km + 50 km/Myr` over `2 Myr` to `250 km` cap matches exact integral
+       (`475 km·Myr`, 1 vs. 2 Myr within 5% across cap and within 10% from onset), plus a changing-load fixture;
+     - inherited load (young floor above old slab), zero-consumption contact never pulls, seeded slab pulls at zero
+       closing, underthrusting + release, post-last-ocean jam symmetry across both plates, capped retreat, mid-step jam,
+       and initiation-resistance rung-2 load threshold at 1 and 2 Myr;
+     - `split` straddling-segment conservation: pull load share + flow load share of one segment straddling `z_pull`
+       sum to `W_k` **exactly once**; detached parcel produces convergent surface flow; attached slab drives flow only
+       below `z_pull` under `split` and not at all under `pull_only`; **coalescing-invariance test** (identical material
+       under two parcelizations within a HEALPix / 25 km bin matches surface flow within `5%` RMS); slab-only RMS cap
+       scaling; flow snapshot lag pinned to previous commit;
+     - `slab_scorer.py` pre-rotation lineage tests (seeded-only `0%` fresh, split/merge, reattachment after death,
+       empty-fresh-sample fail-closed).
+   - **Conservation & runtime:** `1e-9` live slab ledger and `hm_ledger` cross-check with both couplings active; total
+     density-4 step-time overhead `≤ 5%` over post-#1261 `origin/main` on 3 seeds; Stage 1 → Stage 2 save continuation
+     passes depth, size, and step-time checks.
+   - **Post-#1261 development A0 control refresh:** freeze A0 code/settings and score the 20 development seeds for
+     200 Myr (`analysis/rfc0023/g0-baseline-post1261.json`, plus matched 10-seed subset) so Stage 3 has an apples-to-apples
+     baseline on unified `ContactFront` physics.
+7. **Gate S2b: ribbon-derived volcanic arc (Stage 2c gate — optional, formerly G3b).** Runs independently once Stage 2a
+   is in place (can execute in parallel with or after Stage 3):
+   - **Manufactured cases:** shallow slab with arc beyond `reach_rad` produces arc crust + #177 budget credit; flat slab
+     produces none; ribbon `< 110 km` deep produces none; steepening restores arc; plate with active arc + unrelated
+     overridden margin tracks realized post-cap credit when arc shuts off; ribbon-derived arc polarity switches on here.
+   - **Cohort check:** arc crust production per unit trench length and #177 deep continental loss stay within 20% of
+     Stage 2a/3 without 2c (deviations > 20% go to owner). Sensitivity at `z_arc = 90` and `130 km`; 2 Myr step check.
+   - Failure after budget withholds Stage 2c and keeps today's arc band.
+8. **Gate S3: coupled plate-motion and mantle-convection calibration (Stage 3 gate — replaces original G2 + G4).**
+   Follows the pre-registered 3-iteration search on the 20 development seeds against the paired post-#1261 development
+   A0 control (`1 Myr` steps for 200 Myr, judged at 100, 150, and 200 Myr; 50 Myr reported):
+   - **Attribution controls (10 development seeds vs. matched 10-seed post-#1261 A0):**
+     - paired post-#1261 A0 control;
+     - one-sided closing-gated (`A1m`-equivalent) arm and flat one-sided pull (pull rung 3) — directly re-testing
+       whether ribbon memory adds concentration beyond one-sided pull under coupled flow;
+     - `slab_couplings_enabled`-only arm (separating deform-pass couplings from ribbon pull);
+     - pull-only (`slab_pull_enabled` + `slab_couplings_enabled`, static random flow);
+     - flow-only (`slab_flow_enabled`, legacy pull);
+     - coupled (`slab_pull_enabled` + `slab_couplings_enabled` + `slab_flow_enabled`);
+     - random flow amplitude-matched to the coupled slab flow's RMS (separating flow amplitude from slab geometry);
+     - spatially scrambled slab flow with matched power spectrum (separating slab placement from amplitude);
+     - `slab_attached_flow` comparison (`pull_only`, `split`, `all` control — owner chooses adopted setting);
+     - sensitivity arms for `f_seed`, mass-based pull (`Σ_k W_k`), `z_att` (`1,000` / `2,000` / `3,000 km`), `f₀`
+       (`0.25–0.60 rad`), `v_um`/`v_lm` (`×0.5 / ×2`), initial-inventory share of flow forcing at 50 and 100 Myr, and
+       one **premade world (Earth or Pangaea) pull-only validity watch**.
+   - **Gate criteria (20 development seeds, adopted rungs):**
+     - **Speed & coherence:** mean crust speed `3–5 cm/yr` at every sample time (or within 25% of A0 if flow steps down
+       to rung 3); `#998` acceptance `≥ 10/20` worlds at 50 Myr (also reported at 150 and 200 Myr); fastest-to-slowest
+       world speed ratio `≤ 3`; slab-flow cap saturation `≤ 10%` of steps.
+     - **Subduction concentration & trench life:** `S2 ≥ A0 + 0.15` and `≥ 0.35`; `S1` within `0.10–0.30`; two-sided
+       share `≤ 0.20`; all-fronts trench age `≥ A0` and fresh-only trench age `≥ 30 Myr` at 150 and 200 Myr (empty
+       fresh samples fail closed); when `f_seed > 0`, fresh trenches `≥ 0.30` of consuming length at 200 Myr.
+     - **Attribution gate (placement must beat amplitude alone):** Under flow rung 1 or 2, the coupled arm's `S2` gain
+       at 150 and 200 Myr must beat both the amplitude-matched random arm and the spatially scrambled arm by `≥ +0.05`
+       (within `0.05` counts as equivalent performance and requires either kernel revision or explicit owner sign-off
+       recording that amplitude rather than slab placement drove the gain).
+     - **Non-attached consumption watch:** if cumulative non-attached consumption exceeds `35%`, flag for owner review
+       of the no-flip decision.
+     - **Validity & conservation:** median plate count within `0.67–1.5× A0` and `≤ 80`; unfronted routed volume `≤ 5%`;
+       `SlabLedger` and `hm_ledger` cross-check `≤ 1e-9`; density-4 step cost `≤ 5%`.
+     - **Development step & full-stepping checks (before touching held-out seeds):** 5 development seeds at 2 Myr within
+       15% of 1 Myr on `S2`, `S1`, trench age, and mean crust speed; 1 development seed full-stepping for 50 Myr with
+       `S2` within `0.10` of plates-only.
+   - Failure after the 3-iteration budget follows the fallback ladder and triggers the 5-way Gate Failure Triage before
+     any further tuning or criterion change.
 
 **Refinement targets** (follow-up issues, not gates):
 - S2 within 0.63 ± 0.10;
@@ -1067,152 +1039,246 @@ The model's own fronts are a diagnostic only.
 
 ## Detailed design (provisional touchpoints)
 
-- `backend/app/contact_fronts.py` (new): `ContactFront`; construction, matching, re-homing, attachment and the
-  consumption commit; the generation seeding pass (1c).
-- `backend/app/collision_polarity.py`:
-  - `observe_contacts` builds and matches fronts, and reads front-side slab and arc evidence;
-  - `finish_deform_pass` commits, and now takes the step length;
-  - a new re-homing hook inside `merge_split.apply_topology_changes`, and `end_topology`, re-home fronts.
-
-  `CollisionFront` stays the continental-polarity record. Merging the two front types is a follow-up.
-- `backend/app/merge_split.py`: calls the re-homing hook before `rift_damage.damage_pass`.
-- `backend/app/quad_tectonics.py`: `_retreat` attributes its `subducted` cells to front sides and routes their volume,
-  beside its existing `record_sink_by_mask` call.
-- `backend/app/torque.py`:
-  - `solve_plates_quasistatic` and `shift_plates_quasistatic` take the step length;
-  - front-side eligibility replaces `subducting_boundary_mask` when `slab_memory` is on;
-  - `slab_pull_force_n`, `pulling_nodes`, `slab_drag_nodes` and `slab_drag_coefficient_matrix` read `L̄_X` (1b) and,
-    in Phase 2, the ribbon;
-  - `slab_attached_continent` and its mirror, `contact_jam_factor`'s `behind_slab`, read the attached side;
-  - rung 2 adds a bounded contact through `quasistatic.solve_quasistatic_contacts`.
-
-  `gather_boundary_force_inputs` is unchanged.
-- `backend/app/rift_damage.py`: `force_inputs` reads each front side's `L̄_solve`.
-- `backend/app/world.py`: the new fields; `generate_world_progress` takes `slab_memory` and the force-column settings, and calls the
-  seeding pass after `assign_initial_rock_ages`.
-- `backend/app/mantle.py`: `world_flow_at` adds the warm-up field after the multiplier (1d), and in Phase 3 the slab
-  sources on the grid, once per step.
-- `backend/app/slabs.py` (new): ribbons and their geometry, detachment, the inventory, sinking, assimilation and the live
-  slab ledger.
-- `backend/app/lithosphere_plate.py`: `continental_arc_band` and the arc growth and budget inputs read the front and the
-  ribbon's arc line (2b); `boundary_context`'s terrane donor mask reads the attached side from Phase 1.
-- `backend/app/persistence.py` and `backend/app/npz_save.py`: backfill of the new fields; the tables as flat arrays;
-  `slab_phase` on load; the step-scoped caches in `_DERIVED_SCRATCH` and `_drop_derived_caches`.
-- `backend/app/main.py`, `frontend/src/uiDefaults.ts`: `mantle_flow_multiplier` back to 1, if Phase 3 rung 1 or 2 is
-  adopted.
+- `backend/app/contact_fronts.py` (landed in #1174 / #1261; updated in Stage 1a): unconditional `ContactFront` with
+  unified `CollisionPolarity`, overlap-weighted ribbon splitting, `jam_break_age_years` & `last_jam_years`, one-sided
+  attachment, consumption commit (`commit_deform_pass`), spatially binned unfronted tallies, and `T_dead` expiry.
+- `backend/app/slabs.py` (landed in #1174; extended in Stage 1a): `SlabRibbon` (adding `down_dip_length_m`,
+  `dip_shallow_rad`, `dip_deep_rad`), `SlabInventory`, `SlabLedger`; frozen per-segment 3-D dip walk, true-position/depth
+  detachment (`T_break(a)` / `T_dead`) and 660 km transfer (splitting straddling segments), HEALPix/25 km coalescing
+  preserving initial-load attribution, closed-form `v_um` / `v_lm(z)` sinking, and 2,890 km assimilation.
+- `backend/app/slab_seeding.py` (new in Stage 1a, ported from PR #1196): initial slab candidate selection to
+  configurable `f_seed`, `INITIAL_SLAB_STREAM`, and per-front dip/travel-time 660 km / 2,890 km depth split.
+- `backend/app/cross_section.py`, `backend/app/main.py` (`/worlds/{world_id}/cross-section`),
+  `frontend/src/api.ts` (`fetchCrossSection`), and `frontend/src/MantleCrossSection.tsx` (Stage 1b): server-side PIL
+  rendering with `depth_km ∈ [350, 2890]` zoom formula, 660 km / CMB horizons, `show_slabs` toggle, finite-trace plane
+  intersection with true apparent dip (`tan δ_app = |cos θ| tan δ`), flat-slab shading, and detached inventory parcels.
+- `backend/app/collision_polarity.py` (landed in #1261; updated in Stages 1a–2): `observe_contacts`,
+  `finish_deform_pass`, `rehome_pre_merge`, `rehome_pre_split`, `end_topology` run passive slab commits unconditionally
+  in Stage 1a, detach ribbons at true 3-D segment positions before topology discard, and switch slab/arc polarity
+  evidence when Stages 2a/2c are enabled.
+- `backend/app/quad_tectonics.py`: `_retreat` routes `subducted` cells unconditionally to `contact_fronts.record_subduction`
+  in Stage 1a, beside `record_sink_by_mask`.
+- `backend/app/torque.py` (Stage 2a): `solve_plates_quasistatic`, `shift_plates_quasistatic`, `slab_pull_force_n`,
+  `pulling_nodes`, `slab_drag_nodes`, `slab_drag_coefficient_matrix`, `slab_attached_continent`, and
+  `contact_jam_factor` read step-mean ribbon pull/drag with `front_boundary_node_length_m` weights when
+  `slab_pull_enabled` is on, and attached-side couplings when `slab_couplings_enabled` is on; rung 2 adds initiation
+  resistance through `quasistatic.solve_quasistatic_contacts`.
+- `backend/app/rift_damage.py` (Stage 2a): `force_inputs` reads the solve's ribbon pull/drag values with matching
+  front-normalized drag lengths when `slab_pull_enabled` is on.
+- `backend/app/mantle.py` (Stage 2b): `world_flow_at` evaluates slab-driven flow from `slab_inventory` and attached
+  ribbons (`split` by vertical fraction of `W_k` below `z_pull`) on the `nside=16` HEALPix snapshot once per step when
+  `slab_flow_enabled` is on, with slab-only `15.495 cm/yr` RMS cap and blending against random `ConvectionCenter`s;
+  existing `warmup_flow_at` remains optional/diagnostic.
+- `backend/app/world.py`: unconditional Stage 1a slab initialization/seeding in `generate_world_progress` (accepting
+  `f_seed` and force-column settings at generation, running shared dating/candidate solve before live flow overrides)
+  and step hooks in `step_world_progress`; explicit `slab_pull_enabled`, `slab_couplings_enabled`, and
+  `slab_flow_enabled` flags (all default `False` until Gate S3 passes).
+- `backend/app/lithosphere_plate.py` (Stages 2a, 2c): `boundary_context`'s terrane donor mask reads attached side when
+  `slab_couplings_enabled` is on; `continental_arc_band` reads the ribbon's `z_arc = 110 km` line in Stage 2c.
+- `backend/app/persistence.py` and `backend/app/npz_save.py`: backfill Stage 1a `SlabRibbon` / `ContactFront` columns
+  and Stage 2 flags cleanly while keeping pre-Stage-1 saves unseeded (`slab_phase = 0`) and preserving step-scoped
+  `_DERIVED_SCRATCH`.
+- `backend/app/main.py`, `frontend/src/uiDefaults.ts`: update default `mantle_flow_multiplier` and enable coupled slab
+  physics only after Stage 3 acceptance passes.
 - Tests:
-  - `backend/unit_tests/test_contact_fronts.py` (new): identity through a split, a merge, a short gap and a bucket shift;
-    attachment, a merge of opposite polarity, and a flip as death plus new onset; `C` the same at 1 and 2 Myr steps; the step-mean length factor; seeding reaches `f_seed`
-    within one front.
-  - `test_torque.py`: no pull on an unattached side; today's pull at `C` ≥ `L_sink`; a seeded slab pulls at zero
-    closing; one-sided pull at an ocean–ocean contact; the rung 2 threshold.
-  - `test_mantle.py`: the warm-up impulse is the same at any step partition, with overlapping centres where the clip
-    binds.
-  - `test_slabs.py` (new): the conservation identity, split and merge, detachment timing and precedence, the flat slab,
-    the worked pull cases, the placement rule, non-negative loads.
-  - `test_persistence.py`: old saves load with `slab_memory` off and step unchanged; a populated world round-trips;
-    Phase 1 to 2 and Phase 2 to 3 continuations.
+  - `backend/unit_tests/test_slabs.py`: conservation identity, frozen dip/flat-slab geometry, post-burial velocity
+    reversal invariance, true-position/depth detachment & 660 km transfer, coalescing, closed-form sinking/assimilation,
+    split/merge volume conservation, worked pull cases.
+  - `backend/unit_tests/test_slab_seeding.py` (new): `f_seed` selection, per-front dip/travel-time 660 km / 2,890 km
+    split with straddling slices, opening balance, generation bit-identity, deterministic `INITIAL_SLAB_STREAM`,
+    premade/painted random draw.
+  - `backend/unit_tests/test_cross_section.py`: depth zoom formula (`350`, `700`, `1,400`, `2,890 km`), 660 km/CMB
+    horizons, normal/oblique (`26.6°` for `45°` at `60°`)/near-strike apparent-dip cuts, off-plane exclusion, flat-slab
+    rendering, detached inventory parcel projection, `show_slabs` toggle.
+  - `backend/unit_tests/test_contact_fronts.py`: passive unconditional recording, order-independent onset, asymmetric
+    `95%`/`5%` overlap-weighted remapping, interrupted jam persistence across reload, flip as `T_dead` death + new
+    onset, spatially binned unfronted removals.
+  - `backend/unit_tests/test_torque.py`: `58°` fixture parity, Lallemand/flat-slab pull, front-normalized rotational
+    pull & `-K ω` drag torque closure, `200 km + 50 km/Myr` step-mean impulse & changing-load fixture, inherited load,
+    no pull on unattached/zero-consumption sides, seeded pull at zero closing, jam symmetry, rung 2 threshold.
+  - `backend/unit_tests/test_mantle.py`: `split` straddling-segment load sum, detached/attached (`split` vs.
+    `pull_only`) flow convergence, coalescing invariance (`≤ 5%` RMS), slab-only RMS cap scaling, HEALPix snapshot
+    invariance, existing warm-up impulse tests.
+  - `backend/unit_tests/test_slab_scorer.py`: pre-rotation lineage mapping (seeded-only `0%` fresh, split/merge,
+    reattachment after death, empty-fresh-sample fail-closed).
+  - `backend/unit_tests/test_persistence.py`: pre-change saves load unseeded and step unchanged; Stage 1 populated save
+    10-step load-and-continue bit-identity (incl. interrupted jam); Stage 1 → Stage 2 → Stage 3 continuations.
 - Scripts:
-  - `bin/debug/trench_persistence.py` and `bin/debug/contact_fronts.py`, from #1170;
-  - `bin/debug/slab_scorer.py` and `bin/debug/freeze_rfc0023_heldout.py`, new in G0.
-- Docs: `docs/simulation-model/plates.md` (fronts, slab memory, ribbons), `docs/simulation-model/making-and-tuning.md`
-  (mantle flow), `docs/architecture.md` (new modules), `docs/save-compatibility.md` (new fields and `slab_phase`).
+  - `bin/debug/trench_persistence.py`, `bin/debug/contact_fronts.py`, `bin/debug/slab_scorer.py`,
+    `bin/debug/freeze_rfc0023_heldout.py` (landed);
+  - `bin/debug/g2_slab_eval.py` (historical #1180 runner on PR #1196; Stage 3 evaluation runner built/updated on
+    `slab_scorer.py` with paired-cohort enforcement).
+- Docs: `docs/simulation-model/tectonics.md` (fronts, ribbons, slab pull, mantle flow), `docs/architecture.md`,
+  `docs/api-reference.md` (`/cross-section` `depth_km` & `show_slabs`), `docs/save-compatibility.md`.
 
 ## Assumptions and uncertainty
 
-- **The concentrating mechanism is a hypothesis.** P1 showed that persistence alone does not concentrate subduction.
-  Phase 1 adds one-sided, consumption-gated memory, a forced start and seeded slabs, and G2's arms separate them. #998
-  found that flow geometry places trenches, so concentration may need Phase 3, which falsification covers.
-- **The warm-up reading.** Phase 1d interprets the owner's "exogenous pressure to warm up the world" as fading regional
-  downwelling at the initial slabs. The owner should confirm this at review.
-- **Consumption stands in for slab length.** Consumption is grained by cells, and capped per step, which matters only on
-  long steps. `C` is one value per front of about 1,250 km. A front that consumes along only part of its length gets the
-  front's mean, and rung 2 (per-bin memory) is the finer alternative.
-- **The ramp is not a force balance.** The model has no bending resistance, so the ramp only withholds pull. Rung 2
-  adds Gurnis et al.'s resistance, a 2-D figure applied per metre of trench, if G2 shows the ramp is too short under ×4
-  flow.
-- **The initial slab set is chosen by a rule, not by history.** Ranking by floor age and length, or a random draw in
-  premade and painted worlds, is a design choice. The initial age `a₀` uses a system-count statistic as a per-system
-  prior.
-- **Slab dip and arc position rest on weak correlations** (r ≈ 0.5). Dip is a parameter the model tests, not a law.
-  Lallemand et al.'s shallow-dip medians come from a reviewer's reading, to be rechecked before G3a.
-- **The flat-slab arc shutoff** follows the owner's decision and general knowledge of Earth's flat slabs. The checked
-  abstracts support the cause of flat slabs but do not state the volcanic gap, so a source for it is due before G3b.
-- **Sinking rates are an order of magnitude.** They come from matching slab images to subduction history, a method
-  criticised as qualitative. `v_um` has no source.
-- **Phase 3's depth law is the strongest untested assumption.** It sets how widely one deep slab drags plates. G4's
-  amplitude-matched control and sensitivity runs test it.
-- **The trench-age comparator is an order of magnitude.** It is derived from a count of systems, with no survivorship
-  correction.
-- **Plates-only gates.** Climate and surface processes change relief and buoyancy. One full-stepping run per phase
-  checks this (acceptance).
-- **Two seeds for P2 and P3.** The fronts' coverage and identity were measured on two seeds, and their tuning on early
-  worlds only. G1 extends both to 20 seeds.
-- **Pull is the weight's down-dip component.** It is the physical component along the slab, with the mass-based
-  alternative run as a sensitivity. Flat slabs in nature also couple to the upper plate's base, which this RFC leaves
-  for a follow-up.
-- **How an attached slab's weight is shared is open.** The literature divides pull and flow at 660 km, and this RFC
-  divides them at 212 km, its pull depth. The owner picks `slab_attached_flow` at G4 from the three settings.
-- **Ribbons hold ocean floor only.** Continental cells' mantle lithosphere goes to the inventory, so ribbon area matches
-  `C` and every load is positive. Buoyant subducted crust is not a slab load.
-- **Polarity flips are not modelled.** A flipped trench waits up to `T_dead` before it pulls. The non-attached
-  consumption share measures what that costs.
-- **Interaction with RFC 0021.** RFC 0021 is paused for revision. This RFC supersedes its B.4 options on worlds with
-  `slab_memory`, changes which nodes pull and, in Phase 3, the flow. RFC 0021's revision should calibrate on top of
-  Phase 1, not the other way round, and owns `z_pull` beyond parity.
+- **Coupled concentration and flow amplitude vs. geometry are hypotheses (tested jointly in Stage 3).** P1 showed
+  persistence alone does not concentrate subduction, and #1180 showed that under static ×4 random flow, `S1` stayed
+  `~0.44–0.47` while `A1m -> A1` raised `S1` (`0.307 -> 0.480`) and dropped `S2` (`0.562 -> 0.397`). Stage 3's
+  amplitude-matched random, spatially scrambled, and one-sided closing-gated controls separate flow amplitude, slab
+  placement, deform couplings, and ribbon memory on the real Stage 2 physics.
+- **Cutaway projection is a 2-D slice of a 3-D curved boundary.** Intersecting ~1,250 km front chunks with a
+  great-circle plane shows apparent dip (`tan δ_app = |cos θ| tan δ`), so oblique crossings look shallower than true
+  dip, and detached parcels within `≤ 250 km` perpendicular distance appear in projection.
+- **Consumption stands in for slab area.** Consumption is grained by cells and capped per step (`max_cells`), which
+  matters mainly on long steps; `C` and entry `down_dip_length_m` are averaged per ~1,250 km front chunk.
+- **Direct ribbon pull vs. initiation resistance.** Under Lallemand shallow dips, young trenches ramp 20–46% more
+  slowly than the `58°` proxy without adding explicit lithospheric bending resistance; Gurnis et al.'s initiation
+  resistance (`R_peak`, `L_init`) remains available as pull rung 2 in Stage 3 if needed.
+- **The initial slab set is chosen by a rule, not by history.** Ranking by floor age and length (or weighted draw in
+  premade/painted worlds), the `a₀` exponential prior, and excluding the assimilated `> 173–178 Myr` tail (~16%) are
+  explicit design choices; `f_seed` is configurable in Stage 1a and calibrated in Stage 3.
+- **Slab dip and arc position rest on weak correlations** (r ≈ 0.5). Dip is frozen per segment at entry / 125 km as a
+  tunable parameter rather than a live per-step swivel. Lallemand et al.'s §4.4 shallow-dip medians (`42.5 ± 9.5°`
+  oceanic, `27.5 ± 8.5°` continental) and flat-slab volcanic gap sources were verified in #1175.
+- **Sinking rates are an order of magnitude.** `v_lm(z)` is a design-choice local velocity law informed in order of
+  magnitude by van der Meer et al. (2010, 2018), who distinguish slab-averaged speeds from in-situ rates dipping to
+  4–8 mm/yr; `v_um` is a design choice (both given ×0.5 / ×2 sensitivity in Stage 3).
+- **Stage 2b's flow depth law is the strongest untested assumption.** At `z_att = 1,000 km`, deep CMB parcels carry
+  `~0.6%` of surface-depth strength; Stage 3 tests `z_att` up to `2,000–3,000 km` and `f₀` sensitivity alongside the
+  amplitude-matched random and spatially scrambled controls.
+- **How an attached slab's weight is shared is open.** The literature divides pull and flow at 660 km while parity
+  starts `z_pull` at 212 km; Stage 3 compares `split`, `pull_only`, and `all` so the owner can choose.
+- **Ribbons hold ocean floor only; polarity flips are not modelled.** Continental mantle lithosphere goes to
+  `slab_inventory` so every ribbon load is `≥ 0`; cumulative non-attached consumption `> 35%` in Stage 3 triggers an
+  owner revisit of polarity flips.
+- **Interaction with RFC 0021.** RFC 0021 is paused for revision. Stage 3 calibrates slab pull, slab-driven flow, and
+  `z_pull` jointly on top of Stage 1–2 slabs, providing the slab-driven flow alternative RFC 0021 deferred.
 
 ## Acceptance criteria
 
-- [ ] **G0** recorded: the held-out set frozen and committed, with the full-stepping seed named; the scorer checked
-      on manufactured cases and against P1's regenerated baseline within tolerance; the control scored on 20 development
-      seeds.
-- [ ] **G1** recorded and met (Phase 1a ships, flag-off, recording fronts and ribbons).
-- [ ] **G2** recorded and met with the adopted rungs, with the attribution reported (Phase 1 ships, on for new worlds).
-- [ ] **G3a** recorded and met (Phase 2a ships), and **G3b** met or 2b withheld under the ladder.
-- [ ] **G4** recorded, met or stepped down to rung 3 under the ladder (Phase 3 ships or is recorded as rung 3).
-- [ ] On the 20 held-out seeds, 1 Myr steps, 200 Myr, plates-only, with every adopted phase on, at 100, 150 and
-      200 Myr:
-  - [ ] S2 at least the control's +0.15, and at least 0.35;
+- [x] **G0** recorded (#1173, PR #1183): held-out set frozen and committed (`analysis/rfc0023/heldout-seeds.json`),
+      full-stepping seed named (`1208867245`), scorer validated against P1, pre-#1261 A0 baseline scored.
+- [x] **G1 & unified boundaries** recorded and met (#1174 PR #1178; #1261 PR #1266 / PR #1269): unconditional
+      `ContactFront`s with unified `CollisionPolarity`, fixed v5 slab save tables, `< 2%` density-4 cost.
+- [ ] **Gate S1a** recorded and met (Stage 1a ships: unconditional passive 3-D slabs with frozen per-segment dips and
+      persisted jam history, overlap-weighted remapping, true-position/depth transfers, configurable initial seeding
+      for new worlds, lower-mantle sinking/assimilation, `1e-9` ledger closure, bit-identical passive generation &
+      stepping, `≤ 2%` density-4 cost, 10-step save/reload bit-identity).
+- [ ] **Gate S1b** recorded and met (Stage 1b ships: server-side zoomable `350–2,890 km` cutaway with true apparent
+      dip, 660 km / CMB horizons, attached ribbons, detached lower-mantle parcels, and `show_slabs` toggle).
+- [ ] **Gate S2a** recorded and met (Stage 2a+2b wired behind independent knobs: manufactured pull, step-mean impulse,
+      front-normalized closure, `split` load partition, coalescing-invariance, and scorer lineage tests; `1e-9`
+      ledgers; `≤ 5%` density-4 cost; refreshed post-#1261 20-seed development A0 baseline).
+- [ ] **Gate S2b** recorded and met, or Stage 2c withheld under the fallback ladder.
+- [ ] **Gate S3** recorded and met (or stepped down under the ladder) on the 20 development seeds via the pre-registered
+      3-iteration search, passing the attribution gate (or owner sign-off), development 2 Myr step & 50 Myr
+      full-stepping checks, premade world validity watch, and recording owner choices of `slab_attached_flow` and
+      `f_seed`.
+- [ ] **Single final held-out scoring (strictly after all settings are frozen; zero design changes after):** on the 20
+      held-out seeds (`analysis/rfc0023/heldout-seeds.json`) paired against a freshly scored 20-seed post-#1261
+      held-out A0 control, 1 Myr steps, 200 Myr, plates-only, with every adopted stage on, at 100, 150 and 200 Myr:
+  - [ ] S2 at least the paired held-out control's +0.15, and at least 0.35;
   - [ ] S1 (counted once) within 0.10–0.30, and two-sided share at most 0.20;
-  - [ ] fresh-only trench age at least 30 Myr at 150 and 200 Myr;
-  - [ ] mean crust speed within 25% of the control's (Phase 1–2), or 3–5 cm/yr if Phase 3 rung 1 or 2 is adopted.
-- [ ] Step check: on five held-out seeds, 2 Myr steps give S2, S1 and trench age within 15% of 1 Myr.
-- [ ] Full stepping: the named held-out world for 50 Myr, with S2 within 0.10 of its plates-only run.
-- [ ] Ledgers: mantle-lithosphere, craton and continental-material ledgers close to 1e-9 relative at every step; the
-      live slab identity holds from Phase 1.
-- [ ] Step time at density 4 rises by at most 2% (Phase 1) and 5% (all phases).
-- [ ] Saves from before the change load and step unchanged; populated saves round-trip; Phase 1 and 2 saves continue
-      under later phases, and a mature Phase 1 save stays within depth, size and step-time bounds under Phase 3.
-- [ ] The owner's choice of `slab_attached_flow` is recorded at G4.
-- [ ] Unit tests above pass; affected tests, ruff and `bin/quality_check.sh` are green.
+  - [ ] fresh-only trench age at least 30 Myr at 150 and 200 Myr (empty fresh samples fail closed);
+  - [ ] mean crust speed 3–5 cm/yr (if flow rung 1 or 2 is adopted) or within 25% of control (if flow rung 3);
+  - [ ] Step check (part of this single final scoring): 5 held-out seeds at 2 Myr within 15% of 1 Myr on S2, S1, trench
+        age, and mean crust speed;
+  - [ ] Full stepping (part of this single final scoring): named held-out world (`1208867245`) for 50 Myr, with S2
+        within 0.10 of its plates-only run.
+- [ ] Ledgers: live `SlabLedger` identity and `hm_ledger` routed-subduction cross-check close to `1e-9` relative at
+      every step; craton and continental-material ledgers stay closed.
+- [ ] Step time at density 4 rises by at most 2% (Stage 1a) and 5% (all stages) over post-#1261 `origin/main`.
+- [ ] Saves from before the change load unseeded and step unchanged; new Stage 1 worlds save slabs, pass 10-step
+      load-and-continue bit-identity, and continue cleanly under Stages 2–3 within depth (`≤ 2,890 km`), size, and
+      step-time bounds.
+- [ ] Unit tests above pass; affected tests, `ruff`, `bin/quality_check.sh`, and frontend lint/build (for Stage 1b) are
+      green.
 
 ## Falsification criteria
 
-- **Memory doesn't concentrate subduction.** If A4's S2 gain over A0 is under 0.10 under every setting in G2's ranges,
-  including rung 2, then a forced start, memory and seeding are not what decides where slabs concentrate. Move Phase 3
-  ahead of Phase 2, because flow geometry places the trenches (#998 point 5), and revise.
-- **Memory adds nothing beyond one-sided pull.** If the memory increment (A1m − A1p) and the ramp increment (A2 − A1)
-  are each under 0.05, then removing the doubled pull is the whole effect. Ship the simplest one-sided rule, and revise
-  the memory phases before building on them.
-- **Concentration is only imposed.** If A4 passes on S2 but fresh trenches hold under 0.15 of consuming length at
-  200 Myr, and A2 adds under 0.05 over A1, then the seeds carry the concentration and memory does not sustain it. The
-  world would freeze its starting trenches. Revise before Phase 2, with Phase 3 first.
-- **Initial slabs don't survive.** If in most worlds less than half of the initial-slab length still pulls at 100 Myr
-  under every warm-up setting in range, then the seeded state is not self-sustaining in this model. Report what killed
-  them (jams, flow divergence or brake), and revise before Phase 2.
-- **Fronts can't carry the memory.** If identity inheritance is under 0.90 at 2 Myr steps after G1's budget, then
-  persistent fronts are the wrong carrier. Use rung 2 (per-bin memory), and revise Phases 2 and 3 through `edit-rfc`.
-- **Slab-driven flow can't drive.** If G4 fails at rungs 1 and 2 with `k_suction` at the top of its range, read the
-  controls:
-  - **The amplitude-matched random field passes:** the slab flow's geometry or depth law is wrong. Revise the kernel.
-  - **Both fail:** the forcing prescriptions tested (the attached-flow settings, the depth law, amplitudes up to today's
-    ×4) cannot drive in this model. That rejects those prescriptions at those settings, not slab-driven flow in general.
-    The cause may be the column (RFC 0021's alternative D) or the force balance. Keep rung 3 and revise with RFC 0021.
-  - **The scrambled slab field does as well as the real one:** placement carries no information, and the slabs act
-    only as an amplitude source. Revise the kernel.
-  - **No density conclusion** is drawn before the force attribution separates pull, suction and resistance.
-- **Speed is bought by removing resistance.** If G2 or G4 pass only with the contact brake under 0.2, the slabs are not
+- **Passive slab tracking breaks conservation or runtime (Stage 1a).** If unconditional Stage 1a ribbons/inventory/sinking
+  cannot hold `1e-9` `SlabLedger` + `hm_ledger` cross-check closure, `≤ 5%` unfronted routed volume, `≤ 2%` density-4
+  step cost, or load-and-continue bit-identity, fix the carrier/attribution before wiring forces in Stage 2.
+- **Coupled slab pull and slab-driven flow still cannot concentrate or drive (Stage 3).** If Gate S3 fails at flow
+  rungs 1 and 2 across the pre-registered search — or if the coupled arm passes on absolute metrics only by matching
+  amplitude-matched random / spatially scrambled controls within `0.05` `S2` — read the attribution controls:
+  - **The amplitude-matched random field passes while the slab field fails, or ties it within `0.05` `S2`:** lowering
+    flow amplitude rather than slab placement drove the result. Revise the kernel (or adopt only with explicit owner
+    sign-off recording that caveat).
+  - **The scrambled slab field performs within `0.05` `S2` of the real slab field:** slab placement carries no
+    information and acts only as an amplitude source. Revise the kernel.
+  - **One-sided closing-gated / flat pull matches or beats ribbon-depth pull under coupled flow:** ribbon onset memory
+    adds nothing beyond one-sidedness; ship pull-onset rung 3 (flat one-sided pull on physical ribbons) and keep the
+    ribbon for geometry/flow/arcs.
+  - **Both slab-driven and amplitude-matched random fields fail:** the forcing prescriptions tested (attached-flow
+    settings, depth law, amplitudes up to the slab cap, `z_pull`) cannot drive or concentrate in this model. Keep
+    Stage 1 physical slabs + cutaway (and flow rung 3 if appropriate) and revise the force balance / column buoyancy
+    together with RFC 0021.
+  - **No density or buoyancy conclusion** is drawn before the force attribution separates pull, deform couplings,
+    suction, and resistance.
+- **Concentration is only imposed by initial seeding.** If Gate S3 passes on S2 with `f_seed > 0` but fresh trenches
+  fail the `≥ 0.30` gate share (or fall under `0.15`, indicating frozen starting seeds), revise seeding or onset rules
+  before enabling by default.
+- **Speed is bought by removing resistance.** If Gate S3 passes only with the contact brake under 0.2, the slabs are not
   the driver. Revise; do not accept on concentration alone.
+
+## Revision note
+
+- **2026-12-18 — proposed by [PR #1270](https://github.com/adubey/mantle-bloom/pull/1270) after #1180 G2 failure and #1261 unified boundaries (owner direction, 2026-12-17/18).**
+  The original 2026-12-06 RFC sequenced implementation as Phase 1b/1c (one-sided `C / L_sink` slab-pull proxy + initial
+  seeding + warm-up) gated by G2 on subduction concentration (`S1`, `S2`) *before* Phase 2a ribbon geometry and Phase 3
+  slab-driven mantle flow, while static ×4 random flow remained active underneath.
+  - **What the evidence showed:**
+    - In [#1180](https://github.com/adubey/mantle-bloom/issues/1180) (draft PR #1196;
+      [`analysis/rfc0023/g2-diagnosis-1180.md`](../analysis/rfc0023/g2-diagnosis-1180.md) and compact evaluations
+      `g2-10seed-evaluation.json`, `g2-mvp-sticky-evaluation.json`, `g2-mvp-combo-evaluation.json`,
+      `g2-mvp-buoyancy-evaluation.json`), `SlabLedger` and the corrected `hm_ledger` routed-subduction cross-check closed
+      to `~1e-14` and two-sided pulling dropped to `~0.000`, but all 3/3 gate iterations (RFC knob sweeps over `T_dead`,
+      `f_seed`, warm-up, and `L_sink`, plus both pre-authorized Phase 1 fallback rungs) and three post-budget MVP
+      repairs left `S1` pinned near `~0.44–0.47` (gate `0.10–0.30`), fresh-only trench age at `10–15 Myr` (`< 30 Myr`),
+      and mean speed `+31–54%` over A0. On default 10-seed A4 (`g2-10seed-evaluation.json`), the evaluator's
+      `memory_does_not_concentrate` flag was `false` (`ΔS2 = +0.105 / +0.176 / +0.132`), whereas
+      `memory_adds_nothing_beyond_one_sided` and `initial_slabs_dont_survive` both fired (`true`), with `A1m -> A1`
+      moving 200 Myr `S1` from `0.307` to `0.480` and `S2` from `0.562` down to `0.397` (`memory_does_not_concentrate`
+      fired only in the post-budget combo MVP, and matched 10-seed buoyancy `ΔS2` at 200 Myr was `-0.00136`).
+    - On 2026-12-17/18, [#1261](https://github.com/adubey/mantle-bloom/issues/1261) (PR #1266 / PR #1269;
+      [`analysis/issue1261/`](../analysis/issue1261/README.md)) completed persistent `ContactFront`s unconditionally on
+      every world with unified `CollisionPolarity` and front-backed boundary lengths, reducing 200 Myr plate count from
+      `70.2` to `52.4` (`-25.4%`) due to restored oblique boundary drag and touching every backend file PR #1196 edited.
+    - Literature prerequisites for Phase 2 (`Lallemand et al., 2005` §4.4 shallow dips and flat-slab volcanic gap sources)
+      were verified in #1175 (PR #1177).
+  - **What changed (owner decision, distinct from original falsification Rule 1):** Re-staged the remaining work into
+    **Stage 1 (MVS)** split into **Gate S1a** (unconditional passive 3-D slabs with frozen per-segment dips, persisted
+    jam history, overlap-weighted remapping, true-position/depth transfers, configurable initial seeding for new worlds
+    while pre-Stage-1 loaded saves stay unseeded, and lower-mantle sinking/assimilation) and **Gate S1b** (server-side
+    zoomable `350–2,890 km` cutaway rendering slabs at true apparent dip `tan δ_app = |cos θ| tan δ`); **Stage 2**
+    (direct ribbon pull with step-mean extrapolation and front-normalized weights, independent `slab_couplings_enabled`
+    flag, slab-driven mantle flow with fixed `k_suction_ref` and exact `split` load partition, post-#1261 A0 refresh,
+    and optional Stage 2c arcs); and **Stage 3** (pre-registered 3-iteration coupled calibration with pass/fail
+    attribution controls before single final held-out scoring).
+  - **Criteria changes:**
+    - *G2 (Phase 1-only concentration gate) → Gate S1a (passive 3-D slabs) + Gate S1b (zoomable cutaway) + Gate S2a
+      (force/flow wiring + post-#1261 dev A0 refresh) + Gate S3 (coupled calibration + attribution gate):* Previous G2
+      tested Phase 1 pull alone under static ×4 random flow. Splitting passive object model (S1a), visualization (S1b),
+      wiring (S2a), and coupled calibration (S3) lets physical slabs ship and be inspected first, then tests
+      concentration, flow amplitude vs. geometry, and one-sided vs. memory pull together.
+    - *Phase 1b `C / L_sink` ramp → Stage 2a direct ribbon-depth pull:* Previous Phase 1b built an interim `C / L_sink`
+      proxy; Stage 2a goes directly to ribbon-depth pull (`Δz / sin 58° == C` on uniform `58°` fixed-width fixtures;
+      20–46% slower physical onset under Lallemand shallow dips), retaining step-mean extrapolation for `dt ≤ 2 Myr`.
+    - *v5 save schema:* Explicitly extended in Stage 1a (`SlabRibbon`: `down_dip_length_m`, `dip_shallow_rad`,
+      `dip_deep_rad`; `ContactFront`: `jam_break_age_years`, `last_jam_years`) with `_backfill_added_fields` and a
+      10-step save/reload bit-identity gate rather than claiming zero further stored fields.
+    - *`hm_ledger` closure check:* Clarified as the routed-subduction cross-check
+      (`routed_subduction_m3 == hm_ledger["oceanic_and_deep_subduction"]` to `1e-9` relative).
+    - *Paired A0 controls & strict held-out isolation:* Added post-#1261 development A0 refresh in Gate S2a, enforced
+      paired controls per cohort, moved iterative 2 Myr and 50 Myr checks onto development seeds, and reserved
+      `analysis/rfc0023/heldout-seeds.json` + `1208867245` + paired held-out A0 for a single final scoring after freeze.
+    - *Attribution pass/fail inside Gate S3:* Required the coupled arm to beat amplitude-matched random and spatially
+      scrambled controls by `≥ +0.05` `S2` at 150 & 200 Myr (or explicit owner sign-off).
+  - **Review fixes (PR #1270, Claude Opus, Codex Astra 6.3, and Muse Wonder reviews):** Added Stage 1a/S1b split,
+    explicit v5 geometry/jam fields, frozen per-segment dips, true-position/depth transfers and spatial unfronted
+    binning, overlap-weighted remapping, corrected apparent-dip formula (`tan δ_app = |cos θ| tan δ`) and zoom mapping,
+    per-front travel-time seeding cutoffs, step-mean pull/drag extrapolation and front-normalized weights, fixed
+    `k_suction_ref` and slab-only RMS cap, exact `split` load partition and `f_pull`/`slab_drag_scale` knobs,
+    pre-registered 3-iteration Stage 3 search + compute estimate, exact `#1180` falsification flags, attribution pass/fail
+    gate + `slab_couplings_enabled` separation + `A1m`-equivalent arm, scorer pre-rotation lineage contract, strict
+    held-out isolation, and legacy-save unseeded policy.
+  - **Impact summary (see [PR #1270](https://github.com/adubey/mantle-bloom/pull/1270) body for full table):** G0 (#1173),
+    G1 (#1174), Phase 1d (#1175), and unified boundaries (#1261) stand **Unchanged** (with A0 refreshed in S2a); #1180
+    and draft PR #1196 are **Superseded** by Stage 1–3 sub-issues (preserving `slab_seeding.py` and the archived
+    `analysis/rfc0023/g2-*` records); RFC 0021 remains paused and aligns with Stage 3 calibration.
 
 ## References
 
