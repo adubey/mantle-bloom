@@ -524,13 +524,21 @@ def _merge_contributing_parts(
     other_id = target.plate_ids[1] if win_side == target.plate_ids[0] else target.plate_ids[0]
     target.set_side_c(win_side, mean_c)
     target.set_side_c(other_id, 0.0)
+    # Retain the latest finite consumption timestamp across winning-side parts so merging a silent
+    # parent with a recently active parent does not prematurely trigger T_dead (#1273).
     if win_side == target.plate_ids[0]:
+        win_last_c = [p.last_consumption_a_years for p, _, _ in same_side if math.isfinite(p.last_consumption_a_years)]
+        if win_last_c:
+            target.last_consumption_a_years = max(win_last_c)
         target.onset_b_years = math.nan
         target.last_consumption_b_years = math.nan
         target.initial_slab_b = False
         target.consumption_rate_b_m_per_yr = 0.0
         target.l_bar_solve_b_m = 0.0
     else:
+        win_last_c = [p.last_consumption_b_years for p, _, _ in same_side if math.isfinite(p.last_consumption_b_years)]
+        if win_last_c:
+            target.last_consumption_b_years = max(win_last_c)
         target.onset_a_years = math.nan
         target.last_consumption_a_years = math.nan
         target.initial_slab_a = False
@@ -1253,27 +1261,13 @@ def _book_inventory_tally(
     t1: float,
     origin: int,
     front_id: int,
-    *,
-    inv_batches: list[slabs.SlabInventory] | None = None,
+    inv_batches: list[slabs.SlabInventory],
 ) -> None:
     if tally.volume_m3 <= 0.0 and tally.load_n <= 0.0:
         return
-    if inv_batches is not None:
-        inv_batches.append(
-            slabs.inventory_add(
-                slabs.SlabInventory(),
-                tally.mean_position(),
-                tally.volume_m3,
-                tally.load_n,
-                tally.mean_age(),
-                t1,
-                origin,
-                front_id,
-            )
-        )
-    else:
-        world.slab_inventory = slabs.inventory_add(
-            world.slab_inventory,
+    inv_batches.append(
+        slabs.inventory_add(
+            slabs.SlabInventory(),
             tally.mean_position(),
             tally.volume_m3,
             tally.load_n,
@@ -1282,6 +1276,7 @@ def _book_inventory_tally(
             origin,
             front_id,
         )
+    )
     world.slab_ledger.routed_subduction_m3 += tally.volume_m3
     if origin == slabs.ORIGIN_UNFRONTED:
         world.slab_ledger.routed_unfronted_m3 += tally.volume_m3
@@ -1360,6 +1355,7 @@ def _advance_jam_and_detach(
     ribbon_front_ids: set[int] | None,
 ) -> None:
     """Advance `jam_clock_years` / `last_jam_years`, detach in 3-D at `T_break(a)`, or expire after `T_dead`."""
+    # `ribbon_pop` is pure: early return or non-detach branches leave `world.slab_ribbons` intact.
     rest, rows = slabs.ribbon_pop(world.slab_ribbons, front.front_id)
     if is_jammed:
         if not len(rows):
@@ -1410,7 +1406,7 @@ def _commit_front_slab_tallies(
     *,
     ribbon_front_ids: set[int] | None = None,
     jam_lookups: dict[int, dict[int, bool] | None] | None = None,
-    inv_batches: list[slabs.SlabInventory] | None = None,
+    inv_batches: list[slabs.SlabInventory],
 ) -> None:
     """Commit one active front's consumption tallies to `C`, ribbons, inventory, 660 km transfer, jam, and trench death."""
     a, b = front.plate_ids
@@ -1480,9 +1476,7 @@ def _commit_front_slab_tallies(
         else:
             # Book losing-side removals directly from their preserved per-HEALPix spatial sub-tallies.
             for cell in sorted(spatial):
-                _book_inventory_tally(
-                    world, spatial[cell], t1, slabs.ORIGIN_OTHER_SIDE, front.front_id, inv_batches=inv_batches
-                )
+                _book_inventory_tally(world, spatial[cell], t1, slabs.ORIGIN_OTHER_SIDE, front.front_id, inv_batches)
 
     # Freeze dip_deep_rad once a segment's top passes 125 km and transfer sub-660 km portions conservatively.
     has_rows = ribbon_front_ids is None or front.front_id in ribbon_front_ids
@@ -1497,11 +1491,15 @@ def _commit_front_slab_tallies(
                 ribbon_front_ids.discard(front.front_id)
 
     # Persisted jam clock (T_break(a)) and trench death (T_dead) — 3-D segment detachments.
-    # Empty ribbons skip jam advance inside `_advance_jam_and_detach` but still undergo T_dead clearing.
+    # Populate jam_lookups lazily after onset assigns `attached_side` (#1273).
     if front.attached_side >= 0:
         is_jammed = False
         if front.boundary_class != "divergent" and jam_lookups is not None:
-            lookup = jam_lookups.get(front.attached_side)
+            pid = front.attached_side
+            if pid not in jam_lookups:
+                plate = plates_by_id.get(pid)
+                jam_lookups[pid] = _build_plate_jam_lookup(plate, step) if plate is not None else None
+            lookup = jam_lookups.get(pid)
             if lookup:
                 is_jammed = bool(lookup.get(front.front_id, False))
         _advance_jam_and_detach(world, front, is_jammed, midpoint, upper_normal, t1, dt_years, ribbon_front_ids)
@@ -1518,43 +1516,37 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
 
     inv_batches: list[slabs.SlabInventory] = [world.slab_inventory] if len(world.slab_inventory) else []
     for cell in sorted(step.unfronted_tallies):
-        _book_inventory_tally(
-            world, step.unfronted_tallies[cell], t1, slabs.ORIGIN_UNFRONTED, -1, inv_batches=inv_batches
-        )
+        _book_inventory_tally(world, step.unfronted_tallies[cell], t1, slabs.ORIGIN_UNFRONTED, -1, inv_batches)
     for fid, cell in sorted(step.continental_tallies):
         _book_inventory_tally(
-            world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid, inv_batches=inv_batches
+            world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid, inv_batches
         )
 
     ribbon_front_ids = set(np.unique(world.slab_ribbons.front_id).tolist()) if len(world.slab_ribbons) else set()
-    attached_pids = {
-        f.attached_side
-        for f in world.contact_fronts
-        if math.isnan(f.inactive_since_years) and f.attached_side >= 0
-    }
-    jam_lookups = {
-        pid: _build_plate_jam_lookup(plates_by_id[pid], step)
-        for pid in attached_pids
-        if pid in plates_by_id
-    }
+    jam_lookups: dict[int, dict[int, bool] | None] = {}
     front_inv_batches: list[slabs.SlabInventory] = []
-    # Keep `world.slab_inventory` empty during the loop so per-front detaches/transfers don't copy history.
+    # Keep `world.slab_inventory` empty during the loop so per-front detaches/transfers don't copy history;
+    # always restore in `finally` so an exception never strands booked inventory (#1273).
     world.slab_inventory = slabs.SlabInventory()
-    for front in world.contact_fronts:
-        if not math.isnan(front.inactive_since_years):
-            continue
-        front.contact_age_years += dt_years
-        _commit_front_slab_tallies(
-            world, front, step, plates_by_id, t0, t1, dt_years,
-            ribbon_front_ids=ribbon_front_ids,
-            jam_lookups=jam_lookups,
-            inv_batches=front_inv_batches,
-        )
+    try:
+        for front in world.contact_fronts:
+            if not math.isnan(front.inactive_since_years):
+                continue
+            front.contact_age_years += dt_years
+            _commit_front_slab_tallies(
+                world, front, step, plates_by_id, t0, t1, dt_years,
+                ribbon_front_ids=ribbon_front_ids,
+                jam_lookups=jam_lookups,
+                inv_batches=front_inv_batches,
+            )
+            if len(world.slab_inventory):
+                front_inv_batches.append(world.slab_inventory)
+                world.slab_inventory = slabs.SlabInventory()
+    finally:
         if len(world.slab_inventory):
             front_inv_batches.append(world.slab_inventory)
-            world.slab_inventory = slabs.SlabInventory()
+        world.slab_inventory = slabs.inventory_concat(inv_batches + front_inv_batches)
 
-    world.slab_inventory = slabs.inventory_concat(inv_batches + front_inv_batches)
     world.slab_inventory = slabs.advance_inventory(world.slab_inventory, world.slab_ledger, t1, dt_years)
     if getattr(world, "debug_diagnostics", False):
         res = slabs.ledger_residual(world.slab_ribbons, world.slab_inventory, world.slab_ledger)

@@ -1018,3 +1018,120 @@ def test_review_fixes_contributing_weight_id_keeper_and_conflict_zero_vote():
     )
     by_len = sorted(active, key=lambda pair: pair[0].length_m)
     assert by_len[1][1].front_id == 77  # larger matched overlap keeps parent ID
+
+
+def test_same_side_merge_retains_latest_consumption_timestamp():
+    ds, dd = slabs.compute_dips_rad(False)
+    pts = np.array([[1.0, 0.0, 0.0], [0.999, 0.0, 0.0447]])
+    pa = _fake_plate(0, pts, crust_type="oceanic")
+    pb = _fake_plate(1, pts, crust_type="oceanic")
+    world = _fake_world()
+    world.plates = [pa, pb]
+    world.elapsed_years = 9.0e6
+    old_win = contact_fronts.ContactFront(
+        1, (0, 1), pts.copy(), pts.copy(), np.array([0.0, 0.0, 1.0]), 600_000.0,
+        attached_side=0, c_a_m=100_000.0, onset_a_years=0.0, last_consumption_a_years=0.0,
+    )
+    fresh_minor = contact_fronts.ContactFront(
+        2, (0, 1), pts.copy(), pts.copy(), np.array([0.0, 0.0, 1.0]), 400_000.0,
+        attached_side=0, c_a_m=100_000.0, onset_a_years=8.0e6, last_consumption_a_years=9.0e6,
+    )
+    r1 = slabs.ribbon_add(
+        slabs.SlabRibbon(), 1, 0.0, 1.0e6, 1.0e15, 1.0e10, 40.0e6, 1.0e19,
+        down_dip_length_m=200_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    r2 = slabs.ribbon_add(
+        slabs.SlabRibbon(), 2, 8.0e6, 9.0e6, 1.0e15, 1.0e10, 40.0e6, 1.0e19,
+        down_dip_length_m=200_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    target = contact_fronts.ContactFront(10, (0, 1), pts.copy(), pts.copy(), np.array([0.0, 0.0, 1.0]), 1_000_000.0)
+    contact_fronts._merge_contributing_parts(
+        world, [(old_win, r1), (fresh_minor, r2)], target, pa, pb, 9.0e6, part_weights=[6.0, 4.0]
+    )
+    assert target.last_consumption_a_years == 9.0e6
+    world.contact_fronts = [target]
+    world.slab_step = contact_fronts.SlabStep(
+        node_front_id={0: np.array([10, 10], dtype=np.int64), 1: np.array([10, 10], dtype=np.int64)},
+        node_keys={0: pa.cell_keys.copy(), 1: pb.cell_keys.copy()},
+    )
+    contact_fronts.commit_deform_pass(world, 1.0e6)
+    assert target.attached_side == 0
+    assert math.isclose(slabs.ribbon_volume(world.slab_ribbons, 10), 2.0e15)
+
+
+@pytest.mark.parametrize("dt_yr", [1_000_000.0, 2_000_000.0])
+def test_onset_jam_independent_of_unrelated_front(dt_yr):
+    pts = np.array([[1.0, 0.0, 0.0], [0.999, 0.0, 0.0447]])
+
+    # Oceanic ribbon entry on front 10 while attached side has >50% jammed continental band nodes.
+    def run_mixed(with_other_attached: bool):
+        pa = _fake_plate(0, pts, crust_type="continental")
+        pa._hc[:] = 50_000.0
+        pb = _fake_plate(1, pts, crust_type="oceanic")
+        pc = _fake_plate(2, pts, crust_type="oceanic")
+        w = _fake_world()
+        w.plates = [pa, pb, pc]
+        f_new = contact_fronts.ContactFront(
+            10, (0, 1), pts.copy(), pts.copy(), np.array([0.0, 0.0, 1.0]), 1_000_000.0,
+        )
+        w.contact_fronts = [f_new]
+        if with_other_attached:
+            w.contact_fronts.append(
+                contact_fronts.ContactFront(
+                    20, (0, 2), pts.copy(), pts.copy(), np.array([0.0, 0.0, 1.0]), 1_000_000.0,
+                    attached_side=0, c_a_m=100_000.0, onset_a_years=0.0, last_consumption_a_years=0.0,
+                )
+            )
+        w.slab_step = contact_fronts.SlabStep(
+            node_front_id={
+                0: np.array([10, 10], dtype=np.int64),
+                1: np.array([10, 10], dtype=np.int64),
+                2: np.array([20, 20], dtype=np.int64),
+            },
+            node_keys={0: pa.cell_keys.copy(), 1: pb.cell_keys.copy(), 2: pc.cell_keys.copy()},
+        )
+        oc_codes = np.full(2, CRUST_TYPE_OCEANIC, dtype=np.int8)
+        contact_fronts.record_subduction(w, pa, np.ones(2, dtype=bool), pts, oc_codes, np.array([1.0e10, 1.0e10]))
+        contact_fronts.commit_deform_pass(w, dt_yr)
+        return f_new.jam_clock_years, f_new.jam_break_age_years
+
+    assert run_mixed(False) == run_mixed(True)
+    assert run_mixed(False)[0] == dt_yr
+
+
+@pytest.mark.parametrize("dt_yr", [1_000_000.0, 2_000_000.0])
+def test_commit_deform_pass_sinks_existing_and_coalesces_new_parcels(dt_yr):
+    pts = np.array([[1.0, 0.0, 0.0], [0.999, 0.0, 0.0447]])
+    pa = _fake_plate(0, pts, crust_type="oceanic")
+    pb = _fake_plate(1, pts, crust_type="oceanic")
+    w = _fake_world()
+    w.debug_diagnostics = True
+    w.plates = [pa, pb]
+    w.contact_fronts = [
+        contact_fronts.ContactFront(
+            10, (0, 1), pts.copy(), pts.copy(), np.array([0.0, 0.0, 1.0]), 1_000_000.0,
+            attached_side=0, c_a_m=100_000.0, onset_a_years=0.0, last_consumption_a_years=0.0,
+        )
+    ]
+    w.slab_inventory = slabs.inventory_add(
+        slabs.SlabInventory(), pts[0], 3.0e15, 3.0e19, 40.0e6, 0.0, slabs.ORIGIN_DETACHED, 99, depth_m=200_000.0,
+    )
+    w.slab_ledger.opening_balance_m3 = 3.0e15
+    w.slab_step = contact_fronts.SlabStep(
+        node_front_id={0: np.array([10, -1], dtype=np.int64), 1: np.array([10, 10], dtype=np.int64)},
+        node_keys={0: pa.cell_keys.copy(), 1: pb.cell_keys.copy()},
+    )
+    # Book one unfronted cell (pa[0]) and one other-side cell (pb[0]) in the same HEALPix pixel at t1.
+    w.slab_step = contact_fronts.SlabStep(
+        node_front_id={0: np.array([-1, 10], dtype=np.int64), 1: np.array([10, 10], dtype=np.int64)},
+        node_keys={0: pa.cell_keys.copy(), 1: pb.cell_keys.copy()},
+    )
+    contact_fronts.record_subduction(w, pa, np.array([True, False]), pts, pa._codes, np.array([1.0e10, 0.0]))
+    contact_fronts.record_subduction(w, pb, np.array([True, False]), pts, pb._codes, np.array([1.0e10, 0.0]))
+    contact_fronts.commit_deform_pass(w, dt_yr)
+
+    assert slabs.ledger_closes(w.slab_ribbons, w.slab_inventory, w.slab_ledger)
+    assert len(w.slab_inventory) == 2  # historical parcel (sunk by dt) + coalesced t1 surface parcel
+    depths = sorted(w.slab_inventory.depth_m.tolist())
+    assert math.isclose(depths[0], 0.0, abs_tol=1e-12)
+    assert math.isclose(depths[1], 200_000.0 + slabs.V_UM_M_YR * dt_yr, rel_tol=1e-12)

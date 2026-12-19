@@ -809,9 +809,11 @@ def _sink_depths_array(depths_m: np.ndarray, dt_years: np.ndarray) -> np.ndarray
 
 
 def coalesce_inventory(inventory: SlabInventory) -> SlabInventory:
-    """Deterministically coalesce parcels sharing `(hpix_nside16, depth_bin_25km, is_initial)`.
+    """Deterministically coalesce parcels sharing `(hpix_nside16, depth_bin_25km, is_initial)` using fixed
+    `floor(depth_m / 25 km)` bins (avoiding chained merges across a continuous sinking column).
     `ORIGIN_INITIAL` never mixes with non-initial parcels, conserving initial load attribution.
-    Representative `(origin, front_id)` follows `(-volume_m3, origin, front_id, row_index)`."""
+    Representative `(origin, front_id)` follows `(-volume_m3, origin, front_id, row_index)`.
+    `placed_years` takes `min(placed_years)` (earliest constituent placement) to preserve the 500 Myr cap."""
     n = len(inventory)
     if n <= 1:
         return inventory
