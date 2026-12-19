@@ -1,0 +1,11 @@
+{
+  "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+  "nodes": 124564,
+  "land_nodes": 33340,
+  "land_pits_production_graph": 1208,
+  "sea_level_m": 0.0,
+  "premade_world_id": "earth",
+  "median_node_area_km2": 4178.933854311431,
+  "land_area_km2": 143290600.52353194,
+  "channel_nodes": 2796
+}

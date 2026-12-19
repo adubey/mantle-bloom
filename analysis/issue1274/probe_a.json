@@ -1,0 +1,186 @@
+{
+  "inputs": {
+    "nodes_npz": "nodes.npz",
+    "bed_sha256": "a2cc72f8a4292dee928f439069457cdefc1fba319876807c626edce40258ba7a",
+    "surface_sha256": "9d27d4b8ea8e76977e2988bca667d7c8fa68b927355feffcddd6b4875a7fd08e"
+  },
+  "validity": {
+    "fine_land_pixels_assigned": true,
+    "refill_idempotent": true,
+    "land_nodes_without_fine_land": 1602,
+    "fine_area_over_accounting_area_median": 0.9998224505599875,
+    "fine_area_over_accounting_area_p05_p95": [
+      0.7630746548639842,
+      1.0162484162815368
+    ],
+    "black_sea_nodes_excluded": 114,
+    "ice_nodes_excluded": 394,
+    "edges_without_shared_boundary": 394744
+  },
+  "truth": {
+    "metric_land_km2": 130661400.06161699,
+    "ponded_km2": 15226172.523494976,
+    "ponded_share": 0.1165315274160131,
+    "basins": {
+      "all": 735756,
+      "at_least_one_node": 242
+    },
+    "ponded_depth_quantiles_m": {
+      "10": 2.0754456520080566,
+      "50": 16.64471435546875,
+      "90": 133.5483856201172
+    },
+    "named_ponded_km2": {
+      "Caspian": 251460.01525226748,
+      "Aral": 137917.47887255318,
+      "Great Basin": 102943.60675130296,
+      "Lake Eyre": 218242.08938060084,
+      "Chad": 185880.67939921663,
+      "Tarim": 225799.53305991087,
+      "Pannonian": 192931.63172656263,
+      "Columbia": 41899.174879198916,
+      "Amazon E": 34777.655509532065,
+      "Amazon W": 19336.119334533752,
+      "Lower Egypt": 46911.59479887231
+    },
+    "real_closed_ponded": 6,
+    "spurious_ponded": 5
+  },
+  "median_node_area_km2": 4178.933854311431,
+  "arms": {
+    "point": {
+      "ponded_share": 0.11642980797362944,
+      "basins": {
+        "all": 862,
+        "at_least_one_node": 725
+      },
+      "agreement": 0.9153684793936875,
+      "land_local_minima": 1208,
+      "named_ponded_km2": {
+        "Caspian": 243544.41203155342,
+        "Aral": 186229.53560923215,
+        "Great Basin": 69965.77375971334,
+        "Lake Eyre": 273441.02725950297,
+        "Chad": 227999.50928806962,
+        "Tarim": 221390.3869986405,
+        "Pannonian": 184400.36214115098,
+        "Columbia": 115851.70132568157,
+        "Amazon E": 75546.3272195663,
+        "Amazon W": 57240.681617601425,
+        "Lower Egypt": 115358.62651467111
+      },
+      "gap_closed": -0.0,
+      "real_closed_kept": 6,
+      "spurious_opened": 0
+    },
+    "mean": {
+      "ponded_share": 0.10215260545946674,
+      "basins": {
+        "all": 527,
+        "at_least_one_node": 449
+      },
+      "agreement": 0.9278640194130747,
+      "land_local_minima": 744,
+      "named_ponded_km2": {
+        "Caspian": 265316.1432325188,
+        "Aral": 274978.7327034324,
+        "Great Basin": 52441.72142228254,
+        "Lake Eyre": 278031.8625935505,
+        "Chad": 227983.66378210176,
+        "Tarim": 234171.11541245712,
+        "Pannonian": 199810.85407194012,
+        "Columbia": 84496.31388318569,
+        "Amazon E": 84516.67093312835,
+        "Amazon W": 74872.19790113032,
+        "Lower Egypt": 102696.17222840537
+      },
+      "gap_closed": -140.35863920992648,
+      "real_closed_kept": 6,
+      "spurious_opened": 0
+    },
+    "low-quantile": {
+      "ponded_share": 0.060209722317806115,
+      "basins": {
+        "all": 307,
+        "at_least_one_node": 254
+      },
+      "agreement": 0.9509548549003936,
+      "land_local_minima": 621,
+      "named_ponded_km2": {
+        "Caspian": 291060.57563190407,
+        "Aral": 124293.82713546311,
+        "Great Basin": 34913.216270428056,
+        "Lake Eyre": 164027.97315084466,
+        "Chad": 209795.25186598365,
+        "Tarim": 39099.384769606506,
+        "Pannonian": 65228.63449264027,
+        "Columbia": 44419.08200460345,
+        "Amazon E": 0.0,
+        "Amazon W": 8830.553616744208,
+        "Lower Egypt": 51419.62479598886
+      },
+      "gap_closed": -552.6975407884828,
+      "real_closed_kept": 6,
+      "spurious_opened": 1
+    },
+    "edge-pass": {
+      "ponded_share": 0.015624412456638478,
+      "basins": {
+        "all": 42,
+        "at_least_one_node": 37
+      },
+      "agreement": 0.9675953469797616,
+      "land_local_minima": 744,
+      "named_ponded_km2": {
+        "Caspian": 209288.84738601046,
+        "Aral": 66594.16998069694,
+        "Great Basin": 0.0,
+        "Lake Eyre": 168630.2842252773,
+        "Chad": 182449.55221001725,
+        "Tarim": 0.0,
+        "Pannonian": 0.0,
+        "Columbia": 0.0,
+        "Amazon E": 0.0,
+        "Amazon W": 0.0,
+        "Lower Egypt": 8544.172946458184
+      },
+      "gap_closed": -991.0140397425783,
+      "real_closed_kept": 4,
+      "spurious_opened": 4
+    }
+  },
+  "calibration": {
+    "land_edges": 95567,
+    "offset_quantiles_m": {
+      "5": -34.032107051057345,
+      "25": 27.59559385573492,
+      "50": 79.82798402790081,
+      "75": 225.82385791870308,
+      "95": 728.2488646958574
+    },
+    "share_offset_positive": 0.9079493967582952,
+    "spearman_offset_vs_relief": 0.695368793100337,
+    "spearman_offset_vs_upstream_area": 0.2996144414183105,
+    "relief_tercile_bounds_m": [
+      37.6828231199547,
+      129.34902609567473
+    ],
+    "offset_median_by_relief_tercile_m": [
+      28.82404140233399,
+      95.89374456864937,
+      333.1776301932215
+    ],
+    "offset_over_relief_median_by_tercile": [
+      1.6709355567752704,
+      1.5075007985716173,
+      1.4419408153088014
+    ],
+    "offset_median_by_upstream_area_km2": {
+      "0-100": 35.07776893102387,
+      "100-1000": 117.47402232781735,
+      "1000-10000": 125.09800871008736,
+      "10000-100000": 90.89936615771762,
+      "100000-1e+07": 71.75009577158502
+    }
+  }
+}
