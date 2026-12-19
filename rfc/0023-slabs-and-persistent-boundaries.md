@@ -949,7 +949,9 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
      `45°` true dip renders at `26.6°` apparent dip via `tan δ_app = |cos θ| tan δ`), and near-strike cuts; finite-trace
      intersection excludes fronts `> 1` node spacing off-plane; flat-slab kink rendering; detached inventory parcels
      rendered at true depth across `660–2,890 km`; `depth_km` zoom formula (`350`, `700`, `1,400`, `2,890 km`) and
-     660 km / CMB horizons; `show_slabs = False` restores pre-Stage-1b render.
+     660 km / CMB horizons; `show_slabs = False` gives exact 0-pixel parity against the same world with empty
+     `slab_ribbons` and `slab_inventory` under the unified Option A radial spherical-polar wedge (which supersedes
+     the pre-Stage-1b rectangular 350 km wall geometry).
    - **Pass/fail frame verification & UI checks:** automated render check on a seeded + 50 Myr evolved development world
      confirming non-zero slab pixels at `350 km` (attached dipping slab above 350 km), `1,000 km` (slab crossing 660 km
      horizon), and `2,890 km` (detached lower-mantle parcels approaching CMB), acceptable per-frame latency, and

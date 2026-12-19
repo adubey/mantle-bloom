@@ -1,0 +1,188 @@
+{
+  "seed": 591453549,
+  "node_density": 1.0,
+  "f_seed": 0.2,
+  "steps_1myr": 50,
+  "wall_seconds": 13.32,
+  "peak_rss_mb": 261.8,
+  "data_precheck": {
+    "attached_front_count": 63,
+    "ribbon_row_count": 500,
+    "ribbon_volume_m3": 3.191864894000884e+17,
+    "inventory_parcel_count": 1709,
+    "inventory_volume_m3": 8.447743100883935e+18,
+    "inventory_max_depth_km": 2875.52476919774,
+    "inventory_bands": {
+      "0_660_km": {
+        "count": 294,
+        "volume_m3": 1.9413423835032966e+17
+      },
+      "660_1700_km": {
+        "count": 1008,
+        "volume_m3": 3.4560760862841426e+18
+      },
+      "1700_2890_km": {
+        "count": 407,
+        "volume_m3": 4.797532776249462e+18
+      }
+    },
+    "has_deep_1700_plus_data": true
+  },
+  "coverage": {
+    "cuts_scanned": 720,
+    "plane_angles_deg": [
+      0.0,
+      30.0,
+      60.0,
+      90.0,
+      -30.0,
+      -60.0
+    ],
+    "attached_cut_count": 208,
+    "attached_cut_fraction": 0.28888888888888886,
+    "inventory_cut_count": 590,
+    "inventory_cut_fraction": 0.8194444444444444
+  },
+  "pixel_checks": {
+    "350": {
+      "cut": {
+        "plane_angle_deg": -30.0,
+        "position_index": 60,
+        "max_abs_cos_theta": 0.9115797203245674,
+        "max_z_km": 345.00840469143407,
+        "segment_count": 48
+      },
+      "required": true,
+      "band_km": [
+        0.0,
+        350.0
+      ],
+      "total_diff_pixels": 12561,
+      "band_diff_pixels": 12534,
+      "parity_diff_pixels": 0,
+      "pass": true
+    },
+    "1000": {
+      "cut": {
+        "plane_angle_deg": -60.0,
+        "position_index": 66,
+        "max_abs_cos_theta": 0.9787870422872258,
+        "ribbon_660_to_parcel_gap_km": 331.27363306801976,
+        "straddle_parcel_depths_km": [
+          600.0,
+          650.0,
+          679.9003325016639,
+          704.4975256133273,
+          728.789167484867,
+          752.7790537347472,
+          752.7790537347472
+        ]
+      },
+      "required": true,
+      "band_km": [
+        560.0,
+        760.0
+      ],
+      "total_diff_pixels": 8143,
+      "band_diff_pixels": 2151,
+      "parity_diff_pixels": 0,
+      "pass": true
+    },
+    "2890": {
+      "cut": {
+        "plane_angle_deg": 30.0,
+        "position_index": 52,
+        "deepest_parcel_km": 2875.52476919774,
+        "deep_1700_plus_parcel_count": 96,
+        "sample_parcel_depths_km": [
+          2875.52476919774,
+          2875.524769197739,
+          2875.524769197738,
+          2827.5247691977397,
+          2827.5247691977384,
+          2827.5247691977384,
+          2779.5247691977393,
+          2779.524769197739
+        ]
+      },
+      "required": true,
+      "band_km": [
+        1700.0,
+        2890.0
+      ],
+      "total_diff_pixels": 27800,
+      "band_diff_pixels": 15989,
+      "parity_diff_pixels": 0,
+      "pass": true
+    }
+  },
+  "latency_cut": {
+    "plane_angle_deg": 30.0,
+    "position_index": 52
+  },
+  "branch_latency_ms": {
+    "350": {
+      "samples_ms": [
+        80.13,
+        80.81,
+        80.73,
+        81.06,
+        81.0
+      ],
+      "median_ms": 80.81,
+      "mean_ms": 80.75
+    },
+    "700": {
+      "samples_ms": [
+        82.98,
+        84.53,
+        84.1,
+        83.68,
+        83.29
+      ],
+      "median_ms": 83.68,
+      "mean_ms": 83.72
+    },
+    "1400": {
+      "samples_ms": [
+        87.7,
+        87.02,
+        88.01,
+        89.41,
+        87.37
+      ],
+      "median_ms": 87.7,
+      "mean_ms": 87.9
+    },
+    "2890": {
+      "samples_ms": [
+        94.17,
+        94.85,
+        94.72,
+        93.87,
+        93.99
+      ],
+      "median_ms": 94.17,
+      "mean_ms": 94.32
+    }
+  },
+  "baseline_350_ms": {
+    "samples_ms": [
+      77.08,
+      76.39,
+      76.81,
+      76.34,
+      77.62
+    ],
+    "median_ms": 76.81,
+    "mean_ms": 76.85
+  },
+  "ratio_2890_vs_baseline_350": 1.226,
+  "latency_pass_bar": 1.5,
+  "latency_pass": true,
+  "prefetch_batch_estimate_s": {
+    "shallow_120_frames_s": 9.7,
+    "deep_24_frames_s": 2.26
+  },
+  "overall_pass": true
+}

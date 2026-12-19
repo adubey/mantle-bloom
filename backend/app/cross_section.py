@@ -678,15 +678,40 @@ def _draw_attached_slabs(
     segments: list[_RibbonSectionSegment],
     frame: _SectionFrame,
 ) -> None:
+    polys: list[tuple[_RibbonSectionSegment, list[tuple[float, float]]]] = []
     for seg in segments:
         poly = _subdivided_slab_polygon(seg, frame)
         if len(poly) < 3:
             continue
+        polys.append((seg, poly))
         fill = SLAB_FLAT_FILL if seg.is_flat else SLAB_ATTACHED_FILL
         draw.polygon(poly, fill=fill)
         if seg.is_flat:
             _draw_flat_hatch(layer, poly, frame.line)
-        draw.line(poly + [poly[0]], fill=SLAB_ATTACHED_OUTLINE, width=frame.line)
+    # Draw only outer upper/lower edges (plus end caps on the first/last segment) so adjacent
+    # 1 Myr rows read as one continuous dipping slab instead of brick seams.
+    for idx, (_seg, poly) in enumerate(polys):
+        half = len(poly) // 2
+        top_edge = poly[:half]
+        bot_edge = poly[half:]
+        if len(top_edge) >= 2:
+            draw.line(top_edge, fill=SLAB_ATTACHED_OUTLINE, width=frame.line)
+        if len(bot_edge) >= 2:
+            draw.line(bot_edge, fill=SLAB_ATTACHED_OUTLINE, width=frame.line)
+        prev_same = (
+            idx > 0
+            and polys[idx - 1][0].front_id == _seg.front_id
+            and abs(polys[idx - 1][0].z_bot_km - _seg.z_top_km) < 1.0
+        )
+        next_same = (
+            idx + 1 < len(polys)
+            and polys[idx + 1][0].front_id == _seg.front_id
+            and abs(polys[idx + 1][0].z_top_km - _seg.z_bot_km) < 1.0
+        )
+        if not prev_same and len(bot_edge) >= 1:
+            draw.line((top_edge[0], bot_edge[-1]), fill=SLAB_ATTACHED_OUTLINE, width=frame.line)
+        if not next_same and len(bot_edge) >= 1:
+            draw.line((top_edge[-1], bot_edge[0]), fill=SLAB_ATTACHED_OUTLINE, width=frame.line)
 
 
 def _project_inventory_parcels(world, frame: _SectionFrame) -> list[_ProjectedParcel]:
@@ -1581,12 +1606,17 @@ def render_png_base64(
     image = image.resize((output_width, output_height), Image.Resampling.BOX)
     draw = ImageDraw.Draw(image)
     for label_text, lx, ly, color in text_labels:
+        # Subtle backdrop keeps the two horizon labels legible over slabs and arc strokes.
+        if "transition zone" in label_text or "CMB" in label_text:
+            bbox = draw.textbbox((lx, ly), label_text)
+            draw.rectangle((bbox[0] - 2, bbox[1] - 1, bbox[2] + 2, bbox[3] + 1), fill=BACKGROUND_COLOR)
         draw.text((lx, ly), label_text, fill=color)
     text_x = frame.margin_x // line
     draw.text((text_x, 8), f"Mantle cross-section · {round(frame.arc_length_km):,} km arc", fill=(235, 239, 246))
+    # Use ASCII 'x' instead of '×': PIL's default bitmap font renders '×' as a missing-glyph box.
     draw.text(
         (text_x, 22),
-        f"{round(frame.depth_km):,} km below sea level · vertical relief {frame.ve:.2g}× · geotherm illustrative",
+        f"{round(frame.depth_km):,} km below sea level · vertical relief {frame.ve:.2g}x · geotherm illustrative",
         fill=(168, 180, 197),
     )
     buffer = io.BytesIO()

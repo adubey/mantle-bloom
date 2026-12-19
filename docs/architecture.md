@@ -105,14 +105,15 @@ Browser then fetches, for whichever projection/map view/resolution/rotation is s
     simulation-model/maps-and-inspectors.md#render-image. `rotation` (see simulation-model/maps-and-inspectors.md#rotating-the-view)
     is the map's current view orientation, driven by a long-press-and-drag gesture on the
     canvas -- client-local view state, not simulation state, so it's sent fresh with every
-    render call rather than stored server-side. The shallow mantle cross-section has its own
-    `GET /worlds/{world_id}/cross-section` request path for plane angle, arc position, and output size;
-    `cross_section.py` samples the existing surface columns along a node-density-scaled corridor
-    and renders a shallow PNG with optional plate-boundary and fault markers. It draws stored
-    crust/lithosphere thicknesses, an illustrative
-    crustal geotherm, and supported surface vents and magma-source markers. Surface-sampled
-    mantle-flow directions are projected into the schematic asthenosphere; deeper mantle flow
-    remains unresolved. The frontend renders the shared legend over either placeholder or PNG.
+    render call rather than stored server-side. The zoomable mantle cross-section has its own
+    `GET /worlds/{world_id}/cross-section` request path for plane angle, arc position, depth
+    (`350–2,890 km`), slab toggle, and output size; `cross_section.py` projects surface columns,
+    mantle shells (`660 km` transition zone and `2,890 km` CMB horizons), plume conduits, attached
+    `SlabRibbon` polygons, and `SlabInventory` volume symbols onto a unified radial spherical-polar
+    wedge. Surface-sampled mantle-flow directions are projected into the upper mantle (`<= 660 km`);
+    deeper mantle flow remains unresolved. The frontend (`MantleCrossSection.tsx`) renders the
+    depth zoom controls, dual-fit placeholder, and shared legend, capping deep prefetch to `24`
+    frames when `depth_km > 400`.
 
 Time-stepping:
   POST /worlds/{world_id}/step  { years }
