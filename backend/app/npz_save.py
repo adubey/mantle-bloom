@@ -109,9 +109,9 @@ _RETIRED_FIELDS = {
     # A transient per-node lake-ice trace, saved empty unless lineage tracing was on (#757).
     "app.hydroclimate.hydrology.HydrologyFields": frozenset({"lake_ice_trace"}),
 }
-# Dataclass-list columns added after earlier v5 saves, filled from dataclass defaults on load (#1261).
+# Dataclass-list columns added after earlier v5 saves, filled from dataclass defaults on load (#1261, #1271).
 _BACKFILL_DCLIST_FIELDS = {
-    "app.contact_fronts.ContactFront": frozenset({"polarity"}),
+    "app.contact_fronts.ContactFront": frozenset({"polarity", "jam_break_age_years", "last_jam_years"}),
 }
 
 

@@ -1,25 +1,27 @@
-"""Slab ribbons, the slab inventory and their live ledger (RFC 0023, Phase 1a; #1174).
+"""Slab ribbons, the slab inventory and their live ledger (RFC 0023, Stage 1a; #1174, #1271).
 
 A trench's subducted ocean floor stays in the model instead of leaving it. Three flat-array tables hold it, so a
 save carries them as a handful of `.npy` entries (`npz_save` packs a dataclass of arrays directly) and every later
-phase reads fields that already exist (RFC 0023, "Runtime and saves"):
+stage reads fields that already exist (RFC 0023, "Runtime and saves"):
 
 - `SlabRibbon`: one row per (front, 1 Myr entry window) of ocean floor that went down at a front's attached side:
-  routed volume, consumed area, area-weighted floor age at entry, load `W_k` (N, never negative), and the plateau and
-  arc crust it carried. Volume, area and load are additive; age and crust thickness are area-weighted means.
+  routed volume, consumed area, area-weighted floor age at entry, load `W_k` (N, never negative), the plateau and
+  arc crust it carried, and frozen per-segment geometry (`down_dip_length_m`, `dip_shallow_rad`, `dip_deep_rad`).
 - `SlabInventory`: parcels no longer attached to a plate (detached, below 660 km, or removed where no front was),
   each with a position, depth, volume, load and the world time and depth it was last placed at.
 - `SlabLedger`: the live account `ribbons + inventory + assimilated == opening_balance + routed_subduction`.
 
-Nothing here reads a force. In Phase 1a the tables are written beside the unchanged model, only when
-`World.slab_memory` or `World.slab_diagnostics` is on, and no consumer reads them.
+Stage 1a records these tables unconditionally while Stage 2 force/flow flags remain `False`.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
+
+from . import geometry, healpix_grid, lithosphere
 
 # Entry windows are this long, so a 5 Myr step fills the same windows five 1 Myr steps would.
 WINDOW_YEARS = 1_000_000.0
@@ -29,13 +31,71 @@ ORIGIN_UNFRONTED = 0  # removed where no front covered the cell
 ORIGIN_CONTINENTAL = 1  # a continental cell's mantle lithosphere (#177 margins, or a continent following its slab)
 ORIGIN_OTHER_SIDE = 2  # removed at the non-attached side of a front
 ORIGIN_DETACHED = 3  # a ribbon that detached, died, was retired or lost its plate
-ORIGIN_INITIAL = 4  # an initial slab (Phase 1c)
+ORIGIN_INITIAL = 4  # an initial slab (Stage 1a seeding)
 
 # Relative closure the live identity must hold to.
 LEDGER_RTOL = 1e-9
 
-_INTENSIVE = ("age_years", "plateau_crust_m", "arc_crust_m")
+# Physical depth boundaries (m).
+Z_DIP_TRANSITION_M = 125_000.0
+Z_660_M = 660_000.0
+Z_1700_M = 1_700_000.0
+Z_CMB_M = 2_890_000.0
+
+# Closed-form sinking speeds (m/yr) and safety assimilation cap (yr) (RFC 0023 Stage 1a).
+V_UM_M_YR = 0.050
+V_LM_660_M_YR = 0.025
+V_LM_1700_M_YR = 0.012
+S_LM_PER_YR = (V_LM_660_M_YR - V_LM_1700_M_YR) / (Z_1700_M - Z_660_M)
+SAFETY_ASSIMILATION_YEARS = 500_000_000.0
+INVENTORY_COALESCE_DEPTH_M = 25_000.0
+
+# Lallemand et al. (2005) rung-1 dips (deg) and rung-2 fixed fallbacks.
+DIP_SHALLOW_OCEANIC_DEG = 42.5
+DIP_SHALLOW_CONTINENTAL_DEG = 27.5
+DIP_DEEP_INTERCEPT_DEG = 58.0
+DIP_DEEP_UPN_TERM_DEG = 10.0
+DIP_MIN_DEG = 10.0
+DIP_MAX_DEG = 80.0
+DIP_RUNG2_SHALLOW_DEG = 32.0
+DIP_RUNG2_DEEP_DEG = 58.0
+
+# Flat-slab kink (plateau + arc thickness threshold, m; dip, deg).
+H_FLAT_M = 3_000.0
+DIP_FLAT_DEG = 10.0
+
+# Jam break-off timing (van Hunen & Allen, 2011; RFC 0023 Stage 1a).
+T_BREAK_MIN_YEARS = 10_000_000.0
+T_BREAK_MAX_YEARS = 20_000_000.0
+T_BREAK_AGE_MIN_YEARS = 20_000_000.0
+T_BREAK_AGE_MAX_YEARS = 60_000_000.0
+T_BREAK_UNDATED_AGE_YEARS = 40_000_000.0
+NECKING_Z_MIN_M = 100_000.0
+NECKING_Z_MAX_M = 300_000.0
+
+# Spatial binning for SlabInventory and unfronted/non-attached surface removals (3,072 equal-area cells).
+INVENTORY_HEALPIX_NSIDE = 16
+INVENTORY_HEALPIX_ORDER = 4
+
+# Fallback front length (m) when backfilling a legacy SlabRibbon row whose front_id is absent.
+_BACKFILL_FALLBACK_LENGTH_M = 1_250_000.0
+
 _EXTENSIVE = ("volume_m3", "area_m2", "load_n")
+_INTENSIVE_ZERO = ("plateau_crust_m", "arc_crust_m")
+_INTENSIVE_NAN = ("age_years", "dip_shallow_rad", "dip_deep_rad")
+_RIBBON_FIELDS = (
+    "front_id",
+    "window",
+    "volume_m3",
+    "area_m2",
+    "age_years",
+    "load_n",
+    "plateau_crust_m",
+    "arc_crust_m",
+    "down_dip_length_m",
+    "dip_shallow_rad",
+    "dip_deep_rad",
+)
 
 
 def _empty(dtype) -> np.ndarray:
@@ -54,6 +114,9 @@ class SlabRibbon:
     load_n: np.ndarray = field(default_factory=lambda: _empty(np.float64))  # W_k = g (rho_m - rho_a) Hm x area, >= 0
     plateau_crust_m: np.ndarray = field(default_factory=lambda: _empty(np.float64))  # area-weighted mean thickness carried
     arc_crust_m: np.ndarray = field(default_factory=lambda: _empty(np.float64))
+    down_dip_length_m: np.ndarray = field(default_factory=lambda: _empty(np.float64))  # frozen at entry as dA / L_front
+    dip_shallow_rad: np.ndarray = field(default_factory=lambda: _empty(np.float64))  # frozen at entry from overriding crust
+    dip_deep_rad: np.ndarray = field(default_factory=lambda: _empty(np.float64))  # NaN above 125 km, frozen once crossed
 
     def __len__(self) -> int:
         return len(self.front_id)
@@ -130,6 +193,55 @@ def ledger_closes(ribbon: SlabRibbon, inventory: SlabInventory, ledger: SlabLedg
     return not len(inventory) or bool(np.all(inventory.placed_depth_m >= 0.0))
 
 
+def stage2_enabled(world) -> bool:
+    """Whether any Stage 2 force/coupling/flow flag is active on `world`."""
+    return bool(
+        getattr(world, "slab_pull_enabled", False)
+        or getattr(world, "slab_couplings_enabled", False)
+        or getattr(world, "slab_flow_enabled", False)
+    )
+
+
+def compute_dips_rad(
+    overriding_is_continental: bool,
+    v_up_cm_per_yr: float = 0.0,
+    *,
+    k_v: float = 0.0,
+    rung: int = 1,
+) -> tuple[float, float]:
+    """`(shallow_dip_rad, deep_dip_rad)` from Lallemand et al. (2005) rung 1 or fixed rung 2."""
+    if rung == 2:
+        return math.radians(DIP_RUNG2_SHALLOW_DEG), math.radians(DIP_RUNG2_DEEP_DEG)
+    u = -1.0 if overriding_is_continental else 1.0
+    deep_deg = DIP_DEEP_INTERCEPT_DEG + DIP_DEEP_UPN_TERM_DEG * u + k_v * v_up_cm_per_yr
+    deep_deg = min(max(deep_deg, DIP_MIN_DEG), DIP_MAX_DEG)
+    shallow_deg = DIP_SHALLOW_CONTINENTAL_DEG if overriding_is_continental else DIP_SHALLOW_OCEANIC_DEG
+    shallow_deg = min(max(shallow_deg, DIP_MIN_DEG), deep_deg)
+    return math.radians(shallow_deg), math.radians(deep_deg)
+
+
+def xyz_to_healpix_nside16(xyz: np.ndarray) -> np.ndarray:
+    """Vectorized nested-scheme HEALPix pixel index (`nside=16`, 3,072 equal-area cells) for unit vectors `xyz`."""
+    pts = np.asarray(xyz, dtype=np.float64).reshape(-1, 3)
+    if len(pts) == 0:
+        return _empty(np.int64)
+    lat_rad, lon_rad = geometry.xyz_to_latlon(pts)
+    lon_rad = np.ascontiguousarray(lon_rad, dtype=np.float64)
+    lat_rad = np.ascontiguousarray(lat_rad, dtype=np.float64)
+    rust = healpix_grid._rust_healpix
+    if (
+        rust is not None
+        and hasattr(rust, "healpix_ang2pix_rs")
+        and np.isfinite(lon_rad).all()
+        and np.isfinite(lat_rad).all()
+    ):
+        return np.asarray(
+            rust.healpix_ang2pix_rs(INVENTORY_HEALPIX_NSIDE, INVENTORY_HEALPIX_ORDER, lon_rad, lat_rad),
+            dtype=np.int64,
+        )
+    return healpix_grid._ang2pix_nested_kernel(INVENTORY_HEALPIX_NSIDE, INVENTORY_HEALPIX_ORDER, lon_rad, lat_rad)
+
+
 # --- Ribbon table operations -----------------------------------------------------------------
 
 
@@ -137,16 +249,27 @@ def _rows(ribbon: SlabRibbon, keep: np.ndarray) -> SlabRibbon:
     return SlabRibbon(*(getattr(ribbon, f)[keep] for f in _RIBBON_FIELDS))
 
 
-_RIBBON_FIELDS = ("front_id", "window", "volume_m3", "area_m2", "age_years", "load_n", "plateau_crust_m", "arc_crust_m")
-
-
 def _concat(tables: list[SlabRibbon]) -> SlabRibbon:
     return SlabRibbon(*(np.concatenate([getattr(t, f) for t in tables]) for f in _RIBBON_FIELDS))
 
 
-def coalesce(ribbon: SlabRibbon) -> SlabRibbon:
-    """One row per (front, window): volumes, areas and loads summed, age and crust thickness area-weighted, sorted by
-    (front, window). Two equal fronts merging therefore do not double a slab's depth (RFC 0023, Phase 2 ribbon)."""
+def _weighted_mean_column(values: np.ndarray, areas: np.ndarray, starts: np.ndarray, empty_value: float) -> np.ndarray:
+    dated = np.isfinite(values) & (areas > 0.0)
+    w = np.where(dated, areas, 0.0)
+    wsum = np.add.reduceat(w, starts)
+    mean = np.add.reduceat(np.where(dated, values, 0.0) * w, starts) / np.where(wsum > 0.0, wsum, 1.0)
+    return np.where(wsum > 0.0, mean, empty_value)
+
+
+def coalesce(ribbon: SlabRibbon, *, sum_down_dip: bool = False) -> SlabRibbon:
+    """One row per (front, window), sorted by (front, window).
+
+    `volume_m3`, `area_m2` and `load_n` always sum. Intensive fields (`age_years`, crust thicknesses, dips)
+    take area-weighted means (preserving `NaN` for `age_years`, `dip_shallow_rad`, and `dip_deep_rad`).
+    `down_dip_length_m` is summed for temporal accumulation within the same window (`sum_down_dip=True`,
+    used by `ribbon_add`) and area-weighted for along-strike merges (`sum_down_dip=False`, default), so two
+    equal fronts merging never double slab depth (RFC 0023 Stage 1a, #1271).
+    """
     if not len(ribbon):
         return SlabRibbon()
     order = np.lexsort((ribbon.window, ribbon.front_id))
@@ -156,14 +279,14 @@ def coalesce(ribbon: SlabRibbon) -> SlabRibbon:
     out = {"front_id": t.front_id[starts], "window": t.window[starts]}
     for name in _EXTENSIVE:
         out[name] = np.add.reduceat(getattr(t, name), starts)
-    for name in _INTENSIVE:
-        values = getattr(t, name)
-        # An undated window (NaN age) stays NaN; a mixed one averages what is dated.
-        dated = np.isfinite(values) & (t.area_m2 > 0.0)
-        w = np.where(dated, t.area_m2, 0.0)
-        wsum = np.add.reduceat(w, starts)
-        mean = np.add.reduceat(np.where(dated, values, 0.0) * w, starts) / np.where(wsum > 0.0, wsum, 1.0)
-        out[name] = np.where(wsum > 0.0, mean, np.nan if name == "age_years" else 0.0)
+    for name in _INTENSIVE_ZERO:
+        out[name] = _weighted_mean_column(getattr(t, name), t.area_m2, starts, 0.0)
+    for name in _INTENSIVE_NAN:
+        out[name] = _weighted_mean_column(getattr(t, name), t.area_m2, starts, math.nan)
+    if sum_down_dip:
+        out["down_dip_length_m"] = np.add.reduceat(t.down_dip_length_m, starts)
+    else:
+        out["down_dip_length_m"] = _weighted_mean_column(t.down_dip_length_m, t.area_m2, starts, 0.0)
     return SlabRibbon(**{f: out[f] for f in _RIBBON_FIELDS})
 
 
@@ -192,9 +315,14 @@ def ribbon_add(
     load_n: float,
     plateau_crust_m: float = 0.0,
     arc_crust_m: float = 0.0,
+    *,
+    down_dip_length_m: float = 0.0,
+    dip_shallow_rad: float = math.nan,
+    dip_deep_rad: float = math.nan,
 ) -> SlabRibbon:
-    """`ribbon` plus one step's removals at `front_id`, spread over the entry windows the step overlaps by time. Volume,
-    area and load split in proportion; age and crust thickness are intensive and repeat. Returns the new table."""
+    """`ribbon` plus one step's removals at `front_id`, spread over the entry windows the step overlaps by time.
+    `volume_m3`, `area_m2`, `load_n` and `down_dip_length_m` split in proportion and sum within the same window;
+    age, crust thicknesses and frozen dips are intensive and repeat. Returns the new table."""
     windows, share = window_split(t0_years, t1_years)
     n = len(windows)
     new = SlabRibbon(
@@ -202,12 +330,15 @@ def ribbon_add(
         window=windows,
         volume_m3=volume_m3 * share,
         area_m2=area_m2 * share,
-        age_years=np.full(n, age_years),
+        age_years=np.full(n, age_years, dtype=np.float64),
         load_n=load_n * share,
-        plateau_crust_m=np.full(n, plateau_crust_m),
-        arc_crust_m=np.full(n, arc_crust_m),
+        plateau_crust_m=np.full(n, plateau_crust_m, dtype=np.float64),
+        arc_crust_m=np.full(n, arc_crust_m, dtype=np.float64),
+        down_dip_length_m=down_dip_length_m * share,
+        dip_shallow_rad=np.full(n, dip_shallow_rad, dtype=np.float64),
+        dip_deep_rad=np.full(n, dip_deep_rad, dtype=np.float64),
     )
-    return coalesce(_concat([ribbon, new]))
+    return coalesce(_concat([ribbon, new]), sum_down_dip=True)
 
 
 def ribbon_pop(ribbon: SlabRibbon, front_id: int) -> tuple[SlabRibbon, SlabRibbon]:
@@ -217,8 +348,8 @@ def ribbon_pop(ribbon: SlabRibbon, front_id: int) -> tuple[SlabRibbon, SlabRibbo
 
 
 def ribbon_scaled(rows: SlabRibbon, share: float, front_id: int | None = None) -> SlabRibbon:
-    """`rows` with volume, area and load multiplied by `share` (an along-strike share: ribbon volume is divided, never
-    copied), optionally relabelled to `front_id`."""
+    """`rows` with `volume_m3`, `area_m2` and `load_n` multiplied by `share` (an along-strike share: ribbon volume
+    is divided, never copied), keeping `down_dip_length_m` and frozen dips unchanged, optionally relabelled."""
     out = SlabRibbon(*(getattr(rows, f).copy() for f in _RIBBON_FIELDS))
     for name in _EXTENSIVE:
         setattr(out, name, getattr(out, name) * share)
@@ -227,9 +358,269 @@ def ribbon_scaled(rows: SlabRibbon, share: float, front_id: int | None = None) -
     return out
 
 
-def ribbon_append(ribbon: SlabRibbon, rows: SlabRibbon) -> SlabRibbon:
-    """`ribbon` plus `rows`, coalesced by entry window."""
-    return coalesce(_concat([ribbon, rows])) if len(rows) else ribbon
+def ribbon_append(ribbon: SlabRibbon, rows: SlabRibbon, *, sum_down_dip: bool = False) -> SlabRibbon:
+    """`ribbon` plus `rows`, coalesced by entry window (along-strike merge by default)."""
+    return coalesce(_concat([ribbon, rows]), sum_down_dip=sum_down_dip) if len(rows) else ribbon
+
+
+def _backfill_overriding_is_continental(front, plates_by_id: dict) -> bool:
+    """Determine overriding crust type for a legacy ribbon backfill (deterministic continental fallback)."""
+    if front is None or getattr(front, "attached_side", -1) < 0:
+        return True
+    a, b = front.plate_ids
+    over_id = b if front.attached_side == a else a
+    plate = plates_by_id.get(over_id)
+    if plate is None:
+        return True
+    return plate.crust_type == "continental"
+
+
+@dataclass
+class RibbonSegmentGeometry:
+    """Cumulative 3-D cross-sectional geometry of one `SlabRibbon` row walked from the trench."""
+
+    row: int
+    z_top_m: float
+    z_bot_m: float
+    z_mid_m: float
+    x_top_m: float
+    x_bot_m: float
+    x_mid_m: float
+    l_m: float
+    is_flat: bool
+    dip_shallow_eff_rad: float
+    dip_deep_eff_rad: float
+
+
+def project_along_great_circle(midpoint: np.ndarray, upper_normal: np.ndarray, run_m: float) -> np.ndarray:
+    """Project `midpoint` along tangent-projected `upper_normal` by horizontal arc length `run_m` (m)."""
+    mid = np.asarray(midpoint, dtype=np.float64)
+    mid_norm = float(np.linalg.norm(mid))
+    if mid_norm <= 1e-12:
+        return np.array([1.0, 0.0, 0.0])
+    m_unit = mid / mid_norm
+    if abs(run_m) <= 0.0:
+        return m_unit
+    un = np.asarray(upper_normal, dtype=np.float64)
+    tangent = un - float(np.dot(un, m_unit)) * m_unit
+    t_norm = float(np.linalg.norm(tangent))
+    if t_norm <= 1e-12:
+        return m_unit
+    theta = run_m / lithosphere.PLANET_RADIUS_M
+    out = math.cos(theta) * m_unit + math.sin(theta) * (tangent / t_norm)
+    out_norm = float(np.linalg.norm(out))
+    return out / out_norm if out_norm > 0.0 else m_unit
+
+
+def _advance_segment(
+    x: float,
+    z: float,
+    l_seg: float,
+    s_eff: float,
+    d_eff: float,
+) -> tuple[float, float, float, float]:
+    """Advance `(x, z)` down-dip by `l_seg` using one frozen dip per segment.
+
+    Per RFC 0023 (§"What each segment holds"), a segment uses `dip_shallow_rad` while its top sits
+    above `Z_DIP_TRANSITION_M` (125 km) and switches to its frozen `dip_deep_rad` once its top passes
+    125 km. This avoids recomputing the 125 km kink through already-buried segments when a steeper
+    incoming segment arrives (#1273 review).
+    """
+    dip = d_eff if z >= Z_DIP_TRANSITION_M else s_eff
+    sin_dip = max(math.sin(dip), 1e-6)
+    cos_dip = math.cos(dip)
+    s_mid = 0.5 * l_seg
+    return x + l_seg * cos_dip, z + l_seg * sin_dip, x + s_mid * cos_dip, z + s_mid * sin_dip
+
+
+def walk_ribbon_geometry(
+    rows: SlabRibbon,
+    *,
+    fallback_deep_rad: float | None = None,
+) -> list[RibbonSegmentGeometry]:
+    """Walk one front's `SlabRibbon` rows youngest-first (descending `window`) from `(x=0, z=0)`.
+
+    Uses each segment's own frozen `down_dip_length_m` and frozen dips (`DIP_FLAT_DEG` for flat
+    segments with `plateau_crust_m + arc_crust_m > H_FLAT_M`), never retroactively re-dipping
+    already-frozen segments.
+    """
+    n = len(rows)
+    if n == 0:
+        return []
+    default_s, default_d = compute_dips_rad(True)
+    fallback_d = default_d if (fallback_deep_rad is None or not math.isfinite(fallback_deep_rad)) else float(fallback_deep_rad)
+    flat_rad = math.radians(DIP_FLAT_DEG)
+
+    order = np.argsort(-rows.window, kind="stable")
+    out: list[RibbonSegmentGeometry] = []
+    x = 0.0
+    z = 0.0
+    for row in order:
+        ri = int(row)
+        l_seg = max(float(rows.down_dip_length_m[ri]), 0.0)
+        is_flat = float(rows.plateau_crust_m[ri] + rows.arc_crust_m[ri]) > H_FLAT_M
+        raw_s = float(rows.dip_shallow_rad[ri])
+        raw_d = float(rows.dip_deep_rad[ri])
+        s_eff = flat_rad if is_flat else (raw_s if math.isfinite(raw_s) else default_s)
+        d_eff = flat_rad if is_flat else (raw_d if math.isfinite(raw_d) else fallback_d)
+        x_bot, z_bot, x_mid, z_mid = _advance_segment(x, z, l_seg, s_eff, d_eff)
+        out.append(
+            RibbonSegmentGeometry(
+                row=ri,
+                z_top_m=z,
+                z_bot_m=z_bot,
+                z_mid_m=z_mid,
+                x_top_m=x,
+                x_bot_m=x_bot,
+                x_mid_m=x_mid,
+                l_m=l_seg,
+                is_flat=is_flat,
+                dip_shallow_eff_rad=s_eff,
+                dip_deep_eff_rad=d_eff,
+            )
+        )
+        x, z = x_bot, z_bot
+    return out
+
+
+def _copy_single_row(rows: SlabRibbon, row: int, scale: float = 1.0, length_override: float | None = None) -> SlabRibbon:
+    data = {f: np.array([getattr(rows, f)[row]]) for f in _RIBBON_FIELDS}
+    if scale != 1.0:
+        for name in _EXTENSIVE:
+            data[name] = data[name] * scale
+    if length_override is not None:
+        data["down_dip_length_m"] = np.array([length_override], dtype=np.float64)
+    return SlabRibbon(**data)
+
+
+def _segment_660_split(seg: RibbonSegmentGeometry) -> tuple[float, float, float, float]:
+    """For a segment straddling `Z_660_M`, return `(l_keep, f_keep, x_drop_mid, z_drop_mid)`."""
+    dip = seg.dip_deep_eff_rad if seg.z_top_m >= Z_DIP_TRANSITION_M else seg.dip_shallow_eff_rad
+    sin_dip = max(math.sin(dip), 1e-6)
+    cos_dip = math.cos(dip)
+    l_keep = min(max((Z_660_M - seg.z_top_m) / sin_dip, 0.0), seg.l_m)
+    l_drop = seg.l_m - l_keep
+    x_660 = seg.x_top_m + l_keep * cos_dip
+    f_keep = l_keep / seg.l_m if seg.l_m > 0.0 else 1.0
+    x_drop_mid = x_660 + 0.5 * l_drop * cos_dip
+    z_drop_mid = 0.5 * (Z_660_M + seg.z_bot_m)
+    return l_keep, f_keep, x_drop_mid, z_drop_mid
+
+
+def freeze_dips_and_transfer_660(
+    rows: SlabRibbon,
+    inventory: SlabInventory,
+    deep_dip_now_rad: float,
+    midpoint: np.ndarray,
+    upper_normal: np.ndarray,
+    now_years: float,
+    front_id: int,
+) -> tuple[SlabRibbon, SlabInventory]:
+    """Freeze `dip_deep_rad` once a segment's top passes 125 km and transfer sub-660 km portions conservatively.
+
+    Already-finite `dip_deep_rad` values are never overwritten. Straddling segments split by down-dip
+    length fraction (with a 1 m roundoff tolerance so silent fronts never shed phantom parcels) so
+    the kept ribbon ends at exact 660 km and the dropped parcel lands at its true 3-D projection and depth.
+    """
+    if not len(rows):
+        return rows, inventory
+    segs = walk_ribbon_geometry(rows, fallback_deep_rad=deep_dip_now_rad)
+    updated_deep = rows.dip_deep_rad.copy()
+    flat_rad = math.radians(DIP_FLAT_DEG)
+    kept_tables: list[SlabRibbon] = []
+
+    for seg in segs:
+        ri = seg.row
+        if seg.z_top_m >= Z_DIP_TRANSITION_M and not math.isfinite(updated_deep[ri]):
+            updated_deep[ri] = flat_rad if seg.is_flat else float(deep_dip_now_rad)
+        # Build a row view carrying the newly frozen deep dip.
+        row_view = SlabRibbon(
+            **{f: (updated_deep if f == "dip_deep_rad" else getattr(rows, f)) for f in _RIBBON_FIELDS}
+        )
+        if seg.z_top_m >= Z_660_M:
+            pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m)
+            origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
+            inventory = inventory_add(
+                inventory, pos, float(rows.volume_m3[ri]), float(rows.load_n[ri]),
+                float(rows.age_years[ri]), now_years, origin, front_id, depth_m=seg.z_mid_m,
+            )
+        elif seg.z_bot_m > Z_660_M + 1.0 and seg.l_m > 0.0:
+            l_keep, f_keep, x_drop_mid, z_drop_mid = _segment_660_split(seg)
+            l_drop = seg.l_m - l_keep
+            f_drop = 1.0 - f_keep
+            if l_drop > 1.0:
+                if f_keep > 0.0:
+                    kept_tables.append(_copy_single_row(row_view, ri, scale=f_keep, length_override=l_keep))
+                pos = project_along_great_circle(midpoint, upper_normal, x_drop_mid)
+                origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
+                inventory = inventory_add(
+                    inventory, pos, float(rows.volume_m3[ri]) * f_drop, float(rows.load_n[ri]) * f_drop,
+                    float(rows.age_years[ri]), now_years, origin, front_id, depth_m=z_drop_mid,
+                )
+            else:
+                kept_tables.append(_copy_single_row(row_view, ri))
+        else:
+            kept_tables.append(_copy_single_row(row_view, ri))
+
+    kept = _concat(kept_tables) if kept_tables else SlabRibbon()
+    return kept, inventory
+
+
+def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by_id: dict) -> SlabRibbon:
+    """Backfill missing/short Stage 1a geometry columns on a legacy `SlabRibbon` in place (#1271).
+
+    Initializes absent pickle attributes before checking row count so even empty pre-change
+    pickled tables survive v5 resaving. Order matters: `down_dip_length_m` first, then
+    `dip_shallow_rad`, then a youngest-to-oldest walk to decide which segments reached/crossed
+    `Z_DIP_TRANSITION_M` (125 km) for `dip_deep_rad`. Any column whose length already matches
+    `len(ribbon)` is left untouched.
+    """
+    for attr in ("down_dip_length_m", "dip_shallow_rad", "dip_deep_rad"):
+        if not hasattr(ribbon, attr):
+            setattr(ribbon, attr, _empty(np.float64))
+    n = len(ribbon)
+    if n == 0:
+        return ribbon
+    need_len = len(ribbon.down_dip_length_m) != n
+    need_shallow = len(ribbon.dip_shallow_rad) != n
+    need_deep = len(ribbon.dip_deep_rad) != n
+    if not (need_len or need_shallow or need_deep):
+        return ribbon
+
+    front_by_id = {int(f.front_id): f for f in contact_fronts}
+    down_dip = ribbon.down_dip_length_m.copy() if not need_len else np.zeros(n, dtype=np.float64)
+    dip_s = ribbon.dip_shallow_rad.copy() if not need_shallow else np.full(n, math.nan, dtype=np.float64)
+    dip_d = ribbon.dip_deep_rad.copy() if not need_deep else np.full(n, math.nan, dtype=np.float64)
+    flat_rad = math.radians(DIP_FLAT_DEG)
+
+    for fid in np.unique(ribbon.front_id):
+        front = front_by_id.get(int(fid))
+        front_len = max(float(front.length_m), 1.0) if front is not None else _BACKFILL_FALLBACK_LENGTH_M
+        over_cont = _backfill_overriding_is_continental(front, plates_by_id)
+        default_s, default_d = compute_dips_rad(over_cont)
+        idx = np.flatnonzero(ribbon.front_id == fid)
+        # Youngest-first (descending window) from surface z = 0 downward.
+        idx = idx[np.argsort(-ribbon.window[idx], kind="stable")]
+        z = 0.0
+        for row in idx:
+            if need_len:
+                down_dip[row] = max(float(ribbon.area_m2[row]), 0.0) / front_len
+            is_flat = float(ribbon.plateau_crust_m[row] + ribbon.arc_crust_m[row]) > H_FLAT_M
+            if need_shallow:
+                dip_s[row] = flat_rad if is_flat else default_s
+            l_seg = max(float(down_dip[row]), 0.0)
+            raw_s = float(dip_s[row])
+            s_eff = flat_rad if is_flat else (raw_s if math.isfinite(raw_s) else default_s)
+            d_eff = flat_rad if is_flat else default_d
+            if need_deep and z >= Z_DIP_TRANSITION_M:
+                dip_d[row] = d_eff
+            _, z_next, _, _ = _advance_segment(0.0, z, l_seg, s_eff, d_eff)
+            z = z_next
+
+    ribbon.down_dip_length_m = down_dip
+    ribbon.dip_shallow_rad = dip_s
+    ribbon.dip_deep_rad = dip_d
+    return ribbon
 
 
 # --- Inventory operations --------------------------------------------------------------------
@@ -270,13 +661,264 @@ def inventory_add(
     return SlabInventory(*(np.concatenate([getattr(inventory, f), rows[f]]) for f in _INVENTORY_FIELDS))
 
 
-def ribbon_totals(rows: SlabRibbon) -> tuple[float, float, float]:
-    """`(volume, load, area-weighted age)` of a set of ribbon rows; age NaN if no row is dated."""
-    volume, load = float(rows.volume_m3.sum()), float(rows.load_n.sum())
-    dated = np.isfinite(rows.age_years) & (rows.area_m2 > 0.0)
-    w = rows.area_m2[dated]
-    age = float(np.dot(rows.age_years[dated], w) / w.sum()) if w.sum() > 0.0 else float("nan")
-    return volume, load, age
+def jam_break_time_years(age_years: float) -> float:
+    """Break-off time `T_break(a)`: linear from 10 Myr (`a <= 20 Myr`) to 20 Myr (`a >= 60 Myr`).
+    Undated (`NaN`/non-finite) age falls back to 40 Myr (`T_break = 15 Myr`)."""
+    a = age_years if math.isfinite(age_years) else T_BREAK_UNDATED_AGE_YEARS
+    if a <= T_BREAK_AGE_MIN_YEARS:
+        return T_BREAK_MIN_YEARS
+    if a >= T_BREAK_AGE_MAX_YEARS:
+        return T_BREAK_MAX_YEARS
+    frac = (a - T_BREAK_AGE_MIN_YEARS) / (T_BREAK_AGE_MAX_YEARS - T_BREAK_AGE_MIN_YEARS)
+    return T_BREAK_MIN_YEARS + frac * (T_BREAK_MAX_YEARS - T_BREAK_MIN_YEARS)
+
+
+def ribbon_necking_age_years(rows: SlabRibbon) -> float:
+    """Area-weighted entry age of segments overlapping `[100, 300] km` (whole ribbon if none lie
+    in that band; `T_BREAK_UNDATED_AGE_YEARS` if all contributing rows are undated)."""
+    if not len(rows):
+        return T_BREAK_UNDATED_AGE_YEARS
+    segs = walk_ribbon_geometry(rows)
+    band = [s.row for s in segs if s.z_bot_m > NECKING_Z_MIN_M and s.z_top_m < NECKING_Z_MAX_M]
+    target = band if band else [s.row for s in segs]
+    idx = np.array(target, dtype=np.int64)
+    ages = rows.age_years[idx]
+    areas = rows.area_m2[idx]
+    dated = np.isfinite(ages) & (areas > 0.0)
+    if not np.any(dated):
+        return T_BREAK_UNDATED_AGE_YEARS
+    w = areas[dated]
+    return float(np.dot(ages[dated], w) / w.sum())
+
+
+def detach_ribbon_rows_3d(
+    rows: SlabRibbon,
+    inventory: SlabInventory,
+    midpoint: np.ndarray,
+    upper_normal: np.ndarray | None,
+    now_years: float,
+    front_id: int,
+) -> SlabInventory:
+    """Book every positive-volume/load segment of `rows` into `inventory` at its true 3-D surface
+    projection and depth `z_mid_m` (never collapsing buried segments to `depth_m = 0`)."""
+    if not len(rows):
+        return inventory
+    segs = walk_ribbon_geometry(rows)
+    use_offset = upper_normal is not None and float(np.linalg.norm(upper_normal)) > 1e-12
+    for seg in segs:
+        ri = seg.row
+        vol = float(rows.volume_m3[ri])
+        load = float(rows.load_n[ri])
+        if vol <= 0.0 and load <= 0.0:
+            continue
+        pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m) if use_offset else midpoint
+        origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
+        inventory = inventory_add(
+            inventory,
+            pos,
+            vol,
+            load,
+            float(rows.age_years[ri]),
+            now_years,
+            origin,
+            front_id,
+            depth_m=seg.z_mid_m,
+        )
+    return inventory
+
+
+def inventory_concat(tables: list[SlabInventory]) -> SlabInventory:
+    """Concatenate a list of `SlabInventory` tables in one allocation."""
+    non_empty = [t for t in tables if len(t)]
+    if not non_empty:
+        return SlabInventory()
+    if len(non_empty) == 1:
+        return non_empty[0]
+    return SlabInventory(*(np.concatenate([getattr(t, f) for t in non_empty]) for f in _INVENTORY_FIELDS))
+
+
+def lower_mantle_travel_time_years(z_start_m: float, z_end_m: float) -> float:
+    """Exact travel time (yr) from `z_start_m` to `z_end_m` under the piecewise autonomous ODE
+    (`50 mm/yr` above 660 km, linear `25 -> 12 mm/yr` on 660-1,700 km, `12 mm/yr` to 2,890 km)."""
+    z0 = max(0.0, min(float(z_start_m), Z_CMB_M))
+    z1 = max(0.0, min(float(z_end_m), Z_CMB_M))
+    if z1 <= z0:
+        return 0.0
+    total = 0.0
+    if z0 < Z_660_M:
+        hi = min(z1, Z_660_M)
+        total += (hi - z0) / V_UM_M_YR
+        z0 = hi
+    if z0 < Z_1700_M and z1 > z0:
+        hi = min(z1, Z_1700_M)
+        v0 = V_LM_660_M_YR - S_LM_PER_YR * (z0 - Z_660_M)
+        v1 = V_LM_660_M_YR - S_LM_PER_YR * (hi - Z_660_M)
+        total += math.log(v0 / v1) / S_LM_PER_YR
+        z0 = hi
+    if z1 > z0:
+        total += (z1 - z0) / V_LM_1700_M_YR
+    return total
+
+
+def sink_depth_m(z_start_m: float, dt_years: float) -> float:
+    """Exact closed-form depth (m) after sinking for `dt_years` from `z_start_m` (semigroup-exact)."""
+    z = max(0.0, min(float(z_start_m), Z_CMB_M))
+    dt = float(dt_years)
+    if dt <= 0.0 or z >= Z_CMB_M:
+        return z
+    if z < Z_660_M:
+        t_um = (Z_660_M - z) / V_UM_M_YR
+        if dt <= t_um:
+            return z + V_UM_M_YR * dt
+        z = Z_660_M
+        dt -= t_um
+    if z < Z_1700_M:
+        v0 = V_LM_660_M_YR - S_LM_PER_YR * (z - Z_660_M)
+        t_mid = math.log(v0 / V_LM_1700_M_YR) / S_LM_PER_YR
+        if dt <= t_mid:
+            return Z_660_M + (V_LM_660_M_YR - v0 * math.exp(-S_LM_PER_YR * dt)) / S_LM_PER_YR
+        z = Z_1700_M
+        dt -= t_mid
+    return min(Z_CMB_M, z + V_LM_1700_M_YR * dt)
+
+
+def _sink_depths_array(depths_m: np.ndarray, dt_years: np.ndarray) -> np.ndarray:
+    """Vectorized closed-form sinking matching `sink_depth_m` elementwise."""
+    z = np.clip(depths_m.astype(np.float64, copy=True), 0.0, Z_CMB_M)
+    dt = np.maximum(dt_years.astype(np.float64, copy=True), 0.0)
+    # Region 1: upper mantle (0 .. 660 km).
+    um = (z < Z_660_M) & (dt > 0.0)
+    if np.any(um):
+        t_um = (Z_660_M - z[um]) / V_UM_M_YR
+        stay = dt[um] <= t_um
+        z_new = np.where(stay, z[um] + V_UM_M_YR * dt[um], Z_660_M)
+        dt_new = np.where(stay, 0.0, dt[um] - t_um)
+        z[um] = z_new
+        dt[um] = dt_new
+    # Region 2: upper lower mantle (660 .. 1,700 km, linear velocity taper).
+    mid = (z >= Z_660_M) & (z < Z_1700_M) & (dt > 0.0)
+    if np.any(mid):
+        v0 = V_LM_660_M_YR - S_LM_PER_YR * (z[mid] - Z_660_M)
+        t_mid = np.log(v0 / V_LM_1700_M_YR) / S_LM_PER_YR
+        stay = dt[mid] <= t_mid
+        z_stay = Z_660_M + (V_LM_660_M_YR - v0 * np.exp(-S_LM_PER_YR * np.where(stay, dt[mid], 0.0))) / S_LM_PER_YR
+        z[mid] = np.where(stay, z_stay, Z_1700_M)
+        dt[mid] = np.where(stay, 0.0, dt[mid] - t_mid)
+    # Region 3: deep lower mantle (1,700 .. 2,890 km, constant velocity).
+    deep = (z >= Z_1700_M) & (z < Z_CMB_M) & (dt > 0.0)
+    if np.any(deep):
+        z[deep] = np.minimum(Z_CMB_M, z[deep] + V_LM_1700_M_YR * dt[deep])
+    return z
+
+
+def coalesce_inventory(inventory: SlabInventory) -> SlabInventory:
+    """Deterministically coalesce parcels sharing `(hpix_nside16, depth_bin_25km, is_initial)` using fixed
+    `floor(depth_m / 25 km)` bins (avoiding chained merges across a continuous sinking column).
+    `ORIGIN_INITIAL` never mixes with non-initial parcels, conserving initial load attribution.
+    Representative `(origin, front_id)` follows `(-volume_m3, origin, front_id, row_index)`.
+    `placed_years` takes `min(placed_years)` (earliest constituent placement) to preserve the 500 Myr cap."""
+    n = len(inventory)
+    if n <= 1:
+        return inventory
+    hpix = xyz_to_healpix_nside16(inventory.position)
+    depth_bin = np.floor(inventory.depth_m / INVENTORY_COALESCE_DEPTH_M).astype(np.int64)
+    is_initial = (inventory.origin == ORIGIN_INITIAL).astype(np.int8)
+    row_idx = np.arange(n, dtype=np.int64)
+    order = np.lexsort((row_idx, inventory.front_id, inventory.origin, -inventory.volume_m3, is_initial, depth_bin, hpix))
+    hpix_s, dbin_s, init_s = hpix[order], depth_bin[order], is_initial[order]
+    new_group = np.ones(n, dtype=bool)
+    new_group[1:] = (hpix_s[1:] != hpix_s[:-1]) | (dbin_s[1:] != dbin_s[:-1]) | (init_s[1:] != init_s[:-1])
+    starts = np.flatnonzero(new_group)
+    if len(starts) == n:
+        return inventory
+
+    pos_s = inventory.position[order]
+    dep_s = inventory.depth_m[order]
+    vol_s = inventory.volume_m3[order]
+    load_s = inventory.load_n[order]
+    age_s = inventory.age_years[order]
+    py_s = inventory.placed_years[order]
+    pd_s = inventory.placed_depth_m[order]
+    ori_s = inventory.origin[order]
+    fid_s = inventory.front_id[order]
+
+    vol_sum = np.add.reduceat(vol_s, starts)
+    load_sum = np.add.reduceat(load_s, starts)
+    # Fallback to uniform count weights inside any zero-volume group so positions/depths stay finite.
+    safe_w = np.where(vol_s > 0.0, vol_s, 0.0)
+    w_sum = np.add.reduceat(safe_w, starts)
+    cnt = np.diff(np.append(starts, n)).astype(np.float64)
+    has_vol = w_sum > 0.0
+    denom = np.where(has_vol, w_sum, cnt)
+    w_eff = safe_w if np.all(has_vol) else np.where(np.repeat(has_vol, cnt.astype(np.int64)), safe_w, 1.0)
+
+    pos_sum = np.add.reduceat(pos_s * w_eff[:, None], starts, axis=0)
+    norms = np.linalg.norm(pos_sum, axis=1, keepdims=True)
+    pos_out = np.where(norms > 0.0, pos_sum / np.where(norms > 0.0, norms, 1.0), pos_s[starts])
+    dep_out = np.add.reduceat(dep_s * w_eff, starts) / denom
+    pd_out = np.add.reduceat(pd_s * w_eff, starts) / denom
+    py_out = np.minimum.reduceat(py_s, starts)
+
+    dated = np.isfinite(age_s) & (w_eff > 0.0)
+    age_w = np.where(dated, w_eff, 0.0)
+    age_w_sum = np.add.reduceat(age_w, starts)
+    age_num = np.add.reduceat(np.where(dated, age_s * age_w, 0.0), starts)
+    age_out = np.where(age_w_sum > 0.0, age_num / np.where(age_w_sum > 0.0, age_w_sum, 1.0), np.nan)
+
+    return SlabInventory(
+        position=pos_out,
+        depth_m=dep_out,
+        volume_m3=vol_sum,
+        load_n=load_sum,
+        age_years=age_out,
+        placed_years=py_out,
+        placed_depth_m=pd_out,
+        origin=ori_s[starts],
+        front_id=fid_s[starts],
+    )
+
+
+def advance_inventory(
+    inventory: SlabInventory,
+    ledger: SlabLedger,
+    t1_years: float,
+    dt_years: float,
+) -> SlabInventory:
+    """Sink parcels to `t1_years`, assimilate those at CMB or `>= 500 Myr`, and coalesce deterministically."""
+    if not len(inventory):
+        return inventory
+    dt_eff = np.minimum(float(dt_years), np.maximum(0.0, float(t1_years) - inventory.placed_years))
+    new_depth = _sink_depths_array(inventory.depth_m, dt_eff)
+    assimilate = (new_depth >= Z_CMB_M) | ((float(t1_years) - inventory.placed_years) >= SAFETY_ASSIMILATION_YEARS)
+    if np.any(assimilate):
+        ledger.assimilated_m3 += float(inventory.volume_m3[assimilate].sum())
+        keep = ~assimilate
+        if not np.any(keep):
+            return SlabInventory()
+        sunk = SlabInventory(
+            position=inventory.position[keep],
+            depth_m=new_depth[keep],
+            volume_m3=inventory.volume_m3[keep],
+            load_n=inventory.load_n[keep],
+            age_years=inventory.age_years[keep],
+            placed_years=inventory.placed_years[keep],
+            placed_depth_m=inventory.placed_depth_m[keep],
+            origin=inventory.origin[keep],
+            front_id=inventory.front_id[keep],
+        )
+    else:
+        sunk = SlabInventory(
+            position=inventory.position,
+            depth_m=new_depth,
+            volume_m3=inventory.volume_m3,
+            load_n=inventory.load_n,
+            age_years=inventory.age_years,
+            placed_years=inventory.placed_years,
+            placed_depth_m=inventory.placed_depth_m,
+            origin=inventory.origin,
+            front_id=inventory.front_id,
+        )
+    return coalesce_inventory(sunk)
 
 
 def detach_ribbon(
@@ -286,9 +928,11 @@ def detach_ribbon(
     position: np.ndarray,
     now_years: float,
     share: float = 1.0,
+    *,
+    upper_normal: np.ndarray | None = None,
 ) -> tuple[SlabRibbon, SlabInventory]:
-    """Move `share` of `front_id`'s ribbon into the inventory as one parcel at `position`, at the surface, stamped with
-    the detachment time. The volume leaves one reservoir and enters the other whole, so the ledger is untouched."""
+    """Move `share` of `front_id`'s ribbon into the inventory at each segment's true 3-D surface
+    projection and depth, stamped with the detachment time. The ledger is untouched."""
     rest, rows = ribbon_pop(ribbon, front_id)
     if not len(rows):
         return ribbon, inventory
@@ -296,6 +940,5 @@ def detach_ribbon(
     kept = ribbon_scaled(rows, 1.0 - share)
     if share < 1.0:
         rest = ribbon_append(rest, kept)
-    volume, load, age = ribbon_totals(moved)
-    inventory = inventory_add(inventory, position, volume, load, age, now_years, ORIGIN_DETACHED, front_id)
+    inventory = detach_ribbon_rows_3d(moved, inventory, position, upper_normal, now_years, front_id)
     return rest, inventory

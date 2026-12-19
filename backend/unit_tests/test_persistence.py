@@ -1,5 +1,6 @@
 import io
 import json
+import math
 import pickle
 import zipfile
 
@@ -30,7 +31,9 @@ def _line_pickle(payload) -> bytes:
 def test_manifest_name_round_trips_and_defaults_to_none():
     # #652: File > Save stamps the record name into the v5 manifest; a save
     # written without one (checkpoints, old saves) reports None.
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     assert persistence.load_world_name(persistence.save_world_bytes(world, name="Epsilon Andretti b")) == "Epsilon Andretti b"
     assert persistence.load_world_name(persistence.save_world_bytes(world)) is None
     assert persistence.load_world_name(b"definitely not a saved world") is None
@@ -604,7 +607,9 @@ def test_save_kind_sniffs_v5_and_pickle():
 
 def test_save_without_glacier_water_account_loads_unopened_and_new_saves_round_trip():
     # RFC 0016 / #732: an old save simply lacks the scalar, and the first interval opens it.
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.__dict__.pop("glacier_water_account_m3", None)
     old = persistence.load_world_bytes(pickle.dumps(world))
     assert old.glacier_water_account_m3 is None
@@ -615,7 +620,9 @@ def test_save_without_glacier_water_account_loads_unopened_and_new_saves_round_t
 def test_legacy_save_without_slab_memory_loads_with_defaults():
     from app import slabs
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     for attr in (
         "contact_fronts", "slab_ribbons", "slab_inventory", "slab_ledger",
         "warmup_centres", "slab_memory", "slab_diagnostics", "slab_phase",
@@ -624,6 +631,9 @@ def test_legacy_save_without_slab_memory_loads_with_defaults():
         world.__dict__.pop(attr, None)
     loaded = persistence.load_world_bytes(pickle.dumps(world))
     assert loaded.slab_memory is False
+    assert loaded.slab_pull_enabled is False
+    assert loaded.slab_couplings_enabled is False
+    assert loaded.slab_flow_enabled is False
     assert loaded.slab_phase == 0
     assert loaded.slab_attached_flow == "split"
     assert loaded.next_contact_front_id == 0
@@ -634,10 +644,90 @@ def test_legacy_save_without_slab_memory_loads_with_defaults():
     assert loaded.warmup_centres == []
 
 
+def test_populated_legacy_v5_save_backfills_ribbon_and_front_columns():
+    from app import slabs
+
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
+    world.slab_diagnostics = True
+    world.slab_phase = 0  # Simulate Stage 0 slab_diagnostics save written at phase 0.
+    world.simulate_climate_biomes = False
+    step_world(world, 1_000_000.0)
+    step_world(world, 1_000_000.0)
+    assert len(world.slab_ribbons) > 0
+    assert len(world.contact_fronts) > 0
+
+    raw = persistence.save_world_bytes(world)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw), "r") as zin, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
+        manifest = json.loads(zin.read("manifest.json"))
+        rib_fields = manifest["world"]["slab_ribbons"]["fields"]
+        for col in ("down_dip_length_m", "dip_shallow_rad", "dip_deep_rad"):
+            rib_fields.pop(col, None)
+        cf_cols = manifest["world"]["contact_fronts"]["cols"]
+        for col in ("jam_break_age_years", "last_jam_years"):
+            cf_cols.pop(col, None)
+        zout.writestr("manifest.json", json.dumps(manifest))
+        for item in zin.infolist():
+            if item.filename == "manifest.json":
+                continue
+            if any(item.filename.endswith(f".{c}.npy") for c in ("down_dip_length_m", "dip_shallow_rad", "dip_deep_rad")):
+                continue
+            zout.writestr(item.filename, zin.read(item.filename))
+
+    loaded = persistence.load_world_bytes(buf.getvalue())
+    n_rib = len(loaded.slab_ribbons)
+    assert n_rib == len(world.slab_ribbons)
+    assert len(loaded.slab_ribbons.down_dip_length_m) == n_rib
+    assert len(loaded.slab_ribbons.dip_shallow_rad) == n_rib
+    assert len(loaded.slab_ribbons.dip_deep_rad) == n_rib
+    assert np.all(np.isfinite(loaded.slab_ribbons.down_dip_length_m))
+    assert np.all(np.isfinite(loaded.slab_ribbons.dip_shallow_rad))
+    assert all(math.isnan(f.jam_break_age_years) and math.isnan(f.last_jam_years) for f in loaded.contact_fronts)
+    assert loaded.slab_phase == 0
+    assert loaded.slab_ledger.opening_balance_m3 == 0.0
+    assert slabs.ledger_closes(loaded.slab_ribbons, loaded.slab_inventory, loaded.slab_ledger)
+    step_world(loaded, 1_000_000.0)
+    assert slabs.ledger_closes(loaded.slab_ribbons, loaded.slab_inventory, loaded.slab_ledger)
+    resaved = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
+    assert slabs.ledger_closes(resaved.slab_ribbons, resaved.slab_inventory, resaved.slab_ledger)
+
+
+@pytest.mark.parametrize("populated", [False, True])
+def test_pickled_legacy_slab_ribbon_missing_geometry_attrs_loads_and_resaves_v5(populated):
+    from app import slabs
+
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
+    world.simulate_climate_biomes = False
+    if populated:
+        step_world(world, 1_000_000.0)
+        assert len(world.slab_ribbons) > 0
+    for attr in ("down_dip_length_m", "dip_shallow_rad", "dip_deep_rad"):
+        world.slab_ribbons.__dict__.pop(attr, None)
+
+    loaded = persistence.load_world_bytes(pickle.dumps(world))
+    n = len(loaded.slab_ribbons)
+    assert len(loaded.slab_ribbons.down_dip_length_m) == n
+    assert len(loaded.slab_ribbons.dip_shallow_rad) == n
+    assert len(loaded.slab_ribbons.dip_deep_rad) == n
+    assert slabs.ledger_closes(loaded.slab_ribbons, loaded.slab_inventory, loaded.slab_ledger)
+
+    resaved = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
+    assert len(resaved.slab_ribbons.down_dip_length_m) == n
+    assert len(resaved.slab_ribbons.dip_shallow_rad) == n
+    assert len(resaved.slab_ribbons.dip_deep_rad) == n
+    assert slabs.ledger_closes(resaved.slab_ribbons, resaved.slab_inventory, resaved.slab_ledger)
+
+
 def test_populated_slab_world_round_trips_through_v5():
     from app import slabs
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.slab_diagnostics = True
     world.simulate_climate_biomes = False
     step_world(world, 1_000_000.0)
@@ -676,7 +766,9 @@ def test_extracted_routing_records_keep_old_pickle_and_manifest_paths(name):
 def test_legacy_collision_fronts_pickle_migrates_onto_contact_fronts():
     from app import collision_polarity as cp
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.simulate_climate_biomes = False
     step_world(world, 500_000)
     assert len(world.contact_fronts) >= 1
@@ -782,7 +874,9 @@ def test_legacy_migration_preserves_blocked_contact_response_on_first_solve():
     from app import collision_polarity as cp, torque
     from app.elevation_lines import line_spacing_rad
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.simulate_climate_biomes = False
     step_world(world, 500_000)
     f0 = next(f for f in world.contact_fronts if len(f.side_a_points) and len(f.side_b_points))
@@ -854,3 +948,55 @@ def test_legacy_migration_preserves_blocked_contact_response_on_first_solve():
         inputs_by_id[p.plate_id] = torque.gather_boundary_force_inputs(p, nb, sp, reach, world=loaded)
     _, _, cap, pairs = torque._blocked_contact_response(loaded, plates, inputs_by_id, idx_by_id, sp)
     assert len(cap) >= 1 and (a, b) in pairs
+
+
+def test_interrupted_jam_round_trips_v5_save_bit_identically():
+    from app import contact_fronts, slabs
+
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
+    world.simulate_climate_biomes = False
+    step_world(world, 500_000.0)
+    f = next(cf for cf in world.contact_fronts if len(cf.side_a_points) and len(cf.side_b_points))
+    a, b = f.plate_ids
+    ds, dd = slabs.compute_dips_rad(False)
+    f.attached_side = a
+    f.c_a_m = 200_000.0
+    f.onset_a_years = 0.0
+    f.last_consumption_a_years = 0.0
+    f.jam_clock_years = 6_000_000.0
+    f.jam_break_age_years = 40_000_000.0
+    f.last_jam_years = 6_000_000.0
+    world.elapsed_years = 8_000_000.0  # paused 2 Myr
+    world.slab_ribbons = slabs.ribbon_add(
+        slabs.SlabRibbon(), f.front_id, 0.0, 1_000_000.0, 2.0e15, 2.0e10, 40_000_000.0, 2.0e19,
+        down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    world.slab_inventory = slabs.SlabInventory()
+
+    def advance_jam(w, n_steps):
+        target = next(cf for cf in w.contact_fronts if cf.front_id == f.front_id)
+        for _ in range(n_steps):
+            t1 = w.elapsed_years + 1_000_000.0
+            contact_fronts._advance_jam_and_detach(
+                w, target, True, np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0]),
+                t1, 1_000_000.0, None,
+            )
+            w.elapsed_years = t1
+
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    f_orig = next(cf for cf in world.contact_fronts if cf.front_id == f.front_id)
+    f_load = next(cf for cf in loaded.contact_fronts if cf.front_id == f.front_id)
+    assert f_load.jam_clock_years == f_orig.jam_clock_years == 6_000_000.0
+    assert f_load.jam_break_age_years == f_orig.jam_break_age_years == 40_000_000.0
+    assert f_load.last_jam_years == f_orig.last_jam_years == 6_000_000.0
+
+    # Resume both for 9 Myr -> detach at T_break(40 Myr) = 15 Myr total jam clock.
+    advance_jam(world, 9)
+    advance_jam(loaded, 9)
+    assert f_orig.attached_side == -1 and f_load.attached_side == -1
+    assert len(world.slab_ribbons) == 0 and len(loaded.slab_ribbons) == 0
+    np.testing.assert_array_equal(loaded.slab_inventory.depth_m, world.slab_inventory.depth_m)
+    np.testing.assert_array_equal(loaded.slab_inventory.position, world.slab_inventory.position)
+    np.testing.assert_array_equal(loaded.slab_inventory.volume_m3, world.slab_inventory.volume_m3)

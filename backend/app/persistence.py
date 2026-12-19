@@ -381,6 +381,9 @@ def _backfill_added_fields(world: World) -> None:
     ):
         if not hasattr(world, name):
             setattr(world, name, make())
+    # Backfill missing/short Stage 1a SlabRibbon geometry columns before any front migration indexes them (#1271).
+    plates_by_id = {p.plate_id: p for p in world.plates}
+    slabs.backfill_ribbon_geometry(world.slab_ribbons, world.contact_fronts, plates_by_id)
     # Buoyant-crust ledger needs more than a missing-key default: backfill must
     # also repair a bare {} or partial dict, so ensure_ledger runs unconditionally.
     from . import terranes

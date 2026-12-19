@@ -98,7 +98,16 @@ backfill `polarity=None` on load (`npz_save._BACKFILL_DCLIST_FIELDS`), and legac
 (splitting conflicting overlaps and remapping `parent_id` and `collision_polarity_frame`
 IDs). Saves predating RFC 0023 load with `slab_memory=False`, `slab_phase=0`, empty fronts,
 and empty slab tables so they step cleanly (`contact_fronts.ensure_fronts` populates fronts on
-demand). `World.slab_step` is per-step scratch (`_DERIVED_SCRATCH`) and is never saved.
+demand). Issue #1271 (RFC 0023 Stage 1a) adds `SlabRibbon` geometry columns
+(`down_dip_length_m`, `dip_shallow_rad`, `dip_deep_rad`), `ContactFront` jam-history columns
+(`jam_break_age_years`, `last_jam_years`), and Stage 2 consumer flags (`slab_pull_enabled`,
+`slab_couplings_enabled`, `slab_flow_enabled`, all default `False`). Legacy v5 saves backfill
+missing `ContactFront` columns via `npz_save._BACKFILL_DCLIST_FIELDS`, and both v5 and pickled
+legacy saves backfill missing `SlabRibbon` geometry attrs/columns via
+`slabs.backfill_ribbon_geometry` before `_migrate_legacy_collision_fronts`. Newly generated
+worlds start at `slab_phase=1` with `slab_seeding.F_SEED_DEFAULT = 0.20`; pre-Stage-1 saves
+remain at `slab_phase=0` (unseeded) and grow passive slabs organically. `World.slab_step` is
+per-step scratch (`_DERIVED_SCRATCH`) and is never saved.
 
 **Cached humidity without units.** Before #522 the pickled `World.climate_cache` held
 `humidity`, a unitless index. `persistence._migrate_climate_humidity_units` renames it to
