@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crossSectionUrl, requestCrossSection } from "../src/crossSectionApi.js";
-import { advanceCrossSectionPosition, nearbyCrossSectionPositions } from "../src/crossSectionFrames.js";
+import {
+  advanceCrossSectionPosition,
+  depthKmFromZoomU,
+  nearbyCrossSectionPositions,
+  sectionGeometryForDepth,
+  sectionHorizontalScale,
+} from "../src/crossSectionFrames.js";
 import { projectGreatCirclePoint } from "../src/crossSectionLocator.js";
 
 test("requests the selected cross-section frame with its dimensions and abort signal", async () => {
@@ -42,6 +48,42 @@ test("encodes the plumes flag only when enabled", () => {
 
   const withPlumes = crossSectionUrl("http://x", 10, 2, 320, 200, false, false, true);
   assert.equal(withPlumes.includes("show_plumes=true"), true);
+});
+
+test("omits default depth_km and show_slabs params and encodes non-defaults", () => {
+  const defaults = new URL(crossSectionUrl("http://x", 0, 0, 1100, 611));
+  assert.equal(defaults.searchParams.has("depth_km"), false);
+  assert.equal(defaults.searchParams.has("show_slabs"), false);
+
+  const custom = new URL(crossSectionUrl("http://x", 0, 0, 1100, 611, false, false, false, 1400, false));
+  assert.equal(custom.searchParams.get("depth_km"), "1400");
+  assert.equal(custom.searchParams.get("show_slabs"), "false");
+});
+
+// Shared numeric (depth_km, VE, arc_length_km) vectors pinned with backend/unit_tests/test_cross_section.py.
+const ZOOM_VECTORS: ReadonlyArray<[number, number, number]> = [
+  [350, 2.0, 3000.0],
+  [700, 1.5929070369483649, 4970.027563593128],
+  [1400, 1.26867641417981, 6940.055127186257],
+  [2890, 1.0, 9000.0],
+];
+
+test("sectionGeometryForDepth matches shared backend vectors and round-trips depthKmFromZoomU", () => {
+  for (const [depthKm, expectedVe, expectedArc] of ZOOM_VECTORS) {
+    const geom = sectionGeometryForDepth(depthKm);
+    assert.ok(Math.abs(geom.verticalExaggeration - expectedVe) < 1e-12);
+    assert.ok(Math.abs(geom.arcLengthKm - expectedArc) < 1e-12);
+    assert.ok(Math.abs(depthKmFromZoomU(geom.u) - depthKm) < 1e-9);
+  }
+  assert.throws(() => sectionGeometryForDepth(Number.NaN), RangeError);
+});
+
+test("sectionHorizontalScale matches backend dual-axis fit at 1100x611 and 320x180 CMB", () => {
+  // 1100x611 at 350 km is width-bound; 320x180 at 2,890 km is height-bound (~0.024444 px/km).
+  const wideScale = sectionHorizontalScale(1100, 611, 350);
+  assert.ok(Math.abs(wideScale - 0.29558) < 1e-4);
+  const thumbCmbScale = sectionHorizontalScale(320, 180, 2890);
+  assert.ok(Math.abs(thumbCmbScale - 0.024444) < 1e-4);
 });
 
 test("preserves the backend status when section rendering is unavailable", async () => {

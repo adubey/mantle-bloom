@@ -1,3 +1,59 @@
+export const PLANET_RADIUS_KM = 6_371;
+export const MIN_SECTION_DEPTH_KM = 350;
+export const MAX_SECTION_DEPTH_KM = 2_890;
+export const MIN_SECTION_ARC_LENGTH_KM = 3_000;
+export const MAX_SECTION_ARC_LENGTH_KM = 9_000;
+export const SECTION_DEPTH_PRESETS_KM = [350, 700, 1_400, 2_890] as const;
+
+export interface SectionGeometry {
+  depthKm: number;
+  u: number;
+  arcLengthKm: number;
+  verticalExaggeration: number;
+}
+
+export function sectionGeometryForDepth(depthKm: number): SectionGeometry {
+  if (!Number.isFinite(depthKm)) {
+    throw new RangeError("depthKm must be finite");
+  }
+  const clamped = Math.min(Math.max(depthKm, MIN_SECTION_DEPTH_KM), MAX_SECTION_DEPTH_KM);
+  let u: number;
+  if (clamped === MIN_SECTION_DEPTH_KM) {
+    u = 0;
+  } else if (clamped === MAX_SECTION_DEPTH_KM) {
+    u = 1;
+  } else {
+    u = Math.log(clamped / MIN_SECTION_DEPTH_KM) / Math.log(MAX_SECTION_DEPTH_KM / MIN_SECTION_DEPTH_KM);
+  }
+  const verticalExaggeration = 2 ** (1 - u);
+  const arcLengthKm = MIN_SECTION_ARC_LENGTH_KM + (MAX_SECTION_ARC_LENGTH_KM - MIN_SECTION_ARC_LENGTH_KM) * u;
+  return { depthKm: clamped, u, arcLengthKm, verticalExaggeration };
+}
+
+export function depthKmFromZoomU(u: number): number {
+  const clampedU = Math.min(Math.max(u, 0), 1);
+  if (clampedU === 0) return MIN_SECTION_DEPTH_KM;
+  if (clampedU === 1) return MAX_SECTION_DEPTH_KM;
+  return MIN_SECTION_DEPTH_KM * (MAX_SECTION_DEPTH_KM / MIN_SECTION_DEPTH_KM) ** clampedU;
+}
+
+// Mirror backend cross_section.py's two-axis viewport fit so SectionPlaceholder matches the PNG.
+export function sectionHorizontalScale(width: number, height: number, depthKm: number): number {
+  const marginX = Math.max(16, Math.round(width * 0.025));
+  const marginTop = Math.max(30, Math.round(height * 0.075));
+  const marginBottom = Math.max(45, Math.round(height * 0.11));
+  const surfaceCenterY = marginTop + Math.round(height * 0.08);
+  const arcWidth = Math.max((width - 2 * marginX) * (690 / 820), 1);
+  const geom = sectionGeometryForDepth(depthKm);
+  const halfArcAngle = geom.arcLengthKm / (2 * PLANET_RADIUS_KM);
+  const widthFit = arcWidth / (2 * PLANET_RADIUS_KM * Math.sin(halfArcAngle));
+  const availableHeight = Math.max(height - marginBottom - surfaceCenterY, 1);
+  const depthDropKm = geom.verticalExaggeration
+    * (PLANET_RADIUS_KM - (PLANET_RADIUS_KM - geom.depthKm) * Math.cos(halfArcAngle));
+  const heightFit = availableHeight / Math.max(depthDropKm, 1);
+  return Math.min(widthFit, heightFit);
+}
+
 export function advanceCrossSectionPosition(
   currentIndex: number,
   totalPositions: number,

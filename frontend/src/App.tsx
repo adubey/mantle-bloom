@@ -412,9 +412,11 @@ export default function App() {
   // of the map projection/rotation state, and retain their values when switching views.
   const [crossSectionPlaneAngleDeg, setCrossSectionPlaneAngleDeg] = useState(0);
   const [crossSectionArcPosition, setCrossSectionArcPosition] = useState(0);
+  const [crossSectionDepthKm, setCrossSectionDepthKm] = useState(350);
   const [crossSectionShowBoundaries, setCrossSectionShowBoundaries] = useState(false);
   const [crossSectionShowFaults, setCrossSectionShowFaults] = useState(false);
   const [crossSectionShowPlumes, setCrossSectionShowPlumes] = useState(false);
+  const [crossSectionShowSlabs, setCrossSectionShowSlabs] = useState(true);
   // Local cache epoch: advance it after every operation that can change sampled section data.
   // The globes (see globeTexture.ts) key their world map on it too, and the tessellated views
   // (TessellatedMap.tsx) their mesh, so it is shared now despite the name.
@@ -2433,7 +2435,7 @@ export default function App() {
                 <option value="combined">Elevation &amp; Biome (2D)</option>
                 <option value="elevation">Elevation (2D)</option>
                 <option value="biome">Biome (2D)</option>
-                <option value="crossSection">Lithosphere cross-section</option>
+                <option value="crossSection">Mantle cross-section</option>
                 <option value="resources">Resources</option>
                 <option value="soilQuality">Soil Quality</option>
               </optgroup>
@@ -2819,16 +2821,20 @@ export default function App() {
               worldRevision={crossSectionWorldRevision}
               planeAngleDeg={crossSectionPlaneAngleDeg}
               arcPosition={crossSectionArcPosition}
+              depthKm={crossSectionDepthKm}
               showBoundaries={crossSectionShowBoundaries}
               showFaults={crossSectionShowFaults}
               showPlumes={crossSectionShowPlumes}
+              showSlabs={crossSectionShowSlabs}
               onLayerToggle={(layer, enabled) => {
                 if (layer === "boundaries") setCrossSectionShowBoundaries(enabled);
                 else if (layer === "plumes") setCrossSectionShowPlumes(enabled);
+                else if (layer === "slabs") setCrossSectionShowSlabs(enabled);
                 else setCrossSectionShowFaults(enabled);
               }}
               onPlaneAngleChange={setCrossSectionPlaneAngleDeg}
               onArcPositionChange={setCrossSectionArcPosition}
+              onDepthKmChange={setCrossSectionDepthKm}
             />
           ) : meshField ? (
             <Suspense fallback={<div style={{ padding: 8, fontSize: 12, opacity: 0.75 }}>Loading map…</div>}>
