@@ -1,0 +1,138 @@
+{
+ "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+ "step_years": 10000.0,
+ "rows": [
+  {
+   "step": 1,
+   "years": 10000.0,
+   "budget_m": 3.0,
+   "pits_closed_with_route": 1068,
+   "pits_endorheic_excluded": 22,
+   "pits_breached": 16,
+   "required_multiple_of_budget_quantiles_5_10_25_50_75_90": [
+    3.155238182222569,
+    5.374114924621288,
+    12.877950563098345,
+    36.86140662864716,
+    77.70071339000437,
+    165.6277566948788
+   ],
+   "required_rate_m_per_myr_quantiles_5_10_25_50_75_90": [
+    946.5714546667707,
+    1612.234477386386,
+    3863.3851689295034,
+    11058.42198859415,
+    23310.214017001308,
+    49688.32700846364
+   ],
+   "bodies": 684,
+   "bodies_with_closed_pit": 633,
+   "lake_area_mkm2_bodies_with_pit": 14.372062182735164,
+   "lake_area_mkm2_total": 14.750213460407092,
+   "body_required_multiple_quantiles_5_10_25_50_75_90": [
+    2.6127137448104465,
+    4.34222199014826,
+    9.43759735312154,
+    25.70238499956878,
+    58.89536546495274,
+    112.75646334416236
+   ],
+   "shares": {
+    "le_1x_reference_rate": {
+     "pits": 0.0,
+     "lake_area_in_bodies": 0.0
+    },
+    "le_3x_reference_rate": {
+     "pits": 0.04400749063670412,
+     "lake_area_in_bodies": 0.04212195326902361
+    },
+    "le_10x_reference_rate": {
+     "pits": 0.199438202247191,
+     "lake_area_in_bodies": 0.1835840812359234
+    },
+    "le_30x_reference_rate": {
+     "pits": 0.43913857677902624,
+     "lake_area_in_bodies": 0.419489457005539
+    },
+    "le_100x_reference_rate": {
+     "pits": 0.8108614232209738,
+     "lake_area_in_bodies": 0.789341499863948
+    },
+    "le_300x_reference_rate": {
+     "pits": 0.9559925093632958,
+     "lake_area_in_bodies": 0.9675130239726638
+    },
+    "le_1000x_reference_rate": {
+     "pits": 0.9859550561797753,
+     "lake_area_in_bodies": 0.9953095292378045
+    }
+   }
+  },
+  {
+   "step": 2,
+   "years": 10000.0,
+   "budget_m": 3.0,
+   "pits_closed_with_route": 990,
+   "pits_endorheic_excluded": 18,
+   "pits_breached": 34,
+   "required_multiple_of_budget_quantiles_5_10_25_50_75_90": [
+    2.964552192171127,
+    5.080985654174861,
+    10.507622100715224,
+    33.60439527668143,
+    75.79265122083626,
+    170.4543739177913
+   ],
+   "required_rate_m_per_myr_quantiles_5_10_25_50_75_90": [
+    889.365657651338,
+    1524.2956962524584,
+    3152.2866302145676,
+    10081.31858300443,
+    22737.795366250873,
+    51136.31217533739
+   ],
+   "bodies": 655,
+   "bodies_with_closed_pit": 608,
+   "lake_area_mkm2_bodies_with_pit": 14.755166514309856,
+   "lake_area_mkm2_total": 15.128476275788294,
+   "body_required_multiple_quantiles_5_10_25_50_75_90": [
+    2.4645731385962364,
+    3.9997313911830705,
+    8.506158544268715,
+    23.142085046676033,
+    55.18045727469996,
+    110.0428602084922
+   ],
+   "shares": {
+    "le_1x_reference_rate": {
+     "pits": 0.00101010101010101,
+     "lake_area_in_bodies": 0.00030913370254525874
+    },
+    "le_3x_reference_rate": {
+     "pits": 0.051515151515151514,
+     "lake_area_in_bodies": 0.09976806028617953
+    },
+    "le_10x_reference_rate": {
+     "pits": 0.2383838383838384,
+     "lake_area_in_bodies": 0.25941481962923674
+    },
+    "le_30x_reference_rate": {
+     "pits": 0.4616161616161616,
+     "lake_area_in_bodies": 0.4543391261757542
+    },
+    "le_100x_reference_rate": {
+     "pits": 0.8080808080808081,
+     "lake_area_in_bodies": 0.7967573315882319
+    },
+    "le_300x_reference_rate": {
+     "pits": 0.9525252525252526,
+     "lake_area_in_bodies": 0.9794367906151259
+    },
+    "le_1000x_reference_rate": {
+     "pits": 0.9868686868686869,
+     "lake_area_in_bodies": 0.9957025581172495
+    }
+   }
+  }
+ ]
+}
