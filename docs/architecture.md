@@ -719,13 +719,18 @@ rift_lines.py        array kernels behind it: section pull, corridors, the line 
                      sub-stepped strain integrator, and the two-daughter split masks
 rift_strength.py     `RiftLineParams`, the line-cut load tensor, the capacity table lookup,
                      weakness multipliers, softening and the flank-transfer thinning
-contact_fronts.py    persistent ~1,250 km contact fronts (RFC 0023): unconditional
-                     plate-local matching, split/merge/expiry, topology re-homing,
-                     frozen `CollisionPolarity` attachment, `BoundaryForceInputs`
-                     attachment, and gated subduction attribution (`slab_memory` /
-                     `slab_diagnostics`)
-slabs.py             slab ribbons (1 Myr entry-window segments), flat-array slab inventory
-                     and live `SlabLedger` conservation (RFC 0023 Phase 1a)
+contact_fronts.py    persistent ~1,250 km contact fronts (RFC 0023, #1261, #1271): unconditional
+                     plate-local matching, overlap-weighted remapping, split/merge/expiry,
+                     topology re-homing, frozen `CollisionPolarity` attachment, persisted
+                     jam break-off (`T_break(a)`), and unconditional passive slab booking
+slabs.py             slab ribbons (1 Myr entry-window segments with frozen per-segment
+                     `down_dip_length_m`, `dip_shallow_rad`, `dip_deep_rad`), HEALPix-binned
+                     flat-array slab inventory with closed-form `v_um`/`v_lm(z)` sinking,
+                     deterministic 25 km coalescing, CMB/500 Myr assimilation, and live
+                     `SlabLedger` conservation (RFC 0023 Stage 1a, #1271)
+slab_seeding.py      deterministic `t=0` initial slab seeding onto starting `contact_fronts`
+                     read-only (`f_seed` default `0.20`, `INITIAL_SLAB_STREAM = 2301`),
+                     conservative 660/2,890 km splits, and `x_660` projection (#1271)
 terranes.py          shared buoyant-crust tracers and ledger (RFC 0007): per-plate plateau,
                      arc and mobile-cover moments, docking-probability draws, and the
                      emplaced/thinned/reset/subducted/converted/foundered/clipped balance

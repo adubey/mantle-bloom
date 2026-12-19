@@ -31,7 +31,9 @@ def _line_pickle(payload) -> bytes:
 def test_manifest_name_round_trips_and_defaults_to_none():
     # #652: File > Save stamps the record name into the v5 manifest; a save
     # written without one (checkpoints, old saves) reports None.
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     assert persistence.load_world_name(persistence.save_world_bytes(world, name="Epsilon Andretti b")) == "Epsilon Andretti b"
     assert persistence.load_world_name(persistence.save_world_bytes(world)) is None
     assert persistence.load_world_name(b"definitely not a saved world") is None
@@ -605,7 +607,9 @@ def test_save_kind_sniffs_v5_and_pickle():
 
 def test_save_without_glacier_water_account_loads_unopened_and_new_saves_round_trip():
     # RFC 0016 / #732: an old save simply lacks the scalar, and the first interval opens it.
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.__dict__.pop("glacier_water_account_m3", None)
     old = persistence.load_world_bytes(pickle.dumps(world))
     assert old.glacier_water_account_m3 is None
@@ -616,7 +620,9 @@ def test_save_without_glacier_water_account_loads_unopened_and_new_saves_round_t
 def test_legacy_save_without_slab_memory_loads_with_defaults():
     from app import slabs
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     for attr in (
         "contact_fronts", "slab_ribbons", "slab_inventory", "slab_ledger",
         "warmup_centres", "slab_memory", "slab_diagnostics", "slab_phase",
@@ -641,7 +647,9 @@ def test_legacy_save_without_slab_memory_loads_with_defaults():
 def test_populated_legacy_v5_save_backfills_ribbon_and_front_columns():
     from app import slabs
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.slab_diagnostics = True
     world.slab_phase = 0  # Simulate Stage 0 slab_diagnostics save written at phase 0.
     world.simulate_climate_biomes = False
@@ -690,7 +698,9 @@ def test_populated_legacy_v5_save_backfills_ribbon_and_front_columns():
 def test_pickled_legacy_slab_ribbon_missing_geometry_attrs_loads_and_resaves_v5(populated):
     from app import slabs
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.simulate_climate_biomes = False
     if populated:
         step_world(world, 1_000_000.0)
@@ -715,7 +725,9 @@ def test_pickled_legacy_slab_ribbon_missing_geometry_attrs_loads_and_resaves_v5(
 def test_populated_slab_world_round_trips_through_v5():
     from app import slabs
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.slab_diagnostics = True
     world.simulate_climate_biomes = False
     step_world(world, 1_000_000.0)
@@ -754,7 +766,9 @@ def test_extracted_routing_records_keep_old_pickle_and_manifest_paths(name):
 def test_legacy_collision_fronts_pickle_migrates_onto_contact_fronts():
     from app import collision_polarity as cp
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.simulate_climate_biomes = False
     step_world(world, 500_000)
     assert len(world.contact_fronts) >= 1
@@ -860,7 +874,9 @@ def test_legacy_migration_preserves_blocked_contact_response_on_first_solve():
     from app import collision_polarity as cp, torque
     from app.elevation_lines import line_spacing_rad
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.simulate_climate_biomes = False
     step_world(world, 500_000)
     f0 = next(f for f in world.contact_fronts if len(f.side_a_points) and len(f.side_b_points))
@@ -937,7 +953,9 @@ def test_legacy_migration_preserves_blocked_contact_response_on_first_solve():
 def test_interrupted_jam_round_trips_v5_save_bit_identically():
     from app import contact_fronts, slabs
 
-    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+    )
     world.simulate_climate_biomes = False
     step_world(world, 500_000.0)
     f = next(cf for cf in world.contact_fronts if len(cf.side_a_points) and len(cf.side_b_points))

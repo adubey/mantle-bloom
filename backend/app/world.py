@@ -27,6 +27,7 @@ from . import (
     painted_world,
     phase_budget,
     plumes,
+    slab_seeding,
     slabs,
     terranes,
     torque,
@@ -846,6 +847,32 @@ def _rotate_world_to_clear_poles(world: World) -> None:
     world.pinned_omegas = {plate_id: rotation @ omega for plate_id, omega in world.pinned_omegas.items()}
 
 
+def _apply_generation_slab_setup(
+    world: World,
+    initial_omegas: dict[int, np.ndarray],
+    *,
+    slab_f_seed: float,
+    age_force_column: bool,
+    world_knobs: dict[str, object] | None,
+    is_premade_or_painted: bool,
+) -> None:
+    if age_force_column:
+        world.age_force_column = True
+    if world_knobs:
+        for knob, value in world_knobs.items():
+            setattr(world, knob, value)
+    world.slab_phase = 1
+    if slab_f_seed > 0.0:
+        slab_seeding.seed_initial_slabs(
+            world,
+            omegas=initial_omegas,
+            age_force_column=age_force_column,
+            f_seed=slab_f_seed,
+            use_warmup=False,
+            is_premade_or_painted=is_premade_or_painted,
+        )
+
+
 def generate_world_progress(
     seed: int,
     num_plates: int | None = None,
@@ -868,6 +895,9 @@ def generate_world_progress(
     painted_cratons: bool = True,
     painted_plates: painted_world.PaintedPlates | None = None,
     slab_memory: bool = SLAB_MEMORY_FOR_NEW_WORLDS,
+    slab_f_seed: float = slab_seeding.F_SEED_DEFAULT,
+    age_force_column: bool = False,
+    world_knobs: dict[str, object] | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -1044,7 +1074,16 @@ def generate_world_progress(
 
     # After the relief passes, once crust types have settled. The solve is read-only: it only
     # says which boundaries are ridges, so plate motion and the world's streams are untouched.
-    world.initial_rock_ages = initial_rock_ages.assign_initial_rock_ages(world, torque.solve_plates_quasistatic(world))
+    initial_omegas = torque.solve_plates_quasistatic(world)
+    world.initial_rock_ages = initial_rock_ages.assign_initial_rock_ages(world, initial_omegas)
+    _apply_generation_slab_setup(
+        world,
+        initial_omegas,
+        slab_f_seed=slab_f_seed,
+        age_force_column=age_force_column,
+        world_knobs=world_knobs,
+        is_premade_or_painted=(premade_world_id is not None or painted is not None),
+    )
 
     n_continents = sum(1 for p in plates if p.crust_type == "continental")
     for tick in finish_generation(
