@@ -1,0 +1,787 @@
+{
+ "save_sha256": "a707bbd6ab0f07d61fede1350f67f6723fffd6af18d2e5bf8b4b1dd8c49a25b7",
+ "step_years": 10000.0,
+ "steps": 10,
+ "rows": [
+  {
+   "step": 1,
+   "river_nodes": 2033,
+   "nodes_over_1000_m3_s": 877,
+   "median_discharge_river_nodes": 693.2362913547511,
+   "p90_discharge_river_nodes": 2837.3705836213544,
+   "lake_land_area_mkm2": 15.19693769169909,
+   "arms": {
+    "R0_model": {
+     "river_nodes": {
+      "nodes": 2033,
+      "width_m_quantiles_10_50_90": [
+       1.1399238315797704,
+       2.600064428168518,
+       1103.5766024059296
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       100.6839598045888
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       55610.99294958242
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.6827348745696016,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.6586325627151992,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6305951795376291,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 877,
+      "width_m_quantiles_10_50_90": [
+       2.2936481326029536,
+       6.461882061063155,
+       1157.6622078135067
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       105.26736527166037
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       61171.50271171676
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7400228050171037,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7069555302166477,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6202964652223489,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R1_uncapped": {
+     "river_nodes": {
+      "nodes": 2033,
+      "width_m_quantiles_10_50_90": [
+       1.1399238315797704,
+       2.600064428168518,
+       1103.5766024059296
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       100.6839598045888
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       55610.99294958242
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.6827348745696016,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.6586325627151992,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6305951795376291,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 877,
+      "width_m_quantiles_10_50_90": [
+       2.2936481326029536,
+       6.461882061063155,
+       1157.6622078135067
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       105.26736527166037
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       61171.50271171676
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7400228050171037,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7069555302166477,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6202964652223489,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R2_depth_rule": {
+     "river_nodes": {
+      "nodes": 2033,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       1100.6661624428875
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       100.6839598045888
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       55412.07627078
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.6837186424003935,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.6576487948844073,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6286276438760453,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 877,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       1155.0017664289587
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       105.26736527166037
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       61047.068156401176
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.74230330672748,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7069555302166477,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6225769669327252,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R0_model_with_notch": {
+     "river_nodes": {
+      "nodes": 2033,
+      "width_m_quantiles_10_50_90": [
+       1.1399238315797704,
+       2.600064428168518,
+       1103.5766024059296
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       102.38625251808418
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       56290.69285964692
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.6822429906542056,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.6586325627151992,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6305951795376291,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 877,
+      "width_m_quantiles_10_50_90": [
+       2.2936481326029536,
+       6.461882061063155,
+       1157.6622078135067
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       108.22953003521268
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       62355.655533502395
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7388825541619156,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7069555302166477,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6202964652223489,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R2_depth_rule_with_notch": {
+     "river_nodes": {
+      "nodes": 2033,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       1100.6661624428875
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       102.38625251808418
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       56154.982627722675
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.6827348745696016,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.6576487948844073,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6286276438760453,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 877,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       1155.0017664289587
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       108.22953003521268
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       62200.29303605715
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7400228050171037,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7069555302166477,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.6225769669327252,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    }
+   }
+  },
+  {
+   "step": 5,
+   "river_nodes": 1796,
+   "nodes_over_1000_m3_s": 883,
+   "median_discharge_river_nodes": 677.4909330857329,
+   "p90_discharge_river_nodes": 2895.6713462357466,
+   "lake_land_area_mkm2": 16.798630504669493,
+   "arms": {
+    "R0_model": {
+     "river_nodes": {
+      "nodes": 1796,
+      "width_m_quantiles_10_50_90": [
+       3.1280365604001883,
+       10.529379484201534,
+       1020.9376841035787
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       79.64507594434201
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       41508.90279406478
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7611358574610245,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7316258351893096,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7132516703786191,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 883,
+      "width_m_quantiles_10_50_90": [
+       9.071706619291016,
+       16.396736303335107,
+       1000.3261544750635
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       75.17157877357562
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       38099.78202142704
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8312570781426953,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.8006795016987542,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7463193657984145,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R1_uncapped": {
+     "river_nodes": {
+      "nodes": 1796,
+      "width_m_quantiles_10_50_90": [
+       3.1280365604001883,
+       10.529379484201534,
+       1020.9376841035787
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       79.64507594434201
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       41508.90279406478
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7611358574610245,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7316258351893096,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7132516703786191,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 883,
+      "width_m_quantiles_10_50_90": [
+       9.071706619291016,
+       16.396736303335107,
+       1000.3261544750635
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       75.17157877357562
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       38099.78202142704
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8312570781426953,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.8006795016987542,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7463193657984145,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R2_depth_rule": {
+     "river_nodes": {
+      "nodes": 1796,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       1009.8534681556589
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       79.64507594434201
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       40996.41338919301
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7594654788418709,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7282850779510023,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7076837416481069,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 883,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       986.3737592243749
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       75.17157877357562
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       37573.87754740899
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8323895809739524,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.8029445073612684,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7542468856172141,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R0_model_with_notch": {
+     "river_nodes": {
+      "nodes": 1796,
+      "width_m_quantiles_10_50_90": [
+       3.1280365604001883,
+       10.529379484201534,
+       1020.9376841035787
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       81.4579725138857
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       42158.763516067644
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7611358574610245,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7316258351893096,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7132516703786191,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 883,
+      "width_m_quantiles_10_50_90": [
+       9.071706619291016,
+       16.396736303335107,
+       1000.3261544750635
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       76.45884889151107
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       40414.01522248921
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8312570781426953,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.8006795016987542,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7463193657984145,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R2_depth_rule_with_notch": {
+     "river_nodes": {
+      "nodes": 1796,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       1009.8534681556589
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       81.4579725138857
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       41734.447179409515
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7589086859688196,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7282850779510023,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7076837416481069,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 883,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       986.3737592243749
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       76.45884889151107
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       39889.10072809466
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8312570781426953,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.8029445073612684,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7542468856172141,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    }
+   }
+  },
+  {
+   "step": 10,
+   "river_nodes": 1882,
+   "nodes_over_1000_m3_s": 905,
+   "median_discharge_river_nodes": 680.1196534512219,
+   "p90_discharge_river_nodes": 2919.8306750323977,
+   "lake_land_area_mkm2": 16.416283600462172,
+   "arms": {
+    "R0_model": {
+     "river_nodes": {
+      "nodes": 1882,
+      "width_m_quantiles_10_50_90": [
+       5.629219856917604,
+       19.777521866738027,
+       990.7834443264642
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       67.51036021055378
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       30549.129784436678
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7954303931987248,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7640807651434643,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7391073326248672,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 905,
+      "width_m_quantiles_10_50_90": [
+       18.139123164073183,
+       32.76975993759021,
+       984.9744015315997
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       53.22255339144234
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       24434.759514746027
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8519337016574585,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.8220994475138121,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7756906077348066,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R1_uncapped": {
+     "river_nodes": {
+      "nodes": 1882,
+      "width_m_quantiles_10_50_90": [
+       5.629219856917604,
+       19.777521866738027,
+       990.7834443264642
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       67.51036021055378
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       30549.129784436678
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7954303931987248,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7640807651434643,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7391073326248672,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 905,
+      "width_m_quantiles_10_50_90": [
+       18.139123164073183,
+       32.76975993759021,
+       984.9744015315997
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       53.22255339144234
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       24434.759514746027
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8519337016574585,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.8220994475138121,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7756906077348066,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R2_depth_rule": {
+     "river_nodes": {
+      "nodes": 1882,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       971.7448429868836
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       67.51036021055378
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       30220.80999765716
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7933049946865037,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7614240170031881,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7380446333687567,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 905,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       963.4349542378086
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       53.22255339144234
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       23598.801340746326
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8541436464088398,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.825414364640884,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7922651933701658,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R0_model_with_notch": {
+     "river_nodes": {
+      "nodes": 1882,
+      "width_m_quantiles_10_50_90": [
+       5.629219856917604,
+       19.777521866738027,
+       990.7834443264642
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       69.53021486156065
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       30695.098391591902
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7954303931987248,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7640807651434643,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7391073326248672,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 905,
+      "width_m_quantiles_10_50_90": [
+       18.139123164073183,
+       32.76975993759021,
+       984.9744015315997
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       58.45013450566473
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       24818.101733097108
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8519337016574585,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.8220994475138121,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7756906077348066,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    },
+    "R2_depth_rule_with_notch": {
+     "river_nodes": {
+      "nodes": 1882,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       971.7448429868836
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       69.53021486156065
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       30727.781656802676
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.7927736450584485,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.7614240170031881,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7380446333687567,
+      "median_discharge_over_capacity_v2": Infinity
+     },
+     "nodes_over_1000_m3_s": {
+      "nodes": 905,
+      "width_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       963.4349542378086
+      ],
+      "depth_m_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       58.45013450566473
+      ],
+      "area_m2_quantiles_10_50_90": [
+       0.0,
+       0.0,
+       24298.560955550663
+      ],
+      "share_discharge_exceeds_capacity_v0.5": 0.8530386740331491,
+      "median_discharge_over_capacity_v0.5": Infinity,
+      "share_discharge_exceeds_capacity_v1": 0.825414364640884,
+      "median_discharge_over_capacity_v1": Infinity,
+      "share_discharge_exceeds_capacity_v2": 0.7922651933701658,
+      "median_discharge_over_capacity_v2": Infinity
+     }
+    }
+   }
+  }
+ ]
+}
