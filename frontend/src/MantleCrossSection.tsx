@@ -1,14 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchCrossSection } from "./api";
-import { advanceCrossSectionPosition, nearbyCrossSectionPositions } from "./crossSectionFrames";
+import {
+  PLANET_RADIUS_KM,
+  SECTION_DEPTH_PRESETS_KM,
+  advanceCrossSectionPosition,
+  depthKmFromZoomU,
+  nearbyCrossSectionPositions,
+  sectionGeometryForDepth,
+  sectionHorizontalScale,
+} from "./crossSectionFrames";
 import { loadWorldMapPixels, paintGlobe } from "./globeTexture";
 
-const PLANET_RADIUS_KM = 6_371;
-const ARC_LENGTH_KM = 3_000;
 const ARC_POSITION_COUNT = 120;
-const SECTION_DEPTH_KM = 350;
-const VERTICAL_EXAGGERATION = 2;
-const SECTION_STYLE_VERSION = 3;
+const DEEP_PREFETCH_LIMIT = 24;
+const SECTION_STYLE_VERSION = 4;
 const MAX_CACHED_SECTION_FRAMES = ARC_POSITION_COUNT;
 const PREFETCH_CONCURRENCY = 3;
 const PREFETCHED_FRAME_COUNT = MAX_CACHED_SECTION_FRAMES;
@@ -28,6 +33,8 @@ interface FrameKey {
   showBoundaries: boolean;
   showFaults: boolean;
   showPlumes: boolean;
+  depthKm: number;
+  showSlabs: boolean;
 }
 
 interface CachedFrame {
@@ -44,7 +51,8 @@ let cacheClock = 0;
 function frameCacheKey(key: FrameKey): string {
   return [
     key.worldId, key.worldRevision, key.planeAngleDeg, key.arcPosition, key.width, key.height,
-    Number(key.showBoundaries), Number(key.showFaults), Number(key.showPlumes), SECTION_STYLE_VERSION,
+    Number(key.showBoundaries), Number(key.showFaults), Number(key.showPlumes),
+    Math.round(key.depthKm), Number(key.showSlabs), SECTION_STYLE_VERSION,
   ].join(":");
 }
 
@@ -56,7 +64,9 @@ function sameFrameSet(left: FrameKey, right: FrameKey): boolean {
     && left.height === right.height
     && left.showBoundaries === right.showBoundaries
     && left.showFaults === right.showFaults
-    && left.showPlumes === right.showPlumes;
+    && left.showPlumes === right.showPlumes
+    && Math.round(left.depthKm) === Math.round(right.depthKm)
+    && left.showSlabs === right.showSlabs;
 }
 
 function rememberActiveFrame(key: FrameKey): void {
@@ -105,7 +115,17 @@ async function loadFrame(key: FrameKey, signal: AbortSignal): Promise<string> {
 
   const promise = (async () => {
     const response = await fetchCrossSection(
-      key.worldId, key.planeAngleDeg, key.arcPosition, key.width, key.height, signal, key.showBoundaries, key.showFaults, key.showPlumes,
+      key.worldId,
+      key.planeAngleDeg,
+      key.arcPosition,
+      key.width,
+      key.height,
+      signal,
+      key.showBoundaries,
+      key.showFaults,
+      key.showPlumes,
+      key.depthKm,
+      key.showSlabs,
     );
     const dataUrl = `data:image/png;base64,${response.image_base64}`;
     if (signal.aborted) throw new DOMException("Cross-section request aborted", "AbortError");
@@ -136,12 +156,15 @@ interface Props {
   worldRevision: number;
   planeAngleDeg: number;
   arcPosition: number;
+  depthKm: number;
   showBoundaries: boolean;
   showFaults: boolean;
   showPlumes: boolean;
-  onLayerToggle: (layer: "boundaries" | "faults" | "plumes", enabled: boolean) => void;
+  showSlabs: boolean;
+  onLayerToggle: (layer: "boundaries" | "faults" | "plumes" | "slabs", enabled: boolean) => void;
   onPlaneAngleChange: (value: number) => void;
   onArcPositionChange: (value: number) => void;
+  onDepthKmChange: (value: number) => void;
 }
 
 interface ProjectedPoint {
@@ -219,58 +242,80 @@ function sectionPoint(
   centerX: number,
   centerY: number,
   pixelsPerKm: number,
+  verticalExaggeration: number,
 ): ProjectedPoint {
   const arcAngle = distanceKm / PLANET_RADIUS_KM;
   return {
-    x: centerX + PLANET_RADIUS_KM * Math.sin(arcAngle) * pixelsPerKm,
-    y: centerY + VERTICAL_EXAGGERATION * (PLANET_RADIUS_KM - radiusKm * Math.cos(arcAngle)) * pixelsPerKm,
+    x: centerX + radiusKm * Math.sin(arcAngle) * pixelsPerKm,
+    y: centerY + verticalExaggeration * (PLANET_RADIUS_KM - radiusKm * Math.cos(arcAngle)) * pixelsPerKm,
     depth: 0,
   };
 }
 
-function shellPath(radiusKm: number, halfArcKm: number, centerX: number, centerY: number, pixelsPerKm: number): string {
+function shellPath(
+  radiusKm: number,
+  halfArcKm: number,
+  centerX: number,
+  centerY: number,
+  pixelsPerKm: number,
+  verticalExaggeration: number,
+): string {
   const sampleCount = 100;
   return Array.from({ length: sampleCount + 1 }, (_, index) => {
     const distanceKm = -halfArcKm + (2 * halfArcKm * index) / sampleCount;
-    const point = sectionPoint(radiusKm, distanceKm, centerX, centerY, pixelsPerKm);
+    const point = sectionPoint(radiusKm, distanceKm, centerX, centerY, pixelsPerKm, verticalExaggeration);
     return `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
   }).join(" ");
 }
 
 function sectionAreaPath(
   halfArcKm: number,
+  depthKm: number,
   centerX: number,
   centerY: number,
   pixelsPerKm: number,
+  verticalExaggeration: number,
 ): string {
-  const top = shellPath(PLANET_RADIUS_KM, halfArcKm, centerX, centerY, pixelsPerKm);
+  const top = shellPath(PLANET_RADIUS_KM, halfArcKm, centerX, centerY, pixelsPerKm, verticalExaggeration);
   const sampleCount = 100;
   const bottom = Array.from({ length: sampleCount + 1 }, (_, index) => {
     const distanceKm = halfArcKm - (2 * halfArcKm * index) / sampleCount;
-    const point = sectionPoint(PLANET_RADIUS_KM - SECTION_DEPTH_KM, distanceKm, centerX, centerY, pixelsPerKm);
+    const point = sectionPoint(PLANET_RADIUS_KM - depthKm, distanceKm, centerX, centerY, pixelsPerKm, verticalExaggeration);
     return `L ${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
   }).join(" ");
   return `${top} ${bottom} Z`;
 }
 
-function SectionPlaceholder({ width, height }: { width: number; height: number }) {
+function placeholderTicks(depthKm: number): number[] {
+  if (depthKm <= 400) return [100, 200, 300, 350];
+  const step = depthKm <= 900 ? 200 : depthKm <= 1_800 ? 400 : 500;
+  const out: number[] = [];
+  for (let d = step; d <= Math.floor(depthKm); d += step) {
+    if (depthKm >= 660 && Math.abs(d - 660) < 120) continue;
+    if (depthKm >= 2_890 && Math.abs(d - 2_890) < 120) continue;
+    out.push(d);
+  }
+  return out;
+}
+
+function SectionPlaceholder({ width, height, depthKm }: { width: number; height: number; depthKm: number }) {
   const viewWidth = width;
   const viewHeight = height;
   const marginX = Math.max(16, Math.round(viewWidth * 0.025));
   const marginTop = Math.max(30, Math.round(viewHeight * 0.075));
   const centerX = viewWidth / 2;
   const centerY = marginTop + Math.round(viewHeight * 0.08);
-  const halfArcKm = ARC_LENGTH_KM / 2;
-  const arcHalfAngle = halfArcKm / PLANET_RADIUS_KM;
-  // Mirror cross_section.py's frame geometry so the schematic stays in place as its PNG fades in.
-  const arcWidth = (viewWidth - 2 * marginX) * (690 / 820);
-  const pixelsPerKm = arcWidth / (2 * PLANET_RADIUS_KM * Math.sin(arcHalfAngle));
-  const surfacePath = shellPath(PLANET_RADIUS_KM, halfArcKm, centerX, centerY, pixelsPerKm);
-  const areaPath = sectionAreaPath(halfArcKm, centerX, centerY, pixelsPerKm);
+  const geom = sectionGeometryForDepth(depthKm);
+  const halfArcKm = geom.arcLengthKm / 2;
+  const pixelsPerKm = sectionHorizontalScale(viewWidth, viewHeight, geom.depthKm);
+  const surfacePath = shellPath(PLANET_RADIUS_KM, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration);
+  const areaPath = sectionAreaPath(halfArcKm, geom.depthKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration);
+  const roundedArc = Math.round(geom.arcLengthKm).toLocaleString();
+  const roundedDepth = Math.round(geom.depthKm).toLocaleString();
   return (
     <svg
       role="img"
-      aria-label="Schematic 3,000 kilometre arc section to 350 kilometres below the local surface; world terrain and geology are not connected yet"
+      aria-label={`Schematic ${roundedArc} kilometre arc section to ${roundedDepth} kilometres below sea level; world terrain and geology are not connected yet`}
       viewBox={`0 0 ${viewWidth} ${viewHeight}`}
       width="100%"
       height="100%"
@@ -278,17 +323,17 @@ function SectionPlaceholder({ width, height }: { width: number; height: number }
       style={{ display: "block", minHeight: 0, flex: 1, width: "100%" }}
     >
       <rect x="0" y="0" width={viewWidth} height={viewHeight} fill="#0e1422" />
-      <text x={marginX} y="17" fill="#ebeff6" fontSize="11">Surface-sampled lithosphere section · 3,000 km arc</text>
-      <text x={marginX} y="31" fill="#a8b4c5" fontSize="10">350 km below local surface · vertical relief 2× · geotherm illustrative</text>
+      <text x={marginX} y="17" fill="#ebeff6" fontSize="11">Mantle cross-section · {roundedArc} km arc</text>
+      <text x={marginX} y="31" fill="#a8b4c5" fontSize="10">{roundedDepth} km below sea level · vertical relief {Number(geom.verticalExaggeration.toPrecision(2))}× · geotherm illustrative</text>
       <path d={areaPath} fill="#756C94" />
       <path d={surfacePath} fill="none" stroke="#e5e7ca" strokeWidth="1" />
 
-      {[100, 200, 300, SECTION_DEPTH_KM].map((depthKm) => {
-        const point = sectionPoint(PLANET_RADIUS_KM - depthKm, 0, centerX, centerY, pixelsPerKm);
+      {placeholderTicks(geom.depthKm).map((tickKm) => {
+        const point = sectionPoint(PLANET_RADIUS_KM - tickKm, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration);
         return (
-          <g key={depthKm}>
+          <g key={tickKm}>
             <line x1={centerX - 5} y1={point.y} x2={centerX + 5} y2={point.y} stroke="#e6e7ef" strokeWidth="1" />
-            <text x={centerX + 8} y={point.y - 2} fill="#dee1eb" fontSize="9">{depthKm} km</text>
+            <text x={centerX + 8} y={point.y - 2} fill="#dee1eb" fontSize="9">{tickKm.toLocaleString()} km</text>
           </g>
         );
       })}
@@ -306,6 +351,7 @@ interface GlobeLocatorProps {
   worldId: string;
   planeAngleDeg: number;
   arcPosition: number;
+  arcLengthKm: number;
   worldRevision: number;
   onPlaneAngleChange: (value: number) => void;
   // The tilt under an in-progress drag (null when idle), held by the parent so its readout
@@ -318,7 +364,7 @@ interface GlobeLocatorProps {
 // moving the pointer by the globe's radius tilts it by one radian. The globe follows the
 // pointer, and the new tilt is committed (and its section frames fetched) on release.
 function GlobeLocator({
-  worldId, planeAngleDeg: committedTilt, arcPosition, worldRevision, onPlaneAngleChange, previewTilt, onPreviewTiltChange: setPreviewTilt,
+  worldId, planeAngleDeg: committedTilt, arcPosition, arcLengthKm, worldRevision, onPlaneAngleChange, previewTilt, onPreviewTiltChange: setPreviewTilt,
 }: GlobeLocatorProps) {
   const [textureUrl, setTextureUrl] = useState<string | null>(null);
   const drag = useRef<{ pointerId: number; startY: number; unitsPerPixel: number } | null>(null);
@@ -327,7 +373,7 @@ function GlobeLocator({
   const centerY = LOCATOR_SIZE / 2;
   const radius = 106;
   const centerAngle = (2 * Math.PI * arcPosition) / ARC_POSITION_COUNT;
-  const halfArcAngle = ARC_LENGTH_KM / (2 * PLANET_RADIUS_KM);
+  const halfArcAngle = arcLengthKm / (2 * PLANET_RADIUS_KM);
   const wholeCircle = projectedCurveSegments(planeAngleDeg, centerAngle, 0, 2 * Math.PI, 720, centerX, centerY, radius);
   const selectedArc = projectedCurveSegments(
     planeAngleDeg,
@@ -470,11 +516,14 @@ function LegendKey({ color, label, line = false }: { color: string; label: strin
   );
 }
 
-function OverlayLegendKeys({ showBoundaries, showFaults, showPlumes }: {
-  showBoundaries: boolean; showFaults: boolean; showPlumes: boolean;
+function OverlayLegendKeys({ showBoundaries, showFaults, showPlumes, showSlabs }: {
+  showBoundaries: boolean; showFaults: boolean; showPlumes: boolean; showSlabs: boolean;
 }) {
   return (
     <>
+      {showSlabs && <LegendKey color="#2E86C1" label="Subducting slab" />}
+      {showSlabs && <LegendKey color="#48A8D6" label="Flat slab" />}
+      {showSlabs && <LegendKey color="#3E84B8" label="Sinking slab (volume symbol)" />}
       {showBoundaries && <LegendKey color="#58BEFF" label="Plate boundary" line />}
       {showFaults && <LegendKey color="#FF7D57" label="Fault line" line />}
       {showPlumes && <LegendKey color="#D65C46" label="Plume tail" />}
@@ -482,17 +531,94 @@ function OverlayLegendKeys({ showBoundaries, showFaults, showPlumes }: {
   );
 }
 
-function OverlayLayerToggles({ showBoundaries, showFaults, showPlumes, onLayerToggle }: {
-  showBoundaries: boolean; showFaults: boolean; showPlumes: boolean;
-  onLayerToggle: (layer: "boundaries" | "faults" | "plumes", enabled: boolean) => void;
+function OverlayLayerToggles({ showBoundaries, showFaults, showPlumes, showSlabs, onLayerToggle }: {
+  showBoundaries: boolean; showFaults: boolean; showPlumes: boolean; showSlabs: boolean;
+  onLayerToggle: (layer: "boundaries" | "faults" | "plumes" | "slabs", enabled: boolean) => void;
 }) {
   return (
     <fieldset style={{ border: 0, padding: 0, margin: "1px 0 0", display: "grid", gap: 4, fontSize: 10 }}>
       <legend style={{ color: "#aeb8ca", padding: 0, marginBottom: 2 }}>Cross-section overlays</legend>
+      <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showSlabs} onChange={(event) => onLayerToggle("slabs", event.target.checked)} /> Subducting slabs</label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showBoundaries} onChange={(event) => onLayerToggle("boundaries", event.target.checked)} /> Plate boundaries</label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showFaults} onChange={(event) => onLayerToggle("faults", event.target.checked)} /> Fault lines</label>
       <label style={{ display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showPlumes} onChange={(event) => onLayerToggle("plumes", event.target.checked)} /> Mantle plumes</label>
     </fieldset>
+  );
+}
+
+function DepthZoomControls({
+  depthKm,
+  previewDepthKm,
+  onPreviewDepthKmChange,
+  onCommitDepthKm,
+}: {
+  depthKm: number;
+  previewDepthKm: number | null;
+  onPreviewDepthKmChange: (value: number | null) => void;
+  onCommitDepthKm: (value: number) => void;
+}) {
+  const shownDepthKm = previewDepthKm ?? depthKm;
+  const geom = sectionGeometryForDepth(shownDepthKm);
+  const roundedDepth = Math.round(geom.depthKm);
+  const commitPreview = () => {
+    if (previewDepthKm === null) return;
+    const rounded = Math.round(previewDepthKm);
+    onPreviewDepthKmChange(null);
+    if (rounded !== Math.round(depthKm)) onCommitDepthKm(rounded);
+  };
+
+  return (
+    <div style={{ display: "grid", gap: 4, fontSize: 10 }}>
+      <label style={{ display: "block" }}>
+        <span style={{ display: "flex", justifyContent: "space-between", gap: 4 }}>
+          <span>Section depth</span>
+          <span style={{ color: "#b8c3d3", fontVariantNumeric: "tabular-nums" }}>{roundedDepth.toLocaleString()} km</span>
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.005}
+          value={geom.u}
+          onChange={(event) => onPreviewDepthKmChange(depthKmFromZoomU(Number(event.target.value)))}
+          onPointerUp={commitPreview}
+          onTouchEnd={commitPreview}
+          onKeyUp={commitPreview}
+          onBlur={commitPreview}
+          aria-label="Section depth from 350 kilometres to the 2,890 kilometre core-mantle boundary"
+          style={{ width: "100%", margin: "3px 0 0", accentColor: "#61ded0" }}
+        />
+      </label>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 }}>
+        {SECTION_DEPTH_PRESETS_KM.map((preset) => {
+          const active = Math.round(depthKm) === preset && previewDepthKm === null;
+          return (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => {
+                onPreviewDepthKmChange(null);
+                if (preset !== Math.round(depthKm)) onCommitDepthKm(preset);
+              }}
+              aria-label={`Set section depth to ${preset.toLocaleString()} kilometres`}
+              aria-pressed={active}
+              style={{
+                padding: "2px 0",
+                fontSize: 9,
+                color: active ? "#0e1422" : "#cfd7e4",
+                background: active ? "#61ded0" : "#1d2638",
+                border: `1px solid ${active ? "#61ded0" : "#384357"}`,
+                borderRadius: 3,
+                cursor: "pointer",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {preset === 2_890 ? "CMB" : `${preset.toLocaleString()}`}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -503,16 +629,20 @@ export default function MantleCrossSection({
   worldRevision,
   planeAngleDeg,
   arcPosition,
+  depthKm,
   showBoundaries,
   showFaults,
   showPlumes,
+  showSlabs,
   onLayerToggle,
   onPlaneAngleChange,
   onArcPositionChange,
+  onDepthKmChange,
 }: Props) {
   const centerDegrees = (360 * arcPosition) / ARC_POSITION_COUNT;
   const [zoom, setZoom] = useState(1);
   const [previewTilt, setPreviewTilt] = useState<number | null>(null);
+  const [previewDepthKm, setPreviewDepthKm] = useState<number | null>(null);
   const [displayedFrame, setDisplayedFrame] = useState<{ key: string; dataUrl: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [prefetchProgress, setPrefetchProgress] = useState<number | null>(null);
@@ -520,8 +650,13 @@ export default function MantleCrossSection({
   const scopeControllerRef = useRef<AbortController | null>(null);
   const arcPositionRef = useRef(arcPosition);
   arcPositionRef.current = arcPosition;
+  const displayedDepthKm = previewDepthKm ?? depthKm;
+  const displayedGeometry = sectionGeometryForDepth(displayedDepthKm);
+  const prefetchLimit = depthKm > 400 ? DEEP_PREFETCH_LIMIT : PREFETCHED_FRAME_COUNT;
+  const roundedDepthKm = Math.round(depthKm);
   const currentFrameKey: FrameKey = {
-    worldId, worldRevision, planeAngleDeg, arcPosition, width: Math.round(width), height: Math.round(height), showBoundaries, showFaults, showPlumes,
+    worldId, worldRevision, planeAngleDeg, arcPosition, width: Math.round(width), height: Math.round(height),
+    showBoundaries, showFaults, showPlumes, depthKm: roundedDepthKm, showSlabs,
   };
   const currentCacheKey = frameCacheKey(currentFrameKey);
   const cachedDataUrl = frameCache.get(currentCacheKey)?.dataUrl ?? null;
@@ -532,19 +667,23 @@ export default function MantleCrossSection({
     ? displayedFrame.dataUrl
     : cachedDataUrl;
   const statusMessage = loadMessage ?? (
-    prefetchProgress !== null && prefetchProgress < PREFETCHED_FRAME_COUNT
-      ? `Preparing nearby arc positions ${prefetchProgress}/${PREFETCHED_FRAME_COUNT}`
+    prefetchProgress !== null && prefetchProgress < prefetchLimit
+      ? `Preparing nearby arc positions ${prefetchProgress}/${prefetchLimit}`
       : ""
   );
 
-  const frameScopeKey = [worldId, worldRevision, planeAngleDeg, Math.round(width), Math.round(height), Number(showBoundaries), Number(showFaults), Number(showPlumes), SECTION_STYLE_VERSION].join(":");
+  const frameScopeKey = [
+    worldId, worldRevision, planeAngleDeg, Math.round(width), Math.round(height),
+    Number(showBoundaries), Number(showFaults), Number(showPlumes), roundedDepthKm, Number(showSlabs), SECTION_STYLE_VERSION,
+  ].join(":");
 
   useEffect(() => {
     const controller = new AbortController();
     scopeControllerRef.current = controller;
     const initialPosition = arcPositionRef.current;
     const activeKey: FrameKey = {
-      worldId, worldRevision, planeAngleDeg, arcPosition: initialPosition, width: Math.round(width), height: Math.round(height), showBoundaries, showFaults, showPlumes,
+      worldId, worldRevision, planeAngleDeg, arcPosition: initialPosition, width: Math.round(width), height: Math.round(height),
+      showBoundaries, showFaults, showPlumes, depthKm: roundedDepthKm, showSlabs,
     };
     rememberActiveFrame(activeKey);
     setPrefetchProgress(null);
@@ -556,7 +695,7 @@ export default function MantleCrossSection({
         setPrefetchProgress(1);
 
         const positions = nearbyCrossSectionPositions(
-          initialPosition, ARC_POSITION_COUNT, PREFETCHED_FRAME_COUNT - 1,
+          initialPosition, ARC_POSITION_COUNT, prefetchLimit - 1,
         );
         let nextPosition = 0;
         let completed = 1;
@@ -603,11 +742,12 @@ export default function MantleCrossSection({
       controller.abort();
       if (scopeControllerRef.current === controller) scopeControllerRef.current = null;
     };
-  }, [worldId, worldRevision, planeAngleDeg, width, height, showBoundaries, showFaults, showPlumes, frameScopeKey]);
+  }, [worldId, worldRevision, planeAngleDeg, width, height, showBoundaries, showFaults, showPlumes, roundedDepthKm, showSlabs, prefetchLimit, frameScopeKey]);
 
   useEffect(() => {
     const activeKey: FrameKey = {
-      worldId, worldRevision, planeAngleDeg, arcPosition, width: Math.round(width), height: Math.round(height), showBoundaries, showFaults, showPlumes,
+      worldId, worldRevision, planeAngleDeg, arcPosition, width: Math.round(width), height: Math.round(height),
+      showBoundaries, showFaults, showPlumes, depthKm: roundedDepthKm, showSlabs,
     };
     rememberActiveFrame(activeKey);
     const cached = cachedFrame(activeKey);
@@ -641,7 +781,7 @@ export default function MantleCrossSection({
       isCurrentSelection = false;
       if (ownsController) controller.abort();
     };
-  }, [worldId, worldRevision, planeAngleDeg, arcPosition, width, height, showBoundaries, showFaults, showPlumes, currentCacheKey]);
+  }, [worldId, worldRevision, planeAngleDeg, arcPosition, width, height, showBoundaries, showFaults, showPlumes, roundedDepthKm, showSlabs, currentCacheKey]);
 
   useEffect(() => () => clearMantleCrossSectionCache(), []);
 
@@ -664,7 +804,7 @@ export default function MantleCrossSection({
     >
       <section style={{ minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", gap: 5 }}>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>Shallow mantle cross-section</h2>
+          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>Mantle cross-section</h2>
           <span style={{ color: imageDataUrl ? "#8fe0b0" : "#d6bb85", fontSize: 9, letterSpacing: "0.09em", whiteSpace: "nowrap" }}>
             {imageDataUrl ? "SAMPLED SECTION" : loading ? "PREPARING CROSS-SECTION" : "SCHEMATIC PLACEHOLDER"}
           </span>
@@ -679,7 +819,7 @@ export default function MantleCrossSection({
         </label>
         <div style={{ display: "flex", position: "relative", minHeight: 0, flex: 1, width: "100%", overflow: "hidden" }}>
           <div aria-hidden="true" style={{ display: "flex", minHeight: 0, flex: 1, width: "100%" }}>
-            {!imageDataUrl && <SectionPlaceholder width={width} height={height} />}
+            {!imageDataUrl && <SectionPlaceholder width={width} height={height} depthKm={displayedDepthKm} />}
           </div>
           {/* The selected arc's section is still being computed (#497). */}
           {!imageDataUrl && loading && (
@@ -703,7 +843,7 @@ export default function MantleCrossSection({
           {imageDataUrl && (
             <img
               src={imageDataUrl}
-              alt={`Rendered shallow mantle section at arc position ${arcPosition + 1} of ${ARC_POSITION_COUNT}`}
+              alt={`Rendered mantle cross-section to ${Math.round(depthKm).toLocaleString()} km at arc position ${arcPosition + 1} of ${ARC_POSITION_COUNT}`}
               style={{
                 position: "absolute",
                 inset: 0,
@@ -746,7 +886,7 @@ export default function MantleCrossSection({
           <LegendKey color="#F47A3C" label="Magma" />
           <LegendKey color="#FFD278" label="Melt-eligible estimate" />
           <LegendKey color="#47ECD2" label="Mantle flow (schematic depth)" line />
-          <OverlayLegendKeys showBoundaries={showBoundaries} showFaults={showFaults} showPlumes={showPlumes} />
+          <OverlayLegendKeys showBoundaries={showBoundaries} showFaults={showFaults} showPlumes={showPlumes} showSlabs={showSlabs} />
           <LegendKey color="#ED7E3C" label="Active vent" />
           <LegendKey color="#B7BEC1" label="Dormant vent" />
         </div>
@@ -758,6 +898,7 @@ export default function MantleCrossSection({
           worldId={worldId}
           planeAngleDeg={planeAngleDeg}
           arcPosition={arcPosition}
+          arcLengthKm={displayedGeometry.arcLengthKm}
           worldRevision={worldRevision}
           onPlaneAngleChange={onPlaneAngleChange}
           previewTilt={previewTilt}
@@ -769,9 +910,16 @@ export default function MantleCrossSection({
             Great-circle tilt{" "}
             <span style={{ color: "#b8c3d3", fontVariantNumeric: "tabular-nums" }}>{previewTilt ?? planeAngleDeg}°</span>
             {" · "}
-            <span style={{ color: "#61ded0" }}>3,000 km cut</span>
+            <span style={{ color: "#61ded0" }}>{Math.round(displayedGeometry.arcLengthKm).toLocaleString()} km cut</span>
           </div>
         </div>
+
+        <DepthZoomControls
+          depthKm={depthKm}
+          previewDepthKm={previewDepthKm}
+          onPreviewDepthKmChange={setPreviewDepthKm}
+          onCommitDepthKm={onDepthKmChange}
+        />
 
         <div style={{ marginTop: 2 }}>
           <div>
@@ -798,7 +946,7 @@ export default function MantleCrossSection({
                     ));
                   }
                 }}
-                aria-label="Position of the 3,000 kilometre arc around the great circle"
+                aria-label={`Position of the ${Math.round(displayedGeometry.arcLengthKm).toLocaleString()} kilometre arc around the great circle`}
                 style={{ width: "100%", margin: "3px 0 0", accentColor: "#61ded0" }}
               />
             </label>
@@ -812,6 +960,7 @@ export default function MantleCrossSection({
           showBoundaries={showBoundaries}
           showFaults={showFaults}
           showPlumes={showPlumes}
+          showSlabs={showSlabs}
           onLayerToggle={onLayerToggle}
         />
 

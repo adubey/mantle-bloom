@@ -1049,8 +1049,23 @@ export function fetchCrossSection(
   showBoundaries = false,
   showFaults = false,
   showPlumes = false,
+  depthKm = 350,
+  showSlabs = true,
 ): Promise<CrossSectionResponse> {
-  return requestCrossSection(worldBase(API_BASE, worldId), planeAngleDeg, positionIndex, width, height, signal, fetch, showBoundaries, showFaults, showPlumes);
+  return requestCrossSection(
+    worldBase(API_BASE, worldId),
+    planeAngleDeg,
+    positionIndex,
+    width,
+    height,
+    signal,
+    fetch,
+    showBoundaries,
+    showFaults,
+    showPlumes,
+    depthKm,
+    showSlabs,
+  );
 }
 
 export function fetchPlates(worldId: WorldId): Promise<PlatesResponse> {
