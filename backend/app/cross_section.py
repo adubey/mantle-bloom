@@ -30,7 +30,7 @@ ARC_LENGTH_KM = 3000.0
 ARC_POSITION_COUNT = 120
 SECTION_DEPTH_KM = 350.0
 VERTICAL_EXAGGERATION = 2.0
-MIN_DEPTH_KM = 350.0
+MIN_DEPTH_KM = SECTION_DEPTH_KM
 MAX_DEPTH_KM = slabs.Z_CMB_M / 1000.0
 TRANSITION_ZONE_DEPTH_KM = slabs.Z_660_M / 1000.0
 MIN_ARC_LENGTH_KM = 3000.0
@@ -323,18 +323,25 @@ def _dedupe_crossings(
 
 def _intersect_trace_with_plane(
     trace: np.ndarray, frame: _SectionFrame, spacing_rad: float,
-    *, max_reach_km: float = 0.0,
+    *, max_reach_km: float | None = 0.0,
 ) -> list[np.ndarray]:
     """Return deduplicated crossings whose down-dip reach can enter the visible arc,
-    or the single closest vertex within ``spacing_rad`` off-plane."""
+    or the single closest vertex within ``spacing_rad`` off-plane.
+
+    Passing ``max_reach_km=None`` retains all front-hemisphere crossings so oblique
+    slabs (whose apparent run can exceed down-dip length) are culled only after
+    computing signed exit and apparent run (#1275 review).
+    """
     if len(trace) == 0:
         return []
     normal = frame.plane_normal
     signed = trace @ normal
     spacing_km = spacing_rad * PLANET_RADIUS_KM
-    # Retain crossings outside the trench viewport whenever the slab's down-dip reach
-    # can still enter the visible wedge (#1275 review).
-    reach_km = frame.half_arc_angle * PLANET_RADIUS_KM + max(max_reach_km, 0.0) + spacing_km
+    reach_km = (
+        math.pi * PLANET_RADIUS_KM * 0.5
+        if max_reach_km is None
+        else frame.half_arc_angle * PLANET_RADIUS_KM + max(max_reach_km, 0.0) + spacing_km
+    )
     crossings: list[np.ndarray] = []
     for k in range(len(trace) - 1):
         s0, s1 = float(signed[k]), float(signed[k + 1])
@@ -569,9 +576,9 @@ def _ribbon_section_segments(
         if trace_info is None:
             continue
         trace, m, u_hat, s_hat, s_min, s_max = trace_info
-        max_reach_km = float(np.sum(np.maximum(rows.down_dip_length_m, 0.0))) / 1000.0
         seen_strike_spans: set[tuple[int, int]] = set()
-        for p_int in _intersect_trace_with_plane(trace, frame, spacing_rad, max_reach_km=max_reach_km):
+        # Defer angular culling until _walk_crossing_segments knows the oblique apparent run (#1275 review).
+        for p_int in _intersect_trace_with_plane(trace, frame, spacing_rad, max_reach_km=None):
             arc_int_km, _, t_sec = _project_world_to_section(frame, p_int)
             u_local = u_hat - float(np.dot(u_hat, p_int)) * p_int
             u_norm = float(np.linalg.norm(u_local))
@@ -1078,6 +1085,12 @@ def _subdivided_edge(
     depth_km: np.ndarray,
     elev_km: np.ndarray,
 ) -> list[tuple[float, float]]:
+    if len(arc_angles) == 0:
+        return []
+    # Fast path when all sample intervals already satisfy ARC_SUBDIV_STEP_RAD (normal renders; #1275 review).
+    if len(arc_angles) == 1 or float(np.max(np.abs(np.diff(arc_angles)))) <= ARC_SUBDIV_STEP_RAD:
+        xs, ys = _project_arc_depth(frame, arc_angles, depth_km, elev_km)
+        return list(zip(xs.tolist(), ys.tolist()))
     pts: list[tuple[float, float]] = []
     for i in range(len(arc_angles) - 1):
         a0, a1 = float(arc_angles[i]), float(arc_angles[i + 1])
@@ -1427,14 +1440,15 @@ def _draw_flow_arrows(
     line_samples: np.ndarray,
     flow_along: np.ndarray,
     depth_km: np.ndarray,
-    lith_base_km: np.ndarray,
+    col_lith_base_km: np.ndarray,
     asthenosphere_km: np.ndarray,
 ) -> None:
     line = frame.line
+    edges = _sample_angle_edges(arc_angles, frame)
     upper_bottom = min(frame.depth_km, TRANSITION_ZONE_DEPTH_KM)
     flow_max = max(float(np.max(np.abs(flow_along), initial=0.0)), 1e-15)
-    for j, value, depth, lith_base, asthenosphere in zip(
-        line_samples, flow_along, depth_km, lith_base_km, asthenosphere_km,
+    for j, value, depth, asthenosphere in zip(
+        line_samples, flow_along, depth_km, asthenosphere_km,
     ):
         if abs(value) < flow_max * 0.03 or asthenosphere <= 0.0:
             continue
@@ -1450,14 +1464,15 @@ def _draw_flow_arrows(
         head_x, head_y = end_x - ux * 5 * line, end_y - uy * 5 * line
         p1 = (head_x + nx * 3 * line, head_y + ny * 3 * line)
         p2 = (head_x - nx * 3 * line, head_y - ny * 3 * line)
-        # Skip glyphs whose shaft or head would spill outside the visible upper-mantle wedge
-        # (e.g., arc endpoints at 320x180 and 2,890 km depth; #1275 review).
+        # Check every glyph vertex against the local column's lithosphere base so arrows
+        # never paint into thicker neighboring lithosphere (#1275 review).
         inside = True
         for vx, vy in ((x, y), (end_x, end_y), p1, p2):
             v_alpha, v_depth = _inverse_project_arc_depth(frame, vx, vy)
+            local_i = int(np.clip(np.searchsorted(edges, v_alpha, side="right") - 1, 0, len(col_lith_base_km) - 1))
             if (
                 abs(v_alpha) > frame.half_arc_angle
-                or v_depth < lith_base
+                or v_depth < float(col_lith_base_km[local_i])
                 or v_depth > upper_bottom
             ):
                 inside = False
@@ -1555,11 +1570,12 @@ def render_png_base64(
     flow_along = np.sum(flow * tangent[line_samples], axis=1)
     upper_bottom = min(frame.depth_km, TRANSITION_ZONE_DEPTH_KM)
     # Use the same sea-level-relative base as _draw_mantle_shells / _draw_surface_columns.
-    lithosphere_base_km = hml_km[line_samples] - elev_km[line_samples]
+    col_lith_base_km = hml_km - elev_km
+    lithosphere_base_km = col_lith_base_km[line_samples]
     asthenosphere_thickness_km = np.maximum(upper_bottom - lithosphere_base_km, 0.0)
     flow_depth_km = lithosphere_base_km + asthenosphere_thickness_km * 0.5
     _draw_flow_arrows(
-        draw, frame, arc_angles, line_samples, flow_along, flow_depth_km, lithosphere_base_km, asthenosphere_thickness_km,
+        draw, frame, arc_angles, line_samples, flow_along, flow_depth_km, col_lith_base_km, asthenosphere_thickness_km,
     )
 
     image = image.resize((output_width, output_height), Image.Resampling.BOX)

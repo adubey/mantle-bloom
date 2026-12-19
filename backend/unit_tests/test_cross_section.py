@@ -865,6 +865,57 @@ def test_off_viewport_trench_remains_visible_when_body_enters_frame():
     assert segs[0].z_bot_km == pytest.approx(350.0, abs=1.0)
 
 
+def test_oblique_off_viewport_trench_enters_frame_via_apparent_run():
+    """Regression (#1275 review): apparent run exceeds down-dip length on oblique cuts, so a
+    trench at +2,000 km dipping 45 deg across a 75 deg oblique cut must still enter ±1,500 km."""
+    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 350.0, line=1)
+    alpha = 2000.0 / cross_section.PLANET_RADIUS_KM
+    center = np.array([math.cos(alpha), math.sin(alpha), 0.0])
+    t_vec = _unit_vec([-math.sin(alpha), math.cos(alpha), 0.0])
+    p_vec = np.array([0.0, 0.0, 1.0])
+    # Upper normal angled 75 deg from -t_vec (toward viewport along -arc, with strike component).
+    az = math.radians(75.0)
+    u_hat = _unit_vec(-math.cos(az) * t_vec + math.sin(az) * p_vec)
+    s_hat = _unit_vec(np.cross(center, u_hat))
+    d_rad = 900.0 / cross_section.PLANET_RADIUS_KM
+    pts = np.asarray([_unit_vec(center + s * s_hat) for s in np.linspace(-d_rad, d_rad, 19)])
+    front = _make_front(1, pts, pts, u_hat, attached_side=1, length_m=1_800_000.0)
+    ribbon = _make_ribbon([1], [0], [200_000.0], dip_shallow_deg=45.0, dip_deep_deg=45.0, hm_m=50_000.0)
+    segs = cross_section._ribbon_section_segments(_slab_test_world([front], ribbon), frame)
+    assert len(segs) == 1
+    assert segs[0].arc_end_km == pytest.approx(1453.6, abs=1.0)
+    assert segs[0].z_bot_km == pytest.approx(141.4, abs=1.0)
+
+
+def test_flow_arrows_do_not_paint_into_thick_neighbor_lithosphere(monkeypatch):
+    """Regression (#1275 review): arrow vertices must check each neighboring column's base."""
+    def _stepped_fields(_world, points):
+        fields = _sized_ocean_fields(len(points))
+        # 100 km total lithosphere (35 + 65) left of +100 km, stepping to 420 km (35 + 385) right.
+        arc_km = np.arctan2(points[:, 1], points[:, 0]) * cross_section.PLANET_RADIUS_KM
+        fields["mantle_lithosphere_thickness_m"] = np.where(arc_km >= 100.0, 385_000.0, 65_000.0)
+        return fields, np.zeros(len(points), dtype=bool), points
+
+    monkeypatch.setattr(cross_section, "_sample_fields", _stepped_fields)
+    monkeypatch.setattr(cross_section, "_biome_colors", lambda _w, pts, _e: np.zeros((len(pts), 3)))
+    monkeypatch.setattr(cross_section.orogeny, "moho_temperature_c", lambda hc, hm, lag: np.zeros_like(hc))
+    monkeypatch.setattr(cross_section, "_geotherm_temperature", lambda hc, hm, lag, depth: np.zeros_like(depth))
+    monkeypatch.setattr(cross_section.mantle, "world_flow_at", lambda _w, pts: np.tile([0.0, 1.0, 0.0], (len(pts), 1)))
+    world = SimpleNamespace(
+        node_density=4.0, sea_level_m=0.0, elapsed_years=0.0, solar_multiplier=1.0,
+        steps_taken=0, mantle_centers=[], pending_magma_parcels=[],
+    )
+    b64, _ = cross_section.render_png_base64(world, 0.0, 0, 1100, 611, depth_km=2890.0)
+    pixels = np.asarray(Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB"))
+    teal = np.all(pixels == (71, 236, 210), axis=-1)
+    frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 2890.0, line=1)
+    ys, xs = np.nonzero(teal)
+    for y, x in zip(ys, xs):
+        alpha, depth = cross_section._inverse_project_arc_depth(frame, float(x) + 0.5, float(y) + 0.5)
+        if alpha * cross_section.PLANET_RADIUS_KM >= 105.0:
+            assert depth >= 420.0 - 15.0
+
+
 def test_zero_thickness_ribbon_row_still_advances_horizontal_run():
     """Regression (#1275 review): a zero-volume row must advance h_cum rather than stall."""
     frame = cross_section._build_section_frame(0.0, 0, 1100, 611, 700.0, line=1)

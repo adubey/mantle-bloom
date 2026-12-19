@@ -1,3 +1,4 @@
+// Keep MIN/MAX synced with backend cross_section.py (derived from slabs.Z_CMB_M / 1000).
 export const PLANET_RADIUS_KM = 6_371;
 export const MIN_SECTION_DEPTH_KM = 350;
 export const MAX_SECTION_DEPTH_KM = 2_890;

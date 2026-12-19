@@ -326,6 +326,24 @@ function SectionPlaceholder({ width, height, depthKm }: { width: number; height:
       <text x={marginX} y="17" fill="#ebeff6" fontSize="11">Mantle cross-section · {roundedArc} km arc</text>
       <text x={marginX} y="31" fill="#a8b4c5" fontSize="10">{roundedDepth} km below sea level · vertical relief {Number(geom.verticalExaggeration.toPrecision(2))}× · geotherm illustrative</text>
       <path d={areaPath} fill="#756C94" />
+      {geom.depthKm >= 660 && (() => {
+        const y660 = sectionPoint(PLANET_RADIUS_KM - 660, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration).y;
+        return (
+          <g>
+            <path d={shellPath(PLANET_RADIUS_KM - 660, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration)} fill="none" stroke="#c4cee0" strokeWidth="1" strokeDasharray="4 4" />
+            <text x={centerX + 8} y={y660 - 2} fill="#c4cee0" fontSize="9">660 km transition zone</text>
+          </g>
+        );
+      })()}
+      {geom.u === 1 && (() => {
+        const yCmb = sectionPoint(PLANET_RADIUS_KM - 2_890, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration).y;
+        return (
+          <g>
+            <path d={shellPath(PLANET_RADIUS_KM - 2_890, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration)} fill="none" stroke="#d4a860" strokeWidth="1.5" />
+            <text x={centerX + 8} y={yCmb - 2} fill="#d4a860" fontSize="9">2,890 km CMB</text>
+          </g>
+        );
+      })()}
       <path d={surfacePath} fill="none" stroke="#e5e7ca" strokeWidth="1" />
 
       {placeholderTicks(geom.depthKm).map((tickKm) => {
