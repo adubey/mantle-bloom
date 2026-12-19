@@ -1,0 +1,430 @@
+{
+ "arm": "wet",
+ "seed": 1180873694,
+ "density": 2.0,
+ "step_years": 10000.0,
+ "seconds_generate": 4.9,
+ "seconds_total": 28.4,
+ "rows": [
+  {
+   "land_lake_area_mkm2": 7.833323524848402,
+   "land_lake_share_pct": 6.2626742179960475,
+   "bodies_land": 172,
+   "volume_km3_total": 662482.796930602,
+   "area_mkm2_lt10m": 2.5689022011444043,
+   "depth_share_lt10m": 0.3279453724840402,
+   "area_mkm2_nodes_1_2": 0.9999754474631829,
+   "area_mkm2_nodes_3_10": 2.8978088417503804,
+   "area_mkm2_nodes_gt10": 3.9355392356348395,
+   "step": 1,
+   "channel_depth_p50_p90_river": [
+    43.13438999195042,
+    102.26813512240635
+   ],
+   "land_water_residual_frac": -3.390959838354556e-16,
+   "lake_ledger_residual_frac": -1.3754428905558791e-15,
+   "rock_residual_frac": -1.952917373120327e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.37426477007988,
+   "land_lake_share_pct": 6.880687753870899,
+   "bodies_land": 176,
+   "volume_km3_total": 699929.0055316575,
+   "area_mkm2_lt10m": 2.6706367608549186,
+   "depth_share_lt10m": 0.31890999797340347,
+   "area_mkm2_nodes_1_2": 0.9872998168073164,
+   "area_mkm2_nodes_3_10": 2.5606803056519127,
+   "area_mkm2_nodes_gt10": 4.826284647620651,
+   "step": 2,
+   "channel_depth_p50_p90_river": [
+    40.124342712674164,
+    101.64572775183866
+   ],
+   "land_water_residual_frac": 3.639517125295107e-16,
+   "lake_ledger_residual_frac": -4.56097821385243e-16,
+   "rock_residual_frac": 0.0,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.042272984688946,
+   "land_lake_share_pct": 6.598198207462051,
+   "bodies_land": 170,
+   "volume_km3_total": 715426.6747096907,
+   "area_mkm2_lt10m": 2.295647281310881,
+   "depth_share_lt10m": 0.28544757006898225,
+   "area_mkm2_nodes_1_2": 1.0105505883164208,
+   "area_mkm2_nodes_3_10": 2.2376467532751096,
+   "area_mkm2_nodes_gt10": 4.794075643097416,
+   "step": 3,
+   "channel_depth_p50_p90_river": [
+    40.03091238109447,
+    101.02132229822261
+   ],
+   "land_water_residual_frac": -3.065372391848787e-17,
+   "lake_ledger_residual_frac": 5.25193857486736e-16,
+   "rock_residual_frac": 1.8509341108154387e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.5106379058477,
+   "land_lake_share_pct": 6.803873797940212,
+   "bodies_land": 185,
+   "volume_km3_total": 735236.782606989,
+   "area_mkm2_lt10m": 2.5036305958531027,
+   "depth_share_lt10m": 0.29417660856336586,
+   "area_mkm2_nodes_1_2": 1.0744095454522156,
+   "area_mkm2_nodes_3_10": 2.5137903309384475,
+   "area_mkm2_nodes_gt10": 4.922438029457035,
+   "step": 4,
+   "channel_depth_p50_p90_river": [
+    23.470490734275646,
+    97.17208888489293
+   ],
+   "land_water_residual_frac": -6.046548705620189e-17,
+   "lake_ledger_residual_frac": 2.2065758656335003e-16,
+   "rock_residual_frac": 0.0,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.061772452714873,
+   "land_lake_share_pct": 6.443334064992732,
+   "bodies_land": 175,
+   "volume_km3_total": 756831.9303435362,
+   "area_mkm2_lt10m": 2.3714500600296704,
+   "depth_share_lt10m": 0.2941598853030221,
+   "area_mkm2_nodes_1_2": 1.0203732747008207,
+   "area_mkm2_nodes_3_10": 2.3614094184169847,
+   "area_mkm2_nodes_gt10": 4.679989759597065,
+   "step": 5,
+   "channel_depth_p50_p90_river": [
+    35.958201235077766,
+    98.99534184130778
+   ],
+   "land_water_residual_frac": 9.196098867075309e-17,
+   "lake_ledger_residual_frac": -1.6199315573132735e-16,
+   "rock_residual_frac": 2.925395228569642e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.769636822171035,
+   "land_lake_share_pct": 7.204214817363018,
+   "bodies_land": 176,
+   "volume_km3_total": 774917.5664707947,
+   "area_mkm2_lt10m": 2.4932705405677287,
+   "depth_share_lt10m": 0.2843071601624761,
+   "area_mkm2_nodes_1_2": 1.0489457127255388,
+   "area_mkm2_nodes_3_10": 2.33588877840821,
+   "area_mkm2_nodes_gt10": 5.384802331037287,
+   "step": 6,
+   "channel_depth_p50_p90_river": [
+    33.23827982743028,
+    96.31919384485334
+   ],
+   "land_water_residual_frac": -2.727127357487417e-16,
+   "lake_ledger_residual_frac": 5.167303760219854e-16,
+   "rock_residual_frac": 1.9416820062769124e-05,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.459733641822343,
+   "land_lake_share_pct": 6.962514398418872,
+   "bodies_land": 174,
+   "volume_km3_total": 748448.2453316312,
+   "area_mkm2_lt10m": 2.4294757114229495,
+   "depth_share_lt10m": 0.28718111163835736,
+   "area_mkm2_nodes_1_2": 1.019099013514448,
+   "area_mkm2_nodes_3_10": 2.24851873743468,
+   "area_mkm2_nodes_gt10": 5.192115890873215,
+   "step": 7,
+   "channel_depth_p50_p90_river": [
+    27.946943659560482,
+    95.19576766864
+   ],
+   "land_water_residual_frac": 3.0641594070455594e-17,
+   "lake_ledger_residual_frac": 1.3301168649117266e-16,
+   "rock_residual_frac": -1.3666386585571697e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.823264170466492,
+   "land_lake_share_pct": 7.050525312762435,
+   "bodies_land": 195,
+   "volume_km3_total": 770415.6434065187,
+   "area_mkm2_lt10m": 2.6355700232681603,
+   "depth_share_lt10m": 0.2987069153035249,
+   "area_mkm2_nodes_1_2": 1.2197392810426548,
+   "area_mkm2_nodes_3_10": 2.386396530759419,
+   "area_mkm2_nodes_gt10": 5.217128358664419,
+   "step": 8,
+   "channel_depth_p50_p90_river": [
+    14.592104411006247,
+    90.97818070423796
+   ],
+   "land_water_residual_frac": 2.4183638493852793e-16,
+   "lake_ledger_residual_frac": 1.592739830515848e-16,
+   "rock_residual_frac": 1.3244418069248476e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.998658161474308,
+   "land_lake_share_pct": 7.189780226727199,
+   "bodies_land": 177,
+   "volume_km3_total": 877798.1811576765,
+   "area_mkm2_lt10m": 2.488736867558314,
+   "depth_share_lt10m": 0.2765675529506466,
+   "area_mkm2_nodes_1_2": 1.0152175548446896,
+   "area_mkm2_nodes_3_10": 2.3447738115997736,
+   "area_mkm2_nodes_gt10": 5.6386667950298435,
+   "step": 9,
+   "channel_depth_p50_p90_river": [
+    28.347436563852,
+    94.2240265694888
+   ],
+   "land_water_residual_frac": -1.5340050003927077e-16,
+   "lake_ledger_residual_frac": -2.4312114817559087e-16,
+   "rock_residual_frac": -1.2916607950801154e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 9.08279926313012,
+   "land_lake_share_pct": 7.410569437814601,
+   "bodies_land": 183,
+   "volume_km3_total": 784424.5101322503,
+   "area_mkm2_lt10m": 2.5693795069865644,
+   "depth_share_lt10m": 0.28288410131626135,
+   "area_mkm2_nodes_1_2": 1.0790853788094694,
+   "area_mkm2_nodes_3_10": 2.312266575777006,
+   "area_mkm2_nodes_gt10": 5.691447308543643,
+   "step": 10,
+   "channel_depth_p50_p90_river": [
+    25.58563004671157,
+    92.4275106197603
+   ],
+   "land_water_residual_frac": 3.0307381383303654e-17,
+   "lake_ledger_residual_frac": -5.00690104848355e-16,
+   "rock_residual_frac": 2.3617063814775188e-05,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.735669941540497,
+   "land_lake_share_pct": 7.148648158545416,
+   "bodies_land": 177,
+   "volume_km3_total": 751772.1333162894,
+   "area_mkm2_lt10m": 2.4507439225103407,
+   "depth_share_lt10m": 0.2805444732814806,
+   "area_mkm2_nodes_1_2": 1.0266292507966626,
+   "area_mkm2_nodes_3_10": 2.2159951682484595,
+   "area_mkm2_nodes_gt10": 5.4930455224953745,
+   "step": 11,
+   "channel_depth_p50_p90_river": [
+    22.147855965679376,
+    91.36347079124427
+   ],
+   "land_water_residual_frac": 2.44756586381106e-16,
+   "lake_ledger_residual_frac": 1.1229909451417844e-16,
+   "rock_residual_frac": -1.277565335650966e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.994112324377127,
+   "land_lake_share_pct": 7.198770450396261,
+   "bodies_land": 194,
+   "volume_km3_total": 748569.2648813844,
+   "area_mkm2_lt10m": 2.600423736968964,
+   "depth_share_lt10m": 0.28912511242726247,
+   "area_mkm2_nodes_1_2": 1.1446356649016807,
+   "area_mkm2_nodes_3_10": 2.4456142988418965,
+   "area_mkm2_nodes_gt10": 5.403862360633549,
+   "step": 12,
+   "channel_depth_p50_p90_river": [
+    5.639759036781159,
+    87.85535485686462
+   ],
+   "land_water_residual_frac": 3.016055147167003e-17,
+   "lake_ledger_residual_frac": 4.3119469734093453e-16,
+   "rock_residual_frac": -1.2562074057108123e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.466769563656216,
+   "land_lake_share_pct": 6.771701178813025,
+   "bodies_land": 186,
+   "volume_km3_total": 762036.3488936716,
+   "area_mkm2_lt10m": 2.4979750877316915,
+   "depth_share_lt10m": 0.2950328420953254,
+   "area_mkm2_nodes_1_2": 1.0733935901074345,
+   "area_mkm2_nodes_3_10": 2.2930312784878124,
+   "area_mkm2_nodes_gt10": 5.100344695060968,
+   "step": 13,
+   "channel_depth_p50_p90_river": [
+    21.329677577177605,
+    89.42721633779595
+   ],
+   "land_water_residual_frac": -1.225355877840126e-16,
+   "lake_ledger_residual_frac": 3.163562559976967e-16,
+   "rock_residual_frac": -1.2267621777043036e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 9.050110416639333,
+   "land_lake_share_pct": 7.39264159927624,
+   "bodies_land": 182,
+   "volume_km3_total": 766904.0689968016,
+   "area_mkm2_lt10m": 2.508172805632087,
+   "depth_share_lt10m": 0.27714278502288947,
+   "area_mkm2_nodes_1_2": 1.042350606088981,
+   "area_mkm2_nodes_3_10": 2.293275226337962,
+   "area_mkm2_nodes_gt10": 5.714484584212388,
+   "step": 14,
+   "channel_depth_p50_p90_river": [
+    15.1785445882857,
+    87.63479153619026
+   ],
+   "land_water_residual_frac": 0.0,
+   "lake_ledger_residual_frac": -5.589290298298125e-16,
+   "rock_residual_frac": 1.6121705878862374e-05,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.738080872754452,
+   "land_lake_share_pct": 7.156912712248926,
+   "bodies_land": 175,
+   "volume_km3_total": 747289.9059450752,
+   "area_mkm2_lt10m": 2.46031321560806,
+   "depth_share_lt10m": 0.28156219328197984,
+   "area_mkm2_nodes_1_2": 0.9479475179578837,
+   "area_mkm2_nodes_3_10": 2.3258221590251953,
+   "area_mkm2_nodes_gt10": 5.464311195771374,
+   "step": 15,
+   "channel_depth_p50_p90_river": [
+    10.09730108757081,
+    86.47821957767593
+   ],
+   "land_water_residual_frac": -1.529354931977491e-16,
+   "lake_ledger_residual_frac": 2.9221801844610973e-16,
+   "rock_residual_frac": 1.2426614795498684e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.994507627946573,
+   "land_lake_share_pct": 7.202205595746017,
+   "bodies_land": 193,
+   "volume_km3_total": 748402.8353002497,
+   "area_mkm2_lt10m": 2.6322165559762336,
+   "depth_share_lt10m": 0.29264709807991596,
+   "area_mkm2_nodes_1_2": 1.1025736226691376,
+   "area_mkm2_nodes_3_10": 2.323301450916051,
+   "area_mkm2_nodes_gt10": 5.568632554361385,
+   "step": 16,
+   "channel_depth_p50_p90_river": [
+    0.0,
+    81.77718122680238
+   ],
+   "land_water_residual_frac": -1.208737251015479e-16,
+   "lake_ledger_residual_frac": 4.664892105547962e-16,
+   "rock_residual_frac": 1.2297917573320325e-16,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.218450703318313,
+   "land_lake_share_pct": 6.5717893916846295,
+   "bodies_land": 186,
+   "volume_km3_total": 706427.4481281342,
+   "area_mkm2_lt10m": 2.398524362395744,
+   "depth_share_lt10m": 0.2918462918354316,
+   "area_mkm2_nodes_1_2": 1.0128073302989669,
+   "area_mkm2_nodes_3_10": 2.5044439444444677,
+   "area_mkm2_nodes_gt10": 4.701199428574879,
+   "step": 17,
+   "channel_depth_p50_p90_river": [
+    7.774366882587655,
+    84.46827068124999
+   ],
+   "land_water_residual_frac": 1.8401985418505998e-16,
+   "lake_ledger_residual_frac": -4.55472469192425e-16,
+   "rock_residual_frac": 3.916107787760204e-05,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.221047100253326,
+   "land_lake_share_pct": 6.686399939125031,
+   "bodies_land": 188,
+   "volume_km3_total": 695202.5751799667,
+   "area_mkm2_lt10m": 2.4113167074087434,
+   "depth_share_lt10m": 0.2933101681578299,
+   "area_mkm2_nodes_1_2": 1.0784683664174277,
+   "area_mkm2_nodes_3_10": 2.437078796553694,
+   "area_mkm2_nodes_gt10": 4.705499937282204,
+   "step": 18,
+   "channel_depth_p50_p90_river": [
+    5.366558300365256,
+    83.03717912444746
+   ],
+   "land_water_residual_frac": -3.0343755372746336e-17,
+   "lake_ledger_residual_frac": -5.993099053541661e-16,
+   "rock_residual_frac": 1.0492286712305075e-05,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.643770976684863,
+   "land_lake_share_pct": 7.070325771140149,
+   "bodies_land": 178,
+   "volume_km3_total": 733390.2794367123,
+   "area_mkm2_lt10m": 2.512757695151484,
+   "depth_share_lt10m": 0.2907015586055242,
+   "area_mkm2_nodes_1_2": 0.9646392322045186,
+   "area_mkm2_nodes_3_10": 2.321041085723859,
+   "area_mkm2_nodes_gt10": 5.358090658756486,
+   "step": 19,
+   "channel_depth_p50_p90_river": [
+    2.2648830980089922,
+    80.9192021051432
+   ],
+   "land_water_residual_frac": -1.5323267394635864e-16,
+   "lake_ledger_residual_frac": 4.541949569504183e-17,
+   "rock_residual_frac": 0.0,
+   "nodes": 63033,
+   "perturbation_applied": true
+  },
+  {
+   "land_lake_area_mkm2": 8.785432573973171,
+   "land_lake_share_pct": 7.0371879952365495,
+   "bodies_land": 192,
+   "volume_km3_total": 746125.9731699995,
+   "area_mkm2_lt10m": 2.549803207787345,
+   "depth_share_lt10m": 0.29023080950403424,
+   "area_mkm2_nodes_1_2": 1.063868769785692,
+   "area_mkm2_nodes_3_10": 2.4438950959794568,
+   "area_mkm2_nodes_gt10": 5.277668708208023,
+   "step": 20,
+   "channel_depth_p50_p90_river": [
+    0.0,
+    77.5188583397046
+   ],
+   "land_water_residual_frac": 0.0,
+   "lake_ledger_residual_frac": 1.4915321168886746e-16,
+   "rock_residual_frac": 0.0,
+   "nodes": 63033,
+   "perturbation_applied": true
+  }
+ ]
+}
