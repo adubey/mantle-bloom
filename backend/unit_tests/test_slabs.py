@@ -356,3 +356,73 @@ def test_detach_ribbon_preserves_live_ledger_closure():
     assert slabs.ribbon_volume(ribbon, 3) == 0.0
     assert abs(slabs.ledger_residual(ribbon, inventory, ledger)) <= 1e-12
     assert slabs.ledger_closes(ribbon, inventory, ledger)
+
+
+def test_jam_break_time_years_linear_and_nan_fallback():
+    assert math.isclose(slabs.jam_break_time_years(0.0), 10.0e6)
+    assert math.isclose(slabs.jam_break_time_years(20.0e6), 10.0e6)
+    assert math.isclose(slabs.jam_break_time_years(40.0e6), 15.0e6)
+    assert math.isclose(slabs.jam_break_time_years(60.0e6), 20.0e6)
+    assert math.isclose(slabs.jam_break_time_years(120.0e6), 20.0e6)
+    assert math.isclose(slabs.jam_break_time_years(math.nan), 15.0e6)
+    assert math.isclose(slabs.jam_break_time_years(math.inf), 15.0e6)
+
+
+def test_ribbon_necking_age_years_band_fallback_and_undated():
+    assert math.isclose(slabs.ribbon_necking_age_years(slabs.SlabRibbon()), slabs.T_BREAK_UNDATED_AGE_YEARS)
+    ds, dd = slabs.compute_dips_rad(False)
+    # Single shallow segment (< 100 km depth) falls back to whole ribbon.
+    shallow = slabs.ribbon_add(
+        slabs.SlabRibbon(), 1, 0.0, 1.0e6, 1.0e15, 1.0e10, 25.0e6, 1.0e19,
+        down_dip_length_m=100_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    assert math.isclose(slabs.ribbon_necking_age_years(shallow), 25.0e6)
+    # Band-only: youngest segment (0..185 km, age 20 Myr) overlaps [100, 300] km;
+    # deep segment (> 300 km, age 80 Myr) must not bias necking age.
+    mixed = slabs.ribbon_add(
+        slabs.SlabRibbon(), 1, 1.0e6, 2.0e6, 1.0e15, 1.0e10, 20.0e6, 1.0e19,
+        down_dip_length_m=400_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    mixed = slabs.ribbon_add(
+        mixed, 1, 0.0, 1.0e6, 1.0e15, 1.0e10, 80.0e6, 1.0e19,
+        down_dip_length_m=400_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    segs = slabs.walk_ribbon_geometry(mixed)
+    assert segs[0].z_bot_m > slabs.NECKING_Z_MIN_M and segs[0].z_top_m < slabs.NECKING_Z_MAX_M
+    assert segs[1].z_top_m > slabs.NECKING_Z_MIN_M and segs[1].z_top_m < slabs.NECKING_Z_MAX_M
+    # Replace the deep segment with one wholly below 300 km and confirm only the band age counts.
+    deep_only = slabs.ribbon_add(
+        slabs.SlabRibbon(), 1, 2.0e6, 3.0e6, 1.0e15, 1.0e10, 20.0e6, 1.0e19,
+        down_dip_length_m=700_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    deep_only = slabs.ribbon_add(
+        deep_only, 1, 0.0, 1.0e6, 1.0e15, 1.0e10, 80.0e6, 1.0e19,
+        down_dip_length_m=200_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    assert math.isclose(slabs.ribbon_necking_age_years(deep_only), 20.0e6)
+    # All-undated rows fall back to T_BREAK_UNDATED_AGE_YEARS.
+    undated = slabs.ribbon_add(
+        slabs.SlabRibbon(), 1, 0.0, 1.0e6, 1.0e15, 1.0e10, math.nan, 1.0e19,
+        down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    assert math.isclose(slabs.ribbon_necking_age_years(undated), slabs.T_BREAK_UNDATED_AGE_YEARS)
+
+
+def test_detach_ribbon_rows_3d_preserves_buried_depths_and_offsets():
+    mid = np.array([1.0, 0.0, 0.0])
+    upper = np.array([0.0, 0.0, 1.0])
+    ds, dd = slabs.compute_dips_rad(False)
+    r = slabs.SlabRibbon()
+    r = slabs.ribbon_add(r, 7, 1.0e6, 2.0e6, 1.0e15, 1.0e10, 30.0e6, 1.0e19, down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd)
+    r = slabs.ribbon_add(r, 7, 0.0, 1.0e6, 2.0e15, 2.0e10, 50.0e6, 2.0e19, down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd)
+    ledger = slabs.SlabLedger(opening_balance_m3=3.0e15)
+    segs = slabs.walk_ribbon_geometry(r)
+    assert segs[-1].z_mid_m > 200_000.0
+
+    r_out, inv = slabs.detach_ribbon(r, slabs.SlabInventory(), 7, mid, 4.0e6, upper_normal=upper)
+    assert len(r_out) == 0
+    assert len(inv) == 2
+    np.testing.assert_allclose(sorted(inv.depth_m.tolist()), sorted(s.z_mid_m for s in segs), rtol=1e-12)
+    assert np.all(inv.position[:, 2] > 0.0)
+    assert inv.position[np.argmax(inv.depth_m), 2] > inv.position[np.argmin(inv.depth_m), 2]
+    assert slabs.ledger_closes(r_out, inv, ledger)

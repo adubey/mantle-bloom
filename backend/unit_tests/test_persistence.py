@@ -932,3 +932,53 @@ def test_legacy_migration_preserves_blocked_contact_response_on_first_solve():
         inputs_by_id[p.plate_id] = torque.gather_boundary_force_inputs(p, nb, sp, reach, world=loaded)
     _, _, cap, pairs = torque._blocked_contact_response(loaded, plates, inputs_by_id, idx_by_id, sp)
     assert len(cap) >= 1 and (a, b) in pairs
+
+
+def test_interrupted_jam_round_trips_v5_save_bit_identically():
+    from app import contact_fronts, slabs
+
+    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.simulate_climate_biomes = False
+    step_world(world, 500_000.0)
+    f = next(cf for cf in world.contact_fronts if len(cf.side_a_points) and len(cf.side_b_points))
+    a, b = f.plate_ids
+    ds, dd = slabs.compute_dips_rad(False)
+    f.attached_side = a
+    f.c_a_m = 200_000.0
+    f.onset_a_years = 0.0
+    f.last_consumption_a_years = 0.0
+    f.jam_clock_years = 6_000_000.0
+    f.jam_break_age_years = 40_000_000.0
+    f.last_jam_years = 6_000_000.0
+    world.elapsed_years = 8_000_000.0  # paused 2 Myr
+    world.slab_ribbons = slabs.ribbon_add(
+        slabs.SlabRibbon(), f.front_id, 0.0, 1_000_000.0, 2.0e15, 2.0e10, 40_000_000.0, 2.0e19,
+        down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    world.slab_inventory = slabs.SlabInventory()
+
+    def advance_jam(w, n_steps):
+        target = next(cf for cf in w.contact_fronts if cf.front_id == f.front_id)
+        for _ in range(n_steps):
+            t1 = w.elapsed_years + 1_000_000.0
+            contact_fronts._advance_jam_and_detach(
+                w, target, True, np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0]),
+                t1, 1_000_000.0, None,
+            )
+            w.elapsed_years = t1
+
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    f_orig = next(cf for cf in world.contact_fronts if cf.front_id == f.front_id)
+    f_load = next(cf for cf in loaded.contact_fronts if cf.front_id == f.front_id)
+    assert f_load.jam_clock_years == f_orig.jam_clock_years == 6_000_000.0
+    assert f_load.jam_break_age_years == f_orig.jam_break_age_years == 40_000_000.0
+    assert f_load.last_jam_years == f_orig.last_jam_years == 6_000_000.0
+
+    # Resume both for 9 Myr -> detach at T_break(40 Myr) = 15 Myr total jam clock.
+    advance_jam(world, 9)
+    advance_jam(loaded, 9)
+    assert f_orig.attached_side == -1 and f_load.attached_side == -1
+    assert len(world.slab_ribbons) == 0 and len(loaded.slab_ribbons) == 0
+    np.testing.assert_array_equal(loaded.slab_inventory.depth_m, world.slab_inventory.depth_m)
+    np.testing.assert_array_equal(loaded.slab_inventory.position, world.slab_inventory.position)
+    np.testing.assert_array_equal(loaded.slab_inventory.volume_m3, world.slab_inventory.volume_m3)

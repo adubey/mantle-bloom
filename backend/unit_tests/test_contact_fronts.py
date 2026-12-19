@@ -671,3 +671,239 @@ def test_commit_applies_velocity_dependent_shallow_clamp(dt_yr):
     contact_fronts.commit_deform_pass(world, dt_yr)
     assert len(world.slab_ribbons) >= 1
     np.testing.assert_allclose(world.slab_ribbons.dip_shallow_rad, math.radians(18.0), atol=1e-2)
+
+
+def test_asymmetric_95_5_overlap_remapping_excludes_minor_fragment():
+    world = _fake_world()
+    pts_a = _band_points(np.zeros(20), np.linspace(-5.0, 5.0, 20))
+    pts_b = _band_points(np.full(20, 0.3), np.linspace(-5.0, 5.0, 20))
+    pa = _fake_plate(0, pts_a, crust_type="oceanic")
+    pb = _fake_plate(1, pts_b, crust_type="oceanic")
+    world.plates = [pa, pb]
+
+    # Parent front spans 20 nodes; chunk 0 overlaps 19 nodes (95%), chunk 1 overlaps 1 node (5%).
+    ds, dd = slabs.compute_dips_rad(False)
+    parent = contact_fronts.ContactFront(
+        front_id=10, plate_ids=(0, 1),
+        side_a_points=pts_a.copy(), side_b_points=pts_b.copy(),
+        normal=np.array([0.0, 0.0, 1.0]), length_m=1_000_000.0,
+        attached_side=0, c_a_m=200_000.0, onset_a_years=0.0,
+    )
+    world.slab_ribbons = slabs.ribbon_add(
+        slabs.SlabRibbon(), 10, 0.0, 1.0e6, 2.0e15, 2.0e10, 40.0e6, 2.0e19,
+        down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    counts = np.array([[38], [2]], dtype=np.int64)
+    # Use parent_total = 40; chunk 1 only has 2/40 = 5% of parent -> ineligible when chunk share < 0.35.
+    shares_low = np.array([[0.95], [0.05]])
+    dist = contact_fronts._distribute_parent_ribbons(
+        world, {0}, {0: [0, 1]}, [parent], shares_low, counts, pa, pb, 2.0e6,
+    )
+    assert len(dist[0]) == 1 and len(dist[1]) == 0
+    assert math.isclose(float(dist[0][0][1].volume_m3.sum()), 2.0e15)
+    assert math.isclose(float(dist[0][0][1].down_dip_length_m[0]), 300_000.0)
+
+    # All-minor shatter (< 0.35 chunk share and < 0.25 parent share) detaches in 3-D.
+    world.slab_ribbons = slabs.ribbon_add(
+        slabs.SlabRibbon(), 10, 1.0e6, 2.0e6, 1.0e15, 1.0e10, 40.0e6, 1.0e19,
+        down_dip_length_m=200_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    world.slab_ribbons = slabs.ribbon_add(
+        world.slab_ribbons, 10, 0.0, 1.0e6, 1.0e15, 1.0e10, 40.0e6, 1.0e19,
+        down_dip_length_m=400_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    world.slab_inventory = slabs.SlabInventory()
+    shatter = contact_fronts._distribute_parent_ribbons(
+        world, {0}, {0: [0, 1, 2, 3, 4]}, [parent],
+        np.full((5, 1), 0.1), np.full((5, 1), 2, dtype=np.int64), pa, pb, 2.0e6,
+    )
+    assert not any(shatter.values())
+    assert len(world.slab_ribbons) == 0
+    assert len(world.slab_inventory) == 2
+    assert np.all(world.slab_inventory.depth_m > 0.0)
+
+
+def test_resolve_conflict_chunk_overlap_weighted_95_5_and_60_40_down_dip_invariant():
+    world = _fake_world()
+    pts_a = _band_points(np.zeros(20), np.linspace(-5.0, 5.0, 20))
+    pts_b = _band_points(np.full(20, 0.3), np.linspace(-5.0, 5.0, 20))
+    pa = _fake_plate(0, pts_a, crust_type="oceanic")
+    pb = _fake_plate(1, pts_b, crust_type="oceanic")
+    world.plates = [pa, pb]
+    ds, dd = slabs.compute_dips_rad(False)
+    p0 = contact_fronts.ContactFront(
+        front_id=1, plate_ids=(0, 1),
+        side_a_points=pts_a[:19].copy(), side_b_points=pts_b[:19].copy(),
+        normal=np.array([0.0, 0.0, 1.0]), length_m=950_000.0,
+        attached_side=0, c_a_m=100_000.0, onset_a_years=0.0,
+        polarity=contact_fronts.CollisionPolarity(0, "consumption", False, None, {}, 0.0, 0.0),
+    )
+    p1 = contact_fronts.ContactFront(
+        front_id=2, plate_ids=(0, 1),
+        side_a_points=pts_a[19:].copy(), side_b_points=pts_b[19:].copy(),
+        normal=np.array([0.0, 0.0, 1.0]), length_m=50_000.0,
+        attached_side=-1,
+        polarity=contact_fronts.CollisionPolarity(1, "consumption", False, None, {}, 0.0, 0.0),
+    )
+    rows0 = slabs.ribbon_add(
+        slabs.SlabRibbon(), 1, 0.0, 1.0e6, 2.0e15, 2.0e10, 40.0e6, 2.0e19,
+        down_dip_length_m=250_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    chunk = contact_fronts._BuiltChunk(
+        (0, 1), np.arange(20), np.arange(20), pts_a, pts_b, np.array([0.0, 0.0, 1.0]), 1_000_000.0, "convergent",
+    )
+    tol = line_spacing_rad(1.0)
+    out = contact_fronts._resolve_conflict_chunk(
+        world, chunk, [p0, p1], [(p0, rows0), (p1, slabs.SlabRibbon())],
+        {0: 0, 1: 1}, set(), 0, [p0, p1], [p0, p1], pa, pb, tol, 2.0e6, None, tol_a=tol, tol_b=tol,
+    )
+    assert len(out) == 2
+    by_lower = {f.polarity.lower_plate_id: f for _, f in out}
+    assert by_lower[0].attached_side == 0
+    assert by_lower[1].attached_side == -1  # 5% minor overlap gets no attachment or ribbon
+    assert math.isclose(slabs.ribbon_volume(world.slab_ribbons, by_lower[0].front_id), 2.0e15)
+    assert math.isclose(float(world.slab_ribbons.down_dip_length_m[0]), 250_000.0)
+
+
+def test_non_commit_transfers_preserve_3d_depths():
+    ds, dd = slabs.compute_dips_rad(False)
+    pts_a = _band_points(np.zeros(4), np.linspace(-1.0, 1.0, 4))
+    pts_b = _band_points(np.full(4, 0.2), np.linspace(-1.0, 1.0, 4))
+    pa = _fake_plate(0, pts_a, crust_type="oceanic")
+    pb = _fake_plate(1, pts_b, crust_type="oceanic")
+
+    def make_two_row_ribbon(fid: int) -> slabs.SlabRibbon:
+        r = slabs.ribbon_add(
+            slabs.SlabRibbon(), fid, 1.0e6, 2.0e6, 1.0e15, 1.0e10, 40.0e6, 1.0e19,
+            down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+        )
+        return slabs.ribbon_add(
+            r, fid, 0.0, 1.0e6, 1.0e15, 1.0e10, 40.0e6, 1.0e19,
+            down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+        )
+
+    # 1. Opposite-side merge detaches losing side in 3-D and preserves jam from longer jammed same-side part.
+    world = _fake_world()
+    world.plates = [pa, pb]
+    win_short = contact_fronts.ContactFront(
+        1, (0, 1), pts_a, pts_b, np.array([0.0, 0.0, 1.0]), 300_000.0,
+        attached_side=0, c_a_m=100_000.0, jam_clock_years=0.0,
+    )
+    win_jam = contact_fronts.ContactFront(
+        2, (0, 1), pts_a, pts_b, np.array([0.0, 0.0, 1.0]), 800_000.0,
+        attached_side=0, c_a_m=200_000.0, jam_clock_years=5.0e6, jam_break_age_years=30.0e6, last_jam_years=6.0e6,
+    )
+    opp = contact_fronts.ContactFront(
+        3, (0, 1), pts_a, pts_b, np.array([0.0, 0.0, 1.0]), 400_000.0,
+        attached_side=1, c_b_m=100_000.0,
+    )
+    target = contact_fronts.ContactFront(10, (0, 1), pts_a, pts_b, np.array([0.0, 0.0, 1.0]), 1_000_000.0)
+    contact_fronts._merge_contributing_parts(
+        world, [(win_short, make_two_row_ribbon(1)), (win_jam, make_two_row_ribbon(2)), (opp, make_two_row_ribbon(3))],
+        target, pa, pb, 7.0e6,
+    )
+    assert target.jam_clock_years == 5.0e6
+    assert target.jam_break_age_years == 30.0e6
+    assert target.last_jam_years == 6.0e6
+    assert len(world.slab_inventory) == 2
+    assert np.all(world.slab_inventory.depth_m > 0.0)
+
+    # 2. Missing-plate retirement detaches in 3-D.
+    world_miss = _fake_world()
+    world_miss.plates = [pa]
+    world_miss.contact_fronts = [
+        contact_fronts.ContactFront(
+            5, (0, 1), pts_a, pts_b, np.array([0.0, 0.0, 1.0]), 500_000.0, attached_side=0,
+        )
+    ]
+    world_miss.slab_ribbons = make_two_row_ribbon(5)
+    contact_fronts.update_fronts(world_miss, {0: _contact(pa, 1)}, line_spacing_rad(1.0), 3.0 * line_spacing_rad(1.0))
+    assert len(world_miss.slab_inventory) == 2
+    assert np.all(world_miss.slab_inventory.depth_m > 0.0)
+
+    # 3. rehome_topology partial fused_weight > 0 preserves both buried depths.
+    # Plate 0 splits into 0 (matches first 2 pts) and 1 (merges with side b -> fused_weight > 0).
+    world_rh2 = _fake_world()
+    p_keep = _fake_plate(0, pts_a[:2], crust_type="oceanic")
+    p_fused = _fake_plate(1, np.vstack([pts_a[2:], pts_b]), crust_type="oceanic")
+    for p in (p_keep, p_fused):
+        p.all_points_and_elevation = lambda pts=p._points: (pts, np.zeros(len(pts)))
+        p.node_count = lambda pts=p._points: len(pts)
+    world_rh2.plates = [p_keep, p_fused]
+    world_rh2.contact_fronts = [
+        contact_fronts.ContactFront(
+            9, (0, 1), pts_a, pts_b, np.array([0.0, 0.0, 1.0]), 500_000.0, attached_side=0,
+        )
+    ]
+    world_rh2.slab_ribbons = make_two_row_ribbon(9)
+    contact_fronts.rehome_topology(world_rh2, {0: np.eye(3), 1: np.eye(3)}, [(0, 0), (0, 1), (1, 1)])
+    assert len(world_rh2.slab_inventory) == 2
+    assert np.all(world_rh2.slab_inventory.depth_m > 0.0)
+
+
+@pytest.mark.parametrize("dt_yr", [1_000_000.0, 2_000_000.0])
+def test_jam_clock_breakoff_suspend_reset_and_oceanic_guard(dt_yr):
+    ds, dd = slabs.compute_dips_rad(False)
+    pts = np.array([[1.0, 0.0, 0.0], [0.999, 0.0, 0.0447]])
+
+    def make_world(attached_crust: str, attached_hc: float, over_crust: str, over_hc: float, age_yr: float, *, with_ribbon: bool = True):
+        pa = _fake_plate(0, pts, crust_type=attached_crust)
+        pa._hc[:] = attached_hc
+        pb = _fake_plate(1, pts, crust_type=over_crust)
+        pb._hc[:] = over_hc
+        w = _fake_world()
+        w.plates = [pa, pb]
+        w.contact_fronts = [
+            contact_fronts.ContactFront(
+                10, (0, 1), pts.copy(), pts.copy(), np.array([0.0, 0.0, 1.0]), 1_000_000.0,
+                attached_side=0, c_a_m=100_000.0, onset_a_years=0.0, last_consumption_a_years=0.0,
+            )
+        ]
+        if with_ribbon:
+            w.slab_ribbons = slabs.ribbon_add(
+                slabs.SlabRibbon(), 10, 0.0, 1.0e6, 2.0e15, 2.0e10, age_yr, 2.0e19,
+                down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+            )
+        return w, pa, pb
+
+    def step_commit(w, pa, pb):
+        w.slab_step = contact_fronts.SlabStep(
+            node_front_id={0: np.array([10, 10], dtype=np.int64), 1: np.array([10, 10], dtype=np.int64)},
+            node_keys={0: pa.cell_keys.copy(), 1: pb.cell_keys.copy()},
+        )
+        contact_fronts.commit_deform_pass(w, dt_yr)
+        w.elapsed_years += dt_yr
+
+    # 1. Undated ribbon on continental attached plate breaks at T_break(NaN) = 15 Myr (rounded up to dt_yr).
+    w_jam, pa, pb = make_world("continental", 50_000.0, "oceanic", 7_000.0, math.nan)
+    target_steps = math.ceil(15.0e6 / dt_yr)
+    for k in range(target_steps):
+        step_commit(w_jam, pa, pb)
+        if k < target_steps - 1:
+            assert w_jam.contact_fronts[0].attached_side == 0  # active jam suspends T_dead (10 Myr)
+    assert w_jam.contact_fronts[0].attached_side == -1
+    assert len(w_jam.slab_ribbons) == 0
+    assert len(w_jam.slab_inventory) == 1
+    assert float(w_jam.slab_inventory.depth_m[0]) > 0.0
+
+    # 2. Jam pause & reset after T_dead (10 Myr unjammed resets jam_clock_years to 0).
+    w_reset, pa, pb = make_world("continental", 50_000.0, "oceanic", 7_000.0, 20.0e6)
+    step_commit(w_reset, pa, pb)
+    assert w_reset.contact_fronts[0].jam_clock_years == dt_yr
+    pa._hc[:] = 7_000.0  # unjam
+    pa._codes[:] = CRUST_TYPE_OCEANIC
+    for _ in range(int(10.0e6 / dt_yr)):
+        step_commit(w_reset, pa, pb)
+    assert w_reset.contact_fronts[0].jam_clock_years == 0.0
+    assert math.isnan(w_reset.contact_fronts[0].jam_break_age_years)
+
+    # 3. Oceanic attached side facing thick continental overriding plate must NOT falsely jam.
+    w_oc, pa, pb = make_world("oceanic", 7_000.0, "continental", 60_000.0, 40.0e6)
+    step_commit(w_oc, pa, pb)
+    assert w_oc.contact_fronts[0].jam_clock_years == 0.0
+
+    # 4. Empty ribbon never detaches under jam.
+    w_emp, pa, pb = make_world("continental", 50_000.0, "oceanic", 7_000.0, 40.0e6, with_ribbon=False)
+    step_commit(w_emp, pa, pb)
+    assert w_emp.contact_fronts[0].attached_side == 0
+    assert w_emp.contact_fronts[0].jam_clock_years == 0.0

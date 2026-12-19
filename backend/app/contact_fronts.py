@@ -39,6 +39,7 @@ MATCH_SPACINGS = 1.5
 MAX_MATCH_DISTANCE_M = 625_000.0
 MIN_TOTAL_INHERIT = 0.5
 MIN_TOP_INHERIT = 0.35
+MIN_PARENT_SPLIT_SHARE = 0.25
 MIN_POLARITY_SHARE = 0.15
 T_DEAD_YEARS = 10_000_000.0
 FRONT_EXPIRY_YEARS = 5_000_000.0
@@ -358,14 +359,13 @@ def _compute_overlap_shares(
     plate_b,
     tol_a: float,
     tol_b: float,
-) -> np.ndarray:
-    """`(len(chunks), len(stored))` matrix where entry `(i, j)` is the share of chunk `i`'s nodes whose nearest
-    rotated node of stored front `j` on the same side lies within `tol`. Each chunk node votes for at most one
-    stored front (its nearest within `tol`), so row sums stay <= 1.0."""
+) -> tuple[np.ndarray, np.ndarray]:
+    """`(shares, counts)` matrices of shape `(len(chunks), len(stored))`. Each chunk node votes for
+    at most one stored front (its nearest within `tol`), so `shares` row sums stay <= 1.0."""
     n_chunks, n_stored = len(chunks), len(stored)
-    shares = np.zeros((n_chunks, n_stored), dtype=np.float64)
+    counts = np.zeros((n_chunks, n_stored), dtype=np.int64)
     if not n_chunks or not n_stored:
-        return shares
+        return np.zeros((n_chunks, n_stored), dtype=np.float64), counts
 
     def side_votes(chunk_pts_list: list[np.ndarray], stored_pts_list: list[np.ndarray], tol: float) -> np.ndarray:
         pts_all = [p for p in stored_pts_list if len(p)]
@@ -388,8 +388,9 @@ def _compute_overlap_shares(
     stored_b = [geometry.to_world(plate_b.frame, f.side_b_points) for f in stored]
     va = side_votes([c.pts_a_world for c in chunks], stored_a, tol_a)
     vb = side_votes([c.pts_b_world for c in chunks], stored_b, tol_b)
+    counts = va + vb
     totals = np.array([len(c.idx_a) + len(c.idx_b) for c in chunks], dtype=np.float64)
-    return (va + vb) / np.maximum(totals[:, None], 1.0)
+    return counts / np.maximum(totals[:, None], 1.0), counts
 
 
 def clone_polarity(pol: CollisionPolarity, *, parent_id: int | None = None) -> CollisionPolarity:
@@ -457,11 +458,18 @@ def _clear_attached_state(front: ContactFront) -> None:
     front.last_jam_years = math.nan
 
 
+def _front_upper_normal(front: ContactFront) -> np.ndarray | None:
+    """Unit normal pointing from the attached side toward the overriding plate, or `None` if unattached."""
+    if front.attached_side < 0:
+        return None
+    return front.normal if front.attached_side == front.plate_ids[0] else -front.normal
+
+
 def _front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
     pts = []
-    if len(front.side_a_points):
+    if plate_a is not None and len(front.side_a_points):
         pts.append(geometry.to_world(plate_a.frame, front.side_a_points))
-    if len(front.side_b_points):
+    if plate_b is not None and len(front.side_b_points):
         pts.append(geometry.to_world(plate_b.frame, front.side_b_points))
     if not pts:
         return np.array([1.0, 0.0, 0.0])
@@ -494,6 +502,16 @@ def _merge_contributing_parts(
     opposite = [(p, r) for p, r in attached_parts if p.attached_side != win_side]
 
     _copy_front_state(winner, target)
+    jammed_parts = [p for p, _ in same_side if p.jam_clock_years > 0.0]
+    if jammed_parts:
+        jam_winner = max(jammed_parts, key=lambda p: (p.length_m, -p.front_id))
+        target.jam_clock_years = jam_winner.jam_clock_years
+        target.jam_break_age_years = jam_winner.jam_break_age_years
+        target.last_jam_years = jam_winner.last_jam_years
+    else:
+        target.jam_clock_years = 0.0
+        target.jam_break_age_years = math.nan
+        target.last_jam_years = math.nan
     total_len = sum(max(p.length_m, 1.0) for p, _ in same_side)
     mean_c = sum(p.side_c(win_side) * max(p.length_m, 1.0) for p, _ in same_side) / total_len
     other_id = target.plate_ids[1] if win_side == target.plate_ids[0] else target.plate_ids[0]
@@ -519,10 +537,9 @@ def _merge_contributing_parts(
 
     for opp, rows in opposite:
         if len(rows):
-            vol, load, age = slabs.ribbon_totals(rows)
             pos = _front_world_midpoint(opp, plate_a, plate_b)
-            world.slab_inventory = slabs.inventory_add(
-                world.slab_inventory, pos, vol, load, age, now_years, slabs.ORIGIN_DETACHED, opp.front_id
+            world.slab_inventory = slabs.detach_ribbon_rows_3d(
+                rows, world.slab_inventory, pos, _front_upper_normal(opp), now_years, opp.front_id
             )
 
 
@@ -634,8 +651,12 @@ def _resolve_conflict_chunk(
     spacing_rad: float,
     now_years: float,
     stats: dict | None,
+    *,
+    tol_a: float = 0.0,
+    tol_b: float = 0.0,
 ) -> list[tuple[_BuiltChunk, ContactFront]]:
-    """Split a chunk overlapped by stored fronts with disagreeing polarity."""
+    """Split a chunk overlapped by stored fronts with disagreeing polarity, dividing each parent's
+    ribbon strictly by matched sub-segment overlap (never spreading attachment to minor overlaps)."""
     by_lower: dict[int, list[int]] = defaultdict(list)
     for j, p in enumerate(parents):
         if p.polarity is not None:
@@ -651,10 +672,40 @@ def _resolve_conflict_chunk(
         return []
     _inc_stat(stats, "conflicts_kept_apart", len(segments) - 1)
 
-    total_len = sum(max(sub.length_m, 1.0) for sub, _ in segments)
+    # Overlap-weighted shares per contributing parent across conflict sub-segments,
+    # using the same nearest-parent single-vote rule as `_match_pair`.
+    seg_chunks = [sub for sub, _ in segments]
+    part_fronts = [p for p, _ in parts]
+    seg_shares, seg_counts = _compute_overlap_shares(seg_chunks, part_fronts, plate_a, plate_b, tol_a, tol_b)
+    seg_parts: list[list[tuple[ContactFront, slabs.SlabRibbon]]] = [[] for _ in segments]
+    for j, (p, rows) in enumerate(parts):
+        ov = [int(seg_counts[k, j]) for k in range(len(segments))]
+        ov_total = sum(ov)
+        if p.attached_side >= 0 and ov_total > 0:
+            eligible = [
+                k for k in range(len(segments))
+                if seg_shares[k, j] >= MIN_TOP_INHERIT or (ov[k] / ov_total) >= MIN_PARENT_SPLIT_SHARE
+            ]
+            if not eligible:
+                if len(rows):
+                    pos = _front_world_midpoint(p, plate_a, plate_b)
+                    world.slab_inventory = slabs.detach_ribbon_rows_3d(
+                        rows, world.slab_inventory, pos, _front_upper_normal(p), now_years, p.front_id
+                    )
+                continue
+            elig_total = sum(ov[k] for k in eligible)
+            for k in eligible:
+                share = ov[k] / elig_total
+                seg_parts[k].append((p, slabs.ribbon_scaled(rows, share) if len(rows) else rows))
+        else:
+            total_nodes = sum(max(len(sub.idx_a) + len(sub.idx_b), 1) for sub, _ in segments)
+            for k, (sub, _) in enumerate(segments):
+                share = max(len(sub.idx_a) + len(sub.idx_b), 1) / total_nodes
+                seg_parts[k].append((p, slabs.ribbon_scaled(rows, share) if len(rows) else rows))
+
     stored_idx_by_id = {s.front_id: idx for idx, s in enumerate(stored_snapshots)}
     out: list[tuple[_BuiltChunk, ContactFront]] = []
-    for sub, rep in segments:
+    for k, (sub, rep) in enumerate(segments):
         rep_idx = stored_idx_by_id.get(rep.front_id)
         keeper = id_keeper_map.get(rep_idx) if rep_idx is not None else -1
         # Reuse a stored front object at most once across all conflicting and non-conflicting chunks.
@@ -671,11 +722,55 @@ def _resolve_conflict_chunk(
             front = _new_front(world, sub, plate_a, plate_b)
             front.polarity = clone_polarity(rep.polarity, parent_id=rep.front_id)
             _inc_stat(stats, "fronts_split")
-        share = max(sub.length_m, 1.0) / total_len
-        sub_parts = [(p, slabs.ribbon_scaled(rows, share) if len(rows) else rows) for p, rows in parts]
-        _merge_contributing_parts(world, sub_parts, front, plate_a, plate_b, now_years)
+        if seg_parts[k]:
+            _merge_contributing_parts(world, seg_parts[k], front, plate_a, plate_b, now_years)
+        else:
+            _clear_attached_state(front)
         out.append((sub, front))
     return out
+
+
+def _distribute_parent_ribbons(
+    world: "World",
+    matched_parents: set[int],
+    parent_chunks: dict[int, list[int]],
+    stored_snapshots: list[ContactFront],
+    shares: np.ndarray,
+    counts: np.ndarray,
+    plate_a,
+    plate_b,
+    now_years: float,
+) -> dict[int, list[tuple[ContactFront, slabs.SlabRibbon]]]:
+    """Pop each matched parent's ribbon and divide it strictly by matched overlap counts across
+    eligible consumers (chunk share >= 0.35 OR parent overlap share >= 0.25). Ineligible minor
+    overlaps receive neither attachment nor ribbon; all-minor shatters detach in 3-D."""
+    chunk_parts: dict[int, list[tuple[ContactFront, slabs.SlabRibbon]]] = defaultdict(list)
+    for j in matched_parents:
+        parent = stored_snapshots[j]
+        world.slab_ribbons, rows = slabs.ribbon_pop(world.slab_ribbons, parent.front_id)
+        consumers = parent_chunks[j]
+        if parent.attached_side >= 0:
+            parent_total = int(sum(int(counts[i, j]) for i in consumers))
+            eligible = [
+                i for i in consumers
+                if shares[i, j] >= MIN_TOP_INHERIT
+                or (parent_total > 0 and (int(counts[i, j]) / parent_total) >= MIN_PARENT_SPLIT_SHARE)
+            ]
+            if not eligible:
+                if len(rows):
+                    pos = _front_world_midpoint(parent, plate_a, plate_b)
+                    world.slab_inventory = slabs.detach_ribbon_rows_3d(
+                        rows, world.slab_inventory, pos, _front_upper_normal(parent), now_years, parent.front_id
+                    )
+                continue
+            elig_total = float(sum(int(counts[i, j]) for i in eligible))
+            for i in eligible:
+                share = float(int(counts[i, j])) / elig_total if elig_total > 0.0 else 1.0 / len(eligible)
+                chunk_parts[i].append((parent, slabs.ribbon_scaled(rows, share) if len(rows) else rows))
+        else:
+            for i in consumers:
+                chunk_parts[i].append((parent, slabs.SlabRibbon()))
+    return chunk_parts
 
 
 def _match_pair(
@@ -693,7 +788,7 @@ def _match_pair(
     """Match one plate pair's new `chunks` against `stored` fronts. Returns `(active_pairs, surviving_unmatched)`."""
     tol_a = _match_distance_rad(pair[0], spacing_rad, retreat_distances)
     tol_b = _match_distance_rad(pair[1], spacing_rad, retreat_distances)
-    shares = _compute_overlap_shares(chunks, stored, plate_a, plate_b, tol_a, tol_b)
+    shares, counts = _compute_overlap_shares(chunks, stored, plate_a, plate_b, tol_a, tol_b)
     stored_snapshots = [replace(f, polarity=clone_polarity(f.polarity) if f.polarity is not None else None) for f in stored]
 
     # Identify qualifying parents for each chunk. Keep argmax(shares[i]) for chunk ID identity,
@@ -740,15 +835,9 @@ def _match_pair(
         for j in ps:
             parent_chunks[j].append(i)
 
-    chunk_parts: dict[int, list[tuple[ContactFront, slabs.SlabRibbon]]] = defaultdict(list)
-    for j in matched_parents:
-        parent = stored_snapshots[j]
-        world.slab_ribbons, rows = slabs.ribbon_pop(world.slab_ribbons, parent.front_id)
-        consumers = parent_chunks[j]
-        total_len = sum(max(chunks[i].length_m, 1.0) for i in consumers)
-        for i in consumers:
-            share = max(chunks[i].length_m, 1.0) / total_len
-            chunk_parts[i].append((parent, slabs.ribbon_scaled(rows, share) if len(rows) else rows))
+    chunk_parts = _distribute_parent_ribbons(
+        world, matched_parents, parent_chunks, stored_snapshots, shares, counts, plate_a, plate_b, now_years
+    )
 
     active_pairs: list[tuple[_BuiltChunk, ContactFront]] = []
     reused_front_ids: set[int] = set()
@@ -774,6 +863,8 @@ def _match_pair(
                     spacing_rad,
                     now_years,
                     stats,
+                    tol_a=tol_a,
+                    tol_b=tol_b,
                 )
             )
             continue
@@ -785,7 +876,10 @@ def _match_pair(
             _update_front_geometry(front, chunk, plate_a, plate_b)
         else:
             front = _new_front(world, chunk, plate_a, plate_b)
-        _merge_contributing_parts(world, chunk_parts[i], front, plate_a, plate_b, now_years)
+        if chunk_parts[i]:
+            _merge_contributing_parts(world, chunk_parts[i], front, plate_a, plate_b, now_years)
+        else:
+            _clear_attached_state(front)
         pol_snaps = [stored_snapshots[j] for j in polarity_parents[i]]
         _assign_non_conflicting_polarity(front, pol_snaps, reused, stats)
         active_pairs.append((chunk, front))
@@ -799,7 +893,8 @@ def _match_pair(
         if now_years - front.inactive_since_years >= T_DEAD_YEARS:
             pos = _front_world_midpoint(front, plate_a, plate_b)
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
-                world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years
+                world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years,
+                upper_normal=_front_upper_normal(front),
             )
         else:
             unmatched.append(front)
@@ -922,10 +1017,12 @@ def update_fronts(
     for pair in sorted(set(chunks_by_pair) | set(stored_by_pair)):
         a, b = pair
         if a not in plates_by_id or b not in plates_by_id:
+            pa, pb = plates_by_id.get(a), plates_by_id.get(b)
             for f in stored_by_pair.get(pair, ()):
-                pos = np.array([1.0, 0.0, 0.0])
+                pos = _front_world_midpoint(f, pa, pb)
                 world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
-                    world.slab_ribbons, world.slab_inventory, f.front_id, pos, now_years
+                    world.slab_ribbons, world.slab_inventory, f.front_id, pos, now_years,
+                    upper_normal=_front_upper_normal(f),
                 )
             continue
         chunks = chunks_by_pair.get(pair, [])
@@ -1164,6 +1261,96 @@ def _front_overriding_geometry(front: ContactFront, plates_by_id: dict) -> tuple
     return over_is_cont, v_up_cm_per_yr, midpoint, upper_normal
 
 
+def _build_plate_jam_lookup(plate, step: SlabStep) -> dict[int, bool] | None:
+    """Precompute per-front jammed status (`> 50%` of surviving committed band nodes continental with `jam_factor > 0`)."""
+    pid = plate.plate_id
+    node_keys = step.node_keys.get(pid)
+    node_fids = step.node_front_id.get(pid)
+    if node_keys is None or node_fids is None or not len(node_keys) or not hasattr(plate, "cell_keys"):
+        return None
+    live_keys = plate.cell_keys
+    if not len(live_keys):
+        return {}
+    # Fast path when cell_keys are unchanged; otherwise match surviving keys against prepass keys.
+    codes = plate.collect("crust_type_code")
+    hc = plate.collect("crustal_thickness_m")
+    cont = effective_is_continental_from_codes(codes, plate.crust_type == "continental")
+    jammed_node = cont & (torque.jam_factor(hc) > 0.0)
+    if np.array_equal(live_keys, node_keys):
+        fids = node_fids
+        jm = jammed_node
+    else:
+        key_to_jam = dict(zip(live_keys.tolist(), jammed_node.tolist()))
+        keep_idx = []
+        keep_jam = []
+        for idx, k in enumerate(node_keys.tolist()):
+            val = key_to_jam.get(k)
+            if val is not None:
+                keep_idx.append(idx)
+                keep_jam.append(val)
+        if not keep_idx:
+            return {}
+        fids = node_fids[np.asarray(keep_idx, dtype=np.int64)]
+        jm = np.asarray(keep_jam, dtype=bool)
+    pos = fids >= 0
+    if not np.any(pos):
+        return {}
+    pf = fids[pos]
+    pj = jm[pos]
+    out: dict[int, bool] = {}
+    for fid in np.unique(pf):
+        sel = pf == fid
+        out[int(fid)] = int(np.count_nonzero(pj[sel])) * 2 > int(np.count_nonzero(sel))
+    return out
+
+
+def _advance_jam_and_detach(
+    world: "World",
+    front: ContactFront,
+    is_jammed: bool,
+    midpoint: np.ndarray,
+    upper_normal: np.ndarray | None,
+    t1: float,
+    dt_years: float,
+    ribbon_front_ids: set[int] | None,
+) -> None:
+    """Advance `jam_clock_years` / `last_jam_years`, detach in 3-D at `T_break(a)`, or expire after `T_dead`."""
+    rest, rows = slabs.ribbon_pop(world.slab_ribbons, front.front_id)
+    if not len(rows):
+        # Empty ribbon never detaches under jam.
+        return
+    if is_jammed:
+        if front.jam_clock_years <= 0.0 or math.isnan(front.jam_break_age_years):
+            front.jam_break_age_years = slabs.ribbon_necking_age_years(rows)
+        front.jam_clock_years += dt_years
+        front.last_jam_years = t1
+        if front.jam_clock_years >= slabs.jam_break_time_years(front.jam_break_age_years):
+            world.slab_ribbons = rest
+            world.slab_inventory = slabs.detach_ribbon_rows_3d(
+                rows, world.slab_inventory, midpoint, upper_normal, t1, front.front_id
+            )
+            _clear_attached_state(front)
+            if ribbon_front_ids is not None:
+                ribbon_front_ids.discard(front.front_id)
+        return
+    if front.jam_clock_years > 0.0 and not math.isnan(front.last_jam_years) and t1 - front.last_jam_years >= T_DEAD_YEARS:
+        front.jam_clock_years = 0.0
+        front.jam_break_age_years = math.nan
+        front.last_jam_years = math.nan
+    # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
+    if front.jam_clock_years <= 0.0:
+        a = front.plate_ids[0]
+        last_c = front.last_consumption_a_years if front.attached_side == a else front.last_consumption_b_years
+        if not math.isnan(last_c) and t1 - last_c >= T_DEAD_YEARS:
+            world.slab_ribbons = rest
+            world.slab_inventory = slabs.detach_ribbon_rows_3d(
+                rows, world.slab_inventory, midpoint, upper_normal, t1, front.front_id
+            )
+            _clear_attached_state(front)
+            if ribbon_front_ids is not None:
+                ribbon_front_ids.discard(front.front_id)
+
+
 def _commit_front_slab_tallies(
     world: "World",
     front: ContactFront,
@@ -1174,8 +1361,9 @@ def _commit_front_slab_tallies(
     dt_years: float,
     *,
     ribbon_front_ids: set[int] | None = None,
+    jam_lookups: dict[int, dict[int, bool] | None] | None = None,
 ) -> None:
-    """Commit one active front's consumption tallies to `C`, ribbons, inventory, 660 km transfer, and trench death."""
+    """Commit one active front's consumption tallies to `C`, ribbons, inventory, 660 km transfer, jam, and trench death."""
     a, b = front.plate_ids
     spatial_a = step.front_spatial_tallies.get((front.front_id, a))
     spatial_b = step.front_spatial_tallies.get((front.front_id, b))
@@ -1257,16 +1445,15 @@ def _commit_front_slab_tallies(
             if not len(kept) and ribbon_front_ids is not None:
                 ribbon_front_ids.discard(front.front_id)
 
-    # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
-    if front.attached_side >= 0 and front.jam_clock_years <= 0.0:
-        last_c = front.last_consumption_a_years if front.attached_side == a else front.last_consumption_b_years
-        if not math.isnan(last_c) and t1 - last_c >= T_DEAD_YEARS:
-            pa, pb = plates_by_id.get(a), plates_by_id.get(b)
-            pos = _front_world_midpoint(front, pa, pb) if (pa and pb) else np.array([1.0, 0.0, 0.0])
-            world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
-                world.slab_ribbons, world.slab_inventory, front.front_id, pos, t1
-            )
-            _clear_attached_state(front)
+    # Persisted jam clock (T_break(a)) and trench death (T_dead) — 3-D segment detachments.
+    has_rows = ribbon_front_ids is None or front.front_id in ribbon_front_ids
+    if front.attached_side >= 0 and has_rows and len(world.slab_ribbons):
+        is_jammed = False
+        if front.boundary_class != "divergent" and jam_lookups is not None:
+            lookup = jam_lookups.get(front.attached_side)
+            if lookup:
+                is_jammed = bool(lookup.get(front.front_id, False))
+        _advance_jam_and_detach(world, front, is_jammed, midpoint, upper_normal, t1, dt_years, ribbon_front_ids)
 
 
 def commit_deform_pass(world: "World", dt_years: float) -> None:
@@ -1284,12 +1471,15 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
         _book_inventory_tally(world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid)
 
     ribbon_front_ids = set(np.unique(world.slab_ribbons.front_id).tolist()) if len(world.slab_ribbons) else set()
+    jam_lookups = {pid: _build_plate_jam_lookup(p, step) for pid, p in plates_by_id.items()}
     for front in world.contact_fronts:
         if not math.isnan(front.inactive_since_years):
             continue
         front.contact_age_years += dt_years
         _commit_front_slab_tallies(
-            world, front, step, plates_by_id, t0, t1, dt_years, ribbon_front_ids=ribbon_front_ids
+            world, front, step, plates_by_id, t0, t1, dt_years,
+            ribbon_front_ids=ribbon_front_ids,
+            jam_lookups=jam_lookups,
         )
 
     world.slab_step = None
@@ -1521,7 +1711,8 @@ def rehome_topology(
                 _inc_stat(stats, "fronts_dropped_topology")
             pos = _detach_front_midpoint(front, frames_before)
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
-                world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years
+                world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years,
+                upper_normal=_front_upper_normal(front),
             )
             continue
 
@@ -1549,7 +1740,8 @@ def rehome_topology(
         if not valid_pieces:
             pos = _detach_front_midpoint(front, frames_before)
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
-                world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years
+                world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years,
+                upper_normal=_front_upper_normal(front),
             )
             continue
 
@@ -1557,9 +1749,9 @@ def rehome_topology(
         world.slab_ribbons, orig_rows = slabs.ribbon_pop(world.slab_ribbons, front.front_id)
         if fused_weight > 0 and len(orig_rows):
             pos = _detach_front_midpoint(front, frames_before)
-            vol, load, age = slabs.ribbon_totals(slabs.ribbon_scaled(orig_rows, fused_weight / total_weight))
-            world.slab_inventory = slabs.inventory_add(
-                world.slab_inventory, pos, vol, load, age, now_years, slabs.ORIGIN_DETACHED, front.front_id
+            fused_rows = slabs.ribbon_scaled(orig_rows, fused_weight / total_weight)
+            world.slab_inventory = slabs.detach_ribbon_rows_3d(
+                fused_rows, world.slab_inventory, pos, _front_upper_normal(front), now_years, front.front_id
             )
 
         pieces_out: list[ContactFront] = []

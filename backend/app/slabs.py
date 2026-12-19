@@ -54,6 +54,15 @@ DIP_RUNG2_DEEP_DEG = 58.0
 H_FLAT_M = 3_000.0
 DIP_FLAT_DEG = 10.0
 
+# Jam break-off timing (van Hunen & Allen, 2011; RFC 0023 Stage 1a).
+T_BREAK_MIN_YEARS = 10_000_000.0
+T_BREAK_MAX_YEARS = 20_000_000.0
+T_BREAK_AGE_MIN_YEARS = 20_000_000.0
+T_BREAK_AGE_MAX_YEARS = 60_000_000.0
+T_BREAK_UNDATED_AGE_YEARS = 40_000_000.0
+NECKING_Z_MIN_M = 100_000.0
+NECKING_Z_MAX_M = 300_000.0
+
 # Spatial binning for SlabInventory and unfronted/non-attached surface removals (3,072 equal-area cells).
 INVENTORY_HEALPIX_NSIDE = 16
 INVENTORY_HEALPIX_ORDER = 4
@@ -640,13 +649,69 @@ def inventory_add(
     return SlabInventory(*(np.concatenate([getattr(inventory, f), rows[f]]) for f in _INVENTORY_FIELDS))
 
 
-def ribbon_totals(rows: SlabRibbon) -> tuple[float, float, float]:
-    """`(volume, load, area-weighted age)` of a set of ribbon rows; age NaN if no row is dated."""
-    volume, load = float(rows.volume_m3.sum()), float(rows.load_n.sum())
-    dated = np.isfinite(rows.age_years) & (rows.area_m2 > 0.0)
-    w = rows.area_m2[dated]
-    age = float(np.dot(rows.age_years[dated], w) / w.sum()) if w.sum() > 0.0 else float("nan")
-    return volume, load, age
+def jam_break_time_years(age_years: float) -> float:
+    """Break-off time `T_break(a)`: linear from 10 Myr (`a <= 20 Myr`) to 20 Myr (`a >= 60 Myr`).
+    Undated (`NaN`/non-finite) age falls back to 40 Myr (`T_break = 15 Myr`)."""
+    a = age_years if math.isfinite(age_years) else T_BREAK_UNDATED_AGE_YEARS
+    if a <= T_BREAK_AGE_MIN_YEARS:
+        return T_BREAK_MIN_YEARS
+    if a >= T_BREAK_AGE_MAX_YEARS:
+        return T_BREAK_MAX_YEARS
+    frac = (a - T_BREAK_AGE_MIN_YEARS) / (T_BREAK_AGE_MAX_YEARS - T_BREAK_AGE_MIN_YEARS)
+    return T_BREAK_MIN_YEARS + frac * (T_BREAK_MAX_YEARS - T_BREAK_MIN_YEARS)
+
+
+def ribbon_necking_age_years(rows: SlabRibbon) -> float:
+    """Area-weighted entry age of segments overlapping `[100, 300] km` (whole ribbon if none lie
+    in that band; `T_BREAK_UNDATED_AGE_YEARS` if all contributing rows are undated)."""
+    if not len(rows):
+        return T_BREAK_UNDATED_AGE_YEARS
+    segs = walk_ribbon_geometry(rows)
+    band = [s.row for s in segs if s.z_bot_m > NECKING_Z_MIN_M and s.z_top_m < NECKING_Z_MAX_M]
+    target = band if band else [s.row for s in segs]
+    idx = np.array(target, dtype=np.int64)
+    ages = rows.age_years[idx]
+    areas = rows.area_m2[idx]
+    dated = np.isfinite(ages) & (areas > 0.0)
+    if not np.any(dated):
+        return T_BREAK_UNDATED_AGE_YEARS
+    w = areas[dated]
+    return float(np.dot(ages[dated], w) / w.sum())
+
+
+def detach_ribbon_rows_3d(
+    rows: SlabRibbon,
+    inventory: SlabInventory,
+    midpoint: np.ndarray,
+    upper_normal: np.ndarray | None,
+    now_years: float,
+    front_id: int,
+) -> SlabInventory:
+    """Book every positive-volume/load segment of `rows` into `inventory` at its true 3-D surface
+    projection and depth `z_mid_m` (never collapsing buried segments to `depth_m = 0`)."""
+    if not len(rows):
+        return inventory
+    segs = walk_ribbon_geometry(rows)
+    use_offset = upper_normal is not None and float(np.linalg.norm(upper_normal)) > 1e-12
+    for seg in segs:
+        ri = seg.row
+        vol = float(rows.volume_m3[ri])
+        load = float(rows.load_n[ri])
+        if vol <= 0.0 and load <= 0.0:
+            continue
+        pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m) if use_offset else midpoint
+        inventory = inventory_add(
+            inventory,
+            pos,
+            vol,
+            load,
+            float(rows.age_years[ri]),
+            now_years,
+            ORIGIN_DETACHED,
+            front_id,
+            depth_m=seg.z_mid_m,
+        )
+    return inventory
 
 
 def detach_ribbon(
@@ -656,9 +721,11 @@ def detach_ribbon(
     position: np.ndarray,
     now_years: float,
     share: float = 1.0,
+    *,
+    upper_normal: np.ndarray | None = None,
 ) -> tuple[SlabRibbon, SlabInventory]:
-    """Move `share` of `front_id`'s ribbon into the inventory as one parcel at `position`, at the surface, stamped with
-    the detachment time. The volume leaves one reservoir and enters the other whole, so the ledger is untouched."""
+    """Move `share` of `front_id`'s ribbon into the inventory at each segment's true 3-D surface
+    projection and depth, stamped with the detachment time. The ledger is untouched."""
     rest, rows = ribbon_pop(ribbon, front_id)
     if not len(rows):
         return ribbon, inventory
@@ -666,6 +733,5 @@ def detach_ribbon(
     kept = ribbon_scaled(rows, 1.0 - share)
     if share < 1.0:
         rest = ribbon_append(rest, kept)
-    volume, load, age = ribbon_totals(moved)
-    inventory = inventory_add(inventory, position, volume, load, age, now_years, ORIGIN_DETACHED, front_id)
+    inventory = detach_ribbon_rows_3d(moved, inventory, position, upper_normal, now_years, front_id)
     return rest, inventory
