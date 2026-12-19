@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app import cross_section
 from app.elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC
@@ -486,7 +486,7 @@ def test_parcel_markers_keep_only_parcels_inside_the_corridor():
     assert cross_section._parcel_markers(world, sample_xyz, 60.0) == [(middle, 0.25)]
 
 
-# Shared numeric (depth_km, VE, arc_length_km) vectors pinned with frontend/tests/crossSectionApi.test.ts.
+# Shared numeric (depth_km, VE, arc_length_km) vectors (to be pinned in frontend/tests/crossSectionApi.test.ts in Milestone 3).
 ZOOM_VECTOR_FIXTURES = (
     (350.0, 2.0, 3000.0),
     (700.0, 1.5929070369483649, 4970.027563593128),
@@ -532,7 +532,7 @@ def test_horizons_and_tick_labels_obey_triggers_and_min_gap():
         for depth_km in (350.0, 659.9, 660.0, 700.0, 1400.0, 2889.0, 2890.0):
             frame = cross_section._build_section_frame(0.0, 0, output_width, output_height, depth_km, line=1)
             image = Image.new("RGB", (frame.width, frame.height), cross_section.BACKGROUND_COLOR)
-            draw = ImageDraw_for_test(image)
+            draw = ImageDraw.Draw(image)
             labels = cross_section._draw_horizons_and_ticks(draw, frame)
             texts = [text for text, _, _, _ in labels]
             assert ("660 km transition zone" in texts) == (depth_km >= 660.0)
@@ -540,15 +540,6 @@ def test_horizons_and_tick_labels_obey_triggers_and_min_gap():
             ys = sorted(y for _, _, y, _ in labels)
             for a, b in zip(ys, ys[1:]):
                 assert b - a >= cross_section.MIN_LABEL_GAP_PX
-
-
-def Draw_helper(image):
-    from PIL import ImageDraw
-
-    return ImageDraw.Draw(image)
-
-
-ImageDraw_for_test = Draw_helper
 
 
 def test_render_draws_660_and_cmb_horizons_and_upper_mantle_only_flow(monkeypatch):
@@ -624,3 +615,58 @@ def test_radial_surface_columns_stay_flush_with_crust_and_lithosphere_at_30_deg(
     x_out, y_out = cross_section._project_arc_depth(frame, alpha, 250.0)
     assert img.getpixel((round(x_in), round(y_in))) == cross_section.MANTLE_LITHOSPHERE
     assert img.getpixel((round(x_out), round(y_out))) == cross_section.ASTHENOSPHERE
+
+
+def test_plume_tail_conduit_clips_against_sloping_lithosphere_base(monkeypatch):
+    """Regression (#1275 review): a conduit must not paint into thickening lithosphere beside its center."""
+    def _sloping_fields(_world, points):
+        fields = _sized_ocean_fields(len(points))
+        # Center sample has 120 km lithosphere (35 + 85), thickening sharply to 155 km off-center.
+        hm = np.where(np.abs(points[:, 1]) > 0.002, 120_000.0, 85_000.0)
+        fields["mantle_lithosphere_thickness_m"] = hm
+        return fields, np.zeros(len(points), dtype=bool), points
+
+    monkeypatch.setattr(cross_section, "_sample_fields", _sloping_fields)
+    monkeypatch.setattr(cross_section, "_biome_colors", lambda _w, pts, _e: np.zeros((len(pts), 3)))
+    monkeypatch.setattr(cross_section.orogeny, "moho_temperature_c", lambda hc, hm, lag: np.zeros_like(hc))
+    monkeypatch.setattr(cross_section, "_geotherm_temperature", lambda hc, hm, lag, depth: np.zeros_like(depth))
+    monkeypatch.setattr(cross_section.mantle, "world_flow_at", lambda _w, pts: np.zeros((len(pts), 3)))
+    sample_xyz, _, _ = cross_section._great_circle_samples(0.0, 0, 60.0)
+    middle = len(sample_xyz) // 2
+    world = SimpleNamespace(
+        node_density=4.0, sea_level_m=0.0, elapsed_years=0.0, solar_multiplier=1.0,
+        steps_taken=0, mantle_centers=[], pending_magma_parcels=[],
+        mantle_plumes=[_tail_only(sample_xyz[middle])],
+    )
+    b64, _ = cross_section.render_png_base64(world, 0.0, 0, 800, 500, depth_km=350.0, show_plumes=True)
+    img = Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")
+    frame = cross_section._build_section_frame(0.0, 0, 800, 500, 350.0, line=1)
+    # +30 km along arc and 130 km deep sits inside the thickened 155 km lithosphere.
+    x, y = cross_section._project_arc_depth(frame, 30.0 / cross_section.PLANET_RADIUS_KM, 130.0)
+    assert img.getpixel((round(x), round(y))) == cross_section.MANTLE_LITHOSPHERE
+
+
+def test_flow_arrows_stay_inside_wedge_at_320x180_cmb(monkeypatch):
+    """Regression (#1275 review): endpoint flow arrows must not spill past wedge angle bounds."""
+    monkeypatch.setattr(
+        cross_section, "_sample_fields",
+        lambda _world, points: (_sized_ocean_fields(len(points)), np.zeros(len(points), dtype=bool), points),
+    )
+    monkeypatch.setattr(cross_section, "_biome_colors", lambda _w, pts, _e: np.zeros((len(pts), 3)))
+    monkeypatch.setattr(cross_section.orogeny, "moho_temperature_c", lambda hc, hm, lag: np.zeros_like(hc))
+    monkeypatch.setattr(cross_section, "_geotherm_temperature", lambda hc, hm, lag, depth: np.zeros_like(depth))
+    monkeypatch.setattr(cross_section.mantle, "world_flow_at", lambda _w, pts: np.tile([0.0, 1.0, 0.0], (len(pts), 1)))
+    world = SimpleNamespace(
+        node_density=4.0, sea_level_m=0.0, elapsed_years=0.0, solar_multiplier=1.0,
+        steps_taken=0, mantle_centers=[], pending_magma_parcels=[],
+    )
+    b64, _ = cross_section.render_png_base64(world, 0.0, 0, 320, 180, depth_km=2890.0)
+    pixels = np.asarray(Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB"))
+    teal = np.all(pixels == (71, 236, 210), axis=-1)
+    assert np.any(teal)
+    frame = cross_section._build_section_frame(0.0, 0, 320, 180, 2890.0, line=1)
+    ys, xs = np.nonzero(teal)
+    for y, x in zip(ys, xs):
+        alpha, depth = cross_section._inverse_project_arc_depth(frame, float(x) + 0.5, float(y) + 0.5)
+        assert abs(alpha) <= frame.half_arc_angle + 1e-3
+        assert 155.0 - 20.0 <= depth <= 660.0 + 20.0

@@ -137,7 +137,7 @@ def _build_section_frame(
     margin_top = line * max(30, round(output_height * 0.075))
     margin_bottom = line * max(45, round(output_height * 0.11))
     surface_center_y = float(margin_top + line * round(output_height * 0.08))
-    arc_width = (width - 2 * margin_x) * (690.0 / 820.0)
+    arc_width = max((width - 2 * margin_x) * (690.0 / 820.0), 1.0)
     # Two-axis viewport fit keeps both the arc chord and the curved deep floor inside the
     # plotting window (height binds on compact 320x180 thumbnails at 2,890 km).
     width_fit = arc_width / (2.0 * PLANET_RADIUS_KM * math.sin(half_arc_angle))
@@ -525,14 +525,14 @@ def _draw_mantle_shells(
     draw: ImageDraw.ImageDraw,
     frame: _SectionFrame,
     arc_angles: np.ndarray,
-    hml_km: np.ndarray,
     elev_km: np.ndarray,
 ) -> None:
     upper_bottom = min(frame.depth_km, TRANSITION_ZONE_DEPTH_KM)
-    # Clamp lithosphere base radius so it never protrudes below the upper-mantle floor.
-    lith_r = np.maximum(PLANET_RADIUS_KM + elev_km - hml_km, PLANET_RADIUS_KM - upper_bottom)
-    lith_depth = PLANET_RADIUS_KM - lith_r
-    top_edge = _subdivided_edge(frame, arc_angles, lith_depth, np.zeros_like(lith_depth))
+    # Start the asthenosphere shell at the surface and let surface columns paint over it so
+    # sharp lithosphere-thickness jumps never expose background slivers (#1275 review).
+    surface_r = np.maximum(PLANET_RADIUS_KM + elev_km, PLANET_RADIUS_KM - upper_bottom)
+    surface_depth = PLANET_RADIUS_KM - surface_r
+    top_edge = _subdivided_edge(frame, arc_angles, surface_depth, np.zeros_like(surface_depth))
     upper_floor = _arc_curve_points(frame, upper_bottom)[::-1]
     if len(top_edge) + len(upper_floor) >= 3:
         draw.polygon(top_edge + upper_floor, fill=ASTHENOSPHERE)
@@ -660,15 +660,12 @@ def _draw_plume_conduits(
     half_angle = PLUME_TAIL_CONDUIT_RADIUS_KM / PLANET_RADIUS_KM
     rim_angle = frame.line / max(PLANET_RADIUS_KM * frame.horizontal_scale, 1e-6)
     steps = max(8, int(math.ceil(2.0 * half_angle * PLANET_RADIUS_KM * frame.horizontal_scale / max(frame.line, 1))))
+    edges = _sample_angle_edges(arc_angles, frame)
     for i in tail_samples:
         center = float(arc_angles[i])
         a_lo = max(-frame.half_arc_angle, center - half_angle)
         a_hi = min(frame.half_arc_angle, center + half_angle)
         if a_hi <= a_lo:
-            continue
-        lith_km = float(hml_km[i])
-        elev_off = float(elev_km[i])
-        if lith_km - elev_off >= frame.depth_km:
             continue
         dome_radius_km = PLUME_TAIL_CONDUIT_RADIUS_KM
         alphas = np.linspace(a_lo, a_hi, steps + 1)
@@ -678,8 +675,14 @@ def _draw_plume_conduits(
             offset_km = abs(s_mid - center) * PLANET_RADIUS_KM
             if offset_km > dome_radius_km:
                 continue
-            dome_km = dome_radius_km - math.sqrt(max(dome_radius_km**2 - offset_km**2, 0.0))
-            start_depth_km = min(lith_km + dome_km - elev_off, frame.depth_km)
+            # Bound every slice against the local column's own lithosphere base so a sloping
+            # lithosphere never gets painted over by the conduit (#1275 review).
+            local_i = int(np.clip(np.searchsorted(edges, s_mid, side="right") - 1, 0, len(arc_angles) - 1))
+            local_base_depth_km = float(hml_km[local_i]) - float(elev_km[local_i])
+            if local_base_depth_km >= frame.depth_km:
+                continue
+            dome_km = (dome_radius_km - math.sqrt(max(dome_radius_km**2 - offset_km**2, 0.0))) / frame.ve
+            start_depth_km = min(local_base_depth_km + dome_km, frame.depth_km)
             if start_depth_km >= frame.depth_km:
                 continue
             is_rim = abs(s_mid - center) > max(half_angle - rim_angle, 0.0)
@@ -783,13 +786,21 @@ def _draw_horizons_and_ticks(
         if any(abs(tick - hz) < HORIZON_OMIT_BAND_KM for hz in horizon_depths):
             continue
         _, y = _project_arc_depth(frame, 0.0, float(tick))
-        draw.line((center_x - 5 * line, y, center_x + 5 * line, y), fill=(230, 231, 239), width=line)
         y_out = int(round(y / line))
         if any(abs(y_out - py) < MIN_LABEL_GAP_PX for py in placed_y):
             continue
+        draw.line((center_x - 5 * line, y, center_x + 5 * line, y), fill=(230, 231, 239), width=line)
         labels.append((f"{tick:,} km", frame.output_width // 2 + 8, y_out - 6, (222, 225, 235)))
         placed_y.append(y_out)
     return labels
+
+
+def _inverse_project_arc_depth(frame: _SectionFrame, x: float, y: float) -> tuple[float, float]:
+    """Invert ``_project_arc_depth`` to ``(arc_angle_rad, depth_km)`` relative to sea level."""
+    hs = max(frame.horizontal_scale, 1e-12)
+    rs = (x - frame.width / 2.0) / hs
+    rc = PLANET_RADIUS_KM - (y - frame.surface_center_y) / max(frame.ve * hs, 1e-12)
+    return math.atan2(rs, rc), PLANET_RADIUS_KM - math.hypot(rs, rc)
 
 
 def _draw_flow_arrows(
@@ -799,11 +810,15 @@ def _draw_flow_arrows(
     line_samples: np.ndarray,
     flow_along: np.ndarray,
     depth_km: np.ndarray,
+    lith_base_km: np.ndarray,
     asthenosphere_km: np.ndarray,
 ) -> None:
     line = frame.line
+    upper_bottom = min(frame.depth_km, TRANSITION_ZONE_DEPTH_KM)
     flow_max = max(float(np.max(np.abs(flow_along), initial=0.0)), 1e-15)
-    for j, value, depth, asthenosphere in zip(line_samples, flow_along, depth_km, asthenosphere_km):
+    for j, value, depth, lith_base, asthenosphere in zip(
+        line_samples, flow_along, depth_km, lith_base_km, asthenosphere_km,
+    ):
         if abs(value) < flow_max * 0.03 or asthenosphere <= 0.0:
             continue
         alpha = float(arc_angles[j])
@@ -815,12 +830,25 @@ def _draw_flow_arrows(
         nx, ny = -uy, ux
         length = line * (9.0 + 13.0 * abs(float(value)) / flow_max)
         end_x, end_y = x + ux * length, y + uy * length
-        draw.line((x, y, end_x, end_y), fill=(71, 236, 210), width=2 * line)
         head_x, head_y = end_x - ux * 5 * line, end_y - uy * 5 * line
-        draw.polygon(
-            ((end_x, end_y), (head_x + nx * 3 * line, head_y + ny * 3 * line), (head_x - nx * 3 * line, head_y - ny * 3 * line)),
-            fill=(71, 236, 210),
-        )
+        p1 = (head_x + nx * 3 * line, head_y + ny * 3 * line)
+        p2 = (head_x - nx * 3 * line, head_y - ny * 3 * line)
+        # Skip glyphs whose shaft or head would spill outside the visible upper-mantle wedge
+        # (e.g., arc endpoints at 320x180 and 2,890 km depth; #1275 review).
+        inside = True
+        for vx, vy in ((x, y), (end_x, end_y), p1, p2):
+            v_alpha, v_depth = _inverse_project_arc_depth(frame, vx, vy)
+            if (
+                abs(v_alpha) > frame.half_arc_angle
+                or v_depth < lith_base
+                or v_depth > upper_bottom
+            ):
+                inside = False
+                break
+        if not inside:
+            continue
+        draw.line((x, y, end_x, end_y), fill=(71, 236, 210), width=2 * line)
+        draw.polygon(((end_x, end_y), p1, p2), fill=(71, 236, 210))
 
 
 def render_png_base64(
@@ -877,7 +905,7 @@ def render_png_base64(
 
     # Z-order: 1) background, 2) mantle shells, 3) surface columns, 4) plume conduits,
     # 5-6) slabs (Milestone 2), 7) overlays/glyphs/horizons/ticks/flow, 8) downsample + text.
-    _draw_mantle_shells(draw, frame, arc_angles, hml_km, elev_km)
+    _draw_mantle_shells(draw, frame, arc_angles, elev_km)
     _draw_surface_columns(
         draw, frame, arc_angles, distances, elev, sea_level,
         hc_km, hm_km, glacier_km, land_colors, continental,
@@ -905,11 +933,12 @@ def render_png_base64(
     flow = mantle.world_flow_at(world, sample_xyz[line_samples])
     flow_along = np.sum(flow * tangent[line_samples], axis=1)
     upper_bottom = min(frame.depth_km, TRANSITION_ZONE_DEPTH_KM)
-    lithosphere_base_km = hml_km[line_samples]
+    # Use the same sea-level-relative base as _draw_mantle_shells / _draw_surface_columns.
+    lithosphere_base_km = hml_km[line_samples] - elev_km[line_samples]
     asthenosphere_thickness_km = np.maximum(upper_bottom - lithosphere_base_km, 0.0)
     flow_depth_km = lithosphere_base_km + asthenosphere_thickness_km * 0.5
     _draw_flow_arrows(
-        draw, frame, arc_angles, line_samples, flow_along, flow_depth_km, asthenosphere_thickness_km,
+        draw, frame, arc_angles, line_samples, flow_along, flow_depth_km, lithosphere_base_km, asthenosphere_thickness_km,
     )
 
     image = image.resize((output_width, output_height), Image.Resampling.BOX)
@@ -920,7 +949,7 @@ def render_png_base64(
     draw.text((text_x, 8), f"Mantle cross-section · {round(frame.arc_length_km):,} km arc", fill=(235, 239, 246))
     draw.text(
         (text_x, 22),
-        f"{round(frame.depth_km):,} km below local surface · vertical relief {frame.ve:.2g}× · geotherm illustrative",
+        f"{round(frame.depth_km):,} km below sea level · vertical relief {frame.ve:.2g}× · geotherm illustrative",
         fill=(168, 180, 197),
     )
     buffer = io.BytesIO()
