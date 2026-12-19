@@ -348,6 +348,9 @@ class World:
     warmup_centres: list = field(default_factory=list)
     slab_memory: bool = False
     slab_diagnostics: bool = False
+    slab_pull_enabled: bool = False
+    slab_couplings_enabled: bool = False
+    slab_flow_enabled: bool = False
     slab_phase: int = 0
     slab_attached_flow: str = "split"
     next_contact_front_id: int = 0
@@ -1000,7 +1003,7 @@ def generate_world_progress(
         climate_density=climate_density,
         fluid_density=fluid_density,
         slab_memory=bool(slab_memory),
-        slab_phase=1 if slab_memory else 0,
+        slab_phase=1,
     )
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.

@@ -1,11 +1,12 @@
-"""Persistent contact fronts (RFC 0023, Phase 1a / #1174, unified in #1261).
+"""Persistent contact fronts (RFC 0023, Phase 1a / #1174, unified in #1261, Stage 1a / #1271).
 
 A `ContactFront` is a ~1,250 km paired segment of boundary between two plates, tracked from step to step in each
 plate's own local frame.
 
-Boundary construction, matching, lifecycle aging, and topology re-homing run unconditionally. Slab-pull memory
-(`attached_side`, `C`, ribbons, inventory, and `slab_ledger`) stays paused unless `World.slab_memory` or
-`World.slab_diagnostics` is on.
+Boundary construction, matching, lifecycle aging, topology re-homing, and passive slab recording
+(`attached_side`, `C`, ribbons, spatially binned inventory, and `slab_ledger`) run unconditionally.
+Stage 2 force/coupling/flow consumers remain gated off (`slab_pull_enabled`, `slab_couplings_enabled`,
+`slab_flow_enabled` are all `False`).
 """
 
 from __future__ import annotations
@@ -86,6 +87,8 @@ class ContactFront:
     l_bar_solve_a_m: float = 0.0
     l_bar_solve_b_m: float = 0.0
     jam_clock_years: float = 0.0
+    jam_break_age_years: float = math.nan
+    last_jam_years: float = math.nan
     inactive_since_years: float = math.nan
     polarity: CollisionPolarity | None = None
 
@@ -154,6 +157,16 @@ class _SideTally:
         self.arc_area_sum += float(np.dot(arc, areas))
         self.pos_weighted += np.sum(points * areas[:, None], axis=0)
 
+    def add_from(self, other: "_SideTally") -> None:
+        self.volume_m3 += other.volume_m3
+        self.area_m2 += other.area_m2
+        self.age_area_sum += other.age_area_sum
+        self.dated_area_m2 += other.dated_area_m2
+        self.load_n += other.load_n
+        self.plateau_area_sum += other.plateau_area_sum
+        self.arc_area_sum += other.arc_area_sum
+        self.pos_weighted += other.pos_weighted
+
     def mean_age(self) -> float:
         return self.age_area_sum / self.dated_area_m2 if self.dated_area_m2 > 0.0 else math.nan
 
@@ -168,17 +181,18 @@ class SlabStep:
 
     node_keys: dict[int, np.ndarray] = field(default_factory=dict)
     node_front_id: dict[int, np.ndarray] = field(default_factory=dict)
-    front_tallies: dict[tuple[int, int], _SideTally] = field(default_factory=dict)
-    continental_tallies: list[tuple[int, _SideTally]] = field(default_factory=list)
-    unfronted_tally: _SideTally = field(default_factory=_SideTally)
+    # Spatial HEALPix nside=16 sub-tallies preserved for both candidate sides until onset is decided at commit.
+    front_spatial_tallies: dict[tuple[int, int], dict[int, _SideTally]] = field(default_factory=dict)
+    continental_tallies: dict[tuple[int, int], _SideTally] = field(default_factory=dict)
+    unfronted_tallies: dict[int, _SideTally] = field(default_factory=dict)
 
 
 # --- Construction ----------------------------------------------------------------------------
 
 
-def _slab_recording_enabled(world: "World") -> bool:
-    """Whether slab-pull/ribbon/inventory recording is active on `world`."""
-    return bool(getattr(world, "slab_memory", False) or getattr(world, "slab_diagnostics", False))
+def _slab_recording_enabled(_world: "World") -> bool:
+    """Stage 1a (#1271) records passive slab ribbons, inventory, and ledgers unconditionally."""
+    return True
 
 
 def tangent_normal(pts: np.ndarray, a_pts: np.ndarray, b_pts: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
@@ -423,7 +437,29 @@ def _copy_front_state(src: ContactFront, dst: ContactFront) -> None:
     dst.consumption_rate_a_m_per_yr, dst.consumption_rate_b_m_per_yr = src.consumption_rate_a_m_per_yr, src.consumption_rate_b_m_per_yr
     dst.l_bar_solve_a_m, dst.l_bar_solve_b_m = src.l_bar_solve_a_m, src.l_bar_solve_b_m
     dst.jam_clock_years = src.jam_clock_years
+    dst.jam_break_age_years = src.jam_break_age_years
+    dst.last_jam_years = src.last_jam_years
     dst.inactive_since_years = math.nan
+
+
+def _clear_attached_state(front: ContactFront) -> None:
+    """Reset all slab attachment, consumption, onset, lineage, and jam fields on `front`."""
+    front.attached_side = -1
+    front.c_a_m = 0.0
+    front.c_b_m = 0.0
+    front.onset_a_years = math.nan
+    front.onset_b_years = math.nan
+    front.last_consumption_a_years = math.nan
+    front.last_consumption_b_years = math.nan
+    front.initial_slab_a = False
+    front.initial_slab_b = False
+    front.consumption_rate_a_m_per_yr = 0.0
+    front.consumption_rate_b_m_per_yr = 0.0
+    front.l_bar_solve_a_m = 0.0
+    front.l_bar_solve_b_m = 0.0
+    front.jam_clock_years = 0.0
+    front.jam_break_age_years = math.nan
+    front.last_jam_years = math.nan
 
 
 def _front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
@@ -1016,31 +1052,66 @@ def record_subduction(
     plateau, arc, _ = terranes.plate_tracers(plate)
     continental = effective_is_continental_from_codes(codes, plate.crust_type == "continental")
 
-    # Unfronted cells
+    # Unfronted cells -> binned spatially by HEALPix nside=16
     unfronted = subducted_mask & (fids < 0)
     if np.any(unfronted):
-        step.unfronted_tally.add(
-            hm[unfronted], force_hm[unfronted], areas[unfronted], age_yr[unfronted],
-            plateau[unfronted], arc[unfronted], own_points[unfronted],
-        )
+        _bin_spatial_mask(step.unfronted_tallies, unfronted, hm, force_hm, areas, age_yr, plateau, arc, own_points)
 
-    # Fronted continental cells -> inventory at surface
+    # Fronted continental cells -> binned by (front_id, hpix) for inventory at surface
     fronted_cont = subducted_mask & (fids >= 0) & continental
     if np.any(fronted_cont):
         for fid in np.unique(fids[fronted_cont]):
             sel = fronted_cont & (fids == fid)
-            t = _SideTally()
-            t.add(hm[sel], force_hm[sel], areas[sel], age_yr[sel], plateau[sel], arc[sel], own_points[sel])
-            step.continental_tallies.append((int(fid), t))
+            hpix = slabs.xyz_to_healpix_nside16(own_points[sel])
+            sel_idx = np.flatnonzero(sel)
+            for cell in np.unique(hpix):
+                cell_idx = sel_idx[hpix == cell]
+                t = step.continental_tallies.setdefault((int(fid), int(cell)), _SideTally())
+                t.add(
+                    hm[cell_idx], force_hm[cell_idx], areas[cell_idx], age_yr[cell_idx],
+                    plateau[cell_idx], arc[cell_idx], own_points[cell_idx],
+                )
 
-    # Fronted oceanic cells -> per-(front_id, plate_id) tally
+    # Fronted oceanic cells -> per-(front_id, plate_id) HEALPix sub-tallies preserved until onset commit
     fronted_ocean = subducted_mask & (fids >= 0) & ~continental
     if np.any(fronted_ocean):
         for fid in np.unique(fids[fronted_ocean]):
             sel = fronted_ocean & (fids == fid)
-            key = (int(fid), pid)
-            t = step.front_tallies.setdefault(key, _SideTally())
-            t.add(hm[sel], force_hm[sel], areas[sel], age_yr[sel], plateau[sel], arc[sel], own_points[sel])
+            bucket = step.front_spatial_tallies.setdefault((int(fid), pid), {})
+            _bin_spatial_mask(bucket, sel, hm, force_hm, areas, age_yr, plateau, arc, own_points)
+
+
+def _bin_spatial_mask(
+    bucket: dict[int, _SideTally],
+    mask: np.ndarray,
+    hm: np.ndarray,
+    force_hm: np.ndarray,
+    areas: np.ndarray,
+    age_yr: np.ndarray,
+    plateau: np.ndarray,
+    arc: np.ndarray,
+    own_points: np.ndarray,
+) -> None:
+    """Group masked cells into `bucket` keyed by HEALPix nside=16 pixel index."""
+    idx = np.flatnonzero(mask)
+    hpix = slabs.xyz_to_healpix_nside16(own_points[idx])
+    for cell in np.unique(hpix):
+        cell_idx = idx[hpix == cell]
+        t = bucket.setdefault(int(cell), _SideTally())
+        t.add(
+            hm[cell_idx], force_hm[cell_idx], areas[cell_idx], age_yr[cell_idx],
+            plateau[cell_idx], arc[cell_idx], own_points[cell_idx],
+        )
+
+
+def _sum_spatial_tallies(spatial: dict[int, _SideTally] | None) -> _SideTally | None:
+    """Aggregate per-HEALPix sub-tallies for whole-side onset tie-breaking and winning-side ribbon entry."""
+    if not spatial:
+        return None
+    total = _SideTally()
+    for cell in sorted(spatial):
+        total.add_from(spatial[cell])
+    return total
 
 
 def _choose_onset_side(front: ContactFront, ta: _SideTally | None, tb: _SideTally | None) -> int:
@@ -1095,8 +1166,10 @@ def _commit_front_slab_tallies(
 ) -> None:
     """Commit one active front's consumption tallies to `C`, ribbons, inventory, and trench death."""
     a, b = front.plate_ids
-    ta = step.front_tallies.get((front.front_id, a))
-    tb = step.front_tallies.get((front.front_id, b))
+    spatial_a = step.front_spatial_tallies.get((front.front_id, a))
+    spatial_b = step.front_spatial_tallies.get((front.front_id, b))
+    ta = _sum_spatial_tallies(spatial_a)
+    tb = _sum_spatial_tallies(spatial_b)
 
     if front.attached_side < 0 and (ta is not None or tb is not None):
         front.attached_side = _choose_onset_side(front, ta, tb)
@@ -1105,7 +1178,7 @@ def _commit_front_slab_tallies(
         else:
             front.onset_b_years = t1
 
-    for side, tally in ((a, ta), (b, tb)):
+    for side, tally, spatial in ((a, ta, spatial_a), (b, tb, spatial_b)):
         if tally is None:
             if side == front.attached_side:
                 if side == a:
@@ -1134,11 +1207,14 @@ def _commit_front_slab_tallies(
                 tally.load_n,
                 tally.plateau_area_sum / tally.area_m2,
                 tally.arc_area_sum / tally.area_m2,
+                down_dip_length_m=dc,
             )
             world.slab_ledger.routed_subduction_m3 += tally.volume_m3
             world.slab_ledger.routed_ribbon_m3 += tally.volume_m3
         else:
-            _book_inventory_tally(world, tally, t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
+            # Book losing-side removals directly from their preserved per-HEALPix spatial sub-tallies.
+            for cell in sorted(spatial):
+                _book_inventory_tally(world, spatial[cell], t1, slabs.ORIGIN_OTHER_SIDE, front.front_id)
 
     # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
     if front.attached_side >= 0 and front.jam_clock_years <= 0.0:
@@ -1149,20 +1225,11 @@ def _commit_front_slab_tallies(
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
                 world.slab_ribbons, world.slab_inventory, front.front_id, pos, t1
             )
-            front.set_side_c(front.attached_side, 0.0)
-            if front.attached_side == a:
-                front.onset_a_years = math.nan
-                front.last_consumption_a_years = math.nan
-                front.consumption_rate_a_m_per_yr = 0.0
-            else:
-                front.onset_b_years = math.nan
-                front.last_consumption_b_years = math.nan
-                front.consumption_rate_b_m_per_yr = 0.0
-            front.attached_side = -1
+            _clear_attached_state(front)
 
 
 def commit_deform_pass(world: "World", dt_years: float) -> None:
-    """Advance active front ages and clear `slab_step`; book slab tallies only when recording is enabled."""
+    """Advance active front ages, book passive slab tallies unconditionally, and clear `slab_step`."""
     step: SlabStep | None = getattr(world, "slab_step", None)
     if step is None:
         return
@@ -1172,9 +1239,10 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
     plates_by_id = {p.plate_id: p for p in world.plates} if recording else {}
 
     if recording:
-        _book_inventory_tally(world, step.unfronted_tally, t1, slabs.ORIGIN_UNFRONTED, -1)
-        for fid, tally in step.continental_tallies:
-            _book_inventory_tally(world, tally, t1, slabs.ORIGIN_CONTINENTAL, fid)
+        for cell in sorted(step.unfronted_tallies):
+            _book_inventory_tally(world, step.unfronted_tallies[cell], t1, slabs.ORIGIN_UNFRONTED, -1)
+        for fid, cell in sorted(step.continental_tallies):
+            _book_inventory_tally(world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid)
 
     for front in world.contact_fronts:
         if not math.isnan(front.inactive_since_years):

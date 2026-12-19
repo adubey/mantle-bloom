@@ -37,6 +37,7 @@ def _fake_plate(plate_id: int, points: np.ndarray, omega=None, crust_type="ocean
         "node_created_years": plate._created,
         "plateau_crust_m": plate._plateau,
         "arc_crust_m": plate._arc,
+        "buoyant_crust_time_m_yr": np.zeros(n),
     }[name]
     plate.get_node_kdtree = lambda: __import__("scipy.spatial").spatial.cKDTree(plate._points)
     return plate
@@ -45,6 +46,7 @@ def _fake_plate(plate_id: int, points: np.ndarray, omega=None, crust_type="ocean
 def _fake_world():
     return SimpleNamespace(
         elapsed_years=0.0,
+        plates=[],
         contact_fronts=[],
         slab_ribbons=slabs.SlabRibbon(),
         slab_inventory=slabs.SlabInventory(),
@@ -357,30 +359,24 @@ def test_generation_pole_rotation_rotates_front_normals():
         assert float(f.normal @ across) > 0.0
 
 
-def test_real_world_unconditional_fronts_and_paused_slab_recording():
-    # Slab memory off: fronts exist at generation and age each step, while slab tables stay empty.
-    w_off = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
-    w_off.simulate_climate_biomes = False
-    assert w_off.slab_memory is False
-    assert w_off.slab_diagnostics is False
-    assert len(w_off.contact_fronts) > 0
-    step_world(w_off, 1_000_000.0)
-    assert len(w_off.contact_fronts) > 0
-    assert any(f.contact_age_years > 0.0 for f in w_off.contact_fronts)
-    assert w_off.slab_step is None
-    assert len(w_off.slab_ribbons) == 0
-    assert len(w_off.slab_inventory) == 0
-    assert w_off.slab_ledger == slabs.SlabLedger()
-    assert all(f.attached_side == -1 and f.c_a_m == 0.0 and f.c_b_m == 0.0 for f in w_off.contact_fronts)
-
-    # Diagnostic mode on: builds fronts, attributes subduction, closes ledger to 1e-9
-    w_diag = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
-    w_diag.slab_diagnostics = True
-    w_diag.simulate_climate_biomes = False
+def test_real_world_unconditional_passive_slab_recording():
+    # Stage 1a records passive slabs unconditionally while Stage 2 force/coupling/flow flags stay False.
+    w = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    w.simulate_climate_biomes = False
+    assert w.slab_memory is False
+    assert w.slab_diagnostics is False
+    assert w.slab_phase == 1
+    assert w.slab_pull_enabled is False
+    assert w.slab_couplings_enabled is False
+    assert w.slab_flow_enabled is False
+    assert len(w.contact_fronts) > 0
     for _ in range(3):
-        step_world(w_diag, 1_000_000.0)
-        assert slabs.ledger_closes(w_diag.slab_ribbons, w_diag.slab_inventory, w_diag.slab_ledger)
-    assert len(w_diag.contact_fronts) > 0
+        step_world(w, 1_000_000.0)
+        assert slabs.ledger_closes(w.slab_ribbons, w.slab_inventory, w.slab_ledger)
+    assert any(f.contact_age_years > 0.0 for f in w.contact_fronts)
+    assert w.slab_step is None
+    assert w.slab_ledger.routed_subduction_m3 > 0.0
+    assert len(w.slab_ribbons) > 0 or len(w.slab_inventory) > 0
 
 
 def test_attach_fronts_to_inputs_fast_path_and_length_conservation():
@@ -569,3 +565,73 @@ def test_rehome_topology_one_sided_split_picks_adjacent_descendant():
     contact_fronts.rehome_topology(world, frames_before, [(0, 0), (0, 10)])
     assert len(world.contact_fronts) == 1
     assert world.contact_fronts[0].plate_ids == (1, 10)
+
+
+def test_pre_onset_spatial_bins_preserved_for_losing_side_and_unfronted():
+    # Two distant removals on the same losing side (opposite hemispheres) must land in distinct HEALPix bins.
+    pts_a = np.array([[1.0, 0.0, 0.0], [0.999, 0.0, 0.0447], [0.0, 1.0, 0.0]])
+    pts_b = np.array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]])
+    pa = _fake_plate(0, pts_a, crust_type="oceanic")
+    pb = _fake_plate(1, pts_b, crust_type="oceanic")
+    world = _fake_world()
+    world.plates = [pa, pb]
+    world.contact_fronts = [
+        contact_fronts.ContactFront(
+            front_id=10,
+            plate_ids=(0, 1),
+            side_a_points=pts_a[:2].copy(),
+            side_b_points=pts_b.copy(),
+            normal=np.array([0.0, 0.0, 1.0]),
+            length_m=1_000_000.0,
+        )
+    ]
+    world.slab_step = contact_fronts.SlabStep(
+        node_front_id={
+            0: np.array([10, 10, -1], dtype=np.int64),
+            1: np.array([10, 10], dtype=np.int64),
+        },
+        node_keys={0: pa.cell_keys.copy(), 1: pb.cell_keys.copy()},
+    )
+    areas_a = np.array([2.0e10, 2.0e10, 0.5e10])  # Plate 0 wins onset (4e10 vs 2e10); 3rd cell is unfronted.
+    areas_b = np.array([1.0e10, 1.0e10])
+    contact_fronts.record_subduction(world, pa, np.ones(3, dtype=bool), pts_a, pa._codes, areas_a)
+    contact_fronts.record_subduction(world, pb, np.ones(2, dtype=bool), pts_b, pb._codes, areas_b)
+    contact_fronts.commit_deform_pass(world, 1_000_000.0)
+
+    assert world.contact_fronts[0].attached_side == 0
+    other_mask = world.slab_inventory.origin == slabs.ORIGIN_OTHER_SIDE
+    assert int(np.count_nonzero(other_mask)) == 2
+    other_pos = world.slab_inventory.position[other_mask]
+    assert np.linalg.norm(other_pos[0] - other_pos[1]) > 1.5  # opposite hemispheres, never averaged
+    unfronted_mask = world.slab_inventory.origin == slabs.ORIGIN_UNFRONTED
+    assert int(np.count_nonzero(unfronted_mask)) == 1
+    assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
+
+
+def test_t_dead_clears_all_attached_lineage_and_jam_fields():
+    f = contact_fronts.ContactFront(
+        front_id=1,
+        plate_ids=(0, 1),
+        side_a_points=np.zeros((0, 3)),
+        side_b_points=np.zeros((0, 3)),
+        normal=np.array([0.0, 0.0, 1.0]),
+        length_m=1_000_000.0,
+        attached_side=0,
+        c_a_m=100_000.0,
+        onset_a_years=1.0e6,
+        last_consumption_a_years=2.0e6,
+        initial_slab_a=True,
+        consumption_rate_a_m_per_yr=0.05,
+        l_bar_solve_a_m=100_000.0,
+        jam_clock_years=3.0e6,
+        jam_break_age_years=40.0e6,
+        last_jam_years=5.0e6,
+    )
+    contact_fronts._clear_attached_state(f)
+    assert f.attached_side == -1
+    assert f.c_a_m == 0.0 and f.c_b_m == 0.0
+    assert math.isnan(f.onset_a_years) and math.isnan(f.last_consumption_a_years)
+    assert f.initial_slab_a is False and f.initial_slab_b is False
+    assert f.consumption_rate_a_m_per_yr == 0.0 and f.l_bar_solve_a_m == 0.0
+    assert f.jam_clock_years == 0.0
+    assert math.isnan(f.jam_break_age_years) and math.isnan(f.last_jam_years)

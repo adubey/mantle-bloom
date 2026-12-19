@@ -1,5 +1,6 @@
 import io
 import json
+import math
 import pickle
 import zipfile
 
@@ -624,6 +625,9 @@ def test_legacy_save_without_slab_memory_loads_with_defaults():
         world.__dict__.pop(attr, None)
     loaded = persistence.load_world_bytes(pickle.dumps(world))
     assert loaded.slab_memory is False
+    assert loaded.slab_pull_enabled is False
+    assert loaded.slab_couplings_enabled is False
+    assert loaded.slab_flow_enabled is False
     assert loaded.slab_phase == 0
     assert loaded.slab_attached_flow == "split"
     assert loaded.next_contact_front_id == 0
@@ -632,6 +636,54 @@ def test_legacy_save_without_slab_memory_loads_with_defaults():
     assert isinstance(loaded.slab_inventory, slabs.SlabInventory) and len(loaded.slab_inventory) == 0
     assert isinstance(loaded.slab_ledger, slabs.SlabLedger)
     assert loaded.warmup_centres == []
+
+
+def test_populated_legacy_v5_save_backfills_ribbon_and_front_columns():
+    from app import slabs
+
+    world = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    world.slab_diagnostics = True
+    world.slab_phase = 0  # Simulate Stage 0 slab_diagnostics save written at phase 0.
+    world.simulate_climate_biomes = False
+    step_world(world, 1_000_000.0)
+    step_world(world, 1_000_000.0)
+    assert len(world.slab_ribbons) > 0
+    assert len(world.contact_fronts) > 0
+
+    raw = persistence.save_world_bytes(world)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw), "r") as zin, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
+        manifest = json.loads(zin.read("manifest.json"))
+        rib_fields = manifest["world"]["slab_ribbons"]["fields"]
+        for col in ("down_dip_length_m", "dip_shallow_rad", "dip_deep_rad"):
+            rib_fields.pop(col, None)
+        cf_cols = manifest["world"]["contact_fronts"]["cols"]
+        for col in ("jam_break_age_years", "last_jam_years"):
+            cf_cols.pop(col, None)
+        zout.writestr("manifest.json", json.dumps(manifest))
+        for item in zin.infolist():
+            if item.filename == "manifest.json":
+                continue
+            if any(item.filename.endswith(f".{c}.npy") for c in ("down_dip_length_m", "dip_shallow_rad", "dip_deep_rad")):
+                continue
+            zout.writestr(item.filename, zin.read(item.filename))
+
+    loaded = persistence.load_world_bytes(buf.getvalue())
+    n_rib = len(loaded.slab_ribbons)
+    assert n_rib == len(world.slab_ribbons)
+    assert len(loaded.slab_ribbons.down_dip_length_m) == n_rib
+    assert len(loaded.slab_ribbons.dip_shallow_rad) == n_rib
+    assert len(loaded.slab_ribbons.dip_deep_rad) == n_rib
+    assert np.all(np.isfinite(loaded.slab_ribbons.down_dip_length_m))
+    assert np.all(np.isfinite(loaded.slab_ribbons.dip_shallow_rad))
+    assert all(math.isnan(f.jam_break_age_years) and math.isnan(f.last_jam_years) for f in loaded.contact_fronts)
+    assert loaded.slab_phase == 0
+    assert loaded.slab_ledger.opening_balance_m3 == 0.0
+    assert slabs.ledger_closes(loaded.slab_ribbons, loaded.slab_inventory, loaded.slab_ledger)
+    step_world(loaded, 1_000_000.0)
+    assert slabs.ledger_closes(loaded.slab_ribbons, loaded.slab_inventory, loaded.slab_ledger)
+    resaved = persistence.load_world_bytes(persistence.save_world_bytes(loaded))
+    assert slabs.ledger_closes(resaved.slab_ribbons, resaved.slab_inventory, resaved.slab_ledger)
 
 
 def test_populated_slab_world_round_trips_through_v5():
