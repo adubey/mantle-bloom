@@ -485,26 +485,33 @@ def _merge_contributing_parts(
     plate_a,
     plate_b,
     now_years: float,
+    *,
+    part_weights: list[float] | None = None,
 ) -> None:
-    """Merge contributing `(parent_snapshot, ribbon_rows)` parts into `target`."""
-    attached_parts = [(p, r) for p, r in parts if p.attached_side >= 0]
+    """Merge contributing `(parent_snapshot, ribbon_rows)` parts into `target`, ranking winner,
+    jam inheritance, and `C` weighting by each part's contributing overlap weight."""
+    weights = (
+        [max(float(w), 1.0) for w in part_weights]
+        if part_weights is not None
+        else [max(p.length_m, 1.0) for p, _ in parts]
+    )
+    attached_parts = [(p, r, w) for (p, r), w in zip(parts, weights) if p.attached_side >= 0]
     if not attached_parts:
-        longest = max(parts, key=lambda pr: (pr[0].length_m, -pr[0].front_id))[0]
+        longest = max(zip(parts, weights), key=lambda pw: (pw[1], -pw[0][0].front_id))[0][0]
         target.contact_age_years = longest.contact_age_years
-        target.attached_side = -1
-        target.c_a_m = target.c_b_m = 0.0
+        _clear_attached_state(target)
         target.inactive_since_years = math.nan
         return
 
-    winner, _ = max(attached_parts, key=lambda pr: (pr[0].length_m, -pr[0].front_id))
+    winner, _, _ = max(attached_parts, key=lambda prw: (prw[2], -prw[0].front_id))
     win_side = winner.attached_side
-    same_side = [(p, r) for p, r in attached_parts if p.attached_side == win_side]
-    opposite = [(p, r) for p, r in attached_parts if p.attached_side != win_side]
+    same_side = [(p, r, w) for p, r, w in attached_parts if p.attached_side == win_side]
+    opposite = [(p, r) for p, r, _ in attached_parts if p.attached_side != win_side]
 
     _copy_front_state(winner, target)
-    jammed_parts = [p for p, _ in same_side if p.jam_clock_years > 0.0]
+    jammed_parts = [(p, w) for p, _, w in same_side if p.jam_clock_years > 0.0]
     if jammed_parts:
-        jam_winner = max(jammed_parts, key=lambda p: (p.length_m, -p.front_id))
+        jam_winner, _ = max(jammed_parts, key=lambda pw: (pw[1], -pw[0].front_id))
         target.jam_clock_years = jam_winner.jam_clock_years
         target.jam_break_age_years = jam_winner.jam_break_age_years
         target.last_jam_years = jam_winner.last_jam_years
@@ -512,8 +519,8 @@ def _merge_contributing_parts(
         target.jam_clock_years = 0.0
         target.jam_break_age_years = math.nan
         target.last_jam_years = math.nan
-    total_len = sum(max(p.length_m, 1.0) for p, _ in same_side)
-    mean_c = sum(p.side_c(win_side) * max(p.length_m, 1.0) for p, _ in same_side) / total_len
+    total_w = sum(w for _, _, w in same_side)
+    mean_c = sum(p.side_c(win_side) * w for p, _, w in same_side) / total_w
     other_id = target.plate_ids[1] if win_side == target.plate_ids[0] else target.plate_ids[0]
     target.set_side_c(win_side, mean_c)
     target.set_side_c(other_id, 0.0)
@@ -530,7 +537,7 @@ def _merge_contributing_parts(
         target.consumption_rate_a_m_per_yr = 0.0
         target.l_bar_solve_a_m = 0.0
 
-    for _, rows in same_side:
+    for _, rows, _ in same_side:
         if len(rows):
             relabeled = slabs.ribbon_scaled(rows, 1.0, front_id=target.front_id)
             world.slab_ribbons = slabs.ribbon_append(world.slab_ribbons, relabeled)
@@ -678,14 +685,19 @@ def _resolve_conflict_chunk(
     part_fronts = [p for p, _ in parts]
     seg_shares, seg_counts = _compute_overlap_shares(seg_chunks, part_fronts, plate_a, plate_b, tol_a, tol_b)
     seg_parts: list[list[tuple[ContactFront, slabs.SlabRibbon]]] = [[] for _ in segments]
+    seg_weights: list[list[float]] = [[] for _ in segments]
     for j, (p, rows) in enumerate(parts):
         ov = [int(seg_counts[k, j]) for k in range(len(segments))]
         ov_total = sum(ov)
-        if p.attached_side >= 0 and ov_total > 0:
-            eligible = [
-                k for k in range(len(segments))
-                if seg_shares[k, j] >= MIN_TOP_INHERIT or (ov[k] / ov_total) >= MIN_PARENT_SPLIT_SHARE
-            ]
+        if p.attached_side >= 0:
+            eligible = (
+                [
+                    k for k in range(len(segments))
+                    if seg_shares[k, j] >= MIN_TOP_INHERIT or (ov[k] / ov_total) >= MIN_PARENT_SPLIT_SHARE
+                ]
+                if ov_total > 0
+                else []
+            )
             if not eligible:
                 if len(rows):
                     pos = _front_world_midpoint(p, plate_a, plate_b)
@@ -697,11 +709,14 @@ def _resolve_conflict_chunk(
             for k in eligible:
                 share = ov[k] / elig_total
                 seg_parts[k].append((p, slabs.ribbon_scaled(rows, share) if len(rows) else rows))
+                seg_weights[k].append(float(ov[k]))
         else:
             total_nodes = sum(max(len(sub.idx_a) + len(sub.idx_b), 1) for sub, _ in segments)
             for k, (sub, _) in enumerate(segments):
-                share = max(len(sub.idx_a) + len(sub.idx_b), 1) / total_nodes
+                sub_nodes = max(len(sub.idx_a) + len(sub.idx_b), 1)
+                share = sub_nodes / total_nodes
                 seg_parts[k].append((p, slabs.ribbon_scaled(rows, share) if len(rows) else rows))
+                seg_weights[k].append(float(sub_nodes))
 
     stored_idx_by_id = {s.front_id: idx for idx, s in enumerate(stored_snapshots)}
     out: list[tuple[_BuiltChunk, ContactFront]] = []
@@ -723,7 +738,9 @@ def _resolve_conflict_chunk(
             front.polarity = clone_polarity(rep.polarity, parent_id=rep.front_id)
             _inc_stat(stats, "fronts_split")
         if seg_parts[k]:
-            _merge_contributing_parts(world, seg_parts[k], front, plate_a, plate_b, now_years)
+            _merge_contributing_parts(
+                world, seg_parts[k], front, plate_a, plate_b, now_years, part_weights=seg_weights[k]
+            )
         else:
             _clear_attached_state(front)
         out.append((sub, front))
@@ -740,12 +757,13 @@ def _distribute_parent_ribbons(
     plate_a,
     plate_b,
     now_years: float,
-) -> dict[int, list[tuple[ContactFront, slabs.SlabRibbon]]]:
+) -> tuple[dict[int, list[tuple[ContactFront, slabs.SlabRibbon]]], dict[int, list[float]]]:
     """Pop each matched parent's ribbon and divide it strictly by matched overlap counts across
     eligible consumers (chunk share >= 0.35 OR parent overlap share >= 0.25). Ineligible minor
     overlaps receive neither attachment nor ribbon; all-minor shatters detach in 3-D."""
     chunk_parts: dict[int, list[tuple[ContactFront, slabs.SlabRibbon]]] = defaultdict(list)
-    for j in matched_parents:
+    chunk_weights: dict[int, list[float]] = defaultdict(list)
+    for j in sorted(matched_parents):
         parent = stored_snapshots[j]
         world.slab_ribbons, rows = slabs.ribbon_pop(world.slab_ribbons, parent.front_id)
         consumers = parent_chunks[j]
@@ -765,12 +783,16 @@ def _distribute_parent_ribbons(
                 continue
             elig_total = float(sum(int(counts[i, j]) for i in eligible))
             for i in eligible:
-                share = float(int(counts[i, j])) / elig_total if elig_total > 0.0 else 1.0 / len(eligible)
+                ov_count = float(int(counts[i, j]))
+                share = ov_count / elig_total if elig_total > 0.0 else 1.0 / len(eligible)
                 chunk_parts[i].append((parent, slabs.ribbon_scaled(rows, share) if len(rows) else rows))
+                chunk_weights[i].append(max(ov_count, 1.0))
         else:
+            assert not len(rows), f"Unattached front {parent.front_id} unexpectedly owns ribbon rows"
             for i in consumers:
                 chunk_parts[i].append((parent, slabs.SlabRibbon()))
-    return chunk_parts
+                chunk_weights[i].append(max(float(int(counts[i, j])), 1.0))
+    return chunk_parts, chunk_weights
 
 
 def _match_pair(
@@ -821,12 +843,12 @@ def _match_pair(
                         key=lambda j: (stored_snapshots[j].polarity.established_years, stored_snapshots[j].front_id),
                     )
 
-    # Which chunk keeps each stored front's id: largest overlap among non-conflicting claimants.
+    # Which chunk keeps each stored front's id: largest matched overlap count among non-conflicting claimants.
     id_keeper: dict[int, int] = {}
     for j in range(len(stored)):
         claimants = [i for i, top in top_parent_of.items() if top == j and i not in conflicting_chunks]
         if claimants:
-            id_keeper[j] = max(claimants, key=lambda i: (shares[i, j], -i))
+            id_keeper[j] = max(claimants, key=lambda i: (int(counts[i, j]), shares[i, j], -i))
 
     # Pop ribbons of all matched stored fronts and divide among the chunks overlapping each parent by along-strike share.
     matched_parents = {j for ps in chunk_parents.values() for j in ps}
@@ -835,7 +857,7 @@ def _match_pair(
         for j in ps:
             parent_chunks[j].append(i)
 
-    chunk_parts = _distribute_parent_ribbons(
+    chunk_parts, chunk_weights = _distribute_parent_ribbons(
         world, matched_parents, parent_chunks, stored_snapshots, shares, counts, plate_a, plate_b, now_years
     )
 
@@ -877,7 +899,9 @@ def _match_pair(
         else:
             front = _new_front(world, chunk, plate_a, plate_b)
         if chunk_parts[i]:
-            _merge_contributing_parts(world, chunk_parts[i], front, plate_a, plate_b, now_years)
+            _merge_contributing_parts(
+                world, chunk_parts[i], front, plate_a, plate_b, now_years, part_weights=chunk_weights[i]
+            )
         else:
             _clear_attached_state(front)
         pol_snaps = [stored_snapshots[j] for j in polarity_parents[i]]
@@ -1280,18 +1304,17 @@ def _build_plate_jam_lookup(plate, step: SlabStep) -> dict[int, bool] | None:
         fids = node_fids
         jm = jammed_node
     else:
-        key_to_jam = dict(zip(live_keys.tolist(), jammed_node.tolist()))
-        keep_idx = []
-        keep_jam = []
-        for idx, k in enumerate(node_keys.tolist()):
-            val = key_to_jam.get(k)
-            if val is not None:
-                keep_idx.append(idx)
-                keep_jam.append(val)
-        if not keep_idx:
+        order = np.argsort(live_keys)
+        sorted_live = live_keys[order]
+        pos_in_live = np.searchsorted(sorted_live, node_keys)
+        valid = pos_in_live < len(sorted_live)
+        matched = np.zeros(len(node_keys), dtype=bool)
+        if np.any(valid):
+            matched[valid] = sorted_live[pos_in_live[valid]] == node_keys[valid]
+        if not np.any(matched):
             return {}
-        fids = node_fids[np.asarray(keep_idx, dtype=np.int64)]
-        jm = np.asarray(keep_jam, dtype=bool)
+        fids = node_fids[matched]
+        jm = jammed_node[order[pos_in_live[matched]]]
     pos = fids >= 0
     if not np.any(pos):
         return {}
@@ -1316,10 +1339,10 @@ def _advance_jam_and_detach(
 ) -> None:
     """Advance `jam_clock_years` / `last_jam_years`, detach in 3-D at `T_break(a)`, or expire after `T_dead`."""
     rest, rows = slabs.ribbon_pop(world.slab_ribbons, front.front_id)
-    if not len(rows):
-        # Empty ribbon never detaches under jam.
-        return
     if is_jammed:
+        if not len(rows):
+            # Empty ribbon never detaches or advances jam clock under jam.
+            return
         if front.jam_clock_years <= 0.0 or math.isnan(front.jam_break_age_years):
             front.jam_break_age_years = slabs.ribbon_necking_age_years(rows)
         front.jam_clock_years += dt_years
@@ -1337,15 +1360,18 @@ def _advance_jam_and_detach(
         front.jam_clock_years = 0.0
         front.jam_break_age_years = math.nan
         front.last_jam_years = math.nan
-    # Trench death for attached side silent >= T_DEAD_YEARS (suspended when jam_clock > 0).
+    # Option B (#1273): suspend trench death while jam_clock_years > 0 (including paused state until
+    # reset at last_jam + T_dead) to avoid premature death from brief jam flickering. Empty ribbons
+    # still clear attached state once silent >= T_dead.
     if front.jam_clock_years <= 0.0:
         a = front.plate_ids[0]
         last_c = front.last_consumption_a_years if front.attached_side == a else front.last_consumption_b_years
         if not math.isnan(last_c) and t1 - last_c >= T_DEAD_YEARS:
-            world.slab_ribbons = rest
-            world.slab_inventory = slabs.detach_ribbon_rows_3d(
-                rows, world.slab_inventory, midpoint, upper_normal, t1, front.front_id
-            )
+            if len(rows):
+                world.slab_ribbons = rest
+                world.slab_inventory = slabs.detach_ribbon_rows_3d(
+                    rows, world.slab_inventory, midpoint, upper_normal, t1, front.front_id
+                )
             _clear_attached_state(front)
             if ribbon_front_ids is not None:
                 ribbon_front_ids.discard(front.front_id)
@@ -1446,8 +1472,8 @@ def _commit_front_slab_tallies(
                 ribbon_front_ids.discard(front.front_id)
 
     # Persisted jam clock (T_break(a)) and trench death (T_dead) — 3-D segment detachments.
-    has_rows = ribbon_front_ids is None or front.front_id in ribbon_front_ids
-    if front.attached_side >= 0 and has_rows and len(world.slab_ribbons):
+    # Empty ribbons skip jam advance inside `_advance_jam_and_detach` but still undergo T_dead clearing.
+    if front.attached_side >= 0:
         is_jammed = False
         if front.boundary_class != "divergent" and jam_lookups is not None:
             lookup = jam_lookups.get(front.attached_side)
@@ -1471,7 +1497,16 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
         _book_inventory_tally(world, step.continental_tallies[(fid, cell)], t1, slabs.ORIGIN_CONTINENTAL, fid)
 
     ribbon_front_ids = set(np.unique(world.slab_ribbons.front_id).tolist()) if len(world.slab_ribbons) else set()
-    jam_lookups = {pid: _build_plate_jam_lookup(p, step) for pid, p in plates_by_id.items()}
+    attached_pids = {
+        f.attached_side
+        for f in world.contact_fronts
+        if math.isnan(f.inactive_since_years) and f.attached_side >= 0
+    }
+    jam_lookups = {
+        pid: _build_plate_jam_lookup(plates_by_id[pid], step)
+        for pid in attached_pids
+        if pid in plates_by_id
+    }
     for front in world.contact_fronts:
         if not math.isnan(front.inactive_since_years):
             continue

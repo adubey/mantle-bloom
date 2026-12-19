@@ -696,10 +696,11 @@ def test_asymmetric_95_5_overlap_remapping_excludes_minor_fragment():
     counts = np.array([[38], [2]], dtype=np.int64)
     # Use parent_total = 40; chunk 1 only has 2/40 = 5% of parent -> ineligible when chunk share < 0.35.
     shares_low = np.array([[0.95], [0.05]])
-    dist = contact_fronts._distribute_parent_ribbons(
+    dist, dist_w = contact_fronts._distribute_parent_ribbons(
         world, {0}, {0: [0, 1]}, [parent], shares_low, counts, pa, pb, 2.0e6,
     )
     assert len(dist[0]) == 1 and len(dist[1]) == 0
+    assert dist_w[0] == [38.0]
     assert math.isclose(float(dist[0][0][1].volume_m3.sum()), 2.0e15)
     assert math.isclose(float(dist[0][0][1].down_dip_length_m[0]), 300_000.0)
 
@@ -713,7 +714,7 @@ def test_asymmetric_95_5_overlap_remapping_excludes_minor_fragment():
         down_dip_length_m=400_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
     )
     world.slab_inventory = slabs.SlabInventory()
-    shatter = contact_fronts._distribute_parent_ribbons(
+    shatter, _ = contact_fronts._distribute_parent_ribbons(
         world, {0}, {0: [0, 1, 2, 3, 4]}, [parent],
         np.full((5, 1), 0.1), np.full((5, 1), 2, dtype=np.int64), pa, pb, 2.0e6,
     )
@@ -886,7 +887,7 @@ def test_jam_clock_breakoff_suspend_reset_and_oceanic_guard(dt_yr):
     assert len(w_jam.slab_inventory) == 1
     assert float(w_jam.slab_inventory.depth_m[0]) > 0.0
 
-    # 2. Jam pause & reset after T_dead (10 Myr unjammed resets jam_clock_years to 0).
+    # 2. Jam pause & reset after T_dead (10 Myr unjammed resets jam_clock_years to 0 and clears attachment under Option B).
     w_reset, pa, pb = make_world("continental", 50_000.0, "oceanic", 7_000.0, 20.0e6)
     step_commit(w_reset, pa, pb)
     assert w_reset.contact_fronts[0].jam_clock_years == dt_yr
@@ -896,14 +897,124 @@ def test_jam_clock_breakoff_suspend_reset_and_oceanic_guard(dt_yr):
         step_commit(w_reset, pa, pb)
     assert w_reset.contact_fronts[0].jam_clock_years == 0.0
     assert math.isnan(w_reset.contact_fronts[0].jam_break_age_years)
+    assert w_reset.contact_fronts[0].attached_side == -1
 
     # 3. Oceanic attached side facing thick continental overriding plate must NOT falsely jam.
     w_oc, pa, pb = make_world("oceanic", 7_000.0, "continental", 60_000.0, 40.0e6)
     step_commit(w_oc, pa, pb)
     assert w_oc.contact_fronts[0].jam_clock_years == 0.0
 
-    # 4. Empty ribbon never detaches under jam.
+    # 4. Empty ribbon never detaches under jam, but DOES trench-die after T_dead silence.
     w_emp, pa, pb = make_world("continental", 50_000.0, "oceanic", 7_000.0, 40.0e6, with_ribbon=False)
     step_commit(w_emp, pa, pb)
     assert w_emp.contact_fronts[0].attached_side == 0
     assert w_emp.contact_fronts[0].jam_clock_years == 0.0
+    pa._hc[:] = 7_000.0
+    pa._codes[:] = CRUST_TYPE_OCEANIC
+    for _ in range(int(10.0e6 / dt_yr)):
+        step_commit(w_emp, pa, pb)
+    assert w_emp.contact_fronts[0].attached_side == -1
+
+
+def test_review_fixes_contributing_weight_id_keeper_and_conflict_zero_vote():
+    ds, dd = slabs.compute_dips_rad(False)
+    pts_a = _band_points(np.zeros(20), np.linspace(-5.0, 5.0, 20))
+    pts_b = _band_points(np.full(20, 0.3), np.linspace(-5.0, 5.0, 20))
+    pa = _fake_plate(0, pts_a, crust_type="oceanic")
+    pb = _fake_plate(1, pts_b, crust_type="oceanic")
+
+    # 1. Minor long parent (length 1,250 km, weight 6) vs dominant short parent (length 400 km, weight 14):
+    # winner must follow contributing weight (side 1), detaching side 0's share in 3-D.
+    world = _fake_world()
+    world.plates = [pa, pb]
+    long_minor = contact_fronts.ContactFront(
+        1, (0, 1), pts_a[:3], pts_b[:3], np.array([0.0, 0.0, 1.0]), 1_250_000.0,
+        attached_side=0, c_a_m=500_000.0, jam_clock_years=5.0e6, jam_break_age_years=30.0e6, last_jam_years=5.0e6,
+    )
+    short_dom = contact_fronts.ContactFront(
+        2, (0, 1), pts_a[3:10], pts_b[3:10], np.array([0.0, 0.0, 1.0]), 400_000.0,
+        attached_side=1, c_b_m=200_000.0,
+    )
+    rows_minor = slabs.ribbon_add(
+        slabs.SlabRibbon(), 1, 0.0, 1.0e6, 1.0e15, 1.0e10, 40.0e6, 1.0e19,
+        down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    rows_dom = slabs.ribbon_add(
+        slabs.SlabRibbon(), 2, 0.0, 1.0e6, 2.0e15, 2.0e10, 40.0e6, 2.0e19,
+        down_dip_length_m=300_000.0, dip_shallow_rad=ds, dip_deep_rad=dd,
+    )
+    target = contact_fronts.ContactFront(10, (0, 1), pts_a[:10], pts_b[:10], np.array([0.0, 0.0, 1.0]), 500_000.0)
+    contact_fronts._merge_contributing_parts(
+        world, [(long_minor, rows_minor), (short_dom, rows_dom)], target, pa, pb, 6.0e6, part_weights=[6.0, 14.0]
+    )
+    assert target.attached_side == 1
+    assert target.jam_clock_years == 0.0
+    assert math.isclose(slabs.ribbon_volume(world.slab_ribbons, 10), 2.0e15)
+    assert len(world.slab_inventory) == 1 and float(world.slab_inventory.depth_m[0]) > 0.0
+
+    # 2. No-attached-parts branch clears stale lineage and jam state on reused ID keeper.
+    stale = contact_fronts.ContactFront(
+        9, (0, 1), pts_a[:4], pts_b[:4], np.array([0.0, 0.0, 1.0]), 200_000.0,
+        attached_side=0, c_a_m=100_000.0, onset_a_years=1.0e6, last_consumption_a_years=2.0e6,
+        initial_slab_a=True, jam_clock_years=4.0e6, jam_break_age_years=35.0e6, last_jam_years=4.0e6,
+    )
+    unatt = contact_fronts.ContactFront(3, (0, 1), pts_a[:4], pts_b[:4], np.array([0.0, 0.0, 1.0]), 200_000.0)
+    contact_fronts._merge_contributing_parts(world, [(unatt, slabs.SlabRibbon())], stale, pa, pb, 5.0e6)
+    assert stale.attached_side == -1
+    assert stale.initial_slab_a is False
+    assert stale.jam_clock_years == 0.0 and math.isnan(stale.jam_break_age_years) and math.isnan(stale.last_jam_years)
+
+    # 3. Conflict split with tol=0 (ov_total == 0) detaches attached parent in 3-D instead of spreading.
+    world_z = _fake_world()
+    world_z.plates = [pa, pb]
+    p0 = contact_fronts.ContactFront(
+        1, (0, 1), pts_a[:10].copy(), pts_b[:10].copy(), np.array([0.0, 0.0, 1.0]), 500_000.0,
+        attached_side=0, c_a_m=100_000.0, onset_a_years=0.0,
+        polarity=contact_fronts.CollisionPolarity(0, "consumption", False, None, {}, 0.0, 0.0),
+    )
+    p1 = contact_fronts.ContactFront(
+        2, (0, 1), pts_a[10:].copy(), pts_b[10:].copy(), np.array([0.0, 0.0, 1.0]), 500_000.0,
+        attached_side=-1,
+        polarity=contact_fronts.CollisionPolarity(1, "consumption", False, None, {}, 0.0, 0.0),
+    )
+    chunk = contact_fronts._BuiltChunk(
+        (0, 1), np.arange(20), np.arange(20), pts_a, pts_b, np.array([0.0, 0.0, 1.0]), 1_000_000.0, "convergent",
+    )
+    out = contact_fronts._resolve_conflict_chunk(
+        world_z, chunk, [p0, p1], [(p0, rows_minor), (p1, slabs.SlabRibbon())],
+        {0: 0, 1: 1}, set(), 0, [p0, p1], [p0, p1], pa, pb, line_spacing_rad(1.0), 2.0e6, None,
+        tol_a=0.0, tol_b=0.0,
+    )
+    assert all(f.attached_side == -1 for _, f in out)
+    assert len(world_z.slab_ribbons) == 0
+    assert len(world_z.slab_inventory) == 1 and float(world_z.slab_inventory.depth_m[0]) > 0.0
+
+    # 4. id_keeper prefers larger matched overlap count (90/100) over higher chunk fraction (10/10).
+    world_id = _fake_world()
+    world_id.plates = [pa, pb]
+    c_small_pts_a = _band_points(np.zeros(2), np.linspace(-5.0, -4.5, 2))
+    c_small_pts_b = _band_points(np.full(2, 0.3), np.linspace(-5.0, -4.5, 2))
+    c_big_pts_a = _band_points(np.zeros(10), np.linspace(0.0, 4.5, 10))
+    c_big_pts_b = _band_points(np.full(10, 0.3), np.linspace(0.0, 4.5, 10))
+    far_a = _band_points(np.zeros(2), np.linspace(20.0, 20.5, 2))
+    far_b = _band_points(np.full(2, 0.3), np.linspace(20.0, 20.5, 2))
+    pa_id = _fake_plate(0, np.vstack([c_small_pts_a, c_big_pts_a, far_a]), crust_type="oceanic")
+    pb_id = _fake_plate(1, np.vstack([c_small_pts_b, c_big_pts_b, far_b]), crust_type="oceanic")
+    stored_parent = contact_fronts.ContactFront(
+        77, (0, 1), np.vstack([c_small_pts_a, c_big_pts_a]), np.vstack([c_small_pts_b, c_big_pts_b]),
+        np.array([0.0, 0.0, 1.0]), 800_000.0, attached_side=0, c_a_m=100_000.0, onset_a_years=0.0,
+    )
+    chunk_small = contact_fronts._BuiltChunk(
+        (0, 1), np.arange(2), np.arange(2), c_small_pts_a, c_small_pts_b,
+        np.array([0.0, 0.0, 1.0]), 100_000.0, "convergent",
+    )
+    chunk_big = contact_fronts._BuiltChunk(
+        (0, 1), np.arange(2, 14), np.arange(2, 14), np.vstack([c_big_pts_a, far_a]), np.vstack([c_big_pts_b, far_b]),
+        np.array([0.0, 0.0, 1.0]), 600_000.0, "convergent",
+    )
+    active, _ = contact_fronts._match_pair(
+        world_id, (0, 1), [chunk_small, chunk_big], [stored_parent], pa_id, pb_id,
+        line_spacing_rad(1.0), {}, 2.0e6,
+    )
+    by_len = sorted(active, key=lambda pair: pair[0].length_m)
+    assert by_len[1][1].front_id == 77  # larger matched overlap keeps parent ID
