@@ -74,6 +74,17 @@ def test_radiative_factor_is_bounded_fourth_root_product():
     )
     with pytest.raises(ValueError):
         planet.radiative_factor(_world(solar_multiplier=float("nan")))
+    with pytest.raises(ValueError):
+        planet.radiative_factor(_world(greenhouse_optical_depth=-0.5))
+    # An omitted spectral gain uses the world's star colour instead of silently dropping it.
+    cool_world = _world(star_temperature_k=2500.0)
+    gain = planet.star_spectrum(2500.0).spectral_gain
+    assert planet.radiative_factor(cool_world) == pytest.approx(
+        planet.radiative_factor(cool_world, spectral_gain=gain)
+    )
+    assert planet.radiative_temperature_c(cool_world, 15.0) == pytest.approx(
+        (15.0 + 273.15) * planet.radiative_factor(cool_world) - 273.15
+    )
 
 
 def test_star_spectrum_fractions_sum_to_one_and_defaults_are_exact():
@@ -120,6 +131,8 @@ def test_tidal_index_and_erosion_factor_are_monotonic_with_exact_earth_anchor():
     assert values[-1] < 4.0
     with pytest.raises(ValueError):
         planet.tidal_erosion_factor(-1.0)
+    with pytest.raises(ValueError):
+        planet.tidal_index(_world(moon_count=1.5))
 
 
 def test_wobble_complete_period_splitting_and_instantaneous_tilt():
@@ -135,6 +148,16 @@ def test_wobble_complete_period_splitting_and_instantaneous_tilt():
     assert eight_quarter != pytest.approx(eight, abs=1e-6)
     extreme = _world(axial_tilt_deg=88.0, obliquity_wobble_deg=10.0, obliquity_wobble_period_years=1000.0)
     assert planet.effective_axial_tilt_deg(extreme, elapsed_years=250.0, last_step_years=0.0) == 90.0
+    # Mature-world tiny step: no phase-span cancellation or division by zero.
+    mature = _world(axial_tilt_deg=40.0, obliquity_wobble_deg=30.0,
+                    obliquity_wobble_period_years=1000.0, elapsed_years=4e9)
+    tiny = planet.effective_axial_tilt_deg(mature, elapsed_years=4e9, last_step_years=1e-7)
+    assert math.isfinite(tiny) and 0.0 <= tiny <= 90.0
+    assert tiny == pytest.approx(planet.effective_axial_tilt_deg(mature, elapsed_years=4e9, last_step_years=0.0), abs=1e-6)
+    with pytest.raises(ValueError):
+        planet.effective_axial_tilt_deg(_world(obliquity_wobble_deg=float("nan")))
+    with pytest.raises(ValueError):
+        planet.effective_axial_tilt_deg(_world(obliquity_wobble_deg=-1.0))
 
 
 @pytest.mark.parametrize("cycles", [0.25, 0.5, 1.0, 1.5])
@@ -189,6 +212,8 @@ def test_mass_density_and_validity_warnings():
     assert any("breakup" in warning for warning in planet.validity_warnings(fast))
     below_triple = _world(atmosphere_pressure_bar=0.001)
     assert len(planet.validity_warnings(below_triple)) == 1
+    with pytest.raises(ValueError):
+        planet.validity_warnings(_world(day_length_hours=0.0))
     # The warning baseline uses the effective wobble tilt, matching a fixed-tilt world.
     wobble = _world(axial_tilt_deg=10.0, obliquity_wobble_deg=10.0,
                     obliquity_wobble_period_years=1000.0, elapsed_years=250.0)
@@ -211,6 +236,10 @@ def test_field_bounds_and_validation():
         planet.validate_field("day_length_hours", float("nan"))
     with pytest.raises(ValueError):
         planet.validate_field("unknown", 1.0)
+    with pytest.raises(ValueError):
+        planet.validate_field("moon_count", 10**400)
+    with pytest.raises(ValueError):
+        planet.validate_field("day_length_hours", 10**400)
 
 
 def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():

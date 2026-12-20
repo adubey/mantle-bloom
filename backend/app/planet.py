@@ -136,28 +136,37 @@ def angular_velocity_rad_s(world: "World | None", solver: str = "wind") -> float
     return 2.0 * math.pi / (hours * 3600.0)
 
 
-def radiative_factor(world: "World | None", spectral_gain: float = 1.0) -> float:
+def _resolve_spectral_gain(world: "World | None", spectral_gain: float | None) -> float:
+    if spectral_gain is not None:
+        return spectral_gain
+    star_temperature = _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
+    return star_spectrum(star_temperature).spectral_gain
+
+
+def radiative_factor(world: "World | None", spectral_gain: float | None = None) -> float:
     """Bounded fourth-root radiative/greenhouse/star factor (RFC 0025 §2)."""
     solar = _field(world, "solar_multiplier", 1.0)
     tau = _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
-    if not all(math.isfinite(v) for v in (solar, tau, spectral_gain)):
+    gain = _resolve_spectral_gain(world, spectral_gain)
+    if not all(math.isfinite(v) for v in (solar, tau, gain)):
         raise ValueError("radiative forcing inputs must be finite")
-    if solar < 0.0 or tau < -1.0 or spectral_gain < 0.0:
+    if solar < 0.0 or tau < 0.0 or gain < 0.0:
         raise ValueError("radiative forcing inputs must be nonnegative")
-    if solar == 1.0 and tau == GREENHOUSE_OPTICAL_DEPTH_EARTH and spectral_gain == 1.0:
+    if solar == 1.0 and tau == GREENHOUSE_OPTICAL_DEPTH_EARTH and gain == 1.0:
         return 1.0
-    flux_ratio = solar * spectral_gain
+    flux_ratio = solar * gain
     greenhouse_ratio = (1.0 + tau) / (1.0 + GREENHOUSE_OPTICAL_DEPTH_EARTH)
     factor = (flux_ratio**0.25) * (greenhouse_ratio**0.25)
     return float(min(max(factor, RADIATIVE_FACTOR_MIN), RADIATIVE_FACTOR_MAX))
 
 
-def radiative_temperature_c(world: "World | None", calibrated_c, spectral_gain: float = 1.0):
+def radiative_temperature_c(world: "World | None", calibrated_c, spectral_gain: float | None = None):
     """Scale a calibrated sea-level temperature in Celsius through the shared helper.
 
     The Kelvin conversion happens before scaling and lapse-rate cooling is applied by the
     caller afterwards, so the lapse rate is not spuriously scaled. At the exact Earth
-    default the input is returned unchanged.
+    default the input is returned unchanged. An omitted `spectral_gain` uses the world's
+    star colour gain, so callers cannot silently drop `star_temperature_k`.
     """
     factor = radiative_factor(world, spectral_gain=spectral_gain)
     if factor == 1.0:
@@ -263,6 +272,8 @@ def tidal_index(world: "World | None") -> float:
     size = _field(world, "moon_size_earth_moons", 1.0)
     if not all(math.isfinite(v) for v in (count, size)) or count < 0.0 or size < 0.0:
         raise ValueError("moon count and size must be finite and nonnegative")
+    if not count.is_integer():
+        raise ValueError(f"moon_count must be an integer, got {count}")
     return float(count) * (size / EARTH_MOON_RADIUS_RATIO) ** 3
 
 
@@ -341,24 +352,31 @@ def effective_axial_tilt_deg(
     """Obliquity at `elapsed_years`, averaged over the last step with complete-period splitting.
 
     The clipped sinusoid is integrated analytically (complete periods plus a residual) rather
-    than by fixed midpoint samples: RFC 0025 §5's midpoint prescription has a ~0.08° bias over
-    a half cycle, which cannot meet G2's 1e-6 quadrature tolerance (PR #1284 review).
+    than by fixed midpoint samples: RFC 0025 §5's midpoint prescription biases a half cycle by
+    ~0.0167 × amplitude (about 0.08° at 5° amplitude), which cannot meet G2's 1e-6 quadrature
+    tolerance (PR #1284 review).
     """
     base = _field(world, "axial_tilt_deg", 23.5)
     amplitude = _field(world, "obliquity_wobble_deg", 0.0)
-    if amplitude == 0.0:
-        return base
     period = _field(world, "obliquity_wobble_period_years", OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS)
-    if not math.isfinite(period) or period <= 0.0:
-        raise ValueError(f"obliquity_wobble_period_years must be finite and positive, got {period}")
     t = _field(world, "elapsed_years", 0.0) if elapsed_years is None else float(elapsed_years)
     dt = _field(world, "last_step_years", 0.0) if last_step_years is None else float(last_step_years)
-    if dt <= 0.0:
+    if not all(math.isfinite(v) for v in (base, amplitude, period, t, dt)):
+        raise ValueError("obliquity parameters must be finite")
+    if amplitude < 0.0 or period <= 0.0 or dt < 0.0:
+        raise ValueError("wobble amplitude and dt must be nonnegative, period positive")
+    if amplitude == 0.0:
+        return base
+    if dt == 0.0:
         return _tilt_at(base, amplitude, period, t)
-    theta_a = _TWO_PI * (t - dt) / period
-    theta_b = _TWO_PI * t / period
-    integral = _clipped_sine_integral(base, amplitude, theta_a, theta_b)
-    return float(integral / (theta_b - theta_a))
+    span = _TWO_PI * dt / period
+    # Phase-span cancellation at mature ages: compute the span from dt directly and reduce
+    # the start phase modulo one period (PR #1284 review).
+    start_phase = (_TWO_PI * ((t - dt) % period)) / period
+    if span <= 1e-15:
+        return _tilt_at(base, amplitude, period, t)
+    integral = _clipped_sine_integral(base, amplitude, start_phase, start_phase + span)
+    return float(integral / span)
 
 
 def year_seasonal_factor(world: "World | None", surface: str = "land") -> float:
@@ -438,7 +456,7 @@ def validity_warnings(world: "World | None") -> list[str]:
                 f"Sea-level temperature {max_temp:.1f} °C exceeds water's boiling point {boiling:.1f} °C "
                 f"at {pressure:g} bar."
             )
-    omega = 2.0 * math.pi / (_field(world, "day_length_hours", EARTH_DAY_HOURS) * 3600.0)
+    omega = angular_velocity_rad_s(world, "wind")
     if omega * omega * radius_m(world) > gravity_m_s2(world):
         warnings.append("Rotation is fast enough for centrifugal force to exceed surface gravity (rotational breakup).")
     density = bulk_density_earth(world)
@@ -457,10 +475,12 @@ def validate_field(name: str, value: float | int) -> None:
     lo, hi = FIELD_BOUNDS[name]
     if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
         raise ValueError(f"{name} must be numeric, got {value!r}")
-    if name == "moon_count":
-        if isinstance(value, (float, np.floating)) and not float(value).is_integer():
-            raise ValueError(f"moon_count must be an integer, got {value!r}")
-        value = int(value)
+    if isinstance(value, (int, np.integer)):
+        if not lo <= int(value) <= hi:
+            raise ValueError(f"{name} must be in [{lo:g}, {hi:g}], got {value!r}")
+        return
     numeric = float(value)
     if not math.isfinite(numeric) or numeric < lo or numeric > hi:
         raise ValueError(f"{name} must be in [{lo:g}, {hi:g}], got {value!r}")
+    if name == "moon_count" and not numeric.is_integer():
+        raise ValueError(f"moon_count must be an integer, got {value!r}")
