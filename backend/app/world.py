@@ -26,6 +26,7 @@ from . import (
     merge_split,
     painted_world,
     phase_budget,
+    planet,
     plumes,
     slab_seeding,
     slabs,
@@ -484,6 +485,25 @@ class World:
     # default an old pickle falls through to, so no persistence backfill is needed.
     surface_conversion: dict | None = None
     solar_multiplier: float = 1.0
+    # Per-world planetary parameters (RFC 0025). Plain scalars with Earth defaults so old
+    # pickles fall through to the class attributes and v5 manifests carry them without a new
+    # array schema. Radius and gravity are creation-only; the forcing controls are live-editable.
+    planet_radius_km: float = planet.EARTH_RADIUS_KM
+    surface_gravity_m_s2: float = planet.EARTH_GRAVITY_M_S2
+    atmosphere_pressure_bar: float = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    greenhouse_optical_depth: float = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    water_inventory_multiplier: float = 1.0
+    reference_water_volume_m3: float | None = None
+    star_temperature_k: float = planet.EARTH_SOLAR_TEMP_K
+    obliquity_wobble_deg: float = 0.0
+    obliquity_wobble_period_years: float = planet.OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS
+    # Persisted duration of the most recent step, used by the complete-period wobble
+    # quadrature (RFC 0025 §5); 0 means no step yet, so renders use the instantaneous tilt.
+    last_step_years: float = 0.0
+    moon_count: int = 1
+    moon_size_earth_moons: float = 1.0
+    day_length_hours: float = planet.EARTH_DAY_HOURS
+    year_length_earth_years: float = 1.0
     # The "Ice Age Frequency" Controls slider (Climate tab): the full period, in years, of a
     # slow glacial<->interglacial temperature oscillation driven purely by `elapsed_years`.
     # 0.0 (the default) disables it entirely -- no ice-age cycle, bit-identical to before this

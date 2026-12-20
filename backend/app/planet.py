@@ -1,0 +1,410 @@
+"""Per-world planetary parameters and their pure physical helper functions (RFC 0025).
+
+All Earth defaults live here as canonical constants; existing module constants stay as
+compatibility re-exports for callers that have no `World`. Every helper short-circuits at
+the exact Earth default so an old save or a default world remains bit-identical.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from .world import World
+
+# Canonical Earth reference values (RFC 0025 §0/§10).
+EARTH_RADIUS_KM = 6371.0
+EARTH_RADIUS_M = EARTH_RADIUS_KM * 1000.0
+EARTH_GRAVITY_M_S2 = 9.81
+EARTH_DAY_HOURS = 23.9345  # sidereal
+EARTH_YEAR_DAYS = 365.25
+EARTH_SOLAR_TEMP_K = 5772.0
+GREENHOUSE_OPTICAL_DEPTH_EARTH = 0.62
+EARTH_OCEAN_VOLUME_M3 = 1.3324e18
+EARTH_ATMOSPHERE_PRESSURE_BAR = 1.01325
+EARTH_MOON_RADIUS_RATIO = 1.0
+OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS = 41_000.0
+EARTH_OBLIQUITY_WOBBLE_PRESET_DEG = 1.2
+
+# Physical constants used by the derived diagnostics.
+GRAVITATIONAL_CONSTANT_M3_KG_S2 = 6.67430e-11
+EARTH_MASS_KG = 5.9722e24
+WATER_TRIPLE_POINT_BAR = 0.006113
+
+# Radiative/greenhouse/star design choices (RFC 0025 §2/§4/§10).
+RADIATIVE_FACTOR_MIN = 0.35
+RADIATIVE_FACTOR_MAX = 1.6
+STAR_SPLIT_WAVELENGTH_M = 700e-9
+STAR_SHORT_ABSORB = 0.70
+STAR_LONG_ABSORB = 0.55
+ICE_SHORT_ABSORB = 0.15
+ICE_LONG_ABSORB = 0.45
+SPECTRAL_GAIN_RANGE = (0.75, 1.25)
+ICE_CONTRAST_RANGE = (0.75, 1.25)
+PLANCK_H_J_S = 6.62607015e-34
+SPEED_OF_LIGHT_M_S = 299792458.0
+BOLTZMANN_K_J_K = 1.380649e-23
+
+# Pressure seasonal-damping proxy (RFC 0025 §2/§10).
+PRESSURE_SEASONAL_DAMPING_EXPONENT = 0.15
+PRESSURE_FACTOR_RANGE = (0.5, 2.0)
+
+# Moons/tides (RFC 0025 §6/§10).
+TIDAL_EROSION_GAIN = 0.5
+TIDAL_EROSION_FACTOR_RANGE = (0.25, 4.0)
+
+# Year-length single-pole response (RFC 0025 §8/§10).
+YEAR_TAU_LAND_YEARS = 0.05
+YEAR_TAU_OCEAN_YEARS = 0.5
+
+# Legacy per-solver Earth rotation constants kept for exact default parity (RFC 0025 §7).
+LEGACY_OMEGA_RAD_S = {
+    "wind": 7.2921e-5,
+    "fluid": 7.292e-5,
+}
+
+# Implied bulk-density validity window, in Earth mean densities (RFC 0025 §0).
+DENSITY_WARNING_RANGE = (0.3, 3.0)
+
+# Inclusive supported ranges for the scalar controls (RFC 0025 §0).
+FIELD_BOUNDS: dict[str, tuple[float, float]] = {
+    "planet_radius_km": (0.4 * EARTH_RADIUS_KM, 2.5 * EARTH_RADIUS_KM),
+    "surface_gravity_m_s2": (0.2 * EARTH_GRAVITY_M_S2, 3.0 * EARTH_GRAVITY_M_S2),
+    "atmosphere_pressure_bar": (0.05, 10.0),
+    "greenhouse_optical_depth": (0.0, 2.0),
+    "water_inventory_multiplier": (0.0, 5.0),
+    "star_temperature_k": (2500.0, 15000.0),
+    "solar_multiplier": (0.25, 2.0),
+    "obliquity_wobble_deg": (0.0, 30.0),
+    "obliquity_wobble_period_years": (1000.0, 1_000_000.0),
+    "moon_count": (0, 4),
+    "moon_size_earth_moons": (0.0, 2.0),
+    "day_length_hours": (4.0, 240.0),
+    "year_length_earth_years": (0.1, 20.0),
+}
+
+
+@dataclass(frozen=True)
+class StarSpectrum:
+    """Full-spectrum two-band blackbody proxy for a star of the given effective temperature."""
+
+    short_fraction: float
+    long_fraction: float
+    rgb: tuple[int, int, int]
+    spectral_gain: float
+    ice_contrast: float
+
+
+def _field(world: "World | None", name: str, default: float) -> float:
+    return default if world is None else float(getattr(world, name, default))
+
+
+def radius_km(world: "World | None" = None) -> float:
+    """The world's mean radius in km (Earth default when no world is supplied)."""
+    return _field(world, "planet_radius_km", EARTH_RADIUS_KM)
+
+
+def radius_m(world: "World | None" = None) -> float:
+    """The world's mean radius in metres."""
+    return radius_km(world) * 1000.0
+
+
+def gravity_m_s2(world: "World | None" = None) -> float:
+    """The world's surface gravity in m/s²."""
+    return _field(world, "surface_gravity_m_s2", EARTH_GRAVITY_M_S2)
+
+
+def angular_velocity_rad_s(world: "World | None", solver: str = "wind") -> float:
+    """Rotation rate Ω in rad/s for a named solver.
+
+    The exact Earth sidereal day short-circuits to that site's legacy constant so Earth
+    defaults stay bit-identical (the wind and fluid solvers historically used slightly
+    different literals).
+    """
+    if solver not in LEGACY_OMEGA_RAD_S:
+        raise ValueError(f"unknown solver {solver!r}; choices are {tuple(LEGACY_OMEGA_RAD_S)}")
+    hours = _field(world, "day_length_hours", EARTH_DAY_HOURS)
+    if hours == EARTH_DAY_HOURS:
+        return LEGACY_OMEGA_RAD_S[solver]
+    if not math.isfinite(hours) or hours <= 0.0:
+        raise ValueError(f"day_length_hours must be finite and positive, got {hours}")
+    return 2.0 * math.pi / (hours * 3600.0)
+
+
+def radiative_factor(world: "World | None", spectral_gain: float = 1.0) -> float:
+    """Bounded fourth-root radiative/greenhouse/star factor (RFC 0025 §2)."""
+    solar = _field(world, "solar_multiplier", 1.0)
+    tau = _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    if solar == 1.0 and tau == GREENHOUSE_OPTICAL_DEPTH_EARTH and spectral_gain == 1.0:
+        return 1.0
+    flux_ratio = max(solar * spectral_gain, 0.0)
+    greenhouse_ratio = max(1.0 + tau, 0.0) / (1.0 + GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    factor = (flux_ratio**0.25) * (greenhouse_ratio**0.25)
+    return float(min(max(factor, RADIATIVE_FACTOR_MIN), RADIATIVE_FACTOR_MAX))
+
+
+def radiative_temperature_c(world: "World | None", calibrated_c, spectral_gain: float = 1.0):
+    """Scale a calibrated sea-level temperature in Celsius through the shared helper.
+
+    The Kelvin conversion happens before scaling and lapse-rate cooling is applied by the
+    caller afterwards, so the lapse rate is not spuriously scaled. At the exact Earth
+    default the input is returned unchanged.
+    """
+    factor = radiative_factor(world, spectral_gain=spectral_gain)
+    if factor == 1.0:
+        return calibrated_c
+    return (calibrated_c + 273.15) * factor - 273.15
+
+
+def _blackbody_short_fraction(star_temperature_k: float) -> float:
+    """Fraction of total blackbody power emitted below `STAR_SPLIT_WAVELENGTH_M`."""
+    if not math.isfinite(star_temperature_k) or star_temperature_k <= 0.0:
+        raise ValueError(f"star_temperature_k must be finite and positive, got {star_temperature_k}")
+    x_split = PLANCK_H_J_S * SPEED_OF_LIGHT_M_S / (
+        STAR_SPLIT_WAVELENGTH_M * BOLTZMANN_K_J_K * star_temperature_k
+    )
+    # ∫_x0^∞ x^3/(e^x - 1) dx / (π^4/15). SciPy is already a backend dependency.
+    from scipy.integrate import quad
+
+    def integrand(x: float) -> float:
+        # Beyond x ~ 700 the Planck tail is below double-precision underflow.
+        return 0.0 if x > 700.0 else x**3 / math.expm1(x)
+
+    integral, _ = quad(integrand, x_split, np.inf, epsabs=1e-13, epsrel=1e-12, limit=200)
+    total = math.pi**4 / 15.0
+    return float(min(max(integral / total, 0.0), 1.0))
+
+
+def _blackbody_rgb(star_temperature_k: float) -> tuple[int, int, int]:
+    """Approximate sRGB swatch for a blackbody temperature (Tanner Helland fit)."""
+    t = min(max(star_temperature_k / 100.0, 10.0), 400.0)
+    if t <= 66.0:
+        r = 255.0
+        g = 99.4708025861 * math.log(t) - 161.1195681661
+    else:
+        r = 329.698727446 * (t - 60.0) ** -0.1332047592
+        g = 288.1221695283 * (t - 60.0) ** -0.0755148492
+    if t >= 66.0:
+        b = 255.0
+    elif t <= 19.0:
+        b = 0.0
+    else:
+        b = 138.5177312231 * math.log(t - 10.0) - 305.0447927307
+    return tuple(int(round(min(max(v, 0.0), 255.0))) for v in (r, g, b))
+
+
+def _clipped_ratio(value: float, bounds: tuple[float, float]) -> float:
+    return float(min(max(value, bounds[0]), bounds[1]))
+
+
+def star_spectrum(star_temperature_k: float) -> StarSpectrum:
+    """Full-spectrum Planck split at 700 nm, RGB swatch, global gain and ice contrast."""
+    if not math.isfinite(star_temperature_k) or star_temperature_k <= 0.0:
+        raise ValueError(f"star_temperature_k must be finite and positive, got {star_temperature_k}")
+    short = _blackbody_short_fraction(star_temperature_k)
+    long = 1.0 - short
+    if star_temperature_k == EARTH_SOLAR_TEMP_K:
+        spectral_gain = 1.0
+        ice_contrast = 1.0
+    else:
+        short_sun = _blackbody_short_fraction(EARTH_SOLAR_TEMP_K)
+        long_sun = 1.0 - short_sun
+        absorbed = STAR_SHORT_ABSORB * short + STAR_LONG_ABSORB * long
+        absorbed_sun = STAR_SHORT_ABSORB * short_sun + STAR_LONG_ABSORB * long_sun
+        ice_absorbed = ICE_SHORT_ABSORB * short + ICE_LONG_ABSORB * long
+        ice_absorbed_sun = ICE_SHORT_ABSORB * short_sun + ICE_LONG_ABSORB * long_sun
+        spectral_gain = _clipped_ratio(absorbed / absorbed_sun, SPECTRAL_GAIN_RANGE)
+        ice_contrast = _clipped_ratio(ice_absorbed / ice_absorbed_sun, ICE_CONTRAST_RANGE)
+    return StarSpectrum(
+        short_fraction=short,
+        long_fraction=long,
+        rgb=_blackbody_rgb(star_temperature_k),
+        spectral_gain=spectral_gain,
+        ice_contrast=ice_contrast,
+    )
+
+
+def spectral_gains(star_temperature_k: float) -> tuple[float, float]:
+    """(global spectral_gain, ice_contrast) for a star temperature."""
+    spectrum = star_spectrum(star_temperature_k)
+    return spectrum.spectral_gain, spectrum.ice_contrast
+
+
+def star_rgb(star_temperature_k: float) -> tuple[int, int, int]:
+    """The UI swatch RGB for a star temperature."""
+    return star_spectrum(star_temperature_k).rgb
+
+
+def pressure_factor(world: "World | None") -> float:
+    """Bounded atmospheric heat-capacity damping of seasonal temperature amplitude."""
+    pressure = max(_field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR), 1e-9)
+    if pressure == EARTH_ATMOSPHERE_PRESSURE_BAR:
+        return 1.0
+    factor = (pressure / EARTH_ATMOSPHERE_PRESSURE_BAR) ** (-PRESSURE_SEASONAL_DAMPING_EXPONENT)
+    return float(min(max(factor, PRESSURE_FACTOR_RANGE[0]), PRESSURE_FACTOR_RANGE[1]))
+
+
+def tidal_index(world: "World | None") -> float:
+    """Tidal forcing index T = count · size³, normalised to 1 for Earth's Moon."""
+    count = _field(world, "moon_count", 1.0)
+    size = _field(world, "moon_size_earth_moons", 1.0)
+    return float(count) * (size / EARTH_MOON_RADIUS_RATIO) ** 3
+
+
+def tidal_erosion_factor(tidal_index_value: float) -> float:
+    """Coastal wave-erosion multiplier from the tidal index (RFC 0025 §6)."""
+    t = float(tidal_index_value)
+    if not math.isfinite(t) or t < 0.0:
+        raise ValueError(f"tidal index must be finite and nonnegative, got {tidal_index_value}")
+    if t == 1.0:
+        return 1.0
+    raw = 1.0 + TIDAL_EROSION_GAIN * (math.log1p(t) / math.log1p(1.0) - 1.0)
+    return float(min(max(raw, TIDAL_EROSION_FACTOR_RANGE[0]), TIDAL_EROSION_FACTOR_RANGE[1]))
+
+
+def _tilt_at(base_deg: float, amplitude_deg: float, period_years: float, time_years: float) -> float:
+    raw = base_deg + amplitude_deg * math.sin(2.0 * math.pi * time_years / period_years)
+    return min(max(raw, 0.0), 90.0)
+
+
+def effective_axial_tilt_deg(
+    world: "World | None",
+    elapsed_years: float | None = None,
+    last_step_years: float | None = None,
+) -> float:
+    """Obliquity at `elapsed_years`, averaged over the last step with complete-period splitting."""
+    base = _field(world, "axial_tilt_deg", 23.5)
+    amplitude = _field(world, "obliquity_wobble_deg", 0.0)
+    if amplitude == 0.0:
+        return base
+    period = _field(world, "obliquity_wobble_period_years", OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS)
+    if not math.isfinite(period) or period <= 0.0:
+        raise ValueError(f"obliquity_wobble_period_years must be finite and positive, got {period}")
+    t = _field(world, "elapsed_years", 0.0) if elapsed_years is None else float(elapsed_years)
+    dt = _field(world, "last_step_years", 0.0) if last_step_years is None else float(last_step_years)
+    if dt <= 0.0:
+        return _tilt_at(base, amplitude, period, t)
+    cycles = math.floor(dt / period)
+    residual = dt - cycles * period
+    total = 0.0
+    if cycles > 0:
+        full_mean = sum(
+            _tilt_at(base, amplitude, period, (k + 0.5) / 16.0 * period) for k in range(16)
+        ) / 16.0
+        total += cycles * period * full_mean
+    if residual > 0.0:
+        nodes = max(1, math.ceil(8.0 * residual / period))
+        start = t - residual
+        residual_mean = sum(
+            _tilt_at(base, amplitude, period, start + (k + 0.5) * residual / nodes)
+            for k in range(nodes)
+        ) / nodes
+        total += residual * residual_mean
+    return float(total / dt)
+
+
+def year_seasonal_factor(world: "World | None", surface: str = "land") -> float:
+    """Saturating single-pole seasonal response R(P, tau) for land or ocean (RFC 0025 §8)."""
+    if surface not in ("land", "ocean"):
+        raise ValueError(f"surface must be 'land' or 'ocean', got {surface!r}")
+    period = _field(world, "year_length_earth_years", 1.0)
+    if period == 1.0:
+        return 1.0
+    if not math.isfinite(period) or period <= 0.0:
+        raise ValueError(f"year_length_earth_years must be finite and positive, got {period}")
+    tau = YEAR_TAU_LAND_YEARS if surface == "land" else YEAR_TAU_OCEAN_YEARS
+    return math.sqrt((1.0 + tau * tau) / (1.0 + (tau / period) ** 2))
+
+
+def year_factor_land(world: "World | None") -> float:
+    return year_seasonal_factor(world, "land")
+
+
+def year_factor_ocean(world: "World | None") -> float:
+    return year_seasonal_factor(world, "ocean")
+
+
+def boiling_point_c(pressure_bar: float) -> float:
+    """Water's boiling point in °C at a surface pressure in bar (Antoine fit)."""
+    pressure = float(pressure_bar)
+    if not math.isfinite(pressure) or pressure <= 0.0:
+        raise ValueError(f"pressure_bar must be finite and positive, got {pressure_bar}")
+    pressure_mmhg = pressure * 750.061683
+    denominator = 8.07131 - math.log10(pressure_mmhg)
+    if denominator <= 0.0:
+        return float("inf")
+    return 1730.63 / denominator - 233.426
+
+
+def mass_earth(world: "World | None" = None) -> float:
+    """Planet mass in Earth masses implied by g and R."""
+    g = gravity_m_s2(world)
+    r = radius_m(world)
+    return g * r * r / (GRAVITATIONAL_CONSTANT_M3_KG_S2 * EARTH_MASS_KG)
+
+
+def bulk_density_earth(world: "World | None" = None) -> float:
+    """Implied mean bulk density relative to Earth's, from g and R."""
+    return mass_earth(world) / (radius_km(world) / EARTH_RADIUS_KM) ** 3
+
+
+def _sea_level_max_temperature_c(world: "World | None") -> float:
+    from .hydroclimate import insolation
+
+    axial_tilt = _field(world, "axial_tilt_deg", 23.5)
+    solar = _field(world, "solar_multiplier", 1.0)
+    heating = float(insolation.compute_heating_index(np.array([0.0]), axial_tilt, solar)[0])
+    land_c = insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating
+    ocean_c = insolation.WATER_TEMP_MIN_C + insolation.WATER_TEMP_RANGE_C * heating
+    star_temperature = _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
+    spectral_gain = star_spectrum(star_temperature).spectral_gain
+    scaled_land = radiative_temperature_c(world, land_c, spectral_gain)
+    scaled_ocean = radiative_temperature_c(world, ocean_c, spectral_gain)
+    return float(max(scaled_land, scaled_ocean))
+
+
+def validity_warnings(world: "World | None") -> list[str]:
+    """Human-readable warnings for unphysical but accepted parameter combinations."""
+    warnings: list[str] = []
+    pressure = _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
+    if pressure < WATER_TRIPLE_POINT_BAR:
+        warnings.append(
+            f"Surface pressure {pressure:g} bar is below water's triple point; liquid water is not stable."
+        )
+    boiling = boiling_point_c(pressure)
+    max_temp = _sea_level_max_temperature_c(world)
+    if max_temp > boiling:
+        warnings.append(
+            f"Sea-level temperature {max_temp:.1f} °C exceeds water's boiling point {boiling:.1f} °C "
+            f"at {pressure:g} bar."
+        )
+    omega = 2.0 * math.pi / (_field(world, "day_length_hours", EARTH_DAY_HOURS) * 3600.0)
+    if omega * omega * radius_m(world) > gravity_m_s2(world):
+        warnings.append("Rotation is fast enough for centrifugal force to exceed surface gravity (rotational breakup).")
+    density = bulk_density_earth(world)
+    if density < DENSITY_WARNING_RANGE[0] or density > DENSITY_WARNING_RANGE[1]:
+        warnings.append(
+            f"Implied bulk density is {density:.2f}× Earth's, outside the plausible "
+            f"{DENSITY_WARNING_RANGE[0]:g}–{DENSITY_WARNING_RANGE[1]:g}× range."
+        )
+    return warnings
+
+
+def validate_field(name: str, value: float | int) -> None:
+    """Validate one scalar control against its inclusive supported range."""
+    if name not in FIELD_BOUNDS:
+        raise ValueError(f"unknown planet parameter {name!r}")
+    lo, hi = FIELD_BOUNDS[name]
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError(f"{name} must be numeric, got {value!r}")
+    if name == "moon_count":
+        if isinstance(value, (float, np.floating)) and not float(value).is_integer():
+            raise ValueError(f"moon_count must be an integer, got {value!r}")
+        value = int(value)
+    numeric = float(value)
+    if not math.isfinite(numeric) or numeric < lo or numeric > hi:
+        raise ValueError(f"{name} must be in [{lo:g}, {hi:g}], got {value!r}")
