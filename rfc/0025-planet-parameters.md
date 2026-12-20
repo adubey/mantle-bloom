@@ -1,7 +1,8 @@
 # RFC 0025: Non-Earth planet parameters: size, atmosphere, water, star, wobble, moons, day and year
 
-**Status:** Draft (revised 2026-12-20 after four peer reviews)
+**Status:** Accepted (2026-12-20; revised 2026-12-20 after four peer reviews before acceptance)
 **Date:** 2026-12-20
+**Tracking issue:** [#1283](https://github.com/adubey/mantle-bloom/issues/1283)
 **Related:** [RFC 0022](0022-annual-climate-wind-and-lfpm.md) (seasonal wind and moisture),
 [RFC 0015](0015-frozen-water-in-physical-units.md) and
 [RFC 0016](0016-effective-land-water-store.md) (water, ice and sea level),
