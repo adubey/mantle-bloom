@@ -6,6 +6,7 @@ Arm parts joined by `+`, each a scratch hook from an earlier probe:
   cap       the owner's bed-to-bed erosion cap                           (cap_probe.install(True))
   gw        groundwater as a slow river: a 40% share of dry-area runoff bypasses closed pits (no reach limit) and
             lakes seep with T = 0.1 m^2/s                                (slow_river_probe.py `bypass:0.4:inf` + `seep:0.1`)
+  edge      rivers as directed channels on edges, not on nodes             (edge_channel.py)
   capture   lakes keep 100% of the sediment reaching them                (lake_capture_all.py)
 The mesh is NOT a dynamic arm: no mesh hypsometry exists in the lake solve. At steps 10 and 20 the lake state is dumped so
 mesh_wet_area.py can read the same lakes as a mesh afterwards.
@@ -30,6 +31,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "analysis" / "issue1274"))
 
 import cap_probe  # noqa: E402
+import edge_channel  # noqa: E402
 import lake_capture_all as lca  # noqa: E402
 import outlet_depth_probe as odp  # noqa: E402
 import probe_arms  # noqa: E402
@@ -61,10 +63,13 @@ def main() -> None:
     if "gw" in parts:
         srp.parse_arm("bypass:0.4:inf+seep:0.1")
         srp.install()
+    if "edge" in parts:
+        edge_channel.install()
     t0 = time.perf_counter()
     world = world_mod.generate_world(args.seed, cratons_first=True, synthetic_relief=True, node_density=args.density)
     world.simulate_plate_movement = False
     odp.STATE["world"] = world
+    edge_channel.STATE["world"] = world
     args.out.mkdir(parents=True, exist_ok=True)
     name = args.arm.replace("+", "_")
     rows = []
@@ -80,6 +85,9 @@ def main() -> None:
                "persisted_depth_p50_p90_river": [float(x) for x in np.percentile(d[river], [50, 90])] if river.any() else []}
         if "gw" in parts:
             row["gw"] = {"calls": len(srp.CTX["calls"]), "max_abs_runoff_conservation": max((abs(c["runoff_conservation"]) for c in srp.CTX["calls"]), default=0.0)}
+        if "edge" in parts:
+            row["edge"] = edge_channel.LOG[-1] if edge_channel.LOG else None
+            edge_channel.LOG.clear()
         rows.append(row)
         if i + 1 in DUMP_STEPS:
             srp.dump(world, args.out / f"{name}_{args.seed}_step{i + 1}.npz")

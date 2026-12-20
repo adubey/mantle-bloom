@@ -7,7 +7,8 @@ d, dj = Path(sys.argv[1]), Path(sys.argv[2])
 R = {}
 for f in d.glob("*.json"):
     r = json.loads(f.read_text()); R.setdefault(r["arm"], {})[r["seed"]] = r["rows"]
-arms = [a for a in ("ero10", "ero10+cap", "ero10+cap+gw", "ero10+cap+gw+capture") if a in R]
+BASE = {"edge": "control", "ero10+cap+gw+capture+edge": "ero10+cap+gw+capture"}
+arms = [a for a in ("ero10", "ero10+cap", "ero10+cap+gw", "ero10+cap+gw+capture", "edge", "ero10+cap+gw+capture+edge") if a in R]
 out = {"arms": arms, "seeds_per_arm": {a: len(R[a]) for a in R}}
 def late(x): v = np.nanmean(x[:, 15:], 1); return {"mean": float(np.nanmean(v)), "se": float(np.nanstd(v, ddof=1) / len(v) ** .5)}
 def get_below(r, key):
@@ -20,16 +21,23 @@ DIFFS = {"below_outlet_depth_mean": lambda r: get_below(r, ("new_depth_p50_mean"
          "below_outlet_deposited": lambda r: get_below(r, "deposited_mean"), "below_outlet_applied_river": lambda r: get_below(r, "applied_river_mean")}
 ctrl = R["control"]
 for a in arms:
-    seeds = sorted(set(ctrl) & set(R[a]))
+    base = BASE.get(a, "control")
+    seeds = sorted(set(R[base]) & set(R[a]))
     o = {"seeds": len(seeds)}
     arr = lambda arm, g: np.array([[g(r) for r in R[arm][s]] for s in seeds], dtype=float)
+    o["baseline"] = base
     for k, g in GETS.items():
-        c, x = arr("control", g), arr(a, g)
+        c, x = arr(base, g), arr(a, g)
         pct = 100 * (x / np.where(c == 0, np.nan, c) - 1)
         o[k] = {"paired_pct_late_16_20": late(pct), "pct_by_step": np.nanmean(pct, 0).round(2).tolist(), "arm_step20": float(np.nanmean(x[:, -1])), "control_step20": float(np.nanmean(c[:, -1]))}
     for k, g in DIFFS.items():
-        c, x = arr("control", g), arr(a, g)
+        c, x = arr(base, g), arr(a, g)
         o[k] = {"paired_diff_late_16_20": late(x - c), "arm_step20": float(np.nanmean(x[:, -1])), "control_step20": float(np.nanmean(c[:, -1]))}
+    if "edge" in a:
+        es = [r["edge"] for s in seeds for r in R[a][s] if r.get("edge")]
+        o["edge_hook"] = {"steps_logged": len(es), "fallback_steps": sum(1 for e in es if e["fallback_node_rule"]), "edges_lowered_total": sum(e.get("edges_lowered", 0) for e in es if not e["fallback_node_rule"]),
+                          "share_edges_raised_mean": float(np.mean([e["edges_raised"] / e["edges"] for e in es if not e["fallback_node_rule"]])), "share_edges_raised_max": float(np.max([e["edges_raised"] / e["edges"] for e in es if not e["fallback_node_rule"]])),
+                          "mean_raise_m_mean": float(np.mean([e["mean_raise_m_on_raised"] for e in es if not e["fallback_node_rule"]]))}
     out[a] = o
     out[a]["validity"] = {
         "max_land_water_residual": max(abs(r["ledgers"]["land_water_residual_frac"]) for s in seeds for r in R[a][s]),
