@@ -55,7 +55,7 @@ Run from the repo root (or worktree root).
 
 - **One issue branch and worktree per issue, branched off `origin/main`.** Name the branch
   `<agent>/issue-<N>-<slug>`, where `<agent>` is the short identifier of the agent/tool
-  doing the work (for example, `claude`, `codex`, `gemini`, or `muse`). Use your own identifier; don't
+  doing the work (for example, `claude`, `codex`, `gemini`, `muse`, or `opencode`). Use your own identifier; don't
   present yourself as another agent. The [`worktree` skill](.agents/skills/worktree/SKILL.md)
   owns where worktrees go (agents scoped to the workspace root, such as `gemini`, use
   `worktrees/<name>`; others use `../mantle-bloom-<name>`), their names and the creation
