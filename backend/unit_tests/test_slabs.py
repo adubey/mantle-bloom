@@ -529,3 +529,192 @@ def test_seeded_ribbon_preserves_origin_initial_on_660_and_detach():
     assert math.isclose(float(inv2.load_n[inv2.origin == slabs.ORIGIN_INITIAL].sum()), 3.0e19, rel_tol=1e-12)
     assert math.isclose(float(inv2.load_n[inv2.origin == slabs.ORIGIN_DETACHED].sum()), 1.0e19, rel_tol=1e-12)
     assert len(kept) >= 1
+
+
+def test_evaluate_front_ribbon_pull_straddler_clipping_and_worked_dips():
+    # Uniform surface buoyancy B = 1e9 Pa, front width L_front = 1e6 m.
+    b_pa = 1.0e9
+    front_len_m = 1_000_000.0
+    sin_58 = slabs.SIN_DELTA_REF
+
+    def single_seg(length_m: float, dip_s: float, dip_d: float, plateau_m: float = 0.0) -> slabs.SlabRibbon:
+        area = length_m * front_len_m
+        return slabs.ribbon_add(
+            slabs.SlabRibbon(), 1, 0.0, 1.0e6, area * 40_000.0, area, 40.0e6, b_pa * area,
+            plateau_crust_m=plateau_m, down_dip_length_m=length_m, dip_shallow_rad=dip_s, dip_deep_rad=dip_d,
+        )
+
+    # 1. Worked parity check at C = 150 km and mature z >= 212 km.
+    r58 = single_seg(150_000.0, slabs.DELTA_REF_RAD, slabs.DELTA_REF_RAD)
+    f58, l58 = slabs.evaluate_front_ribbon_pull(r58, front_len_m)
+    assert math.isclose(l58, 150_000.0, rel_tol=1e-12)
+    assert math.isclose(f58, b_pa * 150_000.0, rel_tol=1e-12)
+
+    # Lallemand shallow dips at C = 150 km: 42.5° oceanic (~119 km eq), 27.5° continental (~82 km eq), 10° flat (~31 km eq).
+    ds_oc, dd_oc = slabs.compute_dips_rad(False)
+    ds_co, dd_co = slabs.compute_dips_rad(True)
+    _, l_oc = slabs.evaluate_front_ribbon_pull(single_seg(150_000.0, ds_oc, dd_oc), front_len_m)
+    _, l_co = slabs.evaluate_front_ribbon_pull(single_seg(150_000.0, ds_co, dd_co), front_len_m)
+    _, l_fl = slabs.evaluate_front_ribbon_pull(single_seg(150_000.0, ds_oc, dd_oc, plateau_m=5_000.0), front_len_m)
+    assert math.isclose(l_oc / 1_000.0, 150.0 * math.sin(ds_oc) / sin_58, rel_tol=1e-12)
+    assert math.isclose(l_co / 1_000.0, 150.0 * math.sin(ds_co) / sin_58, rel_tol=1e-12)
+    assert math.isclose(l_fl / 1_000.0, 150.0 * math.sin(math.radians(slabs.DIP_FLAT_DEG)) / sin_58, rel_tol=1e-12)
+    assert 118.0 < l_oc / 1_000.0 < 120.0
+    assert 81.0 < l_co / 1_000.0 < 83.0
+    assert 30.0 < l_fl / 1_000.0 < 32.0
+
+    # 2. Straddler + deep-below-z_pull clipping: two segments spanning [0, 150 km] and [150, 350 km] at 58°;
+    # plus a segment wholly below z_pull [350, 500 km]. Only [0, z_pull] pulls (~250 km eq)!
+    r_straddle = slabs.SlabRibbon()
+    for win, length_m, w_mult in ((2, 150_000.0, 1.0), (1, 200_000.0, 2.0), (0, 150_000.0, 5.0)):
+        area = length_m * front_len_m
+        r_straddle = slabs.ribbon_add(
+            r_straddle, 1, win * 1.0e6, (win + 1) * 1.0e6, area * 40_000.0, area, 40.0e6, w_mult * b_pa * area,
+            down_dip_length_m=length_m, dip_shallow_rad=slabs.DELTA_REF_RAD, dip_deep_rad=slabs.DELTA_REF_RAD,
+        )
+    f_str, l_str = slabs.evaluate_front_ribbon_pull(r_straddle, front_len_m, z_pull_m=212_000.0)
+    z0 = 150_000.0 * sin_58
+    expected_f = b_pa * (1.0 * z0 + 2.0 * (212_000.0 - z0)) / sin_58
+    assert math.isclose(l_str, 212_000.0 / sin_58, rel_tol=1e-12)
+    assert math.isclose(f_str, expected_f, rel_tol=1e-12)
+
+    # 3. Equal vertical extent at shallow vs steep dip gives identical physical pull, but differs under mass_mode.
+    dz_target = 100_000.0
+    r_steep = single_seg(dz_target / math.sin(math.radians(80.0)), math.radians(80.0), math.radians(80.0))
+    r_flat = single_seg(dz_target / math.sin(math.radians(20.0)), math.radians(20.0), math.radians(20.0))
+    f_steep_phys, _ = slabs.evaluate_front_ribbon_pull(r_steep, front_len_m, mass_mode=False)
+    f_flat_phys, _ = slabs.evaluate_front_ribbon_pull(r_flat, front_len_m, mass_mode=False)
+    assert math.isclose(f_steep_phys, f_flat_phys, rel_tol=1e-12)
+    f_steep_mass, _ = slabs.evaluate_front_ribbon_pull(r_steep, front_len_m, mass_mode=True)
+    f_flat_mass, _ = slabs.evaluate_front_ribbon_pull(r_flat, front_len_m, mass_mode=True)
+    assert f_flat_mass > 2.5 * f_steep_mass
+
+
+def test_evaluate_front_ribbon_pull_step_mean_impulse_and_quadrature():
+    b_pa = 1.0e9
+    front_len_m = 1_000_000.0
+    z_pull = 250_000.0 * slabs.SIN_DELTA_REF
+    area = 200_000.0 * front_len_m
+    # 1. Exact RFC 200 km + 50 km/Myr over 2 Myr fixture -> impulse = 475.000000 km * Myr.
+    r200 = slabs.ribbon_add(
+        slabs.SlabRibbon(), 1, 0.0, 1.0e6, area * 40_000.0, area, 40.0e6, b_pa * area,
+        down_dip_length_m=200_000.0, dip_shallow_rad=slabs.DELTA_REF_RAD, dip_deep_rad=slabs.DELTA_REF_RAD,
+    )
+    f_mean, l_mean = slabs.evaluate_front_ribbon_pull(
+        r200, front_len_m, z_pull_m=z_pull, dt_yr=2.0e6,
+        r_x_m_per_yr=50_000.0 / 1.0e6, s_in_rad=slabs.DELTA_REF_RAD, w_in_pa=b_pa,
+    )
+    assert math.isclose(l_mean * 2.0 / 1_000.0, 475.0, rel_tol=1e-12)
+    assert math.isclose(f_mean * 2.0 / b_pa / 1_000.0, 475.0, rel_tol=1e-12)
+
+    # 2. Cross-check closed-form forecast with non-uniform w_in != w_segs against 100,000-point midpoint quadrature.
+    r_mix = slabs.SlabRibbon()
+    r_mix = slabs.ribbon_add(
+        r_mix, 1, 1.0e6, 2.0e6, 120_000.0 * front_len_m * 40_000.0, 120_000.0 * front_len_m,
+        20.0e6, 0.8e9 * 120_000.0 * front_len_m,
+        down_dip_length_m=120_000.0, dip_shallow_rad=math.radians(35.0), dip_deep_rad=math.radians(60.0),
+    )
+    r_mix = slabs.ribbon_add(
+        r_mix, 1, 0.0, 1.0e6, 180_000.0 * front_len_m * 40_000.0, 180_000.0 * front_len_m,
+        60.0e6, 1.9e9 * 180_000.0 * front_len_m,
+        down_dip_length_m=180_000.0, dip_shallow_rad=math.radians(35.0), dip_deep_rad=math.radians(60.0),
+    )
+    dt_yr = 2.0e6
+    r_x = 0.06
+    s_in = math.radians(42.5)
+    w_in = 1.3e9
+    f_cf, l_cf = slabs.evaluate_front_ribbon_pull(
+        r_mix, front_len_m, z_pull_m=212_000.0, dt_yr=dt_yr,
+        r_x_m_per_yr=r_x, s_in_rad=s_in, w_in_pa=w_in,
+    )
+    segs = slabs.walk_ribbon_geometry(r_mix)
+    n_quad = 100_000
+    t_mid = (np.arange(n_quad) + 0.5) * (dt_yr / n_quad)
+    vz_t = r_x * math.sin(s_in) * t_mid
+    dz_in_q = np.clip(vz_t, 0.0, 212_000.0)
+    f_q = w_in * dz_in_q
+    l_q = dz_in_q.copy()
+    w_list = [0.8e9, 1.9e9]
+    for seg, w_seg in zip(segs, w_list):
+        dz_s = np.maximum(0.0, np.minimum(seg.z_bot_m + vz_t, 212_000.0) - np.minimum(seg.z_top_m + vz_t, 212_000.0))
+        f_q += w_seg * dz_s
+        l_q += dz_s
+    assert math.isclose(f_cf, float(np.mean(f_q)) / slabs.SIN_DELTA_REF, rel_tol=1e-9)
+    assert math.isclose(l_cf, float(np.mean(l_q)) / slabs.SIN_DELTA_REF, rel_tol=1e-9)
+
+    # 3. Fallback to committed state when dt > 2 Myr, jammed at commit, or diverging.
+    f_inst, l_inst = slabs.evaluate_front_ribbon_pull(r200, front_len_m, z_pull_m=z_pull, dt_yr=0.0)
+    for kw in (
+        {"dt_yr": 2.5e6},
+        {"dt_yr": 2.0e6, "unjammed_at_commit": False},
+        {"dt_yr": 2.0e6, "non_diverging": False},
+    ):
+        f_fb, l_fb = slabs.evaluate_front_ribbon_pull(
+            r200, front_len_m, z_pull_m=z_pull, r_x_m_per_yr=0.05, s_in_rad=slabs.DELTA_REF_RAD, w_in_pa=b_pa, **kw
+        )
+        assert f_fb == f_inst and l_fb == l_inst
+
+
+def test_extract_slab_flow_sources_split_straddler_partition_and_modes():
+    # Segment straddling z_pull = 212 km: [150 km, 350 km] in vertical depth at 58° dip.
+    front_len_m = 1_000_000.0
+    z_pull = 212_000.0
+    sin_58 = slabs.SIN_DELTA_REF
+    l_above = 150_000.0 / sin_58
+    l_strad = 200_000.0 / sin_58
+    w_strad = 4.0e19
+    r = slabs.SlabRibbon()
+    r = slabs.ribbon_add(
+        r, 1, 1.0e6, 2.0e6, l_above * front_len_m * 40_000.0, l_above * front_len_m,
+        40.0e6, 2.0e19, down_dip_length_m=l_above, dip_shallow_rad=slabs.DELTA_REF_RAD, dip_deep_rad=slabs.DELTA_REF_RAD,
+    )
+    r = slabs.ribbon_add(
+        r, 1, 0.0, 1.0e6, l_strad * front_len_m * 40_000.0, l_strad * front_len_m,
+        40.0e6, w_strad, down_dip_length_m=l_strad, dip_shallow_rad=slabs.DELTA_REF_RAD, dip_deep_rad=slabs.DELTA_REF_RAD,
+    )
+    pts_a = np.array([[1.0, 0.0, 0.0]])
+    pts_b = np.array([[1.0, 0.01, 0.0]])
+    front = contact_fronts.ContactFront(
+        front_id=1, plate_ids=(0, 2), side_a_points=pts_a, side_b_points=pts_b,
+        normal=np.array([0.0, 1.0, 0.0]), length_m=front_len_m, attached_side=0,
+    )
+    p0 = SimpleNamespace(plate_id=0, frame=np.eye(3), crust_type="oceanic", node_count=lambda: 1)
+    p2 = SimpleNamespace(plate_id=2, frame=np.eye(3), crust_type="continental", node_count=lambda: 1)
+    inv = slabs.inventory_add(
+        slabs.SlabInventory(), np.array([0.0, 0.0, 1.0]), 1.0e15, 5.0e19, 60.0e6, 0.0, slabs.ORIGIN_INITIAL, 1, depth_m=800_000.0
+    )
+
+    # 1. split: straddling segment pull load + flow load == w_strad exactly once.
+    w_split = SimpleNamespace(
+        plates=[p0, p2], contact_fronts=[front], slab_ribbons=r, slab_inventory=inv,
+        z_pull_m=z_pull, slab_attached_flow="split",
+    )
+    pos, depth, load, is_init = slabs.extract_slab_flow_sources(w_split)
+    assert len(load) == 2
+    assert math.isclose(float(load[0]), 5.0e19, rel_tol=1e-15)
+    assert bool(is_init[0]) is True and bool(is_init[1]) is False
+    expected_flow_share = (350_000.0 - z_pull) / 200_000.0
+    expected_pull_share = (z_pull - 150_000.0) / 200_000.0
+    assert math.isclose(float(load[1]), w_strad * expected_flow_share, rel_tol=1e-14)
+    assert math.isclose(float(depth[1]), 0.5 * (z_pull + 350_000.0), rel_tol=1e-14)
+    f_line, _ = slabs.evaluate_front_ribbon_pull(r, front_len_m, z_pull_m=z_pull)
+    pull_total = f_line * front_len_m
+    assert math.isclose(pull_total + float(load[1]), 2.0e19 + w_strad, rel_tol=1e-14)
+    assert math.isclose(expected_pull_share + expected_flow_share, 1.0, rel_tol=1e-15)
+
+    # 2. pull_only: inventory only (0 attached ribbon flow).
+    w_pull_only = SimpleNamespace(
+        plates=[p0, p2], contact_fronts=[front], slab_ribbons=r, slab_inventory=inv,
+        z_pull_m=z_pull, slab_attached_flow="pull_only",
+    )
+    _, _, load_po, _ = slabs.extract_slab_flow_sources(w_pull_only)
+    assert len(load_po) == 1 and math.isclose(float(load_po[0]), 5.0e19, rel_tol=1e-15)
+
+    # 3. all: full ribbon loads in flow alongside inventory.
+    w_all = SimpleNamespace(
+        plates=[p0, p2], contact_fronts=[front], slab_ribbons=r, slab_inventory=inv,
+        z_pull_m=z_pull, slab_attached_flow="all",
+    )
+    _, _, load_all, _ = slabs.extract_slab_flow_sources(w_all)
+    assert len(load_all) == 3
+    assert math.isclose(float(load_all.sum()), 5.0e19 + 2.0e19 + w_strad, rel_tol=1e-14)

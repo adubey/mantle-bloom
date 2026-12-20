@@ -202,6 +202,412 @@ def stage2_enabled(world) -> bool:
     )
 
 
+# Stage 2a reference pull geometry & closed-form step-mean forecast bounds (#1277).
+DELTA_REF_RAD = math.radians(58.0)
+SIN_DELTA_REF = math.sin(DELTA_REF_RAD)
+Z_PULL_DEFAULT_M = 212_000.0
+STEP_MEAN_MAX_DT_YEARS = 2_000_000.0
+
+
+@dataclass(frozen=True)
+class FrontSolveValues:
+    """Cached per-front Stage 2a pull/drag quantities for one solve or step.
+
+    `f_line_n_per_m` is stored at unit `slab_pull_fraction` (`f_pull = 1.0`); `torque.slab_pull_force_n`
+    scales by `inputs.forms.pull_fraction` so form overrides always apply cleanly.
+    """
+
+    attached_side: int
+    f_line_n_per_m: float
+    l_bar_m: float
+
+
+def _mean_clipped_depth(u0: np.ndarray | float, advance_z: float, z_pull_m: float) -> np.ndarray:
+    """Exact mean of `min(u, z_pull_m)` over `u in [u0, u0 + advance_z]` (`advance_z > 0`)."""
+    u0_arr = np.asarray(u0, dtype=np.float64)
+    mid_a = np.minimum(u0_arr, z_pull_m)
+    mid_b = np.minimum(u0_arr + advance_z, z_pull_m)
+    return (0.5 * (mid_b * mid_b - mid_a * mid_a) + z_pull_m * (advance_z - (mid_b - mid_a))) / advance_z
+
+
+def evaluate_front_ribbon_pull(
+    rows: SlabRibbon,
+    front_length_m: float,
+    *,
+    z_pull_m: float = Z_PULL_DEFAULT_M,
+    f_pull: float = 1.0,
+    mass_mode: bool = False,
+    dt_yr: float = 0.0,
+    r_x_m_per_yr: float = 0.0,
+    s_in_rad: float | None = None,
+    w_in_pa: float = 0.0,
+    fallback_deep_rad: float | None = None,
+    unjammed_at_commit: bool = True,
+    non_diverging: bool = True,
+) -> tuple[float, float]:
+    """Return `(f_line_n_per_m, l_bar_m)` for one attached front's `SlabRibbon` rows.
+
+    Evaluates instantaneous clipped vertical extent `[0, z_pull_m]`, or closed-form step-mean
+    forecast over `t in [0, dt_yr]` when `0 < dt_yr <= 2 Myr`, `r_x > 0`, unjammed, and non-diverging.
+    """
+    if not len(rows) or z_pull_m <= 0.0:
+        return 0.0, 0.0
+    segs = walk_ribbon_geometry(rows, fallback_deep_rad=fallback_deep_rad)
+    if not segs:
+        return 0.0, 0.0
+    z_tops = np.array([s.z_top_m for s in segs], dtype=np.float64)
+    z_bots = np.array([s.z_bot_m for s in segs], dtype=np.float64)
+    row_idx = np.array([s.row for s in segs], dtype=np.int64)
+    areas = rows.area_m2[row_idx]
+    loads = rows.load_n[row_idx]
+
+    if mass_mode:
+        dz_pull = np.maximum(0.0, np.minimum(z_bots, z_pull_m) - np.minimum(z_tops, z_pull_m))
+        dz_seg = np.maximum(z_bots - z_tops, 1e-9)
+        share_pull = dz_pull / dz_seg
+        f_line = max(0.0, float(f_pull) * float(np.dot(loads, share_pull)) / max(float(front_length_m), 1.0))
+        l_bar = max(0.0, float(np.sum(dz_pull)) / SIN_DELTA_REF)
+        return f_line, l_bar
+
+    w_segs = np.where(areas > 0.0, loads / np.where(areas > 0.0, areas, 1.0), 0.0)
+    can_forecast = (
+        0.0 < dt_yr <= STEP_MEAN_MAX_DT_YEARS
+        and r_x_m_per_yr > 0.0
+        and unjammed_at_commit
+        and non_diverging
+        and s_in_rad is not None
+        and math.sin(s_in_rad) > 0.0
+    )
+    advance_z = r_x_m_per_yr * math.sin(float(s_in_rad)) * dt_yr if can_forecast else 0.0
+    if advance_z <= 0.0:
+        dz_pull = np.maximum(0.0, np.minimum(z_bots, z_pull_m) - np.minimum(z_tops, z_pull_m))
+        f_line = max(0.0, float(f_pull) * float(np.dot(w_segs, dz_pull)) / SIN_DELTA_REF)
+        l_bar = max(0.0, float(np.sum(dz_pull)) / SIN_DELTA_REF)
+        return f_line, l_bar
+
+    mean_dz_in = float(_mean_clipped_depth(0.0, advance_z, z_pull_m))
+    mean_dz_segs = np.maximum(
+        0.0,
+        _mean_clipped_depth(z_bots, advance_z, z_pull_m) - _mean_clipped_depth(z_tops, advance_z, z_pull_m),
+    )
+    f_line = max(0.0, float(f_pull) * (max(0.0, float(w_in_pa)) * mean_dz_in + float(np.dot(w_segs, mean_dz_segs))) / SIN_DELTA_REF)
+    l_bar = max(0.0, (mean_dz_in + float(np.sum(mean_dz_segs))) / SIN_DELTA_REF)
+    return f_line, l_bar
+
+
+def _front_overriding_is_continental(
+    front,
+    over_id: int,
+    inputs_by_id: dict[int, object],
+    plates_by_id: dict[int, object],
+    reach_rad: float,
+) -> bool:
+    """Overriding crust type for dip lookup: majority by area of opponent band nodes on `front`, else plate type."""
+    from . import torque
+
+    over_plate = plates_by_id.get(over_id)
+    if over_plate is None:
+        return True
+    over_inputs = inputs_by_id.get(over_id)
+    if over_inputs is not None and getattr(over_inputs, "front_id", None) is not None:
+        band = (
+            (over_inputs.dist_to_neighbor <= reach_rad)
+            & (over_inputs.front_id == front.front_id)
+            & (over_inputs.front_neighbor_plate_id == over_inputs.neighbor_plate_id)
+        )
+        if np.any(band):
+            cont = torque.own_is_continental(over_plate, over_inputs)[band]
+            areas = over_plate.accounting_areas_m2(reach_rad / torque.BOUNDARY_FORCE_REACH_MULTIPLIER)[band]
+            tot = float(areas.sum())
+            if tot > 0.0:
+                return float(areas[cont].sum()) >= 0.5 * tot
+    return over_plate.crust_type == "continental"
+
+
+def _attached_front_forecast_inputs(
+    world,
+    front,
+    inputs_by_id: dict[int, object],
+    plates_by_id: dict[int, object],
+    spacing_rad: float,
+    reach_rad: float,
+) -> tuple[bool, bool, float, float, float]:
+    """Return `(over_is_cont, non_diverging, r_x_m_per_yr, s_in_rad, w_in_pa)` for an attached front."""
+    from . import torque
+
+    a, b = front.plate_ids
+    att_id = front.attached_side
+    over_id = b if att_id == a else a
+    over_is_cont = _front_overriding_is_continental(front, over_id, inputs_by_id, plates_by_id, reach_rad)
+    s_in_rad, _ = compute_dips_rad(over_is_cont)
+    r_x = front.consumption_rate_a_m_per_yr if att_id == a else front.consumption_rate_b_m_per_yr
+
+    att_plate = plates_by_id.get(att_id)
+    att_inputs = inputs_by_id.get(att_id)
+    if att_plate is None or att_inputs is None or getattr(att_inputs, "front_id", None) is None:
+        return over_is_cont, True, r_x, s_in_rad, 0.0
+
+    band = (
+        (att_inputs.dist_to_neighbor <= reach_rad)
+        & (att_inputs.front_id == front.front_id)
+        & (att_inputs.front_neighbor_plate_id == att_inputs.neighbor_plate_id)
+    )
+    if not np.any(band):
+        return over_is_cont, False, r_x, s_in_rad, 0.0
+    ds = torque.front_boundary_node_length_m(att_inputs, spacing_rad)
+    jam_contact = torque._jam_contact(att_plate, att_inputs, reach_rad)
+    total_ds = float(ds[band].sum())
+    non_diverging = total_ds > 0.0 and float(ds[band & jam_contact].sum()) >= 0.5 * total_ds
+
+    down_going = torque.down_going_crust(att_plate, att_inputs, reach_rad)
+    buoyancy = np.maximum(
+        0.0,
+        torque.column_buoyancy_pa(
+            torque.continental_crust_m(att_plate, att_inputs),
+            att_inputs.column_hm,
+            att_inputs.own_craton_m,
+        ),
+    )
+    elig = band & jam_contact & down_going & (buoyancy > 0.0)
+    w_sum = float(ds[elig].sum()) if np.any(elig) else 0.0
+    w_in_pa = float(np.dot(buoyancy[elig], ds[elig]) / w_sum) if w_sum > 0.0 else 0.0
+    return over_is_cont, non_diverging, r_x, s_in_rad, w_in_pa
+
+
+def _ribbon_rows_by_front(ribbons: SlabRibbon) -> dict[int, SlabRibbon]:
+    if not len(ribbons):
+        return {}
+    out: dict[int, SlabRibbon] = {}
+    for fid in np.unique(ribbons.front_id):
+        mask = ribbons.front_id == fid
+        out[int(fid)] = _rows(ribbons, mask)
+    return out
+
+
+def prepare_solve_ribbon_cache(
+    world,
+    inputs_by_id: dict[int, object],
+    dt_yr: float,
+    *,
+    reach_rad: float | None = None,
+) -> dict[int, FrontSolveValues]:
+    """Precompute per-front Stage 2a pull/drag values once per solve and stamp `ContactFront.l_bar_solve_*`."""
+    from . import torque
+    from .elevation_lines import line_spacing_rad
+
+    spacing_rad = line_spacing_rad(world.node_density)
+    reach = torque.boundary_force_reach_rad(spacing_rad) if reach_rad is None else reach_rad
+    plates_by_id = {p.plate_id: p for p in world.plates if p.node_count() > 0}
+    rows_by_fid = _ribbon_rows_by_front(world.slab_ribbons)
+    z_pull_m = float(getattr(world, "z_pull_m", Z_PULL_DEFAULT_M))
+    mass_mode = bool(getattr(world, "slab_pull_mass_mode", False))
+    elapsed = float(getattr(world, "elapsed_years", 0.0))
+
+    cache: dict[int, FrontSolveValues] = {}
+    for front in getattr(world, "contact_fronts", ()):
+        if not math.isnan(front.inactive_since_years) or front.attached_side < 0:
+            front.l_bar_solve_a_m = 0.0
+            front.l_bar_solve_b_m = 0.0
+            continue
+        rows = rows_by_fid.get(front.front_id)
+        if rows is None or not len(rows):
+            front.l_bar_solve_a_m = 0.0
+            front.l_bar_solve_b_m = 0.0
+            continue
+        over_is_cont, non_diverging, r_x, s_in_rad, w_in_pa = _attached_front_forecast_inputs(
+            world, front, inputs_by_id, plates_by_id, spacing_rad, reach
+        )
+        _, fallback_deep_rad = compute_dips_rad(over_is_cont)
+        unjammed = not (math.isfinite(front.last_jam_years) and front.last_jam_years == elapsed)
+        f_line_raw, l_bar = evaluate_front_ribbon_pull(
+            rows,
+            front.length_m,
+            z_pull_m=z_pull_m,
+            f_pull=1.0,
+            mass_mode=mass_mode,
+            dt_yr=dt_yr,
+            r_x_m_per_yr=r_x,
+            s_in_rad=s_in_rad,
+            w_in_pa=w_in_pa,
+            fallback_deep_rad=fallback_deep_rad,
+            unjammed_at_commit=unjammed,
+            non_diverging=non_diverging,
+        )
+        cache[front.front_id] = FrontSolveValues(front.attached_side, f_line_raw, l_bar)
+        if dt_yr > 0.0:
+            if front.attached_side == front.plate_ids[0]:
+                front.l_bar_solve_a_m = l_bar
+                front.l_bar_solve_b_m = 0.0
+            else:
+                front.l_bar_solve_a_m = 0.0
+                front.l_bar_solve_b_m = l_bar
+
+    if dt_yr > 0.0:
+        world.slab_solve_cache = cache
+    for inputs in inputs_by_id.values():
+        inputs.slab_solve_cache = cache
+    return cache
+
+
+def front_solve_values_for_plate(world, plate, active_fronts: list) -> dict[int, FrontSolveValues]:
+    """Uncached `dt_yr = 0.0` Stage 2a values from committed ribbons for callers outside a step."""
+    ribbons = getattr(world, "slab_ribbons", None)
+    if ribbons is None or not len(ribbons):
+        return {}
+    z_pull_m = float(getattr(world, "z_pull_m", Z_PULL_DEFAULT_M))
+    mass_mode = bool(getattr(world, "slab_pull_mass_mode", False))
+    plates_by_id = {p.plate_id: p for p in getattr(world, "plates", ())}
+    out: dict[int, FrontSolveValues] = {}
+    for front in active_fronts:
+        if front.attached_side != plate.plate_id:
+            continue
+        rows = _rows(ribbons, ribbons.front_id == front.front_id)
+        if not len(rows):
+            continue
+        a, b = front.plate_ids
+        over_plate = plates_by_id.get(b if front.attached_side == a else a)
+        over_is_cont = True if over_plate is None else (over_plate.crust_type == "continental")
+        _, fallback_deep_rad = compute_dips_rad(over_is_cont)
+        f_line_raw, l_bar = evaluate_front_ribbon_pull(
+            rows,
+            front.length_m,
+            z_pull_m=z_pull_m,
+            f_pull=1.0,
+            mass_mode=mass_mode,
+            dt_yr=0.0,
+            fallback_deep_rad=fallback_deep_rad,
+        )
+        out[front.front_id] = FrontSolveValues(front.attached_side, f_line_raw, l_bar)
+    return out
+
+
+def validate_slab_flow_startup(world) -> None:
+    """Reject degenerate `(f_seed == 0, mantle_flow_multiplier == 0, effective_k_warm == 0)` under `slab_flow_enabled`."""
+    from . import mantle
+
+    if not getattr(world, "simulate_plate_movement", True):
+        return
+    if not getattr(world, "slab_flow_enabled", False) or getattr(world, "slab_flow_allow_null_control", False):
+        return
+    effective_k_warm = mantle.effective_warmup_k(world)
+    if (
+        float(getattr(world, "mantle_flow_multiplier", 1.0)) == 0.0
+        and effective_k_warm == 0.0
+        and len(getattr(world, "slab_ribbons", ())) == 0
+        and len(getattr(world, "slab_inventory", ())) == 0
+    ):
+        raise ValueError(
+            "slab_flow_enabled with zero slabs, mantle_flow_multiplier=0, and warmup_k=0 has zero driving force at t=0"
+        )
+
+
+def extract_slab_flow_sources(world) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Extract `(positions_xyz, depths_m, loads_n, is_initial)` for Stage 2b slab-driven mantle flow."""
+    from . import contact_fronts
+
+    pos_chunks: list[np.ndarray] = []
+    depth_chunks: list[np.ndarray] = []
+    load_chunks: list[np.ndarray] = []
+    init_chunks: list[np.ndarray] = []
+
+    inv = getattr(world, "slab_inventory", None)
+    if inv is not None and len(inv):
+        keep = (inv.load_n > 0.0) & np.isfinite(inv.depth_m)
+        if np.any(keep):
+            pos_chunks.append(np.asarray(inv.position[keep], dtype=np.float64))
+            depth_chunks.append(np.asarray(inv.depth_m[keep], dtype=np.float64))
+            load_chunks.append(np.asarray(inv.load_n[keep], dtype=np.float64))
+            init_chunks.append(np.asarray(inv.origin[keep] == ORIGIN_INITIAL, dtype=bool))
+
+    mode = str(getattr(world, "slab_attached_flow", "split"))
+    if mode not in ("split", "pull_only", "all"):
+        raise ValueError(f"unknown slab_attached_flow {mode!r}")
+
+    ribbons = getattr(world, "slab_ribbons", None)
+    if mode != "pull_only" and ribbons is not None and len(ribbons):
+        z_pull_m = float(getattr(world, "z_pull_m", Z_PULL_DEFAULT_M))
+        plates_by_id = {p.plate_id: p for p in getattr(world, "plates", ()) if p.node_count() > 0}
+        rows_by_fid = _ribbon_rows_by_front(ribbons)
+        rib_pos, rib_depth, rib_load, rib_init = [], [], [], []
+        for front in getattr(world, "contact_fronts", ()):
+            if not math.isnan(front.inactive_since_years) or front.attached_side < 0:
+                continue
+            rows = rows_by_fid.get(front.front_id)
+            if rows is None or not len(rows):
+                continue
+            midpoint, upper_normal = contact_fronts.front_world_midpoint_and_upper_normal(front, plates_by_id)
+            if upper_normal is None:
+                continue
+            a, b = front.plate_ids
+            over_plate = plates_by_id.get(b if front.attached_side == a else a)
+            over_is_cont = True if over_plate is None else (over_plate.crust_type == "continental")
+            _, fallback_deep_rad = compute_dips_rad(over_is_cont)
+            for seg in walk_ribbon_geometry(rows, fallback_deep_rad=fallback_deep_rad):
+                ri = seg.row
+                load = float(rows.load_n[ri])
+                dz_seg = seg.z_bot_m - seg.z_top_m
+                if load <= 0.0 or dz_seg <= 0.0:
+                    continue
+                if mode == "split":
+                    z_lo = max(seg.z_top_m, z_pull_m)
+                    if seg.z_bot_m <= z_lo:
+                        continue
+                    share_flow = (seg.z_bot_m - z_lo) / dz_seg
+                    w_flow = load * share_flow
+                    z_src = 0.5 * (z_lo + seg.z_bot_m)
+                    dip = seg.dip_deep_eff_rad if seg.z_top_m >= Z_DIP_TRANSITION_M else seg.dip_shallow_eff_rad
+                    x_src = seg.x_top_m + ((z_src - seg.z_top_m) / max(math.sin(dip), 1e-6)) * math.cos(dip)
+                    pos = project_along_great_circle(midpoint, upper_normal, x_src)
+                else:
+                    w_flow = load
+                    z_src = seg.z_mid_m
+                    pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m)
+                rib_pos.append(pos)
+                rib_depth.append(z_src)
+                rib_load.append(w_flow)
+                rib_init.append(int(rows.window[ri]) < 0)
+        if rib_load:
+            pos_chunks.append(np.asarray(rib_pos, dtype=np.float64))
+            depth_chunks.append(np.asarray(rib_depth, dtype=np.float64))
+            load_chunks.append(np.asarray(rib_load, dtype=np.float64))
+            init_chunks.append(np.asarray(rib_init, dtype=bool))
+
+    if not load_chunks:
+        return (
+            np.zeros((0, 3), dtype=np.float64),
+            np.zeros(0, dtype=np.float64),
+            np.zeros(0, dtype=np.float64),
+            np.zeros(0, dtype=bool),
+        )
+    return (
+        np.concatenate(pos_chunks, axis=0),
+        np.concatenate(depth_chunks, axis=0),
+        np.concatenate(load_chunks, axis=0),
+        np.concatenate(init_chunks, axis=0),
+    )
+
+
+def begin_slab_step_caches(world) -> None:
+    """Prepare step-scoped slab caches before `shift_plates_quasistatic`."""
+    from . import mantle
+
+    world.slab_solve_cache = None
+    world.slab_flow_snapshot = (
+        mantle.build_slab_flow_snapshot(world, count_step=True)
+        if getattr(world, "slab_flow_enabled", False)
+        else None
+    )
+
+
+def clear_slab_step_caches(world) -> None:
+    """Clear step-scoped slab solve and flow caches on `step_world_progress` exit."""
+    world.slab_solve_cache = None
+    world.slab_flow_snapshot = None
+    for front in getattr(world, "contact_fronts", ()):
+        front.l_bar_solve_a_m = 0.0
+        front.l_bar_solve_b_m = 0.0
+
+
 def compute_dips_rad(
     overriding_is_continental: bool,
     v_up_cm_per_yr: float = 0.0,

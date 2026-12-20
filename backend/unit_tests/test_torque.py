@@ -1558,3 +1558,166 @@ def test_contact_jam_factor_uses_consistent_front_geometry_on_both_sides():
     # Paused slab pull stays raw even when fronts indicate transform.
     sub0 = torque.subducting_boundary_mask(plate0, inp0, reach)
     assert not np.any(sub0)
+
+
+def test_stage2a_ribbon_pull_parity_inherited_load_unattached_and_torque_closure():
+    from app import contact_fronts, slabs
+    from app import world as world_mod
+
+    spacing = line_spacing_rad(1.0)
+    reach = torque.boundary_force_reach_rad(spacing)
+    plate, inputs, mask = _contact_band(spacing, 4, hc=11_000.0, hm=40_000.0)
+    plate.plate_id = 0
+    plate.crust_type = "oceanic"
+    plate.node_areas_m2 = lambda: np.ones(len(inputs.own_points))
+    plate.omega = np.array([0.0, 0.0, mantle.cm_per_yr_to_rad_per_yr(0.0)])  # zero closing!
+
+    n = len(inputs.own_points)
+    front_len = float(torque.raw_boundary_node_length_m(inputs, spacing)[mask].sum())
+    tilted = np.tile(np.array([0.0, 0.8, 0.6]), (n, 1))
+    tilted -= np.sum(tilted * inputs.own_points, axis=1)[:, None] * inputs.own_points
+    tilted /= np.linalg.norm(tilted, axis=1)[:, None]
+    front = contact_fronts.ContactFront(
+        front_id=7, plate_ids=(0, 2), side_a_points=inputs.own_points.copy(), side_b_points=inputs.own_points.copy(),
+        normal=np.array([0.0, 0.8, 0.6]), length_m=front_len, attached_side=0, c_a_m=300_000.0,
+    )
+    inputs.front_id = np.full(n, 7, dtype=np.int64)
+    inputs.front_neighbor_plate_id = np.full(n, 2, dtype=np.int64)
+    inputs.front_normal = tilted
+    inputs.front_length_m = np.where(mask, front_len / int(np.count_nonzero(mask)), np.nan)
+    inputs._front_by_id = {7: front}
+    inputs._ribbon_front_ids = frozenset({7})
+    inputs.own_plate_id = 0
+    inputs.slab_pull_enabled = True
+    inputs.slab_drag_scale = 0.8
+    inputs.forms = torque.ForceForms(slab_drag="trench_normal", pull_fraction=1.3, allow_above_one=True)
+    assert inputs.forms.pull_fraction == pytest.approx(1.3)
+
+    # Mature 58° ribbon with 90 km Hm buoyancy stored inside ribbon, while surface node is young 8 km ridge floor.
+    b_old = float(torque.column_buoyancy_pa(np.array([0.0]), np.array([90_000.0]), np.array([0.0]))[0])
+    rib_area = 300_000.0 * front_len
+    rows = slabs.ribbon_add(
+        slabs.SlabRibbon(), 7, 0.0, 1.0e6, rib_area * 90_000.0, rib_area, 80.0e6, b_old * rib_area,
+        down_dip_length_m=300_000.0, dip_shallow_rad=slabs.DELTA_REF_RAD, dip_deep_rad=slabs.DELTA_REF_RAD,
+    )
+    f_line, l_bar = slabs.evaluate_front_ribbon_pull(rows, front_len)
+    inputs.slab_solve_cache = {7: slabs.FrontSolveValues(0, f_line, l_bar)}
+    inputs.own_hm[:] = 8_000.0  # young ridge floor at surface
+
+    # 1. Seeded / zero-closing attached side pulls using old ribbon's stored w_k, not surface 8 km Hm.
+    sub = torque.subducting_boundary_mask(plate, inputs, reach)
+    np.testing.assert_array_equal(sub, mask)
+    pull_n = torque.slab_pull_force_n(plate, inputs, sub, spacing)
+    expected_total = 1.3 * b_old * (212_000.0 / slabs.SIN_DELTA_REF) * front_len
+    assert float(pull_n.sum()) == pytest.approx(expected_total, rel=1e-12)
+
+    # Buoyant continental/cratonic node on the attached side pulls nothing.
+    from app.elevation_lines import CRUST_TYPE_CONTINENTAL
+
+    inputs_cont = copy.deepcopy(inputs)
+    inputs_cont.own_crust_type_codes[0] = CRUST_TYPE_CONTINENTAL
+    inputs_cont.own_hc[0] = 35_000.0
+    inputs_cont.own_hm[0] = 10_000.0
+    pull_cont = torque.slab_pull_force_n(plate, inputs_cont, sub, spacing)
+    assert pull_cont[0] == 0.0 and np.all(pull_cont[1:] > 0.0)
+    assert not torque.pulling_nodes(plate, inputs_cont, sub)[0]
+
+    # 2. Pull vectors & trench_normal use effective_direction (front_normal), and drag torque closes to -K @ omega.
+    fvec = torque.slab_pull_force_vectors_n(plate, inputs, sub, spacing)
+    np.testing.assert_allclose(fvec[sub], pull_n[sub, None] * tilted[sub], rtol=1e-12)
+    omega = np.array([2e-9, -1e-9, 3e-9])
+    drag_nodes = torque.slab_drag_nodes(plate, inputs, sub)
+    dvec = torque.slab_drag_force_vectors_n(inputs, drag_nodes, spacing, omega)
+    dtorque = np.cross(inputs.own_points * lithosphere.PLANET_RADIUS_M, dvec).sum(axis=0)
+    k_mat = torque.slab_drag_coefficient_matrix(inputs, drag_nodes, spacing)
+    np.testing.assert_allclose(dtorque, -k_mat @ omega, rtol=1e-12, atol=1e-12 * np.linalg.norm(dtorque))
+
+    # 3. capture_solve_inputs preserves boundary_node_length_m in length_m/ref_pull_n while pull_n is Stage 2a pull.
+    cap = torque.capture_solve_inputs(plate, inputs, sub, spacing, reach)
+    np.testing.assert_array_equal(cap["length_m"], torque.boundary_node_length_m(inputs, spacing)[inputs.dist_to_neighbor <= reach])
+    assert float(cap["pull_n"].sum()) == pytest.approx(expected_total, rel=1e-12)
+
+    # 4. Unattached side and diverging contact pull nothing.
+    inputs_unatt = copy.deepcopy(inputs)
+    inputs_unatt.slab_solve_cache = {7: slabs.FrontSolveValues(2, f_line, l_bar)}
+    assert not np.any(torque.subducting_boundary_mask(plate, inputs_unatt, reach))
+    plate_div = copy.deepcopy(plate)
+    plate_div.omega = np.cross(inputs.own_points[0], -tilted[0]) * mantle.cm_per_yr_to_rad_per_yr(3.0)
+    assert not np.any(torque.subducting_boundary_mask(plate_div, inputs, reach))
+
+    # 5. ForceForms enforces pull_fraction <= 1.0 when allow_above_one is False.
+    w_dummy = world_mod.World(seed=1, slab_pull_fraction=1.3, slab_pull_enabled=False)
+    with pytest.raises(ValueError):
+        torque.force_forms(w_dummy)
+    w_dummy.slab_pull_enabled = True
+    assert torque.force_forms(w_dummy).pull_fraction == pytest.approx(1.3)
+
+
+def test_stage2a_couplings_post_last_ocean_jam_symmetry_and_polarity_independence():
+    from app import collision_polarity, contact_fronts
+    from app import world as world_mod
+    from app.elevation_lines import CRUST_TYPE_CONTINENTAL
+
+    spacing = line_spacing_rad(1.0)
+    reach = torque.boundary_force_reach_rad(spacing)
+    pts = np.array([[1.0, 0.0, 0.0], [1.0, 0.01, 0.0]])
+    pts /= np.linalg.norm(pts, axis=1)[:, None]
+
+    def make_cont_plate(pid: int, hc_m: float):
+        p = _OceanicPlate()
+        p.plate_id = pid
+        p.crust_type = "continental"
+        p.omega = np.zeros(3)
+        p.cell_keys = np.array([pid * 10, pid * 10 + 1], dtype=np.int64)
+        p.all_points_and_elevation = lambda pts=pts: (pts, np.zeros(2))
+        p.collect = lambda name, hc_m=hc_m: {
+            "crustal_thickness_m": np.full(2, hc_m),
+            "crust_type_code": np.full(2, CRUST_TYPE_CONTINENTAL, dtype=np.int8),
+            "mantle_lithosphere_thickness_m": np.full(2, 80_000.0),
+        }[name]
+        return p
+
+    # Zero oceanic cells remain on either continental plate, yet front 10 still carries plate 0's ribbon.
+    p0 = make_cont_plate(0, 40_000.0)
+    p1 = make_cont_plate(1, 35_000.0)
+    front = contact_fronts.ContactFront(
+        front_id=10, plate_ids=(0, 1), side_a_points=pts.copy(), side_b_points=pts.copy(),
+        normal=np.array([0.0, 1.0, 0.0]), length_m=100_000.0, attached_side=0, c_a_m=100_000.0,
+    )
+    world = world_mod.World(seed=1, plates=[p0, p1], contact_fronts=[front], slab_couplings_enabled=True)
+
+    def make_inp(pid, opp_id, dvec):
+        return torque.BoundaryForceInputs(
+            own_points=pts, own_hc=p0.collect("crustal_thickness_m") if pid == 0 else p1.collect("crustal_thickness_m"),
+            own_hm=np.full(2, 80_000.0), own_crust_type_codes=np.full(2, CRUST_TYPE_CONTINENTAL, dtype=np.int8),
+            dist_to_neighbor=np.full(2, 0.001), direction_to_neighbor=np.tile(dvec, (2, 1)),
+            neighbor_is_oceanic=np.zeros(2, dtype=bool), neighbor_omega=np.zeros((2, 3)),
+            neighbor_plate_id=np.full(2, opp_id, dtype=np.int64), neighbor_node_index=np.array([0, 1], dtype=np.int64),
+            front_id=np.full(2, 10, dtype=np.int64), front_normal=np.tile(dvec, (2, 1)),
+            front_length_m=np.full(2, 50_000.0), front_neighbor_plate_id=np.full(2, opp_id, dtype=np.int64),
+            _front_by_id={10: front}, _ribbon_front_ids=frozenset({10}),
+            own_plate_id=pid, slab_couplings_enabled=True, slab_pull_enabled=False,
+        )
+
+    inp0 = make_inp(0, 1, [0.0, 1.0, 0.0])
+    inp1 = make_inp(1, 0, [0.0, -1.0, 0.0])
+    # Symmetry: both attached side (p0) and overriding side (p1) see the exact same jam_factor(40 km) = 1.0.
+    j0 = torque.contact_jam_factor(p0, world, [p1], inp0, reach)
+    j1 = torque.contact_jam_factor(p1, world, [p0], inp1, reach)
+    np.testing.assert_allclose(j0, 1.0)
+    np.testing.assert_allclose(j1, 1.0)
+    assert np.all(torque.slab_attached_continent(p0, inp0, reach))
+    assert not np.any(torque.slab_attached_continent(p1, inp1, reach))
+
+    # Empty ribbon -> attached_to_own_front_mask is False and neither jams.
+    inp0._ribbon_front_ids = frozenset()
+    inp1._ribbon_front_ids = frozenset()
+    assert not np.any(torque.attached_to_own_front_mask(p0, inp0))
+    assert not np.any(torque.contact_jam_factor(p0, world, [p1], inp0, reach) > 0.0)
+    assert not np.any(torque.contact_jam_factor(p1, world, [p0], inp1, reach) > 0.0)
+
+    # Polarity observation uses attached_to_own_front_mask when slab_couplings_enabled=True even with pull off.
+    inp0._ribbon_front_ids = frozenset({10})
+    assert np.all(torque.attached_to_own_front_mask(p0, inp0) & torque._jam_contact(p0, inp0, reach))
+    assert not np.any(torque.attached_to_own_front_mask(p1, inp1) & torque._jam_contact(p1, inp1, reach))
+    assert collision_polarity.SOURCE_SLAB == 1

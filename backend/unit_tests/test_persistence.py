@@ -694,6 +694,61 @@ def test_populated_legacy_v5_save_backfills_ribbon_and_front_columns():
     assert slabs.ledger_closes(resaved.slab_ribbons, resaved.slab_inventory, resaved.slab_ledger)
 
 
+def test_stage2_flag_resolution_backfill_and_stage1_to_stage2_continuation():
+    from app import slabs
+
+    # 1. Explicit generation overrides resolve independently of slab_memory.
+    w_mixed = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=True, slab_pull_enabled=False, slab_f_seed=0.2,
+    )
+    assert w_mixed.slab_memory is True
+    assert w_mixed.slab_pull_enabled is False
+    assert w_mixed.slab_couplings_enabled is True
+    assert w_mixed.slab_flow_enabled is False
+    assert w_mixed.slab_phase == 2
+
+    # 2. Legacy pickle backfill: absent Stage 2 flags inherit slab_memory, explicit False stays False.
+    w_legacy_mem = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=True, slab_f_seed=0.0,
+    )
+    for attr in ("slab_pull_enabled", "slab_couplings_enabled", "slab_flow_enabled", "z_pull_m", "k_suction_scale"):
+        w_legacy_mem.__dict__.pop(attr, None)
+    loaded_mem = persistence.load_world_bytes(pickle.dumps(w_legacy_mem))
+    assert loaded_mem.slab_pull_enabled is True
+    assert loaded_mem.slab_couplings_enabled is True
+    assert loaded_mem.slab_flow_enabled is False
+    assert loaded_mem.z_pull_m == 212_000.0
+    assert loaded_mem.k_suction_scale == 1.0
+
+    w_explicit_off = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=True, slab_pull_enabled=False, slab_f_seed=0.0,
+    )
+    loaded_off = persistence.load_world_bytes(pickle.dumps(w_explicit_off))
+    assert loaded_off.slab_pull_enabled is False
+    assert loaded_off.slab_couplings_enabled is True
+
+    # 3. Stage 1 save (slab_phase=1, flags off) continues into Stage 2 with clean scratch & ledger closure.
+    w_s1 = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=False, slab_f_seed=0.2,
+    )
+    w_s1.simulate_climate_biomes = False
+    assert w_s1.slab_phase == 1 and w_s1.slab_pull_enabled is False
+    step_world(w_s1, 1_000_000.0)
+    w_s2 = persistence.load_world_bytes(persistence.save_world_bytes(w_s1))
+    w_s2.slab_pull_enabled = True
+    w_s2.slab_couplings_enabled = True
+    w_s2.slab_phase = 2
+    step_world(w_s2, 1_000_000.0)
+    assert w_s2.slab_solve_cache is None
+    assert w_s2.slab_flow_snapshot is None
+    assert all(f.l_bar_solve_a_m == 0.0 and f.l_bar_solve_b_m == 0.0 for f in w_s2.contact_fronts)
+    assert slabs.ledger_closes(w_s2.slab_ribbons, w_s2.slab_inventory, w_s2.slab_ledger)
+
+
 @pytest.mark.parametrize("populated", [False, True])
 def test_pickled_legacy_slab_ribbon_missing_geometry_attrs_loads_and_resaves_v5(populated):
     from app import slabs

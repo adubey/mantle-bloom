@@ -371,3 +371,115 @@ def test_world_flow_at_uses_instantaneous_weight_outside_step_and_step_weight_in
         rtol=0.0,
         atol=1e-18,
     )
+
+
+def test_stage2b_slab_flow_kernel_matches_flow_at_and_converges_over_sources():
+    rng = np.random.default_rng(77)
+    pos = rng.normal(size=(12, 3))
+    pos /= np.linalg.norm(pos, axis=1, keepdims=True)
+    depths = rng.uniform(100_000.0, 2_400_000.0, size=12)
+    loads = rng.uniform(1e19, 5e19, size=12)
+    k_suc = 1.2e-28
+    z_att = 1_000_000.0
+    f0 = 0.4
+    pts = _random_unit_points(seed=78, n=50)
+
+    v_gemm = mantle.evaluate_slab_sources_at(pts, pos, depths, loads, k_suction=k_suc, z_att_m=z_att, f0_rad=f0, chunk_size=4)
+    centres = []
+    for p, z, w in zip(pos, depths, loads):
+        fz = f0 + 0.8 * (z / mantle.SLAB_FLOW_Z_CMB_M)
+        strength = -k_suc * w * float(np.exp(-z / z_att)) * ((f0 / fz) ** 2)
+        centres.append(mantle.ConvectionCenter(position=p, strength=strength, falloff=fz))
+    v_ref = mantle.flow_at(pts, centres)
+    np.testing.assert_allclose(v_gemm, v_ref, rtol=1e-13, atol=1e-22)
+
+    # Single detached source at +X creates convergent surface flow toward +X.
+    src_pos = np.array([[1.0, 0.0, 0.0]])
+    ring = np.array([[np.cos(0.2), np.sin(0.2), 0.0], [np.cos(0.2), -np.sin(0.2), 0.0]])
+    v_ring = mantle.evaluate_slab_sources_at(
+        ring, src_pos, np.array([700_000.0]), np.array([5e19]), k_suction=k_suc,
+    )
+    assert v_ring[0, 1] < 0.0 and v_ring[1, 1] > 0.0 and v_ring[0, 0] > 0.0
+
+
+def test_stage2b_coalescing_invariance_rms_cap_and_snapshot_lifecycle():
+    from app import persistence, slabs
+    from app.world import generate_world, step_world
+
+    assert mantle.K_SUCTION_REF > 0.0
+    # 1. Coalescing invariance: binning parcels inside (nside=16, 25 km depth bin) changes surface flow <= 5% RMS.
+    rng = np.random.default_rng(123)
+    inv = slabs.SlabInventory()
+    base_dir = np.array([1.0, 0.0, 0.0])
+    for i in range(25):
+        jitter = base_dir + rng.normal(scale=0.005, size=3)
+        jitter /= np.linalg.norm(jitter)
+        inv = slabs.inventory_add(
+            inv, jitter, 1e15, 2e19, 40e6, 0.0, slabs.ORIGIN_DETACHED, 1, depth_m=700_000.0 + i * 500.0,
+        )
+    coal = slabs.coalesce_inventory(inv)
+    assert len(coal) < len(inv)
+    pts = _random_unit_points(seed=124, n=200)
+    v_raw = mantle.evaluate_slab_sources_at(pts, inv.position, inv.depth_m, inv.load_n, k_suction=mantle.K_SUCTION_REF)
+    v_coal = mantle.evaluate_slab_sources_at(pts, coal.position, coal.depth_m, coal.load_n, k_suction=mantle.K_SUCTION_REF)
+    rms_raw = float(np.sqrt(np.mean(np.sum(v_raw ** 2, axis=1))))
+    rms_diff = float(np.sqrt(np.mean(np.sum((v_raw - v_coal) ** 2, axis=1))))
+    assert rms_diff <= 0.05 * rms_raw
+
+    # 2. Slab-only RMS cap scales slab vector field to <= SLAB_FLOW_RMS_CAP_RAD_YR while keeping background exempt.
+    w = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=True, slab_flow_enabled=True, slab_f_seed=0.2, k_suction_scale=100.0,
+    )
+    w.simulate_climate_biomes = False
+    snap = mantle.build_slab_flow_snapshot(w, count_step=True)
+    snap_rms = float(np.sqrt(np.mean(np.sum(snap ** 2, axis=1))))
+    assert snap_rms == pytest.approx(mantle.SLAB_FLOW_RMS_CAP_RAD_YR, rel=1e-12)
+    assert w.slab_flow_total_steps == 1 and w.slab_flow_saturated_steps == 1
+
+    # 3. Out-of-step world_flow_at ignores stale snapshots (reads committed slabs directly when snapshot is None).
+    w_out = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=True, slab_flow_enabled=True, slab_f_seed=0.2,
+        world_knobs={"mantle_flow_multiplier": 0.0},
+    )
+    w_out.simulate_climate_biomes = False
+    assert w_out.slab_flow_snapshot is None
+    v0 = mantle.world_flow_at(w_out, pts)
+    w_out.slab_inventory = slabs.inventory_add(
+        w_out.slab_inventory, np.array([0.0, 1.0, 0.0]), 5e15, 5e20, 50e6, 0.0, slabs.ORIGIN_DETACHED, -1, depth_m=700_000.0,
+    )
+    v1 = mantle.world_flow_at(w_out, pts)
+    assert not np.allclose(v0, v1)
+
+    # 4. Mid-run save/reload bit-identity across Stage 2b step.
+    step_world(w_out, 1_000_000.0)
+    assert w_out.slab_flow_snapshot is None
+    w_reload = persistence.load_world_bytes(persistence.save_world_bytes(w_out))
+    assert w_reload.slab_flow_snapshot is None
+    step_world(w_out, 1_000_000.0)
+    step_world(w_reload, 1_000_000.0)
+    for p_orig, p_rel in zip(w_out.plates, w_reload.plates):
+        np.testing.assert_array_equal(p_orig.frame, p_rel.frame)
+        np.testing.assert_array_equal(p_orig.omega, p_rel.omega)
+    np.testing.assert_array_equal(w_out.slab_ribbons.load_n, w_reload.slab_ribbons.load_n)
+    np.testing.assert_array_equal(w_out.slab_inventory.depth_m, w_reload.slab_inventory.depth_m)
+
+    # 5. Zero-force startup guard rejects f_seed=0 + mantle_flow_multiplier=0 + warmup_k=0 unless allow_null_control=True.
+    with pytest.raises(ValueError, match="zero driving force"):
+        generate_world(
+            seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+            slab_memory=True, slab_flow_enabled=True, slab_f_seed=0.0,
+            world_knobs={"mantle_flow_multiplier": 0.0},
+        )
+    w_null = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=True, slab_flow_enabled=True, slab_f_seed=0.0, slab_flow_allow_null_control=True,
+        world_knobs={"mantle_flow_multiplier": 0.0},
+    )
+    w_null.simulate_climate_biomes = False
+    w_null.slab_flow_allow_null_control = False
+    steps_before = w_null.steps_taken
+    with pytest.raises(ValueError, match="zero driving force"):
+        step_world(w_null, 1_000_000.0)
+    assert w_null.steps_taken == steps_before

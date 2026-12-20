@@ -381,6 +381,28 @@ def _backfill_added_fields(world: World) -> None:
     ):
         if not hasattr(world, name):
             setattr(world, name, make())
+    # Stage 2/3 flag backfill (#1277): pickles predating explicit Stage 2 flags inherit slab_memory for pull/couplings
+    # while keeping explicit False overrides intact.
+    if "slab_pull_enabled" not in world.__dict__:
+        world.slab_pull_enabled = bool(getattr(world, "slab_memory", False))
+    if "slab_couplings_enabled" not in world.__dict__:
+        world.slab_couplings_enabled = bool(getattr(world, "slab_memory", False))
+    if "slab_flow_enabled" not in world.__dict__:
+        world.slab_flow_enabled = False
+    for name, default in (
+        ("z_pull_m", 212_000.0),
+        ("slab_drag_scale", 1.0),
+        ("slab_pull_mass_mode", False),
+        ("k_suction_scale", 1.0),
+        ("z_att_m", 1_000_000.0),
+        ("slab_flow_f0_rad", 0.4),
+        ("slab_flow_allow_null_control", False),
+        ("slab_flow_saturated_steps", 0),
+        ("slab_flow_total_steps", 0),
+        ("slab_solve_cache", None),
+        ("slab_flow_snapshot", None),
+    ):
+        world.__dict__.setdefault(name, default)
     # Backfill missing/short Stage 1a SlabRibbon geometry columns before any front migration indexes them (#1271).
     plates_by_id = {p.plate_id: p for p in world.plates}
     slabs.backfill_ribbon_geometry(world.slab_ribbons, world.contact_fronts, plates_by_id)
@@ -833,3 +855,8 @@ def _drop_derived_caches(world: World) -> None:
     world.node_kdtree_relief_cache = None
     world.node_hillshade_cache = None
     world.slab_step = None
+    world.slab_solve_cache = None
+    world.slab_flow_snapshot = None
+    for front in getattr(world, "contact_fronts", ()):
+        front.l_bar_solve_a_m = 0.0
+        front.l_bar_solve_b_m = 0.0
