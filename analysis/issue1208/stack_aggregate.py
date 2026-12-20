@@ -7,8 +7,8 @@ d, dj = Path(sys.argv[1]), Path(sys.argv[2])
 R = {}
 for f in d.glob("*.json"):
     r = json.loads(f.read_text()); R.setdefault(r["arm"], {})[r["seed"]] = r["rows"]
-BASE = {"edge": "control", "edgedown": "control", "edgebed": "control", "ero10+cap+gw+capture+edge": "ero10+cap+gw+capture", "ero10+cap+gw+capture+edgedown": "ero10+cap+gw+capture", "ero10+cap+gw+capture+edgebed": "ero10+cap+gw+capture"}
-arms = [a for a in ("ero10", "ero10+cap", "ero10+cap+gw", "ero10+cap+gw+capture", "edge", "ero10+cap+gw+capture+edge", "edgedown", "ero10+cap+gw+capture+edgedown", "edgebed", "ero10+cap+gw+capture+edgebed") if a in R]
+BASE = {"edge": "control", "edgedown": "control", "edgebed": "control", "ero10+cap+gw+capture+edge": "ero10+cap+gw+capture", "ero10+cap+gw+capture+edgedown": "ero10+cap+gw+capture", "ero10+cap+gw+capture+edgebed": "ero10+cap+gw+capture", "mfd": "control", "ero10+cap+gw+capture+mfd": "ero10+cap+gw+capture"}
+arms = [a for a in ("ero10", "ero10+cap", "ero10+cap+gw", "ero10+cap+gw+capture", "edge", "ero10+cap+gw+capture+edge", "edgedown", "ero10+cap+gw+capture+edgedown", "edgebed", "ero10+cap+gw+capture+edgebed", "mfd", "ero10+cap+gw+capture+mfd") if a in R]
 out = {"arms": arms, "seeds_per_arm": {a: len(R[a]) for a in R}}
 def late(x): v = np.nanmean(x[:, 15:], 1); return {"mean": float(np.nanmean(v)), "se": float(np.nanstd(v, ddof=1) / len(v) ** .5)}
 def get_below(r, key):
@@ -38,6 +38,11 @@ for a in arms:
         o["edge_hook"] = {"steps_logged": len(es), "fallback_steps": sum(1 for e in es if e["fallback_node_rule"]), "edges_lowered_total": sum(e.get("edges_lowered", 0) for e in es if not e["fallback_node_rule"]),
                           "share_edges_raised_mean": float(np.mean([e["edges_raised"] / e["edges"] for e in es if not e["fallback_node_rule"]])), "share_edges_raised_max": float(np.max([e["edges_raised"] / e["edges"] for e in es if not e["fallback_node_rule"]])),
                           "mean_raise_m_mean": float(np.mean([e["mean_raise_m_on_raised"] for e in es if not e["fallback_node_rule"]]))}
+    if "mfd" in a:
+        ms = [r["mfd"] for s in seeds for r in R[a][s] if r.get("mfd")]
+        o["mfd_hook"] = {"steps_logged": len(ms), "share_land_multi_edge_mean": float(np.mean([m["nodes_multi_max"] / max(m["land"], 1) for m in ms])),
+                         "mean_edges_on_multi": float(np.mean([m["mean_edges_multi"] for m in ms])), "stuck_initial_max": max(m["stuck_initial_max"] for m in ms),
+                         "stuck_final_max": max(m["stuck_final_max"] for m in ms), "route_residual_rel_max": max(m["route_residual_rel_max"] for m in ms)}
     out[a] = o
     out[a]["validity"] = {
         "max_land_water_residual": max(abs(r["ledgers"]["land_water_residual_frac"]) for s in seeds for r in R[a][s]),

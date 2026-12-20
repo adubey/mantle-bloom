@@ -1,0 +1,2487 @@
+{
+ "arm": "ero10+cap+gw+capture+edgebed",
+ "seed": 1180873694,
+ "seconds": 45.3,
+ "rows": [
+  {
+   "step": 1,
+   "res": {
+    "source_total_m3": 20605749406035.164,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 9767320128628.223,
+    "retained_m3": 10800397016549.594,
+    "sink_settlement_m3": 38032260857.3442
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 132,
+     "prior_depth_p50_mean": [
+      56.09523869621523,
+      53.9898190854186
+     ],
+     "carved_mean": 0.2941551786912735,
+     "applied_river_mean": 0.2941551786912735,
+     "fill_mean": 0.7781074401814911,
+     "deposited_mean": 0.946111792765949,
+     "new_depth_p50_mean": [
+      56.09523869621523,
+      53.98795046467645
+     ],
+     "share_depth_zero": 0.17424242424242425
+    },
+    "other_river": {
+     "nodes": 885,
+     "prior_depth_p50_mean": [
+      47.79572102626937,
+      47.358675957765854
+     ],
+     "carved_mean": 0.07619248190555564,
+     "applied_river_mean": 0.07518216451062572,
+     "fill_mean": 2.1546377257571994,
+     "deposited_mean": 2.191542524626463,
+     "new_depth_p50_mean": [
+      45.62988344975114,
+      46.2563549901905
+     ],
+     "share_depth_zero": 0.18870056497175142
+    },
+    "lake_nodes": 1231,
+    "lake_deposition_km3": 24065.465262769074,
+    "land_deposition_km3": 135142.90003842305,
+    "land_erosion_km3": 104750.54100840536,
+    "river_nodes": 1017,
+    "river_depth_p50_mean_all": [
+     47.369029146501525,
+     47.25986590723293
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10353385.850274552,
+    "lake_volume_km3": 966880.8946942716,
+    "lake_ice_km3": 13009.44093569864,
+    "sea_tier_area_km2": 0.0,
+    "sea_tier_volume_km3": 0.0,
+    "lake_bodies": 233,
+    "large_bodies": 107,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 9.985607504098034,
+    "land_lake_share_pct": 7.983406592178623,
+    "bodies_land": 233,
+    "area_mkm2_nodes_1_2": 1.56111003878438,
+    "bodies_nodes_1_2": 161,
+    "area_mkm2_nodes_3_10": 2.4427480266858486,
+    "bodies_nodes_3_10": 57,
+    "area_mkm2_nodes_gt10": 5.981749438627808,
+    "bodies_nodes_gt10": 15,
+    "ocean_discharge_m3_s": 948325.9243879928,
+    "max_discharge_Mississippi": 546.9891713524593,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 676.3521725303273,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.16612690099191618,
+    "depth_share_lt10m": 0.26324517742332154,
+    "depth_share_gt100m": 0.2773461278139218,
+    "area_mkm2_lt10m": 2.6286630190959386,
+    "volume_km3_total": 966455.5847335415,
+    "volume_km3_nodes_1_2": 32857.580132672134,
+    "volume_km3_nodes_3_10": 99536.79757232964,
+    "volume_km3_nodes_gt10": 834061.2070285397,
+    "node_area_km2_median": 8062.030442275824,
+    "volume_share_in_bodies_deeper_1000m": 0.17063626383586583,
+    "region_lake_km2_Pannonian": 172985.48965673498,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 230411.8721522598,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 3.0798371138072963e-17,
+    "lake_ledger_residual_frac": -1.3874676417059792e-17,
+    "erosion_removed_km3": 352014.02243232116,
+    "erosion_deposited_km3": 352014.02243232116,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 964.6289149042918,
+    "erosion_glacial_km3": 78399.18315528591,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16667916509.673273
+   },
+   "persisted_depth_p50_p90_river": [
+    47.369029146501525,
+    104.08393511314353
+   ],
+   "gw": {
+    "calls": 2,
+    "max_abs_runoff_conservation": 0.0
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 3785,
+    "mean_raise_m_on_raised": 15.527675872071153,
+    "edges_lowered": 0,
+    "nodes_with_depth": 1369
+   }
+  },
+  {
+   "step": 2,
+   "res": {
+    "source_total_m3": 32256391025784.96,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14364238516136.639,
+    "retained_m3": 17826813475278.547,
+    "sink_settlement_m3": 65339034369.77499
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 153,
+     "prior_depth_p50_mean": [
+      55.14912821742675,
+      51.511466517493304
+     ],
+     "carved_mean": 0.5738589561078674,
+     "applied_river_mean": 0.3705355102954424,
+     "fill_mean": 1.227709845746137,
+     "deposited_mean": 1.5239900949078224,
+     "new_depth_p50_mean": [
+      55.061537884657184,
+      51.39943393902982
+     ],
+     "share_depth_zero": 0.1895424836601307
+    },
+    "other_river": {
+     "nodes": 859,
+     "prior_depth_p50_mean": [
+      39.29150247191445,
+      44.70370931286649
+     ],
+     "carved_mean": 0.6592109298248451,
+     "applied_river_mean": 0.195785251945908,
+     "fill_mean": 3.5545324729144467,
+     "deposited_mean": 3.58870570626792,
+     "new_depth_p50_mean": [
+      38.02242873011452,
+      43.806668455478174
+     ],
+     "share_depth_zero": 0.17345750873108265
+    },
+    "lake_nodes": 1314,
+    "lake_deposition_km3": 23162.446513063005,
+    "land_deposition_km3": 156346.46780931848,
+    "land_erosion_km3": 112048.16541572969,
+    "river_nodes": 1012,
+    "river_depth_p50_mean_all": [
+     41.76828431581786,
+     44.95458655724043
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10961479.191873824,
+    "lake_volume_km3": 1034567.4063631959,
+    "lake_ice_km3": 13225.04587758625,
+    "sea_tier_area_km2": 5089312.176371772,
+    "sea_tier_volume_km3": 780065.0590770477,
+    "lake_bodies": 235,
+    "large_bodies": 118,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.644014570013741,
+    "land_lake_share_pct": 8.74329125189337,
+    "bodies_land": 235,
+    "area_mkm2_nodes_1_2": 1.5825556909096126,
+    "bodies_nodes_1_2": 158,
+    "area_mkm2_nodes_3_10": 2.61199644043428,
+    "bodies_nodes_3_10": 59,
+    "area_mkm2_nodes_gt10": 6.449462438669852,
+    "bodies_nodes_gt10": 18,
+    "ocean_discharge_m3_s": 1010145.4977840754,
+    "max_discharge_Mississippi": 595.6012587845784,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1062.8292950018015,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.17093948225724265,
+    "depth_share_lt10m": 0.2614948973294155,
+    "depth_share_gt100m": 0.2699709010208897,
+    "area_mkm2_lt10m": 2.7833554971585457,
+    "volume_km3_total": 1034135.400524144,
+    "volume_km3_nodes_1_2": 40912.09417384096,
+    "volume_km3_nodes_3_10": 93846.0112092966,
+    "volume_km3_nodes_gt10": 899377.2951410062,
+    "node_area_km2_median": 8039.074515104295,
+    "volume_share_in_bodies_deeper_1000m": 0.15924276563492004,
+    "region_lake_km2_Pannonian": 172985.48965673498,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 230411.8721522598,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -6.065162140037421e-17,
+    "lake_ledger_residual_frac": 5.825115394658625e-16,
+    "erosion_removed_km3": 546385.5803562283,
+    "erosion_deposited_km3": 546385.5803562283,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1103.323768314953,
+    "erosion_glacial_km3": 72781.52269958235,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16667936632.580542
+   },
+   "persisted_depth_p50_p90_river": [
+    41.76828431581786,
+    103.41564359700732
+   ],
+   "gw": {
+    "calls": 3,
+    "max_abs_runoff_conservation": 0.0
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4041,
+    "mean_raise_m_on_raised": 15.01871133951671,
+    "edges_lowered": 0,
+    "nodes_with_depth": 5064
+   }
+  },
+  {
+   "step": 3,
+   "res": {
+    "source_total_m3": 33643684863001.64,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14914316938073.994,
+    "retained_m3": 18673296621503.43,
+    "sink_settlement_m3": 56071303424.21487
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 150,
+     "prior_depth_p50_mean": [
+      58.474289277861686,
+      55.08085693910874
+     ],
+     "carved_mean": 0.5886758976531289,
+     "applied_river_mean": 0.36348030087513206,
+     "fill_mean": 1.426860345606401,
+     "deposited_mean": 1.6534653172572142,
+     "new_depth_p50_mean": [
+      56.73236010172251,
+      54.86959627672523
+     ],
+     "share_depth_zero": 0.17333333333333334
+    },
+    "other_river": {
+     "nodes": 889,
+     "prior_depth_p50_mean": [
+      34.73825775318678,
+      42.256495074154515
+     ],
+     "carved_mean": 0.9461297712611132,
+     "applied_river_mean": 0.24086798847027924,
+     "fill_mean": 4.323311626053604,
+     "deposited_mean": 4.353952702222281,
+     "new_depth_p50_mean": [
+      32.65290438656289,
+      41.137909902930915
+     ],
+     "share_depth_zero": 0.21372328458942633
+    },
+    "lake_nodes": 1227,
+    "lake_deposition_km3": 29908.982356724922,
+    "land_deposition_km3": 194705.9340510717,
+    "land_erosion_km3": 141107.08857541456,
+    "river_nodes": 1039,
+    "river_depth_p50_mean_all": [
+     37.37465116644061,
+     43.120347781727
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10186042.243034868,
+    "lake_volume_km3": 960782.808914538,
+    "lake_ice_km3": 11625.196400581794,
+    "sea_tier_area_km2": 4494324.962015593,
+    "sea_tier_volume_km3": 699256.5265580915,
+    "lake_bodies": 231,
+    "large_bodies": 121,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 9.926685533996785,
+    "land_lake_share_pct": 8.143712963115403,
+    "bodies_land": 231,
+    "area_mkm2_nodes_1_2": 1.5457041956495923,
+    "bodies_nodes_1_2": 152,
+    "area_mkm2_nodes_3_10": 2.5167248727036147,
+    "bodies_nodes_3_10": 60,
+    "area_mkm2_nodes_gt10": 5.864256465643578,
+    "bodies_nodes_gt10": 19,
+    "ocean_discharge_m3_s": 1020034.2011423955,
+    "max_discharge_Mississippi": 564.7142122686718,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1072.4677688484257,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.175059113347217,
+    "depth_share_lt10m": 0.2674708684670264,
+    "depth_share_gt100m": 0.26685906299679335,
+    "area_mkm2_lt10m": 2.655099200777188,
+    "volume_km3_total": 960385.7450822494,
+    "volume_km3_nodes_1_2": 43052.2955256562,
+    "volume_km3_nodes_3_10": 82609.03940732652,
+    "volume_km3_nodes_gt10": 834724.4101492666,
+    "node_area_km2_median": 8039.074515104295,
+    "volume_share_in_bodies_deeper_1000m": 0.1695971145101261,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 230411.8721522598,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 2.1447494999810605e-16,
+    "lake_ledger_residual_frac": -7.482877083745357e-16,
+    "erosion_removed_km3": 704335.3565508163,
+    "erosion_deposited_km3": 704335.3565508163,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1095.5558750234072,
+    "erosion_glacial_km3": 100168.04222641741,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16667961659.962486
+   },
+   "persisted_depth_p50_p90_river": [
+    37.37465116644061,
+    102.24211099139602
+   ],
+   "gw": {
+    "calls": 4,
+    "max_abs_runoff_conservation": 1.1696177053210358e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4022,
+    "mean_raise_m_on_raised": 14.711773477238745,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4757
+   }
+  },
+  {
+   "step": 4,
+   "res": {
+    "source_total_m3": 34971858444835.445,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 15412512599547.14,
+    "retained_m3": 19492985336547.625,
+    "sink_settlement_m3": 66360508740.673996
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 170,
+     "prior_depth_p50_mean": [
+      47.911031113723524,
+      47.84227564101296
+     ],
+     "carved_mean": 0.42179445390004733,
+     "applied_river_mean": 0.42179445390004733,
+     "fill_mean": 1.565002451103653,
+     "deposited_mean": 1.721067187978965,
+     "new_depth_p50_mean": [
+      45.19403598726603,
+      47.529390315805415
+     ],
+     "share_depth_zero": 0.22941176470588234
+    },
+    "other_river": {
+     "nodes": 987,
+     "prior_depth_p50_mean": [
+      21.734022308781583,
+      36.49321750365022
+     ],
+     "carved_mean": 0.9673998276348847,
+     "applied_river_mean": 0.24728376282055045,
+     "fill_mean": 5.1384309264748556,
+     "deposited_mean": 5.159978399202105,
+     "new_depth_p50_mean": [
+      20.33263840103552,
+      35.730168466644066
+     ],
+     "share_depth_zero": 0.2725430597771023
+    },
+    "lake_nodes": 1282,
+    "lake_deposition_km3": 39700.14614503006,
+    "land_deposition_km3": 233086.77354521563,
+    "land_erosion_km3": 156384.81863090373,
+    "river_nodes": 1157,
+    "river_depth_p50_mean_all": [
+     22.706231700373614,
+     37.463848427195
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10711920.29061477,
+    "lake_volume_km3": 956275.7258170709,
+    "lake_ice_km3": 12128.82566137573,
+    "sea_tier_area_km2": 4303947.397385921,
+    "sea_tier_volume_km3": 664346.0338586549,
+    "lake_bodies": 242,
+    "large_bodies": 125,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.366846358911781,
+    "land_lake_share_pct": 8.286664910215043,
+    "bodies_land": 242,
+    "area_mkm2_nodes_1_2": 1.5871816088817703,
+    "bodies_nodes_1_2": 158,
+    "area_mkm2_nodes_3_10": 2.5350049428294277,
+    "bodies_nodes_3_10": 61,
+    "area_mkm2_nodes_gt10": 6.244659807200583,
+    "bodies_nodes_gt10": 23,
+    "ocean_discharge_m3_s": 1015766.0104423254,
+    "max_discharge_Mississippi": 595.4396993650425,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1066.1807225715,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.1728274877841111,
+    "depth_share_lt10m": 0.2780432417921431,
+    "depth_share_gt100m": 0.2465268233258268,
+    "area_mkm2_lt10m": 2.8824315687929074,
+    "volume_km3_total": 955822.7818601911,
+    "volume_km3_nodes_1_2": 43172.22191805032,
+    "volume_km3_nodes_3_10": 79889.13136911562,
+    "volume_km3_nodes_gt10": 832761.4285730253,
+    "node_area_km2_median": 8062.030442275542,
+    "volume_share_in_bodies_deeper_1000m": 0.17713848406008198,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 239700.04412043284,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -1.2091705554007687e-16,
+    "lake_ledger_residual_frac": 4.1516821842509445e-16,
+    "erosion_removed_km3": 809196.3538392264,
+    "erosion_deposited_km3": 809196.3538392265,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1196.4805143103172,
+    "erosion_glacial_km3": 114115.50710039034,
+    "rock_residual_frac": -1.5447425017047888e-16,
+    "continental_tracked_km3": 16667989896.763393
+   },
+   "persisted_depth_p50_p90_river": [
+    22.706231700373614,
+    98.3217420504513
+   ],
+   "gw": {
+    "calls": 5,
+    "max_abs_runoff_conservation": 2.272042127740313e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4100,
+    "mean_raise_m_on_raised": 15.591716845882889,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4847
+   }
+  },
+  {
+   "step": 5,
+   "res": {
+    "source_total_m3": 34346825495521.453,
+    "residual_rel": 2.274591577908324e-16,
+    "through_to_ocean_m3": 14842140269289.338,
+    "retained_m3": 19440094468610.645,
+    "sink_settlement_m3": 64590757621.4646
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 162,
+     "prior_depth_p50_mean": [
+      54.11190615697083,
+      51.23076155242847
+     ],
+     "carved_mean": 0.5221733785289479,
+     "applied_river_mean": 0.3020434176769174,
+     "fill_mean": 1.5049443616797749,
+     "deposited_mean": 1.7132947410358523,
+     "new_depth_p50_mean": [
+      53.5051615693575,
+      50.86962148775446
+     ],
+     "share_depth_zero": 0.17901234567901234
+    },
+    "other_river": {
+     "nodes": 965,
+     "prior_depth_p50_mean": [
+      26.514583933047668,
+      38.87741757298619
+     ],
+     "carved_mean": 0.6876634294194289,
+     "applied_river_mean": 0.2653046051975097,
+     "fill_mean": 4.217703323703067,
+     "deposited_mean": 4.240614163931795,
+     "new_depth_p50_mean": [
+      25.97716085561948,
+      37.85747779897708
+     ],
+     "share_depth_zero": 0.21036269430051813
+    },
+    "lake_nodes": 1056,
+    "lake_deposition_km3": 36483.51551249336,
+    "land_deposition_km3": 238792.3677963794,
+    "land_erosion_km3": 167925.3831103494,
+    "river_nodes": 1127,
+    "river_depth_p50_mean_all": [
+     29.26180818221175,
+     39.7279012928386
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 8883795.2042562,
+    "lake_volume_km3": 733516.2277046541,
+    "lake_ice_km3": 8917.04828957343,
+    "sea_tier_area_km2": 2722329.1958914455,
+    "sea_tier_volume_km3": 437856.8008138629,
+    "lake_bodies": 237,
+    "large_bodies": 128,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 8.54891164457254,
+    "land_lake_share_pct": 6.832677794017546,
+    "bodies_land": 237,
+    "area_mkm2_nodes_1_2": 1.550824146485057,
+    "bodies_nodes_1_2": 152,
+    "area_mkm2_nodes_3_10": 2.5863609421015124,
+    "bodies_nodes_3_10": 61,
+    "area_mkm2_nodes_gt10": 4.41172655598597,
+    "bodies_nodes_gt10": 24,
+    "ocean_discharge_m3_s": 1045685.9114104689,
+    "max_discharge_Mississippi": 564.5585083927183,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1070.0746993184243,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.2022687120873007,
+    "depth_share_lt10m": 0.3236109684013953,
+    "depth_share_gt100m": 0.1842260183038346,
+    "area_mkm2_lt10m": 2.7665215760780844,
+    "volume_km3_total": 733089.6797277759,
+    "volume_km3_nodes_1_2": 58537.85207160316,
+    "volume_km3_nodes_3_10": 91427.16843823424,
+    "volume_km3_nodes_gt10": 583124.6592179385,
+    "node_area_km2_median": 8062.03044227526,
+    "volume_share_in_bodies_deeper_1000m": 0.23339193875341555,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 1.227465156545708e-16,
+    "lake_ledger_residual_frac": -9.42399027496945e-16,
+    "erosion_removed_km3": 883893.9873682742,
+    "erosion_deposited_km3": 883893.987368274,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1059.796087688697,
+    "erosion_glacial_km3": 126416.23980087854,
+    "rock_residual_frac": 2.8283934903138737e-16,
+    "continental_tracked_km3": 16668020156.055162
+   },
+   "persisted_depth_p50_p90_river": [
+    29.26180818221175,
+    98.14031940758541
+   ],
+   "gw": {
+    "calls": 6,
+    "max_abs_runoff_conservation": 2.272042127740313e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4215,
+    "mean_raise_m_on_raised": 17.349700753214158,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4991
+   }
+  },
+  {
+   "step": 6,
+   "res": {
+    "source_total_m3": 34447466594150.64,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14792638932645.107,
+    "retained_m3": 19588389086234.0,
+    "sink_settlement_m3": 66438575271.53847
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 176,
+     "prior_depth_p50_mean": [
+      53.5051615693575,
+      50.83264529269984
+     ],
+     "carved_mean": 0.24539491640672323,
+     "applied_river_mean": 0.24539491640672323,
+     "fill_mean": 1.4270347721721306,
+     "deposited_mean": 1.602234927389602,
+     "new_depth_p50_mean": [
+      52.52921941878226,
+      50.2758158078168
+     ],
+     "share_depth_zero": 0.1875
+    },
+    "other_river": {
+     "nodes": 942,
+     "prior_depth_p50_mean": [
+      24.596504054005127,
+      36.94029256231285
+     ],
+     "carved_mean": 0.5738531418519403,
+     "applied_river_mean": 0.27158374035815497,
+     "fill_mean": 4.42933895153537,
+     "deposited_mean": 4.450103699259881,
+     "new_depth_p50_mean": [
+      23.531164353525643,
+      35.97619490206553
+     ],
+     "share_depth_zero": 0.23885350318471338
+    },
+    "lake_nodes": 1048,
+    "lake_deposition_km3": 35890.21950957814,
+    "land_deposition_km3": 217470.5647972917,
+    "land_erosion_km3": 131564.94565735702,
+    "river_nodes": 1118,
+    "river_depth_p50_mean_all": [
+     26.291858305592378,
+     38.22729801424104
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 8928446.751454901,
+    "lake_volume_km3": 693359.868642254,
+    "lake_ice_km3": 8885.756202614446,
+    "sea_tier_area_km2": 2547004.179883953,
+    "sea_tier_volume_km3": 420203.80544977705,
+    "lake_bodies": 243,
+    "large_bodies": 129,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 8.481360304681008,
+    "land_lake_share_pct": 6.9555071779064495,
+    "bodies_land": 243,
+    "area_mkm2_nodes_1_2": 1.6285580084966713,
+    "bodies_nodes_1_2": 159,
+    "area_mkm2_nodes_3_10": 2.4797829681355466,
+    "bodies_nodes_3_10": 60,
+    "area_mkm2_nodes_gt10": 4.373019328048791,
+    "bodies_nodes_gt10": 24,
+    "ocean_discharge_m3_s": 1067528.0187275913,
+    "max_discharge_Mississippi": 595.6560588490454,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1066.413839411672,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.20545640734597426,
+    "depth_share_lt10m": 0.32988751891906815,
+    "depth_share_gt100m": 0.17226737178474683,
+    "area_mkm2_lt10m": 2.79789490796989,
+    "volume_km3_total": 692909.4700680332,
+    "volume_km3_nodes_1_2": 46606.43282616028,
+    "volume_km3_nodes_3_10": 79588.21318948868,
+    "volume_km3_nodes_gt10": 566714.8240523842,
+    "node_area_km2_median": 8039.074515103169,
+    "volume_share_in_bodies_deeper_1000m": 0.2433557711101775,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -1.8167839314987734e-16,
+    "lake_ledger_residual_frac": -7.252340085141208e-16,
+    "erosion_removed_km3": 900978.0808373794,
+    "erosion_deposited_km3": 900973.6424413092,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1127.9431349380297,
+    "erosion_glacial_km3": 89976.36880927328,
+    "rock_residual_frac": 4.926197612099401e-06,
+    "continental_tracked_km3": 16668051729.84531
+   },
+   "persisted_depth_p50_p90_river": [
+    26.291858305592378,
+    97.44008217241732
+   ],
+   "gw": {
+    "calls": 7,
+    "max_abs_runoff_conservation": 2.272042127740313e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4259,
+    "mean_raise_m_on_raised": 19.686079899161292,
+    "edges_lowered": 0,
+    "nodes_with_depth": 5311
+   }
+  },
+  {
+   "step": 7,
+   "res": {
+    "source_total_m3": 33631300352584.383,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 15009493728412.27,
+    "retained_m3": 18559187725488.297,
+    "sink_settlement_m3": 62618898683.81444
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 164,
+     "prior_depth_p50_mean": [
+      54.2983381096398,
+      50.523089770321185
+     ],
+     "carved_mean": 0.34821864583470713,
+     "applied_river_mean": 0.34821864583470713,
+     "fill_mean": 1.9279718156965961,
+     "deposited_mean": 2.0144914411191124,
+     "new_depth_p50_mean": [
+      51.89729162748463,
+      50.019740340195376
+     ],
+     "share_depth_zero": 0.2073170731707317
+    },
+    "other_river": {
+     "nodes": 884,
+     "prior_depth_p50_mean": [
+      26.291858305592378,
+      37.90330385299015
+     ],
+     "carved_mean": 0.7742345376560159,
+     "applied_river_mean": 0.27477738023330217,
+     "fill_mean": 4.721743756396484,
+     "deposited_mean": 4.741746342341568,
+     "new_depth_p50_mean": [
+      23.92149870701814,
+      36.98711396823505
+     ],
+     "share_depth_zero": 0.24773755656108598
+    },
+    "lake_nodes": 1179,
+    "lake_deposition_km3": 36119.79416920247,
+    "land_deposition_km3": 234298.33741105036,
+    "land_erosion_km3": 154158.68917660965,
+    "river_nodes": 1048,
+    "river_depth_p50_mean_all": [
+     26.576268019791478,
+     39.026570766900605
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 9859838.199874692,
+    "lake_volume_km3": 849172.4187102171,
+    "lake_ice_km3": 10730.707187711936,
+    "sea_tier_area_km2": 4138427.314220971,
+    "sea_tier_volume_km3": 593579.3331892556,
+    "lake_bodies": 227,
+    "large_bodies": 120,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 9.539203337347887,
+    "land_lake_share_pct": 7.837405167615905,
+    "bodies_land": 227,
+    "area_mkm2_nodes_1_2": 1.4880091418018568,
+    "bodies_nodes_1_2": 147,
+    "area_mkm2_nodes_3_10": 2.3157447572557506,
+    "bodies_nodes_3_10": 58,
+    "area_mkm2_nodes_gt10": 5.7354494382902805,
+    "bodies_nodes_gt10": 22,
+    "ocean_discharge_m3_s": 1028221.1669834553,
+    "max_discharge_Mississippi": 563.5911574114604,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1072.469094334433,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.1780589153204657,
+    "depth_share_lt10m": 0.28773583837849215,
+    "depth_share_gt100m": 0.21931269813075155,
+    "area_mkm2_lt10m": 2.7447706697347045,
+    "volume_km3_total": 848766.2469787637,
+    "volume_km3_nodes_1_2": 41954.88229960786,
+    "volume_km3_nodes_3_10": 74675.2058654136,
+    "volume_km3_nodes_gt10": 732136.1588137421,
+    "node_area_km2_median": 8038.652673169415,
+    "volume_share_in_bodies_deeper_1000m": 0.1962652505953221,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -3.064537683319048e-17,
+    "lake_ledger_residual_frac": -3.410740010804758e-16,
+    "erosion_removed_km3": 956719.1219822797,
+    "erosion_deposited_km3": 956719.1219822797,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1034.7572495679728,
+    "erosion_glacial_km3": 113359.18128200927,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16668084273.776947
+   },
+   "persisted_depth_p50_p90_river": [
+    26.576268019791478,
+    98.81705988394319
+   ],
+   "gw": {
+    "calls": 8,
+    "max_abs_runoff_conservation": 2.272042127740313e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4229,
+    "mean_raise_m_on_raised": 23.827371555491315,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4929
+   }
+  },
+  {
+   "step": 8,
+   "res": {
+    "source_total_m3": 35420260561849.72,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 15180757762811.982,
+    "retained_m3": 20175772671581.727,
+    "sink_settlement_m3": 63730127456.006424
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 177,
+     "prior_depth_p50_mean": [
+      44.35979982091164,
+      45.84398656484378
+     ],
+     "carved_mean": 0.4251406656960595,
+     "applied_river_mean": 0.4251406656960595,
+     "fill_mean": 2.1137793587136073,
+     "deposited_mean": 2.162732904117665,
+     "new_depth_p50_mean": [
+      43.20346637202583,
+      45.404164765441045
+     ],
+     "share_depth_zero": 0.2824858757062147
+    },
+    "other_river": {
+     "nodes": 984,
+     "prior_depth_p50_mean": [
+      11.444688144491277,
+      31.50357455275346
+     ],
+     "carved_mean": 0.7668658618039055,
+     "applied_river_mean": 0.2774786986012114,
+     "fill_mean": 4.857020286133516,
+     "deposited_mean": 4.876615969672941,
+     "new_depth_p50_mean": [
+      7.053046976546527,
+      30.89405155236303
+     ],
+     "share_depth_zero": 0.32215447154471544
+    },
+    "lake_nodes": 1249,
+    "lake_deposition_km3": 43187.07865226858,
+    "land_deposition_km3": 269244.4237929959,
+    "land_erosion_km3": 162148.16968111444,
+    "river_nodes": 1161,
+    "river_depth_p50_mean_all": [
+     11.572326423260996,
+     33.106187675287075
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10493931.149275815,
+    "lake_volume_km3": 885752.302359568,
+    "lake_ice_km3": 11400.88704257777,
+    "sea_tier_area_km2": 4164097.179011456,
+    "sea_tier_volume_km3": 591452.6713726419,
+    "lake_bodies": 244,
+    "large_bodies": 130,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.089936085070004,
+    "land_lake_share_pct": 8.065068104081336,
+    "bodies_land": 244,
+    "area_mkm2_nodes_1_2": 1.61085749976428,
+    "bodies_nodes_1_2": 158,
+    "area_mkm2_nodes_3_10": 2.485107682596003,
+    "bodies_nodes_3_10": 63,
+    "area_mkm2_nodes_gt10": 5.99397090270972,
+    "bodies_nodes_gt10": 23,
+    "ocean_discharge_m3_s": 1026034.9175617213,
+    "max_discharge_Mississippi": 603.68976890659,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1065.1434550865333,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.1866602503356343,
+    "depth_share_lt10m": 0.3013046954276794,
+    "depth_share_gt100m": 0.21466571811214913,
+    "area_mkm2_lt10m": 3.0401451189967696,
+    "volume_km3_total": 885256.5624185823,
+    "volume_km3_nodes_1_2": 43805.47636904952,
+    "volume_km3_nodes_3_10": 108844.03639806781,
+    "volume_km3_nodes_gt10": 732607.0496514648,
+    "node_area_km2_median": 8062.0304422769495,
+    "volume_share_in_bodies_deeper_1000m": 0.18597580789759152,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 1.8152245019435205e-16,
+    "lake_ledger_residual_frac": -7.003790286179468e-16,
+    "erosion_removed_km3": 987622.024475351,
+    "erosion_deposited_km3": 987622.0244753509,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1184.789967886789,
+    "erosion_glacial_km3": 119541.6194825571,
+    "rock_residual_frac": 1.2656663875676837e-16,
+    "continental_tracked_km3": 16668117282.022007
+   },
+   "persisted_depth_p50_p90_river": [
+    11.572326423260996,
+    93.77844883877934
+   ],
+   "gw": {
+    "calls": 9,
+    "max_abs_runoff_conservation": 2.272042127740313e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4307,
+    "mean_raise_m_on_raised": 25.508597116660713,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4822
+   }
+  },
+  {
+   "step": 9,
+   "res": {
+    "source_total_m3": 34947566924945.457,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14269221031362.709,
+    "retained_m3": 20617162645409.547,
+    "sink_settlement_m3": 61183248173.19989
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 164,
+     "prior_depth_p50_mean": [
+      50.79822822804955,
+      49.951224774812104
+     ],
+     "carved_mean": 0.2904269088828282,
+     "applied_river_mean": 0.2904269088828282,
+     "fill_mean": 1.8573672920605624,
+     "deposited_mean": 1.9584412963893372,
+     "new_depth_p50_mean": [
+      50.84571096736963,
+      49.42241458730889
+     ],
+     "share_depth_zero": 0.22560975609756098
+    },
+    "other_river": {
+     "nodes": 964,
+     "prior_depth_p50_mean": [
+      18.617070619110237,
+      34.67704335162831
+     ],
+     "carved_mean": 0.980816233356548,
+     "applied_river_mean": 0.29228514283147344,
+     "fill_mean": 5.258459929863622,
+     "deposited_mean": 5.2764922852903124,
+     "new_depth_p50_mean": [
+      16.840991819140278,
+      34.18412867476094
+     ],
+     "share_depth_zero": 0.266597510373444
+    },
+    "lake_nodes": 1099,
+    "lake_deposition_km3": 44854.469512349904,
+    "land_deposition_km3": 269838.2627452527,
+    "land_erosion_km3": 171738.51500976193,
+    "river_nodes": 1128,
+    "river_depth_p50_mean_all": [
+     19.7450756865069,
+     36.39962414431578
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 9256627.065711,
+    "lake_volume_km3": 749452.690417283,
+    "lake_ice_km3": 9342.635062245023,
+    "sea_tier_area_km2": 2662380.532575591,
+    "sea_tier_volume_km3": 421210.8603319105,
+    "lake_bodies": 237,
+    "large_bodies": 130,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 8.887100687065729,
+    "land_lake_share_pct": 7.098085411597626,
+    "bodies_land": 237,
+    "area_mkm2_nodes_1_2": 1.500600067814458,
+    "bodies_nodes_1_2": 148,
+    "area_mkm2_nodes_3_10": 2.518729836874731,
+    "bodies_nodes_3_10": 63,
+    "area_mkm2_nodes_gt10": 4.86777078237654,
+    "bodies_nodes_gt10": 26,
+    "ocean_discharge_m3_s": 1048078.1954247569,
+    "max_discharge_Mississippi": 570.1983562379583,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1068.8870432458127,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.20406758108124765,
+    "depth_share_lt10m": 0.31784242280573194,
+    "depth_share_gt100m": 0.19260988418262528,
+    "area_mkm2_lt10m": 2.824697614095456,
+    "volume_km3_total": 749000.2300779305,
+    "volume_km3_nodes_1_2": 41077.02117200614,
+    "volume_km3_nodes_3_10": 100432.43661060766,
+    "volume_km3_nodes_gt10": 607490.7722953167,
+    "node_area_km2_median": 8062.030442275824,
+    "volume_share_in_bodies_deeper_1000m": 0.21717254312032083,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -9.187880874378537e-17,
+    "lake_ledger_residual_frac": -7.41376094225621e-16,
+    "erosion_removed_km3": 1008488.2288544588,
+    "erosion_deposited_km3": 1008488.2288544588,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1327.769257928316,
+    "erosion_glacial_km3": 129649.8089669094,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16668150724.773834
+   },
+   "persisted_depth_p50_p90_river": [
+    19.7450756865069,
+    95.90282131522345
+   ],
+   "gw": {
+    "calls": 10,
+    "max_abs_runoff_conservation": 2.272042127740313e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4383,
+    "mean_raise_m_on_raised": 28.78308930182616,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4931
+   }
+  },
+  {
+   "step": 10,
+   "res": {
+    "source_total_m3": 34894978674170.383,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14475581876809.582,
+    "retained_m3": 20340947589632.055,
+    "sink_settlement_m3": 78449207728.74547
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 158,
+     "prior_depth_p50_mean": [
+      50.84571096736963,
+      50.27024390058462
+     ],
+     "carved_mean": 0.46922662635014034,
+     "applied_river_mean": 0.46922662635014034,
+     "fill_mean": 1.8693362922750427,
+     "deposited_mean": 1.9449440979271424,
+     "new_depth_p50_mean": [
+      47.9410192816902,
+      49.99625944674373
+     ],
+     "share_depth_zero": 0.24050632911392406
+    },
+    "other_river": {
+     "nodes": 880,
+     "prior_depth_p50_mean": [
+      18.17995389951784,
+      35.9770763417227
+     ],
+     "carved_mean": 0.9517708929433667,
+     "applied_river_mean": 0.29633784408304886,
+     "fill_mean": 5.491049938477799,
+     "deposited_mean": 5.50367376771597,
+     "new_depth_p50_mean": [
+      16.60781262169808,
+      35.43654440119369
+     ],
+     "share_depth_zero": 0.2761363636363636
+    },
+    "lake_nodes": 1293,
+    "lake_deposition_km3": 37033.61777653482,
+    "land_deposition_km3": 238687.12850167157,
+    "land_erosion_km3": 131669.01755713506,
+    "river_nodes": 1038,
+    "river_depth_p50_mean_all": [
+     20.11116006885061,
+     37.65276306901344
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10868095.920374703,
+    "lake_volume_km3": 953992.320010384,
+    "lake_ice_km3": 12336.027551815829,
+    "sea_tier_area_km2": 4840404.065233889,
+    "sea_tier_volume_km3": 691592.677200229,
+    "lake_bodies": 231,
+    "large_bodies": 126,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.449252595073167,
+    "land_lake_share_pct": 8.539425609109731,
+    "bodies_land": 231,
+    "area_mkm2_nodes_1_2": 1.4542591336249338,
+    "bodies_nodes_1_2": 144,
+    "area_mkm2_nodes_3_10": 2.483333685884008,
+    "bodies_nodes_3_10": 64,
+    "area_mkm2_nodes_gt10": 6.511659775564225,
+    "bodies_nodes_gt10": 23,
+    "ocean_discharge_m3_s": 1031674.4988633189,
+    "max_discharge_Mississippi": 603.7898748923075,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1064.4491858280728,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.18279901449991123,
+    "depth_share_lt10m": 0.2806406618894954,
+    "depth_share_gt100m": 0.25139991967800374,
+    "area_mkm2_lt10m": 2.932485164531861,
+    "volume_km3_total": 953471.8404840718,
+    "volume_km3_nodes_1_2": 39660.128152578305,
+    "volume_km3_nodes_3_10": 83024.06858139783,
+    "volume_km3_nodes_gt10": 830787.6437500955,
+    "node_area_km2_median": 8039.11928225812,
+    "volume_share_in_bodies_deeper_1000m": 0.16850277448979462,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -9.085810636486996e-17,
+    "lake_ledger_residual_frac": 4.59619957079267e-16,
+    "erosion_removed_km3": 985330.9822556856,
+    "erosion_deposited_km3": 985318.8457826484,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1169.8606138655327,
+    "erosion_glacial_km3": 89630.68342725307,
+    "rock_residual_frac": 1.2317153581699393e-05,
+    "continental_tracked_km3": 16668184402.79822
+   },
+   "persisted_depth_p50_p90_river": [
+    20.11116006885061,
+    97.37136040190697
+   ],
+   "gw": {
+    "calls": 11,
+    "max_abs_runoff_conservation": 2.274480794442956e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4481,
+    "mean_raise_m_on_raised": 30.52697915768981,
+    "edges_lowered": 0,
+    "nodes_with_depth": 5235
+   }
+  },
+  {
+   "step": 11,
+   "res": {
+    "source_total_m3": 34002560619501.035,
+    "residual_rel": 1.1488105392155968e-16,
+    "through_to_ocean_m3": 14706026340297.78,
+    "retained_m3": 19205125023590.516,
+    "sink_settlement_m3": 91409255612.73854
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 161,
+     "prior_depth_p50_mean": [
+      50.8349338711116,
+      49.84224374438263
+     ],
+     "carved_mean": 0.3977161141332081,
+     "applied_river_mean": 0.3977161141332081,
+     "fill_mean": 1.825915391892439,
+     "deposited_mean": 1.882897841691293,
+     "new_depth_p50_mean": [
+      48.39432899971651,
+      49.69399377631717
+     ],
+     "share_depth_zero": 0.2360248447204969
+    },
+    "other_river": {
+     "nodes": 902,
+     "prior_depth_p50_mean": [
+      10.993916702715875,
+      32.87575132535087
+     ],
+     "carved_mean": 0.8879136448908355,
+     "applied_river_mean": 0.29428924078652635,
+     "fill_mean": 5.291528754394653,
+     "deposited_mean": 5.303235062353221,
+     "new_depth_p50_mean": [
+      10.070522839788609,
+      32.58650243508325
+     ],
+     "share_depth_zero": 0.3170731707317073
+    },
+    "lake_nodes": 1246,
+    "lake_deposition_km3": 35798.27300043181,
+    "land_deposition_km3": 248247.06722691617,
+    "land_erosion_km3": 148426.7289029991,
+    "river_nodes": 1063,
+    "river_depth_p50_mean_all": [
+     14.426341116611532,
+     35.17757120830869
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10397393.887988996,
+    "lake_volume_km3": 879080.021905997,
+    "lake_ice_km3": 11239.263898837167,
+    "sea_tier_area_km2": 4362831.3087617345,
+    "sea_tier_volume_km3": 624170.2534282166,
+    "lake_bodies": 230,
+    "large_bodies": 128,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.046797494218156,
+    "land_lake_share_pct": 8.23268923683427,
+    "bodies_land": 230,
+    "area_mkm2_nodes_1_2": 1.4557884413094244,
+    "bodies_nodes_1_2": 143,
+    "area_mkm2_nodes_3_10": 2.4495886767044515,
+    "bodies_nodes_3_10": 65,
+    "area_mkm2_nodes_gt10": 6.141420376204279,
+    "bodies_nodes_gt10": 22,
+    "ocean_discharge_m3_s": 1030957.9292222867,
+    "max_discharge_Mississippi": 570.0177932742648,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1070.4386135155505,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.19200150583106354,
+    "depth_share_lt10m": 0.2982254193799642,
+    "depth_share_gt100m": 0.23478646067960762,
+    "area_mkm2_lt10m": 2.996210396138783,
+    "volume_km3_total": 878582.8783107343,
+    "volume_km3_nodes_1_2": 40321.38158798361,
+    "volume_km3_nodes_3_10": 75273.52728784696,
+    "volume_km3_nodes_gt10": 762987.9694349036,
+    "node_area_km2_median": 8039.074515102886,
+    "volume_share_in_bodies_deeper_1000m": 0.18069460889745712,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 9.181544725737188e-17,
+    "lake_ledger_residual_frac": 1.140616877101435e-15,
+    "erosion_removed_km3": 1012198.2003028133,
+    "erosion_deposited_km3": 1012198.2003028133,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1021.7891765113737,
+    "erosion_glacial_km3": 107257.50249201086,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16668218365.76498
+   },
+   "persisted_depth_p50_p90_river": [
+    14.426341116611532,
+    94.91652872941744
+   ],
+   "gw": {
+    "calls": 12,
+    "max_abs_runoff_conservation": 2.274480794442956e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4436,
+    "mean_raise_m_on_raised": 34.36808827660668,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4771
+   }
+  },
+  {
+   "step": 12,
+   "res": {
+    "source_total_m3": 35355003559007.5,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14860421285893.824,
+    "retained_m3": 20395094209022.977,
+    "sink_settlement_m3": 99488064090.69803
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 168,
+     "prior_depth_p50_mean": [
+      43.707485129200066,
+      47.38767359082785
+     ],
+     "carved_mean": 0.5772094463527319,
+     "applied_river_mean": 0.42084543800396124,
+     "fill_mean": 2.0950959385109433,
+     "deposited_mean": 2.1553057745090416,
+     "new_depth_p50_mean": [
+      42.7210216443823,
+      47.159881372280374
+     ],
+     "share_depth_zero": 0.26785714285714285
+    },
+    "other_river": {
+     "nodes": 1033,
+     "prior_depth_p50_mean": [
+      1.6249981384649255,
+      28.59367281767366
+     ],
+     "carved_mean": 0.7616802203516191,
+     "applied_river_mean": 0.28888219689395145,
+     "fill_mean": 5.466469439112126,
+     "deposited_mean": 5.477113149882672,
+     "new_depth_p50_mean": [
+      0.8300001305268335,
+      28.304307473777524
+     ],
+     "share_depth_zero": 0.3697967086156825
+    },
+    "lake_nodes": 1249,
+    "lake_deposition_km3": 45321.18691898754,
+    "land_deposition_km3": 278967.5767081893,
+    "land_erosion_km3": 155028.7207081968,
+    "river_nodes": 1201,
+    "river_depth_p50_mean_all": [
+     2.606319953399548,
+     30.94188983426751
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10494053.7414575,
+    "lake_volume_km3": 858816.4692464405,
+    "lake_ice_km3": 11606.807733131824,
+    "sea_tier_area_km2": 4348603.31119695,
+    "sea_tier_volume_km3": 591432.2566614328,
+    "lake_bodies": 246,
+    "large_bodies": 133,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.101420008802876,
+    "land_lake_share_pct": 8.074641816699728,
+    "bodies_land": 246,
+    "area_mkm2_nodes_1_2": 1.5496796982015428,
+    "bodies_nodes_1_2": 154,
+    "area_mkm2_nodes_3_10": 2.645698074122265,
+    "bodies_nodes_3_10": 69,
+    "area_mkm2_nodes_gt10": 5.906042236479067,
+    "bodies_nodes_gt10": 23,
+    "ocean_discharge_m3_s": 1034251.4010361239,
+    "max_discharge_Mississippi": 603.2312052859876,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1063.1484265322106,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.19411227347056711,
+    "depth_share_lt10m": 0.2959260643022157,
+    "depth_share_gt100m": 0.2250504975493601,
+    "area_mkm2_lt10m": 2.9892734670686876,
+    "volume_km3_total": 858311.982403168,
+    "volume_km3_nodes_1_2": 41605.31714021225,
+    "volume_km3_nodes_3_10": 79807.58633291916,
+    "volume_km3_nodes_gt10": 736899.0789300366,
+    "node_area_km2_median": 8062.03044227526,
+    "volume_share_in_bodies_deeper_1000m": 0.18275083086268923,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 6.048113248624852e-17,
+    "lake_ledger_residual_frac": -2.0709379949808243e-16,
+    "erosion_removed_km3": 1027475.8284093008,
+    "erosion_deposited_km3": 1027475.8284093009,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1134.6599828686465,
+    "erosion_glacial_km3": 112430.70715828844,
+    "rock_residual_frac": -1.216573631649518e-16,
+    "continental_tracked_km3": 16668252358.869463
+   },
+   "persisted_depth_p50_p90_river": [
+    2.606319953399548,
+    92.29751005180758
+   ],
+   "gw": {
+    "calls": 13,
+    "max_abs_runoff_conservation": 2.274480794442956e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4585,
+    "mean_raise_m_on_raised": 39.0373108272344,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4754
+   }
+  },
+  {
+   "step": 13,
+   "res": {
+    "source_total_m3": 34932859641976.957,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14418044848212.113,
+    "retained_m3": 20425517673658.105,
+    "sink_settlement_m3": 89297120106.73956
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 166,
+     "prior_depth_p50_mean": [
+      47.04663274299595,
+      49.70027653523535
+     ],
+     "carved_mean": 0.5696239902602717,
+     "applied_river_mean": 0.40497073729209426,
+     "fill_mean": 1.6063120323139453,
+     "deposited_mean": 1.6648276967612174,
+     "new_depth_p50_mean": [
+      47.36069269773987,
+      49.460556713105774
+     ],
+     "share_depth_zero": 0.2289156626506024
+    },
+    "other_river": {
+     "nodes": 893,
+     "prior_depth_p50_mean": [
+      9.4560639649639,
+      32.820447608178604
+     ],
+     "carved_mean": 0.9585901770134134,
+     "applied_river_mean": 0.30186163511703434,
+     "fill_mean": 5.721768650542296,
+     "deposited_mean": 5.7322292706167195,
+     "new_depth_p50_mean": [
+      8.583866207366901,
+      32.74332660493084
+     ],
+     "share_depth_zero": 0.3281075027995521
+    },
+    "lake_nodes": 1333,
+    "lake_deposition_km3": 44919.45579243917,
+    "land_deposition_km3": 283339.0615225943,
+    "land_erosion_km3": 169144.92065574188,
+    "river_nodes": 1059,
+    "river_depth_p50_mean_all": [
+     13.131640309489377,
+     35.36378004964948
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 11115227.440857003,
+    "lake_volume_km3": 1126505.393325778,
+    "lake_ice_km3": 12586.78311936307,
+    "sea_tier_area_km2": 5301971.035753795,
+    "sea_tier_volume_km3": 879164.713105398,
+    "lake_bodies": 232,
+    "large_bodies": 126,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.755873796327716,
+    "land_lake_share_pct": 8.587019033683637,
+    "bodies_land": 232,
+    "area_mkm2_nodes_1_2": 1.472332006569538,
+    "bodies_nodes_1_2": 146,
+    "area_mkm2_nodes_3_10": 2.4246352269113913,
+    "bodies_nodes_3_10": 63,
+    "area_mkm2_nodes_gt10": 6.858906562846787,
+    "bodies_nodes_gt10": 23,
+    "ocean_discharge_m3_s": 1004923.8492658201,
+    "max_discharge_Mississippi": 562.0694216534783,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1067.8212602075669,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.1775227197142868,
+    "depth_share_lt10m": 0.27264975585752343,
+    "depth_share_gt100m": 0.2844995475857533,
+    "area_mkm2_lt10m": 2.9325863646030856,
+    "volume_km3_total": 1126027.4697921963,
+    "volume_km3_nodes_1_2": 46405.02571121427,
+    "volume_km3_nodes_3_10": 87095.86881485296,
+    "volume_km3_nodes_gt10": 992526.575266129,
+    "node_area_km2_median": 8062.03044227526,
+    "volume_share_in_bodies_deeper_1000m": 0.13761050883268652,
+    "region_lake_km2_Pannonian": 155537.32387321588,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 3.066087332574107e-16,
+    "lake_ledger_residual_frac": 2.6156316803496585e-16,
+    "erosion_removed_km3": 1042320.9842865019,
+    "erosion_deposited_km3": 1042320.9842865019,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1061.1943641155758,
+    "erosion_glacial_km3": 127045.82631540851,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16668286519.002764
+   },
+   "persisted_depth_p50_p90_river": [
+    13.131640309489377,
+    94.82222674206527
+   ],
+   "gw": {
+    "calls": 14,
+    "max_abs_runoff_conservation": 2.274480794442956e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4570,
+    "mean_raise_m_on_raised": 42.0881486296467,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4862
+   }
+  },
+  {
+   "step": 14,
+   "res": {
+    "source_total_m3": 34704281850706.05,
+    "residual_rel": -1.1255815685235186e-16,
+    "through_to_ocean_m3": 14248378515237.043,
+    "retained_m3": 20348649847549.742,
+    "sink_settlement_m3": 107253487919.26898
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 169,
+     "prior_depth_p50_mean": [
+      45.34943553309986,
+      47.74313495772932
+     ],
+     "carved_mean": 0.30618124819347486,
+     "applied_river_mean": 0.30618124819347486,
+     "fill_mean": 1.956873707042559,
+     "deposited_mean": 2.008688616228235,
+     "new_depth_p50_mean": [
+      45.39758396701893,
+      47.49307245358266
+     ],
+     "share_depth_zero": 0.25443786982248523
+    },
+    "other_river": {
+     "nodes": 943,
+     "prior_depth_p50_mean": [
+      8.242806639927934,
+      32.725790284822025
+     ],
+     "carved_mean": 0.9198808256710613,
+     "applied_river_mean": 0.2982573386558442,
+     "fill_mean": 5.486113872398552,
+     "deposited_mean": 5.501589163014538,
+     "new_depth_p50_mean": [
+      6.94729651003255,
+      32.608452472211134
+     ],
+     "share_depth_zero": 0.32767762460233296
+    },
+    "lake_nodes": 1091,
+    "lake_deposition_km3": 35784.13036660103,
+    "land_deposition_km3": 250562.65680540286,
+    "land_erosion_km3": 130008.05295140839,
+    "river_nodes": 1112,
+    "river_depth_p50_mean_all": [
+     10.998241413270348,
+     34.87059345858864
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 9286085.924238903,
+    "lake_volume_km3": 659113.9301849753,
+    "lake_ice_km3": 9158.567110125614,
+    "sea_tier_area_km2": 3128013.9217303977,
+    "sea_tier_volume_km3": 408291.9092504004,
+    "lake_bodies": 247,
+    "large_bodies": 139,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 8.789065608524906,
+    "land_lake_share_pct": 7.16215150214156,
+    "bodies_land": 247,
+    "area_mkm2_nodes_1_2": 1.5666480398635705,
+    "bodies_nodes_1_2": 153,
+    "area_mkm2_nodes_3_10": 2.7819452153469864,
+    "bodies_nodes_3_10": 70,
+    "area_mkm2_nodes_gt10": 4.44047235331435,
+    "bodies_nodes_gt10": 24,
+    "ocean_discharge_m3_s": 1069404.7670110262,
+    "max_discharge_Mississippi": 593.811365567971,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1063.7785338605765,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.23703790478258951,
+    "depth_share_lt10m": 0.3558620988980755,
+    "depth_share_gt100m": 0.1566068184607873,
+    "area_mkm2_lt10m": 3.1276953348025645,
+    "volume_km3_total": 658546.2983657976,
+    "volume_km3_nodes_1_2": 41959.01476500494,
+    "volume_km3_nodes_3_10": 93352.64226177872,
+    "volume_km3_nodes_gt10": 523234.641339014,
+    "node_area_km2_median": 8039.759986640713,
+    "volume_share_in_bodies_deeper_1000m": 0.2323746840650122,
+    "region_lake_km2_Pannonian": 164219.0084280987,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -9.091091649883538e-17,
+    "lake_ledger_residual_frac": 1.3231827053801363e-16,
+    "erosion_removed_km3": 1014133.6093386535,
+    "erosion_deposited_km3": 1014133.6093386535,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1227.3136582159761,
+    "erosion_glacial_km3": 88166.96979253531,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16668320731.792355
+   },
+   "persisted_depth_p50_p90_river": [
+    10.998241413270348,
+    93.58801528042241
+   ],
+   "gw": {
+    "calls": 15,
+    "max_abs_runoff_conservation": 2.274480794442956e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4724,
+    "mean_raise_m_on_raised": 43.6195387633569,
+    "edges_lowered": 0,
+    "nodes_with_depth": 5027
+   }
+  },
+  {
+   "step": 15,
+   "res": {
+    "source_total_m3": 33759294490004.38,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14659334658955.426,
+    "retained_m3": 19003801621904.22,
+    "sink_settlement_m3": 96158209144.7329
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 158,
+     "prior_depth_p50_mean": [
+      51.998968430376124,
+      50.52781374224993
+     ],
+     "carved_mean": 0.3903399862408477,
+     "applied_river_mean": 0.3903399862408477,
+     "fill_mean": 1.7071755215262971,
+     "deposited_mean": 1.794186682186352,
+     "new_depth_p50_mean": [
+      51.92411653756311,
+      50.36485300238618
+     ],
+     "share_depth_zero": 0.24050632911392406
+    },
+    "other_river": {
+     "nodes": 928,
+     "prior_depth_p50_mean": [
+      5.780433752358473,
+      31.258261015892877
+     ],
+     "carved_mean": 0.7616154908715693,
+     "applied_river_mean": 0.29623499487131305,
+     "fill_mean": 5.236973422874965,
+     "deposited_mean": 5.24986551396522,
+     "new_depth_p50_mean": [
+      5.225256631239743,
+      31.167530292495304
+     ],
+     "share_depth_zero": 0.35344827586206895
+    },
+    "lake_nodes": 1200,
+    "lake_deposition_km3": 37194.3836961988,
+    "land_deposition_km3": 257346.4849934868,
+    "land_erosion_km3": 142992.40385226838,
+    "river_nodes": 1086,
+    "river_depth_p50_mean_all": [
+     10.154025109623335,
+     33.96051094457887
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10012321.87531568,
+    "lake_volume_km3": 807114.304501812,
+    "lake_ice_km3": 10770.285202286845,
+    "sea_tier_area_km2": 4295523.785649779,
+    "sea_tier_volume_km3": 566340.8533256563,
+    "lake_bodies": 227,
+    "large_bodies": 129,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 9.675244428735171,
+    "land_lake_share_pct": 7.914445478176743,
+    "bodies_land": 227,
+    "area_mkm2_nodes_1_2": 1.4390575341943317,
+    "bodies_nodes_1_2": 140,
+    "area_mkm2_nodes_3_10": 2.708670125474312,
+    "bodies_nodes_3_10": 67,
+    "area_mkm2_nodes_gt10": 5.527516769066528,
+    "bodies_nodes_gt10": 20,
+    "ocean_discharge_m3_s": 1034012.6547263135,
+    "max_discharge_Mississippi": 562.444488339194,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1069.3051806091971,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.1969411173783345,
+    "depth_share_lt10m": 0.306697451126027,
+    "depth_share_gt100m": 0.2149246199390362,
+    "area_mkm2_lt10m": 2.96737280531437,
+    "volume_km3_total": 806645.454314662,
+    "volume_km3_nodes_1_2": 39490.40936260303,
+    "volume_km3_nodes_3_10": 90944.51347206441,
+    "volume_km3_nodes_gt10": 676210.5314799946,
+    "node_area_km2_median": 8039.074515104295,
+    "volume_share_in_bodies_deeper_1000m": 0.18696415984696022,
+    "region_lake_km2_Pannonian": 172985.48965673498,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 3.370291792008912e-16,
+    "lake_ledger_residual_frac": 7.244187701551e-16,
+    "erosion_removed_km3": 1032920.2059550207,
+    "erosion_deposited_km3": 1032920.2059550207,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 989.9752343192275,
+    "erosion_glacial_km3": 102077.82464997479,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16668355030.793537
+   },
+   "persisted_depth_p50_p90_river": [
+    10.154025109623335,
+    93.6541351804408
+   ],
+   "gw": {
+    "calls": 16,
+    "max_abs_runoff_conservation": 2.274480794442956e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4632,
+    "mean_raise_m_on_raised": 48.70903316680488,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4902
+   }
+  },
+  {
+   "step": 16,
+   "res": {
+    "source_total_m3": 35014700605857.914,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14907836950416.27,
+    "retained_m3": 20015922472585.855,
+    "sink_settlement_m3": 90941182855.78824
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 172,
+     "prior_depth_p50_mean": [
+      43.809655882647256,
+      55.571148044557916
+     ],
+     "carved_mean": 1.2175844192291547,
+     "applied_river_mean": 0.26936496312380215,
+     "fill_mean": 2.539955902091392,
+     "deposited_mean": 2.5622559789981008,
+     "new_depth_p50_mean": [
+      43.333246179755434,
+      55.49138114810703
+     ],
+     "share_depth_zero": 0.29651162790697677
+    },
+    "other_river": {
+     "nodes": 1030,
+     "prior_depth_p50_mean": [
+      0.6527356257907166,
+      28.30978020526681
+     ],
+     "carved_mean": 0.9454599927664081,
+     "applied_river_mean": 0.2952737425873557,
+     "fill_mean": 6.124982364792112,
+     "deposited_mean": 6.139095383502576,
+     "new_depth_p50_mean": [
+      0.54125173571036,
+      28.260393514837986
+     ],
+     "share_depth_zero": 0.3970873786407767
+    },
+    "lake_nodes": 1222,
+    "lake_deposition_km3": 42480.04890827061,
+    "land_deposition_km3": 301484.1474290143,
+    "land_erosion_km3": 158503.4799283307,
+    "river_nodes": 1202,
+    "river_depth_p50_mean_all": [
+     1.0953000627412237,
+     32.15700738582158
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10212210.489334304,
+    "lake_volume_km3": 803942.6192670277,
+    "lake_ice_km3": 10990.046390705198,
+    "sea_tier_area_km2": 4017106.308650667,
+    "sea_tier_volume_km3": 549107.2427385474,
+    "lake_bodies": 241,
+    "large_bodies": 134,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 9.85599825082009,
+    "land_lake_share_pct": 7.870026648801791,
+    "bodies_land": 241,
+    "area_mkm2_nodes_1_2": 1.5277568981861087,
+    "bodies_nodes_1_2": 150,
+    "area_mkm2_nodes_3_10": 2.8520960446453927,
+    "bodies_nodes_3_10": 70,
+    "area_mkm2_nodes_gt10": 5.47614530798859,
+    "bodies_nodes_gt10": 21,
+    "ocean_discharge_m3_s": 1035192.6588957726,
+    "max_discharge_Mississippi": 593.8170895773621,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1063.0358127160703,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.20308409716676934,
+    "depth_share_lt10m": 0.3150282724961884,
+    "depth_share_gt100m": 0.20932600734352572,
+    "area_mkm2_lt10m": 3.1049181026813075,
+    "volume_km3_total": 803497.5583208757,
+    "volume_km3_nodes_1_2": 45775.3010924072,
+    "volume_km3_nodes_3_10": 98389.22990341054,
+    "volume_km3_nodes_gt10": 659333.027325058,
+    "node_area_km2_median": 8058.068059636842,
+    "volume_share_in_bodies_deeper_1000m": 0.1853822295939868,
+    "region_lake_km2_Pannonian": 198729.37798035267,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -3.029593312951323e-17,
+    "lake_ledger_residual_frac": -9.284215415624917e-17,
+    "erosion_removed_km3": 1058041.2386370932,
+    "erosion_deposited_km3": 1058041.238637093,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1150.672488438183,
+    "erosion_glacial_km3": 116306.12736558203,
+    "rock_residual_frac": 1.181428430530909e-16,
+    "continental_tracked_km3": 16668389254.285748
+   },
+   "persisted_depth_p50_p90_river": [
+    1.0953000627412237,
+    90.2246683127323
+   ],
+   "gw": {
+    "calls": 17,
+    "max_abs_runoff_conservation": 2.274480794442956e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4753,
+    "mean_raise_m_on_raised": 51.22918087244979,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4726
+   }
+  },
+  {
+   "step": 17,
+   "res": {
+    "source_total_m3": 34757696101732.42,
+    "residual_rel": 2.2477036386800687e-16,
+    "through_to_ocean_m3": 14434928738664.818,
+    "retained_m3": 20192088508025.03,
+    "sink_settlement_m3": 130678855042.56989
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 158,
+     "prior_depth_p50_mean": [
+      43.333246179755434,
+      47.0495163722755
+     ],
+     "carved_mean": 0.6220436180622056,
+     "applied_river_mean": 0.4242695409755414,
+     "fill_mean": 1.9931633750510054,
+     "deposited_mean": 2.0424746706545185,
+     "new_depth_p50_mean": [
+      43.248200597954195,
+      47.04890116786651
+     ],
+     "share_depth_zero": 0.24050632911392406
+    },
+    "other_river": {
+     "nodes": 904,
+     "prior_depth_p50_mean": [
+      7.049910571162448,
+      32.48833461972524
+     ],
+     "carved_mean": 0.9663653520637596,
+     "applied_river_mean": 0.31976315177600756,
+     "fill_mean": 5.434552061230451,
+     "deposited_mean": 5.444633436738016,
+     "new_depth_p50_mean": [
+      6.6001731702992075,
+      32.487388908482735
+     ],
+     "share_depth_zero": 0.36172566371681414
+    },
+    "lake_nodes": 1330,
+    "lake_deposition_km3": 53388.16605783908,
+    "land_deposition_km3": 299138.3387092101,
+    "land_erosion_km3": 172828.35166221668,
+    "river_nodes": 1062,
+    "river_depth_p50_mean_all": [
+     10.131335589462449,
+     34.65379092070744
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 11054248.7770117,
+    "lake_volume_km3": 1002874.8173372679,
+    "lake_ice_km3": 11729.796201041398,
+    "sea_tier_area_km2": 4737958.127509815,
+    "sea_tier_volume_km3": 734970.140227109,
+    "lake_bodies": 232,
+    "large_bodies": 131,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.698671449002267,
+    "land_lake_share_pct": 8.535847461272528,
+    "bodies_land": 232,
+    "area_mkm2_nodes_1_2": 1.4416664253534384,
+    "bodies_nodes_1_2": 142,
+    "area_mkm2_nodes_3_10": 2.531058833304747,
+    "bodies_nodes_3_10": 65,
+    "area_mkm2_nodes_gt10": 6.725946190344082,
+    "bodies_nodes_gt10": 25,
+    "ocean_discharge_m3_s": 1001454.3488106612,
+    "max_discharge_Mississippi": 561.5541423732113,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1067.1384417038782,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.19980444206879872,
+    "depth_share_lt10m": 0.31034695623990255,
+    "depth_share_gt100m": 0.25068160632431125,
+    "area_mkm2_lt10m": 3.3203001200086018,
+    "volume_km3_total": 1002353.1971754536,
+    "volume_km3_nodes_1_2": 38864.58084812602,
+    "volume_km3_nodes_3_10": 82845.09947361381,
+    "volume_km3_nodes_gt10": 880643.5168537138,
+    "node_area_km2_median": 8062.03044227526,
+    "volume_share_in_bodies_deeper_1000m": 0.14727648665035026,
+    "region_lake_km2_Pannonian": 172985.48965673498,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -3.0714949361116116e-17,
+    "lake_ledger_residual_frac": -1.9469187867668514e-16,
+    "erosion_removed_km3": 1068035.3150265582,
+    "erosion_deposited_km3": 1068012.004129877,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1067.163400709671,
+    "erosion_glacial_km3": 130991.28652926818,
+    "rock_residual_frac": 2.1825960577596013e-05,
+    "continental_tracked_km3": 16668423590.339445
+   },
+   "persisted_depth_p50_p90_river": [
+    10.131335589462449,
+    92.19374921879334
+   ],
+   "gw": {
+    "calls": 18,
+    "max_abs_runoff_conservation": 2.3332293415653994e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4775,
+    "mean_raise_m_on_raised": 51.91839135940406,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4822
+   }
+  },
+  {
+   "step": 18,
+   "res": {
+    "source_total_m3": 34731254598417.035,
+    "residual_rel": 1.124707427118984e-16,
+    "through_to_ocean_m3": 14602027059892.79,
+    "retained_m3": 20023325010539.54,
+    "sink_settlement_m3": 105902527984.70534
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 168,
+     "prior_depth_p50_mean": [
+      43.22142097814407,
+      47.08063151933247
+     ],
+     "carved_mean": 0.3837397555296448,
+     "applied_river_mean": 0.3837397555296448,
+     "fill_mean": 1.5788964462200918,
+     "deposited_mean": 1.639687649760576,
+     "new_depth_p50_mean": [
+      42.8603470885328,
+      47.050643522823584
+     ],
+     "share_depth_zero": 0.2619047619047619
+    },
+    "other_river": {
+     "nodes": 909,
+     "prior_depth_p50_mean": [
+      6.30491669843661,
+      32.10365609248859
+     ],
+     "carved_mean": 0.8645130550900514,
+     "applied_river_mean": 0.3182907246449066,
+     "fill_mean": 5.273718366553601,
+     "deposited_mean": 5.2792419192277595,
+     "new_depth_p50_mean": [
+      5.7313567294713215,
+      32.098151337995624
+     ],
+     "share_depth_zero": 0.3696369636963696
+    },
+    "lake_nodes": 1314,
+    "lake_deposition_km3": 36681.084066680174,
+    "land_deposition_km3": 257457.40657441216,
+    "land_erosion_km3": 125054.02844456187,
+    "river_nodes": 1077,
+    "river_depth_p50_mean_all": [
+     9.126027313887228,
+     34.430573517244554
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10952592.478252843,
+    "lake_volume_km3": 874378.365340306,
+    "lake_ice_km3": 11686.136701931115,
+    "sea_tier_area_km2": 4903782.732046888,
+    "sea_tier_volume_km3": 630774.0770564927,
+    "lake_bodies": 239,
+    "large_bodies": 136,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.563799437070942,
+    "land_lake_share_pct": 8.634530997947751,
+    "bodies_land": 239,
+    "area_mkm2_nodes_1_2": 1.4631413333653622,
+    "bodies_nodes_1_2": 144,
+    "area_mkm2_nodes_3_10": 2.787237754203382,
+    "bodies_nodes_3_10": 72,
+    "area_mkm2_nodes_gt10": 6.3134203495021985,
+    "bodies_nodes_gt10": 23,
+    "ocean_discharge_m3_s": 1035196.9664624017,
+    "max_discharge_Mississippi": 593.3287093067628,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1061.1849816922847,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.20087603218259298,
+    "depth_share_lt10m": 0.3098159573389866,
+    "depth_share_gt100m": 0.23324003086965425,
+    "area_mkm2_lt10m": 3.272833635733182,
+    "volume_km3_total": 873801.0385746133,
+    "volume_km3_nodes_1_2": 39840.20398166606,
+    "volume_km3_nodes_3_10": 90259.54995140644,
+    "volume_km3_nodes_gt10": 743701.2846415407,
+    "node_area_km2_median": 8039.164049411944,
+    "volume_share_in_bodies_deeper_1000m": 0.16652076929095852,
+    "region_lake_km2_Pannonian": 172985.48965673498,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": -6.061459103895631e-17,
+    "lake_ledger_residual_frac": -4.819071995401819e-16,
+    "erosion_removed_km3": 1028213.5794106796,
+    "erosion_deposited_km3": 1028203.7486359735,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1122.5628000691086,
+    "erosion_glacial_km3": 83238.97578539017,
+    "rock_residual_frac": 9.561023996356386e-06,
+    "continental_tracked_km3": 16668457825.930244
+   },
+   "persisted_depth_p50_p90_river": [
+    9.126027313887228,
+    91.25209025604885
+   ],
+   "gw": {
+    "calls": 19,
+    "max_abs_runoff_conservation": 2.3332293415653994e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4864,
+    "mean_raise_m_on_raised": 57.31418432254017,
+    "edges_lowered": 0,
+    "nodes_with_depth": 5023
+   }
+  },
+  {
+   "step": 19,
+   "res": {
+    "source_total_m3": 34290438529621.78,
+    "residual_rel": 0.0,
+    "through_to_ocean_m3": 14981428849360.682,
+    "retained_m3": 19220741125879.695,
+    "sink_settlement_m3": 88268554381.40642
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 167,
+     "prior_depth_p50_mean": [
+      45.59022104969397,
+      48.4405093042357
+     ],
+     "carved_mean": 0.602845924786501,
+     "applied_river_mean": 0.48265273730654756,
+     "fill_mean": 1.8510920352635647,
+     "deposited_mean": 1.8990396248597112,
+     "new_depth_p50_mean": [
+      45.637972310684155,
+      48.65264819309949
+     ],
+     "share_depth_zero": 0.2694610778443114
+    },
+    "other_river": {
+     "nodes": 990,
+     "prior_depth_p50_mean": [
+      1.5613538261321125,
+      28.353536305560816
+     ],
+     "carved_mean": 0.742836440732951,
+     "applied_river_mean": 0.3066567151986471,
+     "fill_mean": 5.340588074021858,
+     "deposited_mean": 5.346099845272955,
+     "new_depth_p50_mean": [
+      1.236285854251815,
+      28.321720854442788
+     ],
+     "share_depth_zero": 0.3888888888888889
+    },
+    "lake_nodes": 1135,
+    "lake_deposition_km3": 36365.737591972946,
+    "land_deposition_km3": 261995.76439006763,
+    "land_erosion_km3": 139412.1847195044,
+    "river_nodes": 1157,
+    "river_depth_p50_mean_all": [
+     2.956297689566707,
+     31.256262656997386
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 9498074.506086035,
+    "lake_volume_km3": 648551.3693363043,
+    "lake_ice_km3": 8846.132208911007,
+    "sea_tier_area_km2": 3224072.764865784,
+    "sea_tier_volume_km3": 403395.03610174503,
+    "lake_bodies": 239,
+    "large_bodies": 138,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 9.120826598254796,
+    "land_lake_share_pct": 7.486472967537433,
+    "bodies_land": 239,
+    "area_mkm2_nodes_1_2": 1.476816167805925,
+    "bodies_nodes_1_2": 144,
+    "area_mkm2_nodes_3_10": 2.738612534386037,
+    "bodies_nodes_3_10": 70,
+    "area_mkm2_nodes_gt10": 4.905397896062837,
+    "bodies_nodes_gt10": 25,
+    "ocean_discharge_m3_s": 1047077.2939963066,
+    "max_discharge_Mississippi": 561.9006874394116,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1065.195495565216,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.25298439491901964,
+    "depth_share_lt10m": 0.3851925830183445,
+    "depth_share_gt100m": 0.1586519513604684,
+    "area_mkm2_lt10m": 3.5132747566441855,
+    "volume_km3_total": 648038.6726913216,
+    "volume_km3_nodes_1_2": 38997.202614260415,
+    "volume_km3_nodes_3_10": 90203.06345966556,
+    "volume_km3_nodes_gt10": 518838.40661739564,
+    "node_area_km2_median": 8038.652673169415,
+    "volume_share_in_bodies_deeper_1000m": 0.22068285341839752,
+    "region_lake_km2_Pannonian": 172985.48965673498,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 0.0,
+    "lake_ledger_residual_frac": -6.203958186877872e-16,
+    "erosion_removed_km3": 1045846.7178148347,
+    "erosion_deposited_km3": 1045846.7178148347,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1163.6437000569174,
+    "erosion_glacial_km3": 97992.10718500603,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16668492207.03547
+   },
+   "persisted_depth_p50_p90_river": [
+    2.956297689566707,
+    88.06297627444889
+   ],
+   "gw": {
+    "calls": 20,
+    "max_abs_runoff_conservation": 2.3332293415653994e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4725,
+    "mean_raise_m_on_raised": 59.399091244158384,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4680
+   }
+  },
+  {
+   "step": 20,
+   "res": {
+    "source_total_m3": 35150466436430.535,
+    "residual_rel": -1.1112939303563542e-16,
+    "through_to_ocean_m3": 14882094448492.533,
+    "retained_m3": 20202740387514.547,
+    "sink_settlement_m3": 65631600423.45711
+   },
+   "depth": {
+    "below_outlet_1_3": {
+     "nodes": 200,
+     "prior_depth_p50_mean": [
+      32.05042683968281,
+      43.33461413875866
+     ],
+     "carved_mean": 0.7226214889696682,
+     "applied_river_mean": 0.36289406309112016,
+     "fill_mean": 2.6677409584449823,
+     "deposited_mean": 2.7383782060583166,
+     "new_depth_p50_mean": [
+      33.35520162930756,
+      43.34728897335272
+     ],
+     "share_depth_zero": 0.355
+    },
+    "other_river": {
+     "nodes": 1000,
+     "prior_depth_p50_mean": [
+      0.2572571796950327,
+      27.036215180484092
+     ],
+     "carved_mean": 0.9883427143649792,
+     "applied_river_mean": 0.3097402672636373,
+     "fill_mean": 6.077451709714556,
+     "deposited_mean": 6.082060830241051,
+     "new_depth_p50_mean": [
+      0.27129532728290495,
+      26.962581601919673
+     ],
+     "share_depth_zero": 0.424
+    },
+    "lake_nodes": 1320,
+    "lake_deposition_km3": 47564.94690468047,
+    "land_deposition_km3": 294826.8243287675,
+    "land_erosion_km3": 147907.59246293205,
+    "river_nodes": 1200,
+    "river_depth_p50_mean_all": [
+     0.5509345422098583,
+     29.693366163825175
+    ]
+   },
+   "metrics": {
+    "lake_area_km2": 10990467.64214296,
+    "lake_volume_km3": 783514.855619193,
+    "lake_ice_km3": 11010.14467505403,
+    "sea_tier_area_km2": 4522400.691892175,
+    "sea_tier_volume_km3": 526742.150608362,
+    "lake_bodies": 255,
+    "large_bodies": 142,
+    "endorheic_roots": 0,
+    "endorheic_area_km2": 0.0,
+    "land_lake_area_mkm2": 10.616431885994109,
+    "land_lake_share_pct": 8.498219618467289,
+    "bodies_land": 255,
+    "area_mkm2_nodes_1_2": 1.6280819025377427,
+    "bodies_nodes_1_2": 159,
+    "area_mkm2_nodes_3_10": 2.7945078066158886,
+    "bodies_nodes_3_10": 71,
+    "area_mkm2_nodes_gt10": 6.193842176840479,
+    "bodies_nodes_gt10": 25,
+    "ocean_discharge_m3_s": 1017210.4018133669,
+    "max_discharge_Mississippi": 593.2091292755568,
+    "max_discharge_Ganges": 0.0,
+    "max_discharge_Yellow": 0.0,
+    "max_discharge_Amazon": 0.0,
+    "max_discharge_Nile": 1057.01139177584,
+    "max_discharge_Yangtze": 0.0,
+    "depth_share_lt5m": 0.21689342443685522,
+    "depth_share_lt10m": 0.34499439512278846,
+    "depth_share_gt100m": 0.19023734926857316,
+    "area_mkm2_lt10m": 3.6626094968708216,
+    "volume_km3_total": 782972.3799903622,
+    "volume_km3_nodes_1_2": 44232.3092927126,
+    "volume_km3_nodes_3_10": 95748.2713605759,
+    "volume_km3_nodes_gt10": 642991.7993370737,
+    "node_area_km2_median": 8057.581227900028,
+    "volume_share_in_bodies_deeper_1000m": 0.17983091085813308,
+    "region_lake_km2_Pannonian": 181845.95804665238,
+    "region_lake_km2_Columbia": 0.0,
+    "region_lake_km2_AmazonE": 0.0,
+    "region_lake_km2_AmazonW": 0.0,
+    "region_lake_km2_Egypt": 8567.615763960412,
+    "region_lake_km2_AralCaspian": 248912.503829006,
+    "region_lake_km2_Orinoco": 0.0
+   },
+   "ledgers": {
+    "land_water_residual_frac": 2.119943958902373e-16,
+    "lake_ledger_residual_frac": -1.0476779451963505e-15,
+    "erosion_removed_km3": 1056730.041390859,
+    "erosion_deposited_km3": 1056730.041390859,
+    "erosion_terminal_km3": 0.0,
+    "erosion_lake_silt_km3": 1198.1480271167954,
+    "erosion_glacial_km3": 105615.36117500497,
+    "rock_residual_frac": 0.0,
+    "continental_tracked_km3": 16668526477.767593
+   },
+   "persisted_depth_p50_p90_river": [
+    0.5509345422098583,
+    87.04136874353215
+   ],
+   "gw": {
+    "calls": 21,
+    "max_abs_runoff_conservation": 2.3332293415653994e-16
+   },
+   "edge": {
+    "fallback_node_rule": false,
+    "edges": 504264,
+    "edges_raised": 4824,
+    "mean_raise_m_on_raised": 60.90042675160574,
+    "edges_lowered": 0,
+    "nodes_with_depth": 4743
+   }
+  }
+ ]
+}
