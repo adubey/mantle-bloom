@@ -2,7 +2,8 @@
 """Coordinate independent multi-agent PR reviews across open windows or CLIs (#829, #1140).
 
 An author agent requests two (or more) independent reviews on a PR, specifying each
-reviewer's agent (`antigravity`, `claude`, `codex`, `muse`), model, and reasoning level.
+reviewer's agent (`antigravity`, `claude`, `codex`, `deepseek`, `muse`), model, and reasoning level.
+`deepseek` runs DeepSeek through the OpenCode CLI (`opencode run`).
 Headless CLI spawning in detached worktrees is the default; pass `--no-spawn` to use
 already-open windows (`listen` or `claim`) instead.
 
@@ -54,6 +55,9 @@ AGENT_ALIASES = {
     "claude": "claude",
     "claude-code": "claude",
     "codex": "codex",
+    "deepseek": "deepseek",
+    "deepinfra": "deepseek",
+    "opencode": "deepseek",
     "muse": "muse",
     "muse-code": "muse",
 }
@@ -63,12 +67,14 @@ MODEL_TIERS: dict[str, dict[str, str]] = {
         "antigravity": "gemini-4-hydrogen-medium",
         "codex": "gpt-6-luna",
         "claude": "sonnet",
+        "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
         "muse": "muse-wonder-1.0",
     },
     "advanced": {
         "antigravity": "gemini-4-neon-high",
         "codex": "gpt-6.2-sol",
         "claude": "opus",
+        "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813",
         "muse": "muse-wonder-1.0",
     },
 }
@@ -1141,6 +1147,28 @@ def _build_muse_command(slot: ReviewSlot, worktree: Path, prompt: str) -> list[s
     return cmd
 
 
+def _build_deepseek_command(slot: ReviewSlot, prompt: str) -> list[str]:
+    # DeepSeek models are served through DeepInfra via OpenCode. `--auto` lets a headless reviewer run the
+    # brief's git/gh commands without an approval prompt; `--archived` keeps review sessions out of the session list.
+    model = MODEL_TIERS["standard"]["deepseek"] if slot.model == "default" else slot.model
+    if slot.reasoning != "default" and "#" not in model:
+        model = f"{model}#{slot.reasoning}"
+    cmd = [
+        resolve_binary("opencode"),
+        "run",
+        "--model",
+        model,
+        "--agent",
+        "build",
+        "--format",
+        "json",
+        "--auto",
+        "--archived",
+    ]
+    cmd.append(prompt)
+    return cmd
+
+
 def _build_agy_command(
     slot: ReviewSlot, writable: tuple[Path, ...], prompt: str
 ) -> list[str]:
@@ -1172,6 +1200,8 @@ def build_cli_command(
         return _build_claude_command(slot, writable, output_path, prompt)
     if slot.agent == "muse":
         return _build_muse_command(slot, worktree, prompt)
+    if slot.agent == "deepseek":
+        return _build_deepseek_command(slot, prompt)
     if slot.agent == "antigravity":
         return _build_agy_command(slot, writable, prompt)
     raise ValueError(
@@ -1510,7 +1540,13 @@ def run_doctor(
     lines: list[str] = []
     ok = True
     lines.append("Reviewer CLI binaries:")
-    for agent, binary in (("claude", "claude"), ("codex", "codex"), ("muse", "muse"), ("antigravity", "agy")):
+    for agent, binary in (
+        ("claude", "claude"),
+        ("codex", "codex"),
+        ("deepseek", "opencode"),
+        ("muse", "muse"),
+        ("antigravity", "agy"),
+    ):
         resolved = which_fn(binary)
         found = resolved != binary or shutil.which(binary) is not None
         status = f"ok ({resolved})" if found else "missing"
@@ -1845,7 +1881,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     p_listen = sub.add_parser("listen", help="Wait in standby for a review slot for an agent")
-    p_listen.add_argument("--agent", required=True, help="Agent name (antigravity, claude, codex, muse)")
+    p_listen.add_argument(
+        "--agent", required=True, help="Agent name (antigravity, claude, codex, deepseek, muse)"
+    )
     p_listen.add_argument("--model", default="", help="Override model active in this window")
     p_listen.add_argument("--reasoning", default="", help="Override reasoning level active in this window")
     p_listen.add_argument("--timeout", type=float, default=3600.0, help="Seconds to wait")
