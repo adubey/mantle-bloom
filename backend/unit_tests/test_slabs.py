@@ -718,3 +718,43 @@ def test_extract_slab_flow_sources_split_straddler_partition_and_modes():
     _, _, load_all, _ = slabs.extract_slab_flow_sources(w_all)
     assert len(load_all) == 3
     assert math.isclose(float(load_all.sum()), 5.0e19 + 2.0e19 + w_strad, rel_tol=1e-14)
+
+
+def test_stage2a_step_mean_handles_125km_dip_transition_and_cache_merge_order():
+    from app import contact_fronts
+
+    # Codex #1: segment crossing 125 km switches from 30 deg to 60 deg during step forecast; exact analytical integral
+    # matches 2000-point midpoint quadrature (195.72093 km on Codex's fixture).
+    front_len = 1_000_000.0
+    l1, l2 = 230_000.0, 60_000.0
+    rows = slabs.SlabRibbon(
+        front_id=np.array([1, 1], dtype=np.int64),
+        window=np.array([10, 5], dtype=np.int64),
+        volume_m3=np.array([1.0, 1.0]),
+        area_m2=np.array([l1 * front_len, l2 * front_len]),
+        age_years=np.array([50e6, 60e6]),
+        load_n=np.array([l1 * front_len * 1e7, l2 * front_len * 1e7]),
+        plateau_crust_m=np.zeros(2),
+        arc_crust_m=np.zeros(2),
+        down_dip_length_m=np.array([l1, l2]),
+        dip_shallow_rad=np.full(2, math.radians(30.0)),
+        dip_deep_rad=np.full(2, math.radians(60.0)),
+    )
+    f_line, l_bar = slabs.evaluate_front_ribbon_pull(
+        rows, front_len, z_pull_m=212_000.0, dt_yr=1_000_000.0, r_x_m_per_yr=0.04,
+        s_in_rad=math.radians(30.0), w_in_pa=1e7, fallback_deep_rad=math.radians(60.0),
+    )
+    assert math.isclose(l_bar / 1e3, 195.72093005785808, rel_tol=1e-9)
+    assert math.isclose(f_line, 1e7 * l_bar, rel_tol=1e-9)
+
+    # Codex #3: _propagate_merged_solve_cache reads immutable pre-remap cache regardless of sibling order.
+    p1 = contact_fronts.ContactFront(1, (0, 1), np.zeros((1, 3)), np.zeros((1, 3)), np.array([0.0, 1.0, 0.0]), 1e5, attached_side=0)
+    p2 = contact_fronts.ContactFront(2, (0, 1), np.zeros((1, 3)), np.zeros((1, 3)), np.array([0.0, 1.0, 0.0]), 1e5, attached_side=0)
+    live_cache = {1: slabs.FrontSolveValues(0, 10.0, 100.0), 2: slabs.FrontSolveValues(0, 30.0, 300.0)}
+    orig_cache = dict(live_cache)
+    child_merge_keeps_id1 = contact_fronts.ContactFront(1, (0, 1), np.zeros((1, 3)), np.zeros((1, 3)), np.array([0.0, 1.0, 0.0]), 1e5, attached_side=0)
+    contact_fronts._propagate_merged_solve_cache(live_cache, orig_cache, child_merge_keeps_id1, [(p1, slabs.SlabRibbon(), 1.0), (p2, slabs.SlabRibbon(), 1.0)], 0)
+    assert math.isclose(live_cache[1].f_line_n_per_m, 20.0)
+    sibling_only_p1 = contact_fronts.ContactFront(99, (0, 1), np.zeros((1, 3)), np.zeros((1, 3)), np.array([0.0, 1.0, 0.0]), 1e5, attached_side=0)
+    contact_fronts._propagate_merged_solve_cache(live_cache, orig_cache, sibling_only_p1, [(p1, slabs.SlabRibbon(), 1.0)], 0)
+    assert math.isclose(live_cache[99].f_line_n_per_m, 10.0)

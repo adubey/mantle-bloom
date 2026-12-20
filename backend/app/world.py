@@ -1126,7 +1126,11 @@ def generate_world_progress(
     pull_on = bool(slab_memory) if slab_pull_enabled is None else bool(slab_pull_enabled)
     couplings_on = bool(slab_memory) if slab_couplings_enabled is None else bool(slab_couplings_enabled)
     flow_on = SLAB_FLOW_FOR_NEW_WORLDS if slab_flow_enabled is None else bool(slab_flow_enabled)
-    phase = 3 if (SLAB_MEMORY_FOR_NEW_WORLDS and SLAB_FLOW_FOR_NEW_WORLDS) else (2 if (pull_on or couplings_on or flow_on) else 1)
+    phase = (
+        3
+        if (SLAB_MEMORY_FOR_NEW_WORLDS and SLAB_FLOW_FOR_NEW_WORLDS and pull_on and couplings_on and flow_on)
+        else (2 if (pull_on or couplings_on or flow_on) else 1)
+    )
     _apply_generation_slab_setup(
         world,
         initial_omegas,
@@ -1252,7 +1256,8 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
     """
     merge_split.check_split_settings(world)  # before anything moves, so a bad setting leaves the world untouched
     trace.check_cancelled()
-    slabs.validate_slab_flow_startup(world)
+    if int(getattr(world, "steps_taken", 0)) == 0:
+        slabs.validate_slab_flow_startup(world)
     try:
         world.steps_taken += 1
         # The render path's cached node-cloud k-d tree (see World.node_kdtree_cache) and its

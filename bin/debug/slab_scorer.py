@@ -445,8 +445,17 @@ class OfflineFrontTracker:
                 )
             if model_attached_side is not None:
                 side = model_attached_side(ch)
-                if side is not None:
+                if side is None:
+                    # Detachment / model-side loss resets episode state so dead fronts cannot leak age (#1277).
+                    tf.attached_side = None
+                    tf.episode_onset_myr = None
+                    tf.last_consumed_myr = None
+                    tf.consumption_events = []
+                elif tf.attached_side != side:
                     tf.attached_side = side
+                    tf.episode_onset_myr = None
+                    tf.last_consumed_myr = None
+                    tf.consumption_events = []
             ch["track_id"] = tf.track_id
             new_live[tf.track_id] = tf
         self.live = new_live
@@ -855,38 +864,59 @@ def build_speed_acceptance_evaluator(pb2002_steps: Path | None):
 # --- Stepping runner (`run`, `queue`, `summarize`, `flow-rms`) -------------------------------------------------------
 
 
-def verify_freeze_manifest(manifest_path: Path | None) -> dict:
+def verify_freeze_manifest(manifest_path: Path | None, *, active_config: dict | None = None) -> dict:
     """Verify `--final-heldout-after-freeze <manifest.json>` before allowing held-out scoring."""
+    import hashlib
+    from app import mantle
+
     if manifest_path is None:
         raise ValueError("held-out seeds require --final-heldout-after-freeze <freeze-manifest.json>")
     if not manifest_path.exists():
         raise ValueError(f"freeze manifest not found: {manifest_path}")
     data = json.loads(manifest_path.read_text())
-    required = ("protocol", "git_sha", "k_suction_ref_rad_yr_per_n", "frozen_defaults")
+    required = ("protocol", "git_sha", "k_suction_ref_rad_yr_per_n", "frozen_defaults", "sha256")
     missing = [k for k in required if k not in data]
     if missing:
         raise ValueError(f"freeze manifest {manifest_path} missing required keys: {missing}")
     if data.get("protocol") != "RFC0023-Stage3-freeze-v1" or not str(data.get("git_sha", "")).strip():
         raise ValueError(f"freeze manifest {manifest_path} has invalid protocol or empty git_sha")
-    if "sha256" in data:
-        import hashlib
 
-        canonical = json.dumps({k: v for k, v in data.items() if k != "sha256"}, sort_keys=True, indent=1)
-        expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-        if data["sha256"] != expected:
-            raise ValueError(f"freeze manifest {manifest_path} sha256 mismatch")
+    canonical = json.dumps({k: v for k, v in data.items() if k != "sha256"}, sort_keys=True, indent=1)
+    expected_sha = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    if data["sha256"] != expected_sha:
+        raise ValueError(f"freeze manifest {manifest_path} sha256 mismatch")
+
+    head_sha = subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip()
+    if data["git_sha"] != head_sha:
+        raise ValueError(f"freeze manifest git_sha {data['git_sha']!r} != current HEAD {head_sha!r}")
+
+    if not math.isclose(float(data["k_suction_ref_rad_yr_per_n"]), float(mantle.K_SUCTION_REF), rel_tol=1e-12, abs_tol=0.0):
+        raise ValueError("freeze manifest k_suction_ref_rad_yr_per_n does not match app.mantle.K_SUCTION_REF")
+
+    if active_config is not None:
+        frozen = data["frozen_defaults"]
+        if not isinstance(frozen, dict) or not frozen:
+            raise ValueError("freeze manifest frozen_defaults must be a non-empty dict")
+        if frozen != active_config:
+            raise ValueError(f"run configuration {active_config!r} does not match frozen_defaults {frozen!r}")
     return data
 
 
-def refused_seeds(allow_heldout: bool = False, freeze_manifest: Path | None = None) -> set[int]:
-    if allow_heldout or freeze_manifest is not None:
-        if freeze_manifest is not None:
-            verify_freeze_manifest(freeze_manifest)
-            return set()
-        raise ValueError("bare allow_heldout is disabled; pass freeze_manifest")
+def refused_seeds(
+    allow_heldout: bool = False,
+    freeze_manifest: Path | None = None,
+    *,
+    active_config: dict | None = None,
+) -> set[int]:
     import calibrate_plate_forces as cal
 
-    seeds = cal.refused_seeds() | {FULLSTEP_SEED_0023}
+    excluded = cal.refused_seeds()
+    if allow_heldout or freeze_manifest is not None:
+        if freeze_manifest is not None:
+            verify_freeze_manifest(freeze_manifest, active_config=active_config)
+            return excluded
+        raise ValueError("bare allow_heldout is disabled; pass freeze_manifest")
+    seeds = excluded | {FULLSTEP_SEED_0023}
     if HELDOUT_0023.exists():
         seeds |= {int(s) for s in json.loads(HELDOUT_0023.read_text())["heldout_seeds"]}
     return seeds
@@ -905,6 +935,7 @@ class FrozenModelLineage:
         self.episode_gap_myr = episode_gap_myr
         self.frozen_initial_by_front_id: dict[int, bool] = {}
         self.last_consumed_by_front_id: dict[int, float] = {}
+        self._prev_max_shift_rad = 0.0
         plates_by_id = {p.plate_id: p for p in world.plates if p.node_count() > 0}
         self.prev_snaps: list[dict] = []
         for f in getattr(world, "contact_fronts", ()):
@@ -948,11 +979,11 @@ class FrozenModelLineage:
         """Snapshot active `ContactFront`s in world frame before rotation and update frozen lineage."""
         plates_by_id = {p.plate_id: p for p in world.plates if p.node_count() > 0}
         now_myr = float(world.elapsed_years) / 1e6
-        match_rad = min(max(MATCH_SPACINGS * self.spacing_rad, max_shift_rad), MATCH_CAP_M / RADIUS_M)
+        eff_shift = max(float(max_shift_rad), self._prev_max_shift_rad)
+        match_rad = min(max(MATCH_SPACINGS * self.spacing_rad, eff_shift), MATCH_CAP_M / RADIUS_M)
         prev_by_pair: dict[tuple[int, int], list[dict]] = defaultdict(list)
         for ps in self.prev_snaps:
             prev_by_pair[ps["plate_ids"]].append(ps)
-        prev_by_id = {ps["front_id"]: ps for ps in self.prev_snaps}
 
         snaps: list[dict] = []
         next_frozen: dict[int, bool] = {}
@@ -971,13 +1002,9 @@ class FrozenModelLineage:
                     next_lc[f.front_id] = lc_myr
                 silent = lc_myr is not None and (now_myr - lc_myr) > self.episode_gap_myr + 1e-9
                 if not silent:
-                    prev_same = prev_by_id.get(f.front_id)
-                    if prev_same is not None and prev_same["attached_side"] == att:
-                        is_init = bool(self.frozen_initial_by_front_id.get(f.front_id, False))
-                    else:
-                        is_init = self._inherits_frozen_initial(
-                            f.plate_ids, att, pts_a if att == a else pts_b, prev_by_pair, match_rad
-                        )
+                    is_init = self._inherits_frozen_initial(
+                        f.plate_ids, att, pts_a if att == a else pts_b, prev_by_pair, match_rad
+                    )
             next_frozen[f.front_id] = is_init
             snaps.append({
                 "front_id": f.front_id,
@@ -990,6 +1017,7 @@ class FrozenModelLineage:
         self.frozen_initial_by_front_id = next_frozen
         self.last_consumed_by_front_id = next_lc
         self.prev_snaps = snaps
+        self._prev_max_shift_rad = float(max_shift_rad)
         return snaps
 
     def _inherits_frozen_initial(
@@ -1002,6 +1030,7 @@ class FrozenModelLineage:
     ) -> bool:
         if not len(att_pts):
             return False
+        covered = np.zeros(len(att_pts), dtype=bool)
         for ps in prev_by_pair.get(plate_ids, ()):
             if ps["attached_side"] != att or not self.frozen_initial_by_front_id.get(ps["front_id"], False):
                 continue
@@ -1009,9 +1038,8 @@ class FrozenModelLineage:
             if not len(p_pts):
                 continue
             d, _ = cKDTree(p_pts).query(att_pts, distance_upper_bound=match_rad)
-            if float(np.mean(np.isfinite(d))) >= TOP_INHERIT_MIN:
-                return True
-        return False
+            covered |= np.isfinite(d)
+        return float(np.mean(covered)) >= TOP_INHERIT_MIN
 
     def match_chunk(self, chunk: dict, snaps: list[dict], max_shift_rad: float) -> tuple[bool, int | None]:
         """Return `(frozen_initial, model_attached_side)` for an offline chunk from pre-rotation `snaps`."""
@@ -1289,10 +1317,51 @@ def _parse_world_knobs_arg(raw: str | None) -> dict:
     return parsed
 
 
-def _build_world_for_scorer(args: argparse.Namespace, cal, setting: dict):
-    from app import merge_split
-    from app import world as world_module
+def make_a1m_closing_wrappers():
+    """Return `(wrapped_gather, wrapped_subducting)` enforcing one-sided A1m closing pull on ocean-ocean boundaries."""
+    from app import torque
 
+    orig_gather = torque.gather_boundary_force_inputs
+    orig_subducting = torque.subducting_boundary_mask
+
+    def wrapped_gather(plate, neighbours, spacing_rad, reach_rad, cache=None, *, world=None, **kw):
+        inputs = orig_gather(plate, neighbours, spacing_rad, reach_rad, cache, world=world, **kw)
+        if world is not None and len(inputs.own_points) and getattr(inputs, "neighbor_plate_id", None) is not None:
+            if inputs.own_age_yr is None:
+                inputs.own_age_yr = torque.node_age_yr(world, plate)
+            if inputs.neighbor_age_yr is None:
+                nbr_age = np.full(len(inputs.own_points), np.nan)
+                for neighbour in neighbours:
+                    at = (inputs.neighbor_plate_id == neighbour.plate_id) & (inputs.neighbor_node_index >= 0)
+                    if np.any(at):
+                        nbr_age[at] = torque.node_age_yr(world, neighbour)[inputs.neighbor_node_index[at]]
+                inputs.neighbor_age_yr = nbr_age
+        return inputs
+
+    def wrapped_subducting(plate, inputs, reach_rad):
+        mask = orig_subducting(plate, inputs, reach_rad)
+        if not np.any(mask) or getattr(inputs, "slab_pull_enabled", False):
+            return mask
+        own_oc = ~torque.own_is_continental(plate, inputs)
+        oo = mask & own_oc & inputs.neighbor_is_oceanic & (inputs.neighbor_plate_id >= 0)
+        if not np.any(oo):
+            return mask
+        own_age = getattr(inputs, "own_age_yr", None)
+        nbr_age = getattr(inputs, "neighbor_age_yr", None)
+        pid = plate.plate_id
+        tie_win = pid < inputs.neighbor_plate_id
+        if own_age is not None and nbr_age is not None:
+            both_finite = np.isfinite(own_age) & np.isfinite(nbr_age)
+            equal_or_missing = ~both_finite | (own_age == nbr_age)
+            winner = (both_finite & (own_age > nbr_age)) | (equal_or_missing & tie_win)
+        else:
+            winner = tie_win
+        return mask & (~oo | winner)
+
+    return wrapped_gather, wrapped_subducting
+
+
+def _resolve_scorer_knobs(args: argparse.Namespace, setting: dict) -> dict:
     knobs = dict(setting.get("world_knobs", {}))
     knobs.update(_parse_world_knobs_arg(getattr(args, "world_knobs", None)))
     if getattr(args, "f_seed", None) is not None:
@@ -1312,7 +1381,14 @@ def _build_world_for_scorer(args: argparse.Namespace, cal, setting: dict):
             knobs["mantle_flow_multiplier"] = float(args.match_rms_cm_per_yr) / _load_pooled_x1_rms_cm_per_yr()
     elif flow_mode == "scrambled-slab":
         knobs["slab_flow_enabled"] = True
+    return knobs
 
+
+def _build_world_for_scorer(args: argparse.Namespace, cal, setting: dict, effective_knobs: dict | None = None):
+    from app import merge_split, slabs
+    from app import world as world_module
+
+    knobs = dict(effective_knobs if effective_knobs is not None else _resolve_scorer_knobs(args, setting))
     gen_kwargs = {k: knobs.pop(k) for k in list(knobs) if k in _WORLD_GEN_OPTION_KEYS}
     world = world_module.generate_world(args.seed, node_density=args.node_density, **gen_kwargs)
     world.simulate_climate_biomes = False
@@ -1324,6 +1400,7 @@ def _build_world_for_scorer(args: argparse.Namespace, cal, setting: dict):
     world.rift_line_params = dict(setting["params"])
     merge_split.check_split_settings(world)
     cal.apply_module_knobs(setting["module_knobs"])
+    slabs.validate_slab_flow_startup(world)
     return world, {**gen_kwargs, **knobs}
 
 
@@ -1344,7 +1421,7 @@ class _ScorerHooks:
         setattr(mod, attr, replacement)
 
     def __enter__(self):
-        from app import contact_fronts, mantle, merge_split, slabs
+        from app import contact_fronts, mantle, merge_split, slabs, torque
 
         orig_split = merge_split.maybe_split_plate
         orig_merge = merge_split.merge_plates
@@ -1377,6 +1454,10 @@ class _ScorerHooks:
             self._patch(mantle, "build_slab_flow_snapshot", wrapped_build)
         if getattr(self.args, "pull_mode", "default") == "flat-rung3":
             self._patch(slabs, "evaluate_front_ribbon_pull", make_flat_rung3_eval_wrapper(slabs.evaluate_front_ribbon_pull))
+        elif getattr(self.args, "pull_mode", "default") == "a1m-closing":
+            wrap_gather, wrap_sub = make_a1m_closing_wrappers()
+            self._patch(torque, "gather_boundary_force_inputs", wrap_gather)
+            self._patch(torque, "subducting_boundary_mask", wrap_sub)
         return self
 
     def __exit__(self, *exc) -> None:
@@ -1446,13 +1527,28 @@ def run_seed(args: argparse.Namespace) -> dict:
     from app import world as world_module
     from app.elevation_lines import line_spacing_rad
 
+    setting = cal.load_setting(args.settings, args.setting)
+    resolved_knobs = _resolve_scorer_knobs(args, setting)
+    run_config = {
+        "setting": args.setting,
+        "years_myr": float(args.years),
+        "step_myr": float(args.step_myr),
+        "node_density": float(args.node_density),
+        "pull_mode": getattr(args, "pull_mode", "default"),
+        "flow_mode": getattr(args, "flow_mode", "default"),
+        "match_rms_cm_per_yr": getattr(args, "match_rms_cm_per_yr", None),
+        "f_seed": getattr(args, "f_seed", None),
+        "t_dead_myr": getattr(args, "t_dead_myr", None),
+        "world_knobs": resolved_knobs,
+    }
     freeze_manifest = getattr(args, "final_heldout_after_freeze", None)
-    if int(args.seed) in refused_seeds(allow_heldout=freeze_manifest is not None, freeze_manifest=freeze_manifest):
+    if int(args.seed) in refused_seeds(
+        allow_heldout=freeze_manifest is not None, freeze_manifest=freeze_manifest, active_config=run_config
+    ):
         sys.exit(f"seed {args.seed} is held out (pass --final-heldout-after-freeze MANIFEST only after freeze)")
 
-    setting = cal.load_setting(args.settings, args.setting)
     t_gen0 = time.perf_counter()
-    world, effective_knobs = _build_world_for_scorer(args, cal, setting)
+    world, effective_knobs = _build_world_for_scorer(args, cal, setting, resolved_knobs)
     gen_s = time.perf_counter() - t_gen0
 
     spacing = line_spacing_rad(world.node_density)
@@ -1479,6 +1575,7 @@ def run_seed(args: argparse.Namespace) -> dict:
     samples: dict[str, dict] = {}
     since_elapsed = world.elapsed_years
     step_ref, myr_ref = [1], [args.step_myr]
+    horizon_totals: dict | None = None
 
     recorder = None
     if setting["split_method"] == "rift_lines":
@@ -1550,6 +1647,31 @@ def run_seed(args: argparse.Namespace) -> dict:
                 )
                 key = str(int(myr)) if float(myr).is_integer() else str(myr)
                 pending_sample = (key, row)
+            if k == steps:
+                sat_steps = int(getattr(world, "slab_flow_saturated_steps", 0))
+                tot_flow_steps = int(getattr(world, "slab_flow_total_steps", 0))
+                life_end = lifecycle.sample_metrics(
+                    max(steps * args.step_myr, 1e-9), sum(1 for p in world.plates if p.node_count() > 0)
+                )
+                horizon_totals = {
+                    "splits": hooks.splits_count,
+                    "merges": hooks.merges_count,
+                    "routed_hm_volume_m3": cum["routed_hm"],
+                    "unfronted_hm_volume_m3": cum["unfronted_hm"],
+                    "fronted_ocean_area_m2": cum["fronted_ocean_area"],
+                    "non_attached_ocean_area_m2": cum["non_attached_area"],
+                    "slab_flow_saturated_steps": sat_steps,
+                    "slab_flow_total_steps": tot_flow_steps,
+                    "slab_flow_saturation_share": sat_steps / tot_flow_steps if tot_flow_steps > 0 else 0.0,
+                    "plates_0myr": life_end["plates_0myr"],
+                    "births_rift_split": life_end["births_rift_split"],
+                    "births_defrag_spawn": life_end["births_defrag_spawn"],
+                    "deaths_subducted": life_end["deaths_subducted"],
+                    "deaths_negligible": life_end["deaths_negligible"],
+                    "deaths_merged": life_end["deaths_merged"],
+                    "median_plate_lifetime_myr": life_end["median_plate_lifetime_myr"],
+                    "median_small_plate_lifetime_myr": life_end["median_small_plate_lifetime_myr"],
+                }
             scorer_s += time.perf_counter() - t_sc0
             if k % 25 == 0 or myr in samples_wanted:
                 print(json.dumps({
@@ -1557,9 +1679,6 @@ def run_seed(args: argparse.Namespace) -> dict:
                     "sim_s": round(step_sim_s, 1), "scorer_s": round(scorer_s, 2),
                 }), flush=True)
 
-    sat_steps = int(getattr(world, "slab_flow_saturated_steps", 0))
-    tot_flow_steps = int(getattr(world, "slab_flow_total_steps", 0))
-    final_life = lifecycle.sample_metrics(max(steps * args.step_myr, 1e-9), sum(1 for p in world.plates if p.node_count() > 0))
     result = {
         "protocol": "RFC0023-slab-scorer-v2",
         "seed": int(args.seed),
@@ -1583,25 +1702,7 @@ def run_seed(args: argparse.Namespace) -> dict:
             "scorer_share_of_step": scorer_s / step_sim_s if step_sim_s > 0.0 else 0.0,
             "scorer_ms_per_step": 1e3 * scorer_s / max(steps, 1),
         },
-        "totals": {
-            "splits": hooks.splits_count,
-            "merges": hooks.merges_count,
-            "routed_hm_volume_m3": cum["routed_hm"],
-            "unfronted_hm_volume_m3": cum["unfronted_hm"],
-            "fronted_ocean_area_m2": cum["fronted_ocean_area"],
-            "non_attached_ocean_area_m2": cum["non_attached_area"],
-            "slab_flow_saturated_steps": sat_steps,
-            "slab_flow_total_steps": tot_flow_steps,
-            "slab_flow_saturation_share": sat_steps / tot_flow_steps if tot_flow_steps > 0 else 0.0,
-            "plates_0myr": final_life["plates_0myr"],
-            "births_rift_split": final_life["births_rift_split"],
-            "births_defrag_spawn": final_life["births_defrag_spawn"],
-            "deaths_subducted": final_life["deaths_subducted"],
-            "deaths_negligible": final_life["deaths_negligible"],
-            "deaths_merged": final_life["deaths_merged"],
-            "median_plate_lifetime_myr": final_life["median_plate_lifetime_myr"],
-            "median_small_plate_lifetime_myr": final_life["median_small_plate_lifetime_myr"],
-        },
+        "totals": horizon_totals if horizon_totals is not None else {},
         "samples": samples,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -1730,12 +1831,14 @@ def cmd_flow_rms(args: argparse.Namespace) -> None:
 
 def cmd_k_suction_ref(args: argparse.Namespace) -> None:
     import calibrate_plate_forces as cal
-    from app import mantle, slabs, world as world_module
+    from app import healpix_grid, mantle, slabs
+    from app import world as world_module
 
     seeds = args.seeds or [int(s) for s in json.loads(args.seeds_file.read_text())[args.seed_key]]
     target_cm = _load_pooled_x1_rms_cm_per_yr() if args.target_rms_cm_per_yr is None else float(args.target_rms_cm_per_yr)
     target_rad = mantle.cm_per_yr_to_rad_per_yr(target_cm)
     setting = cal.load_setting(args.settings, args.setting)
+    grid_xyz = healpix_grid.build(16).world_xyz
     t0 = time.perf_counter()
     sum_sq = 0.0
     n_pix_tot = 0
@@ -1743,11 +1846,15 @@ def cmd_k_suction_ref(args: argparse.Namespace) -> None:
     for s in seeds:
         w = world_module.generate_world(
             int(s), node_density=args.node_density, slab_memory=False, slab_f_seed=args.f_seed,
-            slab_attached_flow=args.slab_attached_flow, z_pull_m=args.z_pull_m, z_att_m=args.z_att_m,
-            slab_flow_f0_rad=args.f0_rad, age_force_column=bool(setting["world_knobs"].get("age_force_column", True)),
+            z_pull_m=args.z_pull_m, z_att_m=args.z_att_m, slab_flow_f0_rad=args.f0_rad,
+            age_force_column=bool(setting["world_knobs"].get("age_force_column", True)),
         )
-        src_pos, _, _, _ = slabs.extract_slab_flow_sources(w)
-        grid_v = mantle.build_slab_flow_snapshot(w, count_step=False, k_suction_override=1.0)
+        w.slab_attached_flow = args.slab_attached_flow
+        src_pos, src_dep, src_load, _ = slabs.extract_slab_flow_sources(w)
+        grid_v = mantle.evaluate_slab_sources_at(
+            grid_xyz, src_pos, src_dep, src_load,
+            k_suction=1.0, z_att_m=float(w.z_att_m), f0_rad=float(w.slab_flow_f0_rad),
+        )
         sq = float(np.sum(grid_v * grid_v))
         sum_sq += sq
         n_pix_tot += len(grid_v)

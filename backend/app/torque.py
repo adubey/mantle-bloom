@@ -394,6 +394,7 @@ def gather_boundary_force_inputs(
     cache: BoundarySearchCache | None = None,
     *,
     world=None,
+    skip_solve_cache_fallback: bool = False,
 ) -> BoundaryForceInputs:
     own_points, _ = plate.all_points_and_elevation()
     own_hc = plate.collect("crustal_thickness_m")
@@ -482,7 +483,9 @@ def gather_boundary_force_inputs(
     if world is not None:
         from . import contact_fronts
 
-        contact_fronts.attach_fronts_to_inputs(world, plate, inputs, reach_rad=reach_rad)
+        contact_fronts.attach_fronts_to_inputs(
+            world, plate, inputs, reach_rad=reach_rad, skip_solve_cache_fallback=skip_solve_cache_fallback
+        )
     return inputs
 
 
@@ -582,11 +585,20 @@ def _front_solve_values_per_node(
     valid = front_id >= 0
     if front_opp is not None:
         valid &= front_opp == inputs.neighbor_plate_id
+    front_by_id = getattr(inputs, "_front_by_id", None)
+    ribbon_fids = getattr(inputs, "_ribbon_front_ids", None)
     for fid in np.unique(front_id[valid]):
-        entry = cache.get(int(fid))
+        fid_int = int(fid)
+        entry = cache.get(fid_int)
         if entry is None:
             continue
         if pid >= 0 and entry.attached_side != pid:
+            continue
+        if front_by_id is not None:
+            front = front_by_id.get(fid_int)
+            if front is None or front.attached_side != entry.attached_side:
+                continue
+        if ribbon_fids is not None and fid_int not in ribbon_fids:
             continue
         sel = valid & (front_id == fid)
         f_line[sel] = entry.f_line_n_per_m
@@ -648,13 +660,27 @@ def down_going_crust(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np
     return ~own_is_continental(plate, inputs) | slab_attached_continent(plate, inputs, reach_rad)
 
 
+def _same_front_slab_mask(inputs: BoundaryForceInputs, attached_jam: np.ndarray) -> np.ndarray:
+    """Expand `attached_jam` only across nodes sharing its mapped `ContactFront`(s)."""
+    front_id = getattr(inputs, "front_id", None)
+    if front_id is None or not np.any(attached_jam):
+        return attached_jam
+    fids = np.unique(front_id[attached_jam])
+    fids = fids[fids >= 0]
+    if not len(fids):
+        return attached_jam
+    front_opp = getattr(inputs, "front_neighbor_plate_id", None)
+    same_opp = True if front_opp is None else (front_opp == inputs.neighbor_plate_id)
+    return attached_jam | (same_opp & np.isin(front_id, fids))
+
+
 def slab_attached_continent(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
     """Per node, whether it is continental crust attached to its own plate's slab at its contact."""
     continental = own_is_continental(plate, inputs)
     if not getattr(inputs, "slab_couplings_enabled", False):
         return continental & _faces_slab_neighbour(inputs, ~continental & _jam_contact(plate, inputs, reach_rad))
     own_attached = attached_to_own_front_mask(plate, inputs) & _jam_contact(plate, inputs, reach_rad)
-    return continental & (own_attached | _faces_slab_neighbour(inputs, own_attached))
+    return continental & _same_front_slab_mask(inputs, own_attached)
 
 
 def _faces_slab_neighbour(inputs: BoundaryForceInputs, slab: np.ndarray) -> np.ndarray:
@@ -1477,7 +1503,7 @@ def contact_jam_factor(plate, world, neighbours: list, inputs: BoundaryForceInpu
     jam_contact = _jam_contact(plate, inputs, reach_rad)
     if getattr(inputs, "slab_couplings_enabled", False):
         nbr_attached = attached_to_neighbor_front_mask(plate, inputs)
-        behind_slab = nbr_attached | _faces_slab_neighbour(inputs, nbr_attached & jam_contact)
+        behind_slab = _same_front_slab_mask(inputs, nbr_attached & jam_contact)
     else:
         behind_slab = _faces_slab_neighbour(inputs, inputs.neighbor_is_oceanic & jam_contact)
     for neighbour in neighbours:
@@ -1515,6 +1541,16 @@ def capture_solve_inputs(plate, inputs: BoundaryForceInputs, subducting: np.ndar
     }
 
 
+def _ensure_temporary_flow_snapshot(world) -> bool:
+    """Cache `slab_flow_snapshot` for an un-stepped solve so multi-plate solves build the kernel once."""
+    if not getattr(world, "slab_flow_enabled", False) or getattr(world, "slab_flow_snapshot", None) is not None:
+        return False
+    from . import mantle
+
+    world.slab_flow_snapshot = mantle.build_slab_flow_snapshot(world, count_step=False)
+    return True
+
+
 def solve_plates_quasistatic(
     world, *, dt_yr: float = 0.0, diagnostics: dict | None = None
 ) -> dict[int, np.ndarray]:
@@ -1532,6 +1568,23 @@ def solve_plates_quasistatic(
     from .quasistatic import contact_force_at_capacity, solve_quasistatic_contacts
 
     contact_fronts.ensure_fronts(world)
+    created_flow_snapshot = _ensure_temporary_flow_snapshot(world)
+    try:
+        return _solve_plates_quasistatic_impl(
+            world, dt_yr=dt_yr, diagnostics=diagnostics,
+            contact_force_at_capacity=contact_force_at_capacity,
+            solve_quasistatic_contacts=solve_quasistatic_contacts,
+            slabs=slabs,
+        )
+    finally:
+        if created_flow_snapshot:
+            world.slab_flow_snapshot = None
+
+
+def _solve_plates_quasistatic_impl(
+    world, *, dt_yr: float, diagnostics: dict | None,
+    contact_force_at_capacity, solve_quasistatic_contacts, slabs,
+) -> dict[int, np.ndarray]:
     spacing_rad = line_spacing_rad(world.node_density)
     reach_rad = boundary_force_reach_rad(spacing_rad)
     plates = sorted((p for p in world.plates if p.node_count() > 0), key=lambda p: p.plate_id)
@@ -1557,7 +1610,9 @@ def solve_plates_quasistatic(
 
     for plate in plates:
         neighbours = cache.neighbours(plate, plates, reach_rad)
-        inputs = gather_boundary_force_inputs(plate, neighbours, spacing_rad, reach_rad, cache, world=world)
+        inputs = gather_boundary_force_inputs(
+            plate, neighbours, spacing_rad, reach_rad, cache, world=world, skip_solve_cache_fallback=True
+        )
         apply_force_forms(world, plate, neighbours, inputs, forms)
         neighbours_by_id[plate.plate_id] = neighbours
         inputs_by_id[plate.plate_id] = inputs

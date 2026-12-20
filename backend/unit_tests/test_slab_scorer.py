@@ -582,3 +582,127 @@ def test_refused_seeds_blocks_heldout_unless_verified_manifest(tmp_path: Path):
     good_manifest.write_text(json.dumps(body, indent=1))
     with pytest.raises(ValueError):
         scorer.refused_seeds(allow_heldout=True, freeze_manifest=good_manifest)
+
+
+def test_freeze_manifest_binds_sha_gain_defaults_and_preserves_other_exclusions(tmp_path: Path):
+    import hashlib
+    from app import mantle
+    import calibrate_plate_forces as cal
+
+    sha = subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip()
+    active = {"setting": "flow4-brake0.5", "k_suction_scale": 1.0}
+
+    idx = [0]
+
+    def _write_manifest(**overrides) -> Path:
+        body = {
+            "protocol": "RFC0023-Stage3-freeze-v1",
+            "git_sha": sha,
+            "k_suction_ref_rad_yr_per_n": mantle.K_SUCTION_REF,
+            "frozen_defaults": dict(active),
+        }
+        body.update(overrides)
+        body["sha256"] = hashlib.sha256(json.dumps(body, sort_keys=True, indent=1).encode("utf-8")).hexdigest()
+        idx[0] += 1
+        p = tmp_path / f"manifest_{idx[0]}.json"
+        p.write_text(json.dumps(body, indent=1))
+        return p
+
+    m_ok = _write_manifest()
+    allowed = scorer.refused_seeds(allow_heldout=True, freeze_manifest=m_ok, active_config=active)
+    assert allowed == cal.refused_seeds()
+
+    with pytest.raises(ValueError, match="git_sha"):
+        scorer.verify_freeze_manifest(_write_manifest(git_sha="deadbeef"), active_config=active)
+    with pytest.raises(ValueError, match="K_SUCTION_REF"):
+        scorer.verify_freeze_manifest(_write_manifest(k_suction_ref_rad_yr_per_n=0.0), active_config=active)
+    with pytest.raises(ValueError, match="frozen_defaults"):
+        scorer.verify_freeze_manifest(m_ok, active_config={"setting": "flow4-brake0.5", "k_suction_scale": 2.0})
+
+
+def test_lineage_merge_order_independence_and_continuous_offline_detachment_reset():
+    w = _two_plate_world()
+    pts_a_seed = _arc_points(0.00, 0.20, -0.01, 10)
+    pts_b_seed = _arc_points(0.00, 0.20, +0.01, 10)
+    pts_a_un = _arc_points(0.20, 0.40, -0.01, 10)
+    pts_b_un = _arc_points(0.20, 0.40, +0.01, 10)
+
+    # Codex #6 part a: 50/50 same-side merge must yield identical lineage regardless of which parent front_id survives.
+    for keep_id in (10, 20, 30):
+        f_seed = _make_contact_front_for_lineage(
+            10, (1, 2), attached_side=1, pts_a=pts_a_seed, pts_b=pts_b_seed, initial_a=True, last_consumed_a_years=0.0
+        )
+        f_un = _make_contact_front_for_lineage(
+            20, (1, 2), attached_side=1, pts_a=pts_a_un, pts_b=pts_b_un, initial_a=False, last_consumed_a_years=0.0
+        )
+        w.contact_fronts = [f_seed, f_un]
+        w.elapsed_years = 1_000_000.0
+        lin = scorer.FrozenModelLineage(w, spacing_rad=0.02)
+        merged = _make_contact_front_for_lineage(
+            keep_id, (1, 2), attached_side=1,
+            pts_a=np.concatenate([pts_a_seed, pts_a_un]),
+            pts_b=np.concatenate([pts_b_seed, pts_b_un]),
+            initial_a=False, last_consumed_a_years=1_000_000.0,
+        )
+        w.contact_fronts = [merged]
+        lin.snapshot_pre_rotation(w, max_shift_rad=0.0)
+        assert lin.frozen_initial_by_front_id[keep_id] is True
+
+    # Codex #6 part b: continuous offline chunk across model detachment -> reattachment starts fresh age = 0.0.
+    w.contact_fronts = [
+        _make_contact_front_for_lineage(10, (1, 2), attached_side=1, pts_a=pts_a_seed, pts_b=pts_b_seed, initial_a=True)
+    ]
+    w.elapsed_years = 1_000_000.0
+    lin2 = scorer.FrozenModelLineage(w, spacing_rad=0.02)
+    tracker = scorer.OfflineFrontTracker(spacing_rad=0.02, episode_gap_myr=3.0)
+    ch = _synthetic_chunk((1, 2), 0.00, 0.20, n_a=10, n_b=10)
+    consume = [{
+        "plate_id": 1, "points": ch["pts"][:2], "areas_m2": np.array([1e10, 1e10]),
+        "hm_m": np.array([80_000.0, 80_000.0]), "is_oceanic": np.array([True, True]), "subducted": np.array([True, True]),
+    }]
+
+    s1 = lin2.snapshot_pre_rotation(w, max_shift_rad=0.0)
+    tracker.step(1.0, [copy.deepcopy(ch)], consume, model_initial_matcher=lambda c: lin2.match_chunk(c, s1, 0.0)[0], model_attached_side=lambda c: lin2.match_chunk(c, s1, 0.0)[1])
+
+    # Step 2: model front detached (attached_side = -1) while offline chunk remains continuous!
+    w.elapsed_years = 2_000_000.0
+    w.contact_fronts = [
+        _make_contact_front_for_lineage(10, (1, 2), attached_side=-1, pts_a=pts_a_seed, pts_b=pts_b_seed, initial_a=False)
+    ]
+    s2 = lin2.snapshot_pre_rotation(w, max_shift_rad=0.0)
+    tracker.step(2.0, [copy.deepcopy(ch)], [], model_initial_matcher=lambda c: lin2.match_chunk(c, s2, 0.0)[0], model_attached_side=lambda c: lin2.match_chunk(c, s2, 0.0)[1])
+
+    # Step 3: fresh model reattachment consumes -> age MUST be 0.0 (not 2.0 inherited across death).
+    w.elapsed_years = 3_000_000.0
+    w.contact_fronts = [
+        _make_contact_front_for_lineage(99, (1, 2), attached_side=1, pts_a=pts_a_seed, pts_b=pts_b_seed, initial_a=False, last_consumed_a_years=3_000_000.0)
+    ]
+    s3 = lin2.snapshot_pre_rotation(w, max_shift_rad=0.0)
+    ch3 = [copy.deepcopy(ch)]
+    tracker.step(3.0, ch3, consume, model_initial_matcher=lambda c: lin2.match_chunk(c, s3, 0.0)[0], model_attached_side=lambda c: lin2.match_chunk(c, s3, 0.0)[1])
+    ep3 = tracker.score_episodes_and_smearing(3.0, ch3)
+    assert ep3["fresh_trench_share"] == pytest.approx(1.0)
+    assert ep3["trench_age_fresh_median_myr"] == pytest.approx(0.0)
+
+
+def test_a1m_closing_pull_mode_strictly_one_sided_on_ocean_ocean(tmp_path: Path):
+    w = _two_plate_world()
+    wrap_gather, wrap_sub = scorer.make_a1m_closing_wrappers()
+    spacing = line_spacing_rad(w.node_density)
+    reach = torque.boundary_force_reach_rad(spacing)
+    pa, pb = w.plates[0], w.plates[1]
+    inp_a = wrap_gather(pa, [pb], spacing, reach, world=w)
+    inp_b = wrap_gather(pb, [pa], spacing, reach, world=w)
+    ma = wrap_sub(pa, inp_a, reach)
+    mb = wrap_sub(pb, inp_b, reach)
+    assert np.any(ma)
+    assert not np.any(mb)
+
+    # Codex #4: cmd_k_suction_ref runs cleanly uncapped on a single seed.
+    out_json = tmp_path / "kref.json"
+    args = scorer.build_arg_parser().parse_args([
+        "k-suction-ref", "--seeds", "106533960", "--out", str(out_json),
+    ])
+    args.fn(args)
+    loaded = json.loads(out_json.read_text())
+    assert loaded["pooled_unit_rms_rad_per_yr"] > 1e15

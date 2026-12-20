@@ -1721,3 +1721,80 @@ def test_stage2a_couplings_post_last_ocean_jam_symmetry_and_polarity_independenc
     assert np.all(torque.attached_to_own_front_mask(p0, inp0) & torque._jam_contact(p0, inp0, reach))
     assert not np.any(torque.attached_to_own_front_mask(p1, inp1) & torque._jam_contact(p1, inp1, reach))
     assert collision_polarity.SOURCE_SLAB == 1
+
+
+def test_stage2a_couplings_isolated_per_front_and_clear_stale_cache_after_detach():
+    from app import contact_fronts, slabs
+    from app import world as world_mod
+
+    # Codex #2: two continental contacts on the same plate pair with front 10 attached on p0 and front 20 unattached
+    # must NOT bleed slab_attached_continent or contact_jam_factor across to front 20.
+    spacing = line_spacing_rad(1.0)
+    reach = torque.boundary_force_reach_rad(spacing)
+    pts = np.array([[1.0, 0.0, 0.0], [1.0, 0.02, 0.0]])
+    pts /= np.linalg.norm(pts, axis=1)[:, None]
+
+    def make_cont(pid):
+        p = SimpleNamespace(
+            plate_id=pid,
+            crust_type="continental",
+            cell_keys=np.array([0, 1], dtype=np.int64),
+            omega=np.array([0.0, 0.0, 1e-8 if pid == 0 else -1e-8]),
+        )
+        p.collect = lambda name: np.full(2, 40_000.0 if name == "crustal_thickness_m" else 80_000.0)
+        p.all_points_and_elevation = lambda: (pts, np.zeros(2))
+        return p
+
+    p0, p1 = make_cont(0), make_cont(1)
+    f10 = contact_fronts.ContactFront(10, (0, 1), pts[:1].copy(), pts[:1].copy(), np.array([0.0, 1.0, 0.0]), 50_000.0, attached_side=0, c_a_m=100_000.0)
+    f20 = contact_fronts.ContactFront(20, (0, 1), pts[1:].copy(), pts[1:].copy(), np.array([0.0, 1.0, 0.0]), 50_000.0, attached_side=-1, c_a_m=0.0)
+    world = world_mod.World(seed=1, plates=[p0, p1], contact_fronts=[f10, f20], slab_couplings_enabled=True, slab_pull_enabled=True)
+
+    def make_two_front_inp(pid, opp, dvec):
+        return torque.BoundaryForceInputs(
+            own_points=pts, own_hc=p0.collect("crustal_thickness_m"), own_hm=np.full(2, 80_000.0),
+            own_crust_type_codes=np.full(2, CRUST_TYPE_CONTINENTAL, dtype=np.int8),
+            dist_to_neighbor=np.full(2, 0.001), direction_to_neighbor=np.tile(dvec, (2, 1)),
+            neighbor_is_oceanic=np.zeros(2, dtype=bool), neighbor_omega=np.tile(-np.asarray(p0.omega if pid == 0 else p1.omega), (2, 1)),
+            neighbor_plate_id=np.full(2, opp, dtype=np.int64), neighbor_node_index=np.array([0, 1], dtype=np.int64),
+            front_id=np.array([10, 20], dtype=np.int64), front_normal=np.tile(dvec, (2, 1)),
+            front_length_m=np.full(2, 50_000.0), front_neighbor_plate_id=np.full(2, opp, dtype=np.int64),
+            _front_by_id={10: f10, 20: f20}, _ribbon_front_ids=frozenset({10}),
+            slab_solve_cache={10: slabs.FrontSolveValues(0, 5e12, 200_000.0), 20: slabs.FrontSolveValues(0, 5e12, 200_000.0)},
+            own_plate_id=pid, slab_couplings_enabled=True, slab_pull_enabled=True,
+        )
+
+    inp0 = make_two_front_inp(0, 1, [0.0, 1.0, 0.0])
+    inp1 = make_two_front_inp(1, 0, [0.0, -1.0, 0.0])
+    np.testing.assert_array_equal(torque.slab_attached_continent(p0, inp0, reach), [True, False])
+    j1 = torque.contact_jam_factor(p1, world, [p0], inp1, reach)
+    assert j1[0] == pytest.approx(1.0)
+    assert j1[1] == pytest.approx(0.0)
+
+    # Claude #1: clearing f10 attachment mid-step invalidates stale slab_solve_cache entry 10 in _front_solve_values_per_node.
+    f10.attached_side = -1
+    inp0._ribbon_front_ids = frozenset()
+    f_line, l_bar = torque._front_solve_values_per_node(inp0, 0)
+    np.testing.assert_array_equal(f_line, [0.0, 0.0])
+    np.testing.assert_array_equal(l_bar, [0.0, 0.0])
+
+
+def test_validate_slab_flow_startup_only_fires_before_first_step():
+    from app import slabs
+    from app import world as world_mod
+
+    w = world_mod.generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_flow_enabled=True, slab_f_seed=0.2,
+    )
+    w.mantle_flow_multiplier = 0.0
+    w.slab_ribbons = slabs.SlabRibbon()
+    w.slab_inventory = slabs.SlabInventory()
+    w.steps_taken = 0
+    with pytest.raises(ValueError, match="zero driving force"):
+        slabs.validate_slab_flow_startup(w)
+    # After step 0 (mid-run), draining slabs during a long history must not crash step_world_progress.
+    w.simulate_plate_movement = False
+    w.simulate_climate_biomes = False
+    w.steps_taken = 5
+    world_mod.step_world(w, 1_000_000.0)

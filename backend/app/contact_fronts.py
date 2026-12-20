@@ -495,6 +495,7 @@ def _merge_contributing_parts(
     now_years: float,
     *,
     part_weights: list[float] | None = None,
+    orig_solve_cache: dict[int, slabs.FrontSolveValues] | None = None,
 ) -> None:
     """Merge contributing `(parent_snapshot, ribbon_rows)` parts into `target`, ranking winner,
     jam inheritance, and `C` weighting by each part's contributing overlap weight."""
@@ -568,18 +569,21 @@ def _merge_contributing_parts(
                 rows, world.slab_inventory, pos, _front_upper_normal(opp), now_years, opp.front_id
             )
     if solve_cache is not None:
-        _propagate_merged_solve_cache(solve_cache, target, same_side, win_side)
+        _propagate_merged_solve_cache(solve_cache, orig_solve_cache, target, same_side, win_side)
 
 
 def _propagate_merged_solve_cache(
     solve_cache: dict[int, slabs.FrontSolveValues],
+    orig_solve_cache: dict[int, slabs.FrontSolveValues] | None,
     target: ContactFront,
     same_side: list[tuple[ContactFront, slabs.SlabRibbon, float]],
     win_side: int,
 ) -> None:
-    """Keep `world.slab_solve_cache` aligned when fronts merge or split mid-step (#1277)."""
-    cached = [(solve_cache[p.front_id], w) for p, _, w in same_side if p.front_id in solve_cache]
+    """Keep `world.slab_solve_cache` aligned from immutable pre-remap parent entries (#1277)."""
+    reader = solve_cache if orig_solve_cache is None else orig_solve_cache
+    cached = [(reader[p.front_id], w) for p, _, w in same_side if p.front_id in reader]
     if not cached:
+        solve_cache.pop(target.front_id, None)
         return
     tot = sum(w for _, w in cached)
     f_line = sum(entry.f_line_n_per_m * w for entry, w in cached) / tot
@@ -704,6 +708,7 @@ def _resolve_conflict_chunk(
     *,
     tol_a: float = 0.0,
     tol_b: float = 0.0,
+    orig_solve_cache: dict[int, slabs.FrontSolveValues] | None = None,
 ) -> list[tuple[_BuiltChunk, ContactFront]]:
     """Split a chunk overlapped by stored fronts with disagreeing polarity, dividing each parent's
     ribbon strictly by matched sub-segment overlap (never spreading attachment to minor overlaps)."""
@@ -782,10 +787,13 @@ def _resolve_conflict_chunk(
             _inc_stat(stats, "fronts_split")
         if seg_parts[k]:
             _merge_contributing_parts(
-                world, seg_parts[k], front, plate_a, plate_b, now_years, part_weights=seg_weights[k]
+                world, seg_parts[k], front, plate_a, plate_b, now_years,
+                part_weights=seg_weights[k], orig_solve_cache=orig_solve_cache,
             )
         else:
             _clear_attached_state(front)
+            if orig_solve_cache is not None and getattr(world, "slab_solve_cache", None) is not None:
+                world.slab_solve_cache.pop(front.front_id, None)
         out.append((sub, front))
     return out
 
@@ -904,6 +912,7 @@ def _match_pair(
         world, matched_parents, parent_chunks, stored_snapshots, shares, counts, plate_a, plate_b, now_years
     )
 
+    orig_solve_cache = dict(world.slab_solve_cache) if getattr(world, "slab_solve_cache", None) is not None else None
     active_pairs: list[tuple[_BuiltChunk, ContactFront]] = []
     reused_front_ids: set[int] = set()
     for i, chunk in enumerate(chunks):
@@ -930,6 +939,7 @@ def _match_pair(
                     stats,
                     tol_a=tol_a,
                     tol_b=tol_b,
+                    orig_solve_cache=orig_solve_cache,
                 )
             )
             continue
@@ -943,10 +953,13 @@ def _match_pair(
             front = _new_front(world, chunk, plate_a, plate_b)
         if chunk_parts[i]:
             _merge_contributing_parts(
-                world, chunk_parts[i], front, plate_a, plate_b, now_years, part_weights=chunk_weights[i]
+                world, chunk_parts[i], front, plate_a, plate_b, now_years,
+                part_weights=chunk_weights[i], orig_solve_cache=orig_solve_cache,
             )
         else:
             _clear_attached_state(front)
+            if getattr(world, "slab_solve_cache", None) is not None:
+                world.slab_solve_cache.pop(front.front_id, None)
         pol_snaps = [stored_snapshots[j] for j in polarity_parents[i]]
         _assign_non_conflicting_polarity(front, pol_snaps, reused, stats)
         active_pairs.append((chunk, front))
@@ -1991,7 +2004,14 @@ def _spatial_front_ids(
     return fids
 
 
-def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: float | None = None) -> None:
+def attach_fronts_to_inputs(
+    world: "World | None",
+    plate,
+    inputs,
+    *,
+    reach_rad: float | None = None,
+    skip_solve_cache_fallback: bool = False,
+) -> None:
     """Attach active `ContactFront` ids, tangent-projected outward normals, and in-band normalized
     per-node lengths (`sum == front.length_m`) onto `BoundaryForceInputs`."""
     if world is None:
@@ -2000,12 +2020,15 @@ def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: 
     inputs.slab_pull_enabled = bool(getattr(world, "slab_pull_enabled", False))
     inputs.slab_couplings_enabled = bool(getattr(world, "slab_couplings_enabled", False))
     inputs.slab_drag_scale = float(getattr(world, "slab_drag_scale", 1.0))
-    ribbons = getattr(world, "slab_ribbons", None)
-    inputs._ribbon_front_ids = (
-        frozenset(int(fid) for fid in np.unique(ribbons.front_id))
-        if ribbons is not None and len(ribbons)
-        else frozenset()
-    )
+    if inputs.slab_pull_enabled or inputs.slab_couplings_enabled:
+        ribbons = getattr(world, "slab_ribbons", None)
+        inputs._ribbon_front_ids = (
+            frozenset(int(fid) for fid in np.unique(ribbons.front_id))
+            if ribbons is not None and len(ribbons)
+            else frozenset()
+        )
+    else:
+        inputs._ribbon_front_ids = None
     if not getattr(world, "contact_fronts", None) or len(inputs.own_points) == 0:
         return
     pid = plate.plate_id
@@ -2041,7 +2064,13 @@ def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: 
     if inputs.slab_pull_enabled:
         solve_cache = getattr(world, "slab_solve_cache", None)
         inputs.slab_solve_cache = (
-            solve_cache if solve_cache is not None else slabs.front_solve_values_for_plate(world, plate, active)
+            solve_cache
+            if solve_cache is not None
+            else (
+                None
+                if skip_solve_cache_fallback
+                else slabs.front_solve_values_for_plate(world, plate, active, reach_rad=reach)
+            )
         )
 
 

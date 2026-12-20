@@ -389,6 +389,8 @@ def _backfill_added_fields(world: World) -> None:
         world.slab_couplings_enabled = bool(getattr(world, "slab_memory", False))
     if "slab_flow_enabled" not in world.__dict__:
         world.slab_flow_enabled = False
+    if world.slab_pull_enabled or world.slab_couplings_enabled or world.slab_flow_enabled:
+        world.slab_phase = max(int(getattr(world, "slab_phase", 0)), 2)
     for name, default in (
         ("z_pull_m", 212_000.0),
         ("slab_drag_scale", 1.0),

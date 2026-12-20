@@ -230,6 +230,52 @@ def _mean_clipped_depth(u0: np.ndarray | float, advance_z: float, z_pull_m: floa
     return (0.5 * (mid_b * mid_b - mid_a * mid_a) + z_pull_m * (advance_z - (mid_b - mid_a))) / advance_z
 
 
+def _step_mean_ribbon_pull(
+    segs: list,
+    w_segs: np.ndarray,
+    *,
+    f_pull: float,
+    z_pull_m: float,
+    r_x_m_per_yr: float,
+    s_in_rad: float,
+    w_in_pa: float,
+    dt_yr: float,
+) -> tuple[float, float]:
+    """Exact time-averaged `[0, dt_yr]` ribbon pull/length across `Z_DIP_TRANSITION_M` & `z_pull_m`."""
+    adv_z = float(r_x_m_per_yr) * math.sin(float(s_in_rad)) * float(dt_yr)
+    l_segs = np.array([s.l_m for s in segs], dtype=np.float64)
+    sin_s = np.array([max(math.sin(s.dip_shallow_eff_rad), 1e-6) for s in segs], dtype=np.float64)
+    sin_d = np.array([max(math.sin(s.dip_deep_eff_rad), 1e-6) for s in segs], dtype=np.float64)
+    n_seg = len(segs)
+    tol_m = 1e-6
+    u = 0.0
+    tot_f = 0.0
+    tot_dz = 0.0
+    while u < 1.0 - 1e-12:
+        z = adv_z * u
+        z_tops = np.empty(n_seg, dtype=np.float64)
+        z_bots = np.empty(n_seg, dtype=np.float64)
+        cross_du = 1.0 - u
+        for m in range(n_seg):
+            z_tops[m] = z
+            above_125 = z < Z_DIP_TRANSITION_M - tol_m
+            z = z + l_segs[m] * (sin_s[m] if above_125 else sin_d[m])
+            z_bots[m] = z
+            if above_125:
+                cross_du = min(cross_du, (Z_DIP_TRANSITION_M - z_tops[m]) / adv_z)
+        du = min(1.0 - u, max(cross_du, 1e-12))
+        step_dz = adv_z * du
+        mean_in = float(_mean_clipped_depth(adv_z * u, step_dz, z_pull_m))
+        mean_segs = np.maximum(
+            0.0,
+            _mean_clipped_depth(z_bots, step_dz, z_pull_m) - _mean_clipped_depth(z_tops, step_dz, z_pull_m),
+        )
+        tot_f += du * (max(0.0, float(w_in_pa)) * mean_in + float(np.dot(w_segs, mean_segs)))
+        tot_dz += du * (mean_in + float(np.sum(mean_segs)))
+        u += du
+    return max(0.0, float(f_pull) * tot_f / SIN_DELTA_REF), max(0.0, tot_dz / SIN_DELTA_REF)
+
+
 def evaluate_front_ribbon_pull(
     rows: SlabRibbon,
     front_length_m: float,
@@ -247,7 +293,7 @@ def evaluate_front_ribbon_pull(
 ) -> tuple[float, float]:
     """Return `(f_line_n_per_m, l_bar_m)` for one attached front's `SlabRibbon` rows.
 
-    Evaluates instantaneous clipped vertical extent `[0, z_pull_m]`, or closed-form step-mean
+    Evaluates instantaneous clipped vertical extent `[0, z_pull_m]`, or exact piecewise step-mean
     forecast over `t in [0, dt_yr]` when `0 < dt_yr <= 2 Myr`, `r_x > 0`, unjammed, and non-diverging.
     """
     if not len(rows) or z_pull_m <= 0.0:
@@ -278,21 +324,16 @@ def evaluate_front_ribbon_pull(
         and s_in_rad is not None
         and math.sin(s_in_rad) > 0.0
     )
-    advance_z = r_x_m_per_yr * math.sin(float(s_in_rad)) * dt_yr if can_forecast else 0.0
-    if advance_z <= 0.0:
+    if not can_forecast:
         dz_pull = np.maximum(0.0, np.minimum(z_bots, z_pull_m) - np.minimum(z_tops, z_pull_m))
         f_line = max(0.0, float(f_pull) * float(np.dot(w_segs, dz_pull)) / SIN_DELTA_REF)
         l_bar = max(0.0, float(np.sum(dz_pull)) / SIN_DELTA_REF)
         return f_line, l_bar
 
-    mean_dz_in = float(_mean_clipped_depth(0.0, advance_z, z_pull_m))
-    mean_dz_segs = np.maximum(
-        0.0,
-        _mean_clipped_depth(z_bots, advance_z, z_pull_m) - _mean_clipped_depth(z_tops, advance_z, z_pull_m),
+    return _step_mean_ribbon_pull(
+        segs, w_segs, f_pull=f_pull, z_pull_m=z_pull_m, r_x_m_per_yr=r_x_m_per_yr,
+        s_in_rad=float(s_in_rad), w_in_pa=w_in_pa, dt_yr=dt_yr,
     )
-    f_line = max(0.0, float(f_pull) * (max(0.0, float(w_in_pa)) * mean_dz_in + float(np.dot(w_segs, mean_dz_segs))) / SIN_DELTA_REF)
-    l_bar = max(0.0, (mean_dz_in + float(np.sum(mean_dz_segs))) / SIN_DELTA_REF)
-    return f_line, l_bar
 
 
 def _front_overriding_is_continental(
@@ -449,14 +490,29 @@ def prepare_solve_ribbon_cache(
     return cache
 
 
-def front_solve_values_for_plate(world, plate, active_fronts: list) -> dict[int, FrontSolveValues]:
+def front_solve_values_for_plate(
+    world,
+    plate,
+    active_fronts: list,
+    *,
+    over_inputs: object | None = None,
+    reach_rad: float | None = None,
+) -> dict[int, FrontSolveValues]:
     """Uncached `dt_yr = 0.0` Stage 2a values from committed ribbons for callers outside a step."""
+    from . import torque
+    from .elevation_lines import line_spacing_rad
+
     ribbons = getattr(world, "slab_ribbons", None)
     if ribbons is None or not len(ribbons):
         return {}
     z_pull_m = float(getattr(world, "z_pull_m", Z_PULL_DEFAULT_M))
     mass_mode = bool(getattr(world, "slab_pull_mass_mode", False))
     plates_by_id = {p.plate_id: p for p in getattr(world, "plates", ())}
+    reach = (
+        torque.boundary_force_reach_rad(line_spacing_rad(world.node_density))
+        if reach_rad is None
+        else reach_rad
+    )
     out: dict[int, FrontSolveValues] = {}
     for front in active_fronts:
         if front.attached_side != plate.plate_id:
@@ -465,8 +521,9 @@ def front_solve_values_for_plate(world, plate, active_fronts: list) -> dict[int,
         if not len(rows):
             continue
         a, b = front.plate_ids
-        over_plate = plates_by_id.get(b if front.attached_side == a else a)
-        over_is_cont = True if over_plate is None else (over_plate.crust_type == "continental")
+        over_id = b if front.attached_side == a else a
+        inputs_map = {over_id: over_inputs} if over_inputs is not None else {}
+        over_is_cont = _front_overriding_is_continental(front, over_id, inputs_map, plates_by_id, reach)
         _, fallback_deep_rad = compute_dips_rad(over_is_cont)
         f_line_raw, l_bar = evaluate_front_ribbon_pull(
             rows,
