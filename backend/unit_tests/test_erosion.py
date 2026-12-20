@@ -1355,3 +1355,11 @@ def test_a_reference_blended_with_the_unset_sentinel_counts_as_no_uplift(monkeyp
     np.testing.assert_allclose(
         plates.collect_all_channel_depth(blended.plates), plates.collect_all_channel_depth(still.plates)
     )
+
+
+def test_tidal_factor_scales_only_the_wave_term():
+    elevation = np.array([0.0])
+    temperature = np.array([erosion.COASTAL_FROST_PEAK_C])
+    base = erosion.coastal_erosion_amount(elevation, temperature, 1.0)
+    doubled = erosion.coastal_erosion_amount(elevation, temperature, 1.0, tidal_factor=2.0)
+    assert doubled[0] - base[0] == pytest.approx(erosion.COASTAL_EROSION_WAVE_RATE_M_PER_MYR)

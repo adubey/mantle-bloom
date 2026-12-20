@@ -1293,6 +1293,9 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         # below can rate-cap its deposit against the *banked* interval, not just its own step.
         world.magma_transport_banked_years += years
     world.elapsed_years += years
+    # Persist this step's interval before climate/erosion runs so the wobble window is
+    # [elapsed - last_step, elapsed] for both stepping and later renders (RFC 0025 §5).
+    world.last_step_years = float(years)
     if world.simulate_plate_movement:
         # Topology: merges and splits conserve craton volume by remap; a plate or
         # stranded fragment removed outright takes its craton with it (failed rifts book their

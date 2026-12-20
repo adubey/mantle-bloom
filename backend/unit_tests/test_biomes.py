@@ -347,3 +347,15 @@ def test_seasonal_temp_amplitude_relief_boost():
     assert boosted[4] - base[4] == pytest.approx(biomes._SEASON_RELIEF_MAX_C)  # saturates
     # No tilt, no seasons -- relief included.
     assert np.all(biomes.seasonal_temp_amplitude(lat, cont, 0.0, relief_m=relief) == 0.0)
+
+
+def test_seasonal_temp_amplitude_scales_with_pressure_and_year_factors():
+    lat = np.array([0.0, 30.0, 60.0])
+    cont = np.array([0.0, 0.5, 1.0])
+    base = biomes.seasonal_temp_amplitude(lat, cont, 23.5)
+    pressure = biomes.seasonal_temp_amplitude(lat, cont, 23.5, pressure_factor=2.0)
+    year = biomes.seasonal_temp_amplitude(lat, cont, 23.5, year_factor=0.5)
+    both = biomes.seasonal_temp_amplitude(lat, cont, 23.5, pressure_factor=2.0, year_factor=0.5)
+    np.testing.assert_allclose(pressure, 2.0 * base)
+    np.testing.assert_allclose(year, 0.5 * base)
+    np.testing.assert_allclose(both, base)

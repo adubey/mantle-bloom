@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 from typing import TYPE_CHECKING
 
-from . import geometry, lithosphere, noise, torque, trace
+from . import geometry, lithosphere, noise, planet, torque, trace
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .hydroclimate import biomes, climate, hydrology
 from .plates import PLANET_RADIUS_KM, collect_all_elevation, gather_node_positions
@@ -337,7 +337,9 @@ def initialize_river_channels(world: "World") -> None:
         offset += count
     seasonal = biomes.seasonal_temp_amplitude(
         climate_fields.lat_deg[rows], biomes.grid_continentality(climate_fields.is_ocean)[rows, cols],
-        world.axial_tilt_deg,
+        planet.effective_axial_tilt_deg(world),
+        pressure_factor=planet.pressure_factor(world),
+        year_factor=planet.year_factor_land(world),
     )
     fields = hydrology.compute_hydrology(
         world, precipitation, temperature, 0.0, node_cloud=node_cloud,

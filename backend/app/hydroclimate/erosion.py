@@ -72,7 +72,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import continental_ledger, cratons, faults, geometry, lithosphere, trace
+from .. import continental_ledger, cratons, faults, geometry, lithosphere, planet, trace
 from . import biomes, climate, glacier_erosion, hydrology, mobile_cover, river_substeps
 from ..elevation_lines import (
     ELEV_CHANGE_COASTAL_LEVELING,
@@ -823,7 +823,9 @@ def submarine_erosion_amount(elevation: np.ndarray, slope: np.ndarray, is_ocean:
     return np.where(is_ocean, rate * slope * dt_myr, 0.0)
 
 
-def coastal_erosion_amount(elevation: np.ndarray, temperature_c: np.ndarray, dt_myr: float) -> np.ndarray:
+def coastal_erosion_amount(
+    elevation: np.ndarray, temperature_c: np.ndarray, dt_myr: float, *, tidal_factor: float = 1.0
+) -> np.ndarray:
     """Meters eroded this step from the near-sea-level band (|elevation| within
     COASTAL_EROSION_BAND_M, tapering linearly to zero at the band edge) by wave attack and
     freeze-thaw frost shattering -- see COASTAL_EROSION_* constants. Wave attack is a flat rate
@@ -834,7 +836,7 @@ def coastal_erosion_amount(elevation: np.ndarray, temperature_c: np.ndarray, dt_
     a cliff. Not yet capped -- apply_erosion caps it jointly with submarine erosion."""
     proximity = np.clip(1.0 - np.abs(elevation) / COASTAL_EROSION_BAND_M, 0.0, 1.0)
     frost = np.exp(-(((temperature_c - COASTAL_FROST_PEAK_C) / COASTAL_FROST_WIDTH_C) ** 2))
-    rate = COASTAL_EROSION_WAVE_RATE_M_PER_MYR + COASTAL_FROST_MAX_RATE_M_PER_MYR * frost
+    rate = COASTAL_EROSION_WAVE_RATE_M_PER_MYR * tidal_factor + COASTAL_FROST_MAX_RATE_M_PER_MYR * frost
     return rate * proximity * dt_myr
 
 
@@ -1926,8 +1928,10 @@ def apply_erosion(
     seasonal_amplitude = biomes.seasonal_temp_amplitude(
         fields.lat_deg[row],
         biomes.grid_continentality(fields.is_ocean)[row, col],
-        world.axial_tilt_deg,
+        planet.effective_axial_tilt_deg(world),
         relief_m=elevation - world.sea_level_m,
+        pressure_factor=planet.pressure_factor(world),
+        year_factor=planet.year_factor_land(world),
     )
     hydro = hydrology.compute_hydrology(
         world,
@@ -2144,7 +2148,10 @@ def apply_erosion(
     # (_spread_marine_sediment) -- underwater currents and slope failure, not any river's flow
     # graph.
     submarine = submarine_erosion_amount(elevation, slope, is_ocean_node, dt_myr)
-    coastal = coastal_erosion_amount(elevation, temperature, dt_myr)
+    coastal = coastal_erosion_amount(
+        elevation, temperature, dt_myr,
+        tidal_factor=planet.tidal_erosion_factor(planet.tidal_index(world)),
+    )
     remaining_drop_m = np.clip(erosion_cap_m - erosion_amount, 0.0, None)
     # ocean_erosion_multiplier scales both the sea-floor slump and the shoreline wave/frost
     # attack together (still capped at the remaining drop to the lowest neighbour). Whatever

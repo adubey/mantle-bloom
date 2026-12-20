@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, plates, projections
+from . import geometry, planet, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
 from .spatial_index import SpatialIndex
@@ -151,6 +151,11 @@ class RenderSnapshot:
     sea_level_m: float
     axial_tilt_deg: float
     solar_multiplier: float
+    radiative_factor: float
+    pressure_factor: float
+    year_factor_land: float
+    year_factor_ocean: float
+    ice_contrast: float
     smooth_sea_ice: bool
     soft_sea_ice_edge: bool
     show_mountains: bool
@@ -358,8 +363,13 @@ def build_render_snapshot(
         grid_w=int(grid_w),
         grid_spacing_rad=float(grid_spacing),
         sea_level_m=float(world.sea_level_m),
-        axial_tilt_deg=float(world.axial_tilt_deg),
+        axial_tilt_deg=float(planet.effective_axial_tilt_deg(world)),
         solar_multiplier=float(world.solar_multiplier),
+        radiative_factor=float(planet.radiative_factor(world)),
+        pressure_factor=float(planet.pressure_factor(world)),
+        year_factor_land=float(planet.year_factor_land(world)),
+        year_factor_ocean=float(planet.year_factor_ocean(world)),
+        ice_contrast=float(planet.star_ice_contrast(world)),
         smooth_sea_ice=bool(smooth_sea_ice),
         soft_sea_ice_edge=bool(soft_sea_ice_edge),
         show_mountains=bool(show_mountains),
@@ -445,6 +455,11 @@ def render_snapshot(
             want_png,
             want_rgb,
             snap.stroke_scale_override,
+            snap.radiative_factor,
+            snap.pressure_factor,
+            snap.year_factor_land,
+            snap.year_factor_ocean,
+            snap.ice_contrast,
         )
     if snap.view == "elevation":
         return _rust.render_elevation(
@@ -490,5 +505,10 @@ def render_snapshot(
             want_png,
             want_rgb,
             snap.stroke_scale_override,
+            snap.radiative_factor,
+            snap.pressure_factor,
+            snap.year_factor_land,
+            snap.year_factor_ocean,
+            snap.ice_contrast,
         )
     raise ValueError(f"Unsupported Rust render view {snap.view!r}")

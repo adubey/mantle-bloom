@@ -307,6 +307,8 @@ class SurfaceClimate:
     dry_snow_mm: np.ndarray | None = None
     # The wet share that fell as snow on a bed-frozen lake already has a phase (#1005).
     bed_frozen_snow_mm: np.ndarray | None = None
+    # Star-colour snow/ice melt contrast (RFC 0025 §4); 1.0 at 5772 K.
+    ice_contrast: float = 1.0
 
     def subset(self, idx: np.ndarray) -> "SurfaceClimate":
         return SurfaceClimate(
@@ -314,6 +316,7 @@ class SurfaceClimate:
             None if self.frictional_heat_w_m2 is None else self.frictional_heat_w_m2[idx],
             None if self.dry_snow_mm is None else self.dry_snow_mm[idx],
             None if self.bed_frozen_snow_mm is None else self.bed_frozen_snow_mm[idx],
+            self.ice_contrast,
         )
 
     def rates(self, thickness_m: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -333,14 +336,14 @@ class SurfaceClimate:
             snow_mm += self.bed_frozen_snow_mm
         snow_we = snow_mm * 1.0e-3
         pdd = 365.25 * hydrology.seasonal_positive_degrees(surface_c, self.seasonal_amplitude_c, 0.0)
-        snow_capacity = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * pdd
+        snow_capacity = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * pdd * self.ice_contrast
         snow_melt = np.minimum(snow_we, snow_capacity)
         pdd_left = np.where(
             DDF_SNOW_MM_WATER_PER_DAY_K > 0.0,
-            np.maximum(pdd - snow_melt / (DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3), 0.0),
+            np.maximum(pdd - snow_melt / (DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast), 0.0),
             pdd,
         )
-        ice_melt = np.where(thickness > 0.0, DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * pdd_left, 0.0)
+        ice_melt = np.where(thickness > 0.0, DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * pdd_left * self.ice_contrast, 0.0)
         frictional = 0.0 if self.frictional_heat_w_m2 is None else self.frictional_heat_w_m2
         basal = W_M2_TO_M_ICE_PER_YR * np.clip(basal_heat_w_m2(thickness, surface_c, frictional), 0.0, None)
         return snow_we * to_ice * 1.0e6, (snow_melt + ice_melt) * to_ice * 1.0e6, basal * 1.0e6

@@ -181,7 +181,27 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                         preconditioner_seconds=preconditioner_seconds)
 
 
-def saturation_column(temp_c, mixing_depth_m=2000.0):
-    """Return saturated water vapor in kg/m² at the bulk-layer temperature."""
+R_VAPOR_J_KG_K = 461.5
+
+
+def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None):
+    """Return saturated water vapor in kg/m² at the bulk-layer temperature.
+
+    With `surface_pressure_pa` given, this is the ideal-gas column `e_sat/(R_v T) * depth`
+    with `e_sat` capped at 0.9 × surface pressure (RFC 0025 §2's thermodynamic guard, which
+    has no dry-air-pressure pole). With no pressure (the legacy call shape used by the
+    Earth-default parity path and existing offline probes), it keeps the exact legacy
+    formula below 90 °C and falls back to the guarded ideal-gas form above that, so the
+    pole near 128 °C is unreachable.
+    """
+    temp_c = np.asarray(temp_c, dtype=float)
     e_sat = 610.94 * np.exp(17.625 * temp_c / (temp_c + 243.04))
-    return (1.2 * mixing_depth_m) * 0.622 * e_sat / (101325 - 0.378 * e_sat)
+    safe_t_k = np.clip(temp_c + 273.15, 1e-6, None)
+    if surface_pressure_pa is None:
+        legacy = (1.2 * mixing_depth_m) * 0.622 * e_sat / (101325.0 - 0.378 * e_sat)
+        capped = np.minimum(e_sat, 0.9 * 101325.0)
+        ideal = capped / (R_VAPOR_J_KG_K * safe_t_k) * mixing_depth_m
+        return np.where(temp_c < 90.0, legacy, ideal)
+    pressure = max(float(surface_pressure_pa), 1e-6)
+    capped = np.minimum(e_sat, 0.9 * pressure)
+    return capped / (R_VAPOR_J_KG_K * safe_t_k) * mixing_depth_m

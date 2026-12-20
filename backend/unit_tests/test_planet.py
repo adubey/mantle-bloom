@@ -292,3 +292,27 @@ def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
     assert restored.year_length_earth_years == 1.0
     assert restored.reference_water_volume_m3 is None
     assert restored.last_step_years == 0.0
+
+
+def test_rotation_belts_scale_and_clip_with_day_length_and_radius():
+    assert planet.belt_latitudes(_world()) == (30.0, 60.0)
+    assert planet.rotation_scale(_world()) == pytest.approx(1.0, abs=1e-5)
+    slow_sub, slow_subp = planet.belt_latitudes(_world(day_length_hours=48.0))
+    assert slow_sub == 60.0 and slow_subp == 80.0
+    fast_sub, fast_subp = planet.belt_latitudes(_world(day_length_hours=4.0))
+    assert fast_sub == 15.0 and fast_subp == 35.0
+    bigger_sub, bigger_subp = planet.belt_latitudes(_world(planet_radius_km=2.0 * planet.EARTH_RADIUS_KM))
+    assert bigger_sub < 30.0 and bigger_subp < 60.0
+
+
+def test_star_ice_contrast_and_radiative_overrides():
+    assert planet.star_ice_contrast(_world()) == 1.0
+    assert planet.star_ice_contrast(_world(star_temperature_k=2500.0)) > 1.0
+    assert planet.star_ice_contrast(_world(star_temperature_k=15000.0)) < 1.0
+    assert planet.radiative_factor(None, solar_multiplier=2.0) == pytest.approx(2.0**0.25)
+    assert planet.radiative_temperature_c(None, 15.0, solar_multiplier=2.0) == pytest.approx(
+        (15.0 + 273.15) * 2.0**0.25 - 273.15
+    )
+    assert planet.uses_legacy_saturation(_world())
+    assert planet.uses_legacy_saturation(_world(solar_multiplier=2.0))
+    assert not planet.uses_legacy_saturation(_world(atmosphere_pressure_bar=0.5))

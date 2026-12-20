@@ -653,3 +653,32 @@ def test_climate_native_float32_guards_use_numpy(monkeypatch):
     lat = np.array([45., -45.], dtype=np.float64)
     climate._smooth_along_coast(field, field, ocean, lat, field, field)
     climate._sample_at_offset(field, field, field, 1.0, lat.astype(np.float32))
+
+
+def test_land_temperature_radiative_scaling_precedes_lapse():
+    from app import planet
+
+    world = World(seed=1, solar_multiplier=2.0, greenhouse_optical_depth=1.0, star_temperature_k=4500.0)
+    insolation = np.array([0.9, 0.9])
+    elevation = np.array([[0.0], [3000.0]])
+    scaled = climate.compute_land_temperature(insolation, elevation, world=world)
+    factor = planet.radiative_factor(world)
+    for i in range(2):
+        base = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insolation[i]
+        expected_sea = (base + 273.15) * factor - 273.15
+        assert scaled[i, 0] == pytest.approx(expected_sea - climate.LAPSE_RATE_C_PER_KM * elevation[i, 0] / 1000.0)
+    # Lapse cooling is not scaled with the radiative factor.
+    assert scaled[1, 0] - scaled[0, 0] == pytest.approx(-climate.LAPSE_RATE_C_PER_KM * 3.0)
+
+
+def test_ocean_temperature_uses_shared_radiative_helper():
+    from app import planet
+
+    world = World(seed=1, solar_multiplier=2.0)
+    insolation = np.array([0.9, 0.5])
+    ocean = climate.compute_ocean_temperature_baseline(insolation, 2, 3, world=world)
+    factor = planet.radiative_factor(world)
+    base = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * insolation
+    expected = (base + 273.15) * factor - 273.15
+    np.testing.assert_allclose(ocean[:, 0], expected)
+    np.testing.assert_allclose(ocean[:, 1], expected)

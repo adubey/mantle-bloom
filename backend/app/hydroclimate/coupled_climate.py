@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.spatial import cKDTree
 
-from .. import plates
+from .. import planet, plates
 from . import biomes, climate, climate_moisture, climate_wind
 
 if TYPE_CHECKING:
@@ -92,7 +92,9 @@ def _recycling(world, geometry, land_temperature, is_ocean, lagged_rain):
         return np.zeros_like(land_temperature)
     classes = biomes.classify_koppen(
         land_temperature, lagged_rain, np.degrees(geometry.coarse.lat_rad),
-        axial_tilt_deg=world.axial_tilt_deg,
+        axial_tilt_deg=planet.effective_axial_tilt_deg(world),
+        pressure_factor=planet.pressure_factor(world),
+        year_factor=planet.year_factor_land(world),
     )
     return np.where(is_ocean, 0.0, _RECYCLING_BY_KOPPEN[classes])
 
@@ -110,9 +112,17 @@ class SeasonalSurface:
         self.terrain, water = _sample_wind_surface(world, self.geometry.fine, node_cloud)
         self.coarse_ocean = self.geometry.restrict(fine_ocean.astype(float)) >= 0.5
         self.land_water_fraction = self.geometry.restrict(np.where(fine_ocean, 0.0, water))
+        self.effective_tilt_deg = planet.effective_axial_tilt_deg(world)
         self.wind = climate_wind.compute_seasonal_winds(
-            self.terrain, ~fine_ocean, world.axial_tilt_deg, geometry=self.wind_geometry,
+            self.terrain, ~fine_ocean, self.effective_tilt_deg, geometry=self.wind_geometry,
             solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
+            omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
+            belt_latitudes=planet.belt_latitudes(world),
+            spectral_gain=planet.star_spectrum(world.star_temperature_k).spectral_gain,
+            greenhouse_optical_depth=world.greenhouse_optical_depth,
+            pressure_factor=planet.pressure_factor(world),
+            year_factor_land=planet.year_factor_land(world),
+            year_factor_ocean=planet.year_factor_ocean(world),
         )
 
     def solve_moisture(
@@ -127,11 +137,11 @@ class SeasonalSurface:
         # expand in the same pixel order; this is bit-identical to evaluating all
         # 49,152 moisture cells individually.
         ring_insol = climate.compute_heating_index(
-            np.degrees(geometry.ring_latitudes), world.axial_tilt_deg, world.solar_multiplier,
+            np.degrees(geometry.ring_latitudes), self.effective_tilt_deg, 1.0,
         )
         insol = ring_insol[geometry.ring_groups]
         land_temperature = (
-            climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insol
+            climate.compute_land_sea_level_temperature(insol, world=world)
             - climate.LAPSE_RATE_C_PER_KM * geometry.restrict(self.terrain).clip(min=0) / 1000 - cooling
         )
         lagged_rain = _previous_rain(world, land_temperature.shape)
@@ -151,9 +161,16 @@ class SeasonalSurface:
             "paired_preconditioner": paired_preconditioner,
             "coarse_start": coarse_start,
         }
+        moisture_kwargs = {}
+        if not planet.uses_legacy_saturation(world):
+            moisture_kwargs["surface_pressure_pa"] = world.atmosphere_pressure_bar * 1e5
+        year_factor_ocean = planet.year_factor_ocean(world)
+        if year_factor_ocean != 1.0:
+            moisture_kwargs["year_factor_ocean"] = year_factor_ocean
         result = climate_moisture.compute_seasonal_moisture(
             self.wind.seasons, self.wind_geometry, surface,
             **({} if moisture_layers is None else {"layers": moisture_layers}),
+            **moisture_kwargs,
             **solver_options,
         )
         layers = moisture_layers or climate_moisture.DEFAULT_MOISTURE_LAYERS

@@ -125,3 +125,7 @@ def test_erosion_books_against_hc_and_survives_deform(stepped_world):
     # Erosion genuinely thinned crust somewhere (not a no-op that deform then papered over).
     stepped_hc_total = sum(float(p.collect("crustal_thickness_m") @ p.node_areas_m2()) for p in world.plates if p.node_count())
     assert stepped_hc_total != pytest.approx(fresh_hc_total, rel=1e-6)
+
+
+def test_step_world_records_last_step_years(stepped_world):
+    assert stepped_world.last_step_years == pytest.approx(3_000_000.0)

@@ -10,7 +10,7 @@ import numpy as np
 
 from . import climate, fluid_dynamics
 from . import fluid_dynamics_healpix as fdh
-from .. import healpix_grid, trace
+from .. import healpix_grid, planet, trace
 from ..healpix_grid import ang2pix_nest_scalar
 
 if TYPE_CHECKING:
@@ -77,9 +77,9 @@ def _equilibrium_temperature(world: "World", grid: healpix_grid.HealpixGrid, is_
     every *other* pixel's insolation too, an (npix, npix) result). Squeezed back to `(npix,)`
     after."""
     lat_deg = np.degrees(grid.lat_rad)
-    insolation = climate.compute_heating_index(lat_deg, world.axial_tilt_deg, world.solar_multiplier)
-    land = climate.compute_land_temperature(insolation, elevation_m[:, None])[:, 0]
-    ocean = climate.compute_ocean_temperature_baseline(insolation, grid.npix, 1)[:, 0]
+    insolation = climate.compute_heating_index(lat_deg, planet.effective_axial_tilt_deg(world), 1.0)
+    land = climate.compute_land_temperature(insolation, elevation_m[:, None], world=world)[:, 0]
+    ocean = climate.compute_ocean_temperature_baseline(insolation, grid.npix, 1, world=world)[:, 0]
     return np.where(is_ocean, ocean, land)
 
 
@@ -103,8 +103,10 @@ OCEAN_WIND_SPEED_M_S = np.array([5.5, 6.7, 6.6, 7.3, 8.9, 9.4, 8.0, 6.6, 5.9])
 CORIOLIS_DEFLECTION_GAIN = 1.8
 
 
-def coriolis_parameter(lat_deg: np.ndarray) -> np.ndarray:
-    return np.sin(np.radians(lat_deg))
+def coriolis_parameter(lat_deg: np.ndarray, omega_rad_s: float | None = None) -> np.ndarray:
+    if omega_rad_s is None or omega_rad_s == fluid_dynamics.EARTH_ANGULAR_VELOCITY_RAD_S:
+        return np.sin(np.radians(lat_deg))
+    return (omega_rad_s / fluid_dynamics.EARTH_ANGULAR_VELOCITY_RAD_S) * np.sin(np.radians(lat_deg))
 
 
 def meridional_direction_for_lat(lat_deg: np.ndarray) -> np.ndarray:
@@ -118,20 +120,20 @@ def meridional_direction_for_lat(lat_deg: np.ndarray) -> np.ndarray:
     return np.where(abs_lat < TRADE_WIND_MAX_LAT, toward_equator, np.where(abs_lat < WESTERLIES_MAX_LAT, toward_pole, toward_equator))
 
 
-def _planetary_wind(lat_deg: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _planetary_wind(lat_deg: np.ndarray, omega_rad_s: float | None = None) -> tuple[np.ndarray, np.ndarray]:
     """(u, v), eastward/northward 10 m wind in m/s over flat open ocean: the near-surface
     branch of the three-cell circulation, meridional_direction_for_lat's band direction
     deflected by CORIOLIS_DEFLECTION_GAIN, at the ERA5 mean speed OCEAN_WIND_SPEED_M_S.
     The legacy solver relaxes toward this field."""
     speed = np.interp(np.abs(lat_deg), OCEAN_WIND_SPEED_LAT_DEG, OCEAN_WIND_SPEED_M_S)
-    deflection = CORIOLIS_DEFLECTION_GAIN * coriolis_parameter(lat_deg)
+    deflection = CORIOLIS_DEFLECTION_GAIN * coriolis_parameter(lat_deg, omega_rad_s)
     v = meridional_direction_for_lat(lat_deg) * speed / np.sqrt(1.0 + deflection ** 2)
     return deflection * v, v
 
 
-def _target_wind(grid: healpix_grid.HealpixGrid) -> tuple[np.ndarray, np.ndarray]:
+def _target_wind(grid: healpix_grid.HealpixGrid, omega_rad_s: float | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Latitude-banded ten-metre wind target for the legacy solver."""
-    u_target, v_target = _planetary_wind(np.degrees(grid.lat_rad))
+    u_target, v_target = _planetary_wind(np.degrees(grid.lat_rad), omega_rad_s)
     return u_target.astype(np.float32), v_target.astype(np.float32)
 
 
@@ -553,7 +555,6 @@ def _rust_atmosphere_context(grid, equilibrium, target_u, target_v, drag, normal
 
 
 def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: float) -> None:
-    del world
     grid = state.grid
     wave_speed = float(np.sqrt(REDUCED_GRAVITY_M_S2 * EFFECTIVE_TROPOSPHERE_DEPTH_M))
     current_speed = float(np.hypot(state.u, state.v).max(initial=0.0))
@@ -565,8 +566,9 @@ def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: floa
 
     orographic_drag = SURFACE_DRAG_BASE_PER_S + SURFACE_DRAG_OROGRAPHIC_PER_S * np.clip(state.elevation_m / MOUNTAIN_OBSTACLE_ELEVATION_M, 0.0, 1.0)
     normal_x, normal_y, tangent_x, tangent_y, ramp = _mountain_deflection_geometry(state.elevation_m, grid)
-    f = fluid_dynamics.coriolis_parameter(np.degrees(grid.lat_rad))
-    u_target, v_target = _target_wind(grid)
+    omega = planet.angular_velocity_rad_s(world, "fluid")
+    f = fluid_dynamics.coriolis_parameter(np.degrees(grid.lat_rad), omega)
+    u_target, v_target = _target_wind(grid, omega)
 
     u = state.u.copy()
     v = state.v.copy()

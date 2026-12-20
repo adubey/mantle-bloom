@@ -207,3 +207,17 @@ def test_native_recycling_bound_admits_every_evapotranspiration_share(recycling,
     else:
         with pytest.raises(ValueError, match="invalid LFPM cell coefficients"):
             lfpm.solve_lfpm(faces, 0, 1e5, **inputs)
+
+
+def test_saturation_column_guard_is_finite_at_extreme_temperatures():
+    temps = np.array([15.0, 150.0, 500.0])
+    legacy = lfpm.saturation_column(temps)
+    guarded = lfpm.saturation_column(temps, surface_pressure_pa=0.05e5)
+    assert np.all(np.isfinite(guarded)) and np.all(guarded >= 0.0)
+    assert guarded[-1] == pytest.approx(
+        0.9 * 0.05e5 / (lfpm.R_VAPOR_J_KG_K * (500.0 + 273.15)) * 2000.0
+    )
+    # Below 90 C the legacy call shape matches the Earth-calibrated column exactly.
+    t = 15.0
+    e_sat = 610.94 * np.exp(17.625 * t / (t + 243.04))
+    assert legacy[0] == pytest.approx((1.2 * 2000.0) * 0.622 * e_sat / (101325.0 - 0.378 * e_sat))

@@ -248,6 +248,7 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dx_m,
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
+            7.2921e-5,
         )
     with pytest.raises(ValueError, match="WindModel"):
         rust.solve_seasonal_winds_rs(
@@ -265,6 +266,7 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dx_m,
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
+            7.2921e-5,
         )
 
 
@@ -379,3 +381,26 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
     )
     assert np.isfinite(bright_sun.annual_wind_u).all() and np.isfinite(bright_sun.annual_wind_v).all()
     assert float(np.max(np.abs(bright_sun.annual_wind_u - prod.annual_wind_u))) > 0.05
+
+
+def test_zonal_pressure_belts_shift_with_rotation():
+    z = np.array([math.sin(math.radians(30.0))])
+    earth = climate_wind._zonal_surface_pressure(z, 0.0, np.zeros(1), 70.0, 30.0, 60.0)
+    slow = climate_wind._zonal_surface_pressure(z, 0.0, np.zeros(1), 70.0, 60.0, 80.0)
+    assert slow[0] < earth[0]
+
+
+def test_day_length_and_pressure_damping_change_seasonal_winds():
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    terrain = np.zeros(geom.grid.npix, dtype=np.float64)
+    land = geom.grid.world_xyz[:, 0] > 0.2
+    base = climate_wind.compute_seasonal_winds(terrain, land, 23.5, geometry=geom)
+    slow = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, geometry=geom,
+        omega_rad_s=climate_wind._CORIOLIS_OMEGA_RAD_S * 0.5,
+    )
+    damped = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, geometry=geom, pressure_factor=2.0,
+    )
+    assert np.max(np.abs(slow.annual_wind_u - base.annual_wind_u)) > 1e-3
+    assert np.max(np.abs(damped.annual_wind_u - base.annual_wind_u)) > 1e-4

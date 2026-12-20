@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from .. import planet
 from ..lithosphere import RHO_ICE, RHO_WATER
 from . import biomes, climate, hydrology, ice_sheet
 
@@ -30,7 +31,10 @@ class SeaIce:
     perennial_cover: np.ndarray
 
 
-def annual_balance(temperature_c: np.ndarray, amplitude_c: np.ndarray, is_ocean: np.ndarray) -> SeaIce:
+def annual_balance(
+    temperature_c: np.ndarray, amplitude_c: np.ndarray, is_ocean: np.ndarray,
+    *, ice_contrast: float = 1.0,
+) -> SeaIce:
     """Stefan growth from winter degree-days versus surface and basal loss (G5, #548)."""
     freezing_days = 365.25 * hydrology.seasonal_freezing_degrees(temperature_c, amplitude_c, SEAWATER_FREEZING_C)
     thawing_days = 365.25 * hydrology.seasonal_positive_degrees(temperature_c, amplitude_c, 0.0)
@@ -38,7 +42,9 @@ def annual_balance(temperature_c: np.ndarray, amplitude_c: np.ndarray, is_ocean:
         2.0 * ice_sheet.ICE_THERMAL_CONDUCTIVITY_W_M_K * freezing_days * 86_400.0
         / (RHO_ICE * ice_sheet.ICE_LATENT_HEAT_J_KG)
     )
-    surface_loss_m = ice_sheet.DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE
+    surface_loss_m = (
+        ice_sheet.DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE * ice_contrast
+    )
     bottom_loss_m = OCEAN_HEAT_FLUX_W_M2 * ice_sheet.W_M2_TO_M_ICE_PER_YR
     total_loss_m = surface_loss_m + bottom_loss_m
     freezes = is_ocean & (freezing_days > 0.0)
@@ -56,14 +62,20 @@ def climate_grid_balance(
     world: World, latitude: np.ndarray, ocean_temperature_c: np.ndarray, is_ocean: np.ndarray,
 ) -> SeaIce:
     """Diagnose D6 sea ice from the finished climate fields, for display and reporting."""
-    heating = climate.compute_heating_index(latitude, world.axial_tilt_deg, world.solar_multiplier)
-    ocean_baseline_c = climate.compute_ocean_temperature_baseline(heating, len(latitude), 1)
-    sea_level_air_c = climate.compute_land_temperature(heating, np.zeros((len(latitude), 1)))
+    effective_tilt = planet.effective_axial_tilt_deg(world)
+    heating = climate.compute_heating_index(latitude, effective_tilt, 1.0)
+    ocean_baseline_c = climate.compute_ocean_temperature_baseline(heating, len(latitude), 1, world=world)
+    sea_level_air_c = climate.compute_land_temperature(heating, np.zeros((len(latitude), 1)), world=world)
     # Climate cools both baselines equally. Their difference stays fixed, so the sampled
     # SST supplies both the current anomaly and the cooling of this climate snapshot.
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
-    amplitude_c = biomes.seasonal_temp_amplitude(latitude, np.zeros_like(latitude), world.axial_tilt_deg)
-    return annual_balance(temperature_c, amplitude_c[:, None], is_ocean)
+    amplitude_c = biomes.seasonal_temp_amplitude(
+        latitude, np.zeros_like(latitude), effective_tilt,
+        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_ocean(world),
+    )
+    return annual_balance(
+        temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=planet.star_ice_contrast(world),
+    )
 
 
 def _bilinear_sample_points(field: np.ndarray, lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.ndarray:
@@ -100,12 +112,20 @@ def balance_at(
     """Evaluate D6 sea ice at arbitrary points matching `ocean_temperature_c`'s shape."""
     lat = np.asarray(lat_deg, dtype=float)
     flat_lat = lat.reshape(-1)
-    heating = climate.compute_heating_index(flat_lat, world.axial_tilt_deg, world.solar_multiplier)
-    ocean_baseline_c = climate.compute_ocean_temperature_baseline(heating, len(flat_lat), 1)[:, 0].reshape(lat.shape)
-    sea_level_air_c = climate.compute_land_temperature(heating, np.zeros((len(flat_lat), 1)))[:, 0].reshape(lat.shape)
+    effective_tilt = planet.effective_axial_tilt_deg(world)
+    heating = climate.compute_heating_index(flat_lat, effective_tilt, 1.0)
+    ocean_baseline_c = climate.compute_ocean_temperature_baseline(heating, len(flat_lat), 1, world=world)[:, 0].reshape(lat.shape)
+    sea_level_air_c = climate.compute_land_temperature(
+        heating, np.zeros((len(flat_lat), 1)), world=world
+    )[:, 0].reshape(lat.shape)
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
-    amplitude_c = biomes.seasonal_temp_amplitude(lat, np.zeros_like(lat), world.axial_tilt_deg)
-    return annual_balance(temperature_c, amplitude_c, is_ocean)
+    amplitude_c = biomes.seasonal_temp_amplitude(
+        lat, np.zeros_like(lat), effective_tilt,
+        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_ocean(world),
+    )
+    return annual_balance(
+        temperature_c, amplitude_c, is_ocean, ice_contrast=planet.star_ice_contrast(world),
+    )
 
 
 def sample_smooth(

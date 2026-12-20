@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import plates, trace
+from .. import planet, plates, trace
 from ..spatial_index import SpatialIndex
 from . import _climate_rust, biomes, hydrology
 from .climate_grid import (
@@ -298,12 +298,40 @@ def ice_age_cooling_c(world: "World") -> float:
 LAPSE_RATE_C_PER_KM = 6.5
 
 
-def compute_land_temperature(insolation_row: np.ndarray, elevation_m: np.ndarray) -> np.ndarray:
+def _spectral_gain(world: "World | None", spectral_gain: float | None) -> float | None:
+    if spectral_gain is not None or world is None:
+        return spectral_gain
+    star_temperature = getattr(world, "star_temperature_k", planet.EARTH_SOLAR_TEMP_K)
+    return planet.star_spectrum(star_temperature).spectral_gain
+
+
+def compute_land_sea_level_temperature(
+    insolation_row: np.ndarray, world: "World | None" = None, spectral_gain: float | None = None
+) -> np.ndarray:
+    """Calibrated sea-level land temperature through the shared radiative helper (RFC 0025 §2)."""
+    base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row
+    return planet.radiative_temperature_c(world, base, _spectral_gain(world, spectral_gain))
+
+
+def compute_ocean_sea_level_temperature(
+    insolation_row: np.ndarray, world: "World | None" = None, spectral_gain: float | None = None
+) -> np.ndarray:
+    """Calibrated sea-level ocean temperature through the shared radiative helper."""
+    base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * insolation_row
+    return planet.radiative_temperature_c(world, base, _spectral_gain(world, spectral_gain))
+
+
+def compute_land_temperature(
+    insolation_row: np.ndarray,
+    elevation_m: np.ndarray,
+    world: "World | None" = None,
+    spectral_gain: float | None = None,
+) -> np.ndarray:
     """Solar heating only (the user's own description), plus elevation-based lapse-rate
     cooling -- kept as part of the *same* base-heating formula rather than a separate causal
     channel (mountains being cold is a consequence of solar heating at altitude, not an
-    extra input)."""
-    base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row[:, None]
+    extra input). Radiative scaling happens in Kelvin before the lapse subtraction (RFC 0025 §2)."""
+    base = compute_land_sea_level_temperature(insolation_row, world, spectral_gain)[:, None]
     altitude_cooling = LAPSE_RATE_C_PER_KM * np.clip(elevation_m, 0.0, None) / 1000.0
     return base - altitude_cooling
 
@@ -319,10 +347,16 @@ def air_temperature_at_elevation(
     ) / 1000.0
 
 
-def compute_ocean_temperature_baseline(insolation_row: np.ndarray, height: int, width: int) -> np.ndarray:
+def compute_ocean_temperature_baseline(
+    insolation_row: np.ndarray,
+    height: int,
+    width: int,
+    world: "World | None" = None,
+    spectral_gain: float | None = None,
+) -> np.ndarray:
     """Pre-advection zonal baseline -- narrower range and a freezing floor relative to land,
     since water has far more thermal inertia."""
-    base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * insolation_row[:, None]
+    base = compute_ocean_sea_level_temperature(insolation_row, world, spectral_gain)[:, None]
     return np.repeat(base, width, axis=1) if base.shape[1] == 1 else base
 
 
@@ -650,9 +684,10 @@ def compute_climate(
         node_cloud = plates.gather_node_positions(world.plates)
     elevation_m, is_ocean, lake_depth_m, _, _ = _sample_elevation_and_crust(world, world_xyz, node_cloud=node_cloud)
 
-    insolation_row = compute_heating_index(lat_deg, world.axial_tilt_deg, world.solar_multiplier)
-    land_temperature_c = compute_land_temperature(insolation_row, elevation_m)
-    ocean_baseline_c = compute_ocean_temperature_baseline(insolation_row, height, width)
+    effective_tilt = planet.effective_axial_tilt_deg(world)
+    insolation_row = compute_heating_index(lat_deg, effective_tilt, 1.0)
+    land_temperature_c = compute_land_temperature(insolation_row, elevation_m, world=world)
+    ocean_baseline_c = compute_ocean_temperature_baseline(insolation_row, height, width, world=world)
 
     cooling = ice_age_cooling_c(world)
     land_temperature_c -= cooling
@@ -704,7 +739,7 @@ def compute_climate(
         ),
         swell_rows=swell_rows,
         swell_cols=swell_cols,
-        insolation_w_m2=compute_insolation_w_m2(lat_deg, world.axial_tilt_deg, world.solar_multiplier),
+        insolation_w_m2=compute_insolation_w_m2(lat_deg, effective_tilt, world.solar_multiplier),
         moisture_history=moisture_history,
     )
 
@@ -721,7 +756,8 @@ def classify_surface_biomes(
     ice = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, is_ocean)
     return biomes.smooth_biome_field(
         display_temp, precipitation_mm, elevation_m, slope, is_ocean, world.sea_level_m,
-        lat_deg=lat_deg, axial_tilt_deg=world.axial_tilt_deg,
+        lat_deg=lat_deg, axial_tilt_deg=planet.effective_axial_tilt_deg(world),
+        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_land(world),
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
     )
 

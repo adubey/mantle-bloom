@@ -7,7 +7,6 @@ use pyo3::exceptions::{PyNotImplementedError, PyValueError};
 use pyo3::prelude::*;
 use rayon::prelude::*;
 
-const CORIOLIS_OMEGA_RAD_S: f64 = 7.2921e-5;
 const AIR_DENSITY_KG_M3: f64 = 1.2;
 const BASE_DRAG_PER_S: f64 = 2e-5;
 const BOUNDARY_LAYER_DEPTH_M: f64 = 1000.0;
@@ -92,8 +91,9 @@ pub fn solve_pixel_balance(
     ridge_height: f64,
     relief_x: f64,
     relief_y: f64,
+    omega_rad_s: f64,
 ) -> (f64, f64, f64, f64) {
-    let f = 2.0 * CORIOLIS_OMEGA_RAD_S * z;
+    let f = 2.0 * omega_rad_s * z;
     let force = px.hypot(py) / AIR_DENSITY_KG_M3;
     let mut speed = force / f.hypot(BASE_DRAG_PER_S);
     for _ in 0..NEWTON_DRAG_ITERS {
@@ -144,6 +144,7 @@ fn solve_season_core(
     relief_x: &[f64],
     relief_y: &[f64],
     geom: &StencilGeometry<'_>,
+    omega_rad_s: f64,
 ) -> (Vec<f64>, Vec<f64>, Vec<f64>, f64) {
     let n = geom.n;
     let (px, py) = least_squares_gradient(
@@ -176,6 +177,7 @@ fn solve_season_core(
                 ridge_height[i],
                 relief_x[i],
                 relief_y[i],
+                omega_rad_s,
             );
             *u_i = out_u;
             *v_i = out_v;
@@ -205,6 +207,7 @@ pub fn solve_seasonal_winds_rs<'py>(
     dx: PyReadonlyArray2<'py, f32>,
     dy: PyReadonlyArray2<'py, f32>,
     inv: PyReadonlyArray3<'py, f32>,
+    omega_rad_s: f64,
 ) -> PyResult<(
     Bound<'py, PyArray2<f64>>,
     Bound<'py, PyArray2<f64>>,
@@ -247,6 +250,9 @@ pub fn solve_seasonal_winds_rs<'py>(
     let pressure = pressure.as_slice()?.to_vec();
     if pressure.iter().any(|value| !value.is_finite()) {
         return Err(PyValueError::new_err("seasonal pressure must be finite"));
+    }
+    if !omega_rad_s.is_finite() || omega_rad_s <= 0.0 {
+        return Err(PyValueError::new_err("omega_rad_s must be finite and positive"));
     }
     let z = z.as_slice()?.to_vec();
     let cd = cd.as_slice()?.to_vec();
@@ -303,6 +309,7 @@ pub fn solve_seasonal_winds_rs<'py>(
                     &relief_x,
                     &relief_y,
                     &geom,
+                    omega_rad_s,
                 )
             })
             .collect()
@@ -347,7 +354,7 @@ mod tests {
     fn zero_gradient_gives_zero_wind_and_eddy_floor() {
         for z in [-1.0, 0.0, 0.5, 1.0] {
             let (u, v, eff, res) =
-                solve_pixel_balance(0.0, 0.0, z, 0.001367, 1.0, 0.0, 2.3, 0.0, 0.0, 0.0);
+                solve_pixel_balance(0.0, 0.0, z, 0.001367, 1.0, 0.0, 2.3, 0.0, 0.0, 0.0, 7.2921e-5);
             assert_eq!(u, 0.0);
             assert_eq!(v, 0.0);
             assert!((eff - 2.3).abs() < 1e-15);
@@ -360,7 +367,7 @@ mod tests {
         // Equatorward pressure increase (py < 0 in NH, py > 0 in SH) drives westerlies (u > 0).
         for (z, py) in [(-0.7, 0.002), (0.0, 0.001), (0.5, -0.002), (0.95, -0.002)] {
             let (u, _v, eff, res) =
-                solve_pixel_balance(0.0, py, z, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0);
+                solve_pixel_balance(0.0, py, z, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0, 7.2921e-5);
             assert!(res < 1e-12, "residual {res} exceeded 1e-12 at z={z}");
             if z != 0.0 {
                 assert!(u > 0.0, "expected westerly u > 0 at z={z}, got {u}");
@@ -371,7 +378,7 @@ mod tests {
 
     #[test]
     fn pressure_driven_wind_is_continuous_through_the_equator() {
-        let wind = |z| solve_pixel_balance(0.001, 0.001, z, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0);
+        let wind = |z| solve_pixel_balance(0.001, 0.001, z, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0, 7.2921e-5);
         let (u0, v0, _, _) = wind(0.0);
         assert!(u0 < 0.0 && v0 < 0.0);
         for z in [-1e-8, 1e-8] {
@@ -383,7 +390,7 @@ mod tests {
 
     #[test]
     fn mirrored_pressure_gradients_mirror_the_meridional_wind() {
-        let wind = |z, py| solve_pixel_balance(0.0, py, z, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0);
+        let wind = |z, py| solve_pixel_balance(0.0, py, z, 0.001367, 1.0, 0.0, 1.8, 0.0, 0.0, 0.0, 7.2921e-5);
         let (u_north, v_north, _, _) = wind(0.05, -0.001);
         let (u_south, v_south, _, _) = wind(-0.05, 0.001);
         assert!(u_north > 0.0 && v_north > 0.0);
@@ -394,15 +401,15 @@ mod tests {
     #[test]
     fn orographic_blocking_reduces_upslope_and_preserves_downslope() {
         let (u_flat, v_flat, _, _) =
-            solve_pixel_balance(0.0, -0.002, 0.5, 0.001367, 1.0, 0.0, 2.0, 0.0, 0.0, 0.0);
+            solve_pixel_balance(0.0, -0.002, 0.5, 0.001367, 1.0, 0.0, 2.0, 0.0, 0.0, 0.0, 7.2921e-5);
         assert!(u_flat > 0.0);
         // Upslope terrain gradient pointing +x opposes +u wind.
         let (u_up, _, _, _) =
-            solve_pixel_balance(0.0, -0.002, 0.5, 0.001367, 1.0, 0.0, 2.0, 3000.0, 0.01, 0.0);
+            solve_pixel_balance(0.0, -0.002, 0.5, 0.001367, 1.0, 0.0, 2.0, 3000.0, 0.01, 0.0, 7.2921e-5);
         assert!(u_up < u_flat && u_up >= 0.0);
         // Downslope terrain gradient (-x) leaves wind unchanged.
         let (u_down, v_down, _, _) =
-            solve_pixel_balance(0.0, -0.002, 0.5, 0.001367, 1.0, 0.0, 2.0, 3000.0, -0.01, 0.0);
+            solve_pixel_balance(0.0, -0.002, 0.5, 0.001367, 1.0, 0.0, 2.0, 3000.0, -0.01, 0.0, 7.2921e-5);
         assert!((u_down - u_flat).abs() < 1e-15);
         assert!((v_down - v_flat).abs() < 1e-15);
     }
@@ -411,7 +418,7 @@ mod tests {
     fn basis_rotation_preserves_vector_magnitude() {
         let theta = 0.73_f64;
         let (u0, v0, eff0, _) = solve_pixel_balance(
-            -0.001, 0.0015, 0.6, 0.0014, 1.0, 0.0, 2.2, 0.0, 0.0, 0.0,
+            -0.001, 0.0015, 0.6, 0.0014, 1.0, 0.0, 2.2, 0.0, 0.0, 0.0, 7.2921e-5,
         );
         let (u1, v1, eff1, _) = solve_pixel_balance(
             -0.001,
@@ -424,6 +431,7 @@ mod tests {
             0.0,
             0.0,
             0.0,
+            7.2921e-5,
         );
         assert!((u0.hypot(v0) - u1.hypot(v1)).abs() < 1e-14);
         assert!((eff0 - eff1).abs() < 1e-14);

@@ -89,3 +89,15 @@ def test_perennial_cover_ramps_smoothly_across_perennial_edge():
     assert ice.perennial_cover[0] == 0.0
     assert 0.0 < ice.perennial_cover[1] < 1.0
     assert ice.perennial_cover[2] == 1.0
+
+
+def test_ice_contrast_increases_melt_and_reduces_ice():
+    temperature = np.array([-6.0, -7.0, -8.0])
+    amplitude = np.array([10.0, 10.0, 10.0])
+    ocean = np.ones(3, dtype=bool)
+    normal = sea_ice.annual_balance(temperature, amplitude, ocean)
+    high = sea_ice.annual_balance(temperature, amplitude, ocean, ice_contrast=1.25)
+    low = sea_ice.annual_balance(temperature, amplitude, ocean, ice_contrast=0.75)
+    assert np.all(high.perennial_cover <= normal.perennial_cover)
+    assert np.all(normal.perennial_cover <= low.perennial_cover)
+    assert np.any(high.perennial_cover < low.perennial_cover)

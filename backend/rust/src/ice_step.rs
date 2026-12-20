@@ -118,6 +118,7 @@ fn solve_one_uniform_body(
     bare_acc: &[f64],
     dt_myr: f64,
     is_member: &[bool],
+    ice_contrast: f64,
 ) -> BodyOut {
     let (h, acc, sm, bm, excess) = solve_uniform_body(
         body_nodes,
@@ -129,6 +130,7 @@ fn solve_one_uniform_body(
         frictional,
         bed_frozen_snow,
         dt_myr,
+        ice_contrast,
     );
     let mut body_area_acc = NeumaierSum::default();
     for &u in body_nodes {
@@ -372,6 +374,7 @@ fn solve_one_plastic_body(
     bed_frozen_snow_mm=None,
     margin_hint_m=None,
     dijkstra_limit_m=None,
+    ice_contrast=1.0,
 ))]
 pub fn step_ice<'py>(
     py: Python<'py>,
@@ -392,6 +395,7 @@ pub fn step_ice<'py>(
     bed_frozen_snow_mm: Option<PyReadonlyArray1<'py, f64>>,
     margin_hint_m: Option<PyReadonlyArray1<'py, f64>>,
     dijkstra_limit_m: Option<f64>,
+    ice_contrast: f64,
 ) -> PyResult<Py<PyAny>> {
     let area = area_m2.as_slice()?;
     let elev = elevation.as_slice()?;
@@ -456,12 +460,12 @@ pub fn step_ice<'py>(
             };
             let fric_i = fric.map_or(0.0, |v| v[i]);
             let bfs_i = bfs.map(|v| v[i]);
-            let (ba, bs) = bare_rates_scalar(temp[i], amp[i], precip[i], bfs_i);
+            let (ba, bs) = bare_rates_scalar(temp[i], amp[i], precip[i], bfs_i, ice_contrast);
             let rb_net = if h_val == 0.0 {
                 ba - bs
             } else {
                 let (ra, rs, rb) =
-                    node_rates_scalar(h_val, temp[i], amp[i], precip[i], fric_i, bfs_i);
+                    node_rates_scalar(h_val, temp[i], amp[i], precip[i], fric_i, bfs_i, ice_contrast);
                 ra - rs - rb
             };
             let pos = elig && (rb_net > 0.0) && (!ocean[i] || h_val > 0.0);
@@ -683,6 +687,7 @@ pub fn step_ice<'py>(
                         bfs,
                         &bare_acc,
                         &bare_sm,
+                        ice_contrast,
                     );
                     for &u in d_nodes {
                         global_to_local[u] = -1;
@@ -702,7 +707,7 @@ pub fn step_ice<'py>(
                 let opening = compensated_dot_indexed(b_nodes, &h0, area);
                 let out_b = solve_one_uniform_body(
                     b_nodes, d_nodes, opening, area, &bed, ocean, precip, temp, amp, fric, bfs,
-                    &bare_acc, dt_myr, &members,
+                    &bare_acc, dt_myr, &members, ice_contrast,
                 );
                 ordered_outs[b] = Some(out_b);
             }
@@ -884,7 +889,7 @@ pub fn step_ice<'py>(
                 let fric_i = fric.map_or(0.0, |v| v[i]);
                 let bfs_i = bfs.map(|v| v[i]);
                 let (acc, sm, bm) =
-                    node_rates_scalar(thickness[i], temp[i], amp[i], precip[i], fric_i, bfs_i);
+                    node_rates_scalar(thickness[i], temp[i], amp[i], precip[i], fric_i, bfs_i, ice_contrast);
                 let bal_m_yr = covered[i] * (acc - sm - bm) / 1.0e6;
                 source[i] = (bal_m_yr - (depth[i] - opening_depth[i]) / years) * area[i];
                 masked_surface[i] = surface[i];

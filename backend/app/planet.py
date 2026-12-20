@@ -143,10 +143,20 @@ def _resolve_spectral_gain(world: "World | None", spectral_gain: float | None) -
     return star_spectrum(star_temperature).spectral_gain
 
 
-def radiative_factor(world: "World | None", spectral_gain: float | None = None) -> float:
+def radiative_factor(
+    world: "World | None",
+    spectral_gain: float | None = None,
+    *,
+    solar_multiplier: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+) -> float:
     """Bounded fourth-root radiative/greenhouse/star factor (RFC 0025 §2)."""
-    solar = _field(world, "solar_multiplier", 1.0)
-    tau = _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    solar = _field(world, "solar_multiplier", 1.0) if solar_multiplier is None else float(solar_multiplier)
+    tau = (
+        _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
+        if greenhouse_optical_depth is None
+        else float(greenhouse_optical_depth)
+    )
     gain = _resolve_spectral_gain(world, spectral_gain)
     if not all(math.isfinite(v) for v in (solar, tau, gain)):
         raise ValueError("radiative forcing inputs must be finite")
@@ -160,7 +170,14 @@ def radiative_factor(world: "World | None", spectral_gain: float | None = None) 
     return float(min(max(factor, RADIATIVE_FACTOR_MIN), RADIATIVE_FACTOR_MAX))
 
 
-def radiative_temperature_c(world: "World | None", calibrated_c, spectral_gain: float | None = None):
+def radiative_temperature_c(
+    world: "World | None",
+    calibrated_c,
+    spectral_gain: float | None = None,
+    *,
+    solar_multiplier: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+):
     """Scale a calibrated sea-level temperature in Celsius through the shared helper.
 
     The Kelvin conversion happens before scaling and lapse-rate cooling is applied by the
@@ -168,7 +185,12 @@ def radiative_temperature_c(world: "World | None", calibrated_c, spectral_gain: 
     default the input is returned unchanged. An omitted `spectral_gain` uses the world's
     star colour gain, so callers cannot silently drop `star_temperature_k`.
     """
-    factor = radiative_factor(world, spectral_gain=spectral_gain)
+    factor = radiative_factor(
+        world,
+        spectral_gain=spectral_gain,
+        solar_multiplier=solar_multiplier,
+        greenhouse_optical_depth=greenhouse_optical_depth,
+    )
     if factor == 1.0:
         return calibrated_c
     return (calibrated_c + 273.15) * factor - 273.15
@@ -398,6 +420,46 @@ def year_factor_land(world: "World | None") -> float:
 
 def year_factor_ocean(world: "World | None") -> float:
     return year_seasonal_factor(world, "ocean")
+
+
+def star_ice_contrast(world: "World | None") -> float:
+    """The world's star-colour snow/ice contrast gain (exactly 1.0 at 5772 K)."""
+    temperature = _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
+    return star_spectrum(temperature).ice_contrast
+
+
+def uses_legacy_saturation(world: "World | None") -> bool:
+    """True at Earth surface pressure; the helper guards above 90 °C on that path too.
+
+    Keeping the legacy Earth-calibrated column at default pressure preserves G0 bit parity
+    and continuity for small solar/star perturbations; non-default pressures use the
+    ideal-gas column with the 0.9×pressure cap (RFC 0025 §2).
+    """
+    if world is None:
+        return True
+    return _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR) == EARTH_ATMOSPHERE_PRESSURE_BAR
+
+
+def rotation_scale(world: "World | None" = None, omega_rad_s: float | None = None) -> float:
+    """Ω·R relative to Earth's physical rotation rate and radius."""
+    omega = angular_velocity_rad_s(world, "wind") if omega_rad_s is None else float(omega_rad_s)
+    earth_omega = _TWO_PI / (EARTH_DAY_HOURS * 3600.0)
+    return (omega * radius_m(world)) / (earth_omega * EARTH_RADIUS_M)
+
+
+def belt_latitudes(
+    world: "World | None" = None, omega_rad_s: float | None = None
+) -> tuple[float, float]:
+    """Bounded subtropical/subpolar pressure-belt latitudes (RFC 0025 §7)."""
+    if omega_rad_s is None and _field(world, "day_length_hours", EARTH_DAY_HOURS) == EARTH_DAY_HOURS:
+        if _field(world, "planet_radius_km", EARTH_RADIUS_KM) == EARTH_RADIUS_KM:
+            return 30.0, 60.0
+    scale = rotation_scale(world, omega_rad_s=omega_rad_s)
+    if not math.isfinite(scale) or scale <= 0.0:
+        raise ValueError(f"rotation scale must be finite and positive, got {scale}")
+    subtropical = min(max(30.0 / scale, 15.0), 60.0)
+    subpolar = min(max(60.0 / scale, 35.0), 80.0)
+    return subtropical, subpolar
 
 
 def boiling_point_c(pressure_bar: float) -> float:

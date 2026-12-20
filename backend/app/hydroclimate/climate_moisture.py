@@ -264,6 +264,8 @@ def _solve_season(
     initial_state: np.ndarray | None = None,
     paired_preconditioner: bool = False,
     coarse_start: bool = False,
+    surface_pressure_pa: float | None = None,
+    year_factor_ocean: float = 1.0,
 ) -> lfpm.LFPMSolution:
     u, v, speed = restrict_wind_to_parent(snapshot, wind_geometry, geometry.coarse)
     u, v = u * params.c_adv, v * params.c_adv
@@ -276,7 +278,7 @@ def _solve_season(
     # Match the G4 operation order before the coupled glacier march (#1110).
     beta = np.maximum(params.beta_min, terrain_beta * convergence_beta * marine_beta)
 
-    offset = 8.0 * np.sin(snapshot.declination_rad) * geometry.coarse.world_xyz[:, 2]
+    offset = 8.0 * np.sin(snapshot.declination_rad) * geometry.coarse.world_xyz[:, 2] * year_factor_ocean
     land_temp = surface.land_temperature_c + offset
     water_temp = np.where(surface.is_ocean, surface.sst_c + offset, land_temp)
     water_fraction = np.where(surface.is_ocean, 1.0, np.where(land_temp > 0.0, surface.land_water_fraction, 0.0))
@@ -284,10 +286,10 @@ def _solve_season(
     forcing = {
         "recycling": surface.recycling,
         "evap_rate_s": evaporation,
-        "saturation_kg_m2": lfpm.saturation_column(water_temp, params.hmix_m),
+        "saturation_kg_m2": lfpm.saturation_column(water_temp, params.hmix_m, surface_pressure_pa),
     }
     cloud_saturation = lfpm.saturation_column(
-        water_temp - closure.cloud_temperature_drop_c, params.hmix_m,
+        water_temp - closure.cloud_temperature_drop_c, params.hmix_m, surface_pressure_pa,
     )
     if layers.enabled:
         return _solve_layered_season(
@@ -473,6 +475,8 @@ def compute_seasonal_moisture(
     initial_states: tuple[np.ndarray, ...] | None = None,
     paired_preconditioner: bool = False,
     coarse_start: bool = False,
+    surface_pressure_pa: float | None = None,
+    year_factor_ocean: float = 1.0,
 ) -> SeasonalMoistureResult:
     """Solve one zero-tilt season or two solstices and return effective annual rainfall."""
     if len(winds) not in (1, 2):
@@ -492,7 +496,8 @@ def compute_seasonal_moisture(
     solve = partial(_solve_season, wind_geometry=wind_geometry, geometry=geometry,
                     surface=surface, terrain_beta=terrain_beta, marine_beta=marine_beta,
                     params=params, layers=layers, closure=closure,
-                    paired_preconditioner=paired_preconditioner, coarse_start=coarse_start)
+                    paired_preconditioner=paired_preconditioner, coarse_start=coarse_start,
+                    surface_pressure_pa=surface_pressure_pa, year_factor_ocean=year_factor_ocean)
     if len(winds) == 1:
         seasons = (solve(winds[0], initial_state=initial_states[0]),)
     else:
