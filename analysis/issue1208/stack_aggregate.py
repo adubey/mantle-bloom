@@ -7,8 +7,8 @@ d, dj = Path(sys.argv[1]), Path(sys.argv[2])
 R = {}
 for f in d.glob("*.json"):
     r = json.loads(f.read_text()); R.setdefault(r["arm"], {})[r["seed"]] = r["rows"]
-BASE = {"edge": "control", "ero10+cap+gw+capture+edge": "ero10+cap+gw+capture"}
-arms = [a for a in ("ero10", "ero10+cap", "ero10+cap+gw", "ero10+cap+gw+capture", "edge", "ero10+cap+gw+capture+edge") if a in R]
+BASE = {"edge": "control", "edgedown": "control", "edgebed": "control", "ero10+cap+gw+capture+edge": "ero10+cap+gw+capture", "ero10+cap+gw+capture+edgedown": "ero10+cap+gw+capture", "ero10+cap+gw+capture+edgebed": "ero10+cap+gw+capture"}
+arms = [a for a in ("ero10", "ero10+cap", "ero10+cap+gw", "ero10+cap+gw+capture", "edge", "ero10+cap+gw+capture+edge", "edgedown", "ero10+cap+gw+capture+edgedown", "edgebed", "ero10+cap+gw+capture+edgebed") if a in R]
 out = {"arms": arms, "seeds_per_arm": {a: len(R[a]) for a in R}}
 def late(x): v = np.nanmean(x[:, 15:], 1); return {"mean": float(np.nanmean(v)), "se": float(np.nanstd(v, ddof=1) / len(v) ** .5)}
 def get_below(r, key):

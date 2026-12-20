@@ -13,6 +13,13 @@ with D = centre - passage (the node rule's own depth, so the clip at the lowest 
 Only the call from hydrology.compute_hydrology is replaced; breaching's own search for pits to cut, and erosion, are unchanged.
 The first step, with no previous flow target, uses the node rule (counted in the log).
 
+Modes (install(mode)):
+  target   (first probe) the channel lowers only the edge to the node's own flow target / breach next hop.
+  downhill every neighbour j lower than node i (z_j < z_i) is reachable through i's channel at max(z_i - D_i, z_j).
+  bed      every neighbour whose ground is below i's channel floor (z_j < z_i - D_i) is reachable at z_i - D_i.
+In `downhill` and `bed` routing keeps its single flow target; only the lake hierarchy's crossing levels see all the edges.
+An edge's level is the lowest of the raw crossing max(z_i, z_j) and the open directed levels in either direction.
+
     from edge_channel import install, LOG
 """
 from __future__ import annotations
@@ -27,7 +34,7 @@ LOG: list = []
 STATE: dict = {"world": None}
 
 
-def install() -> None:
+def install(mode: str = "target") -> None:
     orig = breaching.interface_pass_elevation
 
     def edge_level(passage, neighbor_idx):
@@ -49,10 +56,22 @@ def install() -> None:
         cut = np.asarray(breach.notch_m, dtype=float) > 0.0
         target[cut] = np.asarray(breach.next_hop, dtype=np.int64)[cut]
         nb = np.asarray(neighbor_idx)
-        own = elevation[:, None] - np.where(nb == target[:, None], depth[:, None], 0.0)          # i's side of edge (i, j)
-        back = np.where(target[np.maximum(nb, 0)] == np.arange(n)[:, None], depth[np.maximum(nb, 0)], 0.0)
-        other = elevation[np.maximum(nb, 0)] - back                                              # j's side
-        edge = np.maximum(own, other)
+        if mode == "target":
+            own = elevation[:, None] - np.where(nb == target[:, None], depth[:, None], 0.0)          # i's side of edge (i, j)
+            back = np.where(target[np.maximum(nb, 0)] == np.arange(n)[:, None], depth[np.maximum(nb, 0)], 0.0)
+            other = elevation[np.maximum(nb, 0)] - back                                              # j's side
+            edge = np.maximum(own, other)
+        else:
+            safe = np.maximum(nb, 0)
+            zi, zj, bed = elevation[:, None], elevation[safe], (elevation - depth)[:, None]
+            if mode == "downhill":
+                directed = np.where(zj < zi, np.maximum(bed, zj), np.inf)
+            else:  # bed
+                directed = np.where(zj < bed, bed, np.inf)
+            directed = np.where(nb >= 0, directed, np.inf)
+            match = nb[safe] == np.arange(n)[:, None, None]                                           # (n, k, k): slot s of j points back at i
+            reverse = np.where(match, directed[safe], np.inf).min(axis=2)
+            edge = np.minimum(np.maximum(zi, zj), np.minimum(directed, reverse))
         edge = np.where(nb >= 0, edge, node_rule)
         raised = (edge > node_rule + 1e-9) & (nb >= 0)
         LOG.append({"fallback_node_rule": False, "edges": int((nb >= 0).sum()), "edges_raised": int(raised.sum()),
