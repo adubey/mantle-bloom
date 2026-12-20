@@ -8,6 +8,7 @@ the exact Earth default so an old save or a default world remains bit-identical.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 from typing import TYPE_CHECKING
 
@@ -139,10 +140,14 @@ def radiative_factor(world: "World | None", spectral_gain: float = 1.0) -> float
     """Bounded fourth-root radiative/greenhouse/star factor (RFC 0025 §2)."""
     solar = _field(world, "solar_multiplier", 1.0)
     tau = _field(world, "greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    if not all(math.isfinite(v) for v in (solar, tau, spectral_gain)):
+        raise ValueError("radiative forcing inputs must be finite")
+    if solar < 0.0 or tau < -1.0 or spectral_gain < 0.0:
+        raise ValueError("radiative forcing inputs must be nonnegative")
     if solar == 1.0 and tau == GREENHOUSE_OPTICAL_DEPTH_EARTH and spectral_gain == 1.0:
         return 1.0
-    flux_ratio = max(solar * spectral_gain, 0.0)
-    greenhouse_ratio = max(1.0 + tau, 0.0) / (1.0 + GREENHOUSE_OPTICAL_DEPTH_EARTH)
+    flux_ratio = solar * spectral_gain
+    greenhouse_ratio = (1.0 + tau) / (1.0 + GREENHOUSE_OPTICAL_DEPTH_EARTH)
     factor = (flux_ratio**0.25) * (greenhouse_ratio**0.25)
     return float(min(max(factor, RADIATIVE_FACTOR_MIN), RADIATIVE_FACTOR_MAX))
 
@@ -160,6 +165,7 @@ def radiative_temperature_c(world: "World | None", calibrated_c, spectral_gain: 
     return (calibrated_c + 273.15) * factor - 273.15
 
 
+@lru_cache(maxsize=64)
 def _blackbody_short_fraction(star_temperature_k: float) -> float:
     """Fraction of total blackbody power emitted below `STAR_SPLIT_WAVELENGTH_M`."""
     if not math.isfinite(star_temperature_k) or star_temperature_k <= 0.0:
@@ -201,6 +207,7 @@ def _clipped_ratio(value: float, bounds: tuple[float, float]) -> float:
     return float(min(max(value, bounds[0]), bounds[1]))
 
 
+@lru_cache(maxsize=64)
 def star_spectrum(star_temperature_k: float) -> StarSpectrum:
     """Full-spectrum Planck split at 700 nm, RGB swatch, global gain and ice contrast."""
     if not math.isfinite(star_temperature_k) or star_temperature_k <= 0.0:
@@ -241,7 +248,9 @@ def star_rgb(star_temperature_k: float) -> tuple[int, int, int]:
 
 def pressure_factor(world: "World | None") -> float:
     """Bounded atmospheric heat-capacity damping of seasonal temperature amplitude."""
-    pressure = max(_field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR), 1e-9)
+    pressure = _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR)
+    if not math.isfinite(pressure) or pressure <= 0.0:
+        raise ValueError(f"atmosphere_pressure_bar must be finite and positive, got {pressure}")
     if pressure == EARTH_ATMOSPHERE_PRESSURE_BAR:
         return 1.0
     factor = (pressure / EARTH_ATMOSPHERE_PRESSURE_BAR) ** (-PRESSURE_SEASONAL_DAMPING_EXPONENT)
@@ -252,6 +261,8 @@ def tidal_index(world: "World | None") -> float:
     """Tidal forcing index T = count · size³, normalised to 1 for Earth's Moon."""
     count = _field(world, "moon_count", 1.0)
     size = _field(world, "moon_size_earth_moons", 1.0)
+    if not all(math.isfinite(v) for v in (count, size)) or count < 0.0 or size < 0.0:
+        raise ValueError("moon count and size must be finite and nonnegative")
     return float(count) * (size / EARTH_MOON_RADIUS_RATIO) ** 3
 
 
@@ -266,9 +277,60 @@ def tidal_erosion_factor(tidal_index_value: float) -> float:
     return float(min(max(raw, TIDAL_EROSION_FACTOR_RANGE[0]), TIDAL_EROSION_FACTOR_RANGE[1]))
 
 
+_TWO_PI = 2.0 * math.pi
+
+
 def _tilt_at(base_deg: float, amplitude_deg: float, period_years: float, time_years: float) -> float:
-    raw = base_deg + amplitude_deg * math.sin(2.0 * math.pi * time_years / period_years)
+    raw = base_deg + amplitude_deg * math.sin(_TWO_PI * time_years / period_years)
     return min(max(raw, 0.0), 90.0)
+
+
+def _threshold_phases(base: float, amplitude: float, threshold: float) -> list[float]:
+    ratio = (threshold - base) / amplitude
+    if ratio < -1.0 or ratio > 1.0:
+        return []
+    first = math.asin(ratio)
+    return [first % _TWO_PI, (math.pi - first) % _TWO_PI]
+
+
+def _clipped_sine_integral_short(base: float, amplitude: float, theta_a: float, theta_b: float) -> float:
+    """Exact ∫ clip(base + amplitude·sin θ, 0, 90) dθ over an interval up to one period."""
+    cuts = [theta_a, theta_b]
+    for threshold in (0.0, 90.0):
+        for phase in _threshold_phases(base, amplitude, threshold):
+            k0 = math.floor(theta_a / _TWO_PI)
+            k1 = math.ceil(theta_b / _TWO_PI)
+            for k in range(k0, k1 + 1):
+                candidate = phase + k * _TWO_PI
+                if theta_a < candidate < theta_b:
+                    cuts.append(candidate)
+    cuts.sort()
+    total = 0.0
+    for lo, hi in zip(cuts, cuts[1:]):
+        if hi <= lo:
+            continue
+        value = base + amplitude * math.sin(0.5 * (lo + hi))
+        if value <= 0.0:
+            continue
+        if value >= 90.0:
+            total += 90.0 * (hi - lo)
+        else:
+            total += base * (hi - lo) + amplitude * (math.cos(lo) - math.cos(hi))
+    return total
+
+
+def _clipped_sine_integral(base: float, amplitude: float, theta_a: float, theta_b: float) -> float:
+    """Integral over arbitrary phases, splitting into complete periods plus a residual."""
+    if theta_b <= theta_a:
+        return 0.0
+    span = theta_b - theta_a
+    cycles = int(span // _TWO_PI)
+    residual = span - cycles * _TWO_PI
+    total = cycles * _clipped_sine_integral_short(base, amplitude, 0.0, _TWO_PI)
+    if residual > 0.0:
+        start = theta_a % _TWO_PI
+        total += _clipped_sine_integral_short(base, amplitude, start, start + residual)
+    return total
 
 
 def effective_axial_tilt_deg(
@@ -276,7 +338,12 @@ def effective_axial_tilt_deg(
     elapsed_years: float | None = None,
     last_step_years: float | None = None,
 ) -> float:
-    """Obliquity at `elapsed_years`, averaged over the last step with complete-period splitting."""
+    """Obliquity at `elapsed_years`, averaged over the last step with complete-period splitting.
+
+    The clipped sinusoid is integrated analytically (complete periods plus a residual) rather
+    than by fixed midpoint samples: RFC 0025 §5's midpoint prescription has a ~0.08° bias over
+    a half cycle, which cannot meet G2's 1e-6 quadrature tolerance (PR #1284 review).
+    """
     base = _field(world, "axial_tilt_deg", 23.5)
     amplitude = _field(world, "obliquity_wobble_deg", 0.0)
     if amplitude == 0.0:
@@ -288,23 +355,10 @@ def effective_axial_tilt_deg(
     dt = _field(world, "last_step_years", 0.0) if last_step_years is None else float(last_step_years)
     if dt <= 0.0:
         return _tilt_at(base, amplitude, period, t)
-    cycles = math.floor(dt / period)
-    residual = dt - cycles * period
-    total = 0.0
-    if cycles > 0:
-        full_mean = sum(
-            _tilt_at(base, amplitude, period, (k + 0.5) / 16.0 * period) for k in range(16)
-        ) / 16.0
-        total += cycles * period * full_mean
-    if residual > 0.0:
-        nodes = max(1, math.ceil(8.0 * residual / period))
-        start = t - residual
-        residual_mean = sum(
-            _tilt_at(base, amplitude, period, start + (k + 0.5) * residual / nodes)
-            for k in range(nodes)
-        ) / nodes
-        total += residual * residual_mean
-    return float(total / dt)
+    theta_a = _TWO_PI * (t - dt) / period
+    theta_b = _TWO_PI * t / period
+    integral = _clipped_sine_integral(base, amplitude, theta_a, theta_b)
+    return float(integral / (theta_b - theta_a))
 
 
 def year_seasonal_factor(world: "World | None", surface: str = "land") -> float:
@@ -355,9 +409,10 @@ def bulk_density_earth(world: "World | None" = None) -> float:
 def _sea_level_max_temperature_c(world: "World | None") -> float:
     from .hydroclimate import insolation
 
-    axial_tilt = _field(world, "axial_tilt_deg", 23.5)
-    solar = _field(world, "solar_multiplier", 1.0)
-    heating = float(insolation.compute_heating_index(np.array([0.0]), axial_tilt, solar)[0])
+    axial_tilt = effective_axial_tilt_deg(world)
+    # The calibrated heating index is the Earth-normalised baseline; solar and star forcing
+    # enter once through radiative_temperature_c (RFC 0025 §2, PR #1284 review).
+    heating = float(insolation.compute_heating_index(np.array([0.0]), axial_tilt, 1.0)[0])
     land_c = insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating
     ocean_c = insolation.WATER_TEMP_MIN_C + insolation.WATER_TEMP_RANGE_C * heating
     star_temperature = _field(world, "star_temperature_k", EARTH_SOLAR_TEMP_K)
@@ -375,13 +430,14 @@ def validity_warnings(world: "World | None") -> list[str]:
         warnings.append(
             f"Surface pressure {pressure:g} bar is below water's triple point; liquid water is not stable."
         )
-    boiling = boiling_point_c(pressure)
-    max_temp = _sea_level_max_temperature_c(world)
-    if max_temp > boiling:
-        warnings.append(
-            f"Sea-level temperature {max_temp:.1f} °C exceeds water's boiling point {boiling:.1f} °C "
-            f"at {pressure:g} bar."
-        )
+    else:
+        boiling = boiling_point_c(pressure)
+        max_temp = _sea_level_max_temperature_c(world)
+        if max_temp > boiling:
+            warnings.append(
+                f"Sea-level temperature {max_temp:.1f} °C exceeds water's boiling point {boiling:.1f} °C "
+                f"at {pressure:g} bar."
+            )
     omega = 2.0 * math.pi / (_field(world, "day_length_hours", EARTH_DAY_HOURS) * 3600.0)
     if omega * omega * radius_m(world) > gravity_m_s2(world):
         warnings.append("Rotation is fast enough for centrifugal force to exceed surface gravity (rotational breakup).")

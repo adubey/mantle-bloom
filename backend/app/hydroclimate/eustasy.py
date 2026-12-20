@@ -600,6 +600,10 @@ def initialize_water_budget(world: "World") -> None:
     (0 at generation, non-zero when this is the backfill for a mid-run save), so the stored
     number is always the world's *total* surface water."""
     world.ocean_water_volume_m3 = water_volume_for_sea_level(world, world.sea_level_m) + trapped_water_volume_m3(world)
+    # Snapshot the generation-time reference budget once (RFC 0025 §3). Legacy saves without
+    # the field get it from persistence's backfill instead, preserving their load-time budget.
+    if getattr(world, "reference_water_volume_m3", None) is None:
+        world.reference_water_volume_m3 = world.ocean_water_volume_m3
 
 
 @trace.traced("Balancing sea level", trace.SURFACE, user=True)

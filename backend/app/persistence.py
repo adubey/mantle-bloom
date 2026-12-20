@@ -813,7 +813,7 @@ def _backfill_water_budget(world: World) -> None:
 
         eustasy.initialize_water_budget(world)
     # An old save's multiplier reference is its load-time budget, so multiplier 1.0 keeps
-    # the loaded shoreline; new saves keep the generation-time baseline (RFC 0025 §3).
+    # the loaded shoreline; new saves already carry the generation-time snapshot (RFC 0025 §3).
     if getattr(world, "reference_water_volume_m3", None) is None:
         world.reference_water_volume_m3 = world.ocean_water_volume_m3
 

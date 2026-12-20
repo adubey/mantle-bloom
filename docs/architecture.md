@@ -777,6 +777,10 @@ worldsketch.py       parses an outline sketch (Generate World's "Premade worlds"
                      simulation-model/making-and-tuning.md#outline-sketches. Consumed by lithosphere_plate.py's
                      generate_plates (its `sketch` param), not part of the per-step pipeline
 world.py             World/Plate orchestration: generate_world, step_world
+planet.py            per-world planetary parameters (RFC 0025): canonical Earth constants,
+                     supported ranges/validation, and pure helpers for the radiative/greenhouse/
+                     star, pressure, tidal wave-erosion, obliquity-wobble, year-response and
+                     validity-warning channels
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates
 hydroclimate/        climate, hydrology, and surface-process package: atmospheric and
                      diagnostic climate, flow routing/lakes, erosion, geology, eustasy,

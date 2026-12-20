@@ -74,6 +74,15 @@ def test_generate_world_snapshots_the_budget_and_keeps_sea_level_at_zero():
     assert abs(world.sea_level_m) < 1.0
 
 
+def test_initialize_water_budget_snapshots_reference_once():
+    world = generate_world(seed=5, num_plates=6, node_density=0.3, cratons_first=False)
+    assert world.reference_water_volume_m3 == pytest.approx(world.ocean_water_volume_m3)
+    original = world.reference_water_volume_m3
+    world.reference_water_volume_m3 = 2.0 * original
+    eustasy.initialize_water_budget(world)
+    assert world.reference_water_volume_m3 == pytest.approx(2.0 * original)
+
+
 def test_set_sea_level_via_water_budget_is_conserved_across_a_step():
     world = generate_world(seed=9, num_plates=8, continental_fraction=0.5, node_density=0.3)
     world.simulate_plate_movement = False

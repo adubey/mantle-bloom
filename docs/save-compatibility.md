@@ -174,6 +174,16 @@ left unchanged on load; only newly generated worlds receive negative starting ag
 an existing save anyway, run `bin/debug/date_saved_world.py` (#747), which writes a separate
 copy with ages read from the ridges and cratons at the save's time.
 
+**Planet parameters.** RFC 0025 adds plain-scalar `World` fields with Earth defaults
+(`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
+`greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
+`star_temperature_k`, `obliquity_wobble_deg`, `obliquity_wobble_period_years`,
+`last_step_years`, `moon_count`, `moon_size_earth_moons`, `day_length_hours` and
+`year_length_earth_years`). Older saves fall through to the class defaults. A save without
+`reference_water_volume_m3` backfills it from its loaded total water budget so multiplier 1.0
+keeps the saved shoreline; a saved zero reference stays zero, and new saves carry the
+generation-time snapshot.
+
 **Fields a build retires.** A v5 save rebuilds each saved dataclass, such as the hydrology
 cache, from its saved fields, so a field this build no longer declares would fail the load.
 `npz_save._RETIRED_FIELDS` lists such fields by class, and the loader drops them before
