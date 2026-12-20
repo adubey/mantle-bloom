@@ -37,6 +37,16 @@ def test_parse_reviewer_spec_and_aliases():
         "default",
         "cli",
     )
+    assert pr_mod.parse_reviewer_spec(
+        "deepseek:deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214:high", mode="cli"
+    ) == (
+        "deepseek",
+        "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "high",
+        "cli",
+    )
+    assert pr_mod.parse_reviewer_spec("deepinfra")[0] == "deepseek"
+    assert pr_mod.parse_reviewer_spec("opencode")[0] == "deepseek"
     with pytest.raises(ValueError, match="Invalid reviewer"):
         pr_mod.parse_reviewer_spec("")
     with pytest.raises(ValueError, match="too many colons"):
@@ -276,6 +286,27 @@ def test_build_cli_command_passes_model_and_reasoning(tmp_path):
         "-p",
     ]
     assert "PR #825" in agy_cmd[10]
+
+    deepseek_slot = pr_mod.ReviewSlot(
+        "deepseek",
+        "deepseek",
+        "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "high",
+        "cli",
+    )
+    deepseek_cmd = pr_mod.build_cli_command(req, deepseek_slot, tmp_path)
+    assert deepseek_cmd[1:10] == [
+        "run",
+        "--model",
+        "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214#high",
+        "--agent",
+        "build",
+        "--format",
+        "json",
+        "--auto",
+        "--archived",
+    ]
+    assert deepseek_cmd[-1].startswith("=== Peer Review Ticket: PR #825")
 
     unknown_slot = pr_mod.ReviewSlot("other", "other", "default", "default", "cli")
     with pytest.raises(ValueError, match="does not have a headless CLI builder"):
@@ -522,25 +553,33 @@ def test_model_tier_resolution_and_review_brief_comment_only(tmp_path):
     std_req = pr_mod.create_review_request(
         tmp_path,
         pr=960,
-        reviewer_specs=["gemini", "codex", "claude", "muse"],
+        reviewer_specs=["gemini", "codex", "claude", "deepseek", "muse"],
         default_model="standard",
     )
     assert {s.agent: s.model for s in std_req.slots} == {
         "antigravity": "gemini-4-hydrogen-medium",
         "codex": "gpt-6-luna",
         "claude": "sonnet",
+        "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214",
         "muse": "muse-wonder-1.0",
     }
 
     adv_req = pr_mod.create_review_request(
         tmp_path,
         pr=961,
-        reviewer_specs=["gemini:advanced", "codex:advanced", "claude:advanced", "muse:advanced"],
+        reviewer_specs=[
+            "gemini:advanced",
+            "codex:advanced",
+            "claude:advanced",
+            "deepseek:advanced",
+            "muse:advanced",
+        ],
     )
     assert {s.agent: s.model for s in adv_req.slots} == {
         "antigravity": "gemini-4-neon-high",
         "codex": "gpt-6.2-sol",
         "claude": "opus",
+        "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813",
         "muse": "muse-wonder-1.0",
     }
 
