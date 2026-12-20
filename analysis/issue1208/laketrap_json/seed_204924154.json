@@ -1,0 +1,1886 @@
+{
+ "seed": 204924154,
+ "seconds": 32.2,
+ "rows": [
+  {
+   "step": 1,
+   "overflowing_all": {
+    "bodies": 175,
+    "trap_eff_flow_weighted": 0.3604976092413199,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9485714285714286
+   },
+   "closed": {
+    "bodies": 140,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 104,
+    "trap_eff_flow_weighted": 0.09553158554080873,
+    "trap_eff_median": 0.14992815282772148,
+    "share_bodies_below_50pct": 0.9903846153846154
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 46,
+    "trap_eff_flow_weighted": 0.17795946958343062,
+    "trap_eff_median": 0.15037987292766677,
+    "share_bodies_below_50pct": 0.9565217391304348
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 25,
+    "trap_eff_flow_weighted": 0.4836941654846175,
+    "trap_eff_median": 0.3268921136108852,
+    "share_bodies_below_50pct": 0.76
+   },
+   "balance_resid_max": 4.315932130952405e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 220,
+     "mean_retained_share": 0.14999999999999994,
+     "mean_retained_m": 0.4181727822192576
+    },
+    "2": {
+     "nodes": 160,
+     "mean_retained_share": 0.1503125,
+     "mean_retained_m": 0.3991782561962653
+    },
+    "3": {
+     "nodes": 131,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.3732893071963985
+    },
+    "4": {
+     "nodes": 120,
+     "mean_retained_share": 0.15041666666666664,
+     "mean_retained_m": 0.3642815893119228
+    },
+    "5": {
+     "nodes": 100,
+     "mean_retained_share": 0.152,
+     "mean_retained_m": 0.40331503430294047
+    },
+    "6": {
+     "nodes": 82,
+     "mean_retained_share": 0.1524390243902439,
+     "mean_retained_m": 0.49739226583894625
+    },
+    "7": {
+     "nodes": 73,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.5191260163081799
+    },
+    "8": {
+     "nodes": 56,
+     "mean_retained_share": 0.14464285714285713,
+     "mean_retained_m": 0.4487918032255472
+    },
+    "9": {
+     "nodes": 47,
+     "mean_retained_share": 0.14680851063829792,
+     "mean_retained_m": 0.40132330474038935
+    },
+    "10": {
+     "nodes": 46,
+     "mean_retained_share": 0.15000000000000005,
+     "mean_retained_m": 0.4165151997266559
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1353,
+    "mean_retained_share": 0.13314855875831483,
+    "mean_retained_m": 0.3664203173511686
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.40071904564064054,
+   "below_outlet_all_hops_mean_retained_share": 0.15004830917874393
+  },
+  {
+   "step": 2,
+   "overflowing_all": {
+    "bodies": 196,
+    "trap_eff_flow_weighted": 0.3515382573450611,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9489795918367347
+   },
+   "closed": {
+    "bodies": 128,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 108,
+    "trap_eff_flow_weighted": 0.041053329954415047,
+    "trap_eff_median": 0.06116380298921871,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 61,
+    "trap_eff_flow_weighted": 0.1946473690194244,
+    "trap_eff_median": 0.15000000000000002,
+    "share_bodies_below_50pct": 0.9508196721311475
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.4986869638360759,
+    "trap_eff_median": 0.3260455141380081,
+    "share_bodies_below_50pct": 0.7407407407407407
+   },
+   "balance_resid_max": 4.18548687432753e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 256,
+     "mean_retained_share": 0.14531249999999996,
+     "mean_retained_m": 0.6106369284461304
+    },
+    "2": {
+     "nodes": 185,
+     "mean_retained_share": 0.1478378378378378,
+     "mean_retained_m": 0.5447903231525939
+    },
+    "3": {
+     "nodes": 152,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.5616877354427053
+    },
+    "4": {
+     "nodes": 131,
+     "mean_retained_share": 0.1465648854961832,
+     "mean_retained_m": 0.6121614057407497
+    },
+    "5": {
+     "nodes": 112,
+     "mean_retained_share": 0.15312499999999998,
+     "mean_retained_m": 0.7020676633042747
+    },
+    "6": {
+     "nodes": 94,
+     "mean_retained_share": 0.15212765957446808,
+     "mean_retained_m": 0.7279292239103264
+    },
+    "7": {
+     "nodes": 78,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.8035030371504345
+    },
+    "8": {
+     "nodes": 57,
+     "mean_retained_share": 0.1473684210526316,
+     "mean_retained_m": 0.7163931048594729
+    },
+    "9": {
+     "nodes": 52,
+     "mean_retained_share": 0.14711538461538465,
+     "mean_retained_m": 0.6230285174336612
+    },
+    "10": {
+     "nodes": 48,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.6478023341219291
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1298,
+    "mean_retained_share": 0.13266563944530047,
+    "mean_retained_m": 0.5642331891753717
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5775477221799838,
+   "below_outlet_all_hops_mean_retained_share": 0.1484549356223176
+  },
+  {
+   "step": 3,
+   "overflowing_all": {
+    "bodies": 198,
+    "trap_eff_flow_weighted": 0.33119788073644874,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9494949494949495
+   },
+   "closed": {
+    "bodies": 126,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 110,
+    "trap_eff_flow_weighted": 0.04555460153013979,
+    "trap_eff_median": 0.07506795251052284,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 61,
+    "trap_eff_flow_weighted": 0.18809526807386565,
+    "trap_eff_median": 0.15000000000000002,
+    "share_bodies_below_50pct": 0.9508196721311475
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.46876758025802506,
+    "trap_eff_median": 0.32477612725071975,
+    "share_bodies_below_50pct": 0.7407407407407407
+   },
+   "balance_resid_max": 6.63356619302141e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 260,
+     "mean_retained_share": 0.14326923076923073,
+     "mean_retained_m": 0.6259450566967346
+    },
+    "2": {
+     "nodes": 195,
+     "mean_retained_share": 0.14717948717948715,
+     "mean_retained_m": 0.5369012021862866
+    },
+    "3": {
+     "nodes": 160,
+     "mean_retained_share": 0.14906249999999996,
+     "mean_retained_m": 0.5807604945220162
+    },
+    "4": {
+     "nodes": 136,
+     "mean_retained_share": 0.1466911764705882,
+     "mean_retained_m": 0.6248134700246905
+    },
+    "5": {
+     "nodes": 117,
+     "mean_retained_share": 0.15299145299145292,
+     "mean_retained_m": 0.6675949086667142
+    },
+    "6": {
+     "nodes": 96,
+     "mean_retained_share": 0.15208333333333332,
+     "mean_retained_m": 0.7966223311386406
+    },
+    "7": {
+     "nodes": 79,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.7620348293257537
+    },
+    "8": {
+     "nodes": 62,
+     "mean_retained_share": 0.14758064516129035,
+     "mean_retained_m": 0.706182532002601
+    },
+    "9": {
+     "nodes": 56,
+     "mean_retained_share": 0.14464285714285713,
+     "mean_retained_m": 0.644443323992318
+    },
+    "10": {
+     "nodes": 50,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.6841607828568904
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1333,
+    "mean_retained_share": 0.1308702175543886,
+    "mean_retained_m": 0.5120581116599099
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5859563061642268,
+   "below_outlet_all_hops_mean_retained_share": 0.14768786127167627
+  },
+  {
+   "step": 4,
+   "overflowing_all": {
+    "bodies": 207,
+    "trap_eff_flow_weighted": 0.3136992550546345,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9565217391304348
+   },
+   "closed": {
+    "bodies": 124,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 119,
+    "trap_eff_flow_weighted": 0.05259148580264015,
+    "trap_eff_median": 0.06924404694617664,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 63,
+    "trap_eff_flow_weighted": 0.18070252968222172,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9523809523809523
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 25,
+    "trap_eff_flow_weighted": 0.4549692161420608,
+    "trap_eff_median": 0.32538491493582805,
+    "share_bodies_below_50pct": 0.76
+   },
+   "balance_resid_max": 5.73488460395338e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 269,
+     "mean_retained_share": 0.14237918215613382,
+     "mean_retained_m": 0.6042698537336684
+    },
+    "2": {
+     "nodes": 204,
+     "mean_retained_share": 0.14730392156862743,
+     "mean_retained_m": 0.5087351661114387
+    },
+    "3": {
+     "nodes": 168,
+     "mean_retained_share": 0.14821428571428572,
+     "mean_retained_m": 0.5497491284982114
+    },
+    "4": {
+     "nodes": 141,
+     "mean_retained_share": 0.14680851063829786,
+     "mean_retained_m": 0.5963254471568128
+    },
+    "5": {
+     "nodes": 120,
+     "mean_retained_share": 0.15291666666666662,
+     "mean_retained_m": 0.703091137643527
+    },
+    "6": {
+     "nodes": 98,
+     "mean_retained_share": 0.14897959183673468,
+     "mean_retained_m": 0.7738865487471087
+    },
+    "7": {
+     "nodes": 83,
+     "mean_retained_share": 0.1463855421686747,
+     "mean_retained_m": 0.7546126557805132
+    },
+    "8": {
+     "nodes": 64,
+     "mean_retained_share": 0.14765625000000002,
+     "mean_retained_m": 0.7862592695966877
+    },
+    "9": {
+     "nodes": 59,
+     "mean_retained_share": 0.14491525423728818,
+     "mean_retained_m": 0.6851778383396687
+    },
+    "10": {
+     "nodes": 51,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7046694885827396
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1401,
+    "mean_retained_share": 0.12997858672376872,
+    "mean_retained_m": 0.5096757437689309
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5595763153335254,
+   "below_outlet_all_hops_mean_retained_share": 0.1469371519490851
+  },
+  {
+   "step": 5,
+   "overflowing_all": {
+    "bodies": 198,
+    "trap_eff_flow_weighted": 0.33261608057157166,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9494949494949495
+   },
+   "closed": {
+    "bodies": 122,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 109,
+    "trap_eff_flow_weighted": 0.05681300381976757,
+    "trap_eff_median": 0.09241203152487817,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 62,
+    "trap_eff_flow_weighted": 0.18086545623320385,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9516129032258065
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.4483559473987998,
+    "trap_eff_median": 0.32590027381578773,
+    "share_bodies_below_50pct": 0.7407407407407407
+   },
+   "balance_resid_max": 4.3343282619907943e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 277,
+     "mean_retained_share": 0.14422382671480147,
+     "mean_retained_m": 0.7517433310459339
+    },
+    "2": {
+     "nodes": 203,
+     "mean_retained_share": 0.14581280788177337,
+     "mean_retained_m": 0.6721660808010044
+    },
+    "3": {
+     "nodes": 165,
+     "mean_retained_share": 0.14909090909090908,
+     "mean_retained_m": 0.6763612051589706
+    },
+    "4": {
+     "nodes": 137,
+     "mean_retained_share": 0.14671532846715327,
+     "mean_retained_m": 0.6073835335209934
+    },
+    "5": {
+     "nodes": 117,
+     "mean_retained_share": 0.15299145299145292,
+     "mean_retained_m": 0.7281089788059254
+    },
+    "6": {
+     "nodes": 95,
+     "mean_retained_share": 0.1505263157894737,
+     "mean_retained_m": 0.8220515338429183
+    },
+    "7": {
+     "nodes": 81,
+     "mean_retained_share": 0.14999999999999997,
+     "mean_retained_m": 0.8873782476316556
+    },
+    "8": {
+     "nodes": 61,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.8159389559093501
+    },
+    "9": {
+     "nodes": 58,
+     "mean_retained_share": 0.1448275862068966,
+     "mean_retained_m": 0.7006470015119461
+    },
+    "10": {
+     "nodes": 51,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7153872796725054
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1292,
+    "mean_retained_share": 0.12805727554179566,
+    "mean_retained_m": 0.5348578803005127
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.7074142883000896,
+   "below_outlet_all_hops_mean_retained_share": 0.1476305220883534
+  },
+  {
+   "step": 6,
+   "overflowing_all": {
+    "bodies": 205,
+    "trap_eff_flow_weighted": 0.33816487763011266,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9512195121951219
+   },
+   "closed": {
+    "bodies": 120,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 110,
+    "trap_eff_flow_weighted": 0.05710120326026532,
+    "trap_eff_median": 0.08648133710803738,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 68,
+    "trap_eff_flow_weighted": 0.1750343025217582,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9558823529411765
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.4637183598618879,
+    "trap_eff_median": 0.32589313686840343,
+    "share_bodies_below_50pct": 0.7407407407407407
+   },
+   "balance_resid_max": 3.8911127701454185e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 271,
+     "mean_retained_share": 0.14760147601476015,
+     "mean_retained_m": 0.605125377680393
+    },
+    "2": {
+     "nodes": 202,
+     "mean_retained_share": 0.1522277227722772,
+     "mean_retained_m": 0.5943345051847694
+    },
+    "3": {
+     "nodes": 165,
+     "mean_retained_share": 0.1490909090909091,
+     "mean_retained_m": 0.595695256899577
+    },
+    "4": {
+     "nodes": 142,
+     "mean_retained_share": 0.14683098591549296,
+     "mean_retained_m": 0.5980746737372464
+    },
+    "5": {
+     "nodes": 116,
+     "mean_retained_share": 0.15301724137931028,
+     "mean_retained_m": 0.721503302776018
+    },
+    "6": {
+     "nodes": 94,
+     "mean_retained_share": 0.15212765957446808,
+     "mean_retained_m": 0.8252427680232587
+    },
+    "7": {
+     "nodes": 82,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.8966294444737575
+    },
+    "8": {
+     "nodes": 64,
+     "mean_retained_share": 0.14765625,
+     "mean_retained_m": 0.8883438240722863
+    },
+    "9": {
+     "nodes": 58,
+     "mean_retained_share": 0.1448275862068966,
+     "mean_retained_m": 0.7151613379527268
+    },
+    "10": {
+     "nodes": 50,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.692743504037168
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1296,
+    "mean_retained_share": 0.12731481481481483,
+    "mean_retained_m": 0.5235264780950185
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5992700075033545,
+   "below_outlet_all_hops_mean_retained_share": 0.14943729903536976
+  },
+  {
+   "step": 7,
+   "overflowing_all": {
+    "bodies": 196,
+    "trap_eff_flow_weighted": 0.3276980322477983,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9540816326530612
+   },
+   "closed": {
+    "bodies": 122,
+    "trap_eff_flow_weighted": 1.0000000000000002,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 108,
+    "trap_eff_flow_weighted": 0.05447685587395595,
+    "trap_eff_median": 0.07874848627930739,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 61,
+    "trap_eff_flow_weighted": 0.18075804118795483,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9672131147540983
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.4509146409223786,
+    "trap_eff_median": 0.3365572199135285,
+    "share_bodies_below_50pct": 0.7407407407407407
+   },
+   "balance_resid_max": 4.09726443966348e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 263,
+     "mean_retained_share": 0.14828897338403038,
+     "mean_retained_m": 0.6096186610465008
+    },
+    "2": {
+     "nodes": 203,
+     "mean_retained_share": 0.14679802955665022,
+     "mean_retained_m": 0.5260030805522553
+    },
+    "3": {
+     "nodes": 167,
+     "mean_retained_share": 0.14910179640718563,
+     "mean_retained_m": 0.5854130156558733
+    },
+    "4": {
+     "nodes": 140,
+     "mean_retained_share": 0.14678571428571427,
+     "mean_retained_m": 0.5892822557065863
+    },
+    "5": {
+     "nodes": 122,
+     "mean_retained_share": 0.15286885245901632,
+     "mean_retained_m": 0.7005083639687408
+    },
+    "6": {
+     "nodes": 101,
+     "mean_retained_share": 0.15198019801980198,
+     "mean_retained_m": 0.7801500462240342
+    },
+    "7": {
+     "nodes": 86,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.8545773133399305
+    },
+    "8": {
+     "nodes": 65,
+     "mean_retained_share": 0.14769230769230768,
+     "mean_retained_m": 0.8135339830823544
+    },
+    "9": {
+     "nodes": 58,
+     "mean_retained_share": 0.1448275862068966,
+     "mean_retained_m": 0.691705410519545
+    },
+    "10": {
+     "nodes": 54,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7406264305561264
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1369,
+    "mean_retained_share": 0.12808619430241053,
+    "mean_retained_m": 0.5103168343965012
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5764175463220668,
+   "below_outlet_all_hops_mean_retained_share": 0.14872915011914215
+  },
+  {
+   "step": 8,
+   "overflowing_all": {
+    "bodies": 209,
+    "trap_eff_flow_weighted": 0.34153959626659747,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9569377990430622
+   },
+   "closed": {
+    "bodies": 121,
+    "trap_eff_flow_weighted": 1.0000000000000002,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 116,
+    "trap_eff_flow_weighted": 0.043461167501800256,
+    "trap_eff_median": 0.0518546243802676,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 66,
+    "trap_eff_flow_weighted": 0.18500782211021755,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9545454545454546
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.47904154566204665,
+    "trap_eff_median": 0.31878574459422215,
+    "share_bodies_below_50pct": 0.7777777777777778
+   },
+   "balance_resid_max": 4.175691363311485e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 283,
+     "mean_retained_share": 0.14434628975265018,
+     "mean_retained_m": 0.5528051576875135
+    },
+    "2": {
+     "nodes": 207,
+     "mean_retained_share": 0.1480676328502415,
+     "mean_retained_m": 0.5177268795825754
+    },
+    "3": {
+     "nodes": 169,
+     "mean_retained_share": 0.14911242603550293,
+     "mean_retained_m": 0.5602388544732375
+    },
+    "4": {
+     "nodes": 139,
+     "mean_retained_share": 0.14676258992805755,
+     "mean_retained_m": 0.5578556579383015
+    },
+    "5": {
+     "nodes": 118,
+     "mean_retained_share": 0.15296610169491517,
+     "mean_retained_m": 0.6946875995612101
+    },
+    "6": {
+     "nodes": 96,
+     "mean_retained_share": 0.15208333333333332,
+     "mean_retained_m": 0.6940055240288182
+    },
+    "7": {
+     "nodes": 81,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.8024509694536303
+    },
+    "8": {
+     "nodes": 64,
+     "mean_retained_share": 0.1453125,
+     "mean_retained_m": 0.7685004586962484
+    },
+    "9": {
+     "nodes": 56,
+     "mean_retained_share": 0.14464285714285716,
+     "mean_retained_m": 0.699739532281963
+    },
+    "10": {
+     "nodes": 51,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7668999965596834
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1425,
+    "mean_retained_share": 0.12842105263157894,
+    "mean_retained_m": 0.4803083228203703
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5436930047118916,
+   "below_outlet_all_hops_mean_retained_share": 0.1479034810126582
+  },
+  {
+   "step": 9,
+   "overflowing_all": {
+    "bodies": 199,
+    "trap_eff_flow_weighted": 0.3446732876543215,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9447236180904522
+   },
+   "closed": {
+    "bodies": 119,
+    "trap_eff_flow_weighted": 1.0000000000000002,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 105,
+    "trap_eff_flow_weighted": 0.048286251470164604,
+    "trap_eff_median": 0.06920793257799449,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 67,
+    "trap_eff_flow_weighted": 0.1747094563781697,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9552238805970149
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.4897817511023355,
+    "trap_eff_median": 0.34119998168036,
+    "share_bodies_below_50pct": 0.7037037037037037
+   },
+   "balance_resid_max": 4.559182676216929e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 272,
+     "mean_retained_share": 0.14595588235294116,
+     "mean_retained_m": 0.733977726238194
+    },
+    "2": {
+     "nodes": 203,
+     "mean_retained_share": 0.15147783251231522,
+     "mean_retained_m": 0.658576708743783
+    },
+    "3": {
+     "nodes": 165,
+     "mean_retained_share": 0.14909090909090905,
+     "mean_retained_m": 0.5919460473508146
+    },
+    "4": {
+     "nodes": 139,
+     "mean_retained_share": 0.14676258992805755,
+     "mean_retained_m": 0.5556757174146806
+    },
+    "5": {
+     "nodes": 122,
+     "mean_retained_share": 0.15163934426229503,
+     "mean_retained_m": 0.666584286220369
+    },
+    "6": {
+     "nodes": 100,
+     "mean_retained_share": 0.152,
+     "mean_retained_m": 0.7460250668797118
+    },
+    "7": {
+     "nodes": 86,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.8371001516183596
+    },
+    "8": {
+     "nodes": 66,
+     "mean_retained_share": 0.14545454545454548,
+     "mean_retained_m": 0.8025233363129051
+    },
+    "9": {
+     "nodes": 59,
+     "mean_retained_share": 0.14491525423728818,
+     "mean_retained_m": 0.7823839082501418
+    },
+    "10": {
+     "nodes": 52,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7741982045577578
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1360,
+    "mean_retained_share": 0.1272794117647059,
+    "mean_retained_m": 0.5217608111533626
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.6734439237885329,
+   "below_outlet_all_hops_mean_retained_share": 0.14873417721518986
+  },
+  {
+   "step": 10,
+   "overflowing_all": {
+    "bodies": 208,
+    "trap_eff_flow_weighted": 0.33148709259834724,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9471153846153846
+   },
+   "closed": {
+    "bodies": 120,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 110,
+    "trap_eff_flow_weighted": 0.04556353875722378,
+    "trap_eff_median": 0.06732602226274201,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 70,
+    "trap_eff_flow_weighted": 0.15493479485297634,
+    "trap_eff_median": 0.1497100732742449,
+    "share_bodies_below_50pct": 0.9571428571428572
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 28,
+    "trap_eff_flow_weighted": 0.4998361464664097,
+    "trap_eff_median": 0.3157214084616178,
+    "share_bodies_below_50pct": 0.7142857142857143
+   },
+   "balance_resid_max": 4.111194298793612e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 279,
+     "mean_retained_share": 0.1496415770609319,
+     "mean_retained_m": 0.6255356085074869
+    },
+    "2": {
+     "nodes": 210,
+     "mean_retained_share": 0.14880952380952378,
+     "mean_retained_m": 0.6062276241864204
+    },
+    "3": {
+     "nodes": 173,
+     "mean_retained_share": 0.1491329479768786,
+     "mean_retained_m": 0.5886842614045027
+    },
+    "4": {
+     "nodes": 145,
+     "mean_retained_share": 0.1468965517241379,
+     "mean_retained_m": 0.5922182700435163
+    },
+    "5": {
+     "nodes": 125,
+     "mean_retained_share": 0.1527999999999999,
+     "mean_retained_m": 0.6693416787935285
+    },
+    "6": {
+     "nodes": 102,
+     "mean_retained_share": 0.15196078431372548,
+     "mean_retained_m": 0.7331023526586696
+    },
+    "7": {
+     "nodes": 85,
+     "mean_retained_share": 0.14999999999999997,
+     "mean_retained_m": 0.8331910425459877
+    },
+    "8": {
+     "nodes": 64,
+     "mean_retained_share": 0.1453125,
+     "mean_retained_m": 0.7614409245282914
+    },
+    "9": {
+     "nodes": 58,
+     "mean_retained_share": 0.1474137931034483,
+     "mean_retained_m": 0.7640393355224121
+    },
+    "10": {
+     "nodes": 55,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7883963995806291
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1326,
+    "mean_retained_share": 0.12692307692307694,
+    "mean_retained_m": 0.5348072603889454
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.6097803822896013,
+   "below_outlet_all_hops_mean_retained_share": 0.1493441358024691
+  },
+  {
+   "step": 11,
+   "overflowing_all": {
+    "bodies": 207,
+    "trap_eff_flow_weighted": 0.3575498804575516,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9468599033816425
+   },
+   "closed": {
+    "bodies": 119,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 111,
+    "trap_eff_flow_weighted": 0.044114365527781606,
+    "trap_eff_median": 0.055202513976594224,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 69,
+    "trap_eff_flow_weighted": 0.1858001933056297,
+    "trap_eff_median": 0.15,
+    "share_bodies_below_50pct": 0.9565217391304348
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.5034259699733454,
+    "trap_eff_median": 0.30188609247901993,
+    "share_bodies_below_50pct": 0.7037037037037037
+   },
+   "balance_resid_max": 4.630286161930299e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 270,
+     "mean_retained_share": 0.14407407407407405,
+     "mean_retained_m": 0.573623649488331
+    },
+    "2": {
+     "nodes": 201,
+     "mean_retained_share": 0.14477611940298504,
+     "mean_retained_m": 0.5533927123569191
+    },
+    "3": {
+     "nodes": 168,
+     "mean_retained_share": 0.14910714285714283,
+     "mean_retained_m": 0.5666578118664967
+    },
+    "4": {
+     "nodes": 142,
+     "mean_retained_share": 0.14577464788732397,
+     "mean_retained_m": 0.5369656411035846
+    },
+    "5": {
+     "nodes": 124,
+     "mean_retained_share": 0.1528225806451612,
+     "mean_retained_m": 0.7014713952152437
+    },
+    "6": {
+     "nodes": 104,
+     "mean_retained_share": 0.1504807692307692,
+     "mean_retained_m": 0.7465116836344349
+    },
+    "7": {
+     "nodes": 90,
+     "mean_retained_share": 0.14999999999999997,
+     "mean_retained_m": 0.7853552870048913
+    },
+    "8": {
+     "nodes": 73,
+     "mean_retained_share": 0.13767123287671232,
+     "mean_retained_m": 0.7588260759467292
+    },
+    "9": {
+     "nodes": 61,
+     "mean_retained_share": 0.1475409836065574,
+     "mean_retained_m": 0.8381776676276187
+    },
+    "10": {
+     "nodes": 55,
+     "mean_retained_share": 0.15000000000000008,
+     "mean_retained_m": 0.7797210792816059
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1351,
+    "mean_retained_share": 0.12612879348630643,
+    "mean_retained_m": 0.4778126223214559
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5654285335511137,
+   "below_outlet_all_hops_mean_retained_share": 0.1468555900621118
+  },
+  {
+   "step": 12,
+   "overflowing_all": {
+    "bodies": 218,
+    "trap_eff_flow_weighted": 0.3415350362380442,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9495412844036697
+   },
+   "closed": {
+    "bodies": 118,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 119,
+    "trap_eff_flow_weighted": 0.041110698424405234,
+    "trap_eff_median": 0.04640727983329927,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 72,
+    "trap_eff_flow_weighted": 0.18184349164259514,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9583333333333334
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 27,
+    "trap_eff_flow_weighted": 0.49935315821542775,
+    "trap_eff_median": 0.3262424596623956,
+    "share_bodies_below_50pct": 0.7037037037037037
+   },
+   "balance_resid_max": 4.622998880566845e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 290,
+     "mean_retained_share": 0.1463793103448276,
+     "mean_retained_m": 0.5895767631500707
+    },
+    "2": {
+     "nodes": 214,
+     "mean_retained_share": 0.1467289719626168,
+     "mean_retained_m": 0.6302242782924948
+    },
+    "3": {
+     "nodes": 177,
+     "mean_retained_share": 0.1483050847457627,
+     "mean_retained_m": 0.6573149621241695
+    },
+    "4": {
+     "nodes": 144,
+     "mean_retained_share": 0.14791666666666664,
+     "mean_retained_m": 0.6464035762346423
+    },
+    "5": {
+     "nodes": 123,
+     "mean_retained_share": 0.15284552845528449,
+     "mean_retained_m": 0.6913856545050143
+    },
+    "6": {
+     "nodes": 101,
+     "mean_retained_share": 0.15198019801980198,
+     "mean_retained_m": 0.7293333592915449
+    },
+    "7": {
+     "nodes": 86,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7890069932782096
+    },
+    "8": {
+     "nodes": 64,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.8268454704246624
+    },
+    "9": {
+     "nodes": 58,
+     "mean_retained_share": 0.1448275862068966,
+     "mean_retained_m": 0.7067712049802656
+    },
+    "10": {
+     "nodes": 52,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.709095015227576
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1393,
+    "mean_retained_share": 0.12674084709260586,
+    "mean_retained_m": 0.4519955672100435
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.6199559547196658,
+   "below_outlet_all_hops_mean_retained_share": 0.14839572192513367
+  },
+  {
+   "step": 13,
+   "overflowing_all": {
+    "bodies": 213,
+    "trap_eff_flow_weighted": 0.29970656369048826,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9530516431924883
+   },
+   "closed": {
+    "bodies": 117,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 111,
+    "trap_eff_flow_weighted": 0.0446471768154658,
+    "trap_eff_median": 0.058836108397705617,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 72,
+    "trap_eff_flow_weighted": 0.16576272543501241,
+    "trap_eff_median": 0.14967060973587812,
+    "share_bodies_below_50pct": 0.9583333333333334
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 30,
+    "trap_eff_flow_weighted": 0.4344645680674139,
+    "trap_eff_median": 0.3044384220912292,
+    "share_bodies_below_50pct": 0.7666666666666667
+   },
+   "balance_resid_max": 3.2628210944939867e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 288,
+     "mean_retained_share": 0.14618055555555554,
+     "mean_retained_m": 0.5752248235649547
+    },
+    "2": {
+     "nodes": 215,
+     "mean_retained_share": 0.15069767441860457,
+     "mean_retained_m": 0.6260789186665939
+    },
+    "3": {
+     "nodes": 179,
+     "mean_retained_share": 0.14748603351955306,
+     "mean_retained_m": 0.6199231872830804
+    },
+    "4": {
+     "nodes": 147,
+     "mean_retained_share": 0.14795918367346939,
+     "mean_retained_m": 0.624963149176145
+    },
+    "5": {
+     "nodes": 130,
+     "mean_retained_share": 0.15153846153846154,
+     "mean_retained_m": 0.7217579579712741
+    },
+    "6": {
+     "nodes": 105,
+     "mean_retained_share": 0.15190476190476188,
+     "mean_retained_m": 0.760904182729134
+    },
+    "7": {
+     "nodes": 91,
+     "mean_retained_share": 0.14999999999999997,
+     "mean_retained_m": 0.7867568204859983
+    },
+    "8": {
+     "nodes": 67,
+     "mean_retained_share": 0.14776119402985075,
+     "mean_retained_m": 0.8103934675971765
+    },
+    "9": {
+     "nodes": 60,
+     "mean_retained_share": 0.14500000000000002,
+     "mean_retained_m": 0.7417655470500562
+    },
+    "10": {
+     "nodes": 53,
+     "mean_retained_share": 0.15000000000000005,
+     "mean_retained_m": 0.7250894070373373
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1322,
+    "mean_retained_share": 0.1260590015128593,
+    "mean_retained_m": 0.483953100498362
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.6029882217356247,
+   "below_outlet_all_hops_mean_retained_share": 0.14868913857677904
+  },
+  {
+   "step": 14,
+   "overflowing_all": {
+    "bodies": 214,
+    "trap_eff_flow_weighted": 0.3008615716225532,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9579439252336449
+   },
+   "closed": {
+    "bodies": 116,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 114,
+    "trap_eff_flow_weighted": 0.03829940093785494,
+    "trap_eff_median": 0.05695728624132818,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 70,
+    "trap_eff_flow_weighted": 0.17487332994275268,
+    "trap_eff_median": 0.14966760173893123,
+    "share_bodies_below_50pct": 0.9571428571428572
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 30,
+    "trap_eff_flow_weighted": 0.4278672937294753,
+    "trap_eff_median": 0.2914829381452386,
+    "share_bodies_below_50pct": 0.8
+   },
+   "balance_resid_max": 4.889398025207822e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 274,
+     "mean_retained_share": 0.15072992700729926,
+     "mean_retained_m": 0.6023561697049825
+    },
+    "2": {
+     "nodes": 195,
+     "mean_retained_share": 0.1469230769230769,
+     "mean_retained_m": 0.5811441892693681
+    },
+    "3": {
+     "nodes": 163,
+     "mean_retained_share": 0.14907975460122697,
+     "mean_retained_m": 0.580680010614501
+    },
+    "4": {
+     "nodes": 139,
+     "mean_retained_share": 0.14784172661870504,
+     "mean_retained_m": 0.6052513972565496
+    },
+    "5": {
+     "nodes": 124,
+     "mean_retained_share": 0.1528225806451612,
+     "mean_retained_m": 0.7099114834268124
+    },
+    "6": {
+     "nodes": 104,
+     "mean_retained_share": 0.15192307692307688,
+     "mean_retained_m": 0.7233046219652681
+    },
+    "7": {
+     "nodes": 90,
+     "mean_retained_share": 0.14999999999999997,
+     "mean_retained_m": 0.7944408215805427
+    },
+    "8": {
+     "nodes": 66,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.8686682336346253
+    },
+    "9": {
+     "nodes": 57,
+     "mean_retained_share": 0.14473684210526316,
+     "mean_retained_m": 0.7090943386694512
+    },
+    "10": {
+     "nodes": 52,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.6727258460911443
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1304,
+    "mean_retained_share": 0.12618865030674845,
+    "mean_retained_m": 0.4800985891285624
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5902208055962905,
+   "below_outlet_all_hops_mean_retained_share": 0.14952531645569617
+  },
+  {
+   "step": 15,
+   "overflowing_all": {
+    "bodies": 219,
+    "trap_eff_flow_weighted": 0.2936083565164038,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.954337899543379
+   },
+   "closed": {
+    "bodies": 116,
+    "trap_eff_flow_weighted": 0.9999999999999999,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 119,
+    "trap_eff_flow_weighted": 0.037273564773554715,
+    "trap_eff_median": 0.055212347223830484,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 71,
+    "trap_eff_flow_weighted": 0.1678016797534333,
+    "trap_eff_median": 0.14990739477412107,
+    "share_bodies_below_50pct": 0.9577464788732394
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 29,
+    "trap_eff_flow_weighted": 0.43157707552243413,
+    "trap_eff_median": 0.3024997436049793,
+    "share_bodies_below_50pct": 0.7586206896551724
+   },
+   "balance_resid_max": 6.261590729044658e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 281,
+     "mean_retained_share": 0.1505338078291815,
+     "mean_retained_m": 0.583165459709827
+    },
+    "2": {
+     "nodes": 210,
+     "mean_retained_share": 0.14976190476190473,
+     "mean_retained_m": 0.6064923951870516
+    },
+    "3": {
+     "nodes": 171,
+     "mean_retained_share": 0.15116959064327481,
+     "mean_retained_m": 0.5910070210785761
+    },
+    "4": {
+     "nodes": 138,
+     "mean_retained_share": 0.1492753623188406,
+     "mean_retained_m": 0.5749647664090379
+    },
+    "5": {
+     "nodes": 124,
+     "mean_retained_share": 0.16129032258064507,
+     "mean_retained_m": 0.7685275278096246
+    },
+    "6": {
+     "nodes": 95,
+     "mean_retained_share": 0.15210526315789474,
+     "mean_retained_m": 0.7502631841039646
+    },
+    "7": {
+     "nodes": 84,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.763736711507749
+    },
+    "8": {
+     "nodes": 64,
+     "mean_retained_share": 0.1453125,
+     "mean_retained_m": 0.7068514154225289
+    },
+    "9": {
+     "nodes": 57,
+     "mean_retained_share": 0.1473684210526316,
+     "mean_retained_m": 0.7264966407835762
+    },
+    "10": {
+     "nodes": 53,
+     "mean_retained_share": 0.15000000000000005,
+     "mean_retained_m": 0.6783230866152579
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1390,
+    "mean_retained_share": 0.1266906474820144,
+    "mean_retained_m": 0.46882980399988056
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5925907821332004,
+   "below_outlet_all_hops_mean_retained_share": 0.15105716523101015
+  },
+  {
+   "step": 16,
+   "overflowing_all": {
+    "bodies": 218,
+    "trap_eff_flow_weighted": 0.3313417108572261,
+    "trap_eff_median": 0.14842358057707594,
+    "share_bodies_below_50pct": 0.9495412844036697
+   },
+   "closed": {
+    "bodies": 114,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 120,
+    "trap_eff_flow_weighted": 0.02927274854333823,
+    "trap_eff_median": 0.024826394175266817,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 68,
+    "trap_eff_flow_weighted": 0.1669492995482677,
+    "trap_eff_median": 0.14165229666370177,
+    "share_bodies_below_50pct": 0.9558823529411765
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 30,
+    "trap_eff_flow_weighted": 0.48507804125540427,
+    "trap_eff_median": 0.33997907065690597,
+    "share_bodies_below_50pct": 0.7333333333333333
+   },
+   "balance_resid_max": 7.616195853809886e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 264,
+     "mean_retained_share": 0.14299242424242425,
+     "mean_retained_m": 0.548508936769235
+    },
+    "2": {
+     "nodes": 190,
+     "mean_retained_share": 0.14605263157894738,
+     "mean_retained_m": 0.555380883878723
+    },
+    "3": {
+     "nodes": 155,
+     "mean_retained_share": 0.14903225806451612,
+     "mean_retained_m": 0.5811083587501173
+    },
+    "4": {
+     "nodes": 122,
+     "mean_retained_share": 0.14754098360655732,
+     "mean_retained_m": 0.6013374623252847
+    },
+    "5": {
+     "nodes": 107,
+     "mean_retained_share": 0.1532710280373831,
+     "mean_retained_m": 0.7694661222768041
+    },
+    "6": {
+     "nodes": 77,
+     "mean_retained_share": 0.15259740259740262,
+     "mean_retained_m": 0.8441941077859009
+    },
+    "7": {
+     "nodes": 67,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.9222060315597354
+    },
+    "8": {
+     "nodes": 43,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.9210122778760176
+    },
+    "9": {
+     "nodes": 39,
+     "mean_retained_share": 0.14230769230769236,
+     "mean_retained_m": 0.7602245351801497
+    },
+    "10": {
+     "nodes": 35,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7596534287157066
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1463,
+    "mean_retained_share": 0.1284688995215311,
+    "mean_retained_m": 0.46175112580124517
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5589499554192177,
+   "below_outlet_all_hops_mean_retained_share": 0.14745222929936305
+  },
+  {
+   "step": 17,
+   "overflowing_all": {
+    "bodies": 222,
+    "trap_eff_flow_weighted": 0.31225658313665106,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9504504504504504
+   },
+   "closed": {
+    "bodies": 117,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 122,
+    "trap_eff_flow_weighted": 0.034892285455462774,
+    "trap_eff_median": 0.06351713273672668,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 71,
+    "trap_eff_flow_weighted": 0.19836273304075228,
+    "trap_eff_median": 0.14975220327176575,
+    "share_bodies_below_50pct": 0.9436619718309859
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 29,
+    "trap_eff_flow_weighted": 0.45450938449257283,
+    "trap_eff_median": 0.3019310734648302,
+    "share_bodies_below_50pct": 0.7586206896551724
+   },
+   "balance_resid_max": 4.38125541799876e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 282,
+     "mean_retained_share": 0.151063829787234,
+     "mean_retained_m": 0.6150533140890743
+    },
+    "2": {
+     "nodes": 213,
+     "mean_retained_share": 0.1518779342723004,
+     "mean_retained_m": 0.6172148369264705
+    },
+    "3": {
+     "nodes": 172,
+     "mean_retained_share": 0.14825581395348839,
+     "mean_retained_m": 0.5996238179677307
+    },
+    "4": {
+     "nodes": 141,
+     "mean_retained_share": 0.14787234042553193,
+     "mean_retained_m": 0.5804734751020891
+    },
+    "5": {
+     "nodes": 125,
+     "mean_retained_share": 0.1527999999999999,
+     "mean_retained_m": 0.6535925235704898
+    },
+    "6": {
+     "nodes": 103,
+     "mean_retained_share": 0.15194174757281553,
+     "mean_retained_m": 0.6888954896716784
+    },
+    "7": {
+     "nodes": 88,
+     "mean_retained_share": 0.14999999999999994,
+     "mean_retained_m": 0.7436916114778795
+    },
+    "8": {
+     "nodes": 63,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7883882614304315
+    },
+    "9": {
+     "nodes": 56,
+     "mean_retained_share": 0.14464285714285716,
+     "mean_retained_m": 0.630154204742917
+    },
+    "10": {
+     "nodes": 52,
+     "mean_retained_share": 0.15000000000000005,
+     "mean_retained_m": 0.6322155843824645
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1357,
+    "mean_retained_share": 0.12601326455416356,
+    "mean_retained_m": 0.4501865051311741
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.6117647549159024,
+   "below_outlet_all_hops_mean_retained_share": 0.15027027027027023
+  },
+  {
+   "step": 18,
+   "overflowing_all": {
+    "bodies": 214,
+    "trap_eff_flow_weighted": 0.32600505850131245,
+    "trap_eff_median": 0.14994561890005065,
+    "share_bodies_below_50pct": 0.9485981308411215
+   },
+   "closed": {
+    "bodies": 113,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 120,
+    "trap_eff_flow_weighted": 0.03646432626638745,
+    "trap_eff_median": 0.05690268513352613,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 65,
+    "trap_eff_flow_weighted": 0.21250462784027857,
+    "trap_eff_median": 0.14942768720615174,
+    "share_bodies_below_50pct": 0.9384615384615385
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 29,
+    "trap_eff_flow_weighted": 0.4595853259473577,
+    "trap_eff_median": 0.3137755952726994,
+    "share_bodies_below_50pct": 0.7586206896551724
+   },
+   "balance_resid_max": 4.879320130017687e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 255,
+     "mean_retained_share": 0.15431372549019606,
+     "mean_retained_m": 0.6305139669130756
+    },
+    "2": {
+     "nodes": 176,
+     "mean_retained_share": 0.15142045454545452,
+     "mean_retained_m": 0.6041237837764777
+    },
+    "3": {
+     "nodes": 140,
+     "mean_retained_share": 0.14892857142857144,
+     "mean_retained_m": 0.5877159029947034
+    },
+    "4": {
+     "nodes": 114,
+     "mean_retained_share": 0.1473684210526315,
+     "mean_retained_m": 0.5812220997737034
+    },
+    "5": {
+     "nodes": 98,
+     "mean_retained_share": 0.15357142857142855,
+     "mean_retained_m": 0.6803214953098126
+    },
+    "6": {
+     "nodes": 74,
+     "mean_retained_share": 0.15270270270270273,
+     "mean_retained_m": 0.7690280178092597
+    },
+    "7": {
+     "nodes": 63,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7801482866237825
+    },
+    "8": {
+     "nodes": 42,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.8049287615764569
+    },
+    "9": {
+     "nodes": 37,
+     "mean_retained_share": 0.14189189189189194,
+     "mean_retained_m": 0.6305394262835453
+    },
+    "10": {
+     "nodes": 33,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.6527512247797113
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1394,
+    "mean_retained_share": 0.12729555236728837,
+    "mean_retained_m": 0.4575229827809926
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.6118862940923867,
+   "below_outlet_all_hops_mean_retained_share": 0.15111434108527128
+  },
+  {
+   "step": 19,
+   "overflowing_all": {
+    "bodies": 221,
+    "trap_eff_flow_weighted": 0.32962050427066897,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9502262443438914
+   },
+   "closed": {
+    "bodies": 116,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 121,
+    "trap_eff_flow_weighted": 0.04203971144487389,
+    "trap_eff_median": 0.0716323092085668,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 70,
+    "trap_eff_flow_weighted": 0.19704514249330293,
+    "trap_eff_median": 0.14464850031269644,
+    "share_bodies_below_50pct": 0.9571428571428572
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 30,
+    "trap_eff_flow_weighted": 0.4735772104315022,
+    "trap_eff_median": 0.308629213372152,
+    "share_bodies_below_50pct": 0.7333333333333333
+   },
+   "balance_resid_max": 4.516273467361794e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 282,
+     "mean_retained_share": 0.15301418439716308,
+     "mean_retained_m": 0.6173558531280835
+    },
+    "2": {
+     "nodes": 205,
+     "mean_retained_share": 0.15073170731707314,
+     "mean_retained_m": 0.6110534288773456
+    },
+    "3": {
+     "nodes": 164,
+     "mean_retained_share": 0.15121951219512195,
+     "mean_retained_m": 0.6264564898253363
+    },
+    "4": {
+     "nodes": 132,
+     "mean_retained_share": 0.1556818181818182,
+     "mean_retained_m": 0.7146507755797704
+    },
+    "5": {
+     "nodes": 111,
+     "mean_retained_share": 0.15315315315315303,
+     "mean_retained_m": 0.690945107310429
+    },
+    "6": {
+     "nodes": 88,
+     "mean_retained_share": 0.15227272727272725,
+     "mean_retained_m": 0.7921254535232856
+    },
+    "7": {
+     "nodes": 74,
+     "mean_retained_share": 0.15,
+     "mean_retained_m": 0.8057416815534101
+    },
+    "8": {
+     "nodes": 56,
+     "mean_retained_share": 0.14732142857142858,
+     "mean_retained_m": 0.8100071209283914
+    },
+    "9": {
+     "nodes": 51,
+     "mean_retained_share": 0.1470588235294118,
+     "mean_retained_m": 0.774690445260665
+    },
+    "10": {
+     "nodes": 46,
+     "mean_retained_share": 0.15000000000000005,
+     "mean_retained_m": 0.7562236045731676
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1361,
+    "mean_retained_share": 0.12674504041146217,
+    "mean_retained_m": 0.4279095220903272
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.6176638522785415,
+   "below_outlet_all_hops_mean_retained_share": 0.1518196856906534
+  },
+  {
+   "step": 20,
+   "overflowing_all": {
+    "bodies": 229,
+    "trap_eff_flow_weighted": 0.32648439668305,
+    "trap_eff_median": 0.14999999999999997,
+    "share_bodies_below_50pct": 0.9563318777292577
+   },
+   "closed": {
+    "bodies": 115,
+    "trap_eff_flow_weighted": 1.0,
+    "trap_eff_median": 1.0,
+    "share_bodies_below_50pct": 0.0
+   },
+   "overflowing_nodes_1_2": {
+    "bodies": 125,
+    "trap_eff_flow_weighted": 0.03932398271939502,
+    "trap_eff_median": 0.09246719181999657,
+    "share_bodies_below_50pct": 1.0
+   },
+   "overflowing_nodes_3_10": {
+    "bodies": 73,
+    "trap_eff_flow_weighted": 0.1986806647919492,
+    "trap_eff_median": 0.14940114483846909,
+    "share_bodies_below_50pct": 0.9726027397260274
+   },
+   "overflowing_nodes_gt10": {
+    "bodies": 31,
+    "trap_eff_flow_weighted": 0.4722559714632072,
+    "trap_eff_median": 0.3137884114252234,
+    "share_bodies_below_50pct": 0.7419354838709677
+   },
+   "balance_resid_max": 4.55402577941691e-16,
+   "balance_resid_median": 0.0,
+   "below_outlet_by_hop": {
+    "1": {
+     "nodes": 292,
+     "mean_retained_share": 0.1428082191780822,
+     "mean_retained_m": 0.5813538646349209
+    },
+    "2": {
+     "nodes": 208,
+     "mean_retained_share": 0.14206730769230766,
+     "mean_retained_m": 0.533874697856917
+    },
+    "3": {
+     "nodes": 170,
+     "mean_retained_share": 0.14558823529411766,
+     "mean_retained_m": 0.627316899652345
+    },
+    "4": {
+     "nodes": 138,
+     "mean_retained_share": 0.15797101449275364,
+     "mean_retained_m": 0.8228675719661428
+    },
+    "5": {
+     "nodes": 114,
+     "mean_retained_share": 0.1561403508771929,
+     "mean_retained_m": 0.7466846434468387
+    },
+    "6": {
+     "nodes": 86,
+     "mean_retained_share": 0.15232558139534885,
+     "mean_retained_m": 0.7009823566892674
+    },
+    "7": {
+     "nodes": 73,
+     "mean_retained_share": 0.15000000000000002,
+     "mean_retained_m": 0.7114676772381
+    },
+    "8": {
+     "nodes": 56,
+     "mean_retained_share": 0.14732142857142858,
+     "mean_retained_m": 0.7050645110095358
+    },
+    "9": {
+     "nodes": 50,
+     "mean_retained_share": 0.14700000000000002,
+     "mean_retained_m": 0.7204007479521056
+    },
+    "10": {
+     "nodes": 47,
+     "mean_retained_share": 0.15000000000000005,
+     "mean_retained_m": 0.7093509218957447
+    }
+   },
+   "other_river_nodes": {
+    "nodes": 1417,
+    "mean_retained_share": 0.12745236414961184,
+    "mean_retained_m": 0.4269191154117342
+   },
+   "below_outlet_hops_1_3_mean_retained_m": 0.5782763262216929,
+   "below_outlet_all_hops_mean_retained_share": 0.14773095623987031
+  }
+ ]
+}
