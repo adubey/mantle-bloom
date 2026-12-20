@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Swarm harness: call a headless agent CLI (codex, claude, muse, agy) with a task.
+"""Swarm harness: call a headless agent CLI (codex, claude, muse, antigravity, deepseek) with a task.
+
+`deepseek` runs DeepSeek models through DeepInfra using the OpenCode CLI (`opencode`).
 
 Unlike bin/peer_review.py, which only knows how to ask for a peer review, this harness
 hands an agent an arbitrary task brief in a detached worktree and collects its log and
@@ -29,9 +31,11 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-AGENTS = ("codex", "claude", "muse", "antigravity")
+AGENTS = ("codex", "claude", "muse", "antigravity", "deepseek")
 DEFAULT_MODELS = {"codex": "gpt-6-luna", "claude": "sonnet", "muse": "muse-wonder-1.0",
-                  "antigravity": "gemini-4-hydrogen-medium"}
+                  "antigravity": "gemini-4-hydrogen-medium",
+                  "deepseek": "deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214"}
+AGENT_BINARIES = {"antigravity": "agy", "deepseek": "opencode"}
 
 
 def resolve_binary(name: str) -> str:
@@ -84,6 +88,9 @@ def build_command(agent: str, model: str, worktree: Path, writable: Path, prompt
         cmd = [resolve_binary("muse"), "exec", "--workspace", str(worktree),
                "--model", model, "--trust-workspace", "--approval-mode", "never",
                "--disable-request-user-input", "--json"]
+    elif agent == "deepseek":
+        cmd = [resolve_binary("opencode"), "run", "--model", model,
+               "--agent", "build", "--format", "json", "--auto", "--archived"]
     else:  # antigravity
         cmd = [resolve_binary("antigravity"), "--model", model,
                "--output-format", "stream-json", "--add-dir", str(writable)]
@@ -93,7 +100,7 @@ def build_command(agent: str, model: str, worktree: Path, writable: Path, prompt
 
 def doctor() -> int:
     for agent in AGENTS:
-        binary = resolve_binary("agy" if agent == "antigravity" else agent)
+        binary = resolve_binary(AGENT_BINARIES.get(agent, agent))
         ok = shutil.which(binary) or Path(binary).is_file()
         print(f"{agent}: {'ok' if ok else 'MISSING'} ({binary})")
     print(f"state: {state_dir()}")

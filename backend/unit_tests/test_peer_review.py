@@ -863,16 +863,39 @@ def test_eval_focus_brief_cancel_and_doctor(tmp_path):
     class OkProc:
         returncode, stdout, stderr = 0, "ok", ""
 
-    ok, lines = pr_mod.run_doctor(
-        tmp_path,
-        which_fn=lambda name: f"/usr/local/bin/{name}" if name in ("claude", "codex") else name,
-        run_fn=lambda *_a, **_k: OkProc(),
+    class ModelsProc:
+        returncode, stderr = 0, ""
+        stdout = "\n".join(pr_mod.DEEPSEEK_TIER_MODELS) + "\n"
+
+    def fake_run(cmd, **_kwargs):
+        if cmd[-1] == "models" and cmd[0].endswith("opencode"):
+            return ModelsProc()
+        return OkProc()
+
+    which = lambda name: (
+        f"/usr/local/bin/{name}" if name in ("claude", "codex", "opencode") else name
     )
+    ok, lines = pr_mod.run_doctor(tmp_path, which_fn=which, run_fn=fake_run)
     report = "\n".join(lines)
     assert ok is True
     assert "claude: ok (/usr/local/bin/claude)" in report
+    assert "deepseek: ok (/usr/local/bin/opencode)" in report
+    assert "DeepSeek/DeepInfra models: ok (2 configured models available)" in report
     assert "GitHub CLI (host context): ok" in report
     assert "untested" in report
+
+    class MissingModelsProc:
+        returncode, stdout, stderr = 0, "deepinfra/other-model\n", ""
+
+    def missing_model_run(cmd, **_kwargs):
+        if cmd[-1] == "models" and cmd[0].endswith("opencode"):
+            return MissingModelsProc()
+        return OkProc()
+
+    ok, lines = pr_mod.run_doctor(tmp_path, which_fn=which, run_fn=missing_model_run)
+    report = "\n".join(lines)
+    assert ok is False
+    assert "DeepSeek/DeepInfra models: FAILED (missing" in report
 
 
 def test_claude_output_dir_outside_git_and_double_slash_rule(tmp_path, monkeypatch):
