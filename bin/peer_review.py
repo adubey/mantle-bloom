@@ -79,6 +79,10 @@ MODEL_TIERS: dict[str, dict[str, str]] = {
     },
 }
 
+DEEPSEEK_TIER_MODELS = tuple(
+    dict.fromkeys(MODEL_TIERS[tier]["deepseek"] for tier in MODEL_TIERS)
+)
+
 HEADER_RE = re.compile(
     r"^##\s+(?:Peer\s+Review|Code\s+review)\s*(?:—|--|-|:|\()\s*([a-zA-Z0-9_-]+)",
     re.IGNORECASE | re.MULTILINE,
@@ -1540,6 +1544,7 @@ def run_doctor(
     lines: list[str] = []
     ok = True
     lines.append("Reviewer CLI binaries:")
+    resolved_binaries: dict[str, str] = {}
     for agent, binary in (
         ("claude", "claude"),
         ("codex", "codex"),
@@ -1549,8 +1554,31 @@ def run_doctor(
     ):
         resolved = which_fn(binary)
         found = resolved != binary or shutil.which(binary) is not None
+        resolved_binaries[binary] = resolved if found else ""
         status = f"ok ({resolved})" if found else "missing"
         lines.append(f"  - {agent}: {status}")
+
+    opencode_bin = resolved_binaries.get("opencode")
+    if opencode_bin:
+        models_proc = run_fn([opencode_bin, "models"], capture_output=True, text=True, check=False)
+        if models_proc.returncode == 0:
+            available = {line.strip() for line in models_proc.stdout.splitlines() if line.strip()}
+            missing = [model for model in DEEPSEEK_TIER_MODELS if model not in available]
+            if missing:
+                ok = False
+                lines.append(f"DeepSeek/DeepInfra models: FAILED (missing {', '.join(missing)})")
+            else:
+                lines.append(
+                    f"DeepSeek/DeepInfra models: ok "
+                    f"({len(DEEPSEEK_TIER_MODELS)} configured models available)"
+                )
+        else:
+            ok = False
+            detail = (models_proc.stderr or models_proc.stdout).strip().splitlines()
+            msg = detail[0] if detail else "opencode models failed"
+            lines.append(f"DeepSeek/DeepInfra models: FAILED ({msg})")
+    else:
+        lines.append("DeepSeek/DeepInfra models: skipped (opencode binary missing)")
 
     gh_proc = run_fn(["gh", "auth", "status"], capture_output=True, text=True, check=False)
     if gh_proc.returncode == 0:
