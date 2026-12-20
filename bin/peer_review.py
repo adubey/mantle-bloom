@@ -1153,7 +1153,8 @@ def _build_muse_command(slot: ReviewSlot, worktree: Path, prompt: str) -> list[s
 
 def _build_deepseek_command(slot: ReviewSlot, prompt: str) -> list[str]:
     # DeepSeek models are served through DeepInfra via OpenCode. `--auto` lets a headless reviewer run the
-    # brief's git/gh commands without an approval prompt; `--archived` keeps review sessions out of the session list.
+    # brief's git/gh commands without an approval prompt, but unlike Codex's sandbox it can also act outside
+    # the review tree; the skill warns to use it only on trusted PRs. `--archived` keeps sessions out of the list.
     model = MODEL_TIERS["standard"]["deepseek"] if slot.model == "default" else slot.model
     if slot.reasoning != "default" and "#" not in model:
         model = f"{model}#{slot.reasoning}"

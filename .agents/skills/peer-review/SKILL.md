@@ -63,6 +63,9 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
      review state/output directories.
    - `opencode run` runs DeepSeek with `--model <provider/model>[#<reasoning>]`, `--agent build`,
      `--format json`, `--auto`, and `--archived` (so review sessions stay out of the session list).
+     Unlike Claude's allow-list and Codex's `workspace-write` sandbox, `--auto` on the default
+     `build` agent can run host commands and write outside the review tree; use a DeepSeek reviewer
+     only on trusted PRs. The review brief still forbids `gh pr review` and `gh pr merge`.
 
    A review tree left from an earlier round of the same PR is moved to the PR's current head.
    If that tree has changes in it, the request refuses rather than overwriting them.
