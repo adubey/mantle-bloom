@@ -348,6 +348,7 @@ class TrackedFront:
     episode_onset_myr: float | None = None
     last_consumed_myr: float | None = None
     attached_side: int | None = None  # plate_id of first consuming side in current episode (offline proxy when model has none)
+    model_attached: bool = False
     consumption_events: list[tuple[float, np.ndarray]] = field(default_factory=list)  # (myr, world_xyz[k, 3])
 
 
@@ -433,7 +434,8 @@ class OfflineFrontTracker:
                     tangent=ch["tangent"], normal=ch["normal"], origin=ch["origin"], length_m=ch["length_m"],
                     from_initial_slab=from_init,
                     episode_onset_myr=donor.episode_onset_myr, last_consumed_myr=donor.last_consumed_myr,
-                    attached_side=donor.attached_side, consumption_events=events,
+                    attached_side=donor.attached_side, model_attached=donor.model_attached,
+                    consumption_events=events,
                 )
             else:
                 tid = self.next_id
@@ -446,16 +448,20 @@ class OfflineFrontTracker:
             if model_attached_side is not None:
                 side = model_attached_side(ch)
                 if side is None:
-                    # Detachment / model-side loss resets episode state so dead fronts cannot leak age (#1277).
-                    tf.attached_side = None
-                    tf.episode_onset_myr = None
-                    tf.last_consumed_myr = None
-                    tf.consumption_events = []
-                elif tf.attached_side != side:
+                    # Only reset if a previously model-attached front actually detached/died (#1277).
+                    if tf.model_attached:
+                        tf.attached_side = None
+                        tf.model_attached = False
+                        tf.episode_onset_myr = None
+                        tf.last_consumed_myr = None
+                        tf.consumption_events = []
+                else:
+                    if tf.attached_side is not None and tf.attached_side in ch["plates"] and tf.attached_side != side:
+                        tf.episode_onset_myr = None
+                        tf.last_consumed_myr = None
+                        tf.consumption_events = []
                     tf.attached_side = side
-                    tf.episode_onset_myr = None
-                    tf.last_consumed_myr = None
-                    tf.consumption_events = []
+                    tf.model_attached = True
             ch["track_id"] = tf.track_id
             new_live[tf.track_id] = tf
         self.live = new_live
@@ -518,6 +524,7 @@ class OfflineFrontTracker:
                 tf.episode_onset_myr = None
                 tf.last_consumed_myr = None
                 tf.attached_side = None
+                tf.model_attached = False
                 tf.from_initial_slab = False
             a_id, b_id = tf.plates
             area_a = consumed_ocean_area_by_front_side.get((tid, a_id), 0.0)
@@ -1056,8 +1063,9 @@ class FrozenModelLineage:
             s_pts = s["pts_a_w"] if att == pair[0] else s["pts_b_w"]
             if not len(c_pts) or not len(s_pts):
                 continue
-            d, _ = cKDTree(s_pts).query(c_pts, distance_upper_bound=match_rad)
-            share = float(np.mean(np.isfinite(d)))
+            d1, _ = cKDTree(s_pts).query(c_pts, distance_upper_bound=match_rad)
+            d2, _ = cKDTree(c_pts).query(s_pts, distance_upper_bound=match_rad)
+            share = max(float(np.mean(np.isfinite(d1))), float(np.mean(np.isfinite(d2))))
             if share >= TOP_INHERIT_MIN and share > best_share:
                 best_share = share
                 best_side = att
