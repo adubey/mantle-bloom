@@ -19,6 +19,11 @@ from . import mantle
 
 TRANSFORM_RATE_THRESHOLD = mantle.cm_per_yr_to_rad_per_yr(1.0)
 
+
+def transform_rate_threshold(planet_radius_km: float = mantle.PLANET_RADIUS_KM) -> float:
+    """1 cm/yr in rad/yr at the given planet radius (Earth default preserves the constant)."""
+    return mantle.rate_for_radius(TRANSFORM_RATE_THRESHOLD, planet_radius_km)
+
 # A node this close to (and, in plates.py's deform(), also geometrically overlapping) a
 # neighbor's territory counts as consumed/collided rather than merely adjacent. Shared with
 # merge_split.py, which reuses it as its own continental-contact distance -- see that

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { fetchCrossSection } from "./api";
 import {
   PLANET_RADIUS_KM,
-  SECTION_DEPTH_PRESETS_KM,
   advanceCrossSectionPosition,
   depthKmFromZoomU,
   nearbyCrossSectionPositions,
+  sectionDepthPresetsKm,
   sectionGeometryForDepth,
   sectionHorizontalScale,
 } from "./crossSectionFrames";
@@ -145,6 +145,10 @@ async function loadFrame(key: FrameKey, signal: AbortSignal): Promise<string> {
   }
 }
 
+function prefetchLimitForDepth(depthKm: number, planetRadiusKm: number): number {
+  return depthKm > 400 * (planetRadiusKm / PLANET_RADIUS_KM) ? DEEP_PREFETCH_LIMIT : PREFETCHED_FRAME_COUNT;
+}
+
 function isNotImplementedError(error: unknown): boolean {
   return String(error).includes("501");
 }
@@ -157,6 +161,7 @@ interface Props {
   planeAngleDeg: number;
   arcPosition: number;
   depthKm: number;
+  planetRadiusKm?: number;
   showBoundaries: boolean;
   showFaults: boolean;
   showPlumes: boolean;
@@ -243,11 +248,12 @@ function sectionPoint(
   centerY: number,
   pixelsPerKm: number,
   verticalExaggeration: number,
+  planetRadiusKm: number = PLANET_RADIUS_KM,
 ): ProjectedPoint {
-  const arcAngle = distanceKm / PLANET_RADIUS_KM;
+  const arcAngle = distanceKm / planetRadiusKm;
   return {
     x: centerX + radiusKm * Math.sin(arcAngle) * pixelsPerKm,
-    y: centerY + verticalExaggeration * (PLANET_RADIUS_KM - radiusKm * Math.cos(arcAngle)) * pixelsPerKm,
+    y: centerY + verticalExaggeration * (planetRadiusKm - radiusKm * Math.cos(arcAngle)) * pixelsPerKm,
     depth: 0,
   };
 }
@@ -259,11 +265,12 @@ function shellPath(
   centerY: number,
   pixelsPerKm: number,
   verticalExaggeration: number,
+  planetRadiusKm: number = PLANET_RADIUS_KM,
 ): string {
   const sampleCount = 100;
   return Array.from({ length: sampleCount + 1 }, (_, index) => {
     const distanceKm = -halfArcKm + (2 * halfArcKm * index) / sampleCount;
-    const point = sectionPoint(radiusKm, distanceKm, centerX, centerY, pixelsPerKm, verticalExaggeration);
+    const point = sectionPoint(radiusKm, distanceKm, centerX, centerY, pixelsPerKm, verticalExaggeration, planetRadiusKm);
     return `${index === 0 ? "M" : "L"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
   }).join(" ");
 }
@@ -275,41 +282,51 @@ function sectionAreaPath(
   centerY: number,
   pixelsPerKm: number,
   verticalExaggeration: number,
+  planetRadiusKm: number = PLANET_RADIUS_KM,
 ): string {
-  const top = shellPath(PLANET_RADIUS_KM, halfArcKm, centerX, centerY, pixelsPerKm, verticalExaggeration);
+  const top = shellPath(planetRadiusKm, halfArcKm, centerX, centerY, pixelsPerKm, verticalExaggeration, planetRadiusKm);
   const sampleCount = 100;
   const bottom = Array.from({ length: sampleCount + 1 }, (_, index) => {
     const distanceKm = halfArcKm - (2 * halfArcKm * index) / sampleCount;
-    const point = sectionPoint(PLANET_RADIUS_KM - depthKm, distanceKm, centerX, centerY, pixelsPerKm, verticalExaggeration);
+    const point = sectionPoint(planetRadiusKm - depthKm, distanceKm, centerX, centerY, pixelsPerKm, verticalExaggeration, planetRadiusKm);
     return `L ${point.x.toFixed(2)} ${point.y.toFixed(2)}`;
   }).join(" ");
   return `${top} ${bottom} Z`;
 }
 
-function placeholderTicks(depthKm: number): number[] {
-  if (depthKm <= 400) return [100, 200, 300, 350];
-  const step = depthKm <= 900 ? 200 : depthKm <= 1_800 ? 400 : 500;
+function placeholderTicks(depthKm: number, planetRadiusKm: number = PLANET_RADIUS_KM): number[] {
+  const scale = planetRadiusKm / PLANET_RADIUS_KM;
+  if (depthKm <= 400 * scale) return [100, 200, 300, 350].map((v) => Math.round(v * scale));
+  const step = depthKm <= 900 * scale ? 200 : depthKm <= 1_800 * scale ? 400 : 500;
   const out: number[] = [];
-  for (let d = step; d <= Math.floor(depthKm); d += step) {
-    if (depthKm >= 660 && Math.abs(d - 660) < 120) continue;
-    if (depthKm >= 2_890 && Math.abs(d - 2_890) < 120) continue;
+  const scaledStep = Math.max(1, Math.round(step * scale));
+  const z660 = 660 * scale;
+  const zcmb = 2_890 * scale;
+  for (let d = scaledStep; d <= Math.floor(depthKm); d += scaledStep) {
+    if (depthKm >= z660 && Math.abs(d - z660) < 120 * scale) continue;
+    if (depthKm >= zcmb && Math.abs(d - zcmb) < 120 * scale) continue;
     out.push(d);
   }
   return out;
 }
 
-function SectionPlaceholder({ width, height, depthKm }: { width: number; height: number; depthKm: number }) {
+function SectionPlaceholder({
+  width, height, depthKm, planetRadiusKm = PLANET_RADIUS_KM,
+}: {
+  width: number; height: number; depthKm: number; planetRadiusKm?: number;
+}) {
   const viewWidth = width;
   const viewHeight = height;
   const marginX = Math.max(16, Math.round(viewWidth * 0.025));
   const marginTop = Math.max(30, Math.round(viewHeight * 0.075));
   const centerX = viewWidth / 2;
   const centerY = marginTop + Math.round(viewHeight * 0.08);
-  const geom = sectionGeometryForDepth(depthKm);
+  const scale = planetRadiusKm / PLANET_RADIUS_KM;
+  const geom = sectionGeometryForDepth(depthKm, planetRadiusKm);
   const halfArcKm = geom.arcLengthKm / 2;
-  const pixelsPerKm = sectionHorizontalScale(viewWidth, viewHeight, geom.depthKm);
-  const surfacePath = shellPath(PLANET_RADIUS_KM, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration);
-  const areaPath = sectionAreaPath(halfArcKm, geom.depthKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration);
+  const pixelsPerKm = sectionHorizontalScale(viewWidth, viewHeight, geom.depthKm, planetRadiusKm);
+  const surfacePath = shellPath(planetRadiusKm, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration, planetRadiusKm);
+  const areaPath = sectionAreaPath(halfArcKm, geom.depthKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration, planetRadiusKm);
   const roundedArc = Math.round(geom.arcLengthKm).toLocaleString();
   const roundedDepth = Math.round(geom.depthKm).toLocaleString();
   return (
@@ -326,28 +343,30 @@ function SectionPlaceholder({ width, height, depthKm }: { width: number; height:
       <text x={marginX} y="17" fill="#ebeff6" fontSize="11">Mantle cross-section · {roundedArc} km arc</text>
       <text x={marginX} y="31" fill="#a8b4c5" fontSize="10">{roundedDepth} km below sea level · vertical relief {Number(geom.verticalExaggeration.toPrecision(2))}× · geotherm illustrative</text>
       <path d={areaPath} fill="#756C94" />
-      {geom.depthKm >= 660 && (() => {
-        const y660 = sectionPoint(PLANET_RADIUS_KM - 660, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration).y;
+      {geom.depthKm >= 660 * scale && (() => {
+        const z660 = 660 * scale;
+        const y660 = sectionPoint(planetRadiusKm - z660, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration, planetRadiusKm).y;
         return (
           <g>
-            <path d={shellPath(PLANET_RADIUS_KM - 660, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration)} fill="none" stroke="#c4cee0" strokeWidth="1" strokeDasharray="4 4" />
-            <text x={centerX + 8} y={y660 - 2} fill="#c4cee0" fontSize="9">660 km transition zone</text>
+            <path d={shellPath(planetRadiusKm - z660, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration, planetRadiusKm)} fill="none" stroke="#c4cee0" strokeWidth="1" strokeDasharray="4 4" />
+            <text x={centerX + 8} y={y660 - 2} fill="#c4cee0" fontSize="9">{Math.round(z660).toLocaleString()} km transition zone</text>
           </g>
         );
       })()}
       {geom.u === 1 && (() => {
-        const yCmb = sectionPoint(PLANET_RADIUS_KM - 2_890, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration).y;
+        const zcmb = 2_890 * scale;
+        const yCmb = sectionPoint(planetRadiusKm - zcmb, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration, planetRadiusKm).y;
         return (
           <g>
-            <path d={shellPath(PLANET_RADIUS_KM - 2_890, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration)} fill="none" stroke="#d4a860" strokeWidth="1.5" />
-            <text x={centerX + 8} y={yCmb - 2} fill="#d4a860" fontSize="9">2,890 km CMB</text>
+            <path d={shellPath(planetRadiusKm - zcmb, halfArcKm, centerX, centerY, pixelsPerKm, geom.verticalExaggeration, planetRadiusKm)} fill="none" stroke="#d4a860" strokeWidth="1.5" />
+            <text x={centerX + 8} y={yCmb - 2} fill="#d4a860" fontSize="9">{Math.round(zcmb).toLocaleString()} km CMB</text>
           </g>
         );
       })()}
       <path d={surfacePath} fill="none" stroke="#e5e7ca" strokeWidth="1" />
 
-      {placeholderTicks(geom.depthKm).map((tickKm) => {
-        const point = sectionPoint(PLANET_RADIUS_KM - tickKm, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration);
+      {placeholderTicks(geom.depthKm, planetRadiusKm).map((tickKm) => {
+        const point = sectionPoint(planetRadiusKm - tickKm, 0, centerX, centerY, pixelsPerKm, geom.verticalExaggeration, planetRadiusKm);
         return (
           <g key={tickKm}>
             <line x1={centerX - 5} y1={point.y} x2={centerX + 5} y2={point.y} stroke="#e6e7ef" strokeWidth="1" />
@@ -371,6 +390,7 @@ interface GlobeLocatorProps {
   arcPosition: number;
   arcLengthKm: number;
   worldRevision: number;
+  planetRadiusKm?: number;
   onPlaneAngleChange: (value: number) => void;
   // The tilt under an in-progress drag (null when idle), held by the parent so its readout
   // follows the drag.
@@ -382,7 +402,8 @@ interface GlobeLocatorProps {
 // moving the pointer by the globe's radius tilts it by one radian. The globe follows the
 // pointer, and the new tilt is committed (and its section frames fetched) on release.
 function GlobeLocator({
-  worldId, planeAngleDeg: committedTilt, arcPosition, arcLengthKm, worldRevision, onPlaneAngleChange, previewTilt, onPreviewTiltChange: setPreviewTilt,
+  worldId, planeAngleDeg: committedTilt, arcPosition, arcLengthKm, worldRevision, planetRadiusKm = PLANET_RADIUS_KM,
+  onPlaneAngleChange, previewTilt, onPreviewTiltChange: setPreviewTilt,
 }: GlobeLocatorProps) {
   const [textureUrl, setTextureUrl] = useState<string | null>(null);
   const drag = useRef<{ pointerId: number; startY: number; unitsPerPixel: number } | null>(null);
@@ -391,7 +412,7 @@ function GlobeLocator({
   const centerY = LOCATOR_SIZE / 2;
   const radius = 106;
   const centerAngle = (2 * Math.PI * arcPosition) / ARC_POSITION_COUNT;
-  const halfArcAngle = arcLengthKm / (2 * PLANET_RADIUS_KM);
+  const halfArcAngle = arcLengthKm / (2 * planetRadiusKm);
   const wholeCircle = projectedCurveSegments(planeAngleDeg, centerAngle, 0, 2 * Math.PI, 720, centerX, centerY, radius);
   const selectedArc = projectedCurveSegments(
     planeAngleDeg,
@@ -567,17 +588,20 @@ function OverlayLayerToggles({ showBoundaries, showFaults, showPlumes, showSlabs
 function DepthZoomControls({
   depthKm,
   previewDepthKm,
+  planetRadiusKm = PLANET_RADIUS_KM,
   onPreviewDepthKmChange,
   onCommitDepthKm,
 }: {
   depthKm: number;
   previewDepthKm: number | null;
+  planetRadiusKm?: number;
   onPreviewDepthKmChange: (value: number | null) => void;
   onCommitDepthKm: (value: number) => void;
 }) {
   const shownDepthKm = previewDepthKm ?? depthKm;
-  const geom = sectionGeometryForDepth(shownDepthKm);
+  const geom = sectionGeometryForDepth(shownDepthKm, planetRadiusKm);
   const roundedDepth = Math.round(geom.depthKm);
+  const presets = sectionDepthPresetsKm(planetRadiusKm);
   const commitPreview = () => {
     if (previewDepthKm === null) return;
     const rounded = Math.round(previewDepthKm);
@@ -598,27 +622,27 @@ function DepthZoomControls({
           max={1}
           step={0.005}
           value={geom.u}
-          onChange={(event) => onPreviewDepthKmChange(depthKmFromZoomU(Number(event.target.value)))}
+          onChange={(event) => onPreviewDepthKmChange(depthKmFromZoomU(Number(event.target.value), planetRadiusKm))}
           onPointerUp={commitPreview}
           onTouchEnd={commitPreview}
           onKeyUp={commitPreview}
           onBlur={commitPreview}
-          aria-label="Section depth from 350 kilometres to the 2,890 kilometre core-mantle boundary"
+          aria-label={`Section depth from ${Math.round(350 * planetRadiusKm / PLANET_RADIUS_KM).toLocaleString()} kilometres to the ${Math.round(2_890 * planetRadiusKm / PLANET_RADIUS_KM).toLocaleString()} kilometre core-mantle boundary`}
           style={{ width: "100%", margin: "3px 0 0", accentColor: "#61ded0" }}
         />
       </label>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 }}>
-        {SECTION_DEPTH_PRESETS_KM.map((preset) => {
-          const active = Math.round(depthKm) === preset && previewDepthKm === null;
+        {presets.map((preset, index) => {
+          const active = Math.round(depthKm) === Math.round(preset) && previewDepthKm === null;
           return (
             <button
               key={preset}
               type="button"
               onClick={() => {
                 onPreviewDepthKmChange(null);
-                if (preset !== Math.round(depthKm)) onCommitDepthKm(preset);
+                if (Math.round(preset) !== Math.round(depthKm)) onCommitDepthKm(Math.round(preset));
               }}
-              aria-label={`Set section depth to ${preset.toLocaleString()} kilometres`}
+              aria-label={`Set section depth to ${Math.round(preset).toLocaleString()} kilometres`}
               aria-pressed={active}
               style={{
                 padding: "2px 0",
@@ -631,7 +655,7 @@ function DepthZoomControls({
                 fontVariantNumeric: "tabular-nums",
               }}
             >
-              {preset === 2_890 ? "CMB" : `${preset.toLocaleString()}`}
+              {index === presets.length - 1 ? "CMB" : `${Math.round(preset).toLocaleString()}`}
             </button>
           );
         })}
@@ -648,6 +672,7 @@ export default function MantleCrossSection({
   planeAngleDeg,
   arcPosition,
   depthKm,
+  planetRadiusKm = PLANET_RADIUS_KM,
   showBoundaries,
   showFaults,
   showPlumes,
@@ -669,8 +694,8 @@ export default function MantleCrossSection({
   const arcPositionRef = useRef(arcPosition);
   arcPositionRef.current = arcPosition;
   const displayedDepthKm = previewDepthKm ?? depthKm;
-  const displayedGeometry = sectionGeometryForDepth(displayedDepthKm);
-  const prefetchLimit = depthKm > 400 ? DEEP_PREFETCH_LIMIT : PREFETCHED_FRAME_COUNT;
+  const displayedGeometry = sectionGeometryForDepth(displayedDepthKm, planetRadiusKm);
+  const prefetchLimit = prefetchLimitForDepth(depthKm, planetRadiusKm);
   const roundedDepthKm = Math.round(depthKm);
   const currentFrameKey: FrameKey = {
     worldId, worldRevision, planeAngleDeg, arcPosition, width: Math.round(width), height: Math.round(height),
@@ -837,7 +862,7 @@ export default function MantleCrossSection({
         </label>
         <div style={{ display: "flex", position: "relative", minHeight: 0, flex: 1, width: "100%", overflow: "hidden" }}>
           <div aria-hidden="true" style={{ display: "flex", minHeight: 0, flex: 1, width: "100%" }}>
-            {!imageDataUrl && <SectionPlaceholder width={width} height={height} depthKm={displayedDepthKm} />}
+            {!imageDataUrl && <SectionPlaceholder width={width} height={height} depthKm={displayedDepthKm} planetRadiusKm={planetRadiusKm} />}
           </div>
           {/* The selected arc's section is still being computed (#497). */}
           {!imageDataUrl && loading && (
@@ -918,6 +943,7 @@ export default function MantleCrossSection({
           arcPosition={arcPosition}
           arcLengthKm={displayedGeometry.arcLengthKm}
           worldRevision={worldRevision}
+          planetRadiusKm={planetRadiusKm}
           onPlaneAngleChange={onPlaneAngleChange}
           previewTilt={previewTilt}
           onPreviewTiltChange={setPreviewTilt}
@@ -935,6 +961,7 @@ export default function MantleCrossSection({
         <DepthZoomControls
           depthKm={depthKm}
           previewDepthKm={previewDepthKm}
+          planetRadiusKm={planetRadiusKm}
           onPreviewDepthKmChange={setPreviewDepthKm}
           onCommitDepthKm={onDepthKmChange}
         />

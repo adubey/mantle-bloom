@@ -6,7 +6,7 @@ import av
 import numpy as np
 import pytest
 from PIL import Image
-from app import cratons, flow_arrows, geometry, healpix_grid, plates, projections, render_image
+from app import cratons, flow_arrows, geometry, healpix_grid, lithosphere, planet, plates, projections, render_image
 from app.hydroclimate import biomes, climate, climate_wind, eustasy, hydrology, sea_ice
 from app.world import World, generate_world, step_world
 
@@ -1264,8 +1264,6 @@ def test_rivers_to_draw_omits_networks_at_or_below_the_discharge_floor(monkeypat
     hydro.discharge_m3_s[:3] = [2_000.0, 6_000.0, 10_001.0]
     hydro.discharge_m3_s[3:6] = [2_000.0, 6_000.0, render_image.RIVER_VISIBLE_MIN_FLOW_M3_S]
     hydro.discharge_m3_s[6:9] = [2_000.0, 6_000.0, 9_999.0]
-    # These 3-node fixture networks are short; drop the length cutoff so only the floor decides.
-    monkeypatch.setattr(render_image, "RIVER_VISIBLE_MIN_LENGTH_M", 0.0)
     src_idx, _, _ = render_image._rivers_to_draw(world, hide_short_networks=hide_short_networks)
     assert sorted(src_idx.tolist()) == [0, 1, 2]
 
@@ -1924,6 +1922,26 @@ def test_climate_views_render_a_world_loaded_from_a_legacy_cfd_save():
         assert np.any(np.any(pixels != render_image.BACKGROUND_RGB, axis=-1))
         if view == "wind":
             assert np.any(np.all(pixels == render_image.WIND_ARROW_COLOR, axis=-1))
+
+
+def test_thickness_view_cap_highlight_scales_with_gravity(monkeypatch):
+    thickness = 0.75 * lithosphere.MAX_CRUSTAL_THICKNESS_M
+    plate = quad_plate(0, "continental", columns=range(2), crustal_thickness_m=thickness)
+    world = World(
+        seed=0, plates=[plate], surface_gravity_m_s2=2.0 * planet.EARTH_GRAVITY_M_S2,
+        climate_density=0.5,
+    )
+    captured = {}
+
+    def capture(w, projection, width, height, view_rotation, cell_colors, extra_draw=None):
+        captured["colors"] = cell_colors(np.zeros((2, 3)))
+        return b""
+
+    monkeypatch.setattr(render_image, "_render_resampled_view", capture)
+    monkeypatch.setattr(render_image, "_nearest_node_indices", lambda w, xyz: np.array([0, 1]))
+    render_image._render_thickness_view(world, "eckert4", "hc", 40, 22, np.eye(3))
+    # At 2 g the crust cap halves, so a thickness below Earth's cap is capped and highlighted.
+    assert np.all(captured["colors"] == np.array([255, 35, 210], dtype=np.uint8))
 
 
 def test_small_high_density_climate_grid_paints_an_isolated_cell():

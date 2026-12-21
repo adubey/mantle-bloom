@@ -468,7 +468,10 @@ def _pair_is_colliding(
     close_points = pa[candidate_idx[close]]
     neighbor_points = _front_target_points(a, b, close_points, pb[idx[close]], active_fronts, reach_rad)
     closing = closing_rate(close_points, a.omega, b.omega, neighbor_points)
-    return int(np.sum(closing > TRANSFORM_RATE_THRESHOLD)) >= MERGE_MIN_CONTACT_NODES
+    threshold = mantle.rate_for_radius(
+        TRANSFORM_RATE_THRESHOLD, float(getattr(a, "planet_radius_m", mantle.PLANET_RADIUS_M)) / 1000.0,
+    )
+    return int(np.sum(closing > threshold)) >= MERGE_MIN_CONTACT_NODES
 
 
 def find_continental_collision_pairs(world: "World") -> list[tuple[int, int]]:
@@ -550,11 +553,14 @@ def find_jammed_pairs(world: "World") -> dict[tuple[int, int], float]:
     if frame is None:
         return {}
     jammed = {}
+    threshold = mantle.rate_for_radius(
+        TRANSFORM_RATE_THRESHOLD, float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+    )
     for pair, contact in frame.contacts.items():
         if contact.sides < 2 or contact.jammed < MERGE_MIN_CONTACT_NODES:
             continue
         closing = contact.edge_closing_rad_per_yr / contact.edge if contact.edge else 0.0
-        if closing >= -TRANSFORM_RATE_THRESHOLD:
+        if closing >= -threshold:
             jammed[pair] = contact.jammed / contact.nodes
     return jammed
 
@@ -588,7 +594,10 @@ def _merge_probability(world: "World", pair: tuple[int, int]) -> float:
     # |omega_a - omega_b| is the two plates' relative rotation rate; near MAX_PLATE_RATE it is
     # a genuinely fast, decisive convergence that should merge more readily than a slow graze
     # regardless of size (see SPEED_MERGE_BOOST).
-    speed_frac = min(1.0, float(np.linalg.norm(a.omega - b.omega)) / mantle.MAX_PLATE_RATE)
+    max_rate = mantle.rate_for_radius(
+        mantle.MAX_PLATE_RATE, float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+    )
+    speed_frac = min(1.0, float(np.linalg.norm(a.omega - b.omega)) / max_rate)
     return (base + (1.0 - base) * SPEED_MERGE_BOOST * speed_frac) * MERGE_PROBABILITY_SCALE
 
 
@@ -864,8 +873,9 @@ def maybe_split_plate(world: "World", plate: Plate, step_years: float = 0.0) -> 
     size_frac = min(1.0, radius_rad / SPLIT_SIZE_CERTAIN_RIFT_RAD)
     stress_frac = min(1.0, plate.internal_stress / STRESS_CERTAIN_RIFT)
     relax = max(size_frac, stress_frac)
-    residual_threshold = SPLIT_RMS_RESIDUAL_THRESHOLD * (1.0 - relax)
-    pole_separation_threshold = SPLIT_MIN_POLE_SEPARATION * (1.0 - relax)
+    radius_km = float(getattr(plate, "planet_radius_m", mantle.PLANET_RADIUS_M)) / 1000.0
+    residual_threshold = mantle.rate_for_radius(SPLIT_RMS_RESIDUAL_THRESHOLD, radius_km) * (1.0 - relax)
+    pole_separation_threshold = mantle.rate_for_radius(SPLIT_MIN_POLE_SEPARATION, radius_km) * (1.0 - relax)
 
     if _fit_residual_rms(points, velocities, plate.omega) < residual_threshold:
         return None
@@ -925,8 +935,8 @@ def maybe_split_plate(world: "World", plate: Plate, step_years: float = 0.0) -> 
     # over the band a failed rift would have thinned.
     for daughter in (plate_a, plate_b):
         cratons.mark_belt(world, daughter, np.abs(daughter.all_points_and_elevation()[0] @ cut_normal) < band_sin)
-    plate_a.set_omega(mantle.clamp_rate(pole_a))
-    plate_b.set_omega(mantle.clamp_rate(pole_b))
+    plate_a.set_omega(mantle.clamp_rate(pole_a, planet_radius_km=radius_km))
+    plate_b.set_omega(mantle.clamp_rate(pole_b, planet_radius_km=radius_km))
     # A completed rift fully releases the accumulated breakup pressure that drove it -- both
     # daughters start fresh, the same "topology event resets accumulated state" precedent
     # reset_age already sets for age_years.

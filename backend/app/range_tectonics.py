@@ -117,13 +117,13 @@ def gravitational_spreading(height: np.ndarray, dx: float, dt_yr: float) -> np.n
     return h - height
 
 
-def flexure(load_m: np.ndarray, dx: float) -> np.ndarray:
+def flexure(load_m: np.ndarray, dx: float, gravity_m_s2: float = GRAVITY) -> np.ndarray:
     """Downward deflection (m) under `load_m` metres of added (or, if negative, removed) crust."""
     n = load_m.shape[0]
     padded = np.pad(load_m, n // 2, mode="reflect")
     k = 2 * np.pi * np.fft.fftfreq(padded.shape[0], dx)
     k4 = (k[None, :] ** 2 + k[:, None] ** 2) ** 2
-    response = CRUST_DENSITY * GRAVITY / (FLEXURAL_RIGIDITY * k4 + MANTLE_DENSITY * GRAVITY)
+    response = CRUST_DENSITY * gravity_m_s2 / (FLEXURAL_RIGIDITY * k4 + MANTLE_DENSITY * gravity_m_s2)
     deflection = np.fft.ifft2(np.fft.fft2(padded) * response).real
     start = n // 2
     return deflection[start:start + n, start:start + n]

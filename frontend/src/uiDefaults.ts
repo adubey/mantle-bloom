@@ -1,5 +1,5 @@
 import { TUNING_MULTIPLIER_KEYS } from "./api";
-import type { SplitMethod, StopMode, TuningMultipliers } from "./api";
+import type { PlanetValues, SplitMethod, StopMode, TuningMultipliers } from "./api";
 
 // Standard UI defaults for a fresh session and every freshly generated UI
 // world (#1007). These are UI choices only: the backend model defaults in
@@ -42,6 +42,22 @@ export const DEFAULT_TUNING: TuningMultipliers = {
 export const DEFAULT_RIDGE_PUSH_FORM = "potential_energy";
 export const DEFAULT_SLAB_DRAG_FORM = "trench_normal";
 export const DEFAULT_AGE_FORCE_COLUMN = true;
+// RFC 0025 Earth-default planet parameters (UI defaults equal backend defaults).
+export const DEFAULT_PLANET_VALUES: PlanetValues = {
+  planetRadiusKm: 6371,
+  surfaceGravityMS2: 9.81,
+  atmospherePressureBar: 1.01325,
+  greenhouseOpticalDepth: 0.62,
+  waterInventoryMultiplier: 1,
+  solarMultiplier: 1,
+  starTemperatureK: 5772,
+  obliquityWobbleDeg: 0,
+  obliquityWobblePeriodYears: 41000,
+  moonCount: 1,
+  moonSizeEarthMoons: 1,
+  dayLengthHours: 23.9345,
+  yearLengthEarthYears: 1,
+};
 
 // The controls payload a freshly generated world needs so its stored values
 // match the UI defaults above. Plate step years travel on step/Play, and

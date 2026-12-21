@@ -105,6 +105,15 @@ if TYPE_CHECKING:
 # How many layers of cells a boundary may advance in one step (see MAX_CLAIM_ROWS_PER_STEP).
 MAX_ADVANCE_LAYERS_PER_STEP = MAX_CLAIM_ROWS_PER_STEP
 
+
+def _gravity_caps(plate) -> tuple[float, float, float]:
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    return (
+        lithosphere.max_crustal_thickness_m(gravity),
+        lithosphere.max_mantle_lithosphere_thickness_m(gravity),
+        lithosphere.max_elevation_m(gravity),
+    )
+
 # Minimum size (cells) of an interior patch of contested oceanic cells for
 # `_carve_interior` to remove it. Smaller transient contests are left for when they
 # reach the boundary.
@@ -292,11 +301,15 @@ def _shortening_accommodation(
         return None
 
     def accommodate(strain: np.ndarray, hc: np.ndarray, hm: np.ndarray) -> np.ndarray:
-        demand = shortening.demand_m2(strain, areas, spacing_rad)
+        demand = shortening.demand_m2(strain, areas, spacing_rad, planet_radius_km=plate.planet_radius_m / 1000.0)
         if not np.any(demand > 0.0):
             return np.zeros(len(areas))
         density = lithosphere.node_crust_density(codes, plate.crust_type)
-        relief = np.clip(lithosphere.isostatic_elevation(hc, hm, density) - torque.CONTINENTAL_REFERENCE_ELEVATION_M, 0.0, None)
+        _, _, max_z = _gravity_caps(plate)
+        relief = np.clip(
+            lithosphere.isostatic_elevation(hc, hm, density, max_elevation_m=max_z)
+            - torque.CONTINENTAL_REFERENCE_ELEVATION_M, 0.0, None,
+        )
         result = shortening.ring_cascade(
             shortening.ShorteningProblem(
                 adjacency=_adjacency_matrix(plate),
@@ -312,6 +325,8 @@ def _shortening_accommodation(
                 spacing_rad=spacing_rad,
                 reach_scale=world.collision_uplift_reach_multiplier,
                 host=None if np.all(host) else host,
+                planet_radius_m=float(getattr(plate, "planet_radius_m", 6371000.0)),
+                surface_gravity_m_s2=float(getattr(plate, "surface_gravity_m_s2", 9.81)),
             )
         )
         phase_budget.record_shortening(world, demand, result, hc, hm)
@@ -362,6 +377,7 @@ def _place_ceiling_overflow(
     the rest unbooked. Placing all of it instead fills the continents with crust the
     tracer never counted and leaves sutures' real crust nowhere to go."""
     areas = plate.node_areas_m2()
+    cap_hc, _, max_z = _gravity_caps(plate)
     overflowing = np.flatnonzero(overflow_hc * areas > 0.0)
     if not len(overflowing):
         return
@@ -395,7 +411,7 @@ def _place_ceiling_overflow(
             front,
             continental == bool(np.mean(continental[front]) >= 0.5),
             melt,
-            SUTURE_ACCRETION_MAX_HC_M,
+            cap_hc,
             _suture_strike(points, front, convergence_local),
             None,
         )
@@ -406,10 +422,14 @@ def _place_ceiling_overflow(
     if not np.any(changed):
         return
     density = lithosphere.node_crust_density(codes, plate.crust_type)
-    shift = lithosphere.isostatic_elevation(hc, hm, density) - lithosphere.isostatic_elevation(hc_before, hm, density)
+    shift = lithosphere.isostatic_elevation(
+        hc, hm, density, max_elevation_m=max_z,
+    ) - lithosphere.isostatic_elevation(
+        hc_before, hm, density, max_elevation_m=max_z,
+    )
     plate.set_fields_on_plate(
         crustal_thickness_m=hc,
-        elevation=rheology.clip_elevation_bounds(plate.collect("elevation") + shift),
+        elevation=np.clip(plate.collect("elevation") + shift, lithosphere.MIN_ELEVATION_M, max_z),
     )
 
 
@@ -739,6 +759,9 @@ def _relocate_consumed_front(
     changed: np.ndarray,
     welded: np.ndarray,
     donor_type: bool,
+    *,
+    cap_hc: float = SUTURE_ACCRETION_MAX_HC_M,
+    cap_hm: float = lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M,
 ) -> bool:
     """Relocate one consumed front's column onto a surviving oceanic footprint.
 
@@ -754,7 +777,8 @@ def _relocate_consumed_front(
     arc_before = arc.copy()
     hc_relocate_start = hc.copy()
     relocated = _relocate_terrane_column(
-        hc, hm, codes, continental, areas, points, adjacency, front, survivors, hc_volume, hm_volume
+        hc, hm, codes, continental, areas, points, adjacency, front, survivors, hc_volume, hm_volume,
+        cap_hc=cap_hc, cap_hm=cap_hm,
     )
     if not np.any(relocated):
         return False
@@ -859,6 +883,7 @@ def _accrete_onto_survivors(
     survivor_idx = np.flatnonzero(survivors)
     if not len(survivor_idx):
         return
+    cap_hc, cap_hm, max_z = _gravity_caps(plate)
     areas = plate.node_areas_m2()
     hc = plate.collect("crustal_thickness_m")
     hm = plate.collect("mantle_lithosphere_thickness_m")
@@ -924,13 +949,13 @@ def _accrete_onto_survivors(
             hm_volume = max(hm_front_volume - hm_subducted_volume, 0.0)
             hc_room = float(
                 np.sum(
-                    np.maximum(SUTURE_ACCRETION_MAX_HC_M - hc[typed_survivors], 0.0)
+                    np.maximum(cap_hc - hc[typed_survivors], 0.0)
                     * areas[typed_survivors]
                 )
             )
             hm_room = float(
                 np.sum(
-                    np.maximum(lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M - hm[typed_survivors], 0.0)
+                    np.maximum(cap_hm - hm[typed_survivors], 0.0)
                     * areas[typed_survivors]
                 )
             )
@@ -954,6 +979,7 @@ def _accrete_onto_survivors(
                     material, craton, formed, restite, plateau, arc, moment,
                     front_plateau_m3, front_arc_m3, front_moment_m3_yr,
                     material_volume, craton_volume, restite_volume, changed, welded, donor_type,
+                    cap_hc=cap_hc, cap_hm=cap_hm,
                 ):
                     continue
             if not np.any(typed_survivors):
@@ -971,7 +997,7 @@ def _accrete_onto_survivors(
                 front,
                 typed_survivors,
                 hc_volume,
-                SUTURE_ACCRETION_MAX_HC_M,
+                cap_hc,
                 strike,
                 root_capacity if donor_type else None,
                 shed,
@@ -991,7 +1017,7 @@ def _accrete_onto_survivors(
                 # retyped continental.
                 hc_before_spill = hc.copy()
                 spilled, spill_stages = _place_suture_crust(
-                    hc, areas, adjacency, points, front, spill_cells, stuck, SUTURE_ACCRETION_MAX_HC_M, None, None
+                    hc, areas, adjacency, points, front, spill_cells, stuck, cap_hc, None, None
                 )
                 changed |= spilled
                 welded |= spilled
@@ -1061,7 +1087,7 @@ def _accrete_onto_survivors(
                 front,
                 typed_survivors,
                 hm_volume,
-                lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M,
+                cap_hm,
             )
             placed_hm_by_node = np.maximum(hm - hm_front_start, 0.0) * areas
             placed_hm_volume = float(placed_hm_by_node.sum())
@@ -1093,9 +1119,15 @@ def _accrete_onto_survivors(
     gained = np.flatnonzero(changed)
     density_before = lithosphere.node_crust_density(codes_before[gained], plate.crust_type)
     density_after = lithosphere.node_crust_density(codes[gained], plate.crust_type)
-    before = lithosphere.isostatic_elevation(hc_before[gained], hm_before[gained], density_before)
-    after = lithosphere.isostatic_elevation(hc[gained], hm[gained], density_after)
-    elevation[gained] = rheology.clip_elevation_bounds(elevation_before[gained] + (after - before))
+    before = lithosphere.isostatic_elevation(
+        hc_before[gained], hm_before[gained], density_before, max_elevation_m=max_z,
+    )
+    after = lithosphere.isostatic_elevation(
+        hc[gained], hm[gained], density_after, max_elevation_m=max_z,
+    )
+    elevation[gained] = np.clip(
+        elevation_before[gained] + (after - before), lithosphere.MIN_ELEVATION_M, max_z,
+    )
     lag = plate.collect("moho_thermal_lag_c")
     lag[gained] = orogeny.bury_moho(lag[gained], hc_before[gained], hm_before[gained], hc[gained], hm[gained])
     plate.set_fields_on_plate(
@@ -1301,6 +1333,9 @@ def _relocate_terrane_column(
     survivors: np.ndarray,
     hc_volume: float,
     hm_volume: float,
+    *,
+    cap_hc: float = SUTURE_ACCRETION_MAX_HC_M,
+    cap_hm: float = lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M,
 ) -> np.ndarray:
     """Re-home a fully consumed continental fragment without mixing reservoir labels.
 
@@ -1318,8 +1353,8 @@ def _relocate_terrane_column(
     chosen = np.zeros(len(hc), dtype=bool)
     chosen_area = 0.0
     while (
-        chosen_area * SUTURE_ACCRETION_MAX_HC_M < hc_volume
-        or chosen_area * lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M < hm_volume
+        chosen_area * cap_hc < hc_volume
+        or chosen_area * cap_hm < hm_volume
     ):
         next_frontier = (adjacency @ frontier.astype(np.int8) > 0) & ~reached
         if not np.any(next_frontier):
@@ -1338,8 +1373,8 @@ def _relocate_terrane_column(
                 chosen[idx] = True
                 chosen_area += float(areas[idx])
                 if (
-                    chosen_area * SUTURE_ACCRETION_MAX_HC_M >= hc_volume
-                    and chosen_area * lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M >= hm_volume
+                    chosen_area * cap_hc >= hc_volume
+                    and chosen_area * cap_hm >= hm_volume
                 ):
                     break
             break
@@ -1351,8 +1386,8 @@ def _relocate_terrane_column(
     if not np.any(chosen):
         return changed
     if (
-        chosen_area * SUTURE_ACCRETION_MAX_HC_M < hc_volume * (1.0 - 1e-12)
-        or chosen_area * lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M < hm_volume * (1.0 - 1e-12)
+        chosen_area * cap_hc < hc_volume * (1.0 - 1e-12)
+        or chosen_area * cap_hm < hm_volume * (1.0 - 1e-12)
     ):
         return changed
 
@@ -1360,18 +1395,18 @@ def _relocate_terrane_column(
     displaced_hm = float(np.sum(hm[chosen] * areas[chosen]))
     oceanic_receivers = survivors & ~continental & ~chosen
     hc_room = float(
-        np.sum(np.maximum(SUTURE_ACCRETION_MAX_HC_M - hc[oceanic_receivers], 0.0) * areas[oceanic_receivers])
+        np.sum(np.maximum(cap_hc - hc[oceanic_receivers], 0.0) * areas[oceanic_receivers])
     )
     hm_room = float(
         np.sum(
-            np.maximum(lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M - hm[oceanic_receivers], 0.0)
+            np.maximum(cap_hm - hm[oceanic_receivers], 0.0)
             * areas[oceanic_receivers]
         )
     )
     if hc_room < displaced_hc * (1.0 - 1e-12) or hm_room < displaced_hm * (1.0 - 1e-12):
         return changed
-    hc[chosen] = min(hc_volume / chosen_area, SUTURE_ACCRETION_MAX_HC_M)
-    hm[chosen] = min(hm_volume / chosen_area, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+    hc[chosen] = min(hc_volume / chosen_area, cap_hc)
+    hm[chosen] = min(hm_volume / chosen_area, cap_hm)
     codes[chosen] = CRUST_TYPE_CONTINENTAL
     continental[chosen] = True
     changed |= chosen
@@ -1384,7 +1419,7 @@ def _relocate_terrane_column(
             np.flatnonzero(chosen),
             oceanic_receivers,
             displaced_hc,
-            SUTURE_ACCRETION_MAX_HC_M,
+            cap_hc,
             0.0,
         )
         changed |= _spread_accretion_volume(
@@ -1394,7 +1429,7 @@ def _relocate_terrane_column(
             np.flatnonzero(chosen),
             oceanic_receivers,
             displaced_hm,
-            lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M,
+            cap_hm,
             0.0,
         )
     return changed
@@ -1596,6 +1631,7 @@ def _place_on_overrider(
         seed = _overrider_seed(over, front_world)
 
     areas = over.node_areas_m2()
+    cap_hc, _, _ = _gravity_caps(over)
     hc = over.collect("crustal_thickness_m")
     codes = over.collect("crust_type_code")
     material = over.collect("continental_material_m")
@@ -1619,7 +1655,7 @@ def _place_on_overrider(
     shed = np.zeros(len(hc))
     changed, stages = _place_suture_crust(
         hc, areas, _adjacency_matrix(over) if adjacency is None else adjacency, points, seed, eligible, volume,
-        SUTURE_ACCRETION_MAX_HC_M, strike,
+        cap_hc, strike,
         root_capacity, shed,
     )
     placed = max(volume - stages["no_outlet_subducted_m3"], 0.0)
@@ -1682,10 +1718,15 @@ def settle_received_crust(
     _carry_material(restite, areas, gain, volume, restite_volume)
     gained = np.flatnonzero(changed)
     density = lithosphere.node_crust_density(codes[gained], over.crust_type)
-    shift = lithosphere.isostatic_elevation(hc[gained], hm[gained], density) - lithosphere.isostatic_elevation(
-        hc_before[gained], hm[gained], density
+    _, _, max_z = _gravity_caps(over)
+    shift = lithosphere.isostatic_elevation(
+        hc[gained], hm[gained], density, max_elevation_m=max_z,
+    ) - lithosphere.isostatic_elevation(
+        hc_before[gained], hm[gained], density, max_elevation_m=max_z,
     )
-    elevation[gained] = rheology.clip_elevation_bounds(elevation[gained] + shift)
+    elevation[gained] = np.clip(
+        elevation[gained] + shift, lithosphere.MIN_ELEVATION_M, max_z,
+    )
     lag[gained] = orogeny.bury_moho(lag[gained], hc_before[gained], hm[gained], hc[gained], hm[gained])
     fields = dict(
         crustal_thickness_m=hc,
@@ -2053,6 +2094,7 @@ def _new_cell_fields(
     oceanic growth seed plus the plate's terrain texture, explicitly typed oceanic -- which
     `_open_rift` then blends with the stretched crust it draws from behind."""
     count = len(world_pts)
+    _, _, max_z = _gravity_caps(plate)
     fields = {name: np.full(count, SURFACE_FIELDS[name].default, dtype=SURFACE_FIELDS[name].dtype) for name in (
         "elevation", "crustal_thickness_m", "mantle_lithosphere_thickness_m", "crust_type_code",
         "elev_change_reason", "node_created_years", "continental_material_m",
@@ -2064,7 +2106,9 @@ def _new_cell_fields(
         fields["crustal_thickness_m"][ordinary] = hc
         fields["mantle_lithosphere_thickness_m"][ordinary] = hm0
         fields["crust_type_code"][ordinary] = CRUST_TYPE_OCEANIC
-        fields["elevation"][ordinary] = lithosphere.isostatic_elevation(hc, np.full(len(hc), hm0), lithosphere.RHO_OCEANIC_CRUST)
+        fields["elevation"][ordinary] = lithosphere.isostatic_elevation(
+            hc, np.full(len(hc), hm0), lithosphere.RHO_OCEANIC_CRUST, max_elevation_m=max_z,
+        )
         fields["elev_change_reason"][ordinary] = ELEV_CHANGE_NEW_CRUST
     if np.any(arc):
         # Arc crust is continental on any plate (#447): typed explicitly where the plate's own
@@ -2074,7 +2118,9 @@ def _new_cell_fields(
             fields["crust_type_code"][arc] = CRUST_TYPE_CONTINENTAL
         fields["crustal_thickness_m"][arc] = ARC_MARGIN_SEED_HC_M
         fields["mantle_lithosphere_thickness_m"][arc] = ARC_MARGIN_SEED_HM_M
-        fields["elevation"][arc] = lithosphere.isostatic_elevation(np.array([ARC_MARGIN_SEED_HC_M]), np.array([ARC_MARGIN_SEED_HM_M]), density)[0]
+        fields["elevation"][arc] = lithosphere.isostatic_elevation(
+            np.array([ARC_MARGIN_SEED_HC_M]), np.array([ARC_MARGIN_SEED_HM_M]), density, max_elevation_m=max_z,
+        )[0]
         fields["elev_change_reason"][arc] = ELEV_CHANGE_SUBDUCTION_ARC
         fields["continental_material_m"][arc] = ARC_MARGIN_SEED_HC_M
     return fields
@@ -2226,6 +2272,7 @@ def _open_rift(
     `_erupt_melted_nodes` path the column pass uses. Magmatic share is new crust from the
     mantle, as at any spreading ridge. A cell that is mostly magmatic is a vent: it starts a
     volcano lifecycle without changing its column."""
+    cap_hc, cap_hm, max_z = _gravity_caps(plate)
     hc = plate.collect("crustal_thickness_m")
     hm = plate.collect("mantle_lithosphere_thickness_m")
     codes = plate.collect("crust_type_code")
@@ -2250,7 +2297,10 @@ def _open_rift(
     # Donors: thin in place, erupting any column that thins through the rift threshold.
     donors, ratio = transfer.donor_indices, transfer.donor_thinning_ratio
     if len(donors):
-        before = lithosphere.isostatic_elevation(hc[donors], hm[donors], lithosphere.node_crust_density(codes[donors], plate.crust_type))
+        before = lithosphere.isostatic_elevation(
+            hc[donors], hm[donors], lithosphere.node_crust_density(codes[donors], plate.crust_type),
+            max_elevation_m=max_z,
+        )
         # Hm floored at the lithosphere minimum: a donor too thin to melt through is never
         # reset, and repeated rifts would otherwise thin it without limit (issue #256).
         new_hc = hc[donors] * ratio
@@ -2297,8 +2347,13 @@ def _open_rift(
                 world, "rift_thinned_m3",
                 float(np.dot(removed, plate.node_areas_m2()[donors])),
             )
-        after = lithosphere.isostatic_elevation(new_hc, new_hm, lithosphere.node_crust_density(sub_codes, plate.crust_type))
-        elevation[donors] = rheology.clip_elevation_bounds(elevation[donors] + (after - before))
+        after = lithosphere.isostatic_elevation(
+            new_hc, new_hm, lithosphere.node_crust_density(sub_codes, plate.crust_type),
+            max_elevation_m=max_z,
+        )
+        elevation[donors] = np.clip(
+            elevation[donors] + (after - before), lithosphere.MIN_ELEVATION_M, max_z,
+        )
         hc[donors], hm[donors] = new_hc, new_hm
         codes[donors], is_volcano[donors], remaining[donors] = sub_codes, sub_volcano, sub_remaining
         reason[donors[melting]] = ELEV_CHANGE_VOLCANO
@@ -2328,7 +2383,10 @@ def _open_rift(
     cell_material += magmatic_material
     cell_cover = transfer.received_cover_volume / cell_area
     cell_cover_material = transfer.received_cover_material_volume / cell_area
-    cell_elevation = lithosphere.isostatic_elevation(cell_hc, cell_hm, lithosphere.node_crust_density(cell_codes, plate.crust_type))
+    cell_elevation = lithosphere.isostatic_elevation(
+        cell_hc, cell_hm, lithosphere.node_crust_density(cell_codes, plate.crust_type),
+        max_elevation_m=max_z,
+    )
     melting = cell_hc < rheology.RIFT_CRITICAL_THICKNESS_M
     sub_volcano, sub_remaining = is_volcano[rifted], remaining[rifted]
     hc_before_melting = cell_hc.copy()
@@ -2369,7 +2427,10 @@ def _open_rift(
     cover[rifted] = cell_cover
     cover_material[rifted] = np.minimum(cell_cover_material, cell_material)
     is_volcano[rifted], remaining[rifted] = sub_volcano, sub_remaining
-    elevation[rifted] = lithosphere.isostatic_elevation(cell_hc, cell_hm, lithosphere.node_crust_density(cell_codes, plate.crust_type))
+    elevation[rifted] = lithosphere.isostatic_elevation(
+        cell_hc, cell_hm, lithosphere.node_crust_density(cell_codes, plate.crust_type),
+        max_elevation_m=max_z,
+    )
     reason[rifted] = np.where(melting, ELEV_CHANGE_VOLCANO, np.where(stretch_share >= 0.5, ELEV_CHANGE_RIFT, ELEV_CHANGE_NEW_CRUST))
     plate.set_fields_on_plate(
         crustal_thickness_m=hc,

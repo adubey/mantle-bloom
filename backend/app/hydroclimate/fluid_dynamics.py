@@ -16,9 +16,10 @@ import numpy as np
 EARTH_ANGULAR_VELOCITY_RAD_S = 7.292e-5
 
 
-def coriolis_parameter(lat_deg: np.ndarray) -> np.ndarray:
+def coriolis_parameter(lat_deg: np.ndarray, omega_rad_s: float | None = None) -> np.ndarray:
     """Real f = 2*Omega*sin(lat), (H,) broadcastable against an (H, W) field via `[:, None]`."""
-    return 2.0 * EARTH_ANGULAR_VELOCITY_RAD_S * np.sin(np.radians(lat_deg))
+    omega = EARTH_ANGULAR_VELOCITY_RAD_S if omega_rad_s is None else float(omega_rad_s)
+    return 2.0 * omega * np.sin(np.radians(lat_deg))
 
 
 def cfl_substeps(seconds: float, min_spacing_m: float, wave_speed_m_s: float, max_advect_speed_m_s: float, max_substeps: int) -> tuple[int, float]:

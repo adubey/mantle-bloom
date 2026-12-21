@@ -1,4 +1,5 @@
 import numpy as np
+from app import planet
 from app.hydroclimate import geology, volcanism
 from app.hydroclimate.erosion import ErosionResult
 from app.hydroclimate.hydrology import HydrologyFields
@@ -123,6 +124,23 @@ def test_oil_gas_forms_only_on_shelf_water_and_is_boosted_near_a_river_mouth():
     assert oil_gas[3] > 0.0  # ordinary shelf water
     assert oil_gas[4] > oil_gas[3]  # boosted by the river-mouth inflow
     assert oil_gas[4] <= geology.MAX_OIL_GAS_DEPOSIT_M
+
+
+def test_oil_gas_shelf_width_scales_with_planet_radius():
+    keys = np.concatenate([block_keys(range(4), [0]), block_keys([0, 20], [1])])
+    elevation = [200.0, 200.0, 200.0, -50.0, -50.0, -3000.0]
+    plate = quad_plate(0, "continental", keys=keys, elevation=np.array(elevation))
+    is_ocean = [False, False, False, True, True, True]
+    water_deposited = [0.0, 0.0, 0.0, 0.0, 10.0, 0.0]
+    world = _world_with_hydrology(plate, is_ocean, water_deposited)
+    world.planet_radius_km = 2.0 * planet.EARTH_RADIUS_KM
+    points = node_points(plate)
+    result = _erosion_result(points, elevation=elevation)
+
+    geology.apply_resource_formation(world, years=10_000_000, erosion_result=result)
+
+    oil_gas = world.plates[0].collect("oil_gas_deposit_m")
+    assert oil_gas[3] == 0.0  # 200 km shelf is a smaller angle on 2 R, so this cell is open ocean
 
 
 def test_soil_depth_rises_from_weathering_and_deposition_and_falls_from_erosion():

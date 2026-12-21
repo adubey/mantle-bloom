@@ -399,9 +399,14 @@ def march_rivers(
         cover = cover - cover_cut
         room = room - cut
         new_hc = np.where(has_column, hc - cut, hc)
+        max_z = lithosphere.max_elevation_m(float(getattr(world, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)))
         delta = np.where(
             has_column,
-            lithosphere.isostatic_elevation(new_hc, prior_hm, rho_c) - lithosphere.isostatic_elevation(hc, prior_hm, rho_c),
+            lithosphere.isostatic_elevation(
+                new_hc, prior_hm, rho_c, max_elevation_m=max_z,
+            ) - lithosphere.isostatic_elevation(
+                hc, prior_hm, rho_c, max_elevation_m=max_z,
+            ),
             -cut,
         )
         elev = elev + delta

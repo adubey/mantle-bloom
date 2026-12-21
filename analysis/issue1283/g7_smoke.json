@@ -1,0 +1,2281 @@
+{
+  "rfc": "0025",
+  "gate": "G3/G7",
+  "script": "bin/debug/planet_stepped_gate.py",
+  "commit": "b01f3e99ab35953132a48c0ef5e2856e5318c8aa",
+  "mode": "g7",
+  "cohort": "smoke",
+  "node_density": 0.3,
+  "climate_density": 0.3,
+  "fluid_density": 0.3,
+  "max_age_myr": null,
+  "max_worlds": 1,
+  "seeds": [
+    1550906343
+  ],
+  "sections": {
+    "g7": true
+  },
+  "g7": {
+    "cohort": "smoke",
+    "seeds": [
+      1550906343
+    ],
+    "worlds": [
+      {
+        "label": "small_high_g",
+        "overrides": {
+          "planet_radius_km": 3185.5,
+          "surface_gravity_m_s2": 19.62
+        },
+        "seed": 1550906343,
+        "node_density": 0.3,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 0.3,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "metrics": {
+          "elapsed_years": 200000.0,
+          "global_mean_air_temperature_c": 15.314609184173527,
+          "precipitation_mean_mm": 1098.0396600898164,
+          "land_fraction": 0.09430260114713027,
+          "ocean_fraction": 0.9056973988528697,
+          "ice_fraction": 0.11789274248494383,
+          "sea_level_m": -6.722286481887529,
+          "plate_count": 24,
+          "plate_speed_mean_cm_per_yr": 0.45148628384159645,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.735708130129755,
+          "relief_p95_m": 510.9621251855642,
+          "relief_p99_m": 1391.3114387499545,
+          "relief_max_m": 1409.5688305099,
+          "temperature_min_k": 267.4924490378021,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "coarse_metrics": {
+          "elapsed_years": 200000.0,
+          "global_mean_air_temperature_c": 15.573443280101635,
+          "precipitation_mean_mm": 1097.687402565273,
+          "land_fraction": 0.09805876059700094,
+          "ocean_fraction": 0.901941239402999,
+          "ice_fraction": 0.11754302242925463,
+          "sea_level_m": -8.045632110210235,
+          "plate_count": 24,
+          "plate_speed_mean_cm_per_yr": 0.4445137836853717,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.7232121952339519,
+          "relief_p95_m": 513.5822831693038,
+          "relief_p99_m": 1392.647499661171,
+          "relief_max_m": 1412.661016725595,
+          "temperature_min_k": 267.48896249587347,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "relative_differences": {
+          "global_mean_air_temperature_c": 0.016620222726134278,
+          "ice_fraction": 0.0029664256536729907,
+          "precipitation_mean_mm": 0.0003208058300139483,
+          "land_fraction": 0.03830518993920016,
+          "plate_speed_mean_cm_per_yr": 0.015443437388390394,
+          "relief_p95_m": 0.0051017296927974515
+        },
+        "fine_trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 2,
+          "max_continental_balance_relative": 3.1635754936404107e-16,
+          "max_craton_balance_relative": 1.6472306452501783e-16,
+          "max_water_balance_relative": 1.6998482362616222e-16,
+          "max_shoreline_residual_relative": 2.1730201516883398e-08,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 14161564583.778284,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 24,
+          "plate_count_max": 24,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 24
+        },
+        "coarse_trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 1.5817877468202054e-16,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 1.5883343617519886e-16,
+          "max_shoreline_residual_relative": 5.2730546054879566e-09,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 14161239035.084784,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 24,
+          "plate_count_max": 24,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 24
+        },
+        "ledgers": {
+          "continental_balance_relative": 3.1635754936404107e-16,
+          "craton_balance_relative": 1.6472306452501783e-16,
+          "water_balance_relative": 8.325263668812199e-17,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 4.1886050292392416e+17,
+            "liquid_ocean_water_volume_m3": 4.188556251335667e+17,
+            "trapped_water_volume_m3": 4868688434296.525,
+            "reference_water_volume_m3": 4.1886050292392416e+17,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 14161564583.778284,
+            "shoreline_residual_m3": 9101923136.0,
+            "shoreline_residual_relative": 2.1730201516883398e-08,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "coarse_ledgers": {
+          "continental_balance_relative": 1.5817877468202054e-16,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 1.5883343617519886e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 4.1886050292392416e+17,
+            "liquid_ocean_water_volume_m3": 4.1885609533157184e+17,
+            "trapped_water_volume_m3": 4405383678044.872,
+            "reference_water_volume_m3": 4.1886050292392416e+17,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 14161239035.084784,
+            "shoreline_residual_m3": 2208674304.0,
+            "shoreline_residual_relative": 5.2730546054879566e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 2.3929135829675943,
+        "coarse_runtime_seconds": 1.167859708017204,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 4724
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 4656
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 2536
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 1736
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 5300
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 6084
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 1300
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 3764
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 456
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 628
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 1652
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 2936
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 484
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 3284
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1580
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 496
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1036
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 556
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1140
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 932
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      },
+      {
+        "label": "large_low_g",
+        "overrides": {
+          "planet_radius_km": 12742.0,
+          "surface_gravity_m_s2": 3.9240000000000004
+        },
+        "seed": 1550906343,
+        "node_density": 0.3,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 0.3,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "metrics": {
+          "elapsed_years": 200000.0,
+          "global_mean_air_temperature_c": 9.772133756284017,
+          "precipitation_mean_mm": 548.9469844981168,
+          "land_fraction": 0.3338910655417613,
+          "ocean_fraction": 0.6661089344582386,
+          "ice_fraction": 0.1032646972632793,
+          "sea_level_m": -25.390739141594835,
+          "plate_count": 18,
+          "plate_speed_mean_cm_per_yr": 1.0331049272070407,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.47244727341639514,
+          "relief_p95_m": 3211.7510720393834,
+          "relief_p99_m": 5892.523241328928,
+          "relief_max_m": 8169.64074615567,
+          "temperature_min_k": 260.00676911434874,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "coarse_metrics": {
+          "elapsed_years": 200000.0,
+          "global_mean_air_temperature_c": 9.690302950052253,
+          "precipitation_mean_mm": 544.207268535987,
+          "land_fraction": 0.35773011653005304,
+          "ocean_fraction": 0.6422698834699468,
+          "ice_fraction": 0.0998638055927903,
+          "sea_level_m": -29.953379030939445,
+          "plate_count": 18,
+          "plate_speed_mean_cm_per_yr": 1.1827846581205264,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.47244727341639514,
+          "relief_p95_m": 3185.0913200092286,
+          "relief_p99_m": 5908.335740145469,
+          "relief_max_m": 8182.733547579237,
+          "temperature_min_k": 259.96383797849865,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "relative_differences": {
+          "global_mean_air_temperature_c": 0.008373893386297787,
+          "ice_fraction": 0.03293373011899925,
+          "precipitation_mean_mm": 0.00863419619011673,
+          "land_fraction": 0.06663976524964743,
+          "plate_speed_mean_cm_per_yr": 0.12654859013079386,
+          "relief_p95_m": 0.008300690630182147
+        },
+        "fine_trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 2,
+          "max_continental_balance_relative": 2.1523466491659009e-16,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 4.1706352757404645e-16,
+          "max_shoreline_residual_relative": 2.609200588119848e-08,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 226538680948.6596,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 18,
+          "plate_count_max": 18,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 18
+        },
+        "coarse_trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 2.1523466491659009e-16,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 3.272553645387641e-16,
+          "max_shoreline_residual_relative": 2.5550514434792246e-09,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 226532088782.70203,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 18,
+          "plate_count_max": 18,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 18
+        },
+        "ledgers": {
+          "continental_balance_relative": 2.1523466491659009e-16,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 2.6033934165097876e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 5.502588267598737e+18,
+            "liquid_ocean_water_volume_m3": 5.46196264684331e+18,
+            "trapped_water_volume_m3": 4.062565456190575e+16,
+            "reference_water_volume_m3": 5.502588267598737e+18,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 226538680948.6596,
+            "shoreline_residual_m3": 33806478336.0,
+            "shoreline_residual_relative": 6.143741216304511e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "coarse_ledgers": {
+          "continental_balance_relative": 2.1523466491659009e-16,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 3.272553645387641e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 5.502588267598737e+18,
+            "liquid_ocean_water_volume_m3": 5.455271458306184e+18,
+            "trapped_water_volume_m3": 4.731682335194926e+16,
+            "reference_water_volume_m3": 5.502588267598737e+18,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 226532088782.70203,
+            "shoreline_residual_m3": 14059396096.0,
+            "shoreline_residual_relative": 2.5550514434792246e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 2.7092484169988893,
+        "coarse_runtime_seconds": 1.4692478330107406,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 4904
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 5556
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 3932
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 2584
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 4732
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 4792
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 2096
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 3668
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 576
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 1252
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 1960
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 3228
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 732
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 1536
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1592
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 836
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1156
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 848
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1344
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 884
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      },
+      {
+        "label": "earth_control",
+        "overrides": {},
+        "seed": 1550906343,
+        "node_density": 0.3,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 0.3,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "metrics": {
+          "elapsed_years": 200000.0,
+          "global_mean_air_temperature_c": 17.593207177110862,
+          "precipitation_mean_mm": 1083.0340099408972,
+          "land_fraction": 0.12367614865459019,
+          "ocean_fraction": 0.8763238513454097,
+          "ice_fraction": 0.1205470875556414,
+          "sea_level_m": -0.9856907235477159,
+          "plate_count": 23,
+          "plate_speed_mean_cm_per_yr": 0.9450160563900508,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.6936364280336899,
+          "relief_p95_m": 787.6868910517417,
+          "relief_p99_m": 2794.4332682802665,
+          "relief_max_m": 8410.63662453859,
+          "temperature_min_k": 270.90401979475007,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "coarse_metrics": {
+          "elapsed_years": 200000.0,
+          "global_mean_air_temperature_c": 17.776325179747342,
+          "precipitation_mean_mm": 1081.0193374426456,
+          "land_fraction": 0.12963419331739412,
+          "ocean_fraction": 0.8703658066826059,
+          "ice_fraction": 0.12000398862798706,
+          "sea_level_m": 1.1994649699734796,
+          "plate_count": 23,
+          "plate_speed_mean_cm_per_yr": 1.0204104729587244,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.693583516688462,
+          "relief_p95_m": 788.9768226392754,
+          "relief_p99_m": 2793.1674061418494,
+          "relief_max_m": 8472.64446999394,
+          "temperature_min_k": 271.2520973810866,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "relative_differences": {
+          "global_mean_air_temperature_c": 0.010301229347734203,
+          "ice_fraction": 0.004505284521317594,
+          "precipitation_mean_mm": 0.0018602116644163631,
+          "land_fraction": 0.04596044076284996,
+          "plate_speed_mean_cm_per_yr": 0.07388636099555529,
+          "relief_p95_m": 0.001634942308214647
+        },
+        "fine_trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 2,
+          "max_continental_balance_relative": 1.609661129485691e-16,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 3.522985777725368e-16,
+          "max_shoreline_residual_relative": 2.268634426284236e-08,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 56019650752.52415,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 23,
+          "plate_count_max": 23,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 23
+        },
+        "coarse_trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 3.219322258971382e-16,
+          "max_craton_balance_relative": 1.6040161400871998e-16,
+          "max_water_balance_relative": 4.342285709920055e-16,
+          "max_shoreline_residual_relative": 7.832254911852524e-09,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 56018180773.59317,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 23,
+          "plate_count_max": 23,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 23
+        },
+        "ledgers": {
+          "continental_balance_relative": 0.0,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 3.522985777725368e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 1.7607926354810237e+18,
+            "liquid_ocean_water_volume_m3": 1.7584954519184238e+18,
+            "trapped_water_volume_m3": 2297155266049011.5,
+            "reference_water_volume_m3": 1.7607926354810237e+18,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 56019650752.52415,
+            "shoreline_residual_m3": 28296550912.0,
+            "shoreline_residual_relative": 1.607034828622496e-08,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "coarse_ledgers": {
+          "continental_balance_relative": 3.219322258971382e-16,
+          "craton_balance_relative": 1.6040161400871998e-16,
+          "water_balance_relative": 4.342285709920055e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 1.7607926354810237e+18,
+            "liquid_ocean_water_volume_m3": 1.7594122662474432e+18,
+            "trapped_water_volume_m3": 1380355442603864.0,
+            "reference_water_volume_m3": 1.7607926354810237e+18,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 56018180773.59317,
+            "shoreline_residual_m3": 13790976768.0,
+            "shoreline_residual_relative": 7.832254911852524e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 2.4563319999724627,
+        "coarse_runtime_seconds": 1.2951684159925207,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 4752
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 4708
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 2616
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 1728
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 5004
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 5600
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 1840
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 3600
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 500
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 700
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 1828
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 2948
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 580
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 948
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1628
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 596
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1168
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 632
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1292
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 904
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      }
+    ],
+    "relief": {
+      "earth_control_p95_m": 787.6868910517417,
+      "small_high_g_p95_m": 510.9621251855642,
+      "large_low_g_p95_m": 3211.7510720393834,
+      "noise_floor_m": 0.0,
+      "direction_ok": true
+    },
+    "relief_coarse": {
+      "earth_control_p95_m": 788.9768226392754,
+      "small_high_g_p95_m": 513.5822831693038,
+      "large_low_g_p95_m": 3185.0913200092286,
+      "noise_floor_m": 0.0,
+      "direction_ok": true
+    },
+    "dynamics": {
+      "small_high_g": {
+        "plate_count": {
+          "earth_control": 23.0,
+          "value": 24.0,
+          "ratio": 1.0434782608695652,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "plate_speed_mean_cm_per_yr": {
+          "earth_control": 0.9450160563900508,
+          "value": 0.45148628384159645,
+          "ratio": 0.47775514583981593,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "craton_continental_fraction": {
+          "earth_control": 0.6936364280336899,
+          "value": 0.735708130129755,
+          "ratio": 1.0606538243894275,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "land_fraction": {
+          "earth_control": 0.12367614865459019,
+          "value": 0.09430260114713027,
+          "ratio": 0.7624962628041075,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "split_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        },
+        "merge_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        }
+      },
+      "large_low_g": {
+        "plate_count": {
+          "earth_control": 23.0,
+          "value": 18.0,
+          "ratio": 0.782608695652174,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "plate_speed_mean_cm_per_yr": {
+          "earth_control": 0.9450160563900508,
+          "value": 1.0331049272070407,
+          "ratio": 1.0932141525229617,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "craton_continental_fraction": {
+          "earth_control": 0.6936364280336899,
+          "value": 0.47244727341639514,
+          "ratio": 0.6811165825815717,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "land_fraction": {
+          "earth_control": 0.12367614865459019,
+          "value": 0.3338910655417613,
+          "ratio": 2.6997207559743095,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "split_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        },
+        "merge_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        }
+      }
+    },
+    "dynamics_coarse": {
+      "small_high_g": {
+        "plate_count": {
+          "earth_control": 23.0,
+          "value": 24.0,
+          "ratio": 1.0434782608695652,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "plate_speed_mean_cm_per_yr": {
+          "earth_control": 1.0204104729587244,
+          "value": 0.4445137836853717,
+          "ratio": 0.4356225219802818,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "craton_continental_fraction": {
+          "earth_control": 0.693583516688462,
+          "value": 0.7232121952339519,
+          "ratio": 1.0427182564645612,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "land_fraction": {
+          "earth_control": 0.12963419331739412,
+          "value": 0.09805876059700094,
+          "ratio": 0.7564266655859505,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "split_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        },
+        "merge_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        }
+      },
+      "large_low_g": {
+        "plate_count": {
+          "earth_control": 23.0,
+          "value": 18.0,
+          "ratio": 0.782608695652174,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "plate_speed_mean_cm_per_yr": {
+          "earth_control": 1.0204104729587244,
+          "value": 1.1827846581205264,
+          "ratio": 1.159126341276164,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "craton_continental_fraction": {
+          "earth_control": 0.693583516688462,
+          "value": 0.47244727341639514,
+          "ratio": 0.6811685428628851,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "land_fraction": {
+          "earth_control": 0.12963419331739412,
+          "value": 0.35773011653005304,
+          "ratio": 2.75953517644988,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "split_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        },
+        "merge_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        }
+      }
+    },
+    "runtime": {
+      "small_high_g": {
+        "earth_control_seconds": 2.4563319999724627,
+        "value_seconds": 2.3929135829675943,
+        "ratio": 0.9741816590731305,
+        "within_1_15x": true
+      },
+      "large_low_g": {
+        "earth_control_seconds": 2.4563319999724627,
+        "value_seconds": 2.7092484169988893,
+        "ratio": 1.1029650784296512,
+        "within_1_15x": true
+      }
+    },
+    "runtime_coarse": {
+      "small_high_g": {
+        "earth_control_seconds": 1.2951684159925207,
+        "value_seconds": 1.167859708017204,
+        "ratio": 0.901704900765545,
+        "within_1_15x": true
+      },
+      "large_low_g": {
+        "earth_control_seconds": 1.2951684159925207,
+        "value_seconds": 1.4692478330107406,
+        "ratio": 1.1344067805149636,
+        "within_1_15x": true
+      }
+    },
+    "zero_event_policy": "When Earth records zero split/merge events, any nonnegative label count passes; otherwise the count ratio must stay within 0.25-4x.",
+    "node_density_sensitivity": [
+      {
+        "label": "small_high_g",
+        "overrides": {
+          "planet_radius_km": 3185.5,
+          "surface_gravity_m_s2": 19.62
+        },
+        "seed": 1550906343,
+        "node_density": 1.0,
+        "requested_node_density": 1.0,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 1.0,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "elapsed_years": 20000.0,
+        "metrics": {
+          "elapsed_years": 20000.0,
+          "global_mean_air_temperature_c": 18.62309885683494,
+          "precipitation_mean_mm": 831.3003219799558,
+          "land_fraction": 0.2786198248073864,
+          "ocean_fraction": 0.7213801751926135,
+          "ice_fraction": 0.13436301804089093,
+          "sea_level_m": 0.4441424912856071,
+          "plate_count": 23,
+          "plate_speed_mean_cm_per_yr": 0.49468638594028946,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.5265052477200347,
+          "relief_p95_m": 1182.7233433845736,
+          "relief_p99_m": 1384.171242124099,
+          "relief_max_m": 1386.171242124099,
+          "temperature_min_k": 275.20810951922493,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 0.0,
+          "max_craton_balance_relative": 1.4588142638014606e-16,
+          "max_water_balance_relative": 2.6018719025285507e-16,
+          "max_shoreline_residual_relative": 1.540166975140335e-09,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 4073196857.2785096,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 23,
+          "plate_count_max": 23,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 23
+        },
+        "ledgers": {
+          "continental_balance_relative": 0.0,
+          "craton_balance_relative": 1.4588142638014606e-16,
+          "water_balance_relative": 2.6018719025285507e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 3.37686980953874e+17,
+            "liquid_ocean_water_volume_m3": 3.376400259391871e+17,
+            "trapped_water_volume_m3": 46954494592586.48,
+            "reference_water_volume_m3": 3.37686980953874e+17,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 4073196857.2785096,
+            "shoreline_residual_m3": 520094336.0,
+            "shoreline_residual_relative": 1.540166975140335e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 1.5626576250069775,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 5464
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 5808
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 3904
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 2308
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 5424
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 5068
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 1452
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 4060
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 528
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 800
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 1532
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 4680
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 1056
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 2012
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1392
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 828
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1180
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 892
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1276
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 852
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      },
+      {
+        "label": "small_high_g",
+        "overrides": {
+          "planet_radius_km": 3185.5,
+          "surface_gravity_m_s2": 19.62
+        },
+        "seed": 1550906343,
+        "node_density": 4.0,
+        "requested_node_density": 4.0,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 4.0,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "elapsed_years": 20000.0,
+        "metrics": {
+          "elapsed_years": 20000.0,
+          "global_mean_air_temperature_c": 9.672866486064521,
+          "precipitation_mean_mm": 752.970928489649,
+          "land_fraction": 0.41607048140548375,
+          "ocean_fraction": 0.5839295185945163,
+          "ice_fraction": 0.056312509048792904,
+          "sea_level_m": -3.4553274579714013,
+          "plate_count": 22,
+          "plate_speed_mean_cm_per_yr": 0.3805794879682338,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.417091686050488,
+          "relief_p95_m": 1388.0707120733562,
+          "relief_p99_m": 1389.5097669587574,
+          "relief_max_m": 1390.0707120733562,
+          "temperature_min_k": 251.88707019920002,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 4.3106174132596945e-16,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 1.0293232519932988e-15,
+          "max_shoreline_residual_relative": 3.1908845219789e-09,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 1022895762.6540804,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 22,
+          "plate_count_max": 22,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 22
+        },
+        "ledgers": {
+          "continental_balance_relative": 4.3106174132596945e-16,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 1.0293232519932988e-15,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 2.740187361771852e+17,
+            "liquid_ocean_water_volume_m3": 2.7375081499520144e+17,
+            "trapped_water_volume_m3": 267922056345920.75,
+            "reference_water_volume_m3": 2.740187361771852e+17,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 1022895762.6540804,
+            "shoreline_residual_m3": 874362144.0,
+            "shoreline_residual_relative": 3.1908845219789e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 5.896937417041045,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 5344
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 6016
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 4440
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 2420
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 5640
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 4780
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 1520
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 3744
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 540
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 840
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 1712
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 4368
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 1036
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 1452
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1112
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 812
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1108
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 948
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1216
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 820
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      },
+      {
+        "label": "large_low_g",
+        "overrides": {
+          "planet_radius_km": 12742.0,
+          "surface_gravity_m_s2": 3.9240000000000004
+        },
+        "seed": 1550906343,
+        "node_density": 1.0,
+        "requested_node_density": 1.0,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 1.0,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "elapsed_years": 20000.0,
+        "metrics": {
+          "elapsed_years": 20000.0,
+          "global_mean_air_temperature_c": 10.036907105289215,
+          "precipitation_mean_mm": 452.09236183864135,
+          "land_fraction": 0.441815912162953,
+          "ocean_fraction": 0.558184087837047,
+          "ice_fraction": 0.10050851821337511,
+          "sea_level_m": 6.464392888925694,
+          "plate_count": 18,
+          "plate_speed_mean_cm_per_yr": 1.4609584473077524,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.41979848333560843,
+          "relief_p95_m": 3866.4026246398585,
+          "relief_p99_m": 6749.609251745694,
+          "relief_max_m": 9132.525047381598,
+          "temperature_min_k": 261.3547026281731,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 0.0,
+          "max_craton_balance_relative": 1.1592828623551857e-16,
+          "max_water_balance_relative": 3.238718368587195e-16,
+          "max_shoreline_residual_relative": 1.4774610165535309e-09,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 65528820662.81516,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 18,
+          "plate_count_max": 18,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 18
+        },
+        "ledgers": {
+          "continental_balance_relative": 0.0,
+          "craton_balance_relative": 1.1592828623551857e-16,
+          "water_balance_relative": 3.238718368587195e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 4.702843563485827e+18,
+            "liquid_ocean_water_volume_m3": 4.69251199148144e+18,
+            "trapped_water_volume_m3": 1.0331565056118334e+16,
+            "reference_water_volume_m3": 4.702843563485827e+18,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 65528820662.81516,
+            "shoreline_residual_m3": 6948268032.0,
+            "shoreline_residual_relative": 1.4774610165535309e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 2.1971696250257082,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 5404
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 5924
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 4436
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 2968
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 4620
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 4772
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 2180
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 3708
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 544
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 836
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 1996
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 4576
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 928
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 1012
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1060
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 864
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1092
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 968
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1468
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 872
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      },
+      {
+        "label": "large_low_g",
+        "overrides": {
+          "planet_radius_km": 12742.0,
+          "surface_gravity_m_s2": 3.9240000000000004
+        },
+        "seed": 1550906343,
+        "node_density": 4.0,
+        "requested_node_density": 4.0,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 4.0,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "elapsed_years": 20000.0,
+        "metrics": {
+          "elapsed_years": 20000.0,
+          "global_mean_air_temperature_c": 9.362273387310589,
+          "precipitation_mean_mm": 443.21338781499406,
+          "land_fraction": 0.4637872785668763,
+          "ocean_fraction": 0.5362127214331237,
+          "ice_fraction": 0.09819686100872138,
+          "sea_level_m": -15.170423288505697,
+          "plate_count": 18,
+          "plate_speed_mean_cm_per_yr": 1.2104740786134212,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.40898070216718485,
+          "relief_p95_m": 2847.7069521540343,
+          "relief_p99_m": 6694.772171084791,
+          "relief_max_m": 10044.32462836229,
+          "temperature_min_k": 251.2361392983284,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 0.0,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 3.5254882026865585e-15,
+          "max_shoreline_residual_relative": 1.4910704398055168e-09,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 16653762392.899837,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 18,
+          "plate_count_max": 18,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 18
+        },
+        "ledgers": {
+          "continental_balance_relative": 0.0,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 3.5254882026865585e-15,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 4.628492095182414e+18,
+            "liquid_ocean_water_volume_m3": 4.6094166040522373e+18,
+            "trapped_water_volume_m3": 1.90754842287692e+16,
+            "reference_water_volume_m3": 4.628492095182414e+18,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 16653762392.899837,
+            "shoreline_residual_m3": 6901407744.0,
+            "shoreline_residual_relative": 1.4910704398055168e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 4.889657207997516,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 5236
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 5864
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 4416
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 3068
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 4792
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 4296
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 2172
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 3820
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 564
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 812
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 1968
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 4728
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 912
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 996
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1088
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 836
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1060
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 904
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1424
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 812
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      },
+      {
+        "label": "earth_control",
+        "overrides": {},
+        "seed": 1550906343,
+        "node_density": 1.0,
+        "requested_node_density": 1.0,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 1.0,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "elapsed_years": 20000.0,
+        "metrics": {
+          "elapsed_years": 20000.0,
+          "global_mean_air_temperature_c": 14.227144248722567,
+          "precipitation_mean_mm": 775.0702936070942,
+          "land_fraction": 0.32359489568809124,
+          "ocean_fraction": 0.6764051043119087,
+          "ice_fraction": 0.13705490826822778,
+          "sea_level_m": -12.054086165368727,
+          "plate_count": 24,
+          "plate_speed_mean_cm_per_yr": 0.9208339761847327,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.48601631594534234,
+          "relief_p95_m": 2348.94790507799,
+          "relief_p99_m": 5070.333562459612,
+          "relief_max_m": 8430.610787810312,
+          "temperature_min_k": 270.1975436958579,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 1.1422354488395707e-16,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 4.518553190053377e-16,
+          "max_shoreline_residual_relative": 3.09084837431895e-09,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 16543408126.059755,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 24,
+          "plate_count_max": 24,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 24
+        },
+        "ledgers": {
+          "continental_balance_relative": 1.1422354488395707e-16,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 4.518553190053377e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 1.331639176543855e+18,
+            "liquid_ocean_water_volume_m3": 1.331017312633112e+18,
+            "trapped_water_volume_m3": 621859794848340.4,
+            "reference_water_volume_m3": 1.331639176543855e+18,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 16543408126.059755,
+            "shoreline_residual_m3": 4115894784.0,
+            "shoreline_residual_relative": 3.09084837431895e-09,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 1.5652260829810984,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 5440
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 5832
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 4032
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 2496
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 5032
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 5156
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 1972
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 3952
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 544
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 860
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 2004
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 4464
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 972
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 1292
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1232
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 800
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1240
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 896
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1412
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 844
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      },
+      {
+        "label": "earth_control",
+        "overrides": {},
+        "seed": 1550906343,
+        "node_density": 4.0,
+        "requested_node_density": 4.0,
+        "start": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 4.0,
+          "climate_density": 0.3,
+          "fluid_density": 0.3
+        },
+        "elapsed_years": 20000.0,
+        "metrics": {
+          "elapsed_years": 20000.0,
+          "global_mean_air_temperature_c": 13.090389526027193,
+          "precipitation_mean_mm": 973.0862515414631,
+          "land_fraction": 0.23380782020009505,
+          "ocean_fraction": 0.7661921797999048,
+          "ice_fraction": 0.12401176668704364,
+          "sea_level_m": 0.19427766134964247,
+          "plate_count": 23,
+          "plate_speed_mean_cm_per_yr": 0.9079946924220508,
+          "split_events": 0,
+          "merge_events": 0,
+          "craton_continental_fraction": 0.5247177858529282,
+          "relief_p95_m": 1541.6610367443873,
+          "relief_p99_m": 3909.483780041103,
+          "relief_max_m": 6254.318351641824,
+          "temperature_min_k": 252.84473048816704,
+          "temperature_max_k": 300.2440372534463,
+          "finite": true,
+          "precipitation_finite_nonnegative": true,
+          "humidity_finite_nonnegative": true,
+          "temperatures_in_0_800k": true,
+          "valid_biome_ids": true,
+          "ice_fraction_in_0_1": true
+        },
+        "trace": {
+          "start_elapsed_years": 0.0,
+          "steps_observed": 1,
+          "max_continental_balance_relative": 0.0,
+          "max_craton_balance_relative": 0.0,
+          "max_water_balance_relative": 1.6491921656105076e-16,
+          "max_shoreline_residual_relative": 4.357945232630006e-10,
+          "max_budget_residual_relative": 0.0,
+          "inventory_tolerance_m3": 4142315426.924386,
+          "inventory_checks": {
+            "total_nonnegative": true,
+            "liquid_nonnegative": true,
+            "trapped_nonnegative": true,
+            "trapped_within_total": true,
+            "shoreline_matches_budget": true,
+            "multiplier_matches_budget": true
+          },
+          "missing_ledgers": [],
+          "first_nonfinite_step": null,
+          "plate_count_min": 23,
+          "plate_count_max": 23,
+          "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
+          "_last_plate_count": 23
+        },
+        "ledgers": {
+          "continental_balance_relative": 0.0,
+          "craton_balance_relative": 0.0,
+          "water_balance_relative": 1.6491921656105076e-16,
+          "water_ledgers_missing": [],
+          "water_inventory": {
+            "ocean_water_volume_m3": 1.4411518421514816e+18,
+            "liquid_ocean_water_volume_m3": 1.440226858771411e+18,
+            "trapped_water_volume_m3": 924984008116669.0,
+            "reference_water_volume_m3": 1.4411518421514816e+18,
+            "water_inventory_multiplier": 1.0,
+            "solver_tolerance_m3": 4142315426.924386,
+            "shoreline_residual_m3": 628046080.0,
+            "shoreline_residual_relative": 4.357945232630006e-10,
+            "budget_residual_m3": 0.0,
+            "budget_residual_relative": 0.0,
+            "checks": {
+              "total_nonnegative": true,
+              "liquid_nonnegative": true,
+              "trapped_nonnegative": true,
+              "trapped_within_total": true,
+              "shoreline_matches_budget": true,
+              "multiplier_matches_budget": true
+            }
+          },
+          "water_inventory_ok": true,
+          "all_within_1e-6": true
+        },
+        "runtime_seconds": 3.763637541036587,
+        "rendered": {
+          "elevation": {
+            "ok": true,
+            "bytes": 5552
+          },
+          "combined": {
+            "ok": true,
+            "bytes": 5768
+          },
+          "biome": {
+            "ok": true,
+            "bytes": 3792
+          },
+          "temperature": {
+            "ok": true,
+            "bytes": 2300
+          },
+          "wind": {
+            "ok": true,
+            "bytes": 5252
+          },
+          "oceanCurrents": {
+            "ok": true,
+            "bytes": 5560
+          },
+          "humidity": {
+            "ok": true,
+            "bytes": 2064
+          },
+          "precipitation": {
+            "ok": true,
+            "bytes": 4044
+          },
+          "resources": {
+            "ok": true,
+            "bytes": 528
+          },
+          "soilQuality": {
+            "ok": true,
+            "bytes": 788
+          },
+          "plates": {
+            "ok": true,
+            "bytes": 1792
+          },
+          "platesDetail": {
+            "ok": true,
+            "bytes": 4704
+          },
+          "speckle": {
+            "ok": true,
+            "bytes": 1076
+          },
+          "geomorph": {
+            "ok": true,
+            "bytes": 1780
+          },
+          "elevReason": {
+            "ok": true,
+            "bytes": 1292
+          },
+          "overlapAge": {
+            "ok": true,
+            "bytes": 740
+          },
+          "crustType": {
+            "ok": true,
+            "bytes": 1212
+          },
+          "nodeAge": {
+            "ok": true,
+            "bytes": 864
+          },
+          "craton": {
+            "ok": true,
+            "bytes": 1484
+          },
+          "plumes": {
+            "ok": true,
+            "bytes": 888
+          },
+          "stats": {
+            "ok": true,
+            "keys": 72
+          }
+        },
+        "pass": true
+      }
+    ],
+    "node_density_sensitivity_summary": {
+      "small_high_g": {
+        "label": "small_high_g",
+        "overrides": {
+          "planet_radius_km": 3185.5,
+          "surface_gravity_m_s2": 19.62
+        },
+        "seed": 1550906343,
+        "actual_densities": [
+          1.0,
+          4.0
+        ],
+        "pair_valid": true,
+        "relief_p95_delta_m": 205.34736868878258,
+        "land_fraction_delta": 0.13745065659809735,
+        "ledger_max_relative_delta": 7.691360617404437e-16,
+        "runtime_ratio_4_over_1": 3.773659260143254
+      },
+      "large_low_g": {
+        "label": "large_low_g",
+        "overrides": {
+          "planet_radius_km": 12742.0,
+          "surface_gravity_m_s2": 3.9240000000000004
+        },
+        "seed": 1550906343,
+        "actual_densities": [
+          1.0,
+          4.0
+        ],
+        "pair_valid": true,
+        "relief_p95_delta_m": -1018.6956724858242,
+        "land_fraction_delta": 0.021971366403923276,
+        "ledger_max_relative_delta": 3.201616365827839e-15,
+        "runtime_ratio_4_over_1": 2.2254345555775212
+      },
+      "earth_control": {
+        "label": "earth_control",
+        "overrides": {},
+        "seed": 1550906343,
+        "actual_densities": [
+          1.0,
+          4.0
+        ],
+        "pair_valid": true,
+        "relief_p95_delta_m": -807.2868683336028,
+        "land_fraction_delta": -0.08978707548799619,
+        "ledger_max_relative_delta": 2.869361024442869e-16,
+        "runtime_ratio_4_over_1": 2.4045328543646796
+      }
+    },
+    "node_density_sensitivity_skipped": false,
+    "checks": {
+      "g7_worlds_valid": true,
+      "upper_tail_relief_direction": true,
+      "plate_dynamics_within_0_25_to_4x": true,
+      "runtime_within_1_15x_earth": true,
+      "node_density_sensitivity_valid": true
+    },
+    "pass": true
+  },
+  "pass": true,
+  "elapsed_seconds": 82.75357262499165
+}

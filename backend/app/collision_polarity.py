@@ -1014,7 +1014,8 @@ def _fallback(
         points = contacts[side].points[seg[side]] if len(seg[side]) else contacts[other].points[seg[other]]
         toward = front.normal if side == a else -front.normal
         velocity = np.cross(np.asarray(contacts[side].plate.omega, dtype=float), points)
-        speed[side] = float(np.mean(np.sum(velocity * toward, axis=-1))) * lithosphere.PLANET_RADIUS_M / torque.SECONDS_PER_YEAR
+        plate_radius_m = float(getattr(contacts[side].plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+        speed[side] = float(np.mean(np.sum(velocity * toward, axis=-1))) * plate_radius_m / torque.SECONDS_PER_YEAR
     if abs(speed[a] - speed[b]) > FALLBACK_SPEED_TIE_M_PER_S:
         return (a if speed[a] > speed[b] else b), "motion"
     area = {side: float(np.sum(contacts[side].plate.accounting_areas_m2(spacing_rad))) for side in (a, b)}

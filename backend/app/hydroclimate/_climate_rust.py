@@ -99,6 +99,7 @@ def solve_seasonal_winds(
     dx,
     dy,
     inv,
+    omega_rad_s,
 ):
     """Resolve the HEALPix wind from the pressure field at each solstice."""
     return _rust.solve_seasonal_winds_rs(
@@ -111,4 +112,5 @@ def solve_seasonal_winds(
         np.ascontiguousarray(neighbours, dtype=np.int64),
         np.ascontiguousarray(valid, dtype=bool),
         *(np.ascontiguousarray(arr, dtype=np.float32) for arr in (dx, dy, inv)),
+        float(omega_rad_s),
     )

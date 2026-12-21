@@ -271,7 +271,7 @@ def test_rust_healpix_advection_matches_numba():
     actual = fdh.semi_lagrangian_advect(field, wind_u, wind_v, 36000.0, grid)
     expected = fdh._semi_lagrangian_advect_kernel(
         field, wind_u, wind_v, 36000.0, grid.world_xyz, grid.east, grid.north,
-        fdh.PLANET_RADIUS_M, grid.nside, grid.order,
+        grid.planet_radius_m, grid.nside, grid.order,
     )
     np.testing.assert_array_equal(actual, expected)
 
@@ -302,7 +302,7 @@ def test_rust_healpix_float64_kernels_match_numba():
     for actual, expected in pairs:
         np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-16)
     actual = fdh.semi_lagrangian_advect(a, a, b, 36000.0, grid)
-    expected = fdh._semi_lagrangian_advect_kernel(a, a, b, 36000.0, grid.world_xyz, grid.east, grid.north, fdh.PLANET_RADIUS_M, grid.nside, grid.order)
+    expected = fdh._semi_lagrangian_advect_kernel(a, a, b, 36000.0, grid.world_xyz, grid.east, grid.north, grid.planet_radius_m, grid.nside, grid.order)
     np.testing.assert_array_equal(actual, expected)
 
 

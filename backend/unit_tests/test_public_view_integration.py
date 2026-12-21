@@ -673,7 +673,28 @@ def test_cached_render_is_served_while_the_owner_holds_the_world(guest, steps, m
 class _AnyWorld(SimpleNamespace):
     """Answers 0 for any attribute the owner's routes read that a test didn't set."""
 
+    _PLANET_DEFAULTS = {
+        "planet_radius_km": 6371.0,
+        "surface_gravity_m_s2": 9.81,
+        "atmosphere_pressure_bar": 1.01325,
+        "greenhouse_optical_depth": 0.62,
+        "water_inventory_multiplier": 1.0,
+        "reference_water_volume_m3": None,
+        "solar_multiplier": 1.0,
+        "star_temperature_k": 5772.0,
+        "obliquity_wobble_deg": 0.0,
+        "obliquity_wobble_period_years": 41000.0,
+        "moon_count": 1,
+        "moon_size_earth_moons": 1.0,
+        "day_length_hours": 23.9345,
+        "year_length_earth_years": 1.0,
+        "axial_tilt_deg": 23.5,
+        "last_step_years": 0.0,
+    }
+
     def __getattr__(self, name):
+        if name in self._PLANET_DEFAULTS:
+            return self._PLANET_DEFAULTS[name]
         return 0
 
 

@@ -224,13 +224,18 @@ def _spawn_plate_from_gap(
         world.seed,
         is_owned=is_owned,
         node_is_continental=node_is_continental,
+        planet_radius_m=world.planet_radius_km * 1000.0,
+        surface_gravity_m_s2=world.surface_gravity_m_s2,
     )
     world.next_plate_id += 1
 
     points, _ = plate.all_points_and_elevation()
     if len(points) > 0:
         velocities = mantle.world_flow_at(world, points)
-        plate.set_omega(mantle.clamp_rate(mantle.fit_euler_pole(points, velocities)))
+        plate.set_omega(mantle.clamp_rate(
+            mantle.fit_euler_pole(points, velocities),
+            planet_radius_km=float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+        ))
     return plate
 
 

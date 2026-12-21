@@ -12,7 +12,7 @@ import base64
 
 import numpy as np
 
-from . import geometry, map_overlays, mantle, render_image
+from . import geometry, map_overlays, mantle, planet, render_image
 from .world import World
 
 PLATE_MOTION_LAYER = "plateMotion"
@@ -128,7 +128,7 @@ def _plate_motion_data(world: World) -> dict:
     for seed, plate_id in zip(seeds, np.asarray(owner)[nearest]):
         velocity = np.cross(omegas[int(plate_id)], seed)
         rate = float(np.linalg.norm(velocity))
-        speed = mantle.rad_per_yr_to_cm_per_yr(rate)
+        speed = mantle.rad_per_yr_to_cm_per_yr(rate, planet.radius_km(world))
         if speed < PLATE_MOTION_MIN_CM_YR:
             continue
         direction = velocity / rate

@@ -27,9 +27,10 @@ from .range_model import MountainRange
 ICE_PER_WATER = 1000.0 / 917.0
 # Glen's A (Pa^-3 yr^-1) times four, standing in for basal sliding.
 ICE_FLOW_A = 3.0e-16
-ICE_RHO_G = 917.0 * 9.81
 # Shallow Ice Approximation prefactor 2 / (n + 2) * A * (rho_i * g)^n for n = 3.
-GLEN_PREFACTOR = 0.4 * ICE_FLOW_A * (ICE_RHO_G ** 3)
+def _glen_prefactor(gravity_m_s2: float) -> float:
+    rho_g = 917.0 * float(gravity_m_s2)
+    return 0.4 * ICE_FLOW_A * rho_g * rho_g * rho_g
 MIN_GLACIER_ICE_M = 1.0
 MAX_SUBSTEP_YR = 5.0
 MAX_SUBSTEPS = 20_000
@@ -48,6 +49,7 @@ class GlacierFlowline:
     dx_m: float
     latitude_deg: float = 32.0
     temperature_offset_c: float = 0.0
+    surface_gravity_m_s2: float = 9.81
 
     def __post_init__(self) -> None:
         bed = np.asarray(self.bed_m, dtype=np.float64)
@@ -96,6 +98,7 @@ class FlowlineGlacier:
             dx_m=f.dx_m,
             latitude_deg=f.latitude_deg,
             temperature_offset_c=float(temperature_offset_c),
+            surface_gravity_m_s2=f.surface_gravity_m_s2,
         )
 
     def snowline_m(self) -> np.ndarray:
@@ -125,6 +128,7 @@ class FlowlineGlacier:
             return
 
         f = self.flowline
+        glen_prefactor = _glen_prefactor(f.surface_gravity_m_s2)
         dx = f.dx_m
         w = f.width_m
         w_face = 0.5 * (w[:-1] + w[1:])
@@ -146,12 +150,12 @@ class FlowlineGlacier:
             # Centred face thickness with an upwind dry-donor guard so empty cells never donate ice.
             donor_has_ice = np.where(grad_s < 0.0, ice[:-1] > 0.0, ice[1:] > 0.0)
             h_face = np.where(donor_has_ice, 0.5 * (ice[:-1] + ice[1:]), 0.0)
-            d_face = GLEN_PREFACTOR * (h_face ** 5) * (grad_s ** 2)
+            d_face = glen_prefactor * (h_face ** 5) * (grad_s ** 2)
             vol_flux = w_face * (-d_face * grad_s)
 
             # Free downstream outflow when ice reaches the outlet cell.
             out_slope = max(-(s[-1] - s[-2]) / dx, 0.0)
-            d_out = GLEN_PREFACTOR * (ice[-1] ** 5) * (out_slope ** 2)
+            d_out = glen_prefactor * (ice[-1] ** 5) * (out_slope ** 2)
             out_flux = w[-1] * d_out * out_slope if ice[-1] > 0.0 else 0.0
 
             d_max = max(float(d_face.max()), float(d_out))
@@ -247,6 +251,7 @@ def trace_flowline_from_range(
         dx_m=dx_m,
         latitude_deg=model.controls.latitude_deg,
         temperature_offset_c=model.controls.temperature_offset_c,
+        surface_gravity_m_s2=model.controls.surface_gravity_m_s2,
     )
 
 
@@ -259,6 +264,7 @@ class GlacierCrop2D:
     dx_m: float
     latitude_deg: float = 32.0
     temperature_offset_c: float = 0.0
+    surface_gravity_m_s2: float = 9.81
     ice_m: np.ndarray = field(default=None)  # type: ignore[assignment]
     years: float = 0.0
     snow_added_m3: float = 0.0
@@ -296,6 +302,7 @@ class GlacierCrop2D:
             dx_m=float(model.dx),
             latitude_deg=model.controls.latitude_deg,
             temperature_offset_c=model.controls.temperature_offset_c,
+            surface_gravity_m_s2=model.controls.surface_gravity_m_s2,
         )
 
     def snowline_m(self) -> np.ndarray:
@@ -333,6 +340,7 @@ class GlacierCrop2D:
             table_dt,
             snow_frac,
             melt,
+            self.surface_gravity_m_s2,
         )
         self.ice_m = ice_out.reshape(self.bed_m.shape)
         self.snow_added_m3 += snow_m3

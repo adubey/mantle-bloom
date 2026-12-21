@@ -26,6 +26,7 @@ from . import (
     merge_split,
     painted_world,
     phase_budget,
+    planet,
     plumes,
     slab_seeding,
     slabs,
@@ -408,6 +409,11 @@ class World:
     # lazily on first use after that. None means "not built yet this step," not "no land" --
     # distance_from_land_approx itself is what tells those two cases apart.
     land_kdtree_cache: SpatialIndex | None = None
+    # Ephemeral cache for eustasy.water_inventory_readout's measured connected-ocean volume
+    # and residual `(total_m3, sea_level_m, liquid_m3, trapped_m3, residual_m3)`. Keyed on
+    # the budget+shoreline it was measured at, invalidated whenever the sea-level solve or
+    # water budget changes, and dropped on save/load like the other derived caches.
+    water_inventory_readout_cache: tuple[float, float, float, float, float] | None = field(default=None, repr=False)
     # The render path's full node-cloud k-d tree (a cKDTree over plates.collect_all_points'
     # concatenated node positions -- ~131 K at node_density 4), paired with the concatenated
     # (points, elevation, owner) arrays it indexes into -- see render_image._node_cloud_and_tree.
@@ -448,7 +454,7 @@ class World:
     # across render_image._node_cloud_and_tree and climate._sample_elevation_and_crust (issue
     # #133 phase 2). Persisted like the other caches but dropped on load
     # (persistence._drop_derived_caches).
-    node_healpix_grid_cache: tuple[int, healpix_grid.HealpixGrid] | None = None
+    node_healpix_grid_cache: tuple[int, float, healpix_grid.HealpixGrid] | None = None
     node_healpix_index_cache: healpix_grid.NodePixelIndex | None = None
     # `_classify_terrain_relief`'s own radius-search tree (see its call site in
     # render_image._render_grid_arrays) -- only ever built under "healpix" node_cloud_resample_
@@ -484,6 +490,25 @@ class World:
     # default an old pickle falls through to, so no persistence backfill is needed.
     surface_conversion: dict | None = None
     solar_multiplier: float = 1.0
+    # Per-world planetary parameters (RFC 0025). Plain scalars with Earth defaults so old
+    # pickles fall through to the class attributes and v5 manifests carry them without a new
+    # array schema. Radius and gravity are creation-only; the forcing controls are live-editable.
+    planet_radius_km: float = planet.EARTH_RADIUS_KM
+    surface_gravity_m_s2: float = planet.EARTH_GRAVITY_M_S2
+    atmosphere_pressure_bar: float = planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    greenhouse_optical_depth: float = planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    water_inventory_multiplier: float = 1.0
+    reference_water_volume_m3: float | None = None
+    star_temperature_k: float = planet.EARTH_SOLAR_TEMP_K
+    obliquity_wobble_deg: float = 0.0
+    obliquity_wobble_period_years: float = planet.OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS
+    # Persisted duration of the most recent step, used by the complete-period wobble
+    # quadrature (RFC 0025 §5); 0 means no step yet, so renders use the instantaneous tilt.
+    last_step_years: float = 0.0
+    moon_count: int = 1
+    moon_size_earth_moons: float = 1.0
+    day_length_hours: float = planet.EARTH_DAY_HOURS
+    year_length_earth_years: float = 1.0
     # The "Ice Age Frequency" Controls slider (Climate tab): the full period, in years, of a
     # slow glacial<->interglacial temperature oscillation driven purely by `elapsed_years`.
     # 0.0 (the default) disables it entirely -- no ice-age cycle, bit-identical to before this
@@ -873,6 +898,16 @@ def _apply_generation_slab_setup(
         )
 
 
+def _validate_generation_planet_options(**values) -> dict[str, object]:
+    """Validate and return the non-None RFC 0025 generation scalar overrides."""
+    overrides = {name: value for name, value in values.items() if value is not None}
+    for name, value in overrides.items():
+        planet.validate_field(name, value)
+    if "moon_count" in overrides:
+        overrides["moon_count"] = int(overrides["moon_count"])
+    return overrides
+
+
 def generate_world_progress(
     seed: int,
     num_plates: int | None = None,
@@ -898,6 +933,19 @@ def generate_world_progress(
     slab_f_seed: float = slab_seeding.F_SEED_DEFAULT,
     age_force_column: bool = False,
     world_knobs: dict[str, object] | None = None,
+    water_inventory_multiplier: float | None = None,
+    solar_multiplier: float | None = None,
+    atmosphere_pressure_bar: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+    star_temperature_k: float | None = None,
+    obliquity_wobble_deg: float | None = None,
+    obliquity_wobble_period_years: float | None = None,
+    moon_count: int | None = None,
+    moon_size_earth_moons: float | None = None,
+    day_length_hours: float | None = None,
+    year_length_earth_years: float | None = None,
+    planet_radius_km: float | None = None,
+    surface_gravity_m_s2: float | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -970,19 +1018,46 @@ def generate_world_progress(
     type decides its shelf, and the mantle is fitted to their requested motions
     (`painted_world.fit_plate_motions`)."""
     clock = HeartbeatClock()
+    planet_overrides = _validate_generation_planet_options(
+        planet_radius_km=planet_radius_km,
+        surface_gravity_m_s2=surface_gravity_m_s2,
+        atmosphere_pressure_bar=atmosphere_pressure_bar,
+        greenhouse_optical_depth=greenhouse_optical_depth,
+        water_inventory_multiplier=water_inventory_multiplier,
+        solar_multiplier=solar_multiplier,
+        star_temperature_k=star_temperature_k,
+        obliquity_wobble_deg=obliquity_wobble_deg,
+        obliquity_wobble_period_years=obliquity_wobble_period_years,
+        moon_count=moon_count,
+        moon_size_earth_moons=moon_size_earth_moons,
+        day_length_hours=day_length_hours,
+        year_length_earth_years=year_length_earth_years,
+    )
     if cratons_first is None:
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT
     if synthetic_relief is None:
         synthetic_relief = synthetic_relief_mod.SYNTHETIC_RELIEF_DEFAULT
+    planet_radius_m = planet.radius_m_from_km(
+        planet_overrides.get("planet_radius_km", planet.EARTH_RADIUS_KM)
+    )
+    surface_gravity_m_s2 = float(
+        planet_overrides.get("surface_gravity_m_s2", planet.EARTH_GRAVITY_M_S2)
+    )
     # The pass reads the layout, so build it here once and hand it to plate generation.
     painted_setup = None
     if painted is not None:
         sketch = None
         premade_world_id = None
-        painted_setup = lithosphere_plate.painted_layout(seed, painted, num_plates, node_density, painted_plates)
+        painted_setup = lithosphere_plate.painted_layout(
+            seed, painted, num_plates, node_density, painted_plates,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
     layout_setup = None
     if synthetic_relief and lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
-        layout_setup = lithosphere_plate.cratons_first_layout(seed, num_plates, continental_fraction, land_fraction, node_density)
+        layout_setup = lithosphere_plate.cratons_first_layout(
+            seed, num_plates, continental_fraction, land_fraction, node_density,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
     plates = generate_plates(
         seed,
         num_plates,
@@ -996,6 +1071,8 @@ def generate_world_progress(
         cratons_first=cratons_first,
         cratons_first_setup=painted_setup if painted is not None else layout_setup,
         painted=painted,
+        planet_radius_m=planet_radius_m,
+        surface_gravity_m_s2=surface_gravity_m_s2,
     )
     if lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
         yield ("progress", 1 / 3, "Creating cratons")
@@ -1015,11 +1092,18 @@ def generate_world_progress(
         else:
             real_plate_list = real_plates.pangaea_real_plates()
             candidates = real_plates.pangaea_ridge_trench_candidates(sketch, rng)
-        mantle_centers = real_plates.fit_mantle_centers(real_plate_list, candidates, rng)
+        mantle_centers = real_plates.fit_mantle_centers(
+            real_plate_list, candidates, rng, planet_radius_km=planet_radius_m / 1000.0,
+        )
     else:
-        mantle_centers = mantle.generate_convection_centers(rng, n_centers=num_mantle_centers)
+        mantle_centers = mantle.generate_convection_centers(
+            rng, n_centers=num_mantle_centers, planet_radius_km=planet_radius_m / 1000.0,
+        )
     if painted_setup is not None and painted_setup.plate_motions:
-        mantle_centers = painted_world.fit_plate_motions(plates, painted_setup.plate_motions, mantle_centers)
+        mantle_centers = painted_world.fit_plate_motions(
+            plates, painted_setup.plate_motions, mantle_centers,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
     yield ("progress", 2 / 3, "Starting mantle convection")
 
     world = World(
@@ -1034,6 +1118,7 @@ def generate_world_progress(
         fluid_density=fluid_density,
         slab_memory=bool(slab_memory),
         slab_phase=1,
+        **planet_overrides,
     )
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
@@ -1095,12 +1180,37 @@ def generate_world_progress(
     yield ("done", world)
 
 
+def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
+    """Whether a non-default bootstrap needs re-solving against the initialized ocean mask.
+
+    Generation's first sea-level solve runs before `hydrology_cache` exists, so its
+    connected-ocean mask falls back to the blind below-level mask. `initialize_river_channels`
+    then establishes the real connected ocean (dropping sub-threshold enclosed basins). Every
+    non-default world re-solves against that actual shoreline afterwards -- whether or not
+    bootstrap ice/lakes were seeded -- so the conserved budget is reconciled against the mask
+    that evolution will use. Earth defaults keep the pre-RFC path bit-identical.
+    """
+    return not planet.is_earth_default(world)
+
+
 def finish_generation(world: World, log_message: str, initialize_rivers: bool = False):
     """Seed the water budget, optional rivers, and the generation stats baseline."""
     clock = HeartbeatClock()
     # Snapshot the ocean water volume from the flat starting sea level. Each step
     # re-solves sea_level_m against this fixed budget (eustasy.py).
     eustasy.initialize_water_budget(world)
+    multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
+    if multiplier != 1.0:
+        # Generation uses the bounded spill-gap fallback like evolution instead of failing
+        # the stream late; a non-default world without the hydrology bootstrap snaps its
+        # conserved budget to the nearest representable shoreline immediately. With the
+        # bootstrap, the post-hydrology re-solve below reconciles and snaps against the real
+        # connected ocean.
+        eustasy.set_water_inventory_multiplier(
+            world, multiplier, reject_below_trapped=False, strict_gap=False,
+        )
+        if not initialize_rivers:
+            eustasy.snap_generation_water_budget(world)
     if clock.due():
         yield ("heartbeat", 5 / 6)
 
@@ -1111,6 +1221,20 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         from . import initial_terrain
 
         initial_terrain.initialize_river_channels(world)
+        if _needs_post_bootstrap_water_rebalance(world):
+            # Re-solve against the initialized connected ocean (and any bootstrap ice/lakes)
+            # with the same conserved budget, then refresh the wet/climate snapshot; Earth
+            # defaults keep the pre-RFC path bit-identical.
+            from .hydroclimate import climate
+
+            old_cache = world.climate_cache
+            eustasy.set_water_inventory_multiplier(
+                world, float(world.water_inventory_multiplier),
+                reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
+            )
+            eustasy.snap_generation_water_budget(world)
+            if old_cache is not None:
+                world.climate_cache = climate.rebuild_climate_cache(world, old_cache)
     if clock.due():
         yield ("heartbeat", 11 / 12)
 
@@ -1273,6 +1397,9 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         # below can rate-cap its deposit against the *banked* interval, not just its own step.
         world.magma_transport_banked_years += years
     world.elapsed_years += years
+    # Persist this step's interval before climate/erosion runs so the wobble window is
+    # [elapsed - last_step, elapsed] for both stepping and later renders (RFC 0025 §5).
+    world.last_step_years = float(years)
     if world.simulate_plate_movement:
         # Topology: merges and splits conserve craton volume by remap; a plate or
         # stranded fragment removed outright takes its craton with it (failed rifts book their

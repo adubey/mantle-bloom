@@ -109,10 +109,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import cratons, crust_transfer, lithosphere, mantle, orogeny
+from . import cratons, crust_transfer, lithosphere, mantle, orogeny, planet
 from . import plates as plates_mod
 from .hydroclimate import biomes, climate, hydrology
-from .elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
+from .elevation_lines import line_spacing_rad
 from .world import World
 
 
@@ -204,9 +204,6 @@ def _reconcile_land_ocean(fields: "climate.ClimateFields", sea_level_m: float) -
     return is_ocean, ~is_ocean
 
 
-SPHERE_AREA_M2 = 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2
-
-
 def _node_overlap(world: World) -> dict[int, dict]:
     from .plates import compute_node_overlap
 
@@ -251,11 +248,12 @@ def _overlap_once_totals(world: World) -> dict[str, float]:
         continental = plates_mod.node_is_continental(plate)
         continental_once_m2 = np.where(continental, area_m2 * continental_weights[plate.plate_id], 0.0)
         continental_volume += float(np.dot(plate.collect("crustal_thickness_m"), continental_once_m2))
+    sphere_area = planet.sphere_area_m2(world)
     return {
         "total_land_area_dedup_km2": land_area / 1.0e6,
         "total_continental_crust_volume_dedup_km3": continental_volume / 1.0e9,
-        "plate_overlap_area_fraction": overlapped / SPHERE_AREA_M2,
-        "represented_area_fraction": represented / SPHERE_AREA_M2,
+        "plate_overlap_area_fraction": overlapped / sphere_area,
+        "represented_area_fraction": represented / sphere_area,
     }
 
 
@@ -307,7 +305,7 @@ def compute_stats(world: World) -> dict:
     hc_stats = Stat4.of(hc)
     hm_stats = Stat4.of(hm)
     plate_speed_cm_per_yr = np.asarray([
-        mantle.rad_per_yr_to_cm_per_yr(float(np.linalg.norm(plate.omega)))
+        mantle.rad_per_yr_to_cm_per_yr(float(np.linalg.norm(plate.omega)), planet.radius_km(world))
         for plate in world.plates
     ])
     plate_speed_stats = Stat4.of(plate_speed_cm_per_yr)
@@ -361,9 +359,13 @@ def compute_stats(world: World) -> dict:
         "orogenic_relief_budget": dict(orogeny.ensure_budget(world)),
         "suture_crust_transfer": crust_transfer.summary(world),
         "crust_state_area_m2": orogeny.crust_state_areas_m2(world),
-        "hc_at_max_fraction": float(np.mean(hc >= lithosphere.MAX_CRUSTAL_THICKNESS_M - 1e-6)) if hc.size else None,
+        "hc_at_max_fraction": float(np.mean(
+            hc >= lithosphere.max_crustal_thickness_m(planet.gravity_m_s2(world)) - 1e-6
+        )) if hc.size else None,
         **hc_stats.to_dict("hc", "_m"),
-        "hm_at_max_fraction": float(np.mean(hm >= lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M - 1e-6)) if hm.size else None,
+        "hm_at_max_fraction": float(np.mean(
+            hm >= lithosphere.max_mantle_lithosphere_thickness_m(planet.gravity_m_s2(world)) - 1e-6
+        )) if hm.size else None,
         **hm_stats.to_dict("hm", "_m"),
         "elapsed_years": world.elapsed_years,
         "plate_count": len(world.plates),

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.spatial import cKDTree
 
-from .. import plates
+from .. import planet, plates
 from . import biomes, climate, climate_moisture, climate_wind
 
 if TYPE_CHECKING:
@@ -76,7 +76,11 @@ def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
     return geometry.restrict(projected)
 
 
-def _previous_rain(world: World, shape: tuple[int, ...]) -> np.ndarray | None:
+def _previous_rain(
+    world: World, shape: tuple[int, ...], override: np.ndarray | None = None,
+) -> np.ndarray | None:
+    if override is not None and override.shape == shape:
+        return override
     cached = world.climate_cache
     history = cached.moisture_history if cached is not None else None
     if history is None:
@@ -92,7 +96,9 @@ def _recycling(world, geometry, land_temperature, is_ocean, lagged_rain):
         return np.zeros_like(land_temperature)
     classes = biomes.classify_koppen(
         land_temperature, lagged_rain, np.degrees(geometry.coarse.lat_rad),
-        axial_tilt_deg=world.axial_tilt_deg,
+        axial_tilt_deg=planet.effective_axial_tilt_deg(world),
+        pressure_factor=planet.pressure_factor(world),
+        year_factor=planet.year_factor_land(world),
     )
     return np.where(is_ocean, 0.0, _RECYCLING_BY_KOPPEN[classes])
 
@@ -102,17 +108,31 @@ class SeasonalSurface:
 
     def __init__(self, world, target_ocean, node_cloud):
         density = target_ocean.shape[1] / climate.GRID_WIDTH
-        self.wind_geometry = climate_wind.wind_geometry_for_density(density, target_shape=target_ocean.shape)
-        self.geometry = climate_moisture.build_moisture_geometry(self.wind_geometry.wind_nside, target_ocean.shape)
+        radius_m = planet.radius_m(world)
+        self.wind_geometry = climate_wind.wind_geometry_for_density(
+            density, target_shape=target_ocean.shape, planet_radius_m=radius_m,
+        )
+        self.geometry = climate_moisture.build_moisture_geometry(
+            self.wind_geometry.wind_nside, target_ocean.shape, radius_m,
+        )
         overlap, cover = _surface_overlap(self.wind_geometry.wind_nside, target_ocean.shape)
         self.wet_overlap = overlap @ target_ocean.ravel().astype(float)
         fine_ocean = self.wet_overlap / cover >= 0.5
         self.terrain, water = _sample_wind_surface(world, self.geometry.fine, node_cloud)
         self.coarse_ocean = self.geometry.restrict(fine_ocean.astype(float)) >= 0.5
         self.land_water_fraction = self.geometry.restrict(np.where(fine_ocean, 0.0, water))
+        self.effective_tilt_deg = planet.effective_axial_tilt_deg(world)
         self.wind = climate_wind.compute_seasonal_winds(
-            self.terrain, ~fine_ocean, world.axial_tilt_deg, geometry=self.wind_geometry,
+            self.terrain, ~fine_ocean, self.effective_tilt_deg, geometry=self.wind_geometry,
             solar_multiplier=world.solar_multiplier, sea_level_m=world.sea_level_m,
+            omega_rad_s=planet.angular_velocity_rad_s(world, "wind"),
+            belt_latitudes=planet.belt_latitudes(world),
+            spectral_gain=planet.star_spectrum(world.star_temperature_k).spectral_gain,
+            greenhouse_optical_depth=world.greenhouse_optical_depth,
+            pressure_factor=planet.pressure_factor(world),
+            year_factor_land=planet.year_factor_land(world),
+            year_factor_ocean=planet.year_factor_ocean(world),
+            planet_radius_m=radius_m,
         )
 
     def solve_moisture(
@@ -121,20 +141,21 @@ class SeasonalSurface:
         warm_start: bool = True,
         paired_preconditioner: bool = False,
         coarse_start: bool = False,
+        lagged_rain_override: np.ndarray | None = None,
     ):
         geometry = self.geometry
         # Heating depends only on latitude. Evaluate once per HEALPix ring, then
         # expand in the same pixel order; this is bit-identical to evaluating all
         # 49,152 moisture cells individually.
         ring_insol = climate.compute_heating_index(
-            np.degrees(geometry.ring_latitudes), world.axial_tilt_deg, world.solar_multiplier,
+            np.degrees(geometry.ring_latitudes), self.effective_tilt_deg, 1.0,
         )
         insol = ring_insol[geometry.ring_groups]
         land_temperature = (
-            climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insol
+            climate.compute_land_sea_level_temperature(insol, world=world)
             - climate.LAPSE_RATE_C_PER_KM * geometry.restrict(self.terrain).clip(min=0) / 1000 - cooling
         )
-        lagged_rain = _previous_rain(world, land_temperature.shape)
+        lagged_rain = _previous_rain(world, land_temperature.shape, lagged_rain_override)
         surface = climate_moisture.MoistureSurface(
             self.terrain, self.coarse_ocean,
             project_sst(geometry, world_xyz, target_ocean, sst, self.wet_overlap, self.coarse_ocean),
@@ -151,9 +172,19 @@ class SeasonalSurface:
             "paired_preconditioner": paired_preconditioner,
             "coarse_start": coarse_start,
         }
+        moisture_kwargs = {}
+        if world.atmosphere_pressure_bar != planet.EARTH_ATMOSPHERE_PRESSURE_BAR:
+            # The cap uses live surface pressure, while the dry-air denominator in
+            # lfpm.saturation_column stays the Earth-1-atm reference (RFC 0025 §2 documented
+            # ceiling: pressure only caps the column; it does not rescale it).
+            moisture_kwargs["surface_pressure_pa"] = world.atmosphere_pressure_bar * 1e5
+        year_factor_ocean = planet.year_factor_ocean(world)
+        if year_factor_ocean != 1.0:
+            moisture_kwargs["year_factor_ocean"] = year_factor_ocean
         result = climate_moisture.compute_seasonal_moisture(
             self.wind.seasons, self.wind_geometry, surface,
             **({} if moisture_layers is None else {"layers": moisture_layers}),
+            **moisture_kwargs,
             **solver_options,
         )
         layers = moisture_layers or climate_moisture.DEFAULT_MOISTURE_LAYERS

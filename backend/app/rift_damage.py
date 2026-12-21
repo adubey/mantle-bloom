@@ -88,6 +88,7 @@ class PlatePrep:
     disk: csr_matrix
     line: LineInfo | None = None
     candidates: int = 0  # corridors that gave a connected line
+    radius_m: float = RADIUS_M
 
 
 @dataclass
@@ -161,22 +162,22 @@ def force_inputs(world, plate):
     return forces, np.asarray(divergent, dtype=bool)
 
 
-def fault_mask(world, plate, points, spacing_m) -> np.ndarray:
+def fault_mask(world, plate, points, spacing_m, radius_m: float = RADIUS_M) -> np.ndarray:
     """Cells within one cell spacing of a fault trace of this plate."""
     traces = [faults.fault_world_points(f, plate) for f in world.faults if f.plate_id == plate.plate_id]
     if not traces:
         return np.zeros(len(points), dtype=bool)
     distance, _ = cKDTree(np.concatenate(traces)).query(points)
-    return distance * RADIUS_M <= spacing_m
+    return distance * float(radius_m) <= spacing_m
 
 
-def plate_graph(plate, points) -> csr_matrix:
+def plate_graph(plate, points, radius_m: float = RADIUS_M) -> csr_matrix:
     """Symmetric CSR adjacency of the plate's cells with centre distances (m) as data."""
     adjacency = plate.adjacency()
     n = len(points)
     i = np.repeat(np.arange(n), np.diff(adjacency.offsets))
     j = np.asarray(adjacency.neighbours)
-    length = RADIUS_M * np.arccos(np.clip(np.sum(points[i] * points[j], axis=1), -1.0, 1.0))
+    length = float(radius_m) * np.arccos(np.clip(np.sum(points[i] * points[j], axis=1), -1.0, 1.0))
     return csr_matrix((np.maximum(length, 1.0), (i, j)), shape=(n, n))
 
 
@@ -211,7 +212,8 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     rift line (the best candidate over the corridors) with its section load."""
     points, _ = plate.all_points_and_elevation()
     n = len(points)
-    spacing_m = line_spacing_rad(world.node_density) * RADIUS_M
+    radius_m = float(getattr(plate, "planet_radius_m", RADIUS_M))
+    spacing_m = line_spacing_rad(world.node_density) * radius_m
     eps = plate.collect("rift_strain") if eps is None else eps
     warm = plate.collect("rift_warm_strain") if warm is None else warm
     broken = plate.collect("rift_broken").astype(bool) if broken is None else broken
@@ -221,9 +223,9 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     continental = np.asarray(elevation_lines.effective_is_continental_from_codes(codes, plate.crust_type == "continental"), bool)
     forces, divergent = force_inputs(world, plate)
     areas = forces.areas_m2
-    balanced = strength.balanced_tangent_force(points, areas, forces.total_n)
-    tensor = p.k_cut * strength.cut_tensor(points, areas, balanced, spacing_m)
-    sections = lines.section_profile(points, areas, balanced, p.k_cut)
+    balanced = strength.balanced_tangent_force(points, areas, forces.total_n, radius_m)
+    tensor = p.k_cut * strength.cut_tensor(points, areas, balanced, spacing_m, radius_m)
+    sections = lines.section_profile(points, areas, balanced, p.k_cut, radius_m)
     heated = heat > 0.0
     # The plume's true remaining time, not capped at the step: the breakthrough test reads the line at t = years, and
     # capping would switch every plume off there, though the sub-steps saw it (PR #950 review). `advance_rift` only
@@ -235,16 +237,16 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     ncap = strength.capacity(kind, hc, hm_strength, lag) * k_scale
     belt = cratons.belt_mask(plate, world.elapsed_years)
     volcano = plate.collect("is_volcano").astype(bool)
-    near_fault = fault_mask(world, plate, points, spacing_m)
+    near_fault = fault_mask(world, plate, points, spacing_m, radius_m)
     mult_plume = strength.inherited_multiplier(belt, volcano, heated, near_fault, p.mark_power)
     mult_quiet = strength.inherited_multiplier(belt, volcano, np.zeros(n, bool), near_fault, p.mark_power)
     base_plume, base_quiet = ncap * mult_plume, ncap * mult_quiet
-    disk = strength.disk_average_matrix(points, areas, p.w0_m / 2.0)
+    disk = strength.disk_average_matrix(points, areas, p.w0_m / 2.0, radius_m)
     w = strength.softening(disk @ eps, disk @ warm, p)
     n_eff = np.where(heated, base_plume, base_quiet) * w
-    prep = PlatePrep(points, areas, plate_graph(plate, points), plate.exposed_sides().any(axis=1), tensor, eps, warm, broken, hc, hm,
+    prep = PlatePrep(points, areas, plate_graph(plate, points, radius_m), plate.exposed_sides().any(axis=1), tensor, eps, warm, broken, hc, hm,
                      hm_strength, continental, heated, plume_left, base_quiet, base_plume, kind, lag, k_scale, mult_quiet, mult_plume,
-                     n_eff, belt | volcano | near_fault, disk)
+                     n_eff, belt | volcano | near_fault, disk, radius_m=radius_m)
     prep.line, prep.candidates = _choose_line(prep, sections, p)
     return prep
 
@@ -262,7 +264,7 @@ def _choose_line(prep: PlatePrep, sections: lines.Sections, p: RiftLineParams):
         if chain is None or len(chain) < 2:
             continue
         count += 1
-        geometry = lines.path_geometry(prep.points, chain, first, second)
+        geometry = lines.path_geometry(prep.points, chain, first, second, radius_m=prep.radius_m)
         normal_load = lines.path_normal_load(prep.tensor[chain], geometry.normal)
         load = np.maximum(lines.path_normal_load(plume_tensor[chain], geometry.normal), 0.0)
         pull = float(np.sum(load * geometry.ds))
@@ -278,7 +280,7 @@ def _choose_line(prep: PlatePrep, sections: lines.Sections, p: RiftLineParams):
 def _line_problem(prep: PlatePrep, line: LineInfo, p: RiftLineParams):
     """The frozen `LineProblem` of a line and its plan for flank recipients."""
     chain = line.chain
-    band, reach_band, reach_line = lines.band_reach(prep.points, chain, prep.eps, p)
+    band, reach_band, reach_line = lines.band_reach(prep.points, chain, prep.eps, p, radius_m=prep.radius_m)
     in_band = np.zeros(len(prep.points), dtype=bool)
     in_band[band] = True
     plan = strength.flank_plan(prep.graph, in_band, prep.broken, p.flank_rows, group=prep.continental)
@@ -327,8 +329,16 @@ def _write_thinning(world, plate, prep: PlatePrep, out: strength.ThinningOutcome
     density = lithosphere.node_crust_density(plate.collect("crust_type_code"), plate.crust_type)
     elevation = plate.collect("elevation")
     changed = (out.hc != prep.hc) | (out.hm != prep.hm)
-    shift = lithosphere.isostatic_elevation(out.hc, out.hm, density) - lithosphere.isostatic_elevation(prep.hc, prep.hm, density)
-    new_elevation = np.where(changed, rheology.clip_elevation_bounds(elevation + shift), elevation)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_z = lithosphere.max_elevation_m(gravity)
+    shift = lithosphere.isostatic_elevation(
+        out.hc, out.hm, density, max_elevation_m=max_z,
+    ) - lithosphere.isostatic_elevation(
+        prep.hc, prep.hm, density, max_elevation_m=max_z,
+    )
+    new_elevation = np.where(
+        changed, np.clip(elevation + shift, lithosphere.MIN_ELEVATION_M, max_z), elevation,
+    )
     reason = plate.collect("elev_change_reason")
     reason[(d_eps > 0.0) & changed] = ELEV_CHANGE_RIFT
     plate.set_fields_on_plate(
@@ -391,7 +401,12 @@ def _compute_step(world, plate, years: float, state: RiftRuntime) -> _Pending | 
     if d_eps.max() <= 0.0:
         return pending
     columns = _columns(plate, prep.hc, prep.hm)
-    out = strength.thin_with_flank_transfer(prep.areas, plan, d_eps, columns)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    out = strength.thin_with_flank_transfer(
+        prep.areas, plan, d_eps, columns,
+        cap_hc=lithosphere.max_crustal_thickness_m(gravity),
+        cap_hm=lithosphere.max_mantle_lithosphere_thickness_m(gravity),
+    )
     _record_closure(state, _volumes(columns, prep.areas), _volumes({k: getattr(out, k) for k in strength.COLUMNS}, prep.areas),
                     out.craton_lost_m3)
     state.counters["cap_held_m3"] += out.cap_held_m3
@@ -533,7 +548,10 @@ def breakthrough(world, plate):
     flow = mantle.world_flow_at(world, step.points)
     for daughter, mask in zip(pieces, (mask_a, ~mask_a)):
         daughter.reset_age()
-        daughter.set_omega(mantle.clamp_rate(mantle.fit_euler_pole(step.points[mask], flow[mask])))
+        daughter.set_omega(mantle.clamp_rate(
+            mantle.fit_euler_pole(step.points[mask], flow[mask]),
+            planet_radius_km=float(getattr(daughter, "planet_radius_m", mantle.PLANET_RADIUS_M)) / 1000.0,
+        ))
         daughter.set_internal_stress(0.0)
         # The crust along the line was stretched to breaking: both margins are belt (RFC 0009).
         cratons.mark_belt(world, daughter, near_path[mask])
@@ -553,7 +571,8 @@ def margin_donor_damage(plate, inserted_indices, rifted, rows: int):
         return None
     points, _ = plate.all_points_and_elevation()
     areas = plate.node_areas_m2()
-    pattern = (plate_graph(plate, points) > 0).astype(np.int8)
+    radius_m = float(getattr(plate, "planet_radius_m", RADIUS_M))
+    pattern = (plate_graph(plate, points, radius_m) > 0).astype(np.int8)
     pre = np.ones(len(points), dtype=np.int8)
     pre[inserted_indices] = 0
     reach = csr_matrix((np.ones(len(rifted), dtype=np.int8), (np.arange(len(rifted)), rifted)), shape=(len(rifted), len(points)))

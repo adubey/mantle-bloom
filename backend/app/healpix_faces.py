@@ -30,6 +30,7 @@ class HealpixFaces:
     normal_xyz: np.ndarray
     distance_m: np.ndarray
     segments_per_edge: int
+    planet_radius_m: float = PLANET_RADIUS_M
 
 
 def _xyz(lon, lat):
@@ -62,7 +63,9 @@ def _edge_pairs(corners):
     return pairs
 
 
-def build_transport_faces(nside: int, segments_per_edge: int = 8) -> HealpixFaces:
+def build_transport_faces(
+    nside: int, segments_per_edge: int = 8, planet_radius_m: float = PLANET_RADIUS_M,
+) -> HealpixFaces:
     """Build unique edges; use an even number of boundary segments for midpoint normals."""
     if nside < 1 or nside & (nside - 1):
         raise ValueError('nside must be a positive power of two')
@@ -79,7 +82,7 @@ def build_transport_faces(nside: int, segments_per_edge: int = 8) -> HealpixFace
     arc = points[i[:, None], offsets % (4 * segments_per_edge)]
     cross = np.linalg.norm(np.cross(arc[:, :-1], arc[:, 1:]), axis=-1)
     dot = np.sum(arc[:, :-1] * arc[:, 1:], axis=-1)
-    length = PLANET_RADIUS_M * np.sum(np.arctan2(cross, dot), axis=1)
+    length = planet_radius_m * np.sum(np.arctan2(cross, dot), axis=1)
     middle = segments_per_edge // 2
     midpoint = arc[:, middle]
     tangent = arc[:, middle + 1] - arc[:, middle - 1]
@@ -89,8 +92,14 @@ def build_transport_faces(nside: int, segments_per_edge: int = 8) -> HealpixFace
     centers = _xyz(lon_c.to_value(u.rad), lat_c.to_value(u.rad))
     direction = centers[j] - centers[i]
     normal *= np.where(np.sum(normal * direction, axis=1) >= 0, 1, -1)[:, None]
-    distance = PLANET_RADIUS_M * np.arctan2(np.linalg.norm(np.cross(centers[i], centers[j]), axis=1), np.sum(centers[i] * centers[j], axis=1))
-    return HealpixFaces(nside, i, j, length, midpoint, normal, distance, segments_per_edge)
+    distance = planet_radius_m * np.arctan2(
+        np.linalg.norm(np.cross(centers[i], centers[j]), axis=1),
+        np.sum(centers[i] * centers[j], axis=1),
+    )
+    return HealpixFaces(
+        nside, i, j, length, midpoint, normal, distance, segments_per_edge,
+        planet_radius_m=float(planet_radius_m),
+    )
 
 
 def face_normal_wind(faces: HealpixFaces, center_xyz: np.ndarray, east: np.ndarray,

@@ -15,11 +15,12 @@ import math
 
 import numpy as np
 
+from .. import planet
 from ..geometry import xyz_to_latlon
 from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, build
 from . import _climate_rust, climate_grid, fluid_dynamics_healpix, insolation
 
-_CORIOLIS_OMEGA_RAD_S = 7.2921e-5
+_CORIOLIS_OMEGA_RAD_S = planet.LEGACY_OMEGA_RAD_S["wind"]
 _AIR_DENSITY_KG_M3 = 1.2
 _BASE_DRAG_PER_S = 2e-5
 _BOUNDARY_LAYER_DEPTH_M = 1000.0
@@ -117,10 +118,10 @@ def wind_nside_for_density(climate_density: float) -> int:
     return 32 if climate_density <= 1.0 else 128
 
 
-@lru_cache(maxsize=4)
-def cached_wind_grid(nside: int) -> HealpixGrid:
+@lru_cache(maxsize=8)
+def cached_wind_grid(nside: int, planet_radius_m: float = PLANET_RADIUS_M) -> HealpixGrid:
     """Return the static HEALPix grid shared by rendering and the wind solver (#1109)."""
-    return build(nside)
+    return build(nside, planet_radius_m=planet_radius_m)
 
 
 def solstice_declinations(axial_tilt_deg: float) -> tuple[float, ...]:
@@ -153,9 +154,12 @@ def sample_ring_neighbors(
     geo_east: np.ndarray,
     geo_north: np.ndarray,
     distance_km: float,
+    *,
+    angular_radius: float | None = None,
 ) -> np.ndarray:
     """Eight-azimuth great-circle ring indices around each HEALPix pixel."""
-    angular_radius = distance_km * 1000.0 / PLANET_RADIUS_M
+    if angular_radius is None:
+        angular_radius = distance_km * 1000.0 / grid.planet_radius_m
     base_xyz = grid.world_xyz * np.cos(angular_radius)
     sin_angle = np.sin(angular_radius)
     azimuths = np.arange(8) * (math.pi / 4.0)
@@ -180,13 +184,14 @@ def build_wind_geometry(
     *,
     broad_nside: int = 8,
     relief_ring_km: float = 500.0,
+    planet_radius_m: float = PLANET_RADIUS_M,
 ) -> WindGridGeometry:
     """Precompute static HEALPix wind geometry and lat-lon target remap indices."""
     if wind_nside < broad_nside or wind_nside % broad_nside != 0:
         raise ValueError(
             f"wind_nside ({wind_nside}) must be a positive multiple of broad_nside ({broad_nside})"
         )
-    grid = cached_wind_grid(wind_nside)
+    grid = cached_wind_grid(wind_nside, planet_radius_m)
     geo_east, geo_north = geographic_frame(grid.world_xyz, grid.lon_rad)
     rot_c = np.sum(geo_east * grid.east, axis=1)
     rot_s = np.sum(geo_east * grid.north, axis=1)
@@ -194,9 +199,16 @@ def build_wind_geometry(
 
     ring_lat_rad, ring_groups = np.unique(grid.lat_rad, return_inverse=True)
     ring_counts = np.bincount(ring_groups)
-    relief_ring = sample_ring_neighbors(grid, geo_east, geo_north, relief_ring_km)
+    ring_angular_radius = (
+        planet.RELIEF_RING_RAD
+        if math.isclose(relief_ring_km, planet.RELIEF_RING_REFERENCE_KM, rel_tol=0.0, abs_tol=1e-9)
+        else relief_ring_km * 1000.0 / planet_radius_m
+    )
+    relief_ring = sample_ring_neighbors(
+        grid, geo_east, geo_north, relief_ring_km, angular_radius=ring_angular_radius,
+    )
 
-    broad_grid = cached_wind_grid(broad_nside)
+    broad_grid = cached_wind_grid(broad_nside, planet_radius_m)
     broad_indices, broad_weights = broad_grid.bilinear_interpolation_weights(
         grid.lon_rad,
         grid.lat_rad,
@@ -255,6 +267,7 @@ def wind_geometry_for_density(
     *,
     target_shape: tuple[int, int] | None = None,
     params: SeasonalWindParams = DEFAULT_WIND_PARAMS,
+    planet_radius_m: float = PLANET_RADIUS_M,
 ) -> WindGridGeometry:
     """Return cached WindGridGeometry for the given climate_density."""
     nside = wind_nside_for_density(climate_density)
@@ -264,6 +277,7 @@ def wind_geometry_for_density(
         shape,
         broad_nside=params.broad_thermal_nside,
         relief_ring_km=params.relief_ring_km,
+        planet_radius_m=planet_radius_m,
     )
 
 
@@ -288,18 +302,40 @@ def _compute_thermal_anomalies(
     geom: WindGridGeometry,
     params: SeasonalWindParams,
     solar_multiplier: float,
+    *,
+    spectral_gain: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+    pressure_factor: float = 1.0,
+    year_factor_land: float = 1.0,
+    year_factor_ocean: float = 1.0,
 ) -> np.ndarray:
     """Build broad-smoothed seasonal sea-level temperature anomalies minus zonal ring mean."""
     ring_insol = insolation.compute_heating_index(
         np.degrees(geom.ring_lat_rad),
         axial_tilt_deg,
-        solar_multiplier,
+        1.0,
     )
     heating = ring_insol[geom.ring_groups]
-    sea_level_land = insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating
-    water_baseline = insolation.WATER_TEMP_MIN_C + insolation.WATER_TEMP_RANGE_C * heating
+    sea_level_land = planet.radiative_temperature_c(
+        None,
+        insolation.LAND_TEMP_MIN_C + insolation.LAND_TEMP_RANGE_C * heating,
+        spectral_gain,
+        solar_multiplier=solar_multiplier,
+        greenhouse_optical_depth=greenhouse_optical_depth,
+    )
+    water_baseline = planet.radiative_temperature_c(
+        None,
+        insolation.WATER_TEMP_MIN_C + insolation.WATER_TEMP_RANGE_C * heating,
+        spectral_gain,
+        solar_multiplier=solar_multiplier,
+        greenhouse_optical_depth=greenhouse_optical_depth,
+    )
     sea_level_temp = np.where(is_land, sea_level_land, water_baseline)
-    seasonal_amp = np.where(is_land, params.land_seasonal_amp_c, params.ocean_seasonal_amp_c)
+    seasonal_amp = np.where(
+        is_land,
+        params.land_seasonal_amp_c * pressure_factor * year_factor_land,
+        params.ocean_seasonal_amp_c * pressure_factor * year_factor_ocean,
+    )
     z = geom.grid.world_xyz[:, 2]
 
     n_rings = len(geom.ring_counts)
@@ -320,14 +356,16 @@ def _zonal_surface_pressure(
     declination_rad: float,
     thermal_anomaly: np.ndarray,
     thermal_pa_per_k: float,
+    subtropical_lat_deg: float = 30.0,
+    subpolar_lat_deg: float = 60.0,
 ) -> np.ndarray:
     """W1 solstice pressure using the accepted G4 arithmetic."""
     itcz = 468.75 * np.exp(-0.5 * ((z - np.sin(0.25 * declination_rad)) / 0.24) ** 2)
-    s30 = np.sin(np.radians(30.0))
+    s30 = np.sin(np.radians(subtropical_lat_deg))
     subtrop = 975.0 * (
         np.exp(-0.5 * ((z - s30) / 0.18) ** 2) + np.exp(-0.5 * ((z + s30) / 0.18) ** 2)
     )
-    s60 = np.sin(np.radians(60.0))
+    s60 = np.sin(np.radians(subpolar_lat_deg))
     subpolar = 656.25 * (
         np.exp(-0.5 * ((z - s60) / 0.12) ** 2) + np.exp(-0.5 * ((z + s60) / 0.12) ** 2)
     )
@@ -344,11 +382,12 @@ def _solve_seasonal_winds_numpy(
     cd: np.ndarray,
     terrain: np.ndarray,
     ridge_height: np.ndarray,
+    omega_rad_s: float = _CORIOLIS_OMEGA_RAD_S,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Pure-NumPy fallback matching solve_seasonal_winds_rs when Rust is disabled."""
     grid = geom.grid
     z = grid.world_xyz[:, 2]
-    f = 2.0 * _CORIOLIS_OMEGA_RAD_S * z
+    f = 2.0 * omega_rad_s * z
     relief_x, relief_y = fluid_dynamics_healpix.gradient(terrain, grid)
     slope = np.hypot(relief_x, relief_y)
     has_slope = slope > 1e-12
@@ -449,6 +488,14 @@ def compute_seasonal_winds(
     solar_multiplier: float = 1.0,
     sea_level_m: float = 0.0,
     declinations_rad: tuple[float, ...] | None = None,
+    omega_rad_s: float | None = None,
+    belt_latitudes: tuple[float, float] | None = None,
+    spectral_gain: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+    pressure_factor: float = 1.0,
+    year_factor_land: float = 1.0,
+    year_factor_ocean: float = 1.0,
+    planet_radius_m: float = PLANET_RADIUS_M,
 ) -> SeasonalWindResult:
     """Solve seasonal HEALPix surface winds and remap the annual mean to lat-lon.
 
@@ -463,7 +510,9 @@ def compute_seasonal_winds(
         raise NotImplementedError(f"WindModel {model.name} is not implemented for the MVP")
 
     if geometry is None:
-        geom = wind_geometry_for_density(climate_density, params=params)
+        geom = wind_geometry_for_density(
+            climate_density, params=params, planet_radius_m=planet_radius_m,
+        )
     else:
         geom = geometry
         if geom.broad_thermal_nside != params.broad_thermal_nside or not math.isclose(
@@ -501,8 +550,18 @@ def compute_seasonal_winds(
     z0 = np.where(land, params.z0_land_m, params.z0_ocean_m)
     cd = (_VON_KARMAN / np.log(_ANEMOMETER_HEIGHT_M / z0)) ** 2
     ridge_height = compute_ridge_height(terrain, geom, params.blocking_scale)
+    omega = _CORIOLIS_OMEGA_RAD_S if omega_rad_s is None else float(omega_rad_s)
+    if belt_latitudes is None:
+        belts = (30.0, 60.0) if omega_rad_s is None else planet.belt_latitudes(None, omega_rad_s=omega_rad_s)
+    else:
+        belts = belt_latitudes
     thermal_anomalies = _compute_thermal_anomalies(
-        land, axial_tilt_deg, decs, geom, params, solar_multiplier
+        land, axial_tilt_deg, decs, geom, params, solar_multiplier,
+        spectral_gain=spectral_gain,
+        greenhouse_optical_depth=greenhouse_optical_depth,
+        pressure_factor=pressure_factor,
+        year_factor_land=year_factor_land,
+        year_factor_ocean=year_factor_ocean,
     )
 
     grid = geom.grid
@@ -510,7 +569,9 @@ def compute_seasonal_winds(
     # Evaluate the pressure belts with the G4 vector arithmetic before the native
     # gradient/drag solve. Round-off in rainfall can amplify in the glacier march (#1110).
     pressure = np.stack([
-        _zonal_surface_pressure(z, dec, thermal, params.thermal_pressure_pa_per_k)
+        _zonal_surface_pressure(
+            z, dec, thermal, params.thermal_pressure_pa_per_k, belts[0], belts[1],
+        )
         for dec, thermal in zip(decs, thermal_anomalies, strict=True)
     ])
     if _climate_rust.has_kernel("solve_seasonal_winds_rs"):
@@ -529,6 +590,7 @@ def compute_seasonal_winds(
             grid.neighbour_dx_m,
             grid.neighbour_dy_m,
             grid.gradient_inv,
+            omega,
         )
     else:
         u_all, v_all, eff_all, res_all = _solve_seasonal_winds_numpy(
@@ -537,6 +599,7 @@ def compute_seasonal_winds(
             cd,
             terrain,
             ridge_height,
+            omega,
         )
 
     seasons = tuple(

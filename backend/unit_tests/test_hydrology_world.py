@@ -1972,7 +1972,11 @@ def test_march_skips_the_final_sea_level_resolve(monkeypatch):
         return real(world, elevations, areas, budget, **kwargs)
 
     monkeypatch.setattr(eustasy, "_solve_sea_level_connected", spy)
-    hydrology.compute_hydrology(_flow_line_march_world(), np.full(12, 800.0), np.full(12, -3.0), years=500)
+    world = _flow_line_march_world()
+    # Give the synthetic world a liquid budget large enough that its seeded ice does not
+    # trigger the RFC 0025 dry-ocean early return before the march's sea-level re-solve.
+    world.ocean_water_volume_m3 = 1.0e15
+    hydrology.compute_hydrology(world, np.full(12, 800.0), np.full(12, -3.0), years=500)
     assert len(calls) == 1
     # #147: the re-solve floods over the edge lists the march built once.
     assert calls[0] is not None

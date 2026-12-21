@@ -45,7 +45,6 @@ from scipy.spatial import cKDTree
 
 from . import geometry, lithosphere, mantle, worldsketch
 from .continent_layout import ContinentGeography
-from .elevation_lines import PLANET_RADIUS_KM
 from .layout_lattice import Lattice
 from .plate_partition import MICROPLATE_MIN_CELLS, PlatePartition
 
@@ -207,7 +206,7 @@ def painted_geography(
         _, labels = connected_components(sub, directed=False)
         land_idx = np.flatnonzero(land)
         continent[land_idx] = labels
-        shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / PLANET_RADIUS_KM / 2.0)
+        shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / lat.planet_radius_km / 2.0)
         dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=-1)
         shelf = ~land & np.isfinite(dist)
         if shelf_allowed is not None:
@@ -239,15 +238,17 @@ class PlateMotion:
     east_cm_per_yr: float
     north_cm_per_yr: float
 
-    def omega(self) -> np.ndarray:
+    def omega(self, planet_radius_km: float = mantle.PLANET_RADIUS_KM) -> np.ndarray:
         """The world-frame angular velocity (rad/yr) that moves the point at this velocity:
         the rotation about the pole 90 degrees from the point, so `omega x p` is the
-        velocity."""
+        velocity. Converts cm/yr to angular rate at the world's own radius (RFC 0025 §1)."""
         lat, lon = np.radians(self.lat_deg), np.radians(self.lon_deg)
         p = geometry.latlon_to_xyz(np.array(lat), np.array(lon))
         east = np.array([-np.sin(lon), np.cos(lon), 0.0])
         north = np.array([-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)])
-        velocity = mantle.cm_per_yr_to_rad_per_yr(1.0) * (self.east_cm_per_yr * east + self.north_cm_per_yr * north)
+        velocity = mantle.cm_per_yr_to_rad_per_yr(1.0, planet_radius_km) * (
+            self.east_cm_per_yr * east + self.north_cm_per_yr * north
+        )
         return np.cross(p, velocity)
 
 
@@ -380,7 +381,8 @@ def continental_plates(partition: PlatePartition, land: np.ndarray, settings: li
 
 
 def fit_plate_motions(
-    plates: list, motions: dict[int, np.ndarray], base: list[mantle.ConvectionCenter]
+    plates: list, motions: dict[int, np.ndarray], base: list[mantle.ConvectionCenter],
+    *, planet_radius_km: float = mantle.PLANET_RADIUS_KM,
 ) -> list[mantle.ConvectionCenter]:
     """Mantle convection centers that move the plates in `motions` (plate id -> requested
     world-frame angular velocity, rad/yr) as requested: `base` plus centers at
@@ -401,7 +403,10 @@ def fit_plate_motions(
         residuals.append(np.cross(omega, xyz) - mantle.flow_at(xyz, base))
     if not points:
         return base
-    return base + mantle.fit_center_strengths(np.concatenate(points), np.concatenate(residuals), geometry.fibonacci_sphere(_FIT_CENTER_COUNT))
+    return base + mantle.fit_center_strengths(
+        np.concatenate(points), np.concatenate(residuals), geometry.fibonacci_sphere(_FIT_CENTER_COUNT),
+        planet_radius_km=planet_radius_km,
+    )
 
 
 def coastline_mismatch(world: "World", masks: worldsketch.SketchMasks) -> int:
@@ -440,6 +445,7 @@ def pin_painted_coastline(world: "World", masks: worldsketch.SketchMasks) -> int
             plate.crust_type,
             target - elevation,
             fix,
+            gravity_m_s2=float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)),
         )
         plate.set_fields_on_plate(crustal_thickness_m=hc, elevation=new_elevation)
         moved += int(np.count_nonzero(fix))

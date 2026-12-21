@@ -48,11 +48,11 @@ class Sections:
     scale: float  # total balanced force magnitude (N): a peak below `PULL_NOISE` of it is not a positive pull
 
 
-def section_profile(points, areas, balanced, k_cut: float) -> Sections:
+def section_profile(points, areas, balanced, k_cut: float, radius_m: float = RADIUS_M) -> Sections:
     """Per direction, sort cells along `n`; the pull across the section through cell `x` is the balanced force
     (`rift_strength.balanced_tangent_force`) beyond `x`, plus half its own cell, projected on `n`, times `k_cut`; the
     far share is the area beyond."""
-    e_u, e_v, coords = strength.plane_frame(points)
+    e_u, e_v, coords = strength.plane_frame(points, radius_m)
     force_2d = np.column_stack([balanced @ e_u, balanced @ e_v])
     total = float(areas.sum())
     n = len(points)
@@ -163,7 +163,10 @@ class Geometry:
     straight: float  # great-circle distance between the two end cells (m)
 
 
-def path_geometry(points: np.ndarray, chain: np.ndarray, first: np.ndarray, second: np.ndarray) -> Geometry:
+def path_geometry(
+    points: np.ndarray, chain: np.ndarray, first: np.ndarray, second: np.ndarray,
+    radius_m: float = RADIUS_M,
+) -> Geometry:
     """Normals and lengths of an ordered chain: the normal at a cell is perpendicular to the direction between its two
     line neighbours (in the cell's tangent basis); `ds` is half the centre-to-centre distances to its neighbours."""
     prev_i, next_i = np.r_[chain[0], chain[:-1]], np.r_[chain[1:], chain[-1]]
@@ -171,12 +174,12 @@ def path_geometry(points: np.ndarray, chain: np.ndarray, first: np.ndarray, seco
     ta, tb = np.sum(tangent * first[chain], axis=1), np.sum(tangent * second[chain], axis=1)
     norm = np.maximum(np.hypot(ta, tb), 1e-15)
     normal = np.column_stack([-tb / norm, ta / norm])
-    step = RADIUS_M * np.arccos(np.clip(np.sum(points[chain[1:]] * points[chain[:-1]], axis=1), -1.0, 1.0))
+    step = float(radius_m) * np.arccos(np.clip(np.sum(points[chain[1:]] * points[chain[:-1]], axis=1), -1.0, 1.0))
     ds = np.zeros(len(chain))
     ds[:-1] += 0.5 * step
     ds[1:] += 0.5 * step
     s = np.concatenate([[0.0], np.cumsum(step)])
-    straight = RADIUS_M * float(np.arccos(np.clip(points[chain[0]] @ points[chain[-1]], -1.0, 1.0)))
+    straight = float(radius_m) * float(np.arccos(np.clip(points[chain[0]] @ points[chain[-1]], -1.0, 1.0)))
     return Geometry(normal, ds, s, float(step.sum()), straight)
 
 
@@ -212,12 +215,15 @@ def ligament_gives(pull: float, strength: float) -> bool:
 # --- band and strain integration -----------------------------------------------------------------
 
 
-def band_reach(points: np.ndarray, chain: np.ndarray, eps: np.ndarray, p: RiftLineParams):
+def band_reach(
+    points: np.ndarray, chain: np.ndarray, eps: np.ndarray, p: RiftLineParams,
+    radius_m: float = RADIUS_M,
+):
     """The band at the step start: the line's cells plus every plate cell within `w_i / 2` of line cell `i`, with
     `w_i = min(3 w_0, w_0 (1 + ε_i))`. Returns the band's plate indices and the (band index, line index) pairs
     whose line cell reaches the band cell."""
     width = np.minimum(3.0 * p.w0_m, p.w0_m * (1.0 + eps[chain].astype(float)))
-    chord = 2.0 * np.sin(0.5 * (0.5 * width) / RADIUS_M)
+    chord = 2.0 * np.sin(0.5 * (0.5 * width) / float(radius_m))
     # One query for the whole line rather than one per cell (a sweep cost, #942).
     indptr, hits = SpatialIndex(points).query_ball_point_csr(points[chain], chord * (1.0 + 1e-6))
     members = [np.union1d(hits[a:b], [cell]) for a, b, cell in zip(indptr[:-1], indptr[1:], chain)]

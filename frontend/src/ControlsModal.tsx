@@ -1,7 +1,8 @@
 import { useState } from "react";
-import type { SplitMethod, TuningKey, TuningMultipliers } from "./api";
+import type { PlanetDiagnostics, PlanetLiveKey, PlanetValues, SplitMethod, TuningKey, TuningMultipliers } from "./api";
 import ModalShell from "./ModalShell";
 import { DEFAULT_TUNING } from "./uiDefaults";
+import { PlanetControlsTab } from "./PlanetControls";
 
 interface Props {
   seaLevelM: number;
@@ -13,6 +14,8 @@ interface Props {
   splitMethod: SplitMethod;
   debugDiagnostics: boolean;
   tuning: TuningMultipliers;
+  planet: PlanetValues;
+  planetDiagnostics: PlanetDiagnostics | null;
   animating?: boolean;
   onSeaLevelChange: (v: number) => void;
   onSolarMultiplierChange: (v: number) => void;
@@ -22,6 +25,7 @@ interface Props {
   onFaultDeformationModeChange: (v: string) => void;
   onSplitMethodChange: (v: SplitMethod) => void;
   onDebugDiagnosticsChange: (v: boolean) => void;
+  onPlanetChange: (key: PlanetLiveKey, v: number) => void;
   onTuningChange: (key: TuningKey, v: number) => void;
   onTuningReset: () => void;
   // The selected world's identity, edited on the World tab (#597).
@@ -32,7 +36,7 @@ interface Props {
   onClose: () => void;
 }
 
-type TabKey = "climate" | "erosion" | "tectonics" | "world";
+type TabKey = "climate" | "planet" | "erosion" | "tectonics" | "world";
 
 // The geomorphic-budget tuning knobs, grouped and assigned to a Controls tab. Every one is a
 // dimensionless multiplier on backend app/world.py's matching World.*_multiplier (1.0 ==
@@ -88,6 +92,7 @@ const FAULT_ONLY_KNOBS: { key: TuningKey; label: string }[] = [
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "climate", label: "Climate" },
+  { key: "planet", label: "Planet" },
   { key: "erosion", label: "Erosion" },
   { key: "tectonics", label: "Tectonics" },
   { key: "world", label: "World" },
@@ -123,6 +128,8 @@ export default function ControlsModal({
   splitMethod,
   debugDiagnostics,
   tuning,
+  planet,
+  planetDiagnostics,
   animating = false,
   onSeaLevelChange,
   onSolarMultiplierChange,
@@ -132,6 +139,7 @@ export default function ControlsModal({
   onFaultDeformationModeChange,
   onSplitMethodChange,
   onDebugDiagnosticsChange,
+  onPlanetChange,
   onTuningChange,
   onTuningReset,
   worldName,
@@ -287,11 +295,11 @@ export default function ControlsModal({
         {tab === "climate" && (
           <div>
             <label style={{ display: "block", marginBottom: 16 }}>
-              Sea level: {seaLevelM} m
+              Sea level: {seaLevelM.toFixed(1)} m
               <input
                 type="range"
-                min={-3000}
-                max={3000}
+                min={Math.min(-3000, Math.floor(seaLevelM / 50) * 50)}
+                max={Math.max(3000, Math.ceil(seaLevelM / 50) * 50)}
                 step={50}
                 value={seaLevelM}
                 onChange={(e) => onSeaLevelChange(Number(e.target.value))}
@@ -303,8 +311,8 @@ export default function ControlsModal({
               Solar heat: {solarMultiplier.toFixed(2)}×
               <input
                 type="range"
-                min={0.5}
-                max={1.5}
+                min={0.25}
+                max={2.0}
                 step={0.05}
                 value={solarMultiplier}
                 onChange={(e) => onSolarMultiplierChange(Number(e.target.value))}
@@ -348,6 +356,10 @@ export default function ControlsModal({
             </div>
 
           </div>
+        )}
+
+        {tab === "planet" && (
+          <PlanetControlsTab values={planet} diagnostics={planetDiagnostics} onChange={onPlanetChange} />
         )}
 
         {tab === "erosion" && (

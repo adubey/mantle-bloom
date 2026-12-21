@@ -70,7 +70,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import trace
+from .. import planet, trace
 from . import _glacier_rust, hydrology
 from ..elevation_lines import line_spacing_rad
 
@@ -329,25 +329,56 @@ def _seeded_flood_levels_is_custom() -> bool:
     )
 
 
+def _empty_seed_anchor(elevations: np.ndarray) -> np.ndarray | None:
+    """Deterministic single-node anchor for a world with no prior ocean mask.
+
+    Rewetting a dry world has no previous `is_ocean` seed. The fresh largest-component
+    classifier is not monotonic across bisection candidates (a shallow basin can briefly win
+    before the deep basin floods), so anchor instead at the lowest node: raising sea level
+    can only grow that basin's connected component, and shallower basins join only when the
+    rising water spills over their saddles (RFC 0025 dry/wet conservation).
+    """
+    finite = np.isfinite(elevations)
+    if not finite.any():
+        return None
+    index = int(np.argmin(np.where(finite, elevations, np.inf)))
+    seed = np.zeros(len(elevations), dtype=bool)
+    seed[index] = True
+    return seed
+
+
 def _seed_anchor(
     world: "World", elevations: np.ndarray,
     seed_is_ocean: np.ndarray | None, seed_neighbor_idx: np.ndarray | None,
 ) -> tuple[np.ndarray, np.ndarray] | None:
     """The `(neighbor_idx, seed)` pair the connected-ocean mask anchors to, or None when
     there is none and `_ocean_connected_mask` takes one of its fallbacks: an explicit,
-    aligned pair first, else the hydrology cache's graph and non-empty `is_ocean`."""
+    aligned pair first, else the hydrology cache's graph and `is_ocean`."""
+    explicit_neighbor = None
+    explicit_seed = None
     if (
         seed_is_ocean is not None and seed_neighbor_idx is not None
         and len(seed_is_ocean) == len(elevations) and len(seed_neighbor_idx) == len(elevations)
     ):
-        return np.asarray(seed_neighbor_idx), np.asarray(seed_is_ocean, dtype=bool)
+        explicit_neighbor = np.asarray(seed_neighbor_idx)
+        explicit_seed = np.asarray(seed_is_ocean, dtype=bool)
+        if explicit_seed.any():
+            return explicit_neighbor, explicit_seed
     hydro = getattr(world, "hydrology_cache", None)
-    if hydro is None or len(hydro.points) != len(elevations):
+    points = getattr(hydro, "points", None) if hydro is not None else None
+    if explicit_neighbor is not None:
+        anchor = _empty_seed_anchor(elevations)
+        return None if anchor is None else (explicit_neighbor, anchor)
+    if points is None or len(points) != len(elevations):
         return None
     seed = getattr(hydro, "is_ocean", None)
-    if seed is None or len(seed) != len(elevations) or not seed.any():
+    if seed is None or len(seed) != len(elevations):
         return None
-    return hydro.neighbor_idx, seed
+    seed = np.asarray(seed, dtype=bool)
+    if seed.any():
+        return hydro.neighbor_idx, seed
+    anchor = _empty_seed_anchor(elevations)
+    return None if anchor is None else (hydro.neighbor_idx, anchor)
 
 
 def _ocean_connected_mask(
@@ -384,7 +415,8 @@ def _ocean_connected_mask(
     if anchor is not None:
         return _seeded_connected_mask(elevations, sea_level_m, *anchor)
     hydro = getattr(world, "hydrology_cache", None)
-    if hydro is None or len(hydro.points) != len(elevations):
+    points = getattr(hydro, "points", None) if hydro is not None else None
+    if points is None or len(points) != len(elevations):
         return elevations <= sea_level_m
     # No seed to anchor to: classify fresh, with the caller's real cell areas when it
     # has them, so the enclosed-ocean area rule (#758) measures the same bodies as
@@ -392,8 +424,11 @@ def _ocean_connected_mask(
     # and without a prior ocean there is no hysteresis, so a body within resampling
     # noise of the threshold can classify differently here than in hydrology -- only
     # reachable before the first hydrology step, when no budget depends on it yet.
+    from .. import planet
+
     return hydrology.connected_ocean_mask(
-        hydro.points, elevations, sea_level_m, hydro.neighbor_idx, areas_m2=areas_m2
+        hydro.points, elevations, sea_level_m, hydro.neighbor_idx, areas_m2=areas_m2,
+        planet_radius_km=planet.radius_km(world),
     )
 
 
@@ -421,6 +456,7 @@ def ocean_water_volume_m3(
 def _bisect_sea_level(
     elevations: np.ndarray, areas_m2: np.ndarray, water_volume_m3: float, volume_at,
     bracket: tuple[float, float] | None = None,
+    *, floor_max: float | None = None,
 ) -> float:
     """The `h` with `volume_at(h) == water_volume_m3`, for a `volume_at` that is 0 at `min z`
     and strictly increasing above it. Bisection on `[min z, max z + headroom]`, or on
@@ -443,8 +479,15 @@ def _bisect_sea_level(
         if blo < bhi and volume_at(blo) <= water_volume_m3 <= volume_at(bhi):
             lo, hi = blo, bhi
     if hi is None:
-        # Upper bracket: enough headroom that every node is submerged and then some.
+        # Upper bracket: enough headroom that every node is submerged and then some. Keep the
+        # historical bracket when it still covers the budget (Earth parity); an ice column
+        # can raise the liquid floor above the highest bed, so raise it only when needed.
         hi = float(np.max(elevations)) + water_volume_m3 / total_area + 1.0
+        if volume_at(hi) < water_volume_m3:
+            top = hi - water_volume_m3 / total_area - 1.0
+            if floor_max is not None:
+                top = max(top, float(floor_max))
+            hi = top + water_volume_m3 / total_area + 1.0
     tolerance_m3 = _SOLVE_TOLERANCE_M * total_area / len(elevations)
     for _ in range(_SOLVE_MAX_ITERS):
         mid = 0.5 * (lo + hi)
@@ -465,6 +508,7 @@ def _solve_sea_level_connected(
     seed_adjacency: tuple[np.ndarray, np.ndarray] | None = None,
     ice_water_m: np.ndarray | None = None,
     rust_graph=None,
+    strict_gap: bool = True,
 ) -> float:
     """`solve_sea_level`, but bisecting against `ocean_water_volume_m3` (connectivity-restricted)
     rather than the bare `total_water_volume_m3` -- see this module's own docstring for why a
@@ -485,8 +529,10 @@ def _solve_sea_level_connected(
     anchor = _seed_anchor(world, elevations, seed_is_ocean, seed_neighbor_idx)
     explicit_seed = anchor is not None and anchor[0] is seed_neighbor_idx
     adjacency = seed_adjacency if explicit_seed else None
+    floor = _liquid_floor(elevations, ice_water_m)
+    tolerance_m3 = _SOLVE_TOLERANCE_M * float(np.sum(areas_m2)) / max(len(elevations), 1)
     if anchor is not None and _glacier_rust.RUST_AVAILABLE and not _seeded_flood_levels_is_custom():
-        return _glacier_rust.solve_sea_level_connected(
+        level = _glacier_rust.solve_sea_level_connected(
             elevations,
             areas_m2,
             water_volume_m3,
@@ -497,13 +543,33 @@ def _solve_sea_level_connected(
             ice_water_m=ice_water_m,
             rust_graph=rust_graph if explicit_seed else None,
         )
-    floor = _liquid_floor(elevations, ice_water_m)
+        if strict_gap:
+            levels = _seeded_flood_levels(elevations, *anchor, adjacency=adjacency)
+            mask = levels <= level
+            actual = total_water_volume_m3(floor[mask], areas_m2[mask], level)
+            if abs(actual - water_volume_m3) > tolerance_m3:
+                raise ValueError(
+                    f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
+                    f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
+                )
+        return level
     if anchor is None:
         def unseeded_volume_at(h: float) -> float:
             mask = _ocean_connected_mask(world, elevations, h, areas_m2=areas_m2)
             return total_water_volume_m3(floor[mask], areas_m2[mask], h)
 
-        return _bisect_sea_level(elevations, areas_m2, water_volume_m3, unseeded_volume_at, bracket=bracket)
+        level = _bisect_sea_level(
+            elevations, areas_m2, water_volume_m3, unseeded_volume_at, bracket=bracket,
+            floor_max=float(np.max(floor)),
+        )
+        if strict_gap:
+            actual = unseeded_volume_at(level)
+            if abs(actual - water_volume_m3) > tolerance_m3:
+                raise ValueError(
+                    f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
+                    f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
+                )
+        return level
     # Anchored to a seed, every candidate's mask is `levels <= h` for one flood from the
     # seed (#147), found on the first candidate: a dry budget returns before asking for any.
     # The flood runs on bare elevations: ice doesn't decide which cells are ocean.
@@ -515,7 +581,18 @@ def _solve_sea_level_connected(
         mask = levels[0] <= h
         return total_water_volume_m3(floor[mask], areas_m2[mask], h)
 
-    return _bisect_sea_level(elevations, areas_m2, water_volume_m3, volume_at, bracket=bracket)
+    level = _bisect_sea_level(
+        elevations, areas_m2, water_volume_m3, volume_at, bracket=bracket,
+        floor_max=float(np.max(floor)),
+    )
+    if strict_gap:
+        actual = volume_at(level)
+        if abs(actual - water_volume_m3) > tolerance_m3:
+            raise ValueError(
+                f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
+                f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
+            )
+    return level
 
 
 def ice_water_column_m(world: "World") -> np.ndarray:
@@ -600,6 +677,213 @@ def initialize_water_budget(world: "World") -> None:
     (0 at generation, non-zero when this is the backfill for a mid-run save), so the stored
     number is always the world's *total* surface water."""
     world.ocean_water_volume_m3 = water_volume_for_sea_level(world, world.sea_level_m) + trapped_water_volume_m3(world)
+    _invalidate_water_inventory_readout(world)
+    # Snapshot the generation-time reference budget once (RFC 0025 §3). Legacy saves without
+    # the field get it from persistence's backfill instead, preserving their load-time budget.
+    if getattr(world, "reference_water_volume_m3", None) is None:
+        world.reference_water_volume_m3 = world.ocean_water_volume_m3
+
+
+def invalidate_water_budget_caches(world: "World") -> None:
+    """Drop view caches after the conserved water budget changes.
+
+    The hydrology cache is updated in place with the solved shoreline's connected mask by
+    the caller rather than discarded, so budget queries keep the same connectivity seed.
+    """
+    world.climate_cache = None
+    world.node_hillshade_cache = None
+    world.land_kdtree_cache = None
+
+
+def _update_hydrology_ocean_mask(world: "World", old_hydro, trapped: float) -> None:
+    """Refresh the cached hydrology ocean/sea masks at the solved shoreline."""
+    elevations, areas_m2 = hypsometry(world)
+    if (
+        old_hydro is None
+        or getattr(old_hydro, "points", None) is None
+        or len(old_hydro.points) != len(elevations)
+        or len(elevations) == 0
+    ):
+        return
+    if world.ocean_water_volume_m3 <= 0.0 or world.ocean_water_volume_m3 <= trapped:
+        new_mask = np.zeros(len(elevations), dtype=bool)
+    else:
+        new_mask = _ocean_connected_mask(
+            world, elevations, world.sea_level_m, areas_m2=areas_m2,
+            seed_is_ocean=getattr(old_hydro, "is_ocean", None),
+            seed_neighbor_idx=getattr(old_hydro, "neighbor_idx", None),
+        )
+    old_hydro.is_ocean = new_mask
+    # `is_sea` marks inland standing water in the sea tier, not open ocean: preserve it on
+    # cells the shoreline did not flood (and tolerate a shape-0/mismatched legacy cache).
+    sea = getattr(old_hydro, "is_sea", None)
+    if sea is not None:
+        sea_array = np.asarray(sea, dtype=bool)
+        if sea_array.shape == new_mask.shape:
+            old_hydro.is_sea = sea_array & ~new_mask
+
+
+def reference_budget_m3(world: "World") -> float:
+    """The world's water-inventory reference volume (0 when unset or nonpositive)."""
+    reference = getattr(world, "reference_water_volume_m3", None)
+    if reference is None:
+        reference = getattr(world, "ocean_water_volume_m3", None)
+    return max(float(reference or 0.0), 0.0)
+
+
+def _invalidate_water_inventory_readout(world: "World") -> None:
+    """Drop the cached measured liquid/trapped/residual after a budget or shoreline change."""
+    setattr(world, "water_inventory_readout_cache", None)
+
+
+def water_inventory_readout(world: "World") -> dict[str, float]:
+    """Liquid/trapped/total water volumes plus the Earth-ocean diagnostic (RFC 0025 §3).
+
+    `liquid_ocean_water_volume_m3` is the measured connected-ocean capacity at the current
+    shoreline (not the arithmetic remainder `total - trapped`), and
+    `water_inventory_residual_m3` exposes any budget that a basin-spill discontinuity left
+    unrepresented by that single shoreline (normally zero within solver tolerance). The
+    measured pair is cached on the world and invalidated by every budget/sea-level solve,
+    so per-frame controls snapshots do not re-run the connected-ocean flood each frame.
+    """
+    total = max(float(getattr(world, "ocean_water_volume_m3", None) or 0.0), 0.0)
+    sea_level = float(getattr(world, "sea_level_m", 0.0))
+    cache = getattr(world, "water_inventory_readout_cache", None)
+    if getattr(world, "plates", None):
+        if cache is not None and cache[0] == total and cache[1] == sea_level:
+            liquid, trapped, residual = cache[2], cache[3], cache[4]
+        else:
+            trapped = trapped_water_volume_m3(world)
+            liquid = water_volume_for_sea_level(world, sea_level)
+            residual = total - liquid - trapped
+            setattr(world, "water_inventory_readout_cache", (total, sea_level, liquid, trapped, residual))
+    else:
+        trapped = trapped_water_volume_m3(world)
+        liquid = max(total - trapped, 0.0)
+        residual = total - liquid - trapped
+    return {
+        "ocean_water_volume_m3": total,
+        "liquid_ocean_water_volume_m3": liquid,
+        "trapped_water_volume_m3": trapped,
+        "water_inventory_residual_m3": residual,
+        "reference_water_volume_m3": reference_budget_m3(world),
+        "water_inventory_multiplier": float(getattr(world, "water_inventory_multiplier", 1.0)),
+        "earth_ocean_equivalent": total / planet.EARTH_OCEAN_VOLUME_M3,
+    }
+
+
+def solver_tolerance_m3(world: "World") -> float:
+    """The sea-level solver's volume tolerance at the world's current hypsometry."""
+    if not getattr(world, "plates", None):
+        return 0.0
+    elevations, areas_m2 = hypsometry(world)
+    if len(areas_m2) == 0:
+        return 0.0
+    return _SOLVE_TOLERANCE_M * float(np.sum(areas_m2)) / max(len(elevations), 1)
+
+
+def snap_generation_water_budget(world: "World") -> dict[str, float] | None:
+    """Snap a non-default generation budget to the nearest representable shoreline capacity.
+
+    Generation uses the bounded spill-gap fallback instead of failing late, but a generated
+    world must still satisfy the single-owner invariant `measured liquid + trapped ==
+    multiplier × reference`. When the requested budget lands in a basin-spill gap, snap the
+    conserved total to the measured capacity at the solved shoreline, update the multiplier
+    to the resulting ratio, record the event, and return the snap details (None when no snap
+    was needed).
+    """
+    readout = water_inventory_readout(world)
+    total = readout["ocean_water_volume_m3"]
+    actual = max(readout["liquid_ocean_water_volume_m3"] + readout["trapped_water_volume_m3"], 0.0)
+    tolerance = max(solver_tolerance_m3(world), 1e-9 * max(abs(total), 1.0))
+    if abs(total - actual) <= tolerance:
+        return None
+    requested_multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
+    reference = reference_budget_m3(world)
+    world.ocean_water_volume_m3 = actual
+    if reference > 0.0:
+        world.water_inventory_multiplier = actual / reference
+    _invalidate_water_inventory_readout(world)
+    log_event = getattr(world, "log_event", None)
+    if callable(log_event):
+        log_event(
+            f"Water inventory snapped to nearest representable budget: requested multiplier "
+            f"{requested_multiplier:.6g} ({total:.6g} m^3), applied "
+            f"{float(getattr(world, 'water_inventory_multiplier', 1.0)):.6g} ({actual:.6g} m^3)."
+        )
+    return {
+        "requested_budget_m3": total,
+        "applied_budget_m3": actual,
+        "snapped_m3": total - actual,
+        "requested_multiplier": requested_multiplier,
+        "applied_multiplier": float(getattr(world, "water_inventory_multiplier", 1.0)),
+    }
+
+
+def validate_water_budget_representable(world: "World", budget_m3: float, *, trapped_m3: float | None = None) -> None:
+    """Reject a budget whose liquid ocean volume falls in a basin-spill gap."""
+    if budget_m3 <= 0.0:
+        return
+    trapped = trapped_water_volume_m3(world) if trapped_m3 is None and world.plates else (trapped_m3 or 0.0)
+    ocean_budget = max(0.0, budget_m3 - trapped)
+    if ocean_budget <= 0.0:
+        return
+    elevations, areas_m2 = hypsometry(world)
+    if len(elevations) == 0:
+        return
+    _solve_sea_level_connected(
+        world, elevations, areas_m2, ocean_budget, ice_water_m=ice_water_column_m(world),
+    )
+
+
+def set_water_inventory_multiplier(
+    world: "World", multiplier: float, *, reject_below_trapped: bool = True,
+    rebuild_climate: bool = True, strict_gap: bool = True,
+) -> None:
+    """Set `ocean_water_volume_m3 = multiplier × reference` and re-solve sea level.
+
+    A live reduction below the currently trapped ice/lake/river volume is rejected; dry
+    generation (`multiplier = 0`, trapped stores empty) is allowed. The sea-level solve runs
+    while the existing hydrology cache still supplies its connectivity seed, then all
+    wet-mask/climate/hillshade caches are invalidated and the climate snapshot is rebuilt
+    deterministically from the retained rainfall history.
+    """
+    planet.validate_field("water_inventory_multiplier", multiplier)
+    multiplier = float(multiplier)
+    if getattr(world, "ocean_water_volume_m3", None) is None and getattr(world, "reference_water_volume_m3", None) is None:
+        initialize_water_budget(world)
+    reference = getattr(world, "reference_water_volume_m3", None)
+    if reference is None:
+        reference = max(float(getattr(world, "ocean_water_volume_m3", None) or 0.0), 0.0)
+        world.reference_water_volume_m3 = reference
+    requested = multiplier * max(float(reference), 0.0)
+    trapped = trapped_water_volume_m3(world) if world.plates else 0.0
+    if reject_below_trapped and requested < trapped:
+        raise ValueError(
+            f"requested water budget {requested:.6g} m^3 is below the current trapped water "
+            f"{trapped:.6g} m^3"
+        )
+    if strict_gap:
+        validate_water_budget_representable(world, requested, trapped_m3=trapped)
+    old_cache = getattr(world, "climate_cache", None)
+    old_hydro = getattr(world, "hydrology_cache", None)
+    had_cache = old_cache is not None and rebuild_climate
+    world.water_inventory_multiplier = multiplier
+    world.ocean_water_volume_m3 = requested
+    _invalidate_water_inventory_readout(world)
+    update_sea_level(world)
+    _update_hydrology_ocean_mask(world, old_hydro, trapped)
+    if rebuild_climate:
+        invalidate_water_budget_caches(world)
+        if had_cache:
+            from . import climate
+
+            world.climate_cache = climate.rebuild_climate_cache(world, old_cache)
+    else:
+        # The controls caller recomputes climate immediately; keep its old history for the
+        # same-time lagged-rain convention instead of dropping it here.
+        world.node_hillshade_cache = None
+        world.land_kdtree_cache = None
 
 
 @trace.traced("Balancing sea level", trace.SURFACE, user=True)
@@ -615,15 +899,25 @@ def update_sea_level(world: "World") -> None:
     D6). Cheap enough to call unconditionally
     every step. Initializes the budget on first use (older saves / a freshly constructed
     World)."""
+    _invalidate_water_inventory_readout(world)
     if getattr(world, "ocean_water_volume_m3", None) is None:
         initialize_water_budget(world)
         return
     elevations, areas_m2 = hypsometry(world)
+    if len(elevations) == 0:
+        world.sea_level_m = 0.0
+        return
+    if world.ocean_water_volume_m3 <= 0.0:
+        world.sea_level_m = float(np.min(elevations)) - 1.0
+        return
     ice_water_m = ice_water_column_m(world)
     trapped = float(np.dot(areas_m2, ice_water_m)) + other_trapped_water_volume_m3(world, areas_m2=areas_m2) if world.plates else 0.0
     ocean_budget = max(0.0, world.ocean_water_volume_m3 - trapped)
+    if ocean_budget <= 0.0:
+        world.sea_level_m = float(np.min(elevations)) - 1.0
+        return
     world.sea_level_m = _solve_sea_level_connected(
-        world, elevations, areas_m2, ocean_budget, ice_water_m=ice_water_m
+        world, elevations, areas_m2, ocean_budget, ice_water_m=ice_water_m, strict_gap=False,
     )
 
 
@@ -632,5 +926,24 @@ def set_sea_level_via_water_budget(world: "World", sea_level_m: float) -> None:
     remove ocean water until the *current* hypsometry floats at X", then let that new *total*
     water volume (ocean at X, plus whatever's currently trapped in ice/lakes) be conserved
     going forward."""
-    world.sea_level_m = float(sea_level_m)
-    world.ocean_water_volume_m3 = water_volume_for_sea_level(world, world.sea_level_m) + trapped_water_volume_m3(world)
+    old_hydro = getattr(world, "hydrology_cache", None)
+    trapped = trapped_water_volume_m3(world)
+    new_level = float(sea_level_m)
+    new_budget = water_volume_for_sea_level(world, new_level) + trapped
+    reference = reference_budget_m3(world)
+    ratio = new_budget / reference if reference > 0.0 else None
+    if ratio is not None and ratio > 5.0:
+        raise ValueError(
+            f"requested sea level needs {ratio:.3g}× the reference water budget; "
+            "the supported water multiplier range is 0–5"
+        )
+    world.sea_level_m = new_level
+    world.ocean_water_volume_m3 = new_budget
+    _invalidate_water_inventory_readout(world)
+    if ratio is not None:
+        world.water_inventory_multiplier = max(ratio, 0.0)
+    elif new_budget > 0.0:
+        # A legacy dry save's zero baseline cannot scale; adopt the new budget as the baseline.
+        world.reference_water_volume_m3 = new_budget
+        world.water_inventory_multiplier = 1.0
+    _update_hydrology_ocean_mask(world, old_hydro, trapped)

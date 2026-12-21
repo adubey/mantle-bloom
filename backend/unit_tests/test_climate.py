@@ -653,3 +653,66 @@ def test_climate_native_float32_guards_use_numpy(monkeypatch):
     lat = np.array([45., -45.], dtype=np.float64)
     climate._smooth_along_coast(field, field, ocean, lat, field, field)
     climate._sample_at_offset(field, field, field, 1.0, lat.astype(np.float32))
+
+
+def test_land_temperature_radiative_scaling_precedes_lapse():
+    from app import planet
+
+    world = World(seed=1, solar_multiplier=2.0, greenhouse_optical_depth=1.0, star_temperature_k=4500.0)
+    insolation = np.array([0.9, 0.9])
+    elevation = np.array([[0.0], [3000.0]])
+    scaled = climate.compute_land_temperature(insolation, elevation, world=world)
+    factor = planet.radiative_factor(world)
+    for i in range(2):
+        base = climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * insolation[i]
+        expected_sea = (base + 273.15) * factor - 273.15
+        assert scaled[i, 0] == pytest.approx(expected_sea - climate.LAPSE_RATE_C_PER_KM * elevation[i, 0] / 1000.0)
+    # Lapse cooling is not scaled with the radiative factor.
+    assert scaled[1, 0] - scaled[0, 0] == pytest.approx(-climate.LAPSE_RATE_C_PER_KM * 3.0)
+
+
+def test_ocean_temperature_uses_shared_radiative_helper():
+    from app import planet
+
+    world = World(seed=1, solar_multiplier=2.0)
+    insolation = np.array([0.9, 0.5])
+    ocean = climate.compute_ocean_temperature_baseline(insolation, 2, 3, world=world)
+    factor = planet.radiative_factor(world)
+    base = climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * insolation
+    expected = (base + 273.15) * factor - 273.15
+    np.testing.assert_allclose(ocean[:, 0], expected)
+    np.testing.assert_allclose(ocean[:, 1], expected)
+
+
+def test_paused_climate_keeps_forcing_snapshot_for_renderers():
+    from app import persistence, planet
+
+    plate = globe_plate("continental", elevation=lambda xyz: np.where(xyz[:, 0] > 0, 600.0, -500.0))
+    world = World(
+        seed=12, plates=[plate], climate_density=0.5,
+        axial_tilt_deg=20.0, obliquity_wobble_deg=10.0, obliquity_wobble_period_years=1000.0,
+    )
+    fields = climate.compute_climate(world, height=30, width=60)
+    world.climate_cache = fields
+    assert fields.forcing is not None
+    before_tilt = fields.forcing.effective_axial_tilt_deg
+    from app import render_image
+    before_ids = render_image._classify_biome_grid(world)[1]
+    lat = np.array([30.0])
+    lon = np.array([0.0])
+    ocean = np.array([True])
+    before = sea_ice.sample_smooth(world, fields, lat, lon, ocean)
+    world.simulate_plate_movement = False
+    world.simulate_climate_biomes = False
+    step_world(world, 250.0)
+    assert world.elapsed_years == 250.0 and world.last_step_years == 250.0
+    assert planet.effective_axial_tilt_deg(world) != pytest.approx(before_tilt)
+    after = sea_ice.sample_smooth(world, fields, lat, lon, ocean)
+    np.testing.assert_array_equal(after.temperature_c, before.temperature_c)
+    np.testing.assert_array_equal(after.fraction, before.fraction)
+    np.testing.assert_array_equal(render_image._classify_biome_grid(world)[1], before_ids)
+    assert climate.compute_climate_cached(world) is fields
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.climate_cache is not None and loaded.climate_cache.forcing == fields.forcing
+    fresh = climate.compute_climate(loaded, height=30, width=60)
+    assert fresh.forcing.effective_axial_tilt_deg != pytest.approx(before_tilt)

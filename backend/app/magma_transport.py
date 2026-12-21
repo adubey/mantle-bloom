@@ -67,7 +67,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.spatial import cKDTree
 
-from . import continental_ledger, lithosphere, rheology, spatial_index, trace
+from . import continental_ledger, lithosphere, planet, spatial_index, trace
 from .elevation_lines import (
     ELEV_CHANGE_LATERAL_MAGMA,
     ELEV_CHANGE_MIN_DELTA_M,
@@ -187,7 +187,8 @@ def _build_continental_node_index(world: "World") -> _ContinentalNodeIndex:
 
 
 def _weighted_destination_pairs(
-    parcel_origins_xyz: np.ndarray, dest_index: _ContinentalNodeIndex, range_rad: float
+    parcel_origins_xyz: np.ndarray, dest_index: _ContinentalNodeIndex, range_rad: float,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Every (parcel, destination) pair within `range_rad` with nonzero weight, as three flat
     arrays `(parcel_idx, dest_idx, weight)` -- weight is thinness-relative-to-reference
@@ -203,7 +204,7 @@ def _weighted_destination_pairs(
             np.ascontiguousarray(parcel_origins_xyz, dtype=np.float64),
             np.ascontiguousarray(dest_index.xyz, dtype=np.float64),
             np.ascontiguousarray(dest_index.hc_m, dtype=np.float64),
-            range_rad, PLANET_RADIUS_KM, MAGMA_TRANSPORT_RANGE_KM,
+            range_rad, float(planet_radius_km), MAGMA_TRANSPORT_RANGE_KM,
             lithosphere.REFERENCE_HC_CONTINENTAL_M, spatial_index.FUSED,
         )
 
@@ -217,7 +218,7 @@ def _weighted_destination_pairs(
         # The native radius query returns ascending indices; use that same order for
         # the sequential parcel and destination reductions on both paths (#1042).
         dest_candidates = np.sort(np.asarray(dest_candidates))
-        dist_km = np.linalg.norm(parcel_origins_xyz[p] - dest_index.xyz[dest_candidates], axis=1) * PLANET_RADIUS_KM
+        dist_km = np.linalg.norm(parcel_origins_xyz[p] - dest_index.xyz[dest_candidates], axis=1) * float(planet_radius_km)
         thinness = np.clip(lithosphere.REFERENCE_HC_CONTINENTAL_M - dest_index.hc_m[dest_candidates], 0.0, None)
         falloff = np.clip(1.0 - dist_km / MAGMA_TRANSPORT_RANGE_KM, 0.0, 1.0)
         weight = thinness * falloff
@@ -233,7 +234,10 @@ def _weighted_destination_pairs(
     return np.concatenate(parcel_idx_chunks), np.concatenate(dest_idx_chunks), np.concatenate(weight_chunks)
 
 
-def _allocate_magma(parcel_idx, dest_idx, weight, parcel_volume, dest_index, banked_myr):
+def _allocate_magma(
+    parcel_idx, dest_idx, weight, parcel_volume, dest_index, banked_myr,
+    max_hc: float = lithosphere.MAX_CRUSTAL_THICKNESS_M,
+):
     """Allocate melt in pair order, enforcing each destination's shared cap and headroom.
 
     Bound the promised placement by the same crust ceiling used by the actual write, so
@@ -255,7 +259,7 @@ def _allocate_magma(parcel_idx, dest_idx, weight, parcel_volume, dest_index, ban
             np.ascontiguousarray(parcel_idx, dtype=np.int64), np.ascontiguousarray(dest_idx, dtype=np.int64),
             np.ascontiguousarray(weight, dtype=np.float64), np.ascontiguousarray(parcel_volume, dtype=np.float64),
             np.ascontiguousarray(dest_index.area_m2, dtype=np.float64), np.ascontiguousarray(dest_index.hc_m, dtype=np.float64),
-            cap=cap_hc, max_hc=lithosphere.MAX_CRUSTAL_THICKNESS_M,
+            cap=cap_hc, max_hc=float(max_hc),
         )
     sums = np.zeros(len(parcel_volume))
     np.add.at(sums, parcel_idx, weight)
@@ -263,7 +267,7 @@ def _allocate_magma(parcel_idx, dest_idx, weight, parcel_volume, dest_index, ban
     requested = parcel_volume[parcel_idx] * (weight / sums[parcel_idx]) / area
     totals = np.zeros(len(dest_index))
     np.add.at(totals, dest_idx, requested)
-    headroom = np.clip(lithosphere.MAX_CRUSTAL_THICKNESS_M - dest_index.hc_m, 0.0, None)
+    headroom = np.clip(float(max_hc) - dest_index.hc_m, 0.0, None)
     realized = np.minimum(np.minimum(totals, cap_hc), headroom)
     safe_total = np.where(totals > 0.0, totals, 1.0)
     ratio = np.where(totals > 0.0, realized / safe_total, 0.0)
@@ -293,11 +297,14 @@ def run_magma_transport(world: "World", banked_myr: float) -> list[str]:
         world.pending_magma_parcels = [p for p in parcels if p.unplaced_cycles < MAGMA_PARCEL_MAX_AGE_CYCLES]
         return []
 
-    range_rad = MAGMA_TRANSPORT_RANGE_KM / PLANET_RADIUS_KM
+    radius_km = planet.radius_km(world)
+    range_rad = MAGMA_TRANSPORT_RANGE_KM / radius_km
 
     parcel_origins = np.array([p.origin_xyz for p in parcels])
     parcel_volume = np.array([p.volume_m3 for p in parcels])
-    parcel_idx, dest_idx, weight = _weighted_destination_pairs(parcel_origins, dest_index, range_rad)
+    parcel_idx, dest_idx, weight = _weighted_destination_pairs(
+        parcel_origins, dest_index, range_rad, planet_radius_km=radius_km,
+    )
 
     placed_per_parcel = np.zeros(len(parcels))
     n_deposited = 0
@@ -306,8 +313,10 @@ def run_magma_transport(world: "World", banked_myr: float) -> list[str]:
     if len(parcel_idx) > 0:
         # A destination has one cap across all parcels, bounded by its remaining crust
         # headroom so reported placement always matches the actual write (#205).
+        gravity = float(getattr(world.plates[0], "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)) if world.plates else lithosphere.GRAVITY_M_S2
+        max_hc = lithosphere.max_crustal_thickness_m(gravity)
         placed_per_parcel, realized_at_dest = _allocate_magma(
-            parcel_idx, dest_idx, weight, parcel_volume, dest_index, banked_myr
+            parcel_idx, dest_idx, weight, parcel_volume, dest_index, banked_myr, max_hc=max_hc,
         )
 
         deposit_mask = realized_at_dest > 0.0
@@ -360,14 +369,24 @@ def _scatter_write_deposits(
         hc = plate.collect("crustal_thickness_m").copy()
         hm = plate.collect("mantle_lithosphere_thickness_m")
         rho_c = lithosphere.node_crust_density(plate.collect("crust_type_code")[node_idx], plate.crust_type)
-        elevation_before = lithosphere.isostatic_elevation(hc[node_idx], hm[node_idx], rho_c)
+        gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+        max_hc = lithosphere.max_crustal_thickness_m(gravity)
+        max_z = lithosphere.max_elevation_m(gravity)
+        elevation_before = lithosphere.isostatic_elevation(
+            hc[node_idx], hm[node_idx], rho_c, max_elevation_m=max_z,
+        )
         old_hc_touched = hc[node_idx].copy()
-        new_hc_touched = np.minimum(old_hc_touched + delta_hc, lithosphere.MAX_CRUSTAL_THICKNESS_M)
-        elevation_after = lithosphere.isostatic_elevation(new_hc_touched, hm[node_idx], rho_c)
+        new_hc_touched = np.minimum(old_hc_touched + delta_hc, max_hc)
+        elevation_after = lithosphere.isostatic_elevation(
+            new_hc_touched, hm[node_idx], rho_c, max_elevation_m=max_z,
+        )
         hc[node_idx] = new_hc_touched
 
         elevation = plate.collect("elevation").copy()
-        new_elevation_touched = rheology.clip_elevation_bounds(elevation[node_idx] + (elevation_after - elevation_before))
+        new_elevation_touched = np.clip(
+            elevation[node_idx] + (elevation_after - elevation_before),
+            lithosphere.MIN_ELEVATION_M, max_z,
+        )
         moved = np.abs(new_elevation_touched - elevation[node_idx]) >= ELEV_CHANGE_MIN_DELTA_M
         elevation[node_idx] = new_elevation_touched
 

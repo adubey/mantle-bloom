@@ -26,6 +26,57 @@ Use one knob at a time, and write down what you changed. If you turn three knobs
 
 Knobs are for exploring, not for fixing faults. If a knob only hides a problem, the problem is still there at other settings. A good habit is to return every knob to its middle value and check that the behaviour you liked still makes sense.
 
+## Planet parameters
+
+You can also ask how the same model behaves on a planet unlike Earth. The Generate World dialog's
+Advanced settings has a Planet section for creation-time choices, and Controls has a Planet tab for
+live forcing changes. All of these are stored as physical scalars on the world, and every Earth
+default short-circuits to the existing Earth-calibrated behaviour.
+
+- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) are creation-only. Radius
+  scales angular-to-distance conversions, cell areas and volumes (`R²` for fixed-metre
+  elevations), interior reference depths, and HEALPix/cache geometry; gravity scales the
+  explicit `g` terms in plate buoyancy/drag, ice load/yield, relief pushback, and the
+  crust/mantle thickness caps (`clip(g⊕/g, 0.5–2.0)`), with the Airy elevation ceiling
+  following the scaled caps. Physical shelf width stays 200 km, mantle-flow and plate-rate
+  bounds keep their physical cm/yr scale, the pelagic shelf band scales by `R⊕/R` in both the
+  Python and Rust biome classifiers, and the cross-section arc length scales with radius so the
+  angular wedge never folds over. On non-Earth worlds coastal wave/frost erosion follows the
+  actual shoreline rather than the 0 m datum. Implied bulk density and rotational-breakup warnings
+  are reported in Controls.
+- **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): pressure
+  is a bounded seasonal heat-capacity proxy (thicker air damps seasonal temperature swings) and
+  caps saturation at low pressure; greenhouse optical depth scales the calibrated sea-level
+  temperature in Kelvin through the shared fourth-root radiative factor. This is a grey-atmosphere
+  proxy, not a CO₂ or composition model.
+- **Water inventory** (`water_inventory_multiplier`, 0–5): scales the world's reference water
+  volume. 0 generates a dry, oceanless world; a live reduction below water currently trapped in
+  ice or lakes is rejected. On non-default planet-parameter worlds, the budget is re-solved
+  against the initialized connected ocean (and any bootstrap ice) before the t=0 snapshot, using
+  the bounded spill-gap fallback; `water_inventory_residual_m3` reports any gap left. Default
+  Earth worlds keep the pre-RFC path (the same ice is folded in on the first step).
+- **Sunlight** (`solar_multiplier` amount, `star_temperature_k` colour): amount scales the
+  calibrated baseline by the fourth root in Kelvin; star temperature sets a full-spectrum blackbody
+  colour swatch, a global spectral gain and a snow/ice melt contrast applied consistently to all
+  ice surfaces. 5772 K is the Sun.
+- **Wobble** (`obliquity_wobble_deg`, `obliquity_wobble_period_years`): a sinusoidal obliquity
+  cycle averaged over each step with complete-period splitting and one effective tilt shared by
+  every tilt-dependent process and render; an Earth-like preset is ±1.2° on 41,000 yr.
+- **Moons** (`moon_count`, `moon_size_earth_moons`): a tidal forcing index (`count × size³`) that
+  scales coastal wave erosion only; moons do not orbit, collide, or change obliquity in MVS.
+- **Day length** (`day_length_hours`, sidereal): rotation rate enters Coriolis deflection in the
+  wind solvers and a bounded Hadley-edge pressure-belt latitude scaling; the diurnal cycle is
+  averaged out.
+- **Year length** (`year_length_earth_years`): a saturating single-pole seasonal response with
+  separate land and ocean thermal time constants; at fixed sun amount annual-mean insolation is
+  unchanged, so a longer year changes seasonal amplitude rather than mean temperature.
+
+The Controls Planet tab also shows derived diagnostics (mass, implied bulk density, radiative and
+pressure factors, tidal index, boiling point, water totals and Earth-ocean equivalent) and
+validity warnings (boiling point, triple point, rotational breakup, implausible density). These
+controls are scientifically labelled proxies for exploration, not predictions of real exoplanet
+climates.
+
 ## Loading and saving a world
 
 A saved world keeps the plates, their tiles, and everything written on the tiles: height, water, ice, channels, and more. Weather answers are worked out again after loading, so a freshly loaded world needs one step before its rivers and ice settle against the current rain, as explained in [Lakes and rivers](lakes-and-rivers.md).
@@ -34,7 +85,14 @@ Old saves keep working as the model grows. New fields start at sensible empty va
 
 ## Limitations of a made-up world
 
-Every world in this model is Earth-sized, with Earth's gravity and a similar rock makeup assumed throughout. There is no smaller or larger planet option, so a Mars-sized or super-Earth world cannot be made by tuning.
+Planet radius and surface gravity scale geometry, cell areas/volumes, interior depths, explicit gravity terms and crust/mantle caps; rock makeup, heat flow and erosion coefficients remain Earth-like and are not rescaled with planet size or gravity. Forcing controls (atmosphere, greenhouse, star colour/amount, water, wobble, moons, day and year) are live-editable proxies, not a full radiative-transfer, tidal or N-body model.
+
+Coastal wave/frost erosion and marine depth processes use the actual shoreline datum on
+non-Earth geometry/water worlds; Earth geometry/water keeps the legacy 0 m datum as a parity
+shim, so unrelated forcing controls such as moon count cannot move the band. Moving the
+sea-level slider sets `water_inventory_multiplier` to the resulting budget ratio, so even an
+Earth-geometry world leaves the legacy datum once the slider has moved. Making the actual
+shoreline datum unconditional is a follow-up with an accepted Earth-parity break.
 
 The model also starts from a ready-made planet. It does not simulate the early solar system: no cooling from a molten start, no forming Moon, and no planetary impacts, whether the giant impact that made Earth's Moon or the asteroid that ended the dinosaurs. Worlds begin with plates and relief already in place, as described above, and history runs forward from there.
 

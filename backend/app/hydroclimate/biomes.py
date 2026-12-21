@@ -72,9 +72,20 @@ CARBONIFEROUS_MIN_TEMP_C = TROPICAL_TEMP_C
 CARBONIFEROUS_MIN_PRECIP_MM = HUMID_MM
 
 # Ocean shallow enough to read as "coastal shelf" rather than open water -- an arc distance
-# from the nearest land, matching geology.SHELF_RANGE_RAD's own shelf definition (kept as a
-# literal here to avoid a geology <-> biomes import edge; ~2 degrees of arc).
+# from the nearest land, calibrated as ~2 degrees at Earth's radius (the same Earth shelf
+# width geology.py uses; kept as a literal here to avoid a geology <-> biomes import edge).
+# On a non-Earth radius the threshold scales by R_earth / R so the physical shelf width stays
+# constant instead of growing/shrinking with the angular grid.
 SHELF_RANGE_RAD = np.radians(2.0)
+
+
+def _shelf_radius_scale(planet_radius_km: float) -> float:
+    radius = float(planet_radius_km)
+    if radius == PLANET_RADIUS_KM:
+        return 1.0
+    if not np.isfinite(radius) or radius <= 0.0:
+        raise ValueError("planet_radius_km must be finite and positive")
+    return PLANET_RADIUS_KM / radius
 
 # ---------------------------------------------------------------------------------------
 # Class tables
@@ -242,15 +253,19 @@ def biome_relative_shade_factor(biome_ids: np.ndarray, elevation_m: np.ndarray) 
     return factor.reshape(biome_ids.shape)
 
 
-def grid_slope(elevation_m: np.ndarray, lat_deg: np.ndarray) -> np.ndarray:
+def grid_slope(
+    elevation_m: np.ndarray, lat_deg: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
     """Dimensionless rise/run slope on a fixed (H, W) lat/lon grid -- real elevation difference
     to each cell's north/south or east/west neighbor (whichever is steeper), divided by that
     neighbor's real great-circle spacing in meters (longitude narrowed by cos(lat)). Feeds
     classify_wetland's own WETLAND_MAX_SLOPE cutoff. np.roll wraps at the poles too (a minor,
     visually inconsequential artifact right at the map's own poles)."""
     grid_h, grid_w = elevation_m.shape
-    dlat_km = (np.pi / grid_h) * PLANET_RADIUS_KM
-    dlon_km = np.maximum((2 * np.pi / grid_w) * PLANET_RADIUS_KM * np.cos(np.radians(lat_deg))[:, None], 1.0)
+    dlat_km = (np.pi / grid_h) * float(planet_radius_km)
+    dlon_km = np.maximum(
+        (2 * np.pi / grid_w) * float(planet_radius_km) * np.cos(np.radians(lat_deg))[:, None], 1.0,
+    )
     d_ns = np.abs(elevation_m - np.roll(elevation_m, 1, axis=0)) / (dlat_km * 1000.0)
     d_ew = np.abs(elevation_m - np.roll(elevation_m, 1, axis=1)) / (dlon_km * 1000.0)
     return np.maximum(d_ns, d_ew)
@@ -310,7 +325,8 @@ _SEASON_RELIEF_MAX_C = 8.0
 
 
 def seasonal_temp_amplitude(
-    lat_deg: np.ndarray, continentality: np.ndarray, axial_tilt_deg: float, relief_m: np.ndarray | None = None
+    lat_deg: np.ndarray, continentality: np.ndarray, axial_tilt_deg: float, relief_m: np.ndarray | None = None,
+    *, pressure_factor: float = 1.0, year_factor: float = 1.0,
 ) -> np.ndarray:
     """Half of (warmest-month mean - coldest-month mean), same shape as `lat_deg`.
     `continentality` is 0 at the coast, 1 deep in a landmass' interior. `relief_m` (height
@@ -324,7 +340,8 @@ def seasonal_temp_amplitude(
     if relief_m is not None:
         relief_km = np.clip(np.asarray(relief_m, dtype=float), 0.0, None) / 1000.0
         amplitude = amplitude + np.minimum(_SEASON_RELIEF_GAIN_C_PER_KM * relief_km, _SEASON_RELIEF_MAX_C)
-    return tilt_factor * np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C)
+    seasonal_factor = pressure_factor * year_factor
+    return tilt_factor * np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C) * seasonal_factor
 
 
 def _precip_season(lat_deg: np.ndarray, season_strength: float | np.ndarray = 1.0) -> tuple[np.ndarray, np.ndarray]:
@@ -365,12 +382,15 @@ def _months_above(t_annual: np.ndarray, amplitude: np.ndarray, threshold_c: floa
 
 
 def _seasonal_extremes(
-    t_annual: np.ndarray, precip_mm: np.ndarray, lat_deg: np.ndarray, continentality: np.ndarray, axial_tilt_deg: float
+    t_annual: np.ndarray, precip_mm: np.ndarray, lat_deg: np.ndarray, continentality: np.ndarray, axial_tilt_deg: float,
+    *, pressure_factor: float = 1.0, year_factor: float = 1.0,
 ):
     """Everything the Köppen decision needs beyond the raw annual pair, all same-shape:
     (t_cold, t_warm, amplitude, driest_month_mm, wettest_summer_month_mm,
     driest_summer_month_mm, wettest_winter_month_mm, summer_share)."""
-    amplitude = seasonal_temp_amplitude(lat_deg, continentality, axial_tilt_deg)
+    amplitude = seasonal_temp_amplitude(
+        lat_deg, continentality, axial_tilt_deg, pressure_factor=pressure_factor, year_factor=year_factor,
+    )
     t_annual = np.asarray(t_annual, dtype=float)
     precip_mm = np.asarray(precip_mm, dtype=float)
     t_cold = t_annual - amplitude
@@ -516,6 +536,9 @@ def classify_koppen(
     lat_deg: np.ndarray,
     continentality: np.ndarray | None = None,
     axial_tilt_deg: float = DEFAULT_AXIAL_TILT_DEG,
+    *,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
 ) -> np.ndarray:
     """Per-cell Köppen id (index into BIOME_NAMES/KOPPEN_CODES). Standard A/B/C/D/E thresholds,
     with the coldest/warmest-month temperature and seasonal precipitation split synthesized
@@ -531,7 +554,10 @@ def classify_koppen(
     (
         t_cold, t_warm, amplitude,
         driest_month, wettest_summer_month, driest_summer_month, wettest_winter_month, summer_share,
-    ) = _seasonal_extremes(t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg)
+    ) = _seasonal_extremes(
+        t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg,
+        pressure_factor=pressure_factor, year_factor=year_factor,
+    )
 
     # --- Arid (B) dryness threshold: 20*T + {280 summer-wet | 140 even | 0 winter-wet} ---
     pth_offset = np.where(summer_share >= 0.7, 280.0, np.where(summer_share <= 0.3, 0.0, 140.0))
@@ -610,6 +636,9 @@ def classify_koppen_soft(
     lat_deg: np.ndarray,
     continentality: np.ndarray | None = None,
     axial_tilt_deg: float = DEFAULT_AXIAL_TILT_DEG,
+    *,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
 ) -> np.ndarray:
     """Fuzzy sibling of classify_koppen: same decision tree, same condition order, every hard
     comparison replaced by a soft one (see the "Soft classification" section above). Returns an
@@ -626,7 +655,10 @@ def classify_koppen_soft(
     (
         t_cold, t_warm, amplitude,
         driest_month, wettest_summer_month, driest_summer_month, wettest_winter_month, summer_share,
-    ) = _seasonal_extremes(t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg)
+    ) = _seasonal_extremes(
+        t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg,
+        pressure_factor=pressure_factor, year_factor=year_factor,
+    )
     TC = _SOFT_TEMP_BLEND_C
 
     # --- Arid (B) dryness threshold -- pth_offset's own 3-way selection softened too, so the
@@ -717,6 +749,7 @@ def classify_pelagic(
     lat_deg: np.ndarray,
     dist_to_land_rad: np.ndarray | None = None,
     has_sea_ice: np.ndarray | None = None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per-cell pelagic id (index into BIOME_NAMES) for ocean cells. Thermal realm from SST x
     structural zone (coastal shelf / equatorial divergence / open ocean), with D6 sea ice
@@ -729,7 +762,10 @@ def classify_pelagic(
     else:
         dist_to_land_rad = np.asarray(dist_to_land_rad, dtype=float)
     is_ice = np.zeros(sst.shape, dtype=bool) if has_sea_ice is None else np.asarray(has_sea_ice, dtype=bool)
-    is_shelf = dist_to_land_rad <= SHELF_RANGE_RAD
+    shelf_range = SHELF_RANGE_RAD if planet_radius_km == PLANET_RADIUS_KM else (
+        SHELF_RANGE_RAD * _shelf_radius_scale(planet_radius_km)
+    )
+    is_shelf = dist_to_land_rad <= shelf_range
     e0, e1, e2, e3 = _PELAGIC_SST_EDGES
     polar = sst < e0
     cold_temp = (sst >= e0) & (sst < e1)
@@ -770,6 +806,7 @@ def classify_pelagic_soft(
     lat_deg: np.ndarray,
     dist_to_land_rad: np.ndarray | None = None,
     has_sea_ice: np.ndarray | None = None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Fuzzy sibling of classify_pelagic (see classify_koppen_soft's own docstring for the
     general technique). Returns an (len(BIOME_NAMES), *ocean_temp_c.shape) weights array, zero
@@ -782,7 +819,10 @@ def classify_pelagic_soft(
         dist_to_land_rad = np.asarray(dist_to_land_rad, dtype=float)
     # Sea ice has an explicit coverage threshold (#1014), with no softened SST cutoff.
     is_ice = np.zeros(sst.shape, dtype=float) if has_sea_ice is None else np.asarray(has_sea_ice, dtype=float)
-    is_shelf = _soft_lt(dist_to_land_rad, SHELF_RANGE_RAD, _SOFT_SHELF_DIST_BLEND_RAD)
+    shelf_scale = _shelf_radius_scale(planet_radius_km)
+    shelf_range = SHELF_RANGE_RAD if shelf_scale == 1.0 else SHELF_RANGE_RAD * shelf_scale
+    shelf_blend = _SOFT_SHELF_DIST_BLEND_RAD if shelf_scale == 1.0 else _SOFT_SHELF_DIST_BLEND_RAD * shelf_scale
+    is_shelf = _soft_lt(dist_to_land_rad, shelf_range, shelf_blend)
     e0, e1, e2, e3 = _PELAGIC_SST_EDGES
     TC = _SOFT_TEMP_BLEND_C
     polar = _soft_lt(sst, e0, TC)
@@ -837,6 +877,9 @@ def classify_biomes(
     continentality: np.ndarray | None = None,
     dist_to_land_rad: np.ndarray | None = None,
     has_sea_ice: np.ndarray | None = None,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per-cell class id: land cells classified by classify_koppen, ocean cells by
     classify_pelagic, with `is_ocean` settling the split. Stays a pure any-shape band lookup
@@ -854,8 +897,13 @@ def classify_biomes(
     is_ocean = np.asarray(is_ocean)
     lat_deg = np.broadcast_to(np.asarray(lat_deg, dtype=float), temp.shape)
 
-    land_ids = classify_koppen(temp, precip, lat_deg, continentality, axial_tilt_deg)
-    ocean_ids = classify_pelagic(temp, lat_deg, dist_to_land_rad, has_sea_ice)
+    land_ids = classify_koppen(
+        temp, precip, lat_deg, continentality, axial_tilt_deg,
+        pressure_factor=pressure_factor, year_factor=year_factor,
+    )
+    ocean_ids = classify_pelagic(
+        temp, lat_deg, dist_to_land_rad, has_sea_ice, planet_radius_km=planet_radius_km,
+    )
     return np.where(is_ocean, ocean_ids, land_ids).astype(np.int64)
 
 
@@ -866,9 +914,12 @@ def classify_biomes_soft(
     *,
     lat_deg: np.ndarray,
     axial_tilt_deg: float = DEFAULT_AXIAL_TILT_DEG,
+    planet_radius_km: float = PLANET_RADIUS_KM,
     continentality: np.ndarray | None = None,
     dist_to_land_rad: np.ndarray | None = None,
     has_sea_ice: np.ndarray | None = None,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
 ) -> np.ndarray:
     """Fuzzy sibling of classify_biomes: (len(BIOME_NAMES), *temperature_c.shape) per-cell
     class-membership weights, summing to 1 along axis 0 -- land cells from
@@ -880,8 +931,13 @@ def classify_biomes_soft(
     is_ocean = np.asarray(is_ocean)
     lat_deg = np.broadcast_to(np.asarray(lat_deg, dtype=float), temp.shape)
 
-    land_weights = classify_koppen_soft(temp, precip, lat_deg, continentality, axial_tilt_deg)
-    ocean_weights = classify_pelagic_soft(temp, lat_deg, dist_to_land_rad, has_sea_ice)
+    land_weights = classify_koppen_soft(
+        temp, precip, lat_deg, continentality, axial_tilt_deg,
+        pressure_factor=pressure_factor, year_factor=year_factor,
+    )
+    ocean_weights = classify_pelagic_soft(
+        temp, lat_deg, dist_to_land_rad, has_sea_ice, planet_radius_km=planet_radius_km,
+    )
     return np.where(is_ocean[None, ...], ocean_weights, land_weights)
 
 
@@ -990,6 +1046,9 @@ def _smooth_biome_classify(
     lat_deg: np.ndarray,
     axial_tilt_deg: float,
     has_sea_ice: np.ndarray | None,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ):
     """Shared implementation behind smooth_biome_field and smooth_biome_field_blend: classify,
     then run the neighbour-vote cleanup. Returns (biome_ids, overridden, continentality,
@@ -1014,6 +1073,8 @@ def _smooth_biome_classify(
         temperature_c, precipitation_mm, elevation_m, slope, is_ocean, sea_level_m,
         lat_deg=lat_grid, axial_tilt_deg=axial_tilt_deg, continentality=continentality,
         dist_to_land_rad=dist_to_land_rad, has_sea_ice=has_sea_ice,
+        pressure_factor=pressure_factor, year_factor=year_factor,
+        planet_radius_km=planet_radius_km,
     )
 
     land = ~is_ocean
@@ -1070,6 +1131,9 @@ def smooth_biome_field(
     lat_deg: np.ndarray,
     axial_tilt_deg: float = DEFAULT_AXIAL_TILT_DEG,
     has_sea_ice: np.ndarray | None = None,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """classify_biomes plus the stateless boundary-cleanup pass -- this is the classification
     the Biome/Combined map views and /world/stats use, while `classify_biomes` stays the raw
@@ -1089,11 +1153,16 @@ def smooth_biome_field(
             axial_tilt_deg,
             has_sea_ice=has_sea_ice,
             sea_ice_weight=None,
+            pressure_factor=pressure_factor,
+            year_factor=year_factor,
+            planet_radius_km=planet_radius_km,
         )
         return biome_ids
     biome_ids, _overridden, _cont, _dist, _ice, _lat_grid = _smooth_biome_classify(
         temperature_c, precipitation_mm, elev_arr, slope, is_ocean, sea_level_m,
         lat_deg, axial_tilt_deg, has_sea_ice,
+        pressure_factor=pressure_factor, year_factor=year_factor,
+        planet_radius_km=planet_radius_km,
     )
     return biome_ids
 
@@ -1118,6 +1187,9 @@ def smooth_biome_field_blend(
     axial_tilt_deg: float = DEFAULT_AXIAL_TILT_DEG,
     has_sea_ice: np.ndarray | None = None,
     sea_ice_weight: np.ndarray | None = None,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Like smooth_biome_field, but also returns what render_image.py's Biome/Combined views
     need to paint a blended boundary instead of a flat one: (winner_ids, winner_share,
@@ -1147,16 +1219,23 @@ def smooth_biome_field_blend(
             axial_tilt_deg,
             has_sea_ice=has_sea_ice,
             sea_ice_weight=sea_ice_weight,
+            pressure_factor=pressure_factor,
+            year_factor=year_factor,
+            planet_radius_km=planet_radius_km,
         )
     biome_ids, overridden, continentality, dist_to_land_rad, has_sea_ice, lat_grid = _smooth_biome_classify(
         temperature_c, precipitation_mm, elev_arr, slope, is_ocean, sea_level_m,
         lat_deg, axial_tilt_deg, has_sea_ice,
+        pressure_factor=pressure_factor, year_factor=year_factor,
+        planet_radius_km=planet_radius_km,
     )
 
     soft_ice = has_sea_ice if sea_ice_weight is None else sea_ice_weight
     weights = classify_biomes_soft(
         temperature_c, precipitation_mm, is_ocean, lat_deg=lat_grid, axial_tilt_deg=axial_tilt_deg,
         continentality=continentality, dist_to_land_rad=dist_to_land_rad, has_sea_ice=soft_ice,
+        pressure_factor=pressure_factor, year_factor=year_factor,
+        planet_radius_km=planet_radius_km,
     )
     winner_w = np.take_along_axis(weights, biome_ids[None, ...], axis=0)[0]
     runner_up_pool = weights.copy()

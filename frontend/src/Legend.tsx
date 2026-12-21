@@ -16,6 +16,7 @@ interface Props {
   displayWidth: number;
   displayHeight: number;
   mapWrapperRef: RefObject<HTMLDivElement | null>;
+  planetRadiusKm?: number;
   // False before any world has been generated or loaded (see App.tsx's `summary`) -- the real
   // legend has nothing to describe yet, so the panel shows a prompt to get started instead.
   hasWorld: boolean;
@@ -196,6 +197,7 @@ export default function Legend({
   displayWidth,
   displayHeight,
   mapWrapperRef,
+  planetRadiusKm,
   hasWorld,
   highlightedBiome,
   onBiomeClick,
@@ -298,6 +300,7 @@ export default function Legend({
             displayWidth={displayWidth}
             displayHeight={displayHeight}
             mapWrapperRef={mapWrapperRef}
+            planetRadiusKm={planetRadiusKm}
           />
         )}
       </div>

@@ -250,6 +250,19 @@ Request body:
   "land_fraction": 0.29,
   "keep_land_off_poles": false,
   "axial_tilt_deg": 23.5,
+  "planet_radius_km": 6371.0,
+  "surface_gravity_m_s2": 9.81,
+  "atmosphere_pressure_bar": 1.01325,
+  "greenhouse_optical_depth": 0.62,
+  "water_inventory_multiplier": 1.0,
+  "solar_multiplier": 1.0,
+  "star_temperature_k": 5772.0,
+  "obliquity_wobble_deg": 0.0,
+  "obliquity_wobble_period_years": 41000.0,
+  "moon_count": 1,
+  "moon_size_earth_moons": 1.0,
+  "day_length_hours": 23.9345,
+  "year_length_earth_years": 1.0,
   "num_mantle_centers": 8,
   "node_density": 4.0,
   "initial_soil_maturity": 0.0,
@@ -299,7 +312,12 @@ fraction; sketches and premade worlds ignore it.
 `world.DEFAULT_AXIAL_TILT_DEG = 23.5` (Earth's real tilt) -- doesn't affect plate generation,
 only `climate.py`'s insolation on future renders (see
 [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)), which is why it's stored on
-`World` rather than consumed once here. `num_mantle_centers` defaults to
+`World` rather than consumed once here. The RFC 0025 planet fields use Earth defaults and the live `solar_multiplier` range is now 0.25–2.0 (previously any nonnegative value). The
+inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕ (creation-only), surface gravity
+0.2–3.0 g (creation-only), pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
+0–5 (0 is a dry world), solar multiplier 0.25–2, star temperature 2500–15000 K, wobble amplitude
+0–30°, wobble period 1,000–1,000,000 yr, moon count 0–4, moon size 0–2, sidereal day 4–240 h,
+and year length 0.1–20 Earth years. Invalid/non-finite values return `400` before generation. `num_mantle_centers` defaults to
 `world.DEFAULT_MANTLE_CENTERS = 8`. `node_density` is the UI's "point density" choice
 (`plates.NODE_DENSITY_CHOICES = (0.5, 1.0, 2.0, 4.0)`, defaults to
 `plates.DEFAULT_NODE_DENSITY = 4.0`) -- `400` if it isn't one of those four values; `2.0` is
@@ -584,7 +602,7 @@ Request body (all fields optional, independently settable -- the "Controls" wind
 only whichever control the user touched):
 
 ```json
-{ "sea_level_m": 500.0, "solar_multiplier": 1.1, "ice_age_period_years": 300000, "simulate_plate_movement": true, "simulate_climate_biomes": true, "simulate_glacier_march": true, "lake_step_years": 1000.0, "lake_stop_mode": "resolve", "lake_max_substeps": 20, "glacier_step_years": 250.0, "glacier_stop_mode": "resolve", "glacier_max_substeps": 40, "wind_model": "cfd", "fault_deformation_mode": "fault", "split_method": "great_circle" }
+{ "sea_level_m": 500.0, "solar_multiplier": 1.1, "ice_age_period_years": 300000, "simulate_plate_movement": true, "simulate_climate_biomes": true, "simulate_glacier_march": true, "lake_step_years": 1000.0, "lake_stop_mode": "resolve", "lake_max_substeps": 20, "glacier_step_years": 250.0, "glacier_stop_mode": "resolve", "glacier_max_substeps": 40, "wind_model": "cfd", "fault_deformation_mode": "fault", "split_method": "great_circle", "atmosphere_pressure_bar": 1.0, "greenhouse_optical_depth": 0.8, "water_inventory_multiplier": 1.2, "star_temperature_k": 5000.0, "obliquity_wobble_deg": 1.2, "obliquity_wobble_period_years": 41000.0, "moon_count": 1, "moon_size_earth_moons": 1.0, "day_length_hours": 24.0, "year_length_earth_years": 1.0 }
 ```
 
 Live-adjusts `World.sea_level_m` (default `0.0`), `World.solar_multiplier` (default `1.0`,
@@ -621,6 +639,25 @@ step skips erosion (and the `climate.compute_climate` call inside it), hydrology
 bathymetry, and resource formation -- by far the most expensive part of a step. Either can
 be turned off independently to watch (or speed up) just the other half; `elapsed_years`
 always advances regardless of both.
+
+RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_depth`,
+`water_inventory_multiplier`, `star_temperature_k`, `obliquity_wobble_deg`,
+`obliquity_wobble_period_years`, `moon_count`, `moon_size_earth_moons`, `day_length_hours`,
+`year_length_earth_years` and `solar_multiplier` (validated against the same ranges; `400`
+otherwise). `planet_radius_km` and `surface_gravity_m_s2` are creation-only: sending a value
+different from the world's current one returns `400` without mutating state. A live water edit
+below the currently trapped ice/lake/river volume returns `400`. `GET` and `POST` also return the
+derived diagnostics `planet_mass_earth`, `bulk_density_earth`, `spectral_gain`, `ice_contrast`,
+`star_rgb`, `tidal_index`, `tidal_erosion_factor`, `radiative_factor`, `pressure_factor`,
+`year_factor_land`, `year_factor_ocean`, `effective_axial_tilt_deg`, `boiling_point_c`,
+`year_length_days`, `earth_ocean_volume_m3`, `ocean_water_volume_m3`,
+`liquid_ocean_water_volume_m3`, `trapped_water_volume_m3`, `water_inventory_residual_m3`,
+`reference_water_volume_m3`, `earth_ocean_equivalent` and `validity_warnings` (boiling/triple-point,
+rotational breakup and implied-density warnings). `liquid_ocean_water_volume_m3` is the measured
+connected-ocean volume at the current shoreline, and `water_inventory_residual_m3` is the budget
+left unrepresented by that single shoreline (normally zero within solver tolerance). Sunlight
+scales the calibrated sea-level temperature through the
+fourth-root radiative helper in Kelvin; `insolation_w_m2` remains the linear physical flux.
 
 The controls route accepts and reports the legacy `wind_model` values `"diagnostic"`
 and `"cfd"`. Both use the seasonal HEALPix climate.
@@ -873,8 +910,9 @@ generate. Access rules are the same as `/render`'s.
 Renders a zoomable spherical-polar mantle cross-section for the current world (RFC 0023 Stage 1b).
 `plane_angle_deg` selects a great-circle plane in `[-90, 90]`; `0` is the equator and either endpoint
 is a pole-crossing plane. `position_index` selects one of 120 evenly spaced centers along that circle
-in `[0, 119]`. `depth_km` controls the radial cut depth (finite values clamped to `[350, 2890]`;
-non-finite returns `400`). Zooming scales logarithmically with `u = log(depth_km / 350) / log(2890 / 350)`:
+in `[0, 119]`. `depth_km` controls the radial cut depth in the world's kilometres (finite values clamped to
+`[350, 2890] × R/R⊕`, so a 2 R⊕ world spans 700–5,780 km; non-finite returns `400`). Zooming
+scales logarithmically with `u = log(depth_km / (350 R/R⊕)) / log(2890 / 350)`:
 vertical exaggeration moves smoothly from `2.0×` at `350 km` to `1.0×` at `2,890 km`, and the arc span
 widens from `3,000 km` to `9,000 km`. The renderer uses a two-axis viewport fit (`min(width_fit, height_fit)`)
 so the curved bottom arc stays in frame on compact thumbnails.
@@ -905,7 +943,8 @@ draws passive Stage 1a slabs:
 non-numeric query values (e.g. `depth_km=abc`). `404` means there is no current world; `409` means the
 world has no active surface nodes. The JSON response contains `image_base64` (PNG),
 `world_revision`, `elapsed_years`, the request's plane and position, `arc_length_km`,
-`section_depth_km`, `vertical_exaggeration`, and `show_slabs`.
+`section_depth_km`, `vertical_exaggeration`, and `show_slabs`. The 660 km transition-zone and
+2,890 km CMB horizons and the cutaway tick labels scale proportionally with the world radius.
 
 The PNG samples existing per-column surface fields along the selected arc about once per drawn column.
 Continuous fields (elevation, crust and mantle-lithosphere thickness, ice, thermal lag) blend nearby

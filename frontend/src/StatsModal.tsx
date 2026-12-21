@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { WorldStats } from "./api";
+import type { PlanetDiagnostics, WorldStats } from "./api";
 import TimeSeriesChart from "./TimeSeriesChart";
 import type { ChartBand, ChartPoint, ChartSeries } from "./TimeSeriesChart";
 import ModalShell from "./ModalShell";
@@ -7,6 +7,7 @@ import ModalShell from "./ModalShell";
 interface Props {
   stats: WorldStats | null;
   history: WorldStats[];
+  planetDiagnostics?: PlanetDiagnostics | null;
   onClose: () => void;
 }
 
@@ -719,8 +720,9 @@ function PlatesTab({ history, current }: { history: WorldStats[]; current: World
   );
 }
 
-export default function StatsModal({ stats, history, onClose }: Props) {
+export default function StatsModal({ stats, history, planetDiagnostics, onClose }: Props) {
   const [activeTab, setActiveTab] = useState<TabKey>("physical");
+  const starRgb = planetDiagnostics?.star_rgb ?? [255, 255, 255];
 
   return (
     <ModalShell title="World Stats" onClose={onClose} width={520} maxHeight="80vh">
@@ -728,6 +730,24 @@ export default function StatsModal({ stats, history, onClose }: Props) {
 
         {stats && (
           <>
+            {planetDiagnostics && (
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, fontSize: 12 }}>
+                <span
+                  aria-label="Star colour swatch"
+                  style={{
+                    width: 16,
+                    height: 16,
+                    borderRadius: 8,
+                    border: "1px solid #555",
+                    background: `rgb(${starRgb[0]}, ${starRgb[1]}, ${starRgb[2]})`,
+                  }}
+                />
+                <span>Star colour</span>
+                <span style={{ color: "#8b8fa3" }}>
+                  {planetDiagnostics.earth_ocean_equivalent.toFixed(2)}× Earth oceans · {planetDiagnostics.planet_mass_earth.toFixed(2)} M⊕
+                </span>
+              </div>
+            )}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 2, borderBottom: "1px solid #333", marginBottom: 14 }}>
               {TABS.map((t) => (
                 <TabButton key={t.key} label={t.label} active={activeTab === t.key} onClick={() => setActiveTab(t.key)} />

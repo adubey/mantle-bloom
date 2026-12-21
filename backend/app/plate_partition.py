@@ -41,7 +41,6 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from . import _generation_rust, trace
-from .elevation_lines import PLANET_RADIUS_KM
 from .layout_lattice import Lattice
 
 # Six sub-million-km² oceanic plates reproduce the microplate tail selected for #1135.
@@ -134,7 +133,7 @@ def add_margin_microplates(
     rows, cols = lat.adj_rows, lat.adj_neighbours
     edge = labels[rows] != labels[cols]
     seeds = np.unique(rows[edge & ocean[rows]])
-    spacing_cosine = np.cos(MICROPLATE_MIN_SEPARATION_KM / PLANET_RADIUS_KM)
+    spacing_cosine = np.cos(MICROPLATE_MIN_SEPARATION_KM / lat.planet_radius_km)
     hosts: dict[int, int] = {}
 
     for target in MICROPLATE_TARGETS_KM2:

@@ -33,6 +33,7 @@ class Controls(BaseModel):
     rainfall_m_per_yr: float = Field(1.0, ge=0.05, le=4)
     temperature_offset_c: float = Field(0.0, ge=-15, le=10)
     latitude_deg: float = Field(32.0, ge=0, le=70)
+    surface_gravity_m_s2: float = Field(9.81, ge=1.962, le=29.43)
 
 
 class NewRange(BaseModel):

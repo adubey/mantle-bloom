@@ -522,6 +522,31 @@ def test_split_partitions_cells_and_fields_without_resampling():
     assert combined == {int(key): elevation for key, elevation in zip(keys, values)}
 
 
+def test_split_preserves_non_earth_radius_gravity_and_area():
+    keys = pack_cell_keys(np.zeros(8, dtype=int), np.arange(2, 10), np.full(8, 5))
+    radius_m = 2.0 * PLANET_RADIUS_M
+    gravity = 0.5 * 9.81
+    plate = PlateWithSparseQuadPatch(
+        7, np.eye(3), "continental", N, keys,
+        fields={"elevation": np.arange(8, dtype=float) + 100.0},
+        planet_radius_m=radius_m, surface_gravity_m_s2=gravity,
+    )
+    result = plate.split(12, np.array([0.0, 1.0, 0.0]), min_nodes=2)
+    assert result is not None
+    left, right = result
+    for daughter in result:
+        assert daughter.planet_radius_m == radius_m
+        assert daughter.surface_gravity_m_s2 == gravity
+    assert left.node_areas_m2().sum() + right.node_areas_m2().sum() == pytest.approx(
+        plate.node_areas_m2().sum(), rel=1e-12,
+    )
+    assert plate.node_areas_m2().sum() == pytest.approx(
+        4.0 * PlateWithSparseQuadPatch(
+            7, np.eye(3), "continental", N, keys,
+        ).node_areas_m2().sum(), rel=1e-12,
+    )
+
+
 def test_partition_chooses_crust_type_by_exact_cell_area():
     keys = pack_cell_keys(np.zeros(3, dtype=int), np.array([4, 5, 6]), np.full(3, 5))
     plate = PlateWithSparseQuadPatch(

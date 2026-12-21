@@ -63,7 +63,10 @@ RIFT_CRITICAL_THICKNESS_M = 5_000.0
 REVERSE_FAULT_VALLEY_UPLIFT_FACTOR = 0.15
 
 
-def normal_closing_rate_m_per_s(plate_omega: np.ndarray, neighbor_omega: np.ndarray, points_xyz: np.ndarray, direction_to_neighbor: np.ndarray) -> np.ndarray:
+def normal_closing_rate_m_per_s(
+    plate_omega: np.ndarray, neighbor_omega: np.ndarray, points_xyz: np.ndarray,
+    direction_to_neighbor: np.ndarray, planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> np.ndarray:
     """`boundary.closing_rate`'s own formula (relative tangential velocity projected onto the
     boundary-normal direction), reused directly -- positive means converging. Returned in
     real m/s (see torque.py's own unit-convention docstring for why the *2/SECONDS_PER_YEAR
@@ -73,7 +76,7 @@ def normal_closing_rate_m_per_s(plate_omega: np.ndarray, neighbor_omega: np.ndar
     v_self = np.cross(plate_omega, points_xyz)
     v_neighbor = np.cross(neighbor_omega, points_xyz)
     closing = np.sum((v_self - v_neighbor) * direction_to_neighbor, axis=-1)
-    return closing * lithosphere.PLANET_RADIUS_M / SECONDS_PER_YEAR
+    return closing * planet_radius_m / SECONDS_PER_YEAR
 
 
 def yield_excess(sigma_n_pa: np.ndarray) -> np.ndarray:
@@ -118,6 +121,8 @@ def apply_convergent_deformation(
     years_myr: float,
     fault_factor: np.ndarray,
     strength: np.ndarray | float = 1.0,
+    max_hc_m: float | None = None,
+    max_hm_m: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Contested (convergent) nodes: mass-conserving thickening under compression. Hc and Hm
     both thicken in proportion (crustal shortening drags the attached mantle lithosphere
@@ -144,8 +149,10 @@ def apply_convergent_deformation(
     the asthenosphere), a real geodynamic sink, not a modeling shortcut."""
     fractional_change = convergent_strain(closing_rate_m_per_s, years_myr, fault_factor, strength)
     uncapped_new_hc = hc_m * (1.0 + fractional_change)
-    new_hc = np.clip(uncapped_new_hc, None, lithosphere.MAX_CRUSTAL_THICKNESS_M)
-    new_hm = np.clip(hm_m * (1.0 + fractional_change), None, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+    cap_hc = lithosphere.MAX_CRUSTAL_THICKNESS_M if max_hc_m is None else max_hc_m
+    cap_hm = lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M if max_hm_m is None else max_hm_m
+    new_hc = np.clip(uncapped_new_hc, None, cap_hc)
+    new_hm = np.clip(hm_m * (1.0 + fractional_change), None, cap_hm)
     overflow_hc_m = uncapped_new_hc - new_hc
     return new_hc, new_hm, overflow_hc_m
 
@@ -189,6 +196,8 @@ def magma_export_strength_and_volume(
     years_myr: float,
     fault_factor: np.ndarray,
     strength: np.ndarray,
+    *,
+    max_hc_m: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """For the core convergent band only (see module comment above): splits `strength` into what stays in place (`reduced_strength`, to feed
     `apply_convergent_deformation` in the caller's place of the original `strength`) and how
@@ -208,7 +217,8 @@ def magma_export_strength_and_volume(
     path is unaffected by this mechanism entirely."""
     rate = np.clip(plastic_strain_rate_per_myr(closing_rate_m_per_s), 0.0, None)
     full_fractional_change = rate * years_myr * fault_factor * strength
-    has_headroom = hc_m < MAGMA_EXPORT_HC_CEILING_FRACTION * lithosphere.MAX_CRUSTAL_THICKNESS_M
+    cap_hc = lithosphere.MAX_CRUSTAL_THICKNESS_M if max_hc_m is None else max_hc_m
+    has_headroom = hc_m < MAGMA_EXPORT_HC_CEILING_FRACTION * cap_hc
     export_fraction = np.where(has_headroom, MAGMA_EXPORT_FRACTION, 0.0)
     reduced_strength = strength * (1.0 - export_fraction)
     export_hc_m = hc_m * full_fractional_change * export_fraction
@@ -251,7 +261,8 @@ ARC_MIN_CONVERGENCE_M_PER_S = 0.002 / SECONDS_PER_YEAR  # 0.2 cm/yr -- below thi
 
 
 def apply_arc_magmatic_thickening(
-    hc_m: np.ndarray, hm_m: np.ndarray, closing_rate_m_per_s: np.ndarray, years_myr: float, intensity: np.ndarray
+    hc_m: np.ndarray, hm_m: np.ndarray, closing_rate_m_per_s: np.ndarray, years_myr: float, intensity: np.ndarray,
+    *, max_hc_m: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Add juvenile arc crust to the overriding continental margin. `intensity` is the
     caller's per-node band weight (1 at the trench, fading inboard). Only Hc grows -- arc
@@ -271,7 +282,8 @@ def apply_arc_magmatic_thickening(
     convergence = np.clip(closing_rate_m_per_s / ARC_REFERENCE_CONVERGENCE_M_PER_S, 0.0, ARC_MAGMATIC_CONVERGENCE_CAP)
     rate_mult = np.where(active, np.clip(0.4 + 0.6 * convergence, 0.0, ARC_MAGMATIC_CONVERGENCE_CAP), 0.0)
     new_hc = hc_m + ARC_MAGMATIC_HC_RATE_M_PER_MYR * years_myr * rate_mult * np.asarray(intensity)
-    return np.clip(new_hc, None, lithosphere.MAX_CRUSTAL_THICKNESS_M), hm_m
+    cap_hc = lithosphere.MAX_CRUSTAL_THICKNESS_M if max_hc_m is None else max_hc_m
+    return np.clip(new_hc, None, cap_hc), hm_m
 
 
 # Rift magmatic underplating: the "further rifting -> more volcanism" middle stage a real

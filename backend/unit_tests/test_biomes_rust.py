@@ -87,6 +87,33 @@ def test_all_land_and_all_ocean_edt_continentality_biome_parity(monkeypatch):
     assert np.all(biomes.grid_dist_to_land_rad(all_ocean) == 0.0)
 
 
+def test_biome_kernels_match_python_at_non_earth_radius(monkeypatch):
+    from app import planet
+
+    # A fixed physical shoreline distance (300 km) is open ocean at every radius; without
+    # radius scaling the 2-degree angular band would read as shelf on a larger planet.
+    h, w = 16, 32
+    is_ocean = np.ones((h, w), dtype=bool)
+    is_ocean[:4, :] = False
+    temp = np.full((h, w), 20.0)
+    precip = np.full((h, w), 800.0)
+    elev = np.where(is_ocean, -2000.0, 100.0)
+    lat = np.linspace(80.0, -80.0, h)
+    radius_km = 2.0 * planet.EARTH_RADIUS_KM
+    rs = biomes.smooth_biome_field_blend(
+        temp, precip, elev, np.zeros_like(elev), is_ocean, lat_deg=lat,
+        axial_tilt_deg=23.5, planet_radius_km=radius_km,
+    )
+    monkeypatch.setattr(_biomes_rust, "RUST_AVAILABLE", False)
+    py = biomes.smooth_biome_field_blend(
+        temp, precip, elev, np.zeros_like(elev), is_ocean, lat_deg=lat,
+        axial_tilt_deg=23.5, planet_radius_km=radius_km,
+    )
+    np.testing.assert_array_equal(rs[0], py[0])
+    np.testing.assert_array_equal(rs[2], py[2])
+    np.testing.assert_allclose(rs[1], py[1], rtol=1e-12, atol=1e-12)
+
+
 def test_smooth_biome_field_blend_accepts_a_latitude_grid():
     temp = np.linspace(-20.0, 25.0, 4)[:, None] + np.zeros((4, 8))
     precip = np.full((4, 8), 700.0)
@@ -166,3 +193,26 @@ def test_stale_module_missing_biome_exports_falls_back(caplog):
     assert resolved is None
     assert "smooth_biome_field_blend_rs" in caplog.text
     assert "bin/build_rust.py" in caplog.text
+
+
+def test_biome_kernels_match_python_with_non_default_forcing_factors(monkeypatch):
+    rng = np.random.default_rng(11)
+    h, w = 24, 48
+    is_ocean = rng.random((h, w)) < 0.35
+    temp = np.linspace(-20.0, 25.0, h)[:, None] + rng.normal(0.0, 2.0, (h, w))
+    precip = np.exp(rng.uniform(3.0, 8.0, (h, w)))
+    elev = np.where(is_ocean, -2000.0, rng.uniform(0.0, 3500.0, (h, w)))
+    lat = np.linspace(88.0, -88.0, h)
+    kwargs = dict(
+        lat_deg=lat, axial_tilt_deg=27.0, pressure_factor=0.8, year_factor=1.1,
+    )
+    rs_ids, rs_share, rs_ru = biomes.smooth_biome_field_blend(
+        temp, precip, elev, np.zeros_like(elev), is_ocean, **kwargs,
+    )
+    monkeypatch.setattr(_biomes_rust, "RUST_AVAILABLE", False)
+    py_ids, py_share, py_ru = biomes.smooth_biome_field_blend(
+        temp, precip, elev, np.zeros_like(elev), is_ocean, **kwargs,
+    )
+    np.testing.assert_array_equal(rs_ids, py_ids)
+    np.testing.assert_array_equal(rs_ru, py_ru)
+    np.testing.assert_allclose(rs_share, py_share, rtol=1e-12, atol=1e-12)

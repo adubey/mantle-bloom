@@ -79,7 +79,12 @@ def build_report(world: World) -> dict:
         "node_density": world.node_density,
         "sea_level_m": world.sea_level_m,
         "num_plates": len(world.plates),
-        "max_plate_rate_cm_per_yr": mantle.rad_per_yr_to_cm_per_yr(mantle.MAX_PLATE_RATE),
+        "max_plate_rate_cm_per_yr": mantle.rad_per_yr_to_cm_per_yr(
+            mantle.rate_for_radius(
+                mantle.MAX_PLATE_RATE, float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+            ),
+            float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+        ),
         "plates": plate_rows,
         "collisions": collisions,
         "forced_merge_timers": forced_merge_timers,

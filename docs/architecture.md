@@ -580,6 +580,13 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
 - `axial_tilt_deg` -- a fixed generation-time property like `seed`, read by `climate.py`'s
   insolation calculation on every future render (see
   [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)).
+- RFC 0025 planet scalars (`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
+  `greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
+  `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`/`size`,
+  `day_length_hours`, `year_length_earth_years`) -- plain Earth-default scalars interpreted by
+  `planet.py`; radius/gravity are creation-only, the forcing controls are live-editable. The
+  climate snapshot also stores a `ClimateForcing` snapshot so paused-climate renders use the
+  forcing that solved the cached fields.
 - `sea_level_m`/`solar_multiplier` -- live-adjustable via `POST /worlds/{world_id}/controls` (the UI's
   "Controls" window, unlike every other generation-time property here), read fresh by
   `climate.py`/`hydrology.py`/`bathymetry.py`/`render_image.py` on every call rather than
@@ -777,6 +784,10 @@ worldsketch.py       parses an outline sketch (Generate World's "Premade worlds"
                      simulation-model/making-and-tuning.md#outline-sketches. Consumed by lithosphere_plate.py's
                      generate_plates (its `sketch` param), not part of the per-step pipeline
 world.py             World/Plate orchestration: generate_world, step_world
+planet.py            per-world planetary parameters (RFC 0025): canonical Earth constants,
+                     supported ranges/validation, and pure helpers for the radiative/greenhouse/
+                     star, pressure, tidal wave-erosion, obliquity-wobble, year-response and
+                     validity-warning channels
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates
 hydroclimate/        climate, hydrology, and surface-process package: atmospheric and
                      diagnostic climate, flow routing/lakes, erosion, geology, eustasy,

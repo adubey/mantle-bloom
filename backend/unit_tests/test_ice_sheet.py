@@ -893,3 +893,25 @@ def test_margin_hints_leave_a_marched_ice_step_bit_identical(monkeypatch):
 def test_stable_glacier_dot_preserves_small_volume_terms():
     terms = np.array([1e16, 1.0, -1e16])
     assert ice_sheet._stable_dot(terms, np.ones(3)) == 1.0
+
+
+def test_surface_climate_ice_contrast_scales_surface_melt():
+    normal = ice_sheet.SurfaceClimate(np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool))
+    high = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool), ice_contrast=1.25,
+    )
+    thickness = np.array([100.0])
+    acc_normal, sm_normal, _ = normal.rates(thickness)
+    acc_high, sm_high, _ = high.rates(thickness)
+    np.testing.assert_allclose(acc_high, acc_normal)
+    assert sm_high[0] >= sm_normal[0]
+    assert sm_high[0] > 0.0
+
+
+def test_surface_climate_ice_contrast_zero_is_finite_and_zero_melt():
+    climate = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool), ice_contrast=0.0,
+    )
+    _acc, surface_melt, _basal = climate.rates(np.array([100.0]))
+    assert np.all(np.isfinite(surface_melt))
+    assert surface_melt[0] == 0.0

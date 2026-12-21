@@ -5,7 +5,6 @@ import os
 import numpy as np
 
 from ..healpix_faces import HealpixFaces
-from ..healpix_grid import PLANET_RADIUS_M
 from .lfpm_reference import (
     LFPMReferenceResult, solve_lfpm_humidity_graph_reference, solve_lfpm_reference,
 )
@@ -60,7 +59,7 @@ def solve_lfpm(
         return LFPMSolution(water, "scipy")
 
     n = 12 * faces.nside**2
-    area = 4 * np.pi * PLANET_RADIUS_M**2 / n
+    area = 4 * np.pi * faces.planet_radius_m**2 / n
     wind = np.broadcast_to(normal_wind_m_s, faces.length_m.shape)
     diffusivity = np.broadcast_to(diffusivity_m2_s, faces.length_m.shape)
     if np.any(diffusivity < 0):
@@ -181,7 +180,26 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                         preconditioner_seconds=preconditioner_seconds)
 
 
-def saturation_column(temp_c, mixing_depth_m=2000.0):
-    """Return saturated water vapor in kg/m² at the bulk-layer temperature."""
-    e_sat = 610.94 * np.exp(17.625 * temp_c / (temp_c + 243.04))
-    return (1.2 * mixing_depth_m) * 0.622 * e_sat / (101325 - 0.378 * e_sat)
+def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None):
+    """Return saturated water vapor in kg/m² at the bulk-layer temperature.
+
+    The Earth-calibrated column is capped at `0.9 × min(surface pressure, 1 atm)`, which
+    removes the dry-air-pressure pole near 128 °C without changing Earth-default arithmetic
+    or making the column jump at the default pressure or at ~97 °C where the cap first binds
+    (RFC 0025 §2's "documented ceiling" guard; PR #1284 review). The Magnus fit is masked below -200 °C,
+    where its denominator crosses zero; that region is far below any supported climate. The
+    `101325.0` dry-air denominator is the Earth-1-atm reference rather than the live surface
+    pressure: MVS-1 does not rescale the vapour column with pressure, so the cap is what limits
+    high-pressure worlds (PR #1284 review).
+    """
+    temp_c = np.asarray(temp_c, dtype=float)
+    pressure = 101325.0 if surface_pressure_pa is None else max(float(surface_pressure_pa), 1e-6)
+    safe_temp = np.maximum(temp_c, -200.0)
+    e_sat = np.where(
+        temp_c < -200.0,
+        0.0,
+        610.94 * np.exp(17.625 * safe_temp / (safe_temp + 243.04)),
+    )
+    capped = np.minimum(e_sat, 0.9 * min(pressure, 101325.0))
+    column = (1.2 * mixing_depth_m) * 0.622 * capped / (101325.0 - 0.378 * capped)
+    return float(column) if column.ndim == 0 else column

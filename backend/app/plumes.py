@@ -426,15 +426,16 @@ def _footprint_share(
     radius_m: float,
     gaussian: bool,
     truncate_radii: float,
+    world=None,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """One plate's share of a stage footprint: (cell mask, kernel weights, norm).
 
     The caller partitions the stage volume across plates by norm, so a footprint
     straddling a boundary still places its volume exactly once (#579).
     """
-    from .elevation_lines import PLANET_RADIUS_KM
+    from . import planet
 
-    earth_m = PLANET_RADIUS_KM * 1000.0
+    earth_m = planet.radius_m(world) if world is not None else 6371000.0
     dist = np.arccos(np.clip(unit @ position, -1.0, 1.0)) * earth_m
     mask = dist <= truncate_radii * radius_m
     if not np.any(mask):
@@ -470,7 +471,7 @@ def _deposit_on_plate(
     must not misread them); revisit only with an explicit mixed-channel
     apportionment rule.
     """
-    from . import continental_ledger, lithosphere, rheology, terranes
+    from . import continental_ledger, lithosphere, terranes
     from .elevation_lines import ELEV_CHANGE_VOLCANO, effective_is_continental_from_codes
 
     if norm <= 0.0:
@@ -481,13 +482,20 @@ def _deposit_on_plate(
     density = lithosphere.node_crust_density(fields["codes"], plate.crust_type)
     # Incremental shift from THIS deposit only: isostasy is pointwise, so later
     # deposits in the same step each add their own marginal relief (#579).
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_hc = lithosphere.max_crustal_thickness_m(gravity)
+    max_z = lithosphere.max_elevation_m(gravity)
     hc_pre = hc[mask].copy()
-    hc[mask] = hc_pre + thick
-    shift = lithosphere.isostatic_elevation(hc[mask], hm[mask], density[mask]) - lithosphere.isostatic_elevation(
-        hc_pre, hm[mask], density[mask]
+    hc[mask] = np.minimum(hc_pre + thick, max_hc)
+    shift = lithosphere.isostatic_elevation(
+        hc[mask], hm[mask], density[mask], max_elevation_m=max_z,
+    ) - lithosphere.isostatic_elevation(
+        hc_pre, hm[mask], density[mask], max_elevation_m=max_z,
     )
     elevation = fields["elevation"]
-    elevation[mask] = rheology.clip_elevation_bounds(elevation[mask] + shift)
+    elevation[mask] = np.clip(
+        elevation[mask] + shift, lithosphere.MIN_ELEVATION_M, max_z,
+    )
     fields["reason"][mask] = ELEV_CHANGE_VOLCANO
     continental = effective_is_continental_from_codes(fields["codes"], plate.crust_type == "continental")
     oceanic_cells = mask & ~continental
@@ -532,7 +540,8 @@ def apply(world, years: float) -> dict:
     before this pass, so a fresh head's halo and stress credit land on next
     step's rifting. Harmless at 5 Myr steps against a 20 Myr halo.
     """
-    from .elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
+    from . import planet
+    from .elevation_lines import line_spacing_rad
 
     result = {"new_heads": 0, "new_tails": 0, "head_volume_m3": 0.0, "tail_volume_m3": 0.0, "credited_heads": 0}
     if years <= 0.0 or not (world.plume_multiplier > 0.0) or not world.simulate_plate_movement:
@@ -589,7 +598,7 @@ def apply(world, years: float) -> dict:
             # (RFC 0007, #582). Per arrival, not per step: the head's thermal halo
             # persists separately as `plume_heat_myr`.
             _credit_head_arrival(plates_data, continental, host_plate, result)
-    earth_m = PLANET_RADIUS_KM * 1000.0
+    earth_m = planet.radius_m(world)
     for plume in world.mantle_plumes:
         head_vol, tail_vol, active = _stage_volumes(plume, t0_years, t1_years)
         if head_vol <= 0.0 and tail_vol <= 0.0 and not active:
@@ -610,7 +619,7 @@ def apply(world, years: float) -> dict:
             total = 0.0
             for entry in plates_data:
                 mask, weights, norm = _footprint_share(
-                    entry["unit"], entry["areas"], position, radius_m, gaussian, truncate
+                    entry["unit"], entry["areas"], position, radius_m, gaussian, truncate, world=world,
                 )
                 shares.append((entry, mask, weights, norm))
                 total += norm

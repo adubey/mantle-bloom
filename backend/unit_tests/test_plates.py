@@ -535,6 +535,31 @@ def test_defragment_splits_a_severed_plate_and_keeps_identity_on_the_largest():
         assert len(np.unique(node_components(pts, _DEFRAG_CONNECT_RAD))) == 1
 
 
+def test_defragment_preserves_non_earth_radius_gravity_and_area():
+    from app.world import World
+
+    plate = _lobed_plate([(0, 10), (30, 6)], plate_id=7)
+    radius_m = 2.0 * plate.planet_radius_m
+    gravity = 0.5 * plate.surface_gravity_m_s2
+    plate.planet_radius_m = radius_m
+    plate.surface_gravity_m_s2 = gravity
+    area_before = float(plate.node_areas_m2().sum())
+    world = World(seed=0, plates=[plate], mantle_centers=[])
+
+    result = plate.defragment(next_id=20, connect_radius_rad=_DEFRAG_CONNECT_RAD, min_fragment_nodes=50, world=world)
+    assert result is not None
+    replacements, _consumed, _ = result
+    assert len(replacements) == 2
+    for fragment in replacements:
+        assert fragment.planet_radius_m == radius_m
+        assert fragment.surface_gravity_m_s2 == gravity
+    np.testing.assert_allclose(
+        sum(float(p.node_areas_m2().sum()) for p in replacements), area_before, rtol=1e-12,
+    )
+    earth_area = float(_lobed_plate([(0, 10), (30, 6)], plate_id=7).node_areas_m2().sum())
+    np.testing.assert_allclose(area_before, 4.0 * earth_area, rtol=1e-12)
+
+
 def test_defragment_sheds_stranded_nodes_without_splitting():
     from app.world import World
 

@@ -307,6 +307,8 @@ class SurfaceClimate:
     dry_snow_mm: np.ndarray | None = None
     # The wet share that fell as snow on a bed-frozen lake already has a phase (#1005).
     bed_frozen_snow_mm: np.ndarray | None = None
+    # Star-colour snow/ice melt contrast (RFC 0025 §4); 1.0 at 5772 K.
+    ice_contrast: float = 1.0
 
     def subset(self, idx: np.ndarray) -> "SurfaceClimate":
         return SurfaceClimate(
@@ -314,6 +316,7 @@ class SurfaceClimate:
             None if self.frictional_heat_w_m2 is None else self.frictional_heat_w_m2[idx],
             None if self.dry_snow_mm is None else self.dry_snow_mm[idx],
             None if self.bed_frozen_snow_mm is None else self.bed_frozen_snow_mm[idx],
+            self.ice_contrast,
         )
 
     def rates(self, thickness_m: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -333,14 +336,18 @@ class SurfaceClimate:
             snow_mm += self.bed_frozen_snow_mm
         snow_we = snow_mm * 1.0e-3
         pdd = 365.25 * hydrology.seasonal_positive_degrees(surface_c, self.seasonal_amplitude_c, 0.0)
-        snow_capacity = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * pdd
+        ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast
+        snow_capacity = ddf_snow_m * pdd
         snow_melt = np.minimum(snow_we, snow_capacity)
-        pdd_left = np.where(
-            DDF_SNOW_MM_WATER_PER_DAY_K > 0.0,
-            np.maximum(pdd - snow_melt / (DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3), 0.0),
-            pdd,
+        if ddf_snow_m > 0.0:
+            pdd_left = np.maximum(pdd - snow_melt / ddf_snow_m, 0.0)
+        else:
+            pdd_left = pdd
+        ice_melt = np.where(
+            thickness > 0.0,
+            DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast * pdd_left,
+            0.0,
         )
-        ice_melt = np.where(thickness > 0.0, DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * pdd_left, 0.0)
         frictional = 0.0 if self.frictional_heat_w_m2 is None else self.frictional_heat_w_m2
         basal = W_M2_TO_M_ICE_PER_YR * np.clip(basal_heat_w_m2(thickness, surface_c, frictional), 0.0, None)
         return snow_we * to_ice * 1.0e6, (snow_melt + ice_melt) * to_ice * 1.0e6, basal * 1.0e6
@@ -377,7 +384,9 @@ def is_grounded(depth_m: np.ndarray, unloaded_bed_m: np.ndarray, sea_level_m: fl
     return RHO_ICE * np.clip(depth_m, 0.0, None) - RHO_WATER * water_depth > 0.0
 
 
-def symmetric_graph(points: np.ndarray, neighbor_idx: np.ndarray) -> csr_matrix:
+def symmetric_graph(
+    points: np.ndarray, neighbor_idx: np.ndarray, planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> csr_matrix:
     """The k-NN graph made symmetric (k-NN isn't), weighted by great-circle edge length in
     metres."""
     n, k = neighbor_idx.shape
@@ -388,7 +397,11 @@ def symmetric_graph(points: np.ndarray, neighbor_idx: np.ndarray) -> csr_matrix:
     lo, hi = np.minimum(rows, cols), np.maximum(rows, cols)
     key = np.unique(lo.astype(np.int64) * n + hi)
     lo, hi = key // n, key % n
-    length = np.maximum(geometry.angular_distance(points[lo], points[hi]) * PLANET_RADIUS_KM * 1000.0, 1.0)
+    length = np.maximum(
+        geometry.angular_distance(points[lo], points[hi])
+        * (float(planet_radius_m) / 1000.0) * 1000.0,
+        1.0,
+    )
     graph = coo_matrix(
         (np.concatenate([length, length]), (np.concatenate([lo, hi]), np.concatenate([hi, lo]))), shape=(n, n)
     )
@@ -1235,6 +1248,8 @@ def step_ice(
     margin_hint_m: np.ndarray | None = None,
     cost: MarchCost | None = None,
     rust_graph=None,
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+    gravity_m_s2: float = GRAVITY_M_S2,
 ) -> tuple[np.ndarray, np.ndarray, IceStep]:
     """One glacier step over the whole node cloud. See the module docstring for the method.
 
@@ -1259,7 +1274,9 @@ def step_ice(
     the search for each body's opening extent and never changes what is found (#147)."""
     if _glacier_rust.RUST_AVAILABLE and not _shape_is_custom():
         if rust_graph is None:
-            graph_for_rust = symmetric_graph(points, neighbor_idx) if graph is None else graph
+            graph_for_rust = (
+                symmetric_graph(points, neighbor_idx, planet_radius_m) if graph is None else graph
+            )
             step_for_rust = median_edge_m(graph_for_rust) if graph_step_m is None else graph_step_m
             rust_graph = _glacier_rust.build_march_graph(graph_for_rust, step_for_rust)
         depth, melt_m, ice = _glacier_rust.step_ice(
@@ -1279,6 +1296,7 @@ def step_ice(
             ledger_cls=IceLedger,
             frozen_cls=FrozenPrecipitation,
             ice_step_cls=IceStep,
+            gravity_m_s2=gravity_m_s2,
         )
         if warn:
             warn_if_capped(ice.ledger)
@@ -1310,7 +1328,9 @@ def step_ice(
     if np.any(members):
         # The march calls this thousands of times on a fixed node cloud; it passes its
         # own prebuilt graph (same function of the same inputs, so bit-identical).
-        graph = symmetric_graph(points, neighbor_idx) if graph is None else graph
+        graph = (
+            symmetric_graph(points, neighbor_idx, planet_radius_m) if graph is None else graph
+        )
         _, comp = connected_components(_restrict(graph, members), directed=False)
         comp = np.where(members, comp, -1)
         body_ids = np.unique(comp[members])
@@ -1337,7 +1357,7 @@ def step_ice(
         is_warm0 = warm_based(
             h0, air_temperature_at_elevation(climate.temperature_c, 0.0, h0), climate.frictional_heat_w_m2,
         )
-        c = yield_stress_pa(mobile_cover_m, is_warm0) / (RHO_ICE * GRAVITY_M_S2)
+        c = yield_stress_pa(mobile_cover_m, is_warm0) / (RHO_ICE * gravity_m_s2)
         step_m = median_edge_m(graph) if graph_step_m is None else graph_step_m
 
         order = np.argsort(label, kind="stable")

@@ -18,14 +18,15 @@ from .elevation_lines import PLANET_RADIUS_KM
 from .sparse_quad_patch import PlateWithSparseQuadPatch
 
 
-def arc_km(chord: np.ndarray) -> np.ndarray:
+def arc_km(chord: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM) -> np.ndarray:
     """Chord length between unit vectors -> great-circle distance in km."""
-    return 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * PLANET_RADIUS_KM
+    return 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * float(planet_radius_km)
 
 
-def cap_area_km2(radius_km: float) -> float:
+def cap_area_km2(radius_km: float, planet_radius_km: float = PLANET_RADIUS_KM) -> float:
     """Area of a spherical cap of geodesic radius `radius_km`."""
-    return 2.0 * np.pi * PLANET_RADIUS_KM**2 * (1.0 - np.cos(radius_km / PLANET_RADIUS_KM))
+    r = float(planet_radius_km)
+    return 2.0 * np.pi * r**2 * (1.0 - np.cos(radius_km / r))
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ class Lattice:
     ring_offsets: np.ndarray
     ring_neighbours: np.ndarray
     ring_length_km: np.ndarray
+    planet_radius_km: float = PLANET_RADIUS_KM
 
     @property
     def size(self) -> int:
@@ -65,10 +67,15 @@ class Lattice:
         return csr_matrix((lengths, neighbours, offsets), shape=(self.size, self.size))
 
 
-@functools.lru_cache(maxsize=4)
-def lattice(spacing_rad: float) -> Lattice:
-    """The `Lattice` at `spacing_rad`, cached: one full-sphere cell patch per node density."""
-    patch = PlateWithSparseQuadPatch.from_lattice(0, np.eye(3), "oceanic", spacing_rad, lambda pts: np.ones(len(pts), dtype=bool))
+@functools.lru_cache(maxsize=8)
+def lattice(spacing_rad: float, planet_radius_km: float = PLANET_RADIUS_KM) -> Lattice:
+    """The `Lattice` at `spacing_rad` and planet radius, cached: one full-sphere cell patch
+    per (node density, radius)."""
+    radius_km = float(planet_radius_km)
+    patch = PlateWithSparseQuadPatch.from_lattice(
+        0, np.eye(3), "oceanic", spacing_rad, lambda pts: np.ones(len(pts), dtype=bool),
+        planet_radius_m=radius_km * 1000.0,
+    )
     xyz = patch.surface_nodes().world_xyz.copy()
     n = len(xyz)
     adjacency = patch.adjacency()
@@ -88,7 +95,7 @@ def lattice(spacing_rad: float) -> Lattice:
     ring_rows = np.repeat(np.arange(n), np.diff(ring.indptr))
 
     def lengths(r: np.ndarray, c: np.ndarray) -> np.ndarray:
-        return arc_km(np.linalg.norm(xyz[r] - xyz[c], axis=1))
+        return arc_km(np.linalg.norm(xyz[r] - xyz[c], axis=1), radius_km)
 
     arrays = dict(
         xyz=xyz,
@@ -99,9 +106,11 @@ def lattice(spacing_rad: float) -> Lattice:
         ring_offsets=ring.indptr.astype(np.int64),
         ring_neighbours=ring.indices.astype(np.int64),
         ring_length_km=lengths(ring_rows, ring.indices),
+        planet_radius_km=radius_km,
     )
     for values in arrays.values():
-        values.flags.writeable = False
+        if isinstance(values, np.ndarray):
+            values.flags.writeable = False
     return Lattice(**arrays)
 
 

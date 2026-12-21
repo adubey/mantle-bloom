@@ -17,7 +17,8 @@ real petroleum source rocks. Nutrient input is boosted near a river mouth using 
 discharge recorded at the ocean target node -- an ocean node a river empties into already tells
 this module "land-derived nutrient runoff reaches the sea here," no separate river-mouth search
 needed. Also monotonic, gated to shelf water via the same shelf-distance concept
-bathymetry.py already established (`bathymetry.SHELF_RANGE_RAD`).
+bathymetry.py already established (`bathymetry.SHELF_RANGE_KM` converted to an angle at the
+world's own radius, so the physical shelf stays 200 km wide on any planet).
 
 **Minerals** come from volcanism -- grown directly inside volcanism.apply_volcanic_activity's
 own eruption roll (see that module), not here. This module only *reads* mineral_deposit_m back,
@@ -57,9 +58,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import trace
+from .. import planet, trace
 from . import biomes, hydrology
-from .bathymetry import SHELF_RANGE_RAD
+from .bathymetry import SHELF_RANGE_KM
 from ..noise import SphereNoise
 from ..plates import (
     Plate,
@@ -185,7 +186,8 @@ def apply_resource_formation(world: "World", years: float, erosion_result: "Eros
 
     # --- Oil & gas (ocean, monotonic), gated to shelf water and boosted near a river mouth ---
     dist_to_land = world.distance_from_land_approx(erosion_result.points)
-    is_shelf = is_ocean & (dist_to_land <= SHELF_RANGE_RAD)
+    shelf_range_rad = SHELF_RANGE_KM / planet.radius_km(world)
+    is_shelf = is_ocean & (dist_to_land <= shelf_range_rad)
     discharge_m3_s = hydro.discharge_m3_s
     if discharge_m3_s is None or len(discharge_m3_s) != len(is_ocean):
         # Pre-step-1 caches and hand-built internal fixtures have only legacy deposited water.

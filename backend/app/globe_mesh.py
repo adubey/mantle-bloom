@@ -156,7 +156,10 @@ def _terrain_flags(world: World) -> np.ndarray:
     all_points, all_elev, _owner, tree = render_image._node_cloud_and_tree(world)
     if world.node_cloud_resample_mode == "healpix":
         tree = render_image._relief_kdtree(world, all_points)
-    codes = render_image._classify_terrain_relief(all_points, all_elev, tree, world.sea_level_m)
+    codes = render_image._classify_terrain_relief(
+        all_points, all_elev, tree, world.sea_level_m,
+        planet_radius_m=float(getattr(world, "planet_radius_km", render_image.PLANET_RADIUS_KM)) * 1000.0,
+    )
     return (
         (codes == render_image._TERRAIN_MOUNTAIN).astype(np.uint8) * FLAG_MOUNTAIN
         | (codes == render_image._TERRAIN_PLAINS_PLATEAU).astype(np.uint8) * FLAG_PLAINS_PLATEAU

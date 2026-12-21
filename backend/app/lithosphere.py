@@ -99,6 +99,33 @@ MIN_MANTLE_LITHOSPHERE_THICKNESS_M = 2_000.0
 # unstable and delaminates.
 MAX_CRUSTAL_THICKNESS_M = 2.4 * REFERENCE_HC_CONTINENTAL_M
 MAX_MANTLE_LITHOSPHERE_THICKNESS_M = 2.4 * REFERENCE_HM_CONTINENTAL_M
+CRUST_CAP_GRAVITY_RANGE = (0.5, 2.0)
+
+
+def crust_cap_gravity_scale(gravity_m_s2: float = GRAVITY_M_S2) -> float:
+    """Multiplier on the crust/mantle thickness caps: clip(g_earth / g, 0.5, 2.0)."""
+    lo, hi = CRUST_CAP_GRAVITY_RANGE
+    return float(min(max(GRAVITY_M_S2 / float(gravity_m_s2), lo), hi))
+
+
+def max_crustal_thickness_m(gravity_m_s2: float = GRAVITY_M_S2) -> float:
+    return MAX_CRUSTAL_THICKNESS_M * crust_cap_gravity_scale(gravity_m_s2)
+
+
+def max_mantle_lithosphere_thickness_m(gravity_m_s2: float = GRAVITY_M_S2) -> float:
+    return MAX_MANTLE_LITHOSPHERE_THICKNESS_M * crust_cap_gravity_scale(gravity_m_s2)
+
+
+def max_elevation_m(gravity_m_s2: float = GRAVITY_M_S2) -> float:
+    """Airy elevation ceiling implied by the scaled crust/mantle caps (at least the
+    historical numeric clip, so high-gravity worlds keep the same guard)."""
+    cap_hc = max_crustal_thickness_m(gravity_m_s2)
+    cap_hm = max_mantle_lithosphere_thickness_m(gravity_m_s2)
+    airy = float(isostatic_elevation(
+        np.array([cap_hc]), np.array([cap_hm]), RHO_CONTINENTAL_CRUST,
+        max_elevation_m=float("inf"),
+    )[0])
+    return max(MAX_ELEVATION_M, airy)
 
 
 def reference_thickness(crust_type: str) -> tuple[float, float]:
@@ -144,7 +171,8 @@ ISOSTATIC_REFERENCE_OFFSET_M = -4184.615384615388
 
 
 def isostatic_elevation(
-    hc_m: np.ndarray, hm_m: np.ndarray, rho_c: float | np.ndarray, surface_load_kg_m2: float | np.ndarray = 0.0
+    hc_m: np.ndarray, hm_m: np.ndarray, rho_c: float | np.ndarray, surface_load_kg_m2: float | np.ndarray = 0.0,
+    *, max_elevation_m: float = MAX_ELEVATION_M,
 ) -> np.ndarray:
     """Airy isostatic elevation/bathymetry, Eq. 1/2 plus `ISOSTATIC_REFERENCE_OFFSET_M`
     (see above). `rho_c` is normally a scalar (this plate's own crust density) since a
@@ -169,7 +197,7 @@ def isostatic_elevation(
     shifted_bracket = bracket + ISOSTATIC_REFERENCE_OFFSET_M
     water_loaded = shifted_bracket * (RHO_ASTHENOSPHERE / (RHO_ASTHENOSPHERE - RHO_WATER))
     z = np.where(shifted_bracket <= 0.0, water_loaded, shifted_bracket)
-    return np.clip(z, MIN_ELEVATION_M, MAX_ELEVATION_M)
+    return np.clip(z, MIN_ELEVATION_M, max_elevation_m)
 
 
 def floating_water_depth_m(bed_elevation_m: np.ndarray, sea_level_m: float, is_ocean: np.ndarray) -> np.ndarray:
@@ -211,9 +239,9 @@ def ice_load_deflection(
     return np.where(np.asarray(hc_m) > 0.0, columned, -load / RHO_ASTHENOSPHERE)
 
 
-def ice_load_pa(load_kg_m2: np.ndarray) -> np.ndarray:
+def ice_load_pa(load_kg_m2: np.ndarray, gravity_m_s2: float = GRAVITY_M_S2) -> np.ndarray:
     """Vertical normal stress (Pa) an ice load puts on the crust beneath it."""
-    return np.asarray(load_kg_m2, dtype=float) * GRAVITY_M_S2
+    return np.asarray(load_kg_m2, dtype=float) * gravity_m_s2
 
 
 def crustal_thickness_for_submerged_elevation(z_m: np.ndarray, hm_m: np.ndarray, rho_c: float) -> np.ndarray:
@@ -254,6 +282,7 @@ def back_elevation_gain_fields(
     plate_crust_type: str,
     gain: np.ndarray | float,
     apply_mask: np.ndarray,
+    gravity_m_s2: float = GRAVITY_M_S2,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Where `apply_mask` is set, raise `crustal_thickness_m` by whatever a real tectonic/
     magmatic process would need to isostatically support `gain` meters of *new* elevation, and
@@ -273,36 +302,44 @@ def back_elevation_gain_fields(
     (`crustal_thickness_m` zero) keep the bare direct-elevation response. `gain` may be
     negative (e.g. a normal fault's extensional hanging-wall throw), which thins Hc the same way
     a positive gain thickens it."""
-    bare_elevation = np.clip(elevation + np.where(apply_mask, gain, 0.0), MIN_ELEVATION_M, MAX_ELEVATION_M)
+    max_hc = max_crustal_thickness_m(gravity_m_s2)
+    max_z = max_elevation_m(gravity_m_s2)
+    bare_elevation = np.clip(elevation + np.where(apply_mask, gain, 0.0), MIN_ELEVATION_M, max_z)
     if not np.any(apply_mask):
         return crustal_thickness_m, bare_elevation
 
     has_column = crustal_thickness_m > 0.0
     backed = apply_mask & has_column
     rho_c = node_crust_density(crust_type_code, plate_crust_type)
-    current_equilibrium = isostatic_elevation(crustal_thickness_m, mantle_lithosphere_thickness_m, rho_c)
+    current_equilibrium = isostatic_elevation(
+        crustal_thickness_m, mantle_lithosphere_thickness_m, rho_c, max_elevation_m=max_z,
+    )
     target_hc = np.clip(
         crustal_thickness_for_elevation(current_equilibrium + gain, mantle_lithosphere_thickness_m, rho_c),
         MIN_CRUSTAL_THICKNESS_M,
-        MAX_CRUSTAL_THICKNESS_M,
+        max_hc,
     )
     new_crustal_thickness = np.where(backed, target_hc, crustal_thickness_m)
     isostatic_delta = (
-        isostatic_elevation(new_crustal_thickness, mantle_lithosphere_thickness_m, rho_c) - current_equilibrium
+        isostatic_elevation(
+            new_crustal_thickness, mantle_lithosphere_thickness_m, rho_c, max_elevation_m=max_z,
+        ) - current_equilibrium
     )
     new_elevation = np.where(
         backed,
-        np.clip(elevation + isostatic_delta, MIN_ELEVATION_M, MAX_ELEVATION_M),
+        np.clip(elevation + isostatic_delta, MIN_ELEVATION_M, max_z),
         bare_elevation,
     )
     return new_crustal_thickness, new_elevation
 
 
-def _with_ice_deflection(bare_elevation: np.ndarray, deflection: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _with_ice_deflection(
+    bare_elevation: np.ndarray, deflection: np.ndarray, max_elevation_m_value: float = MAX_ELEVATION_M,
+) -> tuple[np.ndarray, np.ndarray]:
     """`bare_elevation` plus the stored ice-load `deflection`, clipped to the elevation
     bounds, and the deflection that clip actually let through -- stored back so a later
     meltback rebounds by exactly what was applied (see erosion._apply_ice_load)."""
-    z = np.clip(bare_elevation + deflection, MIN_ELEVATION_M, MAX_ELEVATION_M)
+    z = np.clip(bare_elevation + deflection, MIN_ELEVATION_M, max_elevation_m_value)
     return z, z - bare_elevation
 
 
@@ -317,7 +354,13 @@ def sync_plate_elevation(plate: PlateColumns) -> None:
     hc = plate.collect("crustal_thickness_m")
     hm = plate.collect("mantle_lithosphere_thickness_m")
     rho_c = node_crust_density(plate.collect("crust_type_code"), plate.crust_type)
-    z, deflection = _with_ice_deflection(isostatic_elevation(hc, hm, rho_c), plate.collect("ice_load_deflection_m"))
+    gravity = float(getattr(plate, "surface_gravity_m_s2", GRAVITY_M_S2))
+    max_z = max_elevation_m(gravity)
+    z, deflection = _with_ice_deflection(
+        isostatic_elevation(hc, hm, rho_c, max_elevation_m=max_z),
+        plate.collect("ice_load_deflection_m"),
+        max_z,
+    )
     plate.set_fields_on_plate(elevation=z, ice_load_deflection_m=deflection)
 
 
@@ -329,29 +372,37 @@ def clamp_column_caps(plate: PlateColumns) -> bool:
     #256). Returns whether any node changed."""
     hc = plate.collect("crustal_thickness_m")
     hm = plate.collect("mantle_lithosphere_thickness_m")
-    new_hc = np.clip(hc, MIN_CRUSTAL_THICKNESS_M, MAX_CRUSTAL_THICKNESS_M)
-    new_hm = np.clip(hm, MIN_MANTLE_LITHOSPHERE_THICKNESS_M, MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", GRAVITY_M_S2))
+    cap_hc = max_crustal_thickness_m(gravity)
+    cap_hm = max_mantle_lithosphere_thickness_m(gravity)
+    new_hc = np.clip(hc, MIN_CRUSTAL_THICKNESS_M, cap_hc)
+    new_hm = np.clip(hm, MIN_MANTLE_LITHOSPHERE_THICKNESS_M, cap_hm)
     changed = (new_hc != hc) | (new_hm != hm)
     if not np.any(changed):
         return False
     rho_c = node_crust_density(plate.collect("crust_type_code")[changed], plate.crust_type)
     elevation = np.array(plate.collect("elevation"), dtype=float)
-    shift = isostatic_elevation(new_hc[changed], new_hm[changed], rho_c) - isostatic_elevation(hc[changed], hm[changed], rho_c)
-    elevation[changed] = np.clip(elevation[changed] + shift, MIN_ELEVATION_M, MAX_ELEVATION_M)
+    max_z = max_elevation_m(gravity)
+    shift = (
+        isostatic_elevation(new_hc[changed], new_hm[changed], rho_c, max_elevation_m=max_z)
+        - isostatic_elevation(hc[changed], hm[changed], rho_c, max_elevation_m=max_z)
+    )
+    elevation[changed] = np.clip(elevation[changed] + shift, MIN_ELEVATION_M, max_z)
     plate.set_fields_on_plate(crustal_thickness_m=new_hc, mantle_lithosphere_thickness_m=new_hm, elevation=elevation)
     return True
 
 
-def node_area_m2(spacing_rad: float) -> float:
+def node_area_m2(spacing_rad: float, planet_radius_m: float = PLANET_RADIUS_M) -> float:
     """Nominal footprint area (m^2) of one terrain node at this node spacing:
     `spacing_rad^2` steradians times R^2. A quad cell's exact area (`Plate.node_areas_m2`)
     varies around this by up to ~1.4x across a cube face; this is the per-node scale for
     thresholds and for callers with no per-node area to hand."""
-    return (spacing_rad * PLANET_RADIUS_M) ** 2
+    return (spacing_rad * planet_radius_m) ** 2
 
 
 def moment_of_inertia_tensor(
-    points_xyz: np.ndarray, hc_m: np.ndarray, hm_m: np.ndarray, rho_c: float, spacing_rad: float, area_m2: np.ndarray | None = None
+    points_xyz: np.ndarray, hc_m: np.ndarray, hm_m: np.ndarray, rho_c: float, spacing_rad: float,
+    area_m2: np.ndarray | None = None, planet_radius_m: float = PLANET_RADIUS_M,
 ) -> np.ndarray:
     """Eq. 6's mass moment of inertia tensor, discretized as a sum over nodes rather than a
     continuum integral: I_p = sum_i sigma_i * A_i * (R^2 * I_3x3 - x_i x_i^T), where
@@ -369,8 +420,8 @@ def moment_of_inertia_tensor(
     if len(points_xyz) == 0:
         return np.zeros((3, 3))
     sigma = hc_m * rho_c + hm_m * RHO_LITHOSPHERE_MANTLE
-    mass = sigma * (node_area_m2(spacing_rad) if area_m2 is None else area_m2)
-    r2 = PLANET_RADIUS_M**2
+    mass = sigma * (node_area_m2(spacing_rad, planet_radius_m) if area_m2 is None else area_m2)
+    r2 = planet_radius_m**2
     eye = np.eye(3)
     # points_xyz are unit vectors (world xyz on the unit sphere); x_i x_i^T for the *physical*
     # position (R*point) is R^2 * (point point^T), matching r2*I3x3 - R^2*(point point^T).
