@@ -762,10 +762,12 @@ def sample_is_ocean(world: "World", query_xyz: np.ndarray, fallback_is_ocean: np
     if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
         return np.zeros_like(fallback_is_ocean)
     hydro = getattr(world, "hydrology_cache", None)
-    if hydro is None or len(hydro.points) == 0 or len(hydro.is_ocean) != len(hydro.points):
+    points = getattr(hydro, "points", None) if hydro is not None else None
+    is_ocean = getattr(hydro, "is_ocean", None) if hydro is not None else None
+    if points is None or len(points) == 0 or is_ocean is None or len(is_ocean) != len(points):
         return fallback_is_ocean
     idx = _nearest_hydro_node_idx(hydro, query_xyz, getattr(world, "node_cloud_resample_mode", "kdtree"))
-    return hydro.is_ocean[idx].reshape(fallback_is_ocean.shape)
+    return is_ocean[idx].reshape(fallback_is_ocean.shape)
 
 
 def sample_is_sea(world: "World", query_xyz: np.ndarray, fallback_is_sea: np.ndarray) -> np.ndarray:
@@ -779,8 +781,9 @@ def sample_is_sea(world: "World", query_xyz: np.ndarray, fallback_is_sea: np.nda
     if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
         return np.zeros_like(fallback_is_sea)
     hydro = getattr(world, "hydrology_cache", None)
+    points = getattr(hydro, "points", None) if hydro is not None else None
     hydro_is_sea = getattr(hydro, "is_sea", None) if hydro is not None else None
-    if hydro is None or len(hydro.points) == 0 or hydro_is_sea is None or len(hydro_is_sea) != len(hydro.points):
+    if points is None or len(points) == 0 or hydro_is_sea is None or len(hydro_is_sea) != len(points):
         return fallback_is_sea
     idx = _nearest_hydro_node_idx(hydro, query_xyz, getattr(world, "node_cloud_resample_mode", "kdtree"))
     return hydro_is_sea[idx].reshape(fallback_is_sea.shape)

@@ -223,19 +223,10 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
         return
     if getattr(world, "solar_multiplier", 1.0) == 1.0:
         return
-    history = getattr(cache, "moisture_history", None)
-    lagged = None
-    if history is not None:
-        lagged = history.rain_mm if getattr(history, "rain_mm", None) is not None else history.lagged_rain_mm
     from .hydroclimate import climate
 
     world.climate_cache = None
-    world.climate_cache = climate.compute_climate(
-        world,
-        *climate.grid_dimensions(world.climate_density),
-        moisture_warm_start=False,
-        lagged_rain_mm=lagged,
-    )
+    world.climate_cache = climate.rebuild_climate_cache(world, cache)
 
 
 def _finish_loaded_world(world: World, *, is_v5: bool) -> World:

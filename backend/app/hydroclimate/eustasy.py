@@ -339,6 +339,7 @@ def _seed_anchor(
     if (
         seed_is_ocean is not None and seed_neighbor_idx is not None
         and len(seed_is_ocean) == len(elevations) and len(seed_neighbor_idx) == len(elevations)
+        and np.asarray(seed_is_ocean, dtype=bool).any()
     ):
         return np.asarray(seed_neighbor_idx), np.asarray(seed_is_ocean, dtype=bool)
     hydro = getattr(world, "hydrology_cache", None)
@@ -609,10 +610,12 @@ def initialize_water_budget(world: "World") -> None:
 
 
 def invalidate_water_budget_caches(world: "World") -> None:
-    """Drop wet-mask/climate/hillshade caches after the conserved water budget changes."""
+    """Drop view caches after the conserved water budget changes.
+
+    The hydrology cache is updated in place with the solved shoreline's connected mask by
+    the caller rather than discarded, so budget queries keep the same connectivity seed.
+    """
     world.climate_cache = None
-    world.hydrology_cache = None
-    world.hydrology_cache_step = None
     world.node_hillshade_cache = None
     world.land_kdtree_cache = None
 
@@ -628,7 +631,7 @@ def reference_budget_m3(world: "World") -> float:
 def water_inventory_readout(world: "World") -> dict[str, float]:
     """Liquid/trapped/total water volumes plus the Earth-ocean diagnostic (RFC 0025 §3)."""
     total = max(float(getattr(world, "ocean_water_volume_m3", None) or 0.0), 0.0)
-    trapped = trapped_water_volume_m3(world) if world.plates else 0.0
+    trapped = trapped_water_volume_m3(world)
     return {
         "ocean_water_volume_m3": total,
         "liquid_ocean_water_volume_m3": max(total - trapped, 0.0),
@@ -666,28 +669,34 @@ def set_water_inventory_multiplier(
             f"{trapped:.6g} m^3"
         )
     old_cache = getattr(world, "climate_cache", None)
-    old_history = getattr(old_cache, "moisture_history", None)
+    old_hydro = getattr(world, "hydrology_cache", None)
     had_cache = old_cache is not None
     world.water_inventory_multiplier = multiplier
     world.ocean_water_volume_m3 = requested
     update_sea_level(world)
+    elevations, areas_m2 = hypsometry(world)
+    if (
+        old_hydro is not None
+        and getattr(old_hydro, "points", None) is not None
+        and len(old_hydro.points) == len(elevations)
+        and len(elevations) > 0
+    ):
+        if world.ocean_water_volume_m3 <= 0.0 or world.ocean_water_volume_m3 <= trapped:
+            new_mask = np.zeros(len(elevations), dtype=bool)
+        else:
+            new_mask = _ocean_connected_mask(
+                world, elevations, world.sea_level_m, areas_m2=areas_m2,
+                seed_is_ocean=getattr(old_hydro, "is_ocean", None),
+                seed_neighbor_idx=getattr(old_hydro, "neighbor_idx", None),
+            )
+        old_hydro.is_ocean = new_mask
+        if getattr(old_hydro, "is_sea", None) is not None:
+            old_hydro.is_sea = np.asarray(old_hydro.is_sea, dtype=bool) & new_mask
     invalidate_water_budget_caches(world)
     if had_cache:
         from . import climate
 
-        lagged = None
-        if old_history is not None:
-            lagged = (
-                old_history.rain_mm
-                if getattr(old_history, "rain_mm", None) is not None
-                else old_history.lagged_rain_mm
-            )
-        world.climate_cache = climate.compute_climate(
-            world,
-            *climate.grid_dimensions(world.climate_density),
-            moisture_warm_start=False,
-            lagged_rain_mm=lagged,
-        )
+        world.climate_cache = climate.rebuild_climate_cache(world, old_cache)
 
 
 @trace.traced("Balancing sea level", trace.SURFACE, user=True)
@@ -733,7 +742,8 @@ def set_sea_level_via_water_budget(world: "World", sea_level_m: float) -> None:
     world.ocean_water_volume_m3 = water_volume_for_sea_level(world, world.sea_level_m) + trapped_water_volume_m3(world)
     reference = reference_budget_m3(world)
     if reference > 0.0:
-        world.water_inventory_multiplier = world.ocean_water_volume_m3 / reference
+        ratio = world.ocean_water_volume_m3 / reference
+        world.water_inventory_multiplier = min(max(ratio, 0.0), 5.0)
     elif world.ocean_water_volume_m3 > 0.0:
         # A legacy dry save's zero baseline cannot scale; adopt the new budget as the baseline.
         world.reference_water_volume_m3 = world.ocean_water_volume_m3

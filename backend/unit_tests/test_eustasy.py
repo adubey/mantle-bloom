@@ -489,9 +489,9 @@ def test_live_water_multiplier_rejects_below_trapped_and_invalidates_caches():
     assert world.climate_cache is not None
     eustasy.set_water_inventory_multiplier(world, 2.0)
     assert world.ocean_water_volume_m3 == pytest.approx(2.0 * world.reference_water_volume_m3)
-    assert world.hydrology_cache is None
     assert world.node_hillshade_cache is None
     assert world.climate_cache is not None
+    assert world.hydrology_cache is not None
     readout = eustasy.water_inventory_readout(world)
     assert readout["trapped_water_volume_m3"] == pytest.approx(trapped, rel=1e-6)
     assert readout["liquid_ocean_water_volume_m3"] == pytest.approx(
@@ -556,6 +556,12 @@ def test_closed_basin_noop_multiplier_edit_preserves_sea_level():
     eustasy.set_water_inventory_multiplier(world, world.water_inventory_multiplier)
     assert world.ocean_water_volume_m3 == pytest.approx(budget)
     assert world.sea_level_m == pytest.approx(sea_before, abs=1.0)
+    first_sea = world.sea_level_m
+    eustasy.set_water_inventory_multiplier(world, world.water_inventory_multiplier)
+    assert world.sea_level_m == pytest.approx(first_sea, abs=1.0)
+    assert eustasy.water_volume_for_sea_level(world, world.sea_level_m) + eustasy.trapped_water_volume_m3(world) == pytest.approx(
+        budget, rel=1e-4, abs=1e6
+    )
 
 
 @pytest.mark.usefixtures("climate_on")
@@ -621,3 +627,28 @@ def test_generation_multiplier_sweep_is_monotonic_and_conserves_budget():
         assert eustasy.water_volume_for_sea_level(world, world.sea_level_m) + eustasy.trapped_water_volume_m3(world) == pytest.approx(
             budget, rel=1e-5, abs=1e4
         )
+
+
+def test_initial_ice_seeding_is_continuous_above_earth_budget():
+    kwargs = dict(seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3)
+    earth = generate_world(**kwargs)
+    rich = generate_world(**kwargs, water_inventory_multiplier=1.0001)
+    earth_ice = np.concatenate([p.collect("glacier_depth") for p in earth.plates])
+    rich_ice = np.concatenate([p.collect("glacier_depth") for p in rich.plates])
+    assert float(earth_ice.max()) > 0.0
+    assert float(rich_ice.max()) > 0.0
+    assert float(rich_ice.max()) == pytest.approx(float(earth_ice.max()), rel=1e-6)
+
+
+def test_march_sea_level_recovers_from_empty_seed_when_liquid_returns():
+    world = World(seed=0)
+    elevations = np.array([-3000.0, -1000.0, 200.0, 500.0])
+    areas = np.ones(4)
+    neighbor = np.array([[1, 1], [0, 2], [1, 3], [2, 2]])
+    points = np.zeros((4, 3))
+    level, mask = hydrology._march_sea_level(
+        world, elevations, areas, 100.0, 0.0, 0.917, areas, np.zeros(4), -3001.0,
+        np.zeros(4, dtype=bool), neighbor, points, elevations, 10.0,
+    )
+    assert level == pytest.approx(-2900.0, abs=1.0)
+    assert mask.tolist() == [True, False, False, False]

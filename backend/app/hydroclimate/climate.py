@@ -818,3 +818,25 @@ def compute_climate_cached(world: World) -> ClimateFields:
     fields = compute_climate(world, height, width)
     world.climate_cache = fields
     return fields
+
+
+def rebuild_climate_cache(world: "World", previous_cache: "ClimateFields | None" = None) -> ClimateFields:
+    """Deterministically rebuild a cached climate after a forcing/budget edit.
+
+    Retains the previous solve's rainfall as the lagged recycling input and starts cold,
+    so the first post-edit step does not depend on whether a display request ran first.
+    """
+    history = getattr(previous_cache, "moisture_history", None) if previous_cache is not None else None
+    lagged = None
+    if history is not None:
+        lagged = (
+            history.rain_mm
+            if getattr(history, "rain_mm", None) is not None
+            else history.lagged_rain_mm
+        )
+    return compute_climate(
+        world,
+        *grid_dimensions(world.climate_density),
+        moisture_warm_start=False,
+        lagged_rain_mm=lagged,
+    )

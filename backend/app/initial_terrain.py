@@ -325,11 +325,17 @@ def initialize_river_channels(world: "World") -> None:
         & (temperature <= INITIAL_GLACIER_MAX_TEMPERATURE_C)
         & (elevation > world.sea_level_m)
     )
-    # The bootstrap's initial ice is a seeded store, not a new water source: on a non-default
-    # water inventory it could exceed the planet's whole budget (a dry world would grow
-    # phantom glaciers). Keep the Earth-default path bit-identical; skip it otherwise.
-    if float(getattr(world, "water_inventory_multiplier", 1.0)) != 1.0:
-        initial_ice = np.zeros_like(initial_ice)
+    # The bootstrap's initial ice is a seeded store, not a new water source. Keep the
+    # Earth-default path bit-identical; on a non-default inventory seed it only when the
+    # planet's budget can cover its water-equivalent volume (a dry world cannot).
+    if float(getattr(world, "water_inventory_multiplier", 1.0)) != 1.0 and np.any(initial_ice):
+        areas = np.concatenate([plate.node_areas_m2() for plate in plates_in_order])
+        ice_water_m3 = float(
+            np.dot(areas[initial_ice], np.full(int(initial_ice.sum()), INITIAL_GLACIER_DEPTH_M * 0.917))
+        )
+        budget = max(float(getattr(world, "ocean_water_volume_m3", 0.0) or 0.0), 0.0)
+        if ice_water_m3 > budget:
+            initial_ice = np.zeros_like(initial_ice)
     offset = 0
     for plate in plates_in_order:
         count = len(plate.cell_keys)
