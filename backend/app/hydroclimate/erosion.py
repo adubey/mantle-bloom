@@ -2153,7 +2153,10 @@ def apply_erosion(
         elevation, temperature, dt_myr,
         tidal_factor=planet.tidal_erosion_factor(planet.tidal_index(world)),
     )
-    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+    if (
+        (getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0)
+        or not np.any(is_ocean_node)
+    ):
         coastal = np.zeros_like(coastal)
     remaining_drop_m = np.clip(erosion_cap_m - erosion_amount, 0.0, None)
     # ocean_erosion_multiplier scales both the sea-floor slump and the shoreline wave/frost

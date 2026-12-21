@@ -709,3 +709,36 @@ def test_dry_world_steps_with_climate_and_glacier_march_enabled():
     assert np.all(np.isfinite(fields.air_temperature_c))
     assert np.all(np.isfinite(fields.precipitation_mm))
     assert float(fields.precipitation_mm.max()) == 0.0
+
+
+def test_rewetting_empty_ocean_uses_deterministic_deepest_anchor():
+    elevations = np.array([-1000.0, 0.0, -100.0, -100.0])
+    areas = np.full(4, 1.0e10)
+    neighbor_idx = np.array([[1, -1], [0, 2], [1, 3], [2, -1]], dtype=np.int64)
+    world = type("EmptyWorld", (), {})()
+    world.hydrology_cache = type(
+        "EmptyHydro", (),
+        {
+            "points": np.zeros((4, 3)),
+            "neighbor_idx": neighbor_idx,
+            "is_ocean": np.zeros(4, dtype=bool),
+        },
+    )()
+    target = 8.9e12
+    level = eustasy._solve_sea_level_connected(world, elevations, areas, target)
+    assert level == pytest.approx(-110.0, abs=0.5)
+    volume = eustasy.ocean_water_volume_m3(world, elevations, areas, level)
+    assert volume == pytest.approx(target, rel=1e-3)
+
+
+def test_dry_world_rewet_conserves_budget_on_actual_volume():
+    dry = generate_world(
+        seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3,
+        water_inventory_multiplier=0.0,
+    )
+    eustasy.set_water_inventory_multiplier(dry, 1.0)
+    assert dry.ocean_water_volume_m3 > 0.0
+    assert dry.hydrology_cache is not None and dry.hydrology_cache.is_ocean.any()
+    assert eustasy.water_volume_for_sea_level(dry, dry.sea_level_m) + eustasy.trapped_water_volume_m3(dry) == pytest.approx(
+        dry.ocean_water_volume_m3, rel=1e-4, abs=1e6
+    )

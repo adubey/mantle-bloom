@@ -329,27 +329,56 @@ def _seeded_flood_levels_is_custom() -> bool:
     )
 
 
+def _empty_seed_anchor(elevations: np.ndarray) -> np.ndarray | None:
+    """Deterministic single-node anchor for a world with no prior ocean mask.
+
+    Rewetting a dry world has no previous `is_ocean` seed. The fresh largest-component
+    classifier is not monotonic across bisection candidates (a shallow basin can briefly win
+    before the deep basin floods), so anchor instead at the lowest node: raising sea level
+    can only grow that basin's connected component, and shallower basins join only when the
+    rising water spills over their saddles (RFC 0025 dry/wet conservation).
+    """
+    finite = np.isfinite(elevations)
+    if not finite.any():
+        return None
+    index = int(np.argmin(np.where(finite, elevations, np.inf)))
+    seed = np.zeros(len(elevations), dtype=bool)
+    seed[index] = True
+    return seed
+
+
 def _seed_anchor(
     world: "World", elevations: np.ndarray,
     seed_is_ocean: np.ndarray | None, seed_neighbor_idx: np.ndarray | None,
 ) -> tuple[np.ndarray, np.ndarray] | None:
     """The `(neighbor_idx, seed)` pair the connected-ocean mask anchors to, or None when
     there is none and `_ocean_connected_mask` takes one of its fallbacks: an explicit,
-    aligned pair first, else the hydrology cache's graph and non-empty `is_ocean`."""
+    aligned pair first, else the hydrology cache's graph and `is_ocean`."""
+    explicit_neighbor = None
+    explicit_seed = None
     if (
         seed_is_ocean is not None and seed_neighbor_idx is not None
         and len(seed_is_ocean) == len(elevations) and len(seed_neighbor_idx) == len(elevations)
-        and np.asarray(seed_is_ocean, dtype=bool).any()
     ):
-        return np.asarray(seed_neighbor_idx), np.asarray(seed_is_ocean, dtype=bool)
+        explicit_neighbor = np.asarray(seed_neighbor_idx)
+        explicit_seed = np.asarray(seed_is_ocean, dtype=bool)
+        if explicit_seed.any():
+            return explicit_neighbor, explicit_seed
     hydro = getattr(world, "hydrology_cache", None)
     points = getattr(hydro, "points", None) if hydro is not None else None
+    if explicit_neighbor is not None:
+        anchor = _empty_seed_anchor(elevations)
+        return None if anchor is None else (explicit_neighbor, anchor)
     if points is None or len(points) != len(elevations):
         return None
     seed = getattr(hydro, "is_ocean", None)
-    if seed is None or len(seed) != len(elevations) or not seed.any():
+    if seed is None or len(seed) != len(elevations):
         return None
-    return hydro.neighbor_idx, seed
+    seed = np.asarray(seed, dtype=bool)
+    if seed.any():
+        return hydro.neighbor_idx, seed
+    anchor = _empty_seed_anchor(elevations)
+    return None if anchor is None else (hydro.neighbor_idx, anchor)
 
 
 def _ocean_connected_mask(
@@ -395,8 +424,11 @@ def _ocean_connected_mask(
     # and without a prior ocean there is no hysteresis, so a body within resampling
     # noise of the threshold can classify differently here than in hydrology -- only
     # reachable before the first hydrology step, when no budget depends on it yet.
+    from .. import planet
+
     return hydrology.connected_ocean_mask(
-        hydro.points, elevations, sea_level_m, hydro.neighbor_idx, areas_m2=areas_m2
+        hydro.points, elevations, sea_level_m, hydro.neighbor_idx, areas_m2=areas_m2,
+        planet_radius_km=planet.radius_km(world),
     )
 
 

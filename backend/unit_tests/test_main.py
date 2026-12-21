@@ -3774,8 +3774,41 @@ def test_queued_water_control_rejection_is_surfaced_not_silent(client):
         assert "trapped" in (_default_session.get_last_controls_error() or "")
         state = client.get("/world/controls").json()
         assert "trapped" in state["controls_error"]
+        # The rejection is surfaced once; later reads and steps do not re-show it.
+        assert "controls_error" not in client.get("/world/controls").json()
     finally:
         _default_session.animation_job = None
         _default_session._accepting_pending_controls = False
         _default_session.clear_pending_controls()
         _default_session.set_last_controls_error(None)
+
+
+def test_combined_water_and_sea_level_controls_are_atomic_and_level_authoritative(client):
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    sea = world.sea_level_m
+    response = client.post("/world/controls", json={
+        "water_inventory_multiplier": 0.0,
+        "sea_level_m": sea,
+        "atmosphere_pressure_bar": 0.5,
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert world.atmosphere_pressure_bar == 0.5
+    assert world.ocean_water_volume_m3 > 0.0
+    assert body["water_inventory_multiplier"] == pytest.approx(
+        world.ocean_water_volume_m3 / world.reference_water_volume_m3, rel=1e-9
+    )
+    assert world.hydrology_cache is not None and world.hydrology_cache.is_ocean.any()
+
+
+def test_legacy_negative_solar_save_clamps_to_supported_range():
+    from app import persistence
+    from app import world as world_mod
+
+    world = world_mod.generate_world(seed=12, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3)
+    world.solar_multiplier = -0.5
+    world.climate_cache = None
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.solar_multiplier == 0.25
+    assert loaded.climate_cache is None or loaded.climate_cache.forcing is not None

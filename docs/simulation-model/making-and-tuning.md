@@ -43,7 +43,9 @@ default short-circuits to the existing Earth-calibrated behaviour.
   proxy, not a CO₂ or composition model.
 - **Water inventory** (`water_inventory_multiplier`, 0–5): scales the world's reference water
   volume. 0 generates a dry, oceanless world; a live reduction below water currently trapped in
-  ice or lakes is rejected.
+  ice or lakes is rejected. On non-default planet-parameter worlds, bootstrap ice seeded at
+  generation is rebalanced into the budget before the t=0 snapshot; default Earth worlds keep
+  the pre-RFC path (the same ice is folded in on the first step).
 - **Sunlight** (`solar_multiplier` amount, `star_temperature_k` colour): amount scales the
   calibrated baseline by the fourth root in Kelvin; star temperature sets a full-spectrum blackbody
   colour swatch, a global spectral gain and a snow/ice melt contrast applied consistently to all

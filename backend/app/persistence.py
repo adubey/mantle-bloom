@@ -208,6 +208,34 @@ def load_world_name_file(file: BinaryIO, *, enforce_size_limits: bool | None = N
     return name if isinstance(name, str) and name else None
 
 
+def _migrate_legacy_planet_ranges(world: World) -> None:
+    """Clamp pre-RFC-0025 out-of-range scalar controls to the supported range on load.
+
+    The old controls route accepted any finite `solar_multiplier` (including negative values);
+    RFC 0025 bounds it to 0.25–2.0 and the radiative helper rejects negative values. Legacy
+    saves are clamped to the nearest supported bound so they remain loadable and renderable.
+    """
+    from . import planet
+
+    for name in planet.FIELD_BOUNDS:
+        if not hasattr(world, name):
+            continue
+        value = getattr(world, name)
+        try:
+            planet.validate_field(name, value)
+        except ValueError:
+            lo, hi = planet.FIELD_BOUNDS[name]
+            try:
+                numeric = float(value)
+            except (TypeError, ValueError):
+                numeric = lo
+            if not np.isfinite(numeric):
+                numeric = lo
+            if name == "moon_count":
+                numeric = int(min(max(round(numeric), lo), hi))
+            setattr(world, name, min(max(numeric, lo), hi))
+
+
 def _restore_incompatible_planet_climate_cache(world: World) -> None:
     """Rebuild a pre-RFC-0025 climate cache whose forcing convention no longer matches.
 
@@ -238,9 +266,10 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     _drop_incompatible_collision_polarity_frame(world)
     _migrate_legacy_collision_fronts(world)
     _drop_retired_state(world)
-    _restore_incompatible_planet_climate_cache(world)
     _migrate_climate_humidity_units(world)
     _backfill_water_budget(world)
+    _migrate_legacy_planet_ranges(world)
+    _restore_incompatible_planet_climate_cache(world)
     if not is_v5 and world.climate_cache is not None:
         # Legacy pickles keep the prior step's climate snapshot. Refresh only the
         # display classes so their saved SST cutoff is replaced by the D6 diagnosis (#1014).

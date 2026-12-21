@@ -329,9 +329,15 @@ def initialize_river_channels(world: "World") -> None:
     # Earth-default path bit-identical; on a non-default inventory seed it only when the
     # planet's budget can cover its water-equivalent volume (a dry world cannot).
     if float(getattr(world, "water_inventory_multiplier", 1.0)) != 1.0 and np.any(initial_ice):
-        areas = np.concatenate([plate.node_areas_m2() for plate in plates_in_order])
+        from .hydroclimate import eustasy
+        from .plates import collect_all_accounting_areas_m2
+
+        areas = collect_all_accounting_areas_m2(plates_in_order, line_spacing_rad(world.node_density))
         ice_water_m3 = float(
-            np.dot(areas[initial_ice], np.full(int(initial_ice.sum()), INITIAL_GLACIER_DEPTH_M * 0.917))
+            np.dot(
+                areas[initial_ice],
+                np.full(int(initial_ice.sum()), INITIAL_GLACIER_DEPTH_M * eustasy._ICE_WATER_EQUIVALENT),
+            )
         )
         budget = max(float(getattr(world, "ocean_water_volume_m3", 0.0) or 0.0), 0.0)
         if ice_water_m3 > budget:

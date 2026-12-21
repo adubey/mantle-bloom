@@ -224,6 +224,12 @@ class WorldSession:
         with self._busy_lock:
             if not self._accepting_pending_controls:
                 return False, {}
+            # Water multiplier and sea level describe the same conserved budget; keep the
+            # newer edit authoritative instead of letting the older sibling overwrite it.
+            if "water_inventory_multiplier" in updates and "sea_level_m" not in updates:
+                self._pending_controls.pop("sea_level_m", None)
+            if "sea_level_m" in updates and "water_inventory_multiplier" not in updates:
+                self._pending_controls.pop("water_inventory_multiplier", None)
             self._pending_controls.update(updates)
             return True, dict(self._pending_controls)
 
@@ -258,6 +264,12 @@ class WorldSession:
     def get_last_controls_error(self) -> str | None:
         with self._busy_lock:
             return self._last_controls_error
+
+    def pop_last_controls_error(self) -> str | None:
+        with self._busy_lock:
+            error = self._last_controls_error
+            self._last_controls_error = None
+            return error
 
     def record(self) -> dict:
         return {

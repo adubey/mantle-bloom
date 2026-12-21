@@ -652,8 +652,11 @@ def _world_changed(session: WorldSession, completed: bool = True) -> None:
         # before publishing, so no reader can serve it for the new world. The
         # pre-render below writes the new one (#755).
         _clear_disk_viewer_image(session)
-    if isinstance(session.world, World):
-        session.set_controls_snapshot(_controls_state(session.world))
+    if isinstance(session.world, World) and completed:
+        try:
+            session.set_controls_snapshot(_controls_state(session.world))
+        except Exception:  # noqa: BLE001 -- never replace a step's original error in finally
+            _logger.exception("controls snapshot refresh failed for world %s", session.world_id)
     session.feed.publish(session.world, session.name)
     if _hosted_worker:
         _checkpoint_world(session)
@@ -819,6 +822,7 @@ def _set_world(session: WorldSession, world: World) -> None:
     session.load_error = None
     session.clear_finished_animation_job()
     session.clear_pending_controls()
+    session.set_last_controls_error(None)
     session.set_controls_snapshot(_controls_state(world) if isinstance(world, World) else None)
     if session.replay_log is not None:
         session.replay_log.clear_recent_events()
@@ -2720,11 +2724,6 @@ def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS, *, allow_
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not allow_non_earth_creation:
-            if name == "planet_radius_km" and float(value) != planet.EARTH_RADIUS_KM:
-                raise HTTPException(
-                    status_code=400,
-                    detail="non-Earth planet_radius_km is disabled until MVS-2 geometry wiring lands",
-                )
             if name == "surface_gravity_m_s2" and float(value) != planet.EARTH_GRAVITY_M_S2:
                 raise HTTPException(
                     status_code=400,
@@ -2819,16 +2818,9 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
             )
     trapped = eustasy.trapped_water_volume_m3(world) if world.plates else 0.0
     reference = eustasy.reference_budget_m3(world)
-    if getattr(world, "ocean_water_volume_m3", None) is None and getattr(world, "reference_water_volume_m3", None) is None:
-        reference = max(reference, eustasy.water_volume_for_sea_level(world, world.sea_level_m) + trapped)
-    if req.water_inventory_multiplier is not None:
-        requested_budget = float(req.water_inventory_multiplier) * max(reference, 0.0)
-        if requested_budget < trapped:
-            raise HTTPException(
-                status_code=400,
-                detail=f"requested water budget {requested_budget:.6g} m^3 is below the current trapped water {trapped:.6g} m^3",
-            )
     if req.sea_level_m is not None:
+        # The sea-level view is authoritative when both water fields are sent together:
+        # validate it against the unmodified world and its original connectivity seed.
         new_budget = eustasy.water_volume_for_sea_level(world, float(req.sea_level_m)) + trapped
         if reference > 0.0:
             ratio = new_budget / reference
@@ -2838,6 +2830,15 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
                     detail=f"requested sea level needs {ratio:.3g}× the reference water budget; "
                     "the supported water multiplier range is 0–5",
                 )
+    elif req.water_inventory_multiplier is not None:
+        if getattr(world, "ocean_water_volume_m3", None) is None and getattr(world, "reference_water_volume_m3", None) is None:
+            reference = max(reference, eustasy.water_volume_for_sea_level(world, world.sea_level_m) + trapped)
+        requested_budget = float(req.water_inventory_multiplier) * max(reference, 0.0)
+        if requested_budget < trapped:
+            raise HTTPException(
+                status_code=400,
+                detail=f"requested water budget {requested_budget:.6g} m^3 is below the current trapped water {trapped:.6g} m^3",
+            )
     if req.split_method == "rift_lines":
         try:
             rift_damage.RiftLineParams.with_overrides(world.rift_line_params)
@@ -2847,7 +2848,7 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
 
 def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
     """Apply RFC 0025 live planet forcing controls; radius/gravity are creation-only."""
-    if req.water_inventory_multiplier is not None:
+    if req.water_inventory_multiplier is not None and req.sea_level_m is None:
         try:
             eustasy.set_water_inventory_multiplier(
                 world, req.water_inventory_multiplier, rebuild_climate=False,
@@ -2955,7 +2956,7 @@ def set_controls(world_id: str, req: ControlsRequest) -> dict:
     if queued:
         base = session.get_controls_snapshot() or {}
         response = {**base, **pending, "pending": True}
-        error = session.get_last_controls_error()
+        error = session.pop_last_controls_error()
         if error:
             response["controls_error"] = error
         return response
@@ -2977,7 +2978,7 @@ def get_controls(world_id: str) -> dict:
         if snap is not None:
             pending = session.get_pending_controls()
             response = {**snap, **pending, "pending": bool(pending)}
-            error = session.get_last_controls_error()
+            error = session.pop_last_controls_error()
             if error:
                 response["controls_error"] = error
             return response
@@ -2985,7 +2986,7 @@ def get_controls(world_id: str) -> dict:
         state = _controls_state(_require_world(session))
         session.set_controls_snapshot(state)
         response = {**state, "pending": False}
-        error = session.get_last_controls_error()
+        error = session.pop_last_controls_error()
         if error:
             response["controls_error"] = error
         return response
@@ -3002,7 +3003,7 @@ def planet_controls_state(world: World) -> dict:
         "atmosphere_pressure_bar": world.atmosphere_pressure_bar,
         "greenhouse_optical_depth": world.greenhouse_optical_depth,
         "water_inventory_multiplier": world.water_inventory_multiplier,
-        "reference_water_volume_m3": world.reference_water_volume_m3,
+        "reference_water_volume_m3": water["reference_water_volume_m3"],
         "solar_multiplier": world.solar_multiplier,
         "star_temperature_k": world.star_temperature_k,
         "obliquity_wobble_deg": world.obliquity_wobble_deg,

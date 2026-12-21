@@ -1012,18 +1012,33 @@ export default function App() {
     setSolarMultiplier(controls.solar_multiplier);
   }, []);
   const pushControls = useCallback((next: typeof pendingControlsRef.current) => {
+    const initiatingWorldId = worldIdRef.current;
     const pending = pendingControlsRef.current;
+    const mergedPlanet = { ...pending.planet, ...next.planet };
+    // Sea level and water inventory are two views of one conserved budget; keep the newer
+    // edit authoritative instead of letting an older sibling in the same debounce win.
+    if (next.seaLevelM !== undefined && next.planet?.waterInventoryMultiplier === undefined) {
+      delete mergedPlanet.waterInventoryMultiplier;
+    }
+    if (next.planet?.waterInventoryMultiplier !== undefined && next.seaLevelM === undefined) {
+      delete pending.seaLevelM;
+    }
     pendingControlsRef.current = {
       ...pending, ...next,
-      planet: { ...pending.planet, ...next.planet },
+      planet: mergedPlanet,
       tuning: { ...pending.tuning, ...next.tuning },
     };
     if (controlsDebounceRef.current) clearTimeout(controlsDebounceRef.current);
     controlsDebounceRef.current = setTimeout(async () => {
+      if (initiatingWorldId !== worldIdRef.current) {
+        pendingControlsRef.current = {};
+        return;
+      }
       const payload = pendingControlsRef.current;
       pendingControlsRef.current = {};
       try {
-        const res = await updateControls(worldIdRef.current!, payload);
+        const res = await updateControls(initiatingWorldId!, payload);
+        if (worldIdRef.current !== initiatingWorldId) return;
         if (!res.pending) {
           applyPlanetControlsState(res);
           if (res.controls_error) setError(res.controls_error);
@@ -1033,6 +1048,7 @@ export default function App() {
           setError(res.controls_error);
         }
       } catch (e) {
+        if (worldIdRef.current !== initiatingWorldId) return;
         if (lastControlsRef.current) {
           setPlanetLive(planetValuesFromControls(lastControlsRef.current));
           setSeaLevelM(lastControlsRef.current.sea_level_m);
@@ -1042,6 +1058,13 @@ export default function App() {
       }
     }, 150);
   }, [projection, rotation, refresh, refreshRivers, recordStats, applyPlanetControlsState]);
+
+  // A pending debounced edit belongs to the world it was made on; drop it on selection change.
+  useEffect(() => {
+    if (controlsDebounceRef.current) clearTimeout(controlsDebounceRef.current);
+    pendingControlsRef.current = {};
+    lastControlsRef.current = null;
+  }, [worldId]);
 
   const handleSeaLevelChange = useCallback((v: number) => {
     setSeaLevelM(v);

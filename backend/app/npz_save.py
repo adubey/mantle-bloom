@@ -740,6 +740,10 @@ def _load_world_v5_from_zip(zf: zipfile.ZipFile, *, enforce_size_limits: bool = 
     world.plates = plates
     for name in _SAVE_DROP | _STEP_CACHES | _DERIVED_SCRATCH:
         world.__dict__.setdefault(name, None)
+    # Clamp legacy out-of-range planet scalars before any load-time climate rebuild.
+    from .persistence import _migrate_legacy_planet_ranges
+
+    _migrate_legacy_planet_ranges(world)
     # Inconsistent arrays surface here, not as raw compute errors: the loader either
     # returns a whole world or raises `CorruptSaveError` (#596 review).
     try:

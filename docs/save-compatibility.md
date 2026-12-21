@@ -187,8 +187,13 @@ through the fourth-root radiative factor in Kelvin rather than the old linear he
 multiply, so saves with a non-default sun step under the new convention; a pre-RFC-0025
 cached climate at non-default solar is rebuilt eagerly on load with its saved rainfall kept
 as the lagged recycling input (a load-time cost only for those saves), while default-Earth
-caches stay valid. `water_inventory_multiplier` scales the reference budget at generation
-(live controls route in MVS-1d).
+caches stay valid. Pre-RFC saves carrying a finite but out-of-range legacy scalar (for example
+a negative `solar_multiplier` accepted by the old controls route) are clamped to the nearest
+supported bound on load. `water_inventory_multiplier` scales the reference budget at
+generation and is live-editable through `/controls`; live reductions below trapped water are
+rejected. For a non-default planet-parameter world, bootstrap ice seeded during generation is
+folded into the conserved budget immediately, so its t=0 shoreline can differ slightly from a
+default Earth world whose first step performs that rebalance.
 
 **Fields a build retires.** A v5 save rebuilds each saved dataclass, such as the hydrology
 cache, from its saved fields, so a field this build no longer declares would fail the load.
