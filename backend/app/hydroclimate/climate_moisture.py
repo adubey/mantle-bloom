@@ -278,6 +278,8 @@ def _solve_season(
     # Match the G4 operation order before the coupled glacier march (#1110).
     beta = np.maximum(params.beta_min, terrain_beta * convergence_beta * marine_beta)
 
+    # RFC 0025 §8: the moisture seasonal offset carries the ocean year factor only;
+    # pressure damping enters the seasonal amplitudes elsewhere and the saturation cap.
     offset = 8.0 * np.sin(snapshot.declination_rad) * geometry.coarse.world_xyz[:, 2] * year_factor_ocean
     land_temp = surface.land_temperature_c + offset
     water_temp = np.where(surface.is_ocean, surface.sst_c + offset, land_temp)
@@ -478,8 +480,10 @@ def compute_seasonal_moisture(
     surface_pressure_pa: float | None = None,
     year_factor_ocean: float = 1.0,
 ) -> SeasonalMoistureResult:
-    """Solve one season pair; `surface_pressure_pa=None` uses the Earth-pressure saturation cap."""
-    """Solve one zero-tilt season or two solstices and return effective annual rainfall."""
+    """Solve one zero-tilt season or two solstices and return effective annual rainfall.
+
+    `surface_pressure_pa=None` uses the Earth-pressure saturation cap.
+    """
     if len(winds) not in (1, 2):
         raise ValueError("expected one zero-tilt wind or two solstice winds")
     if params.wind_speed_multiplier != 1.0:

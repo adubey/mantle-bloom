@@ -759,6 +759,8 @@ def sample_is_ocean(world: "World", query_xyz: np.ndarray, fallback_is_ocean: np
     `fallback_is_ocean`'s shape. Resamples through `_nearest_hydro_node_idx` under
     `world.node_cloud_resample_mode` (issue #133 phase 2) the same way every other node-cloud
     resample in this codebase now does."""
+    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+        return np.zeros_like(fallback_is_ocean)
     hydro = getattr(world, "hydrology_cache", None)
     if hydro is None or len(hydro.points) == 0 or len(hydro.is_ocean) != len(hydro.points):
         return fallback_is_ocean
@@ -774,6 +776,8 @@ def sample_is_sea(world: "World", query_xyz: np.ndarray, fallback_is_sea: np.nda
     -- nothing is a sea before the world's first hydrology pass) is returned unchanged when no
     cache exists yet, or when a loaded cache predates this field (`HydrologyFields.is_sea`'s own
     comment -- an old save's cached object simply has no such attribute at all)."""
+    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+        return np.zeros_like(fallback_is_sea)
     hydro = getattr(world, "hydrology_cache", None)
     hydro_is_sea = getattr(hydro, "is_sea", None) if hydro is not None else None
     if hydro is None or len(hydro.points) == 0 or hydro_is_sea is None or len(hydro_is_sea) != len(hydro.points):
@@ -1394,6 +1398,10 @@ def _march_sea_level(
 
     ice_water_m = to_water * depth
     debit = float(np.dot(areas, ice_water_m))
+    if total_water <= 0.0 or total_water - lakes_trapped - debit <= 0.0:
+        if len(elevations) == 0:
+            return 0.0, np.zeros(0, dtype=bool)
+        return float(np.min(elevations)) - 1.0, np.zeros(len(elevations), dtype=bool)
     sea_level = eustasy._solve_sea_level_connected(
         world, elevations, hyps_areas, max(0.0, total_water - lakes_trapped - debit),
         seed_is_ocean=ocean_mask, seed_neighbor_idx=neighbor_idx,
@@ -2277,7 +2285,9 @@ def compute_hydrology(
         areas_m2=areas,
         prior_ocean=sample_is_ocean(world, points, np.zeros(n, dtype=bool)),
     )
-    if world.premade_world_id == "earth":
+    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+        is_ocean = np.zeros(n, dtype=bool)
+    elif world.premade_world_id == "earth":
         is_ocean = force_earth_strait_connections(points, is_ocean, elevation, world.sea_level_m, neighbor_idx)
 
     # Runoff passes through cold reaches and supplies lakes at sinks. The lake solver

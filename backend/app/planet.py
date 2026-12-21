@@ -305,7 +305,11 @@ def tidal_index(world: "World | None") -> float:
 
 
 def tidal_erosion_factor(tidal_index_value: float) -> float:
-    """Coastal wave-erosion multiplier from the tidal index (RFC 0025 §6)."""
+    """Coastal wave-erosion multiplier from the tidal index (RFC 0025 §6).
+
+    The 0.25 floor is a safety bound; over the supported range the reachable minimum is
+    0.5 at a moonless world (residual swell) and the factor stays below 4.0.
+    """
     t = float(tidal_index_value)
     if not math.isfinite(t) or t < 0.0:
         raise ValueError(f"tidal index must be finite and nonnegative, got {tidal_index_value}")

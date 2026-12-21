@@ -325,6 +325,11 @@ def initialize_river_channels(world: "World") -> None:
         & (temperature <= INITIAL_GLACIER_MAX_TEMPERATURE_C)
         & (elevation > world.sea_level_m)
     )
+    # The bootstrap's initial ice is a seeded store, not a new water source: on a non-default
+    # water inventory it could exceed the planet's whole budget (a dry world would grow
+    # phantom glaciers). Keep the Earth-default path bit-identical; skip it otherwise.
+    if float(getattr(world, "water_inventory_multiplier", 1.0)) != 1.0:
+        initial_ice = np.zeros_like(initial_ice)
     offset = 0
     for plate in plates_in_order:
         count = len(plate.cell_keys)

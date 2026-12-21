@@ -185,9 +185,10 @@ keeps the saved shoreline; a saved zero reference stays zero, and new saves carr
 generation-time snapshot. `solar_multiplier` now scales the calibrated sea-level temperature
 through the fourth-root radiative factor in Kelvin rather than the old linear heating-index
 multiply, so saves with a non-default sun step under the new convention; a pre-RFC-0025
-cached climate at non-default solar is dropped on load and recomputed on first use, while
-default-Earth caches stay valid. `water_inventory_multiplier` is applied from the water
-inventory milestone onward.
+cached climate at non-default solar is rebuilt eagerly on load with its saved rainfall kept
+as the lagged recycling input (a load-time cost only for those saves), while default-Earth
+caches stay valid. `water_inventory_multiplier` scales the reference budget at generation
+and through the live controls route.
 
 **Fields a build retires.** A v5 save rebuilds each saved dataclass, such as the hydrology
 cache, from its saved fields, so a field this build no longer declares would fail the load.

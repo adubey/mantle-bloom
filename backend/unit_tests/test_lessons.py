@@ -186,3 +186,20 @@ def test_only_the_public_lesson_may_be_cached_by_a_shared_cache(lesson_dir):
     client = _client(lesson_store.LessonStore(lesson_dir))
     assert client.get("/public/lessons/sea-level").headers["cache-control"].startswith("public")
     assert client.get("/classroom/lessons/sea-level").headers["cache-control"].startswith("private")
+
+
+def test_sea_level_lesson_does_not_recompute_climate_across_frames(lesson_dir, monkeypatch):
+    from app.hydroclimate import climate
+
+    lesson = lesson_store.LessonStore(lesson_dir).sea_level()
+    calls = []
+    real = climate.compute_climate
+
+    def counting(*args, **kwargs):
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(climate, "compute_climate", counting)
+    lesson.frame(0)
+    lesson.frame(100)
+    assert calls == []

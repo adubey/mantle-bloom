@@ -1925,13 +1925,14 @@ def apply_erosion(
 
     # Seasons aren't stepped through, but glacier melt imputes them: each node's seasonal
     # half-amplitude around its annual mean (see hydrology.GLACIER_MELT_THRESHOLD_C).
+    forcing = climate.forcing_for_fields(world, fields)
     seasonal_amplitude = biomes.seasonal_temp_amplitude(
         fields.lat_deg[row],
         biomes.grid_continentality(fields.is_ocean)[row, col],
-        planet.effective_axial_tilt_deg(world),
+        forcing.effective_axial_tilt_deg,
         relief_m=elevation - world.sea_level_m,
-        pressure_factor=planet.pressure_factor(world),
-        year_factor=planet.year_factor_land(world),
+        pressure_factor=forcing.pressure_factor,
+        year_factor=forcing.year_factor_land,
     )
     hydro = hydrology.compute_hydrology(
         world,
@@ -2152,6 +2153,8 @@ def apply_erosion(
         elevation, temperature, dt_myr,
         tidal_factor=planet.tidal_erosion_factor(planet.tidal_index(world)),
     )
+    if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
+        coastal = np.zeros_like(coastal)
     remaining_drop_m = np.clip(erosion_cap_m - erosion_amount, 0.0, None)
     # ocean_erosion_multiplier scales both the sea-floor slump and the shoreline wave/frost
     # attack together (still capped at the remaining drop to the lowest neighbour). Whatever
