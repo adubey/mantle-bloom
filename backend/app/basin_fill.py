@@ -241,7 +241,7 @@ def fill_overflowing_basins(world: "World") -> FillReport:
     points = np.asarray(cache.points)
     neighbor_idx = np.asarray(cache.neighbor_idx)
     ocean = np.asarray(cache.is_ocean)
-    hypsometry = cache.hypsometry or lakes.CellHypsometry.whole_cells(cache.elevation)
+    hypsometry = cache.hypsometry or lakes.CellHypsometry.whole_cells(cache.elevation, planet.radius_km(world))
     area_km2 = np.asarray(hypsometry.area_m2) / 1e6
     reverse, undirected = _graphs(points, neighbor_idx, planet.radius_km(world))
     rows, cols = climate_grid_indices(points, *climate_cache.precipitation_mm.shape)
@@ -257,6 +257,7 @@ def fill_overflowing_basins(world: "World") -> FillReport:
     report.pass_log = log
     report.converged = converged
     raised = land & (z_fill > z_before + MIN_RAISE_M)
+    # If nothing is raised, the after-fill share is the before-fill share.
     report.depression_share_after = report.depression_share_before
     if not raised.any():
         return report
@@ -273,5 +274,7 @@ def fill_overflowing_basins(world: "World") -> FillReport:
     report.backing_error_m_p95 = float(np.percentile(err, 95))
     report.backing_error_m_max = float(err.max())
     report.depression_share_after = depression_share(reverse, z_after, ocean, area_km2)
-    report.land_area_ratio = float(area_km2[land & (z_after > world.sea_level_m)].sum() / land_km2)
+    above_before = float(area_km2[land & (z_before > world.sea_level_m)].sum())
+    above_after = float(area_km2[land & (z_after > world.sea_level_m)].sum())
+    report.land_area_ratio = above_after / above_before if above_before > 0.0 else 1.0
     return report

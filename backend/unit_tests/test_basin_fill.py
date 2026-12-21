@@ -73,7 +73,6 @@ def test_raising_the_groundwater_share_stops_a_marginal_basin_overflowing():
 
 
 def test_fill_converges_and_never_lowers_ground():
-    z, log, _ = _fill(precip_mm=1500.0)
     z, log, converged = _fill(precip_mm=1500.0)
     assert converged and len(log) < basin_fill.MAX_PASSES
     assert np.all(z >= ELEVATION)
@@ -185,3 +184,31 @@ def test_generation_rejects_a_groundwater_share_outside_zero_to_one():
 
     with pytest.raises(ValueError):
         generate_world(5, num_plates=6, node_density=0.5, groundwater_share=1.5)
+
+
+def test_a_fill_that_runs_out_of_passes_reports_not_converged(monkeypatch):
+    monkeypatch.setattr(basin_fill, "MAX_PASSES", 1)
+    z, log, converged = _fill(precip_mm=1500.0)
+    assert not converged and len(log) == 1
+    report = basin_fill.FillReport()
+    report.converged = False
+    assert "NOT CONVERGED" in report.summary()
+
+
+def test_land_area_ratio_compares_above_sea_land_before_and_after():
+    from app.world import generate_world
+
+    world = generate_world(5, num_plates=6, node_density=0.5)
+    report = basin_fill.fill_overflowing_basins(world)
+    assert report.land_area_ratio >= 1.0 - 1e-12
+
+
+def test_reset_bootstrap_channels_zeroes_what_the_first_bootstrap_wrote():
+    from app import initial_terrain
+    from app.world import generate_world
+
+    world = generate_world(5, num_plates=6, node_density=0.5)
+    assert np.concatenate([p.collect("channel_depth") for p in world.plates]).max() > 0.0
+    initial_terrain.reset_bootstrap_channels(world)
+    for name in ("channel_depth", "channel_width", "breach_notch_depth_m"):
+        assert np.concatenate([p.collect(name) for p in world.plates]).max() == 0.0

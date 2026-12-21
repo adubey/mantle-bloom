@@ -1037,6 +1037,9 @@ def generate_world_progress(
     off (#1285). `basin_fill` (None = on) fills overflowing closed basins at the end of
     generation, only on cratons-first worlds with synthetic relief (`basin_fill.py`)."""
     clock = HeartbeatClock()
+    share = GROUNDWATER_SHARE_DEFAULT if groundwater_share is None else float(groundwater_share)
+    if not 0.0 <= share <= 1.0:
+        raise ValueError(f"groundwater_share must be in [0, 1] (got {share})")
     planet_overrides = _validate_generation_planet_options(
         planet_radius_km=planet_radius_km,
         surface_gravity_m_s2=surface_gravity_m_s2,
@@ -1139,9 +1142,7 @@ def generate_world_progress(
         slab_phase=1,
         **planet_overrides,
     )
-    world.groundwater_share = GROUNDWATER_SHARE_DEFAULT if groundwater_share is None else float(groundwater_share)
-    if not 0.0 <= world.groundwater_share <= 1.0:
-        raise ValueError(f"groundwater_share must be in [0, 1] (got {world.groundwater_share})")
+    world.groundwater_share = share
     world.lake_sediment_capture = True
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
@@ -1252,6 +1253,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
 
             report = basin_fill.fill_overflowing_basins(world)
             if report.raised_share_of_land > 0.0:
+                initial_terrain.reset_bootstrap_channels(world)
                 initial_terrain.initialize_river_channels(world)
             world.log_event(report.summary())
         if _needs_post_bootstrap_water_rebalance(world):
