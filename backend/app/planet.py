@@ -331,31 +331,35 @@ def _threshold_phases(base: float, amplitude: float, threshold: float) -> list[f
     return [first % _TWO_PI, (math.pi - first) % _TWO_PI]
 
 
-def _clipped_sine_integral_short(base: float, amplitude: float, theta_a: float, theta_b: float) -> float:
-    """Exact ∫ clip(base + amplitude·sin θ, 0, 90) dθ over an interval up to one period."""
-    cuts = [theta_a, theta_b]
+def _clipped_sine_integral_short(base: float, amplitude: float, theta_a: float, length: float) -> float:
+    """Exact ∫ clip(base + amplitude·sin θ, 0, 90) dθ over a length up to one period."""
+    if length <= 0.0:
+        return 0.0
+    end = theta_a + length
+    offsets = [0.0, length]
     for threshold in (0.0, 90.0):
         for phase in _threshold_phases(base, amplitude, threshold):
             k0 = math.floor(theta_a / _TWO_PI)
-            k1 = math.ceil(theta_b / _TWO_PI)
+            k1 = math.ceil(end / _TWO_PI)
             for k in range(k0, k1 + 1):
-                candidate = phase + k * _TWO_PI
-                if theta_a < candidate < theta_b:
-                    cuts.append(candidate)
-    cuts.sort()
+                offset = phase + k * _TWO_PI - theta_a
+                if 0.0 < offset < length:
+                    offsets.append(offset)
+    offsets.sort()
     total = 0.0
-    for lo, hi in zip(cuts, cuts[1:]):
-        if hi <= lo:
+    for lo, hi in zip(offsets, offsets[1:]):
+        delta = hi - lo
+        if delta <= 0.0:
             continue
-        value = base + amplitude * math.sin(0.5 * (lo + hi))
+        mid = theta_a + 0.5 * (lo + hi)
+        value = base + amplitude * math.sin(mid)
         if value <= 0.0:
             continue
         if value >= 90.0:
-            total += 90.0 * (hi - lo)
+            total += 90.0 * delta
         else:
-            delta = hi - lo
             # Stable identity for cos(lo) - cos(hi): avoids cancellation for tiny spans.
-            total += base * delta + amplitude * 2.0 * math.sin(0.5 * (lo + hi)) * math.sin(0.5 * delta)
+            total += base * delta + amplitude * 2.0 * math.sin(mid) * math.sin(0.5 * delta)
     return total
 
 
@@ -371,7 +375,7 @@ def _clipped_sine_integral(base: float, amplitude: float, theta_a: float, theta_
         start = theta_a % _TWO_PI
         if start > math.pi:
             start -= _TWO_PI
-        total += _clipped_sine_integral_short(base, amplitude, start, start + residual)
+        total += _clipped_sine_integral_short(base, amplitude, start, residual)
     return total
 
 
@@ -402,9 +406,9 @@ def effective_axial_tilt_deg(
         return _tilt_at(base, amplitude, period, t)
     span = _TWO_PI * dt / period
     # Tiny spans change the tilt by at most amplitude * span; below this bound the
-    # instantaneous tilt is exact to well under G2's 1e-6 deg tolerance.
-    if span <= 1e-12:
-        return _tilt_at(base, amplitude, period, t)
+    # midpoint tilt is exact to well under G2's 1e-6 deg tolerance even at clipping corners.
+    if span <= 1e-8:
+        return _tilt_at(base, amplitude, period, t - 0.5 * dt)
     end_phase = _TWO_PI * (t % period) / period
     start_phase = end_phase - span
     integral = _clipped_sine_integral(base, amplitude, start_phase, start_phase + span)

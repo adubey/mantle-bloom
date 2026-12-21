@@ -326,3 +326,15 @@ def test_star_ice_contrast_and_radiative_overrides():
     assert planet.scale_radiative_temperature_c(15.0, 2.0) == pytest.approx(
         (15.0 + 273.15) * 2.0 - 273.15
     )
+
+
+def test_wobble_small_nonzero_spans_match_analytic_mean():
+    base, amp, period = 23.5, 10.0, 41_000.0
+    world = _world(axial_tilt_deg=base, obliquity_wobble_deg=amp, obliquity_wobble_period_years=period)
+    for t_end, dt in ((20_000.0, 1e-8), (40_999.0, 1e-8), (40_999.0, 1e-6), (20_000.0, 1e-5)):
+        span = 2.0 * math.pi * dt / period
+        end_phase = 2.0 * math.pi * (t_end % period) / period
+        mid_phase = end_phase - 0.5 * span
+        expected = base + amp * math.sin(mid_phase) * (math.sin(0.5 * span) / (0.5 * span))
+        actual = planet.effective_axial_tilt_deg(world, elapsed_years=t_end, last_step_years=dt)
+        assert actual == pytest.approx(expected, abs=1e-6)

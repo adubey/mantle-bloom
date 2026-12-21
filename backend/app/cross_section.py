@@ -1633,7 +1633,24 @@ def render_png_base64(
     )
     buffer = io.BytesIO()
     image.save(buffer, format="PNG", optimize=True)
-    revision = f"{id(world):x}:{world.steps_taken}:{float(world.elapsed_years).hex()}:{sea_level.hex()}:{float(world.solar_multiplier).hex()}"
+    forcing_key = ":".join(
+        float(getattr(world, name, default)).hex()
+        for name, default in (
+            ("solar_multiplier", 1.0),
+            ("greenhouse_optical_depth", 0.62),
+            ("star_temperature_k", 5772.0),
+            ("atmosphere_pressure_bar", 1.01325),
+            ("day_length_hours", 23.9345),
+            ("year_length_earth_years", 1.0),
+            ("obliquity_wobble_deg", 0.0),
+            ("obliquity_wobble_period_years", 41000.0),
+            ("axial_tilt_deg", 23.5),
+        )
+    )
+    revision = (
+        f"{id(world):x}:{world.steps_taken}:{float(world.elapsed_years).hex()}:"
+        f"{sea_level.hex()}:{forcing_key}"
+    )
     metadata = {
         "world_revision": revision,
         "elapsed_years": float(world.elapsed_years),

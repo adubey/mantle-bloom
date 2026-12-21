@@ -113,7 +113,9 @@ class ClimateForcing:
 
 
 def forcing_for_fields(world: "World", fields: "ClimateFields") -> ClimateForcing:
-    forcing = getattr(fields, "forcing", None)
+    if not isinstance(fields, ClimateFields):
+        raise TypeError(f"expected ClimateFields, got {type(fields).__name__}")
+    forcing = fields.forcing
     return forcing if forcing is not None else ClimateForcing.from_world(world)
 
 

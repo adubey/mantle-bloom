@@ -2113,7 +2113,7 @@ def _classify_biome_grid(
         if soft_sea_ice_edge
         else None
     )
-    forcing = climate.forcing_for_fields(world, fields)
+    forcing = climate.forcing_for_fields(world, climate.compute_climate_cached(world))
     winner_ids, winner_share, runner_up_ids = biomes.smooth_biome_field_blend(
         display_temp, precip, surface, biomes.grid_slope(surface, lat_deg), climate_ocean, world.sea_level_m,
         lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,

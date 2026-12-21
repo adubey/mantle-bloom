@@ -696,6 +696,8 @@ def test_paused_climate_keeps_forcing_snapshot_for_renderers():
     world.climate_cache = fields
     assert fields.forcing is not None
     before_tilt = fields.forcing.effective_axial_tilt_deg
+    from app import render_image
+    before_ids = render_image._classify_biome_grid(world)[1]
     lat = np.array([30.0])
     lon = np.array([0.0])
     ocean = np.array([True])
@@ -708,6 +710,7 @@ def test_paused_climate_keeps_forcing_snapshot_for_renderers():
     after = sea_ice.sample_smooth(world, fields, lat, lon, ocean)
     np.testing.assert_array_equal(after.temperature_c, before.temperature_c)
     np.testing.assert_array_equal(after.fraction, before.fraction)
+    np.testing.assert_array_equal(render_image._classify_biome_grid(world)[1], before_ids)
     assert climate.compute_climate_cached(world) is fields
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.climate_cache is not None and loaded.climate_cache.forcing == fields.forcing
