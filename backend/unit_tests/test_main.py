@@ -3527,3 +3527,24 @@ def test_a_tessellated_recording_is_rendered_by_the_browser_and_encoded_by_the_s
     with av.open(io.BytesIO(base64.b64decode(done["video_base64"]))) as container:
         assert sum(1 for _ in container.decode(video=0)) == 2
     assert client.get("/world/animate/frames/0").status_code == 404
+
+
+def test_controls_reject_invalid_solar_before_mutating(client):
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    before_solar = world.solar_multiplier
+    before_cache = world.climate_cache
+    response = client.post(f"/worlds/{_default_session.world_id}/controls", json={"solar_multiplier": -1.0})
+    assert response.status_code == 400
+    assert world.solar_multiplier == before_solar
+    assert world.climate_cache is before_cache
+    # Queued validation also rejects before applying any mutation.
+    req = main.ControlsRequest(solar_multiplier=0.0)
+    try:
+        main._validate_controls_request(req)
+    except main.HTTPException as exc:
+        assert exc.status_code == 400
+    else:
+        raise AssertionError("expected HTTP 400")
+    assert world.solar_multiplier == before_solar
+    assert world.climate_cache is before_cache

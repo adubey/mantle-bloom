@@ -478,6 +478,7 @@ def compute_seasonal_moisture(
     surface_pressure_pa: float | None = None,
     year_factor_ocean: float = 1.0,
 ) -> SeasonalMoistureResult:
+    """Solve one season pair; `surface_pressure_pa=None` uses the Earth-pressure saturation cap."""
     """Solve one zero-tilt season or two solstices and return effective annual rainfall."""
     if len(winds) not in (1, 2):
         raise ValueError("expected one zero-tilt wind or two solstice winds")

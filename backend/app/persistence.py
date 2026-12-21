@@ -208,19 +208,34 @@ def load_world_name_file(file: BinaryIO, *, enforce_size_limits: bool | None = N
     return name if isinstance(name, str) and name else None
 
 
-def _drop_incompatible_planet_climate_cache(world: World) -> None:
-    """Drop a pre-RFC-0025 climate cache whose forcing convention no longer matches.
+def _restore_incompatible_planet_climate_cache(world: World) -> None:
+    """Rebuild a pre-RFC-0025 climate cache whose forcing convention no longer matches.
 
     Before RFC 0025 `solar_multiplier` scaled the heating index linearly; it now enters
     through the fourth-root radiative factor in Kelvin. Old caches at default solar (the
-    common case, and G0's parity path) stay valid, but a non-default-solar cache would
-    otherwise feed the new renderer temperatures from the old convention indefinitely.
+    common case, and G0's parity path) stay valid. A non-default-solar cache is recomputed
+    during load with its old rainfall retained as the lagged recycling input, so the first
+    step is deterministic with or without an intervening render and the cache carries a
+    consistent forcing snapshot. A genuinely unstepped save keeps its empty cache.
     """
     cache = getattr(world, "climate_cache", None)
     if cache is None or getattr(cache, "forcing", None) is not None:
         return
-    if getattr(world, "solar_multiplier", 1.0) != 1.0:
-        world.climate_cache = None
+    if getattr(world, "solar_multiplier", 1.0) == 1.0:
+        return
+    history = getattr(cache, "moisture_history", None)
+    lagged = None
+    if history is not None:
+        lagged = history.rain_mm if getattr(history, "rain_mm", None) is not None else history.lagged_rain_mm
+    from .hydroclimate import climate
+
+    world.climate_cache = None
+    world.climate_cache = climate.compute_climate(
+        world,
+        *climate.grid_dimensions(world.climate_density),
+        moisture_warm_start=False,
+        lagged_rain_mm=lagged,
+    )
 
 
 def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
@@ -232,7 +247,7 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     _drop_incompatible_collision_polarity_frame(world)
     _migrate_legacy_collision_fronts(world)
     _drop_retired_state(world)
-    _drop_incompatible_planet_climate_cache(world)
+    _restore_incompatible_planet_climate_cache(world)
     _migrate_climate_humidity_units(world)
     _backfill_water_budget(world)
     if not is_v5 and world.climate_cache is not None:

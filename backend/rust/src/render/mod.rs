@@ -732,7 +732,15 @@ pub fn render_biome_or_combined(
     year_factor_ocean: f64,
     ice_contrast: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
-    let radiative_factor = radiative_factor.unwrap_or_else(|| solar_multiplier.powf(0.25));
+    let radiative_factor = match radiative_factor {
+        Some(value) => value,
+        None if solar_multiplier == 1.0 => 1.0,
+        None => {
+            return Err(PyValueError::new_err(
+                "radiative_factor is required for non-default solar_multiplier",
+            ))
+        }
+    };
     if !radiative_factor.is_finite() || radiative_factor <= 0.0
         || !pressure_factor.is_finite() || pressure_factor <= 0.0
         || !year_factor_land.is_finite() || year_factor_land <= 0.0
@@ -1384,7 +1392,15 @@ pub fn render_elevation(
     year_factor_ocean: f64,
     ice_contrast: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
-    let radiative_factor = radiative_factor.unwrap_or_else(|| solar_multiplier.powf(0.25));
+    let radiative_factor = match radiative_factor {
+        Some(value) => value,
+        None if solar_multiplier == 1.0 => 1.0,
+        None => {
+            return Err(PyValueError::new_err(
+                "radiative_factor is required for non-default solar_multiplier",
+            ))
+        }
+    };
     if !radiative_factor.is_finite() || radiative_factor <= 0.0
         || !pressure_factor.is_finite() || pressure_factor <= 0.0
         || !year_factor_land.is_finite() || year_factor_land <= 0.0

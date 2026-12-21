@@ -76,7 +76,11 @@ def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
     return geometry.restrict(projected)
 
 
-def _previous_rain(world: World, shape: tuple[int, ...]) -> np.ndarray | None:
+def _previous_rain(
+    world: World, shape: tuple[int, ...], override: np.ndarray | None = None,
+) -> np.ndarray | None:
+    if override is not None and override.shape == shape:
+        return override
     cached = world.climate_cache
     history = cached.moisture_history if cached is not None else None
     if history is None:
@@ -131,6 +135,7 @@ class SeasonalSurface:
         warm_start: bool = True,
         paired_preconditioner: bool = False,
         coarse_start: bool = False,
+        lagged_rain_override: np.ndarray | None = None,
     ):
         geometry = self.geometry
         # Heating depends only on latitude. Evaluate once per HEALPix ring, then
@@ -144,7 +149,7 @@ class SeasonalSurface:
             climate.compute_land_sea_level_temperature(insol, world=world)
             - climate.LAPSE_RATE_C_PER_KM * geometry.restrict(self.terrain).clip(min=0) / 1000 - cooling
         )
-        lagged_rain = _previous_rain(world, land_temperature.shape)
+        lagged_rain = _previous_rain(world, land_temperature.shape, lagged_rain_override)
         surface = climate_moisture.MoistureSurface(
             self.terrain, self.coarse_ocean,
             project_sst(geometry, world_xyz, target_ocean, sst, self.wet_overlap, self.coarse_ocean),

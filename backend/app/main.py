@@ -61,6 +61,7 @@ from . import (
     npz_save,
     painted_world,
     persistence,
+    planet,
     plates,
     projections,
     public_view,
@@ -2679,6 +2680,11 @@ def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
     ):
         if value is not None and value < 1:
             raise HTTPException(status_code=400, detail=f"{name} must be >= 1 (got {value})")
+    if req.solar_multiplier is not None:
+        try:
+            planet.validate_field("solar_multiplier", req.solar_multiplier)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     tuning_updates = {name: getattr(req, name) for name in TUNING_MULTIPLIER_FIELDS if getattr(req, name) is not None}
     for name, value in tuning_updates.items():
         if not np.isfinite(value) or value < 0.0:

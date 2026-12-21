@@ -84,7 +84,11 @@ class ClimateMoistureHistory:
 
 @dataclass(frozen=True)
 class ClimateForcing:
-    """Forcing scalars captured with a climate snapshot (RFC 0025 §5)."""
+    """Forcing scalars captured with a climate snapshot (RFC 0025 §5).
+
+    Persisted inside `ClimateFields` in v5 saves: future fields need defaults, or an
+    `npz_save._RETIRED_FIELDS`/migration entry, so old manifests keep loading.
+    """
 
     effective_axial_tilt_deg: float
     pressure_factor: float
@@ -331,19 +335,12 @@ def ice_age_cooling_c(world: "World") -> float:
 LAPSE_RATE_C_PER_KM = 6.5
 
 
-def _spectral_gain(world: "World | None", spectral_gain: float | None) -> float | None:
-    if spectral_gain is not None or world is None:
-        return spectral_gain
-    star_temperature = getattr(world, "star_temperature_k", planet.EARTH_SOLAR_TEMP_K)
-    return planet.star_spectrum(star_temperature).spectral_gain
-
-
 def compute_land_sea_level_temperature(
     insolation_row: np.ndarray, world: "World | None" = None, spectral_gain: float | None = None
 ) -> np.ndarray:
     """Calibrated sea-level land temperature through the shared radiative helper (RFC 0025 §2)."""
     base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row
-    return planet.radiative_temperature_c(world, base, _spectral_gain(world, spectral_gain))
+    return planet.radiative_temperature_c(world, base, spectral_gain)
 
 
 def compute_ocean_sea_level_temperature(
@@ -351,7 +348,7 @@ def compute_ocean_sea_level_temperature(
 ) -> np.ndarray:
     """Calibrated sea-level ocean temperature through the shared radiative helper."""
     base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * insolation_row
-    return planet.radiative_temperature_c(world, base, _spectral_gain(world, spectral_gain))
+    return planet.radiative_temperature_c(world, base, spectral_gain)
 
 
 def compute_land_temperature(
@@ -703,6 +700,7 @@ def compute_climate(
     moisture_warm_start: bool = True,
     moisture_paired_preconditioner: bool = False,
     moisture_coarse_start: bool = False,
+    lagged_rain_mm: np.ndarray | None = None,
 ) -> ClimateFields:
     """Resolve annual fields from the current plate surface.
 
@@ -752,6 +750,7 @@ def compute_climate(
             warm_start=moisture_warm_start,
             paired_preconditioner=moisture_paired_preconditioner,
             coarse_start=moisture_coarse_start,
+            lagged_rain_override=lagged_rain_mm,
         )
 
     air_temperature_c = compute_air_temperature_diagnostic(land_temperature_c, ocean_temperature_c, is_ocean)

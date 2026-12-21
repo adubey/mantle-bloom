@@ -1054,20 +1054,39 @@ def test_interrupted_jam_round_trips_v5_save_bit_identically():
     np.testing.assert_array_equal(loaded.slab_inventory.volume_m3, world.slab_inventory.volume_m3)
 
 
-def test_pre_rfc_nondefault_solar_climate_cache_is_dropped_on_load():
+def test_pre_rfc_nondefault_solar_climate_cache_is_rebuilt_on_load():
     from app.hydroclimate import climate
 
     world = generate_world(seed=3, num_plates=4, node_density=0.3, climate_density=0.3, cratons_first=False)
     world.solar_multiplier = 1.5
     fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+    old_rain = fields.moisture_history.rain_mm
     fields.forcing = None
     world.climate_cache = fields
-    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
-    assert loaded.climate_cache is None
+    data = persistence.save_world_bytes(world)
+    loaded = persistence.load_world_bytes(data)
+    assert loaded.climate_cache is not None
+    assert loaded.climate_cache.forcing is not None
+    np.testing.assert_array_equal(loaded.climate_cache.moisture_history.lagged_rain_mm, old_rain)
     pickle_data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world})
-    assert persistence.load_world_bytes(pickle_data).climate_cache is None
+    pickle_loaded = persistence.load_world_bytes(pickle_data)
+    assert pickle_loaded.climate_cache is not None
+    assert pickle_loaded.climate_cache.forcing is not None
+    # First step is deterministic with or without an intervening display request.
+    plain = persistence.load_world_bytes(data)
+    rendered = persistence.load_world_bytes(data)
+    climate.compute_climate_cached(rendered)
+    step_world(plain, 1_000.0)
+    step_world(rendered, 1_000.0)
+    np.testing.assert_array_equal(
+        plain.climate_cache.precipitation_mm, rendered.climate_cache.precipitation_mm
+    )
+    np.testing.assert_array_equal(
+        plain.climate_cache.air_temperature_c, rendered.climate_cache.air_temperature_c
+    )
     # A pre-RFC cache at default solar stays valid (Earth parity).
     world.solar_multiplier = 1.0
     world.climate_cache = fields
     kept = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert kept.climate_cache is not None
+    assert kept.climate_cache.forcing is None
