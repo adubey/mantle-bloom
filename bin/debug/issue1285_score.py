@@ -48,13 +48,22 @@ def decomposition_gap(base: dict, arm: dict, step: int) -> float | None:
     a, b = row_at(base, step), row_at(arm, step)
     if not a or not b or "decomposition" not in a or "decomposition" not in b:
         return None
-    keys = ("lake_evaporation_m3", "river_evaporation_m3", "river_storage_change_m3", "lake_liquid_change_m3")
+    keys = ("lake_evaporation_m3", "lake_sublimation_m3", "river_evaporation_m3", "river_storage_change_m3",
+            "lake_liquid_change_m3", "lake_ice_change_m3")
+    if not all(k in a["decomposition"] and k in b["decomposition"] for k in keys):
+        return None
     lost_a = sum(a["decomposition"][k] for k in keys)
     lost_b = sum(b["decomposition"][k] for k in keys)
     export_a, export_b = a.get("ocean_export_m3"), b.get("ocean_export_m3")
     if export_a is None or export_b is None or export_a == 0:
         return None
-    return float(((export_b - export_a) + (lost_b - lost_a)) / export_a)
+    gap = (export_b - export_a) + (lost_b - lost_a)  # the plan's reading: only the loss terms
+    if "dry_et_m3" in a["decomposition"] and "dry_et_m3" in b["decomposition"]:
+        # Arms also differ in rain and dry-land evapotranspiration (a filled world has different
+        # terrain and climate), so the input side is part of the water balance too.
+        gross = lambda d: d["rain_m3"] + d["meltwater_m3"] - d["dry_et_m3"]  # noqa: E731
+        gap -= gross(b["decomposition"]) - gross(a["decomposition"])
+    return float(gap / export_a)
 
 
 def main() -> None:

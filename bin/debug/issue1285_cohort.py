@@ -17,7 +17,7 @@ Cohorts (`--cohort`):
     A   the #1208 frame: cratons-first, synthetic relief, density 2, plates off, 20 steps of 10 kyr
     B   the #1279 frame: density 4, synthetic relief, keep-land-off-poles, age_force_column, the
         #1007 UI controls, plates on, 30 steps of 10 kyr
-    C   the premade Earth world at density 2, 20 steps of 10 kyr; reads the named river mouths
+    C   the premade Earth world (seed 21, as the app sends it) at density 2, 20 steps of 10 kyr; reads the named river mouths
 
     backend/.venv/bin/python bin/debug/issue1285_cohort.py --cohort A --seed 204924154 \
         --arm full --out analysis/issue1285/cohortA/full_204924154.json
@@ -66,6 +66,18 @@ COHORTS = {
               plates=True, steps=30, report=(1, 26, 27, 28, 29, 30), ui=True),
     "C": dict(options=dict(node_density=2.0, premade_world_id="earth"), plates=False, steps=20, report=(1, 10, 20)),
 }
+
+
+def earth_sketch():
+    """The premade Earth sketch the app sends (frontend/src/premadeWorlds.ts), parsed to masks."""
+    import base64
+    import re
+
+    from app import worldsketch
+
+    text = (HERE.parents[1] / "frontend" / "src" / "premadeWorlds.ts").read_text()
+    encoded = re.search(r'EARTH_PNG_B64 =\s*"([^"]+)"', text).group(1)
+    return worldsketch.parse_sketch_image(base64.b64decode(encoded))
 
 
 def generation_options(arm: str) -> tuple[dict, dict]:
@@ -126,7 +138,9 @@ def decomposition(fields) -> dict:
     if ledger is None:
         return {}
     return {"lake_evaporation_m3": float(ledger.lake_evaporation_m3), "river_evaporation_m3": float(ledger.river_evaporation_m3),
-            "river_storage_change_m3": float(ledger.river_storage_change_m3), "lake_liquid_change_m3": float(ledger.lake_liquid_change_m3)}
+            "river_storage_change_m3": float(ledger.river_storage_change_m3), "lake_liquid_change_m3": float(ledger.lake_liquid_change_m3),
+            "lake_ice_change_m3": float(ledger.lake_ice_change_m3), "lake_sublimation_m3": float(ledger.lake_sublimation_m3), "dry_et_m3": float(ledger.dry_et_m3),
+            "meltwater_m3": float(ledger.meltwater_m3), "rain_m3": float(ledger.rain_m3)}
 
 
 def step_row(world, step: int, seconds: float) -> dict:
@@ -173,7 +187,10 @@ def main() -> None:
     kwargs, after = generation_options(args.arm)
     reports = capture_fill_report()
     t0 = time.perf_counter()
-    world = world_mod.generate_world(args.seed, **cohort["options"], **kwargs)
+    options = dict(cohort["options"])
+    if args.cohort == "C":
+        options["sketch"] = earth_sketch()
+    world = world_mod.generate_world(args.seed, **options, **kwargs)
     for key, value in after.items():
         setattr(world, key, value)
     result = {"cohort": args.cohort, "seed": args.seed, "arm": args.arm, "generation_seconds": round(time.perf_counter() - t0, 1),

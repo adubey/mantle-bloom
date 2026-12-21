@@ -1,0 +1,116 @@
+{
+ "baseline": "control",
+ "arms": {
+  "control": {
+   "seeds": [
+    447276134,
+    649658380,
+    910211954,
+    997271774
+   ],
+   "steps": {
+    "1": {
+     "lake_share_of_land": 0.05737502298095776,
+     "lake_area_km2": 10181534.180730462,
+     "lake_bodies": 484.0,
+     "lake_volume_km3": 630541.6379979869,
+     "largest_body_km2": 563548.5176879399,
+     "ocean_discharge_m3_s": 827922.9508888138,
+     "step_seconds": 7.965
+    },
+    "10": {
+     "lake_share_of_land": 0.07377306975670421,
+     "lake_area_km2": null,
+     "lake_bodies": 504.75,
+     "lake_volume_km3": null,
+     "largest_body_km2": null,
+     "ocean_discharge_m3_s": null,
+     "step_seconds": 6.029999999999999
+    },
+    "26": {
+     "lake_share_of_land": 0.07465200615018648,
+     "lake_area_km2": 13221088.110801503,
+     "lake_bodies": 515.25,
+     "lake_volume_km3": 1050724.2354353515,
+     "largest_body_km2": 806519.7751368153,
+     "ocean_discharge_m3_s": 851680.2580469378,
+     "step_seconds": 5.8950000000000005
+    },
+    "30": {
+     "lake_share_of_land": 0.0751172966939398,
+     "lake_area_km2": 13259863.45075006,
+     "lake_bodies": 526.25,
+     "lake_volume_km3": 1066043.8236775997,
+     "largest_body_km2": 805244.1174333711,
+     "ocean_discharge_m3_s": 839840.5568860203,
+     "step_seconds": 5.692500000000001
+    }
+   }
+  },
+  "full": {
+   "seeds": [
+    447276134,
+    649658380,
+    910211954,
+    997271774
+   ],
+   "steps": {
+    "1": {
+     "lake_share_of_land": 0.01959759299545895,
+     "lake_area_km2": 3447756.4955854663,
+     "lake_bodies": 247.75,
+     "lake_volume_km3": 201062.18492533464,
+     "largest_body_km2": 313216.2563312308,
+     "ocean_discharge_m3_s": 973797.4615665297,
+     "step_seconds": 5.864999999999999,
+     "lake_area_change_vs_baseline": -0.6613716131198892,
+     "discharge_decomposition_gap_of_control_export": -1.849115767748364e-15
+    },
+    "10": {
+     "lake_share_of_land": 0.0300819794896243,
+     "lake_area_km2": null,
+     "lake_bodies": 297.5,
+     "lake_volume_km3": null,
+     "largest_body_km2": null,
+     "ocean_discharge_m3_s": null,
+     "step_seconds": 5.7475000000000005,
+     "lake_area_change_vs_baseline": null,
+     "discharge_decomposition_gap_of_control_export": null
+    },
+    "26": {
+     "lake_share_of_land": 0.03125340819142987,
+     "lake_area_km2": 5485400.19873762,
+     "lake_bodies": 308.25,
+     "lake_volume_km3": 461992.55573633907,
+     "largest_body_km2": 504245.7315306185,
+     "ocean_discharge_m3_s": 956074.1217526471,
+     "step_seconds": 6.114999999999999,
+     "lake_area_change_vs_baseline": -0.5851022130125507,
+     "discharge_decomposition_gap_of_control_export": 3.196208690234492e-09
+    },
+    "30": {
+     "lake_share_of_land": 0.03262512427202096,
+     "lake_area_km2": 5752840.202952206,
+     "lake_bodies": 314.25,
+     "lake_volume_km3": 483548.10665382294,
+     "largest_body_km2": 497250.5076483927,
+     "ocean_discharge_m3_s": 949360.2285736072,
+     "step_seconds": 5.805,
+     "lake_area_change_vs_baseline": -0.5661463465050396,
+     "discharge_decomposition_gap_of_control_export": -1.099487964122266e-08
+    }
+   },
+   "fill_mean": {
+    "passes": 5.5,
+    "raised_share_of_land": 0.037335172060635635,
+    "mean_raise_m": 84.05269471683364,
+    "max_raise_m": 1020.0388129695732,
+    "fill_volume_km3": 528876.7330716031,
+    "backing_error_m_p95": 1.9936940987008697e-12,
+    "backing_error_m_max": 3.3146818623208674e-12,
+    "land_area_ratio": 0.9991065411975955
+   },
+   "fill_converged": true
+  }
+ }
+}
