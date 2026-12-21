@@ -72,7 +72,7 @@ import {
   DEFAULT_GLACIER_MAX_SUBSTEPS, DEFAULT_GLACIER_STEP_YEARS, DEFAULT_GLACIER_STOP_MODE,
   DEFAULT_KEEP_LAND_OFF_POLES, DEFAULT_LAKE_MAX_SUBSTEPS, DEFAULT_LAKE_STEP_YEARS,
   DEFAULT_LAKE_STOP_MODE, DEFAULT_SIMULATE_GLACIER_MARCH, DEFAULT_SPLIT_METHOD,
-  DEFAULT_PLANET_VALUES, DEFAULT_STEP_YEARS, DEFAULT_TUNING, freshWorldControls,
+  DEFAULT_GROUNDWATER_SHARE, DEFAULT_PLANET_VALUES, DEFAULT_STEP_YEARS, DEFAULT_TUNING, freshWorldControls,
 } from "./uiDefaults";
 import { maxSubstepsBound } from "./timeSettings";
 
@@ -698,6 +698,7 @@ export default function App() {
   const [simulateClimateBiomes, setSimulateClimateBiomes] = useState(DEFAULT_SIMULATE_CLIMATE_BIOMES);
   const [simulateGlacierMarch, setSimulateGlacierMarch] = useState(DEFAULT_SIMULATE_GLACIER_MARCH);
   const [lakeStepYears, setLakeStepYears] = useState(DEFAULT_LAKE_STEP_YEARS);
+  const [groundwaterShare, setGroundwaterShare] = useState(DEFAULT_GROUNDWATER_SHARE);
   const [lakeStopMode, setLakeStopMode] = useState<StopMode>(DEFAULT_LAKE_STOP_MODE);
   const [lakeMaxSubsteps, setLakeMaxSubsteps] = useState(DEFAULT_LAKE_MAX_SUBSTEPS);
   const [glacierStepYears, setGlacierStepYears] = useState(DEFAULT_GLACIER_STEP_YEARS);
@@ -1002,6 +1003,7 @@ export default function App() {
     simulateGlacierMarch?: boolean;
     lakeStepYears?: number;
     lakeStopMode?: StopMode;
+    groundwaterShare?: number;
     lakeMaxSubsteps?: number;
     glacierStepYears?: number;
     glacierStopMode?: StopMode;
@@ -1164,6 +1166,11 @@ export default function App() {
     setPlanetGenerate((prev) => ({ ...prev, [key]: v }));
   }, []);
 
+  const handleGroundwaterShareChange = useCallback((v: number) => {
+    setGroundwaterShare(v);
+    pushControls({ groundwaterShare: v });
+  }, [pushControls]);
+
   const handleIceAgePeriodChange = useCallback((v: number) => {
     setIceAgePeriodYears(v);
     pushControls({ iceAgePeriodYears: v });
@@ -1232,6 +1239,7 @@ export default function App() {
       setSimulateClimateBiomes(controls.simulate_climate_biomes);
       setSimulateGlacierMarch(controls.simulate_glacier_march);
       setLakeStepYears(controls.lake_step_years);
+      setGroundwaterShare(controls.groundwater_share);
       setLakeStopMode(controls.lake_stop_mode);
       setLakeMaxSubsteps(controls.lake_max_substeps);
       setGlacierStepYears(controls.glacier_step_years);
@@ -1936,6 +1944,7 @@ export default function App() {
       setSimulateClimateBiomes(DEFAULT_SIMULATE_CLIMATE_BIOMES);
       setSimulateGlacierMarch(DEFAULT_SIMULATE_GLACIER_MARCH);
       setLakeStepYears(DEFAULT_LAKE_STEP_YEARS);
+      setGroundwaterShare(controls.groundwater_share);
       setLakeStopMode(DEFAULT_LAKE_STOP_MODE);
       setLakeMaxSubsteps(DEFAULT_LAKE_MAX_SUBSTEPS);
       setGlacierStepYears(DEFAULT_GLACIER_STEP_YEARS);
@@ -3574,6 +3583,8 @@ export default function App() {
           seaLevelM={seaLevelM}
           solarMultiplier={solarMultiplier}
           iceAgePeriodYears={iceAgePeriodYears}
+          groundwaterShare={groundwaterShare}
+          onGroundwaterShareChange={handleGroundwaterShareChange}
           simulatePlateMovement={simulatePlateMovement}
           simulateClimateBiomes={simulateClimateBiomes}
           faultDeformationMode={faultDeformationMode}

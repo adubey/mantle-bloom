@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from app import faults, geometry, planet, plates
-from app.hydroclimate import erosion
+from app.hydroclimate import erosion, hydrology
 from app.elevation_lines import MAX_ELEVATION_M, MIN_ELEVATION_M
 from app.world import World, generate_world
 
@@ -1402,3 +1402,48 @@ def test_tidal_factor_scales_only_the_wave_term():
     base = erosion.coastal_erosion_amount(elevation, temperature, 1.0)
     doubled = erosion.coastal_erosion_amount(elevation, temperature, 1.0, tidal_factor=2.0)
     assert doubled[0] - base[0] == pytest.approx(erosion.COASTAL_EROSION_WAVE_RATE_M_PER_MYR)
+
+
+def test_capture_in_lakes_retains_everything_on_wet_land_nodes():
+    # #1285: lake nodes retain fully; ocean, dry land and shallow-film nodes keep their fraction.
+    lake_depth = np.array([0.0, 5.0, 5.0, 0.0])
+    is_ocean = np.array([False, False, True, False])
+    retain = np.array([0.1, 0.2, 0.3, 0.0])
+    out = erosion._capture_in_lakes(retain, lake_depth, is_ocean)
+    assert out.tolist() == [0.1, 1.0, 0.3, 0.0]
+
+
+def test_route_downstream_conserves_at_full_retention_on_a_lake():
+    # A chain 0 -> 1 -> 2 -> ocean where node 1 is a lake that keeps everything: nothing reaches
+    # the sea, and every unit of source is accounted for.
+    elevation = np.array([40.0, 30.0, 20.0, -5.0])
+    is_ocean = np.array([False, False, False, True])
+    flow_target = np.array([1, 2, 3, -1])
+    source = np.array([1.0, 1.0, 1.0, 0.0])
+    retain = np.array([0.0, 1.0, 0.0, 0.0])
+    through, deposited = hydrology.route_downstream(elevation, is_ocean, flow_target, source, retain_fraction=retain)
+    assert deposited[1] == 2.0
+    assert deposited[3] == 1.0  # only node 2's own source gets past the lake
+    assert through[2] == 1.0
+    assert deposited.sum() == pytest.approx(source.sum(), abs=1e-15)
+
+
+def test_apply_erosion_with_lake_sediment_capture_still_closes_the_ledgers():
+    # #1285: capture changes where sediment settles, never how much. Same closure checks as the
+    # default path, and the option is off (class default) unless a world asks for it.
+    from app import continental_ledger
+
+    world = generate_world(seed=3, num_plates=8)
+    assert world.lake_sediment_capture is False
+    world.lake_sediment_capture = True
+    for _ in range(2):
+        tracked_before = _tracked_continental_m3(world)
+        result = erosion.apply_erosion(world, years=5_000_000)
+        budget = result.budget
+        assert np.isclose(budget["deposited_m3"], budget["removed_m3"], rtol=1e-9)
+        assert np.isclose(
+            budget["continental_deposited_m3"] + budget["continental_discarded_m3"],
+            budget["continental_removed_m3"], rtol=1e-9,
+        )
+        assert np.isclose(_tracked_continental_m3(world), tracked_before, rtol=1e-12)
+    assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] >= 0.0

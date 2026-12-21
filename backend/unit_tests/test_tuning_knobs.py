@@ -281,3 +281,17 @@ def test_collision_uplift_reach_at_zero_thickens_less_than_its_own_default():
     default_hc, _ = _stepped_crust_and_relief(2, 4, collision_uplift_reach_multiplier=1.0)
     zero_reach_hc, _ = _stepped_crust_and_relief(2, 4, collision_uplift_reach_multiplier=0.0)
     assert default_hc > zero_reach_hc
+
+
+def test_old_pickle_without_groundwater_options_loads_with_them_off():
+    # #1285: saves written before the groundwater and lake-capture options keep the class
+    # defaults, so loading never changes an old world's hydrology.
+    from app import persistence
+
+    world = _generated(5)
+    for field in ("groundwater_share", "groundwater_reach_km", "lake_sediment_capture"):
+        world.__dict__.pop(field, None)
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.groundwater_share == 0.0
+    assert loaded.groundwater_reach_km is None
+    assert loaded.lake_sediment_capture is False

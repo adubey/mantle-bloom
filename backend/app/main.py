@@ -465,6 +465,10 @@ class ControlsRequest(BaseModel):
     simulate_glacier_march: bool | None = None
     lake_step_years: float | None = None
     lake_stop_mode: str | None = None
+    # Groundwater bypass and lake sediment capture (#1285).
+    groundwater_share: float | None = None
+    groundwater_reach_km: float | None = None
+    lake_sediment_capture: bool | None = None
     lake_max_substeps: int | None = None
     glacier_step_years: float | None = None
     glacier_stop_mode: str | None = None
@@ -2747,6 +2751,10 @@ def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
     ):
         if value is not None and (not np.isfinite(value) or value < lo or value > hi):
             raise HTTPException(status_code=400, detail=f"{name} must be in [{lo:g}, {hi:g}] (got {value})")
+    if req.groundwater_share is not None and not (np.isfinite(req.groundwater_share) and 0.0 <= req.groundwater_share <= 1.0):
+        raise HTTPException(status_code=400, detail=f"groundwater_share must be in [0, 1] (got {req.groundwater_share})")
+    if req.groundwater_reach_km is not None and not (np.isfinite(req.groundwater_reach_km) and req.groundwater_reach_km >= 0.0):
+        raise HTTPException(status_code=400, detail=f"groundwater_reach_km must be >= 0, 0 meaning unlimited (got {req.groundwater_reach_km})")
     for name, value in (
         ("lake_max_substeps", req.lake_max_substeps),
         ("glacier_max_substeps", req.glacier_max_substeps),
@@ -2769,6 +2777,14 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
         world.lake_step_years = float(req.lake_step_years)
     if req.lake_stop_mode is not None:
         world.lake_stop_mode = req.lake_stop_mode
+    if req.groundwater_share is not None:
+        world.groundwater_share = float(req.groundwater_share)
+    if req.groundwater_reach_km is not None:
+        # 0 clears the cap: an omitted field and a JSON null both mean "leave unchanged"
+        # (the animation queue drops nulls), so unlimited needs its own value.
+        world.groundwater_reach_km = float(req.groundwater_reach_km) or None
+    if req.lake_sediment_capture is not None:
+        world.lake_sediment_capture = bool(req.lake_sediment_capture)
     if req.lake_max_substeps is not None:
         world.lake_max_substeps = int(req.lake_max_substeps)
     if req.glacier_step_years is not None:
@@ -3047,6 +3063,9 @@ def _controls_state(world: World) -> dict:
         "simulate_glacier_march": world.simulate_glacier_march,
         "lake_step_years": world.lake_step_years,
         "lake_stop_mode": world.lake_stop_mode,
+        "groundwater_share": world.groundwater_share,
+        "groundwater_reach_km": world.groundwater_reach_km,
+        "lake_sediment_capture": world.lake_sediment_capture,
         "lake_max_substeps": world.lake_max_substeps,
         "glacier_step_years": world.glacier_step_years,
         "glacier_stop_mode": world.glacier_stop_mode,

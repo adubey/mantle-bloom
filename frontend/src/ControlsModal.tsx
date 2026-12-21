@@ -8,6 +8,7 @@ interface Props {
   seaLevelM: number;
   solarMultiplier: number;
   iceAgePeriodYears: number;
+  groundwaterShare: number;
   simulatePlateMovement: boolean;
   simulateClimateBiomes: boolean;
   faultDeformationMode: string;
@@ -20,6 +21,7 @@ interface Props {
   onSeaLevelChange: (v: number) => void;
   onSolarMultiplierChange: (v: number) => void;
   onIceAgePeriodChange: (v: number) => void;
+  onGroundwaterShareChange: (v: number) => void;
   onSimulatePlateMovementChange: (v: boolean) => void;
   onSimulateClimateBiomesChange: (v: boolean) => void;
   onFaultDeformationModeChange: (v: string) => void;
@@ -122,6 +124,7 @@ export default function ControlsModal({
   seaLevelM,
   solarMultiplier,
   iceAgePeriodYears,
+  groundwaterShare,
   simulatePlateMovement,
   simulateClimateBiomes,
   faultDeformationMode,
@@ -134,6 +137,7 @@ export default function ControlsModal({
   onSeaLevelChange,
   onSolarMultiplierChange,
   onIceAgePeriodChange,
+  onGroundwaterShareChange,
   onSimulatePlateMovementChange,
   onSimulateClimateBiomesChange,
   onFaultDeformationModeChange,
@@ -336,6 +340,25 @@ export default function ControlsModal({
               {iceAgePeriodYears === 0
                 ? "No glacial cycle — climate is driven only by tectonics, insolation and the solar-heat slider."
                 : "Full period of a slow glacial↔interglacial temperature swing. Glacial maxima cool the whole world, spread polar ice over the sea, and lower sea level as ice sheets lock up ocean water."}
+            </div>
+
+            <div style={{ borderTop: "1px solid #333", paddingTop: 14, marginBottom: 16 }}>
+              <label style={{ display: "block", marginBottom: 6 }}>
+                Rain that bypasses surface transport: {Math.round(groundwaterShare * 100)}%
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={groundwaterShare}
+                  onChange={(e) => onGroundwaterShareChange(Number(e.target.value))}
+                  style={{ width: "100%" }}
+                />
+              </label>
+              <div style={{ fontSize: 11, color: "#999" }}>
+                Share of rain runoff that travels as groundwater past lakes and closed basins and re-enters rivers
+                downstream. Default from the global baseflow index (Xie et al. 2024). Applies from the next step.
+              </div>
             </div>
 
             <div style={{ borderTop: "1px solid #333", paddingTop: 14 }}>

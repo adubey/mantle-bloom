@@ -639,6 +639,17 @@ class World:
     #   after glacier_max_substeps substeps, then hold and scale flows for the remainder).
     lake_step_years: float = 1000.0
     lake_stop_mode: str = "resolve"
+    # Groundwater and lake-sediment options (#1285). Class defaults are off, so old pickles and
+    # v5 saves load unchanged. Generation turning them on for new worlds is a later change.
+    # - groundwater_share: share of each land node's rain runoff that travels underground past
+    #   closed basins and re-enters at the first node that drains to the sea (global baseflow
+    #   index 59 +/- 7%, Xie et al. 2024). 0 = off.
+    # - groundwater_reach_km: optional cap on that distance (None = unlimited).
+    # - lake_sediment_capture: lakes keep all the sediment that reaches them, not only the
+    #   river-deposition fraction.
+    groundwater_share: float = 0.0
+    groundwater_reach_km: float | None = None
+    lake_sediment_capture: bool = False
     lake_max_substeps: int = 20
     glacier_step_years: float = 250.0
     glacier_stop_mode: str = "resolve"

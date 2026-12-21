@@ -98,7 +98,7 @@ from scipy.sparse.csgraph import connected_components
 
 from .. import cratons, geometry, healpix_grid, planet, trace
 from . import _routing_rust as _routing_rust
-from . import _glacier_rust, _lakes_rust, _spill_path_rust, breaching, lakes, river_substeps
+from . import _glacier_rust, _lakes_rust, _spill_path_rust, breaching, groundwater, lakes, river_substeps
 from ..elevation_lines import DEFAULT_NODE_DENSITY as DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, line_spacing_rad
 from ..spatial_index import SpatialIndex
 
@@ -519,6 +519,11 @@ class LandWaterLedger:
     stranded_overflow_m3: float
     land_sink_settlement_m3: float
     lake_to_glacier_m3: float = 0.0
+    # Groundwater bypass (#1285). `groundwater_bypass_m3` is rain runoff moved between land
+    # nodes, a diagnostic that cancels. `groundwater_to_ocean_m3` is the part that re-emerges at
+    # the sea; it is already inside `ocean_export_m3`, so neither term enters the residual.
+    groundwater_bypass_m3: float = 0.0
+    groundwater_to_ocean_m3: float = 0.0
 
     @property
     def residual_m3(self) -> float:
@@ -2486,6 +2491,22 @@ def compute_hydrology(
     # temperature.
     bare_snowmelt_source_m3 = meltwater_m3_per_yr(ice.bare_snowmelt_depth_m, areas, years)
     ice_release_source_m3 = meltwater_m3_per_yr(ice.ice_release_depth_m, areas, years)
+    # Rain runoff that travels underground past closed basins (#1285). Relocated before any
+    # routing, so rivers, the lake supply and the #867 march all see the moved water. The
+    # ledger's rain input stays the unrelocated amount (`rain_runoff_pre_m3`).
+    rain_runoff_pre_m3 = dry_runoff_m3.copy()
+    groundwater_share = float(getattr(world, "groundwater_share", 0.0))
+    groundwater_to_ocean_m3_per_yr = np.zeros(n)
+    groundwater_moved_m3_per_yr = 0.0
+    if groundwater_share > 0.0:
+        gw_emergence = groundwater.groundwater_emergence(
+            forest, is_ocean, points, getattr(world, "groundwater_reach_km", None),
+            planet.radius_m(world),
+        )
+        relocation = groundwater.relocate_groundwater(dry_runoff_m3, groundwater_share, gw_emergence, is_ocean)
+        dry_runoff_m3 = relocation.runoff_m3
+        groundwater_to_ocean_m3_per_yr = relocation.to_ocean_m3
+        groundwater_moved_m3_per_yr = relocation.moved_m3
     dry_runoff_m3 += bare_snowmelt_source_m3
     on_ice = new_glacier_depth >= GLACIER_VISIBLE_DEPTH_M
     ice_water_targets, ice_water_head = _glacier_water_targets(
@@ -2657,7 +2678,7 @@ def compute_hydrology(
     )
     # The steady sources the #867 river march re-routes on its cut terrain (see
     # HydrologyFields.river_source_m3_per_yr); the march reads them off the cache below.
-    march_source_m3_per_yr = dry_runoff_m3 + meltwater_source_m3 + overflow_source
+    march_source_m3_per_yr = dry_runoff_m3 + meltwater_source_m3 + overflow_source + groundwater_to_ocean_m3_per_yr
     # Exported overflow is river water too, so an outlet river holds its share of `V = Q tau`.
     # It is a separate reservoir pass because lake supply had to be settled before the lake
     # solve produced it; the reservoir law is linear in inflow, so the two passes add.
@@ -2713,6 +2734,7 @@ def compute_hydrology(
     lake_water_ledger = replace(phase_ledger, residual_m3=liquid_residual_m3 + ice_residual_m3)
     through_m3 = (river_route.routed_m3 + overflow_route.routed_m3) / interval_years + wet_through
     settled_m3 = river_route.settled_m3 / interval_years + wet_settled + overflow_settled
+    settled_m3 += groundwater_to_ocean_m3_per_yr
     settled_m3 += np.where(is_ocean, meltwater_source_m3, 0.0)
     river_water_m = (
         np.divide(river_route.storage_m3 + overflow_route.storage_m3, areas, out=np.zeros(n), where=areas > 0.0)
@@ -2721,7 +2743,7 @@ def compute_hydrology(
     river_ledger = _merge_river_passes(river_route, overflow_route)
     land = ~is_ocean
     rain_m3 = (
-        float((wet_precip_m3 + dry_runoff_m3 - bare_snowmelt_source_m3 + dry_et_m3)[land].sum())
+        float((wet_precip_m3 + rain_runoff_pre_m3 + dry_et_m3)[land].sum())
         + float(ice_rain_m3.sum())
     ) * interval_years
     meltwater_m3 = (
@@ -2733,6 +2755,7 @@ def compute_hydrology(
         river_route.ledger.ocean_export_m3 + phase_ledger.overflow_to_ocean_m3
         + float(wet_settled[is_ocean].sum()) * interval_years
         + float(meltwater_source_m3[is_ocean].sum()) * interval_years
+        + float(groundwater_to_ocean_m3_per_yr.sum()) * interval_years
     )
     land_water_ledger = None if not has_interval else LandWaterLedger(
         rain_m3=rain_m3,
@@ -2748,6 +2771,8 @@ def compute_hydrology(
         stranded_overflow_m3=overflow_route.ledger.land_settlement_m3,
         land_sink_settlement_m3=float(external_supply[land & ~lake_owned].sum()) * interval_years,
         lake_to_glacier_m3=lake_to_glacier_m3,
+        groundwater_bypass_m3=groundwater_moved_m3_per_yr * interval_years,
+        groundwater_to_ocean_m3=float(groundwater_to_ocean_m3_per_yr.sum()) * interval_years,
     )
     glacier_water_ledger = None if not has_interval else ice_sheet.update_glacier_water_account(
         world.glacier_water_account_m3, ice.ledger, ice.frozen_precipitation
