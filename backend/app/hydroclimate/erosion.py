@@ -1868,6 +1868,14 @@ def _spread_coastal_leveling(
     return result, tagged_result
 
 
+def _capture_in_lakes(retain_fraction: np.ndarray, lake_depth: np.ndarray, is_ocean: np.ndarray) -> np.ndarray:
+    """Raise the settle-out fraction to 1 on every lake node (#1285): a lake traps everything
+    that reaches it. `_spread_lake_sediment` then spreads what settles over the whole water
+    body. `route_downstream` conserves exactly at a fraction of 1."""
+    captured = (lake_depth > hydrology.LAKE_MIN_VISIBLE_DEPTH_M) & ~is_ocean
+    return np.where(captured, 1.0, retain_fraction)
+
+
 @trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
 def apply_erosion(
     world: "World",
@@ -2300,6 +2308,8 @@ def apply_erosion(
     # conserves the routed total exactly at any fraction in [0, 1)).
     deposition_fraction = float(np.clip(DEPOSITION_FRACTION * world.river_deposition_multiplier, 0.0, 0.95))
     retain_fraction = np.where(is_depositing, deposition_fraction, 0.0)
+    if getattr(world, "lake_sediment_capture", False):
+        retain_fraction = _capture_in_lakes(retain_fraction, hydro.lake_depth, is_ocean_node)
     water_routed_vol = water_routed_amount * area
     _, water_routed_deposit = hydrology.route_downstream(
         elevation, is_ocean_node, hydro.flow_target, water_routed_vol, retain_fraction=retain_fraction

@@ -835,6 +835,11 @@ hydroclimate/ice_sheet.py         every-step glacier solve, called from hydrolog
                      (an ordered-upwind numba sweep on the k-NN graph), books an ice ledger,
                      and diagnoses balance flux and the basal sliding speed erosion.py's
                      glacial abrasion reads (see simulation-model/lakes-and-rivers.md#glaciation)
+hydroclimate/groundwater.py        rain runoff that bypasses surface transport (#1285): groundwater_emergence names
+                     the node past each closed basin where groundwater re-enters, relocate_groundwater
+                     moves World.groundwater_share of each node's runoff there (conserving; water
+                     whose rim opens on the sea is booked as submarine discharge) -- called from
+                     hydrology.compute_hydrology before any routing;
 hydroclimate/lakes.py              every-step lake growth/evaporation/merge/split/silt, an explicit n-ary
                      tree of Lake objects built from a depression-hierarchy pass over
                      hydroclimate/hydrology.py's own k-NN graph -- called from hydrology.compute_hydrology,

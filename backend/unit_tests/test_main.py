@@ -2562,6 +2562,26 @@ def test_controls_glacier_march_round_trip(client):
     assert _default_session.world.simulate_glacier_march is False
 
 
+def test_controls_groundwater_options_round_trip_and_validation(client):
+    # #1285: loaded and old worlds report the options off; the controls route validates ranges.
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    defaults = client.get("/world/controls").json()
+    assert defaults["groundwater_share"] == world.groundwater_share
+    assert defaults["groundwater_reach_km"] is None or defaults["groundwater_reach_km"] > 0
+    resp = client.post("/world/controls", json={
+        "groundwater_share": 0.35, "groundwater_reach_km": 400, "lake_sediment_capture": True,
+    })
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["groundwater_share"] == 0.35
+    assert body["groundwater_reach_km"] == 400.0
+    assert body["lake_sediment_capture"] is True
+    assert world.groundwater_share == 0.35 and world.lake_sediment_capture is True
+    for bad_payload in ({"groundwater_share": -0.1}, {"groundwater_share": 1.5}, {"groundwater_reach_km": 0}):
+        assert client.post("/world/controls", json=bad_payload).status_code == 400
+
+
 def test_controls_time_step_and_stop_mode_round_trip_and_validation(client):
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
     world = _default_session.world

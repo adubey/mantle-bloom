@@ -958,6 +958,10 @@ export type ControlsState = {
   simulate_glacier_march: boolean;
   lake_step_years: number;
   lake_stop_mode: StopMode;
+  // Share of rain runoff that travels underground past lakes and closed basins (#1285).
+  groundwater_share: number;
+  groundwater_reach_km: number | null;
+  lake_sediment_capture: boolean;
   lake_max_substeps: number;
   glacier_step_years: number;
   glacier_stop_mode: StopMode;
@@ -1007,6 +1011,7 @@ export function updateControls(worldId: WorldId, controls: {
   simulateGlacierMarch?: boolean;
   lakeStepYears?: number;
   lakeStopMode?: StopMode;
+  groundwaterShare?: number;
   lakeMaxSubsteps?: number;
   glacierStepYears?: number;
   glacierStopMode?: StopMode;
@@ -1032,6 +1037,7 @@ export function updateControls(worldId: WorldId, controls: {
       simulate_glacier_march: controls.simulateGlacierMarch,
       lake_step_years: controls.lakeStepYears,
       lake_stop_mode: controls.lakeStopMode,
+      groundwater_share: controls.groundwaterShare,
       lake_max_substeps: controls.lakeMaxSubsteps,
       glacier_step_years: controls.glacierStepYears,
       glacier_stop_mode: controls.glacierStopMode,

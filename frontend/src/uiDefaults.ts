@@ -63,6 +63,10 @@ export const DEFAULT_PLANET_VALUES: PlanetValues = {
 // match the UI defaults above. Plate step years travel on step/Play, and
 // keep-land-off-poles / glacier march travel on the generate request itself,
 // so none of those belong here.
+// Matching backend groundwater.GROUNDWATER_SHARE_DEFAULT, the share a newly generated world
+// gets (#1285). Used only until the world's own controls load, so a loaded old save shows 0%.
+export const DEFAULT_GROUNDWATER_SHARE = 0.6;
+
 export function freshWorldControls(): {
   lakeStepYears: number;
   lakeStopMode: StopMode;
