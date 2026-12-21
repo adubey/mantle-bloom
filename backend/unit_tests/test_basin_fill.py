@@ -13,29 +13,30 @@ ELEVATION = np.array([-100, -100, 50, 120, 400, 400, 60, 40, 60, 600, 620, 640, 
 BASIN = [6, 7, 8]
 
 
-def _fixture(precip_mm: float, pet_mm: float = 800.0):
-    angle = 0.05 * np.arange(N)
-    points = np.stack([np.cos(angle), np.sin(angle), np.zeros(N)], axis=1)
-    idx = np.arange(N)
-    neighbor_idx = np.stack([np.clip(idx - 1, 0, N - 1), np.clip(idx + 1, 0, N - 1)], axis=1)
-    ocean = ELEVATION < 0.0
-    reverse, undirected = basin_fill._graphs(points, neighbor_idx, 6371.0)
+def _fixture(z, precip_mm, pet_mm: float = 800.0, radius_km: float = 6371.0):
+    n = len(z)
+    angle = 0.05 * np.arange(n)
+    points = np.stack([np.cos(angle), np.sin(angle), np.zeros(n)], axis=1)
+    idx = np.arange(n)
+    neighbor_idx = np.stack([np.clip(idx - 1, 0, n - 1), np.clip(idx + 1, 0, n - 1)], axis=1)
+    reverse, undirected = basin_fill._graphs(points, neighbor_idx, radius_km)
     return {
-        "ocean": ocean, "neighbor_idx": neighbor_idx, "reverse": reverse, "undirected": undirected,
-        "area_km2": np.full(N, 10_000.0), "precipitation_mm": np.full(N, precip_mm), "pet_mm": np.full(N, pet_mm),
+        "ocean": np.asarray(z) < 0.0, "neighbor_idx": neighbor_idx, "reverse": reverse, "undirected": undirected,
+        "area_km2": np.full(n, 10_000.0), "precipitation_mm": np.broadcast_to(np.asarray(precip_mm, dtype=float), (n,)).copy(),
+        "pet_mm": np.full(n, pet_mm),
     }
 
 
-def _fill(precip_mm: float, share: float = 0.0, pet_mm: float = 800.0, z=ELEVATION):
-    f = _fixture(precip_mm, pet_mm)
+def _fill(precip_mm, share: float = 0.0, pet_mm: float = 800.0, z=ELEVATION, radius_km: float = 6371.0):
+    f = _fixture(z, precip_mm, pet_mm, radius_km)
     return basin_fill.overflow_fill(
-        z.copy(), f["ocean"], f["neighbor_idx"], f["reverse"], f["undirected"], f["area_km2"],
+        np.asarray(z, dtype=float).copy(), f["ocean"], f["neighbor_idx"], f["reverse"], f["undirected"], f["area_km2"],
         f["precipitation_mm"], f["pet_mm"], share, 0.0,
     )
 
 
 def test_overflowing_basin_is_filled_to_its_spill_path_at_the_drainage_gradient():
-    z, log = _fill(precip_mm=1500.0)
+    z, log, _ = _fill(precip_mm=1500.0)
     assert log[0]["overflowing"] == 1
     # The basin now drains: every basin node sits at or above the rim, climbing away from it.
     assert np.all(z[BASIN] >= ELEVATION[4] - 1e-9)
@@ -48,7 +49,7 @@ def test_overflowing_basin_is_filled_to_its_spill_path_at_the_drainage_gradient(
 
 
 def test_arid_basin_stays_closed():
-    z, log = _fill(precip_mm=100.0)
+    z, log, _ = _fill(precip_mm=100.0)
     assert np.array_equal(z, ELEVATION)
     assert log[0]["overflowing"] == 0
 
@@ -56,15 +57,15 @@ def test_arid_basin_stays_closed():
 def test_basin_holding_a_sub_sea_node_stays_closed():
     z0 = ELEVATION.copy()
     z0[7] = -30.0
-    z, _ = _fill(precip_mm=1500.0, z=z0)
+    z, _, _ = _fill(precip_mm=1500.0, z=z0)
     assert np.array_equal(z, z0)
 
 
 def test_raising_the_groundwater_share_stops_a_marginal_basin_overflowing():
     # Rain on the lake alone (700) falls short of evaporation (800); only runoff from the
     # plateau can make it overflow, and the bypass takes that away (D7).
-    surface, _ = _fill(precip_mm=700.0, share=0.0)
-    bypassed, _ = _fill(precip_mm=700.0, share=1.0)
+    surface, _, _ = _fill(precip_mm=700.0, share=0.0)
+    bypassed, _, _ = _fill(precip_mm=700.0, share=1.0)
     runoff = float(breaching.runoff_mm(np.array([700.0]), np.array([800.0]))[0])
     assert runoff * 5 > (800.0 - 700.0) * 3  # the plateau's runoff can cover the lake's deficit
     assert surface[BASIN].max() > ELEVATION[BASIN].max()
@@ -72,10 +73,36 @@ def test_raising_the_groundwater_share_stops_a_marginal_basin_overflowing():
 
 
 def test_fill_converges_and_never_lowers_ground():
-    z, log = _fill(precip_mm=1500.0)
-    assert len(log) < basin_fill.MAX_PASSES
-    assert log[-1]["overflowing"] == 0 or log[-1]["pass"] == len(log) - 1
+    z, log, _ = _fill(precip_mm=1500.0)
+    z, log, converged = _fill(precip_mm=1500.0)
+    assert converged and len(log) < basin_fill.MAX_PASSES
     assert np.all(z >= ELEVATION)
+
+
+def test_pit_whose_catchment_is_only_its_own_surface_does_not_crash():
+    # Both rims drain to sea, so no runoff reaches the pit: supply is rain on the lake alone.
+    z0 = np.array([-100.0, 400.0, 50.0, 400.0, -100.0])
+    wet, _, converged = _fill(precip_mm=1500.0, z=z0)
+    assert converged and wet[2] > z0[2]
+    dry, _, _ = _fill(precip_mm=100.0, z=z0)
+    assert np.array_equal(dry, z0)
+
+
+def test_a_wet_basin_does_not_raise_a_dry_basin_beside_it():
+    z0 = np.array([-100, 400, 50, 300, 60, 500, 600, 400, -100, 400, 50, 400, -100], dtype=float)
+    rain = np.zeros(len(z0))
+    rain[10] = 1500.0
+    z, log, _ = _fill(precip_mm=rain, z=z0)
+    assert log[0]["overflowing"] == 1 and log[0]["closed_basins"] == 2
+    assert z[10] > z0[10]
+    kept = [2, 3, 4]
+    assert np.array_equal(z[kept], z0[kept])
+
+
+def test_drainage_gradient_scales_with_the_planet_radius():
+    big, _, _ = _fill(precip_mm=1500.0, radius_km=2 * 6371.0)
+    small, _, _ = _fill(precip_mm=1500.0, radius_km=6371.0)
+    assert (big[7] - big[6]) == pytest.approx(2.0 * (small[7] - small[6]), rel=1e-6)
 
 
 def test_write_raise_books_cover_and_keeps_elevation_backed():
@@ -151,3 +178,10 @@ def test_fill_runs_only_on_synthetic_relief_worlds_and_can_be_switched_off(monke
     world = generate_world(5, node_density=0.5, land_fraction=0.29, cratons_first=True, synthetic_relief=True)
     assert len(calls) == 1 and calls[0].converged
     assert any("Filled overflowing closed basins" in str(event) for event in world.events)
+
+
+def test_generation_rejects_a_groundwater_share_outside_zero_to_one():
+    from app.world import generate_world
+
+    with pytest.raises(ValueError):
+        generate_world(5, num_plates=6, node_density=0.5, groundwater_share=1.5)

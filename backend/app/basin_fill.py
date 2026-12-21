@@ -9,12 +9,18 @@ sediment raises it: the raise is booked as mobile cover on the crust through iso
 backing (`lithosphere.crustal_thickness_for_elevation`), so Hc, cover and elevation stay
 consistent and the stress invariants hold.
 
-Whether a basin overflows uses the same water balance the lakes will see: rain on the full
-lake plus the runoff of the rest of its catchment that stays on the surface, less open-water
-evaporation. With groundwater bypass on, a share of that runoff travels underground past the
+Whether a basin overflows uses the water balance the lakes will see, as an approximation: rain
+on the full lake plus the runoff of the rest of its catchment that stays on the surface, less
+open-water evaporation (Fu-Budyko runoff against `breaching.open_water_evaporation_mm`, as the
+lake supply pairs them). It ignores snow and glacier melt, the ice-free fraction, sublimation and
+sub-cell hypsometry, which mostly make it fill less, not more. With groundwater bypass on, a share of that runoff travels underground past the
 basin (`groundwater.py`), so only `1 - share` of it counts (D7 of the #1285 plan); a basin that
 the bypass already keeps from overflowing is left closed, so terrain is not raised for no lake
 benefit.
+
+The raise creates crustal volume at generation with no source reservoir: it is part of the
+generated initial state, not a step's flux. `finish_generation` seeds the continental-ledger
+baseline after the fill, so step ledgers start from the filled world.
 """
 
 from dataclasses import asdict, dataclass, field
@@ -24,10 +30,11 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from . import lithosphere, synthetic_relief
+from . import lithosphere, planet, synthetic_relief
+from .elevation_lines import effective_is_continental_from_codes
 from .hydroclimate import breaching, lakes
 from .hydroclimate.erosion import climate_grid_indices
-from .plates import PLANET_RADIUS_KM, gather_node_positions
+from .plates import gather_node_positions
 
 if TYPE_CHECKING:
     from .world import World
@@ -67,6 +74,7 @@ class FillReport:
             f"by {self.mean_raise_m:.0f} m on average (up to {self.max_raise_m:.0f} m, "
             f"{self.fill_volume_km3:,.0f} km3, {self.passes} passes, backing error "
             f"p95 {self.backing_error_m_p95:.1e}, max {self.backing_error_m_max:.1e} m); land above sea level x{self.land_area_ratio:.4f}; "
+            f"{'' if self.converged else 'NOT CONVERGED after the pass limit; '}"
             f"closed depressions over 100 m deep {100.0 * before.get('100', 0.0):.1f}% -> "
             f"{100.0 * after.get('100', 0.0):.1f}% of land."
         )
@@ -134,8 +142,9 @@ def overflow_fill(
     pet_mm: np.ndarray,
     groundwater_share: float,
     sea_level_m: float,
-) -> tuple[np.ndarray, list[dict]]:
-    """Return the filled elevation and a per-pass log.
+) -> tuple[np.ndarray, list[dict], bool]:
+    """Return the filled elevation, a per-pass log and whether the loop settled (no closed basin
+    overflowed) before `MAX_PASSES`.
 
     Each pass finds the closed land components, sums the water each would see (rain on its
     full surface plus the surface share of its catchment's runoff) against open-water
@@ -146,10 +155,12 @@ def overflow_fill(
     runoff = breaching.runoff_mm(precipitation_mm, pet_mm) * (1.0 - groundwater_share)
     z = z0.copy()
     log: list[dict] = []
+    converged = False
     for iteration in range(MAX_PASSES):
         spill = synthetic_relief._flood(reverse, np.where(ocean, z, np.inf), z, None)
         closed = land & np.isfinite(spill) & (spill > z + MIN_RAISE_M)
         if not closed.any():
+            converged = True
             break
         idx = np.flatnonzero(closed)
         ncomp, comp = connected_components(undirected[closed][:, closed], directed=False)
@@ -158,7 +169,8 @@ def overflow_fill(
         in_comp = label >= 0
         catch = np.where(land, label[_descent_sink(z, neighbor_idx, ocean)], -1)
         outside = (catch >= 0) & ~in_comp
-        supply = np.bincount(catch[outside], weights=(runoff * area_km2)[outside], minlength=ncomp)
+        # bincount of an empty selection is integer-typed, so build supply as a float array.
+        supply = np.bincount(catch[outside], weights=(runoff * area_km2)[outside], minlength=ncomp).astype(float)
         supply += np.bincount(label[in_comp], weights=(precipitation_mm * area_km2)[in_comp], minlength=ncomp)
         loss = np.bincount(label[in_comp], weights=(pet_mm * area_km2)[in_comp], minlength=ncomp)
         holed = np.bincount(label[in_comp], weights=(z[in_comp] <= sea_level_m).astype(float), minlength=ncomp) > 0
@@ -170,16 +182,16 @@ def overflow_fill(
             "holed": int(holed.sum()),
         })
         if not overflow.any():
+            converged = True
             break
-        order = np.lexsort((z[idx], comp))
-        first = np.r_[True, comp[order][1:] != comp[order][:-1]]
-        floors = idx[order][first]  # lowest node per component, by component label
+        # Every node of a basin that stays closed is a flood seed at its own height, so the flood
+        # neither raises it nor routes another basin's outlet across it.
         seeds = np.where(ocean, z, np.inf)
-        kept_floors = floors[~overflow]
-        seeds[kept_floors] = z[kept_floors]
+        kept = in_comp & ~overflow[np.where(in_comp, label, 0)]
+        seeds[kept] = z[kept]
         level = synthetic_relief._flood(reverse, seeds, z, synthetic_relief.DRAIN_GRADIENT_M_PER_KM * reverse.data)
         z = np.where(land & np.isfinite(level), np.maximum(z, level), z)
-    return z, log
+    return z, log, converged
 
 
 def write_raise(world: "World", z_target: np.ndarray) -> None:
@@ -205,10 +217,15 @@ def write_raise(world: "World", z_target: np.ndarray) -> None:
             - lithosphere.crustal_thickness_for_elevation(z_old, hm, rho)
         )
         d_hc = np.where(up, np.maximum(d_hc, 0.0), 0.0)
+        # Only continental crust's raise is continental-derived cover; an oceanic-coded node is
+        # booked as plain cover.
+        continental = effective_is_continental_from_codes(
+            plate.collect("crust_type_code"), plate.crust_type == "continental"
+        )
         plate.set_fields_on_plate(
             crustal_thickness_m=hc_old + d_hc,
             mobile_cover_m=plate.collect("mobile_cover_m") + d_hc,
-            mobile_cover_continental_m=plate.collect("mobile_cover_continental_m") + d_hc,
+            mobile_cover_continental_m=plate.collect("mobile_cover_continental_m") + np.where(continental, d_hc, 0.0),
         )
         lithosphere.sync_plate_elevation(plate)
 
@@ -226,19 +243,19 @@ def fill_overflowing_basins(world: "World") -> FillReport:
     ocean = np.asarray(cache.is_ocean)
     hypsometry = cache.hypsometry or lakes.CellHypsometry.whole_cells(cache.elevation)
     area_km2 = np.asarray(hypsometry.area_m2) / 1e6
-    reverse, undirected = _graphs(points, neighbor_idx, PLANET_RADIUS_KM)
+    reverse, undirected = _graphs(points, neighbor_idx, planet.radius_km(world))
     rows, cols = climate_grid_indices(points, *climate_cache.precipitation_mm.shape)
     precipitation_mm = np.asarray(climate_cache.precipitation_mm)[rows, cols]
     pet_mm = breaching.open_water_evaporation_mm(np.asarray(climate_cache.air_temperature_c)[rows, cols])
     z_before = np.asarray(cache.elevation, dtype=float)
     land = ~ocean
     report = FillReport(depression_share_before=depression_share(reverse, z_before, ocean, area_km2))
-    z_fill, log = overflow_fill(
+    z_fill, log, converged = overflow_fill(
         z_before, ocean, neighbor_idx, reverse, undirected, area_km2, precipitation_mm, pet_mm,
         float(getattr(world, "groundwater_share", 0.0)), float(world.sea_level_m),
     )
     report.pass_log = log
-    report.converged = not log or log[-1]["overflowing"] == 0
+    report.converged = converged
     raised = land & (z_fill > z_before + MIN_RAISE_M)
     report.depression_share_after = report.depression_share_before
     if not raised.any():

@@ -1140,6 +1140,8 @@ def generate_world_progress(
         **planet_overrides,
     )
     world.groundwater_share = GROUNDWATER_SHARE_DEFAULT if groundwater_share is None else float(groundwater_share)
+    if not 0.0 <= world.groundwater_share <= 1.0:
+        raise ValueError(f"groundwater_share must be in [0, 1] (got {world.groundwater_share})")
     world.lake_sediment_capture = True
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
