@@ -620,7 +620,7 @@ cheaper per long step, see simulation-model/lakes-and-rivers.md#glaciation), `Wo
 (default `1000.0`, range `50`–`1000` yr), `World.groundwater_share` (default `0.0` = off, range `0`–`1`; the share of each land node's
 rain runoff that travels underground past closed basins and lakes and re-enters at the first
 node that drains to the sea, global baseflow index 59 ± 7%, Xie et al. 2024; every world keeps
-`0` until generation turns it on, which a later change does), `World.groundwater_reach_km`
+`0` on a loaded save; generation sets it to `0.6`), `World.groundwater_reach_km`
 (default `null` = unlimited; send `0` to clear a cap, since `null` means "unchanged"; otherwise a
 node farther than this from its emergence node keeps its water),
 `World.lake_sediment_capture` (default `false`; `true` makes every lake keep all the sediment

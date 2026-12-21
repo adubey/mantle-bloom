@@ -641,7 +641,7 @@ class World:
     lake_step_years: float = 1000.0
     lake_stop_mode: str = "resolve"
     # Groundwater and lake-sediment options (#1285). Class defaults are off, so old pickles and
-    # v5 saves load unchanged. Generation turning them on for new worlds is a later change.
+    # v5 saves load unchanged. `generate_world_progress` turns them on for new worlds.
     # - groundwater_share: share of each land node's rain runoff that travels underground past
     #   closed basins and re-enters at the first node that drains to the sea (global baseflow
     #   index 59 +/- 7%, Xie et al. 2024). 0 = off.
