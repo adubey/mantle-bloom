@@ -71,6 +71,23 @@ def test_ocean_bound_volume_is_reported_not_lost():
     assert result.runoff_m3.sum() + result.to_ocean_m3.sum() == pytest.approx(runoff.sum())
 
 
+def test_chained_roots_emerge_outside_every_catchment():
+    # Root A's outlet target (node 3) lies inside root B's catchment, whose own outlet is node 1:
+    # groundwater must reach node 1, not pool at node 3 (which drains into B's closed basin).
+    is_ocean = np.array([True, False, False, False, False])
+    forest = [_root([2, 3], 1), _root([4], 3)]
+    emergence = groundwater.groundwater_emergence(forest, is_ocean)
+    assert emergence.tolist() == [0, 1, 1, 1, 1]
+    result = groundwater.relocate_groundwater(np.array([0.0, 0.0, 0.0, 0.0, 10.0]), 1.0, emergence, is_ocean)
+    assert result.runoff_m3[1] == pytest.approx(10.0) and result.runoff_m3[3] == 0.0
+
+
+def test_out_of_range_share_is_rejected():
+    for share in (-0.1, 1.5):
+        with pytest.raises(ValueError):
+            groundwater.relocate_groundwater(np.ones(3), share, np.arange(3), np.zeros(3, dtype=bool))
+
+
 def test_zero_share_returns_the_input_unchanged():
     runoff = np.array([0.0, 3.0, 4.0])
     is_ocean = np.array([True, False, False])

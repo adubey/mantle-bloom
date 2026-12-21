@@ -58,9 +58,9 @@ Not all water below sea level is sea. If a bowl is cut off from the ocean, it ho
 
 Not all rain runs over the surface. About 60% of the water in an average river arrived as groundwater first: it soaked in, moved slowly through the ground, and seeped into a river further on. Because groundwater does not follow the surface, a closed basin does not collect all of its catchment's runoff. Much of it passes underneath and comes up past the rim.
 
-The model sends a share of each land node's rain runoff (60% in a new world) straight to the first node downstream of every closed basin, the point where the ground drains to the sea. Rivers there receive it, and the basin's lakes see less supply. The water is moved, not removed: it still reaches the sea or evaporates from the rivers. Where a basin's rim opens straight onto the sea, the water comes back as submarine groundwater discharge. The share is the "Rain that bypasses surface transport" slider in the Controls window; loaded saves keep it at 0% until you raise it. Snowmelt and glacier melt keep their surface routes.
+The model sends a share of each land node's rain runoff (60% is the intended default for new worlds) straight to the first node downstream of every closed basin, the point where the ground drains to the sea. Rivers there receive it, and the basin's lakes see less supply. The water is moved, not removed: it still reaches the sea or evaporates from the rivers. Where a basin's rim opens straight onto the sea, the water comes back as submarine groundwater discharge. The share is the "Rain that bypasses surface transport" slider in the Controls window; loaded saves keep it at 0% until you raise it. Snowmelt and glacier melt keep their surface routes.
 
-Lakes also keep the sediment that rivers bring them. With lake sediment capture on (the default for new worlds), a lake traps all of the mud and sand that reaches it, instead of letting part of it pass to the sea.
+Lakes also keep the sediment that rivers bring them. With lake sediment capture on (intended as the default for new worlds), a lake traps all of the mud and sand that reaches it, instead of letting part of it pass to the sea.
 
 ## How water wears land down and builds it up
 

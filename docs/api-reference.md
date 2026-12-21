@@ -614,11 +614,12 @@ simulation-model/lakes-and-rivers.md#glaciation, negative is clamped to `0`), `W
 cheaper per long step, see simulation-model/lakes-and-rivers.md#glaciation), `World.lake_step_years`
 (default `1000.0`, range `50`–`1000` yr), `World.groundwater_share` (default `0.0` = off, range `0`–`1`; the share of each land node's
 rain runoff that travels underground past closed basins and lakes and re-enters at the first
-node that drains to the sea, global baseflow index 59 ± 7%, Xie et al. 2024; newly generated
-worlds get `0.6`, loaded saves keep `0`), `World.groundwater_reach_km` (default `null` =
-unlimited, `> 0`; a node farther than this from its emergence node keeps its water),
+node that drains to the sea, global baseflow index 59 ± 7%, Xie et al. 2024; every world keeps
+`0` until generation turns it on, which a later change does), `World.groundwater_reach_km`
+(default `null` = unlimited; send `0` to clear a cap, since `null` means "unchanged"; otherwise a
+node farther than this from its emergence node keeps its water),
 `World.lake_sediment_capture` (default `false`; `true` makes every lake keep all the sediment
-that reaches it), `World.lake_stop_mode` (`"resolve"` default: lump
+that reaches it; not yet in the UI), `World.lake_stop_mode` (`"resolve"` default: lump
 remaining time into one slice once settled; `"exhaust"`: run every slice; `"max"`: stop on
 settle or after `World.lake_max_substeps` normal slices and lump the remaining time into one
 final slice), `World.lake_max_substeps` (default `20`, `>= 1`), `World.glacier_step_years`

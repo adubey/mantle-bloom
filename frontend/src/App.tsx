@@ -1944,6 +1944,7 @@ export default function App() {
       setSimulateClimateBiomes(DEFAULT_SIMULATE_CLIMATE_BIOMES);
       setSimulateGlacierMarch(DEFAULT_SIMULATE_GLACIER_MARCH);
       setLakeStepYears(DEFAULT_LAKE_STEP_YEARS);
+      setGroundwaterShare(controls.groundwater_share);
       setLakeStopMode(DEFAULT_LAKE_STOP_MODE);
       setLakeMaxSubsteps(DEFAULT_LAKE_MAX_SUBSTEPS);
       setGlacierStepYears(DEFAULT_GLACIER_STEP_YEARS);

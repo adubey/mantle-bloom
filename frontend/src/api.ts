@@ -960,6 +960,7 @@ export type ControlsState = {
   lake_stop_mode: StopMode;
   // Share of rain runoff that travels underground past lakes and closed basins (#1285).
   groundwater_share: number;
+  // API-only for now: no UI sends these two (updateControls forwards groundwaterShare only).
   groundwater_reach_km: number | null;
   lake_sediment_capture: boolean;
   lake_max_substeps: number;

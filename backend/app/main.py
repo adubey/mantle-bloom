@@ -2753,8 +2753,8 @@ def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
             raise HTTPException(status_code=400, detail=f"{name} must be in [{lo:g}, {hi:g}] (got {value})")
     if req.groundwater_share is not None and not (np.isfinite(req.groundwater_share) and 0.0 <= req.groundwater_share <= 1.0):
         raise HTTPException(status_code=400, detail=f"groundwater_share must be in [0, 1] (got {req.groundwater_share})")
-    if req.groundwater_reach_km is not None and not (np.isfinite(req.groundwater_reach_km) and req.groundwater_reach_km > 0.0):
-        raise HTTPException(status_code=400, detail=f"groundwater_reach_km must be > 0 (got {req.groundwater_reach_km})")
+    if req.groundwater_reach_km is not None and not (np.isfinite(req.groundwater_reach_km) and req.groundwater_reach_km >= 0.0):
+        raise HTTPException(status_code=400, detail=f"groundwater_reach_km must be >= 0, 0 meaning unlimited (got {req.groundwater_reach_km})")
     for name, value in (
         ("lake_max_substeps", req.lake_max_substeps),
         ("glacier_max_substeps", req.glacier_max_substeps),
@@ -2780,7 +2780,9 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
     if req.groundwater_share is not None:
         world.groundwater_share = float(req.groundwater_share)
     if req.groundwater_reach_km is not None:
-        world.groundwater_reach_km = float(req.groundwater_reach_km)
+        # 0 clears the cap: an omitted field and a JSON null both mean "leave unchanged"
+        # (the animation queue drops nulls), so unlimited needs its own value.
+        world.groundwater_reach_km = float(req.groundwater_reach_km) or None
     if req.lake_sediment_capture is not None:
         world.lake_sediment_capture = bool(req.lake_sediment_capture)
     if req.lake_max_substeps is not None:

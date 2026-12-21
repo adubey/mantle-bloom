@@ -2578,7 +2578,12 @@ def test_controls_groundwater_options_round_trip_and_validation(client):
     assert body["groundwater_reach_km"] == 400.0
     assert body["lake_sediment_capture"] is True
     assert world.groundwater_share == 0.35 and world.lake_sediment_capture is True
-    for bad_payload in ({"groundwater_share": -0.1}, {"groundwater_share": 1.5}, {"groundwater_reach_km": 0}):
+    cleared = client.post("/world/controls", json={"groundwater_reach_km": 0}).json()
+    assert cleared["groundwater_reach_km"] is None and world.groundwater_reach_km is None
+    omitted = client.post("/world/controls", json={"groundwater_reach_km": 250}).json()
+    assert omitted["groundwater_reach_km"] == 250.0
+    assert client.post("/world/controls", json={"groundwater_share": 0.5}).json()["groundwater_reach_km"] == 250.0
+    for bad_payload in ({"groundwater_share": -0.1}, {"groundwater_share": 1.5}, {"groundwater_reach_km": -1}):
         assert client.post("/world/controls", json=bad_payload).status_code == 400
 
 

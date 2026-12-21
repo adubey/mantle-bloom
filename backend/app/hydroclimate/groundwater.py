@@ -21,7 +21,7 @@ import numpy as np
 class GroundwaterRelocation:
     """Result of `relocate_groundwater`, all volumes in the caller's units (m^3/yr)."""
 
-    runoff_m3: np.ndarray  # runoff after relocation, land nodes only (ocean entries are zero)
+    runoff_m3: np.ndarray  # runoff after relocation (ocean entries are left as given)
     to_ocean_m3: np.ndarray  # submarine groundwater discharge, per ocean node
     moved_m3: float  # total volume moved between distinct nodes (land to land plus to ocean)
     to_ocean_total_m3: float
@@ -52,6 +52,14 @@ def groundwater_emergence(
         members = np.asarray(root.members, dtype=np.int64)
         emergence[members] = target
     emergence[is_ocean] = np.flatnonzero(is_ocean)
+    # A root merged later can open into a catchment finalized earlier (its outlet target is a
+    # member of another root), so follow the chain to the first node outside every root's
+    # catchment. Pointer doubling; a chain is at most the forest's depth long.
+    for _ in range(64):
+        onward = emergence[emergence]
+        if np.array_equal(onward, emergence):
+            break
+        emergence = onward
     if reach_km is not None and points is not None:
         moving = np.flatnonzero(emergence != np.arange(n))
         if len(moving):
@@ -75,6 +83,8 @@ def relocate_groundwater(
     when the basin's rim opens straight onto the sea (reported in `to_ocean_m3`). `share == 0`
     returns the input unchanged. Ocean nodes' own runoff is left as given.
     """
+    if not 0.0 <= share <= 1.0:
+        raise ValueError(f"groundwater share must be in [0, 1] (got {share})")
     n = len(rain_runoff_m3)
     if share <= 0.0:
         return GroundwaterRelocation(rain_runoff_m3.copy(), np.zeros(n), 0.0, 0.0, 0.0)
