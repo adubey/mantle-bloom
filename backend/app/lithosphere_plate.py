@@ -543,8 +543,12 @@ def boundary_context(
     oceanic_override_retreat_budget_hc = np.zeros(1)
     if np.any(arc_band):
         hm_all = plate.collect("mantle_lithosphere_thickness_m")
+        arc_cap_hc = lithosphere.max_crustal_thickness_m(
+            float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+        )
         grown_hc, _ = rheology.apply_arc_magmatic_thickening(
             hc_all[arc_band], hm_all[arc_band], closing_rate[arc_band], years_myr, arc_intensity[arc_band],
+            max_hc_m=arc_cap_hc,
         )
         grown = grown_hc - hc_all[arc_band]
         if np.ndim(node_weight) != 0:

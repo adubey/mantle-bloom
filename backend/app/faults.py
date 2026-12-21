@@ -604,7 +604,7 @@ def generate_boundary_faults(world: "World") -> None:
         return
     spacing_rad = line_spacing_rad(world.node_density)
     reach_rad = BOUNDARY_FAULT_NEIGHBOUR_REACH_MULT * spacing_rad
-    thr = boundary.TRANSFORM_RATE_THRESHOLD
+    thr = boundary.transform_rate_threshold(planet.radius_km(world))
     omega_by_id = {p.plate_id: np.asarray(p.omega, dtype=float) for p in world.plates}
     omega_owner_ids = np.array(sorted(omega_by_id), dtype=np.int64)
     omega_rows = np.stack([omega_by_id[int(owner)] for owner in omega_owner_ids])
@@ -928,8 +928,8 @@ def _maybe_spawn_faults(world: "World", plate: Plate, total_nodes: int, years_my
                 fault.born_in_overlap = True
 
 
-def _regime_from_closing(closing_rate_rad_per_yr: float) -> str:
-    thr = boundary.TRANSFORM_RATE_THRESHOLD
+def _regime_from_closing(closing_rate_rad_per_yr: float, planet_radius_km: float = lithosphere.PLANET_RADIUS_KM) -> str:
+    thr = boundary.transform_rate_threshold(planet_radius_km)
     if closing_rate_rad_per_yr > thr:
         return _KIND_REVERSE
     if closing_rate_rad_per_yr < -thr:
@@ -1008,7 +1008,9 @@ def _seed_frame(plate: Plate, seed_world: np.ndarray, nn_omega: np.ndarray, nn_p
     closing = float(
         boundary.closing_rate(seed_world[None], np.asarray(plate.omega, dtype=float), nn_omega[None], nn_point[None])[0]
     )
-    kind = _regime_from_closing(closing)
+    kind = _regime_from_closing(
+        closing, planet_radius_km=float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)) / 1000.0,
+    )
     toward = nn_point - seed_world
     t_perp = toward - np.dot(toward, seed_world) * seed_world
     n = np.linalg.norm(t_perp)

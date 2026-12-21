@@ -585,6 +585,8 @@ def fit_mantle_centers(
     real_plates: list[RealPlate],
     candidates: list[RidgeTrenchCandidate],
     rng: np.random.Generator,
+    *,
+    planet_radius_km: float = mantle.PLANET_RADIUS_KM,
 ) -> list[mantle.ConvectionCenter]:
     """Mantle convection centers "worked backwards" from known (real or, for Pangaea,
     directionally-approximated) plate motion: candidate center *positions* are fixed (real
@@ -592,4 +594,7 @@ def fit_mantle_centers(
     least-squares fit (`mantle.fit_center_strengths`) to every plate's own target velocity
     samples (`omega x point`, see `_target_samples`)."""
     points, targets = _target_samples(real_plates, rng)
-    return mantle.fit_center_strengths(points, targets, np.array([c.position for c in candidates]))
+    return mantle.fit_center_strengths(
+        points, targets, np.array([c.position for c in candidates]),
+        planet_radius_km=planet_radius_km,
+    )

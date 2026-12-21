@@ -1,4 +1,5 @@
 import type { PlanetDiagnostics, PlanetLiveKey, PlanetValues } from "./api";
+import { DEFAULT_PLANET_VALUES } from "./uiDefaults";
 
 interface SliderProps {
   label: string;
@@ -37,6 +38,22 @@ function PlanetSlider({ label, value, display, min, max, step, disabled, note, o
 
 const CREATION_ONLY_NOTE = "Creation-only — regenerate the world to change radius or gravity.";
 
+const PLANET_VALUE_KEYS = Object.keys(DEFAULT_PLANET_VALUES) as (keyof PlanetValues)[];
+
+// HTML range inputs snap to `min + k * step`, which never lands on several exact Earth
+// defaults (radius 6371 km, gravity 9.81 m/s², 1.01325 bar, 5772 K, 23.9345 h). Without a
+// reset, dragging any of those sliders permanently leaves the exact-default short-circuit.
+const LIVE_PLANET_KEYS: PlanetLiveKey[] = [
+  "atmospherePressureBar", "greenhouseOpticalDepth", "waterInventoryMultiplier",
+  "starTemperatureK", "obliquityWobbleDeg", "obliquityWobblePeriodYears",
+  "moonCount", "moonSizeEarthMoons", "dayLengthHours", "yearLengthEarthYears",
+];
+
+const resetButtonStyle = {
+  background: "none", border: "1px solid #333", color: "#8b8fa3", cursor: "pointer",
+  fontSize: 11, borderRadius: 4, padding: "2px 8px", marginBottom: 10,
+} as const;
+
 export function PlanetAdvancedSection({
   values,
   onChange,
@@ -44,9 +61,25 @@ export function PlanetAdvancedSection({
   values: PlanetValues;
   onChange: (key: keyof PlanetValues, value: number) => void;
 }) {
+  const dirty = PLANET_VALUE_KEYS.some((key) => values[key] !== DEFAULT_PLANET_VALUES[key]);
   return (
     <div style={{ borderTop: "1px solid #333", marginTop: 8, paddingTop: 12, marginBottom: 8 }}>
-      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Planet</div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+        <span style={{ fontSize: 12, fontWeight: 600 }}>Planet</span>
+        {dirty && (
+          <button
+            type="button"
+            style={resetButtonStyle}
+            onClick={() => {
+              for (const key of PLANET_VALUE_KEYS) {
+                if (values[key] !== DEFAULT_PLANET_VALUES[key]) onChange(key, DEFAULT_PLANET_VALUES[key]);
+              }
+            }}
+          >
+            Reset to Earth
+          </button>
+        )}
+      </div>
       <div style={{ fontSize: 11, color: "#8b8fa3", marginBottom: 10 }}>
         Earth defaults unless changed. Radius and gravity are fixed for a generated world; the
         other forcing controls can also be edited live from Controls → Planet. These are
@@ -88,11 +121,27 @@ export function PlanetControlsTab({
   onChange: (key: PlanetLiveKey, value: number) => void;
 }) {
   const rgb = diagnostics?.star_rgb ?? [255, 255, 255];
+  const dirty = LIVE_PLANET_KEYS.some((key) => values[key] !== DEFAULT_PLANET_VALUES[key]);
   return (
     <div>
-      <div style={{ fontSize: 11, color: "#8b8fa3", marginBottom: 10 }}>
-        Live planetary forcing controls. Changes apply to future climate and erosion steps;
-        radius and gravity are fixed at generation.
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+        <span style={{ fontSize: 11, color: "#8b8fa3" }}>
+          Live planetary forcing controls. Changes apply to future climate and erosion steps;
+          radius and gravity are fixed at generation.
+        </span>
+        {dirty && (
+          <button
+            type="button"
+            style={resetButtonStyle}
+            onClick={() => {
+              for (const key of LIVE_PLANET_KEYS) {
+                if (values[key] !== DEFAULT_PLANET_VALUES[key]) onChange(key, DEFAULT_PLANET_VALUES[key]);
+              }
+            }}
+          >
+            Reset to Earth
+          </button>
+        )}
       </div>
       <PlanetSlider label="Planet radius" value={values.planetRadiusKm} display={`${Math.round(values.planetRadiusKm)} km`} min={2548.4} max={15927.5} step={50} disabled note={CREATION_ONLY_NOTE} onChange={() => undefined} />
       <PlanetSlider label="Surface gravity" value={values.surfaceGravityMS2} display={`${values.surfaceGravityMS2.toFixed(2)} m/s²`} min={1.962} max={29.43} step={0.05} disabled note={CREATION_ONLY_NOTE} onChange={() => undefined} />

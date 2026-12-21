@@ -232,7 +232,10 @@ def _spawn_plate_from_gap(
     points, _ = plate.all_points_and_elevation()
     if len(points) > 0:
         velocities = mantle.world_flow_at(world, points)
-        plate.set_omega(mantle.clamp_rate(mantle.fit_euler_pole(points, velocities)))
+        plate.set_omega(mantle.clamp_rate(
+            mantle.fit_euler_pole(points, velocities),
+            planet_radius_km=float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+        ))
     return plate
 
 

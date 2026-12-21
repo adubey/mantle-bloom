@@ -348,7 +348,6 @@ COASTAL_FROST_WIDTH_C = 6.0
 # keeps the full amount locally rather than losing it. Exactly conserves the eroded total.
 MARINE_SEDIMENT_LOCAL_FRACTION = 0.35
 MARINE_SPREAD_RANGE_KM = 120.0
-MARINE_SPREAD_RANGE_RAD = MARINE_SPREAD_RANGE_KM / PLANET_RADIUS_KM
 MARINE_SPREAD_NEIGHBOR_COUNT = 8
 
 # Deposition, not just erosion -- eroded material has to go somewhere, and "wherever
@@ -400,7 +399,6 @@ WIND_TRANSPORT_DISTANCE_RAD = WIND_TRANSPORT_DISTANCE_KM / PLANET_RADIUS_KM
 # than losing it -- there's nowhere shallower to spread it to, not a reason to destroy mass.
 BEACH_DEPOSITION_LOCAL_FRACTION = 0.4
 BEACH_DEPOSITION_RANGE_KM = 150.0
-BEACH_DEPOSITION_RANGE_RAD = BEACH_DEPOSITION_RANGE_KM / PLANET_RADIUS_KM
 BEACH_SHELF_DEPTH_M = -200.0
 BEACH_SPREAD_NEIGHBOR_COUNT = 8
 
@@ -429,7 +427,6 @@ BEACH_SPREAD_NEIGHBOR_COUNT = 8
 # open coast sits near 0.5, a bay interior well below, a headland/peninsula tip above. Density-
 # independent (a radius count, not a fixed k).
 COASTAL_OPENNESS_RANGE_KM = 150.0
-COASTAL_OPENNESS_RANGE_RAD = COASTAL_OPENNESS_RANGE_KM / PLANET_RADIUS_KM
 
 # The single near-sea-level band the leveling pass operates on: |elevation - sea_level| within
 # COASTAL_LEVELING_BAND_M, both sides. Deliberately far shallower than COASTAL_EROSION_BAND_M
@@ -480,7 +477,6 @@ LEVELING_MIN_OPENNESS = 0.03
 # isn't fully swept clean); a pure source spreads in full. Whatever no sink had room for after
 # the last pass stays on the source (net-zero, no mass loss).
 INFILL_RANGE_KM = 120.0
-INFILL_RANGE_RAD = INFILL_RANGE_KM / PLANET_RADIUS_KM
 INFILL_SHELTER_REF = 0.5
 LEVELING_SPREAD_NEIGHBOR_COUNT = 48
 LEVELING_FILL_ITERS = 3
@@ -594,7 +590,6 @@ OVERFLOW_MAX_HOPS = 1024
 # `overloaded_root_delaminated_m3` -- distinct from suture-accretion delamination.
 OVERFLOW_STUCK_REASONS = ("pit", "closed_lake", "sea_floor", "hop_limit")
 OVERFLOW_SEARCH_RANGE_KM = 1000.0
-OVERFLOW_SEARCH_RANGE_RAD = OVERFLOW_SEARCH_RANGE_KM / PLANET_RADIUS_KM
 OVERFLOW_SEARCH_NEIGHBOR_COUNT = 128
 OVERFLOW_FILL_PASSES = OVERFLOW_SEARCH_NEIGHBOR_COUNT
 # Overflow carried under a glacier rides the ice rather than settling under it (the same rule
@@ -826,7 +821,8 @@ def submarine_erosion_amount(elevation: np.ndarray, slope: np.ndarray, is_ocean:
 
 
 def coastal_erosion_amount(
-    elevation: np.ndarray, temperature_c: np.ndarray, dt_myr: float, *, tidal_factor: float = 1.0
+    elevation: np.ndarray, temperature_c: np.ndarray, dt_myr: float, *, tidal_factor: float = 1.0,
+    sea_level_m: float = 0.0,
 ) -> np.ndarray:
     """Meters eroded this step from the near-sea-level band (|elevation| within
     COASTAL_EROSION_BAND_M, tapering linearly to zero at the band edge) by wave attack and
@@ -836,7 +832,7 @@ def coastal_erosion_amount(
     sides of the shoreline, so it also gnaws at the crest of a mid-ocean range that rises into
     the band. Not relief-gated (unlike weathering) -- a flat wave-cut bench erodes as readily as
     a cliff. Not yet capped -- apply_erosion caps it jointly with submarine erosion."""
-    proximity = np.clip(1.0 - np.abs(elevation) / COASTAL_EROSION_BAND_M, 0.0, 1.0)
+    proximity = np.clip(1.0 - np.abs(elevation - sea_level_m) / COASTAL_EROSION_BAND_M, 0.0, 1.0)
     frost = np.exp(-(((temperature_c - COASTAL_FROST_PEAK_C) / COASTAL_FROST_WIDTH_C) ** 2))
     rate = COASTAL_EROSION_WAVE_RATE_M_PER_MYR * tidal_factor + COASTAL_FROST_MAX_RATE_M_PER_MYR * frost
     return rate * proximity * dt_myr
@@ -1095,7 +1091,7 @@ def _spread_beach_sediment(
     mouth it happened to route to) across nearby shallow water instead -- BEACH_DEPOSITION_
     LOCAL_FRACTION stays right at that node (the delta/mouth itself), the rest spreads,
     inverse-distance weighted, across up to BEACH_SPREAD_NEIGHBOR_COUNT of the nearest shallow
-    (shallower than BEACH_SHELF_DEPTH_M) ocean nodes within BEACH_DEPOSITION_RANGE_RAD. A
+    (shallower than BEACH_SHELF_DEPTH_M) ocean nodes within BEACH_DEPOSITION_RANGE_KM. A
     source node with no shallow neighbour in range (an open, deep-water coastline) keeps its
     full amount locally rather than losing the difference -- see module comment. Exactly
     conserves `ocean_terminal_deposit`'s total."""
@@ -1144,7 +1140,7 @@ def _spread_marine_sediment(
     submerged source keeps MARINE_SEDIMENT_LOCAL_FRACTION locally; a subaerial sea-cliff source
     (is_ocean False) sheds the whole amount seaward. The remainder spreads, inverse-distance
     weighted, across up to MARINE_SPREAD_NEIGHBOR_COUNT of the nearest ocean nodes *lower* than
-    the source within MARINE_SPREAD_RANGE_RAD (sediment runs downhill, it doesn't climb the far
+    the source within MARINE_SPREAD_RANGE_KM (sediment runs downhill, it doesn't climb the far
     flank of the range it came off). A source with no lower ocean node in range keeps its full
     amount locally rather than losing it. Exactly conserves source_amount's total, via
     np.add.at -- same shape as _spread_beach_sediment."""
@@ -1359,7 +1355,7 @@ def _carry_overflow(  # noqa: C901
     as the load it came from. Each hop, a node holding load:
 
     - at sea, settles what room it has, and spreads the rest onto up to
-      MARINE_SPREAD_NEIGHBOR_COUNT lower ocean nodes within MARINE_SPREAD_RANGE_RAD;
+      MARINE_SPREAD_NEIGHBOR_COUNT lower ocean nodes within MARINE_SPREAD_RANGE_KM;
     - under a glacier (`on_ice`), settles nothing and rides `ice_flow_target`, scouring its
       bed by OVERFLOW_ICE_SCOUR_* within `scour_limit_m` (thickness). It takes the mobile
       cover first (`scour_cover_m`, continental share `scour_cover_material_m`, mixed through
@@ -1621,7 +1617,7 @@ def _coastal_openness(
     points: np.ndarray, is_ocean: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per-node "wave exposure" proxy in [0, 1] -- the fraction of nodes within
-    COASTAL_OPENNESS_RANGE_RAD that are open ocean (`is_ocean` here is hydrology's
+    COASTAL_OPENNESS_RANGE_KM that are open ocean (`is_ocean` here is hydrology's
     connectivity-aware mask, so an enclosed interior pit / inland lake counts as *not* open,
     and a node ringed by such water still reads as sheltered). ~0.5 on a straight open coast,
     well below that inside a bay or behind a barrier, above it on a headland or peninsula
@@ -1777,7 +1773,7 @@ def _spread_coastal_leveling(
         result[source_idx] = source_amount[source_idx]
         return result, tagged.copy()
 
-    # Only sources within INFILL_RANGE_RAD of some sink can place anything. On a mostly-ocean
+    # Only sources within INFILL_RANGE_KM of some sink can place anything. On a mostly-ocean
     # world `source_idx` is ~every ocean node (each carries a sliver of redirected submarine/
     # coastal spoil) while the sink band is a thin coastal ribbon, so this usually cuts the
     # k-NN query below from ~10^5 source points to a few thousand. Every excluded source keeps
@@ -2176,9 +2172,14 @@ def apply_erosion(
     # (_spread_marine_sediment) -- underwater currents and slope failure, not any river's flow
     # graph.
     submarine = submarine_erosion_amount(elevation, slope, is_ocean_node, dt_myr)
+    # Keep the exact pre-RFC zero datum on Earth-default worlds (G0 parity); a non-Earth
+    # planet's water inventory/radius/gravity can move sea level kilometres, so its wave
+    # attack must follow the actual shoreline rather than the 0 m datum.
+    shoreline_m = 0.0 if planet.is_earth_default(world) else float(getattr(world, "sea_level_m", 0.0))
     coastal = coastal_erosion_amount(
         elevation, temperature, dt_myr,
         tidal_factor=planet.tidal_erosion_factor(planet.tidal_index(world)),
+        sea_level_m=shoreline_m,
     )
     if (
         (getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0)

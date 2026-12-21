@@ -674,7 +674,7 @@ def cached_node_healpix_index(world: "World | None", points: np.ndarray) -> heal
     across every this-step-node-cloud caller under that mode
     (`render_image._node_cloud_and_tree`, `climate._sample_elevation_and_crust` -- issue #133
     phase 2), the same split phase 1 established: the `HealpixGrid` itself
-    (`node_healpix_grid_cache`, keyed by `nside`, a pure function of node *count*) is reused for
+    (`node_healpix_grid_cache`, keyed by `(nside, radius_m)`) is reused for
     a world's whole life unless that count crosses a bracket, while the per-step scatter+fill
     (`node_healpix_index_cache`) is rebuilt whenever `step_world` resets it (same invalidation
     event as `node_position_tree_cache`). `world=None` (direct unit-test call) always builds

@@ -3031,6 +3031,7 @@ def planet_controls_state(world: World) -> dict:
         "ocean_water_volume_m3": water["ocean_water_volume_m3"],
         "liquid_ocean_water_volume_m3": water["liquid_ocean_water_volume_m3"],
         "trapped_water_volume_m3": water["trapped_water_volume_m3"],
+        "water_inventory_residual_m3": water["water_inventory_residual_m3"],
         "earth_ocean_equivalent": water["earth_ocean_equivalent"],
         "validity_warnings": planet.validity_warnings(world),
     }

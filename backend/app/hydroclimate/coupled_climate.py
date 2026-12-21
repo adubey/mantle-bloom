@@ -174,6 +174,9 @@ class SeasonalSurface:
         }
         moisture_kwargs = {}
         if world.atmosphere_pressure_bar != planet.EARTH_ATMOSPHERE_PRESSURE_BAR:
+            # The cap uses live surface pressure, while the dry-air denominator in
+            # lfpm.saturation_column stays the Earth-1-atm reference (RFC 0025 §2 documented
+            # ceiling: pressure only caps the column; it does not rescale it).
             moisture_kwargs["surface_pressure_pa"] = world.atmosphere_pressure_bar * 1e5
         year_factor_ocean = planet.year_factor_ocean(world)
         if year_factor_ocean != 1.0:

@@ -83,7 +83,11 @@ def plate_summary(
         "speed_cm_per_yr": round(
             mantle.rad_per_yr_to_cm_per_yr(rate_rad, float(getattr(world, "planet_radius_km", plates.PLANET_RADIUS_KM))), 3,
         ),
-        "at_max_rate": bool(rate_rad >= mantle.MAX_PLATE_RATE - 1e-12),
+        "at_max_rate": bool(
+            rate_rad >= mantle.rate_for_radius(
+                mantle.MAX_PLATE_RATE, float(getattr(world, "planet_radius_km", plates.PLANET_RADIUS_KM)),
+            ) - 1e-12
+        ),
         "euler_pole": euler_pole,
         "age_years": plate.age_years,
         # Median height of the plate's own nodes and the share of them at/below sea level --

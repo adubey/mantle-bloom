@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import pickle
 import statistics
 import sys
@@ -95,13 +94,6 @@ FORCING_VECTORS = [
 def _cohort_case(index: int) -> tuple[str, dict]:
     """Deterministic declared forcing vector for a cohort entry."""
     return FORCING_VECTORS[index % len(FORCING_VECTORS)]
-
-
-def _saves_dir() -> Path:
-    raw = os.environ.get("MANTLE_BLOOM_SAVES_DIR", "").strip()
-    if raw:
-        return Path(os.path.expandvars(raw)).expanduser()
-    return Path.home() / "Documents" / "Mantle-Bloom Saves"
 
 
 def _generate(
@@ -196,6 +188,8 @@ def _metrics(world: world_mod.World) -> dict:
         "sea_level_m": float(world.sea_level_m),
         "plate_count": int(result.get("plate_count", 0)),
         "plate_speed_mean_cm_per_yr": result.get("plate_speed_mean_cm_per_yr"),
+        "split_events": sum("split into plates" in str(message) for _, message in getattr(world, "events", ())),
+        "merge_events": sum("collided and merged into plate" in str(message) for _, message in getattr(world, "events", ())),
         "craton_continental_fraction": result.get("craton_continental_fraction"),
         "relief_p95_m": relief_p95,
         "relief_p99_m": relief_p99,
@@ -798,34 +792,56 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         }
 
     density_rows = []
+    density_summary = {}
     if not args.skip_node_density:
         entry = entries[0]
         seed = int(entry["seed"])
-        for density in (1.0, 4.0):
-            world = _generate(seed, args, entry=entry, node_density=density)
-            trace = _new_trace()
-            started = time.perf_counter()
-            _step_schedule(world, float(args.world_step_years) * int(args.world_steps), int(args.world_steps), trace=trace)
-            runtime = time.perf_counter() - started
-            metrics = _metrics(world)
-            ledgers = _ledgers(world)
-            rendered = _render_all_views(world, int(args.render_width), int(args.render_height))
-            passed = bool(
-                metrics["finite"] and ledgers["all_within_1e-6"] and _trace_passed(trace)
-                and bool(rendered) and all(item.get("ok") for item in rendered.values())
-            )
-            density_rows.append({
+        for label, overrides in worlds.items():
+            by_density = {}
+            for density in (1.0, 4.0):
+                world = _generate(seed, args, entry=entry, node_density=density, **overrides)
+                trace = _new_trace()
+                started = time.perf_counter()
+                _step_schedule(world, float(args.world_step_years) * int(args.world_steps), int(args.world_steps), trace=trace)
+                runtime = time.perf_counter() - started
+                metrics = _metrics(world)
+                ledgers = _ledgers(world)
+                rendered = _render_all_views(world, int(args.render_width), int(args.render_height))
+                passed = bool(
+                    metrics["finite"] and ledgers["all_within_1e-6"] and _trace_passed(trace)
+                    and bool(rendered) and all(item.get("ok") for item in rendered.values())
+                )
+                row = {
+                    "label": label,
+                    "overrides": overrides,
+                    "seed": seed,
+                    "node_density": density,
+                    "elapsed_years": float(world.elapsed_years),
+                    "metrics": metrics,
+                    "trace": trace,
+                    "ledgers": ledgers,
+                    "runtime_seconds": runtime,
+                    "rendered": rendered,
+                    "pass": passed,
+                }
+                density_rows.append(row)
+                by_density[density] = row
+                print(f"g7 node-density world label={label} density={density} pass={passed}", file=sys.stderr)
+            low, high = by_density[1.0], by_density[4.0]
+            density_summary[label] = {
+                "label": label,
+                "overrides": overrides,
                 "seed": seed,
-                "node_density": density,
-                "elapsed_years": float(world.elapsed_years),
-                "metrics": metrics,
-                "trace": trace,
-                "ledgers": ledgers,
-                "runtime_seconds": runtime,
-                "rendered": rendered,
-                "pass": passed,
-            })
-            print(f"g7 node-density world density={density} pass={passed}", file=sys.stderr)
+                "relief_p95_delta_m": high["metrics"]["relief_p95_m"] - low["metrics"]["relief_p95_m"],
+                "land_fraction_delta": high["metrics"]["land_fraction"] - low["metrics"]["land_fraction"],
+                "ledger_max_relative_delta": max(
+                    abs(high["ledgers"][key] - low["ledgers"][key])
+                    for key in ("continental_balance_relative", "craton_balance_relative", "water_balance_relative")
+                ),
+                "runtime_ratio_4_over_1": (
+                    high["runtime_seconds"] / low["runtime_seconds"] if low["runtime_seconds"] > 0.0 else None
+                ),
+            }
 
     checks = {
         "g7_worlds_valid": all(row["pass"] for row in rows),
@@ -835,7 +851,11 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
             for label in dynamics.values() for item in label.values()
         ),
         "runtime_within_1_15x_earth": all(item["within_1_15x"] for item in runtime_rows.values()),
-        "node_density_sensitivity_valid": all(row["pass"] for row in density_rows) if density_rows else True,
+        "node_density_sensitivity_valid": (
+            (not args.skip_node_density)
+            and bool(density_rows)
+            and all(row["pass"] for row in density_rows)
+        ),
     }
     return {
         "cohort": cohort,
@@ -851,6 +871,8 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         "dynamics": dynamics,
         "runtime": runtime_rows,
         "node_density_sensitivity": density_rows,
+        "node_density_sensitivity_summary": density_summary,
+        "node_density_sensitivity_skipped": bool(args.skip_node_density),
         "checks": checks,
         "pass": all(checks.values()),
     }

@@ -487,12 +487,14 @@ def test_live_water_multiplier_rejects_below_trapped_and_invalidates_caches():
     assert world.sea_level_m == before_sea
     assert world.water_inventory_multiplier == 1.0
     assert world.climate_cache is not None
+    before_readout = eustasy.water_inventory_readout(world)
     eustasy.set_water_inventory_multiplier(world, 2.0)
     assert world.ocean_water_volume_m3 == pytest.approx(2.0 * world.reference_water_volume_m3)
     assert world.node_hillshade_cache is None
     assert world.climate_cache is not None
     assert world.hydrology_cache is not None
     readout = eustasy.water_inventory_readout(world)
+    assert readout["liquid_ocean_water_volume_m3"] > before_readout["liquid_ocean_water_volume_m3"]
     assert readout["trapped_water_volume_m3"] == pytest.approx(trapped, rel=1e-6)
     assert readout["liquid_ocean_water_volume_m3"] == pytest.approx(
         max(world.ocean_water_volume_m3 - trapped, 0.0), rel=1e-6
@@ -761,6 +763,32 @@ def test_saddle_gap_water_budget_is_rejected_not_truncated(monkeypatch, use_rust
     level = eustasy._solve_sea_level_connected(world, elevations, areas, target)
     volume = eustasy.ocean_water_volume_m3(world, elevations, areas, level)
     assert volume == pytest.approx(target, rel=1e-3)
+
+
+def test_water_inventory_readout_exposes_measured_liquid_and_gap_residual(monkeypatch):
+    world = type(
+        "ReadoutWorld", (),
+        {"plates": [object()], "ocean_water_volume_m3": 1.1e13, "sea_level_m": 0.0, "water_inventory_multiplier": 1.0},
+    )()
+    monkeypatch.setattr(eustasy, "trapped_water_volume_m3", lambda w: 2.0e12)
+    monkeypatch.setattr(eustasy, "water_volume_for_sea_level", lambda w, level: 8.0e12)
+    readout = eustasy.water_inventory_readout(world)
+    assert readout["liquid_ocean_water_volume_m3"] == 8.0e12
+    assert readout["water_inventory_residual_m3"] == 1.0e12
+
+
+def test_radius_gravity_only_generation_rebalances_bootstrap_ice():
+    from app import planet
+
+    world = generate_world(
+        seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3,
+        planet_radius_km=2.0 * planet.EARTH_RADIUS_KM,
+        surface_gravity_m_s2=0.5 * planet.EARTH_GRAVITY_M_S2,
+    )
+    assert eustasy.trapped_water_volume_m3(world) > 0.0
+    assert eustasy.water_volume_for_sea_level(world, world.sea_level_m) + eustasy.trapped_water_volume_m3(world) == pytest.approx(
+        world.ocean_water_volume_m3, rel=1e-4, abs=1e6
+    )
 
 
 def test_dry_world_rewet_conserves_budget_on_actual_volume():

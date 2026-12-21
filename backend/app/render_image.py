@@ -172,8 +172,8 @@ RIVER_BLUR_RADIUS_PX = 0.6
 RIVER_VISIBLE_MIN_WIDTH_M = 100.0
 # The Elevation, Biome and Elevation & Biome maps (hide_short_networks) and the River Inspector
 # omit networks shorter than the old 30-node cutoff at default density; the Plates views don't.
-# Use summed physical edge length so the threshold does not move with node density; issue #355.
-RIVER_VISIBLE_MIN_LENGTH_M = 30 * PLANET_RADIUS_KM * 1000.0 * line_spacing_rad(DEFAULT_NODE_DENSITY)
+# The cutoff is a summed physical edge length scaled to the world's radius, so it neither moves
+# with node density nor shrinks on a smaller planet; issue #355.
 # Every map view that draws rivers draws only networks whose mouth discharge is above this, so
 # the map shows major rivers rather than every qualifying stream. A fixed physical floor, unlike
 # the old node-density-scaled network-rank cap. The River Inspector doesn't use
@@ -1614,7 +1614,11 @@ def _plate_tectonics(projection: str, plate, view_rotation: np.ndarray) -> dict:
         pole_xyz = plate.omega / speed
         pole = _project_points(projection, _rotate(pole_xyz[None, :], view_rotation))[0]
 
-        intensity = np.clip(speed / mantle.MAX_PLATE_RATE, 0.3, 1.0)
+        max_rate = mantle.rate_for_radius(
+            mantle.MAX_PLATE_RATE,
+            float(getattr(plate, "planet_radius_m", mantle.PLANET_RADIUS_M)) / 1000.0,
+        )
+        intensity = np.clip(speed / max_rate, 0.3, 1.0)
         rotation_arc = {
             "pole_xyz": pole_xyz,
             "omega": plate.omega,
@@ -2865,7 +2869,11 @@ def _render_overlay_layer(world: World, layer: str, projection: str, width: int,
 
 def _render_thickness_view(world: World, projection: str, view: str, width: int, height: int, view_rotation: np.ndarray) -> bytes:
     field = "crustal_thickness_m" if view == "hc" else "mantle_lithosphere_thickness_m"
-    cap = lithosphere.MAX_CRUSTAL_THICKNESS_M if view == "hc" else lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M
+    gravity = planet.gravity_m_s2(world)
+    cap = (
+        lithosphere.max_crustal_thickness_m(gravity) if view == "hc"
+        else lithosphere.max_mantle_lithosphere_thickness_m(gravity)
+    )
 
     def cell_colors(flat_xyz: np.ndarray) -> np.ndarray | None:
         idx = _nearest_node_indices(world, flat_xyz)

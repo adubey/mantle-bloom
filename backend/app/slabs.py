@@ -788,7 +788,9 @@ def lower_mantle_travel_time_years(
 ) -> float:
     """Exact travel time (yr) from `z_start_m` to `z_end_m` under the piecewise autonomous ODE
     (`50 mm/yr` above 660 km, linear `25 -> 12 mm/yr` on 660-1,700 km, `12 mm/yr` to 2,890 km),
-    with the reference horizons scaled to the world's radius."""
+    with the reference horizons scaled to the world's radius. The piecewise velocities stay
+    fixed, so a larger world takes proportionally longer to sink a self-similar slab; RFC 0025
+    §1 treats this as the documented constant-mm/yr interior scaling choice."""
     scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
     z0 = max(0.0, min(float(z_start_m) / scale, Z_CMB_M))
     z1 = max(0.0, min(float(z_end_m) / scale, Z_CMB_M))

@@ -38,8 +38,11 @@ default short-circuits to the existing Earth-calibrated behaviour.
   elevations), interior reference depths, and HEALPix/cache geometry; gravity scales the
   explicit `g` terms in plate buoyancy/drag, ice load/yield, relief pushback, and the
   crust/mantle thickness caps (`clip(g⊕/g, 0.5–2.0)`), with the Airy elevation ceiling
-  following the scaled caps. Implied bulk density and rotational-breakup warnings are reported
-  in Controls.
+  following the scaled caps. Physical shelf width stays 200 km, mantle-flow and plate-rate
+  bounds keep their physical cm/yr scale, and the cross-section arc length scales with radius so
+  the angular wedge never folds over. On non-Earth worlds coastal wave/frost erosion follows the
+  actual shoreline rather than the 0 m datum. Implied bulk density and rotational-breakup warnings
+  are reported in Controls.
 - **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): pressure
   is a bounded seasonal heat-capacity proxy (thicker air damps seasonal temperature swings) and
   caps saturation at low pressure; greenhouse optical depth scales the calibrated sea-level

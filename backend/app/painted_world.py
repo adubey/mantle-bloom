@@ -379,7 +379,8 @@ def continental_plates(partition: PlatePartition, land: np.ndarray, settings: li
 
 
 def fit_plate_motions(
-    plates: list, motions: dict[int, np.ndarray], base: list[mantle.ConvectionCenter]
+    plates: list, motions: dict[int, np.ndarray], base: list[mantle.ConvectionCenter],
+    *, planet_radius_km: float = mantle.PLANET_RADIUS_KM,
 ) -> list[mantle.ConvectionCenter]:
     """Mantle convection centers that move the plates in `motions` (plate id -> requested
     world-frame angular velocity, rad/yr) as requested: `base` plus centers at
@@ -400,7 +401,10 @@ def fit_plate_motions(
         residuals.append(np.cross(omega, xyz) - mantle.flow_at(xyz, base))
     if not points:
         return base
-    return base + mantle.fit_center_strengths(np.concatenate(points), np.concatenate(residuals), geometry.fibonacci_sphere(_FIT_CENTER_COUNT))
+    return base + mantle.fit_center_strengths(
+        np.concatenate(points), np.concatenate(residuals), geometry.fibonacci_sphere(_FIT_CENTER_COUNT),
+        planet_radius_km=planet_radius_km,
+    )
 
 
 def coastline_mismatch(world: "World", masks: worldsketch.SketchMasks) -> int:

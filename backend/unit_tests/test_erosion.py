@@ -1357,6 +1357,15 @@ def test_a_reference_blended_with_the_unset_sentinel_counts_as_no_uplift(monkeyp
     )
 
 
+def test_coastal_erosion_follows_supplied_sea_level_datum():
+    elevation = np.array([0.0, 1000.0])
+    temperature = np.full(2, 30.0)
+    at_zero = erosion.coastal_erosion_amount(elevation, temperature, 1.0)
+    at_1000 = erosion.coastal_erosion_amount(elevation, temperature, 1.0, sea_level_m=1000.0)
+    assert at_zero[0] > 0.0 and at_zero[1] == 0.0
+    assert at_1000[0] == 0.0 and at_1000[1] > 0.0
+
+
 def test_tidal_factor_scales_only_the_wave_term():
     elevation = np.array([0.0])
     temperature = np.array([erosion.COASTAL_FROST_PEAK_C])

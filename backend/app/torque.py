@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from . import cratons, geometry, mantle, planet, plates as plate_geometry, spatial_index, trace
-from .boundary import TRANSFORM_RATE_THRESHOLD
+from .boundary import transform_rate_threshold
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from . import lithosphere, rift_strength
 from .plates import query_workers
@@ -547,7 +547,7 @@ def subducting_boundary_mask(plate, inputs: BoundaryForceInputs, reach_rad: floa
         younger = inputs.neighbor_is_oceanic & (inputs.own_age_yr < inputs.neighbor_age_yr)  # NaN compares False
         return contact & ~younger
     band = inputs.dist_to_neighbor <= reach_rad
-    threshold = 0.0 if test == "ramp" else TRANSFORM_RATE_THRESHOLD
+    threshold = 0.0 if test == "ramp" else transform_rate_threshold(inputs.planet_radius_m / 1000.0)
     return band & (_raw_closing_rad_per_yr(plate, inputs) > threshold) & raw_down
 
 
@@ -628,7 +628,8 @@ def _raw_closing_rad_per_yr(plate, inputs: BoundaryForceInputs) -> np.ndarray:
 
 
 def _raw_jam_contact(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
-    return (inputs.dist_to_neighbor <= reach_rad) & (_raw_closing_rad_per_yr(plate, inputs) >= -TRANSFORM_RATE_THRESHOLD)
+    threshold = transform_rate_threshold(inputs.planet_radius_m / 1000.0)
+    return (inputs.dist_to_neighbor <= reach_rad) & (_raw_closing_rad_per_yr(plate, inputs) >= -threshold)
 
 
 def closing_rad_per_yr(plate, inputs: BoundaryForceInputs) -> np.ndarray:
@@ -683,7 +684,8 @@ def jam_mask(plate, inputs: BoundaryForceInputs, forced_down: np.ndarray, reach_
 
 
 def _jam_contact(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
-    return (inputs.dist_to_neighbor <= reach_rad) & (closing_rad_per_yr(plate, inputs) >= -TRANSFORM_RATE_THRESHOLD)
+    threshold = transform_rate_threshold(inputs.planet_radius_m / 1000.0)
+    return (inputs.dist_to_neighbor <= reach_rad) & (closing_rad_per_yr(plate, inputs) >= -threshold)
 
 
 def continental_crust_m(plate, inputs: BoundaryForceInputs) -> np.ndarray:
@@ -1244,7 +1246,9 @@ def integrate_omega(
         # than crash the whole step.
         lhs_reg = lhs + 1e-6 * np.trace(lhs) * np.eye(3)
         new_omega = np.linalg.solve(lhs_reg, rhs)
-    return mantle.clamp_rate(new_omega)
+    return mantle.clamp_rate(
+        new_omega, planet_radius_km=float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)) / 1000.0,
+    )
 
 
 BOUNDARY_FORCE_REACH_MULTIPLIER = 3.0  # multiples of spacing_rad -- how boundary-local slab-pull/ridge-push/collision are
@@ -1862,4 +1866,7 @@ def merge_omega(plate_a, inertia_a: np.ndarray, plate_b, inertia_b: np.ndarray) 
     plain average of two possibly very differently-massed plates' rates."""
     l_total = lithosphere.angular_momentum(inertia_a, plate_a.omega) + lithosphere.angular_momentum(inertia_b, plate_b.omega)
     combined_omega = lithosphere.omega_from_angular_momentum(inertia_a + inertia_b, l_total)
-    return mantle.clamp_rate(combined_omega)
+    return mantle.clamp_rate(
+        combined_omega,
+        planet_radius_km=float(getattr(plate_a, "planet_radius_m", lithosphere.PLANET_RADIUS_M)) / 1000.0,
+    )

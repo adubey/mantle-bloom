@@ -651,9 +651,12 @@ derived diagnostics `planet_mass_earth`, `bulk_density_earth`, `spectral_gain`, 
 `star_rgb`, `tidal_index`, `tidal_erosion_factor`, `radiative_factor`, `pressure_factor`,
 `year_factor_land`, `year_factor_ocean`, `effective_axial_tilt_deg`, `boiling_point_c`,
 `year_length_days`, `earth_ocean_volume_m3`, `ocean_water_volume_m3`,
-`liquid_ocean_water_volume_m3`, `trapped_water_volume_m3`, `reference_water_volume_m3`,
-`earth_ocean_equivalent` and `validity_warnings` (boiling/triple-point, rotational breakup and
-implied-density warnings). Sunlight scales the calibrated sea-level temperature through the
+`liquid_ocean_water_volume_m3`, `trapped_water_volume_m3`, `water_inventory_residual_m3`,
+`reference_water_volume_m3`, `earth_ocean_equivalent` and `validity_warnings` (boiling/triple-point,
+rotational breakup and implied-density warnings). `liquid_ocean_water_volume_m3` is the measured
+connected-ocean volume at the current shoreline, and `water_inventory_residual_m3` is the budget
+left unrepresented by that single shoreline (normally zero within solver tolerance). Sunlight
+scales the calibrated sea-level temperature through the
 fourth-root radiative helper in Kelvin; `insolation_w_m2` remains the linear physical flux.
 
 The controls route accepts and reports the legacy `wind_model` values `"diagnostic"`

@@ -104,6 +104,32 @@ def _field(world: "World | None", name: str, default: float) -> float:
     return default if world is None else float(getattr(world, name, default))
 
 
+# Every RFC 0025 planet parameter and its exact Earth default. Code paths that must remain
+# bit-identical to pre-RFC Earth behaviour (G0 parity) gate on `is_earth_default(world)`.
+EARTH_DEFAULT_FIELDS: tuple[tuple[str, float], ...] = (
+    ("planet_radius_km", EARTH_RADIUS_KM),
+    ("surface_gravity_m_s2", EARTH_GRAVITY_M_S2),
+    ("atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR),
+    ("greenhouse_optical_depth", GREENHOUSE_OPTICAL_DEPTH_EARTH),
+    ("water_inventory_multiplier", 1.0),
+    ("solar_multiplier", 1.0),
+    ("star_temperature_k", EARTH_SOLAR_TEMP_K),
+    ("obliquity_wobble_deg", 0.0),
+    ("obliquity_wobble_period_years", OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS),
+    ("moon_count", 1),
+    ("moon_size_earth_moons", 1.0),
+    ("day_length_hours", EARTH_DAY_HOURS),
+    ("year_length_earth_years", 1.0),
+)
+
+
+def is_earth_default(world: "World | None") -> bool:
+    """True when every RFC 0025 planet parameter equals its exact Earth default."""
+    if world is None:
+        return True
+    return all(float(getattr(world, name, default)) == float(default) for name, default in EARTH_DEFAULT_FIELDS)
+
+
 def radius_km(world: "World | None" = None) -> float:
     """The world's mean radius in km (Earth default when no world is supplied)."""
     return _field(world, "planet_radius_km", EARTH_RADIUS_KM)

@@ -1173,13 +1173,13 @@ def test_cross_section_interior_depths_and_geometry_scale_with_planet_radius():
     assert large.planet_radius_km == pytest.approx(2.0 * cross_section.PLANET_RADIUS_KM)
     assert large.transition_depth_km == pytest.approx(2.0 * cross_section.TRANSITION_ZONE_DEPTH_KM)
     assert large.max_depth_km == pytest.approx(2.0 * cross_section.MAX_DEPTH_KM)
-    # The same physical arc length (3,000 km at the minimum depth) covers half the angle on 2 R.
-    assert large.half_arc_angle == pytest.approx(0.5 * earth.half_arc_angle)
+    # Arc length scales with radius, keeping the same angular wedge at every planet size.
+    assert large.half_arc_angle == pytest.approx(earth.half_arc_angle)
     clamped, u, arc_length, ve = cross_section.section_geometry_params(
         2.0 * cross_section.MAX_DEPTH_KM, planet_radius_km=2.0 * cross_section.PLANET_RADIUS_KM,
     )
     assert clamped == pytest.approx(2.0 * cross_section.MAX_DEPTH_KM)
-    assert u == 1.0 and arc_length == pytest.approx(cross_section.MAX_ARC_LENGTH_KM) and ve == 1.0
+    assert u == 1.0 and arc_length == pytest.approx(2.0 * cross_section.MAX_ARC_LENGTH_KM) and ve == 1.0
     # An Earth-scale depth on a 2 R planet clamps to the scaled minimum, not to the Earth minimum.
     assert cross_section.section_geometry_params(
         50.0, planet_radius_km=2.0 * cross_section.PLANET_RADIUS_KM,
@@ -1190,3 +1190,14 @@ def test_cross_section_interior_depths_and_geometry_scale_with_planet_radius():
     assert large_x - large.width / 2.0 == pytest.approx(
         2.0 * (earth_x - earth.width / 2.0) * (large.horizontal_scale / earth.horizontal_scale)
     )
+
+
+def test_small_planet_cross_section_wedge_stays_monotonic_past_cmb_zoom():
+    small_radius = 0.4 * cross_section.PLANET_RADIUS_KM
+    frame = cross_section._build_section_frame(
+        0.0, 0, 800, 450, cross_section.MAX_DEPTH_KM * 0.4, line=1, planet_radius_km=small_radius,
+    )
+    assert frame.half_arc_angle < 0.5 * np.pi
+    angles = np.linspace(-frame.half_arc_angle, frame.half_arc_angle, 21)
+    xs = [cross_section._project_arc_depth(frame, float(angle), frame.depth_km)[0] for angle in angles]
+    assert np.all(np.diff(xs) > 0.0)

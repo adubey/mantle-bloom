@@ -548,7 +548,10 @@ def breakthrough(world, plate):
     flow = mantle.world_flow_at(world, step.points)
     for daughter, mask in zip(pieces, (mask_a, ~mask_a)):
         daughter.reset_age()
-        daughter.set_omega(mantle.clamp_rate(mantle.fit_euler_pole(step.points[mask], flow[mask])))
+        daughter.set_omega(mantle.clamp_rate(
+            mantle.fit_euler_pole(step.points[mask], flow[mask]),
+            planet_radius_km=float(getattr(daughter, "planet_radius_m", mantle.PLANET_RADIUS_M)) / 1000.0,
+        ))
         daughter.set_internal_stress(0.0)
         # The crust along the line was stretched to breaking: both margins are belt (RFC 0009).
         cratons.mark_belt(world, daughter, near_path[mask])

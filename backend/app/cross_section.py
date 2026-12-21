@@ -116,7 +116,9 @@ def section_geometry_params(
     """Return ``(clamped_depth_km, u, arc_length_km, ve)`` for a section depth.
 
     Raises ``ValueError`` for non-finite inputs so ``NaN``/``inf`` never slip past clamping.
-    The depth range scales with the world's radius (RFC 0025 §1 interior geometry).
+    The depth range and arc length scale with the world's radius (RFC 0025 §1 interior
+    geometry), keeping the angular wedge (and therefore the cross-section projection) the
+    same at every radius instead of folding past 90 degrees on small planets.
     """
     value = float(depth_km)
     if not math.isfinite(value):
@@ -132,7 +134,7 @@ def section_geometry_params(
     else:
         u = math.log(clamped / min_depth) / math.log(max_depth / min_depth)
     ve = 2.0 ** (1.0 - u)
-    arc_length_km = MIN_ARC_LENGTH_KM + (MAX_ARC_LENGTH_KM - MIN_ARC_LENGTH_KM) * u
+    arc_length_km = (MIN_ARC_LENGTH_KM + (MAX_ARC_LENGTH_KM - MIN_ARC_LENGTH_KM) * u) * scale
     return clamped, u, arc_length_km, ve
 
 

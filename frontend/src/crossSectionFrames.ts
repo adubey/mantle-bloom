@@ -34,7 +34,7 @@ export function sectionGeometryForDepth(
     u = Math.log(clamped / minDepth) / Math.log(maxDepth / minDepth);
   }
   const verticalExaggeration = 2 ** (1 - u);
-  const arcLengthKm = MIN_SECTION_ARC_LENGTH_KM + (MAX_SECTION_ARC_LENGTH_KM - MIN_SECTION_ARC_LENGTH_KM) * u;
+  const arcLengthKm = (MIN_SECTION_ARC_LENGTH_KM + (MAX_SECTION_ARC_LENGTH_KM - MIN_SECTION_ARC_LENGTH_KM) * u) * scale;
   return { depthKm: clamped, u, arcLengthKm, verticalExaggeration };
 }
 
