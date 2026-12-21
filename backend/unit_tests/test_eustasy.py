@@ -437,3 +437,74 @@ def test_initialize_water_budget_round_trips_with_marine_ice():
     eustasy.initialize_water_budget(world)
     eustasy.update_sea_level(world)
     assert world.sea_level_m == pytest.approx(0.0, abs=0.1)
+
+
+def test_generation_water_multiplier_scales_reference_budget_and_dry_state():
+    from app import persistence
+    from app.hydroclimate import climate
+
+    kwargs = dict(seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3, cratons_first=False)
+    earth = generate_world(**kwargs)
+    half = generate_world(**kwargs, water_inventory_multiplier=0.5)
+    double = generate_world(**kwargs, water_inventory_multiplier=2.0)
+    assert half.reference_water_volume_m3 == pytest.approx(earth.reference_water_volume_m3)
+    assert double.reference_water_volume_m3 == pytest.approx(earth.reference_water_volume_m3)
+    assert half.ocean_water_volume_m3 == pytest.approx(0.5 * earth.ocean_water_volume_m3)
+    assert double.ocean_water_volume_m3 == pytest.approx(2.0 * earth.ocean_water_volume_m3)
+    assert half.sea_level_m < earth.sea_level_m < double.sea_level_m
+
+    dry = generate_world(**kwargs, water_inventory_multiplier=0.0)
+    elevations = np.concatenate([p.collect("elevation") for p in dry.plates])
+    assert dry.ocean_water_volume_m3 == 0.0
+    assert dry.reference_water_volume_m3 > 0.0
+    assert dry.sea_level_m == pytest.approx(float(elevations.min()) - 1.0)
+    fields = climate.compute_climate(dry, *climate.grid_dimensions(dry.climate_density))
+    assert not fields.is_ocean.any()
+    assert np.all(np.isfinite(fields.air_temperature_c))
+    assert np.all(np.isfinite(fields.precipitation_mm))
+    step_world(dry, 1_000.0)
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(dry))
+    assert loaded.ocean_water_volume_m3 == 0.0
+    assert loaded.water_inventory_multiplier == 0.0
+    readout = eustasy.water_inventory_readout(loaded)
+    assert readout["ocean_water_volume_m3"] == 0.0
+    assert readout["earth_ocean_equivalent"] == 0.0
+
+
+def test_live_water_multiplier_rejects_below_trapped_and_invalidates_caches():
+    world = generate_world(seed=654, num_plates=8, continental_fraction=0.5, node_density=0.3)
+    _pile_ice_everywhere(world, 300.0)
+    trapped = eustasy.trapped_water_volume_m3(world)
+    assert trapped > 0.0
+    world.climate_cache = object()
+    world.hydrology_cache = object()
+    world.node_hillshade_cache = np.ones(1)
+    before_budget = world.ocean_water_volume_m3
+    before_sea = world.sea_level_m
+    with pytest.raises(ValueError, match="trapped"):
+        eustasy.set_water_inventory_multiplier(world, 0.0)
+    assert world.ocean_water_volume_m3 == before_budget
+    assert world.sea_level_m == before_sea
+    assert world.water_inventory_multiplier == 1.0
+    assert world.climate_cache is not None
+    eustasy.set_water_inventory_multiplier(world, 2.0)
+    assert world.ocean_water_volume_m3 == pytest.approx(2.0 * world.reference_water_volume_m3)
+    assert world.climate_cache is None and world.hydrology_cache is None
+    assert world.node_hillshade_cache is None
+    readout = eustasy.water_inventory_readout(world)
+    assert readout["trapped_water_volume_m3"] == pytest.approx(trapped, rel=1e-6)
+    assert readout["liquid_ocean_water_volume_m3"] == pytest.approx(
+        max(world.ocean_water_volume_m3 - trapped, 0.0), rel=1e-6
+    )
+
+
+def test_sea_level_slider_updates_multiplier_reference_ratio():
+    world = generate_world(seed=655, num_plates=8, continental_fraction=0.5, node_density=0.3)
+    reference = world.reference_water_volume_m3
+    eustasy.set_sea_level_via_water_budget(world, 0.0)
+    expected_multiplier = world.ocean_water_volume_m3 / reference
+    assert world.water_inventory_multiplier == pytest.approx(expected_multiplier)
+    budget = world.ocean_water_volume_m3
+    eustasy.set_water_inventory_multiplier(world, world.water_inventory_multiplier)
+    assert world.ocean_water_volume_m3 == pytest.approx(budget)
+    assert abs(world.sea_level_m) < 10.0

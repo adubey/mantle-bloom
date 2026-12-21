@@ -918,6 +918,7 @@ def generate_world_progress(
     slab_f_seed: float = slab_seeding.F_SEED_DEFAULT,
     age_force_column: bool = False,
     world_knobs: dict[str, object] | None = None,
+    water_inventory_multiplier: float | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -990,6 +991,8 @@ def generate_world_progress(
     type decides its shelf, and the mantle is fitted to their requested motions
     (`painted_world.fit_plate_motions`)."""
     clock = HeartbeatClock()
+    if water_inventory_multiplier is not None:
+        planet.validate_field("water_inventory_multiplier", water_inventory_multiplier)
     if cratons_first is None:
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT
     if synthetic_relief is None:
@@ -1054,6 +1057,7 @@ def generate_world_progress(
         fluid_density=fluid_density,
         slab_memory=bool(slab_memory),
         slab_phase=1,
+        water_inventory_multiplier=1.0 if water_inventory_multiplier is None else float(water_inventory_multiplier),
     )
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
@@ -1121,6 +1125,9 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     # Snapshot the ocean water volume from the flat starting sea level. Each step
     # re-solves sea_level_m against this fixed budget (eustasy.py).
     eustasy.initialize_water_budget(world)
+    multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
+    if multiplier != 1.0:
+        eustasy.set_water_inventory_multiplier(world, multiplier, reject_below_trapped=False)
     if clock.due():
         yield ("heartbeat", 5 / 6)
 

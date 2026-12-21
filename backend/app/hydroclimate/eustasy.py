@@ -70,7 +70,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import trace
+from .. import planet, trace
 from . import _glacier_rust, hydrology
 from ..elevation_lines import line_spacing_rad
 
@@ -606,6 +606,65 @@ def initialize_water_budget(world: "World") -> None:
         world.reference_water_volume_m3 = world.ocean_water_volume_m3
 
 
+def invalidate_water_budget_caches(world: "World") -> None:
+    """Drop wet-mask/climate/hillshade caches after the conserved water budget changes."""
+    world.climate_cache = None
+    world.hydrology_cache = None
+    world.hydrology_cache_step = None
+    world.node_hillshade_cache = None
+    world.land_kdtree_cache = None
+
+
+def reference_budget_m3(world: "World") -> float:
+    """The world's water-inventory reference volume (0 when unset or nonpositive)."""
+    reference = getattr(world, "reference_water_volume_m3", None)
+    if reference is None:
+        reference = getattr(world, "ocean_water_volume_m3", None)
+    return max(float(reference or 0.0), 0.0)
+
+
+def water_inventory_readout(world: "World") -> dict[str, float]:
+    """Liquid/trapped/total water volumes plus the Earth-ocean diagnostic (RFC 0025 §3)."""
+    total = max(float(getattr(world, "ocean_water_volume_m3", None) or 0.0), 0.0)
+    trapped = trapped_water_volume_m3(world) if world.plates else 0.0
+    return {
+        "ocean_water_volume_m3": total,
+        "liquid_ocean_water_volume_m3": max(total - trapped, 0.0),
+        "trapped_water_volume_m3": trapped,
+        "reference_water_volume_m3": reference_budget_m3(world),
+        "water_inventory_multiplier": float(getattr(world, "water_inventory_multiplier", 1.0)),
+        "earth_ocean_equivalent": total / planet.EARTH_OCEAN_VOLUME_M3,
+    }
+
+
+def set_water_inventory_multiplier(
+    world: "World", multiplier: float, *, reject_below_trapped: bool = True
+) -> None:
+    """Set `ocean_water_volume_m3 = multiplier × reference` and re-solve sea level.
+
+    A live reduction below the currently trapped ice/lake/river volume is rejected; dry
+    generation (`multiplier = 0`, trapped stores empty) is allowed.
+    """
+    multiplier = float(multiplier)
+    if not np.isfinite(multiplier) or multiplier < 0.0:
+        raise ValueError(f"water_inventory_multiplier must be finite and >= 0, got {multiplier}")
+    reference = getattr(world, "reference_water_volume_m3", None)
+    if reference is None:
+        reference = max(float(getattr(world, "ocean_water_volume_m3", None) or 0.0), 0.0)
+        world.reference_water_volume_m3 = reference
+    requested = multiplier * max(float(reference), 0.0)
+    trapped = trapped_water_volume_m3(world) if world.plates else 0.0
+    if reject_below_trapped and requested < trapped:
+        raise ValueError(
+            f"requested water budget {requested:.6g} m^3 is below the current trapped water "
+            f"{trapped:.6g} m^3"
+        )
+    world.water_inventory_multiplier = multiplier
+    world.ocean_water_volume_m3 = requested
+    invalidate_water_budget_caches(world)
+    update_sea_level(world)
+
+
 @trace.traced("Balancing sea level", trace.SURFACE, user=True)
 def update_sea_level(world: "World") -> None:
     """Re-solve `world.sea_level_m` against this step's hypsometry, holding the *total*
@@ -623,9 +682,18 @@ def update_sea_level(world: "World") -> None:
         initialize_water_budget(world)
         return
     elevations, areas_m2 = hypsometry(world)
+    if len(elevations) == 0:
+        world.sea_level_m = 0.0
+        return
+    if world.ocean_water_volume_m3 <= 0.0:
+        world.sea_level_m = float(np.min(elevations)) - 1.0
+        return
     ice_water_m = ice_water_column_m(world)
     trapped = float(np.dot(areas_m2, ice_water_m)) + other_trapped_water_volume_m3(world, areas_m2=areas_m2) if world.plates else 0.0
     ocean_budget = max(0.0, world.ocean_water_volume_m3 - trapped)
+    if ocean_budget <= 0.0:
+        world.sea_level_m = float(np.min(elevations)) - 1.0
+        return
     world.sea_level_m = _solve_sea_level_connected(
         world, elevations, areas_m2, ocean_budget, ice_water_m=ice_water_m
     )
@@ -638,3 +706,11 @@ def set_sea_level_via_water_budget(world: "World", sea_level_m: float) -> None:
     going forward."""
     world.sea_level_m = float(sea_level_m)
     world.ocean_water_volume_m3 = water_volume_for_sea_level(world, world.sea_level_m) + trapped_water_volume_m3(world)
+    reference = reference_budget_m3(world)
+    if reference > 0.0:
+        world.water_inventory_multiplier = world.ocean_water_volume_m3 / reference
+    # Keep the current hydrology cache for the slider's exact budget arithmetic; only
+    # climate/hillshade views need refreshing here.
+    world.climate_cache = None
+    world.node_hillshade_cache = None
+    world.land_kdtree_cache = None
