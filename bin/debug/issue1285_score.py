@@ -41,24 +41,28 @@ def mean_over(runs: dict[int, dict], step: int, key: str) -> float | None:
     return float(np.mean(values)) if values else None
 
 
-def decomposition_gap(base: dict, arm: dict, step: int) -> float | None:
+def decomposition_gap(base: dict, arm: dict, step: int, preregistered: bool = False) -> float | None:
     """Ocean discharge change minus the change in (lake evaporation + river evaporation + storage),
     in m^3/yr-equivalent terms, as a share of the control discharge. Near zero means the water
-    that stopped being lost to lakes reached the sea; large means water left the system."""
+    that stopped being lost to lakes reached the sea; large means water left the system.
+    `preregistered` uses the formula as frozen before the runs: only lake evaporation, river
+    evaporation and storage change (no sublimation, ice, rain, melt or dry ET terms)."""
     a, b = row_at(base, step), row_at(arm, step)
     if not a or not b or "decomposition" not in a or "decomposition" not in b:
         return None
     keys = ("lake_evaporation_m3", "lake_sublimation_m3", "river_evaporation_m3", "river_storage_change_m3",
             "lake_liquid_change_m3", "lake_ice_change_m3")
+    frozen = ("lake_evaporation_m3", "river_evaporation_m3", "river_storage_change_m3", "lake_liquid_change_m3")
     if not all(k in a["decomposition"] and k in b["decomposition"] for k in keys):
         return None
-    lost_a = sum(a["decomposition"][k] for k in keys)
-    lost_b = sum(b["decomposition"][k] for k in keys)
+    used = frozen if preregistered else keys
+    lost_a = sum(a["decomposition"][k] for k in used)
+    lost_b = sum(b["decomposition"][k] for k in used)
     export_a, export_b = a.get("ocean_export_m3"), b.get("ocean_export_m3")
     if export_a is None or export_b is None or export_a == 0:
         return None
     gap = (export_b - export_a) + (lost_b - lost_a)  # the plan's reading: only the loss terms
-    if "dry_et_m3" in a["decomposition"] and "dry_et_m3" in b["decomposition"]:
+    if not preregistered and "dry_et_m3" in a["decomposition"] and "dry_et_m3" in b["decomposition"]:
         # Arms also differ in rain and dry-land evapotranspiration (a filled world has different
         # terrain and climate), so the input side is part of the water balance too.
         gross = lambda d: d["rain_m3"] + d["meltwater_m3"] - d["dry_et_m3"]  # noqa: E731
@@ -92,6 +96,8 @@ def main() -> None:
                 cell["lake_area_change_vs_baseline"] = (now / ref - 1.0) if ref else None
                 gaps = [g for s in paired if (g := decomposition_gap(base[s], by_seed[s], step)) is not None]
                 cell["discharge_decomposition_gap_of_control_export"] = float(np.mean(gaps)) if gaps else None
+                frozen_gaps = [g for s in paired if (g := decomposition_gap(base[s], by_seed[s], step, True)) is not None]
+                cell["discharge_gap_preregistered_formula"] = float(np.mean(frozen_gaps)) if frozen_gaps else None
             entry["steps"][str(step)] = cell
         summary["arms"][arm] = entry
         print(arm, json.dumps(entry, default=float))
