@@ -16,11 +16,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-# Default share of each land node's rain runoff that bypasses surface transport. The global
-# baseflow index is 59 +/- 7% of river flow (Xie et al. 2024); applied to runoff, not rainfall,
-# because 60% of rainfall would exceed runoff in most climates (D1 of the #1285 plan).
-GROUNDWATER_SHARE_DEFAULT = 0.6
-
 
 @dataclass
 class GroundwaterRelocation:
