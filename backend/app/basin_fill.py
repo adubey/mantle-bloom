@@ -217,6 +217,11 @@ def write_raise(world: "World", z_target: np.ndarray) -> None:
             - lithosphere.crustal_thickness_for_elevation(z_old, hm, rho)
         )
         d_hc = np.where(up, np.maximum(d_hc, 0.0), 0.0)
+        # Never push Hc past the gravity-dependent cap (the step clamp would otherwise remove it
+        # after the ledgers are seeded); a node near the cap takes only the headroom it has, and
+        # the report measures the terrain actually achieved.
+        cap_hc = lithosphere.max_crustal_thickness_m(float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)))
+        d_hc = np.minimum(d_hc, np.maximum(cap_hc - hc_old, 0.0))
         # Only continental crust's raise is continental-derived cover; an oceanic-coded node is
         # booked as plain cover.
         continental = effective_is_continental_from_codes(

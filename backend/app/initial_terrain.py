@@ -315,7 +315,6 @@ def _reject_long_straight_channel_nodes(
     return rejected
 
 
-@trace.traced("Seeding rivers and glaciers", trace.SEEDING, user=True)
 def reset_bootstrap_channels(world: "World") -> None:
     """Zero the channel depth, width and breach notch a previous bootstrap wrote, so a second
     bootstrap on changed terrain solves from a fresh state and does not read the first
@@ -329,6 +328,7 @@ def reset_bootstrap_channels(world: "World") -> None:
         )
 
 
+@trace.traced("Seeding rivers and glaciers", trace.SEEDING, user=True)
 def initialize_river_channels(world: "World") -> None:
     """Run one zero-duration routing bootstrap, then seed only curved river channels."""
     node_cloud = gather_node_positions(world.plates)

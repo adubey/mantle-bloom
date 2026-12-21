@@ -212,3 +212,30 @@ def test_reset_bootstrap_channels_zeroes_what_the_first_bootstrap_wrote():
     initial_terrain.reset_bootstrap_channels(world)
     for name in ("channel_depth", "channel_width", "breach_notch_depth_m"):
         assert np.concatenate([p.collect(name) for p in world.plates]).max() == 0.0
+
+
+def test_write_raise_stops_at_the_crust_cap_headroom():
+    from app import lithosphere
+    from app.world import generate_world
+
+    world = generate_world(5, num_plates=6, node_density=0.5)
+    _, plate_list = basin_fill.gather_node_positions(world.plates)
+    plate = next(p for p in plate_list if (p.collect("elevation") > 100.0).sum() > 3)
+    cap = lithosphere.max_crustal_thickness_m(float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)))
+    land = np.flatnonzero(plate.collect("elevation") > 100.0)[:3]
+    hc = plate.collect("crustal_thickness_m").copy()
+    hc[land] = cap - 20.0
+    plate.set_fields_on_plate(crustal_thickness_m=hc)
+    lithosphere.sync_plate_elevation(plate)
+    offset = 0
+    for p in plate_list:
+        if p is plate:
+            break
+        offset += len(p.cell_keys)
+    target = np.concatenate([p.collect("elevation") for p in plate_list])
+    target[offset + land] += 500.0
+    cover_before = plate.collect("mobile_cover_m").copy()
+    basin_fill.write_raise(world, target)
+    after = plate.collect("crustal_thickness_m")
+    assert after[land].max() <= cap + 1e-6
+    assert np.allclose(plate.collect("mobile_cover_m")[land] - cover_before[land], after[land] - hc[land])
