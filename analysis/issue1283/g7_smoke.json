@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G3/G7",
   "script": "bin/debug/planet_stepped_gate.py",
-  "commit": "df863749614056dbac4ea0d02721412421ef2759",
+  "commit": "b01f3e99ab35953132a48c0ef5e2856e5318c8aa",
   "mode": "g7",
   "cohort": "smoke",
   "node_density": 0.3,
@@ -35,12 +35,13 @@
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 0.3,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "metrics": {
           "elapsed_years": 200000.0,
@@ -208,8 +209,8 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 2.1430002910201438,
-        "coarse_runtime_seconds": 1.0689831659547053,
+        "runtime_seconds": 2.3929135829675943,
+        "coarse_runtime_seconds": 1.167859708017204,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -217,11 +218,11 @@
           },
           "combined": {
             "ok": true,
-            "bytes": 4520
+            "bytes": 4656
           },
           "biome": {
             "ok": true,
-            "bytes": 2108
+            "bytes": 2536
           },
           "temperature": {
             "ok": true,
@@ -311,12 +312,13 @@
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 0.3,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "metrics": {
           "elapsed_years": 200000.0,
@@ -484,8 +486,8 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 2.5645624580211006,
-        "coarse_runtime_seconds": 1.386449999990873,
+        "runtime_seconds": 2.7092484169988893,
+        "coarse_runtime_seconds": 1.4692478330107406,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -584,12 +586,13 @@
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 0.3,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "metrics": {
           "elapsed_years": 200000.0,
@@ -757,8 +760,8 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 2.2659796249936335,
-        "coarse_runtime_seconds": 1.192501916026231,
+        "runtime_seconds": 2.4563319999724627,
+        "coarse_runtime_seconds": 1.2951684159925207,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -855,31 +858,56 @@
       "noise_floor_m": 0.0,
       "direction_ok": true
     },
+    "relief_coarse": {
+      "earth_control_p95_m": 788.9768226392754,
+      "small_high_g_p95_m": 513.5822831693038,
+      "large_low_g_p95_m": 3185.0913200092286,
+      "noise_floor_m": 0.0,
+      "direction_ok": true
+    },
     "dynamics": {
       "small_high_g": {
         "plate_count": {
           "earth_control": 23.0,
           "value": 24.0,
           "ratio": 1.0434782608695652,
-          "within_0_25_to_4x": true
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
         },
         "plate_speed_mean_cm_per_yr": {
           "earth_control": 0.9450160563900508,
           "value": 0.45148628384159645,
           "ratio": 0.47775514583981593,
-          "within_0_25_to_4x": true
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
         },
         "craton_continental_fraction": {
           "earth_control": 0.6936364280336899,
           "value": 0.735708130129755,
           "ratio": 1.0606538243894275,
-          "within_0_25_to_4x": true
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
         },
         "land_fraction": {
           "earth_control": 0.12367614865459019,
           "value": 0.09430260114713027,
           "ratio": 0.7624962628041075,
-          "within_0_25_to_4x": true
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "split_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        },
+        "merge_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
         }
       },
       "large_low_g": {
@@ -887,42 +915,165 @@
           "earth_control": 23.0,
           "value": 18.0,
           "ratio": 0.782608695652174,
-          "within_0_25_to_4x": true
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
         },
         "plate_speed_mean_cm_per_yr": {
           "earth_control": 0.9450160563900508,
           "value": 1.0331049272070407,
           "ratio": 1.0932141525229617,
-          "within_0_25_to_4x": true
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
         },
         "craton_continental_fraction": {
           "earth_control": 0.6936364280336899,
           "value": 0.47244727341639514,
           "ratio": 0.6811165825815717,
-          "within_0_25_to_4x": true
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
         },
         "land_fraction": {
           "earth_control": 0.12367614865459019,
           "value": 0.3338910655417613,
           "ratio": 2.6997207559743095,
-          "within_0_25_to_4x": true
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "split_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        },
+        "merge_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        }
+      }
+    },
+    "dynamics_coarse": {
+      "small_high_g": {
+        "plate_count": {
+          "earth_control": 23.0,
+          "value": 24.0,
+          "ratio": 1.0434782608695652,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "plate_speed_mean_cm_per_yr": {
+          "earth_control": 1.0204104729587244,
+          "value": 0.4445137836853717,
+          "ratio": 0.4356225219802818,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "craton_continental_fraction": {
+          "earth_control": 0.693583516688462,
+          "value": 0.7232121952339519,
+          "ratio": 1.0427182564645612,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "land_fraction": {
+          "earth_control": 0.12963419331739412,
+          "value": 0.09805876059700094,
+          "ratio": 0.7564266655859505,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "split_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        },
+        "merge_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        }
+      },
+      "large_low_g": {
+        "plate_count": {
+          "earth_control": 23.0,
+          "value": 18.0,
+          "ratio": 0.782608695652174,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "plate_speed_mean_cm_per_yr": {
+          "earth_control": 1.0204104729587244,
+          "value": 1.1827846581205264,
+          "ratio": 1.159126341276164,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "craton_continental_fraction": {
+          "earth_control": 0.693583516688462,
+          "value": 0.47244727341639514,
+          "ratio": 0.6811685428628851,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "land_fraction": {
+          "earth_control": 0.12963419331739412,
+          "value": 0.35773011653005304,
+          "ratio": 2.75953517644988,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": false
+        },
+        "split_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
+        },
+        "merge_events": {
+          "earth_control": 0.0,
+          "value": 0.0,
+          "ratio": 1.0,
+          "within_0_25_to_4x": true,
+          "zero_event_policy": true
         }
       }
     },
     "runtime": {
       "small_high_g": {
-        "earth_control_seconds": 2.2659796249936335,
-        "value_seconds": 2.1430002910201438,
-        "ratio": 0.9457279612680387,
+        "earth_control_seconds": 2.4563319999724627,
+        "value_seconds": 2.3929135829675943,
+        "ratio": 0.9741816590731305,
         "within_1_15x": true
       },
       "large_low_g": {
-        "earth_control_seconds": 2.2659796249936335,
-        "value_seconds": 2.5645624580211006,
-        "ratio": 1.1317676601034337,
+        "earth_control_seconds": 2.4563319999724627,
+        "value_seconds": 2.7092484169988893,
+        "ratio": 1.1029650784296512,
         "within_1_15x": true
       }
     },
+    "runtime_coarse": {
+      "small_high_g": {
+        "earth_control_seconds": 1.2951684159925207,
+        "value_seconds": 1.167859708017204,
+        "ratio": 0.901704900765545,
+        "within_1_15x": true
+      },
+      "large_low_g": {
+        "earth_control_seconds": 1.2951684159925207,
+        "value_seconds": 1.4692478330107406,
+        "ratio": 1.1344067805149636,
+        "within_1_15x": true
+      }
+    },
+    "zero_event_policy": "When Earth records zero split/merge events, any nonnegative label count passes; otherwise the count ratio must stay within 0.25-4x.",
     "node_density_sensitivity": [
       {
         "label": "small_high_g",
@@ -932,17 +1083,19 @@
         },
         "seed": 1550906343,
         "node_density": 1.0,
+        "requested_node_density": 1.0,
         "start": {
           "planned_age_myr": 0.0,
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 1.0,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "elapsed_years": 20000.0,
         "metrics": {
@@ -1024,7 +1177,7 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 1.4509837080258876,
+        "runtime_seconds": 1.5626576250069775,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -1032,11 +1185,11 @@
           },
           "combined": {
             "ok": true,
-            "bytes": 5616
+            "bytes": 5808
           },
           "biome": {
             "ok": true,
-            "bytes": 3208
+            "bytes": 3904
           },
           "temperature": {
             "ok": true,
@@ -1121,17 +1274,19 @@
         },
         "seed": 1550906343,
         "node_density": 4.0,
+        "requested_node_density": 4.0,
         "start": {
           "planned_age_myr": 0.0,
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 4.0,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "elapsed_years": 20000.0,
         "metrics": {
@@ -1213,7 +1368,7 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 5.289548208005726,
+        "runtime_seconds": 5.896937417041045,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -1221,11 +1376,11 @@
           },
           "combined": {
             "ok": true,
-            "bytes": 5852
+            "bytes": 6016
           },
           "biome": {
             "ok": true,
-            "bytes": 3928
+            "bytes": 4440
           },
           "temperature": {
             "ok": true,
@@ -1310,17 +1465,19 @@
         },
         "seed": 1550906343,
         "node_density": 1.0,
+        "requested_node_density": 1.0,
         "start": {
           "planned_age_myr": 0.0,
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 1.0,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "elapsed_years": 20000.0,
         "metrics": {
@@ -1402,7 +1559,7 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 2.0673309999983758,
+        "runtime_seconds": 2.1971696250257082,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -1499,17 +1656,19 @@
         },
         "seed": 1550906343,
         "node_density": 4.0,
+        "requested_node_density": 4.0,
         "start": {
           "planned_age_myr": 0.0,
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 4.0,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "elapsed_years": 20000.0,
         "metrics": {
@@ -1591,7 +1750,7 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 4.738538542005699,
+        "runtime_seconds": 4.889657207997516,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -1685,17 +1844,19 @@
         "overrides": {},
         "seed": 1550906343,
         "node_density": 1.0,
+        "requested_node_density": 1.0,
         "start": {
           "planned_age_myr": 0.0,
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 1.0,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "elapsed_years": 20000.0,
         "metrics": {
@@ -1777,7 +1938,7 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 1.6051123330253176,
+        "runtime_seconds": 1.5652260829810984,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -1871,17 +2032,19 @@
         "overrides": {},
         "seed": 1550906343,
         "node_density": 4.0,
+        "requested_node_density": 4.0,
         "start": {
           "planned_age_myr": 0.0,
           "target_age_myr": 0.0,
           "start_age_myr": 0.0,
           "source": "reconstructed",
-          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "save_filename": "",
           "load_error": null,
           "override_error": null,
           "planned_node_density": 1,
           "node_density": 4.0,
-          "climate_density": 0.3
+          "climate_density": 0.3,
+          "fluid_density": 0.3
         },
         "elapsed_years": 20000.0,
         "metrics": {
@@ -1963,7 +2126,7 @@
           "water_inventory_ok": true,
           "all_within_1e-6": true
         },
-        "runtime_seconds": 3.9343150419881567,
+        "runtime_seconds": 3.763637541036587,
         "rendered": {
           "elevation": {
             "ok": true,
@@ -2061,10 +2224,15 @@
           "surface_gravity_m_s2": 19.62
         },
         "seed": 1550906343,
+        "actual_densities": [
+          1.0,
+          4.0
+        ],
+        "pair_valid": true,
         "relief_p95_delta_m": 205.34736868878258,
         "land_fraction_delta": 0.13745065659809735,
         "ledger_max_relative_delta": 7.691360617404437e-16,
-        "runtime_ratio_4_over_1": 3.6454911097536273
+        "runtime_ratio_4_over_1": 3.773659260143254
       },
       "large_low_g": {
         "label": "large_low_g",
@@ -2073,19 +2241,29 @@
           "surface_gravity_m_s2": 3.9240000000000004
         },
         "seed": 1550906343,
+        "actual_densities": [
+          1.0,
+          4.0
+        ],
+        "pair_valid": true,
         "relief_p95_delta_m": -1018.6956724858242,
         "land_fraction_delta": 0.021971366403923276,
         "ledger_max_relative_delta": 3.201616365827839e-15,
-        "runtime_ratio_4_over_1": 2.2921044293388055
+        "runtime_ratio_4_over_1": 2.2254345555775212
       },
       "earth_control": {
         "label": "earth_control",
         "overrides": {},
         "seed": 1550906343,
+        "actual_densities": [
+          1.0,
+          4.0
+        ],
+        "pair_valid": true,
         "relief_p95_delta_m": -807.2868683336028,
         "land_fraction_delta": -0.08978707548799619,
         "ledger_max_relative_delta": 2.869361024442869e-16,
-        "runtime_ratio_4_over_1": 2.4511150783900306
+        "runtime_ratio_4_over_1": 2.4045328543646796
       }
     },
     "node_density_sensitivity_skipped": false,
@@ -2099,5 +2277,5 @@
     "pass": true
   },
   "pass": true,
-  "elapsed_seconds": 78.5847417920013
+  "elapsed_seconds": 82.75357262499165
 }

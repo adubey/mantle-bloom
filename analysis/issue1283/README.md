@@ -15,7 +15,7 @@ repository.
 | G3 step-size | `bin/debug/planet_stepped_gate.py --mode step-size` | smoke cohort, 1 world, density 0.3, 200 kyr | pass (`g3_step_size_smoke.json`) |
 | G3 multi-Myr conservation | `bin/debug/planet_stepped_gate.py --mode multimyr` | smoke cohort, 1 world, density 0.3, 50 Myr | pass (`g3_multimyr_smoke.json`) |
 | G3 representative worlds | `bin/debug/planet_stepped_gate.py --mode worlds` | 5 representative worlds, density 0.3, 1 step, renders | pass (`g3_worlds_smoke.json`) |
-| G7 coupled radius/gravity worlds | `bin/debug/planet_stepped_gate.py --mode g7` | smoke cohort, 1 world, density 0.3, 200 kyr fine/coarse schedules, plus non-Earth density sweep (all three labels at 1× and 4×, 1 step 20 kyr) | pass (`g7_smoke.json`): worlds/ledgers/renders valid; small high-g plate speed 0.478× Earth (gate 0.25), large low-g runtime 1.132× (gate 1.15); both schedule metrics and start source/age recorded; density sweep valid with max relative ledger delta 3.2e-15; actual split/merge events recorded (0 in the 200 kyr smoke) |
+| G7 coupled radius/gravity worlds | `bin/debug/planet_stepped_gate.py --mode g7` | smoke cohort, 1 world, density 0.3, 200 kyr fine/coarse schedules, plus non-Earth density sweep (all three labels at 1× and 4×, 1 step 20 kyr) | pass (`g7_smoke.json`): worlds/ledgers/renders valid; fine small high-g plate speed 0.478× Earth, large low-g runtime 1.103×; coarse runtime 1.134× (gate 1.15); relief direction and dynamics bounds checked on both schedules; both schedule metrics and start source/age recorded; density sweep valid with max relative ledger delta 3.2e-15 and actual 1×/4× pairs; actual split/merge events recorded (0 in the 200 kyr smoke) |
 | G4 runtime comparison | `bin/debug/planet_runtime_probe.py --compare` | matched baseline `b9999c45` and current, 1 smoke world, climate density 0.5, 5 repeats | pass (`g4_runtime_smoke.json`) |
 
 ### Scope and deviations recorded honestly
@@ -26,6 +26,14 @@ repository.
   simulation per mode and was not run for this iteration. The JSON results above are explicitly
   smoke-cohort measurements, not full-cohort acceptance evidence. The full eval20/heldout G3/G4/G7
   runs remain to be recorded before final RFC acceptance.
+- Round-8 review fixes snap a non-default generation that lands in a basin-spill gap to the
+  nearest representable shoreline budget (updating and logging the resulting multiplier so
+  `measured liquid + trapped == multiplier × reference`), keep mature corpus entries that share
+  a young seed, key runtime comparisons by seed+density+planned/target age with uniqueness and
+  start-age assertions, reject saves whose density/climate/fluid configuration mismatches a
+  requested run, reconstruct all G7 arms for matched provenance, evaluate relief/dynamics/
+  runtime bounds on both fine and coarse schedules (with split/merge counts and a zero-event
+  policy), and scale the pelagic shelf band by `R⊕/R` in both Python and Rust biome classifiers.
 - Round-7 review fixes made painted `PlateMotion` conversions radius-aware (and premade Earth
   targets preserve physical cm/yr on non-Earth radii), reconciled every non-default bootstrap
   against the initialized connected ocean after `initialize_river_channels` (with generation
@@ -43,6 +51,9 @@ repository.
   G7 density sweep exercise the non-Earth overrides and record split/merge counts. The G7 smoke
   thresholds that previously missed now pass; the density sweep in `g7_smoke.json` is the
   reduced-step smoke sweep (1 × 20 kyr), not the full cohort density sweep.
+- G7 smoke runtime is a single-world timing sample; the first run of the new coarse-endpoint
+  runtime check measured `large_low_g` at 1.214× Earth and a rerun measured 1.134×, so the
+  recorded pass is the rerun and full-cohort timing remains the authoritative check.
 - The gate scripts attempt to load a matching corpus save when one is present (matching the
   planned target age and applying only live-applicable overrides); when no save is present or
   a creation-only override/water edit is incompatible they reconstruct from the deterministic

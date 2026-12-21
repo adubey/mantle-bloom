@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G3/G7",
   "script": "bin/debug/planet_stepped_gate.py",
-  "commit": "df863749614056dbac4ea0d02721412421ef2759",
+  "commit": "b01f3e99ab35953132a48c0ef5e2856e5318c8aa",
   "mode": "worlds",
   "cohort": "eval20",
   "node_density": 0.3,
@@ -996,5 +996,5 @@
     "pass": true
   },
   "pass": true,
-  "elapsed_seconds": 10.338865166995674
+  "elapsed_seconds": 10.280275791999884
 }

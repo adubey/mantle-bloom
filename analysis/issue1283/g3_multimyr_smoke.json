@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G3/G7",
   "script": "bin/debug/planet_stepped_gate.py",
-  "commit": "df863749614056dbac4ea0d02721412421ef2759",
+  "commit": "b01f3e99ab35953132a48c0ef5e2856e5318c8aa",
   "mode": "multimyr",
   "cohort": "smoke",
   "node_density": 0.3,
@@ -33,6 +33,7 @@
         "planned_node_density": 1,
         "node_density": 0.3,
         "climate_density": 0.3,
+        "fluid_density": 0.3,
         "seed": 1550906343,
         "case": "high_pressure_weak_greenhouse_dry",
         "forcing": {
@@ -60,6 +61,7 @@
           "planned_node_density": 1,
           "node_density": 0.3,
           "climate_density": 0.3,
+          "fluid_density": 0.3,
           "seed": 1550906343,
           "case": "high_pressure_weak_greenhouse_dry",
           "forcing": {
@@ -241,5 +243,5 @@
     "pass": true
   },
   "pass": true,
-  "elapsed_seconds": 61.424413958971854
+  "elapsed_seconds": 62.43685633398127
 }

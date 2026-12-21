@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G6",
   "script": "bin/debug/planet_radius_gravity_probe.py",
-  "commit": "df863749614056dbac4ea0d02721412421ef2759",
+  "commit": "b01f3e99ab35953132a48c0ef5e2856e5318c8aa",
   "seed": 11,
   "geometry": {
     "checks": {
