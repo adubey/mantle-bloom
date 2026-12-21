@@ -3,7 +3,7 @@
   "gate": "G4/G7",
   "script": "bin/debug/planet_runtime_probe.py --compare",
   "baseline_commit": "b9999c45ca4528129a60dc035e34f2597ecd992a",
-  "current_commit": "b19a63b76c07b716f20055f154426244bb527258",
+  "current_commit": "138d8513e2720a58c61b758b18be9e970234a913",
   "matched_worlds": [
     {
       "seed": 1550906343,
@@ -24,19 +24,19 @@
     {
       "kind": "defaults",
       "climate_density": 0.5,
-      "baseline_median_seconds": 0.3775686250301078,
-      "current_median_seconds": 0.38245104101952165,
-      "ratio": 1.0129312015505116,
-      "baseline_relative_iqr": 0.015794810753748764,
-      "current_relative_iqr": 0.044888425230826354,
-      "tolerance": 0.13466527569247905,
+      "baseline_median_seconds": 0.3953189169988036,
+      "current_median_seconds": 0.5032585000153631,
+      "ratio": 1.2730443152986937,
+      "baseline_relative_iqr": 0.1088374428203725,
+      "current_relative_iqr": 0.040313938212261875,
+      "tolerance": 0.3265123284611175,
       "pass": true
     },
     {
       "kind": "animation-frame-controls-snapshot",
-      "baseline_default_median_seconds": 0.00018841697601601481,
-      "current_active_median_seconds": 0.0001793749979697168,
-      "active_over_default_ratio": 0.9520108100793981,
+      "baseline_default_median_seconds": 2.9959017410874367e-05,
+      "current_active_median_seconds": 2.8958951588720083e-05,
+      "active_over_default_ratio": 0.9666188710918374,
       "gate_ratio": 1.15,
       "pass": true
     }
@@ -46,9 +46,9 @@
       "kind": "all-controls-active-vs-same-seed-default",
       "climate_density": 0.5,
       "ratios": [
-        0.5402811362008416
+        0.5555240656561258
       ],
-      "median_active_over_default_ratio": 0.5402811362008416,
+      "median_active_over_default_ratio": 0.5555240656561258,
       "gate_ratio": 1.15,
       "pass": true
     }

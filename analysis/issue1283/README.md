@@ -15,7 +15,7 @@ repository.
 | G3 step-size | `bin/debug/planet_stepped_gate.py --mode step-size` | smoke cohort, 1 world, density 0.3, 200 kyr | pass (`g3_step_size_smoke.json`) |
 | G3 multi-Myr conservation | `bin/debug/planet_stepped_gate.py --mode multimyr` | smoke cohort, 1 world, density 0.3, 50 Myr | pass (`g3_multimyr_smoke.json`) |
 | G3 representative worlds | `bin/debug/planet_stepped_gate.py --mode worlds` | 5 representative worlds, density 0.3, 1 step, renders | pass (`g3_worlds_smoke.json`) |
-| G7 coupled radius/gravity worlds | `bin/debug/planet_stepped_gate.py --mode g7` | smoke cohort, 1 world, density 0.3, 200 kyr schedules, no density sweep | **smoke thresholds miss** (`g7_smoke.json`): worlds/ledgers/renders valid; small high-g plate speed 0.239× Earth (gate 0.25) and large low-g runtime 1.19× (gate 1.15); 4-world smoke average 0.244× and 1.195× |
+| G7 coupled radius/gravity worlds | `bin/debug/planet_stepped_gate.py --mode g7` | smoke cohort, 1 world, density 0.3, 200 kyr schedules, plus non-Earth density sweep (all three labels at 1× and 4×, 1 step 20 kyr) | pass (`g7_smoke.json`): worlds/ledgers/renders valid; small high-g plate speed 0.478× Earth (gate 0.25), large low-g runtime 1.096× (gate 1.15); density sweep valid with max relative ledger delta 3.2e-15; split/merge events recorded (0 in the 200 kyr smoke) |
 | G4 runtime comparison | `bin/debug/planet_runtime_probe.py --compare` | matched baseline `b9999c45` and current, 1 smoke world, climate density 0.5, 5 repeats | pass (`g4_runtime_smoke.json`) |
 
 ### Scope and deviations recorded honestly
@@ -26,6 +26,15 @@ repository.
   simulation per mode and was not run for this iteration. The JSON results above are explicitly
   smoke-cohort measurements, not full-cohort acceptance evidence. The full eval20/heldout G3/G4/G7
   runs remain to be recorded before final RFC acceptance.
+- Round-6 review fixes scaled the mantle-flow reference rate, warm-up centres, plate-rate
+  bounds/readouts and transform/split thresholds to the world radius (exact Earth short-circuit),
+  guarded the strict-gap validation flood behind `strict_gap`, scaled cross-section arc length
+  and physical shelf width with radius, made non-Earth coastal erosion follow the actual
+  shoreline, used gravity-scaled thickness caps in the debug view, added a measured
+  `water_inventory_residual_m3` readout (cached between budget/shoreline changes), and made the
+  G7 density sweep exercise the non-Earth overrides and record split/merge counts. The G7 smoke
+  thresholds that previously missed now pass; the density sweep in `g7_smoke.json` is the
+  reduced-step smoke sweep (1 × 20 kyr), not the full cohort density sweep.
 - G6 uses a fixed-elevation/solid-angle hypsometry fixture to verify area and liquid volume
   scale as `R²` (not `R³`), node count is constant, angular-to-km scales linearly, interior
   depths scale and fit, HEALPix/wind caches key on radius with 1R/2R/1R repeatability, the
@@ -64,8 +73,9 @@ PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
 PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
     --mode g7 --cohort smoke --max-worlds 1 --node-density 0.3 \
     --climate-density 0.3 --fluid-density 0.3 --g7-total-years 200000 \
-    --g7-fine-steps 2 --g7-coarse-steps 1 --skip-node-density \
-    --render-width 64 --render-height 32 --out analysis/issue1283/g7_smoke.json
+    --g7-fine-steps 2 --g7-coarse-steps 1 --world-steps 1 \
+    --world-step-years 20000 --render-width 64 --render-height 32 \
+    --out analysis/issue1283/g7_smoke.json
 ```
 
 Runtime baseline/current comparison uses the same probe copied temporarily into the detached

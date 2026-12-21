@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G3/G7",
   "script": "bin/debug/planet_stepped_gate.py",
-  "commit": "b19a63b76c07b716f20055f154426244bb527258",
+  "commit": "138d8513e2720a58c61b758b18be9e970234a913",
   "mode": "multimyr",
   "cohort": "smoke",
   "node_density": 0.3,
@@ -70,6 +70,8 @@
           "sea_level_m": -8094.900716787629,
           "plate_count": 30,
           "plate_speed_mean_cm_per_yr": 1.0241209960525286,
+          "split_events": 1,
+          "merge_events": 0,
           "craton_continental_fraction": 0.7262880594795103,
           "relief_p95_m": 9336.60925993715,
           "relief_p99_m": 11055.113903042617,
@@ -93,6 +95,8 @@
           "sea_level_m": -8052.206663602717,
           "plate_count": 28,
           "plate_speed_mean_cm_per_yr": 1.080900962437009,
+          "split_events": 4,
+          "merge_events": 1,
           "craton_continental_fraction": 0.7286881464433507,
           "relief_p95_m": 9268.621954505781,
           "relief_p99_m": 10878.161134106684,
@@ -223,5 +227,5 @@
     "pass": true
   },
   "pass": true,
-  "elapsed_seconds": 60.346030583023094
+  "elapsed_seconds": 67.92993208300322
 }

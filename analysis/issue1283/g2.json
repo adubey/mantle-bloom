@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G2",
   "script": "bin/debug/planet_parameters_probe.py",
-  "commit": "b19a63b76c07b716f20055f154426244bb527258",
+  "commit": "138d8513e2720a58c61b758b18be9e970234a913",
   "seed": 11,
   "climate_density": 0.5,
   "node_density": 0.3,
@@ -336,7 +336,7 @@
         "multiplier": 0.5,
         "reference_water_volume_m3": 1.4571315136963282e+18,
         "ocean_water_volume_m3": 7.285657568481641e+17,
-        "liquid_ocean_water_volume_m3": 7.285657568481641e+17,
+        "liquid_ocean_water_volume_m3": 7.285657576234467e+17,
         "trapped_water_volume_m3": 0.0,
         "sea_level_m": -2261.676321153689,
         "ocean_fraction": 0.6136787925908269
@@ -354,7 +354,7 @@
         "multiplier": 2.0,
         "reference_water_volume_m3": 1.4571315136963282e+18,
         "ocean_water_volume_m3": 2.9142630273926564e+18,
-        "liquid_ocean_water_volume_m3": 2.9142630273926564e+18,
+        "liquid_ocean_water_volume_m3": 2.914262977270263e+18,
         "trapped_water_volume_m3": 0.0,
         "sea_level_m": 3376.7882737588225,
         "ocean_fraction": 0.903108445873206
@@ -363,7 +363,7 @@
         "multiplier": 5.0,
         "reference_water_volume_m3": 1.4571315136963282e+18,
         "ocean_water_volume_m3": 7.28565756848164e+18,
-        "liquid_ocean_water_volume_m3": 7.28565756848164e+18,
+        "liquid_ocean_water_volume_m3": 7.285657536805507e+18,
         "trapped_water_volume_m3": 0.0,
         "sea_level_m": 12179.347333860787,
         "ocean_fraction": 1.0
@@ -378,6 +378,7 @@
         "ocean_water_volume_m3": 0.0,
         "liquid_ocean_water_volume_m3": 0.0,
         "trapped_water_volume_m3": 0.0,
+        "water_inventory_residual_m3": 0.0,
         "reference_water_volume_m3": 1.14934228075199e+18,
         "water_inventory_multiplier": 0.0,
         "earth_ocean_equivalent": 0.0
@@ -386,7 +387,7 @@
     },
     "trapped": {
       "trapped_water_volume_m3": 9.346345355460026e+16,
-      "readout_liquid": 1.742596786312869e+18,
+      "readout_liquid": 1.7600630135893404e+18,
       "readout_trapped": 9.346345355460026e+16,
       "readout_distinguishes_liquid_and_trapped": true,
       "live_reduction_rejected": true,
@@ -703,5 +704,5 @@
     "year_length": true
   },
   "pass": true,
-  "elapsed_seconds": 11.17083158303285
+  "elapsed_seconds": 12.404902791022323
 }

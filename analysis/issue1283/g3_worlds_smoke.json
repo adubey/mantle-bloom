@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G3/G7",
   "script": "bin/debug/planet_stepped_gate.py",
-  "commit": "b19a63b76c07b716f20055f154426244bb527258",
+  "commit": "138d8513e2720a58c61b758b18be9e970234a913",
   "mode": "worlds",
   "cohort": "eval20",
   "node_density": 0.3,
@@ -46,6 +46,8 @@
           "sea_level_m": -6105.152832282314,
           "plate_count": 15,
           "plate_speed_mean_cm_per_yr": 0.432998621574264,
+          "split_events": 0,
+          "merge_events": 0,
           "craton_continental_fraction": 0.5553971400406181,
           "relief_p95_m": 7172.009526950058,
           "relief_p99_m": 7709.0458736121855,
@@ -232,6 +234,8 @@
           "sea_level_m": 6251.446121216021,
           "plate_count": 15,
           "plate_speed_mean_cm_per_yr": 0.432998621574264,
+          "split_events": 0,
+          "merge_events": 0,
           "craton_continental_fraction": 0.5553971400406181,
           "relief_p95_m": -5184.5907282169155,
           "relief_p99_m": -4647.554564193023,
@@ -247,7 +251,7 @@
         },
         "trace": {
           "steps_observed": 1,
-          "max_continental_balance_relative": 1.4125277802000249e-16,
+          "max_continental_balance_relative": 0.0,
           "max_craton_balance_relative": 1.608684996387451e-16,
           "max_water_balance_relative": 0.0,
           "max_shoreline_residual_relative": 2.2730155695714423e-09,
@@ -269,7 +273,7 @@
           "_last_plate_count": 15
         },
         "ledgers": {
-          "continental_balance_relative": 1.4125277802000249e-16,
+          "continental_balance_relative": 0.0,
           "craton_balance_relative": 1.608684996387451e-16,
           "water_balance_relative": 0.0,
           "water_ledgers_missing": [],
@@ -418,6 +422,8 @@
           "sea_level_m": 0.7972325655374619,
           "plate_count": 15,
           "plate_speed_mean_cm_per_yr": 0.432998621574264,
+          "split_events": 0,
+          "merge_events": 0,
           "craton_continental_fraction": 0.5553971400406181,
           "relief_p95_m": 1066.0576874818678,
           "relief_p99_m": 1603.0793849695654,
@@ -609,6 +615,8 @@
           "sea_level_m": 12365.99963355383,
           "plate_count": 15,
           "plate_speed_mean_cm_per_yr": 0.432998621574264,
+          "split_events": 0,
+          "merge_events": 0,
           "craton_continental_fraction": 0.5553971400406181,
           "relief_p95_m": -11299.144240554726,
           "relief_p99_m": -10762.108076530832,
@@ -624,10 +632,10 @@
         },
         "trace": {
           "steps_observed": 1,
-          "max_continental_balance_relative": 1.4125277802000249e-16,
+          "max_continental_balance_relative": 0.0,
           "max_craton_balance_relative": 1.608684996387451e-16,
           "max_water_balance_relative": 0.0,
-          "max_shoreline_residual_relative": 1.6240307849560694e-09,
+          "max_shoreline_residual_relative": 1.6240309165908586e-09,
           "max_budget_residual_relative": 0.0,
           "inventory_tolerance_m3": 54543483149.800476,
           "inventory_checks": {
@@ -646,19 +654,19 @@
           "_last_plate_count": 15
         },
         "ledgers": {
-          "continental_balance_relative": 1.4125277802000249e-16,
+          "continental_balance_relative": 0.0,
           "craton_balance_relative": 1.608684996387451e-16,
           "water_balance_relative": 0.0,
           "water_ledgers_missing": [],
           "water_inventory": {
             "ocean_water_volume_m3": 7.779098566990367e+18,
-            "liquid_ocean_water_volume_m3": 7.779098554356871e+18,
+            "liquid_ocean_water_volume_m3": 7.77909855435687e+18,
             "trapped_water_volume_m3": 0.0,
             "reference_water_volume_m3": 1.5558197133980733e+18,
             "water_inventory_multiplier": 5.0,
             "solver_tolerance_m3": 54543483149.800476,
-            "shoreline_residual_m3": 12633495552.0,
-            "shoreline_residual_relative": 1.6240307849560694e-09,
+            "shoreline_residual_m3": 12633496576.0,
+            "shoreline_residual_relative": 1.6240309165908586e-09,
             "budget_residual_m3": 0.0,
             "budget_residual_relative": 0.0,
             "checks": {
@@ -795,6 +803,8 @@
           "sea_level_m": -6105.152832282314,
           "plate_count": 15,
           "plate_speed_mean_cm_per_yr": 0.432998621574264,
+          "split_events": 0,
+          "merge_events": 0,
           "craton_continental_fraction": 0.5553971400406181,
           "relief_p95_m": 7172.009526950058,
           "relief_p99_m": 7709.0458736121855,
@@ -971,5 +981,5 @@
     "pass": true
   },
   "pass": true,
-  "elapsed_seconds": 9.112695333024021
+  "elapsed_seconds": 10.623034666990861
 }
