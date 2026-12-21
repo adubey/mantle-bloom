@@ -299,7 +299,12 @@ Sketches and premade worlds ignore this choice.
 coastlines come from a synthetic tectonic history (sutures between cratons, cordilleras on
 leading margins, interior terrain types), backed by crustal thickness; when false or omitted,
 the cratons-first relief is generated as before (omission follows
-`synthetic_relief.SYNTHETIC_RELIEF_DEFAULT`). `name` and `is_public` are the Generate
+`synthetic_relief.SYNTHETIC_RELIEF_DEFAULT`). `groundwater_share` (optional, `0`–`1`) sets the new
+world's groundwater bypass share (see `/world/controls`; omitted gives
+`groundwater.GROUNDWATER_SHARE_DEFAULT = 0.6`); every generated world also starts with
+`lake_sediment_capture` on. `basin_fill` (optional boolean, default on) fills closed basins that
+would overflow at the end of generation; it applies only when `cratons_first` and
+`synthetic_relief` both apply, and exists for diagnostics (no UI). `name` and `is_public` are the Generate
 World dialog's name field and Public checkbox: applied to the record being generated
 into (a null name keeps the record's name). See
 [simulation-model/making-and-tuning.md#synthetic-relief](simulation-model/making-and-tuning.md).

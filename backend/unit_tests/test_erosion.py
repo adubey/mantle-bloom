@@ -1434,7 +1434,7 @@ def test_apply_erosion_with_lake_sediment_capture_still_closes_the_ledgers():
     from app import continental_ledger
 
     world = generate_world(seed=3, num_plates=8)
-    assert world.lake_sediment_capture is False
+    assert World.lake_sediment_capture is False  # the class default; only generation turns it on
     world.lake_sediment_capture = True
     for _ in range(2):
         tracked_before = _tracked_continental_m3(world)

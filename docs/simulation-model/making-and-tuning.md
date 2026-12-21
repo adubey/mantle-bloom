@@ -10,6 +10,8 @@ Every world starts as an act of layout. The model first places the old strong co
 
 The number of plates is chosen for you from the seed. Your main choices at birth are the seed itself, how much of the shell is continental, how much of the surface is land, and whether land is kept away from the poles. The same seed always makes the same starting world. Change the seed to shop for a geography you like.
 
+A new world also gets its drainage tidied once, at birth. Some low basins in the rough relief would fill with water and spill over in the very first step. Real basins like that do not stay as deep holes. They overflow, cut an outlet and fill with sediment until water can leave. So the model fills them in before the first step, raising the ground the way sediment would, and writes the log line "Filled overflowing closed basins" with how much land it raised. A basin that would stay closed, because it is dry or sits below sea level, is left alone. New worlds also start with the groundwater and lake-sediment settings described in [Lakes and rivers](lakes-and-rivers.md#rain-that-goes-underground), which a loaded older save does not get.
+
 Point density is the other birth choice worth knowing. Denser worlds have more, smaller tiles. They show finer coasts and rivers, and they run slower. Climate density is separate and controls how finely wind and rain are worked out.
 
 ## Painting and sketching a world

@@ -35,6 +35,7 @@ from . import (
     trace,
     worldsketch,
 )
+from .hydroclimate.groundwater import GROUNDWATER_SHARE_DEFAULT
 from .hydroclimate import (
     climate,
     erosion,
@@ -957,6 +958,8 @@ def generate_world_progress(
     year_length_earth_years: float | None = None,
     planet_radius_km: float | None = None,
     surface_gravity_m_s2: float | None = None,
+    groundwater_share: float | None = None,
+    basin_fill: bool | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -1027,7 +1030,12 @@ def generate_world_progress(
     continents without starting cratons. `painted_plates` are the plates drawn over it
     (`painted_world.drawn_partition`): they replace the random partition, each one's crust
     type decides its shelf, and the mantle is fitted to their requested motions
-    (`painted_world.fit_plate_motions`)."""
+    (`painted_world.fit_plate_motions`).
+
+    A generated world turns on the groundwater bypass (`groundwater_share`, default
+    `groundwater.GROUNDWATER_SHARE_DEFAULT`) and lake sediment capture, which loaded saves keep
+    off (#1285). `basin_fill` (None = on) fills overflowing closed basins at the end of
+    generation, only on cratons-first worlds with synthetic relief (`basin_fill.py`)."""
     clock = HeartbeatClock()
     planet_overrides = _validate_generation_planet_options(
         planet_radius_km=planet_radius_km,
@@ -1131,6 +1139,8 @@ def generate_world_progress(
         slab_phase=1,
         **planet_overrides,
     )
+    world.groundwater_share = GROUNDWATER_SHARE_DEFAULT if groundwater_share is None else float(groundwater_share)
+    world.lake_sediment_capture = True
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
     from . import initial_terrain
@@ -1185,6 +1195,7 @@ def generate_world_progress(
     for tick in finish_generation(
         world, f"World generated with {len(plates)} plates ({n_continents} continental).",
         initialize_rivers=bool(cratons_first),
+        fill_basins=layout_setup is not None and basin_fill is not False,
     ):
         yield tick
     yield ("progress", 1.0, "Seeding climate and oceans")
@@ -1204,8 +1215,10 @@ def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
     return not planet.is_earth_default(world)
 
 
-def finish_generation(world: World, log_message: str, initialize_rivers: bool = False):
-    """Seed the water budget, optional rivers, and the generation stats baseline."""
+def finish_generation(world: World, log_message: str, initialize_rivers: bool = False, fill_basins: bool = False):
+    """Seed the water budget, optional rivers, and the generation stats baseline. With
+    `fill_basins`, closed basins that would overflow are filled once the rivers are seeded and
+    the rivers are seeded again over the filled ground (#1285)."""
     clock = HeartbeatClock()
     # Snapshot the ocean water volume from the flat starting sea level. Each step
     # re-solves sea_level_m against this fixed budget (eustasy.py).
@@ -1232,6 +1245,16 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         from . import initial_terrain
 
         initial_terrain.initialize_river_channels(world)
+        if fill_basins:
+            from . import basin_fill
+
+            report = basin_fill.fill_overflowing_basins(world)
+            if report.raised_share_of_land > 0.0:
+                initial_terrain.initialize_river_channels(world)
+            world.log_event(
+                f"Filled overflowing closed basins: {100.0 * report.raised_share_of_land:.1f}% of land raised "
+                f"by {report.mean_raise_m:.0f} m on average ({report.passes} passes)."
+            )
         if _needs_post_bootstrap_water_rebalance(world):
             # Re-solve against the initialized connected ocean (and any bootstrap ice/lakes)
             # with the same conserved budget, then refresh the wet/climate snapshot; Earth
