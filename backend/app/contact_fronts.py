@@ -22,7 +22,7 @@ from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from . import geometry, lithosphere, slabs, terranes, torque
+from . import geometry, lithosphere, planet, slabs, terranes, torque
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .surface_fields import SURFACE_FIELDS
 
@@ -1190,13 +1190,14 @@ def record_subduction(
 
     plateau, arc, _ = terranes.plate_tracers(plate)
     continental = effective_is_continental_from_codes(codes, plate.crust_type == "continental")
+    gravity_m_s2 = planet.gravity_m_s2(world)
 
     # Unfronted cells -> binned spatially by HEALPix nside=16
     unfronted = subducted_mask & (fids < 0)
     if np.any(unfronted):
         _bin_spatial_mask(
             step.unfronted_tallies, unfronted, hm, force_hm, areas, age_yr, plateau, arc, own_points,
-            gravity_m_s2=world.surface_gravity_m_s2,
+            gravity_m_s2=gravity_m_s2,
         )
 
     # Fronted continental cells -> binned by (front_id, hpix) for inventory at surface
@@ -1212,7 +1213,7 @@ def record_subduction(
                 t.add(
                     hm[cell_idx], force_hm[cell_idx], areas[cell_idx], age_yr[cell_idx],
                     plateau[cell_idx], arc[cell_idx], own_points[cell_idx],
-                    gravity_m_s2=world.surface_gravity_m_s2,
+                    gravity_m_s2=gravity_m_s2,
                 )
 
     # Fronted oceanic cells -> per-(front_id, plate_id) HEALPix sub-tallies preserved until onset commit
@@ -1223,7 +1224,7 @@ def record_subduction(
             bucket = step.front_spatial_tallies.setdefault((int(fid), pid), {})
             _bin_spatial_mask(
                 bucket, sel, hm, force_hm, areas, age_yr, plateau, arc, own_points,
-                gravity_m_s2=world.surface_gravity_m_s2,
+                gravity_m_s2=gravity_m_s2,
             )
 
 
