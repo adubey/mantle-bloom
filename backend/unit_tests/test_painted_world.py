@@ -256,17 +256,38 @@ def _plates(label: np.ndarray, settings=None) -> painted_world.PaintedPlates:
     return painted_world.PaintedPlates(label=label, plates=settings or [painted_world.PaintedPlate()] * count)
 
 
-def test_plate_motion_omega_moves_its_point_at_the_requested_velocity():
+@pytest.mark.parametrize("radius_ratio", [0.5, 1.0, 2.0])
+def test_plate_motion_omega_moves_its_point_at_the_requested_velocity(radius_ratio):
     from app import geometry, mantle
 
+    radius_km = radius_ratio * mantle.PLANET_RADIUS_KM
     motion = painted_world.PlateMotion(lat_deg=30.0, lon_deg=60.0, east_cm_per_yr=3.0, north_cm_per_yr=-4.0)
     p = geometry.latlon_to_xyz(np.radians(30.0), np.radians(60.0))
-    velocity = np.cross(motion.omega(), p)
+    velocity = np.cross(motion.omega(radius_km), p)
     east = np.array([-np.sin(np.radians(60.0)), np.cos(np.radians(60.0)), 0.0])
-    to_cm = mantle.rad_per_yr_to_cm_per_yr
+    to_cm = lambda v: mantle.rad_per_yr_to_cm_per_yr(v, radius_km)  # noqa: E731
     assert to_cm(np.linalg.norm(velocity)) == pytest.approx(5.0)
     assert to_cm(velocity @ east) == pytest.approx(3.0)
     assert to_cm(velocity @ np.cross(p, east)) == pytest.approx(-4.0)
+
+
+def test_painted_layout_converts_plate_motion_at_planet_radius():
+    from app import mantle
+    from app.lithosphere_plate import painted_layout
+
+    masks = _masks(_ellipse(500, 300, 300, 150))
+    motion = painted_world.PlateMotion(lat_deg=0.0, lon_deg=-135.0, east_cm_per_yr=4.0, north_cm_per_yr=0.0)
+    settings = [painted_world.PaintedPlate(motion=motion)] + [painted_world.PaintedPlate()] * 3
+    earth = painted_layout(
+        5, masks, node_density=0.5, plates=_plates(_quarters(), settings),
+        planet_radius_km=mantle.PLANET_RADIUS_KM,
+    )
+    large = painted_layout(
+        5, masks, node_density=0.5, plates=_plates(_quarters(), settings),
+        planet_radius_km=2.0 * mantle.PLANET_RADIUS_KM,
+    )
+    assert np.allclose(large.plate_motions[0], motion.omega(2.0 * mantle.PLANET_RADIUS_KM))
+    assert np.linalg.norm(large.plate_motions[0]) == pytest.approx(0.5 * np.linalg.norm(earth.plate_motions[0]))
 
 
 def test_parse_plate_image_reads_each_pixels_plate():

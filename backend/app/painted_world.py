@@ -238,15 +238,17 @@ class PlateMotion:
     east_cm_per_yr: float
     north_cm_per_yr: float
 
-    def omega(self) -> np.ndarray:
+    def omega(self, planet_radius_km: float = mantle.PLANET_RADIUS_KM) -> np.ndarray:
         """The world-frame angular velocity (rad/yr) that moves the point at this velocity:
         the rotation about the pole 90 degrees from the point, so `omega x p` is the
-        velocity."""
+        velocity. Converts cm/yr to angular rate at the world's own radius (RFC 0025 §1)."""
         lat, lon = np.radians(self.lat_deg), np.radians(self.lon_deg)
         p = geometry.latlon_to_xyz(np.array(lat), np.array(lon))
         east = np.array([-np.sin(lon), np.cos(lon), 0.0])
         north = np.array([-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)])
-        velocity = mantle.cm_per_yr_to_rad_per_yr(1.0) * (self.east_cm_per_yr * east + self.north_cm_per_yr * north)
+        velocity = mantle.cm_per_yr_to_rad_per_yr(1.0, planet_radius_km) * (
+            self.east_cm_per_yr * east + self.north_cm_per_yr * north
+        )
         return np.cross(p, velocity)
 
 

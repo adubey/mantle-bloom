@@ -412,7 +412,7 @@ class World:
     # Ephemeral cache for eustasy.water_inventory_readout's measured connected-ocean volume
     # and residual `(liquid_m3, trapped_m3, residual_m3)` -- recomputed whenever the sea-level
     # solve or water budget changes, and dropped on save/load like the other derived caches.
-    water_inventory_readout_cache: tuple[float, float, float] | None = field(default=None, repr=False)
+    water_inventory_readout_cache: tuple[float, float, float, float, float] | None = field(default=None, repr=False)
     # The render path's full node-cloud k-d tree (a cKDTree over plates.collect_all_points'
     # concatenated node positions -- ~131 K at node_density 4), paired with the concatenated
     # (points, elevation, owner) arrays it indexes into -- see render_image._node_cloud_and_tree.
@@ -1180,11 +1180,15 @@ def generate_world_progress(
 
 
 def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
-    """Whether a non-default planet world has bootstrap ice to fold into the water budget."""
-    from .hydroclimate import eustasy
+    """Whether a non-default bootstrap needs re-solving against the initialized ocean mask.
 
-    if eustasy.trapped_water_volume_m3(world) <= 0.0:
-        return False
+    Generation's first sea-level solve runs before `hydrology_cache` exists, so its
+    connected-ocean mask falls back to the blind below-level mask. `initialize_river_channels`
+    then establishes the real connected ocean (dropping sub-threshold enclosed basins). Every
+    non-default world re-solves against that actual shoreline afterwards -- whether or not
+    bootstrap ice/lakes were seeded -- so the conserved budget is reconciled against the mask
+    that evolution will use. Earth defaults keep the pre-RFC path bit-identical.
+    """
     return not planet.is_earth_default(world)
 
 
@@ -1196,8 +1200,11 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     eustasy.initialize_water_budget(world)
     multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
     if multiplier != 1.0:
+        # Generation uses the bounded spill-gap fallback like evolution; the residual readout
+        # reports any gap instead of failing the stream late. The post-hydrology re-solve
+        # below reconciles the budget against the real connected ocean.
         eustasy.set_water_inventory_multiplier(
-            world, multiplier, reject_below_trapped=False, strict_gap=True,
+            world, multiplier, reject_below_trapped=False, strict_gap=False,
         )
     if clock.due():
         yield ("heartbeat", 5 / 6)
@@ -1210,15 +1217,15 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
 
         initial_terrain.initialize_river_channels(world)
         if _needs_post_bootstrap_water_rebalance(world):
-            # The bootstrap's initial ice is trapped water discovered after the multiplier's
-            # first sea-level solve. Re-solve against the same conserved budget and refresh the
-            # wet/climate snapshot; Earth defaults keep the pre-RFC path bit-identical.
+            # Re-solve against the initialized connected ocean (and any bootstrap ice/lakes)
+            # with the same conserved budget, then refresh the wet/climate snapshot; Earth
+            # defaults keep the pre-RFC path bit-identical.
             from .hydroclimate import climate
 
             old_cache = world.climate_cache
             eustasy.set_water_inventory_multiplier(
                 world, float(world.water_inventory_multiplier),
-                reject_below_trapped=False, rebuild_climate=False, strict_gap=True,
+                reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
             )
             if old_cache is not None:
                 world.climate_cache = climate.rebuild_climate_cache(world, old_cache)

@@ -268,6 +268,8 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     _drop_retired_state(world)
     _migrate_climate_humidity_units(world)
     _backfill_water_budget(world)
+    # Deliberate order: clamp legacy out-of-range solar first, then decide whether the saved
+    # climate cache was built with an incompatible forcing convention.
     _migrate_legacy_planet_ranges(world)
     _restore_incompatible_planet_climate_cache(world)
     if not is_v5 and world.climate_cache is not None:

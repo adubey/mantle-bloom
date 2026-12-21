@@ -594,6 +594,10 @@ def fit_mantle_centers(
     least-squares fit (`mantle.fit_center_strengths`) to every plate's own target velocity
     samples (`omega x point`, see `_target_samples`)."""
     points, targets = _target_samples(real_plates, rng)
+    # Real-plate Euler poles are Earth angular rates. Preserve their physical cm/yr surface
+    # speeds on a non-Earth radius, matching the radius-scaled fit strength cap (RFC 0025 §1).
+    if planet_radius_km != mantle.PLANET_RADIUS_KM:
+        targets = targets * (mantle.PLANET_RADIUS_KM / float(planet_radius_km))
     return mantle.fit_center_strengths(
         points, targets, np.array([c.position for c in candidates]),
         planet_radius_km=planet_radius_km,

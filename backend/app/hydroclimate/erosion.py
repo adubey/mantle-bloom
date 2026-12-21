@@ -804,7 +804,10 @@ def compute_slope(points: np.ndarray, elevation: np.ndarray, world: "World | Non
     return drop_m / run_m, drop_m
 
 
-def submarine_erosion_amount(elevation: np.ndarray, slope: np.ndarray, is_ocean: np.ndarray, dt_myr: float) -> np.ndarray:
+def submarine_erosion_amount(
+    elevation: np.ndarray, slope: np.ndarray, is_ocean: np.ndarray, dt_myr: float,
+    *, sea_level_m: float = 0.0,
+) -> np.ndarray:
     """Meters eroded this step from submerged terrain by bottom currents and pressure-driven
     slope failure -- see SUBMARINE_EROSION_* constants for the reasoning. A current-driven
     baseline (slope alone) plus a term that scales with how deep the node still sits (water
@@ -812,8 +815,12 @@ def submarine_erosion_amount(elevation: np.ndarray, slope: np.ndarray, is_ocean:
     thing multiplied by `slope` so a flat abyssal plain erodes near zero and a steep,
     freshly-uplifted submarine scarp erodes fast. Zero on subaerial nodes (they get the ordinary
     subaerial sources instead). Not yet capped at the drop to the lowest neighbor -- apply_erosion
-    does that, jointly with coastal erosion, against whatever drop subaerial erosion left."""
-    depth_below_sea_m = np.clip(-elevation, 0.0, None)
+    does that, jointly with coastal erosion, against whatever drop subaerial erosion left.
+    Depth is measured from `sea_level_m` (default 0 m, the legacy Earth datum)."""
+    if sea_level_m == 0.0:
+        depth_below_sea_m = np.clip(-elevation, 0.0, None)
+    else:
+        depth_below_sea_m = np.clip(sea_level_m - elevation, 0.0, None)
     rate = SUBMARINE_EROSION_COEFFICIENT + SUBMARINE_PRESSURE_COEFFICIENT * np.clip(
         depth_below_sea_m / SUBMARINE_PRESSURE_REFERENCE_M, 0.0, 1.0
     )
@@ -1086,22 +1093,24 @@ def _route_wind_deposit(
 def _spread_beach_sediment(
     points: np.ndarray, elevation: np.ndarray, is_ocean: np.ndarray,
     ocean_terminal_deposit: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+    *, sea_level_m: float = 0.0,
 ) -> np.ndarray:
     """Redistributes whatever `route_downstream` piled onto a single ocean node (the river
     mouth it happened to route to) across nearby shallow water instead -- BEACH_DEPOSITION_
     LOCAL_FRACTION stays right at that node (the delta/mouth itself), the rest spreads,
     inverse-distance weighted, across up to BEACH_SPREAD_NEIGHBOR_COUNT of the nearest shallow
-    (shallower than BEACH_SHELF_DEPTH_M) ocean nodes within BEACH_DEPOSITION_RANGE_KM. A
-    source node with no shallow neighbour in range (an open, deep-water coastline) keeps its
-    full amount locally rather than losing the difference -- see module comment. Exactly
-    conserves `ocean_terminal_deposit`'s total."""
+    (shallower than `sea_level_m + BEACH_SHELF_DEPTH_M`) ocean nodes within
+    BEACH_DEPOSITION_RANGE_KM. A source node with no shallow neighbour in range (an open,
+    deep-water coastline) keeps its full amount locally rather than losing the difference --
+    see module comment. Exactly conserves `ocean_terminal_deposit`'s total."""
     n = len(points)
     result = np.zeros(n)
     source_idx = np.nonzero(ocean_terminal_deposit > 0)[0]
     if len(source_idx) == 0:
         return result
 
-    shallow_idx = np.nonzero(is_ocean & (elevation > BEACH_SHELF_DEPTH_M))[0]
+    shelf_depth_m = BEACH_SHELF_DEPTH_M if sea_level_m == 0.0 else sea_level_m + BEACH_SHELF_DEPTH_M
+    shallow_idx = np.nonzero(is_ocean & (elevation > shelf_depth_m))[0]
     if len(shallow_idx) == 0:
         result[source_idx] = ocean_terminal_deposit[source_idx]
         return result
@@ -2171,11 +2180,13 @@ def apply_erosion(
     # drains into. Their rock sheds seaward onto the surrounding sea floor as marine sediment
     # (_spread_marine_sediment) -- underwater currents and slope failure, not any river's flow
     # graph.
-    submarine = submarine_erosion_amount(elevation, slope, is_ocean_node, dt_myr)
-    # Keep the exact pre-RFC zero datum on Earth-default worlds (G0 parity); a non-Earth
-    # planet's water inventory/radius/gravity can move sea level kilometres, so its wave
-    # attack must follow the actual shoreline rather than the 0 m datum.
-    shoreline_m = 0.0 if planet.is_earth_default(world) else float(getattr(world, "sea_level_m", 0.0))
+    # Keep the exact pre-RFC zero datum only for Earth geometry/water (G0 parity); a
+    # non-Earth geometry/water can move sea level kilometres, so its coastal/marine depth
+    # processes follow the actual shoreline rather than 0 m (see planet.shoreline_datum_m).
+    shoreline_m = planet.shoreline_datum_m(world)
+    submarine = submarine_erosion_amount(
+        elevation, slope, is_ocean_node, dt_myr, sea_level_m=shoreline_m,
+    )
     coastal = coastal_erosion_amount(
         elevation, temperature, dt_myr,
         tidal_factor=planet.tidal_erosion_factor(planet.tidal_index(world)),
@@ -2300,11 +2311,11 @@ def apply_erosion(
     # shallow coast instead -- see _spread_beach_sediment's own docstring.
     beach_deposit = _spread_beach_sediment(
         points, elevation, is_ocean_node, np.where(is_ocean_node, water_routed_deposit, 0.0),
-        planet_radius_km=radius_km,
+        planet_radius_km=radius_km, sea_level_m=shoreline_m,
     )
     beach_tagged = _spread_beach_sediment(
         points, elevation, is_ocean_node, np.where(is_ocean_node, water_routed_tagged, 0.0),
-        planet_radius_km=radius_km,
+        planet_radius_km=radius_km, sea_level_m=shoreline_m,
     )
     discarded_tagged_m3 += float(beach_tagged.sum()) * (1.0 - ocean_tag_keep)
     # Land-side deposits (floodplain retention, dead-end-basin sinks) spread across a lake/sea's

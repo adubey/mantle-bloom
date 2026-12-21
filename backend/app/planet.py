@@ -130,6 +130,30 @@ def is_earth_default(world: "World | None") -> bool:
     return all(float(getattr(world, name, default)) == float(default) for name, default in EARTH_DEFAULT_FIELDS)
 
 
+def uses_legacy_shoreline_datum(world: "World | None") -> bool:
+    """True only when geometry and water inventory are exact Earth defaults.
+
+    Pre-RFC erosion measured marine depth and the coastal band from 0 m; keeping that datum
+    only for Earth geometry/water preserves G0 parity without letting unrelated forcing
+    controls (moon count, day length, star, etc.) move the coastal/marine band. Making the
+    actual shoreline datum unconditional is a follow-up with an accepted parity break.
+    """
+    if world is None:
+        return True
+    return (
+        float(getattr(world, "planet_radius_km", EARTH_RADIUS_KM)) == EARTH_RADIUS_KM
+        and float(getattr(world, "surface_gravity_m_s2", EARTH_GRAVITY_M_S2)) == EARTH_GRAVITY_M_S2
+        and float(getattr(world, "water_inventory_multiplier", 1.0)) == 1.0
+    )
+
+
+def shoreline_datum_m(world: "World | None") -> float:
+    """Elevation datum for coastal/marine depth processes (0 m legacy Earth, else sea level)."""
+    if uses_legacy_shoreline_datum(world):
+        return 0.0
+    return float(getattr(world, "sea_level_m", 0.0))
+
+
 def radius_km(world: "World | None" = None) -> float:
     """The world's mean radius in km (Earth default when no world is supplied)."""
     return _field(world, "planet_radius_km", EARTH_RADIUS_KM)

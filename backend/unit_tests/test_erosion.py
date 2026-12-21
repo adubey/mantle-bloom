@@ -3,7 +3,7 @@ import copy
 import numpy as np
 import pytest
 
-from app import faults, geometry, plates
+from app import faults, geometry, planet, plates
 from app.hydroclimate import erosion
 from app.elevation_lines import MAX_ELEVATION_M, MIN_ELEVATION_M
 from app.world import World, generate_world
@@ -1355,6 +1355,36 @@ def test_a_reference_blended_with_the_unset_sentinel_counts_as_no_uplift(monkeyp
     np.testing.assert_allclose(
         plates.collect_all_channel_depth(blended.plates), plates.collect_all_channel_depth(still.plates)
     )
+
+
+def test_submarine_erosion_pressure_depth_follows_sea_level_datum():
+    elevation = np.array([1000.0, 2900.0, 4000.0])
+    is_ocean = np.array([True, True, True])
+    slope = np.full(3, 0.05)
+    at_zero = erosion.submarine_erosion_amount(elevation, slope, is_ocean, dt_myr=1.0)
+    at_3000 = erosion.submarine_erosion_amount(
+        elevation, slope, is_ocean, dt_myr=1.0, sea_level_m=3000.0,
+    )
+    assert at_zero[0] == at_zero[1] == at_zero[2]
+    assert at_3000[0] > at_3000[1] > at_3000[2] == pytest.approx(at_zero[2])
+
+
+def test_beach_sediment_shallow_shelf_follows_sea_level_datum():
+    points = np.array([[1.0, 0.0, 0.0], [np.cos(0.01), np.sin(0.01), 0.0]])
+    elevation = np.array([1000.0, 1000.0])
+    is_ocean = np.array([True, True])
+    deposit = np.array([10.0, 0.0])
+    legacy = erosion._spread_beach_sediment(points, elevation, is_ocean, deposit, sea_level_m=0.0)
+    shifted = erosion._spread_beach_sediment(points, elevation, is_ocean, deposit, sea_level_m=3000.0)
+    assert legacy[1] > 0.0 and legacy[0] < 10.0
+    assert shifted[0] == pytest.approx(10.0) and shifted[1] == 0.0
+
+
+def test_shoreline_datum_ignores_unrelated_forcing_controls():
+    world = World(seed=0, sea_level_m=300.0, moon_count=2, day_length_hours=24.0)
+    assert planet.shoreline_datum_m(world) == 0.0
+    world.water_inventory_multiplier = 2.0
+    assert planet.shoreline_datum_m(world) == 300.0
 
 
 def test_coastal_erosion_follows_supplied_sea_level_datum():

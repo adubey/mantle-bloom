@@ -747,15 +747,16 @@ def water_inventory_readout(world: "World") -> dict[str, float]:
     so per-frame controls snapshots do not re-run the connected-ocean flood each frame.
     """
     total = max(float(getattr(world, "ocean_water_volume_m3", None) or 0.0), 0.0)
+    sea_level = float(getattr(world, "sea_level_m", 0.0))
     cache = getattr(world, "water_inventory_readout_cache", None)
     if getattr(world, "plates", None):
-        if cache is not None:
-            liquid, trapped, residual = cache
+        if cache is not None and cache[0] == total and cache[1] == sea_level:
+            liquid, trapped, residual = cache[2], cache[3], cache[4]
         else:
             trapped = trapped_water_volume_m3(world)
-            liquid = water_volume_for_sea_level(world, float(getattr(world, "sea_level_m", 0.0)))
+            liquid = water_volume_for_sea_level(world, sea_level)
             residual = total - liquid - trapped
-            setattr(world, "water_inventory_readout_cache", (liquid, trapped, residual))
+            setattr(world, "water_inventory_readout_cache", (total, sea_level, liquid, trapped, residual))
     else:
         trapped = trapped_water_volume_m3(world)
         liquid = max(total - trapped, 0.0)

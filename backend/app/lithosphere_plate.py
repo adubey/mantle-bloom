@@ -1635,7 +1635,10 @@ def painted_layout(
         partition, settings = drawn
         continental = painted_world.continental_plates(partition, painted.sample_land(lat.xyz), settings)
         geography, land = painted_world.painted_geography(lat, painted, continental[partition.plate])
-        motions = {i: s.motion.omega() for i, s in enumerate(settings) if s.motion is not None}
+        motions = {
+            i: s.motion.omega(planet_radius_km)
+            for i, s in enumerate(settings) if s.motion is not None
+        }
     layout = continent_layout.ContinentLayout.from_parts(geography, partition, land)
     return CratonsFirstSetup(layout, relief, ocean_relief, 0.0, painted=painted, plate_motions=motions)
 

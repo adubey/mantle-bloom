@@ -29,7 +29,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from planet_gate_lib import cohort_entries, commit, write_report  # noqa: E402
+from planet_gate_lib import cohort_entries, commit, prepare_starting_world, write_report  # noqa: E402
 from app import persistence, world as world_mod  # noqa: E402
 from app.hydroclimate import climate  # noqa: E402
 from app.hydroclimate.climate_grid import grid_dimensions  # noqa: E402
@@ -111,7 +111,7 @@ def _time_controls_state(world: world_mod.World, repetitions: int) -> dict:
 
 def _measure_world(
     world: world_mod.World, label: str, warmups: int, repetitions: int, densities: list[float],
-    animation_frames: int = 0,
+    animation_frames: int = 0, start_meta: dict | None = None,
 ) -> dict:
     timings = [_time_climate(world, density, warmups, repetitions) for density in densities]
     saved = persistence.save_world_bytes(world)
@@ -119,6 +119,7 @@ def _measure_world(
         "label": label,
         "seed": int(world.seed),
         "node_density": float(world.node_density),
+        "start": start_meta or {},
         "saved_bytes": len(saved),
         "ndarray_field_count": sum(isinstance(value, np.ndarray) for value in vars(world).values()),
         "timings": timings,
@@ -140,17 +141,32 @@ def _measure(args: argparse.Namespace) -> dict:
         node_density = float(
             args.node_density if args.node_density is not None else entry.get("node_density", 1.0)
         )
-        world = _generate_world(seed, node_density, 1.0)
+        age_step_years = float(entry.get("step_years", 1_000_000.0))
+        world, default_meta = prepare_starting_world(
+            entry,
+            generate_fn=lambda opts, seed=seed, node_density=node_density: _generate_world(
+                seed, node_density, 1.0, **opts,
+            ),
+            overrides={},
+            age_step_years=age_step_years,
+        )
         default_worlds.append(_measure_world(
             world, f"default-{index}", args.warmups, args.repetitions, densities,
-            animation_frames=args.animation_frames,
+            animation_frames=args.animation_frames, start_meta=default_meta,
         ))
         print(f"measured default world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
         if not args.baseline_only:
-            active_world = _generate_world(seed, node_density, 1.0, **ACTIVE_FORCING)
+            active_world, active_meta = prepare_starting_world(
+                entry,
+                generate_fn=lambda opts, seed=seed, node_density=node_density: _generate_world(
+                    seed, node_density, 1.0, **opts,
+                ),
+                overrides=ACTIVE_FORCING,
+                age_step_years=age_step_years,
+            )
             active_worlds.append(_measure_world(
                 active_world, f"active-{index}", args.warmups, args.repetitions, densities,
-                animation_frames=args.animation_frames,
+                animation_frames=args.animation_frames, start_meta=active_meta,
             ))
             print(f"measured active world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
 

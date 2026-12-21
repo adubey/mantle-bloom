@@ -789,6 +789,25 @@ def test_radius_gravity_only_generation_rebalances_bootstrap_ice():
     assert eustasy.water_volume_for_sea_level(world, world.sea_level_m) + eustasy.trapped_water_volume_m3(world) == pytest.approx(
         world.ocean_water_volume_m3, rel=1e-4, abs=1e6
     )
+    assert abs(eustasy.water_inventory_readout(world)["water_inventory_residual_m3"]) <= _solver_tolerance_m3(world)
+
+
+def _solver_tolerance_m3(world) -> float:
+    _, areas = eustasy.hypsometry(world)
+    return eustasy._SOLVE_TOLERANCE_M * float(areas.sum()) / max(len(areas), 1)
+
+
+def test_nondefault_generation_reconciles_budget_against_hydrology_connectivity():
+    world = generate_world(
+        seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3,
+        cratons_first=True, water_inventory_multiplier=1.25,
+    )
+    assert world.hydrology_cache is not None
+    readout = eustasy.water_inventory_readout(world)
+    assert abs(readout["water_inventory_residual_m3"]) <= _solver_tolerance_m3(world)
+    assert readout["liquid_ocean_water_volume_m3"] + readout["trapped_water_volume_m3"] == pytest.approx(
+        world.ocean_water_volume_m3, abs=_solver_tolerance_m3(world),
+    )
 
 
 def test_dry_world_rewet_conserves_budget_on_actual_volume():

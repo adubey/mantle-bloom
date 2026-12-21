@@ -172,8 +172,8 @@ RIVER_BLUR_RADIUS_PX = 0.6
 RIVER_VISIBLE_MIN_WIDTH_M = 100.0
 # The Elevation, Biome and Elevation & Biome maps (hide_short_networks) and the River Inspector
 # omit networks shorter than the old 30-node cutoff at default density; the Plates views don't.
-# The cutoff is a summed physical edge length scaled to the world's radius, so it neither moves
-# with node density nor shrinks on a smaller planet; issue #355.
+# The cutoff is a fixed angular length (30 default-density node spacings), so it does not move
+# with node density and its physical metres scale with the world's radius; issue #355.
 # Every map view that draws rivers draws only networks whose mouth discharge is above this, so
 # the map shows major rivers rather than every qualifying stream. A fixed physical floor, unlike
 # the old node-density-scaled network-rank cap. The River Inspector doesn't use
@@ -2924,7 +2924,7 @@ def _percentile_rank(values: np.ndarray) -> np.ndarray:
 def _river_network_is_long_enough(
     river: hydrology.RiverInfo, planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
 ) -> bool:
-    """Whether a network clears the physical-length cutoff (30 default-density node spacings)."""
+    """Whether a network clears the fixed-angle length cutoff (30 default-density node spacings)."""
     if river.length_m is None:
         # Preserve hand-built pre-length fixtures; computed river networks always set length_m.
         return len(river.member_idx) >= 30 or river.num_tributaries >= 5

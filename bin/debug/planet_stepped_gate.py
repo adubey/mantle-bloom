@@ -36,7 +36,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from planet_gate_lib import cohort_entries, commit, write_report  # noqa: E402
+from planet_gate_lib import cohort_entries, commit, prepare_starting_world, write_report  # noqa: E402
 from app import continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
 from app.hydroclimate import biomes, climate, eustasy, hydrology  # noqa: E402
 
@@ -120,35 +120,24 @@ def _generate(
 def _prepare_case(
     entry: dict, index: int, args: argparse.Namespace, *, forcing: bool = True,
 ) -> tuple[world_mod.World, dict]:
-    """Reconstruct a cohort starting state: declared seed, density, age and forcing."""
+    """Load or reconstruct a cohort starting state at its planned age and forcing."""
     seed = int(entry["seed"])
     if forcing:
         case_name, forcing_options = _cohort_case(index)
     else:
         case_name, forcing_options = "earth_default", {}
-    planned_myr = float(entry.get("target_myr", 0.0))
-    target_myr = planned_myr
-    if args.max_age_myr is not None:
-        target_myr = min(target_myr, float(args.max_age_myr))
-    world = _generate(seed, args, entry=entry, **forcing_options)
-    source = "reconstructed"
-    if target_myr > 0.0:
-        target_years = target_myr * 1_000_000.0
-        step_years = float(args.age_step_years)
-        while float(world.elapsed_years) + 1.0 < target_years:
-            dt = min(step_years, target_years - float(world.elapsed_years))
-            world_mod.step_world(world, dt)
-    meta = {
+    world, meta = prepare_starting_world(
+        entry,
+        generate_fn=lambda overrides: _generate(seed, args, entry=entry, **overrides),
+        overrides=forcing_options,
+        max_age_myr=args.max_age_myr,
+        age_step_years=float(args.age_step_years),
+    )
+    meta.update({
         "seed": seed,
         "case": case_name,
         "forcing": dict(forcing_options),
-        "planned_node_density": int(entry.get("node_density", 1)),
-        "node_density": float(world.node_density),
-        "climate_density": float(world.climate_density),
-        "planned_age_myr": planned_myr,
-        "reconstructed_age_myr": float(world.elapsed_years) / 1_000_000.0,
-        "source": source,
-    }
+    })
     return world, meta
 
 
@@ -157,7 +146,16 @@ def _fork_world(world: world_mod.World) -> world_mod.World:
     return pickle.loads(pickle.dumps(world, protocol=pickle.HIGHEST_PROTOCOL))
 
 
-def _metrics(world: world_mod.World) -> dict:
+def _event_counts(world: world_mod.World, since_elapsed_years: float | None = None) -> tuple[int, int]:
+    events = getattr(world, "events", ())
+    if since_elapsed_years is not None:
+        events = [(t, m) for t, m in events if float(t) > float(since_elapsed_years)]
+    splits = sum("split into plates" in str(message) for _, message in events)
+    merges = sum("collided and merged into plate" in str(message) for _, message in events)
+    return splits, merges
+
+
+def _metrics(world: world_mod.World, since_elapsed_years: float | None = None) -> dict:
     result = stats.compute_stats(world)
     fields = world.climate_cache or climate.compute_climate_cached(world)
     land_fraction = float(result.get("land_fraction") or 0.0)
@@ -178,6 +176,7 @@ def _metrics(world: world_mod.World) -> dict:
         relief_p95, relief_p99, relief_max = (float(v) for v in np.quantile(relief, [0.95, 0.99, 1.0]))
     else:
         relief_p95 = relief_p99 = relief_max = 0.0
+    split_events, merge_events = _event_counts(world, since_elapsed_years)
     return {
         "elapsed_years": float(world.elapsed_years),
         "global_mean_air_temperature_c": result.get("air_temperature_mean_c"),
@@ -188,8 +187,8 @@ def _metrics(world: world_mod.World) -> dict:
         "sea_level_m": float(world.sea_level_m),
         "plate_count": int(result.get("plate_count", 0)),
         "plate_speed_mean_cm_per_yr": result.get("plate_speed_mean_cm_per_yr"),
-        "split_events": sum("split into plates" in str(message) for _, message in getattr(world, "events", ())),
-        "merge_events": sum("collided and merged into plate" in str(message) for _, message in getattr(world, "events", ())),
+        "split_events": split_events,
+        "merge_events": merge_events,
         "craton_continental_fraction": result.get("craton_continental_fraction"),
         "relief_p95_m": relief_p95,
         "relief_p99_m": relief_p99,
@@ -320,8 +319,9 @@ def _ledgers(world: world_mod.World) -> dict:
     }
 
 
-def _new_trace() -> dict:
+def _new_trace(world: world_mod.World | None = None) -> dict:
     return {
+        "start_elapsed_years": float(getattr(world, "elapsed_years", 0.0)),
         "steps_observed": 0,
         "max_continental_balance_relative": 0.0,
         "max_craton_balance_relative": 0.0,
@@ -335,6 +335,8 @@ def _new_trace() -> dict:
         "plate_count_min": None,
         "plate_count_max": None,
         "plate_count_changes": 0,
+        "split_events": 0,
+        "merge_events": 0,
         "_last_plate_count": None,
     }
 
@@ -379,6 +381,9 @@ def _observe_trace(world: world_mod.World, trace: dict) -> None:
     if trace["_last_plate_count"] is not None and count != trace["_last_plate_count"]:
         trace["plate_count_changes"] += 1
     trace["_last_plate_count"] = count
+    splits, merges = _event_counts(world, trace["start_elapsed_years"])
+    trace["split_events"] = max(trace["split_events"], splits)
+    trace["merge_events"] = max(trace["merge_events"], merges)
 
 
 def _step_schedule(
@@ -412,9 +417,10 @@ def _relative_difference(a: float | None, b: float | None) -> float | None:
 
 def _compare_schedules(
     first: world_mod.World, second: world_mod.World, keys: tuple[str, ...],
+    *, since_elapsed_years: float | None = None,
 ) -> tuple[dict, dict, bool, dict]:
-    first_metrics = _metrics(first)
-    second_metrics = _metrics(second)
+    first_metrics = _metrics(first, since_elapsed_years)
+    second_metrics = _metrics(second, since_elapsed_years)
     differences = {
         key: _relative_difference(first_metrics[key], second_metrics[key])
         for key in keys
@@ -494,13 +500,15 @@ def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
         base, meta = _prepare_case(entry, index, args, forcing=True)
         fine = _fork_world(base)
         coarse = _fork_world(base)
-        fine_trace = _new_trace()
-        coarse_trace = _new_trace()
+        start_age = float(base.elapsed_years)
+        fine_trace = _new_trace(fine)
+        coarse_trace = _new_trace(coarse)
         _step_schedule(fine, 200_000.0, 20, trace=fine_trace)
         _step_schedule(coarse, 200_000.0, 4, trace=coarse_trace)
         fine_metrics, coarse_metrics, within, differences = _compare_schedules(
             fine, coarse,
             ("global_mean_air_temperature_c", "ice_fraction", "precipitation_mean_mm", "land_fraction"),
+            since_elapsed_years=start_age,
         )
         fine_ledgers = _ledgers(fine)
         coarse_ledgers = _ledgers(coarse)
@@ -550,13 +558,15 @@ def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
         base, meta = _prepare_case(entry, index, args, forcing=True)
         one_myr = _fork_world(base)
         five_myr = _fork_world(base)
-        one_trace = _new_trace()
-        five_trace = _new_trace()
+        start_age = float(base.elapsed_years)
+        one_trace = _new_trace(one_myr)
+        five_trace = _new_trace(five_myr)
         _step_schedule(one_myr, 50_000_000.0, 50, trace=one_trace)
         _step_schedule(five_myr, 50_000_000.0, 10, trace=five_trace)
         one_metrics, five_metrics, _, differences = _compare_schedules(
             one_myr, five_myr,
             ("global_mean_air_temperature_c", "ice_fraction", "precipitation_mean_mm", "land_fraction"),
+            since_elapsed_years=start_age,
         )
         one_ledgers = _ledgers(one_myr)
         five_ledgers = _ledgers(five_myr)
@@ -711,23 +721,40 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
     for label, overrides in worlds.items():
         for index, entry in enumerate(entries):
             seed = int(entry["seed"])
-            world = _generate(seed, args, entry=entry, **overrides)
+            world, start_meta = prepare_starting_world(
+                entry,
+                generate_fn=lambda opts, seed=seed: _generate(seed, args, entry=entry, **opts),
+                overrides=overrides,
+                max_age_myr=args.max_age_myr,
+                age_step_years=float(args.age_step_years),
+            )
+            start_age = float(world.elapsed_years)
             one_myr = _fork_world(world)
             five_myr = _fork_world(world)
-            one_trace = _new_trace()
-            five_trace = _new_trace()
+            one_trace = _new_trace(one_myr)
+            five_trace = _new_trace(five_myr)
             started = time.perf_counter()
             _step_schedule(one_myr, float(args.g7_total_years), int(args.g7_fine_steps), trace=one_trace)
             runtime_one = time.perf_counter() - started
             started = time.perf_counter()
             _step_schedule(five_myr, float(args.g7_total_years), int(args.g7_coarse_steps), trace=five_trace)
             runtime_five = time.perf_counter() - started
-            metrics = _metrics(one_myr)
+            metrics = _metrics(one_myr, since_elapsed_years=start_age)
+            coarse_metrics = _metrics(five_myr, since_elapsed_years=start_age)
+            relative_differences = {
+                key: _relative_difference(metrics[key], coarse_metrics[key])
+                for key in (
+                    "global_mean_air_temperature_c", "ice_fraction", "precipitation_mean_mm",
+                    "land_fraction", "plate_speed_mean_cm_per_yr", "relief_p95_m",
+                )
+            }
             ledgers = _ledgers(one_myr)
+            coarse_ledgers = _ledgers(five_myr)
             rendered = _render_all_views(one_myr, int(args.render_width), int(args.render_height))
             passed = bool(
                 metrics["finite"] and metrics["temperatures_in_0_800k"]
-                and ledgers["all_within_1e-6"]
+                and coarse_metrics["finite"] and coarse_metrics["temperatures_in_0_800k"]
+                and ledgers["all_within_1e-6"] and coarse_ledgers["all_within_1e-6"]
                 and _trace_passed(one_trace) and _trace_passed(five_trace)
                 and bool(rendered) and all(item.get("ok") for item in rendered.values())
             )
@@ -736,10 +763,14 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 "overrides": overrides,
                 "seed": seed,
                 "node_density": float(world.node_density),
+                "start": start_meta,
                 "metrics": metrics,
+                "coarse_metrics": coarse_metrics,
+                "relative_differences": relative_differences,
                 "fine_trace": one_trace,
                 "coarse_trace": five_trace,
                 "ledgers": ledgers,
+                "coarse_ledgers": coarse_ledgers,
                 "runtime_seconds": runtime_one,
                 "coarse_runtime_seconds": runtime_five,
                 "rendered": rendered,
@@ -799,12 +830,21 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         for label, overrides in worlds.items():
             by_density = {}
             for density in (1.0, 4.0):
-                world = _generate(seed, args, entry=entry, node_density=density, **overrides)
-                trace = _new_trace()
+                world, start_meta = prepare_starting_world(
+                    entry,
+                    generate_fn=lambda opts, seed=seed, density=density: _generate(
+                        seed, args, entry=entry, node_density=density, **opts,
+                    ),
+                    overrides=overrides,
+                    max_age_myr=args.max_age_myr,
+                    age_step_years=float(args.age_step_years),
+                )
+                start_age = float(world.elapsed_years)
+                trace = _new_trace(world)
                 started = time.perf_counter()
                 _step_schedule(world, float(args.world_step_years) * int(args.world_steps), int(args.world_steps), trace=trace)
                 runtime = time.perf_counter() - started
-                metrics = _metrics(world)
+                metrics = _metrics(world, since_elapsed_years=start_age)
                 ledgers = _ledgers(world)
                 rendered = _render_all_views(world, int(args.render_width), int(args.render_height))
                 passed = bool(
@@ -816,6 +856,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                     "overrides": overrides,
                     "seed": seed,
                     "node_density": density,
+                    "start": start_meta,
                     "elapsed_years": float(world.elapsed_years),
                     "metrics": metrics,
                     "trace": trace,

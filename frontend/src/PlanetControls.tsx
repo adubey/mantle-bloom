@@ -133,6 +133,7 @@ export function PlanetControlsTab({
           <button
             type="button"
             style={resetButtonStyle}
+            title="Resets live planet fields to Earth defaults; solar amount is on the Climate tab."
             onClick={() => {
               for (const key of LIVE_PLANET_KEYS) {
                 if (values[key] !== DEFAULT_PLANET_VALUES[key]) onChange(key, DEFAULT_PLANET_VALUES[key]);
