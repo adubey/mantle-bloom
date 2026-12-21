@@ -5,7 +5,7 @@ import {
   RunStateRefused, TUNING_MULTIPLIER_KEYS, isTessellatedView, linesFromClientRender, tessellatedField,
 } from "./api";
 import type {
-  AnimateProgress, AnimateResponse, AnimationRecovery, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
+  AnimateProgress, AnimateResponse, AnimationRecovery, ControlsState, DebugScenario, EarthquakeSummary, ElevationPointResponse, FaultSummary, FaultSystemSummary, LakeAtResponse, LakeSummary, MapRiverSegments, MapView, NodeAtResponse, PlanetDiagnostics, PlanetLiveControls, PlanetLiveKey, PlanetValues, PlateSummary, PointSample, Projection, RenderResponse, RiverSummary, Segment, SplitMethod, StopMode, TuningKey, TuningMultipliers, ViewerView, VolcanoSummary, WorldRecord, WorldStats, WorldSummary,
 } from "./api";
 import {
   clearAnimationOverlayCollapsed,
@@ -72,7 +72,7 @@ import {
   DEFAULT_GLACIER_MAX_SUBSTEPS, DEFAULT_GLACIER_STEP_YEARS, DEFAULT_GLACIER_STOP_MODE,
   DEFAULT_KEEP_LAND_OFF_POLES, DEFAULT_LAKE_MAX_SUBSTEPS, DEFAULT_LAKE_STEP_YEARS,
   DEFAULT_LAKE_STOP_MODE, DEFAULT_SIMULATE_GLACIER_MARCH, DEFAULT_SPLIT_METHOD,
-  DEFAULT_STEP_YEARS, DEFAULT_TUNING, freshWorldControls,
+  DEFAULT_PLANET_VALUES, DEFAULT_STEP_YEARS, DEFAULT_TUNING, freshWorldControls,
 } from "./uiDefaults";
 import { maxSubstepsBound } from "./timeSettings";
 
@@ -149,6 +149,24 @@ const DEFAULT_DETAIL = 4;
 // override, falling back to `detail` itself (node_density == climate_density) everywhere else.
 function climateDensityForDetail(detail: number): number {
   return DETAIL_CHOICES.find((d) => d.value === detail)?.climateDensity ?? detail;
+}
+
+function planetValuesFromControls(controls: ControlsState): PlanetValues {
+  return {
+    planetRadiusKm: controls.planet_radius_km,
+    surfaceGravityMS2: controls.surface_gravity_m_s2,
+    atmospherePressureBar: controls.atmosphere_pressure_bar,
+    greenhouseOpticalDepth: controls.greenhouse_optical_depth,
+    waterInventoryMultiplier: controls.water_inventory_multiplier,
+    solarMultiplier: controls.solar_multiplier,
+    starTemperatureK: controls.star_temperature_k,
+    obliquityWobbleDeg: controls.obliquity_wobble_deg,
+    obliquityWobblePeriodYears: controls.obliquity_wobble_period_years,
+    moonCount: controls.moon_count,
+    moonSizeEarthMoons: controls.moon_size_earth_moons,
+    dayLengthHours: controls.day_length_hours,
+    yearLengthEarthYears: controls.year_length_earth_years,
+  };
 }
 // MIN_PLATES matches backend app/plates.py's MIN_AUTO_PLATES; the manual slider deliberately
 // runs past the auto (seed-based) MAX_AUTO_PLATES (20) up to 40, so a hand-picked value can be
@@ -697,6 +715,10 @@ export default function App() {
   // group) -- one object of dimensionless multipliers, live-adjustable via Controls, reset
   // to all-1.0 on a fresh Generate and synced from the loaded world on Load.
   const [tuning, setTuning] = useState<TuningMultipliers>(DEFAULT_TUNING);
+  // RFC 0025 planet generation options (Advanced settings) and live Controls → Planet state.
+  const [planetGenerate, setPlanetGenerate] = useState<PlanetValues>(DEFAULT_PLANET_VALUES);
+  const [planetLive, setPlanetLive] = useState<PlanetValues>(DEFAULT_PLANET_VALUES);
+  const [planetDiagnostics, setPlanetDiagnostics] = useState<PlanetDiagnostics | null>(null);
   const [showControlsModal, setShowControlsModal] = useState(false);
   const [showTimeModal, setShowTimeModal] = useState(false);
   const [showFileModal, setShowFileModal] = useState(false);
@@ -978,11 +1000,20 @@ export default function App() {
     faultDeformationMode?: string;
     splitMethod?: SplitMethod;
     debugDiagnostics?: boolean;
+    planet?: PlanetLiveControls;
     tuning?: Partial<TuningMultipliers>;
   }>({});
+  const applyPlanetControlsState = useCallback((controls: ControlsState) => {
+    setPlanetLive(planetValuesFromControls(controls));
+    setPlanetDiagnostics(controls);
+  }, []);
   const pushControls = useCallback((next: typeof pendingControlsRef.current) => {
     const pending = pendingControlsRef.current;
-    pendingControlsRef.current = { ...pending, ...next, tuning: { ...pending.tuning, ...next.tuning } };
+    pendingControlsRef.current = {
+      ...pending, ...next,
+      planet: { ...pending.planet, ...next.planet },
+      tuning: { ...pending.tuning, ...next.tuning },
+    };
     if (controlsDebounceRef.current) clearTimeout(controlsDebounceRef.current);
     controlsDebounceRef.current = setTimeout(async () => {
       const payload = pendingControlsRef.current;
@@ -990,6 +1021,7 @@ export default function App() {
       try {
         const res = await updateControls(worldIdRef.current!, payload);
         if (!res.pending) {
+          applyPlanetControlsState(res);
           setCrossSectionWorldRevision((revision) => revision + 1);
           await Promise.all([refresh(projection, mapViewRef.current, rotation), refreshRivers(), recordStats()]);
         }
@@ -997,7 +1029,7 @@ export default function App() {
         setError(String(e));
       }
     }, 150);
-  }, [projection, rotation, refresh, refreshRivers, recordStats]);
+  }, [projection, rotation, refresh, refreshRivers, recordStats, applyPlanetControlsState]);
 
   const handleSeaLevelChange = useCallback((v: number) => {
     setSeaLevelM(v);
@@ -1075,8 +1107,18 @@ export default function App() {
 
   const handleSolarMultiplierChange = useCallback((v: number) => {
     setSolarMultiplier(v);
+    setPlanetLive((prev) => ({ ...prev, solarMultiplier: v }));
     pushControls({ solarMultiplier: v });
   }, [pushControls]);
+
+  const handlePlanetLiveChange = useCallback((key: PlanetLiveKey, v: number) => {
+    setPlanetLive((prev) => ({ ...prev, [key]: v }));
+    pushControls({ planet: { [key]: v } });
+  }, [pushControls]);
+
+  const handlePlanetGenerateChange = useCallback((key: keyof PlanetValues, v: number) => {
+    setPlanetGenerate((prev) => ({ ...prev, [key]: v }));
+  }, []);
 
   const handleIceAgePeriodChange = useCallback((v: number) => {
     setIceAgePeriodYears(v);
@@ -1137,6 +1179,7 @@ export default function App() {
       }
       const controls = await fetchControls(s.world_id);
       if (s.world_id !== worldIdRef.current) return;
+      applyPlanetControlsState(controls);
       setSeaLevelM(controls.sea_level_m);
       setSolarMultiplier(controls.solar_multiplier);
       setIceAgePeriodYears(controls.ice_age_period_years);
@@ -1159,7 +1202,7 @@ export default function App() {
     } finally {
       setBusy(false);
     }
-  }, [projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats]);
+  }, [projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
 
   // Post-step refresh -- after an animation run (see api.ts's animateWorld) or each step of
   // the server's run (see handlePlay), both of which already advanced the world for real.
@@ -1783,6 +1826,19 @@ export default function App() {
               continentalFraction: continentalPercent / 100,
               landFraction: landPercent / 100,
               axialTiltDeg,
+              planetRadiusKm: planetGenerate.planetRadiusKm,
+              surfaceGravityMS2: planetGenerate.surfaceGravityMS2,
+              atmospherePressureBar: planetGenerate.atmospherePressureBar,
+              greenhouseOpticalDepth: planetGenerate.greenhouseOpticalDepth,
+              waterInventoryMultiplier: planetGenerate.waterInventoryMultiplier,
+              solarMultiplier: planetGenerate.solarMultiplier,
+              starTemperatureK: planetGenerate.starTemperatureK,
+              obliquityWobbleDeg: planetGenerate.obliquityWobbleDeg,
+              obliquityWobblePeriodYears: planetGenerate.obliquityWobblePeriodYears,
+              moonCount: planetGenerate.moonCount,
+              moonSizeEarthMoons: planetGenerate.moonSizeEarthMoons,
+              dayLengthHours: planetGenerate.dayLengthHours,
+              yearLengthEarthYears: planetGenerate.yearLengthEarthYears,
               nodeDensity: detail,
               initialSoilMaturity: initialSoilMaturityPercent / 100,
               climateDensity: climateDensityForDetail(detail),
@@ -1809,8 +1865,9 @@ export default function App() {
       // (lake/glacier substeps & stops, RFC 0018 splitting, the #998
       // braking/mantle-flow/force-form setting -- #1007, #998) so the new world itself, not just the controls below, starts
       // from them. Loading a world never does this: it adopts stored values.
-      await updateControls(id, freshWorldControls());
+      const controls = await updateControls(id, freshWorldControls());
       if (worldIdRef.current !== id) return;
+      applyPlanetControlsState(controls);
       setSummary(s);
       setCrossSectionWorldRevision((revision) => revision + 1);
       setSelectedPlateId(null);
@@ -1819,7 +1876,7 @@ export default function App() {
       setSelectedBasinKind(null);
       setStatsHistory([]); // plate ids and elapsed_years both reset with a fresh world
       setSeaLevelM(DEFAULT_SEA_LEVEL_M); // live controls reset with a fresh world too
-      setSolarMultiplier(DEFAULT_SOLAR_MULTIPLIER);
+      setSolarMultiplier(controls.solar_multiplier);
       setIceAgePeriodYears(DEFAULT_ICE_AGE_PERIOD_YEARS);
       setSimulatePlateMovement(DEFAULT_SIMULATE_PLATE_MOVEMENT);
       setSimulateClimateBiomes(DEFAULT_SIMULATE_CLIMATE_BIOMES);
@@ -1846,8 +1903,8 @@ export default function App() {
       setRunPhase(null);
     }
   }, [
-    seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, detail, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
-    generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds,
+    seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, planetGenerate, detail, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
+    generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds, applyPlanetControlsState,
   ]);
 
   // Restores the selected world's map after a browser refresh or a world
@@ -3437,6 +3494,8 @@ export default function App() {
           cratonsFirst={cratonsFirst}
           syntheticRelief={syntheticRelief}
           keepLandOffPoles={keepLandOffPoles}
+          planet={planetGenerate}
+          onPlanetChange={handlePlanetGenerateChange}
           onLandPercentChange={setLandPercent}
           onContinentalPercentChange={setContinentalPercent}
           onAutoPlatesChange={setAutoPlates}
@@ -3451,7 +3510,7 @@ export default function App() {
         />
       )}
 
-      {showStatsModal && <StatsModal stats={stats} history={statsHistory} onClose={() => setShowStatsModal(false)} />}
+      {showStatsModal && <StatsModal stats={stats} history={statsHistory} planetDiagnostics={planetDiagnostics} onClose={() => setShowStatsModal(false)} />}
 
       {showControlsModal && (
         <ControlsModal
@@ -3464,6 +3523,8 @@ export default function App() {
           splitMethod={splitMethod}
           debugDiagnostics={debugDiagnostics}
           tuning={tuning}
+          planet={planetLive}
+          planetDiagnostics={planetDiagnostics}
           animating={animating}
           onSeaLevelChange={handleSeaLevelChange}
           onSolarMultiplierChange={handleSolarMultiplierChange}
@@ -3473,6 +3534,7 @@ export default function App() {
           onFaultDeformationModeChange={handleFaultDeformationModeChange}
           onSplitMethodChange={handleSplitMethodChange}
           onDebugDiagnosticsChange={handleDebugDiagnosticsChange}
+          onPlanetChange={handlePlanetLiveChange}
           onTuningChange={handleTuningChange}
           onTuningReset={handleTuningReset}
           worldName={worlds.find((w) => w.world_id === worldId)?.name ?? ""}

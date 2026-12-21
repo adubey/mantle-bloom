@@ -346,6 +346,20 @@ class GenerateRequest(BaseModel):
     # the frontend sends its own default on every generate so UI worlds start with the
     # march off; None keeps the model default (march on, see World.simulate_glacier_march).
     simulate_glacier_march: bool | None = None
+    # RFC 0025 planetary parameters (Earth defaults when omitted).
+    planet_radius_km: float | None = None
+    surface_gravity_m_s2: float | None = None
+    atmosphere_pressure_bar: float | None = None
+    greenhouse_optical_depth: float | None = None
+    water_inventory_multiplier: float | None = None
+    solar_multiplier: float | None = None
+    star_temperature_k: float | None = None
+    obliquity_wobble_deg: float | None = None
+    obliquity_wobble_period_years: float | None = None
+    moon_count: int | None = None
+    moon_size_earth_moons: float | None = None
+    day_length_hours: float | None = None
+    year_length_earth_years: float | None = None
 
 
 class StepRequest(BaseModel):
@@ -490,6 +504,20 @@ class ControlsRequest(BaseModel):
     # Gate for the debug-only diagnostics (see World.debug_diagnostics) -- on by default for a
     # "Debugging Worlds" tab world, off/toggleable here for any other loaded save.
     debug_diagnostics: bool | None = None
+    # RFC 0025 live planetary forcing controls (Earth defaults; radius/gravity are
+    # creation-only and rejected here if they would change the world).
+    atmosphere_pressure_bar: float | None = None
+    greenhouse_optical_depth: float | None = None
+    water_inventory_multiplier: float | None = None
+    star_temperature_k: float | None = None
+    obliquity_wobble_deg: float | None = None
+    obliquity_wobble_period_years: float | None = None
+    moon_count: int | None = None
+    moon_size_earth_moons: float | None = None
+    day_length_hours: float | None = None
+    year_length_earth_years: float | None = None
+    planet_radius_km: float | None = None
+    surface_gravity_m_s2: float | None = None
 
 
 WIND_MODEL_CHOICES = ("cfd", "diagnostic")
@@ -1326,6 +1354,7 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
     line."""
     session = _session_or_404(world_id)
     _validate_generate_resource_limits(req)
+    _validate_planet_request_fields(req)
     if req.node_density not in NODE_DENSITY_CHOICES:
         raise HTTPException(status_code=400, detail=f"unknown node_density {req.node_density!r}; choices are {NODE_DENSITY_CHOICES}")
     if req.climate_density not in climate.CLIMATE_DENSITY_CHOICES:
@@ -1392,6 +1421,19 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 painted=painted_masks,
                 painted_cratons=req.paint.cratons if req.paint is not None else True,
                 painted_plates=painted_plates,
+                planet_radius_km=req.planet_radius_km,
+                surface_gravity_m_s2=req.surface_gravity_m_s2,
+                atmosphere_pressure_bar=req.atmosphere_pressure_bar,
+                greenhouse_optical_depth=req.greenhouse_optical_depth,
+                water_inventory_multiplier=req.water_inventory_multiplier,
+                solar_multiplier=req.solar_multiplier,
+                star_temperature_k=req.star_temperature_k,
+                obliquity_wobble_deg=req.obliquity_wobble_deg,
+                obliquity_wobble_period_years=req.obliquity_wobble_period_years,
+                moon_count=req.moon_count,
+                moon_size_earth_moons=req.moon_size_earth_moons,
+                day_length_hours=req.day_length_hours,
+                year_length_earth_years=req.year_length_earth_years,
             )
             # Labels come from the spans inside the work (trace.py), merged with the
             # generator's messages on a worker thread so they arrive as the work starts.
@@ -2653,6 +2695,26 @@ def animation_recovery(world_id: str) -> dict:
     return progress
 
 
+PLANET_CONTROL_FIELDS = (
+    "planet_radius_km", "surface_gravity_m_s2", "atmosphere_pressure_bar",
+    "greenhouse_optical_depth", "water_inventory_multiplier", "solar_multiplier",
+    "star_temperature_k", "obliquity_wobble_deg", "obliquity_wobble_period_years",
+    "moon_count", "moon_size_earth_moons", "day_length_hours", "year_length_earth_years",
+)
+PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
+
+
+def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS) -> None:
+    for name in fields:
+        value = getattr(req, name, None)
+        if value is None:
+            continue
+        try:
+            planet.validate_field(name, value)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
     """Validate choice fields, time-step bounds, and tuning multipliers on a ControlsRequest."""
     choice_fields = (
@@ -2680,11 +2742,7 @@ def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
     ):
         if value is not None and value < 1:
             raise HTTPException(status_code=400, detail=f"{name} must be >= 1 (got {value})")
-    if req.solar_multiplier is not None:
-        try:
-            planet.validate_field("solar_multiplier", req.solar_multiplier)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _validate_planet_request_fields(req)
     tuning_updates = {name: getattr(req, name) for name in TUNING_MULTIPLIER_FIELDS if getattr(req, name) is not None}
     for name, value in tuning_updates.items():
         if not np.isfinite(value) or value < 0.0:
@@ -2710,6 +2768,34 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
         world.glacier_max_substeps = int(req.glacier_max_substeps)
 
 
+def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
+    """Apply RFC 0025 live planet forcing controls; radius/gravity are creation-only."""
+    for name in PLANET_CREATION_ONLY_FIELDS:
+        requested = getattr(req, name, None)
+        if requested is not None and float(requested) != float(getattr(world, name)):
+            raise HTTPException(
+                status_code=400,
+                detail=f"{name} is a creation-only planet property; regenerate the world to change it",
+            )
+    if req.water_inventory_multiplier is not None:
+        try:
+            eustasy.set_water_inventory_multiplier(
+                world, req.water_inventory_multiplier, rebuild_climate=False,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    for name in (
+        "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k",
+        "obliquity_wobble_deg", "obliquity_wobble_period_years", "moon_size_earth_moons",
+        "day_length_hours", "year_length_earth_years",
+    ):
+        value = getattr(req, name)
+        if value is not None:
+            setattr(world, name, float(value))
+    if req.moon_count is not None:
+        world.moon_count = int(req.moon_count)
+
+
 def _apply_controls_locked(
     session: WorldSession,
     world: World,
@@ -2717,6 +2803,7 @@ def _apply_controls_locked(
     tuning_updates: dict[str, float],
 ) -> dict:
     """Apply validated control updates to `world` and `session`; caller holds session.lock."""
+    _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
         # Sea level is eustatic now (see eustasy.py) -- the slider sets the conserved
         # ocean water volume to whatever floats the current hypsometry at this level,
@@ -2816,6 +2903,51 @@ def get_controls(world_id: str) -> dict:
         return {**state, "pending": False}
 
 
+def planet_controls_state(world: World) -> dict:
+    """Planet scalar controls plus derived diagnostics and validity warnings (RFC 0025 G1)."""
+    water = eustasy.water_inventory_readout(world)
+    star = planet.star_spectrum(world.star_temperature_k)
+    tidal = planet.tidal_index(world)
+    return {
+        "planet_radius_km": world.planet_radius_km,
+        "surface_gravity_m_s2": world.surface_gravity_m_s2,
+        "atmosphere_pressure_bar": world.atmosphere_pressure_bar,
+        "greenhouse_optical_depth": world.greenhouse_optical_depth,
+        "water_inventory_multiplier": world.water_inventory_multiplier,
+        "reference_water_volume_m3": world.reference_water_volume_m3,
+        "solar_multiplier": world.solar_multiplier,
+        "star_temperature_k": world.star_temperature_k,
+        "obliquity_wobble_deg": world.obliquity_wobble_deg,
+        "obliquity_wobble_period_years": world.obliquity_wobble_period_years,
+        "moon_count": world.moon_count,
+        "moon_size_earth_moons": world.moon_size_earth_moons,
+        "day_length_hours": world.day_length_hours,
+        "year_length_earth_years": world.year_length_earth_years,
+        "axial_tilt_deg": world.axial_tilt_deg,
+        "last_step_years": world.last_step_years,
+        "planet_mass_earth": planet.mass_earth(world),
+        "bulk_density_earth": planet.bulk_density_earth(world),
+        "spectral_gain": star.spectral_gain,
+        "ice_contrast": star.ice_contrast,
+        "star_rgb": list(star.rgb),
+        "tidal_index": tidal,
+        "tidal_erosion_factor": planet.tidal_erosion_factor(tidal),
+        "radiative_factor": planet.radiative_factor(world),
+        "pressure_factor": planet.pressure_factor(world),
+        "year_factor_land": planet.year_factor_land(world),
+        "year_factor_ocean": planet.year_factor_ocean(world),
+        "effective_axial_tilt_deg": planet.effective_axial_tilt_deg(world),
+        "boiling_point_c": planet.boiling_point_c(world.atmosphere_pressure_bar),
+        "year_length_days": world.year_length_earth_years * planet.EARTH_YEAR_DAYS,
+        "earth_ocean_volume_m3": planet.EARTH_OCEAN_VOLUME_M3,
+        "ocean_water_volume_m3": water["ocean_water_volume_m3"],
+        "liquid_ocean_water_volume_m3": water["liquid_ocean_water_volume_m3"],
+        "trapped_water_volume_m3": water["trapped_water_volume_m3"],
+        "earth_ocean_equivalent": water["earth_ocean_equivalent"],
+        "validity_warnings": planet.validity_warnings(world),
+    }
+
+
 def _controls_state(world: World) -> dict:
     return {
         "sea_level_m": world.sea_level_m,
@@ -2839,6 +2971,7 @@ def _controls_state(world: World) -> dict:
         "node_cloud_resample_mode": world.node_cloud_resample_mode,
         "debug_diagnostics": world.debug_diagnostics,
         **{name: getattr(world, name) for name in TUNING_MULTIPLIER_FIELDS},
+        **planet_controls_state(world),
     }
 
 

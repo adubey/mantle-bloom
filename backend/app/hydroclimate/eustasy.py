@@ -643,7 +643,8 @@ def water_inventory_readout(world: "World") -> dict[str, float]:
 
 
 def set_water_inventory_multiplier(
-    world: "World", multiplier: float, *, reject_below_trapped: bool = True
+    world: "World", multiplier: float, *, reject_below_trapped: bool = True,
+    rebuild_climate: bool = True,
 ) -> None:
     """Set `ocean_water_volume_m3 = multiplier × reference` and re-solve sea level.
 
@@ -670,7 +671,7 @@ def set_water_inventory_multiplier(
         )
     old_cache = getattr(world, "climate_cache", None)
     old_hydro = getattr(world, "hydrology_cache", None)
-    had_cache = old_cache is not None
+    had_cache = old_cache is not None and rebuild_climate
     world.water_inventory_multiplier = multiplier
     world.ocean_water_volume_m3 = requested
     update_sea_level(world)

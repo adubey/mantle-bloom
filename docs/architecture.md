@@ -580,6 +580,13 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
 - `axial_tilt_deg` -- a fixed generation-time property like `seed`, read by `climate.py`'s
   insolation calculation on every future render (see
   [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)).
+- RFC 0025 planet scalars (`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
+  `greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
+  `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`/`size`,
+  `day_length_hours`, `year_length_earth_years`) -- plain Earth-default scalars interpreted by
+  `planet.py`; radius/gravity are creation-only, the forcing controls are live-editable. The
+  climate snapshot also stores a `ClimateForcing` snapshot so paused-climate renders use the
+  forcing that solved the cached fields.
 - `sea_level_m`/`solar_multiplier` -- live-adjustable via `POST /worlds/{world_id}/controls` (the UI's
   "Controls" window, unlike every other generation-time property here), read fresh by
   `climate.py`/`hydrology.py`/`bathymetry.py`/`render_image.py` on every call rather than

@@ -3548,3 +3548,98 @@ def test_controls_reject_invalid_solar_before_mutating(client):
         raise AssertionError("expected HTTP 400")
     assert world.solar_multiplier == before_solar
     assert world.climate_cache is before_cache
+
+
+def test_planet_generate_and_controls_surface(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "planet_radius_km": 7000.0, "surface_gravity_m_s2": 10.5,
+        "atmosphere_pressure_bar": 0.8, "greenhouse_optical_depth": 1.0,
+        "water_inventory_multiplier": 1.5, "solar_multiplier": 1.2,
+        "star_temperature_k": 4500.0, "obliquity_wobble_deg": 5.0,
+        "obliquity_wobble_period_years": 20000.0, "moon_count": 2,
+        "moon_size_earth_moons": 1.2, "day_length_hours": 30.0,
+        "year_length_earth_years": 2.0,
+    })
+    world = _default_session.world
+    assert world.planet_radius_km == 7000.0
+    assert world.surface_gravity_m_s2 == 10.5
+    assert world.atmosphere_pressure_bar == 0.8
+    assert world.greenhouse_optical_depth == 1.0
+    assert world.water_inventory_multiplier == 1.5
+    assert world.solar_multiplier == 1.2
+    assert world.star_temperature_k == 4500.0
+    assert world.obliquity_wobble_deg == 5.0
+    assert world.obliquity_wobble_period_years == 20000.0
+    assert world.moon_count == 2
+    assert world.moon_size_earth_moons == 1.2
+    assert world.day_length_hours == 30.0
+    assert world.year_length_earth_years == 2.0
+
+    state = client.get("/world/controls").json()
+    assert state["planet_radius_km"] == 7000.0
+    assert state["star_temperature_k"] == 4500.0
+    assert state["moon_count"] == 2
+    assert state["tidal_index"] == pytest.approx(2 * 1.2**3)
+    assert state["star_rgb"] == list(state["star_rgb"])
+    assert state["radiative_factor"] > 1.0
+    assert state["year_factor_land"] > 1.0
+    assert state["liquid_ocean_water_volume_m3"] <= state["ocean_water_volume_m3"]
+    assert state["reference_water_volume_m3"] > 0.0
+    assert state["earth_ocean_equivalent"] > 0.0
+    assert isinstance(state["validity_warnings"], list)
+
+    resp = client.post("/world/controls", json={
+        "star_temperature_k": 6000.0, "moon_count": 3, "day_length_hours": 20.0,
+        "atmosphere_pressure_bar": 1.5, "greenhouse_optical_depth": 0.8,
+        "obliquity_wobble_deg": 3.0, "obliquity_wobble_period_years": 30000.0,
+        "moon_size_earth_moons": 0.8, "year_length_earth_years": 1.5,
+        "solar_multiplier": 1.1,
+    })
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["star_temperature_k"] == 6000.0
+    assert body["moon_count"] == 3
+    assert body["day_length_hours"] == 20.0
+    assert world.star_temperature_k == 6000.0
+    assert world.moon_count == 3
+
+    # Creation-only radius/gravity reject without mutating the world.
+    before_radius = world.planet_radius_km
+    before_cache = world.climate_cache
+    rejected = client.post("/world/controls", json={"planet_radius_km": 8000.0})
+    assert rejected.status_code == 400
+    assert world.planet_radius_km == before_radius
+    assert world.climate_cache is before_cache
+    same = client.post("/world/controls", json={"planet_radius_km": before_radius})
+    assert same.status_code == 200
+
+    # Out-of-range live and generation fields return 400.
+    assert client.post("/world/controls", json={"greenhouse_optical_depth": 3.0}).status_code == 400
+    bad_generate = client.post("/world/generate", json={"seed": 12, "greenhouse_optical_depth": 3.0})
+    assert bad_generate.status_code == 400
+
+    # Trapped water rejects a live reduction below it.
+    from app.hydroclimate import eustasy
+    for plate in world.plates:
+        plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 200.0))
+    trapped = eustasy.trapped_water_volume_m3(world)
+    assert trapped > 0.0
+    budget = world.ocean_water_volume_m3
+    too_low = client.post("/world/controls", json={"water_inventory_multiplier": 0.0})
+    assert too_low.status_code == 400
+    assert world.ocean_water_volume_m3 == budget
+    assert world.water_inventory_multiplier == 1.5
+
+
+def test_generate_dry_world_via_api(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "water_inventory_multiplier": 0.0,
+    })
+    world = _default_session.world
+    assert world.ocean_water_volume_m3 == 0.0
+    assert world.water_inventory_multiplier == 0.0
+    state = client.get("/world/controls").json()
+    assert state["ocean_water_volume_m3"] == 0.0
+    assert state["earth_ocean_equivalent"] == 0.0

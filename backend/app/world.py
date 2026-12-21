@@ -919,6 +919,18 @@ def generate_world_progress(
     age_force_column: bool = False,
     world_knobs: dict[str, object] | None = None,
     water_inventory_multiplier: float | None = None,
+    solar_multiplier: float | None = None,
+    atmosphere_pressure_bar: float | None = None,
+    greenhouse_optical_depth: float | None = None,
+    star_temperature_k: float | None = None,
+    obliquity_wobble_deg: float | None = None,
+    obliquity_wobble_period_years: float | None = None,
+    moon_count: int | None = None,
+    moon_size_earth_moons: float | None = None,
+    day_length_hours: float | None = None,
+    year_length_earth_years: float | None = None,
+    planet_radius_km: float | None = None,
+    surface_gravity_m_s2: float | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -991,8 +1003,26 @@ def generate_world_progress(
     type decides its shelf, and the mantle is fitted to their requested motions
     (`painted_world.fit_plate_motions`)."""
     clock = HeartbeatClock()
-    if water_inventory_multiplier is not None:
-        planet.validate_field("water_inventory_multiplier", water_inventory_multiplier)
+    planet_overrides = {
+        "planet_radius_km": planet_radius_km,
+        "surface_gravity_m_s2": surface_gravity_m_s2,
+        "atmosphere_pressure_bar": atmosphere_pressure_bar,
+        "greenhouse_optical_depth": greenhouse_optical_depth,
+        "water_inventory_multiplier": water_inventory_multiplier,
+        "solar_multiplier": solar_multiplier,
+        "star_temperature_k": star_temperature_k,
+        "obliquity_wobble_deg": obliquity_wobble_deg,
+        "obliquity_wobble_period_years": obliquity_wobble_period_years,
+        "moon_count": moon_count,
+        "moon_size_earth_moons": moon_size_earth_moons,
+        "day_length_hours": day_length_hours,
+        "year_length_earth_years": year_length_earth_years,
+    }
+    planet_overrides = {name: value for name, value in planet_overrides.items() if value is not None}
+    if "moon_count" in planet_overrides:
+        planet_overrides["moon_count"] = int(planet_overrides["moon_count"])
+    for name, value in planet_overrides.items():
+        planet.validate_field(name, value)
     if cratons_first is None:
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT
     if synthetic_relief is None:
@@ -1057,7 +1087,7 @@ def generate_world_progress(
         fluid_density=fluid_density,
         slab_memory=bool(slab_memory),
         slab_phase=1,
-        water_inventory_multiplier=1.0 if water_inventory_multiplier is None else float(water_inventory_multiplier),
+        **planet_overrides,
     )
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
