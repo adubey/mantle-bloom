@@ -16,6 +16,32 @@ plates off, 20 steps of 10 kyr. Cohort B: seeds 910211954, 447276134, 997271774,
 keep-land-off-poles, `age_force_column`, the #1007 UI controls, plates on, 30 steps. Cohort C: the premade Earth sketch
 (seed 21, as the app sends it), density 2, 20 steps.
 
+## Decision: the bypass is switched on after generation (owner, 2026-12-21)
+
+The first design applied the 60% bypass during generation, so the fill sized basins against `(1 - share)` of their
+runoff (D7). On 30 worlds that left 15% **more** lake at step 20 than a fill without the bypass (`full` against
+fill + capture: +15%, 95% interval +6 to +26%, 21 of 30 worlds; the 20 extra worlds are in `cohortA_extra/`):
+the bypass shrank the fill (3.6% of land raised against 4.8%) and the bypass did not make up the difference.
+
+The shipped design computes the fill with the bypass off and sets the share after generation finishes
+(`generate_world_progress`). Arm `fill_then_bypass` (the driver's `full` arm now reproduces it bit for bit;
+checked on seed 204924154). Cohort A, 10 worlds, step 20 against `control`, geometric mean with 95% bootstrap interval
+(`full_*.json` in `cohortA/` are the **superseded** design, bypass during generation):
+
+| Arm | Step 1 | Step 10 | Step 20 | Lake share at step 20 | Land raised |
+|---|---|---|---|---|---|
+| Fill + capture (`no_bypass`) | -56.8% (-64 to -48) | -62.0% (-70 to -54) | -63.1% (-71 to -56) | 2.89% | 4.8% |
+| Fill + bypass + capture, bypass during generation (superseded `full`) | -53.2% (-61 to -44) | -56.0% (-61 to -51) | -56.1% (-60 to -52) | 3.28% | 3.5% |
+| **Fill, then bypass + capture (`fill_then_bypass`, shipped)** | -65.4% (-72 to -57) | -70.5% (-77 to -64) | **-68.6%** (-76 to -62) | **2.44%** | 4.8% |
+
+Against fill + capture (the plan's A1 against A3): -19.8%, -22.4%, **-14.9%** (-24 to +2) at steps 1, 10, 20; 9 of
+10 worlds lower. Against the superseded design: -28.6% at step 20. Gate 6 is therefore met within 0.1 point at step 20
+and clearly met at steps 1 and 10. The planned 30-world confirmation of this arm was cancelled by the owner.
+Ocean discharge at step 20 is 1.05e6 m^3/s (superseded: 1.03e6), rock residual at most 1.2e-5. **Cohort B (4 worlds,
+30 steps) and the numbers in the tables below for `full` were measured with the superseded design and have not been
+re-measured for the shipped one.** Owner decisions recorded: gate 8 (widened water budget), gates 10 and 11
+(marginal results) accepted.
+
 ## Verdict against the preregistered thresholds
 
 | Check | Result | Verdict |

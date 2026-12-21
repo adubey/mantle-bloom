@@ -9,6 +9,7 @@ and is passed none of them):
                  on the branch a world generated with no options gets the new defaults, so use all_off
     all_off      groundwater_share 0, lake_sediment_capture off, basin_fill off
     full         generation defaults: bypass 60%, capture, fill
+    fill_then_bypass  the fill is computed with the bypass off, then the bypass is turned on
     no_fill      bypass + capture                          (comparable to the #1208 sweep's 60% arm)
     no_bypass    fill + capture
     no_capture   fill + bypass
@@ -51,6 +52,8 @@ ARMS = {
     "no_fill": {"basin_fill": False},
     "no_bypass": {"groundwater_share": 0.0},
     "no_capture": {"capture": False},
+    # The fill sees the full runoff (bypass off while it is computed); the bypass is then turned on.
+    "fill_then_bypass": {"groundwater_share": 0.0, "after_share": 0.6},
 }
 UI_CONTROLS = dict(
     lake_step_years=50.0, lake_stop_mode="resolve", lake_max_substeps=20,
@@ -89,6 +92,8 @@ def generation_options(arm: str) -> tuple[dict, dict]:
         kwargs["groundwater_share"] = spec["groundwater_share"]
     if "basin_fill" in spec:
         kwargs["basin_fill"] = spec["basin_fill"]
+    if "after_share" in spec:
+        after["groundwater_share"] = spec["after_share"]
     if spec.get("capture") is False:
         after["lake_sediment_capture"] = False
     return kwargs, after

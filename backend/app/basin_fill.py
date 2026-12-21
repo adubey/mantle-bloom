@@ -13,10 +13,11 @@ Whether a basin overflows uses the water balance the lakes will see, as an appro
 on the full lake plus the runoff of the rest of its catchment that stays on the surface, less
 open-water evaporation (Fu-Budyko runoff against `breaching.open_water_evaporation_mm`, as the
 lake supply pairs them). It ignores snow and glacier melt, the ice-free fraction, sublimation and
-sub-cell hypsometry, which mostly make it fill less, not more. With groundwater bypass on, a share of that runoff travels underground past the
-basin (`groundwater.py`), so only `1 - share` of it counts (D7 of the #1285 plan); a basin that
-the bypass already keeps from overflowing is left closed, so terrain is not raised for no lake
-benefit.
+sub-cell hypsometry, which mostly make it fill less, not more. `overflow_fill` takes a groundwater
+share and counts only `1 - share` of the catchment runoff (D7 of the #1285 plan), but generation runs the
+fill with the bypass off (the world's share is switched on afterwards): the fill sizes basins
+against the full runoff of the early, wet climate that carved them. Validated on 10 worlds: the
+bypass applied afterwards cuts step-20 lake area by 15% more than a fill computed with it on.
 
 The raise creates crustal volume at generation with no source reservoir: it is part of the
 generated initial state, not a step's flux. `finish_generation` seeds the continental-ledger

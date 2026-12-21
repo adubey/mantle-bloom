@@ -96,6 +96,69 @@
     }
    }
   },
+  "fill_then_bypass": {
+   "seeds": [
+    204924154,
+    241238966,
+    271828182,
+    314159265,
+    751460621,
+    825170081,
+    1070159096,
+    1180873694,
+    1456841831,
+    2025224344
+   ],
+   "steps": {
+    "1": {
+     "lake_share_of_land": 0.02253338474855746,
+     "lake_area_km2": 3766012.725640164,
+     "lake_bodies": 94.0,
+     "lake_volume_km3": 262513.86730954086,
+     "largest_body_km2": 958475.1627025977,
+     "ocean_discharge_m3_s": 1029476.5383523747,
+     "step_seconds": 2.019,
+     "lake_area_change_vs_baseline": -0.64335195371098,
+     "discharge_decomposition_gap_of_control_export": -1.1744419799948816e-16,
+     "discharge_gap_preregistered_formula": 0.031773527788682476
+    },
+    "10": {
+     "lake_share_of_land": 0.022813890178202165,
+     "lake_area_km2": 4071049.6606550403,
+     "lake_bodies": 107.3,
+     "lake_volume_km3": 257913.9670735017,
+     "largest_body_km2": 741983.4153360444,
+     "ocean_discharge_m3_s": 1051858.992347767,
+     "step_seconds": 2.044,
+     "lake_area_change_vs_baseline": -0.6809699501723824,
+     "discharge_decomposition_gap_of_control_export": -8.406538879228129e-09,
+     "discharge_gap_preregistered_formula": -0.06694573251465584
+    },
+    "20": {
+     "lake_share_of_land": 0.024355506795320808,
+     "lake_area_km2": 4219722.835518705,
+     "lake_bodies": 111.0,
+     "lake_volume_km3": 246772.1648038773,
+     "largest_body_km2": 889463.3165388142,
+     "ocean_discharge_m3_s": 1046648.1269876122,
+     "step_seconds": 2.107,
+     "lake_area_change_vs_baseline": -0.6721649457820862,
+     "discharge_decomposition_gap_of_control_export": 1.4315306196744852e-07,
+     "discharge_gap_preregistered_formula": -0.07054784332730189
+    }
+   },
+   "fill_mean": {
+    "passes": 4.3,
+    "raised_share_of_land": 0.04763948904383432,
+    "mean_raise_m": 79.35229095634116,
+    "max_raise_m": 776.3678790291833,
+    "fill_volume_km3": 623357.0781558475,
+    "backing_error_m_p95": 2.024904688369133e-12,
+    "backing_error_m_max": 3.112177182629239e-12,
+    "land_area_ratio": 1.0
+   },
+   "fill_converged": true
+  },
   "full": {
    "seeds": [
     204924154,

@@ -133,6 +133,7 @@ def _spy_fill(monkeypatch):
     real = basin_fill.fill_overflowing_basins
 
     def spy(world):
+        assert world.groundwater_share == 0.0  # the fill sees the full runoff; the bypass comes on after
         report = real(world)
         calls.append(report)
         return report
@@ -176,6 +177,7 @@ def test_fill_runs_only_on_synthetic_relief_worlds_and_can_be_switched_off(monke
     assert calls == []
     world = generate_world(5, node_density=0.5, land_fraction=0.29, cratons_first=True, synthetic_relief=True)
     assert len(calls) == 1 and calls[0].converged
+    assert world.groundwater_share == 0.6
     assert any("Filled overflowing closed basins" in str(event) for event in world.events)
 
 

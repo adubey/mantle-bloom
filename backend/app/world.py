@@ -1034,7 +1034,8 @@ def generate_world_progress(
 
     A generated world turns on the groundwater bypass (`groundwater_share`, default
     `groundwater.GROUNDWATER_SHARE_DEFAULT`) and lake sediment capture, which loaded saves keep
-    off (#1285). `basin_fill` (None = on) fills overflowing closed basins at the end of
+    off (#1285). The bypass is switched on after generation finishes, so the basin fill and the
+    river bootstrap see the full runoff. `basin_fill` (None = on) fills overflowing closed basins at the end of
     generation, only on cratons-first worlds with synthetic relief (`basin_fill.py`)."""
     clock = HeartbeatClock()
     share = GROUNDWATER_SHARE_DEFAULT if groundwater_share is None else float(groundwater_share)
@@ -1142,7 +1143,9 @@ def generate_world_progress(
         slab_phase=1,
         **planet_overrides,
     )
-    world.groundwater_share = share
+    # The bypass stays off while generation runs, so the basin fill sizes closed basins against
+    # their full catchment runoff (the early, wet climate that carved them); the requested share
+    # is switched on once the world is finished and applies from the first step (#1285).
     world.lake_sediment_capture = True
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
@@ -1201,6 +1204,7 @@ def generate_world_progress(
         fill_basins=layout_setup is not None and basin_fill is not False,
     ):
         yield tick
+    world.groundwater_share = share
     yield ("progress", 1.0, "Seeding climate and oceans")
     yield ("done", world)
 
