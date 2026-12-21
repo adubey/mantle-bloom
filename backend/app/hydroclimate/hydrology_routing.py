@@ -370,7 +370,10 @@ def _flow_edge_length_m(
 ) -> np.ndarray:
     """Geodesic length of each node's flow edge, floored at 1 m (1 m for a node with no target)."""
     safe_target = np.where(flow_target >= 0, flow_target, 0)
-    run_m = geometry.angular_distance(points, points[safe_target]) * float(planet_radius_m)
+    run_m = (
+        geometry.angular_distance(points, points[safe_target])
+        * (float(planet_radius_m) / 1000.0) * 1000.0
+    )
     return np.where(flow_target >= 0, np.maximum(run_m, 1.0), 1.0)
 
 

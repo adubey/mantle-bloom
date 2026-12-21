@@ -202,6 +202,7 @@ def _place_craton_on_new_cells(
     target_area: np.ndarray,
     hc_new_values: np.ndarray,
     added: np.ndarray,
+    cap_hc: float = SUTURE_ACCRETION_MAX_HC_M,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Keep craton local on new cells; use host-column headroom for any orphaned share."""
     n = len(target_area)
@@ -219,7 +220,7 @@ def _place_craton_on_new_cells(
     host_hc = np.clip(
         hc_new_values,
         lithosphere.MIN_CRUSTAL_THICKNESS_M,
-        SUTURE_ACCRETION_MAX_HC_M,
+        float(cap_hc),
     )
     new_values = np.minimum(craton_mean * hc_ratio, host_hc)
     owed = float(np.sum(craton_volume[is_new])) + float(np.sum((values * sub_area)[orphan]))
@@ -248,6 +249,11 @@ def _transfer(
 ) -> np.ndarray:
     """Remap `absorb` onto `keep` in place and return welded cells: those stacked at the
     suture and those the stacking overflow was placed on (`merge` marks them as belt)."""
+    gravity = float(getattr(keep, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    scale = lithosphere.crust_cap_gravity_scale(gravity)
+    cap_hc = SUTURE_ACCRETION_MAX_HC_M * scale
+    cap_hm = lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M * scale
+    max_z = lithosphere.max_elevation_m(gravity)
     source, absorb_local, sub_area = subsample_cells(absorb, MERGE_REMAP_SUBSAMPLES)
     sub_world = geometry.to_world(absorb.frame, absorb_local)
     sub_local = geometry.to_local(keep.frame, sub_world)
@@ -341,6 +347,7 @@ def _transfer(
             target_area,
             hc_new_values,
             added,
+            cap_hc=cap_hc,
         )
 
     extensive_remappers = {"craton_crust_m": extensive_craton}
@@ -413,10 +420,6 @@ def _transfer(
 
     # Crust: the suture cap applies to stacked columns only, never lowers a column already
     # past it, and caps Hm the way `quad_tectonics._accrete_onto_survivors` does.
-    gravity = float(getattr(keep, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
-    cap_hc = lithosphere.max_crustal_thickness_m(gravity)
-    cap_hm = lithosphere.max_mantle_lithosphere_thickness_m(gravity)
-    max_z = lithosphere.max_elevation_m(gravity)
     old_hc = own_values("crustal_thickness_m")
     old_hm = own_values("mantle_lithosphere_thickness_m")
     hc, hm = out["crustal_thickness_m"], out["mantle_lithosphere_thickness_m"]
@@ -494,6 +497,8 @@ def _place_stacking_overflow(
     from . import quad_tectonics
     from .elevation_lines import effective_is_continental_from_codes
 
+    gravity = float(getattr(keep, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    cap_hc = SUTURE_ACCRETION_MAX_HC_M * lithosphere.crust_cap_gravity_scale(gravity)
     hc = out["crustal_thickness_m"]
     material = out["continental_material_m"]
     continental = effective_is_continental_from_codes(out["crust_type_code"], keep.crust_type == "continental")
@@ -537,7 +542,7 @@ def _place_stacking_overflow(
         front,
         continental if np.any(continental) else np.ones(len(hc), dtype=bool),
         volume,
-        SUTURE_ACCRETION_MAX_HC_M,
+        cap_hc,
         None,
         None,
     )

@@ -397,7 +397,11 @@ def symmetric_graph(
     lo, hi = np.minimum(rows, cols), np.maximum(rows, cols)
     key = np.unique(lo.astype(np.int64) * n + hi)
     lo, hi = key // n, key % n
-    length = np.maximum(geometry.angular_distance(points[lo], points[hi]) * planet_radius_m, 1.0)
+    length = np.maximum(
+        geometry.angular_distance(points[lo], points[hi])
+        * (float(planet_radius_m) / 1000.0) * 1000.0,
+        1.0,
+    )
     graph = coo_matrix(
         (np.concatenate([length, length]), (np.concatenate([lo, hi]), np.concatenate([hi, lo]))), shape=(n, n)
     )

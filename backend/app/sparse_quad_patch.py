@@ -1146,6 +1146,8 @@ class PlateWithSparseQuadPatch(Plate):
                     omega=self._omega.copy(),
                     age_years=self._age_years if k == 0 else 0.0,
                     internal_stress=self._internal_stress if k == 0 else 0.0,
+                    planet_radius_m=self.planet_radius_m,
+                    surface_gravity_m_s2=self.surface_gravity_m_s2,
                 )
             )
         return plates

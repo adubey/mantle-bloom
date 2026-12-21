@@ -28,7 +28,6 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from .. import lithosphere, trace
-from .. import planet
 from ..elevation_lines import PLANET_RADIUS_KM
 
 if TYPE_CHECKING:
@@ -173,7 +172,10 @@ def _subside_offshore_continental_crust(plates: list["Plate"]) -> None:
     from .. import plates as plates_mod
 
     dist_to_land_chord, _ = cKDTree(points[land]).query(points, workers=plates_mod.query_workers(len(points)))
-    radius_km = planet.radius_km(plates[0]) if plates else PLANET_RADIUS_KM
+    radius_km = (
+        float(getattr(plates[0], "planet_radius_m", PLANET_RADIUS_KM * 1000.0)) / 1000.0
+        if plates else PLANET_RADIUS_KM
+    )
     dist_km = _arc_km(dist_to_land_chord, radius_km)
 
     t = np.clip((dist_km - OFFSHORE_SHELF_KM) / (OFFSHORE_ABYSSAL_KM - OFFSHORE_SHELF_KM), 0.0, 1.0)
@@ -236,7 +238,10 @@ def _smooth_continental_margins(plates: list["Plate"]) -> None:
 
     n = len(points)
     workers = plates_mod.query_workers(n)
-    radius_km = planet.radius_km(plates_in_order[0]) if plates_in_order else PLANET_RADIUS_KM
+    radius_km = (
+        float(getattr(plates_in_order[0], "planet_radius_m", PLANET_RADIUS_KM * 1000.0)) / 1000.0
+        if plates_in_order else PLANET_RADIUS_KM
+    )
     transition_chord = _chord(MARGIN_TRANSITION_KM / radius_km)
 
     # Distance from every node to the nearest node of the *opposite* crust type.

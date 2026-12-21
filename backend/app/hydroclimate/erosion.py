@@ -803,8 +803,8 @@ def compute_slope(points: np.ndarray, elevation: np.ndarray, world: "World | Non
     lowest_idx = neighbor_idx[rows, lowest_col]
 
     drop_m = np.clip(elevation - lowest_elevation, 0.0, None)
-    radius_m = planet.radius_m(world) if world is not None else PLANET_RADIUS_KM * 1000.0
-    run_m = geometry.angular_distance(points, points[lowest_idx]) * radius_m
+    radius_km = planet.radius_km(world) if world is not None else PLANET_RADIUS_KM
+    run_m = geometry.angular_distance(points, points[lowest_idx]) * radius_km * 1000.0
     run_m = np.maximum(run_m, 1.0)  # avoid a divide-by-zero for (near-)coincident points
     return drop_m / run_m, drop_m
 

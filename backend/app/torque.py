@@ -556,7 +556,7 @@ def subduction_pull_weight(plate, inputs: BoundaryForceInputs, subducting_mask: 
     which pull at full strength. The drag on the same nodes is not scaled: it already vanishes with the motion."""
     if inputs.forms.subduction_test != "ramp":
         return None
-    gate_rad_per_yr = inputs.forms.gate_cm_per_yr / 100.0 / (inputs.planet_radius_m / 1000.0)
+    gate_rad_per_yr = inputs.forms.gate_cm_per_yr / 100.0 / float(inputs.planet_radius_m)
     return np.clip(_raw_closing_rad_per_yr(plate, inputs)[subducting_mask] / gate_rad_per_yr, 0.0, 1.0)
 
 

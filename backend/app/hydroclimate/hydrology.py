@@ -1186,7 +1186,7 @@ def _glacier_water_targets(
     else:
         edge_length_m = np.maximum(
             geometry.angular_distance(np.asarray(points)[:, None, :], np.asarray(points)[neighbor_idx])
-            * float(planet_radius_m),
+            * (float(planet_radius_m) / 1000.0) * 1000.0,
             1.0,
         )
     candidate_surface = np.where(on_ice[neighbor_idx], levels[neighbor_idx], bed[neighbor_idx])
@@ -1415,7 +1415,7 @@ def _march_sea_level(
         seed_is_ocean=ocean_mask, seed_neighbor_idx=neighbor_idx,
         bracket=(sea_level - warm_half_width_m, sea_level + warm_half_width_m),
         seed_adjacency=flood_adjacency, ice_water_m=ice_water_m,
-        rust_graph=rust_graph,
+        rust_graph=rust_graph, strict_gap=False,
     )
     ocean_mask = connected_ocean_mask(
         points, elevation, sea_level, neighbor_idx, areas_m2=areas, prior_ocean=ocean_mask,
@@ -3174,7 +3174,8 @@ def group_rivers(fields: HydrologyFields) -> list[RiverInfo]:
     np.add.at(
         edge_length_m,
         river_idx[seg_owner],
-        geometry.angular_distance(fields.points[seg_from], fields.points[seg_to]) * radius_m,
+        geometry.angular_distance(fields.points[seg_from], fields.points[seg_to])
+        * (radius_m / 1000.0) * 1000.0,
     )
     discharge_m3_s = fields.discharge_m3_s
     if discharge_m3_s is None or len(discharge_m3_s) != len(fields.flow_accum):

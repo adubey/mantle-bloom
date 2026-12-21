@@ -112,7 +112,7 @@ import numpy as np
 from . import cratons, crust_transfer, lithosphere, mantle, orogeny, planet
 from . import plates as plates_mod
 from .hydroclimate import biomes, climate, hydrology
-from .elevation_lines import PLANET_RADIUS_KM, line_spacing_rad
+from .elevation_lines import line_spacing_rad
 from .world import World
 
 
@@ -202,9 +202,6 @@ def _reconcile_land_ocean(fields: "climate.ClimateFields", sea_level_m: float) -
     is_ocean = fields.is_ocean & (elevation <= sea_level_m)
     is_ocean |= (~fields.is_ocean) & (elevation < sea_level_m - MAX_ENDORHEIC_BASIN_DEPTH_M)
     return is_ocean, ~is_ocean
-
-
-SPHERE_AREA_M2 = 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2
 
 
 def _node_overlap(world: World) -> dict[int, dict]:

@@ -1032,21 +1032,27 @@ def generate_world_progress(
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT
     if synthetic_relief is None:
         synthetic_relief = synthetic_relief_mod.SYNTHETIC_RELIEF_DEFAULT
-    # The pass reads the layout, so build it here once and hand it to plate generation.
-    painted_setup = None
-    if painted is not None:
-        sketch = None
-        premade_world_id = None
-        painted_setup = lithosphere_plate.painted_layout(seed, painted, num_plates, node_density, painted_plates)
-    layout_setup = None
-    if synthetic_relief and lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
-        layout_setup = lithosphere_plate.cratons_first_layout(seed, num_plates, continental_fraction, land_fraction, node_density)
     planet_radius_m = planet.radius_m_from_km(
         planet_overrides.get("planet_radius_km", planet.EARTH_RADIUS_KM)
     )
     surface_gravity_m_s2 = float(
         planet_overrides.get("surface_gravity_m_s2", planet.EARTH_GRAVITY_M_S2)
     )
+    # The pass reads the layout, so build it here once and hand it to plate generation.
+    painted_setup = None
+    if painted is not None:
+        sketch = None
+        premade_world_id = None
+        painted_setup = lithosphere_plate.painted_layout(
+            seed, painted, num_plates, node_density, painted_plates,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
+    layout_setup = None
+    if synthetic_relief and lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
+        layout_setup = lithosphere_plate.cratons_first_layout(
+            seed, num_plates, continental_fraction, land_fraction, node_density,
+            planet_radius_km=planet_radius_m / 1000.0,
+        )
     plates = generate_plates(
         seed,
         num_plates,
@@ -1193,7 +1199,9 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     eustasy.initialize_water_budget(world)
     multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
     if multiplier != 1.0:
-        eustasy.set_water_inventory_multiplier(world, multiplier, reject_below_trapped=False)
+        eustasy.set_water_inventory_multiplier(
+            world, multiplier, reject_below_trapped=False, strict_gap=False,
+        )
     if clock.due():
         yield ("heartbeat", 5 / 6)
 
@@ -1213,7 +1221,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
             old_cache = world.climate_cache
             eustasy.set_water_inventory_multiplier(
                 world, float(world.water_inventory_multiplier),
-                reject_below_trapped=False, rebuild_climate=False,
+                reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
             )
             if old_cache is not None:
                 world.climate_cache = climate.rebuild_climate_cache(world, old_cache)

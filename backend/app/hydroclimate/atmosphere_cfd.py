@@ -549,7 +549,7 @@ def _rust_atmosphere_context(grid, equilibrium, target_u, target_v, drag, normal
     forcing = np.ascontiguousarray(np.stack((equilibrium, target_u, target_v, drag, normal_x, normal_y, tangent_x, tangent_y, ramp, coriolis)), dtype=np.float64)
     geometry = np.ascontiguousarray(np.stack((grid.world_xyz, grid.east, grid.north)), dtype=np.float64)
     constants = np.asarray((
-        fdh.PLANET_RADIUS_M, dt_s, REDUCED_GRAVITY_M_S2, EFFECTIVE_TROPOSPHERE_DEPTH_M,
+        grid.planet_radius_m, dt_s, REDUCED_GRAVITY_M_S2, EFFECTIVE_TROPOSPHERE_DEPTH_M,
         ETA_TEMPERATURE_COUPLING_M_PER_C, ETA_THERMAL_RELAXATION_PER_S, VISCOSITY_M2_S,
         MOUNTAIN_DEFLECTION_RATE_PER_S, WIND_FORCING_RELAXATION_PER_S,
         TEMPERATURE_DIFFUSIVITY_M2_S, RADIATIVE_RELAXATION_PER_S,
@@ -620,7 +620,7 @@ def step_atmosphere_cfd(world: "World", state: AtmosphereCFDState, seconds: floa
             grid.world_xyz,
             grid.east,
             grid.north,
-            fdh.PLANET_RADIUS_M,
+            grid.planet_radius_m,
             grid.nside,
             grid.order,
             dt_s,

@@ -699,7 +699,8 @@ def _target_elevation(cloud, noise, layout, seed, n_land, collision_contact, min
 
 
 def back_columns(
-    target_m: np.ndarray, hc_m: np.ndarray, hm_m: np.ndarray, rho_c: np.ndarray, core: np.ndarray, young_share: np.ndarray
+    target_m: np.ndarray, hc_m: np.ndarray, hm_m: np.ndarray, rho_c: np.ndarray, core: np.ndarray,
+    young_share: np.ndarray, gravity_m_s2: float = lithosphere.GRAVITY_M_S2,
 ) -> tuple[np.ndarray, np.ndarray]:
     """(Hc, Moho thermal lag C) that float each column at `target_m` (absolute elevation) on
     its own Hm. NaN targets keep their Hc. Cratonic cores stay within the craton host window
@@ -708,7 +709,10 @@ def back_columns(
     their young share; others start at steady state."""
     changed = np.isfinite(target_m)
     hc = np.where(changed, lithosphere.crustal_thickness_for_elevation(np.where(changed, target_m, 0.0), hm_m, rho_c), hc_m)
-    hc = np.clip(hc, lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M)
+    hc = np.clip(
+        hc, lithosphere.MIN_CRUSTAL_THICKNESS_M,
+        lithosphere.max_crustal_thickness_m(gravity_m_s2),
+    )
     hc = np.where(changed & core, np.clip(hc, cratons.CRATON_HOST_MIN_HC_M, cratons.CRATON_HOST_MAX_HC_M), hc)
     hc0, hm0 = lithosphere.reference_thickness("continental")
     buried = orogeny.bury_moho(np.zeros(len(hc)), np.full(len(hc), hc0), np.full(len(hc), hm0), hc, hm_m)
@@ -743,10 +747,15 @@ def apply_synthetic_relief(world: "World", layout: "ContinentLayout") -> None:
             core,
             young_share[sl],
         )
-        hc, lag = back_columns(target[sl] + world.sea_level_m, *columns)
+        gravity_m_s2 = planet.gravity_m_s2(world)
+        hc, lag = back_columns(target[sl] + world.sea_level_m, *columns, gravity_m_s2=gravity_m_s2)
         # What drain_land raised is basin fill: loose sediment on top of the column, the crust
         # it took over the undrained surface (erosion and breaching cut it at the weak-rock rate).
-        fill = np.clip(hc - back_columns(undrained[sl] + world.sea_level_m, *columns)[0], 0.0, hc)
+        fill = np.clip(
+            hc - back_columns(
+                undrained[sl] + world.sea_level_m, *columns, gravity_m_s2=gravity_m_s2,
+            )[0], 0.0, hc,
+        )
         # A generated core is cratonic through its whole crust (cratons.seed_cores), below any
         # basin fill on it, which is platform cover.
         plate.set_fields_on_plate(

@@ -236,15 +236,16 @@ def node_components(points_xyz: np.ndarray, connect_radius_rad: float) -> np.nda
 
 
 class Plate(PlateSurface, abc.ABC):
-    # Earth defaults for old pickles and lightweight test plates; generated quad plates set
-    # these per world (RFC 0025 MVS-2).
-    planet_radius_m = PLANET_RADIUS_KM * 1000.0
-    surface_gravity_m_s2 = 9.81
     """A plate's shared identity/motion state plus an abstract interface over however it
     represents its own terrain nodes (`PlateWithSparseQuadPatch`, see sparse_quad_patch.py).
     Every method below that doesn't depend on node representation (motion, identity) is
     implemented once here; `node_count`/`all_points_and_elevation`/`outline_world`/`collect`
     are representation-specific and left abstract."""
+
+    # Earth defaults for old pickles and lightweight test plates; generated quad plates set
+    # these per world (RFC 0025 MVS-2).
+    planet_radius_m = PLANET_RADIUS_KM * 1000.0
+    surface_gravity_m_s2 = 9.81
 
     def __init__(
         self,

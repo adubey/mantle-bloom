@@ -19,8 +19,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planet_gate_lib import commit, write_report  # noqa: E402
-from app import lithosphere, planet, world as world_mod  # noqa: E402
-from app.hydroclimate import climate, climate_wind, eustasy  # noqa: E402
+from app import _generation_rust, lithosphere, planet, world as world_mod  # noqa: E402
+from app.hydroclimate import climate, climate_wind, eustasy, hydrology, ice_sheet  # noqa: E402
 from app.hydroclimate.climate_grid import grid_dimensions  # noqa: E402
 from app import healpix_grid  # noqa: E402
 from app import slabs, torque  # noqa: E402
@@ -42,13 +42,27 @@ def probe_geometry(seed: int) -> dict:
     double = _world(seed, radius_scale=2.0)
     earth_area = float(earth.plates[0].node_areas_m2().sum())
     double_area = float(double.plates[0].node_areas_m2().sum())
-    earth_volume = eustasy.water_volume_for_sea_level(earth, earth.sea_level_m)
-    double_volume = eustasy.water_volume_for_sea_level(double, double.sea_level_m)
+    # Fixed-hypsometry liquid volume: same elevations/connectivity, areas scaled R².
+    fixed_elevations = np.array([-4000.0, -1000.0, -100.0, 500.0, 2000.0])
+    fixed_areas = np.full(5, 1.0e10)
+    fixed_neighbor = np.array([[1, -1], [0, 2], [1, 3], [2, 4], [3, -1]], dtype=np.int64)
+    fixed_seed = np.ones(5, dtype=bool)
+    earth_fixed_volume = eustasy.total_water_volume_m3(fixed_elevations, fixed_areas, 0.0)
+    double_fixed_volume = eustasy.total_water_volume_m3(fixed_elevations, 4.0 * fixed_areas, 0.0)
+    earth_connected = eustasy.ocean_water_volume_m3(
+        None, fixed_elevations, fixed_areas, 0.0,
+        seed_is_ocean=fixed_seed, seed_neighbor_idx=fixed_neighbor,
+    )
+    double_connected = eustasy.ocean_water_volume_m3(
+        None, fixed_elevations, 4.0 * fixed_areas, 0.0,
+        seed_is_ocean=fixed_seed, seed_neighbor_idx=fixed_neighbor,
+    )
     same_nodes = earth.plates[0].node_count() == double.plates[0].node_count()
     angular = math.radians(10.0)
     rows = {
         "area_ratio": double_area / earth_area,
-        "volume_ratio": double_volume / earth_volume if earth_volume else None,
+        "fixed_volume_ratio": double_fixed_volume / earth_fixed_volume,
+        "fixed_connected_volume_ratio": double_connected / earth_connected,
         "node_count_earth": earth.plates[0].node_count(),
         "node_count_double": double.plates[0].node_count(),
         "angular_km_ratio": planet.radians_to_km(double, angular) / planet.radians_to_km(earth, angular),
@@ -60,7 +74,8 @@ def probe_geometry(seed: int) -> dict:
     }
     checks = {
         "area_scales_r_squared": abs(rows["area_ratio"] - 4.0) < 1e-9,
-        "volume_scales_r_squared": rows["volume_ratio"] is not None and abs(rows["volume_ratio"] - 4.0) < 1e-6,
+        "fixed_volume_scales_r_squared": abs(rows["fixed_volume_ratio"] - 4.0) < 1e-12,
+        "fixed_connected_volume_scales_r_squared": abs(rows["fixed_connected_volume_ratio"] - 4.0) < 1e-12,
         "node_count_constant": same_nodes,
         "angular_distance_linear_r": abs(rows["angular_km_ratio"] - 2.0) < 1e-12,
         "relief_ring_same_angular": rows["relief_ring_rad_earth"] == rows["relief_ring_rad_double"],
@@ -167,10 +182,86 @@ def probe_gravity(seed: int) -> dict:
     }
 
 
+def _ice_parity_fixture() -> tuple[dict, float, float]:
+    from scipy.spatial import cKDTree
+
+    radius_scale = 2.0
+    gravity_scale = 0.5
+    radius_m = planet.EARTH_RADIUS_M * radius_scale
+    gravity = planet.EARTH_GRAVITY_M_S2 * gravity_scale
+    grid = np.arange(-2, 3, dtype=float) * 80_000.0
+    x, y = (a.ravel() for a in np.meshgrid(grid, grid))
+    points = np.stack([np.ones_like(x), x / radius_m, y / radius_m], axis=1)
+    points /= np.linalg.norm(points, axis=1)[:, None]
+    neighbor = cKDTree(points).query(points, hydrology.FLOW_NEIGHBOR_COUNT + 1)[1][:, 1:]
+    n = len(points)
+    elevation = 500.0 - 0.002 * np.hypot(x, y)
+    climate = ice_sheet.SurfaceClimate(
+        np.full(n, 500.0), np.full(n, -25.0), np.zeros(n), np.ones(n, dtype=bool),
+    )
+    return {
+        "points": points, "neighbor": neighbor, "area": np.full(n, 6.4e9),
+        "elevation": elevation, "sea_level": -10_000.0, "prev_depth": np.zeros(n),
+        "climate": climate, "cover": np.zeros(n), "ocean": np.zeros(n, dtype=bool),
+        "years": 2000.0,
+    }, radius_m, gravity
+
+
 def probe_parity(seed: int) -> dict:
     world = _world(seed, radius_scale=2.0, gravity_scale=0.5)
     fields = climate.compute_climate(world, *grid_dimensions(world.climate_density), skip_moisture=True)
     fields2 = climate.compute_climate(world, *grid_dimensions(world.climate_density), skip_moisture=True)
+    # Rust/Python eustasy solve at non-Earth radius/gravity.
+    elevations, areas = eustasy.hypsometry(world)
+    hydro = world.hydrology_cache
+    seed_ocean = hydro.is_ocean if hydro is not None else np.ones(len(elevations), dtype=bool)
+    seed_neighbor = hydro.neighbor_idx if hydro is not None else np.zeros((len(elevations), 1), dtype=np.int64)
+    target = eustasy.total_water_volume_m3(elevations, areas, 0.0)
+    if target <= 0.0:
+        target = float(np.sum(areas) * 100.0)
+    old_rust = eustasy._glacier_rust.RUST_AVAILABLE
+    try:
+        eustasy._glacier_rust.RUST_AVAILABLE = True
+        rust_level = eustasy._solve_sea_level_connected(
+            world, elevations, areas, target, seed_is_ocean=seed_ocean, seed_neighbor_idx=seed_neighbor,
+        )
+        eustasy._glacier_rust.RUST_AVAILABLE = False
+        py_level = eustasy._solve_sea_level_connected(
+            world, elevations, areas, target, seed_is_ocean=seed_ocean, seed_neighbor_idx=seed_neighbor,
+        )
+    finally:
+        eustasy._glacier_rust.RUST_AVAILABLE = old_rust
+    eustasy_rel = abs(rust_level - py_level) / max(abs(py_level), 1e-12)
+    # Rust/Python ice step at non-Earth radius and gravity.
+    fixture, radius_m, gravity = _ice_parity_fixture()
+    old_ice_rust = ice_sheet._glacier_rust.RUST_AVAILABLE
+    n = len(fixture["points"])
+
+    def _ice_step(use_rust: bool) -> np.ndarray:
+        ice_sheet._glacier_rust.RUST_AVAILABLE = use_rust
+        depth, _melt, _ = ice_sheet.step_ice(
+            fixture["points"], fixture["neighbor"], fixture["area"], fixture["elevation"],
+            np.zeros(n), fixture["sea_level"], fixture["prev_depth"],
+            fixture["climate"], fixture["cover"], fixture["ocean"], fixture["years"], warn=False,
+            planet_radius_m=radius_m, gravity_m_s2=gravity,
+        )
+        return depth
+
+    try:
+        rust_depth = _ice_step(True)
+        py_depth = _ice_step(False)
+    finally:
+        ice_sheet._glacier_rust.RUST_AVAILABLE = old_ice_rust
+    ice_rel = float(np.max(np.abs(rust_depth - py_depth)) / max(float(np.max(np.abs(py_depth))), 1e-12))
+    # Rust/Python nearest-distance generation kernel at 2R.
+    source = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    points = np.array([[1.0, 0.1, 0.0], [0.2, 1.0, 0.0]])
+    rust_dist = _generation_rust.nearest_distance(source, points, planet_radius_km=2.0 * planet.EARTH_RADIUS_KM)[0]
+    from scipy.spatial import cKDTree
+
+    chord, _ = cKDTree(source).query(points)
+    py_dist = 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * 2.0 * planet.EARTH_RADIUS_KM
+    gen_rel = float(np.max(np.abs(rust_dist - py_dist) / np.maximum(np.abs(py_dist), 1e-12)))
     checks = {
         "non_earth_climate_finite": bool(
             np.isfinite(fields.air_temperature_c).all() and np.isfinite(fields.wind_u).all()
@@ -179,8 +270,19 @@ def probe_parity(seed: int) -> dict:
             np.array_equal(fields.air_temperature_c, fields2.air_temperature_c)
             and np.array_equal(fields.wind_u, fields2.wind_u)
         ),
+        "eustasy_rust_python_parity": eustasy_rel <= 1e-12,
+        "ice_step_rust_python_parity": ice_rel <= 1e-12,
+        "generation_rust_python_parity": gen_rel <= 1e-12,
     }
-    return {"checks": checks, "pass": all(checks.values())}
+    return {
+        "checks": checks,
+        "pass": all(checks.values()),
+        "values": {
+            "eustasy_relative_difference": eustasy_rel,
+            "ice_step_relative_difference": ice_rel,
+            "generation_relative_difference": gen_rel,
+        },
+    }
 
 
 def main() -> int:

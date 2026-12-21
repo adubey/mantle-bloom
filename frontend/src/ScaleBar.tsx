@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { RefObject } from "react";
 import type { Projection } from "./api";
-import { backingPixelsToDisplayLatLon, getLocalPixelScale, type LocalPixelScale } from "./rotation";
+import { PLANET_RADIUS_KM, backingPixelsToDisplayLatLon, getLocalPixelScale, type LocalPixelScale } from "./rotation";
 
 // The map's scale bar (issue #158): normally a plain inline item in the Legend row below the
 // map, exact only at the equator (like any small-scale world map's static scale bar -- see the
@@ -26,6 +26,7 @@ interface Props {
   displayWidth: number; // CSS px
   displayHeight: number;
   mapWrapperRef: RefObject<HTMLDivElement | null>;
+  planetRadiusKm?: number;
 }
 
 type Orientation = "horizontal" | "vertical";
@@ -94,7 +95,10 @@ function DragGrip() {
 }
 
 // oxlint-disable-next-line eslint/complexity -- over the cap when it was turned on; split it rather than add more
-export default function ScaleBar({ projection, width, height, displayWidth, displayHeight, mapWrapperRef }: Props) {
+export default function ScaleBar({
+  projection, width, height, displayWidth, displayHeight, mapWrapperRef,
+  planetRadiusKm = PLANET_RADIUS_KM,
+}: Props) {
   const [dropped, setDropped] = useState<{ left: number; top: number } | null>(null); // viewport px
   const [orientation, setOrientation] = useState<Orientation>("horizontal");
   const barRef = useRef<HTMLButtonElement | null>(null);
@@ -173,7 +177,9 @@ export default function ScaleBar({ projection, width, height, displayWidth, disp
       const backingY = ((dropped.top - mapRect.top) / displayHeight) * height;
       const displayLatLon = backingPixelsToDisplayLatLon(projection, width, height, backingX, backingY);
       if (displayLatLon) {
-        lastScale.current = getLocalPixelScale(projection, width, height, displayLatLon[0], displayLatLon[1]);
+        lastScale.current = getLocalPixelScale(
+          projection, width, height, displayLatLon[0], displayLatLon[1], planetRadiusKm,
+        );
       }
     }
     // getLocalPixelScale reports backing-store px/km (like rotation.ts's own
@@ -193,7 +199,9 @@ export default function ScaleBar({ projection, width, height, displayWidth, disp
   } else {
     // Docked: the original always-equator reading and its 1,000/100 km tick scheme, unchanged
     // from before this bar was draggable.
-    const pxPerKmAtCentre = getLocalPixelScale(projection, displayWidth, displayHeight, 0, 0).pxPerKmHorizontal;
+    const pxPerKmAtCentre = getLocalPixelScale(
+      projection, displayWidth, displayHeight, 0, 0, planetRadiusKm,
+    ).pxPerKmHorizontal;
     const roughKm = DOCKED_TARGET_PX / pxPerKmAtCentre;
     label = Math.max(DOCKED_MAJOR_STEP_KM, Math.floor(roughKm / DOCKED_MAJOR_STEP_KM) * DOCKED_MAJOR_STEP_KM);
     lengthPx = label * pxPerKmAtCentre;

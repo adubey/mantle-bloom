@@ -3302,7 +3302,7 @@ def elevation_point_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
         return _surface_point_summary(plate, int(point_index))
 
 
-def _fault_summary(fault, plate, other_plate_tree) -> dict:
+def _fault_summary(fault, plate, other_plate_tree, planet_radius_km: float = mantle.PLANET_RADIUS_KM) -> dict:
     """One fault's inspector payload -- trace in true world coords (rounded like
     `_plate_summary`'s points), plus its type/motion/age metadata and how far the trace
     midpoint currently sits from the nearest cross-plate boundary node."""
@@ -3331,7 +3331,7 @@ def _fault_summary(fault, plate, other_plate_tree) -> dict:
         "set_id": fault.set_id,
         "system_id": fault.system_id,
         "birth_distance_from_boundary_km": round(float(fault.birth_distance_from_boundary_km), 1),
-        "distance_from_boundary_km": round(float(dist_rad) * mantle.PLANET_RADIUS_KM, 1),
+        "distance_from_boundary_km": round(float(dist_rad) * float(planet_radius_km), 1),
     }
 
 
@@ -3377,7 +3377,10 @@ def list_faults(world_id: str) -> dict:
         by_id = {p.plate_id: p for p in world.plates}
         trees = _other_plate_trees(world)
         summaries = [
-            _fault_summary(fault, by_id[fault.plate_id], trees.get(fault.plate_id))
+            _fault_summary(
+                fault, by_id[fault.plate_id], trees.get(fault.plate_id),
+                planet_radius_km=float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+            )
             for fault in (*world.faults, *world.boundary_faults)
             if fault.plate_id in by_id
         ]
@@ -3451,7 +3454,7 @@ def fault_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
     with session.lock:
         by_id = {p.plate_id: p for p in world.plates}
-        threshold_rad = 120.0 / mantle.PLANET_RADIUS_KM
+        threshold_rad = 120.0 / float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM))
         best_id = None
         best_dist = threshold_rad
         for fault in world.faults:

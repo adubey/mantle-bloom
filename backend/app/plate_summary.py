@@ -80,7 +80,9 @@ def plate_summary(
         # Plate motion (torque.py's dynamic omega): surface speed at the planet's radius, the
         # Euler-rotation pole, and whether the plate is pinned at mantle.MAX_PLATE_RATE (a
         # long-run pathology when it's true for most plates -- see GitHub issue #119).
-        "speed_cm_per_yr": round(mantle.rad_per_yr_to_cm_per_yr(rate_rad), 3),
+        "speed_cm_per_yr": round(
+            mantle.rad_per_yr_to_cm_per_yr(rate_rad, float(getattr(world, "planet_radius_km", plates.PLANET_RADIUS_KM))), 3,
+        ),
         "at_max_rate": bool(rate_rad >= mantle.MAX_PLATE_RATE - 1e-12),
         "euler_pole": euler_pole,
         "age_years": plate.age_years,

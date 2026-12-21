@@ -544,10 +544,11 @@ def _field_problems(plate: Plate) -> tuple[list[str], list[str]]:
             problems.append(f"{label}: non-finite values")
     if not np.all(nodes.area_m2 > 0):
         problems.append(f"area_m2: {int(np.count_nonzero(nodes.area_m2 <= 0))} non-positive areas")
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
     bounds = (
-        ("elevation", elevation_lines.MIN_ELEVATION_M, elevation_lines.MAX_ELEVATION_M),
-        ("crustal_thickness_m", lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M),
-        ("mantle_lithosphere_thickness_m", lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M),
+        ("elevation", elevation_lines.MIN_ELEVATION_M, lithosphere.max_elevation_m(gravity)),
+        ("crustal_thickness_m", lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.max_crustal_thickness_m(gravity)),
+        ("mantle_lithosphere_thickness_m", lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, lithosphere.max_mantle_lithosphere_thickness_m(gravity)),
     )
     for name, low, high in bounds:
         values = nodes.fields[name]

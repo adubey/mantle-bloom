@@ -544,18 +544,19 @@ def _front_geometry_from_sides(
     """Compute world normal, arc length, and boundary class for migrated side point clouds."""
     from . import contact_fronts, geometry, lithosphere
 
+    radius_m = float(getattr(plate_a, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
     pts_a_w = geometry.to_world(plate_a.frame, pts_a_local) if len(pts_a_local) else np.zeros((0, 3))
     pts_b_w = geometry.to_world(plate_b.frame, pts_b_local) if len(pts_b_local) else np.zeros((0, 3))
     if len(pts_a_w) and len(pts_b_w) and (len(pts_a_w) + len(pts_b_w)) >= 2:
         combined = np.concatenate([pts_a_w, pts_b_w])
         tangent, normal, _ = contact_fronts.tangent_normal(combined, pts_a_w, pts_b_w)
         centre = combined.mean(axis=0)
-        length_m = (float(np.ptp((combined - centre) @ tangent)) + spacing_rad) * lithosphere.PLANET_RADIUS_M
+        length_m = (float(np.ptp((combined - centre) @ tangent)) + spacing_rad) * radius_m
     else:
         combined = pts_a_w if len(pts_a_w) else pts_b_w
         centre = combined.mean(axis=0) if len(combined) else np.array([1.0, 0.0, 0.0])
         normal = np.asarray(fallback_normal, dtype=np.float64).copy()
-        length_m = max(1, len(combined)) * spacing_rad * lithosphere.PLANET_RADIUS_M
+        length_m = max(1, len(combined)) * spacing_rad * radius_m
     bclass = contact_fronts._boundary_class(plate_a, plate_b, centre, normal)
     return normal, length_m, bclass
 

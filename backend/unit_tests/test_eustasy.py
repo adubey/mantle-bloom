@@ -752,6 +752,10 @@ def test_saddle_gap_water_budget_is_rejected_not_truncated(monkeypatch, use_rust
     # adjacent basin joins for 1.2e13 m^3, so no single level represents 1.1e13 m^3.
     with pytest.raises(ValueError, match="basin-spill gap"):
         eustasy._solve_sea_level_connected(world, elevations, areas, 1.1e13)
+    # Evolution (non-strict) must not abort a step on the same discontinuity; only live
+    # edit preflight rejects it.
+    fallback = eustasy._solve_sea_level_connected(world, elevations, areas, 1.1e13, strict_gap=False)
+    assert np.isfinite(fallback)
     # A representable budget still solves and matches the actual connected volume.
     target = 8.9e12
     level = eustasy._solve_sea_level_connected(world, elevations, areas, target)

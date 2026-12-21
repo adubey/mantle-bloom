@@ -3206,6 +3206,7 @@ export default function App() {
             displayWidth={meshField && meshCamera ? meshCamera.width : DISPLAY_WIDTH}
             displayHeight={meshField && meshCamera ? meshCamera.height : DISPLAY_HEIGHT}
             latLonAt={meshField && meshCamera ? (x, y) => displayLatLonAt(meshCamera, x, y) : undefined}
+            planetRadiusKm={planetLive.planetRadiusKm}
             disabled={animating || mapView === "crossSection"}
           />
           </div>
@@ -3220,6 +3221,7 @@ export default function App() {
             displayWidth={DISPLAY_WIDTH}
             displayHeight={DISPLAY_HEIGHT}
             mapWrapperRef={mapWrapperRef}
+            planetRadiusKm={planetLive.planetRadiusKm}
             hasWorld={!!summary}
             highlightedBiome={highlightedBiome}
             onBiomeClick={(label) => setHighlightedBiome((cur) => (cur === label ? null : label))}

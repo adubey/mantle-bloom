@@ -88,6 +88,7 @@ class PlatePrep:
     disk: csr_matrix
     line: LineInfo | None = None
     candidates: int = 0  # corridors that gave a connected line
+    radius_m: float = RADIUS_M
 
 
 @dataclass
@@ -161,22 +162,22 @@ def force_inputs(world, plate):
     return forces, np.asarray(divergent, dtype=bool)
 
 
-def fault_mask(world, plate, points, spacing_m) -> np.ndarray:
+def fault_mask(world, plate, points, spacing_m, radius_m: float = RADIUS_M) -> np.ndarray:
     """Cells within one cell spacing of a fault trace of this plate."""
     traces = [faults.fault_world_points(f, plate) for f in world.faults if f.plate_id == plate.plate_id]
     if not traces:
         return np.zeros(len(points), dtype=bool)
     distance, _ = cKDTree(np.concatenate(traces)).query(points)
-    return distance * RADIUS_M <= spacing_m
+    return distance * float(radius_m) <= spacing_m
 
 
-def plate_graph(plate, points) -> csr_matrix:
+def plate_graph(plate, points, radius_m: float = RADIUS_M) -> csr_matrix:
     """Symmetric CSR adjacency of the plate's cells with centre distances (m) as data."""
     adjacency = plate.adjacency()
     n = len(points)
     i = np.repeat(np.arange(n), np.diff(adjacency.offsets))
     j = np.asarray(adjacency.neighbours)
-    length = RADIUS_M * np.arccos(np.clip(np.sum(points[i] * points[j], axis=1), -1.0, 1.0))
+    length = float(radius_m) * np.arccos(np.clip(np.sum(points[i] * points[j], axis=1), -1.0, 1.0))
     return csr_matrix((np.maximum(length, 1.0), (i, j)), shape=(n, n))
 
 
@@ -236,16 +237,16 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     ncap = strength.capacity(kind, hc, hm_strength, lag) * k_scale
     belt = cratons.belt_mask(plate, world.elapsed_years)
     volcano = plate.collect("is_volcano").astype(bool)
-    near_fault = fault_mask(world, plate, points, spacing_m)
+    near_fault = fault_mask(world, plate, points, spacing_m, radius_m)
     mult_plume = strength.inherited_multiplier(belt, volcano, heated, near_fault, p.mark_power)
     mult_quiet = strength.inherited_multiplier(belt, volcano, np.zeros(n, bool), near_fault, p.mark_power)
     base_plume, base_quiet = ncap * mult_plume, ncap * mult_quiet
     disk = strength.disk_average_matrix(points, areas, p.w0_m / 2.0, radius_m)
     w = strength.softening(disk @ eps, disk @ warm, p)
     n_eff = np.where(heated, base_plume, base_quiet) * w
-    prep = PlatePrep(points, areas, plate_graph(plate, points), plate.exposed_sides().any(axis=1), tensor, eps, warm, broken, hc, hm,
+    prep = PlatePrep(points, areas, plate_graph(plate, points, radius_m), plate.exposed_sides().any(axis=1), tensor, eps, warm, broken, hc, hm,
                      hm_strength, continental, heated, plume_left, base_quiet, base_plume, kind, lag, k_scale, mult_quiet, mult_plume,
-                     n_eff, belt | volcano | near_fault, disk)
+                     n_eff, belt | volcano | near_fault, disk, radius_m=radius_m)
     prep.line, prep.candidates = _choose_line(prep, sections, p)
     return prep
 
@@ -263,7 +264,7 @@ def _choose_line(prep: PlatePrep, sections: lines.Sections, p: RiftLineParams):
         if chain is None or len(chain) < 2:
             continue
         count += 1
-        geometry = lines.path_geometry(prep.points, chain, first, second)
+        geometry = lines.path_geometry(prep.points, chain, first, second, radius_m=prep.radius_m)
         normal_load = lines.path_normal_load(prep.tensor[chain], geometry.normal)
         load = np.maximum(lines.path_normal_load(plume_tensor[chain], geometry.normal), 0.0)
         pull = float(np.sum(load * geometry.ds))
@@ -279,7 +280,7 @@ def _choose_line(prep: PlatePrep, sections: lines.Sections, p: RiftLineParams):
 def _line_problem(prep: PlatePrep, line: LineInfo, p: RiftLineParams):
     """The frozen `LineProblem` of a line and its plan for flank recipients."""
     chain = line.chain
-    band, reach_band, reach_line = lines.band_reach(prep.points, chain, prep.eps, p)
+    band, reach_band, reach_line = lines.band_reach(prep.points, chain, prep.eps, p, radius_m=prep.radius_m)
     in_band = np.zeros(len(prep.points), dtype=bool)
     in_band[band] = True
     plan = strength.flank_plan(prep.graph, in_band, prep.broken, p.flank_rows, group=prep.continental)
@@ -567,7 +568,8 @@ def margin_donor_damage(plate, inserted_indices, rifted, rows: int):
         return None
     points, _ = plate.all_points_and_elevation()
     areas = plate.node_areas_m2()
-    pattern = (plate_graph(plate, points) > 0).astype(np.int8)
+    radius_m = float(getattr(plate, "planet_radius_m", RADIUS_M))
+    pattern = (plate_graph(plate, points, radius_m) > 0).astype(np.int8)
     pre = np.ones(len(points), dtype=np.int8)
     pre[inserted_indices] = 0
     reach = csr_matrix((np.ones(len(rifted), dtype=np.int8), (np.arange(len(rifted)), rifted)), shape=(len(rifted), len(points)))

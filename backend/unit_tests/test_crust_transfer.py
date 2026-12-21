@@ -201,6 +201,39 @@ def test_underthrust_the_reach_cannot_hold_is_thrust_up_with_the_scraped_share()
     _assert_ledgers_close(world)
 
 
+def test_underthrust_respects_scaled_crust_cap_at_high_gravity():
+    lower = _lower()
+    lower.set_fields_on_plate(
+        mobile_cover_m=np.zeros(lower.node_count()),
+        mobile_cover_continental_m=np.zeros(lower.node_count()),
+    )
+    upper_keys = _block((20, 40), (10, 40))
+    upper = _plate(2, upper_keys)
+    upper.surface_gravity_m_s2 = 2.0 * lithosphere.GRAVITY_M_S2
+    cap = lithosphere.max_crustal_thickness_m(upper.surface_gravity_m_s2)
+    assert cap == pytest.approx(0.5 * SUTURE_ACCRETION_MAX_HC_M)
+    upper_i = unpack_cell_keys(upper_keys)[2]
+    hc = np.where(upper_i < 24, cap, lithosphere.REFERENCE_HC_CONTINENTAL_M)
+    upper.set_fields_on_plate(crustal_thickness_m=hc)
+    lithosphere.sync_plate_elevation(upper)
+    world = _world(lower, upper)
+    world.suture_scrape_fraction, world.suture_underthrust_fraction, world.suture_lower_crust_loss_fraction = 0.0, 1.0, 0.0
+    donors, ids = _front(lower, 2)
+    donated = _volume(lower, "crustal_thickness_m", donors)
+
+    _consume(world, lower, donors, ids)
+
+    assert np.all(upper.collect("crustal_thickness_m") <= cap + 1e-6)
+    budget = world.orogenic_relief_budget
+    assert (
+        budget["suture_underthrust_placed_m3"]
+        + budget["upper_plate_placed_m3"]
+        + budget["suture_lower_crust_subducted_m3"]
+        == pytest.approx(donated, rel=1e-10)
+    )
+    _assert_ledgers_close(world)
+
+
 def test_a_full_upper_plate_hands_on_then_subducts_what_has_no_outlet():
     lower = _lower()
     full = SUTURE_ACCRETION_MAX_HC_M

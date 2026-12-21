@@ -314,7 +314,10 @@ def build_render_snapshot(
             else:
                 tree = SpatialIndex(all_points)
         terrain_relief = np.ascontiguousarray(
-            render_image._classify_terrain_relief(all_points, all_elevation, tree, world.sea_level_m),
+            render_image._classify_terrain_relief(
+                all_points, all_elevation, tree, world.sea_level_m,
+                planet_radius_m=planet.radius_m(world),
+            ),
             dtype=np.uint8,
         )
 

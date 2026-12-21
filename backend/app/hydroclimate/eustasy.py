@@ -479,12 +479,15 @@ def _bisect_sea_level(
         if blo < bhi and volume_at(blo) <= water_volume_m3 <= volume_at(bhi):
             lo, hi = blo, bhi
     if hi is None:
-        # Upper bracket: enough headroom that every node is submerged and then some. An ice
-        # column raises the liquid floor above the bed, so use the higher of the two.
-        top = float(np.max(elevations))
-        if floor_max is not None:
-            top = max(top, float(floor_max))
-        hi = top + water_volume_m3 / total_area + 1.0
+        # Upper bracket: enough headroom that every node is submerged and then some. Keep the
+        # historical bracket when it still covers the budget (Earth parity); an ice column
+        # can raise the liquid floor above the highest bed, so raise it only when needed.
+        hi = float(np.max(elevations)) + water_volume_m3 / total_area + 1.0
+        if volume_at(hi) < water_volume_m3:
+            top = hi - water_volume_m3 / total_area - 1.0
+            if floor_max is not None:
+                top = max(top, float(floor_max))
+            hi = top + water_volume_m3 / total_area + 1.0
     tolerance_m3 = _SOLVE_TOLERANCE_M * total_area / len(elevations)
     for _ in range(_SOLVE_MAX_ITERS):
         mid = 0.5 * (lo + hi)
@@ -505,6 +508,7 @@ def _solve_sea_level_connected(
     seed_adjacency: tuple[np.ndarray, np.ndarray] | None = None,
     ice_water_m: np.ndarray | None = None,
     rust_graph=None,
+    strict_gap: bool = True,
 ) -> float:
     """`solve_sea_level`, but bisecting against `ocean_water_volume_m3` (connectivity-restricted)
     rather than the bare `total_water_volume_m3` -- see this module's own docstring for why a
@@ -542,7 +546,7 @@ def _solve_sea_level_connected(
         levels = _seeded_flood_levels(elevations, *anchor, adjacency=adjacency)
         mask = levels <= level
         actual = total_water_volume_m3(floor[mask], areas_m2[mask], level)
-        if abs(actual - water_volume_m3) > tolerance_m3:
+        if strict_gap and abs(actual - water_volume_m3) > tolerance_m3:
             raise ValueError(
                 f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
                 f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
@@ -558,7 +562,7 @@ def _solve_sea_level_connected(
             floor_max=float(np.max(floor)),
         )
         actual = unseeded_volume_at(level)
-        if abs(actual - water_volume_m3) > tolerance_m3:
+        if strict_gap and abs(actual - water_volume_m3) > tolerance_m3:
             raise ValueError(
                 f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
                 f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
@@ -580,7 +584,7 @@ def _solve_sea_level_connected(
         floor_max=float(np.max(floor)),
     )
     actual = volume_at(level)
-    if abs(actual - water_volume_m3) > tolerance_m3:
+    if strict_gap and abs(actual - water_volume_m3) > tolerance_m3:
         raise ValueError(
             f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
             f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
@@ -755,7 +759,7 @@ def validate_water_budget_representable(world: "World", budget_m3: float, *, tra
 
 def set_water_inventory_multiplier(
     world: "World", multiplier: float, *, reject_below_trapped: bool = True,
-    rebuild_climate: bool = True,
+    rebuild_climate: bool = True, strict_gap: bool = True,
 ) -> None:
     """Set `ocean_water_volume_m3 = multiplier × reference` and re-solve sea level.
 
@@ -780,7 +784,8 @@ def set_water_inventory_multiplier(
             f"requested water budget {requested:.6g} m^3 is below the current trapped water "
             f"{trapped:.6g} m^3"
         )
-    validate_water_budget_representable(world, requested, trapped_m3=trapped)
+    if strict_gap:
+        validate_water_budget_representable(world, requested, trapped_m3=trapped)
     old_cache = getattr(world, "climate_cache", None)
     old_hydro = getattr(world, "hydrology_cache", None)
     had_cache = old_cache is not None and rebuild_climate
@@ -831,7 +836,7 @@ def update_sea_level(world: "World") -> None:
         world.sea_level_m = float(np.min(elevations)) - 1.0
         return
     world.sea_level_m = _solve_sea_level_connected(
-        world, elevations, areas_m2, ocean_budget, ice_water_m=ice_water_m
+        world, elevations, areas_m2, ocean_budget, ice_water_m=ice_water_m, strict_gap=False,
     )
 
 

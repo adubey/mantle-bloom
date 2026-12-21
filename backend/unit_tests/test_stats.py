@@ -198,8 +198,9 @@ def test_overlap_once_totals_count_stacked_ground_once():
     assert result["total_continental_crust_volume_dedup_km3"] == pytest.approx(hc * area_m2 / 1.0e9)
     assert result["total_land_area_km2"] == pytest.approx(2 * area_m2 / 1.0e6)
     assert result["total_land_area_dedup_km2"] == pytest.approx(area_m2 / 1.0e6)
-    assert result["plate_overlap_area_fraction"] == pytest.approx(2 * area_m2 / stats.SPHERE_AREA_M2)
-    assert result["represented_area_fraction"] == pytest.approx(2 * area_m2 / stats.SPHERE_AREA_M2)
+    sphere_area = 4.0 * np.pi * (6371.0 * 1000.0) ** 2
+    assert result["plate_overlap_area_fraction"] == pytest.approx(2 * area_m2 / sphere_area)
+    assert result["represented_area_fraction"] == pytest.approx(2 * area_m2 / sphere_area)
 
 
 def test_continental_dedup_volume_ignores_an_oceanic_plate_on_top():
