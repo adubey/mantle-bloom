@@ -1,0 +1,42 @@
+{
+  "rfc": "0025",
+  "gate": "G0 Earth parity",
+  "seed": 11,
+  "num_plates": 6,
+  "node_density": 0.5,
+  "climate_density": 0.5,
+  "fluid_density": 0.5,
+  "cratons_first": false,
+  "baseline_commit": "b9999c45ca4528129a60dc035e34f2597ecd992a",
+  "current_commit": "b19a63b76c07b716f20055f154426244bb527258",
+  "generation_identical": true,
+  "step_1myr_identical": true,
+  "pass": true,
+  "generation_hashes": {
+    "air_temperature_c": "1de5b1f980ce2c29",
+    "biome_ids": "05afb2ce548b0d20",
+    "current_u": "f23fd6c5ae03f15e",
+    "current_v": "5aa5f8bcd34b812c",
+    "humidity_g_kg": "15579b386e81557d",
+    "land_temperature_c": "569060976b8e4cba",
+    "ocean_temperature_c": "3ec13f5b12ae8a76",
+    "precipitation_mm": "7c0cd50ff6837594",
+    "wind_u": "0501cfd270fc19c0",
+    "wind_v": "5d1e06e1d7a7725a"
+  },
+  "step_1myr_hashes": {
+    "air_temperature_c": "3d2e73eeb6ee9893",
+    "biome_ids": "52456f2dd3db94ca",
+    "current_u": "0584de363ed5b074",
+    "current_v": "654f07fa7d9bd055",
+    "elevation": "aa52a718247ea90f",
+    "humidity_g_kg": "44ae466c6724291f",
+    "land_temperature_c": "74e202ab59655722",
+    "ocean_temperature_c": "94e4488882d99c8d",
+    "precipitation_mm": "ff21ee2523ac1393",
+    "sea_level_m": -254.547161672,
+    "water": 9.904906108113043e+17,
+    "wind_u": "9912ad1def01c0e1",
+    "wind_v": "3c64a22baee8fc54"
+  }
+}

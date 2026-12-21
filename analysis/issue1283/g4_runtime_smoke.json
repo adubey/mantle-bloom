@@ -1,0 +1,70 @@
+{
+  "rfc": "0025",
+  "gate": "G4/G7",
+  "script": "bin/debug/planet_runtime_probe.py --compare",
+  "baseline_commit": "b9999c45ca4528129a60dc035e34f2597ecd992a",
+  "current_commit": "b19a63b76c07b716f20055f154426244bb527258",
+  "matched_worlds": [
+    {
+      "seed": 1550906343,
+      "node_density": 1.0
+    }
+  ],
+  "checks": {
+    "matched_default_cohort": true,
+    "defaults_density_0.5_within_budget": true,
+    "active_density_0.5_within_1_15x_same_seed_default": true,
+    "active_cohort_present": true,
+    "animation_controls_snapshot_within_1_15x_default": true,
+    "no_new_persistent_arrays": true,
+    "save_size_increase_negligible": true
+  },
+  "pass": true,
+  "rows": [
+    {
+      "kind": "defaults",
+      "climate_density": 0.5,
+      "baseline_median_seconds": 0.3775686250301078,
+      "current_median_seconds": 0.38245104101952165,
+      "ratio": 1.0129312015505116,
+      "baseline_relative_iqr": 0.015794810753748764,
+      "current_relative_iqr": 0.044888425230826354,
+      "tolerance": 0.13466527569247905,
+      "pass": true
+    },
+    {
+      "kind": "animation-frame-controls-snapshot",
+      "baseline_default_median_seconds": 0.00018841697601601481,
+      "current_active_median_seconds": 0.0001793749979697168,
+      "active_over_default_ratio": 0.9520108100793981,
+      "gate_ratio": 1.15,
+      "pass": true
+    }
+  ],
+  "active_rows": [
+    {
+      "kind": "all-controls-active-vs-same-seed-default",
+      "climate_density": 0.5,
+      "ratios": [
+        0.5402811362008416
+      ],
+      "median_active_over_default_ratio": 0.5402811362008416,
+      "gate_ratio": 1.15,
+      "pass": true
+    }
+  ],
+  "persistent_arrays": {
+    "baseline": [
+      0
+    ],
+    "current": [
+      0
+    ]
+  },
+  "save_size_bytes": {
+    "baseline_default_max": 1071477,
+    "current_default_max": 1071695,
+    "delta": 218,
+    "current_active_max": 1070955
+  }
+}

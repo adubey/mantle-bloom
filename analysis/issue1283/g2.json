@@ -1,0 +1,707 @@
+{
+  "rfc": "0025",
+  "gate": "G2",
+  "script": "bin/debug/planet_parameters_probe.py",
+  "commit": "b19a63b76c07b716f20055f154426244bb527258",
+  "seed": 11,
+  "climate_density": 0.5,
+  "node_density": 0.3,
+  "radiation_star": {
+    "seed": 11,
+    "checks": {
+      "solar_fourth_root_within_5pct": true,
+      "solar_default_exact": true,
+      "tau_ratio_within_5pct": true,
+      "tau_finite_and_monotone_ice": true,
+      "star_fractions_sum_to_one": true,
+      "star_rgb_red_to_blue_monotone": true,
+      "star_default_gains_exact": true,
+      "star_ice_contrast_signs": true,
+      "red_dwarf_ice_bounded": true,
+      "coupled_land_helper_matches": true
+    },
+    "pass": true,
+    "earth_mean_sea_level_k": 290.0354313480803,
+    "solar": [
+      {
+        "solar_multiplier": 0.25,
+        "mean_sea_level_k": 205.08602029059298,
+        "expected_k": 205.08602029059296,
+        "relative_error": 1.385843334915387e-16
+      },
+      {
+        "solar_multiplier": 0.5,
+        "mean_sea_level_k": 243.8897545171655,
+        "expected_k": 243.88975451716553,
+        "relative_error": 1.165350692433602e-16
+      },
+      {
+        "solar_multiplier": 1.0,
+        "mean_sea_level_k": 290.0354313480803,
+        "expected_k": 290.0354313480803,
+        "relative_error": 0.0
+      },
+      {
+        "solar_multiplier": 1.5,
+        "mean_sea_level_k": 320.9769679454043,
+        "expected_k": 320.9769679454043,
+        "relative_error": 0.0
+      },
+      {
+        "solar_multiplier": 2.0,
+        "mean_sea_level_k": 344.9121985620203,
+        "expected_k": 344.9121985620203,
+        "relative_error": 0.0
+      }
+    ],
+    "greenhouse": [
+      {
+        "tau": 0.0,
+        "mean_sea_level_k": 257.08237408452754,
+        "expected_ratio": 0.8863826494908315,
+        "actual_ratio": 0.8863826494908313,
+        "relative_error": 1.2525324421263285e-16,
+        "finite": true,
+        "ice_cover_fraction": 0.9612908581759121,
+        "land_ice_cap_fraction": 0.4652983378147627,
+        "sea_ice_fraction": 0.49599252036114955,
+        "mean_sea_ice_cover": 0.49599252036114955
+      },
+      {
+        "tau": 0.62,
+        "mean_sea_level_k": 290.0354313480803,
+        "expected_ratio": 1.0,
+        "actual_ratio": 1.0,
+        "relative_error": 0.0,
+        "finite": true,
+        "ice_cover_fraction": 0.06410283377633177,
+        "land_ice_cap_fraction": 0.024055387885170285,
+        "sea_ice_fraction": 0.08224525199276077,
+        "mean_sea_ice_cover": 0.0459714583427366
+      },
+      {
+        "tau": 1.24,
+        "mean_sea_level_k": 314.5098897951297,
+        "expected_ratio": 1.0843843744651904,
+        "actual_ratio": 1.0843843744651904,
+        "relative_error": 0.0,
+        "finite": true,
+        "ice_cover_fraction": 0.0,
+        "land_ice_cap_fraction": 0.0,
+        "sea_ice_fraction": 0.010205819501381504,
+        "mean_sea_ice_cover": 0.002310627019970214
+      },
+      {
+        "tau": 2.0,
+        "mean_sea_level_k": 338.339431720778,
+        "expected_ratio": 1.166545170526861,
+        "actual_ratio": 1.166545170526861,
+        "relative_error": 0.0,
+        "finite": true,
+        "ice_cover_fraction": 0.0,
+        "land_ice_cap_fraction": 0.0,
+        "sea_ice_fraction": 0.0,
+        "mean_sea_ice_cover": 0.0
+      }
+    ],
+    "stars": [
+      {
+        "star_temperature_k": 2500.0,
+        "short_fraction": 0.033689469916194474,
+        "long_fraction": 0.9663105300838055,
+        "fraction_sum": 1.0,
+        "rgb": [
+          255,
+          159,
+          70
+        ],
+        "spectral_gain": 0.8906177920867311,
+        "ice_contrast": 1.25
+      },
+      {
+        "star_temperature_k": 3000.0,
+        "short_fraction": 0.08305337022898411,
+        "long_fraction": 0.9169466297710159,
+        "fraction_sum": 1.0,
+        "rgb": [
+          255,
+          177,
+          110
+        ],
+        "spectral_gain": 0.9024989100879744,
+        "ice_contrast": 1.25
+      },
+      {
+        "star_temperature_k": 5772.0,
+        "short_fraction": 0.48815279625116986,
+        "long_fraction": 0.5118472037488302,
+        "fraction_sum": 1.0,
+        "rgb": [
+          255,
+          242,
+          230
+        ],
+        "spectral_gain": 1.0,
+        "ice_contrast": 1.0
+      },
+      {
+        "star_temperature_k": 10000.0,
+        "short_fraction": 0.8080749697644172,
+        "long_fraction": 0.19192503023558283,
+        "fraction_sum": 1.0,
+        "rgb": [
+          202,
+          218,
+          255
+        ],
+        "spectral_gain": 1.0770002587040381,
+        "ice_contrast": 0.75
+      },
+      {
+        "star_temperature_k": 15000.0,
+        "short_fraction": 0.9236667369644107,
+        "long_fraction": 0.0763332630355893,
+        "fraction_sum": 1.0,
+        "rgb": [
+          181,
+          205,
+          255
+        ],
+        "spectral_gain": 1.1048213874514268,
+        "ice_contrast": 0.75
+      }
+    ],
+    "red_dwarf_ice": {
+      "ice_cover_fraction": 0.16720084124225165,
+      "land_ice_cap_fraction": 0.07665254164409943,
+      "sea_ice_fraction": 0.133472008152817,
+      "mean_sea_ice_cover": 0.08841460082419955
+    },
+    "earth_ice": {
+      "ice_cover_fraction": 0.06410283377633177,
+      "land_ice_cap_fraction": 0.024055387885170285,
+      "sea_ice_fraction": 0.08224525199276077,
+      "mean_sea_ice_cover": 0.0459714583427366
+    },
+    "coupled_land_helper_max_abs_diff_c": 0.0
+  },
+  "joint_extremes": {
+    "checks": {
+      "all_finite_nonnegative": true,
+      "temperatures_in_0_800k": true,
+      "boiling_warning_matches": true
+    },
+    "pass": true,
+    "cases": [
+      {
+        "star_temperature_k": 2500.0,
+        "pressure_bar": 0.05,
+        "saturation_finite_nonnegative": true,
+        "evaporation_finite_nonnegative": true,
+        "precipitation_finite_nonnegative": true,
+        "humidity_finite_nonnegative": true,
+        "temperature_min_k": 307.2988250309786,
+        "temperature_max_k": 404.62833496399077,
+        "temperatures_in_0_800k": true,
+        "sea_level_max_c": 131.4783349639908,
+        "boiling_point_c": 32.93774779855062,
+        "boiling_warning_expected": true,
+        "boiling_warning_fired": true,
+        "warnings": [
+          "Sea-level temperature 131.5 \u00b0C exceeds water's boiling point 32.9 \u00b0C at 0.05 bar."
+        ]
+      },
+      {
+        "star_temperature_k": 2500.0,
+        "pressure_bar": 10.0,
+        "saturation_finite_nonnegative": true,
+        "evaporation_finite_nonnegative": true,
+        "precipitation_finite_nonnegative": true,
+        "humidity_finite_nonnegative": true,
+        "temperature_min_k": 307.2988250309786,
+        "temperature_max_k": 404.62833496399077,
+        "temperatures_in_0_800k": true,
+        "sea_level_max_c": 131.4783349639908,
+        "boiling_point_c": 179.0006312904717,
+        "boiling_warning_expected": false,
+        "boiling_warning_fired": false,
+        "warnings": []
+      },
+      {
+        "star_temperature_k": 15000.0,
+        "pressure_bar": 0.05,
+        "saturation_finite_nonnegative": true,
+        "evaporation_finite_nonnegative": true,
+        "precipitation_finite_nonnegative": true,
+        "humidity_finite_nonnegative": true,
+        "temperature_min_k": 326.28778435666754,
+        "temperature_max_k": 427.0281140311803,
+        "temperatures_in_0_800k": true,
+        "sea_level_max_c": 153.8781140311803,
+        "boiling_point_c": 32.93774779855062,
+        "boiling_warning_expected": true,
+        "boiling_warning_fired": true,
+        "warnings": [
+          "Sea-level temperature 153.9 \u00b0C exceeds water's boiling point 32.9 \u00b0C at 0.05 bar."
+        ]
+      },
+      {
+        "star_temperature_k": 15000.0,
+        "pressure_bar": 10.0,
+        "saturation_finite_nonnegative": true,
+        "evaporation_finite_nonnegative": true,
+        "precipitation_finite_nonnegative": true,
+        "humidity_finite_nonnegative": true,
+        "temperature_min_k": 326.28778435666754,
+        "temperature_max_k": 427.0281140311803,
+        "temperatures_in_0_800k": true,
+        "sea_level_max_c": 153.8781140311803,
+        "boiling_point_c": 179.0006312904717,
+        "boiling_warning_expected": false,
+        "boiling_warning_fired": false,
+        "warnings": []
+      }
+    ]
+  },
+  "pressure": {
+    "checks": {
+      "factor_monotone_decreasing": true,
+      "factor_default_exact": true,
+      "seasonal_amplitude_monotone_decreasing": true,
+      "specific_humidity_conversion_consistent": true
+    },
+    "pass": true,
+    "pressure_factors": [
+      {
+        "pressure_bar": 0.05,
+        "pressure_factor": 1.5704061638822342
+      },
+      {
+        "pressure_bar": 0.5,
+        "pressure_factor": 1.1117624234912933
+      },
+      {
+        "pressure_bar": 1.01325,
+        "pressure_factor": 1.0
+      },
+      {
+        "pressure_bar": 10.0,
+        "pressure_factor": 0.7093449673597618
+      }
+    ],
+    "seasonal_amplitudes": [
+      {
+        "pressure_bar": 0.05,
+        "seasonal_amplitude_c": 20.615799489397524
+      },
+      {
+        "pressure_bar": 0.5,
+        "seasonal_amplitude_c": 14.59486834022764
+      },
+      {
+        "pressure_bar": 1.01325,
+        "seasonal_amplitude_c": 13.127686304053196
+      },
+      {
+        "pressure_bar": 10.0,
+        "seasonal_amplitude_c": 9.312058212857806
+      }
+    ],
+    "specific_humidity_conversion_g_per_kg_per_kg_m2": 0.06944444444444445
+  },
+  "water": {
+    "checks": {
+      "fixed_hypsometry_no_trapped": true,
+      "budget_monotone": true,
+      "sea_level_monotone": true,
+      "ocean_fraction_monotone": true,
+      "dry_generation_empty_mask": true,
+      "dry_step_ok": true,
+      "dry_reload_ok": true,
+      "trapped_rejection_ok": true,
+      "old_save_backfill_ok": true
+    },
+    "pass": true,
+    "sweep": [
+      {
+        "multiplier": 0.0,
+        "reference_water_volume_m3": 1.4571315136963282e+18,
+        "ocean_water_volume_m3": 0.0,
+        "liquid_ocean_water_volume_m3": 0.0,
+        "trapped_water_volume_m3": 0.0,
+        "sea_level_m": -5521.664132414131,
+        "ocean_fraction": 0.0
+      },
+      {
+        "multiplier": 0.5,
+        "reference_water_volume_m3": 1.4571315136963282e+18,
+        "ocean_water_volume_m3": 7.285657568481641e+17,
+        "liquid_ocean_water_volume_m3": 7.285657568481641e+17,
+        "trapped_water_volume_m3": 0.0,
+        "sea_level_m": -2261.676321153689,
+        "ocean_fraction": 0.6136787925908269
+      },
+      {
+        "multiplier": 1.0,
+        "reference_water_volume_m3": 1.4571315136963282e+18,
+        "ocean_water_volume_m3": 1.4571315136963282e+18,
+        "liquid_ocean_water_volume_m3": 1.4571315136963282e+18,
+        "trapped_water_volume_m3": 0.0,
+        "sea_level_m": 0.0,
+        "ocean_fraction": 0.6749959987077351
+      },
+      {
+        "multiplier": 2.0,
+        "reference_water_volume_m3": 1.4571315136963282e+18,
+        "ocean_water_volume_m3": 2.9142630273926564e+18,
+        "liquid_ocean_water_volume_m3": 2.9142630273926564e+18,
+        "trapped_water_volume_m3": 0.0,
+        "sea_level_m": 3376.7882737588225,
+        "ocean_fraction": 0.903108445873206
+      },
+      {
+        "multiplier": 5.0,
+        "reference_water_volume_m3": 1.4571315136963282e+18,
+        "ocean_water_volume_m3": 7.28565756848164e+18,
+        "liquid_ocean_water_volume_m3": 7.28565756848164e+18,
+        "trapped_water_volume_m3": 0.0,
+        "sea_level_m": 12179.347333860787,
+        "ocean_fraction": 1.0
+      }
+    ],
+    "dry": {
+      "before": {
+        "budget": 0.0,
+        "empty_mask": true
+      },
+      "after_step": {
+        "ocean_water_volume_m3": 0.0,
+        "liquid_ocean_water_volume_m3": 0.0,
+        "trapped_water_volume_m3": 0.0,
+        "reference_water_volume_m3": 1.14934228075199e+18,
+        "water_inventory_multiplier": 0.0,
+        "earth_ocean_equivalent": 0.0
+      },
+      "reload_ok": true
+    },
+    "trapped": {
+      "trapped_water_volume_m3": 9.346345355460026e+16,
+      "readout_liquid": 1.742596786312869e+18,
+      "readout_trapped": 9.346345355460026e+16,
+      "readout_distinguishes_liquid_and_trapped": true,
+      "live_reduction_rejected": true,
+      "unchanged_on_rejection": true
+    },
+    "old_save_backfill": {
+      "reference_water_volume_m3": 1.4716494332412856e+18,
+      "ocean_water_volume_m3": 1.4716494332412856e+18,
+      "preserved_budget": true,
+      "reference_matches_budget": true
+    }
+  },
+  "wobble": {
+    "checks": {
+      "quadrature_within_1e-6": true,
+      "complete_period_8_vs_8_25_distinguished": true,
+      "fine_phase_proxy_within_10pct": true,
+      "default_exact": true,
+      "render_step_climate_agree": true,
+      "save_load_idempotent": true
+    },
+    "pass": true,
+    "quadrature": [
+      {
+        "cycles": 0.25,
+        "analytic_deg": 23.6413980945046,
+        "numeric_deg": 23.64139809443191,
+        "abs_error_deg": 7.268852186825825e-11
+      },
+      {
+        "cycles": 0.5,
+        "analytic_deg": 21.32101888624396,
+        "numeric_deg": 21.321018890724307,
+        "abs_error_deg": 4.4803485366173845e-09
+      },
+      {
+        "cycles": 1.0,
+        "analytic_deg": 23.5,
+        "numeric_deg": 23.5,
+        "abs_error_deg": 0.0
+      },
+      {
+        "cycles": 1.5,
+        "analytic_deg": 22.77367296208132,
+        "numeric_deg": 22.773672975522366,
+        "abs_error_deg": 1.3441045609852154e-08
+      }
+    ],
+    "complete_period": {
+      "tilt_8_cycles_deg": 23.5,
+      "tilt_8_25_cycles_deg": 23.596457541267817,
+      "difference_deg": 0.09645754126781725
+    },
+    "degree_day_proxy": [
+      {
+        "cycles": 8.0,
+        "coarse": 105.0214904324256,
+        "fine": 105.0214904324249,
+        "relative_error": 6.630375156339515e-15
+      },
+      {
+        "cycles": 8.25,
+        "coarse": 108.74795161836434,
+        "fine": 108.74795161836367,
+        "relative_error": 6.1418184128969635e-15
+      }
+    ],
+    "default_tilt_deg": 23.5,
+    "render_step_climate_agree": true,
+    "save_load_idempotent": true
+  },
+  "moons": {
+    "checks": {
+      "tidal_index_formula": true,
+      "wave_factor_monotone": true,
+      "anchors_exact": true,
+      "only_wave_term_changes": true,
+      "mixing_noise_stays_0_5": true
+    },
+    "pass": true,
+    "tidal_index": [
+      {
+        "moon_count": 0,
+        "moon_size": 1.0,
+        "tidal_index": 0.0,
+        "expected": 0.0
+      },
+      {
+        "moon_count": 1,
+        "moon_size": 1.0,
+        "tidal_index": 1.0,
+        "expected": 1.0
+      },
+      {
+        "moon_count": 2,
+        "moon_size": 1.2,
+        "tidal_index": 3.4559999999999995,
+        "expected": 3.4559999999999995
+      },
+      {
+        "moon_count": 4,
+        "moon_size": 2.0,
+        "tidal_index": 32.0,
+        "expected": 32.0
+      }
+    ],
+    "wave_factor": [
+      {
+        "tidal_index": 0.0,
+        "factor": 0.5
+      },
+      {
+        "tidal_index": 1.0,
+        "factor": 1.0
+      },
+      {
+        "tidal_index": 2.0,
+        "factor": 1.292481250360578
+      },
+      {
+        "tidal_index": 4.0,
+        "factor": 1.660964047443681
+      },
+      {
+        "tidal_index": 8.0,
+        "factor": 2.084962500721156
+      },
+      {
+        "tidal_index": 32.0,
+        "factor": 3.0221970596792267
+      }
+    ],
+    "coastal_amounts_m": [
+      700.0,
+      900.0,
+      1164.3856189774724
+    ],
+    "wave_difference_m": 264.3856189774724,
+    "expected_wave_difference_m": 264.38561897747246,
+    "frost_unchanged": true,
+    "captured_mixing_ranges": [
+      [
+        0.5,
+        0.5
+      ],
+      [
+        0.5,
+        0.5
+      ]
+    ]
+  },
+  "day_length": {
+    "checks": {
+      "nondefault_omega_formula": true,
+      "default_omega_exact": true,
+      "earth_belts_exact": true,
+      "belts_monotone_and_clipped": true,
+      "coriolis_monotone_with_omega": true,
+      "hadley_edge_moves_equatorward_when_faster": true,
+      "breakup_warning": true
+    },
+    "pass": true,
+    "omega": [
+      {
+        "day_length_hours": 12.0,
+        "wind_omega": 0.0001454441043328608,
+        "fluid_omega": 0.0001454441043328608,
+        "expected": 0.0001454441043328608
+      },
+      {
+        "day_length_hours": 23.9345,
+        "wind_omega": 7.2921e-05,
+        "fluid_omega": 7.292e-05,
+        "expected": 7.292106590880652e-05
+      },
+      {
+        "day_length_hours": 48.0,
+        "wind_omega": 3.63610260832152e-05,
+        "fluid_omega": 3.63610260832152e-05,
+        "expected": 3.63610260832152e-05
+      },
+      {
+        "day_length_hours": 240.0,
+        "wind_omega": 7.272205216643039e-06,
+        "fluid_omega": 7.272205216643039e-06,
+        "expected": 7.272205216643039e-06
+      }
+    ],
+    "belts": [
+      {
+        "day_length_hours": 12.0,
+        "subtropical_deg": 15.041049531011721,
+        "subpolar_deg": 35.0
+      },
+      {
+        "day_length_hours": 23.9345,
+        "subtropical_deg": 30.0,
+        "subpolar_deg": 60.0
+      },
+      {
+        "day_length_hours": 48.0,
+        "subtropical_deg": 60.0,
+        "subpolar_deg": 80.0
+      },
+      {
+        "day_length_hours": 240.0,
+        "subtropical_deg": 60.0,
+        "subpolar_deg": 80.0
+      }
+    ],
+    "coriolis": [
+      {
+        "day_length_hours": 48.0,
+        "f": 5.1422256228684784e-05
+      },
+      {
+        "day_length_hours": 23.9345,
+        "f": 0.00010312596039093651
+      },
+      {
+        "day_length_hours": 12.0,
+        "f": 0.00020568902491473914
+      }
+    ],
+    "hadley_edges": [
+      {
+        "day_length_hours": 12.0,
+        "hadley_edge_latitude_deg": 15.656390577034236
+      },
+      {
+        "day_length_hours": 23.9345,
+        "hadley_edge_latitude_deg": 30.925898783878058
+      },
+      {
+        "day_length_hours": 48.0,
+        "hadley_edge_latitude_deg": 52.41136482243285
+      },
+      {
+        "day_length_hours": 240.0,
+        "hadley_edge_latitude_deg": 51.58683260084526
+      }
+    ],
+    "earth_4h_breakup_warning": false,
+    "breakup_warning": true
+  },
+  "year_length": {
+    "checks": {
+      "formula_matches": true,
+      "default_exact": true,
+      "land_and_ocean_differ_with_land_near_constant": true,
+      "seasonal_amplitude_monotone": true,
+      "snow_seasonality_monotone": true,
+      "temperatures_above_0k": true,
+      "moisture_offset_uses_ocean_factor": true
+    },
+    "pass": true,
+    "periods": [
+      {
+        "year_length_earth_years": 0.1,
+        "year_factor_land": 0.8955445270895244,
+        "year_factor_ocean": 0.2192645048267573,
+        "formula_land": 0.8955445270895244,
+        "formula_ocean": 0.2192645048267573,
+        "seasonal_amplitude_land_c": 11.756427622942946,
+        "snow_fraction_at_zero_c": 0.5271081479567814
+      },
+      {
+        "year_length_earth_years": 0.25,
+        "year_factor_land": 0.9818056364129856,
+        "year_factor_ocean": 0.5,
+        "formula_land": 0.9818056364129856,
+        "formula_ocean": 0.5,
+        "seasonal_amplitude_land_c": 12.888836406380982,
+        "snow_fraction_at_zero_c": 0.5247214021238426
+      },
+      {
+        "year_length_earth_years": 1.0,
+        "year_factor_land": 1.0,
+        "year_factor_ocean": 1.0,
+        "formula_land": 1.0,
+        "formula_ocean": 1.0,
+        "seasonal_amplitude_land_c": 13.127686304053196,
+        "snow_fraction_at_zero_c": 0.5242707300891221
+      },
+      {
+        "year_length_earth_years": 4.0,
+        "year_factor_land": 1.0011710062952652,
+        "year_factor_ocean": 1.1094003924504583,
+        "formula_land": 1.0011710062952652,
+        "formula_ocean": 1.1094003924504583,
+        "seasonal_amplitude_land_c": 13.14305890735751,
+        "snow_fraction_at_zero_c": 0.5242422871080504
+      },
+      {
+        "year_length_earth_years": 20.0,
+        "year_factor_land": 1.0012460908358942,
+        "year_factor_ocean": 1.117684766817668,
+        "formula_land": 1.0012460908358942,
+        "formula_ocean": 1.117684766817668,
+        "seasonal_amplitude_land_c": 13.14404459365317,
+        "snow_fraction_at_zero_c": 0.5242404656297531
+      }
+    ],
+    "ocean_offset_unit_c": 8.875203139603666
+  },
+  "sections": {
+    "radiation_star": true,
+    "joint_extremes": true,
+    "pressure": true,
+    "water": true,
+    "wobble": true,
+    "moons": true,
+    "day_length": true,
+    "year_length": true
+  },
+  "pass": true,
+  "elapsed_seconds": 11.17083158303285
+}

@@ -1,0 +1,73 @@
+# Issue #1283 — RFC 0025 planet parameters gate results
+
+Implementation branch `opencode/rfc-0025-implementation`, PR #1284. The compact JSON files in this
+directory record the checked-in gate scripts' output (plus the scratch seed-11 Earth-parity hash
+probe, whose hashes are recorded verbatim); large worlds and replay outputs stay out of the
+repository.
+
+## MVS-1 and MVS-2 gate status
+
+| Gate | Script | Run | Result |
+|---|---|---|---|
+| G0 Earth parity | scratch seed-11 parity probe | density 0.5, generation + 1 Myr step vs baseline `b9999c45` | pass, SHA-256 identical (`g0_earth_parity.json`) |
+| G2 radiation/star/pressure/water/wobble/moons/day/year | `bin/debug/planet_parameters_probe.py` | full probe, seed 11, climate density 0.5 | pass (`g2.json`) |
+| G6 radius/gravity geometry, caches, gravity anchors, parity | `bin/debug/planet_radius_gravity_probe.py` | full probe, seed 11 | pass (`g6.json`) |
+| G3 step-size | `bin/debug/planet_stepped_gate.py --mode step-size` | smoke cohort, 1 world, density 0.3, 200 kyr | pass (`g3_step_size_smoke.json`) |
+| G3 multi-Myr conservation | `bin/debug/planet_stepped_gate.py --mode multimyr` | smoke cohort, 1 world, density 0.3, 50 Myr | pass (`g3_multimyr_smoke.json`) |
+| G3 representative worlds | `bin/debug/planet_stepped_gate.py --mode worlds` | 5 representative worlds, density 0.3, 1 step, renders | pass (`g3_worlds_smoke.json`) |
+| G7 coupled radius/gravity worlds | `bin/debug/planet_stepped_gate.py --mode g7` | smoke cohort, 1 world, density 0.3, 200 kyr schedules, no density sweep | **smoke thresholds miss** (`g7_smoke.json`): worlds/ledgers/renders valid; small high-g plate speed 0.239× Earth (gate 0.25) and large low-g runtime 1.19× (gate 1.15); 4-world smoke average 0.244× and 1.195× |
+| G4 runtime comparison | `bin/debug/planet_runtime_probe.py --compare` | matched baseline `b9999c45` and current, 1 smoke world, climate density 0.5, 5 repeats | pass (`g4_runtime_smoke.json`) |
+
+### Scope and deviations recorded honestly
+
+- The saved `eval20`/`heldout` evaluation corpus is not present in this checkout. The gate scripts
+  reconstruct cohort starting states from the deterministic corpus plan when saves are absent; a
+  full eval20 run that reconstructs 30–200 Myr ages at cohort densities (1× and 4×) is many hours of
+  simulation per mode and was not run for this iteration. The JSON results above are explicitly
+  smoke-cohort measurements, not full-cohort acceptance evidence. The full eval20/heldout G3/G4/G7
+  runs remain to be recorded before final RFC acceptance.
+- G6 uses a fixed-elevation/solid-angle hypsometry fixture to verify area and liquid volume
+  scale as `R²` (not `R³`), node count is constant, angular-to-km scales linearly, interior
+  depths scale and fit, HEALPix/wind caches key on radius with 1R/2R/1R repeatability, the
+  relief ring keeps a fixed angular footprint, gravity terms are linear, caps scale
+  `clip(g⊕/g, 0.5, 2.0)`, the Airy ceiling follows the caps, `MIN_ELEVATION_M` stays
+  `-11000 m`, density/breakup warnings are raised, and explicit Python/Rust parity checks at
+  non-Earth `(R, g)` cover eustasy, ice step and generation nearest-distance kernels within
+  `1e-12` relative error.
+- The saturation guard is the RFC §2 documented-ceiling variant: the Earth-calibrated Magnus column
+  is capped at `0.9 × min(surface_pressure, 1 atm)` and keeps the Earth-1-atm dry-air denominator
+  (pressure does not rescale the vapour column in MVS-1).
+- Obliquity wobble uses the analytic clipped-sine integral over each step rather than midpoint
+  sampling, preserving exact Earth defaults and complete-period splitting.
+- Runtime G4 smoke measures the per-frame controls snapshot (`_controls_state`) alongside climate
+  timing, including the RFC 0025 diagnostics cost.
+
+## Commands
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_parameters_probe.py \
+    --out analysis/issue1283/g2.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_radius_gravity_probe.py \
+    --out analysis/issue1283/g6.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode step-size --cohort smoke --max-worlds 1 --node-density 0.3 \
+    --climate-density 0.3 --fluid-density 0.3 --max-age-myr 0 \
+    --out analysis/issue1283/g3_step_size_smoke.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode multimyr --cohort smoke --max-worlds 1 --node-density 0.3 \
+    --climate-density 0.3 --fluid-density 0.3 --max-age-myr 0 \
+    --out analysis/issue1283/g3_multimyr_smoke.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode worlds --node-density 0.3 --climate-density 0.3 --fluid-density 0.3 \
+    --world-steps 1 --world-step-years 20000 --render-width 96 --render-height 48 \
+    --out analysis/issue1283/g3_worlds_smoke.json
+PYTHONPATH=backend backend/.venv/bin/python bin/debug/planet_stepped_gate.py \
+    --mode g7 --cohort smoke --max-worlds 1 --node-density 0.3 \
+    --climate-density 0.3 --fluid-density 0.3 --g7-total-years 200000 \
+    --g7-fine-steps 2 --g7-coarse-steps 1 --skip-node-density \
+    --render-width 64 --render-height 32 --out analysis/issue1283/g7_smoke.json
+```
+
+Runtime baseline/current comparison uses the same probe copied temporarily into the detached
+`origin/main` worktree with `--baseline-only` (matched seed/density, no active-world forcing,
+`--repetitions 5` to keep the sub-millisecond controls-snapshot timing stable).

@@ -1,0 +1,93 @@
+{
+  "rfc": "0025",
+  "gate": "G6",
+  "script": "bin/debug/planet_radius_gravity_probe.py",
+  "commit": "b19a63b76c07b716f20055f154426244bb527258",
+  "seed": 11,
+  "geometry": {
+    "checks": {
+      "area_scales_r_squared": true,
+      "fixed_volume_scales_r_squared": true,
+      "fixed_connected_volume_scales_r_squared": true,
+      "node_count_constant": true,
+      "angular_distance_linear_r": true,
+      "relief_ring_same_angular": true,
+      "interior_depths_scale": true
+    },
+    "pass": true,
+    "values": {
+      "area_ratio": 4.0,
+      "fixed_volume_ratio": 4.0,
+      "fixed_connected_volume_ratio": 4.0,
+      "node_count_earth": 737,
+      "node_count_double": 737,
+      "angular_km_ratio": 2.0,
+      "relief_ring_rad_earth": 0.07848061528802386,
+      "relief_ring_rad_double": 0.07848061528802386,
+      "cmb_earth_m": 2890000.0,
+      "cmb_double_m": 5780000.0,
+      "radius_double_m": 12742000.0
+    }
+  },
+  "caches": {
+    "checks": {
+      "healpix_radius_in_area": true,
+      "healpix_interleaved_repeatable": true,
+      "wind_cache_keyed_by_radius": true,
+      "wind_geometry_keyed_by_radius": true,
+      "relief_ring_same_angular_footprint": true
+    },
+    "pass": true,
+    "values": {
+      "pixel_area_ratio": 4.0,
+      "neighbour_distance_ratio": 2.0,
+      "relief_ring_equal": true
+    }
+  },
+  "gravity": {
+    "checks": {
+      "ice_load_linear_in_g": true,
+      "buoyancy_linear_in_g": true,
+      "crust_cap_scales_clipped": true,
+      "airy_ceiling_follows_cap": true,
+      "min_elevation_fixed": true,
+      "warnings_density_and_breakup": true
+    },
+    "pass": true,
+    "warnings": [
+      "Rotation is fast enough for centrifugal force to exceed surface gravity (rotational breakup).",
+      "Implied bulk density is 0.08\u00d7 Earth's, outside the plausible 0.3\u20133\u00d7 range."
+    ],
+    "values": {
+      "earth_cap_m": 84000.0,
+      "high_cap_m": 42000.0,
+      "low_cap_m": 168000.0,
+      "earth_ceiling_m": 9000.0,
+      "low_ceiling_m": 16861.538461538476,
+      "high_gravity_m_s2": 19.62,
+      "bulk_density_earth_warning_world": 0.07991607351319453
+    }
+  },
+  "parity": {
+    "checks": {
+      "non_earth_climate_finite": true,
+      "non_earth_deterministic": true,
+      "eustasy_rust_python_parity": true,
+      "ice_step_rust_python_parity": true,
+      "generation_rust_python_parity": true
+    },
+    "pass": true,
+    "values": {
+      "eustasy_relative_difference": 0.0,
+      "ice_step_relative_difference": 0.0,
+      "generation_relative_difference": 0.0
+    }
+  },
+  "sections": {
+    "geometry": true,
+    "caches": true,
+    "gravity": true,
+    "parity": true
+  },
+  "pass": true
+}
