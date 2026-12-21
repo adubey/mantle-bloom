@@ -126,12 +126,21 @@ def _prepare_case(
         case_name, forcing_options = _cohort_case(index)
     else:
         case_name, forcing_options = "earth_default", {}
+    expected_node_density = (
+        float(args.node_density) if args.node_density is not None
+        else float(entry.get("node_density", 1.0))
+    )
+    expected_climate_density = 1.0 if args.climate_density is None else float(args.climate_density)
+    expected_fluid_density = 1.0 if args.fluid_density is None else float(args.fluid_density)
     world, meta = prepare_starting_world(
         entry,
         generate_fn=lambda overrides: _generate(seed, args, entry=entry, **overrides),
         overrides=forcing_options,
         max_age_myr=args.max_age_myr,
         age_step_years=float(args.age_step_years),
+        expected_node_density=expected_node_density,
+        expected_climate_density=expected_climate_density,
+        expected_fluid_density=expected_fluid_density,
     )
     meta.update({
         "seed": seed,
@@ -693,11 +702,11 @@ def _run_worlds(args: argparse.Namespace) -> dict:
     }
 
 
-def _mean_metric(rows: list[dict], key: str) -> float | None:
+def _mean_metric(rows: list[dict], key: str, metric_key: str = "metrics") -> float | None:
     values = [
-        float(row["metrics"][key])
+        float(row[metric_key][key])
         for row in rows
-        if row.get("metrics", {}).get(key) is not None and math.isfinite(float(row["metrics"][key]))
+        if row.get(metric_key, {}).get(key) is not None and math.isfinite(float(row[metric_key][key]))
     ]
     return statistics.mean(values) if values else None
 
@@ -727,6 +736,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 overrides=overrides,
                 max_age_myr=args.max_age_myr,
                 age_step_years=float(args.age_step_years),
+                allow_save=False,
             )
             start_age = float(world.elapsed_years)
             one_myr = _fork_world(world)
@@ -741,6 +751,12 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
             runtime_five = time.perf_counter() - started
             metrics = _metrics(one_myr, since_elapsed_years=start_age)
             coarse_metrics = _metrics(five_myr, since_elapsed_years=start_age)
+            # Event logs are capped at MAX_EVENT_LOG_LENGTH; the per-step trace counts are the
+            # authoritative schedule-level split/merge totals.
+            metrics["split_events"] = one_trace["split_events"]
+            metrics["merge_events"] = one_trace["merge_events"]
+            coarse_metrics["split_events"] = five_trace["split_events"]
+            coarse_metrics["merge_events"] = five_trace["merge_events"]
             relative_differences = {
                 key: _relative_difference(metrics[key], coarse_metrics[key])
                 for key in (
@@ -783,44 +799,84 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
 
     by_label = {label: [row for row in rows if row["label"] == label] for label in worlds}
     earth = by_label["earth_control"]
-    earth_p95 = _mean_metric(earth, "relief_p95_m")
-    high_p95 = _mean_metric(by_label["small_high_g"], "relief_p95_m")
-    low_p95 = _mean_metric(by_label["large_low_g"], "relief_p95_m")
-    earth_values = [float(row["metrics"]["relief_p95_m"]) for row in earth]
-    noise_floor = (
-        3.0 * statistics.pstdev(earth_values) if len(earth_values) > 1 else 0.0
-    )
-    relief_direction = bool(
-        earth_p95 is not None and high_p95 is not None and low_p95 is not None
-        and high_p95 < earth_p95 - noise_floor
-        and low_p95 > earth_p95 + noise_floor
-    )
-    dynamics = {}
-    for label in ("small_high_g", "large_low_g"):
-        dynamics[label] = {}
-        for key in ("plate_count", "plate_speed_mean_cm_per_yr", "craton_continental_fraction", "land_fraction"):
-            base_value = _mean_metric(earth, key)
-            value = _mean_metric(by_label[label], key)
-            ratio = None
-            if base_value is not None and value is not None:
-                ratio = value / base_value if base_value != 0.0 else (1.0 if value == 0.0 else None)
-            dynamics[label][key] = {
-                "earth_control": base_value,
-                "value": value,
-                "ratio": ratio,
-                "within_0_25_to_4x": ratio is not None and 0.25 <= ratio <= 4.0,
-            }
-    earth_runtime = statistics.median(row["runtime_seconds"] for row in earth)
-    runtime_rows = {}
-    for label in ("small_high_g", "large_low_g"):
-        runtime = statistics.median(row["runtime_seconds"] for row in by_label[label])
-        ratio = runtime / earth_runtime if earth_runtime > 0.0 else None
-        runtime_rows[label] = {
-            "earth_control_seconds": earth_runtime,
-            "value_seconds": runtime,
-            "ratio": ratio,
-            "within_1_15x": ratio is not None and ratio <= 1.15,
+
+    def relief_for(metric_key: str) -> dict:
+        earth_p95 = _mean_metric(earth, "relief_p95_m", metric_key)
+        high_p95 = _mean_metric(by_label["small_high_g"], "relief_p95_m", metric_key)
+        low_p95 = _mean_metric(by_label["large_low_g"], "relief_p95_m", metric_key)
+        earth_values = [float(row[metric_key]["relief_p95_m"]) for row in earth]
+        noise_floor = (
+            3.0 * statistics.pstdev(earth_values) if len(earth_values) > 1 else 0.0
+        )
+        direction = bool(
+            earth_p95 is not None and high_p95 is not None and low_p95 is not None
+            and high_p95 < earth_p95 - noise_floor
+            and low_p95 > earth_p95 + noise_floor
+        )
+        return {
+            "earth_control_p95_m": earth_p95,
+            "small_high_g_p95_m": high_p95,
+            "large_low_g_p95_m": low_p95,
+            "noise_floor_m": noise_floor,
+            "direction_ok": direction,
         }
+
+    relief_fine = relief_for("metrics")
+    relief_coarse = relief_for("coarse_metrics")
+    relief_direction = relief_fine["direction_ok"] and relief_coarse["direction_ok"]
+
+    def dynamics_for(metric_key: str) -> dict:
+        dynamics = {}
+        for label in ("small_high_g", "large_low_g"):
+            dynamics[label] = {}
+            for key in (
+                "plate_count", "plate_speed_mean_cm_per_yr", "craton_continental_fraction",
+                "land_fraction", "split_events", "merge_events",
+            ):
+                base_value = _mean_metric(earth, key, metric_key)
+                value = _mean_metric(by_label[label], key, metric_key)
+                ratio = None
+                zero_event_policy = False
+                if base_value is not None and value is not None:
+                    if key in ("split_events", "merge_events") and base_value == 0.0:
+                        # Zero-event policy: when Earth records no events, any nonnegative
+                        # event count is reported without a ratio bound (ratio None if nonzero).
+                        zero_event_policy = True
+                        ratio = 1.0 if value == 0.0 else None
+                        within = value >= 0.0
+                    else:
+                        ratio = value / base_value if base_value != 0.0 else (1.0 if value == 0.0 else None)
+                        within = ratio is not None and 0.25 <= ratio <= 4.0
+                else:
+                    within = False
+                dynamics[label][key] = {
+                    "earth_control": base_value,
+                    "value": value,
+                    "ratio": ratio,
+                    "within_0_25_to_4x": within,
+                    "zero_event_policy": zero_event_policy,
+                }
+        return dynamics
+
+    dynamics = dynamics_for("metrics")
+    dynamics_coarse = dynamics_for("coarse_metrics")
+
+    def runtime_for(runtime_key: str) -> dict:
+        earth_runtime = statistics.median(row[runtime_key] for row in earth)
+        runtime_rows = {}
+        for label in ("small_high_g", "large_low_g"):
+            runtime = statistics.median(row[runtime_key] for row in by_label[label])
+            ratio = runtime / earth_runtime if earth_runtime > 0.0 else None
+            runtime_rows[label] = {
+                "earth_control_seconds": earth_runtime,
+                "value_seconds": runtime,
+                "ratio": ratio,
+                "within_1_15x": ratio is not None and ratio <= 1.15,
+            }
+        return runtime_rows
+
+    runtime_rows = runtime_for("runtime_seconds")
+    runtime_coarse = runtime_for("coarse_runtime_seconds")
 
     density_rows = []
     density_summary = {}
@@ -838,6 +894,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                     overrides=overrides,
                     max_age_myr=args.max_age_myr,
                     age_step_years=float(args.age_step_years),
+                    allow_save=False,
                 )
                 start_age = float(world.elapsed_years)
                 trace = _new_trace(world)
@@ -845,17 +902,22 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 _step_schedule(world, float(args.world_step_years) * int(args.world_steps), int(args.world_steps), trace=trace)
                 runtime = time.perf_counter() - started
                 metrics = _metrics(world, since_elapsed_years=start_age)
+                metrics["split_events"] = trace["split_events"]
+                metrics["merge_events"] = trace["merge_events"]
                 ledgers = _ledgers(world)
                 rendered = _render_all_views(world, int(args.render_width), int(args.render_height))
+                actual_density = float(world.node_density)
                 passed = bool(
                     metrics["finite"] and ledgers["all_within_1e-6"] and _trace_passed(trace)
                     and bool(rendered) and all(item.get("ok") for item in rendered.values())
+                    and abs(actual_density - density) <= 1e-9
                 )
                 row = {
                     "label": label,
                     "overrides": overrides,
                     "seed": seed,
-                    "node_density": density,
+                    "node_density": actual_density,
+                    "requested_node_density": density,
                     "start": start_meta,
                     "elapsed_years": float(world.elapsed_years),
                     "metrics": metrics,
@@ -869,10 +931,16 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 by_density[density] = row
                 print(f"g7 node-density world label={label} density={density} pass={passed}", file=sys.stderr)
             low, high = by_density[1.0], by_density[4.0]
+            pair_valid = (
+                abs(low["node_density"] - 1.0) <= 1e-9
+                and abs(high["node_density"] - 4.0) <= 1e-9
+            )
             density_summary[label] = {
                 "label": label,
                 "overrides": overrides,
                 "seed": seed,
+                "actual_densities": [low["node_density"], high["node_density"]],
+                "pair_valid": pair_valid,
                 "relief_p95_delta_m": high["metrics"]["relief_p95_m"] - low["metrics"]["relief_p95_m"],
                 "land_fraction_delta": high["metrics"]["land_fraction"] - low["metrics"]["land_fraction"],
                 "ledger_max_relative_delta": max(
@@ -889,28 +957,32 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         "upper_tail_relief_direction": relief_direction,
         "plate_dynamics_within_0_25_to_4x": all(
             item["within_0_25_to_4x"]
-            for label in dynamics.values() for item in label.values()
+            for schedule in (dynamics, dynamics_coarse)
+            for label in schedule.values() for item in label.values()
         ),
-        "runtime_within_1_15x_earth": all(item["within_1_15x"] for item in runtime_rows.values()),
+        "runtime_within_1_15x_earth": all(
+            item["within_1_15x"]
+            for rows_for_schedule in (runtime_rows, runtime_coarse)
+            for item in rows_for_schedule.values()
+        ),
         "node_density_sensitivity_valid": (
             (not args.skip_node_density)
             and bool(density_rows)
             and all(row["pass"] for row in density_rows)
+            and all(summary["pair_valid"] for summary in density_summary.values())
         ),
     }
     return {
         "cohort": cohort,
         "seeds": sorted({int(entry["seed"]) for entry in entries}),
         "worlds": rows,
-        "relief": {
-            "earth_control_p95_m": earth_p95,
-            "small_high_g_p95_m": high_p95,
-            "large_low_g_p95_m": low_p95,
-            "noise_floor_m": noise_floor,
-            "direction_ok": relief_direction,
-        },
+        "relief": relief_fine,
+        "relief_coarse": relief_coarse,
         "dynamics": dynamics,
+        "dynamics_coarse": dynamics_coarse,
         "runtime": runtime_rows,
+        "runtime_coarse": runtime_coarse,
+        "zero_event_policy": "When Earth records zero split/merge events, any nonnegative label count passes; otherwise the count ratio must stay within 0.25-4x.",
         "node_density_sensitivity": density_rows,
         "node_density_sensitivity_summary": density_summary,
         "node_density_sensitivity_skipped": bool(args.skip_node_density),

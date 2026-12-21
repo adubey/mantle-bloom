@@ -33,16 +33,11 @@ def cohort_entries(cohort: str, max_worlds: int | None = None) -> list[dict]:
             return entries[:max_worlds] if max_worlds else entries
     from build_save_corpus import build_corpus_plan
 
+    # Keep every planned entry: mature snapshots deliberately reuse their young parent's seed
+    # and density (build_save_corpus.build_corpus_plan), so deduplicating by seed would drop
+    # the mature age stratum.
     entries = [e for e in build_corpus_plan() if cohort in e["cohorts"]]
-    unique = []
-    seen = set()
-    for entry in entries:
-        seed = int(entry["seed"])
-        if seed in seen:
-            continue
-        seen.add(seed)
-        unique.append(entry)
-    return unique[:max_worlds] if max_worlds else unique
+    return entries[:max_worlds] if max_worlds else entries
 
 
 def write_report(path: Path, report: dict) -> None:
@@ -133,6 +128,9 @@ def prepare_starting_world(
     max_age_myr: float | None = None,
     age_step_years: float = 1_000_000.0,
     allow_save: bool = True,
+    expected_node_density: float | None = None,
+    expected_climate_density: float | None = None,
+    expected_fluid_density: float | None = None,
 ) -> tuple[object, dict]:
     """Load the planned corpus save or reconstruct the entry at its planned starting age.
 
@@ -153,15 +151,27 @@ def prepare_starting_world(
         loaded, save_filename, load_error = load_saved_world(entry)
         if loaded is not None:
             actual_myr = float(getattr(loaded, "elapsed_years", 0.0)) / 1_000_000.0
-            if abs(actual_myr - target_myr) <= 0.01:
+            mismatches = []
+            for name, expected in (
+                ("node_density", expected_node_density),
+                ("climate_density", expected_climate_density),
+                ("fluid_density", expected_fluid_density),
+            ):
+                if expected is not None:
+                    actual_value = float(getattr(loaded, name, expected))
+                    if abs(actual_value - float(expected)) > 1e-9:
+                        mismatches.append(f"{name}:{actual_value:g}!={float(expected):g}")
+            if abs(actual_myr - target_myr) > 0.01:
+                mismatches.append(f"age:{actual_myr:.3f}!={target_myr:.3f}")
+            if mismatches:
+                override_error = "config_mismatch:" + ",".join(mismatches)
+            else:
                 ok, reason = apply_live_overrides(loaded, overrides)
                 if ok:
                     world = loaded
                     source = "save" if not overrides else "save+live_overrides"
                 else:
                     override_error = reason
-            else:
-                override_error = f"age_mismatch:{actual_myr:.3f}!={target_myr:.3f}"
     if world is None:
         world = generate_fn(overrides)
         if target_myr > 0.0:
@@ -183,5 +193,6 @@ def prepare_starting_world(
         "planned_node_density": int(entry.get("node_density", 1)),
         "node_density": float(getattr(world, "node_density", entry.get("node_density", 1.0))),
         "climate_density": float(getattr(world, "climate_density", 1.0)),
+        "fluid_density": float(getattr(world, "fluid_density", 1.0)),
     }
     return world, meta

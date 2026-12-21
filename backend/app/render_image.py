@@ -1068,7 +1068,10 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
         )
     elif coast_mismatch or ice.sea.perennial[0] or climate_ids[0] == biomes.POLAR_SEA_ICE:
         coast_distance = biomes.grid_dist_to_land_rad(fields.is_ocean)[row, col]
-        climate_ids = biomes.classify_pelagic(temperature, lat, dist_to_land_rad=coast_distance)
+        climate_ids = biomes.classify_pelagic(
+            temperature, lat, dist_to_land_rad=coast_distance,
+            planet_radius_km=planet.radius_km(world),
+        )
     biome_id = int(ice.display_biome(climate_ids)[0])
     sea_state = "perennial" if ice.sea.perennial[0] else "seasonal" if ice.sea.seasonal[0] else "ice-free"
     return {
@@ -2133,6 +2136,7 @@ def _classify_biome_grid(
         pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         has_sea_ice=has_sea_ice,
         sea_ice_weight=sea_ice_weight,
+        planet_radius_km=planet.radius_km(world),
     )
     display_ids = ice.display_biome(winner_ids)
     flat_ice = ice.glacier | ice.lake if soft_sea_ice_edge else (ice.glacier | ice.lake | has_sea_ice)

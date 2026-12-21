@@ -6,6 +6,25 @@ use rayon::prelude::*;
 pub const PLANET_RADIUS_KM: f64 = 6371.0;
 pub const CONTINENTALITY_SATURATION_RAD: f64 = 12.0 * std::f64::consts::PI / 180.0;
 pub const SHELF_RANGE_RAD: f64 = 2.0 * std::f64::consts::PI / 180.0;
+const EARTH_RADIUS_KM: f64 = 6371.0;
+
+#[inline]
+fn pelagic_shelf_range_rad(planet_radius_km: f64) -> f64 {
+    if (planet_radius_km - EARTH_RADIUS_KM).abs() <= 1e-9 {
+        SHELF_RANGE_RAD
+    } else {
+        SHELF_RANGE_RAD * (EARTH_RADIUS_KM / planet_radius_km.max(1e-9))
+    }
+}
+
+#[inline]
+fn pelagic_shelf_blend_rad(planet_radius_km: f64) -> f64 {
+    if (planet_radius_km - EARTH_RADIUS_KM).abs() <= 1e-9 {
+        SOFT_SHELF_DIST_BLEND_RAD
+    } else {
+        SOFT_SHELF_DIST_BLEND_RAD * (EARTH_RADIUS_KM / planet_radius_km.max(1e-9))
+    }
+}
 
 pub const N_BIOMES: usize = 41;
 pub const ICE_CAP: u8 = 30;
@@ -574,12 +593,13 @@ pub fn classify_pelagic_cell(
     lat_deg: f64,
     dist_to_land_rad: f64,
     has_sea_ice: bool,
+    planet_radius_km: f64,
 ) -> u8 {
     if has_sea_ice {
         return POLAR_SEA_ICE;
     }
     let abs_lat = lat_deg.abs();
-    let is_shelf = dist_to_land_rad <= SHELF_RANGE_RAD;
+    let is_shelf = dist_to_land_rad <= pelagic_shelf_range_rad(planet_radius_km);
     let [e0, e1, e2, e3] = PELAGIC_SST_EDGES;
     if sst < e0 {
         return 39; // Polar Ocean
@@ -759,9 +779,14 @@ fn soft_pelagic_weights(
     lat_deg: f64,
     dist_to_land_rad: f64,
     sea_ice_weight: f64,
+    planet_radius_km: f64,
 ) -> [f64; N_BIOMES] {
     let abs_lat = lat_deg.abs();
-    let is_shelf = soft_lt(dist_to_land_rad, SHELF_RANGE_RAD, SOFT_SHELF_DIST_BLEND_RAD);
+    let is_shelf = soft_lt(
+        dist_to_land_rad,
+        pelagic_shelf_range_rad(planet_radius_km),
+        pelagic_shelf_blend_rad(planet_radius_km),
+    );
     let [e0, e1, e2, e3] = PELAGIC_SST_EDGES;
     let tc = SOFT_TEMP_BLEND_C;
     let polar = soft_lt(sst, e0, tc);
@@ -807,9 +832,10 @@ pub fn soft_top2_cell(
     winner_id: u8,
     overridden: bool,
     seasonal_factor: f64,
+    planet_radius_km: f64,
 ) -> (f64, u8) {
     let mut weights = if is_ocean {
-        soft_pelagic_weights(t_c, lat_deg, dist_to_land_rad, sea_ice_weight)
+        soft_pelagic_weights(t_c, lat_deg, dist_to_land_rad, sea_ice_weight, planet_radius_km)
     } else {
         soft_koppen_weights(t_c, precip_mm, lat_deg, continentality, axial_tilt_deg, seasonal_factor)
     };
@@ -967,6 +993,7 @@ pub fn smooth_biome_field_blend_core(
     has_sea_ice: Option<&[bool]>,
     sea_ice_weight: Option<&[f64]>,
     seasonal_factor: f64,
+    planet_radius_km: f64,
 ) -> (Vec<u8>, Vec<f64>, Vec<u8>) {
     let n = h * w;
     let continentality = grid_continentality_dist(is_ocean, h, w);
@@ -978,7 +1005,9 @@ pub fn smooth_biome_field_blend_core(
             let lat = lat_deg[i / w];
             if is_ocean[i] {
                 let ice = has_sea_ice.map_or(false, |s| s[i]);
-                classify_pelagic_cell(temperature_c[i], lat, dist_to_land[i], ice)
+                classify_pelagic_cell(
+                    temperature_c[i], lat, dist_to_land[i], ice, planet_radius_km,
+                )
             } else {
                 classify_koppen_cell(
                     temperature_c[i],
@@ -1021,6 +1050,7 @@ pub fn smooth_biome_field_blend_core(
                 biome_ids[i],
                 overridden[i],
                 seasonal_factor,
+                planet_radius_km,
             );
             *sh = s;
             *ru = r;

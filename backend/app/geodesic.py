@@ -238,6 +238,7 @@ def export_hexgrid(world: World, frequency: int) -> dict:
         pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         dist_to_land_rad=world.distance_from_land_approx(centers_xyz),
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
+        planet_radius_km=planet.radius_km(world),
     )
 
     return {

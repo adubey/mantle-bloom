@@ -410,8 +410,9 @@ class World:
     # distance_from_land_approx itself is what tells those two cases apart.
     land_kdtree_cache: SpatialIndex | None = None
     # Ephemeral cache for eustasy.water_inventory_readout's measured connected-ocean volume
-    # and residual `(liquid_m3, trapped_m3, residual_m3)` -- recomputed whenever the sea-level
-    # solve or water budget changes, and dropped on save/load like the other derived caches.
+    # and residual `(total_m3, sea_level_m, liquid_m3, trapped_m3, residual_m3)`. Keyed on
+    # the budget+shoreline it was measured at, invalidated whenever the sea-level solve or
+    # water budget changes, and dropped on save/load like the other derived caches.
     water_inventory_readout_cache: tuple[float, float, float, float, float] | None = field(default=None, repr=False)
     # The render path's full node-cloud k-d tree (a cKDTree over plates.collect_all_points'
     # concatenated node positions -- ~131 K at node_density 4), paired with the concatenated
@@ -1200,12 +1201,16 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     eustasy.initialize_water_budget(world)
     multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
     if multiplier != 1.0:
-        # Generation uses the bounded spill-gap fallback like evolution; the residual readout
-        # reports any gap instead of failing the stream late. The post-hydrology re-solve
-        # below reconciles the budget against the real connected ocean.
+        # Generation uses the bounded spill-gap fallback like evolution instead of failing
+        # the stream late; a non-default world without the hydrology bootstrap snaps its
+        # conserved budget to the nearest representable shoreline immediately. With the
+        # bootstrap, the post-hydrology re-solve below reconciles and snaps against the real
+        # connected ocean.
         eustasy.set_water_inventory_multiplier(
             world, multiplier, reject_below_trapped=False, strict_gap=False,
         )
+        if not initialize_rivers:
+            eustasy.snap_generation_water_budget(world)
     if clock.due():
         yield ("heartbeat", 5 / 6)
 
@@ -1227,6 +1232,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
                 world, float(world.water_inventory_multiplier),
                 reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
             )
+            eustasy.snap_generation_water_budget(world)
             if old_cache is not None:
                 world.climate_cache = climate.rebuild_climate_cache(world, old_cache)
     if clock.due():

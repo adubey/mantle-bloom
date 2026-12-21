@@ -54,7 +54,7 @@ def _generate_world(seed: int, node_density: float, climate_density: float, **ov
         seed=seed,
         node_density=node_density,
         climate_density=climate_density,
-        fluid_density=0.3,
+        fluid_density=1.0,
         cratons_first=False,
     )
     options.update(overrides)
@@ -142,6 +142,11 @@ def _measure(args: argparse.Namespace) -> dict:
             args.node_density if args.node_density is not None else entry.get("node_density", 1.0)
         )
         age_step_years = float(entry.get("step_years", 1_000_000.0))
+        expected_config = dict(
+            expected_node_density=node_density,
+            expected_climate_density=1.0,
+            expected_fluid_density=1.0,
+        )
         world, default_meta = prepare_starting_world(
             entry,
             generate_fn=lambda opts, seed=seed, node_density=node_density: _generate_world(
@@ -149,6 +154,7 @@ def _measure(args: argparse.Namespace) -> dict:
             ),
             overrides={},
             age_step_years=age_step_years,
+            **expected_config,
         )
         default_worlds.append(_measure_world(
             world, f"default-{index}", args.warmups, args.repetitions, densities,
@@ -163,6 +169,7 @@ def _measure(args: argparse.Namespace) -> dict:
                 ),
                 overrides=ACTIVE_FORCING,
                 age_step_years=age_step_years,
+                **expected_config,
             )
             active_worlds.append(_measure_world(
                 active_world, f"active-{index}", args.warmups, args.repetitions, densities,
@@ -210,18 +217,38 @@ def _aggregate(worlds: list[dict], density: float) -> dict:
     }
 
 
-def _world_key(row: dict) -> tuple[int, float]:
-    return (int(row["seed"]), float(row["node_density"]))
+def _world_key(row: dict) -> tuple[int, float, float, float]:
+    start = row.get("start") or {}
+    planned = float(start.get("planned_age_myr", 0.0))
+    target = float(start.get("target_age_myr", planned))
+    return (int(row["seed"]), float(row["node_density"]), planned, target)
+
+
+def _start_matches_planned(row: dict) -> bool:
+    start = row.get("start") or {}
+    if not start:
+        return True
+    actual = float(start.get("start_age_myr", 0.0))
+    target = float(start.get("target_age_myr", start.get("planned_age_myr", 0.0)))
+    density = float(start.get("node_density", row["node_density"]))
+    return abs(actual - target) <= 0.01 and abs(density - float(row["node_density"])) <= 1e-9
 
 
 def _compare(args: argparse.Namespace) -> dict:
     baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
     current = json.loads(Path(args.current).read_text(encoding="utf-8"))
     densities = current.get("densities", [1.0, 4.0])
-    base_by_key = {_world_key(row): row for row in baseline["default_worlds"]}
-    curr_by_key = {_world_key(row): row for row in current["default_worlds"]}
-    matched_keys = sorted(set(base_by_key) & set(curr_by_key))
-    matched = bool(matched_keys) and len(matched_keys) == len(base_by_key) == len(curr_by_key)
+    base_keys = [_world_key(row) for row in baseline["default_worlds"]]
+    curr_keys = [_world_key(row) for row in current["default_worlds"]]
+    base_by_key = dict(zip(base_keys, baseline["default_worlds"]))
+    curr_by_key = dict(zip(curr_keys, current["default_worlds"]))
+    unique_complete = (
+        len(base_keys) == len(set(base_keys))
+        and len(curr_keys) == len(set(curr_keys))
+        and set(base_keys) == set(curr_keys)
+    )
+    matched_keys = sorted(set(base_keys) & set(curr_keys)) if unique_complete else []
+    matched = bool(matched_keys) and unique_complete
     rows = []
     checks = {"matched_default_cohort": matched}
     base_matched = [base_by_key[key] for key in matched_keys]
@@ -249,6 +276,11 @@ def _compare(args: argparse.Namespace) -> dict:
     active_worlds = current.get("active_worlds", [])
     active_rows = []
     if active_worlds:
+        active_keys = [_world_key(row) for row in active_worlds]
+        active_pairs_complete = (
+            len(active_keys) == len(set(active_keys))
+            and all(key in curr_by_key for key in active_keys)
+        )
         for density in densities:
             ratios = []
             for active in active_worlds:
@@ -261,7 +293,7 @@ def _compare(args: argparse.Namespace) -> dict:
                 ratios.append(active_row["median_seconds"] / default_row["median_seconds"])
             if ratios:
                 median_ratio = statistics.median(ratios)
-                passed = median_ratio <= 1.15
+                passed = median_ratio <= 1.15 and active_pairs_complete
                 checks[f"active_density_{density:g}_within_1_15x_same_seed_default"] = passed
                 active_rows.append({
                     "kind": "all-controls-active-vs-same-seed-default",
@@ -272,6 +304,7 @@ def _compare(args: argparse.Namespace) -> dict:
                     "pass": passed,
                 })
         checks["active_cohort_present"] = bool(active_rows)
+        checks["active_pairs_complete"] = active_pairs_complete
         # Animation-frame controls snapshot cost (per frame `_controls_state`).
         active_controls = [
             row["controls_state"]["median_seconds"] for row in active_worlds
@@ -301,6 +334,10 @@ def _compare(args: argparse.Namespace) -> dict:
     })
     arrays_equal = base_arrays == curr_arrays
     checks["no_new_persistent_arrays"] = arrays_equal
+    checks["start_ages_and_densities_match"] = all(
+        _start_matches_planned(row)
+        for row in base_matched + curr_matched + active_worlds
+    )
     base_bytes = max((int(world["saved_bytes"]) for world in base_matched), default=0)
     curr_bytes = max((int(world["saved_bytes"]) for world in curr_matched), default=0)
     delta_bytes = curr_bytes - base_bytes
@@ -314,7 +351,11 @@ def _compare(args: argparse.Namespace) -> dict:
         "baseline_commit": baseline.get("commit"),
         "current_commit": current.get("commit"),
         "matched_worlds": [
-            {"seed": key[0], "node_density": key[1]} for key in matched_keys
+            {
+                "seed": key[0], "node_density": key[1],
+                "planned_age_myr": key[2], "target_age_myr": key[3],
+            }
+            for key in matched_keys
         ],
         "checks": checks,
         "pass": all(checks.values()),

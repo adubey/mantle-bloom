@@ -772,6 +772,54 @@ def water_inventory_readout(world: "World") -> dict[str, float]:
     }
 
 
+def solver_tolerance_m3(world: "World") -> float:
+    """The sea-level solver's volume tolerance at the world's current hypsometry."""
+    if not getattr(world, "plates", None):
+        return 0.0
+    elevations, areas_m2 = hypsometry(world)
+    if len(areas_m2) == 0:
+        return 0.0
+    return _SOLVE_TOLERANCE_M * float(np.sum(areas_m2)) / max(len(elevations), 1)
+
+
+def snap_generation_water_budget(world: "World") -> dict[str, float] | None:
+    """Snap a non-default generation budget to the nearest representable shoreline capacity.
+
+    Generation uses the bounded spill-gap fallback instead of failing late, but a generated
+    world must still satisfy the single-owner invariant `measured liquid + trapped ==
+    multiplier × reference`. When the requested budget lands in a basin-spill gap, snap the
+    conserved total to the measured capacity at the solved shoreline, update the multiplier
+    to the resulting ratio, record the event, and return the snap details (None when no snap
+    was needed).
+    """
+    readout = water_inventory_readout(world)
+    total = readout["ocean_water_volume_m3"]
+    actual = max(readout["liquid_ocean_water_volume_m3"] + readout["trapped_water_volume_m3"], 0.0)
+    tolerance = max(solver_tolerance_m3(world), 1e-9 * max(abs(total), 1.0))
+    if abs(total - actual) <= tolerance:
+        return None
+    requested_multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
+    reference = reference_budget_m3(world)
+    world.ocean_water_volume_m3 = actual
+    if reference > 0.0:
+        world.water_inventory_multiplier = actual / reference
+    _invalidate_water_inventory_readout(world)
+    log_event = getattr(world, "log_event", None)
+    if callable(log_event):
+        log_event(
+            f"Water inventory snapped to nearest representable budget: requested multiplier "
+            f"{requested_multiplier:.6g} ({total:.6g} m^3), applied "
+            f"{float(getattr(world, 'water_inventory_multiplier', 1.0)):.6g} ({actual:.6g} m^3)."
+        )
+    return {
+        "requested_budget_m3": total,
+        "applied_budget_m3": actual,
+        "snapped_m3": total - actual,
+        "requested_multiplier": requested_multiplier,
+        "applied_multiplier": float(getattr(world, "water_inventory_multiplier", 1.0)),
+    }
+
+
 def validate_water_budget_representable(world: "World", budget_m3: float, *, trapped_m3: float | None = None) -> None:
     """Reject a budget whose liquid ocean volume falls in a basin-spill gap."""
     if budget_m3 <= 0.0:

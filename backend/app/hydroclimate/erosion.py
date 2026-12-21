@@ -2225,6 +2225,8 @@ def apply_erosion(
     # make a land/ocean call at ~60 km node spacing). Reuses hydrology's k=FLOW_NEIGHBOR_COUNT
     # graph.
     local_relief_m = elevation - elevation[hydro.neighbor_idx].mean(axis=1)
+    # Leveling intentionally follows `world.sea_level_m` (which equals `shoreline_m` off the
+    # legacy Earth-geometry/water datum path); keep the two in sync if the parity shim changes.
     leveling_datum = leveling_datum_m(
         world.sea_level_m, coastal_openness, dist_to_land, planet_radius_km=radius_km,
     )

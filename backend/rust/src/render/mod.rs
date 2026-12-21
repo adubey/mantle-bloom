@@ -107,6 +107,7 @@ pub fn grid_edt(py: Python<'_>, mask: PyReadonlyArray2<'_, bool>) -> PyResult<Py
     sea_ice_weight=None,
     pressure_factor=1.0,
     year_factor=1.0,
+    planet_radius_km=6371.0,
 ))]
 pub fn smooth_biome_field_blend_rs(
     py: Python<'_>,
@@ -119,6 +120,7 @@ pub fn smooth_biome_field_blend_rs(
     sea_ice_weight: Option<PyReadonlyArray2<'_, f64>>,
     pressure_factor: f64,
     year_factor: f64,
+    planet_radius_km: f64,
 ) -> PyResult<(Py<PyArray2<i64>>, Py<PyArray2<f64>>, Py<PyArray2<i64>>)> {
     let t_arr = temperature_c.as_array();
     let (h, w) = (t_arr.nrows(), t_arr.ncols());
@@ -131,6 +133,9 @@ pub fn smooth_biome_field_blend_rs(
 
     if !pressure_factor.is_finite() || pressure_factor <= 0.0 || !year_factor.is_finite() || year_factor <= 0.0 {
         return Err(PyValueError::new_err("biome forcing factors must be finite and positive"));
+    }
+    if !planet_radius_km.is_finite() || planet_radius_km <= 0.0 {
+        return Err(PyValueError::new_err("planet_radius_km must be finite and positive"));
     }
     if lat_vec.len() != h || p_vec.len() != h * w || o_vec.len() != h * w {
         return Err(PyValueError::new_err("shape mismatch in smooth_biome_field_blend_rs"));
@@ -163,6 +168,7 @@ pub fn smooth_biome_field_blend_rs(
                 ice_vec.as_deref(),
                 sw_vec.as_deref(),
                 pressure_factor * year_factor,
+                planet_radius_km,
             )
         })
     });
@@ -643,6 +649,7 @@ fn package_outputs(
     grid_h,
     grid_w,
     sea_level_m,
+    planet_radius_km,
     axial_tilt_deg,
     solar_multiplier,
     smooth_sea_ice,
@@ -693,6 +700,7 @@ pub fn render_biome_or_combined(
     grid_h: usize,
     grid_w: usize,
     sea_level_m: f64,
+    planet_radius_km: f64,
     axial_tilt_deg: f64,
     solar_multiplier: f64,
     smooth_sea_ice: bool,
@@ -748,6 +756,9 @@ pub fn render_biome_or_combined(
         || !ice_contrast.is_finite() || ice_contrast < 0.0
     {
         return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
+    }
+    if !planet_radius_km.is_finite() || planet_radius_km <= 0.0 {
+        return Err(PyValueError::new_err("planet_radius_km must be finite and positive"));
     }
     let is_combined = match view {
         "combined" => true,
@@ -1071,6 +1082,7 @@ pub fn render_biome_or_combined(
                     None
                 },
                 pressure_factor * year_factor_land,
+                planet_radius_km,
             );
 
             let mut display_ids = vec![0u8; n_cells];

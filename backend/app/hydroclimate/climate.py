@@ -800,6 +800,7 @@ def classify_surface_biomes(
         lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
         pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
+        planet_radius_km=planet.radius_km(world),
     )
 
 

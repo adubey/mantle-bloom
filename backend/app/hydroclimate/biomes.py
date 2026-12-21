@@ -72,9 +72,20 @@ CARBONIFEROUS_MIN_TEMP_C = TROPICAL_TEMP_C
 CARBONIFEROUS_MIN_PRECIP_MM = HUMID_MM
 
 # Ocean shallow enough to read as "coastal shelf" rather than open water -- an arc distance
-# from the nearest land, matching geology.SHELF_RANGE_RAD's own shelf definition (kept as a
-# literal here to avoid a geology <-> biomes import edge; ~2 degrees of arc).
+# from the nearest land, calibrated as ~2 degrees at Earth's radius (the same Earth shelf
+# width geology.py uses; kept as a literal here to avoid a geology <-> biomes import edge).
+# On a non-Earth radius the threshold scales by R_earth / R so the physical shelf width stays
+# constant instead of growing/shrinking with the angular grid.
 SHELF_RANGE_RAD = np.radians(2.0)
+
+
+def _shelf_radius_scale(planet_radius_km: float) -> float:
+    radius = float(planet_radius_km)
+    if radius == PLANET_RADIUS_KM:
+        return 1.0
+    if not np.isfinite(radius) or radius <= 0.0:
+        raise ValueError("planet_radius_km must be finite and positive")
+    return PLANET_RADIUS_KM / radius
 
 # ---------------------------------------------------------------------------------------
 # Class tables
@@ -738,6 +749,7 @@ def classify_pelagic(
     lat_deg: np.ndarray,
     dist_to_land_rad: np.ndarray | None = None,
     has_sea_ice: np.ndarray | None = None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per-cell pelagic id (index into BIOME_NAMES) for ocean cells. Thermal realm from SST x
     structural zone (coastal shelf / equatorial divergence / open ocean), with D6 sea ice
@@ -750,7 +762,10 @@ def classify_pelagic(
     else:
         dist_to_land_rad = np.asarray(dist_to_land_rad, dtype=float)
     is_ice = np.zeros(sst.shape, dtype=bool) if has_sea_ice is None else np.asarray(has_sea_ice, dtype=bool)
-    is_shelf = dist_to_land_rad <= SHELF_RANGE_RAD
+    shelf_range = SHELF_RANGE_RAD if planet_radius_km == PLANET_RADIUS_KM else (
+        SHELF_RANGE_RAD * _shelf_radius_scale(planet_radius_km)
+    )
+    is_shelf = dist_to_land_rad <= shelf_range
     e0, e1, e2, e3 = _PELAGIC_SST_EDGES
     polar = sst < e0
     cold_temp = (sst >= e0) & (sst < e1)
@@ -791,6 +806,7 @@ def classify_pelagic_soft(
     lat_deg: np.ndarray,
     dist_to_land_rad: np.ndarray | None = None,
     has_sea_ice: np.ndarray | None = None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Fuzzy sibling of classify_pelagic (see classify_koppen_soft's own docstring for the
     general technique). Returns an (len(BIOME_NAMES), *ocean_temp_c.shape) weights array, zero
@@ -803,7 +819,10 @@ def classify_pelagic_soft(
         dist_to_land_rad = np.asarray(dist_to_land_rad, dtype=float)
     # Sea ice has an explicit coverage threshold (#1014), with no softened SST cutoff.
     is_ice = np.zeros(sst.shape, dtype=float) if has_sea_ice is None else np.asarray(has_sea_ice, dtype=float)
-    is_shelf = _soft_lt(dist_to_land_rad, SHELF_RANGE_RAD, _SOFT_SHELF_DIST_BLEND_RAD)
+    shelf_scale = _shelf_radius_scale(planet_radius_km)
+    shelf_range = SHELF_RANGE_RAD if shelf_scale == 1.0 else SHELF_RANGE_RAD * shelf_scale
+    shelf_blend = _SOFT_SHELF_DIST_BLEND_RAD if shelf_scale == 1.0 else _SOFT_SHELF_DIST_BLEND_RAD * shelf_scale
+    is_shelf = _soft_lt(dist_to_land_rad, shelf_range, shelf_blend)
     e0, e1, e2, e3 = _PELAGIC_SST_EDGES
     TC = _SOFT_TEMP_BLEND_C
     polar = _soft_lt(sst, e0, TC)
@@ -860,6 +879,7 @@ def classify_biomes(
     has_sea_ice: np.ndarray | None = None,
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per-cell class id: land cells classified by classify_koppen, ocean cells by
     classify_pelagic, with `is_ocean` settling the split. Stays a pure any-shape band lookup
@@ -881,7 +901,9 @@ def classify_biomes(
         temp, precip, lat_deg, continentality, axial_tilt_deg,
         pressure_factor=pressure_factor, year_factor=year_factor,
     )
-    ocean_ids = classify_pelagic(temp, lat_deg, dist_to_land_rad, has_sea_ice)
+    ocean_ids = classify_pelagic(
+        temp, lat_deg, dist_to_land_rad, has_sea_ice, planet_radius_km=planet_radius_km,
+    )
     return np.where(is_ocean, ocean_ids, land_ids).astype(np.int64)
 
 
@@ -892,6 +914,7 @@ def classify_biomes_soft(
     *,
     lat_deg: np.ndarray,
     axial_tilt_deg: float = DEFAULT_AXIAL_TILT_DEG,
+    planet_radius_km: float = PLANET_RADIUS_KM,
     continentality: np.ndarray | None = None,
     dist_to_land_rad: np.ndarray | None = None,
     has_sea_ice: np.ndarray | None = None,
@@ -912,7 +935,9 @@ def classify_biomes_soft(
         temp, precip, lat_deg, continentality, axial_tilt_deg,
         pressure_factor=pressure_factor, year_factor=year_factor,
     )
-    ocean_weights = classify_pelagic_soft(temp, lat_deg, dist_to_land_rad, has_sea_ice)
+    ocean_weights = classify_pelagic_soft(
+        temp, lat_deg, dist_to_land_rad, has_sea_ice, planet_radius_km=planet_radius_km,
+    )
     return np.where(is_ocean[None, ...], ocean_weights, land_weights)
 
 
@@ -1023,6 +1048,7 @@ def _smooth_biome_classify(
     has_sea_ice: np.ndarray | None,
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ):
     """Shared implementation behind smooth_biome_field and smooth_biome_field_blend: classify,
     then run the neighbour-vote cleanup. Returns (biome_ids, overridden, continentality,
@@ -1048,6 +1074,7 @@ def _smooth_biome_classify(
         lat_deg=lat_grid, axial_tilt_deg=axial_tilt_deg, continentality=continentality,
         dist_to_land_rad=dist_to_land_rad, has_sea_ice=has_sea_ice,
         pressure_factor=pressure_factor, year_factor=year_factor,
+        planet_radius_km=planet_radius_km,
     )
 
     land = ~is_ocean
@@ -1106,6 +1133,7 @@ def smooth_biome_field(
     has_sea_ice: np.ndarray | None = None,
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """classify_biomes plus the stateless boundary-cleanup pass -- this is the classification
     the Biome/Combined map views and /world/stats use, while `classify_biomes` stays the raw
@@ -1127,12 +1155,14 @@ def smooth_biome_field(
             sea_ice_weight=None,
             pressure_factor=pressure_factor,
             year_factor=year_factor,
+            planet_radius_km=planet_radius_km,
         )
         return biome_ids
     biome_ids, _overridden, _cont, _dist, _ice, _lat_grid = _smooth_biome_classify(
         temperature_c, precipitation_mm, elev_arr, slope, is_ocean, sea_level_m,
         lat_deg, axial_tilt_deg, has_sea_ice,
         pressure_factor=pressure_factor, year_factor=year_factor,
+        planet_radius_km=planet_radius_km,
     )
     return biome_ids
 
@@ -1159,6 +1189,7 @@ def smooth_biome_field_blend(
     sea_ice_weight: np.ndarray | None = None,
     pressure_factor: float = 1.0,
     year_factor: float = 1.0,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Like smooth_biome_field, but also returns what render_image.py's Biome/Combined views
     need to paint a blended boundary instead of a flat one: (winner_ids, winner_share,
@@ -1190,11 +1221,13 @@ def smooth_biome_field_blend(
             sea_ice_weight=sea_ice_weight,
             pressure_factor=pressure_factor,
             year_factor=year_factor,
+            planet_radius_km=planet_radius_km,
         )
     biome_ids, overridden, continentality, dist_to_land_rad, has_sea_ice, lat_grid = _smooth_biome_classify(
         temperature_c, precipitation_mm, elev_arr, slope, is_ocean, sea_level_m,
         lat_deg, axial_tilt_deg, has_sea_ice,
         pressure_factor=pressure_factor, year_factor=year_factor,
+        planet_radius_km=planet_radius_km,
     )
 
     soft_ice = has_sea_ice if sea_ice_weight is None else sea_ice_weight
@@ -1202,6 +1235,7 @@ def smooth_biome_field_blend(
         temperature_c, precipitation_mm, is_ocean, lat_deg=lat_grid, axial_tilt_deg=axial_tilt_deg,
         continentality=continentality, dist_to_land_rad=dist_to_land_rad, has_sea_ice=soft_ice,
         pressure_factor=pressure_factor, year_factor=year_factor,
+        planet_radius_km=planet_radius_km,
     )
     winner_w = np.take_along_axis(weights, biome_ids[None, ...], axis=0)[0]
     runner_up_pool = weights.copy()

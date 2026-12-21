@@ -149,6 +149,7 @@ class RenderSnapshot:
     grid_w: int
     grid_spacing_rad: float
     sea_level_m: float
+    planet_radius_km: float
     axial_tilt_deg: float
     solar_multiplier: float
     radiative_factor: float
@@ -377,6 +378,7 @@ def build_render_snapshot(
         grid_w=int(grid_w),
         grid_spacing_rad=float(grid_spacing),
         sea_level_m=float(world.sea_level_m),
+        planet_radius_km=float(planet.radius_km(world)),
         axial_tilt_deg=float(forcing.effective_axial_tilt_deg),
         solar_multiplier=float(world.solar_multiplier),
         radiative_factor=float(forcing.radiative_factor),
@@ -448,7 +450,7 @@ def render_snapshot(
     if snap.view in ("combined", "biome"):
         return _rust.render_biome_or_combined(
             snap.view, snap.projection, snap.width, snap.height, snap.view_rotation,
-            snap.grid_h, snap.grid_w, snap.sea_level_m, snap.axial_tilt_deg,
+            snap.grid_h, snap.grid_w, snap.sea_level_m, snap.planet_radius_km, snap.axial_tilt_deg,
             snap.solar_multiplier, snap.smooth_sea_ice, snap.soft_sea_ice_edge,
             *middle, *tail,
         )

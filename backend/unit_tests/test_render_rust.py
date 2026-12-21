@@ -146,7 +146,8 @@ def test_render_entrypoints_validate_inputs_without_panicking():
     with pytest.raises(ValueError, match="point array length mismatch"):
         rust.render_biome_or_combined(
             "combined", snap.projection, snap.width, snap.height, snap.view_rotation,
-            snap.grid_h, snap.grid_w, snap.sea_level_m, snap.axial_tilt_deg, snap.solar_multiplier,
+            snap.grid_h, snap.grid_w, snap.sea_level_m, snap.planet_radius_km,
+            snap.axial_tilt_deg, snap.solar_multiplier,
             snap.smooth_sea_ice, snap.soft_sea_ice_edge,
             snap.points, snap.elevation[:-1], snap.lake_depth, snap.lake_ice, snap.glacier_depth,
             snap.hillshade, snap.channel_depth, snap.channel_width,

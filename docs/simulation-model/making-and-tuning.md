@@ -39,8 +39,9 @@ default short-circuits to the existing Earth-calibrated behaviour.
   explicit `g` terms in plate buoyancy/drag, ice load/yield, relief pushback, and the
   crust/mantle thickness caps (`clip(g⊕/g, 0.5–2.0)`), with the Airy elevation ceiling
   following the scaled caps. Physical shelf width stays 200 km, mantle-flow and plate-rate
-  bounds keep their physical cm/yr scale, and the cross-section arc length scales with radius so
-  the angular wedge never folds over. On non-Earth worlds coastal wave/frost erosion follows the
+  bounds keep their physical cm/yr scale, the pelagic shelf band scales by `R⊕/R` in both the
+  Python and Rust biome classifiers, and the cross-section arc length scales with radius so the
+  angular wedge never folds over. On non-Earth worlds coastal wave/frost erosion follows the
   actual shoreline rather than the 0 m datum. Implied bulk density and rotational-breakup warnings
   are reported in Controls.
 - **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): pressure
@@ -88,7 +89,9 @@ Planet radius and surface gravity scale geometry, cell areas/volumes, interior d
 
 Coastal wave/frost erosion and marine depth processes use the actual shoreline datum on
 non-Earth geometry/water worlds; Earth geometry/water keeps the legacy 0 m datum as a parity
-shim, so unrelated forcing controls such as moon count cannot move the band. Making the actual
+shim, so unrelated forcing controls such as moon count cannot move the band. Moving the
+sea-level slider sets `water_inventory_multiplier` to the resulting budget ratio, so even an
+Earth-geometry world leaves the legacy datum once the slider has moved. Making the actual
 shoreline datum unconditional is a follow-up with an accepted Earth-parity break.
 
 The model also starts from a ready-made planet. It does not simulate the early solar system: no cooling from a molten start, no forming Moon, and no planetary impacts, whether the giant impact that made Earth's Moon or the asteroid that ended the dinosaurs. Worlds begin with plates and relief already in place, as described above, and history runs forward from there.

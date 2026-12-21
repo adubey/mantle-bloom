@@ -120,6 +120,27 @@ def test_classify_pelagic_equatorial_divergence_band():
     assert biomes.BIOME_NAMES[int(ids[0])] == "Equatorial Divergence"
 
 
+def test_pelagic_shelf_keeps_fixed_physical_width_across_planet_radii():
+    from app import planet
+
+    radii = (
+        0.5 * planet.EARTH_RADIUS_KM,
+        planet.EARTH_RADIUS_KM,
+        2.0 * planet.EARTH_RADIUS_KM,
+    )
+    for radius_km in radii:
+        sst = np.array([26.0, 26.0])
+        lat = np.array([20.0, 20.0])
+        # 150 km and 300 km from the coast, expressed as angular distance at this radius.
+        dist = np.array([150.0 / radius_km, 300.0 / radius_km])
+        ids = biomes.classify_pelagic(sst, lat, dist, planet_radius_km=radius_km)
+        assert biomes.BIOME_NAMES[int(ids[0])] == "Tropical Coastal Waters"
+        assert biomes.BIOME_NAMES[int(ids[1])] != "Tropical Coastal Waters"
+        soft = biomes.classify_pelagic_soft(sst, lat, dist, planet_radius_km=radius_km)
+        coastal = biomes.pelagic_index("Tropical Coastal Waters")
+        assert soft[coastal, 0] > 0.5 > soft[coastal, 1]
+
+
 # --- classify_biomes: land/ocean split ----------------------------------------------
 
 

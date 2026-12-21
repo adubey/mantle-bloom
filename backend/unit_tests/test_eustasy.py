@@ -765,6 +765,44 @@ def test_saddle_gap_water_budget_is_rejected_not_truncated(monkeypatch, use_rust
     assert volume == pytest.approx(target, rel=1e-3)
 
 
+def test_generation_snap_closes_saddle_gap_to_single_owner_budget(monkeypatch):
+    elevations = np.array([-1000.0, 0.0, -100.0, -100.0])
+    areas = np.full(4, 1.0e10)
+    neighbor_idx = np.array([[1, -1], [0, 2], [1, 3], [2, -1]], dtype=np.int64)
+    seed = np.zeros(4, dtype=bool)
+    seed[0] = True
+    world = type("GenerationSaddleWorld", (), {})()
+    world.plates = [object()]
+    world.hydrology_cache = type(
+        "GenerationSaddleHydro", (),
+        {"points": np.zeros((4, 3)), "neighbor_idx": neighbor_idx, "is_ocean": seed},
+    )()
+    world.reference_water_volume_m3 = 1.1e13
+    world.ocean_water_volume_m3 = 1.1e13
+    world.water_inventory_multiplier = 1.0
+    world.events = []
+    world.log_event = lambda message: world.events.append((0.0, message))
+    level = eustasy._solve_sea_level_connected(world, elevations, areas, 1.1e13, strict_gap=False)
+    world.sea_level_m = level
+    monkeypatch.setattr(eustasy, "trapped_water_volume_m3", lambda w: 0.0)
+    monkeypatch.setattr(eustasy, "hypsometry", lambda w: (elevations, areas))
+    monkeypatch.setattr(eustasy, "ice_water_column_m", lambda w: np.zeros(len(elevations)))
+
+    snapped = eustasy.snap_generation_water_budget(world)
+
+    assert snapped is not None and abs(snapped["snapped_m3"]) == pytest.approx(1.0e12)
+    readout = eustasy.water_inventory_readout(world)
+    tol = eustasy.solver_tolerance_m3(world)
+    assert readout["liquid_ocean_water_volume_m3"] + readout["trapped_water_volume_m3"] == pytest.approx(
+        world.water_inventory_multiplier * world.reference_water_volume_m3, abs=tol,
+    )
+    assert abs(readout["water_inventory_residual_m3"]) <= tol
+    assert world.water_inventory_multiplier == pytest.approx(
+        readout["liquid_ocean_water_volume_m3"] / world.reference_water_volume_m3,
+    )
+    assert any("snapped to nearest representable budget" in message for _, message in world.events)
+
+
 def test_water_inventory_readout_exposes_measured_liquid_and_gap_residual(monkeypatch):
     world = type(
         "ReadoutWorld", (),
