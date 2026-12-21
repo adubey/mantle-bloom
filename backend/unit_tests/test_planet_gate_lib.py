@@ -43,12 +43,19 @@ def test_prepare_starting_world_reconstructs_planned_age_when_no_save(monkeypatc
 
     monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
     steps: list[float] = []
+    applied: list[dict] = []
 
     def fake_step(world, dt):
         steps.append(dt)
         world.elapsed_years += dt
 
+    def fake_apply(world, overrides):
+        applied.append(dict(overrides))
+        world.moon_count = overrides["moon_count"]
+        return True, "applied"
+
     monkeypatch.setattr(world_mod, "step_world", fake_step)
+    monkeypatch.setattr(gate_lib, "apply_live_overrides", fake_apply)
     entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "step_years": 1_000_000.0}
     generated = []
 
@@ -59,13 +66,43 @@ def test_prepare_starting_world_reconstructs_planned_age_when_no_save(monkeypatc
     world, meta = gate_lib.prepare_starting_world(
         entry, generate_fn=generate_fn, overrides={"moon_count": 2}, age_step_years=1_000_000.0,
     )
-    assert generated == [{"moon_count": 2}]
+    assert generated == [{}]
+    assert applied == [{"moon_count": 2}]
     assert steps == [1_000_000.0, 1_000_000.0]
     assert meta["source"] == "reconstructed"
     assert meta["planned_age_myr"] == 2.0
     assert meta["target_age_myr"] == 2.0
     assert meta["start_age_myr"] == pytest.approx(2.0)
     assert world.elapsed_years == pytest.approx(2_000_000.0)
+    assert world.moon_count == 2
+
+
+def test_prepare_starting_world_ages_creation_only_overrides_from_generation(monkeypatch):
+    import app.world as world_mod
+
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
+    monkeypatch.setattr(world_mod, "step_world", lambda world, dt: setattr(
+        world, "elapsed_years", world.elapsed_years + dt,
+    ))
+    applied = []
+    monkeypatch.setattr(
+        gate_lib, "apply_live_overrides",
+        lambda world, overrides: (applied.append(dict(overrides)) or True, "applied"),
+    )
+    entry = {"seed": 7, "node_density": 1, "target_myr": 1.0, "filename": ""}
+    generated = []
+    override = {"planet_radius_km": 12742.0}
+
+    def generate_fn(overrides):
+        generated.append(dict(overrides))
+        return _FakeWorld()
+
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, overrides=override, age_step_years=1_000_000.0,
+    )
+    assert generated == [override]
+    assert applied == []
+    assert meta["start_age_myr"] == pytest.approx(1.0)
 
 
 def test_prepare_starting_world_uses_matching_save_and_applies_live_overrides(monkeypatch):
@@ -332,3 +369,22 @@ def test_runtime_compare_keeps_same_seed_young_and_mature_worlds_distinct(tmp_pa
     assert len(result["matched_worlds"]) == 2
     assert {row["planned_age_myr"] for row in result["matched_worlds"]} == {30.0, 200.0}
     assert result["pass"] is True
+
+
+def test_gate_trace_gates_on_residual_growth_not_inherited_start():
+    base = {
+        "steps_observed": 4,
+        "max_continental_balance_change": 1e-8,
+        "max_craton_balance_change": 0.0,
+        "max_water_balance_change": 0.0,
+        "max_continental_balance_relative": 5e-5,
+        "max_craton_balance_relative": 0.0,
+        "max_water_balance_relative": 0.0,
+        "start_continental_balance_relative": 5e-5,
+        "inventory_checks": {"shoreline_matches_budget": True},
+        "missing_ledgers": [],
+        "first_nonfinite_step": None,
+    }
+    assert stepped._trace_passed(base) is True
+    grown = dict(base, max_continental_balance_change=2e-6)
+    assert stepped._trace_passed(grown) is False

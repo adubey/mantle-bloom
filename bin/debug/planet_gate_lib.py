@@ -173,15 +173,37 @@ def prepare_starting_world(
                 else:
                     override_error = reason
     if world is None:
-        world = generate_fn(overrides)
-        if target_myr > 0.0:
-            from app import world as world_mod
+        from app import world as world_mod
 
-            target_years = target_myr * 1_000_000.0
-            step_years = float(age_step_years)
-            while float(world.elapsed_years) + 1.0 < target_years:
-                dt = min(step_years, target_years - float(world.elapsed_years))
-                world_mod.step_world(world, dt)
+        def _age_world(candidate):
+            if target_myr > 0.0:
+                target_years = target_myr * 1_000_000.0
+                step_years = float(age_step_years)
+                while float(candidate.elapsed_years) + 1.0 < target_years:
+                    dt = min(step_years, target_years - float(candidate.elapsed_years))
+                    world_mod.step_world(candidate, dt)
+            return candidate
+
+        creation_only = {
+            key: value for key, value in overrides.items()
+            if key in CREATION_ONLY_PLANET_FIELDS
+        }
+        live_overrides = {
+            key: value for key, value in overrides.items()
+            if key not in CREATION_ONLY_PLANET_FIELDS
+        }
+        if creation_only or not live_overrides:
+            world = _age_world(generate_fn(overrides))
+        else:
+            # Match the corpus-save path: age an Earth-default world first, then apply live
+            # forcing edits. Applying forcing over the whole reconstruction history would
+            # accumulate a downstream continental-ledger residual that the saved-world gate
+            # never sees, and would also step a different climate history from eval20.
+            world = _age_world(generate_fn({}))
+            ok, reason = apply_live_overrides(world, live_overrides)
+            if not ok:
+                override_error = reason
+                world = _age_world(generate_fn(overrides))
     meta = {
         "planned_age_myr": planned_myr,
         "target_age_myr": target_myr,
