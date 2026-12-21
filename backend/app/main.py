@@ -652,6 +652,8 @@ def _world_changed(session: WorldSession, completed: bool = True) -> None:
         # before publishing, so no reader can serve it for the new world. The
         # pre-render below writes the new one (#755).
         _clear_disk_viewer_image(session)
+    if isinstance(session.world, World):
+        session.set_controls_snapshot(_controls_state(session.world))
     session.feed.publish(session.world, session.name)
     if _hosted_worker:
         _checkpoint_world(session)
@@ -2401,6 +2403,7 @@ def _run_animation_worker(
         try:
             _hydrate_locked(session)
             world = _require_world(session)
+            session.set_controls_snapshot(_controls_state(world))
             on_preview = (
                 _make_animation_preview_callback(job, req.num_frames)
                 if req.preview_intermediate_steps
@@ -2415,6 +2418,7 @@ def _run_animation_worker(
                 boundary[1] = boundary_elapsed
                 _record_frame_checkpoint_locked(session, world, anim_spec, frame_num)
                 _apply_pending_controls_locked(session, world)
+                session.set_controls_snapshot(_controls_state(world))
 
             animation = _make_animation_stream(
                 session, world, req, view_rotation, job, on_preview, _on_frame_boundary
@@ -2462,6 +2466,7 @@ def _run_animation_worker(
                 acquired = True
                 if not already_checkpointed:
                     _apply_pending_controls_locked(session, world)
+                    session.set_controls_snapshot(_controls_state(world))
         except Exception as exc:  # noqa: BLE001 -- status is already 200, so surface it as a data line
             _logger.exception(
                 "animation stream failed at frame %s/%s (projection=%s view=%s size=%sx%s steps_per_frame=%s)",
@@ -2487,6 +2492,7 @@ def _run_animation_worker(
                     # Atomically close queue admission before the final drain so no POST /controls
                     # can enqueue after this drain and get stranded (#1033).
                     _apply_pending_controls_locked(session, session.world, close_queue=True)
+                    session.set_controls_snapshot(_controls_state(session.world))
                 else:
                     session.drain_pending_controls(close_queue=True)
                 if not (completed and _hosted_worker):
@@ -2802,8 +2808,8 @@ def _validate_queued_planet_controls(session: WorldSession, req: ControlsRequest
             )
 
 
-def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
-    """Apply RFC 0025 live planet forcing controls; radius/gravity are creation-only."""
+def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
+    """Reject every world-dependent control failure before mutating anything."""
     for name in PLANET_CREATION_ONLY_FIELDS:
         requested = getattr(req, name, None)
         if requested is not None and float(requested) != float(getattr(world, name)):
@@ -2811,6 +2817,36 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
                 status_code=400,
                 detail=f"{name} is a creation-only planet property; regenerate the world to change it",
             )
+    trapped = eustasy.trapped_water_volume_m3(world) if world.plates else 0.0
+    reference = eustasy.reference_budget_m3(world)
+    if getattr(world, "ocean_water_volume_m3", None) is None and getattr(world, "reference_water_volume_m3", None) is None:
+        reference = max(reference, eustasy.water_volume_for_sea_level(world, world.sea_level_m) + trapped)
+    if req.water_inventory_multiplier is not None:
+        requested_budget = float(req.water_inventory_multiplier) * max(reference, 0.0)
+        if requested_budget < trapped:
+            raise HTTPException(
+                status_code=400,
+                detail=f"requested water budget {requested_budget:.6g} m^3 is below the current trapped water {trapped:.6g} m^3",
+            )
+    if req.sea_level_m is not None:
+        new_budget = eustasy.water_volume_for_sea_level(world, float(req.sea_level_m)) + trapped
+        if reference > 0.0:
+            ratio = new_budget / reference
+            if ratio > 5.0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"requested sea level needs {ratio:.3g}× the reference water budget; "
+                    "the supported water multiplier range is 0–5",
+                )
+    if req.split_method == "rift_lines":
+        try:
+            rift_damage.RiftLineParams.with_overrides(world.rift_line_params)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
+    """Apply RFC 0025 live planet forcing controls; radius/gravity are creation-only."""
     if req.water_inventory_multiplier is not None:
         try:
             eustasy.set_water_inventory_multiplier(
@@ -2837,6 +2873,7 @@ def _apply_controls_locked(
     tuning_updates: dict[str, float],
 ) -> dict:
     """Apply validated control updates to `world` and `session`; caller holds session.lock."""
+    _validate_controls_apply(world, req)
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -2862,11 +2899,6 @@ def _apply_controls_locked(
     if req.fault_deformation_mode is not None:
         world.fault_deformation_mode = req.fault_deformation_mode
     if req.split_method is not None:
-        if req.split_method == "rift_lines":
-            try:
-                rift_damage.RiftLineParams.with_overrides(world.rift_line_params)
-            except (TypeError, ValueError) as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
         world.split_method = req.split_method
     if req.ridge_push_form is not None:
         world.ridge_push_form = req.ridge_push_form
@@ -2883,6 +2915,7 @@ def _apply_controls_locked(
     world.climate_cache = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
     state = _controls_state(world)
     session.set_controls_snapshot(state)
+    session.set_last_controls_error(None)
     return state
 
 
@@ -2898,7 +2931,9 @@ def _apply_pending_controls_locked(
         tuning_updates = _validate_controls_request(req)
         _apply_controls_locked(session, world, req, tuning_updates)
         return True
-    except Exception:  # noqa: BLE001 -- queued control error must not crash an active animation
+    except Exception as exc:  # noqa: BLE001 -- queued control error must not crash an active animation
+        detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        session.set_last_controls_error(f"{type(exc).__name__}: {detail}")
         _logger.exception("failed to apply queued animation controls")
         return False
 
@@ -2919,7 +2954,11 @@ def set_controls(world_id: str, req: ControlsRequest) -> dict:
     queued, pending = session.try_queue_pending_controls(updates)
     if queued:
         base = session.get_controls_snapshot() or {}
-        return {**base, **pending, "pending": True}
+        response = {**base, **pending, "pending": True}
+        error = session.get_last_controls_error()
+        if error:
+            response["controls_error"] = error
+        return response
     with session.lock:
         _hydrate_locked(session)
         world = _require_world(session)
@@ -2937,11 +2976,19 @@ def get_controls(world_id: str) -> dict:
         snap = session.get_controls_snapshot()
         if snap is not None:
             pending = session.get_pending_controls()
-            return {**snap, **pending, "pending": bool(pending)}
+            response = {**snap, **pending, "pending": bool(pending)}
+            error = session.get_last_controls_error()
+            if error:
+                response["controls_error"] = error
+            return response
     with session.lock:
         state = _controls_state(_require_world(session))
         session.set_controls_snapshot(state)
-        return {**state, "pending": False}
+        response = {**state, "pending": False}
+        error = session.get_last_controls_error()
+        if error:
+            response["controls_error"] = error
+        return response
 
 
 def planet_controls_state(world: World) -> dict:

@@ -1026,8 +1026,11 @@ export default function App() {
         const res = await updateControls(worldIdRef.current!, payload);
         if (!res.pending) {
           applyPlanetControlsState(res);
+          if (res.controls_error) setError(res.controls_error);
           setCrossSectionWorldRevision((revision) => revision + 1);
           await Promise.all([refresh(projection, mapViewRef.current, rotation), refreshRivers(), recordStats()]);
+        } else if (res.controls_error) {
+          setError(res.controls_error);
         }
       } catch (e) {
         if (lastControlsRef.current) {
@@ -1189,6 +1192,7 @@ export default function App() {
       const controls = await fetchControls(s.world_id);
       if (s.world_id !== worldIdRef.current) return;
       applyPlanetControlsState(controls);
+      if (controls.controls_error) setError(controls.controls_error);
       setSeaLevelM(controls.sea_level_m);
       setSolarMultiplier(controls.solar_multiplier);
       setIceAgePeriodYears(controls.ice_age_period_years);
@@ -1223,11 +1227,19 @@ export default function App() {
     setSelectedRiverId(null);
     setSelectedBasin(null);
     setSelectedBasinKind(null);
+    // Reconcile the live controls with the authoritative server state after a step/run:
+    // effective tilt, trapped/liquid water and a queued edit's solved shoreline all move.
+    const controls = await fetchControls(s.world_id).catch(() => null);
+    if (controls && s.world_id === worldIdRef.current) {
+      applyPlanetControlsState(controls);
+      if (controls.controls_error) setError(controls.controls_error);
+    }
+    if (s.world_id !== worldIdRef.current) return;
     // mapViewRef.current, not mapView -- see the ref's own comment above.
     await Promise.all([
       refresh(projection, mapViewRef.current, rotation), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats(),
     ]);
-  }, [projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats]);
+  }, [projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
 
   const applyAnimationProgress = useCallback(
     (id: WorldId, frameProjection: Projection, unbounded: boolean, p: AnimateProgress) => {
@@ -1877,6 +1889,7 @@ export default function App() {
       const controls = await updateControls(id, freshWorldControls());
       if (worldIdRef.current !== id) return;
       applyPlanetControlsState(controls);
+      if (controls.controls_error) setError(controls.controls_error);
       setSummary(s);
       setCrossSectionWorldRevision((revision) => revision + 1);
       setSelectedPlateId(null);

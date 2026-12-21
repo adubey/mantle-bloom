@@ -652,3 +652,60 @@ def test_march_sea_level_recovers_from_empty_seed_when_liquid_returns():
     )
     assert level == pytest.approx(-2900.0, abs=1.0)
     assert mask.tolist() == [True, False, False, False]
+
+
+def test_water_edit_preserves_inland_sea_flags_and_tolerates_legacy_shape():
+    world = generate_world(seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3)
+    hydro = world.hydrology_cache
+    assert hydro is not None
+    elevations, _ = eustasy.hypsometry(world)
+    land = np.flatnonzero(~np.asarray(hydro.is_ocean, dtype=bool))
+    high = int(land[np.argmax(elevations[land])])
+    ocean = int(np.flatnonzero(np.asarray(hydro.is_ocean, dtype=bool))[0])
+    hydro.is_sea = np.zeros(len(elevations), dtype=bool)
+    hydro.is_sea[high] = True
+    hydro.is_sea[ocean] = True
+    # A no-op multiplier edit must keep the inland sea flag on the non-ocean cell and clear
+    # any stale sea flag on an open-ocean cell.
+    eustasy.set_water_inventory_multiplier(world, world.water_inventory_multiplier)
+    assert hydro.is_sea[high]
+    assert not hydro.is_sea[ocean]
+    # Legacy shape-0 caches are tolerated rather than raising after the budget changed.
+    hydro.is_sea = np.zeros(0, dtype=bool)
+    eustasy.set_water_inventory_multiplier(world, world.water_inventory_multiplier)
+    assert hydro.is_sea.shape == (0,)
+
+
+def test_cratons_first_nondefault_generation_conserves_water_after_bootstrap_ice():
+    world = generate_world(
+        seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3,
+        water_inventory_multiplier=1.0001,
+    )
+    assert eustasy.trapped_water_volume_m3(world) > 0.0
+    assert eustasy.water_volume_for_sea_level(world, world.sea_level_m) + eustasy.trapped_water_volume_m3(world) == pytest.approx(
+        world.ocean_water_volume_m3, rel=1e-4, abs=1e6
+    )
+    fields = world.climate_cache
+    assert fields is not None and fields.forcing is not None
+    assert world.hydrology_cache is not None
+    assert fields.is_ocean.any() and not fields.is_ocean.all()
+
+
+@pytest.mark.usefixtures("climate_on", "march_glaciers")
+def test_dry_world_steps_with_climate_and_glacier_march_enabled():
+    from app.hydroclimate import climate
+
+    dry = generate_world(
+        seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3,
+        water_inventory_multiplier=0.0,
+    )
+    assert dry.simulate_climate_biomes
+    step_world(dry, 100_000.0)
+    assert dry.ocean_water_volume_m3 == 0.0
+    assert eustasy.trapped_water_volume_m3(dry) == pytest.approx(0.0, abs=1e-6)
+    assert dry.hydrology_cache is not None and not dry.hydrology_cache.is_ocean.any()
+    fields = climate.compute_climate_cached(dry)
+    assert not fields.is_ocean.any()
+    assert np.all(np.isfinite(fields.air_temperature_c))
+    assert np.all(np.isfinite(fields.precipitation_mm))
+    assert float(fields.precipitation_mm.max()) == 0.0

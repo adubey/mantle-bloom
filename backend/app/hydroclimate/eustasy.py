@@ -639,8 +639,13 @@ def _update_hydrology_ocean_mask(world: "World", old_hydro, trapped: float) -> N
             seed_neighbor_idx=getattr(old_hydro, "neighbor_idx", None),
         )
     old_hydro.is_ocean = new_mask
-    if getattr(old_hydro, "is_sea", None) is not None:
-        old_hydro.is_sea = np.asarray(old_hydro.is_sea, dtype=bool) & new_mask
+    # `is_sea` marks inland standing water in the sea tier, not open ocean: preserve it on
+    # cells the shoreline did not flood (and tolerate a shape-0/mismatched legacy cache).
+    sea = getattr(old_hydro, "is_sea", None)
+    if sea is not None:
+        sea_array = np.asarray(sea, dtype=bool)
+        if sea_array.shape == new_mask.shape:
+            old_hydro.is_sea = sea_array & ~new_mask
 
 
 def reference_budget_m3(world: "World") -> float:

@@ -312,7 +312,7 @@ fraction; sketches and premade worlds ignore it.
 `world.DEFAULT_AXIAL_TILT_DEG = 23.5` (Earth's real tilt) -- doesn't affect plate generation,
 only `climate.py`'s insolation on future renders (see
 [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)), which is why it's stored on
-`World` rather than consumed once here. The RFC 0025 planet fields use Earth defaults and the
+`World` rather than consumed once here. The RFC 0025 planet fields use Earth defaults and the live `solar_multiplier` range is now 0.25–2.0 (previously any nonnegative value). The
 inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕ (creation-only; non-Earth values are rejected with `400` until MVS-2 geometry wiring lands), surface gravity
 0.2–3.0 g (creation-only; non-Earth values rejected until MVS-2 gravity wiring lands), pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
 0–5 (0 is a dry world), solar multiplier 0.25–2, star temperature 2500–15000 K, wobble amplitude

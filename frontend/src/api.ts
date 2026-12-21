@@ -990,6 +990,8 @@ export type ControlsState = {
   last_step_years: number;
   // True when the update was queued on the server because an animation is in progress (#1033).
   pending?: boolean;
+  // Last queued-control rejection surfaced by the server, if any.
+  controls_error?: string | null;
 } & TuningMultipliers & PlanetDiagnostics;
 
 export function fetchControls(worldId: WorldId): Promise<ControlsState> {

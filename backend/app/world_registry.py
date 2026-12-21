@@ -90,6 +90,7 @@ class WorldSession:
     _accepting_pending_controls: bool = field(default=False, repr=False)
     _pending_controls: dict[str, object] = field(default_factory=dict, repr=False)
     _controls_snapshot: dict | None = field(default=None, repr=False)
+    _last_controls_error: str | None = field(default=None, repr=False)
     # Set by main.py once the session exists: the runner's callbacks need
     # main's step/checkpoint helpers, which cannot be imported here.
     runner: WorldRunner | None = None
@@ -249,6 +250,14 @@ class WorldSession:
     def get_controls_snapshot(self) -> dict | None:
         with self._busy_lock:
             return None if self._controls_snapshot is None else dict(self._controls_snapshot)
+
+    def set_last_controls_error(self, error: str | None) -> None:
+        with self._busy_lock:
+            self._last_controls_error = error
+
+    def get_last_controls_error(self) -> str | None:
+        with self._busy_lock:
+            return self._last_controls_error
 
     def record(self) -> dict:
         return {

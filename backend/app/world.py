@@ -1158,6 +1158,29 @@ def generate_world_progress(
     yield ("done", world)
 
 
+def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
+    """Whether a non-default planet world has bootstrap ice to fold into the water budget."""
+    from .hydroclimate import eustasy
+
+    if eustasy.trapped_water_volume_m3(world) <= 0.0:
+        return False
+    if float(getattr(world, "water_inventory_multiplier", 1.0)) != 1.0:
+        return True
+    defaults = (
+        ("solar_multiplier", 1.0),
+        ("atmosphere_pressure_bar", planet.EARTH_ATMOSPHERE_PRESSURE_BAR),
+        ("greenhouse_optical_depth", planet.GREENHOUSE_OPTICAL_DEPTH_EARTH),
+        ("star_temperature_k", planet.EARTH_SOLAR_TEMP_K),
+        ("obliquity_wobble_deg", 0.0),
+        ("obliquity_wobble_period_years", planet.OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS),
+        ("moon_count", 1),
+        ("moon_size_earth_moons", 1.0),
+        ("day_length_hours", planet.EARTH_DAY_HOURS),
+        ("year_length_earth_years", 1.0),
+    )
+    return any(float(getattr(world, name, default)) != float(default) for name, default in defaults)
+
+
 def finish_generation(world: World, log_message: str, initialize_rivers: bool = False):
     """Seed the water budget, optional rivers, and the generation stats baseline."""
     clock = HeartbeatClock()
@@ -1177,6 +1200,19 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         from . import initial_terrain
 
         initial_terrain.initialize_river_channels(world)
+        if _needs_post_bootstrap_water_rebalance(world):
+            # The bootstrap's initial ice is trapped water discovered after the multiplier's
+            # first sea-level solve. Re-solve against the same conserved budget and refresh the
+            # wet/climate snapshot; Earth defaults keep the pre-RFC path bit-identical.
+            from .hydroclimate import climate
+
+            old_cache = world.climate_cache
+            eustasy.set_water_inventory_multiplier(
+                world, float(world.water_inventory_multiplier),
+                reject_below_trapped=False, rebuild_climate=False,
+            )
+            if old_cache is not None:
+                world.climate_cache = climate.rebuild_climate_cache(world, old_cache)
     if clock.due():
         yield ("heartbeat", 11 / 12)
 

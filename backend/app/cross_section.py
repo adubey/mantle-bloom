@@ -1649,7 +1649,7 @@ def render_png_base64(
     )
     revision = (
         f"{id(world):x}:{world.steps_taken}:{float(world.elapsed_years).hex()}:"
-        f"{float(world.last_step_years).hex()}:{sea_level.hex()}:{forcing_key}"
+        f"{float(getattr(world, 'last_step_years', 0.0)).hex()}:{sea_level.hex()}:{forcing_key}"
     )
     metadata = {
         "world_revision": revision,

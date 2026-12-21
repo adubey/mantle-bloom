@@ -3719,3 +3719,63 @@ def test_queued_planet_controls_reject_world_dependent_invalid_edits(client):
         _default_session.animation_job = None
         _default_session._accepting_pending_controls = False
         _default_session.clear_pending_controls()
+
+
+def test_rejected_mixed_controls_request_leaves_world_untouched(client):
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    before_star = world.star_temperature_k
+    before_multiplier = world.water_inventory_multiplier
+    before_budget = world.ocean_water_volume_m3
+    before_sea = world.sea_level_m
+    before_cache = world.climate_cache
+    before_mask = world.hydrology_cache.is_ocean.copy()
+    before_revision = _default_session.feed.revision()
+    rejected = client.post("/world/controls", json={
+        "star_temperature_k": 5600.0,
+        "water_inventory_multiplier": 1.5,
+        "sea_level_m": 100000.0,
+    })
+    assert rejected.status_code == 400
+    assert world.star_temperature_k == before_star
+    assert world.water_inventory_multiplier == before_multiplier
+    assert world.ocean_water_volume_m3 == before_budget
+    assert world.sea_level_m == before_sea
+    assert world.climate_cache is before_cache
+    np.testing.assert_array_equal(world.hydrology_cache.is_ocean, before_mask)
+    assert _default_session.feed.revision() == before_revision
+
+
+def test_queued_water_control_rejection_is_surfaced_not_silent(client):
+    from app.hydroclimate import eustasy
+
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    _default_session.set_controls_snapshot(main._controls_state(world))
+    _default_session._accepting_pending_controls = True
+
+    class ActiveJob:
+        def is_active(self):
+            return True
+
+    _default_session.animation_job = ActiveJob()
+    try:
+        queued = client.post("/world/controls", json={"water_inventory_multiplier": 0.5})
+        assert queued.status_code == 200 and queued.json()["pending"] is True
+        # The trapped store grows before the queued edit drains at the frame boundary.
+        for plate in world.plates:
+            plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 10_000.0))
+        assert eustasy.trapped_water_volume_m3(world) > 0.0
+        before_budget = world.ocean_water_volume_m3
+        before_multiplier = world.water_inventory_multiplier
+        assert main._apply_pending_controls_locked(_default_session, world, close_queue=True) is False
+        assert world.ocean_water_volume_m3 == before_budget
+        assert world.water_inventory_multiplier == before_multiplier
+        assert "trapped" in (_default_session.get_last_controls_error() or "")
+        state = client.get("/world/controls").json()
+        assert "trapped" in state["controls_error"]
+    finally:
+        _default_session.animation_job = None
+        _default_session._accepting_pending_controls = False
+        _default_session.clear_pending_controls()
+        _default_session.set_last_controls_error(None)
