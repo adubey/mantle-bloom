@@ -43,7 +43,6 @@ MIN_RAISE_M = 1e-6
 class FillReport:
     """What the fill did, for the generation log and the #1285 validation."""
 
-    passes: int = 0
     converged: bool = True
     raised_share_of_land: float = 0.0
     mean_raise_m: float = 0.0
@@ -56,8 +55,24 @@ class FillReport:
     depression_share_after: dict = field(default_factory=dict)
     pass_log: list = field(default_factory=list)
 
+    @property
+    def passes(self) -> int:
+        return len(self.pass_log)
+
+    def summary(self) -> str:
+        """One line for the generation log, so the terrain cost travels with the saved world."""
+        before, after = self.depression_share_before, self.depression_share_after
+        return (
+            f"Filled overflowing closed basins: {100.0 * self.raised_share_of_land:.1f}% of land raised "
+            f"by {self.mean_raise_m:.0f} m on average (up to {self.max_raise_m:.0f} m, "
+            f"{self.fill_volume_km3:,.0f} km3, {self.passes} passes, backing error "
+            f"p95 {self.backing_error_m_p95:.1e}, max {self.backing_error_m_max:.1e} m); land above sea level x{self.land_area_ratio:.4f}; "
+            f"closed depressions over 100 m deep {100.0 * before.get('100', 0.0):.1f}% -> "
+            f"{100.0 * after.get('100', 0.0):.1f}% of land."
+        )
+
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {**asdict(self), "passes": self.passes}
 
 
 def _graphs(points: np.ndarray, neighbor_idx: np.ndarray, radius_km: float):
@@ -223,7 +238,6 @@ def fill_overflowing_basins(world: "World") -> FillReport:
         float(getattr(world, "groundwater_share", 0.0)), float(world.sea_level_m),
     )
     report.pass_log = log
-    report.passes = len(log)
     report.converged = not log or log[-1]["overflowing"] == 0
     raised = land & (z_fill > z_before + MIN_RAISE_M)
     report.depression_share_after = report.depression_share_before

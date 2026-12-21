@@ -1251,10 +1251,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
             report = basin_fill.fill_overflowing_basins(world)
             if report.raised_share_of_land > 0.0:
                 initial_terrain.initialize_river_channels(world)
-            world.log_event(
-                f"Filled overflowing closed basins: {100.0 * report.raised_share_of_land:.1f}% of land raised "
-                f"by {report.mean_raise_m:.0f} m on average ({report.passes} passes)."
-            )
+            world.log_event(report.summary())
         if _needs_post_bootstrap_water_rebalance(world):
             # Re-solve against the initialized connected ocean (and any bootstrap ice/lakes)
             # with the same conserved budget, then refresh the wet/climate snapshot; Earth
