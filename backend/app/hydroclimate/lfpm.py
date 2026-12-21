@@ -186,8 +186,8 @@ def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None):
 
     The Earth-calibrated column is capped at `0.9 × min(surface pressure, 1 atm)`, which
     removes the dry-air-pressure pole near 128 °C without changing Earth-default arithmetic
-    or making the column jump at the default pressure or at 90 °C (RFC 0025 §2's
-    "documented ceiling" guard; PR #1284 review). The Magnus fit is masked below -200 °C,
+    or making the column jump at the default pressure or at ~97 °C where the cap first binds
+    (RFC 0025 §2's "documented ceiling" guard; PR #1284 review). The Magnus fit is masked below -200 °C,
     where its denominator crosses zero; that region is far below any supported climate.
     """
     temp_c = np.asarray(temp_c, dtype=float)

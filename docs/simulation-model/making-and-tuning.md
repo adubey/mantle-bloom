@@ -33,8 +33,9 @@ Advanced settings has a Planet section for creation-time choices, and Controls h
 live forcing changes. All of these are stored as physical scalars on the world, and every Earth
 default short-circuits to the existing Earth-calibrated behaviour.
 
-- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) are creation-only. They are
-  stored now and drive the MVS-2 geometry and body-force wiring; changing them live is rejected.
+- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) are creation-only and are
+  stored now for the MVS-2 geometry and body-force wiring; until that wiring lands the controls
+  stay disabled at Earth defaults and non-Earth generation values are rejected.
 - **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): pressure
   is a bounded seasonal heat-capacity proxy (thicker air damps seasonal temperature swings) and
   caps saturation at low pressure; greenhouse optical depth scales the calibrated sea-level
@@ -73,7 +74,7 @@ Old saves keep working as the model grows. New fields start at sensible empty va
 
 ## Limitations of a made-up world
 
-Planet radius and surface gravity can be set at generation and are wired through the geometry and body-force terms in MVS-2; rock makeup, heat flow and erosion coefficients remain Earth-like. Forcing controls (atmosphere, greenhouse, star colour/amount, water, wobble, moons, day and year) are live-editable proxies, not a full radiative-transfer, tidal or N-body model.
+Planet radius and surface gravity are stored for MVS-2 geometry and body-force wiring (the controls remain disabled at Earth defaults until then); rock makeup, heat flow and erosion coefficients remain Earth-like. Forcing controls (atmosphere, greenhouse, star colour/amount, water, wobble, moons, day and year) are live-editable proxies, not a full radiative-transfer, tidal or N-body model.
 
 The model also starts from a ready-made planet. It does not simulate the early solar system: no cooling from a molten start, no forming Moon, and no planetary impacts, whether the giant impact that made Earth's Moon or the asteroid that ended the dinosaurs. Worlds begin with plates and relief already in place, as described above, and history runs forward from there.
 

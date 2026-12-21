@@ -893,6 +893,20 @@ def _apply_generation_slab_setup(
         )
 
 
+def _validate_generation_planet_options(**values) -> dict[str, object]:
+    """Validate and return the non-None RFC 0025 generation scalar overrides."""
+    overrides = {name: value for name, value in values.items() if value is not None}
+    for name, value in overrides.items():
+        planet.validate_field(name, value)
+    if "planet_radius_km" in overrides and float(overrides["planet_radius_km"]) != planet.EARTH_RADIUS_KM:
+        raise ValueError("non-Earth planet_radius_km is disabled until MVS-2 geometry wiring lands")
+    if "surface_gravity_m_s2" in overrides and float(overrides["surface_gravity_m_s2"]) != planet.EARTH_GRAVITY_M_S2:
+        raise ValueError("non-Earth surface_gravity_m_s2 is disabled until MVS-2 gravity wiring lands")
+    if "moon_count" in overrides:
+        overrides["moon_count"] = int(overrides["moon_count"])
+    return overrides
+
+
 def generate_world_progress(
     seed: int,
     num_plates: int | None = None,
@@ -1003,26 +1017,21 @@ def generate_world_progress(
     type decides its shelf, and the mantle is fitted to their requested motions
     (`painted_world.fit_plate_motions`)."""
     clock = HeartbeatClock()
-    planet_overrides = {
-        "planet_radius_km": planet_radius_km,
-        "surface_gravity_m_s2": surface_gravity_m_s2,
-        "atmosphere_pressure_bar": atmosphere_pressure_bar,
-        "greenhouse_optical_depth": greenhouse_optical_depth,
-        "water_inventory_multiplier": water_inventory_multiplier,
-        "solar_multiplier": solar_multiplier,
-        "star_temperature_k": star_temperature_k,
-        "obliquity_wobble_deg": obliquity_wobble_deg,
-        "obliquity_wobble_period_years": obliquity_wobble_period_years,
-        "moon_count": moon_count,
-        "moon_size_earth_moons": moon_size_earth_moons,
-        "day_length_hours": day_length_hours,
-        "year_length_earth_years": year_length_earth_years,
-    }
-    planet_overrides = {name: value for name, value in planet_overrides.items() if value is not None}
-    if "moon_count" in planet_overrides:
-        planet_overrides["moon_count"] = int(planet_overrides["moon_count"])
-    for name, value in planet_overrides.items():
-        planet.validate_field(name, value)
+    planet_overrides = _validate_generation_planet_options(
+        planet_radius_km=planet_radius_km,
+        surface_gravity_m_s2=surface_gravity_m_s2,
+        atmosphere_pressure_bar=atmosphere_pressure_bar,
+        greenhouse_optical_depth=greenhouse_optical_depth,
+        water_inventory_multiplier=water_inventory_multiplier,
+        solar_multiplier=solar_multiplier,
+        star_temperature_k=star_temperature_k,
+        obliquity_wobble_deg=obliquity_wobble_deg,
+        obliquity_wobble_period_years=obliquity_wobble_period_years,
+        moon_count=moon_count,
+        moon_size_earth_moons=moon_size_earth_moons,
+        day_length_hours=day_length_hours,
+        year_length_earth_years=year_length_earth_years,
+    )
     if cratons_first is None:
         cratons_first = lithosphere_plate.continent_layout.CRATONS_FIRST_DEFAULT
     if synthetic_relief is None:

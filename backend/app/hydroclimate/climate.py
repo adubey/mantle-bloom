@@ -820,20 +820,30 @@ def compute_climate_cached(world: World) -> ClimateFields:
     return fields
 
 
-def rebuild_climate_cache(world: "World", previous_cache: "ClimateFields | None" = None) -> ClimateFields:
+def rebuild_climate_cache(
+    world: "World", previous_cache: "ClimateFields | None" = None,
+    *, prefer_current_rain: bool = False,
+) -> ClimateFields:
     """Deterministically rebuild a cached climate after a forcing/budget edit.
 
-    Retains the previous solve's rainfall as the lagged recycling input and starts cold,
-    so the first post-edit step does not depend on whether a display request ran first.
+    Uses the same-time convention (the cached solve's lagged input when the clock has not
+    advanced, otherwise its current rain) and starts cold, so the first post-edit step does
+    not depend on whether a display request ran first. `prefer_current_rain` is for legacy
+    load-time migrations that want the old solve's rain as the lagged input.
     """
     history = getattr(previous_cache, "moisture_history", None) if previous_cache is not None else None
     lagged = None
     if history is not None:
-        lagged = (
-            history.rain_mm
-            if getattr(history, "rain_mm", None) is not None
-            else history.lagged_rain_mm
-        )
+        if prefer_current_rain:
+            lagged = (
+                history.rain_mm
+                if getattr(history, "rain_mm", None) is not None
+                else history.lagged_rain_mm
+            )
+        elif getattr(history, "elapsed_years", None) == getattr(world, "elapsed_years", None):
+            lagged = history.lagged_rain_mm
+        else:
+            lagged = history.rain_mm
     return compute_climate(
         world,
         *grid_dimensions(world.climate_density),

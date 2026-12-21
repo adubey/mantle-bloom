@@ -3553,7 +3553,6 @@ def test_controls_reject_invalid_solar_before_mutating(client):
 def test_planet_generate_and_controls_surface(client):
     _post_generate(client, json={
         "seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
-        "planet_radius_km": 7000.0, "surface_gravity_m_s2": 10.5,
         "atmosphere_pressure_bar": 0.8, "greenhouse_optical_depth": 1.0,
         "water_inventory_multiplier": 1.5, "solar_multiplier": 1.2,
         "star_temperature_k": 4500.0, "obliquity_wobble_deg": 5.0,
@@ -3562,8 +3561,8 @@ def test_planet_generate_and_controls_surface(client):
         "year_length_earth_years": 2.0,
     })
     world = _default_session.world
-    assert world.planet_radius_km == 7000.0
-    assert world.surface_gravity_m_s2 == 10.5
+    assert world.planet_radius_km == 6371.0
+    assert world.surface_gravity_m_s2 == 9.81
     assert world.atmosphere_pressure_bar == 0.8
     assert world.greenhouse_optical_depth == 1.0
     assert world.water_inventory_multiplier == 1.5
@@ -3577,7 +3576,7 @@ def test_planet_generate_and_controls_surface(client):
     assert world.year_length_earth_years == 2.0
 
     state = client.get("/world/controls").json()
-    assert state["planet_radius_km"] == 7000.0
+    assert state["planet_radius_km"] == 6371.0
     assert state["star_temperature_k"] == 4500.0
     assert state["moon_count"] == 2
     assert state["tidal_index"] == pytest.approx(2 * 1.2**3)
@@ -3614,10 +3613,12 @@ def test_planet_generate_and_controls_surface(client):
     same = client.post("/world/controls", json={"planet_radius_km": before_radius})
     assert same.status_code == 200
 
-    # Out-of-range live and generation fields return 400.
+    # Out-of-range live and generation fields return 400; non-Earth radius/gravity are
+    # disabled until MVS-2 geometry/gravity wiring lands.
     assert client.post("/world/controls", json={"greenhouse_optical_depth": 3.0}).status_code == 400
-    bad_generate = client.post("/world/generate", json={"seed": 12, "greenhouse_optical_depth": 3.0})
-    assert bad_generate.status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "greenhouse_optical_depth": 3.0}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "planet_radius_km": 7000.0}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "surface_gravity_m_s2": 10.5}).status_code == 400
 
     # Trapped water rejects a live reduction below it.
     from app.hydroclimate import eustasy
@@ -3643,3 +3644,78 @@ def test_generate_dry_world_via_api(client):
     state = client.get("/world/controls").json()
     assert state["ocean_water_volume_m3"] == 0.0
     assert state["earth_ocean_equivalent"] == 0.0
+
+
+def test_dry_world_sea_level_slider_restores_ocean_and_rejects_large_ratio(client):
+    _post_generate(client, json={
+        "seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+        "water_inventory_multiplier": 0.0,
+    })
+    world = _default_session.world
+    assert world.ocean_water_volume_m3 == 0.0
+    assert world.hydrology_cache is not None and not world.hydrology_cache.is_ocean.any()
+    response = client.post("/world/controls", json={"sea_level_m": 0.0})
+    assert response.status_code == 200
+    body = response.json()
+    assert world.ocean_water_volume_m3 > 0.0
+    assert body["water_inventory_multiplier"] == pytest.approx(
+        world.ocean_water_volume_m3 / world.reference_water_volume_m3, rel=1e-9
+    )
+    assert world.hydrology_cache.is_ocean.any()
+    assert body["liquid_ocean_water_volume_m3"] > 0.0
+    # A sea level requiring more than the supported 5x multiplier is rejected.
+    budget_before = world.ocean_water_volume_m3
+    too_high = client.post("/world/controls", json={"sea_level_m": 100000.0})
+    assert too_high.status_code == 400
+    assert world.ocean_water_volume_m3 == budget_before
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_same_value_water_control_post_preserves_lagged_rain(client):
+    _post_generate(client, json={
+        "seed": 14, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5,
+    })
+    _post_step(client, json={"years": 10_000.0})
+    world = _default_session.world
+    assert world.climate_cache is not None
+    old_history = world.climate_cache.moisture_history
+    assert old_history is not None
+    response = client.post("/world/controls", json={
+        "water_inventory_multiplier": world.water_inventory_multiplier,
+        "star_temperature_k": 5600.0,
+    })
+    assert response.status_code == 200
+    assert world.climate_cache is not None
+    new_history = world.climate_cache.moisture_history
+    assert new_history is not None
+    np.testing.assert_array_equal(new_history.lagged_rain_mm, old_history.lagged_rain_mm)
+
+
+def test_queued_planet_controls_reject_world_dependent_invalid_edits(client):
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    _default_session.set_controls_snapshot(main._controls_state(world))
+    _default_session._accepting_pending_controls = True
+
+    class ActiveJob:
+        def is_active(self):
+            return True
+
+    _default_session.animation_job = ActiveJob()
+    try:
+        rejected_radius = client.post("/world/controls", json={"planet_radius_km": 7000.0})
+        assert rejected_radius.status_code == 400
+        for plate in world.plates:
+            plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 200.0))
+        _default_session.set_controls_snapshot(main._controls_state(world))
+        rejected_water = client.post("/world/controls", json={"water_inventory_multiplier": 0.0})
+        assert rejected_water.status_code == 400
+        assert _default_session.get_pending_controls() == {}
+        valid = client.post("/world/controls", json={"star_temperature_k": 5600.0})
+        assert valid.status_code == 200
+        assert valid.json()["pending"] is True
+        assert _default_session.get_pending_controls()["star_temperature_k"] == 5600.0
+    finally:
+        _default_session.animation_job = None
+        _default_session._accepting_pending_controls = False
+        _default_session.clear_pending_controls()

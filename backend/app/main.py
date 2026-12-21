@@ -2704,7 +2704,7 @@ PLANET_CONTROL_FIELDS = (
 PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
 
 
-def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS) -> None:
+def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS, *, allow_non_earth_creation=False) -> None:
     for name in fields:
         value = getattr(req, name, None)
         if value is None:
@@ -2713,6 +2713,17 @@ def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS) -> None:
             planet.validate_field(name, value)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not allow_non_earth_creation:
+            if name == "planet_radius_km" and float(value) != planet.EARTH_RADIUS_KM:
+                raise HTTPException(
+                    status_code=400,
+                    detail="non-Earth planet_radius_km is disabled until MVS-2 geometry wiring lands",
+                )
+            if name == "surface_gravity_m_s2" and float(value) != planet.EARTH_GRAVITY_M_S2:
+                raise HTTPException(
+                    status_code=400,
+                    detail="non-Earth surface_gravity_m_s2 is disabled until MVS-2 gravity wiring lands",
+                )
 
 
 def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
@@ -2742,7 +2753,7 @@ def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
     ):
         if value is not None and value < 1:
             raise HTTPException(status_code=400, detail=f"{name} must be >= 1 (got {value})")
-    _validate_planet_request_fields(req)
+    _validate_planet_request_fields(req, allow_non_earth_creation=True)
     tuning_updates = {name: getattr(req, name) for name in TUNING_MULTIPLIER_FIELDS if getattr(req, name) is not None}
     for name, value in tuning_updates.items():
         if not np.isfinite(value) or value < 0.0:
@@ -2766,6 +2777,29 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
         world.glacier_stop_mode = req.glacier_stop_mode
     if req.glacier_max_substeps is not None:
         world.glacier_max_substeps = int(req.glacier_max_substeps)
+
+
+def _validate_queued_planet_controls(session: WorldSession, req: ControlsRequest) -> None:
+    """Reject world-dependent invalid planet edits while an animation queue is accepting."""
+    snapshot = session.get_controls_snapshot()
+    if not snapshot:
+        return
+    for name in PLANET_CREATION_ONLY_FIELDS:
+        requested = getattr(req, name, None)
+        current = snapshot.get(name)
+        if requested is not None and current is not None and float(requested) != float(current):
+            raise HTTPException(
+                status_code=400,
+                detail=f"{name} is a creation-only planet property; regenerate the world to change it",
+            )
+    if req.water_inventory_multiplier is not None:
+        reference = max(float(snapshot.get("reference_water_volume_m3") or 0.0), 0.0)
+        trapped = float(snapshot.get("trapped_water_volume_m3") or 0.0)
+        if float(req.water_inventory_multiplier) * reference < trapped:
+            raise HTTPException(
+                status_code=400,
+                detail=f"requested water budget is below the current trapped water {trapped:.6g} m^3",
+            )
 
 
 def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
@@ -2803,12 +2837,16 @@ def _apply_controls_locked(
     tuning_updates: dict[str, float],
 ) -> dict:
     """Apply validated control updates to `world` and `session`; caller holds session.lock."""
+    # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
         # Sea level is eustatic now (see eustasy.py) -- the slider sets the conserved
         # ocean water volume to whatever floats the current hypsometry at this level,
         # rather than pinning sea_level_m directly (which the next step would re-solve away).
-        eustasy.set_sea_level_via_water_budget(world, req.sea_level_m)
+        try:
+            eustasy.set_sea_level_via_water_budget(world, req.sea_level_m)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         world.node_hillshade_cache = None  # The new water level can float grounded ice.
     if req.solar_multiplier is not None:
         world.solar_multiplier = req.solar_multiplier
@@ -2875,6 +2913,9 @@ def set_controls(world_id: str, req: ControlsRequest) -> dict:
     session = _session_or_404(world_id)
     tuning_updates = _validate_controls_request(req)
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
+    job = session.get_animation_job()
+    if job is not None and job.is_active():
+        _validate_queued_planet_controls(session, req)
     queued, pending = session.try_queue_pending_controls(updates)
     if queued:
         base = session.get_controls_snapshot() or {}

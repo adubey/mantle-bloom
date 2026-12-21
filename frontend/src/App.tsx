@@ -1003,9 +1003,13 @@ export default function App() {
     planet?: PlanetLiveControls;
     tuning?: Partial<TuningMultipliers>;
   }>({});
+  const lastControlsRef = useRef<ControlsState | null>(null);
   const applyPlanetControlsState = useCallback((controls: ControlsState) => {
+    lastControlsRef.current = controls;
     setPlanetLive(planetValuesFromControls(controls));
     setPlanetDiagnostics(controls);
+    setSeaLevelM(controls.sea_level_m);
+    setSolarMultiplier(controls.solar_multiplier);
   }, []);
   const pushControls = useCallback((next: typeof pendingControlsRef.current) => {
     const pending = pendingControlsRef.current;
@@ -1026,6 +1030,11 @@ export default function App() {
           await Promise.all([refresh(projection, mapViewRef.current, rotation), refreshRivers(), recordStats()]);
         }
       } catch (e) {
+        if (lastControlsRef.current) {
+          setPlanetLive(planetValuesFromControls(lastControlsRef.current));
+          setSeaLevelM(lastControlsRef.current.sea_level_m);
+          setSolarMultiplier(lastControlsRef.current.solar_multiplier);
+        }
         setError(String(e));
       }
     }, 150);
@@ -1875,7 +1884,7 @@ export default function App() {
       setSelectedBasin(null);
       setSelectedBasinKind(null);
       setStatsHistory([]); // plate ids and elapsed_years both reset with a fresh world
-      setSeaLevelM(DEFAULT_SEA_LEVEL_M); // live controls reset with a fresh world too
+      setSeaLevelM(controls.sea_level_m);
       setSolarMultiplier(controls.solar_multiplier);
       setIceAgePeriodYears(DEFAULT_ICE_AGE_PERIOD_YEARS);
       setSimulatePlateMovement(DEFAULT_SIMULATE_PLATE_MOVEMENT);

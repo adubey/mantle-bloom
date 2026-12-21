@@ -295,11 +295,11 @@ export default function ControlsModal({
         {tab === "climate" && (
           <div>
             <label style={{ display: "block", marginBottom: 16 }}>
-              Sea level: {seaLevelM} m
+              Sea level: {seaLevelM.toFixed(1)} m
               <input
                 type="range"
-                min={-3000}
-                max={3000}
+                min={Math.min(-3000, Math.floor(seaLevelM / 50) * 50)}
+                max={Math.max(3000, Math.ceil(seaLevelM / 50) * 50)}
                 step={50}
                 value={seaLevelM}
                 onChange={(e) => onSeaLevelChange(Number(e.target.value))}
@@ -311,8 +311,8 @@ export default function ControlsModal({
               Solar heat: {solarMultiplier.toFixed(2)}×
               <input
                 type="range"
-                min={0.5}
-                max={1.5}
+                min={0.25}
+                max={2.0}
                 step={0.05}
                 value={solarMultiplier}
                 onChange={(e) => onSolarMultiplierChange(Number(e.target.value))}

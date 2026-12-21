@@ -226,7 +226,7 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
     from .hydroclimate import climate
 
     world.climate_cache = None
-    world.climate_cache = climate.rebuild_climate_cache(world, cache)
+    world.climate_cache = climate.rebuild_climate_cache(world, cache, prefer_current_rain=True)
 
 
 def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
