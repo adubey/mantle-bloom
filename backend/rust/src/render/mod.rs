@@ -129,6 +129,9 @@ pub fn smooth_biome_field_blend_rs(
     let ice_vec: Option<Vec<bool>> = has_sea_ice.map(|a| a.as_array().iter().copied().collect());
     let sw_vec: Option<Vec<f64>> = sea_ice_weight.map(|a| a.as_array().iter().copied().collect());
 
+    if !pressure_factor.is_finite() || pressure_factor <= 0.0 || !year_factor.is_finite() || year_factor <= 0.0 {
+        return Err(PyValueError::new_err("biome forcing factors must be finite and positive"));
+    }
     if lat_vec.len() != h || p_vec.len() != h * w || o_vec.len() != h * w {
         return Err(PyValueError::new_err("shape mismatch in smooth_biome_field_blend_rs"));
     }
@@ -673,7 +676,7 @@ fn package_outputs(
     want_png,
     want_rgb,
     stroke_scale_override=1.0,
-    radiative_factor=1.0,
+    radiative_factor=None,
     pressure_factor=1.0,
     year_factor_land=1.0,
     year_factor_ocean=1.0,
@@ -723,13 +726,21 @@ pub fn render_biome_or_combined(
     want_png: bool,
     want_rgb: bool,
     stroke_scale_override: f64,
-    radiative_factor: f64,
+    radiative_factor: Option<f64>,
     pressure_factor: f64,
     year_factor_land: f64,
     year_factor_ocean: f64,
     ice_contrast: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
-    let _ = solar_multiplier;
+    let radiative_factor = radiative_factor.unwrap_or_else(|| solar_multiplier.powf(0.25));
+    if !radiative_factor.is_finite() || radiative_factor <= 0.0
+        || !pressure_factor.is_finite() || pressure_factor <= 0.0
+        || !year_factor_land.is_finite() || year_factor_land <= 0.0
+        || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
+        || !ice_contrast.is_finite() || ice_contrast < 0.0
+    {
+        return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
+    }
     let is_combined = match view {
         "combined" => true,
         "biome" => false,
@@ -1316,7 +1327,7 @@ pub fn render_biome_or_combined(
     want_png,
     want_rgb,
     stroke_scale_override=1.0,
-    radiative_factor=1.0,
+    radiative_factor=None,
     pressure_factor=1.0,
     year_factor_land=1.0,
     year_factor_ocean=1.0,
@@ -1367,13 +1378,21 @@ pub fn render_elevation(
     want_png: bool,
     want_rgb: bool,
     stroke_scale_override: f64,
-    radiative_factor: f64,
+    radiative_factor: Option<f64>,
     pressure_factor: f64,
     year_factor_land: f64,
     year_factor_ocean: f64,
     ice_contrast: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
-    let _ = solar_multiplier;
+    let radiative_factor = radiative_factor.unwrap_or_else(|| solar_multiplier.powf(0.25));
+    if !radiative_factor.is_finite() || radiative_factor <= 0.0
+        || !pressure_factor.is_finite() || pressure_factor <= 0.0
+        || !year_factor_land.is_finite() || year_factor_land <= 0.0
+        || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
+        || !ice_contrast.is_finite() || ice_contrast < 0.0
+    {
+        return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
+    }
     if grid_spacing_rad <= 0.0 || !grid_spacing_rad.is_finite() {
         return Err(PyValueError::new_err("grid_spacing_rad must be positive and finite"));
     }

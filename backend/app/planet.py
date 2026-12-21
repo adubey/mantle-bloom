@@ -170,6 +170,13 @@ def radiative_factor(
     return float(min(max(factor, RADIATIVE_FACTOR_MIN), RADIATIVE_FACTOR_MAX))
 
 
+def scale_radiative_temperature_c(calibrated_c, factor: float):
+    """Apply a precomputed radiative factor in Kelvin, short-circuiting at exactly 1.0."""
+    if factor == 1.0:
+        return calibrated_c
+    return (calibrated_c + 273.15) * factor - 273.15
+
+
 def radiative_temperature_c(
     world: "World | None",
     calibrated_c,
@@ -191,9 +198,7 @@ def radiative_temperature_c(
         solar_multiplier=solar_multiplier,
         greenhouse_optical_depth=greenhouse_optical_depth,
     )
-    if factor == 1.0:
-        return calibrated_c
-    return (calibrated_c + 273.15) * factor - 273.15
+    return scale_radiative_temperature_c(calibrated_c, factor)
 
 
 @lru_cache(maxsize=64)
@@ -348,7 +353,9 @@ def _clipped_sine_integral_short(base: float, amplitude: float, theta_a: float, 
         if value >= 90.0:
             total += 90.0 * (hi - lo)
         else:
-            total += base * (hi - lo) + amplitude * (math.cos(lo) - math.cos(hi))
+            delta = hi - lo
+            # Stable identity for cos(lo) - cos(hi): avoids cancellation for tiny spans.
+            total += base * delta + amplitude * 2.0 * math.sin(0.5 * (lo + hi)) * math.sin(0.5 * delta)
     return total
 
 
@@ -362,6 +369,8 @@ def _clipped_sine_integral(base: float, amplitude: float, theta_a: float, theta_
     total = cycles * _clipped_sine_integral_short(base, amplitude, 0.0, _TWO_PI)
     if residual > 0.0:
         start = theta_a % _TWO_PI
+        if start > math.pi:
+            start -= _TWO_PI
         total += _clipped_sine_integral_short(base, amplitude, start, start + residual)
     return total
 
@@ -392,11 +401,12 @@ def effective_axial_tilt_deg(
     if dt == 0.0:
         return _tilt_at(base, amplitude, period, t)
     span = _TWO_PI * dt / period
-    # Phase-span cancellation at mature ages: compute the span from dt directly and reduce
-    # the start phase modulo one period (PR #1284 review).
-    start_phase = (_TWO_PI * ((t - dt) % period)) / period
-    if span <= 1e-15:
+    # Tiny spans change the tilt by at most amplitude * span; below this bound the
+    # instantaneous tilt is exact to well under G2's 1e-6 deg tolerance.
+    if span <= 1e-12:
         return _tilt_at(base, amplitude, period, t)
+    end_phase = _TWO_PI * (t % period) / period
+    start_phase = end_phase - span
     integral = _clipped_sine_integral(base, amplitude, start_phase, start_phase + span)
     return float(integral / span)
 
@@ -428,20 +438,11 @@ def star_ice_contrast(world: "World | None") -> float:
     return star_spectrum(temperature).ice_contrast
 
 
-def uses_legacy_saturation(world: "World | None") -> bool:
-    """True at Earth surface pressure; the helper guards above 90 °C on that path too.
-
-    Keeping the legacy Earth-calibrated column at default pressure preserves G0 bit parity
-    and continuity for small solar/star perturbations; non-default pressures use the
-    ideal-gas column with the 0.9×pressure cap (RFC 0025 §2).
-    """
-    if world is None:
-        return True
-    return _field(world, "atmosphere_pressure_bar", EARTH_ATMOSPHERE_PRESSURE_BAR) == EARTH_ATMOSPHERE_PRESSURE_BAR
-
-
 def rotation_scale(world: "World | None" = None, omega_rad_s: float | None = None) -> float:
     """Ω·R relative to Earth's physical rotation rate and radius."""
+    earth_radius = _field(world, "planet_radius_km", EARTH_RADIUS_KM) == EARTH_RADIUS_KM
+    if omega_rad_s is None and earth_radius and _field(world, "day_length_hours", EARTH_DAY_HOURS) == EARTH_DAY_HOURS:
+        return 1.0
     omega = angular_velocity_rad_s(world, "wind") if omega_rad_s is None else float(omega_rad_s)
     earth_omega = _TWO_PI / (EARTH_DAY_HOURS * 3600.0)
     return (omega * radius_m(world)) / (earth_omega * EARTH_RADIUS_M)
@@ -451,8 +452,11 @@ def belt_latitudes(
     world: "World | None" = None, omega_rad_s: float | None = None
 ) -> tuple[float, float]:
     """Bounded subtropical/subpolar pressure-belt latitudes (RFC 0025 §7)."""
-    if omega_rad_s is None and _field(world, "day_length_hours", EARTH_DAY_HOURS) == EARTH_DAY_HOURS:
-        if _field(world, "planet_radius_km", EARTH_RADIUS_KM) == EARTH_RADIUS_KM:
+    earth_radius = _field(world, "planet_radius_km", EARTH_RADIUS_KM) == EARTH_RADIUS_KM
+    if earth_radius:
+        if omega_rad_s is None and _field(world, "day_length_hours", EARTH_DAY_HOURS) == EARTH_DAY_HOURS:
+            return 30.0, 60.0
+        if omega_rad_s == LEGACY_OMEGA_RAD_S["wind"]:
             return 30.0, 60.0
     scale = rotation_scale(world, omega_rad_s=omega_rad_s)
     if not math.isfinite(scale) or scale <= 0.0:

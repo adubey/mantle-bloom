@@ -181,27 +181,22 @@ def solve_lfpm_humidity_rates(n, pairs, rates, beta, tau_c_s, tau_f_s, *,
                         preconditioner_seconds=preconditioner_seconds)
 
 
-R_VAPOR_J_KG_K = 461.5
-
-
 def saturation_column(temp_c, mixing_depth_m=2000.0, surface_pressure_pa=None):
     """Return saturated water vapor in kg/m² at the bulk-layer temperature.
 
-    With `surface_pressure_pa` given, this is the ideal-gas column `e_sat/(R_v T) * depth`
-    with `e_sat` capped at 0.9 × surface pressure (RFC 0025 §2's thermodynamic guard, which
-    has no dry-air-pressure pole). With no pressure (the legacy call shape used by the
-    Earth-default parity path and existing offline probes), it keeps the exact legacy
-    formula below 90 °C and falls back to the guarded ideal-gas form above that, so the
-    pole near 128 °C is unreachable.
+    The Earth-calibrated column is capped at `0.9 × min(surface pressure, 1 atm)`, which
+    removes the dry-air-pressure pole near 128 °C without changing Earth-default arithmetic
+    or making the column jump at the default pressure or at 90 °C (RFC 0025 §2's
+    "documented ceiling" guard; PR #1284 review). The Magnus fit is masked below -200 °C,
+    where its denominator crosses zero; that region is far below any supported climate.
     """
     temp_c = np.asarray(temp_c, dtype=float)
-    e_sat = 610.94 * np.exp(17.625 * temp_c / (temp_c + 243.04))
-    safe_t_k = np.clip(temp_c + 273.15, 1e-6, None)
-    if surface_pressure_pa is None:
-        legacy = (1.2 * mixing_depth_m) * 0.622 * e_sat / (101325.0 - 0.378 * e_sat)
-        capped = np.minimum(e_sat, 0.9 * 101325.0)
-        ideal = capped / (R_VAPOR_J_KG_K * safe_t_k) * mixing_depth_m
-        return np.where(temp_c < 90.0, legacy, ideal)
-    pressure = max(float(surface_pressure_pa), 1e-6)
-    capped = np.minimum(e_sat, 0.9 * pressure)
-    return capped / (R_VAPOR_J_KG_K * safe_t_k) * mixing_depth_m
+    pressure = 101325.0 if surface_pressure_pa is None else max(float(surface_pressure_pa), 1e-6)
+    safe_temp = np.maximum(temp_c, -200.0)
+    e_sat = np.where(
+        temp_c < -200.0,
+        0.0,
+        610.94 * np.exp(17.625 * safe_temp / (safe_temp + 243.04)),
+    )
+    capped = np.minimum(e_sat, 0.9 * min(pressure, 101325.0))
+    return (1.2 * mixing_depth_m) * 0.622 * capped / (101325.0 - 0.378 * capped)

@@ -166,3 +166,26 @@ def test_stale_module_missing_biome_exports_falls_back(caplog):
     assert resolved is None
     assert "smooth_biome_field_blend_rs" in caplog.text
     assert "bin/build_rust.py" in caplog.text
+
+
+def test_biome_kernels_match_python_with_non_default_forcing_factors(monkeypatch):
+    rng = np.random.default_rng(11)
+    h, w = 24, 48
+    is_ocean = rng.random((h, w)) < 0.35
+    temp = np.linspace(-20.0, 25.0, h)[:, None] + rng.normal(0.0, 2.0, (h, w))
+    precip = np.exp(rng.uniform(3.0, 8.0, (h, w)))
+    elev = np.where(is_ocean, -2000.0, rng.uniform(0.0, 3500.0, (h, w)))
+    lat = np.linspace(88.0, -88.0, h)
+    kwargs = dict(
+        lat_deg=lat, axial_tilt_deg=27.0, pressure_factor=0.8, year_factor=1.1,
+    )
+    rs_ids, rs_share, rs_ru = biomes.smooth_biome_field_blend(
+        temp, precip, elev, np.zeros_like(elev), is_ocean, **kwargs,
+    )
+    monkeypatch.setattr(_biomes_rust, "RUST_AVAILABLE", False)
+    py_ids, py_share, py_ru = biomes.smooth_biome_field_blend(
+        temp, precip, elev, np.zeros_like(elev), is_ocean, **kwargs,
+    )
+    np.testing.assert_array_equal(rs_ids, py_ids)
+    np.testing.assert_array_equal(rs_ru, py_ru)
+    np.testing.assert_allclose(rs_share, py_share, rtol=1e-12, atol=1e-12)

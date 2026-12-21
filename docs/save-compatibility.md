@@ -182,7 +182,12 @@ copy with ages read from the ridges and cratons at the save's time.
 `year_length_earth_years`). Older saves fall through to the class defaults. A save without
 `reference_water_volume_m3` backfills it from its loaded total water budget so multiplier 1.0
 keeps the saved shoreline; a saved zero reference stays zero, and new saves carry the
-generation-time snapshot.
+generation-time snapshot. `solar_multiplier` now scales the calibrated sea-level temperature
+through the fourth-root radiative factor in Kelvin rather than the old linear heating-index
+multiply, so saves with a non-default sun step under the new convention; a pre-RFC-0025
+cached climate at non-default solar is dropped on load and recomputed on first use, while
+default-Earth caches stay valid. `water_inventory_multiplier` is applied from the water
+inventory milestone onward.
 
 **Fields a build retires.** A v5 save rebuilds each saved dataclass, such as the hydrology
 cache, from its saved fields, so a field this build no longer declares would fail the load.

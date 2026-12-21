@@ -60,21 +60,27 @@ def annual_balance(
 
 def climate_grid_balance(
     world: World, latitude: np.ndarray, ocean_temperature_c: np.ndarray, is_ocean: np.ndarray,
+    *, forcing: "climate.ClimateForcing | None" = None,
 ) -> SeaIce:
     """Diagnose D6 sea ice from the finished climate fields, for display and reporting."""
-    effective_tilt = planet.effective_axial_tilt_deg(world)
+    forcing = forcing if forcing is not None else climate.ClimateForcing.from_world(world)
+    effective_tilt = forcing.effective_axial_tilt_deg
     heating = climate.compute_heating_index(latitude, effective_tilt, 1.0)
-    ocean_baseline_c = climate.compute_ocean_temperature_baseline(heating, len(latitude), 1, world=world)
-    sea_level_air_c = climate.compute_land_temperature(heating, np.zeros((len(latitude), 1)), world=world)
+    ocean_baseline_c = planet.scale_radiative_temperature_c(
+        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating[:, None], forcing.radiative_factor,
+    )
+    sea_level_air_c = planet.scale_radiative_temperature_c(
+        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating[:, None], forcing.radiative_factor,
+    )
     # Climate cools both baselines equally. Their difference stays fixed, so the sampled
     # SST supplies both the current anomaly and the cooling of this climate snapshot.
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
     amplitude_c = biomes.seasonal_temp_amplitude(
         latitude, np.zeros_like(latitude), effective_tilt,
-        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_ocean(world),
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
     )
     return annual_balance(
-        temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=planet.star_ice_contrast(world),
+        temperature_c, amplitude_c[:, None], is_ocean, ice_contrast=forcing.ice_contrast,
     )
 
 
@@ -108,23 +114,27 @@ def _bilinear_sample_points(field: np.ndarray, lat_deg: np.ndarray, lon_deg: np.
 
 def balance_at(
     world: World, lat_deg: np.ndarray, ocean_temperature_c: np.ndarray, is_ocean: np.ndarray,
+    *, forcing: "climate.ClimateForcing | None" = None,
 ) -> SeaIce:
     """Evaluate D6 sea ice at arbitrary points matching `ocean_temperature_c`'s shape."""
+    forcing = forcing if forcing is not None else climate.ClimateForcing.from_world(world)
     lat = np.asarray(lat_deg, dtype=float)
     flat_lat = lat.reshape(-1)
-    effective_tilt = planet.effective_axial_tilt_deg(world)
+    effective_tilt = forcing.effective_axial_tilt_deg
     heating = climate.compute_heating_index(flat_lat, effective_tilt, 1.0)
-    ocean_baseline_c = climate.compute_ocean_temperature_baseline(heating, len(flat_lat), 1, world=world)[:, 0].reshape(lat.shape)
-    sea_level_air_c = climate.compute_land_temperature(
-        heating, np.zeros((len(flat_lat), 1)), world=world
-    )[:, 0].reshape(lat.shape)
+    ocean_baseline_c = planet.scale_radiative_temperature_c(
+        climate.WATER_TEMP_MIN_C + climate.WATER_TEMP_RANGE_C * heating, forcing.radiative_factor,
+    ).reshape(lat.shape)
+    sea_level_air_c = planet.scale_radiative_temperature_c(
+        climate.LAND_TEMP_MIN_C + climate.LAND_TEMP_RANGE_C * heating, forcing.radiative_factor,
+    ).reshape(lat.shape)
     temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c)
     amplitude_c = biomes.seasonal_temp_amplitude(
         lat, np.zeros_like(lat), effective_tilt,
-        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_ocean(world),
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_ocean,
     )
     return annual_balance(
-        temperature_c, amplitude_c, is_ocean, ice_contrast=planet.star_ice_contrast(world),
+        temperature_c, amplitude_c, is_ocean, ice_contrast=forcing.ice_contrast,
     )
 
 
@@ -134,7 +144,7 @@ def sample_smooth(
 ) -> SeaIce:
     """Evaluate D6 sea ice at display resolution using bilinearly interpolated SST."""
     sst = _bilinear_sample_points(fields.ocean_temperature_c, lat_deg, lon_deg)
-    return balance_at(world, lat_deg, sst, is_ocean)
+    return balance_at(world, lat_deg, sst, is_ocean, forcing=climate.forcing_for_fields(world, fields))
 
 
 def sample(
@@ -145,7 +155,10 @@ def sample(
     Where a finer map resolves ocean within a coarse land cell, the climate grid has zero
     current anomaly there. The sea-level temperature and maritime seasonality still apply.
     """
-    balance = climate_grid_balance(world, fields.lat_deg, fields.ocean_temperature_c, np.ones_like(fields.is_ocean))
+    balance = climate_grid_balance(
+        world, fields.lat_deg, fields.ocean_temperature_c, np.ones_like(fields.is_ocean),
+        forcing=climate.forcing_for_fields(world, fields),
+    )
     return SeaIce(
         balance.temperature_c[row, col],
         is_ocean & balance.perennial[row, col],

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, planet, plates, projections
+from . import geometry, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
 from .spatial_index import SpatialIndex
@@ -351,6 +351,7 @@ def build_render_snapshot(
     river_from, river_to, river_wf, river_ca, river_cf = _extract_river_arrays(world)
     grid_h, grid_w = render_image.biome_grid_dimensions(world.climate_density)
     grid_spacing = min(render_image.GRID_SPACING_RAD, line_spacing_rad(world.node_density))
+    forcing = climate.forcing_for_fields(world, fields)
 
     return RenderSnapshot(
         view=view,
@@ -363,13 +364,13 @@ def build_render_snapshot(
         grid_w=int(grid_w),
         grid_spacing_rad=float(grid_spacing),
         sea_level_m=float(world.sea_level_m),
-        axial_tilt_deg=float(planet.effective_axial_tilt_deg(world)),
+        axial_tilt_deg=float(forcing.effective_axial_tilt_deg),
         solar_multiplier=float(world.solar_multiplier),
-        radiative_factor=float(planet.radiative_factor(world)),
-        pressure_factor=float(planet.pressure_factor(world)),
-        year_factor_land=float(planet.year_factor_land(world)),
-        year_factor_ocean=float(planet.year_factor_ocean(world)),
-        ice_contrast=float(planet.star_ice_contrast(world)),
+        radiative_factor=float(forcing.radiative_factor),
+        pressure_factor=float(forcing.pressure_factor),
+        year_factor_land=float(forcing.year_factor_land),
+        year_factor_ocean=float(forcing.year_factor_ocean),
+        ice_contrast=float(forcing.ice_contrast),
         smooth_sea_ice=bool(smooth_sea_ice),
         soft_sea_ice_edge=bool(soft_sea_ice_edge),
         show_mountains=bool(show_mountains),

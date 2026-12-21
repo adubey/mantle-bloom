@@ -682,3 +682,34 @@ def test_ocean_temperature_uses_shared_radiative_helper():
     expected = (base + 273.15) * factor - 273.15
     np.testing.assert_allclose(ocean[:, 0], expected)
     np.testing.assert_allclose(ocean[:, 1], expected)
+
+
+def test_paused_climate_keeps_forcing_snapshot_for_renderers():
+    from app import persistence, planet
+
+    plate = globe_plate("continental", elevation=lambda xyz: np.where(xyz[:, 0] > 0, 600.0, -500.0))
+    world = World(
+        seed=12, plates=[plate], climate_density=0.5,
+        axial_tilt_deg=20.0, obliquity_wobble_deg=10.0, obliquity_wobble_period_years=1000.0,
+    )
+    fields = climate.compute_climate(world, height=30, width=60)
+    world.climate_cache = fields
+    assert fields.forcing is not None
+    before_tilt = fields.forcing.effective_axial_tilt_deg
+    lat = np.array([30.0])
+    lon = np.array([0.0])
+    ocean = np.array([True])
+    before = sea_ice.sample_smooth(world, fields, lat, lon, ocean)
+    world.simulate_plate_movement = False
+    world.simulate_climate_biomes = False
+    step_world(world, 250.0)
+    assert world.elapsed_years == 250.0 and world.last_step_years == 250.0
+    assert planet.effective_axial_tilt_deg(world) != pytest.approx(before_tilt)
+    after = sea_ice.sample_smooth(world, fields, lat, lon, ocean)
+    np.testing.assert_array_equal(after.temperature_c, before.temperature_c)
+    np.testing.assert_array_equal(after.fraction, before.fraction)
+    assert climate.compute_climate_cached(world) is fields
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.climate_cache is not None and loaded.climate_cache.forcing == fields.forcing
+    fresh = climate.compute_climate(loaded, height=30, width=60)
+    assert fresh.forcing.effective_axial_tilt_deg != pytest.approx(before_tilt)

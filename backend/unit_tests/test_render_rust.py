@@ -215,3 +215,22 @@ def test_stale_rust_module_missing_render_exports_falls_back_cleanly(caplog):
         resolved = _render_rust._resolve_rust_module(SimpleNamespace(step_ice=object()))
     assert resolved is None
     assert "bin/build_rust.py" in caplog.text
+
+
+def test_nondefault_forcing_render_parity(monkeypatch):
+    w = stepped_world(seed=11, steps=1)
+    w.solar_multiplier = 1.3
+    w.greenhouse_optical_depth = 0.9
+    w.star_temperature_k = 4500.0
+    w.atmosphere_pressure_bar = 0.8
+    w.year_length_earth_years = 1.5
+    w.obliquity_wobble_deg = 5.0
+    w.obliquity_wobble_period_years = 1000.0
+    w.climate_cache = None
+    climate.compute_climate_cached(w)
+    rust_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
+    force_python(monkeypatch)
+    py_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
+    np.testing.assert_array_equal(rust_img[:, :, 3], py_img[:, :, 3])
+    diff = np.abs(rust_img[:, :, :3].astype(np.int16) - py_img[:, :, :3].astype(np.int16))
+    assert float(diff.mean()) <= 1.5

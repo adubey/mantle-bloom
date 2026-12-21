@@ -1,4 +1,5 @@
 use numpy::{PyArray1, PyReadonlyArray1};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use rayon::prelude::*;
@@ -397,6 +398,9 @@ pub fn step_ice<'py>(
     dijkstra_limit_m: Option<f64>,
     ice_contrast: f64,
 ) -> PyResult<Py<PyAny>> {
+    if !ice_contrast.is_finite() || ice_contrast < 0.0 {
+        return Err(PyValueError::new_err("ice_contrast must be finite and nonnegative"));
+    }
     let area = area_m2.as_slice()?;
     let elev = elevation.as_slice()?;
     let defl = prior_deflection_m.as_slice()?;

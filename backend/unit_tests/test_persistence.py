@@ -1052,3 +1052,22 @@ def test_interrupted_jam_round_trips_v5_save_bit_identically():
     np.testing.assert_array_equal(loaded.slab_inventory.depth_m, world.slab_inventory.depth_m)
     np.testing.assert_array_equal(loaded.slab_inventory.position, world.slab_inventory.position)
     np.testing.assert_array_equal(loaded.slab_inventory.volume_m3, world.slab_inventory.volume_m3)
+
+
+def test_pre_rfc_nondefault_solar_climate_cache_is_dropped_on_load():
+    from app.hydroclimate import climate
+
+    world = generate_world(seed=3, num_plates=4, node_density=0.3, climate_density=0.3, cratons_first=False)
+    world.solar_multiplier = 1.5
+    fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+    fields.forcing = None
+    world.climate_cache = fields
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.climate_cache is None
+    pickle_data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world})
+    assert persistence.load_world_bytes(pickle_data).climate_cache is None
+    # A pre-RFC cache at default solar stays valid (Earth parity).
+    world.solar_multiplier = 1.0
+    world.climate_cache = fields
+    kept = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert kept.climate_cache is not None

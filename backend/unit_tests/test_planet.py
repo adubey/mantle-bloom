@@ -158,6 +158,15 @@ def test_wobble_complete_period_splitting_and_instantaneous_tilt():
         planet.effective_axial_tilt_deg(_world(obliquity_wobble_deg=float("nan")))
     with pytest.raises(ValueError):
         planet.effective_axial_tilt_deg(_world(obliquity_wobble_deg=-1.0))
+    # Nonzero-phase tiny steps at the longest period stay stable and converge to instantaneous tilt.
+    longest = _world(axial_tilt_deg=40.0, obliquity_wobble_deg=30.0,
+                     obliquity_wobble_period_years=1_000_000.0)
+    t_end = 4_000_900_000.0
+    instant = planet.effective_axial_tilt_deg(longest, elapsed_years=t_end, last_step_years=0.0)
+    for dt in (1e-7, 1e-9):
+        value = planet.effective_axial_tilt_deg(longest, elapsed_years=t_end, last_step_years=dt)
+        assert math.isfinite(value)
+        assert value == pytest.approx(instant, abs=1e-6)
 
 
 @pytest.mark.parametrize("cycles", [0.25, 0.5, 1.0, 1.5])
@@ -296,7 +305,7 @@ def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
 
 def test_rotation_belts_scale_and_clip_with_day_length_and_radius():
     assert planet.belt_latitudes(_world()) == (30.0, 60.0)
-    assert planet.rotation_scale(_world()) == pytest.approx(1.0, abs=1e-5)
+    assert planet.rotation_scale(_world()) == 1.0
     slow_sub, slow_subp = planet.belt_latitudes(_world(day_length_hours=48.0))
     assert slow_sub == 60.0 and slow_subp == 80.0
     fast_sub, fast_subp = planet.belt_latitudes(_world(day_length_hours=4.0))
@@ -313,6 +322,7 @@ def test_star_ice_contrast_and_radiative_overrides():
     assert planet.radiative_temperature_c(None, 15.0, solar_multiplier=2.0) == pytest.approx(
         (15.0 + 273.15) * 2.0**0.25 - 273.15
     )
-    assert planet.uses_legacy_saturation(_world())
-    assert planet.uses_legacy_saturation(_world(solar_multiplier=2.0))
-    assert not planet.uses_legacy_saturation(_world(atmosphere_pressure_bar=0.5))
+    assert planet.scale_radiative_temperature_c(15.0, 1.0) == 15.0
+    assert planet.scale_radiative_temperature_c(15.0, 2.0) == pytest.approx(
+        (15.0 + 273.15) * 2.0 - 273.15
+    )

@@ -37,7 +37,7 @@ import av
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from . import _render_rust, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, planet, plates, plumes, projections, trace
+from . import _render_rust, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
 from .hydroclimate import biomes, climate, coastline, geology, hydrology, ice_sheet, sea_ice, volcanism
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
 from .spatial_index import SpatialIndex
@@ -983,10 +983,11 @@ def _perennial_lake_on_surface(
         fields.air_temperature_c[row, col], fields.elevation_m[row, col], water_elevation,
     )
     continentality = biomes.grid_continentality(fields.is_ocean)[row, col]
+    forcing = climate.forcing_for_fields(world, fields)
     amplitude = biomes.seasonal_temp_amplitude(
-        fields.lat_deg[row], continentality, planet.effective_axial_tilt_deg(world),
+        fields.lat_deg[row], continentality, forcing.effective_axial_tilt_deg,
         relief_m=elevation - world.sea_level_m,
-        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_land(world),
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
     )
     return (lake_cap > 0.0) & (hydrology.seasonal_fraction_above(temperature, amplitude) == 0.0)
 
@@ -1006,7 +1007,10 @@ def _surface_ice(
     ocean_water = is_ocean & (glacier_depth == 0.0)
     if smooth_sea_ice:
         if lat_deg is not None and ocean_temperature_c is not None:
-            sea = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, ocean_water)
+            sea = sea_ice.climate_grid_balance(
+                world, lat_deg, ocean_temperature_c, ocean_water,
+                forcing=climate.forcing_for_fields(world, fields),
+            )
         else:
             sea = sea_ice.sample_smooth(world, fields, lat_d, lon_d, ocean_water)
     else:
@@ -1050,9 +1054,10 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
     coast_mismatch = bool(is_ocean[0] != fields.is_ocean[row[0], col[0]])
     if ice.glacier_depth_m[0] > 0.0 or ice.lake[0] or (coast_mismatch and not is_ocean[0]):
         continentality = biomes.grid_continentality(fields.is_ocean)[row, col]
+        forcing = climate.forcing_for_fields(world, fields)
         climate_ids = biomes.classify_koppen(
-            temperature, precipitation, lat, continentality, planet.effective_axial_tilt_deg(world),
-            pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_land(world),
+            temperature, precipitation, lat, continentality, forcing.effective_axial_tilt_deg,
+            pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         )
     elif coast_mismatch or ice.sea.perennial[0] or climate_ids[0] == biomes.POLAR_SEA_ICE:
         coast_distance = biomes.grid_dist_to_land_rad(fields.is_ocean)[row, col]
@@ -2108,10 +2113,11 @@ def _classify_biome_grid(
         if soft_sea_ice_edge
         else None
     )
+    forcing = climate.forcing_for_fields(world, fields)
     winner_ids, winner_share, runner_up_ids = biomes.smooth_biome_field_blend(
         display_temp, precip, surface, biomes.grid_slope(surface, lat_deg), climate_ocean, world.sea_level_m,
-        lat_deg=lat_deg, axial_tilt_deg=planet.effective_axial_tilt_deg(world),
-        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_land(world),
+        lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         has_sea_ice=has_sea_ice,
         sea_ice_weight=sea_ice_weight,
     )

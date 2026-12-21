@@ -906,3 +906,12 @@ def test_surface_climate_ice_contrast_scales_surface_melt():
     np.testing.assert_allclose(acc_high, acc_normal)
     assert sm_high[0] >= sm_normal[0]
     assert sm_high[0] > 0.0
+
+
+def test_surface_climate_ice_contrast_zero_is_finite_and_zero_melt():
+    climate = ice_sheet.SurfaceClimate(
+        np.array([1000.0]), np.array([2.0]), np.array([5.0]), np.ones(1, dtype=bool), ice_contrast=0.0,
+    )
+    _acc, surface_melt, _basal = climate.rates(np.array([100.0]))
+    assert np.all(np.isfinite(surface_melt))
+    assert surface_melt[0] == 0.0

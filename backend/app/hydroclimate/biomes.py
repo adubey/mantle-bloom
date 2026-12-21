@@ -325,7 +325,8 @@ def seasonal_temp_amplitude(
     if relief_m is not None:
         relief_km = np.clip(np.asarray(relief_m, dtype=float), 0.0, None) / 1000.0
         amplitude = amplitude + np.minimum(_SEASON_RELIEF_GAIN_C_PER_KM * relief_km, _SEASON_RELIEF_MAX_C)
-    return tilt_factor * np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C) * pressure_factor * year_factor
+    seasonal_factor = pressure_factor * year_factor
+    return tilt_factor * np.minimum(amplitude, _SEASON_MAX_AMPLITUDE_C) * seasonal_factor
 
 
 def _precip_season(lat_deg: np.ndarray, season_strength: float | np.ndarray = 1.0) -> tuple[np.ndarray, np.ndarray]:

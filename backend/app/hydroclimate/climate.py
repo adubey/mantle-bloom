@@ -82,6 +82,37 @@ class ClimateMoistureHistory:
     moisture_layer_count: int = 1
 
 
+@dataclass(frozen=True)
+class ClimateForcing:
+    """Forcing scalars captured with a climate snapshot (RFC 0025 §5)."""
+
+    effective_axial_tilt_deg: float
+    pressure_factor: float
+    year_factor_land: float
+    year_factor_ocean: float
+    radiative_factor: float
+    spectral_gain: float
+    ice_contrast: float
+
+    @classmethod
+    def from_world(cls, world: "World") -> "ClimateForcing":
+        star_temperature = getattr(world, "star_temperature_k", planet.EARTH_SOLAR_TEMP_K)
+        return cls(
+            effective_axial_tilt_deg=planet.effective_axial_tilt_deg(world),
+            pressure_factor=planet.pressure_factor(world),
+            year_factor_land=planet.year_factor_land(world),
+            year_factor_ocean=planet.year_factor_ocean(world),
+            radiative_factor=planet.radiative_factor(world),
+            spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
+            ice_contrast=planet.star_ice_contrast(world),
+        )
+
+
+def forcing_for_fields(world: "World", fields: "ClimateFields") -> ClimateForcing:
+    forcing = getattr(fields, "forcing", None)
+    return forcing if forcing is not None else ClimateForcing.from_world(world)
+
+
 @dataclass
 class ClimateFields:
     lat_deg: np.ndarray  # (H,)
@@ -107,6 +138,8 @@ class ClimateFields:
     # temperature. A class-level default so a climate_cache pickled before it existed loads.
     insolation_w_m2: np.ndarray | None = None
     moisture_history: ClimateMoistureHistory | None = None
+    # Forcing snapshot used to solve this climate (RFC 0025). None on pre-RFC caches.
+    forcing: ClimateForcing | None = None
 
 
 # ---------------------------------------------------------------------------------------
@@ -684,10 +717,15 @@ def compute_climate(
         node_cloud = plates.gather_node_positions(world.plates)
     elevation_m, is_ocean, lake_depth_m, _, _ = _sample_elevation_and_crust(world, world_xyz, node_cloud=node_cloud)
 
-    effective_tilt = planet.effective_axial_tilt_deg(world)
+    forcing = ClimateForcing.from_world(world)
+    effective_tilt = forcing.effective_axial_tilt_deg
     insolation_row = compute_heating_index(lat_deg, effective_tilt, 1.0)
-    land_temperature_c = compute_land_temperature(insolation_row, elevation_m, world=world)
-    ocean_baseline_c = compute_ocean_temperature_baseline(insolation_row, height, width, world=world)
+    land_temperature_c = compute_land_temperature(
+        insolation_row, elevation_m, world=world, spectral_gain=forcing.spectral_gain,
+    )
+    ocean_baseline_c = compute_ocean_temperature_baseline(
+        insolation_row, height, width, world=world, spectral_gain=forcing.spectral_gain,
+    )
 
     cooling = ice_age_cooling_c(world)
     land_temperature_c -= cooling
@@ -736,28 +774,32 @@ def compute_climate(
         precipitation_mm=precipitation_mm,
         biome_ids=classify_surface_biomes(
             world, lat_deg, elevation_m, is_ocean, air_temperature_c, ocean_temperature_c, precipitation_mm,
+            forcing=forcing,
         ),
         swell_rows=swell_rows,
         swell_cols=swell_cols,
         insolation_w_m2=compute_insolation_w_m2(lat_deg, effective_tilt, world.solar_multiplier),
         moisture_history=moisture_history,
+        forcing=forcing,
     )
 
 
 def classify_surface_biomes(
     world: World, lat_deg: np.ndarray, elevation_m: np.ndarray, is_ocean: np.ndarray,
     air_temperature_c: np.ndarray, ocean_temperature_c: np.ndarray, precipitation_mm: np.ndarray,
+    *, forcing: ClimateForcing | None = None,
 ) -> np.ndarray:
     """Classify finished climate for display and reporting, including D6 sea ice (#1014)."""
     from . import sea_ice
 
+    forcing = forcing if forcing is not None else ClimateForcing.from_world(world)
     display_temp = np.where(is_ocean, ocean_temperature_c, air_temperature_c)
     slope = biomes.grid_slope(elevation_m, lat_deg)
-    ice = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, is_ocean)
+    ice = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, is_ocean, forcing=forcing)
     return biomes.smooth_biome_field(
         display_temp, precipitation_mm, elevation_m, slope, is_ocean, world.sea_level_m,
-        lat_deg=lat_deg, axial_tilt_deg=planet.effective_axial_tilt_deg(world),
-        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_land(world),
+        lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
     )
 

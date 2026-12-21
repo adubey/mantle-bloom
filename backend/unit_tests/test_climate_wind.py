@@ -175,22 +175,33 @@ def test_rust_and_numpy_fallback_match_to_roundoff(monkeypatch):
     land = xyz[:, 0] > 0.0
     terrain = np.where(land, 1500.0 * np.exp(-0.5 * ((xyz[:, 0] - 0.4) / 0.2) ** 2), 0.0)
 
-    native = climate_wind.compute_seasonal_winds(
-        terrain, land, 23.5, climate_density=1.0, geometry=geom
-    )
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-    monkeypatch.setattr(fluid_dynamics_healpix, "_rust_cfd", None)
-    fallback = climate_wind.compute_seasonal_winds(
-        terrain, land, 23.5, climate_density=1.0, geometry=geom
-    )
+    def fallback_for(**kwargs):
+        with monkeypatch.context() as patch:
+            patch.setattr(_climate_rust, "has_kernel", lambda _name: False)
+            patch.setattr(fluid_dynamics_healpix, "_rust_cfd", None)
+            return climate_wind.compute_seasonal_winds(
+                terrain, land, 23.5, climate_density=1.0, geometry=geom, **kwargs
+            )
 
-    for s_nat, s_fb in zip(native.seasons, fallback.seasons, strict=True):
-        np.testing.assert_allclose(s_nat.u, s_fb.u, rtol=1e-11, atol=1e-11)
-        np.testing.assert_allclose(s_nat.v, s_fb.v, rtol=1e-11, atol=1e-11)
-        np.testing.assert_allclose(s_nat.u_eff, s_fb.u_eff, rtol=1e-11, atol=1e-11)
-        assert abs(s_nat.max_force_residual - s_fb.max_force_residual) < 1e-12
-    np.testing.assert_allclose(native.annual_wind_u, fallback.annual_wind_u, rtol=1e-11, atol=1e-11)
-    np.testing.assert_allclose(native.annual_wind_v, fallback.annual_wind_v, rtol=1e-11, atol=1e-11)
+    for kwargs in (
+        {},
+        dict(
+            omega_rad_s=5.0e-5, pressure_factor=0.8, year_factor_land=1.1,
+            year_factor_ocean=0.9, spectral_gain=1.05, greenhouse_optical_depth=0.9,
+            solar_multiplier=1.3,
+        ),
+    ):
+        native = climate_wind.compute_seasonal_winds(
+            terrain, land, 23.5, climate_density=1.0, geometry=geom, **kwargs
+        )
+        fallback = fallback_for(**kwargs)
+        for s_nat, s_fb in zip(native.seasons, fallback.seasons, strict=True):
+            np.testing.assert_allclose(s_nat.u, s_fb.u, rtol=1e-11, atol=1e-11)
+            np.testing.assert_allclose(s_nat.v, s_fb.v, rtol=1e-11, atol=1e-11)
+            np.testing.assert_allclose(s_nat.u_eff, s_fb.u_eff, rtol=1e-11, atol=1e-11)
+            assert abs(s_nat.max_force_residual - s_fb.max_force_residual) < 1e-12
+        np.testing.assert_allclose(native.annual_wind_u, fallback.annual_wind_u, rtol=1e-11, atol=1e-11)
+        np.testing.assert_allclose(native.annual_wind_v, fallback.annual_wind_v, rtol=1e-11, atol=1e-11)
 
 
 def test_wind_model_seam_and_input_validation():

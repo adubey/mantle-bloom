@@ -28,7 +28,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.spatial import ConvexHull, cKDTree
 
-from . import geometry, planet, plates
+from . import geometry, plates
 from .hydroclimate import biomes, climate, sea_ice
 from .world import World
 
@@ -227,10 +227,11 @@ def export_hexgrid(world: World, frequency: int) -> dict:
     ice = sea_ice.sample(world, climate_fields, row, col, is_ocean)
 
     slope = _hex_slope(centers_xyz, elevation_m, tiles)
+    forcing = climate.forcing_for_fields(world, climate_fields)
     biome_ids = biomes.classify_biomes(
         display_temp_c, precip_mm, elevation_m, slope, is_ocean, world.sea_level_m,
-        lat_deg=np.degrees(center_lat), axial_tilt_deg=planet.effective_axial_tilt_deg(world),
-        pressure_factor=planet.pressure_factor(world), year_factor=planet.year_factor_land(world),
+        lat_deg=np.degrees(center_lat), axial_tilt_deg=forcing.effective_axial_tilt_deg,
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         dist_to_land_rad=world.distance_from_land_approx(centers_xyz),
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
     )

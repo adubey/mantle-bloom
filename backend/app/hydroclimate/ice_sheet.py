@@ -336,14 +336,18 @@ class SurfaceClimate:
             snow_mm += self.bed_frozen_snow_mm
         snow_we = snow_mm * 1.0e-3
         pdd = 365.25 * hydrology.seasonal_positive_degrees(surface_c, self.seasonal_amplitude_c, 0.0)
-        snow_capacity = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * pdd * self.ice_contrast
+        ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast
+        snow_capacity = ddf_snow_m * pdd
         snow_melt = np.minimum(snow_we, snow_capacity)
-        pdd_left = np.where(
-            DDF_SNOW_MM_WATER_PER_DAY_K > 0.0,
-            np.maximum(pdd - snow_melt / (DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast), 0.0),
-            pdd,
+        if ddf_snow_m > 0.0:
+            pdd_left = np.maximum(pdd - snow_melt / ddf_snow_m, 0.0)
+        else:
+            pdd_left = pdd
+        ice_melt = np.where(
+            thickness > 0.0,
+            DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * self.ice_contrast * pdd_left,
+            0.0,
         )
-        ice_melt = np.where(thickness > 0.0, DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * pdd_left * self.ice_contrast, 0.0)
         frictional = 0.0 if self.frictional_heat_w_m2 is None else self.frictional_heat_w_m2
         basal = W_M2_TO_M_ICE_PER_YR * np.clip(basal_heat_w_m2(thickness, surface_c, frictional), 0.0, None)
         return snow_we * to_ice * 1.0e6, (snow_melt + ice_melt) * to_ice * 1.0e6, basal * 1.0e6

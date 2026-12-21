@@ -162,7 +162,7 @@ class SeasonalSurface:
             "coarse_start": coarse_start,
         }
         moisture_kwargs = {}
-        if not planet.uses_legacy_saturation(world):
+        if world.atmosphere_pressure_bar != planet.EARTH_ATMOSPHERE_PRESSURE_BAR:
             moisture_kwargs["surface_pressure_pa"] = world.atmosphere_pressure_bar * 1e5
         year_factor_ocean = planet.year_factor_ocean(world)
         if year_factor_ocean != 1.0:
