@@ -45,7 +45,6 @@ from scipy.spatial import cKDTree
 
 from . import geometry, lithosphere, mantle, worldsketch
 from .continent_layout import ContinentGeography
-from .elevation_lines import PLANET_RADIUS_KM
 from .layout_lattice import Lattice
 from .plate_partition import MICROPLATE_MIN_CELLS, PlatePartition
 
@@ -207,7 +206,7 @@ def painted_geography(
         _, labels = connected_components(sub, directed=False)
         land_idx = np.flatnonzero(land)
         continent[land_idx] = labels
-        shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / PLANET_RADIUS_KM / 2.0)
+        shelf_chord = 2.0 * np.sin(PAINTED_SHELF_KM / lat.planet_radius_km / 2.0)
         dist, nearest = cKDTree(lat.xyz[land_idx]).query(lat.xyz, distance_upper_bound=shelf_chord, workers=-1)
         shelf = ~land & np.isfinite(dist)
         if shelf_allowed is not None:
@@ -440,6 +439,7 @@ def pin_painted_coastline(world: "World", masks: worldsketch.SketchMasks) -> int
             plate.crust_type,
             target - elevation,
             fix,
+            gravity_m_s2=float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)),
         )
         plate.set_fields_on_plate(crustal_thickness_m=hc, elevation=new_elevation)
         moved += int(np.count_nonzero(fix))

@@ -125,11 +125,11 @@ _CUT_DESIGN = np.column_stack([np.cos(CUT_ANGLES) ** 2, np.sin(CUT_ANGLES) ** 2,
 _CUT_INVERSE = np.linalg.pinv(_CUT_DESIGN)
 
 
-def balanced_tangent_force(points, areas, force_n) -> np.ndarray:
+def balanced_tangent_force(points, areas, force_n, radius_m: float = RADIUS_M) -> np.ndarray:
     """Tangent force with its area-weighted rigid-rotation part removed, as `thin_shell.solve_thin_shell` does. The
     remainder has zero net torque, so a line cut through the plate sees only the part that stresses it."""
     tangent = force_n - np.sum(force_n * points, axis=1)[:, None] * points
-    xyz = points * RADIUS_M
+    xyz = points * float(radius_m)
     modes = np.stack([np.cross(axis, xyz) for axis in np.eye(3)], axis=2)  # (N, 3 xyz, 3 rotation axes)
     root = np.sqrt(np.maximum(areas, 1.0))
     design = (modes * root[:, None, None]).reshape(-1, 3)
@@ -138,12 +138,12 @@ def balanced_tangent_force(points, areas, force_n) -> np.ndarray:
     return tangent - areas[:, None] * (modes @ coefficients)
 
 
-def plane_frame(points: np.ndarray):
+def plane_frame(points: np.ndarray, radius_m: float = RADIUS_M):
     """Tangent frame at the plate's centroid and the cells' plane coordinates in metres."""
     centre = points.mean(axis=0)
     centre /= np.linalg.norm(centre)
     e_u, e_v = (axis[0] for axis in thin_shell._tangent_basis(centre[None, :]))
-    return e_u, e_v, RADIUS_M * np.column_stack([points @ e_u, points @ e_v])
+    return e_u, e_v, float(radius_m) * np.column_stack([points @ e_u, points @ e_v])
 
 
 def _line_resultants(coords, force_2d, areas, spacing_m, angle) -> np.ndarray:
@@ -162,10 +162,10 @@ def _line_resultants(coords, force_2d, areas, spacing_m, angle) -> np.ndarray:
     return beyond / width
 
 
-def cut_tensor(points, areas, balanced, spacing_m) -> np.ndarray:
+def cut_tensor(points, areas, balanced, spacing_m, radius_m: float = RADIUS_M) -> np.ndarray:
     """Proxy C: the membrane tensor (xx, yy, xy in each cell's `thin_shell._tangent_basis`, N/m) fitted to the
     line-cut resultants of the balanced force in six directions."""
-    e_u, e_v, coords = plane_frame(points)
+    e_u, e_v, coords = plane_frame(points, radius_m)
     force_2d = np.column_stack([balanced @ e_u, balanced @ e_v])
     resultants = np.column_stack([_line_resultants(coords, force_2d, areas, spacing_m, a) for a in CUT_ANGLES])
     frame = resultants @ _CUT_INVERSE.T  # (N, 3): xx, yy, xy in the (e_u, e_v) frame
@@ -246,10 +246,10 @@ def inherited_multiplier(belt, volcano, plume, fault, mark_power: float = 1.0) -
     return np.clip(m ** mark_power, MULTIPLIER_FLOOR, 1.0)
 
 
-def disk_average_matrix(points, areas, radius_m) -> csr_matrix:
+def disk_average_matrix(points, areas, radius_m, planet_radius_m: float = RADIUS_M) -> csr_matrix:
     """Row-stochastic area-weighted average over the cells within `radius_m` (inclusive of itself). Softening is
     averaged over it so a band cannot localize below the disk's width, whatever the cell spacing."""
-    chord = 2.0 * np.sin(0.5 * radius_m / RADIUS_M)
+    chord = 2.0 * np.sin(0.5 * radius_m / float(planet_radius_m))
     indptr, cols = SpatialIndex(points).query_ball_point_csr(points, chord * (1.0 + 1e-6))
     rows = np.repeat(np.arange(len(points)), np.diff(indptr))
     weights = areas[cols]
@@ -382,7 +382,11 @@ class ThinningOutcome:
     stuck: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=np.int64))
 
 
-def thin_with_flank_transfer(areas, plan: FlankPlan, d_eps, columns: dict) -> ThinningOutcome:
+def thin_with_flank_transfer(
+    areas, plan: FlankPlan, d_eps, columns: dict,
+    *, cap_hc: float = lithosphere.MAX_CRUSTAL_THICKNESS_M,
+    cap_hm: float = lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M,
+) -> ThinningOutcome:
     """Pure-shear thinning of the straining band cells by exp(-Δε), floored, with the removed volume moved to the
     plan's flank recipients (same plate, outside the band, unbroken) in proportion to their area. `columns` holds
     `COLUMNS` per cell, in thickness units. Volumes come from the post-clamp thicknesses, so a floored donor gives up
@@ -404,8 +408,8 @@ def thin_with_flank_transfer(areas, plan: FlankPlan, d_eps, columns: dict) -> Th
     share = csr_matrix(share.multiply((1.0 / np.where(row_total > 0.0, row_total, 1.0))[:, None]))
     received_area = np.maximum(areas, 1.0)
     lost_c, lost_m = hc[donors] * (1.0 - ratio_c) * a_d, hm[donors] * (1.0 - ratio_m) * a_d
-    flow, leaves = _capped_flow(share, areas, ((hc, lost_c, lithosphere.MAX_CRUSTAL_THICKNESS_M),
-                                               (hm, lost_m, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)))
+    flow, leaves = _capped_flow(share, areas, ((hc, lost_c, float(cap_hc)),
+                                               (hm, lost_m, float(cap_hm))))
     cap_held = float(np.dot(lost_c + lost_m, 1.0 - leaves))
     # A donor keeps the share of its loss its recipients refused, the same share of every layer, so a capped donor
     # thins less but keeps its column's shape (thinning the dense mantle alone would lift it).

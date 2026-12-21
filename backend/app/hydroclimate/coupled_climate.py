@@ -108,8 +108,13 @@ class SeasonalSurface:
 
     def __init__(self, world, target_ocean, node_cloud):
         density = target_ocean.shape[1] / climate.GRID_WIDTH
-        self.wind_geometry = climate_wind.wind_geometry_for_density(density, target_shape=target_ocean.shape)
-        self.geometry = climate_moisture.build_moisture_geometry(self.wind_geometry.wind_nside, target_ocean.shape)
+        radius_m = planet.radius_m(world)
+        self.wind_geometry = climate_wind.wind_geometry_for_density(
+            density, target_shape=target_ocean.shape, planet_radius_m=radius_m,
+        )
+        self.geometry = climate_moisture.build_moisture_geometry(
+            self.wind_geometry.wind_nside, target_ocean.shape, radius_m,
+        )
         overlap, cover = _surface_overlap(self.wind_geometry.wind_nside, target_ocean.shape)
         self.wet_overlap = overlap @ target_ocean.ravel().astype(float)
         fine_ocean = self.wet_overlap / cover >= 0.5
@@ -127,6 +132,7 @@ class SeasonalSurface:
             pressure_factor=planet.pressure_factor(world),
             year_factor_land=planet.year_factor_land(world),
             year_factor_ocean=planet.year_factor_ocean(world),
+            planet_radius_m=radius_m,
         )
 
     def solve_moisture(

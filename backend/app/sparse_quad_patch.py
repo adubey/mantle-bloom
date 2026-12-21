@@ -389,8 +389,12 @@ class PlateWithSparseQuadPatch(Plate):
         omega: np.ndarray | None = None,
         age_years: float = 0.0,
         internal_stress: float = 0.0,
+        planet_radius_m: float | None = None,
+        surface_gravity_m_s2: float | None = None,
     ) -> None:
         super().__init__(plate_id, frame, crust_type, omega=omega, age_years=age_years, internal_stress=internal_stress)
+        self.planet_radius_m = float(PLANET_RADIUS_M if planet_radius_m is None else planet_radius_m)
+        self.surface_gravity_m_s2 = float(9.81 if surface_gravity_m_s2 is None else surface_gravity_m_s2)
         if cells_per_edge < 1 or cells_per_edge > _INDEX_MASK:
             raise ValueError(f"cells_per_edge must be in [1, {_INDEX_MASK}], got {cells_per_edge}")
         keys = np.asarray(cell_keys, dtype=np.int64).reshape(-1)
@@ -509,7 +513,7 @@ class PlateWithSparseQuadPatch(Plate):
             for lev in np.unique(level):
                 at = level == lev
                 areas[at] = cell_areas_sr(i[at], j[at], self._n * (1 << int(lev)))
-            self._area_cache = areas * PLANET_RADIUS_M**2
+            self._area_cache = areas * self.planet_radius_m**2
         return self._area_cache
 
     def accounting_areas_m2(self, spacing_rad: float) -> np.ndarray:
@@ -856,15 +860,18 @@ class PlateWithSparseQuadPatch(Plate):
                 "crust_type_code",
                 np.full(len(values), SURFACE_FIELDS["crust_type_code"].default, dtype=np.int8),
             )
+            gravity = float(getattr(self, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+            max_z = lithosphere.max_elevation_m(gravity)
             density = lithosphere.node_crust_density(codes, self.crust_type)
-            residual = values - lithosphere.isostatic_elevation(hc, hm, density)
+            residual = values - lithosphere.isostatic_elevation(hc, hm, density, max_elevation_m=max_z)
             new_hc = float(np.average(hc, weights=areas))
             new_hm = float(np.average(hm, weights=areas))
             new_code = self._coarsened_value("crust_type_code", codes, areas, all_fields)
             new_density = lithosphere.node_crust_density(np.array([new_code]), self.crust_type)
             return float(
-                lithosphere.isostatic_elevation(np.array([new_hc]), np.array([new_hm]), new_density)[0]
-                + np.average(residual, weights=areas)
+                lithosphere.isostatic_elevation(
+                    np.array([new_hc]), np.array([new_hm]), new_density, max_elevation_m=max_z,
+                )[0] + np.average(residual, weights=areas)
             )
         if name in ("channel_depth", "breach_notch_depth_m"):
             return float(np.max(values))
@@ -1170,7 +1177,7 @@ class PlateWithSparseQuadPatch(Plate):
         is marked as belt (RFC 0009). Plume heat weakens that resistance for the heated
         fraction of the step (RFC 0007, #582); without a step to scale it by the resistance
         is exactly the unweakened one."""
-        from . import cratons, lithosphere, rheology, terranes
+        from . import cratons, lithosphere, terranes
         from .merge_split import FAILED_RIFT_BAND_MULT, FAILED_RIFT_THINNING_FRACTION
 
         cut_normal = np.asarray(cut_normal, dtype=float)
@@ -1192,8 +1199,10 @@ class PlateWithSparseQuadPatch(Plate):
         hc = self.collect("crustal_thickness_m")
         hm = self.collect("mantle_lithosphere_thickness_m")
         reason = self.collect("elev_change_reason")
+        gravity = float(getattr(self, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+        max_z = lithosphere.max_elevation_m(gravity)
         density = lithosphere.node_crust_density(self.collect("crust_type_code"), self.crust_type)
-        before = lithosphere.isostatic_elevation(hc, hm, density)
+        before = lithosphere.isostatic_elevation(hc, hm, density, max_elevation_m=max_z)
         taper = np.clip(1.0 - distance / band_sin, 0.0, 1.0)
         craton = self.collect("craton_crust_m")
         if step_years > 0.0:
@@ -1222,8 +1231,8 @@ class PlateWithSparseQuadPatch(Plate):
             hm[in_band] * factor[in_band],
             lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M,
         )
-        after = lithosphere.isostatic_elevation(hc, hm, density)
-        new_elevation = rheology.clip_elevation_bounds(elevation + after - before)
+        after = lithosphere.isostatic_elevation(hc, hm, density, max_elevation_m=max_z)
+        new_elevation = np.clip(elevation + after - before, lithosphere.MIN_ELEVATION_M, max_z)
         moved = np.abs(new_elevation - elevation) >= ELEV_CHANGE_MIN_DELTA_M
         reason[in_band & moved] = ELEV_CHANGE_RIFT
         fields = dict(

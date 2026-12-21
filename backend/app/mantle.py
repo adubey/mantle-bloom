@@ -19,14 +19,14 @@ PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 KM_PER_CM = 1e-5
 
 
-def cm_per_yr_to_rad_per_yr(cm_per_yr: float) -> float:
-    return (cm_per_yr * KM_PER_CM) / PLANET_RADIUS_KM
+def cm_per_yr_to_rad_per_yr(cm_per_yr: float, planet_radius_km: float = PLANET_RADIUS_KM) -> float:
+    return (cm_per_yr * KM_PER_CM) / planet_radius_km
 
 
-def rad_per_yr_to_cm_per_yr(rad_per_yr: float) -> float:
+def rad_per_yr_to_cm_per_yr(rad_per_yr: float, planet_radius_km: float = PLANET_RADIUS_KM) -> float:
     """Inverse of `cm_per_yr_to_rad_per_yr` -- a plate's `|omega|` as a surface speed at the
     planet's radius, for human-readable diagnostics (the Plate Inspector, /world/plates)."""
-    return (rad_per_yr * PLANET_RADIUS_KM) / KM_PER_CM
+    return (rad_per_yr * planet_radius_km) / KM_PER_CM
 
 
 MANTLE_FLOW_REFERENCE_RATE = cm_per_yr_to_rad_per_yr(4.0)
@@ -150,6 +150,7 @@ def build_warmup_centres(
     falloff_rad: float = WARMUP_FALLOFF_RAD,
     offset_m: float = WARMUP_OFFSET_M,
     ref_length_m: float = WARMUP_REF_LENGTH_M,
+    planet_radius_m: float = PLANET_RADIUS_M,
 ) -> list[ConvectionCenter]:
     """Build Phase 1d's fixed mantle-frame downwelling `ConvectionCenter`s from initial-slab
     front midpoints, unit normals pointing toward the overriding (upper) plate, and front
@@ -180,7 +181,7 @@ def build_warmup_centres(
     if np.any(lengths_arr < 0.0):
         raise ValueError("lengths_m must be non-negative")
 
-    offset_rad = float(offset_m) / PLANET_RADIUS_M
+    offset_rad = float(offset_m) / float(planet_radius_m)
     centres: list[ConvectionCenter] = []
     for midpoint, upper_normal, length_m in zip(midpoints_arr, normals_arr, lengths_arr):
         mid_norm = float(np.linalg.norm(midpoint))

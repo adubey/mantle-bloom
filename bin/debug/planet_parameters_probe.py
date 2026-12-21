@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -24,11 +23,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-DEBUG_DIR = Path(__file__).resolve().parent
-BACKEND_DIR = DEBUG_DIR.parents[1] / "backend"
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from planet_gate_lib import commit, write_report  # noqa: E402
 from app import persistence, planet, world as world_mod  # noqa: E402
 from app.hydroclimate import (  # noqa: E402
     biomes, climate, climate_moisture, coupled_climate, erosion, eustasy, ice_sheet, lfpm, sea_ice,
@@ -851,9 +848,7 @@ def main() -> int:
         "rfc": "0025",
         "gate": "G2",
         "script": "bin/debug/planet_parameters_probe.py",
-        "commit": subprocess.run(
-            ["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True,
-        ).stdout.strip(),
+        "commit": commit(),
         "seed": args.seed,
         "climate_density": args.climate_density,
         "node_density": 0.3,
@@ -876,8 +871,7 @@ def main() -> int:
     report["elapsed_seconds"] = time.perf_counter() - started
     text = json.dumps(report, indent=2) + "\n"
     if args.out is not None:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(text, encoding="utf-8")
+        write_report(args.out, report)
     else:
         sys.stdout.write(text)
     return 0 if report["pass"] else 1

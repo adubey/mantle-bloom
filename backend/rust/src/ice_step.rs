@@ -8,7 +8,7 @@ use crate::climate::{
     air_temperature_at_elevation_scalar, bare_rates_scalar, clip_min, compensated_dot,
     compensated_dot_indexed, is_grounded_scalar, node_rates_scalar, snow_fraction_scalar,
     warm_based_scalar, yield_stress_scalar, NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M,
-    GRAVITY_M_S2, ICE_BODY_MIN_NODES, ICE_SLIDING_FRACTION, ICE_VELOCITY_MIN_THICKNESS_M, RHO_ICE,
+    ICE_BODY_MIN_NODES, ICE_SLIDING_FRACTION, ICE_VELOCITY_MIN_THICKNESS_M, RHO_ICE,
 };
 use crate::distance::signed_distance;
 use crate::graph::{connected_components_masked, MarchGraph};
@@ -376,6 +376,7 @@ fn solve_one_plastic_body(
     margin_hint_m=None,
     dijkstra_limit_m=None,
     ice_contrast=1.0,
+    gravity_m_s2=9.81,
 ))]
 pub fn step_ice<'py>(
     py: Python<'py>,
@@ -397,9 +398,13 @@ pub fn step_ice<'py>(
     margin_hint_m: Option<PyReadonlyArray1<'py, f64>>,
     dijkstra_limit_m: Option<f64>,
     ice_contrast: f64,
+    gravity_m_s2: f64,
 ) -> PyResult<Py<PyAny>> {
     if !ice_contrast.is_finite() || ice_contrast < 0.0 {
         return Err(PyValueError::new_err("ice_contrast must be finite and nonnegative"));
+    }
+    if !gravity_m_s2.is_finite() || gravity_m_s2 <= 0.0 {
+        return Err(PyValueError::new_err("gravity_m_s2 must be finite and positive"));
     }
     let area = area_m2.as_slice()?;
     let elev = elevation.as_slice()?;
@@ -476,7 +481,7 @@ pub fn step_ice<'py>(
             let mem = elig && (h_val > 0.0 || pos);
             let surf_t = air_temperature_at_elevation_scalar(temp[i], 0.0, h_val);
             let warm0 = warm_based_scalar(h_val, surf_t, fric_i);
-            let c_val = yield_stress_scalar(mobile[i], warm0) / (RHO_ICE * GRAVITY_M_S2);
+            let c_val = yield_stress_scalar(mobile[i], warm0) / (RHO_ICE * gravity_m_s2);
             (b, od, h_val, elig, calv, ba, bs, rb_net, pos, mem, c_val)
         };
 

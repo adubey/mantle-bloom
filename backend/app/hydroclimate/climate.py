@@ -793,7 +793,7 @@ def classify_surface_biomes(
 
     forcing = forcing if forcing is not None else ClimateForcing.from_world(world)
     display_temp = np.where(is_ocean, ocean_temperature_c, air_temperature_c)
-    slope = biomes.grid_slope(elevation_m, lat_deg)
+    slope = biomes.grid_slope(elevation_m, lat_deg, planet.radius_km(world))
     ice = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, is_ocean, forcing=forcing)
     return biomes.smooth_biome_field(
         display_temp, precipitation_mm, elevation_m, slope, is_ocean, world.sea_level_m,

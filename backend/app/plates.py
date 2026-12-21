@@ -236,6 +236,10 @@ def node_components(points_xyz: np.ndarray, connect_radius_rad: float) -> np.nda
 
 
 class Plate(PlateSurface, abc.ABC):
+    # Earth defaults for old pickles and lightweight test plates; generated quad plates set
+    # these per world (RFC 0025 MVS-2).
+    planet_radius_m = PLANET_RADIUS_KM * 1000.0
+    surface_gravity_m_s2 = 9.81
     """A plate's shared identity/motion state plus an abstract interface over however it
     represents its own terrain nodes (`PlateWithSparseQuadPatch`, see sparse_quad_patch.py).
     Every method below that doesn't depend on node representation (motion, identity) is
@@ -570,7 +574,9 @@ class BoundingEllipse:
     outline_xyz: np.ndarray  # (ELLIPSE_OUTLINE_POINTS, 3) unit vectors, true world frame
 
 
-def plate_bounding_ellipse(points_world_xyz: np.ndarray) -> BoundingEllipse | None:
+def plate_bounding_ellipse(
+    points_world_xyz: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> BoundingEllipse | None:
     """The minimum-area ellipse enclosing `points_world_xyz` (real diameters in km, "rotated
     to fit as closely as possible" per the map-view feature this backs) -- fit in a local
     azimuthal-equidistant projection centered on the point cloud's own `bounding_sphere`
@@ -592,7 +598,7 @@ def plate_bounding_ellipse(points_world_xyz: np.ndarray) -> BoundingEllipse | No
         return None
     centroid, _ = geometry.bounding_sphere(points_world_xyz)
     east, north = geometry.local_tangent_basis(centroid)
-    xy_km = geometry.azimuthal_equidistant_forward(centroid, east, north, points_world_xyz) * PLANET_RADIUS_KM
+    xy_km = geometry.azimuthal_equidistant_forward(centroid, east, north, points_world_xyz) * planet_radius_km
 
     fit = ellipse.min_enclosing_ellipse(xy_km)
 
@@ -601,8 +607,8 @@ def plate_bounding_ellipse(points_world_xyz: np.ndarray) -> BoundingEllipse | No
     cos_a, sin_a = np.cos(fit.angle_rad), np.sin(fit.angle_rad)
     rotate = np.array([[cos_a, -sin_a], [sin_a, cos_a]])
     boundary_km = fit.center + local @ rotate.T
-    outline_xyz = geometry.azimuthal_equidistant_inverse(centroid, east, north, boundary_km / PLANET_RADIUS_KM)
-    center_xyz = geometry.azimuthal_equidistant_inverse(centroid, east, north, (fit.center / PLANET_RADIUS_KM)[None, :])[0]
+    outline_xyz = geometry.azimuthal_equidistant_inverse(centroid, east, north, boundary_km / planet_radius_km)
+    center_xyz = geometry.azimuthal_equidistant_inverse(centroid, east, north, (fit.center / planet_radius_km)[None, :])[0]
 
     return BoundingEllipse(
         center_xyz=center_xyz,
@@ -679,12 +685,13 @@ def cached_node_healpix_index(world: "World | None", points: np.ndarray) -> heal
     if cached_index is not None:
         return cached_index
     nside = healpix_grid.nside_for_node_count(points.shape[0])
+    radius_m = float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM)) * 1000.0
     cached_grid = world.node_healpix_grid_cache
-    if cached_grid is not None and cached_grid[0] == nside:
-        grid = cached_grid[1]
+    if cached_grid is not None and cached_grid[0] == nside and cached_grid[1] == radius_m:
+        grid = cached_grid[2]
     else:
-        grid = healpix_grid.build(nside)
-        world.node_healpix_grid_cache = (nside, grid)
+        grid = healpix_grid.build(nside, planet_radius_m=radius_m)
+        world.node_healpix_grid_cache = (nside, radius_m, grid)
     index = healpix_grid.build_node_pixel_index(grid, points)
     world.node_healpix_index_cache = index
     return index
@@ -775,7 +782,7 @@ def _contained_node_overlap(active: list[Plate], result: dict[int, dict]) -> Non
     caps = [geometry.bounding_sphere(c) for c in clouds]
     # Cell centres sit up to a cell's half-diagonal inside the territory's edge, so each cap is
     # padded by one of its plate's largest cells before a pair is ruled out.
-    pads = [float(np.sqrt(np.max(p.surface_nodes().area_m2))) / (elevation_lines.PLANET_RADIUS_KM * 1000.0) for p in active]
+    pads = [float(np.sqrt(np.max(p.surface_nodes().area_m2))) / float(getattr(p, "planet_radius_m", PLANET_RADIUS_KM * 1000.0)) for p in active]
     for i, plate in enumerate(active):
         centre_i, radius_i = caps[i]
         for j, other in enumerate(active):

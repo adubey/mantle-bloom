@@ -456,6 +456,7 @@ def ocean_water_volume_m3(
 def _bisect_sea_level(
     elevations: np.ndarray, areas_m2: np.ndarray, water_volume_m3: float, volume_at,
     bracket: tuple[float, float] | None = None,
+    *, floor_max: float | None = None,
 ) -> float:
     """The `h` with `volume_at(h) == water_volume_m3`, for a `volume_at` that is 0 at `min z`
     and strictly increasing above it. Bisection on `[min z, max z + headroom]`, or on
@@ -478,8 +479,12 @@ def _bisect_sea_level(
         if blo < bhi and volume_at(blo) <= water_volume_m3 <= volume_at(bhi):
             lo, hi = blo, bhi
     if hi is None:
-        # Upper bracket: enough headroom that every node is submerged and then some.
-        hi = float(np.max(elevations)) + water_volume_m3 / total_area + 1.0
+        # Upper bracket: enough headroom that every node is submerged and then some. An ice
+        # column raises the liquid floor above the bed, so use the higher of the two.
+        top = float(np.max(elevations))
+        if floor_max is not None:
+            top = max(top, float(floor_max))
+        hi = top + water_volume_m3 / total_area + 1.0
     tolerance_m3 = _SOLVE_TOLERANCE_M * total_area / len(elevations)
     for _ in range(_SOLVE_MAX_ITERS):
         mid = 0.5 * (lo + hi)
@@ -520,8 +525,10 @@ def _solve_sea_level_connected(
     anchor = _seed_anchor(world, elevations, seed_is_ocean, seed_neighbor_idx)
     explicit_seed = anchor is not None and anchor[0] is seed_neighbor_idx
     adjacency = seed_adjacency if explicit_seed else None
+    floor = _liquid_floor(elevations, ice_water_m)
+    tolerance_m3 = _SOLVE_TOLERANCE_M * float(np.sum(areas_m2)) / max(len(elevations), 1)
     if anchor is not None and _glacier_rust.RUST_AVAILABLE and not _seeded_flood_levels_is_custom():
-        return _glacier_rust.solve_sea_level_connected(
+        level = _glacier_rust.solve_sea_level_connected(
             elevations,
             areas_m2,
             water_volume_m3,
@@ -532,13 +539,31 @@ def _solve_sea_level_connected(
             ice_water_m=ice_water_m,
             rust_graph=rust_graph if explicit_seed else None,
         )
-    floor = _liquid_floor(elevations, ice_water_m)
+        levels = _seeded_flood_levels(elevations, *anchor, adjacency=adjacency)
+        mask = levels <= level
+        actual = total_water_volume_m3(floor[mask], areas_m2[mask], level)
+        if abs(actual - water_volume_m3) > tolerance_m3:
+            raise ValueError(
+                f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
+                f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
+            )
+        return level
     if anchor is None:
         def unseeded_volume_at(h: float) -> float:
             mask = _ocean_connected_mask(world, elevations, h, areas_m2=areas_m2)
             return total_water_volume_m3(floor[mask], areas_m2[mask], h)
 
-        return _bisect_sea_level(elevations, areas_m2, water_volume_m3, unseeded_volume_at, bracket=bracket)
+        level = _bisect_sea_level(
+            elevations, areas_m2, water_volume_m3, unseeded_volume_at, bracket=bracket,
+            floor_max=float(np.max(floor)),
+        )
+        actual = unseeded_volume_at(level)
+        if abs(actual - water_volume_m3) > tolerance_m3:
+            raise ValueError(
+                f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
+                f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
+            )
+        return level
     # Anchored to a seed, every candidate's mask is `levels <= h` for one flood from the
     # seed (#147), found on the first candidate: a dry budget returns before asking for any.
     # The flood runs on bare elevations: ice doesn't decide which cells are ocean.
@@ -550,7 +575,17 @@ def _solve_sea_level_connected(
         mask = levels[0] <= h
         return total_water_volume_m3(floor[mask], areas_m2[mask], h)
 
-    return _bisect_sea_level(elevations, areas_m2, water_volume_m3, volume_at, bracket=bracket)
+    level = _bisect_sea_level(
+        elevations, areas_m2, water_volume_m3, volume_at, bracket=bracket,
+        floor_max=float(np.max(floor)),
+    )
+    actual = volume_at(level)
+    if abs(actual - water_volume_m3) > tolerance_m3:
+        raise ValueError(
+            f"requested water volume {water_volume_m3:.6g} m^3 falls in a basin-spill gap "
+            f"(nearest connected-ocean capacity {actual:.6g} m^3); no single sea level represents it"
+        )
+    return level
 
 
 def ice_water_column_m(world: "World") -> np.ndarray:
@@ -702,6 +737,22 @@ def water_inventory_readout(world: "World") -> dict[str, float]:
     }
 
 
+def validate_water_budget_representable(world: "World", budget_m3: float, *, trapped_m3: float | None = None) -> None:
+    """Reject a budget whose liquid ocean volume falls in a basin-spill gap."""
+    if budget_m3 <= 0.0:
+        return
+    trapped = trapped_water_volume_m3(world) if trapped_m3 is None and world.plates else (trapped_m3 or 0.0)
+    ocean_budget = max(0.0, budget_m3 - trapped)
+    if ocean_budget <= 0.0:
+        return
+    elevations, areas_m2 = hypsometry(world)
+    if len(elevations) == 0:
+        return
+    _solve_sea_level_connected(
+        world, elevations, areas_m2, ocean_budget, ice_water_m=ice_water_column_m(world),
+    )
+
+
 def set_water_inventory_multiplier(
     world: "World", multiplier: float, *, reject_below_trapped: bool = True,
     rebuild_climate: bool = True,
@@ -729,6 +780,7 @@ def set_water_inventory_multiplier(
             f"requested water budget {requested:.6g} m^3 is below the current trapped water "
             f"{trapped:.6g} m^3"
         )
+    validate_water_budget_representable(world, requested, trapped_m3=trapped)
     old_cache = getattr(world, "climate_cache", None)
     old_hydro = getattr(world, "hydrology_cache", None)
     had_cache = old_cache is not None and rebuild_climate

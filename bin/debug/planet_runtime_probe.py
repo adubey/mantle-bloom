@@ -21,21 +21,15 @@ import json
 import os
 import resource
 import statistics
-import subprocess
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-DEBUG_DIR = Path(__file__).resolve().parent
-REPO_ROOT = DEBUG_DIR.parents[1]
-BACKEND_DIR = REPO_ROOT / "backend"
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-if str(DEBUG_DIR) not in sys.path:
-    sys.path.insert(0, str(DEBUG_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from planet_gate_lib import cohort_entries, commit, write_report  # noqa: E402
 from app import persistence, world as world_mod  # noqa: E402
 from app.hydroclimate import climate  # noqa: E402
 from app.hydroclimate.climate_grid import grid_dimensions  # noqa: E402
@@ -53,38 +47,6 @@ ACTIVE_FORCING = {
     "day_length_hours": 4.0,
     "year_length_earth_years": 20.0,
 }
-
-
-def _commit() -> str:
-    try:
-        return subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
-            check=True, capture_output=True, text=True,
-        ).stdout.strip()
-    except Exception:  # noqa: BLE001
-        return ""
-
-
-def _cohort_entries(cohort: str, max_worlds: int | None) -> list[dict]:
-    manifest = REPO_ROOT / "analysis" / "eval-corpus" / "v1.json"
-    if manifest.is_file():
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-        entries = [e for e in data.get("worlds", []) if cohort in e.get("cohorts", [])]
-        if entries:
-            return entries[:max_worlds] if max_worlds else entries
-    from build_save_corpus import build_corpus_plan
-
-    entries = [e for e in build_corpus_plan() if cohort in e["cohorts"]]
-    # One entry per distinct seed (mature worlds reuse their young parent seed).
-    unique = []
-    seen = set()
-    for entry in entries:
-        seed = int(entry["seed"])
-        if seed in seen:
-            continue
-        seen.add(seed)
-        unique.append(entry)
-    return unique[:max_worlds] if max_worlds else unique
 
 
 def _generate_world(seed: int, node_density: float, climate_density: float, **overrides) -> world_mod.World:
@@ -130,10 +92,30 @@ def _time_climate(world: world_mod.World, density: float, warmups: int, repetiti
     }
 
 
-def _measure_world(world: world_mod.World, label: str, warmups: int, repetitions: int, densities: list[float]) -> dict:
+def _time_controls_state(world: world_mod.World, repetitions: int) -> dict:
+    """Median wall time of the per-frame controls snapshot (`_controls_state`, which now
+    includes the RFC 0025 planet diagnostics and validity warnings)."""
+    from app import main
+
+    samples = []
+    for _ in range(repetitions):
+        started = time.perf_counter()
+        main._controls_state(world)
+        samples.append(time.perf_counter() - started)
+    return {
+        "repetitions": repetitions,
+        "seconds": samples,
+        "median_seconds": statistics.median(samples),
+    }
+
+
+def _measure_world(
+    world: world_mod.World, label: str, warmups: int, repetitions: int, densities: list[float],
+    animation_frames: int = 0,
+) -> dict:
     timings = [_time_climate(world, density, warmups, repetitions) for density in densities]
     saved = persistence.save_world_bytes(world)
-    return {
+    row = {
         "label": label,
         "seed": int(world.seed),
         "node_density": float(world.node_density),
@@ -141,31 +123,36 @@ def _measure_world(world: world_mod.World, label: str, warmups: int, repetitions
         "ndarray_field_count": sum(isinstance(value, np.ndarray) for value in vars(world).values()),
         "timings": timings,
     }
+    if animation_frames > 0:
+        row["controls_state"] = _time_controls_state(world, animation_frames)
+    return row
 
 
 def _measure(args: argparse.Namespace) -> dict:
-    entries = _cohort_entries(args.cohort, args.max_worlds)
+    entries = cohort_entries(args.cohort, args.max_worlds)
     if args.seed is not None:
-        entries = [{"seed": args.seed, "node_density": args.node_density}]
+        entries = [{"seed": args.seed, "node_density": args.node_density or 1.0}]
     densities = [float(value) for value in args.densities]
     default_worlds = []
+    active_worlds = []
     for index, entry in enumerate(entries):
         seed = int(entry["seed"])
-        node_density = float(args.node_density if args.node_density is not None else entry.get("node_density", 1.0))
+        node_density = float(
+            args.node_density if args.node_density is not None else entry.get("node_density", 1.0)
+        )
         world = _generate_world(seed, node_density, 1.0)
         default_worlds.append(_measure_world(
             world, f"default-{index}", args.warmups, args.repetitions, densities,
+            animation_frames=args.animation_frames,
         ))
         print(f"measured default world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
-
-    active_seed = int(entries[0]["seed"]) if entries else 11
-    active_node_density = float(
-        args.node_density if args.node_density is not None
-        else (entries[0].get("node_density", 1.0) if entries else 1.0)
-    )
-    active_world = _generate_world(active_seed, active_node_density, 1.0, **ACTIVE_FORCING)
-    active = _measure_world(active_world, "all-controls-active", args.warmups, args.repetitions, densities)
-    print(f"measured active world seed={active_seed} density={active_node_density}", file=sys.stderr)
+        if not args.baseline_only:
+            active_world = _generate_world(seed, node_density, 1.0, **ACTIVE_FORCING)
+            active_worlds.append(_measure_world(
+                active_world, f"active-{index}", args.warmups, args.repetitions, densities,
+                animation_frames=args.animation_frames,
+            ))
+            print(f"measured active world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
 
     usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     peak_rss_bytes = int(usage if sys.platform == "darwin" else usage * 1024)
@@ -177,15 +164,16 @@ def _measure(args: argparse.Namespace) -> dict:
         "rfc": "0025",
         "gate": "G4/G7",
         "script": "bin/debug/planet_runtime_probe.py",
-        "commit": _commit(),
+        "commit": commit(),
         "cohort": args.cohort,
         "worlds_requested": len(entries),
         "warmups": args.warmups,
         "repetitions": args.repetitions,
         "densities": densities,
-        "active_forcing": ACTIVE_FORCING,
+        "baseline_only": bool(args.baseline_only),
+        "active_forcing": {} if args.baseline_only else ACTIVE_FORCING,
         "default_worlds": default_worlds,
-        "active_world": active,
+        "active_worlds": active_worlds,
         "peak_rss_bytes": peak_rss_bytes,
         "load_average_after": load_average,
     }
@@ -206,79 +194,124 @@ def _aggregate(worlds: list[dict], density: float) -> dict:
     }
 
 
+def _world_key(row: dict) -> tuple[int, float]:
+    return (int(row["seed"]), float(row["node_density"]))
+
+
 def _compare(args: argparse.Namespace) -> dict:
     baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
     current = json.loads(Path(args.current).read_text(encoding="utf-8"))
     densities = current.get("densities", [1.0, 4.0])
+    base_by_key = {_world_key(row): row for row in baseline["default_worlds"]}
+    curr_by_key = {_world_key(row): row for row in current["default_worlds"]}
+    matched_keys = sorted(set(base_by_key) & set(curr_by_key))
+    matched = bool(matched_keys) and len(matched_keys) == len(base_by_key) == len(curr_by_key)
     rows = []
-    checks = {}
-    for density in densities:
-        base = _aggregate(baseline["default_worlds"], density)
-        curr = _aggregate(current["default_worlds"], density)
-        ratio = curr["median_seconds"] / base["median_seconds"]
-        tolerance = max(0.01, 3.0 * max(base["relative_iqr"], curr["relative_iqr"]))
-        passed = abs(ratio - 1.0) <= tolerance
-        checks[f"defaults_density_{density:g}_within_budget"] = passed
-        rows.append({
-            "kind": "defaults",
-            "climate_density": density,
-            "baseline_median_seconds": base["median_seconds"],
-            "current_median_seconds": curr["median_seconds"],
-            "ratio": ratio,
-            "baseline_relative_iqr": base["relative_iqr"],
-            "current_relative_iqr": curr["relative_iqr"],
-            "tolerance": tolerance,
-            "pass": passed,
-        })
-        base_active = next(
-            item for item in baseline["active_world"]["timings"] if item["climate_density"] == density
-        )
-        curr_active = next(
-            item for item in current["active_world"]["timings"] if item["climate_density"] == density
-        )
-        active_ratio = curr_active["median_seconds"] / curr["median_seconds"]
-        active_passed = active_ratio <= 1.15
-        checks[f"active_density_{density:g}_within_1_15x_earth"] = active_passed
-        rows.append({
-            "kind": "all-controls-active",
-            "climate_density": density,
-            "baseline_default_median_seconds": base["median_seconds"],
-            "current_default_median_seconds": curr["median_seconds"],
-            "current_active_median_seconds": curr_active["median_seconds"],
-            "active_over_default_ratio": active_ratio,
-            "baseline_active_over_default_ratio": base_active["median_seconds"] / base["median_seconds"],
-            "gate_ratio": 1.15,
-            "pass": active_passed,
-        })
+    checks = {"matched_default_cohort": matched}
+    base_matched = [base_by_key[key] for key in matched_keys]
+    curr_matched = [curr_by_key[key] for key in matched_keys]
+    if matched:
+        for density in densities:
+            base = _aggregate(base_matched, density)
+            curr = _aggregate(curr_matched, density)
+            ratio = curr["median_seconds"] / base["median_seconds"]
+            tolerance = max(0.01, 3.0 * max(base["relative_iqr"], curr["relative_iqr"]))
+            passed = abs(ratio - 1.0) <= tolerance
+            checks[f"defaults_density_{density:g}_within_budget"] = passed
+            rows.append({
+                "kind": "defaults",
+                "climate_density": density,
+                "baseline_median_seconds": base["median_seconds"],
+                "current_median_seconds": curr["median_seconds"],
+                "ratio": ratio,
+                "baseline_relative_iqr": base["relative_iqr"],
+                "current_relative_iqr": curr["relative_iqr"],
+                "tolerance": tolerance,
+                "pass": passed,
+            })
+
+    active_worlds = current.get("active_worlds", [])
+    active_rows = []
+    if active_worlds:
+        for density in densities:
+            ratios = []
+            for active in active_worlds:
+                key = _world_key(active)
+                default = curr_by_key.get(key)
+                if default is None:
+                    continue
+                active_row = next(item for item in active["timings"] if item["climate_density"] == density)
+                default_row = next(item for item in default["timings"] if item["climate_density"] == density)
+                ratios.append(active_row["median_seconds"] / default_row["median_seconds"])
+            if ratios:
+                median_ratio = statistics.median(ratios)
+                passed = median_ratio <= 1.15
+                checks[f"active_density_{density:g}_within_1_15x_same_seed_default"] = passed
+                active_rows.append({
+                    "kind": "all-controls-active-vs-same-seed-default",
+                    "climate_density": density,
+                    "ratios": ratios,
+                    "median_active_over_default_ratio": median_ratio,
+                    "gate_ratio": 1.15,
+                    "pass": passed,
+                })
+        checks["active_cohort_present"] = bool(active_rows)
+        # Animation-frame controls snapshot cost (per frame `_controls_state`).
+        active_controls = [
+            row["controls_state"]["median_seconds"] for row in active_worlds
+            if "controls_state" in row
+        ]
+        default_controls = [
+            row["controls_state"]["median_seconds"] for row in current["default_worlds"]
+            if "controls_state" in row
+        ]
+        if active_controls and default_controls:
+            ratio = statistics.median(active_controls) / statistics.median(default_controls)
+            checks["animation_controls_snapshot_within_1_15x_default"] = ratio <= 1.15
+            rows.append({
+                "kind": "animation-frame-controls-snapshot",
+                "baseline_default_median_seconds": statistics.median(default_controls),
+                "current_active_median_seconds": statistics.median(active_controls),
+                "active_over_default_ratio": ratio,
+                "gate_ratio": 1.15,
+                "pass": ratio <= 1.15,
+            })
 
     base_arrays = sorted({
-        int(world["ndarray_field_count"]) for world in baseline["default_worlds"]
+        int(world["ndarray_field_count"]) for world in base_matched
     })
     curr_arrays = sorted({
-        int(world["ndarray_field_count"]) for world in current["default_worlds"]
+        int(world["ndarray_field_count"]) for world in curr_matched
     })
     arrays_equal = base_arrays == curr_arrays
     checks["no_new_persistent_arrays"] = arrays_equal
-    base_bytes = max(int(world["saved_bytes"]) for world in baseline["default_worlds"])
-    curr_bytes = max(int(world["saved_bytes"]) for world in current["default_worlds"])
+    base_bytes = max((int(world["saved_bytes"]) for world in base_matched), default=0)
+    curr_bytes = max((int(world["saved_bytes"]) for world in curr_matched), default=0)
     delta_bytes = curr_bytes - base_bytes
-    checks["save_size_increase_negligible"] = abs(delta_bytes) <= max(4096, int(0.01 * base_bytes))
+    checks["save_size_increase_negligible"] = bool(
+        base_bytes > 0 and abs(delta_bytes) <= max(4096, int(0.01 * base_bytes))
+    )
     return {
         "rfc": "0025",
         "gate": "G4/G7",
         "script": "bin/debug/planet_runtime_probe.py --compare",
         "baseline_commit": baseline.get("commit"),
         "current_commit": current.get("commit"),
+        "matched_worlds": [
+            {"seed": key[0], "node_density": key[1]} for key in matched_keys
+        ],
         "checks": checks,
         "pass": all(checks.values()),
         "rows": rows,
+        "active_rows": active_rows,
         "persistent_arrays": {"baseline": base_arrays, "current": curr_arrays},
         "save_size_bytes": {
             "baseline_default_max": base_bytes,
             "current_default_max": curr_bytes,
             "delta": delta_bytes,
-            "baseline_active": baseline["active_world"]["saved_bytes"],
-            "current_active": current["active_world"]["saved_bytes"],
+            "current_active_max": max(
+                (int(world["saved_bytes"]) for world in active_worlds), default=0,
+            ),
         },
     }
 
@@ -295,6 +328,8 @@ def main() -> int:
     parser.add_argument("--node-density", type=float, default=None)
     parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--repetitions", type=int, default=5)
+    parser.add_argument("--baseline-only", action="store_true")
+    parser.add_argument("--animation-frames", type=int, default=5)
     parser.add_argument("--densities", nargs="+", type=float, default=[1.0, 4.0])
     args = parser.parse_args()
     if args.compare:
@@ -303,8 +338,7 @@ def main() -> int:
         result = _compare(args)
     else:
         result = _measure(args)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_report(args.out, result)
     print(json.dumps({key: result[key] for key in ("pass", "checks") if key in result}, indent=2))
     return 0 if result.get("pass", True) else 1
 

@@ -142,11 +142,12 @@ class _SideTally:
         plateau: np.ndarray,
         arc: np.ndarray,
         points: np.ndarray,
+        gravity_m_s2: float = lithosphere.GRAVITY_M_S2,
     ) -> None:
         a = float(areas.sum())
         if a <= 0.0:
             return
-        g_drho = lithosphere.GRAVITY_M_S2 * (lithosphere.RHO_LITHOSPHERE_MANTLE - lithosphere.RHO_ASTHENOSPHERE)
+        g_drho = gravity_m_s2 * (lithosphere.RHO_LITHOSPHERE_MANTLE - lithosphere.RHO_ASTHENOSPHERE)
         self.volume_m3 += float(np.dot(hm, areas))
         self.area_m2 += a
         self.load_n += float(g_drho * np.dot(np.maximum(force_hm, 0.0), areas))
@@ -233,7 +234,8 @@ def _link_graph(points: np.ndarray, link_rad: float) -> csr_matrix:
 def _boundary_class(plate_a, plate_b, centre: np.ndarray, normal: np.ndarray) -> str:
     """Convergent, divergent or transform from relative motion of A toward B along `normal`."""
     v_rel = np.cross(plate_a.omega - plate_b.omega, centre)
-    closing_m_per_s = float(np.dot(v_rel, normal)) * lithosphere.PLANET_RADIUS_M / torque.SECONDS_PER_YEAR
+    radius_m = float(getattr(plate_a, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+    closing_m_per_s = float(np.dot(v_rel, normal)) * radius_m / torque.SECONDS_PER_YEAR
     thr = torque.BOUNDARY_TRANSFORM_RATE_M_PER_S
     if closing_m_per_s > thr:
         return "convergent"
@@ -262,7 +264,8 @@ def _chunk_stretch(
     flat -= flat.mean(axis=0)
     _, vecs = np.linalg.eigh(flat.T @ flat)
     along = flat @ vecs[:, -1]
-    span_m = float(along.max() - along.min()) * lithosphere.PLANET_RADIUS_M
+    radius_m = float(getattr(plates_by_id[lo], "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+    span_m = float(along.max() - along.min()) * radius_m
     nchunk = max(1, int(round(span_m / CHUNK_LENGTH_M)))
     if nchunk == 1:
         buckets = [members]
@@ -289,7 +292,7 @@ def _chunk_stretch(
         if aspect < MIN_ASPECT:
             continue
         chunk_centre = pts[m].mean(axis=0)
-        length_m = (float(np.ptp((pts[m] - chunk_centre) @ tangent)) + spacing_rad) * lithosphere.PLANET_RADIUS_M
+        length_m = (float(np.ptp((pts[m] - chunk_centre) @ tangent)) + spacing_rad) * radius_m
         bclass = _boundary_class(plates_by_id[lo], plates_by_id[hi], chunk_centre, normal)
         chunks.append(
             _BuiltChunk(
@@ -346,9 +349,16 @@ def build_chunks(contacts: dict, spacing_rad: float, reach_rad: float) -> dict[t
 # --- Identity and matching -------------------------------------------------------------------
 
 
-def _match_distance_rad(plate_id: int, spacing_rad: float, retreat_distances: dict[int, float]) -> float:
+def _world_radius_m(world) -> float:
+    return float(getattr(world, "planet_radius_km", lithosphere.PLANET_RADIUS_KM)) * 1000.0
+
+
+def _match_distance_rad(
+    plate_id: int, spacing_rad: float, retreat_distances: dict[int, float],
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> float:
     retreat_rad = max(float(retreat_distances.get(plate_id, 0.0)), 0.0)
-    max_rad = MAX_MATCH_DISTANCE_M / lithosphere.PLANET_RADIUS_M
+    max_rad = MAX_MATCH_DISTANCE_M / float(planet_radius_m)
     return min(max(MATCH_SPACINGS * spacing_rad, retreat_rad), max_rad)
 
 
@@ -554,7 +564,8 @@ def _merge_contributing_parts(
         if len(rows):
             pos = _front_world_midpoint(opp, plate_a, plate_b)
             world.slab_inventory = slabs.detach_ribbon_rows_3d(
-                rows, world.slab_inventory, pos, _front_upper_normal(opp), now_years, opp.front_id
+                rows, world.slab_inventory, pos, _front_upper_normal(opp), now_years, opp.front_id,
+                planet_radius_m=_world_radius_m(world),
             )
 
 
@@ -601,7 +612,8 @@ def _segment_conflicting_chunk(
             combined = np.concatenate([pts_a_sub, pts_b_sub])
             tangent, normal, _ = tangent_normal(combined, pts_a_sub, pts_b_sub)
             centre = combined.mean(axis=0)
-            length_m = (float(np.ptp((combined - centre) @ tangent)) + spacing_rad) * lithosphere.PLANET_RADIUS_M
+            radius_m = float(getattr(plate_a, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+            length_m = (float(np.ptp((combined - centre) @ tangent)) + spacing_rad) * radius_m
         else:
             combined = pts_a_sub if len(pts_a_sub) else pts_b_sub
             centre = combined.mean(axis=0)
@@ -710,7 +722,8 @@ def _resolve_conflict_chunk(
                 if len(rows):
                     pos = _front_world_midpoint(p, plate_a, plate_b)
                     world.slab_inventory = slabs.detach_ribbon_rows_3d(
-                        rows, world.slab_inventory, pos, _front_upper_normal(p), now_years, p.front_id
+                        rows, world.slab_inventory, pos, _front_upper_normal(p), now_years, p.front_id,
+                        planet_radius_m=_world_radius_m(world),
                     )
                 continue
             elig_total = sum(ov[k] for k in eligible)
@@ -786,7 +799,8 @@ def _distribute_parent_ribbons(
                 if len(rows):
                     pos = _front_world_midpoint(parent, plate_a, plate_b)
                     world.slab_inventory = slabs.detach_ribbon_rows_3d(
-                        rows, world.slab_inventory, pos, _front_upper_normal(parent), now_years, parent.front_id
+                        rows, world.slab_inventory, pos, _front_upper_normal(parent), now_years, parent.front_id,
+                        planet_radius_m=_world_radius_m(world),
                     )
                 continue
             elig_total = float(sum(int(counts[i, j]) for i in eligible))
@@ -816,8 +830,10 @@ def _match_pair(
     stats: dict | None = None,
 ) -> tuple[list[tuple[_BuiltChunk, ContactFront]], list[ContactFront]]:
     """Match one plate pair's new `chunks` against `stored` fronts. Returns `(active_pairs, surviving_unmatched)`."""
-    tol_a = _match_distance_rad(pair[0], spacing_rad, retreat_distances)
-    tol_b = _match_distance_rad(pair[1], spacing_rad, retreat_distances)
+    radius_a = float(getattr(plate_a, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+    radius_b = float(getattr(plate_b, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+    tol_a = _match_distance_rad(pair[0], spacing_rad, retreat_distances, radius_a)
+    tol_b = _match_distance_rad(pair[1], spacing_rad, retreat_distances, radius_b)
     shares, counts = _compute_overlap_shares(chunks, stored, plate_a, plate_b, tol_a, tol_b)
     stored_snapshots = [replace(f, polarity=clone_polarity(f.polarity) if f.polarity is not None else None) for f in stored]
 
@@ -926,7 +942,7 @@ def _match_pair(
             pos = _front_world_midpoint(front, plate_a, plate_b)
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
                 world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years,
-                upper_normal=_front_upper_normal(front),
+                upper_normal=_front_upper_normal(front), planet_radius_m=_world_radius_m(world),
             )
         else:
             unmatched.append(front)
@@ -992,9 +1008,10 @@ def make_continental_fallback_front(
     combined = np.concatenate([pts_a, pts_b]) if (len(pts_a) and len(pts_b)) else (pts_a if len(pts_a) else pts_b)
     centre = combined.mean(axis=0)
     up = centre / max(float(np.linalg.norm(centre)), 1e-30)
+    radius_m = float(getattr(contact_a.plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
     if len(pts_a) and len(pts_b) and len(combined) >= 2:
         tangent, normal, _ = tangent_normal(combined, pts_a, pts_b)
-        length_m = (float(np.ptp((combined - centre) @ tangent)) + spacing_rad) * lithosphere.PLANET_RADIUS_M
+        length_m = (float(np.ptp((combined - centre) @ tangent)) + spacing_rad) * radius_m
     else:
         if len(pts_a):
             toward = contact_a.inputs.direction_to_neighbor[idx_a].mean(axis=0)
@@ -1003,7 +1020,7 @@ def make_continental_fallback_front(
         toward = toward - up * (toward @ up)
         tnorm = float(np.linalg.norm(toward))
         normal = toward / tnorm if tnorm > 1e-30 else np.array([1.0, 0.0, 0.0])
-        length_m = max(1, len(combined)) * spacing_rad * lithosphere.PLANET_RADIUS_M
+        length_m = max(1, len(combined)) * spacing_rad * radius_m
     bclass = _boundary_class(contact_a.plate, contact_b.plate, centre, normal)
     chunk = _BuiltChunk(
         pair=pair,
@@ -1054,7 +1071,7 @@ def update_fronts(
                 pos = _front_world_midpoint(f, pa, pb)
                 world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
                     world.slab_ribbons, world.slab_inventory, f.front_id, pos, now_years,
-                    upper_normal=_front_upper_normal(f),
+                    upper_normal=_front_upper_normal(f), planet_radius_m=_world_radius_m(world),
                 )
             continue
         chunks = chunks_by_pair.get(pair, [])
@@ -1177,7 +1194,10 @@ def record_subduction(
     # Unfronted cells -> binned spatially by HEALPix nside=16
     unfronted = subducted_mask & (fids < 0)
     if np.any(unfronted):
-        _bin_spatial_mask(step.unfronted_tallies, unfronted, hm, force_hm, areas, age_yr, plateau, arc, own_points)
+        _bin_spatial_mask(
+            step.unfronted_tallies, unfronted, hm, force_hm, areas, age_yr, plateau, arc, own_points,
+            gravity_m_s2=world.surface_gravity_m_s2,
+        )
 
     # Fronted continental cells -> binned by (front_id, hpix) for inventory at surface
     fronted_cont = subducted_mask & (fids >= 0) & continental
@@ -1192,6 +1212,7 @@ def record_subduction(
                 t.add(
                     hm[cell_idx], force_hm[cell_idx], areas[cell_idx], age_yr[cell_idx],
                     plateau[cell_idx], arc[cell_idx], own_points[cell_idx],
+                    gravity_m_s2=world.surface_gravity_m_s2,
                 )
 
     # Fronted oceanic cells -> per-(front_id, plate_id) HEALPix sub-tallies preserved until onset commit
@@ -1200,7 +1221,10 @@ def record_subduction(
         for fid in np.unique(fids[fronted_ocean]):
             sel = fronted_ocean & (fids == fid)
             bucket = step.front_spatial_tallies.setdefault((int(fid), pid), {})
-            _bin_spatial_mask(bucket, sel, hm, force_hm, areas, age_yr, plateau, arc, own_points)
+            _bin_spatial_mask(
+                bucket, sel, hm, force_hm, areas, age_yr, plateau, arc, own_points,
+                gravity_m_s2=world.surface_gravity_m_s2,
+            )
 
 
 def _bin_spatial_mask(
@@ -1213,6 +1237,7 @@ def _bin_spatial_mask(
     plateau: np.ndarray,
     arc: np.ndarray,
     own_points: np.ndarray,
+    gravity_m_s2: float = lithosphere.GRAVITY_M_S2,
 ) -> None:
     """Group masked cells into `bucket` keyed by HEALPix nside=16 pixel index."""
     idx = np.flatnonzero(mask)
@@ -1223,6 +1248,7 @@ def _bin_spatial_mask(
         t.add(
             hm[cell_idx], force_hm[cell_idx], areas[cell_idx], age_yr[cell_idx],
             plateau[cell_idx], arc[cell_idx], own_points[cell_idx],
+            gravity_m_s2=gravity_m_s2,
         )
 
 
@@ -1297,7 +1323,9 @@ def _front_overriding_geometry(front: ContactFront, plates_by_id: dict) -> tuple
     over_is_cont = True if over_plate is None else (over_plate.crust_type == "continental")
     v_up_cm_per_yr = 0.0
     if over_plate is not None:
-        v_world = np.cross(over_plate.omega, midpoint) * lithosphere.PLANET_RADIUS_M
+        v_world = np.cross(over_plate.omega, midpoint) * float(
+            getattr(over_plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)
+        )
         v_up_cm_per_yr = float(np.dot(v_world, upper_normal)) * 100.0
     return over_is_cont, v_up_cm_per_yr, midpoint, upper_normal
 
@@ -1368,7 +1396,8 @@ def _advance_jam_and_detach(
         if front.jam_clock_years >= slabs.jam_break_time_years(front.jam_break_age_years):
             world.slab_ribbons = rest
             world.slab_inventory = slabs.detach_ribbon_rows_3d(
-                rows, world.slab_inventory, midpoint, upper_normal, t1, front.front_id
+                rows, world.slab_inventory, midpoint, upper_normal, t1, front.front_id,
+                planet_radius_m=_world_radius_m(world),
             )
             _clear_attached_state(front)
             if ribbon_front_ids is not None:
@@ -1388,7 +1417,8 @@ def _advance_jam_and_detach(
             if len(rows):
                 world.slab_ribbons = rest
                 world.slab_inventory = slabs.detach_ribbon_rows_3d(
-                    rows, world.slab_inventory, midpoint, upper_normal, t1, front.front_id
+                    rows, world.slab_inventory, midpoint, upper_normal, t1, front.front_id,
+                    planet_radius_m=_world_radius_m(world),
                 )
             _clear_attached_state(front)
             if ribbon_front_ids is not None:
@@ -1484,7 +1514,8 @@ def _commit_front_slab_tallies(
         rest, rows = slabs.ribbon_pop(world.slab_ribbons, front.front_id)
         if len(rows):
             kept, world.slab_inventory = slabs.freeze_dips_and_transfer_660(
-                rows, world.slab_inventory, deep_dip_now_rad, midpoint, upper_normal, t1, front.front_id
+                rows, world.slab_inventory, deep_dip_now_rad, midpoint, upper_normal, t1, front.front_id,
+                planet_radius_m=_world_radius_m(world),
             )
             world.slab_ribbons = slabs.ribbon_append(rest, kept)
             if not len(kept) and ribbon_front_ids is not None:
@@ -1547,7 +1578,9 @@ def commit_deform_pass(world: "World", dt_years: float) -> None:
             front_inv_batches.append(world.slab_inventory)
         world.slab_inventory = slabs.inventory_concat(inv_batches + front_inv_batches)
 
-    world.slab_inventory = slabs.advance_inventory(world.slab_inventory, world.slab_ledger, t1, dt_years)
+    world.slab_inventory = slabs.advance_inventory(
+        world.slab_inventory, world.slab_ledger, t1, dt_years, planet_radius_m=_world_radius_m(world),
+    )
     if getattr(world, "debug_diagnostics", False):
         res = slabs.ledger_residual(world.slab_ribbons, world.slab_inventory, world.slab_ledger)
         assert slabs.ledger_closes(world.slab_ribbons, world.slab_inventory, world.slab_ledger), (
@@ -1784,7 +1817,7 @@ def rehome_topology(
             pos = _detach_front_midpoint(front, frames_before)
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
                 world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years,
-                upper_normal=_front_upper_normal(front),
+                upper_normal=_front_upper_normal(front), planet_radius_m=_world_radius_m(world),
             )
             continue
 
@@ -1813,7 +1846,7 @@ def rehome_topology(
             pos = _detach_front_midpoint(front, frames_before)
             world.slab_ribbons, world.slab_inventory = slabs.detach_ribbon(
                 world.slab_ribbons, world.slab_inventory, front.front_id, pos, now_years,
-                upper_normal=_front_upper_normal(front),
+                upper_normal=_front_upper_normal(front), planet_radius_m=_world_radius_m(world),
             )
             continue
 
@@ -1823,7 +1856,8 @@ def rehome_topology(
             pos = _detach_front_midpoint(front, frames_before)
             fused_rows = slabs.ribbon_scaled(orig_rows, fused_weight / total_weight)
             world.slab_inventory = slabs.detach_ribbon_rows_3d(
-                fused_rows, world.slab_inventory, pos, _front_upper_normal(front), now_years, front.front_id
+                fused_rows, world.slab_inventory, pos, _front_upper_normal(front), now_years, front.front_id,
+                planet_radius_m=_world_radius_m(world),
             )
 
         pieces_out: list[ContactFront] = []

@@ -159,7 +159,8 @@ def _evaluate_candidate(
     plate_a, plate_b = plates_by_id[a], plates_by_id[b]
     midpoint = contact_fronts._front_world_midpoint(front, plate_a, plate_b)
     v_rel = np.cross(omegas[a] - omegas[b], midpoint)
-    closing = float(np.dot(v_rel, front.normal)) * lithosphere.PLANET_RADIUS_M / torque.SECONDS_PER_YEAR
+    radius_m = float(getattr(plate_a, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+    closing = float(np.dot(v_rel, front.normal)) * radius_m / torque.SECONDS_PER_YEAR
     if closing < -torque.BOUNDARY_TRANSFORM_RATE_M_PER_S:
         return None
 
@@ -189,7 +190,7 @@ def _evaluate_candidate(
         if math.isfinite(down_stats.mean_age_yr)
         else initial_rock_ages.OCEANIC_MAX_AGE_YEARS
     )
-    v_over = np.cross(omegas[over_id], midpoint) * lithosphere.PLANET_RADIUS_M
+    v_over = np.cross(omegas[over_id], midpoint) * radius_m
     v_up_cm_per_yr = float(np.dot(v_over, upper_normal)) * 100.0
     return _Candidate(
         front=front,
@@ -332,6 +333,7 @@ def _append_lm_slice(
     total_load: float,
     now_years: float,
     t_660_to_cmb: float,
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
 ) -> float:
     """Book the non-assimilated portion of a lower-mantle slice spanning `[t_lm_lo, t_lm_hi]`
     since crossing 660 km, trimming conservatively at `Z_CMB_M`."""
@@ -345,7 +347,8 @@ def _append_lm_slice(
     if vol <= 0.0 and load <= 0.0:
         return 0.0
     t_mid = 0.5 * (t_lm_lo + keep_hi)
-    depth_m = slabs.sink_depth_m(slabs.Z_660_M, t_mid)
+    z_660 = slabs.Z_660_M * float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    depth_m = slabs.sink_depth_m(z_660, t_mid, planet_radius_m=planet_radius_m)
     inv_rows["position"].append(pos_660)
     inv_rows["depth_m"].append(depth_m)
     inv_rows["volume_m3"].append(vol)
@@ -388,9 +391,17 @@ def _backfill_front(
         dip_s, dip_d = slabs.compute_dips_rad(cand.overriding_is_continental, cand.overriding_v_up_cm_per_yr, k_v=k_v)
     sin_s, cos_s = math.sin(dip_s), math.cos(dip_s)
     sin_d, cos_d = math.sin(dip_d), math.cos(dip_d)
-    t_660_to_cmb = slabs.lower_mantle_travel_time_years(slabs.Z_660_M, slabs.Z_CMB_M)
+    radius_m = float(getattr(world, "planet_radius_km", lithosphere.PLANET_RADIUS_KM)) * 1000.0
+    depth_scale = slabs.depth_scale(world)
+    z_dip = slabs.Z_DIP_TRANSITION_M * depth_scale
+    z_660 = slabs.z_660_m(world)
+    t_660_to_cmb = slabs.lower_mantle_travel_time_years(
+        z_660, slabs.z_cmb_m(world), planet_radius_m=radius_m,
+    )
 
-    g_drho = lithosphere.GRAVITY_M_S2 * (lithosphere.RHO_LITHOSPHERE_MANTLE - lithosphere.RHO_ASTHENOSPHERE)
+    g_drho = float(getattr(world, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2)) * (
+        lithosphere.RHO_LITHOSPHERE_MANTLE - lithosphere.RHO_ASTHENOSPHERE
+    )
     n_slices = max(1, int(math.ceil(a0_years / slabs.WINDOW_YEARS)))
     rib_fids, rib_win, rib_vol, rib_area, rib_load, rib_len, rib_dd = [], [], [], [], [], [], []
     opened_vol = 0.0
@@ -415,15 +426,16 @@ def _backfill_front(
 
         if crossed_660:
             opened_vol += _append_lm_slice(
-                inv_rows, pos_660, cand, t_lo - t_660_yr, t_hi - t_660_yr, vol_m3, load_n, now_years, t_660_to_cmb
+                inv_rows, pos_660, cand, t_lo - t_660_yr, t_hi - t_660_yr, vol_m3, load_n,
+                now_years, t_660_to_cmb, planet_radius_m=radius_m,
             )
             continue
 
-        use_deep = z_cur >= slabs.Z_DIP_TRANSITION_M
+        use_deep = z_cur >= z_dip
         sin_eff, cos_eff = (sin_d, cos_d) if use_deep else (sin_s, cos_s)
         z_next = z_cur + seg_len * sin_eff
         x_next = x_cur + seg_len * cos_eff
-        if z_next <= slabs.Z_660_M:
+        if z_next <= z_660:
             rib_fids.append(front.front_id)
             rib_win.append(-(k + 1))
             rib_vol.append(vol_m3)
@@ -433,16 +445,20 @@ def _backfill_front(
             rib_dd.append(dip_d if use_deep else math.nan)
             opened_vol += vol_m3
             x_cur, z_cur = x_next, z_next
-            if z_next == slabs.Z_660_M:
+            if z_next == z_660:
                 crossed_660 = True
                 t_660_yr = t_hi
-                pos_660 = slabs.project_along_great_circle(cand.midpoint, cand.upper_normal, x_next)
+                pos_660 = slabs.project_along_great_circle(
+                    cand.midpoint, cand.upper_normal, x_next, planet_radius_m=radius_m,
+                )
         else:
-            f_keep = (slabs.Z_660_M - z_cur) / (z_next - z_cur)
+            f_keep = (z_660 - z_cur) / (z_next - z_cur)
             f_drop = 1.0 - f_keep
             x_660_m = x_cur + f_keep * (x_next - x_cur)
             t_660_yr = t_lo + f_keep * dt_slice
-            pos_660 = slabs.project_along_great_circle(cand.midpoint, cand.upper_normal, x_660_m)
+            pos_660 = slabs.project_along_great_circle(
+                cand.midpoint, cand.upper_normal, x_660_m, planet_radius_m=radius_m,
+            )
             rib_fids.append(front.front_id)
             rib_win.append(-(k + 1))
             rib_vol.append(vol_m3 * f_keep)
@@ -452,10 +468,11 @@ def _backfill_front(
             rib_dd.append(dip_d if use_deep else math.nan)
             opened_vol += vol_m3 * f_keep
             opened_vol += _append_lm_slice(
-                inv_rows, pos_660, cand, 0.0, t_hi - t_660_yr, vol_m3 * f_drop, load_n * f_drop, now_years, t_660_to_cmb
+                inv_rows, pos_660, cand, 0.0, t_hi - t_660_yr, vol_m3 * f_drop, load_n * f_drop,
+                now_years, t_660_to_cmb, planet_radius_m=radius_m,
             )
             crossed_660 = True
-            x_cur, z_cur = x_660_m, slabs.Z_660_M
+            x_cur, z_cur = x_660_m, z_660
 
     if rib_fids:
         n_rib = len(rib_fids)
@@ -548,6 +565,7 @@ def seed_initial_slabs(
     selected = _select_systems(systems, target, rng, is_premade_or_painted)
 
     l_sink_m = float(getattr(world, "slab_l_sink_m", torque.SUBDUCTION_LSINK_M))
+    radius_m = float(getattr(world, "planet_radius_km", lithosphere.PLANET_RADIUS_KM)) * 1000.0
     ribbon_rows: list[slabs.SlabRibbon] = []
     inv_rows: dict[str, list] = {f: [] for f in slabs._INVENTORY_FIELDS}
     opened_vol = 0.0
@@ -568,7 +586,9 @@ def seed_initial_slabs(
             origin=np.array(inv_rows["origin"], dtype=np.int8),
             front_id=np.array(inv_rows["front_id"], dtype=np.int64),
         )
-        world.slab_inventory = slabs.coalesce_inventory(slabs.inventory_concat([world.slab_inventory, new_inv]))
+        world.slab_inventory = slabs.coalesce_inventory(
+            slabs.inventory_concat([world.slab_inventory, new_inv]), planet_radius_m=radius_m,
+        )
     world.slab_ledger.opening_balance_m3 += opened_vol
 
     if use_warmup and not is_premade_or_painted and selected:
@@ -578,7 +598,8 @@ def seed_initial_slabs(
         k_warm = float(getattr(world, "warmup_k", mantle.WARMUP_K_DEFAULT))
         falloff_rad = float(getattr(world, "warmup_falloff_rad", mantle.WARMUP_FALLOFF_RAD))
         world.warmup_centres = mantle.build_warmup_centres(
-            mids, normals, lengths, k_warm=k_warm, falloff_rad=falloff_rad
+            mids, normals, lengths, k_warm=k_warm, falloff_rad=falloff_rad,
+            planet_radius_m=float(getattr(world, "planet_radius_km", lithosphere.PLANET_RADIUS_KM)) * 1000.0,
         )
     else:
         world.warmup_centres = []

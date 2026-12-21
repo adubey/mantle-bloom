@@ -245,7 +245,7 @@ class ContinentLayout(ContinentGeography):
 
     @functools.cached_property
     def _cap_cos(self) -> np.ndarray:
-        pad = 2.0 * float(np.sqrt(self.lattice.area_km2.max())) / PLANET_RADIUS_KM
+        pad = 2.0 * float(np.sqrt(self.lattice.area_km2.max())) / self.lattice.planet_radius_km
         angle = np.arccos(np.clip(np.einsum("ij,ij->i", self.lattice.xyz, self.sites[self.plate]), -1.0, 1.0))
         reach = np.zeros(self.num_plates)
         np.maximum.at(reach, self.plate, angle)
@@ -255,7 +255,7 @@ class ContinentLayout(ContinentGeography):
         area = self.lattice.area_km2
         continental = float(area[self.is_continental].sum())
         per_continent = []
-        disk = cap_area_km2(CRATON_CORE_RADIUS_KM)
+        disk = cap_area_km2(CRATON_CORE_RADIUS_KM, self.lattice.planet_radius_km)
         for k, target in enumerate(self.continent_area_km2):
             in_k = self.continent == k
             per_continent.append(
@@ -320,7 +320,7 @@ class _NucleusDistances:
         self.scale: list[float] = []
 
     def add(self, nucleus: np.ndarray, craton: int) -> None:
-        d = np.arccos(np.clip(self.lat.xyz @ nucleus, -1.0, 1.0)) * PLANET_RADIUS_KM
+        d = np.arccos(np.clip(self.lat.xyz @ nucleus, -1.0, 1.0)) * self.lat.planet_radius_km
         same = self.craton == craton
         # The same craton: only its nearest distance can fall. Another craton: if it is now
         # nearest, the old nearest becomes the nearest other craton.
@@ -358,8 +358,9 @@ def _place_nuclei(rng: np.random.Generator, field: _NucleusDistances, centres: n
     nuclei: list[np.ndarray] = []
     nucleus_craton: list[int] = []
     craton_continent: list[int] = []
-    spacing_rad = CRATON_CORE_SPACING_KM / PLANET_RADIUS_KM
-    disk = cap_area_km2(CRATON_CORE_RADIUS_KM)
+    radius_km = field.lat.planet_radius_km
+    spacing_rad = CRATON_CORE_SPACING_KM / radius_km
+    disk = cap_area_km2(CRATON_CORE_RADIUS_KM, radius_km)
 
     def add_and_check_cover(candidate: np.ndarray, craton: int, k: int, scale: float) -> bool:
         """Add `candidate` as a nucleus of `craton` (a new one, of size scale `scale`, when it
@@ -416,7 +417,7 @@ def _place_nuclei(rng: np.random.Generator, field: _NucleusDistances, centres: n
                 members = [i for i in mine if nucleus_craton[i] == craton]
                 parent = nuclei[members[int(rng.integers(len(members)))]]
                 # Within the craton's own reach, so its disks overlap however small it is.
-                step = rng.uniform(*NUCLEUS_JOIN_STEP_RANGE) * field.scale[craton] * CRATON_CORE_RADIUS_KM / PLANET_RADIUS_KM
+                step = rng.uniform(*NUCLEUS_JOIN_STEP_RANGE) * field.scale[craton] * CRATON_CORE_RADIUS_KM / radius_km
             candidate = _step_from(parent, step, rng.uniform(0.0, 2.0 * np.pi))
             if not far_from_other_cratons(candidate, craton, scale):
                 continue
@@ -472,7 +473,7 @@ def _grow_continent_region(
     else:
         other = np.isin(continent, tuple(clearance_partners))
     if np.any(other) and len(indices):
-        indices = indices[_nearest_km(lat.xyz[other], lat.xyz[indices]) >= min_gap_km]
+        indices = indices[_nearest_km(lat.xyz[other], lat.xyz[indices], lat.planet_radius_km) >= min_gap_km]
     if not len(indices):
         return
     # Grow only from a block's protected interior or previously added edge cells;
@@ -528,10 +529,10 @@ def _continents(
     for k in range(n_c):
         in_core = (core >= 0) & (owners[np.maximum(core, 0)] == k)
         if np.any(in_core):
-            distance[:, k] = _nearest_km(lat.xyz[in_core], lat.xyz)
+            distance[:, k] = _nearest_km(lat.xyz[in_core], lat.xyz, lat.planet_radius_km)
         else:
-            distance[:, k] = np.arccos(np.clip(lat.xyz @ centres[k], -1.0, 1.0)) * PLANET_RADIUS_KM
-    to_centre = np.arccos(np.clip(lat.xyz @ centres.T, -1.0, 1.0)) * PLANET_RADIUS_KM
+            distance[:, k] = np.arccos(np.clip(lat.xyz @ centres[k], -1.0, 1.0)) * lat.planet_radius_km
+    to_centre = np.arccos(np.clip(lat.xyz @ centres.T, -1.0, 1.0)) * lat.planet_radius_km
     perturbed = (distance + CONTINENT_CENTRE_PULL * to_centre) / growth_speed[:, None] + outline_noise_km[:, None]
     owner = np.argmin(perturbed, axis=1)
     continent = np.full(lat.size, -1, dtype=np.int64)
@@ -580,11 +581,13 @@ def _nearest_centre_pairs(centres: np.ndarray, share: float, seed: int) -> set[t
     return {edges[int(i)] for i in selected}
 
 
-def _nearest_km(sources: np.ndarray, points: np.ndarray) -> np.ndarray:
+def _nearest_km(
+    sources: np.ndarray, points: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
     """Great-circle km to the nearest of `sources` for each of `points`."""
     if _generation_rust.use_nearest(sources):
-        return _generation_rust.nearest_distance(sources, points)[0]
-    return arc_km(cKDTree(sources).query(points, workers=-1)[0])
+        return _generation_rust.nearest_distance(sources, points, planet_radius_km=planet_radius_km)[0]
+    return arc_km(cKDTree(sources).query(points, workers=-1)[0], planet_radius_km)
 
 
 def _belts(lat: Lattice, core: np.ndarray, craton_continent: np.ndarray) -> np.ndarray:
@@ -600,13 +603,13 @@ def _belts(lat: Lattice, core: np.ndarray, craton_continent: np.ndarray) -> np.n
         mine = has_core & (craton_continent[np.maximum(core, 0)] == k)
         if not np.any(mine):
             continue
-        dilated = _nearest_km(lat.xyz[mine], lat.xyz) <= BELT_CLOSURE_KM
+        dilated = _nearest_km(lat.xyz[mine], lat.xyz, lat.planet_radius_km) <= BELT_CLOSURE_KM
         candidates = np.flatnonzero(dilated & ~has_core & (belt < 0))
         if len(candidates) == 0:
             continue
         inside = _lens(lat, core, np.unique(core[mine]), candidates)
         if not np.all(dilated):
-            inside |= _nearest_km(lat.xyz[~dilated], lat.xyz[candidates]) > BELT_CLOSURE_KM
+            inside |= _nearest_km(lat.xyz[~dilated], lat.xyz[candidates], lat.planet_radius_km) > BELT_CLOSURE_KM
         belt[candidates[inside]] = k
     return belt
 
@@ -617,17 +620,19 @@ def _lens(lat: Lattice, core: np.ndarray, cratons: np.ndarray, points: np.ndarra
     if len(cratons) < 2:
         return np.zeros(len(points), dtype=bool)
     lens_km = BELT_LENS_BELT_WIDTHS * CRATON_BELT_WIDTH_KM
-    bound = 2.0 * np.sin(lens_km / PLANET_RADIUS_KM / 2.0)
+    bound = 2.0 * np.sin(lens_km / lat.planet_radius_km / 2.0)
     d1 = np.full(len(points), np.inf)
     d2 = np.full(len(points), np.inf)
     for craton in cratons:
         sources = lat.xyz[core == craton]
         if _generation_rust.use_nearest(sources):
-            d = _generation_rust.nearest_distance(sources, lat.xyz[points])[0]
+            d = _generation_rust.nearest_distance(
+                sources, lat.xyz[points], planet_radius_km=lat.planet_radius_km,
+            )[0]
             d = np.where(d <= lens_km, d, np.inf)
         else:
             chord = cKDTree(sources).query(lat.xyz[points], distance_upper_bound=bound, workers=-1)[0]
-            d = np.where(np.isfinite(chord), arc_km(np.where(np.isfinite(chord), chord, 0.0)), np.inf)
+            d = np.where(np.isfinite(chord), arc_km(np.where(np.isfinite(chord), chord, 0.0), lat.planet_radius_km), np.inf)
         d2 = np.where(d < d1, d1, np.minimum(d2, d))
         d1 = np.minimum(d1, d)
     return d1 + d2 <= lens_km
@@ -637,10 +642,11 @@ def _lens(lat: Lattice, core: np.ndarray, cratons: np.ndarray, points: np.ndarra
 def build_geography(
     rng: np.random.Generator, spacing_rad: float, continental_fraction: float, *,
     min_continent_gap_km: float = 0.0, clearance_pair_share: float | None = None,
-    clearance_seed: int = 0,
+    clearance_seed: int = 0, planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> ContinentGeography:
     """Continents, cores, belts and margins (see the module docstring), deterministic in `rng`."""
-    lat = lattice(spacing_rad)
+    radius_km = float(planet_radius_km)
+    lat = lattice(spacing_rad, radius_km)
     continental_fraction = float(np.clip(continental_fraction, *CONTINENTAL_FRACTION_BOUNDS))
     share = min(CRATON_SHARE_OF_CONTINENT, CRATON_SHARE_MAX)
 
@@ -649,14 +655,14 @@ def build_geography(
     growth_speed = np.exp(CONTINENT_GROWTH_SPEED_SIGMA * SphereNoise(rng, base_freq=CONTINENT_GROWTH_NOISE_BASE_FREQ).sample(lat.xyz))
 
     n_c = int(rng.integers(CONTINENT_COUNT_RANGE[0], CONTINENT_COUNT_RANGE[1] + 1))
-    centres = poisson_disc(rng, n_c, CONTINENT_SPACING_KM / PLANET_RADIUS_KM, lat.xyz, lat.area_km2, CONTINENT_CENTRE_MAX_TRIES)
+    centres = poisson_disc(rng, n_c, CONTINENT_SPACING_KM / radius_km, lat.xyz, lat.area_km2, CONTINENT_CENTRE_MAX_TRIES)
     clearance_pairs = (
         None if clearance_pair_share is None
         else _nearest_centre_pairs(centres, clearance_pair_share, clearance_seed)
     )
     total_area = continental_fraction * float(lat.area_km2.sum())
     areas = total_area * rng.dirichlet(np.full(len(centres), CONTINENT_SIZE_CONCENTRATION))
-    disk = cap_area_km2(CRATON_CORE_RADIUS_KM)
+    disk = cap_area_km2(CRATON_CORE_RADIUS_KM, radius_km)
     core_targets = np.where(areas >= disk, share * areas, 0.0)
 
     field = _NucleusDistances(lat, core_noise_km)

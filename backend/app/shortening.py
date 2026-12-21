@@ -87,6 +87,8 @@ class ShorteningProblem:
     # Cells the cascade may route through; the rest take up their own demand in place, as far
     # as `room_m2` allows. None: every cell.
     host: np.ndarray | None = None
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0
+    surface_gravity_m_s2: float = lithosphere.GRAVITY_M_S2
 
 
 @dataclass
@@ -103,9 +105,20 @@ class ShorteningResult:
 Accommodation = Callable[[ShorteningProblem], ShorteningResult]
 
 
-def demand_m2(strain: np.ndarray, areas_m2: np.ndarray, spacing_rad: float) -> np.ndarray:
-    """Shortening area a convergent band's fractional `strain` demands, per cell."""
-    return np.asarray(strain) * areas_m2 * (REFERENCE_SPACING_KM / (spacing_rad * PLANET_RADIUS_KM))
+def demand_m2(
+    strain: np.ndarray, areas_m2: np.ndarray, spacing_rad: float,
+    *, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
+    """Shortening area a convergent band's fractional `strain` demands, per cell.
+
+    The band is a fixed number of cells wide, so the normalization is the default-density
+    angular spacing over this spacing; the planet radius cancels between the reference and
+    actual physical cell widths, and is passed so the reference spacing is world-aware.
+    """
+    reference_spacing_km = line_spacing_rad(DEFAULT_NODE_DENSITY) * float(planet_radius_km)
+    return np.asarray(strain) * areas_m2 * (
+        reference_spacing_km / (spacing_rad * float(planet_radius_km))
+    )
 
 
 def drive_stress_pa(closing_rate_m_per_s: np.ndarray, demand: np.ndarray) -> float:
@@ -128,17 +141,25 @@ def acceptance_factor(problem: ShorteningProblem) -> np.ndarray:
         return np.zeros(len(problem.areas_m2))
     yield_pa = CASCADE_BASE_YIELD_STRESS_PA * (1.0 + CASCADE_CRATON_YIELD_GAIN * problem.craton_strength)
     a_strength = np.clip((sigma - yield_pa) / sigma, 0.0, 1.0)
-    relief_pa = CASCADE_RELIEF_PUSHBACK * problem.crust_density * lithosphere.GRAVITY_M_S2 * problem.relief_m
+    relief_pa = CASCADE_RELIEF_PUSHBACK * problem.crust_density * problem.surface_gravity_m_s2 * problem.relief_m
     a_gpe = np.clip(1.0 - relief_pa / sigma, 0.0, 1.0)
-    fullness = np.maximum(problem.hc_m / lithosphere.MAX_CRUSTAL_THICKNESS_M, problem.hm_m / lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+    fullness = np.maximum(
+        problem.hc_m / lithosphere.max_crustal_thickness_m(problem.surface_gravity_m_s2),
+        problem.hm_m / lithosphere.max_mantle_lithosphere_thickness_m(problem.surface_gravity_m_s2),
+    )
     a_room = np.clip((1.0 - fullness) / (1.0 - CASCADE_ROOM_TAPER_ONSET), 0.0, 1.0)
     return np.minimum(np.minimum(a_strength, a_gpe), a_room)
 
 
-def room_m2(hc_m: np.ndarray, hm_m: np.ndarray, areas_m2: np.ndarray) -> np.ndarray:
+def room_m2(
+    hc_m: np.ndarray, hm_m: np.ndarray, areas_m2: np.ndarray,
+    surface_gravity_m_s2: float = lithosphere.GRAVITY_M_S2,
+) -> np.ndarray:
     """Shortening area a column can take up before either Hc or Hm reaches its cap."""
-    hc_room = np.divide(lithosphere.MAX_CRUSTAL_THICKNESS_M, hc_m, out=np.full(len(hc_m), np.inf), where=hc_m > 0.0) - 1.0
-    hm_room = np.divide(lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M, hm_m, out=np.full(len(hm_m), np.inf), where=hm_m > 0.0) - 1.0
+    max_hc = lithosphere.max_crustal_thickness_m(surface_gravity_m_s2)
+    max_hm = lithosphere.max_mantle_lithosphere_thickness_m(surface_gravity_m_s2)
+    hc_room = np.divide(max_hc, hc_m, out=np.full(len(hc_m), np.inf), where=hc_m > 0.0) - 1.0
+    hm_room = np.divide(max_hm, hm_m, out=np.full(len(hm_m), np.inf), where=hm_m > 0.0) - 1.0
     return areas_m2 * np.clip(np.minimum(hc_room, hm_room), 0.0, None)
 
 
@@ -193,14 +214,16 @@ def ring_cascade(problem: ShorteningProblem) -> ShorteningResult:
     returned_unrouted = np.zeros(n)
     if n == 0 or not np.any(demand > 0.0) or problem.reach_scale <= 0.0:
         return ShorteningResult(absorbed, returned_decay, demand.copy())
-    room = room_m2(problem.hc_m, problem.hm_m, problem.areas_m2)
+    room = room_m2(problem.hc_m, problem.hm_m, problem.areas_m2, problem.surface_gravity_m_s2)
     host = np.ones(n, dtype=bool) if problem.host is None else np.asarray(problem.host, dtype=bool)
     if not np.all(host):
         absorbed[~host] = np.minimum(demand[~host], room[~host])
         returned_unrouted[~host] = demand[~host] - absorbed[~host]
         demand = np.where(host, demand, 0.0)
     reach_scale = problem.reach_scale
-    max_rings = max(1, round(CASCADE_MAX_REACH_KM * reach_scale / (problem.spacing_rad * PLANET_RADIUS_KM)))
+    max_rings = max(1, round(
+        CASCADE_MAX_REACH_KM * reach_scale / (problem.spacing_rad * (problem.planet_radius_m / 1000.0))
+    ))
     adjacency = problem.adjacency if problem.host is None else (diags(host.astype(float)) @ problem.adjacency @ diags(host.astype(float))).tocsr()
     adjacency.eliminate_zeros()
     ring = rings(adjacency, problem.front & host, max_rings)
@@ -234,10 +257,17 @@ def ring_cascade(problem: ShorteningProblem) -> ShorteningResult:
     return ShorteningResult(absorbed, returned_decay, returned_unrouted)
 
 
-def apply_strain(hc_m: np.ndarray, hm_m: np.ndarray, strain: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def apply_strain(
+    hc_m: np.ndarray, hm_m: np.ndarray, strain: np.ndarray, *,
+    max_hc_m: float | None = None, max_hm_m: float | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
     """Thicken each column by its absorbed strain (absorbed shortening / area), pure shear.
     `room_m2` already kept every cell under both caps; the clip only trims rounding."""
+    cap_hc = lithosphere.MAX_CRUSTAL_THICKNESS_M if max_hc_m is None else float(max_hc_m)
+    cap_hm = (
+        lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M if max_hm_m is None else float(max_hm_m)
+    )
     return (
-        np.minimum(hc_m * (1.0 + strain), np.maximum(hc_m, lithosphere.MAX_CRUSTAL_THICKNESS_M)),
-        np.minimum(hm_m * (1.0 + strain), np.maximum(hm_m, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)),
+        np.minimum(hc_m * (1.0 + strain), np.maximum(hc_m, cap_hc)),
+        np.minimum(hm_m * (1.0 + strain), np.maximum(hm_m, cap_hm)),
     )

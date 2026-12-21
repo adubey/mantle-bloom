@@ -119,6 +119,47 @@ def gravity_m_s2(world: "World | None" = None) -> float:
     return _field(world, "surface_gravity_m_s2", EARTH_GRAVITY_M_S2)
 
 
+def radius_m_from_km(radius_km_value: float) -> float:
+    """Convert a radius in km to metres (used while a world is still being built)."""
+    return float(radius_km_value) * 1000.0
+
+
+def sphere_area_m2(world: "World | None" = None) -> float:
+    """Surface area of the world's sphere in m²."""
+    return 4.0 * math.pi * radius_m(world) ** 2
+
+
+def radians_to_km(world: "World | None", radians: float) -> float:
+    """Physical distance in km of an angular span on this world."""
+    return float(radians) * radius_km(world)
+
+
+# Fixed angular footprint of the 500 km Earth reference ring (RFC 0025 §1): the sampling
+# ring keeps the same angular fraction of the circumference on every planet radius.
+RELIEF_RING_REFERENCE_KM = 500.0
+RELIEF_RING_RAD = RELIEF_RING_REFERENCE_KM * 1000.0 / EARTH_RADIUS_M
+
+
+def relief_ring_rad(world: "World | None" = None) -> float:
+    """Angular radius of the wind solver's terrain-relief sampling ring."""
+    return RELIEF_RING_RAD
+
+
+def interior_depth_m(world: "World | None", earth_depth_m: float) -> float:
+    """Scale an Earth reference interior depth by the world's radius ratio."""
+    return float(earth_depth_m) * (radius_km(world) / EARTH_RADIUS_KM)
+
+
+def gravity_scale(world: "World | None" = None) -> float:
+    """Surface gravity relative to Earth's."""
+    return gravity_m_s2(world) / EARTH_GRAVITY_M_S2
+
+
+def crust_cap_gravity_scale(world: "World | None" = None) -> float:
+    """Multiplier on crustal/mantle thickness caps: clip(g_earth / g, 0.5, 2.0)."""
+    return float(min(max(EARTH_GRAVITY_M_S2 / gravity_m_s2(world), 0.5), 2.0))
+
+
 def angular_velocity_rad_s(world: "World | None", solver: str = "wind") -> float:
     """Rotation rate Ω in rad/s for a named solver.
 

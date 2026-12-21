@@ -303,6 +303,30 @@ def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
     assert restored.last_step_years == 0.0
 
 
+def test_radius_gravity_geometry_and_cap_helpers():
+    from app import lithosphere
+
+    earth = _world()
+    large = _world(planet_radius_km=2.0 * planet.EARTH_RADIUS_KM)
+    dense = _world(surface_gravity_m_s2=2.0 * planet.EARTH_GRAVITY_M_S2)
+    light = _world(surface_gravity_m_s2=0.4 * planet.EARTH_GRAVITY_M_S2)
+    assert planet.sphere_area_m2(large) / planet.sphere_area_m2(earth) == pytest.approx(4.0, rel=1e-12)
+    assert planet.radians_to_km(large, math.radians(10.0)) / planet.radians_to_km(earth, math.radians(10.0)) == pytest.approx(2.0)
+    assert planet.interior_depth_m(large, 2_890_000.0) == pytest.approx(5_780_000.0)
+    assert planet.relief_ring_rad(large) == planet.relief_ring_rad(earth)
+    assert planet.gravity_scale(dense) == pytest.approx(2.0)
+    assert planet.crust_cap_gravity_scale(dense) == 0.5
+    assert planet.crust_cap_gravity_scale(light) == 2.0
+    assert lithosphere.max_crustal_thickness_m(planet.gravity_m_s2(dense)) == pytest.approx(0.5 * lithosphere.MAX_CRUSTAL_THICKNESS_M)
+    assert lithosphere.max_mantle_lithosphere_thickness_m(planet.gravity_m_s2(light)) == pytest.approx(2.0 * lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+    assert lithosphere.max_elevation_m(planet.gravity_m_s2(light)) > lithosphere.MAX_ELEVATION_M
+    assert lithosphere.MIN_ELEVATION_M == -11_000.0
+    # Unit surface area scales R^2 on the shared node-area helper.
+    assert lithosphere.node_area_m2(0.01, planet.radius_m(large)) == pytest.approx(
+        4.0 * lithosphere.node_area_m2(0.01, planet.radius_m(earth))
+    )
+
+
 def test_rotation_belts_scale_and_clip_with_day_length_and_radius():
     assert planet.belt_latitudes(_world()) == (30.0, 60.0)
     assert planet.rotation_scale(_world()) == 1.0

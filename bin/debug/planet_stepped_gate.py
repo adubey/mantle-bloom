@@ -25,23 +25,21 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
+import math
+import os
+import pickle
+import statistics
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-DEBUG_DIR = Path(__file__).resolve().parent
-REPO_ROOT = DEBUG_DIR.parents[1]
-BACKEND_DIR = REPO_ROOT / "backend"
-if str(BACKEND_DIR) not in sys.path:
-    sys.path.insert(0, str(BACKEND_DIR))
-if str(DEBUG_DIR) not in sys.path:
-    sys.path.insert(0, str(DEBUG_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from planet_gate_lib import cohort_entries, commit, write_report  # noqa: E402
 from app import continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
-from app.hydroclimate import biomes, climate, hydrology  # noqa: E402
+from app.hydroclimate import biomes, climate, eustasy, hydrology  # noqa: E402
 
 REPRESENTATIVE_WORLDS = {
     "high_pressure_weak_greenhouse_dry": {
@@ -85,47 +83,86 @@ REPRESENTATIVE_WORLDS = {
 }
 
 
-def _commit() -> str:
-    try:
-        return subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
-            check=True, capture_output=True, text=True,
-        ).stdout.strip()
-    except Exception:  # noqa: BLE001
-        return ""
+FORCING_VECTORS = [
+    ("high_pressure_weak_greenhouse_dry", REPRESENTATIVE_WORLDS["high_pressure_weak_greenhouse_dry"]),
+    ("low_pressure_ocean_rich_red_dwarf_wobble", REPRESENTATIVE_WORLDS["low_pressure_ocean_rich_red_dwarf_wobble"]),
+    ("slow_day_large_moon_long_year", REPRESENTATIVE_WORLDS["slow_day_large_moon_long_year"]),
+    ("joint_extremes", REPRESENTATIVE_WORLDS["joint_extremes"]),
+    ("cold_dry_counterpart", REPRESENTATIVE_WORLDS["cold_dry_counterpart"]),
+]
 
 
-def _cohort_entries(cohort: str, max_worlds: int | None) -> list[dict]:
-    manifest = REPO_ROOT / "analysis" / "eval-corpus" / "v1.json"
-    if manifest.is_file():
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-        entries = [e for e in data.get("worlds", []) if cohort in e.get("cohorts", [])]
-        if entries:
-            return entries[:max_worlds] if max_worlds else entries
-    from build_save_corpus import build_corpus_plan
-
-    entries = [e for e in build_corpus_plan() if cohort in e["cohorts"]]
-    unique = []
-    seen = set()
-    for entry in entries:
-        seed = int(entry["seed"])
-        if seed in seen:
-            continue
-        seen.add(seed)
-        unique.append(entry)
-    return unique[:max_worlds] if max_worlds else unique
+def _cohort_case(index: int) -> tuple[str, dict]:
+    """Deterministic declared forcing vector for a cohort entry."""
+    return FORCING_VECTORS[index % len(FORCING_VECTORS)]
 
 
-def _generate(seed: int, args: argparse.Namespace, **overrides) -> world_mod.World:
+def _saves_dir() -> Path:
+    raw = os.environ.get("MANTLE_BLOOM_SAVES_DIR", "").strip()
+    if raw:
+        return Path(os.path.expandvars(raw)).expanduser()
+    return Path.home() / "Documents" / "Mantle-Bloom Saves"
+
+
+def _generate(
+    seed: int, args: argparse.Namespace, entry: dict | None = None, **overrides,
+) -> world_mod.World:
+    if args.node_density is not None:
+        node_density = float(args.node_density)
+    elif entry is not None:
+        node_density = float(entry.get("node_density", 1.0))
+    else:
+        node_density = 1.0
+    climate_density = 1.0 if args.climate_density is None else float(args.climate_density)
+    fluid_density = 1.0 if args.fluid_density is None else float(args.fluid_density)
     options = dict(
         seed=seed,
-        node_density=float(args.node_density),
-        climate_density=float(args.climate_density),
-        fluid_density=0.3,
-        cratons_first=True,
+        node_density=node_density,
+        climate_density=climate_density,
+        fluid_density=fluid_density,
     )
     options.update(overrides)
     return world_mod.generate_world(**options)
+
+
+def _prepare_case(
+    entry: dict, index: int, args: argparse.Namespace, *, forcing: bool = True,
+) -> tuple[world_mod.World, dict]:
+    """Reconstruct a cohort starting state: declared seed, density, age and forcing."""
+    seed = int(entry["seed"])
+    if forcing:
+        case_name, forcing_options = _cohort_case(index)
+    else:
+        case_name, forcing_options = "earth_default", {}
+    planned_myr = float(entry.get("target_myr", 0.0))
+    target_myr = planned_myr
+    if args.max_age_myr is not None:
+        target_myr = min(target_myr, float(args.max_age_myr))
+    world = _generate(seed, args, entry=entry, **forcing_options)
+    source = "reconstructed"
+    if target_myr > 0.0:
+        target_years = target_myr * 1_000_000.0
+        step_years = float(args.age_step_years)
+        while float(world.elapsed_years) + 1.0 < target_years:
+            dt = min(step_years, target_years - float(world.elapsed_years))
+            world_mod.step_world(world, dt)
+    meta = {
+        "seed": seed,
+        "case": case_name,
+        "forcing": dict(forcing_options),
+        "planned_node_density": int(entry.get("node_density", 1)),
+        "node_density": float(world.node_density),
+        "climate_density": float(world.climate_density),
+        "planned_age_myr": planned_myr,
+        "reconstructed_age_myr": float(world.elapsed_years) / 1_000_000.0,
+        "source": source,
+    }
+    return world, meta
+
+
+def _fork_world(world: world_mod.World) -> world_mod.World:
+    """Deterministic in-memory fork for matched starting states (no save-format limits)."""
+    return pickle.loads(pickle.dumps(world, protocol=pickle.HIGHEST_PROTOCOL))
 
 
 def _metrics(world: world_mod.World) -> dict:
@@ -140,6 +177,15 @@ def _metrics(world: world_mod.World) -> dict:
     temperatures = np.concatenate((
         fields.air_temperature_c.ravel(), fields.ocean_temperature_c.ravel(),
     )) + 273.15
+    elevations = (
+        np.concatenate([p.collect("elevation") for p in world.plates if p.node_count()])
+        if world.plates else np.empty(0)
+    )
+    relief = elevations - float(world.sea_level_m)
+    if relief.size:
+        relief_p95, relief_p99, relief_max = (float(v) for v in np.quantile(relief, [0.95, 0.99, 1.0]))
+    else:
+        relief_p95 = relief_p99 = relief_max = 0.0
     return {
         "elapsed_years": float(world.elapsed_years),
         "global_mean_air_temperature_c": result.get("air_temperature_mean_c"),
@@ -149,6 +195,11 @@ def _metrics(world: world_mod.World) -> dict:
         "ice_fraction": ice_fraction,
         "sea_level_m": float(world.sea_level_m),
         "plate_count": int(result.get("plate_count", 0)),
+        "plate_speed_mean_cm_per_yr": result.get("plate_speed_mean_cm_per_yr"),
+        "craton_continental_fraction": result.get("craton_continental_fraction"),
+        "relief_p95_m": relief_p95,
+        "relief_p99_m": relief_p99,
+        "relief_max_m": relief_max,
         "temperature_min_k": float(temperatures.min()),
         "temperature_max_k": float(temperatures.max()),
         "finite": bool(
@@ -170,6 +221,44 @@ def _metrics(world: world_mod.World) -> dict:
     }
 
 
+def _inventory_metrics(world: world_mod.World) -> dict:
+    """Water-inventory invariant: shoreline volume + trapped == total budget (RFC 0025 §3)."""
+    raw_total = float(getattr(world, "ocean_water_volume_m3", None) or 0.0)
+    trapped = eustasy.trapped_water_volume_m3(world) if world.plates else 0.0
+    liquid = eustasy.water_volume_for_sea_level(world, float(world.sea_level_m)) if world.plates else 0.0
+    reference = eustasy.reference_budget_m3(world)
+    multiplier = float(getattr(world, "water_inventory_multiplier", 1.0))
+    elevations, areas = eustasy.hypsometry(world) if world.plates else (np.empty(0), np.empty(0))
+    solver_tol = (
+        eustasy._SOLVE_TOLERANCE_M * float(np.sum(areas)) / max(len(areas), 1)
+        if len(areas) else 0.0
+    )
+    inv_tol = max(solver_tol, 1e-9 * max(abs(raw_total), 1.0))
+    residual = abs(liquid + trapped - raw_total)
+    budget_residual = abs(multiplier * reference - raw_total)
+    budget_tol = max(1e-9 * max(abs(raw_total), abs(multiplier * reference), 1.0), 1.0)
+    return {
+        "ocean_water_volume_m3": raw_total,
+        "liquid_ocean_water_volume_m3": float(liquid),
+        "trapped_water_volume_m3": float(trapped),
+        "reference_water_volume_m3": float(reference),
+        "water_inventory_multiplier": multiplier,
+        "solver_tolerance_m3": float(inv_tol),
+        "shoreline_residual_m3": float(residual),
+        "shoreline_residual_relative": float(residual / max(abs(raw_total), 1.0)),
+        "budget_residual_m3": float(budget_residual),
+        "budget_residual_relative": float(budget_residual / max(abs(raw_total), 1.0)),
+        "checks": {
+            "total_nonnegative": raw_total >= 0.0,
+            "liquid_nonnegative": liquid >= -inv_tol,
+            "trapped_nonnegative": trapped >= -inv_tol,
+            "trapped_within_total": trapped <= raw_total + inv_tol,
+            "shoreline_matches_budget": residual <= inv_tol,
+            "multiplier_matches_budget": budget_residual <= budget_tol,
+        },
+    }
+
+
 def _ledgers(world: world_mod.World) -> dict:
     cm = continental_ledger.inventories(world)
     cm_initial = max(abs(float(cm.get("initial_continental_m3", 0.0))), 1.0)
@@ -181,36 +270,143 @@ def _ledgers(world: world_mod.World) -> dict:
     land = getattr(hydro, "land_water_ledger", None) if hydro is not None else None
     glacier = getattr(hydro, "glacier_water_ledger", None) if hydro is not None else None
     lake = getattr(hydro, "lake_water_ledger", None) if hydro is not None else None
+    require_water = bool(getattr(world, "simulate_climate_biomes", True))
+    missing = []
     water_rel = 0.0
-    if land is not None and glacier is not None:
-        residual = abs(hydrology.full_land_water_residual_m3(land, glacier))
-        scale = max(abs(land.rain_m3) + abs(land.meltwater_m3), 1.0)
-        water_rel = max(water_rel, residual / scale)
-    if lake is not None:
-        residual = abs(float(getattr(lake, "residual_m3", 0.0)))
-        scale = max(abs(float(getattr(lake, "external_supply_m3", 0.0))), 1.0)
-        water_rel = max(water_rel, residual / scale)
-    if glacier is not None:
-        residual = abs(float(getattr(glacier, "residual_m3", 0.0)))
-        scale = max(abs(float(getattr(glacier, "input_m3", 0.0))), 1.0)
-        water_rel = max(water_rel, residual / scale)
-    if hydro is not None:
+    if hydro is None:
+        if require_water:
+            missing.append("hydrology_cache")
+    else:
+        if require_water:
+            if land is None:
+                missing.append("land_water_ledger")
+            if glacier is None:
+                missing.append("glacier_water_ledger")
+            if lake is None:
+                missing.append("lake_water_ledger")
+            if getattr(hydro, "river_water_residual_m3", None) is None:
+                missing.append("river_water_residual_m3")
+        if land is not None and glacier is not None:
+            residual = abs(hydrology.full_land_water_residual_m3(land, glacier))
+            scale = max(abs(land.rain_m3) + abs(land.meltwater_m3), 1.0)
+            water_rel = max(water_rel, residual / scale)
+        if lake is not None:
+            residual = abs(float(getattr(lake, "residual_m3", 0.0)))
+            scale = max(abs(float(getattr(lake, "external_supply_m3", 0.0))), 1.0)
+            water_rel = max(water_rel, residual / scale)
+        if glacier is not None:
+            residual = abs(float(getattr(glacier, "residual_m3", 0.0)))
+            scale = max(
+                abs(float(getattr(glacier, "external_input_m3", 0.0)))
+                + abs(float(getattr(glacier, "opening_m3", 0.0)))
+                + abs(float(getattr(glacier, "closing_m3", 0.0))),
+                1.0,
+            )
+            water_rel = max(water_rel, residual / scale)
         river = getattr(hydro, "river_water_residual_m3", None)
-        river_residual = 0.0 if river is None else float(np.max(np.abs(np.asarray(river, dtype=float)), initial=0.0))
-        river_scale = max(abs(float(getattr(land, "rain_m3", 0.0)) if land is not None else 1.0), 1.0)
-        water_rel = max(water_rel, abs(river_residual) / river_scale)
+        if river is not None:
+            river_residual = float(np.max(np.abs(np.asarray(river, dtype=float)), initial=0.0))
+            river_scale = max(abs(float(getattr(land, "rain_m3", 0.0)) if land is not None else 1.0), 1.0)
+            water_rel = max(water_rel, abs(river_residual) / river_scale)
+    if missing:
+        water_rel = max(water_rel, 1.0)
+    inventory = _inventory_metrics(world)
     return {
         "continental_balance_relative": cm_rel,
         "craton_balance_relative": cr_rel,
         "water_balance_relative": water_rel,
-        "all_within_1e-6": max(cm_rel, cr_rel, water_rel) <= 1e-6,
+        "water_ledgers_missing": missing,
+        "water_inventory": inventory,
+        "water_inventory_ok": all(inventory["checks"].values()),
+        "all_within_1e-6": (
+            max(cm_rel, cr_rel, water_rel) <= 1e-6
+            and not missing
+            and all(inventory["checks"].values())
+        ),
     }
 
 
-def _step_schedule(world: world_mod.World, total_years: float, steps: int) -> None:
+def _new_trace() -> dict:
+    return {
+        "steps_observed": 0,
+        "max_continental_balance_relative": 0.0,
+        "max_craton_balance_relative": 0.0,
+        "max_water_balance_relative": 0.0,
+        "max_shoreline_residual_relative": 0.0,
+        "max_budget_residual_relative": 0.0,
+        "inventory_tolerance_m3": 0.0,
+        "inventory_checks": {},
+        "missing_ledgers": [],
+        "first_nonfinite_step": None,
+        "plate_count_min": None,
+        "plate_count_max": None,
+        "plate_count_changes": 0,
+        "_last_plate_count": None,
+    }
+
+
+def _observe_trace(world: world_mod.World, trace: dict) -> None:
+    led = _ledgers(world)
+    inv = led["water_inventory"]
+    trace["steps_observed"] += 1
+    trace["max_continental_balance_relative"] = max(
+        trace["max_continental_balance_relative"], led["continental_balance_relative"],
+    )
+    trace["max_craton_balance_relative"] = max(
+        trace["max_craton_balance_relative"], led["craton_balance_relative"],
+    )
+    trace["max_water_balance_relative"] = max(
+        trace["max_water_balance_relative"], led["water_balance_relative"],
+    )
+    trace["max_shoreline_residual_relative"] = max(
+        trace["max_shoreline_residual_relative"], inv["shoreline_residual_relative"],
+    )
+    trace["max_budget_residual_relative"] = max(
+        trace["max_budget_residual_relative"], inv["budget_residual_relative"],
+    )
+    trace["inventory_tolerance_m3"] = max(trace["inventory_tolerance_m3"], inv["solver_tolerance_m3"])
+    for key, value in inv["checks"].items():
+        trace["inventory_checks"][key] = bool(trace["inventory_checks"].get(key, True) and value)
+    trace["missing_ledgers"] = sorted(set(trace["missing_ledgers"]) | set(led["water_ledgers_missing"]))
+    fields = world.climate_cache
+    if fields is not None:
+        finite = all(
+            np.isfinite(np.asarray(getattr(fields, name))).all()
+            for name in ("air_temperature_c", "ocean_temperature_c", "precipitation_mm")
+            if hasattr(fields, name)
+        )
+        if not finite and trace["first_nonfinite_step"] is None:
+            trace["first_nonfinite_step"] = int(world.steps_taken)
+    count = len(world.plates)
+    if trace["plate_count_min"] is None or count < trace["plate_count_min"]:
+        trace["plate_count_min"] = count
+    if trace["plate_count_max"] is None or count > trace["plate_count_max"]:
+        trace["plate_count_max"] = count
+    if trace["_last_plate_count"] is not None and count != trace["_last_plate_count"]:
+        trace["plate_count_changes"] += 1
+    trace["_last_plate_count"] = count
+
+
+def _step_schedule(
+    world: world_mod.World, total_years: float, steps: int, trace: dict | None = None,
+) -> None:
     dt = total_years / steps
     for _ in range(steps):
         world_mod.step_world(world, dt)
+        if trace is not None:
+            _observe_trace(world, trace)
+
+
+def _trace_passed(trace: dict) -> bool:
+    return bool(
+        trace["steps_observed"] > 0
+        and trace["max_continental_balance_relative"] <= 1e-6
+        and trace["max_craton_balance_relative"] <= 1e-6
+        and trace["max_water_balance_relative"] <= 1e-6
+        and all(trace["inventory_checks"].values())
+        and not trace["missing_ledgers"]
+        and trace["first_nonfinite_step"] is None
+    )
 
 
 def _relative_difference(a: float | None, b: float | None) -> float | None:
@@ -272,48 +468,70 @@ def _wobble_check(seed: int, args: argparse.Namespace) -> dict:
     plain = persistence.load_world_bytes(payload)
     rendered = persistence.load_world_bytes(payload)
     world_mod.step_world(plain, 5000.0)
+    render_bytes = 0
+    render_error = None
     try:
         from app import render_image
 
-        render_image.render_png_base64(rendered, "behrmann", "combined", 64, 32)
-    except Exception:  # noqa: BLE001 -- headless probe builds may lack a renderer
-        pass
+        encoded = render_image.render_png_base64(rendered, "behrmann", "combined", 64, 32)
+        render_bytes = len(encoded)
+    except Exception as exc:  # noqa: BLE001 -- recorded, and the render check fails
+        render_error = f"{type(exc).__name__}: {exc}"
     world_mod.step_world(rendered, 5000.0)
     climate_agree = bool(
         plain.climate_cache is not None and rendered.climate_cache is not None
         and np.array_equal(plain.climate_cache.air_temperature_c, rendered.climate_cache.air_temperature_c)
         and np.array_equal(plain.climate_cache.precipitation_mm, rendered.climate_cache.precipitation_mm)
     )
+    render_ok = render_error is None and render_bytes > 0
     return {
         "proxy": proxy_rows,
         "render_step_climate_agree": climate_agree,
-        "pass": all(row["relative_error"] <= 0.10 for row in proxy_rows) and climate_agree,
+        "render_bytes": render_bytes,
+        "render_error": render_error,
+        "pass": all(row["relative_error"] <= 0.10 for row in proxy_rows) and climate_agree and render_ok,
     }
 
 
 def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
-    entries = _cohort_entries(cohort, args.max_worlds)
+    entries = cohort_entries(cohort, args.max_worlds)
     rows = []
     for index, entry in enumerate(entries):
-        seed = int(entry["seed"])
-        base = _generate(seed, args)
-        payload = persistence.save_world_bytes(base)
-        fine = persistence.load_world_bytes(payload)
-        coarse = persistence.load_world_bytes(payload)
-        _step_schedule(fine, 200_000.0, 20)
-        _step_schedule(coarse, 200_000.0, 4)
-        fine_metrics, coarse_metrics, passed, differences = _compare_schedules(
+        base, meta = _prepare_case(entry, index, args, forcing=True)
+        fine = _fork_world(base)
+        coarse = _fork_world(base)
+        fine_trace = _new_trace()
+        coarse_trace = _new_trace()
+        _step_schedule(fine, 200_000.0, 20, trace=fine_trace)
+        _step_schedule(coarse, 200_000.0, 4, trace=coarse_trace)
+        fine_metrics, coarse_metrics, within, differences = _compare_schedules(
             fine, coarse,
             ("global_mean_air_temperature_c", "ice_fraction", "precipitation_mean_mm", "land_fraction"),
         )
+        fine_ledgers = _ledgers(fine)
+        coarse_ledgers = _ledgers(coarse)
+        passed = bool(
+            within
+            and _trace_passed(fine_trace) and _trace_passed(coarse_trace)
+            and fine_metrics["finite"] and coarse_metrics["finite"]
+            and fine_metrics["temperatures_in_0_800k"] and coarse_metrics["temperatures_in_0_800k"]
+        )
         rows.append({
-            "seed": seed,
+            "case": meta,
             "fine_20x10kyr": fine_metrics,
             "coarse_4x50kyr": coarse_metrics,
             "relative_differences": differences,
+            "fine_trace": fine_trace,
+            "coarse_trace": coarse_trace,
+            "fine_ledgers": fine_ledgers,
+            "coarse_ledgers": coarse_ledgers,
             "pass": passed,
         })
-        print(f"step-size world {index + 1}/{len(entries)} seed={seed} pass={passed}", file=sys.stderr)
+        print(
+            f"step-size world {index + 1}/{len(entries)} seed={meta['seed']} "
+            f"case={meta['case']} pass={passed}",
+            file=sys.stderr,
+        )
     wobble = _wobble_check(int(entries[0]["seed"]) if entries else args.seed or 11, args)
     checks = {
         "step_size_within_10pct": all(row["pass"] for row in rows),
@@ -322,6 +540,7 @@ def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
     return {
         "cohort": cohort,
         "seeds": [int(entry["seed"]) for entry in entries],
+        "cases": [row["case"] for row in rows],
         "step_size": {"fine": "20x10kyr", "coarse": "4x50kyr", "total_years": 200_000.0},
         "rows": rows,
         "wobble": wobble,
@@ -331,16 +550,16 @@ def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
 
 
 def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
-    entries = _cohort_entries(cohort, args.max_worlds)
+    entries = cohort_entries(cohort, args.max_worlds)
     rows = []
     for index, entry in enumerate(entries):
-        seed = int(entry["seed"])
-        base = _generate(seed, args)
-        payload = persistence.save_world_bytes(base)
-        one_myr = persistence.load_world_bytes(payload)
-        five_myr = persistence.load_world_bytes(payload)
-        _step_schedule(one_myr, 50_000_000.0, 50)
-        _step_schedule(five_myr, 50_000_000.0, 10)
+        base, meta = _prepare_case(entry, index, args, forcing=True)
+        one_myr = _fork_world(base)
+        five_myr = _fork_world(base)
+        one_trace = _new_trace()
+        five_trace = _new_trace()
+        _step_schedule(one_myr, 50_000_000.0, 50, trace=one_trace)
+        _step_schedule(five_myr, 50_000_000.0, 10, trace=five_trace)
         one_metrics, five_metrics, _, differences = _compare_schedules(
             one_myr, five_myr,
             ("global_mean_air_temperature_c", "ice_fraction", "precipitation_mean_mm", "land_fraction"),
@@ -350,22 +569,30 @@ def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
         passed = bool(
             one_metrics["finite"] and five_metrics["finite"]
             and one_ledgers["all_within_1e-6"] and five_ledgers["all_within_1e-6"]
+            and _trace_passed(one_trace) and _trace_passed(five_trace)
             and one_metrics["temperatures_in_0_800k"] and five_metrics["temperatures_in_0_800k"]
         )
         rows.append({
-            "seed": seed,
+            "case": meta,
             "fine_50x1myr": one_metrics,
             "coarse_10x5myr": five_metrics,
             "relative_differences": differences,
+            "fine_trace": one_trace,
+            "coarse_trace": five_trace,
             "fine_ledgers": one_ledgers,
             "coarse_ledgers": five_ledgers,
             "pass": passed,
         })
-        print(f"multimyr world {index + 1}/{len(entries)} seed={seed} pass={passed}", file=sys.stderr)
+        print(
+            f"multimyr world {index + 1}/{len(entries)} seed={meta['seed']} "
+            f"case={meta['case']} pass={passed}",
+            file=sys.stderr,
+        )
     checks = {"multimyr_conservation": all(row["pass"] for row in rows)}
     return {
         "cohort": cohort,
         "seeds": [int(entry["seed"]) for entry in entries],
+        "cases": [row["case"] for row in rows],
         "step_size": {"fine": "50x1Myr", "coarse": "10x5Myr", "total_years": 50_000_000.0},
         "rows": rows,
         "checks": checks,
@@ -399,12 +626,15 @@ def _run_worlds(args: argparse.Namespace) -> dict:
         step_years = float(args.world_step_years)
         steps = int(args.world_steps)
         crashed = None
+        trace = _new_trace()
         try:
-            _step_schedule(world, step_years * steps, steps)
+            _step_schedule(world, step_years * steps, steps, trace=trace)
             metrics = _metrics(world)
+            ledgers = _ledgers(world)
         except Exception as exc:  # noqa: BLE001
             crashed = f"{type(exc).__name__}: {exc}"
             metrics = {}
+            ledgers = {}
         rendered = _render_all_views(world, int(args.render_width), int(args.render_height)) if crashed is None else {}
         checks = {
             "no_crash": crashed is None,
@@ -414,6 +644,7 @@ def _run_worlds(args: argparse.Namespace) -> dict:
             "temperatures_in_0_800k": bool(metrics.get("temperatures_in_0_800k")),
             "valid_biome_ids": bool(metrics.get("valid_biome_ids")),
             "ice_fraction_in_0_1": bool(metrics.get("ice_fraction_in_0_1")),
+            "ledgers_within_tolerance": bool(crashed is None and _trace_passed(trace)),
             "all_views_and_stats_rendered": bool(rendered) and all(
                 item.get("ok") for item in rendered.values()
             ),
@@ -426,6 +657,8 @@ def _run_worlds(args: argparse.Namespace) -> dict:
             "steps": steps,
             "error": crashed,
             "metrics": metrics,
+            "trace": trace,
+            "ledgers": ledgers,
             "rendered": rendered,
             "checks": checks,
             "pass": all(checks.values()),
@@ -456,38 +689,168 @@ def _run_worlds(args: argparse.Namespace) -> dict:
     }
 
 
+def _mean_metric(rows: list[dict], key: str) -> float | None:
+    values = [
+        float(row["metrics"][key])
+        for row in rows
+        if row.get("metrics", {}).get(key) is not None and math.isfinite(float(row["metrics"][key]))
+    ]
+    return statistics.mean(values) if values else None
+
+
 def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
-    entries = _cohort_entries(cohort, args.max_worlds)
+    entries = cohort_entries(cohort, args.max_worlds)
+    if not entries:
+        entries = [{"seed": int(args.seed if args.seed is not None else 11), "node_density": 1}]
     worlds = {
-        "small_high_g": {"planet_radius_km": 0.5 * planet.EARTH_RADIUS_KM, "surface_gravity_m_s2": 2.0 * planet.EARTH_GRAVITY_M_S2},
-        "large_low_g": {"planet_radius_km": 2.0 * planet.EARTH_RADIUS_KM, "surface_gravity_m_s2": 0.4 * planet.EARTH_GRAVITY_M_S2},
+        "small_high_g": {
+            "planet_radius_km": 0.5 * planet.EARTH_RADIUS_KM,
+            "surface_gravity_m_s2": 2.0 * planet.EARTH_GRAVITY_M_S2,
+        },
+        "large_low_g": {
+            "planet_radius_km": 2.0 * planet.EARTH_RADIUS_KM,
+            "surface_gravity_m_s2": 0.4 * planet.EARTH_GRAVITY_M_S2,
+        },
         "earth_control": {},
     }
     rows = []
     for label, overrides in worlds.items():
-        seed = int(entries[0]["seed"]) if entries else args.seed or 11
-        world = _generate(seed, args, **overrides)
-        payload = persistence.save_world_bytes(world)
-        one_myr = persistence.load_world_bytes(payload)
-        five_myr = persistence.load_world_bytes(payload)
-        _step_schedule(one_myr, 50_000_000.0, 50)
-        _step_schedule(five_myr, 50_000_000.0, 10)
-        metrics = _metrics(one_myr)
-        ledgers = _ledgers(one_myr)
-        rows.append({
-            "label": label,
-            "overrides": overrides,
-            "seed": seed,
-            "metrics": metrics,
-            "ledgers": ledgers,
-            "pass": bool(metrics["finite"] and ledgers["all_within_1e-6"]),
-        })
-        print(f"g7 world {label} pass={rows[-1]['pass']}", file=sys.stderr)
-    checks = {"g7_worlds_valid": all(row["pass"] for row in rows)}
+        for index, entry in enumerate(entries):
+            seed = int(entry["seed"])
+            world = _generate(seed, args, entry=entry, **overrides)
+            one_myr = _fork_world(world)
+            five_myr = _fork_world(world)
+            one_trace = _new_trace()
+            five_trace = _new_trace()
+            started = time.perf_counter()
+            _step_schedule(one_myr, float(args.g7_total_years), int(args.g7_fine_steps), trace=one_trace)
+            runtime_one = time.perf_counter() - started
+            started = time.perf_counter()
+            _step_schedule(five_myr, float(args.g7_total_years), int(args.g7_coarse_steps), trace=five_trace)
+            runtime_five = time.perf_counter() - started
+            metrics = _metrics(one_myr)
+            ledgers = _ledgers(one_myr)
+            rendered = _render_all_views(one_myr, int(args.render_width), int(args.render_height))
+            passed = bool(
+                metrics["finite"] and metrics["temperatures_in_0_800k"]
+                and ledgers["all_within_1e-6"]
+                and _trace_passed(one_trace) and _trace_passed(five_trace)
+                and bool(rendered) and all(item.get("ok") for item in rendered.values())
+            )
+            rows.append({
+                "label": label,
+                "overrides": overrides,
+                "seed": seed,
+                "node_density": float(world.node_density),
+                "metrics": metrics,
+                "fine_trace": one_trace,
+                "coarse_trace": five_trace,
+                "ledgers": ledgers,
+                "runtime_seconds": runtime_one,
+                "coarse_runtime_seconds": runtime_five,
+                "rendered": rendered,
+                "pass": passed,
+            })
+            print(
+                f"g7 world {label} seed={seed} density={world.node_density} pass={passed}",
+                file=sys.stderr,
+            )
+
+    by_label = {label: [row for row in rows if row["label"] == label] for label in worlds}
+    earth = by_label["earth_control"]
+    earth_p95 = _mean_metric(earth, "relief_p95_m")
+    high_p95 = _mean_metric(by_label["small_high_g"], "relief_p95_m")
+    low_p95 = _mean_metric(by_label["large_low_g"], "relief_p95_m")
+    earth_values = [float(row["metrics"]["relief_p95_m"]) for row in earth]
+    noise_floor = (
+        3.0 * statistics.pstdev(earth_values) if len(earth_values) > 1 else 0.0
+    )
+    relief_direction = bool(
+        earth_p95 is not None and high_p95 is not None and low_p95 is not None
+        and high_p95 < earth_p95 - noise_floor
+        and low_p95 > earth_p95 + noise_floor
+    )
+    dynamics = {}
+    for label in ("small_high_g", "large_low_g"):
+        dynamics[label] = {}
+        for key in ("plate_count", "plate_speed_mean_cm_per_yr", "craton_continental_fraction", "land_fraction"):
+            base_value = _mean_metric(earth, key)
+            value = _mean_metric(by_label[label], key)
+            ratio = None
+            if base_value is not None and value is not None:
+                ratio = value / base_value if base_value != 0.0 else (1.0 if value == 0.0 else None)
+            dynamics[label][key] = {
+                "earth_control": base_value,
+                "value": value,
+                "ratio": ratio,
+                "within_0_25_to_4x": ratio is not None and 0.25 <= ratio <= 4.0,
+            }
+    earth_runtime = statistics.median(row["runtime_seconds"] for row in earth)
+    runtime_rows = {}
+    for label in ("small_high_g", "large_low_g"):
+        runtime = statistics.median(row["runtime_seconds"] for row in by_label[label])
+        ratio = runtime / earth_runtime if earth_runtime > 0.0 else None
+        runtime_rows[label] = {
+            "earth_control_seconds": earth_runtime,
+            "value_seconds": runtime,
+            "ratio": ratio,
+            "within_1_15x": ratio is not None and ratio <= 1.15,
+        }
+
+    density_rows = []
+    if not args.skip_node_density:
+        entry = entries[0]
+        seed = int(entry["seed"])
+        for density in (1.0, 4.0):
+            world = _generate(seed, args, entry=entry, node_density=density)
+            trace = _new_trace()
+            started = time.perf_counter()
+            _step_schedule(world, float(args.world_step_years) * int(args.world_steps), int(args.world_steps), trace=trace)
+            runtime = time.perf_counter() - started
+            metrics = _metrics(world)
+            ledgers = _ledgers(world)
+            rendered = _render_all_views(world, int(args.render_width), int(args.render_height))
+            passed = bool(
+                metrics["finite"] and ledgers["all_within_1e-6"] and _trace_passed(trace)
+                and bool(rendered) and all(item.get("ok") for item in rendered.values())
+            )
+            density_rows.append({
+                "seed": seed,
+                "node_density": density,
+                "elapsed_years": float(world.elapsed_years),
+                "metrics": metrics,
+                "trace": trace,
+                "ledgers": ledgers,
+                "runtime_seconds": runtime,
+                "rendered": rendered,
+                "pass": passed,
+            })
+            print(f"g7 node-density world density={density} pass={passed}", file=sys.stderr)
+
+    checks = {
+        "g7_worlds_valid": all(row["pass"] for row in rows),
+        "upper_tail_relief_direction": relief_direction,
+        "plate_dynamics_within_0_25_to_4x": all(
+            item["within_0_25_to_4x"]
+            for label in dynamics.values() for item in label.values()
+        ),
+        "runtime_within_1_15x_earth": all(item["within_1_15x"] for item in runtime_rows.values()),
+        "node_density_sensitivity_valid": all(row["pass"] for row in density_rows) if density_rows else True,
+    }
     return {
         "cohort": cohort,
-        "seeds": [int(entries[0]["seed"]) if entries else args.seed or 11],
+        "seeds": sorted({int(entry["seed"]) for entry in entries}),
         "worlds": rows,
+        "relief": {
+            "earth_control_p95_m": earth_p95,
+            "small_high_g_p95_m": high_p95,
+            "large_low_g_p95_m": low_p95,
+            "noise_floor_m": noise_floor,
+            "direction_ok": relief_direction,
+        },
+        "dynamics": dynamics,
+        "runtime": runtime_rows,
+        "node_density_sensitivity": density_rows,
         "checks": checks,
         "pass": all(checks.values()),
     }
@@ -499,10 +862,17 @@ def main() -> int:
     parser.add_argument("--cohort", choices=("smoke", "eval20", "heldout"), default="eval20")
     parser.add_argument("--max-worlds", type=int, default=None)
     parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--node-density", type=float, default=0.5)
-    parser.add_argument("--climate-density", type=float, default=0.5)
+    parser.add_argument("--node-density", type=float, default=None)
+    parser.add_argument("--climate-density", type=float, default=None)
+    parser.add_argument("--fluid-density", type=float, default=None)
+    parser.add_argument("--max-age-myr", type=float, default=None)
+    parser.add_argument("--age-step-years", type=float, default=1_000_000.0)
     parser.add_argument("--world-step-years", type=float, default=20_000.0)
     parser.add_argument("--world-steps", type=int, default=10)
+    parser.add_argument("--g7-total-years", type=float, default=50_000_000.0)
+    parser.add_argument("--g7-fine-steps", type=int, default=50)
+    parser.add_argument("--g7-coarse-steps", type=int, default=10)
+    parser.add_argument("--skip-node-density", action="store_true")
     parser.add_argument("--render-width", type=int, default=96)
     parser.add_argument("--render-height", type=int, default=48)
     parser.add_argument("--out", type=Path, required=True)
@@ -512,11 +882,13 @@ def main() -> int:
         "rfc": "0025",
         "gate": "G3/G7",
         "script": "bin/debug/planet_stepped_gate.py",
-        "commit": _commit(),
+        "commit": commit(),
         "mode": args.mode,
         "cohort": args.cohort,
         "node_density": args.node_density,
         "climate_density": args.climate_density,
+        "fluid_density": args.fluid_density,
+        "max_age_myr": args.max_age_myr,
         "max_worlds": args.max_worlds,
         "seeds": [],
         "sections": {},
@@ -541,8 +913,7 @@ def main() -> int:
     report["seeds"] = sorted(set(report["seeds"]))
     report["pass"] = all(report["sections"].values()) if report["sections"] else True
     report["elapsed_seconds"] = time.perf_counter() - started
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_report(args.out, report)
     print(json.dumps({"pass": report["pass"], "sections": report["sections"]}, indent=2))
     return 0 if report["pass"] else 1
 

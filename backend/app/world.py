@@ -898,10 +898,6 @@ def _validate_generation_planet_options(**values) -> dict[str, object]:
     overrides = {name: value for name, value in values.items() if value is not None}
     for name, value in overrides.items():
         planet.validate_field(name, value)
-    if "planet_radius_km" in overrides and float(overrides["planet_radius_km"]) != planet.EARTH_RADIUS_KM:
-        raise ValueError("non-Earth planet_radius_km is disabled until MVS-2 geometry wiring lands")
-    if "surface_gravity_m_s2" in overrides and float(overrides["surface_gravity_m_s2"]) != planet.EARTH_GRAVITY_M_S2:
-        raise ValueError("non-Earth surface_gravity_m_s2 is disabled until MVS-2 gravity wiring lands")
     if "moon_count" in overrides:
         overrides["moon_count"] = int(overrides["moon_count"])
     return overrides
@@ -1045,6 +1041,12 @@ def generate_world_progress(
     layout_setup = None
     if synthetic_relief and lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
         layout_setup = lithosphere_plate.cratons_first_layout(seed, num_plates, continental_fraction, land_fraction, node_density)
+    planet_radius_m = planet.radius_m_from_km(
+        planet_overrides.get("planet_radius_km", planet.EARTH_RADIUS_KM)
+    )
+    surface_gravity_m_s2 = float(
+        planet_overrides.get("surface_gravity_m_s2", planet.EARTH_GRAVITY_M_S2)
+    )
     plates = generate_plates(
         seed,
         num_plates,
@@ -1058,6 +1060,8 @@ def generate_world_progress(
         cratons_first=cratons_first,
         cratons_first_setup=painted_setup if painted is not None else layout_setup,
         painted=painted,
+        planet_radius_m=planet_radius_m,
+        surface_gravity_m_s2=surface_gravity_m_s2,
     )
     if lithosphere_plate.uses_cratons_first_layout(cratons_first, sketch, premade_world_id, painted):
         yield ("progress", 1 / 3, "Creating cratons")

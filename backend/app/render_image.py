@@ -39,6 +39,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from . import _render_rust, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
 from .hydroclimate import biomes, climate, coastline, geology, hydrology, ice_sheet, sea_ice, volcanism
+from . import planet
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
 from .spatial_index import SpatialIndex
 from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_world
@@ -809,7 +810,10 @@ def _relief_kdtree(world: World, all_points: np.ndarray) -> SpatialIndex:
     return tree
 
 
-def _classify_terrain_relief(all_points: np.ndarray, all_elevation: np.ndarray, tree: SpatialIndex, sea_level_m: float) -> np.ndarray:
+def _classify_terrain_relief(
+    all_points: np.ndarray, all_elevation: np.ndarray, tree: SpatialIndex, sea_level_m: float,
+    planet_radius_m: float = plates.PLANET_RADIUS_KM * 1000.0,
+) -> np.ndarray:
     """Per-node terrain class for the Elevation view's "Mountains" / "Plains & Plateaus"
     legend toggles: `_TERRAIN_MOUNTAIN` or `_TERRAIN_PLAINS_PLATEAU` for every land node
     (mutually exclusive, together covering all of it -- matching the toggles' own "the rest of
@@ -825,7 +829,7 @@ def _classify_terrain_relief(all_points: np.ndarray, all_elevation: np.ndarray, 
     n = len(all_points)
     if n == 0:
         return np.zeros(0, dtype=np.uint8)
-    radius_rad = TERRAIN_RELIEF_RADIUS_KM / plates.PLANET_RADIUS_KM
+    radius_rad = TERRAIN_RELIEF_RADIUS_KM * 1000.0 / float(planet_radius_m)
     # Flat CSR rows rather than a Python list per node (#1042). Every row holds at least the
     # node itself, so no `reduceat` segment is empty.
     indptr, indices = tree.query_ball_point_csr(all_points, radius_rad)
@@ -881,7 +885,10 @@ HILLSHADE_MIN_MULT = 0.45
 HILLSHADE_MAX_MULT = 1.5
 
 
-def _compute_hillshade(all_points: np.ndarray, all_elevation: np.ndarray, tree) -> np.ndarray:
+def _compute_hillshade(
+    all_points: np.ndarray, all_elevation: np.ndarray, tree,
+    planet_radius_m: float = plates.PLANET_RADIUS_KM * 1000.0,
+) -> np.ndarray:
     """Per-node brightness multiplier (1.0 = unlit-neutral, i.e. this node's local surface is
     exactly as bright as flat ground) from a fixed sun direction -- see the module comment
     above. Fits each node's own local surface gradient (dz/d(east), dz/d(north), meters per
@@ -900,7 +907,7 @@ def _compute_hillshade(all_points: np.ndarray, all_elevation: np.ndarray, tree) 
 
     east, north = geometry.local_tangent_frame_batch(all_points)
     offset = all_points[neighbor_idx] - all_points[:, None, :]  # (n, k, 3) chord vectors
-    meters = plates.PLANET_RADIUS_KM * 1000.0
+    meters = float(planet_radius_m)
     de = np.einsum("nkj,nj->nk", offset, east) * meters
     dn = np.einsum("nkj,nj->nk", offset, north) * meters
     d_elev = all_elevation[neighbor_idx] - all_elevation[:, None]
@@ -1112,7 +1119,7 @@ def _hillshade_for_world(world: World, glacier_depth: np.ndarray | None = None) 
     if glacier_depth is None:
         glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
     surface = np.where(glacier_depth > 0.0, all_elevation + glacier_depth, incised_elevation)
-    result = _compute_hillshade(all_points, surface, tree)
+    result = _compute_hillshade(all_points, surface, tree, planet_radius_m=planet.radius_m(world))
     world.node_hillshade_cache = result
     return result
 
@@ -1212,7 +1219,9 @@ def _render_grid_arrays(
     all_terrain_relief = None
     if include_terrain_relief:
         relief_tree = _relief_kdtree(world, all_points) if world.node_cloud_resample_mode == "healpix" else tree
-        all_terrain_relief = _classify_terrain_relief(all_points, all_elevation, relief_tree, world.sea_level_m)
+        all_terrain_relief = _classify_terrain_relief(
+            all_points, all_elevation, relief_tree, world.sea_level_m, planet_radius_m=planet.radius_m(world),
+        )
 
     # At the default node_density, GRID_SPACING_RAD (100km) is already finer than the
     # physics resolution (line_spacing_rad(1.0) = 125km), so it's the effective
@@ -1579,7 +1588,7 @@ def _project_healpix_grid(
     centers, _, scale, offset_x, offset_y = _fit_and_project_sphere(
         grid.world_xyz, projection, view_rotation, width, height, padding_px
     )
-    pixel_area_sr = grid.pixel_area_m2 / healpix_grid.PLANET_RADIUS_M**2
+    pixel_area_sr = grid.pixel_area_m2 / grid.planet_radius_m**2
     angular_radius_rad = np.sqrt(pixel_area_sr / np.pi)
     # A half-width above 0.5 keeps both rounded bounds distinct, even at ties (#1109).
     half_px = max(0.51, float(scale * angular_radius_rad * CELL_OVERLAP_FACTOR))
@@ -1988,7 +1997,7 @@ def _render_climate_view(
     pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
 
     cfields = climate.compute_climate_cached(world)
-    grid = cached_wind_grid(wind_nside_for_density(world.climate_density))
+    grid = cached_wind_grid(wind_nside_for_density(world.climate_density), planet.radius_m(world))
     centers, half_px, scale, offset_x, offset_y = _project_healpix_grid(grid, projection, view_rotation, width, height, padding_px)
 
     def _to_healpix(field_hw: np.ndarray) -> np.ndarray:
@@ -2115,7 +2124,7 @@ def _classify_biome_grid(
     )
     forcing = climate.forcing_for_fields(world, climate.compute_climate_cached(world))
     winner_ids, winner_share, runner_up_ids = biomes.smooth_biome_field_blend(
-        display_temp, precip, surface, biomes.grid_slope(surface, lat_deg), climate_ocean, world.sea_level_m,
+        display_temp, precip, surface, biomes.grid_slope(surface, lat_deg, planet.radius_km(world)), climate_ocean, world.sea_level_m,
         lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
         pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         has_sea_ice=has_sea_ice,
@@ -2767,7 +2776,7 @@ def _draw_plume_markers(
     it as a head (origin-based) -- see plumes.diagnostics."""
     if not world.mantle_plumes:
         return
-    earth_m = PLANET_RADIUS_KM * 1000.0
+    earth_m = planet.radius_m(world)
     width_px = max(int(round(pixel_scale)), 1)
     dot_r = max(2.0 * pixel_scale, 2.0)
     angles = np.linspace(0.0, 2.0 * np.pi, 49)
@@ -2904,21 +2913,27 @@ def _percentile_rank(values: np.ndarray) -> np.ndarray:
     return rank / max(len(values) - 1, 1)
 
 
-def _river_network_is_long_enough(river: hydrology.RiverInfo) -> bool:
-    """Whether a network clears the physical-length cutoff (RIVER_VISIBLE_MIN_LENGTH_M)."""
+def _river_network_is_long_enough(
+    river: hydrology.RiverInfo, planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> bool:
+    """Whether a network clears the physical-length cutoff (30 default-density node spacings)."""
     if river.length_m is None:
         # Preserve hand-built pre-length fixtures; computed river networks always set length_m.
         return len(river.member_idx) >= 30 or river.num_tributaries >= 5
-    return river.length_m >= RIVER_VISIBLE_MIN_LENGTH_M
+    cutoff = 30.0 * float(planet_radius_m) * line_spacing_rad(DEFAULT_NODE_DENSITY)
+    return river.length_m >= cutoff
 
 
-def _river_network_is_drawn(river: hydrology.RiverInfo, hide_short_networks: bool) -> bool:
+def _river_network_is_drawn(
+    river: hydrology.RiverInfo, hide_short_networks: bool,
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> bool:
     """Whether a map view draws this network: its mouth discharge is above
     RIVER_VISIBLE_MIN_FLOW_M3_S in every view, and it is also long enough in the views that
     hide short networks."""
     if river.flow_rate <= RIVER_VISIBLE_MIN_FLOW_M3_S:
         return False
-    return not hide_short_networks or _river_network_is_long_enough(river)
+    return not hide_short_networks or _river_network_is_long_enough(river, planet_radius_m)
 
 
 def _extend_drawn_rivers_downstream(
@@ -3009,7 +3024,7 @@ def _rivers_to_draw(
     drawn_members = np.zeros(len(hydro.points), dtype=bool)
     rivers = hydrology.group_rivers(hydro)
     for river in rivers:
-        if _river_network_is_drawn(river, hide_short_networks):
+        if _river_network_is_drawn(river, hide_short_networks, planet.radius_m(world)):
             drawn_members[river.member_idx] = True
     visible_mask &= drawn_members
     if not np.any(visible_mask):

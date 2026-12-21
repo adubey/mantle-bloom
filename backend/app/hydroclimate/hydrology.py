@@ -330,6 +330,7 @@ class HydrologyFields:
     lake_depth: np.ndarray  # (N,) this step's final standing lake depth
     glacier_depth: np.ndarray  # (N,) this step's final accumulated ice depth
     plates_in_order: list[Plate]
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0
     # This step's lake merge/split transitions from lakes.solve_lakes_prognostic, as structured
     # `lakes.LakeEvent`s. erosion.py runs them through `lakes.summarize_lake_events` (which
     # collapses the near-sea-level coastal-pond churn a dithering low-relief shelf produces)
@@ -598,6 +599,7 @@ def connected_ocean_mask(
     areas_m2: np.ndarray | None = None,
     prior_ocean: np.ndarray | None = None,
     rust_graph=None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Classify supplied arrays using the current hydrology ocean thresholds (#1193)."""
     return hydrology_ocean.connected_ocean_mask(
@@ -606,6 +608,7 @@ def connected_ocean_mask(
         enclosed_min_area_km2=ENCLOSED_OCEAN_MIN_AREA_KM2,
         enclosed_keep_area_km2=ENCLOSED_OCEAN_KEEP_AREA_KM2,
         enclosed_keep_overlap_fraction=ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
+        planet_radius_km=planet_radius_km,
     )
 
 
@@ -719,12 +722,13 @@ def _ocean_node_healpix_index(hydro: "HydrologyFields") -> healpix_grid.NodePixe
     if cached_index is not None and cached_index[0] is hydro:
         return cached_index[1]
     nside = healpix_grid.nside_for_node_count(len(hydro.points), oversample=_OCEAN_NSIDE_OVERSAMPLE)
+    radius_m = float(getattr(hydro, "planet_radius_m", healpix_grid.PLANET_RADIUS_M))
     cached_grid = _LAST_OCEAN_HEALPIX_GRID
-    if cached_grid is not None and cached_grid[0] == nside:
-        grid = cached_grid[1]
+    if cached_grid is not None and cached_grid[0] == nside and cached_grid[1] == radius_m:
+        grid = cached_grid[2]
     else:
-        grid = healpix_grid.build(nside)
-        _LAST_OCEAN_HEALPIX_GRID = (nside, grid)
+        grid = healpix_grid.build(nside, planet_radius_m=radius_m)
+        _LAST_OCEAN_HEALPIX_GRID = (nside, radius_m, grid)
     index = healpix_grid.build_node_pixel_index(grid, hydro.points)
     _LAST_OCEAN_HEALPIX_INDEX = (hydro, index)
     return index
@@ -1105,6 +1109,7 @@ def _glacier_water_targets(
     ground_target: np.ndarray,
     is_ocean: np.ndarray | None = None,
     points: np.ndarray | None = None,
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Find acyclic routes to an ice margin and filled hydraulic potential in metres.
 
@@ -1181,7 +1186,7 @@ def _glacier_water_targets(
     else:
         edge_length_m = np.maximum(
             geometry.angular_distance(np.asarray(points)[:, None, :], np.asarray(points)[neighbor_idx])
-            * PLANET_RADIUS_KM * 1000.0,
+            * float(planet_radius_m),
             1.0,
         )
     candidate_surface = np.where(on_ice[neighbor_idx], levels[neighbor_idx], bed[neighbor_idx])
@@ -1413,7 +1418,8 @@ def _march_sea_level(
         rust_graph=rust_graph,
     )
     ocean_mask = connected_ocean_mask(
-        points, elevation, sea_level, neighbor_idx, areas_m2=areas, prior_ocean=ocean_mask, rust_graph=rust_graph,
+        points, elevation, sea_level, neighbor_idx, areas_m2=areas, prior_ocean=ocean_mask,
+        rust_graph=rust_graph, planet_radius_km=planet.radius_km(world),
     )
     if getattr(world, "premade_world_id", None) == "earth":
         ocean_mask = force_earth_strait_connections(points, ocean_mask, elevation, sea_level, neighbor_idx)
@@ -1797,7 +1803,9 @@ def _march_glacier(
     # The node cloud never moves mid-march, so one graph serves every substep's
     # step_ice (which otherwise rebuilds it twice per call, ~19% of a long march).
     with _phase("Building the glacier-march graph"):
-        march_graph = ice_sheet.symmetric_graph(np.asarray(points), np.asarray(neighbor_idx))
+        march_graph = ice_sheet.symmetric_graph(
+            np.asarray(points), np.asarray(neighbor_idx), planet.radius_m(world),
+        )
         march_step_m = ice_sheet.median_edge_m(march_graph)
         neighbor_idx = np.asarray(neighbor_idx)
         rust_graph = _glacier_rust.build_march_graph(march_graph, march_step_m, neighbor_idx)
@@ -1877,6 +1885,7 @@ def _march_glacier(
             # #1100 no march solve was given them, and every substep searched the whole
             # eligible graph.
             cost=cost, rust_graph=rust_graph,
+            planet_radius_m=planet.radius_m(world), gravity_m_s2=planet.gravity_m_s2(world),
         )
 
     if years <= 1e-6:
@@ -2273,6 +2282,7 @@ def compute_hydrology(
             silt_depth=prev_silt_depth, silt_deposited=np.zeros(n), ice_flow_target=empty_i,
             channel_width=prev_channel_width,
             river_water_m=prev_river_water_m,
+            planet_radius_m=planet.radius_m(world),
         )
 
     neighbor_idx = _build_neighbor_graph(points, world=world)
@@ -2287,6 +2297,7 @@ def compute_hydrology(
         points, elevation, world.sea_level_m, neighbor_idx,
         areas_m2=areas,
         prior_ocean=sample_is_ocean(world, points, np.zeros(n, dtype=bool)),
+        planet_radius_km=planet.radius_km(world),
     )
     if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
         is_ocean = np.zeros(n, dtype=bool)
@@ -2479,7 +2490,7 @@ def compute_hydrology(
     on_ice = new_glacier_depth >= GLACIER_VISIBLE_DEPTH_M
     ice_water_targets, ice_water_head = _glacier_water_targets(
         elevation, ice.thickness, new_glacier_depth, ice.warm_based,
-        neighbor_idx, flow_target, is_ocean, points,
+        neighbor_idx, flow_target, is_ocean, points, planet_radius_m=planet.radius_m(world),
     )
     meltwater_source_m3 = _route_glacier_water_to_margin(
         ice_release_source_m3 + ice_rain_m3, on_ice, ice_water_targets, ice_water_head,
@@ -2525,7 +2536,7 @@ def compute_hydrology(
     river_route = route_river_reservoirs(
         points, lake_elevation, is_ocean, source_targets, river_reach, dry_runoff_m3, meltwater_source_m3,
         prior_river_storage_m3, runoff_q_m3_s, interval_years, dry_transit_loss, transit_loss,
-        initial_discharge_m3_s=initial_q_m3_s,
+        initial_discharge_m3_s=initial_q_m3_s, planet_radius_m=planet.radius_m(world),
     )
     dry_settled = river_route.settled_runoff_m3 / interval_years
     melt_settled = river_route.settled_meltwater_m3 / interval_years
@@ -2573,6 +2584,7 @@ def compute_hydrology(
         is_ocean=is_ocean,
         diagnostic_trace=diagnostic_trace,
         displaced_water_targets=source_targets,
+        planet_radius_km=planet.radius_km(world),
     )
     lake_ice_m, lake_depth_after_phase, ice_budget = advance_lake_ice(
         prior_cap, lake_result.lake_depth, areas, lake_temperature_c,
@@ -2653,6 +2665,7 @@ def compute_hydrology(
     overflow_route = route_river_reservoirs(
         points, lake_elevation, is_ocean, flow_target, river_reach, np.zeros(n), overflow_source,
         np.zeros(n), runoff_q_m3_s + overflow_q_m3_s, interval_years, transit_loss, transit_loss,
+        planet_radius_m=planet.radius_m(world),
     )
     stranded_m3, stranded_node = _deliver_unowned_river_overflow_to_ocean(overflow_route, is_ocean)
     _warn_if_stranded_overflow(stranded_m3, stranded_node)
@@ -2777,6 +2790,7 @@ def compute_hydrology(
         river_water_evaporation_m3=river_route.evaporation_m3 + overflow_route.evaporation_m3,
         river_water_residual_m3=river_route.reach_residual_m3 + overflow_route.reach_residual_m3,
         river_water_initial_m3=river_route.initial_storage_m3,
+        planet_radius_m=planet.radius_m(world),
     )
     # Ocean targets hold land-to-ocean flux in `settled_m3`, since ocean nodes are sinks rather
     # than members of the river routing graph. Expose mouth discharge there for shelf geology;
@@ -3152,12 +3166,15 @@ def group_rivers(fields: HydrologyFields) -> list[RiverInfo]:
     for i in river_list:
         groups.setdefault(find(i), []).append(i)
 
-    slope_to_target = _slope_to_flow_target(fields.points, fields.elevation, fields.flow_target)
+    radius_m = float(getattr(fields, "planet_radius_m", PLANET_RADIUS_KM * 1000.0))
+    slope_to_target = _slope_to_flow_target(
+        fields.points, fields.elevation, fields.flow_target, planet_radius_m=radius_m,
+    )
     edge_length_m = np.zeros(len(fields.points), dtype=float)
     np.add.at(
         edge_length_m,
         river_idx[seg_owner],
-        geometry.angular_distance(fields.points[seg_from], fields.points[seg_to]) * PLANET_RADIUS_KM * 1000.0,
+        geometry.angular_distance(fields.points[seg_from], fields.points[seg_to]) * radius_m,
     )
     discharge_m3_s = fields.discharge_m3_s
     if discharge_m3_s is None or len(discharge_m3_s) != len(fields.flow_accum):

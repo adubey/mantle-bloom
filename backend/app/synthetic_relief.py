@@ -52,6 +52,7 @@ from . import _generation_rust, cratons, lithosphere, orogeny, rheology, torque,
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .hydroclimate.hydrology import FLOW_NEIGHBOR_COUNT, connected_ocean_mask
 from .noise import IsotropicSphereNoise
+from . import planet
 from .plates import PLANET_RADIUS_KM, collect_all_accounting_areas_m2
 
 if TYPE_CHECKING:
@@ -175,6 +176,7 @@ class _Cloud:
     plate_id: np.ndarray
     omega: np.ndarray  # (N, 3) each node's plate's predicted angular velocity, rad/yr
     area_km2: np.ndarray
+    planet_radius_km: float = PLANET_RADIUS_KM
 
 
 def _smoothstep(t: np.ndarray) -> np.ndarray:
@@ -182,14 +184,16 @@ def _smoothstep(t: np.ndarray) -> np.ndarray:
     return t * t * (3.0 - 2.0 * t)
 
 
-def _distance_km(sources: np.ndarray, points: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def _distance_km(
+    sources: np.ndarray, points: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> tuple[np.ndarray, np.ndarray]:
     """Great-circle distance from each of `points` to the nearest of `sources`, and its index."""
     if len(sources) == 0:
         return np.full(len(points), np.inf), np.zeros(len(points), dtype=int)
     if _generation_rust.use_nearest(sources):
-        return _generation_rust.nearest_distance(sources, points)
+        return _generation_rust.nearest_distance(sources, points, planet_radius_km=planet_radius_km)
     chord, index = cKDTree(sources).query(points, workers=-1)
-    return 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * PLANET_RADIUS_KM, index
+    return 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * float(planet_radius_km), index
 
 
 def _gather(world: "World", omegas: dict[int, np.ndarray]) -> _Cloud:
@@ -207,7 +211,8 @@ def _gather(world: "World", omegas: dict[int, np.ndarray]) -> _Cloud:
     joined = {k: np.concatenate(v) for k, v in parts.items()}
     area_km2 = collect_all_accounting_areas_m2(world.plates, line_spacing_rad(world.node_density)) / 1e6
     return _Cloud(
-        joined["points"], joined["elevation"], joined["continental"], joined["craton"], joined["plate_id"], joined["omega"], area_km2
+        joined["points"], joined["elevation"], joined["continental"], joined["craton"], joined["plate_id"], joined["omega"], area_km2,
+        planet_radius_km=planet.radius_km(world),
     )
 
 
@@ -215,7 +220,7 @@ def _collision_contacts(world: "World", omegas: dict[int, np.ndarray]) -> np.nda
     """Per node in plate order: continental crust within the regime reach of another plate's
     continental crust that the first predicted motion closes on."""
     spacing = line_spacing_rad(world.node_density)
-    reach = max(REGIME_REACH_KM / PLANET_RADIUS_KM, REGIME_REACH_SPACINGS * spacing)
+    reach = max(REGIME_REACH_KM / planet.radius_km(world), REGIME_REACH_SPACINGS * spacing)
     masks = []
     for plate in world.plates:
         n = len(plate.cell_keys)
@@ -227,7 +232,10 @@ def _collision_contacts(world: "World", omegas: dict[int, np.ndarray]) -> np.nda
         neighbour_omega = np.zeros_like(inputs.neighbor_omega)
         for neighbour in neighbours:
             neighbour_omega[inputs.neighbor_plate_id == neighbour.plate_id] = omegas[neighbour.plate_id]
-        closing = rheology.normal_closing_rate_m_per_s(omegas[plate.plate_id], neighbour_omega, inputs.own_points, inputs.direction_to_neighbor)
+        closing = rheology.normal_closing_rate_m_per_s(
+            omegas[plate.plate_id], neighbour_omega, inputs.own_points, inputs.direction_to_neighbor,
+            inputs.planet_radius_m,
+        )
         own_continental = effective_is_continental_from_codes(inputs.own_crust_type_codes, plate.crust_type == "continental")
         masks.append(
             (inputs.dist_to_neighbor <= reach)
@@ -259,7 +267,8 @@ def _neighbour_pairs(order: np.ndarray, distances: np.ndarray, ids: list[int], c
 
 
 def suture_relief(
-    points: np.ndarray, core_id: np.ndarray, continent_of_core: dict[int, int], warp: np.ndarray, seed: int
+    points: np.ndarray, core_id: np.ndarray, continent_of_core: dict[int, int], warp: np.ndarray, seed: int,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> tuple[np.ndarray, np.ndarray]:
     """(relief m, young-class relief m) per point from belts between neighbouring cratons.
 
@@ -277,7 +286,9 @@ def suture_relief(
     ids = sorted(continent_of_core)
     if len(ids) < 2:
         return relief, young
-    distances = np.stack([_distance_km(points[core_id == c], points)[0] for c in ids], axis=1)
+    distances = np.stack([
+        _distance_km(points[core_id == c], points, planet_radius_km)[0] for c in ids
+    ], axis=1)
     order = np.argsort(distances, axis=1)[:, :3]
     for lo_col, hi_col in _neighbour_pairs(order, distances, ids, continent_of_core):
         lo, hi = ids[lo_col], ids[hi_col]
@@ -435,6 +446,7 @@ def drain_land(
     area_km2: np.ndarray,
     seed: int,
     continental: np.ndarray | None = None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """`elevation` (m above sea level) with land raised so that every land node has a strictly
     lower neighbour among its `hydrology.FLOW_NEIGHBOR_COUNT` nearest, leading to the world
@@ -451,7 +463,7 @@ def drain_land(
     chord, neighbours = chord[:, 1:], neighbours[:, 1:]
     # Reverse adjacency: water reaching node i can have come from any node listing i.
     src = np.repeat(np.arange(n), k)
-    km = 2.0 * np.arcsin(np.clip(chord.ravel() / 2.0, 0.0, 1.0)) * PLANET_RADIUS_KM
+    km = 2.0 * np.arcsin(np.clip(chord.ravel() / 2.0, 0.0, 1.0)) * float(planet_radius_km)
     reverse = coo_matrix((km, (neighbours.ravel(), src)), shape=(n, n)).tocsr()
     reverse.sort_indices()
     z = np.where(land, elevation, np.minimum(np.nan_to_num(elevation, nan=0.0), 0.0))
@@ -558,7 +570,8 @@ class _Noise:
 
 
 def leading_edge(
-    points: np.ndarray, omega: np.ndarray, plate_id: np.ndarray, edge_point: np.ndarray, edge_omega: np.ndarray, edge_plate_id: np.ndarray
+    points: np.ndarray, omega: np.ndarray, plate_id: np.ndarray, edge_point: np.ndarray, edge_omega: np.ndarray,
+    edge_plate_id: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> tuple[np.ndarray, np.ndarray]:
     """(leading score in [-1, 1], passive mask) per continental node.
 
@@ -570,7 +583,7 @@ def leading_edge(
     outward = edge_point - points
     outward -= np.sum(outward * points, axis=1, keepdims=True) * points
     outward /= np.maximum(np.linalg.norm(outward, axis=1, keepdims=True), 1e-12)
-    relative = np.cross(omega - edge_omega, points) * PLANET_RADIUS_KM * 1e5  # cm/yr
+    relative = np.cross(omega - edge_omega, points) * float(planet_radius_km) * 1e5  # cm/yr
     speed = np.linalg.norm(relative, axis=1)
     along = np.sum(relative * outward, axis=1) / np.maximum(speed, 1e-9)
     passive = edge_plate_id == plate_id
@@ -592,12 +605,15 @@ def _orogens(cloud, noise, layout, seed, d_edge, lead, passive, collision_contac
     """(orogen relief m, young share in [0, 1], escarpment m) on continental crust."""
     p = cloud.points
     core_id = np.asarray(layout.core[layout.nearest(p)])
-    suture, suture_young = suture_relief(p, core_id, _continent_of_core(layout), np.tanh(noise.suture_warp.sample(p)), seed)
+    suture, suture_young = suture_relief(
+        p, core_id, _continent_of_core(layout), np.tanh(noise.suture_warp.sample(p)), seed,
+        planet_radius_km=cloud.planet_radius_km,
+    )
     cordillera = CORDILLERA_PEAK_M * np.clip(lead, 0.0, 1.0) * np.exp(-0.5 * ((d_edge - CORDILLERA_INLAND_KM) / CORDILLERA_SIGMA_KM) ** 2)
-    d_collision, _ = _distance_km(p[collision_contact], p)
+    d_collision, _ = _distance_km(p[collision_contact], p, cloud.planet_radius_km)
     collision = COLLISION_PEAK_M * np.exp(-0.5 * (d_collision / COLLISION_SIGMA_KM) ** 2)
     margin = np.maximum(cordillera, collision)
-    d_craton, _ = _distance_km(p[cloud.craton], p)
+    d_craton, _ = _distance_km(p[cloud.craton], p, cloud.planet_radius_km)
     craton_damping = CRATON_OROGEN_FACTOR + (1.0 - CRATON_OROGEN_FACTOR) * _smoothstep(d_craton / CRATON_EDGE_FADE_KM)
     along = np.clip(0.75 + 0.35 * noise.along.sample(p), 0.3, 1.3)
     ridged = np.clip(1.0 - np.abs(noise.ridged.sample(p)) / 1.8, 0.0, 1.0) ** 1.5
@@ -634,10 +650,11 @@ def _target_elevation(cloud, noise, layout, seed, n_land, collision_contact, min
     node; oceanic nodes get NaN (left as generated)."""
     p = cloud.points
     oceanic = ~cloud.continental
-    d_edge, edge_index = _distance_km(p[oceanic], p)
+    d_edge, edge_index = _distance_km(p[oceanic], p, cloud.planet_radius_km)
     if oceanic.any():
         lead, passive = leading_edge(
-            p, cloud.omega, cloud.plate_id, p[oceanic][edge_index], cloud.omega[oceanic][edge_index], cloud.plate_id[oceanic][edge_index]
+            p, cloud.omega, cloud.plate_id, p[oceanic][edge_index], cloud.omega[oceanic][edge_index], cloud.plate_id[oceanic][edge_index],
+            planet_radius_km=cloud.planet_radius_km,
         )
     else:  # an all-continental world has no margins
         lead, passive = np.zeros(len(p)), np.zeros(len(p), dtype=bool)
@@ -658,8 +675,8 @@ def _target_elevation(cloud, noise, layout, seed, n_land, collision_contact, min
         )
     else:
         land = land_mask(potential + LAND_OROGEN_KM_PER_M * orogen, cloud.continental, n_land)
-    d_coast, _ = _distance_km(p[~land], p)  # land nodes: distance to the sea
-    d_land, _ = _distance_km(p[land], p)  # sea nodes: distance to land
+    d_coast, _ = _distance_km(p[~land], p, cloud.planet_radius_km)  # land nodes: distance to the sea
+    d_land, _ = _distance_km(p[land], p, cloud.planet_radius_km)  # sea nodes: distance to land
 
     regional = 0.5 + 0.5 * np.tanh(noise.regional.sample(p))
     base = COAST_PLAIN_M + INLAND_RISE_M * (1.0 - np.exp(-d_coast / INLAND_RISE_KM)) * (0.6 + 0.8 * regional)
@@ -674,7 +691,10 @@ def _target_elevation(cloud, noise, layout, seed, n_land, collision_contact, min
     z_sea = np.minimum((1.0 - t) * z_shelf + t * CRUST_EDGE_DEPTH_M, MAX_SUBMERGED_M)
 
     undrained = np.where(land, z_land, z_sea)
-    target = drain_land(p, undrained, land, cloud.area_km2, seed, continental=cloud.continental)
+    target = drain_land(
+        p, undrained, land, cloud.area_km2, seed, continental=cloud.continental,
+        planet_radius_km=cloud.planet_radius_km,
+    )
     return np.where(cloud.continental, target, np.nan), np.where(cloud.continental, undrained, np.nan), young_share
 
 

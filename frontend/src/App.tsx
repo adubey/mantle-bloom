@@ -719,6 +719,15 @@ export default function App() {
   const [planetGenerate, setPlanetGenerate] = useState<PlanetValues>(DEFAULT_PLANET_VALUES);
   const [planetLive, setPlanetLive] = useState<PlanetValues>(DEFAULT_PLANET_VALUES);
   const [planetDiagnostics, setPlanetDiagnostics] = useState<PlanetDiagnostics | null>(null);
+  const crossSectionPlanetRadiusKm = planetLive.planetRadiusKm;
+  const previousCrossSectionPlanetRadiusRef = useRef(crossSectionPlanetRadiusKm);
+  useEffect(() => {
+    const previous = previousCrossSectionPlanetRadiusRef.current;
+    if (previous > 0 && crossSectionPlanetRadiusKm > 0 && previous !== crossSectionPlanetRadiusKm) {
+      setCrossSectionDepthKm((depth) => depth * (crossSectionPlanetRadiusKm / previous));
+    }
+    previousCrossSectionPlanetRadiusRef.current = crossSectionPlanetRadiusKm;
+  }, [crossSectionPlanetRadiusKm]);
   const [showControlsModal, setShowControlsModal] = useState(false);
   const [showTimeModal, setShowTimeModal] = useState(false);
   const [showFileModal, setShowFileModal] = useState(false);
@@ -2924,6 +2933,7 @@ export default function App() {
               planeAngleDeg={crossSectionPlaneAngleDeg}
               arcPosition={crossSectionArcPosition}
               depthKm={crossSectionDepthKm}
+              planetRadiusKm={crossSectionPlanetRadiusKm}
               showBoundaries={crossSectionShowBoundaries}
               showFaults={crossSectionShowFaults}
               showPlumes={crossSectionShowPlumes}

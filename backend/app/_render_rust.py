@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, plates, projections
+from . import geometry, planet, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
 from .spatial_index import SpatialIndex
@@ -291,6 +291,16 @@ def build_render_snapshot(
         else:
             channel_depth = np.ascontiguousarray(plates.collect_all_channel_depth(world.plates), dtype=np.float64)
             channel_width = np.ascontiguousarray(plates.collect_all_channel_width(world.plates), dtype=np.float64)
+            if abs(planet.radius_km(world) - planet.EARTH_RADIUS_KM) > 1e-9:
+                # Rust's fallback hillshade uses the Earth radius; compute the non-Earth
+                # gradient here so relief shading uses the world's true tangent-plane metres.
+                from . import render_image
+
+                hillshade = np.ascontiguousarray(
+                    render_image._hillshade_for_world(world, glacier_depth), dtype=np.float64,
+                )
+                channel_depth = None
+                channel_width = None
 
     terrain_relief = None
     if view == "elevation" and (show_mountains or show_plains_plateaus):

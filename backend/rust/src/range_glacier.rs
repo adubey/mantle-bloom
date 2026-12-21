@@ -10,8 +10,7 @@ use pyo3::prelude::*;
 
 const ICE_PER_WATER: f64 = 1000.0 / 917.0;
 const ICE_FLOW_A: f64 = 3.0e-16;
-const ICE_RHO_G: f64 = 917.0 * 9.81;
-const GLEN_PREFACTOR: f64 = 0.4 * ICE_FLOW_A * ICE_RHO_G * ICE_RHO_G * ICE_RHO_G;
+const ICE_RHO: f64 = 917.0;
 const MAX_SUBSTEP_YR: f64 = 5.0;
 const MAX_SUBSTEPS: usize = 40_000;
 
@@ -51,8 +50,11 @@ fn step_sia_2d(
     table_dt: f64,
     snow_frac_table: &[f64],
     melt_table: &[f64],
+    gravity_m_s2: f64,
 ) -> Result<SiaResult, &'static str> {
     let n = nx * ny;
+    let rho_g = ICE_RHO * gravity_m_s2;
+    let glen_prefactor = 0.4 * ICE_FLOW_A * rho_g * rho_g * rho_g;
     let area = dx * dx;
     let mut remaining = dt_yr;
     let mut substeps = 0;
@@ -100,7 +102,7 @@ fn step_sia_2d(
                     0.0
                 };
                 let grad2 = ds_dx * ds_dx + ds_dy * ds_dy;
-                let d = GLEN_PREFACTOR * h_face.powi(5) * grad2;
+                let d = glen_prefactor * h_face.powi(5) * grad2;
                 if d > d_max {
                     d_max = d;
                 }
@@ -126,7 +128,7 @@ fn step_sia_2d(
                     0.0
                 };
                 let grad2 = ds_dx * ds_dx + ds_dy * ds_dy;
-                let d = GLEN_PREFACTOR * h_face.powi(5) * grad2;
+                let d = glen_prefactor * h_face.powi(5) * grad2;
                 if d > d_max {
                     d_max = d;
                 }
@@ -140,14 +142,14 @@ fn step_sia_2d(
             let left = r * nx;
             if ice[left] > 0.0 {
                 let slope = ((s[left + 1] - s[left]) / dx).max(0.0);
-                let d = GLEN_PREFACTOR * ice[left].powi(5) * slope * slope;
+                let d = glen_prefactor * ice[left].powi(5) * slope * slope;
                 d_max = d_max.max(d);
                 edge_flux[left] += dx * d * slope;
             }
             let right = r * nx + nx - 1;
             if ice[right] > 0.0 {
                 let slope = ((s[right - 1] - s[right]) / dx).max(0.0);
-                let d = GLEN_PREFACTOR * ice[right].powi(5) * slope * slope;
+                let d = glen_prefactor * ice[right].powi(5) * slope * slope;
                 d_max = d_max.max(d);
                 edge_flux[right] += dx * d * slope;
             }
@@ -156,14 +158,14 @@ fn step_sia_2d(
             let bot = c;
             if ice[bot] > 0.0 {
                 let slope = ((s[bot + nx] - s[bot]) / dx).max(0.0);
-                let d = GLEN_PREFACTOR * ice[bot].powi(5) * slope * slope;
+                let d = glen_prefactor * ice[bot].powi(5) * slope * slope;
                 d_max = d_max.max(d);
                 edge_flux[bot] += dx * d * slope;
             }
             let top = (ny - 1) * nx + c;
             if ice[top] > 0.0 {
                 let slope = ((s[top - nx] - s[top]) / dx).max(0.0);
-                let d = GLEN_PREFACTOR * ice[top].powi(5) * slope * slope;
+                let d = glen_prefactor * ice[top].powi(5) * slope * slope;
                 d_max = d_max.max(d);
                 edge_flux[top] += dx * d * slope;
             }
@@ -265,6 +267,7 @@ fn step_sia_2d(
 /// Step a persistent 2D glacier field `ice` (m) on bed `z` (m) for `dt_yr` years using the
 /// Shallow Ice Approximation. Returns `(ice_out, snow_added_m3, melted_m3, edge_out_m3)`.
 #[pyfunction]
+#[pyo3(signature = (z, ice, nx, dx, dt_yr, precip, sea_level_t_c, lapse_k_per_m, table_t0, table_dt, snow_frac_table, melt_table, gravity_m_s2 = 9.81))]
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn range_glacier_sia_step_rs<'py>(
     py: Python<'py>,
@@ -280,6 +283,7 @@ pub fn range_glacier_sia_step_rs<'py>(
     table_dt: f64,
     snow_frac_table: PyReadonlyArray1<'py, f64>,
     melt_table: PyReadonlyArray1<'py, f64>,
+    gravity_m_s2: f64,
 ) -> PyResult<(Bound<'py, PyArray1<f64>>, f64, f64, f64)> {
     let z_sl = z.as_slice()?;
     let ice_sl = ice.as_slice()?;
@@ -293,6 +297,9 @@ pub fn range_glacier_sia_step_rs<'py>(
     }
     if dx <= 0.0 || dt_yr < 0.0 || table_dt <= 0.0 {
         return Err(PyValueError::new_err("dx and table_dt must be positive, dt_yr non-negative"));
+    }
+    if !gravity_m_s2.is_finite() || gravity_m_s2 <= 0.0 {
+        return Err(PyValueError::new_err("gravity_m_s2 must be finite and positive"));
     }
     let sf = snow_frac_table.as_slice()?;
     let mt = melt_table.as_slice()?;
@@ -317,6 +324,7 @@ pub fn range_glacier_sia_step_rs<'py>(
                 table_dt,
                 sf,
                 mt,
+                gravity_m_s2,
             )
         })
         .map_err(PyValueError::new_err)?;

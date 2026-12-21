@@ -2714,7 +2714,7 @@ PLANET_CONTROL_FIELDS = (
 PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
 
 
-def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS, *, allow_non_earth_creation=False) -> None:
+def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS) -> None:
     for name in fields:
         value = getattr(req, name, None)
         if value is None:
@@ -2723,12 +2723,7 @@ def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS, *, allow_
             planet.validate_field(name, value)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if not allow_non_earth_creation:
-            if name == "surface_gravity_m_s2" and float(value) != planet.EARTH_GRAVITY_M_S2:
-                raise HTTPException(
-                    status_code=400,
-                    detail="non-Earth surface_gravity_m_s2 is disabled until MVS-2 gravity wiring lands",
-                )
+
 
 
 def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
@@ -2758,7 +2753,7 @@ def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
     ):
         if value is not None and value < 1:
             raise HTTPException(status_code=400, detail=f"{name} must be >= 1 (got {value})")
-    _validate_planet_request_fields(req, allow_non_earth_creation=True)
+    _validate_planet_request_fields(req)
     tuning_updates = {name: getattr(req, name) for name in TUNING_MULTIPLIER_FIELDS if getattr(req, name) is not None}
     for name, value in tuning_updates.items():
         if not np.isfinite(value) or value < 0.0:
@@ -2797,7 +2792,7 @@ def _validate_queued_planet_controls(session: WorldSession, req: ControlsRequest
                 status_code=400,
                 detail=f"{name} is a creation-only planet property; regenerate the world to change it",
             )
-    if req.water_inventory_multiplier is not None:
+    if req.water_inventory_multiplier is not None and req.sea_level_m is None:
         reference = max(float(snapshot.get("reference_water_volume_m3") or 0.0), 0.0)
         trapped = float(snapshot.get("trapped_water_volume_m3") or 0.0)
         if float(req.water_inventory_multiplier) * reference < trapped:
@@ -2839,6 +2834,10 @@ def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
                 status_code=400,
                 detail=f"requested water budget {requested_budget:.6g} m^3 is below the current trapped water {trapped:.6g} m^3",
             )
+        try:
+            eustasy.validate_water_budget_representable(world, requested_budget, trapped_m3=trapped)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if req.split_method == "rift_lines":
         try:
             rift_damage.RiftLineParams.with_overrides(world.rift_line_params)

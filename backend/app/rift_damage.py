@@ -211,7 +211,8 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     rift line (the best candidate over the corridors) with its section load."""
     points, _ = plate.all_points_and_elevation()
     n = len(points)
-    spacing_m = line_spacing_rad(world.node_density) * RADIUS_M
+    radius_m = float(getattr(plate, "planet_radius_m", RADIUS_M))
+    spacing_m = line_spacing_rad(world.node_density) * radius_m
     eps = plate.collect("rift_strain") if eps is None else eps
     warm = plate.collect("rift_warm_strain") if warm is None else warm
     broken = plate.collect("rift_broken").astype(bool) if broken is None else broken
@@ -221,9 +222,9 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     continental = np.asarray(elevation_lines.effective_is_continental_from_codes(codes, plate.crust_type == "continental"), bool)
     forces, divergent = force_inputs(world, plate)
     areas = forces.areas_m2
-    balanced = strength.balanced_tangent_force(points, areas, forces.total_n)
-    tensor = p.k_cut * strength.cut_tensor(points, areas, balanced, spacing_m)
-    sections = lines.section_profile(points, areas, balanced, p.k_cut)
+    balanced = strength.balanced_tangent_force(points, areas, forces.total_n, radius_m)
+    tensor = p.k_cut * strength.cut_tensor(points, areas, balanced, spacing_m, radius_m)
+    sections = lines.section_profile(points, areas, balanced, p.k_cut, radius_m)
     heated = heat > 0.0
     # The plume's true remaining time, not capped at the step: the breakthrough test reads the line at t = years, and
     # capping would switch every plume off there, though the sub-steps saw it (PR #950 review). `advance_rift` only
@@ -239,7 +240,7 @@ def prepare_plate(world, plate, p: RiftLineParams, years: float, eps=None, warm=
     mult_plume = strength.inherited_multiplier(belt, volcano, heated, near_fault, p.mark_power)
     mult_quiet = strength.inherited_multiplier(belt, volcano, np.zeros(n, bool), near_fault, p.mark_power)
     base_plume, base_quiet = ncap * mult_plume, ncap * mult_quiet
-    disk = strength.disk_average_matrix(points, areas, p.w0_m / 2.0)
+    disk = strength.disk_average_matrix(points, areas, p.w0_m / 2.0, radius_m)
     w = strength.softening(disk @ eps, disk @ warm, p)
     n_eff = np.where(heated, base_plume, base_quiet) * w
     prep = PlatePrep(points, areas, plate_graph(plate, points), plate.exposed_sides().any(axis=1), tensor, eps, warm, broken, hc, hm,
@@ -327,8 +328,16 @@ def _write_thinning(world, plate, prep: PlatePrep, out: strength.ThinningOutcome
     density = lithosphere.node_crust_density(plate.collect("crust_type_code"), plate.crust_type)
     elevation = plate.collect("elevation")
     changed = (out.hc != prep.hc) | (out.hm != prep.hm)
-    shift = lithosphere.isostatic_elevation(out.hc, out.hm, density) - lithosphere.isostatic_elevation(prep.hc, prep.hm, density)
-    new_elevation = np.where(changed, rheology.clip_elevation_bounds(elevation + shift), elevation)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_z = lithosphere.max_elevation_m(gravity)
+    shift = lithosphere.isostatic_elevation(
+        out.hc, out.hm, density, max_elevation_m=max_z,
+    ) - lithosphere.isostatic_elevation(
+        prep.hc, prep.hm, density, max_elevation_m=max_z,
+    )
+    new_elevation = np.where(
+        changed, np.clip(elevation + shift, lithosphere.MIN_ELEVATION_M, max_z), elevation,
+    )
     reason = plate.collect("elev_change_reason")
     reason[(d_eps > 0.0) & changed] = ELEV_CHANGE_RIFT
     plate.set_fields_on_plate(
@@ -391,7 +400,12 @@ def _compute_step(world, plate, years: float, state: RiftRuntime) -> _Pending | 
     if d_eps.max() <= 0.0:
         return pending
     columns = _columns(plate, prep.hc, prep.hm)
-    out = strength.thin_with_flank_transfer(prep.areas, plan, d_eps, columns)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    out = strength.thin_with_flank_transfer(
+        prep.areas, plan, d_eps, columns,
+        cap_hc=lithosphere.max_crustal_thickness_m(gravity),
+        cap_hm=lithosphere.max_mantle_lithosphere_thickness_m(gravity),
+    )
     _record_closure(state, _volumes(columns, prep.areas), _volumes({k: getattr(out, k) for k in strength.COLUMNS}, prep.areas),
                     out.craton_lost_m3)
     state.counters["cap_held_m3"] += out.cap_held_m3

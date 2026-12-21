@@ -242,15 +242,19 @@ def biome_relative_shade_factor(biome_ids: np.ndarray, elevation_m: np.ndarray) 
     return factor.reshape(biome_ids.shape)
 
 
-def grid_slope(elevation_m: np.ndarray, lat_deg: np.ndarray) -> np.ndarray:
+def grid_slope(
+    elevation_m: np.ndarray, lat_deg: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
     """Dimensionless rise/run slope on a fixed (H, W) lat/lon grid -- real elevation difference
     to each cell's north/south or east/west neighbor (whichever is steeper), divided by that
     neighbor's real great-circle spacing in meters (longitude narrowed by cos(lat)). Feeds
     classify_wetland's own WETLAND_MAX_SLOPE cutoff. np.roll wraps at the poles too (a minor,
     visually inconsequential artifact right at the map's own poles)."""
     grid_h, grid_w = elevation_m.shape
-    dlat_km = (np.pi / grid_h) * PLANET_RADIUS_KM
-    dlon_km = np.maximum((2 * np.pi / grid_w) * PLANET_RADIUS_KM * np.cos(np.radians(lat_deg))[:, None], 1.0)
+    dlat_km = (np.pi / grid_h) * float(planet_radius_km)
+    dlon_km = np.maximum(
+        (2 * np.pi / grid_w) * float(planet_radius_km) * np.cos(np.radians(lat_deg))[:, None], 1.0,
+    )
     d_ns = np.abs(elevation_m - np.roll(elevation_m, 1, axis=0)) / (dlat_km * 1000.0)
     d_ew = np.abs(elevation_m - np.roll(elevation_m, 1, axis=1)) / (dlon_km * 1000.0)
     return np.maximum(d_ns, d_ew)

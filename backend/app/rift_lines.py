@@ -48,11 +48,11 @@ class Sections:
     scale: float  # total balanced force magnitude (N): a peak below `PULL_NOISE` of it is not a positive pull
 
 
-def section_profile(points, areas, balanced, k_cut: float) -> Sections:
+def section_profile(points, areas, balanced, k_cut: float, radius_m: float = RADIUS_M) -> Sections:
     """Per direction, sort cells along `n`; the pull across the section through cell `x` is the balanced force
     (`rift_strength.balanced_tangent_force`) beyond `x`, plus half its own cell, projected on `n`, times `k_cut`; the
     far share is the area beyond."""
-    e_u, e_v, coords = strength.plane_frame(points)
+    e_u, e_v, coords = strength.plane_frame(points, radius_m)
     force_2d = np.column_stack([balanced @ e_u, balanced @ e_v])
     total = float(areas.sum())
     n = len(points)

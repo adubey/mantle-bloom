@@ -1,7 +1,6 @@
 use numpy::{PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, PyReadwriteArray1};
 use pyo3::prelude::*;
 
-pub const GRAVITY_M_S2: f64 = 9.81;
 pub const RHO_WATER: f64 = 1000.0;
 pub const RHO_ICE: f64 = 917.0;
 pub const RHO_LITHOSPHERE_MANTLE: f64 = 3300.0;

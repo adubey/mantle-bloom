@@ -148,7 +148,9 @@ def init_atmosphere_cfd(world: "World", terrain: climate.ClimateFields) -> Atmos
     seeds the CFD state, on the equirectangular render/erosion grid) resampled onto a fresh
     HEALPix grid -- the HEALPix analogue of v1's own
     `init_atmosphere_cfd`, which bootstraps from the same diagnostic pipeline."""
-    grid = healpix_grid.build(healpix_grid.nside_for_density(world.fluid_density))
+    grid = healpix_grid.build(
+        healpix_grid.nside_for_density(world.fluid_density), planet_radius_m=planet.radius_m(world),
+    )
     lat_rows = terrain.lat_deg
     is_ocean = healpix_grid.resample_from_equirect(grid, terrain.is_ocean.astype(np.float64), lat_rows) > 0.5
     elevation_m = healpix_grid.resample_from_equirect(grid, terrain.elevation_m, lat_rows)

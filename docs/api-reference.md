@@ -313,8 +313,8 @@ fraction; sketches and premade worlds ignore it.
 only `climate.py`'s insolation on future renders (see
 [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)), which is why it's stored on
 `World` rather than consumed once here. The RFC 0025 planet fields use Earth defaults and the live `solar_multiplier` range is now 0.25–2.0 (previously any nonnegative value). The
-inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕ (creation-only; non-Earth values are rejected with `400` until MVS-2 geometry wiring lands), surface gravity
-0.2–3.0 g (creation-only; non-Earth values rejected until MVS-2 gravity wiring lands), pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
+inclusive ranges in `planet.FIELD_BOUNDS`: radius 0.4–2.5 R⊕ (creation-only), surface gravity
+0.2–3.0 g (creation-only), pressure 0.05–10 bar, greenhouse optical depth 0–2, water multiplier
 0–5 (0 is a dry world), solar multiplier 0.25–2, star temperature 2500–15000 K, wobble amplitude
 0–30°, wobble period 1,000–1,000,000 yr, moon count 0–4, moon size 0–2, sidereal day 4–240 h,
 and year length 0.1–20 Earth years. Invalid/non-finite values return `400` before generation. `num_mantle_centers` defaults to
@@ -907,8 +907,9 @@ generate. Access rules are the same as `/render`'s.
 Renders a zoomable spherical-polar mantle cross-section for the current world (RFC 0023 Stage 1b).
 `plane_angle_deg` selects a great-circle plane in `[-90, 90]`; `0` is the equator and either endpoint
 is a pole-crossing plane. `position_index` selects one of 120 evenly spaced centers along that circle
-in `[0, 119]`. `depth_km` controls the radial cut depth (finite values clamped to `[350, 2890]`;
-non-finite returns `400`). Zooming scales logarithmically with `u = log(depth_km / 350) / log(2890 / 350)`:
+in `[0, 119]`. `depth_km` controls the radial cut depth in the world's kilometres (finite values clamped to
+`[350, 2890] × R/R⊕`, so a 2 R⊕ world spans 700–5,780 km; non-finite returns `400`). Zooming
+scales logarithmically with `u = log(depth_km / (350 R/R⊕)) / log(2890 / 350)`:
 vertical exaggeration moves smoothly from `2.0×` at `350 km` to `1.0×` at `2,890 km`, and the arc span
 widens from `3,000 km` to `9,000 km`. The renderer uses a two-axis viewport fit (`min(width_fit, height_fit)`)
 so the curved bottom arc stays in frame on compact thumbnails.
@@ -939,7 +940,8 @@ draws passive Stage 1a slabs:
 non-numeric query values (e.g. `depth_km=abc`). `404` means there is no current world; `409` means the
 world has no active surface nodes. The JSON response contains `image_base64` (PNG),
 `world_revision`, `elapsed_years`, the request's plane and position, `arc_length_km`,
-`section_depth_km`, `vertical_exaggeration`, and `show_slabs`.
+`section_depth_km`, `vertical_exaggeration`, and `show_slabs`. The 660 km transition-zone and
+2,890 km CMB horizons and the cutaway tick labels scale proportionally with the world radius.
 
 The PNG samples existing per-column surface fields along the selected arc about once per drawn column.
 Continuous fields (elevation, crust and mantle-lithosphere thickness, ice, thermal lag) blend nearby

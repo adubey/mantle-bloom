@@ -224,6 +224,8 @@ def _spawn_plate_from_gap(
         world.seed,
         is_owned=is_owned,
         node_is_continental=node_is_continental,
+        planet_radius_m=world.planet_radius_km * 1000.0,
+        surface_gravity_m_s2=world.surface_gravity_m_s2,
     )
     world.next_plate_id += 1
 

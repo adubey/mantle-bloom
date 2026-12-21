@@ -1284,11 +1284,12 @@ def _export_final_surplus(
 def _settle_prognostic_slice(
     forest, depth, prev_lake_depth, dt, rates, climate, evaporation, sublimation,
     hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ):
     """Settle one implicit time slice, replacing losses after transfers and topology changes."""
     n = len(depth)
     elevation = hypsometry.elevation
-    node_area_km2 = (4.0 * np.pi * PLANET_RADIUS_KM**2) / max(n, 1)
+    node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / max(n, 1)
     accounting.slice_years = dt
     accounting.slice_evaporation = np.zeros(n)
     accounting.slice_sublimation = np.zeros(n)
@@ -1413,6 +1414,7 @@ def solve_lakes_prognostic(
     is_ocean: np.ndarray | None = None,
     diagnostic_trace: bool = False,
     displaced_water_targets: np.ndarray | None = None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> LakeSolveResult:
     """Integrate lake storage over this timestep, promoting and splitting bodies as water
     crosses hierarchy saddles (#588).
@@ -1451,7 +1453,7 @@ def solve_lakes_prognostic(
     sublimation = None if climate.sublimation_m_per_yr is None else np.maximum(
         np.asarray(climate.sublimation_m_per_yr, dtype=float), 0.0
     )
-    node_area_km2 = (4.0 * np.pi * PLANET_RADIUS_KM**2) / max(n, 1)
+    node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / max(n, 1)
     leaves = [lake for lake in iter_all_lakes(forest) if not lake.children]
     leaf_of_node = np.full(n, -1, dtype=np.int64)
     for i, leaf in enumerate(leaves):
@@ -1488,6 +1490,7 @@ def solve_lakes_prognostic(
         _settle_prognostic_slice(
             forest, depth, prev_lake_depth, dt, rates, climate, evaporation, sublimation,
             hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
+            planet_radius_km=planet_radius_km,
         )
         ever_spilling_ids |= accounting.final_spilling_ids
         volume = float((depth * hypsometry.area_m2).sum())
@@ -1506,6 +1509,7 @@ def solve_lakes_prognostic(
             _settle_prognostic_slice(
                 forest, depth, prev_lake_depth, dt * remaining, rates, climate, evaporation, sublimation,
                 hypsometry, is_ocean, accounting, leaves, leaf_of_node, parent_by_id, events, seen_events,
+                planet_radius_km=planet_radius_km,
             )
             ever_spilling_ids |= accounting.final_spilling_ids
             break
@@ -1648,10 +1652,10 @@ class CellHypsometry:
     glacier_mask: np.ndarray | None = None
 
     @classmethod
-    def whole_cells(cls, elevation: np.ndarray) -> "CellHypsometry":
+    def whole_cells(cls, elevation: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM) -> "CellHypsometry":
         """Equal-area cells with no sub-cell relief: each cell floods all at once."""
         n = max(len(elevation), 1)
-        area = 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2 / n
+        area = 4.0 * np.pi * (float(planet_radius_km) * 1000.0) ** 2 / n
         return cls(elevation, np.full(len(elevation), area), np.zeros(len(elevation)), area)
 
     @classmethod
@@ -2728,6 +2732,8 @@ def resolve_lakes(
     years: float,
     climate: LakeClimate,
     hypsometry: CellHypsometry | None = None,
+    *,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[LakeEvent]]:
     """The back half of `step_lakes` -- everything after `build_lake_hierarchy` -- pulled out
     on its own so `compute_hydrology` can build the hierarchy once, early (before flow routing,
@@ -2758,7 +2764,7 @@ def resolve_lakes(
     if n == 0:
         return lake_depth, silt_deposited, lake_is_sea, []
 
-    node_area_km2 = (4.0 * np.pi * PLANET_RADIUS_KM**2) / n
+    node_area_km2 = (4.0 * np.pi * float(planet_radius_km) ** 2) / n
     years_myr = years / 1_000_000.0
     events: list[LakeEvent] = []
     for root in forest:
@@ -2777,6 +2783,8 @@ def step_lakes(
     years: float,
     climate: LakeClimate,
     hypsometry: CellHypsometry | None = None,
+    *,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[Lake], list[LakeEvent]]:
     """The full per-step lake update, for a caller that doesn't need to reuse the depression
     hierarchy for anything else (`compute_hydrology` itself no longer calls this directly --
@@ -2803,6 +2811,7 @@ def step_lakes(
     calls `world.log_event` directly, keeping it testable without a `World`)."""
     forest = build_lake_hierarchy(elevation, is_ocean, neighbor_idx)
     lake_depth, silt_deposited, lake_is_sea, events = resolve_lakes(
-        forest, elevation, prev_lake_depth, years, climate, hypsometry
+        forest, elevation, prev_lake_depth, years, climate, hypsometry,
+        planet_radius_km=planet_radius_km,
     )
     return lake_depth, silt_deposited, lake_is_sea, forest, events

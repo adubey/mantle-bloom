@@ -118,10 +118,10 @@ def wind_nside_for_density(climate_density: float) -> int:
     return 32 if climate_density <= 1.0 else 128
 
 
-@lru_cache(maxsize=4)
-def cached_wind_grid(nside: int) -> HealpixGrid:
+@lru_cache(maxsize=8)
+def cached_wind_grid(nside: int, planet_radius_m: float = PLANET_RADIUS_M) -> HealpixGrid:
     """Return the static HEALPix grid shared by rendering and the wind solver (#1109)."""
-    return build(nside)
+    return build(nside, planet_radius_m=planet_radius_m)
 
 
 def solstice_declinations(axial_tilt_deg: float) -> tuple[float, ...]:
@@ -154,9 +154,12 @@ def sample_ring_neighbors(
     geo_east: np.ndarray,
     geo_north: np.ndarray,
     distance_km: float,
+    *,
+    angular_radius: float | None = None,
 ) -> np.ndarray:
     """Eight-azimuth great-circle ring indices around each HEALPix pixel."""
-    angular_radius = distance_km * 1000.0 / PLANET_RADIUS_M
+    if angular_radius is None:
+        angular_radius = distance_km * 1000.0 / grid.planet_radius_m
     base_xyz = grid.world_xyz * np.cos(angular_radius)
     sin_angle = np.sin(angular_radius)
     azimuths = np.arange(8) * (math.pi / 4.0)
@@ -181,13 +184,14 @@ def build_wind_geometry(
     *,
     broad_nside: int = 8,
     relief_ring_km: float = 500.0,
+    planet_radius_m: float = PLANET_RADIUS_M,
 ) -> WindGridGeometry:
     """Precompute static HEALPix wind geometry and lat-lon target remap indices."""
     if wind_nside < broad_nside or wind_nside % broad_nside != 0:
         raise ValueError(
             f"wind_nside ({wind_nside}) must be a positive multiple of broad_nside ({broad_nside})"
         )
-    grid = cached_wind_grid(wind_nside)
+    grid = cached_wind_grid(wind_nside, planet_radius_m)
     geo_east, geo_north = geographic_frame(grid.world_xyz, grid.lon_rad)
     rot_c = np.sum(geo_east * grid.east, axis=1)
     rot_s = np.sum(geo_east * grid.north, axis=1)
@@ -195,9 +199,16 @@ def build_wind_geometry(
 
     ring_lat_rad, ring_groups = np.unique(grid.lat_rad, return_inverse=True)
     ring_counts = np.bincount(ring_groups)
-    relief_ring = sample_ring_neighbors(grid, geo_east, geo_north, relief_ring_km)
+    ring_angular_radius = (
+        planet.RELIEF_RING_RAD
+        if math.isclose(relief_ring_km, planet.RELIEF_RING_REFERENCE_KM, rel_tol=0.0, abs_tol=1e-9)
+        else relief_ring_km * 1000.0 / planet_radius_m
+    )
+    relief_ring = sample_ring_neighbors(
+        grid, geo_east, geo_north, relief_ring_km, angular_radius=ring_angular_radius,
+    )
 
-    broad_grid = cached_wind_grid(broad_nside)
+    broad_grid = cached_wind_grid(broad_nside, planet_radius_m)
     broad_indices, broad_weights = broad_grid.bilinear_interpolation_weights(
         grid.lon_rad,
         grid.lat_rad,
@@ -256,6 +267,7 @@ def wind_geometry_for_density(
     *,
     target_shape: tuple[int, int] | None = None,
     params: SeasonalWindParams = DEFAULT_WIND_PARAMS,
+    planet_radius_m: float = PLANET_RADIUS_M,
 ) -> WindGridGeometry:
     """Return cached WindGridGeometry for the given climate_density."""
     nside = wind_nside_for_density(climate_density)
@@ -265,6 +277,7 @@ def wind_geometry_for_density(
         shape,
         broad_nside=params.broad_thermal_nside,
         relief_ring_km=params.relief_ring_km,
+        planet_radius_m=planet_radius_m,
     )
 
 
@@ -482,6 +495,7 @@ def compute_seasonal_winds(
     pressure_factor: float = 1.0,
     year_factor_land: float = 1.0,
     year_factor_ocean: float = 1.0,
+    planet_radius_m: float = PLANET_RADIUS_M,
 ) -> SeasonalWindResult:
     """Solve seasonal HEALPix surface winds and remap the annual mean to lat-lon.
 
@@ -496,7 +510,9 @@ def compute_seasonal_winds(
         raise NotImplementedError(f"WindModel {model.name} is not implemented for the MVP")
 
     if geometry is None:
-        geom = wind_geometry_for_density(climate_density, params=params)
+        geom = wind_geometry_for_density(
+            climate_density, params=params, planet_radius_m=planet_radius_m,
+        )
     else:
         geom = geometry
         if geom.broad_thermal_nside != params.broad_thermal_nside or not math.isclose(

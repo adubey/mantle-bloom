@@ -50,7 +50,9 @@ def plate_summary(
 ) -> dict:
     outline = plate.get_bounding_polygon()
     node_points, node_elevation = plate.all_points_and_elevation()
-    ellipse = plates.plate_bounding_ellipse(node_points)
+    ellipse = plates.plate_bounding_ellipse(
+        node_points, planet_radius_km=float(getattr(world, "planet_radius_km", plates.PLANET_RADIUS_KM)),
+    )
     omega = np.asarray(plate.omega, dtype=float)
     rate_rad = float(np.linalg.norm(omega))
     euler_pole = None

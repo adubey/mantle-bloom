@@ -3613,12 +3613,11 @@ def test_planet_generate_and_controls_surface(client):
     same = client.post("/world/controls", json={"planet_radius_km": before_radius})
     assert same.status_code == 200
 
-    # Out-of-range live and generation fields return 400; non-Earth radius/gravity are
-    # disabled until MVS-2 geometry/gravity wiring lands.
+    # Out-of-range live and generation fields return 400.
     assert client.post("/world/controls", json={"greenhouse_optical_depth": 3.0}).status_code == 400
     assert client.post("/world/generate", json={"seed": 12, "greenhouse_optical_depth": 3.0}).status_code == 400
-    assert client.post("/world/generate", json={"seed": 12, "planet_radius_km": 7000.0}).status_code == 400
-    assert client.post("/world/generate", json={"seed": 12, "surface_gravity_m_s2": 10.5}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "planet_radius_km": 1000.0}).status_code == 400
+    assert client.post("/world/generate", json={"seed": 12, "surface_gravity_m_s2": 50.0}).status_code == 400
 
     # Trapped water rejects a live reduction below it.
     from app.hydroclimate import eustasy
@@ -3631,6 +3630,33 @@ def test_planet_generate_and_controls_surface(client):
     assert too_low.status_code == 400
     assert world.ocean_water_volume_m3 == budget
     assert world.water_inventory_multiplier == 1.5
+
+
+def test_non_earth_radius_and_gravity_generate_and_invalid_stays_atomic(client):
+    response = _post_generate(client, json={
+        "seed": 12, "num_plates": 6,
+        "planet_radius_km": 8000.0, "surface_gravity_m_s2": 12.0,
+    })
+    assert response.status_code == 200
+    world = _default_session.world
+    assert world.planet_radius_km == 8000.0
+    assert world.surface_gravity_m_s2 == 12.0
+    state = client.get("/world/controls").json()
+    assert state["planet_radius_km"] == 8000.0
+    assert state["surface_gravity_m_s2"] == 12.0
+    # Live edits remain creation-only.
+    assert client.post("/world/controls", json={"planet_radius_km": 9000.0}).status_code == 400
+    assert client.post("/world/controls", json={"surface_gravity_m_s2": 10.0}).status_code == 400
+
+    before_name = _default_session.name
+    before_public = _default_session.is_public
+    rejected = client.post("/world/generate", json={
+        "seed": 12, "planet_radius_km": 1000.0, "name": "Sneaky", "is_public": True,
+    })
+    assert rejected.status_code == 400
+    assert _default_session.name == before_name
+    assert _default_session.is_public == before_public
+    assert not _default_session.operation_busy()
 
 
 def test_generate_dry_world_via_api(client):
@@ -3776,6 +3802,39 @@ def test_queued_water_control_rejection_is_surfaced_not_silent(client):
         assert "trapped" in state["controls_error"]
         # The rejection is surfaced once; later reads and steps do not re-show it.
         assert "controls_error" not in client.get("/world/controls").json()
+    finally:
+        _default_session.animation_job = None
+        _default_session._accepting_pending_controls = False
+        _default_session.clear_pending_controls()
+        _default_session.set_last_controls_error(None)
+
+
+def test_queued_mixed_water_and_sea_level_uses_level_precedence(client):
+    from app.hydroclimate import eustasy
+
+    _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
+    world = _default_session.world
+    for plate in world.plates:
+        plate.set_fields_on_plate(glacier_depth=np.full(plate.node_count(), 200.0))
+    assert eustasy.trapped_water_volume_m3(world) > 0.0
+    sea = world.sea_level_m
+    _default_session.set_controls_snapshot(main._controls_state(world))
+    _default_session._accepting_pending_controls = True
+
+    class ActiveJob:
+        def is_active(self):
+            return True
+
+    _default_session.animation_job = ActiveJob()
+    try:
+        queued = client.post("/world/controls", json={
+            "water_inventory_multiplier": 0.0, "sea_level_m": sea,
+        })
+        assert queued.status_code == 200 and queued.json()["pending"] is True
+        assert main._apply_pending_controls_locked(_default_session, world, close_queue=True) is True
+        assert _default_session.get_last_controls_error() is None
+        assert world.ocean_water_volume_m3 > eustasy.trapped_water_volume_m3(world)
+        assert world.water_inventory_multiplier > 0.0
     finally:
         _default_session.animation_job = None
         _default_session._accepting_pending_controls = False

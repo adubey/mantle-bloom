@@ -158,15 +158,19 @@ class SeasonalMoistureResult:
     interface_residual: float
 
 
-@lru_cache(maxsize=8)
-def build_moisture_geometry(wind_nside: int, target_shape: tuple[int, int]) -> MoistureGridGeometry:
+@lru_cache(maxsize=16)
+def build_moisture_geometry(
+    wind_nside: int, target_shape: tuple[int, int], planet_radius_m: float = 6371000.0,
+) -> MoistureGridGeometry:
     """Build static geometry once per resolution, including 16×16 overlap samples."""
     # Keep the moisture solve at nside 32 for every wind resolution. At nside
     # 128, its 16 children are conservatively remapped to each moisture parent.
-    fine = build(wind_nside)
-    coarse = build(32) if wind_nside == 128 else fine
+    fine = build(wind_nside, planet_radius_m=planet_radius_m)
+    coarse = build(32, planet_radius_m=planet_radius_m) if wind_nside == 128 else fine
     east, north = geographic_frame(coarse.world_xyz, coarse.lon_rad)
-    transport = prepare_dual_transport(coarse, build_transport_faces(coarse.nside), east, north)
+    transport = prepare_dual_transport(
+        coarse, build_transport_faces(coarse.nside, planet_radius_m=planet_radius_m), east, north,
+    )
     pairs = transport.pairs[transport.adv_indices]
     edge_ids = np.arange(len(pairs))
     incidence = coo_matrix(
@@ -176,7 +180,9 @@ def build_moisture_geometry(wind_nside: int, target_shape: tuple[int, int]) -> M
     ).tocsr()
     reduced_incidence = incidence[:-1]
     laplacian = (reduced_incidence @ reduced_incidence.T).tocsc()
-    ring = sample_ring_neighbors(coarse, east, north, 500.0)
+    from .. import planet
+
+    ring = sample_ring_neighbors(coarse, east, north, 500.0, angular_radius=planet.RELIEF_RING_RAD)
     latitudes, groups = np.unique(coarse.lat_rad, return_inverse=True)
     mass_map, target_areas = area_remap(fine, target_shape)
     for array in (ring, latitudes, groups, target_areas, mass_map.data, mass_map.indices, mass_map.indptr):
@@ -492,7 +498,9 @@ def compute_seasonal_moisture(
             replace(snapshot, u=snapshot.u * scale, v=snapshot.v * scale, u_eff=snapshot.u_eff * scale)
             for snapshot in winds
         )
-    geometry = build_moisture_geometry(wind_geometry.wind_nside, wind_geometry.target_shape)
+    geometry = build_moisture_geometry(
+        wind_geometry.wind_nside, wind_geometry.target_shape, wind_geometry.grid.planet_radius_m,
+    )
     _validate_surface(surface, geometry)
     terrain_beta = _terrain_beta(geometry.restrict(surface.terrain_m), params)
     marine_beta = _marine_beta(surface, geometry, params.gamma_sst)

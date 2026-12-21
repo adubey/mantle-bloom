@@ -731,6 +731,34 @@ def test_rewetting_empty_ocean_uses_deterministic_deepest_anchor():
     assert volume == pytest.approx(target, rel=1e-3)
 
 
+@pytest.mark.parametrize("use_rust", [True, False])
+@pytest.mark.parametrize("explicit_seed", [False, True])
+def test_saddle_gap_water_budget_is_rejected_not_truncated(monkeypatch, use_rust, explicit_seed):
+    if use_rust and not eustasy._glacier_rust.RUST_AVAILABLE:
+        pytest.skip("Rust eustasy kernel not built")
+    monkeypatch.setattr(eustasy._glacier_rust, "RUST_AVAILABLE", use_rust)
+    elevations = np.array([-1000.0, 0.0, -100.0, -100.0])
+    areas = np.full(4, 1.0e10)
+    neighbor_idx = np.array([[1, -1], [0, 2], [1, 3], [2, -1]], dtype=np.int64)
+    seed = np.zeros(4, dtype=bool)
+    if explicit_seed:
+        seed[0] = True
+    world = type("SaddleWorld", (), {})()
+    world.hydrology_cache = type(
+        "SaddleHydro", (),
+        {"points": np.zeros((4, 3)), "neighbor_idx": neighbor_idx, "is_ocean": seed},
+    )()
+    # Just below the saddle at 0 m the connected basin holds 1.0e13 m^3; at 0 m the
+    # adjacent basin joins for 1.2e13 m^3, so no single level represents 1.1e13 m^3.
+    with pytest.raises(ValueError, match="basin-spill gap"):
+        eustasy._solve_sea_level_connected(world, elevations, areas, 1.1e13)
+    # A representable budget still solves and matches the actual connected volume.
+    target = 8.9e12
+    level = eustasy._solve_sea_level_connected(world, elevations, areas, target)
+    volume = eustasy.ocean_water_volume_m3(world, elevations, areas, level)
+    assert volume == pytest.approx(target, rel=1e-3)
+
+
 def test_dry_world_rewet_conserves_budget_on_actual_volume():
     dry = generate_world(
         seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3,

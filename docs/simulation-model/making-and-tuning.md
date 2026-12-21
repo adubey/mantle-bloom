@@ -33,9 +33,13 @@ Advanced settings has a Planet section for creation-time choices, and Controls h
 live forcing changes. All of these are stored as physical scalars on the world, and every Earth
 default short-circuits to the existing Earth-calibrated behaviour.
 
-- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) are creation-only and are
-  stored now for the MVS-2 geometry and body-force wiring; until that wiring lands the controls
-  stay disabled at Earth defaults and non-Earth generation values are rejected.
+- **Size and gravity** (`planet_radius_km`, `surface_gravity_m_s2`) are creation-only. Radius
+  scales angular-to-distance conversions, cell areas and volumes (`R²` for fixed-metre
+  elevations), interior reference depths, and HEALPix/cache geometry; gravity scales the
+  explicit `g` terms in plate buoyancy/drag, ice load/yield, relief pushback, and the
+  crust/mantle thickness caps (`clip(g⊕/g, 0.5–2.0)`), with the Airy elevation ceiling
+  following the scaled caps. Implied bulk density and rotational-breakup warnings are reported
+  in Controls.
 - **Atmosphere and greenhouse** (`atmosphere_pressure_bar`, `greenhouse_optical_depth`): pressure
   is a bounded seasonal heat-capacity proxy (thicker air damps seasonal temperature swings) and
   caps saturation at low pressure; greenhouse optical depth scales the calibrated sea-level
@@ -76,7 +80,7 @@ Old saves keep working as the model grows. New fields start at sensible empty va
 
 ## Limitations of a made-up world
 
-Planet radius and surface gravity are stored for MVS-2 geometry and body-force wiring (the controls remain disabled at Earth defaults until then); rock makeup, heat flow and erosion coefficients remain Earth-like. Forcing controls (atmosphere, greenhouse, star colour/amount, water, wobble, moons, day and year) are live-editable proxies, not a full radiative-transfer, tidal or N-body model.
+Planet radius and surface gravity scale geometry, cell areas/volumes, interior depths, explicit gravity terms and crust/mantle caps; rock makeup, heat flow and erosion coefficients remain Earth-like and are not rescaled with planet size or gravity. Forcing controls (atmosphere, greenhouse, star colour/amount, water, wobble, moons, day and year) are live-editable proxies, not a full radiative-transfer, tidal or N-body model.
 
 The model also starts from a ready-made planet. It does not simulate the early solar system: no cooling from a molten start, no forming Moon, and no planetary impacts, whether the giant impact that made Earth's Moon or the asteroid that ended the dinosaurs. Worlds begin with plates and relief already in place, as described above, and history runs forward from there.
 

@@ -81,6 +81,7 @@ def apply_lowland_spherical_relief(world: "World") -> None:
             plate.crust_type,
             gain,
             changed,
+            gravity_m_s2=planet.gravity_m_s2(world),
         )
         plate.set_fields_on_plate(crustal_thickness_m=hc, elevation=new_elevation)
 
@@ -112,7 +113,8 @@ def _lowland_relief_gain(
 def apply_predicted_orogens(world: "World") -> None:
     """Seed narrow, high ridges on weak land beside initially converging contacts."""
     spacing = line_spacing_rad(world.node_density)
-    reach = OROGEN_SEARCH_RADIUS_KM / PLANET_RADIUS_KM
+    radius_km = planet.radius_km(world)
+    reach = OROGEN_SEARCH_RADIUS_KM / radius_km
     predicted = torque.solve_plates_quasistatic(world)
     relief_by_plate = {
         plate.plate_id: np.zeros(len(plate.cell_keys), dtype=float) for plate in world.plates
@@ -172,12 +174,13 @@ def apply_predicted_orogens(world: "World") -> None:
             rng = np.random.default_rng(seed_key)
             ridge = _initial_ridge(
                 boundary_xyz, weak_points, rng, closing[own_indices], weak_craton_m,
+                planet_radius_km=radius_km,
             )
             if ridge is None:
                 continue
             origin_xyz, center_xy, tangent, normal, half_length_km, peak_m = ridge
             target_points, target_elevation = weak_plate.all_points_and_elevation()
-            xy = _local_xy(origin_xyz, target_points) - center_xy
+            xy = _local_xy(origin_xyz, target_points, radius_km) - center_xy
             along = xy @ tangent
             across = xy @ normal
             beyond = np.maximum(np.abs(along) - half_length_km, 0.0)
@@ -201,20 +204,26 @@ def apply_predicted_orogens(world: "World") -> None:
             plate.crust_type,
             gain,
             gain > 0.0,
+            gravity_m_s2=planet.gravity_m_s2(world),
         )
         plate.set_fields_on_plate(crustal_thickness_m=hc, elevation=elevation)
 
 
-def _local_xy(origin_xyz: np.ndarray, points_xyz: np.ndarray) -> np.ndarray:
+def _local_xy(
+    origin_xyz: np.ndarray, points_xyz: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
     east, north = geometry.local_tangent_basis(origin_xyz)
-    return geometry.azimuthal_equidistant_forward(origin_xyz, east, north, points_xyz) * PLANET_RADIUS_KM
+    return geometry.azimuthal_equidistant_forward(origin_xyz, east, north, points_xyz) * float(planet_radius_km)
 
 
-def _initial_ridge(boundary_xyz, weak_points, rng, closing_rates, weak_craton_m):
+def _initial_ridge(
+    boundary_xyz, weak_points, rng, closing_rates, weak_craton_m,
+    planet_radius_km: float = PLANET_RADIUS_KM,
+):
     """Fit a straight contact section, then offset and rotate its narrow ridge trace."""
     origin_xyz = geometry.normalize(boundary_xyz.mean(axis=0))
-    boundary_xy = _local_xy(origin_xyz, boundary_xyz)
-    weak_xy = _local_xy(origin_xyz, weak_points)
+    boundary_xy = _local_xy(origin_xyz, boundary_xyz, planet_radius_km)
+    weak_xy = _local_xy(origin_xyz, weak_points, planet_radius_km)
     centered = boundary_xy - boundary_xy.mean(axis=0)
     _, _, axes = np.linalg.svd(centered, full_matrices=False)
     principal = axes[0]
@@ -267,7 +276,9 @@ def _turn_angle_deg(previous: np.ndarray, current: np.ndarray, following: np.nda
     return float(np.degrees(np.arccos(np.clip(np.dot(incoming, outgoing), -1.0, 1.0))))
 
 
-def _reject_long_straight_channel_nodes(fields: hydrology.HydrologyFields) -> np.ndarray:
+def _reject_long_straight_channel_nodes(
+    fields: hydrology.HydrologyFields, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
     """Return river nodes in any route that stays nearly straight for over 400 km."""
     river = fields.is_river.copy()
     flow = fields.flow_target
@@ -293,7 +304,7 @@ def _reject_long_straight_channel_nodes(fields: hydrology.HydrologyFields) -> np
         for i in range(1, len(path) - 1):
             prev, cur, nxt = (fields.points[path[j]] for j in (i - 1, i, i + 1))
             angle = _turn_angle_deg(prev, cur, nxt)
-            edge_km = float(geometry.angular_distance(cur, nxt) * PLANET_RADIUS_KM)
+            edge_km = float(geometry.angular_distance(cur, nxt) * float(planet_radius_km))
             if angle <= CHANNEL_TURN_LIMIT_DEG:
                 run_distance += edge_km
                 if run_distance > CHANNEL_LINEAR_LIMIT_KM:
@@ -363,7 +374,7 @@ def initialize_river_channels(world: "World") -> None:
         seasonal_amplitude_at_nodes=seasonal, history_years=INITIAL_DRAINAGE_HISTORY_YEARS,
     )
     discharge = fields.discharge_m3_s if fields.discharge_m3_s is not None else np.zeros(len(points))
-    rejected_straight = _reject_long_straight_channel_nodes(fields)
+    rejected_straight = _reject_long_straight_channel_nodes(fields, planet.radius_km(world))
     fields.is_river[rejected_straight] = False
     world.climate_cache = climate_fields
     world.hydrology_cache = fields

@@ -703,7 +703,11 @@ def deform_columns(
     # Each node floats at its own crust's density (RFC 0009, #447), not the plate's nominal one.
     rho_c = lithosphere.node_crust_density(codes0, plate.crust_type)
     continental0 = effective_is_continental_from_codes(codes0, plate.crust_type == "continental")
-    elevation_before = lithosphere.isostatic_elevation(hc, hm, rho_c)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    cap_hc = lithosphere.max_crustal_thickness_m(gravity)
+    cap_hm = lithosphere.max_mantle_lithosphere_thickness_m(gravity)
+    max_z = lithosphere.max_elevation_m(gravity)
+    elevation_before = lithosphere.isostatic_elevation(hc, hm, rho_c, max_elevation_m=max_z)
 
     # The band that plastically thickens: the whole converging band at
     # `orogen_contested_strength`. `orogen_strength` is the per-node multiplier handed to
@@ -744,6 +748,7 @@ def deform_columns(
         if len(core_idx) > 0:
             reduced_strength, export_hc = rheology.magma_export_strength_and_volume(
                 hc[core_idx], closing_rate[core_idx], years_myr, fault_factor[core_idx], orogen_strength[core_idx],
+                max_hc_m=cap_hc,
             )
             used_strength = used_strength.copy()
             used_strength[convergent[thicken]] = reduced_strength
@@ -763,13 +768,16 @@ def deform_columns(
         if accommodate is not None:
             demanded = np.zeros(n)
             demanded[thicken] = rheology.convergent_strain(closing_rate[thicken], years_myr, fault_factor[thicken], used_strength)
-            hc, hm = shortening.apply_strain(hc, hm, accommodate(demanded, hc, hm))
+            hc, hm = shortening.apply_strain(
+                hc, hm, accommodate(demanded, hc, hm), max_hc_m=cap_hc, max_hm_m=cap_hm,
+            )
             strained_hc, strained_hm = hc.copy(), hm.copy()
             overflow_hc = np.zeros(int(np.count_nonzero(thicken)))
         else:
             new_hc, new_hm, overflow_hc = rheology.apply_convergent_deformation(
                 hc[thicken], hm[thicken], closing_rate[thicken], years_myr,
                 fault_factor[thicken], strength=used_strength,
+                max_hc_m=cap_hc, max_hm_m=cap_hm,
             )
             hc[thicken] = new_hc
             hm[thicken] = new_hm
@@ -795,7 +803,8 @@ def deform_columns(
     hc_before_arc = hc.copy()
     if np.any(arc_band):
         hc[arc_band], hm[arc_band] = rheology.apply_arc_magmatic_thickening(
-            hc[arc_band], hm[arc_band], closing_rate[arc_band], years_myr, arc_intensity[arc_band]
+            hc[arc_band], hm[arc_band], closing_rate[arc_band], years_myr, arc_intensity[arc_band],
+            max_hc_m=cap_hc,
         )
         juvenile = np.where(
             arc_band & continental0, np.maximum(hc - hc_before_arc, 0.0), 0.0
@@ -943,7 +952,7 @@ def deform_columns(
     transform_uplift = np.zeros(n)
     transform_uplift[transform] = TRANSFORM_UPLIFT_RATE_M_PER_MYR * years_myr * fault_influence[transform]
 
-    elevation_after = lithosphere.isostatic_elevation(hc, hm, rho_c)
+    elevation_after = lithosphere.isostatic_elevation(hc, hm, rho_c, max_elevation_m=max_z)
 
     # Issue #189 follow-up (see UNBACKED_RELIEF_DECAY_PER_MYR above): relax any
     # *existing* positive debt -- elevation this node already carries in excess of what
@@ -957,7 +966,10 @@ def deform_columns(
     existing_debt = np.where(start_hc > 0.0, np.clip(elevation - elevation_before, 0.0, None), 0.0)
     debt_relief = existing_debt * (1.0 - np.exp(-UNBACKED_RELIEF_DECAY_PER_MYR * years_myr))
 
-    new_elevation = rheology.clip_elevation_bounds(elevation - debt_relief + (elevation_after - elevation_before) + transform_uplift)
+    new_elevation = np.clip(
+        elevation - debt_relief + (elevation_after - elevation_before) + transform_uplift,
+        lithosphere.MIN_ELEVATION_M, max_z,
+    )
     if np.any(melting):
         # The delta above used each node's crust density *before* this step for both
         # `elevation_before`/`elevation_after` -- right for every node whose type didn't
@@ -968,7 +980,12 @@ def deform_columns(
         # "hard reset, not a delta" character the Hc/Hm reset above already has), so read it
         # exactly rather than folding it into the delta.
         melt_rho_c = lithosphere.node_crust_density(crust_type_code[melting], plate.crust_type)
-        new_elevation[melting] = rheology.clip_elevation_bounds(lithosphere.isostatic_elevation(hc[melting], hm[melting], melt_rho_c))
+        new_elevation[melting] = np.clip(
+            lithosphere.isostatic_elevation(
+                hc[melting], hm[melting], melt_rho_c, max_elevation_m=max_z,
+            ),
+            lithosphere.MIN_ELEVATION_M, max_z,
+        )
 
     # Elevation-change provenance (diagnostic only -- see elevation_lines.ELEV_CHANGE_*
     # and render_image's "elevReason" view). Stamp whichever tectonic process moved a
@@ -1234,6 +1251,8 @@ def generate_plates(  # noqa: C901
     cratons_first: bool | None = None,
     cratons_first_setup: CratonsFirstSetup | None = None,
     painted: worldsketch.SketchMasks | None = None,
+    planet_radius_m: float | None = None,
+    surface_gravity_m_s2: float | None = None,
 ) -> list[Plate]:
     """`plates.generate_plates`'s own seed-placement/Voronoi-tiling algorithm, extended so
     each plate owns the union of several adjacent Voronoi cells (see `build_plate_tiling` and
@@ -1304,14 +1323,20 @@ def generate_plates(  # noqa: C901
     (`painted_layout`) and every node is land exactly where the painting is."""
     if painted is not None:
         if cratons_first_setup is None:
-            cratons_first_setup = painted_layout(seed, painted, num_plates, node_density)
-        return _generate_cratons_first(cratons_first_setup, node_density)
+            cratons_first_setup = painted_layout(
+                seed, painted, num_plates, node_density,
+                planet_radius_km=(planet_radius_m or 6371000.0) / 1000.0,
+            )
+        return _generate_cratons_first(cratons_first_setup, node_density, planet_radius_m, surface_gravity_m_s2)
     if cratons_first is None:
         cratons_first = continent_layout.CRATONS_FIRST_DEFAULT
     if uses_cratons_first_layout(cratons_first, sketch, premade_world_id):
         if cratons_first_setup is None:
-            cratons_first_setup = cratons_first_layout(seed, num_plates, continental_fraction, land_fraction, node_density)
-        return _generate_cratons_first(cratons_first_setup, node_density)
+            cratons_first_setup = cratons_first_layout(
+                seed, num_plates, continental_fraction, land_fraction, node_density,
+                planet_radius_km=(planet_radius_m or 6371000.0) / 1000.0,
+            )
+        return _generate_cratons_first(cratons_first_setup, node_density, planet_radius_m, surface_gravity_m_s2)
 
     rng = np.random.default_rng(seed)
     if num_plates is None:
@@ -1433,6 +1458,8 @@ def generate_plates(  # noqa: C901
         )
 
     spacing_rad = line_spacing_rad(node_density)
+    gravity = float(surface_gravity_m_s2 if surface_gravity_m_s2 is not None else lithosphere.GRAVITY_M_S2)
+    cap_hc = lithosphere.max_crustal_thickness_m(gravity)
     plates: list[Plate] = []
     for i in range(num_plates):
         crust_type = crust_types[i]
@@ -1466,13 +1493,16 @@ def generate_plates(  # noqa: C901
             def hc_at(world_pts: np.ndarray, _hc0: float = hc0, _amp: float = hc_amp) -> np.ndarray:
                 return _hc0 + _amp * ocean_relief.sample(world_pts)
 
-        plate = PlateWithSparseQuadPatch.from_lattice(i, frame, crust_type, spacing_rad, is_owned)
+        plate = PlateWithSparseQuadPatch.from_lattice(
+            i, frame, crust_type, spacing_rad, is_owned, planet_radius_m=planet_radius_m,
+            surface_gravity_m_s2=surface_gravity_m_s2,
+        )
         world_pts = plate.all_points_and_elevation()[0]
         # Also upper-clipped (issue #161): the noise term alone can occasionally seed a
         # continental node above MAX_CRUSTAL_THICKNESS_M (confirmed directly -- generation
         # noise landed at 85,349 m on one seed), which is generation-time noise, not real
         # tectonic mass, so it's simply clipped rather than conserved/redistributed.
-        hc = np.clip(hc_at(world_pts), lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M)
+        hc = np.clip(hc_at(world_pts), lithosphere.MIN_CRUSTAL_THICKNESS_M, cap_hc)
         plate.set_fields_on_plate(crustal_thickness_m=hc, mantle_lithosphere_thickness_m=np.full(len(hc), hm0))
         lithosphere.sync_plate_elevation(plate)
         plates.append(plate)
@@ -1507,6 +1537,7 @@ def cratons_first_layout(
     continental_fraction: float | None = None,
     land_fraction: float | None = None,
     node_density: float = 1.0,
+    planet_radius_km: float = 6371.0,
 ) -> CratonsFirstSetup:
     """The layout a cratons-first `generate_plates(seed, ...)` builds its plates from, in
     generation order: the continents (`continent_layout.build_geography`), then the relief
@@ -1523,6 +1554,7 @@ def cratons_first_layout(
         min_continent_gap_km=continent_layout.CONTINENT_GAP_KM,
         clearance_pair_share=continent_layout.CONTINENT_GAP_PAIR_SHARE,
         clearance_seed=seed,
+        planet_radius_km=planet_radius_km,
     )
     relief = terrain_noise.ContinentalRelief(
         rng,
@@ -1562,6 +1594,7 @@ def painted_layout(
     num_plates: int | None = None,
     node_density: float = 1.0,
     plates: painted_world.PaintedPlates | None = None,
+    planet_radius_km: float = 6371.0,
 ) -> CratonsFirstSetup:
     """The layout a painted world (#1161) builds its plates from: the painted continents
     (`painted_world.painted_geography`) with plates laid over them. Drawn `plates`
@@ -1575,7 +1608,7 @@ def painted_layout(
     rng = np.random.default_rng(seed)
     if num_plates is None:
         num_plates = int(rng.integers(MIN_AUTO_PLATES, MAX_AUTO_PLATES + 1))
-    lat = layout_lattice.lattice(line_spacing_rad(node_density))
+    lat = layout_lattice.lattice(line_spacing_rad(node_density), planet_radius_km)
     relief = terrain_noise.ContinentalRelief(
         rng,
         orogenic_units=_OROGENIC_RELIEF_UNITS,
@@ -1603,7 +1636,10 @@ def painted_layout(
     return CratonsFirstSetup(layout, relief, ocean_relief, 0.0, painted=painted, plate_motions=motions)
 
 
-def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> list[Plate]:
+def _generate_cratons_first(
+    setup: CratonsFirstSetup, node_density: float, planet_radius_m: float | None = None,
+    surface_gravity_m_s2: float | None = None,
+) -> list[Plate]:
     """A random world laid out cratons first (RFC 0009, #462): `setup.layout` (see
     `cratons_first_layout`) places the cratonic cores, the continents around them and the
     plates over both, and each plate is built from the lattice points labelled with it. A
@@ -1614,6 +1650,8 @@ def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> li
     shaped, so each takes its column's final Hc, floored at the craton host minimum."""
     layout, relief, ocean_relief, land_threshold, painted = setup.layout, setup.relief, setup.ocean_relief, setup.land_threshold, setup.painted
     spacing_rad = line_spacing_rad(node_density)
+    gravity = float(surface_gravity_m_s2 if surface_gravity_m_s2 is not None else lithosphere.GRAVITY_M_S2)
+    cap_hc = lithosphere.max_crustal_thickness_m(gravity)
     hc0_oceanic, hm0_oceanic = lithosphere.reference_thickness("oceanic")
     _, hm0_continental = lithosphere.reference_thickness("continental")
     plates: list[Plate] = []
@@ -1622,7 +1660,10 @@ def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> li
     for i in range(layout.num_plates):
         frame = geometry.plate_frame_from_seed(layout.sites[i])
 
-        cells = PlateWithSparseQuadPatch.from_lattice(i, frame, "oceanic", spacing_rad, lambda pts, _i=i: layout.plate_mask(_i, pts))
+        cells = PlateWithSparseQuadPatch.from_lattice(
+            i, frame, "oceanic", spacing_rad, lambda pts, _i=i: layout.plate_mask(_i, pts),
+            planet_radius_m=planet_radius_m, surface_gravity_m_s2=surface_gravity_m_s2,
+        )
         world_pts = cells.all_points_and_elevation()[0]
         source = layout.nearest(world_pts)
         continental = layout.is_continental[source]
@@ -1648,10 +1689,11 @@ def _generate_cratons_first(setup: CratonsFirstSetup, node_density: float) -> li
             cells.cell_keys,
             fields={
                 # Upper-clipped like generate_plates' own Hc (issue #161).
-                "crustal_thickness_m": np.clip(hc, lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M),
+                "crustal_thickness_m": np.clip(hc, lithosphere.MIN_CRUSTAL_THICKNESS_M, cap_hc),
                 "mantle_lithosphere_thickness_m": np.where(continental, hm0_continental, hm0_oceanic),
                 "crust_type_code": codes,
             },
+            planet_radius_m=planet_radius_m, surface_gravity_m_s2=surface_gravity_m_s2,
         )
         lithosphere.sync_plate_elevation(plate)
         plates.append(plate)
@@ -1681,6 +1723,8 @@ def new_plate(
     seed: int,
     is_owned=None,
     node_is_continental=None,
+    planet_radius_m: float | None = None,
+    surface_gravity_m_s2: float | None = None,
 ) -> Plate:
     """A brand-new `PlateWithSparseQuadPatch` seeded with reference Hc/Hm plus the same
     composite relief field `generate_plates` uses (see `terrain_noise.py`). Keyed off
@@ -1711,6 +1755,8 @@ def new_plate(
             return np.full(len(world_pts), _default_continental)
 
     rng = np.random.default_rng((seed, plate_id, _TERRAIN_SEED_TAG))
+    gravity = float(surface_gravity_m_s2 if surface_gravity_m_s2 is not None else lithosphere.GRAVITY_M_S2)
+    cap_hc = lithosphere.max_crustal_thickness_m(gravity)
     hc0_continental, hm0_continental = lithosphere.reference_thickness("continental")
     hc0_oceanic, hm0_oceanic = lithosphere.reference_thickness("oceanic")
     continental_relief = terrain_noise.ContinentalRelief(
@@ -1733,7 +1779,10 @@ def new_plate(
             hc[~is_continental] = hc0_oceanic + _HC_NOISE_AMPLITUDE_OCEANIC_M * oceanic_relief.sample(pts)
         return hc
 
-    cells = PlateWithSparseQuadPatch.from_lattice(plate_id, frame, crust_type, spacing_rad, is_owned)
+    cells = PlateWithSparseQuadPatch.from_lattice(
+        plate_id, frame, crust_type, spacing_rad, is_owned, planet_radius_m=planet_radius_m,
+        surface_gravity_m_s2=surface_gravity_m_s2,
+    )
     world_pts = cells.all_points_and_elevation()[0]
     is_continental = np.asarray(node_is_continental(world_pts), dtype=bool)
     areas = cells.node_areas_m2()
@@ -1749,10 +1798,11 @@ def new_plate(
         cells.cell_keys,
         fields={
             # Also upper-clipped (issue #161) -- see generate_plates' own note.
-            "crustal_thickness_m": np.clip(hc_at(world_pts, is_continental), lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M),
+            "crustal_thickness_m": np.clip(hc_at(world_pts, is_continental), lithosphere.MIN_CRUSTAL_THICKNESS_M, cap_hc),
             "mantle_lithosphere_thickness_m": np.where(is_continental, hm0_continental, hm0_oceanic),
             "crust_type_code": np.where(is_continental, CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC).astype(np.int8),
         },
+        planet_radius_m=planet_radius_m, surface_gravity_m_s2=surface_gravity_m_s2,
     )
     lithosphere.sync_plate_elevation(plate)
     return plate

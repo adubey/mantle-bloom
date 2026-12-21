@@ -28,6 +28,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from .. import lithosphere, trace
+from .. import planet
 from ..elevation_lines import PLANET_RADIUS_KM
 
 if TYPE_CHECKING:
@@ -96,9 +97,9 @@ def _chord(angle_rad: float) -> float:
     return 2.0 * np.sin(angle_rad / 2.0)
 
 
-def _arc_km(chord: np.ndarray) -> np.ndarray:
+def _arc_km(chord: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM) -> np.ndarray:
     """Chord length between unit vectors -> great-circle distance in km."""
-    return 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * PLANET_RADIUS_KM
+    return 2.0 * np.arcsin(np.clip(chord / 2.0, 0.0, 1.0)) * float(planet_radius_km)
 
 
 @trace.traced("Shaping initial bathymetry", trace.SEEDING, user=True)
@@ -172,7 +173,8 @@ def _subside_offshore_continental_crust(plates: list["Plate"]) -> None:
     from .. import plates as plates_mod
 
     dist_to_land_chord, _ = cKDTree(points[land]).query(points, workers=plates_mod.query_workers(len(points)))
-    dist_km = _arc_km(dist_to_land_chord)
+    radius_km = planet.radius_km(plates[0]) if plates else PLANET_RADIUS_KM
+    dist_km = _arc_km(dist_to_land_chord, radius_km)
 
     t = np.clip((dist_km - OFFSHORE_SHELF_KM) / (OFFSHORE_ABYSSAL_KM - OFFSHORE_SHELF_KM), 0.0, 1.0)
     t = t * t * (3.0 - 2.0 * t)  # smoothstep
@@ -234,7 +236,8 @@ def _smooth_continental_margins(plates: list["Plate"]) -> None:
 
     n = len(points)
     workers = plates_mod.query_workers(n)
-    transition_chord = _chord(MARGIN_TRANSITION_RAD)
+    radius_km = planet.radius_km(plates_in_order[0]) if plates_in_order else PLANET_RADIUS_KM
+    transition_chord = _chord(MARGIN_TRANSITION_KM / radius_km)
 
     # Distance from every node to the nearest node of the *opposite* crust type.
     dist_to_ocean, _ = cKDTree(ocean_pts).query(points, workers=workers)
@@ -304,14 +307,19 @@ def _smooth_continental_margins(plates: list["Plate"]) -> None:
         out[active] = v
         return out
 
-    new_hc = np.clip(_relax(hc), lithosphere.MIN_CRUSTAL_THICKNESS_M, None)
-    new_hm = np.clip(_relax(hm), lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, None)
+    gravity = float(getattr(plates_in_order[0], "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_hc = lithosphere.max_crustal_thickness_m(gravity)
+    max_hm = lithosphere.max_mantle_lithosphere_thickness_m(gravity)
+    new_hc = np.clip(_relax(hc), lithosphere.MIN_CRUSTAL_THICKNESS_M, max_hc)
+    new_hm = np.clip(_relax(hm), lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, max_hm)
 
     # Grading is for sea floor: a submerged node the relaxation would lift to or above sea level
     # (oceanic crust pulled up toward a neighbouring continent's thick crust) keeps its generated
     # column instead, so smoothing never creates land, and never land on oceanic crust.
     rho = np.concatenate([lithosphere.node_crust_density(p.collect("crust_type_code"), p.crust_type) for p in plates_in_order])
-    surfaced = (elevation < 0.0) & (lithosphere.isostatic_elevation(new_hc, new_hm, rho) >= 0.0)
+    surfaced = (elevation < 0.0) & (lithosphere.isostatic_elevation(
+        new_hc, new_hm, rho, max_elevation_m=lithosphere.max_elevation_m(gravity),
+    ) >= 0.0)
     new_hc = np.where(surfaced, hc, new_hc)
     new_hm = np.where(surfaced, hm, new_hm)
 
