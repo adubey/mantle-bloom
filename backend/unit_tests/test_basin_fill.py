@@ -239,3 +239,14 @@ def test_write_raise_stops_at_the_crust_cap_headroom():
     after = plate.collect("crustal_thickness_m")
     assert after[land].max() <= cap + 1e-6
     assert np.allclose(plate.collect("mobile_cover_m")[land] - cover_before[land], after[land] - hc[land])
+
+
+def test_report_counts_the_realized_raise_when_the_crust_cap_cuts_it_short(monkeypatch):
+    from app import lithosphere
+    from app.world import generate_world
+
+    world = generate_world(5, num_plates=6, node_density=0.5)
+    # A cap equal to every column's current Hc leaves no headroom: nothing can be realized.
+    monkeypatch.setattr(lithosphere, "max_crustal_thickness_m", lambda g=0.0: 0.0)
+    report = basin_fill.fill_overflowing_basins(world)
+    assert report.raised_share_of_land == 0.0 and report.fill_volume_km3 == 0.0 and report.max_raise_m == 0.0

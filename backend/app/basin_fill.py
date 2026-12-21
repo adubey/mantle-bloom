@@ -269,13 +269,17 @@ def fill_overflowing_basins(world: "World") -> FillReport:
     write_raise(world, z_fill)
     _, plates = gather_node_positions(world.plates)
     z_after = np.concatenate([p.collect("elevation") for p in plates])
-    delta = (z_fill - z_before)[raised]
+    err = np.abs(z_after - z_fill)[raised]  # a raise the crust cap cut short shows up here
+    # The terrain cost is what was realized, not what was asked for.
+    realized = land & (z_after > z_before + MIN_RAISE_M)
     land_km2 = float(area_km2[land].sum())
-    err = np.abs(z_after - z_fill)[raised]
-    report.raised_share_of_land = float(area_km2[raised].sum() / land_km2)
-    report.mean_raise_m = float(np.dot(delta, area_km2[raised]) / area_km2[raised].sum())
-    report.max_raise_m = float(delta.max())
-    report.fill_volume_km3 = float(np.dot(delta, area_km2[raised]) / 1e3)
+    if realized.any():
+        delta = (z_after - z_before)[realized]
+        realized_km2 = float(area_km2[realized].sum())
+        report.raised_share_of_land = realized_km2 / land_km2
+        report.mean_raise_m = float(np.dot(delta, area_km2[realized]) / realized_km2)
+        report.max_raise_m = float(delta.max())
+        report.fill_volume_km3 = float(np.dot(delta, area_km2[realized]) / 1e3)
     report.backing_error_m_p95 = float(np.percentile(err, 95))
     report.backing_error_m_max = float(err.max())
     report.depression_share_after = depression_share(reverse, z_after, ocean, area_km2)
