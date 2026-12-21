@@ -15,7 +15,7 @@ repository.
 | G3 step-size | `bin/debug/planet_stepped_gate.py --mode step-size` | smoke cohort, 1 world, density 0.3, 200 kyr | pass (`g3_step_size_smoke.json`) |
 | G3 multi-Myr conservation | `bin/debug/planet_stepped_gate.py --mode multimyr` | smoke cohort, 1 world, density 0.3, 50 Myr | pass (`g3_multimyr_smoke.json`) |
 | G3 representative worlds | `bin/debug/planet_stepped_gate.py --mode worlds` | 5 representative worlds, density 0.3, 1 step, renders | pass (`g3_worlds_smoke.json`) |
-| G7 coupled radius/gravity worlds | `bin/debug/planet_stepped_gate.py --mode g7` | smoke cohort, 1 world, density 0.3, 200 kyr schedules, plus non-Earth density sweep (all three labels at 1× and 4×, 1 step 20 kyr) | pass (`g7_smoke.json`): worlds/ledgers/renders valid; small high-g plate speed 0.478× Earth (gate 0.25), large low-g runtime 1.096× (gate 1.15); density sweep valid with max relative ledger delta 3.2e-15; split/merge events recorded (0 in the 200 kyr smoke) |
+| G7 coupled radius/gravity worlds | `bin/debug/planet_stepped_gate.py --mode g7` | smoke cohort, 1 world, density 0.3, 200 kyr fine/coarse schedules, plus non-Earth density sweep (all three labels at 1× and 4×, 1 step 20 kyr) | pass (`g7_smoke.json`): worlds/ledgers/renders valid; small high-g plate speed 0.478× Earth (gate 0.25), large low-g runtime 1.132× (gate 1.15); both schedule metrics and start source/age recorded; density sweep valid with max relative ledger delta 3.2e-15; actual split/merge events recorded (0 in the 200 kyr smoke) |
 | G4 runtime comparison | `bin/debug/planet_runtime_probe.py --compare` | matched baseline `b9999c45` and current, 1 smoke world, climate density 0.5, 5 repeats | pass (`g4_runtime_smoke.json`) |
 
 ### Scope and deviations recorded honestly
@@ -26,6 +26,14 @@ repository.
   simulation per mode and was not run for this iteration. The JSON results above are explicitly
   smoke-cohort measurements, not full-cohort acceptance evidence. The full eval20/heldout G3/G4/G7
   runs remain to be recorded before final RFC acceptance.
+- Round-7 review fixes made painted `PlateMotion` conversions radius-aware (and premade Earth
+  targets preserve physical cm/yr on non-Earth radii), reconciled every non-default bootstrap
+  against the initialized connected ocean after `initialize_river_channels` (with generation
+  using the bounded spill-gap fallback instead of failing late), restricted the legacy zero
+  shoreline datum to Earth geometry/water controls and threaded the actual sea-level datum
+  through coastal erosion, submarine pressure depth and beach-shelf deposition, and hardened
+  the gate scripts to load/reconstruct planned-age starting states with recorded source/start
+  age, score fine and coarse G7 metrics on both endpoints, and count actual split/merge events.
 - Round-6 review fixes scaled the mantle-flow reference rate, warm-up centres, plate-rate
   bounds/readouts and transform/split thresholds to the world radius (exact Earth short-circuit),
   guarded the strict-gap validation flood behind `strict_gap`, scaled cross-section arc length
@@ -35,6 +43,13 @@ repository.
   G7 density sweep exercise the non-Earth overrides and record split/merge counts. The G7 smoke
   thresholds that previously missed now pass; the density sweep in `g7_smoke.json` is the
   reduced-step smoke sweep (1 × 20 kyr), not the full cohort density sweep.
+- The gate scripts attempt to load a matching corpus save when one is present (matching the
+  planned target age and applying only live-applicable overrides); when no save is present or
+  a creation-only override/water edit is incompatible they reconstruct from the deterministic
+  plan and record `source`, `planned_age_myr`, `target_age_myr` and `start_age_myr`. The smoke
+  runs recorded here all have target age 0 and no corpus saves, so their `source` is
+  `reconstructed`. Full `eval20`/`heldout` runs will load saves once built and will still need
+  hours of simulation for the reconstructed non-Earth/forced worlds.
 - G6 uses a fixed-elevation/solid-angle hypsometry fixture to verify area and liquid volume
   scale as `R²` (not `R³`), node count is constant, angular-to-km scales linearly, interior
   depths scale and fit, HEALPix/wind caches key on radius with 1R/2R/1R repeatability, the

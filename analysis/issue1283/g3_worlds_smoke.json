@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G3/G7",
   "script": "bin/debug/planet_stepped_gate.py",
-  "commit": "138d8513e2720a58c61b758b18be9e970234a913",
+  "commit": "df863749614056dbac4ea0d02721412421ef2759",
   "mode": "worlds",
   "cohort": "eval20",
   "node_density": 0.3,
@@ -62,6 +62,7 @@
           "ice_fraction_in_0_1": true
         },
         "trace": {
+          "start_elapsed_years": 0.0,
           "steps_observed": 1,
           "max_continental_balance_relative": 0.0,
           "max_craton_balance_relative": 1.608684996387451e-16,
@@ -82,6 +83,8 @@
           "plate_count_min": 15,
           "plate_count_max": 15,
           "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
           "_last_plate_count": 15
         },
         "ledgers": {
@@ -250,11 +253,12 @@
           "ice_fraction_in_0_1": true
         },
         "trace": {
+          "start_elapsed_years": 0.0,
           "steps_observed": 1,
           "max_continental_balance_relative": 0.0,
           "max_craton_balance_relative": 1.608684996387451e-16,
           "max_water_balance_relative": 0.0,
-          "max_shoreline_residual_relative": 2.2730155695714423e-09,
+          "max_shoreline_residual_relative": 1.4478933888896968e-09,
           "max_budget_residual_relative": 0.0,
           "inventory_tolerance_m3": 54543483149.800476,
           "inventory_checks": {
@@ -270,6 +274,8 @@
           "plate_count_min": 15,
           "plate_count_max": 15,
           "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
           "_last_plate_count": 15
         },
         "ledgers": {
@@ -279,13 +285,13 @@
           "water_ledgers_missing": [],
           "water_inventory": {
             "ocean_water_volume_m3": 4.66745914019422e+18,
-            "liquid_ocean_water_volume_m3": 4.667459150803427e+18,
+            "liquid_ocean_water_volume_m3": 4.667459146952203e+18,
             "trapped_water_volume_m3": 0.0,
             "reference_water_volume_m3": 1.5558197133980733e+18,
             "water_inventory_multiplier": 3.0,
             "solver_tolerance_m3": 54543483149.800476,
-            "shoreline_residual_m3": 10609207296.0,
-            "shoreline_residual_relative": 2.2730155695714423e-09,
+            "shoreline_residual_m3": 6757983232.0,
+            "shoreline_residual_relative": 1.4478933888896968e-09,
             "budget_residual_m3": 0.0,
             "budget_residual_relative": 0.0,
             "checks": {
@@ -355,11 +361,11 @@
           },
           "geomorph": {
             "ok": true,
-            "bytes": 404
+            "bytes": 444
           },
           "elevReason": {
             "ok": true,
-            "bytes": 1080
+            "bytes": 1092
           },
           "overlapAge": {
             "ok": true,
@@ -414,21 +420,21 @@
         "error": null,
         "metrics": {
           "elapsed_years": 20000.0,
-          "global_mean_air_temperature_c": 17.596445690269334,
-          "precipitation_mean_mm": 1311.0928419384613,
+          "global_mean_air_temperature_c": 17.615937616620396,
+          "precipitation_mean_mm": 1311.14142332676,
           "land_fraction": 0.20207925351741174,
           "ocean_fraction": 0.7979207464825883,
-          "ice_fraction": 0.05485122075790679,
-          "sea_level_m": 0.7972325655374619,
+          "ice_fraction": 0.055164259751335355,
+          "sea_level_m": 0.7979569479417583,
           "plate_count": 15,
           "plate_speed_mean_cm_per_yr": 0.432998621574264,
           "split_events": 0,
           "merge_events": 0,
           "craton_continental_fraction": 0.5553971400406181,
-          "relief_p95_m": 1066.0576874818678,
-          "relief_p99_m": 1603.0793849695654,
-          "relief_max_m": 2205.88318356771,
-          "temperature_min_k": 265.4379112164103,
+          "relief_p95_m": 1066.0570463586264,
+          "relief_p99_m": 1603.0786540556635,
+          "relief_max_m": 2205.882447941123,
+          "temperature_min_k": 265.43778705225355,
           "temperature_max_k": 308.2575794552903,
           "finite": true,
           "precipitation_finite_nonnegative": true,
@@ -438,11 +444,12 @@
           "ice_fraction_in_0_1": true
         },
         "trace": {
+          "start_elapsed_years": 0.0,
           "steps_observed": 1,
-          "max_continental_balance_relative": 0.0,
+          "max_continental_balance_relative": 1.4125277802000249e-16,
           "max_craton_balance_relative": 1.608684996387451e-16,
-          "max_water_balance_relative": 7.364055227364617e-16,
-          "max_shoreline_residual_relative": 1.9816082158172107e-08,
+          "max_water_balance_relative": 5.907267291623107e-16,
+          "max_shoreline_residual_relative": 1.9782645934455425e-08,
           "max_budget_residual_relative": 0.0,
           "inventory_tolerance_m3": 54543483149.800476,
           "inventory_checks": {
@@ -458,22 +465,24 @@
           "plate_count_min": 15,
           "plate_count_max": 15,
           "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
           "_last_plate_count": 15
         },
         "ledgers": {
-          "continental_balance_relative": 0.0,
+          "continental_balance_relative": 1.4125277802000249e-16,
           "craton_balance_relative": 1.608684996387451e-16,
-          "water_balance_relative": 7.364055227364617e-16,
+          "water_balance_relative": 5.907267291623107e-16,
           "water_ledgers_missing": [],
           "water_inventory": {
             "ocean_water_volume_m3": 1.5558197133980733e+18,
-            "liquid_ocean_water_volume_m3": 1.5555894149876152e+18,
-            "trapped_water_volume_m3": 230329240709413.8,
+            "liquid_ocean_water_volume_m3": 1.5555897244896307e+18,
+            "trapped_water_volume_m3": 229958130212075.25,
             "reference_water_volume_m3": 1.5558197133980733e+18,
             "water_inventory_multiplier": 1.0,
             "solver_tolerance_m3": 54543483149.800476,
-            "shoreline_residual_m3": 30830251264.0,
-            "shoreline_residual_relative": 1.9816082158172107e-08,
+            "shoreline_residual_m3": 30778230528.0,
+            "shoreline_residual_relative": 1.9782645934455425e-08,
             "budget_residual_m3": 0.0,
             "budget_residual_relative": 0.0,
             "checks": {
@@ -491,43 +500,43 @@
         "rendered": {
           "elevation": {
             "ok": true,
-            "bytes": 9680
+            "bytes": 9704
           },
           "combined": {
             "ok": true,
-            "bytes": 9368
+            "bytes": 9360
           },
           "biome": {
             "ok": true,
-            "bytes": 4852
+            "bytes": 4848
           },
           "temperature": {
             "ok": true,
-            "bytes": 2432
+            "bytes": 2508
           },
           "wind": {
             "ok": true,
-            "bytes": 8448
+            "bytes": 8652
           },
           "oceanCurrents": {
             "ok": true,
-            "bytes": 9560
+            "bytes": 9552
           },
           "humidity": {
             "ok": true,
-            "bytes": 2672
+            "bytes": 2668
           },
           "precipitation": {
             "ok": true,
-            "bytes": 5588
+            "bytes": 5624
           },
           "resources": {
             "ok": true,
-            "bytes": 652
+            "bytes": 636
           },
           "soilQuality": {
             "ok": true,
-            "bytes": 1052
+            "bytes": 1040
           },
           "plates": {
             "ok": true,
@@ -535,7 +544,7 @@
           },
           "platesDetail": {
             "ok": true,
-            "bytes": 5000
+            "bytes": 4996
           },
           "speckle": {
             "ok": true,
@@ -547,7 +556,7 @@
           },
           "elevReason": {
             "ok": true,
-            "bytes": 1764
+            "bytes": 1760
           },
           "overlapAge": {
             "ok": true,
@@ -631,11 +640,12 @@
           "ice_fraction_in_0_1": true
         },
         "trace": {
+          "start_elapsed_years": 0.0,
           "steps_observed": 1,
           "max_continental_balance_relative": 0.0,
           "max_craton_balance_relative": 1.608684996387451e-16,
           "max_water_balance_relative": 0.0,
-          "max_shoreline_residual_relative": 1.6240309165908586e-09,
+          "max_shoreline_residual_relative": 2.119104093365117e-09,
           "max_budget_residual_relative": 0.0,
           "inventory_tolerance_m3": 54543483149.800476,
           "inventory_checks": {
@@ -651,6 +661,8 @@
           "plate_count_min": 15,
           "plate_count_max": 15,
           "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
           "_last_plate_count": 15
         },
         "ledgers": {
@@ -660,13 +672,13 @@
           "water_ledgers_missing": [],
           "water_inventory": {
             "ocean_water_volume_m3": 7.779098566990367e+18,
-            "liquid_ocean_water_volume_m3": 7.77909855435687e+18,
+            "liquid_ocean_water_volume_m3": 7.779098550505647e+18,
             "trapped_water_volume_m3": 0.0,
             "reference_water_volume_m3": 1.5558197133980733e+18,
             "water_inventory_multiplier": 5.0,
             "solver_tolerance_m3": 54543483149.800476,
-            "shoreline_residual_m3": 12633496576.0,
-            "shoreline_residual_relative": 1.6240309165908586e-09,
+            "shoreline_residual_m3": 16484719616.0,
+            "shoreline_residual_relative": 2.119104093365117e-09,
             "budget_residual_m3": 0.0,
             "budget_residual_relative": 0.0,
             "checks": {
@@ -736,11 +748,11 @@
           },
           "geomorph": {
             "ok": true,
-            "bytes": 404
+            "bytes": 444
           },
           "elevReason": {
             "ok": true,
-            "bytes": 1080
+            "bytes": 1092
           },
           "overlapAge": {
             "ok": true,
@@ -819,6 +831,7 @@
           "ice_fraction_in_0_1": true
         },
         "trace": {
+          "start_elapsed_years": 0.0,
           "steps_observed": 1,
           "max_continental_balance_relative": 0.0,
           "max_craton_balance_relative": 1.608684996387451e-16,
@@ -839,6 +852,8 @@
           "plate_count_min": 15,
           "plate_count_max": 15,
           "plate_count_changes": 0,
+          "split_events": 0,
+          "merge_events": 0,
           "_last_plate_count": 15
         },
         "ledgers": {
@@ -981,5 +996,5 @@
     "pass": true
   },
   "pass": true,
-  "elapsed_seconds": 10.623034666990861
+  "elapsed_seconds": 10.338865166995674
 }

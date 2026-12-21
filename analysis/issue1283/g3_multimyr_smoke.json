@@ -2,7 +2,7 @@
   "rfc": "0025",
   "gate": "G3/G7",
   "script": "bin/debug/planet_stepped_gate.py",
-  "commit": "138d8513e2720a58c61b758b18be9e970234a913",
+  "commit": "df863749614056dbac4ea0d02721412421ef2759",
   "mode": "multimyr",
   "cohort": "smoke",
   "node_density": 0.3,
@@ -23,19 +23,23 @@
     ],
     "cases": [
       {
+        "planned_age_myr": 0.0,
+        "target_age_myr": 0.0,
+        "start_age_myr": 0.0,
+        "source": "reconstructed",
+        "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+        "load_error": null,
+        "override_error": null,
+        "planned_node_density": 1,
+        "node_density": 0.3,
+        "climate_density": 0.3,
         "seed": 1550906343,
         "case": "high_pressure_weak_greenhouse_dry",
         "forcing": {
           "atmosphere_pressure_bar": 2.0,
           "greenhouse_optical_depth": 0.1,
           "water_inventory_multiplier": 0.0
-        },
-        "planned_node_density": 1,
-        "node_density": 0.3,
-        "climate_density": 0.3,
-        "planned_age_myr": 0.0,
-        "reconstructed_age_myr": 0.0,
-        "source": "reconstructed"
+        }
       }
     ],
     "step_size": {
@@ -46,19 +50,23 @@
     "rows": [
       {
         "case": {
+          "planned_age_myr": 0.0,
+          "target_age_myr": 0.0,
+          "start_age_myr": 0.0,
+          "source": "reconstructed",
+          "save_filename": "mantle-bloom-seed1550906343-0y-d1.bloom",
+          "load_error": null,
+          "override_error": null,
+          "planned_node_density": 1,
+          "node_density": 0.3,
+          "climate_density": 0.3,
           "seed": 1550906343,
           "case": "high_pressure_weak_greenhouse_dry",
           "forcing": {
             "atmosphere_pressure_bar": 2.0,
             "greenhouse_optical_depth": 0.1,
             "water_inventory_multiplier": 0.0
-          },
-          "planned_node_density": 1,
-          "node_density": 0.3,
-          "climate_density": 0.3,
-          "planned_age_myr": 0.0,
-          "reconstructed_age_myr": 0.0,
-          "source": "reconstructed"
+          }
         },
         "fine_50x1myr": {
           "elapsed_years": 50000000.0,
@@ -117,6 +125,7 @@
           "land_fraction": 0.0
         },
         "fine_trace": {
+          "start_elapsed_years": 0.0,
           "steps_observed": 50,
           "max_continental_balance_relative": 6.438644517942764e-16,
           "max_craton_balance_relative": 1.6040161400871998e-16,
@@ -137,9 +146,12 @@
           "plate_count_min": 23,
           "plate_count_max": 30,
           "plate_count_changes": 7,
+          "split_events": 7,
+          "merge_events": 0,
           "_last_plate_count": 30
         },
         "coarse_trace": {
+          "start_elapsed_years": 0.0,
           "steps_observed": 10,
           "max_continental_balance_relative": 4.828983388457074e-16,
           "max_craton_balance_relative": 1.6040161400871998e-16,
@@ -160,6 +172,8 @@
           "plate_count_min": 24,
           "plate_count_max": 28,
           "plate_count_changes": 4,
+          "split_events": 7,
+          "merge_events": 1,
           "_last_plate_count": 28
         },
         "fine_ledgers": {
@@ -227,5 +241,5 @@
     "pass": true
   },
   "pass": true,
-  "elapsed_seconds": 67.92993208300322
+  "elapsed_seconds": 61.424413958971854
 }
