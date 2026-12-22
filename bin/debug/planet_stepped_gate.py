@@ -37,7 +37,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planet_gate_lib import (  # noqa: E402
-    cohort_entries, commit, load_checkpoint, prepare_starting_world, save_checkpoint, write_report,
+    checkpoint_config, cohort_entries, commit, load_checkpoint, prepare_starting_world,
+    save_checkpoint, write_report,
 )
 from app import continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
 from app.hydroclimate import biomes, climate, eustasy, hydrology  # noqa: E402
@@ -553,10 +554,8 @@ def _wobble_check(seed: int, args: argparse.Namespace) -> dict:
 def _checkpoint_rows(args: argparse.Namespace, mode: str, cohort: str) -> tuple[dict, list]:
     ckpt_path = getattr(args, "checkpoint", None)
     data = load_checkpoint(ckpt_path)
-    if (
-        data.get("mode") != mode or data.get("cohort") != cohort
-        or data.get("commit") != commit()
-    ):
+    config = checkpoint_config(args, mode=mode, cohort=cohort)
+    if data.get("config") != config:
         data = {}
     rows = data.get("rows", []) if isinstance(data.get("rows", []), list) else []
     return data, rows
@@ -613,7 +612,8 @@ def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
         })
         if ckpt_path is not None:
             save_checkpoint(ckpt_path, {
-                "mode": "step-size", "cohort": cohort, "commit": commit(), "rows": rows,
+                "config": checkpoint_config(args, mode="step-size", cohort=cohort),
+                "rows": rows,
             })
         print(
             f"step-size world {index + 1}/{len(entries)} seed={meta['seed']} "
@@ -687,7 +687,8 @@ def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
         })
         if ckpt_path is not None:
             save_checkpoint(ckpt_path, {
-                "mode": "multimyr", "cohort": cohort, "commit": commit(), "rows": rows,
+                "config": checkpoint_config(args, mode="multimyr", cohort=cohort),
+                "rows": rows,
             })
         print(
             f"multimyr world {index + 1}/{len(entries)} seed={meta['seed']} "
@@ -821,10 +822,8 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
     }
     ckpt_path = getattr(args, "checkpoint", None)
     ckpt = load_checkpoint(ckpt_path)
-    if (
-        ckpt.get("mode") != "g7" or ckpt.get("cohort") != cohort
-        or ckpt.get("commit") != commit()
-    ):
+    g7_config = checkpoint_config(args, mode="g7", cohort=cohort)
+    if ckpt.get("config") != g7_config:
         ckpt = {}
     saved_worlds = dict(ckpt.get("worlds", {})) if isinstance(ckpt.get("worlds"), dict) else {}
     saved_density = dict(ckpt.get("density", {})) if isinstance(ckpt.get("density"), dict) else {}
@@ -832,8 +831,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
     def _write_g7_checkpoint():
         if ckpt_path is not None:
             save_checkpoint(ckpt_path, {
-                "mode": "g7", "cohort": cohort, "commit": commit(),
-                "worlds": saved_worlds, "density": saved_density,
+                "config": g7_config, "worlds": saved_worlds, "density": saved_density,
             })
 
     rows = []

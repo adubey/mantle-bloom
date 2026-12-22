@@ -42,6 +42,32 @@ def cohort_entries(cohort: str, max_worlds: int | None = None) -> list[dict]:
     return entries[:max_worlds] if max_worlds else entries
 
 
+CHECKPOINT_EXCLUDED_FIELDS = frozenset({
+    "out", "checkpoint", "start_cache", "baseline", "current", "compare",
+})
+
+
+def checkpoint_config(args, *, mode: str, cohort: str, extra: dict | None = None) -> dict:
+    """Normalized run configuration used to validate checkpoint identity.
+
+    Excludes paths/IO flags and records every gate parameter (densities, ages, schedule,
+    limits) plus the commit, so changing any simulation-setting silently cannot resume a
+    stale checkpoint.
+    """
+    config = {"mode": mode, "cohort": cohort, "commit": commit()}
+    for key, value in sorted(vars(args).items()):
+        if key in CHECKPOINT_EXCLUDED_FIELDS:
+            continue
+        if isinstance(value, Path):
+            value = str(value)
+        elif isinstance(value, tuple):
+            value = list(value)
+        config[key] = value
+    if extra:
+        config.update(extra)
+    return config
+
+
 def write_report(path: Path, report: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

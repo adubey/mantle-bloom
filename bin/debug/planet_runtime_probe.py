@@ -30,7 +30,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from planet_gate_lib import (  # noqa: E402
-    cohort_entries, commit, load_checkpoint, prepare_starting_world, save_checkpoint, write_report,
+    checkpoint_config, cohort_entries, commit, load_checkpoint, prepare_starting_world,
+    save_checkpoint, write_report,
 )
 from app import persistence, world as world_mod  # noqa: E402
 from app.hydroclimate import climate  # noqa: E402
@@ -138,11 +139,8 @@ def _measure(args: argparse.Namespace) -> dict:
     densities = [float(value) for value in args.densities]
     ckpt_path = getattr(args, "checkpoint", None)
     ckpt = load_checkpoint(ckpt_path)
-    if (
-        ckpt.get("mode") != "runtime" or ckpt.get("cohort") != args.cohort
-        or ckpt.get("commit") != commit()
-        or bool(ckpt.get("baseline_only")) != bool(args.baseline_only)
-    ):
+    runtime_config = checkpoint_config(args, mode="runtime", cohort=args.cohort)
+    if ckpt.get("config") != runtime_config:
         ckpt = {}
     saved_default = {_world_key(row): row for row in ckpt.get("default_worlds", [])}
     saved_active = {_world_key(row): row for row in ckpt.get("active_worlds", [])}
@@ -152,8 +150,7 @@ def _measure(args: argparse.Namespace) -> dict:
     def write_ckpt():
         if ckpt_path is not None:
             save_checkpoint(ckpt_path, {
-                "mode": "runtime", "cohort": args.cohort, "commit": commit(),
-                "baseline_only": bool(args.baseline_only),
+                "config": runtime_config,
                 "default_worlds": default_worlds, "active_worlds": active_worlds,
             })
 

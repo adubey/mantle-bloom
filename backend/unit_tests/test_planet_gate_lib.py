@@ -473,4 +473,10 @@ def test_runtime_probe_resumes_completed_worlds_from_checkpoint(tmp_path, monkey
     second = runtime_probe._measure(args)
     assert len(second["default_worlds"]) == 1 and len(second["active_worlds"]) == 1
     assert len(prepared) == 2 and len(measured) == 2
-    assert json.loads(ckpt.read_text())["commit"] == gate_lib.commit()
+    saved = json.loads(ckpt.read_text())
+    assert saved["config"]["commit"] == gate_lib.commit()
+    assert saved["config"]["repetitions"] == 1
+    args.repetitions = 2
+    third = runtime_probe._measure(args)
+    assert len(third["default_worlds"]) == 1
+    assert len(prepared) == 4 and len(measured) == 4
