@@ -1862,3 +1862,57 @@ def test_rung2_initiation_resistance_blocks_below_rpeak_and_vanishes_at_l_init()
     np.testing.assert_allclose(f_on.total_n, f_off.total_n)
     omegas_r2 = torque.solve_plates_quasistatic(gw)
     assert all(np.all(np.isfinite(om)) for om in omegas_r2.values())
+
+
+def test_slab_pull_closing_gate_filters_transform_without_flickering_jam_mask():
+    from app import contact_fronts, slabs
+    from app.elevation_lines import CRUST_TYPE_CONTINENTAL, CRUST_TYPE_OCEANIC
+
+    spacing = line_spacing_rad(1.0)
+    reach = torque.BOUNDARY_FORCE_REACH_MULTIPLIER * spacing
+    n = 3
+    own_pts = np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+    front_norm = np.array([[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]])
+    plate = SimpleNamespace(plate_id=0, crust_type="oceanic", omega=np.zeros(3))
+    front_len = 3.0 * spacing * lithosphere.PLANET_RADIUS_M
+    front = contact_fronts.ContactFront(
+        front_id=7, plate_ids=(0, 2), side_a_points=own_pts.copy(), side_b_points=own_pts.copy(),
+        normal=np.array([0.0, 1.0, 0.0]), length_m=front_len, attached_side=0, c_a_m=300_000.0,
+    )
+    inputs = torque.BoundaryForceInputs(
+        own_points=own_pts,
+        own_hc=np.full(n, 7_000.0),
+        own_hm=np.full(n, 80_000.0),
+        own_crust_type_codes=np.full(n, CRUST_TYPE_OCEANIC, dtype=np.int8),
+        dist_to_neighbor=np.full(n, spacing),
+        direction_to_neighbor=front_norm.copy(),
+        neighbor_is_oceanic=np.ones(n, dtype=bool),
+        neighbor_omega=np.array([
+            [0.0, 0.0, mantle.cm_per_yr_to_rad_per_yr(-2.0)],  # closing = +2.0 cm/yr (> threshold)
+            [0.0, 0.0, mantle.cm_per_yr_to_rad_per_yr(-0.5)],  # closing = +0.5 cm/yr (> 0, <= threshold)
+            [0.0, 0.0, mantle.cm_per_yr_to_rad_per_yr(+0.4)],  # closing = -0.4 cm/yr (>= -threshold, < 0)
+        ]),
+        neighbor_plate_id=np.full(n, 2, dtype=np.int64),
+        neighbor_node_index=np.arange(n, dtype=np.int64),
+        front_id=np.full(n, 7, dtype=np.int64),
+        front_normal=front_norm,
+        front_length_m=np.full(n, front_len / n),
+        front_neighbor_plate_id=np.full(n, 2, dtype=np.int64),
+        _front_by_id={7: front},
+        _ribbon_front_ids=frozenset({7}),
+        own_plate_id=0,
+        slab_pull_enabled=True,
+        slab_solve_cache={7: slabs.FrontSolveValues(0, 1.0e12, 200_000.0)},
+    )
+
+    inputs.slab_pull_closing_gate = "jam"
+    np.testing.assert_array_equal(torque.subducting_boundary_mask(plate, inputs, reach), [True, True, True])
+    inputs.slab_pull_closing_gate = "positive"
+    np.testing.assert_array_equal(torque.subducting_boundary_mask(plate, inputs, reach), [True, True, False])
+    inputs.slab_pull_closing_gate = "threshold"
+    np.testing.assert_array_equal(torque.subducting_boundary_mask(plate, inputs, reach), [True, False, False])
+
+    # jam_mask still uses _jam_contact so braked continental jams do not flicker.
+    inputs.own_crust_type_codes[:] = CRUST_TYPE_CONTINENTAL
+    assert torque.jam_mask(plate, inputs, np.array([True, True, True]), reach).all()
+

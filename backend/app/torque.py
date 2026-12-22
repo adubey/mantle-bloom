@@ -242,6 +242,7 @@ class BoundaryForceInputs:
     slab_pull_enabled: bool = False
     slab_couplings_enabled: bool = False
     slab_drag_scale: float = 1.0
+    slab_pull_closing_gate: str = "jam"
     slab_solve_cache: dict | None = field(default=None, repr=False, compare=False)
     _ribbon_front_ids: frozenset[int] | None = field(default=None, repr=False, compare=False)
 
@@ -606,11 +607,30 @@ def _front_solve_values_per_node(
     return f_line, l_bar
 
 
+def _pull_contact(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
+    """Per-node Stage 2a closing gate for `subducting_boundary_mask` (#1277).
+
+    `"jam"` keeps `_jam_contact` (`closing >= -TRANSFORM_RATE_THRESHOLD`); `"threshold"`
+    requires closing above `+TRANSFORM_RATE_THRESHOLD` (matching `A0`); `"positive"`
+    requires positive closing (`> 0`). Kept separate from `_jam_contact` so collision
+    jams (`jam_mask`) do not flicker when friction brakes a plate."""
+    gate = getattr(inputs, "slab_pull_closing_gate", "jam")
+    if gate == "jam":
+        return _jam_contact(plate, inputs, reach_rad)
+    if gate == "threshold":
+        threshold = TRANSFORM_RATE_THRESHOLD
+    elif gate == "positive":
+        threshold = 0.0
+    else:
+        raise ValueError(f"Unknown slab_pull_closing_gate: {gate!r}")
+    return (inputs.dist_to_neighbor <= reach_rad) & (closing_rad_per_yr(plate, inputs) > threshold)
+
+
 def subducting_boundary_mask(plate, inputs: BoundaryForceInputs, reach_rad: float) -> np.ndarray:
     """This plate's own boundary-band nodes that are genuinely subducting."""
     if getattr(inputs, "slab_pull_enabled", False):
         f_line, _ = _front_solve_values_per_node(inputs, plate.plate_id)
-        return _jam_contact(plate, inputs, reach_rad) & down_going_crust(plate, inputs, reach_rad) & (f_line > 0.0)
+        return _pull_contact(plate, inputs, reach_rad) & down_going_crust(plate, inputs, reach_rad) & (f_line > 0.0)
     test = inputs.forms.subduction_test
     raw_down = _raw_down_going_crust(plate, inputs, reach_rad)
     if test == "geometric":

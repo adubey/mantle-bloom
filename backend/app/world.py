@@ -363,6 +363,7 @@ class World:
     slab_pull_mass_mode: bool = False
     slab_init_l_m: float = 0.0
     slab_init_r_peak_n_per_m: float = 0.0
+    slab_pull_closing_gate: str = "jam"
     k_suction_scale: float = 1.0
     z_att_m: float = 1_000_000.0
     slab_flow_f0_rad: float = 0.4

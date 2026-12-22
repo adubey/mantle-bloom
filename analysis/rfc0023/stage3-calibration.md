@@ -108,3 +108,35 @@ Matched 10-seed A0 baseline (`A0_10`): `S1 = 0.390 / 0.368 / 0.387`, `S2 = 0.296
    - **Option A (Targeted Stage 2a revision via `/edit-rfc`):** Gate active `slab_pull_enabled` boundary nodes on closing convergence (e.g. closing-rate ramp / `closing > +TRANSFORM_RATE_THRESHOLD`, testing whether `S1 <= 0.30` and `S2 >= 0.45` from `a1m_closing` transfer directly while preserving `two_sided <= 0.01`), and review `non_attached_consumption = 38–40%` (`> 35%`).
    - **Option B (Accept slab flow geometry + revise Gate S3 targets):** `i2_c3_z400_f0.6` already passes the causal Attribution Gate (`S2` beats `amp_random` by `+0.10/+0.24` and `scrambled` by `+0.13/+0.12`), eliminates two-sided pull (`0.48 -> 0.003`), stabilizes plate count (`21.5` vs `47.5`), and passes `P1 >= 35 Myr` (`35.5–40.2 Myr`), so the owner could accept it or adjust `S1`/`trench_age`/`50 Myr #998` targets before paired held-out evaluation.
    - **Option C (Flow / Pull fallback ladder):** `w_flow_only` (`slab_flow` + legacy pull) got `S2 = 0.408 / 0.433` (`plates = 47`, `two_sided = 0.42`) or step down to Rung 3 flow with owner revision.
+
+---
+
+## 6. Iteration 4 (Closing-Gate Fix) -> Candidate 2 (`2e_f072_d140_thr`)
+
+Following Checkpoint 2 triage Option A, replacing `_jam_contact` (`closing >= -1 cm/yr`) in `subducting_boundary_mask` with `slab_pull_closing_gate="threshold"` (`closing > +TRANSFORM_RATE_THRESHOLD`, matching `A0` while leaving `jam_mask` on `_jam_contact`) strips transform/stalled pull without destabilizing continental collision jams.
+
+- **Candidate 2 (`2e_f072_d140_thr`) config:** identical to Candidate 1 (`z_pull=400 km`, `L_init=150 km`, `R_peak=2.5e12 N/m`, `k_suction=1.0`, `z_att=2,000 km`, `mantle_flow_multiplier=0.0`, `f_seed=0.20`), plus `slab_pull_closing_gate="threshold"`, `slab_pull_fraction=0.72`, `slab_drag_scale=1.40` (re-centering speed after stripping transform pull).
+- **Seed-1 screen (`106533960`, `50 / 100 / 150 / 200 Myr`):**
+  - `2a_cand1_threshold` (`dev10`): `S1 = 0.233 / 0.253 / 0.251 / 0.237`, `S2 = 0.559 / 0.538 / 0.510 / 0.612`, `plates = 22.0 / 18.0 / 18.5 / 21.5`, `speed = 3.66 / 3.52 / 3.20 / 2.86` (200 Myr dipped `-0.14` below `3.0`).
+  - `2b_c3pull_threshold_s1` (`f=1.0, z=212, d=1.0`): `S1 = 0.312 / 0.250 / 0.245 / 0.246`, `S2 = 0.272 / 0.342 / 0.440 / 0.478`, `speed = 5.60 / 4.47 / 4.94 / 4.93` (too fast).
+  - `2c_bal_threshold_s1` (`f=0.85, z=400, d=1.2`): `S1 = 0.322 / 0.262 / 0.262 / 0.337`, `S2 = 0.576 / 0.558 / 0.567 / 0.431`, `speed = 4.60 / 4.35 / 4.43 / 5.71`, `plates = 47` at `200 Myr`.
+  - `2d_f068_d145_thr_s1`: `S1 = 0.307 / 0.273 / 0.236 / 0.311`, `S2 = 0.451 / 0.647 / 0.701 / 0.479`, `speed = 4.08 / 3.81 / 3.35 / 3.87`, `plates = 21 / 21 / 25 / 34`.
+  - `2e_f072_d140_thr_s1`: `S1 = 0.262 / 0.207 / 0.217 / 0.302`, `S2 = 0.464 / 0.719 / 0.852 / 0.746`, `speed = 4.26 / 3.73 / 3.85 / 3.81`, `plates = 23 / 26 / 28 / 30`.
+  - `2f_f075_d135_thr_s1`: `S1 = 0.270 / 0.227 / 0.247 / 0.287`, `S2 = 0.423 / 0.567 / 0.702 / 0.724`, `speed = 4.78 / 3.55 / 3.45 / 3.49`, `plates = 22 / 23 / 29 / 31`.
+- **20-Seed Dev Confirmation (`2E dev20` vs `A0_20` & Candidate 1, `50 / 100 / 150 / 200 Myr`):**
+  - **`S1`** (`0.10–0.30`): **`0.230 / 0.221 / 0.228 / 0.250`** (**PASS all 4**, vs Candidate 1 `0.354–0.382`, `A0_20` `0.382–0.426`)
+  - **`S2`** (`>= max(0.35, A0+0.15)` = `0.350 / 0.384 / 0.363 / 0.428`): **`0.555 / 0.572 / 0.569 / 0.617`** (**PASS all 4 by +0.19 to +0.21**)
+  - **`two_sided_share`** (`<= 0.15`): **`0.003 / 0.003 / 0.004 / 0.004`** (**PASS**)
+  - **`mean_crust_speed`** (`cm/yr`): `3.16 / 3.26 / 2.75 / 3.40` (vs `A0_20` `3.45 / 3.09 / 2.73 / 2.97`, Candidate 1 `3.06 / 2.82 / 2.92 / 3.45`)
+  - **`#998` accepted (`2-sided`)**: **`4 / 7 / 7 / 8`** (`26/80`, vs Candidate 1 `21/80`; `A0_20` `8 / 10 / 9 / 11`)
+  - **`plates`**: **`20.0 / 16.5 / 16.5 / 19.0`** (flat Earth-like, vs `A0_20` `21.5 -> 47.5`)
+  - **`land_fraction`**: `24.7% -> 25.7% -> 25.6% -> 25.7%` (paired `dev20` median delta vs `50 Myr`: **`-0.06 / -0.10 / +0.15 pp`**, vs Candidate 1 `+0.14 / +0.07 / +0.73 pp`)
+  - **`trench_age_fresh_median_myr`**: `5.0 / 5.0 / 5.5 / 6.0 Myr` (`0` saturated); **`slab_flow_saturation_share = 0.0205`** (`82 / 4,000` steps)
+- **Attribution (`dev10`, `50 / 100 / 150 / 200 Myr`):**
+  - Real `2E`: `S1 = 0.242 / 0.218 / 0.231 / 0.257`, `S2 = 0.526 / 0.597 / 0.646 / 0.703`, **`speed = 3.86 / 3.57 / 3.56 / 3.38`**, `plates = 22.5 / 20.5 / 18.0 / 23.0`, `#998 = 0 / 5 / 5 / 4`
+  - `amp_random` (`match_rms = 9.9267 cm/yr`): `S1 = 0.281 / 0.283 / 0.274 / 0.290`, `S2 = 0.368 / 0.406 / 0.598 / 0.650`, **`speed = 3.63 / 3.34 / 2.87 / 2.43`** (drops `< 3.0`), `plates = 22.0 / 23.5 / 23.0 / 24.5`
+  - `scrambled-slab`: `S1 = 0.234 / 0.272 / 0.292 / 0.278`, **`S2 = 0.598 / 0.499 / 0.362 / 0.446`** (`-0.28` late), **`speed = 2.76 / 2.94 / 2.74 / 3.09`**, `plates = 21.5 -> 29.5`
+- **Dev Checks (`2E`):**
+  - **`2 Myr` vs `1 Myr` (`5` seeds):** `S1 = 0.243 / 0.236 / 0.290 / 0.314` vs `0.261 / 0.221 / 0.217 / 0.302`; `S2 = 0.570 / 0.614 / 0.603 / 0.655` vs `0.537 / 0.579 / 0.678 / 0.674`; `speed = 3.79 / 3.40 / 3.11 / 4.02` vs `3.23 / 3.21 / 3.51 / 3.81`; `plates = 20 / 20 / 23 / 28` vs `23 / 21 / 23 / 28`
+  - **`50 Myr` full-stepping (`106533960`, `simulate_climate_biomes=True`):** `S1 = 0.311` (plates-only `0.262`), `S2 = 0.632` (`0.464`), `two_sided = 0.007`, `plates = 23`, `land_fraction = 0.329`, `speed = 4.75 cm/yr`, `slab_ledger_rel_err = 4.53e-35`
+  - **Premade Earth (`earth-etopo2022.bloom`, `50 Myr`):** `plates = 66` (vs Candidate 1 `77`), `fronts = 283`, `S1 = 0.357` (vs `0.555`), `two_sided = 0.000`, `S2 = 0.435`, **`speed = 3.47 cm/yr`** (vs `1.28`), `land_fraction = 0.307`, `slab_ledger_rel_err = 6.80e-34`, `finite_all = True`

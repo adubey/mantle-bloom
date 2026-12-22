@@ -2020,6 +2020,7 @@ def attach_fronts_to_inputs(
     inputs.slab_pull_enabled = bool(getattr(world, "slab_pull_enabled", False))
     inputs.slab_couplings_enabled = bool(getattr(world, "slab_couplings_enabled", False))
     inputs.slab_drag_scale = float(getattr(world, "slab_drag_scale", 1.0))
+    inputs.slab_pull_closing_gate = str(getattr(world, "slab_pull_closing_gate", "jam"))
     if inputs.slab_pull_enabled or inputs.slab_couplings_enabled:
         ribbons = getattr(world, "slab_ribbons", None)
         inputs._ribbon_front_ids = (
