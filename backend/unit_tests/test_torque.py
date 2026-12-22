@@ -1245,7 +1245,9 @@ def test_world_without_the_force_form_fields_loads_with_todays_forms():
     for name in ("ridge_push_form", "slab_drag_form", "age_force_column", "subduction_test", "slab_pull_fraction", "subduction_gate_cm_per_yr"):
         world.__dict__.pop(name, None)
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
-    assert torque.force_forms(loaded) == torque.ForceForms(elapsed_years=loaded.elapsed_years)
+    assert torque.force_forms(loaded) == torque.ForceForms(
+        elapsed_years=loaded.elapsed_years, allow_above_one=bool(loaded.slab_pull_enabled)
+    )
 
 
 def test_rust_boundary_nearest_preserves_ties_and_missing_neighbours():
