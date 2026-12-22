@@ -576,23 +576,34 @@ def _checkpoint_rows(args: argparse.Namespace, mode: str, cohort: str) -> tuple[
     return data, rows
 
 
+def _resume_matching_row(
+    rows: list, index: int, entry: dict, args: argparse.Namespace, *, label: str, total: int,
+) -> bool:
+    seed = int(entry["seed"])
+    expected_density = (
+        float(args.node_density) if args.node_density is not None
+        else float(entry.get("node_density", 1.0))
+    )
+    if (
+        index < len(rows)
+        and rows[index].get("case", {}).get("seed") == seed
+        and rows[index].get("case", {}).get("node_density") == expected_density
+    ):
+        rows[index] = dict(rows[index], resumed=True)
+        print(f"{label} world {index + 1}/{total} seed={seed} resumed", file=sys.stderr)
+        return True
+    return False
+
+
 def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
     entries = cohort_entries(cohort, args.max_worlds)
     ckpt_path = getattr(args, "checkpoint", None)
     data, rows = _checkpoint_rows(args, "step-size", cohort)
     rows = list(rows)
     for index, entry in enumerate(entries):
-        seed = int(entry["seed"])
-        if (
-            index < len(rows)
-            and rows[index].get("case", {}).get("seed") == seed
-            and rows[index].get("case", {}).get("node_density") == (
-                float(args.node_density) if args.node_density is not None
-                else float(entry.get("node_density", 1.0))
-            )
+        if _resume_matching_row(
+            rows, index, entry, args, label="step-size", total=len(entries),
         ):
-            rows[index] = dict(rows[index], resumed=True)
-            print(f"step-size world {index + 1}/{len(entries)} seed={seed} resumed", file=sys.stderr)
             continue
         base, meta = _prepare_case(entry, index, args, forcing=True)
         fine = _fork_world(base)
@@ -660,17 +671,9 @@ def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
     data, rows = _checkpoint_rows(args, "multimyr", cohort)
     rows = list(rows)
     for index, entry in enumerate(entries):
-        seed = int(entry["seed"])
-        if (
-            index < len(rows)
-            and rows[index].get("case", {}).get("seed") == seed
-            and rows[index].get("case", {}).get("node_density") == (
-                float(args.node_density) if args.node_density is not None
-                else float(entry.get("node_density", 1.0))
-            )
+        if _resume_matching_row(
+            rows, index, entry, args, label="multimyr", total=len(entries),
         ):
-            rows[index] = dict(rows[index], resumed=True)
-            print(f"multimyr world {index + 1}/{len(entries)} seed={seed} resumed", file=sys.stderr)
             continue
         base, meta = _prepare_case(entry, index, args, forcing=True)
         one_myr = _fork_world(base)
