@@ -43,12 +43,19 @@ def test_prepare_starting_world_reconstructs_planned_age_when_no_save(monkeypatc
 
     monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
     steps: list[float] = []
+    applied: list[dict] = []
 
     def fake_step(world, dt):
         steps.append(dt)
         world.elapsed_years += dt
 
+    def fake_apply(world, overrides):
+        applied.append(dict(overrides))
+        world.moon_count = overrides["moon_count"]
+        return True, "applied"
+
     monkeypatch.setattr(world_mod, "step_world", fake_step)
+    monkeypatch.setattr(gate_lib, "apply_live_overrides", fake_apply)
     entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "step_years": 1_000_000.0}
     generated = []
 
@@ -59,13 +66,43 @@ def test_prepare_starting_world_reconstructs_planned_age_when_no_save(monkeypatc
     world, meta = gate_lib.prepare_starting_world(
         entry, generate_fn=generate_fn, overrides={"moon_count": 2}, age_step_years=1_000_000.0,
     )
-    assert generated == [{"moon_count": 2}]
+    assert generated == [{}]
+    assert applied == [{"moon_count": 2}]
     assert steps == [1_000_000.0, 1_000_000.0]
     assert meta["source"] == "reconstructed"
     assert meta["planned_age_myr"] == 2.0
     assert meta["target_age_myr"] == 2.0
     assert meta["start_age_myr"] == pytest.approx(2.0)
     assert world.elapsed_years == pytest.approx(2_000_000.0)
+    assert world.moon_count == 2
+
+
+def test_prepare_starting_world_ages_creation_only_overrides_from_generation(monkeypatch):
+    import app.world as world_mod
+
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
+    monkeypatch.setattr(world_mod, "step_world", lambda world, dt: setattr(
+        world, "elapsed_years", world.elapsed_years + dt,
+    ))
+    applied = []
+    monkeypatch.setattr(
+        gate_lib, "apply_live_overrides",
+        lambda world, overrides: (applied.append(dict(overrides)) or True, "applied"),
+    )
+    entry = {"seed": 7, "node_density": 1, "target_myr": 1.0, "filename": ""}
+    generated = []
+    override = {"planet_radius_km": 12742.0}
+
+    def generate_fn(overrides):
+        generated.append(dict(overrides))
+        return _FakeWorld()
+
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, overrides=override, age_step_years=1_000_000.0,
+    )
+    assert generated == [override]
+    assert applied == []
+    assert meta["start_age_myr"] == pytest.approx(1.0)
 
 
 def test_prepare_starting_world_uses_matching_save_and_applies_live_overrides(monkeypatch):
@@ -332,3 +369,185 @@ def test_runtime_compare_keeps_same_seed_young_and_mature_worlds_distinct(tmp_pa
     assert len(result["matched_worlds"]) == 2
     assert {row["planned_age_myr"] for row in result["matched_worlds"]} == {30.0, 200.0}
     assert result["pass"] is True
+
+
+def test_gate_trace_gates_on_residual_growth_not_inherited_start():
+    base = {
+        "steps_observed": 4,
+        "max_continental_balance_change": 1e-8,
+        "max_craton_balance_change": 0.0,
+        "max_water_balance_change": 0.0,
+        "max_continental_balance_relative": 5e-5,
+        "max_craton_balance_relative": 0.0,
+        "max_water_balance_relative": 0.0,
+        "start_continental_balance_relative": 5e-5,
+        "inventory_checks": {"shoreline_matches_budget": True},
+        "missing_ledgers": [],
+        "first_nonfinite_step": None,
+    }
+    assert stepped._trace_passed(base) is True
+    grown = dict(base, max_continental_balance_change=2e-6)
+    assert stepped._trace_passed(grown) is False
+
+
+def test_prepare_starting_world_caches_and_reuses_reconstructed_start(tmp_path, monkeypatch):
+    import pickle
+
+    import app.persistence as persistence
+    import app.world as world_mod
+
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
+    monkeypatch.setattr(world_mod, "step_world", lambda world, dt: setattr(
+        world, "elapsed_years", world.elapsed_years + dt,
+    ))
+    monkeypatch.setattr(persistence, "save_world_bytes", pickle.dumps)
+    monkeypatch.setattr(persistence, "load_world_bytes", pickle.loads)
+    entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "filename": ""}
+    generated = []
+
+    def generate_fn(overrides):
+        generated.append(dict(overrides))
+        return _FakeWorld()
+
+    cache_dir = tmp_path / "cache"
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, cache_dir=cache_dir, cache_tag="test",
+        age_step_years=1_000_000.0,
+    )
+    assert meta["reconstruction_cache"] == "miss"
+    assert meta["start_age_myr"] == pytest.approx(2.0)
+    assert len(generated) == 1
+
+    world2, meta2 = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, cache_dir=cache_dir, cache_tag="test",
+        age_step_years=1_000_000.0,
+    )
+    assert meta2["reconstruction_cache"] == "hit"
+    assert meta2["start_age_myr"] == pytest.approx(2.0)
+    assert len(generated) == 1
+    assert world2.elapsed_years == pytest.approx(world.elapsed_years)
+
+
+def test_checkpoint_round_trip(tmp_path):
+    path = tmp_path / "ckpt.json"
+    assert gate_lib.load_checkpoint(path) == {}
+    gate_lib.save_checkpoint(path, {"mode": "g7", "rows": [{"a": 1}]})
+    assert gate_lib.load_checkpoint(path) == {"mode": "g7", "rows": [{"a": 1}]}
+
+
+def test_runtime_probe_resumes_completed_worlds_from_checkpoint(tmp_path, monkeypatch):
+    import argparse
+    import json
+
+    entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "step_years": 1_000_000.0}
+    monkeypatch.setattr(runtime_probe, "cohort_entries", lambda cohort, max_worlds=None: [entry])
+    prepared = []
+    measured = []
+
+    def fake_prepare(entry, **kwargs):
+        prepared.append(dict(kwargs))
+        return _FakeWorld(elapsed_years=2_000_000.0), {
+            "planned_age_myr": 2.0, "target_age_myr": 2.0, "start_age_myr": 2.0,
+            "node_density": 1.0, "source": "reconstructed",
+        }
+
+    def fake_measure(world, label, warmups, repetitions, densities, animation_frames=0, start_meta=None):
+        measured.append(label)
+        return {
+            "label": label, "seed": 7, "node_density": 1.0, "start": start_meta,
+            "saved_bytes": 1000, "ndarray_field_count": 0,
+            "timings": [{"climate_density": d, "median_seconds": 1.0, "relative_iqr": 0.01} for d in densities],
+        }
+
+    monkeypatch.setattr(runtime_probe, "prepare_starting_world", fake_prepare)
+    monkeypatch.setattr(runtime_probe, "_measure_world", fake_measure)
+    ckpt = tmp_path / "runtime.ckpt.json"
+    args = argparse.Namespace(
+        cohort="smoke", max_worlds=None, seed=None, node_density=None,
+        warmups=0, repetitions=1, densities=[0.5], baseline_only=False,
+        animation_frames=0, checkpoint=ckpt, start_cache=None,
+    )
+    first = runtime_probe._measure(args)
+    assert len(first["default_worlds"]) == 1 and len(first["active_worlds"]) == 1
+    assert len(prepared) == 2 and len(measured) == 2
+    second = runtime_probe._measure(args)
+    assert len(second["default_worlds"]) == 1 and len(second["active_worlds"]) == 1
+    assert len(prepared) == 2 and len(measured) == 2
+    saved = json.loads(ckpt.read_text())
+    assert saved["config"]["commit"] == gate_lib.commit()
+    assert saved["config"]["repetitions"] == 1
+    args.repetitions = 2
+    third = runtime_probe._measure(args)
+    assert len(third["default_worlds"]) == 1
+    assert len(prepared) == 4 and len(measured) == 4
+
+
+def test_global_mean_surface_temperature_weights_rows_by_area():
+    import numpy as np
+
+    fields = SimpleNamespace(
+        air_temperature_c=np.array([[1.0], [3.0], [5.0]]),
+        lat_deg=np.array([60.0, 0.0, -60.0]),
+    )
+    assert stepped._global_mean_surface_temperature(fields) == pytest.approx(3.0)
+
+
+def test_trace_rejects_large_inherited_absolute_residual():
+    base = {
+        "steps_observed": 2,
+        "max_continental_balance_change": 0.0,
+        "max_craton_balance_change": 0.0,
+        "max_water_balance_change": 0.0,
+        "max_continental_balance_relative": 5e-5,
+        "max_craton_balance_relative": 0.0,
+        "max_water_balance_relative": 0.0,
+        "start_continental_balance_relative": 5e-5,
+        "inventory_checks": {"shoreline_matches_budget": True},
+        "missing_ledgers": [],
+        "first_nonfinite_step": None,
+    }
+    assert stepped._trace_passed(base) is True
+    assert stepped._trace_passed(dict(base, max_continental_balance_relative=2e-3)) is False
+
+
+def test_cache_hit_validates_age_and_density():
+    world = _FakeWorld(elapsed_years=2_000_000.0)
+    entry = {"seed": 7}
+    assert gate_lib._cache_matches(world, entry, 2.0, 1.0, 1.0, 1.0) is True
+    assert gate_lib._cache_matches(world, entry, 1.0, 1.0, 1.0, 1.0) is False
+    world.climate_density = 4.0
+    assert gate_lib._cache_matches(world, entry, 2.0, 1.0, 1.0, 1.0) is False
+
+
+def test_checkpoint_config_does_not_let_args_mode_or_cohort_shadow(tmp_path):
+    args = SimpleNamespace(
+        mode="all", cohort="eval20", node_density=1.0, climate_density=None,
+        fluid_density=None, max_age_myr=None, age_step_years=1_000_000.0,
+        max_worlds=None, seed=None, world_step_years=20_000.0, world_steps=10,
+        g7_total_years=50_000_000.0, g7_fine_steps=50, g7_coarse_steps=10,
+        skip_node_density=False, render_width=96, render_height=48,
+        checkpoint=tmp_path / "ckpt.json", out=None, start_cache=None,
+    )
+    step_cfg = gate_lib.checkpoint_config(args, mode="step-size", cohort="eval20")
+    multi_cfg = gate_lib.checkpoint_config(args, mode="multimyr", cohort="eval20")
+    held_cfg = gate_lib.checkpoint_config(args, mode="step-size", cohort="heldout")
+    assert step_cfg["mode"] == "step-size"
+    assert multi_cfg["mode"] == "multimyr"
+    assert held_cfg["cohort"] == "heldout"
+    assert step_cfg != multi_cfg
+    gate_lib.save_checkpoint(args.checkpoint, {"config": step_cfg, "rows": [{"x": 1}]})
+    data, rows = stepped._checkpoint_rows(args, "multimyr", "eval20")
+    assert data == {} and rows == []
+    data, rows = stepped._checkpoint_rows(args, "step-size", "eval20")
+    assert rows == [{"x": 1}]
+
+
+def test_reconstruction_cache_key_includes_expected_node_density(tmp_path):
+    entry = {"seed": 7, "target_myr": 0.0}
+    path1 = gate_lib._reconstruction_cache_path(
+        tmp_path, "stepped", entry, 0.0, 1_000_000.0, {}, 1.0, 1.0, 1.0,
+    )
+    path4 = gate_lib._reconstruction_cache_path(
+        tmp_path, "stepped", entry, 0.0, 1_000_000.0, {}, 4.0, 1.0, 1.0,
+    )
+    assert path1 != path4

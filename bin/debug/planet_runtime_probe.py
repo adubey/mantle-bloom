@@ -29,7 +29,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from planet_gate_lib import cohort_entries, commit, prepare_starting_world, write_report  # noqa: E402
+from planet_gate_lib import (  # noqa: E402
+    checkpoint_config, cohort_entries, commit, load_checkpoint, prepare_starting_world,
+    save_checkpoint, write_report,
+)
 from app import persistence, world as world_mod  # noqa: E402
 from app.hydroclimate import climate  # noqa: E402
 from app.hydroclimate.climate_grid import grid_dimensions  # noqa: E402
@@ -134,48 +137,87 @@ def _measure(args: argparse.Namespace) -> dict:
     if args.seed is not None:
         entries = [{"seed": args.seed, "node_density": args.node_density or 1.0}]
     densities = [float(value) for value in args.densities]
+    ckpt_path = getattr(args, "checkpoint", None)
+    ckpt = load_checkpoint(ckpt_path)
+    runtime_config = checkpoint_config(args, mode="runtime", cohort=args.cohort)
+    if ckpt.get("config") != runtime_config:
+        ckpt = {}
+    saved_default = {_world_key(row): row for row in ckpt.get("default_worlds", [])}
+    saved_active = {_world_key(row): row for row in ckpt.get("active_worlds", [])}
     default_worlds = []
     active_worlds = []
+
+    def write_ckpt():
+        if ckpt_path is not None:
+            save_checkpoint(ckpt_path, {
+                "config": runtime_config,
+                "default_worlds": default_worlds, "active_worlds": active_worlds,
+            })
+
+    cache_kwargs = dict(
+        cache_dir=getattr(args, "start_cache", None),
+        cache_tag="runtime",
+    )
     for index, entry in enumerate(entries):
         seed = int(entry["seed"])
         node_density = float(
             args.node_density if args.node_density is not None else entry.get("node_density", 1.0)
         )
+        planned_myr = float(entry.get("target_myr", 0.0))
+        key = (seed, node_density, planned_myr, planned_myr)
         age_step_years = float(entry.get("step_years", 1_000_000.0))
         expected_config = dict(
             expected_node_density=node_density,
             expected_climate_density=1.0,
             expected_fluid_density=1.0,
         )
-        world, default_meta = prepare_starting_world(
-            entry,
-            generate_fn=lambda opts, seed=seed, node_density=node_density: _generate_world(
-                seed, node_density, 1.0, **opts,
-            ),
-            overrides={},
-            age_step_years=age_step_years,
-            **expected_config,
-        )
-        default_worlds.append(_measure_world(
-            world, f"default-{index}", args.warmups, args.repetitions, densities,
-            animation_frames=args.animation_frames, start_meta=default_meta,
-        ))
-        print(f"measured default world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
-        if not args.baseline_only:
-            active_world, active_meta = prepare_starting_world(
+        if key in saved_default:
+            default_worlds.append(dict(saved_default[key], resumed=True))
+            print(f"measured default world {index + 1}/{len(entries)} seed={seed} density={node_density} resumed", file=sys.stderr)
+        else:
+            world, default_meta = prepare_starting_world(
                 entry,
                 generate_fn=lambda opts, seed=seed, node_density=node_density: _generate_world(
                     seed, node_density, 1.0, **opts,
                 ),
-                overrides=ACTIVE_FORCING,
+                overrides={},
                 age_step_years=age_step_years,
                 **expected_config,
+                **cache_kwargs,
             )
-            active_worlds.append(_measure_world(
-                active_world, f"active-{index}", args.warmups, args.repetitions, densities,
-                animation_frames=args.animation_frames, start_meta=active_meta,
-            ))
-            print(f"measured active world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
+            row = _measure_world(
+                world, f"default-{index}", args.warmups, args.repetitions, densities,
+                animation_frames=args.animation_frames, start_meta=default_meta,
+            )
+            row["resumed"] = False
+            default_worlds.append(row)
+            saved_default[_world_key(row)] = row
+            write_ckpt()
+            print(f"measured default world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
+        if not args.baseline_only:
+            if key in saved_active:
+                active_worlds.append(dict(saved_active[key], resumed=True))
+                print(f"measured active world {index + 1}/{len(entries)} seed={seed} density={node_density} resumed", file=sys.stderr)
+            else:
+                active_world, active_meta = prepare_starting_world(
+                    entry,
+                    generate_fn=lambda opts, seed=seed, node_density=node_density: _generate_world(
+                        seed, node_density, 1.0, **opts,
+                    ),
+                    overrides=ACTIVE_FORCING,
+                    age_step_years=age_step_years,
+                    **expected_config,
+                    **cache_kwargs,
+                )
+                row = _measure_world(
+                    active_world, f"active-{index}", args.warmups, args.repetitions, densities,
+                    animation_frames=args.animation_frames, start_meta=active_meta,
+                )
+                row["resumed"] = False
+                active_worlds.append(row)
+                saved_active[_world_key(row)] = row
+                write_ckpt()
+                print(f"measured active world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
 
     usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     peak_rss_bytes = int(usage if sys.platform == "darwin" else usage * 1024)
@@ -388,6 +430,14 @@ def main() -> int:
     parser.add_argument("--baseline-only", action="store_true")
     parser.add_argument("--animation-frames", type=int, default=5)
     parser.add_argument("--densities", nargs="+", type=float, default=[1.0, 4.0])
+    parser.add_argument(
+        "--start-cache", type=Path, default=None,
+        help="Scratch directory for cached reconstructed starting worlds (keyed by commit/entry).",
+    )
+    parser.add_argument(
+        "--checkpoint", type=Path, default=None,
+        help="Per-world checkpoint JSON; resumes matching completed worlds and updates after each.",
+    )
     args = parser.parse_args()
     if args.compare:
         if args.baseline is None or args.current is None:
