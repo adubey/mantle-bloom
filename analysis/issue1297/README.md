@@ -19,3 +19,15 @@ The correction changes the diagnostic, not the simulation or its inventory.
 
 The full eval20 G3 step-size and multi-Myr water-multiplier rows must be rerun for complete
 acceptance evidence; the single low-density reproduction does not replace those runs.
+
+Reproduce the measured transfer and residual with:
+
+```bash
+PYTHONPATH=backend backend/.venv/bin/python -m pytest -n 0 -s \
+    backend/stress_tests/test_water_inventory_transition.py
+```
+
+The denominator can increase on any lake drawdown, not only a live edit. At the existing
+1e-6 limit, a 1e15 m³ transfer permits a 1e9 m³ residual; sums of absolute phase changes
+can also exceed net throughput. Compare historical and current relative residuals only
+after recomputing them with the same scale.

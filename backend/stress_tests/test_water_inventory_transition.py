@@ -21,6 +21,13 @@ def test_aged_world_live_water_edits_close_on_first_step():
         candidate = copy.deepcopy(world)
         assert apply_live_overrides(candidate, overrides) == (True, "applied")
         step_world(candidate, 10_000)
+        lake = candidate.hydrology_cache.lake_water_ledger
+        if overrides is REPRESENTATIVE_WORLDS["joint_extremes"]:
+            # The reproducer must exercise an opening-store export with no supply (#1297).
+            assert lake.external_supply_m3 == 0.0
+            assert lake.overflow_out_m3 > 1e15
+            assert abs(lake.residual_m3) < 10.0
+            print(f"lake export={lake.overflow_out_m3:.17g} m³ residual={lake.residual_m3:.17g} m³")
         ledgers = _ledgers(candidate)
         assert ledgers["water_balance_relative"] <= 1e-6
         assert ledgers["water_inventory_ok"]
