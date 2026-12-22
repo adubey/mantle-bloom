@@ -13,6 +13,7 @@ import {
   DEFAULT_SPLIT_METHOD,
   DEFAULT_STEP_YEARS,
   DEFAULT_TUNING,
+  DEFAULT_PLANET_VALUES,
   freshWorldControls,
 } from "../src/uiDefaults.js";
 import { PLATE_STEP_YEARS_TICKS } from "../src/timeSettings.js";
@@ -56,6 +57,24 @@ describe("uiDefaults (#1007)", () => {
       slabDragForm: "trench_normal",
       ageForceColumn: true,
       tuning: DEFAULT_TUNING,
+    });
+  });
+
+  it("uses the RFC 0025 Earth planet defaults", () => {
+    assert.deepEqual(DEFAULT_PLANET_VALUES, {
+      planetRadiusKm: 6371,
+      surfaceGravityMS2: 9.81,
+      atmospherePressureBar: 1.01325,
+      greenhouseOpticalDepth: 0.62,
+      waterInventoryMultiplier: 1,
+      solarMultiplier: 1,
+      starTemperatureK: 5772,
+      obliquityWobbleDeg: 0,
+      obliquityWobblePeriodYears: 41000,
+      moonCount: 1,
+      moonSizeEarthMoons: 1,
+      dayLengthHours: 23.9345,
+      yearLengthEarthYears: 1,
     });
   });
 

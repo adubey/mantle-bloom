@@ -48,6 +48,7 @@ class RangeControls:
     rainfall_m_per_yr: float = 1.0
     temperature_offset_c: float = 0.0
     latitude_deg: float = 32.0
+    surface_gravity_m_s2: float = 9.81
 
 
 def _upsample(coarse: np.ndarray, n: int) -> np.ndarray:
@@ -166,6 +167,7 @@ class MountainRange:
         z, discharge, ice, lake, flow_dir, sediment_out, edge_out = _rust.range_surface_step_rs(
             self.z.ravel(), self.n, precip.ravel(), snow.ravel(), melt.ravel(),
             self.erodibility.ravel(), RUNOFF_COEFFICIENT, BASE_ELEVATION_M, self.dx, dt_yr,
+            self.controls.surface_gravity_m_s2,
         )
         shape = (self.n, self.n)
         self.z = z.reshape(shape)
@@ -186,7 +188,7 @@ class MountainRange:
         # The plate bends under the net load: new crust, less what rivers and ice carried away,
         # plus what they left behind.
         load = _block_mean(self.z, self.coarse_n) - before
-        deflection = flexure(load, SIZE_M / self.coarse_n)
+        deflection = flexure(load, SIZE_M / self.coarse_n, self.controls.surface_gravity_m_s2)
         self.z -= _upsample(deflection, self.n)
         self.flexure_m3 += float(deflection.sum()) * (SIZE_M / self.coarse_n) ** 2
         spread = gravitational_spreading(_block_mean(self.z, self.coarse_n), SIZE_M / self.coarse_n, dt_yr)

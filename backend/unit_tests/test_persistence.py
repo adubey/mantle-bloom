@@ -357,6 +357,58 @@ def test_loading_a_save_with_the_old_water_column_budget_rebuilds_it_in_m3():
     assert loaded.ocean_water_volume_m3 == pytest.approx(budget, rel=1e-9)
 
 
+def test_planet_reference_water_backfills_old_saves_and_preserves_existing_reference():
+    world = World(seed=1)
+    world.ocean_water_volume_m3 = 1.25e18
+    world.sea_level_m = 12.0
+    world.reference_water_volume_m3 = None
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.reference_water_volume_m3 == pytest.approx(1.25e18)
+    assert loaded.ocean_water_volume_m3 == pytest.approx(1.25e18)
+    assert loaded.sea_level_m == 12.0
+    assert loaded.water_inventory_multiplier == 1.0
+
+    world.reference_water_volume_m3 = 2.5e18
+    kept = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert kept.reference_water_volume_m3 == pytest.approx(2.5e18)
+
+    world.reference_water_volume_m3 = 0.0
+    world.ocean_water_volume_m3 = 0.0
+    dry = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert dry.reference_water_volume_m3 == 0.0
+
+    legacy = World(seed=1)
+    legacy.ocean_water_volume_m3 = 3.0e18
+    legacy.sea_level_m = 4.0
+    legacy.__dict__.pop("reference_water_volume_m3", None)
+    pickle_data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": legacy})
+    legacy_loaded = persistence.load_world_bytes(pickle_data)
+    assert legacy_loaded.reference_water_volume_m3 == pytest.approx(3.0e18)
+    assert legacy_loaded.ocean_water_volume_m3 == pytest.approx(3.0e18)
+    assert legacy_loaded.sea_level_m == 4.0
+
+
+def test_old_v5_manifest_without_planet_fields_loads_with_defaults_and_water_backfill():
+    world = World(seed=1)
+    world.ocean_water_volume_m3 = 4.0e18
+    world.sea_level_m = 7.0
+    world.reference_water_volume_m3 = None
+    output = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(persistence.save_world_bytes(world))) as zin, zipfile.ZipFile(output, "w") as zout:
+        manifest = json.loads(zin.read("manifest.json"))
+        for key in ("reference_water_volume_m3", "greenhouse_optical_depth", "day_length_hours", "moon_count"):
+            manifest["world"].pop(key, None)
+        zout.writestr("manifest.json", json.dumps(manifest))
+        for item in zin.infolist():
+            if item.filename != "manifest.json":
+                zout.writestr(item, zin.read(item.filename))
+    loaded = persistence.load_world_bytes(output.getvalue())
+    assert loaded.reference_water_volume_m3 == pytest.approx(4.0e18)
+    assert loaded.greenhouse_optical_depth == 0.62
+    assert loaded.day_length_hours == 23.9345
+    assert loaded.moon_count == 1
+
+
 def test_loading_a_line_save_whose_lines_predate_elev_change_reason_still_steps():
     # A line pickled before the elev_change_reason field existed has no _elev_change_reason
     # backing attr (pickle restores __dict__, never calls __init__). Conversion reads it as
@@ -1080,3 +1132,41 @@ def test_interrupted_jam_round_trips_v5_save_bit_identically():
     np.testing.assert_array_equal(loaded.slab_inventory.depth_m, world.slab_inventory.depth_m)
     np.testing.assert_array_equal(loaded.slab_inventory.position, world.slab_inventory.position)
     np.testing.assert_array_equal(loaded.slab_inventory.volume_m3, world.slab_inventory.volume_m3)
+
+
+def test_pre_rfc_nondefault_solar_climate_cache_is_rebuilt_on_load():
+    from app.hydroclimate import climate
+
+    world = generate_world(seed=3, num_plates=4, node_density=0.3, climate_density=0.3, cratons_first=False)
+    world.solar_multiplier = 1.5
+    fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+    old_rain = fields.moisture_history.rain_mm
+    fields.forcing = None
+    world.climate_cache = fields
+    data = persistence.save_world_bytes(world)
+    loaded = persistence.load_world_bytes(data)
+    assert loaded.climate_cache is not None
+    assert loaded.climate_cache.forcing is not None
+    np.testing.assert_array_equal(loaded.climate_cache.moisture_history.lagged_rain_mm, old_rain)
+    pickle_data = pickle.dumps({"format": persistence.SAVE_FORMAT, "version": 2, "world": world})
+    pickle_loaded = persistence.load_world_bytes(pickle_data)
+    assert pickle_loaded.climate_cache is not None
+    assert pickle_loaded.climate_cache.forcing is not None
+    # First step is deterministic with or without an intervening display request.
+    plain = persistence.load_world_bytes(data)
+    rendered = persistence.load_world_bytes(data)
+    climate.compute_climate_cached(rendered)
+    step_world(plain, 1_000.0)
+    step_world(rendered, 1_000.0)
+    np.testing.assert_array_equal(
+        plain.climate_cache.precipitation_mm, rendered.climate_cache.precipitation_mm
+    )
+    np.testing.assert_array_equal(
+        plain.climate_cache.air_temperature_c, rendered.climate_cache.air_temperature_c
+    )
+    # A pre-RFC cache at default solar stays valid (Earth parity).
+    world.solar_multiplier = 1.0
+    world.climate_cache = fields
+    kept = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert kept.climate_cache is not None
+    assert kept.climate_cache.forcing is None

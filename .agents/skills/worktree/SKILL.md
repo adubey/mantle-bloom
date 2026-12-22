@@ -38,7 +38,7 @@ outside it.
 | Continuing an RFC draft whose tree is unavailable | `rfc-<NNNN>-continue-<slug>` | `<agent>/rfc-<NNNN>-continue-<slug>` |
 | Before/after baseline (detached) | `issue-<N>-baseline` | none |
 
-`<agent>` is your own short identifier (`claude`, `codex`, `gemini`, `muse`); don't use
+`<agent>` is your own short identifier (`claude`, `codex`, `gemini`, `muse`, `opencode`); don't use
 another agent's. `<slug>` is two to four words, e.g. `muse/issue-320-crust-transfer`.
 
 ## 3. Create it

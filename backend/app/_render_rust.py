@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, plates, projections
+from . import geometry, planet, plates, projections
 from .elevation_lines import line_spacing_rad
 from .hydroclimate import hydrology, ice_sheet
 from .spatial_index import SpatialIndex
@@ -149,8 +149,14 @@ class RenderSnapshot:
     grid_w: int
     grid_spacing_rad: float
     sea_level_m: float
+    planet_radius_km: float
     axial_tilt_deg: float
     solar_multiplier: float
+    radiative_factor: float
+    pressure_factor: float
+    year_factor_land: float
+    year_factor_ocean: float
+    ice_contrast: float
     smooth_sea_ice: bool
     soft_sea_ice_edge: bool
     show_mountains: bool
@@ -286,6 +292,16 @@ def build_render_snapshot(
         else:
             channel_depth = np.ascontiguousarray(plates.collect_all_channel_depth(world.plates), dtype=np.float64)
             channel_width = np.ascontiguousarray(plates.collect_all_channel_width(world.plates), dtype=np.float64)
+            if abs(planet.radius_km(world) - planet.EARTH_RADIUS_KM) > 1e-9:
+                # Rust's fallback hillshade uses the Earth radius; compute the non-Earth
+                # gradient here so relief shading uses the world's true tangent-plane metres.
+                from . import render_image
+
+                hillshade = np.ascontiguousarray(
+                    render_image._hillshade_for_world(world, glacier_depth), dtype=np.float64,
+                )
+                channel_depth = None
+                channel_width = None
 
     terrain_relief = None
     if view == "elevation" and (show_mountains or show_plains_plateaus):
@@ -299,7 +315,10 @@ def build_render_snapshot(
             else:
                 tree = SpatialIndex(all_points)
         terrain_relief = np.ascontiguousarray(
-            render_image._classify_terrain_relief(all_points, all_elevation, tree, world.sea_level_m),
+            render_image._classify_terrain_relief(
+                all_points, all_elevation, tree, world.sea_level_m,
+                planet_radius_m=planet.radius_m(world),
+            ),
             dtype=np.uint8,
         )
 
@@ -346,6 +365,7 @@ def build_render_snapshot(
     river_from, river_to, river_wf, river_ca, river_cf = _extract_river_arrays(world)
     grid_h, grid_w = render_image.biome_grid_dimensions(world.climate_density)
     grid_spacing = min(render_image.GRID_SPACING_RAD, line_spacing_rad(world.node_density))
+    forcing = climate.forcing_for_fields(world, fields)
 
     return RenderSnapshot(
         view=view,
@@ -358,8 +378,14 @@ def build_render_snapshot(
         grid_w=int(grid_w),
         grid_spacing_rad=float(grid_spacing),
         sea_level_m=float(world.sea_level_m),
-        axial_tilt_deg=float(world.axial_tilt_deg),
+        planet_radius_km=float(planet.radius_km(world)),
+        axial_tilt_deg=float(forcing.effective_axial_tilt_deg),
         solar_multiplier=float(world.solar_multiplier),
+        radiative_factor=float(forcing.radiative_factor),
+        pressure_factor=float(forcing.pressure_factor),
+        year_factor_land=float(forcing.year_factor_land),
+        year_factor_ocean=float(forcing.year_factor_ocean),
+        ice_contrast=float(forcing.ice_contrast),
         smooth_sea_ice=bool(smooth_sea_ice),
         soft_sea_ice_edge=bool(soft_sea_ice_edge),
         show_mountains=bool(show_mountains),
@@ -402,93 +428,38 @@ def render_snapshot(
     want_rgb: bool = False,
 ) -> tuple[bytes | None, np.ndarray | None]:
     """Execute a `RenderSnapshot` in Rust on the dedicated render pool (GIL released)."""
+    middle = [
+        snap.points, snap.elevation, snap.lake_depth, snap.lake_ice, snap.glacier_depth,
+        snap.hillshade, snap.channel_depth, snap.channel_width,
+    ]
+    if snap.view == "elevation":
+        middle.append(snap.terrain_relief)
+    tail = [
+        snap.hydro_points_same, snap.hydro_points, snap.hydro_is_ocean, snap.hydro_is_sea,
+        snap.hydro_perennial_lake_ice, snap.clim_air_temp, snap.clim_ocean_temp,
+    ]
+    if snap.view in ("combined", "biome"):
+        tail.append(snap.clim_precip)
+    tail.extend([
+        snap.clim_lat_deg, snap.clim_elev_m, snap.clim_is_ocean, snap.clim_h, snap.clim_w,
+        snap.river_from_xyz, snap.river_to_xyz, snap.river_width_frac, snap.river_color_alpha,
+        snap.river_canyon_fill, want_png, want_rgb, snap.stroke_scale_override,
+        snap.radiative_factor, snap.pressure_factor, snap.year_factor_land,
+        snap.year_factor_ocean, snap.ice_contrast,
+    ])
     if snap.view in ("combined", "biome"):
         return _rust.render_biome_or_combined(
-            snap.view,
-            snap.projection,
-            snap.width,
-            snap.height,
-            snap.view_rotation,
-            snap.grid_h,
-            snap.grid_w,
-            snap.sea_level_m,
-            snap.axial_tilt_deg,
-            snap.solar_multiplier,
-            snap.smooth_sea_ice,
-            snap.soft_sea_ice_edge,
-            snap.points,
-            snap.elevation,
-            snap.lake_depth,
-            snap.lake_ice,
-            snap.glacier_depth,
-            snap.hillshade,
-            snap.channel_depth,
-            snap.channel_width,
-            snap.hydro_points_same,
-            snap.hydro_points,
-            snap.hydro_is_ocean,
-            snap.hydro_is_sea,
-            snap.hydro_perennial_lake_ice,
-            snap.clim_air_temp,
-            snap.clim_ocean_temp,
-            snap.clim_precip,
-            snap.clim_lat_deg,
-            snap.clim_elev_m,
-            snap.clim_is_ocean,
-            snap.clim_h,
-            snap.clim_w,
-            snap.river_from_xyz,
-            snap.river_to_xyz,
-            snap.river_width_frac,
-            snap.river_color_alpha,
-            snap.river_canyon_fill,
-            want_png,
-            want_rgb,
-            snap.stroke_scale_override,
+            snap.view, snap.projection, snap.width, snap.height, snap.view_rotation,
+            snap.grid_h, snap.grid_w, snap.sea_level_m, snap.planet_radius_km, snap.axial_tilt_deg,
+            snap.solar_multiplier, snap.smooth_sea_ice, snap.soft_sea_ice_edge,
+            *middle, *tail,
         )
     if snap.view == "elevation":
         return _rust.render_elevation(
-            snap.projection,
-            snap.width,
-            snap.height,
-            snap.view_rotation,
-            snap.grid_spacing_rad,
-            snap.sea_level_m,
-            snap.axial_tilt_deg,
-            snap.solar_multiplier,
-            snap.smooth_sea_ice,
-            snap.soft_sea_ice_edge,
-            snap.show_mountains,
-            snap.show_plains_plateaus,
-            snap.tectonics_bbox,
-            snap.points,
-            snap.elevation,
-            snap.lake_depth,
-            snap.lake_ice,
-            snap.glacier_depth,
-            snap.hillshade,
-            snap.channel_depth,
-            snap.channel_width,
-            snap.terrain_relief,
-            snap.hydro_points_same,
-            snap.hydro_points,
-            snap.hydro_is_ocean,
-            snap.hydro_is_sea,
-            snap.hydro_perennial_lake_ice,
-            snap.clim_air_temp,
-            snap.clim_ocean_temp,
-            snap.clim_lat_deg,
-            snap.clim_elev_m,
-            snap.clim_is_ocean,
-            snap.clim_h,
-            snap.clim_w,
-            snap.river_from_xyz,
-            snap.river_to_xyz,
-            snap.river_width_frac,
-            snap.river_color_alpha,
-            snap.river_canyon_fill,
-            want_png,
-            want_rgb,
-            snap.stroke_scale_override,
+            snap.projection, snap.width, snap.height, snap.view_rotation,
+            snap.grid_spacing_rad, snap.sea_level_m, snap.axial_tilt_deg,
+            snap.solar_multiplier, snap.smooth_sea_ice, snap.soft_sea_ice_edge,
+            snap.show_mountains, snap.show_plains_plateaus, snap.tectonics_bbox,
+            *middle, *tail,
         )
     raise ValueError(f"Unsupported Rust render view {snap.view!r}")

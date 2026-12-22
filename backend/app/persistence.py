@@ -208,6 +208,55 @@ def load_world_name_file(file: BinaryIO, *, enforce_size_limits: bool | None = N
     return name if isinstance(name, str) and name else None
 
 
+def _migrate_legacy_planet_ranges(world: World) -> None:
+    """Clamp pre-RFC-0025 out-of-range scalar controls to the supported range on load.
+
+    The old controls route accepted any finite `solar_multiplier` (including negative values);
+    RFC 0025 bounds it to 0.25–2.0 and the radiative helper rejects negative values. Legacy
+    saves are clamped to the nearest supported bound so they remain loadable and renderable.
+    """
+    from . import planet
+
+    for name in planet.FIELD_BOUNDS:
+        if not hasattr(world, name):
+            continue
+        value = getattr(world, name)
+        try:
+            planet.validate_field(name, value)
+        except ValueError:
+            lo, hi = planet.FIELD_BOUNDS[name]
+            try:
+                numeric = float(value)
+            except (TypeError, ValueError):
+                numeric = lo
+            if not np.isfinite(numeric):
+                numeric = lo
+            if name == "moon_count":
+                numeric = int(min(max(round(numeric), lo), hi))
+            setattr(world, name, min(max(numeric, lo), hi))
+
+
+def _restore_incompatible_planet_climate_cache(world: World) -> None:
+    """Rebuild a pre-RFC-0025 climate cache whose forcing convention no longer matches.
+
+    Before RFC 0025 `solar_multiplier` scaled the heating index linearly; it now enters
+    through the fourth-root radiative factor in Kelvin. Old caches at default solar (the
+    common case, and G0's parity path) stay valid. A non-default-solar cache is recomputed
+    during load with its old rainfall retained as the lagged recycling input, so the first
+    step is deterministic with or without an intervening render and the cache carries a
+    consistent forcing snapshot. A genuinely unstepped save keeps its empty cache.
+    """
+    cache = getattr(world, "climate_cache", None)
+    if cache is None or getattr(cache, "forcing", None) is not None:
+        return
+    if getattr(world, "solar_multiplier", 1.0) == 1.0:
+        return
+    from .hydroclimate import climate
+
+    world.climate_cache = None
+    world.climate_cache = climate.rebuild_climate_cache(world, cache, prefer_current_rain=True)
+
+
 def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     """Backfills and validation shared by `load_world_bytes` and `load_world_file`,
     which differ only in where the save streams from."""
@@ -219,6 +268,10 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     _drop_retired_state(world)
     _migrate_climate_humidity_units(world)
     _backfill_water_budget(world)
+    # Deliberate order: clamp legacy out-of-range solar first, then decide whether the saved
+    # climate cache was built with an incompatible forcing convention.
+    _migrate_legacy_planet_ranges(world)
+    _restore_incompatible_planet_climate_cache(world)
     if not is_v5 and world.climate_cache is not None:
         # Legacy pickles keep the prior step's climate snapshot. Refresh only the
         # display classes so their saved SST cutoff is replaced by the D6 diagnosis (#1014).
@@ -410,7 +463,10 @@ def _backfill_added_fields(world: World) -> None:
         world.__dict__.setdefault(name, default)
     # Backfill missing/short Stage 1a SlabRibbon geometry columns before any front migration indexes them (#1271).
     plates_by_id = {p.plate_id: p for p in world.plates}
-    slabs.backfill_ribbon_geometry(world.slab_ribbons, world.contact_fronts, plates_by_id)
+    slabs.backfill_ribbon_geometry(
+        world.slab_ribbons, world.contact_fronts, plates_by_id,
+        planet_radius_m=float(getattr(world, "planet_radius_km", 6371.0)) * 1000.0,
+    )
     # Buoyant-crust ledger needs more than a missing-key default: backfill must
     # also repair a bare {} or partial dict, so ensure_ledger runs unconditionally.
     from . import terranes
@@ -517,18 +573,19 @@ def _front_geometry_from_sides(
     """Compute world normal, arc length, and boundary class for migrated side point clouds."""
     from . import contact_fronts, geometry, lithosphere
 
+    radius_m = float(getattr(plate_a, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
     pts_a_w = geometry.to_world(plate_a.frame, pts_a_local) if len(pts_a_local) else np.zeros((0, 3))
     pts_b_w = geometry.to_world(plate_b.frame, pts_b_local) if len(pts_b_local) else np.zeros((0, 3))
     if len(pts_a_w) and len(pts_b_w) and (len(pts_a_w) + len(pts_b_w)) >= 2:
         combined = np.concatenate([pts_a_w, pts_b_w])
         tangent, normal, _ = contact_fronts.tangent_normal(combined, pts_a_w, pts_b_w)
         centre = combined.mean(axis=0)
-        length_m = (float(np.ptp((combined - centre) @ tangent)) + spacing_rad) * lithosphere.PLANET_RADIUS_M
+        length_m = (float(np.ptp((combined - centre) @ tangent)) + spacing_rad) * radius_m
     else:
         combined = pts_a_w if len(pts_a_w) else pts_b_w
         centre = combined.mean(axis=0) if len(combined) else np.array([1.0, 0.0, 0.0])
         normal = np.asarray(fallback_normal, dtype=np.float64).copy()
-        length_m = max(1, len(combined)) * spacing_rad * lithosphere.PLANET_RADIUS_M
+        length_m = max(1, len(combined)) * spacing_rad * radius_m
     bclass = contact_fronts._boundary_class(plate_a, plate_b, centre, normal)
     return normal, length_m, bclass
 
@@ -839,6 +896,10 @@ def _backfill_water_budget(world: World) -> None:
         from .hydroclimate import eustasy
 
         eustasy.initialize_water_budget(world)
+    # An old save's multiplier reference is its load-time budget, so multiplier 1.0 keeps
+    # the loaded shoreline; new saves already carry the generation-time snapshot (RFC 0025 §3).
+    if getattr(world, "reference_water_volume_m3", None) is None:
+        world.reference_water_volume_m3 = world.ocean_water_volume_m3
 
 
 def _drop_derived_caches(world: World) -> None:
@@ -859,6 +920,7 @@ def _drop_derived_caches(world: World) -> None:
     world.node_healpix_index_cache = None
     world.node_kdtree_relief_cache = None
     world.node_hillshade_cache = None
+    world.water_inventory_readout_cache = None
     world.slab_step = None
     world.slab_solve_cache = None
     world.slab_flow_snapshot = None

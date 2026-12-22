@@ -29,6 +29,7 @@ pub struct LocalDomain {
     pub bed_frozen_snow: Option<Vec<f64>>,
     pub bare_acc: Vec<f64>,
     pub bare_sm: Vec<f64>,
+    pub ice_contrast: f64,
     pub has_wall: bool,
     pub phi_min: f64,
     pub phi_max: f64,
@@ -356,6 +357,7 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
                 dom.precip[i],
                 fric,
                 bfs,
+                dom.ice_contrast,
             );
             rate_acc.push(acc);
             rate_sm.push(sm);
@@ -656,6 +658,7 @@ pub fn solve_uniform_body(
     frictional: Option<&[f64]>,
     bed_frozen_snow: Option<&[f64]>,
     dt_myr: f64,
+    ice_contrast: f64,
 ) -> (f64, f64, f64, f64, f64) {
     let mut total_area_acc = NeumaierSum::default();
     for &u in nodes {
@@ -670,7 +673,7 @@ pub fn solve_uniform_body(
         for &u in nodes {
             let fric = frictional.map_or(0.0, |v| v[u]);
             let bfs = bed_frozen_snow.map(|v| v[u]);
-            let (a, s, b) = node_rates_scalar(h, temp_c[u], amp_c[u], precip[u], fric, bfs);
+            let (a, s, b) = node_rates_scalar(h, temp_c[u], amp_c[u], precip[u], fric, bfs, ice_contrast);
             acc_sum.add(area[u] * a);
             sm_sum.add(area[u] * s);
             bm_sum.add(area[u] * b);
@@ -764,6 +767,7 @@ pub fn build_local_domain(
     bed_frozen_snow: Option<&[f64]>,
     bare_acc_global: &[f64],
     bare_sm_global: &[f64],
+    ice_contrast: f64,
 ) -> LocalDomain {
     build_local_domain_impl(
         dom_nodes,
@@ -784,6 +788,7 @@ pub fn build_local_domain(
         bed_frozen_snow,
         bare_acc_global,
         bare_sm_global,
+        ice_contrast,
         dom_nodes.len() >= 4096,
     )
 }
@@ -807,6 +812,7 @@ fn build_local_domain_impl(
     bed_frozen_snow: Option<&[f64]>,
     bare_acc_global: &[f64],
     bare_sm_global: &[f64],
+    ice_contrast: f64,
     use_parallel: bool,
 ) -> LocalDomain {
     let m = dom_nodes.len();
@@ -837,6 +843,7 @@ fn build_local_domain_impl(
         bare_sm: bare_sm_global,
     };
     let mut dom = LocalDomain {
+        ice_contrast,
         nodes: dom_nodes.to_vec(),
         indptr: sub_indptr,
         nbr: vec![0; total_edges],
@@ -1333,6 +1340,7 @@ mod tests {
                     with_optional.then_some(&g.bfs[..]),
                     &g.bare_acc,
                     &g.bare_sm,
+                    1.0,
                     use_parallel,
                 );
                 assert_same_bits(&dom, &reference);
@@ -1390,6 +1398,7 @@ mod tests {
             Some(&bfs),
             &bare,
             &bare,
+            1.0,
             use_parallel,
         )
     }

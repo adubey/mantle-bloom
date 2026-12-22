@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 import pytest
-from app import cratons, persistence, replay_log
+from app import cratons, lithosphere, persistence, replay_log
 from app.replay_log import Health, ReplayLog, StepOutcome
 
 
@@ -111,6 +111,20 @@ def test_a_step_that_puts_nodes_at_a_thickness_cap_fires(tmp_path, world, trigge
     sidecar = json.loads((tmp_path / record["name"] / replay_log.RECORD_FILE).read_text())
     assert sidecar["health_before"][f"{trigger}_fraction"] == 0.0
     assert sidecar["health_after"][f"{trigger}_fraction"] > replay_log.AT_CAP_FRACTION
+
+
+def test_thickness_cap_health_follows_world_gravity(world):
+    world.surface_gravity_m_s2 = 0.5 * 9.81
+    cap = lithosphere.max_crustal_thickness_m(world.surface_gravity_m_s2)
+    assert cap > lithosphere.MAX_CRUSTAL_THICKNESS_M
+    for plate in world.plates:
+        plate.set_fields_on_plate(
+            crustal_thickness_m=np.full(plate.node_count(), lithosphere.MAX_CRUSTAL_THICKNESS_M),
+        )
+    assert replay_log._at_max_fractions(world)["hc_at_max_fraction"] == 0.0
+    for plate in world.plates:
+        plate.set_fields_on_plate(crustal_thickness_m=np.full(plate.node_count(), cap))
+    assert replay_log._at_max_fractions(world)["hc_at_max_fraction"] == 1.0
 
 
 def test_a_step_that_raises_saves_the_world_before_it(tmp_path, world):

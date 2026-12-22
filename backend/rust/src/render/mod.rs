@@ -105,6 +105,9 @@ pub fn grid_edt(py: Python<'_>, mask: PyReadonlyArray2<'_, bool>) -> PyResult<Py
     axial_tilt_deg,
     has_sea_ice=None,
     sea_ice_weight=None,
+    pressure_factor=1.0,
+    year_factor=1.0,
+    planet_radius_km=6371.0,
 ))]
 pub fn smooth_biome_field_blend_rs(
     py: Python<'_>,
@@ -115,6 +118,9 @@ pub fn smooth_biome_field_blend_rs(
     axial_tilt_deg: f64,
     has_sea_ice: Option<PyReadonlyArray2<'_, bool>>,
     sea_ice_weight: Option<PyReadonlyArray2<'_, f64>>,
+    pressure_factor: f64,
+    year_factor: f64,
+    planet_radius_km: f64,
 ) -> PyResult<(Py<PyArray2<i64>>, Py<PyArray2<f64>>, Py<PyArray2<i64>>)> {
     let t_arr = temperature_c.as_array();
     let (h, w) = (t_arr.nrows(), t_arr.ncols());
@@ -125,6 +131,12 @@ pub fn smooth_biome_field_blend_rs(
     let ice_vec: Option<Vec<bool>> = has_sea_ice.map(|a| a.as_array().iter().copied().collect());
     let sw_vec: Option<Vec<f64>> = sea_ice_weight.map(|a| a.as_array().iter().copied().collect());
 
+    if !pressure_factor.is_finite() || pressure_factor <= 0.0 || !year_factor.is_finite() || year_factor <= 0.0 {
+        return Err(PyValueError::new_err("biome forcing factors must be finite and positive"));
+    }
+    if !planet_radius_km.is_finite() || planet_radius_km <= 0.0 {
+        return Err(PyValueError::new_err("planet_radius_km must be finite and positive"));
+    }
     if lat_vec.len() != h || p_vec.len() != h * w || o_vec.len() != h * w {
         return Err(PyValueError::new_err("shape mismatch in smooth_biome_field_blend_rs"));
     }
@@ -155,6 +167,8 @@ pub fn smooth_biome_field_blend_rs(
                 axial_tilt_deg,
                 ice_vec.as_deref(),
                 sw_vec.as_deref(),
+                pressure_factor * year_factor,
+                planet_radius_km,
             )
         })
     });
@@ -635,6 +649,7 @@ fn package_outputs(
     grid_h,
     grid_w,
     sea_level_m,
+    planet_radius_km,
     axial_tilt_deg,
     solar_multiplier,
     smooth_sea_ice,
@@ -668,6 +683,11 @@ fn package_outputs(
     want_png,
     want_rgb,
     stroke_scale_override=1.0,
+    radiative_factor=None,
+    pressure_factor=1.0,
+    year_factor_land=1.0,
+    year_factor_ocean=1.0,
+    ice_contrast=1.0,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_biome_or_combined(
@@ -680,6 +700,7 @@ pub fn render_biome_or_combined(
     grid_h: usize,
     grid_w: usize,
     sea_level_m: f64,
+    planet_radius_km: f64,
     axial_tilt_deg: f64,
     solar_multiplier: f64,
     smooth_sea_ice: bool,
@@ -713,7 +734,32 @@ pub fn render_biome_or_combined(
     want_png: bool,
     want_rgb: bool,
     stroke_scale_override: f64,
+    radiative_factor: Option<f64>,
+    pressure_factor: f64,
+    year_factor_land: f64,
+    year_factor_ocean: f64,
+    ice_contrast: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
+    let radiative_factor = match radiative_factor {
+        Some(value) => value,
+        None if solar_multiplier == 1.0 => 1.0,
+        None => {
+            return Err(PyValueError::new_err(
+                "radiative_factor is required for non-default solar_multiplier",
+            ))
+        }
+    };
+    if !radiative_factor.is_finite() || radiative_factor <= 0.0
+        || !pressure_factor.is_finite() || pressure_factor <= 0.0
+        || !year_factor_land.is_finite() || year_factor_land <= 0.0
+        || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
+        || !ice_contrast.is_finite() || ice_contrast < 0.0
+    {
+        return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
+    }
+    if !planet_radius_km.is_finite() || planet_radius_km <= 0.0 {
+        return Err(PyValueError::new_err("planet_radius_km must be finite and positive"));
+    }
     let is_combined = match view {
         "combined" => true,
         "biome" => false,
@@ -835,7 +881,10 @@ pub fn render_biome_or_combined(
                             c_sst[r * clim_w + c],
                             clat,
                             axial_tilt_deg,
-                            solar_multiplier,
+                            radiative_factor,
+                            pressure_factor,
+                            year_factor_ocean,
+                            ice_contrast,
                             true,
                         );
                         g.push((
@@ -928,6 +977,7 @@ pub fn render_biome_or_combined(
                                 cont,
                                 axial_tilt_deg,
                                 Some(bed_m - sea_level_m),
+                                pressure_factor * year_factor_land,
                             );
                             seasonal_fraction_above_scalar(temp, amp, 0.0) == 0.0
                         };
@@ -939,7 +989,10 @@ pub fn render_biome_or_combined(
                                 ocean_t,
                                 lat_d,
                                 axial_tilt_deg,
-                                solar_multiplier,
+                                radiative_factor,
+                                pressure_factor,
+                                year_factor_ocean,
+                                ice_contrast,
                                 ocean_water,
                             )
                         } else {
@@ -1028,6 +1081,8 @@ pub fn render_biome_or_combined(
                 } else {
                     None
                 },
+                pressure_factor * year_factor_land,
+                planet_radius_km,
             );
 
             let mut display_ids = vec![0u8; n_cells];
@@ -1292,6 +1347,11 @@ pub fn render_biome_or_combined(
     want_png,
     want_rgb,
     stroke_scale_override=1.0,
+    radiative_factor=None,
+    pressure_factor=1.0,
+    year_factor_land=1.0,
+    year_factor_ocean=1.0,
+    ice_contrast=1.0,
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn render_elevation(
@@ -1338,7 +1398,29 @@ pub fn render_elevation(
     want_png: bool,
     want_rgb: bool,
     stroke_scale_override: f64,
+    radiative_factor: Option<f64>,
+    pressure_factor: f64,
+    year_factor_land: f64,
+    year_factor_ocean: f64,
+    ice_contrast: f64,
 ) -> PyResult<(Option<Py<PyBytes>>, Option<Py<PyArray3<u8>>>)> {
+    let radiative_factor = match radiative_factor {
+        Some(value) => value,
+        None if solar_multiplier == 1.0 => 1.0,
+        None => {
+            return Err(PyValueError::new_err(
+                "radiative_factor is required for non-default solar_multiplier",
+            ))
+        }
+    };
+    if !radiative_factor.is_finite() || radiative_factor <= 0.0
+        || !pressure_factor.is_finite() || pressure_factor <= 0.0
+        || !year_factor_land.is_finite() || year_factor_land <= 0.0
+        || !year_factor_ocean.is_finite() || year_factor_ocean <= 0.0
+        || !ice_contrast.is_finite() || ice_contrast < 0.0
+    {
+        return Err(PyValueError::new_err("render forcing factors must be finite and positive"));
+    }
     if grid_spacing_rad <= 0.0 || !grid_spacing_rad.is_finite() {
         return Err(PyValueError::new_err("grid_spacing_rad must be positive and finite"));
     }
@@ -1453,7 +1535,10 @@ pub fn render_elevation(
                             c_sst[r * clim_w + c],
                             clat,
                             axial_tilt_deg,
-                            solar_multiplier,
+                            radiative_factor,
+                            pressure_factor,
+                            year_factor_ocean,
+                            ice_contrast,
                             true,
                         );
                         g.push((
@@ -1541,6 +1626,7 @@ pub fn render_elevation(
                             cont,
                             axial_tilt_deg,
                             Some(bed - sea_level_m),
+                            pressure_factor * year_factor_land,
                         );
                         seasonal_fraction_above_scalar(temp, amp, 0.0) == 0.0
                     };
@@ -1553,7 +1639,10 @@ pub fn render_elevation(
                             sst,
                             lat_d,
                             axial_tilt_deg,
-                            solar_multiplier,
+                            radiative_factor,
+                            pressure_factor,
+                            year_factor_ocean,
+                            ice_contrast,
                             ocean_water,
                         )
                     } else {

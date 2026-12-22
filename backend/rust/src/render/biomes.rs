@@ -6,6 +6,25 @@ use rayon::prelude::*;
 pub const PLANET_RADIUS_KM: f64 = 6371.0;
 pub const CONTINENTALITY_SATURATION_RAD: f64 = 12.0 * std::f64::consts::PI / 180.0;
 pub const SHELF_RANGE_RAD: f64 = 2.0 * std::f64::consts::PI / 180.0;
+const EARTH_RADIUS_KM: f64 = 6371.0;
+
+#[inline]
+fn pelagic_shelf_range_rad(planet_radius_km: f64) -> f64 {
+    if (planet_radius_km - EARTH_RADIUS_KM).abs() <= 1e-9 {
+        SHELF_RANGE_RAD
+    } else {
+        SHELF_RANGE_RAD * (EARTH_RADIUS_KM / planet_radius_km.max(1e-9))
+    }
+}
+
+#[inline]
+fn pelagic_shelf_blend_rad(planet_radius_km: f64) -> f64 {
+    if (planet_radius_km - EARTH_RADIUS_KM).abs() <= 1e-9 {
+        SOFT_SHELF_DIST_BLEND_RAD
+    } else {
+        SOFT_SHELF_DIST_BLEND_RAD * (EARTH_RADIUS_KM / planet_radius_km.max(1e-9))
+    }
+}
 
 pub const N_BIOMES: usize = 41;
 pub const ICE_CAP: u8 = 30;
@@ -360,6 +379,7 @@ pub fn seasonal_temp_amplitude(
     continentality: f64,
     axial_tilt_deg: f64,
     relief_m: Option<f64>,
+    seasonal_factor: f64,
 ) -> f64 {
     let cont = continentality.clamp(0.0, 1.0);
     let tilt_factor = (axial_tilt_deg / SEASON_TILT_REFERENCE_DEG).clamp(0.0, 1.7);
@@ -370,7 +390,7 @@ pub fn seasonal_temp_amplitude(
         let relief_km = rm.max(0.0) / 1000.0;
         amp += (SEASON_RELIEF_GAIN_C_PER_KM * relief_km).min(SEASON_RELIEF_MAX_C);
     }
-    tilt_factor * amp.min(SEASON_MAX_AMPLITUDE_C)
+    tilt_factor * amp.min(SEASON_MAX_AMPLITUDE_C) * seasonal_factor
 }
 
 #[inline]
@@ -414,8 +434,9 @@ fn seasonal_extremes(
     lat_deg: f64,
     continentality: f64,
     axial_tilt_deg: f64,
+    seasonal_factor: f64,
 ) -> SeasonalExtremes {
-    let amplitude = seasonal_temp_amplitude(lat_deg, continentality, axial_tilt_deg, None);
+    let amplitude = seasonal_temp_amplitude(lat_deg, continentality, axial_tilt_deg, None, seasonal_factor);
     let t_cold = t_annual - amplitude;
     let t_warm = t_annual + amplitude;
     let season_strength = (axial_tilt_deg / SEASON_TILT_REFERENCE_DEG).clamp(0.0, 1.3);
@@ -454,8 +475,9 @@ pub fn classify_koppen_cell(
     lat_deg: f64,
     continentality: f64,
     axial_tilt_deg: f64,
+    seasonal_factor: f64,
 ) -> u8 {
-    let ex = seasonal_extremes(t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg);
+    let ex = seasonal_extremes(t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg, seasonal_factor);
     let pth_offset = if ex.summer_share >= 0.7 {
         280.0
     } else if ex.summer_share <= 0.3 {
@@ -571,12 +593,13 @@ pub fn classify_pelagic_cell(
     lat_deg: f64,
     dist_to_land_rad: f64,
     has_sea_ice: bool,
+    planet_radius_km: f64,
 ) -> u8 {
     if has_sea_ice {
         return POLAR_SEA_ICE;
     }
     let abs_lat = lat_deg.abs();
-    let is_shelf = dist_to_land_rad <= SHELF_RANGE_RAD;
+    let is_shelf = dist_to_land_rad <= pelagic_shelf_range_rad(planet_radius_km);
     let [e0, e1, e2, e3] = PELAGIC_SST_EDGES;
     if sst < e0 {
         return 39; // Polar Ocean
@@ -632,8 +655,9 @@ fn soft_koppen_weights(
     lat_deg: f64,
     continentality: f64,
     axial_tilt_deg: f64,
+    seasonal_factor: f64,
 ) -> [f64; N_BIOMES] {
-    let ex = seasonal_extremes(t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg);
+    let ex = seasonal_extremes(t_annual, precip_mm, lat_deg, continentality, axial_tilt_deg, seasonal_factor);
     let tc = SOFT_TEMP_BLEND_C;
 
     let w_wet = soft_ge(ex.summer_share, 0.7, SOFT_SHARE_BLEND);
@@ -755,9 +779,14 @@ fn soft_pelagic_weights(
     lat_deg: f64,
     dist_to_land_rad: f64,
     sea_ice_weight: f64,
+    planet_radius_km: f64,
 ) -> [f64; N_BIOMES] {
     let abs_lat = lat_deg.abs();
-    let is_shelf = soft_lt(dist_to_land_rad, SHELF_RANGE_RAD, SOFT_SHELF_DIST_BLEND_RAD);
+    let is_shelf = soft_lt(
+        dist_to_land_rad,
+        pelagic_shelf_range_rad(planet_radius_km),
+        pelagic_shelf_blend_rad(planet_radius_km),
+    );
     let [e0, e1, e2, e3] = PELAGIC_SST_EDGES;
     let tc = SOFT_TEMP_BLEND_C;
     let polar = soft_lt(sst, e0, tc);
@@ -802,11 +831,13 @@ pub fn soft_top2_cell(
     sea_ice_weight: f64,
     winner_id: u8,
     overridden: bool,
+    seasonal_factor: f64,
+    planet_radius_km: f64,
 ) -> (f64, u8) {
     let mut weights = if is_ocean {
-        soft_pelagic_weights(t_c, lat_deg, dist_to_land_rad, sea_ice_weight)
+        soft_pelagic_weights(t_c, lat_deg, dist_to_land_rad, sea_ice_weight, planet_radius_km)
     } else {
-        soft_koppen_weights(t_c, precip_mm, lat_deg, continentality, axial_tilt_deg)
+        soft_koppen_weights(t_c, precip_mm, lat_deg, continentality, axial_tilt_deg, seasonal_factor)
     };
     let w_idx = winner_id as usize;
     let winner_w = weights[w_idx];
@@ -961,6 +992,8 @@ pub fn smooth_biome_field_blend_core(
     axial_tilt_deg: f64,
     has_sea_ice: Option<&[bool]>,
     sea_ice_weight: Option<&[f64]>,
+    seasonal_factor: f64,
+    planet_radius_km: f64,
 ) -> (Vec<u8>, Vec<f64>, Vec<u8>) {
     let n = h * w;
     let continentality = grid_continentality_dist(is_ocean, h, w);
@@ -972,7 +1005,9 @@ pub fn smooth_biome_field_blend_core(
             let lat = lat_deg[i / w];
             if is_ocean[i] {
                 let ice = has_sea_ice.map_or(false, |s| s[i]);
-                classify_pelagic_cell(temperature_c[i], lat, dist_to_land[i], ice)
+                classify_pelagic_cell(
+                    temperature_c[i], lat, dist_to_land[i], ice, planet_radius_km,
+                )
             } else {
                 classify_koppen_cell(
                     temperature_c[i],
@@ -980,6 +1015,7 @@ pub fn smooth_biome_field_blend_core(
                     lat,
                     continentality[i],
                     axial_tilt_deg,
+                    seasonal_factor,
                 )
             }
         })
@@ -1013,6 +1049,8 @@ pub fn smooth_biome_field_blend_core(
                 ice_w,
                 biome_ids[i],
                 overridden[i],
+                seasonal_factor,
+                planet_radius_km,
             );
             *sh = s;
             *ru = r;
@@ -1186,14 +1224,31 @@ pub fn sea_ice_annual_balance_scalar(
     ocean_temperature_c: f64,
     lat_deg: f64,
     axial_tilt_deg: f64,
-    solar_multiplier: f64,
+    radiative_factor: f64,
+    pressure_factor: f64,
+    year_factor_ocean: f64,
+    ice_contrast: f64,
     is_ocean: bool,
 ) -> SeaIceCell {
-    let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, solar_multiplier);
-    let ocean_baseline_c = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * heating;
-    let sea_level_air_c = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * heating;
+    let heating = compute_heating_index_scalar(lat_deg, axial_tilt_deg, 1.0);
+    let ocean_base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * heating;
+    let land_base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * heating;
+    let (ocean_baseline_c, sea_level_air_c) = if radiative_factor == 1.0 {
+        (ocean_base, land_base)
+    } else {
+        (
+            (ocean_base + 273.15) * radiative_factor - 273.15,
+            (land_base + 273.15) * radiative_factor - 273.15,
+        )
+    };
     let temperature_c = ocean_temperature_c + (sea_level_air_c - ocean_baseline_c);
-    let amplitude_c = seasonal_temp_amplitude(lat_deg, 0.0, axial_tilt_deg, None);
+    let amplitude_c = seasonal_temp_amplitude(
+        lat_deg,
+        0.0,
+        axial_tilt_deg,
+        None,
+        pressure_factor * year_factor_ocean,
+    );
 
     let freezing_days =
         365.25 * seasonal_positive_degrees_scalar(SEAWATER_FREEZING_C - temperature_c, amplitude_c, 0.0);
@@ -1202,7 +1257,7 @@ pub fn sea_ice_annual_balance_scalar(
         / (RHO_ICE * ICE_LATENT_HEAT_J_KG))
         .sqrt();
     let surface_loss_m =
-        DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE;
+        DDF_ICE_MM_WATER_PER_DAY_K * 1e-3 * thawing_days * RHO_WATER / RHO_ICE * ice_contrast;
     let bottom_loss_m = OCEAN_HEAT_FLUX_W_M2 * W_M2_TO_M_ICE_PER_YR;
     let total_loss_m = surface_loss_m + bottom_loss_m;
 

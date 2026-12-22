@@ -81,10 +81,9 @@ from typing import TYPE_CHECKING
 import numpy as np
 from scipy.sparse.csgraph import connected_components
 
-from . import continental_ledger, cratons, hm_ledger, orogeny, quad_tectonics, terranes
+from . import continental_ledger, lithosphere, cratons, hm_ledger, orogeny, quad_tectonics, terranes
 from .elevation_lines import effective_is_continental_from_codes, line_spacing_rad
 from .hydroclimate import mobile_cover
-from .lithosphere_plate import SUTURE_ACCRETION_MAX_HC_M
 
 if TYPE_CHECKING:
     from .sparse_quad_patch import PlateWithSparseQuadPatch
@@ -358,11 +357,14 @@ def _underthrust(
         return 0.0
     seed_mask = np.zeros(len(hc), dtype=bool)
     seed_mask[seed] = True
-    hops = cratons._hops(UNDERTHRUST_REACH_KM, line_spacing_rad(world.node_density))
+    radius_km = float(getattr(upper, "planet_radius_m", lithosphere.PLANET_RADIUS_M)) / 1000.0
+    gravity = float(getattr(upper, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    cap_hc = lithosphere.max_crustal_thickness_m(gravity)
+    hops = cratons._hops(UNDERTHRUST_REACH_KM, line_spacing_rad(world.node_density), radius_km)
     reach = quad_tectonics.hop_distance(upper, seed_mask, hops, adjacency) <= hops
     hc_before = hc.copy()
     remaining, changed = quad_tectonics._fill_capped_volume(
-        hc, upper.node_areas_m2(), reach & continental, volume, SUTURE_ACCRETION_MAX_HC_M
+        hc, upper.node_areas_m2(), reach & continental, volume, cap_hc
     )
     placed = volume - remaining
     if placed <= 0.0:

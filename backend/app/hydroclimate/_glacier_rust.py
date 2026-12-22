@@ -75,6 +75,7 @@ def step_ice(
     ledger_cls,
     frozen_cls,
     ice_step_cls,
+    gravity_m_s2: float = 9.81,
 ):
     """Run `mantle_bloom_rust.step_ice` and wrap outputs into Python `IceStep` dataclasses."""
     (
@@ -110,6 +111,8 @@ def step_ice(
         None if climate.bed_frozen_snow_mm is None else _f64(climate.bed_frozen_snow_mm),
         None if margin_hint_m is None else _f64(margin_hint_m),
         None if dijkstra_limit_m is None else float(dijkstra_limit_m),
+        float(getattr(climate, "ice_contrast", 1.0)),
+        float(gravity_m_s2),
     )
 
     bodies = [

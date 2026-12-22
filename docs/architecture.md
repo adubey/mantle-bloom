@@ -580,6 +580,13 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
 - `axial_tilt_deg` -- a fixed generation-time property like `seed`, read by `climate.py`'s
   insolation calculation on every future render (see
   [simulation-model/wind-and-rain.md](simulation-model/wind-and-rain.md)).
+- RFC 0025 planet scalars (`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
+  `greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
+  `star_temperature_k`, `obliquity_wobble_deg`/`period`, `last_step_years`, `moon_count`/`size`,
+  `day_length_hours`, `year_length_earth_years`) -- plain Earth-default scalars interpreted by
+  `planet.py`; radius/gravity are creation-only, the forcing controls are live-editable. The
+  climate snapshot also stores a `ClimateForcing` snapshot so paused-climate renders use the
+  forcing that solved the cached fields.
 - `sea_level_m`/`solar_multiplier` -- live-adjustable via `POST /worlds/{world_id}/controls` (the UI's
   "Controls" window, unlike every other generation-time property here), read fresh by
   `climate.py`/`hydrology.py`/`bathymetry.py`/`render_image.py` on every call rather than
@@ -692,6 +699,10 @@ synthetic_relief.py  optional cratons-first relief from a synthetic tectonic his
                      sutures between cratons, leading-edge cordilleras, coastlines from the
                      continental-crust edge, interior terrain types, all backed by Hc; caps
                      isolated submerged continental holes during initial generation (#785)
+basin_fill.py        generation-time fill of closed basins that would overflow in step 1 (#1285):
+                     the overflow test uses rain on the full lake plus the surface share of its
+                     catchment runoff, a priority flood raises them at 0.01 m/km, booked as mobile
+                     cover through isostatic backing; called from `world.finish_generation`
 torque.py            slab-pull/ridge-push load assembly (`BoundaryForceInputs` with
                      front-backed normals and lengths for ridge push, closing rates,
                      and contact drag/blocking; Stage 2a direct ribbon pull with
@@ -779,6 +790,10 @@ worldsketch.py       parses an outline sketch (Generate World's "Premade worlds"
                      simulation-model/making-and-tuning.md#outline-sketches. Consumed by lithosphere_plate.py's
                      generate_plates (its `sketch` param), not part of the per-step pipeline
 world.py             World/Plate orchestration: generate_world, step_world
+planet.py            per-world planetary parameters (RFC 0025): canonical Earth constants,
+                     supported ranges/validation, and pure helpers for the radiative/greenhouse/
+                     star, pressure, tidal wave-erosion, obliquity-wobble, year-response and
+                     validity-warning channels
 initial_rock_ages.py Starting rock ages, varying with ridge and craton distance within plates
 hydroclimate/        climate, hydrology, and surface-process package: atmospheric and
                      diagnostic climate, flow routing/lakes, erosion, geology, eustasy,
@@ -826,6 +841,11 @@ hydroclimate/ice_sheet.py         every-step glacier solve, called from hydrolog
                      (an ordered-upwind numba sweep on the k-NN graph), books an ice ledger,
                      and diagnoses balance flux and the basal sliding speed erosion.py's
                      glacial abrasion reads (see simulation-model/lakes-and-rivers.md#glaciation)
+hydroclimate/groundwater.py        rain runoff that bypasses surface transport (#1285): groundwater_emergence names
+                     the node past each closed basin where groundwater re-enters, relocate_groundwater
+                     moves World.groundwater_share of each node's runoff there (conserving; water
+                     whose rim opens on the sea is booked as submarine discharge) -- called from
+                     hydrology.compute_hydrology before any routing;
 hydroclimate/lakes.py              every-step lake growth/evaporation/merge/split/silt, an explicit n-ary
                      tree of Lake objects built from a depression-hierarchy pass over
                      hydroclimate/hydrology.py's own k-NN graph -- called from hydrology.compute_hydrology,

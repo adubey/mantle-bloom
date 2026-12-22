@@ -364,14 +364,23 @@ def _compute_flow_direction(
     return flow_target, should_spill
 
 
-def _flow_edge_length_m(points: np.ndarray, flow_target: np.ndarray) -> np.ndarray:
+def _flow_edge_length_m(
+    points: np.ndarray, flow_target: np.ndarray,
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> np.ndarray:
     """Geodesic length of each node's flow edge, floored at 1 m (1 m for a node with no target)."""
     safe_target = np.where(flow_target >= 0, flow_target, 0)
-    run_m = geometry.angular_distance(points, points[safe_target]) * PLANET_RADIUS_KM * 1000.0
+    run_m = (
+        geometry.angular_distance(points, points[safe_target])
+        * (float(planet_radius_m) / 1000.0) * 1000.0
+    )
     return np.where(flow_target >= 0, np.maximum(run_m, 1.0), 1.0)
 
 
-def _slope_to_flow_target(points: np.ndarray, elevation: np.ndarray, flow_target: np.ndarray) -> np.ndarray:
+def _slope_to_flow_target(
+    points: np.ndarray, elevation: np.ndarray, flow_target: np.ndarray,
+    *, planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> np.ndarray:
     """Dimensionless rise/run from each node to its own flow_target (0 for a node with no
     target) -- the slope a river's mouth speed uses (see group_rivers), distinct from
     erosion.py's own SLOPE_NEIGHBOR_COUNT=4 "lowest of k neighbors" slope: it follows
@@ -380,7 +389,11 @@ def _slope_to_flow_target(points: np.ndarray, elevation: np.ndarray, flow_target
     has_target = flow_target >= 0
     safe_target = np.where(has_target, flow_target, 0)
     drop = np.where(has_target, elevation - elevation[safe_target], 0.0)
-    return np.where(has_target, np.clip(drop, 0.0, None) / _flow_edge_length_m(points, flow_target), 0.0)
+    return np.where(
+        has_target,
+        np.clip(drop, 0.0, None) / _flow_edge_length_m(points, flow_target, planet_radius_m),
+        0.0,
+    )
 
 
 def compute_river_speed(slope: np.ndarray, discharge_m3_s: np.ndarray | float) -> np.ndarray:
@@ -764,6 +777,7 @@ def route_river_reservoirs(
     meltwater_loss: np.ndarray,
     *,
     initial_discharge_m3_s: np.ndarray | None = None,
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
 ) -> RiverRoutingResult:
     """Integrate RFC 0016's conservative linear reservoir over each routed reach (#725).
 
@@ -783,12 +797,16 @@ def route_river_reservoirs(
     target[stuck] = -1
     sweep_order = np.asarray(order + stuck, dtype=np.int64)
     stores = np.asarray(stores_water, dtype=bool) & (target >= 0) & ~is_ocean
-    tau_s = river_residence_time_s(_flow_edge_length_m(points, target), discharge_m3_s)
+    tau_s = river_residence_time_s(
+        _flow_edge_length_m(points, target, planet_radius_m), discharge_m3_s,
+    )
 
     storage_0 = np.maximum(np.asarray(prior_storage_m3, dtype=float), 0.0).copy()
     if initial_discharge_m3_s is not None:
         initial_q = np.maximum(initial_discharge_m3_s, 0.0)
-        initial_tau_s = river_residence_time_s(_flow_edge_length_m(points, target), initial_q)
+        initial_tau_s = river_residence_time_s(
+            _flow_edge_length_m(points, target, planet_radius_m), initial_q,
+        )
         storage_0 = np.where(stores, initial_q * initial_tau_s, 0.0)
     initial_storage = storage_0.copy()
     initial_total = float(storage_0.sum())

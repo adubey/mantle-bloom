@@ -60,7 +60,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import _faults_rust, boundary, cratons, geometry, lithosphere, trace
+from . import _faults_rust, boundary, cratons, geometry, lithosphere, planet, trace
 from .hydroclimate import mobile_cover
 from .elevation_lines import (
     ELEV_CHANGE_FAULT_NORMAL,
@@ -413,9 +413,10 @@ class Fault:
     # reconcile_faults can re-home a fault even after its plate was absorbed by a merge.
     # Not authoritative geometry -- local_phi/local_theta are.
     world_polyline: np.ndarray | None = field(default=None, repr=False, compare=False)
+    planet_radius_km: float = PLANET_RADIUS_KM
 
     def length_km(self) -> float:
-        return _polyline_length_km(self.local_phi, self.local_theta)
+        return _polyline_length_km(self.local_phi, self.local_theta, self.planet_radius_km)
 
 
 @dataclass
@@ -442,9 +443,10 @@ class FaultSystem:
     age_myr: float = 0.0
     active: bool = True
     world_polyline: np.ndarray | None = field(default=None, repr=False, compare=False)
+    planet_radius_km: float = PLANET_RADIUS_KM
 
     def master_length_km(self) -> float:
-        return _polyline_length_km(self.master_local_phi, self.master_local_theta)
+        return _polyline_length_km(self.master_local_phi, self.master_local_theta, self.planet_radius_km)
 
 
 @dataclass
@@ -470,10 +472,12 @@ class Earthquake:
     trigger: str = TRIGGER_TECTONIC
 
 
-def _polyline_length_km(local_phi: np.ndarray, local_theta: np.ndarray) -> float:
+def _polyline_length_km(
+    local_phi: np.ndarray, local_theta: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> float:
     pts = geometry.local_xyz(local_phi, local_theta)
     seg = np.arccos(np.clip(np.sum(pts[:-1] * pts[1:], axis=-1), -1.0, 1.0))
-    return float(np.sum(seg) * PLANET_RADIUS_KM)
+    return float(np.sum(seg) * float(planet_radius_km))
 
 
 def plate_by_id(world: "World") -> dict[int, Plate]:
@@ -504,9 +508,9 @@ _BOUNDARY_REGIME_KIND = {1: _KIND_REVERSE, 2: _KIND_NORMAL, 3: _KIND_STRIKE_SLIP
 _BOUNDARY_DIP_DEG = {_KIND_REVERSE: DIP_REVERSE_DEG, _KIND_NORMAL: DIP_NORMAL_DEG, _KIND_STRIKE_SLIP: DIP_STRIKE_SLIP_DEG}
 
 
-def _polyline_length_km_world(pts_xyz: np.ndarray) -> float:
+def _polyline_length_km_world(pts_xyz: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM) -> float:
     seg = np.arccos(np.clip(np.sum(pts_xyz[:-1] * pts_xyz[1:], axis=-1), -1.0, 1.0))
-    return float(np.sum(seg) * PLANET_RADIUS_KM)
+    return float(np.sum(seg) * float(planet_radius_km))
 
 
 def _resample_polyline(pts: np.ndarray, n: int) -> np.ndarray:
@@ -540,6 +544,7 @@ def _make_boundary_fault(
         birth_years=world.elapsed_years,
         birth_distance_from_boundary_km=0.0,
         boundary=True,
+        planet_radius_km=planet.radius_km(world),
     )
     fault.world_polyline = geometry.to_world(plate.frame, geometry.local_xyz(phi, theta))
     world.next_fault_id += 1
@@ -552,16 +557,17 @@ def _emit_boundary_fault_run(
 ) -> None:
     """Lay a fault family (a master trace on the boundary + a few sub-parallel strands
     stepped into the plate interior) along one classified boundary run."""
-    if _polyline_length_km_world(run_pts) < BOUNDARY_FAULT_MIN_SEGMENT_KM:
+    radius_km = planet.radius_km(world)
+    if _polyline_length_km_world(run_pts, radius_km) < BOUNDARY_FAULT_MIN_SEGMENT_KM:
         return
     kind = _BOUNDARY_REGIME_KIND[regime]
     dip_deg = _BOUNDARY_DIP_DEG[kind]
-    closing_m_per_myr = abs(closing_rad_per_yr) * PLANET_RADIUS_KM * 1.0e9
+    closing_m_per_myr = abs(closing_rad_per_yr) * radius_km * 1.0e9
     frac = float(np.clip(closing_m_per_myr / BOUNDARY_FAULT_CLOSING_REF_M_PER_MYR, 0.0, 1.0))
     slip_rate = SLIP_RATE_MIN_M_PER_MYR + (SLIP_RATE_MAX_M_PER_MYR - SLIP_RATE_MIN_M_PER_MYR) * frac
-    strand_off_rad = BOUNDARY_FAULT_STRAND_SPACING_KM / PLANET_RADIUS_KM
+    strand_off_rad = BOUNDARY_FAULT_STRAND_SPACING_KM / radius_km
 
-    n_chunks = max(1, int(round(_polyline_length_km_world(run_pts) / BOUNDARY_FAULT_SEGMENT_KM)))
+    n_chunks = max(1, int(round(_polyline_length_km_world(run_pts, radius_km) / BOUNDARY_FAULT_SEGMENT_KM)))
     bounds = np.linspace(0, len(run_pts), n_chunks + 1).astype(int)
     for c in range(n_chunks):
         a, b = int(bounds[c]), int(bounds[c + 1])
@@ -570,7 +576,7 @@ def _emit_boundary_fault_run(
         chunk = run_pts[a:b]
         if len(chunk) < 2:
             continue
-        chunk_km = _polyline_length_km_world(chunk)
+        chunk_km = _polyline_length_km_world(chunk, radius_km)
         n_nodes = int(np.clip(round(chunk_km / BOUNDARY_FAULT_NODE_KM) + 1, FAULT_NODES_MIN, BOUNDARY_FAULT_MAX_NODES))
         master = _resample_polyline(chunk, n_nodes)
         # `inward`: unit tangent-plane vector at each node pointing toward the plate centroid
@@ -598,7 +604,7 @@ def generate_boundary_faults(world: "World") -> None:
         return
     spacing_rad = line_spacing_rad(world.node_density)
     reach_rad = BOUNDARY_FAULT_NEIGHBOUR_REACH_MULT * spacing_rad
-    thr = boundary.TRANSFORM_RATE_THRESHOLD
+    thr = boundary.transform_rate_threshold(planet.radius_km(world))
     omega_by_id = {p.plate_id: np.asarray(p.omega, dtype=float) for p in world.plates}
     omega_owner_ids = np.array(sorted(omega_by_id), dtype=np.int64)
     omega_rows = np.stack([omega_by_id[int(owner)] for owner in omega_owner_ids])
@@ -873,7 +879,8 @@ def _maybe_spawn_faults(world: "World", plate: Plate, total_nodes: int, years_my
     own_points, dist, nn_omega, nn_pts = stress
     rng = np.random.default_rng((world.seed, round(world.elapsed_years), plate.plate_id, _FAULT_SEED_TAG))
 
-    dist_km = dist * PLANET_RADIUS_KM
+    radius_km = planet.radius_km(world)
+    dist_km = dist * radius_km
     weight = np.exp(-dist_km / SPAWN_DECAY_LEN_KM)
     weight = SPAWN_INTERIOR_FLOOR + (1.0 - SPAWN_INTERIOR_FLOOR) * np.clip(weight, 0.0, 1.0)
 
@@ -921,8 +928,8 @@ def _maybe_spawn_faults(world: "World", plate: Plate, total_nodes: int, years_my
                 fault.born_in_overlap = True
 
 
-def _regime_from_closing(closing_rate_rad_per_yr: float) -> str:
-    thr = boundary.TRANSFORM_RATE_THRESHOLD
+def _regime_from_closing(closing_rate_rad_per_yr: float, planet_radius_km: float = lithosphere.PLANET_RADIUS_KM) -> str:
+    thr = boundary.transform_rate_threshold(planet_radius_km)
     if closing_rate_rad_per_yr > thr:
         return _KIND_REVERSE
     if closing_rate_rad_per_yr < -thr:
@@ -958,8 +965,9 @@ def _spawn_one_or_set(
     lifespan *= float(rng.uniform(0.7, 1.3))
     dip_base = {_KIND_NORMAL: DIP_NORMAL_DEG, _KIND_REVERSE: DIP_REVERSE_DEG, _KIND_STRIKE_SLIP: DIP_STRIKE_SLIP_DEG}[kind]
 
-    spacing_rad = SET_SPACING_KM / PLANET_RADIUS_KM
-    echelon_rad = SET_ECHELON_STEP_KM / PLANET_RADIUS_KM
+    radius_km = planet.radius_km(world)
+    spacing_rad = SET_SPACING_KM / radius_km
+    echelon_rad = SET_ECHELON_STEP_KM / radius_km
     for member in range(n_members):
         centre = seed_world
         if member > 0:
@@ -979,7 +987,7 @@ def _spawn_one_or_set(
             strike_sense=member_sense,
             dip_dir_world=dip_dir_world,
             lifespan_myr=float(np.clip(lifespan, LIFESPAN_MIN_MYR, LIFESPAN_MAX_MYR + 15.0)),
-            seed_dist_km=seed_dist_rad * PLANET_RADIUS_KM,
+            seed_dist_km=seed_dist_rad * radius_km,
             set_id=set_id,
         )
         world.faults.append(fault)
@@ -988,7 +996,7 @@ def _spawn_one_or_set(
     label = f"set of {n_members}" if n_members > 1 else "single"
     world.log_event(
         f"fault system born on plate {plate.plate_id} ({_KIND_LABEL[kind]}, {label}, ~{length_km:.0f} km, "
-        f"{seed_dist_rad * PLANET_RADIUS_KM:.0f} km from boundary)"
+        f"{seed_dist_rad * radius_km:.0f} km from boundary)"
     )
 
 
@@ -1000,7 +1008,9 @@ def _seed_frame(plate: Plate, seed_world: np.ndarray, nn_omega: np.ndarray, nn_p
     closing = float(
         boundary.closing_rate(seed_world[None], np.asarray(plate.omega, dtype=float), nn_omega[None], nn_point[None])[0]
     )
-    kind = _regime_from_closing(closing)
+    kind = _regime_from_closing(
+        closing, planet_radius_km=float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M)) / 1000.0,
+    )
     toward = nn_point - seed_world
     t_perp = toward - np.dot(toward, seed_world) * seed_world
     n = np.linalg.norm(t_perp)
@@ -1039,7 +1049,8 @@ def _spawn_fault_system(
             SYSTEM_LENGTH_MAX_KM,
         )
     )
-    length_rad = length_km / PLANET_RADIUS_KM
+    radius_km = planet.radius_km(world)
+    length_rad = length_km / radius_km
 
     # Master lineament: a great-circle arc through the seed along master_strike, warped by a
     # few low-frequency lateral lobes so the belt gently curves rather than running straight.
@@ -1068,6 +1079,7 @@ def _spawn_fault_system(
         length_km=length_km,
         birth_years=world.elapsed_years,
         lifespan_myr=float(rng.uniform(SYSTEM_LIFESPAN_MIN_MYR, SYSTEM_LIFESPAN_MAX_MYR)),
+        planet_radius_km=radius_km,
     )
     local_master = geometry.to_local(plate.frame, master)
     system.master_local_phi, system.master_local_theta = geometry.xyz_to_latlon(local_master)
@@ -1086,7 +1098,7 @@ def _spawn_fault_system(
     tangents = np.gradient(master, axis=0)
     tangents = tangents / np.clip(np.linalg.norm(tangents, axis=-1, keepdims=True), 1e-12, None)
     dip_base = {_KIND_NORMAL: DIP_NORMAL_DEG, _KIND_REVERSE: DIP_REVERSE_DEG, _KIND_STRIKE_SLIP: DIP_STRIKE_SLIP_DEG}
-    half_width_rad = SYSTEM_BELT_HALF_WIDTH_KM / PLANET_RADIUS_KM
+    half_width_rad = SYSTEM_BELT_HALF_WIDTH_KM / radius_km
 
     for i in range(n_strands):
         frac = (i + rng.uniform(-0.35, 0.35)) / max(n_strands - 1, 1)
@@ -1128,7 +1140,7 @@ def _spawn_fault_system(
             strike_sense=member_sense,
             dip_dir_world=member_sense * perp,
             lifespan_myr=float(np.clip(lifespan, LIFESPAN_MIN_MYR, LIFESPAN_MAX_MYR + 15.0)),
-            seed_dist_km=seed_dist_rad * PLANET_RADIUS_KM,
+            seed_dist_km=seed_dist_rad * radius_km,
             set_id=None,
             system_id=system_id,
             node_km=SYSTEM_STRAND_NODE_KM,
@@ -1140,7 +1152,7 @@ def _spawn_fault_system(
     world.log_event(
         f"fault system #{system_id} born on plate {plate.plate_id} ({_KIND_LABEL[kind]}, "
         f"~{length_km:.0f} km master, {n_strands} strands, "
-        f"{seed_dist_rad * PLANET_RADIUS_KM:.0f} km from boundary)"
+        f"{seed_dist_rad * radius_km:.0f} km from boundary)"
     )
 
 
@@ -1151,7 +1163,8 @@ def _build_fault(
     dip_dir_world: np.ndarray, lifespan_myr: float, seed_dist_km: float, set_id: int | None,
     system_id: int | None = None, node_km: float = 15.0, max_nodes: int = FAULT_NODES_MAX,
 ) -> Fault:
-    length_rad = length_km / PLANET_RADIUS_KM
+    radius_km = planet.radius_km(world)
+    length_rad = length_km / radius_km
     # ~1 node per `node_km` of trace, clamped -- enough to render a gently curved line and
     # give the relief query even coverage along a long strand.
     n_nodes = int(np.clip(round(length_km / node_km) + 1, FAULT_NODES_MIN, max_nodes))
@@ -1181,6 +1194,7 @@ def _build_fault(
         birth_distance_from_boundary_km=seed_dist_km,
         set_id=set_id,
         system_id=system_id,
+        planet_radius_km=radius_km,
     )
 
 
@@ -1257,7 +1271,7 @@ def fault_influence(
     ]
     if not traces:
         return np.ones(len(own_points))
-    reach_rad = reach_km / PLANET_RADIUS_KM
+    reach_rad = reach_km / planet.radius_km(world)
     trace_points = np.concatenate(traces, axis=0)
     d, _ = SpatialIndex(trace_points).query(own_points, workers=query_workers(len(own_points)))
     return _faults_rust.influence(d, reach_rad, floor)
@@ -1360,6 +1374,9 @@ def _conserve_sheared_extensive_fields(
     zeros = np.zeros(n, dtype=float)
     inf = np.full(n, np.inf, dtype=float)
 
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_hc = lithosphere.max_crustal_thickness_m(gravity)
+    max_hm = lithosphere.max_mantle_lithosphere_thickness_m(gravity)
     pre_scale_hc = overrides["crustal_thickness_m"][shifted].copy()
     pre_scale_hm = overrides["mantle_lithosphere_thickness_m"][shifted].copy()
 
@@ -1369,7 +1386,7 @@ def _conserve_sheared_extensive_fields(
         areas,
         shifted,
         np.full(n, lithosphere.MIN_CRUSTAL_THICKNESS_M),
-        np.full(n, lithosphere.MAX_CRUSTAL_THICKNESS_M),
+        np.full(n, max_hc),
     )
     _rescale_bounded_extensive(
         overrides["mantle_lithosphere_thickness_m"],
@@ -1377,15 +1394,19 @@ def _conserve_sheared_extensive_fields(
         areas,
         shifted,
         np.full(n, lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M),
-        np.full(n, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M),
+        np.full(n, max_hm),
     )
 
     rho = lithosphere.node_crust_density(overrides["crust_type_code"][shifted], plate.crust_type)
-    old_iso = lithosphere.isostatic_elevation(pre_scale_hc, pre_scale_hm, rho)
+    max_z = lithosphere.max_elevation_m(gravity)
+    old_iso = lithosphere.isostatic_elevation(
+        pre_scale_hc, pre_scale_hm, rho, max_elevation_m=max_z,
+    )
     new_iso = lithosphere.isostatic_elevation(
         overrides["crustal_thickness_m"][shifted],
         overrides["mantle_lithosphere_thickness_m"][shifted],
         rho,
+        max_elevation_m=max_z,
     )
     overrides["elevation"][shifted] += new_iso - old_iso
     hc = overrides["crustal_thickness_m"]
@@ -1488,7 +1509,8 @@ def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _ca
     if len(own_points) == 0:
         return
     _, reach_scale = _relief_mode_scales(world)
-    reach_rad = reach_scale * MAX_FAULT_REACH_KM / PLANET_RADIUS_KM
+    radius_km = planet.radius_km(world)
+    reach_rad = reach_scale * MAX_FAULT_REACH_KM / radius_km
 
     field_names = tuple(SURFACE_FIELDS)
     originals = {name: plate.collect(name) for name in field_names}
@@ -1504,7 +1526,7 @@ def _apply_plate_fault_shear(world: "World", plate: Plate, years_myr: float, _ca
 
         dip_dir_world = geometry.to_world(plate.frame, fault.dip_dir_local)
         slip_rad = (fault.slip_rate_m_per_myr * years_myr / 1000.0
-                    / PLANET_RADIUS_KM)
+                    / radius_km)
         moved, upstream = _faults_rust.shear_backtrace(pts, trace, dip_dir_world, reach_rad, slip_rad, fault.strike_sense)
         if not len(moved):
             continue
@@ -1539,7 +1561,8 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
     if len(own_points) == 0:
         return
     rate_scale, reach_scale = _relief_mode_scales(world)
-    reach_rad = reach_scale * MAX_FAULT_REACH_KM / PLANET_RADIUS_KM
+    radius_km = planet.radius_km(world)
+    reach_rad = reach_scale * MAX_FAULT_REACH_KM / radius_km
 
     # Work in crustal thickness, on the fixed post-deform node layout. A fault may
     # redistribute a column, but cannot add a second shortening increment.
@@ -1589,12 +1612,17 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
         # Solve the requested isostatic thickness change, then match actual donor
         # supply and recipient headroom by crust type. Sequential updates share the
         # same arrays, so overlapping faults cannot spend a column twice.
-        equilibrium = lithosphere.isostatic_elevation(hc[affected], hm[affected], rho[affected])
+        gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+        max_hc = lithosphere.max_crustal_thickness_m(gravity)
+        max_z = lithosphere.max_elevation_m(gravity)
+        equilibrium = lithosphere.isostatic_elevation(
+            hc[affected], hm[affected], rho[affected], max_elevation_m=max_z,
+        )
         target = lithosphere.crustal_thickness_for_elevation(equilibrium + contrib, hm[affected], rho[affected])
         requested = target - hc[affected]
         hc[affected], material[affected] = _faults_rust.relief_transfer(
             hc[affected], material[affected], areas[affected], crust_type[affected], requested,
-            lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M,
+            lithosphere.MIN_CRUSTAL_THICKNESS_M, max_hc,
         )
         # A boundary *reverse* fault sits exactly on a collision / subduction front, where
         # deform() already stamps the richer ELEV_CHANGE_COLLISION / _SUBDUCTION_ARC / _TRENCH
@@ -1609,12 +1637,14 @@ def _apply_plate_fault_relief(world: "World", plate: Plate, years_myr: float, _c
         return
 
     elevation = plate.collect("elevation")
-    old_equilibrium = lithosphere.isostatic_elevation(original_hc, hm, rho)
-    new_equilibrium = lithosphere.isostatic_elevation(hc, hm, rho)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_z = lithosphere.max_elevation_m(gravity)
+    old_equilibrium = lithosphere.isostatic_elevation(original_hc, hm, rho, max_elevation_m=max_z)
+    new_equilibrium = lithosphere.isostatic_elevation(hc, hm, rho, max_elevation_m=max_z)
     new_elevation = np.clip(
         elevation + new_equilibrium - old_equilibrium,
         lithosphere.MIN_ELEVATION_M,
-        lithosphere.MAX_ELEVATION_M,
+        max_z,
     )
     moved = np.abs(new_elevation - elevation) >= ELEV_CHANGE_MIN_DELTA_M
     old_reason = plate.collect("elev_change_reason")

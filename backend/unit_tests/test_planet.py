@@ -1,0 +1,364 @@
+"""RFC 0025 planet parameter helpers: constants, bounds, and pure physics proxies."""
+
+import math
+import pickle
+
+import numpy as np
+import pytest
+from scipy.integrate import quad
+
+from app import persistence, planet
+from app.world import World
+
+
+def _world(**overrides) -> World:
+    world = World(seed=1)
+    for name, value in overrides.items():
+        setattr(world, name, value)
+    return world
+
+
+def _reference_mean_tilt(base: float, amplitude: float, period: float, start: float, end: float) -> float:
+    """Independent numerical quadrature of the clipped tilt over [start, end]."""
+    def tilt(t: float) -> float:
+        return min(max(base + amplitude * math.sin(2.0 * math.pi * t / period), 0.0), 90.0)
+
+    value, _ = quad(tilt, start, end, epsabs=1e-10, epsrel=1e-12, limit=400)
+    return value / (end - start)
+
+
+def test_earth_defaults_are_exact_and_short_circuited():
+    world = _world()
+    assert planet.radius_km(world) == planet.EARTH_RADIUS_KM
+    assert planet.radius_m(world) == planet.EARTH_RADIUS_M
+    assert planet.gravity_m_s2(world) == planet.EARTH_GRAVITY_M_S2
+    assert planet.EARTH_YEAR_DAYS == 365.25
+    assert planet.EARTH_OCEAN_VOLUME_M3 == 1.3324e18
+    assert planet.EARTH_OBLIQUITY_WOBBLE_PRESET_DEG == 1.2
+    assert planet.radiative_factor(world) == 1.0
+    assert planet.radiative_temperature_c(world, 12.5) == 12.5
+    assert planet.pressure_factor(world) == 1.0
+    assert planet.year_seasonal_factor(world, "land") == 1.0
+    assert planet.year_seasonal_factor(world, "ocean") == 1.0
+    assert planet.tidal_index(world) == 1.0
+    assert planet.tidal_erosion_factor(1.0) == 1.0
+    assert planet.effective_axial_tilt_deg(world) == world.axial_tilt_deg
+    assert planet.angular_velocity_rad_s(world, "wind") == 7.2921e-5
+    assert planet.angular_velocity_rad_s(world, "fluid") == 7.292e-5
+
+
+def test_angular_velocity_uses_sidereal_day_and_rejects_unknown_solver():
+    world = _world(day_length_hours=48.0)
+    expected = 2.0 * math.pi / (48.0 * 3600.0)
+    assert planet.angular_velocity_rad_s(world, "wind") == pytest.approx(expected)
+    assert planet.angular_velocity_rad_s(world, "fluid") == pytest.approx(expected)
+    with pytest.raises(ValueError):
+        planet.angular_velocity_rad_s(world, "unknown")
+
+
+def test_radiative_factor_is_bounded_fourth_root_product():
+    world = _world(solar_multiplier=2.0)
+    assert planet.radiative_factor(world) == pytest.approx(2.0**0.25)
+    assert planet.radiative_factor(world, spectral_gain=0.5) == pytest.approx((1.0) ** 0.25)
+    tau_world = _world(greenhouse_optical_depth=1.24)
+    expected = ((1.0 + 1.24) / (1.0 + 0.62)) ** 0.25
+    assert planet.radiative_factor(tau_world) == pytest.approx(expected)
+    cold = _world(solar_multiplier=0.25, greenhouse_optical_depth=0.0)
+    assert planet.radiative_factor(cold) == pytest.approx(0.25**0.25 * (1.0 / 1.62) ** 0.25)
+    assert planet.radiative_factor(cold, spectral_gain=0.0) == planet.RADIATIVE_FACTOR_MIN
+    hot = _world(solar_multiplier=2.0, greenhouse_optical_depth=2.0)
+    assert planet.radiative_factor(hot, spectral_gain=100.0) == planet.RADIATIVE_FACTOR_MAX
+    # Kelvin scaling, not Celsius, at the sea-level baseline.
+    assert planet.radiative_temperature_c(_world(solar_multiplier=2.0), 15.0) == pytest.approx(
+        (15.0 + 273.15) * 2.0**0.25 - 273.15
+    )
+    with pytest.raises(ValueError):
+        planet.radiative_factor(_world(solar_multiplier=float("nan")))
+    with pytest.raises(ValueError):
+        planet.radiative_factor(_world(greenhouse_optical_depth=-0.5))
+    # An omitted spectral gain uses the world's star colour instead of silently dropping it.
+    cool_world = _world(star_temperature_k=2500.0)
+    gain = planet.star_spectrum(2500.0).spectral_gain
+    assert planet.radiative_factor(cool_world) == pytest.approx(
+        planet.radiative_factor(cool_world, spectral_gain=gain)
+    )
+    assert planet.radiative_temperature_c(cool_world, 15.0) == pytest.approx(
+        (15.0 + 273.15) * planet.radiative_factor(cool_world) - 273.15
+    )
+
+
+def test_star_spectrum_fractions_sum_to_one_and_defaults_are_exact():
+    for temp in (2500.0, 3000.0, 5772.0, 10000.0, 15000.0):
+        spectrum = planet.star_spectrum(temp)
+        assert spectrum.short_fraction + spectrum.long_fraction == pytest.approx(1.0, abs=1e-12)
+        assert 0.0 <= spectrum.short_fraction <= 1.0
+    sun = planet.star_spectrum(5772.0)
+    assert sun.spectral_gain == 1.0
+    assert sun.ice_contrast == 1.0
+    assert planet.spectral_gains(5772.0) == (1.0, 1.0)
+    assert planet.star_rgb(5772.0) == sun.rgb
+    # Cooler stars are redder with more NIR (higher ice contrast); hotter are bluer.
+    cool = planet.star_spectrum(2500.0)
+    hot = planet.star_spectrum(15000.0)
+    assert cool.short_fraction < sun.short_fraction < hot.short_fraction
+    assert cool.ice_contrast > 1.0 > hot.ice_contrast
+    assert cool.spectral_gain < 1.0 < hot.spectral_gain
+    assert all(planet.SPECTRAL_GAIN_RANGE[0] <= s.spectral_gain <= planet.SPECTRAL_GAIN_RANGE[1]
+               for s in (cool, sun, hot))
+    assert cool.rgb[0] > cool.rgb[2] and hot.rgb[2] > hot.rgb[0]
+
+
+def test_pressure_factor_is_monotonic_and_clipped():
+    factors = [planet.pressure_factor(_world(atmosphere_pressure_bar=p))
+               for p in (0.05, 0.5, 1.01325, 10.0)]
+    assert factors == sorted(factors, reverse=True)
+    assert factors[2] == 1.0
+    assert planet.pressure_factor(_world(atmosphere_pressure_bar=1e-12)) == planet.PRESSURE_FACTOR_RANGE[1]
+    assert planet.pressure_factor(_world(atmosphere_pressure_bar=1e12)) == planet.PRESSURE_FACTOR_RANGE[0]
+    with pytest.raises(ValueError):
+        planet.pressure_factor(_world(atmosphere_pressure_bar=float("nan")))
+
+
+def test_tidal_index_and_erosion_factor_are_monotonic_with_exact_earth_anchor():
+    assert planet.tidal_index(_world(moon_count=0)) == 0.0
+    assert planet.tidal_index(_world(moon_count=4, moon_size_earth_moons=2.0)) == 32.0
+    assert planet.tidal_index(_world(moon_count=2, moon_size_earth_moons=0.5)) == 0.25
+    values = [planet.tidal_erosion_factor(t) for t in (0.0, 1.0, 2.0, 4.0, 8.0, 32.0)]
+    expected = [0.5, 1.0, 1.292481250360578, 1.660964047443681, 2.084962500721156, 3.0221970596792267]
+    np.testing.assert_allclose(values, expected, rtol=1e-12)
+    assert values == sorted(values)
+    assert len(set(values)) == len(values)
+    assert values[-1] < 4.0
+    with pytest.raises(ValueError):
+        planet.tidal_erosion_factor(-1.0)
+    with pytest.raises(ValueError):
+        planet.tidal_index(_world(moon_count=1.5))
+
+
+def test_wobble_complete_period_splitting_and_instantaneous_tilt():
+    world = _world(axial_tilt_deg=20.0, obliquity_wobble_deg=5.0,
+                   obliquity_wobble_period_years=1000.0, elapsed_years=0.0)
+    assert planet.effective_axial_tilt_deg(world, elapsed_years=250.0, last_step_years=0.0) == pytest.approx(25.0)
+    full = planet.effective_axial_tilt_deg(world, elapsed_years=1000.0, last_step_years=1000.0)
+    assert full == pytest.approx(20.0, abs=1e-12)
+    # 8 vs 8.25 cycles: complete-period splitting keeps the extra quarter cycle.
+    eight = planet.effective_axial_tilt_deg(world, elapsed_years=8000.0, last_step_years=8000.0)
+    eight_quarter = planet.effective_axial_tilt_deg(world, elapsed_years=8250.0, last_step_years=8250.0)
+    assert eight == pytest.approx(20.0, abs=1e-12)
+    assert eight_quarter != pytest.approx(eight, abs=1e-6)
+    extreme = _world(axial_tilt_deg=88.0, obliquity_wobble_deg=10.0, obliquity_wobble_period_years=1000.0)
+    assert planet.effective_axial_tilt_deg(extreme, elapsed_years=250.0, last_step_years=0.0) == 90.0
+    # Mature-world tiny step: no phase-span cancellation or division by zero.
+    mature = _world(axial_tilt_deg=40.0, obliquity_wobble_deg=30.0,
+                    obliquity_wobble_period_years=1000.0, elapsed_years=4e9)
+    tiny = planet.effective_axial_tilt_deg(mature, elapsed_years=4e9, last_step_years=1e-7)
+    assert math.isfinite(tiny) and 0.0 <= tiny <= 90.0
+    assert tiny == pytest.approx(planet.effective_axial_tilt_deg(mature, elapsed_years=4e9, last_step_years=0.0), abs=1e-6)
+    with pytest.raises(ValueError):
+        planet.effective_axial_tilt_deg(_world(obliquity_wobble_deg=float("nan")))
+    with pytest.raises(ValueError):
+        planet.effective_axial_tilt_deg(_world(obliquity_wobble_deg=-1.0))
+    # Nonzero-phase tiny steps at the longest period stay stable and converge to instantaneous tilt.
+    longest = _world(axial_tilt_deg=40.0, obliquity_wobble_deg=30.0,
+                     obliquity_wobble_period_years=1_000_000.0)
+    t_end = 4_000_900_000.0
+    instant = planet.effective_axial_tilt_deg(longest, elapsed_years=t_end, last_step_years=0.0)
+    for dt in (1e-7, 1e-9):
+        value = planet.effective_axial_tilt_deg(longest, elapsed_years=t_end, last_step_years=dt)
+        assert math.isfinite(value)
+        assert value == pytest.approx(instant, abs=1e-6)
+
+
+@pytest.mark.parametrize("cycles", [0.25, 0.5, 1.0, 1.5])
+@pytest.mark.parametrize("phase", [0.0, 137.5, 625.0])
+def test_wobble_matches_numerical_quadrature(cycles, phase):
+    world = _world(axial_tilt_deg=20.0, obliquity_wobble_deg=5.0,
+                   obliquity_wobble_period_years=1000.0)
+    period = 1000.0
+    end = phase + cycles * period
+    actual = planet.effective_axial_tilt_deg(world, elapsed_years=end, last_step_years=cycles * period)
+    expected = _reference_mean_tilt(20.0, 5.0, period, phase, end)
+    assert actual == pytest.approx(expected, abs=1e-6)
+
+
+def test_wobble_clipping_and_weighted_additivity():
+    clipped = _world(axial_tilt_deg=88.0, obliquity_wobble_deg=10.0, obliquity_wobble_period_years=1000.0)
+    for start, end in ((0.0, 250.0), (125.0, 625.0), (300.0, 1550.0)):
+        actual = planet.effective_axial_tilt_deg(clipped, elapsed_years=end, last_step_years=end - start)
+        assert actual == pytest.approx(_reference_mean_tilt(88.0, 10.0, 1000.0, start, end), abs=1e-6)
+    world = _world(axial_tilt_deg=20.0, obliquity_wobble_deg=5.0, obliquity_wobble_period_years=1000.0)
+    whole = planet.effective_axial_tilt_deg(world, elapsed_years=1000.0, last_step_years=1000.0)
+    first = planet.effective_axial_tilt_deg(world, elapsed_years=250.0, last_step_years=250.0)
+    second = planet.effective_axial_tilt_deg(world, elapsed_years=1000.0, last_step_years=750.0)
+    assert whole == pytest.approx(0.25 * first + 0.75 * second, abs=1e-12)
+
+
+def test_year_single_pole_factors_saturate_and_default_exact():
+    world = _world(year_length_earth_years=4.0)
+    land = planet.year_seasonal_factor(world, "land")
+    ocean = planet.year_seasonal_factor(world, "ocean")
+    assert land == pytest.approx(math.sqrt((1 + 0.05**2) / (1 + (0.05 / 4.0) ** 2)))
+    assert ocean == pytest.approx(math.sqrt((1 + 0.5**2) / (1 + (0.5 / 4.0) ** 2)))
+    assert ocean > land
+    long_world = _world(year_length_earth_years=20.0)
+    assert planet.year_seasonal_factor(long_world, "ocean") < math.sqrt(1 + 0.5**2)
+    assert planet.year_factor_land(long_world) < math.sqrt(1 + 0.05**2)
+    assert planet.year_factor_ocean(_world(year_length_earth_years=0.1)) < 1.0
+
+
+def test_mass_density_and_validity_warnings():
+    assert planet.mass_earth(_world()) == pytest.approx(1.0, abs=5e-3)
+    assert planet.bulk_density_earth(_world()) == pytest.approx(1.0, abs=5e-3)
+    assert planet.validity_warnings(_world()) == []
+    # Solar forcing enters once through the fourth-root helper: s=2 at Earth pressure is ~82 C.
+    assert planet.validity_warnings(_world(solar_multiplier=2.0)) == []
+    assert planet.validity_warnings(_world(solar_multiplier=1.5, atmosphere_pressure_bar=0.5)) == []
+    hot = _world(solar_multiplier=2.0, greenhouse_optical_depth=2.0, atmosphere_pressure_bar=0.05)
+    assert any("boiling point" in warning for warning in planet.validity_warnings(hot))
+    dense = _world(planet_radius_km=2548.4, surface_gravity_m_s2=29.43)
+    assert any("bulk density" in warning for warning in planet.validity_warnings(dense))
+    fast = _world(day_length_hours=4.0, planet_radius_km=15927.5, surface_gravity_m_s2=1.962)
+    assert any("breakup" in warning for warning in planet.validity_warnings(fast))
+    below_triple = _world(atmosphere_pressure_bar=0.001)
+    assert len(planet.validity_warnings(below_triple)) == 1
+    with pytest.raises(ValueError):
+        planet.validity_warnings(_world(day_length_hours=0.0))
+    # The warning baseline uses the effective wobble tilt, matching a fixed-tilt world.
+    wobble = _world(axial_tilt_deg=10.0, obliquity_wobble_deg=10.0,
+                    obliquity_wobble_period_years=1000.0, elapsed_years=250.0)
+    fixed = _world(axial_tilt_deg=planet.effective_axial_tilt_deg(wobble))
+    assert planet._sea_level_max_temperature_c(wobble) == pytest.approx(
+        planet._sea_level_max_temperature_c(fixed)
+    )
+
+
+def test_field_bounds_and_validation():
+    assert planet.FIELD_BOUNDS["moon_count"] == (0, 4)
+    for name in planet.FIELD_BOUNDS:
+        planet.validate_field(name, planet.FIELD_BOUNDS[name][0])
+        planet.validate_field(name, planet.FIELD_BOUNDS[name][1])
+    with pytest.raises(ValueError):
+        planet.validate_field("solar_multiplier", 2.5)
+    with pytest.raises(ValueError):
+        planet.validate_field("moon_count", 1.5)
+    with pytest.raises(ValueError):
+        planet.validate_field("day_length_hours", float("nan"))
+    with pytest.raises(ValueError):
+        planet.validate_field("unknown", 1.0)
+    with pytest.raises(ValueError):
+        planet.validate_field("moon_count", 10**400)
+    with pytest.raises(ValueError):
+        planet.validate_field("day_length_hours", 10**400)
+
+
+def test_new_scalars_round_trip_and_legacy_pickle_falls_back_to_defaults():
+    world = _world(
+        planet_radius_km=8000.0,
+        surface_gravity_m_s2=12.0,
+        atmosphere_pressure_bar=2.5,
+        greenhouse_optical_depth=1.1,
+        water_inventory_multiplier=2.0,
+        reference_water_volume_m3=3.0e18,
+        star_temperature_k=4200.0,
+        obliquity_wobble_deg=4.0,
+        obliquity_wobble_period_years=12000.0,
+        last_step_years=500.0,
+        moon_count=3,
+        moon_size_earth_moons=1.5,
+        day_length_hours=36.0,
+        year_length_earth_years=3.0,
+    )
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
+    assert loaded.planet_radius_km == 8000.0
+    assert loaded.surface_gravity_m_s2 == 12.0
+    assert loaded.atmosphere_pressure_bar == 2.5
+    assert loaded.greenhouse_optical_depth == 1.1
+    assert loaded.water_inventory_multiplier == 2.0
+    assert loaded.reference_water_volume_m3 == 3.0e18
+    assert loaded.star_temperature_k == 4200.0
+    assert loaded.obliquity_wobble_deg == 4.0
+    assert loaded.obliquity_wobble_period_years == 12000.0
+    assert loaded.last_step_years == 500.0
+    assert loaded.moon_count == 3
+    assert loaded.moon_size_earth_moons == 1.5
+    assert loaded.day_length_hours == 36.0
+    assert loaded.year_length_earth_years == 3.0
+    legacy = _world()
+    for name in list(planet.FIELD_BOUNDS) + ["reference_water_volume_m3", "last_step_years"]:
+        legacy.__dict__.pop(name, None)
+    restored = pickle.loads(pickle.dumps(legacy))
+    assert restored.planet_radius_km == planet.EARTH_RADIUS_KM
+    assert restored.surface_gravity_m_s2 == planet.EARTH_GRAVITY_M_S2
+    assert restored.atmosphere_pressure_bar == planet.EARTH_ATMOSPHERE_PRESSURE_BAR
+    assert restored.greenhouse_optical_depth == planet.GREENHOUSE_OPTICAL_DEPTH_EARTH
+    assert restored.water_inventory_multiplier == 1.0
+    assert restored.star_temperature_k == planet.EARTH_SOLAR_TEMP_K
+    assert restored.obliquity_wobble_deg == 0.0
+    assert restored.obliquity_wobble_period_years == planet.OBLIQUITY_WOBBLE_PERIOD_DEFAULT_YEARS
+    assert restored.moon_count == 1
+    assert restored.moon_size_earth_moons == 1.0
+    assert restored.day_length_hours == planet.EARTH_DAY_HOURS
+    assert restored.year_length_earth_years == 1.0
+    assert restored.reference_water_volume_m3 is None
+    assert restored.last_step_years == 0.0
+
+
+def test_radius_gravity_geometry_and_cap_helpers():
+    from app import lithosphere
+
+    earth = _world()
+    large = _world(planet_radius_km=2.0 * planet.EARTH_RADIUS_KM)
+    dense = _world(surface_gravity_m_s2=2.0 * planet.EARTH_GRAVITY_M_S2)
+    light = _world(surface_gravity_m_s2=0.4 * planet.EARTH_GRAVITY_M_S2)
+    assert planet.sphere_area_m2(large) / planet.sphere_area_m2(earth) == pytest.approx(4.0, rel=1e-12)
+    assert planet.radians_to_km(large, math.radians(10.0)) / planet.radians_to_km(earth, math.radians(10.0)) == pytest.approx(2.0)
+    assert planet.interior_depth_m(large, 2_890_000.0) == pytest.approx(5_780_000.0)
+    assert planet.relief_ring_rad(large) == planet.relief_ring_rad(earth)
+    assert planet.gravity_scale(dense) == pytest.approx(2.0)
+    assert planet.crust_cap_gravity_scale(dense) == 0.5
+    assert planet.crust_cap_gravity_scale(light) == 2.0
+    assert lithosphere.max_crustal_thickness_m(planet.gravity_m_s2(dense)) == pytest.approx(0.5 * lithosphere.MAX_CRUSTAL_THICKNESS_M)
+    assert lithosphere.max_mantle_lithosphere_thickness_m(planet.gravity_m_s2(light)) == pytest.approx(2.0 * lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M)
+    assert lithosphere.max_elevation_m(planet.gravity_m_s2(light)) > lithosphere.MAX_ELEVATION_M
+    assert lithosphere.MIN_ELEVATION_M == -11_000.0
+    # Unit surface area scales R^2 on the shared node-area helper.
+    assert lithosphere.node_area_m2(0.01, planet.radius_m(large)) == pytest.approx(
+        4.0 * lithosphere.node_area_m2(0.01, planet.radius_m(earth))
+    )
+
+
+def test_rotation_belts_scale_and_clip_with_day_length_and_radius():
+    assert planet.belt_latitudes(_world()) == (30.0, 60.0)
+    assert planet.rotation_scale(_world()) == 1.0
+    slow_sub, slow_subp = planet.belt_latitudes(_world(day_length_hours=48.0))
+    assert slow_sub == 60.0 and slow_subp == 80.0
+    fast_sub, fast_subp = planet.belt_latitudes(_world(day_length_hours=4.0))
+    assert fast_sub == 15.0 and fast_subp == 35.0
+    bigger_sub, bigger_subp = planet.belt_latitudes(_world(planet_radius_km=2.0 * planet.EARTH_RADIUS_KM))
+    assert bigger_sub < 30.0 and bigger_subp < 60.0
+
+
+def test_star_ice_contrast_and_radiative_overrides():
+    assert planet.star_ice_contrast(_world()) == 1.0
+    assert planet.star_ice_contrast(_world(star_temperature_k=2500.0)) > 1.0
+    assert planet.star_ice_contrast(_world(star_temperature_k=15000.0)) < 1.0
+    assert planet.radiative_factor(None, solar_multiplier=2.0) == pytest.approx(2.0**0.25)
+    assert planet.radiative_temperature_c(None, 15.0, solar_multiplier=2.0) == pytest.approx(
+        (15.0 + 273.15) * 2.0**0.25 - 273.15
+    )
+    assert planet.scale_radiative_temperature_c(15.0, 1.0) == 15.0
+    assert planet.scale_radiative_temperature_c(15.0, 2.0) == pytest.approx(
+        (15.0 + 273.15) * 2.0 - 273.15
+    )
+
+
+def test_wobble_small_nonzero_spans_match_analytic_mean():
+    base, amp, period = 23.5, 10.0, 41_000.0
+    world = _world(axial_tilt_deg=base, obliquity_wobble_deg=amp, obliquity_wobble_period_years=period)
+    for t_end, dt in ((20_000.0, 1e-8), (40_999.0, 1e-8), (40_999.0, 1e-6), (20_000.0, 1e-5)):
+        span = 2.0 * math.pi * dt / period
+        end_phase = 2.0 * math.pi * (t_end % period) / period
+        mid_phase = end_phase - 0.5 * span
+        expected = base + amp * math.sin(mid_phase) * (math.sin(0.5 * span) / (0.5 * span))
+        actual = planet.effective_axial_tilt_deg(world, elapsed_years=t_end, last_step_years=dt)
+        assert actual == pytest.approx(expected, abs=1e-6)

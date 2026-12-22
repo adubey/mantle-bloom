@@ -1262,6 +1262,20 @@ def test_rust_boundary_nearest_preserves_ties_and_missing_neighbours():
     np.testing.assert_array_equal(index, [4, 9, 10, -1])
 
 
+def test_subduction_pull_ramp_uses_planet_radius_in_metres():
+    """B.4a's ramp gate is a physical cm/yr threshold: 1 cm/yr closing against a 2 cm/yr gate is 0.5,
+    independent of whether the planet radius is Earth's or doubled."""
+    for radius_scale in (1.0, 2.0):
+        radius_m = radius_scale * torque.lithosphere.PLANET_RADIUS_M
+        plate = SimpleNamespace(omega=np.array([0.0, 0.0, mantle.cm_per_yr_to_rad_per_yr(1.0, radius_m / 1000.0)]))
+        inputs = _one_node()
+        inputs.planet_radius_m = radius_m
+        inputs.forms = _forms(subduction_test="ramp", gate_cm_per_yr=2.0)
+        mask = np.array([True])
+        weight = torque.subduction_pull_weight(plate, inputs, mask)
+        assert weight == pytest.approx([0.5], rel=1e-12)
+
+
 def test_slab_pull_and_drag_stay_raw_when_fronts_are_attached():
     spacing = line_spacing_rad(1.0)
     plate, raw_inputs, mask = _contact_band(spacing, 4, hc=11_000.0, hm=40_000.0)

@@ -70,9 +70,11 @@ def priority_flood(indptr, indices, rise, seeds_level, elevation):
     )
 
 
-def nearest_distance(sources, points):
+def nearest_distance(sources, points, planet_radius_km=6371.0):
     """(distance km, source index) of the nearest source per point."""
-    dist, index = _rust.nearest_distance_rs(_xyz(sources), _xyz(points))
+    dist, index = _rust.nearest_distance_rs(
+        _xyz(sources), _xyz(points), float(planet_radius_km),
+    )
     return dist, index
 
 

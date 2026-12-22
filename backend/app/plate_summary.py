@@ -50,7 +50,9 @@ def plate_summary(
 ) -> dict:
     outline = plate.get_bounding_polygon()
     node_points, node_elevation = plate.all_points_and_elevation()
-    ellipse = plates.plate_bounding_ellipse(node_points)
+    ellipse = plates.plate_bounding_ellipse(
+        node_points, planet_radius_km=float(getattr(world, "planet_radius_km", plates.PLANET_RADIUS_KM)),
+    )
     omega = np.asarray(plate.omega, dtype=float)
     rate_rad = float(np.linalg.norm(omega))
     euler_pole = None
@@ -78,8 +80,14 @@ def plate_summary(
         # Plate motion (torque.py's dynamic omega): surface speed at the planet's radius, the
         # Euler-rotation pole, and whether the plate is pinned at mantle.MAX_PLATE_RATE (a
         # long-run pathology when it's true for most plates -- see GitHub issue #119).
-        "speed_cm_per_yr": round(mantle.rad_per_yr_to_cm_per_yr(rate_rad), 3),
-        "at_max_rate": bool(rate_rad >= mantle.MAX_PLATE_RATE - 1e-12),
+        "speed_cm_per_yr": round(
+            mantle.rad_per_yr_to_cm_per_yr(rate_rad, float(getattr(world, "planet_radius_km", plates.PLANET_RADIUS_KM))), 3,
+        ),
+        "at_max_rate": bool(
+            rate_rad >= mantle.rate_for_radius(
+                mantle.MAX_PLATE_RATE, float(getattr(world, "planet_radius_km", plates.PLANET_RADIUS_KM)),
+            ) - 1e-12
+        ),
         "euler_pole": euler_pole,
         "age_years": plate.age_years,
         # Median height of the plate's own nodes and the share of them at/below sea level --

@@ -39,6 +39,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 from . import _render_rust, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
 from .hydroclimate import biomes, climate, coastline, geology, hydrology, ice_sheet, sea_ice, volcanism
+from . import planet
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
 from .spatial_index import SpatialIndex
 from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_world
@@ -171,8 +172,8 @@ RIVER_BLUR_RADIUS_PX = 0.6
 RIVER_VISIBLE_MIN_WIDTH_M = 100.0
 # The Elevation, Biome and Elevation & Biome maps (hide_short_networks) and the River Inspector
 # omit networks shorter than the old 30-node cutoff at default density; the Plates views don't.
-# Use summed physical edge length so the threshold does not move with node density; issue #355.
-RIVER_VISIBLE_MIN_LENGTH_M = 30 * PLANET_RADIUS_KM * 1000.0 * line_spacing_rad(DEFAULT_NODE_DENSITY)
+# The cutoff is a fixed angular length (30 default-density node spacings), so it does not move
+# with node density and its physical metres scale with the world's radius; issue #355.
 # Every map view that draws rivers draws only networks whose mouth discharge is above this, so
 # the map shows major rivers rather than every qualifying stream. A fixed physical floor, unlike
 # the old node-density-scaled network-rank cap. The River Inspector doesn't use
@@ -809,7 +810,10 @@ def _relief_kdtree(world: World, all_points: np.ndarray) -> SpatialIndex:
     return tree
 
 
-def _classify_terrain_relief(all_points: np.ndarray, all_elevation: np.ndarray, tree: SpatialIndex, sea_level_m: float) -> np.ndarray:
+def _classify_terrain_relief(
+    all_points: np.ndarray, all_elevation: np.ndarray, tree: SpatialIndex, sea_level_m: float,
+    planet_radius_m: float = plates.PLANET_RADIUS_KM * 1000.0,
+) -> np.ndarray:
     """Per-node terrain class for the Elevation view's "Mountains" / "Plains & Plateaus"
     legend toggles: `_TERRAIN_MOUNTAIN` or `_TERRAIN_PLAINS_PLATEAU` for every land node
     (mutually exclusive, together covering all of it -- matching the toggles' own "the rest of
@@ -825,7 +829,7 @@ def _classify_terrain_relief(all_points: np.ndarray, all_elevation: np.ndarray, 
     n = len(all_points)
     if n == 0:
         return np.zeros(0, dtype=np.uint8)
-    radius_rad = TERRAIN_RELIEF_RADIUS_KM / plates.PLANET_RADIUS_KM
+    radius_rad = TERRAIN_RELIEF_RADIUS_KM * 1000.0 / float(planet_radius_m)
     # Flat CSR rows rather than a Python list per node (#1042). Every row holds at least the
     # node itself, so no `reduceat` segment is empty.
     indptr, indices = tree.query_ball_point_csr(all_points, radius_rad)
@@ -881,7 +885,10 @@ HILLSHADE_MIN_MULT = 0.45
 HILLSHADE_MAX_MULT = 1.5
 
 
-def _compute_hillshade(all_points: np.ndarray, all_elevation: np.ndarray, tree) -> np.ndarray:
+def _compute_hillshade(
+    all_points: np.ndarray, all_elevation: np.ndarray, tree,
+    planet_radius_m: float = plates.PLANET_RADIUS_KM * 1000.0,
+) -> np.ndarray:
     """Per-node brightness multiplier (1.0 = unlit-neutral, i.e. this node's local surface is
     exactly as bright as flat ground) from a fixed sun direction -- see the module comment
     above. Fits each node's own local surface gradient (dz/d(east), dz/d(north), meters per
@@ -900,7 +907,7 @@ def _compute_hillshade(all_points: np.ndarray, all_elevation: np.ndarray, tree) 
 
     east, north = geometry.local_tangent_frame_batch(all_points)
     offset = all_points[neighbor_idx] - all_points[:, None, :]  # (n, k, 3) chord vectors
-    meters = plates.PLANET_RADIUS_KM * 1000.0
+    meters = float(planet_radius_m)
     de = np.einsum("nkj,nj->nk", offset, east) * meters
     dn = np.einsum("nkj,nj->nk", offset, north) * meters
     d_elev = all_elevation[neighbor_idx] - all_elevation[:, None]
@@ -983,8 +990,11 @@ def _perennial_lake_on_surface(
         fields.air_temperature_c[row, col], fields.elevation_m[row, col], water_elevation,
     )
     continentality = biomes.grid_continentality(fields.is_ocean)[row, col]
+    forcing = climate.forcing_for_fields(world, fields)
     amplitude = biomes.seasonal_temp_amplitude(
-        fields.lat_deg[row], continentality, world.axial_tilt_deg, relief_m=elevation - world.sea_level_m,
+        fields.lat_deg[row], continentality, forcing.effective_axial_tilt_deg,
+        relief_m=elevation - world.sea_level_m,
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
     )
     return (lake_cap > 0.0) & (hydrology.seasonal_fraction_above(temperature, amplitude) == 0.0)
 
@@ -1004,7 +1014,10 @@ def _surface_ice(
     ocean_water = is_ocean & (glacier_depth == 0.0)
     if smooth_sea_ice:
         if lat_deg is not None and ocean_temperature_c is not None:
-            sea = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, ocean_water)
+            sea = sea_ice.climate_grid_balance(
+                world, lat_deg, ocean_temperature_c, ocean_water,
+                forcing=climate.forcing_for_fields(world, fields),
+            )
         else:
             sea = sea_ice.sample_smooth(world, fields, lat_d, lon_d, ocean_water)
     else:
@@ -1048,10 +1061,17 @@ def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
     coast_mismatch = bool(is_ocean[0] != fields.is_ocean[row[0], col[0]])
     if ice.glacier_depth_m[0] > 0.0 or ice.lake[0] or (coast_mismatch and not is_ocean[0]):
         continentality = biomes.grid_continentality(fields.is_ocean)[row, col]
-        climate_ids = biomes.classify_koppen(temperature, precipitation, lat, continentality, world.axial_tilt_deg)
+        forcing = climate.forcing_for_fields(world, fields)
+        climate_ids = biomes.classify_koppen(
+            temperature, precipitation, lat, continentality, forcing.effective_axial_tilt_deg,
+            pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
+        )
     elif coast_mismatch or ice.sea.perennial[0] or climate_ids[0] == biomes.POLAR_SEA_ICE:
         coast_distance = biomes.grid_dist_to_land_rad(fields.is_ocean)[row, col]
-        climate_ids = biomes.classify_pelagic(temperature, lat, dist_to_land_rad=coast_distance)
+        climate_ids = biomes.classify_pelagic(
+            temperature, lat, dist_to_land_rad=coast_distance,
+            planet_radius_km=planet.radius_km(world),
+        )
     biome_id = int(ice.display_biome(climate_ids)[0])
     sea_state = "perennial" if ice.sea.perennial[0] else "seasonal" if ice.sea.seasonal[0] else "ice-free"
     return {
@@ -1102,7 +1122,7 @@ def _hillshade_for_world(world: World, glacier_depth: np.ndarray | None = None) 
     if glacier_depth is None:
         glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
     surface = np.where(glacier_depth > 0.0, all_elevation + glacier_depth, incised_elevation)
-    result = _compute_hillshade(all_points, surface, tree)
+    result = _compute_hillshade(all_points, surface, tree, planet_radius_m=planet.radius_m(world))
     world.node_hillshade_cache = result
     return result
 
@@ -1202,7 +1222,9 @@ def _render_grid_arrays(
     all_terrain_relief = None
     if include_terrain_relief:
         relief_tree = _relief_kdtree(world, all_points) if world.node_cloud_resample_mode == "healpix" else tree
-        all_terrain_relief = _classify_terrain_relief(all_points, all_elevation, relief_tree, world.sea_level_m)
+        all_terrain_relief = _classify_terrain_relief(
+            all_points, all_elevation, relief_tree, world.sea_level_m, planet_radius_m=planet.radius_m(world),
+        )
 
     # At the default node_density, GRID_SPACING_RAD (100km) is already finer than the
     # physics resolution (line_spacing_rad(1.0) = 125km), so it's the effective
@@ -1569,7 +1591,7 @@ def _project_healpix_grid(
     centers, _, scale, offset_x, offset_y = _fit_and_project_sphere(
         grid.world_xyz, projection, view_rotation, width, height, padding_px
     )
-    pixel_area_sr = grid.pixel_area_m2 / healpix_grid.PLANET_RADIUS_M**2
+    pixel_area_sr = grid.pixel_area_m2 / grid.planet_radius_m**2
     angular_radius_rad = np.sqrt(pixel_area_sr / np.pi)
     # A half-width above 0.5 keeps both rounded bounds distinct, even at ties (#1109).
     half_px = max(0.51, float(scale * angular_radius_rad * CELL_OVERLAP_FACTOR))
@@ -1595,7 +1617,11 @@ def _plate_tectonics(projection: str, plate, view_rotation: np.ndarray) -> dict:
         pole_xyz = plate.omega / speed
         pole = _project_points(projection, _rotate(pole_xyz[None, :], view_rotation))[0]
 
-        intensity = np.clip(speed / mantle.MAX_PLATE_RATE, 0.3, 1.0)
+        max_rate = mantle.rate_for_radius(
+            mantle.MAX_PLATE_RATE,
+            float(getattr(plate, "planet_radius_m", mantle.PLANET_RADIUS_M)) / 1000.0,
+        )
+        intensity = np.clip(speed / max_rate, 0.3, 1.0)
         rotation_arc = {
             "pole_xyz": pole_xyz,
             "omega": plate.omega,
@@ -1978,7 +2004,7 @@ def _render_climate_view(
     pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
 
     cfields = climate.compute_climate_cached(world)
-    grid = cached_wind_grid(wind_nside_for_density(world.climate_density))
+    grid = cached_wind_grid(wind_nside_for_density(world.climate_density), planet.radius_m(world))
     centers, half_px, scale, offset_x, offset_y = _project_healpix_grid(grid, projection, view_rotation, width, height, padding_px)
 
     def _to_healpix(field_hw: np.ndarray) -> np.ndarray:
@@ -2103,10 +2129,14 @@ def _classify_biome_grid(
         if soft_sea_ice_edge
         else None
     )
+    forcing = climate.forcing_for_fields(world, climate.compute_climate_cached(world))
     winner_ids, winner_share, runner_up_ids = biomes.smooth_biome_field_blend(
-        display_temp, precip, surface, biomes.grid_slope(surface, lat_deg), climate_ocean, world.sea_level_m,
-        lat_deg=lat_deg, axial_tilt_deg=world.axial_tilt_deg, has_sea_ice=has_sea_ice,
+        display_temp, precip, surface, biomes.grid_slope(surface, lat_deg, planet.radius_km(world)), climate_ocean, world.sea_level_m,
+        lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
+        has_sea_ice=has_sea_ice,
         sea_ice_weight=sea_ice_weight,
+        planet_radius_km=planet.radius_km(world),
     )
     display_ids = ice.display_biome(winner_ids)
     flat_ice = ice.glacier | ice.lake if soft_sea_ice_edge else (ice.glacier | ice.lake | has_sea_ice)
@@ -2754,7 +2784,7 @@ def _draw_plume_markers(
     it as a head (origin-based) -- see plumes.diagnostics."""
     if not world.mantle_plumes:
         return
-    earth_m = PLANET_RADIUS_KM * 1000.0
+    earth_m = planet.radius_m(world)
     width_px = max(int(round(pixel_scale)), 1)
     dot_r = max(2.0 * pixel_scale, 2.0)
     angles = np.linspace(0.0, 2.0 * np.pi, 49)
@@ -2843,7 +2873,11 @@ def _render_overlay_layer(world: World, layer: str, projection: str, width: int,
 
 def _render_thickness_view(world: World, projection: str, view: str, width: int, height: int, view_rotation: np.ndarray) -> bytes:
     field = "crustal_thickness_m" if view == "hc" else "mantle_lithosphere_thickness_m"
-    cap = lithosphere.MAX_CRUSTAL_THICKNESS_M if view == "hc" else lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M
+    gravity = planet.gravity_m_s2(world)
+    cap = (
+        lithosphere.max_crustal_thickness_m(gravity) if view == "hc"
+        else lithosphere.max_mantle_lithosphere_thickness_m(gravity)
+    )
 
     def cell_colors(flat_xyz: np.ndarray) -> np.ndarray | None:
         idx = _nearest_node_indices(world, flat_xyz)
@@ -2891,21 +2925,27 @@ def _percentile_rank(values: np.ndarray) -> np.ndarray:
     return rank / max(len(values) - 1, 1)
 
 
-def _river_network_is_long_enough(river: hydrology.RiverInfo) -> bool:
-    """Whether a network clears the physical-length cutoff (RIVER_VISIBLE_MIN_LENGTH_M)."""
+def _river_network_is_long_enough(
+    river: hydrology.RiverInfo, planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> bool:
+    """Whether a network clears the fixed-angle length cutoff (30 default-density node spacings)."""
     if river.length_m is None:
         # Preserve hand-built pre-length fixtures; computed river networks always set length_m.
         return len(river.member_idx) >= 30 or river.num_tributaries >= 5
-    return river.length_m >= RIVER_VISIBLE_MIN_LENGTH_M
+    cutoff = 30.0 * float(planet_radius_m) * line_spacing_rad(DEFAULT_NODE_DENSITY)
+    return river.length_m >= cutoff
 
 
-def _river_network_is_drawn(river: hydrology.RiverInfo, hide_short_networks: bool) -> bool:
+def _river_network_is_drawn(
+    river: hydrology.RiverInfo, hide_short_networks: bool,
+    planet_radius_m: float = PLANET_RADIUS_KM * 1000.0,
+) -> bool:
     """Whether a map view draws this network: its mouth discharge is above
     RIVER_VISIBLE_MIN_FLOW_M3_S in every view, and it is also long enough in the views that
     hide short networks."""
     if river.flow_rate <= RIVER_VISIBLE_MIN_FLOW_M3_S:
         return False
-    return not hide_short_networks or _river_network_is_long_enough(river)
+    return not hide_short_networks or _river_network_is_long_enough(river, planet_radius_m)
 
 
 def _extend_drawn_rivers_downstream(
@@ -2996,7 +3036,7 @@ def _rivers_to_draw(
     drawn_members = np.zeros(len(hydro.points), dtype=bool)
     rivers = hydrology.group_rivers(hydro)
     for river in rivers:
-        if _river_network_is_drawn(river, hide_short_networks):
+        if _river_network_is_drawn(river, hide_short_networks, planet.radius_m(world)):
             drawn_members[river.member_idx] = True
     visible_mask &= drawn_members
     if not np.any(visible_mask):

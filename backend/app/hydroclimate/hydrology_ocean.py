@@ -131,6 +131,7 @@ def connected_ocean_mask(
     enclosed_min_area_km2: float = ENCLOSED_OCEAN_MIN_AREA_KM2,
     enclosed_keep_area_km2: float = ENCLOSED_OCEAN_KEEP_AREA_KM2,
     enclosed_keep_overlap_fraction: float = ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per-node bool, True only where a node is both below sea level *and* part of the world
     ocean -- the single largest connected below-sea-level body, plus any other body that is an
@@ -172,7 +173,7 @@ def connected_ocean_mask(
             prior_ocean=prior_ocean,
             enclosed_min_area_km2=enclosed_min_area_km2,
             enclosed_keep_area_km2=enclosed_keep_area_km2,
-            planet_radius_km=PLANET_RADIUS_KM,
+            planet_radius_km=planet_radius_km,
             rust_graph=rust_graph,
         )
 
@@ -194,6 +195,7 @@ def connected_ocean_mask(
         enclosed_min_area_km2=enclosed_min_area_km2,
         enclosed_keep_area_km2=enclosed_keep_area_km2,
         enclosed_keep_overlap_fraction=enclosed_keep_overlap_fraction,
+        planet_radius_km=planet_radius_km,
     )
     qualifies[component_area_m2.argmax()] = True
     ocean_labels = np.nonzero(qualifies)[0]
@@ -211,6 +213,7 @@ def _enclosed_ocean_components(
     enclosed_min_area_km2: float = ENCLOSED_OCEAN_MIN_AREA_KM2,
     enclosed_keep_area_km2: float = ENCLOSED_OCEAN_KEEP_AREA_KM2,
     enclosed_keep_overlap_fraction: float = ENCLOSED_OCEAN_KEEP_OVERLAP_FRACTION,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Per component label, whether it is an enclosed ocean: at least
     `ENCLOSED_OCEAN_MIN_AREA_KM2`, or `ENCLOSED_OCEAN_KEEP_AREA_KM2` when most of its area
@@ -219,7 +222,7 @@ def _enclosed_ocean_components(
     area rather than by node count."""
     node_area = (
         np.asarray(areas_m2, dtype=float)[below_idx] if areas_m2 is not None
-        else np.full(len(below_idx), 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2 / n)
+        else np.full(len(below_idx), 4.0 * np.pi * (planet_radius_km * 1000.0) ** 2 / n)
     )
     area_m2 = np.bincount(below_labels, weights=node_area, minlength=n_labels)
     prior_ocean_area_m2 = (

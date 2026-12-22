@@ -51,7 +51,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import cratons, lithosphere, rheology
+from . import cratons, lithosphere
 from .elevation_lines import effective_is_continental_from_codes
 
 if TYPE_CHECKING:
@@ -360,7 +360,8 @@ def _edge_conductance(plate, i: np.ndarray, j: np.ndarray, areas: np.ndarray) ->
     centre spacing. ~1 on a uniform lattice; the coarse side of a 2:1 edge shares only the fine
     cell's edge, at three quarters of a coarse spacing."""
     points = plate.surface_nodes().local_xyz
-    spacing_m = np.linalg.norm(points[i] - points[j], axis=1) * lithosphere.PLANET_RADIUS_M
+    radius_m = float(getattr(plate, "planet_radius_m", lithosphere.PLANET_RADIUS_M))
+    spacing_m = np.linalg.norm(points[i] - points[j], axis=1) * radius_m
     return np.sqrt(np.minimum(areas[i], areas[j])) / np.maximum(spacing_m, 1.0)
 
 
@@ -457,8 +458,11 @@ def anatexis(plate, world: "World", years: float) -> None:
         donor, receiver = donor[downhill], receiver[downhill]
         weight = _edge_conductance(plate, donor, receiver, areas)
         share = np.divide(weight, np.bincount(donor, weight, len(hc))[donor], out=np.zeros(len(weight)), where=weight > 0.0)
+        gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+        max_hc = lithosphere.max_crustal_thickness_m(gravity)
+        max_z = lithosphere.max_elevation_m(gravity)
         flux = ANATEXIS_RELAMINATION_FRACTION * melt[donor] * areas[donor] * share
-        room = np.maximum(lithosphere.MAX_CRUSTAL_THICKNESS_M - hc, 0.0) * areas
+        room = np.maximum(max_hc - hc, 0.0) * areas
         incoming = np.bincount(receiver, flux, len(hc))
         flux = flux * np.divide(room, incoming, out=np.ones(len(hc)), where=incoming > room)[receiver]
         if np.any(flux > 0.0):
@@ -476,11 +480,17 @@ def anatexis(plate, world: "World", years: float) -> None:
             restite = np.minimum(restite, hc)
             relaminated = float(out.sum())
             density = lithosphere.node_crust_density(codes, plate.crust_type)
-            shift = lithosphere.isostatic_elevation(hc, hm, density) - lithosphere.isostatic_elevation(hc_start, hm, density)
+            shift = lithosphere.isostatic_elevation(
+                hc, hm, density, max_elevation_m=max_z,
+            ) - lithosphere.isostatic_elevation(
+                hc_start, hm, density, max_elevation_m=max_z,
+            )
             plate.set_fields_on_plate(
                 crustal_thickness_m=hc,
                 continental_material_m=material,
-                elevation=rheology.clip_elevation_bounds(plate.collect("elevation") + shift),
+                elevation=np.clip(
+                    plate.collect("elevation") + shift, lithosphere.MIN_ELEVATION_M, max_z,
+                ),
             )
     record(world, "anatexis_melt_relaminated_m3", relaminated)
     record(world, "anatexis_melt_emplaced_m3", max(float(melt @ areas) - relaminated, 0.0))
@@ -588,7 +598,13 @@ def relax_orogens(plate, world: "World", years: float) -> None:
 
     density = lithosphere.node_crust_density(codes, plate.crust_type)
     elevation = plate.collect("elevation")
-    shift = lithosphere.isostatic_elevation(hc, hm, density) - lithosphere.isostatic_elevation(hc_start, hm, density)
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
+    max_z = lithosphere.max_elevation_m(gravity)
+    shift = lithosphere.isostatic_elevation(
+        hc, hm, density, max_elevation_m=max_z,
+    ) - lithosphere.isostatic_elevation(
+        hc_start, hm, density, max_elevation_m=max_z,
+    )
     plate.set_fields_on_plate(
         crustal_thickness_m=hc,
         continental_material_m=material,
@@ -597,5 +613,5 @@ def relax_orogens(plate, world: "World", years: float) -> None:
         # Refractory restite stays at the base, like Hm; only a column thinned below it
         # loses any.
         restite_m=np.minimum(plate.collect("restite_m"), hc),
-        elevation=rheology.clip_elevation_bounds(elevation + shift),
+        elevation=np.clip(elevation + shift, lithosphere.MIN_ELEVATION_M, max_z),
     )

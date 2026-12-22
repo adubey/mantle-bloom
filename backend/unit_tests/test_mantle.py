@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from app import mantle
+from app import boundary, mantle
 
 
 def test_cube_to_sphere_is_unit_length():
@@ -71,6 +71,19 @@ def test_clamp_rate_bounds_magnitude():
     huge = np.array([1.0, 0, 0])
     clamped = mantle.clamp_rate(huge)
     assert np.isclose(np.linalg.norm(clamped), mantle.MAX_PLATE_RATE)
+
+
+def test_rate_constants_scale_with_planet_radius():
+    assert mantle.rate_for_radius(mantle.MAX_PLATE_RATE, mantle.PLANET_RADIUS_KM) == mantle.MAX_PLATE_RATE
+    radius_km = 2.0 * mantle.PLANET_RADIUS_KM
+    omega = np.array([0.0, 0.0, 2.0 * mantle.rate_for_radius(mantle.MAX_PLATE_RATE, radius_km)])
+    clamped = mantle.clamp_rate(omega, planet_radius_km=radius_km)
+    assert mantle.rad_per_yr_to_cm_per_yr(float(np.linalg.norm(clamped)), radius_km) == pytest.approx(15.0)
+    small_radius_km = 0.5 * mantle.PLANET_RADIUS_KM
+    below = np.array([1e-3 * mantle.rate_for_radius(mantle.MIN_PLATE_RATE, small_radius_km), 0.0, 0.0])
+    clamped_small = mantle.clamp_rate(below, planet_radius_km=small_radius_km)
+    assert mantle.rad_per_yr_to_cm_per_yr(float(np.linalg.norm(clamped_small)), small_radius_km) == pytest.approx(0.5)
+    assert boundary.transform_rate_threshold(radius_km) == pytest.approx(0.5 * boundary.TRANSFORM_RATE_THRESHOLD)
 
 
 def _random_unit_points(seed: int, n: int) -> np.ndarray:

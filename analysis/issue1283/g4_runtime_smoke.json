@@ -1,0 +1,74 @@
+{
+  "rfc": "0025",
+  "gate": "G4/G7",
+  "script": "bin/debug/planet_runtime_probe.py --compare",
+  "baseline_commit": "b9999c45ca4528129a60dc035e34f2597ecd992a",
+  "current_commit": "b01f3e99ab35953132a48c0ef5e2856e5318c8aa",
+  "matched_worlds": [
+    {
+      "seed": 1550906343,
+      "node_density": 1.0,
+      "planned_age_myr": 0.0,
+      "target_age_myr": 0.0
+    }
+  ],
+  "checks": {
+    "matched_default_cohort": true,
+    "defaults_density_0.5_within_budget": true,
+    "active_density_0.5_within_1_15x_same_seed_default": true,
+    "active_cohort_present": true,
+    "active_pairs_complete": true,
+    "animation_controls_snapshot_within_1_15x_default": true,
+    "no_new_persistent_arrays": true,
+    "start_ages_and_densities_match": true,
+    "save_size_increase_negligible": true
+  },
+  "pass": true,
+  "rows": [
+    {
+      "kind": "defaults",
+      "climate_density": 0.5,
+      "baseline_median_seconds": 0.39492137503111735,
+      "current_median_seconds": 0.3903402500436641,
+      "ratio": 0.9883999062165418,
+      "baseline_relative_iqr": 0.05232022441803283,
+      "current_relative_iqr": 0.04415773677693419,
+      "tolerance": 0.1569606732540985,
+      "pass": true
+    },
+    {
+      "kind": "animation-frame-controls-snapshot",
+      "baseline_default_median_seconds": 2.7542002499103546e-05,
+      "current_active_median_seconds": 2.775003667920828e-05,
+      "active_over_default_ratio": 1.0075533425759984,
+      "gate_ratio": 1.15,
+      "pass": true
+    }
+  ],
+  "active_rows": [
+    {
+      "kind": "all-controls-active-vs-same-seed-default",
+      "climate_density": 0.5,
+      "ratios": [
+        0.5547648288660606
+      ],
+      "median_active_over_default_ratio": 0.5547648288660606,
+      "gate_ratio": 1.15,
+      "pass": true
+    }
+  ],
+  "persistent_arrays": {
+    "baseline": [
+      0
+    ],
+    "current": [
+      0
+    ]
+  },
+  "save_size_bytes": {
+    "baseline_default_max": 1071473,
+    "current_default_max": 1071692,
+    "delta": 219,
+    "current_active_max": 1070952
+  }
+}

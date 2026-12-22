@@ -175,22 +175,33 @@ def test_rust_and_numpy_fallback_match_to_roundoff(monkeypatch):
     land = xyz[:, 0] > 0.0
     terrain = np.where(land, 1500.0 * np.exp(-0.5 * ((xyz[:, 0] - 0.4) / 0.2) ** 2), 0.0)
 
-    native = climate_wind.compute_seasonal_winds(
-        terrain, land, 23.5, climate_density=1.0, geometry=geom
-    )
-    monkeypatch.setattr(_climate_rust, "has_kernel", lambda _name: False)
-    monkeypatch.setattr(fluid_dynamics_healpix, "_rust_cfd", None)
-    fallback = climate_wind.compute_seasonal_winds(
-        terrain, land, 23.5, climate_density=1.0, geometry=geom
-    )
+    def fallback_for(**kwargs):
+        with monkeypatch.context() as patch:
+            patch.setattr(_climate_rust, "has_kernel", lambda _name: False)
+            patch.setattr(fluid_dynamics_healpix, "_rust_cfd", None)
+            return climate_wind.compute_seasonal_winds(
+                terrain, land, 23.5, climate_density=1.0, geometry=geom, **kwargs
+            )
 
-    for s_nat, s_fb in zip(native.seasons, fallback.seasons, strict=True):
-        np.testing.assert_allclose(s_nat.u, s_fb.u, rtol=1e-11, atol=1e-11)
-        np.testing.assert_allclose(s_nat.v, s_fb.v, rtol=1e-11, atol=1e-11)
-        np.testing.assert_allclose(s_nat.u_eff, s_fb.u_eff, rtol=1e-11, atol=1e-11)
-        assert abs(s_nat.max_force_residual - s_fb.max_force_residual) < 1e-12
-    np.testing.assert_allclose(native.annual_wind_u, fallback.annual_wind_u, rtol=1e-11, atol=1e-11)
-    np.testing.assert_allclose(native.annual_wind_v, fallback.annual_wind_v, rtol=1e-11, atol=1e-11)
+    for kwargs in (
+        {},
+        dict(
+            omega_rad_s=5.0e-5, pressure_factor=0.8, year_factor_land=1.1,
+            year_factor_ocean=0.9, spectral_gain=1.05, greenhouse_optical_depth=0.9,
+            solar_multiplier=1.3,
+        ),
+    ):
+        native = climate_wind.compute_seasonal_winds(
+            terrain, land, 23.5, climate_density=1.0, geometry=geom, **kwargs
+        )
+        fallback = fallback_for(**kwargs)
+        for s_nat, s_fb in zip(native.seasons, fallback.seasons, strict=True):
+            np.testing.assert_allclose(s_nat.u, s_fb.u, rtol=1e-11, atol=1e-11)
+            np.testing.assert_allclose(s_nat.v, s_fb.v, rtol=1e-11, atol=1e-11)
+            np.testing.assert_allclose(s_nat.u_eff, s_fb.u_eff, rtol=1e-11, atol=1e-11)
+            assert abs(s_nat.max_force_residual - s_fb.max_force_residual) < 1e-12
+        np.testing.assert_allclose(native.annual_wind_u, fallback.annual_wind_u, rtol=1e-11, atol=1e-11)
+        np.testing.assert_allclose(native.annual_wind_v, fallback.annual_wind_v, rtol=1e-11, atol=1e-11)
 
 
 def test_wind_model_seam_and_input_validation():
@@ -248,6 +259,7 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dx_m,
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
+            7.2921e-5,
         )
     with pytest.raises(ValueError, match="WindModel"):
         rust.solve_seasonal_winds_rs(
@@ -265,6 +277,7 @@ def test_wind_model_seam_and_input_validation():
             geom.grid.neighbour_dx_m,
             geom.grid.neighbour_dy_m,
             geom.grid.gradient_inv,
+            7.2921e-5,
         )
 
 
@@ -379,3 +392,26 @@ def test_matches_g3b_wind_fields_and_params_json(monkeypatch):
     )
     assert np.isfinite(bright_sun.annual_wind_u).all() and np.isfinite(bright_sun.annual_wind_v).all()
     assert float(np.max(np.abs(bright_sun.annual_wind_u - prod.annual_wind_u))) > 0.05
+
+
+def test_zonal_pressure_belts_shift_with_rotation():
+    z = np.array([math.sin(math.radians(30.0))])
+    earth = climate_wind._zonal_surface_pressure(z, 0.0, np.zeros(1), 70.0, 30.0, 60.0)
+    slow = climate_wind._zonal_surface_pressure(z, 0.0, np.zeros(1), 70.0, 60.0, 80.0)
+    assert slow[0] < earth[0]
+
+
+def test_day_length_and_pressure_damping_change_seasonal_winds():
+    geom = climate_wind.wind_geometry_for_density(1.0)
+    terrain = np.zeros(geom.grid.npix, dtype=np.float64)
+    land = geom.grid.world_xyz[:, 0] > 0.2
+    base = climate_wind.compute_seasonal_winds(terrain, land, 23.5, geometry=geom)
+    slow = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, geometry=geom,
+        omega_rad_s=climate_wind._CORIOLIS_OMEGA_RAD_S * 0.5,
+    )
+    damped = climate_wind.compute_seasonal_winds(
+        terrain, land, 23.5, geometry=geom, pressure_factor=2.0,
+    )
+    assert np.max(np.abs(slow.annual_wind_u - base.annual_wind_u)) > 1e-3
+    assert np.max(np.abs(damped.annual_wind_u - base.annual_wind_u)) > 1e-4

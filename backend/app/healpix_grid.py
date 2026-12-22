@@ -134,6 +134,7 @@ class HealpixGrid:
     neighbour_dy_m: np.ndarray  # (npix, 8) each valid neighbour's offset along `north`, meters
     gradient_inv: np.ndarray  # (npix, 2, 2) precomputed (A^T A)^-1 for the least-squares gradient fit -- see fluid_dynamics_healpix.gradient
     _healpix: HEALPix
+    planet_radius_m: float = PLANET_RADIUS_M
 
     @property
     def order_scheme(self) -> str:
@@ -159,14 +160,17 @@ def _lonlat_to_xyz(lon_rad: np.ndarray, lat_rad: np.ndarray) -> np.ndarray:
     return np.stack([coslat * np.cos(lon_rad), coslat * np.sin(lon_rad), np.sin(lat_rad)], axis=-1)
 
 
-def _great_circle_distance_m(a_lon: np.ndarray, a_lat: np.ndarray, b_lon: np.ndarray, b_lat: np.ndarray) -> np.ndarray:
+def _great_circle_distance_m(
+    a_lon: np.ndarray, a_lat: np.ndarray, b_lon: np.ndarray, b_lat: np.ndarray,
+    planet_radius_m: float = PLANET_RADIUS_M,
+) -> np.ndarray:
     a_xyz = _lonlat_to_xyz(a_lon, a_lat)
     b_xyz = _lonlat_to_xyz(b_lon, b_lat)
     dot = np.clip(np.sum(a_xyz * b_xyz, axis=-1), -1.0, 1.0)
-    return np.arccos(dot) * PLANET_RADIUS_M
+    return np.arccos(dot) * planet_radius_m
 
 
-def build(nside: int) -> HealpixGrid:
+def build(nside: int, planet_radius_m: float = PLANET_RADIUS_M) -> HealpixGrid:
     hp = HEALPix(nside=nside, order="nested")
     npix = hp.npix
     pix = np.arange(npix)
@@ -183,11 +187,13 @@ def build(nside: int) -> HealpixGrid:
     safe_neighbours = np.where(valid, raw_neighbours, 0)  # placeholder index, masked out via `valid` everywhere it's read
     neighbour_lon = lon_rad[safe_neighbours]
     neighbour_lat = lat_rad[safe_neighbours]
-    distance = _great_circle_distance_m(lon_rad[:, None], lat_rad[:, None], neighbour_lon, neighbour_lat)
+    distance = _great_circle_distance_m(
+        lon_rad[:, None], lat_rad[:, None], neighbour_lon, neighbour_lat, planet_radius_m,
+    )
     distance = np.where(valid, distance, np.inf)
 
     pixel_area_sr = float(hp.pixel_area.to_value(u.steradian))
-    pixel_area_m2 = pixel_area_sr * PLANET_RADIUS_M**2
+    pixel_area_m2 = pixel_area_sr * planet_radius_m**2
 
     # Local tangent-plane basis per pixel -- "east" tangent to the local latitude circle,
     # "north" completing a right-handed (east, north, outward) frame. Falls back to a
@@ -206,8 +212,8 @@ def build(nside: int) -> HealpixGrid:
     # fraction of a percent at real HEALPix neighbour separations (a few hundred km against a
     # 6371km radius -- see fluid_dynamics_healpix.py's own module docstring).
     delta = world_xyz[raw_neighbours.clip(min=0)] - world_xyz[:, None, :]
-    neighbour_dx_m = np.einsum("nkj,nj->nk", delta, east) * PLANET_RADIUS_M
-    neighbour_dy_m = np.einsum("nkj,nj->nk", delta, north) * PLANET_RADIUS_M
+    neighbour_dx_m = np.einsum("nkj,nj->nk", delta, east) * planet_radius_m
+    neighbour_dy_m = np.einsum("nkj,nj->nk", delta, north) * planet_radius_m
     neighbour_dx_m = np.where(valid, neighbour_dx_m, 0.0)
     neighbour_dy_m = np.where(valid, neighbour_dy_m, 0.0)
 
@@ -251,6 +257,7 @@ def build(nside: int) -> HealpixGrid:
         neighbour_dy_m=neighbour_dy_m.astype(np.float32),
         gradient_inv=gradient_inv.astype(np.float32),
         _healpix=hp,
+        planet_radius_m=float(planet_radius_m),
     )
 
 

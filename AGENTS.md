@@ -55,7 +55,7 @@ Run from the repo root (or worktree root).
 
 - **One issue branch and worktree per issue, branched off `origin/main`.** Name the branch
   `<agent>/issue-<N>-<slug>`, where `<agent>` is the short identifier of the agent/tool
-  doing the work (for example, `claude`, `codex`, `gemini`, or `muse`). Use your own identifier; don't
+  doing the work (for example, `claude`, `codex`, `gemini`, `muse`, or `opencode`). Use your own identifier; don't
   present yourself as another agent. The [`worktree` skill](.agents/skills/worktree/SKILL.md)
   owns where worktrees go (agents scoped to the workspace root, such as `gemini`, use
   `worktrees/<name>`; others use `../mantle-bloom-<name>`), their names and the creation
@@ -114,7 +114,8 @@ Run from the repo root (or worktree root).
   `~/mantle-bloom-captures/<rfc-or-issue>/` with a `SHA256SUMS` file beside them. To get
   them or a private note to another machine, use the `b2-saves` skill.
 - Tool-agnostic skills for these workflows are in `.agents/skills/`; Claude Code's
-  `.claude/skills` links there. Any coding agent working in this repo can use them:
+  `.claude/skills` links there, and OpenCode reads `.agents/skills/` directly. Any coding agent
+  working in this repo can use them:
   `explore-problem`, `create-issue`, `start-issue`, `worktree`,
   `start-rfc`, `continue-rfc`, `edit-rfc`, `project-management`, `compute-budget`,
   `replay-ab`, `b2-saves`, `peer-review`, `pre-push-check`, `rfc-authoring`, `rfc-review`,

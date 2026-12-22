@@ -60,6 +60,9 @@ def smooth_biome_field_blend(
     axial_tilt_deg: float,
     has_sea_ice: np.ndarray | None = None,
     sea_ice_weight: np.ndarray | None = None,
+    pressure_factor: float = 1.0,
+    year_factor: float = 1.0,
+    planet_radius_km: float = 6371.0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Smoothed biome classification plus the top-two soft blend over (H, W) grids:
     `(winner_ids, winner_share, runner_up_ids)`, as `biomes.smooth_biome_field_blend` returns.
@@ -76,6 +79,9 @@ def smooth_biome_field_blend(
         float(axial_tilt_deg),
         None if has_sea_ice is None else _bool(has_sea_ice),
         None if sea_ice_weight is None else _f64(sea_ice_weight),
+        float(pressure_factor),
+        float(year_factor),
+        float(planet_radius_km),
     )
 
 

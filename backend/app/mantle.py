@@ -21,14 +21,26 @@ PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 KM_PER_CM = 1e-5
 
 
-def cm_per_yr_to_rad_per_yr(cm_per_yr: float) -> float:
-    return (cm_per_yr * KM_PER_CM) / PLANET_RADIUS_KM
+def cm_per_yr_to_rad_per_yr(cm_per_yr: float, planet_radius_km: float = PLANET_RADIUS_KM) -> float:
+    return (cm_per_yr * KM_PER_CM) / planet_radius_km
 
 
-def rad_per_yr_to_cm_per_yr(rad_per_yr: float) -> float:
+def rad_per_yr_to_cm_per_yr(rad_per_yr: float, planet_radius_km: float = PLANET_RADIUS_KM) -> float:
     """Inverse of `cm_per_yr_to_rad_per_yr` -- a plate's `|omega|` as a surface speed at the
     planet's radius, for human-readable diagnostics (the Plate Inspector, /world/plates)."""
-    return (rad_per_yr * PLANET_RADIUS_KM) / KM_PER_CM
+    return (rad_per_yr * planet_radius_km) / KM_PER_CM
+
+
+def rate_for_radius(rate_rad_per_yr: float, planet_radius_km: float = PLANET_RADIUS_KM) -> float:
+    """The angular rate for the same physical surface speed (cm/yr) at `planet_radius_km`.
+
+    Module rate constants are kept at Earth's radius for old callers and diagnostics; a
+    world/plate converts them through this helper so a 2R world's 15 cm/yr rail stays
+    15 cm/yr rather than becoming 30 cm/yr (RFC 0025 §1).
+    """
+    if planet_radius_km == PLANET_RADIUS_KM:
+        return rate_rad_per_yr
+    return rate_rad_per_yr * (PLANET_RADIUS_KM / float(planet_radius_km))
 
 
 MANTLE_FLOW_REFERENCE_RATE = cm_per_yr_to_rad_per_yr(4.0)
@@ -92,7 +104,9 @@ def generate_convection_centers(
     rng: np.random.Generator,
     n_centers: int = 8,
     reference_rate: float = MANTLE_FLOW_REFERENCE_RATE,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> list[ConvectionCenter]:
+    reference_rate = rate_for_radius(reference_rate, planet_radius_km)
     centers = []
     for _ in range(n_centers):
         face = _CUBE_FACES[rng.integers(0, len(_CUBE_FACES))]
@@ -138,20 +152,24 @@ def flow_at(xyz: np.ndarray, centers: list[ConvectionCenter]) -> np.ndarray:
 # fit to an implausibly large strength, competing with another to cancel at the few points
 # that see both.
 FIT_CENTER_FALLOFF_RAD = 0.55
-FIT_CENTER_STRENGTH_CAP = 4.0 * MANTLE_FLOW_REFERENCE_RATE
 
 
-def fit_center_strengths(points: np.ndarray, targets: np.ndarray, positions: np.ndarray) -> list[ConvectionCenter]:
+def fit_center_strengths(
+    points: np.ndarray, targets: np.ndarray, positions: np.ndarray,
+    *, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> list[ConvectionCenter]:
     """Convection centers at fixed `positions` (k, 3) whose summed `flow_at` best matches
     `targets` (n, 3) at `points` (n, 3). `flow_at` is linear in each center's strength for a
     fixed position and falloff, so this is an ordinary linear least-squares solve;
     `np.linalg.lstsq`'s minimum-norm solution keeps centers too far from every sample point to
-    matter near zero. Strengths are clipped to `FIT_CENTER_STRENGTH_CAP`."""
+    matter near zero. Strengths are clipped to four times the reference rate scaled to
+    `planet_radius_km`."""
     a = np.zeros((len(points) * 3, len(positions)))
     for j, position in enumerate(positions):
         a[:, j] = flow_at(points, [ConvectionCenter(position=position, strength=1.0, falloff=FIT_CENTER_FALLOFF_RAD)]).reshape(-1)
     strengths, *_ = np.linalg.lstsq(a, np.asarray(targets, dtype=float).reshape(-1), rcond=None)
-    strengths = np.clip(strengths, -FIT_CENTER_STRENGTH_CAP, FIT_CENTER_STRENGTH_CAP)
+    cap = 4.0 * rate_for_radius(MANTLE_FLOW_REFERENCE_RATE, planet_radius_km)
+    strengths = np.clip(strengths, -cap, cap)
     return [ConvectionCenter(position=np.asarray(p, dtype=float), strength=float(s), falloff=FIT_CENTER_FALLOFF_RAD) for p, s in zip(positions, strengths)]
 
 
@@ -164,6 +182,7 @@ def build_warmup_centres(
     falloff_rad: float = WARMUP_FALLOFF_RAD,
     offset_m: float = WARMUP_OFFSET_M,
     ref_length_m: float = WARMUP_REF_LENGTH_M,
+    planet_radius_m: float = PLANET_RADIUS_M,
 ) -> list[ConvectionCenter]:
     """Build Phase 1d's fixed mantle-frame downwelling `ConvectionCenter`s from initial-slab
     front midpoints, unit normals pointing toward the overriding (upper) plate, and front
@@ -194,7 +213,7 @@ def build_warmup_centres(
     if np.any(lengths_arr < 0.0):
         raise ValueError("lengths_m must be non-negative")
 
-    offset_rad = float(offset_m) / PLANET_RADIUS_M
+    offset_rad = float(offset_m) / float(planet_radius_m)
     centres: list[ConvectionCenter] = []
     for midpoint, upper_normal, length_m in zip(midpoints_arr, normals_arr, lengths_arr):
         mid_norm = float(np.linalg.norm(midpoint))
@@ -211,7 +230,8 @@ def build_warmup_centres(
             direction = tangent / tangent_norm
             position = np.cos(offset_rad) * m_unit + np.sin(offset_rad) * direction
             position = position / np.linalg.norm(position)
-        raw_strength = -float(k_warm) * MANTLE_FLOW_REFERENCE_RATE * (float(length_m) / float(ref_length_m))
+        reference_rate = rate_for_radius(MANTLE_FLOW_REFERENCE_RATE, float(planet_radius_m) / 1000.0)
+        raw_strength = -float(k_warm) * reference_rate * (float(length_m) / float(ref_length_m))
         strength = 0.0 if raw_strength == 0.0 else raw_strength
         centres.append(ConvectionCenter(position=position, strength=strength, falloff=float(falloff_rad)))
     return centres
@@ -436,7 +456,12 @@ def world_flow_at(
         k_warm = effective_warmup_k(world)
         if k_warm > 0.0:
             weight = _resolve_world_warmup_weight(world, warmup_step_weight, dt_yr)
-            base = base + warmup_flow_at(xyz, world.warmup_centres, weight=weight, k_warm=k_warm)
+            clip_speed = rate_for_radius(
+                WARMUP_CLIP_SPEED, float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM)),
+            )
+            base = base + warmup_flow_at(
+                xyz, world.warmup_centres, weight=weight, k_warm=k_warm, clip_speed=clip_speed,
+            )
     return base
 
 
@@ -467,7 +492,17 @@ def fit_euler_pole(points: np.ndarray, velocities: np.ndarray) -> np.ndarray:
     return omega
 
 
-def clamp_rate(omega: np.ndarray, min_rate: float = MIN_PLATE_RATE, max_rate: float = MAX_PLATE_RATE) -> np.ndarray:
+def clamp_rate(
+    omega: np.ndarray,
+    min_rate: float | None = None,
+    max_rate: float | None = None,
+    *,
+    planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
+    if min_rate is None:
+        min_rate = rate_for_radius(MIN_PLATE_RATE, planet_radius_km)
+    if max_rate is None:
+        max_rate = rate_for_radius(MAX_PLATE_RATE, planet_radius_km)
     rate = np.linalg.norm(omega)
     if rate < 1e-15:
         return omega

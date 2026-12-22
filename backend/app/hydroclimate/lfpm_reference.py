@@ -11,7 +11,6 @@ from scipy.sparse import bmat, coo_matrix, diags
 from scipy.sparse.linalg import spsolve
 
 from ..healpix_faces import HealpixFaces
-from ..healpix_grid import PLANET_RADIUS_M
 
 # Largest accepted per-cell recycling, equal to the Rust kernel's `RECYCLING_MAX`. Evapotranspiration of a
 # share e of the rain reaching the ground needs recycling = e / (1 + e) <= 0.5. The old 0.35 cap read
@@ -161,7 +160,7 @@ def solve_lfpm_reference(faces: HealpixFaces, normal_wind_m_s, diffusivity_m2_s,
     stability. Failure to stabilize is an error rather than a silently accepted result.
     """
     n = 12 * faces.nside**2
-    area = 4 * np.pi * PLANET_RADIUS_M**2 / n
+    area = 4 * np.pi * faces.planet_radius_m**2 / n
     transport = transport_matrix(faces, normal_wind_m_s, diffusivity_m2_s) / area
     return solve_lfpm_matrix(transport, beta, tau_c_s, tau_f_s, evaporation_kg_m2_s,
                              recycling, evap_rate_s, saturation_kg_m2, max_iterations)

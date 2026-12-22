@@ -1,14 +1,16 @@
 ---
 name: peer-review
-description: Coordinate independent multi-agent reviews on a pull request, RFC, issue, diagnostic setup, or implementation plan across Antigravity, Claude Code, Codex, and Muse Code, preferring headless CLI reviewers with open-window fallback and workspace cleanup.
+description: Coordinate independent multi-agent reviews on a pull request, RFC, issue, diagnostic setup, or implementation plan across Antigravity, Claude Code, Codex, DeepSeek (DeepInfra via OpenCode), and Muse Code, preferring headless CLI reviewers with open-window fallback and workspace cleanup.
 ---
 
 # Multi-agent peer review
 
 Use this skill when the user asks an author agent to request independent code reviews from
-other agents (`antigravity`, `claude`, `codex`, `muse`) with chosen models and reasoning
-levels, or when an agent is asked to stand by for or perform one of those reviews. For an
-RFC pull request, reviewers also follow [`rfc-review`](../rfc-review/SKILL.md).
+other agents (`antigravity`, `claude`, `codex`, `deepseek`, `muse`) with chosen models and reasoning
+levels, or when an agent is asked to stand by for or perform one of those reviews. `deepseek`
+runs DeepSeek models through DeepInfra using the OpenCode CLI (`opencode`), and also accepts the
+aliases `deepinfra` and `opencode`. For an RFC pull request, reviewers also follow
+[`rfc-review`](../rfc-review/SKILL.md).
 
 State lives in `$(git rev-parse --git-common-dir)/mantle-bloom-handoff/reviews/pr-<N>.json`,
 which all worktrees on the machine share and which never enters Git. (Note: file locking uses
@@ -42,10 +44,10 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
    Use `--model=standard` or `--model=advanced` (on `request` or as `AGENT:standard` /
    `AGENT:advanced`) instead of typing model IDs by hand:
 
-   | Tier | Gemini (`antigravity`) | Codex (`codex`) | Claude (`claude`) | Muse (`muse`) |
-   |---|---|---|---|---|
-   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `sonnet` | `muse-wonder-1.0` |
-   | `advanced` | `gemini-4-neon-high` | `gpt-6.2-sol` | `opus` | `muse-wonder-1.0` |
+   | Tier | Gemini (`antigravity`) | Codex (`codex`) | Claude (`claude`) | Muse (`muse`) | DeepSeek (`deepseek`) |
+   |---|---|---|---|---|---|
+   | `standard` | `gemini-4-hydrogen-medium` | `gpt-6-luna` | `sonnet` | `muse-wonder-1.0` | `deepinfra/deepseek-ai/DeepSeek-V4.1-Flash-1214` |
+   | `advanced` | `gemini-4-neon-high` | `gpt-6.2-sol` | `opus` | `muse-wonder-1.0` | `deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813` |
 
    In the default headless CLI mode, reviewers are spawned immediately in the background. A
    headless reviewer has no one to approve its commands, so the spawn grants what the brief
@@ -59,6 +61,11 @@ POSIX `fcntl`, applicable to macOS and Linux development hosts).
      to the git common dir and the review state/output directories.
    - `agy` runs with `--output-format stream-json` and `--add-dir` for the git common dir and
      review state/output directories.
+   - `opencode run` runs DeepSeek with `--model <provider/model>[#<reasoning>]`, `--agent build`,
+     `--format json`, `--auto`, and `--archived` (so review sessions stay out of the session list).
+     Unlike Claude's allow-list and Codex's `workspace-write` sandbox, `--auto` on the default
+     `build` agent can run host commands and write outside the review tree; use a DeepSeek reviewer
+     only on trusted PRs. The review brief still forbids `gh pr review` and `gh pr merge`.
 
    A review tree left from an earlier round of the same PR is moved to the PR's current head.
    If that tree has changes in it, the request refuses rather than overwriting them.

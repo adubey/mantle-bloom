@@ -3,8 +3,8 @@ import copy
 import numpy as np
 import pytest
 
-from app import faults, geometry, plates
-from app.hydroclimate import erosion
+from app import faults, geometry, planet, plates
+from app.hydroclimate import erosion, hydrology
 from app.elevation_lines import MAX_ELEVATION_M, MIN_ELEVATION_M
 from app.world import World, generate_world
 
@@ -1355,3 +1355,95 @@ def test_a_reference_blended_with_the_unset_sentinel_counts_as_no_uplift(monkeyp
     np.testing.assert_allclose(
         plates.collect_all_channel_depth(blended.plates), plates.collect_all_channel_depth(still.plates)
     )
+
+
+def test_submarine_erosion_pressure_depth_follows_sea_level_datum():
+    elevation = np.array([1000.0, 2900.0, 4000.0])
+    is_ocean = np.array([True, True, True])
+    slope = np.full(3, 0.05)
+    at_zero = erosion.submarine_erosion_amount(elevation, slope, is_ocean, dt_myr=1.0)
+    at_3000 = erosion.submarine_erosion_amount(
+        elevation, slope, is_ocean, dt_myr=1.0, sea_level_m=3000.0,
+    )
+    assert at_zero[0] == at_zero[1] == at_zero[2]
+    assert at_3000[0] > at_3000[1] > at_3000[2] == pytest.approx(at_zero[2])
+
+
+def test_beach_sediment_shallow_shelf_follows_sea_level_datum():
+    points = np.array([[1.0, 0.0, 0.0], [np.cos(0.01), np.sin(0.01), 0.0]])
+    elevation = np.array([1000.0, 1000.0])
+    is_ocean = np.array([True, True])
+    deposit = np.array([10.0, 0.0])
+    legacy = erosion._spread_beach_sediment(points, elevation, is_ocean, deposit, sea_level_m=0.0)
+    shifted = erosion._spread_beach_sediment(points, elevation, is_ocean, deposit, sea_level_m=3000.0)
+    assert legacy[1] > 0.0 and legacy[0] < 10.0
+    assert shifted[0] == pytest.approx(10.0) and shifted[1] == 0.0
+
+
+def test_shoreline_datum_ignores_unrelated_forcing_controls():
+    world = World(seed=0, sea_level_m=300.0, moon_count=2, day_length_hours=24.0)
+    assert planet.shoreline_datum_m(world) == 0.0
+    world.water_inventory_multiplier = 2.0
+    assert planet.shoreline_datum_m(world) == 300.0
+
+
+def test_coastal_erosion_follows_supplied_sea_level_datum():
+    elevation = np.array([0.0, 1000.0])
+    temperature = np.full(2, 30.0)
+    at_zero = erosion.coastal_erosion_amount(elevation, temperature, 1.0)
+    at_1000 = erosion.coastal_erosion_amount(elevation, temperature, 1.0, sea_level_m=1000.0)
+    assert at_zero[0] > 0.0 and at_zero[1] == 0.0
+    assert at_1000[0] == 0.0 and at_1000[1] > 0.0
+
+
+def test_tidal_factor_scales_only_the_wave_term():
+    elevation = np.array([0.0])
+    temperature = np.array([erosion.COASTAL_FROST_PEAK_C])
+    base = erosion.coastal_erosion_amount(elevation, temperature, 1.0)
+    doubled = erosion.coastal_erosion_amount(elevation, temperature, 1.0, tidal_factor=2.0)
+    assert doubled[0] - base[0] == pytest.approx(erosion.COASTAL_EROSION_WAVE_RATE_M_PER_MYR)
+
+
+def test_capture_in_lakes_retains_everything_on_wet_land_nodes():
+    # #1285: lake nodes retain fully; ocean, dry land and shallow-film nodes keep their fraction.
+    lake_depth = np.array([0.0, 5.0, 5.0, 0.0])
+    is_ocean = np.array([False, False, True, False])
+    retain = np.array([0.1, 0.2, 0.3, 0.0])
+    out = erosion._capture_in_lakes(retain, lake_depth, is_ocean)
+    assert out.tolist() == [0.1, 1.0, 0.3, 0.0]
+
+
+def test_route_downstream_conserves_at_full_retention_on_a_lake():
+    # A chain 0 -> 1 -> 2 -> ocean where node 1 is a lake that keeps everything: nothing reaches
+    # the sea, and every unit of source is accounted for.
+    elevation = np.array([40.0, 30.0, 20.0, -5.0])
+    is_ocean = np.array([False, False, False, True])
+    flow_target = np.array([1, 2, 3, -1])
+    source = np.array([1.0, 1.0, 1.0, 0.0])
+    retain = np.array([0.0, 1.0, 0.0, 0.0])
+    through, deposited = hydrology.route_downstream(elevation, is_ocean, flow_target, source, retain_fraction=retain)
+    assert deposited[1] == 2.0
+    assert deposited[3] == 1.0  # only node 2's own source gets past the lake
+    assert through[2] == 1.0
+    assert deposited.sum() == pytest.approx(source.sum(), abs=1e-15)
+
+
+def test_apply_erosion_with_lake_sediment_capture_still_closes_the_ledgers():
+    # #1285: capture changes where sediment settles, never how much. Same closure checks as the
+    # default path, and the option is off (class default) unless a world asks for it.
+    from app import continental_ledger
+
+    world = generate_world(seed=3, num_plates=8)
+    assert World.lake_sediment_capture is False  # the class default; only generation turns it on
+    world.lake_sediment_capture = True
+    for _ in range(2):
+        tracked_before = _tracked_continental_m3(world)
+        result = erosion.apply_erosion(world, years=5_000_000)
+        budget = result.budget
+        assert np.isclose(budget["deposited_m3"], budget["removed_m3"], rtol=1e-9)
+        assert np.isclose(
+            budget["continental_deposited_m3"] + budget["continental_discarded_m3"],
+            budget["continental_removed_m3"], rtol=1e-9,
+        )
+        assert np.isclose(_tracked_continental_m3(world), tracked_before, rtol=1e-12)
+    assert continental_ledger.inventories(world)["continental_sediment_on_oceanic_hosts_m3"] >= 0.0

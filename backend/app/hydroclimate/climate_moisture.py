@@ -158,15 +158,19 @@ class SeasonalMoistureResult:
     interface_residual: float
 
 
-@lru_cache(maxsize=8)
-def build_moisture_geometry(wind_nside: int, target_shape: tuple[int, int]) -> MoistureGridGeometry:
+@lru_cache(maxsize=16)
+def build_moisture_geometry(
+    wind_nside: int, target_shape: tuple[int, int], planet_radius_m: float = 6371000.0,
+) -> MoistureGridGeometry:
     """Build static geometry once per resolution, including 16×16 overlap samples."""
     # Keep the moisture solve at nside 32 for every wind resolution. At nside
     # 128, its 16 children are conservatively remapped to each moisture parent.
-    fine = build(wind_nside)
-    coarse = build(32) if wind_nside == 128 else fine
+    fine = build(wind_nside, planet_radius_m=planet_radius_m)
+    coarse = build(32, planet_radius_m=planet_radius_m) if wind_nside == 128 else fine
     east, north = geographic_frame(coarse.world_xyz, coarse.lon_rad)
-    transport = prepare_dual_transport(coarse, build_transport_faces(coarse.nside), east, north)
+    transport = prepare_dual_transport(
+        coarse, build_transport_faces(coarse.nside, planet_radius_m=planet_radius_m), east, north,
+    )
     pairs = transport.pairs[transport.adv_indices]
     edge_ids = np.arange(len(pairs))
     incidence = coo_matrix(
@@ -176,7 +180,9 @@ def build_moisture_geometry(wind_nside: int, target_shape: tuple[int, int]) -> M
     ).tocsr()
     reduced_incidence = incidence[:-1]
     laplacian = (reduced_incidence @ reduced_incidence.T).tocsc()
-    ring = sample_ring_neighbors(coarse, east, north, 500.0)
+    from .. import planet
+
+    ring = sample_ring_neighbors(coarse, east, north, 500.0, angular_radius=planet.RELIEF_RING_RAD)
     latitudes, groups = np.unique(coarse.lat_rad, return_inverse=True)
     mass_map, target_areas = area_remap(fine, target_shape)
     for array in (ring, latitudes, groups, target_areas, mass_map.data, mass_map.indices, mass_map.indptr):
@@ -264,6 +270,8 @@ def _solve_season(
     initial_state: np.ndarray | None = None,
     paired_preconditioner: bool = False,
     coarse_start: bool = False,
+    surface_pressure_pa: float | None = None,
+    year_factor_ocean: float = 1.0,
 ) -> lfpm.LFPMSolution:
     u, v, speed = restrict_wind_to_parent(snapshot, wind_geometry, geometry.coarse)
     u, v = u * params.c_adv, v * params.c_adv
@@ -276,7 +284,9 @@ def _solve_season(
     # Match the G4 operation order before the coupled glacier march (#1110).
     beta = np.maximum(params.beta_min, terrain_beta * convergence_beta * marine_beta)
 
-    offset = 8.0 * np.sin(snapshot.declination_rad) * geometry.coarse.world_xyz[:, 2]
+    # RFC 0025 §8: the moisture seasonal offset carries the ocean year factor only;
+    # pressure damping enters the seasonal amplitudes elsewhere and the saturation cap.
+    offset = 8.0 * np.sin(snapshot.declination_rad) * geometry.coarse.world_xyz[:, 2] * year_factor_ocean
     land_temp = surface.land_temperature_c + offset
     water_temp = np.where(surface.is_ocean, surface.sst_c + offset, land_temp)
     water_fraction = np.where(surface.is_ocean, 1.0, np.where(land_temp > 0.0, surface.land_water_fraction, 0.0))
@@ -284,10 +294,10 @@ def _solve_season(
     forcing = {
         "recycling": surface.recycling,
         "evap_rate_s": evaporation,
-        "saturation_kg_m2": lfpm.saturation_column(water_temp, params.hmix_m),
+        "saturation_kg_m2": lfpm.saturation_column(water_temp, params.hmix_m, surface_pressure_pa),
     }
     cloud_saturation = lfpm.saturation_column(
-        water_temp - closure.cloud_temperature_drop_c, params.hmix_m,
+        water_temp - closure.cloud_temperature_drop_c, params.hmix_m, surface_pressure_pa,
     )
     if layers.enabled:
         return _solve_layered_season(
@@ -473,8 +483,13 @@ def compute_seasonal_moisture(
     initial_states: tuple[np.ndarray, ...] | None = None,
     paired_preconditioner: bool = False,
     coarse_start: bool = False,
+    surface_pressure_pa: float | None = None,
+    year_factor_ocean: float = 1.0,
 ) -> SeasonalMoistureResult:
-    """Solve one zero-tilt season or two solstices and return effective annual rainfall."""
+    """Solve one zero-tilt season or two solstices and return effective annual rainfall.
+
+    `surface_pressure_pa=None` uses the Earth-pressure saturation cap.
+    """
     if len(winds) not in (1, 2):
         raise ValueError("expected one zero-tilt wind or two solstice winds")
     if params.wind_speed_multiplier != 1.0:
@@ -483,7 +498,9 @@ def compute_seasonal_moisture(
             replace(snapshot, u=snapshot.u * scale, v=snapshot.v * scale, u_eff=snapshot.u_eff * scale)
             for snapshot in winds
         )
-    geometry = build_moisture_geometry(wind_geometry.wind_nside, wind_geometry.target_shape)
+    geometry = build_moisture_geometry(
+        wind_geometry.wind_nside, wind_geometry.target_shape, wind_geometry.grid.planet_radius_m,
+    )
     _validate_surface(surface, geometry)
     terrain_beta = _terrain_beta(geometry.restrict(surface.terrain_m), params)
     marine_beta = _marine_beta(surface, geometry, params.gamma_sst)
@@ -492,7 +509,8 @@ def compute_seasonal_moisture(
     solve = partial(_solve_season, wind_geometry=wind_geometry, geometry=geometry,
                     surface=surface, terrain_beta=terrain_beta, marine_beta=marine_beta,
                     params=params, layers=layers, closure=closure,
-                    paired_preconditioner=paired_preconditioner, coarse_start=coarse_start)
+                    paired_preconditioner=paired_preconditioner, coarse_start=coarse_start,
+                    surface_pressure_pa=surface_pressure_pa, year_factor_ocean=year_factor_ocean)
     if len(winds) == 1:
         seasons = (solve(winds[0], initial_state=initial_states[0]),)
     else:

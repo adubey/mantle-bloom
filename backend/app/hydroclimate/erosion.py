@@ -72,7 +72,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import continental_ledger, cratons, faults, geometry, lithosphere, trace
+from .. import continental_ledger, cratons, faults, geometry, lithosphere, planet, trace
 from . import biomes, climate, glacier_erosion, hydrology, mobile_cover, river_substeps
 from ..elevation_lines import (
     ELEV_CHANGE_COASTAL_LEVELING,
@@ -348,7 +348,6 @@ COASTAL_FROST_WIDTH_C = 6.0
 # keeps the full amount locally rather than losing it. Exactly conserves the eroded total.
 MARINE_SEDIMENT_LOCAL_FRACTION = 0.35
 MARINE_SPREAD_RANGE_KM = 120.0
-MARINE_SPREAD_RANGE_RAD = MARINE_SPREAD_RANGE_KM / PLANET_RADIUS_KM
 MARINE_SPREAD_NEIGHBOR_COUNT = 8
 
 # Deposition, not just erosion -- eroded material has to go somewhere, and "wherever
@@ -400,7 +399,6 @@ WIND_TRANSPORT_DISTANCE_RAD = WIND_TRANSPORT_DISTANCE_KM / PLANET_RADIUS_KM
 # than losing it -- there's nowhere shallower to spread it to, not a reason to destroy mass.
 BEACH_DEPOSITION_LOCAL_FRACTION = 0.4
 BEACH_DEPOSITION_RANGE_KM = 150.0
-BEACH_DEPOSITION_RANGE_RAD = BEACH_DEPOSITION_RANGE_KM / PLANET_RADIUS_KM
 BEACH_SHELF_DEPTH_M = -200.0
 BEACH_SPREAD_NEIGHBOR_COUNT = 8
 
@@ -429,7 +427,6 @@ BEACH_SPREAD_NEIGHBOR_COUNT = 8
 # open coast sits near 0.5, a bay interior well below, a headland/peninsula tip above. Density-
 # independent (a radius count, not a fixed k).
 COASTAL_OPENNESS_RANGE_KM = 150.0
-COASTAL_OPENNESS_RANGE_RAD = COASTAL_OPENNESS_RANGE_KM / PLANET_RADIUS_KM
 
 # The single near-sea-level band the leveling pass operates on: |elevation - sea_level| within
 # COASTAL_LEVELING_BAND_M, both sides. Deliberately far shallower than COASTAL_EROSION_BAND_M
@@ -480,7 +477,6 @@ LEVELING_MIN_OPENNESS = 0.03
 # isn't fully swept clean); a pure source spreads in full. Whatever no sink had room for after
 # the last pass stays on the source (net-zero, no mass loss).
 INFILL_RANGE_KM = 120.0
-INFILL_RANGE_RAD = INFILL_RANGE_KM / PLANET_RADIUS_KM
 INFILL_SHELTER_REF = 0.5
 LEVELING_SPREAD_NEIGHBOR_COUNT = 48
 LEVELING_FILL_ITERS = 3
@@ -594,7 +590,6 @@ OVERFLOW_MAX_HOPS = 1024
 # `overloaded_root_delaminated_m3` -- distinct from suture-accretion delamination.
 OVERFLOW_STUCK_REASONS = ("pit", "closed_lake", "sea_floor", "hop_limit")
 OVERFLOW_SEARCH_RANGE_KM = 1000.0
-OVERFLOW_SEARCH_RANGE_RAD = OVERFLOW_SEARCH_RANGE_KM / PLANET_RADIUS_KM
 OVERFLOW_SEARCH_NEIGHBOR_COUNT = 128
 OVERFLOW_FILL_PASSES = OVERFLOW_SEARCH_NEIGHBOR_COUNT
 # Overflow carried under a glacier rides the ice rather than settling under it (the same rule
@@ -756,7 +751,8 @@ def _earthquake_erosion_multiplier(world: "World", points: np.ndarray) -> np.nda
     tree = cached_node_position_tree(world, points)
     # Every quake's neighbourhood in one radius query rather than one call per quake: a mature
     # world keeps thousands of recent quakes (#1042). Each row is applied in quake order, as before.
-    reach = np.array([EARTHQUAKE_EROSION_REACH_KM_PER_MW * q.magnitude / PLANET_RADIUS_KM for q in quakes])
+    radius_km = planet.radius_km(world)
+    reach = np.array([EARTHQUAKE_EROSION_REACH_KM_PER_MW * q.magnitude / radius_km for q in quakes])
     indptr, indices = tree.query_ball_point_csr(epicentres, reach)
     for row, (q, epi) in enumerate(zip(quakes, epicentres)):
         recency = np.clip(1.0 - (world.elapsed_years - q.birth_years) / max(retain_years, 1.0), 0.0, 1.0)
@@ -802,12 +798,16 @@ def compute_slope(points: np.ndarray, elevation: np.ndarray, world: "World | Non
     lowest_idx = neighbor_idx[rows, lowest_col]
 
     drop_m = np.clip(elevation - lowest_elevation, 0.0, None)
-    run_m = geometry.angular_distance(points, points[lowest_idx]) * PLANET_RADIUS_KM * 1000.0
+    radius_km = planet.radius_km(world) if world is not None else PLANET_RADIUS_KM
+    run_m = geometry.angular_distance(points, points[lowest_idx]) * radius_km * 1000.0
     run_m = np.maximum(run_m, 1.0)  # avoid a divide-by-zero for (near-)coincident points
     return drop_m / run_m, drop_m
 
 
-def submarine_erosion_amount(elevation: np.ndarray, slope: np.ndarray, is_ocean: np.ndarray, dt_myr: float) -> np.ndarray:
+def submarine_erosion_amount(
+    elevation: np.ndarray, slope: np.ndarray, is_ocean: np.ndarray, dt_myr: float,
+    *, sea_level_m: float = 0.0,
+) -> np.ndarray:
     """Meters eroded this step from submerged terrain by bottom currents and pressure-driven
     slope failure -- see SUBMARINE_EROSION_* constants for the reasoning. A current-driven
     baseline (slope alone) plus a term that scales with how deep the node still sits (water
@@ -815,15 +815,22 @@ def submarine_erosion_amount(elevation: np.ndarray, slope: np.ndarray, is_ocean:
     thing multiplied by `slope` so a flat abyssal plain erodes near zero and a steep,
     freshly-uplifted submarine scarp erodes fast. Zero on subaerial nodes (they get the ordinary
     subaerial sources instead). Not yet capped at the drop to the lowest neighbor -- apply_erosion
-    does that, jointly with coastal erosion, against whatever drop subaerial erosion left."""
-    depth_below_sea_m = np.clip(-elevation, 0.0, None)
+    does that, jointly with coastal erosion, against whatever drop subaerial erosion left.
+    Depth is measured from `sea_level_m` (default 0 m, the legacy Earth datum)."""
+    if sea_level_m == 0.0:
+        depth_below_sea_m = np.clip(-elevation, 0.0, None)
+    else:
+        depth_below_sea_m = np.clip(sea_level_m - elevation, 0.0, None)
     rate = SUBMARINE_EROSION_COEFFICIENT + SUBMARINE_PRESSURE_COEFFICIENT * np.clip(
         depth_below_sea_m / SUBMARINE_PRESSURE_REFERENCE_M, 0.0, 1.0
     )
     return np.where(is_ocean, rate * slope * dt_myr, 0.0)
 
 
-def coastal_erosion_amount(elevation: np.ndarray, temperature_c: np.ndarray, dt_myr: float) -> np.ndarray:
+def coastal_erosion_amount(
+    elevation: np.ndarray, temperature_c: np.ndarray, dt_myr: float, *, tidal_factor: float = 1.0,
+    sea_level_m: float = 0.0,
+) -> np.ndarray:
     """Meters eroded this step from the near-sea-level band (|elevation| within
     COASTAL_EROSION_BAND_M, tapering linearly to zero at the band edge) by wave attack and
     freeze-thaw frost shattering -- see COASTAL_EROSION_* constants. Wave attack is a flat rate
@@ -832,9 +839,9 @@ def coastal_erosion_amount(elevation: np.ndarray, temperature_c: np.ndarray, dt_
     sides of the shoreline, so it also gnaws at the crest of a mid-ocean range that rises into
     the band. Not relief-gated (unlike weathering) -- a flat wave-cut bench erodes as readily as
     a cliff. Not yet capped -- apply_erosion caps it jointly with submarine erosion."""
-    proximity = np.clip(1.0 - np.abs(elevation) / COASTAL_EROSION_BAND_M, 0.0, 1.0)
+    proximity = np.clip(1.0 - np.abs(elevation - sea_level_m) / COASTAL_EROSION_BAND_M, 0.0, 1.0)
     frost = np.exp(-(((temperature_c - COASTAL_FROST_PEAK_C) / COASTAL_FROST_WIDTH_C) ** 2))
-    rate = COASTAL_EROSION_WAVE_RATE_M_PER_MYR + COASTAL_FROST_MAX_RATE_M_PER_MYR * frost
+    rate = COASTAL_EROSION_WAVE_RATE_M_PER_MYR * tidal_factor + COASTAL_FROST_MAX_RATE_M_PER_MYR * frost
     return rate * proximity * dt_myr
 
 
@@ -889,6 +896,7 @@ def _apply_ice_load(
     rho_c: np.ndarray,
     sea_level_m: float,
     is_ocean: np.ndarray,
+    max_elevation_m: float = MAX_ELEVATION_M,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Move `elevation` (which carries `prior_deflection` of ice depression) to the
     depression this step's `glacier_depth` implies. Returns (new elevation, new deflection,
@@ -902,7 +910,7 @@ def _apply_ice_load(
     unloaded_bed = elevation - prior_deflection
     load = lithosphere.grounded_ice_load_kg_m2(glacier_depth, unloaded_bed, sea_level_m, is_ocean)
     target = lithosphere.ice_load_deflection(hc, hm, rho_c, load)
-    new_elevation = np.clip(unloaded_bed + target, MIN_ELEVATION_M, MAX_ELEVATION_M)
+    new_elevation = np.clip(unloaded_bed + target, MIN_ELEVATION_M, max_elevation_m)
     return new_elevation, new_elevation - unloaded_bed, load
 
 
@@ -1065,9 +1073,13 @@ def _route_wind_deposit(
     safe_speed = np.where(has_wind, speed, 1.0)
     direction = east * np.where(has_wind, wind_u / safe_speed, 0.0)[:, None] + north * np.where(has_wind, wind_v / safe_speed, 0.0)[:, None]
 
+    distance_rad = (
+        WIND_TRANSPORT_DISTANCE_KM / planet.radius_km(world)
+        if world is not None else WIND_TRANSPORT_DISTANCE_RAD
+    )
     target_points = np.where(
         has_wind[:, None],
-        points * np.cos(WIND_TRANSPORT_DISTANCE_RAD) + direction * np.sin(WIND_TRANSPORT_DISTANCE_RAD),
+        points * np.cos(distance_rad) + direction * np.sin(distance_rad),
         points,
     )
 
@@ -1078,22 +1090,27 @@ def _route_wind_deposit(
     return result
 
 
-def _spread_beach_sediment(points: np.ndarray, elevation: np.ndarray, is_ocean: np.ndarray, ocean_terminal_deposit: np.ndarray) -> np.ndarray:
+def _spread_beach_sediment(
+    points: np.ndarray, elevation: np.ndarray, is_ocean: np.ndarray,
+    ocean_terminal_deposit: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+    *, sea_level_m: float = 0.0,
+) -> np.ndarray:
     """Redistributes whatever `route_downstream` piled onto a single ocean node (the river
     mouth it happened to route to) across nearby shallow water instead -- BEACH_DEPOSITION_
     LOCAL_FRACTION stays right at that node (the delta/mouth itself), the rest spreads,
     inverse-distance weighted, across up to BEACH_SPREAD_NEIGHBOR_COUNT of the nearest shallow
-    (shallower than BEACH_SHELF_DEPTH_M) ocean nodes within BEACH_DEPOSITION_RANGE_RAD. A
-    source node with no shallow neighbour in range (an open, deep-water coastline) keeps its
-    full amount locally rather than losing the difference -- see module comment. Exactly
-    conserves `ocean_terminal_deposit`'s total."""
+    (shallower than `sea_level_m + BEACH_SHELF_DEPTH_M`) ocean nodes within
+    BEACH_DEPOSITION_RANGE_KM. A source node with no shallow neighbour in range (an open,
+    deep-water coastline) keeps its full amount locally rather than losing the difference --
+    see module comment. Exactly conserves `ocean_terminal_deposit`'s total."""
     n = len(points)
     result = np.zeros(n)
     source_idx = np.nonzero(ocean_terminal_deposit > 0)[0]
     if len(source_idx) == 0:
         return result
 
-    shallow_idx = np.nonzero(is_ocean & (elevation > BEACH_SHELF_DEPTH_M))[0]
+    shelf_depth_m = BEACH_SHELF_DEPTH_M if sea_level_m == 0.0 else sea_level_m + BEACH_SHELF_DEPTH_M
+    shallow_idx = np.nonzero(is_ocean & (elevation > shelf_depth_m))[0]
     if len(shallow_idx) == 0:
         result[source_idx] = ocean_terminal_deposit[source_idx]
         return result
@@ -1105,7 +1122,7 @@ def _spread_beach_sediment(points: np.ndarray, elevation: np.ndarray, is_ocean: 
         dist = dist[:, None]
         nearby = nearby[:, None]
 
-    within_range = dist <= BEACH_DEPOSITION_RANGE_RAD
+    within_range = dist <= BEACH_DEPOSITION_RANGE_KM / float(planet_radius_km)
     weight = np.where(within_range, 1.0 / np.maximum(dist, 1e-9), 0.0)
     weight_sum = weight.sum(axis=1)
     has_shallow_neighbour = weight_sum > 0
@@ -1123,7 +1140,8 @@ def _spread_beach_sediment(points: np.ndarray, elevation: np.ndarray, is_ocean: 
 
 
 def _spread_marine_sediment(
-    points: np.ndarray, elevation: np.ndarray, is_ocean: np.ndarray, source_amount: np.ndarray
+    points: np.ndarray, elevation: np.ndarray, is_ocean: np.ndarray, source_amount: np.ndarray,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Redistributes submarine + coastal erosion (see SUBMARINE_EROSION_* / COASTAL_EROSION_*)
     onto the sea floor around each source node -- underwater currents and slope failure carry it
@@ -1131,7 +1149,7 @@ def _spread_marine_sediment(
     submerged source keeps MARINE_SEDIMENT_LOCAL_FRACTION locally; a subaerial sea-cliff source
     (is_ocean False) sheds the whole amount seaward. The remainder spreads, inverse-distance
     weighted, across up to MARINE_SPREAD_NEIGHBOR_COUNT of the nearest ocean nodes *lower* than
-    the source within MARINE_SPREAD_RANGE_RAD (sediment runs downhill, it doesn't climb the far
+    the source within MARINE_SPREAD_RANGE_KM (sediment runs downhill, it doesn't climb the far
     flank of the range it came off). A source with no lower ocean node in range keeps its full
     amount locally rather than losing it. Exactly conserves source_amount's total, via
     np.add.at -- same shape as _spread_beach_sediment."""
@@ -1155,7 +1173,7 @@ def _spread_marine_sediment(
 
     target_idx = ocean_idx[nearby]
     is_lower = elevation[target_idx] < elevation[source_idx][:, None]
-    within_range = dist <= MARINE_SPREAD_RANGE_RAD
+    within_range = dist <= MARINE_SPREAD_RANGE_KM / float(planet_radius_km)
     weight = np.where(is_lower & within_range, 1.0 / np.maximum(dist, 1e-9), 0.0)
     weight_sum = weight.sum(axis=1)
     has_target = weight_sum > 0
@@ -1346,7 +1364,7 @@ def _carry_overflow(  # noqa: C901
     as the load it came from. Each hop, a node holding load:
 
     - at sea, settles what room it has, and spreads the rest onto up to
-      MARINE_SPREAD_NEIGHBOR_COUNT lower ocean nodes within MARINE_SPREAD_RANGE_RAD;
+      MARINE_SPREAD_NEIGHBOR_COUNT lower ocean nodes within MARINE_SPREAD_RANGE_KM;
     - under a glacier (`on_ice`), settles nothing and rides `ice_flow_target`, scouring its
       bed by OVERFLOW_ICE_SCOUR_* within `scour_limit_m` (thickness). It takes the mobile
       cover first (`scour_cover_m`, continental share `scour_cover_material_m`, mixed through
@@ -1366,6 +1384,9 @@ def _carry_overflow(  # noqa: C901
     nearest nodes with room. Both stay within OVERFLOW_SEARCH_RANGE_KM; what neither can place
     is `terminal`.
     Conserves every column: excess.sum(0) + scour == placed.sum(0) + terminal."""
+    radius_km = planet.radius_km(world) if world is not None else PLANET_RADIUS_KM
+    marine_range_rad = MARINE_SPREAD_RANGE_KM / radius_km
+    overflow_search_rad = OVERFLOW_SEARCH_RANGE_KM / radius_km
     n, c = excess.shape
     tag_col = c - 1
     placed = np.zeros((n, c))
@@ -1461,7 +1482,7 @@ def _carry_overflow(  # noqa: C901
                 dist, near = ocean_tree.query(points[at], k=k, workers=query_workers(len(at)))
                 dist, near = dist.reshape(len(at), k), near.reshape(len(at), k)
                 candidates = ocean_idx[near]
-                downslope = (dist <= MARINE_SPREAD_RANGE_RAD) & (elevation[candidates] < elevation[at][:, None])
+                downslope = (dist <= marine_range_rad) & (elevation[candidates] < elevation[at][:, None])
                 candidates = np.where(downslope, candidates, -1)
                 share = rest / rest_volume[:, None]
                 given, left = _capped_fill(rest_volume, candidates, 1.0 / np.maximum(dist, 1e-9), room)
@@ -1555,7 +1576,7 @@ def _carry_overflow(  # noqa: C901
         neighbor_lists = neighbor_idx.tolist()
         elevation_list = elevation.tolist()
         can_settle = (~riding).tolist()
-        min_dot = float(np.cos(OVERFLOW_SEARCH_RANGE_RAD))
+        min_dot = float(np.cos(overflow_search_rad))
         for row, start in enumerate(at.tolist()):
             amount = float(stuck_volume[row])
             heap = [(elevation_list[start], start)]
@@ -1593,7 +1614,7 @@ def _carry_overflow(  # noqa: C901
             k = min(OVERFLOW_SEARCH_NEIGHBOR_COUNT, len(open_idx))
             dist, near = tree.query(points[at], k=k, workers=query_workers(len(at)))
             dist, near = dist.reshape(len(at), k), open_idx[near.reshape(len(at), k)]
-            candidates = np.where(dist <= OVERFLOW_SEARCH_RANGE_RAD, near, -1)
+            candidates = np.where(dist <= overflow_search_rad, near, -1)
             given, left = _capped_fill(stuck_volume, candidates, 1.0 / np.maximum(dist, 1e-9), room)
             place_given(candidates, given, share)
             search_m3 += float(given.sum())
@@ -1601,9 +1622,11 @@ def _carry_overflow(  # noqa: C901
     return OverflowCarry(placed, terminal, scour_m, scour_tagged_m, stuck_m3, basin_fill_m3, search_m3, scour_cover_taken)
 
 
-def _coastal_openness(points: np.ndarray, is_ocean: np.ndarray) -> np.ndarray:
+def _coastal_openness(
+    points: np.ndarray, is_ocean: np.ndarray, planet_radius_km: float = PLANET_RADIUS_KM,
+) -> np.ndarray:
     """Per-node "wave exposure" proxy in [0, 1] -- the fraction of nodes within
-    COASTAL_OPENNESS_RANGE_RAD that are open ocean (`is_ocean` here is hydrology's
+    COASTAL_OPENNESS_RANGE_KM that are open ocean (`is_ocean` here is hydrology's
     connectivity-aware mask, so an enclosed interior pit / inland lake counts as *not* open,
     and a node ringed by such water still reads as sheltered). ~0.5 on a straight open coast,
     well below that inside a bay or behind a barrier, above it on a headland or peninsula
@@ -1620,15 +1643,16 @@ def _coastal_openness(points: np.ndarray, is_ocean: np.ndarray) -> np.ndarray:
     if n <= SLOPE_NEIGHBOR_COUNT:
         return np.zeros(n)
     workers = query_workers(n)
+    openness_rad = COASTAL_OPENNESS_RANGE_KM / float(planet_radius_km)
     tree = SpatialIndex(points)
-    total = tree.query_ball_point(points, COASTAL_OPENNESS_RANGE_RAD, workers=workers, return_length=True)
+    total = tree.query_ball_point(points, openness_rad, workers=workers, return_length=True)
     if not np.any(is_ocean):
         return np.zeros(n)
     non_open_idx = np.nonzero(~np.asarray(is_ocean, dtype=bool))[0]
     if len(non_open_idx) == 0:
         return total / np.maximum(total, 1)
     non_open_tree = SpatialIndex(points[non_open_idx])
-    non_open_count = non_open_tree.query_ball_point(points, COASTAL_OPENNESS_RANGE_RAD, workers=workers, return_length=True)
+    non_open_count = non_open_tree.query_ball_point(points, openness_rad, workers=workers, return_length=True)
     ocean_count = total - non_open_count
     return ocean_count / np.maximum(total, 1)
 
@@ -1637,6 +1661,7 @@ def leveling_datum_m(
     sea_level_m: float,
     openness: np.ndarray,
     dist_to_land: np.ndarray,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> np.ndarray:
     """Each node's local target elevation for the symmetric coastal-leveling pass, a single
     continuous function of wave exposure: `sea_level - LEVELING_PLATFORM_UNDERCUT_M * exposure
@@ -1654,7 +1679,9 @@ def leveling_datum_m(
     exposure = np.clip(openness / LEVELING_EXPOSURE_REF, 0.0, 1.0)
     shelter = np.clip(1.0 - openness / INFILL_SHELTER_REF, 0.0, 1.0)
     datum = sea_level_m - LEVELING_PLATFORM_UNDERCUT_M * exposure + LEVELING_MARSH_CREST_M * shelter
-    is_barrier = (dist_to_land <= BARRIER_LANDWARD_RAD) & (openness >= BARRIER_MIN_OPENNESS)
+    is_barrier = (
+        dist_to_land <= BARRIER_LANDWARD_KM / float(planet_radius_km)
+    ) & (openness >= BARRIER_MIN_OPENNESS)
     return np.where(is_barrier, sea_level_m + BARRIER_CREST_M, datum)
 
 
@@ -1704,6 +1731,7 @@ def _spread_coastal_leveling(
     local_relief_m: np.ndarray | None = None,
     area_m2: np.ndarray | None = None,
     tagged_amount: np.ndarray | None = None,
+    planet_radius_km: float = PLANET_RADIUS_KM,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Redistributes `source_amount` (ground-off rock + the redirected share of submarine/
     coastal erosion + the redirected distributary share of the river-deposition lump) onto
@@ -1754,15 +1782,17 @@ def _spread_coastal_leveling(
         result[source_idx] = source_amount[source_idx]
         return result, tagged.copy()
 
-    # Only sources within INFILL_RANGE_RAD of some sink can place anything. On a mostly-ocean
+    # Only sources within INFILL_RANGE_KM of some sink can place anything. On a mostly-ocean
     # world `source_idx` is ~every ocean node (each carries a sliver of redirected submarine/
     # coastal spoil) while the sink band is a thin coastal ribbon, so this usually cuts the
     # k-NN query below from ~10^5 source points to a few thousand. Every excluded source keeps
     # its full amount -- bit-identical to the `any_reachable is False` branch that would
     # otherwise handle it once its k nearest sinks all came back beyond the range.
     sink_tree = SpatialIndex(points[sink_idx])
+    infill_rad = INFILL_RANGE_KM / float(planet_radius_km)
+    barrier_rad = BARRIER_LANDWARD_KM / float(planet_radius_km)
     near_sink_count = sink_tree.query_ball_point(
-        points[source_idx], INFILL_RANGE_RAD, workers=query_workers(len(source_idx)), return_length=True
+        points[source_idx], infill_rad, workers=query_workers(len(source_idx)), return_length=True
     )
     out_of_range = source_idx[near_sink_count == 0]
     result[out_of_range] = source_amount[out_of_range]
@@ -1782,7 +1812,7 @@ def _spread_coastal_leveling(
         hollow = 1.0
     else:
         hollow = np.clip(1.0 - local_relief_m[sink_idx] / PROMINENCE_REF_M, 0.0, PROMINENCE_MAX)
-    is_barrier = (dist_to_land[sink_idx] <= BARRIER_LANDWARD_RAD) & (openness[sink_idx] >= BARRIER_MIN_OPENNESS)
+    is_barrier = (dist_to_land[sink_idx] <= barrier_rad) & (openness[sink_idx] >= BARRIER_MIN_OPENNESS)
     base_attract = shelter * hollow
     attract = np.where(is_barrier, np.maximum(base_attract, BARRIER_ATTRACT_FLOOR), base_attract)
     priority = np.where(is_barrier, BARRIER_PRIORITY, 1.0)
@@ -1796,7 +1826,7 @@ def _spread_coastal_leveling(
 
     # A source that is itself a sink must not spread onto itself.
     is_self = sink_idx[nearby] == source_idx[:, None]
-    reachable = (dist <= INFILL_RANGE_RAD) & ~is_self
+    reachable = (dist <= infill_rad) & ~is_self
     inv_dist = np.where(reachable, 1.0 / np.maximum(dist, 1e-9), 0.0)
     pref = sink_pref[nearby] * inv_dist  # (n_source, k), distance-weighted preference
 
@@ -1836,6 +1866,14 @@ def _spread_coastal_leveling(
     np.add.at(result, sink_idx, received)
     np.add.at(tagged_result, sink_idx, tagged_received)
     return result, tagged_result
+
+
+def _capture_in_lakes(retain_fraction: np.ndarray, lake_depth: np.ndarray, is_ocean: np.ndarray) -> np.ndarray:
+    """Raise the settle-out fraction to 1 on every lake node (#1285): a lake traps everything
+    that reaches it. `_spread_lake_sediment` then spreads what settles over the whole water
+    body. `route_downstream` conserves exactly at a fraction of 1."""
+    captured = (lake_depth > hydrology.LAKE_MIN_VISIBLE_DEPTH_M) & ~is_ocean
+    return np.where(captured, 1.0, retain_fraction)
 
 
 @trace.traced("Eroding and depositing sediment", trace.SURFACE, user=True)
@@ -1889,6 +1927,10 @@ def apply_erosion(
     step (node positions don't move again until the next step's rotation, so one gather
     upfront is enough for all three)."""
     node_cloud = node_cloud if node_cloud is not None else gather_node_positions(world.plates)
+    gravity_m_s2 = planet.gravity_m_s2(world)
+    radius_km = planet.radius_km(world)
+    max_hc_m = lithosphere.max_crustal_thickness_m(gravity_m_s2)
+    max_elevation_m = lithosphere.max_elevation_m(gravity_m_s2)
     # Seeds the continental-material tracer on a world that never had one (a hand-built test
     # world, or a save predating it) before this step starts moving it.
     continental_ledger.ensure_initialized(world)
@@ -1923,11 +1965,14 @@ def apply_erosion(
 
     # Seasons aren't stepped through, but glacier melt imputes them: each node's seasonal
     # half-amplitude around its annual mean (see hydrology.GLACIER_MELT_THRESHOLD_C).
+    forcing = climate.forcing_for_fields(world, fields)
     seasonal_amplitude = biomes.seasonal_temp_amplitude(
         fields.lat_deg[row],
         biomes.grid_continentality(fields.is_ocean)[row, col],
-        world.axial_tilt_deg,
+        forcing.effective_axial_tilt_deg,
         relief_m=elevation - world.sea_level_m,
+        pressure_factor=forcing.pressure_factor,
+        year_factor=forcing.year_factor_land,
     )
     hydro = hydrology.compute_hydrology(
         world,
@@ -2143,8 +2188,23 @@ def apply_erosion(
     # drains into. Their rock sheds seaward onto the surrounding sea floor as marine sediment
     # (_spread_marine_sediment) -- underwater currents and slope failure, not any river's flow
     # graph.
-    submarine = submarine_erosion_amount(elevation, slope, is_ocean_node, dt_myr)
-    coastal = coastal_erosion_amount(elevation, temperature, dt_myr)
+    # Keep the exact pre-RFC zero datum only for Earth geometry/water (G0 parity); a
+    # non-Earth geometry/water can move sea level kilometres, so its coastal/marine depth
+    # processes follow the actual shoreline rather than 0 m (see planet.shoreline_datum_m).
+    shoreline_m = planet.shoreline_datum_m(world)
+    submarine = submarine_erosion_amount(
+        elevation, slope, is_ocean_node, dt_myr, sea_level_m=shoreline_m,
+    )
+    coastal = coastal_erosion_amount(
+        elevation, temperature, dt_myr,
+        tidal_factor=planet.tidal_erosion_factor(planet.tidal_index(world)),
+        sea_level_m=shoreline_m,
+    )
+    if (
+        (getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0)
+        or not np.any(is_ocean_node)
+    ):
+        coastal = np.zeros_like(coastal)
     remaining_drop_m = np.clip(erosion_cap_m - erosion_amount, 0.0, None)
     # ocean_erosion_multiplier scales both the sea-floor slump and the shoreline wave/frost
     # attack together (still capped at the remaining drop to the lowest neighbour). Whatever
@@ -2165,7 +2225,7 @@ def apply_erosion(
     # of the submarine/coastal pool + `delta_redirect` (the distributary share of the clumped
     # river-deposition lump); the rest of the sea-side pool still spreads to deep water. All
     # mass-conserving via np.add.at, same as _spread_marine_sediment.
-    coastal_openness = _coastal_openness(points, is_ocean_node)
+    coastal_openness = _coastal_openness(points, is_ocean_node, planet_radius_km=radius_km)
     dist_to_land = world.distance_from_land_approx(points)
     # Each node's height above its own flow-graph neighbourhood mean -- drives the prominence /
     # hollow reweighting that lets the pass actually resolve a checkerboard at node scale
@@ -2173,7 +2233,11 @@ def apply_erosion(
     # make a land/ocean call at ~60 km node spacing). Reuses hydrology's k=FLOW_NEIGHBOR_COUNT
     # graph.
     local_relief_m = elevation - elevation[hydro.neighbor_idx].mean(axis=1)
-    leveling_datum = leveling_datum_m(world.sea_level_m, coastal_openness, dist_to_land)
+    # Leveling intentionally follows `world.sea_level_m` (which equals `shoreline_m` off the
+    # legacy Earth-geometry/water datum path); keep the two in sync if the parity shim changes.
+    leveling_datum = leveling_datum_m(
+        world.sea_level_m, coastal_openness, dist_to_land, planet_radius_km=radius_km,
+    )
     # coastal_leveling_multiplier scales the near-shore planation grind (a prime long-run land
     # drain) -- applied before the one-step "can't be shoved below its datum" safety cap, which
     # then still holds, and feeds through to leveling_source/erosion_amount consistently.
@@ -2244,6 +2308,8 @@ def apply_erosion(
     # conserves the routed total exactly at any fraction in [0, 1)).
     deposition_fraction = float(np.clip(DEPOSITION_FRACTION * world.river_deposition_multiplier, 0.0, 0.95))
     retain_fraction = np.where(is_depositing, deposition_fraction, 0.0)
+    if getattr(world, "lake_sediment_capture", False):
+        retain_fraction = _capture_in_lakes(retain_fraction, hydro.lake_depth, is_ocean_node)
     water_routed_vol = water_routed_amount * area
     _, water_routed_deposit = hydrology.route_downstream(
         elevation, is_ocean_node, hydro.flow_target, water_routed_vol, retain_fraction=retain_fraction
@@ -2255,8 +2321,14 @@ def apply_erosion(
     # Marine/beach sediment: whatever water_routed_deposit above piled onto a single ocean
     # node (wherever that node's flow path happened to terminate) spreads across nearby
     # shallow coast instead -- see _spread_beach_sediment's own docstring.
-    beach_deposit = _spread_beach_sediment(points, elevation, is_ocean_node, np.where(is_ocean_node, water_routed_deposit, 0.0))
-    beach_tagged = _spread_beach_sediment(points, elevation, is_ocean_node, np.where(is_ocean_node, water_routed_tagged, 0.0))
+    beach_deposit = _spread_beach_sediment(
+        points, elevation, is_ocean_node, np.where(is_ocean_node, water_routed_deposit, 0.0),
+        planet_radius_km=radius_km, sea_level_m=shoreline_m,
+    )
+    beach_tagged = _spread_beach_sediment(
+        points, elevation, is_ocean_node, np.where(is_ocean_node, water_routed_tagged, 0.0),
+        planet_radius_km=radius_km, sea_level_m=shoreline_m,
+    )
     discarded_tagged_m3 += float(beach_tagged.sum()) * (1.0 - ocean_tag_keep)
     # Land-side deposits (floodplain retention, dead-end-basin sinks) spread across a lake/sea's
     # whole flooded extent instead of piling onto its single sink node -- see
@@ -2301,8 +2373,8 @@ def apply_erosion(
     # spreads onto the shelf and into the basin like the other marine sediment, under the same
     # ocean_deposition_multiplier.
     mass_wasting_vol = applied_seismic * area
-    landslide_room = np.where(has_column, lithosphere.MAX_CRUSTAL_THICKNESS_M - prior_hc + removed_m, np.inf) * area
-    headroom_m = np.where(has_column, lithosphere.MAX_CRUSTAL_THICKNESS_M - prior_hc, np.inf)
+    landslide_room = np.where(has_column, max_hc_m - prior_hc + removed_m, np.inf) * area
+    headroom_m = np.where(has_column, max_hc_m - prior_hc, np.inf)
     landslide_land, landslide_arrival, landslide_ice, landslide_land_tagged, landslide_arrival_tagged, landslide_ice_tagged = _route_mass_wasting(
         elevation,
         is_ocean_node,
@@ -2341,8 +2413,12 @@ def apply_erosion(
     landslide_land, landslide_land_tagged = _spread_lake_sediment_capped(
         hydro.lake_depth, hydro.neighbor_idx, landslide_land, landslide_land_tagged, capacity=landslide_room
     )
-    landslide_marine_unscaled = _spread_marine_sediment(points, elevation, is_ocean_node, landslide_arrival)
-    landslide_marine_tagged = _spread_marine_sediment(points, elevation, is_ocean_node, landslide_arrival_tagged)
+    landslide_marine_unscaled = _spread_marine_sediment(
+        points, elevation, is_ocean_node, landslide_arrival, planet_radius_km=radius_km,
+    )
+    landslide_marine_tagged = _spread_marine_sediment(
+        points, elevation, is_ocean_node, landslide_arrival_tagged, planet_radius_km=radius_km,
+    )
     discarded_tagged_m3 += float(landslide_marine_tagged.sum()) * (1.0 - ocean_tag_keep)
     landslide_marine = landslide_marine_unscaled * ocean_multiplier
     landslide_marine_tagged = landslide_marine_tagged * ocean_tag_keep
@@ -2361,14 +2437,18 @@ def apply_erosion(
     leveling_source = (ground_off + COASTAL_INFILL_MARINE_FRACTION * sea_side_erosion) * area + delta_redirect
     leveling_source_tagged = (ground_off + COASTAL_INFILL_MARINE_FRACTION * sea_side_erosion) * area * tag + delta_redirect_tagged
     marine_source = sea_side_erosion * (1.0 - COASTAL_INFILL_MARINE_FRACTION) * area
-    marine_unscaled = _spread_marine_sediment(points, elevation, is_ocean_node, marine_source)
-    marine_tagged = _spread_marine_sediment(points, elevation, is_ocean_node, marine_source * tag)
+    marine_unscaled = _spread_marine_sediment(
+        points, elevation, is_ocean_node, marine_source, planet_radius_km=radius_km,
+    )
+    marine_tagged = _spread_marine_sediment(
+        points, elevation, is_ocean_node, marine_source * tag, planet_radius_km=radius_km,
+    )
     discarded_tagged_m3 += float(marine_tagged.sum()) * (1.0 - ocean_tag_keep)
     marine_deposit = marine_unscaled * ocean_multiplier + landslide_marine
     marine_tagged = marine_tagged * ocean_tag_keep + landslide_marine_tagged
     leveling_fill, leveling_tagged = _spread_coastal_leveling(
         points, elevation, coastal_openness, dist_to_land, world.sea_level_m, leveling_datum, leveling_source, dt_myr, local_relief_m,
-        area_m2=area, tagged_amount=leveling_source_tagged,
+        area_m2=area, tagged_amount=leveling_source_tagged, planet_radius_km=radius_km,
     )
 
     # Flattening's per-edge sends land on the neighbour they were sent to.
@@ -2417,7 +2497,7 @@ def apply_erosion(
         axis=1,
     )
     incoming_vol = incoming[:, :-1].sum(axis=1)
-    cap_room_vol = np.where(has_column, np.clip((lithosphere.MAX_CRUSTAL_THICKNESS_M - prior_hc + removed_m) * area, 0.0, None), np.inf)
+    cap_room_vol = np.where(has_column, np.clip((max_hc_m - prior_hc + removed_m) * area, 0.0, None), np.inf)
     excess_vol = np.clip(incoming_vol - cap_room_vol, 0.0, None)
     excess = incoming * np.divide(excess_vol, incoming_vol, out=np.zeros(n), where=excess_vol > 0.0)[:, None]
     # The ice can scour a node only within the drop to its lowest neighbour and the Hc headroom
@@ -2490,15 +2570,17 @@ def apply_erosion(
     raw_crustal_thickness = prior_hc + geomorphic_delta
     new_crustal_thickness = np.where(
         has_column,
-        np.clip(raw_crustal_thickness, lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M),
+        np.clip(raw_crustal_thickness, lithosphere.MIN_CRUSTAL_THICKNESS_M, max_hc_m),
         prior_hc,
     )
-    hc_clip_residual_m = np.where(has_column, np.clip(raw_crustal_thickness - lithosphere.MAX_CRUSTAL_THICKNESS_M, 0.0, None), 0.0)
+    hc_clip_residual_m = np.where(has_column, np.clip(raw_crustal_thickness - max_hc_m, 0.0, None), 0.0)
     isostatic_delta = lithosphere.isostatic_elevation(
-        new_crustal_thickness, prior_hm, rho_c_per_node
-    ) - lithosphere.isostatic_elevation(prior_hc, prior_hm, rho_c_per_node)
+        new_crustal_thickness, prior_hm, rho_c_per_node, max_elevation_m=max_elevation_m,
+    ) - lithosphere.isostatic_elevation(
+        prior_hc, prior_hm, rho_c_per_node, max_elevation_m=max_elevation_m,
+    )
     applied_delta = np.where(has_column, isostatic_delta, geomorphic_delta)
-    eroded_elevation = np.clip(elevation + applied_delta, MIN_ELEVATION_M, MAX_ELEVATION_M)
+    eroded_elevation = np.clip(elevation + applied_delta, MIN_ELEVATION_M, max_elevation_m)
 
     # Ice loading (issue #275, phase 3) -- see `_apply_ice_load`.
     prior_deflection = collect_all_ice_load_deflection(plates_in_order)
@@ -2507,7 +2589,7 @@ def apply_erosion(
     )
     new_elevation, new_deflection, ice_load = _apply_ice_load(
         eroded_elevation, prior_deflection, hydro.glacier_depth, new_crustal_thickness, prior_hm, rho_c_per_node, world.sea_level_m,
-        is_ocean_node,
+        is_ocean_node, max_elevation_m=max_elevation_m,
     )
     # Glaciers carve channels too: abrasion and the overflow-laden ice's scour both deepen the
     # trough they cut, which rivers inherit (channel_boost, hydrology's channel-aware routing)
@@ -2761,7 +2843,7 @@ def apply_erosion(
         temperature_c=temperature,
         precipitation_mm=precipitation_mm,
         budget=budget,
-        ice_load_pa=lithosphere.ice_load_pa(ice_load),
-        ice_load_change_pa=lithosphere.ice_load_pa(ice_load - prior_load),
+        ice_load_pa=lithosphere.ice_load_pa(ice_load, gravity_m_s2),
+        ice_load_change_pa=lithosphere.ice_load_pa(ice_load - prior_load, gravity_m_s2),
         ice_deflection_change_m=new_deflection - prior_deflection,
     )

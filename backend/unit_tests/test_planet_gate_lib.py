@@ -1,0 +1,581 @@
+"""Unit tests for the RFC 0025 gate helpers and stepped-gate traces."""
+
+from __future__ import annotations
+
+import importlib.util
+import itertools
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEBUG_DIR = REPO_ROOT / "bin" / "debug"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+gate_lib = _load("planet_gate_lib_for_tests", DEBUG_DIR / "planet_gate_lib.py")
+stepped = _load("planet_stepped_gate_for_tests", DEBUG_DIR / "planet_stepped_gate.py")
+runtime_probe = _load("planet_runtime_probe_for_tests", DEBUG_DIR / "planet_runtime_probe.py")
+
+
+class _FakeWorld:
+    def __init__(self, elapsed_years: float = 0.0):
+        self.elapsed_years = elapsed_years
+        self.node_density = 1.0
+        self.climate_density = 1.0
+        self.fluid_density = 1.0
+        self.events: list[tuple[float, str]] = []
+        self.last_steps = 0
+
+
+def test_prepare_starting_world_reconstructs_planned_age_when_no_save(monkeypatch):
+    import app.world as world_mod
+
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
+    steps: list[float] = []
+    applied: list[dict] = []
+
+    def fake_step(world, dt):
+        steps.append(dt)
+        world.elapsed_years += dt
+
+    def fake_apply(world, overrides):
+        applied.append(dict(overrides))
+        world.moon_count = overrides["moon_count"]
+        return True, "applied"
+
+    monkeypatch.setattr(world_mod, "step_world", fake_step)
+    monkeypatch.setattr(gate_lib, "apply_live_overrides", fake_apply)
+    entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "step_years": 1_000_000.0}
+    generated = []
+
+    def generate_fn(overrides):
+        generated.append(dict(overrides))
+        return _FakeWorld()
+
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, overrides={"moon_count": 2}, age_step_years=1_000_000.0,
+    )
+    assert generated == [{}]
+    assert applied == [{"moon_count": 2}]
+    assert steps == [1_000_000.0, 1_000_000.0]
+    assert meta["source"] == "reconstructed"
+    assert meta["planned_age_myr"] == 2.0
+    assert meta["target_age_myr"] == 2.0
+    assert meta["start_age_myr"] == pytest.approx(2.0)
+    assert world.elapsed_years == pytest.approx(2_000_000.0)
+    assert world.moon_count == 2
+
+
+def test_prepare_starting_world_ages_creation_only_overrides_from_generation(monkeypatch):
+    import app.world as world_mod
+
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
+    monkeypatch.setattr(world_mod, "step_world", lambda world, dt: setattr(
+        world, "elapsed_years", world.elapsed_years + dt,
+    ))
+    applied = []
+    monkeypatch.setattr(
+        gate_lib, "apply_live_overrides",
+        lambda world, overrides: (applied.append(dict(overrides)) or True, "applied"),
+    )
+    entry = {"seed": 7, "node_density": 1, "target_myr": 1.0, "filename": ""}
+    generated = []
+    override = {"planet_radius_km": 12742.0}
+
+    def generate_fn(overrides):
+        generated.append(dict(overrides))
+        return _FakeWorld()
+
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, overrides=override, age_step_years=1_000_000.0,
+    )
+    assert generated == [override]
+    assert applied == []
+    assert meta["start_age_myr"] == pytest.approx(1.0)
+
+
+def test_prepare_starting_world_uses_matching_save_and_applies_live_overrides(monkeypatch):
+    saved = _FakeWorld(elapsed_years=2_000_000.0)
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (saved, "saved.bloom", None))
+    applied = []
+    monkeypatch.setattr(
+        gate_lib, "apply_live_overrides",
+        lambda world, overrides: (applied.append(dict(overrides)) or True, "applied"),
+    )
+
+    def unexpected_generate(overrides):
+        raise AssertionError("matching save should not regenerate")
+
+    entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "filename": "saved.bloom"}
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=unexpected_generate, overrides={"moon_count": 2},
+    )
+    assert world is saved
+    assert applied == [{"moon_count": 2}]
+    assert meta["source"] == "save+live_overrides"
+    assert meta["save_filename"] == "saved.bloom"
+    assert meta["start_age_myr"] == pytest.approx(2.0)
+
+
+def test_apply_live_overrides_rejects_creation_only_fields():
+    ok, reason = gate_lib.apply_live_overrides(_FakeWorld(), {"planet_radius_km": 12742.0})
+    assert not ok and reason == "creation_only_override"
+
+
+def test_prepare_starting_world_rejects_save_with_mismatched_config(monkeypatch):
+    saved = _FakeWorld(elapsed_years=2_000_000.0)
+    saved.node_density = 1.0
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (saved, "saved.bloom", None))
+    generated = []
+
+    def generate_fn(overrides):
+        world = _FakeWorld()
+        world.node_density = 4.0
+        generated.append(dict(overrides))
+        return world
+
+    entry = {"seed": 7, "node_density": 4, "target_myr": 0.0, "filename": "saved.bloom"}
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, expected_node_density=4.0,
+    )
+    assert world is not saved
+    assert generated == [{}]
+    assert meta["source"] == "reconstructed"
+    assert meta["node_density"] == 4.0
+    assert meta["override_error"] and "node_density" in meta["override_error"]
+
+
+def test_cohort_entries_keep_mature_snapshots_sharing_a_young_seed():
+    smoke = gate_lib.cohort_entries("smoke")
+    eval20 = gate_lib.cohort_entries("eval20")
+    assert len(smoke) == 4
+    assert len(eval20) == 20
+    assert sum(1 for entry in eval20 if entry["age_bucket"] == "mature") == 4
+    mature = next(entry for entry in eval20 if entry["age_bucket"] == "mature")
+    parent = next(entry for entry in eval20 if entry["filename"] == mature["parent_young_filename"])
+    assert parent["seed"] == mature["seed"]
+    assert parent["node_density"] == mature["node_density"]
+    assert parent["target_myr"] != mature["target_myr"]
+
+
+def test_gate_trace_counts_actual_topology_events_since_start():
+    world = _FakeWorld(elapsed_years=3_000_000.0)
+    world.events = [
+        (0.0, "Plate 1 split into plates 2 and 3."),
+        (1_000_000.0, "Plate 2 split into plates 4 and 5."),
+        (2_000_000.0, "Plates 1 and 2 collided and merged into plate 1."),
+    ]
+    assert stepped._event_counts(world, 0.0) == (1, 1)
+    assert stepped._event_counts(world, 1_000_000.0) == (0, 1)
+    trace = stepped._new_trace(world)
+    assert trace["start_elapsed_years"] == pytest.approx(3_000_000.0)
+    assert trace["split_events"] == 0 and trace["merge_events"] == 0
+
+
+def test_g7_reports_distinct_fine_and_coarse_schedule_metrics(monkeypatch):
+    entry = {"seed": 11, "node_density": 1, "target_myr": 1.0, "filename": ""}
+    monkeypatch.setattr(stepped, "cohort_entries", lambda cohort, max_worlds=None: [entry])
+    def fake_prepare(entry, **kwargs):
+        world = _FakeWorld(elapsed_years=1_000_000.0)
+        world.overrides = dict(kwargs.get("overrides") or {})
+        return world, {"source": "reconstructed", "start_age_myr": 1.0}
+
+    monkeypatch.setattr(stepped, "prepare_starting_world", fake_prepare)
+    monkeypatch.setattr(stepped, "_fork_world", lambda world: _FakeWorld(elapsed_years=world.elapsed_years))
+
+    def fake_schedule(world, total_years, steps, trace=None):
+        world.last_steps = steps
+        world.elapsed_years += total_years
+
+    monkeypatch.setattr(stepped, "_step_schedule", fake_schedule)
+    monkeypatch.setattr(
+        stepped, "_new_trace",
+        lambda world=None: {"steps_observed": 1, "split_events": 0, "merge_events": 0},
+    )
+    monkeypatch.setattr(stepped, "_trace_passed", lambda trace: True)
+    monkeypatch.setattr(
+        stepped, "_metrics",
+        lambda world, since_elapsed_years=None: {
+            "elapsed_years": world.elapsed_years,
+            "global_mean_air_temperature_c": 10.0,
+            "ice_fraction": 0.1,
+            "precipitation_mean_mm": 1000.0,
+            "land_fraction": 0.3,
+            "plate_speed_mean_cm_per_yr": 1.0,
+            "plate_count": 5,
+            "craton_continental_fraction": 0.4,
+            "relief_p95_m": float(world.last_steps),
+            "split_events": 0,
+            "merge_events": 0,
+            "finite": True,
+            "temperatures_in_0_800k": True,
+        },
+    )
+    monkeypatch.setattr(
+        stepped, "_ledgers",
+        lambda world: {
+            "continental_balance_relative": 0.0,
+            "craton_balance_relative": 0.0,
+            "water_balance_relative": 0.0,
+            "all_within_1e-6": True,
+        },
+    )
+    monkeypatch.setattr(stepped, "_render_all_views", lambda world, width, height: {"elevation": {"ok": True}})
+    clock = itertools.count(0.0, 1.0)
+    monkeypatch.setattr(stepped.time, "perf_counter", lambda: next(clock))
+    args = SimpleNamespace(
+        max_worlds=1, max_age_myr=None, age_step_years=1_000_000.0,
+        g7_total_years=200_000.0, g7_fine_steps=2, g7_coarse_steps=1,
+        render_width=64, render_height=32, skip_node_density=True,
+        seed=11, node_density=1.0, climate_density=1.0, fluid_density=1.0,
+    )
+    report = stepped._run_g7(args, "smoke")
+    assert len(report["worlds"]) == 3
+    for row in report["worlds"]:
+        assert row["metrics"]["relief_p95_m"] == 2.0
+        assert row["coarse_metrics"]["relief_p95_m"] == 1.0
+        assert row["relative_differences"]["relief_p95_m"] == pytest.approx(0.5)
+        assert row["start"]["start_age_myr"] == 1.0
+
+
+def _fake_g7_args() -> SimpleNamespace:
+    return SimpleNamespace(
+        max_worlds=1, max_age_myr=None, age_step_years=1_000_000.0,
+        g7_total_years=200_000.0, g7_fine_steps=2, g7_coarse_steps=1,
+        render_width=64, render_height=32, skip_node_density=True,
+        seed=11, node_density=1.0, climate_density=1.0, fluid_density=1.0,
+    )
+
+
+def test_g7_fails_when_only_coarse_endpoint_violates_a_bound(monkeypatch):
+    entry = {"seed": 11, "node_density": 1, "target_myr": 1.0, "filename": ""}
+    monkeypatch.setattr(stepped, "cohort_entries", lambda cohort, max_worlds=None: [entry])
+
+    def fake_prepare(entry, **kwargs):
+        world = _FakeWorld(elapsed_years=1_000_000.0)
+        world.overrides = dict(kwargs.get("overrides") or {})
+        return world, {"source": "reconstructed", "start_age_myr": 1.0}
+
+    monkeypatch.setattr(stepped, "prepare_starting_world", fake_prepare)
+
+    def fake_fork(world):
+        fork = _FakeWorld(elapsed_years=world.elapsed_years)
+        fork.overrides = dict(world.overrides)
+        return fork
+
+    monkeypatch.setattr(stepped, "_fork_world", fake_fork)
+
+    def fake_schedule(world, total_years, steps, trace=None):
+        world.last_steps = steps
+        world.elapsed_years += total_years
+
+    monkeypatch.setattr(stepped, "_step_schedule", fake_schedule)
+    monkeypatch.setattr(
+        stepped, "_new_trace",
+        lambda world=None: {"steps_observed": 1, "split_events": 0, "merge_events": 0},
+    )
+    monkeypatch.setattr(stepped, "_trace_passed", lambda trace: True)
+
+    def fake_metrics(world, since_elapsed_years=None):
+        non_earth = "planet_radius_km" in world.overrides
+        relief = 5.0 if world.overrides.get("planet_radius_km", 6371.0) < 6371.0 else (
+            20.0 if non_earth else 10.0
+        )
+        speed = 10.0 if (non_earth and world.last_steps == 1) else 1.0
+        return {
+            "elapsed_years": world.elapsed_years,
+            "global_mean_air_temperature_c": 10.0,
+            "ice_fraction": 0.1,
+            "precipitation_mean_mm": 1000.0,
+            "land_fraction": 0.3,
+            "plate_speed_mean_cm_per_yr": speed,
+            "plate_count": 5,
+            "craton_continental_fraction": 0.4,
+            "relief_p95_m": relief,
+            "split_events": 0,
+            "merge_events": 0,
+            "finite": True,
+            "temperatures_in_0_800k": True,
+        }
+
+    monkeypatch.setattr(stepped, "_metrics", fake_metrics)
+    monkeypatch.setattr(
+        stepped, "_ledgers",
+        lambda world: {
+            "continental_balance_relative": 0.0,
+            "craton_balance_relative": 0.0,
+            "water_balance_relative": 0.0,
+            "all_within_1e-6": True,
+        },
+    )
+    monkeypatch.setattr(stepped, "_render_all_views", lambda world, width, height: {"elevation": {"ok": True}})
+    clock = itertools.count(0.0, 1.0)
+    monkeypatch.setattr(stepped.time, "perf_counter", lambda: next(clock))
+    report = stepped._run_g7(_fake_g7_args(), "smoke")
+    assert report["checks"]["g7_worlds_valid"] is True
+    assert report["checks"]["upper_tail_relief_direction"] is True
+    assert report["checks"]["runtime_within_1_15x_earth"] is True
+    assert report["checks"]["plate_dynamics_within_0_25_to_4x"] is False
+    assert report["pass"] is False
+
+
+def _runtime_row(seed, density, planned_age, target_age, median=1.0):
+    return {
+        "label": "default",
+        "seed": seed,
+        "node_density": density,
+        "start": {
+            "planned_age_myr": planned_age,
+            "target_age_myr": target_age,
+            "start_age_myr": target_age,
+            "node_density": density,
+            "source": "reconstructed",
+        },
+        "saved_bytes": 1000,
+        "ndarray_field_count": 0,
+        "timings": [
+            {"climate_density": 0.5, "median_seconds": median, "relative_iqr": 0.01},
+        ],
+    }
+
+
+def test_runtime_compare_keeps_same_seed_young_and_mature_worlds_distinct(tmp_path):
+    rows = [
+        _runtime_row(7, 1.0, 30.0, 30.0),
+        _runtime_row(7, 1.0, 200.0, 200.0),
+    ]
+    baseline = {"commit": "base", "densities": [0.5], "default_worlds": rows, "active_worlds": []}
+    current = {"commit": "cur", "densities": [0.5], "default_worlds": rows, "active_worlds": []}
+    base_path = tmp_path / "base.json"
+    curr_path = tmp_path / "cur.json"
+    import json
+
+    base_path.write_text(json.dumps(baseline))
+    curr_path.write_text(json.dumps(current))
+    result = runtime_probe._compare(SimpleNamespace(baseline=base_path, current=curr_path))
+    assert result["checks"]["matched_default_cohort"] is True
+    assert result["checks"]["start_ages_and_densities_match"] is True
+    assert len(result["matched_worlds"]) == 2
+    assert {row["planned_age_myr"] for row in result["matched_worlds"]} == {30.0, 200.0}
+    assert result["pass"] is True
+
+
+def test_gate_trace_gates_on_residual_growth_not_inherited_start():
+    base = {
+        "steps_observed": 4,
+        "max_continental_balance_change": 1e-8,
+        "max_craton_balance_change": 0.0,
+        "max_water_balance_change": 0.0,
+        "max_continental_balance_relative": 5e-5,
+        "max_craton_balance_relative": 0.0,
+        "max_water_balance_relative": 0.0,
+        "start_continental_balance_relative": 5e-5,
+        "inventory_checks": {"shoreline_matches_budget": True},
+        "missing_ledgers": [],
+        "first_nonfinite_step": None,
+    }
+    assert stepped._trace_passed(base) is True
+    grown = dict(base, max_continental_balance_change=2e-6)
+    assert stepped._trace_passed(grown) is False
+
+
+def test_prepare_starting_world_caches_and_reuses_reconstructed_start(tmp_path, monkeypatch):
+    import pickle
+
+    import app.persistence as persistence
+    import app.world as world_mod
+
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
+    monkeypatch.setattr(world_mod, "step_world", lambda world, dt: setattr(
+        world, "elapsed_years", world.elapsed_years + dt,
+    ))
+    monkeypatch.setattr(persistence, "save_world_bytes", pickle.dumps)
+    monkeypatch.setattr(persistence, "load_world_bytes", pickle.loads)
+    entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "filename": ""}
+    generated = []
+
+    def generate_fn(overrides):
+        generated.append(dict(overrides))
+        return _FakeWorld()
+
+    cache_dir = tmp_path / "cache"
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, cache_dir=cache_dir, cache_tag="test",
+        age_step_years=1_000_000.0,
+    )
+    assert meta["reconstruction_cache"] == "miss"
+    assert meta["start_age_myr"] == pytest.approx(2.0)
+    assert len(generated) == 1
+
+    world2, meta2 = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, cache_dir=cache_dir, cache_tag="test",
+        age_step_years=1_000_000.0,
+    )
+    assert meta2["reconstruction_cache"] == "hit"
+    assert meta2["start_age_myr"] == pytest.approx(2.0)
+    assert len(generated) == 1
+    assert world2.elapsed_years == pytest.approx(world.elapsed_years)
+
+
+def test_checkpoint_round_trip(tmp_path):
+    path = tmp_path / "ckpt.json"
+    assert gate_lib.load_checkpoint(path) == {}
+    gate_lib.save_checkpoint(path, {"mode": "g7", "rows": [{"a": 1}]})
+    assert gate_lib.load_checkpoint(path) == {"mode": "g7", "rows": [{"a": 1}]}
+
+
+def test_runtime_probe_resumes_completed_worlds_from_checkpoint(tmp_path, monkeypatch):
+    import argparse
+    import json
+
+    entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "step_years": 1_000_000.0}
+    monkeypatch.setattr(runtime_probe, "cohort_entries", lambda cohort, max_worlds=None: [entry])
+    prepared = []
+    measured = []
+
+    def fake_prepare(entry, **kwargs):
+        prepared.append(dict(kwargs))
+        return _FakeWorld(elapsed_years=2_000_000.0), {
+            "planned_age_myr": 2.0, "target_age_myr": 2.0, "start_age_myr": 2.0,
+            "node_density": 1.0, "source": "reconstructed",
+        }
+
+    def fake_measure(world, label, warmups, repetitions, densities, animation_frames=0, start_meta=None):
+        measured.append(label)
+        return {
+            "label": label, "seed": 7, "node_density": 1.0, "start": start_meta,
+            "saved_bytes": 1000, "ndarray_field_count": 0,
+            "timings": [{"climate_density": d, "median_seconds": 1.0, "relative_iqr": 0.01} for d in densities],
+        }
+
+    monkeypatch.setattr(runtime_probe, "prepare_starting_world", fake_prepare)
+    monkeypatch.setattr(runtime_probe, "_measure_world", fake_measure)
+    ckpt = tmp_path / "runtime.ckpt.json"
+    args = argparse.Namespace(
+        cohort="smoke", max_worlds=None, seed=None, node_density=None,
+        warmups=0, repetitions=1, densities=[0.5], baseline_only=False,
+        animation_frames=0, checkpoint=ckpt, start_cache=None,
+    )
+    first = runtime_probe._measure(args)
+    assert len(first["default_worlds"]) == 1 and len(first["active_worlds"]) == 1
+    assert len(prepared) == 2 and len(measured) == 2
+    second = runtime_probe._measure(args)
+    assert len(second["default_worlds"]) == 1 and len(second["active_worlds"]) == 1
+    assert len(prepared) == 2 and len(measured) == 2
+    saved = json.loads(ckpt.read_text())
+    assert saved["config"]["commit"] == gate_lib.commit()
+    assert saved["config"]["repetitions"] == 1
+    args.repetitions = 2
+    third = runtime_probe._measure(args)
+    assert len(third["default_worlds"]) == 1
+    assert len(prepared) == 4 and len(measured) == 4
+
+
+def test_global_mean_surface_temperature_weights_rows_by_area():
+    import numpy as np
+
+    fields = SimpleNamespace(
+        air_temperature_c=np.array([[1.0], [3.0], [5.0]]),
+        lat_deg=np.array([60.0, 0.0, -60.0]),
+    )
+    assert stepped._global_mean_surface_temperature(fields) == pytest.approx(3.0)
+
+
+def test_trace_rejects_large_inherited_absolute_residual():
+    base = {
+        "steps_observed": 2,
+        "max_continental_balance_change": 0.0,
+        "max_craton_balance_change": 0.0,
+        "max_water_balance_change": 0.0,
+        "max_continental_balance_relative": 5e-5,
+        "max_craton_balance_relative": 0.0,
+        "max_water_balance_relative": 0.0,
+        "start_continental_balance_relative": 5e-5,
+        "inventory_checks": {"shoreline_matches_budget": True},
+        "missing_ledgers": [],
+        "first_nonfinite_step": None,
+    }
+    assert stepped._trace_passed(base) is True
+    assert stepped._trace_passed(dict(base, max_continental_balance_relative=2e-3)) is False
+
+
+def test_cache_hit_validates_age_and_density():
+    world = _FakeWorld(elapsed_years=2_000_000.0)
+    entry = {"seed": 7}
+    assert gate_lib._cache_matches(world, entry, 2.0, 1.0, 1.0, 1.0) is True
+    assert gate_lib._cache_matches(world, entry, 1.0, 1.0, 1.0, 1.0) is False
+    world.climate_density = 4.0
+    assert gate_lib._cache_matches(world, entry, 2.0, 1.0, 1.0, 1.0) is False
+
+
+def test_checkpoint_config_does_not_let_args_mode_or_cohort_shadow(tmp_path):
+    args = SimpleNamespace(
+        mode="all", cohort="eval20", node_density=1.0, climate_density=None,
+        fluid_density=None, max_age_myr=None, age_step_years=1_000_000.0,
+        max_worlds=None, seed=None, world_step_years=20_000.0, world_steps=10,
+        g7_total_years=50_000_000.0, g7_fine_steps=50, g7_coarse_steps=10,
+        skip_node_density=False, render_width=96, render_height=48,
+        checkpoint=tmp_path / "ckpt.json", out=None, start_cache=None,
+    )
+    step_cfg = gate_lib.checkpoint_config(args, mode="step-size", cohort="eval20")
+    multi_cfg = gate_lib.checkpoint_config(args, mode="multimyr", cohort="eval20")
+    held_cfg = gate_lib.checkpoint_config(args, mode="step-size", cohort="heldout")
+    assert step_cfg["mode"] == "step-size"
+    assert multi_cfg["mode"] == "multimyr"
+    assert held_cfg["cohort"] == "heldout"
+    assert step_cfg != multi_cfg
+    gate_lib.save_checkpoint(args.checkpoint, {"config": step_cfg, "rows": [{"x": 1}]})
+    data, rows = stepped._checkpoint_rows(args, "multimyr", "eval20")
+    assert data == {} and rows == []
+    data, rows = stepped._checkpoint_rows(args, "step-size", "eval20")
+    assert rows == [{"x": 1}]
+
+
+def test_reconstruction_cache_key_includes_expected_node_density(tmp_path):
+    entry = {"seed": 7, "target_myr": 0.0}
+    path1 = gate_lib._reconstruction_cache_path(
+        tmp_path, "stepped", entry, 0.0, 1_000_000.0, {}, 1.0, 1.0, 1.0,
+    )
+    path4 = gate_lib._reconstruction_cache_path(
+        tmp_path, "stepped", entry, 0.0, 1_000_000.0, {}, 4.0, 1.0, 1.0,
+    )
+    assert path1 != path4
+
+
+def test_lake_ledger_scale_includes_exported_opening_water():
+    lake = SimpleNamespace(external_supply_m3=0.0, overflow_out_m3=1e15,
+                           storage_change_m3=-9e14, ice_storage_change_m3=-1e14)
+    scale = stepped._lake_ledger_scale(lake)
+    assert 0.2 / scale < 1e-6
+    assert 1e13 / scale > 1e-3
+    assert stepped._lake_ledger_scale(SimpleNamespace()) == 1.0
+
+
+def test_water_ledger_gate_measures_flooded_lake_export_and_detects_loss(monkeypatch):
+    monkeypatch.setattr(stepped.continental_ledger, "inventories", lambda world: {})
+    monkeypatch.setattr(stepped.cratons, "diagnostics", lambda world: {})
+    monkeypatch.setattr(stepped, "_inventory_metrics", lambda world: {"checks": {"inventory": True}})
+    lake = SimpleNamespace(
+        external_supply_m3=0.0, overflow_out_m3=1e15, storage_change_m3=-9e14,
+        ice_storage_change_m3=-1e14, residual_m3=0.2,
+    )
+    world = SimpleNamespace(
+        craton_ledger={}, simulate_climate_biomes=False,
+        hydrology_cache=SimpleNamespace(lake_water_ledger=lake),
+    )
+    assert stepped._ledgers(world)["all_within_1e-6"]
+    assert stepped._ledgers(world)["water_balance_relative"] == pytest.approx(2e-16)
+    lake.residual_m3 = 1e13
+    assert stepped._ledgers(world)["water_balance_relative"] == pytest.approx(0.01)
+    assert not stepped._ledgers(world)["all_within_1e-6"]

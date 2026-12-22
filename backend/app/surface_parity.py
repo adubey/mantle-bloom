@@ -544,10 +544,11 @@ def _field_problems(plate: Plate) -> tuple[list[str], list[str]]:
             problems.append(f"{label}: non-finite values")
     if not np.all(nodes.area_m2 > 0):
         problems.append(f"area_m2: {int(np.count_nonzero(nodes.area_m2 <= 0))} non-positive areas")
+    gravity = float(getattr(plate, "surface_gravity_m_s2", lithosphere.GRAVITY_M_S2))
     bounds = (
-        ("elevation", elevation_lines.MIN_ELEVATION_M, elevation_lines.MAX_ELEVATION_M),
-        ("crustal_thickness_m", lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.MAX_CRUSTAL_THICKNESS_M),
-        ("mantle_lithosphere_thickness_m", lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, lithosphere.MAX_MANTLE_LITHOSPHERE_THICKNESS_M),
+        ("elevation", elevation_lines.MIN_ELEVATION_M, lithosphere.max_elevation_m(gravity)),
+        ("crustal_thickness_m", lithosphere.MIN_CRUSTAL_THICKNESS_M, lithosphere.max_crustal_thickness_m(gravity)),
+        ("mantle_lithosphere_thickness_m", lithosphere.MIN_MANTLE_LITHOSPHERE_THICKNESS_M, lithosphere.max_mantle_lithosphere_thickness_m(gravity)),
     )
     for name, low, high in bounds:
         values = nodes.fields[name]
@@ -729,8 +730,9 @@ def totals(world) -> dict:
         return {"plates": len(world.plates), "nodes": 0}
     elevation, area, hc, hm, continental = map(np.concatenate, (elevation, area, hc, hm, continental))
     land = elevation > world.sea_level_m
-    sphere_m2 = 4.0 * np.pi * (PLANET_RADIUS_KM * 1000.0) ** 2
-    spacing_m = line_spacing_rad(world.node_density) * PLANET_RADIUS_KM * 1000.0
+    radius_km = float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM))
+    sphere_m2 = 4.0 * np.pi * (radius_km * 1000.0) ** 2
+    spacing_m = line_spacing_rad(world.node_density) * radius_km * 1000.0
     return {
         "plates": len(world.plates),
         "live_plates": len(live_plates(world)),
@@ -962,7 +964,10 @@ def index_parity(world, sample: np.ndarray) -> tuple[dict, dict]:
         metrics["cached_kdtree_mismatches"] = None
 
     started = time.perf_counter()
-    grid = healpix_grid.build(healpix_grid.nside_for_node_count(len(points)))
+    grid = healpix_grid.build(
+        healpix_grid.nside_for_node_count(len(points)),
+        planet_radius_m=float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM)) * 1000.0,
+    )
     timings["healpix_grid_build_s"] = time.perf_counter() - started
     started = time.perf_counter()
     index = healpix_grid.build_node_pixel_index(grid, points)

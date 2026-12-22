@@ -179,6 +179,27 @@ left unchanged on load; only newly generated worlds receive negative starting ag
 an existing save anyway, run `bin/debug/date_saved_world.py` (#747), which writes a separate
 copy with ages read from the ridges and cratons at the save's time.
 
+**Planet parameters.** RFC 0025 adds plain-scalar `World` fields with Earth defaults
+(`planet_radius_km`, `surface_gravity_m_s2`, `atmosphere_pressure_bar`,
+`greenhouse_optical_depth`, `water_inventory_multiplier`, `reference_water_volume_m3`,
+`star_temperature_k`, `obliquity_wobble_deg`, `obliquity_wobble_period_years`,
+`last_step_years`, `moon_count`, `moon_size_earth_moons`, `day_length_hours` and
+`year_length_earth_years`). Older saves fall through to the class defaults. A save without
+`reference_water_volume_m3` backfills it from its loaded total water budget so multiplier 1.0
+keeps the saved shoreline; a saved zero reference stays zero, and new saves carry the
+generation-time snapshot. `solar_multiplier` now scales the calibrated sea-level temperature
+through the fourth-root radiative factor in Kelvin rather than the old linear heating-index
+multiply, so saves with a non-default sun step under the new convention; a pre-RFC-0025
+cached climate at non-default solar is rebuilt eagerly on load with its saved rainfall kept
+as the lagged recycling input (a load-time cost only for those saves), while default-Earth
+caches stay valid. Pre-RFC saves carrying a finite but out-of-range legacy scalar (for example
+a negative `solar_multiplier` accepted by the old controls route) are clamped to the nearest
+supported bound on load. `water_inventory_multiplier` scales the reference budget at
+generation and is live-editable through `/controls`; live reductions below trapped water are
+rejected. For a non-default planet-parameter world, bootstrap ice seeded during generation is
+folded into the conserved budget immediately, so its t=0 shoreline can differ slightly from a
+default Earth world whose first step performs that rebalance.
+
 **Fields a build retires.** A v5 save rebuilds each saved dataclass, such as the hydrology
 cache, from its saved fields, so a field this build no longer declares would fail the load.
 `npz_save._RETIRED_FIELDS` lists such fields by class, and the loader drops them before

@@ -1972,7 +1972,11 @@ def test_march_skips_the_final_sea_level_resolve(monkeypatch):
         return real(world, elevations, areas, budget, **kwargs)
 
     monkeypatch.setattr(eustasy, "_solve_sea_level_connected", spy)
-    hydrology.compute_hydrology(_flow_line_march_world(), np.full(12, 800.0), np.full(12, -3.0), years=500)
+    world = _flow_line_march_world()
+    # Give the synthetic world a liquid budget large enough that its seeded ice does not
+    # trigger the RFC 0025 dry-ocean early return before the march's sea-level re-solve.
+    world.ocean_water_volume_m3 = 1.0e15
+    hydrology.compute_hydrology(world, np.full(12, 800.0), np.full(12, -3.0), years=500)
     assert len(calls) == 1
     # #147: the re-solve floods over the edge lists the march built once.
     assert calls[0] is not None
@@ -2222,3 +2226,61 @@ def test_compute_hydrology_pit_with_uphill_spill_and_channel_ridge_has_no_flow_c
     assert fields.flow_target[11] == 9  # channel preference routes ridge node 11 into pit 9
     assert fields.flow_target[9] != 11  # pit 9 escapes past its catchment instead of looping
     assert float(fields.discharge_m3_s[fields.is_ocean].sum()) > 0.0
+
+
+def _bypass_profile():
+    elevation = np.full(40, 300.0)
+    elevation[0:10] = -100.0
+    elevation[10:25] = np.linspace(20.0, 280.0, 15)
+    elevation[25:28] = 150.0
+    elevation[28:31] = -60.0
+    elevation[31:] = 300.0 + 10.0 * np.arange(9)
+    return elevation
+
+
+def _bypass_fields(share):
+    theta = 0.05 * np.arange(40)
+    world = World(seed=0, plates=[_flow_line_plate(0, theta, _bypass_profile())])
+    world.groundwater_share = share
+    return hydrology.compute_hydrology(world, np.full(40, 800.0), np.full(40, 15.0), years=100_000)
+
+
+def test_groundwater_bypass_moves_runoff_past_the_pit_and_conserves_water():
+    # #1285: a pit's catchment sends the share of its rain runoff underground to the node past
+    # the rim (21); the river there gains it, rain input is unchanged and the ledger still closes.
+    control, bypass = _bypass_fields(0.0), _bypass_fields(0.6)
+    off, on = control.land_water_ledger, bypass.land_water_ledger
+    assert off.groundwater_bypass_m3 == 0.0
+    assert on.groundwater_bypass_m3 > 0.0
+    assert on.rain_m3 == off.rain_m3
+    assert abs(on.residual_m3) <= 1e-9 * on.rain_m3
+    assert bypass.discharge_m3_s[21] > 5.0 * control.discharge_m3_s[21]
+    assert bypass.lake_external_dry_runoff_m3_per_yr.sum() < control.lake_external_dry_runoff_m3_per_yr.sum()
+
+
+def test_groundwater_bypass_off_is_bit_identical():
+    explicit = _bypass_fields(0.0)
+    theta = 0.05 * np.arange(40)
+    world = World(seed=0, plates=[_flow_line_plate(0, theta, _bypass_profile())])
+    default = hydrology.compute_hydrology(world, np.full(40, 800.0), np.full(40, 15.0), years=100_000)
+    assert np.array_equal(explicit.discharge_m3_s, default.discharge_m3_s)
+    assert explicit.land_water_ledger == default.land_water_ledger
+
+
+def test_groundwater_bypass_closes_the_ledger_on_a_high_rim_between_pit_and_sea():
+    # A tall rim near the sea: two nested roots both emerge past it. Whatever lands at the
+    # ocean is booked in ocean export (the ocean-node case itself is covered in
+    # test_groundwater.py), and the land ledger still closes.
+    elevation = np.full(40, 300.0)
+    elevation[0:10] = -100.0
+    elevation[10:13] = 1500.0
+    elevation[13:16] = 20.0
+    elevation[16:] = 1500.0 + 10.0 * np.arange(24)
+    theta = 0.05 * np.arange(40)
+    world = World(seed=0, plates=[_flow_line_plate(0, theta, elevation)])
+    world.groundwater_share = 0.6
+    fields = hydrology.compute_hydrology(world, np.full(40, 800.0), np.full(40, 15.0), years=100_000)
+    ledger = fields.land_water_ledger
+    assert ledger.groundwater_bypass_m3 > 0.0
+    assert abs(ledger.residual_m3) <= 1e-9 * ledger.rain_m3
+    assert ledger.groundwater_to_ocean_m3 <= ledger.ocean_export_m3

@@ -1,7 +1,6 @@
 use numpy::{PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, PyReadwriteArray1};
 use pyo3::prelude::*;
 
-pub const GRAVITY_M_S2: f64 = 9.81;
 pub const RHO_WATER: f64 = 1000.0;
 pub const RHO_ICE: f64 = 917.0;
 pub const RHO_LITHOSPHERE_MANTLE: f64 = 3300.0;
@@ -184,6 +183,7 @@ pub fn bare_rates_scalar(
     seasonal_amplitude_c: f64,
     precipitation_mm: f64,
     bed_frozen_snow_mm: Option<f64>,
+    ice_contrast: f64,
 ) -> (f64, f64) {
     let to_ice = RHO_WATER / RHO_ICE;
     let mut snow_mm =
@@ -194,7 +194,7 @@ pub fn bare_rates_scalar(
     }
     let snow_we = snow_mm * 1.0e-3;
     let pdd = 365.25 * seasonal_positive_degrees_scalar(temperature_c, seasonal_amplitude_c, 0.0);
-    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3;
+    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * ice_contrast;
     let snow_capacity = ddf_snow_m * pdd;
     let snow_melt = min_nan(snow_we, snow_capacity);
     (snow_we * to_ice * 1.0e6, snow_melt * to_ice * 1.0e6)
@@ -208,6 +208,7 @@ pub fn node_rates_scalar(
     precipitation_mm: f64,
     frictional_heat_w_m2: f64,
     bed_frozen_snow_mm: Option<f64>,
+    ice_contrast: f64,
 ) -> (f64, f64, f64) {
     let thickness = clip_min(thickness_m, 0.0);
     let surface_c = air_temperature_at_elevation_scalar(temperature_c, 0.0, thickness);
@@ -219,16 +220,16 @@ pub fn node_rates_scalar(
     }
     let snow_we = snow_mm * 1.0e-3;
     let pdd = 365.25 * seasonal_positive_degrees_scalar(surface_c, seasonal_amplitude_c, 0.0);
-    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3;
+    let ddf_snow_m = DDF_SNOW_MM_WATER_PER_DAY_K * 1.0e-3 * ice_contrast;
     let snow_capacity = ddf_snow_m * pdd;
     let snow_melt = min_nan(snow_we, snow_capacity);
-    let pdd_left = if DDF_SNOW_MM_WATER_PER_DAY_K > 0.0 {
+    let pdd_left = if ddf_snow_m > 0.0 {
         clip_min(pdd - snow_melt / ddf_snow_m, 0.0)
     } else {
         pdd
     };
     let ice_melt = if thickness > 0.0 {
-        DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * pdd_left
+        DDF_ICE_MM_WATER_PER_DAY_K * 1.0e-3 * ice_contrast * pdd_left
     } else {
         0.0
     };
@@ -398,12 +399,12 @@ mod tests {
 
     #[test]
     fn test_rates_known_values() {
-        let (acc0, sm0, bm0) = node_rates_scalar(0.0, -10.0, 5.0, 500.0, 0.0, None);
+        let (acc0, sm0, bm0) = node_rates_scalar(0.0, -10.0, 5.0, 500.0, 0.0, None, 1.0);
         assert!((acc0 - 500.0e-3 * (RHO_WATER / RHO_ICE) * 1.0e6).abs() < 1e-6);
         assert_eq!(sm0, 0.0);
         assert_eq!(bm0, 0.0);
 
-        let (acc1, sm1, bm1) = node_rates_scalar(1500.0, -10.0, 5.0, 500.0, 0.05, Some(10.0));
+        let (acc1, sm1, bm1) = node_rates_scalar(1500.0, -10.0, 5.0, 500.0, 0.05, Some(10.0), 1.0);
         assert!(acc1 > acc0);
         assert_eq!(sm1, 0.0);
         assert!(bm1 > 0.0);

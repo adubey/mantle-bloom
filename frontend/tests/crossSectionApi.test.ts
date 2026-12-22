@@ -76,6 +76,11 @@ test("sectionGeometryForDepth matches shared backend vectors and round-trips dep
     assert.ok(Math.abs(depthKmFromZoomU(geom.u) - depthKm) < 1e-9);
   }
   assert.throws(() => sectionGeometryForDepth(Number.NaN), RangeError);
+  // Arc length scales with radius, keeping the same angular wedge (no fold-over on small planets).
+  const small = sectionGeometryForDepth(0.4 * 2890, 0.4 * 6371);
+  assert.ok(Math.abs(small.arcLengthKm - 0.4 * 9000) < 1e-9);
+  const large = sectionGeometryForDepth(2 * 2890, 2 * 6371);
+  assert.ok(Math.abs(large.arcLengthKm - 2 * 9000) < 1e-9);
 });
 
 test("sectionHorizontalScale matches backend dual-axis fit at 1100x611 and 320x180 CMB", () => {

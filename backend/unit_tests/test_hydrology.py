@@ -897,3 +897,15 @@ def test_fixed_catchment_has_the_same_outlet_discharge_at_two_node_densities():
     width = erosion._channel_width_growth(np.array(outflows), 1.0)
     assert river[0] > 0.0 and river[0] == pytest.approx(river[1])
     assert width[0] > 0.0 and width[0] == pytest.approx(width[1])
+
+
+def test_lake_ice_ice_contrast_changes_melt_rate():
+    prior = np.array([1.0])
+    column = np.array([3.0])
+    area = np.array([1e10])
+    mean = np.array([4.0])
+    amplitude = np.array([8.0])
+    cover = np.array([1.0])
+    low = hydrology.advance_lake_ice(prior, column, area, mean, amplitude, cover, 100_000.0, ice_contrast=0.75)[0]
+    high = hydrology.advance_lake_ice(prior, column, area, mean, amplitude, cover, 100_000.0, ice_contrast=1.25)[0]
+    assert high[0] <= low[0]

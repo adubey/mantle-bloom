@@ -90,6 +90,7 @@ class WorldSession:
     _accepting_pending_controls: bool = field(default=False, repr=False)
     _pending_controls: dict[str, object] = field(default_factory=dict, repr=False)
     _controls_snapshot: dict | None = field(default=None, repr=False)
+    _last_controls_error: str | None = field(default=None, repr=False)
     # Set by main.py once the session exists: the runner's callbacks need
     # main's step/checkpoint helpers, which cannot be imported here.
     runner: WorldRunner | None = None
@@ -223,6 +224,12 @@ class WorldSession:
         with self._busy_lock:
             if not self._accepting_pending_controls:
                 return False, {}
+            # Water multiplier and sea level describe the same conserved budget; keep the
+            # newer edit authoritative instead of letting the older sibling overwrite it.
+            if "water_inventory_multiplier" in updates and "sea_level_m" not in updates:
+                self._pending_controls.pop("sea_level_m", None)
+            if "sea_level_m" in updates and "water_inventory_multiplier" not in updates:
+                self._pending_controls.pop("water_inventory_multiplier", None)
             self._pending_controls.update(updates)
             return True, dict(self._pending_controls)
 
@@ -249,6 +256,20 @@ class WorldSession:
     def get_controls_snapshot(self) -> dict | None:
         with self._busy_lock:
             return None if self._controls_snapshot is None else dict(self._controls_snapshot)
+
+    def set_last_controls_error(self, error: str | None) -> None:
+        with self._busy_lock:
+            self._last_controls_error = error
+
+    def get_last_controls_error(self) -> str | None:
+        with self._busy_lock:
+            return self._last_controls_error
+
+    def pop_last_controls_error(self) -> str | None:
+        with self._busy_lock:
+            error = self._last_controls_error
+            self._last_controls_error = None
+            return error
 
     def record(self) -> dict:
         return {

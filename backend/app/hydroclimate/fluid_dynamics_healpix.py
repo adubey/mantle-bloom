@@ -34,7 +34,7 @@ import os
 
 import numpy as np
 
-from ..healpix_grid import PLANET_RADIUS_M, HealpixGrid, ang2pix_nest_scalar
+from ..healpix_grid import HealpixGrid, ang2pix_nest_scalar
 
 try:
     if os.environ.get("MANTLE_BLOOM_DISABLE_RUST") == "1":
@@ -317,7 +317,7 @@ def semi_lagrangian_advect(field: np.ndarray, u: np.ndarray, v: np.ndarray, dt_s
         geometry = np.ascontiguousarray(np.stack((grid.world_xyz, grid.east, grid.north)), dtype=np.float64)
         return _rust_cfd.cfd_advect_f64_rs(
             np.ascontiguousarray(field), np.ascontiguousarray(u), np.ascontiguousarray(v),
-            dt_s, geometry, PLANET_RADIUS_M, grid.nside, grid.order,
+            dt_s, geometry, grid.planet_radius_m, grid.nside, grid.order,
         )
     if (
         _rust_cfd is not None and hasattr(_rust_cfd, "cfd_advect_rs")
@@ -326,8 +326,8 @@ def semi_lagrangian_advect(field: np.ndarray, u: np.ndarray, v: np.ndarray, dt_s
         geometry = np.ascontiguousarray(np.stack((grid.world_xyz, grid.east, grid.north)), dtype=np.float64)
         return _rust_cfd.cfd_advect_rs(
             np.ascontiguousarray(field), np.ascontiguousarray(u), np.ascontiguousarray(v),
-            dt_s, geometry, PLANET_RADIUS_M, grid.nside, grid.order,
+            dt_s, geometry, grid.planet_radius_m, grid.nside, grid.order,
         )
     return _semi_lagrangian_advect_kernel(
-        field, u, v, dt_s, grid.world_xyz, grid.east, grid.north, PLANET_RADIUS_M, grid.nside, grid.order
+        field, u, v, dt_s, grid.world_xyz, grid.east, grid.north, grid.planet_radius_m, grid.nside, grid.order
     )

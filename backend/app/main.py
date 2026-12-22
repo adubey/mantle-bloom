@@ -61,6 +61,7 @@ from . import (
     npz_save,
     painted_world,
     persistence,
+    planet,
     plates,
     projections,
     public_view,
@@ -281,6 +282,12 @@ class GenerateRequest(BaseModel):
     # With cratons_first, relief from a synthetic tectonic history (#218, synthetic_relief.py).
     # None keeps the configured default; ignored when the cratons-first layout doesn't apply.
     synthetic_relief: bool | None = None
+    # Share of rain runoff that travels underground past closed basins in the new world (#1285);
+    # None keeps groundwater.GROUNDWATER_SHARE_DEFAULT. Live-adjustable afterwards through controls.
+    groundwater_share: float | None = Field(default=None, ge=0.0, le=1.0)
+    # Fill overflowing closed basins at generation (cratons-first synthetic-relief worlds only).
+    # None keeps the default (on); a diagnostics switch with no UI.
+    basin_fill: bool | None = None
     # Optional plate count. In cratons-first random worlds this is the number of large/base
     # plates; six oceanic microplates are added when host and lattice constraints allow.
     # Other generation modes use this as their total plate count. The frontend omits it.
@@ -345,6 +352,20 @@ class GenerateRequest(BaseModel):
     # the frontend sends its own default on every generate so UI worlds start with the
     # march off; None keeps the model default (march on, see World.simulate_glacier_march).
     simulate_glacier_march: bool | None = None
+    # RFC 0025 planetary parameters (Earth defaults when omitted).
+    planet_radius_km: float | None = None
+    surface_gravity_m_s2: float | None = None
+    atmosphere_pressure_bar: float | None = None
+    greenhouse_optical_depth: float | None = None
+    water_inventory_multiplier: float | None = None
+    solar_multiplier: float | None = None
+    star_temperature_k: float | None = None
+    obliquity_wobble_deg: float | None = None
+    obliquity_wobble_period_years: float | None = None
+    moon_count: int | None = None
+    moon_size_earth_moons: float | None = None
+    day_length_hours: float | None = None
+    year_length_earth_years: float | None = None
 
 
 class StepRequest(BaseModel):
@@ -450,6 +471,10 @@ class ControlsRequest(BaseModel):
     simulate_glacier_march: bool | None = None
     lake_step_years: float | None = None
     lake_stop_mode: str | None = None
+    # Groundwater bypass and lake sediment capture (#1285).
+    groundwater_share: float | None = None
+    groundwater_reach_km: float | None = None
+    lake_sediment_capture: bool | None = None
     lake_max_substeps: int | None = None
     glacier_step_years: float | None = None
     glacier_stop_mode: str | None = None
@@ -489,6 +514,20 @@ class ControlsRequest(BaseModel):
     # Gate for the debug-only diagnostics (see World.debug_diagnostics) -- on by default for a
     # "Debugging Worlds" tab world, off/toggleable here for any other loaded save.
     debug_diagnostics: bool | None = None
+    # RFC 0025 live planetary forcing controls (Earth defaults; radius/gravity are
+    # creation-only and rejected here if they would change the world).
+    atmosphere_pressure_bar: float | None = None
+    greenhouse_optical_depth: float | None = None
+    water_inventory_multiplier: float | None = None
+    star_temperature_k: float | None = None
+    obliquity_wobble_deg: float | None = None
+    obliquity_wobble_period_years: float | None = None
+    moon_count: int | None = None
+    moon_size_earth_moons: float | None = None
+    day_length_hours: float | None = None
+    year_length_earth_years: float | None = None
+    planet_radius_km: float | None = None
+    surface_gravity_m_s2: float | None = None
 
 
 WIND_MODEL_CHOICES = ("cfd", "diagnostic")
@@ -623,6 +662,11 @@ def _world_changed(session: WorldSession, completed: bool = True) -> None:
         # before publishing, so no reader can serve it for the new world. The
         # pre-render below writes the new one (#755).
         _clear_disk_viewer_image(session)
+    if isinstance(session.world, World) and completed:
+        try:
+            session.set_controls_snapshot(_controls_state(session.world))
+        except Exception:  # noqa: BLE001 -- never replace a step's original error in finally
+            _logger.exception("controls snapshot refresh failed for world %s", session.world_id)
     session.feed.publish(session.world, session.name)
     if _hosted_worker:
         _checkpoint_world(session)
@@ -788,6 +832,7 @@ def _set_world(session: WorldSession, world: World) -> None:
     session.load_error = None
     session.clear_finished_animation_job()
     session.clear_pending_controls()
+    session.set_last_controls_error(None)
     session.set_controls_snapshot(_controls_state(world) if isinstance(world, World) else None)
     if session.replay_log is not None:
         session.replay_log.clear_recent_events()
@@ -1325,6 +1370,7 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
     line."""
     session = _session_or_404(world_id)
     _validate_generate_resource_limits(req)
+    _validate_planet_request_fields(req)
     if req.node_density not in NODE_DENSITY_CHOICES:
         raise HTTPException(status_code=400, detail=f"unknown node_density {req.node_density!r}; choices are {NODE_DENSITY_CHOICES}")
     if req.climate_density not in climate.CLIMATE_DENSITY_CHOICES:
@@ -1376,6 +1422,8 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 keep_land_off_poles=req.keep_land_off_poles,
                 cratons_first=req.cratons_first,
                 synthetic_relief=req.synthetic_relief,
+                groundwater_share=req.groundwater_share,
+                basin_fill=req.basin_fill,
                 num_plates=req.num_plates,
                 voronoi_points=req.voronoi_points,
                 continental_fraction=req.continental_fraction,
@@ -1391,6 +1439,19 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 painted=painted_masks,
                 painted_cratons=req.paint.cratons if req.paint is not None else True,
                 painted_plates=painted_plates,
+                planet_radius_km=req.planet_radius_km,
+                surface_gravity_m_s2=req.surface_gravity_m_s2,
+                atmosphere_pressure_bar=req.atmosphere_pressure_bar,
+                greenhouse_optical_depth=req.greenhouse_optical_depth,
+                water_inventory_multiplier=req.water_inventory_multiplier,
+                solar_multiplier=req.solar_multiplier,
+                star_temperature_k=req.star_temperature_k,
+                obliquity_wobble_deg=req.obliquity_wobble_deg,
+                obliquity_wobble_period_years=req.obliquity_wobble_period_years,
+                moon_count=req.moon_count,
+                moon_size_earth_moons=req.moon_size_earth_moons,
+                day_length_hours=req.day_length_hours,
+                year_length_earth_years=req.year_length_earth_years,
             )
             # Labels come from the spans inside the work (trace.py), merged with the
             # generator's messages on a worker thread so they arrive as the work starts.
@@ -2358,6 +2419,7 @@ def _run_animation_worker(
         try:
             _hydrate_locked(session)
             world = _require_world(session)
+            session.set_controls_snapshot(_controls_state(world))
             on_preview = (
                 _make_animation_preview_callback(job, req.num_frames)
                 if req.preview_intermediate_steps
@@ -2372,6 +2434,7 @@ def _run_animation_worker(
                 boundary[1] = boundary_elapsed
                 _record_frame_checkpoint_locked(session, world, anim_spec, frame_num)
                 _apply_pending_controls_locked(session, world)
+                session.set_controls_snapshot(_controls_state(world))
 
             animation = _make_animation_stream(
                 session, world, req, view_rotation, job, on_preview, _on_frame_boundary
@@ -2419,6 +2482,7 @@ def _run_animation_worker(
                 acquired = True
                 if not already_checkpointed:
                     _apply_pending_controls_locked(session, world)
+                    session.set_controls_snapshot(_controls_state(world))
         except Exception as exc:  # noqa: BLE001 -- status is already 200, so surface it as a data line
             _logger.exception(
                 "animation stream failed at frame %s/%s (projection=%s view=%s size=%sx%s steps_per_frame=%s)",
@@ -2444,6 +2508,7 @@ def _run_animation_worker(
                     # Atomically close queue admission before the final drain so no POST /controls
                     # can enqueue after this drain and get stranded (#1033).
                     _apply_pending_controls_locked(session, session.world, close_queue=True)
+                    session.set_controls_snapshot(_controls_state(session.world))
                 else:
                     session.drain_pending_controls(close_queue=True)
                 if not (completed and _hosted_worker):
@@ -2652,6 +2717,27 @@ def animation_recovery(world_id: str) -> dict:
     return progress
 
 
+PLANET_CONTROL_FIELDS = (
+    "planet_radius_km", "surface_gravity_m_s2", "atmosphere_pressure_bar",
+    "greenhouse_optical_depth", "water_inventory_multiplier", "solar_multiplier",
+    "star_temperature_k", "obliquity_wobble_deg", "obliquity_wobble_period_years",
+    "moon_count", "moon_size_earth_moons", "day_length_hours", "year_length_earth_years",
+)
+PLANET_CREATION_ONLY_FIELDS = ("planet_radius_km", "surface_gravity_m_s2")
+
+
+def _validate_planet_request_fields(req, fields=PLANET_CONTROL_FIELDS) -> None:
+    for name in fields:
+        value = getattr(req, name, None)
+        if value is None:
+            continue
+        try:
+            planet.validate_field(name, value)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+
 def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
     """Validate choice fields, time-step bounds, and tuning multipliers on a ControlsRequest."""
     choice_fields = (
@@ -2673,12 +2759,17 @@ def _validate_controls_request(req: ControlsRequest) -> dict[str, float]:
     ):
         if value is not None and (not np.isfinite(value) or value < lo or value > hi):
             raise HTTPException(status_code=400, detail=f"{name} must be in [{lo:g}, {hi:g}] (got {value})")
+    if req.groundwater_share is not None and not (np.isfinite(req.groundwater_share) and 0.0 <= req.groundwater_share <= 1.0):
+        raise HTTPException(status_code=400, detail=f"groundwater_share must be in [0, 1] (got {req.groundwater_share})")
+    if req.groundwater_reach_km is not None and not (np.isfinite(req.groundwater_reach_km) and req.groundwater_reach_km >= 0.0):
+        raise HTTPException(status_code=400, detail=f"groundwater_reach_km must be >= 0, 0 meaning unlimited (got {req.groundwater_reach_km})")
     for name, value in (
         ("lake_max_substeps", req.lake_max_substeps),
         ("glacier_max_substeps", req.glacier_max_substeps),
     ):
         if value is not None and value < 1:
             raise HTTPException(status_code=400, detail=f"{name} must be >= 1 (got {value})")
+    _validate_planet_request_fields(req)
     tuning_updates = {name: getattr(req, name) for name in TUNING_MULTIPLIER_FIELDS if getattr(req, name) is not None}
     for name, value in tuning_updates.items():
         if not np.isfinite(value) or value < 0.0:
@@ -2694,6 +2785,14 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
         world.lake_step_years = float(req.lake_step_years)
     if req.lake_stop_mode is not None:
         world.lake_stop_mode = req.lake_stop_mode
+    if req.groundwater_share is not None:
+        world.groundwater_share = float(req.groundwater_share)
+    if req.groundwater_reach_km is not None:
+        # 0 clears the cap: an omitted field and a JSON null both mean "leave unchanged"
+        # (the animation queue drops nulls), so unlimited needs its own value.
+        world.groundwater_reach_km = float(req.groundwater_reach_km) or None
+    if req.lake_sediment_capture is not None:
+        world.lake_sediment_capture = bool(req.lake_sediment_capture)
     if req.lake_max_substeps is not None:
         world.lake_max_substeps = int(req.lake_max_substeps)
     if req.glacier_step_years is not None:
@@ -2704,6 +2803,93 @@ def _apply_time_controls(world: World, req: ControlsRequest) -> None:
         world.glacier_max_substeps = int(req.glacier_max_substeps)
 
 
+def _validate_queued_planet_controls(session: WorldSession, req: ControlsRequest) -> None:
+    """Reject world-dependent invalid planet edits while an animation queue is accepting."""
+    snapshot = session.get_controls_snapshot()
+    if not snapshot:
+        return
+    for name in PLANET_CREATION_ONLY_FIELDS:
+        requested = getattr(req, name, None)
+        current = snapshot.get(name)
+        if requested is not None and current is not None and float(requested) != float(current):
+            raise HTTPException(
+                status_code=400,
+                detail=f"{name} is a creation-only planet property; regenerate the world to change it",
+            )
+    if req.water_inventory_multiplier is not None and req.sea_level_m is None:
+        reference = max(float(snapshot.get("reference_water_volume_m3") or 0.0), 0.0)
+        trapped = float(snapshot.get("trapped_water_volume_m3") or 0.0)
+        if float(req.water_inventory_multiplier) * reference < trapped:
+            raise HTTPException(
+                status_code=400,
+                detail=f"requested water budget is below the current trapped water {trapped:.6g} m^3",
+            )
+
+
+def _validate_controls_apply(world: World, req: ControlsRequest) -> None:
+    """Reject every world-dependent control failure before mutating anything."""
+    for name in PLANET_CREATION_ONLY_FIELDS:
+        requested = getattr(req, name, None)
+        if requested is not None and float(requested) != float(getattr(world, name)):
+            raise HTTPException(
+                status_code=400,
+                detail=f"{name} is a creation-only planet property; regenerate the world to change it",
+            )
+    trapped = eustasy.trapped_water_volume_m3(world) if world.plates else 0.0
+    reference = eustasy.reference_budget_m3(world)
+    if req.sea_level_m is not None:
+        # The sea-level view is authoritative when both water fields are sent together:
+        # validate it against the unmodified world and its original connectivity seed.
+        new_budget = eustasy.water_volume_for_sea_level(world, float(req.sea_level_m)) + trapped
+        if reference > 0.0:
+            ratio = new_budget / reference
+            if ratio > 5.0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"requested sea level needs {ratio:.3g}× the reference water budget; "
+                    "the supported water multiplier range is 0–5",
+                )
+    elif req.water_inventory_multiplier is not None:
+        if getattr(world, "ocean_water_volume_m3", None) is None and getattr(world, "reference_water_volume_m3", None) is None:
+            reference = max(reference, eustasy.water_volume_for_sea_level(world, world.sea_level_m) + trapped)
+        requested_budget = float(req.water_inventory_multiplier) * max(reference, 0.0)
+        if requested_budget < trapped:
+            raise HTTPException(
+                status_code=400,
+                detail=f"requested water budget {requested_budget:.6g} m^3 is below the current trapped water {trapped:.6g} m^3",
+            )
+        try:
+            eustasy.validate_water_budget_representable(world, requested_budget, trapped_m3=trapped)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if req.split_method == "rift_lines":
+        try:
+            rift_damage.RiftLineParams.with_overrides(world.rift_line_params)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
+    """Apply RFC 0025 live planet forcing controls; radius/gravity are creation-only."""
+    if req.water_inventory_multiplier is not None and req.sea_level_m is None:
+        try:
+            eustasy.set_water_inventory_multiplier(
+                world, req.water_inventory_multiplier, rebuild_climate=False,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    for name in (
+        "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k",
+        "obliquity_wobble_deg", "obliquity_wobble_period_years", "moon_size_earth_moons",
+        "day_length_hours", "year_length_earth_years",
+    ):
+        value = getattr(req, name)
+        if value is not None:
+            setattr(world, name, float(value))
+    if req.moon_count is not None:
+        world.moon_count = int(req.moon_count)
+
+
 def _apply_controls_locked(
     session: WorldSession,
     world: World,
@@ -2711,11 +2897,17 @@ def _apply_controls_locked(
     tuning_updates: dict[str, float],
 ) -> dict:
     """Apply validated control updates to `world` and `session`; caller holds session.lock."""
+    _validate_controls_apply(world, req)
+    # Water is applied before sea level; if both are supplied, the level view wins last.
+    _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
         # Sea level is eustatic now (see eustasy.py) -- the slider sets the conserved
         # ocean water volume to whatever floats the current hypsometry at this level,
         # rather than pinning sea_level_m directly (which the next step would re-solve away).
-        eustasy.set_sea_level_via_water_budget(world, req.sea_level_m)
+        try:
+            eustasy.set_sea_level_via_water_budget(world, req.sea_level_m)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         world.node_hillshade_cache = None  # The new water level can float grounded ice.
     if req.solar_multiplier is not None:
         world.solar_multiplier = req.solar_multiplier
@@ -2731,11 +2923,6 @@ def _apply_controls_locked(
     if req.fault_deformation_mode is not None:
         world.fault_deformation_mode = req.fault_deformation_mode
     if req.split_method is not None:
-        if req.split_method == "rift_lines":
-            try:
-                rift_damage.RiftLineParams.with_overrides(world.rift_line_params)
-            except (TypeError, ValueError) as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
         world.split_method = req.split_method
     if req.ridge_push_form is not None:
         world.ridge_push_form = req.ridge_push_form
@@ -2752,6 +2939,7 @@ def _apply_controls_locked(
     world.climate_cache = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
     state = _controls_state(world)
     session.set_controls_snapshot(state)
+    session.set_last_controls_error(None)
     return state
 
 
@@ -2767,7 +2955,9 @@ def _apply_pending_controls_locked(
         tuning_updates = _validate_controls_request(req)
         _apply_controls_locked(session, world, req, tuning_updates)
         return True
-    except Exception:  # noqa: BLE001 -- queued control error must not crash an active animation
+    except Exception as exc:  # noqa: BLE001 -- queued control error must not crash an active animation
+        detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        session.set_last_controls_error(f"{type(exc).__name__}: {detail}")
         _logger.exception("failed to apply queued animation controls")
         return False
 
@@ -2782,10 +2972,17 @@ def set_controls(world_id: str, req: ControlsRequest) -> dict:
     session = _session_or_404(world_id)
     tuning_updates = _validate_controls_request(req)
     updates = {k: v for k, v in req.model_dump().items() if v is not None}
+    job = session.get_animation_job()
+    if job is not None and job.is_active():
+        _validate_queued_planet_controls(session, req)
     queued, pending = session.try_queue_pending_controls(updates)
     if queued:
         base = session.get_controls_snapshot() or {}
-        return {**base, **pending, "pending": True}
+        response = {**base, **pending, "pending": True}
+        error = session.pop_last_controls_error()
+        if error:
+            response["controls_error"] = error
+        return response
     with session.lock:
         _hydrate_locked(session)
         world = _require_world(session)
@@ -2803,11 +3000,65 @@ def get_controls(world_id: str) -> dict:
         snap = session.get_controls_snapshot()
         if snap is not None:
             pending = session.get_pending_controls()
-            return {**snap, **pending, "pending": bool(pending)}
+            response = {**snap, **pending, "pending": bool(pending)}
+            error = session.pop_last_controls_error()
+            if error:
+                response["controls_error"] = error
+            return response
     with session.lock:
         state = _controls_state(_require_world(session))
         session.set_controls_snapshot(state)
-        return {**state, "pending": False}
+        response = {**state, "pending": False}
+        error = session.pop_last_controls_error()
+        if error:
+            response["controls_error"] = error
+        return response
+
+
+def planet_controls_state(world: World) -> dict:
+    """Planet scalar controls plus derived diagnostics and validity warnings (RFC 0025 G1)."""
+    water = eustasy.water_inventory_readout(world)
+    star = planet.star_spectrum(world.star_temperature_k)
+    tidal = planet.tidal_index(world)
+    return {
+        "planet_radius_km": world.planet_radius_km,
+        "surface_gravity_m_s2": world.surface_gravity_m_s2,
+        "atmosphere_pressure_bar": world.atmosphere_pressure_bar,
+        "greenhouse_optical_depth": world.greenhouse_optical_depth,
+        "water_inventory_multiplier": world.water_inventory_multiplier,
+        "reference_water_volume_m3": water["reference_water_volume_m3"],
+        "solar_multiplier": world.solar_multiplier,
+        "star_temperature_k": world.star_temperature_k,
+        "obliquity_wobble_deg": world.obliquity_wobble_deg,
+        "obliquity_wobble_period_years": world.obliquity_wobble_period_years,
+        "moon_count": world.moon_count,
+        "moon_size_earth_moons": world.moon_size_earth_moons,
+        "day_length_hours": world.day_length_hours,
+        "year_length_earth_years": world.year_length_earth_years,
+        "axial_tilt_deg": world.axial_tilt_deg,
+        "last_step_years": world.last_step_years,
+        "planet_mass_earth": planet.mass_earth(world),
+        "bulk_density_earth": planet.bulk_density_earth(world),
+        "spectral_gain": star.spectral_gain,
+        "ice_contrast": star.ice_contrast,
+        "star_rgb": list(star.rgb),
+        "tidal_index": tidal,
+        "tidal_erosion_factor": planet.tidal_erosion_factor(tidal),
+        "radiative_factor": planet.radiative_factor(world),
+        "pressure_factor": planet.pressure_factor(world),
+        "year_factor_land": planet.year_factor_land(world),
+        "year_factor_ocean": planet.year_factor_ocean(world),
+        "effective_axial_tilt_deg": planet.effective_axial_tilt_deg(world),
+        "boiling_point_c": planet.boiling_point_c(world.atmosphere_pressure_bar),
+        "year_length_days": world.year_length_earth_years * planet.EARTH_YEAR_DAYS,
+        "earth_ocean_volume_m3": planet.EARTH_OCEAN_VOLUME_M3,
+        "ocean_water_volume_m3": water["ocean_water_volume_m3"],
+        "liquid_ocean_water_volume_m3": water["liquid_ocean_water_volume_m3"],
+        "trapped_water_volume_m3": water["trapped_water_volume_m3"],
+        "water_inventory_residual_m3": water["water_inventory_residual_m3"],
+        "earth_ocean_equivalent": water["earth_ocean_equivalent"],
+        "validity_warnings": planet.validity_warnings(world),
+    }
 
 
 def _controls_state(world: World) -> dict:
@@ -2820,6 +3071,9 @@ def _controls_state(world: World) -> dict:
         "simulate_glacier_march": world.simulate_glacier_march,
         "lake_step_years": world.lake_step_years,
         "lake_stop_mode": world.lake_stop_mode,
+        "groundwater_share": world.groundwater_share,
+        "groundwater_reach_km": world.groundwater_reach_km,
+        "lake_sediment_capture": world.lake_sediment_capture,
         "lake_max_substeps": world.lake_max_substeps,
         "glacier_step_years": world.glacier_step_years,
         "glacier_stop_mode": world.glacier_stop_mode,
@@ -2833,6 +3087,7 @@ def _controls_state(world: World) -> dict:
         "node_cloud_resample_mode": world.node_cloud_resample_mode,
         "debug_diagnostics": world.debug_diagnostics,
         **{name: getattr(world, name) for name in TUNING_MULTIPLIER_FIELDS},
+        **planet_controls_state(world),
     }
 
 
@@ -3075,7 +3330,7 @@ def elevation_point_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
         return _surface_point_summary(plate, int(point_index))
 
 
-def _fault_summary(fault, plate, other_plate_tree) -> dict:
+def _fault_summary(fault, plate, other_plate_tree, planet_radius_km: float = mantle.PLANET_RADIUS_KM) -> dict:
     """One fault's inspector payload -- trace in true world coords (rounded like
     `_plate_summary`'s points), plus its type/motion/age metadata and how far the trace
     midpoint currently sits from the nearest cross-plate boundary node."""
@@ -3104,7 +3359,7 @@ def _fault_summary(fault, plate, other_plate_tree) -> dict:
         "set_id": fault.set_id,
         "system_id": fault.system_id,
         "birth_distance_from_boundary_km": round(float(fault.birth_distance_from_boundary_km), 1),
-        "distance_from_boundary_km": round(float(dist_rad) * mantle.PLANET_RADIUS_KM, 1),
+        "distance_from_boundary_km": round(float(dist_rad) * float(planet_radius_km), 1),
     }
 
 
@@ -3150,7 +3405,10 @@ def list_faults(world_id: str) -> dict:
         by_id = {p.plate_id: p for p in world.plates}
         trees = _other_plate_trees(world)
         summaries = [
-            _fault_summary(fault, by_id[fault.plate_id], trees.get(fault.plate_id))
+            _fault_summary(
+                fault, by_id[fault.plate_id], trees.get(fault.plate_id),
+                planet_radius_km=float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM)),
+            )
             for fault in (*world.faults, *world.boundary_faults)
             if fault.plate_id in by_id
         ]
@@ -3224,7 +3482,7 @@ def fault_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
     with session.lock:
         by_id = {p.plate_id: p for p in world.plates}
-        threshold_rad = 120.0 / mantle.PLANET_RADIUS_KM
+        threshold_rad = 120.0 / float(getattr(world, "planet_radius_km", mantle.PLANET_RADIUS_KM))
         best_id = None
         best_dist = threshold_rad
         for fault in world.faults:

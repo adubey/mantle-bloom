@@ -42,6 +42,21 @@ Z_660_M = 660_000.0
 Z_1700_M = 1_700_000.0
 Z_CMB_M = 2_890_000.0
 
+
+def depth_scale(world) -> float:
+    """Radius ratio scaling Earth reference interior depths (RFC 0025 §1)."""
+    from . import planet
+
+    return planet.radius_km(world) / planet.EARTH_RADIUS_KM
+
+
+def z_660_m(world) -> float:
+    return depth_scale(world) * Z_660_M
+
+
+def z_cmb_m(world) -> float:
+    return depth_scale(world) * Z_CMB_M
+
 # Closed-form sinking speeds (m/yr) and safety assimilation cap (yr) (RFC 0023 Stage 1a).
 V_UM_M_YR = 0.050
 V_LM_660_M_YR = 0.025
@@ -855,7 +870,10 @@ class RibbonSegmentGeometry:
     dip_deep_eff_rad: float
 
 
-def project_along_great_circle(midpoint: np.ndarray, upper_normal: np.ndarray, run_m: float) -> np.ndarray:
+def project_along_great_circle(
+    midpoint: np.ndarray, upper_normal: np.ndarray, run_m: float,
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> np.ndarray:
     """Project `midpoint` along tangent-projected `upper_normal` by horizontal arc length `run_m` (m)."""
     mid = np.asarray(midpoint, dtype=np.float64)
     mid_norm = float(np.linalg.norm(mid))
@@ -869,7 +887,7 @@ def project_along_great_circle(midpoint: np.ndarray, upper_normal: np.ndarray, r
     t_norm = float(np.linalg.norm(tangent))
     if t_norm <= 1e-12:
         return m_unit
-    theta = run_m / lithosphere.PLANET_RADIUS_M
+    theta = run_m / float(planet_radius_m)
     out = math.cos(theta) * m_unit + math.sin(theta) * (tangent / t_norm)
     out_norm = float(np.linalg.norm(out))
     return out / out_norm if out_norm > 0.0 else m_unit
@@ -881,6 +899,7 @@ def _advance_segment(
     l_seg: float,
     s_eff: float,
     d_eff: float,
+    z_dip_transition_m: float = Z_DIP_TRANSITION_M,
 ) -> tuple[float, float, float, float]:
     """Advance `(x, z)` down-dip by `l_seg` using one frozen dip per segment.
 
@@ -889,7 +908,7 @@ def _advance_segment(
     125 km. This avoids recomputing the 125 km kink through already-buried segments when a steeper
     incoming segment arrives (#1273 review).
     """
-    dip = d_eff if z >= Z_DIP_TRANSITION_M else s_eff
+    dip = d_eff if z >= float(z_dip_transition_m) else s_eff
     sin_dip = max(math.sin(dip), 1e-6)
     cos_dip = math.cos(dip)
     s_mid = 0.5 * l_seg
@@ -900,6 +919,7 @@ def walk_ribbon_geometry(
     rows: SlabRibbon,
     *,
     fallback_deep_rad: float | None = None,
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
 ) -> list[RibbonSegmentGeometry]:
     """Walk one front's `SlabRibbon` rows youngest-first (descending `window`) from `(x=0, z=0)`.
 
@@ -910,6 +930,8 @@ def walk_ribbon_geometry(
     n = len(rows)
     if n == 0:
         return []
+    scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    z_dip = Z_DIP_TRANSITION_M * scale
     default_s, default_d = compute_dips_rad(True)
     fallback_d = default_d if (fallback_deep_rad is None or not math.isfinite(fallback_deep_rad)) else float(fallback_deep_rad)
     flat_rad = math.radians(DIP_FLAT_DEG)
@@ -926,7 +948,7 @@ def walk_ribbon_geometry(
         raw_d = float(rows.dip_deep_rad[ri])
         s_eff = flat_rad if is_flat else (raw_s if math.isfinite(raw_s) else default_s)
         d_eff = flat_rad if is_flat else (raw_d if math.isfinite(raw_d) else fallback_d)
-        x_bot, z_bot, x_mid, z_mid = _advance_segment(x, z, l_seg, s_eff, d_eff)
+        x_bot, z_bot, x_mid, z_mid = _advance_segment(x, z, l_seg, s_eff, d_eff, z_dip)
         out.append(
             RibbonSegmentGeometry(
                 row=ri,
@@ -956,17 +978,22 @@ def _copy_single_row(rows: SlabRibbon, row: int, scale: float = 1.0, length_over
     return SlabRibbon(**data)
 
 
-def _segment_660_split(seg: RibbonSegmentGeometry) -> tuple[float, float, float, float]:
-    """For a segment straddling `Z_660_M`, return `(l_keep, f_keep, x_drop_mid, z_drop_mid)`."""
-    dip = seg.dip_deep_eff_rad if seg.z_top_m >= Z_DIP_TRANSITION_M else seg.dip_shallow_eff_rad
+def _segment_660_split(
+    seg: RibbonSegmentGeometry, planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> tuple[float, float, float, float]:
+    """For a segment straddling the scaled 660 km horizon, return `(l_keep, f_keep, x_drop_mid, z_drop_mid)`."""
+    scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    z_dip = Z_DIP_TRANSITION_M * scale
+    z_660 = Z_660_M * scale
+    dip = seg.dip_deep_eff_rad if seg.z_top_m >= z_dip else seg.dip_shallow_eff_rad
     sin_dip = max(math.sin(dip), 1e-6)
     cos_dip = math.cos(dip)
-    l_keep = min(max((Z_660_M - seg.z_top_m) / sin_dip, 0.0), seg.l_m)
+    l_keep = min(max((z_660 - seg.z_top_m) / sin_dip, 0.0), seg.l_m)
     l_drop = seg.l_m - l_keep
     x_660 = seg.x_top_m + l_keep * cos_dip
     f_keep = l_keep / seg.l_m if seg.l_m > 0.0 else 1.0
     x_drop_mid = x_660 + 0.5 * l_drop * cos_dip
-    z_drop_mid = 0.5 * (Z_660_M + seg.z_bot_m)
+    z_drop_mid = 0.5 * (z_660 + seg.z_bot_m)
     return l_keep, f_keep, x_drop_mid, z_drop_mid
 
 
@@ -978,6 +1005,8 @@ def freeze_dips_and_transfer_660(
     upper_normal: np.ndarray,
     now_years: float,
     front_id: int,
+    *,
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
 ) -> tuple[SlabRibbon, SlabInventory]:
     """Freeze `dip_deep_rad` once a segment's top passes 125 km and transfer sub-660 km portions conservatively.
 
@@ -987,34 +1016,41 @@ def freeze_dips_and_transfer_660(
     """
     if not len(rows):
         return rows, inventory
-    segs = walk_ribbon_geometry(rows, fallback_deep_rad=deep_dip_now_rad)
+    scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    z_dip = Z_DIP_TRANSITION_M * scale
+    z_660 = Z_660_M * scale
+    segs = walk_ribbon_geometry(rows, fallback_deep_rad=deep_dip_now_rad, planet_radius_m=planet_radius_m)
     updated_deep = rows.dip_deep_rad.copy()
     flat_rad = math.radians(DIP_FLAT_DEG)
     kept_tables: list[SlabRibbon] = []
 
     for seg in segs:
         ri = seg.row
-        if seg.z_top_m >= Z_DIP_TRANSITION_M and not math.isfinite(updated_deep[ri]):
+        if seg.z_top_m >= z_dip and not math.isfinite(updated_deep[ri]):
             updated_deep[ri] = flat_rad if seg.is_flat else float(deep_dip_now_rad)
         # Build a row view carrying the newly frozen deep dip.
         row_view = SlabRibbon(
             **{f: (updated_deep if f == "dip_deep_rad" else getattr(rows, f)) for f in _RIBBON_FIELDS}
         )
-        if seg.z_top_m >= Z_660_M:
-            pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m)
+        if seg.z_top_m >= z_660:
+            pos = project_along_great_circle(
+                midpoint, upper_normal, seg.x_mid_m, planet_radius_m=planet_radius_m,
+            )
             origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
             inventory = inventory_add(
                 inventory, pos, float(rows.volume_m3[ri]), float(rows.load_n[ri]),
                 float(rows.age_years[ri]), now_years, origin, front_id, depth_m=seg.z_mid_m,
             )
-        elif seg.z_bot_m > Z_660_M + 1.0 and seg.l_m > 0.0:
-            l_keep, f_keep, x_drop_mid, z_drop_mid = _segment_660_split(seg)
+        elif seg.z_bot_m > z_660 + 1.0 and seg.l_m > 0.0:
+            l_keep, f_keep, x_drop_mid, z_drop_mid = _segment_660_split(seg, planet_radius_m)
             l_drop = seg.l_m - l_keep
             f_drop = 1.0 - f_keep
             if l_drop > 1.0:
                 if f_keep > 0.0:
                     kept_tables.append(_copy_single_row(row_view, ri, scale=f_keep, length_override=l_keep))
-                pos = project_along_great_circle(midpoint, upper_normal, x_drop_mid)
+                pos = project_along_great_circle(
+                    midpoint, upper_normal, x_drop_mid, planet_radius_m=planet_radius_m,
+                )
                 origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
                 inventory = inventory_add(
                     inventory, pos, float(rows.volume_m3[ri]) * f_drop, float(rows.load_n[ri]) * f_drop,
@@ -1029,7 +1065,10 @@ def freeze_dips_and_transfer_660(
     return kept, inventory
 
 
-def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by_id: dict) -> SlabRibbon:
+def backfill_ribbon_geometry(
+    ribbon: SlabRibbon, contact_fronts: list, plates_by_id: dict,
+    *, planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> SlabRibbon:
     """Backfill missing/short Stage 1a geometry columns on a legacy `SlabRibbon` in place (#1271).
 
     Initializes absent pickle attributes before checking row count so even empty pre-change
@@ -1055,6 +1094,8 @@ def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by
     dip_s = ribbon.dip_shallow_rad.copy() if not need_shallow else np.full(n, math.nan, dtype=np.float64)
     dip_d = ribbon.dip_deep_rad.copy() if not need_deep else np.full(n, math.nan, dtype=np.float64)
     flat_rad = math.radians(DIP_FLAT_DEG)
+    scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    z_dip = Z_DIP_TRANSITION_M * scale
 
     for fid in np.unique(ribbon.front_id):
         front = front_by_id.get(int(fid))
@@ -1075,9 +1116,9 @@ def backfill_ribbon_geometry(ribbon: SlabRibbon, contact_fronts: list, plates_by
             raw_s = float(dip_s[row])
             s_eff = flat_rad if is_flat else (raw_s if math.isfinite(raw_s) else default_s)
             d_eff = flat_rad if is_flat else default_d
-            if need_deep and z >= Z_DIP_TRANSITION_M:
+            if need_deep and z >= z_dip:
                 dip_d[row] = d_eff
-            _, z_next, _, _ = _advance_segment(0.0, z, l_seg, s_eff, d_eff)
+            _, z_next, _, _ = _advance_segment(0.0, z, l_seg, s_eff, d_eff, z_dip)
             z = z_next
 
     ribbon.down_dip_length_m = down_dip
@@ -1161,12 +1202,14 @@ def detach_ribbon_rows_3d(
     upper_normal: np.ndarray | None,
     now_years: float,
     front_id: int,
+    *,
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
 ) -> SlabInventory:
     """Book every positive-volume/load segment of `rows` into `inventory` at its true 3-D surface
     projection and depth `z_mid_m` (never collapsing buried segments to `depth_m = 0`)."""
     if not len(rows):
         return inventory
-    segs = walk_ribbon_geometry(rows)
+    segs = walk_ribbon_geometry(rows, planet_radius_m=planet_radius_m)
     use_offset = upper_normal is not None and float(np.linalg.norm(upper_normal)) > 1e-12
     for seg in segs:
         ri = seg.row
@@ -1174,7 +1217,10 @@ def detach_ribbon_rows_3d(
         load = float(rows.load_n[ri])
         if vol <= 0.0 and load <= 0.0:
             continue
-        pos = project_along_great_circle(midpoint, upper_normal, seg.x_mid_m) if use_offset else midpoint
+        pos = (
+            project_along_great_circle(midpoint, upper_normal, seg.x_mid_m, planet_radius_m=planet_radius_m)
+            if use_offset else midpoint
+        )
         origin = ORIGIN_INITIAL if int(rows.window[ri]) < 0 else ORIGIN_DETACHED
         inventory = inventory_add(
             inventory,
@@ -1200,11 +1246,17 @@ def inventory_concat(tables: list[SlabInventory]) -> SlabInventory:
     return SlabInventory(*(np.concatenate([getattr(t, f) for t in non_empty]) for f in _INVENTORY_FIELDS))
 
 
-def lower_mantle_travel_time_years(z_start_m: float, z_end_m: float) -> float:
+def lower_mantle_travel_time_years(
+    z_start_m: float, z_end_m: float, planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> float:
     """Exact travel time (yr) from `z_start_m` to `z_end_m` under the piecewise autonomous ODE
-    (`50 mm/yr` above 660 km, linear `25 -> 12 mm/yr` on 660-1,700 km, `12 mm/yr` to 2,890 km)."""
-    z0 = max(0.0, min(float(z_start_m), Z_CMB_M))
-    z1 = max(0.0, min(float(z_end_m), Z_CMB_M))
+    (`50 mm/yr` above 660 km, linear `25 -> 12 mm/yr` on 660-1,700 km, `12 mm/yr` to 2,890 km),
+    with the reference horizons scaled to the world's radius. The piecewise velocities stay
+    fixed, so a larger world takes proportionally longer to sink a self-similar slab; RFC 0025
+    §1 treats this as the documented constant-mm/yr interior scaling choice."""
+    scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    z0 = max(0.0, min(float(z_start_m) / scale, Z_CMB_M))
+    z1 = max(0.0, min(float(z_end_m) / scale, Z_CMB_M))
     if z1 <= z0:
         return 0.0
     total = 0.0
@@ -1220,35 +1272,42 @@ def lower_mantle_travel_time_years(z_start_m: float, z_end_m: float) -> float:
         z0 = hi
     if z1 > z0:
         total += (z1 - z0) / V_LM_1700_M_YR
-    return total
+    return total * scale
 
 
-def sink_depth_m(z_start_m: float, dt_years: float) -> float:
+def sink_depth_m(
+    z_start_m: float, dt_years: float, planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> float:
     """Exact closed-form depth (m) after sinking for `dt_years` from `z_start_m` (semigroup-exact)."""
-    z = max(0.0, min(float(z_start_m), Z_CMB_M))
-    dt = float(dt_years)
+    scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    z = max(0.0, min(float(z_start_m) / scale, Z_CMB_M))
+    dt = float(dt_years) / scale
     if dt <= 0.0 or z >= Z_CMB_M:
-        return z
+        return z * scale
     if z < Z_660_M:
         t_um = (Z_660_M - z) / V_UM_M_YR
         if dt <= t_um:
-            return z + V_UM_M_YR * dt
+            return (z + V_UM_M_YR * dt) * scale
         z = Z_660_M
         dt -= t_um
     if z < Z_1700_M:
         v0 = V_LM_660_M_YR - S_LM_PER_YR * (z - Z_660_M)
         t_mid = math.log(v0 / V_LM_1700_M_YR) / S_LM_PER_YR
         if dt <= t_mid:
-            return Z_660_M + (V_LM_660_M_YR - v0 * math.exp(-S_LM_PER_YR * dt)) / S_LM_PER_YR
+            return (Z_660_M + (V_LM_660_M_YR - v0 * math.exp(-S_LM_PER_YR * dt)) / S_LM_PER_YR) * scale
         z = Z_1700_M
         dt -= t_mid
-    return min(Z_CMB_M, z + V_LM_1700_M_YR * dt)
+    return min(Z_CMB_M, z + V_LM_1700_M_YR * dt) * scale
 
 
-def _sink_depths_array(depths_m: np.ndarray, dt_years: np.ndarray) -> np.ndarray:
+def _sink_depths_array(
+    depths_m: np.ndarray, dt_years: np.ndarray,
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> np.ndarray:
     """Vectorized closed-form sinking matching `sink_depth_m` elementwise."""
-    z = np.clip(depths_m.astype(np.float64, copy=True), 0.0, Z_CMB_M)
-    dt = np.maximum(dt_years.astype(np.float64, copy=True), 0.0)
+    scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    z = np.clip(depths_m.astype(np.float64, copy=True) / scale, 0.0, Z_CMB_M)
+    dt = np.maximum(dt_years.astype(np.float64, copy=True) / scale, 0.0)
     # Region 1: upper mantle (0 .. 660 km).
     um = (z < Z_660_M) & (dt > 0.0)
     if np.any(um):
@@ -1271,10 +1330,12 @@ def _sink_depths_array(depths_m: np.ndarray, dt_years: np.ndarray) -> np.ndarray
     deep = (z >= Z_1700_M) & (z < Z_CMB_M) & (dt > 0.0)
     if np.any(deep):
         z[deep] = np.minimum(Z_CMB_M, z[deep] + V_LM_1700_M_YR * dt[deep])
-    return z
+    return z * scale
 
 
-def coalesce_inventory(inventory: SlabInventory) -> SlabInventory:
+def coalesce_inventory(
+    inventory: SlabInventory, planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
+) -> SlabInventory:
     """Deterministically coalesce parcels sharing `(hpix_nside16, depth_bin_25km, is_initial)` using fixed
     `floor(depth_m / 25 km)` bins (avoiding chained merges across a continuous sinking column).
     `ORIGIN_INITIAL` never mixes with non-initial parcels, conserving initial load attribution.
@@ -1284,7 +1345,8 @@ def coalesce_inventory(inventory: SlabInventory) -> SlabInventory:
     if n <= 1:
         return inventory
     hpix = xyz_to_healpix_nside16(inventory.position)
-    depth_bin = np.floor(inventory.depth_m / INVENTORY_COALESCE_DEPTH_M).astype(np.int64)
+    depth_scale = float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    depth_bin = np.floor(inventory.depth_m / (INVENTORY_COALESCE_DEPTH_M * depth_scale)).astype(np.int64)
     is_initial = (inventory.origin == ORIGIN_INITIAL).astype(np.int8)
     row_idx = np.arange(n, dtype=np.int64)
     order = np.lexsort((row_idx, inventory.front_id, inventory.origin, -inventory.volume_m3, is_initial, depth_bin, hpix))
@@ -1346,13 +1408,15 @@ def advance_inventory(
     ledger: SlabLedger,
     t1_years: float,
     dt_years: float,
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
 ) -> SlabInventory:
     """Sink parcels to `t1_years`, assimilate those at CMB or `>= 500 Myr`, and coalesce deterministically."""
     if not len(inventory):
         return inventory
     dt_eff = np.minimum(float(dt_years), np.maximum(0.0, float(t1_years) - inventory.placed_years))
-    new_depth = _sink_depths_array(inventory.depth_m, dt_eff)
-    assimilate = (new_depth >= Z_CMB_M) | ((float(t1_years) - inventory.placed_years) >= SAFETY_ASSIMILATION_YEARS)
+    new_depth = _sink_depths_array(inventory.depth_m, dt_eff, planet_radius_m)
+    z_cmb = Z_CMB_M * float(planet_radius_m) / lithosphere.PLANET_RADIUS_M
+    assimilate = (new_depth >= z_cmb) | ((float(t1_years) - inventory.placed_years) >= SAFETY_ASSIMILATION_YEARS)
     if np.any(assimilate):
         ledger.assimilated_m3 += float(inventory.volume_m3[assimilate].sum())
         keep = ~assimilate
@@ -1381,7 +1445,7 @@ def advance_inventory(
             origin=inventory.origin,
             front_id=inventory.front_id,
         )
-    return coalesce_inventory(sunk)
+    return coalesce_inventory(sunk, planet_radius_m)
 
 
 def detach_ribbon(
@@ -1393,6 +1457,7 @@ def detach_ribbon(
     share: float = 1.0,
     *,
     upper_normal: np.ndarray | None = None,
+    planet_radius_m: float = lithosphere.PLANET_RADIUS_M,
 ) -> tuple[SlabRibbon, SlabInventory]:
     """Move `share` of `front_id`'s ribbon into the inventory at each segment's true 3-D surface
     projection and depth, stamped with the detachment time. The ledger is untouched."""
@@ -1403,5 +1468,8 @@ def detach_ribbon(
     kept = ribbon_scaled(rows, 1.0 - share)
     if share < 1.0:
         rest = ribbon_append(rest, kept)
-    inventory = detach_ribbon_rows_3d(moved, inventory, position, upper_normal, now_years, front_id)
+    inventory = detach_ribbon_rows_3d(
+        moved, inventory, position, upper_normal, now_years, front_id,
+        planet_radius_m=planet_radius_m,
+    )
     return rest, inventory

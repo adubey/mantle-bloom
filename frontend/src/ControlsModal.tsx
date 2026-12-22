@@ -1,27 +1,33 @@
 import { useState } from "react";
-import type { SplitMethod, TuningKey, TuningMultipliers } from "./api";
+import type { PlanetDiagnostics, PlanetLiveKey, PlanetValues, SplitMethod, TuningKey, TuningMultipliers } from "./api";
 import ModalShell from "./ModalShell";
 import { DEFAULT_TUNING } from "./uiDefaults";
+import { PlanetControlsTab } from "./PlanetControls";
 
 interface Props {
   seaLevelM: number;
   solarMultiplier: number;
   iceAgePeriodYears: number;
+  groundwaterShare: number;
   simulatePlateMovement: boolean;
   simulateClimateBiomes: boolean;
   faultDeformationMode: string;
   splitMethod: SplitMethod;
   debugDiagnostics: boolean;
   tuning: TuningMultipliers;
+  planet: PlanetValues;
+  planetDiagnostics: PlanetDiagnostics | null;
   animating?: boolean;
   onSeaLevelChange: (v: number) => void;
   onSolarMultiplierChange: (v: number) => void;
   onIceAgePeriodChange: (v: number) => void;
+  onGroundwaterShareChange: (v: number) => void;
   onSimulatePlateMovementChange: (v: boolean) => void;
   onSimulateClimateBiomesChange: (v: boolean) => void;
   onFaultDeformationModeChange: (v: string) => void;
   onSplitMethodChange: (v: SplitMethod) => void;
   onDebugDiagnosticsChange: (v: boolean) => void;
+  onPlanetChange: (key: PlanetLiveKey, v: number) => void;
   onTuningChange: (key: TuningKey, v: number) => void;
   onTuningReset: () => void;
   // The selected world's identity, edited on the World tab (#597).
@@ -32,7 +38,7 @@ interface Props {
   onClose: () => void;
 }
 
-type TabKey = "climate" | "erosion" | "tectonics" | "world";
+type TabKey = "climate" | "planet" | "erosion" | "tectonics" | "world";
 
 // The geomorphic-budget tuning knobs, grouped and assigned to a Controls tab. Every one is a
 // dimensionless multiplier on backend app/world.py's matching World.*_multiplier (1.0 ==
@@ -88,6 +94,7 @@ const FAULT_ONLY_KNOBS: { key: TuningKey; label: string }[] = [
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "climate", label: "Climate" },
+  { key: "planet", label: "Planet" },
   { key: "erosion", label: "Erosion" },
   { key: "tectonics", label: "Tectonics" },
   { key: "world", label: "World" },
@@ -117,21 +124,26 @@ export default function ControlsModal({
   seaLevelM,
   solarMultiplier,
   iceAgePeriodYears,
+  groundwaterShare,
   simulatePlateMovement,
   simulateClimateBiomes,
   faultDeformationMode,
   splitMethod,
   debugDiagnostics,
   tuning,
+  planet,
+  planetDiagnostics,
   animating = false,
   onSeaLevelChange,
   onSolarMultiplierChange,
   onIceAgePeriodChange,
+  onGroundwaterShareChange,
   onSimulatePlateMovementChange,
   onSimulateClimateBiomesChange,
   onFaultDeformationModeChange,
   onSplitMethodChange,
   onDebugDiagnosticsChange,
+  onPlanetChange,
   onTuningChange,
   onTuningReset,
   worldName,
@@ -287,11 +299,11 @@ export default function ControlsModal({
         {tab === "climate" && (
           <div>
             <label style={{ display: "block", marginBottom: 16 }}>
-              Sea level: {seaLevelM} m
+              Sea level: {seaLevelM.toFixed(1)} m
               <input
                 type="range"
-                min={-3000}
-                max={3000}
+                min={Math.min(-3000, Math.floor(seaLevelM / 50) * 50)}
+                max={Math.max(3000, Math.ceil(seaLevelM / 50) * 50)}
                 step={50}
                 value={seaLevelM}
                 onChange={(e) => onSeaLevelChange(Number(e.target.value))}
@@ -303,8 +315,8 @@ export default function ControlsModal({
               Solar heat: {solarMultiplier.toFixed(2)}×
               <input
                 type="range"
-                min={0.5}
-                max={1.5}
+                min={0.25}
+                max={2.0}
                 step={0.05}
                 value={solarMultiplier}
                 onChange={(e) => onSolarMultiplierChange(Number(e.target.value))}
@@ -330,6 +342,25 @@ export default function ControlsModal({
                 : "Full period of a slow glacial↔interglacial temperature swing. Glacial maxima cool the whole world, spread polar ice over the sea, and lower sea level as ice sheets lock up ocean water."}
             </div>
 
+            <div style={{ borderTop: "1px solid #333", paddingTop: 14, marginBottom: 16 }}>
+              <label style={{ display: "block", marginBottom: 6 }}>
+                Rain that bypasses surface transport: {Math.round(groundwaterShare * 100)}%
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={groundwaterShare}
+                  onChange={(e) => onGroundwaterShareChange(Number(e.target.value))}
+                  style={{ width: "100%" }}
+                />
+              </label>
+              <div style={{ fontSize: 11, color: "#999" }}>
+                Share of rain runoff that travels as groundwater past lakes and closed basins and re-enters rivers
+                downstream. Default from the global baseflow index (Xie et al. 2024). Applies from the next step.
+              </div>
+            </div>
+
             <div style={{ borderTop: "1px solid #333", paddingTop: 14 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
                 <input
@@ -348,6 +379,10 @@ export default function ControlsModal({
             </div>
 
           </div>
+        )}
+
+        {tab === "planet" && (
+          <PlanetControlsTab values={planet} diagnostics={planetDiagnostics} onChange={onPlanetChange} />
         )}
 
         {tab === "erosion" && (

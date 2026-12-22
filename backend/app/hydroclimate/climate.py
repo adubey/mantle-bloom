@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .. import plates, trace
+from .. import planet, plates, trace
 from ..spatial_index import SpatialIndex
 from . import _climate_rust, biomes, hydrology
 from .climate_grid import (
@@ -82,6 +82,41 @@ class ClimateMoistureHistory:
     moisture_layer_count: int = 1
 
 
+@dataclass(frozen=True)
+class ClimateForcing:
+    """Forcing scalars captured with a climate snapshot (RFC 0025 §5).
+
+    Persisted inside `ClimateFields` in v5 saves: future fields need defaults, or an
+    `npz_save._RETIRED_FIELDS`/migration entry, so old manifests keep loading.
+    """
+
+    effective_axial_tilt_deg: float
+    pressure_factor: float
+    year_factor_land: float
+    year_factor_ocean: float
+    radiative_factor: float
+    spectral_gain: float
+    ice_contrast: float
+
+    @classmethod
+    def from_world(cls, world: "World") -> "ClimateForcing":
+        star_temperature = getattr(world, "star_temperature_k", planet.EARTH_SOLAR_TEMP_K)
+        return cls(
+            effective_axial_tilt_deg=planet.effective_axial_tilt_deg(world),
+            pressure_factor=planet.pressure_factor(world),
+            year_factor_land=planet.year_factor_land(world),
+            year_factor_ocean=planet.year_factor_ocean(world),
+            radiative_factor=planet.radiative_factor(world),
+            spectral_gain=planet.star_spectrum(star_temperature).spectral_gain,
+            ice_contrast=planet.star_ice_contrast(world),
+        )
+
+
+def forcing_for_fields(world: "World", fields: "ClimateFields") -> ClimateForcing:
+    forcing = getattr(fields, "forcing", None)
+    return forcing if forcing is not None else ClimateForcing.from_world(world)
+
+
 @dataclass
 class ClimateFields:
     lat_deg: np.ndarray  # (H,)
@@ -107,6 +142,8 @@ class ClimateFields:
     # temperature. A class-level default so a climate_cache pickled before it existed loads.
     insolation_w_m2: np.ndarray | None = None
     moisture_history: ClimateMoistureHistory | None = None
+    # Forcing snapshot used to solve this climate (RFC 0025). None on pre-RFC caches.
+    forcing: ClimateForcing | None = None
 
 
 # ---------------------------------------------------------------------------------------
@@ -298,12 +335,33 @@ def ice_age_cooling_c(world: "World") -> float:
 LAPSE_RATE_C_PER_KM = 6.5
 
 
-def compute_land_temperature(insolation_row: np.ndarray, elevation_m: np.ndarray) -> np.ndarray:
+def compute_land_sea_level_temperature(
+    insolation_row: np.ndarray, world: "World | None" = None, spectral_gain: float | None = None
+) -> np.ndarray:
+    """Calibrated sea-level land temperature through the shared radiative helper (RFC 0025 §2)."""
+    base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row
+    return planet.radiative_temperature_c(world, base, spectral_gain)
+
+
+def compute_ocean_sea_level_temperature(
+    insolation_row: np.ndarray, world: "World | None" = None, spectral_gain: float | None = None
+) -> np.ndarray:
+    """Calibrated sea-level ocean temperature through the shared radiative helper."""
+    base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * insolation_row
+    return planet.radiative_temperature_c(world, base, spectral_gain)
+
+
+def compute_land_temperature(
+    insolation_row: np.ndarray,
+    elevation_m: np.ndarray,
+    world: "World | None" = None,
+    spectral_gain: float | None = None,
+) -> np.ndarray:
     """Solar heating only (the user's own description), plus elevation-based lapse-rate
     cooling -- kept as part of the *same* base-heating formula rather than a separate causal
     channel (mountains being cold is a consequence of solar heating at altitude, not an
-    extra input)."""
-    base = LAND_TEMP_MIN_C + LAND_TEMP_RANGE_C * insolation_row[:, None]
+    extra input). Radiative scaling happens in Kelvin before the lapse subtraction (RFC 0025 §2)."""
+    base = compute_land_sea_level_temperature(insolation_row, world, spectral_gain)[:, None]
     altitude_cooling = LAPSE_RATE_C_PER_KM * np.clip(elevation_m, 0.0, None) / 1000.0
     return base - altitude_cooling
 
@@ -319,10 +377,16 @@ def air_temperature_at_elevation(
     ) / 1000.0
 
 
-def compute_ocean_temperature_baseline(insolation_row: np.ndarray, height: int, width: int) -> np.ndarray:
+def compute_ocean_temperature_baseline(
+    insolation_row: np.ndarray,
+    height: int,
+    width: int,
+    world: "World | None" = None,
+    spectral_gain: float | None = None,
+) -> np.ndarray:
     """Pre-advection zonal baseline -- narrower range and a freezing floor relative to land,
     since water has far more thermal inertia."""
-    base = WATER_TEMP_MIN_C + WATER_TEMP_RANGE_C * insolation_row[:, None]
+    base = compute_ocean_sea_level_temperature(insolation_row, world, spectral_gain)[:, None]
     return np.repeat(base, width, axis=1) if base.shape[1] == 1 else base
 
 
@@ -636,6 +700,7 @@ def compute_climate(
     moisture_warm_start: bool = True,
     moisture_paired_preconditioner: bool = False,
     moisture_coarse_start: bool = False,
+    lagged_rain_mm: np.ndarray | None = None,
 ) -> ClimateFields:
     """Resolve annual fields from the current plate surface.
 
@@ -650,9 +715,15 @@ def compute_climate(
         node_cloud = plates.gather_node_positions(world.plates)
     elevation_m, is_ocean, lake_depth_m, _, _ = _sample_elevation_and_crust(world, world_xyz, node_cloud=node_cloud)
 
-    insolation_row = compute_heating_index(lat_deg, world.axial_tilt_deg, world.solar_multiplier)
-    land_temperature_c = compute_land_temperature(insolation_row, elevation_m)
-    ocean_baseline_c = compute_ocean_temperature_baseline(insolation_row, height, width)
+    forcing = ClimateForcing.from_world(world)
+    effective_tilt = forcing.effective_axial_tilt_deg
+    insolation_row = compute_heating_index(lat_deg, effective_tilt, 1.0)
+    land_temperature_c = compute_land_temperature(
+        insolation_row, elevation_m, world=world, spectral_gain=forcing.spectral_gain,
+    )
+    ocean_baseline_c = compute_ocean_temperature_baseline(
+        insolation_row, height, width, world=world, spectral_gain=forcing.spectral_gain,
+    )
 
     cooling = ice_age_cooling_c(world)
     land_temperature_c -= cooling
@@ -679,6 +750,7 @@ def compute_climate(
             warm_start=moisture_warm_start,
             paired_preconditioner=moisture_paired_preconditioner,
             coarse_start=moisture_coarse_start,
+            lagged_rain_override=lagged_rain_mm,
         )
 
     air_temperature_c = compute_air_temperature_diagnostic(land_temperature_c, ocean_temperature_c, is_ocean)
@@ -701,28 +773,34 @@ def compute_climate(
         precipitation_mm=precipitation_mm,
         biome_ids=classify_surface_biomes(
             world, lat_deg, elevation_m, is_ocean, air_temperature_c, ocean_temperature_c, precipitation_mm,
+            forcing=forcing,
         ),
         swell_rows=swell_rows,
         swell_cols=swell_cols,
-        insolation_w_m2=compute_insolation_w_m2(lat_deg, world.axial_tilt_deg, world.solar_multiplier),
+        insolation_w_m2=compute_insolation_w_m2(lat_deg, effective_tilt, world.solar_multiplier),
         moisture_history=moisture_history,
+        forcing=forcing,
     )
 
 
 def classify_surface_biomes(
     world: World, lat_deg: np.ndarray, elevation_m: np.ndarray, is_ocean: np.ndarray,
     air_temperature_c: np.ndarray, ocean_temperature_c: np.ndarray, precipitation_mm: np.ndarray,
+    *, forcing: ClimateForcing | None = None,
 ) -> np.ndarray:
     """Classify finished climate for display and reporting, including D6 sea ice (#1014)."""
     from . import sea_ice
 
+    forcing = forcing if forcing is not None else ClimateForcing.from_world(world)
     display_temp = np.where(is_ocean, ocean_temperature_c, air_temperature_c)
-    slope = biomes.grid_slope(elevation_m, lat_deg)
-    ice = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, is_ocean)
+    slope = biomes.grid_slope(elevation_m, lat_deg, planet.radius_km(world))
+    ice = sea_ice.climate_grid_balance(world, lat_deg, ocean_temperature_c, is_ocean, forcing=forcing)
     return biomes.smooth_biome_field(
         display_temp, precipitation_mm, elevation_m, slope, is_ocean, world.sea_level_m,
-        lat_deg=lat_deg, axial_tilt_deg=world.axial_tilt_deg,
+        lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
+        pressure_factor=forcing.pressure_factor, year_factor=forcing.year_factor_land,
         has_sea_ice=ice.fraction >= sea_ice.POLAR_SEA_ICE_FRACTION,
+        planet_radius_km=planet.radius_km(world),
     )
 
 
@@ -739,3 +817,35 @@ def compute_climate_cached(world: World) -> ClimateFields:
     fields = compute_climate(world, height, width)
     world.climate_cache = fields
     return fields
+
+
+def rebuild_climate_cache(
+    world: "World", previous_cache: "ClimateFields | None" = None,
+    *, prefer_current_rain: bool = False,
+) -> ClimateFields:
+    """Deterministically rebuild a cached climate after a forcing/budget edit.
+
+    Uses the same-time convention (the cached solve's lagged input when the clock has not
+    advanced, otherwise its current rain) and starts cold, so the first post-edit step does
+    not depend on whether a display request ran first. `prefer_current_rain` is for legacy
+    load-time migrations that want the old solve's rain as the lagged input.
+    """
+    history = getattr(previous_cache, "moisture_history", None) if previous_cache is not None else None
+    lagged = None
+    if history is not None:
+        if prefer_current_rain:
+            lagged = (
+                history.rain_mm
+                if getattr(history, "rain_mm", None) is not None
+                else history.lagged_rain_mm
+            )
+        elif getattr(history, "elapsed_years", None) == getattr(world, "elapsed_years", None):
+            lagged = history.lagged_rain_mm
+        else:
+            lagged = history.rain_mm
+    return compute_climate(
+        world,
+        *grid_dimensions(world.climate_density),
+        moisture_warm_start=False,
+        lagged_rain_mm=lagged,
+    )
