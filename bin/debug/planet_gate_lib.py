@@ -72,9 +72,9 @@ def checkpoint_config(args, *, mode: str, cohort: str, extra: dict | None = None
     limits) plus the commit, so changing any simulation-setting silently cannot resume a
     stale checkpoint.
     """
-    config = {"mode": mode, "cohort": cohort, **code_fingerprint()}
+    config = code_fingerprint()
     for key, value in sorted(vars(args).items()):
-        if key in CHECKPOINT_EXCLUDED_FIELDS:
+        if key in CHECKPOINT_EXCLUDED_FIELDS or key in {"mode", "cohort"}:
             continue
         if isinstance(value, Path):
             value = str(value)
@@ -83,6 +83,8 @@ def checkpoint_config(args, *, mode: str, cohort: str, extra: dict | None = None
         config[key] = value
     if extra:
         config.update(extra)
+    config["mode"] = mode
+    config["cohort"] = cohort
     return config
 
 

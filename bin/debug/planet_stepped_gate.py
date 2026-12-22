@@ -862,6 +862,10 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 rows.append(dict(saved_worlds[world_key], resumed=True))
                 print(f"g7 world {label} seed={seed} resumed", file=sys.stderr)
                 continue
+            expected_node_density = (
+                float(args.node_density) if args.node_density is not None
+                else float(entry.get("node_density", 1.0))
+            )
             world, start_meta = prepare_starting_world(
                 entry,
                 generate_fn=lambda opts, seed=seed: _generate(seed, args, entry=entry, **opts),
@@ -869,6 +873,9 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 max_age_myr=args.max_age_myr,
                 age_step_years=float(args.age_step_years),
                 allow_save=False,
+                expected_node_density=expected_node_density,
+                expected_climate_density=1.0 if args.climate_density is None else float(args.climate_density),
+                expected_fluid_density=1.0 if args.fluid_density is None else float(args.fluid_density),
                 cache_dir=getattr(args, "start_cache", None),
                 cache_tag="stepped",
             )
@@ -1039,6 +1046,9 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                     max_age_myr=args.max_age_myr,
                     age_step_years=float(args.age_step_years),
                     allow_save=False,
+                    expected_node_density=density,
+                    expected_climate_density=1.0 if args.climate_density is None else float(args.climate_density),
+                    expected_fluid_density=1.0 if args.fluid_density is None else float(args.fluid_density),
                     cache_dir=getattr(args, "start_cache", None),
                     cache_tag="stepped",
                 )

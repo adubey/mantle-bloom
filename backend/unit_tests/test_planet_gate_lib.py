@@ -517,3 +517,37 @@ def test_cache_hit_validates_age_and_density():
     assert gate_lib._cache_matches(world, entry, 1.0, 1.0, 1.0, 1.0) is False
     world.climate_density = 4.0
     assert gate_lib._cache_matches(world, entry, 2.0, 1.0, 1.0, 1.0) is False
+
+
+def test_checkpoint_config_does_not_let_args_mode_or_cohort_shadow(tmp_path):
+    args = SimpleNamespace(
+        mode="all", cohort="eval20", node_density=1.0, climate_density=None,
+        fluid_density=None, max_age_myr=None, age_step_years=1_000_000.0,
+        max_worlds=None, seed=None, world_step_years=20_000.0, world_steps=10,
+        g7_total_years=50_000_000.0, g7_fine_steps=50, g7_coarse_steps=10,
+        skip_node_density=False, render_width=96, render_height=48,
+        checkpoint=tmp_path / "ckpt.json", out=None, start_cache=None,
+    )
+    step_cfg = gate_lib.checkpoint_config(args, mode="step-size", cohort="eval20")
+    multi_cfg = gate_lib.checkpoint_config(args, mode="multimyr", cohort="eval20")
+    held_cfg = gate_lib.checkpoint_config(args, mode="step-size", cohort="heldout")
+    assert step_cfg["mode"] == "step-size"
+    assert multi_cfg["mode"] == "multimyr"
+    assert held_cfg["cohort"] == "heldout"
+    assert step_cfg != multi_cfg
+    gate_lib.save_checkpoint(args.checkpoint, {"config": step_cfg, "rows": [{"x": 1}]})
+    data, rows = stepped._checkpoint_rows(args, "multimyr", "eval20")
+    assert data == {} and rows == []
+    data, rows = stepped._checkpoint_rows(args, "step-size", "eval20")
+    assert rows == [{"x": 1}]
+
+
+def test_reconstruction_cache_key_includes_expected_node_density(tmp_path):
+    entry = {"seed": 7, "target_myr": 0.0}
+    path1 = gate_lib._reconstruction_cache_path(
+        tmp_path, "stepped", entry, 0.0, 1_000_000.0, {}, 1.0, 1.0, 1.0,
+    )
+    path4 = gate_lib._reconstruction_cache_path(
+        tmp_path, "stepped", entry, 0.0, 1_000_000.0, {}, 4.0, 1.0, 1.0,
+    )
+    assert path1 != path4
