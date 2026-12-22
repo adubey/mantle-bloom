@@ -52,7 +52,7 @@ Geological processes, in this model, are what happens tile by tile at the edges 
 
 Reconstruction tools such as **GPlates** work backwards. Given shapes and motions measured from real rocks, they put Earth's plates back where they were at a chosen age. They are faithful to Earth's past, but they cannot run a planet that has no measurements, and they do not work out forces.
 
-Geodynamics codes such as **ASPECT** work from the bottom up. They solve how hot rock flows and deforms, in great detail and at great cost. A serious ASPECT run wants a workstation or a computing cluster, and a full climate model such as **CESM** wants a supercomputer. Mantle-Bloom borrows their force-balance idea but keeps the deep flow simple: fixed rising and sinking centres that sinking slabs do not change. It cannot show convection reorganising itself, and it runs on a laptop instead.
+Geodynamics codes such as **ASPECT** work from the bottom up. They solve how hot rock flows and deforms, in great detail and at great cost. A serious ASPECT run wants a workstation or a computing cluster, and a full climate model such as **CESM** wants a supercomputer. Mantle-Bloom keeps the deep convective flow coarse-grained rather than solving a 3-D mantle grid: in newly generated worlds, sinking slabs feed a global slab-driven suction field alongside attached slab pull at active converging fronts, rather than running a full fluid simulation, so it still runs on a laptop instead.
 
 World generators such as **WorldEngine** and **World Orogen** work from the top down, drawing believable mountains and climates from rules and noise. Mantle-Bloom ties its surface more tightly to its plates: height comes from rock columns, and climate feeds back into erosion, which changes the columns.
 

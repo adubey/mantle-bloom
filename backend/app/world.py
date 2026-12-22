@@ -66,10 +66,25 @@ MAX_EVENT_LOG_LENGTH = 200
 # past MAX_EVENT_LOG_LENGTH since removal is per-node, not per-event -- see
 # World.record_removed_points and the "Added/Removed Points" (`nodeAge`) debug render view.
 MAX_REMOVED_POINTS_LOG = 20_000
-# Whether a newly generated world runs with slab memory (RFC 0023). False until Phase 1 is adopted; the adopting PR
-# flips it. `generate_world_progress` takes `slab_memory` as a parameter whose default is this.
-SLAB_MEMORY_FOR_NEW_WORLDS = False
-SLAB_FLOW_FOR_NEW_WORLDS = False
+# Frozen RFC 0023 Stage 3 Candidate 2 defaults (#1277), applied when newly generated worlds enter `slab_phase == 3`.
+STAGE3_ADOPTED_KNOBS: dict[str, object] = {
+    "ridge_push_form": "potential_energy",
+    "slab_drag_form": "trench_normal",
+    "age_force_column": True,
+    "contact_drag_multiplier": 0.5,
+    "z_pull_m": 400_000.0,
+    "slab_pull_fraction": 0.72,
+    "slab_drag_scale": 1.40,
+    "slab_init_l_m": 150_000.0,
+    "slab_init_r_peak_n_per_m": 2.5e12,
+    "slab_pull_closing_gate": "threshold",
+    "k_suction_scale": 1.0,
+    "z_att_m": 2_000_000.0,
+}
+
+# Whether a newly generated world runs with slab memory & slab flow (RFC 0023 Stages 1-3, #1277).
+SLAB_MEMORY_FOR_NEW_WORLDS = True
+SLAB_FLOW_FOR_NEW_WORLDS = True
 
 
 # The dimensionless geomorphic-budget tuning knobs on World (see the field group below),
@@ -869,7 +884,7 @@ def _apply_generation_slab_setup(
     initial_omegas: dict[int, np.ndarray],
     *,
     slab_f_seed: float,
-    age_force_column: bool,
+    age_force_column: bool | None,
     world_knobs: dict[str, object] | None,
     is_premade_or_painted: bool,
     slab_pull_on: bool = False,
@@ -878,8 +893,18 @@ def _apply_generation_slab_setup(
     slab_phase: int = 1,
     slab_options: dict[str, object] | None = None,
 ) -> None:
-    if age_force_column:
-        world.age_force_column = True
+    knobs = world_knobs or {}
+    if slab_phase == 3:
+        for knob, value in STAGE3_ADOPTED_KNOBS.items():
+            if knob == "age_force_column" and age_force_column is not None:
+                continue
+            if slab_options and slab_options.get(knob) is not None:
+                continue
+            if knob in knobs:
+                continue
+            setattr(world, knob, value)
+    if age_force_column is not None:
+        world.age_force_column = bool(age_force_column)
     if slab_options:
         for knob, value in slab_options.items():
             if value is not None:
@@ -897,12 +922,11 @@ def _apply_generation_slab_setup(
         slab_seeding.seed_initial_slabs(
             world,
             omegas=initial_omegas,
-            age_force_column=age_force_column,
+            age_force_column=bool(world.age_force_column),
             f_seed=slab_f_seed,
             use_warmup=False,
             is_premade_or_painted=is_premade_or_painted,
         )
-    knobs = world_knobs or {}
     world.slab_pull_enabled = bool(knobs["slab_pull_enabled"]) if "slab_pull_enabled" in knobs else slab_pull_on
     world.slab_couplings_enabled = (
         bool(knobs["slab_couplings_enabled"]) if "slab_couplings_enabled" in knobs else slab_couplings_on
@@ -910,6 +934,9 @@ def _apply_generation_slab_setup(
     world.slab_flow_enabled = bool(knobs["slab_flow_enabled"]) if "slab_flow_enabled" in knobs else slab_flow_on
     any_stage2 = world.slab_pull_enabled or world.slab_couplings_enabled or world.slab_flow_enabled
     world.slab_phase = 3 if slab_phase == 3 else (2 if any_stage2 else 1)
+    if world.slab_phase == 3 and world.slab_flow_enabled and "mantle_flow_multiplier" not in knobs:
+        if len(world.slab_ribbons) > 0 or len(world.slab_inventory) > 0:
+            world.mantle_flow_multiplier = 0.0
     slabs.validate_slab_flow_startup(world)
 
 
@@ -936,7 +963,7 @@ def generate_world_progress(
     painted_plates: painted_world.PaintedPlates | None = None,
     slab_memory: bool = SLAB_MEMORY_FOR_NEW_WORLDS,
     slab_f_seed: float = slab_seeding.F_SEED_DEFAULT,
-    age_force_column: bool = False,
+    age_force_column: bool | None = None,
     world_knobs: dict[str, object] | None = None,
     slab_pull_enabled: bool | None = None,
     slab_couplings_enabled: bool | None = None,

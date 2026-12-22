@@ -10,7 +10,7 @@ The first eleven pages follow rock and water through the planet. This page colle
 
 The model is a sketch of a planet, not the planet. It leaves out weather from day to day, so rain is a yearly average, not storms. Ice is settled into each step's climate, so marches shorter than a step do not show. Rivers keep to their downhill network and do not meander, flood sideways, or cut new channels across plains in the way real rivers do. Glaciers in the range world do not dig below their beds, so they leave no deep finger lakes.
 
-Plates are treated as one shell of tiles, so some fine behaviour at boundaries is smoothed over. Old ocean crust gains its mantle layer as it cools by a simple rule rather than a full heat simulation. Sea ice is drawn smoothly on maps even where the stored edge is jagged.
+Plates are treated as one shell of tiles, so some fine behaviour at boundaries is smoothed over. Old ocean crust gains its mantle layer as it cools by a simple rule rather than a full heat simulation. New plates split off faster than old plates merge or sink away, so the number of plates climbs over hundreds of millions of years instead of settling into a steady balance between creation and destruction. Sea ice is drawn smoothly on maps even where the stored edge is jagged.
 
 None of this makes the model useless. It means you should trust its big patterns more than its small ones. A rain shadow in the right place is a real result. The exact year a particular valley floods is not.
 

@@ -694,9 +694,11 @@ synthetic_relief.py  optional cratons-first relief from a synthetic tectonic his
                      isolated submerged continental holes during initial generation (#785)
 torque.py            slab-pull/ridge-push load assembly (`BoundaryForceInputs` with
                      front-backed normals and lengths for ridge push, closing rates,
-                     and contact drag/blocking while slab pull stays on raw geometry),
-                     coupled quasi-static solve (`solve_plates_quasistatic`), and
-                     simultaneous plate rotation
+                     and contact drag/blocking; Stage 2a direct ribbon pull with
+                     Rung-2 initiation resistance and `_pull_contact` `"threshold"`
+                     closing gate keeping transform contacts out of `pull_n > 0`
+                     while `jam_mask` retains `_jam_contact`), coupled quasi-static
+                     solve (`solve_plates_quasistatic`), and simultaneous plate rotation
 thin_shell.py        offline thin-shell membrane equilibrium diagnostic that transfers
                      `torque.PerNodeForceField` loads to incremental extensional resultants
                      and compares them with integrated normal-fault capacity for rift analysis

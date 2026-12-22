@@ -1,0 +1,37 @@
+{
+ "protocol": "RFC0023-Stage3-freeze-v1",
+ "candidate_name": "Candidate 2 (2e_f072_d140_thr)",
+ "git_sha": "5c2e9cb5f4258c70bba05a4e79152aa4c8c97c71",
+ "k_suction_ref_rad_yr_per_n": 1.2847832592769849e-28,
+ "frozen_defaults": {
+  "setting": "flow4-brake0.5",
+  "years_myr": 200.0,
+  "step_myr": 1.0,
+  "node_density": 1.0,
+  "pull_mode": "default",
+  "flow_mode": "default",
+  "match_rms_cm_per_yr": null,
+  "f_seed": null,
+  "t_dead_myr": null,
+  "world_knobs": {
+   "ridge_push_form": "potential_energy",
+   "slab_drag_form": "trench_normal",
+   "age_force_column": true,
+   "contact_drag_multiplier": 0.5,
+   "mantle_flow_multiplier": 0.0,
+   "slab_pull_enabled": true,
+   "slab_couplings_enabled": true,
+   "slab_flow_enabled": true,
+   "k_suction_scale": 1.0,
+   "z_att_m": 2000000.0,
+   "slab_memory": true,
+   "slab_init_l_m": 150000.0,
+   "slab_init_r_peak_n_per_m": 2500000000000.0,
+   "z_pull_m": 400000.0,
+   "slab_pull_fraction": 0.72,
+   "slab_drag_scale": 1.4,
+   "slab_pull_closing_gate": "threshold"
+  }
+ },
+ "sha256": "3beb7a4bc0a40b14ce10300629899834f04ec406e53564b82f144cb878d8cda3"
+}

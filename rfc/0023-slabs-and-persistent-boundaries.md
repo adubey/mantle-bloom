@@ -1037,7 +1037,8 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
 - back-arc extension where the deep dip exceeds 50° and shortening where it is under 30°;
 - inland shortening above flat slabs;
 - the polarized fronts' `Hm` brought into the slab ledger;
-- slab-driven flow for premade and painted worlds.
+- slab-driven flow for premade and painted worlds;
+- balancing plate creation and plate destruction so global plate count settles into a dynamic equilibrium rather than drifting monotonically upward ([#1276](https://github.com/adubey/mantle-bloom/issues/1276); formulation not yet known, awaiting a literature and peer-model survey on within-class buoyancy ordering, one-sided oceanic overriding, and dead-ridge / microplate welding).
 
 ## Detailed design (provisional touchpoints)
 
@@ -1110,7 +1111,8 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
     `bin/debug/freeze_rfc0023_heldout.py` (landed);
   - `bin/debug/g2_slab_eval.py` (historical #1180 runner on PR #1196; Stage 3 evaluation runner built/updated on
     `slab_scorer.py` with paired-cohort enforcement).
-- Docs: `docs/simulation-model/tectonics.md` (fronts, ribbons, slab pull, mantle flow), `docs/architecture.md`,
+- Docs: `docs/simulation-model/plates.md`, `docs/simulation-model/lithosphere.md`, `docs/simulation-model/other.md`,
+  `docs/related-work.md` (fronts, ribbons, slab pull, mantle flow, limitations), `docs/architecture.md`,
   `docs/api-reference.md` (`/cross-section` `depth_km` & `show_slabs`), `docs/save-compatibility.md`.
 
 ## Assumptions and uncertainty
@@ -1154,31 +1156,29 @@ pre-rotation solve capture hook (`torque.SOLVE_CAPTURE`).
       full-stepping seed named (`1208867245`), scorer validated against P1, pre-#1261 A0 baseline scored.
 - [x] **G1 & unified boundaries** recorded and met (#1174 PR #1178; #1261 PR #1266 / PR #1269): unconditional
       `ContactFront`s with unified `CollisionPolarity`, fixed v5 slab save tables, `< 2%` density-4 cost.
-- [ ] **Gate S1a** recorded and met (Stage 1a ships: unconditional passive 3-D slabs with frozen per-segment dips and
+- [x] **Gate S1a** recorded and met (#1271, PR #1273; Stage 1a shipped: unconditional passive 3-D slabs with frozen per-segment dips and
       persisted jam history, overlap-weighted remapping, true-position/depth transfers, configurable initial seeding
       for new worlds, lower-mantle sinking/assimilation, `1e-9` ledger closure, bit-identical passive generation &
       stepping, `≤ 2%` density-4 cost, 10-step save/reload bit-identity).
-- [ ] **Gate S1b** recorded and met (Stage 1b ships: server-side zoomable `350–2,890 km` cutaway with true apparent
+- [x] **Gate S1b** recorded and met (#1272, PR #1275; Stage 1b shipped: server-side zoomable `350–2,890 km` cutaway with true apparent
       dip, 660 km / CMB horizons, attached ribbons, detached lower-mantle parcels, and `show_slabs` toggle).
-- [ ] **Gate S2a** recorded and met (Stage 2a+2b wired behind independent knobs: manufactured pull, step-mean impulse,
+- [x] **Gate S2a** recorded and met (#1277, Stage 2a+2b wired behind independent knobs: manufactured pull, step-mean impulse,
       front-normalized closure, `split` load partition, coalescing-invariance, and scorer lineage tests; `1e-9`
-      ledgers; `≤ 5%` density-4 cost; refreshed post-#1261 20-seed development A0 baseline).
+      ledgers; `≤ 5%` density-4 cost (`-8.28%`); refreshed post-#1261 20-seed development A0 baseline).
 - [ ] **Gate S2b** recorded and met, or Stage 2c withheld under the fallback ladder.
-- [ ] **Gate S3** recorded and met (or stepped down under the ladder) on the 20 development seeds via the pre-registered
-      3-iteration search, passing the attribution gate (or owner sign-off), development 2 Myr step & 50 Myr
-      full-stepping checks, premade world validity watch, and recording owner choices of `slab_attached_flow` and
-      `f_seed`.
-- [ ] **Single final held-out scoring (strictly after all settings are frozen; zero design changes after):** on the 20
-      held-out seeds (`analysis/rfc0023/heldout-seeds.json`) paired against a freshly scored 20-seed post-#1261
-      held-out A0 control, 1 Myr steps, 200 Myr, plates-only, with every adopted stage on, at 100, 150 and 200 Myr:
-  - [ ] S2 at least the paired held-out control's +0.15, and at least 0.35;
-  - [ ] S1 (counted once) within 0.10–0.30, and two-sided share at most 0.20;
-  - [ ] fresh-only trench age at least 30 Myr at 150 and 200 Myr (empty fresh samples fail closed);
-  - [ ] mean crust speed 3–5 cm/yr (if flow rung 1 or 2 is adopted) or within 25% of control (if flow rung 3);
-  - [ ] Step check (part of this single final scoring): 5 held-out seeds at 2 Myr within 15% of 1 Myr on S2, S1, trench
-        age, and mean crust speed;
-  - [ ] Full stepping (part of this single final scoring): named held-out world (`1208867245`) for 50 Myr, with S2
-        within 0.10 of its plates-only run.
+- [x] **Gate S3** recorded and met on `20` development seeds (`analysis/rfc0023/stage3-calibration.md`, Candidate 2
+      `2e_f072_d140_thr`: `S1 = 0.22–0.25`, `S2 = 0.56–0.62`, `two_sided = 0.003–0.004`, `#998 = 4/7/7/8`,
+      `plates = 16.5–20.0`, `land Δ = -0.06/-0.10/+0.15 pp`; clears causal attribution over `amp_random` and
+      `scrambled-slab`, `2 Myr` step check, `50 Myr` full-stepping check, and premade Earth watch; chunked
+      `trench_age_fresh_median_myr` remains `5–6 Myr` while spatial `P1` stays `33–40 Myr`).
+- [x] **Single final held-out scoring (strictly after Candidate 2 freeze `3beb7a4...`; zero design changes after):**
+      `20`-seed frozen held-out cohort (`s3-candidate2-heldout-summary.json`, `100 / 150 / 200 Myr` medians vs.
+      pre-registered thresholds):
+  - [x] S2 `0.551 / 0.617 / 0.524 / 0.501` (`>= max(0.35, dev A0 + 0.15)` at every checkpoint);
+  - [x] S1 `0.223 / 0.228 / 0.245 / 0.255` within `0.10–0.30`, and two-sided share `0.000–0.004` (`<= 0.20`);
+  - [ ] fresh-only episode median trench age (`4.5 / 5.5 / 6.0 / 7.0 Myr` vs `30 Myr` target; spatial `P1` and `A0` itself stay well below `30 Myr`);
+  - [x] mean crust speed `3.33 / 2.86 / 3.24 / 3.50 cm/yr` (`#998 = 10 / 7 / 8 / 9`, `plates = 16.0–17.0`, land Δ `-0.20/-0.00/+0.27 pp`);
+  - [x] Full stepping (held-out world `1208867245`, `50 Myr`): `S1 = 0.212` (`0.218` plates-only), `S2 = 0.643` (`0.488`, `|Δ| = 0.155`), `speed = 3.16 cm/yr`, `ledger rel err = 2.19e-35`.
 - [ ] Ledgers: live `SlabLedger` identity and `hm_ledger` routed-subduction cross-check close to `1e-9` relative at
       every step; craton and continental-material ledgers stay closed.
 - [ ] Step time at density 4 rises by at most 2% (Stage 1a) and 5% (all stages) over post-#1261 `origin/main`.

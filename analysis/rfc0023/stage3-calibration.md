@@ -140,3 +140,20 @@ Following Checkpoint 2 triage Option A, replacing `_jam_contact` (`closing >= -1
   - **`2 Myr` vs `1 Myr` (`5` seeds):** `S1 = 0.243 / 0.236 / 0.290 / 0.314` vs `0.261 / 0.221 / 0.217 / 0.302`; `S2 = 0.570 / 0.614 / 0.603 / 0.655` vs `0.537 / 0.579 / 0.678 / 0.674`; `speed = 3.79 / 3.40 / 3.11 / 4.02` vs `3.23 / 3.21 / 3.51 / 3.81`; `plates = 20 / 20 / 23 / 28` vs `23 / 21 / 23 / 28`
   - **`50 Myr` full-stepping (`106533960`, `simulate_climate_biomes=True`):** `S1 = 0.311` (plates-only `0.262`), `S2 = 0.632` (`0.464`), `two_sided = 0.007`, `plates = 23`, `land_fraction = 0.329`, `speed = 4.75 cm/yr`, `slab_ledger_rel_err = 4.53e-35`
   - **Premade Earth (`earth-etopo2022.bloom`, `50 Myr`):** `plates = 66` (vs Candidate 1 `77`), `fronts = 283`, `S1 = 0.357` (vs `0.555`), `two_sided = 0.000`, `S2 = 0.435`, **`speed = 3.47 cm/yr`** (vs `1.28`), `land_fraction = 0.307`, `slab_ledger_rel_err = 6.80e-34`, `finite_all = True`
+
+---
+
+## 7. Frozen Held-Out Confirmation (`Candidate 2`, `20` Seeds + `1208867245` Full-Step)
+
+Evaluated strictly after committing `5c2e9cb5` and freezing [stage3-freeze-manifest.json](file:///Users/adubey/Projects/Mantle-Bloom/worktrees/rfc-0023-issue-1277/analysis/rfc0023/stage3-freeze-manifest.json) (`sha256: 3beb7a4bc0a40b14ce10300629899834f04ec406e53564b82f144cb878d8cda3`), with zero post-freeze tuning (`50 / 100 / 150 / 200 Myr` medians):
+
+- **S1** (`0.10–0.30`): **`0.223 / 0.228 / 0.245 / 0.255`** (dev20: `0.230 / 0.221 / 0.228 / 0.250`)
+- **S2** (`>= max(0.35, dev A0 + 0.15)`): **`0.551 / 0.617 / 0.524 / 0.501`** (dev20: `0.555 / 0.572 / 0.569 / 0.617`)
+- **Two-sided** (`<= 0.15`): **`0.000 / 0.004 / 0.004 / 0.002`**
+- **Mean crust speed** (`cm/yr`): **`3.330 / 2.860 / 3.244 / 3.495`**
+- **`#998` accepted (`2-sided`)**: **`10 / 7 / 8 / 9`** (`34 / 80` total)
+- **Plates**: **`17.0 / 16.5 / 17.0 / 16.0`** · **Speed ratio**: `2.808 / 2.000 / 2.217 / 2.938`
+- **Fresh trench age**: `4.5 / 5.5 / 6.0 / 7.0 Myr` (`0` fail-closed seeds); **Flow saturation**: **`0.00875`** (`35 / 4,000` steps)
+- **Land % stability**: `27.1% -> 27.9% -> 28.2% -> 28.4%` (`100/150/200 vs 50 Myr` paired median Δ: **`-0.20 / -0.00 / +0.27 pp`**, `max |Δ| = 1.99 / 3.48 / 4.35 pp`)
+- **Held-out `50 Myr` full-stepping (`seed = 1208867245`, `simulate_climate_biomes = True`):**
+  - `S1 = 0.212` (`0.218` plates-only), `S2 = 0.643` (`0.488`, `|Δ| = 0.155`), `two_sided = 0.000`, `age_all = 4.0 Myr`, `plates = 24` (`23`), `land_fraction = 0.179` (`0.168`), `speed = 3.16 cm/yr` (`3.11`), `slab_ledger_rel_err = 2.19e-35`.

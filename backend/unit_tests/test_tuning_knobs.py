@@ -127,6 +127,8 @@ def test_mantle_flow_multiplier_scales_the_basal_flow_torque_and_one_is_exact():
     from app import torque
 
     world = _generated(21)
+    world.slab_flow_enabled = False
+    world.mantle_flow_multiplier = 1.0
     plate = max(world.plates, key=lambda p: p.node_count())
     spacing = 0.05
     b1, k1 = torque.basal_drag_coefficients(plate, world, spacing)

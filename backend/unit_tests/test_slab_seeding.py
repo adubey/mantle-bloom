@@ -8,7 +8,10 @@ from app.world import generate_world, step_world
 
 
 def test_f_seed_zero_leaves_world_unseeded():
-    world = generate_world(seed=17, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0)
+    world = generate_world(
+        seed=17, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=False, slab_flow_enabled=False, slab_f_seed=0.0,
+    )
     assert world.slab_phase == 1
     assert world.warmup_centres == []
     assert world.slab_ledger.opening_balance_m3 == 0.0
@@ -19,10 +22,12 @@ def test_f_seed_zero_leaves_world_unseeded():
 
 def test_default_f_seed_seeds_deterministically_without_mutating_fronts_or_cache():
     w_base = generate_world(
-        seed=42, num_plates=6, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_f_seed=0.0,
+        seed=42, num_plates=6, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=False, slab_flow_enabled=False, slab_f_seed=0.0,
     )
     w_seed = generate_world(
         seed=42, num_plates=6, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=False, slab_flow_enabled=False,
     )
     assert w_seed.slab_phase == 1
     assert w_seed.warmup_centres == []

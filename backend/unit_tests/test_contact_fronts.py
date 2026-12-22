@@ -361,7 +361,10 @@ def test_generation_pole_rotation_rotates_front_normals():
 
 def test_real_world_unconditional_passive_slab_recording():
     # Stage 1a records passive slabs unconditionally while Stage 2 force/coupling/flow flags stay False.
-    w = generate_world(seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5)
+    w = generate_world(
+        seed=42, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
+        slab_memory=False, slab_flow_enabled=False,
+    )
     w.simulate_climate_biomes = False
     assert w.slab_memory is False
     assert w.slab_diagnostics is False
