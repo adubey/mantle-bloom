@@ -551,3 +551,12 @@ def test_reconstruction_cache_key_includes_expected_node_density(tmp_path):
         tmp_path, "stepped", entry, 0.0, 1_000_000.0, {}, 4.0, 1.0, 1.0,
     )
     assert path1 != path4
+
+
+def test_lake_ledger_scale_includes_exported_opening_water():
+    lake = SimpleNamespace(external_supply_m3=0.0, overflow_out_m3=1e15,
+                           storage_change_m3=-9e14, ice_storage_change_m3=-1e14)
+    scale = stepped._lake_ledger_scale(lake)
+    assert 0.2 / scale < 1e-6
+    assert 1e13 / scale > 1e-3
+    assert stepped._lake_ledger_scale(SimpleNamespace()) == 1.0

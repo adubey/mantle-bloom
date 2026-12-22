@@ -288,6 +288,18 @@ def _inventory_metrics(world: world_mod.World) -> dict:
     }
 
 
+def _lake_ledger_scale(lake) -> float:
+    # A shoreline change can export a large opening lake store with no new
+    # supply. Scale cancellation error by the water actually transferred (#1297).
+    return max(
+        abs(float(getattr(lake, "external_supply_m3", 0.0))),
+        abs(float(getattr(lake, "overflow_out_m3", 0.0))),
+        abs(float(getattr(lake, "storage_change_m3", 0.0)))
+        + abs(float(getattr(lake, "ice_storage_change_m3", 0.0))),
+        1.0,
+    )
+
+
 def _ledgers(world: world_mod.World) -> dict:
     cm = continental_ledger.inventories(world)
     cm_initial = max(abs(float(cm.get("initial_continental_m3", 0.0))), 1.0)
@@ -321,7 +333,7 @@ def _ledgers(world: world_mod.World) -> dict:
             water_rel = max(water_rel, residual / scale)
         if lake is not None:
             residual = abs(float(getattr(lake, "residual_m3", 0.0)))
-            scale = max(abs(float(getattr(lake, "external_supply_m3", 0.0))), 1.0)
+            scale = _lake_ledger_scale(lake)
             water_rel = max(water_rel, residual / scale)
         if glacier is not None:
             residual = abs(float(getattr(glacier, "residual_m3", 0.0)))
