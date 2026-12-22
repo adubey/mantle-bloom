@@ -551,3 +551,31 @@ def test_reconstruction_cache_key_includes_expected_node_density(tmp_path):
         tmp_path, "stepped", entry, 0.0, 1_000_000.0, {}, 4.0, 1.0, 1.0,
     )
     assert path1 != path4
+
+
+def test_lake_ledger_scale_includes_exported_opening_water():
+    lake = SimpleNamespace(external_supply_m3=0.0, overflow_out_m3=1e15,
+                           storage_change_m3=-9e14, ice_storage_change_m3=-1e14)
+    scale = stepped._lake_ledger_scale(lake)
+    assert 0.2 / scale < 1e-6
+    assert 1e13 / scale > 1e-3
+    assert stepped._lake_ledger_scale(SimpleNamespace()) == 1.0
+
+
+def test_water_ledger_gate_measures_flooded_lake_export_and_detects_loss(monkeypatch):
+    monkeypatch.setattr(stepped.continental_ledger, "inventories", lambda world: {})
+    monkeypatch.setattr(stepped.cratons, "diagnostics", lambda world: {})
+    monkeypatch.setattr(stepped, "_inventory_metrics", lambda world: {"checks": {"inventory": True}})
+    lake = SimpleNamespace(
+        external_supply_m3=0.0, overflow_out_m3=1e15, storage_change_m3=-9e14,
+        ice_storage_change_m3=-1e14, residual_m3=0.2,
+    )
+    world = SimpleNamespace(
+        craton_ledger={}, simulate_climate_biomes=False,
+        hydrology_cache=SimpleNamespace(lake_water_ledger=lake),
+    )
+    assert stepped._ledgers(world)["all_within_1e-6"]
+    assert stepped._ledgers(world)["water_balance_relative"] == pytest.approx(2e-16)
+    lake.residual_m3 = 1e13
+    assert stepped._ledgers(world)["water_balance_relative"] == pytest.approx(0.01)
+    assert not stepped._ledgers(world)["all_within_1e-6"]
