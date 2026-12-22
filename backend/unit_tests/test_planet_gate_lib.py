@@ -388,3 +388,89 @@ def test_gate_trace_gates_on_residual_growth_not_inherited_start():
     assert stepped._trace_passed(base) is True
     grown = dict(base, max_continental_balance_change=2e-6)
     assert stepped._trace_passed(grown) is False
+
+
+def test_prepare_starting_world_caches_and_reuses_reconstructed_start(tmp_path, monkeypatch):
+    import pickle
+
+    import app.persistence as persistence
+    import app.world as world_mod
+
+    monkeypatch.setattr(gate_lib, "load_saved_world", lambda entry: (None, None, None))
+    monkeypatch.setattr(world_mod, "step_world", lambda world, dt: setattr(
+        world, "elapsed_years", world.elapsed_years + dt,
+    ))
+    monkeypatch.setattr(persistence, "save_world_bytes", pickle.dumps)
+    monkeypatch.setattr(persistence, "load_world_bytes", pickle.loads)
+    entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "filename": ""}
+    generated = []
+
+    def generate_fn(overrides):
+        generated.append(dict(overrides))
+        return _FakeWorld()
+
+    cache_dir = tmp_path / "cache"
+    world, meta = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, cache_dir=cache_dir, cache_tag="test",
+        age_step_years=1_000_000.0,
+    )
+    assert meta["reconstruction_cache"] == "miss"
+    assert meta["start_age_myr"] == pytest.approx(2.0)
+    assert len(generated) == 1
+
+    world2, meta2 = gate_lib.prepare_starting_world(
+        entry, generate_fn=generate_fn, cache_dir=cache_dir, cache_tag="test",
+        age_step_years=1_000_000.0,
+    )
+    assert meta2["reconstruction_cache"] == "hit"
+    assert meta2["start_age_myr"] == pytest.approx(2.0)
+    assert len(generated) == 1
+    assert world2.elapsed_years == pytest.approx(world.elapsed_years)
+
+
+def test_checkpoint_round_trip(tmp_path):
+    path = tmp_path / "ckpt.json"
+    assert gate_lib.load_checkpoint(path) == {}
+    gate_lib.save_checkpoint(path, {"mode": "g7", "rows": [{"a": 1}]})
+    assert gate_lib.load_checkpoint(path) == {"mode": "g7", "rows": [{"a": 1}]}
+
+
+def test_runtime_probe_resumes_completed_worlds_from_checkpoint(tmp_path, monkeypatch):
+    import argparse
+    import json
+
+    entry = {"seed": 7, "node_density": 1, "target_myr": 2.0, "step_years": 1_000_000.0}
+    monkeypatch.setattr(runtime_probe, "cohort_entries", lambda cohort, max_worlds=None: [entry])
+    prepared = []
+    measured = []
+
+    def fake_prepare(entry, **kwargs):
+        prepared.append(dict(kwargs))
+        return _FakeWorld(elapsed_years=2_000_000.0), {
+            "planned_age_myr": 2.0, "target_age_myr": 2.0, "start_age_myr": 2.0,
+            "node_density": 1.0, "source": "reconstructed",
+        }
+
+    def fake_measure(world, label, warmups, repetitions, densities, animation_frames=0, start_meta=None):
+        measured.append(label)
+        return {
+            "label": label, "seed": 7, "node_density": 1.0, "start": start_meta,
+            "saved_bytes": 1000, "ndarray_field_count": 0,
+            "timings": [{"climate_density": d, "median_seconds": 1.0, "relative_iqr": 0.01} for d in densities],
+        }
+
+    monkeypatch.setattr(runtime_probe, "prepare_starting_world", fake_prepare)
+    monkeypatch.setattr(runtime_probe, "_measure_world", fake_measure)
+    ckpt = tmp_path / "runtime.ckpt.json"
+    args = argparse.Namespace(
+        cohort="smoke", max_worlds=None, seed=None, node_density=None,
+        warmups=0, repetitions=1, densities=[0.5], baseline_only=False,
+        animation_frames=0, checkpoint=ckpt, start_cache=None,
+    )
+    first = runtime_probe._measure(args)
+    assert len(first["default_worlds"]) == 1 and len(first["active_worlds"]) == 1
+    assert len(prepared) == 2 and len(measured) == 2
+    second = runtime_probe._measure(args)
+    assert len(second["default_worlds"]) == 1 and len(second["active_worlds"]) == 1
+    assert len(prepared) == 2 and len(measured) == 2
+    assert json.loads(ckpt.read_text())["commit"] == gate_lib.commit()

@@ -36,7 +36,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from planet_gate_lib import cohort_entries, commit, prepare_starting_world, write_report  # noqa: E402
+from planet_gate_lib import (  # noqa: E402
+    cohort_entries, commit, load_checkpoint, prepare_starting_world, save_checkpoint, write_report,
+)
 from app import continental_ledger, cratons, persistence, planet, stats, world as world_mod  # noqa: E402
 from app.hydroclimate import biomes, climate, eustasy, hydrology  # noqa: E402
 
@@ -141,6 +143,8 @@ def _prepare_case(
         expected_node_density=expected_node_density,
         expected_climate_density=expected_climate_density,
         expected_fluid_density=expected_fluid_density,
+        cache_dir=getattr(args, "start_cache", None),
+        cache_tag="stepped",
     )
     meta.update({
         "seed": seed,
@@ -546,10 +550,35 @@ def _wobble_check(seed: int, args: argparse.Namespace) -> dict:
     }
 
 
+def _checkpoint_rows(args: argparse.Namespace, mode: str, cohort: str) -> tuple[dict, list]:
+    ckpt_path = getattr(args, "checkpoint", None)
+    data = load_checkpoint(ckpt_path)
+    if (
+        data.get("mode") != mode or data.get("cohort") != cohort
+        or data.get("commit") != commit()
+    ):
+        data = {}
+    rows = data.get("rows", []) if isinstance(data.get("rows", []), list) else []
+    return data, rows
+
+
 def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
     entries = cohort_entries(cohort, args.max_worlds)
-    rows = []
+    ckpt_path = getattr(args, "checkpoint", None)
+    data, rows = _checkpoint_rows(args, "step-size", cohort)
+    rows = list(rows)
     for index, entry in enumerate(entries):
+        seed = int(entry["seed"])
+        if (
+            index < len(rows)
+            and rows[index].get("case", {}).get("seed") == seed
+            and rows[index].get("case", {}).get("node_density") == (
+                float(args.node_density) if args.node_density is not None
+                else float(entry.get("node_density", 1.0))
+            )
+        ):
+            print(f"step-size world {index + 1}/{len(entries)} seed={seed} resumed", file=sys.stderr)
+            continue
         base, meta = _prepare_case(entry, index, args, forcing=True)
         fine = _fork_world(base)
         coarse = _fork_world(base)
@@ -582,6 +611,10 @@ def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
             "coarse_ledgers": coarse_ledgers,
             "pass": passed,
         })
+        if ckpt_path is not None:
+            save_checkpoint(ckpt_path, {
+                "mode": "step-size", "cohort": cohort, "commit": commit(), "rows": rows,
+            })
         print(
             f"step-size world {index + 1}/{len(entries)} seed={meta['seed']} "
             f"case={meta['case']} pass={passed}",
@@ -606,8 +639,21 @@ def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
 
 def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
     entries = cohort_entries(cohort, args.max_worlds)
-    rows = []
+    ckpt_path = getattr(args, "checkpoint", None)
+    data, rows = _checkpoint_rows(args, "multimyr", cohort)
+    rows = list(rows)
     for index, entry in enumerate(entries):
+        seed = int(entry["seed"])
+        if (
+            index < len(rows)
+            and rows[index].get("case", {}).get("seed") == seed
+            and rows[index].get("case", {}).get("node_density") == (
+                float(args.node_density) if args.node_density is not None
+                else float(entry.get("node_density", 1.0))
+            )
+        ):
+            print(f"multimyr world {index + 1}/{len(entries)} seed={seed} resumed", file=sys.stderr)
+            continue
         base, meta = _prepare_case(entry, index, args, forcing=True)
         one_myr = _fork_world(base)
         five_myr = _fork_world(base)
@@ -639,6 +685,10 @@ def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
             "coarse_ledgers": five_ledgers,
             "pass": passed,
         })
+        if ckpt_path is not None:
+            save_checkpoint(ckpt_path, {
+                "mode": "multimyr", "cohort": cohort, "commit": commit(), "rows": rows,
+            })
         print(
             f"multimyr world {index + 1}/{len(entries)} seed={meta['seed']} "
             f"case={meta['case']} pass={passed}",
@@ -769,10 +819,32 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         },
         "earth_control": {},
     }
+    ckpt_path = getattr(args, "checkpoint", None)
+    ckpt = load_checkpoint(ckpt_path)
+    if (
+        ckpt.get("mode") != "g7" or ckpt.get("cohort") != cohort
+        or ckpt.get("commit") != commit()
+    ):
+        ckpt = {}
+    saved_worlds = dict(ckpt.get("worlds", {})) if isinstance(ckpt.get("worlds"), dict) else {}
+    saved_density = dict(ckpt.get("density", {})) if isinstance(ckpt.get("density"), dict) else {}
+
+    def _write_g7_checkpoint():
+        if ckpt_path is not None:
+            save_checkpoint(ckpt_path, {
+                "mode": "g7", "cohort": cohort, "commit": commit(),
+                "worlds": saved_worlds, "density": saved_density,
+            })
+
     rows = []
     for label, overrides in worlds.items():
         for index, entry in enumerate(entries):
             seed = int(entry["seed"])
+            world_key = f"{label}:{index}:{seed}"
+            if world_key in saved_worlds:
+                rows.append(saved_worlds[world_key])
+                print(f"g7 world {label} seed={seed} resumed", file=sys.stderr)
+                continue
             world, start_meta = prepare_starting_world(
                 entry,
                 generate_fn=lambda opts, seed=seed: _generate(seed, args, entry=entry, **opts),
@@ -780,6 +852,8 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 max_age_myr=args.max_age_myr,
                 age_step_years=float(args.age_step_years),
                 allow_save=False,
+                cache_dir=getattr(args, "start_cache", None),
+                cache_tag="stepped",
             )
             start_age = float(world.elapsed_years)
             one_myr = _fork_world(world)
@@ -816,7 +890,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 and _trace_passed(one_trace) and _trace_passed(five_trace)
                 and bool(rendered) and all(item.get("ok") for item in rendered.values())
             )
-            rows.append({
+            row = {
                 "label": label,
                 "overrides": overrides,
                 "seed": seed,
@@ -833,7 +907,10 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 "coarse_runtime_seconds": runtime_five,
                 "rendered": rendered,
                 "pass": passed,
-            })
+            }
+            rows.append(row)
+            saved_worlds[world_key] = row
+            _write_g7_checkpoint()
             print(
                 f"g7 world {label} seed={seed} density={world.node_density} pass={passed}",
                 file=sys.stderr,
@@ -928,6 +1005,13 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         for label, overrides in worlds.items():
             by_density = {}
             for density in (1.0, 4.0):
+                density_key = f"{label}:{density:g}"
+                if density_key in saved_density:
+                    row = saved_density[density_key]
+                    density_rows.append(row)
+                    by_density[density] = row
+                    print(f"g7 node-density world label={label} density={density} resumed", file=sys.stderr)
+                    continue
                 world, start_meta = prepare_starting_world(
                     entry,
                     generate_fn=lambda opts, seed=seed, density=density: _generate(
@@ -937,6 +1021,8 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                     max_age_myr=args.max_age_myr,
                     age_step_years=float(args.age_step_years),
                     allow_save=False,
+                    cache_dir=getattr(args, "start_cache", None),
+                    cache_tag="stepped",
                 )
                 start_age = float(world.elapsed_years)
                 trace = _new_trace(world)
@@ -971,6 +1057,8 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 }
                 density_rows.append(row)
                 by_density[density] = row
+                saved_density[density_key] = row
+                _write_g7_checkpoint()
                 print(f"g7 node-density world label={label} density={density} pass={passed}", file=sys.stderr)
             low, high = by_density[1.0], by_density[4.0]
             pair_valid = (
@@ -1052,6 +1140,14 @@ def main() -> int:
     parser.add_argument("--skip-node-density", action="store_true")
     parser.add_argument("--render-width", type=int, default=96)
     parser.add_argument("--render-height", type=int, default=48)
+    parser.add_argument(
+        "--start-cache", type=Path, default=None,
+        help="Scratch directory for cached reconstructed starting worlds (keyed by commit/entry).",
+    )
+    parser.add_argument(
+        "--checkpoint", type=Path, default=None,
+        help="Per-world checkpoint JSON; resumes matching completed worlds and updates after each.",
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     started = time.perf_counter()
@@ -1067,6 +1163,8 @@ def main() -> int:
         "fluid_density": args.fluid_density,
         "max_age_myr": args.max_age_myr,
         "max_worlds": args.max_worlds,
+        "start_cache_enabled": args.start_cache is not None,
+        "checkpoint_enabled": args.checkpoint is not None,
         "seeds": [],
         "sections": {},
     }
