@@ -395,6 +395,8 @@ def _backfill_added_fields(world: World) -> None:
         ("z_pull_m", 212_000.0),
         ("slab_drag_scale", 1.0),
         ("slab_pull_mass_mode", False),
+        ("slab_init_l_m", 0.0),
+        ("slab_init_r_peak_n_per_m", 0.0),
         ("k_suction_scale", 1.0),
         ("z_att_m", 1_000_000.0),
         ("slab_flow_f0_rad", 0.4),

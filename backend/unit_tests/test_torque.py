@@ -1798,3 +1798,67 @@ def test_validate_slab_flow_startup_only_fires_before_first_step():
     w.simulate_climate_biomes = False
     w.steps_taken = 5
     world_mod.step_world(w, 1_000_000.0)
+
+
+def test_rung2_initiation_resistance_blocks_below_rpeak_and_vanishes_at_l_init():
+    from app import contact_fronts, rift_damage
+    from app import world as world_mod
+
+    spacing = 0.02
+    lon = np.linspace(-0.15, 0.15, 8)
+    pa_pts = np.column_stack((np.cos(lon), np.sin(lon), np.full(8, -0.5 * spacing)))
+    pb_pts = np.column_stack((np.cos(lon), np.sin(lon), np.full(8, +0.5 * spacing)))
+    pa_pts /= np.linalg.norm(pa_pts, axis=1)[:, None]
+    pb_pts /= np.linalg.norm(pb_pts, axis=1)[:, None]
+
+    def make_oc_plate(pid, pts_xyz):
+        return SimpleNamespace(
+            plate_id=pid, crust_type="oceanic", omega=np.zeros(3), cell_keys=np.arange(len(pts_xyz), dtype=np.int64),
+            node_count=lambda n=len(pts_xyz): n,
+            collect=lambda name, n=len(pts_xyz): np.full(n, 7_000.0 if name == "crustal_thickness_m" else 80_000.0),
+        )
+
+    pa, pb = make_oc_plate(0, pa_pts), make_oc_plate(1, pb_pts)
+    f = contact_fronts.ContactFront(
+        front_id=5, plate_ids=(0, 1), side_a_points=pa_pts.copy(), side_b_points=pb_pts.copy(),
+        normal=np.array([0.0, 0.0, 1.0]), length_m=float(0.30 * lithosphere.PLANET_RADIUS_M),
+        boundary_class="convergent", attached_side=0, c_a_m=0.0,
+    )
+    w = world_mod.World(
+        seed=7, plates=[pa, pb], contact_fronts=[f], node_density=1.0,
+        slab_pull_enabled=True, slab_init_l_m=150_000.0, slab_init_r_peak_n_per_m=2.5e12,
+    )
+
+    def make_inp(pts_xyz, opp, dvec):
+        return torque.BoundaryForceInputs(
+            own_points=pts_xyz, own_hc=np.full(len(pts_xyz), 7_000.0), own_hm=np.full(len(pts_xyz), 80_000.0),
+            own_crust_type_codes=np.full(len(pts_xyz), CRUST_TYPE_OCEANIC, dtype=np.int8),
+            dist_to_neighbor=np.full(len(pts_xyz), spacing), direction_to_neighbor=np.tile(dvec, (len(pts_xyz), 1)),
+            neighbor_is_oceanic=np.ones(len(pts_xyz), dtype=bool), neighbor_omega=np.zeros((len(pts_xyz), 3)),
+            neighbor_plate_id=np.full(len(pts_xyz), opp, dtype=np.int64), neighbor_node_index=np.arange(len(pts_xyz), dtype=np.int64),
+            front_id=np.full(len(pts_xyz), 5, dtype=np.int64), front_normal=np.tile(dvec, (len(pts_xyz), 1)),
+            front_length_m=np.full(len(pts_xyz), f.length_m / len(pts_xyz)), front_neighbor_plate_id=np.full(len(pts_xyz), opp, dtype=np.int64),
+        )
+
+    inputs_by_id = {0: make_inp(pa_pts, 1, [0.0, 0.0, 1.0]), 1: make_inp(pb_pts, 0, [0.0, 0.0, -1.0])}
+    _, _, cap0, _ = torque._initiation_resistance_response(w, [pa, pb], inputs_by_id, {0: 0, 1: 1}, spacing)
+    assert cap0[0] == pytest.approx(2.5e12)
+
+    f.c_a_m = 75_000.0
+    _, _, cap_mid, _ = torque._initiation_resistance_response(w, [pa, pb], inputs_by_id, {0: 0, 1: 1}, spacing)
+    assert cap_mid[0] == pytest.approx(1.25e12)
+
+    f.c_a_m = 150_000.0
+    assert torque._initiation_resistance_response(w, [pa, pb], inputs_by_id, {0: 0, 1: 1}, spacing) is None
+
+    # Excluded from rift_damage.force_inputs on real worlds even when resistance slows plate motion.
+    gw = world_mod.generate_world(seed=42, num_plates=6, node_density=0.5, climate_density=0.5, fluid_density=0.5, slab_pull_enabled=True, slab_memory=True)
+    gw.slab_init_l_m = 0.0
+    gw.slab_init_r_peak_n_per_m = 0.0
+    f_off, _ = rift_damage.force_inputs(gw, gw.plates[0])
+    gw.slab_init_l_m = 150_000.0
+    gw.slab_init_r_peak_n_per_m = 2.5e12
+    f_on, _ = rift_damage.force_inputs(gw, gw.plates[0])
+    np.testing.assert_allclose(f_on.total_n, f_off.total_n)
+    omegas_r2 = torque.solve_plates_quasistatic(gw)
+    assert all(np.all(np.isfinite(om)) for om in omegas_r2.values())

@@ -364,22 +364,30 @@ class OfflineFrontTracker:
         self.live: dict[int, TrackedFront] = {}
 
     def _match_chunks(self, chunks: list[dict], max_shift_rad: float) -> tuple[dict[int, int], dict[int, list[int]]]:
-        """Return `(chunk_idx -> inherited_track_id, chunk_idx -> all_overlapping_parent_ids)`."""
+        """Return `(chunk_idx -> inherited_track_id, chunk_idx -> same-pair overlapping parent_ids)`."""
         if not self.live or not chunks:
             return {}, {}
-        prev_pts_list, prev_tid_list = [], []
-        for tid, tf in self.live.items():
+        by_pair: dict[tuple[int, int], list[TrackedFront]] = defaultdict(list)
+        for tf in self.live.values():
             if len(tf.pts):
-                prev_pts_list.append(tf.pts)
-                prev_tid_list.append(np.full(len(tf.pts), tid, dtype=np.int64))
-        if not prev_pts_list:
+                by_pair[tf.plates].append(tf)
+        if not by_pair:
             return {}, {}
-        tree = cKDTree(np.concatenate(prev_pts_list))
-        prev_tids = np.concatenate(prev_tid_list)
+        pair_trees = {
+            pair: (
+                cKDTree(np.concatenate([tf.pts for tf in tfs])),
+                np.concatenate([np.full(len(tf.pts), tf.track_id, dtype=np.int64) for tf in tfs]),
+            )
+            for pair, tfs in by_pair.items()
+        }
         match_rad = min(max(MATCH_SPACINGS * self.spacing_rad, max_shift_rad), MATCH_CAP_M / RADIUS_M)
         claims: dict[int, list[tuple[int, float, int]]] = defaultdict(list)
         parents_of: dict[int, list[int]] = {}
         for ci, ch in enumerate(chunks):
+            entry = pair_trees.get(ch["plates"])
+            if entry is None:
+                continue
+            tree, prev_tids = entry
             d, idx = tree.query(ch["pts"], distance_upper_bound=match_rad)
             hit = np.isfinite(d)
             total_share = float(np.mean(hit)) if len(hit) else 0.0
@@ -393,11 +401,7 @@ class OfflineFrontTracker:
                 continue
             parents_of[ci] = [int(v) for v in vals[order]]
             claims[top_tid].append((int(counts[order[0]]), top_share, ci))
-        winner: dict[int, int] = {}
-        for tid, cl in claims.items():
-            best_ci = max(cl)[2]
-            winner[best_ci] = tid
-        return winner, parents_of
+        return {max(cl)[2]: tid for tid, cl in claims.items()}, parents_of
 
     def step(
         self,
@@ -446,7 +450,11 @@ class OfflineFrontTracker:
                     from_initial_slab=seeded,
                 )
             if model_attached_side is not None:
-                side = model_attached_side(ch)
+                prev_model_side = tf.attached_side if tf.model_attached else None
+                try:
+                    side = model_attached_side(ch, prev_model_side)
+                except TypeError:
+                    side = model_attached_side(ch)
                 if side is None:
                     # Only reset if a previously model-attached front actually detached/died (#1277).
                     if tf.model_attached:
@@ -456,7 +464,7 @@ class OfflineFrontTracker:
                         tf.last_consumed_myr = None
                         tf.consumption_events = []
                 else:
-                    if tf.attached_side is not None and tf.attached_side in ch["plates"] and tf.attached_side != side:
+                    if tf.model_attached and tf.attached_side is not None and tf.attached_side != side:
                         tf.episode_onset_myr = None
                         tf.last_consumed_myr = None
                         tf.consumption_events = []
@@ -1048,7 +1056,20 @@ class FrozenModelLineage:
             covered |= np.isfinite(d)
         return float(np.mean(covered)) >= TOP_INHERIT_MIN
 
-    def match_chunk(self, chunk: dict, snaps: list[dict], max_shift_rad: float) -> tuple[bool, int | None]:
+    @staticmethod
+    def _chunk_snap_overlap(pts: np.ndarray, owner: np.ndarray, snap: dict, pair: tuple[int, int], match_rad: float) -> float:
+        att = snap["attached_side"]
+        c_pts = pts[owner == att]
+        s_pts = snap["pts_a_w"] if att == pair[0] else snap["pts_b_w"]
+        if not len(c_pts) or not len(s_pts):
+            return 0.0
+        d1, _ = cKDTree(s_pts).query(c_pts, distance_upper_bound=match_rad)
+        d2, _ = cKDTree(c_pts).query(s_pts, distance_upper_bound=match_rad)
+        return max(float(np.mean(np.isfinite(d1))), float(np.mean(np.isfinite(d2))))
+
+    def match_chunk(
+        self, chunk: dict, snaps: list[dict], max_shift_rad: float, prev_side: int | None = None
+    ) -> tuple[bool, int | None]:
         """Return `(frozen_initial, model_attached_side)` for an offline chunk from pre-rotation `snaps`."""
         pair = chunk["plates"]
         cands = [s for s in snaps if s["plate_ids"] == pair and s["attached_side"] >= 0]
@@ -1056,19 +1077,23 @@ class FrozenModelLineage:
             return False, None
         match_rad = min(max(MATCH_SPACINGS * self.spacing_rad, max_shift_rad), MATCH_CAP_M / RADIUS_M)
         pts, owner = chunk["pts"], chunk["owner"]
+        if prev_side is not None and prev_side in pair:
+            # Keep continuity while a live same-side attached front still overlaps the chunk (>= 0.15),
+            # preventing 1250 km chop shifts from ping-ponging across adjacent opposing/unattached fronts.
+            keep_best, keep_init = 0.0, False
+            for s in cands:
+                if s["attached_side"] == prev_side:
+                    sh = self._chunk_snap_overlap(pts, owner, s, pair, match_rad)
+                    if sh > keep_best:
+                        keep_best, keep_init = sh, bool(s["frozen_initial"])
+            if keep_best >= 0.15:
+                return keep_init, prev_side
         best_share, best_side, best_init = 0.0, None, False
         for s in cands:
-            att = s["attached_side"]
-            c_pts = pts[owner == att]
-            s_pts = s["pts_a_w"] if att == pair[0] else s["pts_b_w"]
-            if not len(c_pts) or not len(s_pts):
-                continue
-            d1, _ = cKDTree(s_pts).query(c_pts, distance_upper_bound=match_rad)
-            d2, _ = cKDTree(c_pts).query(s_pts, distance_upper_bound=match_rad)
-            share = max(float(np.mean(np.isfinite(d1))), float(np.mean(np.isfinite(d2))))
+            share = self._chunk_snap_overlap(pts, owner, s, pair, match_rad)
             if share >= TOP_INHERIT_MIN and share > best_share:
                 best_share = share
-                best_side = att
+                best_side = s["attached_side"]
                 best_init = bool(s["frozen_initial"])
         return best_init, best_side
 
@@ -1633,8 +1658,8 @@ def run_seed(args: argparse.Namespace) -> dict:
                 def _match_init(ch, _sn=pre_snaps, _ms=max_shift_rad):
                     return lineage.match_chunk(ch, _sn, _ms)[0]
 
-                def _match_side(ch, _sn=pre_snaps, _ms=max_shift_rad):
-                    return lineage.match_chunk(ch, _sn, _ms)[1]
+                def _match_side(ch, prev_side=None, _sn=pre_snaps, _ms=max_shift_rad):
+                    return lineage.match_chunk(ch, _sn, _ms, prev_side=prev_side)[1]
 
                 att = tracker.step(
                     myr, built["fronts"], retreat_tap.step_removals, max_shift_rad=max_shift_rad,

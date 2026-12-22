@@ -1684,7 +1684,7 @@ def _solve_plates_quasistatic_impl(
         drag[a, b] -= pair_drag
         drag[b, a] -= pair_drag
 
-    contact_torque, contact_closing, contact_capacity, contact_pairs = _blocked_contact_response(
+    contact_torque, contact_closing, contact_capacity, contact_pairs = _all_contact_responses(
         world, plates, inputs_by_id, index_by_id, spacing_rad
     )
 
@@ -1961,6 +1961,93 @@ def _blocked_contact_response(world, plates, inputs_by_id, index_by_id, spacing_
     if not capacities:
         return np.zeros((dimension, 0)), np.zeros((0, dimension)), np.zeros(0), []
     return np.column_stack(contact_columns), np.vstack(closing_rows), np.asarray(capacities), contact_pairs
+
+
+def _all_contact_responses(world, plates, inputs_by_id, index_by_id, spacing_rad):
+    contact_torque, contact_closing, contact_capacity, contact_pairs = _blocked_contact_response(
+        world, plates, inputs_by_id, index_by_id, spacing_rad
+    )
+    init_resp = _initiation_resistance_response(world, plates, inputs_by_id, index_by_id, spacing_rad)
+    if init_resp is not None:
+        it, ic, icap, ipairs = init_resp
+        if len(icap):
+            contact_torque = np.hstack((contact_torque, it)) if contact_torque.shape[1] else it
+            contact_closing = np.vstack((contact_closing, ic)) if contact_closing.shape[0] else ic
+            contact_capacity = np.concatenate((contact_capacity, icap)) if len(contact_capacity) else icap
+            contact_pairs = [*contact_pairs, *ipairs]
+    return contact_torque, contact_closing, contact_capacity, contact_pairs
+
+
+def _front_side_initiation_geometry(plate, inputs: BoundaryForceInputs, front_id: int, neighbour_id: int, edge_reach: float, spacing_rad: float):
+    front_ids = getattr(inputs, "front_id", None)
+    if front_ids is None:
+        return None
+    use = (front_ids == front_id) & (inputs.neighbor_plate_id == neighbour_id) & (inputs.dist_to_neighbor <= edge_reach)
+    opp_ids = getattr(inputs, "front_neighbor_plate_id", None)
+    if opp_ids is not None:
+        use &= opp_ids == neighbour_id
+    if not np.any(use):
+        return None
+    lengths = front_boundary_node_length_m(inputs, spacing_rad)[use]
+    total_length = float(lengths.sum())
+    if total_length <= 0.0:
+        return None
+    geom = np.einsum("n,ni->i", lengths, np.cross(inputs.own_points[use], effective_direction(inputs)[use])) / total_length
+    has_oceanic = bool(np.any(~own_is_continental(plate, inputs)[use]))
+    return geom, total_length, has_oceanic
+
+
+def _initiation_resistance_response(world, plates, inputs_by_id, index_by_id, spacing_rad):
+    """RFC 0023 Pull-onset Rung 2 initiation resistance (`C_X < L_init`): bounded contact capacity
+    `R_peak * (1 - C_X / L_init)` on non-divergent oceanic fronts, excluded from `rift_damage`."""
+    l_init = float(getattr(world, "slab_init_l_m", 0.0))
+    r_peak = float(getattr(world, "slab_init_r_peak_n_per_m", 0.0))
+    if not getattr(world, "slab_pull_enabled", False) or l_init <= 0.0 or r_peak <= 0.0:
+        return None
+    fronts = getattr(world, "contact_fronts", ())
+    if not fronts:
+        return None
+    from . import collision_polarity
+
+    by_id = {plate.plate_id: plate for plate in plates}
+    edge_reach = collision_polarity.CONTACT_EDGE_SPACINGS * spacing_rad
+    dimension = 3 * len(plates)
+    radius = lithosphere.PLANET_RADIUS_M
+    cols, rows, caps, pairs = [], [], [], []
+    for front in sorted(fronts, key=lambda f: f.front_id):
+        if not np.isnan(front.inactive_since_years) or front.boundary_class == "divergent":
+            continue
+        a_id, b_id = front.plate_ids
+        if a_id not in index_by_id or b_id not in index_by_id:
+            continue
+        c_x = max(0.0, float(front.side_c(front.attached_side))) if front.attached_side >= 0 else 0.0
+        if c_x >= l_init:
+            continue
+        ga = _front_side_initiation_geometry(by_id[a_id], inputs_by_id[a_id], front.front_id, b_id, edge_reach, spacing_rad)
+        gb = _front_side_initiation_geometry(by_id[b_id], inputs_by_id[b_id], front.front_id, a_id, edge_reach, spacing_rad)
+        if ga is None and gb is None:
+            continue
+        if not ((ga is not None and ga[2]) or (gb is not None and gb[2])):
+            continue
+        geom = np.mean([x for x in (ga[0] if ga else None, -gb[0] if gb else None) if x is not None], axis=0)
+        length = float(np.mean([x for x in (ga[1] if ga else None, gb[1] if gb else None) if x is not None]))
+        if length <= 0.0:
+            continue
+        col = np.zeros(dimension, dtype=float)
+        row = np.zeros(dimension, dtype=float)
+        a_sl = slice(3 * index_by_id[a_id], 3 * index_by_id[a_id] + 3)
+        b_sl = slice(3 * index_by_id[b_id], 3 * index_by_id[b_id] + 3)
+        col[a_sl] = -radius * length * geom
+        col[b_sl] = radius * length * geom
+        row[a_sl] = (radius / SECONDS_PER_YEAR) * geom
+        row[b_sl] = -(radius / SECONDS_PER_YEAR) * geom
+        cols.append(col)
+        rows.append(row)
+        caps.append(r_peak * (1.0 - c_x / l_init))
+        pairs.append((a_id, b_id))
+    if not caps:
+        return None
+    return np.column_stack(cols), np.vstack(rows), np.asarray(caps, dtype=float), pairs
 
 
 def merge_omega(plate_a, inertia_a: np.ndarray, plate_b, inertia_b: np.ndarray) -> np.ndarray:

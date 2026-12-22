@@ -361,6 +361,8 @@ class World:
     z_pull_m: float = 212_000.0
     slab_drag_scale: float = 1.0
     slab_pull_mass_mode: bool = False
+    slab_init_l_m: float = 0.0
+    slab_init_r_peak_n_per_m: float = 0.0
     k_suction_scale: float = 1.0
     z_att_m: float = 1_000_000.0
     slab_flow_f0_rad: float = 0.4
