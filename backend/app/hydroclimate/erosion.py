@@ -2171,6 +2171,14 @@ def apply_erosion(
     applied_seismic = seismic * applied_scale
     glacier_till = applied_glacier * GLACIER_TILL_FRACTION
     glacier_carried = applied_glacier - glacier_till
+    # The marched abrasion is masked against each interval's own ocean state, but the carried
+    # load is routed on the closing one, and `route_downstream` only moves what starts on a land
+    # node. A node that ended the step under water therefore dropped its carried share on the
+    # floor -- volume and continental tracer both (#1292). Ice that has nowhere to carry it to
+    # settles it where it is, like the till.
+    stranded_carried = np.where(is_ocean_node, glacier_carried, 0.0)
+    glacier_till = glacier_till + stranded_carried
+    glacier_carried = glacier_carried - stranded_carried
     wind_redeposit_source = applied_weathering * WIND_DEPOSITION_FRACTION
     weathering_routed = applied_weathering - wind_redeposit_source
     water_routed_amount = (rain * applied_scale) + applied_river + weathering_routed
