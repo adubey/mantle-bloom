@@ -44,3 +44,7 @@ The denominator can increase on any lake drawdown, not only a live edit. At the 
 1e-6 limit, a 1e15 m³ transfer permits a 1e9 m³ residual; sums of absolute phase changes
 can also exceed net throughput. Compare historical and current relative residuals only
 after recomputing them with the same scale.
+
+The issue's exact seed-50511259 reproduction (density 0.2, default plate count) reports
+`1.77556e-15` before the edit's first step, `1.67332e-16` on step 1 and `0.0` on step 2.
+The regression file also covers that exact seed and both steps.

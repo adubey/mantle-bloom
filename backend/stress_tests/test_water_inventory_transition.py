@@ -54,3 +54,15 @@ def test_aged_world_live_water_edits_close_on_first_step():
         assert readout["liquid_ocean_water_volume_m3"] + readout["trapped_water_volume_m3"] == pytest.approx(
             readout["ocean_water_volume_m3"], rel=1e-6
         )
+
+
+def test_issue_reproducer_closes_water_ledger_on_first_and_second_steps():
+    world = generate_world(seed=50511259, node_density=0.2, climate_density=0.2, fluid_density=0.2)
+    step_world(world, 1_000_000)
+    assert apply_live_overrides(world, REPRESENTATIVE_WORLDS["joint_extremes"]) == (True, "applied")
+    step_world(world, 10_000)
+    first = _ledgers(world)
+    assert first["water_balance_relative"] <= 1e-6
+    assert first["water_inventory_ok"]
+    step_world(world, 10_000)
+    assert _ledgers(world)["water_balance_relative"] == 0.0
