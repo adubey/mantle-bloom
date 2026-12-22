@@ -172,7 +172,7 @@ def _measure(args: argparse.Namespace) -> dict:
             expected_fluid_density=1.0,
         )
         if key in saved_default:
-            default_worlds.append(saved_default[key])
+            default_worlds.append(dict(saved_default[key], resumed=True))
             print(f"measured default world {index + 1}/{len(entries)} seed={seed} density={node_density} resumed", file=sys.stderr)
         else:
             world, default_meta = prepare_starting_world(
@@ -189,13 +189,14 @@ def _measure(args: argparse.Namespace) -> dict:
                 world, f"default-{index}", args.warmups, args.repetitions, densities,
                 animation_frames=args.animation_frames, start_meta=default_meta,
             )
+            row["resumed"] = False
             default_worlds.append(row)
             saved_default[_world_key(row)] = row
             write_ckpt()
             print(f"measured default world {index + 1}/{len(entries)} seed={seed} density={node_density}", file=sys.stderr)
         if not args.baseline_only:
             if key in saved_active:
-                active_worlds.append(saved_active[key])
+                active_worlds.append(dict(saved_active[key], resumed=True))
                 print(f"measured active world {index + 1}/{len(entries)} seed={seed} density={node_density} resumed", file=sys.stderr)
             else:
                 active_world, active_meta = prepare_starting_world(
@@ -212,6 +213,7 @@ def _measure(args: argparse.Namespace) -> dict:
                     active_world, f"active-{index}", args.warmups, args.repetitions, densities,
                     animation_frames=args.animation_frames, start_meta=active_meta,
                 )
+                row["resumed"] = False
                 active_worlds.append(row)
                 saved_active[_world_key(row)] = row
                 write_ckpt()

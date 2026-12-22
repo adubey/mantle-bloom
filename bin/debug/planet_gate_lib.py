@@ -26,6 +26,24 @@ def commit() -> str:
         return ""
 
 
+def code_fingerprint() -> dict:
+    """Identity of the code that built a cache/checkpoint: HEAD plus tracked diff hash.
+
+    Includes uncommitted changes so a dirty worktree cannot reuse stale worlds/resumed rows.
+    """
+    try:
+        diff = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "diff", "--binary", "HEAD"],
+            check=True, capture_output=True,
+        ).stdout
+    except Exception:  # noqa: BLE001
+        diff = b""
+    return {
+        "commit": commit(),
+        "diff_sha256": hashlib.sha256(diff).hexdigest(),
+    }
+
+
 def cohort_entries(cohort: str, max_worlds: int | None = None) -> list[dict]:
     manifest = REPO_ROOT / "analysis" / "eval-corpus" / "v1.json"
     if manifest.is_file():
@@ -54,7 +72,7 @@ def checkpoint_config(args, *, mode: str, cohort: str, extra: dict | None = None
     limits) plus the commit, so changing any simulation-setting silently cannot resume a
     stale checkpoint.
     """
-    config = {"mode": mode, "cohort": cohort, "commit": commit()}
+    config = {"mode": mode, "cohort": cohort, **code_fingerprint()}
     for key, value in sorted(vars(args).items()):
         if key in CHECKPOINT_EXCLUDED_FIELDS:
             continue
@@ -90,7 +108,7 @@ def save_checkpoint(path: Path | None, data: dict) -> None:
         return
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(path.name + ".tmp")
+    partial = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     partial.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     os.replace(partial, path)
 
@@ -109,8 +127,8 @@ def _reconstruction_cache_path(
     if cache_dir is None:
         return None
     key = {
-        "schema": 1,
-        "commit": commit(),
+        "schema": 2,
+        "code": code_fingerprint(),
         "tag": str(cache_tag or ""),
         "seed": int(entry.get("seed", 0)),
         "planned_age_myr": float(entry.get("target_myr", 0.0)),
@@ -214,6 +232,32 @@ def _age_world(candidate, target_myr: float, age_step_years: float):
     return candidate
 
 
+def _cache_matches(
+    world,
+    entry: dict,
+    target_myr: float,
+    expected_node_density: float | None,
+    expected_climate_density: float | None,
+    expected_fluid_density: float | None,
+) -> bool:
+    seed = getattr(world, "seed", None)
+    if seed is not None and "seed" in entry and int(seed) != int(entry["seed"]):
+        return False
+    actual_myr = float(getattr(world, "elapsed_years", 0.0)) / 1_000_000.0
+    if abs(actual_myr - float(target_myr)) > 0.01:
+        return False
+    for name, expected in (
+        ("node_density", expected_node_density),
+        ("climate_density", expected_climate_density),
+        ("fluid_density", expected_fluid_density),
+    ):
+        if expected is not None:
+            actual = float(getattr(world, name, expected))
+            if abs(actual - float(expected)) > 1e-9:
+                return False
+    return True
+
+
 def _reconstruct_starting_world(
     entry: dict,
     *,
@@ -244,16 +288,20 @@ def _reconstruct_starting_world(
                 cached = persistence.load_world_bytes(path.read_bytes())
             except Exception:  # noqa: BLE001 -- corrupt/old cache entry -> rebuild
                 cached = None
-            if cached is not None:
+            if cached is not None and _cache_matches(
+                cached, entry, target_myr, expected_node_density,
+                expected_climate_density, expected_fluid_density,
+            ):
                 cache_status = "hit"
                 return cached
+            cached = None
         if path is not None:
             cache_status = "miss"
         candidate = _age_world(generate_fn(generation_overrides), target_myr, age_step_years)
         if path is not None:
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                partial = path.with_name(path.name + ".part")
+                partial = path.with_name(f"{path.name}.{os.getpid()}.part")
                 partial.write_bytes(persistence.save_world_bytes(candidate))
                 os.replace(partial, path)
             except Exception:  # noqa: BLE001 -- cache write is best-effort

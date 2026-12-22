@@ -480,3 +480,40 @@ def test_runtime_probe_resumes_completed_worlds_from_checkpoint(tmp_path, monkey
     third = runtime_probe._measure(args)
     assert len(third["default_worlds"]) == 1
     assert len(prepared) == 4 and len(measured) == 4
+
+
+def test_global_mean_surface_temperature_weights_rows_by_area():
+    import numpy as np
+
+    fields = SimpleNamespace(
+        air_temperature_c=np.array([[1.0], [3.0], [5.0]]),
+        lat_deg=np.array([60.0, 0.0, -60.0]),
+    )
+    assert stepped._global_mean_surface_temperature(fields) == pytest.approx(3.0)
+
+
+def test_trace_rejects_large_inherited_absolute_residual():
+    base = {
+        "steps_observed": 2,
+        "max_continental_balance_change": 0.0,
+        "max_craton_balance_change": 0.0,
+        "max_water_balance_change": 0.0,
+        "max_continental_balance_relative": 5e-5,
+        "max_craton_balance_relative": 0.0,
+        "max_water_balance_relative": 0.0,
+        "start_continental_balance_relative": 5e-5,
+        "inventory_checks": {"shoreline_matches_budget": True},
+        "missing_ledgers": [],
+        "first_nonfinite_step": None,
+    }
+    assert stepped._trace_passed(base) is True
+    assert stepped._trace_passed(dict(base, max_continental_balance_relative=2e-3)) is False
+
+
+def test_cache_hit_validates_age_and_density():
+    world = _FakeWorld(elapsed_years=2_000_000.0)
+    entry = {"seed": 7}
+    assert gate_lib._cache_matches(world, entry, 2.0, 1.0, 1.0, 1.0) is True
+    assert gate_lib._cache_matches(world, entry, 1.0, 1.0, 1.0, 1.0) is False
+    world.climate_density = 4.0
+    assert gate_lib._cache_matches(world, entry, 2.0, 1.0, 1.0, 1.0) is False

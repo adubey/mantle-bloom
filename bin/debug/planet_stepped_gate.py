@@ -169,6 +169,27 @@ def _event_counts(world: world_mod.World, since_elapsed_years: float | None = No
     return splits, merges
 
 
+def _global_mean_surface_temperature(fields) -> float | None:
+    """Area-weighted global mean surface temperature over ocean SST and land air.
+
+    `stats.air_temperature_mean_c` is land-only (and None on an all-ocean world).
+    """
+    values = np.asarray(fields.air_temperature_c, dtype=float)
+    if values.size == 0:
+        return None
+    lat_deg = np.asarray(fields.lat_deg, dtype=float)
+    boundaries_deg = np.empty(lat_deg.size + 1, dtype=float)
+    boundaries_deg[0] = 90.0
+    boundaries_deg[-1] = -90.0
+    boundaries_deg[1:-1] = 0.5 * (lat_deg[:-1] + lat_deg[1:])
+    row_weights = (
+        np.sin(np.radians(boundaries_deg[:-1]))
+        - np.sin(np.radians(boundaries_deg[1:]))
+    )
+    weights = np.broadcast_to(row_weights[:, None], values.shape)
+    return float(np.sum(values * weights) / np.sum(weights))
+
+
 def _metrics(world: world_mod.World, since_elapsed_years: float | None = None) -> dict:
     result = stats.compute_stats(world)
     fields = world.climate_cache or climate.compute_climate_cached(world)
@@ -191,18 +212,7 @@ def _metrics(world: world_mod.World, since_elapsed_years: float | None = None) -
     else:
         relief_p95 = relief_p99 = relief_max = 0.0
     split_events, merge_events = _event_counts(world, since_elapsed_years)
-    # `stats.air_temperature_mean_c` is land-only (and None on an all-ocean world).
-    # The gate asks for the area-weighted global mean surface temperature, which
-    # `air_temperature_c` already carries over both ocean (SST) and land (air).
-    if fields.air_temperature_c.size:
-        area_weights = stats._spherical_area_weights(
-            fields.lat_deg, fields.air_temperature_c.shape[1],
-        )
-        global_mean_air_temperature_c = float(
-            np.sum(fields.air_temperature_c * area_weights) / np.sum(area_weights)
-        )
-    else:
-        global_mean_air_temperature_c = None
+    global_mean_air_temperature_c = _global_mean_surface_temperature(fields)
     return {
         "elapsed_years": float(world.elapsed_years),
         "global_mean_air_temperature_c": global_mean_air_temperature_c,
@@ -460,6 +470,11 @@ def _trace_passed(trace: dict) -> bool:
         and trace["max_continental_balance_change"] <= 1e-6
         and trace["max_craton_balance_change"] <= 1e-6
         and trace["max_water_balance_change"] <= 1e-6
+        # Absolute sanity bound: inherited baseline residuals must stay known-small rather
+        # than letting an already-broken starting state pass unnoticed.
+        and trace["max_continental_balance_relative"] <= 1e-3
+        and trace["max_craton_balance_relative"] <= 1e-3
+        and trace["max_water_balance_relative"] <= 1e-3
         and all(trace["inventory_checks"].values())
         and not trace["missing_ledgers"]
         and trace["first_nonfinite_step"] is None
@@ -576,6 +591,7 @@ def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
                 else float(entry.get("node_density", 1.0))
             )
         ):
+            rows[index] = dict(rows[index], resumed=True)
             print(f"step-size world {index + 1}/{len(entries)} seed={seed} resumed", file=sys.stderr)
             continue
         base, meta = _prepare_case(entry, index, args, forcing=True)
@@ -609,6 +625,7 @@ def _run_step_size(args: argparse.Namespace, cohort: str) -> dict:
             "fine_ledgers": fine_ledgers,
             "coarse_ledgers": coarse_ledgers,
             "pass": passed,
+            "resumed": False,
         })
         if ckpt_path is not None:
             save_checkpoint(ckpt_path, {
@@ -652,6 +669,7 @@ def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
                 else float(entry.get("node_density", 1.0))
             )
         ):
+            rows[index] = dict(rows[index], resumed=True)
             print(f"multimyr world {index + 1}/{len(entries)} seed={seed} resumed", file=sys.stderr)
             continue
         base, meta = _prepare_case(entry, index, args, forcing=True)
@@ -684,6 +702,7 @@ def _run_multimyr(args: argparse.Namespace, cohort: str) -> dict:
             "fine_ledgers": one_ledgers,
             "coarse_ledgers": five_ledgers,
             "pass": passed,
+            "resumed": False,
         })
         if ckpt_path is not None:
             save_checkpoint(ckpt_path, {
@@ -840,7 +859,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
             seed = int(entry["seed"])
             world_key = f"{label}:{index}:{seed}"
             if world_key in saved_worlds:
-                rows.append(saved_worlds[world_key])
+                rows.append(dict(saved_worlds[world_key], resumed=True))
                 print(f"g7 world {label} seed={seed} resumed", file=sys.stderr)
                 continue
             world, start_meta = prepare_starting_world(
@@ -905,6 +924,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                 "coarse_runtime_seconds": runtime_five,
                 "rendered": rendered,
                 "pass": passed,
+                "resumed": False,
             }
             rows.append(row)
             saved_worlds[world_key] = row
@@ -1005,7 +1025,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
             for density in (1.0, 4.0):
                 density_key = f"{label}:{density:g}"
                 if density_key in saved_density:
-                    row = saved_density[density_key]
+                    row = dict(saved_density[density_key], resumed=True)
                     density_rows.append(row)
                     by_density[density] = row
                     print(f"g7 node-density world label={label} density={density} resumed", file=sys.stderr)
@@ -1052,6 +1072,7 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
                     "runtime_seconds": runtime,
                     "rendered": rendered,
                     "pass": passed,
+                    "resumed": False,
                 }
                 density_rows.append(row)
                 by_density[density] = row
