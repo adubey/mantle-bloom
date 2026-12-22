@@ -299,7 +299,13 @@ Sketches and premade worlds ignore this choice.
 coastlines come from a synthetic tectonic history (sutures between cratons, cordilleras on
 leading margins, interior terrain types), backed by crustal thickness; when false or omitted,
 the cratons-first relief is generated as before (omission follows
-`synthetic_relief.SYNTHETIC_RELIEF_DEFAULT`). `name` and `is_public` are the Generate
+`synthetic_relief.SYNTHETIC_RELIEF_DEFAULT`). `groundwater_share` (optional, `0`–`1`) sets the new
+world's groundwater bypass share (see `/world/controls`; it takes effect once generation has
+finished, so the basin fill sees the full runoff; omitted gives
+`groundwater.GROUNDWATER_SHARE_DEFAULT = 0.6`); every generated world also starts with
+`lake_sediment_capture` on. `basin_fill` (optional boolean, default on) fills closed basins that
+would overflow at the end of generation; it applies only when `cratons_first` and
+`synthetic_relief` both apply, and exists for diagnostics (no UI). `name` and `is_public` are the Generate
 World dialog's name field and Public checkbox: applied to the record being generated
 into (a null name keeps the record's name). See
 [simulation-model/making-and-tuning.md#synthetic-relief](simulation-model/making-and-tuning.md).
@@ -615,7 +621,7 @@ cheaper per long step, see simulation-model/lakes-and-rivers.md#glaciation), `Wo
 (default `1000.0`, range `50`–`1000` yr), `World.groundwater_share` (default `0.0` = off, range `0`–`1`; the share of each land node's
 rain runoff that travels underground past closed basins and lakes and re-enters at the first
 node that drains to the sea, global baseflow index 59 ± 7%, Xie et al. 2024; every world keeps
-`0` until generation turns it on, which a later change does), `World.groundwater_reach_km`
+`0` on a loaded save; generation sets it to `0.6`), `World.groundwater_reach_km`
 (default `null` = unlimited; send `0` to clear a cap, since `null` means "unchanged"; otherwise a
 node farther than this from its emergence node keeps its water),
 `World.lake_sediment_capture` (default `false`; `true` makes every lake keep all the sediment

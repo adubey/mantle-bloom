@@ -699,6 +699,10 @@ synthetic_relief.py  optional cratons-first relief from a synthetic tectonic his
                      sutures between cratons, leading-edge cordilleras, coastlines from the
                      continental-crust edge, interior terrain types, all backed by Hc; caps
                      isolated submerged continental holes during initial generation (#785)
+basin_fill.py        generation-time fill of closed basins that would overflow in step 1 (#1285):
+                     the overflow test uses rain on the full lake plus the surface share of its
+                     catchment runoff, a priority flood raises them at 0.01 m/km, booked as mobile
+                     cover through isostatic backing; called from `world.finish_generation`
 torque.py            slab-pull/ridge-push load assembly (`BoundaryForceInputs` with
                      front-backed normals and lengths for ridge push, closing rates,
                      and contact drag/blocking while slab pull stays on raw geometry),

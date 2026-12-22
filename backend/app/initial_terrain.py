@@ -315,6 +315,19 @@ def _reject_long_straight_channel_nodes(
     return rejected
 
 
+def reset_bootstrap_channels(world: "World") -> None:
+    """Zero the channel depth, width and breach notch a previous bootstrap wrote, so a second
+    bootstrap on changed terrain solves from a fresh state and does not read the first
+    solve's cuts as persisted history (which would zero its own new cut and re-close a
+    passage the first solve had opened)."""
+    for plate in world.plates:
+        count = len(plate.cell_keys)
+        plate.set_fields_on_plate(
+            channel_depth=np.zeros(count), channel_width=np.zeros(count),
+            breach_notch_depth_m=np.zeros(count),
+        )
+
+
 @trace.traced("Seeding rivers and glaciers", trace.SEEDING, user=True)
 def initialize_river_channels(world: "World") -> None:
     """Run one zero-duration routing bootstrap, then seed only curved river channels."""

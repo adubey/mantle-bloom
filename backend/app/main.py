@@ -282,6 +282,12 @@ class GenerateRequest(BaseModel):
     # With cratons_first, relief from a synthetic tectonic history (#218, synthetic_relief.py).
     # None keeps the configured default; ignored when the cratons-first layout doesn't apply.
     synthetic_relief: bool | None = None
+    # Share of rain runoff that travels underground past closed basins in the new world (#1285);
+    # None keeps groundwater.GROUNDWATER_SHARE_DEFAULT. Live-adjustable afterwards through controls.
+    groundwater_share: float | None = Field(default=None, ge=0.0, le=1.0)
+    # Fill overflowing closed basins at generation (cratons-first synthetic-relief worlds only).
+    # None keeps the default (on); a diagnostics switch with no UI.
+    basin_fill: bool | None = None
     # Optional plate count. In cratons-first random worlds this is the number of large/base
     # plates; six oceanic microplates are added when host and lattice constraints allow.
     # Other generation modes use this as their total plate count. The frontend omits it.
@@ -1416,6 +1422,8 @@ def generate(world_id: str, req: GenerateRequest) -> StreamingResponse:
                 keep_land_off_poles=req.keep_land_off_poles,
                 cratons_first=req.cratons_first,
                 synthetic_relief=req.synthetic_relief,
+                groundwater_share=req.groundwater_share,
+                basin_fill=req.basin_fill,
                 num_plates=req.num_plates,
                 voronoi_points=req.voronoi_points,
                 continental_fraction=req.continental_fraction,

@@ -35,6 +35,7 @@ from . import (
     trace,
     worldsketch,
 )
+from .hydroclimate.groundwater import GROUNDWATER_SHARE_DEFAULT
 from .hydroclimate import (
     climate,
     erosion,
@@ -640,7 +641,7 @@ class World:
     lake_step_years: float = 1000.0
     lake_stop_mode: str = "resolve"
     # Groundwater and lake-sediment options (#1285). Class defaults are off, so old pickles and
-    # v5 saves load unchanged. Generation turning them on for new worlds is a later change.
+    # v5 saves load unchanged. `generate_world_progress` turns them on for new worlds.
     # - groundwater_share: share of each land node's rain runoff that travels underground past
     #   closed basins and re-enters at the first node that drains to the sea (global baseflow
     #   index 59 +/- 7%, Xie et al. 2024). 0 = off.
@@ -957,6 +958,8 @@ def generate_world_progress(
     year_length_earth_years: float | None = None,
     planet_radius_km: float | None = None,
     surface_gravity_m_s2: float | None = None,
+    groundwater_share: float | None = None,
+    basin_fill: bool | None = None,
 ):
     """Generate a world, yielding `("progress", fraction, phase)` at each of its three
     natural phase boundaries -- plate/site generation, mantle-center fitting, then the
@@ -1027,8 +1030,17 @@ def generate_world_progress(
     continents without starting cratons. `painted_plates` are the plates drawn over it
     (`painted_world.drawn_partition`): they replace the random partition, each one's crust
     type decides its shelf, and the mantle is fitted to their requested motions
-    (`painted_world.fit_plate_motions`)."""
+    (`painted_world.fit_plate_motions`).
+
+    A generated world turns on the groundwater bypass (`groundwater_share`, default
+    `groundwater.GROUNDWATER_SHARE_DEFAULT`) and lake sediment capture, which loaded saves keep
+    off (#1285). The bypass is switched on after generation finishes, so the basin fill and the
+    river bootstrap see the full runoff. `basin_fill` (None = on) fills overflowing closed basins at the end of
+    generation, only on cratons-first worlds with synthetic relief (`basin_fill.py`)."""
     clock = HeartbeatClock()
+    share = GROUNDWATER_SHARE_DEFAULT if groundwater_share is None else float(groundwater_share)
+    if not 0.0 <= share <= 1.0:
+        raise ValueError(f"groundwater_share must be in [0, 1] (got {share})")
     planet_overrides = _validate_generation_planet_options(
         planet_radius_km=planet_radius_km,
         surface_gravity_m_s2=surface_gravity_m_s2,
@@ -1131,6 +1143,10 @@ def generate_world_progress(
         slab_phase=1,
         **planet_overrides,
     )
+    # The bypass stays off while generation runs, so the basin fill sizes closed basins against
+    # their full catchment runoff (the early, wet climate that carved them); the requested share
+    # is switched on once the world is finished and applies from the first step (#1285).
+    world.lake_sediment_capture = True
     # Add one seed-stable spherical residual to low continental elevations before terrain
     # diagnostics, rivers, and the baseline stats snapshot are initialized.
     from . import initial_terrain
@@ -1185,8 +1201,10 @@ def generate_world_progress(
     for tick in finish_generation(
         world, f"World generated with {len(plates)} plates ({n_continents} continental).",
         initialize_rivers=bool(cratons_first),
+        fill_basins=layout_setup is not None and basin_fill is not False,
     ):
         yield tick
+    world.groundwater_share = share
     yield ("progress", 1.0, "Seeding climate and oceans")
     yield ("done", world)
 
@@ -1204,8 +1222,10 @@ def _needs_post_bootstrap_water_rebalance(world: World) -> bool:
     return not planet.is_earth_default(world)
 
 
-def finish_generation(world: World, log_message: str, initialize_rivers: bool = False):
-    """Seed the water budget, optional rivers, and the generation stats baseline."""
+def finish_generation(world: World, log_message: str, initialize_rivers: bool = False, fill_basins: bool = False):
+    """Seed the water budget, optional rivers, and the generation stats baseline. With
+    `fill_basins`, closed basins that would overflow are filled once the rivers are seeded and
+    the rivers are seeded again over the filled ground (#1285)."""
     clock = HeartbeatClock()
     # Snapshot the ocean water volume from the flat starting sea level. Each step
     # re-solves sea_level_m against this fixed budget (eustasy.py).
@@ -1232,6 +1252,14 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
         from . import initial_terrain
 
         initial_terrain.initialize_river_channels(world)
+        if fill_basins:
+            from . import basin_fill
+
+            report = basin_fill.fill_overflowing_basins(world)
+            if report.raised_share_of_land > 0.0:
+                initial_terrain.reset_bootstrap_channels(world)
+                initial_terrain.initialize_river_channels(world)
+            world.log_event(report.summary())
         if _needs_post_bootstrap_water_rebalance(world):
             # Re-solve against the initialized connected ocean (and any bootstrap ice/lakes)
             # with the same conserved budget, then refresh the wet/climate snapshot; Earth
