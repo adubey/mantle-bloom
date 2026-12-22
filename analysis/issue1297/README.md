@@ -17,8 +17,21 @@ the existing growth and absolute limits remain unchanged. The invariant is conse
 of physical water across reservoirs; a genuine one-percent deficit still fails the gate.
 The correction changes the diagnostic, not the simulation or its inventory.
 
-The full eval20 G3 step-size and multi-Myr water-multiplier rows must be rerun for complete
-acceptance evidence; the single low-density reproduction does not replace those runs.
+The targeted first-step check uses both reported live forcing combinations on the same aged
+world and a decrease above trapped water. It calls the real G3 trace and inventory checks.
+At density 0.3, seed 11, age 1 Myr and step 10 kyr, the results are:
+
+| Case | Old lake relative residual | New water relative residual | Water residual growth |
+|---|---:|---:|---:|
+| joint extremes, multiplier 5 | 0.185547 | 1.47e-16 | 1.39e-15 |
+| ocean-rich, multiplier 3 | 0.185547 | 2.02e-16 | 1.33e-15 |
+| decrease, multiplier 0.8 | 2.48e-16 | 2.48e-16 | 1.29e-15 |
+
+All three first steps pass the unchanged 1e-6 growth criterion and the inventory checks. The
+old column re-evaluates the observed lake residual with the old supply-only denominator;
+the new column is the gate's maximum across its water ledgers. The check took 18 seconds.
+The full eval20 multi-Myr gate was not rerun; the targeted check verifies the reported
+first-step defect, not multi-Myr behavior across the cohort.
 
 Reproduce the measured transfer and residual with:
 
