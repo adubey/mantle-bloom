@@ -38,6 +38,36 @@ Every lesson meets these requirements (#1225), and the shared shell is what make
     real engine without the guided target—for example, sketching their own mountain-range profile
     and adjusting temperature or other controls themselves.
 
+## Prepared engine scenarios
+
+Most lessons ask the engine for each answer. A lesson may instead serve **prepared engine scenarios**: a fixed
+set of settings the engine ran offline, whose results are committed to the repository and read back without a
+simulation. The water lesson ("Where the water is", #1220) is the first. It needs a world that has been
+climate-balanced for each setting, which takes about twenty seconds and a gigabyte of memory per setting on
+the real Earth, so it is not run per request.
+
+A prepared lesson is still the model's own result, and it keeps these limits:
+
+- **The settings are the prepared stops.** The slider snaps to a stop (`lesson_params.snap_water_sunlight`: five
+  sunlight changes, -4 to +4 percent) and nothing between two stops is interpolated or invented. Free exploration
+  (requirement 10) is exploration of those stops, and the page says so.
+- **Every number carries its provenance.** The dataset (`backend/app/data/water_lesson.json`) records the engine
+  Git revision, the preparation date, the source save's name and SHA-256, the settings, and how many climate
+  passes each stop needed. The result card shows the revision and date.
+- **Quotients are only calculated where the model supports them.** Each reservoir row has a status; a row
+  that is still filling or draining, empty or without an outflow shows the reason and no time. The page never
+  fills a gap with a textbook figure.
+- **It is produced, verified and refreshed offline.** `bin/debug/build_water_lesson.py --build` writes the dataset
+  from a clean checkout and refuses to write one that missed its fixed rules. `--verify` rebuilds it and compares
+  numbers to a relative tolerance of 1e-9; that proves the file reproduces, not that the physics is right (the
+  ledger-closure and atmosphere-budget tests in `test_reservoirs.py` and `test_reservoir_run.py` do that).
+- **A change to the engine makes it stale, and CI says so.** The dataset stores a fingerprint of the engine files
+  its numbers depend on (`lesson_water.FINGERPRINT_MANIFEST`). `test_lesson_water.py` recomputes it, so a pull
+  request that touches one of those files must rebuild the dataset in the same pull request, or take the file
+  out of the manifest with a reason if it cannot move a prepared number. Unrelated commits leave it valid.
+- **It is read with the standard library.** `lesson_water.py` and `lesson_params.py` import no numpy, so the
+  hosted public process answers without waking the worker.
+
 ## Where the words live
 
 Every sentence a student reads is in `frontend/src/lessons/locales/<language>.json`, one flat

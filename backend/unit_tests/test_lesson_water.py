@@ -1,0 +1,322 @@
+"""The water lesson's prepared dataset (#1220): snapping, validation, fingerprints and selection.
+
+These tests need neither the ETOPO save nor a simulation. The committed `water_lesson.json` was made offline
+by `bin/debug/build_water_lesson.py`; here it is only read, checked for internal consistency and compared with
+the fingerprint of the engine files it was built from."""
+
+import copy
+import json
+import math
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from app import lesson_params, lesson_water
+
+ROOT = Path(__file__).resolve().parents[2]
+STOPS = lesson_params.WATER_SUNLIGHT_STOPS
+
+
+@pytest.fixture(scope="module")
+def committed() -> dict:
+    return lesson_water.load()
+
+
+def _row(dataset: dict, stop: int, key: str) -> dict:
+    return dataset["scenarios"][str(stop)]["rows"][key]
+
+
+# --- snapping ---------------------------------------------------------------------------------------------
+
+
+def test_sunlight_snaps_to_the_nearest_prepared_stop_and_clamps():
+    snapped = [lesson_params.snap_water_sunlight(x) for x in (-9, -4, -3.1, -2.4, -0.4, 0.4, 1.2, 2.9, 3.4, 12)]
+    assert snapped == [-4, -4, -4, -2, 0, 0, 2, 2, 4, 4]
+    assert all(isinstance(lesson_params.snap_water_sunlight(x), int) for x in (-4.0, 0.0, 3.0))
+
+
+def test_a_sunlight_tie_goes_to_the_stop_nearer_todays_sun():
+    assert [lesson_params.snap_water_sunlight(x) for x in (-3, -1, 1, 3)] == [-2, 0, 0, 2]
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+def test_sunlight_rejects_non_finite_numbers(bad):
+    with pytest.raises(ValueError):
+        lesson_params.snap_water_sunlight(bad)
+
+
+# --- the committed dataset ---------------------------------------------------------------------------------
+
+
+def test_the_committed_dataset_is_complete_and_every_stop_converged(committed):
+    assert sorted(committed["scenarios"]) == sorted(str(s) for s in STOPS)
+    assert committed["control"]["guided_target"] == 4 and committed["control"]["default"] == 0
+    for stop in STOPS:
+        scenario = committed["scenarios"][str(stop)]
+        assert scenario["converged"] is True
+        assert sorted(scenario["rows"]) == sorted(lesson_water.RESERVOIR_IDS)
+
+
+def test_the_dataset_matches_the_engine_files_it_was_built_from(committed):
+    """The staleness gate. A change to a manifest file that can move a number fails here until the dataset is rebuilt
+    (`bin/debug/build_water_lesson.py --build`, see docs/lessons.md) or `FINGERPRINT_MANIFEST` is corrected."""
+    assert lesson_water.engine_input_fingerprint(ROOT) == committed["fingerprints"]["engine_input"], (
+        "an engine file the water lesson depends on changed: rebuild backend/app/data/water_lesson.json "
+        "or, if the file cannot move a prepared number, take it out of lesson_water.FINGERPRINT_MANIFEST"
+    )
+
+
+def test_the_dataset_content_matches_its_own_fingerprint(committed):
+    assert lesson_water.content_fingerprint(committed) == committed["fingerprints"]["content"]
+
+
+def test_a_flow_is_the_sum_of_its_components(committed):
+    for stop in STOPS:
+        for key in lesson_water.RESERVOIR_IDS:
+            row = _row(committed, stop, key)
+            assert row["annual_outflow_m3"] == pytest.approx(sum(row["components_m3_per_year"].values()), rel=1e-9), (stop, key)
+
+
+def test_the_atmosphere_ocean_and_rivers_give_a_time_and_the_other_two_say_why_not(committed):
+    for stop in STOPS:
+        for key in ("atmosphere", "ocean", "rivers"):
+            assert _row(committed, stop, key)["status"] == "qualified", (stop, key)
+        assert _row(committed, stop, "lakes")["status"] == "still_filling"
+        assert _row(committed, stop, "ice")["status"] == "still_draining"
+        for key in ("lakes", "ice"):
+            assert _row(committed, stop, key)["residence_years"] is None
+            assert _row(committed, stop, key)["reason"]
+
+
+def test_the_guided_experiment_shows_in_the_oceans_displayed_time(committed):
+    """The fixed rule from plan amendment v2.1: at least a 5% change in the displayed residence time."""
+    base = round(_row(committed, 0, "ocean")["residence_years"])
+    sunnier = round(_row(committed, 4, "ocean")["residence_years"])
+    assert (sunnier - base) / base <= -0.05
+
+
+def test_a_sunnier_world_cycles_its_water_faster_and_holds_the_ocean_fixed(committed):
+    seen = [_row(committed, s, "ocean")["residence_years"] for s in STOPS]
+    assert seen == sorted(seen, reverse=True)
+    assert len({_row(committed, s, "ocean")["stock_m3"] for s in STOPS}) == 1
+    outflows = [_row(committed, s, "atmosphere")["annual_outflow_m3"] for s in STOPS]
+    assert outflows == sorted(outflows)
+
+
+def test_the_stocks_are_the_sizes_the_real_water_cycle_has_to_within_an_order_of_magnitude(committed):
+    """Textbook figures (km3): atmosphere 13,000, ocean 1.34 billion, rivers about 2,000. The model's rivers are
+    smaller because it holds only the water in channels at one time; the guard is against a units slip."""
+    km3 = 1.0e9
+    base = lambda key: _row(committed, 0, key)["stock_m3"] / km3  # noqa: E731
+    assert 3_000 < base("atmosphere") < 30_000
+    assert 1.2e9 < base("ocean") < 1.5e9
+    assert 100 < base("rivers") < 5_000
+    assert 1.0e7 < base("ice") < 4.0e7
+
+
+def test_the_response_for_one_setting_is_small(committed):
+    size = len(json.dumps(lesson_water.WaterLesson().response(4)).encode())
+    assert size < 32 * 1024
+    assert len(json.dumps(committed).encode()) < 1024 * 1024
+
+
+# --- validation catches a bad file --------------------------------------------------------------------------
+
+
+def _broken(committed: dict, edit) -> dict:
+    copy_ = copy.deepcopy(committed)
+    edit(copy_)
+    return copy_
+
+
+@pytest.mark.parametrize("name, edit", [
+    ("schema version", lambda d: d.__setitem__("schema_version", 99)),
+    ("a missing stop", lambda d: d["scenarios"].pop("2")),
+    ("an extra stop", lambda d: d["scenarios"].__setitem__("6", d["scenarios"]["0"])),
+    ("changed allowed stops", lambda d: d["control"].__setitem__("allowed", [-4, -2, 0, 2, 3])),
+    ("a changed guided target", lambda d: d["control"].__setitem__("guided_target", 2)),
+    ("an unconverged scenario", lambda d: d["scenarios"]["4"].__setitem__("converged", False)),
+    ("a missing reservoir", lambda d: d["scenarios"]["0"]["rows"].pop("lakes")),
+    ("an unknown status", lambda d: d["scenarios"]["0"]["rows"]["lakes"].__setitem__("status", "guessing")),
+    ("no reason", lambda d: d["scenarios"]["0"]["rows"]["lakes"].__setitem__("reason", "")),
+    ("a quotient that is not stock over outflow", lambda d: d["scenarios"]["0"]["rows"]["ocean"].__setitem__("residence_years", 3000.0)),
+    ("a qualified row with no outflow", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("annual_outflow_m3", 0.0)),
+    ("a not-a-number stock", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("stock_m3", float("nan"))),
+    ("a negative flow component", lambda d: d["scenarios"]["0"]["rows"]["rivers"]["components_m3_per_year"].__setitem__("evaporation", -1.0)),
+    ("a quotient on a row that is still filling", lambda d: d["scenarios"]["0"]["rows"]["lakes"].__setitem__("residence_years", 5.0)),
+    ("no fingerprints", lambda d: d.pop("fingerprints")),
+    ("no interval block", lambda d: d.pop("interval")),
+])
+def test_validation_rejects(committed, name, edit):
+    with pytest.raises(lesson_water.WaterDataUnavailable):
+        lesson_water.validate(_broken(committed, edit))
+
+
+def test_validation_rejects_a_dataset_that_is_not_an_object():
+    with pytest.raises(lesson_water.WaterDataUnavailable):
+        lesson_water.validate([])
+
+
+def test_a_missing_or_malformed_file_is_unavailable_not_a_crash(tmp_path):
+    with pytest.raises(lesson_water.WaterDataUnavailable):
+        lesson_water.load(tmp_path / "absent.json")
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json")
+    with pytest.raises(lesson_water.WaterDataUnavailable):
+        lesson_water.load(bad)
+
+
+# --- selecting a response -----------------------------------------------------------------------------------
+
+
+def test_the_default_response_is_todays_sunlight_and_names_its_provenance(committed):
+    response = lesson_water.WaterLesson().response(None)
+    assert response["sunlight"] == 0
+    assert [row["key"] for row in response["reservoirs"]] == list(lesson_water.RESERVOIR_IDS)
+    assert response["dataset"]["engine_revision"] == committed["engine_revision"]
+    assert response["dataset"]["prepared"] == committed["prepared"]
+    assert response["not_modelled"] == list(lesson_water.NOT_MODELLED)
+    assert response["interval"]["hydrology_years"] == 1.0
+
+
+def test_a_requested_sunlight_snaps_to_a_stop_and_returns_that_stops_numbers(committed):
+    lesson = lesson_water.WaterLesson()
+    for requested, stop in ((3.2, 4), (-9, -4), (0.4, 0), (-1.5, -2), (2, 2)):
+        response = lesson.response(requested)
+        assert response["sunlight"] == stop
+        ocean = next(r for r in response["reservoirs"] if r["key"] == "ocean")
+        assert ocean["annual_outflow_m3"] == _row(committed, stop, "ocean")["annual_outflow_m3"]
+
+
+def test_a_response_is_built_once_per_stop():
+    lesson = lesson_water.WaterLesson()
+    assert lesson.response(4) is lesson.response(3.6)
+    assert lesson.response(4) is not lesson.response(2)
+
+
+def test_non_finite_sunlight_is_a_value_error_before_any_file_is_read(tmp_path):
+    lesson = lesson_water.WaterLesson(tmp_path / "absent.json")
+    with pytest.raises(ValueError):
+        lesson.response(math.nan)
+
+
+def test_an_unusable_dataset_raises_unavailable_on_every_request_and_recovers_when_it_is_fixed(tmp_path, committed):
+    path = tmp_path / "water.json"
+    lesson = lesson_water.WaterLesson(path)
+    for _ in range(2):
+        with pytest.raises(lesson_water.WaterDataUnavailable):
+            lesson.response(0)
+    path.write_text(json.dumps(committed))
+    assert lesson.response(0)["sunlight"] == 0
+
+
+def test_concurrent_first_requests_load_one_dataset_and_agree():
+    lesson = lesson_water.WaterLesson()
+    answers: list[dict] = []
+    gate = threading.Barrier(8)
+
+    def ask(sunlight):
+        gate.wait()
+        answers.append(lesson.response(sunlight))
+
+    threads = [threading.Thread(target=ask, args=(4 if i % 2 else 0,)) for i in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(answers) == 8
+    assert len({id(a) for a in answers if a["sunlight"] == 4}) == 1
+
+
+def test_the_loader_does_not_import_the_simulation():
+    """The hosted process serves this data, and must not import numpy or the simulation to do it."""
+    code = (
+        "import sys\nfrom app import lesson_water\nlesson_water.WaterLesson().response(4)\n"
+        "bad = [m for m in ('numpy', 'scipy', 'app.main', 'app.plates', 'app.lesson_store') if m in sys.modules]\n"
+        "print(bad)\nsys.exit(1 if bad else 0)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], cwd=ROOT / "backend", capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+# --- the fingerprint ----------------------------------------------------------------------------------------
+
+
+def _tiny_tree(root: Path) -> None:
+    (root / "a").mkdir()
+    (root / "a" / "one.py").write_text("x = 1\n")
+    (root / "a" / "two.py").write_text("y = 2\n")
+
+
+def test_the_fingerprint_changes_with_a_file_and_not_with_line_endings(tmp_path, monkeypatch):
+    monkeypatch.setattr(lesson_water, "FINGERPRINT_MANIFEST", ("a/*.py",))
+    _tiny_tree(tmp_path)
+    before = lesson_water.engine_input_fingerprint(tmp_path)
+    (tmp_path / "a" / "one.py").write_bytes(b"x = 1\r\n")
+    assert lesson_water.engine_input_fingerprint(tmp_path) == before
+    (tmp_path / "a" / "one.py").write_text("x = 2\n")
+    assert lesson_water.engine_input_fingerprint(tmp_path) != before
+
+
+def test_the_fingerprint_sees_a_renamed_file_and_a_manifest_entry_that_matches_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(lesson_water, "FINGERPRINT_MANIFEST", ("a/*.py",))
+    _tiny_tree(tmp_path)
+    before = lesson_water.engine_input_fingerprint(tmp_path)
+    (tmp_path / "a" / "two.py").rename(tmp_path / "a" / "three.py")
+    assert lesson_water.engine_input_fingerprint(tmp_path) != before
+    monkeypatch.setattr(lesson_water, "FINGERPRINT_MANIFEST", ("a/*.py", "missing/*.py"))
+    with pytest.raises(FileNotFoundError):
+        lesson_water.engine_input_fingerprint(tmp_path)
+
+
+def test_every_manifest_entry_matches_a_file_in_this_checkout():
+    for pattern in lesson_water.FINGERPRINT_MANIFEST:
+        assert any(p.is_file() for p in ROOT.glob(pattern)), pattern
+
+
+# --- the builder's comparison and guided-target rule ------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def builder():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_water_lesson", ROOT / "bin" / "debug" / "build_water_lesson.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_verify_compares_numbers_to_a_tolerance_and_everything_else_exactly(builder):
+    base = {"a": 1.0e18, "b": [1, 2], "c": {"d": None, "e": "x"}, "f": True}
+    assert builder._differences(base, copy.deepcopy(base)) == []
+    nudged = copy.deepcopy(base)
+    nudged["a"] = 1.0e18 * (1 + 1e-12)
+    assert builder._differences(base, nudged) == []
+    for edit in (
+        lambda d: d.__setitem__("a", 1.0e18 * (1 + 1e-6)),
+        lambda d: d["c"].__setitem__("e", "y"),
+        lambda d: d["c"].__setitem__("d", 0.0),
+        lambda d: d.__setitem__("f", False),
+        lambda d: d.__setitem__("g", 1),
+        lambda d: d.__setitem__("b", [1, 3]),
+    ):
+        changed = copy.deepcopy(base)
+        edit(changed)
+        assert builder._differences(base, changed), edit
+
+
+def test_the_guided_rule_needs_a_five_percent_move_two_qualified_rows_and_converged_scenarios(builder):
+    rr = builder.rr
+
+    def ocean(years, status="qualified"):
+        return rr.Row("ocean", 1.0, 1.0, {}, status, "turnover_estimate", years)
+
+    assert builder.ocean_guided_verdict(ocean(2730.0), ocean(2289.0), True)[0] is True
+    assert builder.ocean_guided_verdict(ocean(2730.0), ocean(2700.0), True)[0] is False
+    assert builder.ocean_guided_verdict(ocean(2730.0), ocean(2289.0), False)[0] is False
+    assert builder.ocean_guided_verdict(ocean(2730.0), ocean(None, "unavailable"), True)[0] is False
+    assert builder.ocean_guided_verdict(ocean(2730.0), ocean(2289.0, "still_filling"), True)[0] is False

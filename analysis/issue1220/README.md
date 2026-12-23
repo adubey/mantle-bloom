@@ -80,3 +80,29 @@ No groundwater stock or underground travel time, no soil-water store, no water i
 no separate seasonal-snow store. The atmosphere, ocean and land ledgers have different accounting boundaries, so their rows are not
 asked to sum to one closed global budget. The climate stops are prepared model runs from one starting planet; they are not the
 planet's eventual state after thousands of years of that climate.
+
+## The committed dataset (milestone 2)
+
+`backend/app/data/water_lesson.json` (20 KiB, all five stops) was built from the same save as the pilot, from a clean
+tree at engine revision `e45db2baf8`, with `--years 1 --sensitivity-years 5 --max-passes 8` (spin-up 1 year, damping 0.5):
+
+```bash
+backend/.venv/bin/python bin/debug/build_water_lesson.py --save "$SAVE" --build --out backend/app/data/water_lesson.json
+backend/.venv/bin/python bin/debug/build_water_lesson.py --save "$SAVE" --verify backend/app/data/water_lesson.json
+```
+
+All five stops converged (6 or 7 passes, about 20 s and 1.0 to 1.2 GB each). The baseline and +4% rows are the pilot's numbers
+(atmosphere 6.07 and 6.10 days, ocean 2,730 and 2,289 years, rivers 3.81 and 3.65 days), so the M1 decision stands: the guided
+prediction is the ocean, which moves 16.2%. `--verify` rebuilt the dataset and every number matched to 1e-9.
+
+| Sunlight | Atmosphere (days) | Ocean (years) | Rivers (days) |
+|---:|---:|---:|---:|
+| -4% | 6.05 | 3,286.9 | 4.20 |
+| -2% | 6.06 | 2,992.0 | 3.97 |
+| 0% | 6.07 | 2,730.1 | 3.81 |
+| +2% | 6.09 | 2,496.9 | 3.76 |
+| +4% | 6.10 | 2,288.5 | 3.65 |
+
+At every stop lakes read "still filling" and glaciers and ice sheets "still draining" (see the start-world decision above), so the table
+the student fills in has three calculated rows and two that say why not. The staleness test fingerprints the engine files listed in
+`lesson_water.FINGERPRINT_MANIFEST`; rebuild the dataset in any pull request that changes one.
