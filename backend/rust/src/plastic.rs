@@ -10,6 +10,8 @@ use crate::climate::{
 use crate::distance::IndexedHeap;
 
 pub struct LocalDomain {
+    /// Logical `Vec` allocation sites in the domain builder (not allocator bytes).
+    pub builder_vec_allocations: usize,
     pub nodes: Vec<usize>,
     pub indptr: Vec<u32>,
     pub nbr: Vec<i32>,
@@ -35,23 +37,200 @@ pub struct LocalDomain {
     pub phi_max: f64,
 }
 
+impl LocalDomain {
+    /// Count persistent domain vectors and their reserved capacity for opt-in diagnostics.
+    /// This is a capacity estimate, not an allocator event count (#1303).
+    pub fn retained_capacity(&self) -> (usize, usize) {
+        let mut vectors = 0usize;
+        let mut bytes = 0usize;
+        // `size_of_val` over a representative element preserves each vector's element type.
+        macro_rules! count_typed {
+            ($value:expr, $ty:ty) => {{
+                vectors += 1;
+                bytes += $value.capacity() * std::mem::size_of::<$ty>();
+            }};
+        }
+        count_typed!(self.nodes, usize);
+        count_typed!(self.indptr, u32);
+        count_typed!(self.nbr, i32);
+        count_typed!(self.length, f64);
+        count_typed!(self.nbr_bed, f64);
+        count_typed!(self.nbr_ocean, bool);
+        count_typed!(self.phi, f64);
+        count_typed!(self.bed, f64);
+        count_typed!(self.c, f64);
+        count_typed!(self.area, f64);
+        count_typed!(self.water_depth, f64);
+        count_typed!(self.ocean, bool);
+        count_typed!(self.precip, f64);
+        count_typed!(self.temp_c, f64);
+        count_typed!(self.amp_c, f64);
+        if let Some(values) = &self.frictional {
+            count_typed!(values, f64);
+        }
+        if let Some(values) = &self.bed_frozen_snow {
+            count_typed!(values, f64);
+        }
+        count_typed!(self.bare_acc, f64);
+        count_typed!(self.bare_sm, f64);
+        (vectors, bytes)
+    }
+}
+
 pub struct SweepScratch {
     pub surface: Vec<f64>,
     pub done: Vec<bool>,
     pub heap: IndexedHeap,
     pub phi: Vec<f64>,
     pub active: Vec<bool>,
+    profile: Option<PlasticProfile>,
+    initial_capacity_bytes: usize,
+}
+
+/// Per-body diagnostic counters; worker times are summed effort, not elapsed wall time (#1303).
+#[derive(Debug, Default)]
+pub struct PlasticProfile {
+    pub requests: u64,
+    pub hits: u64,
+    pub profiles: u64,
+    pub logical_nodes: u64,
+    pub active_nodes: u64,
+    pub flotation_passes: u64,
+    pub floating_nodes: u64,
+    pub noncausal_candidates: u64,
+    pub nonfinite_candidates: u64,
+    pub shadow_noncausal: u64,
+    pub shadow_nonfinite: u64,
+    pub shadow_edges: u64,
+    pub shadow_ns: u128,
+    pub equal_pops: u64,
+    pub equal_updates: u64,
+    pub heap_pops: u64,
+    pub seed_ring_nodes: u64,
+    pub boundary_receiver_edges: u64,
+    pub seed_edge_visits: u64,
+    pub propagation_edge_visits: u64,
+    pub integration_edge_visits: u64,
+    pub integration_receiver_updates: u64,
+    pub peak_cached_shapes: u64,
+    pub peak_shape_capacity_bytes: u64,
+    pub summed_body_peak_shape_capacity_bytes: u64,
+    pub peak_scratch_growth_bytes: u64,
+    pub covered_rate_calls: u64,
+    pub bare_rate_calls: u64,
+    pub extent_rate_calls: u64,
+    pub unupgraded_profiles: u64,
+    pub unupgraded_rate_ns: u128,
+    pub d_max_bound_answers: u64,
+    pub saturated_roots: u64,
+    pub flotation_attempt_histogram: [u64; 7],
+    pub first_heap_ns: u128,
+    pub later_heap_ns: u128,
+    pub seed_ns: u128,
+    pub propagation_ns: u128,
+    pub clip_ns: u128,
+    pub scratch_reset_ns: u128,
+    pub flotation_check_ns: u128,
+    pub integration_ns: u128,
+    pub volume_reduction_ns: u128,
+    pub shape_ns: u128,
+    pub budget_ns: u128,
+    pub rate_loop_ns: u128,
+    pub requests_by_phase: [u64; 6],
+    pub profiles_by_phase: [u64; 6],
+    pub phase_ns: [u128; 6],
+    pub shape_ns_by_phase: [u128; 6],
+    pub rate_ns_by_phase: [u128; 6],
+    pub d_max_builds: u64,
+    d_max_bits: u64,
+    phase: usize,
+    later_pass: bool,
+}
+
+impl PlasticProfile {
+    pub fn add(&mut self, other: &Self) {
+        self.requests += other.requests;
+        self.hits += other.hits;
+        self.profiles += other.profiles;
+        self.logical_nodes += other.logical_nodes;
+        self.active_nodes += other.active_nodes;
+        self.flotation_passes += other.flotation_passes;
+        self.floating_nodes += other.floating_nodes;
+        self.noncausal_candidates += other.noncausal_candidates;
+        self.nonfinite_candidates += other.nonfinite_candidates;
+        self.shadow_noncausal += other.shadow_noncausal;
+        self.shadow_nonfinite += other.shadow_nonfinite;
+        self.shadow_edges += other.shadow_edges;
+        self.shadow_ns += other.shadow_ns;
+        self.equal_pops += other.equal_pops;
+        self.equal_updates += other.equal_updates;
+        self.heap_pops += other.heap_pops;
+        self.seed_ring_nodes += other.seed_ring_nodes;
+        self.boundary_receiver_edges += other.boundary_receiver_edges;
+        self.seed_edge_visits += other.seed_edge_visits;
+        self.propagation_edge_visits += other.propagation_edge_visits;
+        self.integration_edge_visits += other.integration_edge_visits;
+        self.integration_receiver_updates += other.integration_receiver_updates;
+        self.peak_cached_shapes = self.peak_cached_shapes.max(other.peak_cached_shapes);
+        self.peak_shape_capacity_bytes =
+            self.peak_shape_capacity_bytes.max(other.peak_shape_capacity_bytes);
+        self.summed_body_peak_shape_capacity_bytes += other.peak_shape_capacity_bytes;
+        self.peak_scratch_growth_bytes =
+            self.peak_scratch_growth_bytes.max(other.peak_scratch_growth_bytes);
+        self.covered_rate_calls += other.covered_rate_calls;
+        self.bare_rate_calls += other.bare_rate_calls;
+        self.extent_rate_calls += other.extent_rate_calls;
+        self.unupgraded_profiles += other.unupgraded_profiles;
+        self.unupgraded_rate_ns += other.unupgraded_rate_ns;
+        self.d_max_bound_answers += other.d_max_bound_answers;
+        self.saturated_roots += other.saturated_roots;
+        self.first_heap_ns += other.first_heap_ns;
+        self.later_heap_ns += other.later_heap_ns;
+        self.seed_ns += other.seed_ns;
+        self.propagation_ns += other.propagation_ns;
+        self.clip_ns += other.clip_ns;
+        self.scratch_reset_ns += other.scratch_reset_ns;
+        self.flotation_check_ns += other.flotation_check_ns;
+        self.integration_ns += other.integration_ns;
+        self.volume_reduction_ns += other.volume_reduction_ns;
+        self.shape_ns += other.shape_ns;
+        self.budget_ns += other.budget_ns;
+        self.rate_loop_ns += other.rate_loop_ns;
+        self.d_max_builds += other.d_max_builds;
+        for i in 0..6 {
+            self.requests_by_phase[i] += other.requests_by_phase[i];
+            self.profiles_by_phase[i] += other.profiles_by_phase[i];
+            self.phase_ns[i] += other.phase_ns[i];
+            self.shape_ns_by_phase[i] += other.shape_ns_by_phase[i];
+            self.rate_ns_by_phase[i] += other.rate_ns_by_phase[i];
+        }
+        for i in 0..7 {
+            self.flotation_attempt_histogram[i] += other.flotation_attempt_histogram[i];
+        }
+    }
 }
 
 impl SweepScratch {
     pub fn new(n: usize) -> Self {
-        Self {
+        let mut scratch = Self {
             surface: vec![f64::NAN; n],
             done: vec![false; n],
             heap: IndexedHeap::new(n),
             phi: vec![0.0; n],
             active: vec![false; n],
-        }
+            profile: None,
+            initial_capacity_bytes: 0,
+        };
+        scratch.initial_capacity_bytes = scratch.capacity_bytes();
+        scratch
+    }
+
+    fn capacity_bytes(&self) -> usize {
+        self.surface.capacity() * std::mem::size_of::<f64>()
+            + self.done.capacity() * std::mem::size_of::<bool>()
+            + self.heap.capacity_bytes()
+            + self.phi.capacity() * std::mem::size_of::<f64>()
+            + self.active.capacity() * std::mem::size_of::<bool>()
     }
 }
 
@@ -172,7 +351,7 @@ fn segment_mean(h0: f64, h1: f64) -> f64 {
 }
 
 /// Fills `scratch.surface` in-place and returns `(depth, cover)`.
-fn plastic_sweep(
+fn plastic_sweep<const AUDIT: bool>(
     dom: &LocalDomain,
     sea_level: f64,
     d: f64,
@@ -182,9 +361,15 @@ fn plastic_sweep(
     let n = dom.nodes.len();
     let phi = &scratch.phi;
     let active = &scratch.active;
+    let reset_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     scratch.surface.fill(f64::INFINITY);
     scratch.done.fill(false);
     scratch.heap.reset();
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, reset_start) {
+        profile.scratch_reset_ns += start.elapsed().as_nanos();
+    }
+    let heap_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
+    let seed_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
 
     for i in 0..n {
         if !active[i] {
@@ -194,9 +379,15 @@ fn plastic_sweep(
         let start = dom.indptr[i] as usize;
         let end = dom.indptr[i + 1] as usize;
         for e in start..end {
+            if let Some(profile) = &mut scratch.profile {
+                profile.seed_edge_visits += 1;
+            }
             let j = dom.nbr[e];
             if j >= 0 && active[j as usize] {
                 continue;
+            }
+            if let Some(profile) = &mut scratch.profile {
+                profile.boundary_receiver_edges += 1;
             }
             let (t, b_m, h_m) = margin_point(dom, i, e, j, phi, sea_level, d);
             let cand = upwind(b_m + h_m, b_m, dom.bed[i], dom.c[i], t * dom.length[e]);
@@ -205,18 +396,38 @@ fn plastic_sweep(
             }
         }
         if best < f64::INFINITY {
+            if let Some(profile) = &mut scratch.profile {
+                profile.seed_ring_nodes += 1;
+            }
             scratch.surface[i] = best;
             scratch.heap.push_or_decrease(i as u32, &scratch.surface);
         }
     }
 
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, seed_start) {
+        profile.seed_ns += start.elapsed().as_nanos();
+    }
+    let propagation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
+    let mut prior_popped = None;
     while let Some(i_u32) = scratch.heap.pop(&scratch.surface) {
         let i = i_u32 as usize;
         scratch.done[i] = true;
         let s = scratch.surface[i];
+        if AUDIT {
+            if let Some(profile) = &mut scratch.profile {
+                profile.heap_pops += 1;
+                if prior_popped == Some(s) {
+                    profile.equal_pops += 1;
+                }
+                prior_popped = Some(s);
+            }
+        }
         let start = dom.indptr[i] as usize;
         let end = dom.indptr[i + 1] as usize;
         for e in start..end {
+            if let Some(profile) = &mut scratch.profile {
+                profile.propagation_edge_visits += 1;
+            }
             let j_raw = dom.nbr[e];
             if j_raw < 0 {
                 continue;
@@ -226,6 +437,13 @@ fn plastic_sweep(
                 continue;
             }
             let candidate = upwind(s, dom.bed[i], dom.bed[j], dom.c[j], dom.length[e]);
+            if AUDIT {
+                if let Some(profile) = &mut scratch.profile {
+                    profile.noncausal_candidates += u64::from(candidate < s);
+                    profile.nonfinite_candidates += u64::from(!candidate.is_finite());
+                    profile.equal_updates += u64::from(candidate.is_finite() && candidate == scratch.surface[j]);
+                }
+            }
             if candidate < scratch.surface[j] {
                 scratch.surface[j] = candidate;
                 scratch.heap.push_or_decrease(j as u32, &scratch.surface);
@@ -233,6 +451,56 @@ fn plastic_sweep(
         }
     }
 
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, propagation_start) {
+        profile.propagation_ns += start.elapsed().as_nanos();
+    }
+    let scratch_growth_bytes = scratch.profile.as_ref().map(|_| {
+        scratch
+            .capacity_bytes()
+            .saturating_sub(scratch.initial_capacity_bytes) as u64
+    });
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, heap_start) {
+        profile.peak_scratch_growth_bytes = profile
+            .peak_scratch_growth_bytes
+            .max(scratch_growth_bytes.unwrap());
+        if profile.later_pass {
+            profile.later_heap_ns += start.elapsed().as_nanos();
+        } else {
+            profile.first_heap_ns += start.elapsed().as_nanos();
+        }
+    }
+    // Inspect settled-to-settled edges too: the ordinary heap skips them, but a repair
+    // certificate cannot assume that skipped floating-point updates are causal (#1303).
+    let shadow_start = if AUDIT {
+        scratch.profile.as_ref().map(|_| std::time::Instant::now())
+    } else {
+        None
+    };
+    if AUDIT {
+        if let Some(profile) = &mut scratch.profile {
+            for i in 0..n {
+                if !scratch.done[i] {
+                    continue;
+                }
+                for e in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
+                    let j = dom.nbr[e];
+                    if j < 0 || !active[j as usize] {
+                        continue;
+                    }
+                    let j = j as usize;
+                    let candidate = upwind(scratch.surface[i], dom.bed[i], dom.bed[j], dom.c[j], dom.length[e]);
+                    profile.shadow_edges += 1;
+                    profile.shadow_noncausal += u64::from(candidate < scratch.surface[i]);
+                    profile.shadow_nonfinite += u64::from(!candidate.is_finite());
+                }
+            }
+        }
+    }
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, shadow_start) {
+        profile.shadow_ns += start.elapsed().as_nanos();
+    }
+
+    let clip_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     for i in 0..n {
         if !active[i] {
             scratch.surface[i] = f64::NAN;
@@ -242,7 +510,11 @@ fn plastic_sweep(
             scratch.surface[i] = scratch.surface[i].min(dom.bed[i] + max_thickness);
         }
     }
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, clip_start) {
+        profile.clip_ns += start.elapsed().as_nanos();
+    }
 
+    let integration_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let mut depth = vec![0.0_f64; n];
     let mut cover = vec![0.0_f64; n];
     for i in 0..n {
@@ -260,6 +532,9 @@ fn plastic_sweep(
         }
         let degree = deg_usize as f64;
         for e in start..end {
+            if let Some(profile) = &mut scratch.profile {
+                profile.integration_edge_visits += 1;
+            }
             let j = dom.nbr[e];
             if j >= 0 && active[j as usize] {
                 let ju = j as usize;
@@ -275,6 +550,9 @@ fn plastic_sweep(
                 continue;
             }
             let ju = j as usize;
+            if let Some(profile) = &mut scratch.profile {
+                profile.integration_receiver_updates += 1;
+            }
             let h_half = (h_i * h_i + (0.5 / t) * (h_m * h_m - h_i * h_i))
                 .max(0.0)
                 .sqrt();
@@ -286,6 +564,9 @@ fn plastic_sweep(
         }
     }
 
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, integration_start) {
+        profile.integration_ns += start.elapsed().as_nanos();
+    }
     (depth, cover)
 }
 
@@ -299,8 +580,21 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
     let mut depth = Vec::new();
     let mut cover = Vec::new();
 
+    let mut pass_count = 0;
     for attempt in 0..=ICE_FLOTATION_PASSES {
-        let (mut dep, mut cov) = plastic_sweep(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch);
+        pass_count += 1;
+        if let Some(profile) = &mut scratch.profile {
+            profile.later_pass = attempt > 0;
+            profile.flotation_passes += 1;
+            profile.logical_nodes += n as u64;
+            profile.active_nodes += scratch.active.iter().filter(|&&active| active).count() as u64;
+        }
+        let (mut dep, mut cov) = if scratch.profile.is_some() {
+            plastic_sweep::<true>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch)
+        } else {
+            plastic_sweep::<false>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch)
+        };
+        let flotation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let mut any_floating = false;
         for i in 0..n {
             if dep[i] > 0.0
@@ -308,6 +602,9 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
                 && !is_grounded_scalar(dep[i], dom.bed[i], sea_level_m, dom.ocean[i])
             {
                 any_floating = true;
+                if let Some(profile) = &mut scratch.profile {
+                    profile.floating_nodes += 1;
+                }
                 scratch.active[i] = false;
                 if attempt < ICE_FLOTATION_PASSES {
                     scratch.phi[i] = f64::NEG_INFINITY;
@@ -317,11 +614,18 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
                 }
             }
         }
+        if let (Some(profile), Some(start)) = (&mut scratch.profile, flotation_start) {
+            profile.flotation_check_ns += start.elapsed().as_nanos();
+        }
         depth = dep;
         cover = cov;
         if !any_floating {
             break;
         }
+    }
+
+    if let Some(profile) = &mut scratch.profile {
+        profile.flotation_attempt_histogram[pass_count - 1] += 1;
     }
 
     let active = scratch.active.clone();
@@ -330,6 +634,7 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
     let mut rate_sm = Vec::with_capacity(n);
     let mut rate_bm = Vec::with_capacity(n);
 
+    let rate_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     for i in 0..n {
         let holds = active[i] || (cover[i] > 0.0 && scratch.phi[i] > f64::NEG_INFINITY);
         if !holds {
@@ -364,7 +669,22 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
             rate_bm.push(bm);
         }
     }
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, rate_start) {
+        let ns = start.elapsed().as_nanos();
+        profile.rate_loop_ns += ns;
+        profile.rate_ns_by_phase[profile.phase] += ns;
+        let calls = depth.iter().zip(&cover).filter(|(depth, cover)| **cover > 0.0 && **depth / **cover != 0.0).count();
+        profile.covered_rate_calls += calls as u64;
+        profile.bare_rate_calls += n.saturating_sub(calls) as u64;
+        if profile.phase < 2 {
+            profile.extent_rate_calls += calls as u64;
+        }
+    }
+    let volume_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let volume = compensated_dot(&depth, &dom.area);
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, volume_start) {
+        profile.volume_reduction_ns += start.elapsed().as_nanos();
+    }
 
     IceShape {
         d,
@@ -385,28 +705,69 @@ struct ShapeCache<'a> {
     scratch: SweepScratch,
     map: HashMap<u64, usize>,
     shapes: Vec<IceShape>,
+    retained_shape_capacity_bytes: u64,
+    // Original phase, rate-loop cost and whether a budget was ever requested (#1303).
+    records: Option<HashMap<u64, (usize, u128, bool)>>,
 }
 
 impl<'a> ShapeCache<'a> {
-    fn new(dom: &'a LocalDomain, sea_level_m: f64) -> Self {
+    fn new(dom: &'a LocalDomain, sea_level_m: f64, probe: bool) -> Self {
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+        scratch.profile = probe.then(PlasticProfile::default);
         Self {
             dom,
             sea_level_m,
-            scratch: SweepScratch::new(dom.nodes.len()),
+            scratch,
             map: HashMap::with_capacity(24),
             shapes: Vec::with_capacity(24),
+            retained_shape_capacity_bytes: 0,
+            records: probe.then(HashMap::new),
         }
     }
 
     fn get(&mut self, d: f64) -> &IceShape {
         let key = d.to_bits();
+        if let Some(profile) = &mut self.scratch.profile {
+            profile.requests += 1;
+            profile.requests_by_phase[profile.phase] += 1;
+        }
         if let Some(&idx) = self.map.get(&key) {
+            if let Some(profile) = &mut self.scratch.profile {
+                profile.hits += 1;
+            }
             return &self.shapes[idx];
         }
+        let start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
+        let prior_rate_ns = self.scratch.profile.as_ref().map_or(0, |profile| profile.rate_loop_ns);
         let s = build_shape(self.dom, d, self.sea_level_m, &mut self.scratch);
+        if let (Some(profile), Some(start)) = (&mut self.scratch.profile, start) {
+            profile.profiles += 1;
+            let ns = start.elapsed().as_nanos();
+            profile.shape_ns += ns;
+            profile.profiles_by_phase[profile.phase] += 1;
+            profile.shape_ns_by_phase[profile.phase] += ns;
+            profile.d_max_builds += u64::from(key == profile.d_max_bits);
+            if let Some(records) = &mut self.records {
+                records.insert(key, (profile.phase, profile.rate_loop_ns - prior_rate_ns, false));
+            }
+        }
         let idx = self.shapes.len();
+        let shape_capacity_bytes = s.active.capacity() * std::mem::size_of::<bool>()
+            + s.thickness.capacity() * std::mem::size_of::<f64>()
+            + s.depth.capacity() * std::mem::size_of::<f64>()
+            + s.cover.capacity() * std::mem::size_of::<f64>()
+            + s.rate_acc.capacity() * std::mem::size_of::<f64>()
+            + s.rate_sm.capacity() * std::mem::size_of::<f64>()
+            + s.rate_bm.capacity() * std::mem::size_of::<f64>();
         self.shapes.push(s);
         self.map.insert(key, idx);
+        self.retained_shape_capacity_bytes += shape_capacity_bytes as u64;
+        if let Some(profile) = &mut self.scratch.profile {
+            profile.peak_cached_shapes = profile.peak_cached_shapes.max(self.shapes.len() as u64);
+            profile.peak_shape_capacity_bytes = profile
+                .peak_shape_capacity_bytes
+                .max(self.retained_shape_capacity_bytes);
+        }
         &self.shapes[idx]
     }
 }
@@ -421,9 +782,15 @@ struct VolumeShortfall<'a, 'b> {
 impl<'a, 'b> VolumeShortfall<'a, 'b> {
     fn is_short(&mut self, d: f64) -> bool {
         if d <= self.short_up_to {
+            if let Some(profile) = &mut self.cache.scratch.profile {
+                profile.d_max_bound_answers += u64::from(d.to_bits() == profile.d_max_bits);
+            }
             return true;
         }
         if d >= self.holds_from {
+            if let Some(profile) = &mut self.cache.scratch.profile {
+                profile.d_max_bound_answers += u64::from(d.to_bits() == profile.d_max_bits);
+            }
             return false;
         }
         let short = self.cache.get(d).volume < self.volume_m3;
@@ -492,10 +859,21 @@ fn volume_extent(
     };
     if let Some(h) = hint {
         if h.is_finite() {
+            let start = short.cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
             probe_near(&mut short, h, d_min, d_max, tolerance);
+            if let (Some(profile), Some(start)) = (&mut short.cache.scratch.profile, start) {
+                profile.phase_ns[0] += start.elapsed().as_nanos();
+            }
         }
     }
+    if let Some(profile) = &mut short.cache.scratch.profile {
+        profile.phase = 1;
+    }
+    let extent_start = short.cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
     if short.is_short(d_max) {
+        if let (Some(profile), Some(start)) = (&mut short.cache.scratch.profile, extent_start) {
+            profile.phase_ns[1] += start.elapsed().as_nanos();
+        }
         return d_max;
     }
     let mut lo = d_min;
@@ -507,6 +885,9 @@ fn volume_extent(
         } else {
             hi = mid;
         }
+    }
+    if let (Some(profile), Some(start)) = (&mut short.cache.scratch.profile, extent_start) {
+        profile.phase_ns[1] += start.elapsed().as_nanos();
     }
     hi
 }
@@ -559,19 +940,45 @@ pub fn solve_plastic_body(
     sea_level_m: f64,
     step_m: f64,
     extent_hint: Option<f64>,
-) -> (IceShape, f64, f64, f64, f64, bool) {
-    let mut cache = ShapeCache::new(dom, sea_level_m);
+    probe: bool,
+) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) {
+    let mut cache = ShapeCache::new(dom, sea_level_m, probe);
     let d_min = dom.phi_min - 1.0;
     let d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(d_min);
+    if let Some(profile) = &mut cache.scratch.profile {
+        profile.d_max_bits = d_max.to_bits();
+    }
     let d0 = volume_extent(&mut cache, opening_m3, d_min, d_max, step_m, extent_hint);
 
     let eval_f = |cache: &mut ShapeCache<'_>, d: f64| -> f64 {
+        let measured = cache.scratch.profile.is_some();
         let s = cache.get(d);
+        let start = measured.then(std::time::Instant::now);
         let (acc, sm, bm) = s.budget_rates(dom);
-        s.volume - opening_m3 - dt_myr * (acc - sm - bm)
+        let result = s.volume - opening_m3 - dt_myr * (acc - sm - bm);
+        if let Some(records) = &mut cache.records {
+            if let Some(record) = records.get_mut(&d.to_bits()) {
+                record.2 = true;
+            }
+        }
+        if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, start) {
+            profile.budget_ns += start.elapsed().as_nanos();
+        }
+        result
     };
 
+    if let Some(profile) = &mut cache.scratch.profile {
+        profile.phase = 2;
+    }
+    let d0_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let f0 = eval_f(&mut cache, d0);
+    if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, d0_start) {
+        profile.phase_ns[2] += start.elapsed().as_nanos();
+    }
+    if let Some(profile) = &mut cache.scratch.profile {
+        profile.phase = 3;
+    }
+    let bracket_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let mut saturated = false;
     let mut lo;
     let mut hi;
@@ -607,19 +1014,38 @@ pub fn solve_plastic_body(
             f_hi = f_lo;
         }
     }
+    if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, bracket_start) {
+        profile.phase_ns[3] += start.elapsed().as_nanos();
+    }
 
+    if let Some(profile) = &mut cache.scratch.profile {
+        profile.phase = if saturated { 5 } else { 4 };
+        profile.saturated_roots += u64::from(saturated);
+    }
     let mut final_shape = if saturated {
         cache.get(d_max).clone()
     } else {
+        let root_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         (lo, hi) = bracketed_root(|x| eval_f(&mut cache, x), lo, hi, f_lo, f_hi, ICE_ROOT_TOLERANCE_M);
+        if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, root_start) {
+            profile.phase_ns[4] += start.elapsed().as_nanos();
+        }
+        if let Some(profile) = &mut cache.scratch.profile {
+            profile.phase = 5;
+        }
+        let selection_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let flo_final = eval_f(&mut cache, lo);
         let fhi_final = eval_f(&mut cache, hi);
         let lo_vol = cache.get(lo).volume;
-        if lo_vol <= 0.0 || fhi_final.abs() < flo_final.abs() {
+        let selected = if lo_vol <= 0.0 || fhi_final.abs() < flo_final.abs() {
             cache.get(hi).clone()
         } else {
             cache.get(lo).clone()
+        };
+        if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, selection_start) {
+            profile.phase_ns[5] += start.elapsed().as_nanos();
         }
+        selected
     };
 
     let (r_acc, r_sm, r_bm) = final_shape.budget_rates(dom);
@@ -644,7 +1070,15 @@ pub fn solve_plastic_body(
         final_shape = final_shape.scaled(factor);
     }
 
-    (final_shape, acc, sm, bm, excess, saturated)
+    if let (Some(profile), Some(records)) = (&mut cache.scratch.profile, &cache.records) {
+        for &(phase, rate_ns, upgraded) in records.values() {
+            if phase < 2 && !upgraded {
+                profile.unupgraded_profiles += 1;
+                profile.unupgraded_rate_ns += rate_ns;
+            }
+        }
+    }
+    ((final_shape, acc, sm, bm, excess, saturated), cache.scratch.profile)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -842,7 +1276,11 @@ fn build_local_domain_impl(
         bare_acc: bare_acc_global,
         bare_sm: bare_sm_global,
     };
+    let optional_vectors = usize::from(frictional.is_some()) + usize::from(bed_frozen_snow.is_some());
     let mut dom = LocalDomain {
+        // 17 persistent Vecs, two offset Vecs, 15 split Vecs, and the block and result Vecs;
+        // each optional climate array adds one persistent Vec and one split Vec (#1303).
+        builder_vec_allocations: 36 + 2 * optional_vectors,
         ice_contrast,
         nodes: dom_nodes.to_vec(),
         indptr: sub_indptr,
@@ -1071,6 +1509,10 @@ impl DomainBlock<'_> {
         (has_wall, phi_min, phi_max)
     }
 }
+
+#[cfg(test)]
+#[path = "plastic_reference.rs"]
+mod reference;
 
 #[cfg(test)]
 mod tests {
@@ -1404,6 +1846,54 @@ mod tests {
     }
 
     #[test]
+    fn dense_solver_matches_frozen_reference() {
+        let dom = build_line_domain(20, false);
+        for opening in [0.0, 1.0e8, 1.0e12] {
+            for hint in [None, Some(-80.0)] {
+                let (actual, profile) = solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, hint, true);
+                let (unprofiled, none) = solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, hint, false);
+                assert!(none.is_none());
+                let profile = profile.unwrap();
+                assert!(profile.profiles > 0);
+                assert_eq!(profile.requests_by_phase.iter().sum::<u64>(), profile.requests);
+                assert_eq!(profile.profiles_by_phase.iter().sum::<u64>(), profile.profiles);
+                assert!(profile.phase_ns.iter().any(|&ns| ns > 0));
+                assert!(profile.seed_ns > 0 && profile.propagation_ns > 0);
+                assert!(profile.flotation_passes > 0 && profile.heap_pops > 0);
+                assert!(profile.seed_ring_nodes > 0 && profile.boundary_receiver_edges > 0);
+                assert!(profile.seed_edge_visits > 0 && profile.propagation_edge_visits > 0);
+                assert!(profile.integration_edge_visits > 0);
+                assert!(profile.peak_cached_shapes > 0 && profile.peak_shape_capacity_bytes > 0);
+                let mut aggregate = PlasticProfile::default();
+                aggregate.add(&profile);
+                assert_eq!(
+                    aggregate.summed_body_peak_shape_capacity_bytes,
+                    profile.peak_shape_capacity_bytes
+                );
+                assert!(profile.volume_reduction_ns > 0);
+                assert_eq!(profile.covered_rate_calls + profile.bare_rate_calls,
+                    (profile.profiles as usize * dom.nodes.len()) as u64);
+                assert!(profile.d_max_bound_answers <= profile.requests);
+                assert!(profile.saturated_roots <= 1);
+                assert_eq!(bits(&actual.0.depth), bits(&unprofiled.0.depth));
+                let expected = reference::solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, hint);
+                assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
+                assert_eq!(actual.0.active, expected.0.active);
+                for (a, b) in [
+                    (&actual.0.thickness, &expected.0.thickness), (&actual.0.depth, &expected.0.depth),
+                    (&actual.0.cover, &expected.0.cover), (&actual.0.rate_acc, &expected.0.rate_acc),
+                    (&actual.0.rate_sm, &expected.0.rate_sm), (&actual.0.rate_bm, &expected.0.rate_bm),
+                ] {
+                    assert_eq!(bits(a), bits(b));
+                }
+                assert_eq!(actual.0.volume.to_bits(), expected.0.volume.to_bits());
+                assert_eq!((actual.1.to_bits(), actual.2.to_bits(), actual.3.to_bits(), actual.4.to_bits(), actual.5),
+                           (expected.1.to_bits(), expected.2.to_bits(), expected.3.to_bits(), expected.4.to_bits(), expected.5));
+            }
+        }
+    }
+
+    #[test]
     fn parallel_domain_build_matches_serial_above_threshold() {
         // 5,002 domain nodes: above the 4,096 threshold, with a partial last
         // 2,048-node block (5,002 = 2 * 2,048 + 906).
@@ -1432,5 +1922,7 @@ mod tests {
         assert_eq!(serial.has_wall, parallel.has_wall);
         assert_eq!(serial.phi_min, parallel.phi_min);
         assert_eq!(serial.phi_max, parallel.phi_max);
+        assert_eq!(serial.builder_vec_allocations, 40);
+        assert_eq!(serial.builder_vec_allocations, parallel.builder_vec_allocations);
     }
 }

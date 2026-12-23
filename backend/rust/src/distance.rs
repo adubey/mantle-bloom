@@ -23,6 +23,12 @@ impl<const TIE_HIGHER: bool> IndexedHeap<TIE_HIGHER> {
         self.heap.clear();
     }
 
+    /// Reserved bytes in the two indexed-heap vectors for diagnostic capacity accounting.
+    pub fn capacity_bytes(&self) -> usize {
+        self.heap.capacity() * std::mem::size_of::<u32>()
+            + self.pos.capacity() * std::mem::size_of::<u32>()
+    }
+
     #[inline]
     fn less(a: u32, b: u32, dist: &[f64]) -> bool {
         let da = dist[a as usize];

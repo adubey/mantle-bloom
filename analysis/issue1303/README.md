@@ -1,0 +1,431 @@
+# Issue #1303: exact glacier-march optimization
+
+The current reference is commit `583406081527b45a9817021ce9f72273b005be42`.
+The performance objective serves design principle 2, keeping the planet moving at a useful
+pace; the numerical invariant is bit-identical Rust outputs, decisions and material ledgers.
+The registered optimization ladder, workload admission rules and promotion criteria are in
+[implementation plan v2](https://github.com/adubey/mantle-bloom/issues/1303#issuecomment-7983916784).
+This report is incomplete until all six experiments and the held-out gate are evaluated.
+
+## Reference setup in progress
+
+The young Density-4 opening was generated with seed 0 and densities 4/4/2 from the detached
+reference, then warmed for one 100 kyr step with `trend-1k`. Its initial SHA-256 is
+`b530914aaf1e18f8dc5f092c2149ff65d052f86067f56df4721124bb5ffbf931`; the warmed opening's
+SHA-256 is `b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2`.
+The following 100 kyr correctness step used 183 glacier substeps, marched all 100 kyr,
+held zero years and did not settle. The opening ice volume was 28,251,387 km³; the step
+reported depth-cap binding. This is workload evidence, not a validation of its climate or ice.
+
+The detached reference and development `R` build produced identical world and ordered call
+digests for that step: 183 ice solves, 183 ocean masks, 182 sea-level re-solves, one integrated
+march and one hydrology-ledger result. Captured calls 0–7, 87–94 and 175–182 also matched on
+replay, as did the 182-call mask sequence. The detached extension SHA-256 was
+`fb025181d000699cc4e3e44c11583dada38bff1202989d2917313c83d848eae6`; the development
+extension SHA-256 was `790ca3e101029c554f5d0e79a9f5631621d37ddd7a3cc9d43525ec3eddbc34ce`.
+Both extensions were built with the repository's `bin/build_rust.py --locked` release build.
+Other simulations were running, so the observed durations are not comparative timing evidence.
+
+The originally named 67.9 Myr mature save was unavailable in the private save store. Before
+examining optimization results, the 67.4 Myr seed 443034896 save was identified as a candidate
+replacement: it has densities 4/4/2 and 127,936 nodes. Its ice state and workload admission
+remain to be checked. The registered held-out save is available; its optimization results
+remain unexamined.
+
+## Seed-30 workload admission
+
+The historical eight-plate seed-30 recipe produced a 32,126-node opening with `2.648173738838238e15 m3` of ice, `4.509236572751219e12 m2` of positive-ice area and `3.932208058737653e12 m2` of visible-ice area. A baseline 250 kyr admission step used 333 substeps, marched all years, held none and did not reach the user substep cap. It bound the 5 km depth guard at 12,463 nodes.
+
+The explicitly requested Density-4 variant produced a distinct 131,205-node opening with `2.892790186173171e14 m3` of ice, `6.59354646674292e11 m2` positive-ice area and `5.861714977526194e11 m2` visible-ice area. Its baseline 250 kyr admission step used 400 substeps, marched all years, held none and settled. It bound the 5 km depth guard at 76,344 nodes. The two variants are separate workloads; neither opening is substituted for the other. Admission runs overlapped unrelated simulations, so their elapsed times are excluded from comparisons.
+
+## Young R diagnostic profile
+
+The instrumented `R` implementation was run on the warmed young opening for one 100 kyr
+step. Its world and ordered call digests matched the previously recorded detached baseline:
+550 calls (183 ice solves, 183 ocean masks, 182 sea-level re-solves, one march and one
+hydrology-ledger call). This run was deliberately profiled and ran while unrelated simulations
+were active, so its 44.46 s march wall and 46.02 s process CPU are not performance comparisons.
+
+Across plastic bodies, the diagnostic pass counted 185 requests, 61 cache hits and 124 shape
+builds over 3,746,621 logical node visits; 1,823,499 nodes were active across flotation passes.
+It counted 297 flotation passes and 16,902 floating nodes. Summed body effort was 551.15 ms
+in shape builds, 92.61 ms in edge integration, 67.61 ms in first-pass heaps and 319.66 ms in
+later-pass heaps; rate loops accounted for 10.18 ms. There were zero non-causal or non-finite
+candidate relaxations in this workload, and 22,751 equal-valued updates. These are summed
+worker times and counters, not wall-clock stage shares. The current profile also records 6
+real `d_max` builds and 2,361 shadow wall checks in the outer step.
+
+This single workload is insufficient to close M1's mandatory ceiling checkpoint: mature and
+seed-30 body profiles, repeated reference timings on an idle machine, and several requested
+counter splits (including allocation, touched reset, phase-specific request distinctions and
+body-level worker configuration) remain outstanding. No optimization arm is promoted based
+on these data.
+
+## Mature replacement admission and held-out compatibility
+
+The registered 67.9 Myr save is absent from the private bucket. The previously identified
+replacement, `mantle-bloom-seed443034896-67400000y.bloom`, was admitted on the detached
+reference at 100 kyr with `trend-1k`. Its full file SHA-256 is
+`f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a`. The baseline step
+completed 183 substeps and 100 kyr, held no years, settled under the trend criterion, and did
+not hit the substep cap. Opening ice was 916,347,610 km³; closing ice was 228,076,071 km³;
+peak RSS was 1.09 GB. The step had large cumulative fluxes but closed the ice ledger at a
+relative residual of `2.97e-16`. Admission elapsed time (61.75 s whole step, 44.61 s march)
+is excluded from comparisons because other simulations were running. The exact 67.9 Myr
+save remains unavailable, so this is a labeled replacement workload, not a reproduction.
+
+The registered held-out save resolves locally and its SHA-256 is
+`e5acdb30a642b1c6d3cccc1480874acf807a16ff0b5258ef9958ee6e89af2303`.
+Its manifest omits the `planet_radius_km` field from `Fault` and `FaultSystem`, which the
+reference loader requires. A process-local adapter backfilled only those two missing fields;
+both received the dataclass default 6371 km, equal to `planet.radius_km(world)` because the
+saved world has no radius override. The baseline was left untouched and the save bytes were
+not changed. The held-out opening then passed a 100 kyr `trend-1k` admission step: 213
+substeps, 100 kyr marched, no held years, not settled, no cap, 1.31 GB peak RSS. Opening ice
+was 18,818,886 km³, closing ice 70,662,847 km³, and post-step ice area 78,093,392 km². Ice
+closure was `2.69e-16`. The contended 59.11 s wall and 45.59 s march times are excluded from
+comparisons.
+
+The instrumented candidate's `R` arm then ran the same held-out admission. After excluding
+elapsed times, its step diagnostics matched detached `R` exactly. Across the 213 ice calls,
+each call had 28–67 bodies (29.55 mean), all plastic; the domains averaged 85,645 nodes and
+689,528 edges. Summed across calls, the body profiler counted 96,089 requests, 31,408 cache
+hits, 64,681 shape builds, 125,035 flotation passes, 142,207,663 active-node visits and zero
+non-causal or non-finite candidates. Summed worker effort included 49.50 s in shape builds,
+22.16 s in later-pass heaps, 9.07 s in first-pass heaps, and 9.27 s in integration. These are
+body-summed profiler times, not wall-clock stage shares. This is held-out workload admission
+and `R` parity evidence only; no optimized held-out result was examined.
+
+## M1 profiler verification
+
+The opt-in Rust profile now also reports whole phase elapsed time (hint, extent, `d0`, bracket,
+Illinois and final selection), bound-only `d_max` answers, saturation count, bare and covered
+rate terms, volume-reduction time, seed and heap-propagation time, scratch-reset time, clipping,
+flotation-check and audit-shadow time. The outer profile splits solve from scatter and records
+Rayon worker count, largest body size and largest-body share. An oracle-backed Rust test checks
+phase accounting, rate-term totals and profile-on/off numerical identity.
+
+After rebuilding the release extension, the 24 captured young `R` kernel calls matched the
+detached baseline exactly. The new fields appeared in the opt-in profile output. This capture
+check does not replace the whole-march profiling matrix. The required idle repeated-reference
+timings and per-optimization whole-march upper bounds remain outstanding, so M1's mandatory
+ceiling checkpoint is not closed.
+
+## Historical seed-30 R parity
+
+The historical seed-30 opening was stepped for 250 kyr once in detached baseline and once in
+candidate `R`. Both used 333 ice calls, 333 ocean-mask calls, 332 sea-level re-solves, and the
+same march diagnostics. Schema-aware comparison found identical 1,000 ordered call digests
+and the final world digest. Both runs bound the 5 km ice-depth guard at 12,463 nodes. The
+contended wall and CPU timings are excluded from performance comparisons.
+
+## Mature replacement R parity
+
+The 67.4 Myr mature replacement was also stepped for 100 kyr in detached baseline and
+candidate `R`. Schema-aware digest comparison found all 550 ordered call digests and the final
+world digest identical: 183 ice calls, 183 masks, 182 sea-level re-solves, one march and one
+ledger. Both versions bound the 5 km ice-depth guard at 13,591 nodes. The original 67.9 Myr
+save remains unavailable; the contended timing is excluded from comparisons.
+
+## Held-out R parity
+
+Using the same process-local default backfill for both runs, the held-out opening was stepped
+for 100 kyr in detached baseline and candidate `R`. The schema-aware comparison found all 640
+ordered calls and the final world digest identical: 213 ice calls, 213 masks, 212 sea-level
+re-solves, one march and one ledger. Both runs had the same march diagnostics, including five
+nodes at the 5 km depth cap. This verifies reference parity only; held-out optimized-arm
+results remain unexamined until candidate freeze. Contended timings are excluded.
+
+## Historical seed-30 R operation profile
+
+An opt-in profile of candidate `R` covered the historical eight-plate opening's 333 plastic
+body batches (profile timings are summed across bodies and worker threads). It counted 25,565
+trial requests, 7,825 cache hits, 17,740 shape builds, 360,182,809 logical node visits and
+199,605,390 active-node visits across 40,686 flotation passes. The request hit fraction was
+30.6%; 169 requests built `d_max` and 1,392 were answered from bounds. There were 1,447
+volume-only profiles (8.2% of builds), with 134.1 ms of rate-loop work attributable to those
+unupgraded profiles. Across all builds, rate loops summed to 909.5 ms; this is the directly
+measured lazy-rate opportunity before accounting for its added bookkeeping.
+
+The active-node visits were 55.4% of logical visits across all flotation passes, leaving
+160,577,419 logical visits inactive in this workload. This is a sparse-work upper bound before
+indexing, reset and reduction costs. First-pass heap time summed to 5.40 s and later-pass heap
+time to 25.31 s; only the latter is eligible for the repair arm's stated upper bound. Seed work
+was 2.98 s, propagation 27.72 s, clipping 0.54 s, flotation checks 0.55 s and edge integration
+8.55 s. There were zero non-causal or non-finite candidates, 152 equal-valued pops and
+1,745,169 equal-valued updates. Profile timing is diagnostic worker effort and includes
+instrumentation overhead; concurrent runs were active, so it is not wall-time evidence.
+
+The profile documents workload opportunities but does not close the mandatory ceiling
+checkpoint. It does not measure allocation, copying, retained-shape costs, full march stage
+costs, or whole-march noise on an idle machine. Those gaps prevent converting these solver-local
+bounds into trustworthy relative whole-march ceilings. The other registered tuning workloads
+also need comparable operation profiles before the owner checkpoint.
+
+## Seed-30 domain-build counters
+
+The follow-up profiled seed-30 `R` march includes domain ownership and gather counters. Across
+333 `step_ice` calls it scanned 7,591,217 gathered domain nodes and 61,031,935 logical edge
+payloads. Ownership scans took 45.2 ms total; local domain construction/gather took 701.6 ms.
+The persistent `LocalDomain` vectors accounted for 29,754 vector fields and 2,109,119,552
+reserved-capacity bytes summed across calls (6.33 MB/call mean). This is repeated per-call
+capacity, not peak live memory or allocator event count; temporary builder allocations and
+allocator overhead are excluded. Outer stage counters summed to 760.6 ms setup, 189.1 ms
+components, 1.333 s signed distance, 793.6 ms domain stage, 47.65 s solve and 141.2 ms scatter.
+Solve and body profile times overlap across Rayon workers and must not be added as a wall-time
+budget. The run's contended 53.59 s march wall time is excluded from performance comparisons.
+
+The profiled candidate `R` result still matched detached baseline exactly: 1,000 ordered calls
+and final world digest. This confirms instrumentation did not change the reference output for
+this workload.
+
+## Mature replacement domain and solver profile
+
+The 67.4 Myr replacement's candidate `R` profile covered 183 plastic body batches and again
+matched detached baseline exactly for all 550 ordered calls and final world digest. Across
+those calls the profile counted 81,781 requests, 21,759 cache hits, 60,022 builds, 385,184,155
+logical node visits and 194,089,587 active visits over 150,072 flotation passes. It recorded
+zero non-causal/non-finite candidates, 1,739 `d_max` builds and 4,810 bound-only answers.
+Rate-loop worker effort was 1.548 s, including 183.7 ms from unupgraded volume-only profiles;
+first-pass heaps took 10.11 s and later-pass heaps 29.32 s.
+
+Domain construction gathered 9,559,153 nodes and 78,436,726 edge payloads. Ownership scans
+summed to 80.2 ms and local domain gathers to 962.4 ms. Persistent domain vectors totaled
+92,169 vector fields and 2,689,138,327 reserved-capacity bytes across calls (14.69 MB/call
+mean), with temporary builder allocations and allocator overhead excluded. Outer stage totals
+were 739.0 ms setup, 346.6 ms components, 1.920 s signed distance, 1.113 s domain stage,
+40.82 s solve and 170.3 ms scatter. These sums overlap with body work and are not additive wall
+shares. The profile's contended 48.63 s march wall time is excluded from comparisons.
+
+## Seed-30 Density-4 domain and solver profile
+
+The explicitly generated Density-4 seed-30 opening's candidate `R` profile covered 400
+plastic-body batches and matched detached baseline exactly for 1,201 ordered calls and the
+final world digest. The baseline step hit the 5 km ice-depth guard at 76,344 nodes, consistent
+with admission. The contended 327.59 s candidate march and 292.29 s baseline march timings are
+excluded from comparisons.
+
+Across the candidate's 400 calls, the body profile counted 491,723 requests, 112,041 hits,
+379,682 builds, 1,608,221,435 logical node visits and 1,141,907,776 active visits over
+698,893 flotation passes. It recorded 18,387 `d_max` builds, 4,341 bound-only answers, zero
+non-causal/non-finite candidates, 4.414 s of rate-loop work and 814.7 ms from unupgraded
+volume-only profiles. First-pass heap effort was 33.17 s and later-pass heap effort 180.73 s.
+
+Domain gathering covered 32,042,583 nodes and 256,875,582 edge payloads. Ownership scans
+summed to 186.4 ms; local domain construction/gather summed to 2.334 s. Persistent domain
+vectors totaled 426,911 vector fields and 8,887,118,645 reserved-capacity bytes across calls
+(22.22 MB/call mean), excluding builder temporaries and allocator overhead. Outer stage sums
+were 1.948 s setup, 871.4 ms components, 5.515 s signed distance, 2.732 s domain stage,
+303.61 s solve and 552.5 ms scatter. These profiled totals are diagnostic and include
+instrumentation overhead; they are not clean timing evidence.
+
+## Young Density-4 domain and solver profile
+
+A fresh profile with the completed counters on the warmed young Density-4 opening matched the
+detached baseline exactly: 550 ordered calls and final world digest. Across 183 plastic body
+batches it counted 21,987 requests, 7,432 hits, 14,555 builds, 347,397,294 logical node
+visits and 134,213,729 active visits over 34,470 flotation passes. There were 195 `d_max`
+builds, 1,329 bound-only answers and zero non-causal/non-finite candidates. Rate-loop effort
+was 983.5 ms, with 125.6 ms attributable to unupgraded volume-only profiles; first-pass heaps
+took 4.213 s and later-pass heaps 19.366 s.
+
+Domain gathering covered 8,085,887 nodes and 64,888,323 edge payloads; ownership scans took
+65.4 ms and domain gathers 761.1 ms. Persistent vectors totaled 28,766 vector fields and
+2,244,022,522 reserved-capacity bytes (12.26 MB/call mean), excluding builder temporaries and
+allocator overhead. Outer profile stage sums were 702.2 ms setup, 193.5 ms components,
+1.456 s signed distance, 871.3 ms domain, 35.13 s solve and 140.3 ms scatter. Profile march
+wall time (42.44 s) was contended and is excluded from comparisons.
+
+## Young capture-window operation ceilings
+
+Using the already registered young capture windows (calls 0–7, 87–94 and 175–182), the
+rebuilt instrumented `R` kernel matched the detached reference on all 24 captured calls. The
+profile counted 3,232,378 seed-ring nodes, 7,910,431 boundary receiver edges, and 180,621,801
+edge visits in each of seed, propagation and integration loops. Integration wrote 1,328,944
+receiver updates. The largest body cache retained 29 shapes and 33.65 MB of geometry-array
+capacity; the maximum heap scratch growth over its initial reservation was 320 bytes. These
+are capture-window operation counts, not whole-step totals. Timing was profiled/contended and is
+not comparative evidence.
+
+A follow-up capture replay after adding the aggregate cache-capacity counter also matched all
+24 detached-reference calls exactly. The 24 calls had a maximum largest-body cache capacity of
+33.65 MB and a maximum summed-body peak capacity of 40.72 MB. Summing each body's peak across
+all calls gives 537.41 MB, but that is a conservative repeated-call total, not peak live memory:
+body peaks can occur at different times and across parallel workers. It is a capacity estimate,
+not allocator traffic or a whole-step memory peak.
+
+## Full-step young profile with expanded sweep counters
+
+With the expanded ring, edge and cache counters enabled, a full young `R` step again matched
+the detached baseline exactly: 550 ordered calls and the final world digest. Across 183 body
+batches the profile counted 20,800,628 seed-ring nodes, 51,041,921 boundary receiver edges,
+1,076,817,829 edge visits in each seed, propagation and integration phase, and 10,864,861
+integration receiver updates. Maximum per-body retained cache capacity was 33.65 MB across 46
+shapes; maximum heap scratch growth was 384 bytes. The timing harness also recorded whole
+`step_world`, `compute_hydrology`, and nested glacier-march wall/CPU intervals. These intervals
+were captured under contention and are only instrumentation checks, not timing-comparison
+inputs.
+
+## Full-step high-ice seed-30 profile with expanded sweep counters
+
+The historical high-ice seed-30 `R` profile matched detached baseline exactly for 1,000
+ordered calls and the final world digest. Across 333 body batches it counted 20,868,225
+seed-ring nodes, 50,764,506 boundary receiver edges, 1,605,941,296 seed, propagation and
+integration edge visits per phase, and 12,757,302 integration receiver updates. The largest
+per-body retained cache had 36 shapes and 18.61 MB of geometry-array capacity; maximum heap
+scratch growth was 1,160 bytes. Whole-step, hydrology and march stage timers were recorded by
+the enhanced harness, but the run was contended and is excluded from comparative timing.
+
+## Full-step mature replacement profile with expanded sweep counters
+
+The mature replacement's expanded-counter `R` run again matched detached baseline exactly for
+all 550 ordered calls and the final world digest. Across 183 body batches it counted 70,303,952
+seed-ring nodes, 158,438,529 boundary receiver edges, 1,608,538,789 edge visits per seed,
+propagation and integration phase, and 74,041,370 integration receiver updates. Maximum
+per-body cached geometry capacity was 70.00 MB across 44 shapes; maximum heap scratch growth
+was 31,196 bytes. The run's whole-step, hydrology and glacier-march times were recorded under
+contention and are excluded from performance comparisons.
+
+## Full-step seed-30 Density-4 profile with expanded sweep counters
+
+The supplemental Density-4 candidate `R` profile matched detached baseline exactly for 1,201
+ordered calls and final world digest. Across 400 batches it counted 77,825,575 seed-ring
+nodes, 205,523,341 boundary receiver edges, 9,159,594,531 edge visits in each of seed,
+propagation and integration, and 17,968,954 integration receiver updates. Maximum per-body
+cache capacity was 65.65 MB across 44 shapes; maximum heap scratch growth was 1,392 bytes.
+The 355.32 s world-step and 346.23 s hydrology timings were contended and are excluded from
+comparative use.
+
+## Revised sequential compute allowance
+
+The measured end-to-end baseline digest durations so far were 47.44 s (young 100 kyr), 58.04 s
+(mature replacement 100 kyr), 58.40 s (high-ice seed 30, 250 kyr), and 302.26 s (seed-30
+Density-4, 250 kyr). All ran with unrelated simulations active, so these values are machine-time
+planning inputs only, not speed comparisons. The four tuning workloads sum to about 7.75 min
+per one-pass configuration evaluation, with seed-30 Density-4 taking most of that time.
+
+Using the plan's minimum three paired rounds per performance configuration, nine candidate
+comparisons across those four tuning worlds require about 7.0 hours at these observed durations
+(9 configurations × 3 rounds × baseline/candidate × 7.75 min). Add approximately 25–40 min for
+one-time ladder correctness digests, kernel captures/repetitions and the held-out final gate,
+plus 1–2 h for builds, focused tests, review fixes and repository gates. Revised sequential
+allowance: roughly **8.5–10 hours**, with additional time if timing variance requires five or
+seven rounds. This replaces the preliminary 2.75–8.5 h planning estimate. The M1 ceiling/noise
+checkpoint itself remains open until repeated reference timings can run on an idle machine.
+
+## Cross-workload M1 opportunity summary
+
+The following counters are candidate-`R` diagnostic worker effort on the four tuning workloads.
+They show the opportunity distribution before optimization; none is a whole-march speedup
+ceiling because body work is parallel and profile timing overhead is present.
+
+| Workload | Cache hits / requests | Active / logical visits | Unupgraded volume-only rate effort | Pass-1+ heap effort | Domain gather effort | Edge payloads |
+|---|---:|---:|---:|---:|---:|---:|
+| Young Density-4 | 33.8% | 38.6% | 130.1 ms | 19.66 s | 661 ms | 64.89 M |
+| Mature replacement | 26.6% | 50.4% | 183.5 ms | 30.44 s | 757 ms | 78.44 M |
+| Seed-30 high ice | 30.6% | 55.4% | 136.6 ms | 26.60 s | 484 ms | 61.03 M |
+| Seed-30 Density-4 | 22.8% | 71.0% | 806.4 ms | 190.90 s | 2.194 s | 256.88 M |
+
+The lazy column is the measured `rate_loop_ns` for profiles that never received a budget
+upgrade; it is a direct upper bound on that specific avoidable rate work, before adding the
+lazy bookkeeping cost. Pass-1+ heap effort is the repair arm's relevant solver-local upper
+bound; first-pass heap and edge integration remain required. Domain gather time and edge payload
+counts bound the band arm only before mandatory wall scans, membership coverage, and real
+`d_max` materializations. Cache hit rate does not itself imply avoidable work: the existing
+reference already reuses these hits. A clean repeated-reference noise floor is still needed to
+convert each solver-local opportunity to a relative whole-march ceiling and decide promotion.
+
+## User-authorized reference repeatability under contention
+
+Following the owner's explicit override, the detached `origin/main` Rust extension was measured
+three times on the warmed young Density-4 opening (`young-d4-warm.bloom`), for one 100 kyr step
+per fresh process. All three runs loaded the same extension SHA-256
+`fb025181d000699cc4e3e44c11583dada38bff1202989d2917313c83d848eae6` and source revision
+`583406081527b45a9817021ce9f72273b005be42`. Timing JSON files are checked in beside this report.
+
+| Round | March wall (s) | March process CPU (s) | Host available (GB) | Load average | Other simulations |
+|---|---:|---:|---:|---:|---:|
+| 1 | 39.329 | 40.443 | 8.0 | 16.2 | 10 |
+| 2 | 39.268 | 40.176 | 8.0 | 16.3 | 10 |
+| 3 | 38.390 | 40.128 | 7.5 | 20.5 | 10 |
+
+The median march wall time was 39.268 s, with a 38.390–39.329 s range (2.39% of median).
+Median process CPU was 40.176 s, with a 40.128–40.443 s range (0.79% of median). The owner
+said contention would be approximately consistent and authorized this run. The recorded load
+was similar for rounds 1 and 2, then higher for round 3. Treat these values as a
+contention-conditioned repeatability estimate, not an idle-machine noise floor or an
+optimization comparison. The extra `/usr/bin/time -l` wrapper could not read a macOS sysctl and
+returned nonzero after each harness run; the harness timing JSON was written successfully and
+is the source of the table. A first attempt with an output path outside the sandbox was discarded
+and is not included.
+
+A corresponding three-run reference set covers the 67.4 Myr mature replacement at 100 kyr.
+It used the same baseline extension fingerprint. Ten unrelated simulations were active for all
+three rounds; available memory ranged from 7.4–8.0 GB, and load averages were 15.4, 16.6 and
+16.7. March wall measurements were 43.734, 43.714 and 43.637 s (median 43.714 s, 0.22% range
+relative to median). Process CPU measurements were 63.100, 62.952 and 63.011 s (median 63.011 s,
+0.23% range). Its compact timing JSONs are checked in beside this report. These are likewise
+contention-conditioned repeatability results.
+
+The same three-run baseline protocol was then run on both registered seed-30 openings at
+250 kyr. All twelve valid runs loaded the same baseline extension fingerprint. Ten unrelated
+simulations remained active. Pre-run load averages ranged 14.5–15.8 for historical seed-30 and
+13.6–16.5 for Density-4; available memory ranged 8.5–9.1 GB and 8.5–9.3 GB, respectively.
+
+| Workload | Horizon | March wall samples (s) | Wall median (s) | Wall range / median | Process CPU samples (s) | CPU median (s) | CPU range / median |
+|---|---:|---|---:|---:|---|---:|---:|
+| Young Density-4 | 100 kyr | 39.329, 39.268, 38.390 | 39.268 | 2.39% | 40.443, 40.176, 40.128 | 40.176 | 0.79% |
+| Mature replacement | 100 kyr | 43.734, 43.714, 43.637 | 43.714 | 0.22% | 63.100, 62.952, 63.011 | 63.011 | 0.23% |
+| Seed-30 historical | 250 kyr | 46.898, 46.279, 46.447 | 46.447 | 1.33% | 47.209, 46.567, 46.776 | 46.776 | 1.37% |
+| Seed-30 Density-4 | 250 kyr | 301.494, 299.226, 298.202 | 299.226 | 1.10% | 303.146, 301.474, 300.999 | 301.474 | 0.71% |
+
+Each round has its own compact timing JSON beside this report. These four spreads are
+contention-conditioned repeatability estimates, not idle-machine noise floors. They provide a
+provisional threshold for whole-march comparisons made under comparable load; repeat any
+comparison if its observed load differs materially or its result falls within the relevant
+spread. The owner explicitly authorized this measurement with the stated expectation that
+contention would remain approximately consistent.
+
+## M1 ceiling checkpoint — evidence for the owner
+
+The four baseline repeats above provide a contention-conditioned whole-march reference. To
+account for body-level parallelism in the diagnostic profiles, each solver-local time below is
+computed per `step_ice` call as the slowest body's measured time, then summed over the march's
+calls. This is an estimate of removable serial critical-path work, divided by the corresponding
+baseline median march wall. It is not a measured optimization speedup. Profile instrumentation
+and concurrent load remain caveats.
+
+| Optimization | Young D4 | Mature replacement | Seed-30 historical | Seed-30 D4 | Basis |
+|---|---:|---:|---:|---:|---|
+| Cache | ≤0.128 s (0.33%) | ≤0.269 s (0.62%) | ≤0.138 s (0.30%) | ≤0.499 s (0.17%) | Very loose ceiling using all body-critical budget time; only 0–9 `d0` or winner shape builds occurred per full march, totaling 0–0.225 ms. Peak summed body cache capacity was 40.7, 111.1, 19.6 and 80.0 MB per `step_ice` call. |
+| Lazy rates | 0.094 s (0.24%) | 0.117 s (0.27%) | 0.129 s (0.28%) | 0.658 s (0.22%) | Body-critical rate-loop time on profiles never upgraded beyond volume-only, the directly avoidable part before lazy bookkeeping. |
+| Sparse geometry | 15.85 s (40.4%) | 15.42 s (35.3%) | 17.55 s (37.8%) | 58.69 s (19.6%) | Estimated eligible seed, propagation and integration work: measured body time scaled by that body's inactive/logical visit fraction. Assumes uniform cost per visit; subtract indexing, reset and reduction costs. |
+| Flotation repair | 19.31 s (49.2%) | 19.52 s (44.7%) | 26.46 s (57.0%) | 189.94 s (63.5%) | Slowest-body pass-1+ heap time summed over `step_ice` calls. This is the full repairable-work ceiling; certificate checks and repaired heaps reduce actual savings. |
+| Speculation | 13.34 s (34.0%) | 15.49 s (35.4%) | 19.02 s (41.0%) | 130.62 s (43.6%) | Slowest-body shape construction in hint, extent-bisection and bracket-walk phases, summed per call. Shape cache hits and bound-only answers are excluded; assumes predicted work can be overlapped with no added cost. |
+| Domain band | 0.661 s (1.68%) | 0.757 s (1.73%) | 0.484 s (1.04%) | 2.194 s (0.73%) | All measured local domain gather wall time; actual savings must subtract mandatory ownership and wall scans, coverage and full-domain probes. |
+
+The cache row is a deliberately loose time ceiling: its plan-prescribed `C` arm preserves the
+reference's eager rates and budget request sequence, and the profile found almost no `d0` or
+winner geometry rebuilding to remove. Its clearer opportunity is retained memory: at the worst
+observed call, current body caches held up to 111.1 MB of aggregate geometry capacity, though
+that figure is a capacity bound and the eventual two-geometry design still needs two slots.
+
+For comparison, the contention-conditioned wall spread was 2.39%, 0.22%, 1.33% and 1.10% for
+the four workloads. Cache and lazy ceilings are below those spreads throughout. Domain-band
+ceilings are below or close to the spread on three workloads and exceed it on the mature
+replacement. Repair, sparse and speculation have larger measured opportunities. This makes
+cache/lazy and much of band work unlikely to show a wall-time win under the observed variability;
+the owner checkpoint is recorded before any optimization arm. Under plan-v2, the six-item scope
+remains unless the owner explicitly descopes an arm; the implementation will report memory and
+operation changes for small-ceiling arms and will not promote an arm based on profile counters
+alone.
+
+## Domain allocation-site check
+
+The rebuilt release extension replayed the 24 young capture calls and matched the detached
+baseline exactly. The domain builder counted 9,640 logical `Vec` allocation sites (401.7/call
+mean; each optional climate vector contributes two sites), separate from 4,579 retained vector
+fields. Retained capacity summed to 326,756,758 bytes across these calls. The site count covers
+the known vectors created by `build_local_domain_impl` and its block splitting; it is not a
+process allocator trace. This validates the new counter on the registered serial/parallel window
+mix without changing the kernel outputs.

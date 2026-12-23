@@ -232,6 +232,46 @@ backend/.venv/bin/python bin/debug/measure_breaching.py --seeds 1 2 --steps 50 -
 
 ## Ice
 
+### `march_parity.py`
+
+Compares glacier-march outputs and replays captured Rust ice-solver calls (#1303). `digest`
+records ordered solver and sea-level calls, integrated ice and water ledgers, abrasion arrays,
+and world fields. `capture` writes a graph, a selected contiguous window of solver inputs and
+ocean-mask calls to a new directory; `bench` validates its manifest and replays those inputs.
+Repeat `--window FIRST:COUNT` to capture disjoint windows in one step; otherwise `--first` and
+`--count` select one window. The manifest includes a SHA-256 for every captured input file.
+Both replay and digest comparisons reject different outputs. Benchmark output records the
+loaded extension's SHA-256 and effective controls; kernel wall and process CPU timings exclude
+input decompression and hashing. `digest --timing-only` measures the march without digest
+wrappers. Record machine load and use the same opening bytes for comparisons.
+
+Use the baseline's interpreter with `MANTLE_BLOOM_BACKEND` set to its backend when capturing
+or replaying through a detached baseline. `--arm` selects a registered experimental Rust
+configuration and fails if the loaded extension does not support it. Set
+`MANTLE_BLOOM_ICE_PROFILE=1` for diagnostic counters on stderr; worker times are summed
+effort and overlap, so do not add them to wall time.
+
+The outer profile separates ownership scanning and domain gathering and reports gathered node
+and edge counts, known domain-builder `Vec` allocation sites, persistent domain vector count,
+and their reserved-capacity byte estimate. Builder allocation sites cover its persistent and
+temporary vectors but are not allocator event counts. Persistent vector counts and capacity
+bytes exclude builder temporaries and allocator overhead, so the byte total is a lower bound.
+The outer profile also reports body-size percentiles. Body profiles split trial phases, rates,
+flotation passes, seed ring and boundary receiver work, edge visits, clipping, integration and
+repair-audit work. Peak cached-shape capacity counts the retained geometry arrays and excludes
+map and allocator overhead. The per-call sum of each body's peak cache capacity is a conservative
+concurrent-cache bound; actual peak depends on body scheduling. Peak scratch growth measures heap
+capacity growth beyond its initial reservation. Diagnostic timing runs add instrumentation
+overhead and are not comparative performance results.
+
+```bash
+backend/.venv/bin/python bin/debug/march_parity.py capture --load <opening.bloom> \
+    --first 0 --count 8 --out-dir ~/mantle-bloom-captures/issue1303/window
+backend/.venv/bin/python bin/debug/march_parity.py bench \
+    --capture-dir ~/mantle-bloom-captures/issue1303/window --repeat 7 --out <result.json>
+backend/.venv/bin/python bin/debug/march_parity.py compare <baseline.json> <candidate.json>
+```
+
 ### `replay_d8_meltwater.py`
 
 Replays a diagnosis or held-out save for RFC 0015 G6. Every step records each meltwater

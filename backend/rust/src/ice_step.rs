@@ -13,7 +13,8 @@ use crate::climate::{
 use crate::distance::signed_distance;
 use crate::graph::{connected_components_masked, MarchGraph};
 use crate::plastic::{
-    balance_flux, build_local_domain, solve_plastic_body, solve_uniform_body, IceShape, LocalDomain,
+    balance_flux, build_local_domain, solve_plastic_body, solve_uniform_body, IceShape,
+    LocalDomain, PlasticProfile,
 };
 
 struct BodyOut {
@@ -213,9 +214,11 @@ fn solve_one_plastic_body(
     sea_level_m: f64,
     step_m: f64,
     hint: Option<f64>,
-) -> BodyOut {
-    let (shape, acc, sm, bm, excess, saturated): (IceShape, f64, f64, f64, f64, bool) =
-        solve_plastic_body(dom, opening, dt_myr, sea_level_m, step_m, hint);
+    probe: bool,
+) -> (BodyOut, Option<PlasticProfile>) {
+    let ((shape, acc, sm, bm, excess, saturated), profile):
+        ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) =
+        solve_plastic_body(dom, opening, dt_myr, sea_level_m, step_m, hint, probe);
     let m = dom.nodes.len();
     let dom_thickness = shape.thickness;
     let mut dom_covered = Vec::with_capacity(m);
@@ -327,7 +330,7 @@ fn solve_one_plastic_body(
     let (excess_calved, excess_melt, calved_m3, overflow_m3) =
         shed_excess_items(excess, margin, marine, area);
 
-    BodyOut {
+    (BodyOut {
         nodes: body_nodes.iter().map(|&u| u as i64).collect(),
         domain_nodes: dom.nodes.iter().map(|&u| u as i64).collect(),
         opening_m3: opening,
@@ -352,7 +355,25 @@ fn solve_one_plastic_body(
         excess_calved,
         excess_melt,
         extra_bare_snow_melted: extra_bare_snow_melted.finish(),
+    }, profile)
+}
+
+// Temporary experiment selector: unknown arms must never silently benchmark R (#1303).
+fn ice_implementation() -> PyResult<String> {
+    let selected = match std::env::var("MANTLE_BLOOM_ICE_ARM") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) => "R".to_string(),
+        Err(_) => return Err(PyValueError::new_err("invalid glacier implementation selector")),
+    };
+    if selected != "R" {
+        return Err(PyValueError::new_err(format!("unsupported glacier implementation: {selected}")));
     }
+    Ok(selected)
+}
+
+#[pyfunction]
+pub fn glacier_experiment_capabilities() -> PyResult<(Vec<&'static str>, String, &'static str)> {
+    Ok((vec!["R"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
 }
 
 #[pyfunction]
@@ -437,6 +458,7 @@ pub fn step_ice<'py>(
 
     // Opt-in per-section timing for march profiling (#1041); off by default and
     // read once per call so a probe run can toggle it between steps.
+    let _implementation = ice_implementation()?;
     let probe = std::env::var_os("MANTLE_BLOOM_ICE_PROFILE").is_some_and(|v| v == "1");
     let result = py.detach(|| {
         let t0 = std::time::Instant::now();
@@ -647,6 +669,7 @@ pub fn step_ice<'py>(
             );
 
             let t_dist = t0.elapsed();
+            let ownership_start = probe.then(std::time::Instant::now);
             let mut dom_nodes_all: Vec<Vec<usize>> = vec![Vec::new(); num_bodies];
             for i in 0..n {
                 let lbl = if members[i] {
@@ -661,11 +684,19 @@ pub fn step_ice<'py>(
                     dom_nodes_all[lbl as usize].push(i);
                 }
             }
+            let ownership_ns = ownership_start.map_or(0, |start| start.elapsed().as_nanos());
 
             let mut global_to_local = vec![-1_i32; n];
             let mut plastic_specs: Vec<(usize, LocalDomain, f64, Option<f64>)> = Vec::new();
             let mut uniform_indices: Vec<usize> = Vec::new();
             let mut total_dom_nodes = 0usize;
+            let mut logical_edges = 0usize;
+            let mut wall_checks = 0usize;
+            let mut wall_shadow_ns = 0u128;
+            let mut domain_gather_ns = 0u128;
+            let mut domain_persistent_vecs = 0usize;
+            let mut domain_builder_vec_allocations = 0usize;
+            let mut domain_capacity_bytes = 0usize;
 
             for b in 0..num_bodies {
                 let d_nodes = &dom_nodes_all[b];
@@ -677,6 +708,7 @@ pub fn step_ice<'py>(
                     for (local_i, &u) in d_nodes.iter().enumerate() {
                         global_to_local[u] = local_i as i32;
                     }
+                    let gather_start = probe.then(std::time::Instant::now);
                     let dom = build_local_domain(
                         d_nodes,
                         &global_to_local,
@@ -698,6 +730,22 @@ pub fn step_ice<'py>(
                         &bare_sm,
                         ice_contrast,
                     );
+                    if probe {
+                        domain_gather_ns += gather_start.unwrap().elapsed().as_nanos();
+                        let (allocations, bytes) = dom.retained_capacity();
+                        domain_persistent_vecs += allocations;
+                        domain_builder_vec_allocations += dom.builder_vec_allocations;
+                        domain_capacity_bytes += bytes;
+                        logical_edges += dom.nbr.len();
+                        let start = std::time::Instant::now();
+                        for &neighbor in &dom.nbr {
+                            wall_checks += 1;
+                            if neighbor < 0 {
+                                break;
+                            }
+                        }
+                        wall_shadow_ns += start.elapsed().as_nanos();
+                    }
                     for &u in d_nodes {
                         global_to_local[u] = -1;
                     }
@@ -708,6 +756,23 @@ pub fn step_ice<'py>(
             }
 
             let t_dom = t0.elapsed();
+            let largest_body_nodes = body_nodes_all.iter().map(Vec::len).max().unwrap_or(0);
+            let total_body_nodes: usize = body_nodes_all.iter().map(Vec::len).sum();
+            let (body_nodes_min, body_nodes_p50, body_nodes_p90) = if probe {
+                let mut sizes: Vec<usize> = body_nodes_all.iter().map(Vec::len).collect();
+                sizes.sort_unstable();
+                if sizes.is_empty() {
+                    (0, 0, 0)
+                } else {
+                    (
+                        sizes[0],
+                        sizes[(sizes.len() - 1) / 2],
+                        sizes[(sizes.len() - 1) * 9 / 10],
+                    )
+                }
+            } else {
+                (0, 0, 0)
+            };
             let mut ordered_outs: Vec<Option<BodyOut>> = (0..num_bodies).map(|_| None).collect();
 
             for &b in &uniform_indices {
@@ -721,7 +786,7 @@ pub fn step_ice<'py>(
                 ordered_outs[b] = Some(out_b);
             }
 
-            let plastic_results: Vec<(usize, BodyOut)> =
+            let plastic_results: Vec<(usize, (BodyOut, Option<PlasticProfile>))> =
                 if plastic_specs.len() >= 2 && total_dom_nodes >= 256 {
                     plastic_specs
                         .into_par_iter()
@@ -735,6 +800,7 @@ pub fn step_ice<'py>(
                                 sea_level_m,
                                 rust_graph.step_m,
                                 hint,
+                                probe,
                             );
                             (b, out_b)
                         })
@@ -752,16 +818,35 @@ pub fn step_ice<'py>(
                                 sea_level_m,
                                 rust_graph.step_m,
                                 hint,
+                                probe,
                             );
                             (b, out_b)
                         })
                         .collect()
                 };
 
-            for (b, out_b) in plastic_results {
+            let mut profile_total = PlasticProfile::default();
+            for (b, (out_b, profile)) in plastic_results {
+                if let Some(profile) = profile {
+                    eprintln!(
+                        "[ice-profile-body] body={b} nodes={} {:?}",
+                        out_b.domain_nodes.len(),
+                        profile
+                    );
+                    profile_total.add(&profile);
+                }
                 ordered_outs[b] = Some(out_b);
             }
+            if probe {
+                eprintln!("[ice-profile-bodies-total] {:?}", profile_total);
+                eprintln!(
+                    "[ice-profile-cache-capacity] largest_body_bytes={} summed_body_peak_bytes={}",
+                    profile_total.peak_shape_capacity_bytes,
+                    profile_total.summed_body_peak_shape_capacity_bytes
+                );
+            }
 
+            let t_solve = t0.elapsed();
             for opt_b in ordered_outs {
                 let mut out_b = opt_b.unwrap();
                 for (i, &u_i64) in out_b.domain_nodes.iter().enumerate() {
@@ -819,16 +904,40 @@ pub fn step_ice<'py>(
                 out_b.closing_m3 = closing_acc.finish();
                 body_outs.push(out_b);
             }
+            let t_scatter = t0.elapsed();
             if probe {
                 eprintln!(
-                    "MANTLE_BLOOM_ICE_PROFILE setup_us={} comp_us={} dist_us={} dom_us={} solve_scatter_us={} nbodies={} dom_nodes={}",
+                    "MANTLE_BLOOM_ICE_PROFILE setup_us={} comp_us={} dist_us={} dom_us={} ownership_scan_us={} domain_gather_us={} domain_gather_nodes={} edge_payloads={} domain_builder_vec_allocations={} domain_persistent_vecs={} domain_capacity_bytes={} solve_us={} scatter_us={} nbodies={} uniform_bodies={} plastic_bodies={} body_nodes_min={} body_nodes_p50={} body_nodes_p90={} dom_nodes={} logical_edges={} largest_body_nodes={} dominant_body_share_ppm={} rayon_workers={} wall_shadow_checks={} wall_shadow_ns={}",
                     t_setup.as_micros(),
                     (t_comp - t_setup).as_micros(),
                     (t_dist - t_comp).as_micros(),
                     (t_dom - t_dist).as_micros(),
-                    (t0.elapsed() - t_dom).as_micros(),
+                    ownership_ns / 1_000,
+                    domain_gather_ns / 1_000,
+                    total_dom_nodes,
+                    logical_edges,
+                    domain_builder_vec_allocations,
+                    domain_persistent_vecs,
+                    domain_capacity_bytes,
+                    (t_solve - t_dom).as_micros(),
+                    (t_scatter - t_solve).as_micros(),
                     num_bodies,
-                    total_dom_nodes
+                    uniform_indices.len(),
+                    num_bodies - uniform_indices.len(),
+                    body_nodes_min,
+                    body_nodes_p50,
+                    body_nodes_p90,
+                    total_dom_nodes,
+                    logical_edges,
+                    largest_body_nodes,
+                    if total_body_nodes == 0 {
+                        0
+                    } else {
+                        largest_body_nodes * 1_000_000 / total_body_nodes
+                    },
+                    rayon::current_num_threads(),
+                    wall_checks,
+                    wall_shadow_ns,
                 );
             }
         }

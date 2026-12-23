@@ -1,0 +1,137 @@
+{
+"build": {
+"source_revision": "583406081527b45a9817021ce9f72273b005be42",
+"rust_source_tree_sha256": "a56016ae5f2f485dddcc246ac314caa3c898a60d9e6d9475975638372a8fbf05",
+"extension_sha256": "fb025181d000699cc4e3e44c11583dada38bff1202989d2917313c83d848eae6",
+"build_configuration": {
+"cargo_profile": "release (bin/build_rust.py)",
+"rustflags": null,
+"cargo_target_triple": null
+},
+"package_version": null,
+"supported_arms": [],
+"selected_arm": "baseline"
+},
+"controls": {
+"simulate_glacier_march": true,
+"march_glaciers": true,
+"glacier_stop_mode": "resolve",
+"glacier_max_substeps": 40,
+"glacier_step_years": 250.0,
+"march_cost": {
+"max_substeps": null,
+"cap_fill": "hold",
+"adaptive": false,
+"adaptive_max_substep_years": 4000.0,
+"adaptive_growth": 2.0,
+"adaptive_grow_below": 0.01,
+"adaptive_shrink_above": 0.05,
+"sea_level_skip_m": 0.0,
+"local_dijkstra": false,
+"dijkstra_limit_m": 2000000.0,
+"recurrence": false,
+"recurrence_max_period": 64,
+"recurrence_tol": 1e-06,
+"trend": true,
+"trend_window": 30,
+"trend_tol": 0.001,
+"trend_grow": true,
+"trend_max_substep_years": 1000.0,
+"trend_shrink_ratio": 1.5
+},
+"node_density": 1.0,
+"climate_density": 4.0,
+"fluid_density": 1.0,
+"wind_model": "diagnostic",
+"step_years": 250000.0,
+"opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8"
+},
+"march_timings": [
+{
+"wall_seconds": 46.27938433398958,
+"cpu_seconds": 46.566519
+}
+],
+"world_step_timings": [
+{
+"wall_seconds": 53.81760237494018,
+"cpu_seconds": 57.592292
+}
+],
+"hydrology_timings": [
+{
+"wall_seconds": 46.62711454206146,
+"cpu_seconds": 46.926066000000006
+}
+],
+"march_logs": [
+{
+"substeps": 333,
+"marched_years": 250000.0,
+"held_years": 0.0,
+"settled": true,
+"capped_by": null,
+"settle_test": "trend",
+"period": null,
+"trend_changes": [
+0.48254991,
+0.30676755,
+0.22074507,
+0.09357064,
+0.01834067,
+0.00167367,
+0.00111197,
+0.0010422
+],
+"last_change": 0.000162,
+"sea_level_m": -797.2652420573395,
+"volume_path_km3": [
+2648173.738838,
+52398056.083169,
+77788455.527316,
+108186356.109386,
+162395255.881107,
+236521283.6663,
+357150627.68029,
+520987742.737409,
+633942182.345039,
+768242457.913955,
+877707820.264739,
+988835489.853903,
+1105840667.55114,
+1153294929.634842,
+1195810684.832982,
+1237740735.922987,
+1240087895.962385,
+1240295817.180042,
+1239932454.806136,
+1240379660.334025,
+1239788414.203691,
+1239991612.030039,
+1239972884.611895,
+1240132341.301112,
+1239805742.487908,
+1239746272.640491
+],
+"worst_substep_move": 3.439377,
+"raw_glacial_abrasion_m3": 1.7730692237818568e+16,
+"applied_glacial_abrasion_m3": 1.5777583724030138e+16,
+"unapplied_glacial_abrasion_m3": 1953108513788430.0,
+"tipping_growth": null,
+"capped": false,
+"max_substep_years": 1000.0,
+"sea_level_resolves": 332,
+"sea_level_skipped": 0
+}
+],
+"seconds": 53.82,
+"counts": {
+"step_ice": 0,
+"ocean_mask": 0,
+"march_sea_level": 0,
+"march_glacier": 0,
+"hydrology_ledgers": 0
+},
+"steps": [],
+"calls": []
+}
