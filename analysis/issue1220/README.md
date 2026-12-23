@@ -180,7 +180,7 @@ The made-up planet (`water_lesson_made_up.json`):
 |---|---:|---:|---|
 | Atmosphere | 5.8 days | 5.8 days | about the same |
 | Liquid ocean (volume held fixed) | 3,140 years | 2,630 years | shorter, -16.2% (the guided prediction) |
-| Rivers | 4.0 days | 3.6 days | shorter |
+| Rivers | 4.0 days | 3.7 days | shorter |
 | Lakes and lake ice | 73.6 years | no time (still filling) | no comparison |
 | Glaciers and ice sheets | no time (still draining) | no time (still draining) | no comparison |
 
