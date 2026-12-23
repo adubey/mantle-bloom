@@ -366,6 +366,45 @@
   "nextDisabled": null
  },
  {
+  "shot": "earth-1200-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "River 1 of the 30 largest: about 260 km long. At this sunlight it carries 67,000 m\u00b3 of water a second to a lake. Where the water leaving it goes: Flows out to t",
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
   "shot": "earth-1200-6-rivers-plus4",
   "headings": [
    "Where the water is",
@@ -740,6 +779,45 @@
   "planetShown": true,
   "planetPaintedShare": 0.73,
   "planetInfo": "River 1 of the 30 largest: about 260 km long. At this sunlight it carries 38,000 m\u00b3 of water a second to a lake. Where the water leaving it goes: Flows out to t",
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "River 1 of the 30 largest: about 260 km long. At this sunlight it carries 67,000 m\u00b3 of water a second to a lake. Where the water leaving it goes: Flows out to t",
   "madeUpNote": false,
   "scrollsSideways": false,
   "rows": [
@@ -1182,6 +1260,46 @@
   "nextDisabled": null
  },
  {
+  "shot": "made_up-1200-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "River 1 of the 30 largest: about 650 km long. At this sunlight it carries 170,000 m\u00b3 of water a second to the ocean. Where the water leaving it goes: Flows out ",
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
   "shot": "made_up-1200-6-rivers-plus4",
   "headings": [
    "Where the water is",
@@ -1562,6 +1680,46 @@
   "planetShown": true,
   "planetPaintedShare": 0.73,
   "planetInfo": "River 1 of the 30 largest: about 650 km long. At this sunlight it carries 79,000 m\u00b3 of water a second to the ocean. Where the water leaving it goes: Soaks into ",
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-6-rivers-today",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "planetInfo": "River 1 of the 30 largest: about 650 km long. At this sunlight it carries 170,000 m\u00b3 of water a second to the ocean. Where the water leaving it goes: Flows out ",
   "madeUpNote": true,
   "scrollsSideways": false,
   "rows": [

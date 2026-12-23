@@ -192,9 +192,13 @@ class Walk:
         self.b.js("window.__w.set(document.querySelector('input[type=range]'), -4); return true;")
         time.sleep(1.2)
         self.shot(planet, width, "6-explore-minus4")
-        # The largest river's readout at -4% and at +4%: its mouth discharge is the one thing on the map that follows the sunlight.
+        # The largest river's readout at -4%, today and +4%: its mouth discharge is the one thing on the map that changes with the
+        # sunlight, and it does not change in one direction on every planet (the README lists the exceptions).
         self.click("Rivers on the planet")
         self.shot(planet, width, "6-rivers-minus4")
+        self.b.js("window.__w.set(document.querySelector('input[type=range]'), 0); return true;")
+        time.sleep(1.2)
+        self.shot(planet, width, "6-rivers-today")
         self.b.js("window.__w.set(document.querySelector('input[type=range]'), 4); return true;")
         time.sleep(1.2)
         self.shot(planet, width, "6-rivers-plus4")
@@ -252,7 +256,10 @@ def main() -> int:
     if args.report:
         args.report.write_text(text + "\n")
     print(text)
-    return 0
+    failed = [x for x in report if "failed_clicks" in x]
+    if failed:
+        print(f"FAILED: clicks that found no enabled button: {failed[0]['failed_clicks']}", file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

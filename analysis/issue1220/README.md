@@ -213,7 +213,7 @@ Dockerfile copies whole. The measuring script pauses 11 seconds between groups o
 
 `browser_walkthrough.py` starts its own hosted process and its own headless Firefox (a throwaway profile, free ports), then walks
 the lesson on both planets at 1200 px and 420 px: the opening screen with the planet choice, then each of the six steps, plus
-Explore at -4% sunlight (44 screenshots). Its report is `browser_walkthrough.json`. At milestone 12:
+Explore at -4% sunlight (48 screenshots). Its report is `browser_walkthrough.json`. At milestone 12:
 
 - Every step was reached on both planets at both widths; the page never scrolled sideways.
 - The planet picture is on screen at steps 1, 2, 4 and 6 and is painted (73% of its canvas is globe); it is absent at steps 3 and 5,
@@ -223,11 +223,18 @@ Explore at -4% sunlight (44 screenshots). Its report is `browser_walkthrough.jso
 - Screenshots of the steps were read at displayed size. The made-up planet is a large supercontinent with many lakes and broad ice
   sheets, which looks very unlike Earth; the owner should confirm that is acceptable (see the owner items).
 
-- The walkthrough picks the largest river at -4% and +4% and records its readout: on Earth it carries 38,000 then 100,000 m3/s into a
-  lake, on the made-up planet 79,000 then 140,000 m3/s into the ocean, so the readout follows the sunlight. It does not select
-  Earth's river 3 (32,448 m3/s today, 719 at -2%, 88 at -4%) or river 17 (14,482 today, 31 at -4%): the flows are in the dataset, and
-  the pattern (a basin that stops spilling when it is colder) is what the model does with lakes held at their settled size. The owner
-  should decide whether the readout needs a sentence for a river whose flow nearly stops.
+- The walkthrough picks the largest river ("Rivers on the planet") at -4%, today and +4% and records its readout. It does **not** always
+  rise with the sunlight. Earth's largest river carries 38,000, 67,000 then 100,000 m3/s into a lake. The made-up planet's largest river
+  carries 79,000, then 170,000 today, then 140,000 at +4% into the ocean (its five stops are 78,879 / 79,272 / 174,984 / 131,247 / 140,419),
+  so a student who moves the slider from today to +2% sees the biggest river's flow fall. The planet's rivers as a whole rise steadily
+  (the rivers row's outflow is 43.6k, 51.1k, 63.4k, 69.6k, 78.8k km3/yr), so the unevenness is single basins switching where they spill,
+  because lakes are held at their settled size while the sunlight changes.
+- Rivers whose flow nearly stops or reverses are in the datasets and are not selected by the walkthrough. Earth: river 3 (32,448 m3/s
+  today, 719 at -2%, 88 at -4%) and river 17 (14,482 today, 31 at -4%); 5 of its 30 rivers have uneven flows, mostly by a few percent.
+  Made-up planet: river 2, the second largest, runs 404 / 83,813 / 119,718 / 134,514 / 164,308 m3/s (a 99.7% fall at -4%); 11 of its 30
+  rivers are uneven, the larger ones being river 11 (21,581 today, 25,269 at +2%, 23,405 at +4%) and river 15 (15,304 at -2%, 14,531
+  today). The owner should decide whether the readout needs a sentence for a river whose flow nearly stops or falls as the sun
+  strengthens.
 
 Still not done: the lesson was not read by an uncoached student, and a screen reader and the keyboard route (arrow keys on the globe,
 Tab through the legend and table) were exercised only by tests, not by hand.
