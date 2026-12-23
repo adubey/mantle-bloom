@@ -234,9 +234,9 @@ in B2). The dataset is `backend/app/data/water_lesson_made_up.json` (139 KiB).
 | Test | Result |
 |---|---|
 | Loads on the current engine | yes |
-| 25 to 45% land (before settling) | 42.9% |
+| 25 to 45% land | 42.9% as saved; 45.1% after settling (sea level -173 m), a hair over the rule's upper bound |
 | Rivers reach the sea | yes: 3.1e4 km3/yr leaves the rivers to the ocean |
-| At least one lake | yes: 2.6e6 km3, the 112 largest listed on the map |
+| At least one lake | yes: 2.6e6 km3, 112 lakes listed on the map |
 | Guided ocean change at +4% at least 5% | -16.2% (3,140 to 2,631 years), both qualified |
 | Recycling converges at every stop | yes (3 to 8 passes) |
 | Ocean-mask audit within 1% | the ocean row qualifies at every stop, which requires it |
@@ -250,5 +250,5 @@ status in words, so nothing here is assumed.
 
 **Deviations from plan v3.** (1) The plan expected `groundwater_share = 0.6`, the default of a world generated now. The B2 start saves
 predate that default (#1285) and carry 0.0, like Earth, so the planet runs with no groundwater bypass and there is no
-bypass-active row text to test. (2) The planet's settled sea level (-173 m) means its land share after settling is larger than the
-42.9% the rule checked. Both go to the owner with the settled-Earth checkpoint.
+bypass-active row text to test. (2) The rule's land share was checked on the saved world (42.9%); after settling, with sea level at -173 m, it is 45.1%,
+just over the rule's bound. Both go to the owner with the settled-Earth checkpoint.
