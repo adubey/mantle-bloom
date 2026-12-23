@@ -322,7 +322,7 @@ function Lesson({ water, mapView, onEnd }: { water: WaterView; mapView: WaterMap
 // One planet's session: the opening screen, then the steps. The two warm-up answers and the map start from the opening
 // screen. A planet has its own session (a `key`), so choosing the other planet aborts the first one's requests with it
 // and nothing it was still waiting for can reach the planet that was chosen.
-function Session({ api, mapApi, planet, onPlanet, onEnd }: { api: WaterApi; mapApi: WaterMapApi; planet: WaterPlanet; onPlanet: (planet: WaterPlanet) => void; onEnd: (reason: EndReason) => void }) {
+function Session({ api, mapApi, planet, refocus, onPlanet, onEnd }: { api: WaterApi; mapApi: WaterMapApi; planet: WaterPlanet; refocus: boolean; onPlanet: (planet: WaterPlanet) => void; onEnd: (reason: EndReason) => void }) {
   const loaded = useWater(api, undefined, planet);
   const mapView = useWaterMap(mapApi, planet);
   const [started, setStarted] = useState(false);
@@ -330,13 +330,14 @@ function Session({ api, mapApi, planet, onPlanet, onEnd }: { api: WaterApi; mapA
   // again at its first step instead of putting their estimates beside numbers from a different model.
   const [epoch, setEpoch] = useState(0);
   const water: WaterView = { ...loaded, reload: () => { loaded.reload(); setEpoch((n) => n + 1); } };
-  return started ? <Lesson key={epoch} water={water} mapView={mapView} onEnd={onEnd} /> : <Intro water={water} planet={planet} onPlanet={onPlanet} onStart={() => setStarted(true)} />;
+  return started ? <Lesson key={epoch} water={water} mapView={mapView} onEnd={onEnd} /> : <Intro water={water} planet={planet} onPlanet={onPlanet} refocus={refocus} onStart={() => setStarted(true)} />;
 }
 
 // One run of the lesson. A restart is a new run, so it comes back to the opening screen and the choice of planet.
 function Run({ api, mapApi, onEnd }: { api: WaterApi; mapApi: WaterMapApi; onEnd: (reason: EndReason) => void }) {
   const [planet, setPlanet] = useState<WaterPlanet>(DEFAULT_PLANET);
-  return <Session key={planet} api={api} mapApi={mapApi} planet={planet} onPlanet={setPlanet} onEnd={onEnd} />;
+  const [chose, setChose] = useState(false);
+  return <Session key={planet} api={api} mapApi={mapApi} planet={planet} refocus={chose} onPlanet={(next) => { setChose(true); setPlanet(next); }} onEnd={onEnd} />;
 }
 
 export default function WaterLesson({ api = waterApi, mapApi = waterMapApi }: { api?: WaterApi; mapApi?: WaterMapApi }) {

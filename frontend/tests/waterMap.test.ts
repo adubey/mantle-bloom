@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { rotationForCenter } from "../src/rotation";
 import {
   COAST_RGB, ICE_RGB, KEYBOARD_LAKES, KEYBOARD_RIVERS, LAKE_RGB, LAND_RGB, OCEAN_RGB, classAt, defaultFeature, featureOrder, parseMapBody,
   paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, sameFeature, stepFeature, type Feature, type WaterMapData,
 } from "../src/lessons/water/mapModel";
+import { waterMapApi } from "../src/lessons/water/useWaterMap";
 import { DATASET, mapBody } from "./waterFixtures";
 
 // A planet of 8 x 4 cells of 45 degrees: ice on the top row, then ocean (west), land and two lakes (east) on the second, all
@@ -245,5 +246,29 @@ describe("the rivers at each stop", () => {
     assert.ok(map);
     assert.ok(riverWeights(map, 4)[0] > riverWeights(map, -4)[0]);
     assert.ok(riverWeights(map, -4).every((w) => w >= 1 && w <= 4));
+  });
+});
+
+describe("the map request", () => {
+  const realFetch = globalThis.fetch;
+  const answer = (body: unknown) => { globalThis.fetch = (async () => new Response(JSON.stringify(body))) as typeof fetch; };
+  afterEach(() => { globalThis.fetch = realFetch; });
+
+  it("names the planet it wants, and reads the map of that planet", async () => {
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: unknown) => { urls.push(String(url)); return new Response(JSON.stringify(mapBody(undefined, "made_up"))); }) as typeof fetch;
+    const map = await waterMapApi.map(undefined, false, "made_up");
+    assert.match(urls[0], /\/public\/lessons\/water\/map\?planet=made_up&v=\d+$/);
+    assert.equal(map.planet, "made_up");
+    globalThis.fetch = (async (url: unknown) => { urls.push(String(url)); return new Response(JSON.stringify(mapBody())); }) as typeof fetch;
+    await waterMapApi.map();
+    assert.match(urls[1], /planet=earth/, "Earth when no planet is named");
+  });
+
+  it("refuses a map of a different planet than the one asked for", async () => {
+    answer(mapBody(undefined, "earth"));
+    await assert.rejects(waterMapApi.map(undefined, false, "made_up"), /incomplete/);
+    answer(mapBody(undefined, "made_up"));
+    await assert.rejects(waterMapApi.map(undefined, false, "earth"), /incomplete/);
   });
 });

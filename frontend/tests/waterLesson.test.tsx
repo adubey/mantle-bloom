@@ -617,6 +617,39 @@ describe("choosing a planet", () => {
     assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
   });
 
+  it("keeps the keyboard on the button that was pressed when the choice restarts the screen", () => {
+    render(<WaterLesson api={api} mapApi={mapApi} />);
+    const choice = button("A made-up planet");
+    choice.focus();
+    fireEvent.click(choice);
+    assert.equal((document.activeElement as HTMLElement).textContent, "A made-up planet", "focus is not lost to the page");
+    assert.equal((document.activeElement as HTMLElement).getAttribute("aria-pressed"), "true");
+  });
+
+  it("takes the made-up planet through every step, reading each row's own status: lakes have a time today and not at +4%", async () => {
+    const { numbers, maps } = planetApis();
+    render(<WaterLesson api={numbers} mapApi={maps} />);
+    click("A made-up planet");
+    click("Start");
+    await screen.findByRole("table");
+    doSee();
+    doRead();
+    assert.ok(heading("Calculate how long water stays"));
+    // The made-up planet's ice is still draining at today's sunlight, so it has no box; the lakes do.
+    assert.equal(screen.queryByLabelText(/Your estimate for Glaciers/), null);
+    enter(/Your estimate for Atmosphere/, "6");
+    enter(/Your estimate for Liquid ocean/, "3000");
+    enter(/Your estimate for Lakes/, "70");
+    next();
+    await doChange();
+    assert.ok(heading("What you found"));
+    const compared = screen.getAllByText(/at today's sunlight, .* at \+4%\./).map((node) => node.textContent ?? "");
+    assert.equal(compared.length, 3, "the air, the ocean and the rivers have a time at both settings");
+    assert.ok(compared.every((line) => !line.startsWith("Lakes")), "the lakes have no time at +4%, so they are not compared as if they had");
+    next();
+    assert.ok(heading("Explore"));
+  });
+
   it("comes back to the choice, with Earth chosen, after the lesson ends", async () => {
     mock.timers.enable({ apis: ["setTimeout"] });
     const { numbers, maps } = planetApis();

@@ -242,8 +242,8 @@ in B2). The dataset is `backend/app/data/water_lesson_made_up.json` (139 KiB).
 | Ocean-mask audit within 1% | the ocean row qualifies at every stop, which requires it |
 | Map reconciles with the rows within 2% | yes (checked at build time) |
 
-**What the planet is like.** It settles to a colder-looking world than Earth: ice 4.73e7 km3 (about four times Earth's settled ice,
-35 million km2 of surface) and sea level -173 m, because the ice holds water the ocean no longer has; the liquid ocean is 1.10e9 km3.
+**What the planet is like.** It settles to a colder-looking world than Earth: ice 4.73e7 km3 water-equivalent (about 5.2e7 km3 as ice, four times Earth's settled ice; 35 million km2 of surface)
+and sea level -173 m (relative to the saved world's own datum, which the settle run's first chunk had already moved to -23 m), because the ice holds water the ocean no longer has; the liquid ocean is 1.10e9 km3.
 Today's atmosphere turns over in 5.8 days, the ocean in 3,140 years, rivers in 4.0 days and lakes in 73.6 years. Ice never qualifies
 for a time (still filling at -4 and -2%, still draining from 0%), and lakes stop qualifying at +4%. The lesson prints each row's
 status in words, so nothing here is assumed.
