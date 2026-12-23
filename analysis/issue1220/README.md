@@ -160,4 +160,3 @@ still to be done by the owner.
 | Floating sea-ice inventory | RFC-sized |
 | Reusable global reservoir diagnostics | small issue |
 | Persistent ledger interval metadata | small issue |
-
