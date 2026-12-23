@@ -455,7 +455,12 @@ def observe_contacts(
         c.convergent = convergent
         closing = torque.boundary_closing_rate_m_per_s(plate, c.inputs)
         _observe(world, by_id, c, continental_arc_band(plate, c.inputs, closing), SOURCE_ARC, ROLE_UPPER)
-        _observe(world, by_id, c, torque.subducting_boundary_mask(plate, c.inputs, reach_rad), SOURCE_SLAB, ROLE_LOWER)
+        slab_mask = (
+            torque.attached_to_own_front_mask(plate, c.inputs) & torque._jam_contact(plate, c.inputs, reach_rad)
+            if getattr(world, "slab_couplings_enabled", False)
+            else torque.subducting_boundary_mask(plate, c.inputs, reach_rad)
+        )
+        _observe(world, by_id, c, slab_mask, SOURCE_SLAB, ROLE_LOWER)
     _expire_evidence(world, now)
 
     masks = {

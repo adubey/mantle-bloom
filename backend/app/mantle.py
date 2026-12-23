@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from . import geometry, healpix_grid
+
 PLANET_RADIUS_KM = 6371.0
 PLANET_RADIUS_M = PLANET_RADIUS_KM * 1000.0
 KM_PER_CM = 1e-5
@@ -55,6 +57,18 @@ WARMUP_FALLOFF_RAD = 0.25
 WARMUP_OFFSET_M = 300_000.0
 WARMUP_REF_LENGTH_M = 1_250_000.0
 WARMUP_CLIP_SPEED = cm_per_yr_to_rad_per_yr(5.0)
+
+# Stage 2b slab-driven mantle flow constants (RFC 0023, #1277).
+# `K_SUCTION_REF` is calibrated once on the 20 development seeds at t=0 (f_seed=0.20, split)
+# to match the x1 random flow pooled RMS (3.8736 cm/yr), and frozen in `analysis/rfc0023/k-suction-ref.json`.
+K_SUCTION_REF = 1.2847832592769849e-28
+SLAB_FLOW_RMS_CAP_RAD_YR = cm_per_yr_to_rad_per_yr(15.4946)
+SLAB_FLOW_Z_ATT_DEFAULT_M = 1_000_000.0
+SLAB_FLOW_F0_DEFAULT_RAD = 0.4
+SLAB_FLOW_Z_CMB_M = 2_890_000.0
+SLAB_FLOW_INTERP_SIGMA = 0.055
+
+_SLAB_FLOW_GRID_CACHE: tuple | None = None
 
 _CUBE_FACES = ["+x", "-x", "+y", "-y", "+z", "-z"]
 
@@ -297,6 +311,132 @@ def _resolve_world_warmup_weight(
     return warmup_weight(t0_yr, step_dt, tau_yr)
 
 
+def effective_warmup_k(world) -> float:
+    """Effective Phase 1d warm-up gain: explicit `world.warmup_k`, else `WARMUP_K_DEFAULT` when
+    `slab_memory` is on without `slab_flow_enabled` (and `warmup_centres` exist), else 0.0."""
+    if not getattr(world, "warmup_centres", ()):
+        return 0.0
+    explicit = getattr(world, "warmup_k", None)
+    if explicit is not None:
+        return float(explicit)
+    if getattr(world, "slab_memory", False) and not getattr(world, "slab_flow_enabled", False):
+        return WARMUP_K_DEFAULT
+    return 0.0
+
+
+def _slab_flow_grid():
+    global _SLAB_FLOW_GRID_CACHE
+    if _SLAB_FLOW_GRID_CACHE is None:
+        grid = healpix_grid.build(16)
+        nb_idx = np.column_stack([np.arange(grid.npix, dtype=np.int64), np.maximum(grid.neighbours, 0)])
+        nb_valid = np.column_stack([np.ones(grid.npix, dtype=bool), grid.neighbour_valid])
+        _SLAB_FLOW_GRID_CACHE = (grid, nb_idx, nb_valid)
+    return _SLAB_FLOW_GRID_CACHE
+
+
+def evaluate_slab_sources_at(
+    pts_xyz: np.ndarray,
+    src_pos: np.ndarray,
+    src_depth_m: np.ndarray,
+    src_load_n: np.ndarray,
+    *,
+    k_suction: float,
+    z_att_m: float = SLAB_FLOW_Z_ATT_DEFAULT_M,
+    f0_rad: float = SLAB_FLOW_F0_DEFAULT_RAD,
+    chunk_size: int = 512,
+) -> np.ndarray:
+    """Evaluate Stage 2b slab-suction velocity at `pts_xyz` (..., 3) via chunked 2-D GEMM."""
+    pts = np.asarray(pts_xyz, dtype=np.float64)
+    orig_shape = pts.shape
+    pts_2d = pts.reshape(-1, 3)
+    n_pts, m_src = len(pts_2d), len(src_load_n)
+    if n_pts == 0 or m_src == 0 or k_suction == 0.0:
+        return np.zeros(orig_shape, dtype=np.float64)
+
+    f_z = f0_rad + 0.8 * (src_depth_m / SLAB_FLOW_Z_CMB_M)
+    inv_f2 = 1.0 / (f_z * f_z)
+    strength = -float(k_suction) * src_load_n * np.exp(-src_depth_m / z_att_m) * ((f0_rad / f_z) ** 2)
+
+    total = np.zeros((n_pts, 3), dtype=np.float64)
+    for s0 in range(0, m_src, chunk_size):
+        s1 = min(s0 + chunk_size, m_src)
+        pos_c = src_pos[s0:s1]
+        dot = np.clip(pts_2d @ pos_c.T, -1.0, 1.0)
+        theta = np.arccos(dot)
+        sin_t = np.sqrt(np.maximum(1.0 - dot * dot, 0.0))
+        valid = sin_t >= 1e-9
+        safe_sin = np.where(valid, sin_t, 1.0)
+        coef = np.where(
+            valid,
+            (strength[None, s0:s1] * np.exp(-(theta * theta) * inv_f2[None, s0:s1])) / safe_sin,
+            0.0,
+        )
+        total += pts_2d * np.sum(coef * dot, axis=1, keepdims=True) - (coef @ pos_c)
+    return total.reshape(orig_shape)
+
+
+def build_slab_flow_snapshot(
+    world,
+    *,
+    count_step: bool = False,
+    src_override: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
+    k_suction_override: float | None = None,
+) -> np.ndarray:
+    """Evaluate the slab-driven flow vector field on the 3,072-pixel HEALPix grid and apply the slab-only RMS cap."""
+    from . import slabs
+
+    grid, _, _ = _slab_flow_grid()
+    if src_override is not None:
+        src_pos, src_depth_m, src_load_n = src_override
+    else:
+        src_pos, src_depth_m, src_load_n, _ = slabs.extract_slab_flow_sources(world)
+    k_suction = (
+        float(k_suction_override)
+        if k_suction_override is not None
+        else float(getattr(world, "k_suction_scale", 1.0)) * K_SUCTION_REF
+    )
+    grid_vel = evaluate_slab_sources_at(
+        grid.world_xyz,
+        src_pos,
+        src_depth_m,
+        src_load_n,
+        k_suction=k_suction,
+        z_att_m=float(getattr(world, "z_att_m", SLAB_FLOW_Z_ATT_DEFAULT_M)),
+        f0_rad=float(getattr(world, "slab_flow_f0_rad", SLAB_FLOW_F0_DEFAULT_RAD)),
+    )
+    rms = float(np.sqrt(np.mean(np.sum(grid_vel * grid_vel, axis=1))))
+    saturated = rms > SLAB_FLOW_RMS_CAP_RAD_YR
+    if saturated:
+        grid_vel *= SLAB_FLOW_RMS_CAP_RAD_YR / rms
+    if count_step:
+        world.slab_flow_total_steps = int(getattr(world, "slab_flow_total_steps", 0)) + 1
+        if saturated:
+            world.slab_flow_saturated_steps = int(getattr(world, "slab_flow_saturated_steps", 0)) + 1
+    return grid_vel
+
+
+def interpolate_slab_flow(snapshot_vel: np.ndarray, xyz: np.ndarray) -> np.ndarray:
+    """Smooth 9-pixel Gaussian chord interpolation from the `nside=16` HEALPix snapshot onto `xyz` (..., 3)."""
+    pts = np.asarray(xyz, dtype=np.float64)
+    orig_shape = pts.shape
+    pts_2d = pts.reshape(-1, 3)
+    if len(pts_2d) == 0:
+        return np.zeros(orig_shape, dtype=np.float64)
+    grid, nb_idx, nb_valid = _slab_flow_grid()
+    lat_rad, lon_rad = geometry.xyz_to_latlon(pts_2d)
+    pix = grid.ang2pix(lon_rad, lat_rad)
+    cand_pix = nb_idx[pix]
+    valid = nb_valid[pix]
+    cand_xyz = grid.world_xyz[cand_pix]
+    chord2 = np.maximum(0.0, 2.0 * (1.0 - np.einsum("nij,nj->ni", cand_xyz, pts_2d)))
+    w = np.where(valid, np.exp(-chord2 / (SLAB_FLOW_INTERP_SIGMA ** 2)), 0.0)
+    w_sum = np.sum(w, axis=1, keepdims=True)
+    w /= np.where(w_sum > 0.0, w_sum, 1.0)
+    v = np.einsum("ni,nij->nj", w, snapshot_vel[cand_pix])
+    v -= np.sum(v * pts_2d, axis=1, keepdims=True) * pts_2d
+    return v.reshape(orig_shape)
+
+
 def world_flow_at(
     world,
     xyz: np.ndarray,
@@ -305,23 +445,24 @@ def world_flow_at(
     dt_yr: float | None = None,
 ) -> np.ndarray:
     """`flow_at` over the world's centres, times its `mantle_flow_multiplier` (#998), plus
-    Phase 1d's fading warm-up field when `world.slab_memory` and `world.warmup_centres` are
-    truthy (RFC 0023, #1175). Adding warm-up after `mantle_flow_multiplier` keeps flow x4 from
-    amplifying it, and worlds with `slab_memory` off take the bit-identical static path."""
+    Stage 2b slab-driven flow (when `slab_flow_enabled` is True) and optional Phase 1d warm-up."""
     base = flow_at(xyz, world.mantle_centers) * getattr(world, "mantle_flow_multiplier", 1.0)
-    if not getattr(world, "slab_memory", False):
-        return base
-    warmup_centres = getattr(world, "warmup_centres", ())
-    if not warmup_centres:
-        return base
-    weight = _resolve_world_warmup_weight(world, warmup_step_weight, dt_yr)
-    k_warm = float(getattr(world, "warmup_k", WARMUP_K_DEFAULT))
-    clip_speed = rate_for_radius(
-        WARMUP_CLIP_SPEED, float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM)),
-    )
-    return base + warmup_flow_at(
-        xyz, warmup_centres, weight=weight, k_warm=k_warm, clip_speed=clip_speed,
-    )
+    if getattr(world, "slab_flow_enabled", False):
+        snap = getattr(world, "slab_flow_snapshot", None)
+        if snap is None:
+            snap = build_slab_flow_snapshot(world, count_step=False)
+        base = base + interpolate_slab_flow(snap, xyz)
+    if getattr(world, "slab_memory", False) and getattr(world, "warmup_centres", ()):
+        k_warm = effective_warmup_k(world)
+        if k_warm > 0.0:
+            weight = _resolve_world_warmup_weight(world, warmup_step_weight, dt_yr)
+            clip_speed = rate_for_radius(
+                WARMUP_CLIP_SPEED, float(getattr(world, "planet_radius_km", PLANET_RADIUS_KM)),
+            )
+            base = base + warmup_flow_at(
+                xyz, world.warmup_centres, weight=weight, k_warm=k_warm, clip_speed=clip_speed,
+            )
+    return base
 
 
 def _skew_batch_neg(points: np.ndarray) -> np.ndarray:

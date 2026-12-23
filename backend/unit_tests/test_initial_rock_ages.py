@@ -30,6 +30,23 @@ def _omegas(world):
     return torque.solve_plates_quasistatic(world)
 
 
+def _pre_slab_omegas(world):
+    # `assign_initial_rock_ages` runs against pre-slab Stage-1 omegas before
+    # `_apply_generation_slab_setup` adopts Stage 3 force forms, seeds slabs,
+    # enables slab forces/flow, and zeroes `mantle_flow_multiplier` (#1277).
+    pre_slab = copy.deepcopy(world)
+    pre_slab.slab_pull_enabled = False
+    pre_slab.slab_couplings_enabled = False
+    pre_slab.slab_flow_enabled = False
+    pre_slab.slab_phase = 1
+    pre_slab.mantle_flow_multiplier = 1.0
+    pre_slab.contact_drag_multiplier = 1.0
+    pre_slab.ridge_push_form = "water_load"
+    pre_slab.slab_drag_form = "isotropic"
+    pre_slab.age_force_column = False
+    return _omegas(pre_slab)
+
+
 def test_rank_is_area_weighted_and_stays_inside_the_unit_interval():
     ranks = initial_rock_ages._rank(np.array([3.0, 1.0, 2.0]), np.array([1.0, 2.0, 1.0]))
     np.testing.assert_allclose(ranks, [0.875, 0.25, 0.625])
@@ -68,7 +85,7 @@ def test_the_worlds_ocean_has_the_earth_mean_age_by_area():
 
 def test_ocean_ages_rise_away_from_each_plates_own_ridges():
     world = copy.deepcopy(_world())
-    ridges = initial_rock_ages._ridges(world, _omegas(world))
+    ridges = initial_rock_ages._ridges(world, _pre_slab_omegas(world))
     assert ridges
     for plate in world.plates:
         if plate.plate_id not in ridges or plate.crust_type != "oceanic":

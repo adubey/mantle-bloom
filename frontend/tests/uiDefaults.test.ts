@@ -34,10 +34,10 @@ describe("uiDefaults (#1007)", () => {
     assert.equal(DEFAULT_SPLIT_METHOD, "rift_lines");
   });
 
-  it("sets the #998 plate-motion setting and leaves every other knob at 1x", () => {
+  it("sets the RFC 0023 Stage 3 + #998 plate-motion setting and leaves every other knob at 1x", () => {
     assert.equal(DEFAULT_TUNING.contact_drag_multiplier, 0.5);
     assert.equal(DEFAULT_TUNING.craton_drag_multiplier, 1);
-    assert.equal(DEFAULT_TUNING.mantle_flow_multiplier, 4);
+    assert.equal(DEFAULT_TUNING.mantle_flow_multiplier, 0);
     for (const key of TUNING_MULTIPLIER_KEYS) {
       if (key === "contact_drag_multiplier" || key === "mantle_flow_multiplier") continue;
       assert.equal(DEFAULT_TUNING[key], 1, key);

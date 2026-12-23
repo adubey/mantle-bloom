@@ -94,6 +94,8 @@ _DERIVED_SCRATCH = frozenset(
         "boundary_search_cache",
         "rift_runtime",
         "slab_step",
+        "slab_solve_cache",
+        "slab_flow_snapshot",
         "_topology_state",
     }
 )

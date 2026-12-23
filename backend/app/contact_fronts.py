@@ -475,6 +475,14 @@ def _front_upper_normal(front: ContactFront) -> np.ndarray | None:
     return front.normal if front.attached_side == front.plate_ids[0] else -front.normal
 
 
+def front_world_midpoint_and_upper_normal(
+    front: ContactFront, plates_by_id: dict
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """World-frame midpoint and overriding-plate unit normal for `front` (#1277)."""
+    a, b = front.plate_ids
+    return _front_world_midpoint(front, plates_by_id.get(a), plates_by_id.get(b)), _front_upper_normal(front)
+
+
 def _front_world_midpoint(front: ContactFront, plate_a, plate_b) -> np.ndarray:
     pts = []
     if plate_a is not None and len(front.side_a_points):
@@ -497,6 +505,7 @@ def _merge_contributing_parts(
     now_years: float,
     *,
     part_weights: list[float] | None = None,
+    orig_solve_cache: dict[int, slabs.FrontSolveValues] | None = None,
 ) -> None:
     """Merge contributing `(parent_snapshot, ribbon_rows)` parts into `target`, ranking winner,
     jam inheritance, and `C` weighting by each part's contributing overlap weight."""
@@ -506,11 +515,14 @@ def _merge_contributing_parts(
         else [max(p.length_m, 1.0) for p, _ in parts]
     )
     attached_parts = [(p, r, w) for (p, r), w in zip(parts, weights) if p.attached_side >= 0]
+    solve_cache = getattr(world, "slab_solve_cache", None)
     if not attached_parts:
         longest = max(zip(parts, weights), key=lambda pw: (pw[1], -pw[0][0].front_id))[0][0]
         target.contact_age_years = longest.contact_age_years
         _clear_attached_state(target)
         target.inactive_since_years = math.nan
+        if solve_cache is not None:
+            solve_cache.pop(target.front_id, None)
         return
 
     winner, _, _ = max(attached_parts, key=lambda prw: (prw[2], -prw[0].front_id))
@@ -567,6 +579,33 @@ def _merge_contributing_parts(
                 rows, world.slab_inventory, pos, _front_upper_normal(opp), now_years, opp.front_id,
                 planet_radius_m=_world_radius_m(world),
             )
+    if solve_cache is not None:
+        _propagate_merged_solve_cache(solve_cache, orig_solve_cache, target, same_side, win_side)
+
+
+def _propagate_merged_solve_cache(
+    solve_cache: dict[int, slabs.FrontSolveValues],
+    orig_solve_cache: dict[int, slabs.FrontSolveValues] | None,
+    target: ContactFront,
+    same_side: list[tuple[ContactFront, slabs.SlabRibbon, float]],
+    win_side: int,
+) -> None:
+    """Keep `world.slab_solve_cache` aligned from immutable pre-remap parent entries (#1277)."""
+    reader = solve_cache if orig_solve_cache is None else orig_solve_cache
+    cached = [(reader[p.front_id], w) for p, _, w in same_side if p.front_id in reader]
+    if not cached:
+        solve_cache.pop(target.front_id, None)
+        return
+    tot = sum(w for _, w in cached)
+    f_line = sum(entry.f_line_n_per_m * w for entry, w in cached) / tot
+    l_bar = sum(entry.l_bar_m * w for entry, w in cached) / tot
+    solve_cache[target.front_id] = slabs.FrontSolveValues(win_side, f_line, l_bar)
+    if win_side == target.plate_ids[0]:
+        target.l_bar_solve_a_m = l_bar
+        target.l_bar_solve_b_m = 0.0
+    else:
+        target.l_bar_solve_a_m = 0.0
+        target.l_bar_solve_b_m = l_bar
 
 
 def _inc_stat(stats: dict | None, key: str, delta: int = 1) -> None:
@@ -681,6 +720,7 @@ def _resolve_conflict_chunk(
     *,
     tol_a: float = 0.0,
     tol_b: float = 0.0,
+    orig_solve_cache: dict[int, slabs.FrontSolveValues] | None = None,
 ) -> list[tuple[_BuiltChunk, ContactFront]]:
     """Split a chunk overlapped by stored fronts with disagreeing polarity, dividing each parent's
     ribbon strictly by matched sub-segment overlap (never spreading attachment to minor overlaps)."""
@@ -760,10 +800,13 @@ def _resolve_conflict_chunk(
             _inc_stat(stats, "fronts_split")
         if seg_parts[k]:
             _merge_contributing_parts(
-                world, seg_parts[k], front, plate_a, plate_b, now_years, part_weights=seg_weights[k]
+                world, seg_parts[k], front, plate_a, plate_b, now_years,
+                part_weights=seg_weights[k], orig_solve_cache=orig_solve_cache,
             )
         else:
             _clear_attached_state(front)
+            if orig_solve_cache is not None and getattr(world, "slab_solve_cache", None) is not None:
+                world.slab_solve_cache.pop(front.front_id, None)
         out.append((sub, front))
     return out
 
@@ -885,6 +928,7 @@ def _match_pair(
         world, matched_parents, parent_chunks, stored_snapshots, shares, counts, plate_a, plate_b, now_years
     )
 
+    orig_solve_cache = dict(world.slab_solve_cache) if getattr(world, "slab_solve_cache", None) is not None else None
     active_pairs: list[tuple[_BuiltChunk, ContactFront]] = []
     reused_front_ids: set[int] = set()
     for i, chunk in enumerate(chunks):
@@ -911,6 +955,7 @@ def _match_pair(
                     stats,
                     tol_a=tol_a,
                     tol_b=tol_b,
+                    orig_solve_cache=orig_solve_cache,
                 )
             )
             continue
@@ -924,10 +969,13 @@ def _match_pair(
             front = _new_front(world, chunk, plate_a, plate_b)
         if chunk_parts[i]:
             _merge_contributing_parts(
-                world, chunk_parts[i], front, plate_a, plate_b, now_years, part_weights=chunk_weights[i]
+                world, chunk_parts[i], front, plate_a, plate_b, now_years,
+                part_weights=chunk_weights[i], orig_solve_cache=orig_solve_cache,
             )
         else:
             _clear_attached_state(front)
+            if getattr(world, "slab_solve_cache", None) is not None:
+                world.slab_solve_cache.pop(front.front_id, None)
         pol_snaps = [stored_snapshots[j] for j in polarity_parents[i]]
         _assign_non_conflicting_polarity(front, pol_snaps, reused, stats)
         active_pairs.append((chunk, front))
@@ -1738,6 +1786,10 @@ def _make_rehomed_piece(
     if len(orig_rows):
         scaled = slabs.ribbon_scaled(orig_rows, share, front_id=target.front_id)
         world.slab_ribbons = slabs.ribbon_append(world.slab_ribbons, scaled)
+    solve_cache = getattr(world, "slab_solve_cache", None)
+    if solve_cache is not None and target.attached_side >= 0 and front.front_id in solve_cache:
+        entry = solve_cache[front.front_id]
+        solve_cache[target.front_id] = slabs.FrontSolveValues(target.attached_side, entry.f_line_n_per_m, entry.l_bar_m)
     return target
 
 
@@ -1987,10 +2039,33 @@ def _spatial_front_ids(
     return fids
 
 
-def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: float | None = None) -> None:
+def attach_fronts_to_inputs(
+    world: "World | None",
+    plate,
+    inputs,
+    *,
+    reach_rad: float | None = None,
+    skip_solve_cache_fallback: bool = False,
+) -> None:
     """Attach active `ContactFront` ids, tangent-projected outward normals, and in-band normalized
     per-node lengths (`sum == front.length_m`) onto `BoundaryForceInputs`."""
-    if world is None or not getattr(world, "contact_fronts", None) or len(inputs.own_points) == 0:
+    if world is None:
+        return
+    inputs.own_plate_id = plate.plate_id
+    inputs.slab_pull_enabled = bool(getattr(world, "slab_pull_enabled", False))
+    inputs.slab_couplings_enabled = bool(getattr(world, "slab_couplings_enabled", False))
+    inputs.slab_drag_scale = float(getattr(world, "slab_drag_scale", 1.0))
+    inputs.slab_pull_closing_gate = str(getattr(world, "slab_pull_closing_gate", "jam"))
+    if inputs.slab_pull_enabled or inputs.slab_couplings_enabled:
+        ribbons = getattr(world, "slab_ribbons", None)
+        inputs._ribbon_front_ids = (
+            frozenset(int(fid) for fid in np.unique(ribbons.front_id))
+            if ribbons is not None and len(ribbons)
+            else frozenset()
+        )
+    else:
+        inputs._ribbon_front_ids = None
+    if not getattr(world, "contact_fronts", None) or len(inputs.own_points) == 0:
         return
     pid = plate.plate_id
     active = [f for f in world.contact_fronts if math.isnan(f.inactive_since_years) and pid in f.plate_ids]
@@ -2022,6 +2097,17 @@ def attach_fronts_to_inputs(world: "World | None", plate, inputs, *, reach_rad: 
         fids = _spatial_front_ids(plate, inputs, active, spacing_rad, reach)
     inputs._front_reach_rad = reach
     _populate_front_fields(active_by_id, pid, inputs, fids, in_band=in_band)
+    if inputs.slab_pull_enabled:
+        solve_cache = getattr(world, "slab_solve_cache", None)
+        inputs.slab_solve_cache = (
+            solve_cache
+            if solve_cache is not None
+            else (
+                None
+                if skip_solve_cache_fallback
+                else slabs.front_solve_values_for_plate(world, plate, active, reach_rad=reach)
+            )
+        )
 
 
 def assign_contested_to_inputs(plate, inputs, contested: np.ndarray, *, reach_rad: float | None = None) -> None:

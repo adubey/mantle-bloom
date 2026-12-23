@@ -100,14 +100,19 @@ IDs). Saves predating RFC 0023 load with `slab_memory=False`, `slab_phase=0`, em
 and empty slab tables so they step cleanly (`contact_fronts.ensure_fronts` populates fronts on
 demand). Issue #1271 (RFC 0023 Stage 1a) adds `SlabRibbon` geometry columns
 (`down_dip_length_m`, `dip_shallow_rad`, `dip_deep_rad`), `ContactFront` jam-history columns
-(`jam_break_age_years`, `last_jam_years`), and Stage 2 consumer flags (`slab_pull_enabled`,
-`slab_couplings_enabled`, `slab_flow_enabled`, all default `False`). Legacy v5 saves backfill
-missing `ContactFront` columns via `npz_save._BACKFILL_DCLIST_FIELDS`, and both v5 and pickled
-legacy saves backfill missing `SlabRibbon` geometry attrs/columns via
+(`jam_break_age_years`, `last_jam_years`), and Stage 2/3 consumer flags (`slab_pull_enabled`,
+`slab_couplings_enabled`, `slab_flow_enabled`, `slab_pull_closing_gate`, and Stage 2/3 knobs).
+Legacy v5 saves backfill missing `ContactFront` columns via `npz_save._BACKFILL_DCLIST_FIELDS`,
+and both v5 and pickled legacy saves backfill missing `SlabRibbon` geometry attrs/columns via
 `slabs.backfill_ribbon_geometry` before `_migrate_legacy_collision_fronts`. Newly generated
-worlds start at `slab_phase=1` with `slab_seeding.F_SEED_DEFAULT = 0.20`; pre-Stage-1 saves
-remain at `slab_phase=0` (unseeded) and grow passive slabs organically. `World.slab_step` is
-per-step scratch (`_DERIVED_SCRATCH`) and is never saved.
+worlds adopt RFC 0023 Stage 3 Candidate 2 defaults (`#1277`, `slab_phase=3`, `slab_memory=True`,
+`slab_flow_enabled=True`, `mantle_flow_multiplier=0.0`, `z_pull_m=400_000`, `slab_pull_fraction=0.72`,
+`slab_drag_scale=1.40`, `slab_init_l_m=150_000`, `slab_init_r_peak_n_per_m=2.5e12`,
+`slab_pull_closing_gate="threshold"`, `z_att_m=2_000_000`, `slab_seeding.F_SEED_DEFAULT = 0.20`);
+pre-Stage-1 saves remain at `slab_phase=0` (unseeded) and grow passive slabs organically, while
+Stage 1 and Stage 2 saves preserve their stored flags and continue cleanly. `World.slab_step`,
+`World.slab_solve_cache`, and `World.slab_flow_snapshot` are step-scoped scratch (`_DERIVED_SCRATCH`)
+and are never saved.
 
 **Cached humidity without units.** Before #522 the pickled `World.climate_cache` held
 `humidity`, a unitless index. `persistence._migrate_climate_humidity_units` renames it to

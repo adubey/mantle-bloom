@@ -2747,11 +2747,14 @@ def test_controls_tuning_multipliers_round_trip_and_validate(client):
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
     world = _default_session.world
 
-    # Default: every knob reads 1.0, and an untouched POST echoes them all.
+    # Default on Stage 3 worlds: adopted knobs set contact_drag_multiplier=0.5 and
+    # mantle_flow_multiplier=0.0; every other knob reads 1.0, and an untouched POST echoes them all.
+    expected_defaults = {"contact_drag_multiplier": 0.5, "mantle_flow_multiplier": 0.0}
     body = client.post("/world/controls", json={}).json()
     for name in TUNING_MULTIPLIER_FIELDS:
-        assert body[name] == 1.0
-        assert getattr(world, name) == 1.0
+        expected = expected_defaults.get(name, 1.0)
+        assert body[name] == expected
+        assert getattr(world, name) == expected
 
     resp = client.post("/world/controls", json={"rain_erosion_multiplier": 0.0, "collision_uplift_multiplier": 2.5})
     assert resp.status_code == 200
@@ -2782,11 +2785,17 @@ def test_controls_tuning_multipliers_round_trip_and_validate(client):
 
 
 def test_controls_force_forms_round_trip_and_validate(client):
-    # RFC 0021's B.1 to B.3 force forms are settable from the UI's fresh-world push (#998); defaults are the old forms.
+    # RFC 0021's B.1 to B.3 force forms default to Stage 3's adopted Candidate 2 values (#1277)
+    # and remain settable back to legacy forms and forward via /world/controls.
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
     world = _default_session.world
     body = client.post("/world/controls", json={}).json()
-    assert (body["ridge_push_form"], body["slab_drag_form"], body["age_force_column"]) == ("water_load", "isotropic", False)
+    assert (body["ridge_push_form"], body["slab_drag_form"], body["age_force_column"]) == ("potential_energy", "trench_normal", True)
+
+    resp = client.post("/world/controls", json={"ridge_push_form": "water_load", "slab_drag_form": "isotropic", "age_force_column": False})
+    assert resp.status_code == 200
+    assert (resp.json()["ridge_push_form"], resp.json()["slab_drag_form"], resp.json()["age_force_column"]) == ("water_load", "isotropic", False)
+    assert (world.ridge_push_form, world.slab_drag_form, world.age_force_column) == ("water_load", "isotropic", False)
 
     resp = client.post("/world/controls", json={"ridge_push_form": "potential_energy", "slab_drag_form": "trench_normal", "age_force_column": True})
     assert resp.status_code == 200
