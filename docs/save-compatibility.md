@@ -437,7 +437,8 @@ migration reads the cache:
 | No revision, never stepped (`steps_taken` and elapsed time zero) | Keep. |
 | No revision, anything else (including a matching time alone) | Discard; time equality cannot prove the geometry after zero-length steps. |
 
-A revision that is not a non-negative integer is a `CorruptSaveError`. An enabled world that has
+A cache with no recorded revision in memory (a hand-built world) is taken as current, as the
+routing is; a save of such a world writes `steps_taken` as its revision. A revision that is not a non-negative integer is a `CorruptSaveError`. An enabled world that has
 stepped and has no climate is `pending`: reads refuse it with `409` and one step solves it. The save
 format version is unchanged.
 
