@@ -249,13 +249,16 @@ export default function TessellatedMap({
   const wantedLayers = wantedMapLayers(lines).join(",");
   const layerLoaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<MapLayerData>> | null>(null);
   useEffect(() => {
-    if (!wantedLayers) {
-      // No layer is wanted any more (say, climate went off): drop the buffers the last set left,
-      // since no loader will clear them, and redraw without them.
-      mapLayersRef.current = null;
+    // Drop the buffers of every layer no longer wanted (say, climate went off while plate motion
+    // stays on) without waiting for the replacement fetch, which may be slow or fail, and redraw.
+    const wanted = new Set(wantedLayers.split(",").filter(Boolean));
+    const held = mapLayersRef.current;
+    if (held && Object.keys(held).some((name) => !wanted.has(name))) {
+      const kept = Object.fromEntries(Object.entries(held).filter(([name]) => wanted.has(name))) as MapLayerData;
+      mapLayersRef.current = Object.keys(kept).length > 0 ? kept : null;
       requestRender();
-      return;
     }
+    if (!wantedLayers) return;
     const loader = createGlobeTextureLoader<MapLayerData>({
       loadPixels: (id) => fetchMapLayers(id as WorldId, wantedMapLayers(frameInputsRef.current.lines)),
       onLoaded: (data) => {
@@ -265,6 +268,9 @@ export default function TessellatedMap({
       // A climate-unavailable refusal is the world's state, which the picker already reflects.
       isPermanentError: isClimateUnavailableError,
       onFailed: (error) => {
+        // What is held no longer matches what is wanted: don't leave it drawn.
+        mapLayersRef.current = null;
+        requestRender();
         if (!isClimateUnavailableError(error)) onErrorRef.current(error);
       },
       onCleared: () => {
@@ -326,7 +332,8 @@ export default function TessellatedMap({
       onFailed: (error) => {
         setLoading(false);
         clearSurface();
-        onErrorRef.current(error);
+        // The picker already says why a climate surface isn't there.
+        if (!isClimateUnavailableError(error)) onErrorRef.current(error);
       },
       // Another world (or none) is selected: don't leave the old one on screen.
       onCleared: () => {

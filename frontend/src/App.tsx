@@ -41,7 +41,7 @@ import AnimationStoppedModal, { type FailedAnimation } from "./AnimationStoppedM
 import SaveAnimationModal from "./SaveAnimationModal";
 import Legend from "./Legend";
 import { OverlayPicker, TessellatedLinePicker } from "./OverlayControls";
-import { appClimateAvailability, climateMessage, effectiveMapView, effectiveOverlays, mergeOverlayChange } from "./climateAvailability";
+import { appClimateAvailability, climateMessage, effectiveMapView, effectiveOverlays, mergeOverlayChange, viewNeedsClimate } from "./climateAvailability";
 import { createTessellatedRecorder, type TessellatedRecorder } from "./tessellatedRecorder";
 import { GLOBE_FOV_DEG, initialDistance } from "./globeCamera";
 import {
@@ -404,7 +404,13 @@ export default function App() {
   const { availability: climateAvailability, settled: climateSettled } = appClimateAvailability(
     summary?.climate_availability, summary?.world_id ?? null, appliedClimate,
   );
+  // What the status line says: nothing while a legacy server's world has no toggle to read yet.
   const climateNote = climateSettled ? climateMessage(climateAvailability) : null;
+  // What disables the biome views, the climate overlays and hex export: any availability but
+  // "available", settled or not, so none of them is usable in the unsettled window either.
+  const climateGate = climateMessage(climateAvailability);
+  const summaryRef = useRef(summary);
+  summaryRef.current = summary;
   const [savedMapView, setMapView] = useState<MapView>(
     initialView && !DEBUG_MAP_VIEWS.has(initialView.mapView) ? initialView.mapView : DEFAULT_MAP_VIEW,
   );
@@ -415,6 +421,17 @@ export default function App() {
   // closure's `mapView` was derived from the previous summary.
   const savedMapViewRef = useRef(savedMapView);
   savedMapViewRef.current = savedMapView;
+  // The view to draw for a summary just received, with the toggle the server reports for that same
+  // world: the handlers that fetch a new summary use this instead of the closure's `mapView`, which
+  // was derived from the one before it (#1295).
+  const effectiveViewFor = useCallback(
+    (s: WorldSummary, appliedOn: boolean | null): MapView =>
+      effectiveMapView(
+        savedMapViewRef.current,
+        appClimateAvailability(s.climate_availability, s.world_id, appliedOn === null ? null : { worldId: s.world_id, on: appliedOn }).availability,
+      ),
+    [],
+  );
   useEffect(() => {
     if (session?.admin && HAS_DEB_PARAM && initialView && DEBUG_MAP_VIEWS.has(initialView.mapView)) {
       setMapView(initialView.mapView);
@@ -1061,6 +1078,9 @@ export default function App() {
   const applyPlanetControlsState = useCallback((controls: ControlsState) => {
     lastControlsRef.current = controls;
     setAppliedClimate({ worldId: worldIdRef.current, on: controls.simulate_climate_biomes });
+    // Another tab's change shows in the Controls checkbox too, unless an edit of this tab's own
+    // is waiting to be sent.
+    if (pendingControlsRef.current.simulateClimateBiomes === undefined) setSimulateClimateBiomes(controls.simulate_climate_biomes);
     setPlanetLive(planetValuesFromControls(controls));
     setPlanetDiagnostics(controls);
     setSeaLevelM(controls.sea_level_m);
@@ -1105,15 +1125,11 @@ export default function App() {
           // Only the availability (and what it was computed at) is taken, and never from a
           // summary older than the one held: a step may have landed meanwhile.
           if (fresh) {
-            setSummary((prev) => (
-              prev && prev.world_id === fresh.world_id && fresh.elapsed_years >= prev.elapsed_years
-                ? { ...prev, revision: fresh.revision, climate_availability: fresh.climate_availability }
-                : prev
-            ));
+            setSummary((prev) => (prev && prev.world_id === fresh.world_id && fresh.elapsed_years >= prev.elapsed_years ? fresh : prev));
           }
-          const view = fresh
-            ? effectiveMapView(savedMapViewRef.current, appClimateAvailability(fresh.climate_availability, fresh.world_id, { worldId: fresh.world_id, on: res.simulate_climate_biomes }).availability)
-            : mapViewRef.current;
+          // Without a fresh summary the held one still names the world's availability.
+          const known = fresh ?? summaryRef.current;
+          const view = known && known.world_id === initiatingWorldId ? effectiveViewFor(known, res.simulate_climate_biomes) : mapViewRef.current;
           await Promise.all([refresh(projection, view, rotation), refreshRivers(), recordStats()]);
         } else if (res.controls_error) {
           setError(res.controls_error);
@@ -1128,7 +1144,7 @@ export default function App() {
         setError(String(e));
       }
     }, 150);
-  }, [projection, rotation, refresh, refreshRivers, recordStats, applyPlanetControlsState]);
+  }, [effectiveViewFor, projection, rotation, refresh, refreshRivers, recordStats, applyPlanetControlsState]);
 
   // A pending debounced edit belongs to the world it was made on; drop it on selection change.
   useEffect(() => {
@@ -1311,17 +1327,14 @@ export default function App() {
       setTuning(Object.fromEntries(TUNING_MULTIPLIER_KEYS.map((k) => [k, controls[k]])) as TuningMultipliers);
       // The new world's own availability, not the closure's: `mapView` was derived from the
       // world being replaced.
-      const view = effectiveMapView(
-        savedMapViewRef.current,
-        appClimateAvailability(s.climate_availability, s.world_id, { worldId: s.world_id, on: controls.simulate_climate_biomes }).availability,
-      );
+      const view = effectiveViewFor(s, controls.simulate_climate_biomes);
       await Promise.all([refresh(projection, view, rotation), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats()]);
     } catch (e) {
       if (s.world_id === worldIdRef.current) setError(String(e));
     } finally {
       setBusy(false);
     }
-  }, [projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
+  }, [effectiveViewFor, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
 
   // Post-step refresh -- after an animation run (see api.ts's animateWorld) or each step of
   // the server's run (see handlePlay), both of which already advanced the world for real.
@@ -1343,16 +1356,13 @@ export default function App() {
     if (s.world_id !== worldIdRef.current) return;
     // The view for *this* summary (a step can make the climate current again), from the toggle
     // just read; mapViewRef.current -- see the ref's own comment above -- when that read failed.
-    const view = controls
-      ? effectiveMapView(
-        savedMapViewRef.current,
-        appClimateAvailability(s.climate_availability, s.world_id, { worldId: s.world_id, on: controls.simulate_climate_biomes }).availability,
-      )
+    const view = controls || s.climate_availability !== undefined
+      ? effectiveViewFor(s, controls ? controls.simulate_climate_biomes : null)
       : mapViewRef.current;
     await Promise.all([
       refresh(projection, view, rotation), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats(),
     ]);
-  }, [projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
+  }, [effectiveViewFor, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
 
   const applyAnimationProgress = useCallback(
     (id: WorldId, frameProjection: Projection, unbounded: boolean, p: AnimateProgress) => {
@@ -1391,6 +1401,7 @@ export default function App() {
         // Paint the frame onto the main map. renderRequestIdRef is bumped so any
         // pre-animation refresh() still in flight can't clobber it afterward.
         renderRequestIdRef.current++;
+        shownRenderViewRef.current = null; // a frame, not any one view's render
         setRenderData({ projection: frameProjection, elapsed_years: p.elapsedYears, image_base64: p.imageBase64 });
       }
     },
@@ -1583,6 +1594,16 @@ export default function App() {
     if (!failed || !failed.recovery) return;
     const remaining = failed.recovery.total_frames - failed.recovery.completed_frames;
     if (remaining < 1) return;
+    // Resuming would splice elevation frames onto a video of the biome or a climate layer.
+    const resumeLines = failed.recovery.client_render ? linesFromClientRender(failed.recovery.client_render) : null;
+    if (
+      climateGate !== null
+      && (viewNeedsClimate(failed.recovery.view) || (resumeLines !== null && (resumeLines.shading !== null || resumeLines.wind || resumeLines.oceanCurrents)))
+    ) {
+      setAnimationFailure(null);
+      setError(`Can't resume this recording: ${climateGate}`);
+      return;
+    }
     setRecoveringAnimation(true);
     setAnimationFailure(null);
     try {
@@ -1599,7 +1620,7 @@ export default function App() {
     } finally {
       setRecoveringAnimation(false);
     }
-  }, [animationFailure, handleStartAnimation]);
+  }, [animationFailure, climateGate, handleStartAnimation]);
 
   // The Stop button while recording (toolbar, RunOverlay, or collapsed ProgressBar) --
   // asks the server to end the animation cleanly after its current frame (see api.ts's
@@ -1769,6 +1790,8 @@ export default function App() {
     setWorldId(id);
     if (id) window.history.replaceState(null, "", withWorldId(window.location.href, id));
     setSummary(null);
+    // Another world's applied toggle says nothing about the next one shown (#1295).
+    setAppliedClimate(null);
     // Drop everything derived from the previously shown world, so the old map,
     // overlays, stats, and error line can't linger under the new world's name
     // while its own restore loads (#563 S7, and N5 for the error line).
@@ -2030,7 +2053,8 @@ export default function App() {
       setDebugDiagnostics(generateMode === "debug" ? true : DEFAULT_DEBUG_DIAGNOSTICS);
       setTuning(DEFAULT_TUNING);
       // Names (and the public flag) live on the world list, so refresh it too.
-      await Promise.all([refresh(projection, mapView, rotation), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats(), refreshWorlds()]);
+      const view = effectiveViewFor(s, controls.simulate_climate_biomes);
+      await Promise.all([refresh(projection, view, rotation), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats(), refreshWorlds()]);
     } catch (e) {
       if (worldIdRef.current === id) setError(String(e));
     } finally {
@@ -2040,7 +2064,7 @@ export default function App() {
     }
   }, [
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, planetGenerate, detail, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
-    generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, mapView, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds, applyPlanetControlsState,
+    generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds, applyPlanetControlsState,
   ]);
 
   // Restores the selected world's map after a browser refresh or a world
@@ -2622,12 +2646,12 @@ export default function App() {
               style={{ width: "100%", marginBottom: 6, fontSize: 12 }}
             >
               <optgroup label="Maps">
-                <option value="combinedTessellated" disabled={climateNote !== null} title={climateNote ?? undefined}>Elevation &amp; Biome</option>
+                <option value="combinedTessellated" disabled={climateGate !== null} title={climateGate ?? undefined}>Elevation &amp; Biome</option>
                 <option value="elevationTessellated">Elevation</option>
-                <option value="biomeTessellated" disabled={climateNote !== null} title={climateNote ?? undefined}>Biome</option>
-                <option value="combined" disabled={climateNote !== null} title={climateNote ?? undefined}>Elevation &amp; Biome (2D)</option>
+                <option value="biomeTessellated" disabled={climateGate !== null} title={climateGate ?? undefined}>Biome</option>
+                <option value="combined" disabled={climateGate !== null} title={climateGate ?? undefined}>Elevation &amp; Biome (2D)</option>
                 <option value="elevation">Elevation (2D)</option>
-                <option value="biome" disabled={climateNote !== null} title={climateNote ?? undefined}>Biome (2D)</option>
+                <option value="biome" disabled={climateGate !== null} title={climateGate ?? undefined}>Biome (2D)</option>
                 <option value="crossSection">Mantle cross-section</option>
                 <option value="resources">Resources</option>
                 <option value="soilQuality">Soil Quality</option>
@@ -2656,10 +2680,10 @@ export default function App() {
             )}
             {/* Climate and plate-boundary overlays over the three surface maps (#1132). */}
             {supportsOverlays(mapView) && (
-              <OverlayPicker overlays={mapOverlays} onChange={handleOverlaysChange} disabled={animating || !summary} climateMessage={climateNote} />
+              <OverlayPicker overlays={mapOverlays} onChange={handleOverlaysChange} disabled={animating || !summary} climateMessage={climateGate} />
             )}
             {meshField && (
-              <TessellatedLinePicker lines={tessellatedLines} onChange={handleTessellatedLinesChange} disabled={animating || !summary} climateMessage={climateNote} />
+              <TessellatedLinePicker lines={tessellatedLines} onChange={handleTessellatedLinesChange} disabled={animating || !summary} climateMessage={climateGate} />
             )}
             {mapView !== "crossSection" && (
               <>
@@ -3728,7 +3752,7 @@ export default function App() {
           seed={summary?.seed ?? null}
           elapsedYears={summary?.elapsed_years ?? null}
           mapView={mapView}
-          climateNote={climateNote}
+          climateNote={climateGate}
           mapWrapperRef={mapWrapperRef}
           onClose={() => setShowFileModal(false)}
           onWorldImported={handleWorldImported}
