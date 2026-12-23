@@ -160,12 +160,26 @@ def _broken(committed: dict, edit) -> dict:
     ("a stop that records another multiplier", lambda d: d["scenarios"]["2"].__setitem__("solar_multiplier", 5.0)),
     ("a source checksum that is not a SHA-256", lambda d: d["source"].__setitem__("sha256", "not-a-sha")),
     ("a content fingerprint that does not match", lambda d: d["fingerprints"].__setitem__("content", "a" * 64)),
+    ("a scenario that is not an object", lambda d: d["scenarios"].__setitem__("0", None)),
+    ("a baseline scenario that is a list", lambda d: d["scenarios"].__setitem__("0", [])),
+    ("a wrong control id", lambda d: d["control"].__setitem__("id", "rain")),
+    ("a wrong default stop", lambda d: d["control"].__setitem__("default", 2)),
+    ("a served interval that differs from the settings", lambda d: d["interval"].__setitem__("hydrology_years", 99.0)),
+    ("a negative longer-interval time", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("longer_residence_years", -5.0)),
+    ("a NaN storage change", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("storage_change_fraction", float("nan"))),
     ("a number changed without its fingerprint", lambda d: d["interval"].__setitem__("hydrology_years", 99.0)),
     ("no interval block", lambda d: d.pop("interval")),
 ])
 def test_validation_rejects(committed, name, edit):
     with pytest.raises(lesson_water.WaterDataUnavailable):
         lesson_water.validate(_broken(committed, edit))
+    # The same edit with the content fingerprint recomputed must still be refused, so it is the consistency
+    # rule that catches it and not only the fingerprint (a wrong rebuild fingerprints itself correctly).
+    refingerprinted = _broken(committed, edit)
+    if "fingerprint" not in name and isinstance(refingerprinted.get("fingerprints"), dict):
+        refingerprinted["fingerprints"]["content"] = lesson_water.content_fingerprint(refingerprinted)
+        with pytest.raises(lesson_water.WaterDataUnavailable):
+            lesson_water.validate(refingerprinted)
 
 
 def test_validation_rejects_a_dataset_that_is_not_an_object():
@@ -293,6 +307,43 @@ def test_the_manifest_covers_the_engine_files_a_prepared_number_depends_on():
                  "backend/app/hydroclimate/hydrology.py", "backend/app/hydroclimate/reservoirs.py",
                  "backend/rust/src/lib.rs", "bin/debug/build_water_lesson.py"):
         assert path in watched, path
+
+
+def _app_imports(path: Path) -> set[str]:
+    """The repository paths of the `app` modules a file imports (`from .. import x`, `from . import y`,
+    `from app.x import y`), read from its source."""
+    import ast
+
+    package = list(path.relative_to(ROOT / "backend").parent.parts)
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(path.read_text())):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        if node.level:
+            base = package[: len(package) - (node.level - 1)]
+        elif node.module and node.module.split(".")[0] == "app":
+            base = []
+        else:
+            continue
+        module = node.module.split(".") if node.module else []
+        for parts in [base + module] + [base + module + [alias.name] for alias in node.names]:
+            candidate = ROOT / "backend" / Path(*parts).with_suffix(".py")
+            if parts and parts[0] == "app" and candidate.exists():
+                found.add(candidate.relative_to(ROOT).as_posix())
+    return found
+
+
+def test_a_module_the_hydroclimate_files_import_is_fingerprinted_or_excused():
+    """A profile cannot see a module constant or a dataclass default, so read the imports: anything the fingerprinted
+    hydroclimate files import must itself be watched (or excused with a reason)."""
+    watched = {p.relative_to(ROOT).as_posix() for p in lesson_water.manifest_files(ROOT)}
+    unwatched: dict[str, list[str]] = {}
+    for rel in sorted(watched):
+        if rel.startswith("backend/app/hydroclimate/") and rel.endswith(".py"):
+            for imported in _app_imports(ROOT / rel):
+                if imported not in watched and imported not in lesson_water.EXECUTED_BUT_NOT_FINGERPRINTED:
+                    unwatched.setdefault(imported, []).append(rel.rsplit("/", 1)[1])
+    assert not unwatched, f"add to lesson_water.FINGERPRINT_MANIFEST or excuse with a reason: {unwatched}"
 
 
 def test_every_manifest_entry_matches_a_file_in_this_checkout():

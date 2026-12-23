@@ -255,8 +255,9 @@ def test_connected_only_share_is_zero_on_a_fresh_world(small_world_bytes):
 
 
 def test_every_engine_file_a_scenario_runs_is_in_the_staleness_fingerprint(small_world_bytes):
-    """The prepared dataset is only as fresh as its fingerprint is wide. Profile one real pass and the measured
-    hydrology arm, and fail on any executed engine file that is neither fingerprinted nor excused."""
+    """The prepared dataset is only as fresh as its fingerprint is wide. Profile one real scenario (one climate pass,
+    the spin-up, the measured interval and the longer interval) and fail on any executed engine file that is neither
+    fingerprinted nor excused. A profile sees called code, not constants: `test_lesson_water.py` reads the imports."""
     import cProfile
     import pstats
 
@@ -267,8 +268,7 @@ def test_every_engine_file_a_scenario_runs_is_in_the_staleness_fingerprint(small
     profile = cProfile.Profile()
     profile.enable()
     try:
-        _read, _rows, _arm, fields = rr.run_pass(small_world_bytes, 1.0, None, 1.0, 1.0)
-        rr.run_hydrology_arm(small_world_bytes, fields, 1.0, 1.0, 0.0)
+        rr.run_scenario(small_world_bytes, 0.0, years=1.0, longer_years=2.0, max_passes=1)
     finally:
         profile.disable()
     executed = {
@@ -276,6 +276,7 @@ def test_every_engine_file_a_scenario_runs_is_in_the_staleness_fingerprint(small
         for filename, _line, _name in pstats.Stats(profile).stats
         if filename.startswith(str(app_dir))
     }
+    assert "backend/app/hydroclimate/reservoir_run.py" in executed  # the profile saw this checkout's files
     watched = {p.relative_to(root).as_posix() for p in lesson_water.manifest_files(root)}
     missing = executed - watched - set(lesson_water.EXECUTED_BUT_NOT_FINGERPRINTED)
     assert not missing, f"add to lesson_water.FINGERPRINT_MANIFEST (or excuse with a reason): {sorted(missing)}"

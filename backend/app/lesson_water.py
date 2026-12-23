@@ -49,6 +49,7 @@ FINGERPRINT_MANIFEST = (
     "backend/app/hydroclimate/eustasy.py",
     "backend/app/hydroclimate/fluid_dynamics*.py",
     "backend/app/hydroclimate/groundwater.py",
+    "backend/app/hydroclimate/glacier_erosion.py",
     "backend/app/hydroclimate/hydrology*.py",
     "backend/app/hydroclimate/ice_sheet.py",
     "backend/app/hydroclimate/insolation.py",
@@ -65,6 +66,7 @@ FINGERPRINT_MANIFEST = (
     "backend/app/geometry.py",
     "backend/app/healpix_*.py",
     "backend/app/lithosphere.py",
+    "backend/app/mantle.py",
     "backend/app/npz_save.py",
     "backend/app/orogeny.py",
     "backend/app/persistence.py",
@@ -73,16 +75,24 @@ FINGERPRINT_MANIFEST = (
     "backend/app/slabs.py",
     "backend/app/sparse_quad_patch.py",
     "backend/app/spatial_index.py",
+    "backend/app/surface_fields.py",
     "backend/app/terranes.py",
+    "backend/app/world.py",
     "backend/rust/Cargo.lock",
     "backend/rust/Cargo.toml",
     "backend/rust/src/**/*.rs",
     "bin/debug/build_water_lesson.py",
 )
-# Engine files a scenario run executes that cannot move a prepared number, and why. A test profiles a real run
-# and fails on any executed file that is neither in the manifest nor here.
+# Engine files a scenario run executes or the hydroclimate modules import, which cannot move a prepared number,
+# and why. Two tests hold the manifest to this: one profiles a real run (called code) and one reads the imports of
+# the fingerprinted hydroclimate files (module constants and defaults, which a profile cannot see). A file that is
+# neither fingerprinted nor here fails them. Limits: constants reached through a second hop of imports, and
+# library or toolchain versions, are not watched; `--verify` (to 1e-9) is what catches those.
 EXECUTED_BUT_NOT_FINGERPRINTED = {
     "backend/app/trace.py": "wall-clock timing spans only",
+    "backend/app/climate_status.py": "the wording of an availability message on the wire",
+    "backend/app/continental_ledger.py": "tectonic-mass bookkeeping inside apply_erosion, which a scenario never runs",
+    "backend/app/faults.py": "earthquake-triggered landslides inside apply_erosion, which a scenario never runs",
 }
 
 
@@ -130,8 +140,9 @@ def _is_sha256(value: object) -> bool:
 def _saved_multiplier(dataset: dict) -> float:
     """The saved world's sunlight multiplier, which every stop's multiplier is a percentage change of: the
     baseline stop's own multiplier (the baseline is no change)."""
-    baseline = dataset["scenarios"][str(lesson_params.WATER_SUNLIGHT_BASELINE)].get("solar_multiplier")
-    return float(baseline) if _finite(baseline) else math.nan
+    baseline = dataset["scenarios"][str(lesson_params.WATER_SUNLIGHT_BASELINE)]
+    multiplier = baseline.get("solar_multiplier") if isinstance(baseline, dict) else None
+    return float(multiplier) if _finite(multiplier) else math.nan
 
 
 def _finite(value: object) -> bool:
@@ -158,6 +169,10 @@ def _check_row(stop: str, key: str, row: object) -> None:
         raise _fail(f"{where} components are not finite non-negative numbers")
     if outflow is not None and not math.isclose(sum(components.values()), outflow, rel_tol=QUOTIENT_TOLERANCE, abs_tol=1.0):
         raise _fail(f"{where} outflow is not the sum of its components")
+    for name in ("longer_residence_years", "storage_change_fraction", "interval_years"):
+        value = row.get(name)
+        if value is not None and (not _finite(value) or value < 0):
+            raise _fail(f"{where} {name} is not a finite non-negative number")
     if status == "qualified":
         if not (_finite(stock) and _finite(outflow) and outflow > 0 and _finite(residence) and residence > 0):
             raise _fail(f"{where} is qualified without a positive stock, outflow and residence time")
@@ -167,37 +182,39 @@ def _check_row(stop: str, key: str, row: object) -> None:
         raise _fail(f"{where} is {status} but carries a residence time")
 
 
-def validate(dataset: object) -> dict:
-    """Return `dataset` if it is well formed and complete, else raise WaterDataUnavailable."""
-    if not isinstance(dataset, dict):
-        raise _fail("is not an object")
-    if dataset.get("schema_version") != SCHEMA_VERSION:
-        raise _fail(f"schema version {dataset.get('schema_version')!r} is not {SCHEMA_VERSION}")
-    stops = [str(s) for s in lesson_params.WATER_SUNLIGHT_STOPS]
+def _check_scenario(dataset: dict, stop: str, scenario: dict) -> None:
+    if scenario.get("converged") is not True:
+        raise _fail(f"sunlight {stop} did not converge")
+    multiplier = scenario.get("solar_multiplier")
+    if scenario.get("change_pct") != int(stop) or not _finite(multiplier) or not math.isclose(
+        multiplier, (1.0 + int(stop) / 100.0) * _saved_multiplier(dataset), rel_tol=1e-9,
+    ):
+        raise _fail(f"sunlight {stop} does not record its own change and multiplier")
+    rows = scenario.get("rows")
+    if not isinstance(rows, dict) or sorted(rows) != sorted(RESERVOIR_IDS):
+        raise _fail(f"sunlight {stop} does not list exactly the five reservoirs")
+    for key in RESERVOIR_IDS:
+        _check_row(stop, key, rows[key])
+
+
+def _check_control_and_interval(dataset: dict) -> None:
     control = dataset.get("control")
     if not isinstance(control, dict) or control.get("allowed") != list(lesson_params.WATER_SUNLIGHT_STOPS):
         raise _fail("control stops differ from lesson_params.WATER_SUNLIGHT_STOPS")
     if control.get("guided_target") != lesson_params.WATER_SUNLIGHT_GUIDED:
         raise _fail("guided target differs from lesson_params.WATER_SUNLIGHT_GUIDED")
-    scenarios = dataset.get("scenarios")
-    if not isinstance(scenarios, dict) or sorted(scenarios) != sorted(stops):
-        raise _fail("scenarios are not exactly the allowed stops")
-    for stop in stops:
-        scenario = scenarios[stop]
-        if not isinstance(scenario, dict) or scenario.get("converged") is not True:
-            raise _fail(f"sunlight {stop} did not converge")
-        if scenario.get("change_pct") != int(stop) or not _finite(scenario.get("solar_multiplier")) or not math.isclose(
-            scenario["solar_multiplier"], (1.0 + int(stop) / 100.0) * _saved_multiplier(dataset), rel_tol=1e-9,
-        ):
-            raise _fail(f"sunlight {stop} does not record its own change and multiplier")
-        rows = scenario.get("rows")
-        if not isinstance(rows, dict) or sorted(rows) != sorted(RESERVOIR_IDS):
-            raise _fail(f"sunlight {stop} does not list exactly the five reservoirs")
-        for key in RESERVOIR_IDS:
-            _check_row(stop, key, rows[key])
+    if control.get("id") != "sunlight" or control.get("default") != lesson_params.WATER_SUNLIGHT_BASELINE:
+        raise _fail("control id or default differs from the lesson's")
     for block in ("source", "interval", "settings", "prepared"):
         if not isinstance(dataset.get(block), dict):
             raise _fail(f"missing {block} block")
+    interval, settings = dataset["interval"], dataset["settings"]
+    for served, recorded in (("hydrology_years", "years"), ("spinup_years", "spinup_years"), ("longer_years", "sensitivity_years")):
+        if not _finite(interval.get(served)) or interval[served] != settings.get(recorded):
+            raise _fail(f"interval {served} differs from the settings the scenarios ran with")
+
+
+def _check_provenance(dataset: dict) -> None:
     for name in ("id", "engine_revision"):
         if not isinstance(dataset.get(name), str) or not dataset[name]:
             raise _fail(f"missing {name}")
@@ -208,6 +225,24 @@ def validate(dataset: object) -> dict:
         raise _fail("missing fingerprints")
     if fingerprints["content"] != content_fingerprint(dataset):
         raise _fail("content does not match its fingerprint")
+
+
+def validate(dataset: object) -> dict:
+    """Return `dataset` if it is well formed and complete, else raise WaterDataUnavailable."""
+    if not isinstance(dataset, dict):
+        raise _fail("is not an object")
+    if dataset.get("schema_version") != SCHEMA_VERSION:
+        raise _fail(f"schema version {dataset.get('schema_version')!r} is not {SCHEMA_VERSION}")
+    _check_control_and_interval(dataset)
+    stops = [str(s) for s in lesson_params.WATER_SUNLIGHT_STOPS]
+    scenarios = dataset.get("scenarios")
+    if not isinstance(scenarios, dict) or sorted(scenarios) != sorted(stops):
+        raise _fail("scenarios are not exactly the allowed stops")
+    if not all(isinstance(scenarios[stop], dict) for stop in stops):
+        raise _fail("a scenario is not an object")
+    for stop in stops:
+        _check_scenario(dataset, stop, scenarios[stop])
+    _check_provenance(dataset)
     return dataset
 
 

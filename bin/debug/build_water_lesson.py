@@ -246,7 +246,7 @@ def _differences(left, right, path: str = "", rel_tol: float = 1e-9) -> list[str
 def verify(path: Path, save_bytes: bytes, sha: str) -> int:
     """Rebuild with the committed dataset's recorded settings and compare its numbers and provenance.
     This establishes reproducibility only; the ledger reconstructions and parity tests establish correctness."""
-    committed = json.loads(path.read_text())
+    committed = lesson_water.load(path)
     if committed["source"]["sha256"] != sha:
         print(f"FAIL: the save's SHA-256 {sha} is not the recorded {committed['source']['sha256']}")
         return 1
@@ -288,7 +288,7 @@ def build(args: argparse.Namespace, save_bytes: bytes, sha: str) -> int:
     dataset = build_dataset(results, args.save.name, sha, settings)
     lesson_water.validate(dataset)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(dataset, indent=1, sort_keys=True, default=float) + "\n")
+    args.out.write_text(json.dumps(dataset, indent=1, sort_keys=True, default=float, allow_nan=False) + "\n")
     print(f"wrote {args.out} ({args.out.stat().st_size / 1024:.1f} KiB), peak RSS {_peak_rss_gb():.2f} GB")
     return 0
 

@@ -50,7 +50,7 @@ A prepared lesson is still the model's own result, and it keeps these limits:
 
 - **The settings are the prepared stops.** The slider snaps to a stop (`lesson_params.snap_water_sunlight`: five
   sunlight changes, -4 to +4 percent) and nothing between two stops is interpolated or invented. Free exploration
-  (requirement 10) is exploration of those stops, and the page says so.
+  (requirement 10) is exploration of those stops, and the page will say so.
 - **Every number carries its provenance.** The dataset (`backend/app/data/water_lesson.json`) records the engine
   Git revision, the preparation date, the source save's name and SHA-256, the settings, and how many climate
   passes each stop needed. The result card will show the revision and date (the response already carries both).
@@ -65,6 +65,8 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   its numbers depend on (`lesson_water.FINGERPRINT_MANIFEST`). `test_lesson_water.py` recomputes it, so a pull
   request that touches one of those files must rebuild the dataset in the same pull request, or take the file
   out of the manifest with a reason if it cannot move a prepared number. Unrelated commits leave it valid.
+  The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import; it does
+  not watch library or toolchain versions, whose last-digit effects `--verify`'s tolerance absorbs.
 - **It is read with the standard library.** `lesson_water.py` and `lesson_params.py` import no numpy, so the
   hosted public process answers without waking the worker.
 
