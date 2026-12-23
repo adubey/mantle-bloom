@@ -3,7 +3,8 @@
   "name": "earth-etopo2022.bloom",
   "sha256": "44ccb178a25fc5d8d40f6d5a162273e752d7b31fee5ed173d8c34fcd2f971ff6"
  },
- "engine_revision": "5cb1244572e396b403682ed7799f1cae0dd3d0d2",
+ "engine_revision": "30191db065d6ff2e547f7c640f4099c8c7f65561",
+ "engine_dirty": false,
  "settings": {
   "years": 1.0,
   "sensitivity_years": 5.0,
@@ -11,8 +12,8 @@
   "damping": 0.5,
   "candidate_pct": 4.0
  },
- "peak_rss_gb": 1.0292205810546875,
- "seconds": 34.41335988044739,
+ "peak_rss_gb": 1.1197052001953125,
+ "seconds": 31.91329288482666,
  "scenarios": [
   {
    "change_pct": 0.0,
@@ -42,7 +43,9 @@
        "notes": {
         "seasonal_days": "5.9512, 5.9805",
         "balance_worst": 9.260919613177523e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 497218890175241.6
        }
       },
       "ocean": {
@@ -61,6 +64,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 490771570023678.0,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -156,7 +160,9 @@
        "notes": {
         "seasonal_days": "6.0671, 6.1011",
         "balance_worst": 1.1658051616397142e-13,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 496664126026100.1
        }
       },
       "ocean": {
@@ -175,6 +181,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 490242288136051.1,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -270,7 +277,9 @@
        "notes": {
         "seasonal_days": "6.0571, 6.0912",
         "balance_worst": 9.649611667538248e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 496716020686713.25
        }
       },
       "ocean": {
@@ -289,6 +298,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 490291901859312.5,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -384,7 +394,9 @@
        "notes": {
         "seasonal_days": "6.0553, 6.0890",
         "balance_worst": 1.5953529981523003e-13,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 496724171320506.5
        }
       },
       "ocean": {
@@ -403,6 +415,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 490299420775388.7,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -498,7 +511,9 @@
        "notes": {
         "seasonal_days": "6.0563, 6.0905",
         "balance_worst": 9.857706083357505e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 496719477046686.4
        }
       },
       "ocean": {
@@ -517,6 +532,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 490295171328690.6,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -612,7 +628,9 @@
        "notes": {
         "seasonal_days": "6.0552, 6.0886",
         "balance_worst": 5.896491909985846e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 496726078572872.0
        }
       },
       "ocean": {
@@ -631,6 +649,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 490301433934030.44,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -725,7 +744,9 @@
      "notes": {
       "seasonal_days": "6.0552, 6.0886",
       "balance_worst": 5.896491909985846e-14,
-      "aggregation": "ratio_of_seasonal_means"
+      "aggregation": "ratio_of_seasonal_means",
+      "solver_tiers": "S1, S1",
+      "evaporation_m3_per_year": 496726078572872.0
      }
     },
     "ocean": {
@@ -744,6 +765,7 @@
      "longer_residence_years": null,
      "notes": {
       "excluded_share": 0.0,
+      "connected_only_share": 0.0,
       "moisture_ocean_evaporation_m3_per_year": 490301433934030.44,
       "connected_only_evaporation_m3_per_year": 0.0
      }
@@ -786,7 +808,7 @@
      "storage_change_fraction": 11.232192932254662,
      "imbalance_m3": 0.001953125,
      "interval_years": 1.0,
-     "longer_residence_years": 8.134996287186192,
+     "longer_residence_years": null,
      "notes": {
       "guard_loss_m3": 0.0,
       "opening_m3": 0.0,
@@ -809,7 +831,7 @@
      "storage_change_fraction": 0.7976607783662376,
      "imbalance_m3": -4.0,
      "interval_years": 1.0,
-     "longer_residence_years": 433.9320567557616,
+     "longer_residence_years": null,
      "notes": {
       "guard_loss_m3": 0.0,
       "opening_m3": 2.1753937063803636e+16,
@@ -827,8 +849,8 @@
     "node_density": 4.0,
     "groundwater_bypass_m3": 0.0,
     "groundwater_to_ocean_m3": 0.0,
-    "opening_river_m3": 0.0,
-    "opening_lake_m3": 0.0
+    "saved_plates_river_water_m3": 0.0,
+    "saved_plates_lake_water_m3": 0.0
    }
   },
   {
@@ -859,7 +881,9 @@
        "notes": {
         "seasonal_days": "5.9608, 5.9877",
         "balance_worst": 1.940874636384151e-13,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 593432839858961.6
        }
       },
       "ocean": {
@@ -878,6 +902,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 585577092525963.9,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -973,7 +998,9 @@
        "notes": {
         "seasonal_days": "6.0921, 6.1258",
         "balance_worst": 4.546929669958718e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 592689183270724.8
        }
       },
       "ocean": {
@@ -992,6 +1019,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 584868713064582.1,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -1087,7 +1115,9 @@
        "notes": {
         "seasonal_days": "6.0843, 6.1180",
         "balance_worst": 5.829586395610226e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 592734863219523.8
        }
       },
       "ocean": {
@@ -1106,6 +1136,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 584912192863423.4,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -1201,7 +1232,9 @@
        "notes": {
         "seasonal_days": "6.0818, 6.1154",
         "balance_worst": 2.6406835301592303e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 592750376233878.5
        }
       },
       "ocean": {
@@ -1220,6 +1253,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 584926977289514.0,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -1315,7 +1349,9 @@
        "notes": {
         "seasonal_days": "6.0821, 6.1157",
         "balance_worst": 4.3222625062416775e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 592748837383612.5
        }
       },
       "ocean": {
@@ -1334,6 +1370,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 584925470440577.8,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -1429,7 +1466,9 @@
        "notes": {
         "seasonal_days": "6.0811, 6.1146",
         "balance_worst": 1.0030116075077731e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 592755825691213.2
        }
       },
       "ocean": {
@@ -1448,6 +1487,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 584932292310835.1,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -1543,7 +1583,9 @@
        "notes": {
         "seasonal_days": "6.0843, 6.1178",
         "balance_worst": 5.954145119136477e-14,
-        "aggregation": "ratio_of_seasonal_means"
+        "aggregation": "ratio_of_seasonal_means",
+        "solver_tiers": "S1, S1",
+        "evaporation_m3_per_year": 592735089267401.2
        }
       },
       "ocean": {
@@ -1562,6 +1604,7 @@
        "longer_residence_years": null,
        "notes": {
         "excluded_share": 0.0,
+        "connected_only_share": 0.0,
         "moisture_ocean_evaporation_m3_per_year": 584912259490129.5,
         "connected_only_evaporation_m3_per_year": 0.0
        }
@@ -1656,7 +1699,9 @@
      "notes": {
       "seasonal_days": "6.0843, 6.1178",
       "balance_worst": 5.954145119136477e-14,
-      "aggregation": "ratio_of_seasonal_means"
+      "aggregation": "ratio_of_seasonal_means",
+      "solver_tiers": "S1, S1",
+      "evaporation_m3_per_year": 592735089267401.2
      }
     },
     "ocean": {
@@ -1675,6 +1720,7 @@
      "longer_residence_years": null,
      "notes": {
       "excluded_share": 0.0,
+      "connected_only_share": 0.0,
       "moisture_ocean_evaporation_m3_per_year": 584912259490129.5,
       "connected_only_evaporation_m3_per_year": 0.0
      }
@@ -1717,7 +1763,7 @@
      "storage_change_fraction": 10.47046018565733,
      "imbalance_m3": 0.01171875,
      "interval_years": 1.0,
-     "longer_residence_years": 7.858066263191996,
+     "longer_residence_years": null,
      "notes": {
       "guard_loss_m3": 0.0,
       "opening_m3": 0.0,
@@ -1740,7 +1786,7 @@
      "storage_change_fraction": 0.8450267285540942,
      "imbalance_m3": 4.0,
      "interval_years": 1.0,
-     "longer_residence_years": 315.2121308695199,
+     "longer_residence_years": null,
      "notes": {
       "guard_loss_m3": 0.0,
       "opening_m3": 2.1753937063803636e+16,
@@ -1758,8 +1804,8 @@
     "node_density": 4.0,
     "groundwater_bypass_m3": 0.0,
     "groundwater_to_ocean_m3": 0.0,
-    "opening_river_m3": 0.0,
-    "opening_lake_m3": 0.0
+    "saved_plates_river_water_m3": 0.0,
+    "saved_plates_lake_water_m3": 0.0
    }
   }
  ]

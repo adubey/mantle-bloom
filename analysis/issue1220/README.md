@@ -8,8 +8,8 @@ backend/.venv/bin/python bin/debug/build_water_lesson.py --save "$HOME/Documents
 ```
 
 Input: `earth-etopo2022.bloom`, SHA-256 `44ccb178a25fc5d8d40f6d5a162273e752d7b31fee5ed173d8c34fcd2f971ff6`, built with `bin/debug/build_earth_save.py`
-(66 plates, 124,564 nodes; it is not in the B2 bucket and is not committed). Engine revision `5cb1244572`.
-The pilot took 34 s for both scenarios and peaked at 1.03 GB.
+(66 plates, 124,564 nodes; it is not in the B2 bucket and is not committed). Engine revision `30191db065` (working tree clean when it ran, `engine_dirty: false` in `pilot.json`).
+The pilot took 32 s for both scenarios and peaked at 1.12 GB.
 
 ## Pilot table (baseline and +4% sunlight)
 
@@ -27,11 +27,11 @@ ocean, the seasonal mean for the air). Outflows are the water that leaves each r
 
 ## Land rows: balances and interval sensitivity (baseline)
 
-| Reservoir | Opening (km³) | Closing (km³) | Storage change / exits | Re-derived imbalance (m³) | Guard loss (m³) | 5-year residence time (years) |
+| Reservoir | Opening (km³) | Closing (km³) | Storage change / exits | Re-derived imbalance (m³) | Guard loss (m³) | 5-year residence time (years, only when that interval also qualifies) |
 |---|---:|---:|---:|---:|---:|---:|
 | Rivers | 232 | 381.2 | 0.00415 | +0.00555 | 0 | 0.008301 |
-| Lakes and lake ice | 0 | 1.719e+04 | 11.2 | +0.00195 | 0 | 8.135 |
-| Glaciers and ice sheets | 2.175e+07 | 2.172e+07 | 0.798 | -4 | 0 | 433.9 |
+| Lakes and lake ice | 0 | 1.719e+04 | 11.2 | +0.00195 | 0 | - |
+| Glaciers and ice sheets | 2.175e+07 | 2.172e+07 | 0.798 | -4 | 0 | - |
 
 Only the rivers qualify. The ETOPO bootstrap starts the lakes empty (they fill during the year) and starts the ice from the
 ETOPO surface-minus-bed difference, far out of balance with the model's own climate, so the ice drains. Both rows show their
@@ -49,11 +49,18 @@ The rivers' 1-year and 5-year residence times agree to 2.7%.
    rain is damped 0.5 toward its input (undamped, a generated world falls into a two-pass cycle). The residence-time rules are bounds
    (atmosphere under 0.05 day, others within 0.5%) with no display-equality test, which a 0.02% change across a rounding edge defeats.
    Pass-to-pass rain change (%), baseline: -, 2.94, 1.36, 0.76, 0.48, 0.33; +4%: -, 3.24, 1.54, 0.82, 0.52, 0.34, 0.27.
-3. **Ocean boundary.** The moisture grid's ocean and the connected ocean that holds the stock disagree on 0.00% (baseline) and
-   0.00% (+4%) of ocean evaporation, inside the 1% limit.
+3. **Ocean boundary.** The moisture grid's ocean and the connected ocean that holds the stock are checked in both directions: connected-ocean
+   evaporation the moisture grid calls land (which the quotient would drop) and moisture-ocean evaporation the connected ocean excludes
+   (enclosed basins). Both are 0.00% in both scenarios, inside the 1% limit for each.
 4. **Groundwater.** `groundwater_share` is 0.0, so the bypass is 0 m³; the row reads
    "Water stored underground: not modelled".
 5. **Atmosphere.** Seasonal residence times (days), baseline 6.0552, 6.0886; +4% 6.0843, 6.1178. The annual value is the ratio of seasonal means.
+
+## Stock provenance
+
+The river row's opening stock is the routing ledger's own `initial_storage_m3` (232 km³ at baseline), which the solve reconstructs from
+the previous state. `pilot.json` also records `saved_plates_river_water_m3` and `saved_plates_lake_water_m3` (both 0 here): what the
+saved plates hold before any hydrology has run. They differ because the ETOPO bootstrap stores no standing river or lake water.
 
 ## What the engine cannot honestly show
 
