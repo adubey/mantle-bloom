@@ -162,7 +162,7 @@ Rebuilding the dataset with the map reproduced every number of the settled datas
 The page is `frontend/src/lessons/water/` (see `docs/lessons.md`, "The water lesson's page"). Nothing in it simulates:
 every number is read from the committed dataset through `GET /public/lessons/water`.
 
-### What the lesson shows (the committed datasets, engine revision `be2018c741`, preparation date 2026-12-23)
+### What the lesson shows (the committed datasets, engine revision `381384e6f9`, preparation date 2026-12-23)
 
 Earth (settled; `water_lesson.json`):
 
@@ -213,7 +213,7 @@ Dockerfile copies whole. The measuring script pauses 11 seconds between groups o
 
 `browser_walkthrough.py` starts its own hosted process and its own headless Firefox (a throwaway profile, free ports), then walks
 the lesson on both planets at 1200 px and 420 px: the opening screen with the planet choice, then each of the six steps, plus
-Explore at -4% sunlight (36 screenshots). Its report is `browser_walkthrough.json`. At milestone 12:
+Explore at -4% sunlight (44 screenshots). Its report is `browser_walkthrough.json`. At milestone 12:
 
 - Every step was reached on both planets at both widths; the page never scrolled sideways.
 - The planet picture is on screen at steps 1, 2, 4 and 6 and is painted (73% of its canvas is globe); it is absent at steps 3 and 5,
@@ -222,6 +222,12 @@ Explore at -4% sunlight (36 screenshots). Its report is `browser_walkthrough.jso
   screenshots had opened the made-up planet on mostly ocean.
 - Screenshots of the steps were read at displayed size. The made-up planet is a large supercontinent with many lakes and broad ice
   sheets, which looks very unlike Earth; the owner should confirm that is acceptable (see the owner items).
+
+- The walkthrough picks the largest river at -4% and +4% and records its readout: on Earth it carries 38,000 then 100,000 m3/s into a
+  lake, on the made-up planet 79,000 then 140,000 m3/s into the ocean, so the readout follows the sunlight. It does not select
+  Earth's river 3 (32,448 m3/s today, 719 at -2%, 88 at -4%) or river 17 (14,482 today, 31 at -4%): the flows are in the dataset, and
+  the pattern (a basin that stops spilling when it is colder) is what the model does with lakes held at their settled size. The owner
+  should decide whether the readout needs a sentence for a river whose flow nearly stops.
 
 Still not done: the lesson was not read by an uncoached student, and a screen reader and the keyboard route (arrow keys on the globe,
 Tab through the legend and table) were exercised only by tests, not by hand.
