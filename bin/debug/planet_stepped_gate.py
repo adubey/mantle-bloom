@@ -28,7 +28,9 @@ import json
 import math
 import pickle
 import statistics
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -839,11 +841,8 @@ def _mean_metric(rows: list[dict], key: str, metric_key: str = "metrics") -> flo
     return statistics.mean(values) if values else None
 
 
-def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
-    entries = cohort_entries(cohort, args.max_worlds)
-    if not entries:
-        entries = [{"seed": int(args.seed if args.seed is not None else 11), "node_density": 1}]
-    worlds = {
+def _g7_worlds() -> dict:
+    return {
         "small_high_g": {
             "planet_radius_km": 0.5 * planet.EARTH_RADIUS_KM,
             "surface_gravity_m_s2": 2.0 * planet.EARTH_GRAVITY_M_S2,
@@ -854,6 +853,16 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         },
         "earth_control": {},
     }
+
+
+def _g7_entries(args: argparse.Namespace, cohort: str) -> list[dict]:
+    entries = cohort_entries(cohort, args.max_worlds)
+    if not entries:
+        entries = [{"seed": int(args.seed if args.seed is not None else 11), "node_density": 1}]
+    return entries
+
+
+def _g7_checkpoint_context(args: argparse.Namespace, cohort: str):
     ckpt_path = getattr(args, "checkpoint", None)
     ckpt = load_checkpoint(ckpt_path)
     g7_config = checkpoint_config(args, mode="g7", cohort=cohort)
@@ -862,100 +871,193 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
     saved_worlds = dict(ckpt.get("worlds", {})) if isinstance(ckpt.get("worlds"), dict) else {}
     saved_density = dict(ckpt.get("density", {})) if isinstance(ckpt.get("density"), dict) else {}
 
-    def _write_g7_checkpoint():
+    def write_checkpoint():
         if ckpt_path is not None:
             save_checkpoint(ckpt_path, {
                 "config": g7_config, "worlds": saved_worlds, "density": saved_density,
             })
 
-    rows = []
-    for label, overrides in worlds.items():
-        for index, entry in enumerate(entries):
-            seed = int(entry["seed"])
-            world_key = f"{label}:{index}:{seed}"
-            if world_key in saved_worlds:
-                rows.append(dict(saved_worlds[world_key], resumed=True))
-                print(f"g7 world {label} seed={seed} resumed", file=sys.stderr)
-                continue
-            expected_node_density = (
-                float(args.node_density) if args.node_density is not None
-                else float(entry.get("node_density", 1.0))
-            )
-            world, start_meta = prepare_starting_world(
-                entry,
-                generate_fn=lambda opts, seed=seed: _generate(seed, args, entry=entry, **opts),
-                overrides=overrides,
-                max_age_myr=args.max_age_myr,
-                age_step_years=float(args.age_step_years),
-                allow_save=False,
-                expected_node_density=expected_node_density,
-                expected_climate_density=1.0 if args.climate_density is None else float(args.climate_density),
-                expected_fluid_density=1.0 if args.fluid_density is None else float(args.fluid_density),
-                cache_dir=getattr(args, "start_cache", None),
-                cache_tag="stepped",
-            )
-            start_age = float(world.elapsed_years)
-            one_myr = _fork_world(world)
-            five_myr = _fork_world(world)
-            one_trace = _new_trace(one_myr)
-            five_trace = _new_trace(five_myr)
-            started = time.perf_counter()
-            _step_schedule(one_myr, float(args.g7_total_years), int(args.g7_fine_steps), trace=one_trace)
-            runtime_one = time.perf_counter() - started
-            started = time.perf_counter()
-            _step_schedule(five_myr, float(args.g7_total_years), int(args.g7_coarse_steps), trace=five_trace)
-            runtime_five = time.perf_counter() - started
-            metrics = _metrics(one_myr, since_elapsed_years=start_age)
-            coarse_metrics = _metrics(five_myr, since_elapsed_years=start_age)
-            # Event logs are capped at MAX_EVENT_LOG_LENGTH; the per-step trace counts are the
-            # authoritative schedule-level split/merge totals.
-            metrics["split_events"] = one_trace["split_events"]
-            metrics["merge_events"] = one_trace["merge_events"]
-            coarse_metrics["split_events"] = five_trace["split_events"]
-            coarse_metrics["merge_events"] = five_trace["merge_events"]
-            relative_differences = {
-                key: _relative_difference(metrics[key], coarse_metrics[key])
-                for key in (
-                    "global_mean_air_temperature_c", "ice_fraction", "precipitation_mean_mm",
-                    "land_fraction", "plate_speed_mean_cm_per_yr", "relief_p95_m",
-                )
-            }
-            ledgers = _ledgers(one_myr)
-            coarse_ledgers = _ledgers(five_myr)
-            rendered = _render_all_views(one_myr, int(args.render_width), int(args.render_height))
-            passed = bool(
-                metrics["finite"] and metrics["temperatures_in_0_800k"]
-                and coarse_metrics["finite"] and coarse_metrics["temperatures_in_0_800k"]
-                and _trace_passed(one_trace) and _trace_passed(five_trace)
-                and bool(rendered) and all(item.get("ok") for item in rendered.values())
-            )
-            row = {
-                "label": label,
-                "overrides": overrides,
-                "seed": seed,
-                "node_density": float(world.node_density),
-                "start": start_meta,
-                "metrics": metrics,
-                "coarse_metrics": coarse_metrics,
-                "relative_differences": relative_differences,
-                "fine_trace": one_trace,
-                "coarse_trace": five_trace,
-                "ledgers": ledgers,
-                "coarse_ledgers": coarse_ledgers,
-                "runtime_seconds": runtime_one,
-                "coarse_runtime_seconds": runtime_five,
-                "rendered": rendered,
-                "pass": passed,
-                "resumed": False,
-            }
-            rows.append(row)
-            saved_worlds[world_key] = row
-            _write_g7_checkpoint()
-            print(
-                f"g7 world {label} seed={seed} density={world.node_density} pass={passed}",
-                file=sys.stderr,
-            )
+    return saved_worlds, saved_density, write_checkpoint
 
+
+def _g7_world_row(
+    args: argparse.Namespace, label: str, overrides: dict, entry: dict, index: int,
+) -> dict:
+    seed = int(entry["seed"])
+    expected_node_density = (
+        float(args.node_density) if args.node_density is not None
+        else float(entry.get("node_density", 1.0))
+    )
+    world, start_meta = prepare_starting_world(
+        entry,
+        generate_fn=lambda opts, seed=seed: _generate(seed, args, entry=entry, **opts),
+        overrides=overrides,
+        max_age_myr=args.max_age_myr,
+        age_step_years=float(args.age_step_years),
+        allow_save=False,
+        expected_node_density=expected_node_density,
+        expected_climate_density=1.0 if args.climate_density is None else float(args.climate_density),
+        expected_fluid_density=1.0 if args.fluid_density is None else float(args.fluid_density),
+        cache_dir=getattr(args, "start_cache", None),
+        cache_tag="stepped",
+    )
+    start_age = float(world.elapsed_years)
+    one_myr = _fork_world(world)
+    five_myr = _fork_world(world)
+    one_trace = _new_trace(one_myr)
+    five_trace = _new_trace(five_myr)
+    started = time.perf_counter()
+    _step_schedule(one_myr, float(args.g7_total_years), int(args.g7_fine_steps), trace=one_trace)
+    runtime_one = time.perf_counter() - started
+    started = time.perf_counter()
+    _step_schedule(five_myr, float(args.g7_total_years), int(args.g7_coarse_steps), trace=five_trace)
+    runtime_five = time.perf_counter() - started
+    metrics = _metrics(one_myr, since_elapsed_years=start_age)
+    coarse_metrics = _metrics(five_myr, since_elapsed_years=start_age)
+    # Event logs are capped at MAX_EVENT_LOG_LENGTH; the per-step trace counts are the
+    # authoritative schedule-level split/merge totals.
+    metrics["split_events"] = one_trace["split_events"]
+    metrics["merge_events"] = one_trace["merge_events"]
+    coarse_metrics["split_events"] = five_trace["split_events"]
+    coarse_metrics["merge_events"] = five_trace["merge_events"]
+    relative_differences = {
+        key: _relative_difference(metrics[key], coarse_metrics[key])
+        for key in (
+            "global_mean_air_temperature_c", "ice_fraction", "precipitation_mean_mm",
+            "land_fraction", "plate_speed_mean_cm_per_yr", "relief_p95_m",
+        )
+    }
+    ledgers = _ledgers(one_myr)
+    coarse_ledgers = _ledgers(five_myr)
+    rendered = _render_all_views(one_myr, int(args.render_width), int(args.render_height))
+    passed = bool(
+        metrics["finite"] and metrics["temperatures_in_0_800k"]
+        and coarse_metrics["finite"] and coarse_metrics["temperatures_in_0_800k"]
+        and _trace_passed(one_trace) and _trace_passed(five_trace)
+        and bool(rendered) and all(item.get("ok") for item in rendered.values())
+    )
+    return {
+        "label": label,
+        "overrides": overrides,
+        "entry_index": index,
+        "seed": seed,
+        "node_density": float(world.node_density),
+        "start": start_meta,
+        "metrics": metrics,
+        "coarse_metrics": coarse_metrics,
+        "relative_differences": relative_differences,
+        "fine_trace": one_trace,
+        "coarse_trace": five_trace,
+        "ledgers": ledgers,
+        "coarse_ledgers": coarse_ledgers,
+        "runtime_seconds": runtime_one,
+        "coarse_runtime_seconds": runtime_five,
+        "rendered": rendered,
+        "pass": passed,
+        "resumed": False,
+    }
+
+
+def _g7_density_row(
+    args: argparse.Namespace, label: str, overrides: dict, entry: dict, density: float,
+) -> dict:
+    seed = int(entry["seed"])
+    world, start_meta = prepare_starting_world(
+        entry,
+        generate_fn=lambda opts, seed=seed, density=density: _generate(
+            seed, args, entry=entry, node_density=density, **opts,
+        ),
+        overrides=overrides,
+        max_age_myr=args.max_age_myr,
+        age_step_years=float(args.age_step_years),
+        allow_save=False,
+        expected_node_density=density,
+        expected_climate_density=1.0 if args.climate_density is None else float(args.climate_density),
+        expected_fluid_density=1.0 if args.fluid_density is None else float(args.fluid_density),
+        cache_dir=getattr(args, "start_cache", None),
+        cache_tag="stepped",
+    )
+    start_age = float(world.elapsed_years)
+    trace = _new_trace(world)
+    started = time.perf_counter()
+    _step_schedule(
+        world, float(args.world_step_years) * int(args.world_steps), int(args.world_steps),
+        trace=trace,
+    )
+    runtime = time.perf_counter() - started
+    metrics = _metrics(world, since_elapsed_years=start_age)
+    metrics["split_events"] = trace["split_events"]
+    metrics["merge_events"] = trace["merge_events"]
+    ledgers = _ledgers(world)
+    rendered = _render_all_views(world, int(args.render_width), int(args.render_height))
+    actual_density = float(world.node_density)
+    passed = bool(
+        metrics["finite"] and _trace_passed(trace)
+        and bool(rendered) and all(item.get("ok") for item in rendered.values())
+        and abs(actual_density - density) <= 1e-9
+    )
+    return {
+        "label": label,
+        "overrides": overrides,
+        "seed": seed,
+        "node_density": actual_density,
+        "requested_node_density": density,
+        "start": start_meta,
+        "elapsed_years": float(world.elapsed_years),
+        "metrics": metrics,
+        "trace": trace,
+        "ledgers": ledgers,
+        "runtime_seconds": runtime,
+        "rendered": rendered,
+        "pass": passed,
+        "resumed": False,
+    }
+
+
+def _g7_density_summary(
+    worlds: dict, density_rows: list[dict], skip_node_density: bool,
+) -> dict:
+    if skip_node_density:
+        return {}
+    summary = {}
+    for label, overrides in worlds.items():
+        by_density = {
+            float(row["requested_node_density"]): row
+            for row in density_rows if row["label"] == label
+        }
+        low, high = by_density.get(1.0), by_density.get(4.0)
+        if low is None or high is None:
+            continue
+        summary[label] = {
+            "label": label,
+            "overrides": overrides,
+            "seed": int(low["seed"]),
+            "actual_densities": [low["node_density"], high["node_density"]],
+            "pair_valid": (
+                abs(low["node_density"] - 1.0) <= 1e-9
+                and abs(high["node_density"] - 4.0) <= 1e-9
+            ),
+            "relief_p95_delta_m": high["metrics"]["relief_p95_m"] - low["metrics"]["relief_p95_m"],
+            "land_fraction_delta": high["metrics"]["land_fraction"] - low["metrics"]["land_fraction"],
+            "ledger_max_relative_delta": max(
+                abs(high["ledgers"][key] - low["ledgers"][key])
+                for key in (
+                    "continental_balance_relative", "craton_balance_relative",
+                    "water_balance_relative",
+                )
+            ),
+            "runtime_ratio_4_over_1": (
+                high["runtime_seconds"] / low["runtime_seconds"]
+                if low["runtime_seconds"] > 0.0 else None
+            ),
+        }
+    return summary
+
+
+def _summarize_g7(
+    args: argparse.Namespace, cohort: str, entries: list[dict], worlds: dict,
+    rows: list[dict], density_rows: list[dict],
+) -> dict:
     by_label = {label: [row for row in rows if row["label"] == label] for label in worlds}
     earth = by_label["earth_control"]
 
@@ -1036,96 +1138,9 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
 
     runtime_rows = runtime_for("runtime_seconds")
     runtime_coarse = runtime_for("coarse_runtime_seconds")
-
-    density_rows = []
-    density_summary = {}
-    if not args.skip_node_density:
-        entry = entries[0]
-        seed = int(entry["seed"])
-        for label, overrides in worlds.items():
-            by_density = {}
-            for density in (1.0, 4.0):
-                density_key = f"{label}:{density:g}"
-                if density_key in saved_density:
-                    row = dict(saved_density[density_key], resumed=True)
-                    density_rows.append(row)
-                    by_density[density] = row
-                    print(f"g7 node-density world label={label} density={density} resumed", file=sys.stderr)
-                    continue
-                world, start_meta = prepare_starting_world(
-                    entry,
-                    generate_fn=lambda opts, seed=seed, density=density: _generate(
-                        seed, args, entry=entry, node_density=density, **opts,
-                    ),
-                    overrides=overrides,
-                    max_age_myr=args.max_age_myr,
-                    age_step_years=float(args.age_step_years),
-                    allow_save=False,
-                    expected_node_density=density,
-                    expected_climate_density=1.0 if args.climate_density is None else float(args.climate_density),
-                    expected_fluid_density=1.0 if args.fluid_density is None else float(args.fluid_density),
-                    cache_dir=getattr(args, "start_cache", None),
-                    cache_tag="stepped",
-                )
-                start_age = float(world.elapsed_years)
-                trace = _new_trace(world)
-                started = time.perf_counter()
-                _step_schedule(world, float(args.world_step_years) * int(args.world_steps), int(args.world_steps), trace=trace)
-                runtime = time.perf_counter() - started
-                metrics = _metrics(world, since_elapsed_years=start_age)
-                metrics["split_events"] = trace["split_events"]
-                metrics["merge_events"] = trace["merge_events"]
-                ledgers = _ledgers(world)
-                rendered = _render_all_views(world, int(args.render_width), int(args.render_height))
-                actual_density = float(world.node_density)
-                passed = bool(
-                    metrics["finite"] and _trace_passed(trace)
-                    and bool(rendered) and all(item.get("ok") for item in rendered.values())
-                    and abs(actual_density - density) <= 1e-9
-                )
-                row = {
-                    "label": label,
-                    "overrides": overrides,
-                    "seed": seed,
-                    "node_density": actual_density,
-                    "requested_node_density": density,
-                    "start": start_meta,
-                    "elapsed_years": float(world.elapsed_years),
-                    "metrics": metrics,
-                    "trace": trace,
-                    "ledgers": ledgers,
-                    "runtime_seconds": runtime,
-                    "rendered": rendered,
-                    "pass": passed,
-                    "resumed": False,
-                }
-                density_rows.append(row)
-                by_density[density] = row
-                saved_density[density_key] = row
-                _write_g7_checkpoint()
-                print(f"g7 node-density world label={label} density={density} pass={passed}", file=sys.stderr)
-            low, high = by_density[1.0], by_density[4.0]
-            pair_valid = (
-                abs(low["node_density"] - 1.0) <= 1e-9
-                and abs(high["node_density"] - 4.0) <= 1e-9
-            )
-            density_summary[label] = {
-                "label": label,
-                "overrides": overrides,
-                "seed": seed,
-                "actual_densities": [low["node_density"], high["node_density"]],
-                "pair_valid": pair_valid,
-                "relief_p95_delta_m": high["metrics"]["relief_p95_m"] - low["metrics"]["relief_p95_m"],
-                "land_fraction_delta": high["metrics"]["land_fraction"] - low["metrics"]["land_fraction"],
-                "ledger_max_relative_delta": max(
-                    abs(high["ledgers"][key] - low["ledgers"][key])
-                    for key in ("continental_balance_relative", "craton_balance_relative", "water_balance_relative")
-                ),
-                "runtime_ratio_4_over_1": (
-                    high["runtime_seconds"] / low["runtime_seconds"] if low["runtime_seconds"] > 0.0 else None
-                ),
-            }
-
+    density_summary = _g7_density_summary(
+        worlds, density_rows, bool(getattr(args, "skip_node_density", False)),
+    )
     checks = {
         "g7_worlds_valid": all(row["pass"] for row in rows),
         "upper_tail_relief_direction": relief_direction,
@@ -1156,7 +1171,10 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         "dynamics_coarse": dynamics_coarse,
         "runtime": runtime_rows,
         "runtime_coarse": runtime_coarse,
-        "zero_event_policy": "When Earth records zero split/merge events, any nonnegative label count passes; otherwise the count ratio must stay within 0.25-4x.",
+        "zero_event_policy": (
+            "When Earth records zero split/merge events, any nonnegative label count passes; "
+            "otherwise the count ratio must stay within 0.25-4x."
+        ),
         "node_density_sensitivity": density_rows,
         "node_density_sensitivity_summary": density_summary,
         "node_density_sensitivity_skipped": bool(args.skip_node_density),
@@ -1164,6 +1182,212 @@ def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
         "pass": all(checks.values()),
     }
 
+
+def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
+    entries = _g7_entries(args, cohort)
+    worlds = _g7_worlds()
+    saved_worlds, saved_density, write_checkpoint = _g7_checkpoint_context(args, cohort)
+    rows = []
+    for label, overrides in worlds.items():
+        for index, entry in enumerate(entries):
+            seed = int(entry["seed"])
+            world_key = f"{label}:{index}:{seed}"
+            if world_key in saved_worlds:
+                rows.append(dict(saved_worlds[world_key], resumed=True))
+                print(f"g7 world {label} seed={seed} resumed", file=sys.stderr)
+                continue
+            row = _g7_world_row(args, label, overrides, entry, index)
+            rows.append(row)
+            saved_worlds[world_key] = row
+            write_checkpoint()
+            print(
+                f"g7 world {label} seed={seed} density={row['node_density']} pass={row['pass']}",
+                file=sys.stderr,
+            )
+    density_rows = []
+    if not args.skip_node_density:
+        entry = entries[0]
+        seed = int(entry["seed"])
+        for label, overrides in worlds.items():
+            for density in (1.0, 4.0):
+                density_key = f"{label}:{density:g}"
+                if density_key in saved_density:
+                    row = dict(saved_density[density_key], resumed=True)
+                    density_rows.append(row)
+                    print(
+                        f"g7 node-density world label={label} density={density} resumed",
+                        file=sys.stderr,
+                    )
+                    continue
+                row = _g7_density_row(args, label, overrides, entry, density)
+                density_rows.append(row)
+                saved_density[density_key] = row
+                write_checkpoint()
+                print(
+                    f"g7 node-density world label={label} density={density} pass={row['pass']}",
+                    file=sys.stderr,
+                )
+    return _summarize_g7(args, cohort, entries, worlds, rows, density_rows)
+
+
+def _g7_shard_indices(entries: list[dict], shard_index: int, shard_count: int) -> list[int]:
+    return [index for index in range(len(entries)) if index % shard_count == shard_index]
+
+
+def _g7_shard_density_tasks(
+    worlds: dict, shard_index: int, shard_count: int,
+) -> list[tuple[str, dict, float]]:
+    tasks = [(label, overrides, density) for label, overrides in worlds.items() for density in (1.0, 4.0)]
+    return [task for index, task in enumerate(tasks) if index % shard_count == shard_index]
+
+
+def _run_g7_shard(args: argparse.Namespace, cohort: str) -> dict:
+    entries = _g7_entries(args, cohort)
+    worlds = _g7_worlds()
+    shard_index = int(args.g7_shard_index)
+    shard_count = int(args.g7_shard_count)
+    if not 0 <= shard_index < shard_count:
+        raise ValueError(f"invalid G7 shard {shard_index}/{shard_count}")
+    saved_worlds, saved_density, write_checkpoint = _g7_checkpoint_context(args, cohort)
+    rows = []
+    for label, overrides in worlds.items():
+        for index in _g7_shard_indices(entries, shard_index, shard_count):
+            entry = entries[index]
+            seed = int(entry["seed"])
+            world_key = f"{label}:{index}:{seed}"
+            if world_key in saved_worlds:
+                rows.append(dict(saved_worlds[world_key], resumed=True))
+                print(
+                    f"g7 shard {shard_index}/{shard_count} world {label} seed={seed} resumed",
+                    file=sys.stderr,
+                )
+                continue
+            row = _g7_world_row(args, label, overrides, entry, index)
+            rows.append(row)
+            saved_worlds[world_key] = row
+            write_checkpoint()
+            print(
+                f"g7 shard {shard_index}/{shard_count} world {label} seed={seed} "
+                f"density={row['node_density']} pass={row['pass']}",
+                file=sys.stderr,
+            )
+    density_rows = []
+    if not args.skip_node_density:
+        entry = entries[0]
+        for label, overrides, density in _g7_shard_density_tasks(worlds, shard_index, shard_count):
+            density_key = f"{label}:{density:g}"
+            if density_key in saved_density:
+                row = dict(saved_density[density_key], resumed=True)
+                density_rows.append(row)
+                continue
+            row = _g7_density_row(args, label, overrides, entry, density)
+            density_rows.append(row)
+            saved_density[density_key] = row
+            write_checkpoint()
+            print(
+                f"g7 shard {shard_index}/{shard_count} node-density label={label} "
+                f"density={density} pass={row['pass']}",
+                file=sys.stderr,
+            )
+    return {"worlds": rows, "density_rows": density_rows}
+
+
+def _g7_child_argv(
+    args: argparse.Namespace, cohort: str, shard_index: int, shard_count: int,
+    out_path: Path, checkpoint_path: Path | None,
+) -> list[str]:
+    argv = [sys.executable, str(Path(__file__).resolve()), "--mode", "g7", "--cohort", cohort]
+    for flag, attr in (
+        ("--max-worlds", "max_worlds"), ("--seed", "seed"),
+        ("--node-density", "node_density"), ("--climate-density", "climate_density"),
+        ("--fluid-density", "fluid_density"), ("--max-age-myr", "max_age_myr"),
+        ("--age-step-years", "age_step_years"), ("--world-step-years", "world_step_years"),
+        ("--world-steps", "world_steps"), ("--g7-total-years", "g7_total_years"),
+        ("--g7-fine-steps", "g7_fine_steps"), ("--g7-coarse-steps", "g7_coarse_steps"),
+        ("--render-width", "render_width"), ("--render-height", "render_height"),
+    ):
+        value = getattr(args, attr, None)
+        if value is not None:
+            argv.extend([flag, str(value)])
+    if getattr(args, "skip_node_density", False):
+        argv.append("--skip-node-density")
+    if getattr(args, "start_cache", None) is not None:
+        argv.extend(["--start-cache", str(args.start_cache)])
+    if checkpoint_path is not None:
+        argv.extend(["--checkpoint", str(checkpoint_path)])
+    argv.extend([
+        "--g7-workers", "1", "--g7-shard-index", str(shard_index),
+        "--g7-shard-count", str(shard_count), "--out", str(out_path),
+    ])
+    return argv
+
+
+def _merge_g7_shards(
+    entries: list[dict], worlds: dict, payloads: list[dict], skip_node_density: bool,
+) -> tuple[list[dict], list[dict]]:
+    world_lookup = {}
+    for payload in payloads:
+        for row in payload.get("worlds", []):
+            world_lookup[(row["label"], int(row["entry_index"]), int(row["seed"]))] = row
+    rows = []
+    for label in worlds:
+        for index, entry in enumerate(entries):
+            key = (label, index, int(entry["seed"]))
+            if key not in world_lookup:
+                raise RuntimeError(f"G7 shard merge missing world row {key}")
+            rows.append(world_lookup[key])
+    density_lookup = {
+        (row["label"], float(row["requested_node_density"])): row
+        for payload in payloads for row in payload.get("density_rows", [])
+    }
+    density_rows = []
+    if not skip_node_density:
+        for label in worlds:
+            for density in (1.0, 4.0):
+                key = (label, density)
+                if key not in density_lookup:
+                    raise RuntimeError(f"G7 shard merge missing density row {key}")
+                density_rows.append(density_lookup[key])
+    return rows, density_rows
+
+
+def _run_g7_parallel(args: argparse.Namespace, cohort: str) -> dict:
+    entries = _g7_entries(args, cohort)
+    worlds = _g7_worlds()
+    workers = int(args.g7_workers)
+    if workers < 1:
+        raise ValueError("--g7-workers must be >= 1")
+    checkpoint = getattr(args, "checkpoint", None)
+    processes = []
+    shard_paths = []
+    with tempfile.TemporaryDirectory(prefix="planet-g7-shards-") as tmpdir:
+        for shard_index in range(workers):
+            out_path = Path(tmpdir) / f"shard-{shard_index}.json"
+            checkpoint_path = (
+                Path(f"{checkpoint}.shard{shard_index}") if checkpoint is not None else None
+            )
+            argv = _g7_child_argv(
+                args, cohort, shard_index, workers, out_path, checkpoint_path,
+            )
+            processes.append(subprocess.Popen(argv))
+            shard_paths.append(out_path)
+        failed = []
+        for index, process in enumerate(processes):
+            code = process.wait()
+            if code != 0:
+                failed.append((index, code))
+        if failed:
+            raise RuntimeError(f"G7 shard worker(s) failed: {failed}")
+        payloads = [
+            json.loads(path.read_text(encoding="utf-8"))["g7_shard"]
+            for path in shard_paths
+        ]
+    rows, density_rows = _merge_g7_shards(
+        entries, worlds, payloads, bool(getattr(args, "skip_node_density", False)),
+    )
+    result = _summarize_g7(args, cohort, entries, worlds, rows, density_rows)
+    result["workers"] = workers
+    return result
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1192,6 +1416,12 @@ def main() -> int:
         "--checkpoint", type=Path, default=None,
         help="Per-world checkpoint JSON; resumes matching completed worlds and updates after each.",
     )
+    parser.add_argument(
+        "--g7-workers", type=int, default=1,
+        help="Run G7 rows in N parallel shard processes (default 1 = in-process).",
+    )
+    parser.add_argument("--g7-shard-index", type=int, default=-1, help=argparse.SUPPRESS)
+    parser.add_argument("--g7-shard-count", type=int, default=1, help=argparse.SUPPRESS)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     started = time.perf_counter()
@@ -1209,6 +1439,7 @@ def main() -> int:
         "max_worlds": args.max_worlds,
         "start_cache_enabled": args.start_cache is not None,
         "checkpoint_enabled": args.checkpoint is not None,
+        "g7_workers": args.g7_workers,
         "seeds": [],
         "sections": {},
     }
@@ -1225,10 +1456,18 @@ def main() -> int:
         report["worlds"] = _run_worlds(args)
         report["sections"]["worlds"] = report["worlds"]["pass"]
         report["seeds"].extend(report["worlds"]["seeds"])
-    if args.mode in ("g7",):
-        report["g7"] = _run_g7(args, args.cohort)
-        report["sections"]["g7"] = report["g7"]["pass"]
-        report["seeds"].extend(report["g7"]["seeds"])
+    if args.mode == "g7":
+        if args.g7_shard_index >= 0:
+            report["g7_shard"] = _run_g7_shard(args, args.cohort)
+            report["sections"]["g7_shard"] = True
+            report["seeds"].extend(int(row["seed"]) for row in report["g7_shard"]["worlds"])
+        else:
+            if args.g7_workers > 1:
+                report["g7"] = _run_g7_parallel(args, args.cohort)
+            else:
+                report["g7"] = _run_g7(args, args.cohort)
+            report["sections"]["g7"] = report["g7"]["pass"]
+            report["seeds"].extend(report["g7"]["seeds"])
     report["seeds"] = sorted(set(report["seeds"]))
     report["pass"] = all(report["sections"].values()) if report["sections"] else True
     report["elapsed_seconds"] = time.perf_counter() - started

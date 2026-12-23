@@ -579,3 +579,71 @@ def test_water_ledger_gate_measures_flooded_lake_export_and_detects_loss(monkeyp
     lake.residual_m3 = 1e13
     assert stepped._ledgers(world)["water_balance_relative"] == pytest.approx(0.01)
     assert not stepped._ledgers(world)["all_within_1e-6"]
+
+
+def _g7_args(**overrides):
+    base = dict(
+        max_worlds=None, seed=None, node_density=None, climate_density=None,
+        fluid_density=None, max_age_myr=None, age_step_years=1_000_000.0,
+        world_step_years=20_000.0, world_steps=10, g7_total_years=50_000_000.0,
+        g7_fine_steps=50, g7_coarse_steps=10, skip_node_density=False,
+        render_width=96, render_height=48, start_cache=None, checkpoint=None,
+        g7_workers=1, g7_shard_index=0, g7_shard_count=1,
+    )
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+def test_g7_shards_partition_world_and_density_tasks(tmp_path, monkeypatch):
+    entries = [{"seed": 11, "node_density": 1}, {"seed": 22, "node_density": 1}]
+    monkeypatch.setattr(stepped, "_g7_entries", lambda args, cohort: entries)
+    monkeypatch.setattr(
+        stepped, "_g7_world_row",
+        lambda args, label, overrides, entry, index: {
+            "label": label, "entry_index": index, "seed": int(entry["seed"]),
+            "node_density": 1.0, "pass": True,
+        },
+    )
+    monkeypatch.setattr(
+        stepped, "_g7_density_row",
+        lambda args, label, overrides, entry, density: {
+            "label": label, "requested_node_density": density, "seed": int(entry["seed"]),
+            "pass": True,
+        },
+    )
+    shards = []
+    for shard_index in range(2):
+        args = _g7_args(g7_shard_index=shard_index, g7_shard_count=2)
+        shards.append(stepped._run_g7_shard(args, "smoke"))
+    world_keys = [
+        (row["label"], row["entry_index"], row["seed"])
+        for shard in shards for row in shard["worlds"]
+    ]
+    assert len(world_keys) == len(set(world_keys)) == 6
+    density_keys = [
+        (row["label"], row["requested_node_density"])
+        for shard in shards for row in shard["density_rows"]
+    ]
+    assert len(density_keys) == len(set(density_keys)) == 6
+    rows, density_rows = stepped._merge_g7_shards(
+        entries, stepped._g7_worlds(), shards, skip_node_density=False,
+    )
+    assert len(rows) == 6 and len(density_rows) == 6
+    assert [(r["label"], r["entry_index"]) for r in rows[:3]] == [
+        ("small_high_g", 0), ("small_high_g", 1), ("large_low_g", 0),
+    ]
+
+
+def test_g7_child_argv_carries_shard_and_cache_options(tmp_path):
+    args = _g7_args(
+        start_cache=tmp_path / "cache", checkpoint=tmp_path / "ckpt.json",
+        g7_workers=3, g7_shard_index=1, g7_shard_count=3,
+    )
+    argv = stepped._g7_child_argv(
+        args, "eval20", 1, 3, tmp_path / "shard.json", tmp_path / "shard.ckpt",
+    )
+    assert "--g7-shard-index" in argv and argv[argv.index("--g7-shard-index") + 1] == "1"
+    assert argv[argv.index("--g7-shard-count") + 1] == "3"
+    assert argv[argv.index("--g7-workers") + 1] == "1"
+    assert argv[argv.index("--start-cache") + 1] == str(tmp_path / "cache")
+    assert argv[argv.index("--checkpoint") + 1] == str(tmp_path / "shard.ckpt")
