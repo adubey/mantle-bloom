@@ -1,0 +1,424 @@
+"""Run the engine for the "Where the water is" lesson and read its reservoirs (#1220).
+
+`run_scenario` takes a saved world's bytes and a change in sunlight, solves the climate until its
+recycling settles, runs hydrology over a stated interval, and returns one `Row` per reservoir via
+`reservoirs.py`. It is the offline half of the lesson: the lesson API serves the numbers it
+produces, never calls it. It changes no physics; it only calls the engine the way the live step
+does (`erosion.sample_climate_at_nodes` is the one shared sampling path).
+
+**Why several climate passes.** The moisture solve takes last time's rain as an input
+(`coupled_climate._previous_rain`, "lagged rain"), so one solve on a world saved at another
+sunlight carries the old climate's recycling. Each scenario therefore repeats the solve, feeding
+each pass the rain the previous one made (`lagged_rain_mm`), with a cold humidity start so saved
+or earlier-scenario humidity cannot leak in, until the rain and the residence times stop moving
+by more than the fixed tolerances below (`CONVERGENCE`). This reaches a self-consistent recycling
+response at fixed geography. It is not a long-term equilibrium of ice, lakes or ocean.
+
+**Each pass owns a fresh world.** `compute_hydrology` and `compute_climate` write to the world
+they are handed, so every arm loads the saved bytes again. No hydrology result is carried into
+the next climate pass.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+from .. import persistence, plates
+from ..elevation_lines import line_spacing_rad
+from . import climate, erosion, eustasy, hydrology, reservoirs as rs
+from .climate_grid import build_grid
+from .coupled_climate import _surface_overlap
+
+# Fixed before any measurement (#1220). Each of the last two comparisons must meet all of these.
+MIN_PASSES = 3
+MAX_PASSES = 8
+RAIN_L1_TOLERANCE = 1e-3  # relative change of the coarse annual rain field
+ATMOSPHERE_DAYS_TOLERANCE = 0.05  # model days; the displayed 0.1-day value must also hold
+OTHER_RESIDENCE_TOLERANCE = 5e-3  # relative change; the 3-significant-figure display must hold
+SOLVER_TIER_S3 = "S3"
+ATMOSPHERE_BALANCE_TOLERANCE_S3 = 1e-8
+ATMOSPHERE_BALANCE_TOLERANCE_OTHER = 1e-10
+
+# Pulls each pass's lagged rain back toward the input that made it. Undamped, the recycling feedback
+# settled into a two-pass cycle on a generated world (rain field swinging 0.17% between two states,
+# every residence time well inside its tolerance); 0.5 contracted steadily (#1220).
+DEFAULT_DAMPING = 0.5
+
+ROW_KEYS = ("atmosphere", "ocean", "rivers", "lakes", "ice")
+
+
+@dataclass
+class Row:
+    """One reservoir's measured stock, outflow and what the fixed rules allow."""
+
+    key: str
+    stock_m3: float | None
+    annual_outflow_m3: float | None
+    components_m3_per_year: dict[str, float]
+    status: str
+    reason: str
+    residence_years: float | None
+    storage_change_fraction: float | None = None
+    imbalance_m3: float | None = None
+    interval_years: float | None = None
+    longer_residence_years: float | None = None
+    notes: dict[str, float | str | bool] = field(default_factory=dict)
+
+
+@dataclass
+class PassRecord:
+    """What one climate pass produced, for the convergence evidence."""
+
+    index: int
+    rain_l1_change: float | None
+    rows: dict[str, Row]
+
+
+@dataclass
+class ScenarioResult:
+    change_pct: float
+    solar_multiplier: float
+    saved_solar_multiplier: float
+    interval_years: float
+    longer_interval_years: float | None
+    passes: list[PassRecord]
+    converged: bool
+    rows: dict[str, Row]
+    provenance: dict[str, object]
+
+
+def _significant(value: float | None, digits: int = 3) -> float | None:
+    return None if value is None else float(f"{value:.{digits}g}")
+
+
+def _qualified_value(row: Row) -> float | None:
+    return row.residence_years if row.status == rs.QUALIFIED else None
+
+
+def passes_converged(previous: PassRecord, current: PassRecord) -> bool:
+    """One comparison of two consecutive passes against the fixed tolerances."""
+    if current.rain_l1_change is None or current.rain_l1_change > RAIN_L1_TOLERANCE:
+        return False
+    for key in ROW_KEYS:
+        before, after = previous.rows[key], current.rows[key]
+        if before.status != after.status:
+            return False
+        a, b = _qualified_value(before), _qualified_value(after)
+        if a is None or b is None:
+            continue
+        if key == "atmosphere":
+            days_a, days_b = a * rs.DAYS_PER_YEAR, b * rs.DAYS_PER_YEAR
+            if abs(days_a - days_b) >= ATMOSPHERE_DAYS_TOLERANCE or round(days_a, 1) != round(days_b, 1):
+                return False
+        elif abs(a - b) > OTHER_RESIDENCE_TOLERANCE * max(abs(a), abs(b)) or _significant(a) != _significant(b):
+            return False
+    return True
+
+
+def converged(passes: list[PassRecord]) -> bool:
+    """The last two comparisons both meet the tolerances, so at least `MIN_PASSES` passes."""
+    if len(passes) < MIN_PASSES:
+        return False
+    return passes_converged(passes[-3], passes[-2]) and passes_converged(passes[-2], passes[-1])
+
+
+def rain_l1_change(previous: np.ndarray, current: np.ndarray) -> float:
+    """Relative L1 change of the coarse annual rain, `sum|new - old| / sum|old|`."""
+    scale = float(np.sum(np.abs(previous)))
+    if scale <= 0.0:
+        return 0.0 if float(np.sum(np.abs(current))) <= 0.0 else float("inf")
+    return float(np.sum(np.abs(current - previous)) / scale)
+
+
+def damped_lagged_rain(previous_input: np.ndarray | None, new_rain: np.ndarray | None, damping: float) -> np.ndarray | None:
+    """The next pass's lagged rain: the new rain, pulled back toward the input that made it by
+    `damping` (0 uses the new rain as is). Recycling is a step function of the Koppen class, so
+    an undamped feedback can swap between two states; damping is how such a cycle is resolved."""
+    if new_rain is None or previous_input is None or damping <= 0.0 or previous_input.shape != new_rain.shape:
+        return new_rain
+    return (1.0 - damping) * new_rain + damping * previous_input
+
+
+def _saved_lagged_rain(world) -> np.ndarray | None:
+    """The input the saved solve used, by the same-time convention `climate.rebuild_climate_cache`
+    follows: the lagged input when the clock has not moved, otherwise the cached rain."""
+    cache = getattr(world, "climate_cache", None)
+    history = getattr(cache, "moisture_history", None)
+    if history is None:
+        return None
+    if history.elapsed_years == world.elapsed_years:
+        return None if history.lagged_rain_mm is None else np.array(history.lagged_rain_mm, copy=True)
+    return np.array(history.rain_mm, copy=True)
+
+
+def _connected_ocean_on_grid(world, points, plates_in_order, grid_xyz: np.ndarray) -> np.ndarray:
+    """The connected world ocean, read from the nodes onto the climate grid by nearest node (the
+    direction `climate` itself resamples terrain onto its grid)."""
+    elevations = plates.collect_all_elevation(plates_in_order)
+    areas = plates.collect_all_accounting_areas_m2(plates_in_order, line_spacing_rad(world.node_density))
+    connected = np.asarray(eustasy._ocean_connected_mask(world, elevations, world.sea_level_m, areas), dtype=bool)
+    _, nearest = cKDTree(points).query(grid_xyz.reshape(-1, 3))
+    return connected[nearest].reshape(grid_xyz.shape[:2])
+
+
+def _moisture_grid_mask(surface, grid_mask: np.ndarray) -> np.ndarray:
+    """Apply `SeasonalSurface`'s own overlap and 50% rule to a climate-grid mask."""
+    overlap, cover = _surface_overlap(surface.wind_geometry.wind_nside, grid_mask.shape)
+    fine = (overlap @ grid_mask.ravel().astype(float)) / cover >= 0.5
+    return surface.geometry.restrict(fine.astype(float)) >= 0.5
+
+
+def _atmosphere_balance(solution) -> tuple[float, float]:
+    """(relative imbalance of evaporation against effective precipitation, tolerance)."""
+    water = solution.water
+    evap = float(np.sum(water.evaporation_kg_m2_s))
+    rain = float(np.sum(water.effective_precipitation_kg_m2_s))
+    scale = max(evap, rain)
+    tolerance = (ATMOSPHERE_BALANCE_TOLERANCE_S3 if solution.solver_tier == SOLVER_TIER_S3
+                 else ATMOSPHERE_BALANCE_TOLERANCE_OTHER)
+    return (0.0 if scale <= 0.0 else abs(evap - rain) / scale), tolerance
+
+
+@dataclass
+class AtmosphereRead:
+    annual: rs.AtmosphereAnnual
+    audit: rs.OceanMaskAudit
+    coarse_rain_mm: np.ndarray | None
+    seasonal_days: list[float | None]
+    balance_ok: bool
+    balance_worst: float
+    solver_tiers: list[str]
+
+
+def solve_climate(world, node_cloud, lagged_rain_mm, connected_grid):
+    """One climate solve with the moisture observer attached. Returns (fields, AtmosphereRead)."""
+    seen: dict[str, object] = {}
+
+    def observe(surface, result) -> None:
+        area = surface.geometry.coarse.pixel_area_m2
+        seasons = [
+            rs.atmosphere_season(
+                s.water.vapor_kg_m2, s.water.cloud_kg_m2, s.water.effective_precipitation_kg_m2_s,
+                s.water.evaporation_kg_m2_s, area,
+            )
+            for s in result.seasons
+        ]
+        connected = _moisture_grid_mask(surface, connected_grid)
+        seen["audit"] = rs.ocean_mask_audit(
+            [s.water.evaporation_kg_m2_s for s in result.seasons], surface.coarse_ocean, connected, area,
+        )
+        seen["seasons"] = seasons
+        balances = [_atmosphere_balance(s) for s in result.seasons]
+        seen["balance_ok"] = all(b <= tol for b, tol in balances)
+        seen["balance_worst"] = max(b for b, _ in balances)
+        seen["tiers"] = [s.solver_tier for s in result.seasons]
+
+    fields = climate.compute_climate(
+        world, *climate.grid_dimensions(world.climate_density), node_cloud=node_cloud,
+        on_moisture_solved=observe, moisture_warm_start=False, lagged_rain_mm=lagged_rain_mm,
+    )
+    history = fields.moisture_history
+    read = AtmosphereRead(
+        annual=rs.atmosphere_annual(seen["seasons"]),
+        audit=seen["audit"],
+        coarse_rain_mm=None if history is None else np.array(history.rain_mm, copy=True),
+        seasonal_days=[s.residence_days for s in seen["seasons"]],
+        balance_ok=bool(seen["balance_ok"]),
+        balance_worst=float(seen["balance_worst"]),
+        solver_tiers=list(seen["tiers"]),
+    )
+    return fields, read
+
+
+def _terrestrial_rows(world, hydro, opening_lakes_m3: float, areas_m2: np.ndarray, years: float) -> dict[str, rs.Interval]:
+    closing_lakes_m3 = float(np.dot(areas_m2, hydro.lake_depth) + np.dot(areas_m2, hydro.lake_ice_m))
+    intervals: dict[str, rs.Interval] = {}
+    if hydro.river_water_ledger is not None:
+        intervals["rivers"] = rs.river_interval(hydro.river_water_ledger, years)
+    if hydro.lake_water_ledger is not None:
+        intervals["lakes"] = rs.lake_interval(hydro.lake_water_ledger, opening_lakes_m3, closing_lakes_m3, years)
+    ice = getattr(hydro, "ice", None)
+    if ice is not None and getattr(ice, "ledger", None) is not None:
+        intervals["ice"] = rs.ice_interval(ice.ledger, years)
+    return intervals
+
+
+@dataclass
+class HydrologyArm:
+    intervals: dict[str, rs.Interval]
+    groundwater_bypass_m3: float | None
+    groundwater_to_ocean_m3: float | None
+    opening_river_m3: float
+    opening_lake_m3: float
+
+
+def run_hydrology_arm(save_bytes: bytes, fields, years: float, change_pct_multiplier: float) -> HydrologyArm:
+    """One positive-duration hydrology solve on a fresh world with the given climate fields.
+
+    Opening stocks are read before the solve: the glacier march can change sea level, and the
+    lake and river stores the solve reports are closing values."""
+    world = persistence.load_world_bytes(save_bytes)
+    world.solar_multiplier = change_pct_multiplier
+    node_cloud = plates.gather_node_positions(world.plates)
+    points, plates_in_order = node_cloud
+    elevation = plates.collect_all_elevation(plates_in_order)
+    areas_m2 = plates.collect_all_accounting_areas_m2(plates_in_order, line_spacing_rad(world.node_density))
+    opening_lakes_m3 = float(
+        np.dot(areas_m2, plates.collect_all_lake_depth(plates_in_order))
+        + np.dot(areas_m2, plates.collect_all_lake_ice(plates_in_order))
+    )
+    opening_river_m3 = float(np.dot(areas_m2, plates.collect_all_river_water(plates_in_order)))
+    sampled = erosion.sample_climate_at_nodes(world, fields, points, elevation)
+    world.climate_cache = fields
+    hydro = hydrology.compute_hydrology(
+        world, sampled.precipitation_mm, sampled.temperature_c, years, node_cloud=node_cloud,
+        seasonal_amplitude_at_nodes=sampled.seasonal_amplitude_c,
+        air_temperature_at_nodes=sampled.air_temperature_c,
+        ocean_temperature_at_nodes=sampled.ocean_temperature_c,
+        air_temperature_elevation_at_nodes=sampled.air_temperature_elevation_m,
+    )
+    land = getattr(hydro, "land_water_ledger", None)
+    return HydrologyArm(
+        intervals=_terrestrial_rows(world, hydro, opening_lakes_m3, areas_m2, years),
+        groundwater_bypass_m3=None if land is None else land.groundwater_bypass_m3,
+        groundwater_to_ocean_m3=None if land is None else land.groundwater_to_ocean_m3,
+        opening_river_m3=opening_river_m3,
+        opening_lake_m3=opening_lakes_m3,
+    )
+
+
+def _row_from_interval(key: str, interval: rs.Interval | None, longer: rs.Interval | None) -> Row:
+    if interval is None:
+        return Row(key, None, None, {}, rs.UNAVAILABLE, "missing_ledger", None)
+    outcome = rs.assess_pair(interval, longer) if longer is not None else rs.assess_interval(interval)
+    return Row(
+        key=key,
+        stock_m3=interval.mean_stock_m3,
+        annual_outflow_m3=interval.annual_outflow_m3,
+        components_m3_per_year={name: v / interval.years for name, v in interval.exits_m3.items()},
+        status=outcome.status,
+        reason=outcome.reason,
+        residence_years=outcome.residence_years,
+        storage_change_fraction=interval.storage_change_fraction,
+        imbalance_m3=interval.imbalance_m3,
+        interval_years=interval.years,
+        longer_residence_years=None if longer is None else longer.residence_years,
+        notes={"guard_loss_m3": interval.guard_loss_m3, "opening_m3": interval.opening_m3, "closing_m3": interval.closing_m3},
+    )
+
+
+def _atmosphere_row(read: AtmosphereRead) -> Row:
+    annual = read.annual
+    qualified = annual.residence_years is not None and read.balance_ok
+    status = rs.QUALIFIED if qualified else (rs.UNAVAILABLE if not read.balance_ok else rs.NO_OUTFLOW)
+    return Row(
+        key="atmosphere", stock_m3=annual.stock_m3, annual_outflow_m3=annual.outflow_m3_per_year,
+        components_m3_per_year={"effective_precipitation": annual.outflow_m3_per_year},
+        status=status, reason="seasonal_mean_ratio" if qualified else "atmospheric_balance",
+        residence_years=annual.residence_years if qualified else None,
+        notes={"seasonal_days": ", ".join("-" if d is None else f"{d:.4f}" for d in read.seasonal_days),
+               "balance_worst": read.balance_worst, "aggregation": "ratio_of_seasonal_means"},
+    )
+
+
+def _ocean_row(liquid_ocean_m3: float, read: AtmosphereRead) -> Row:
+    outcome = rs.ocean_assessment(liquid_ocean_m3, read.audit)
+    audit = read.audit
+    return Row(
+        key="ocean", stock_m3=liquid_ocean_m3, annual_outflow_m3=audit.connected_evaporation_m3_per_year,
+        components_m3_per_year={"evaporation": audit.connected_evaporation_m3_per_year},
+        status=outcome.status, reason=outcome.reason, residence_years=outcome.residence_years,
+        notes={
+            "excluded_share": audit.excluded_share,
+            "moisture_ocean_evaporation_m3_per_year": audit.moisture_ocean_evaporation_m3_per_year,
+            "connected_only_evaporation_m3_per_year": audit.connected_only_evaporation_m3_per_year,
+        },
+    )
+
+
+def run_pass(
+    save_bytes: bytes, multiplier: float, lagged_rain_mm: np.ndarray | None, years: float,
+) -> tuple[AtmosphereRead, dict[str, Row], HydrologyArm, object]:
+    """One climate pass and its one-interval hydrology, on fresh worlds."""
+    world = persistence.load_world_bytes(save_bytes)
+    world.solar_multiplier = multiplier
+    node_cloud = plates.gather_node_positions(world.plates)
+    points, plates_in_order = node_cloud
+    _, _, grid_xyz = build_grid(*climate.grid_dimensions(world.climate_density))
+    liquid_ocean_m3 = float(eustasy.water_inventory_readout(world)["liquid_ocean_water_volume_m3"])
+    connected_grid = _connected_ocean_on_grid(world, points, plates_in_order, grid_xyz)
+    fields, read = solve_climate(world, node_cloud, lagged_rain_mm, connected_grid)
+    arm = run_hydrology_arm(save_bytes, fields, years, multiplier)
+    rows = {"atmosphere": _atmosphere_row(read), "ocean": _ocean_row(liquid_ocean_m3, read)}
+    for key in ("rivers", "lakes", "ice"):
+        rows[key] = _row_from_interval(key, arm.intervals.get(key), None)
+    return read, rows, arm, fields
+
+
+def run_scenario(
+    save_bytes: bytes,
+    change_pct: float,
+    years: float = 1.0,
+    longer_years: float | None = 5.0,
+    max_passes: int = MAX_PASSES,
+    damping: float = DEFAULT_DAMPING,
+    log: Callable[[str], None] = lambda _message: None,
+) -> ScenarioResult:
+    """Converge the recycling for one sunlight change, then add the longer-interval check.
+
+    `change_pct` is relative to the saved `solar_multiplier`. The longer interval runs once, on the
+    converged climate, because it only decides the interval-sensitivity status."""
+    saved = persistence.load_world_bytes(save_bytes)
+    saved_multiplier = float(saved.solar_multiplier)
+    multiplier = saved_multiplier * (1.0 + change_pct / 100.0)
+    history = getattr(getattr(saved, "climate_cache", None), "moisture_history", None)
+    lagged = _saved_lagged_rain(saved)
+    provenance: dict[str, object] = {
+        "saved_has_moisture_history": history is not None,
+        "saved_history_elapsed_years": None if history is None else float(history.elapsed_years),
+        "world_elapsed_years": float(saved.elapsed_years),
+        "initial_lagged_rain": "saved" if lagged is not None else "none (cold start)",
+        "groundwater_share": float(getattr(saved, "groundwater_share", 0.0)),
+        "climate_density": float(saved.climate_density),
+        "node_density": float(saved.node_density),
+    }
+    del saved
+    passes: list[PassRecord] = []
+    previous_rain = lagged
+    final: tuple[AtmosphereRead, dict[str, Row], HydrologyArm, object] | None = None
+    for index in range(max_passes):
+        read, rows, arm, fields = run_pass(save_bytes, multiplier, previous_rain, years)
+        change = None
+        if previous_rain is not None and read.coarse_rain_mm is not None and previous_rain.shape == read.coarse_rain_mm.shape:
+            change = rain_l1_change(previous_rain, read.coarse_rain_mm)
+        passes.append(PassRecord(index, change, rows))
+        log(f"pass {index}: rain change {change}; " + ", ".join(
+            f"{k}={r.status}/{'-' if r.residence_years is None else format(r.residence_years, '.4g')}" for k, r in rows.items()))
+        previous_rain = damped_lagged_rain(previous_rain, read.coarse_rain_mm, damping)
+        final = (read, rows, arm, fields)
+        if converged(passes):
+            break
+    assert final is not None
+    read, rows, arm, fields = final
+    provenance["groundwater_bypass_m3"] = arm.groundwater_bypass_m3
+    provenance["groundwater_to_ocean_m3"] = arm.groundwater_to_ocean_m3
+    provenance["opening_river_m3"] = arm.opening_river_m3
+    provenance["opening_lake_m3"] = arm.opening_lake_m3
+    longer_rows = rows
+    if longer_years is not None:
+        longer_arm = run_hydrology_arm(save_bytes, fields, longer_years, multiplier)
+        longer_rows = {"atmosphere": rows["atmosphere"], "ocean": rows["ocean"]}
+        for key in ("rivers", "lakes", "ice"):
+            longer_rows[key] = _row_from_interval(key, arm.intervals.get(key), longer_arm.intervals.get(key))
+            longer_rows[key].longer_residence_years = (
+                None if longer_arm.intervals.get(key) is None else longer_arm.intervals[key].residence_years
+            )
+    return ScenarioResult(
+        change_pct=change_pct, solar_multiplier=multiplier, saved_solar_multiplier=saved_multiplier,
+        interval_years=years, longer_interval_years=longer_years, passes=passes,
+        converged=converged(passes), rows=longer_rows, provenance=provenance,
+    )
