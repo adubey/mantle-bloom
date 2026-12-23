@@ -1175,6 +1175,61 @@ def test_march_limited_glacier_transfer_uses_shared_cover_headroom_and_craton_on
 
 
 @pytest.mark.usefixtures("march_glaciers")
+def test_glacial_load_on_a_node_that_ends_the_step_in_the_sea_is_settled_not_dropped(monkeypatch):
+    # The march masks abrasion against each interval's ocean state, the carried-load routing
+    # uses the closing one, and `route_downstream` only moves what starts on land: a node
+    # abraded earlier in the step and under water at its end lost its carried share, volume
+    # and continental tracer both (#1292).
+    from dataclasses import replace
+
+    from app import continental_ledger
+    from app.hydroclimate import hydrology
+
+    world = generate_world(seed=3, num_plates=2, node_density=0.25, climate_density=0.25, fluid_density=0.25)
+    world.simulate_glacier_march = True
+    for knob in ("rain", "river", "wind", "seismic"):
+        setattr(world, f"{knob}_erosion_multiplier", 0.0)
+    _, _, _, _, _, plates_in_order = erosion._gather_nodes(world)
+    offset = 0
+    seen = {}
+    real_compute = hydrology.compute_hydrology
+
+    def abrade_an_ocean_node(*args, **kwargs):
+        hydro = real_compute(*args, **kwargs)
+        ocean = int(np.flatnonzero(hydro.is_ocean)[0])
+        seen["ocean"] = ocean
+        applied = np.zeros(len(hydro.elevation))
+        applied[ocean] = 50.0
+        return replace(hydro, ice=replace(hydro.ice, abrasion_depth_m=applied, raw_abrasion_depth_m=applied.copy()))
+
+    monkeypatch.setattr(hydrology, "compute_hydrology", abrade_an_ocean_node)
+    continental_ledger.ensure_initialized(world)
+    # A dry call on a copy learns which node the stub abrades, so it can carry continental tracer.
+    erosion.apply_erosion(copy.deepcopy(world), years=750)
+    for plate in plates_in_order:
+        count = plate.node_count()
+        if offset <= seen["ocean"] < offset + count:
+            local = seen["ocean"] - offset
+            material = plate.collect("continental_material_m")
+            material[local] = 2000.0
+            plate.set_fields_on_plate(continental_material_m=material)
+            break
+        offset += count
+    tracked_before = _tracked_continental_m3(world)
+
+    result = erosion.apply_erosion(world, years=750)
+
+    budget = result.budget
+    assert budget["glacial_erosion_m3"] > 0.0
+    assert np.isclose(budget["deposited_m3"], budget["removed_m3"], rtol=1e-9)
+    assert budget["continental_removed_m3"] > 0.0
+    assert np.isclose(
+        budget["continental_deposited_m3"] + budget["continental_discarded_m3"], budget["continental_removed_m3"], rtol=1e-9
+    )
+    assert np.isclose(_tracked_continental_m3(world), tracked_before, rtol=1e-12)
+
+
+@pytest.mark.usefixtures("march_glaciers")
 def test_no_march_glacial_abrasion_integrates_sliding_and_masks_ocean_budget(monkeypatch):
     from dataclasses import replace
 
