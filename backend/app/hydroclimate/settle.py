@@ -152,6 +152,9 @@ def settle_hydrology(
     node_cloud = plates.gather_node_positions(world.plates)
     points, plates_in_order = node_cloud
     _, _, grid_xyz = build_grid(*climate.grid_dimensions(world.climate_density))
+    # Computed once, from the start world's shoreline, and reused at every climate refresh although sea level moves
+    # while the stores settle (+21 m on Earth). Here it only feeds `solve_climate`'s ocean-mask audit, whose result is
+    # dropped but for the coarse rain, so no settled number depends on it; recompute it per refresh before using the audit.
     connected_grid = rr._connected_ocean_on_grid(world, points, plates_in_order, grid_xyz)
     areas_m2 = plates.collect_all_accounting_areas_m2(plates_in_order, line_spacing_rad(world.node_density))
 

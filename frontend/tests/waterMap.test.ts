@@ -150,12 +150,11 @@ describe("where the planet first opens", () => {
     assert.ok(share(lon) > share(-135), "more dry land in view than looking at the western ocean");
   });
 
-  it("is the same every time and has more not-ocean in view than the opposite hemisphere, for both prepared planets", () => {
+  it("has the most not-ocean in view of any lattice centre, for both prepared planets", () => {
     for (const data of Object.values(DATASETS)) {
       const map = parseMapBody(mapBody(undefined, data.planet));
       assert.ok(map);
       const [lat, lon] = bestViewCentre(map);
-      assert.deepEqual(bestViewCentre(map), [lat, lon]);
       const dry = (centreLat: number, centreLon: number) => {
         let n = 0;
         for (let la = -87; la <= 87; la += 6) {
@@ -168,6 +167,11 @@ describe("where the planet first opens", () => {
         return n;
       };
       assert.ok(dry(lat, lon) > dry(-lat, lon + 180), `${data.planet}: the opening view has more land than the far side`);
+      for (let la = -60; la <= 60; la += 30) {
+        for (let lo = -180; lo < 180; lo += 30) {
+          assert.ok(dry(lat, lon) >= dry(la, lo) - 1e-9, `${data.planet}: no lattice centre (${la}, ${lo}) shows more land than the chosen (${lat}, ${lon})`);
+        }
+      }
     }
   });
 });

@@ -295,8 +295,10 @@ def commit_hydrology_state(world, plates_in_order, hydro) -> None:
     holds geography fixed, so a spin-up interval relaxes the water stores and nothing else.
 
     It does not set `world.hydrology_cache` as `apply_erosion` does, so the measured interval seeds its
-    ice's basal heat from the saved world's sliding rather than the spin-up's. That can only move the
-    ice row, which serves no quotient on this start world; revisit it before the ice row can qualify."""
+    ice's basal heat from the cache the saved world carries (a settled save's own last solve, `settle.py`)
+    rather than the spin-up's. That can only move the ice row. On the settled Earth that row does qualify at
+    today's sunlight (about 1,049 years) and its gates (storage change, guard loss, 1 year against 5 years)
+    pass, but how far its time depends on this seeding has not been measured."""
     n_total = len(hydro.lake_depth)
     lake_ice_m = np.asarray(getattr(hydro, "lake_ice_m", np.zeros(n_total)))
     river_water_m = np.asarray(getattr(hydro, "river_water_m", np.zeros(n_total)))

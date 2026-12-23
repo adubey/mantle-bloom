@@ -18,6 +18,7 @@ import argparse
 import base64
 import json
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -59,6 +60,7 @@ window.__w = {
     return {
       headings: [...document.querySelectorAll('h1, h2')].map((h) => h.textContent.trim()).slice(0, 3),
       planetShown: !!canvas, planetPaintedShare: painted === null ? null : Math.round(painted * 100) / 100,
+      planetInfo: (document.querySelector('.lesson-planet-info') || {textContent: ''}).textContent.trim().slice(0, 160),
       madeUpNote: !!document.body.innerText.match(/This is a made-up planet, not a real place/),
       scrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       rows: [...document.querySelectorAll('table tbody th')].map((th) => th.textContent.trim()),
@@ -122,11 +124,14 @@ class Walk:
     def __init__(self, browser: Marionette, out: Path, base: str) -> None:
         self.b, self.out, self.base = browser, out, base
         self.report: list[dict] = []
+        self.failed_clicks: list[str] = []
 
     def click(self, text: str, wait: float = 0.6) -> bool:
-        ok = self.b.js("return window.__w.click(arguments[0]);", text)
+        ok = bool(self.b.js("return window.__w.click(arguments[0]);", text))
+        if not ok:  # a button that is missing or disabled (a step that cannot be left) is reported, not hidden
+            self.failed_clicks.append(text)
         time.sleep(wait)
-        return bool(ok)
+        return ok
 
     def wait_for(self, predicate_js: str, seconds: float = 8.0) -> bool:
         end = time.time() + seconds
@@ -187,6 +192,12 @@ class Walk:
         self.b.js("window.__w.set(document.querySelector('input[type=range]'), -4); return true;")
         time.sleep(1.2)
         self.shot(planet, width, "6-explore-minus4")
+        # The largest river's readout at -4% and at +4%: its mouth discharge is the one thing on the map that follows the sunlight.
+        self.click("Rivers on the planet")
+        self.shot(planet, width, "6-rivers-minus4")
+        self.b.js("window.__w.set(document.querySelector('input[type=range]'), 4); return true;")
+        time.sleep(1.2)
+        self.shot(planet, width, "6-rivers-plus4")
 
 
 def main() -> int:
@@ -224,6 +235,8 @@ def main() -> int:
             for width, height in WIDTHS:
                 walk.lesson(planet, label, width, height)
         report = walk.report
+        if walk.failed_clicks:
+            report.append({"failed_clicks": walk.failed_clicks})
     finally:
         try:
             browser.call("Marionette:Quit")  # type: ignore[possibly-undefined]
@@ -233,6 +246,8 @@ def main() -> int:
         firefox.kill()  # only the process started above, by its own handle
         server.terminate()
         server.wait(timeout=20)
+        shutil.rmtree(profile, ignore_errors=True)
+        shutil.rmtree(checkpoints, ignore_errors=True)
     text = json.dumps(report, indent=1)
     if args.report:
         args.report.write_text(text + "\n")
