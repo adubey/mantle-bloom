@@ -12,10 +12,10 @@
   "id": "sunlight",
   "unit": "percent change in the sun's strength"
  },
- "engine_revision": "e45db2baf813b1b2a9439917694b96dac2a31760",
+ "engine_revision": "5586aec05459e242976a9666feb2d148a38622dc",
  "fingerprints": {
-  "content": "13306af0051496ad08dfdaed5ad69b4914f7421bfeedbd465537986440466a8c",
-  "engine_input": "d87a6110fe76b9958845e5fec45a9661e423d81a332b474614bd60b871979d83"
+  "content": "9bdf7412c29a32697f34c04fdafbe721bf522316514d63525a703348dc982731",
+  "engine_input": "b985499aa88d8f5370a4ed42ad47bc24668d7bad0efd15f28a265d6e8acccfae"
  },
  "id": "water-sunlight",
  "interval": {
