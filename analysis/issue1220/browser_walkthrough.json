@@ -1,0 +1,1284 @@
+[
+ {
+  "shot": "earth-1200-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "Earth as the model draws it: the real continents and sea floor, with the lakes, rivers and ice sheets the mode"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1200-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them.",
+   "Select a reservoir in the table to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-1200-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them.",
+   "Open the list for a reservoir that has water leaving it to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-1200-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Calculate how long water stays"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 4
+ },
+ {
+  "shot": "earth-1200-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them.",
+   "You have changed the sunlight, so your prediction is locked in."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "These hold water in the real world too, but this model does not count them.",
+   "Model revision be2018c741, prepared 2026-12-23."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-1200-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-1200-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "Earth as the model draws it: the real continents and sea floor, with the lakes, rivers and ice sheets the mode"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them.",
+   "Select a reservoir in the table to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-420-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them.",
+   "Open the list for a reservoir that has water leaving it to continue."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "earth-420-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Calculate how long water stays"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 4
+ },
+ {
+  "shot": "earth-420-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them.",
+   "You have changed the sunlight, so your prediction is locked in."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "These hold water in the real world too, but this model does not count them.",
+   "Model revision be2018c741, prepared 2026-12-23."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "earth-420-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "earth-420-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "A world the simulation invented. It is not a real place, so its continents, lakes, rivers and times are all di"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-1200-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-1200-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Calculate how long water stays"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 3
+ },
+ {
+  "shot": "made_up-1200-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "These hold water in the real world too, but this model does not count them.",
+   "Model revision be2018c741, prepared 2026-12-23."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-1200-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-1200-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-0-intro",
+  "headings": [
+   "Where does water stay the longest?",
+   "Read more",
+   "Which planet do you want to investigate?"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": false,
+  "scrollsSideways": false,
+  "rows": [],
+  "buttons": [
+   "Earth",
+   "A made-up planet",
+   "Start"
+  ],
+  "notes": [
+   "A world the simulation invented. It is not a real place, so its continents, lakes, rivers and times are all di"
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-1-see",
+  "headings": [
+   "Where the water is",
+   "See the reservoirs"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-420-2-read-before",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": true
+ },
+ {
+  "shot": "made_up-420-2-read",
+  "headings": [
+   "Where the water is",
+   "Read the volumes and flows"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Atmosphere",
+   "Where does it go?",
+   "Liquid ocean",
+   "Where does it go?",
+   "Rivers",
+   "Where does it go?",
+   "Lakes and lake ice",
+   "Where does it go?",
+   "Glaciers and ice sheets",
+   "Where does it go?"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-3-calculate",
+  "headings": [
+   "Where the water is",
+   "Calculate how long water stays"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false,
+  "estimateBoxes": 3
+ },
+ {
+  "shot": "made_up-420-4-change",
+  "headings": [
+   "Where the water is",
+   "Change the climate"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-5-found",
+  "headings": [
+   "Where the water is",
+   "What you found"
+  ],
+  "planetShown": false,
+  "planetPaintedShare": null,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Back",
+   "Next"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "These hold water in the real world too, but this model does not count them.",
+   "Model revision be2018c741, prepared 2026-12-23."
+  ],
+  "nextDisabled": false
+ },
+ {
+  "shot": "made_up-420-6-explore",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ },
+ {
+  "shot": "made_up-420-6-explore-minus4",
+  "headings": [
+   "Where the water is",
+   "Explore"
+  ],
+  "planetShown": true,
+  "planetPaintedShare": 0.73,
+  "madeUpNote": true,
+  "scrollsSideways": false,
+  "rows": [
+   "Atmosphere",
+   "Liquid ocean",
+   "Rivers",
+   "Lakes and lake ice",
+   "Glaciers and ice sheets"
+  ],
+  "buttons": [
+   "Ocean on the planet",
+   "Lakes on the planet",
+   "Rivers on the planet",
+   "Glaciers and ice sheets on the planet",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "Where does it go?",
+   "What is this?",
+   "Back",
+   "Done"
+  ],
+  "notes": [
+   "This is a made-up planet, not a real place. Everything on it, and every number in the table, belongs to the mo",
+   "Drag the planet to turn it. Click an ocean, a lake, a river or a glacier to learn about it. When the planet ha",
+   "Rivers are drawn thicker where more water flows at the sunlight you chose. Lakes and ice are shown as the plan",
+   "These hold water in the real world too, but this model does not count them."
+  ],
+  "nextDisabled": null
+ }
+]

@@ -211,11 +211,20 @@ Dockerfile copies whole. The measuring script pauses 11 seconds between groups o
 
 ### What was and was not checked in a browser
 
-Every step was rendered with the built stylesheet in Firefox at 1200 px and 420 px and read at displayed size, which
-found and fixed the table's button size, a stale row highlight and a scroll region that could not take focus. The
-page's behaviour (gates, locking, reload, idle end) is covered by `waterLesson.test.tsx` against the real dataset. No
-automated browser was available, so a full click-through in a live browser, and an uncoached student reading it, are
-still to be done by the owner.
+`browser_walkthrough.py` starts its own hosted process and its own headless Firefox (a throwaway profile, free ports), then walks
+the lesson on both planets at 1200 px and 420 px: the opening screen with the planet choice, then each of the six steps, plus
+Explore at -4% sunlight (36 screenshots). Its report is `browser_walkthrough.json`. At milestone 12:
+
+- Every step was reached on both planets at both widths; the page never scrolled sideways.
+- The planet picture is on screen at steps 1, 2, 4 and 6 and is painted (73% of its canvas is globe); it is absent at steps 3 and 5,
+  as designed. The made-up note is on every step of the made-up planet and never on Earth.
+- Each planet opens turned to its own land (`bestViewCentre`, the hemisphere with the most land, lake and ice), where the first
+  screenshots had opened the made-up planet on mostly ocean.
+- Screenshots of the steps were read at displayed size. The made-up planet is a large supercontinent with many lakes and broad ice
+  sheets, which looks very unlike Earth; the owner should confirm that is acceptable (see the owner items).
+
+Still not done: the lesson was not read by an uncoached student, and a screen reader and the keyboard route (arrow keys on the globe,
+Tab through the legend and table) were exercised only by tests, not by hand.
 
 ### Model gaps (not implemented here; proposals for the owner)
 

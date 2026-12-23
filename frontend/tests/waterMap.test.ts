@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { rotationForCenter } from "../src/rotation";
 import {
-  COAST_RGB, ICE_RGB, KEYBOARD_LAKES, KEYBOARD_RIVERS, LAKE_RGB, LAND_RGB, OCEAN_RGB, classAt, defaultFeature, featureOrder, parseMapBody,
+  COAST_RGB, ICE_RGB, bestViewCentre, KEYBOARD_LAKES, KEYBOARD_RIVERS, LAKE_RGB, LAND_RGB, OCEAN_RGB, classAt, defaultFeature, featureOrder, parseMapBody,
   paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, sameFeature, stepFeature, type Feature, type WaterMapData,
 } from "../src/lessons/water/mapModel";
 import { waterMapApi } from "../src/lessons/water/useWaterMap";
-import { DATASET, mapBody } from "./waterFixtures";
+import { DATASETS, DATASET, mapBody } from "./waterFixtures";
 
 // A planet of 8 x 4 cells of 45 degrees: ice on the top row, then ocean (west), land and two lakes (east) on the second, all
 // ocean on the third, all land on the bottom. One river runs over the land and one over the first lake.
@@ -128,6 +128,47 @@ describe("what is at a place on the planet", () => {
       const got = pickFeature(map, lat, lon);
       assert.equal(got?.kind, "river", `river ${index}`);
     });
+  });
+});
+
+describe("where the planet first opens", () => {
+  it("turns the tiny planet to the hemisphere that has its land, lakes and ice, not to the ocean", () => {
+    const [, lon] = bestViewCentre(tiny());
+    // The ocean is the western half of the middle rows; the land, lakes and ice cover the rest (and all the top and bottom rows).
+    const share = (centreLon: number) => {
+      let n = 0;
+      let all = 0;
+      for (let lat = -87; lat <= 87; lat += 6) {
+        for (let l = -177; l <= 177; l += 6) {
+          if (Math.cos(((l - centreLon) * Math.PI) / 180) * Math.cos((lat * Math.PI) / 180) <= 0) continue;
+          all++;
+          n += classAt(tiny(), lat, l) !== 0 ? 1 : 0;
+        }
+      }
+      return n / all;
+    };
+    assert.ok(share(lon) > share(-135), "more dry land in view than looking at the western ocean");
+  });
+
+  it("is the same every time and has more not-ocean in view than the opposite hemisphere, for both prepared planets", () => {
+    for (const data of Object.values(DATASETS)) {
+      const map = parseMapBody(mapBody(undefined, data.planet));
+      assert.ok(map);
+      const [lat, lon] = bestViewCentre(map);
+      assert.deepEqual(bestViewCentre(map), [lat, lon]);
+      const dry = (centreLat: number, centreLon: number) => {
+        let n = 0;
+        for (let la = -87; la <= 87; la += 6) {
+          for (let lo = -177; lo <= 177; lo += 6) {
+            const dot = Math.sin((la * Math.PI) / 180) * Math.sin((centreLat * Math.PI) / 180) +
+              Math.cos((la * Math.PI) / 180) * Math.cos((centreLat * Math.PI) / 180) * Math.cos(((lo - centreLon) * Math.PI) / 180);
+            if (dot > 0 && classAt(map, la, lo) !== 0) n += Math.cos((la * Math.PI) / 180);
+          }
+        }
+        return n;
+      };
+      assert.ok(dry(lat, lon) > dry(-lat, lon + 180), `${data.planet}: the opening view has more land than the far side`);
+    }
   });
 });
 

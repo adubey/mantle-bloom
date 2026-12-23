@@ -148,6 +148,31 @@ export function classAt(map: WaterMapData, latDeg: number, lonDeg: number): numb
   return map.classes[row * map.cols + col];
 }
 
+// Where the planet first opens: the centre, on a coarse lattice of candidates, of the hemisphere with the most dry land,
+// lake and ice (area-weighted), so every planet opens on its own continents and not on its widest ocean. Ties keep the
+// first candidate, so the answer is the same every time.
+export function bestViewCentre(map: WaterMapData): [number, number] {
+  const samples: { xyz: Vec3; weight: number }[] = [];
+  for (let lat = -87; lat <= 87; lat += 6) {
+    for (let lon = -177; lon <= 177; lon += 6) {
+      if (classAt(map, lat, lon) !== CLASS_OCEAN) samples.push({ xyz: latLonToXyz(lat * DEG, lon * DEG), weight: Math.cos(lat * DEG) });
+    }
+  }
+  let best: [number, number] = [0, 0];
+  let bestScore = -1;
+  for (let lat = -60; lat <= 60; lat += 30) {
+    for (let lon = -180; lon < 180; lon += 30) {
+      const centre = latLonToXyz(lat * DEG, lon * DEG);
+      let score = 0;
+      for (const { xyz, weight } of samples) {
+        if (centre[0] * xyz[0] + centre[1] * xyz[1] + centre[2] * xyz[2] > 0) score += weight;
+      }
+      if (score > bestScore) { bestScore = score; best = [lat, lon]; }
+    }
+  }
+  return best;
+}
+
 function classAtXyz(map: WaterMapData, [x, y, z]: Vec3): number {
   return classAt(map, Math.asin(Math.min(1, Math.max(-1, z))) / DEG, Math.atan2(y, x) / DEG);
 }

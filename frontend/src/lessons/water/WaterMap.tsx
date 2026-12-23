@@ -10,7 +10,7 @@ import { useRotationDrag } from "../../rotationDrag";
 import { ScreenProjector, trueLatLonDegAt } from "../../screenProjector";
 import { formatNumber, t } from "../i18n";
 import {
-  defaultFeature, lakeCentre, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, stepFeature,
+  bestViewCentre, defaultFeature, lakeCentre, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, stepFeature,
   ICE_RGB, LAKE_RGB, LAND_RGB, OCEAN_RGB, type Feature, type WaterMapData,
 } from "./mapModel";
 import { flowText, MAP_KIND_TEXT, MOUTH_TEXT } from "./waterText";
@@ -19,7 +19,6 @@ import { formatSig, nearestStop, type ReservoirId, type WaterRun } from "./water
 const SIZE = 420; // backing pixels of the canvas
 const RIVER_RGB = "150, 220, 255";
 const SELECTED_RGB = "255, 214, 90";
-const START_VIEW: Mat3 = rotationForCenter((15 * Math.PI) / 180, 0);
 const KINDS: { id: Extract<ReservoirId, "ocean" | "lakes" | "rivers" | "ice">; swatch: string }[] = [
   { id: "ocean", swatch: `rgb(${OCEAN_RGB.join(",")})` },
   { id: "lakes", swatch: `rgb(${LAKE_RGB.join(",")})` },
@@ -125,7 +124,10 @@ export interface WaterMapProps {
 
 export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [rotation, setRotation] = useState<Mat3>(START_VIEW);
+  const [rotation, setRotation] = useState<Mat3>(() => {
+    const [lat, lon] = bestViewCentre(map);
+    return rotationForCenter((lat * Math.PI) / 180, (lon * Math.PI) / 180);
+  });
   const [picked, setPicked] = useState<Feature | null>(null);
   const [displaySize, setDisplaySize] = useState(SIZE);
   const frameRef = useRef<HTMLDivElement>(null);
