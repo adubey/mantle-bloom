@@ -554,6 +554,25 @@ and as a warning in the server log. See [debugging/replay-logs.md](debugging/rep
 for replaying one.
 
 <a id="world-state"></a>
+## Parameter optimization harness (`backend/app/optimize.py`, `bin/debug/`)
+
+The one-at-a-time sweep (`bin/debug/run_sweep.py` over `sweep_lib.py`) costs a full
+world history per grid point. The optimizer harness (#1306) replaces the grid with
+Bayesian optimization: `backend/app/optimize.py` holds the engine (seeded LHS init,
+Matérn-5/2 GP surrogate, Expected Improvement ask-tell loop, successive-halving
+ledger, content-hash evaluation cache -- numpy/scipy only), while
+`bin/debug/opt_lib.py` maps vectors to simulation parameters and
+`bin/debug/run_optimize.py` wires the (A) params, (B) objective, (C) seed-built
+or provided-world trunks, and (D) fixed controls together.
+
+Each seed pays one baseline trunk run, and every arm forks from the trunk save
+(`persistence.save_world_bytes` preserves exact continuation from the trunk
+state; arms share the trunk's baseline history, so a forked arm is a fidelity
+tradeoff against a fresh run, quantified with `--check-divergence`).
+`exact` mode steps every arm; `climate-replay` mode skips
+stepping and recomputes climate statistics on fixed topography, which is valid
+only for `REPLAY_ELIGIBLE_PARAMS` that no stepping module reads.
+
 ## World state (`backend/app/world.py`)
 
 mantle-bloom keeps several worlds at a time (#563): `main.py` holds a `WorldRegistry` of
