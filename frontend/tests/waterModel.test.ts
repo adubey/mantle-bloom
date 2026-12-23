@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
-  ANSWER_TOLERANCE, DAYS_PER_YEAR, RESERVOIR_IDS, answerMatches, answersComplete, availability, buildComparison, compareDisplayed,
+  ANSWER_TOLERANCE, DAYS_PER_YEAR, RESERVOIR_IDS, answerMatches, answersEntered, availability, buildComparison, compareDisplayed,
   displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, parseWaterBody, predictionOutcome, residenceOf, roundSig,
   sameDataset, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
 } from "../src/lessons/water/waterModel";
@@ -62,6 +62,12 @@ describe("parsing the server's answer", () => {
       { ...good, reservoirs: [{ ...good.reservoirs[0], reason: "" }, ...good.reservoirs.slice(1)] },
       { ...good, dataset: { ...good.dataset, fingerprint: "" } },
       { ...good, control: { ...good.control, allowed: ["a"] } },
+      { ...good, control: { ...good.control, allowed: [] } },
+      { ...good, control: { ...good.control, default: 99 } },
+      { ...good, control: { ...good.control, guided_target: 99 } },
+      { ...good, control: { ...good.control, allowed: [-4, -4, 0, 4] } },
+      { ...good, sunlight: 3 },
+      { ...good, not_modelled: ["groundwater", 42] },
     ];
     for (const body of broken) assert.throws(() => parseWaterBody(body), /incomplete/);
   });
@@ -98,6 +104,12 @@ describe("the student's arithmetic", () => {
     assert.equal(estimateYears(row("ocean", "qualified", 100, null)), null);
     assert.equal(estimateYears(row("ocean", "qualified", Number.POSITIVE_INFINITY, 5)), null);
     assert.equal(estimateYears(row("ocean", "qualified", 100, 50)), 2);
+  });
+
+  it("never shows a real quotient as zero days", () => {
+    assert.deepEqual(displayResidence(1e-9), { value: 3.7e-7, unit: "days" });
+    assert.equal(formatResidence(displayResidence(0.01 / DAYS_PER_YEAR)), "0.010");
+    assert.equal(formatResidence(displayResidence(0.5 / DAYS_PER_YEAR)), "0.5");
   });
 
   it("keeps a very small positive volume instead of calling it zero", () => {
@@ -160,23 +172,35 @@ describe("answers and gates", () => {
     assert.ok(!answerMatches(5, run.rows.lakes));
   });
 
-  it("needs a right answer for every row that has an estimate, and for no other row", () => {
+  it("accepts a student's rounding of the quotient, to a whole number or a tenth", () => {
+    assert.ok(answerMatches(4, run.rows.rivers), "4 days for 3.807 is a rounding, not an error");
+    assert.ok(answerMatches(3.8, run.rows.rivers));
+    assert.ok(answerMatches(6, run.rows.atmosphere));
+    assert.ok(!answerMatches(5, run.rows.rivers));
+  });
+
+  it("needs an answer, right or not, for every row that has an estimate except the worked example", () => {
     assert.deepEqual(estimateIds(run), ["atmosphere", "ocean", "rivers"]);
-    const right = Object.fromEntries(estimateIds(run).map((id) => [id, estimateYears(run.rows[id])! * (displayResidence(estimateYears(run.rows[id])!).unit === "days" ? DAYS_PER_YEAR : 1)]));
-    assert.ok(answersComplete(run, right));
-    assert.ok(answersComplete(run, { ...right, lakes: 1 }), "a typed value for a row without an estimate is ignored");
+    const wrong: Partial<Record<ReservoirId, number>> = { atmosphere: 1, ocean: 1, rivers: 1 };
+    assert.ok(answersEntered(run, wrong), "a wrong answer does not stop the student going on");
+    assert.ok(answersEntered(run, { ...wrong, lakes: 1 }), "a typed value for a row without an estimate is ignored");
+    assert.ok(answersEntered(run, { ocean: 5, rivers: 5 }, "atmosphere"), "the worked example needs no answer from the student");
+    assert.ok(!answersEntered(run, { ocean: 5 }, "atmosphere"));
     for (const id of estimateIds(run)) {
-      const { [id]: _left, ...rest } = right;
-      assert.ok(!answersComplete(run, rest), `${id} is still needed`);
-      assert.ok(!answersComplete(run, { ...right, [id]: right[id] * 3 }), `${id} must be right`);
+      const rest = { ...wrong };
+      delete rest[id];
+      assert.ok(!answersEntered(run, rest), `${id} is still needed`);
+      for (const bad of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        assert.ok(!answersEntered(run, { ...wrong, [id]: bad }), `${id} must be a finite positive number`);
+      }
     }
-    assert.ok(!answersComplete(run, {}));
+    assert.ok(!answersEntered(run, {}));
   });
 
   it("asks for nothing when no row has an estimate (it cannot be completed)", () => {
     const none = runWith(0, Object.fromEntries(RESERVOIR_IDS.map((id) => [id, row(id, "unavailable", 1, 1)])));
     assert.deepEqual(estimateIds(none), []);
-    assert.ok(!answersComplete(none, {}));
+    assert.ok(!answersEntered(none, {}));
   });
 });
 

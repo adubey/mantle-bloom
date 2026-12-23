@@ -110,10 +110,17 @@ export function parseWaterBody(body: unknown): WaterRun {
     !isNumber(control.guided_target) || !isNumber(interval.hydrology_years) || interval.hydrology_years <= 0 ||
     !isNumber(body.sunlight) || !Array.isArray(body.reservoirs) || !Array.isArray(body.not_modelled)
   ) throw incomplete();
+  const stops: number[] = control.allowed;
+  // The stops are a set the selector and the comparison rely on: non-empty, no repeats, and the two the lesson names
+  // (today's and the guided one) are among them, as is the setting this answer is for.
+  if (
+    stops.length === 0 || new Set(stops).size !== stops.length || !stops.includes(control.default) ||
+    !stops.includes(control.guided_target) || !stops.includes(body.sunlight) || !body.not_modelled.every(isText)
+  ) throw incomplete();
   return {
-    sunlight: body.sunlight, dataset: parseDataset(body.dataset), stops: [...control.allowed],
+    sunlight: body.sunlight, dataset: parseDataset(body.dataset), stops: [...stops],
     defaultStop: control.default, guidedStop: control.guided_target, hydrologyYears: interval.hydrology_years,
-    rows: parseRows(body.reservoirs), notModelled: body.not_modelled.filter(isText),
+    rows: parseRows(body.reservoirs), notModelled: [...body.not_modelled],
   };
 }
 
@@ -178,14 +185,19 @@ export interface Residence {
 // How a time is shown: days to a tenth when it is under a year (the atmosphere's time is a few days, and a tenth
 // of a day is the precision the dataset's convergence rules were written for), else years to three figures.
 export function displayResidence(years: number): Residence {
-  if (years < 1) return { value: Math.round(years * DAYS_PER_YEAR * 10) / 10, unit: "days" };
+  if (years < 1) {
+    const days = years * DAYS_PER_YEAR;
+    // A time under a twentieth of a day keeps two figures, so a real quotient is never shown as zero.
+    return { value: days < 0.05 ? roundSig(days, 2) : Math.round(days * 10) / 10, unit: "days" };
+  }
   return { value: roundSig(years, 3), unit: "years" };
 }
 
 const inYears = (r: Residence): number => (r.unit === "days" ? r.value / DAYS_PER_YEAR : r.value);
 
 export function formatResidence(r: Residence): string {
-  return r.unit === "days" ? formatNumber(r.value, 1, 1) : formatSig(r.value, 3);
+  if (r.unit === "years") return formatSig(r.value, 3);
+  return r.value >= 0.1 ? formatNumber(r.value, 1, 1) : formatSig(r.value, 2);
 }
 
 // The row's displayed time, or null where there is none.
@@ -205,13 +217,15 @@ export function compareDisplayed(before: Residence, after: Residence): Direction
   return b > a ? "longer" : b < a ? "shorter" : "same";
 }
 
-// The typed answer for a row is the unrounded quotient in the unit the row is shown in. A rounded or
-// differently-rounded answer is still right within ANSWER_TOLERANCE.
+// Whether a typed answer is the row's quotient, in the unit the row is shown in: within ANSWER_TOLERANCE of the
+// unrounded value, or equal to it rounded to a whole number, a tenth or a hundredth (a student who writes 4 days
+// for 3.8 has rounded, not erred). Feedback only: the lesson never makes a right answer a condition of going on.
 export function answerMatches(typed: number, row: ReservoirRow): boolean {
   const years = estimateYears(row);
   if (years === null || !Number.isFinite(typed) || typed <= 0) return false;
   const truth = displayResidence(years).unit === "days" ? years * DAYS_PER_YEAR : years;
-  return Math.abs(typed - truth) <= ANSWER_TOLERANCE * truth;
+  if (Math.abs(typed - truth) <= ANSWER_TOLERANCE * truth) return true;
+  return [0, 1, 2].some((places) => Math.abs(typed - Number(truth.toFixed(places))) < 1e-9);
 }
 
 // --- gates and the comparison -------------------------------------------------------------------------------
@@ -220,12 +234,14 @@ export function estimateIds(run: WaterRun): ReservoirId[] {
   return RESERVOIR_IDS.filter((id) => availability(run.rows[id]) === "estimate");
 }
 
-// True when every row that has an estimate has a right typed answer. An answer for a row that has none is ignored.
-export function answersComplete(run: WaterRun, answers: Partial<Record<ReservoirId, number>>): boolean {
-  const ids = estimateIds(run);
-  return ids.length > 0 && ids.every((id) => {
+// True when every row that has an estimate has a finite, positive typed answer, except the worked example, which
+// the lesson works for the student. The answer need not be right (the page shows the model's beside it), so a
+// student who divides wrongly can still go on and see the difference. An answer for a row with no estimate is ignored.
+export function answersEntered(run: WaterRun, answers: Partial<Record<ReservoirId, number>>, exampleId?: ReservoirId): boolean {
+  const required = estimateIds(run).filter((id) => id !== exampleId);
+  return required.length > 0 && required.every((id) => {
     const typed = answers[id];
-    return typed !== undefined && answerMatches(typed, run.rows[id]);
+    return typed !== undefined && Number.isFinite(typed) && typed > 0;
   });
 }
 

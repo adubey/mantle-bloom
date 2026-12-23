@@ -1,6 +1,7 @@
 import "./domSetup";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { StrictMode } from "react";
 import { afterEach, describe, it } from "node:test";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { RESERVOIR_IDS, parseWaterBody, type WaterRun } from "../src/lessons/water/waterModel";
@@ -29,6 +30,8 @@ function deferred<T>() {
   const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
   return { promise, resolve, reject };
 }
+
+const fakeApi: WaterApi = { run: async (stop) => fake(stop) };
 
 describe("useWater", () => {
   it("asks for today's sunlight first, then the guided one, and shows both", async () => {
@@ -162,6 +165,68 @@ describe("useWater", () => {
     assert.equal(result.current.baseline?.dataset.fingerprint, "b".repeat(64), "the reload starts from the new dataset");
   });
 
+  it("loads without an error under React's strict mode, which mounts, unmounts and mounts again", async () => {
+    const asked: number[] = [];
+    // A request that rejects the moment its signal aborts, as a real fetch does.
+    const abortable: WaterApi = {
+      run: (stop, signal) => new Promise((resolve, reject) => {
+        asked.push(stop);
+        signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        setTimeout(() => resolve(fake(stop)), 5);
+      }),
+    };
+    const { result } = renderHook(() => useWater(abortable), { wrapper: StrictMode });
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.equal(result.current.error, null, "the first mount's cancelled request is not shown as a failure");
+    assert.equal(result.current.run?.sunlight, 0);
+    assert.equal(result.current.busy, false);
+  });
+
+  it("asks past the browser's cache after a mismatch, so one reload ends it", async () => {
+    // The browser's cache holds the old dataset for today's and the guided setting; a request past it gets the new one.
+    const calls: { stop: number; fresh: boolean | undefined }[] = [];
+    const cached = (stop: number, fresh?: boolean) => fake(stop, fresh || stop === -2 ? "c".repeat(64) : undefined);
+    const caching: WaterApi = { run: async (stop, _signal, fresh) => { calls.push({ stop, fresh }); return cached(stop, fresh); } };
+    const { result } = renderHook(() => useWater(caching));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    act(() => result.current.setSunlight(-2)); // the one answer the browser had not cached: already the new dataset
+    await waitFor(() => assert.equal(result.current.incompatible, true));
+    act(() => result.current.reload());
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.equal(result.current.incompatible, false);
+    assert.equal(result.current.baseline?.dataset.fingerprint, "c".repeat(64));
+    assert.ok(calls.slice(-2).every((c) => c.fresh === true), "every request after the reload skips the cache");
+    assert.ok(calls.slice(0, 3).every((c) => !c.fresh), "before the mismatch nothing was forced");
+  });
+
+  it("does not let an answer that arrives after a reload start a mismatch", async () => {
+    const stale = deferred<WaterRun>();
+    let reloaded = false;
+    const slow: WaterApi = {
+      run: async (stop) => (stop === 2 && !reloaded ? stale.promise : fake(stop, reloaded ? "d".repeat(64) : undefined)),
+    };
+    const { result } = renderHook(() => useWater(slow));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    act(() => result.current.setSunlight(2));
+    reloaded = true;
+    act(() => result.current.reload());
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    stale.resolve(fake(2)); // the pre-reload request answers with the old dataset, after the reload
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    assert.equal(result.current.incompatible, false);
+    assert.equal(result.current.baseline?.dataset.fingerprint, "d".repeat(64));
+  });
+
+  it("gives no guided answer when only one setting is warmed, rather than today's under the guided name", async () => {
+    const { result } = renderHook(() => useWater(fakeApi, [0]));
+    await waitFor(() => assert.equal(result.current.warmed, 1));
+    assert.equal(result.current.guided, null);
+  });
+
+  it("warms the two settings the dataset names as today's and the guided one", () => {
+    assert.deepEqual(WARM_SUNLIGHT, [DATASET.control.default, DATASET.control.guided_target]);
+  });
+
   it("works from a first request that is slow, so Start does not have to wait for it", async () => {
     const gate = deferred<WaterRun>();
     const slow: WaterApi = { run: async (stop) => (stop === 0 ? gate.promise : fake(stop)) };
@@ -194,6 +259,13 @@ describe("waterApi", () => {
     await assert.rejects(waterApi.run(0), /incomplete/);
     globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
     await assert.rejects(waterApi.run(0), /503/);
+  });
+
+  it("goes straight past the browser's cache when asked for a fresh answer", async () => {
+    const seen: (string | undefined)[] = [];
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => { seen.push(init?.cache); return new Response(JSON.stringify(body(0))); }) as typeof fetch;
+    await waterApi.run(0, undefined, true);
+    assert.deepEqual(seen, ["reload"]);
   });
 
   it("asks for the setting and the response version, and does not retry an aborted request", async () => {
