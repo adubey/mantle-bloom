@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { worldSummaryFrom } from "../src/api.js";
 import { ApiError, asJson, expandColumnarStatsHistory, isClimateUnavailableError, type ColumnarStatsHistory } from "../src/apiResponse.js";
 
 const RESPONSE_SIZE_BYTES = 15_000_000;
@@ -92,4 +93,11 @@ test("a refused request keeps its status so a climate-unavailable 409 can be tol
   // Any other 409 (an in-flight edit, say) is an ordinary failure to retry.
   const other = await asJson(new Response('{"detail":"world is busy"}', { status: 409, statusText: "Conflict" })).catch((e) => e);
   assert.equal(isClimateUnavailableError(other), false);
+});
+
+test("a stream's done message keeps the climate availability it carries (#1295)", () => {
+  const done = { world_id: "w", revision: "r", seed: 1, elapsed_years: 5, num_plates: 8, surface: "land", events: [], climate_availability: "pending" };
+  assert.equal(worldSummaryFrom(done).climate_availability, "pending");
+  const { climate_availability: _omitted, ...legacy } = done;
+  assert.equal("climate_availability" in worldSummaryFrom(legacy), false);
 });

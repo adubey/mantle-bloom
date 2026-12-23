@@ -597,7 +597,7 @@ async function readStreamMessages(
 }
 
 // The WorldSummary fields of a stream's `done` message.
-function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
+export function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
   return {
     world_id: msg.world_id as string,
     revision: msg.revision as string,
@@ -607,6 +607,7 @@ function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
     surface: msg.surface as WorldSummary["surface"],
     events: msg.events as WorldEvent[],
     replay_logs: (msg.replay_logs as WorldEvent[] | undefined) ?? [],
+    ...(msg.climate_availability !== undefined ? { climate_availability: msg.climate_availability as WorldSummary["climate_availability"] } : {}),
   };
 }
 

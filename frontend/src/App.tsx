@@ -1088,12 +1088,21 @@ export default function App() {
   // Counts the edits sent and the steps and loads that have landed, so a Controls response that has
   // been overtaken can tell and stop (GitHub #1295).
   const controlsEpochRef = useRef(0);
+  // The toggle last applied on the server, per world: what a `pending` response (queued edits not
+  // applied yet) must fall back to, since its own toggle is not in force.
+  const appliedClimateRef = useRef<{ worldId: WorldId | null; on: boolean } | null>(null);
+  const appliedToggleFor = useCallback((controls: ControlsState, worldId: WorldId): boolean | null => {
+    if (!controls.pending) return controls.simulate_climate_biomes;
+    const known = appliedClimateRef.current;
+    return known && known.worldId === worldId ? known.on : null;
+  }, []);
   const applyPlanetControlsState = useCallback((controls: ControlsState) => {
     lastControlsRef.current = controls;
     // A `pending` response carries edits queued behind a recording, merged over the live values:
     // they are not applied yet, so they stay out of what the map follows.
     if (!controls.pending) {
-      setAppliedClimate({ worldId: worldIdRef.current, on: controls.simulate_climate_biomes });
+      appliedClimateRef.current = { worldId: worldIdRef.current, on: controls.simulate_climate_biomes };
+      setAppliedClimate(appliedClimateRef.current);
       // Another tab's change shows in the Controls checkbox too, unless an edit of this tab's own
       // is waiting to be sent.
       if (pendingControlsRef.current.simulateClimateBiomes === undefined) setSimulateClimateBiomes(controls.simulate_climate_biomes);
@@ -1134,7 +1143,8 @@ export default function App() {
       const overtaken = () => worldIdRef.current !== initiatingWorldId || controlsEpochRef.current !== epoch;
       try {
         const res = await updateControls(initiatingWorldId!, payload);
-        if (worldIdRef.current !== initiatingWorldId) return;
+        // Before anything is written: an overtaken response must not touch the applied toggle.
+        if (overtaken()) return;
         if (!res.pending) {
           applyPlanetControlsState(res);
           if (res.controls_error) setError(res.controls_error);
@@ -1154,7 +1164,7 @@ export default function App() {
           setError(res.controls_error);
         }
       } catch (e) {
-        if (worldIdRef.current !== initiatingWorldId) return;
+        if (overtaken()) return;
         if (lastControlsRef.current) {
           setPlanetLive(planetValuesFromControls(lastControlsRef.current));
           setSeaLevelM(lastControlsRef.current.sea_level_m);
@@ -1347,21 +1357,21 @@ export default function App() {
       setTuning(Object.fromEntries(TUNING_MULTIPLIER_KEYS.map((k) => [k, controls[k]])) as TuningMultipliers);
       // The new world's own availability, not the closure's: `mapView` was derived from the
       // world being replaced.
-      const view = effectiveViewFor(s, controls.simulate_climate_biomes);
+      const view = effectiveViewFor(s, appliedToggleFor(controls, s.world_id));
       await Promise.all([refresh(projection, view, rotation), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats()]);
     } catch (e) {
       if (s.world_id === worldIdRef.current) setError(String(e));
     } finally {
       setBusy(false);
     }
-  }, [effectiveViewFor, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
+  }, [effectiveViewFor, appliedToggleFor, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
 
   // Post-step refresh -- after an animation run (see api.ts's animateWorld) or each step of
   // the server's run (see handlePlay), both of which already advanced the world for real.
   const handleWorldAdvanced = useCallback(async (s: WorldSummary) => {
     // Same stale-world guard as handleWorldReplaced above (#563 S7).
     if (s.world_id !== worldIdRef.current) return;
-    controlsEpochRef.current++;
+    const epoch = ++controlsEpochRef.current;
     setSummary(s);
     setCrossSectionWorldRevision((revision) => revision + 1);
     setSelectedRiverId(null);
@@ -1370,20 +1380,23 @@ export default function App() {
     // Reconcile the live controls with the authoritative server state after a step/run:
     // effective tilt, trapped/liquid water and a queued edit's solved shoreline all move.
     const controls = await fetchControls(s.world_id).catch(() => null);
-    if (controls && s.world_id === worldIdRef.current) {
+    if (s.world_id !== worldIdRef.current) return;
+    // An edit sent while that read was in flight is newer than it: keep what the edit set, and
+    // let the edit's own response draw the map.
+    const overtaken = controlsEpochRef.current !== epoch;
+    if (controls && !overtaken) {
       applyPlanetControlsState(controls);
       if (controls.controls_error) setError(controls.controls_error);
     }
-    if (s.world_id !== worldIdRef.current) return;
     // The view for *this* summary (a step can make the climate current again), from the toggle
     // just read; mapViewRef.current -- see the ref's own comment above -- when that read failed.
     const view = controls || s.climate_availability !== undefined
-      ? effectiveViewFor(s, controls ? controls.simulate_climate_biomes : null)
+      ? effectiveViewFor(s, controls ? appliedToggleFor(controls, s.world_id) : null)
       : mapViewRef.current;
     await Promise.all([
-      refresh(projection, view, rotation), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats(),
+      ...(overtaken ? [] : [refresh(projection, view, rotation)]), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats(),
     ]);
-  }, [effectiveViewFor, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
+  }, [effectiveViewFor, appliedToggleFor, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, applyPlanetControlsState]);
 
   const applyAnimationProgress = useCallback(
     (id: WorldId, frameProjection: Projection, unbounded: boolean, p: AnimateProgress) => {
@@ -1816,6 +1829,8 @@ export default function App() {
     shownRenderViewRef.current = null;
     setRendering(false);
     // Another world's applied toggle says nothing about the next one shown (#1295).
+    appliedClimateRef.current = null;
+    controlsEpochRef.current++;
     setAppliedClimate(null);
     // Drop everything derived from the previously shown world, so the old map,
     // overlays, stats, and error line can't linger under the new world's name
@@ -2078,7 +2093,7 @@ export default function App() {
       setDebugDiagnostics(generateMode === "debug" ? true : DEFAULT_DEBUG_DIAGNOSTICS);
       setTuning(DEFAULT_TUNING);
       // Names (and the public flag) live on the world list, so refresh it too.
-      const view = effectiveViewFor(s, controls.simulate_climate_biomes);
+      const view = effectiveViewFor(s, appliedToggleFor(controls, s.world_id));
       await Promise.all([refresh(projection, view, rotation), refreshPlates(), refreshRivers(), refreshLakes(), refreshFaults(), recordStats(), refreshWorlds()]);
     } catch (e) {
       if (worldIdRef.current === id) setError(String(e));
@@ -2089,7 +2104,7 @@ export default function App() {
     }
   }, [
     seed, cratonsFirst, syntheticRelief, keepLandOffPoles, continentalPercent, landPercent, axialTiltDeg, planetGenerate, detail, initialSoilMaturityPercent, autoPlates, numPlates, voronoiPoints,
-    generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds, applyPlanetControlsState,
+    generateMode, sketchImageDataUrl, paintedPlanet, paintCratons, premadeWorldId, debugScenario, projection, rotation, refresh, refreshPlates, refreshRivers, refreshLakes, refreshFaults, recordStats, createAndSelectWorld, generateName, generatePublic, refreshWorlds, applyPlanetControlsState, effectiveViewFor, appliedToggleFor,
   ]);
 
   // Restores the selected world's map after a browser refresh or a world
