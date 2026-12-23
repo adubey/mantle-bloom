@@ -146,7 +146,7 @@ function TableRow(props: RowProps) {
   const other = !!before && against?.sunlight !== run.sunlight;
   return (
     <>
-      <tr data-selected={selected === id || undefined}>
+      <tr data-selected={(onSelect && selected === id) || undefined}>
         <RowHeader id={id} selected={selected} onSelect={onSelect} />
         <td><Figure value={stockKm3(row)} before={before ? stockKm3(before) : null} other={other} /></td>
         {columns.flow && <FlowCell id={id} row={row} before={before} other={other} open={opened.has(id)} onToggle={onToggle} />}
@@ -164,7 +164,7 @@ export function ReservoirTable(props: ReservoirTableProps) {
   const { run, columns } = props;
   const span = 2 + Number(!!columns.flow) + Number(!!columns.estimate) + Number(!!columns.model) + Number(!!columns.change);
   return (
-    <div className="lesson-tablewrap">
+    <div className="lesson-tablewrap" role="region" aria-label={t("water.table.caption")} tabIndex={0}>
       <table className="lesson-table">
         <caption>{t("water.table.caption")}</caption>
         <thead>
