@@ -86,8 +86,9 @@ FINGERPRINT_MANIFEST = (
 # Engine files a scenario run executes or the hydroclimate modules import, which cannot move a prepared number,
 # and why. Two tests hold the manifest to this: one profiles a real run (called code) and one reads the imports of
 # the fingerprinted hydroclimate files (module constants and defaults, which a profile cannot see). A file that is
-# neither fingerprinted nor here fails them. Limits: constants reached through a second hop of imports, and
-# library or toolchain versions, are not watched; `--verify` (to 1e-9) is what catches those.
+# neither fingerprinted nor here fails them. Limits: constants a profile does not call, in modules only the other
+# fingerprinted files (plates, persistence, world, ...) import, and library or toolchain versions, are not watched.
+# `--verify` is a manual check (run it after a numpy, scipy or Rust toolchain upgrade); it compares to 1e-9.
 EXECUTED_BUT_NOT_FINGERPRINTED = {
     "backend/app/trace.py": "wall-clock timing spans only",
     "backend/app/climate_status.py": "the wording of an availability message on the wire",
@@ -169,6 +170,11 @@ def _check_row(stop: str, key: str, row: object) -> None:
         raise _fail(f"{where} components are not finite non-negative numbers")
     if outflow is not None and not math.isclose(sum(components.values()), outflow, rel_tol=QUOTIENT_TOLERANCE, abs_tol=1.0):
         raise _fail(f"{where} outflow is not the sum of its components")
+    notes = row.get("notes")
+    if not isinstance(notes, dict) or not all(
+        isinstance(v, (str, bool)) or _finite(v) for v in notes.values()
+    ):
+        raise _fail(f"{where} notes are not an object of strings, booleans and finite numbers")
     for name in ("longer_residence_years", "storage_change_fraction", "interval_years"):
         value = row.get(name)
         if value is not None and (not _finite(value) or value < 0):
@@ -185,6 +191,11 @@ def _check_row(stop: str, key: str, row: object) -> None:
 def _check_scenario(dataset: dict, stop: str, scenario: dict) -> None:
     if scenario.get("converged") is not True:
         raise _fail(f"sunlight {stop} did not converge")
+    passes, rain_change = scenario.get("passes"), scenario.get("final_rain_l1_change")
+    if not isinstance(passes, int) or isinstance(passes, bool) or passes < 1 or not isinstance(scenario.get("provenance"), dict) or (
+        rain_change is not None and (not _finite(rain_change) or rain_change < 0)
+    ):
+        raise _fail(f"sunlight {stop} has no valid convergence evidence")
     multiplier = scenario.get("solar_multiplier")
     if scenario.get("change_pct") != int(stop) or not _finite(multiplier) or not math.isclose(
         multiplier, (1.0 + int(stop) / 100.0) * _saved_multiplier(dataset), rel_tol=1e-9,

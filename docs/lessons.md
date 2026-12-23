@@ -65,8 +65,10 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   its numbers depend on (`lesson_water.FINGERPRINT_MANIFEST`). `test_lesson_water.py` recomputes it, so a pull
   request that touches one of those files must rebuild the dataset in the same pull request, or take the file
   out of the manifest with a reason if it cannot move a prepared number. Unrelated commits leave it valid.
-  The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import; it does
-  not watch library or toolchain versions, whose last-digit effects `--verify`'s tolerance absorbs.
+  The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import. It does
+  not watch a constant that no scenario calls in a module only the world-loading files import, nor library or
+  toolchain versions: `--verify` is a manual check (run it after a numpy, scipy or Rust toolchain upgrade), and it
+  compares numbers to 1e-9 but formatted text in the notes exactly.
 - **It is read with the standard library.** `lesson_water.py` and `lesson_params.py` import no numpy, so the
   hosted public process answers without waking the worker.
 

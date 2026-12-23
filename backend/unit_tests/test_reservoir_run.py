@@ -255,8 +255,8 @@ def test_connected_only_share_is_zero_on_a_fresh_world(small_world_bytes):
 
 
 def test_every_engine_file_a_scenario_runs_is_in_the_staleness_fingerprint(small_world_bytes):
-    """The prepared dataset is only as fresh as its fingerprint is wide. Profile one real scenario (one climate pass,
-    the spin-up, the measured interval and the longer interval) and fail on any executed engine file that is neither
+    """The prepared dataset is only as fresh as its fingerprint is wide. Profile one real scenario (a changed sunlight, two climate
+    passes so the lagged rain and damping run, the spin-up, the measured interval and the longer interval) and fail on any executed engine file that is neither
     fingerprinted nor excused. A profile sees called code, not constants: `test_lesson_water.py` reads the imports."""
     import cProfile
     import pstats
@@ -268,7 +268,7 @@ def test_every_engine_file_a_scenario_runs_is_in_the_staleness_fingerprint(small
     profile = cProfile.Profile()
     profile.enable()
     try:
-        rr.run_scenario(small_world_bytes, 0.0, years=1.0, longer_years=2.0, max_passes=1)
+        rr.run_scenario(small_world_bytes, 4.0, years=1.0, longer_years=2.0, max_passes=2)
     finally:
         profile.disable()
     executed = {
