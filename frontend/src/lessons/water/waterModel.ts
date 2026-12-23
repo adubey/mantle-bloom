@@ -218,6 +218,11 @@ export function residenceOf(row: ReservoirRow): Residence | null {
   return years === null ? null : displayResidence(years);
 }
 
+// The unit a student's estimate for a row is typed in: the one the model's own time for the row is shown in.
+export function estimateUnit(row: ReservoirRow): TimeUnit {
+  return residenceOf(row)?.unit ?? "years";
+}
+
 export type Direction = "longer" | "shorter" | "same";
 
 // Which way the time moved, at the precision the student sees. A change smaller than the display's last digit is
@@ -240,6 +245,21 @@ export function answerMatches(typed: number, row: ReservoirRow): boolean {
   // Rounding to a whole number is only a rounding of a time of a couple of units or more (1 is not 1.45 or 0.6).
   const places = truth >= 2 ? [0, 1, 2] : [1, 2];
   return places.some((p) => Math.abs(typed - Number(truth.toFixed(p))) < 1e-9);
+}
+
+// What a student typed into an estimate box: a finite number, else nothing. A box left empty, or holding something a
+// number field would not accept, is not an answer.
+export function parseTyped(text: string): number | undefined {
+  if (text.trim() === "") return undefined;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+// How much `after` differs from `before`, in percent, or null where that is not defined (no number, or nothing to
+// measure against).
+export function percentChange(before: number | null, after: number | null): number | null {
+  if (before === null || after === null || !(before > 0)) return null;
+  return (100 * (after - before)) / before;
 }
 
 // --- gates and the comparison -------------------------------------------------------------------------------

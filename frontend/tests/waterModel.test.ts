@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   ANSWER_TOLERANCE, DAYS_PER_YEAR, RESERVOIR_IDS, answerMatches, answersEntered, availability, buildComparison, compareDisplayed,
-  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, nearestStop, parseWaterBody, predictionOutcome, residenceOf, roundSig,
+  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, nearestStop, parseTyped, parseWaterBody, percentChange, predictionOutcome, residenceOf, roundSig,
   sameDataset, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
 } from "../src/lessons/water/waterModel";
 
@@ -282,5 +282,25 @@ describe("comparing today's sunlight with the guided one", () => {
   it("shows the residence time the table needs for any row", () => {
     assert.deepEqual(residenceOf(real(0).rows.ocean), { value: 2730, unit: "years" });
     assert.equal(residenceOf(real(0).rows.lakes), null);
+  });
+});
+
+describe("what a student typed", () => {
+  it("reads a finite number and treats an empty or unreadable box as no answer", () => {
+    assert.equal(parseTyped("6.1"), 6.1);
+    assert.equal(parseTyped(" 2730 "), 2730);
+    assert.equal(parseTyped("-4"), -4);
+    assert.equal(parseTyped(""), undefined);
+    assert.equal(parseTyped("   "), undefined);
+    assert.equal(parseTyped("abc"), undefined);
+    assert.equal(parseTyped("Infinity"), undefined);
+  });
+
+  it("measures a change in percent, and gives none where there is nothing to measure against", () => {
+    assert.equal(percentChange(100, 120), 20);
+    assert.equal(percentChange(200, 150), -25);
+    assert.equal(percentChange(0, 5), null);
+    assert.equal(percentChange(null, 5), null);
+    assert.equal(percentChange(5, null), null);
   });
 });

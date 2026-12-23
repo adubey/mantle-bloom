@@ -1,0 +1,356 @@
+import "./domSetup";
+import assert from "node:assert/strict";
+import { afterEach, describe, it, mock } from "node:test";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
+import type { WaterApi } from "../src/lessons/water/useWater";
+import { LESSON_IDLE_MS } from "../src/lessons/useIdleTimeout";
+import WaterLesson from "../src/lessons/water/WaterLesson";
+import type { ReservoirId, RowStatus, WaterRun } from "../src/lessons/water/waterModel";
+import { body, deferred, fake } from "./waterFixtures";
+
+afterEach(() => {
+  cleanup();
+  mock.timers.reset();
+});
+
+const api: WaterApi = { run: async (stop) => fake(stop) };
+
+// A prepared answer with one row's status changed, for the steps that must cope with a row that stops qualifying.
+function patched(stop: number, id: ReservoirId, status: RowStatus): WaterRun {
+  const run = fake(stop);
+  return { ...run, rows: { ...run.rows, [id]: { ...run.rows[id], status } } };
+}
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const click = (name: string | RegExp) => fireEvent.click(button(name));
+const next = () => click("Next");
+const enter = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const slider = () => screen.getByRole("slider") as HTMLInputElement;
+const heading = (name: string) => screen.getByRole("heading", { name });
+
+async function start(use: WaterApi = api) {
+  render(<WaterLesson api={use} />);
+  click("Start");
+  await screen.findByRole("table");
+}
+
+// Each step's one task, so a test can stand at any step.
+function doSee() { click("Atmosphere"); next(); }
+function doRead() { fireEvent.click(screen.getAllByRole("button", { name: "Where does it go?" })[0]); next(); }
+function doCalculate() { enter(/Your estimate for Atmosphere/, "6"); enter(/Your estimate for Liquid ocean/, "2500"); next(); }
+async function doChange(prediction = "Less time") {
+  click(prediction);
+  fireEvent.change(slider(), { target: { value: "4" } });
+  await screen.findByLabelText(/Your new estimate for the liquid ocean/);
+  fireEvent.change(screen.getByLabelText(/Your new estimate for the liquid ocean/), { target: { value: "2200" } });
+  next();
+}
+async function reach(step: 1 | 2 | 3 | 4 | 5 | 6) {
+  await start();
+  const tasks = [doSee, doRead, doCalculate, doChange, () => next()];
+  for (let i = 0; i < step - 1; i++) await tasks[i]();
+}
+
+describe("catalog and routing", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = realFetch; });
+
+  it("is listed in the catalog and routed from its address", () => {
+    const entry = LESSONS.find((lesson) => lesson.slug === "water");
+    assert.ok(entry);
+    assert.equal(lessonSlug("/lessons/water"), "water");
+    // LessonsApp pulls in the stylesheet, which the test runner cannot load, so its routing is read from the source.
+    const app = readFileSync(new URL("../src/lessons/LessonsApp.tsx", import.meta.url), "utf8");
+    assert.match(app, /import\("\.\/water\/WaterLesson"\)/);
+    assert.match(app, /slug === "water" \? <WaterLesson \/>/);
+  });
+
+  it("asks the server for today's answers, then the guided ones, when opened from its address", async () => {
+    const asked: string[] = [];
+    globalThis.fetch = (async (url: unknown) => {
+      asked.push(String(url));
+      return new Response(JSON.stringify(body(Number(new URL(String(url), "http://x").searchParams.get("sunlight")))));
+    }) as typeof fetch;
+    render(<WaterLesson />);
+    await screen.findByRole("heading", { name: "Where does water stay the longest?" });
+    await waitFor(() => assert.equal(asked.length, 2));
+    assert.match(asked[0], /\/public\/lessons\/water\?sunlight=0/);
+    assert.match(asked[1], /sunlight=4/);
+  });
+});
+
+describe("the opening screen and loading", () => {
+  it("lets the student start at once and shows the table when the baseline arrives", async () => {
+    const gate = deferred<void>();
+    const slow: WaterApi = { run: async (stop) => { await gate.promise; return fake(stop); } };
+    render(<WaterLesson api={slow} />);
+    click("Start");
+    assert.ok(screen.getByRole("status").textContent?.includes("Loading the model planet"));
+    assert.equal(screen.queryByRole("table"), null);
+    gate.resolve();
+    await screen.findByRole("table");
+    assert.equal(screen.queryByText(/Loading the model planet/), null);
+  });
+
+  it("offers Try again on the opening screen, and the lesson goes on once the answer comes", async () => {
+    let up = false;
+    const flaky: WaterApi = { run: async (stop) => { if (!up) throw new Error("down"); return fake(stop); } };
+    render(<WaterLesson api={flaky} />);
+    await screen.findByText("The model did not answer.");
+    up = true;
+    click("Try again");
+    await waitFor(() => assert.equal(screen.queryByText("The model did not answer."), null));
+    click("Start");
+    await screen.findByRole("table");
+  });
+
+  it("offers Try again on the stage too", async () => {
+    let up = false;
+    const flaky: WaterApi = { run: async (stop) => { if (!up) throw new Error("down"); return fake(stop); } };
+    render(<WaterLesson api={flaky} />);
+    await screen.findByText("The model did not answer.");
+    click("Start");
+    const alert = await screen.findByText(/The model did not answer\. down/);
+    assert.match(alert.textContent ?? "", /down/);
+    up = true;
+    click("Try again");
+    await screen.findByRole("table");
+  });
+
+  it("says the data changed, and starts clean when the student reloads", async () => {
+    let swapped = true;
+    const changing: WaterApi = { run: async (stop) => fake(stop, swapped && stop === 4 ? "e".repeat(64) : undefined) };
+    await start(changing);
+    const alert = await screen.findByRole("alert");
+    assert.match(alert.textContent ?? "", /data changed/);
+    swapped = false;
+    click("Reload the lesson");
+    await waitFor(() => assert.equal(screen.queryByRole("alert"), null));
+    assert.ok(screen.getByRole("table"));
+  });
+});
+
+describe("steps 1 and 2: the reservoirs and what leaves them", () => {
+  it("holds Next until the student has selected a reservoir, and shows what is not modelled", async () => {
+    await start();
+    assert.ok(heading("See the reservoirs"));
+    assert.equal(button("Next").disabled, true);
+    assert.match(screen.getByText(/Select a reservoir in the table/).textContent ?? "", /continue/);
+    assert.ok(screen.getByText("Groundwater"), "an absent reservoir is named");
+    assert.equal(screen.queryByText(/Water leaving in a year/), null, "the flow column waits for step 2");
+    click("Rivers");
+    assert.equal(button("Rivers").getAttribute("aria-pressed"), "true");
+    assert.ok(screen.getByText(/The water flowing in river channels/));
+    assert.equal(button("Next").disabled, false);
+  });
+
+  it("holds Next until a breakdown with water leaving it has been opened by the student", async () => {
+    const lakesGone: WaterApi = { run: async (stop) => (stop === 0 ? patched(0, "rivers", "unavailable") : fake(stop)) };
+    await start(lakesGone);
+    click("Atmosphere");
+    next();
+    assert.ok(heading("Read the volumes and flows"));
+    assert.equal(button("Next").disabled, true, "nothing opens by itself");
+    const toggles = screen.getAllByRole("button", { name: "Where does it go?" });
+    assert.equal(toggles.length, 5);
+    fireEvent.click(toggles[2]); // rivers: marked unavailable in this answer
+    assert.equal(toggles[2].getAttribute("aria-expanded"), "true");
+    assert.equal(button("Next").disabled, true, "an unavailable row does not count");
+    fireEvent.click(toggles[1]);
+    assert.equal(button("Next").disabled, false);
+    assert.ok(screen.getByText(/Evaporates: .* km³ per year \(100\.0%\)/), "the breakdown lists where the ocean's water goes");
+    fireEvent.click(toggles[1]);
+    assert.equal(toggles[1].getAttribute("aria-expanded"), "false");
+    assert.equal(button("Next").disabled, false, "closing it again does not undo the step");
+  });
+});
+
+describe("step 3: calculating", () => {
+  it("works one row for the student and holds Next until every other estimate has a number", async () => {
+    await reach(3);
+    assert.ok(heading("Calculate how long water stays"));
+    assert.ok(screen.getByText(/Worked example, Rivers: .* ÷ .* = .* of a year, which is 3\.8 days/));
+    assert.equal(screen.queryByLabelText(/Your estimate for Rivers/), null, "the worked row has no box");
+    assert.equal(button("Next").disabled, true);
+    enter(/Your estimate for Atmosphere/, "6");
+    assert.equal(button("Next").disabled, true, "the ocean's box is still empty");
+    enter(/Your estimate for Liquid ocean/, "0");
+    assert.equal(button("Next").disabled, true, "zero is not an estimate");
+    enter(/Your estimate for Liquid ocean/, "-5");
+    assert.equal(button("Next").disabled, true);
+    enter(/Your estimate for Liquid ocean/, "100");
+    assert.equal(button("Next").disabled, false, "a wrong answer does not hold the student back");
+    assert.ok(screen.getByText("Check the division. The model's value comes at the end."));
+    enter(/Your estimate for Liquid ocean/, "2730");
+    assert.equal(screen.getAllByText("Close to the model's value").length, 2, "the air's 6 and the ocean's 2730 are both close");
+  });
+
+  it("has nothing to wait for when the worked row is the only one with an estimate", async () => {
+    const only: WaterApi = {
+      run: async (stop) => {
+        const run = fake(stop);
+        return { ...run, rows: { ...run.rows, atmosphere: { ...run.rows.atmosphere, status: "unavailable" }, ocean: { ...run.rows.ocean, status: "unavailable" } } };
+      },
+    };
+    await start(only);
+    doSee();
+    fireEvent.click(screen.getAllByRole("button", { name: "Where does it go?" })[2]); // rivers: the only row with water to show
+    next();
+    assert.ok(heading("Calculate how long water stays"));
+    assert.equal(button("Next").disabled, false);
+  });
+
+  it("gives a store that is still filling or draining no box, and says why in words", async () => {
+    await reach(3);
+    assert.equal(screen.queryByLabelText(/Your estimate for Lakes/), null);
+    assert.equal(screen.queryByLabelText(/Your estimate for Glaciers/), null);
+    assert.equal(screen.getAllByText("Still filling, so no replacement time").length, 1);
+    assert.equal(screen.getAllByText("Still draining, so no replacement time").length, 1);
+    assert.ok(screen.getByText(/has no box/));
+  });
+
+  it("does not show the model's times while the student is working them out", async () => {
+    await reach(3);
+    assert.equal(screen.queryByText(/The model's time/), null);
+    assert.equal(screen.queryByText(/2,?730/), null);
+    assert.equal(screen.queryByText(/6\.1 days/), null);
+  });
+});
+
+describe("step 4: change the climate", () => {
+  it("asks for the prediction before the control exists, and locks the prediction once the result is seen", async () => {
+    await reach(4);
+    assert.ok(heading("Change the climate"));
+    assert.equal(screen.queryByRole("slider"), null);
+    assert.ok(screen.getByText("Choose an answer to unlock the sunlight control."));
+    assert.equal(button("Next").disabled, true);
+    click("Longer");
+    assert.ok(slider());
+    assert.equal(button("Next").disabled, true, "the changed result has not been chosen yet");
+    fireEvent.change(slider(), { target: { value: "2" } });
+    assert.equal(screen.queryByLabelText(/Your new estimate/), null, "a setting other than the guided one is not the experiment");
+    fireEvent.change(slider(), { target: { value: "4" } });
+    const revised = await screen.findByLabelText(/Your new estimate for the liquid ocean, in years/);
+    assert.equal(button("Next").disabled, true, "the new estimate is still empty");
+    fireEvent.change(revised, { target: { value: "2290" } });
+    assert.equal(button("Next").disabled, false);
+    click("About the same");
+    assert.equal(button("Longer").getAttribute("aria-pressed"), "true", "the prediction is locked in");
+    assert.equal(button("About the same").getAttribute("aria-pressed"), "false");
+    assert.ok(screen.getAllByText(/at today's sunlight/).length > 0, "the new numbers sit beside today's");
+  });
+
+  it("still goes on when the ocean has no calculated time at the guided setting", async () => {
+    const lost: WaterApi = { run: async (stop) => (stop === 4 ? patched(4, "ocean", "interval_sensitive") : fake(stop)) };
+    await start(lost);
+    doSee(); doRead(); doCalculate();
+    click("Shorter".replace("Shorter", "Less time"));
+    fireEvent.change(slider(), { target: { value: "4" } });
+    await waitFor(() => assert.equal(button("Next").disabled, false));
+    assert.equal(screen.queryByLabelText(/Your new estimate/), null);
+    next();
+    assert.ok(screen.getByText(/cannot be compared/));
+  });
+});
+
+describe("step 5: what you found", () => {
+  it("shows the student's work beside the model's, with the limits and where the numbers came from", async () => {
+    await reach(5);
+    assert.ok(heading("What you found"));
+    assert.ok(screen.getByText("The model agrees with your prediction."));
+    assert.ok(screen.getByText(/Liquid ocean: 2,730 years at today's sunlight, 2,290 years at \+4%\./));
+    assert.ok(screen.getByText("Your new estimate: 2,200 years"));
+    assert.ok(screen.getByText(/Atmosphere: 6\.1 days at today's sunlight, 6\.1 days at \+4%\./));
+    assert.equal(screen.getAllByText(/Time is stored water divided by the water leaving each year/).length, 2);
+    assert.match(screen.getByRole("table").textContent ?? "", /Worked example: 3\.8 days/);
+    assert.ok(screen.getByRole("columnheader", { name: "The model's time" }));
+    assert.ok(screen.getByText("Model revision d5b7bad4e7, prepared 2026-12-23."));
+    const limits = screen.getByRole("heading", { name: "What to keep in mind" }).closest("section")!;
+    assert.equal(within(limits).getAllByRole("listitem").length, 4);
+    assert.ok(within(limits).getByText(/holds the ocean's volume fixed/));
+  });
+
+  it("says when the model disagrees, without scoring the student", async () => {
+    await start();
+    doSee(); doRead(); doCalculate();
+    await doChange("Longer");
+    assert.ok(screen.getByText("The model shows something different from your prediction."));
+    assert.doesNotMatch(document.body.textContent ?? "", /correct|wrong|you scored|points/i);
+  });
+});
+
+describe("step 6, going back and finishing", () => {
+  it("keeps the guided comparison as it was while the student explores", async () => {
+    await reach(6);
+    assert.ok(heading("Explore"));
+    assert.ok(screen.getByRole("columnheader", { name: "Compared with today's sunlight" }));
+    fireEvent.change(slider(), { target: { value: "-4" } });
+    await waitFor(() => assert.ok(screen.getAllByText("longer").length > 0), { timeout: 2000 });
+    click("Back");
+    const found = screen.getByText(/Liquid ocean: 2,730 years at today's sunlight/).textContent;
+    assert.match(found ?? "", /2,290 years at \+4%/);
+    next();
+    fireEvent.change(slider(), { target: { value: "2" } });
+    click("Back");
+    assert.equal(screen.getByText(/Liquid ocean: 2,730 years at today's sunlight/).textContent, found);
+  });
+
+  it("keeps what was done when going Back and forward", async () => {
+    await reach(4);
+    click("Back");
+    assert.equal((screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLInputElement).value, "6");
+    assert.equal((screen.getByLabelText(/Your estimate for Liquid ocean/) as HTMLInputElement).value, "2500");
+    click("Back");
+    click("Back");
+    assert.equal(button("Atmosphere").getAttribute("aria-pressed"), "true");
+    assert.equal(button("Next").disabled, false);
+    next();
+    assert.equal(button("Next").disabled, false, "the opened breakdown still counts");
+  });
+
+  it("shows today's numbers in the early steps even after the sunlight was changed", async () => {
+    await reach(5);
+    click("Back");
+    click("Back");
+    assert.ok(heading("Calculate how long water stays"));
+    assert.equal(screen.queryAllByText(/at today's sunlight/).length, 0);
+  });
+
+  it("ends with Done, and a restart begins again at the first step without the opening screen", async () => {
+    await reach(6);
+    click("Done");
+    assert.ok(heading("All done"));
+    click("Start again");
+    await screen.findByRole("table");
+    assert.ok(heading("See the reservoirs"));
+    assert.equal(button("Next").disabled, true);
+  });
+
+  it("ends the lesson after ten minutes without the student touching the page", async () => {
+    // The clock is mocked before the page exists, so the lesson's own ten-minute timer is the mocked one and nothing real
+    // is left running after the test.
+    mock.timers.enable({ apis: ["setTimeout"] });
+    render(<WaterLesson api={api} />);
+    click("Start");
+    // The testing library's own waits use setTimeout, so let the answers arrive on the real event loop instead.
+    await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
+    assert.ok(screen.getByRole("table"));
+    act(() => mock.timers.tick(LESSON_IDLE_MS - 1000));
+    assert.ok(heading("See the reservoirs"));
+    act(() => mock.timers.tick(1000));
+    assert.ok(heading("Still there?"));
+  });
+});
+
+describe("reading and keyboard use", () => {
+  it("uses real buttons and inputs, labelled tables and written-out statuses", async () => {
+    await reach(3);
+    assert.equal(screen.getByRole("table").querySelectorAll("th[scope='col']").length, 4);
+    assert.equal(screen.getByRole("table").querySelectorAll("th[scope='row']").length, 5);
+    assert.equal(screen.getByLabelText(/Your estimate for Atmosphere/).tagName, "INPUT");
+    assert.equal(screen.getByLabelText(/Your estimate for Atmosphere/).getAttribute("type"), "number");
+    assert.ok(screen.getAllByRole("button", { name: "Where does it go?" }).every((b) => b.tagName === "BUTTON" && b.hasAttribute("aria-expanded")));
+  });
+});

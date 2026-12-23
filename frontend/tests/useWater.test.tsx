@@ -1,35 +1,13 @@
 import "./domSetup";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { StrictMode } from "react";
 import { afterEach, describe, it } from "node:test";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { RESERVOIR_IDS, nearestStop, parseWaterBody, type WaterRun } from "../src/lessons/water/waterModel";
+import { nearestStop, type WaterRun } from "../src/lessons/water/waterModel";
+import { body, DATASET, deferred, fake } from "./waterFixtures";
 import { WARM_SUNLIGHT, useWater, waterApi, type WaterApi } from "../src/lessons/water/useWater";
 
 afterEach(cleanup);
-
-const DATASET = JSON.parse(readFileSync(new URL("../../backend/app/data/water_lesson.json", import.meta.url), "utf8"));
-
-function body(stop: number, fingerprint: string = DATASET.fingerprints.content) {
-  return {
-    dataset: {
-      id: DATASET.id, schema_version: DATASET.schema_version, engine_revision: DATASET.engine_revision,
-      prepared: DATASET.prepared, fingerprint,
-    },
-    control: DATASET.control, interval: DATASET.interval, sunlight: stop,
-    reservoirs: RESERVOIR_IDS.map((key) => DATASET.scenarios[String(stop)].rows[key]),
-    not_modelled: ["groundwater"],
-  };
-}
-const fake = (stop: number, fingerprint?: string): WaterRun => parseWaterBody(body(stop, fingerprint));
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: Error) => void;
-  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 const fakeApi: WaterApi = { run: async (stop) => fake(stop) };
 
