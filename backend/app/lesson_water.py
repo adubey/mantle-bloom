@@ -54,6 +54,7 @@ FINGERPRINT_MANIFEST = (
     "backend/app/hydroclimate/insolation.py",
     "backend/app/hydroclimate/lakes.py",
     "backend/app/hydroclimate/lfpm*.py",
+    "backend/app/hydroclimate/mobile_cover.py",
     "backend/app/hydroclimate/reservoir_run.py",
     "backend/app/hydroclimate/reservoirs.py",
     "backend/app/hydroclimate/river_substeps.py",
