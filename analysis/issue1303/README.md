@@ -38,13 +38,12 @@ The historical eight-plate seed-30 recipe produced a 32,126-node opening with `2
 
 The explicitly requested Density-4 variant produced a distinct 131,205-node opening with `2.892790186173171e14 m3` of ice, `6.59354646674292e11 m2` positive-ice area and `5.861714977526194e11 m2` visible-ice area. Its baseline 250 kyr admission step used 400 substeps, marched all years, held none and settled. It bound the 5 km depth guard at 76,344 nodes. The two variants are separate workloads; neither opening is substituted for the other. Admission runs overlapped unrelated simulations, so their elapsed times are excluded from comparisons.
 
-## Young R diagnostic profile
+## Young R partial capture-window profile
 
-The instrumented `R` implementation was run on the warmed young opening for one 100 kyr
-step. Its world and ordered call digests matched the previously recorded detached baseline:
-550 calls (183 ice solves, 183 ocean masks, 182 sea-level re-solves, one march and one
-hydrology-ledger call). This run was deliberately profiled and ran while unrelated simulations
-were active, so its 44.46 s march wall and 46.02 s process CPU are not performance comparisons.
+The instrumented `R` implementation was run on a selected 24-call capture from the warmed
+young opening, not a full-step profile. Its captured ordered call digests matched the
+detached baseline. This run was deliberately profiled and ran while unrelated simulations
+were active, so its recorded timing is not a performance comparison.
 
 Across plastic bodies, the diagnostic pass counted 185 requests, 61 cache hits and 124 shape
 builds over 3,746,621 logical node visits; 1,823,499 nodes were active across flotation passes.
@@ -53,13 +52,10 @@ in shape builds, 92.61 ms in edge integration, 67.61 ms in first-pass heaps and 
 later-pass heaps; rate loops accounted for 10.18 ms. There were zero non-causal or non-finite
 candidate relaxations in this workload, and 22,751 equal-valued updates. These are summed
 worker times and counters, not wall-clock stage shares. The current profile also records 6
-real `d_max` builds and 2,361 shadow wall checks in the outer step.
+real `d_max` builds and 2,361 shadow wall checks in the outer step. This diagnostic scan exits at the first negative neighbor, so it does not measure the cost of a complete edge scan.
 
-This single workload is insufficient to close M1's mandatory ceiling checkpoint: mature and
-seed-30 body profiles, repeated reference timings on an idle machine, and several requested
-counter splits (including allocation, touched reset, phase-specific request distinctions and
-body-level worker configuration) remain outstanding. No optimization arm is promoted based
-on these data.
+These early capture-window counters are not whole-step totals. The full-step profile matrix
+and ceiling checkpoint are recorded below.
 
 ## Mature replacement admission and held-out compatibility
 
@@ -87,14 +83,10 @@ closure was `2.69e-16`. The contended 59.11 s wall and 45.59 s march times are e
 comparisons.
 
 The instrumented candidate's `R` arm then ran the same held-out admission. After excluding
-elapsed times, its step diagnostics matched detached `R` exactly. Across the 213 ice calls,
-each call had 28–67 bodies (29.55 mean), all plastic; the domains averaged 85,645 nodes and
-689,528 edges. Summed across calls, the body profiler counted 96,089 requests, 31,408 cache
-hits, 64,681 shape builds, 125,035 flotation passes, 142,207,663 active-node visits and zero
-non-causal or non-finite candidates. Summed worker effort included 49.50 s in shape builds,
-22.16 s in later-pass heaps, 9.07 s in first-pass heaps, and 9.27 s in integration. These are
-body-summed profiler times, not wall-clock stage shares. This is held-out workload admission
-and `R` parity evidence only; no optimized held-out result was examined.
+elapsed times, its step diagnostics matched detached `R` exactly. This verifies workload
+admission and `R` parity only. Held-out operation counts and timings are intentionally omitted;
+they are not used to choose cache, sparse or repair crossover parameters. No optimized
+held-out result was examined.
 
 ## M1 profiler verification
 
@@ -107,9 +99,9 @@ phase accounting, rate-term totals and profile-on/off numerical identity.
 
 After rebuilding the release extension, the 24 captured young `R` kernel calls matched the
 detached baseline exactly. The new fields appeared in the opt-in profile output. This capture
-check does not replace the whole-march profiling matrix. The required idle repeated-reference
-timings and per-optimization whole-march upper bounds remain outstanding, so M1's mandatory
-ceiling checkpoint is not closed.
+check does not replace the whole-march profiling matrix. At this point the repeated-reference set and calibrated whole-march ceilings were still
+outstanding; both are supplied in the later M1 checkpoint below, with the timing caveat
+required by the owner-authorized contention-conditioned run.
 
 ## Historical seed-30 R parity
 
@@ -157,10 +149,10 @@ was 2.98 s, propagation 27.72 s, clipping 0.54 s, flotation checks 0.55 s and ed
 instrumentation overhead; concurrent runs were active, so it is not wall-time evidence.
 
 The profile documents workload opportunities but does not close the mandatory ceiling
-checkpoint. It does not measure allocation, copying, retained-shape costs, full march stage
-costs, or whole-march noise on an idle machine. Those gaps prevent converting these solver-local
-bounds into trustworthy relative whole-march ceilings. The other registered tuning workloads
-also need comparable operation profiles before the owner checkpoint.
+checkpoint. At this earlier point it did not measure allocation, copying, retained-shape costs, full march
+stage costs, or repeated-reference variability. The subsequent full profile matrix and
+contention-conditioned reference campaign below address those M1 requirements; their measured
+load conditions remain part of the evidence.
 
 ## Seed-30 domain-build counters
 
@@ -311,7 +303,7 @@ one-time ladder correctness digests, kernel captures/repetitions and the held-ou
 plus 1–2 h for builds, focused tests, review fixes and repository gates. Revised sequential
 allowance: roughly **8.5–10 hours**, with additional time if timing variance requires five or
 seven rounds. This replaces the preliminary 2.75–8.5 h planning estimate. The M1 ceiling/noise
-checkpoint itself remains open until repeated reference timings can run on an idle machine.
+checkpoint is now documented below using the owner-authorized contention-conditioned reference runs; it is not an idle-machine noise estimate.
 
 ## Cross-workload M1 opportunity summary
 
@@ -332,8 +324,8 @@ lazy bookkeeping cost. Pass-1+ heap effort is the repair arm's relevant solver-l
 bound; first-pass heap and edge integration remain required. Domain gather time and edge payload
 counts bound the band arm only before mandatory wall scans, membership coverage, and real
 `d_max` materializations. Cache hit rate does not itself imply avoidable work: the existing
-reference already reuses these hits. A clean repeated-reference noise floor is still needed to
-convert each solver-local opportunity to a relative whole-march ceiling and decide promotion.
+reference already reuses these hits. The later M1 ceiling table converts measured opportunities to conservative relative
+whole-march ceilings, while the reference spread remains contention-conditioned.
 
 ## User-authorized reference repeatability under contention
 
@@ -386,23 +378,42 @@ comparison if its observed load differs materially or its result falls within th
 spread. The owner explicitly authorized this measurement with the stated expectation that
 contention would remain approximately consistent.
 
+## Profile-off reference versus instrumented R
+
+To address the production-path overhead question, the current harness ran three alternating
+profile-off `R` versus detached `origin/main` pairs on the young and mature workloads. The
+baseline loaded revision `7045869b`; `R` loaded the candidate revision and both builds used
+profile and audit disabled. Per-round wall changes (R relative to baseline) were +0.26%,
+−3.03% and −1.28% for young, and +0.81%, −0.82% and +2.93% for mature. CPU changes were
++0.56%, −2.01% and −0.59% for young, and +1.06%, −0.34% and +2.14% for mature. The paired
+medians are −1.28% wall / −0.59% CPU for young and +0.81% wall / +1.06% CPU for mature.
+
+These do not establish a reliable speedup or regression: the pairs ran under substantial
+contention, and the young round-2 pre-run load differed (16.3 for R, 18.3 for baseline). The
+changes are comparable to the contention-conditioned reference spreads above. All 12 compact
+JSONs are included as `r_vs_baseline-<workload>-round<1..3>-<base|r>.json`; they confirm
+profile and audit were disabled and record build identities and controls. The `R` comparison
+answers the instrumentation-overhead question provisionally; optimized arms still require
+interleaved timing after implementation.
+
 ## M1 ceiling checkpoint — evidence for the owner
 
-The four baseline repeats above provide a contention-conditioned whole-march reference. To
-account for body-level parallelism in the diagnostic profiles, each solver-local time below is
-computed per `step_ice` call as the slowest body's measured time, then summed over the march's
-calls. This is an estimate of removable serial critical-path work, divided by the corresponding
-baseline median march wall. It is not a measured optimization speedup. Profile instrumentation
-and concurrent load remain caveats.
+The four baseline repeats above provide a contention-conditioned whole-march reference. The
+ceiling reducer is reproducible with
+`backend/.venv/bin/python bin/debug/reduce_issue1303_profile.py analysis/issue1303/profile-call-summary.json`.
+For body-summed worker effort, it caps each `step_ice` call at that call's measured solver wall
+time before summing calls; this avoids treating parallel effort as serial savings. Domain gather
+is timed outside the solve and is summed directly. These are conservative stage ceilings, not
+measured speedups. Profile instrumentation and concurrent load remain caveats.
 
 | Optimization | Young D4 | Mature replacement | Seed-30 historical | Seed-30 D4 | Basis |
 |---|---:|---:|---:|---:|---|
-| Cache | ≤0.128 s (0.33%) | ≤0.269 s (0.62%) | ≤0.138 s (0.30%) | ≤0.499 s (0.17%) | Very loose ceiling using all body-critical budget time; only 0–9 `d0` or winner shape builds occurred per full march, totaling 0–0.225 ms. Peak summed body cache capacity was 40.7, 111.1, 19.6 and 80.0 MB per `step_ice` call. |
-| Lazy rates | 0.094 s (0.24%) | 0.117 s (0.27%) | 0.129 s (0.28%) | 0.658 s (0.22%) | Body-critical rate-loop time on profiles never upgraded beyond volume-only, the directly avoidable part before lazy bookkeeping. |
-| Sparse geometry | 15.85 s (40.4%) | 15.42 s (35.3%) | 17.55 s (37.8%) | 58.69 s (19.6%) | Estimated eligible seed, propagation and integration work: measured body time scaled by that body's inactive/logical visit fraction. Assumes uniform cost per visit; subtract indexing, reset and reduction costs. |
-| Flotation repair | 19.31 s (49.2%) | 19.52 s (44.7%) | 26.46 s (57.0%) | 189.94 s (63.5%) | Slowest-body pass-1+ heap time summed over `step_ice` calls. This is the full repairable-work ceiling; certificate checks and repaired heaps reduce actual savings. |
-| Speculation | 13.34 s (34.0%) | 15.49 s (35.4%) | 19.02 s (41.0%) | 130.62 s (43.6%) | Slowest-body shape construction in hint, extent-bisection and bracket-walk phases, summed per call. Shape cache hits and bound-only answers are excluded; assumes predicted work can be overlapped with no added cost. |
-| Domain band | 0.661 s (1.68%) | 0.757 s (1.73%) | 0.484 s (1.04%) | 2.194 s (0.73%) | All measured local domain gather wall time; actual savings must subtract mandatory ownership and wall scans, coverage and full-domain probes. |
+| Cache | 0.250 s (0.64%) | 0.399 s (0.91%) | 0.166 s (0.36%) | 0.731 s (0.24%) | Body-summed budget work capped by solve wall per call. Endpoint shape rebuilds measured 0–0.225 ms total. Peak summed-body cache capacity was 40.7, 111.1, 19.6 and 80.0 MB per call. |
+| Lazy rates | 0.130 s (0.33%) | 0.183 s (0.42%) | 0.137 s (0.29%) | 0.806 s (0.27%) | Unupgraded rate-loop work capped by solve wall per call, before lazy bookkeeping. |
+| Sparse geometry | 1.128 s (2.87%) | 1.592 s (3.64%) | 1.296 s (2.79%) | 5.880 s (1.97%) | Directly measured scratch reset, clipping, flotation checks and volume-reduction loops, body-summed and capped by solve wall per call. No inactive-fraction scaling of seed, propagation or integration. |
+| Flotation repair | 19.663 s (50.07%) | 30.432 s (69.62%) | 26.601 s (57.27%) | 190.903 s (63.80%) | Body-summed pass-1+ heap effort capped by solve wall per call. Certification and rebuilt heaps reduce actual savings. |
+| Speculation | 14.088 s (35.88%) | 23.392 s (53.51%) | 19.243 s (41.43%) | 133.932 s (44.76%) | Hint, extent and bracket shape effort capped by solve wall per call; assumes predicted work overlaps without added cost. |
+| Domain band | 0.661 s (1.68%) | 0.757 s (1.73%) | 0.484 s (1.04%) | 2.194 s (0.73%) | Directly measured domain-gather time outside solve. Savings must subtract ownership scans, wall checks, coverage and full-domain probes. |
 
 The cache row is a deliberately loose time ceiling: its plan-prescribed `C` arm preserves the
 reference's eager rates and budget request sequence, and the profile found almost no `d0` or

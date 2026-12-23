@@ -23,6 +23,10 @@ Three subcommands, all run from the repository root with a worktree's own venv:
 `--load`. For the origin/main arm, run this file from the baseline worktree, or set
 `MANTLE_BLOOM_BACKEND=<baseline-worktree>/backend`, so it imports that tree's backend and
 Rust build. `MANTLE_BLOOM_ICE_PROFILE=1` adds the Rust per-section timing to stderr.
+
+Timing JSONs from different revisions of this harness are not directly comparable. Use the
+same harness revision for both baseline and candidate (select the baseline backend with
+`MANTLE_BLOOM_BACKEND`) so capture digests and timing boundaries match.
 """
 
 from __future__ import annotations
