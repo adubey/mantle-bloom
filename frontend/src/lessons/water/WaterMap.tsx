@@ -1,0 +1,191 @@
+// The water lesson's planet (#1220): the prepared map drawn as a globe the student can turn and click. A click on the ocean,
+// a lake, a river or the ice picks that feature, says what it is and where its water goes, and (where the step lets the
+// student choose a reservoir) selects that reservoir's row. Drawing and picking are in mapModel.ts, which has the tests; this
+// is the canvas, the pointer and the words. The coast is drawn where the ocean meets anything else, so nothing here depends
+// on colour alone: every kind of feature is named in the list under the planet, which is also the keyboard's way in.
+
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { rotationForCenter, type Mat3, type Vec3 } from "../../rotation";
+import { useRotationDrag } from "../../rotationDrag";
+import { ScreenProjector, trueLatLonDegAt } from "../../screenProjector";
+import { formatNumber, t } from "../i18n";
+import {
+  defaultFeature, lakeCentre, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, stepFeature,
+  ICE_RGB, LAKE_RGB, LAND_RGB, OCEAN_RGB, type Feature, type WaterMapData,
+} from "./mapModel";
+import { flowText, MAP_KIND_TEXT, MOUTH_TEXT } from "./waterText";
+import { formatSig, nearestStop, type ReservoirId, type WaterRun } from "./waterModel";
+
+const SIZE = 420; // backing pixels of the canvas
+const RIVER_RGB = "150, 220, 255";
+const SELECTED_RGB = "255, 214, 90";
+const START_VIEW: Mat3 = rotationForCenter((15 * Math.PI) / 180, 0);
+const KINDS: { id: Extract<ReservoirId, "ocean" | "lakes" | "rivers" | "ice">; swatch: string }[] = [
+  { id: "ocean", swatch: `rgb(${OCEAN_RGB.join(",")})` },
+  { id: "lakes", swatch: `rgb(${LAKE_RGB.join(",")})` },
+  { id: "rivers", swatch: `rgb(${RIVER_RGB})` },
+  { id: "ice", swatch: `rgb(${ICE_RGB.join(",")})` },
+];
+
+const million = (km2: number) => formatNumber(km2 / 1e6, 1);
+
+function ListedWords({ run, reservoir }: { run: WaterRun; reservoir: ReservoirId }) {
+  const parts = Object.entries(run.rows[reservoir].components).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const total = Object.values(run.rows[reservoir].components).reduce((sum, value) => sum + value, 0);
+  if (parts.length === 0 || total <= 0) return null;
+  const list = parts.map(([key, value]) => t("water.map.goesItem", { label: t(flowText(key)), share: formatNumber((100 * value) / total, 0) })).join("; ");
+  return <> {t("water.map.goes", { list })}</>;
+}
+
+function Info({ map, run, feature }: { map: WaterMapData; run: WaterRun; feature: Feature | null }) {
+  if (!feature) return <>{t("water.map.info.none")}</>;
+  const stop = nearestStop(run.sunlight, Object.keys(map.flows).map(Number));
+  switch (feature.kind) {
+    case "ocean":
+      return <>{t("water.map.info.ocean", { area: million(map.oceanAreaKm2) })}<ListedWords run={run} reservoir="ocean" /></>;
+    case "ice":
+      return (
+        <>
+          {t("water.map.info.ice", { area: million(map.ice.areaKm2), thickness: formatSig(map.ice.meanThicknessM, 2), max: formatSig(map.ice.maxThicknessM, 2) })}
+          <ListedWords run={run} reservoir="ice" />
+        </>
+      );
+    case "lake": {
+      const lake = map.lakes[feature.index];
+      return (
+        <>
+          {t("water.map.info.lake", {
+            rank: feature.index + 1, count: map.lakes.length, volume: formatSig(lake.volumeKm3, 2), area: formatSig(lake.areaKm2, 2), depth: formatSig(lake.maxDepthM, 2),
+          })}
+          <ListedWords run={run} reservoir="lakes" />
+        </>
+      );
+    }
+    default: {
+      const river = map.rivers[feature.index];
+      const flow = riverFlow(map, stop, feature.index) ?? 0;
+      return (
+        <>
+          {t("water.map.info.river", {
+            rank: feature.index + 1, count: map.rivers.length, length: formatSig(river.lengthKm, 2), flow: formatSig(flow, 2), mouth: t(MOUTH_TEXT[river.mouth]),
+          })}
+          <ListedWords run={run} reservoir="rivers" />
+        </>
+      );
+    }
+  }
+}
+
+function draw(canvas: HTMLCanvasElement | null, map: WaterMapData, run: WaterRun, rotation: Mat3, selected: Feature | null) {
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return;
+  ctx.clearRect(0, 0, SIZE, SIZE);
+  ctx.putImageData(new ImageData(paintGlobe(map, { size: SIZE, projection: "globe", rotation, selected }), SIZE, SIZE), 0, 0);
+  const projector = new ScreenProjector("globe", rotation, SIZE, SIZE);
+  const stop = nearestStop(run.sunlight, Object.keys(map.flows).map(Number));
+  const weights = riverWeights(map, stop);
+  const base = SIZE / 1100 + 0.6;
+  map.rivers.forEach((river, index) => {
+    const picked = selected?.kind === "river" && selected.index === index;
+    ctx.save();
+    ctx.lineCap = "round";
+    traceRiver(ctx, projector, river.segments, picked ? `rgb(${SELECTED_RGB})` : `rgba(${RIVER_RGB}, 0.95)`, base * weights[index] * (picked ? 1.8 : 1));
+    ctx.restore();
+  });
+  if (selected?.kind === "lake") {
+    const [x, y] = projector.point(lakeCentre(map.lakes[selected.index]));
+    ctx.strokeStyle = `rgb(${SELECTED_RGB})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, 10, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+}
+
+function traceRiver(ctx: CanvasRenderingContext2D, projector: ScreenProjector, segments: [Vec3, Vec3][], colour: string, width: number) {
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  for (const [a, b] of segments) {
+    const [[x1, y1], [x2, y2]] = projector.segment(a, b);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+  }
+  ctx.stroke();
+}
+
+export interface WaterMapProps {
+  map: WaterMapData;
+  // The run on screen: its sunlight sets the rivers' weight and its rows say where each reservoir's water goes.
+  run: WaterRun;
+  // The reservoir the table has selected, and how to select one; both absent in a step where the table does not select.
+  selected?: ReservoirId | null;
+  onSelect?: (id: ReservoirId) => void;
+}
+
+export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [rotation, setRotation] = useState<Mat3>(START_VIEW);
+  const [picked, setPicked] = useState<Feature | null>(null);
+  const [displaySize, setDisplaySize] = useState(SIZE);
+  const frameRef = useRef<HTMLDivElement>(null);
+  // Where the table selects, the table's reservoir decides what is shown, unless the student picked a feature of that kind.
+  const active = onSelect ? (picked && reservoirOf(picked) === selected ? picked : defaultFeature(map, selected)) : picked;
+
+  const redraw = (view: Mat3) => draw(canvasRef.current, map, run, view, active);
+  useEffect(() => { redraw(rotation); }); // every render: the selection, the stop and the turn all change the picture
+
+  useEffect(() => {
+    const fit = () => setDisplaySize(Math.max(160, Math.min(SIZE, frameRef.current?.clientWidth || SIZE)));
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+
+  const choose = (feature: Feature | null) => {
+    setPicked(feature);
+    if (feature && onSelect) onSelect(reservoirOf(feature));
+  };
+
+  useRotationDrag({
+    elementRef: canvasRef, width: SIZE, height: SIZE, displayWidth: displaySize, displayHeight: displaySize, projection: "globe", rotation,
+    onFrame: redraw, onRotationCommitted: setRotation, longPressMs: 0,
+    onClick: (x, y) => {
+      const latLon = trueLatLonDegAt("globe", rotation, SIZE, SIZE, x, y);
+      if (latLon) choose(pickFeature(map, latLon[0], latLon[1]));
+    },
+  });
+
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") choose(stepFeature(map, active, false));
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") choose(stepFeature(map, active, true));
+    else if (event.key === "Enter" && active) choose(active);
+    else return;
+    event.preventDefault();
+  };
+
+  const summary = t("water.map.summary", { ocean: million(map.oceanAreaKm2), lakes: map.lakes.length, rivers: map.rivers.length, ice: million(map.ice.areaKm2) });
+  return (
+    <section className="lesson-planet" aria-label={t("water.map.label")}>
+      <div ref={frameRef} className="lesson-planet-frame" tabIndex={0} role="group" aria-label={`${t("water.map.label")}. ${summary}`} aria-describedby="water-map-help" onKeyDown={onKey}>
+        <canvas ref={canvasRef} width={SIZE} height={SIZE} style={{ width: displaySize, height: displaySize }} aria-hidden="true" />
+      </div>
+      <p id="water-map-help" className="lesson-note">{t("water.map.help")}</p>
+      <div className="lesson-planet-kinds" role="group" aria-label={t("water.map.kinds")}>
+        {KINDS.map(({ id, swatch }) => {
+          const first = defaultFeature(map, id);
+          const current = active !== null && reservoirOf(active) === id;
+          return (
+            <button key={id} type="button" className="lesson-btn" data-variant="quiet" aria-pressed={current} disabled={first === null}
+              aria-label={t("water.map.showKind", { kind: t(MAP_KIND_TEXT[id]) })} onClick={() => choose(first)}>
+              <span className="lesson-planet-swatch" style={{ background: swatch }} aria-hidden="true" /> {t(MAP_KIND_TEXT[id])}
+            </button>
+          );
+        })}
+        <span className="lesson-planet-land"><span className="lesson-planet-swatch" style={{ background: `rgb(${LAND_RGB.join(",")})` }} aria-hidden="true" /> {t(MAP_KIND_TEXT.land)}</span>
+      </div>
+      <p className="lesson-planet-info" role="status" aria-live="polite"><Info map={map} run={run} feature={active} /></p>
+      <p className="lesson-note">{t("water.map.note")}</p>
+    </section>
+  );
+}

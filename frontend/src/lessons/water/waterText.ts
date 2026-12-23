@@ -78,3 +78,18 @@ export const PREDICTIONS: { id: Direction; label: MessageKey }[] = [
   { id: "shorter", label: DIRECTION_TEXT.shorter },
   { id: "same", label: DIRECTION_TEXT.same },
 ];
+
+// What the map's legend calls each kind of feature, and what a river empties into.
+export const MAP_KIND_TEXT = {
+  ocean: "water.map.kind.ocean",
+  lakes: "water.map.kind.lakes",
+  rivers: "water.map.kind.rivers",
+  ice: "water.map.kind.ice",
+  land: "water.map.kind.land",
+} as const satisfies Record<string, MessageKey>;
+
+export const MOUTH_TEXT: Record<"ocean" | "lake" | "other", MessageKey> = {
+  ocean: "water.map.mouth.ocean",
+  lake: "water.map.mouth.lake",
+  other: "water.map.mouth.other",
+};

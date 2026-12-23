@@ -5,10 +5,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { readFileSync } from "node:fs";
 import { lessonSlug, LESSONS } from "../src/lessons/lessonCatalog";
 import type { WaterApi } from "../src/lessons/water/useWater";
+import type { WaterMapApi } from "../src/lessons/water/useWaterMap";
 import { LESSON_IDLE_MS } from "../src/lessons/useIdleTimeout";
 import WaterLesson from "../src/lessons/water/WaterLesson";
 import type { ReservoirId, RowStatus, WaterRun } from "../src/lessons/water/waterModel";
-import { DATASET, body, deferred, fake } from "./waterFixtures";
+import { DATASET, body, deferred, fake, fakeMap, mapBody } from "./waterFixtures";
 
 afterEach(() => {
   cleanup();
@@ -16,6 +17,7 @@ afterEach(() => {
 });
 
 const api: WaterApi = { run: async (stop) => fake(stop) };
+const mapApi: WaterMapApi = { map: async () => fakeMap() };
 
 // A prepared answer with one row's status changed, for the steps that must cope with a row that stops qualifying.
 function patched(stop: number, id: ReservoirId, status: RowStatus): WaterRun {
@@ -31,7 +33,7 @@ const slider = () => screen.getByRole("slider") as HTMLInputElement;
 const heading = (name: string) => screen.getByRole("heading", { name });
 
 async function start(use: WaterApi = api) {
-  render(<WaterLesson api={use} />);
+  render(<WaterLesson api={use} mapApi={mapApi} />);
   click("Start");
   await screen.findByRole("table");
 }
@@ -77,13 +79,16 @@ describe("catalog and routing", () => {
     const asked: string[] = [];
     globalThis.fetch = (async (url: unknown) => {
       asked.push(String(url));
+      if (String(url).includes("/water/map")) return new Response(JSON.stringify(mapBody()));
       return new Response(JSON.stringify(body(Number(new URL(String(url), "http://x").searchParams.get("sunlight")))));
     }) as typeof fetch;
     render(<WaterLesson />);
     await screen.findByRole("heading", { name: "Where does water stay the longest?" });
-    await waitFor(() => assert.equal(asked.length, 2));
-    assert.match(asked[0], /\/public\/lessons\/water\?sunlight=0/);
-    assert.match(asked[1], /sunlight=4/);
+    await waitFor(() => assert.equal(asked.length, 3));
+    const numbers = asked.filter((url) => !url.includes("/water/map"));
+    assert.match(numbers[0], /\/public\/lessons\/water\?sunlight=0/);
+    assert.match(numbers[1], /sunlight=4/);
+    assert.equal(asked.filter((url) => /\/public\/lessons\/water\/map\?planet=earth/.test(url)).length, 1, "the map is asked for once, from the opening screen");
   });
 });
 
@@ -91,7 +96,7 @@ describe("the opening screen and loading", () => {
   it("lets the student start at once and shows the table when the baseline arrives", async () => {
     const gate = deferred<void>();
     const slow: WaterApi = { run: async (stop) => { await gate.promise; return fake(stop); } };
-    render(<WaterLesson api={slow} />);
+    render(<WaterLesson api={slow} mapApi={mapApi} />);
     click("Start");
     assert.ok(screen.getByRole("status").textContent?.includes("Loading the model planet"));
     assert.equal(screen.queryByRole("table"), null);
@@ -103,7 +108,7 @@ describe("the opening screen and loading", () => {
   it("offers Try again on the opening screen, and the lesson goes on once the answer comes", async () => {
     let up = false;
     const flaky: WaterApi = { run: async (stop) => { if (!up) throw new Error("down"); return fake(stop); } };
-    render(<WaterLesson api={flaky} />);
+    render(<WaterLesson api={flaky} mapApi={mapApi} />);
     await screen.findByText("The model did not answer.");
     up = true;
     click("Try again");
@@ -115,7 +120,7 @@ describe("the opening screen and loading", () => {
   it("offers Try again on the stage too", async () => {
     let up = false;
     const flaky: WaterApi = { run: async (stop) => { if (!up) throw new Error("down"); return fake(stop); } };
-    render(<WaterLesson api={flaky} />);
+    render(<WaterLesson api={flaky} mapApi={mapApi} />);
     await screen.findByText("The model did not answer.");
     click("Start");
     const alert = await screen.findByText(/The model did not answer\. down/);
@@ -380,6 +385,132 @@ describe("step 5: the words match", () => {
   });
 });
 
+describe("the planet", () => {
+  const frame = () => screen.getByRole("group", { name: /^The model planet\./ });
+  const info = () => document.querySelector(".lesson-planet-info")?.textContent ?? "";
+  const selectedRows = () => Array.from(document.querySelectorAll("tr[data-selected]")).map((row) => row.querySelector("th")?.textContent);
+
+  it("shows the planet on the first step, with every kind of feature named in words and a text description", async () => {
+    await start();
+    assert.match(frame().getAttribute("aria-label") ?? "", /A globe of the model planet: \d+(\.\d)? million square kilometres of ocean, its 250 largest lakes, its 30 largest rivers/);
+    for (const kind of ["Ocean", "Lakes", "Rivers", "Glaciers and ice sheets"]) assert.ok(button(`${kind} on the planet`), kind);
+    assert.ok(screen.getByText("Land"));
+    assert.match(info(), /Nothing is picked/);
+    assert.ok(screen.getByText(/Lakes and ice are shown as the planet settled/));
+  });
+
+  it("selects the table's row when a feature is chosen, and says what it is and where its water goes", async () => {
+    await start();
+    click("Lakes on the planet");
+    assert.deepEqual(selectedRows(), ["Lakes and lake ice"]);
+    assert.equal(button("Lakes on the planet").getAttribute("aria-pressed"), "true");
+    assert.equal(button("Next").disabled, false, "choosing a feature on the planet counts as selecting a reservoir");
+    assert.match(info(), /^Lake 1 of the 250 largest: [\d,.]+ km³ of water, about [\d,.]+ km² across and up to [\d,.]+ m deep\./);
+    assert.match(info(), /Where the water leaving it goes: Spills over \(\d+%\); Evaporates \(\d+%\)/);
+    click("Glaciers and ice sheets on the planet");
+    assert.deepEqual(selectedRows(), ["Glaciers and ice sheets"]);
+    assert.match(info(), /^Glaciers and ice sheets: [\d.]+ million km², [\d,]+ m thick on average and up to [\d,]+ m\./);
+    click("Ocean on the planet");
+    assert.match(info(), /^Ocean: [\d.]+ million km² of the planet\./);
+    assert.match(info(), /Evaporates \(100%\)/);
+  });
+
+  it("shows the planet's feature for a row the student selects in the table", async () => {
+    await start();
+    click("Rivers");
+    assert.match(info(), /^River 1 of the 30 largest: about [\d,]+ km long\. At this sunlight it carries [\d,]+ m³ of water a second to (the ocean|a lake|a dry basin with no way out to the sea)\./);
+    click("Atmosphere");
+    assert.match(info(), /Nothing is picked/, "the air has no place on the map");
+  });
+
+  it("is reached from the keyboard without trapping it: the arrow keys step through the features and Tab still leaves", async () => {
+    await start();
+    const keys = (key: string) => fireEvent.keyDown(frame(), { key });
+    keys("ArrowRight");
+    assert.match(info(), /^Ocean:/);
+    assert.deepEqual(selectedRows(), ["Liquid ocean"]);
+    keys("ArrowRight");
+    assert.match(info(), /^Glaciers and ice sheets:/);
+    keys("ArrowRight");
+    assert.match(info(), /^Lake 1 of/);
+    keys("ArrowLeft");
+    assert.match(info(), /^Glaciers and ice sheets:/);
+    keys("ArrowLeft");
+    keys("ArrowLeft");
+    assert.match(info(), /^River 20 of the 30 largest/, "before the first is the last the keyboard reaches");
+    const tab = new window.KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    frame().dispatchEvent(tab);
+    assert.equal(tab.defaultPrevented, false, "Tab is left alone, so the keyboard can move on");
+    const selectedBefore = selectedRows();
+    keys("a");
+    assert.deepEqual(selectedRows(), selectedBefore);
+  });
+
+  it("is shown where the step is about where the water is or changes the sun, and not while the student works the sums out", async () => {
+    await start();
+    assert.ok(frame());
+    doSee();
+    assert.ok(frame(), "the step that reads the volumes and flows has it too");
+    doRead();
+    assert.ok(heading("Calculate how long water stays"));
+    assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
+    doCalculate();
+    assert.ok(frame(), "the sun-changing step has it again");
+    await doChange();
+    assert.ok(heading("What you found"));
+    assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
+    next();
+    assert.ok(frame(), "and so does Explore");
+  });
+
+  it("shows the rivers at the sunlight on screen, so moving the sun changes what the planet says", async () => {
+    await reach(4);
+    click("Longer");
+    click("Rivers on the planet");
+    const today = info();
+    fireEvent.change(slider(), { target: { value: "4" } });
+    await waitFor(() => assert.notEqual(info(), today), { timeout: 2000 });
+    const flow = (text: string) => Number((/carries ([\d,]+) m³/.exec(text) ?? [])[1]?.replace(/,/g, ""));
+    assert.ok(flow(info()) > flow(today), "a sunnier world has more water running in its biggest river");
+  });
+
+  it("goes on without the planet when it cannot be had, and offers to ask again", async () => {
+    let up = false;
+    const flaky: WaterMapApi = { map: async () => { if (!up) throw new Error("no map"); return fakeMap(); } };
+    render(<WaterLesson api={api} mapApi={flaky} />);
+    click("Start");
+    await screen.findByRole("table");
+    await screen.findByText(/The map did not load\. The table and the steps work without it\./);
+    click("Rivers");
+    assert.equal(button("Next").disabled, false, "the lesson is the same without the map");
+    up = true;
+    click("Try again");
+    await screen.findByRole("group", { name: /^The model planet\./ });
+    assert.equal(screen.queryByText(/The map did not load/), null);
+  });
+
+  it("does not show a planet from another version of the data than the numbers", async () => {
+    const other: WaterMapApi = { map: async () => fakeMap("e".repeat(64)) };
+    render(<WaterLesson api={api} mapApi={other} />);
+    click("Start");
+    await screen.findByRole("table");
+    await screen.findByText(/The map did not load/);
+    assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
+  });
+
+  it("says the map is loading until it arrives", async () => {
+    const gate = deferred<void>();
+    const slow: WaterMapApi = { map: async () => { await gate.promise; return fakeMap(); } };
+    render(<WaterLesson api={api} mapApi={slow} />);
+    click("Start");
+    await screen.findByRole("table");
+    assert.ok(screen.getByText("Loading the map."));
+    gate.resolve();
+    await screen.findByRole("group", { name: /^The model planet\./ });
+    assert.equal(screen.queryByText("Loading the map."), null);
+  });
+});
+
 describe("step 6, going back and finishing", () => {
   it("keeps the guided comparison as it was while the student explores", async () => {
     await reach(6);
@@ -441,7 +572,7 @@ describe("step 6, going back and finishing", () => {
     // The clock is mocked before the page exists, so the lesson's own ten-minute timer is the mocked one and nothing real
     // is left running after the test.
     mock.timers.enable({ apis: ["setTimeout"] });
-    render(<WaterLesson api={api} />);
+    render(<WaterLesson api={api} mapApi={mapApi} />);
     click("Start");
     // The testing library's own waits use setTimeout, so let the answers arrive on the real event loop instead.
     await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });

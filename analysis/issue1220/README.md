@@ -210,3 +210,12 @@ still to be done by the owner.
 | Floating sea-ice inventory | RFC-sized |
 | Reusable global reservoir diagnostics | small issue |
 | Persistent ledger interval metadata | small issue |
+
+## The water view (milestone 10)
+
+`WaterMap.tsx` draws the prepared raster as an orthographic globe on a 420-pixel canvas (drag to turn, click to pick; a
+legend of four buttons and the arrow keys do the same without a pointer). Selecting a feature also selects its table row
+while the student is at the first three steps. Checked in headless Firefox at 1200 and 420 px wide: the globe, the
+coast (drawn where ocean meets other cells), lakes, ice and the Congo river system all render, and picking "Lakes" circles
+lake 1 and writes where its water goes. Rivers are a light blue (150,220,255) and lakes a cyan (96,214,224); they are
+told apart by shape (thin lines against filled patches) and by the legend.

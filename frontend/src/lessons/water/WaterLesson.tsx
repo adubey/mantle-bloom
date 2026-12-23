@@ -14,6 +14,8 @@ import { Wizard, type WizardStep } from "../Wizard";
 import { Intro } from "./Intro";
 import { ReservoirTable, type TableColumns } from "./ReservoirTable";
 import { useWater, waterApi, type WaterApi, type WaterView } from "./useWater";
+import { useWaterMap, waterMapApi, type WaterMapApi, type WaterMapView } from "./useWaterMap";
+import { WaterMap } from "./WaterMap";
 import {
   answersEntered, availability, buildComparison, estimateIds, estimateUnit, formatResidence, formatSig, nearestStop, parseTyped, residenceOf, RESERVOIR_IDS,
   stockKm3, flowKm3PerYear, type Direction, type ReservoirId, type WaterRun,
@@ -256,7 +258,27 @@ function stageFor(index: number): TableColumns {
   }
 }
 
-function Stage({ water, work, example }: { water: WaterView; work: Workbook; example?: ReservoirId }) {
+// The planet, where the step shows it: while it loads a short note, and if it cannot be had (it failed, or it came from another
+// version of the data than the numbers) a note that the lesson goes on without it.
+function MapSlot({ view, run, work }: { view: WaterMapView; run: WaterRun; work: Workbook }) {
+  if (view.map && view.map.fingerprint === run.dataset.fingerprint) {
+    return <WaterMap map={view.map} run={run} selected={work.selected} onSelect={work.index <= READ ? work.select : undefined} />;
+  }
+  if (view.map || view.failed) {
+    return (
+      <p className="lesson-note" data-tone="warn" role="status">
+        {t("water.map.failed")}{" "}
+        <button type="button" className="lesson-btn" data-variant="quiet" onClick={view.retry}>{t("common.tryAgain")}</button>
+      </p>
+    );
+  }
+  return <p className="lesson-note" role="status">{t("water.map.loading")}</p>;
+}
+
+// The steps that show the planet beside the table: the ones that are about where the water is, and the two that change the sun.
+const MAP_STEPS = new Set([SEE, READ, CHANGE, EXPLORE]);
+
+function Stage({ water, work, example, mapView }: { water: WaterView; work: Workbook; example?: ReservoirId; mapView: WaterMapView }) {
   const { baseline, shown } = water;
   if (!baseline || !shown) {
     return water.error ? <Problem water={water} /> : <p className="lesson-note" role="status">{t("water.loading")}</p>;
@@ -267,6 +289,7 @@ function Stage({ water, work, example }: { water: WaterView; work: Workbook; exa
   const answering = work.index === CALC;
   return (
     <>
+      {MAP_STEPS.has(work.index) && <MapSlot view={mapView} run={run} work={work} />}
       <ReservoirTable run={run} against={baseline} columns={stageFor(work.index)} selected={work.selected} onSelect={work.index <= READ ? work.select : undefined}
         opened={work.expanded} onToggle={work.index >= READ ? work.toggle : undefined} answers={work.answers}
         onAnswer={answering ? work.answer : undefined} exampleId={example} />
@@ -277,7 +300,7 @@ function Stage({ water, work, example }: { water: WaterView; work: Workbook; exa
   );
 }
 
-function Lesson({ water, onEnd }: { water: WaterView; onEnd: (reason: EndReason) => void }) {
+function Lesson({ water, mapView, onEnd }: { water: WaterView; mapView: WaterMapView; onEnd: (reason: EndReason) => void }) {
   const work = useWorkbook(water);
   useIdleTimeout(LESSON_IDLE_MS, () => onEnd("idle"));
   const example = workedExample(water.baseline);
@@ -290,23 +313,24 @@ function Lesson({ water, onEnd }: { water: WaterView; onEnd: (reason: EndReason)
     { title: t("water.step6.title"), prompt: t("water.step6.prompt"), body: <ExploreBody water={water} work={work} /> },
   ];
   return (
-    <Wizard title={t("water.title")} steps={steps} index={work.index} onIndex={work.setIndex} stage={<Stage water={water} work={work} example={example} />}
+    <Wizard title={t("water.title")} steps={steps} index={work.index} onIndex={work.setIndex} stage={<Stage water={water} work={work} example={example} mapView={mapView} />}
       finish={{ label: t("nav.done"), onClick: () => onEnd("done") }} />
   );
 }
 
 // One run of the lesson: the opening screen, then the steps. The two warm-up answers start from the opening screen.
 // A restart skips the opening; the server is awake.
-function Run({ api, skipIntro, onEnd }: { api: WaterApi; skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
+function Run({ api, mapApi, skipIntro, onEnd }: { api: WaterApi; mapApi: WaterMapApi; skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
   const loaded = useWater(api);
+  const mapView = useWaterMap(mapApi);
   const [started, setStarted] = useState(skipIntro);
   // A reload forgets every answer from the old dataset, so what the student did against it goes too: the lesson starts
   // again at its first step instead of putting their estimates beside numbers from a different model.
   const [epoch, setEpoch] = useState(0);
   const water: WaterView = { ...loaded, reload: () => { loaded.reload(); setEpoch((n) => n + 1); } };
-  return started ? <Lesson key={epoch} water={water} onEnd={onEnd} /> : <Intro water={water} onStart={() => setStarted(true)} />;
+  return started ? <Lesson key={epoch} water={water} mapView={mapView} onEnd={onEnd} /> : <Intro water={water} onStart={() => setStarted(true)} />;
 }
 
-export default function WaterLesson({ api = waterApi }: { api?: WaterApi }) {
-  return <Restartable>{(skipIntro, onEnd) => <Run api={api} skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
+export default function WaterLesson({ api = waterApi, mapApi = waterMapApi }: { api?: WaterApi; mapApi?: WaterMapApi }) {
+  return <Restartable>{(skipIntro, onEnd) => <Run api={api} mapApi={mapApi} skipIntro={skipIntro} onEnd={onEnd} />}</Restartable>;
 }

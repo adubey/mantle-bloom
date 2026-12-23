@@ -107,6 +107,18 @@ answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are 
 - **A dataset that changes mid-lesson restarts the lesson** (the hook refuses to mix answers from two datasets, and a
   reload clears what the student did against the old one).
 - The shell's `aside` is left free for the question box (#1226).
+- **The planet is a prepared picture, never a live run.** `WaterMap.tsx` draws the dataset's map block as a globe on a
+  canvas (`mapModel.ts` holds the pure parts: parsing, picking, painting). The student drags it to turn it and clicks an
+  ocean, a lake, a river or an ice sheet; the same selection drives the table's highlighted row and the paragraph that
+  says where the water leaving that place goes. It is shown from the first step through the changed sunlight and is
+  hidden for the student's own calculation and the final comparison, where it would be a distraction. Only the rivers'
+  thickness follows the sunlight; lakes and ice are drawn as the settled planet because they take centuries to
+  change, and a note says so.
+- **The map is keyboard-usable without a trap.** The canvas takes focus; the left and right arrow keys step from one
+  feature to the next (ten lakes and twenty rivers at most) and Enter picks the one shown. Tab is not used for this,
+  so a keyboard user can always leave the canvas, and the legend buttons give the same choices by name.
+- **The map is fail-safe.** If it cannot be fetched or its dataset fingerprint does not match the numbers, the lesson
+  shows a short note with a Try again button and carries on with the table alone.
 
 ## Where the words live
 
