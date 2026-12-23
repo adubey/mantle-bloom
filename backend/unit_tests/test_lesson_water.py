@@ -759,3 +759,59 @@ def test_the_hosted_process_counts_a_map_request_against_the_limit_before_readin
         assert client.get("/public/lessons/water/map", params={"planet": "mars"}, headers={"x-forwarded-for": "5.6.7.8"}).status_code == 400
         assert reads == [1], "a bad planet is refused before the dataset is read"
     assert worker_calls == []
+
+
+# --- the second planet (milestone 11) -----------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module", params=lesson_params.WATER_PLANETS)
+def planet_dataset(request) -> tuple[str, dict]:
+    return request.param, lesson_water.load(lesson_water.planet_path(request.param), request.param)
+
+
+def test_every_prepared_planet_is_complete_converged_and_current(planet_dataset):
+    """Each planet's file passes the same gates Earth's does: every stop converged, the staleness fingerprint matches,
+    the guided ocean change is big enough to guess, and its map reconciles with its own rows."""
+    planet, dataset = planet_dataset
+    assert dataset["planet"] == planet
+    assert sorted(dataset["scenarios"]) == sorted(str(s) for s in STOPS)
+    assert all(dataset["scenarios"][str(s)]["converged"] is True for s in STOPS)
+    assert lesson_water.engine_input_fingerprint(ROOT) == dataset["fingerprints"]["engine_input"], (
+        f"an engine file the water lesson depends on changed: rebuild the {planet} dataset"
+    )
+    today, guided = (_row(dataset, s, "ocean") for s in (0, dataset["control"]["guided_target"]))
+    assert today["status"] == guided["status"] == "qualified"
+    assert abs(guided["residence_years"] / today["residence_years"] - 1) >= 0.05, "the guided prediction is a real change"
+    assert lesson_water_map.reconcile(dataset["map"], dataset["scenarios"]["0"]["rows"]) == []
+    assert len(json.dumps(dataset["map"], separators=(",", ":")).encode()) <= lesson_water_map_format.MAX_MAP_BYTES
+
+
+def test_the_planets_are_different_worlds_with_their_own_provenance():
+    earth, made_up = (lesson_water.load(lesson_water.planet_path(p), p) for p in ("earth", "made_up"))
+    assert earth["fingerprints"]["content"] != made_up["fingerprints"]["content"]
+    assert earth["source"]["sha256"] != made_up["source"]["sha256"]
+    assert earth["source"]["save_name"] != made_up["source"]["save_name"]
+    assert earth["map"] != made_up["map"]
+    assert _row(earth, 0, "ocean")["residence_years"] != _row(made_up, 0, "ocean")["residence_years"]
+    assert _row(earth, 0, "ocean")["stock_m3"] != _row(made_up, 0, "ocean")["stock_m3"]
+
+
+def test_a_planets_file_is_refused_when_asked_for_as_the_other_planet():
+    with pytest.raises(lesson_water.WaterDataUnavailable):
+        lesson_water.load(lesson_water.planet_path("made_up"), "earth")
+    with pytest.raises(lesson_water.WaterDataUnavailable):
+        lesson_water.load(lesson_water.planet_path("earth"), "made_up")
+
+
+def test_the_made_up_planet_is_served_by_both_entry_points_from_its_own_file(hosted_client, worker_client, worker_calls):
+    expected = lesson_water.load(lesson_water.planet_path("made_up"), "made_up")
+    for client in (hosted_client, worker_client):
+        numbers = client.get("/public/lessons/water", params={"planet": "made_up", "sunlight": 4}).json()
+        grid = client.get("/public/lessons/water/map", params={"planet": "made_up"}).json()
+        assert numbers["planet"] == grid["planet"] == "made_up"
+        assert numbers["dataset"]["fingerprint"] == grid["dataset"]["fingerprint"] == expected["fingerprints"]["content"]
+        assert numbers["reservoirs"][1]["stock_m3"] == _row(expected, 4, "ocean")["stock_m3"]
+        assert grid["map"] == expected["map"]
+        earth = client.get("/public/lessons/water", params={"sunlight": 4}).json()
+        assert earth["planet"] == "earth" and earth["dataset"]["fingerprint"] != numbers["dataset"]["fingerprint"]
+    assert worker_calls == []
