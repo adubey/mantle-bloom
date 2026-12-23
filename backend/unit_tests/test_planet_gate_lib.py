@@ -594,7 +594,7 @@ def _g7_args(**overrides):
     return SimpleNamespace(**base)
 
 
-def test_g7_shards_partition_world_and_density_tasks(tmp_path, monkeypatch):
+def test_g7_shards_partition_world_and_density_tasks(monkeypatch):
     entries = [{"seed": 11, "node_density": 1}, {"seed": 22, "node_density": 1}]
     monkeypatch.setattr(stepped, "_g7_entries", lambda args, cohort: entries)
     monkeypatch.setattr(
@@ -647,3 +647,54 @@ def test_g7_child_argv_carries_shard_and_cache_options(tmp_path):
     assert argv[argv.index("--g7-workers") + 1] == "1"
     assert argv[argv.index("--start-cache") + 1] == str(tmp_path / "cache")
     assert argv[argv.index("--checkpoint") + 1] == str(tmp_path / "shard.ckpt")
+
+
+def test_g7_parallel_rejects_failed_shards_and_bounds_threads(monkeypatch):
+    class FakeProcess:
+        def __init__(self):
+            self.terminated = False
+
+        def wait(self, timeout=None):
+            return 1
+
+        def poll(self):
+            return None if not self.terminated else 1
+
+        def terminate(self):
+            self.terminated = True
+
+        def kill(self):
+            self.terminated = True
+
+    calls = []
+
+    def fake_popen(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return FakeProcess()
+
+    monkeypatch.setattr(stepped.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(stepped, "_g7_entries", lambda args, cohort: [{"seed": 1}])
+    args = _g7_args(g7_workers=2)
+    with pytest.raises(RuntimeError, match="G7 shard worker"):
+        stepped._run_g7_parallel(args, "smoke")
+    assert len(calls) == 2
+    assert all(call[1]["stdout"] is stepped.subprocess.DEVNULL for call in calls)
+    assert all("RAYON_NUM_THREADS" in call[1]["env"] for call in calls)
+
+
+def test_main_rejects_nonpositive_g7_workers(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "argv", [
+        "planet_stepped_gate.py", "--mode", "g7", "--g7-workers", "0",
+        "--out", str(tmp_path / "out.json"),
+    ])
+    with pytest.raises(SystemExit) as exc:
+        stepped.main()
+    assert exc.value.code == 2
+
+
+def test_terminate_processes_stops_running_process():
+    process = stepped.subprocess.Popen([
+        sys.executable, "-c", "import time; time.sleep(30)",
+    ])
+    stepped._terminate_processes([process])
+    assert process.poll() is not None

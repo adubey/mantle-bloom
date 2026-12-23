@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import pickle
 import statistics
 import subprocess
@@ -1158,6 +1159,7 @@ def _summarize_g7(
             (not args.skip_node_density)
             and bool(density_rows)
             and all(row["pass"] for row in density_rows)
+            and len(density_summary) == len(worlds)
             and all(summary["pair_valid"] for summary in density_summary.values())
         ),
     }
@@ -1183,62 +1185,120 @@ def _summarize_g7(
     }
 
 
-def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
-    entries = _g7_entries(args, cohort)
-    worlds = _g7_worlds()
+def _g7_label_order(worlds: dict, index: int) -> list[str]:
+    labels = list(worlds)
+    offset = index % len(labels) if labels else 0
+    return labels[offset:] + labels[:offset]
+
+
+def _collect_g7_rows(
+    args: argparse.Namespace, cohort: str, entries: list[dict], worlds: dict, *,
+    shard_index: int = 0, shard_count: int = 1, parallel_order: bool = False,
+) -> tuple[list[dict], list[dict]]:
     saved_worlds, saved_density, write_checkpoint = _g7_checkpoint_context(args, cohort)
+    prefix = f"g7 shard {shard_index}/{shard_count}" if shard_count > 1 else "g7"
     rows = []
-    for label, overrides in worlds.items():
-        for index, entry in enumerate(entries):
-            seed = int(entry["seed"])
-            world_key = f"{label}:{index}:{seed}"
-            if world_key in saved_worlds:
-                rows.append(dict(saved_worlds[world_key], resumed=True))
-                print(f"g7 world {label} seed={seed} resumed", file=sys.stderr)
-                continue
-            row = _g7_world_row(args, label, overrides, entry, index)
-            rows.append(row)
-            saved_worlds[world_key] = row
-            write_checkpoint()
-            print(
-                f"g7 world {label} seed={seed} density={row['node_density']} pass={row['pass']}",
-                file=sys.stderr,
-            )
     density_rows = []
+
+    def world_row(label: str, index: int) -> dict:
+        entry = entries[index]
+        seed = int(entry["seed"])
+        world_key = f"{label}:{index}:{seed}"
+        if world_key in saved_worlds:
+            row = dict(saved_worlds[world_key], resumed=True)
+            print(f"{prefix} world {label} seed={seed} resumed", file=sys.stderr)
+            return row
+        row = _g7_world_row(args, label, worlds[label], entry, index)
+        saved_worlds[world_key] = row
+        write_checkpoint()
+        print(
+            f"{prefix} world {label} seed={seed} density={row['node_density']} "
+            f"pass={row['pass']}",
+            file=sys.stderr,
+        )
+        return row
+
+    if parallel_order:
+        for index in _g7_shard_indices(entries, shard_index, shard_count):
+            for label in _g7_label_order(worlds, index):
+                rows.append(world_row(label, index))
+    else:
+        for label in worlds:
+            for index in _g7_shard_indices(entries, shard_index, shard_count):
+                rows.append(world_row(label, index))
+
     if not args.skip_node_density:
         entry = entries[0]
-        seed = int(entry["seed"])
-        for label, overrides in worlds.items():
-            for density in (1.0, 4.0):
-                density_key = f"{label}:{density:g}"
-                if density_key in saved_density:
-                    row = dict(saved_density[density_key], resumed=True)
-                    density_rows.append(row)
-                    print(
-                        f"g7 node-density world label={label} density={density} resumed",
-                        file=sys.stderr,
-                    )
-                    continue
+        if shard_count > 1:
+            density_tasks = _g7_shard_density_tasks(worlds, shard_index, shard_count)
+        else:
+            density_tasks = [
+                (label, overrides, density)
+                for label, overrides in worlds.items() for density in (1.0, 4.0)
+            ]
+        for label, overrides, density in density_tasks:
+            density_key = f"{label}:{density:g}"
+            if density_key in saved_density:
+                row = dict(saved_density[density_key], resumed=True)
+                print(
+                    f"{prefix} node-density label={label} density={density} resumed",
+                    file=sys.stderr,
+                )
+            else:
                 row = _g7_density_row(args, label, overrides, entry, density)
-                density_rows.append(row)
                 saved_density[density_key] = row
                 write_checkpoint()
                 print(
-                    f"g7 node-density world label={label} density={density} pass={row['pass']}",
+                    f"{prefix} node-density label={label} density={density} pass={row['pass']}",
                     file=sys.stderr,
                 )
-    return _summarize_g7(args, cohort, entries, worlds, rows, density_rows)
+            density_rows.append(row)
+    return rows, density_rows
+
+
+def _run_g7(args: argparse.Namespace, cohort: str) -> dict:
+    entries = _g7_entries(args, cohort)
+    worlds = _g7_worlds()
+    rows, density_rows = _collect_g7_rows(args, cohort, entries, worlds)
+    result = _summarize_g7(args, cohort, entries, worlds, rows, density_rows)
+    result["workers"] = 1
+    return result
+
+
+def _g7_entry_cost(entry: dict) -> float:
+    target_myr = max(float(entry.get("target_myr", 0.0)), 0.0)
+    density = max(float(entry.get("node_density", 1.0)), 1.0)
+    return (target_myr + 60.0) * density
 
 
 def _g7_shard_indices(entries: list[dict], shard_index: int, shard_count: int) -> list[int]:
-    return [index for index in range(len(entries)) if index % shard_count == shard_index]
+    load = [0.0] * shard_count
+    shards: list[list[int]] = [[] for _ in range(shard_count)]
+    for index in sorted(range(len(entries)), key=lambda i: (-_g7_entry_cost(entries[i]), i)):
+        target = min(range(shard_count), key=lambda shard: (load[shard], shard))
+        shards[target].append(index)
+        load[target] += _g7_entry_cost(entries[index])
+    return sorted(shards[shard_index])
 
 
 def _g7_shard_density_tasks(
     worlds: dict, shard_index: int, shard_count: int,
 ) -> list[tuple[str, dict, float]]:
-    tasks = [(label, overrides, density) for label, overrides in worlds.items() for density in (1.0, 4.0)]
-    return [task for index, task in enumerate(tasks) if index % shard_count == shard_index]
+    flat = [
+        (order_index, label, overrides, density)
+        for order_index, (label, overrides) in enumerate(worlds.items())
+        for density in (1.0, 4.0)
+    ]
+    load = [0.0] * shard_count
+    assigned: list[list[tuple[int, str, dict, float]]] = [[] for _ in range(shard_count)]
+    for order_index, label, overrides, density in sorted(
+        flat, key=lambda item: (-item[3], item[0]),
+    ):
+        target = min(range(shard_count), key=lambda shard: (load[shard], shard))
+        assigned[target].append((order_index, label, overrides, density))
+        load[target] += density
+    selected = sorted(assigned[shard_index], key=lambda item: item[0])
+    return [(label, overrides, density) for _, label, overrides, density in selected]
 
 
 def _run_g7_shard(args: argparse.Namespace, cohort: str) -> dict:
@@ -1248,49 +1308,11 @@ def _run_g7_shard(args: argparse.Namespace, cohort: str) -> dict:
     shard_count = int(args.g7_shard_count)
     if not 0 <= shard_index < shard_count:
         raise ValueError(f"invalid G7 shard {shard_index}/{shard_count}")
-    saved_worlds, saved_density, write_checkpoint = _g7_checkpoint_context(args, cohort)
-    rows = []
-    for label, overrides in worlds.items():
-        for index in _g7_shard_indices(entries, shard_index, shard_count):
-            entry = entries[index]
-            seed = int(entry["seed"])
-            world_key = f"{label}:{index}:{seed}"
-            if world_key in saved_worlds:
-                rows.append(dict(saved_worlds[world_key], resumed=True))
-                print(
-                    f"g7 shard {shard_index}/{shard_count} world {label} seed={seed} resumed",
-                    file=sys.stderr,
-                )
-                continue
-            row = _g7_world_row(args, label, overrides, entry, index)
-            rows.append(row)
-            saved_worlds[world_key] = row
-            write_checkpoint()
-            print(
-                f"g7 shard {shard_index}/{shard_count} world {label} seed={seed} "
-                f"density={row['node_density']} pass={row['pass']}",
-                file=sys.stderr,
-            )
-    density_rows = []
-    if not args.skip_node_density:
-        entry = entries[0]
-        for label, overrides, density in _g7_shard_density_tasks(worlds, shard_index, shard_count):
-            density_key = f"{label}:{density:g}"
-            if density_key in saved_density:
-                row = dict(saved_density[density_key], resumed=True)
-                density_rows.append(row)
-                continue
-            row = _g7_density_row(args, label, overrides, entry, density)
-            density_rows.append(row)
-            saved_density[density_key] = row
-            write_checkpoint()
-            print(
-                f"g7 shard {shard_index}/{shard_count} node-density label={label} "
-                f"density={density} pass={row['pass']}",
-                file=sys.stderr,
-            )
+    rows, density_rows = _collect_g7_rows(
+        args, cohort, entries, worlds, shard_index=shard_index,
+        shard_count=shard_count, parallel_order=True,
+    )
     return {"worlds": rows, "density_rows": density_rows}
-
 
 def _g7_child_argv(
     args: argparse.Namespace, cohort: str, shard_index: int, shard_count: int,
@@ -1351,42 +1373,72 @@ def _merge_g7_shards(
     return rows, density_rows
 
 
+def _terminate_processes(processes: list[subprocess.Popen]) -> None:
+    for process in processes:
+        if process.poll() is None:
+            process.terminate()
+    for process in processes:
+        if process.poll() is None:
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
 def _run_g7_parallel(args: argparse.Namespace, cohort: str) -> dict:
     entries = _g7_entries(args, cohort)
     worlds = _g7_worlds()
     workers = int(args.g7_workers)
     if workers < 1:
         raise ValueError("--g7-workers must be >= 1")
+    worker_threads = max(1, (os.cpu_count() or 1) // workers)
+    child_env = os.environ.copy()
+    for variable in (
+        "RAYON_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+        "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS",
+    ):
+        child_env[variable] = str(worker_threads)
     checkpoint = getattr(args, "checkpoint", None)
-    processes = []
-    shard_paths = []
+    processes: list[subprocess.Popen] = []
     with tempfile.TemporaryDirectory(prefix="planet-g7-shards-") as tmpdir:
-        for shard_index in range(workers):
-            out_path = Path(tmpdir) / f"shard-{shard_index}.json"
-            checkpoint_path = (
-                Path(f"{checkpoint}.shard{shard_index}") if checkpoint is not None else None
-            )
-            argv = _g7_child_argv(
-                args, cohort, shard_index, workers, out_path, checkpoint_path,
-            )
-            processes.append(subprocess.Popen(argv))
-            shard_paths.append(out_path)
-        failed = []
-        for index, process in enumerate(processes):
-            code = process.wait()
-            if code != 0:
-                failed.append((index, code))
-        if failed:
-            raise RuntimeError(f"G7 shard worker(s) failed: {failed}")
-        payloads = [
-            json.loads(path.read_text(encoding="utf-8"))["g7_shard"]
-            for path in shard_paths
-        ]
+        try:
+            shard_paths = []
+            for shard_index in range(workers):
+                out_path = Path(tmpdir) / f"shard-{shard_index}.json"
+                checkpoint_path = (
+                    Path(f"{checkpoint}.shard{shard_index}") if checkpoint is not None else None
+                )
+                argv = _g7_child_argv(
+                    args, cohort, shard_index, workers, out_path, checkpoint_path,
+                )
+                processes.append(subprocess.Popen(
+                    argv, stdout=subprocess.DEVNULL, env=child_env,
+                ))
+                shard_paths.append(out_path)
+            failed = []
+            for index, process in enumerate(processes):
+                code = process.wait()
+                if code != 0:
+                    failed.append((index, code))
+            if failed:
+                raise RuntimeError(f"G7 shard worker(s) failed: {failed}")
+            payloads = [
+                json.loads(path.read_text(encoding="utf-8"))["g7_shard"]
+                for path in shard_paths
+            ]
+        finally:
+            _terminate_processes(processes)
     rows, density_rows = _merge_g7_shards(
         entries, worlds, payloads, bool(getattr(args, "skip_node_density", False)),
     )
     result = _summarize_g7(args, cohort, entries, worlds, rows, density_rows)
     result["workers"] = workers
+    result["runtime_threads_per_worker"] = worker_threads
+    result["runtime_timing_note"] = (
+        "Parallel shard rows are timed with bounded per-worker threads; serial/reference "
+        "wall-clock timing may differ."
+    )
     return result
 
 def main() -> int:
@@ -1424,6 +1476,12 @@ def main() -> int:
     parser.add_argument("--g7-shard-count", type=int, default=1, help=argparse.SUPPRESS)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.g7_workers < 1:
+        parser.error("--g7-workers must be >= 1")
+    if args.g7_shard_count < 1:
+        parser.error("--g7-shard-count must be >= 1")
+    if args.g7_shard_index < -1 or args.g7_shard_index >= args.g7_shard_count:
+        parser.error("--g7-shard-index must be -1 or in [0, --g7-shard-count)")
     started = time.perf_counter()
     report = {
         "rfc": "0025",
