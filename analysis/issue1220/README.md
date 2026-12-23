@@ -84,7 +84,7 @@ planet's eventual state after thousands of years of that climate.
 ## The committed dataset (milestone 2)
 
 `backend/app/data/water_lesson.json` (20 KiB, all five stops) was built from the same save as the pilot, from a clean
-tree at engine revision `e45db2baf8`, with `--years 1 --sensitivity-years 5 --max-passes 8` (spin-up 1 year, damping 0.5):
+tree at engine revision `5586aec054`, with `--years 1 --sensitivity-years 5 --max-passes 8` (spin-up 1 year, damping 0.5):
 
 ```bash
 backend/.venv/bin/python bin/debug/build_water_lesson.py --save "$SAVE" --build --out backend/app/data/water_lesson.json
