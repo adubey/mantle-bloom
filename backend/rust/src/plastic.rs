@@ -84,6 +84,7 @@ pub struct SweepScratch {
     pub phi: Vec<f64>,
     pub active: Vec<bool>,
     profile: Option<PlasticProfile>,
+    audit_enabled: bool,
     initial_capacity_bytes: usize,
 }
 
@@ -219,6 +220,7 @@ impl SweepScratch {
             phi: vec![0.0; n],
             active: vec![false; n],
             profile: None,
+            audit_enabled: false,
             initial_capacity_bytes: 0,
         };
         scratch.initial_capacity_bytes = scratch.capacity_bytes();
@@ -589,7 +591,7 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
             profile.logical_nodes += n as u64;
             profile.active_nodes += scratch.active.iter().filter(|&&active| active).count() as u64;
         }
-        let (mut dep, mut cov) = if scratch.profile.is_some() {
+        let (mut dep, mut cov) = if scratch.profile.is_some() && scratch.audit_enabled {
             plastic_sweep::<true>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch)
         } else {
             plastic_sweep::<false>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch)
@@ -714,6 +716,12 @@ impl<'a> ShapeCache<'a> {
     fn new(dom: &'a LocalDomain, sea_level_m: f64, probe: bool) -> Self {
         let mut scratch = SweepScratch::new(dom.nodes.len());
         scratch.profile = probe.then(PlasticProfile::default);
+        // Keep the expensive settled-edge shadow traversal separately selectable so
+        // timing profiles can measure production work without audit overhead (#1303).
+        scratch.audit_enabled = probe
+            && std::env::var("MANTLE_BLOOM_ICE_AUDIT")
+                .map(|value| value != "0")
+                .unwrap_or(true);
         Self {
             dom,
             sea_level_m,
@@ -1890,6 +1898,52 @@ mod tests {
                 assert_eq!((actual.1.to_bits(), actual.2.to_bits(), actual.3.to_bits(), actual.4.to_bits(), actual.5),
                            (expected.1.to_bits(), expected.2.to_bits(), expected.3.to_bits(), expected.4.to_bits(), expected.5));
             }
+        }
+    }
+
+    #[test]
+    fn audit_off_sweep_matches_audited_sweep() {
+        let dom = build_line_domain(20, false);
+        let mut without_audit = SweepScratch::new(dom.nodes.len());
+        without_audit.active.fill(true);
+        without_audit.profile = Some(PlasticProfile::default());
+        let (depth_plain, cover_plain) = plastic_sweep::<false>(
+            &dom, 0.0, 0.0, GLACIER_MAX_DEPTH_M, &mut without_audit,
+        );
+
+        let mut with_audit = SweepScratch::new(dom.nodes.len());
+        with_audit.active.fill(true);
+        with_audit.profile = Some(PlasticProfile::default());
+        let (depth_audit, cover_audit) = plastic_sweep::<true>(
+            &dom, 0.0, 0.0, GLACIER_MAX_DEPTH_M, &mut with_audit,
+        );
+        assert_eq!(bits(&depth_plain), bits(&depth_audit));
+        assert_eq!(bits(&cover_plain), bits(&cover_audit));
+        assert_eq!(without_audit.profile.unwrap().shadow_edges, 0);
+        assert!(with_audit.profile.unwrap().shadow_edges > 0);
+    }
+
+    #[test]
+    fn frozen_reference_covers_flotation_repasses() {
+        let mut dom = build_line_domain(20, false);
+        dom.bed.fill(-1000.0);
+        dom.water_depth.fill(1000.0);
+        dom.ocean.fill(true);
+        let opening = 1.0e12;
+        let (actual, profile) = solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, None, true);
+        let expected = reference::solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, None);
+        let profile = profile.unwrap();
+        assert!(profile.flotation_attempt_histogram[1..].iter().sum::<u64>() > 0);
+        assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
+        assert_eq!(actual.0.active, expected.0.active);
+        for (a, b) in [
+            (&actual.0.depth, &expected.0.depth),
+            (&actual.0.cover, &expected.0.cover),
+            (&actual.0.rate_acc, &expected.0.rate_acc),
+            (&actual.0.rate_sm, &expected.0.rate_sm),
+            (&actual.0.rate_bm, &expected.0.rate_bm),
+        ] {
+            assert_eq!(bits(a), bits(b));
         }
     }
 

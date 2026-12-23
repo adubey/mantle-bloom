@@ -23,6 +23,8 @@ Three subcommands, all run from the repository root with a worktree's own venv:
 `--load`. For the origin/main arm, run this file from the baseline worktree, or set
 `MANTLE_BLOOM_BACKEND=<baseline-worktree>/backend`, so it imports that tree's backend and
 Rust build. `MANTLE_BLOOM_ICE_PROFILE=1` adds the Rust per-section timing to stderr.
+For audit-free timing profiles, also set `MANTLE_BLOOM_ICE_AUDIT=0`; the default keeps
+non-causal and settled-edge audit counters enabled.
 
 Timing JSONs from different revisions of this harness are not directly comparable. Use the
 same harness revision for both baseline and candidate (select the baseline backend with
@@ -280,6 +282,7 @@ def cmd_digest(args) -> None:
     hydrology.compute_hydrology = compute_hydrology
     hydrology._march_glacier = march
     steps = []
+    load_average_before = list(os.getloadavg()) if hasattr(os, "getloadavg") else None
     start = time.perf_counter()
     try:
         for _ in range(args.steps):
@@ -299,6 +302,13 @@ def cmd_digest(args) -> None:
     result = {
         "build": build,
         "controls": controls,
+        "runtime": {
+            "profile_enabled": os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1",
+            "audit_enabled": (os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1"
+                              and os.environ.get("MANTLE_BLOOM_ICE_AUDIT", "1") != "0"),
+            "rayon_num_threads": os.environ.get("RAYON_NUM_THREADS"),
+            "load_average_before": load_average_before,
+        },
         "march_timings": timings,
         "world_step_timings": world_step_timings,
         "hydrology_timings": hydrology_timings,
@@ -354,7 +364,10 @@ def _compare_benchmarks(a: dict, b: dict) -> None:
         mask = result["ocean_mask"]
         return rows, (mask.get("calls"), mask.get("digest"))
 
-    if a.get("controls") != b.get("controls") or not a["step_ice"] or numerical(a) != numerical(b):
+    if (a.get("controls") != b.get("controls")
+            or not a.get("capture_identity")
+            or a.get("capture_identity") != b.get("capture_identity")
+            or not a["step_ice"] or numerical(a) != numerical(b)):
         raise SystemExit("kernel call identities, counts, or digests differ")
     print(f"identical: {len(a['step_ice'])} kernel calls")
 
@@ -452,7 +465,8 @@ def cmd_capture(args) -> None:
     files = [out_dir / "graph.npz", *captured, *sorted(out_dir.glob("mask_*.npz"))]
     (out_dir / "manifest.json").write_text(json.dumps({
         "windows": windows, "step_ice_calls": state["ice"],
-        "mask_calls": state["mask"], "controls": controls, "build": build_identity,
+        "mask_calls": state["mask"], "warmup_steps": args.warmup,
+        "step_years": args.step_years, "controls": controls, "build": build_identity,
         "sha256": {path.name: _file_sha256(path) for path in files},
     }, indent=2))
     print(json.dumps({"step_ice_calls": state["ice"], "mask_calls": state["mask"], "dir": str(out_dir)}))
@@ -578,7 +592,16 @@ def cmd_bench(args) -> None:
     checksums = manifest.get("sha256", {})
     if set(checksums) != expected_files or any(_file_sha256(capture / name) != checksums[name] for name in expected_files):
         raise SystemExit("capture checksums do not match the manifest")
-    result = {"build": build, "controls": manifest["controls"], "step_ice": _bench_step_ice(capture, args.repeat),
+    capture_identity = hashlib.sha256(json.dumps(
+        {"windows": windows, "warmup_steps": manifest.get("warmup_steps"),
+         "step_years": manifest.get("step_years"), "controls": manifest["controls"],
+         "sha256": manifest["sha256"]}, sort_keys=True, separators=(",", ":")
+    ).encode()).hexdigest()
+    result = {"build": build, "controls": manifest["controls"],
+              "capture_identity": capture_identity,
+              "capture_sha256": manifest["sha256"],
+              "capture_warmup_steps": manifest.get("warmup_steps"),
+              "step_ice": _bench_step_ice(capture, args.repeat),
               "ocean_mask": _bench_masks(capture, args.repeat)}
     if args.out:
         Path(args.out).write_text(json.dumps(result, indent=1))

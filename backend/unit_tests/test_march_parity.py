@@ -45,6 +45,9 @@ def test_capture_excludes_warmup_and_replays_effective_scalars(harness, monkeypa
     args = SimpleNamespace(out_dir=str(capture), first=0, count=1, warmup=1, step_years=10)
     harness.cmd_capture(args)
     assert [p.name for p in capture.glob("step_ice_*.npz")] == ["step_ice_0000.npz"]
+    manifest = json.loads((capture / "manifest.json").read_text())
+    assert manifest["warmup_steps"] == 1
+    assert manifest["step_years"] == 10
     monkeypatch.setattr(harness, "_march_graph", lambda path: (object(), None))
 
     def replay(*args, **kwargs):
@@ -166,13 +169,22 @@ def test_bench_rejects_changed_capture_bytes(harness, tmp_path):
 
 def test_kernel_comparison_checks_order_counts_and_digests(harness):
     a = {"step_ice": [{"call": "step_ice_0000", "digest": {"depth": "a"}, "median_ms": 1}],
-         "ocean_mask": {"calls": 1, "digest": "b"}}
+         "ocean_mask": {"calls": 1, "digest": "b"}, "capture_identity": "same"}
     b = {"step_ice": [{"call": "step_ice_0000", "digest": {"depth": "a"}, "median_ms": 99}],
-         "ocean_mask": {"calls": 1, "digest": "b"}}
+         "ocean_mask": {"calls": 1, "digest": "b"}, "capture_identity": "same"}
     harness._compare_benchmarks(a, b)
     b["step_ice"][0]["digest"] = {"depth": "changed"}
     with pytest.raises(SystemExit, match="digests differ"):
         harness._compare_benchmarks(a, b)
+
+
+def test_kernel_comparison_rejects_different_capture_inputs_with_same_outputs(harness):
+    result = {"step_ice": [{"call": "step_ice_0000", "digest": {"depth": "same"}}],
+              "ocean_mask": {"calls": 1, "digest": "same"}, "controls": {},
+              "capture_identity": "graph-and-input-checksums-a"}
+    other = {**result, "capture_identity": "graph-and-input-checksums-b"}
+    with pytest.raises(SystemExit, match="kernel call identities"):
+        harness._compare_benchmarks(result, other)
 
 
 def test_world_comparison_rejects_damaged_counts(harness, tmp_path):

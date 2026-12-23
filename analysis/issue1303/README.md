@@ -308,8 +308,8 @@ checkpoint is now documented below using the owner-authorized contention-conditi
 ## Cross-workload M1 opportunity summary
 
 The following counters are candidate-`R` diagnostic worker effort on the four tuning workloads.
-They show the opportunity distribution before optimization; none is a whole-march speedup
-ceiling because body work is parallel and profile timing overhead is present.
+They show opportunity distribution before optimization. These early operation totals are not
+wall-time ceilings; the audit-off, worker-aware table below supplies those estimates.
 
 | Workload | Cache hits / requests | Active / logical visits | Unupgraded volume-only rate effort | Pass-1+ heap effort | Domain gather effort | Edge payloads |
 |---|---:|---:|---:|---:|---:|---:|
@@ -324,8 +324,9 @@ lazy bookkeeping cost. Pass-1+ heap effort is the repair arm's relevant solver-l
 bound; first-pass heap and edge integration remain required. Domain gather time and edge payload
 counts bound the band arm only before mandatory wall scans, membership coverage, and real
 `d_max` materializations. Cache hit rate does not itself imply avoidable work: the existing
-reference already reuses these hits. The later M1 ceiling table converts measured opportunities to conservative relative
-whole-march ceilings, while the reference spread remains contention-conditioned.
+reference already reuses these hits. The later M1 table converts measured opportunities to
+worker-aware whole-march operation ceilings, while the reference spread remains
+contention-conditioned.
 
 ## User-authorized reference repeatability under contention
 
@@ -390,51 +391,75 @@ medians are −1.28% wall / −0.59% CPU for young and +0.81% wall / +1.06% CPU 
 
 These do not establish a reliable speedup or regression: the pairs ran under substantial
 contention, and the young round-2 pre-run load differed (16.3 for R, 18.3 for baseline). The
-changes are comparable to the contention-conditioned reference spreads above. All 12 compact
-JSONs are included as `r_vs_baseline-<workload>-round<1..3>-<base|r>.json`; they confirm
-profile and audit were disabled and record build identities and controls. The `R` comparison
-answers the instrumentation-overhead question provisionally; optimized arms still require
-interleaved timing after implementation.
+three-run baseline spread was 4.70% young and 0.63% mature; candidate R spread was 1.35% young
+and 3.09% mature. All 12 compact JSONs are included as
+`r_vs_baseline-<workload>-round<1..3>-<base|r>.json`. At collection time, the JSON schema did
+not persist profile, audit, worker or load settings; the paired command used timing-only with
+profile and audit disabled. New harness output records those runtime settings and pre-run load.
+The `R` comparison answers the instrumentation-overhead question provisionally; optimized arms
+still require interleaved timing after implementation.
 
 ## M1 ceiling checkpoint — evidence for the owner
 
-The four baseline repeats above provide a contention-conditioned whole-march reference. The
-ceiling reducer is reproducible with
+The ceiling evidence uses audit-off profiling, which excludes the optional settled-edge audit
+traversal from speculation timing. Per-call body fields are extracted with
+`backend/.venv/bin/python bin/debug/extract_issue1303_profile.py ...`; the exact field formulas
+are in that script's docstring and each source log checksum and per-call component is retained
+in `profile-call-summary.json`. Recompute the table with
 `backend/.venv/bin/python bin/debug/reduce_issue1303_profile.py analysis/issue1303/profile-call-summary.json`.
-For body-summed worker effort, it caps each `step_ice` call at that call's measured solver wall
-time before summing calls; this avoids treating parallel effort as serial savings. Domain gather
-is timed outside the solve and is summed directly. These are conservative stage ceilings, not
-measured speedups. Profile instrumentation and concurrent load remain caveats.
+For each body-work arm, the reducer sums the largest `rayon_workers` body efforts per call, caps
+that amount at measured solve wall, then sums calls. This is a worker-aware operation ceiling,
+not measured savings. Domain gather is outside solve and is summed directly. The cache row
+includes budget work and endpoint shape time only; it excludes allocation, zero-fill and copy
+costs, so it is not an upper bound on the complete cache arm.
 
 | Optimization | Young D4 | Mature replacement | Seed-30 historical | Seed-30 D4 | Basis |
 |---|---:|---:|---:|---:|---|
-| Cache | 0.250 s (0.64%) | 0.399 s (0.91%) | 0.166 s (0.36%) | 0.731 s (0.24%) | Body-summed budget work capped by solve wall per call. Endpoint shape rebuilds measured 0–0.225 ms total. Peak summed-body cache capacity was 40.7, 111.1, 19.6 and 80.0 MB per call. |
-| Lazy rates | 0.130 s (0.33%) | 0.183 s (0.42%) | 0.137 s (0.29%) | 0.806 s (0.27%) | Unupgraded rate-loop work capped by solve wall per call, before lazy bookkeeping. |
-| Sparse geometry | 1.128 s (2.87%) | 1.592 s (3.64%) | 1.296 s (2.79%) | 5.880 s (1.97%) | Directly measured scratch reset, clipping, flotation checks and volume-reduction loops, body-summed and capped by solve wall per call. No inactive-fraction scaling of seed, propagation or integration. |
-| Flotation repair | 19.663 s (50.07%) | 30.432 s (69.62%) | 26.601 s (57.27%) | 190.903 s (63.80%) | Body-summed pass-1+ heap effort capped by solve wall per call. Certification and rebuilt heaps reduce actual savings. |
-| Speculation | 14.088 s (35.88%) | 23.392 s (53.51%) | 19.243 s (41.43%) | 133.932 s (44.76%) | Hint, extent and bracket shape effort capped by solve wall per call; assumes predicted work overlaps without added cost. |
-| Domain band | 0.661 s (1.68%) | 0.757 s (1.73%) | 0.484 s (1.04%) | 2.194 s (0.73%) | Directly measured domain-gather time outside solve. Savings must subtract ownership scans, wall checks, coverage and full-domain probes. |
+| Cache budget work | 0.240 s (0.60%) | 0.386 s (0.87%) | 0.160 s (0.34%) | 0.625 s (0.21%) | Budget evaluation only; excludes allocation, zero-fill and copy work. Endpoint shape rebuilds measured 0–0.225 ms total. Peak summed-body cache capacity was 40.7, 111.1, 19.6 and 80.0 MB per call. |
+| Lazy rates | 0.123 s (0.31%) | 0.185 s (0.42%) | 0.134 s (0.29%) | 0.738 s (0.25%) | Unupgraded rate-loop work before lazy bookkeeping. |
+| Sparse geometry | 1.089 s (2.72%) | 1.547 s (3.48%) | 1.287 s (2.77%) | 5.742 s (1.92%) | Direct reset, clipping, flotation checks and volume reduction. No inactive-fraction scaling of seed, propagation or integration. |
+| Flotation repair | 18.392 s (45.89%) | 28.590 s (64.25%) | 25.125 s (54.09%) | 178.106 s (59.52%) | Pass-1+ heap effort; certification and rebuilt heaps reduce actual savings. |
+| Speculation | 11.613 s (28.97%) | 20.212 s (45.42%) | 16.731 s (36.02%) | 116.326 s (38.88%) | Audit-off hint, extent and bracket shape work. Prediction eligibility, cache reuse and cost of discarded probes reduce actual savings. |
+| Domain band | 0.898 s (2.24%) | 1.234 s (2.77%) | 0.691 s (1.49%) | 2.487 s (0.83%) | Direct domain-gather time outside solve. Savings must subtract ownership scans, wall checks, coverage and full-domain probes. |
 
-The cache row is a deliberately loose time ceiling: its plan-prescribed `C` arm preserves the
-reference's eager rates and budget request sequence, and the profile found almost no `d0` or
-winner geometry rebuilding to remove. Its clearer opportunity is retained memory: at the worst
-observed call, current body caches held up to 111.1 MB of aggregate geometry capacity, though
-that figure is a capacity bound and the eventual two-geometry design still needs two slots.
+The cache row measures budget evaluation and endpoint geometry only. It excludes allocation,
+zero-fill and copy costs, so it is not a complete time ceiling for `C`. The profile found almost
+no `d0` or winner geometry rebuilding to remove. Its clearer measured opportunity is retained
+memory: at the worst observed call, current body caches held up to 111.1 MB of aggregate
+geometry capacity. That is a capacity bound, and the eventual two-geometry design still needs
+two slots.
 
-For comparison, the contention-conditioned wall spread was 2.39%, 0.22%, 1.33% and 1.10% for
-the four workloads. Cache and lazy ceilings are below those spreads throughout. Domain-band
-ceilings are below or close to the spread on three workloads and exceed it on the mature
-replacement. Repair, sparse and speculation have larger measured opportunities. This makes
-cache/lazy and much of band work unlikely to show a wall-time win under the observed variability;
-the owner checkpoint is recorded before any optimization arm. Under plan-v2, the six-item scope
-remains unless the owner explicitly descopes an arm; the implementation will report memory and
-operation changes for small-ceiling arms and will not promote an arm based on profile counters
-alone.
+The largest same-workload repeat ranges now include the later profile-off baseline and R runs:
+4.70% young, 3.09% mature, 1.33% historical seed-30, and 1.10% seed-30 D4. The young and
+mature ranges come from the widest of three groups (583 reference baseline, 704 baseline, and
+candidate R); the seed-30 ranges currently come from three 583 baseline repeats. Cache budget
+and lazy ceilings remain below these widest observed ranges. Domain-band ceilings are below the
+widest observed range on all four workloads. Sparse is marginally above the mature widest range
+and above the seed-30 reference ranges; repair and speculation have larger operation ceilings.
+All ranges are provisional three-run contention-conditioned evidence, not a clean idle-machine
+noise floor. No arm is promoted from these counters alone.
+
+## Registered tuning capture/replay gate
+
+The baseline harness captured three nonoverlapping eight-call windows for each registered
+tuning workload: early, midpoint and late. Baseline and R replayed the same verified files; the
+capture fingerprint includes graph and call-file SHA-256s, windows, controls and warm-up count.
+All 24 selected kernel calls matched exactly for every workload.
+
+| Workload | Window starts | `step_ice` / mask calls | Capture identity (prefix) | Replay |
+|---|---|---:|---|---|
+| Young Density-4 | 0, 87, 175 | 183 / 182 | `2f3e5c0e6604` | Exact |
+| Mature replacement | 0, 87, 175 | 183 / 182 | `7ba70e95f72f` | Exact |
+| Seed-30 historical | 0, 162, 325 | 333 / 332 | `9f7494ef922e` | Exact |
+| Seed-30 Density-4 | 0, 196, 392 | 400 / 399 | `5f372d5fc9b1` | Exact |
+
+Manifest hashes, graph fingerprints and build identities are in
+`capture-replay-summary.json`; private capture files remain outside the repo.
 
 ## Domain allocation-site check
 
 The rebuilt release extension replayed the 24 young capture calls and matched the detached
-baseline exactly. The domain builder counted 9,640 logical `Vec` allocation sites (401.7/call
+baseline exactly. The domain builder reported 9,640 declared `Vec` allocation sites (401.7/call
 mean; each optional climate vector contributes two sites), separate from 4,579 retained vector
 fields. Retained capacity summed to 326,756,758 bytes across these calls. The site count covers
 the known vectors created by `build_local_domain_impl` and its block splitting; it is not a

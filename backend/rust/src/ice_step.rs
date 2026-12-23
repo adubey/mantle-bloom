@@ -695,7 +695,7 @@ pub fn step_ice<'py>(
             let mut wall_shadow_ns = 0u128;
             let mut domain_gather_ns = 0u128;
             let mut domain_persistent_vecs = 0usize;
-            let mut domain_builder_vec_allocations = 0usize;
+            let mut domain_builder_declared_vec_sites = 0usize;
             let mut domain_capacity_bytes = 0usize;
 
             for b in 0..num_bodies {
@@ -734,7 +734,7 @@ pub fn step_ice<'py>(
                         domain_gather_ns += gather_start.unwrap().elapsed().as_nanos();
                         let (allocations, bytes) = dom.retained_capacity();
                         domain_persistent_vecs += allocations;
-                        domain_builder_vec_allocations += dom.builder_vec_allocations;
+                        domain_builder_declared_vec_sites += dom.builder_vec_allocations;
                         domain_capacity_bytes += bytes;
                         logical_edges += dom.nbr.len();
                         let start = std::time::Instant::now();
@@ -826,18 +826,19 @@ pub fn step_ice<'py>(
                 };
 
             let mut profile_total = PlasticProfile::default();
+            let mut profiles_for_log = Vec::new();
             for (b, (out_b, profile)) in plastic_results {
                 if let Some(profile) = profile {
-                    eprintln!(
-                        "[ice-profile-body] body={b} nodes={} {:?}",
-                        out_b.domain_nodes.len(),
-                        profile
-                    );
                     profile_total.add(&profile);
+                    profiles_for_log.push((b, out_b.domain_nodes.len(), profile));
                 }
                 ordered_outs[b] = Some(out_b);
             }
+            let t_solve = t0.elapsed();
             if probe {
+                for (body, nodes, profile) in profiles_for_log {
+                    eprintln!("[ice-profile-body] body={body} nodes={nodes} {profile:?}");
+                }
                 eprintln!("[ice-profile-bodies-total] {:?}", profile_total);
                 eprintln!(
                     "[ice-profile-cache-capacity] largest_body_bytes={} summed_body_peak_bytes={}",
@@ -845,8 +846,6 @@ pub fn step_ice<'py>(
                     profile_total.summed_body_peak_shape_capacity_bytes
                 );
             }
-
-            let t_solve = t0.elapsed();
             for opt_b in ordered_outs {
                 let mut out_b = opt_b.unwrap();
                 for (i, &u_i64) in out_b.domain_nodes.iter().enumerate() {
@@ -907,7 +906,7 @@ pub fn step_ice<'py>(
             let t_scatter = t0.elapsed();
             if probe {
                 eprintln!(
-                    "MANTLE_BLOOM_ICE_PROFILE setup_us={} comp_us={} dist_us={} dom_us={} ownership_scan_us={} domain_gather_us={} domain_gather_nodes={} edge_payloads={} domain_builder_vec_allocations={} domain_persistent_vecs={} domain_capacity_bytes={} solve_us={} scatter_us={} nbodies={} uniform_bodies={} plastic_bodies={} body_nodes_min={} body_nodes_p50={} body_nodes_p90={} dom_nodes={} logical_edges={} largest_body_nodes={} dominant_body_share_ppm={} rayon_workers={} wall_shadow_checks={} wall_shadow_ns={}",
+                    "MANTLE_BLOOM_ICE_PROFILE setup_us={} comp_us={} dist_us={} dom_us={} ownership_scan_us={} domain_gather_us={} domain_gather_nodes={} edge_payloads={} domain_builder_declared_vec_sites={} domain_persistent_vecs={} domain_capacity_bytes={} solve_us={} scatter_us={} nbodies={} uniform_bodies={} plastic_bodies={} body_nodes_min={} body_nodes_p50={} body_nodes_p90={} dom_nodes={} logical_edges={} largest_body_nodes={} dominant_body_share_ppm={} rayon_workers={} wall_shadow_checks={} wall_shadow_ns={}",
                     t_setup.as_micros(),
                     (t_comp - t_setup).as_micros(),
                     (t_dist - t_comp).as_micros(),
@@ -916,7 +915,7 @@ pub fn step_ice<'py>(
                     domain_gather_ns / 1_000,
                     total_dom_nodes,
                     logical_edges,
-                    domain_builder_vec_allocations,
+                    domain_builder_declared_vec_sites,
                     domain_persistent_vecs,
                     domain_capacity_bytes,
                     (t_solve - t_dom).as_micros(),
