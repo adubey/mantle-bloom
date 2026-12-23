@@ -91,7 +91,7 @@ describe("catalog and routing", () => {
     await screen.findByRole("heading", { name: "Where does water stay the longest?" });
     await waitFor(() => assert.equal(asked.length, 3));
     const numbers = asked.filter((url) => !url.includes("/water/map"));
-    assert.match(numbers[0], /\/public\/lessons\/water\?sunlight=0/);
+    assert.match(numbers[0], /\/public\/lessons\/water\?planet=earth&sunlight=0/);
     assert.match(numbers[1], /sunlight=4/);
     assert.equal(asked.filter((url) => /\/public\/lessons\/water\/map\?planet=earth/.test(url)).length, 1, "the map is asked for once, from the opening screen");
   });
@@ -527,6 +527,113 @@ describe("the planet", () => {
   });
 });
 
+// The planets (milestone 11): an API that answers for whichever planet it is asked about, and records the asking.
+function planetApis() {
+  const asked: { numbers: (string | undefined)[]; maps: (string | undefined)[] } = { numbers: [], maps: [] };
+  const numbers: WaterApi = { run: async (stop, _signal, _fresh, planet) => { asked.numbers.push(planet); return fake(stop, undefined, planet); } };
+  const maps: WaterMapApi = { map: async (_signal, _fresh, planet) => { asked.maps.push(planet); return fakeMap(undefined, planet); } };
+  return { asked, numbers, maps };
+}
+// The atmosphere's stored water, to three figures, tells the planets apart: Earth's is 8,390 km³ and the made-up planet's 5,750.
+const EARTH_AIR = "8,390";
+const MADE_UP_AIR = "5,750";
+
+describe("choosing a planet", () => {
+  it("offers Earth, already chosen, and a made-up planet that is said not to be a real place", () => {
+    render(<WaterLesson api={api} mapApi={mapApi} />);
+    assert.equal(button("Earth").getAttribute("aria-pressed"), "true");
+    assert.equal(button("A made-up planet").getAttribute("aria-pressed"), "false");
+    assert.ok(screen.getByText(/Earth as the model draws it/));
+    click("A made-up planet");
+    assert.equal(button("A made-up planet").getAttribute("aria-pressed"), "true");
+    assert.equal(button("Earth").getAttribute("aria-pressed"), "false");
+    assert.ok(screen.getByText(/It is not a real place/));
+    assert.equal(screen.queryByText(/Earth as the model draws it/), null);
+  });
+
+  it("loads the chosen planet's numbers and map, says it is made up, and never asks for the other planet's afterwards", async () => {
+    const { asked, numbers, maps } = planetApis();
+    render(<WaterLesson api={numbers} mapApi={maps} />);
+    click("A made-up planet");
+    click("Start");
+    await screen.findByRole("table");
+    await screen.findByRole("group", { name: /^The model planet\./ });
+    assert.ok(screen.getByText(/This is a made-up planet, not a real place/));
+    assert.ok(screen.getByText(MADE_UP_AIR));
+    assert.equal(screen.queryByText(EARTH_AIR), null);
+    assert.ok(asked.numbers.includes("made_up") && asked.maps.includes("made_up"));
+    // What was asked for Earth while it was still the choice is not shown, and nothing is asked for it again.
+    const earlier = asked.numbers.filter((p) => p === "earth").length;
+    next();
+    assert.equal(asked.numbers.filter((p) => p === "earth").length, earlier);
+  });
+
+  it("says nothing about a made-up planet on Earth", async () => {
+    const { numbers, maps } = planetApis();
+    render(<WaterLesson api={numbers} mapApi={maps} />);
+    click("Start");
+    await screen.findByRole("table");
+    assert.equal(screen.queryByText(/made-up planet/), null);
+    assert.ok(screen.getByText(EARTH_AIR));
+  });
+
+  it("ignores what Earth was still answering once another planet is chosen", async () => {
+    const gate = deferred<void>();
+    const asked: (string | undefined)[] = [];
+    const slowEarth: WaterApi = {
+      run: async (stop, _signal, _fresh, planet) => {
+        asked.push(planet);
+        if (planet !== "made_up") await gate.promise;
+        return fake(stop, undefined, planet);
+      },
+    };
+    const slowMap: WaterMapApi = { map: async (_signal, _fresh, planet) => { if (planet !== "made_up") await gate.promise; return fakeMap(undefined, planet); } };
+    render(<WaterLesson api={slowEarth} mapApi={slowMap} />);
+    click("A made-up planet");
+    click("Start");
+    await screen.findByText(MADE_UP_AIR);
+    gate.resolve();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    assert.equal(screen.queryByText(EARTH_AIR), null, "Earth's late answer did not reach the made-up planet's table");
+    assert.ok(screen.getByText(MADE_UP_AIR));
+    assert.ok(screen.getByText(/This is a made-up planet/));
+  });
+
+  it("refuses an answer for a different planet than the one asked for", async () => {
+    const wrong: WaterApi = { run: async (stop) => fake(stop, undefined, "earth") };
+    render(<WaterLesson api={wrong} mapApi={mapApi} />);
+    click("A made-up planet");
+    await screen.findByRole("alert");
+    click("Start");
+    assert.equal(screen.queryByRole("table"), null, "numbers from the wrong planet are not shown");
+  });
+
+  it("does not show a map of the other planet", async () => {
+    const wrongMap: WaterMapApi = { map: async () => fakeMap(undefined, "made_up") };
+    render(<WaterLesson api={api} mapApi={wrongMap} />);
+    click("Start");
+    await screen.findByRole("table");
+    await screen.findByText(/The map did not load/);
+    assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
+  });
+
+  it("comes back to the choice, with Earth chosen, after the lesson ends", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    const { numbers, maps } = planetApis();
+    render(<WaterLesson api={numbers} mapApi={maps} />);
+    click("A made-up planet");
+    click("Start");
+    await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
+    assert.ok(screen.getByRole("table"));
+    act(() => mock.timers.tick(LESSON_IDLE_MS));
+    assert.ok(heading("Still there?"));
+    click("Start again");
+    assert.ok(heading("Where does water stay the longest?"));
+    assert.equal(button("Earth").getAttribute("aria-pressed"), "true");
+    assert.equal(button("A made-up planet").getAttribute("aria-pressed"), "false");
+  });
+});
+
 describe("step 6, going back and finishing", () => {
   it("keeps the guided comparison as it was while the student explores", async () => {
     await reach(6);
@@ -574,11 +681,14 @@ describe("step 6, going back and finishing", () => {
     assert.equal(screen.queryAllByText(/at today's sunlight/).length, 0);
   });
 
-  it("ends with Done, and a restart begins again at the first step without the opening screen", async () => {
+  it("ends with Done, and a restart comes back to the opening screen, where the planet is chosen again", async () => {
     await reach(6);
     click("Done");
     assert.ok(heading("All done"));
     click("Start again");
+    assert.ok(heading("Where does water stay the longest?"));
+    assert.equal(button("Earth").getAttribute("aria-pressed"), "true");
+    click("Start");
     await screen.findByRole("table");
     assert.ok(heading("See the reservoirs"));
     assert.equal(button("Next").disabled, true);

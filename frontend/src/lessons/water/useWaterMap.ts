@@ -5,10 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import { API_BASE } from "../../api";
 import { t } from "../i18n";
 import { parseMapBody, type WaterMapData } from "./mapModel";
+import { DEFAULT_PLANET, type WaterPlanet } from "./waterModel";
 
 export interface WaterMapApi {
   // `fresh` asks past the browser's cache, for a retry: the cached map may be the old one a new deploy replaced.
-  map(signal?: AbortSignal, fresh?: boolean): Promise<WaterMapData>;
+  map(signal?: AbortSignal, fresh?: boolean, planet?: WaterPlanet): Promise<WaterMapData>;
 }
 
 // Answers are cached by the browser for an hour; bump this when the map's shape changes. It is also the version
@@ -17,11 +18,11 @@ export interface WaterMapApi {
 const RESPONSE_VERSION = 1;
 
 export const waterMapApi: WaterMapApi = {
-  async map(signal, fresh) {
-    const res = await fetch(`${API_BASE}/public/lessons/water/map?planet=earth&v=${RESPONSE_VERSION}`, { signal, ...(fresh ? { cache: "reload" as const } : {}) });
+  async map(signal, fresh, planet = DEFAULT_PLANET) {
+    const res = await fetch(`${API_BASE}/public/lessons/water/map?planet=${planet}&v=${RESPONSE_VERSION}`, { signal, ...(fresh ? { cache: "reload" as const } : {}) });
     if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
     const parsed = parseMapBody(await res.json().catch(() => null));
-    if (!parsed) throw new Error(t("error.incomplete"));
+    if (!parsed || parsed.planet !== planet) throw new Error(t("error.incomplete"));
     return parsed;
   },
 };
@@ -33,7 +34,8 @@ export interface WaterMapView {
   retry: () => void;
 }
 
-export function useWaterMap(api: WaterMapApi = waterMapApi): WaterMapView {
+// The planet is fixed for the life of the hook (see `useWater`).
+export function useWaterMap(api: WaterMapApi = waterMapApi, planet: WaterPlanet = DEFAULT_PLANET): WaterMapView {
   const [map, setMap] = useState<WaterMapData | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -41,12 +43,12 @@ export function useWaterMap(api: WaterMapApi = waterMapApi): WaterMapView {
   useEffect(() => {
     const abort = new AbortController();
     setFailed(false);
-    api.map(abort.signal, attempt > 0).then(
-      (loaded) => { if (!abort.signal.aborted) setMap(loaded); },
+    api.map(abort.signal, attempt > 0, planet).then(
+      (loaded) => { if (!abort.signal.aborted) { if (loaded.planet === planet) setMap(loaded); else setFailed(true); } },
       () => { if (!abort.signal.aborted) setFailed(true); },
     );
     return () => abort.abort();
-  }, [api, attempt]);
+  }, [api, attempt, planet]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { map, failed, retry };

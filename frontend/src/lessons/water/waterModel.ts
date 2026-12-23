@@ -42,8 +42,16 @@ export interface DatasetId {
   fingerprint: string;
 }
 
+// The planets the lesson has prepared answers for (the server's `lesson_params.WATER_PLANETS`). The first is the default.
+export const WATER_PLANETS = ["earth", "made_up"] as const;
+export type WaterPlanet = (typeof WATER_PLANETS)[number];
+export const DEFAULT_PLANET: WaterPlanet = WATER_PLANETS[0];
+const isPlanet = (value: unknown): value is WaterPlanet => WATER_PLANETS.some((planet) => planet === value);
+
 // One prepared answer: every reservoir at one sunlight change.
 export interface WaterRun {
+  // The planet this answer is for: an answer for any other planet than the one asked for is refused.
+  planet: WaterPlanet;
   sunlight: number;
   dataset: DatasetId;
   stops: number[];
@@ -114,17 +122,18 @@ export function parseWaterBody(body: unknown): WaterRun {
     !isNumber(body.sunlight) || !Array.isArray(body.reservoirs) || !Array.isArray(body.not_modelled)
   ) throw incomplete();
   const stops: number[] = control.allowed;
-  // The stops are a set the selector and the comparison rely on: non-empty, no repeats, and the two the lesson names
-  // (today's and the guided one) are among them, as is the setting this answer is for.
-  if (
-    stops.length === 0 || new Set(stops).size !== stops.length || !stops.includes(control.default) ||
-    !stops.includes(control.guided_target) || !stops.includes(body.sunlight) || !body.not_modelled.every(isText)
-  ) throw incomplete();
+  if (!isPlanet(body.planet) || !usableStops(stops, control.default, control.guided_target, body.sunlight) || !body.not_modelled.every(isText)) throw incomplete();
   return {
-    sunlight: body.sunlight, dataset: parseDataset(body.dataset), stops: [...stops],
+    planet: body.planet, sunlight: body.sunlight, dataset: parseDataset(body.dataset), stops: [...stops],
     defaultStop: control.default, guidedStop: control.guided_target, hydrologyYears: interval.hydrology_years,
     rows: parseRows(body.reservoirs), notModelled: [...body.not_modelled],
   };
+}
+
+// The stops are a set the selector and the comparison rely on: non-empty, no repeats, and the two the lesson names
+// (today's and the guided one) are among them, as is the setting an answer is for.
+function usableStops(stops: number[], today: number, guided: number, sunlight: number): boolean {
+  return stops.length > 0 && new Set(stops).size === stops.length && stops.includes(today) && stops.includes(guided) && stops.includes(sunlight);
 }
 
 // Two answers belong to one run only if they came from the same dataset; a deploy in the middle of a lesson can

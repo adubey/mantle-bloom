@@ -16,7 +16,7 @@ function serverBody(stop: number) {
       id: DATASET.id, schema_version: DATASET.schema_version, engine_revision: DATASET.engine_revision,
       prepared: DATASET.prepared, fingerprint: DATASET.fingerprints.content,
     },
-    control: DATASET.control, interval: DATASET.interval, sunlight: stop,
+    planet: DATASET.planet, control: DATASET.control, interval: DATASET.interval, sunlight: stop,
     reservoirs: RESERVOIR_IDS.map((key) => DATASET.scenarios[String(stop)].rows[key]),
     not_modelled: ["groundwater", "soil_water", "biological_water", "sea_ice", "seasonal_snow"],
   };
@@ -69,6 +69,7 @@ describe("parsing the server's answer", () => {
       { ...good, control: { ...good.control, allowed: [-4, -4, 0, 4] } },
       { ...good, sunlight: 3 },
       { ...good, not_modelled: ["groundwater", 42] },
+      { ...good, planet: "mars" }, { ...good, planet: undefined }, { ...good, planet: 7 },
     ];
     for (const body of broken) assert.throws(() => parseWaterBody(body), /incomplete/);
   });

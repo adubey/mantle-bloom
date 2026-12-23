@@ -2,7 +2,7 @@
 // out in full so the text-catalog check can see that each message is used; nothing here builds a key from a string.
 
 import { t, type MessageKey } from "../i18n";
-import { formatResidence, type Availability, type Direction, type Residence, type ReservoirId } from "./waterModel";
+import { formatResidence, type Availability, type Direction, type Residence, type ReservoirId, type WaterPlanet } from "./waterModel";
 
 // A residence time with its unit, as the student reads it.
 export const timeText = (r: Residence): string => t(r.unit === "days" ? "water.time.days" : "water.time.years", { value: formatResidence(r) });
@@ -93,3 +93,7 @@ export const MOUTH_TEXT: Record<"ocean" | "lake" | "other", MessageKey> = {
   lake: "water.map.mouth.lake",
   other: "water.map.mouth.other",
 };
+
+// The planet choice on the opening screen, and what each planet is.
+export const PLANET_NAME = { earth: "water.planet.earth", made_up: "water.planet.madeUp" } as const satisfies Record<WaterPlanet, MessageKey>;
+export const PLANET_HELP = { earth: "water.planet.earthHelp", made_up: "water.planet.madeUpHelp" } as const satisfies Record<WaterPlanet, MessageKey>;

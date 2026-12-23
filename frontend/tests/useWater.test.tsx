@@ -371,7 +371,9 @@ describe("waterApi", () => {
     const urls: string[] = [];
     globalThis.fetch = (async (url: unknown) => { urls.push(String(url)); return new Response(JSON.stringify(body(4))); }) as typeof fetch;
     await waterApi.run(4);
-    assert.match(urls[0], /\/public\/lessons\/water\?sunlight=4&v=\d+$/);
+    assert.match(urls[0], /\/public\/lessons\/water\?planet=earth&sunlight=4&v=\d+$/);
+    await waterApi.run(4, undefined, false, "made_up");
+    assert.match(urls[1], /\/public\/lessons\/water\?planet=made_up&sunlight=4&v=\d+$/);
     const controller = new AbortController();
     controller.abort();
     urls.length = 0;

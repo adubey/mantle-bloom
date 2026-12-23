@@ -3,35 +3,41 @@
 
 import { readFileSync } from "node:fs";
 import { parseMapBody, type WaterMapData } from "../src/lessons/water/mapModel";
-import { RESERVOIR_IDS, parseWaterBody, type WaterRun } from "../src/lessons/water/waterModel";
+import { RESERVOIR_IDS, parseWaterBody, type WaterPlanet, type WaterRun } from "../src/lessons/water/waterModel";
 
-export const DATASET = JSON.parse(readFileSync(new URL("../../backend/app/data/water_lesson.json", import.meta.url), "utf8"));
+const load = (file: string) => JSON.parse(readFileSync(new URL(`../../backend/app/data/${file}`, import.meta.url), "utf8"));
 
-export function body(stop: number, fingerprint: string = DATASET.fingerprints.content) {
+// Each prepared planet's committed dataset. `DATASET` is Earth's, which most tests use.
+export const DATASETS: Record<WaterPlanet, ReturnType<typeof load>> = { earth: load("water_lesson.json"), made_up: load("water_lesson_made_up.json") };
+export const DATASET = DATASETS.earth;
+
+export function body(stop: number, fingerprint?: string, planet: WaterPlanet = "earth") {
+  const data = DATASETS[planet];
   return {
     dataset: {
-      id: DATASET.id, schema_version: DATASET.schema_version, engine_revision: DATASET.engine_revision,
-      prepared: DATASET.prepared, fingerprint,
+      id: data.id, schema_version: data.schema_version, engine_revision: data.engine_revision,
+      prepared: data.prepared, fingerprint: fingerprint ?? data.fingerprints.content,
     },
-    control: DATASET.control, interval: DATASET.interval, sunlight: stop,
-    reservoirs: RESERVOIR_IDS.map((key) => DATASET.scenarios[String(stop)].rows[key]),
+    planet: data.planet, control: data.control, interval: data.interval, sunlight: stop,
+    reservoirs: RESERVOIR_IDS.map((key) => data.scenarios[String(stop)].rows[key]),
     not_modelled: ["groundwater"],
   };
 }
-export const fake = (stop: number, fingerprint?: string): WaterRun => parseWaterBody(body(stop, fingerprint));
+export const fake = (stop: number, fingerprint?: string, planet: WaterPlanet = "earth"): WaterRun => parseWaterBody(body(stop, fingerprint, planet));
 
 // The server's answer for the prepared map, as `GET /public/lessons/water/map` returns it.
-export function mapBody(fingerprint: string = DATASET.fingerprints.content) {
+export function mapBody(fingerprint?: string, planet: WaterPlanet = "earth") {
+  const data = DATASETS[planet];
   return {
     dataset: {
-      id: DATASET.id, schema_version: DATASET.schema_version, engine_revision: DATASET.engine_revision,
-      prepared: DATASET.prepared, fingerprint,
+      id: data.id, schema_version: data.schema_version, engine_revision: data.engine_revision,
+      prepared: data.prepared, fingerprint: fingerprint ?? data.fingerprints.content,
     },
-    planet: DATASET.planet, map: DATASET.map,
+    planet: data.planet, map: data.map,
   };
 }
-export function fakeMap(fingerprint?: string): WaterMapData {
-  const parsed = parseMapBody(mapBody(fingerprint));
+export function fakeMap(fingerprint?: string, planet: WaterPlanet = "earth"): WaterMapData {
+  const parsed = parseMapBody(mapBody(fingerprint, planet));
   if (!parsed) throw new Error("the committed map does not parse");
   return parsed;
 }

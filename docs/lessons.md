@@ -87,8 +87,10 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   headers. The only thing that changes across the five stops is each river's discharge (`river_flow_m3_s`): the stops
   run two years from one settled world, so lake and ice extents do not change between them, and the page says so.
   Lakes and ice reconcile with the baseline rows within 2% (`lesson_water_map.reconcile`, checked at build time and by
-  a test). The dataset has one file per planet (`lesson_water.PLANET_FILES`); `planet=` defaults to `earth` and any
-  other name is a 400.
+  a test). The dataset has one file per planet (`lesson_water.PLANET_FILES`); `planet=` defaults to `earth` (the other prepared
+  planet is `made_up`, `water_lesson_made_up.json`) and any other name is a 400. Every prepared planet must pass the same
+  gates (`test_every_prepared_planet_is_complete_converged_and_current`): converged stops, a current fingerprint, a guided
+  ocean change of at least 5%, and a map that reconciles with its own rows.
 
 ### The water lesson's page
 
@@ -107,6 +109,11 @@ answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are 
 - **A dataset that changes mid-lesson restarts the lesson** (the hook refuses to mix answers from two datasets, and a
   reload clears what the student did against the old one).
 - The shell's `aside` is left free for the question box (#1226).
+- **The student chooses the planet on the opening screen.** Earth is chosen and already loading; the other is "A made-up
+  planet", a generated world that is said not to be a real place (the table carries a note saying so). The choice is fixed
+  once the lesson starts, and Restart returns to the opening screen with Earth chosen. Each planet has its own session
+  (a `key`), so what the first planet's requests were still waiting for is aborted with it, and a hook also refuses an
+  answer or a map whose `planet` is not the one it asked for: the two planets' numbers are never mixed.
 - **The planet is a prepared picture, never a live run.** `WaterMap.tsx` draws the dataset's map block as a globe on a
   canvas (`mapModel.ts` holds the pure parts: parsing, picking, painting). The student drags it to turn it and clicks an
   ocean, a lake, a river or an ice sheet; the same selection drives the table's highlighted row and the paragraph that

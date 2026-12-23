@@ -6,22 +6,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE } from "../../api";
 import { t } from "../i18n";
 import { warmInOrder } from "../warmUp";
-import { nearestStop, parseWaterBody, sameDataset, type WaterRun } from "./waterModel";
+import { DEFAULT_PLANET, nearestStop, parseWaterBody, sameDataset, type WaterPlanet, type WaterRun } from "./waterModel";
 
 export interface WaterApi {
   // `fresh` asks past the browser's cache, which a run that met a different dataset needs: the cached answers are what
   // disagreed.
-  run(sunlight: number, signal?: AbortSignal, fresh?: boolean): Promise<WaterRun>;
+  // `planet` is the prepared planet the answer is for (Earth when left out).
+  run(sunlight: number, signal?: AbortSignal, fresh?: boolean, planet?: WaterPlanet): Promise<WaterRun>;
 }
 
 // Answers are cached by the browser for an hour; bump this when the response's shape changes so a page never meets
 // an older cached copy of it.
-const RESPONSE_VERSION = 1;
+const RESPONSE_VERSION = 2;
 
 // The answer's text, or an error for a status that is not 200. Parsing it is the caller's, so an unreadable body can be
 // asked for again past the cache like any other answer the page cannot use.
-async function fetchBody(sunlight: number, cache: RequestCache, signal?: AbortSignal): Promise<Response> {
-  const res = await fetch(`${API_BASE}/public/lessons/water?sunlight=${sunlight}&v=${RESPONSE_VERSION}`, { cache, signal });
+async function fetchBody(sunlight: number, planet: WaterPlanet, cache: RequestCache, signal?: AbortSignal): Promise<Response> {
+  const res = await fetch(`${API_BASE}/public/lessons/water?planet=${planet}&sunlight=${sunlight}&v=${RESPONSE_VERSION}`, { cache, signal });
   if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
   return res;
 }
@@ -37,15 +38,15 @@ async function readRun(res: Response): Promise<WaterRun> {
 }
 
 export const waterApi: WaterApi = {
-  async run(sunlight, signal, fresh = false) {
+  async run(sunlight, signal, fresh = false, planet = DEFAULT_PLANET) {
     // A failed request (the server answering 503, 429, the network down) is reported as it is; only an answer the page
     // cannot read is asked for again, because that is what an out-of-date copy kept by the browser looks like.
-    const first = await fetchBody(sunlight, fresh ? "reload" : "default", signal);
+    const first = await fetchBody(sunlight, planet, fresh ? "reload" : "default", signal);
     try {
       return await readRun(first);
     } catch (err) {
       if (fresh || signal?.aborted) throw err;
-      return readRun(await fetchBody(sunlight, "reload", signal));
+      return readRun(await fetchBody(sunlight, planet, "reload", signal));
     }
   },
 };
@@ -79,8 +80,10 @@ export interface WaterView {
   reload: () => void;
 }
 
-// `api` must be stable between renders (a module constant or memoised): a new object restarts the warm-up.
-export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUNLIGHT): WaterView {
+// `api` must be stable between renders (a module constant or memoised): a new object restarts the warm-up. The planet is
+// fixed for the life of the hook: the lesson gives each planet its own hook (a `key`), so a request for the planet the
+// student left is aborted with it and can never write into the one they chose.
+export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUNLIGHT, planet: WaterPlanet = DEFAULT_PLANET): WaterView {
   // Compared by value, so a caller that passes a fresh array each render does not restart the warm-up.
   const warmKey = warmList.join(",");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `warmKey` is `warmList` by value
@@ -117,9 +120,11 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
     let pending = inflight.current.get(value);
     if (!pending) {
       const signal = aborter.current.signal;
-      pending = api.run(value, signal, fresh.current).then((got) => {
+      pending = api.run(value, signal, fresh.current, planet).then((got) => {
         // A request from before a reload or an unmount must not write into the run that replaced it.
         if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        // An answer for another planet than the one asked for (a stale or mixed-up copy) is not this planet's numbers.
+        if (got.planet !== planet) throw new Error(t("error.incomplete"));
         // The server answers with the prepared stop nearest the one asked for. An answer for any other stop must not
         // satisfy this one: it would put another setting's numbers under today's name.
         if (got.sunlight !== nearestStop(value, got.stops)) throw new Error(t("error.incomplete"));
@@ -144,7 +149,7 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
       inflight.current.set(value, pending);
     }
     return pending;
-  }, [api]);
+  }, [api, planet]);
 
   useEffect(() => {
     alive.current = true;

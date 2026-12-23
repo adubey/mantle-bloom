@@ -219,3 +219,36 @@ while the student is at the first three steps. Checked in headless Firefox at 12
 coast (drawn where ocean meets other cells), lakes, ice and the Congo river system all render, and picking "Lakes" circles
 lake 1 and writes where its water goes. Rivers are a light blue (150,220,255) and lakes a cyan (96,214,224); they are
 told apart by shape (thin lines against filled patches) and by the legend.
+
+## The made-up planet (milestone 11)
+
+**Which world.** `seed-1789257378-0y.bloom` from B2 (SHA-256 `928f4987ec98c6911879928b9ef3ff6e193bac71dce7c225321a85a97a56208b`),
+a generated start world. The other candidate in B2 that loads on the current engine, `seed-2095303944-0y.bloom`, has 45.6% land, over
+the rule's 45%, so it was not used; the older evolved worlds were not screened because the first candidate passed. It was settled
+with `bin/debug/settle_water_world.py` (8,200 model years; lakes 0.29% and ice 0.44% over the last window, rule 0.5%; trajectory in
+`settle-made-up.json`) into `made-up-seed1789257378-settled.bloom` (SHA-256 `a2fcecca5307179d9e6269005516f4ae60f16916564e4a10b6b9aba6d4788d49`,
+in B2). The dataset is `backend/app/data/water_lesson_made_up.json` (139 KiB).
+
+**The written rule, as checked.**
+
+| Test | Result |
+|---|---|
+| Loads on the current engine | yes |
+| 25 to 45% land (before settling) | 42.9% |
+| Rivers reach the sea | yes: 3.1e4 km3/yr leaves the rivers to the ocean |
+| At least one lake | yes: 2.6e6 km3, the 112 largest listed on the map |
+| Guided ocean change at +4% at least 5% | -16.2% (3,140 to 2,631 years), both qualified |
+| Recycling converges at every stop | yes (3 to 8 passes) |
+| Ocean-mask audit within 1% | the ocean row qualifies at every stop, which requires it |
+| Map reconciles with the rows within 2% | yes (checked at build time) |
+
+**What the planet is like.** It settles to a colder-looking world than Earth: ice 4.73e7 km3 (about four times Earth's settled ice,
+35 million km2 of surface) and sea level -173 m, because the ice holds water the ocean no longer has; the liquid ocean is 1.10e9 km3.
+Today's atmosphere turns over in 5.8 days, the ocean in 3,140 years, rivers in 4.0 days and lakes in 73.6 years. Ice never qualifies
+for a time (still filling at -4 and -2%, still draining from 0%), and lakes stop qualifying at +4%. The lesson prints each row's
+status in words, so nothing here is assumed.
+
+**Deviations from plan v3.** (1) The plan expected `groundwater_share = 0.6`, the default of a world generated now. The B2 start saves
+predate that default (#1285) and carry 0.0, like Earth, so the planet runs with no groundwater bypass and there is no
+bypass-active row text to test. (2) The planet's settled sea level (-173 m) means its land share after settling is larger than the
+42.9% the rule checked. Both go to the owner with the settled-Earth checkpoint.
