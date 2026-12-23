@@ -1,5 +1,6 @@
 """Hosted-front-process measurements for the water lesson (#1220): first-request latency after three fresh starts,
-30 warm requests over the five stops, sizes, RSS growth, and worker state after successful, invalid and limited requests."""
+30 warm requests over the five stops, sizes, RSS growth, and worker state after successful, invalid and limited requests.
+It measures both prepared planets (Earth and the made-up one) and the prepared-map route for each (milestones 9 to 11)."""
 import gzip
 import json
 import os
@@ -15,6 +16,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 PORT = 8121
 BASE = f"http://127.0.0.1:{PORT}"
 STOPS = [-4, -2, 0, 2, 4]
+PLANETS = ["earth", "made_up"]
 
 def get(path, headers=None):
     req = urllib.request.Request(BASE + path, headers=headers or {})
@@ -45,6 +47,19 @@ def children(pid):
     out = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split()
     return out
 
+def warm_requests(path, count=30):
+    """`count` warm requests to one path: (sorted latencies in ms, body size in bytes, gzip size of the last body)."""
+    times, size, body = [], 0, b""
+    for _ in range(count):
+        st, ms, size, _enc, body = get(path)
+        assert st == 200, (path, st)
+        times.append(ms)
+    times.sort()
+    return times, size, len(gzip.compress(body))
+
+def summary(times):
+    return dict(p50_ms=round(statistics.median(times), 2), p95_ms=round(times[int(0.95 * len(times)) - 1], 2), max_ms=round(times[-1], 2))
+
 def worker_running(pid):
     # /statusz is owner-only, so a worker is looked for as what it is: a child process of the front process.
     return bool(children(pid))
@@ -57,6 +72,10 @@ for i in range(3):
         rss0 = rss_kib(p.pid)
         status, ms, size, enc, _ = get("/public/lessons/water?sunlight=0")
         report["first_ms"].append(round(ms, 1)); assert status == 200, status
+        # The first map of each planet is a first read of that planet's file for the map, a first parse for the other planet.
+        report.setdefault("first_map_ms", []).append(round(get("/public/lessons/water/map?planet=earth")[1], 1))
+        report.setdefault("first_made_up_ms", []).append(round(get("/public/lessons/water?planet=made_up&sunlight=0")[1], 1))
+        report.setdefault("first_made_up_map_ms", []).append(round(get("/public/lessons/water/map?planet=made_up")[1], 1))
         if i == 2:
             for s in STOPS: assert get(f"/public/lessons/water?sunlight={s}")[0] == 200
             rss_after = rss_kib(p.pid)
@@ -68,6 +87,18 @@ for i in range(3):
             report.update(warm_p50_ms=round(statistics.median(warm), 2), warm_p95_ms=round(warm[int(0.95 * len(warm)) - 1], 2), warm_max_ms=round(warm[-1], 2),
                           bytes_per_setting=sizes[:5], gzip_bytes=len(gzip.compress(body)),
                           rss_before_kib=rss0, rss_after_all_stops_kib=rss_after, rss_delta_kib=rss_after - rss0)
+            # both planets and the map routes, warm, then the memory the whole lot holds
+            for planet in PLANETS:
+                time.sleep(11)  # the lesson limiter allows 60 requests per 10 seconds: start each group in a fresh window
+                for s_ in STOPS: assert get(f"/public/lessons/water?planet={planet}&sunlight={s_}")[0] == 200
+                times, size, gz = warm_requests(f"/public/lessons/water/map?planet={planet}")
+                report[f"map_{planet}"] = dict(bytes=size, gzip_bytes=gz, **summary(times))
+                time.sleep(11)
+                times, size, gz = warm_requests(f"/public/lessons/water?planet={planet}&sunlight=4")
+                report[f"numbers_{planet}"] = dict(bytes=size, gzip_bytes=gz, **summary(times))
+            report["rss_after_both_planets_and_maps_kib"] = rss_kib(p.pid)
+            report["rss_delta_both_planets_kib"] = report["rss_after_both_planets_and_maps_kib"] - rss0
+            report["unknown_planet_status"] = [get("/public/lessons/water?planet=mars")[0], get("/public/lessons/water/map?planet=mars")[0]]
             # a validation failure, a snapped value, then a burst past the limiter
             report["invalid_status"] = get("/public/lessons/water?sunlight=abc")[0]
             report["nan_status"] = get("/public/lessons/water?sunlight=nan")[0]

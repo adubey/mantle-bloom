@@ -162,7 +162,9 @@ Rebuilding the dataset with the map reproduced every number of the settled datas
 The page is `frontend/src/lessons/water/` (see `docs/lessons.md`, "The water lesson's page"). Nothing in it simulates:
 every number is read from the committed dataset through `GET /public/lessons/water`.
 
-### What the lesson shows (the committed dataset, engine revision `3904544661`, preparation date 2026-12-23)
+### What the lesson shows (the committed datasets, engine revision `be2018c741`, preparation date 2026-12-23)
+
+Earth (settled; `water_lesson.json`):
 
 | Reservoir | Today's sunlight | +4% sunlight | Status |
 |---|---:|---:|---|
@@ -172,23 +174,40 @@ every number is read from the committed dataset through `GET /public/lessons/wat
 | Lakes and lake ice | 55.5 years | 41.6 years | shorter |
 | Glaciers and ice sheets | 1,050 years | no time (still draining) | no comparison |
 
-The other three stops (-4, -2, +2) are in the same dataset.
+The made-up planet (`water_lesson_made_up.json`):
+
+| Reservoir | Today's sunlight | +4% sunlight | Status |
+|---|---:|---:|---|
+| Atmosphere | 5.8 days | 5.8 days | about the same |
+| Liquid ocean (volume held fixed) | 3,140 years | 2,630 years | shorter, -16.2% (the guided prediction) |
+| Rivers | 4.0 days | 3.6 days | shorter |
+| Lakes and lake ice | 73.6 years | no time (still filling) | no comparison |
+| Glaciers and ice sheets | no time (still draining) | no time (still draining) | no comparison |
+
+The other three stops (-4, -2, +2) are in the same datasets.
 
 ### Hosted measurements (`hosted_measurements.py`: a fresh `app.hosted` process, no worker; Apple A18 Pro, 8 GB, localhost, so not internet latency)
 
+Measured again at milestone 12, with both planets, the larger datasets and the map route (the first six milestones measured a 20 KiB file).
+
 | Metric | Budget | Measured |
 |---|---:|---:|
-| First JSON response after the process was ready, three fresh starts | <= 250 ms | 3.3, 2.6, 2.6 ms |
-| Warm responses, 30 requests over the five stops | p95 <= 50 ms | p50 0.54 ms, p95 0.76 ms, max 0.84 ms |
-| Uncompressed JSON per setting | <= 32 KiB | 3.1 to 3.2 KiB (1.3 KiB gzip) |
-| Dataset file (all five stops) | <= 1 MiB | about 20 KiB |
-| Process memory growth after loading all five stops | <= 10 MiB | 0.14 MiB (RSS 66.8 to 67.0 MiB) |
+| First JSON response after the process was ready (loads and validates Earth's 221 KiB file), three fresh starts | <= 250 ms | 5.4, 7.2, 7.4 ms |
+| First map response, Earth / first made-up numbers / first made-up map | | 1.3 to 1.7 / 3.2 to 3.8 / 0.8 to 1.0 ms |
+| Warm numbers responses, 30 requests over the five stops | p95 <= 50 ms | p50 0.35 ms, p95 0.40 ms, max 0.55 ms |
+| Uncompressed numbers JSON per setting | <= 32 KiB | 3.2 KiB on both planets (1.3 KiB gzip) |
+| Map JSON, Earth | <= 400 KB, 150 KB gzip | 84.3 KiB, 27.9 KiB gzip; warm p50 1.8 ms, p95 2.9 ms |
+| Map JSON, made-up planet | <= 400 KB, 150 KB gzip | 50.0 KiB, 16.4 KiB gzip; warm p50 1.4 ms, p95 2.2 ms |
+| Dataset files | <= 1 MiB each | Earth 221 KiB, made-up 139 KiB |
+| Process memory growth after loading all five stops of Earth | <= 10 MiB | 1.1 MiB (RSS 66.8 to 67.9 MiB) |
+| Process memory growth after both planets, all stops and both maps | <= 10 MiB | 1.2 MiB (RSS 66.8 to 68.0 MiB) |
 | Worker started by water requests (successful, invalid and rate-limited) | 0 | 0 (no child process after 70 requests) |
 | Request-time simulation solves | 0 | 0 (the hosted process does not import the simulation) |
 
-A rerun with the committed script gave 1.4, 1.8 and 1.2 ms for the first responses and a warm p95 of 0.33 ms. Invalid values answer 422 or 400, a value between two stops snaps (200), and 70 requests in a burst gave 60 answers
-then 429, with the worker still asleep. The packaged dataset is under `backend/app/data/`, which the Dockerfile copies
-whole, and the built page has its own 23 KiB chunk (`WaterLesson-*.js`).
+Invalid values answer 422 or 400, an unknown planet answers 400 on both routes, a value between two stops snaps (200), and 70 requests in
+a burst gave 60 answers then 429, with the worker still asleep. The packaged datasets are under `backend/app/data/`, which the
+Dockerfile copies whole. The measuring script pauses 11 seconds between groups of requests, because the lesson limiter allows 60 per
+10 seconds.
 
 ### What was and was not checked in a browser
 
