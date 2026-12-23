@@ -122,11 +122,12 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
     // A fresh controller on every mount, so a remount (React's strict mode runs effects twice) is not born aborted.
     const controller = new AbortController();
     aborter.current = controller;
+    const requests = inflight.current;
     return () => {
       alive.current = false;
       controller.abort();
       // Requests started under this controller are aborted and must not be handed to a remounted page.
-      inflight.current.clear();
+      requests.clear();
     };
   }, []);
 
