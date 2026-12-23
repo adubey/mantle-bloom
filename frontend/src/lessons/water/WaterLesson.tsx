@@ -172,7 +172,7 @@ function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
   return (
     <>
       <p>{t("water.step4.question")}</p>
-      <Choices options={PREDICTIONS} value={work.prediction} onChange={work.predict} />
+      <Choices options={PREDICTIONS} value={work.prediction} onChange={work.predict} disabled={work.locked} />
       {work.prediction === null && <p className="lesson-note">{t("water.step4.locked")}</p>}
       {work.prediction !== null && base && (
         <>

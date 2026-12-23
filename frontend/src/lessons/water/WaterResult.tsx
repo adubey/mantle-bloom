@@ -13,7 +13,11 @@ import { DIRECTION_TEXT, EXPLAIN_TEXT, PREDICTIONS, RESERVOIR_NAME, timeText } f
 // The reservoirs the lesson explains from their measured numbers: the one it asks about, the rivers beside it, and the air.
 const EXPLAINED: ReservoirId[] = ["ocean", "rivers", "atmosphere"];
 
-const signedPercent = (value: number): string => `${value >= 0 ? "+" : "-"}${formatNumber(Math.abs(value), 1)}%`;
+// Rounded first, then signed, so a change too small to show reads "0.0%" and not "-0.0%".
+const signedPercent = (value: number): string => {
+  const shown = Math.round(value * 10) / 10;
+  return `${shown > 0 ? "+" : shown < 0 ? "-" : ""}${formatNumber(Math.abs(shown), 1)}%`;
+};
 
 export interface WaterResultProps {
   baseline: WaterRun;

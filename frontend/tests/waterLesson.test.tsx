@@ -274,6 +274,7 @@ describe("step 4: change the climate", () => {
     click("Longer");
     fireEvent.change(slider(), { target: { value: "-2" } });
     assert.ok(screen.getByText("You have changed the sunlight, so your prediction is locked in."));
+    assert.equal(button("Less time").disabled, true, "a locked answer says so to the keyboard and screen readers, not only by ignoring clicks");
     click("Less time");
     assert.equal(button("Longer").getAttribute("aria-pressed"), "true");
     assert.equal(button("Less time").getAttribute("aria-pressed"), "false");

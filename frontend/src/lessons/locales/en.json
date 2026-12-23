@@ -345,7 +345,7 @@
   "water.step3.title": "Calculate how long water stays",
   "water.step3.prompt": "Divide the water a reservoir holds by the water that leaves it in a year. The answer is the time it would take to replace that much water, if the flow stayed the same.",
   "water.step3.convert": "If the answer is a fraction of a year, multiply it by 365.25 to get days.",
-  "water.step3.unavailable": "A reservoir that is still filling or draining has no box, because dividing would not give a replacement time.",
+  "water.step3.unavailable": "A reservoir with no replacement time has no box. The table says why, for example that it is still filling or draining.",
   "water.example.years": "Worked example, {name}: {stock} ÷ {flow} = {time} years.",
   "water.example.days": "Worked example, {name}: {stock} ÷ {flow} = {fraction} of a year, which is {time} days.",
   "water.hint.estimates": "Enter an estimate in every box to continue. It does not have to be exact.",

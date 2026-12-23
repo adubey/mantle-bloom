@@ -6,13 +6,15 @@ export interface ChoicesProps<T extends string> {
   options: { id: T; label: MessageKey }[];
   value: T | null;
   onChange: (id: T) => void;
+  // The answers can no longer be changed (the picked one stays shown as pressed).
+  disabled?: boolean;
 }
 
-export function Choices<T extends string>({ options, value, onChange }: ChoicesProps<T>) {
+export function Choices<T extends string>({ options, value, onChange, disabled }: ChoicesProps<T>) {
   return (
     <div className="lesson-choices">
       {options.map((option) => (
-        <button key={option.id} type="button" className="lesson-choice" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>
+        <button key={option.id} type="button" className="lesson-choice" aria-pressed={value === option.id} disabled={disabled} onClick={() => onChange(option.id)}>
           {t(option.label)}
         </button>
       ))}
