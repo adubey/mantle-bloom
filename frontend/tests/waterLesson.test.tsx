@@ -8,7 +8,7 @@ import type { WaterApi } from "../src/lessons/water/useWater";
 import { LESSON_IDLE_MS } from "../src/lessons/useIdleTimeout";
 import WaterLesson from "../src/lessons/water/WaterLesson";
 import type { ReservoirId, RowStatus, WaterRun } from "../src/lessons/water/waterModel";
-import { body, deferred, fake } from "./waterFixtures";
+import { DATASET, body, deferred, fake } from "./waterFixtures";
 
 afterEach(() => {
   cleanup();
@@ -39,7 +39,13 @@ async function start(use: WaterApi = api) {
 // Each step's one task, so a test can stand at any step.
 function doSee() { click("Atmosphere"); next(); }
 function doRead() { fireEvent.click(screen.getAllByRole("button", { name: "Where does it go?" })[0]); next(); }
-function doCalculate() { enter(/Your estimate for Atmosphere/, "6"); enter(/Your estimate for Liquid ocean/, "2500"); next(); }
+function doCalculate() {
+  enter(/Your estimate for Atmosphere/, "6");
+  enter(/Your estimate for Liquid ocean/, "2500");
+  enter(/Your estimate for Lakes/, "50");
+  enter(/Your estimate for Glaciers/, "1000");
+  next();
+}
 async function doChange(prediction = "Shorter") {
   click(prediction);
   fireEvent.change(slider(), { target: { value: "4" } });
@@ -198,7 +204,7 @@ describe("step 3: calculating", () => {
   it("works one row for the student and holds Next until every other estimate has a number", async () => {
     await reach(3);
     assert.ok(heading("Calculate how long water stays"));
-    assert.ok(screen.getByText(/Worked example, Rivers: .* ÷ .* = .* of a year, which is 3\.8 days/));
+    assert.ok(screen.getByText(/Worked example, Rivers: .* ÷ .* = .* of a year, which is 3\.0 days/));
     assert.equal(screen.queryByLabelText(/Your estimate for Rivers/), null, "the worked row has no box");
     assert.equal(button("Next").disabled, true);
     enter(/Your estimate for Atmosphere/, "6");
@@ -208,10 +214,14 @@ describe("step 3: calculating", () => {
     enter(/Your estimate for Liquid ocean/, "-5");
     assert.equal(button("Next").disabled, true);
     enter(/Your estimate for Liquid ocean/, "100");
+    assert.equal(button("Next").disabled, true, "the lakes' and the glaciers' boxes are still empty");
+    enter(/Your estimate for Lakes/, "55.5");
+    assert.equal(button("Next").disabled, true, "the glaciers' box is still empty");
+    enter(/Your estimate for Glaciers/, "1049");
     assert.equal(button("Next").disabled, false, "a wrong answer does not hold the student back");
-    assert.ok(screen.getByText(/^Not quite\. The model gets 2,?730 years\. Check your division\.$/), "the model's value is given beside the box that was wrong");
-    enter(/Your estimate for Liquid ocean/, "2730");
-    assert.equal(screen.getAllByText(/^Close\. The model gets /).length, 2, "the air's 6 and the ocean's 2730 are both close");
+    assert.ok(screen.getByText(/^Not quite\. The model gets 2,?710 years\. Check your division\.$/), "the model's value is given beside the box that was wrong");
+    enter(/Your estimate for Liquid ocean/, "2710");
+    assert.equal(screen.getAllByText(/^Close\. The model gets /).length, 4, "the air's, ocean's, lakes' and glaciers' answers are all close");
     assert.ok(screen.getByText(/^Close\. The model gets 6\.1 days\.$/));
   });
 
@@ -219,7 +229,8 @@ describe("step 3: calculating", () => {
     const only: WaterApi = {
       run: async (stop) => {
         const run = fake(stop);
-        return { ...run, rows: { ...run.rows, atmosphere: { ...run.rows.atmosphere, status: "unavailable" }, ocean: { ...run.rows.ocean, status: "unavailable" } } };
+        const gone = Object.fromEntries((["atmosphere", "ocean", "lakes", "ice"] as const).map((id) => [id, { ...run.rows[id], status: "unavailable" as const }]));
+        return { ...run, rows: { ...run.rows, ...gone } };
       },
     };
     await start(only);
@@ -231,7 +242,14 @@ describe("step 3: calculating", () => {
   });
 
   it("gives a store that is still filling or draining no box, and says why in words", async () => {
-    await reach(3);
+    const settling: WaterApi = {
+      run: async (stop) => {
+        const run = fake(stop);
+        return { ...run, rows: { ...run.rows, lakes: { ...run.rows.lakes, status: "still_filling" }, ice: { ...run.rows.ice, status: "still_draining" } } };
+      },
+    };
+    await start(settling);
+    doSee(); doRead();
     assert.equal(screen.queryByLabelText(/Your estimate for Lakes/), null);
     assert.equal(screen.queryByLabelText(/Your estimate for Glaciers/), null);
     assert.equal(screen.getAllByText("Still filling, so no replacement time").length, 1);
@@ -242,7 +260,7 @@ describe("step 3: calculating", () => {
   it("does not show the model's times while the student is working them out", async () => {
     await reach(3);
     assert.equal(screen.queryByText(/The model's time/), null);
-    assert.equal(screen.queryByText(/2,?730/), null);
+    assert.equal(screen.queryByText(/2,?710/), null);
     assert.equal(screen.queryByText(/6\.1 days/), null);
   });
 });
@@ -250,14 +268,14 @@ describe("step 3: calculating", () => {
 describe("step 4: change the climate", () => {
   it("gives the years at today's sunlight to guess from, in the table and beside the question", async () => {
     await reach(4);
-    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?730 years for the liquid ocean\./));
+    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?710 years for the liquid ocean\./));
     assert.ok(screen.getByRole("columnheader", { name: "The model's time at today's sunlight" }));
     assert.ok(screen.getAllByText("6.1 days").length > 0, "the air's time is in the new column");
     click("Longer");
     fireEvent.change(slider(), { target: { value: "4" } });
     await screen.findByLabelText(/Your new estimate for the liquid ocean/);
-    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?730 years/), "it stays while the table shows the new setting");
-    assert.equal(screen.queryAllByText(/2,?290/).length, 0, "the new setting's own time is still the student's to work out");
+    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?710 years/), "it stays while the table shows the new setting");
+    assert.equal(screen.queryAllByText(/2,?280/).length, 0, "the new setting's own time is still the student's to work out");
   });
 
   it("asks for the prediction before the control exists, and locks the prediction once the result is seen", async () => {
@@ -329,14 +347,14 @@ describe("step 5: what you found", () => {
     await reach(5);
     assert.ok(heading("What you found"));
     assert.ok(screen.getByText("The model agrees with your prediction."));
-    assert.ok(screen.getByText(/Liquid ocean: 2,730 years at today's sunlight, 2,290 years at \+4%\./));
+    assert.ok(screen.getByText(/Liquid ocean: 2,710 years at today's sunlight, 2,280 years at \+4%\./));
     assert.ok(screen.getByText("Your new estimate: 2,200 years"));
     assert.ok(screen.getByText(/Atmosphere: 6\.1 days at today's sunlight, 6\.1 days at \+4%\./));
     assert.equal(screen.getAllByText(/Time is stored water divided by the water leaving each year/).length, 3, "ocean, rivers and air");
-    assert.ok(screen.getByText(/Rivers: 3\.8 days at today's sunlight, 3\.\d days at \+4%\./), "the rivers are shown beside the ocean");
-    assert.match(screen.getByRole("table").textContent ?? "", /Worked example: 3\.8 days/);
+    assert.ok(screen.getByText(/Rivers: 3\.0 days at today's sunlight, 2\.\d days at \+4%\./), "the rivers are shown beside the ocean");
+    assert.match(screen.getByRole("table").textContent ?? "", /Worked example: 3\.0 days/);
     assert.ok(screen.getByRole("columnheader", { name: "The model's time" }));
-    assert.ok(screen.getByText("Model revision d5b7bad4e7, prepared 2026-12-23."));
+    assert.ok(screen.getByText(`Model revision ${DATASET.engine_revision.slice(0, 10)}, prepared ${DATASET.prepared.date}.`));
     const limits = screen.getByRole("heading", { name: "What to keep in mind" }).closest("section")!;
     assert.equal(within(limits).getAllByRole("listitem").length, 4);
     assert.ok(within(limits).getByText(/holds the ocean's volume fixed/));
@@ -370,12 +388,12 @@ describe("step 6, going back and finishing", () => {
     fireEvent.change(slider(), { target: { value: "-4" } });
     await waitFor(() => assert.ok(screen.getAllByText("Longer").length > 0), { timeout: 2000 });
     click("Back");
-    const found = screen.getByText(/Liquid ocean: 2,730 years at today's sunlight/).textContent;
-    assert.match(found ?? "", /2,290 years at \+4%/);
+    const found = screen.getByText(/Liquid ocean: 2,710 years at today's sunlight/).textContent;
+    assert.match(found ?? "", /2,280 years at \+4%/);
     next();
     fireEvent.change(slider(), { target: { value: "2" } });
     click("Back");
-    assert.equal(screen.getByText(/Liquid ocean: 2,730 years at today's sunlight/).textContent, found);
+    assert.equal(screen.getByText(/Liquid ocean: 2,710 years at today's sunlight/).textContent, found);
   });
 
   it("keeps what was done when going Back and forward", async () => {

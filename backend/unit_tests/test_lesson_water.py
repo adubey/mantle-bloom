@@ -80,15 +80,20 @@ def test_a_flow_is_the_sum_of_its_components(committed):
             assert row["annual_outflow_m3"] == pytest.approx(sum(row["components_m3_per_year"].values()), rel=1e-9), (stop, key)
 
 
-def test_the_atmosphere_ocean_and_rivers_give_a_time_and_the_other_two_say_why_not(committed):
+def test_four_reservoirs_give_a_time_at_every_stop_and_the_ice_only_at_todays_sunlight(committed):
+    """The dataset is built from a settled planet (milestone 8), so the lakes and, at today's sunlight, the ice are
+    in balance. The other stops run two years from that planet: its ice is still adjusting to the changed climate, so
+    those rows say why they give no time instead of showing one."""
     for stop in STOPS:
-        for key in ("atmosphere", "ocean", "rivers"):
+        for key in ("atmosphere", "ocean", "rivers", "lakes"):
             assert _row(committed, stop, key)["status"] == "qualified", (stop, key)
-        assert _row(committed, stop, "lakes")["status"] == "still_filling"
-        assert _row(committed, stop, "ice")["status"] == "still_draining"
-        for key in ("lakes", "ice"):
-            assert _row(committed, stop, key)["residence_years"] is None
-            assert _row(committed, stop, key)["reason"]
+            assert _row(committed, stop, key)["residence_years"] > 0.0, (stop, key)
+    assert _row(committed, 0, "ice")["status"] == "qualified"
+    assert _row(committed, 0, "ice")["residence_years"] > 0.0
+    for stop in (stop for stop in STOPS if stop != 0):
+        ice = _row(committed, stop, "ice")
+        assert ice["status"] in ("still_filling", "still_draining"), stop
+        assert ice["residence_years"] is None and ice["reason"], stop
 
 
 def test_the_guided_experiment_shows_in_the_oceans_displayed_time(committed):

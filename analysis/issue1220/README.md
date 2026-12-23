@@ -11,7 +11,10 @@ Input: `earth-etopo2022.bloom`, SHA-256 `44ccb178a25fc5d8d40f6d5a162273e752d7b31
 (66 plates, 124,564 nodes; it is not in the B2 bucket and is not committed). Engine revision `68b82d2cf7` (`engine_dirty: false` in `pilot.json`). Later commits on `reservoir_run.py` (publishing the climate through `climate.publish_climate`, withholding quotients from an unconverged scenario, argument validation) do not change a converged run's numbers; both pilot scenarios converged.
 The pilot took 42 s for both scenarios and peaked at 1.13 GB.
 
-## Pilot table (baseline and +4% sunlight)
+## Pilot table (baseline and +4% sunlight), before the planet was settled
+
+This is the pilot on the unsettled start world. The lesson no longer shows these numbers: lakes and glaciers were still filling or
+draining here, so the planet is now settled first (next sections) and the dataset was rebuilt from the settled save.
 
 | Reservoir | Baseline stock (km³) | Baseline outflow (km³/yr) | Baseline | +4% stock (km³) | +4% outflow (km³/yr) | +4% |
 |---|---:|---:|---|---:|---:|---|
@@ -40,10 +43,34 @@ midpoint stock (307 km³) understated the time-mean stock by about 19% and the r
 days, so a rule that compares the change in stock with annual throughput cannot see this; the change must also be small against the
 reservoir's own mean stock (10%).
 
-Only the rivers qualify (1-year and 5-year times agree to 1.4%). The lakes are still filling after the spin-up year (the ETOPO
+On this unsettled world only the rivers qualify (1-year and 5-year times agree to 1.4%). The lakes are still filling after the spin-up year (the ETOPO
 bootstrap starts them empty) and the ice, which starts from the ETOPO surface-minus-bed difference, is far out of balance with the
-model's own climate, so it drains. Both rows show their stock and outflow with a "still filling" or "still draining" status and no
-quotient; that is the honest reading of this world, and a different starting world is an owner-review item.
+model's own climate, so it drains. Both rows showed their stock and outflow with a "still filling" or "still draining" status and no
+quotient. A student reading that could not tell a model limit from a lesson fault, so milestone 8 settles the planet before the
+lesson measures it.
+
+## The settled planet (milestone 8)
+
+`backend/app/hydroclimate/settle.py` runs only the hydrology forward from a saved world, in 100-year chunks, until the lake and
+ice stores each change by less than 0.5% over the last 1,000 years (`bin/debug/settle_water_world.py`; `settle.json` is its
+trajectory). Each chunk's water state is written back to the world, the shorelines are updated for the new ice (`eustasy.update_sea_level`,
+which a live step also calls), the drainage cache is refreshed, and the climate is re-solved with damped lagged rain every 1,000 years.
+The bed is held fixed: this is Earth as the model settles it, not Earth as it is.
+
+| | Start (ETOPO save) | Settled |
+|---|---:|---:|
+| Model years run | 0 | 6,100 (70 s) |
+| Lakes and lake ice (km³) | 1.7e+04 after the pilot's spin-up year | 1.237e+06 |
+| Glaciers and ice sheets (km³) | 2.17e+07 | 1.22e+07 (56%) |
+| Sea level against the start | 0 | +21.0 m |
+| Deepest lake (m) | - | 1,798 (the 1,800 m cap) |
+| Change over the last 1,000 years | - | lakes 0.023%, ice 0.36% |
+
+Input `earth-etopo2022.bloom` (SHA-256 `44ccb178a25fc5d8d40f6d5a162273e752d7b31fee5ed173d8c34fcd2f971ff6`); output
+`earth-etopo2022-settled.bloom` (SHA-256 `52e4c0c473c6d2a6aaa421fa87677c2e476fb628d17ac68fb1e99ad74cb6377a`), stored in the B2 bucket
+(`bin/b2_saves.py pull earth-etopo2022-settled.bloom`). Some settled lakes are bigger than the real ones (the Tarim and Lut basins
+hold water that is dry on Earth): closed basins fill until they spill or reach the 1,800 m depth cap. That
+is a property of the model, not of the lesson, and it is listed for the owner to accept in the milestone's checkpoint on #1220.
 
 ## Decisions the pilots made
 
@@ -81,30 +108,31 @@ no separate seasonal-snow store. The atmosphere, ocean and land ledgers have dif
 asked to sum to one closed global budget. The climate stops are prepared model runs from one starting planet; they are not the
 planet's eventual state after thousands of years of that climate.
 
-## The committed dataset (milestone 2)
+## The committed dataset (milestones 2 and 8)
 
-`backend/app/data/water_lesson.json` (20 KiB, all five stops) was built from the same save as the pilot, from a clean
-tree at engine revision `d5b7bad4e7`, with `--years 1 --sensitivity-years 5 --max-passes 8` (spin-up 1 year, damping 0.5):
+`backend/app/data/water_lesson.json` (20 KiB, all five stops) was built from the settled save, from a clean
+tree at engine revision `3904544661`, with `--years 1 --sensitivity-years 5 --max-passes 8` (spin-up 1 year, damping 0.5):
 
 ```bash
 backend/.venv/bin/python bin/debug/build_water_lesson.py --save "$SAVE" --build --out backend/app/data/water_lesson.json
 backend/.venv/bin/python bin/debug/build_water_lesson.py --save "$SAVE" --verify backend/app/data/water_lesson.json
 ```
 
-All five stops converged (6 or 7 passes, about 20 s and 1.0 to 1.2 GB each). The baseline and +4% rows are the pilot's numbers
-(atmosphere 6.07 and 6.10 days, ocean 2,730 and 2,289 years, rivers 3.81 and 3.65 days), so the M1 decision stands: the guided
-prediction is the ocean, which moves 16.2%. `--verify` rebuilt the dataset and every number matched to 1e-9.
+All five stops converged (3 to 8 passes; the whole build took 2 min 21 s and peaked at 0.99 GB). The guided prediction is still the
+ocean, which moves -16.2% (2,715 to 2,275 years), so the M1 decision stands.
 
-| Sunlight | Atmosphere (days) | Ocean (years) | Rivers (days) |
-|---:|---:|---:|---:|
-| -4% | 6.05 | 3,286.9 | 4.20 |
-| -2% | 6.06 | 2,992.0 | 3.97 |
-| 0% | 6.07 | 2,730.1 | 3.81 |
-| +2% | 6.09 | 2,496.9 | 3.76 |
-| +4% | 6.10 | 2,288.5 | 3.65 |
+| Sunlight | Atmosphere (days) | Ocean (years) | Rivers (days) | Lakes and lake ice (years) | Glaciers and ice sheets |
+|---:|---:|---:|---:|---:|---|
+| -4% | 6.03 | 3,268 | 3.29 | 68.7 | still filling |
+| -2% | 6.04 | 2,975 | 3.16 | 62.2 | still filling |
+| 0% | 6.05 | 2,715 | 2.95 | 55.5 | 1,049 years |
+| +2% | 6.07 | 2,483 | 2.95 | 44.7 | still draining |
+| +4% | 6.08 | 2,275 | 2.84 | 41.6 | still draining |
 
-At every stop lakes read "still filling" and glaciers and ice sheets "still draining" (see the start-world decision above), so the table
-the student fills in has three calculated rows and two that say why not. The staleness test fingerprints the engine files listed in
+Four reservoirs give a time at every stop. The ice gives one only at today's sunlight: a changed sunlight shifts the
+ice's stock and outflow, and the ice is still adjusting at those stops, so the lesson says so rather than show a number the model
+does not support. The
+table the student fills in therefore has five calculated rows at today's sunlight and four at +4%. The staleness test fingerprints the engine files listed in
 `lesson_water.FINGERPRINT_MANIFEST`; rebuild the dataset in any pull request that changes one.
 
 ## The lesson page and hosted measurements (milestones 4 to 6)
@@ -112,17 +140,17 @@ the student fills in has three calculated rows and two that say why not. The sta
 The page is `frontend/src/lessons/water/` (see `docs/lessons.md`, "The water lesson's page"). Nothing in it simulates:
 every number is read from the committed dataset through `GET /public/lessons/water`.
 
-### What the lesson shows (the committed dataset, engine revision `d5b7bad4e7`, preparation date 2026-12-23)
+### What the lesson shows (the committed dataset, engine revision `3904544661`, preparation date 2026-12-23)
 
 | Reservoir | Today's sunlight | +4% sunlight | Status |
 |---|---:|---:|---|
-| Atmosphere | 6.1 days | 6.1 days | about the same: stored water and outflow both rise by about 19 to 20% |
-| Liquid ocean (volume held fixed) | 2,730 years | 2,290 years | shorter, -16.2% (the guided prediction) |
-| Rivers | 3.8 days | 3.6 days | shorter |
-| Lakes and lake ice | 25,200 km3 stored, 3,040 km3 a year out | 29,000 and 3,600 | still filling: no time shown |
-| Glaciers and ice sheets | 2.17e7 km3 stored, 47,200 km3 a year out | 2.17e7 and 70,000 | still draining: no time shown |
+| Atmosphere | 6.1 days | 6.1 days | about the same: stored water and outflow both rise by about 20% |
+| Liquid ocean (volume held fixed) | 2,710 years | 2,280 years | shorter, -16.2% (the guided prediction) |
+| Rivers | 3.0 days | 2.8 days | shorter |
+| Lakes and lake ice | 55.5 years | 41.6 years | shorter |
+| Glaciers and ice sheets | 1,050 years | no time (still draining) | no comparison |
 
-The other three stops (-4, -2, +2) are in the same dataset. Lakes and ice never qualify on this start world.
+The other three stops (-4, -2, +2) are in the same dataset.
 
 ### Hosted measurements (`hosted_measurements.py`: a fresh `app.hosted` process, no worker; Apple A18 Pro, 8 GB, localhost, so not internet latency)
 

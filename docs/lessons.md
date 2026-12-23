@@ -51,6 +51,10 @@ A prepared lesson is still the model's own result, and it keeps these limits:
 - **The settings are the prepared stops.** The slider snaps to a stop (`lesson_params.snap_water_sunlight`: five
   sunlight changes, -4 to +4 percent) and nothing between two stops is interpolated or invented. Free exploration
   is exploration of those stops, and the last step says so.
+- **The planet is settled before it is measured.** The lesson's source save has had its lakes and ice run to a
+  steady state (`hydroclimate/settle.py`, `bin/debug/settle_water_world.py`), so a reservoir that still reads
+  "filling" or "draining" is the model's answer to the changed sunlight, not a world that never reached rest.
+  The bed is held fixed, so this is Earth as the model settles it. The settled save is kept in B2 under a pinned name and SHA-256.
 - **Every number carries its provenance.** The dataset (`backend/app/data/water_lesson.json`) records the engine
   Git revision, the preparation date, the source save's name and SHA-256, the settings, and how many climate
   passes each stop needed. The result card shows the revision and date.

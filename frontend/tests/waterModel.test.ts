@@ -94,7 +94,7 @@ describe("the student's arithmetic", () => {
   it("uses the model year of 365.25 days, the dataset's convention", () => {
     assert.equal(DAYS_PER_YEAR, 365.25);
     const atmosphere = real(0).rows.atmosphere;
-    assert.ok(Math.abs(estimateYears(atmosphere)! * DAYS_PER_YEAR - 6.07) < 0.01);
+    assert.ok(Math.abs(estimateYears(atmosphere)! * DAYS_PER_YEAR - 6.054) < 0.01);
   });
 
   it("gives a time only for a qualified row with finite positive numbers", () => {
@@ -177,12 +177,12 @@ describe("answers and gates", () => {
 
   it("rejects an answer that is not a positive number, and any answer for a row with no estimate", () => {
     for (const bad of [Number.NaN, 0, -3, Number.POSITIVE_INFINITY]) assert.ok(!answerMatches(bad, run.rows.ocean));
-    assert.ok(!answerMatches(5, run.rows.lakes));
+    assert.ok(!answerMatches(5, real(4).rows.ice), "the ice has no time at +4%");
   });
 
   it("accepts a student's rounding of the quotient, to a whole number or a tenth", () => {
-    assert.ok(answerMatches(4, run.rows.rivers), "4 days for 3.807 is a rounding, not an error");
-    assert.ok(answerMatches(3.8, run.rows.rivers));
+    assert.ok(answerMatches(3, run.rows.rivers), "3 days for 2.95 is a rounding, not an error");
+    assert.ok(answerMatches(2.95, run.rows.rivers));
     assert.ok(answerMatches(6, run.rows.atmosphere));
     assert.ok(!answerMatches(5, run.rows.rivers));
     const quick = row("rivers", "qualified", 1.45, 365.25); // 1.45 days: whole-number rounding is not a match
@@ -191,11 +191,13 @@ describe("answers and gates", () => {
   });
 
   it("needs an answer, right or not, for every row that has an estimate except the worked example", () => {
-    assert.deepEqual(estimateIds(run), ["atmosphere", "ocean", "rivers"]);
-    const wrong: Partial<Record<ReservoirId, number>> = { atmosphere: 1, ocean: 1, rivers: 1 };
+    assert.deepEqual(estimateIds(run), ["atmosphere", "ocean", "rivers", "lakes", "ice"]);
+    const wrong: Partial<Record<ReservoirId, number>> = { atmosphere: 1, ocean: 1, rivers: 1, lakes: 1, ice: 1 };
     assert.ok(answersEntered(run, wrong), "a wrong answer does not stop the student going on");
-    assert.ok(answersEntered(run, { ...wrong, lakes: 1 }), "a typed value for a row without an estimate is ignored");
-    assert.ok(answersEntered(run, { atmosphere: 5, ocean: 5 }, "rivers"), "the worked example needs no answer from the student");
+    const guided = real(4); // the ice has no time at +4%
+    assert.deepEqual(estimateIds(guided), ["atmosphere", "ocean", "rivers", "lakes"]);
+    assert.ok(answersEntered(guided, { atmosphere: 1, ocean: 1, rivers: 1, lakes: 1 }), "a row without an estimate is not asked for");
+    assert.ok(answersEntered(run, { atmosphere: 5, ocean: 5, lakes: 5, ice: 5 }, "rivers"), "the worked example needs no answer from the student");
     assert.ok(!answersEntered(run, { ocean: 5 }, "rivers"));
     for (const id of estimateIds(run)) {
       const rest = { ...wrong };
@@ -216,16 +218,16 @@ describe("answers and gates", () => {
 });
 
 describe("comparing today's sunlight with the guided one", () => {
-  it("reproduces the pilot: the ocean is shorter, the atmosphere about the same, rivers shorter, two rows without a time", () => {
+  it("reproduces the settled planet: the ocean, rivers and lakes are shorter, the atmosphere about the same, the ice has no time at +4%", () => {
     const rows = Object.fromEntries(buildComparison(real(0), real(4)).map((r) => [r.id, r]));
     assert.equal(rows.ocean.direction, "shorter");
-    assert.deepEqual(rows.ocean.baseline, { value: 2730, unit: "years" });
-    assert.deepEqual(rows.ocean.guided, { value: 2290, unit: "years" });
-    assert.equal(rows.atmosphere.direction, "same", "6.07 and 6.10 days are both 6.1 as shown");
+    assert.deepEqual(rows.ocean.baseline, { value: 2710, unit: "years" });
+    assert.deepEqual(rows.ocean.guided, { value: 2280, unit: "years" });
+    assert.equal(rows.atmosphere.direction, "same", "6.05 and 6.08 days are both 6.1 as shown");
     assert.equal(rows.rivers.direction, "shorter");
-    assert.equal(rows.lakes.direction, null);
+    assert.equal(rows.lakes.direction, "shorter");
     assert.equal(rows.ice.direction, null);
-    assert.equal(rows.lakes.baselineStatus, "still_filling");
+    assert.equal(rows.ice.baselineStatus, "qualified");
     assert.equal(rows.ice.guidedStatus, "still_draining");
   });
 
@@ -273,15 +275,15 @@ describe("comparing today's sunlight with the guided one", () => {
 
   it("gives the table's volumes in cubic kilometres and flows in cubic kilometres a year", () => {
     const ocean = real(0).rows.ocean;
-    assert.ok(Math.abs(stockKm3(ocean)! / 1.3386e9 - 1) < 1e-3);
-    assert.ok(Math.abs(flowKm3PerYear(ocean)! / 4.903e5 - 1) < 1e-3);
+    assert.ok(Math.abs(stockKm3(ocean)! / 1.3482e9 - 1) < 1e-3);
+    assert.ok(Math.abs(flowKm3PerYear(ocean)! / 4.9664e5 - 1) < 1e-3);
     assert.equal(stockKm3(row("ocean", "unavailable", null, null)), null);
     assert.equal(flowKm3PerYear(row("ocean", "unavailable", null, null)), null);
   });
 
   it("shows the residence time the table needs for any row", () => {
-    assert.deepEqual(residenceOf(real(0).rows.ocean), { value: 2730, unit: "years" });
-    assert.equal(residenceOf(real(0).rows.lakes), null);
+    assert.deepEqual(residenceOf(real(0).rows.ocean), { value: 2710, unit: "years" });
+    assert.equal(residenceOf(real(4).rows.ice), null, "the ice has no time at +4%");
   });
 });
 
