@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "../src/apiResponse.js";
+import { ApiError, asJson, expandColumnarStatsHistory, isClimateUnavailableError, type ColumnarStatsHistory } from "../src/apiResponse.js";
 
 const RESPONSE_SIZE_BYTES = 15_000_000;
 
@@ -78,3 +78,15 @@ if (process.env.STATS_HISTORY_FIXTURE) {
     );
   });
 }
+
+test("a refused request keeps its status so a climate-unavailable 409 can be told from a transient failure (#1295)", async () => {
+  const refused = await asJson(new Response("climate is off", { status: 409, statusText: "Conflict" })).catch((e) => e);
+  assert.ok(refused instanceof ApiError);
+  assert.equal(refused.status, 409);
+  assert.match(refused.message, /^409 Conflict: climate is off/);
+  assert.equal(isClimateUnavailableError(refused), true);
+
+  const down = await asJson(new Response("busy", { status: 503, statusText: "Unavailable" })).catch((e) => e);
+  assert.equal(isClimateUnavailableError(down), false);
+  assert.equal(isClimateUnavailableError(new Error("409 Conflict")), false);
+});

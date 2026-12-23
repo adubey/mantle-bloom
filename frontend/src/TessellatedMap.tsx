@@ -31,6 +31,7 @@ import { GLOBE_FOV_DEG, centerPixelsPerRadian, clampDistance, initialDistance } 
 import { clearDynamicLineBatches, createLinePass, disposeLinePass } from "./globeLinePass";
 import { decodeGlobeMesh } from "./globeMesh";
 import { globeSurface, type GlobeSurface } from "./globeSurface";
+import { isClimateUnavailableError } from "./apiResponse";
 import { createGlobeTextureLoader } from "./globeTextureLoader";
 import { type Mat3 } from "./rotation";
 import { useRotationDrag } from "./rotationDrag";
@@ -248,14 +249,24 @@ export default function TessellatedMap({
   const wantedLayers = wantedMapLayers(lines).join(",");
   const layerLoaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<MapLayerData>> | null>(null);
   useEffect(() => {
-    if (!wantedLayers) return;
+    if (!wantedLayers) {
+      // No layer is wanted any more (say, climate went off): drop the buffers the last set left,
+      // since no loader will clear them, and redraw without them.
+      mapLayersRef.current = null;
+      requestRender();
+      return;
+    }
     const loader = createGlobeTextureLoader<MapLayerData>({
       loadPixels: (id) => fetchMapLayers(id as WorldId, wantedMapLayers(frameInputsRef.current.lines)),
       onLoaded: (data) => {
         mapLayersRef.current = data;
         requestRender();
       },
-      onFailed: (error) => onErrorRef.current(error),
+      // A climate-unavailable refusal is the world's state, which the picker already reflects.
+      isPermanentError: isClimateUnavailableError,
+      onFailed: (error) => {
+        if (!isClimateUnavailableError(error)) onErrorRef.current(error);
+      },
       onCleared: () => {
         mapLayersRef.current = null;
         requestRender();
@@ -298,6 +309,7 @@ export default function TessellatedMap({
         }
       },
       // The download kept failing: say so rather than leaving "Loading map…" up.
+      isPermanentError: isClimateUnavailableError,
       onFailed: (error) => {
         setLoading(false);
         onErrorRef.current(error);

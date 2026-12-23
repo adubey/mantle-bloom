@@ -106,3 +106,43 @@ describe("TessellatedLinePicker (#1159)", () => {
     assert.ok(screen.getByRole("button", { name: /Overlays: 4 on/ }));
   });
 });
+
+describe("OverlayPicker without a current climate (GitHub #1295)", () => {
+  beforeEach(() => resetDom());
+  afterEach(() => cleanup());
+
+  const MESSAGE = "Climate and biomes are off. Enable them in Controls → Climate, then advance one step.";
+
+  it("disables the climate shadings and arrows with the reason, but not plate boundaries", () => {
+    render(<OverlayPicker overlays={[]} onChange={() => {}} climateMessage={MESSAGE} />);
+    const shading = screen.getByLabelText("Shading") as HTMLSelectElement;
+    for (const option of Array.from(shading.options).filter((o) => o.value !== "")) {
+      assert.equal(option.disabled, true, option.value);
+      assert.equal(option.title, MESSAGE);
+    }
+    fireEvent.click(screen.getByText("Overlays: none"));
+    assert.equal((screen.getByLabelText("Wind") as HTMLInputElement).disabled, true);
+    assert.equal((screen.getByLabelText("Ocean currents") as HTMLInputElement).disabled, true);
+    assert.equal((screen.getByLabelText("Plate boundaries") as HTMLInputElement).disabled, false);
+  });
+
+  it("offers everything when climate is available", () => {
+    render(<OverlayPicker overlays={[]} onChange={() => {}} climateMessage={null} />);
+    const shading = screen.getByLabelText("Shading") as HTMLSelectElement;
+    assert.equal(Array.from(shading.options).some((o) => o.disabled), false);
+  });
+
+  it("disables the same layers in the tessellated picker, leaving plate motion and rivers", () => {
+    const lines = {
+      wind: false, oceanCurrents: false, plateBoundaries: false, plateMotion: false, rivers: true,
+      coastline: false, graticule: false, shading: null,
+    } as const;
+    render(<TessellatedLinePicker lines={lines} onChange={() => {}} climateMessage={MESSAGE} />);
+    fireEvent.click(screen.getByText("Overlays: Rivers"));
+    assert.equal((screen.getByLabelText("Wind") as HTMLInputElement).disabled, true);
+    assert.equal((screen.getByLabelText("Ocean currents") as HTMLInputElement).disabled, true);
+    for (const label of ["Plate boundaries", "Plate motion", "Rivers", "Coastline", "Graticule"]) {
+      assert.equal((screen.getByLabelText(label) as HTMLInputElement).disabled, false, label);
+    }
+  });
+});

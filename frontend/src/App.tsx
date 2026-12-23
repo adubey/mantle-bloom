@@ -41,6 +41,7 @@ import AnimationStoppedModal, { type FailedAnimation } from "./AnimationStoppedM
 import SaveAnimationModal from "./SaveAnimationModal";
 import Legend from "./Legend";
 import { OverlayPicker, TessellatedLinePicker } from "./OverlayControls";
+import { climateMessage, effectiveMapView, effectiveOverlays, mergeOverlayChange, resolveClimateAvailability } from "./climateAvailability";
 import { createTessellatedRecorder, type TessellatedRecorder } from "./tessellatedRecorder";
 import { GLOBE_FOV_DEG, initialDistance } from "./globeCamera";
 import {
@@ -53,6 +54,7 @@ import {
 import { displayLatLonAt, type TessellatedCamera } from "./tessellatedPicking";
 import { DEFAULT_MAP_VIEW, migratedMapView, VIEW_COOKIE_VERSION } from "./viewDefaults";
 import { useMapOverlayImages } from "./useMapOverlayImages";
+import { isClimateUnavailableError } from "./apiResponse";
 import MeasureOverlay from "./MeasureOverlay";
 import ProgressBar from "./ProgressBar";
 import RunOverlay from "./RunOverlay";
@@ -389,19 +391,38 @@ export default function App() {
   const [projection, setProjection] = useState<Projection>(initialView?.projection ?? "eckert4");
   // Never start on a debug view before `session` resolves: a paid user visiting `/?deb`
   // with a debug view in their saved cookie must not fire a debug render on initial load.
-  const [mapView, setMapView] = useState<MapView>(
+  const [summary, setSummary] = useState<WorldSummary | null>(null);
+  // The Controls toggle, as the loaded world last reported it. Declared here, with `summary`,
+  // because the effective map view below depends on both (see climateAvailability.ts).
+  const [simulateClimateBiomes, setSimulateClimateBiomes] = useState(DEFAULT_SIMULATE_CLIMATE_BIOMES);
+  // Whether the world has a current climate (GitHub #1295): the server's word on the summary, or
+  // for a server that doesn't send it, the Controls toggle. The biome-bearing views and the climate
+  // overlays are disabled while it isn't "available"; what the user picked stays saved.
+  const climateAvailability = resolveClimateAvailability(summary?.climate_availability, simulateClimateBiomes);
+  const climateNote = climateMessage(climateAvailability);
+  const [savedMapView, setMapView] = useState<MapView>(
     initialView && !DEBUG_MAP_VIEWS.has(initialView.mapView) ? initialView.mapView : DEFAULT_MAP_VIEW,
   );
+  // The view actually drawn and requested; `savedMapView` is the user's choice, which
+  // availability never rewrites (and the cookie keeps).
+  const mapView = effectiveMapView(savedMapView, climateAvailability);
   useEffect(() => {
     if (session?.admin && HAS_DEB_PARAM && initialView && DEBUG_MAP_VIEWS.has(initialView.mapView)) {
       setMapView(initialView.mapView);
-    } else if (session && !session.admin && DEBUG_MAP_VIEWS.has(mapView)) {
+    } else if (session && !session.admin && DEBUG_MAP_VIEWS.has(savedMapView)) {
       setMapView(DEFAULT_MAP_VIEW);
     }
-  }, [session, mapView]);
+  }, [session, savedMapView]);
   // Overlays on the Elevation/Biome/Combined maps (#1132): kept across view switches, drawn
   // only on those three views.
-  const [mapOverlays, setMapOverlays] = useState<MapOverlay[]>(initialView?.overlays ?? []);
+  const [savedMapOverlays, setSavedMapOverlays] = useState<MapOverlay[]>(initialView?.overlays ?? []);
+  // The overlays drawn and requested: the saved ones without the climate ones while climate
+  // isn't current. They return, as saved, when it is.
+  const mapOverlays = useMemo(() => effectiveOverlays(savedMapOverlays, climateAvailability), [savedMapOverlays, climateAvailability]);
+  const handleOverlaysChange = useCallback(
+    (next: MapOverlay[]) => setSavedMapOverlays((prev) => mergeOverlayChange(prev, next, climateAvailability)),
+    [climateAvailability],
+  );
   const [persistedTessellatedLines, setPersistedTessellatedLines] = useState<PersistedTessellatedLines>(
     initialView?.tessellatedLines ?? DEFAULT_PERSISTED_TESSELLATED_LINES,
   );
@@ -416,14 +437,17 @@ export default function App() {
       graticule: next.graticule,
       plateMotion: next.plateMotion,
     });
-    setMapOverlays((prev) => {
-      let overlays = withScalarOverlay(prev, next.shading);
+    setSavedMapOverlays((prev) => {
+      // The picker only ever saw the effective overlays, so change those and merge the result
+      // back over the saved list (which keeps the climate ones hidden right now).
+      let overlays = withScalarOverlay(effectiveOverlays(prev, climateAvailability), next.shading);
       for (const id of ["wind", "oceanCurrents", "plateBoundaries"] as const) {
         overlays = withLineOverlay(overlays, id, next[id]);
       }
-      return overlays.join() === prev.join() ? prev : overlays;
+      const merged = mergeOverlayChange(prev, overlays, climateAvailability);
+      return merged.join() === prev.join() ? prev : merged;
     });
-  }, []);
+  }, [climateAvailability]);
   // The mesh field when a tessellated view (#1157) is shown, else null.
   const meshField = tessellatedField(mapView);
   // These controls describe only the cross-section's great-circle cut. Keep them independent
@@ -517,7 +541,6 @@ export default function App() {
   const worldIdRef = useRef<WorldId | null>(worldId);
   worldIdRef.current = worldId;
 
-  const [summary, setSummary] = useState<WorldSummary | null>(null);
   const [renderData, setRenderData] = useState<RenderResponse | null>(null);
   // Plate Inspector's own data (see PlateInspector.tsx) -- true-frame/rotation-independent,
   // so unlike renderData it's only refetched on an actual world-state change (generate/step),
@@ -695,7 +718,6 @@ export default function App() {
   // user run plate tectonics only, climate & biomes only, or (the default) both together. See
   // backend app/world.py's World.simulate_plate_movement/World.simulate_climate_biomes.
   const [simulatePlateMovement, setSimulatePlateMovement] = useState(DEFAULT_SIMULATE_PLATE_MOVEMENT);
-  const [simulateClimateBiomes, setSimulateClimateBiomes] = useState(DEFAULT_SIMULATE_CLIMATE_BIOMES);
   const [simulateGlacierMarch, setSimulateGlacierMarch] = useState(DEFAULT_SIMULATE_GLACIER_MARCH);
   const [lakeStepYears, setLakeStepYears] = useState(DEFAULT_LAKE_STEP_YEARS);
   const [groundwaterShare, setGroundwaterShare] = useState(DEFAULT_GROUNDWATER_SHARE);
@@ -954,11 +976,14 @@ export default function App() {
   // The overlay layers for the committed projection + rotation (#1132). A recording streams its
   // own frames, which overlays aren't part of, so none are shown or fetched while one runs.
   const overlayImages = useMapOverlayImages(
-    summary && supportsOverlays(mapView) && !animating ? `${worldId}|${projection}|${rotation.join(",")}` : null,
+    // Availability is part of the geometry, so a climate overlay rendered before climate went off
+    // never reappears (or lands late) over the map once it is back (#1295).
+    summary && supportsOverlays(mapView) && !animating ? `${worldId}|${projection}|${rotation.join(",")}|${climateAvailability}` : null,
     summary?.revision ?? "",
     mapOverlays,
     (layer) => renderWorld(worldIdRef.current!, projection, layer, RENDER_WIDTH, RENDER_HEIGHT, rotation),
-    (e) => setError(String(e)),
+    // A "no climate" refusal is the world's state, which the picker already shows.
+    (e) => { if (!isClimateUnavailableError(e)) setError(String(e)); },
   );
 
   // Shared by recordStats below and the animation progress handler (see handleStartAnimation)
@@ -1054,6 +1079,12 @@ export default function App() {
           applyPlanetControlsState(res);
           if (res.controls_error) setError(res.controls_error);
           setCrossSectionWorldRevision((revision) => revision + 1);
+          // The edit may have changed whether the world has a current climate (#1295): take the
+          // server's word, which is what turning climate on waits for.
+          void fetchWorldSummary(initiatingWorldId!).then((s) => {
+            if (worldIdRef.current !== initiatingWorldId) return;
+            setSummary((prev) => (prev && prev.world_id === s.world_id ? { ...prev, climate_availability: s.climate_availability } : prev));
+          }).catch(() => {});
           await Promise.all([refresh(projection, mapViewRef.current, rotation), refreshRivers(), recordStats()]);
         } else if (res.controls_error) {
           setError(res.controls_error);
@@ -1642,9 +1673,9 @@ export default function App() {
   useEffect(() => {
     setCookie(VIEW_COOKIE_NAME, JSON.stringify({
       version: VIEW_COOKIE_VERSION,
-      projection, mapView, rotation, overlays: mapOverlays, tessellatedLines: persistedTessellatedLines,
+      projection, mapView: savedMapView, rotation, overlays: savedMapOverlays, tessellatedLines: persistedTessellatedLines,
     }));
-  }, [projection, mapView, rotation, mapOverlays, persistedTessellatedLines]);
+  }, [projection, savedMapView, rotation, savedMapOverlays, persistedTessellatedLines]);
 
   // The world list and this tab's selection (#563). The list is refreshed after
   // local world actions and when the tab regains focus, so a second tab's new
@@ -2549,12 +2580,12 @@ export default function App() {
               style={{ width: "100%", marginBottom: 6, fontSize: 12 }}
             >
               <optgroup label="Maps">
-                <option value="combinedTessellated">Elevation &amp; Biome</option>
+                <option value="combinedTessellated" disabled={climateNote !== null} title={climateNote ?? undefined}>Elevation &amp; Biome</option>
                 <option value="elevationTessellated">Elevation</option>
-                <option value="biomeTessellated">Biome</option>
-                <option value="combined">Elevation &amp; Biome (2D)</option>
+                <option value="biomeTessellated" disabled={climateNote !== null} title={climateNote ?? undefined}>Biome</option>
+                <option value="combined" disabled={climateNote !== null} title={climateNote ?? undefined}>Elevation &amp; Biome (2D)</option>
                 <option value="elevation">Elevation (2D)</option>
-                <option value="biome">Biome (2D)</option>
+                <option value="biome" disabled={climateNote !== null} title={climateNote ?? undefined}>Biome (2D)</option>
                 <option value="crossSection">Mantle cross-section</option>
                 <option value="resources">Resources</option>
                 <option value="soilQuality">Soil Quality</option>
@@ -2578,12 +2609,15 @@ export default function App() {
                 </optgroup>
               )}
             </select>
+            {climateNote && (
+              <div role="status" style={{ fontSize: 11, opacity: 0.75, margin: "0 0 6px" }}>{climateNote}</div>
+            )}
             {/* Climate and plate-boundary overlays over the three surface maps (#1132). */}
             {supportsOverlays(mapView) && (
-              <OverlayPicker overlays={mapOverlays} onChange={setMapOverlays} disabled={animating || !summary} />
+              <OverlayPicker overlays={mapOverlays} onChange={handleOverlaysChange} disabled={animating || !summary} climateMessage={climateNote} />
             )}
             {meshField && (
-              <TessellatedLinePicker lines={tessellatedLines} onChange={handleTessellatedLinesChange} disabled={animating || !summary} />
+              <TessellatedLinePicker lines={tessellatedLines} onChange={handleTessellatedLinesChange} disabled={animating || !summary} climateMessage={climateNote} />
             )}
             {mapView !== "crossSection" && (
               <>
@@ -3092,27 +3126,36 @@ export default function App() {
                         <span>{Math.round(probe.sample.bed_elevation_m).toLocaleString()} m</span>
                       </>
                   )}
-                  <span style={{ opacity: 0.55 }}>Biome</span>
-                  <span>{probe.sample.biome}</span>
-                  {probe.sample.surface_climate !== probe.sample.biome && (
+                  {probe.sample.biome === null || probe.sample.temperature_c === null || probe.sample.precipitation_mm === null ? (
                     <>
-                      <span style={{ opacity: 0.55 }}>Surface climate</span>
-                      <span>{probe.sample.surface_climate}</span>
+                      <span style={{ opacity: 0.55 }}>Climate</span>
+                      <span title={climateMessage(climateAvailability) ?? undefined}>Unavailable</span>
+                    </>
+                  ) : (
+                    <>
+                      <span style={{ opacity: 0.55 }}>Biome</span>
+                      <span>{probe.sample.biome}</span>
+                      {probe.sample.surface_climate !== probe.sample.biome && (
+                        <>
+                          <span style={{ opacity: 0.55 }}>Surface climate</span>
+                          <span>{probe.sample.surface_climate}</span>
+                        </>
+                      )}
+                      {probe.sample.sea_ice_state && (
+                        <>
+                          <span style={{ opacity: 0.55 }}>Sea ice</span>
+                          <span style={{ textTransform: "capitalize" }}>
+                            {probe.sample.sea_ice_state}
+                            {probe.sample.sea_ice_state !== "ice-free" && ` (${Math.round(100 * (probe.sample.sea_ice_fraction ?? 0))}% of year)`}
+                          </span>
+                        </>
+                      )}
+                      <span style={{ opacity: 0.55 }}>Precip.</span>
+                      <span>{Math.round(probe.sample.precipitation_mm).toLocaleString()} mm</span>
+                      <span style={{ opacity: 0.55 }}>Temp.</span>
+                      <span>{probe.sample.temperature_c.toFixed(1)} °C</span>
                     </>
                   )}
-                  {probe.sample.sea_ice_state && (
-                    <>
-                      <span style={{ opacity: 0.55 }}>Sea ice</span>
-                      <span style={{ textTransform: "capitalize" }}>
-                        {probe.sample.sea_ice_state}
-                        {probe.sample.sea_ice_state !== "ice-free" && ` (${Math.round(100 * probe.sample.sea_ice_fraction)}% of year)`}
-                      </span>
-                    </>
-                  )}
-                  <span style={{ opacity: 0.55 }}>Precip.</span>
-                  <span>{Math.round(probe.sample.precipitation_mm).toLocaleString()} mm</span>
-                  <span style={{ opacity: 0.55 }}>Temp.</span>
-                  <span>{probe.sample.temperature_c.toFixed(1)} °C</span>
                   <span style={{ opacity: 0.55 }}>Plate</span>
                   <span>{probe.sample.plate_id ?? "—"}</span>
                 </div>
@@ -3643,6 +3686,7 @@ export default function App() {
           seed={summary?.seed ?? null}
           elapsedYears={summary?.elapsed_years ?? null}
           mapView={mapView}
+          climateNote={climateNote}
           mapWrapperRef={mapWrapperRef}
           onClose={() => setShowFileModal(false)}
           onWorldImported={handleWorldImported}

@@ -1,3 +1,4 @@
+import type { ClimateAvailability } from "./climateAvailability";
 import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
 import { requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
@@ -151,6 +152,9 @@ export interface WorldSummary {
   // Records the server's replay log wrote (backend replay_log.py, #442); shown with `events`
   // in the ?deb Event Console. Empty unless the server runs with a replay-log directory.
   replay_logs: WorldEvent[];
+  // Whether the world has a current climate (GitHub #1295). Absent from a server that predates
+  // it: see resolveClimateAvailability.
+  climate_availability?: ClimateAvailability;
 }
 
 export interface RenderResponse {
@@ -1218,14 +1222,18 @@ export interface PointSample {
   elevation_m: number;
   bed_elevation_m: number;
   is_ocean: boolean;
-  biome_id: number;
-  biome: string;
-  surface_climate: string;
-  temperature_c: number;
-  precipitation_mm: number;
+  // The climate fields are null while the world has no current climate (GitHub #1295); the
+  // terrain, plate and ocean fields still describe the current world.
+  biome_id: number | null;
+  biome: string | null;
+  surface_climate: string | null;
+  temperature_c: number | null;
+  precipitation_mm: number | null;
   sea_ice_state: "ice-free" | "seasonal" | "perennial" | null;
-  sea_ice_fraction: number;
+  sea_ice_fraction: number | null;
   plate_id: number | null;
+  // Absent from a server that predates it.
+  climate_availability?: ClimateAvailability;
 }
 
 // The Elevation & Biome / Elevation / Biome views' click-to-inspect popup (see App.tsx) --

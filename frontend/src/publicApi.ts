@@ -2,6 +2,7 @@ import { API_BASE, type WorldId } from "./api";
 import { asJson } from "./apiResponse";
 import { publicWorldBase } from "./worldRoutes";
 import type { MapOverlayLayer } from "./mapOverlays";
+import type { ClimateAvailability } from "./climateAvailability";
 
 // The logged-out viewer's routes (backend app/main.py's /public/worlds/*,
 // app/public_view.py, #373, #563). Each addresses one world the owner marked
@@ -14,6 +15,9 @@ export interface PublicWorld {
   revision: string;
   seed: number;
   elapsed_years: number;
+  // Whether the world has a current climate (GitHub #1295); absent from a server that predates
+  // it. The map falls back to Elevation and the climate overlays are disabled unless "available".
+  climate_availability?: ClimateAvailability;
 }
 
 export interface PublicWorldListing extends PublicWorld {

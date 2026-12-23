@@ -370,6 +370,12 @@ export default function ControlsModal({
                 />
                 Simulate climate &amp; biomes
               </label>
+              {!simulateClimateBiomes && (
+                <div style={{ fontSize: 11, color: "#999", marginTop: 8 }}>
+                  While this is off the world's climate is not kept current, so the biome maps, the climate
+                  overlays and the hex export are disabled. Turn it on and advance one step to recalculate them.
+                </div>
+              )}
               {bothSimsOff && (
                 <div style={{ fontSize: 11, color: "#999", marginTop: 8 }}>
                   Both this and "Simulate plate movement" (Tectonics tab) are off — stepping will only advance elapsed

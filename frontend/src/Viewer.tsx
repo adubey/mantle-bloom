@@ -7,6 +7,7 @@ import Legend from "./Legend";
 import MapCanvas from "./MapCanvas";
 import { ViewPicker } from "./OverlayControls";
 import type { MapOverlay } from "./mapOverlays";
+import { climateMessage, effectiveMapView, effectiveOverlays, mergeOverlayChange, resolveClimateAvailability } from "./climateAvailability";
 import { useMapOverlayImages } from "./useMapOverlayImages";
 import ProgressBar from "./ProgressBar";
 import { groupName, phaseLinks } from "./phaseInfo";
@@ -522,9 +523,13 @@ const BASE_VIEW_LABELS: Record<PublicView, string> = {
 
 // The owner's shared presentation every viewer of a world sees (#755): the
 // same map view and orientation, served from the one cached image.
+// With no current climate (GitHub #1295) the biome-bearing views fall back to Elevation, derived
+// here from the world's own availability so a guest step that changes it takes effect in the same
+// update as the new revision, never one fetch later.
 function sharedPresentation(state: PublicState | null): { view: PublicView; rotation: Mat3 } {
+  const availability = resolveClimateAvailability(state?.world?.climate_availability, null);
   return {
-    view: state?.view ?? "combined",
+    view: effectiveMapView(state?.view ?? "combined", availability) as PublicView,
     rotation: state?.rotation?.length === 9 ? state.rotation : IDENTITY_ROTATION,
   };
 }
@@ -552,11 +557,14 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
   const progressSeqRef = useRef<number | undefined>(undefined);
   // This viewer's own overlays over the shared map (#1132). Off at first, so the first paint is
   // the cached map alone (#658); each one turned on is a separately cached server image.
-  const [overlays, setOverlays] = useState<MapOverlay[]>([]);
+  const [savedOverlays, setSavedOverlays] = useState<MapOverlay[]>([]);
+  const climateAvailability = resolveClimateAvailability(state?.world?.climate_availability, null);
+  const climateNote = climateMessage(climateAvailability);
+  const overlays = effectiveOverlays(savedOverlays, climateAvailability);
   const renderWidth = MAX_DISPLAY_WIDTH * RENDER_SCALE;
   const renderHeight = Math.round(MAX_DISPLAY_WIDTH * ASPECT) * RENDER_SCALE;
   const overlayImages = useMapOverlayImages(
-    revision === null ? null : `${worldId}|${rotationKey}`,
+    revision === null ? null : `${worldId}|${rotationKey}|${climateAvailability}`,
     revision ?? "",
     overlays,
     (layer) => renderPublicOverlay(worldId, layer, renderWidth, renderHeight),
@@ -596,7 +604,9 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
       fetchPublicState(worldId, seen, controller.signal, isDemo, progressSeqRef.current).then(
         (next) => {
           progressSeqRef.current = next.progress_seq;
-          const followKey = JSON.stringify([next.name, next.running, next.view, next.rotation, next.step_progress ?? null]);
+          const followKey = JSON.stringify([
+            next.name, next.running, next.view, next.rotation, next.step_progress ?? null, next.world?.climate_availability ?? null,
+          ]);
           const sameRevision = (next.world?.revision ?? "") === seen;
           if (sameRevision && followKey === followKeyRef.current) {
             poll();
@@ -719,7 +729,13 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
       </div>
       {notice && <p style={{ opacity: 0.8 }}>{notice}</p>}
       <StepProgressPanel stepProgress={state.step_progress} dwellMs={learnMoreDwellMs} />
-      <ViewPicker overlays={overlays} onChange={setOverlays} baseLabel={BASE_VIEW_LABELS[view]} />
+      {climateNote && <p role="status" style={{ fontSize: 12, opacity: 0.75, margin: "0 0 6px" }}>{climateNote}</p>}
+      <ViewPicker
+        overlays={overlays}
+        onChange={(next) => setSavedOverlays((prev) => mergeOverlayChange(prev, next, climateAvailability))}
+        baseLabel={BASE_VIEW_LABELS[view]}
+        climateMessage={climateNote}
+      />
       <div ref={mapWrapperRef}>
         <MapCanvas
           imageUrl={image}

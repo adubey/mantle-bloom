@@ -19,6 +19,8 @@ interface Props {
   seed: number | null;
   elapsedYears: number | null;
   mapView: MapView;
+  // Why biome-dependent output (the hex grid) is unavailable right now, or null (GitHub #1295).
+  climateNote?: string | null;
   // The DOM node wrapping whichever map view component is currently mounted (MapCanvas /
   // PlateInspector / RiverInspector / LakeInspector all draw onto their own <canvas> inside
   // it) -- "Save Image" reads straight from that canvas's own pixels
@@ -31,7 +33,7 @@ interface Props {
 }
 
 export default function FileModal({
-  worldId, hasWorld, seed, elapsedYears, mapView, mapWrapperRef,
+  worldId, hasWorld, seed, elapsedYears, mapView, climateNote = null, mapWrapperRef,
   onClose, onWorldImported,
 }: Props) {
   const { busy, error, runAction } = useModalAction();
@@ -176,7 +178,16 @@ export default function FileModal({
             elevation and biome onto each tile, as JSON for use in another application (see
             docs/hex-export-format.md).
           </div>
-          <button onClick={handleExportHexGrid} disabled={!hasWorld || busy !== null} style={{ width: "100%", fontSize: 12 }}>
+          {climateNote && (
+            <div role="status" style={{ fontSize: 11, opacity: 0.8, marginBottom: 6 }}>
+              The hex grid maps biomes, so it is unavailable now. {climateNote}
+            </div>
+          )}
+          <button
+            onClick={handleExportHexGrid}
+            disabled={!hasWorld || busy !== null || climateNote !== null}
+            style={{ width: "100%", fontSize: 12 }}
+          >
             {busy === "export" ? "Exporting..." : "Export Hex Grid"}
           </button>
         </fieldset>

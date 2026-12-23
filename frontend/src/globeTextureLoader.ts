@@ -13,6 +13,8 @@ export interface GlobeTextureLoaderOptions<T> {
   onCleared?: () => void;
   // Called once the retries for the current target are used up, with the last error.
   onFailed?: (error: unknown) => void;
+  // An error that asking again won't change: report it at once instead of backing off and retrying.
+  isPermanentError?: (error: unknown) => boolean;
   debounceMs?: number;
   retryBaseMs?: number;
   retryMaxMs?: number;
@@ -31,6 +33,7 @@ export function createGlobeTextureLoader<T>({
   onLoaded,
   onCleared,
   onFailed,
+  isPermanentError,
   debounceMs = DEFAULT_DEBOUNCE_MS,
   retryBaseMs = DEFAULT_RETRY_BASE_MS,
   retryMaxMs = DEFAULT_RETRY_MAX_MS,
@@ -109,7 +112,7 @@ export function createGlobeTextureLoader<T>({
           scheduleFetch(loaded === null ? 0 : debounceMs);
           return;
         }
-        if (retryAttempt >= maxRetries) {
+        if (retryAttempt >= maxRetries || isPermanentError?.(error)) {
           onFailed?.(error);
           return;
         }

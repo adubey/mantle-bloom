@@ -1,7 +1,24 @@
+// A refused request. Keeps the HTTP status so a caller can tell an answer that will not change by
+// asking again (the server saying the world has no current climate, #1295) from a transient failure.
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, statusText: string, detail: string) {
+    super(`${status} ${statusText}: ${detail}`);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+// The `409` the server answers a climate-dependent map, mesh field or layer with while the world
+// has no current climate. Retrying it only repeats the refusal until the world changes.
+export function isClimateUnavailableError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 409;
+}
+
 async function ensureOk(resp: Response): Promise<void> {
   if (!resp.ok) {
     const detail = await resp.text();
-    throw new Error(`${resp.status} ${resp.statusText}: ${detail}`);
+    throw new ApiError(resp.status, resp.statusText, detail);
   }
 }
 
