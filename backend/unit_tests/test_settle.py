@@ -44,6 +44,17 @@ def test_the_window_looks_back_from_the_last_point_not_from_the_start():
     assert not settle.is_settled(history[:2], window_years=100.0)
 
 
+def test_a_store_that_swings_inside_the_window_is_not_settled_even_if_its_two_ends_agree():
+    """The climate is refreshed once a window, so a swing between refreshes could pass an endpoint-only test."""
+    history = [_point(100.0, lake=100.0), _point(200.0, lake=110.0), _point(300.0, lake=100.0)]
+    assert settle.window_change(history, 200.0, lambda p: p.lake_m3) == 0.0
+    assert settle.window_swing(history, 200.0, lambda p: p.lake_m3) == pytest.approx(10.0 / (310.0 / 3.0))
+    assert not settle.is_settled(history, window_years=200.0, tolerance=5e-3)
+    assert settle.is_settled(history, window_years=200.0, tolerance=0.2), "a looser bound accepts the same history"
+    assert settle.window_swing([], 100.0, lambda p: p.lake_m3) is None
+    assert settle.window_swing([settle.SettlePoint(100.0, 5.0, None, None, 0.0)], 100.0, lambda p: p.ice_m3) is None
+
+
 def test_a_world_with_no_ice_is_settled_when_its_lakes_are():
     no_ice = [settle.SettlePoint(100.0, 5.0, None, None, 0.0), settle.SettlePoint(200.0, 5.0, None, None, 0.0)]
     assert settle.is_settled(no_ice, window_years=100.0)
@@ -57,7 +68,7 @@ def small_world_bytes():
 
 def test_bad_settings_are_refused(small_world_bytes):
     for bad in ({"chunk_years": 0.0}, {"refresh_years": 10.0, "chunk_years": 50.0}, {"window_years": 10.0, "chunk_years": 50.0},
-                {"max_years": 10.0, "chunk_years": 50.0}, {"damping": 1.0}):
+                {"max_years": 10.0, "chunk_years": 50.0}, {"damping": 1.0}, {"tolerance": 0.0}, {"tolerance": -1e-3}):
         with pytest.raises(ValueError):
             settle.settle_hydrology(small_world_bytes, **{"chunk_years": 50.0, **bad})
 

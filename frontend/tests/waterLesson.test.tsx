@@ -16,6 +16,11 @@ afterEach(() => {
   mock.timers.reset();
 });
 
+// React's development build records every component render as a performance measure and copies the component's props into
+// it. The map is a big prop (a 260 KB raster), so left alone the timeline keeps about 50 MB per test and this file reaches
+// 2 GB. Nothing here reads the timeline.
+performance.measure = (() => undefined) as unknown as typeof performance.measure;
+
 const api: WaterApi = { run: async (stop) => fake(stop) };
 const mapApi: WaterMapApi = { map: async () => fakeMap() };
 
@@ -496,6 +501,17 @@ describe("the planet", () => {
     await screen.findByRole("table");
     await screen.findByText(/The map did not load/);
     assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
+  });
+
+  it("asks past the browser's cache when it tries again, so a stale cached map is replaced", async () => {
+    const asked: (boolean | undefined)[] = [];
+    const stale: WaterMapApi = { map: async (_signal, fresh) => { asked.push(fresh); return fakeMap(fresh ? undefined : "e".repeat(64)); } };
+    render(<WaterLesson api={api} mapApi={stale} />);
+    click("Start");
+    await screen.findByText(/The map did not load/);
+    click("Try again");
+    await screen.findByRole("group", { name: /^The model planet\./ });
+    assert.deepEqual(asked.map(Boolean), [false, true]);
   });
 
   it("says the map is loading until it arrives", async () => {

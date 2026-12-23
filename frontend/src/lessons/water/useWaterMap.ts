@@ -7,15 +7,18 @@ import { t } from "../i18n";
 import { parseMapBody, type WaterMapData } from "./mapModel";
 
 export interface WaterMapApi {
-  map(signal?: AbortSignal): Promise<WaterMapData>;
+  // `fresh` asks past the browser's cache, for a retry: the cached map may be the old one a new deploy replaced.
+  map(signal?: AbortSignal, fresh?: boolean): Promise<WaterMapData>;
 }
 
-// Answers are cached by the browser for an hour; bump this when the map's shape changes.
+// Answers are cached by the browser for an hour; bump this when the map's shape changes. It is also the version
+// `parseMapBody` accepts (`lesson_water_map_format.MAP_VERSION` on the server): a server that moves on leaves the lesson
+// running without a map, by design.
 const RESPONSE_VERSION = 1;
 
 export const waterMapApi: WaterMapApi = {
-  async map(signal) {
-    const res = await fetch(`${API_BASE}/public/lessons/water/map?planet=earth&v=${RESPONSE_VERSION}`, { signal });
+  async map(signal, fresh) {
+    const res = await fetch(`${API_BASE}/public/lessons/water/map?planet=earth&v=${RESPONSE_VERSION}`, { signal, ...(fresh ? { cache: "reload" as const } : {}) });
     if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
     const parsed = parseMapBody(await res.json().catch(() => null));
     if (!parsed) throw new Error(t("error.incomplete"));
@@ -38,7 +41,7 @@ export function useWaterMap(api: WaterMapApi = waterMapApi): WaterMapView {
   useEffect(() => {
     const abort = new AbortController();
     setFailed(false);
-    api.map(abort.signal).then(
+    api.map(abort.signal, attempt > 0).then(
       (loaded) => { if (!abort.signal.aborted) setMap(loaded); },
       () => { if (!abort.signal.aborted) setFailed(true); },
     );

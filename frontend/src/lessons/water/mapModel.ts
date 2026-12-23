@@ -167,16 +167,17 @@ export const reservoirOf = (feature: Feature): ReservoirId =>
 export function defaultFeature(map: WaterMapData, reservoir: ReservoirId | null): Feature | null {
   switch (reservoir) {
     case "ocean": return { kind: "ocean" };
-    case "ice": return { kind: "ice" };
+    case "ice": return map.ice.areaKm2 > 0 ? { kind: "ice" } : null;
     case "lakes": return map.lakes.length > 0 ? { kind: "lake", index: 0 } : null;
     case "rivers": return map.rivers.length > 0 ? { kind: "river", index: 0 } : null;
     default: return null;
   }
 }
 
-// The order the keyboard steps through: the ocean and the ice, then the biggest lakes, then the biggest rivers.
+// The order the keyboard steps through: the ocean and the ice (if the planet has any), then the biggest lakes, then the biggest rivers.
 export function featureOrder(map: WaterMapData): Feature[] {
-  const order: Feature[] = [{ kind: "ocean" }, { kind: "ice" }];
+  const order: Feature[] = [{ kind: "ocean" }];
+  if (map.ice.areaKm2 > 0) order.push({ kind: "ice" });
   for (let i = 0; i < Math.min(KEYBOARD_LAKES, map.lakes.length); i++) order.push({ kind: "lake", index: i });
   for (let i = 0; i < Math.min(KEYBOARD_RIVERS, map.rivers.length); i++) order.push({ kind: "river", index: i });
   return order;
@@ -268,7 +269,6 @@ export function paintGlobe(map: WaterMapData, { size, projection, rotation, sele
     }
   }
   const pixels = new Uint8ClampedArray(size * size * 4);
-  const isOcean = (index: number) => cells[index] === CLASS_OCEAN;
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       const index = py * size + px;
@@ -276,7 +276,9 @@ export function paintGlobe(map: WaterMapData, { size, projection, rotation, sele
       if (cell === OUTSIDE) continue;
       const right = px + 1 < size ? cells[index + 1] : cell;
       const below = py + 1 < size ? cells[index + size] : cell;
-      const coast = (right !== OUTSIDE && isOcean(index + 1) !== isOcean(index)) || (below !== OUTSIDE && isOcean(index + size) !== isOcean(index));
+      // `right` and `below` fall back to the pixel itself at the canvas edge, so the test never reads the next row or past the array.
+      const ocean = cell === CLASS_OCEAN;
+      const coast = (right !== OUTSIDE && (right === CLASS_OCEAN) !== ocean) || (below !== OUTSIDE && (below === CLASS_OCEAN) !== ocean);
       const colour = coast ? COAST_RGB : colourOf(cell);
       const lift = cellMatches(cell, selected) ? BRIGHTEN : 0;
       pixels.set([colour[0] + lift, colour[1] + lift, colour[2] + lift, 255], index * 4);
@@ -286,7 +288,7 @@ export function paintGlobe(map: WaterMapData, { size, projection, rotation, sele
 }
 
 // A river's line width (as a multiple of the page's base line width) at one stop: the square root of its share of the biggest
-// flow it has at any stop, so the same scale holds as the sunlight changes and a dry stop reads thinner, never invisible.
+// flow of any river at any stop, so one scale holds across rivers and as the sunlight changes and a dry stop reads thinner, never invisible.
 export function riverWeights(map: WaterMapData, stop: number): number[] {
   const flows = map.flows[stop];
   if (!flows) return map.rivers.map(() => 1);

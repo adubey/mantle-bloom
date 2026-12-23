@@ -86,16 +86,33 @@ def window_change(history: list[SettlePoint], window_years: float, pick: Callabl
     return None if a is None or b is None else relative_change(a, b)
 
 
+def window_swing(history: list[SettlePoint], window_years: float, pick: Callable[[SettlePoint], float | None]) -> float | None:
+    """The spread (largest minus smallest) of one store over the points of the last `window_years`, as a share
+    of their mean, or None when there are none or the world has no such store. The two ends of a window can agree
+    while the store swings between them (the climate is refreshed once a window), so settling checks this too."""
+    if not history:
+        return None
+    last = history[-1]
+    values = [pick(p) for p in history if p.years >= last.years - window_years - 1e-9]
+    if not values or any(v is None for v in values):
+        return None
+    mean = sum(abs(v) for v in values) / len(values)
+    return 0.0 if mean == 0.0 else (max(values) - min(values)) / mean
+
+
 def is_settled(history: list[SettlePoint], window_years: float, tolerance: float = SETTLE_TOLERANCE) -> bool:
-    """Both stores moved by less than `tolerance` over the last window. A world with no ice is settled in
-    that store from the start; a history that does not reach back a whole window is never settled."""
+    """Both stores moved by less than `tolerance` over the last window, and neither swung by more than that
+    inside it. A world with no ice is settled in that store from the start; a history that does not reach back
+    a whole window is never settled."""
     if not history:
         return False
-    changes = [window_change(history, window_years, pick) for pick in (lambda p: p.lake_m3, lambda p: p.ice_m3)]
+    picks = (lambda p: p.lake_m3, lambda p: p.ice_m3)
+    changes = [window_change(history, window_years, pick) for pick in picks]
     has_ice = history[-1].ice_m3 is not None
     if changes[0] is None or (has_ice and changes[1] is None):
         return False
-    return all(change <= tolerance for change in changes if change is not None)
+    swings = [window_swing(history, window_years, pick) for pick in picks]
+    return all(value <= tolerance for value in (*changes, *swings) if value is not None)
 
 
 def _point(world, hydro, areas_m2: np.ndarray, years: float, chunk_years: float) -> SettlePoint:
@@ -129,6 +146,8 @@ def settle_hydrology(
         raise ValueError("need chunk_years > 0 and refresh, window and max years of at least one chunk")
     if not 0.0 <= damping < 1.0:
         raise ValueError("damping must be in [0, 1)")
+    if not tolerance > 0.0:
+        raise ValueError("tolerance must be positive")
     world = persistence.load_world_bytes(save_bytes)
     node_cloud = plates.gather_node_positions(world.plates)
     points, plates_in_order = node_cloud

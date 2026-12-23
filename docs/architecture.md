@@ -455,7 +455,8 @@ The layout is a registry index plus one subdirectory per world:
 The [hosted entry point](../backend/app/hosted.py) reads the index and snapshots without
 importing the simulation. It also answers the water lesson (`/public/lessons/water`) itself from a committed
 dataset read by the standard-library [`lesson_water.py`](../backend/app/lesson_water.py), so that lesson never wakes
-the worker. It forwards simulation requests over a private Unix socket to
+the worker; the same dataset carries the lesson's prepared map (`/public/lessons/water/map`, checked by
+[`lesson_water_map_format.py`](../backend/app/lesson_water_map_format.py)). It forwards simulation requests over a private Unix socket to
 one [worker process](../backend/app/hosted_worker.py). The request path is forwarded exactly as
 received; a path the HTTP client would rewrite on the way (one with `.` or `..` segments)
 gets `404` instead, so the worker never routes a path other than the one this process
@@ -833,6 +834,14 @@ hydroclimate/reservoir_run.py     runs the engine for that lesson: climate passe
                      a spin-up and measured hydrology interval whose ledgers become the five reservoirs'
                      rows (atmosphere, ocean, rivers, lakes, ice). Offline use only (the builder and tests);
                      `lesson_water.py` serves what it produced
+hydroclimate/settle.py            runs a saved world's lakes and ice on to a steady state (the lesson measures a
+                     settled planet, not one still filling), committing the stores and floating sea level each
+                     chunk. Offline use only (`bin/debug/settle_water_world.py`)
+lesson_water_map.py               builds the water lesson's prepared map from a settled world's hydrology result
+                     (raster, lakes, ice, rivers) and reconciles it with the reservoir rows. Builder only:
+                     needs numpy and scipy
+lesson_water_map_format.py        the map's constants and its validator. Standard library only, so the hosted
+                     process can check the map without importing the simulation
 hydroclimate/erosion.py           every-step rain/river/weathering/glacier erosion + downstream sediment
                      deposition + glacier flattening + coastal planation/infill feedback
                      (near-sea-level wave-cut planation + sheltered-shelf silting, emergent

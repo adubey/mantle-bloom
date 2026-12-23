@@ -144,6 +144,14 @@ describe("which feature the table and the keyboard stand for", () => {
     assert.equal(defaultFeature({ ...map, lakes: [] }, "lakes"), null, "a planet with no lakes has none to show");
   });
 
+  it("offers no ice on a planet that has none: no default feature and no stop in the keyboard order", () => {
+    const map = tiny();
+    const iceless = { ...map, ice: { ...map.ice, areaKm2: 0 } };
+    assert.equal(defaultFeature(iceless, "ice"), null);
+    assert.ok(!featureOrder(iceless).some((f) => f.kind === "ice"));
+    assert.deepEqual(stepFeature(iceless, { kind: "ocean" }, false), { kind: "lake", index: 0 });
+  });
+
   it("steps the keyboard through the ocean, the ice, the biggest lakes and then the biggest rivers, and wraps", () => {
     const map = parseMapBody(mapBody());
     assert.ok(map);
@@ -185,6 +193,14 @@ describe("painting the planet", () => {
     assert.deepEqual(pixel(paint(80, 0), middle, middle), [...ICE_RGB, 255]);
     assert.deepEqual(pixel(paint(-80, 0), middle, middle), [...LAND_RGB, 255]);
     assert.deepEqual(pixel(paint(22.5, 112.5), middle, middle), [...LAKE_RGB, 255]);
+  });
+
+  it("does not call the picture's bottom edge a coast: there is nothing below it to be land", () => {
+    // At 4 pixels the bottom row's middle pixels are on the globe, in open ocean with ocean above them.
+    const pixels = paintGlobe(tiny(), { size: 4, projection: "globe", rotation: centred(22.5, -135), selected: null });
+    const at = (x: number, y: number) => Array.from(pixels.slice((y * 4 + x) * 4, (y * 4 + x) * 4 + 4));
+    assert.deepEqual(at(1, 3), [...OCEAN_RGB, 255]);
+    assert.deepEqual(at(2, 3), [...OCEAN_RGB, 255]);
   });
 
   it("leaves what is off the globe transparent and draws a coast where the ocean meets something else", () => {
