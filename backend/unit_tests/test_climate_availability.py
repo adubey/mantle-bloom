@@ -93,7 +93,7 @@ def _services(availability):
     return SimpleNamespace(climate_availability=lambda session: availability)
 
 
-@pytest.mark.parametrize("availability", ["off", "pending", None])
+@pytest.mark.parametrize("availability", ["off", "pending"])
 def test_public_overlay_refuses_a_climate_layer_without_a_climate(availability):
     routes = public_routes.PublicRoutes.__new__(public_routes.PublicRoutes)
     routes.services = _services(availability)
@@ -104,9 +104,10 @@ def test_public_overlay_refuses_a_climate_layer_without_a_climate(availability):
     routes.require_climate_for_layer(object(), "plateBoundariesLayer")
 
 
-def test_public_overlay_allows_a_climate_layer_when_available():
+@pytest.mark.parametrize("availability", ["available", None])
+def test_public_overlay_waits_for_the_world_when_it_is_available_or_unknown(availability):
     routes = public_routes.PublicRoutes.__new__(public_routes.PublicRoutes)
-    routes.services = _services("available")
+    routes.services = _services(availability)
     routes.require_climate_for_layer(object(), "windLayer")
 
 

@@ -429,7 +429,7 @@ migration reads the cache:
 | Save evidence | Decision |
 |---|---|
 | Climate off, whatever the save holds | Discard; never solve. |
-| Revision present and null, or unequal to `steps_taken` | Discard; an enabled world is pending. |
+| Revision present and null, or unequal to `steps_taken` | Discard; an enabled world that has stepped is pending. |
 | Revision equal to `steps_taken`, fields present | Keep. |
 | Revision equal to `steps_taken`, fields omitted (compact) | Reconstruct from the current geometry. |
 | No revision (an older save), routing step or moisture-history time contradicts the cache | Discard; the contradiction wins. |

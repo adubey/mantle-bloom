@@ -539,7 +539,8 @@ async def _overlay(
     if not (1 <= width <= limit and 1 <= height <= limit):
         raise HTTPException(400, f"width/height must be in [1, {limit}]")
     _, store = _public_record(world_id, include_running=True)
-    availability = (_summary(store) or {}).get("climate_availability")
+    # A running worker is the authority: its checkpointed summary can lag a change it just made.
+    availability = None if request.app.state.worker.running else (_summary(store) or {}).get("climate_availability")
     # A sleeping world's saved summary already says it has no climate: refuse without waking it.
     if layer in climate_status.CLIMATE_OVERLAY_LAYERS and availability is not None and availability != "available":
         return JSONResponse({"detail": climate_status.unavailable_detail(availability)}, status_code=409, headers=_NO_STORE)

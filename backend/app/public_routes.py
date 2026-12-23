@@ -231,9 +231,10 @@ class PublicRoutes:
 
     def require_climate_for_layer(self, session, layer: str) -> None:
         availability = self.services.climate_availability(session)
-        if layer in climate_status.CLIMATE_OVERLAY_LAYERS and availability != "available":
+        # An unknown availability (no published summary yet) waits for the check after hydration.
+        if layer in climate_status.CLIMATE_OVERLAY_LAYERS and availability not in (None, "available"):
             raise HTTPException(
-                status_code=409, detail=climate_status.unavailable_detail(availability or "off")
+                status_code=409, detail=climate_status.unavailable_detail(availability)
             )
 
     def public_overlay(

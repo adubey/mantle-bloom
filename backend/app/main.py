@@ -2434,6 +2434,7 @@ def _make_animation_stream(session, world, req: AnimateRequest, view_rotation, j
             req.step_years, req.steps_per_frame, req.num_frames,
             step_fn=step_fn, stop_event=job.stop_event,
             on_step_timing=job.set_seconds_per_step, on_frame_boundary=on_frame_boundary,
+            halt_event=job.halt_event,
         )
     return render_image.stream_animation_mp4(
         world, req.projection, req.view, req.width, req.height, view_rotation,
@@ -2606,9 +2607,16 @@ def _require_climate_for_animation(session: WorldSession, req: AnimateRequest) -
     world has none: nothing would be drawn, and a `409` is better than a stream that fails on its
     first frame. A climate lost mid-run (a queued Controls edit) ends the run at the next frame
     boundary, keeping the frames already drawn."""
+    if not _animation_needs_climate(req):
+        return
     world = session.world
-    if world is not None and _animation_needs_climate(req):
+    if world is not None:
         climate.require_climate(world)
+    elif session.deferred_summary is not None:
+        # A world not loaded yet answers from its saved summary, as the hosted proxy does.
+        availability = session.deferred_summary.get("climate_availability")
+        if availability is not None and availability != "available":
+            raise climate.ClimateUnavailable(availability)
 
 
 def _stop_if_climate_lost(world: World, req: AnimateRequest, job) -> None:
@@ -2616,7 +2624,8 @@ def _stop_if_climate_lost(world: World, req: AnimateRequest, job) -> None:
     just turned climate off: the next step would run with no climate to draw, advancing the world
     past the last frame it can show. Frames already drawn are kept, as for a stop (GitHub #1295)."""
     if _animation_needs_climate(req) and climate.climate_availability(world) != "available":
-        job.stop_event.set()
+        # A browser-rendered run keeps the frames it has already published; a stop would drop them.
+        (job.halt_event if req.client_render is not None else job.stop_event).set()
 
 
 @app.post("/worlds/{world_id}/animate")

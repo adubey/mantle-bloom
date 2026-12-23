@@ -138,6 +138,9 @@ class AnimationJob:
         # Per-job stop event initialized before publication so an early Stop
         # can never be erased by startup clearing a shared session event (#1033).
         self.stop_event: threading.Event = threading.Event()
+        # Ends a client-rendered run before its next step without abandoning the frames already
+        # published, which a Stop does: set when a queued edit removes what the recording draws.
+        self.halt_event: threading.Event = threading.Event()
         self._lock = threading.Lock()
         self._active: bool = True
         self._stopping: bool = False

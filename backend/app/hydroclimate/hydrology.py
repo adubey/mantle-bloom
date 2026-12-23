@@ -788,6 +788,7 @@ def solver_cache(world: "World") -> "HydrologyFields | None":
 
 def sample_is_ocean(
     world: "World", query_xyz: np.ndarray, fallback_is_ocean: np.ndarray, *, solver: bool = False,
+    seed: bool = False,
 ) -> np.ndarray:
     """Connectivity-aware `is_ocean` (see `connected_ocean_mask`) resampled onto arbitrary
     `query_xyz` (any shape, trailing axis 3) from last step's `world.hydrology_cache` --
@@ -801,10 +802,13 @@ def sample_is_ocean(
     resample in this codebase now does.
 
     Display callers get the routing only while it is current (`display_cache`); a solve passes
-    `solver=True` to start from the previous step's as well (`solver_cache`)."""
+    `solver=True` to start from the previous step's as well (`solver_cache`). `seed=True` reads the
+    cache whatever its age: the enclosed-ocean hysteresis prior of a solve, a positional latch that
+    plates barely move in a few steps, so a world resumed after climate-off steps keeps its seas
+    (`eustasy` seeds from the same raw cache)."""
     if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
         return np.zeros_like(fallback_is_ocean)
-    hydro = solver_cache(world) if solver else display_cache(world)
+    hydro = world.hydrology_cache if seed else solver_cache(world) if solver else display_cache(world)
     points = getattr(hydro, "points", None) if hydro is not None else None
     is_ocean = getattr(hydro, "is_ocean", None) if hydro is not None else None
     if points is None or len(points) == 0 or is_ocean is None or len(is_ocean) != len(points):
@@ -2337,7 +2341,7 @@ def compute_hydrology(
     is_ocean = connected_ocean_mask(
         points, elevation, world.sea_level_m, neighbor_idx,
         areas_m2=areas,
-        prior_ocean=sample_is_ocean(world, points, np.zeros(n, dtype=bool), solver=True),
+        prior_ocean=sample_is_ocean(world, points, np.zeros(n, dtype=bool), seed=True),
         planet_radius_km=planet.radius_km(world),
     )
     if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
