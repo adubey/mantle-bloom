@@ -62,6 +62,7 @@ describe("parsing the server's answer", () => {
       { ...good, reservoirs: [{ ...good.reservoirs[0], reason: "" }, ...good.reservoirs.slice(1)] },
       { ...good, dataset: { ...good.dataset, fingerprint: "" } },
       { ...good, control: { ...good.control, allowed: ["a"] } },
+      { ...good, reservoirs: [{ ...good.reservoirs[0], components_m3_per_year: { evaporation: 1 } }, ...good.reservoirs.slice(1)] },
       { ...good, control: { ...good.control, allowed: [] } },
       { ...good, control: { ...good.control, default: 99 } },
       { ...good, control: { ...good.control, guided_target: 99 } },

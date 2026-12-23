@@ -18,10 +18,22 @@ export interface WaterApi {
 // an older cached copy of it.
 const RESPONSE_VERSION = 1;
 
-async function fetchBody(sunlight: number, cache: RequestCache, signal?: AbortSignal): Promise<unknown> {
+// The answer's text, or an error for a status that is not 200. Parsing it is the caller's, so an unreadable body can be
+// asked for again past the cache like any other answer the page cannot use.
+async function fetchBody(sunlight: number, cache: RequestCache, signal?: AbortSignal): Promise<Response> {
   const res = await fetch(`${API_BASE}/public/lessons/water?sunlight=${sunlight}&v=${RESPONSE_VERSION}`, { cache, signal });
   if (!res.ok) throw new Error(t("error.serverStatus", { status: res.status }));
-  return res.json();
+  return res;
+}
+
+async function readRun(res: Response): Promise<WaterRun> {
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new Error(t("error.incomplete"));
+  }
+  return parseWaterBody(body);
 }
 
 export const waterApi: WaterApi = {
@@ -30,10 +42,10 @@ export const waterApi: WaterApi = {
     // cannot read is asked for again, because that is what an out-of-date copy kept by the browser looks like.
     const first = await fetchBody(sunlight, fresh ? "reload" : "default", signal);
     try {
-      return parseWaterBody(first);
+      return await readRun(first);
     } catch (err) {
       if (fresh || signal?.aborted) throw err;
-      return parseWaterBody(await fetchBody(sunlight, "reload", signal));
+      return readRun(await fetchBody(sunlight, "reload", signal));
     }
   },
 };
@@ -157,6 +169,7 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
 
   // The warm-up, one setting after another, stopping at the first error.
   useEffect(() => {
+    if (incompatible) return; // a retry in that state would only ask for answers that are refused
     let live = true;
     void warmInOrder(warm, () => !live || !alive.current, (value) => known.current[keyFor(value)] !== undefined, load).then((failed) => {
       if (failed && live && alive.current && !isAbort(failed.error)) setWarmError(messageOf(failed.error));
@@ -164,13 +177,15 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
     return () => {
       live = false;
     };
-  }, [warm, attempt, load, keyFor]);
+  }, [warm, attempt, load, keyFor, incompatible]);
 
   const run = runs[keyFor(sunlight)] ?? null;
   useEffect(() => {
     if (run) setLastShown(run);
   }, [run]);
 
+  // Tries again what failed. A request still in flight is kept (a stalled one is replaced only by `reload`), and in the
+  // incompatible state only `reload` helps, so a page offers that and not this.
   const retry = useCallback(() => {
     // The requests still in flight are kept (a second one for the same setting would break "one at a time");
     // the ones that failed removed themselves.
@@ -195,11 +210,11 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
     setAttempt((n) => n + 1);
   }, []);
 
-  const baseline = runs[warm[0] ?? 0] ?? null;
-  const guided = warm.length > 1 ? runs[warm[1]] ?? null : null;
+  const baseline = runs[keyFor(warm[0] ?? 0)] ?? null;
+  const guided = warm.length > 1 ? runs[keyFor(warm[1])] ?? null : null;
   return {
     sunlight, setSunlight, run, shown: run ?? lastShown ?? baseline, baseline, guided,
-    warmed: warm.filter((value) => runs[value] !== undefined).length, warmTotal: warm.length,
-    busy: run === null && error === null && !incompatible, error, incompatible, retry, reload,
+    warmed: warm.filter((value) => runs[keyFor(value)] !== undefined).length, warmTotal: warm.length,
+    busy: run === null && selectError === null && !incompatible, error, incompatible, retry, reload,
   };
 }

@@ -149,6 +149,41 @@ describe("useWater", () => {
     assert.equal(result.current.run?.sunlight, 0);
   });
 
+  it("is busy while a selected setting loads even after the warm-up has failed", async () => {
+    const gate = deferred<WaterRun>();
+    const partial: WaterApi = { run: async (stop) => { if (stop === 4) throw new Error("no 4"); return stop === -2 ? gate.promise : fake(stop); } };
+    const { result } = renderHook(() => useWater(partial));
+    await waitFor(() => assert.match(result.current.error ?? "", /no 4/));
+    act(() => result.current.setSunlight(-2));
+    await waitFor(() => assert.equal(result.current.busy, true));
+    assert.equal(result.current.run, null);
+    gate.resolve(fake(-2));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, -2));
+    assert.equal(result.current.busy, false);
+  });
+
+  it("counts a warm-up value that is not a stop as the stop the server snaps it to", async () => {
+    const snapping: WaterApi = { run: async (stop) => fake(nearestStop(stop, [-4, -2, 0, 2, 4])) };
+    const { result } = renderHook(() => useWater(snapping, [0, 3]));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.equal(result.current.guided?.sunlight, 2);
+  });
+
+  it("does not ask for more answers when retry is pressed in the incompatible state", async () => {
+    let swapped = false;
+    const asked: number[] = [];
+    const changing: WaterApi = { run: async (stop) => { asked.push(stop); return fake(stop, swapped ? "e".repeat(64) : undefined); } };
+    const { result } = renderHook(() => useWater(changing));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    swapped = true;
+    act(() => result.current.setSunlight(2));
+    await waitFor(() => assert.equal(result.current.incompatible, true));
+    const before = asked.length;
+    act(() => result.current.retry());
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    assert.equal(asked.length, before, "only a reload helps");
+  });
+
   it("does not send a second request for a setting that is still on its way when retry is pressed", async () => {
     const asked: number[] = [];
     const gate = deferred<void>();
@@ -313,6 +348,16 @@ describe("waterApi", () => {
     globalThis.fetch = (async () => { fetches += 1; return new Response("down", { status: 503 }); }) as typeof fetch;
     await assert.rejects(waterApi.run(0), /503/);
     assert.equal(fetches, 1, "a server error is reported at once, not asked for again past the cache");
+  });
+
+  it("asks again past the cache when the body is not JSON, as for any answer the page cannot read", async () => {
+    const seen: (string | undefined)[] = [];
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      seen.push(init?.cache);
+      return new Response(seen.length === 1 ? "{\"truncated\":" : JSON.stringify(body(0)));
+    }) as typeof fetch;
+    assert.equal((await waterApi.run(0)).sunlight, 0);
+    assert.deepEqual(seen, ["default", "reload"]);
   });
 
   it("goes straight past the browser's cache when asked for a fresh answer", async () => {

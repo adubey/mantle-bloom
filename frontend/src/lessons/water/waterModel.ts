@@ -70,6 +70,9 @@ function parseRow(raw: unknown): ReservoirRow {
   const { stock_m3: stock, annual_outflow_m3: outflow, components_m3_per_year: components, status, reason } = raw;
   if (!(stock === null || isNonNegative(stock)) || !(outflow === null || isNonNegative(outflow))) throw incomplete();
   if (!isObject(components) || !Object.values(components).every(isNonNegative)) throw incomplete();
+  // The breakdown must add up to the outflow it is a breakdown of (the server checks this too; a stale cached answer might not).
+  const total = Object.values(components as Record<string, number>).reduce((sum, v) => sum + v, 0);
+  if (outflow !== null && Math.abs(total - (outflow as number)) > 1e-6 * Math.max(total, outflow as number, 1)) throw incomplete();
   if (!STATUSES.includes(status as RowStatus) || !isText(reason)) throw incomplete();
   return {
     id: raw.key as ReservoirId, stockM3: stock, annualOutflowM3: outflow,
