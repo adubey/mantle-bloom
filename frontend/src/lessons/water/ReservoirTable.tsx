@@ -16,6 +16,8 @@ export interface TableColumns {
   estimate?: boolean;
   model?: boolean;
   change?: boolean;
+  // The model's time at today's sunlight, for a step whose table shows another setting.
+  today?: boolean;
 }
 
 export interface ReservoirTableProps {
@@ -79,11 +81,17 @@ function Estimate({ row, text, example, onAnswer }: { row: ReservoirRow; text: s
         <input type="number" inputMode="decimal" min="0" step="any" value={text} onChange={(event) => onAnswer(event.target.value)} />
         <span aria-hidden="true">{unit}</span>
       </label>
-      {typed !== undefined && typed > 0 && (
-        <small className="lesson-feedback" role="status">{answerMatches(typed, row) ? t("water.feedback.close") : t("water.feedback.check")}</small>
+      {typed !== undefined && typed > 0 && model && (
+        <small className="lesson-feedback" role="status">{t(answerMatches(typed, row) ? "water.feedback.close" : "water.feedback.check", { time: timeText(model) })}</small>
       )}
     </>
   );
+}
+
+// The model's time for the row at today's sunlight, or why there is none.
+function TodayCell({ row }: { row?: ReservoirRow }) {
+  const time = row ? residenceOf(row) : null;
+  return <td>{time ? timeText(time) : row ? statusOf(row) : t("common.dash")}</td>;
 }
 
 interface RowProps extends ReservoirTableProps {
@@ -154,6 +162,7 @@ function TableRow(props: RowProps) {
         {columns.estimate && (
           <td><Estimate row={row} text={answers[id] ?? ""} example={id === exampleId} onAnswer={onAnswer && ((text) => onAnswer(id, text))} /></td>
         )}
+        {columns.today && <TodayCell row={before} />}
         <ModelCells columns={columns} row={row} before={other ? before : undefined} />
       </tr>
       {opened.has(id) && columns.flow && <tr><td colSpan={span}><Breakdown row={row} /></td></tr>}
@@ -164,7 +173,7 @@ function TableRow(props: RowProps) {
 export function ReservoirTable(props: ReservoirTableProps) {
   const { run, columns } = props;
   const captionId = useId();
-  const span = 2 + Number(!!columns.flow) + Number(!!columns.estimate) + Number(!!columns.model) + Number(!!columns.change);
+  const span = 2 + Number(!!columns.flow) + Number(!!columns.estimate) + Number(!!columns.today) + Number(!!columns.model) + Number(!!columns.change);
   return (
     <div className="lesson-tablewrap" role="region" aria-labelledby={captionId} tabIndex={0}>
       <table className="lesson-table">
@@ -175,6 +184,7 @@ export function ReservoirTable(props: ReservoirTableProps) {
             <th scope="col">{t("water.col.stock")}</th>
             {columns.flow && <th scope="col">{t("water.col.flow")}</th>}
             {columns.estimate && <th scope="col">{t("water.col.estimate")}</th>}
+            {columns.today && <th scope="col">{t("water.col.today")}</th>}
             {columns.model && <th scope="col">{t("water.col.model")}</th>}
             {columns.change && <th scope="col">{t("water.col.change")}</th>}
           </tr>

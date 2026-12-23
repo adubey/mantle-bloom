@@ -18,7 +18,7 @@ import {
   answersEntered, availability, buildComparison, estimateIds, estimateUnit, formatResidence, formatSig, nearestStop, parseTyped, residenceOf, RESERVOIR_IDS,
   stockKm3, flowKm3PerYear, type Direction, type ReservoirId, type WaterRun,
 } from "./waterModel";
-import { notModelledText, PREDICTIONS, RESERVOIR_NAME, RESERVOIR_WHAT } from "./waterText";
+import { notModelledText, PREDICTIONS, RESERVOIR_NAME, RESERVOIR_WHAT, timeText } from "./waterText";
 import { WaterResult } from "./WaterResult";
 
 // The steps, by position.
@@ -169,9 +169,12 @@ function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
   const base = water.baseline;
   const target = base ? formatSigned(base.guidedStop) : "";
   const oceanUnit = water.guided ? estimateUnit(water.guided.rows.ocean) : "years";
+  // What the student is asked to move from: the ocean's time at today's sunlight.
+  const todayOcean = base ? residenceOf(base.rows.ocean) : null;
   return (
     <>
       <p>{t("water.step4.question")}</p>
+      {todayOcean && <p>{t("water.step4.today", { time: timeText(todayOcean) })}</p>}
       <Choices options={PREDICTIONS} value={work.prediction} onChange={work.predict} disabled={work.locked} />
       {work.prediction === null && <p className="lesson-note">{t("water.step4.locked")}</p>}
       {work.prediction !== null && base && (
@@ -247,7 +250,7 @@ function stageFor(index: number): TableColumns {
     case SEE: return {};
     case READ: return { flow: true };
     case CALC: return { flow: true, estimate: true };
-    case CHANGE: return { flow: true };
+    case CHANGE: return { flow: true, today: true };
     case FOUND: return { flow: true, estimate: true, model: true };
     default: return { flow: true, model: true, change: true };
   }

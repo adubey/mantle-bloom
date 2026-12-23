@@ -40,7 +40,7 @@ async function start(use: WaterApi = api) {
 function doSee() { click("Atmosphere"); next(); }
 function doRead() { fireEvent.click(screen.getAllByRole("button", { name: "Where does it go?" })[0]); next(); }
 function doCalculate() { enter(/Your estimate for Atmosphere/, "6"); enter(/Your estimate for Liquid ocean/, "2500"); next(); }
-async function doChange(prediction = "Less time") {
+async function doChange(prediction = "Shorter") {
   click(prediction);
   fireEvent.change(slider(), { target: { value: "4" } });
   await screen.findByLabelText(/Your new estimate for the liquid ocean/);
@@ -152,7 +152,7 @@ describe("a dataset change in the middle of the lesson", () => {
     assert.equal((screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLInputElement).value, "", "so are the typed estimates");
     doCalculate();
     assert.ok(heading("Change the climate"));
-    assert.equal(screen.queryAllByText(/at today's sunlight/).length, 0, "the +2% numbers are not shown before the prediction");
+    assert.equal(screen.queryAllByText(/\d at today's sunlight/).length, 0, "the +2% numbers (and the notes of what they were) are not shown before the prediction");
     click("Longer");
     assert.equal(slider().value, "0", "the control is back at today's sunlight");
     assert.equal(screen.queryByText("You have changed the sunlight, so your prediction is locked in."), null);
@@ -209,9 +209,10 @@ describe("step 3: calculating", () => {
     assert.equal(button("Next").disabled, true);
     enter(/Your estimate for Liquid ocean/, "100");
     assert.equal(button("Next").disabled, false, "a wrong answer does not hold the student back");
-    assert.ok(screen.getByText("Check the division. The model's value comes at the end."));
+    assert.ok(screen.getByText(/^Not quite\. The model gets 2,?730 years\. Check your division\.$/), "the model's value is given beside the box that was wrong");
     enter(/Your estimate for Liquid ocean/, "2730");
-    assert.equal(screen.getAllByText("Close to the model's value").length, 2, "the air's 6 and the ocean's 2730 are both close");
+    assert.equal(screen.getAllByText(/^Close\. The model gets /).length, 2, "the air's 6 and the ocean's 2730 are both close");
+    assert.ok(screen.getByText(/^Close\. The model gets 6\.1 days\.$/));
   });
 
   it("has nothing to wait for when the worked row is the only one with an estimate", async () => {
@@ -247,6 +248,18 @@ describe("step 3: calculating", () => {
 });
 
 describe("step 4: change the climate", () => {
+  it("gives the years at today's sunlight to guess from, in the table and beside the question", async () => {
+    await reach(4);
+    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?730 years for the liquid ocean\./));
+    assert.ok(screen.getByRole("columnheader", { name: "The model's time at today's sunlight" }));
+    assert.ok(screen.getAllByText("6.1 days").length > 0, "the air's time is in the new column");
+    click("Longer");
+    fireEvent.change(slider(), { target: { value: "4" } });
+    await screen.findByLabelText(/Your new estimate for the liquid ocean/);
+    assert.ok(screen.getByText(/At today's sunlight the model gives 2,?730 years/), "it stays while the table shows the new setting");
+    assert.equal(screen.queryAllByText(/2,?290/).length, 0, "the new setting's own time is still the student's to work out");
+  });
+
   it("asks for the prediction before the control exists, and locks the prediction once the result is seen", async () => {
     await reach(4);
     assert.ok(heading("Change the climate"));
@@ -274,10 +287,10 @@ describe("step 4: change the climate", () => {
     click("Longer");
     fireEvent.change(slider(), { target: { value: "-2" } });
     assert.ok(screen.getByText("You have changed the sunlight, so your prediction is locked in."));
-    assert.equal(button("Less time").disabled, true, "a locked answer says so to the keyboard and screen readers, not only by ignoring clicks");
-    click("Less time");
+    assert.equal(button("Shorter").disabled, true, "a locked answer says so to the keyboard and screen readers, not only by ignoring clicks");
+    click("Shorter");
     assert.equal(button("Longer").getAttribute("aria-pressed"), "true");
-    assert.equal(button("Less time").getAttribute("aria-pressed"), "false");
+    assert.equal(button("Shorter").getAttribute("aria-pressed"), "false");
     fireEvent.change(slider(), { target: { value: "0" } });
     click("About the same");
     assert.equal(button("Longer").getAttribute("aria-pressed"), "true", "going back to today's sunlight does not unlock it");
@@ -302,7 +315,7 @@ describe("step 4: change the climate", () => {
     const lost: WaterApi = { run: async (stop) => (stop === 4 ? patched(4, "ocean", "interval_sensitive") : fake(stop)) };
     await start(lost);
     doSee(); doRead(); doCalculate();
-    click("Shorter".replace("Shorter", "Less time"));
+    click("Shorter");
     fireEvent.change(slider(), { target: { value: "4" } });
     await waitFor(() => assert.equal(button("Next").disabled, false));
     assert.equal(screen.queryByLabelText(/Your new estimate/), null);
@@ -338,13 +351,24 @@ describe("step 5: what you found", () => {
   });
 });
 
+describe("step 5: the words match", () => {
+  it("writes the student's prediction and the model's answer in the same words", async () => {
+    await reach(5);
+    const box = document.querySelector(".lesson-compare") as HTMLElement;
+    const [mine, model] = Array.from(box.querySelectorAll("strong")).map((node) => node.textContent);
+    assert.equal(mine, "Shorter");
+    assert.equal(model, mine, "a matching prediction reads as the same answer");
+    assert.match(document.body.textContent ?? "", /so the time is shorter/);
+  });
+});
+
 describe("step 6, going back and finishing", () => {
   it("keeps the guided comparison as it was while the student explores", async () => {
     await reach(6);
     assert.ok(heading("Explore"));
     assert.ok(screen.getByRole("columnheader", { name: "Compared with today's sunlight" }));
     fireEvent.change(slider(), { target: { value: "-4" } });
-    await waitFor(() => assert.ok(screen.getAllByText("longer").length > 0), { timeout: 2000 });
+    await waitFor(() => assert.ok(screen.getAllByText("Longer").length > 0), { timeout: 2000 });
     click("Back");
     const found = screen.getByText(/Liquid ocean: 2,730 years at today's sunlight/).textContent;
     assert.match(found ?? "", /2,290 years at \+4%/);

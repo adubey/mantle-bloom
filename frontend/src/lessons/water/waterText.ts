@@ -72,8 +72,9 @@ export const EXPLAIN_TEXT: Record<Direction, MessageKey> = {
 };
 
 // The prediction choices are the three directions, in the order a student reads them.
+// They are worded exactly as the model's answer is (DIRECTION_TEXT), so a matching prediction reads as the same answer.
 export const PREDICTIONS: { id: Direction; label: MessageKey }[] = [
-  { id: "longer", label: "water.prediction.longer" },
-  { id: "shorter", label: "water.prediction.shorter" },
-  { id: "same", label: "water.prediction.same" },
+  { id: "longer", label: DIRECTION_TEXT.longer },
+  { id: "shorter", label: DIRECTION_TEXT.shorter },
+  { id: "same", label: DIRECTION_TEXT.same },
 ];
