@@ -119,6 +119,9 @@ class ScenarioResult:
     converged: bool
     rows: dict[str, Row]
     provenance: dict[str, object]
+    # Per-node river discharge at the end of the final pass's measured interval (see HydrologyArm); excluded from
+    # `dataclasses.asdict` output by callers that write JSON.
+    river_discharge_m3_s: np.ndarray | None = None
 
 
 def _qualified_value(row: Row) -> float | None:
@@ -280,6 +283,8 @@ class HydrologyArm:
     groundwater_to_ocean_m3: float | None
     opening_river_m3: float
     opening_lake_m3: float
+    # The measured interval's final per-node river discharge, for the lesson's map (#1220); not a residence-time input.
+    river_discharge_m3_s: np.ndarray | None = None
 
 
 def commit_hydrology_state(world, plates_in_order, hydro) -> None:
@@ -358,6 +363,7 @@ def run_hydrology_arm(
         groundwater_to_ocean_m3=None if land is None else land.groundwater_to_ocean_m3,
         opening_river_m3=opening_river_m3,
         opening_lake_m3=opening_lakes_m3,
+        river_discharge_m3_s=None if getattr(hydro, "discharge_m3_s", None) is None else np.array(hydro.discharge_m3_s, copy=True),
     )
 
 
@@ -510,4 +516,5 @@ def run_scenario(
         change_pct=change_pct, solar_multiplier=multiplier, saved_solar_multiplier=saved_multiplier,
         interval_years=years, longer_interval_years=longer_years, passes=passes,
         converged=settled, rows=longer_rows if settled else withhold_unconverged(longer_rows), provenance=provenance,
+        river_discharge_m3_s=arm.river_discharge_m3_s,
     )

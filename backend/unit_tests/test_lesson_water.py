@@ -5,6 +5,7 @@ by `bin/debug/build_water_lesson.py`; here it is only read, checked for internal
 the fingerprint of the engine files it was built from."""
 
 import copy
+import gzip
 import json
 import math
 import subprocess
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from app import lesson_params, lesson_water
+from app import lesson_params, lesson_water, lesson_water_map, lesson_water_map_format
 
 ROOT = Path(__file__).resolve().parents[2]
 STOPS = lesson_params.WATER_SUNLIGHT_STOPS
@@ -188,6 +189,25 @@ def _broken(committed: dict, edit) -> dict:
     ("a NaN storage change", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("storage_change_fraction", float("nan"))),
     ("a content edit no rule can see, without its fingerprint", lambda d: d["source"].__setitem__("save_name", "other.bloom")),
     ("no interval block", lambda d: d.pop("interval")),
+    ("no map", lambda d: d.pop("map")),
+    ("a map of another version", lambda d: d["map"].__setitem__("version", 99)),
+    ("a raster row that does not cover the grid", lambda d: d["map"]["rows"][10].extend([0, 1])),
+    ("a raster class no lake has", lambda d: d["map"]["rows"][10].__setitem__(0, 250)),
+    ("a raster run of zero cells", lambda d: d["map"]["rows"][10].__setitem__(1, 0)),
+    ("a raster with a row missing", lambda d: d["map"]["rows"].pop()),
+    ("lakes that are not largest first", lambda d: d["map"]["lakes"].reverse()),
+    ("a lake with a NaN volume", lambda d: d["map"]["lakes"][0].__setitem__("volume_km3", float("nan"))),
+    ("a lake off the globe", lambda d: d["map"]["lakes"][0].__setitem__("lat", 95.0)),
+    ("more lakes than a class byte allows", lambda d: d["map"].__setitem__("lakes", d["map"]["lakes"] * 2)),
+    ("no ice block", lambda d: d["map"].pop("ice")),
+    ("a river with an unknown kind of mouth", lambda d: d["map"]["rivers"][0].__setitem__("mouth", "sea")),
+    ("a river segment off the globe", lambda d: d["map"]["rivers"][0]["segments"][0].__setitem__(1, 9999)),
+    ("a river segment that is not whole tenths", lambda d: d["map"]["rivers"][0]["segments"][0].__setitem__(0, 1.5)),
+    ("river flows missing a stop", lambda d: d["map"]["river_flow_m3_s"].pop("4")),
+    ("river flows of the wrong length", lambda d: d["map"]["river_flow_m3_s"]["0"].pop()),
+    ("a negative river flow", lambda d: d["map"]["river_flow_m3_s"]["0"].__setitem__(0, -1.0)),
+    ("a map over its size budget", lambda d: d["map"].__setitem__("padding", "x" * (lesson_water_map_format.MAX_MAP_BYTES + 1))),
+    ("no planet", lambda d: d.pop("planet")),
 ])
 def test_validation_rejects(committed, name, edit):
     with pytest.raises(lesson_water.WaterDataUnavailable):
@@ -296,8 +316,8 @@ def test_concurrent_first_requests_load_one_dataset_and_agree():
 def test_the_loader_does_not_import_the_simulation():
     """The hosted process serves this data, and must not import numpy or the simulation to do it."""
     code = (
-        "import sys\nfrom app import lesson_water\nlesson_water.WaterLesson().response(4)\n"
-        "bad = [m for m in ('numpy', 'scipy', 'app.main', 'app.plates', 'app.lesson_store') if m in sys.modules]\n"
+        "import sys\nfrom app import lesson_water\nlesson = lesson_water.WaterLesson()\nlesson.response(4)\nlesson.map_response()\n"
+        "bad = [m for m in ('numpy', 'scipy', 'app.main', 'app.plates', 'app.lesson_store', 'app.lesson_water_map') if m in sys.modules]\n"
         "print(bad)\nsys.exit(1 if bad else 0)\n"
     )
     result = subprocess.run([sys.executable, "-c", code], cwd=ROOT / "backend", capture_output=True, text=True)
@@ -340,7 +360,8 @@ def test_the_manifest_covers_the_engine_files_a_prepared_number_depends_on():
     watched = {p.relative_to(ROOT).as_posix() for p in lesson_water.manifest_files(ROOT)}
     for path in ("backend/app/lithosphere.py", "backend/app/planet.py", "backend/app/hydroclimate/climate.py",
                  "backend/app/hydroclimate/hydrology.py", "backend/app/hydroclimate/reservoirs.py",
-                 "backend/rust/src/lib.rs", "bin/debug/build_water_lesson.py"):
+                 "backend/rust/src/lib.rs", "bin/debug/build_water_lesson.py", "backend/app/lesson_water_map.py",
+                 "backend/app/lesson_water_map_format.py"):
         assert path in watched, path
 
 
@@ -521,7 +542,7 @@ def test_the_hosted_process_limits_water_requests_per_client_before_reading_the_
         # the dataset unusable and counting every read, the answer is still 429, not 503, and no read happens.
         reads = []
 
-        def unusable():
+        def unusable(planet="earth"):
             reads.append(1)
             return lesson_water.WaterLesson(tmp_path / "absent.json")
 
@@ -537,7 +558,7 @@ def test_the_hosted_process_limits_water_requests_per_client_before_reading_the_
 def test_an_unusable_dataset_is_a_503_from_both_entry_points_and_never_a_crash(hosted_client, worker_client, monkeypatch, tmp_path, worker_calls):
     bad = tmp_path / "bad.json"
     bad.write_text("{}")
-    monkeypatch.setattr(lesson_water, "shared", lambda: lesson_water.WaterLesson(bad))
+    monkeypatch.setattr(lesson_water, "shared", lambda planet="earth": lesson_water.WaterLesson(bad))
     for client in (hosted_client, worker_client):
         reply = client.get("/public/lessons/water")
         assert reply.status_code == 503
@@ -594,10 +615,147 @@ def test_a_water_request_in_a_fresh_hosted_process_still_imports_no_simulation(t
         "for sunlight in (4, 0):\n"
         "    reply = client.get('/public/lessons/water', params={'sunlight': sunlight})\n"
         "    assert reply.status_code == 200, reply.text\n"
-        "banned = {'app.main', 'numpy', 'scipy', 'app.lesson_routes', 'app.lesson_store', 'app.plates'}\n"
+        "reply = client.get('/public/lessons/water/map')\n"
+        "assert reply.status_code == 200, reply.text\n"
+        "banned = {'app.main', 'numpy', 'scipy', 'app.lesson_routes', 'app.lesson_store', 'app.plates', 'app.lesson_water_map'}\n"
         "found = sorted(banned & sys.modules.keys())\n"
         "assert not found, found\n"
     )
     env = {**__import__("os").environ, "MANTLE_BLOOM_CHECKPOINT_DIR": str(tmp_path)}
     result = subprocess.run([sys.executable, "-c", code], cwd=ROOT / "backend", env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+# --- the planet and the prepared map (milestone 9) -------------------------------------------------------------
+
+
+def test_the_committed_dataset_names_its_planet_and_the_planet_list_matches_the_files():
+    assert lesson_water.load()["planet"] == "earth"
+    assert tuple(lesson_water.PLANET_FILES) == lesson_params.WATER_PLANETS
+    for planet in lesson_params.WATER_PLANETS:
+        assert lesson_water.planet_path(planet).is_file()
+        assert lesson_water.load(lesson_water.planet_path(planet), planet)["planet"] == planet
+
+
+def test_an_unknown_planet_is_a_value_error_before_any_path_is_built():
+    for bad in ("mars", "", "../earth", "EARTH", "earth/../earth"):
+        with pytest.raises(ValueError):
+            lesson_water.planet_path(bad)
+        with pytest.raises(ValueError):
+            lesson_water.shared(bad)
+
+
+def test_a_dataset_for_another_planet_is_refused(committed, tmp_path):
+    other = _broken(committed, lambda d: d.__setitem__("planet", "elsewhere"))
+    other["fingerprints"]["content"] = lesson_water.content_fingerprint(other)
+    path = tmp_path / "other.json"
+    path.write_text(json.dumps(other))
+    with pytest.raises(lesson_water.WaterDataUnavailable):
+        lesson_water.load(path, "earth")
+    assert lesson_water.load(path)["planet"] == "elsewhere", "naming no planet accepts any valid file"
+
+
+def test_the_committed_map_is_inside_its_size_budget(committed):
+    raw = json.dumps(committed["map"], separators=(",", ":")).encode()
+    assert len(raw) <= lesson_water_map_format.MAX_MAP_BYTES
+    assert len(gzip.compress(raw)) <= 150 * 1024
+    assert len(json.dumps(lesson_water.WaterLesson().response(0)).encode()) <= 32 * 1024, "the numbers response did not grow"
+
+
+def test_the_maps_lakes_and_ice_add_up_to_the_baseline_rows(committed):
+    assert lesson_water_map.reconcile(committed["map"], committed["scenarios"]["0"]["rows"]) == []
+    assert lesson_water_map.ICE_WATER_EQUIVALENT == __import__("app.hydroclimate.eustasy", fromlist=["x"])._ICE_WATER_EQUIVALENT
+
+
+def test_reconcile_names_the_reservoir_whose_water_does_not_add_up(committed):
+    rows = copy.deepcopy(committed["scenarios"]["0"]["rows"])
+    rows["ice"]["notes"]["closing_m3"] *= 1.05
+    problems = lesson_water_map.reconcile(committed["map"], rows)
+    assert len(problems) == 1 and "ice" in problems[0]
+    rows["lakes"]["notes"]["closing_m3"] *= 0.9
+    assert len(lesson_water_map.reconcile(committed["map"], rows)) == 2
+
+
+def test_every_feature_a_click_can_report_exists_in_the_raster(committed):
+    """A lake the raster shows can be read in the table of lakes and the other way round; ice and ocean are present."""
+    grid = committed["map"]
+    seen = {value for runs in grid["rows"] for value in runs[0::2]}
+    assert {lesson_water_map_format.CLASS_OCEAN, lesson_water_map_format.CLASS_LAND, lesson_water_map_format.CLASS_ICE} <= seen
+    lake_classes = {v for v in seen if v >= lesson_water_map_format.CLASS_FIRST_LAKE}
+    assert lake_classes <= set(range(lesson_water_map_format.CLASS_FIRST_LAKE, lesson_water_map_format.CLASS_FIRST_LAKE + len(grid["lakes"])))
+    assert len(lake_classes) >= 20, "the largest lakes are on the picture"
+
+
+def test_the_raster_agrees_with_the_listed_rivers_and_lakes_on_where_the_land_is(committed):
+    grid = committed["map"]
+    ocean = lesson_water_map_format.CLASS_OCEAN
+    for lake in grid["lakes"][:20]:
+        row, col = lesson_water_map_format.cell_at(lake["lat"], lake["lon"])
+        assert lesson_water_map_format.cell_class(grid, row, col) != ocean, "a lake's centre is not in the sea"
+    inland = 0
+    for river in grid["rivers"]:
+        for lon1, lat1, _, _ in river["segments"]:
+            row, col = lesson_water_map_format.cell_at(lat1 / 10, lon1 / 10)
+            inland += lesson_water_map_format.cell_class(grid, row, col) != ocean
+    assert inland > 0.9 * sum(len(r["segments"]) for r in grid["rivers"]), "river courses lie on land"
+
+
+def test_the_map_follows_the_sunlight_only_in_the_river_flows(committed):
+    flows = committed["map"]["river_flow_m3_s"]
+    assert flows["-4"] != flows["4"], "the stops differ, or the page would show nothing change"
+    assert any(b != a for a, b in zip(flows["0"], flows["4"]))
+    assert all(len(v) == len(committed["map"]["rivers"]) for v in flows.values())
+
+
+def test_both_entry_points_serve_the_same_map_and_never_wake_the_worker(hosted_client, worker_client, worker_calls):
+    hosted_reply = hosted_client.get("/public/lessons/water/map")
+    worker_reply = worker_client.get("/public/lessons/water/map", params={"planet": "earth"})
+    assert hosted_reply.status_code == worker_reply.status_code == 200
+    assert hosted_reply.json() == worker_reply.json()
+    body = hosted_reply.json()
+    assert body["planet"] == "earth" and body["dataset"]["fingerprint"] == lesson_water.load()["fingerprints"]["content"]
+    assert body["map"] == lesson_water.load()["map"]
+    assert hosted_reply.headers["cache-control"] == worker_reply.headers["cache-control"] == "public, max-age=3600"
+    assert worker_calls == []
+
+
+def test_both_entry_points_refuse_an_unknown_planet_on_both_routes(hosted_client, worker_client, worker_calls):
+    for client in (hosted_client, worker_client):
+        for path in ("/public/lessons/water", "/public/lessons/water/map"):
+            assert client.get(path, params={"planet": "mars"}).status_code == 400, path
+            assert client.get(path, params={"planet": "earth"}).status_code == 200, path
+        assert client.get("/public/lessons/water", params={"planet": "earth", "sunlight": 4}).json()["planet"] == "earth"
+    assert worker_calls == []
+
+
+def test_serving_the_map_never_changes_the_cached_answer(hosted_client, worker_client):
+    committed_map = json.loads(lesson_water.DATA_PATH.read_text())["map"]
+    for _ in range(3):
+        for client in (hosted_client, worker_client):
+            assert client.get("/public/lessons/water/map").json()["map"] == committed_map
+    assert lesson_water.shared()._map_response["map"] == committed_map
+    assert lesson_water.shared().map_response() is lesson_water.shared().map_response(), "built once"
+
+
+def test_the_hosted_process_counts_a_map_request_against_the_limit_before_reading_the_file(tmp_path, monkeypatch, worker_calls):
+    from fastapi.testclient import TestClient
+
+    from app import hosted
+    from unit_tests.hosted_test_helpers import checkpoint_fixture
+
+    checkpoint_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 2)
+    with TestClient(hosted.create_app()) as client:
+        assert [client.get("/public/lessons/water/map").status_code for _ in range(2)] == [200, 200]
+        reads = []
+
+        def unusable(planet="earth"):
+            reads.append(1)
+            return lesson_water.WaterLesson(tmp_path / "absent.json")
+
+        monkeypatch.setattr(lesson_water, "shared", unusable)
+        assert client.get("/public/lessons/water/map").status_code == 429 and reads == []
+        assert client.get("/public/lessons/water/map", headers={"x-forwarded-for": "1.2.3.4"}).status_code == 503
+        assert client.get("/public/lessons/water/map", params={"planet": "mars"}, headers={"x-forwarded-for": "5.6.7.8"}).status_code == 400
+        assert reads == [1], "a bad planet is refused before the dataset is read"
+    assert worker_calls == []

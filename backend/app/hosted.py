@@ -495,17 +495,34 @@ async def _lesson_rain_shadow(request: Request, wind_from: float = 180.0) -> Res
     return await _proxy(request)
 
 
-async def _lesson_water(request: Request, sunlight: float = 0.0) -> Response:
+async def _lesson_water(request: Request, sunlight: float = 0.0, planet: str = lesson_params.WATER_PLANET_DEFAULT) -> Response:
     """The water lesson's prepared answer (#1220), served here from the committed dataset: no simulation, so it never
     wakes the worker. Validated and limited like the other lesson routes, before the dataset is read."""
     try:
         stop = lesson_params.snap_water_sunlight(sunlight)
+        lesson_params.check_water_planet(planet)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     if not request.app.state.lesson_limiter.allow(_client_key(request)):
         raise HTTPException(429, "too many lesson requests; wait a moment")
     try:
-        answer = lesson_water.shared().response(stop)
+        answer = lesson_water.shared(planet).response(stop)
+    except lesson_water.WaterDataUnavailable as exc:
+        raise HTTPException(503, lesson_water.UNAVAILABLE_MESSAGE) from exc
+    return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
+
+
+async def _lesson_water_map(request: Request, planet: str = lesson_params.WATER_PLANET_DEFAULT) -> Response:
+    """The water lesson's prepared map (#1220), served from the same dataset with the same checks and limiter as the
+    numbers: the planet is validated and the request counted before the file is read."""
+    try:
+        lesson_params.check_water_planet(planet)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not request.app.state.lesson_limiter.allow(_client_key(request)):
+        raise HTTPException(429, "too many lesson requests; wait a moment")
+    try:
+        answer = lesson_water.shared(planet).map_response()
     except lesson_water.WaterDataUnavailable as exc:
         raise HTTPException(503, lesson_water.UNAVAILABLE_MESSAGE) from exc
     return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
@@ -694,6 +711,7 @@ def create_app(dist: str | None = None) -> FastAPI:
     app.add_api_route("/public/lessons/river", _lesson_river)
     app.add_api_route("/public/lessons/glacier", _lesson_glacier)
     app.add_api_route("/public/lessons/water", _lesson_water)
+    app.add_api_route("/public/lessons/water/map", _lesson_water_map)
     app.add_api_route("/public/lessons/rain-shadow", _lesson_rain_shadow)
     app.add_api_route("/public/lessons/rain-shadow/sandbox", _lesson_rain_sandbox)
     app.add_api_route("/public/lessons/glacier/custom", _lesson_glacier_custom, methods=["POST"])

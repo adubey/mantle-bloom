@@ -19,14 +19,24 @@ import math
 import threading
 from pathlib import Path
 
-from . import lesson_params
+from . import lesson_params, lesson_water_map_format
 
 _logger = logging.getLogger(__name__)
 
 # What an anonymous client is told when the dataset is unusable; the reason (which can name a path) is logged.
 UNAVAILABLE_MESSAGE = "the water lesson is temporarily unavailable"
-DATA_PATH = Path(__file__).resolve().parent / "data" / "water_lesson.json"
-SCHEMA_VERSION = 1
+DATA_DIR = Path(__file__).resolve().parent / "data"
+DATA_PATH = DATA_DIR / "water_lesson.json"
+SCHEMA_VERSION = 2
+# One dataset file per planet. Earth's keeps the original name, so a caller that never names a planet is unchanged.
+PLANET_FILES = {"earth": "water_lesson.json"}
+
+
+def planet_path(planet: str) -> Path:
+    """The dataset file for a prepared planet; ValueError for any other name (it never reaches a file path)."""
+    lesson_params.check_water_planet(planet)
+    return DATA_DIR / PLANET_FILES[planet]
+
 
 # The reservoirs a response lists, in the order the table shows them, and the stores the engine does not
 # track (the lesson names them so the table is not read as the whole water cycle).
@@ -70,6 +80,8 @@ FINGERPRINT_MANIFEST = (
     "backend/app/hydroclimate/river_substeps.py",
     "backend/app/hydroclimate/sea_ice.py",
     "backend/app/hydroclimate/stranded_basins.py",
+    "backend/app/lesson_water_map.py",
+    "backend/app/lesson_water_map_format.py",
     "backend/app/cratons.py",
     "backend/app/elevation_lines.py",
     "backend/app/geometry.py",
@@ -230,7 +242,7 @@ def _check_control_and_interval(dataset: dict) -> None:
         raise _fail("guided target differs from lesson_params.WATER_SUNLIGHT_GUIDED")
     if control.get("id") != "sunlight" or control.get("default") != lesson_params.WATER_SUNLIGHT_BASELINE:
         raise _fail("control id or default differs from the lesson's")
-    for block in ("source", "interval", "settings", "prepared"):
+    for block in ("source", "interval", "settings", "prepared", "map"):
         if not isinstance(dataset.get(block), dict):
             raise _fail(f"missing {block} block")
     interval, settings = dataset["interval"], dataset["settings"]
@@ -245,7 +257,7 @@ def _check_control_and_interval(dataset: dict) -> None:
 
 
 def _check_provenance(dataset: dict) -> None:
-    for name in ("id", "engine_revision"):
+    for name in ("id", "engine_revision", "planet"):
         if not isinstance(dataset.get(name), str) or not dataset[name]:
             raise _fail(f"missing {name}")
     if not _is_sha256(dataset["source"].get("sha256")) or not isinstance(dataset["prepared"].get("date"), str):
@@ -273,28 +285,66 @@ def validate(dataset: object) -> dict:
     for stop in stops:
         _check_scenario(dataset, stop, scenarios[stop])
     _check_provenance(dataset)
+    try:
+        lesson_water_map_format.check_map(dataset["map"], stops)
+    except lesson_water_map_format.MapInvalid as error:
+        raise _fail(str(error)) from error
     return dataset
 
 
-def load(path: Path = DATA_PATH) -> dict:
-    """Read and validate the dataset at `path`. Raises WaterDataUnavailable if it cannot."""
+def load(path: Path = DATA_PATH, planet: str | None = None) -> dict:
+    """Read and validate the dataset at `path`, and for `planet` (if given) check it is that planet's. Raises
+    WaterDataUnavailable if it cannot."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise WaterDataUnavailable(f"water lesson dataset cannot be read: {error}") from error
-    return validate(raw)
+    dataset = validate(raw)
+    if planet is not None and dataset["planet"] != planet:
+        raise _fail(f"is for planet {dataset['planet']!r}, not {planet!r}")
+    return dataset
 
 
 class WaterLesson:
     """The validated dataset and the response for a requested sunlight, loaded on first use.
 
-    Thread-safe and bounded: at most five distinct responses exist, so each is built once and kept."""
+    Thread-safe and bounded: at most five distinct number responses and one map response exist, so each is built
+    once and kept. One instance serves one planet."""
 
-    def __init__(self, path: Path = DATA_PATH) -> None:
+    def __init__(self, path: Path = DATA_PATH, planet: str = lesson_params.WATER_PLANET_DEFAULT) -> None:
         self._path = path
+        self._planet = planet
         self._lock = threading.Lock()
         self._dataset: dict | None = None
         self._responses: dict[int, dict] = {}
+        self._map_response: dict | None = None
+
+    def _loaded(self) -> dict:
+        """The validated dataset, read on first use. An unusable one is not remembered (the lock is held)."""
+        if self._dataset is None:
+            try:
+                self._dataset = load(self._path, self._planet)
+            except WaterDataUnavailable as error:
+                _logger.error("%s", error)
+                raise
+        return self._dataset
+
+    def map_response(self) -> dict:
+        """The planet's prepared map (`lesson_water_map_format`) with the provenance the numbers carry, built once.
+        The dict is shared by every request: a route must serialise it, not annotate it."""
+        with self._lock:
+            if self._map_response is None:
+                dataset = self._loaded()
+                self._map_response = {"dataset": self._provenance(dataset), "planet": dataset["planet"], "map": dataset["map"]}
+            return self._map_response
+
+    @staticmethod
+    def _provenance(dataset: dict) -> dict:
+        return {
+            "id": dataset["id"], "schema_version": dataset["schema_version"],
+            "engine_revision": dataset["engine_revision"], "prepared": dataset["prepared"],
+            "fingerprint": dataset["fingerprints"]["content"],
+        }
 
     def response(self, sunlight: float | None) -> dict:
         """The answer for the prepared stop nearest `sunlight` (today's sunlight when None). Raises ValueError
@@ -302,14 +352,9 @@ class WaterLesson:
         remembered, so a repaired file is served on the next request without a restart."""
         stop = lesson_params.WATER_SUNLIGHT_BASELINE if sunlight is None else lesson_params.snap_water_sunlight(sunlight)
         with self._lock:
-            if self._dataset is None:
-                try:
-                    self._dataset = load(self._path)
-                except WaterDataUnavailable as error:
-                    _logger.error("%s", error)
-                    raise
+            dataset = self._loaded()
             if stop not in self._responses:
-                self._responses[stop] = self._build(self._dataset, stop)
+                self._responses[stop] = self._build(dataset, stop)
             return self._responses[stop]
 
     @staticmethod
@@ -317,11 +362,8 @@ class WaterLesson:
         # The dicts below are shared by every request for this stop: a route must serialise them, not annotate them.
         scenario = dataset["scenarios"][str(stop)]
         return {
-            "dataset": {
-                "id": dataset["id"], "schema_version": dataset["schema_version"],
-                "engine_revision": dataset["engine_revision"], "prepared": dataset["prepared"],
-                "fingerprint": dataset["fingerprints"]["content"],
-            },
+            "dataset": WaterLesson._provenance(dataset),
+            "planet": dataset["planet"],
             "control": dataset["control"],
             "interval": dataset["interval"],
             "sunlight": stop,
@@ -334,14 +376,15 @@ class WaterLesson:
 # dataset every time, so a shared cache may keep it for an hour like the other public lessons.
 CACHE_HEADERS = {"Cache-Control": "public, max-age=3600"}
 
-_shared: WaterLesson | None = None
+_shared: dict[str, WaterLesson] = {}
 _shared_lock = threading.Lock()
 
 
-def shared() -> WaterLesson:
-    """The process-wide lesson, so the hosted process and the worker route each load the dataset once per process."""
-    global _shared
+def shared(planet: str = lesson_params.WATER_PLANET_DEFAULT) -> WaterLesson:
+    """The process-wide lesson for a planet, so the hosted process and the worker route each load its dataset once
+    per process. ValueError for a planet that is not prepared."""
+    path = planet_path(planet)
     with _shared_lock:
-        if _shared is None:
-            _shared = WaterLesson()
-        return _shared
+        if planet not in _shared:
+            _shared[planet] = WaterLesson(path, planet)
+        return _shared[planet]

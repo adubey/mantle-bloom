@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from . import lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
+from . import lesson_params, lesson_rain_render, lesson_rain_sandbox, lesson_water, range_model
 from .lesson_params import (
     clamp_glacier_bed, parse_sandbox_terrain, snap_glacier_temp, snap_rain_wind,
     snap_river_change, snap_sandbox_wind, snap_sea_level,
@@ -55,12 +55,24 @@ def _water_router() -> APIRouter:
     router = APIRouter()
 
     @router.get("/public/lessons/water")
-    def water_lesson(sunlight: float = 0.0) -> JSONResponse:
+    def water_lesson(sunlight: float = 0.0, planet: str = lesson_params.WATER_PLANET_DEFAULT) -> JSONResponse:
         """The water lesson's prepared answer (#1220): every reservoir's stock and outflow at the sunlight change
-        (percent) nearest `sunlight` among the five prepared stops. It reads a committed dataset, never the
-        simulation; the hosted process answers the same request itself."""
+        (percent) nearest `sunlight` among the five prepared stops, on a prepared `planet`. It reads a committed
+        dataset, never the simulation; the hosted process answers the same request itself."""
         try:
-            answer = lesson_water.shared().response(sunlight)
+            answer = lesson_water.shared(planet).response(sunlight)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except lesson_water.WaterDataUnavailable as exc:
+            raise HTTPException(status_code=503, detail=lesson_water.UNAVAILABLE_MESSAGE) from exc
+        return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
+
+    @router.get("/public/lessons/water/map")
+    def water_lesson_map(planet: str = lesson_params.WATER_PLANET_DEFAULT) -> JSONResponse:
+        """The planet's prepared map for the water view (#1220): a class raster, the lake and ice figures, the largest
+        rivers and each river's discharge at the five stops. The same committed dataset as the numbers."""
+        try:
+            answer = lesson_water.shared(planet).map_response()
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except lesson_water.WaterDataUnavailable as exc:

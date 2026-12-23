@@ -35,7 +35,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import lesson_params, lesson_water  # noqa: E402
+from app import lesson_params, lesson_water, lesson_water_map, persistence  # noqa: E402
 from app.hydroclimate import reservoir_run as rr  # noqa: E402
 from app.hydroclimate import reservoirs as rs  # noqa: E402
 
@@ -123,6 +123,8 @@ def _args() -> argparse.Namespace:
     ap.add_argument("--build", action="store_true", help="every prepared stop, written to --out as the lesson dataset")
     ap.add_argument("--verify", type=Path, help="rebuild with this dataset's recorded settings and compare")
     ap.add_argument("--control", default="sunlight", choices=["sunlight"])
+    ap.add_argument("--planet", default=lesson_params.WATER_PLANET_DEFAULT, choices=lesson_params.WATER_PLANETS,
+                    help="which prepared planet the save is (recorded in the dataset)")
     ap.add_argument("--candidate", type=float, default=4.0, help="percent change in sunlight")
     ap.add_argument("--years", type=float, default=1.0, help="hydrology interval, model years")
     ap.add_argument("--sensitivity-years", type=float, default=5.0, help="longer interval for the sensitivity check")
@@ -192,7 +194,21 @@ def compact_row(row: rr.Row) -> dict:
     }
 
 
-def build_dataset(results: list[rr.ScenarioResult], save_name: str, sha: str, settings: dict) -> dict:
+def build_map(save_bytes: bytes, results: list[rr.ScenarioResult]) -> dict:
+    """The planet's map: the settled world's lakes, ice, raster and largest rivers, and each river's mouth discharge
+    at every stop (read at the mouth nodes of the baseline world's rivers)."""
+    shared, mouths = lesson_water_map.build_shared_map(persistence.load_world_bytes(save_bytes))
+    flows = {}
+    for result in results:
+        if result.river_discharge_m3_s is None:
+            raise ValueError(f"the scenario at {result.change_pct:+g}% returned no river discharge")
+        flows[str(int(result.change_pct))] = lesson_water_map.river_flows(result.river_discharge_m3_s, mouths)
+    return {**shared, "river_flow_m3_s": flows}
+
+
+def build_dataset(
+    results: list[rr.ScenarioResult], save_name: str, sha: str, settings: dict, planet: str, map_data: dict,
+) -> dict:
     """The committed dataset: every stop's rows plus the provenance and fingerprints that make it checkable."""
     control = {
         "id": "sunlight", "unit": "percent change in the sun's strength", "allowed": list(lesson_params.WATER_SUNLIGHT_STOPS),
@@ -200,6 +216,7 @@ def build_dataset(results: list[rr.ScenarioResult], save_name: str, sha: str, se
     }
     dataset = {
         "id": "water-sunlight",
+        "planet": planet,
         "schema_version": lesson_water.SCHEMA_VERSION,
         "engine_revision": _git_revision(),
         "source": {"save_name": save_name, "sha256": sha},
@@ -211,6 +228,7 @@ def build_dataset(results: list[rr.ScenarioResult], save_name: str, sha: str, se
             "atmosphere": "ratio of the seasonal means of stored vapour and cloud water to precipitation",
             "ocean": "volume held fixed at the saved world's; outflow is evaporation from the connected ocean",
         },
+        "map": map_data,
         "scenarios": {
             str(int(r.change_pct)): {
                 "change_pct": r.change_pct, "solar_multiplier": r.solar_multiplier, "converged": r.converged,
@@ -250,9 +268,9 @@ def verify(path: Path, save_bytes: bytes, sha: str) -> int:
     if committed["source"]["sha256"] != sha:
         print(f"FAIL: the save's SHA-256 {sha} is not the recorded {committed['source']['sha256']}")
         return 1
+    results = run_stops(save_bytes, committed["control"]["allowed"], committed["settings"])
     rebuilt = build_dataset(
-        run_stops(save_bytes, committed["control"]["allowed"], committed["settings"]),
-        committed["source"]["save_name"], sha, committed["settings"],
+        results, committed["source"]["save_name"], sha, committed["settings"], committed["planet"], build_map(save_bytes, results),
     )
     volatile = ("prepared", "fingerprints", "engine_revision")
     differences = _differences({k: v for k, v in committed.items() if k not in volatile},
@@ -285,7 +303,13 @@ def build(args: argparse.Namespace, save_bytes: bytes, sha: str) -> int:
     if not passed or not all(r.converged for r in results):
         print("FAIL: not writing a dataset that does not meet the fixed rules")
         return 1
-    dataset = build_dataset(results, args.save.name, sha, settings)
+    map_data = build_map(save_bytes, results)
+    baseline_rows = {key: compact_row(row) for key, row in by_stop[lesson_params.WATER_SUNLIGHT_BASELINE].rows.items()}
+    problems = lesson_water_map.reconcile(map_data, baseline_rows)
+    if problems:
+        print("FAIL: " + "; ".join(problems))
+        return 1
+    dataset = build_dataset(results, args.save.name, sha, settings, args.planet, map_data)
     lesson_water.validate(dataset)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(dataset, indent=1, sort_keys=True, default=float, allow_nan=False) + "\n")
@@ -325,7 +349,7 @@ def main() -> int:
                          "candidate_pct": args.candidate},
             "peak_rss_gb": _peak_rss_gb(),
             "seconds": time.time() - started,
-            "scenarios": [asdict(r) for r in results],
+            "scenarios": [{k: v for k, v in asdict(r).items() if k != "river_discharge_m3_s"} for r in results],
         }
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(payload, indent=1, default=float))

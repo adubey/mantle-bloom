@@ -119,6 +119,25 @@ def test_a_pass_reads_every_reservoir_and_the_ocean_masks_agree_on_a_fresh_world
             arm.intervals[key].inputs_m3, arm.intervals[key].total_exits_m3), key
 
 
+def test_a_scenario_hands_on_its_final_river_discharge_for_the_lesson_map(small_world_bytes):
+    """The water lesson's map draws each river's weight from the stop's own discharge (#1220); it is the final pass's
+    measured interval, one value per mesh node in the order the saved world's nodes are gathered."""
+    import numpy as np
+
+    from app import persistence
+
+    world = persistence.load_world_bytes(small_world_bytes)
+    nodes = len(plates.gather_node_positions(world.plates)[0])
+    sunny = rr.run_scenario(small_world_bytes, 4.0, longer_years=None, max_passes=2)
+    dim = rr.run_scenario(small_world_bytes, -4.0, longer_years=None, max_passes=2)
+    for result in (sunny, dim):
+        discharge = result.river_discharge_m3_s
+        assert discharge is not None and discharge.shape == (nodes,)
+        assert np.all(np.isfinite(discharge)) and np.all(discharge >= 0.0) and discharge.max() > 0.0
+    assert not np.array_equal(sunny.river_discharge_m3_s, dim.river_discharge_m3_s), "the stops carry their own discharge"
+    assert sunny.river_discharge_m3_s is not dim.river_discharge_m3_s
+
+
 def test_scenario_order_does_not_change_a_result(small_world_bytes):
     first = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=3)
     rr.run_scenario(small_world_bytes, 4.0, longer_years=None, max_passes=3)

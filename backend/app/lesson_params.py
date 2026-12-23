@@ -123,6 +123,19 @@ WATER_SUNLIGHT_BASELINE = 0
 WATER_SUNLIGHT_GUIDED = 4
 
 
+# The planets the water lesson has prepared answers for (one dataset file each, `lesson_water.planet_path`). The first
+# is the default, so a caller that never names a planet gets Earth.
+WATER_PLANETS = ("earth",)
+WATER_PLANET_DEFAULT = WATER_PLANETS[0]
+
+
+def check_water_planet(planet: str) -> str:
+    """`planet` if the water lesson has prepared it, else ValueError (a route answers 400)."""
+    if planet not in WATER_PLANETS:
+        raise ValueError(f"unknown planet; choose one of {', '.join(WATER_PLANETS)}")
+    return planet
+
+
 def snap_water_sunlight(change_pct: float) -> int:
     """The water lesson's prepared sunlight change nearest to `change_pct`, clamped to its range (a tie
     goes to the stop nearer today's sunlight, the one with the smaller magnitude). Raises ValueError for
