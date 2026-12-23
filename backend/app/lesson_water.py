@@ -293,7 +293,8 @@ class WaterLesson:
 
     def response(self, sunlight: float | None) -> dict:
         """The answer for the prepared stop nearest `sunlight` (today's sunlight when None). Raises ValueError
-        for NaN or infinity and WaterDataUnavailable when the dataset is unusable."""
+        for NaN or infinity and WaterDataUnavailable when the dataset is unusable. An unusable dataset is not
+        remembered, so a repaired file is served on the next request without a restart."""
         stop = lesson_params.WATER_SUNLIGHT_BASELINE if sunlight is None else lesson_params.snap_water_sunlight(sunlight)
         with self._lock:
             if self._dataset is None:

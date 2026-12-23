@@ -499,13 +499,13 @@ async def _lesson_water(request: Request, sunlight: float = 0.0) -> Response:
     """The water lesson's prepared answer (#1220), served here from the committed dataset: no simulation, so it never
     wakes the worker. Validated and limited like the other lesson routes, before the dataset is read."""
     try:
-        lesson_params.snap_water_sunlight(sunlight)
+        stop = lesson_params.snap_water_sunlight(sunlight)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     if not request.app.state.lesson_limiter.allow(_client_key(request)):
         raise HTTPException(429, "too many lesson requests; wait a moment")
     try:
-        answer = lesson_water.shared().response(sunlight)
+        answer = lesson_water.shared().response(stop)
     except lesson_water.WaterDataUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
     return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)

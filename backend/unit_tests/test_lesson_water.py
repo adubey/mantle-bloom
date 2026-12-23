@@ -442,7 +442,11 @@ def worker_calls(monkeypatch):
         calls.append(request.url.path)
         return Response(b"{}", media_type="application/json")
 
+    async def ensure_ready(self):
+        calls.append("wake")  # the one place the hosted process starts the worker
+
     monkeypatch.setattr(HostedWorker, "forward", forward)
+    monkeypatch.setattr(HostedWorker, "_ensure_ready", ensure_ready)
     return calls
 
 
@@ -506,9 +510,22 @@ def test_the_hosted_process_limits_water_requests_per_client_before_reading_the_
     checkpoint_fixture(tmp_path, monkeypatch)
     monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 3)  # read when the app starts, so patch before building it
     with TestClient(hosted.create_app()) as client:
-        codes = [client.get("/public/lessons/water", params={"sunlight": s}).status_code for s in (0, 2, 4, -2)]
-        assert codes == [200, 200, 200, 429]
-        assert client.get("/public/lessons/water", headers={"x-forwarded-for": "1.2.3.4, 9.9.9.9"}).status_code == 200
+        codes = [client.get("/public/lessons/water", params={"sunlight": s}).status_code for s in (0, 2, 4)]
+        assert codes == [200, 200, 200]
+        # The allowance is spent. A request over it must be refused without touching the dataset at all: with
+        # the dataset unusable and counting every read, the answer is still 429, not 503, and no read happens.
+        reads = []
+
+        def unusable():
+            reads.append(1)
+            return lesson_water.WaterLesson(tmp_path / "absent.json")
+
+        monkeypatch.setattr(lesson_water, "shared", unusable)
+        assert client.get("/public/lessons/water").status_code == 429
+        assert reads == []
+        # Another client address has its own allowance, and then meets the (now unusable) dataset.
+        assert client.get("/public/lessons/water", headers={"x-forwarded-for": "1.2.3.4, 9.9.9.9"}).status_code == 503
+        assert reads == [1]
     assert worker_calls == []
 
 
@@ -533,6 +550,24 @@ def test_repeated_and_interleaved_requests_return_the_stops_own_numbers(hosted_c
             ocean = next(r for r in body["reservoirs"] if r["key"] == "ocean")
             assert seen.setdefault(stop, ocean["residence_years"]) == ocean["residence_years"]
     assert seen[4] < seen[0] < seen[-4]
+
+
+def test_serving_never_changes_the_cached_answers(hosted_client, worker_client):
+    """The responses are shared by every request, so a handler that annotated or rounded one in place would change
+    all later answers (and the other entry point's). Request every stop several times through both entry points,
+    then compare what each served and what is cached with the committed file's rows, untouched."""
+    committed_rows = json.loads(lesson_water.DATA_PATH.read_text())["scenarios"]
+    for _ in range(2):
+        for stop in (4, -4, 0, 2, -2, 4):
+            for client in (hosted_client, worker_client):
+                reply = client.get("/public/lessons/water", params={"sunlight": stop}).json()
+                expected = [committed_rows[str(stop)]["rows"][key] for key in lesson_water.RESERVOIR_IDS]
+                assert reply["reservoirs"] == expected, stop
+    cached = lesson_water.shared()._responses
+    assert sorted(cached) == sorted(STOPS)
+    fresh = lesson_water.load()
+    for stop, answer in cached.items():
+        assert answer == lesson_water.WaterLesson._build(fresh, stop), stop
 
 
 def test_a_water_request_in_a_fresh_hosted_process_still_imports_no_simulation(tmp_path):
