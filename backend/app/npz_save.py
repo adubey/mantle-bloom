@@ -757,7 +757,10 @@ def _load_world_v5_from_zip(zf: zipfile.ZipFile, *, enforce_size_limits: bool = 
     world.plates = plates
     for name in _SAVE_DROP | _STEP_CACHES | _DERIVED_SCRATCH:
         world.__dict__.setdefault(name, None)
-    # The climate cache and its revision are settled by `persistence._finish_loaded_world`, which
-    # every load goes through exactly once, after the migrations that precede it (#1295).
-    return world
+    # Every v5 load, whichever entry point, is finished here exactly once: the migrations and the
+    # climate cache and revision, settled by the save's own evidence (#1295). Failures inside it
+    # are reported as a corrupt save by the callers.
+    from .persistence import _finish_loaded_world
+
+    return _finish_loaded_world(world, is_v5=True)
 

@@ -573,7 +573,7 @@ def test_water_edit_step_is_independent_of_intervening_render():
     from app.hydroclimate import climate
 
     base = generate_world(seed=21, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3, cratons_first=False)
-    climate.compute_climate_cached(base)
+    climate.publish_climate(base, climate.compute_climate(base, *climate.grid_dimensions(base.climate_density)))
     data = persistence.save_world_bytes(base)
     plain = persistence.load_world_bytes(data)
     rendered = persistence.load_world_bytes(data)

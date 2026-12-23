@@ -594,6 +594,7 @@ def test_compact_save_is_smaller_than_default(stepped_world, stepped_bytes):
     assert len(persistence.save_compact_bytes(stepped_world)) < len(stepped_bytes)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_old_v5_atmosphere_state_is_dropped_on_load():
     world = generate_world(seed=3, num_plates=2, node_density=0.5, climate_density=0.5)
     world.wind_model = "cfd"

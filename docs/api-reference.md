@@ -750,7 +750,8 @@ server never presents it as current. Every world summary carries `climate_availa
 `pending` also covers a world that has stepped and holds no climate, such as a loaded save whose
 climate could not be shown to fit its geometry. Turning climate off through `/controls` discards
 the climate it had; turning it back on solves nothing, so the world reports `pending` until one
-step with climate on. Reads that cannot draw anything without a climate answer `409` with
+step with climate on. (A world that has not stepped has no earlier geometry to disagree with, so it
+stays `available` and its climate is solved from its geometry when read, without being kept.) Reads that cannot draw anything without a climate answer `409` with
 
 ```json
 {"detail": {"code": "climate_unavailable", "availability": "off", "message": "..."}}

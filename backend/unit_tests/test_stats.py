@@ -307,11 +307,11 @@ def test_compute_stats_biome_land_fraction_reads_the_stored_climate_cache_biome_
     # stats.py no longer runs its own classify_biomes -- it reads ClimateFields.biome_ids,
     # the same stored field compute_climate now computes once and every other biome-consuming
     # caller shares (see climate.py). Recomputing the expected fractions directly from
-    # world.climate_cache.biome_ids (populated as a side effect of compute_stats calling
-    # compute_climate_cached) should match stats.py's own result exactly.
+    # world.climate_cache.biome_ids (published beforehand) should match stats.py's own result exactly.
     from app.hydroclimate import biomes
 
     world = _land_and_ocean_world()
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     result = stats.compute_stats(world)
 
     biome_ids = world.climate_cache.biome_ids

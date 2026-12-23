@@ -47,8 +47,8 @@ class SeaLevelLesson:
         # level renders against the same grid; otherwise a map would depend on which levels
         # earlier students asked for. The sea ice and climate stay as saved while the water moves.
         # (Only a world with a current climate has one to fix; any other renders terrain alone.)
-        if climate.climate_availability(world) == "available":
-            climate.compute_climate_cached(world)
+        if climate.climate_availability(world) == "available" and world.climate_cache is None:
+            climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
         self._world = world
         self._lock = threading.Lock()
         self._frames: dict[int, SeaLevelFrame] = {}

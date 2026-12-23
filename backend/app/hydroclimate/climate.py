@@ -805,18 +805,23 @@ def classify_surface_biomes(
 
 
 def compute_climate_cached(world: World) -> ClimateFields:
-    """Same result as `compute_climate(world, *grid_dimensions(world.climate_density))` (the
-    world's own resolution -- see World.climate_density), but reuses `World.climate_cache`
-    when erosion.py has already populated it this step, instead of recomputing (see module
-    docstring for why that's a safe simplification, not a staleness bug). Populates the cache
-    itself when it's empty (e.g. a `/world/stats` call before the world has ever been
-    stepped), so a second same-turn caller still benefits."""
+    """The world's current climate (GitHub #1295): `World.climate_cache`, which erosion.py populates
+    every step (see the module docstring for why reusing a value one step stale is a safe
+    simplification, not a staleness bug). Refuses with `ClimateUnavailable` unless the world's
+    climate is `available`, so a cache left behind by steps that skipped the solve is never
+    returned and nothing is solved to replace it.
+
+    The one world that holds no cache and is still `available` has not stepped (a hand-built world,
+    or one generated without the river bootstrap). Its climate is solved from its geometry for this
+    call and not kept: stashing it would hand the first step a moisture history that a world with
+    no read in between would not have, so the step's result would depend on whether something
+    looked first."""
+    availability = climate_availability(world)
+    if availability != "available":
+        raise ClimateUnavailable(availability)
     if world.climate_cache is not None:
         return world.climate_cache
-    height, width = grid_dimensions(world.climate_density)
-    fields = compute_climate(world, height, width)
-    publish_climate(world, fields)
-    return fields
+    return compute_climate(world, *grid_dimensions(world.climate_density))
 
 
 def publish_climate(world: World, fields: ClimateFields) -> None:

@@ -173,28 +173,36 @@ def test_seasonal_rain_is_steady_on_an_unchanged_surface():
     np.testing.assert_array_equal(fields.precipitation_mm, advanced.precipitation_mm)
 
 
-def test_compute_climate_cached_populates_and_reuses_cache():
+@pytest.mark.usefixtures("climate_on")
+def test_compute_climate_cached_reuses_the_published_cache():
     world = _world(seed=2, num_plates=8, steps=0)
     assert world.climate_cache is None
 
-    fields = climate.compute_climate_cached(world)
-    assert world.climate_cache is fields  # populated by the call itself
+    # A never-stepped world with no cache is solved for the call and not kept (#1295).
+    unkept = climate.compute_climate_cached(world)
+    assert world.climate_cache is None
+    assert climate.compute_climate_cached(world) is not unkept
 
-    # A second call must reuse the same object, not compute a fresh one -- confirmed by
-    # identity (`is`), not just equal values, since a fresh computation would also produce
-    # equal-looking fields for an unchanged world.
-    again = climate.compute_climate_cached(world)
-    assert again is fields
+    fields = climate.compute_climate(world)
+    climate.publish_climate(world, fields)
+    # A call must reuse the published object, not compute a fresh one -- confirmed by identity
+    # (`is`), not just equal values, since a fresh computation would also produce equal-looking
+    # fields for an unchanged world.
+    assert climate.compute_climate_cached(world) is fields
+    assert climate.compute_climate_cached(world) is fields
 
 
-def test_compute_climate_cached_ignores_stale_cache_by_design():
-    # Deliberately not a correctness guarantee -- see climate.py's own docstring. A manually
-    # planted sentinel proves compute_climate_cached really does trust whatever's already in
-    # the cache rather than checking it against current world state.
+@pytest.mark.usefixtures("climate_on")
+def test_compute_climate_cached_trusts_a_current_cache_but_refuses_a_stale_one():
+    # A current cache is trusted rather than checked against world state (see climate.py's own
+    # docstring on the one-step tolerance); one left behind by a step is refused, not returned (#1295).
     world = _world(seed=3, num_plates=8, steps=0)
     sentinel = climate.compute_climate(world)
-    world.climate_cache = sentinel
+    climate.publish_climate(world, sentinel)
     assert climate.compute_climate_cached(world) is sentinel
+    world.steps_taken += 1
+    with pytest.raises(climate.ClimateUnavailable):
+        climate.compute_climate_cached(world)
 
 
 def test_compute_climate_at_higher_density_produces_correctly_shaped_finite_fields():
@@ -207,6 +215,7 @@ def test_compute_climate_at_higher_density_produces_correctly_shaped_finite_fiel
     assert np.all(np.isfinite(fields.precipitation_mm))
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compute_climate_cached_uses_worlds_own_climate_density():
     world = _world(seed=5, num_plates=8, steps=0)
     world.climate_density = 2.0

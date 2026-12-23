@@ -69,15 +69,23 @@ def test_one_enabled_step_makes_a_pending_world_available(world):
     assert world.climate_cache_step == world.steps_taken
 
 
-def test_a_cache_left_behind_by_a_step_that_skipped_it_is_pending_not_current(world):
-    world.simulate_climate_biomes = False
-    step_world(world, 1_000_000.0)
-    world.simulate_climate_biomes = True
+def test_a_cache_one_step_behind_is_pending_not_current(world):
+    # What an interrupted step leaves: the step began (`steps_taken` moved) and no climate was solved.
+    world.steps_taken += 1
     assert world.climate_cache is not None and world.climate_cache_step == world.steps_taken - 1
     assert climate.climate_availability(world) == "pending"
 
 
-def test_a_solve_starts_cold_from_a_cache_older_than_the_previous_step(world, monkeypatch):
+def test_a_step_with_climate_off_drops_even_a_cache_with_no_recorded_step(world):
+    world.climate_cache_step = None  # a hand-built world's cache
+    world.simulate_climate_biomes = False
+    step_world(world, 1_000_000.0)
+    assert world.climate_cache is None
+    world.simulate_climate_biomes = True
+    assert climate.climate_availability(world) == "pending"
+
+
+def test_a_solve_starts_cold_from_a_cache_older_than_the_previous_step(world):
     from app.hydroclimate import coupled_climate
 
     assert coupled_climate._solver_cache(world) is world.climate_cache
@@ -245,3 +253,80 @@ def test_a_water_edit_does_not_republish_a_climate_that_was_left_behind(world):
     eustasy.set_water_inventory_multiplier(world, 1.01)
     assert climate.climate_availability(world) == "pending"
     assert world.climate_cache is None or world.climate_cache_step == stale_step
+
+
+def test_the_cached_accessor_never_returns_or_solves_a_climate_that_is_not_current(world, monkeypatch):
+    solves = _count_solves(monkeypatch)
+    current = world.climate_cache
+    assert climate.compute_climate_cached(world) is current
+    world.simulate_climate_biomes = False
+    with pytest.raises(climate.ClimateUnavailable) as off:
+        climate.compute_climate_cached(world)
+    assert off.value.availability == "off"
+    world.simulate_climate_biomes = True
+    world.steps_taken += 1  # the cache is now one step behind
+    with pytest.raises(climate.ClimateUnavailable) as stale:
+        climate.compute_climate_cached(world)
+    assert stale.value.availability == "pending"
+    climate.discard_climate(world)
+    with pytest.raises(climate.ClimateUnavailable):
+        climate.compute_climate_cached(world)
+    assert solves == []
+
+
+def test_a_read_of_a_never_stepped_world_with_no_climate_does_not_keep_what_it_solved(monkeypatch):
+    from .conftest import climate_enabled
+
+    with climate_enabled():
+        world = generate_world(seed=11, num_plates=6, node_density=0.5, climate_density=0.5)
+    climate.discard_climate(world)
+    assert world.steps_taken == 0 and climate.climate_availability(world) == "available"
+    solves = _count_solves(monkeypatch)
+    first = climate.compute_climate_cached(world)
+    second = climate.compute_climate_cached(world)
+    assert len(solves) == 2 and first is not second
+    assert world.climate_cache is None and world.climate_cache_step is None
+
+
+@pytest.mark.parametrize("save", ["save_world_bytes", "save_compact_bytes"])
+def test_every_v5_entry_point_finishes_a_load_the_same_way(world, save):
+    import io
+
+    from app import npz_save
+
+    data = getattr(persistence, save)(world)
+    via_persistence = persistence.load_world_bytes(data)
+    via_bytes = npz_save.load_world_v5(data)
+    via_file = npz_save.load_world_v5_file(io.BytesIO(data))
+    for loaded in (via_persistence, via_bytes, via_file):
+        assert climate.climate_availability(loaded) == "available"
+        assert loaded.climate_cache is not None and loaded.climate_cache_step == loaded.steps_taken
+
+
+@pytest.mark.parametrize("bad", [-1, "two", True])
+def test_a_malformed_revision_is_corrupt_even_when_climate_is_off(world, bad):
+    world.simulate_climate_biomes = False
+    data = _with_manifest_value(persistence.save_world_bytes(world), "climate_cache_step", bad)
+    with pytest.raises(persistence.CorruptSaveError):
+        persistence.load_world_bytes(data)
+
+
+def test_repeating_the_forcing_a_world_already_has_solves_nothing(world, monkeypatch):
+    solves = _count_solves(monkeypatch)
+    _apply_controls(world, solar_multiplier=world.solar_multiplier, debug_diagnostics=True)
+    assert solves == []
+
+
+def test_a_legacy_save_whose_history_time_matches_but_whose_routing_is_unknown_is_discarded(world):
+    """A matching time alone proves nothing: steps of zero length leave it unchanged."""
+    world.hydrology_cache_step = None
+    assert world.climate_cache.moisture_history.elapsed_years == world.elapsed_years
+    loaded = persistence.load_world_bytes(persistence.save_world_bytes(_legacy(world)))
+    assert loaded.climate_cache is None and loaded.climate_cache_step is None
+
+
+def test_a_revision_never_stands_without_a_cache(world):
+    world.plates = []
+    world.hydrology_cache = None
+    loaded = persistence.load_world_bytes(persistence.save_compact_bytes(world))
+    assert loaded.climate_cache is None and loaded.climate_cache_step is None

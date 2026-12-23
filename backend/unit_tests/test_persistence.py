@@ -324,7 +324,8 @@ def test_legacy_pickle_discards_cfd_and_migrates_cached_humidity():
         seed=3, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
         cratons_first=False,
     )
-    cache = climate.compute_climate_cached(world)
+    cache = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+    climate.publish_climate(world, cache)
     precipitation = cache.precipitation_mm.copy()
     world.wind_model = "cfd"
     world.atmosphere_cfd_state = atmosphere_cfd.init_atmosphere_cfd(world, cache)

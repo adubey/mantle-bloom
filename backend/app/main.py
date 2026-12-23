@@ -2959,8 +2959,9 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
         world.moon_count = int(req.moon_count)
 
 
-# The controls that change what a climate solve produces: an edit to one of these on a world that has
-# a current climate re-solves it at once, so the maps follow the slider. No other edit solves one.
+# The controls that change what a climate solve produces: an edit that moves one of these on a world
+# that has a current climate re-solves it at once, so the maps follow the slider. No other edit
+# solves one, and neither does a request that repeats the values the world already has.
 _CLIMATE_FORCING_CONTROLS = (
     "sea_level_m", "solar_multiplier", "ice_age_period_years", "wind_model", "water_inventory_multiplier",
     "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k", "obliquity_wobble_deg",
@@ -2980,6 +2981,7 @@ def _apply_controls_locked(
     # Whether the world's climate is current before this edit: only such a world is re-solved
     # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
     had_current_climate = climate.climate_availability(world) == "available"
+    forcing_before = {name: getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS}
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -3025,7 +3027,7 @@ def _apply_controls_locked(
         setattr(world, name, float(value))
     if (
         had_current_climate and world.simulate_climate_biomes
-        and any(getattr(req, name) is not None for name in _CLIMATE_FORCING_CONTROLS)
+        and any(getattr(world, name) != forcing_before[name] for name in _CLIMATE_FORCING_CONTROLS)
     ):
         climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     state = _controls_state(world)

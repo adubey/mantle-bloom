@@ -154,12 +154,8 @@ def load_world_bytes(data: bytes, *, enforce_size_limits: bool | None = None) ->
     expansion bounds for untrusted upload routes; local callers leave it off."""
     enforced = _ENFORCE_SIZE_LIMITS.get() if enforce_size_limits is None else enforce_size_limits
     if npz_save.is_v5(data):
-        world = npz_save.load_world_v5(data, enforce_size_limits=enforced)
-        is_v5 = True
-    else:
-        world = _load_pickled_world(data)
-        is_v5 = False
-    return _finish_loaded_world(world, is_v5=is_v5)
+        return npz_save.load_world_v5(data, enforce_size_limits=enforced)  # finished by the loader
+    return _finish_loaded_world(_load_pickled_world(data), is_v5=False)
 
 
 def load_world_file(file: BinaryIO, *, enforce_size_limits: bool | None = None) -> World:
@@ -169,12 +165,8 @@ def load_world_file(file: BinaryIO, *, enforce_size_limits: bool | None = None) 
     same backfills."""
     enforced = _ENFORCE_SIZE_LIMITS.get() if enforce_size_limits is None else enforce_size_limits
     if npz_save.is_v5_file(file):
-        world = npz_save.load_world_v5_file(file, enforce_size_limits=enforced)
-        is_v5 = True
-    else:
-        world = _load_pickled_world_file(file)
-        is_v5 = False
-    return _finish_loaded_world(world, is_v5=is_v5)
+        return npz_save.load_world_v5_file(file, enforce_size_limits=enforced)  # finished by the loader
+    return _finish_loaded_world(_load_pickled_world_file(file), is_v5=False)
 
 
 def load_world_name(data: bytes, *, enforce_size_limits: bool | None = None) -> str | None:
@@ -257,6 +249,17 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
     climate.publish_climate(world, climate.rebuild_climate_cache(world, cache, prefer_current_rain=True))
 
 
+def _reconstructs(world: World, cache) -> bool:
+    """Whether an omitted climate is to be solved again: the save is current and has plates to solve
+    for. A world with neither keeps no revision either, so a revision never stands without a cache."""
+    if cache is not None:
+        return False
+    if not world.plates:
+        world.climate_cache_step = None
+        return False
+    return True
+
+
 def _settle_climate(world: World) -> bool:
     """Keep or discard the loaded climate cache by the save's own evidence of which plate geometry
     it describes (GitHub #1295), and return whether an omitted one is to be reconstructed.
@@ -271,17 +274,19 @@ def _settle_climate(world: World) -> bool:
 
     cache = world.climate_cache
     steps = int(world.steps_taken)
+    has_revision = "climate_cache_step" in vars(world)
+    revision = world.climate_cache_step if has_revision else None
+    # A malformed revision is corruption whether or not the world simulates climate.
+    if revision is not None and (type(revision) is not int or revision < 0):
+        raise CorruptSaveError(f"save holds a malformed climate revision {revision!r}")
     if not world.simulate_climate_biomes:
         climate.discard_climate(world)
         return False
-    if "climate_cache_step" in vars(world):
-        revision = world.climate_cache_step
-        if revision is not None and (type(revision) is not int or revision < 0):
-            raise CorruptSaveError(f"save holds a malformed climate revision {revision!r}")
+    if has_revision:
         if revision != steps:
             climate.discard_climate(world)
             return False
-        return cache is None and bool(world.plates)
+        return _reconstructs(world, cache)
     routed = world.hydrology_cache_step
     history = getattr(cache, "moisture_history", None)
     contradicted = (routed is not None and routed != steps) or (
@@ -292,7 +297,7 @@ def _settle_climate(world: World) -> bool:
         return False
     if routed == steps:
         world.climate_cache_step = steps
-        return cache is None and bool(world.plates)
+        return _reconstructs(world, cache)
     if steps == 0 and world.elapsed_years == 0 and cache is not None:
         world.climate_cache_step = 0
         return False
