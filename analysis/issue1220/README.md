@@ -135,6 +135,28 @@ does not support. The
 table the student fills in therefore has five calculated rows at today's sunlight and four at +4%. The staleness test fingerprints the engine files listed in
 `lesson_water.FINGERPRINT_MANIFEST`; rebuild the dataset in any pull request that changes one.
 
+## The prepared map (milestone 9)
+
+The dataset's `map` block was measured on the settled Earth save before any serving code was written (`lesson_water_map.py`):
+
+| Part | Uncompressed | Note |
+|---|---:|---|
+| Class raster, 720 x 360 half-degree cells, run-length coded | 40.7 KB | ocean 74% of the mesh nodes |
+| 250 largest lake bodies (557 on the planet) | 29.9 KB | the rest, 24,274 km3, are one total |
+| 30 largest rivers by mouth discharge | 12.3 KB | 241 segments are drawn on the app's own map |
+| Whole map | 83.8 KB, 26.8 KB gzip | budget 400 KB and 150 KB |
+
+The real coastline has 24,852 segments, which alone would have been about twice the whole budget, so the page draws it from the
+raster instead (where ocean meets land). That also meant no change to `main.py`'s `_coastline_segments_json` and `_map_rivers_json`
+(plan v3.1 item 9 expected to move them): the builder uses `hydrology.group_rivers`, `hydrology.flow_segments` and
+`hydrology.lake_components` directly. Lake and ice water reconcile with the baseline rows: lakes 1.2198e6 km3 listed against a
+closing stock of 1.2373e6 km3 (the 1.4% gap is the ice floating on lakes, which the map's liquid lakes leave out), ice 12.2024e6 km3
+against 12.2002e6 km3 (0.02%).
+
+Each river's mouth discharge changes strongly with the sunlight. The largest river reads 37,540, 43,174, 67,357, 86,109 and
+100,680 m3/s at -4, -2, 0, +2 and +4%, so the map has something real to show when the student moves the control.
+Rebuilding the dataset with the map reproduced every number of the settled dataset to the last digit.
+
 ## The lesson page and hosted measurements (milestones 4 to 6)
 
 The page is `frontend/src/lessons/water/` (see `docs/lessons.md`, "The water lesson's page"). Nothing in it simulates:

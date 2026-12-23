@@ -77,7 +77,7 @@ describe("parsing the server's answer", () => {
     const a = real(0).dataset;
     assert.ok(sameDataset(a, real(4).dataset));
     assert.ok(!sameDataset(a, { ...a, fingerprint: "other" }));
-    assert.ok(!sameDataset(a, { ...a, schemaVersion: 2 }));
+    assert.ok(!sameDataset(a, { ...a, schemaVersion: a.schemaVersion + 1 }));
     assert.ok(!sameDataset(a, { ...a, id: "other" }));
   });
 });

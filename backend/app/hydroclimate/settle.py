@@ -156,7 +156,9 @@ def settle_hydrology(
         since_refresh += chunk_years
         history.append(_point(world, hydro, areas_m2, years, chunk_years))
         last = history[-1]
-        log(f"year {years:.0f}: lakes {last.lake_m3 / 1e9:.0f} km3, ice {'-' if last.ice_m3 is None else format(last.ice_m3 / 1e9, '.0f')} km3")
+        ice_text = "-" if last.ice_m3 is None else f"{last.ice_m3 / 1e9:.0f} km3"
+        outflow_text = "-" if last.ice_outflow_m3_per_year is None else f"{last.ice_outflow_m3_per_year / 1e9:.0f} km3/yr"
+        log(f"year {years:.0f}: lakes {last.lake_m3 / 1e9:.0f} km3, ice {ice_text} (leaving {outflow_text}, capped {last.ice_capped_m3 / 1e9:.1f} km3)")
         if is_settled(history, window_years, tolerance):
             break
     settled = is_settled(history, window_years, tolerance)

@@ -77,6 +77,18 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   `--verify` alone.
 - **It is read with the standard library.** `lesson_water.py` and `lesson_params.py` import no numpy, so the
   hosted public process answers without waking the worker.
+- **The planet is drawn from a prepared map.** The same dataset file carries a `map` block, written by
+  `lesson_water_map.py` from the settled world's own hydrology result (builder only: it needs numpy and scipy) and
+  checked by `lesson_water_map_format.py` (standard library). It is a half-degree class raster (ocean, land, ice, one
+  class per lake, in alternating class and run-length pairs per row), a table of the 250 largest lakes and the ice and
+  ocean totals, and the 30 largest rivers as edge lists in tenths of a degree. The coastline is not stored: the page
+  draws it where the raster passes from ocean to land. The map is about 84 KB (27 KB gzip), against a budget of 400 KB.
+  `GET /public/lessons/water/map?planet=` serves it from both entry points, with the numbers route's limiter and
+  headers. The only thing that changes across the five stops is each river's discharge (`river_flow_m3_s`): the stops
+  run two years from one settled world, so lake and ice extents do not change between them, and the page says so.
+  Lakes and ice reconcile with the baseline rows within 2% (`lesson_water_map.reconcile`, checked at build time and by
+  a test). The dataset has one file per planet (`lesson_water.PLANET_FILES`); `planet=` defaults to `earth` and any
+  other name is a 400.
 
 ### The water lesson's page
 

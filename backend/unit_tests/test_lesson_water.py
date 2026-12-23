@@ -192,7 +192,7 @@ def _broken(committed: dict, edit) -> dict:
     ("no map", lambda d: d.pop("map")),
     ("a map of another version", lambda d: d["map"].__setitem__("version", 99)),
     ("a raster row that does not cover the grid", lambda d: d["map"]["rows"][10].extend([0, 1])),
-    ("a raster class no lake has", lambda d: d["map"]["rows"][10].__setitem__(0, 250)),
+    ("a raster class no lake has", lambda d: d["map"]["rows"][10].__setitem__(0, 255)),
     ("a raster run of zero cells", lambda d: d["map"]["rows"][10].__setitem__(1, 0)),
     ("a raster with a row missing", lambda d: d["map"]["rows"].pop()),
     ("lakes that are not largest first", lambda d: d["map"]["lakes"].reverse()),
