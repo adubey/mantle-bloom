@@ -227,14 +227,18 @@ Explore at -4% sunlight (48 screenshots). Its report is `browser_walkthrough.jso
   rise with the sunlight. Earth's largest river carries 38,000, 67,000 then 100,000 m3/s into a lake. The made-up planet's largest river
   carries 79,000, then 170,000 today, then 140,000 at +4% into the ocean (its five stops are 78,879 / 79,272 / 174,984 / 131,247 / 140,419),
   so a student who moves the slider from today to +2% sees the biggest river's flow fall. The planet's rivers as a whole rise steadily
-  (the rivers row's outflow is 43.6k, 51.1k, 63.4k, 69.6k, 78.8k km3/yr), so the unevenness is single basins switching where they spill,
-  because lakes are held at their settled size while the sunlight changes.
+  (the rivers row's outflow is 43.6k, 51.1k, 63.4k, 69.6k, 78.8k km3/yr), so most of the unevenness is single basins switching where they spill,
+  because lakes are held at their settled size while the sunlight changes (river 4 below falls steadily and is not explained by that).
 - Rivers whose flow nearly stops or reverses are in the datasets and are not selected by the walkthrough. Earth: river 3 (32,448 m3/s
   today, 719 at -2%, 88 at -4%) and river 17 (14,482 today, 31 at -4%); 5 of its 30 rivers have uneven flows, mostly by a few percent.
   Made-up planet: river 2, the second largest, runs 404 / 83,813 / 119,718 / 134,514 / 164,308 m3/s (a 99.7% fall at -4%); 11 of its 30
   rivers are uneven, the larger ones being river 11 (21,581 today, 25,269 at +2%, 23,405 at +4%) and river 15 (15,304 at -2%, 14,531
-  today). The owner should decide whether the readout needs a sentence for a river whose flow nearly stops or falls as the sun
-  strengthens.
+  today). "Uneven" here means a river whose flow fails to rise at some step from -4% to +4%. The made-up planet's river 4, the
+  fourth largest, is the clearest steady case: 39,876 / 39,682 / 38,534 / 37,178 / 33,297 m3/s, down 13.6% from today to +4% at every
+  step, not a switch between spills; Earth's river 2 (39,182 / 39,633 / 39,787 / 39,075 / 38,629) falls 2.9% from today to +4%. The
+  owner should decide whether the readout needs a sentence for a river whose flow nearly stops or falls as the sun strengthens.
+  Also, the readout's "Where the water leaving it goes" line describes all the planet's rivers together, not the river clicked, so its
+  first item can change between "Soaks into" and "Flows out" as the sunlight moves (seen on the made-up planet).
 
 Still not done: the lesson was not read by an uncoached student, and a screen reader and the keyboard route (arrow keys on the globe,
 Tab through the legend and table) were exercised only by tests, not by hand.

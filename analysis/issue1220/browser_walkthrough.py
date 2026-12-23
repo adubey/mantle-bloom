@@ -125,11 +125,12 @@ class Walk:
         self.b, self.out, self.base = browser, out, base
         self.report: list[dict] = []
         self.failed_clicks: list[str] = []
+        self.where = ""  # "<planet> <width>", so a failure names the walk it happened in
 
     def click(self, text: str, wait: float = 0.6) -> bool:
         ok = bool(self.b.js("return window.__w.click(arguments[0]);", text))
         if not ok:  # a button that is missing or disabled (a step that cannot be left) is reported, not hidden
-            self.failed_clicks.append(text)
+            self.failed_clicks.append(f"{self.where}: {text}")
         time.sleep(wait)
         return ok
 
@@ -140,6 +141,17 @@ class Walk:
                 return True
             time.sleep(0.25)
         return False
+
+    def slide(self, value: int) -> None:
+        """Move the sunlight slider and wait for the readout to change (or, if it cannot, for a pause), so a slow render is not
+        recorded under the new setting's label."""
+        info = "(document.querySelector('.lesson-planet-info') || {textContent: ''}).textContent"
+        before = self.b.js(f"return {info};")
+        self.b.js("window.__w.set(document.querySelector('input[type=range]'), arguments[0]); return true;", value)
+        end = time.time() + 5.0
+        while time.time() < end and self.b.js(f"return {info};") == before:
+            time.sleep(0.2)
+        time.sleep(0.4)
 
     def shot(self, planet: str, width: int, step: str, extra: dict | None = None) -> None:
         name = f"{planet}-{width}-{step}"
@@ -153,6 +165,7 @@ class Walk:
             "boxes.forEach((i) => window.__w.set(i, arguments[0])); return boxes.length;", value)
 
     def lesson(self, planet: str, label: str, width: int, height: int) -> None:
+        self.where = f"{planet} {width}"
         self.b.call("WebDriver:SetWindowRect", {"width": width, "height": height})
         self.b.call("WebDriver:Navigate", {"url": f"{self.base}/lessons/water"})
         self.wait_for("document.querySelector('h1')")
@@ -164,6 +177,7 @@ class Walk:
         self.click("Start")
         if not self.wait_for("document.querySelector('table')"):
             self.shot(planet, width, "stuck-no-table")
+            self.failed_clicks.append(f"{self.where}: the lesson never reached its table")
             return
         self.wait_for("document.querySelector('.lesson-planet canvas')")
         time.sleep(0.5)
@@ -196,11 +210,9 @@ class Walk:
         # sunlight, and it does not change in one direction on every planet (the README lists the exceptions).
         self.click("Rivers on the planet")
         self.shot(planet, width, "6-rivers-minus4")
-        self.b.js("window.__w.set(document.querySelector('input[type=range]'), 0); return true;")
-        time.sleep(1.2)
+        self.slide(0)
         self.shot(planet, width, "6-rivers-today")
-        self.b.js("window.__w.set(document.querySelector('input[type=range]'), 4); return true;")
-        time.sleep(1.2)
+        self.slide(4)
         self.shot(planet, width, "6-rivers-plus4")
 
 
@@ -258,7 +270,7 @@ def main() -> int:
     print(text)
     failed = [x for x in report if "failed_clicks" in x]
     if failed:
-        print(f"FAILED: clicks that found no enabled button: {failed[0]['failed_clicks']}", file=sys.stderr)
+        print(f"FAILED: clicks that found no enabled button: {[c for x in failed for c in x['failed_clicks']]}", file=sys.stderr)
     return 1 if failed else 0
 
 
