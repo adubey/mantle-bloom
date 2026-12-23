@@ -7,7 +7,8 @@ import Legend from "./Legend";
 import MapCanvas from "./MapCanvas";
 import { ViewPicker } from "./OverlayControls";
 import type { MapOverlay } from "./mapOverlays";
-import { climateMessage, effectiveMapView, effectiveOverlays, mergeOverlayChange, resolveClimateAvailability } from "./climateAvailability";
+import { climateMessage, effectiveMapView, effectiveOverlays, resolveClimateAvailability } from "./climateAvailability";
+import { isClimateUnavailableError } from "./apiResponse";
 import { useMapOverlayImages } from "./useMapOverlayImages";
 import ProgressBar from "./ProgressBar";
 import { groupName, phaseLinks } from "./phaseInfo";
@@ -543,6 +544,9 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
   // progress-only answers whose orientation never changed (review on #756).
   const rotationKey = sharedRotation.join(",");
   const [image, setImage] = useState<string | null>(null);
+  // The view the image on screen was drawn for. A failed fetch for a different view must not leave
+  // that image up under the new view's legend (the biome map under Elevation, #1295).
+  const shownViewRef = useRef<PublicView | null>(null);
   const warmRequested = useRef(false);
   const [stepping, setStepping] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -568,7 +572,8 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
     revision ?? "",
     overlays,
     (layer) => renderPublicOverlay(worldId, layer, renderWidth, renderHeight),
-    (err) => setError(String(err)),
+    // A "no climate" refusal is the world's state, which the picker already shows.
+    (err) => { if (!isClimateUnavailableError(err)) setError(String(err)); },
   );
 
   useEffect(() => {
@@ -642,15 +647,21 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
           const blob = await response.blob();
           if (controller.signal.aborted) return;
           objectUrl = URL.createObjectURL(blob);
+          shownViewRef.current = view;
           setImage(objectUrl);
           return;
         }
       }
       const render = await renderPublicWorld(worldId, view, MAX_DISPLAY_WIDTH * RENDER_SCALE, Math.round(MAX_DISPLAY_WIDTH * ASPECT) * RENDER_SCALE);
-      if (!controller.signal.aborted) setImage(`data:image/png;base64,${render.image_base64}`);
+      if (!controller.signal.aborted) {
+        shownViewRef.current = view;
+        setImage(`data:image/png;base64,${render.image_base64}`);
+      }
     };
     void load().catch((err) => {
-      if (!controller.signal.aborted) setError(String(err));
+      if (controller.signal.aborted) return;
+      if (shownViewRef.current !== view) setImage(null);
+      setError(String(err));
     });
     return () => {
       controller.abort();
@@ -732,7 +743,9 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
       {climateNote && <p role="status" style={{ fontSize: 12, opacity: 0.75, margin: "0 0 6px" }}>{climateNote}</p>}
       <ViewPicker
         overlays={overlays}
-        onChange={(next) => setSavedOverlays((prev) => mergeOverlayChange(prev, next, climateAvailability))}
+        // One radio choice at a time, so a pick replaces the saved one outright: a hidden climate
+        // overlay must not come back beside it, or override an explicit "nothing" (#1295).
+        onChange={setSavedOverlays}
         baseLabel={BASE_VIEW_LABELS[view]}
         climateMessage={climateNote}
       />

@@ -27,13 +27,32 @@ export function isClimateAvailability(value: unknown): value is ClimateAvailabil
   return value === "available" || value === "off" || value === "pending";
 }
 
-// What the UI treats the climate as. Turning the toggle off takes effect at once, without waiting
-// for the server. Turning it on does not: it waits for the server's own availability (a world
-// that has not stepped since is "pending", not "available"). From a server that predates the
-// field the toggle is all there is, so only an explicit "off" counts and its worlds behave as before.
+// What the UI treats the climate as, from the server's reported availability and the *applied*
+// Controls toggle (`null`: no toggle to consult, as for a guest). A toggle that is off is off. A
+// toggle just turned on still sees the server's old "off" until its summary catches up, which is
+// "pending", not a false "Climate is off". From a server that predates the field the toggle is all
+// there is, so only an explicit "off" counts and its worlds behave as before.
 export function resolveClimateAvailability(reported: unknown, simulateClimateBiomes: boolean | null): ClimateAvailability {
   if (simulateClimateBiomes === false) return "off";
+  if (reported === "off" && simulateClimateBiomes === true) return "pending";
   return isClimateAvailability(reported) ? reported : "available";
+}
+
+// The full app's availability and whether it is settled. `appliedToggle` is the Controls toggle as
+// the server last applied it, with the world it was read for: an edit queued during a recording
+// is not applied yet, and another world's toggle says nothing about this one. From a server that
+// does not report availability, a world whose toggle has not been read is held as "pending" (terrain
+// only, no note) rather than guessed, so no climate request goes out for it.
+export function appClimateAvailability(
+  reported: unknown,
+  summaryWorldId: string | null,
+  appliedToggle: { worldId: string | null; on: boolean } | null,
+): { availability: ClimateAvailability; settled: boolean } {
+  if (summaryWorldId === null) return { availability: "available", settled: true };
+  const toggle = appliedToggle !== null && appliedToggle.worldId === summaryWorldId ? appliedToggle.on : null;
+  if (isClimateAvailability(reported)) return { availability: resolveClimateAvailability(reported, toggle), settled: true };
+  if (toggle === null) return { availability: "pending", settled: false };
+  return { availability: resolveClimateAvailability(undefined, toggle), settled: true };
 }
 
 // The view (and tessellated twin) each biome-bearing view falls back to: terrain alone.

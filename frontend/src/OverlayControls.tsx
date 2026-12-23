@@ -203,7 +203,7 @@ export function TessellatedLinePicker({
 }) {
   const lineOptions = TESSELLATED_LINE_OPTIONS.map((option) => ({
     ...option,
-    ...climateGate(option.id === "wind" || option.id === "oceanCurrents", climateMessage),
+    ...climateGate(overlayNeedsClimate(option.id as MapOverlay), climateMessage),
   }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>

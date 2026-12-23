@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  appClimateAvailability,
   CLIMATE_OFF_MESSAGE,
   CLIMATE_PENDING_MESSAGE,
   climateMessage,
@@ -22,14 +23,14 @@ describe("resolveClimateAvailability (GitHub #1295)", () => {
 
   it("takes the server's word, but turning climate off applies at once", () => {
     assert.equal(resolveClimateAvailability("pending", true), "pending");
-    assert.equal(resolveClimateAvailability("off", true), "off");
+    assert.equal(resolveClimateAvailability("available", true), "available");
     assert.equal(resolveClimateAvailability("available", false), "off");
+    assert.equal(resolveClimateAvailability("off", false), "off");
   });
 
-  it("does not become available on the toggle alone once the server has said otherwise", () => {
-    // Turning climate on: the toggle is true but the server still reports off or pending.
-    assert.equal(resolveClimateAvailability("off", true), "off");
-    assert.equal(resolveClimateAvailability("pending", true), "pending");
+  it("calls a just-enabled climate pending until the summary catches up, never 'off'", () => {
+    // The toggle is on but the summary still carries the old "off": that is a turn-on in flight.
+    assert.equal(resolveClimateAvailability("off", true), "pending");
   });
 
   it("ignores an unknown value", () => {
@@ -101,5 +102,27 @@ describe("overlays while climate is unavailable", () => {
     assert.equal(effectiveMapView("combined", "off"), "elevation");
     assert.deepEqual(effectiveOverlays([overlay!], "off"), []);
     assert.deepEqual(effectiveOverlays([overlay!], "available"), ["temperature"]);
+  });
+});
+
+describe("appClimateAvailability (GitHub #1295)", () => {
+  const applied = (worldId: string, on: boolean) => ({ worldId, on });
+
+  it("follows the applied toggle, not a draft, and only for the same world", () => {
+    assert.deepEqual(appClimateAvailability("off", "w1", applied("w1", true)), { availability: "pending", settled: true });
+    assert.deepEqual(appClimateAvailability("available", "w1", applied("w1", false)), { availability: "off", settled: true });
+    // Another world's toggle says nothing about this one.
+    assert.deepEqual(appClimateAvailability("off", "w2", applied("w1", true)), { availability: "off", settled: true });
+  });
+
+  it("holds a legacy server's world as pending, unsettled, until its toggle is known", () => {
+    assert.deepEqual(appClimateAvailability(undefined, "w1", null), { availability: "pending", settled: false });
+    assert.deepEqual(appClimateAvailability(undefined, "w1", applied("w2", true)), { availability: "pending", settled: false });
+    assert.deepEqual(appClimateAvailability(undefined, "w1", applied("w1", true)), { availability: "available", settled: true });
+    assert.deepEqual(appClimateAvailability(undefined, "w1", applied("w1", false)), { availability: "off", settled: true });
+  });
+
+  it("is available with no world", () => {
+    assert.deepEqual(appClimateAvailability(undefined, null, null), { availability: "available", settled: true });
   });
 });

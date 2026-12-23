@@ -294,6 +294,19 @@ export default function TessellatedMap({
   const loaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>> | null>(null);
   useEffect(() => {
     setLoading(true);
+    // Drop the surface on screen. Used when another world is selected and when this field's
+    // download has failed for good: the previous field's mesh (the biome map, say) must not stay
+    // up under the new field's legend (#1295).
+    const clearSurface = () => {
+      loadedMeshRevisionRef.current = 0;
+      uploadedLinesRef.current = { ...emptyUploadedRefs(), graticuleBuilt: uploadedLinesRef.current.graticuleBuilt };
+      dataRef.current = null;
+      if (globeRef.current) {
+        disposeMesh(globeRef.current);
+        clearDynamicLineBatches(globeRef.current.linePass);
+      }
+      requestRender();
+    };
     const loader = createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>({
       loadPixels: async (id, rev) => ({ rev, buf: await fetchGlobeMesh(id as WorldId, field, terrainRelief) }),
       onLoaded: ({ rev, buf }) => {
@@ -312,18 +325,12 @@ export default function TessellatedMap({
       isPermanentError: isClimateUnavailableError,
       onFailed: (error) => {
         setLoading(false);
+        clearSurface();
         onErrorRef.current(error);
       },
       // Another world (or none) is selected: don't leave the old one on screen.
       onCleared: () => {
-        loadedMeshRevisionRef.current = 0;
-        uploadedLinesRef.current = { ...emptyUploadedRefs(), graticuleBuilt: uploadedLinesRef.current.graticuleBuilt };
-        dataRef.current = null;
-        if (globeRef.current) {
-          disposeMesh(globeRef.current);
-          clearDynamicLineBatches(globeRef.current.linePass);
-        }
-        requestRender();
+        clearSurface();
         setLoading(true);
       },
       debounceMs: MESH_DEBOUNCE_MS,

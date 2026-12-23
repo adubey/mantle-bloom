@@ -2,17 +2,23 @@
 // asking again (the server saying the world has no current climate, #1295) from a transient failure.
 export class ApiError extends Error {
   readonly status: number;
+  readonly detail: string;
   constructor(status: number, statusText: string, detail: string) {
     super(`${status} ${statusText}: ${detail}`);
     this.name = "ApiError";
     this.status = status;
+    this.detail = detail;
   }
 }
 
-// The `409` the server answers a climate-dependent map, mesh field or layer with while the world
-// has no current climate. Retrying it only repeats the refusal until the world changes.
+// The code the server puts in the body of the `409` it answers a climate-dependent map, mesh field
+// or layer with while the world has no current climate (a JSON `detail` object whose `code` is this).
+export const CLIMATE_UNAVAILABLE_CODE = "climate_unavailable";
+
+// That refusal, and only that: an unrelated 409 on the same route is not a reason to stop retrying.
+// Retrying it only repeats the refusal until the world changes.
 export function isClimateUnavailableError(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 409;
+  return error instanceof ApiError && error.status === 409 && error.detail.includes(`"${CLIMATE_UNAVAILABLE_CODE}"`);
 }
 
 async function ensureOk(resp: Response): Promise<void> {

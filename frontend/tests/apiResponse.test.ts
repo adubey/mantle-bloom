@@ -80,13 +80,16 @@ if (process.env.STATS_HISTORY_FIXTURE) {
 }
 
 test("a refused request keeps its status so a climate-unavailable 409 can be told from a transient failure (#1295)", async () => {
-  const refused = await asJson(new Response("climate is off", { status: 409, statusText: "Conflict" })).catch((e) => e);
+  const refused = await asJson(new Response('{"detail":{"code":"climate_unavailable","availability":"off"}}', { status: 409, statusText: "Conflict" })).catch((e) => e);
   assert.ok(refused instanceof ApiError);
   assert.equal(refused.status, 409);
-  assert.match(refused.message, /^409 Conflict: climate is off/);
+  assert.match(refused.message, /^409 Conflict: .*climate_unavailable/);
   assert.equal(isClimateUnavailableError(refused), true);
 
   const down = await asJson(new Response("busy", { status: 503, statusText: "Unavailable" })).catch((e) => e);
   assert.equal(isClimateUnavailableError(down), false);
   assert.equal(isClimateUnavailableError(new Error("409 Conflict")), false);
+  // Any other 409 (an in-flight edit, say) is an ordinary failure to retry.
+  const other = await asJson(new Response('{"detail":"world is busy"}', { status: 409, statusText: "Conflict" })).catch((e) => e);
+  assert.equal(isClimateUnavailableError(other), false);
 });
