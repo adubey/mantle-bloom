@@ -96,7 +96,7 @@ def test_biome_colors_interpolate_display_colors_between_cells(monkeypatch):
     ids = np.zeros((2, 4), dtype=int)
     ids[:, 2:] = 1
     monkeypatch.setattr(
-        cross_section.climate, "compute_climate_cached", lambda _world: SimpleNamespace(biome_ids=ids)
+        cross_section.climate, "require_climate", lambda _world: SimpleNamespace(biome_ids=ids)
     )
     # Longitude 0 is the shared edge of columns 1 and 2, midway between their centres.
     colors = cross_section._biome_colors(None, np.array([[1.0, 0.0, 0.0]]), np.zeros(1))
@@ -104,6 +104,7 @@ def test_biome_colors_interpolate_display_colors_between_cells(monkeypatch):
     assert colors[0] == pytest.approx((palette[0] + palette[1]) / 2.0)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_biome_colors_show_d6_polar_sea_ice():
     pole = np.array([[0.0, 0.0, 1.0]])
     colors = cross_section._biome_colors(World(seed=0), pole, np.array([-4000.0]))
@@ -120,7 +121,7 @@ def test_vent_samples_give_each_volcano_node_one_middle_sample():
 def test_render_returns_png_and_section_revision(section_world, monkeypatch):
     monkeypatch.setattr(
         cross_section.climate,
-        "compute_climate_cached",
+        "require_climate",
         lambda _world: SimpleNamespace(biome_ids=np.zeros((90, 180), dtype=int)),
     )
 

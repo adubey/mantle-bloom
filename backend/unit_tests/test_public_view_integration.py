@@ -159,6 +159,9 @@ def test_guest_step_computes_and_charges_one(guest, steps):
     assert body["computed"] is True
     assert body["steps_remaining"] == public_view.GUEST_STEP_LIMIT - 1
     assert body["world"]["revision"] != before
+    # The view shown with the stepped world rides along, so a step that changes it can't leave the
+    # viewer labelling one map while another is served (#1295).
+    assert body["view"] in public_view.GUEST_VIEWS
     assert steps == [public_view.GUEST_STEP_YEARS]
     assert guest.get(f"/public/worlds/{_S.world_id}/world").json()["steps_remaining"] == public_view.GUEST_STEP_LIMIT - 1
 
@@ -457,7 +460,7 @@ def test_revision_moves_on_every_publish_and_differs_across_processes():
     other.publish(world)
     first = feed.revision()
     assert first != other.revision()
-    assert feed.summary() == {"revision": first, "seed": 3, "elapsed_years": 5.0}
+    assert feed.summary() == {"revision": first, "seed": 3, "elapsed_years": 5.0, "climate_availability": "available"}
     # Same seed and age (e.g. reloading the same save) is still a new revision.
     feed.publish(world)
     assert feed.revision() != first

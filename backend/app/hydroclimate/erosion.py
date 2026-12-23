@@ -1936,7 +1936,7 @@ def apply_erosion(
     continental_ledger.ensure_initialized(world)
     mobile_cover.ensure_ledger(world)
     fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density), node_cloud=node_cloud)
-    world.climate_cache = fields
+    climate.publish_climate(world, fields)
 
     points, elevation, prior_channel_depth, prior_channel_width, prior_glacier_depth, plates_in_order = _gather_nodes(world, node_cloud=node_cloud)
     n = len(points)

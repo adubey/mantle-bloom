@@ -50,6 +50,7 @@ def _router_app(*, is_public=True, running=False, remaining=None, hosted=False):
         hydrate_locked=lambda _session: False,
         require_world=lambda s: s.world,
         viewer_view=lambda _session: public_view.GUEST_DEFAULT_VIEW,
+        climate_availability=lambda _session: "available",
         viewer_rotation=lambda _session: None,
         viewer_rotation_list=lambda _session: list(public_view.GUEST_IDENTITY_ROTATION),
         step_progress=lambda _session: None,

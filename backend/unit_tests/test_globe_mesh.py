@@ -10,6 +10,7 @@ from app import globe_mesh, globe_mesh_core, plates, render_image
 from app.hydroclimate import biomes, hydrology
 from app.world import generate_world
 
+from .conftest import climate_enabled
 from .globe_fixtures import GOLDEN_FIXTURE, GOLDEN_HEADER, decode, fibonacci_sphere, octahedron_mesh_and_attributes
 
 
@@ -59,6 +60,13 @@ def test_empty_world_has_no_mesh_and_encodes_zero_counts():
 @pytest.fixture(scope="module")
 def small_world():
     return generate_world(5, num_plates=2, node_density=0.5)
+
+
+@pytest.fixture(scope="module")
+def climate_world():
+    """A world that simulates climate, for the biome fields (which need one; GitHub #1295)."""
+    with climate_enabled():
+        return generate_world(5, num_plates=2, node_density=0.5)
 
 
 def _first_land_node(world):
@@ -167,10 +175,10 @@ def test_combined_attributes_sample_per_vertex_biome_shade_and_keep_unshaded_gri
     assert attrs["biome_shade"][0] < attrs["biome_shade"][1]
 
 
-def test_combined_attributes_combine_elevation_and_biome_sections(small_world):
-    mesh = globe_mesh.globe_mesh(small_world)
-    attributes = globe_mesh.field_attributes(small_world, mesh, "combined")
-    payload = globe_mesh.encode(small_world, "combined", mesh, attributes, world_id="combo")
+def test_combined_attributes_combine_elevation_and_biome_sections(climate_world):
+    mesh = globe_mesh.globe_mesh(climate_world)
+    attributes = globe_mesh.field_attributes(climate_world, mesh, "combined")
+    payload = globe_mesh.encode(climate_world, "combined", mesh, attributes, world_id="combo")
     header, arrays = decode(payload)
     assert header["field"] == "combined"
     assert header["grids"]["biome_land_rgb"] == header["grids"]["biome_ocean_rgb"]

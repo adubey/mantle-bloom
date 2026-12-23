@@ -85,7 +85,7 @@ def test_concurrent_index_saves_converge_on_memory(tmp_path):
 def test_stopped_hosted_restore_keeps_the_committed_revision_for_lazy_load():
     service = SessionCheckpointService(logging.getLogger(__name__))
     status = checkpoint.RunStatus(running=False, step_years=50_000)
-    summary = {"revision": "fedcba98-4", "seed": 7, "elapsed_years": 100_000.0}
+    summary = {"revision": "fedcba98-4", "seed": 7, "elapsed_years": 100_000.0, "climate_availability": "available"}
     world = SimpleNamespace(seed=7, elapsed_years=100_000.0)
 
     class Store:

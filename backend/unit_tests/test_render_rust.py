@@ -18,6 +18,10 @@ from app.world import generate_world
 
 from .render_fixtures import decode_png, force_python, stepped_world
 
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
+
 
 def test_rust_render_extension_available():
     assert _render_rust.RUST_AVAILABLE is True
@@ -227,8 +231,7 @@ def test_nondefault_forcing_render_parity(monkeypatch):
     w.year_length_earth_years = 1.5
     w.obliquity_wobble_deg = 5.0
     w.obliquity_wobble_period_years = 1000.0
-    w.climate_cache = None
-    climate.compute_climate_cached(w)
+    climate.publish_climate(w, climate.compute_climate(w, *climate.grid_dimensions(w.climate_density)))
     rust_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))
     force_python(monkeypatch)
     py_img = decode_png(render_image.render_png(w, "behrmann", "combined", 220, 122, None))

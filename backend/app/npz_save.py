@@ -23,10 +23,11 @@ climate and hydrology caches and the polarity frame are kept by the default and
 exact profiles for the H9 exact-continuation gate
 (`surface_parity_gates.load_continuation`). The `compact` profile drops those caches
 for a smaller file and provides approximate continuation. Loading discards legacy
-atmospheric CFD state from all profiles. The loader recomputes
-a missing `climate_cache` for a save that was stepped (its `hydrology_cache_step`
-is kept) as a safety net for saves that predate it; a never-stepped world keeps the
-empty-cache signal its readers rely on.
+atmospheric CFD state from all profiles. A save keeps a climate
+only for a world that had a current one (`World.climate_cache_step` equals `steps_taken`); the
+loader (`persistence._settle_climate`) keeps, reconstructs or discards it by that revision, and
+never solves one for a world with climate off. A never-stepped world keeps the empty-cache signal
+its readers rely on.
 """
 
 from __future__ import annotations
@@ -614,6 +615,16 @@ def save_world_v5(world: World, *, profile: str, name: str | None = None, compre
     if surface == "lines":
         raise _corrupt("v5 saves cannot hold line-backed plates")
     drop = _drop_for(profile=profile)
+    from .hydroclimate import climate
+
+    # A world with no current climate saves none, and no revision (#1295): what it holds is not
+    # evidence of anything to a later load. The world itself is left as it is.
+    # The revision it saves is the step the climate it holds describes; the compact profile keeps it
+    # while omitting the arrays, so the load can solve them again for that geometry.
+    climate_current = climate.climate_availability(world) == "available"
+    climate_revision = world.steps_taken if climate_current and world.climate_cache is not None else None
+    if not climate_current:
+        drop = drop | {"climate_cache"}
     cache = world.hydrology_cache
     if cache is not None:
         live_plate_ids = {plate.plate_id for plate in world.plates}
@@ -632,7 +643,10 @@ def save_world_v5(world: World, *, profile: str, name: str | None = None, compre
         "surface": surface,
         "plates": plates,
         # "plates" itself is excluded here: it rides in the per-plate list above.
-        "world": {k: freeze(v, f"world/{k}", arrays) for k, v in vars(world).items() if k not in drop and k != "plates"},
+        "world": {
+            k: freeze(climate_revision if k == "climate_cache_step" else v, f"world/{k}", arrays)
+            for k, v in vars(world).items() if k not in drop and k != "plates"
+        },
     }
     if name is not None:
         manifest["name"] = name
@@ -743,31 +757,10 @@ def _load_world_v5_from_zip(zf: zipfile.ZipFile, *, enforce_size_limits: bool = 
     world.plates = plates
     for name in _SAVE_DROP | _STEP_CACHES | _DERIVED_SCRATCH:
         world.__dict__.setdefault(name, None)
-    # Clamp legacy out-of-range planet scalars before any load-time climate rebuild.
-    from .persistence import _migrate_legacy_planet_ranges
+    # Every v5 load, whichever entry point, is finished here exactly once: the migrations and the
+    # climate cache and revision, settled by the save's own evidence (#1295). Failures inside it
+    # are reported as a corrupt save by the callers.
+    from .persistence import _finish_loaded_world
 
-    _migrate_legacy_planet_ranges(world)
-    # Inconsistent arrays surface here, not as raw compute errors: the loader either
-    # returns a whole world or raises `CorruptSaveError` (#596 review).
-    try:
-        _rebuild_climate(world)
-    except Exception as exc:
-        from .persistence import SaveFormatError
-
-        if isinstance(exc, SaveFormatError):
-            raise
-        raise _corrupt(f"v5 save has inconsistent arrays: {exc}") from exc
-    return world
-
-
-def _rebuild_climate(world: World) -> None:
-    """Recompute `climate_cache` for a save that was stepped, so the first post-load
-    step's transpiration reads a real field instead of the zeros path. A never-stepped
-    world (`hydrology_cache_step is None`) keeps the empty-cache signal its readers
-    rely on, as does a stepped world the record profile saved with its cache."""
-    if world.climate_cache is not None or world.hydrology_cache_step is None or not world.plates:
-        return
-    from .hydroclimate import climate
-
-    world.climate_cache = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+    return _finish_loaded_world(world, is_v5=True)
 

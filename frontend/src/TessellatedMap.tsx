@@ -31,6 +31,7 @@ import { GLOBE_FOV_DEG, centerPixelsPerRadian, clampDistance, initialDistance } 
 import { clearDynamicLineBatches, createLinePass, disposeLinePass } from "./globeLinePass";
 import { decodeGlobeMesh } from "./globeMesh";
 import { globeSurface, type GlobeSurface } from "./globeSurface";
+import { isClimateUnavailableError } from "./apiResponse";
 import { createGlobeTextureLoader } from "./globeTextureLoader";
 import { type Mat3 } from "./rotation";
 import { useRotationDrag } from "./rotationDrag";
@@ -248,6 +249,15 @@ export default function TessellatedMap({
   const wantedLayers = wantedMapLayers(lines).join(",");
   const layerLoaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<MapLayerData>> | null>(null);
   useEffect(() => {
+    // Drop the buffers of every layer no longer wanted (say, climate went off while plate motion
+    // stays on) without waiting for the replacement fetch, which may be slow or fail, and redraw.
+    const wanted = new Set(wantedLayers.split(",").filter(Boolean));
+    const held = mapLayersRef.current;
+    if (held && Object.keys(held).some((name) => !wanted.has(name))) {
+      const kept = Object.fromEntries(Object.entries(held).filter(([name]) => wanted.has(name))) as MapLayerData;
+      mapLayersRef.current = Object.keys(kept).length > 0 ? kept : null;
+      requestRender();
+    }
     if (!wantedLayers) return;
     const loader = createGlobeTextureLoader<MapLayerData>({
       loadPixels: (id) => fetchMapLayers(id as WorldId, wantedMapLayers(frameInputsRef.current.lines)),
@@ -255,7 +265,14 @@ export default function TessellatedMap({
         mapLayersRef.current = data;
         requestRender();
       },
-      onFailed: (error) => onErrorRef.current(error),
+      // A climate-unavailable refusal is the world's state, which the picker already reflects.
+      isPermanentError: isClimateUnavailableError,
+      onFailed: (error) => {
+        // What is held no longer matches what is wanted: don't leave it drawn.
+        mapLayersRef.current = null;
+        requestRender();
+        if (!isClimateUnavailableError(error)) onErrorRef.current(error);
+      },
       onCleared: () => {
         mapLayersRef.current = null;
         requestRender();
@@ -281,8 +298,26 @@ export default function TessellatedMap({
   const terrainRelief = field === "elevation" && (highlight.mountains || highlight.plainsPlateaus);
   // One loader per field: the loader is keyed by (world, revision) alone.
   const loaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>> | null>(null);
+  const shownFieldRef = useRef(field);
   useEffect(() => {
     setLoading(true);
+    // Drop the surface on screen. Used when another world is selected and when this field's
+    // download has failed for good: the previous field's mesh (the biome map, say) must not stay
+    // up under the new field's legend (#1295).
+    const clearSurface = () => {
+      loadedMeshRevisionRef.current = 0;
+      uploadedLinesRef.current = { ...emptyUploadedRefs(), graticuleBuilt: uploadedLinesRef.current.graticuleBuilt };
+      dataRef.current = null;
+      if (globeRef.current) {
+        disposeMesh(globeRef.current);
+        clearDynamicLineBatches(globeRef.current.linePass);
+      }
+      requestRender();
+    };
+    // Moving to the terrain from a biome-bearing field (the climate went away, say): the biome
+    // mesh must not stay up while the terrain loads.
+    if (shownFieldRef.current !== "elevation" && field === "elevation") clearSurface();
+    shownFieldRef.current = field;
     const loader = createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>({
       loadPixels: async (id, rev) => ({ rev, buf: await fetchGlobeMesh(id as WorldId, field, terrainRelief) }),
       onLoaded: ({ rev, buf }) => {
@@ -298,20 +333,16 @@ export default function TessellatedMap({
         }
       },
       // The download kept failing: say so rather than leaving "Loading map…" up.
+      isPermanentError: isClimateUnavailableError,
       onFailed: (error) => {
         setLoading(false);
-        onErrorRef.current(error);
+        clearSurface();
+        // The picker already says why a climate surface isn't there.
+        if (!isClimateUnavailableError(error)) onErrorRef.current(error);
       },
       // Another world (or none) is selected: don't leave the old one on screen.
       onCleared: () => {
-        loadedMeshRevisionRef.current = 0;
-        uploadedLinesRef.current = { ...emptyUploadedRefs(), graticuleBuilt: uploadedLinesRef.current.graticuleBuilt };
-        dataRef.current = null;
-        if (globeRef.current) {
-          disposeMesh(globeRef.current);
-          clearDynamicLineBatches(globeRef.current.linePass);
-        }
-        requestRender();
+        clearSurface();
         setLoading(true);
       },
       debounceMs: MESH_DEBOUNCE_MS,

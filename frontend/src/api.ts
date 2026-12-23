@@ -1,3 +1,4 @@
+import type { ClimateAvailability } from "./climateAvailability";
 import { asArrayBuffer, asBlob, asJson, expandColumnarStatsHistory, type ColumnarStatsHistory } from "./apiResponse";
 import { requestCrossSection, type CrossSectionResponse } from "./crossSectionApi";
 import { worldBase, type WorldId } from "./worldRoutes";
@@ -151,6 +152,9 @@ export interface WorldSummary {
   // Records the server's replay log wrote (backend replay_log.py, #442); shown with `events`
   // in the ?deb Event Console. Empty unless the server runs with a replay-log directory.
   replay_logs: WorldEvent[];
+  // Whether the world has a current climate (GitHub #1295). Absent from a server that predates
+  // it: see resolveClimateAvailability.
+  climate_availability?: ClimateAvailability;
 }
 
 export interface RenderResponse {
@@ -470,18 +474,21 @@ export interface WorldStats {
   // Buoyant-crust ledger by source (backend app/terranes.py): arc/plume_head/plume_tail,
   // each with the balance accounts. Absent before the ledger existed.
   buoyant_crust_ledger_km3?: Record<string, Record<string, number>>;
-  land_fraction: number;
-  ocean_fraction: number;
+  // The climate-grid metrics below (land/ocean fraction, elevation, temperature, precipitation,
+  // biomes) are null, or `{}` for the biome maps, on a row recorded while climate was off: the
+  // cached grid then describes an earlier plate geometry, so it isn't reported (GitHub #1295).
+  land_fraction: number | null;
+  ocean_fraction: number | null;
   // Raw `elevation > sea_level_m` node fraction -- unlike land_fraction/ocean_fraction above,
   // not connectivity-aware and not cos(lat)-weighted, but always reflects the current world
   // rather than a possibly-frozen hydrology cache (see land_fraction_stale below and backend
   // app/stats.py's module docstring). Absent on WorldStats records captured before this field
   // was added -- treat missing as unknown, not 0. GitHub issue #121.
   land_fraction_node?: number | null;
-  // True when land_fraction/ocean_fraction were resampled from a hydrology cache that hasn't
-  // been rebuilt since simulate_climate_biomes was last turned off -- i.e. they may no longer
-  // match the world's actual current coastline. Absent on older records -- treat missing as
-  // false (unknown). GitHub issue #121.
+  // True when land_fraction/ocean_fraction were resampled from a hydrology cache that wasn't
+  // rebuilt this step while climate is on -- i.e. they may not match the world's current
+  // coastline. Always false when climate is off: land_fraction is then null (see above), not
+  // a stale number. Absent on older records -- treat missing as false (unknown). GitHub #121.
   land_fraction_stale?: boolean;
   // Fraction of land cells within 5% of the current maximum height above sea level.
   // Missing in older saved histories; null when there are no land cells.
@@ -508,10 +515,10 @@ export interface WorldStats {
   ocean_temperature_max_c: number | null;
   ocean_temperature_mean_c: number | null;
   ocean_temperature_std_c: number | null;
-  precipitation_min_mm: number;
-  precipitation_max_mm: number;
-  precipitation_mean_mm: number;
-  precipitation_std_mm: number;
+  precipitation_min_mm: number | null;
+  precipitation_max_mm: number | null;
+  precipitation_mean_mm: number | null;
+  precipitation_std_mm: number | null;
   // Percent of *land* cells (0 to 1 each) in each Köppen land class (see backend
   // app/biomes.py) -- the pelagic ocean classes are never keys here (always 0% of land, by
   // construction) and the dict is `{}` entirely when there are no land cells at all.
@@ -590,7 +597,7 @@ async function readStreamMessages(
 }
 
 // The WorldSummary fields of a stream's `done` message.
-function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
+export function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
   return {
     world_id: msg.world_id as string,
     revision: msg.revision as string,
@@ -600,6 +607,7 @@ function worldSummaryFrom(msg: Record<string, unknown>): WorldSummary {
     surface: msg.surface as WorldSummary["surface"],
     events: msg.events as WorldEvent[],
     replay_logs: (msg.replay_logs as WorldEvent[] | undefined) ?? [],
+    ...(msg.climate_availability !== undefined ? { climate_availability: msg.climate_availability as WorldSummary["climate_availability"] } : {}),
   };
 }
 
@@ -1215,14 +1223,18 @@ export interface PointSample {
   elevation_m: number;
   bed_elevation_m: number;
   is_ocean: boolean;
-  biome_id: number;
-  biome: string;
-  surface_climate: string;
-  temperature_c: number;
-  precipitation_mm: number;
+  // The climate fields are null while the world has no current climate (GitHub #1295); the
+  // terrain, plate and ocean fields still describe the current world.
+  biome_id: number | null;
+  biome: string | null;
+  surface_climate: string | null;
+  temperature_c: number | null;
+  precipitation_mm: number | null;
   sea_ice_state: "ice-free" | "seasonal" | "perennial" | null;
-  sea_ice_fraction: number;
+  sea_ice_fraction: number | null;
   plate_id: number | null;
+  // Absent from a server that predates it.
+  climate_availability?: ClimateAvailability;
 }
 
 // The Elevation & Biome / Elevation / Biome views' click-to-inspect popup (see App.tsx) --
@@ -1421,8 +1433,8 @@ export interface AnimateProgress {
   elapsedYears: number;
   // The latest stats.py snapshot recorded as of this frame (see backend main.py's own comment
   // on the "progress" line) -- lets the Stats panel update live during a recording instead of
-  // sitting frozen until it finishes. `undefined` if this frame's step didn't record one (e.g.
-  // simulate_climate_biomes off) or on older servers that don't send the field.
+  // sitting frozen until it finishes. `undefined` if this frame's step didn't record one or on
+  // older servers that don't send the field. A climate-off step records a partial row (#1295).
   stats?: WorldStats;
   // Rolling average seconds per simulation step, once at least one step has finished.
   secondsPerStep?: number;

@@ -173,28 +173,36 @@ def test_seasonal_rain_is_steady_on_an_unchanged_surface():
     np.testing.assert_array_equal(fields.precipitation_mm, advanced.precipitation_mm)
 
 
-def test_compute_climate_cached_populates_and_reuses_cache():
+@pytest.mark.usefixtures("climate_on")
+def test_compute_climate_cached_reuses_the_published_cache():
     world = _world(seed=2, num_plates=8, steps=0)
     assert world.climate_cache is None
 
-    fields = climate.compute_climate_cached(world)
-    assert world.climate_cache is fields  # populated by the call itself
+    # A never-stepped world with no cache is solved for the call and not kept (#1295).
+    unkept = climate.compute_climate_cached(world)
+    assert world.climate_cache is None
+    assert climate.compute_climate_cached(world) is not unkept
 
-    # A second call must reuse the same object, not compute a fresh one -- confirmed by
-    # identity (`is`), not just equal values, since a fresh computation would also produce
-    # equal-looking fields for an unchanged world.
-    again = climate.compute_climate_cached(world)
-    assert again is fields
+    fields = climate.compute_climate(world)
+    climate.publish_climate(world, fields)
+    # A call must reuse the published object, not compute a fresh one -- confirmed by identity
+    # (`is`), not just equal values, since a fresh computation would also produce equal-looking
+    # fields for an unchanged world.
+    assert climate.compute_climate_cached(world) is fields
+    assert climate.compute_climate_cached(world) is fields
 
 
-def test_compute_climate_cached_ignores_stale_cache_by_design():
-    # Deliberately not a correctness guarantee -- see climate.py's own docstring. A manually
-    # planted sentinel proves compute_climate_cached really does trust whatever's already in
-    # the cache rather than checking it against current world state.
+@pytest.mark.usefixtures("climate_on")
+def test_compute_climate_cached_trusts_a_current_cache_but_refuses_a_stale_one():
+    # A current cache is trusted rather than checked against world state (see climate.py's own
+    # docstring on the one-step tolerance); one left behind by a step is refused, not returned (#1295).
     world = _world(seed=3, num_plates=8, steps=0)
     sentinel = climate.compute_climate(world)
-    world.climate_cache = sentinel
+    climate.publish_climate(world, sentinel)
     assert climate.compute_climate_cached(world) is sentinel
+    world.steps_taken += 1
+    with pytest.raises(climate.ClimateUnavailable):
+        climate.compute_climate_cached(world)
 
 
 def test_compute_climate_at_higher_density_produces_correctly_shaped_finite_fields():
@@ -207,6 +215,7 @@ def test_compute_climate_at_higher_density_produces_correctly_shaped_finite_fiel
     assert np.all(np.isfinite(fields.precipitation_mm))
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compute_climate_cached_uses_worlds_own_climate_density():
     world = _world(seed=5, num_plates=8, steps=0)
     world.climate_density = 2.0
@@ -251,7 +260,7 @@ def test_moisture_uses_connected_ocean_and_current_advected_sst(monkeypatch):
     from app.hydroclimate import climate_moisture, hydrology
 
     world = World(seed=2, plates=[globe_plate("continental", elevation=-500.0)], climate_density=0.5)
-    monkeypatch.setattr(hydrology, "sample_is_ocean", lambda world, xyz, fallback: xyz[..., 0] > 0)
+    monkeypatch.setattr(hydrology, "sample_is_ocean", lambda world, xyz, fallback, **_: xyz[..., 0] > 0)
     captured = []
 
     def advect(baseline, current_u, current_v, ocean, lat_deg):
@@ -304,6 +313,7 @@ def test_old_climate_moisture_history_pickle_defaults_new_fields():
     assert loaded_history.moisture_layer_count == 1
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compute_climate_uses_cached_earlier_rain_and_round_trips_the_lag():
     from dataclasses import replace
     from app import persistence
@@ -684,8 +694,8 @@ def test_ocean_temperature_uses_shared_radiative_helper():
     np.testing.assert_allclose(ocean[:, 1], expected)
 
 
-def test_paused_climate_keeps_forcing_snapshot_for_renderers():
-    from app import persistence, planet
+def test_paused_climate_is_not_presented_and_is_not_saved():
+    from app import persistence, planet, render_image
 
     plate = globe_plate("continental", elevation=lambda xyz: np.where(xyz[:, 0] > 0, 600.0, -500.0))
     world = World(
@@ -693,26 +703,19 @@ def test_paused_climate_keeps_forcing_snapshot_for_renderers():
         axial_tilt_deg=20.0, obliquity_wobble_deg=10.0, obliquity_wobble_period_years=1000.0,
     )
     fields = climate.compute_climate(world, height=30, width=60)
-    world.climate_cache = fields
+    climate.publish_climate(world, fields)
     assert fields.forcing is not None
     before_tilt = fields.forcing.effective_axial_tilt_deg
-    from app import render_image
-    before_ids = render_image._classify_biome_grid(world)[1]
-    lat = np.array([30.0])
-    lon = np.array([0.0])
-    ocean = np.array([True])
-    before = sea_ice.sample_smooth(world, fields, lat, lon, ocean)
     world.simulate_plate_movement = False
     world.simulate_climate_biomes = False
     step_world(world, 250.0)
     assert world.elapsed_years == 250.0 and world.last_step_years == 250.0
     assert planet.effective_axial_tilt_deg(world) != pytest.approx(before_tilt)
-    after = sea_ice.sample_smooth(world, fields, lat, lon, ocean)
-    np.testing.assert_array_equal(after.temperature_c, before.temperature_c)
-    np.testing.assert_array_equal(after.fraction, before.fraction)
-    np.testing.assert_array_equal(render_image._classify_biome_grid(world)[1], before_ids)
-    assert climate.compute_climate_cached(world) is fields
+    # What a paused world holds no longer describes it, so no reader shows it (#1295).
+    assert climate.climate_availability(world) == "off"
+    with pytest.raises(climate.ClimateUnavailable):
+        render_image._classify_biome_grid(world)
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
-    assert loaded.climate_cache is not None and loaded.climate_cache.forcing == fields.forcing
-    fresh = climate.compute_climate(loaded, height=30, width=60)
-    assert fresh.forcing.effective_axial_tilt_deg != pytest.approx(before_tilt)
+    assert loaded.climate_cache is None and loaded.climate_cache_step is None
+    loaded.simulate_climate_biomes = True
+    assert climate.climate_availability(loaded) == "pending"

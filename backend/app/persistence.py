@@ -154,12 +154,8 @@ def load_world_bytes(data: bytes, *, enforce_size_limits: bool | None = None) ->
     expansion bounds for untrusted upload routes; local callers leave it off."""
     enforced = _ENFORCE_SIZE_LIMITS.get() if enforce_size_limits is None else enforce_size_limits
     if npz_save.is_v5(data):
-        world = npz_save.load_world_v5(data, enforce_size_limits=enforced)
-        is_v5 = True
-    else:
-        world = _load_pickled_world(data)
-        is_v5 = False
-    return _finish_loaded_world(world, is_v5=is_v5)
+        return npz_save.load_world_v5(data, enforce_size_limits=enforced)  # finished by the loader
+    return _finish_loaded_world(_load_pickled_world(data), is_v5=False)
 
 
 def load_world_file(file: BinaryIO, *, enforce_size_limits: bool | None = None) -> World:
@@ -169,12 +165,8 @@ def load_world_file(file: BinaryIO, *, enforce_size_limits: bool | None = None) 
     same backfills."""
     enforced = _ENFORCE_SIZE_LIMITS.get() if enforce_size_limits is None else enforce_size_limits
     if npz_save.is_v5_file(file):
-        world = npz_save.load_world_v5_file(file, enforce_size_limits=enforced)
-        is_v5 = True
-    else:
-        world = _load_pickled_world_file(file)
-        is_v5 = False
-    return _finish_loaded_world(world, is_v5=is_v5)
+        return npz_save.load_world_v5_file(file, enforce_size_limits=enforced)  # finished by the loader
+    return _finish_loaded_world(_load_pickled_world_file(file), is_v5=False)
 
 
 def load_world_name(data: bytes, *, enforce_size_limits: bool | None = None) -> str | None:
@@ -253,8 +245,79 @@ def _restore_incompatible_planet_climate_cache(world: World) -> None:
         return
     from .hydroclimate import climate
 
-    world.climate_cache = None
-    world.climate_cache = climate.rebuild_climate_cache(world, cache, prefer_current_rain=True)
+    climate.discard_climate(world)
+    climate.publish_climate(world, climate.rebuild_climate_cache(world, cache, prefer_current_rain=True))
+
+
+def _reconstructs(world: World, cache) -> bool:
+    """Whether an omitted climate is to be solved again: the save is current and has plates to solve
+    for. A world with neither keeps no revision either, so a revision never stands without a cache."""
+    if cache is not None:
+        return False
+    if not world.plates:
+        world.climate_cache_step = None
+        return False
+    return True
+
+
+def _settle_climate(world: World) -> bool:
+    """Keep or discard the loaded climate cache by the save's own evidence of which plate geometry
+    it describes (GitHub #1295), and return whether an omitted one is to be reconstructed.
+
+    A world that does not simulate climate keeps none, whatever the save holds, and never has one
+    solved. A save that records a revision (`climate_cache_step`) is trusted exactly when it equals
+    `steps_taken`; one that does not (it predates the field) is judged by the routing step and the
+    moisture-history time it carries, and where they contradict the cache the contradiction wins.
+    A matching time alone proves nothing: steps of zero length leave it unchanged. What cannot be
+    verified is dropped, leaving an enabled world pending until one step solves it."""
+    from .hydroclimate import climate
+
+    cache = world.climate_cache
+    steps = int(world.steps_taken)
+    has_revision = "climate_cache_step" in vars(world)
+    revision = world.climate_cache_step if has_revision else None
+    # A malformed revision is corruption whether or not the world simulates climate.
+    if revision is not None and (type(revision) is not int or revision < 0):
+        raise CorruptSaveError(f"save holds a malformed climate revision {revision!r}")
+    if not world.simulate_climate_biomes:
+        climate.discard_climate(world)
+        return False
+    if has_revision:
+        if revision != steps:
+            climate.discard_climate(world)
+            return False
+        return _reconstructs(world, cache)
+    routed = world.hydrology_cache_step
+    history = getattr(cache, "moisture_history", None)
+    contradicted = (routed is not None and routed != steps) or (
+        history is not None and history.elapsed_years != world.elapsed_years
+    )
+    if contradicted:
+        climate.discard_climate(world)
+        return False
+    if routed == steps:
+        world.climate_cache_step = steps
+        return _reconstructs(world, cache)
+    if steps == 0 and world.elapsed_years == 0 and cache is not None:
+        world.climate_cache_step = 0
+        return False
+    climate.discard_climate(world)
+    return False
+
+
+def _rebuild_omitted_climate(world: World, *, is_v5: bool) -> None:
+    """Solve the climate a save omitted (the compact profile, or a save from before it was kept)
+    for the world's current geometry, so the first step after a load starts from a real field. Only
+    reached for a world `_settle_climate` found eligible. A v5 save whose arrays do not fit its own
+    world is corrupt, not a raw compute error."""
+    from .hydroclimate import climate
+
+    try:
+        climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
+    except Exception as exc:  # noqa: BLE001 - inconsistent arrays surface as compute errors
+        if not is_v5 or isinstance(exc, SaveFormatError):
+            raise
+        raise CorruptSaveError(f"v5 save has inconsistent arrays: {exc}") from exc
 
 
 def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
@@ -268,9 +331,11 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
     _drop_retired_state(world)
     _migrate_climate_humidity_units(world)
     _backfill_water_budget(world)
-    # Deliberate order: clamp legacy out-of-range solar first, then decide whether the saved
-    # climate cache was built with an incompatible forcing convention.
+    # Deliberate order: clamp legacy out-of-range solar first, decide from the save's own evidence
+    # whether its climate cache may stay (a cache that may not is gone before anything reads or
+    # rebuilds it), then whether what stays was built with an incompatible forcing convention.
     _migrate_legacy_planet_ranges(world)
+    rebuild_climate = _settle_climate(world)
     _restore_incompatible_planet_climate_cache(world)
     if not is_v5 and world.climate_cache is not None:
         # Legacy pickles keep the prior step's climate snapshot. Refresh only the
@@ -282,6 +347,8 @@ def _finish_loaded_world(world: World, *, is_v5: bool) -> World:
             world, fields.lat_deg, fields.elevation_m, fields.is_ocean,
             fields.air_temperature_c, fields.ocean_temperature_c, fields.precipitation_mm,
         )
+    if rebuild_climate:
+        _rebuild_omitted_climate(world, is_v5=is_v5)
     if is_v5:
         # v5 freeze writes every field the build knows (dropped caches are set to
         # None by the loader, new fields backfilled above), so an unresolvable one

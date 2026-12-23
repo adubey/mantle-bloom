@@ -1,10 +1,14 @@
 import copy
 
 import numpy as np
+import pytest
 
 from app import healpix_grid
 from app.hydroclimate import atmosphere_cfd, climate
 from app.world import generate_world
+
+# Reads the cached climate, which only a world that simulates it has (GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
 
 # Coarse settings throughout -- same rationale as test_world_smoke.py's own
 # _COARSE_KWARGS: these are regression/boundedness checks, not physics-precision tests, so

@@ -8,6 +8,10 @@ from app.world import World, generate_world
 
 from .quad_fixtures import globe_plate, quad_plate
 
+# Most tests here assert climate-grid metrics, which `compute_stats` reports only for a world
+# that simulates climate (#1295); the few about the climate-off case turn it off themselves.
+pytestmark = pytest.mark.usefixtures("climate_on")
+
 _GLOBE_DENSITY = 0.5
 
 
@@ -303,11 +307,11 @@ def test_compute_stats_biome_land_fraction_reads_the_stored_climate_cache_biome_
     # stats.py no longer runs its own classify_biomes -- it reads ClimateFields.biome_ids,
     # the same stored field compute_climate now computes once and every other biome-consuming
     # caller shares (see climate.py). Recomputing the expected fractions directly from
-    # world.climate_cache.biome_ids (populated as a side effect of compute_stats calling
-    # compute_climate_cached) should match stats.py's own result exactly.
+    # world.climate_cache.biome_ids (published beforehand) should match stats.py's own result exactly.
     from app.hydroclimate import biomes
 
     world = _land_and_ocean_world()
+    climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     result = stats.compute_stats(world)
 
     biome_ids = world.climate_cache.biome_ids
@@ -358,21 +362,51 @@ def test_compute_stats_land_fraction_stale_false_when_hydrology_cache_never_popu
     assert result["land_fraction_stale"] is False
 
 
-@pytest.mark.usefixtures("climate_on")
-def test_compute_stats_land_fraction_stale_true_once_climate_is_toggled_off():
-    # End-to-end version of test_world_stepping.py's
-    # test_hydrology_cache_step_freezes_when_climate_toggled_off: once simulate_climate_biomes
-    # is off, world.hydrology_cache stops advancing with world.steps_taken, and
-    # compute_stats's land_fraction_stale must flag exactly that (GitHub issue #121).
+def test_compute_stats_land_fraction_stale_true_when_hydrology_cache_predates_the_step():
+    # `land_fraction` resamples `world.hydrology_cache`'s ocean mask, so a cache that wasn't
+    # rebuilt this step must be flagged (GitHub issue #121).
     from app.world import generate_world, step_world
 
     world = generate_world(seed=10, num_plates=8)
     step_world(world, years=1_000_000)
     assert stats.compute_stats(world)["land_fraction_stale"] is False
 
+    world.hydrology_cache_step = world.steps_taken - 1
+    assert stats.compute_stats(world)["land_fraction_stale"] is True
+
+
+def test_compute_stats_reports_no_climate_grid_metrics_once_climate_is_toggled_off(monkeypatch):
+    # With simulate_climate_biomes off the cached grid describes an earlier plate geometry, so
+    # every grid-derived metric is null (and nothing is "stale": there is nothing to present),
+    # while the node-derived metrics stay exact (#1295). The climate must not be solved for it.
+    from app.world import generate_world, step_world
+
+    world = generate_world(seed=10, num_plates=8)
+    step_world(world, years=1_000_000)
+    full = stats.compute_stats(world)
+    assert full["land_fraction"] is not None
+
     world.simulate_climate_biomes = False
     step_world(world, years=1_000_000)
-    assert stats.compute_stats(world)["land_fraction_stale"] is True
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("climate read while computing stats with climate off")
+
+    monkeypatch.setattr(climate, "compute_climate_cached", refuse)
+    off = stats.compute_stats(world)
+    assert set(off) == set(full)
+    assert off["land_fraction"] is None and off["ocean_fraction"] is None
+    assert off["land_fraction_stale"] is False
+    assert off["land_near_max_elevation_fraction"] is None
+    for prefix, unit in (
+        ("elevation", "m"), ("ocean_depth", "m"), ("land_temperature", "c"), ("air_temperature", "c"),
+        ("ocean_temperature", "c"), ("precipitation", "mm"),
+    ):
+        for statistic in ("min", "max", "mean", "std"):
+            assert off[f"{prefix}_{statistic}_{unit}"] is None
+    assert off["biome_land_fraction"] == {} and off["biome_ocean_fraction"] == {}
+    assert off["hc_mean_m"] is not None
+    assert off["land_fraction_node"] == pytest.approx(full["land_fraction_node"], abs=0.2)
 
 
 @pytest.mark.parametrize(

@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
 
 from . import (
-    auth, billing, body_limit, checkpoint, class_routes, lesson_limits, lesson_params, memory_probe, public_view,
+    auth, billing, body_limit, checkpoint, class_routes, climate_status, lesson_limits, lesson_params, memory_probe, public_view,
     security_headers, users,
 )
 from .frontend_files import mount_frontend
@@ -147,19 +147,22 @@ def _summary(store: checkpoint.CheckpointStore) -> dict | None:
 
 
 def _viewer_summary(saved: dict) -> dict:
-    return {key: saved[key] for key in ("revision", "seed", "elapsed_years")}
+    return {key: saved[key] for key in ("revision", "seed", "elapsed_years", "climate_availability")}
 
 
-def _presentation(record: dict) -> tuple[str, list[float]]:
+def _presentation(record: dict, world: dict | None) -> tuple[str, list[float]]:
+    """The shared view and orientation viewers are shown for `record` and its published `world`
+    summary: the owner's view, except a biome-bearing one falls back to Elevation while the world
+    has no current climate (GitHub #1295), exactly as the simulator itself answers."""
     view = record.get("viewer_view")
-    return (
-        view if view in public_view.GUEST_VIEWS else public_view.GUEST_DEFAULT_VIEW,
-        record.get("viewer_rotation") or list(public_view.GUEST_IDENTITY_ROTATION),
-    )
+    view = view if view in public_view.GUEST_VIEWS else public_view.GUEST_DEFAULT_VIEW
+    if world is not None:
+        view = climate_status.effective_view(view, world.get("climate_availability"))
+    return (view, record.get("viewer_rotation") or list(public_view.GUEST_IDENTITY_ROTATION))
 
 
 def _state(record: dict, world: dict, request: Request, guest_demo: bool = False, *, running: bool = False) -> dict:
-    view, rotation = _presentation(record)
+    view, rotation = _presentation(record, world)
     return {
         "name": record["name"], "world": world, "running": running,
         "is_default": record.get("is_default", False), "view": view, "rotation": rotation,
@@ -179,10 +182,11 @@ def _snapshot(
     entry = store.load_viewer_image()
     if entry is None or entry.get("generation") != generation:
         return None
-    view, rotation = _presentation(record)
+    view, rotation = _presentation(record, world)
     expected = {
         "seed": world["seed"], "elapsed_years": world["elapsed_years"], "view": view, "rotation": rotation,
         "width": public_view.GUEST_DEFAULT_WIDTH, "height": public_view.GUEST_DEFAULT_HEIGHT,
+        "climate_availability": world["climate_availability"],
     }
     if entry["key"] != expected or store.world_generation() != generation:
         return None
@@ -324,7 +328,7 @@ async def _current_state(world_id: str, request: Request, guest_demo: bool) -> d
 
 async def _preview(world_id: str, request: Request, revision: str, view: str, rotation: str) -> Response:
     record, store = _public_record(world_id)
-    saved_view, saved_rotation = _presentation(record)
+    saved_view, saved_rotation = _presentation(record, _summary(store))
     try:
         matching_rotation = [float(value) for value in rotation.split(",")] == saved_rotation
     except ValueError:
@@ -346,7 +350,7 @@ async def _preview(world_id: str, request: Request, revision: str, view: str, ro
     if active is not None and not _matches_active_preview(active, revision, saved_view, saved_rotation):
         raise HTTPException(404, "no such public preview")
     current, current_store = _public_record(world_id)
-    if _presentation(current) != (saved_view, saved_rotation) or _summary(current_store) != snapshot[0]:
+    if _presentation(current, _summary(current_store)) != (saved_view, saved_rotation) or _summary(current_store) != snapshot[0]:
         raise HTTPException(404, "no such public preview")
     return Response(png, media_type="image/png", headers=_NO_STORE)
 
@@ -373,7 +377,7 @@ async def _warm_world(world_id: str, request: Request) -> Response:
 async def _step(world_id: str, request: Request, guest_demo: bool = False) -> Response:
     worker = request.app.state.worker
     if not worker.running:
-        _, store = _public_record(world_id, include_running=True)
+        record, store = _public_record(world_id, include_running=True)
         if not store.world_path.is_file():
             raise HTTPException(404, "no such public world")
         # Exhausted and stale requests can be answered from committed metadata.
@@ -391,7 +395,10 @@ async def _step(world_id: str, request: Request, guest_demo: bool = False) -> Re
                 return await _proxy(request)
             remaining = public_view.steps_remaining(request, auth.load_config(request), guest_demo)
             if payload.revision != world["revision"]:
-                return JSONResponse({"world": world, "computed": False, "steps_remaining": remaining})
+                return JSONResponse({
+                    "world": world, "computed": False, "steps_remaining": remaining,
+                    "view": _presentation(record, world)[0],
+                })
             if remaining == 0:
                 raise HTTPException(429, "step allowance used up")
     return await _proxy(request)
@@ -531,7 +538,12 @@ async def _overlay(
     limit = public_view.GUEST_MAX_RENDER_PX
     if not (1 <= width <= limit and 1 <= height <= limit):
         raise HTTPException(400, f"width/height must be in [1, {limit}]")
-    _public_record(world_id, include_running=True)
+    _, store = _public_record(world_id, include_running=True)
+    # A running worker is the authority: its checkpointed summary can lag a change it just made.
+    availability = None if request.app.state.worker.running else (_summary(store) or {}).get("climate_availability")
+    # A sleeping world's saved summary already says it has no climate: refuse without waking it.
+    if layer in climate_status.CLIMATE_OVERLAY_LAYERS and availability is not None and availability != "available":
+        return JSONResponse({"detail": climate_status.unavailable_detail(availability)}, status_code=409, headers=_NO_STORE)
     return await _proxy(request)
 
 

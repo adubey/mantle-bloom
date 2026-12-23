@@ -1153,6 +1153,7 @@ def _reset_world_caches(world: "World") -> None:
     but its snapshot was sampled from the line nodes; recomputing it is cheap."""
     for name in (
         "climate_cache",
+        "climate_cache_step",
         "hydrology_cache",
         "hydrology_cache_step",
         "erosion_cache",

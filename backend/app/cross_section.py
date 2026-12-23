@@ -915,7 +915,7 @@ def _sample_fields(world, points: np.ndarray) -> tuple[dict[str, np.ndarray], np
 def _biome_colors(world, points: np.ndarray, elevations: np.ndarray) -> np.ndarray:
     """Sample the current climate map's natural palette, falling back to latitude/elevation."""
     try:
-        climate_fields = climate.compute_climate_cached(world)
+        climate_fields = climate.require_climate(world)
         lat_rad, lon_rad = geometry.xyz_to_latlon(points)
         grid_height, grid_width = climate_fields.biome_ids.shape
         # Bilinear in display colour: biome ids are categorical, their colours are not (#702).
@@ -929,7 +929,7 @@ def _biome_colors(world, points: np.ndarray, elevations: np.ndarray) -> np.ndarr
         upper = grid[rows, west] * (1.0 - col_t) + grid[rows, east] * col_t
         lower = grid[next_rows, west] * (1.0 - col_t) + grid[next_rows, east] * col_t
         return upper * (1.0 - row_t) + lower * row_t
-    except (AttributeError, ValueError):
+    except (AttributeError, ValueError, climate.ClimateUnavailable):
         lat, _ = geometry.xyz_to_latlon(points)
         cold = np.clip((np.abs(np.degrees(lat)) - 35.0) / 50.0, 0.0, 1.0)
         green = np.clip(1.0 - np.maximum(elevations, 0.0) / 5000.0, 0.35, 1.0)

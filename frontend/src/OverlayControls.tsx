@@ -9,6 +9,7 @@ import {
   type MapOverlay,
   type ScalarOverlay,
 } from "./mapOverlays";
+import { overlayNeedsClimate } from "./climateAvailability";
 import {
   TESSELLATED_LINE_OPTIONS,
   type TessellatedLineLayer,
@@ -19,12 +20,26 @@ interface Props {
   overlays: MapOverlay[];
   onChange: (overlays: MapOverlay[]) => void;
   disabled?: boolean;
+  // Why the climate overlays can't be used right now (see climateAvailability.ts), or null/absent
+  // when they can. They stay listed but disabled, with this as their explanation (#1295).
+  climateMessage?: string | null;
+}
+
+interface Option {
+  id: string;
+  label: string;
+  disabled?: boolean;
+}
+
+// An option's disabled flag and tooltip when it needs a climate that isn't there.
+function climateGate(needsClimate: boolean, message: string | null | undefined): Pick<Option, "disabled"> & { title?: string } {
+  return needsClimate && message ? { disabled: true, title: message } : {};
 }
 
 const ROW_LABEL: CSSProperties = { display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" };
 
-function summarizeSelected(options: { id: string; label: string }[], isChecked: (id: string) => boolean): string {
-  const on = options.filter(({ id }) => isChecked(id));
+function summarizeSelected(options: Option[], isChecked: (id: string) => boolean): string {
+  const on = options.filter(({ id, disabled }) => !disabled && isChecked(id));
   if (on.length === 0) return "Overlays: none";
   if (on.length === 1) return `Overlays: ${on[0].label}`;
   return `Overlays: ${on.length} on`;
@@ -36,7 +51,7 @@ function CheckboxDropdown({
   onToggle,
   disabled,
 }: {
-  options: { id: string; label: string }[];
+  options: (Option & { title?: string })[];
   isChecked: (id: string) => boolean;
   onToggle: (id: string, checked: boolean) => void;
   disabled?: boolean;
@@ -101,11 +116,12 @@ function CheckboxDropdown({
             boxShadow: "0 6px 18px rgba(0, 0, 0, 0.45)",
           }}
         >
-          {options.map(({ id, label }) => (
-            <label key={id} style={ROW_LABEL}>
+          {options.map(({ id, label, disabled: optionDisabled, title }) => (
+            <label key={id} style={{ ...ROW_LABEL, ...(optionDisabled ? { opacity: 0.5 } : {}) }} title={title}>
               <input
                 type="checkbox"
-                checked={isChecked(id)}
+                checked={!optionDisabled && isChecked(id)}
+                disabled={optionDisabled}
                 onChange={(e) => onToggle(id, e.target.checked)}
               />
               {label}
@@ -121,10 +137,12 @@ function ShadingSelect({
   value,
   onChange,
   disabled,
+  climateMessage,
 }: {
   value: ScalarOverlay | null;
   onChange: (next: ScalarOverlay | null) => void;
   disabled?: boolean;
+  climateMessage?: string | null;
 }) {
   return (
     <select
@@ -136,7 +154,7 @@ function ShadingSelect({
     >
       <option value="">Orbital view</option>
       {SCALAR_OVERLAYS.map(({ id, label }) => (
-        <option key={id} value={id}>
+        <option key={id} value={id} {...climateGate(true, climateMessage)}>
           {label}
         </option>
       ))}
@@ -148,8 +166,9 @@ function ShadingSelect({
 // the shading (one translucent wash at a time, since two washes mix into colours neither
 // legend describes; "Orbital view" is the plain map, as seen from orbit) and an "Overlays"
 // dropdown of checkboxes for the lines and arrows, which stack.
-export function OverlayPicker({ overlays, onChange, disabled }: Props) {
+export function OverlayPicker({ overlays, onChange, disabled, climateMessage }: Props) {
   const scalar = activeScalarOverlay(overlays);
+  const lineOptions = LINE_OVERLAYS.map((option) => ({ ...option, ...climateGate(overlayNeedsClimate(option.id), climateMessage) }));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>
@@ -157,9 +176,10 @@ export function OverlayPicker({ overlays, onChange, disabled }: Props) {
         value={scalar}
         onChange={(next) => onChange(withScalarOverlay(overlays, next))}
         disabled={disabled}
+        climateMessage={climateMessage}
       />
       <CheckboxDropdown
-        options={LINE_OVERLAYS}
+        options={lineOptions}
         isChecked={(id) => overlays.includes(id as LineOverlay)}
         onToggle={(id, checked) => onChange(withLineOverlay(overlays, id as LineOverlay, checked))}
         disabled={disabled}
@@ -174,20 +194,27 @@ export function TessellatedLinePicker({
   lines,
   onChange,
   disabled,
+  climateMessage,
 }: {
   lines: TessellatedLines;
   onChange: (next: TessellatedLines) => void;
   disabled?: boolean;
+  climateMessage?: string | null;
 }) {
+  const lineOptions = TESSELLATED_LINE_OPTIONS.map((option) => ({
+    ...option,
+    ...climateGate(overlayNeedsClimate(option.id as MapOverlay), climateMessage),
+  }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 6 }}>
       <ShadingSelect
         value={lines.shading}
         onChange={(shading) => onChange({ ...lines, shading })}
         disabled={disabled}
+        climateMessage={climateMessage}
       />
       <CheckboxDropdown
-        options={TESSELLATED_LINE_OPTIONS}
+        options={lineOptions}
         isChecked={(id) => lines[id as TessellatedLineLayer]}
         onToggle={(id, checked) => onChange({ ...lines, [id as TessellatedLineLayer]: checked })}
         disabled={disabled}
@@ -199,14 +226,14 @@ export function TessellatedLinePicker({
 // /view's strip above the map (#1132): the shared map itself (`baseLabel`) and each overlay over
 // it are the choices of one "Views" radio group, so the guest page shows one thing at a time
 // with one legend, and the strip wraps cleanly on a phone.
-export function ViewPicker({ overlays, onChange, disabled, baseLabel }: Props & { baseLabel: string }) {
+export function ViewPicker({ overlays, onChange, disabled, baseLabel, climateMessage }: Props & { baseLabel: string }) {
   const name = useId();
   const current = overlays.length > 0 ? overlays[overlays.length - 1] : null;
-  const choices: { id: MapOverlay | null; label: string }[] = [
+  const choices: { id: MapOverlay | null; label: string; disabled?: boolean; title?: string }[] = [
     { id: null, label: baseLabel },
     ...SCALAR_OVERLAYS,
     ...LINE_OVERLAYS,
-  ];
+  ].map((choice) => ({ ...choice, ...climateGate(choice.id !== null && overlayNeedsClimate(choice.id), climateMessage) }));
   return (
     <fieldset
       disabled={disabled}
@@ -218,9 +245,15 @@ export function ViewPicker({ overlays, onChange, disabled, baseLabel }: Props & 
         aria-label="Views"
         style={{ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 14, rowGap: 4 }}
       >
-        {choices.map(({ id, label }) => (
-          <label key={id ?? "none"} style={ROW_LABEL}>
-            <input type="radio" name={name} checked={current === id} onChange={() => onChange(id ? [id] : [])} />
+        {choices.map(({ id, label, disabled: choiceDisabled, title }) => (
+          <label key={id ?? "none"} style={{ ...ROW_LABEL, ...(choiceDisabled ? { opacity: 0.5 } : {}) }} title={title}>
+            <input
+              type="radio"
+              name={name}
+              checked={current === id}
+              disabled={choiceDisabled}
+              onChange={() => onChange(id ? [id] : [])}
+            />
             {label}
           </label>
         ))}

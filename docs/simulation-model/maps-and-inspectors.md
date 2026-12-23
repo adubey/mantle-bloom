@@ -16,6 +16,8 @@ The **elevation** view shows height and depth with colour and shading. It is the
 
 The climate views show temperature, rain, wind, currents, and humidity one at a time. They all come from the same worked-out moment, so they agree with each other. The wind and current views draw a few long smooth arrows along the main flow instead of one stubby arrow per cell. Long arrows are easier to read, but they are a smoothed sketch of the true flow, so trust them most in open country and open ocean.
 
+A world only has that moment while it works climate out. Turn **climate and biomes** off in Controls and the world keeps moving its plates and reshaping its land, but its weather stops, so the last weather no longer fits the land. The app then does not show it: the biome, combined, and climate views are unavailable (the app falls back to the elevation map, and says why), the point inspector leaves climate rows blank, and lakes, rivers, and oceans drawn from the old weather disappear from the maps. The land, plates, and glaciers keep drawing. Turning climate back on does not bring the old weather back. The world is marked as waiting, and one step with climate on works out weather for where the land is now.
+
 Deeper views show one hidden thing at a time: plates, crust thickness, mantle-layer thickness, plumes, cratons, resources, and soil quality. The lithosphere page explains the rock views. Debug views exist too, such as one that colours each patch by whether it gained or lost height last step, and one that colours it by which process last touched it. Those two are the fastest way to see erosion and mountain building pull in opposite directions.
 
 ## Finding the inspectors

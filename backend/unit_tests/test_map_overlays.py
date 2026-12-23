@@ -6,10 +6,17 @@ from PIL import Image
 from app import map_overlays, public_view, render_image
 from app.world import generate_world
 
+from .conftest import climate_enabled
+
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
+
 
 @pytest.fixture(scope="module")
 def world():
-    return generate_world(seed=3, num_plates=4, node_density=0.5, climate_density=0.5, cratons_first=False)
+    with climate_enabled():  # set up before the function-scoped `climate_on` runs
+        return generate_world(seed=3, num_plates=4, node_density=0.5, climate_density=0.5, cratons_first=False)
 
 
 def _rgba(world, layer, projection="eckert4", width=400, height=222):

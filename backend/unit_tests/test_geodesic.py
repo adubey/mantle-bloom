@@ -92,6 +92,7 @@ def test_unknown_frequency_choice_is_not_silently_accepted():
     assert 7 not in geodesic.FREQUENCY_CHOICES  # main.py's /world/export_hexgrid rejects this
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_export_hexgrid_against_a_real_world():
     world = generate_world(seed=3, num_plates=8)
     result = geodesic.export_hexgrid(world, frequency=8)
@@ -112,6 +113,7 @@ def test_export_hexgrid_against_a_real_world():
         assert isinstance(tile["is_ocean"], bool)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_export_hexgrid_on_an_empty_world_still_returns_every_tile():
     from app.world import World
 

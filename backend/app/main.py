@@ -22,7 +22,7 @@ from typing import Literal
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from scipy.spatial import cKDTree
 
@@ -44,6 +44,7 @@ from . import (
     billing,
     body_limit,
     checkpoint,
+    climate_status,
     client_animation,
     client_frames,
     continent_layout,
@@ -142,6 +143,17 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Mantle-Bloom", lifespan=_lifespan)
+
+
+@app.exception_handler(climate.ClimateUnavailable)
+def _climate_unavailable_handler(_request: Request, exc: climate.ClimateUnavailable) -> JSONResponse:
+    """A read that needs the climate was made while the world has none describing its current
+    plate geometry: `409` with a machine-readable code and the recovery step (GitHub #1295)."""
+    return JSONResponse(status_code=409, content={"detail": climate_unavailable_detail(exc)})
+
+
+def climate_unavailable_detail(exc: climate.ClimateUnavailable) -> dict:
+    return climate_status.unavailable_detail(exc.availability)
 
 # FRONTEND_PORT lets bin/restart.sh --frontend-port point CORS at a non-default frontend
 # port; 5174 stays allowed alongside it since that's Vite dev's own fallback when its primary
@@ -684,6 +696,23 @@ def _viewer_view(session: WorldSession) -> str:
     return view if view in public_view.GUEST_VIEWS else public_view.GUEST_DEFAULT_VIEW
 
 
+def _viewer_effective_view(session: WorldSession) -> str:
+    """The shared map view viewers are actually shown (GitHub #1295): the owner's choice, except a
+    biome-bearing one falls back to Elevation while the published world has no current climate. The
+    owner's choice itself (`_viewer_view`, what the record keeps and the PATCH sets) never changes,
+    so it comes back when the climate does."""
+    summary = session.feed.summary()
+    availability = None if summary is None else summary.get("climate_availability")
+    return climate_status.effective_view(_viewer_view(session), availability)
+
+
+def _published_climate_availability(session: WorldSession) -> str | None:
+    """Whether the world viewers are shown has a current climate, as last published with its
+    revision (None before a world is published)."""
+    summary = session.feed.summary()
+    return None if summary is None else summary.get("climate_availability")
+
+
 def _viewer_rotation(session: WorldSession):
     """The shared /view orientation for this world (#755), as render_image
     takes it: the owner's 9 floats, or the identity when none was chosen."""
@@ -711,6 +740,8 @@ def _viewer_image_key(session: WorldSession, world, view: str, width: int, heigh
         "width": width,
         "height": height,
         "rotation": _viewer_rotation_list(session),
+        # The same age can be shown with or without a climate (#1295): they are different images.
+        "climate_availability": climate.climate_availability(world),
     }
 
 
@@ -779,6 +810,7 @@ def _disk_viewer_image(session: WorldSession, view: str, width: int, height: int
         "width": width,
         "height": height,
         "rotation": _viewer_rotation_list(session),
+        "climate_availability": summary.get("climate_availability"),
     }
     if any(key.get(name) != value for name, value in expected.items()):
         return None
@@ -802,7 +834,7 @@ def _prerender_viewer_image(session: WorldSession) -> None:
         return
     try:
         revision = session.feed.revision()
-        view = _viewer_view(session)
+        view = _viewer_effective_view(session)
         image_base64 = render_image.render_png_base64(
             world,
             public_view.GUEST_PROJECTION,
@@ -893,6 +925,9 @@ def _summary(session: WorldSession, world: World) -> dict:
         "seed": world.seed,
         "elapsed_years": world.elapsed_years,
         "num_plates": len(world.plates),
+        # Whether the world has a climate for its current geometry (GitHub #1295): the viewers
+        # disable the biome and climate views and layers while it is not "available".
+        "climate_availability": climate.climate_availability(world),
         "surface": persistence.world_surface(world),
         "surface_conversion": world.surface_conversion,
         # Full current log (bounded, see world.MAX_EVENT_LOG_LENGTH) every time -- simpler
@@ -941,7 +976,7 @@ def _line_layers_payload(world: World, layers: ClientRenderRequest) -> dict:
     helpers), for a client-rendered recording frame (#1166). Layers that are off are omitted."""
     payload: dict = {}
     if layers.rivers or layers.coastline:
-        lines = _empty_river_lines() if world.hydrology_cache is None else {
+        lines = _empty_river_lines() if hydrology.display_cache(world) is None else {
             "coastline_segments": _coastline_segments_json(world), "map_rivers": _map_rivers_json(world),
         }
         if layers.rivers:
@@ -1196,7 +1231,7 @@ def _patch_world_locked(session: WorldSession, req: PatchWorldRequest) -> dict:
                 _registry.set_default(None)
         _apply_viewer_patch(session, req)
         if _hosted_worker and req.is_public is True and not session.is_default and session.world is not None:
-            view_key = (_viewer_view(session), public_view.GUEST_DEFAULT_WIDTH, public_view.GUEST_DEFAULT_HEIGHT)
+            view_key = (_viewer_effective_view(session), public_view.GUEST_DEFAULT_WIDTH, public_view.GUEST_DEFAULT_HEIGHT)
             if session.public_renders.get(session.feed.revision(), view_key) is None:
                 _prerender_viewer_image(session)
         session.touch()
@@ -1987,6 +2022,7 @@ def render(
         elapsed_years = 0.0
         with session.lock:
             world = _require_world(session)
+            _require_climate_for_view(world, view)
             custom_options = show_mountains or show_plains_plateaus or not smooth_sea_ice or not soft_sea_ice_edge
             cached = _admin_preview(session, projection, view, width, height, view_rotation, custom_options)
             if cached is not None:
@@ -2026,6 +2062,7 @@ def render(
 
     with session.lock:
         world = _require_world(session)
+        _require_climate_for_view(world, view)
         custom_options = show_mountains or show_plains_plateaus or not smooth_sea_ice or not soft_sea_ice_edge
         cached = _admin_preview(session, projection, view, width, height, view_rotation, custom_options)
         if cached is None:
@@ -2036,9 +2073,16 @@ def render(
         return {"projection": projection, "elapsed_years": world.elapsed_years, "image_base64": cached}
 
 
+def _require_climate_for_view(world: World, view: str) -> None:
+    """Refuse a view drawn from the climate before any cached or native shortcut can serve one
+    that is no longer current (GitHub #1295)."""
+    if render_image.view_needs_climate(view):
+        climate.require_climate_available(world)
+
+
 def _admin_preview(session, projection, view, width, height, rotation, has_relief_overlays) -> str | None:
     if not (_hosted_worker and session.is_public and projection == public_view.GUEST_PROJECTION
-            and view == _viewer_view(session) and not has_relief_overlays
+            and view == _viewer_effective_view(session) and not has_relief_overlays
             and np.array_equal(rotation, _viewer_rotation(session))):
         return None
     entry = session.public_renders.get(session.feed.revision(), (view, width, height))
@@ -2084,6 +2128,8 @@ def globe(
         raise HTTPException(status_code=400, detail=f"unknown globe field {field!r}; choices are {globe_mesh.FIELDS}")
     with session.lock:
         world = _require_world(session)
+        if field in globe_mesh.CLIMATE_FIELDS:
+            climate.require_climate_available(world)  # before building a mesh it could not use
         payload = _globe_payload(world, world_id, field, smooth_sea_ice, soft_sea_ice_edge, terrain_relief)
     return Response(content=payload, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
@@ -2279,6 +2325,10 @@ def _animate_message_line(
             (s for s in reversed(world.stats_history) if s.get("elapsed_years") == elapsed_years),
             world.stats_history[-1] if world.stats_history else None,
         )
+        if climate.climate_availability(world) != "available":
+            # The row could have been recorded before the climate was lost (a queued edit may have
+            # turned it off after this frame's step): its climate metrics would pass as current.
+            stats_snap = stats.without_grid_metrics(stats_snap)
         progress_payload = {
             "type": "progress",
             "frame": frame,
@@ -2384,6 +2434,7 @@ def _make_animation_stream(session, world, req: AnimateRequest, view_rotation, j
             req.step_years, req.steps_per_frame, req.num_frames,
             step_fn=step_fn, stop_event=job.stop_event,
             on_step_timing=job.set_seconds_per_step, on_frame_boundary=on_frame_boundary,
+            halt_event=job.halt_event,
         )
     return render_image.stream_animation_mp4(
         world, req.projection, req.view, req.width, req.height, view_rotation,
@@ -2434,6 +2485,7 @@ def _run_animation_worker(
                 boundary[1] = boundary_elapsed
                 _record_frame_checkpoint_locked(session, world, anim_spec, frame_num)
                 _apply_pending_controls_locked(session, world)
+                _stop_if_climate_lost(world, req, job)
                 session.set_controls_snapshot(_controls_state(world))
 
             animation = _make_animation_stream(
@@ -2482,6 +2534,7 @@ def _run_animation_worker(
                 acquired = True
                 if not already_checkpointed:
                     _apply_pending_controls_locked(session, world)
+                    _stop_if_climate_lost(world, req, job)
                     session.set_controls_snapshot(_controls_state(world))
         except Exception as exc:  # noqa: BLE001 -- status is already 200, so surface it as a data line
             _logger.exception(
@@ -2537,6 +2590,44 @@ def _client_render_summary(req: AnimateRequest) -> dict | None:
     return {**req.client_render.params(), "width": req.width, "height": req.height, "rotation": req.rotation}
 
 
+def _animation_needs_climate(req: AnimateRequest) -> bool:
+    """Whether a recording draws the climate: a biome-bearing or climate view, or a tessellated one
+    whose field or layers are (GitHub #1295)."""
+    if req.view in TESSELLATED_VIEW_FIELDS:
+        layers = req.client_render.map_layers() if req.client_render is not None else set()
+        return (
+            TESSELLATED_VIEW_FIELDS[req.view] in globe_mesh.CLIMATE_FIELDS
+            or any(layer in map_overlays.CLIMATE_OVERLAY_LAYERS for layer in layers)
+        )
+    return render_image.view_needs_climate(req.view)
+
+
+def _require_climate_for_animation(session: WorldSession, req: AnimateRequest) -> None:
+    """Refuse a recording of the climate before reserving the world or opening the stream, when the
+    world has none: nothing would be drawn, and a `409` is better than a stream that fails on its
+    first frame. A climate lost mid-run (a queued Controls edit) ends the run at the next frame
+    boundary, keeping the frames already drawn."""
+    if not _animation_needs_climate(req):
+        return
+    world = session.world
+    if world is not None:
+        climate.require_climate_available(world)
+    elif session.deferred_summary is not None:
+        # A world not loaded yet answers from its saved summary, as the hosted proxy does.
+        availability = session.deferred_summary.get("climate_availability")
+        if availability is not None and availability != "available":
+            raise climate.ClimateUnavailable(availability)
+
+
+def _stop_if_climate_lost(world: World, req: AnimateRequest, job) -> None:
+    """End a recording of the climate cleanly, before it steps again, when a queued Controls edit
+    just turned climate off: the next step would run with no climate to draw, advancing the world
+    past the last frame it can show. Frames already drawn are kept, as for a stop (GitHub #1295)."""
+    if _animation_needs_climate(req) and climate.climate_availability(world) != "available":
+        # A browser-rendered run keeps the frames it has already published; a stop would drop them.
+        (job.halt_event if req.client_render is not None else job.stop_event).set()
+
+
 @app.post("/worlds/{world_id}/animate")
 def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
     """The "File > Make Animation" action: starts a server-side background animation job
@@ -2576,6 +2667,20 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
         )
     _require_valid_step_years(req.step_years, field="step_years")
     view_rotation = _parse_view_rotation(req.rotation)
+    try:
+        _require_climate_for_animation(session, req)
+    except climate.ClimateUnavailable:
+        # While a step holds the world its climate is mid-update, so "unavailable" is not a stable
+        # answer: the busy refusal, which the reservation below would give, takes precedence.
+        # A run step or a guest step holds the world without reserving an operation, and its
+        # climate is just as mid-update.
+        if (
+            session.operation_busy()
+            or session.guest_steps.busy()
+            or (session.runner is not None and session.runner.stepping())
+        ):
+            raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress") from None
+        raise
 
     initial_elapsed = session.world.elapsed_years if session.world is not None else (
         float(session.deferred_summary.get("elapsed_years", 0.0)) if session.deferred_summary else 0.0
@@ -2890,6 +2995,17 @@ def _apply_planet_controls(world: World, req: ControlsRequest) -> None:
         world.moon_count = int(req.moon_count)
 
 
+# The controls that change what a climate solve produces: an edit that moves one of these on a world
+# that has a current climate re-solves it at once, so the maps follow the slider. No other edit
+# solves one, and neither does a request that repeats the values the world already has.
+_CLIMATE_FORCING_CONTROLS = (
+    "sea_level_m", "solar_multiplier", "ice_age_period_years", "wind_model", "water_inventory_multiplier",
+    "atmosphere_pressure_bar", "greenhouse_optical_depth", "star_temperature_k", "obliquity_wobble_deg",
+    "obliquity_wobble_period_years", "moon_count", "moon_size_earth_moons", "day_length_hours",
+    "year_length_earth_years",
+)
+
+
 def _apply_controls_locked(
     session: WorldSession,
     world: World,
@@ -2898,6 +3014,10 @@ def _apply_controls_locked(
 ) -> dict:
     """Apply validated control updates to `world` and `session`; caller holds session.lock."""
     _validate_controls_apply(world, req)
+    # Whether the world's climate is current before this edit: only such a world is re-solved
+    # after a forcing edit, and a direct and a queued edit follow the same rule (#1295).
+    had_current_climate = climate.climate_availability(world) == "available"
+    forcing_before = {name: getattr(world, name) for name in _CLIMATE_FORCING_CONTROLS}
     # Water is applied before sea level; if both are supplied, the level view wins last.
     _apply_planet_controls(world, req)
     if req.sea_level_m is not None:
@@ -2917,6 +3037,11 @@ def _apply_controls_locked(
         world.simulate_plate_movement = req.simulate_plate_movement
     if req.simulate_climate_biomes is not None:
         world.simulate_climate_biomes = req.simulate_climate_biomes
+        if not req.simulate_climate_biomes:
+            # Turning climate off drops the climate it had: it stops being solved, so keeping it
+            # would let it be shown, or enabled again, as if it were current. Turning it back on
+            # solves nothing; the climate is pending until a step solves it.
+            climate.discard_climate(world)
     _apply_time_controls(world, req)
     if req.wind_model is not None:
         world.wind_model = req.wind_model
@@ -2936,7 +3061,11 @@ def _apply_controls_locked(
         world.debug_diagnostics = req.debug_diagnostics
     for name, value in tuning_updates.items():
         setattr(world, name, float(value))
-    world.climate_cache = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
+    if (
+        had_current_climate and world.simulate_climate_biomes
+        and any(getattr(world, name) != forcing_before[name] for name in _CLIMATE_FORCING_CONTROLS)
+    ):
+        climate.publish_climate(world, climate.compute_climate(world, *climate.grid_dimensions(world.climate_density)))
     state = _controls_state(world)
     session.set_controls_snapshot(state)
     session.set_last_controls_error(None)
@@ -3501,12 +3630,13 @@ def fault_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
 def sample_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     """Sample terrain and surface climate in the unrotated frame, including D6/D7 ice."""
     session = _session_or_404(world_id)
-    world = _require_world(session)
     if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
         raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
     with session.lock:
+        world = _require_world(session)
         surface = render_image.sample_surface_at(world, lat_deg, lon_deg)
-    return {"lat_deg": lat_deg, "lon_deg": lon_deg, **surface}
+        availability = climate.climate_availability(world)
+    return {"lat_deg": lat_deg, "lon_deg": lon_deg, **surface, "climate_availability": availability}
 
 
 @app.get("/worlds/{world_id}/rivers")
@@ -3524,12 +3654,14 @@ def list_rivers(world_id: str) -> dict:
     (climate_cache/hydrology_cache are None until erosion.py runs once). Un-rotated/
     true-frame throughout, same as /worlds/{world_id}/plates. `404` if no world has been generated yet."""
     world = _require_world(_session_or_404(world_id))
-    if world.hydrology_cache is None:
+    # Only a routing that describes the current plate geometry is drawn (hydrology.display_cache).
+    hydro = hydrology.display_cache(world)
+    if hydro is None:
         return {"elapsed_years": world.elapsed_years, "rivers": [], **_empty_river_lines()}
-    rivers = hydrology.group_rivers(world.hydrology_cache)
+    rivers = hydrology.group_rivers(hydro)
     return {
         "elapsed_years": world.elapsed_years,
-        "rivers": [_river_summary(world.hydrology_cache, river, i) for i, river in enumerate(rivers)],
+        "rivers": [_river_summary(hydro, river, i) for i, river in enumerate(rivers)],
         "coastline_segments": _coastline_segments_json(world),
         "map_rivers": _map_rivers_json(world),
     }
@@ -3546,11 +3678,12 @@ def river_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     world = _require_world(_session_or_404(world_id))
     if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
         raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    if world.hydrology_cache is None:
+    hydro = hydrology.display_cache(world)
+    if hydro is None:
         return {"river_id": None}
     query_xyz = geometry.latlon_to_xyz(np.radians(lat_deg), np.radians(lon_deg))
-    rivers = hydrology.group_rivers(world.hydrology_cache)
-    return {"river_id": hydrology.river_at(world.hydrology_cache, rivers, query_xyz)}
+    rivers = hydrology.group_rivers(hydro)
+    return {"river_id": hydrology.river_at(hydro, rivers, query_xyz)}
 
 
 @app.get("/worlds/{world_id}/lakes")
@@ -3570,7 +3703,7 @@ def list_lakes(world_id: str) -> dict:
     reason `/worlds/{world_id}/rivers` includes it: this view draws no filled backdrop of its own. Both are
     `[]` before the first step. `404` if no world has been generated yet."""
     world = _require_world(_session_or_404(world_id))
-    fields = world.hydrology_cache
+    fields = hydrology.display_cache(world)
     if fields is None:
         return {"elapsed_years": world.elapsed_years, "lakes": [], "coastline_segments": []}
     forest = fields.lake_forest
@@ -3608,7 +3741,7 @@ def lake_at(world_id: str, lat_deg: float, lon_deg: float) -> dict:
     world = _require_world(_session_or_404(world_id))
     if not (np.isfinite(lat_deg) and np.isfinite(lon_deg)):
         raise HTTPException(status_code=400, detail="lat_deg/lon_deg must be finite")
-    fields = world.hydrology_cache
+    fields = hydrology.display_cache(world)
     if fields is None or len(fields.points) == 0:
         return {"kind": "no_basin", "basin": None}
 
@@ -3651,7 +3784,7 @@ def list_stranded_basins(world_id: str) -> dict:
     `hydrology_cache` itself). `stranded_basins` is `[]` before the first step. `404` if no
     world has been generated yet."""
     world = _require_world(_session_or_404(world_id))
-    fields = world.hydrology_cache
+    fields = hydrology.display_cache(world)
     if fields is None or len(fields.points) == 0:
         return {"elapsed_years": world.elapsed_years, "sea_level_m": world.sea_level_m, "stranded_basins": []}
     basins = stranded_basins.find_stranded_basins(
@@ -4039,7 +4172,8 @@ _public_router = public_routes.PublicRoutes(public_routes.PublicRouteServices(
     guest_allowance=lambda request, guest_demo: _guest_allowance(request, guest_demo),
     hydrate_locked=lambda session: _hydrate_locked(session),
     require_world=lambda session: _require_world(session),
-    viewer_view=lambda session: _viewer_view(session),
+    viewer_view=lambda session: _viewer_effective_view(session),
+    climate_availability=lambda session: _published_climate_availability(session),
     viewer_rotation=lambda session: _viewer_rotation(session),
     viewer_rotation_list=lambda session: _viewer_rotation_list(session),
     step_progress=lambda session: _public_step_progress(session),

@@ -21,7 +21,7 @@ def test_stopped_checkpoint_restores_on_demand_with_the_same_revision(tmp_path, 
 
     _, _, store = _checkpoint(tmp_path, monkeypatch)
     store.save_world(World(seed=7, elapsed_years=100_000))
-    store.save_hosted_summary({"revision": REVISION, "seed": 7, "elapsed_years": 100_000})
+    store.save_hosted_summary({"revision": REVISION, "seed": 7, "elapsed_years": 100_000, "climate_availability": "off"})
     monkeypatch.setattr(main, "_hosted_worker", True)
     session = main._wire_session(WorldSession(WORLD_ID, "Sleep test", is_public=True))
     session.checkpoint_store = store

@@ -13,6 +13,10 @@ from app.world import World, generate_world, step_world
 from .quad_fixtures import quad_plate
 from .river_fixtures import spill_hop_fields
 
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
+
 
 
 @pytest.mark.parametrize("channels", [1, 3])
@@ -1495,7 +1499,7 @@ def test_combined_view_draws_sea_color_for_a_sea_tier_lake_not_plain_lake_color(
     all_points, _elev, _owner = render_image.plates.collect_all_points(world.plates)
     lake_depth = np.full(len(all_points), 50.0)
     monkeypatch.setattr(render_image.plates, "collect_all_lake_depth", lambda plates: lake_depth)
-    monkeypatch.setattr(render_image.hydrology, "sample_is_sea", lambda world, xyz, fallback: np.ones(fallback.shape, dtype=bool))
+    monkeypatch.setattr(render_image.hydrology, "sample_is_sea", lambda world, xyz, fallback, **_: np.ones(fallback.shape, dtype=bool))
 
     png = render_image.render_png(world, "behrmann", "combined", 320, 180)
     pixels = np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).reshape(-1, 3)
@@ -1508,7 +1512,7 @@ def test_combined_view_draws_plain_lake_color_when_not_sea_tier(monkeypatch):
     all_points, _elev, _owner = render_image.plates.collect_all_points(world.plates)
     lake_depth = np.full(len(all_points), 50.0)
     monkeypatch.setattr(render_image.plates, "collect_all_lake_depth", lambda plates: lake_depth)
-    monkeypatch.setattr(render_image.hydrology, "sample_is_sea", lambda world, xyz, fallback: np.zeros(fallback.shape, dtype=bool))
+    monkeypatch.setattr(render_image.hydrology, "sample_is_sea", lambda world, xyz, fallback, **_: np.zeros(fallback.shape, dtype=bool))
 
     png = render_image.render_png(world, "behrmann", "combined", 320, 180)
     pixels = np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).reshape(-1, 3)

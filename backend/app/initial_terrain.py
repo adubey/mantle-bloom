@@ -389,7 +389,7 @@ def initialize_river_channels(world: "World") -> None:
     discharge = fields.discharge_m3_s if fields.discharge_m3_s is not None else np.zeros(len(points))
     rejected_straight = _reject_long_straight_channel_nodes(fields, planet.radius_km(world))
     fields.is_river[rejected_straight] = False
-    world.climate_cache = climate_fields
+    climate.publish_climate(world, climate_fields)
     world.hydrology_cache = fields
     world.hydrology_cache_step = world.steps_taken
     # The bootstrap's breach notches persist like a step's (erosion.py), so the first step's

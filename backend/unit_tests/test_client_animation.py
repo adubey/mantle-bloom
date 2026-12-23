@@ -168,3 +168,22 @@ def test_frame_ready_is_not_dropped_when_a_slow_subscriber_overflows_its_preview
     job.finish_done("done\n", stopped_early=False, error=None, elapsed_years=0.0)
     lines = list(job.iter_stream(sub))
     assert "ready0\n" in lines
+
+
+def test_halting_after_the_first_frame_keeps_it_and_steps_no_further():
+    # A queued edit that removes what the recording draws ends the run at the frame boundary (#1295):
+    # unlike a stop, the frame already published is still collected and encoded.
+    exchange = ClientFrameExchange(W, H)
+    world = _fake_world()
+    halt = threading.Event()
+
+    def upload(message):
+        if message[0] == "frame_ready":
+            halt.set()
+            assert exchange.submit(message[1], _png())
+
+    messages = _run(world, exchange, upload, num_frames=5, halt_event=halt)
+    _, mp4, stopped, error = messages[-1]
+    assert (stopped, error) == (True, None)
+    assert _frame_count(mp4) == 1
+    assert world.elapsed_years == 0.0, "no step ran after the halt"

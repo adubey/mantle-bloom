@@ -203,6 +203,8 @@ def export_hexgrid(world: World, frequency: int) -> dict:
     climate-resample techniques render_image.py's Biome/Combined views already use (see
     render_image._biome_fields), and returns the JSON-ready export dict (see
     docs/hex-export-format.md)."""
+    # Tile biomes are classified from the climate: refuse before building any tiles (#1295).
+    climate_fields = climate.require_climate(world)
     ico_vertices = _icosahedron_vertices()
     ico_faces = _icosahedron_faces(ico_vertices)
     subdivided_vertices, triangles = _subdivide(ico_vertices, ico_faces, frequency)
@@ -220,7 +222,6 @@ def export_hexgrid(world: World, frequency: int) -> dict:
         elevation_m = all_elevation[idx]
     is_ocean = elevation_m <= world.sea_level_m
 
-    climate_fields = climate.compute_climate_cached(world)
     climate_tree = cKDTree(climate_fields.world_xyz.reshape(-1, 3))
     _, climate_idx = climate_tree.query(centers_xyz)
     air_temp_c = climate_fields.air_temperature_c.reshape(-1)[climate_idx]

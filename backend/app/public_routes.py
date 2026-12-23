@@ -9,7 +9,7 @@ from typing import Callable
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from . import public_view
+from . import climate_status, public_view
 
 
 @dataclass
@@ -23,6 +23,7 @@ class PublicRouteServices:
     hydrate_locked: Callable[[object], bool]
     require_world: Callable[[object], object]
     viewer_view: Callable[[object], str]
+    climate_availability: Callable[[object], str | None]
     viewer_rotation: Callable[[object], object]
     viewer_rotation_list: Callable[[object], list[float]]
     step_progress: Callable[[object], dict | None]
@@ -228,6 +229,14 @@ class PublicRoutes:
         finally:
             self.render_slots.release()
 
+    def require_climate_for_layer(self, session, layer: str) -> None:
+        availability = self.services.climate_availability(session)
+        # An unknown availability (no published summary yet) waits for the check after hydration.
+        if layer in climate_status.CLIMATE_OVERLAY_LAYERS and availability not in (None, "available"):
+            raise HTTPException(
+                status_code=409, detail=climate_status.unavailable_detail(availability)
+            )
+
     def public_overlay(
         self,
         world_id: str,
@@ -246,6 +255,9 @@ class PublicRoutes:
             raise HTTPException(
                 status_code=400, detail=f"width/height must be in [1, {limit}]"
             )
+        # Before any cache lookup: an overlay cached while the world had a climate must not be
+        # served once it has none (#1295).
+        self.require_climate_for_layer(session, layer)
         key = (layer, width, height)
         cached = session.public_renders.get_overlay(session.feed.revision(), key)
         if cached is not None:
@@ -265,6 +277,7 @@ class PublicRoutes:
                 self.session_or_404(session.world_id)
                 self.services.hydrate_locked(session)
                 self.session_or_404(session.world_id)
+                self.require_climate_for_layer(session, layer)
                 revision = session.feed.revision()
                 entry = session.public_renders.get_overlay(revision, key)
                 if entry is None:
@@ -318,4 +331,6 @@ class PublicRoutes:
             "world": session.feed.summary(),
             "computed": outcome.status == "computed",
             "steps_remaining": remaining,
+            # The view shown with this world, which a step can change (climate becoming available).
+            "view": self.services.viewer_view(session),
         }

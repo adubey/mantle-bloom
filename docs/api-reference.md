@@ -653,6 +653,13 @@ bathymetry, and resource formation -- by far the most expensive part of a step. 
 be turned off independently to watch (or speed up) just the other half; `elapsed_years`
 always advances regardless of both.
 
+Setting `simulate_climate_biomes` `false` drops the world's climate (see
+[Climate availability](#climate-availability-1295)); setting it `true` solves none. Only an edit
+to a climate forcing (`sea_level_m`, `solar_multiplier`, `ice_age_period_years`, `wind_model`,
+`water_inventory_multiplier` and the RFC 0025 planet fields) on a world whose climate is
+available re-solves it at once, and a queued edit follows the same rule when it is applied.
+Other edits never solve a climate.
+
 RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_depth`,
 `water_inventory_multiplier`, `star_temperature_k`, `obliquity_wobble_deg`,
 `obliquity_wobble_period_years`, `moon_count`, `moon_size_earth_moons`, `day_length_hours`,
@@ -727,6 +734,42 @@ multipliers:
   "coastal_leveling_multiplier": 1.0, "glacier_erosion_multiplier": 1.0, "seismic_erosion_multiplier": 1.0, "river_deposition_multiplier": 1.0,
   "ocean_deposition_multiplier": 1.0, "collision_uplift_multiplier": 1.0, "collision_uplift_reach_multiplier": 1.0, "volcanism_multiplier": 1.0 }
 ```
+
+## Climate availability (#1295)
+
+A world that does not simulate climate and biomes (the Controls toggle `simulate_climate_biomes`)
+stops updating its climate, so the stored climate describes an earlier plate geometry. The
+server never presents it as current. Every world summary carries `climate_availability`:
+
+| Value | Meaning |
+|---|---|
+| `available` | The world has a climate for its current plate geometry. |
+| `off` | The world does not simulate climate. |
+| `pending` | Climate is on but has not been solved for the current geometry; one enabled step solves it. |
+
+`pending` also covers a world that has stepped and holds no climate, such as a loaded save whose
+climate could not be shown to fit its geometry. Turning climate off through `/controls` discards
+the climate it had; turning it back on solves nothing, so the world reports `pending` until one
+step with climate on. (A world that has not stepped has no earlier geometry to disagree with, so it
+stays `available` and its climate is solved from its geometry when read, without being kept.) Reads that cannot draw anything without a climate answer `409` with
+
+```json
+{"detail": {"code": "climate_unavailable", "availability": "off", "message": "..."}}
+```
+
+These are: `/render` of a climate view (`temperature`, `wind`, `oceanCurrents`, `humidity`,
+`precipitation`, `biome`, `combined`), `/globe` for `biome` or
+`combined`, `/map-layers` when any requested layer is a climate layer (the whole request is
+refused, never part of it), `/export_hexgrid`, and `POST /worlds/{world_id}/animate` of a
+climate view, which is refused before the world is reserved. Terrain views, plates,
+elevation, and the terrain layers keep working. `/sample_at` answers `200` with the climate fields
+`null` and `climate_availability` set, and `/stats` and `/stats_history` answer `200` with the
+climate metrics left out. Water drawn from a routing (oceans, lakes, rivers) appears only when the
+routing was solved for the current plate geometry.
+
+The public viewer routes follow the same rule: `/public/worlds/{world_id}/overlay` answers `409`
+for a climate layer, a world's shared biome-bearing view falls back to Elevation, and a world's
+published summary carries `climate_availability`.
 
 ## `GET /worlds/{world_id}/render?projection=behrmann|eckert4|globe&view=elevation|plates|platesDetail|speckle|combined|temperature|wind|oceanCurrents|humidity|precipitation|biome|resources|soilQuality|geomorph|elevReason|overlapAge|oceanCfdSediment|oceanCfdDeposition&width=1100&height=611&rotation=1,0,0,0,1,0,0,0,1`
 

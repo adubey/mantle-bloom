@@ -757,7 +757,39 @@ def _nearest_hydro_node_idx(hydro: "HydrologyFields", query_xyz: np.ndarray, res
     return idx
 
 
-def sample_is_ocean(world: "World", query_xyz: np.ndarray, fallback_is_ocean: np.ndarray) -> np.ndarray:
+def display_is_stale(world: "World") -> bool:
+    """Whether the routing last solved (`hydrology_cache_step`) describes an earlier plate
+    geometry than the world has now. A world with no recorded step (hand-built, or from before
+    steps were recorded) is taken as current."""
+    step = getattr(world, "hydrology_cache_step", None)
+    return step is not None and step != world.steps_taken
+
+
+def display_cache(world: "World") -> "HydrologyFields | None":
+    """`world.hydrology_cache` when it may be *shown*: it was routed for the current plate
+    geometry (`hydrology_cache_step == steps_taken`, GitHub #1295). A world that stopped
+    simulating climate keeps its last routing for physical bookkeeping, but its historical
+    positions no longer describe where the nodes are now, so a map must not draw its oceans,
+    lakes or rivers. A cache with no recorded step (hand-built, or from before steps were
+    recorded) is taken as current."""
+    hydro = getattr(world, "hydrology_cache", None)
+    return None if hydro is None or display_is_stale(world) else hydro
+
+
+def solver_cache(world: "World") -> "HydrologyFields | None":
+    """`world.hydrology_cache` when a solve may *start from* it: current, or from the step just
+    before (the one-step-stale tolerance the climate and hydrology solvers were built on)."""
+    hydro = getattr(world, "hydrology_cache", None)
+    step = getattr(world, "hydrology_cache_step", None)
+    if hydro is None or (step is not None and step not in (world.steps_taken, world.steps_taken - 1)):
+        return None
+    return hydro
+
+
+def sample_is_ocean(
+    world: "World", query_xyz: np.ndarray, fallback_is_ocean: np.ndarray, *, solver: bool = False,
+    seed: bool = False,
+) -> np.ndarray:
     """Connectivity-aware `is_ocean` (see `connected_ocean_mask`) resampled onto arbitrary
     `query_xyz` (any shape, trailing axis 3) from last step's `world.hydrology_cache` --
     nearest-node, the same self-contained cKDTree resample `coastline._lake_mask_on_grid` does
@@ -767,10 +799,16 @@ def sample_is_ocean(world: "World", query_xyz: np.ndarray, fallback_is_ocean: np
     first step, when no hydrology cache exists yet; the result otherwise has
     `fallback_is_ocean`'s shape. Resamples through `_nearest_hydro_node_idx` under
     `world.node_cloud_resample_mode` (issue #133 phase 2) the same way every other node-cloud
-    resample in this codebase now does."""
+    resample in this codebase now does.
+
+    Display callers get the routing only while it is current (`display_cache`); a solve passes
+    `solver=True` to start from the previous step's as well (`solver_cache`). `seed=True` reads the
+    cache whatever its age: the enclosed-ocean hysteresis prior of a solve, a positional latch that
+    plates barely move in a few steps, so a world resumed after climate-off steps keeps its seas
+    (`eustasy` seeds from the same raw cache)."""
     if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
         return np.zeros_like(fallback_is_ocean)
-    hydro = getattr(world, "hydrology_cache", None)
+    hydro = world.hydrology_cache if seed else solver_cache(world) if solver else display_cache(world)
     points = getattr(hydro, "points", None) if hydro is not None else None
     is_ocean = getattr(hydro, "is_ocean", None) if hydro is not None else None
     if points is None or len(points) == 0 or is_ocean is None or len(is_ocean) != len(points):
@@ -779,7 +817,9 @@ def sample_is_ocean(world: "World", query_xyz: np.ndarray, fallback_is_ocean: np
     return is_ocean[idx].reshape(fallback_is_ocean.shape)
 
 
-def sample_is_sea(world: "World", query_xyz: np.ndarray, fallback_is_sea: np.ndarray) -> np.ndarray:
+def sample_is_sea(
+    world: "World", query_xyz: np.ndarray, fallback_is_sea: np.ndarray, *, solver: bool = False,
+) -> np.ndarray:
     """Same resample-from-cache contract as `sample_is_ocean` immediately above, for
     `HydrologyFields.is_sea` (lakes.py's sea-tier classification, see `lakes._classify_tier`):
     climate.py's own moisture source and render_image.py's overlay both need this on their own
@@ -789,7 +829,7 @@ def sample_is_sea(world: "World", query_xyz: np.ndarray, fallback_is_sea: np.nda
     comment -- an old save's cached object simply has no such attribute at all)."""
     if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:
         return np.zeros_like(fallback_is_sea)
-    hydro = getattr(world, "hydrology_cache", None)
+    hydro = solver_cache(world) if solver else display_cache(world)
     points = getattr(hydro, "points", None) if hydro is not None else None
     hydro_is_sea = getattr(hydro, "is_sea", None) if hydro is not None else None
     if points is None or len(points) == 0 or hydro_is_sea is None or len(hydro_is_sea) != len(points):
@@ -800,7 +840,7 @@ def sample_is_sea(world: "World", query_xyz: np.ndarray, fallback_is_sea: np.nda
 
 def sample_perennial_lake_ice(world: "World", query_xyz: np.ndarray) -> np.ndarray | None:
     """Read the lake solve's D7 mask, when the cache records it (#1014)."""
-    hydro = world.hydrology_cache
+    hydro = display_cache(world)
     mask = getattr(hydro, "perennial_lake_ice", None)
     if hydro is None or mask is None or mask.shape != (len(hydro.points),) or len(hydro.points) == 0:
         return None
@@ -2301,7 +2341,7 @@ def compute_hydrology(
     is_ocean = connected_ocean_mask(
         points, elevation, world.sea_level_m, neighbor_idx,
         areas_m2=areas,
-        prior_ocean=sample_is_ocean(world, points, np.zeros(n, dtype=bool)),
+        prior_ocean=sample_is_ocean(world, points, np.zeros(n, dtype=bool), seed=True),
         planet_radius_km=planet.radius_km(world),
     )
     if getattr(world, "ocean_water_volume_m3", None) is not None and world.ocean_water_volume_m3 <= 0.0:

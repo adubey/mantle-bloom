@@ -123,13 +123,18 @@ def summarize(history: list[dict]) -> dict:
     return {"checkpoints": checkpoints, "craton_loss_per_gyr": per_gyr, "craton_largest_jumps": jumps, "continental_fluxes": fluxes}
 
 
+def _fmt_fraction(value: float | None) -> str:
+    """A climate-off history row has no climate-grid land fraction (#1295): print a dash, not a crash."""
+    return f"{value:6.3f}" if value is not None else f"{'-':>6}"
+
+
 def _print(summary: dict) -> None:
     print(f"{'Myr':>7} {'craton':>8} {'cr.area':>8} {'cont.area':>9} {'land':>6} " + " ".join(f"{k.removesuffix('_m3')[:9]:>9}" for k in (*CRATON_SINKS, "formed_m3")))
     print(f"{'':>7} {'Mkm3':>8} {'Mkm2':>8} {'Mkm2':>9} {'':>6}   (craton ledger running totals, Mkm3)")
     for row in summary["checkpoints"]:
         print(
             f"{row['myr']:7.0f} {row['craton_volume_mkm3']:8.0f} {row['craton_area_mkm2']:8.1f} {row['genuine_continental_area_mkm2']:9.1f} "
-            f"{row['land_fraction']:6.3f} " + " ".join(f"{row[f'craton_{k}_mkm3']:9.0f}" for k in (*CRATON_SINKS, "formed_m3"))
+            f"{_fmt_fraction(row['land_fraction'])} " + " ".join(f"{row[f'craton_{k}_mkm3']:9.0f}" for k in (*CRATON_SINKS, "formed_m3"))
         )
     print("\ncraton destruction per Gyr, share of the volume at the measured window start (unattributed is signed)")
     for row in summary["craton_loss_per_gyr"]:

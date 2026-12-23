@@ -413,6 +413,12 @@ class World:
     # climate.compute_climate_cached and climate.py's own module docstring for why reusing
     # a value that's up to one step stale is an accepted simplification here, not a bug.
     climate_cache: climate.ClimateFields | None = None
+    # `steps_taken` when `climate_cache` was solved: the revision that says which plate geometry it
+    # describes (#1295). A reader may present the cache as current only while this equals
+    # `steps_taken` (`climate.climate_availability`); a step that skips the solve (climate off, or
+    # interrupted before it) leaves it behind, so the cache can no longer pass as current. `None`
+    # when there is no cache, or in a hand-built world that never recorded one.
+    climate_cache_step: int | None = None
     # This step's flow-routing snapshot (see hydrology.py), populated by erosion.py
     # alongside climate_cache -- same reuse pattern, same one-step-stale simplification.
     hydrology_cache: hydrology.HydrologyFields | None = None
@@ -422,7 +428,8 @@ class World:
     # (stats.compute_stats) tell "one step stale" (this step just hasn't run erosion *yet*)
     # apart from "frozen for N steps" (simulate_climate_biomes toggled off, so hydrology_cache
     # keeps answering for an older coastline -- see GitHub issue #121): compare against
-    # World.steps_taken at read time.
+    # World.steps_taken at read time. With climate off compute_stats reports no grid metrics at
+    # all (#1295), so there it never reads this.
     hydrology_cache_step: int | None = None
     # RFC 0016 G0's interim whole-world glacier water, physical m^3 (#732). Bookkeeping only:
     # nothing reads it but its own ledger, and it stays out of eustasy. `None` until the first
@@ -640,10 +647,10 @@ class World:
     # Companion to simulate_plate_movement above, same live-adjustable pattern. When False,
     # step_world skips climate/erosion/hydrology/resource-formation entirely -- by
     # far the most expensive part of a step (climate.py's grid computation and hydrology.py's
-    # flow routing) -- leaving climate_cache/hydrology_cache at whatever they were last
-    # computed to (stale, the same one-step-behind tolerance World.climate_cache already
-    # documents) rather than None, so a render/stats call right after toggling this off still
-    # shows the last real climate snapshot instead of going blank.
+    # flow routing) -- leaving hydrology_cache at whatever it was last computed to (kept for the
+    # solvers' bookkeeping; `hydrology.display_cache` hides it from maps once it is stale). The
+    # climate cache is dropped instead (#1295): it would describe an earlier plate geometry, so no
+    # render or stats call shows it, and turning this back on leaves climate pending until a step.
     simulate_climate_biomes: bool = True
     # Companion to the two flags above, same live-adjustable pattern. When False,
     # compute_hydrology takes the same zero-length path as the MARCH_GLACIERS test knob
@@ -697,42 +704,32 @@ class World:
         if len(self.events) > MAX_EVENT_LOG_LENGTH:
             del self.events[: len(self.events) - MAX_EVENT_LOG_LENGTH]
 
-    def record_stats(self, force: bool = False) -> None:
+    def record_stats(self) -> None:
         """Append this instant's `stats.compute_stats(self)` snapshot to `stats_history` --
-        called once at the end of `finish_generation` (`force=True`) and once at the end of
+        called once at the end of `finish_generation` and once at the end of
         every `step_world` (see `stats_history`'s own comment for why this lives on World at
         all now). Deduped by `elapsed_years`, the same guard the frontend's own client-side
         accumulation used to apply, so a `years=0` step (or any other call that leaves
         elapsed_years unchanged) doesn't pile up a redundant entry.
 
-        `stats.compute_stats` reads `climate.compute_climate_cached`, which computes a fresh
-        (~50ms) climate snapshot on demand whenever `climate_cache` is empty rather than ever
-        skipping it -- fine as a one-time generation cost (`force=True`, unconditionally), but
-        *not* something an ordinary step should trigger purely to record a stats snapshot: a
-        `simulate_climate_biomes=False` run deliberately skips climate every step to run fast,
-        and `climate_cache is None` the whole time it does, so `step_world`'s own call
-        (`force=False`) simply skips recording rather than undoing that skip's whole point.
+        A world with `simulate_climate_biomes` off records a partial row: the node-derived metrics
+        (crust, mantle, plates, ledgers, cratons) are exact and the climate-grid metrics are
+        null, because `stats.compute_stats` doesn't read the climate cache for such a world (its
+        grid describes an earlier plate geometry, #1295). That keeps a climate-off run's history
+        and ledger series complete without ever solving climate for a snapshot.
 
-        A `force=True` call that finds `climate_cache` still empty (generation) restores it to
-        `None` afterward -- `compute_climate_cached` itself stashes whatever it computes back
-        onto `world.climate_cache` as a side effect, and several call sites elsewhere
-        (coastline.py, coupled_climate.py's rainfall recycling) read `climate_cache is
-        None` as "no step has run yet"; letting this method's own one-off snapshot leak into
-        that field would make a freshly generated, never-stepped world look like it had.
+        A baseline taken while `climate_cache` is still empty (a never-stepped world generated without
+        the river bootstrap) solves its climate for the row without keeping it
+        (`compute_climate_cached` does not stash), so recording stats never gives the first step a
+        history it would not otherwise have.
 
         A local import: stats.py imports World for its own type hint, so importing it back at
         module scope here would be circular."""
-        if not force and self.climate_cache is None:
-            return
         from . import stats
 
         if self.stats_history and self.stats_history[-1]["elapsed_years"] == self.elapsed_years:
             return
-        had_no_cache = self.climate_cache is None
-        snapshot = stats.compute_stats(self)
-        if had_no_cache:
-            self.climate_cache = None
-        self.stats_history.append(snapshot)
+        self.stats_history.append(stats.compute_stats(self))
 
     def record_removed_points(self, points_xyz: np.ndarray, plate_id: int) -> None:
         """Append one `removed_points_log` entry per point in `points_xyz` (world-frame, shape
@@ -1364,14 +1361,21 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
             # defaults keep the pre-RFC path bit-identical.
             from .hydroclimate import climate
 
-            old_cache = world.climate_cache
+            was_current = climate.climate_availability(world) == "available"
+            old_cache = world.climate_cache if was_current else None
             eustasy.set_water_inventory_multiplier(
                 world, float(world.water_inventory_multiplier),
                 reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
             )
             eustasy.snap_generation_water_budget(world)
             if old_cache is not None:
-                world.climate_cache = climate.rebuild_climate_cache(world, old_cache)
+                climate.publish_climate(world, climate.rebuild_climate_cache(world, old_cache))
+    if not world.simulate_climate_biomes:
+        # The bootstrap solved a climate to route rivers by. A world that does not simulate one
+        # keeps none: it would only describe the geometry before the first step (#1295).
+        from .hydroclimate import climate
+
+        climate.discard_climate(world)
     if clock.due():
         yield ("heartbeat", 11 / 12)
 
@@ -1384,7 +1388,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     cratons.ensure_initialized(world)
     contact_fronts.ensure_fronts(world)
     world.log_event(log_message)
-    world.record_stats(force=True)  # the elapsed_years=0 baseline entry -- see World.stats_history
+    world.record_stats()  # the elapsed_years=0 baseline entry -- see World.stats_history
 
 
 def _clamp_column_caps(world: World) -> None:
@@ -1453,6 +1457,12 @@ def step_world_progress(world: World, years: float, *, motion_diagnostics: list[
         slabs.validate_slab_flow_startup(world)
     try:
         world.steps_taken += 1
+        if not world.simulate_climate_biomes:
+            # No climate is solved this step, and the plates may move: what the world holds describes
+            # the geometry before it, so it goes now rather than lingering to be shown (#1295).
+            from .hydroclimate import climate
+
+            climate.discard_climate(world)
         # The render path's cached node-cloud k-d tree (see World.node_kdtree_cache) and its
         # positions-only sibling shared with climate.py (World.node_position_tree_cache) are both
         # a pure function of node positions, which shift()/deform()/topology changes below are
