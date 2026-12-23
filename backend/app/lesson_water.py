@@ -32,6 +32,10 @@ NOT_MODELLED = ("groundwater", "soil_water", "biological_water", "sea_ice", "sea
 STATUSES = frozenset({
     "qualified", "still_filling", "still_draining", "interval_sensitive", "empty", "no_outflow", "unavailable",
 })
+# The convergence bounds a stored scenario must satisfy, copied from `hydroclimate/reservoir_run.py` (MIN_PASSES,
+# RAIN_L1_TOLERANCE) because this module cannot import the simulation; `test_lesson_water.py` asserts they agree.
+MIN_PASSES = 3
+RAIN_L1_TOLERANCE = 5e-3
 # Relative agreement between a stored residence time and stock over outflow, so a hand edit of one number fails.
 QUOTIENT_TOLERANCE = 1e-6
 
@@ -192,10 +196,12 @@ def _check_scenario(dataset: dict, stop: str, scenario: dict) -> None:
     if scenario.get("converged") is not True:
         raise _fail(f"sunlight {stop} did not converge")
     passes, rain_change = scenario.get("passes"), scenario.get("final_rain_l1_change")
-    if not isinstance(passes, int) or isinstance(passes, bool) or passes < 1 or not isinstance(scenario.get("provenance"), dict) or (
-        rain_change is not None and (not _finite(rain_change) or rain_change < 0)
+    if (
+        not isinstance(passes, int) or isinstance(passes, bool) or passes < MIN_PASSES
+        or not isinstance(scenario.get("provenance"), dict)
+        or not _finite(rain_change) or not 0 <= rain_change <= RAIN_L1_TOLERANCE
     ):
-        raise _fail(f"sunlight {stop} has no valid convergence evidence")
+        raise _fail(f"sunlight {stop} has no convergence evidence (at least {MIN_PASSES} passes and a rain change within {RAIN_L1_TOLERANCE})")
     multiplier = scenario.get("solar_multiplier")
     if scenario.get("change_pct") != int(stop) or not _finite(multiplier) or not math.isclose(
         multiplier, (1.0 + int(stop) / 100.0) * _saved_multiplier(dataset), rel_tol=1e-9,
@@ -206,6 +212,9 @@ def _check_scenario(dataset: dict, stop: str, scenario: dict) -> None:
         raise _fail(f"sunlight {stop} does not list exactly the five reservoirs")
     for key in RESERVOIR_IDS:
         _check_row(stop, key, rows[key])
+        measured = rows[key].get("interval_years")
+        if measured is not None and measured != dataset["interval"]["hydrology_years"]:
+            raise _fail(f"sunlight {stop} reservoir {key} was measured over a different interval than the dataset states")
 
 
 def _check_control_and_interval(dataset: dict) -> None:
@@ -220,6 +229,11 @@ def _check_control_and_interval(dataset: dict) -> None:
         if not isinstance(dataset.get(block), dict):
             raise _fail(f"missing {block} block")
     interval, settings = dataset["interval"], dataset["settings"]
+    years, longer, damping = settings.get("years"), settings.get("sensitivity_years"), settings.get("damping")
+    if not (_finite(years) and _finite(longer) and _finite(damping) and 0 < years < longer and 0 <= damping < 1):
+        raise _fail("settings are not a positive interval, a longer one and a damping in [0, 1)")
+    if not isinstance(settings.get("max_passes"), int) or settings["max_passes"] < MIN_PASSES:
+        raise _fail(f"settings allow fewer than {MIN_PASSES} passes")
     for served, recorded in (("hydrology_years", "years"), ("spinup_years", "spinup_years"), ("longer_years", "sensitivity_years")):
         if not _finite(interval.get(served)) or interval[served] != settings.get(recorded):
             raise _fail(f"interval {served} differs from the settings the scenarios ran with")

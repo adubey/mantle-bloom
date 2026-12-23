@@ -68,7 +68,9 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import. It does
   not watch a constant that no scenario calls in a module only the world-loading files import, nor library or
   toolchain versions: `--verify` is a manual check (run it after a numpy, scipy or Rust toolchain upgrade), and it
-  compares numbers to 1e-9 but formatted text in the notes exactly.
+  compares numbers to 1e-9 but formatted text in the notes exactly. The staleness test profiles a small generated
+  world, so a branch only the real Earth save takes while loading (a legacy-save migration, say) is covered by
+  `--verify` alone.
 - **It is read with the standard library.** `lesson_water.py` and `lesson_params.py` import no numpy, so the
   hosted public process answers without waking the worker.
 

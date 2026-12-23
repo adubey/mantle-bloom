@@ -164,6 +164,13 @@ def _broken(committed: dict, edit) -> dict:
     ("a missing notes object", lambda d: d["scenarios"]["0"]["rows"]["ocean"].pop("notes")),
     ("a NaN inside notes", lambda d: d["scenarios"]["0"]["rows"]["ocean"]["notes"].__setitem__("balance", float("nan"))),
     ("a nested value inside notes", lambda d: d["scenarios"]["0"]["rows"]["ocean"]["notes"].__setitem__("x", [1])),
+    ("fewer passes than convergence needs", lambda d: d["scenarios"]["0"].__setitem__("passes", 1)),
+    ("a rain change above the bound", lambda d: d["scenarios"]["0"].__setitem__("final_rain_l1_change", 0.9)),
+    ("no rain change", lambda d: d["scenarios"]["0"].__setitem__("final_rain_l1_change", None)),
+    ("a non-positive interval", lambda d: (d["settings"].__setitem__("years", 0.0), d["interval"].__setitem__("hydrology_years", 0.0))),
+    ("a damping outside [0, 1)", lambda d: d["settings"].__setitem__("damping", 99.0)),
+    ("too few allowed passes", lambda d: d["settings"].__setitem__("max_passes", 2)),
+    ("a row measured over another interval", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("interval_years", 5.0)),
     ("a negative pass count", lambda d: d["scenarios"]["0"].__setitem__("passes", -5)),
     ("a NaN rain change", lambda d: d["scenarios"]["0"].__setitem__("final_rain_l1_change", float("nan"))),
     ("provenance that is not an object", lambda d: d["scenarios"]["0"].__setitem__("provenance", 12345)),
@@ -174,7 +181,7 @@ def _broken(committed: dict, edit) -> dict:
     ("a served interval that differs from the settings", lambda d: d["interval"].__setitem__("hydrology_years", 99.0)),
     ("a negative longer-interval time", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("longer_residence_years", -5.0)),
     ("a NaN storage change", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("storage_change_fraction", float("nan"))),
-    ("a number changed without its fingerprint", lambda d: d["interval"].__setitem__("hydrology_years", 99.0)),
+    ("a content edit no rule can see, without its fingerprint", lambda d: d["source"].__setitem__("save_name", "other.bloom")),
     ("no interval block", lambda d: d.pop("interval")),
 ])
 def test_validation_rejects(committed, name, edit):
@@ -187,6 +194,22 @@ def test_validation_rejects(committed, name, edit):
         refingerprinted["fingerprints"]["content"] = lesson_water.content_fingerprint(refingerprinted)
         with pytest.raises(lesson_water.WaterDataUnavailable):
             lesson_water.validate(refingerprinted)
+
+
+def test_a_fingerprint_only_edit_is_refused_as_written_and_accepted_once_refingerprinted(committed):
+    """What the content fingerprint is for: an edit no consistency rule can see."""
+    edited = _broken(committed, lambda d: d["source"].__setitem__("save_name", "other.bloom"))
+    with pytest.raises(lesson_water.WaterDataUnavailable):
+        lesson_water.validate(edited)
+    edited["fingerprints"]["content"] = lesson_water.content_fingerprint(edited)
+    assert lesson_water.validate(edited) is edited
+
+
+def test_the_convergence_bounds_copied_into_the_loader_are_the_runners():
+    from app.hydroclimate import reservoir_run
+
+    assert lesson_water.MIN_PASSES == reservoir_run.MIN_PASSES
+    assert lesson_water.RAIN_L1_TOLERANCE == reservoir_run.RAIN_L1_TOLERANCE
 
 
 def test_validation_rejects_a_dataset_that_is_not_an_object():
