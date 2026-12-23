@@ -29,7 +29,7 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 DATA_PATH = DATA_DIR / "water_lesson.json"
 SCHEMA_VERSION = 2
 # One dataset file per planet. Earth's keeps the original name, so a caller that never names a planet is unchanged.
-PLANET_FILES = {"earth": "water_lesson.json"}
+PLANET_FILES = {"earth": "water_lesson.json", "made_up": "water_lesson_made_up.json"}
 
 
 def planet_path(planet: str) -> Path:

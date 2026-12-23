@@ -125,7 +125,7 @@ WATER_SUNLIGHT_GUIDED = 4
 
 # The planets the water lesson has prepared answers for (one dataset file each, `lesson_water.planet_path`). The first
 # is the default, so a caller that never names a planet gets Earth.
-WATER_PLANETS = ("earth",)
+WATER_PLANETS = ("earth", "made_up")
 WATER_PLANET_DEFAULT = WATER_PLANETS[0]
 
 
