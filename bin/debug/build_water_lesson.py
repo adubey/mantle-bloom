@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Pilot (and later build) the "Where the water is" lesson's engine data (#1220).
+
+Reads a saved world, changes only its sunlight, and for each scenario prints the five reservoirs'
+stock, annual outward flow, residence time and suitability status, plus the convergence evidence
+the lesson's fixed rules need (`backend/app/hydroclimate/reservoir_run.py`, `reservoirs.py`).
+
+  backend/.venv/bin/python bin/debug/build_water_lesson.py \\
+      --save "$HOME/Documents/Mantle-Bloom Saves/earth-etopo2022.bloom" \\
+      --pilot --candidate 4 --years 1 --sensitivity-years 5 --max-passes 8 \\
+      --out analysis/issue1220/pilot.json
+
+Run one heavy job at a time after `python3 bin/compute_budget.py check --run sim`. The save is
+resolved by the caller (`bin/b2_saves.py resolve`); its SHA-256 is recorded in the output.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict
+import hashlib
+import json
+from pathlib import Path
+import resource
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from app.hydroclimate import reservoir_run as rr  # noqa: E402
+from app.hydroclimate import reservoirs as rs  # noqa: E402
+
+ROW_LABELS = {
+    "atmosphere": "Atmosphere",
+    "ocean": "Liquid ocean",
+    "rivers": "Rivers",
+    "lakes": "Lakes and lake ice",
+    "ice": "Glaciers and ice sheets",
+}
+KM3 = 1.0e9
+
+
+def _git_revision() -> str:
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def _peak_rss_gb() -> float:
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak / (1024 ** 3 if sys.platform == "darwin" else 1024 ** 2)
+
+
+def _time_text(row: rr.Row) -> str:
+    if row.status != rs.QUALIFIED or row.residence_years is None:
+        return row.status.replace("_", " ")
+    if row.residence_years < 1.0:
+        return f"{row.residence_years * rs.DAYS_PER_YEAR:.2f} days"
+    return f"{row.residence_years:,.1f} years"
+
+
+def table(results: list[rr.ScenarioResult]) -> str:
+    """The checkpoint table: stock, annual outflow and time or status per reservoir and scenario."""
+    head = "| Reservoir | " + " | ".join(
+        f"{r.change_pct:+g}% stock (km³) | outflow (km³/yr) | time or status" for r in results
+    ) + " |"
+    rule = "|---|" + "---:|---:|---|" * len(results)
+    lines = [head, rule]
+    for key, label in ROW_LABELS.items():
+        cells = []
+        for result in results:
+            row = result.rows[key]
+            stock = "-" if row.stock_m3 is None else f"{row.stock_m3 / KM3:,.4g}"
+            flow = "-" if row.annual_outflow_m3 is None else f"{row.annual_outflow_m3 / KM3:,.4g}"
+            cells += [stock, flow, _time_text(row)]
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def _args() -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--save", type=Path, required=True, help="saved world (.bloom) to read")
+    ap.add_argument("--pilot", action="store_true", help="two scenarios: baseline and --candidate")
+    ap.add_argument("--control", default="sunlight", choices=["sunlight"])
+    ap.add_argument("--candidate", type=float, default=4.0, help="percent change in sunlight")
+    ap.add_argument("--years", type=float, default=1.0, help="hydrology interval, model years")
+    ap.add_argument("--sensitivity-years", type=float, default=5.0, help="longer interval for the sensitivity check")
+    ap.add_argument("--max-passes", type=int, default=rr.MAX_PASSES)
+    ap.add_argument("--damping", type=float, default=rr.DEFAULT_DAMPING)
+    ap.add_argument("--out", type=Path, help="write the evidence JSON here")
+    return ap.parse_args()
+
+
+def main() -> int:
+    args = _args()
+    if not args.pilot:
+        raise SystemExit("only --pilot is implemented so far (the five-stop build follows the pilot decision)")
+    save_bytes = args.save.read_bytes()
+    sha = hashlib.sha256(save_bytes).hexdigest()
+    print(f"save {args.save.name} sha256 {sha} ({len(save_bytes) / 1e6:.1f} MB)", flush=True)
+    results: list[rr.ScenarioResult] = []
+    started = time.time()
+    for change in (0.0, args.candidate):
+        begin = time.time()
+        result = rr.run_scenario(
+            save_bytes, change, years=args.years, longer_years=args.sensitivity_years,
+            max_passes=args.max_passes, damping=args.damping,
+            log=lambda message, change=change: print(f"[{change:+g}%] {message}", flush=True),
+        )
+        print(f"[{change:+g}%] converged={result.converged} passes={len(result.passes)} "
+              f"in {time.time() - begin:.0f}s, peak RSS so far {_peak_rss_gb():.2f} GB", flush=True)
+        results.append(result)
+    print()
+    print(table(results))
+    base, changed = results
+    days = lambda row: None if row.residence_years is None else row.residence_years * rs.DAYS_PER_YEAR  # noqa: E731
+    a0, a1 = days(base.rows["atmosphere"]), days(changed.rows["atmosphere"])
+    if a0 is not None and a1 is not None:
+        shown = round(a1, 1) - round(a0, 1)
+        print(f"\natmosphere {a0:.3f} -> {a1:.3f} model days; displayed difference {shown:+.1f} days "
+              f"(visible if |difference| >= 0.2)")
+    if args.out:
+        payload = {
+            "save": {"name": args.save.name, "sha256": sha},
+            "engine_revision": _git_revision(),
+            "settings": {"years": args.years, "sensitivity_years": args.sensitivity_years,
+                         "max_passes": args.max_passes, "damping": args.damping, "candidate_pct": args.candidate},
+            "peak_rss_gb": _peak_rss_gb(),
+            "seconds": time.time() - started,
+            "scenarios": [asdict(r) for r in results],
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(payload, indent=1, default=float))
+        print(f"wrote {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
