@@ -38,10 +38,12 @@ MIN_PASSES = 3
 MAX_PASSES = 8
 # Relative change of the coarse annual rain field between a pass's lagged input and its output.
 # Planned as 0.1%, amended to 0.5% after the ETOPO pilot (#1220): the recycling is a step function of
-# the Koppen class, so a few cells flip class on every pass and the field has a deterministic floor of
-# about 0.2% (identical input gives identical output; damping 0.5 and 0.8 both floor there over 16
-# passes) while every residence time is stable to four digits. The residence-time rules below are the
-# ones the lesson depends on and are unchanged.
+# the Koppen class, so a few cells flip class on every pass. With damping 0.5 the change flattens near 0.2%
+# (0.18 to 0.27% over passes 8 to 15; analysis/issue1220/recycling_floor.txt) and identical input gives
+# identical output; with damping 0.8 it is still falling at pass 15. Declared convergence happens while the
+# field is still contracting (about 0.3% at pass 5), so 0.5% is a bound on the rain, not a claim that
+# the floor was reached. Every residence time is stable to four digits across the same passes, and the
+# residence-time rules below are the ones the lesson depends on.
 RAIN_L1_TOLERANCE = 5e-3
 # Residence-time tolerances between consecutive passes. Planned with "and the displayed value must be
 # unchanged"; dropped after the second ETOPO pilot (#1220) because a rounding-boundary test fails on
