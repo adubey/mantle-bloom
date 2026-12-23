@@ -76,14 +76,6 @@ class ParameterSpace:
         """Number of tunable dimensions."""
         return len(self.params)
 
-    def to_unit_matrix(self, vecs: np.ndarray) -> np.ndarray:
-        """Map native rows to the unit cube."""
-        mat = np.atleast_2d(np.asarray(vecs, dtype=float))
-        out = np.empty_like(mat)
-        for j, param in enumerate(self.params):
-            out[:, j] = [param.to_unit(v) for v in mat[:, j]]
-        return out
-
     def from_unit_matrix(self, units: np.ndarray) -> np.ndarray:
         """Map unit-cube rows back to native scale."""
         mat = np.atleast_2d(np.asarray(units, dtype=float))
