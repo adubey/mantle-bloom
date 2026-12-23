@@ -536,7 +536,7 @@ def test_an_unusable_dataset_is_a_503_from_both_entry_points_and_never_a_crash(h
     for client in (hosted_client, worker_client):
         reply = client.get("/public/lessons/water")
         assert reply.status_code == 503
-        assert "water lesson dataset" in reply.json()["detail"]
+        assert reply.json()["detail"] == lesson_water.UNAVAILABLE_MESSAGE  # no file path reaches an anonymous client
     assert worker_calls == []
 
 
@@ -550,6 +550,12 @@ def test_repeated_and_interleaved_requests_return_the_stops_own_numbers(hosted_c
             ocean = next(r for r in body["reservoirs"] if r["key"] == "ocean")
             assert seen.setdefault(stop, ocean["residence_years"]) == ocean["residence_years"]
     assert seen[4] < seen[0] < seen[-4]
+
+
+def test_the_hosted_limit_is_the_documented_sixty_per_ten_seconds():
+    from app import hosted
+
+    assert (hosted._LESSON_REQUESTS, hosted._LESSON_WINDOW_S) == (60, 10.0)
 
 
 def test_serving_never_changes_the_cached_answers(hosted_client, worker_client):

@@ -64,7 +64,7 @@ def _water_router() -> APIRouter:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except lesson_water.WaterDataUnavailable as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            raise HTTPException(status_code=503, detail=lesson_water.UNAVAILABLE_MESSAGE) from exc
         return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
 
     return router

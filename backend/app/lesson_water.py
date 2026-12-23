@@ -14,12 +14,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import threading
 from pathlib import Path
 
 from . import lesson_params
 
+_logger = logging.getLogger(__name__)
+
+# What an anonymous client is told when the dataset is unusable; the reason (which can name a path) is logged.
+UNAVAILABLE_MESSAGE = "the water lesson is temporarily unavailable"
 DATA_PATH = Path(__file__).resolve().parent / "data" / "water_lesson.json"
 SCHEMA_VERSION = 1
 
@@ -298,7 +303,11 @@ class WaterLesson:
         stop = lesson_params.WATER_SUNLIGHT_BASELINE if sunlight is None else lesson_params.snap_water_sunlight(sunlight)
         with self._lock:
             if self._dataset is None:
-                self._dataset = load(self._path)
+                try:
+                    self._dataset = load(self._path)
+                except WaterDataUnavailable as error:
+                    _logger.error("%s", error)
+                    raise
             if stop not in self._responses:
                 self._responses[stop] = self._build(self._dataset, stop)
             return self._responses[stop]
@@ -330,7 +339,7 @@ _shared_lock = threading.Lock()
 
 
 def shared() -> WaterLesson:
-    """The process-wide lesson, so the hosted process and the worker route share one load of the dataset."""
+    """The process-wide lesson, so the hosted process and the worker route each load the dataset once per process."""
     global _shared
     with _shared_lock:
         if _shared is None:

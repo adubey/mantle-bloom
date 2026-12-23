@@ -507,7 +507,7 @@ async def _lesson_water(request: Request, sunlight: float = 0.0) -> Response:
     try:
         answer = lesson_water.shared().response(stop)
     except lesson_water.WaterDataUnavailable as exc:
-        raise HTTPException(503, str(exc)) from exc
+        raise HTTPException(503, lesson_water.UNAVAILABLE_MESSAGE) from exc
     return JSONResponse(answer, headers=lesson_water.CACHE_HEADERS)
 
 
