@@ -129,17 +129,26 @@ export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps)
   const [picked, setPicked] = useState<Feature | null>(null);
   const [displaySize, setDisplaySize] = useState(SIZE);
   const frameRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   // Where the table selects, the table's reservoir decides what is shown, unless the student picked a feature of that kind.
   const active = onSelect ? (picked && reservoirOf(picked) === selected ? picked : defaultFeature(map, selected)) : picked;
 
   const redraw = (view: Mat3) => draw(canvasRef.current, map, run, view, active);
   useEffect(() => { redraw(rotation); }); // every render: the selection, the stop and the turn all change the picture
 
+  // The picture is as wide as the section it sits in (up to its own size), measured on the section and not on the
+  // shrink-to-fit frame, so it grows back when the window widens and the pick maths always knows the drawn size.
   useEffect(() => {
-    const fit = () => setDisplaySize(Math.max(160, Math.min(SIZE, frameRef.current?.clientWidth || SIZE)));
+    const section = sectionRef.current;
+    const fit = () => setDisplaySize(Math.max(160, Math.min(SIZE, section?.clientWidth || SIZE)));
     fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    if (typeof ResizeObserver === "undefined" || !section) {
+      window.addEventListener("resize", fit);
+      return () => window.removeEventListener("resize", fit);
+    }
+    const watcher = new ResizeObserver(fit);
+    watcher.observe(section);
+    return () => watcher.disconnect();
   }, []);
 
   const choose = (feature: Feature | null) => {
@@ -166,7 +175,7 @@ export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps)
 
   const summary = t("water.map.summary", { ocean: million(map.oceanAreaKm2), lakes: map.lakes.length, rivers: map.rivers.length, ice: million(map.ice.areaKm2) });
   return (
-    <section className="lesson-planet" aria-label={t("water.map.label")}>
+    <section ref={sectionRef} className="lesson-planet" aria-label={t("water.map.label")}>
       <div ref={frameRef} className="lesson-planet-frame" tabIndex={0} role="group" aria-label={`${t("water.map.label")}. ${summary}`} aria-describedby="water-map-help" onKeyDown={onKey}>
         <canvas ref={canvasRef} width={SIZE} height={SIZE} style={{ width: displaySize, height: displaySize }} aria-hidden="true" />
       </div>

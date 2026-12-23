@@ -410,7 +410,7 @@ describe("the planet", () => {
     assert.deepEqual(selectedRows(), ["Lakes and lake ice"]);
     assert.equal(button("Lakes on the planet").getAttribute("aria-pressed"), "true");
     assert.equal(button("Next").disabled, false, "choosing a feature on the planet counts as selecting a reservoir");
-    assert.match(info(), /^Lake 1 of the 250 largest: [\d,.]+ km³ of water, about [\d,.]+ km² across and up to [\d,.]+ m deep\./);
+    assert.match(info(), /^Lake 1 of the 250 largest: [\d,.]+ km³ of water, covering about [\d,.]+ km² and up to [\d,.]+ m deep\./);
     assert.match(info(), /Where the water leaving it goes: Spills over \(\d+%\); Evaporates \(\d+%\)/);
     click("Glaciers and ice sheets on the planet");
     assert.deepEqual(selectedRows(), ["Glaciers and ice sheets"]);
