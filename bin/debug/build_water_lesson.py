@@ -259,6 +259,9 @@ def verify(path: Path, save_bytes: bytes, sha: str) -> int:
                                {k: v for k, v in rebuilt.items() if k not in volatile})
     same_engine = committed["fingerprints"]["engine_input"] == rebuilt["fingerprints"]["engine_input"]
     print(f"engine inputs {'match' if same_engine else 'DIFFER from'} the committed fingerprint")
+    if not same_engine and not differences:
+        print("NOTE: the numbers reproduce but the engine files changed since the dataset was built, so its fingerprint "
+              "is stale: rebuild with --build and commit the result (CI's staleness test fails until you do)")
     for line in sorted(differences)[:40]:
         print("DIFF", line)
     print("reproduced" if not differences else f"FAIL: {len(differences)} differences")

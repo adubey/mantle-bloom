@@ -59,34 +59,53 @@ FINGERPRINT_MANIFEST = (
     "backend/app/hydroclimate/river_substeps.py",
     "backend/app/hydroclimate/sea_ice.py",
     "backend/app/hydroclimate/stranded_basins.py",
+    "backend/app/cratons.py",
     "backend/app/elevation_lines.py",
     "backend/app/geometry.py",
     "backend/app/healpix_*.py",
+    "backend/app/lithosphere.py",
+    "backend/app/npz_save.py",
+    "backend/app/orogeny.py",
     "backend/app/persistence.py",
+    "backend/app/planet.py",
     "backend/app/plates.py",
+    "backend/app/slabs.py",
+    "backend/app/sparse_quad_patch.py",
+    "backend/app/spatial_index.py",
+    "backend/app/terranes.py",
     "backend/rust/Cargo.lock",
     "backend/rust/Cargo.toml",
     "backend/rust/src/**/*.rs",
     "bin/debug/build_water_lesson.py",
 )
+# Engine files a scenario run executes that cannot move a prepared number, and why. A test profiles a real run
+# and fails on any executed file that is neither in the manifest nor here.
+EXECUTED_BUT_NOT_FINGERPRINTED = {
+    "backend/app/trace.py": "wall-clock timing spans only",
+}
 
 
 class WaterDataUnavailable(Exception):
     """The prepared dataset is missing, unreadable or does not match the schema the code expects."""
 
 
-def engine_input_fingerprint(root: Path) -> str:
-    """SHA-256 over the manifest's files under `root`: each relative path and the hash of its text with
-    line endings normalised, so a Windows checkout agrees with a Linux one. Raises FileNotFoundError when a
-    manifest entry matches no file, so a renamed engine file cannot silently drop out of the fingerprint."""
+def manifest_files(root: Path) -> list[Path]:
+    """The files under `root` that `FINGERPRINT_MANIFEST` names, sorted. Raises FileNotFoundError when an
+    entry matches no file, so a renamed engine file cannot silently drop out of the fingerprint."""
     paths: set[Path] = set()
     for pattern in FINGERPRINT_MANIFEST:
         matched = [p for p in root.glob(pattern) if p.is_file() and "__pycache__" not in p.parts]
         if not matched:
             raise FileNotFoundError(f"fingerprint manifest entry matches no file: {pattern}")
         paths.update(matched)
+    return sorted(paths)
+
+
+def engine_input_fingerprint(root: Path) -> str:
+    """SHA-256 over the manifest's files under `root`: each relative path and the hash of its text with
+    line endings normalised, so a Windows checkout agrees with a Linux one."""
     digest = hashlib.sha256()
-    for path in sorted(paths):
+    for path in manifest_files(root):
         text = path.read_bytes().replace(b"\r\n", b"\n")
         digest.update(path.relative_to(root).as_posix().encode() + b"\0" + hashlib.sha256(text).digest())
     return digest.hexdigest()
@@ -103,6 +122,17 @@ def _fail(message: str) -> WaterDataUnavailable:
     return WaterDataUnavailable(f"water lesson dataset: {message}")
 
 
+def _is_sha256(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def _saved_multiplier(dataset: dict) -> float:
+    """The saved world's sunlight multiplier, which every stop's multiplier is a percentage change of: the
+    baseline stop's own multiplier (the baseline is no change)."""
+    baseline = dataset["scenarios"][str(lesson_params.WATER_SUNLIGHT_BASELINE)].get("solar_multiplier")
+    return float(baseline) if _finite(baseline) else math.nan
+
+
 def _finite(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
@@ -111,6 +141,8 @@ def _check_row(stop: str, key: str, row: object) -> None:
     where = f"sunlight {stop} reservoir {key}"
     if not isinstance(row, dict):
         raise _fail(f"{where} is not an object")
+    if row.get("key") != key:
+        raise _fail(f"{where} is stored under the wrong reservoir (it says {row.get('key')!r})")
     status = row.get("status")
     if status not in STATUSES:
         raise _fail(f"{where} has unknown status {status!r}")
@@ -123,6 +155,8 @@ def _check_row(stop: str, key: str, row: object) -> None:
     components = row.get("components_m3_per_year")
     if not isinstance(components, dict) or not all(_finite(v) and v >= 0 for v in components.values()):
         raise _fail(f"{where} components are not finite non-negative numbers")
+    if outflow is not None and not math.isclose(sum(components.values()), outflow, rel_tol=QUOTIENT_TOLERANCE, abs_tol=1.0):
+        raise _fail(f"{where} outflow is not the sum of its components")
     if status == "qualified":
         if not (_finite(stock) and _finite(outflow) and outflow > 0 and _finite(residence) and residence > 0):
             raise _fail(f"{where} is qualified without a positive stock, outflow and residence time")
@@ -151,19 +185,28 @@ def validate(dataset: object) -> dict:
         scenario = scenarios[stop]
         if not isinstance(scenario, dict) or scenario.get("converged") is not True:
             raise _fail(f"sunlight {stop} did not converge")
+        if scenario.get("change_pct") != int(stop) or not _finite(scenario.get("solar_multiplier")) or not math.isclose(
+            scenario["solar_multiplier"], (1.0 + int(stop) / 100.0) * _saved_multiplier(dataset), rel_tol=1e-9,
+        ):
+            raise _fail(f"sunlight {stop} does not record its own change and multiplier")
         rows = scenario.get("rows")
         if not isinstance(rows, dict) or sorted(rows) != sorted(RESERVOIR_IDS):
             raise _fail(f"sunlight {stop} does not list exactly the five reservoirs")
         for key in RESERVOIR_IDS:
             _check_row(stop, key, rows[key])
-    for block in ("source", "interval", "settings"):
+    for block in ("source", "interval", "settings", "prepared"):
         if not isinstance(dataset.get(block), dict):
             raise _fail(f"missing {block} block")
+    for name in ("id", "engine_revision"):
+        if not isinstance(dataset.get(name), str) or not dataset[name]:
+            raise _fail(f"missing {name}")
+    if not _is_sha256(dataset["source"].get("sha256")) or not isinstance(dataset["prepared"].get("date"), str):
+        raise _fail("source checksum or preparation date missing")
     fingerprints = dataset.get("fingerprints")
-    if not isinstance(fingerprints, dict) or not all(
-        isinstance(fingerprints.get(name), str) and len(fingerprints[name]) == 64 for name in ("engine_input", "content")
-    ):
+    if not isinstance(fingerprints, dict) or not all(_is_sha256(fingerprints.get(n)) for n in ("engine_input", "content")):
         raise _fail("missing fingerprints")
+    if fingerprints["content"] != content_fingerprint(dataset):
+        raise _fail("content does not match its fingerprint")
     return dataset
 
 
@@ -200,6 +243,7 @@ class WaterLesson:
 
     @staticmethod
     def _build(dataset: dict, stop: int) -> dict:
+        # The dicts below are shared by every request for this stop: a route must serialise them, not annotate them.
         scenario = dataset["scenarios"][str(stop)]
         return {
             "dataset": {

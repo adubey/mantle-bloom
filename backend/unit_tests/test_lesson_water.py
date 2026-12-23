@@ -148,6 +148,19 @@ def _broken(committed: dict, edit) -> dict:
     ("a negative flow component", lambda d: d["scenarios"]["0"]["rows"]["rivers"]["components_m3_per_year"].__setitem__("evaporation", -1.0)),
     ("a quotient on a row that is still filling", lambda d: d["scenarios"]["0"]["rows"]["lakes"].__setitem__("residence_years", 5.0)),
     ("no fingerprints", lambda d: d.pop("fingerprints")),
+    ("no dataset id", lambda d: d.pop("id")),
+    ("no engine revision", lambda d: d.pop("engine_revision")),
+    ("no preparation date", lambda d: d.pop("prepared")),
+    ("a row stored under the wrong reservoir", lambda d: d["scenarios"]["0"]["rows"]["ocean"].__setitem__("key", "rivers")),
+    ("a qualified row with no components", lambda d: d["scenarios"]["0"]["rows"]["rivers"].__setitem__("components_m3_per_year", {})),
+    ("an outflow that is not its components' sum", lambda d: (
+        d["scenarios"]["0"]["rows"]["ocean"].__setitem__("annual_outflow_m3", d["scenarios"]["0"]["rows"]["ocean"]["annual_outflow_m3"] * 2),
+        d["scenarios"]["0"]["rows"]["ocean"].__setitem__("residence_years", d["scenarios"]["0"]["rows"]["ocean"]["residence_years"] / 2))),
+    ("a stop that records another change", lambda d: d["scenarios"]["2"].__setitem__("change_pct", 99)),
+    ("a stop that records another multiplier", lambda d: d["scenarios"]["2"].__setitem__("solar_multiplier", 5.0)),
+    ("a source checksum that is not a SHA-256", lambda d: d["source"].__setitem__("sha256", "not-a-sha")),
+    ("a content fingerprint that does not match", lambda d: d["fingerprints"].__setitem__("content", "a" * 64)),
+    ("a number changed without its fingerprint", lambda d: d["interval"].__setitem__("hydrology_years", 99.0)),
     ("no interval block", lambda d: d.pop("interval")),
 ])
 def test_validation_rejects(committed, name, edit):
@@ -270,6 +283,16 @@ def test_the_fingerprint_sees_a_renamed_file_and_a_manifest_entry_that_matches_n
     monkeypatch.setattr(lesson_water, "FINGERPRINT_MANIFEST", ("a/*.py", "missing/*.py"))
     with pytest.raises(FileNotFoundError):
         lesson_water.engine_input_fingerprint(tmp_path)
+
+
+def test_the_manifest_covers_the_engine_files_a_prepared_number_depends_on():
+    """Files a reviewer found missing, and a spot check of the core: if a rename drops one from the manifest the
+    fingerprint would stop watching it."""
+    watched = {p.relative_to(ROOT).as_posix() for p in lesson_water.manifest_files(ROOT)}
+    for path in ("backend/app/lithosphere.py", "backend/app/planet.py", "backend/app/hydroclimate/climate.py",
+                 "backend/app/hydroclimate/hydrology.py", "backend/app/hydroclimate/reservoirs.py",
+                 "backend/rust/src/lib.rs", "bin/debug/build_water_lesson.py"):
+        assert path in watched, path
 
 
 def test_every_manifest_entry_matches_a_file_in_this_checkout():

@@ -252,3 +252,30 @@ def test_damping_outside_zero_to_one_is_rejected(small_world_bytes, damping):
 def test_connected_only_share_is_zero_on_a_fresh_world(small_world_bytes):
     _read, rows, _arm, _fields = rr.run_pass(small_world_bytes, 1.0, None, 1.0)
     assert rows["ocean"].notes["connected_only_share"] <= rs.OCEAN_MASK_MISMATCH_MAX
+
+
+def test_every_engine_file_a_scenario_runs_is_in_the_staleness_fingerprint(small_world_bytes):
+    """The prepared dataset is only as fresh as its fingerprint is wide. Profile one real pass and the measured
+    hydrology arm, and fail on any executed engine file that is neither fingerprinted nor excused."""
+    import cProfile
+    import pstats
+
+    from app import lesson_water
+
+    root = Path(__file__).resolve().parents[2]
+    app_dir = root / "backend" / "app"
+    profile = cProfile.Profile()
+    profile.enable()
+    try:
+        _read, _rows, _arm, fields = rr.run_pass(small_world_bytes, 1.0, None, 1.0, 1.0)
+        rr.run_hydrology_arm(small_world_bytes, fields, 1.0, 1.0, 0.0)
+    finally:
+        profile.disable()
+    executed = {
+        Path(filename).resolve().relative_to(root).as_posix()
+        for filename, _line, _name in pstats.Stats(profile).stats
+        if filename.startswith(str(app_dir))
+    }
+    watched = {p.relative_to(root).as_posix() for p in lesson_water.manifest_files(root)}
+    missing = executed - watched - set(lesson_water.EXECUTED_BUT_NOT_FINGERPRINTED)
+    assert not missing, f"add to lesson_water.FINGERPRINT_MANIFEST (or excuse with a reason): {sorted(missing)}"
