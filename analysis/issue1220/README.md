@@ -106,3 +106,58 @@ prediction is the ocean, which moves 16.2%. `--verify` rebuilt the dataset and e
 At every stop lakes read "still filling" and glaciers and ice sheets "still draining" (see the start-world decision above), so the table
 the student fills in has three calculated rows and two that say why not. The staleness test fingerprints the engine files listed in
 `lesson_water.FINGERPRINT_MANIFEST`; rebuild the dataset in any pull request that changes one.
+
+## The lesson page and hosted measurements (milestones 4 to 6)
+
+The page is `frontend/src/lessons/water/` (see `docs/lessons.md`, "The water lesson's page"). Nothing in it simulates:
+every number is read from the committed dataset through `GET /public/lessons/water`.
+
+### What the lesson shows (the committed dataset, engine revision `d5b7bad4e7`, preparation date 2026-12-23)
+
+| Reservoir | Today's sunlight | +4% sunlight | Status |
+|---|---:|---:|---|
+| Atmosphere | 6.1 days | 6.1 days | about the same: stored water and outflow both rise by about 19% |
+| Liquid ocean (volume held fixed) | 2,730 years | 2,290 years | shorter, -16.2% (the guided prediction) |
+| Rivers | 3.8 days | 3.6 days | shorter |
+| Lakes and lake ice | 25,200 km3 stored, 3,040 km3 a year out | 29,000 and 3,600 | still filling: no time shown |
+| Glaciers and ice sheets | 2.17e7 km3 stored, 47,200 km3 a year out | 2.17e7 and 70,000 | still draining: no time shown |
+
+The other three stops (-4, -2, +2) are in the same dataset. Lakes and ice never qualify on this start world.
+
+### Hosted measurements (a fresh `app.hosted` process, no worker; Apple A18 Pro, 8 GB, localhost, so not internet latency)
+
+| Metric | Budget | Measured |
+|---|---:|---:|
+| First JSON response after the process was ready, three fresh starts | <= 250 ms | 3.3, 2.6, 2.6 ms |
+| Warm responses, 30 requests over the five stops | p95 <= 50 ms | p50 0.54 ms, p95 0.76 ms, max 0.84 ms |
+| Uncompressed JSON per setting | <= 32 KiB | 3.1 to 3.2 KiB (1.3 KiB gzip) |
+| Dataset file (all five stops) | <= 1 MiB | about 20 KiB |
+| Process memory growth after loading all five stops | <= 10 MiB | 0.14 MiB (RSS 66.8 to 67.0 MiB) |
+| Worker started by water requests (successful, invalid and rate-limited) | 0 | 0 (no child process after 70 requests) |
+| Request-time simulation solves | 0 | 0 (the hosted process does not import the simulation) |
+
+Invalid values answer 422 or 400, a value between two stops snaps (200), and 70 requests in a burst gave 60 answers
+then 429, with the worker still asleep. The packaged dataset is under `backend/app/data/`, which the Dockerfile copies
+whole, and the built page has its own 23 KiB chunk (`WaterLesson-*.js`).
+
+### What was and was not checked in a browser
+
+Every step was rendered with the built stylesheet in Firefox at 1200 px and 420 px and read at displayed size, which
+found and fixed the table's button size, a stale row highlight and a scroll region that could not take focus. The
+page's behaviour (gates, locking, reload, idle end) is covered by `waterLesson.test.tsx` against the real dataset. No
+automated browser was available, so a full click-through in a live browser, and an uncoached student reading it, are
+still to be done by the owner.
+
+### Model gaps (not implemented here; proposals for the owner)
+
+| Gap | Size |
+|---|---|
+| Groundwater storage and delayed release | RFC-sized |
+| Soil-water storage | RFC-sized |
+| Atmospheric and terrestrial budget coupling | RFC-sized |
+| Biological water storage | RFC-sized |
+| Persistent seasonal snow | RFC-sized |
+| Floating sea-ice inventory | RFC-sized |
+| Reusable global reservoir diagnostics | small issue |
+| Persistent ledger interval metadata | small issue |
+

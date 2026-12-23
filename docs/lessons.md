@@ -50,10 +50,10 @@ A prepared lesson is still the model's own result, and it keeps these limits:
 
 - **The settings are the prepared stops.** The slider snaps to a stop (`lesson_params.snap_water_sunlight`: five
   sunlight changes, -4 to +4 percent) and nothing between two stops is interpolated or invented. Free exploration
-  (requirement 10) is exploration of those stops, and the page will say so.
+  is exploration of those stops, and the last step says so.
 - **Every number carries its provenance.** The dataset (`backend/app/data/water_lesson.json`) records the engine
   Git revision, the preparation date, the source save's name and SHA-256, the settings, and how many climate
-  passes each stop needed. The result card will show the revision and date (the response already carries both).
+  passes each stop needed. The result card shows the revision and date.
 - **Quotients are only calculated where the model supports them.** Each reservoir row has a status; a row
   that is still filling or draining, empty or without an outflow shows the reason and no time. The page never
   fills a gap with a textbook figure.
@@ -73,6 +73,24 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   `--verify` alone.
 - **It is read with the standard library.** `lesson_water.py` and `lesson_params.py` import no numpy, so the
   hosted public process answers without waking the worker.
+
+### The water lesson's page
+
+`frontend/src/lessons/water/` is the page; `waterModel.ts` holds the arithmetic, `useWater.ts` asks for the prepared
+answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are worth keeping if it is changed:
+
+- **The student's arithmetic is done on the unrounded numbers** (stored volume divided by annual outflow, a 365.25-day
+  year) and shown to the precision the dataset was validated at, so a difference the student cannot see is called
+  "about the same" and not a direction.
+- **The model's times stay off screen until the student has made their own.** The table's columns appear as the steps
+  reach them, and the estimate boxes accept any positive number: nothing is scored, and a wrong answer never holds a
+  student back. A reservoir with no calculated time has no box and says why in words.
+- **A prediction is made before the changed result is seen**, and is locked the first time the sunlight leaves today's
+  setting. The guided comparison is built from the two fixed answers (today's and the guided stop), so exploring other
+  stops cannot change it.
+- **A dataset that changes mid-lesson restarts the lesson** (the hook refuses to mix answers from two datasets, and a
+  reload clears what the student did against the old one).
+- The shell's `aside` is left free for the question box (#1226).
 
 ## Where the words live
 
