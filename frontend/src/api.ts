@@ -481,10 +481,10 @@ export interface WorldStats {
   // app/stats.py's module docstring). Absent on WorldStats records captured before this field
   // was added -- treat missing as unknown, not 0. GitHub issue #121.
   land_fraction_node?: number | null;
-  // True when land_fraction/ocean_fraction were resampled from a hydrology cache that hasn't
-  // been rebuilt since simulate_climate_biomes was last turned off -- i.e. they may no longer
-  // match the world's actual current coastline. Absent on older records -- treat missing as
-  // false (unknown). GitHub issue #121.
+  // True when land_fraction/ocean_fraction were resampled from a hydrology cache that wasn't
+  // rebuilt this step while climate is on -- i.e. they may not match the world's current
+  // coastline. Always false when climate is off: land_fraction is then null (see above), not
+  // a stale number. Absent on older records -- treat missing as false (unknown). GitHub #121.
   land_fraction_stale?: boolean;
   // Fraction of land cells within 5% of the current maximum height above sea level.
   // Missing in older saved histories; null when there are no land cells.

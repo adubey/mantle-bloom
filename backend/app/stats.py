@@ -99,8 +99,13 @@ off, it freezes at whatever the world looked like when erosion last ran and sile
 tracking tectonics/eustasy moving the coastline underneath it. `land_fraction_node` is a raw,
 always-fresh `elevation > sea_level_m` node count (like `total_land_area_km2`, immune to the
 staleness, but a *fraction* comparable to `land_fraction` rather than an area) and `land_
-fraction_stale` flags the frozen-cache case explicitly rather than leaving the Stats panel to
-guess. See GitHub issue #121.
+fraction_stale` flags a hydrology cache that wasn't rebuilt this step explicitly rather than
+leaving the Stats panel to guess. See GitHub issue #121.
+
+With `simulate_climate_biomes` off, every grid-derived metric (`land_fraction` and the rest of
+`_grid_stats`) is null instead: the cached grid then describes an earlier plate geometry, so
+reporting it would present a different world as current (#1295). `land_fraction_stale` is false
+there, since nothing is reported; `land_fraction_node` and the node-derived metrics stay exact.
 """
 
 from __future__ import annotations

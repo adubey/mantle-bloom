@@ -598,7 +598,14 @@ function BiomeTab({ history, current }: { history: WorldStats[]; current: WorldS
   return (
     <>
       <ViewModeToggle viewMode={viewMode} onChange={setViewMode} />
-      {viewMode === "table" ? (
+      {viewMode === "table" && current.land_fraction === null ? (
+        // A climate-off step records no climate grid, so "no cells" would claim a measured
+        // empty domain (GitHub #1295). A measured all-ocean world has land_fraction 0, not null.
+        <div style={{ opacity: 0.6 }}>
+          Biome classes are unavailable for this step because climate is off. Switch climate on and
+          step the world to classify them again.
+        </div>
+      ) : viewMode === "table" ? (
         tableSections.map((section) => {
           const dict = biomeDomainDict(current, section.view.domain);
           return (
