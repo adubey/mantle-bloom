@@ -47,7 +47,7 @@ RAIN_L1_TOLERANCE = 5e-3
 # unchanged"; dropped after the second ETOPO pilot (#1220) because a rounding-boundary test fails on
 # changes far inside the tolerance (a river time moving 0.02%, 0.008524 to 0.008526, crossed a 3-figure
 # boundary). The bounds are half a display step for the atmosphere and 0.5% for the others.
-ATMOSPHERE_DAYS_TOLERANCE = 0.05  # model days, half of the 0.1-day display step
+ATMOSPHERE_DAYS_TOLERANCE = 0.05  # model days, half of the 0.1-day display step (a change of exactly this passes)
 OTHER_RESIDENCE_TOLERANCE = 5e-3  # relative change
 SOLVER_TIER_S3 = "S3"
 ATMOSPHERE_BALANCE_TOLERANCE_S3 = 1e-8
@@ -118,7 +118,7 @@ def passes_converged(previous: PassRecord, current: PassRecord) -> bool:
             continue
         if key == "atmosphere":
             days_a, days_b = a * rs.DAYS_PER_YEAR, b * rs.DAYS_PER_YEAR
-            if abs(days_a - days_b) >= ATMOSPHERE_DAYS_TOLERANCE:
+            if abs(days_a - days_b) > ATMOSPHERE_DAYS_TOLERANCE:
                 return False
         elif abs(a - b) > OTHER_RESIDENCE_TOLERANCE * max(abs(a), abs(b)):
             return False
@@ -312,7 +312,8 @@ def _row_from_interval(key: str, interval: rs.Interval | None, longer: rs.Interv
         storage_change_fraction=interval.storage_change_fraction,
         imbalance_m3=interval.imbalance_m3,
         interval_years=interval.years,
-        longer_residence_years=None if longer is None else longer.residence_years,
+        # Only a qualified longer interval has a residence time; a still-filling one is not a turnover.
+        longer_residence_years=None if longer is None else rs.assess_interval(longer).residence_years,
         notes={"guard_loss_m3": interval.guard_loss_m3, "opening_m3": interval.opening_m3, "closing_m3": interval.closing_m3},
     )
 
@@ -342,6 +343,7 @@ def _ocean_row(liquid_ocean_m3: float, read: AtmosphereRead) -> Row:
         status=outcome.status, reason=outcome.reason, residence_years=outcome.residence_years,
         notes={
             "excluded_share": audit.excluded_share,
+            "connected_only_share": audit.connected_only_share,
             "moisture_ocean_evaporation_m3_per_year": audit.moisture_ocean_evaporation_m3_per_year,
             "connected_only_evaporation_m3_per_year": audit.connected_only_evaporation_m3_per_year,
         },
@@ -414,8 +416,8 @@ def run_scenario(
     read, rows, arm, fields = final
     provenance["groundwater_bypass_m3"] = arm.groundwater_bypass_m3
     provenance["groundwater_to_ocean_m3"] = arm.groundwater_to_ocean_m3
-    provenance["opening_river_m3"] = arm.opening_river_m3
-    provenance["opening_lake_m3"] = arm.opening_lake_m3
+    provenance["saved_plates_river_water_m3"] = arm.opening_river_m3
+    provenance["saved_plates_lake_water_m3"] = arm.opening_lake_m3
     longer_rows = rows
     if longer_years is not None:
         longer_arm = run_hydrology_arm(save_bytes, fields, longer_years, multiplier)

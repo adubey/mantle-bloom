@@ -54,6 +54,17 @@ def _git_revision() -> str:
         return "unknown"
 
 
+def _engine_dirty() -> bool:
+    """True when backend code differs from the stamped revision, so the stamp would not reproduce it."""
+    try:
+        status = subprocess.run(
+            ["git", "status", "--porcelain", "--", "backend", "bin"], cwd=ROOT, capture_output=True, text=True, check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return True
+    return bool(status.strip())
+
+
 def _peak_rss_gb() -> float:
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return peak / (1024 ** 3 if sys.platform == "darwin" else 1024 ** 2)
@@ -145,13 +156,18 @@ def main() -> int:
     if ocean0.residence_years and ocean1.residence_years:
         shown0, shown1 = round(ocean0.residence_years), round(ocean1.residence_years)
         change = (shown1 - shown0) / shown0
-        verdict = "PASS" if abs(change) >= OCEAN_VISIBLE_CHANGE and ocean0.status == ocean1.status == rs.QUALIFIED else "FAIL"
+        settled = all(r.converged for r in results)
+        verdict = (
+            "PASS" if settled and abs(change) >= OCEAN_VISIBLE_CHANGE and ocean0.status == ocean1.status == rs.QUALIFIED
+            else "FAIL" + ("" if settled else " (not converged)")
+        )
         print(f"ocean {shown0} -> {shown1} years displayed ({change:+.1%}); guided-target rule "
               f"|change| >= {OCEAN_VISIBLE_CHANGE:.0%} and qualified at both settings: {verdict}")
     if args.out:
         payload = {
             "save": {"name": args.save.name, "sha256": sha},
             "engine_revision": _git_revision(),
+            "engine_dirty": _engine_dirty(),
             "settings": {"years": args.years, "sensitivity_years": args.sensitivity_years,
                          "max_passes": args.max_passes, "damping": args.damping, "candidate_pct": args.candidate},
             "peak_rss_gb": _peak_rss_gb(),

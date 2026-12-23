@@ -302,7 +302,8 @@ class OceanMaskAudit:
     `connected_evaporation` uses the intersection of the two masks: only ocean the flood calls
     connected. `excluded_share` is the part of the moisture-ocean evaporation that the connected
     mask leaves out (an enclosed below-sea-level basin evaporates in the moisture solve but is
-    trapped water, not ocean, in the inventory)."""
+    trapped water, not ocean, in the inventory). `connected_only_share` is the opposite miss: connected
+    ocean the moisture grid calls land, whose evaporation the intersection drops."""
 
     connected_evaporation_m3_per_year: float
     moisture_ocean_evaporation_m3_per_year: float
@@ -315,8 +316,17 @@ class OceanMaskAudit:
         return 0.0 if total <= 0.0 else self.excluded_evaporation_m3_per_year / total
 
     @property
+    def connected_only_share(self) -> float:
+        """Share of the connected ocean's evaporation that falls on pixels the moisture grid calls
+        land: the flow integrates only the intersection, so this much of the connected ocean's flow
+        is missing from the quotient while its stock is whole."""
+        total = self.connected_evaporation_m3_per_year + self.connected_only_evaporation_m3_per_year
+        return 0.0 if total <= 0.0 else self.connected_only_evaporation_m3_per_year / total
+
+    @property
     def passes(self) -> bool:
-        return self.excluded_share <= OCEAN_MASK_MISMATCH_MAX
+        """Both directions of mismatch must stay within `OCEAN_MASK_MISMATCH_MAX`."""
+        return self.excluded_share <= OCEAN_MASK_MISMATCH_MAX and self.connected_only_share <= OCEAN_MASK_MISMATCH_MAX
 
 
 def ocean_mask_audit(

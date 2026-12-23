@@ -60,6 +60,13 @@ def test_other_residence_times_must_agree_to_half_a_percent():
     assert not rr.converged(moving)
 
 
+def test_a_change_of_exactly_the_tolerance_converges_for_both_kinds_of_row():
+    year = 1.0 / rs.DAYS_PER_YEAR
+    on_the_edge = [_pass(0, 1e-4, atmosphere=6.00 * year, rivers=1.0), _pass(1, 1e-4, atmosphere=6.05 * year, rivers=1.0),
+                   _pass(2, 1e-4, atmosphere=6.10 * year, rivers=1.0)]
+    assert rr.converged(on_the_edge)
+
+
 def test_a_changed_status_between_passes_blocks_convergence():
     passes = [_pass(0, 1e-4), _pass(1, 1e-4), _pass(2, 1e-4)]
     passes[2].rows["lakes"] = _row("lakes", status=rs.STILL_FILLING)

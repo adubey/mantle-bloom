@@ -211,3 +211,25 @@ def test_annual_atmosphere_reports_the_mean_evaporation_beside_its_outflow():
     wet = r.AtmosphereSeason(stock_m3=10.0, outflow_m3_per_year=100.0, evaporation_m3_per_year=120.0)
     dry = r.AtmosphereSeason(stock_m3=10.0, outflow_m3_per_year=10.0, evaporation_m3_per_year=20.0)
     assert r.atmosphere_annual([wet, dry]).evaporation_m3_per_year == 70.0
+
+
+def test_ocean_gate_also_fails_when_connected_ocean_is_called_land_by_the_moisture_grid():
+    # Equal evaporation on four pixels; the moisture grid calls two connected pixels land, so half the
+    # connected ocean's flow is missing from the quotient while nothing is "excluded".
+    evap = [np.full(4, 1e-5)]
+    moisture = np.array([True, True, False, False])
+    connected = np.array([True, True, True, True])
+    audit = r.ocean_mask_audit(evap, moisture, connected, pixel_area_m2=1e12)
+    assert audit.excluded_share == 0.0
+    assert audit.connected_only_share == pytest.approx(0.5)
+    assert not audit.passes
+    out = r.ocean_assessment(1.0e18, audit)
+    assert out.status == r.UNAVAILABLE and out.reason == "ocean_mask_mismatch"
+
+
+def test_ocean_gate_tolerates_a_one_percent_miss_in_either_direction():
+    evap = [np.concatenate([np.full(99, 1e-5), np.full(1, 1e-5)])]
+    base = np.ones(100, dtype=bool)
+    small_excluded = r.ocean_mask_audit(evap, base, np.concatenate([base[:99], [False]]), 1e12)
+    small_connected_only = r.ocean_mask_audit(evap, np.concatenate([base[:99], [False]]), base, 1e12)
+    assert small_excluded.passes and small_connected_only.passes
