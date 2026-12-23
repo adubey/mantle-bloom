@@ -37,7 +37,7 @@ import av
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from . import _render_rust, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
+from . import _render_rust, climate_status, cratons, flow_arrows, geometry, healpix_grid, lithosphere, mantle, plates, plumes, projections, trace
 from .hydroclimate import biomes, climate, coastline, geology, hydrology, ice_sheet, sea_ice, volcanism
 from . import planet
 from .elevation_lines import DEFAULT_NODE_DENSITY, PLANET_RADIUS_KM, effective_is_continental_from_codes, line_spacing_rad
@@ -51,13 +51,15 @@ from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_wo
 # Elevation/Biome/Combined maps instead (map_overlays.py, #1132); the standalone views remain
 # for the API, recordings and debugging.
 CLIMATE_VIEWS =("temperature", "wind", "oceanCurrents", "humidity", "precipitation")
+
+
 def view_needs_climate(view: str) -> bool:
     """Whether `view` is drawn from the world's climate (so it needs one): the standalone climate
     views, the biome and combined maps, and the climate overlay layers. Elevation, plates,
     resources, soil, boundaries and plate motion are terrain and plate state."""
     from . import map_overlays  # imports this module, so not at the top
 
-    return view in CLIMATE_VIEWS or view in ("biome", "combined") or view in map_overlays.CLIMATE_OVERLAY_LAYERS
+    return view in CLIMATE_VIEWS or view in climate_status.CLIMATE_GUEST_VIEWS or view in map_overlays.CLIMATE_OVERLAY_LAYERS
 
 
 # Neither "combined" nor "biome" is a CLIMATE_VIEWS member: both render on the fine

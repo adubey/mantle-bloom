@@ -653,6 +653,13 @@ bathymetry, and resource formation -- by far the most expensive part of a step. 
 be turned off independently to watch (or speed up) just the other half; `elapsed_years`
 always advances regardless of both.
 
+Setting `simulate_climate_biomes` `false` drops the world's climate (see
+[Climate availability](#climate-availability-1295)); setting it `true` solves none. Only an edit
+to a climate forcing (`sea_level_m`, `solar_multiplier`, `ice_age_period_years`, `wind_model`,
+`water_inventory_multiplier` and the RFC 0025 planet fields) on a world whose climate is
+available re-solves it at once, and a queued edit follows the same rule when it is applied.
+Other edits never solve a climate.
+
 RFC 0025 live planet fields: `atmosphere_pressure_bar`, `greenhouse_optical_depth`,
 `water_inventory_multiplier`, `star_temperature_k`, `obliquity_wobble_deg`,
 `obliquity_wobble_period_years`, `moon_count`, `moon_size_earth_moons`, `day_length_hours`,
@@ -740,8 +747,10 @@ server never presents it as current. Every world summary carries `climate_availa
 | `off` | The world does not simulate climate. |
 | `pending` | Climate is on but has not been solved for the current geometry; one enabled step solves it. |
 
-Today `available` and `off` follow the toggle alone; `pending` is reported once climate revisions
-are recorded. Reads that cannot draw anything without a climate answer `409` with
+`pending` also covers a world that has stepped and holds no climate, such as a loaded save whose
+climate could not be shown to fit its geometry. Turning climate off through `/controls` discards
+the climate it had; turning it back on solves nothing, so the world reports `pending` until one
+step with climate on. Reads that cannot draw anything without a climate answer `409` with
 
 ```json
 {"detail": {"code": "climate_unavailable", "availability": "off", "message": "..."}}

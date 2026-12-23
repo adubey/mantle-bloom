@@ -815,8 +815,21 @@ def compute_climate_cached(world: World) -> ClimateFields:
         return world.climate_cache
     height, width = grid_dimensions(world.climate_density)
     fields = compute_climate(world, height, width)
-    world.climate_cache = fields
+    publish_climate(world, fields)
     return fields
+
+
+def publish_climate(world: World, fields: ClimateFields) -> None:
+    """Make `fields`, just solved from the world's current plate geometry, its climate cache and
+    record the step they describe (GitHub #1295). The only place the cache is set."""
+    world.climate_cache = fields
+    world.climate_cache_step = world.steps_taken
+
+
+def discard_climate(world: World) -> None:
+    """Drop the climate cache and its revision, so no reader can present it."""
+    world.climate_cache = None
+    world.climate_cache_step = None
 
 
 ClimateAvailability = Literal["available", "pending", "off"]
@@ -835,11 +848,26 @@ class ClimateUnavailable(Exception):
 
 
 def climate_availability(world: World) -> ClimateAvailability:
-    """Whether `world` has a climate describing its current plate geometry: `"off"` when it does
-    not simulate climate, otherwise `"available"`. (A `"pending"` state, enabled but not yet
-    solved for the current geometry, joins this once cache revisions land.)"""
+    """Whether `world` has a climate describing its current plate geometry (GitHub #1295):
+
+    - `"off"`: it does not simulate climate.
+    - `"pending"`: it does, but its climate was solved for an earlier geometry (`climate_cache_step`
+      is behind `steps_taken`), or a world that has stepped has none. One enabled step solves it.
+    - `"available"`: the cache was solved at `steps_taken`, or this world has not stepped and has no
+      cache, so a reader may solve one from its (current) geometry. A cache with no recorded step
+      (a hand-built world) is taken as current, as `hydrology.display_cache` does.
+
+    A direct assignment of the toggle takes effect at once; the controls route and the stepper
+    drop the cache around it, so re-enabling never presents the old one."""
     # (`getattr`: a stand-in world in a test need not define the flag; a real `World` always does.)
-    return "available" if getattr(world, "simulate_climate_biomes", True) else "off"
+    if not getattr(world, "simulate_climate_biomes", True):
+        return "off"
+    steps = getattr(world, "steps_taken", 0)
+    cache = getattr(world, "climate_cache", None)
+    if cache is None:
+        return "pending" if steps > 0 else "available"
+    step = getattr(world, "climate_cache_step", None)
+    return "available" if step is None or step == steps else "pending"
 
 
 def optional_climate(world: World) -> ClimateFields | None:

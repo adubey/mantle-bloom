@@ -330,7 +330,7 @@ def _grid_stats(world: World) -> dict:
     would cost a solve the run opted out of): report these as
     unavailable instead of presenting that frozen grid as current (#1295). Everything else in
     `compute_stats` reads nodes and plates directly and stays exact."""
-    if not world.simulate_climate_biomes:
+    if climate.climate_availability(world) != "available":
         return _unavailable_grid_stats()
     fields = climate.compute_climate_cached(world)
     area_weights = _spherical_area_weights(fields.lat_deg, fields.elevation_m.shape[1])

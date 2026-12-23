@@ -690,7 +690,9 @@ def invalidate_water_budget_caches(world: "World") -> None:
     The hydrology cache is updated in place with the solved shoreline's connected mask by
     the caller rather than discarded, so budget queries keep the same connectivity seed.
     """
-    world.climate_cache = None
+    from . import climate
+
+    climate.discard_climate(world)
     world.node_hillshade_cache = None
     world.land_kdtree_cache = None
 
@@ -865,7 +867,11 @@ def set_water_inventory_multiplier(
         )
     if strict_gap:
         validate_water_budget_representable(world, requested, trapped_m3=trapped)
-    old_cache = getattr(world, "climate_cache", None)
+    from . import climate
+
+    # Only a climate that is current is rebuilt: one left behind (climate off, or not yet solved
+    # for this geometry) must not be republished as current by a water edit (#1295).
+    old_cache = getattr(world, "climate_cache", None) if climate.climate_availability(world) == "available" else None
     old_hydro = getattr(world, "hydrology_cache", None)
     had_cache = old_cache is not None and rebuild_climate
     world.water_inventory_multiplier = multiplier
@@ -876,9 +882,7 @@ def set_water_inventory_multiplier(
     if rebuild_climate:
         invalidate_water_budget_caches(world)
         if had_cache:
-            from . import climate
-
-            world.climate_cache = climate.rebuild_climate_cache(world, old_cache)
+            climate.publish_climate(world, climate.rebuild_climate_cache(world, old_cache))
     else:
         # The controls caller recomputes climate immediately; keep its old history for the
         # same-time lagged-rain convention instead of dropping it here.

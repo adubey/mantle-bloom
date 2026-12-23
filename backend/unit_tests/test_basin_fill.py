@@ -197,6 +197,7 @@ def test_a_fill_that_runs_out_of_passes_reports_not_converged(monkeypatch):
     assert "NOT CONVERGED" in report.summary()
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_land_area_ratio_compares_above_sea_land_before_and_after():
     from app.world import generate_world
 
@@ -243,6 +244,7 @@ def test_write_raise_stops_at_the_crust_cap_headroom():
     assert np.allclose(plate.collect("mobile_cover_m")[land] - cover_before[land], after[land] - hc[land])
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_report_counts_the_realized_raise_when_the_crust_cap_cuts_it_short(monkeypatch):
     from app import lithosphere
     from app.world import generate_world

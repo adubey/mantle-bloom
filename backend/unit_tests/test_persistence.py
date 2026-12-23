@@ -112,10 +112,11 @@ def test_round_trip_keeps_step_read_caches():
     assert loaded.land_kdtree_cache is None
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_pickled_climate_reclassifies_saved_polar_ocean_without_changing_forcing():
     world = World(seed=0)
     fields = climate.compute_climate(world, height=12, width=24)
-    world.climate_cache = fields
+    climate.publish_climate(world, fields)
     expected_biomes = fields.biome_ids.copy()
     fields.biome_ids[fields.biome_ids == biomes.POLAR_SEA_ICE] = biomes.pelagic_index("Polar Ocean")
     assert np.any(expected_biomes != fields.biome_ids)
@@ -317,6 +318,7 @@ def test_loading_a_save_drops_the_retired_line_engine_state():
     assert "gap_fill_algorithm" not in loaded.__dict__
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_legacy_pickle_discards_cfd_and_migrates_cached_humidity():
     world = generate_world(
         seed=3, num_plates=4, node_density=0.5, climate_density=0.5, fluid_density=0.5,
@@ -1134,6 +1136,7 @@ def test_interrupted_jam_round_trips_v5_save_bit_identically():
     np.testing.assert_array_equal(loaded.slab_inventory.volume_m3, world.slab_inventory.volume_m3)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_pre_rfc_nondefault_solar_climate_cache_is_rebuilt_on_load():
     from app.hydroclimate import climate
 
@@ -1142,7 +1145,7 @@ def test_pre_rfc_nondefault_solar_climate_cache_is_rebuilt_on_load():
     fields = climate.compute_climate(world, *climate.grid_dimensions(world.climate_density))
     old_rain = fields.moisture_history.rain_mm
     fields.forcing = None
-    world.climate_cache = fields
+    climate.publish_climate(world, fields)
     data = persistence.save_world_bytes(world)
     loaded = persistence.load_world_bytes(data)
     assert loaded.climate_cache is not None

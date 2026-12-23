@@ -413,6 +413,12 @@ class World:
     # climate.compute_climate_cached and climate.py's own module docstring for why reusing
     # a value that's up to one step stale is an accepted simplification here, not a bug.
     climate_cache: climate.ClimateFields | None = None
+    # `steps_taken` when `climate_cache` was solved: the revision that says which plate geometry it
+    # describes (#1295). A reader may present the cache as current only while this equals
+    # `steps_taken` (`climate.climate_availability`); a step that skips the solve (climate off, or
+    # interrupted before it) leaves it behind, so the cache can no longer pass as current. `None`
+    # when there is no cache, or in a hand-built world that never recorded one.
+    climate_cache_step: int | None = None
     # This step's flow-routing snapshot (see hydrology.py), populated by erosion.py
     # alongside climate_cache -- same reuse pattern, same one-step-stale simplification.
     hydrology_cache: hydrology.HydrologyFields | None = None
@@ -728,7 +734,9 @@ class World:
         had_no_cache = self.climate_cache is None
         snapshot = stats.compute_stats(self)
         if had_no_cache:
-            self.climate_cache = None
+            from .hydroclimate import climate
+
+            climate.discard_climate(self)
         self.stats_history.append(snapshot)
 
     def record_removed_points(self, points_xyz: np.ndarray, plate_id: int) -> None:
@@ -1361,14 +1369,21 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
             # defaults keep the pre-RFC path bit-identical.
             from .hydroclimate import climate
 
-            old_cache = world.climate_cache
+            was_current = climate.climate_availability(world) == "available"
+            old_cache = world.climate_cache if was_current else None
             eustasy.set_water_inventory_multiplier(
                 world, float(world.water_inventory_multiplier),
                 reject_below_trapped=False, rebuild_climate=False, strict_gap=False,
             )
             eustasy.snap_generation_water_budget(world)
             if old_cache is not None:
-                world.climate_cache = climate.rebuild_climate_cache(world, old_cache)
+                climate.publish_climate(world, climate.rebuild_climate_cache(world, old_cache))
+    if not world.simulate_climate_biomes:
+        # The bootstrap solved a climate to route rivers by. A world that does not simulate one
+        # keeps none: it would only describe the geometry before the first step (#1295).
+        from .hydroclimate import climate
+
+        climate.discard_climate(world)
     if clock.due():
         yield ("heartbeat", 11 / 12)
 

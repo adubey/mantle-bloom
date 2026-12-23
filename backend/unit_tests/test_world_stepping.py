@@ -162,6 +162,7 @@ def test_step_world_advances_the_step_counter():
     assert world.steps_taken == 2
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_step_world_at_doubled_climate_density_does_not_crash_and_uses_the_finer_grid():
     # End-to-end: erosion.py (every step) and main.py's controls route both compute climate
     # against world.climate_density -- this confirms that actually happens, not just that

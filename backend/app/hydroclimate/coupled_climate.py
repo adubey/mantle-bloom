@@ -76,12 +76,25 @@ def project_sst(geometry, world_xyz, is_ocean, sst, wet_overlap, coarse_ocean):
     return geometry.restrict(projected)
 
 
+def _solver_cache(world: World):
+    """`world.climate_cache` when a solve may start from its moisture history: it was solved at
+    this step (a controls refresh) or the one before. A cache left behind by steps that skipped the
+    solve (or interrupted before it) describes a rainfall and humidity too far back to seed this
+    one, so the solve starts cold instead (GitHub #1295). A cache with no recorded step is taken
+    as current."""
+    cached = world.climate_cache
+    step = getattr(world, "climate_cache_step", None)
+    if cached is None or (step is not None and step not in (world.steps_taken, world.steps_taken - 1)):
+        return None
+    return cached
+
+
 def _previous_rain(
     world: World, shape: tuple[int, ...], override: np.ndarray | None = None,
 ) -> np.ndarray | None:
     if override is not None and override.shape == shape:
         return override
-    cached = world.climate_cache
+    cached = _solver_cache(world)
     history = cached.moisture_history if cached is not None else None
     if history is None:
         return None
@@ -222,7 +235,7 @@ class SeasonalSurface:
 
     @staticmethod
     def _compatible_humidity_history(world, geometry, moisture_layers, season_count):
-        cached = world.climate_cache
+        cached = _solver_cache(world)
         history = cached.moisture_history if cached is not None else None
         if history is None or history.seasonal_humidity is None:
             return None

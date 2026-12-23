@@ -12,15 +12,24 @@ from app.hydroclimate import climate, hydrology
 from unit_tests.hosted_test_helpers import PATH, REVISION, checkpoint_fixture
 
 
-def _world(*, simulate=True, steps=5, hydro_step=5, hydro=object()):
+def _world(*, simulate=True, steps=5, hydro_step=5, hydro=object(), climate_step=5):
     return SimpleNamespace(
         simulate_climate_biomes=simulate, steps_taken=steps, hydrology_cache=hydro, hydrology_cache_step=hydro_step,
+        climate_cache=object(), climate_cache_step=climate_step,
     )
 
 
 def test_availability_follows_the_toggle():
     assert climate.climate_availability(_world(simulate=False)) == "off"
     assert climate.climate_availability(_world(simulate=True)) == "available"
+    # Enabled, but its cache was solved for an earlier geometry, or it has stepped with none.
+    assert climate.climate_availability(_world(steps=6, climate_step=5)) == "pending"
+    assert climate.climate_availability(_world(climate_step=None)) == "available"
+    no_cache = _world()
+    no_cache.climate_cache = None
+    assert climate.climate_availability(no_cache) == "pending"
+    no_cache.steps_taken = 0
+    assert climate.climate_availability(no_cache) == "available"
     # A stand-in world with no flag is taken as simulating climate.
     assert climate.climate_availability(SimpleNamespace()) == "available"
 
@@ -63,7 +72,8 @@ def test_the_solver_may_start_from_the_previous_step_but_not_older():
 def test_a_snapshot_is_only_taken_of_a_world_with_a_current_climate_and_routing():
     assert _render_rust.snapshot_eligible(_world())
     assert not _render_rust.snapshot_eligible(_world(simulate=False))
-    assert not _render_rust.snapshot_eligible(_world(steps=6, hydro_step=5))
+    assert not _render_rust.snapshot_eligible(_world(steps=6, hydro_step=5, climate_step=6))
+    assert not _render_rust.snapshot_eligible(_world(steps=6, hydro_step=6, climate_step=5))
     assert _render_rust.snapshot_eligible(_world(hydro=None))
 
 
@@ -74,7 +84,8 @@ def test_shared_view_falls_back_to_elevation_without_a_climate():
     assert climate_status.effective_view("biome", "available") == "biome"
     assert climate_status.effective_view("elevation", "off") == "elevation"
     assert climate_status.unavailable_detail("pending")["availability"] == "pending"
-    assert climate_status.unavailable_detail("nonsense")["availability"] == "nonsense"
+    # An unknown value never reaches the wire: the contract stays closed.
+    assert climate_status.unavailable_detail("nonsense")["availability"] == "off"
     assert climate_status.unavailable_detail("nonsense")["message"] == climate_status.MESSAGES["off"]
 
 

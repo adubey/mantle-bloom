@@ -590,7 +590,8 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
 - `sea_level_m`/`solar_multiplier` -- live-adjustable via `POST /worlds/{world_id}/controls` (the UI's
   "Controls" window, unlike every other generation-time property here), read fresh by
   `climate.py`/`hydrology.py`/`bathymetry.py`/`render_image.py` on every call rather than
-  cached, and forced to an immediate `climate_cache` recompute when changed (see
+  cached, and forced to an immediate `climate_cache` recompute when changed, for a world whose
+  climate is available (see
   api-reference.md) so a render/stats call reflects the change immediately. The climate
   cache also stores [H2 rainfall history](simulation-model/wind-and-rain.md)
   for the next step's vegetation recycling.
@@ -607,6 +608,15 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   for what each answers. Exposed via
   `GET /worlds/{world_id}/stats_history`; persisted in every saved `.mbworld` so a Load restores the
   charts instead of resetting them to empty, unlike the stateless `GET /worlds/{world_id}/stats` snapshot.
+- `climate_cache_step` -- the `steps_taken` at which `climate_cache` was solved (#1295). Every
+  write goes through `climate.publish_climate` (which stamps it) or `climate.discard_climate`.
+  `climate.climate_availability` derives the world's state from it: `off` (the toggle),
+  `pending` (enabled, but the cache is behind `steps_taken`, or a stepped world has none) or
+  `available`. Turning climate off through Controls discards the cache; turning it back on solves
+  nothing, and the first enabled step makes the world available. Only a forcing edit
+  (`main._CLIMATE_FORCING_CONTROLS`) on a world that is already available re-solves at once. A
+  solve may seed its rainfall and humidity from the cache only if it is from this step or the
+  previous one (`coupled_climate._solver_cache`).
 - `climate_cache`/`hydrology_cache` -- this step's climate/flow-routing snapshot, populated
   by `erosion.py` (which needs a fresh one every step regardless) and reused by
   `/worlds/{world_id}/stats`, a climate map render, and river/lake rendering so they don't each trigger

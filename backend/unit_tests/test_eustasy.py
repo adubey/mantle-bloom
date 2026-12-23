@@ -471,6 +471,7 @@ def test_generation_water_multiplier_scales_reference_budget_and_dry_state():
     assert readout["earth_ocean_equivalent"] == 0.0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_live_water_multiplier_rejects_below_trapped_and_invalidates_caches():
     world = generate_world(seed=654, num_plates=8, continental_fraction=0.5, node_density=0.3)
     _pile_ice_everywhere(world, 300.0)
@@ -678,6 +679,7 @@ def test_water_edit_preserves_inland_sea_flags_and_tolerates_legacy_shape():
     assert hydro.is_sea.shape == (0,)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_cratons_first_nondefault_generation_conserves_water_after_bootstrap_ice():
     world = generate_world(
         seed=11, num_plates=6, node_density=0.3, climate_density=0.3, fluid_density=0.3,

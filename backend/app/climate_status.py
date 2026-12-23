@@ -25,8 +25,8 @@ CLIMATE_OVERLAY_LAYERS = (
 
 def unavailable_detail(availability: str) -> dict:
     """The `detail` of a `409` for a read that needs a climate the world does not have."""
-    message = MESSAGES.get(availability, MESSAGES["off"])
-    return {"code": "climate_unavailable", "availability": availability, "message": message}
+    availability = availability if availability in MESSAGES else "off"
+    return {"code": "climate_unavailable", "availability": availability, "message": MESSAGES[availability]}
 
 
 def effective_view(view: str, availability: str | None) -> str:

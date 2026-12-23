@@ -83,6 +83,8 @@ climates.
 
 A saved world keeps the plates, their tiles, and everything written on the tiles: height, water, ice, channels, and more. Weather answers are worked out again after loading, so a freshly loaded world needs one step before its rivers and ice settle against the current rain, as explained in [Lakes and rivers](lakes-and-rivers.md).
 
+A world with climate and biomes off saves no weather, because it would describe land that has since moved. Such a world opens with climate waiting for one step, whatever the save held. A world with climate on keeps its weather only if it was worked out for the land as it stands; if it cannot be shown to be, the loaded world also waits for one step.
+
 Old saves keep working as the model grows. New fields start at sensible empty values in old worlds rather than breaking the load. If an old world looks strangely empty of lakes or ice at first open, step it once before judging it. Imaginary worlds you paint yourself save and load exactly like grown ones, so an experiment can be kept, shared, and resumed.
 
 ## Limitations of a made-up world

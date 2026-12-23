@@ -419,6 +419,28 @@ Loading discards legacy atmospheric CFD state in pickles and v5 saves. The clima
 cache retains its saved fields. The loader converts a legacy unitless humidity index
 to g/kg.
 
+**Climate revision (#1295).** `World.climate_cache_step` records the `steps_taken` at which the
+climate cache was solved; the cache describes the current plate geometry only while it equals
+`steps_taken`. A save writes the cache and the revision only for a world whose climate is current;
+a world with climate off, or one whose cache is behind, saves neither (a null revision), and the
+save leaves the in-memory world alone. On load, `persistence._settle_climate` decides before any
+migration reads the cache:
+
+| Save evidence | Decision |
+|---|---|
+| Climate off, whatever the save holds | Discard; never solve. |
+| Revision present and null, or unequal to `steps_taken` | Discard; an enabled world is pending. |
+| Revision equal to `steps_taken`, fields present | Keep. |
+| Revision equal to `steps_taken`, fields omitted (compact) | Reconstruct from the current geometry. |
+| No revision (an older save), routing step or moisture-history time contradicts the cache | Discard; the contradiction wins. |
+| No revision, routing step equals `steps_taken` | Keep, or reconstruct omitted fields. |
+| No revision, never stepped (`steps_taken` and elapsed time zero) | Keep. |
+| No revision, anything else (including a matching time alone) | Discard; time equality cannot prove the geometry after zero-length steps. |
+
+A revision that is not a non-negative integer is a `CorruptSaveError`. An enabled world that has
+stepped and has no climate is `pending`: reads refuse it with `409` and one step solves it. The save
+format version is unchanged.
+
 **Compression.** `save_world_bytes` (File > Save, checkpoints, diagnostics) deflates its zip
 entries at level 6, which leaves a save at about 30% of its stored size (27-33% across a young
 world, a mature one and a 355 MB one). `save_exact_bytes` (replay-log records, written before
