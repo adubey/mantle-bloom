@@ -150,6 +150,12 @@ describe("a dataset change in the middle of the lesson", () => {
     assert.equal(button("Atmosphere").getAttribute("aria-pressed"), "false");
     doSee(); doRead();
     assert.equal((screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLInputElement).value, "", "so are the typed estimates");
+    doCalculate();
+    assert.ok(heading("Change the climate"));
+    assert.equal(screen.queryAllByText(/at today's sunlight/).length, 0, "the +2% numbers are not shown before the prediction");
+    click("Longer");
+    assert.equal(slider().value, "0", "the control is back at today's sunlight");
+    assert.equal(screen.queryByText("You have changed the sunlight, so your prediction is locked in."), null);
   });
 });
 
@@ -267,7 +273,7 @@ describe("step 4: change the climate", () => {
     await reach(4);
     click("Longer");
     fireEvent.change(slider(), { target: { value: "-2" } });
-    assert.ok(screen.getByText("You have seen a changed result, so your prediction is locked in."));
+    assert.ok(screen.getByText("You have changed the sunlight, so your prediction is locked in."));
     click("Less time");
     assert.equal(button("Longer").getAttribute("aria-pressed"), "true");
     assert.equal(button("Less time").getAttribute("aria-pressed"), "false");

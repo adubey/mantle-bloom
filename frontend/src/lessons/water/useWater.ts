@@ -208,9 +208,11 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
     setSelectError(null);
     setWarmError(null);
     stops.current = null;
+    // Back to today's sunlight too: the selector must not stay on a changed setting the restarted lesson has not asked for.
+    setSunlight(warm[0] ?? 0);
     setIncompatible(false);
     setAttempt((n) => n + 1);
-  }, []);
+  }, [warm]);
 
   const baseline = runs[keyFor(warm[0] ?? 0)] ?? null;
   const guided = warm.length > 1 ? runs[keyFor(warm[1])] ?? null : null;

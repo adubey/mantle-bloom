@@ -357,7 +357,7 @@
   "water.prediction.same": "About the same",
   "water.step4.locked": "Choose an answer to unlock the sunlight control.",
   "water.step4.target": "Set the sunlight to {target}% and read the new numbers.",
-  "water.step4.lockedIn": "You have seen a changed result, so your prediction is locked in.",
+  "water.step4.lockedIn": "You have changed the sunlight, so your prediction is locked in.",
   "water.step4.revised": "Your new estimate for the liquid ocean at {target}%, in {unit}",
   "water.hint.prediction": "Make a prediction to continue.",
   "water.hint.target": "Set the sunlight to {target}% and enter your new estimate to continue.",

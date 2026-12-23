@@ -174,6 +174,16 @@ describe("useWater", () => {
     assert.match(result.current.error ?? "", /data changed/);
   });
 
+  it("puts the selector back on today's sunlight when it reloads", async () => {
+    const { result } = renderHook(() => useWater(fakeApi));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    act(() => result.current.setSunlight(2));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, 2));
+    act(() => result.current.reload());
+    assert.equal(result.current.sunlight, 0);
+    await waitFor(() => assert.equal(result.current.run?.sunlight, 0));
+  });
+
   it("does not send a second request for a setting that is still on its way when retry is pressed", async () => {
     const asked: number[] = [];
     const gate = deferred<void>();
