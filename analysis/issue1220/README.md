@@ -116,7 +116,7 @@ every number is read from the committed dataset through `GET /public/lessons/wat
 
 | Reservoir | Today's sunlight | +4% sunlight | Status |
 |---|---:|---:|---|
-| Atmosphere | 6.1 days | 6.1 days | about the same: stored water and outflow both rise by about 19% |
+| Atmosphere | 6.1 days | 6.1 days | about the same: stored water and outflow both rise by about 19 to 20% |
 | Liquid ocean (volume held fixed) | 2,730 years | 2,290 years | shorter, -16.2% (the guided prediction) |
 | Rivers | 3.8 days | 3.6 days | shorter |
 | Lakes and lake ice | 25,200 km3 stored, 3,040 km3 a year out | 29,000 and 3,600 | still filling: no time shown |
@@ -124,7 +124,7 @@ every number is read from the committed dataset through `GET /public/lessons/wat
 
 The other three stops (-4, -2, +2) are in the same dataset. Lakes and ice never qualify on this start world.
 
-### Hosted measurements (a fresh `app.hosted` process, no worker; Apple A18 Pro, 8 GB, localhost, so not internet latency)
+### Hosted measurements (`hosted_measurements.py`: a fresh `app.hosted` process, no worker; Apple A18 Pro, 8 GB, localhost, so not internet latency)
 
 | Metric | Budget | Measured |
 |---|---:|---:|
@@ -136,7 +136,7 @@ The other three stops (-4, -2, +2) are in the same dataset. Lakes and ice never 
 | Worker started by water requests (successful, invalid and rate-limited) | 0 | 0 (no child process after 70 requests) |
 | Request-time simulation solves | 0 | 0 (the hosted process does not import the simulation) |
 
-Invalid values answer 422 or 400, a value between two stops snaps (200), and 70 requests in a burst gave 60 answers
+A rerun with the committed script gave 1.4, 1.8 and 1.2 ms for the first responses and a warm p95 of 0.33 ms. Invalid values answer 422 or 400, a value between two stops snaps (200), and 70 requests in a burst gave 60 answers
 then 429, with the worker still asleep. The packaged dataset is under `backend/app/data/`, which the Dockerfile copies
 whole, and the built page has its own 23 KiB chunk (`WaterLesson-*.js`).
 

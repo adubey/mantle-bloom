@@ -367,6 +367,16 @@ describe("step 6, going back and finishing", () => {
     assert.equal(button("Next").disabled, false, "the opened breakdown still counts");
   });
 
+  it("highlights the selected row only while rows can be selected", async () => {
+    await start();
+    click("Atmosphere");
+    assert.equal(document.querySelectorAll("tr[data-selected]").length, 1);
+    next();
+    fireEvent.click(screen.getAllByRole("button", { name: "Where does it go?" })[1]);
+    next();
+    assert.equal(document.querySelectorAll("tr[data-selected]").length, 0, "step 3 rows cannot be selected, so none is marked");
+  });
+
   it("shows today's numbers in the early steps even after the sunlight was changed", async () => {
     await reach(5);
     click("Back");

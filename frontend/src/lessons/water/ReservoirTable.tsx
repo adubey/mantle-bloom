@@ -2,6 +2,7 @@
 // them, so the model's answers are not on screen while the student is still working them out. Every row says in words
 // what it shows (never only by colour), and each row's header is a button so the table works from the keyboard.
 
+import { useId } from "react";
 import { formatNumber, t } from "../i18n";
 import {
   answerMatches, availability, compareDisplayed, estimateUnit, flowKm3PerYear, formatSig, parseTyped, residenceOf, RESERVOIR_IDS, stockKm3,
@@ -162,11 +163,12 @@ function TableRow(props: RowProps) {
 
 export function ReservoirTable(props: ReservoirTableProps) {
   const { run, columns } = props;
+  const captionId = useId();
   const span = 2 + Number(!!columns.flow) + Number(!!columns.estimate) + Number(!!columns.model) + Number(!!columns.change);
   return (
-    <div className="lesson-tablewrap" role="region" aria-label={t("water.table.caption")} tabIndex={0}>
+    <div className="lesson-tablewrap" role="region" aria-labelledby={captionId} tabIndex={0}>
       <table className="lesson-table">
-        <caption>{t("water.table.caption")}</caption>
+        <caption id={captionId}>{t("water.table.caption")}</caption>
         <thead>
           <tr>
             <th scope="col">{t("water.col.reservoir")}</th>
