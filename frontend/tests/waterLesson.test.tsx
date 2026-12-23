@@ -132,6 +132,27 @@ describe("the opening screen and loading", () => {
   });
 });
 
+describe("a dataset change in the middle of the lesson", () => {
+  it("starts the lesson again from the first step, with none of the old work", async () => {
+    let swapped = false;
+    const changing: WaterApi = { run: async (stop) => fake(stop, swapped && stop === 2 ? "e".repeat(64) : undefined) };
+    await start(changing);
+    doSee(); doRead(); doCalculate();
+    click("Longer");
+    swapped = true;
+    fireEvent.change(slider(), { target: { value: "2" } });
+    await screen.findByText(/data changed/);
+    swapped = false;
+    click("Reload the lesson");
+    await waitFor(() => assert.ok(heading("See the reservoirs")));
+    assert.equal(button("Next").disabled, true, "the row selected before is forgotten");
+    await screen.findByRole("table");
+    assert.equal(button("Atmosphere").getAttribute("aria-pressed"), "false");
+    doSee(); doRead();
+    assert.equal((screen.getByLabelText(/Your estimate for Atmosphere/) as HTMLInputElement).value, "", "so are the typed estimates");
+  });
+});
+
 describe("steps 1 and 2: the reservoirs and what leaves them", () => {
   it("holds Next until the student has selected a reservoir, and shows what is not modelled", async () => {
     await start();
@@ -232,7 +253,7 @@ describe("step 4: change the climate", () => {
     fireEvent.change(slider(), { target: { value: "2" } });
     assert.equal(screen.queryByLabelText(/Your new estimate/), null, "a setting other than the guided one is not the experiment");
     fireEvent.change(slider(), { target: { value: "4" } });
-    const revised = await screen.findByLabelText(/Your new estimate for the liquid ocean, in years/);
+    const revised = await screen.findByLabelText(/Your new estimate for the liquid ocean at \+4%, in years/);
     assert.equal(button("Next").disabled, true, "the new estimate is still empty");
     fireEvent.change(revised, { target: { value: "2290" } });
     assert.equal(button("Next").disabled, false);
@@ -240,6 +261,34 @@ describe("step 4: change the climate", () => {
     assert.equal(button("Longer").getAttribute("aria-pressed"), "true", "the prediction is locked in");
     assert.equal(button("About the same").getAttribute("aria-pressed"), "false");
     assert.ok(screen.getAllByText(/at today's sunlight/).length > 0, "the new numbers sit beside today's");
+  });
+
+  it("locks the prediction the first time the sunlight leaves today's setting, not only at the guided one", async () => {
+    await reach(4);
+    click("Longer");
+    fireEvent.change(slider(), { target: { value: "-2" } });
+    assert.ok(screen.getByText("You have seen a changed result, so your prediction is locked in."));
+    click("Less time");
+    assert.equal(button("Longer").getAttribute("aria-pressed"), "true");
+    assert.equal(button("Less time").getAttribute("aria-pressed"), "false");
+    fireEvent.change(slider(), { target: { value: "0" } });
+    click("About the same");
+    assert.equal(button("Longer").getAttribute("aria-pressed"), "true", "going back to today's sunlight does not unlock it");
+  });
+
+  it("asks for the new estimate only while the guided result is the one on screen", async () => {
+    await reach(4);
+    click("Longer");
+    fireEvent.change(slider(), { target: { value: "4" } });
+    const box = await screen.findByLabelText(/Your new estimate for the liquid ocean at \+4%/);
+    fireEvent.change(box, { target: { value: "2290" } });
+    assert.equal(button("Next").disabled, false);
+    fireEvent.change(slider(), { target: { value: "2" } });
+    await waitFor(() => assert.equal(screen.queryByLabelText(/Your new estimate/), null));
+    assert.equal(button("Next").disabled, true, "an estimate typed for +4% does not count while +2% is shown");
+    fireEvent.change(slider(), { target: { value: "4" } });
+    assert.equal((await screen.findByLabelText(/Your new estimate/) as HTMLInputElement).value, "2290");
+    assert.equal(button("Next").disabled, false);
   });
 
   it("still goes on when the ocean has no calculated time at the guided setting", async () => {
@@ -263,7 +312,8 @@ describe("step 5: what you found", () => {
     assert.ok(screen.getByText(/Liquid ocean: 2,730 years at today's sunlight, 2,290 years at \+4%\./));
     assert.ok(screen.getByText("Your new estimate: 2,200 years"));
     assert.ok(screen.getByText(/Atmosphere: 6\.1 days at today's sunlight, 6\.1 days at \+4%\./));
-    assert.equal(screen.getAllByText(/Time is stored water divided by the water leaving each year/).length, 2);
+    assert.equal(screen.getAllByText(/Time is stored water divided by the water leaving each year/).length, 3, "ocean, rivers and air");
+    assert.ok(screen.getByText(/Rivers: 3\.8 days at today's sunlight, 3\.\d days at \+4%\./), "the rivers are shown beside the ocean");
     assert.match(screen.getByRole("table").textContent ?? "", /Worked example: 3\.8 days/);
     assert.ok(screen.getByRole("columnheader", { name: "The model's time" }));
     assert.ok(screen.getByText("Model revision d5b7bad4e7, prepared 2026-12-23."));

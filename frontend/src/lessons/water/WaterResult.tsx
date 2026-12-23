@@ -3,14 +3,15 @@
 // when both settings had arrived, so exploring other settings afterwards cannot change it.
 
 import { formatNumber, t } from "../i18n";
+import { formatSigned } from "../stepMath";
 import {
   flowKm3PerYear, percentChange, predictionOutcome, stockKm3,
   type ComparisonRow, type Direction, type ReservoirId, type WaterRun,
 } from "./waterModel";
 import { DIRECTION_TEXT, EXPLAIN_TEXT, PREDICTIONS, RESERVOIR_NAME, timeText } from "./waterText";
 
-// The two reservoirs the lesson explains from their measured numbers: the one it asks about, and the air.
-const EXPLAINED: ReservoirId[] = ["ocean", "atmosphere"];
+// The reservoirs the lesson explains from their measured numbers: the one it asks about, the rivers beside it, and the air.
+const EXPLAINED: ReservoirId[] = ["ocean", "rivers", "atmosphere"];
 
 const signedPercent = (value: number): string => `${value >= 0 ? "+" : "-"}${formatNumber(Math.abs(value), 1)}%`;
 
@@ -59,7 +60,7 @@ function Explained({ id, baseline, guided, comparison, target }: { id: Reservoir
 }
 
 export function WaterResult({ baseline, guided, comparison, prediction, revised }: WaterResultProps) {
-  const target = `${guided.sunlight > 0 ? "+" : ""}${guided.sunlight}`;
+  const target = formatSigned(guided.sunlight);
   return (
     <>
       <Prediction comparison={comparison} prediction={prediction} target={target} />

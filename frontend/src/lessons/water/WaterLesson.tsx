@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { Choices } from "../Choices";
 import { LessonSlider } from "../Control";
 import { Restartable, type EndReason } from "../Ended";
-import { formatNumber, t } from "../i18n";
+import { t } from "../i18n";
 import { formatSigned } from "../stepMath";
 import { LESSON_IDLE_MS, useIdleTimeout } from "../useIdleTimeout";
 import { Wizard, type WizardStep } from "../Wizard";
@@ -15,7 +15,7 @@ import { Intro } from "./Intro";
 import { ReservoirTable, type TableColumns } from "./ReservoirTable";
 import { useWater, waterApi, type WaterApi, type WaterView } from "./useWater";
 import {
-  answersEntered, availability, buildComparison, estimateIds, estimateUnit, formatSig, nearestStop, parseTyped, residenceOf, RESERVOIR_IDS,
+  answersEntered, availability, buildComparison, estimateIds, estimateUnit, formatResidence, formatSig, nearestStop, parseTyped, residenceOf, RESERVOIR_IDS,
   stockKm3, flowKm3PerYear, type Direction, type ReservoirId, type WaterRun,
 } from "./waterModel";
 import { notModelledText, PREDICTIONS, RESERVOIR_NAME, RESERVOIR_WHAT } from "./waterText";
@@ -52,6 +52,9 @@ function useWorkbook(water: WaterView) {
   const [answers, setAnswers] = useState<Partial<Record<ReservoirId, string>>>({});
   const [prediction, setPrediction] = useState<Direction | null>(null);
   const [guidedPicked, setGuidedPicked] = useState(false);
+  // Set the first time the sunlight leaves today's setting after a prediction: from then on the student has seen a changed
+  // result, so the prediction can no longer be changed.
+  const [locked, setLocked] = useState(false);
   const [revisedText, setRevisedText] = useState("");
 
   const toggle = (id: ReservoirId) => {
@@ -61,15 +64,19 @@ function useWorkbook(water: WaterView) {
   };
   const choose = (value: number) => {
     water.setSunlight(value);
-    if (prediction !== null && water.baseline && nearestStop(value, water.baseline.stops) === water.baseline.guidedStop) setGuidedPicked(true);
+    const base = water.baseline;
+    if (prediction === null || !base) return;
+    const stop = nearestStop(value, base.stops);
+    if (stop !== base.defaultStop) setLocked(true);
+    if (stop === base.guidedStop) setGuidedPicked(true);
   };
   return {
     index, setIndex, selected, select: setSelected, expanded, toggle, inspected,
     answers, answer: (id: ReservoirId, text: string) => setAnswers((prev) => ({ ...prev, [id]: text })),
     prediction,
-    // Once the changed result has been seen the prediction is no longer a prediction.
-    predict: (value: Direction) => { if (!guidedPicked) setPrediction(value); },
-    guidedPicked, choose, revisedText, setRevisedText,
+    // Once a changed result has been seen the prediction is no longer a prediction.
+    predict: (value: Direction) => { if (!locked) setPrediction(value); },
+    locked, guidedPicked, choose, revisedText, setRevisedText,
   };
 }
 type Workbook = ReturnType<typeof useWorkbook>;
@@ -130,8 +137,8 @@ function WorkedExample({ run, id }: { run: WaterRun; id: ReservoirId }) {
   return (
     <p>
       {shown.unit === "years"
-        ? t("water.example.years", { ...values, time: formatNumber(shown.value, shown.value < 10 ? 2 : 0) })
-        : t("water.example.days", { ...values, fraction: formatSig(years, 3), time: formatNumber(shown.value, 1) })}
+        ? t("water.example.years", { ...values, time: formatResidence(shown) })
+        : t("water.example.days", { ...values, fraction: formatSig(years, 3), time: formatResidence(shown) })}
     </p>
   );
 }
@@ -170,12 +177,13 @@ function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
       {work.prediction !== null && base && (
         <>
           <p>{t("water.step4.target", { target })}</p>
+          {work.locked && <p className="lesson-note">{t("water.step4.lockedIn")}</p>}
           <SunlightSlider water={water} work={work} run={base} />
         </>
       )}
-      {work.guidedPicked && needsRevised(water) && (
+      {work.guidedPicked && onGuided(water) && needsRevised(water) && (
         <label className="lesson-answer lesson-revised">
-          <span>{t("water.step4.revised", { unit: t(oceanUnit === "days" ? "water.unit.days" : "water.unit.years") })}</span>
+          <span>{t("water.step4.revised", { target, unit: t(oceanUnit === "days" ? "water.unit.days" : "water.unit.years") })}</span>
           <input type="number" inputMode="decimal" min="0" step="any" value={work.revisedText} onChange={(event) => work.setRevisedText(event.target.value)} />
         </label>
       )}
@@ -184,8 +192,11 @@ function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
   );
 }
 
+// The guided setting's own answer is the one on screen: the new estimate is about those numbers.
+const onGuided = (water: WaterView): boolean => !!water.baseline && water.run?.sunlight === water.baseline.guidedStop;
+
 function changeDone(water: WaterView, work: Workbook): boolean {
-  if (work.prediction === null || !work.guidedPicked || water.guided === null) return false;
+  if (work.prediction === null || !work.guidedPicked || water.guided === null || !onGuided(water)) return false;
   const revised = parseTyped(work.revisedText);
   return !needsRevised(water) || (revised !== undefined && revised > 0);
 }
@@ -203,7 +214,6 @@ function ExploreBody({ water, work }: { water: WaterView; work: Workbook }) {
   return (
     <>
       {water.baseline && <SunlightSlider water={water} work={work} run={water.baseline} />}
-      {water.busy && <p className="lesson-note" role="status">{t("water.updating")}</p>}
     </>
   );
 }
@@ -285,9 +295,13 @@ function Lesson({ water, onEnd }: { water: WaterView; onEnd: (reason: EndReason)
 // One run of the lesson: the opening screen, then the steps. The two warm-up answers start from the opening screen.
 // A restart skips the opening; the server is awake.
 function Run({ api, skipIntro, onEnd }: { api: WaterApi; skipIntro: boolean; onEnd: (reason: EndReason) => void }) {
-  const water = useWater(api);
+  const loaded = useWater(api);
   const [started, setStarted] = useState(skipIntro);
-  return started ? <Lesson water={water} onEnd={onEnd} /> : <Intro water={water} onStart={() => setStarted(true)} />;
+  // A reload forgets every answer from the old dataset, so what the student did against it goes too: the lesson starts
+  // again at its first step instead of putting their estimates beside numbers from a different model.
+  const [epoch, setEpoch] = useState(0);
+  const water: WaterView = { ...loaded, reload: () => { loaded.reload(); setEpoch((n) => n + 1); } };
+  return started ? <Lesson key={epoch} water={water} onEnd={onEnd} /> : <Intro water={water} onStart={() => setStarted(true)} />;
 }
 
 export default function WaterLesson({ api = waterApi }: { api?: WaterApi }) {

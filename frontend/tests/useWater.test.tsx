@@ -162,6 +162,18 @@ describe("useWater", () => {
     assert.equal(asked.length, before, "only a reload helps");
   });
 
+  it("keeps reporting the changed dataset as an error after the selector's own error has been cleared", async () => {
+    let swapped = false;
+    const changing: WaterApi = { run: async (stop) => fake(stop, swapped ? "e".repeat(64) : undefined) };
+    const { result } = renderHook(() => useWater(changing));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    swapped = true;
+    act(() => result.current.setSunlight(2));
+    await waitFor(() => assert.equal(result.current.incompatible, true));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    assert.match(result.current.error ?? "", /data changed/);
+  });
+
   it("does not send a second request for a setting that is still on its way when retry is pressed", async () => {
     const asked: number[] = [];
     const gate = deferred<void>();

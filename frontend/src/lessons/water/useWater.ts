@@ -92,8 +92,10 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
   // or a reload clears the second, so a guided answer that failed to load is not forgotten when the student moves on.
   const [selectError, setSelectError] = useState<string | null>(null);
   const [warmError, setWarmError] = useState<string | null>(null);
-  const error = selectError ?? warmError;
   const [incompatible, setIncompatible] = useState(false);
+  // A dataset that changed is always an error to show: the selector's own error is cleared when the state flips, so the
+  // page must not depend on either slot still holding it.
+  const error = selectError ?? warmError ?? (incompatible ? t("water.error.incompatible") : null);
   const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
   const inflight = useRef(new Map<number, Promise<WaterRun>>());
