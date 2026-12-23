@@ -422,7 +422,8 @@ class World:
     # (stats.compute_stats) tell "one step stale" (this step just hasn't run erosion *yet*)
     # apart from "frozen for N steps" (simulate_climate_biomes toggled off, so hydrology_cache
     # keeps answering for an older coastline -- see GitHub issue #121): compare against
-    # World.steps_taken at read time.
+    # World.steps_taken at read time. With climate off compute_stats reports no grid metrics at
+    # all (#1295), so there it never reads this.
     hydrology_cache_step: int | None = None
     # RFC 0016 G0's interim whole-world glacier water, physical m^3 (#732). Bookkeeping only:
     # nothing reads it but its own ledger, and it stays out of eustasy. `None` until the first

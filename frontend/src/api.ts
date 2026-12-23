@@ -1424,8 +1424,8 @@ export interface AnimateProgress {
   elapsedYears: number;
   // The latest stats.py snapshot recorded as of this frame (see backend main.py's own comment
   // on the "progress" line) -- lets the Stats panel update live during a recording instead of
-  // sitting frozen until it finishes. `undefined` if this frame's step didn't record one (e.g.
-  // simulate_climate_biomes off) or on older servers that don't send the field.
+  // sitting frozen until it finishes. `undefined` if this frame's step didn't record one or on
+  // older servers that don't send the field. A climate-off step records a partial row (#1295).
   stats?: WorldStats;
   // Rolling average seconds per simulation step, once at least one step has finished.
   secondsPerStep?: number;

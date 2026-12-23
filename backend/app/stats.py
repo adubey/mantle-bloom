@@ -103,7 +103,7 @@ fraction_stale` flags a hydrology cache that wasn't rebuilt this step explicitly
 leaving the Stats panel to guess. See GitHub issue #121.
 
 With `simulate_climate_biomes` off, every grid-derived metric (`land_fraction` and the rest of
-`_grid_stats`) is null instead: the cached grid then describes an earlier plate geometry, so
+`_grid_stats`) is null instead: any cached grid then describes an earlier plate geometry, so
 reporting it would present a different world as current (#1295). `land_fraction_stale` is false
 there, since nothing is reported; `land_fraction_node` and the node-derived metrics stay exact.
 """
@@ -326,7 +326,8 @@ def _unavailable_grid_stats() -> dict:
 def _grid_stats(world: World) -> dict:
     """The metrics that read the climate grid (land/ocean fractions, elevation, temperature,
     precipitation and biome statistics). A world with `simulate_climate_biomes` off doesn't
-    step its climate, so its cached grid describes an earlier plate geometry: report these as
+    step its climate, so any cached grid describes an earlier plate geometry (and a fresh one
+    would cost a solve the run opted out of): report these as
     unavailable instead of presenting that frozen grid as current (#1295). Everything else in
     `compute_stats` reads nodes and plates directly and stays exact."""
     if not world.simulate_climate_biomes:
