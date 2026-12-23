@@ -9,6 +9,7 @@ import concurrent.futures
 import threading
 import time
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import _render_rust, animation_job, checkpoint, main, persistence
@@ -16,6 +17,10 @@ from app.hydroclimate import climate
 from app.world import step_world
 
 from .render_fixtures import stepped_world
+
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
 
 
 def test_http_render_endpoint_answers_while_another_world_steps():

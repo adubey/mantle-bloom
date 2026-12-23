@@ -457,7 +457,7 @@ def test_revision_moves_on_every_publish_and_differs_across_processes():
     other.publish(world)
     first = feed.revision()
     assert first != other.revision()
-    assert feed.summary() == {"revision": first, "seed": 3, "elapsed_years": 5.0}
+    assert feed.summary() == {"revision": first, "seed": 3, "elapsed_years": 5.0, "climate_availability": "available"}
     # Same seed and age (e.g. reloading the same save) is still a new revision.
     feed.publish(world)
     assert feed.revision() != first

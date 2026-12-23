@@ -30,6 +30,14 @@ class SeaIce:
     fraction: np.ndarray
     perennial_cover: np.ndarray
 
+    @classmethod
+    def absent(cls, shape: tuple[int, ...]) -> "SeaIce":
+        """No sea ice anywhere on a `shape` grid: what a map shows when the world has no climate
+        to say where it freezes (GitHub #1295)."""
+        zeros = np.zeros(shape)
+        none = np.zeros(shape, dtype=bool)
+        return cls(zeros, none, none.copy(), zeros.copy(), zeros.copy())
+
 
 def annual_balance(
     temperature_c: np.ndarray, amplitude_c: np.ndarray, is_ocean: np.ndarray,

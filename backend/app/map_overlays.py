@@ -40,6 +40,15 @@ PLATE_BOUNDARIES_LAYER = "plateBoundariesLayer"
 SCALAR_OVERLAY_LAYERS = (TEMPERATURE_LAYER, HUMIDITY_LAYER, PRECIPITATION_LAYER)
 LINE_OVERLAY_LAYERS = (WIND_LAYER, OCEAN_CURRENTS_LAYER, PLATE_BOUNDARIES_LAYER)
 OVERLAY_LAYERS = SCALAR_OVERLAY_LAYERS + LINE_OVERLAY_LAYERS
+# The layers drawn from the world's climate; plate boundaries are plate state and need none.
+CLIMATE_OVERLAY_LAYERS = SCALAR_OVERLAY_LAYERS + (WIND_LAYER, OCEAN_CURRENTS_LAYER)
+
+
+def require_climate_for(world: World, layers) -> None:
+    """Raise `climate.ClimateUnavailable` when any of `layers` is drawn from the climate and the
+    world has none. Called with a whole request before anything is produced (#1295)."""
+    if any(layer in CLIMATE_OVERLAY_LAYERS for layer in layers):
+        climate.require_climate(world)
 
 # The scalar fields are bilinear upsamples of climate.py's coarse grid, so they are smooth at
 # any resolution; this fixed ~50 km grid (400 x 800 cells, under 3 px a cell at the app's
@@ -141,6 +150,7 @@ def render_overlay_layer(
 ) -> bytes:
     """One of OVERLAY_LAYERS as transparent RGBA PNG bytes, placed exactly as the base maps are
     (render_image._fit_and_project_sphere), so it composites over any of them unshifted."""
+    require_climate_for(world, (layer,))
     if layer in SCALAR_OVERLAYS:
         image = _scalar_layer(world, SCALAR_OVERLAYS[layer], layer, projection, width, height, view_rotation)
     elif layer in (WIND_LAYER, OCEAN_CURRENTS_LAYER):
@@ -162,7 +172,7 @@ def scalar_field(world: World, layer: str) -> tuple[np.ndarray, np.ndarray, np.n
     flattened to one per cell. Temperature is the displayed surface temperature the Temperature
     view and the point inspector show (ice-surface temperature over glaciers and perennial sea
     ice, RFC 0015 D7); humidity and precipitation are the annual climate fields."""
-    fields = climate.compute_climate_cached(world)
+    fields = climate.require_climate(world)
     lat_deg, lon_deg, world_xyz = render_image._biome_grid(OVERLAY_GRID_HEIGHT, OVERLAY_GRID_WIDTH)
 
     def upsample(field: np.ndarray) -> np.ndarray:
@@ -270,7 +280,7 @@ def flow_arrow_set(world: World, layer: str) -> tuple[list[flow_arrows.FlowArrow
     """`(arrows, colors, swell_xyz)` for the wind or ocean-currents layer: the #805 super arrows
     (prevailing wind, or warm/cold-coloured currents) and the swell positions (currents only).
     Shared by the PNG layer here and the tessellated views' data (map_layer_data.py)."""
-    fields = climate.compute_climate_cached(world)
+    fields = climate.require_climate(world)
     if layer == WIND_LAYER:
         arrows = flow_arrows.trace_flow_arrows(fields.wind_u, fields.wind_v, np.ones_like(fields.is_ocean), flow_arrows.WIND_PARAMS)
         return arrows, [render_image.WIND_ARROW_COLOR] * len(arrows), np.zeros((0, 3))

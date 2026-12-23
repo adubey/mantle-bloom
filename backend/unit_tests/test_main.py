@@ -17,7 +17,7 @@ import re
 from fastapi.testclient import TestClient
 from PIL import Image
 from app.lithosphere_plate import generate_plates
-from app import main, persistence, plates
+from app import geodesic, main, persistence, plates
 from app.main import app
 from app.plates import MAX_AUTO_PLATES, MIN_AUTO_PLATES
 from app.plate_partition import MICROPLATE_TARGETS_KM2
@@ -293,6 +293,7 @@ def _globe_header(resp) -> dict:
     return json.loads(body[12 : 12 + header_len])
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_globe_route_serves_the_mesh_and_refreshes_after_a_step(client):
     assert client.get("/world/globe").status_code == 404
     _post_generate(client, json={"seed": 3, "num_plates": 2, "node_density": 0.5})
@@ -1005,6 +1006,7 @@ def test_plate_at_rejects_non_finite_query(client):
     assert client.get("/world/plate_at", params={"lat_deg": 0, "lon_deg": "inf"}).status_code == 400
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_sample_at_returns_a_full_point_report(client):
     _post_generate(client, json={"seed": 12, "num_plates": 8})
     plates = client.get("/world/plates").json()["plates"]
@@ -1019,8 +1021,9 @@ def test_sample_at_returns_a_full_point_report(client):
     assert set(body) == {
         "lat_deg", "lon_deg", "elevation_m", "is_ocean", "biome_id", "biome",
         "temperature_c", "precipitation_mm", "plate_id", "bed_elevation_m", "surface_climate",
-        "sea_ice_state", "sea_ice_fraction",
+        "sea_ice_state", "sea_ice_fraction", "climate_availability",
     }
+    assert body["climate_availability"] == "available"
     assert body["plate_id"] == target["plate_id"]
     assert isinstance(body["biome"], str) and body["biome"]
     assert math.isfinite(body["elevation_m"])
@@ -1028,6 +1031,7 @@ def test_sample_at_returns_a_full_point_report(client):
     assert body["precipitation_mm"] >= 0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_sample_at_reads_grounded_glacier_surface_and_bed(client):
     _post_generate(client, json={"seed": 12, "num_plates": 8})
     world = _default_session.world
@@ -1051,6 +1055,7 @@ def test_sample_at_reads_grounded_glacier_surface_and_bed(client):
     assert after["sea_ice_state"] is None
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_sample_at_uses_the_terrain_surface_type_when_the_coarse_coast_disagrees(client):
     from app.hydroclimate import biomes
 
@@ -1075,6 +1080,7 @@ def test_sample_at_uses_the_terrain_surface_type_when_the_coarse_coast_disagrees
 
 
 @pytest.mark.parametrize(("latitude", "state"), [(78.0, "perennial"), (62.0, "seasonal"), (40.0, "ice-free")])
+@pytest.mark.usefixtures("climate_on")
 def test_sample_at_reports_sea_ice_and_preserves_the_underlying_climate(client, latitude, state):
     from app.world import World
 
@@ -2097,6 +2103,7 @@ def test_animate_recovery_503_while_a_run_is_active(client, tmp_path):
         _default_session.checkpoint_store = None
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_animate_message_line_records_and_clears_recovery(tmp_path, monkeypatch):
     # #638: each completed frame updates the sidecar; the done line clears it, since
     # a finished run's video leaves nothing to recover.
@@ -2141,6 +2148,7 @@ def test_animate_partial_video_keeps_recovery(tmp_path, monkeypatch):
     assert frame == 2 and completed is False
     assert store.load_animation_progress() == {"completed_frames": 2}
 
+@pytest.mark.usefixtures("climate_on")
 def test_animate_sidecar_never_passes_a_failed_checkpoint(tmp_path, monkeypatch):
     # Review on PR #647: _checkpoint_world logs and swallows a failed save, so the
     # sidecar must not advance past it -- recovery keeps the older checkpointed
@@ -2464,6 +2472,7 @@ def test_animate_clears_a_stale_stop_signal_from_a_previous_call(client):
     assert messages[-1]["stopped_early"] is False
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_export_hexgrid_returns_the_requested_tile_count(client):
     _post_generate(client, json={"seed": 11, "num_plates": 8})
     resp = client.post("/world/export_hexgrid", json={"frequency": 8})
@@ -2499,6 +2508,7 @@ def test_retired_cfd_sediment_views_are_not_available(client):
         assert client.get("/world/render", params={"view": view}).status_code == 400
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_climate_views_render_natively_off_the_healpix_grid(client):
     # Every CLIMATE_VIEWS member renders directly off the world's own HEALPix grid (see
     # render_image._render_climate_view) rather than resampling down to an equirectangular
@@ -2513,6 +2523,7 @@ def test_climate_views_render_natively_off_the_healpix_grid(client):
         assert len(resp.json()["image_base64"]) > 0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_wind_and_ocean_currents_views_are_also_always_renderable(client):
     # `wind` draws the CFD-sourced wind; `oceanCurrents` draws climate.py's diagnostic
     # currents (see climate.py's own module docstring) -- both always renderable regardless of
@@ -2663,6 +2674,7 @@ def test_controls_debug_diagnostics_round_trip(client):
     assert world.debug_diagnostics is True
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_controls_accepts_legacy_wind_settings_and_steps_without_cfd(client):
 
     _post_generate(client, json={"seed": 12, "num_plates": 6, "climate_density": 0.5, "fluid_density": 0.5})
@@ -3920,3 +3932,103 @@ def test_legacy_negative_solar_save_clamps_to_supported_range():
     loaded = persistence.load_world_bytes(persistence.save_world_bytes(world))
     assert loaded.solar_multiplier == 0.25
     assert loaded.climate_cache is None or loaded.climate_cache.forcing is not None
+
+
+
+# --- Climate availability (GitHub #1295) -------------------------------------------------------
+
+
+@pytest.fixture
+def climate_off_world(client, request):
+    request.getfixturevalue("climate_on")
+    """A generated world whose climate was solved while on, then turned off through Controls and
+    stepped with plates moving: its cached climate describes an earlier geometry."""
+    _post_generate(client, json={"seed": 12, "num_plates": 8})
+    assert client.post("/world/controls", json={"simulate_climate_biomes": False}).status_code == 200
+    resp = _post_step(client, json={"years": 1_000_000.0})
+    assert resp.status_code == 200
+    return client
+
+
+def _is_climate_unavailable(resp, availability="off"):
+    detail = resp.json()["detail"]
+    return resp.status_code == 409 and detail["code"] == "climate_unavailable" and detail["availability"] == availability and detail["message"]
+
+
+@pytest.mark.usefixtures("climate_on")
+def test_summary_reports_climate_availability(client):
+    summary = _post_generate(client, json={"seed": 12, "num_plates": 8}).json()
+    assert summary["climate_availability"] == "available"
+    client.post("/world/controls", json={"simulate_climate_biomes": False})
+    assert client.get("/world/summary").json()["climate_availability"] == "off"
+
+
+def test_climate_views_are_refused_with_a_reason_once_climate_is_off(climate_off_world):
+    client = climate_off_world
+    for view in ("biome", "combined", "temperature", "humidity", "precipitation", "wind", "oceanCurrents",
+                 "temperatureLayer", "windLayer", "oceanCurrentsLayer"):
+        resp = client.get("/world/render", params={"view": view, "width": 120, "height": 70})
+        assert _is_climate_unavailable(resp), view
+    for field in ("biome", "combined"):
+        assert _is_climate_unavailable(client.get("/world/globe", params={"field": field}))
+    assert _is_climate_unavailable(client.post("/world/export_hexgrid", json={"frequency": geodesic.FREQUENCY_CHOICES[0]}))
+
+
+def test_a_climate_recording_is_refused_before_anything_is_reserved_once_climate_is_off(climate_off_world):
+    client = climate_off_world
+    refused = client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": "biome"})
+    assert _is_climate_unavailable(refused)
+    # Nothing was reserved: a terrain recording starts straight away.
+    assert client.post("/world/animate", json={"step_years": 1_000_000, "num_frames": 2, "view": "elevation"}).status_code == 200
+
+
+def test_terrain_views_still_render_once_climate_is_off(climate_off_world):
+    client = climate_off_world
+    for view in ("elevation", "plates", "resources", "soilQuality", "plateBoundariesLayer"):
+        resp = client.get("/world/render", params={"view": view, "width": 120, "height": 70})
+        assert resp.status_code == 200, view
+    assert client.get("/world/globe", params={"field": "elevation"}).status_code == 200
+    assert client.get("/world/map-layers", params={"layers": "plateMotion"}).status_code == 200
+
+
+def test_a_mixed_map_layer_request_is_refused_whole(climate_off_world):
+    resp = climate_off_world.get("/world/map-layers", params={"layers": "plateMotion,temperatureLayer"})
+    assert _is_climate_unavailable(resp)
+
+
+def test_sample_at_keeps_the_terrain_and_nulls_the_climate_once_climate_is_off(climate_off_world):
+    body = climate_off_world.get("/world/sample_at", params={"lat_deg": 10, "lon_deg": 20}).json()
+    assert body["climate_availability"] == "off"
+    for name in ("biome_id", "biome", "surface_climate", "temperature_c", "precipitation_mm", "sea_ice_state", "sea_ice_fraction"):
+        assert body[name] is None, name
+    assert math.isfinite(body["elevation_m"]) and math.isfinite(body["bed_elevation_m"])
+    assert isinstance(body["is_ocean"], bool)
+
+
+def test_stats_stay_available_with_partial_metrics_once_climate_is_off(climate_off_world):
+    stats = climate_off_world.get("/world/stats").json()
+    assert stats["land_fraction"] is None
+
+
+def test_no_climate_is_solved_to_answer_a_read_with_climate_off(climate_off_world, monkeypatch):
+    from app.hydroclimate import climate
+
+    def solved(*_args, **_kwargs):
+        raise AssertionError("a read solved the climate")
+
+    monkeypatch.setattr(climate, "compute_climate", solved)
+    client = climate_off_world
+    client.get("/world/sample_at", params={"lat_deg": 0, "lon_deg": 0})
+    client.get("/world/render", params={"view": "elevation", "width": 120, "height": 70})
+    client.get("/world/render", params={"view": "biome", "width": 120, "height": 70})
+    client.get("/world/stats")
+    client.get("/world/rivers")
+
+
+def test_drawn_water_follows_the_current_routing_only(climate_off_world):
+    """The routing was solved before the plates moved: no river, lake or coastline from it."""
+    body = climate_off_world.get("/world/rivers").json()
+    assert body["rivers"] == []
+    assert body["coastline_segments"] == []
+    assert body["map_rivers"]["segments"] == []
+    assert climate_off_world.get("/world/lakes").json()["lakes"] == []

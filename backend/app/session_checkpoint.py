@@ -6,6 +6,8 @@ import logging
 import threading
 from collections.abc import Callable
 
+from .hydroclimate import climate
+
 
 class SessionCheckpointService:
     """Serialize registry writes and commit one session's world and hosted summary."""
@@ -112,6 +114,9 @@ class SessionCheckpointService:
             and saved is not None
             and (world.seed, world.elapsed_years)
             == (saved["seed"], saved["elapsed_years"])
+            # The revision stands for what viewers were shown: a changed availability (the toggle
+            # flipped while it slept, say) is a new publication.
+            and saved.get("climate_availability") == climate.climate_availability(world)
         ):
             session.feed.restore(saved, session.name)
         else:

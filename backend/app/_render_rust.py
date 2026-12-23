@@ -103,6 +103,19 @@ def fill_rects(
     )
 
 
+def snapshot_eligible(world: "World") -> bool:
+    """Whether the world's current state may be copied into a native snapshot. A snapshot copies the
+    climate and the hydrology routing straight out of the world, so a world with no current climate,
+    or whose routing describes an earlier plate geometry, is drawn by the Python renderer instead,
+    which knows to leave them out (GitHub #1295). Checked again at every snapshot, since a recording
+    can lose its climate between frames."""
+    from .hydroclimate import climate
+
+    if climate.climate_availability(world) != "available":
+        return False
+    return getattr(world, "hydrology_cache", None) is None or hydrology.display_cache(world) is not None
+
+
 def can_render_rust(
     world: "World",
     projection: str,
@@ -119,6 +132,8 @@ def can_render_rust(
     if not getattr(world, "plates", None):
         return False
     if getattr(world, "node_cloud_resample_mode", "kdtree") != "kdtree":
+        return False
+    if not snapshot_eligible(world):
         return False
     if (
         hydrology.sample_is_ocean is not _ORIG_SAMPLE_IS_OCEAN
@@ -262,6 +277,8 @@ def build_render_snapshot(
     from . import render_image
     from .hydroclimate import climate
 
+    if not snapshot_eligible(world):
+        return None
     rot = np.eye(3, dtype=np.float64) if view_rotation is None else np.array(view_rotation, dtype=np.float64, copy=True)
     collected = plates.collect_all_points(world.plates)
     if collected is None:

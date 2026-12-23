@@ -728,6 +728,39 @@ multipliers:
   "ocean_deposition_multiplier": 1.0, "collision_uplift_multiplier": 1.0, "collision_uplift_reach_multiplier": 1.0, "volcanism_multiplier": 1.0 }
 ```
 
+## Climate availability (#1295)
+
+A world that does not simulate climate and biomes (the Controls toggle `simulate_climate_biomes`)
+stops updating its climate, so the stored climate describes an earlier plate geometry. The
+server never presents it as current. Every world summary carries `climate_availability`:
+
+| Value | Meaning |
+|---|---|
+| `available` | The world has a climate for its current plate geometry. |
+| `off` | The world does not simulate climate. |
+| `pending` | Climate is on but has not been solved for the current geometry; one enabled step solves it. |
+
+Today `available` and `off` follow the toggle alone; `pending` is reported once climate revisions
+are recorded. Reads that cannot draw anything without a climate answer `409` with
+
+```json
+{"detail": {"code": "climate_unavailable", "availability": "off", "message": "..."}}
+```
+
+These are: `/render` of a climate view (`temperature`, `wind`, `oceanCurrents`, `humidity`,
+`precipitation`, `biome`, `combined`), `/globe` for `biome` or
+`combined`, `/map-layers` when any requested layer is a climate layer (the whole request is
+refused, never part of it), `/export_hexgrid`, and `POST /worlds/{world_id}/animate` of a
+climate view, which is refused before the world is reserved. Terrain views, plates,
+elevation, and the terrain layers keep working. `/sample_at` answers `200` with the climate fields
+`null` and `climate_availability` set, and `/stats` and `/stats_history` answer `200` with the
+climate metrics left out. Water drawn from a routing (oceans, lakes, rivers) appears only when the
+routing was solved for the current plate geometry.
+
+The public viewer routes follow the same rule: `/public/worlds/{world_id}/overlay` answers `409`
+for a climate layer, a world's shared biome-bearing view falls back to Elevation, and a world's
+published summary carries `climate_availability`.
+
 ## `GET /worlds/{world_id}/render?projection=behrmann|eckert4|globe&view=elevation|plates|platesDetail|speckle|combined|temperature|wind|oceanCurrents|humidity|precipitation|biome|resources|soilQuality|geomorph|elevReason|overlapAge|oceanCfdSediment|oceanCfdDeposition&width=1100&height=611&rotation=1,0,0,0,1,0,0,0,1`
 
 Renders the current world as a PNG, base64-encoded. All drawing (elevation fill, plate-color

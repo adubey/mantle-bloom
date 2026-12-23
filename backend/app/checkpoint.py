@@ -34,6 +34,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import climate_status
+
 if TYPE_CHECKING:
     from .world import World
 
@@ -243,6 +245,9 @@ class CheckpointStore:
             summary = entry["summary"]
             if (generation is not None and entry["generation"] == generation
                     and isinstance(summary["seed"], int) and self._is_timestamp(summary["elapsed_years"])
+                    # A summary from before availability was recorded can't say whether the world
+                    # has a climate: treat it as absent so the world is hydrated and republished.
+                    and summary.get("climate_availability") in climate_status.AVAILABILITIES
                     and re.fullmatch(r"(?:[0-9a-f]{8}|[0-9a-f]{32})-[0-9]+", summary["revision"])):
                 return summary
         except (OSError, ValueError, KeyError, TypeError):

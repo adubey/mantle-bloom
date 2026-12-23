@@ -5,10 +5,17 @@ import pytest
 from app import geometry, map_layer_data, map_overlays, mantle
 from app.world import generate_world
 
+from .conftest import climate_enabled
+
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
+
 
 @pytest.fixture(scope="module")
 def world():
-    return generate_world(seed=3, num_plates=4, node_density=0.5, climate_density=0.5, cratons_first=False)
+    with climate_enabled():  # set up before the function-scoped `climate_on` runs
+        return generate_world(seed=3, num_plates=4, node_density=0.5, climate_density=0.5, cratons_first=False)
 
 
 @pytest.mark.parametrize("layer", map_overlays.SCALAR_OVERLAY_LAYERS)

@@ -18,6 +18,10 @@ from app.world import step_world
 
 from .render_fixtures import stepped_world
 
+# These render biome and combined frames, so their worlds simulate climate (suite default is
+# off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
+
 
 @pytest.mark.parametrize("view", ["combined", "elevation"])
 def test_parallel_animation_matches_sequential_deterministically(view):

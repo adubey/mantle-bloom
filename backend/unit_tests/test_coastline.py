@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from app import geometry
 from app.hydroclimate import climate, coastline, hydrology
@@ -75,6 +76,7 @@ def test_compute_coastline_segments_empty_before_first_step():
     assert point_b.shape == (0, 3)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compute_coastline_segments_traces_a_known_rectangular_island():
     # A 4x4 grid, is_ocean everywhere except a 2x2 "island" at rows 1-2, cols 1-2 -- a
     # rectangle's coastline is exactly its own perimeter in grid-cell edges: 2*(2+2) = 8.
@@ -130,6 +132,7 @@ def test_lake_mask_on_grid_marks_cells_above_the_lake_depth_threshold():
     assert not mask[3, 3]
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_compute_coastline_segments_includes_a_lake_boundary_over_land():
     # All-land grid (no ocean at all) -- without lake support, this would produce zero
     # coastline segments even though there's a real interior lake that should still get its

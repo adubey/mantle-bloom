@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from . import geometry, globe_mesh_core, plates, render_image
+from . import geometry, globe_mesh_core, render_image
 from .globe_mesh_core import (
     ATTRIBUTE_SECTIONS as ATTRIBUTE_SECTIONS,
     FAR_FROM_LAKE_M as FAR_FROM_LAKE_M,
@@ -103,8 +103,8 @@ def elevation_attributes(
     `lake_shore_field` for `lake_shore_m`."""
     all_points, all_elev, _owner, _tree = render_image._node_cloud_and_tree(world)
     n = len(all_points)
-    lake_depth = plates.collect_all_lake_depth(world.plates)
-    lake_cap = plates.collect_all_lake_ice(world.plates)
+    lake_depth = render_image._display_lake_depth(world)
+    lake_cap = render_image._display_lake_ice(world)
     glacier = render_image._grounded_glacier_depth(world, all_points, all_elev)
     hillshade = render_image._hillshade_for_world(world, glacier)
     if hillshade is None:
@@ -114,7 +114,7 @@ def elevation_attributes(
     # No lat_deg/ocean_temperature_c: those select _surface_ice's grid-balance path, and these
     # are flat (N, 3) node positions.
     ice = render_image._surface_ice(
-        world, climate.compute_climate_cached(world), all_points, all_elev, glacier, lake_depth, lake_cap, ocean,
+        world, climate.optional_climate(world), all_points, all_elev, glacier, lake_depth, lake_cap, ocean,
         smooth_sea_ice=smooth_sea_ice,
     )
     glacier_mask = ice.glacier
@@ -242,6 +242,9 @@ def combined_attributes(
     return out
 
 
+# The fields drawn from the climate (the biome classification); elevation is terrain alone.
+CLIMATE_FIELDS = ("biome", "combined")
+
 _FIELD_COMPUTERS = {
     "elevation": elevation_attributes,
     "biome": biome_attributes,
@@ -253,7 +256,11 @@ def field_attributes(
     world: World, mesh: GlobeMesh | None, field: str, *, smooth_sea_ice: bool = True, soft_sea_ice_edge: bool = True,
     terrain_relief: bool = False,
 ) -> dict[str, np.ndarray]:
-    """`field`'s attributes for `mesh`; empty for an empty world (encode fills them in)."""
+    """`field`'s attributes for `mesh`; empty for an empty world (encode fills them in). The biome
+    fields need the world's climate and raise `ClimateUnavailable` without it, even for an empty
+    world, so a refusal never depends on whether there happen to be nodes (#1295)."""
+    if field in CLIMATE_FIELDS:
+        climate.require_climate(world)
     compute = _FIELD_COMPUTERS.get(field)
     if compute is None:
         raise ValueError(f"unknown globe field {field!r}")

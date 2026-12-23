@@ -9,11 +9,11 @@ carries the previous moisture solve's rainfall for vegetation recycling (RFC 002
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 
-from .. import planet, plates, trace
+from .. import climate_status, planet, plates, trace
 from ..spatial_index import SpatialIndex
 from . import _climate_rust, biomes, hydrology
 from .climate_grid import (
@@ -211,10 +211,10 @@ def _sample_elevation_and_crust(
     # hydrology.connected_ocean_mask). Resampled from last step's hydrology cache -- the same
     # up-to-one-step-stale tolerance climate already accepts for every other resampled field;
     # falls back to the bare elevation test before the world's first step.
-    is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation <= world.sea_level_m)
+    is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation <= world.sea_level_m, solver=True)
     lake_depth = all_lake[idx].reshape(height, width)
     channel_depth = all_channel[idx].reshape(height, width)
-    is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros((height, width), dtype=bool))
+    is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros((height, width), dtype=bool), solver=True)
     return elevation, is_ocean, lake_depth, channel_depth, is_sea
 
 
@@ -816,6 +816,44 @@ def compute_climate_cached(world: World) -> ClimateFields:
     height, width = grid_dimensions(world.climate_density)
     fields = compute_climate(world, height, width)
     world.climate_cache = fields
+    return fields
+
+
+ClimateAvailability = Literal["available", "pending", "off"]
+
+
+class ClimateUnavailable(Exception):
+    """A reader that needs the world's climate was asked while it has none that describes the
+    current plate geometry (GitHub #1295). `availability` is `"off"` or `"pending"`; the HTTP layer
+    turns this into a `409` carrying that reason and `message`, and never solves a climate to
+    satisfy the read."""
+
+    def __init__(self, availability: str) -> None:
+        self.availability = availability
+        self.message = climate_status.unavailable_detail(availability)["message"]
+        super().__init__(self.message)
+
+
+def climate_availability(world: World) -> ClimateAvailability:
+    """Whether `world` has a climate describing its current plate geometry: `"off"` when it does
+    not simulate climate, otherwise `"available"`. (A `"pending"` state, enabled but not yet
+    solved for the current geometry, joins this once cache revisions land.)"""
+    # (`getattr`: a stand-in world in a test need not define the flag; a real `World` always does.)
+    return "available" if getattr(world, "simulate_climate_biomes", True) else "off"
+
+
+def optional_climate(world: World) -> ClimateFields | None:
+    """The world's current climate, or `None` when it has none. For readers that can show
+    terrain without it."""
+    return compute_climate_cached(world) if climate_availability(world) == "available" else None
+
+
+def require_climate(world: World) -> ClimateFields:
+    """The world's current climate; raises `ClimateUnavailable` when it has none. For readers
+    that have nothing to show without it (biome and climate views, climate layers)."""
+    fields = optional_climate(world)
+    if fields is None:
+        raise ClimateUnavailable(climate_availability(world))
     return fields
 
 

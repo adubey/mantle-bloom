@@ -7,12 +7,16 @@ import copy
 import threading
 
 import numpy as np
+import pytest
 
 from app import _render_rust, plates, render_image
 from app.hydroclimate import climate
 from app.world import generate_world, step_world
 
 from .render_fixtures import stepped_world
+
+# Snapshots copy the climate, so these worlds simulate it (suite default is off; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
 
 
 def test_concurrent_rust_render_matches_sequential_while_stepping():

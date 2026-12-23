@@ -51,6 +51,15 @@ from .world import PROGRESS_HEARTBEAT_INTERVAL_S, HeartbeatClock, World, step_wo
 # Elevation/Biome/Combined maps instead (map_overlays.py, #1132); the standalone views remain
 # for the API, recordings and debugging.
 CLIMATE_VIEWS =("temperature", "wind", "oceanCurrents", "humidity", "precipitation")
+def view_needs_climate(view: str) -> bool:
+    """Whether `view` is drawn from the world's climate (so it needs one): the standalone climate
+    views, the biome and combined maps, and the climate overlay layers. Elevation, plates,
+    resources, soil, boundaries and plate motion are terrain and plate state."""
+    from . import map_overlays  # imports this module, so not at the top
+
+    return view in CLIMATE_VIEWS or view in ("biome", "combined") or view in map_overlays.CLIMATE_OVERLAY_LAYERS
+
+
 # Neither "combined" nor "biome" is a CLIMATE_VIEWS member: both render on the fine
 # _biome_fields grid (see biome_grid_dimensions, scaled by World.climate_density -- the same
 # "Very High" detail the Elevation/Points views get from World.node_density), not on
@@ -999,13 +1008,31 @@ def _perennial_lake_on_surface(
     return (lake_cap > 0.0) & (hydrology.seasonal_fraction_above(temperature, amplitude) == 0.0)
 
 
+def _display_lake_depth(world: World) -> np.ndarray:
+    """The plates' lake depths as a map may draw them: none while the routing that filled them no
+    longer describes the plate geometry (`hydrology.display_is_stale`, #1295). The stored depths
+    themselves, and the water they hold, are untouched."""
+    depth = plates.collect_all_lake_depth(world.plates)
+    return np.zeros_like(depth) if hydrology.display_is_stale(world) else depth
+
+
+def _display_lake_ice(world: World) -> np.ndarray:
+    """`_display_lake_depth`'s counterpart for the lakes' ice caps."""
+    cap = plates.collect_all_lake_ice(world.plates)
+    return np.zeros_like(cap) if hydrology.display_is_stale(world) else cap
+
+
 def _surface_ice(
-    world: World, fields: climate.ClimateFields, xyz: np.ndarray,
+    world: World, fields: climate.ClimateFields | None, xyz: np.ndarray,
     elevation: np.ndarray, glacier_depth: np.ndarray, lake_depth: np.ndarray, lake_cap: np.ndarray, is_ocean: np.ndarray,
     *, smooth_sea_ice: bool = True,
     lat_deg: np.ndarray | None = None,
     ocean_temperature_c: np.ndarray | None = None,
 ) -> _SurfaceIce:
+    """Ice on the surface. `fields=None` (no current climate) leaves the grounded glaciers, which
+    are plate state, and draws no lake or sea ice: where those freeze is the climate's to say."""
+    if fields is None:
+        return _SurfaceIce(glacier_depth, np.zeros(is_ocean.shape, dtype=bool), sea_ice.SeaIce.absent(is_ocean.shape))
     lat, lon = geometry.xyz_to_latlon(xyz)
     lat_d = np.degrees(lat)
     lon_d = np.degrees(lon)
@@ -1026,7 +1053,7 @@ def _surface_ice(
 
 
 def _point_surface_ice(
-    world: World, fields: climate.ClimateFields, xyz: np.ndarray,
+    world: World, fields: climate.ClimateFields | None, xyz: np.ndarray,
     bed: np.ndarray, is_ocean: np.ndarray,
     *, smooth_sea_ice: bool = True,
 ) -> tuple[np.ndarray, _SurfaceIce, np.ndarray | None, np.ndarray]:
@@ -1039,19 +1066,42 @@ def _point_surface_ice(
     _, idx = tree.query(xyz, workers=plates.query_workers(len(xyz)))
     bed = elevation[idx]
     glacier = _grounded_glacier_depth(world, points, elevation)[idx]
-    lake = plates.collect_all_lake_depth(world.plates)[idx]
-    cap = plates.collect_all_lake_ice(world.plates)[idx]
+    lake = _display_lake_depth(world)[idx]
+    cap = _display_lake_ice(world)[idx]
     is_ocean = hydrology.sample_is_ocean(world, xyz, bed <= world.sea_level_m)
     return bed, _surface_ice(world, fields, xyz, bed, glacier, lake, cap, is_ocean, smooth_sea_ice=smooth_sea_ice), owner[idx], is_ocean
 
 
+def _terrain_surface_sample(world: World, xyz: np.ndarray) -> dict:
+    """`sample_surface_at` for a world with no current climate: the terrain, ocean, glacier and
+    plate at the point, and every climate field `None` (the inspector says "unavailable"),
+    rather than a historical climate presented as current (GitHub #1295)."""
+    bed, ice, owner, is_ocean = _point_surface_ice(world, None, xyz, np.zeros(1), np.ones(1, dtype=bool))
+    return {
+        "elevation_m": float((bed + ice.glacier_depth_m)[0]),
+        "bed_elevation_m": float(bed[0]),
+        "is_ocean": bool(is_ocean[0]),
+        "biome_id": None,
+        "biome": None,
+        "surface_climate": None,
+        "temperature_c": None,
+        "precipitation_mm": None,
+        "sea_ice_state": None,
+        "sea_ice_fraction": None,
+        "plate_id": None if owner is None else int(owner[0]),
+    }
+
+
 def sample_surface_at(world: World, lat_deg: float, lon_deg: float) -> dict:
-    """Point-inspector values at one geographic location (RFC 0015 D7)."""
-    fields = climate.compute_climate_cached(world)
+    """Point-inspector values at one geographic location (RFC 0015 D7). The climate fields are
+    `None` while the world has no current climate (`_terrain_surface_sample`)."""
+    fields = climate.optional_climate(world)
     lat = np.array([lat_deg])
     lon = np.array([lon_deg])
-    row, col = climate.grid_cell_indices(lat, lon, fields.is_ocean.shape)
     xyz = geometry.latlon_to_xyz(np.radians(lat), np.radians(lon))
+    if fields is None:
+        return _terrain_surface_sample(world, xyz)
+    row, col = climate.grid_cell_indices(lat, lon, fields.is_ocean.shape)
     bed, ice, owner, is_ocean = _point_surface_ice(
         world, fields, xyz, fields.elevation_m[row, col], fields.is_ocean[row, col],
     )
@@ -1213,11 +1263,11 @@ def _render_grid_arrays(
     if node_cloud is None:
         return None
     all_points, all_elevation, all_owner, tree = node_cloud
-    all_lake_depth = plates.collect_all_lake_depth(world.plates)
+    all_lake_depth = _display_lake_depth(world)
     all_glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
     all_is_volcano = plates.collect_all_is_volcano(world.plates)
     all_hillshade = _hillshade_for_world(world, all_glacier_depth)
-    all_lake_cap = plates.collect_all_lake_ice(world.plates) if include_surface_ice else None
+    all_lake_cap = _display_lake_ice(world) if include_surface_ice else None
     xyz_chunks, cap_chunks = [], []
     all_terrain_relief = None
     if include_terrain_relief:
@@ -1296,7 +1346,7 @@ def _render_grid_arrays(
         xyz = np.concatenate(xyz_chunks)
         ocean = hydrology.sample_is_ocean(world, xyz, result[1] <= world.sea_level_m)
         ice = _surface_ice(
-            world, climate.compute_climate_cached(world), xyz, result[1], result[4],
+            world, climate.optional_climate(world), xyz, result[1], result[4],
             result[3], np.concatenate(cap_chunks), ocean, smooth_sea_ice=smooth_sea_ice,
         )
         result = result + (ice,)
@@ -1386,8 +1436,8 @@ def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: boo
         hillshade = np.ones(shape)
     else:
         all_points, all_elevation, _owner, tree = node_cloud
-        all_lake_depth = plates.collect_all_lake_depth(world.plates)
-        all_lake_cap = plates.collect_all_lake_ice(world.plates)
+        all_lake_depth = _display_lake_depth(world)
+        all_lake_cap = _display_lake_ice(world)
         all_glacier_depth = _grounded_glacier_depth(world, all_points, all_elevation)
         all_hillshade = _hillshade_for_world(world, all_glacier_depth)
         _, idx = tree.query(flat_xyz, workers=plates.query_workers(len(flat_xyz)))
@@ -1401,7 +1451,7 @@ def _biome_fields(world: World, grid_h: int, grid_w: int, *, smooth_sea_ice: boo
         is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation_m <= world.sea_level_m)
         is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros(shape, dtype=bool))
 
-    fields = climate.compute_climate_cached(world)
+    fields = climate.require_climate(world)
     air_temp = _bilinear_resample(fields.air_temperature_c, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
     ocean_temp = _bilinear_resample(fields.ocean_temperature_c, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
     precip = _bilinear_resample(fields.precipitation_mm, fields.lat_deg, fields.lon_deg, lat_deg, lon_deg)
@@ -2003,7 +2053,7 @@ def _render_climate_view(
     padding_px = PADDING_PX * width / REFERENCE_WIDTH_PX
     pixels = np.full((height, width, 3), BACKGROUND_RGB, dtype=np.uint8)
 
-    cfields = climate.compute_climate_cached(world)
+    cfields = climate.require_climate(world)
     grid = cached_wind_grid(wind_nside_for_density(world.climate_density), planet.radius_m(world))
     centers, half_px, scale, offset_x, offset_y = _project_healpix_grid(grid, projection, view_rotation, width, height, padding_px)
 
@@ -2118,6 +2168,7 @@ def _classify_biome_grid(
     """`_biome_fields` on the fine biome grid plus its smoothed biome classification
     (biomes.smooth_biome_field_blend). Returns `(fields, winner_ids, winner_share,
     runner_up_ids)`, the last three flattened to one entry per cell."""
+    current = climate.require_climate(world)
     fields = _biome_fields(world, *biome_grid_dimensions(world.climate_density), smooth_sea_ice=smooth_sea_ice)
     lat_deg, _lon_deg, _xyz, bed, is_ocean, air_temp, ocean_temp, precip, _lake, ice, _is_sea, _hillshade = fields
     display_temp = ice.temperature(air_temp, ocean_temp, is_ocean)
@@ -2129,7 +2180,7 @@ def _classify_biome_grid(
         if soft_sea_ice_edge
         else None
     )
-    forcing = climate.forcing_for_fields(world, climate.compute_climate_cached(world))
+    forcing = climate.forcing_for_fields(world, current)
     winner_ids, winner_share, runner_up_ids = biomes.smooth_biome_field_blend(
         display_temp, precip, surface, biomes.grid_slope(surface, lat_deg, planet.radius_km(world)), climate_ocean, world.sea_level_m,
         lat_deg=lat_deg, axial_tilt_deg=forcing.effective_axial_tilt_deg,
@@ -2851,7 +2902,7 @@ def _render_overlay_layer(world: World, layer: str, projection: str, width: int,
     else:
         elevation = all_elevation[idx].reshape(grid_h, grid_w)
         is_ocean = hydrology.sample_is_ocean(world, world_xyz, elevation <= world.sea_level_m).reshape(-1)
-        is_lake = plates.collect_all_lake_depth(world.plates)[idx] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M
+        is_lake = _display_lake_depth(world)[idx] > hydrology.LAKE_MIN_VISIBLE_DEPTH_M
         is_sea = hydrology.sample_is_sea(world, world_xyz, np.zeros((grid_h, grid_w), dtype=bool)).reshape(-1)
         rgb = np.where(
             is_lake[:, None],
@@ -3023,7 +3074,7 @@ def _rivers_to_draw(
     that doesn't set channel_width) has no channel_width of the right shape -- treated the same
     as "no cache at all," same guard convention as hydrology.sample_is_sea's own stale-cache
     check."""
-    hydro = world.hydrology_cache
+    hydro = hydrology.display_cache(world)
     channel_width = getattr(hydro, "channel_width", None) if hydro is not None else None
     if hydro is None or channel_width is None or len(channel_width) != len(hydro.points):
         return np.empty(0, dtype=np.int64), np.empty(0), np.empty(0)
@@ -3096,7 +3147,7 @@ def drawn_river_segments(
     length-``N`` arrays: ``water_alpha`` in ``[0, RIVER_COLOR_BLEND_MAX_FRACTION]``,
     ``canyon_alpha`` in ``[0, 1]`` (``1 - water_frac``), and ``width_frac`` in ``[0, 1]``.
     """
-    hydro = world.hydrology_cache
+    hydro = hydrology.display_cache(world)
     if hydro is None:
         empty_pts = np.empty((0, 3), dtype=float)
         empty_val = np.empty(0, dtype=float)

@@ -41,7 +41,7 @@ from typing import Callable
 from fastapi import Request, Response
 from pydantic import BaseModel
 
-from . import auth
+from . import auth, climate_status
 
 GUEST_STEP_LIMIT = 30
 # Fixed server-side, so a guest can't buy a much longer (costlier) step with one allowance unit.
@@ -109,6 +109,14 @@ def share_fallback_secret() -> None:
         os.environ["MANTLE_BLOOM_GUEST_SECRET"] = _FALLBACK_SECRET.decode()
 
 
+def _climate_availability(world) -> str:
+    # Imported here: the simulation's climate module is far heavier than this one, which the hosted
+    # proxy also imports.
+    from .hydroclimate import climate
+
+    return climate.climate_availability(world)
+
+
 class WorldFeed:
     """The shared world's revision, and the viewer-facing summary of it, published after every
     change to the world (#374).
@@ -132,6 +140,11 @@ class WorldFeed:
         """Keep the checkpoint's revision valid when a sleeping worker restarts."""
         with self._mutex:
             self._summary = {key: summary[key] for key in ("revision", "seed", "elapsed_years")}
+            # Whether the world had a climate when this was published (#1295). A summary without
+            # one is never restored (checkpoint.load_hosted_summary), so a viewer is not told a
+            # sleeping world has a climate on the strength of a record that never said.
+            if summary.get("climate_availability") in climate_status.AVAILABILITIES:
+                self._summary["climate_availability"] = summary["climate_availability"]
             self._name = name
             waiters, self._waiters = self._waiters, []
         _wake_all(waiters)
@@ -170,7 +183,8 @@ class WorldFeed:
                 self._name = name
             revision = f"{self._epoch}-{self._count}"
             self._summary = None if world is None else {
-                "revision": revision, "seed": world.seed, "elapsed_years": float(world.elapsed_years)
+                "revision": revision, "seed": world.seed, "elapsed_years": float(world.elapsed_years),
+                "climate_availability": _climate_availability(world),
             }
             waiters, self._waiters = self._waiters, []
         _wake_all(waiters)

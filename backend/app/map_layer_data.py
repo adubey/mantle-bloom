@@ -42,6 +42,8 @@ def layer_data(world: World, layers: set[str]) -> dict:
     unknown = layers.difference(LAYERS)
     if unknown:
         raise ValueError(f"unknown map layers {sorted(unknown)}; choices are {LAYERS}")
+    # The whole request first: a mixed one never returns the layers that could be drawn.
+    map_overlays.require_climate_for(world, layers)
     out: dict = {}
     for layer in LAYERS:
         if layer not in layers:

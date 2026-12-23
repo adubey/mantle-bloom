@@ -601,7 +601,10 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   uncapped, unlike `events` above. Appended to via `World.record_stats` on every step; a world
   with `simulate_climate_biomes` off records a partial row, with exact node-derived metrics and
   null climate-grid metrics, because its cached grid describes an earlier plate geometry
-  (#1295; see that method's own docstring). Exposed via
+  (#1295; see that method's own docstring). The readers that need a climate go through
+  `climate.require_climate` (or `climate.optional_climate` when they can show terrain without it);
+  see [api-reference.md#climate-availability-1295](api-reference.md#climate-availability-1295)
+  for what each answers. Exposed via
   `GET /worlds/{world_id}/stats_history`; persisted in every saved `.mbworld` so a Load restores the
   charts instead of resetting them to empty, unlike the stateless `GET /worlds/{world_id}/stats` snapshot.
 - `climate_cache`/`hydrology_cache` -- this step's climate/flow-routing snapshot, populated

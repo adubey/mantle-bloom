@@ -18,6 +18,10 @@ from app.world import generate_world
 
 from .render_fixtures import decode_png, force_python, stepped_world
 
+# These render and read the climate, so they run with climate and biomes stepping (the
+# suite default is off, see conftest.py; GitHub #1295).
+pytestmark = pytest.mark.usefixtures("climate_on")
+
 
 def test_rust_render_extension_available():
     assert _render_rust.RUST_AVAILABLE is True
