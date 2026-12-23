@@ -1142,6 +1142,12 @@ def _summarize_g7(
     density_summary = _g7_density_summary(
         worlds, density_rows, bool(getattr(args, "skip_node_density", False)),
     )
+    parallel = int(getattr(args, "g7_workers", 1)) > 1
+    runtime_within = all(
+        item["within_1_15x"]
+        for rows_for_schedule in (runtime_rows, runtime_coarse)
+        for item in rows_for_schedule.values()
+    )
     checks = {
         "g7_worlds_valid": all(row["pass"] for row in rows),
         "upper_tail_relief_direction": relief_direction,
@@ -1149,11 +1155,6 @@ def _summarize_g7(
             item["within_0_25_to_4x"]
             for schedule in (dynamics, dynamics_coarse)
             for label in schedule.values() for item in label.values()
-        ),
-        "runtime_within_1_15x_earth": all(
-            item["within_1_15x"]
-            for rows_for_schedule in (runtime_rows, runtime_coarse)
-            for item in rows_for_schedule.values()
         ),
         "node_density_sensitivity_valid": (
             (not args.skip_node_density)
@@ -1163,7 +1164,13 @@ def _summarize_g7(
             and all(summary["pair_valid"] for summary in density_summary.values())
         ),
     }
-    return {
+    if parallel:
+        # Parallel shard timings are contended and use a bounded per-worker thread budget;
+        # only a serial (--g7-workers 1) run supplies the authoritative runtime verdict.
+        checks["runtime_check_deferred_to_serial"] = True
+    else:
+        checks["runtime_within_1_15x_earth"] = runtime_within
+    result = {
         "cohort": cohort,
         "seeds": sorted({int(entry["seed"]) for entry in entries}),
         "worlds": rows,
@@ -1183,6 +1190,12 @@ def _summarize_g7(
         "checks": checks,
         "pass": all(checks.values()),
     }
+    if parallel:
+        result["runtime_advisory"] = {
+            "runtime_within_1_15x_earth": runtime_within,
+            "note": "Contended parallel timings; run --g7-workers 1 for the authoritative runtime gate.",
+        }
+    return result
 
 
 def _g7_label_order(worlds: dict, index: int) -> list[str]:
@@ -1479,11 +1492,13 @@ def main() -> int:
     )
     parser.add_argument(
         "--checkpoint", type=Path, default=None,
-        help="Per-world checkpoint JSON; resumes matching completed worlds and updates after each.",
+        help="Per-world checkpoint JSON; resumes matching completed worlds. Parallel G7 uses "
+             "<checkpoint>.shard{i} files and does not share a serial checkpoint.",
     )
     parser.add_argument(
         "--g7-workers", type=int, default=1,
-        help="Run G7 rows in N parallel shard processes (default 1 = in-process).",
+        help="Run G7 rows in N parallel shard processes (default 1 = in-process). Clear N "
+             "compute-budget slots first; parallel mode reports the runtime gate as advisory.",
     )
     parser.add_argument("--g7-shard-index", type=int, default=-1, help=argparse.SUPPRESS)
     parser.add_argument("--g7-shard-count", type=int, default=1, help=argparse.SUPPRESS)

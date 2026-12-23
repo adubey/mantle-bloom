@@ -243,11 +243,17 @@ def test_g7_reports_distinct_fine_and_coarse_schedule_metrics(monkeypatch):
     )
     report = stepped._run_g7(args, "smoke")
     assert len(report["worlds"]) == 3
+    assert "runtime_within_1_15x_earth" in report["checks"]
     for row in report["worlds"]:
         assert row["metrics"]["relief_p95_m"] == 2.0
         assert row["coarse_metrics"]["relief_p95_m"] == 1.0
         assert row["relative_differences"]["relief_p95_m"] == pytest.approx(0.5)
         assert row["start"]["start_age_myr"] == 1.0
+    args.g7_workers = 2
+    parallel_report = stepped._run_g7(args, "smoke")
+    assert "runtime_within_1_15x_earth" not in parallel_report["checks"]
+    assert parallel_report["checks"]["runtime_check_deferred_to_serial"] is True
+    assert "runtime_within_1_15x_earth" in parallel_report["runtime_advisory"]
 
 
 def _fake_g7_args() -> SimpleNamespace:
