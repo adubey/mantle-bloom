@@ -1,0 +1,215 @@
+"""The water lesson's prepared engine scenarios (#1220): load, validate and select, with no simulation.
+
+"Where the water is" shows each reservoir's stored volume and the water leaving it for five sunlight
+settings. The engine made those numbers offline (`bin/debug/build_water_lesson.py`) and committed them as
+`data/water_lesson.json`; this module reads that file with the standard library only, so the hosted public
+process can answer a request without waking the worker (see `test_hosted_entry_point_does_not_import_simulation`).
+
+The dataset is stamped with a fingerprint of the engine files its numbers depend on (`FINGERPRINT_MANIFEST`).
+`engine_input_fingerprint` recomputes it from a checkout, and a unit test compares the two, so a change to the
+engine that could move the numbers fails CI until the dataset is rebuilt or the manifest is corrected.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import threading
+from pathlib import Path
+
+from . import lesson_params
+
+DATA_PATH = Path(__file__).resolve().parent / "data" / "water_lesson.json"
+SCHEMA_VERSION = 1
+
+# The reservoirs a response lists, in the order the table shows them, and the stores the engine does not
+# track (the lesson names them so the table is not read as the whole water cycle).
+RESERVOIR_IDS = ("atmosphere", "ocean", "rivers", "lakes", "ice")
+NOT_MODELLED = ("groundwater", "soil_water", "biological_water", "sea_ice", "seasonal_snow")
+
+# A row is a calculated residence time only when it is `qualified`; every other status says why not.
+STATUSES = frozenset({
+    "qualified", "still_filling", "still_draining", "interval_sensitive", "empty", "no_outflow", "unavailable",
+})
+# Relative agreement between a stored residence time and stock over outflow, so a hand edit of one number fails.
+QUOTIENT_TOLERANCE = 1e-6
+
+# The engine files the numbers depend on, relative to the repository root. Globs are expanded and sorted.
+# Add a file here when a change to it can move a prepared number; leave out what cannot (unrelated commits
+# must keep the dataset valid, so a bare Git revision is not the test).
+FINGERPRINT_MANIFEST = (
+    "backend/app/hydroclimate/_*_rust.py",
+    "backend/app/hydroclimate/atmosphere_cfd.py",
+    "backend/app/hydroclimate/biomes.py",
+    "backend/app/hydroclimate/breaching.py",
+    "backend/app/hydroclimate/climate*.py",
+    "backend/app/hydroclimate/coupled_climate.py",
+    "backend/app/hydroclimate/erosion.py",
+    "backend/app/hydroclimate/eustasy.py",
+    "backend/app/hydroclimate/fluid_dynamics*.py",
+    "backend/app/hydroclimate/groundwater.py",
+    "backend/app/hydroclimate/hydrology*.py",
+    "backend/app/hydroclimate/ice_sheet.py",
+    "backend/app/hydroclimate/insolation.py",
+    "backend/app/hydroclimate/lakes.py",
+    "backend/app/hydroclimate/lfpm*.py",
+    "backend/app/hydroclimate/reservoir_run.py",
+    "backend/app/hydroclimate/reservoirs.py",
+    "backend/app/hydroclimate/river_substeps.py",
+    "backend/app/hydroclimate/sea_ice.py",
+    "backend/app/hydroclimate/stranded_basins.py",
+    "backend/app/elevation_lines.py",
+    "backend/app/geometry.py",
+    "backend/app/healpix_*.py",
+    "backend/app/persistence.py",
+    "backend/app/plates.py",
+    "backend/rust/Cargo.lock",
+    "backend/rust/Cargo.toml",
+    "backend/rust/src/**/*.rs",
+    "bin/debug/build_water_lesson.py",
+)
+
+
+class WaterDataUnavailable(Exception):
+    """The prepared dataset is missing, unreadable or does not match the schema the code expects."""
+
+
+def engine_input_fingerprint(root: Path) -> str:
+    """SHA-256 over the manifest's files under `root`: each relative path and the hash of its text with
+    line endings normalised, so a Windows checkout agrees with a Linux one. Raises FileNotFoundError when a
+    manifest entry matches no file, so a renamed engine file cannot silently drop out of the fingerprint."""
+    paths: set[Path] = set()
+    for pattern in FINGERPRINT_MANIFEST:
+        matched = [p for p in root.glob(pattern) if p.is_file() and "__pycache__" not in p.parts]
+        if not matched:
+            raise FileNotFoundError(f"fingerprint manifest entry matches no file: {pattern}")
+        paths.update(matched)
+    digest = hashlib.sha256()
+    for path in sorted(paths):
+        text = path.read_bytes().replace(b"\r\n", b"\n")
+        digest.update(path.relative_to(root).as_posix().encode() + b"\0" + hashlib.sha256(text).digest())
+    return digest.hexdigest()
+
+
+def content_fingerprint(dataset: dict) -> str:
+    """SHA-256 of the dataset's numbers and provenance: everything but the `fingerprints` block and
+    the volatile preparation fields, as sorted compact JSON."""
+    content = {k: v for k, v in dataset.items() if k not in ("fingerprints", "prepared")}
+    return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _fail(message: str) -> WaterDataUnavailable:
+    return WaterDataUnavailable(f"water lesson dataset: {message}")
+
+
+def _finite(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _check_row(stop: str, key: str, row: object) -> None:
+    where = f"sunlight {stop} reservoir {key}"
+    if not isinstance(row, dict):
+        raise _fail(f"{where} is not an object")
+    status = row.get("status")
+    if status not in STATUSES:
+        raise _fail(f"{where} has unknown status {status!r}")
+    if not isinstance(row.get("reason"), str) or not row["reason"]:
+        raise _fail(f"{where} has no reason code")
+    stock, outflow, residence = row.get("stock_m3"), row.get("annual_outflow_m3"), row.get("residence_years")
+    for name, value in (("stock_m3", stock), ("annual_outflow_m3", outflow)):
+        if value is not None and (not _finite(value) or value < 0):
+            raise _fail(f"{where} {name} is not a finite non-negative number")
+    components = row.get("components_m3_per_year")
+    if not isinstance(components, dict) or not all(_finite(v) and v >= 0 for v in components.values()):
+        raise _fail(f"{where} components are not finite non-negative numbers")
+    if status == "qualified":
+        if not (_finite(stock) and _finite(outflow) and outflow > 0 and _finite(residence) and residence > 0):
+            raise _fail(f"{where} is qualified without a positive stock, outflow and residence time")
+        if not math.isclose(residence, stock / outflow, rel_tol=QUOTIENT_TOLERANCE):
+            raise _fail(f"{where} residence time does not equal stock over outflow")
+    elif residence is not None:
+        raise _fail(f"{where} is {status} but carries a residence time")
+
+
+def validate(dataset: object) -> dict:
+    """Return `dataset` if it is well formed and complete, else raise WaterDataUnavailable."""
+    if not isinstance(dataset, dict):
+        raise _fail("is not an object")
+    if dataset.get("schema_version") != SCHEMA_VERSION:
+        raise _fail(f"schema version {dataset.get('schema_version')!r} is not {SCHEMA_VERSION}")
+    stops = [str(s) for s in lesson_params.WATER_SUNLIGHT_STOPS]
+    control = dataset.get("control")
+    if not isinstance(control, dict) or control.get("allowed") != list(lesson_params.WATER_SUNLIGHT_STOPS):
+        raise _fail("control stops differ from lesson_params.WATER_SUNLIGHT_STOPS")
+    if control.get("guided_target") != lesson_params.WATER_SUNLIGHT_GUIDED:
+        raise _fail("guided target differs from lesson_params.WATER_SUNLIGHT_GUIDED")
+    scenarios = dataset.get("scenarios")
+    if not isinstance(scenarios, dict) or sorted(scenarios) != sorted(stops):
+        raise _fail("scenarios are not exactly the allowed stops")
+    for stop in stops:
+        scenario = scenarios[stop]
+        if not isinstance(scenario, dict) or scenario.get("converged") is not True:
+            raise _fail(f"sunlight {stop} did not converge")
+        rows = scenario.get("rows")
+        if not isinstance(rows, dict) or sorted(rows) != sorted(RESERVOIR_IDS):
+            raise _fail(f"sunlight {stop} does not list exactly the five reservoirs")
+        for key in RESERVOIR_IDS:
+            _check_row(stop, key, rows[key])
+    for block in ("source", "interval", "settings"):
+        if not isinstance(dataset.get(block), dict):
+            raise _fail(f"missing {block} block")
+    fingerprints = dataset.get("fingerprints")
+    if not isinstance(fingerprints, dict) or not all(
+        isinstance(fingerprints.get(name), str) and len(fingerprints[name]) == 64 for name in ("engine_input", "content")
+    ):
+        raise _fail("missing fingerprints")
+    return dataset
+
+
+def load(path: Path = DATA_PATH) -> dict:
+    """Read and validate the dataset at `path`. Raises WaterDataUnavailable if it cannot."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise WaterDataUnavailable(f"water lesson dataset cannot be read: {error}") from error
+    return validate(raw)
+
+
+class WaterLesson:
+    """The validated dataset and the response for a requested sunlight, loaded on first use.
+
+    Thread-safe and bounded: at most five distinct responses exist, so each is built once and kept."""
+
+    def __init__(self, path: Path = DATA_PATH) -> None:
+        self._path = path
+        self._lock = threading.Lock()
+        self._dataset: dict | None = None
+        self._responses: dict[int, dict] = {}
+
+    def response(self, sunlight: float | None) -> dict:
+        """The answer for the prepared stop nearest `sunlight` (today's sunlight when None). Raises ValueError
+        for NaN or infinity and WaterDataUnavailable when the dataset is unusable."""
+        stop = lesson_params.WATER_SUNLIGHT_BASELINE if sunlight is None else lesson_params.snap_water_sunlight(sunlight)
+        with self._lock:
+            if self._dataset is None:
+                self._dataset = load(self._path)
+            if stop not in self._responses:
+                self._responses[stop] = self._build(self._dataset, stop)
+            return self._responses[stop]
+
+    @staticmethod
+    def _build(dataset: dict, stop: int) -> dict:
+        scenario = dataset["scenarios"][str(stop)]
+        return {
+            "dataset": {
+                "id": dataset["id"], "schema_version": dataset["schema_version"],
+                "engine_revision": dataset["engine_revision"], "prepared": dataset["prepared"],
+                "fingerprint": dataset["fingerprints"]["content"],
+            },
+            "control": dataset["control"],
+            "interval": dataset["interval"],
+            "sunlight": stop,
+            "reservoirs": [scenario["rows"][key] for key in RESERVOIR_IDS],
+            "not_modelled": list(NOT_MODELLED),
+        }

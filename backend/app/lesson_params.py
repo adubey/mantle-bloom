@@ -112,3 +112,21 @@ def clamp_glacier_bed(bed_m: list[float]) -> list[float]:
             raise ValueError("bed elevations must be finite numbers of metres")
         out.append(min(max(float(v), GLACIER_BED_MIN_M), GLACIER_BED_MAX_M))
     return out
+
+
+# The water lesson (#1220) turns the sun's strength, in percent of today's, across five prepared engine
+# runs (`backend/app/data/water_lesson.json`). A stop is a run the engine really made; nothing between them is
+# interpolated, so the slider snaps to a stop.
+WATER_SUNLIGHT_STOPS = (-4, -2, 0, 2, 4)
+WATER_SUNLIGHT_BASELINE = 0
+# The setting the guided prediction compares with today's: the change the ocean's residence time shows.
+WATER_SUNLIGHT_GUIDED = 4
+
+
+def snap_water_sunlight(change_pct: float) -> int:
+    """The water lesson's prepared sunlight change nearest to `change_pct`, clamped to its range (a tie
+    goes to the stop nearer today's sunlight, the one with the smaller magnitude). Raises ValueError for
+    NaN or infinity."""
+    if not math.isfinite(change_pct):
+        raise ValueError("the sunlight change must be a finite percentage")
+    return min(WATER_SUNLIGHT_STOPS, key=lambda stop: (abs(stop - change_pct), abs(stop)))
