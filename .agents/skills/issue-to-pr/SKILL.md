@@ -146,14 +146,15 @@ For each milestone in order:
      to publish it, then read `~/.local/state/mantle-bloom/review-out/pr-<PR>-antigravity-review.md`.
      Only that file has the full text; the status summary is one line.
    - A review takes 5 to 25 minutes. Run `wait` in the background and don't poll it.
-6. **Classify each finding.** A finding is **blocking** if it identifies a correctness,
-   conservation, units or save-compatibility bug; a deviation from the issue's acceptance
-   criteria or the plan's milestone; missing or non-failing-without-the-fix tests for new
-   behaviour; a broken quality gate; or a reviewer says it must be fixed. Everything else
-   (style, naming, optional suggestions, speculation) is non-blocking: fix it if it is cheap.
-   You may reject a blocking finding only with evidence (a quoted line, a test, a command's
-   output) that it is a false positive; record that evidence in the PR. A round is **clean** if no
-   completed review in it leaves an unresolved blocking finding.
+6. **Read each reviewer's classification.** The brief makes every code reviewer open with a
+   verdict (`Approve`, `Approve with notes`, `Request changes`) and label each finding
+   `[blocking]` or `[non-blocking]` (see [`peer-review`](../peer-review/SKILL.md) section 3), so
+   you don't classify them yourself. Treat the reviewer's label as authoritative. If a review
+   comes back without labels, re-request that reviewer rather than guessing. You may reject a
+   `[blocking]` finding only with evidence (a quoted line, a test, a command's output) that it
+   is a false positive, and you record that evidence in the PR. Fix `[non-blocking]` findings
+   when cheap, and treat one you judge a real defect as blocking. A round is **clean** if no completed review in it has an unresolved
+   `[blocking]` finding.
 7. **Address the round**, rerun `pre-push-check`, commit, push, and add an entry to the PR body's
    `## Review fixes` section (round, reviewers, what was fixed, what was rejected and why).
 8. **Decide whether to go again.** Stop reviewing this milestone when the round just

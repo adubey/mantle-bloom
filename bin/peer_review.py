@@ -433,6 +433,22 @@ _FOCUS_CHECKLISTS: dict[str, tuple[str, ...]] = {
 }
 
 
+_BLOCKING_CLASSIFICATION: tuple[str, ...] = (
+    "   Classify every finding yourself, so the author need not guess. Start the review with",
+    "   `**Verdict: Approve**`, `**Verdict: Approve with notes**` or `**Verdict: Request changes**`,",
+    "   and label each finding `[blocking]` or `[non-blocking]`. A finding is blocking if it is a",
+    "   correctness, conservation, units or save-compatibility bug; a deviation from the issue's",
+    "   acceptance criteria or the plan; missing tests for new behaviour (or tests that pass without",
+    "   the fix); a broken quality gate; or something you believe must be fixed before merge.",
+    "   Style, naming, optional suggestions and speculation are non-blocking. Give each blocking",
+    "   finding a file and line (or command) and a concrete failure scenario. Say \"Request",
+    "   changes\" if and only if at least one finding is blocking.",
+)
+# The classification is for reviews of code and diagnostics; plan, issue and RFC reviews judge
+# soundness and readiness, which their own checklists describe.
+_CLASSIFIED_FOCUSES = ("code", "eval")
+
+
 def format_review_brief(
     req: ReviewRequest, slot: ReviewSlot, output_path: Path | None = None
 ) -> str:
@@ -470,12 +486,13 @@ def format_review_brief(
         *step1,
         "   Do not read or rely on other peer review comments posted after this request.",
         *step2,
+        *(_BLOCKING_CLASSIFICATION if req.focus in _CLASSIFIED_FOCUSES else ()),
         f"{comment_inst} beginning with these exact two lines:",
         f"   {header.splitlines()[0]}",
         f"   {header.splitlines()[1]}",
         "4. Notify the author agent by marking your slot complete:",
         f"   python3 bin/peer_review.py complete {flag} {req.pr} --slot {slot.slot} "
-        '--url "<comment-url>" --summary "<one-line verdict>"',
+        '--url "<comment-url>" --summary "<verdict and the number of blocking findings>"',
     ]
     if out is not None:
         fallback_cmd = "gh issue comment" if req.target_kind == "issue" else "gh pr comment"

@@ -169,7 +169,20 @@ python3 bin/peer_review.py claim --pr <N> --slot <slot-or-agent> \
    - complexity, dead/duplicate code ratchets, and edge cases;
    - targeted one-off checks the author's unit tests may not have covered.
    For an RFC PR, follow [`rfc-review`](../rfc-review/SKILL.md).
-3. **Post the review on the PR.** Use `gh` (in the host execution context when sandboxed
+3. **Classify your findings as blocking or not (code and eval reviews).** The author should not
+   have to guess which of your comments must be fixed. Open the review, right after the two
+   header lines, with `**Verdict: Approve**`, `**Verdict: Approve with notes**` or
+   `**Verdict: Request changes**`, and label every finding `[blocking]` or `[non-blocking]`.
+   A finding is **blocking** if it is a correctness, conservation, units or save-compatibility
+   bug; a deviation from the issue's acceptance criteria or the plan; missing tests for new
+   behaviour (or tests that pass without the fix); a broken quality gate; or something you
+   believe must be fixed before merge. Style, naming, optional suggestions and speculation are
+   non-blocking. Give each blocking finding a file and line (or a command) and a concrete
+   failure scenario, and say `Request changes` if and only if at least one finding is
+   blocking. `bin/peer_review.py` puts this in the brief for `--focus code` and `--focus eval`.
+   Plan, issue and RFC reviews judge soundness and readiness instead, as their focus
+   checklists say.
+4. **Post the review on the PR.** Use `gh` (in the host execution context when sandboxed
    `gh` lacks Keychain access) to leave your review on PR `#<N>`. Begin the body with the
    exact two header lines printed by `claim` / `listen` so the author agent's watcher can
    identify it even from GitHub alone:
@@ -182,15 +195,15 @@ python3 bin/peer_review.py claim --pr <N> --slot <slot-or-agent> \
    Post your review as a PR comment via `gh pr comment <N> --body-file <file>`. Do not use
    `gh pr review`, which GitHub blocks when reviewing a PR authored by the same GitHub
    account. Never approve or merge the PR; approval and merging belong to the project owner.
-4. **Notify the author agent.** Mark your slot complete in the shared handoff record:
+5. **Notify the author agent.** Mark your slot complete in the shared handoff record:
 
    ```bash
    python3 bin/peer_review.py complete --pr <N> --slot <slot> \
      --url "<github-comment-or-review-url>" \
-     --summary "<one-line summary of findings>"
+     --summary "<verdict and the number of blocking findings>"
    ```
 
-5. **Local fallback when `gh pr comment` or `complete` is blocked.** If sandbox, auth, or
+6. **Local fallback when `gh pr comment` or `complete` is blocked.** If sandbox, auth, or
    network restrictions prevent posting to GitHub:
    - Write your complete review (including the exact two `## Peer Review` and
      `<!-- mantle-bloom-peer-review: ... -->` header lines) to the local output path named
