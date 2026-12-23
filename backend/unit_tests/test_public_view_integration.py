@@ -159,6 +159,9 @@ def test_guest_step_computes_and_charges_one(guest, steps):
     assert body["computed"] is True
     assert body["steps_remaining"] == public_view.GUEST_STEP_LIMIT - 1
     assert body["world"]["revision"] != before
+    # The view shown with the stepped world rides along, so a step that changes it can't leave the
+    # viewer labelling one map while another is served (#1295).
+    assert body["view"] in public_view.GUEST_VIEWS
     assert steps == [public_view.GUEST_STEP_YEARS]
     assert guest.get(f"/public/worlds/{_S.world_id}/world").json()["steps_remaining"] == public_view.GUEST_STEP_LIMIT - 1
 

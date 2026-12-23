@@ -694,7 +694,9 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
     setError(null);
     try {
       const result = await stepPublicWorld(worldId, revision, isDemo);
-      setState((s) => s && { ...s, world: result.world, steps_remaining: result.steps_remaining });
+      setState((s) => s && {
+        ...s, world: result.world, steps_remaining: result.steps_remaining, ...(result.view ? { view: result.view } : {}),
+      });
       if (!result.computed) setNotice("The world had already changed, so you're caught up to it for free.");
     } catch (err) {
       if (err instanceof PublicStepRefused && err.status === 429) {

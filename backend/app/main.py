@@ -2325,6 +2325,10 @@ def _animate_message_line(
             (s for s in reversed(world.stats_history) if s.get("elapsed_years") == elapsed_years),
             world.stats_history[-1] if world.stats_history else None,
         )
+        if climate.climate_availability(world) != "available":
+            # The row could have been recorded before the climate was lost (a queued edit may have
+            # turned it off after this frame's step): its climate metrics would pass as current.
+            stats_snap = stats.without_grid_metrics(stats_snap)
         progress_payload = {
             "type": "progress",
             "frame": frame,
@@ -2480,6 +2484,7 @@ def _run_animation_worker(
                 boundary[1] = boundary_elapsed
                 _record_frame_checkpoint_locked(session, world, anim_spec, frame_num)
                 _apply_pending_controls_locked(session, world)
+                _stop_if_climate_lost(world, req, job)
                 session.set_controls_snapshot(_controls_state(world))
 
             animation = _make_animation_stream(
@@ -2528,6 +2533,7 @@ def _run_animation_worker(
                 acquired = True
                 if not already_checkpointed:
                     _apply_pending_controls_locked(session, world)
+                    _stop_if_climate_lost(world, req, job)
                     session.set_controls_snapshot(_controls_state(world))
         except Exception as exc:  # noqa: BLE001 -- status is already 200, so surface it as a data line
             _logger.exception(
@@ -2605,6 +2611,14 @@ def _require_climate_for_animation(session: WorldSession, req: AnimateRequest) -
         climate.require_climate(world)
 
 
+def _stop_if_climate_lost(world: World, req: AnimateRequest, job) -> None:
+    """End a recording of the climate cleanly, before it steps again, when a queued Controls edit
+    just turned climate off: the next step would run with no climate to draw, advancing the world
+    past the last frame it can show. Frames already drawn are kept, as for a stop (GitHub #1295)."""
+    if _animation_needs_climate(req) and climate.climate_availability(world) != "available":
+        job.stop_event.set()
+
+
 @app.post("/worlds/{world_id}/animate")
 def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
     """The "File > Make Animation" action: starts a server-side background animation job
@@ -2644,7 +2658,14 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
         )
     _require_valid_step_years(req.step_years, field="step_years")
     view_rotation = _parse_view_rotation(req.rotation)
-    _require_climate_for_animation(session, req)
+    try:
+        _require_climate_for_animation(session, req)
+    except climate.ClimateUnavailable:
+        # While a step holds the world its climate is mid-update, so "unavailable" is not a stable
+        # answer: the busy refusal, which the reservation below would give, takes precedence.
+        if session.operation_busy():
+            raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress") from None
+        raise
 
     initial_elapsed = session.world.elapsed_years if session.world is not None else (
         float(session.deferred_summary.get("elapsed_years", 0.0)) if session.deferred_summary else 0.0

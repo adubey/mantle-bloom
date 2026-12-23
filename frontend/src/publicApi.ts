@@ -66,6 +66,8 @@ export interface PublicStepResult {
   // request was served that result without computing (or charging) anything.
   computed: boolean;
   steps_remaining: number | null;
+  // The shared view for the world as it now is (a step can bring the climate back, which changes it).
+  view?: PublicState["view"];
 }
 
 // A step the server refused with a status the viewer explains: 429 (allowance spent) or 503

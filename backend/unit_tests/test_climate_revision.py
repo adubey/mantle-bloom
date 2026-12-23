@@ -3,6 +3,7 @@
 import copy
 import io
 import json
+import threading
 import zipfile
 
 import pytest
@@ -330,3 +331,31 @@ def test_a_revision_never_stands_without_a_cache(world):
     world.hydrology_cache = None
     loaded = persistence.load_world_bytes(persistence.save_compact_bytes(world))
     assert loaded.climate_cache is None and loaded.climate_cache_step is None
+
+
+def test_a_recording_of_the_climate_stops_when_a_queued_edit_turns_it_off(world):
+    from types import SimpleNamespace
+
+    from app import main
+
+    job = SimpleNamespace(stop_event=threading.Event())
+    climate_view = main.AnimateRequest(view="biome", step_years=1_000_000, num_frames=2)
+    terrain_view = main.AnimateRequest(view="elevation", step_years=1_000_000, num_frames=2)
+    main._stop_if_climate_lost(world, climate_view, job)
+    assert not job.stop_event.is_set()
+    world.simulate_climate_biomes = False
+    main._stop_if_climate_lost(world, terrain_view, job)
+    assert not job.stop_event.is_set(), "a terrain recording does not need the climate"
+    main._stop_if_climate_lost(world, climate_view, job)
+    assert job.stop_event.is_set()
+
+
+def test_a_stats_row_loses_its_climate_metrics_once_the_climate_is_gone(world):
+    from app import stats
+
+    row = stats.compute_stats(world)
+    assert row["land_fraction"] is not None
+    cleared = stats.without_grid_metrics(row)
+    assert cleared["land_fraction"] is None and cleared["elapsed_years"] == row["elapsed_years"]
+    assert row["land_fraction"] is not None, "the row itself is not changed"
+    assert stats.without_grid_metrics(None) is None

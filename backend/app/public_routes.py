@@ -330,4 +330,6 @@ class PublicRoutes:
             "world": session.feed.summary(),
             "computed": outcome.status == "computed",
             "steps_remaining": remaining,
+            # The view shown with this world, which a step can change (climate becoming available).
+            "view": self.services.viewer_view(session),
         }

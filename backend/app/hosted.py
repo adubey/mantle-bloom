@@ -377,7 +377,7 @@ async def _warm_world(world_id: str, request: Request) -> Response:
 async def _step(world_id: str, request: Request, guest_demo: bool = False) -> Response:
     worker = request.app.state.worker
     if not worker.running:
-        _, store = _public_record(world_id, include_running=True)
+        record, store = _public_record(world_id, include_running=True)
         if not store.world_path.is_file():
             raise HTTPException(404, "no such public world")
         # Exhausted and stale requests can be answered from committed metadata.
@@ -395,7 +395,10 @@ async def _step(world_id: str, request: Request, guest_demo: bool = False) -> Re
                 return await _proxy(request)
             remaining = public_view.steps_remaining(request, auth.load_config(request), guest_demo)
             if payload.revision != world["revision"]:
-                return JSONResponse({"world": world, "computed": False, "steps_remaining": remaining})
+                return JSONResponse({
+                    "world": world, "computed": False, "steps_remaining": remaining,
+                    "view": _presentation(record, world)[0],
+                })
             if remaining == 0:
                 raise HTTPException(429, "step allowance used up")
     return await _proxy(request)

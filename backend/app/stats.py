@@ -302,6 +302,12 @@ def _is_water(fields: "climate.ClimateFields", is_ocean: np.ndarray) -> np.ndarr
     return is_ocean | is_lake_or_sea
 
 
+def without_grid_metrics(row: dict | None) -> dict | None:
+    """`row` with its climate-grid metrics nulled, for a row that would otherwise carry them past the
+    point the world lost its climate (#1295). The node-derived metrics are kept."""
+    return None if row is None else {**row, **_unavailable_grid_stats()}
+
+
 def _unavailable_grid_stats() -> dict:
     """The grid-derived keys of `_grid_stats` for a world whose climate grid isn't current: null
     scalars (`Stat4.of` of nothing), empty biome maps, nothing flagged stale. Same key set as the
