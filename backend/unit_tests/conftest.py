@@ -47,11 +47,11 @@ def climate_default_on() -> bool:
 
 
 @contextlib.contextmanager
-def climate_enabled():
+def climate_enabled(on: bool = True):
     """`climate_on` for code that runs outside a test function, such as a module-scoped world
-    fixture, which is set up before any function-scoped fixture."""
+    fixture, which is set up before any function-scoped fixture. `on=False` pins the default off."""
     previous = _climate_default["on"]
-    _climate_default["on"] = True
+    _climate_default["on"] = on
     try:
         yield
     finally:

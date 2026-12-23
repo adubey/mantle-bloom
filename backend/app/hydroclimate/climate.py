@@ -881,6 +881,15 @@ def optional_climate(world: World) -> ClimateFields | None:
     return compute_climate_cached(world) if climate_availability(world) == "available" else None
 
 
+def require_climate_available(world: World) -> None:
+    """Raise `ClimateUnavailable` unless the world's climate is `available`, solving nothing. For
+    a preflight whose reader goes on to read the climate itself: `require_climate` would solve and
+    discard one on a world that has not stepped and holds no cache."""
+    availability = climate_availability(world)
+    if availability != "available":
+        raise ClimateUnavailable(availability)
+
+
 def require_climate(world: World) -> ClimateFields:
     """The world's current climate; raises `ClimateUnavailable` when it has none. For readers
     that have nothing to show without it (biome and climate views, climate layers)."""

@@ -2077,7 +2077,7 @@ def _require_climate_for_view(world: World, view: str) -> None:
     """Refuse a view drawn from the climate before any cached or native shortcut can serve one
     that is no longer current (GitHub #1295)."""
     if render_image.view_needs_climate(view):
-        climate.require_climate(world)
+        climate.require_climate_available(world)
 
 
 def _admin_preview(session, projection, view, width, height, rotation, has_relief_overlays) -> str | None:
@@ -2129,7 +2129,7 @@ def globe(
     with session.lock:
         world = _require_world(session)
         if field in globe_mesh.CLIMATE_FIELDS:
-            climate.require_climate(world)  # before building a mesh it could not use
+            climate.require_climate_available(world)  # before building a mesh it could not use
         payload = _globe_payload(world, world_id, field, smooth_sea_ice, soft_sea_ice_edge, terrain_relief)
     return Response(content=payload, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
@@ -2611,7 +2611,7 @@ def _require_climate_for_animation(session: WorldSession, req: AnimateRequest) -
         return
     world = session.world
     if world is not None:
-        climate.require_climate(world)
+        climate.require_climate_available(world)
     elif session.deferred_summary is not None:
         # A world not loaded yet answers from its saved summary, as the hosted proxy does.
         availability = session.deferred_summary.get("climate_availability")
@@ -2672,7 +2672,13 @@ def animate(world_id: str, req: AnimateRequest) -> StreamingResponse:
     except climate.ClimateUnavailable:
         # While a step holds the world its climate is mid-update, so "unavailable" is not a stable
         # answer: the busy refusal, which the reservation below would give, takes precedence.
-        if session.operation_busy():
+        # A run step or a guest step holds the world without reserving an operation, and its
+        # climate is just as mid-update.
+        if (
+            session.operation_busy()
+            or session.guest_steps.busy()
+            or (session.runner is not None and session.runner.stepping())
+        ):
             raise HTTPException(status_code=503, detail="a generation, step, or animation is already in progress") from None
         raise
 

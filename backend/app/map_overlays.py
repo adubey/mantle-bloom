@@ -48,7 +48,7 @@ def require_climate_for(world: World, layers) -> None:
     """Raise `climate.ClimateUnavailable` when any of `layers` is drawn from the climate and the
     world has none. Called with a whole request before anything is produced (#1295)."""
     if any(layer in CLIMATE_OVERLAY_LAYERS for layer in layers):
-        climate.require_climate(world)
+        climate.require_climate_available(world)
 
 # The scalar fields are bilinear upsamples of climate.py's coarse grid, so they are smooth at
 # any resolution; this fixed ~50 km grid (400 x 800 cells, under 3 px a cell at the app's

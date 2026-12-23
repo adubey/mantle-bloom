@@ -260,7 +260,7 @@ def field_attributes(
     fields need the world's climate and raise `ClimateUnavailable` without it, even for an empty
     world, so a refusal never depends on whether there happen to be nodes (#1295)."""
     if field in CLIMATE_FIELDS:
-        climate.require_climate(world)
+        climate.require_climate_available(world)
     compute = _FIELD_COMPUTERS.get(field)
     if compute is None:
         raise ValueError(f"unknown globe field {field!r}")

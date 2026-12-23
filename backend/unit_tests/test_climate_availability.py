@@ -44,6 +44,19 @@ def test_require_climate_names_why_it_refuses(monkeypatch):
     assert refused.value.message == climate_status.MESSAGES["off"]
 
 
+def test_a_preflight_checks_availability_without_solving_a_climate(monkeypatch):
+    """A never-stepped world with no cache is `available` because a reader may solve one; a
+    preflight that goes on to read it must not solve one itself and throw it away."""
+    monkeypatch.setattr(climate, "compute_climate", lambda *a, **k: pytest.fail("a preflight solved a climate"))
+    unstepped = _world(steps=0)
+    unstepped.climate_cache = None
+    climate.require_climate_available(unstepped)
+    for world, availability in ((_world(simulate=False), "off"), (_world(steps=6, climate_step=5), "pending")):
+        with pytest.raises(climate.ClimateUnavailable) as refused:
+            climate.require_climate_available(world)
+        assert refused.value.availability == availability
+
+
 def test_optional_climate_returns_the_cached_fields_when_available(monkeypatch):
     fields = object()
     monkeypatch.setattr(climate, "compute_climate_cached", lambda w: fields)
