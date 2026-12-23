@@ -57,6 +57,9 @@ ATMOSPHERE_BALANCE_TOLERANCE_OTHER = 1e-10
 # settled into a two-pass cycle on a generated world (rain field swinging 0.17% between two states,
 # every residence time well inside its tolerance); 0.5 contracted steadily (#1220).
 DEFAULT_DAMPING = 0.5
+# Hydrology runs this long before the measured interval, keeping its water state, so rivers (which
+# relax in days) and the other stores open relaxed rather than from a seed (#1220, plan amendment v2.3).
+DEFAULT_SPINUP_YEARS = 1.0
 
 ROW_KEYS = ("atmosphere", "ocean", "rivers", "lakes", "ice")
 
@@ -262,31 +265,71 @@ class HydrologyArm:
     opening_lake_m3: float
 
 
-def run_hydrology_arm(save_bytes: bytes, fields, years: float, change_pct_multiplier: float) -> HydrologyArm:
-    """One positive-duration hydrology solve on a fresh world with the given climate fields.
+def commit_hydrology_state(world, plates_in_order, hydro) -> None:
+    """Carry one hydrology solve's lake, ice, river and glacier state into the world's plates.
 
-    Opening stocks are read before the solve: the glacier march can change sea level, and the
-    lake and river stores the solve reports are closing values."""
-    world = persistence.load_world_bytes(save_bytes)
-    world.solar_multiplier = change_pct_multiplier
-    node_cloud = plates.gather_node_positions(world.plates)
+    This is the part of `erosion.apply_erosion`'s write-back that moves water (the same
+    `set_fields_on_plate` fields), without its elevation, sediment or isostasy changes: the lesson
+    holds geography fixed, so a spin-up interval relaxes the water stores and nothing else."""
+    n_total = len(hydro.lake_depth)
+    lake_ice_m = np.asarray(getattr(hydro, "lake_ice_m", np.zeros(n_total)))
+    river_water_m = np.asarray(getattr(hydro, "river_water_m", np.zeros(n_total)))
+    if lake_ice_m.shape != hydro.lake_depth.shape:
+        lake_ice_m = np.zeros(n_total)
+    if river_water_m.shape != hydro.lake_depth.shape:
+        river_water_m = np.zeros(n_total)
+    if hydro.glacier_water_ledger is not None:
+        world.glacier_water_account_m3 = hydro.glacier_water_ledger.closing_m3
+    offset = 0
+    for plate in plates_in_order:
+        n = plate.node_count()
+        plate.set_fields_on_plate(
+            lake_depth=hydro.lake_depth[offset : offset + n],
+            lake_ice_m=lake_ice_m[offset : offset + n],
+            river_water_m=river_water_m[offset : offset + n],
+            glacier_depth=hydro.glacier_depth[offset : offset + n],
+        )
+        offset += n
+
+
+def _solve_hydrology(world, node_cloud, fields, years: float):
     points, plates_in_order = node_cloud
     elevation = plates.collect_all_elevation(plates_in_order)
-    areas_m2 = plates.collect_all_accounting_areas_m2(plates_in_order, line_spacing_rad(world.node_density))
-    opening_lakes_m3 = float(
-        np.dot(areas_m2, plates.collect_all_lake_depth(plates_in_order))
-        + np.dot(areas_m2, plates.collect_all_lake_ice(plates_in_order))
-    )
-    opening_river_m3 = float(np.dot(areas_m2, plates.collect_all_river_water(plates_in_order)))
     sampled = erosion.sample_climate_at_nodes(world, fields, points, elevation)
     world.climate_cache = fields
-    hydro = hydrology.compute_hydrology(
+    return hydrology.compute_hydrology(
         world, sampled.precipitation_mm, sampled.temperature_c, years, node_cloud=node_cloud,
         seasonal_amplitude_at_nodes=sampled.seasonal_amplitude_c,
         air_temperature_at_nodes=sampled.air_temperature_c,
         ocean_temperature_at_nodes=sampled.ocean_temperature_c,
         air_temperature_elevation_at_nodes=sampled.air_temperature_elevation_m,
     )
+
+
+def run_hydrology_arm(
+    save_bytes: bytes, fields, years: float, change_pct_multiplier: float, spinup_years: float = 0.0,
+) -> HydrologyArm:
+    """One positive-duration hydrology solve on a fresh world with the given climate fields.
+
+    With `spinup_years` > 0 the world first runs that interval and keeps its water state
+    (`commit_hydrology_state`), so the measured interval starts relaxed. A saved world holds no
+    standing river water; without a spin-up the rivers fill from a seed during the measured year
+    and the midpoint of their opening and closing stock is not their mean stock. Opening stocks are
+    read just before the measured solve: the lake and river stores the solve reports are closing
+    values."""
+    world = persistence.load_world_bytes(save_bytes)
+    world.solar_multiplier = change_pct_multiplier
+    node_cloud = plates.gather_node_positions(world.plates)
+    _, plates_in_order = node_cloud
+    areas_m2 = plates.collect_all_accounting_areas_m2(plates_in_order, line_spacing_rad(world.node_density))
+    if spinup_years > 0.0:
+        commit_hydrology_state(world, plates_in_order, _solve_hydrology(world, node_cloud, fields, spinup_years))
+    opening_lakes_m3 = float(
+        np.dot(areas_m2, plates.collect_all_lake_depth(plates_in_order))
+        + np.dot(areas_m2, plates.collect_all_lake_ice(plates_in_order))
+    )
+    opening_river_m3 = float(np.dot(areas_m2, plates.collect_all_river_water(plates_in_order)))
+    hydro = _solve_hydrology(world, node_cloud, fields, years)
     land = getattr(hydro, "land_water_ledger", None)
     return HydrologyArm(
         intervals=_terrestrial_rows(world, hydro, opening_lakes_m3, areas_m2, years),
@@ -321,7 +364,14 @@ def _row_from_interval(key: str, interval: rs.Interval | None, longer: rs.Interv
 def _atmosphere_row(read: AtmosphereRead) -> Row:
     annual = read.annual
     qualified = annual.residence_years is not None and read.balance_ok
-    status = rs.QUALIFIED if qualified else (rs.UNAVAILABLE if not read.balance_ok else rs.NO_OUTFLOW)
+    if qualified:
+        status = rs.QUALIFIED
+    elif not read.balance_ok:
+        status = rs.UNAVAILABLE
+    elif annual.stock_m3 <= 0.0:
+        status = rs.EMPTY
+    else:
+        status = rs.NO_OUTFLOW
     return Row(
         key="atmosphere", stock_m3=annual.stock_m3, annual_outflow_m3=annual.outflow_m3_per_year,
         components_m3_per_year={"effective_precipitation": annual.outflow_m3_per_year},
@@ -352,6 +402,7 @@ def _ocean_row(liquid_ocean_m3: float, read: AtmosphereRead) -> Row:
 
 def run_pass(
     save_bytes: bytes, multiplier: float, lagged_rain_mm: np.ndarray | None, years: float,
+    spinup_years: float = 0.0,
 ) -> tuple[AtmosphereRead, dict[str, Row], HydrologyArm, object]:
     """One climate pass and its one-interval hydrology, on fresh worlds."""
     world = persistence.load_world_bytes(save_bytes)
@@ -362,7 +413,7 @@ def run_pass(
     liquid_ocean_m3 = float(eustasy.water_inventory_readout(world)["liquid_ocean_water_volume_m3"])
     connected_grid = _connected_ocean_on_grid(world, points, plates_in_order, grid_xyz)
     fields, read = solve_climate(world, node_cloud, lagged_rain_mm, connected_grid)
-    arm = run_hydrology_arm(save_bytes, fields, years, multiplier)
+    arm = run_hydrology_arm(save_bytes, fields, years, multiplier, spinup_years)
     rows = {"atmosphere": _atmosphere_row(read), "ocean": _ocean_row(liquid_ocean_m3, read)}
     for key in ("rivers", "lakes", "ice"):
         rows[key] = _row_from_interval(key, arm.intervals.get(key), None)
@@ -376,6 +427,7 @@ def run_scenario(
     longer_years: float | None = 5.0,
     max_passes: int = MAX_PASSES,
     damping: float = DEFAULT_DAMPING,
+    spinup_years: float = DEFAULT_SPINUP_YEARS,
     log: Callable[[str], None] = lambda _message: None,
 ) -> ScenarioResult:
     """Converge the recycling for one sunlight change, then add the longer-interval check.
@@ -395,13 +447,14 @@ def run_scenario(
         "groundwater_share": float(getattr(saved, "groundwater_share", 0.0)),
         "climate_density": float(saved.climate_density),
         "node_density": float(saved.node_density),
+        "spinup_years": spinup_years,
     }
     del saved
     passes: list[PassRecord] = []
     previous_rain = lagged
     final: tuple[AtmosphereRead, dict[str, Row], HydrologyArm, object] | None = None
     for index in range(max_passes):
-        read, rows, arm, fields = run_pass(save_bytes, multiplier, previous_rain, years)
+        read, rows, arm, fields = run_pass(save_bytes, multiplier, previous_rain, years, spinup_years)
         change = None
         if previous_rain is not None and read.coarse_rain_mm is not None and previous_rain.shape == read.coarse_rain_mm.shape:
             change = rain_l1_change(previous_rain, read.coarse_rain_mm)
@@ -416,11 +469,11 @@ def run_scenario(
     read, rows, arm, fields = final
     provenance["groundwater_bypass_m3"] = arm.groundwater_bypass_m3
     provenance["groundwater_to_ocean_m3"] = arm.groundwater_to_ocean_m3
-    provenance["saved_plates_river_water_m3"] = arm.opening_river_m3
-    provenance["saved_plates_lake_water_m3"] = arm.opening_lake_m3
+    provenance["plates_river_water_m3_at_open"] = arm.opening_river_m3
+    provenance["plates_lake_water_m3_at_open"] = arm.opening_lake_m3
     longer_rows = rows
     if longer_years is not None:
-        longer_arm = run_hydrology_arm(save_bytes, fields, longer_years, multiplier)
+        longer_arm = run_hydrology_arm(save_bytes, fields, longer_years, multiplier, spinup_years)
         longer_rows = {"atmosphere": rows["atmosphere"], "ocean": rows["ocean"]}
         for key in ("rivers", "lakes", "ice"):
             longer_rows[key] = _row_from_interval(key, arm.intervals.get(key), longer_arm.intervals.get(key))

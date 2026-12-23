@@ -126,3 +126,80 @@ def test_scenario_order_does_not_change_a_result(small_world_bytes):
     for key in rr.ROW_KEYS:
         assert first.rows[key].status == again.rows[key].status
         assert first.rows[key].residence_years == again.rows[key].residence_years
+
+
+def _steady(years=1.0, residence=10.0, **over):
+    flow = 10.0 * years
+    base = dict(years=years, opening_m3=residence * 10.0, closing_m3=residence * 10.0, inputs_m3=flow, exits_m3={"a": flow})
+    base.update(over)
+    return rs.Interval(**base)
+
+
+def test_a_row_reports_a_longer_residence_time_only_when_that_interval_qualifies():
+    one = _steady()
+    qualified = rr._row_from_interval("rivers", one, _steady(years=5.0))
+    assert qualified.status == rs.QUALIFIED and qualified.longer_residence_years == pytest.approx(10.0)
+    # Still filling over the longer interval: no residence time is reported for it, and the row is not qualified.
+    filling = rs.Interval(years=5.0, opening_m3=100.0, closing_m3=400.0, inputs_m3=350.0, exits_m3={"a": 50.0})
+    unqualified = rr._row_from_interval("rivers", one, filling)
+    assert unqualified.status == rs.STILL_FILLING and unqualified.longer_residence_years is None
+    assert unqualified.residence_years is None
+    none_given = rr._row_from_interval("rivers", one, None)
+    assert none_given.status == rs.QUALIFIED and none_given.longer_residence_years is None
+    missing = rr._row_from_interval("lakes", None, None)
+    assert missing.status == rs.UNAVAILABLE and missing.reason == "missing_ledger"
+
+
+def test_a_longer_interval_that_disagrees_marks_the_row_interval_sensitive():
+    slower = rs.Interval(years=5.0, opening_m3=100.0, closing_m3=100.0, inputs_m3=34.0, exits_m3={"a": 34.0})
+    row = rr._row_from_interval("rivers", _steady(), slower)
+    assert row.status == rs.INTERVAL_SENSITIVE and row.residence_years is None
+
+
+def test_the_atmosphere_row_tells_empty_from_no_outflow():
+    empty = rs.AtmosphereAnnual(stock_m3=0.0, outflow_m3_per_year=0.0)
+    dry = rs.AtmosphereAnnual(stock_m3=5.0, outflow_m3_per_year=0.0)
+
+    def read(annual):
+        audit = rs.OceanMaskAudit(1.0, 1.0, 0.0, 0.0)
+        return rr.AtmosphereRead(annual, audit, None, [], True, 0.0, [])
+
+    assert rr._atmosphere_row(read(empty)).status == rs.EMPTY
+    assert rr._atmosphere_row(read(dry)).status == rs.NO_OUTFLOW
+
+
+def test_a_spin_up_hands_its_water_state_to_the_next_interval(small_world_bytes):
+    from app import persistence
+
+    world = persistence.load_world_bytes(small_world_bytes)
+    node_cloud = plates.gather_node_positions(world.plates)
+    _, plates_in_order = node_cloud
+    fields, _read = rr.solve_climate(world, node_cloud, None, np.zeros(climate.grid_dimensions(world.climate_density), dtype=bool))
+    hydro = rr._solve_hydrology(world, node_cloud, fields, 1.0)
+    assert plates.collect_all_river_water(plates_in_order).sum() == 0.0
+    rr.commit_hydrology_state(world, plates_in_order, hydro)
+    assert np.array_equal(plates.collect_all_river_water(plates_in_order), hydro.river_water_m)
+    assert np.array_equal(plates.collect_all_lake_depth(plates_in_order), hydro.lake_depth)
+    assert np.array_equal(plates.collect_all_glacier_depth(plates_in_order), hydro.glacier_depth)
+    assert plates.collect_all_river_water(plates_in_order).sum() > 0.0
+
+
+def test_the_spin_up_opens_the_rivers_relaxed_and_the_longer_interval_is_wired_end_to_end(small_world_bytes):
+    cold = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=2, spinup_years=0.0)
+    spun = rr.run_scenario(small_world_bytes, 0.0, longer_years=2.0, max_passes=2, spinup_years=1.0)
+    assert cold.provenance["plates_river_water_m3_at_open"] == 0.0
+    assert spun.provenance["plates_river_water_m3_at_open"] > 0.0
+    # Relaxed rivers hold roughly the same stock at both ends of the measured interval.
+    river = spun.rows["rivers"]
+    assert abs(river.notes["closing_m3"] - river.notes["opening_m3"]) <= 0.1 * river.stock_m3
+    assert river.longer_residence_years is None or river.status != rs.STILL_FILLING
+    for key, row in spun.rows.items():
+        if row.status != rs.QUALIFIED:
+            assert row.residence_years is None, key
+        if key in ("rivers", "lakes", "ice") and row.longer_residence_years is not None:
+            assert row.interval_years == 1.0
+
+
+def test_connected_only_share_is_zero_on_a_fresh_world(small_world_bytes):
+    _read, rows, _arm, _fields = rr.run_pass(small_world_bytes, 1.0, None, 1.0)
+    assert rows["ocean"].notes["connected_only_share"] <= rs.OCEAN_MASK_MISMATCH_MAX

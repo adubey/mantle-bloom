@@ -118,9 +118,16 @@ def _args() -> argparse.Namespace:
     ap.add_argument("--years", type=float, default=1.0, help="hydrology interval, model years")
     ap.add_argument("--sensitivity-years", type=float, default=5.0, help="longer interval for the sensitivity check")
     ap.add_argument("--max-passes", type=int, default=rr.MAX_PASSES)
+    ap.add_argument("--spinup-years", type=float, default=rr.DEFAULT_SPINUP_YEARS,
+                    help="hydrology run before the measured interval, keeping its water state (0 = none)")
     ap.add_argument("--damping", type=float, default=rr.DEFAULT_DAMPING)
     ap.add_argument("--out", type=Path, help="write the evidence JSON here")
-    return ap.parse_args()
+    args = ap.parse_args()
+    if not rr.MIN_PASSES <= args.max_passes:
+        ap.error(f"--max-passes must be at least {rr.MIN_PASSES} (two comparisons need three passes)")
+    if args.years <= 0 or args.sensitivity_years <= args.years or args.spinup_years < 0:
+        ap.error("--years must be positive, --sensitivity-years longer than --years, --spinup-years not negative")
+    return args
 
 
 def main() -> int:
@@ -136,7 +143,7 @@ def main() -> int:
         begin = time.time()
         result = rr.run_scenario(
             save_bytes, change, years=args.years, longer_years=args.sensitivity_years,
-            max_passes=args.max_passes, damping=args.damping,
+            max_passes=args.max_passes, damping=args.damping, spinup_years=args.spinup_years,
             log=lambda message, change=change: print(f"[{change:+g}%] {message}", flush=True),
         )
         print(f"[{change:+g}%] converged={result.converged} passes={len(result.passes)} "
@@ -153,23 +160,27 @@ def main() -> int:
         print(f"\natmosphere {a0:.3f} -> {a1:.3f} model days; displayed difference {round(a1, 1) - round(a0, 1):+.1f} days "
               "(reported, not the guided target after the v2.1 amendment)")
     ocean0, ocean1 = (r.rows["ocean"] for r in (base, changed))
+    settled = all(r.converged for r in results)
     if ocean0.residence_years and ocean1.residence_years:
         shown0, shown1 = round(ocean0.residence_years), round(ocean1.residence_years)
         change = (shown1 - shown0) / shown0
-        settled = all(r.converged for r in results)
         verdict = (
             "PASS" if settled and abs(change) >= OCEAN_VISIBLE_CHANGE and ocean0.status == ocean1.status == rs.QUALIFIED
             else "FAIL" + ("" if settled else " (not converged)")
         )
         print(f"ocean {shown0} -> {shown1} years displayed ({change:+.1%}); guided-target rule "
               f"|change| >= {OCEAN_VISIBLE_CHANGE:.0%} and qualified at both settings: {verdict}")
+    else:
+        print(f"ocean row not qualified at both settings ({ocean0.status}, {ocean1.status}); "
+              "guided-target rule: FAIL")
     if args.out:
         payload = {
             "save": {"name": args.save.name, "sha256": sha},
             "engine_revision": _git_revision(),
             "engine_dirty": _engine_dirty(),
             "settings": {"years": args.years, "sensitivity_years": args.sensitivity_years,
-                         "max_passes": args.max_passes, "damping": args.damping, "candidate_pct": args.candidate},
+                         "max_passes": args.max_passes, "damping": args.damping, "spinup_years": args.spinup_years,
+                         "candidate_pct": args.candidate},
             "peak_rss_gb": _peak_rss_gb(),
             "seconds": time.time() - started,
             "scenarios": [asdict(r) for r in results],

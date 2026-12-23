@@ -25,10 +25,15 @@ flows that leave its boundary and nothing else:
 The atmosphere, the liquid ocean and the terrestrial ledgers have different accounting
 boundaries, so their numbers are never asked to sum to one closed global budget.
 
-**Steady turnover.** A land reservoir that is still filling or draining (its stock changed by more
-than `STEADY_STORAGE_CHANGE` of the water that left it) gets no quotient, and neither does one
-whose estimate moves by more than `INTERVAL_RATIO_MAX` between a one-year and a longer interval.
-These thresholds are fixed before any measurement; they are not tuned to the numbers.
+**Steady turnover.** A land reservoir that is still filling or draining gets no quotient. That has two
+tests, because each misses the other's case: its stock changed by more than `STEADY_STORAGE_CHANGE` of
+the water that left it (catches a slow reservoir that is far from balance), or by more than
+`STEADY_STOCK_CHANGE` of its own mean stock (catches a fast reservoir, such as rivers, whose annual
+throughput dwarfs any change in what it holds; the midpoint of its opening and closing stock is then not
+its time-mean stock). A quotient is also withheld when the estimate moves by more than
+`INTERVAL_RATIO_MAX` between a one-year and a longer interval. The first and third thresholds were fixed
+before any measurement; the second was added after a review showed the rivers' midpoint stock biased about
+20% low (#1220, plan amendment v2.3).
 """
 
 from __future__ import annotations
@@ -47,6 +52,9 @@ DAYS_PER_YEAR = SECONDS_PER_YEAR / SECONDS_PER_DAY
 # A reservoir whose stock changed by more than this share of what left it over the interval is
 # "still filling" or "still draining", not in turnover (fixed in advance, #1220).
 STEADY_STORAGE_CHANGE = 0.10
+# ...and the same, as a share of the reservoir's own mean stock. The midpoint of opening and closing stock
+# stands in for the time-mean stock only while the stock barely moves.
+STEADY_STOCK_CHANGE = 0.10
 # The residence time from the longer interval may differ from the one-year value by at most this
 # factor before the estimate is called interval-sensitive.
 INTERVAL_RATIO_MAX = 1.25
@@ -201,7 +209,7 @@ def assess_interval(interval: Interval) -> Assessment:
     if interval.guard_loss_m3 > GUARD_LOSS_MAX_FRACTION * interval.total_exits_m3:
         return Assessment(UNAVAILABLE, "guard_loss", None)
     change = interval.closing_m3 - interval.opening_m3
-    if abs(change) > STEADY_STORAGE_CHANGE * interval.total_exits_m3:
+    if abs(change) > STEADY_STORAGE_CHANGE * interval.total_exits_m3 or abs(change) > STEADY_STOCK_CHANGE * interval.mean_stock_m3:
         return Assessment(STILL_FILLING if change > 0.0 else STILL_DRAINING, "storage_change", None)
     return Assessment(QUALIFIED, "steady", interval.residence_years)
 

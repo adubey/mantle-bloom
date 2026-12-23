@@ -233,3 +233,20 @@ def test_ocean_gate_tolerates_a_one_percent_miss_in_either_direction():
     small_excluded = r.ocean_mask_audit(evap, base, np.concatenate([base[:99], [False]]), 1e12)
     small_connected_only = r.ocean_mask_audit(evap, np.concatenate([base[:99], [False]]), base, 1e12)
     assert small_excluded.passes and small_connected_only.passes
+
+
+def test_a_fast_reservoir_whose_stock_is_still_moving_gets_no_midpoint_quotient():
+    # Rivers in the ETOPO pilot: stock 232 -> 381 (about +49% of its mean) against 35,960 of annual
+    # outflow, so the change is 0.4% of the throughput. The midpoint of a reservoir that relaxes in
+    # days is not its time-mean stock, so the stock-relative rule must catch it.
+    iv = _interval(opening_m3=232.0, closing_m3=381.0, inputs_m3=35_960.0 + 149.0, exits_m3={"a": 35_960.0})
+    assert abs(iv.imbalance_m3) < 1e-9
+    assert iv.storage_change_fraction < r.STEADY_STORAGE_CHANGE
+    out = r.assess_interval(iv)
+    assert out.status == r.STILL_FILLING and out.residence_years is None and out.reason == "storage_change"
+
+
+def test_a_fast_reservoir_that_has_relaxed_still_qualifies():
+    iv = _interval(opening_m3=380.0, closing_m3=381.0, inputs_m3=35_960.0 + 1.0, exits_m3={"a": 35_960.0})
+    out = r.assess_interval(iv)
+    assert out.status == r.QUALIFIED and out.residence_years == pytest.approx(380.5 / 35_960.0)
