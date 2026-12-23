@@ -8,7 +8,7 @@ backend/.venv/bin/python bin/debug/build_water_lesson.py --save "$HOME/Documents
 ```
 
 Input: `earth-etopo2022.bloom`, SHA-256 `44ccb178a25fc5d8d40f6d5a162273e752d7b31fee5ed173d8c34fcd2f971ff6`, built with `bin/debug/build_earth_save.py`
-(66 plates, 124,564 nodes; it is not in the B2 bucket and is not committed). Engine revision `68b82d2cf7` (`engine_dirty: false` in `pilot.json`).
+(66 plates, 124,564 nodes; it is not in the B2 bucket and is not committed). Engine revision `68b82d2cf7` (`engine_dirty: false` in `pilot.json`). Later commits on `reservoir_run.py` (publishing the climate through `climate.publish_climate`, withholding quotients from an unconverged scenario, argument validation) do not change a converged run's numbers; both pilot scenarios converged.
 The pilot took 42 s for both scenarios and peaked at 1.13 GB.
 
 ## Pilot table (baseline and +4% sunlight)

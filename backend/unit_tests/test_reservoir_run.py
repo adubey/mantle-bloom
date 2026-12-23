@@ -181,6 +181,8 @@ def test_a_spin_up_hands_its_water_state_to_the_next_interval(small_world_bytes)
     assert np.array_equal(plates.collect_all_river_water(plates_in_order), hydro.river_water_m)
     assert np.array_equal(plates.collect_all_lake_depth(plates_in_order), hydro.lake_depth)
     assert np.array_equal(plates.collect_all_glacier_depth(plates_in_order), hydro.glacier_depth)
+    assert np.array_equal(plates.collect_all_lake_ice(plates_in_order), np.asarray(hydro.lake_ice_m))
+    assert world.glacier_water_account_m3 == hydro.glacier_water_ledger.closing_m3
     assert plates.collect_all_river_water(plates_in_order).sum() > 0.0
 
 
@@ -195,7 +197,7 @@ def test_the_spin_up_opens_the_rivers_relaxed(small_world_bytes):
     assert cold.rows["rivers"].longer_residence_years is None  # no longer interval was asked for
 
 
-def test_run_scenario_feeds_the_longer_interval_through_to_every_land_row(small_world_bytes):
+def test_run_scenario_feeds_the_longer_interval_through_to_the_rivers(small_world_bytes):
     """The longer arm must run (a different interval, its own hydrology) and reach `_row_from_interval`. Deleting the
     block, or handing it the one-year intervals twice, makes the rivers' longer time None or equal to the one-year time."""
     result = rr.run_scenario(small_world_bytes, 0.0, years=1.0, longer_years=2.0, max_passes=2)
@@ -218,6 +220,27 @@ def test_a_scenario_that_did_not_converge_serves_no_quotients(small_world_bytes)
     settled = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=8)
     assert settled.converged
     assert settled.rows["rivers"].status == rs.QUALIFIED and settled.rows["rivers"].residence_years > 0.0
+
+
+def test_withholding_leaves_the_pass_records_as_measured(small_world_bytes):
+    """The atmosphere and ocean rows of the last pass are the rows withheld: the record must keep what the
+    pass measured, or a reader cannot check the convergence claim from it."""
+    unsettled = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=2)
+    assert not unsettled.converged
+    last = unsettled.passes[-1].rows
+    for key in ("atmosphere", "ocean", "rivers"):
+        assert last[key].status == rs.QUALIFIED and last[key].residence_years > 0.0, key
+        assert "unconverged_residence_years" not in last[key].notes, key
+        assert unsettled.rows[key].status == rs.UNAVAILABLE, key
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"years": 0.0}, {"years": -1.0}, {"max_passes": 0},
+    {"spinup_years": -1.0}, {"longer_years": -2.0}, {"years": 2.0, "longer_years": 2.0},
+])
+def test_other_numeric_arguments_are_validated_too(small_world_bytes, kwargs):
+    with pytest.raises(ValueError):
+        rr.run_scenario(small_world_bytes, 0.0, **kwargs)
 
 
 @pytest.mark.parametrize("damping", [-0.1, 1.0, 1.5])

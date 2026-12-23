@@ -21,7 +21,7 @@ the next climate pass.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 import numpy as np
@@ -95,12 +95,17 @@ class PassRecord:
 
 def withhold_unconverged(rows: dict[str, Row]) -> dict[str, Row]:
     """A scenario whose recycling did not settle serves no quotients: every qualified row becomes
-    unavailable (`not_converged`), keeping its number in `notes` for the evidence only."""
-    for row in rows.values():
+    unavailable (`not_converged`), keeping its number in `notes` for the evidence only.
+
+    Returns new rows and leaves the ones passed in alone: the atmosphere and ocean rows are the same
+    objects the last `PassRecord` holds, and that record is the evidence of what the pass measured."""
+    withheld: dict[str, Row] = {}
+    for key, row in rows.items():
         if row.status == rs.QUALIFIED:
-            row.notes["unconverged_residence_years"] = row.residence_years
-            row.status, row.reason, row.residence_years = rs.UNAVAILABLE, "not_converged", None
-    return rows
+            notes = {**row.notes, "unconverged_residence_years": row.residence_years}
+            row = replace(row, status=rs.UNAVAILABLE, reason="not_converged", residence_years=None, notes=notes)
+        withheld[key] = row
+    return withheld
 
 
 @dataclass
@@ -282,7 +287,11 @@ def commit_hydrology_state(world, plates_in_order, hydro) -> None:
 
     This is the part of `erosion.apply_erosion`'s write-back that moves water (the same
     `set_fields_on_plate` fields), without its elevation, sediment or isostasy changes: the lesson
-    holds geography fixed, so a spin-up interval relaxes the water stores and nothing else."""
+    holds geography fixed, so a spin-up interval relaxes the water stores and nothing else.
+
+    It does not set `world.hydrology_cache` as `apply_erosion` does, so the measured interval seeds its
+    ice's basal heat from the saved world's sliding rather than the spin-up's. That can only move the
+    ice row, which serves no quotient on this start world; revisit it before the ice row can qualify."""
     n_total = len(hydro.lake_depth)
     lake_ice_m = np.asarray(getattr(hydro, "lake_ice_m", np.zeros(n_total)))
     river_water_m = np.asarray(getattr(hydro, "river_water_m", np.zeros(n_total)))
@@ -319,7 +328,7 @@ def _solve_hydrology(world, node_cloud, fields, years: float):
 
 
 def run_hydrology_arm(
-    save_bytes: bytes, fields, years: float, change_pct_multiplier: float, spinup_years: float = 0.0,
+    save_bytes: bytes, fields, years: float, solar_multiplier: float, spinup_years: float = 0.0,
 ) -> HydrologyArm:
     """One positive-duration hydrology solve on a fresh world with the given climate fields.
 
@@ -330,7 +339,7 @@ def run_hydrology_arm(
     read just before the measured solve: the lake and river stores the solve reports are closing
     values."""
     world = persistence.load_world_bytes(save_bytes)
-    world.solar_multiplier = change_pct_multiplier
+    world.solar_multiplier = solar_multiplier
     node_cloud = plates.gather_node_positions(world.plates)
     _, plates_in_order = node_cloud
     areas_m2 = plates.collect_all_accounting_areas_m2(plates_in_order, line_spacing_rad(world.node_density))
@@ -448,6 +457,11 @@ def run_scenario(
     converged climate, because it only decides the interval-sensitivity status."""
     if not 0.0 <= damping < 1.0:
         raise ValueError("damping must be in [0, 1): 1 would never use the new rain, above 1 extrapolates it")
+    # Fewer than MIN_PASSES is allowed: such a scenario cannot converge, and says so (the tests use it).
+    if not years > 0.0 or max_passes < 1 or spinup_years < 0.0:
+        raise ValueError("need years > 0, max_passes >= 1 and spinup_years >= 0")
+    if longer_years is not None and not longer_years > years:
+        raise ValueError("longer_years must exceed years (or be None)")
     saved = persistence.load_world_bytes(save_bytes)
     saved_multiplier = float(saved.solar_multiplier)
     multiplier = saved_multiplier * (1.0 + change_pct / 100.0)
