@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import itertools
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -588,7 +589,7 @@ def _g7_args(**overrides):
         world_step_years=20_000.0, world_steps=10, g7_total_years=50_000_000.0,
         g7_fine_steps=50, g7_coarse_steps=10, skip_node_density=False,
         render_width=96, render_height=48, start_cache=None, checkpoint=None,
-        g7_workers=1, g7_shard_index=0, g7_shard_count=1,
+        g7_workers=1, g7_shard_index=0, g7_shard_count=1, g7_worker_threads=None,
     )
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -641,24 +642,32 @@ def test_g7_child_argv_carries_shard_and_cache_options(tmp_path):
     )
     argv = stepped._g7_child_argv(
         args, "eval20", 1, 3, tmp_path / "shard.json", tmp_path / "shard.ckpt",
+        worker_threads=4,
     )
     assert "--g7-shard-index" in argv and argv[argv.index("--g7-shard-index") + 1] == "1"
     assert argv[argv.index("--g7-shard-count") + 1] == "3"
     assert argv[argv.index("--g7-workers") + 1] == "1"
+    assert argv[argv.index("--g7-worker-threads") + 1] == "4"
     assert argv[argv.index("--start-cache") + 1] == str(tmp_path / "cache")
     assert argv[argv.index("--checkpoint") + 1] == str(tmp_path / "shard.ckpt")
+    cfg2 = gate_lib.checkpoint_config(_g7_args(g7_worker_threads=2), mode="g7", cohort="eval20")
+    cfg8 = gate_lib.checkpoint_config(_g7_args(g7_worker_threads=8), mode="g7", cohort="eval20")
+    assert cfg2 != cfg8
 
 
 def test_g7_parallel_rejects_failed_shards_and_bounds_threads(monkeypatch):
     class FakeProcess:
-        def __init__(self):
+        def __init__(self, exit_code):
+            self.exit_code = exit_code
             self.terminated = False
 
         def wait(self, timeout=None):
-            return 1
+            return self.exit_code
 
         def poll(self):
-            return None if not self.terminated else 1
+            if self.terminated:
+                return 1
+            return None if self.exit_code is None else self.exit_code
 
         def terminate(self):
             self.terminated = True
@@ -667,17 +676,24 @@ def test_g7_parallel_rejects_failed_shards_and_bounds_threads(monkeypatch):
             self.terminated = True
 
     calls = []
+    processes = []
 
     def fake_popen(argv, **kwargs):
         calls.append((argv, kwargs))
-        return FakeProcess()
+        code = None if len(calls) == 1 else 2
+        process = FakeProcess(code)
+        processes.append(process)
+        return process
 
     monkeypatch.setattr(stepped.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(stepped, "_g7_entries", lambda args, cohort: [{"seed": 1}])
     args = _g7_args(g7_workers=2)
+    started = time.monotonic()
     with pytest.raises(RuntimeError, match="G7 shard worker"):
         stepped._run_g7_parallel(args, "smoke")
+    assert time.monotonic() - started < 2.0
     assert len(calls) == 2
+    assert processes[0].terminated is True
     assert all(call[1]["stdout"] is stepped.subprocess.DEVNULL for call in calls)
     assert all("RAYON_NUM_THREADS" in call[1]["env"] for call in calls)
 

@@ -1316,7 +1316,7 @@ def _run_g7_shard(args: argparse.Namespace, cohort: str) -> dict:
 
 def _g7_child_argv(
     args: argparse.Namespace, cohort: str, shard_index: int, shard_count: int,
-    out_path: Path, checkpoint_path: Path | None,
+    out_path: Path, checkpoint_path: Path | None, worker_threads: int | None = None,
 ) -> list[str]:
     argv = [sys.executable, str(Path(__file__).resolve()), "--mode", "g7", "--cohort", cohort]
     for flag, attr in (
@@ -1341,6 +1341,8 @@ def _g7_child_argv(
         "--g7-workers", "1", "--g7-shard-index", str(shard_index),
         "--g7-shard-count", str(shard_count), "--out", str(out_path),
     ])
+    if worker_threads is not None:
+        argv.extend(["--g7-worker-threads", str(worker_threads)])
     return argv
 
 
@@ -1411,18 +1413,29 @@ def _run_g7_parallel(args: argparse.Namespace, cohort: str) -> dict:
                 )
                 argv = _g7_child_argv(
                     args, cohort, shard_index, workers, out_path, checkpoint_path,
+                    worker_threads=worker_threads,
                 )
                 processes.append(subprocess.Popen(
                     argv, stdout=subprocess.DEVNULL, env=child_env,
                 ))
                 shard_paths.append(out_path)
-            failed = []
-            for index, process in enumerate(processes):
-                code = process.wait()
-                if code != 0:
-                    failed.append((index, code))
-            if failed:
-                raise RuntimeError(f"G7 shard worker(s) failed: {failed}")
+            pending = list(enumerate(processes))
+            failed = None
+            while pending:
+                for pair in list(pending):
+                    index, process = pair
+                    code = process.poll()
+                    if code is not None:
+                        pending.remove(pair)
+                        if code != 0:
+                            failed = (index, code)
+                            break
+                if failed is not None:
+                    break
+                if pending:
+                    time.sleep(0.5)
+            if failed is not None:
+                raise RuntimeError(f"G7 shard worker failed: {failed}")
             payloads = [
                 json.loads(path.read_text(encoding="utf-8"))["g7_shard"]
                 for path in shard_paths
@@ -1474,6 +1487,7 @@ def main() -> int:
     )
     parser.add_argument("--g7-shard-index", type=int, default=-1, help=argparse.SUPPRESS)
     parser.add_argument("--g7-shard-count", type=int, default=1, help=argparse.SUPPRESS)
+    parser.add_argument("--g7-worker-threads", type=int, default=None, help=argparse.SUPPRESS)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.g7_workers < 1:
