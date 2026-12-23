@@ -125,6 +125,8 @@ def _args() -> argparse.Namespace:
     args = ap.parse_args()
     if not rr.MIN_PASSES <= args.max_passes:
         ap.error(f"--max-passes must be at least {rr.MIN_PASSES} (two comparisons need three passes)")
+    if not 0.0 <= args.damping < 1.0:
+        ap.error("--damping must be in [0, 1)")
     if args.years <= 0 or args.sensitivity_years <= args.years or args.spinup_years < 0:
         ap.error("--years must be positive, --sensitivity-years longer than --years, --spinup-years not negative")
     return args

@@ -93,6 +93,16 @@ class PassRecord:
     rows: dict[str, Row]
 
 
+def withhold_unconverged(rows: dict[str, Row]) -> dict[str, Row]:
+    """A scenario whose recycling did not settle serves no quotients: every qualified row becomes
+    unavailable (`not_converged`), keeping its number in `notes` for the evidence only."""
+    for row in rows.values():
+        if row.status == rs.QUALIFIED:
+            row.notes["unconverged_residence_years"] = row.residence_years
+            row.status, row.reason, row.residence_years = rs.UNAVAILABLE, "not_converged", None
+    return rows
+
+
 @dataclass
 class ScenarioResult:
     change_pct: float
@@ -298,7 +308,7 @@ def _solve_hydrology(world, node_cloud, fields, years: float):
     points, plates_in_order = node_cloud
     elevation = plates.collect_all_elevation(plates_in_order)
     sampled = erosion.sample_climate_at_nodes(world, fields, points, elevation)
-    world.climate_cache = fields
+    climate.publish_climate(world, fields)
     return hydrology.compute_hydrology(
         world, sampled.precipitation_mm, sampled.temperature_c, years, node_cloud=node_cloud,
         seasonal_amplitude_at_nodes=sampled.seasonal_amplitude_c,
@@ -367,17 +377,17 @@ def _atmosphere_row(read: AtmosphereRead) -> Row:
     annual = read.annual
     qualified = annual.residence_years is not None and read.balance_ok
     if qualified:
-        status = rs.QUALIFIED
+        status, reason = rs.QUALIFIED, "seasonal_mean_ratio"
     elif not read.balance_ok:
-        status = rs.UNAVAILABLE
+        status, reason = rs.UNAVAILABLE, "atmospheric_balance"
     elif annual.stock_m3 <= 0.0:
-        status = rs.EMPTY
+        status, reason = rs.EMPTY, "no_stock"
     else:
-        status = rs.NO_OUTFLOW
+        status, reason = rs.NO_OUTFLOW, "no_exits"
     return Row(
         key="atmosphere", stock_m3=annual.stock_m3, annual_outflow_m3=annual.outflow_m3_per_year,
         components_m3_per_year={"effective_precipitation": annual.outflow_m3_per_year},
-        status=status, reason="seasonal_mean_ratio" if qualified else "atmospheric_balance",
+        status=status, reason=reason,
         residence_years=annual.residence_years if qualified else None,
         notes={"seasonal_days": ", ".join("-" if d is None else f"{d:.4f}" for d in read.seasonal_days),
                "balance_worst": read.balance_worst, "aggregation": "ratio_of_seasonal_means",
@@ -436,6 +446,8 @@ def run_scenario(
 
     `change_pct` is relative to the saved `solar_multiplier`. The longer interval runs once, on the
     converged climate, because it only decides the interval-sensitivity status."""
+    if not 0.0 <= damping < 1.0:
+        raise ValueError("damping must be in [0, 1): 1 would never use the new rain, above 1 extrapolates it")
     saved = persistence.load_world_bytes(save_bytes)
     saved_multiplier = float(saved.solar_multiplier)
     multiplier = saved_multiplier * (1.0 + change_pct / 100.0)
@@ -479,8 +491,9 @@ def run_scenario(
         longer_rows = {"atmosphere": rows["atmosphere"], "ocean": rows["ocean"]}
         for key in ("rivers", "lakes", "ice"):
             longer_rows[key] = _row_from_interval(key, arm.intervals.get(key), longer_arm.intervals.get(key))
+    settled = converged(passes)
     return ScenarioResult(
         change_pct=change_pct, solar_multiplier=multiplier, saved_solar_multiplier=saved_multiplier,
         interval_years=years, longer_interval_years=longer_years, passes=passes,
-        converged=converged(passes), rows=longer_rows, provenance=provenance,
+        converged=settled, rows=longer_rows if settled else withhold_unconverged(longer_rows), provenance=provenance,
     )

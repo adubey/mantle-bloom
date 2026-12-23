@@ -1,8 +1,8 @@
 """Does the lagged-rain recycling iteration settle, or floor? (#1220)
 
-Runs 16 climate passes on the ETOPO world for baseline sunlight with two damping values and prints the
+Runs 16 passes (each one climate solve and one hydrology year; hydrology does not feed the rain) on the ETOPO world for baseline sunlight with two damping values and prints the
 pass-to-pass relative L1 change of the coarse rain field (percent). Also feeds the same input twice to show the
-solve is deterministic. Climate only (no hydrology), so each pass takes a few seconds.
+solve is deterministic. The multiplier 1.0 is absolute: it is the ETOPO save's own sunlight, so it equals saved x 1.0.
 
   backend/.venv/bin/python analysis/issue1220/recycling_floor.py > analysis/issue1220/recycling_floor.txt
 """

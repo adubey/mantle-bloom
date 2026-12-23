@@ -164,8 +164,8 @@ def test_the_atmosphere_row_tells_empty_from_no_outflow():
         audit = rs.OceanMaskAudit(1.0, 1.0, 0.0, 0.0)
         return rr.AtmosphereRead(annual, audit, None, [], True, 0.0, [])
 
-    assert rr._atmosphere_row(read(empty)).status == rs.EMPTY
-    assert rr._atmosphere_row(read(dry)).status == rs.NO_OUTFLOW
+    assert (rr._atmosphere_row(read(empty)).status, rr._atmosphere_row(read(empty)).reason) == (rs.EMPTY, "no_stock")
+    assert (rr._atmosphere_row(read(dry)).status, rr._atmosphere_row(read(dry)).reason) == (rs.NO_OUTFLOW, "no_exits")
 
 
 def test_a_spin_up_hands_its_water_state_to_the_next_interval(small_world_bytes):
@@ -184,20 +184,46 @@ def test_a_spin_up_hands_its_water_state_to_the_next_interval(small_world_bytes)
     assert plates.collect_all_river_water(plates_in_order).sum() > 0.0
 
 
-def test_the_spin_up_opens_the_rivers_relaxed_and_the_longer_interval_is_wired_end_to_end(small_world_bytes):
+def test_the_spin_up_opens_the_rivers_relaxed(small_world_bytes):
     cold = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=2, spinup_years=0.0)
-    spun = rr.run_scenario(small_world_bytes, 0.0, longer_years=2.0, max_passes=2, spinup_years=1.0)
+    spun = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=2, spinup_years=1.0)
     assert cold.provenance["plates_river_water_m3_at_open"] == 0.0
     assert spun.provenance["plates_river_water_m3_at_open"] > 0.0
-    # Relaxed rivers hold roughly the same stock at both ends of the measured interval.
     river = spun.rows["rivers"]
-    assert abs(river.notes["closing_m3"] - river.notes["opening_m3"]) <= 0.1 * river.stock_m3
-    assert river.longer_residence_years is None or river.status != rs.STILL_FILLING
-    for key, row in spun.rows.items():
-        if row.status != rs.QUALIFIED:
-            assert row.residence_years is None, key
-        if key in ("rivers", "lakes", "ice") and row.longer_residence_years is not None:
-            assert row.interval_years == 1.0
+    # Relaxed rivers hold roughly the same stock at both ends of the measured interval.
+    assert abs(river.notes["closing_m3"] - river.notes["opening_m3"]) <= 0.1 * river.notes["opening_m3"]
+    assert cold.rows["rivers"].longer_residence_years is None  # no longer interval was asked for
+
+
+def test_run_scenario_feeds_the_longer_interval_through_to_every_land_row(small_world_bytes):
+    """The longer arm must run (a different interval, its own hydrology) and reach `_row_from_interval`. Deleting the
+    block, or handing it the one-year intervals twice, makes the rivers' longer time None or equal to the one-year time."""
+    result = rr.run_scenario(small_world_bytes, 0.0, years=1.0, longer_years=2.0, max_passes=2)
+    assert result.longer_interval_years == 2.0
+    river = result.rows["rivers"]
+    one_year = river.notes["unconverged_residence_years"]  # two passes cannot converge: withheld, number kept
+    assert river.longer_residence_years is not None and one_year is not None
+    assert river.longer_residence_years != one_year
+    assert river.longer_residence_years == pytest.approx(one_year, rel=0.5)  # the same reservoir, a similar time
+    assert river.interval_years == 1.0  # the displayed interval is the one-year one
+
+
+def test_a_scenario_that_did_not_converge_serves_no_quotients(small_world_bytes):
+    unsettled = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=2)
+    assert not unsettled.converged
+    for key in ("atmosphere", "ocean", "rivers"):
+        row = unsettled.rows[key]
+        assert row.status == rs.UNAVAILABLE and row.reason == "not_converged" and row.residence_years is None, key
+        assert row.notes["unconverged_residence_years"] > 0.0, key
+    settled = rr.run_scenario(small_world_bytes, 0.0, longer_years=None, max_passes=8)
+    assert settled.converged
+    assert settled.rows["rivers"].status == rs.QUALIFIED and settled.rows["rivers"].residence_years > 0.0
+
+
+@pytest.mark.parametrize("damping", [-0.1, 1.0, 1.5])
+def test_damping_outside_zero_to_one_is_rejected(small_world_bytes, damping):
+    with pytest.raises(ValueError):
+        rr.run_scenario(small_world_bytes, 0.0, damping=damping)
 
 
 def test_connected_only_share_is_zero_on_a_fresh_world(small_world_bytes):
