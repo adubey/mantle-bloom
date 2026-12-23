@@ -79,6 +79,7 @@ FINGERPRINT_MANIFEST = (
     "backend/app/hydroclimate/reservoirs.py",
     "backend/app/hydroclimate/river_substeps.py",
     "backend/app/hydroclimate/sea_ice.py",
+    "backend/app/hydroclimate/settle.py",
     "backend/app/hydroclimate/stranded_basins.py",
     "backend/app/lesson_water_map.py",
     "backend/app/lesson_water_map_format.py",
@@ -103,6 +104,7 @@ FINGERPRINT_MANIFEST = (
     "backend/rust/Cargo.toml",
     "backend/rust/src/**/*.rs",
     "bin/debug/build_water_lesson.py",
+    "bin/debug/settle_water_world.py",
 )
 # Engine files a scenario run executes or the hydroclimate modules import, which cannot move a prepared number,
 # and why. Two tests hold the manifest to this: one profiles a real run (called code) and one reads the imports of
@@ -189,7 +191,12 @@ def _check_row(stop: str, key: str, row: object) -> None:
     components = row.get("components_m3_per_year")
     if not isinstance(components, dict) or not all(_finite(v) and v >= 0 for v in components.values()):
         raise _fail(f"{where} components are not finite non-negative numbers")
-    if outflow is not None and not math.isclose(sum(components.values()), outflow, rel_tol=QUOTIENT_TOLERANCE, abs_tol=1.0):
+    # Components always add up to the outflow, and a row with no outflow has no components: a hand edit that drops
+    # one of the two (so the sum cannot be checked) is refused too.
+    if outflow is None:
+        if components:
+            raise _fail(f"{where} has components but no outflow")
+    elif not math.isclose(sum(components.values()), outflow, rel_tol=QUOTIENT_TOLERANCE, abs_tol=1.0):
         raise _fail(f"{where} outflow is not the sum of its components")
     notes = row.get("notes")
     if not isinstance(notes, dict) or not all(

@@ -57,7 +57,9 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   The bed is held fixed, so this is Earth as the model settles it. The settled save is kept in B2 under a pinned name and SHA-256.
 - **Every number carries its provenance.** The dataset (`backend/app/data/water_lesson.json`) records the engine
   Git revision, the preparation date, the source save's name and SHA-256, the settings, and how many climate
-  passes each stop needed. The result card shows the revision and date.
+  passes each stop needed. The result card shows the revision and date. The revision is the commit the dataset was
+  built at, which for a dataset built on a pull request's branch is a branch commit that a squash merge drops; the
+  engine-input fingerprint, not the revision, is what says whether the dataset is current.
 - **Quotients are only calculated where the model supports them.** Each reservoir row has a status; a row
   that is still filling or draining, empty or without an outflow shows the reason and no time. The page never
   fills a gap with a textbook figure.

@@ -208,6 +208,7 @@ def _broken(committed: dict, edit) -> dict:
     ("a negative river flow", lambda d: d["map"]["river_flow_m3_s"]["0"].__setitem__(0, -1.0)),
     ("a map over its size budget", lambda d: d["map"].__setitem__("padding", "x" * (lesson_water_map_format.MAX_MAP_BYTES + 1))),
     ("no planet", lambda d: d.pop("planet")),
+    ("an outflow dropped while its components remain", lambda d: d["scenarios"]["4"]["rows"]["ice"].__setitem__("annual_outflow_m3", None)),
 ])
 def test_validation_rejects(committed, name, edit):
     with pytest.raises(lesson_water.WaterDataUnavailable):
