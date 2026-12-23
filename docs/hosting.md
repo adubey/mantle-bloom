@@ -61,6 +61,18 @@ its normal idle timeout. Measured locally through the hosted entry point (Earth,
 first request when no worker is running takes 1.4 to 1.7 s including worker start and loading
 the save (the worker retired by itself after its idle time, and woke again on the next request), a cached level 7 ms, a new level 0.15 s, and the worker about 470 MB.
 
+### The water lesson needs no worker
+
+The water lesson (`/public/lessons/water`, #1220) is the exception to everything above: it serves a dataset
+committed with the code (`backend/app/data/water_lesson.json`, 20 KiB, copied into the image with `backend/app`
+and bundled into the desktop build with `backend/app/data`), so it needs no lesson save, no worker and no
+provisioning. The hosted public process answers it itself, after the same validation and the same 60 per 10 s limit,
+and never forwards it. The dataset is loaded and validated on the first request and kept (about 20 KiB of Python
+objects; at most five distinct answers). A missing or damaged file answers `503` for this route only. Answers are sent
+`Cache-Control: public, max-age=3600`, which is right because the answer depends only on the query and the committed
+file. The dataset is refreshed by a pull request that rebuilds it offline ([how and when](lessons.md#prepared-engine-scenarios)),
+which needs the ETOPO save; a deploy never creates or changes it.
+
 ## Idle worker and memory
 
 On `/view`, the public process reads the last committed map from the volume. After painting

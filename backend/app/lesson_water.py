@@ -318,3 +318,20 @@ class WaterLesson:
             "reservoirs": [scenario["rows"][key] for key in RESERVOIR_IDS],
             "not_modelled": list(NOT_MODELLED),
         }
+
+
+# Both entry points (the worker's `lesson_routes` and the hosted front process) answer with these headers: the same
+# dataset every time, so a shared cache may keep it for an hour like the other public lessons.
+CACHE_HEADERS = {"Cache-Control": "public, max-age=3600"}
+
+_shared: WaterLesson | None = None
+_shared_lock = threading.Lock()
+
+
+def shared() -> WaterLesson:
+    """The process-wide lesson, so the hosted process and the worker route share one load of the dataset."""
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = WaterLesson()
+        return _shared

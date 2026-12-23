@@ -208,6 +208,25 @@ counted toward `MANTLE_BLOOM_MAX_WORLDS`.
   or non-number parameter; on the hosted entry point the same `429` limit as the other lesson routes, and `503` if the Rust
   extension is not built.
 
+- `GET /public/lessons/water?sunlight=<percent>`: the water lesson's prepared answer (#1220): each reservoir's stored
+  volume and the water leaving it, at the change in the sun's strength nearest `sunlight` among five prepared stops
+  (`-4`, `-2`, `0`, `2`, `4` percent; clamped, a tie goes to the stop nearer today's sunlight; default `0`). The answer
+  is read from the committed `backend/app/data/water_lesson.json` (see [lessons](lessons.md#prepared-engine-scenarios)),
+  made offline by `bin/debug/build_water_lesson.py`; **no simulation runs**, and the hosted entry point answers it
+  itself without waking the worker. The reply is
+  `{"dataset": {"id", "schema_version", "engine_revision", "prepared": {"date"}, "fingerprint"}, "control", "interval",
+  "sunlight", "reservoirs": [...], "not_modelled": [...]}`. `control` gives the unit, the allowed stops, the default and the
+  guided target; `interval` the hydrology years, spin-up and longer check interval and how the atmosphere and ocean are
+  measured (the ocean's volume is held fixed). `reservoirs` lists `atmosphere`, `ocean`, `rivers`, `lakes`, `ice` in that
+  order, each `{"key", "stock_m3", "annual_outflow_m3", "components_m3_per_year", "status", "reason", "residence_years",
+  "longer_residence_years", "storage_change_fraction", "interval_years", "notes"}`. Quantities are unrounded cubic metres
+  and cubic metres per year; the page derives the quotient itself. `status` is `qualified` only where the fixed rules
+  allow a residence time; any other status (`still_filling`, `still_draining`, `interval_sensitive`, `empty`,
+  `no_outflow`, `unavailable`) has `residence_years: null` and a `reason` code. `not_modelled` names the water stores the
+  engine does not track. A single answer is about 3 KiB and sent with `Cache-Control: public, max-age=3600`. `400` for a
+  non-finite `sunlight`, `422` for a non-number; on the hosted entry point `429` past the lesson limit (checked before the
+  dataset is read); `503` if the dataset is missing, unreadable or fails validation (nothing else is affected).
+
 ## World registry routes
 
 World identity and management metadata live outside the pickled `World` (#563),

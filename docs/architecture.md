@@ -453,7 +453,9 @@ The layout is a registry index plus one subdirectory per world:
   The local and desktop entry point loads checkpoints at startup.
 
 The [hosted entry point](../backend/app/hosted.py) reads the index and snapshots without
-importing the simulation. It forwards simulation requests over a private Unix socket to
+importing the simulation. It also answers the water lesson (`/public/lessons/water`) itself from a committed
+dataset read by the standard-library [`lesson_water.py`](../backend/app/lesson_water.py), so that lesson never wakes
+the worker. It forwards simulation requests over a private Unix socket to
 one [worker process](../backend/app/hosted_worker.py). The request path is forwarded exactly as
 received; a path the HTTP client would rewrite on the way (one with `.` or `..` segments)
 gets `404` instead, so the worker never routes a path other than the one this process
@@ -824,6 +826,13 @@ hydroclimate/insolation.py        the annual heating index, the W/m² insolation
                      climate_moisture.py take arrays without importing climate.py (#1184)
 hydroclimate/sea_ice.py           annual floating sea-ice state from the climate grid (RFC 0015 D6)
                      for map renders and the point inspector, with no stored mass
+hydroclimate/reservoirs.py        residence-time arithmetic for the water lesson (#1220): stock, annual outward
+                     flow and the fixed rules that say when a quotient is allowed (still filling or
+                     draining, interval sensitive, ocean-mask audit). Pure; no world or simulation
+hydroclimate/reservoir_run.py     runs the engine for that lesson: climate passes to a recycling fixed point,
+                     a spin-up and measured hydrology interval whose ledgers become the five reservoirs'
+                     rows (atmosphere, ocean, rivers, lakes, ice). Offline use only (the builder and tests);
+                     `lesson_water.py` serves what it produced
 hydroclimate/erosion.py           every-step rain/river/weathering/glacier erosion + downstream sediment
                      deposition + glacier flattening + coastal planation/infill feedback
                      (near-sea-level wave-cut planation + sheltered-shelf silting, emergent

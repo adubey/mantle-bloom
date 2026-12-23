@@ -424,3 +424,134 @@ def test_the_guided_rule_needs_a_five_percent_move_two_qualified_rows_and_conver
     assert builder.ocean_guided_verdict(ocean(2730.0), ocean(2289.0), False)[0] is False
     assert builder.ocean_guided_verdict(ocean(2730.0), ocean(None, "unavailable"), True)[0] is False
     assert builder.ocean_guided_verdict(ocean(2730.0), ocean(2289.0, "still_filling"), True)[0] is False
+
+
+# --- the two entry points ---------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def worker_calls(monkeypatch):
+    """Every request the hosted process forwards to the worker, which a prepared lesson must never make."""
+    from fastapi import Response
+
+    from app.hosted_worker import HostedWorker
+
+    calls: list[str] = []
+
+    async def forward(self, request, activity=True):
+        calls.append(request.url.path)
+        return Response(b"{}", media_type="application/json")
+
+    monkeypatch.setattr(HostedWorker, "forward", forward)
+    return calls
+
+
+@pytest.fixture
+def hosted_client(tmp_path, monkeypatch, worker_calls):
+    from fastapi.testclient import TestClient
+
+    from app import hosted
+    from unit_tests.hosted_test_helpers import checkpoint_fixture
+
+    checkpoint_fixture(tmp_path, monkeypatch)
+    with TestClient(hosted.create_app()) as client:
+        yield client
+
+
+@pytest.fixture
+def worker_client():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app import lesson_routes, lesson_store
+
+    app = FastAPI()
+    app.include_router(lesson_routes.create_router(lesson_store.LessonStore(None)))
+    return TestClient(app)
+
+
+def test_the_hosted_process_and_the_worker_serve_the_same_answer_for_every_stop(hosted_client, worker_client, worker_calls):
+    for stop in STOPS:
+        hosted_reply = hosted_client.get("/public/lessons/water", params={"sunlight": stop})
+        worker_reply = worker_client.get("/public/lessons/water", params={"sunlight": stop})
+        assert hosted_reply.status_code == worker_reply.status_code == 200
+        assert hosted_reply.json() == worker_reply.json()
+        assert hosted_reply.json()["sunlight"] == stop
+        assert hosted_reply.headers["cache-control"] == worker_reply.headers["cache-control"] == "public, max-age=3600"
+    assert worker_calls == [], "a prepared lesson never wakes the worker"
+
+
+def test_both_entry_points_default_to_todays_sunlight_and_snap_and_clamp(hosted_client, worker_client):
+    for client in (hosted_client, worker_client):
+        assert client.get("/public/lessons/water").json()["sunlight"] == 0
+        assert client.get("/public/lessons/water", params={"sunlight": 2.7}).json()["sunlight"] == 2
+        assert client.get("/public/lessons/water", params={"sunlight": 1e9}).json()["sunlight"] == 4
+        assert client.get("/public/lessons/water", params={"sunlight": -1e9}).json()["sunlight"] == -4
+
+
+def test_both_entry_points_reject_nonsense_the_way_the_other_lessons_do(hosted_client, worker_client, worker_calls):
+    for client in (hosted_client, worker_client):
+        for bad in ("nan", "inf", "-inf"):
+            assert client.get("/public/lessons/water", params={"sunlight": bad}).status_code == 400, bad
+        assert client.get("/public/lessons/water", params={"sunlight": "warm"}).status_code == 422
+    assert worker_calls == []
+
+
+def test_the_hosted_process_limits_water_requests_per_client_before_reading_the_dataset(tmp_path, monkeypatch, worker_calls):
+    from fastapi.testclient import TestClient
+
+    from app import hosted
+    from unit_tests.hosted_test_helpers import checkpoint_fixture
+
+    checkpoint_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(hosted, "_LESSON_REQUESTS", 3)  # read when the app starts, so patch before building it
+    with TestClient(hosted.create_app()) as client:
+        codes = [client.get("/public/lessons/water", params={"sunlight": s}).status_code for s in (0, 2, 4, -2)]
+        assert codes == [200, 200, 200, 429]
+        assert client.get("/public/lessons/water", headers={"x-forwarded-for": "1.2.3.4, 9.9.9.9"}).status_code == 200
+    assert worker_calls == []
+
+
+def test_an_unusable_dataset_is_a_503_from_both_entry_points_and_never_a_crash(hosted_client, worker_client, monkeypatch, tmp_path, worker_calls):
+    bad = tmp_path / "bad.json"
+    bad.write_text("{}")
+    monkeypatch.setattr(lesson_water, "shared", lambda: lesson_water.WaterLesson(bad))
+    for client in (hosted_client, worker_client):
+        reply = client.get("/public/lessons/water")
+        assert reply.status_code == 503
+        assert "water lesson dataset" in reply.json()["detail"]
+    assert worker_calls == []
+
+
+def test_repeated_and_interleaved_requests_return_the_stops_own_numbers(hosted_client, worker_client):
+    order = [4, -4, 0, 4, 2, -2, 0, -4, 4]
+    seen = {}
+    for stop in order:
+        for client in (hosted_client, worker_client):
+            body = client.get("/public/lessons/water", params={"sunlight": stop}).json()
+            assert body["sunlight"] == stop
+            ocean = next(r for r in body["reservoirs"] if r["key"] == "ocean")
+            assert seen.setdefault(stop, ocean["residence_years"]) == ocean["residence_years"]
+    assert seen[4] < seen[0] < seen[-4]
+
+
+def test_a_water_request_in_a_fresh_hosted_process_still_imports_no_simulation(tmp_path):
+    """The existing import test never serves a request; a lazy import inside the water path would slip past it."""
+    code = (
+        "import sys\n"
+        "from fastapi.testclient import TestClient\n"
+        "from app import hosted\n"
+        "from app import lesson_limits\n"
+        "app = hosted.create_app()\n"
+        "app.state.lesson_limiter = lesson_limits.RateLimiter(60, 10.0)  # the lifespan sets it; it would also warm the worker\n"
+        "client = TestClient(app)\n"
+        "for sunlight in (4, 0):\n"
+        "    reply = client.get('/public/lessons/water', params={'sunlight': sunlight})\n"
+        "    assert reply.status_code == 200, reply.text\n"
+        "banned = {'app.main', 'numpy', 'scipy', 'app.lesson_routes', 'app.lesson_store', 'app.plates'}\n"
+        "found = sorted(banned & sys.modules.keys())\n"
+        "assert not found, found\n"
+    )
+    env = {**__import__("os").environ, "MANTLE_BLOOM_CHECKPOINT_DIR": str(tmp_path)}
+    result = subprocess.run([sys.executable, "-c", code], cwd=ROOT / "backend", env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
