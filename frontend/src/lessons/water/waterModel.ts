@@ -1,0 +1,259 @@
+// Pure helpers for the water lesson, "Where the water is" (#1220): the typed answer from the server, the
+// student's arithmetic (residence time = stored volume / annual outward flow), what a row may show, and the
+// comparison between today's sunlight and the guided one. No React, no fetch, no words (those live in en.json).
+
+import { formatNumber, t } from "../i18n";
+
+export const RESERVOIR_IDS = ["atmosphere", "ocean", "rivers", "lakes", "ice"] as const;
+export type ReservoirId = (typeof RESERVOIR_IDS)[number];
+
+// The model year is 365.25 days, the same convention the server's dataset was built with.
+export const DAYS_PER_YEAR = 365.25;
+export const M3_PER_KM3 = 1e9;
+// A typed answer is right when it is within this share of the true quotient (the student rounds as they like).
+export const ANSWER_TOLERANCE = 0.05;
+
+export type RowStatus =
+  | "qualified" | "still_filling" | "still_draining" | "interval_sensitive" | "empty" | "no_outflow" | "unavailable";
+const STATUSES: readonly RowStatus[] = [
+  "qualified", "still_filling", "still_draining", "interval_sensitive", "empty", "no_outflow", "unavailable",
+];
+
+// What a row may show the student. Only "estimate" has a residence time; every other kind says why not, in words
+// (never only by colour), and each is a different thing: a store that is still changing is not an empty one.
+export type Availability = "estimate" | "filling" | "draining" | "interval" | "empty" | "no_outflow" | "unavailable";
+
+export interface ReservoirRow {
+  id: ReservoirId;
+  stockM3: number | null;
+  annualOutflowM3: number | null;
+  // Where the outflow goes (m3/yr by path), for the breakdown step.
+  components: Record<string, number>;
+  status: RowStatus;
+  // The server's machine-readable reason for the status.
+  reason: string;
+}
+
+export interface DatasetId {
+  id: string;
+  schemaVersion: number;
+  engineRevision: string;
+  preparedDate: string;
+  fingerprint: string;
+}
+
+// One prepared answer: every reservoir at one sunlight change.
+export interface WaterRun {
+  sunlight: number;
+  dataset: DatasetId;
+  stops: number[];
+  defaultStop: number;
+  guidedStop: number;
+  hydrologyYears: number;
+  rows: Record<ReservoirId, ReservoirRow>;
+  notModelled: string[];
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const isNonNegative = (value: unknown): value is number => isNumber(value) && value >= 0;
+const isText = (value: unknown): value is string => typeof value === "string" && value.length > 0;
+
+function incomplete(): Error {
+  return new Error(t("error.incomplete"));
+}
+
+function parseRow(raw: unknown): ReservoirRow {
+  if (!isObject(raw) || !RESERVOIR_IDS.includes(raw.key as ReservoirId)) throw incomplete();
+  const { stock_m3: stock, annual_outflow_m3: outflow, components_m3_per_year: components, status, reason } = raw;
+  if (!(stock === null || isNonNegative(stock)) || !(outflow === null || isNonNegative(outflow))) throw incomplete();
+  if (!isObject(components) || !Object.values(components).every(isNonNegative)) throw incomplete();
+  if (!STATUSES.includes(status as RowStatus) || !isText(reason)) throw incomplete();
+  return {
+    id: raw.key as ReservoirId, stockM3: stock, annualOutflowM3: outflow,
+    components: components as Record<string, number>, status: status as RowStatus, reason,
+  };
+}
+
+function parseDataset(raw: Record<string, unknown>): DatasetId {
+  const prepared = raw.prepared;
+  if (
+    !isText(raw.id) || !isNumber(raw.schema_version) || !isText(raw.engine_revision) || !isText(raw.fingerprint) ||
+    !isObject(prepared) || !isText(prepared.date)
+  ) throw incomplete();
+  return {
+    id: raw.id, schemaVersion: raw.schema_version, engineRevision: raw.engine_revision, preparedDate: prepared.date,
+    fingerprint: raw.fingerprint,
+  };
+}
+
+function parseRows(raw: unknown[]): Record<ReservoirId, ReservoirRow> {
+  const rows = {} as Record<ReservoirId, ReservoirRow>;
+  for (const item of raw) {
+    const row = parseRow(item);
+    if (rows[row.id] !== undefined) throw incomplete();
+    rows[row.id] = row;
+  }
+  if (!RESERVOIR_IDS.every((id) => rows[id] !== undefined)) throw incomplete();
+  return rows;
+}
+
+// A server answer, or an Error with the lesson's "incomplete" message. A cached or older answer may lack a field
+// the page needs, so nothing is assumed.
+export function parseWaterBody(body: unknown): WaterRun {
+  if (!isObject(body) || !isObject(body.dataset) || !isObject(body.control) || !isObject(body.interval)) throw incomplete();
+  const { control, interval } = body;
+  if (
+    !Array.isArray(control.allowed) || !control.allowed.every(isNumber) || !isNumber(control.default) ||
+    !isNumber(control.guided_target) || !isNumber(interval.hydrology_years) || interval.hydrology_years <= 0 ||
+    !isNumber(body.sunlight) || !Array.isArray(body.reservoirs) || !Array.isArray(body.not_modelled)
+  ) throw incomplete();
+  return {
+    sunlight: body.sunlight, dataset: parseDataset(body.dataset), stops: [...control.allowed],
+    defaultStop: control.default, guidedStop: control.guided_target, hydrologyYears: interval.hydrology_years,
+    rows: parseRows(body.reservoirs), notModelled: body.not_modelled.filter(isText),
+  };
+}
+
+// Two answers belong to one run only if they came from the same dataset; a deploy in the middle of a lesson can
+// swap it, and mixing the two would put numbers from different models in one table.
+export function sameDataset(a: DatasetId, b: DatasetId): boolean {
+  return a.id === b.id && a.schemaVersion === b.schemaVersion && a.fingerprint === b.fingerprint;
+}
+
+// --- arithmetic ---------------------------------------------------------------------------------------------
+
+export function availability(row: ReservoirRow): Availability {
+  switch (row.status) {
+    case "qualified":
+      // Defence in depth: a row that claims an estimate must carry numbers that can make one.
+      return estimateYears(row) === null ? "unavailable" : "estimate";
+    case "still_filling": return "filling";
+    case "still_draining": return "draining";
+    case "interval_sensitive": return "interval";
+    case "empty": return "empty";
+    case "no_outflow": return "no_outflow";
+    default: return "unavailable";
+  }
+}
+
+// The true residence time in years from the unrounded stock and outflow, or null where a quotient is not
+// allowed. Only a qualified row has one, and only from finite, positive numbers.
+export function estimateYears(row: ReservoirRow): number | null {
+  if (row.status !== "qualified") return null;
+  const { stockM3: stock, annualOutflowM3: outflow } = row;
+  if (stock === null || outflow === null || !(stock > 0) || !(outflow > 0)) return null;
+  const years = stock / outflow;
+  return Number.isFinite(years) && years > 0 ? years : null;
+}
+
+// Keep `sig` significant figures. A residence time or a volume is a model result, and showing eight digits of it
+// would claim more than the model knows.
+export function roundSig(value: number, sig = 3): number {
+  if (value === 0 || !Number.isFinite(value)) return value;
+  const digits = sig - 1 - Math.floor(Math.log10(Math.abs(value)));
+  const scale = 10 ** digits;
+  return Math.round(value * scale) / scale;
+}
+
+export function formatSig(value: number, sig = 3): string {
+  if (value === 0) return formatNumber(0);
+  const shown = roundSig(value, sig);
+  const decimals = Math.max(0, sig - 1 - Math.floor(Math.log10(Math.abs(shown))));
+  return formatNumber(shown, decimals);
+}
+
+export const stockKm3 = (row: ReservoirRow): number | null => (row.stockM3 === null ? null : row.stockM3 / M3_PER_KM3);
+export const flowKm3PerYear = (row: ReservoirRow): number | null =>
+  row.annualOutflowM3 === null ? null : row.annualOutflowM3 / M3_PER_KM3;
+
+export type TimeUnit = "days" | "years";
+export interface Residence {
+  value: number;
+  unit: TimeUnit;
+}
+
+// How a time is shown: days to a tenth when it is under a year (the atmosphere's time is a few days, and a tenth
+// of a day is the precision the dataset's convergence rules were written for), else years to three figures.
+export function displayResidence(years: number): Residence {
+  if (years < 1) return { value: Math.round(years * DAYS_PER_YEAR * 10) / 10, unit: "days" };
+  return { value: roundSig(years, 3), unit: "years" };
+}
+
+const inYears = (r: Residence): number => (r.unit === "days" ? r.value / DAYS_PER_YEAR : r.value);
+
+export function formatResidence(r: Residence): string {
+  return r.unit === "days" ? formatNumber(r.value, 1, 1) : formatSig(r.value, 3);
+}
+
+// The row's displayed time, or null where there is none.
+export function residenceOf(row: ReservoirRow): Residence | null {
+  const years = estimateYears(row);
+  return years === null ? null : displayResidence(years);
+}
+
+export type Direction = "longer" | "shorter" | "same";
+
+// Which way the time moved, at the precision the student sees. A change smaller than the display's last digit is
+// "same", whatever the unrounded numbers say, so the page never tells a student a difference they cannot see.
+export function compareDisplayed(before: Residence, after: Residence): Direction {
+  if (before.unit === after.unit && before.value === after.value) return "same";
+  const a = inYears(before);
+  const b = inYears(after);
+  return b > a ? "longer" : b < a ? "shorter" : "same";
+}
+
+// The typed answer for a row is the unrounded quotient in the unit the row is shown in. A rounded or
+// differently-rounded answer is still right within ANSWER_TOLERANCE.
+export function answerMatches(typed: number, row: ReservoirRow): boolean {
+  const years = estimateYears(row);
+  if (years === null || !Number.isFinite(typed) || typed <= 0) return false;
+  const truth = displayResidence(years).unit === "days" ? years * DAYS_PER_YEAR : years;
+  return Math.abs(typed - truth) <= ANSWER_TOLERANCE * truth;
+}
+
+// --- gates and the comparison -------------------------------------------------------------------------------
+
+export function estimateIds(run: WaterRun): ReservoirId[] {
+  return RESERVOIR_IDS.filter((id) => availability(run.rows[id]) === "estimate");
+}
+
+// True when every row that has an estimate has a right typed answer. An answer for a row that has none is ignored.
+export function answersComplete(run: WaterRun, answers: Partial<Record<ReservoirId, number>>): boolean {
+  const ids = estimateIds(run);
+  return ids.length > 0 && ids.every((id) => {
+    const typed = answers[id];
+    return typed !== undefined && answerMatches(typed, run.rows[id]);
+  });
+}
+
+export interface ComparisonRow {
+  id: ReservoirId;
+  baseline: Residence | null;
+  guided: Residence | null;
+  // Null unless both settings have an estimate.
+  direction: Direction | null;
+  baselineStatus: RowStatus;
+  guidedStatus: RowStatus;
+}
+
+// The guided comparison as plain values, so it does not change when the student later explores another setting.
+export function buildComparison(baseline: WaterRun, guided: WaterRun): ComparisonRow[] {
+  return RESERVOIR_IDS.map((id) => {
+    const before = residenceOf(baseline.rows[id]);
+    const after = residenceOf(guided.rows[id]);
+    return {
+      id, baseline: before, guided: after, direction: before && after ? compareDisplayed(before, after) : null,
+      baselineStatus: baseline.rows[id].status, guidedStatus: guided.rows[id].status,
+    };
+  });
+}
+
+// The guided prediction is about one reservoir (the ocean): did the student call the direction the model shows?
+// Null while that reservoir has no estimate at both settings.
+export function predictionOutcome(predicted: Direction, comparison: ComparisonRow[], id: ReservoirId = "ocean"): boolean | null {
+  const row = comparison.find((r) => r.id === id);
+  return row?.direction ? row.direction === predicted : null;
+}

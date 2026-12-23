@@ -1,0 +1,211 @@
+import "./domSetup";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, it } from "node:test";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { RESERVOIR_IDS, parseWaterBody, type WaterRun } from "../src/lessons/water/waterModel";
+import { WARM_SUNLIGHT, useWater, waterApi, type WaterApi } from "../src/lessons/water/useWater";
+
+afterEach(cleanup);
+
+const DATASET = JSON.parse(readFileSync(new URL("../../backend/app/data/water_lesson.json", import.meta.url), "utf8"));
+
+function body(stop: number, fingerprint: string = DATASET.fingerprints.content) {
+  return {
+    dataset: {
+      id: DATASET.id, schema_version: DATASET.schema_version, engine_revision: DATASET.engine_revision,
+      prepared: DATASET.prepared, fingerprint,
+    },
+    control: DATASET.control, interval: DATASET.interval, sunlight: stop,
+    reservoirs: RESERVOIR_IDS.map((key) => DATASET.scenarios[String(stop)].rows[key]),
+    not_modelled: ["groundwater"],
+  };
+}
+const fake = (stop: number, fingerprint?: string): WaterRun => parseWaterBody(body(stop, fingerprint));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+describe("useWater", () => {
+  it("asks for today's sunlight first, then the guided one, and shows both", async () => {
+    const asked: number[] = [];
+    const counting: WaterApi = { run: async (stop) => { asked.push(stop); return fake(stop); } };
+    const { result } = renderHook(() => useWater(counting));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.deepEqual(asked, [0, 4], "each is asked for once, today's sunlight first");
+    assert.equal(result.current.baseline?.sunlight, 0);
+    assert.equal(result.current.guided?.sunlight, 4);
+    assert.deepEqual(WARM_SUNLIGHT, [0, 4]);
+    assert.equal(result.current.run?.sunlight, 0);
+    assert.equal(result.current.busy, false);
+  });
+
+  it("loads any other setting only when it is selected, and only once", async () => {
+    const asked: number[] = [];
+    const counting: WaterApi = { run: async (stop) => { asked.push(stop); return fake(stop); } };
+    const { result } = renderHook(() => useWater(counting));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.ok(!asked.includes(-2));
+    act(() => result.current.setSunlight(-2));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, -2));
+    act(() => result.current.setSunlight(0));
+    act(() => result.current.setSunlight(-2));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, -2));
+    assert.deepEqual(asked.filter((s) => s === -2), [-2]);
+  });
+
+  it("shares one request when the warm-up and the selector want the same setting", async () => {
+    const asked: number[] = [];
+    const gate = deferred<void>();
+    const slow: WaterApi = { run: async (stop) => { asked.push(stop); await gate.promise; return fake(stop); } };
+    const { result } = renderHook(() => useWater(slow));
+    await waitFor(() => assert.deepEqual(asked, [0]));
+    act(() => result.current.setSunlight(0));
+    gate.resolve();
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.equal(asked.filter((s) => s === 0).length, 1);
+  });
+
+  it("keeps the last answer on screen while a new setting loads, but gives no answer for it yet", async () => {
+    const gate = deferred<WaterRun>();
+    const slow: WaterApi = { run: async (stop) => (stop === 2 ? gate.promise : fake(stop)) };
+    const { result } = renderHook(() => useWater(slow));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    act(() => result.current.setSunlight(2));
+    await waitFor(() => assert.equal(result.current.busy, true));
+    assert.equal(result.current.run, null, "a gate reading `run` sees nothing for a setting that has not arrived");
+    assert.equal(result.current.shown?.sunlight, 0, "the table still shows the last answer");
+    gate.resolve(fake(2));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, 2));
+    assert.equal(result.current.shown?.sunlight, 2);
+  });
+
+  it("lets the latest selection win when answers arrive late and out of order", async () => {
+    const gates = new Map<number, ReturnType<typeof deferred<WaterRun>>>([[-4, deferred()], [-2, deferred()]]);
+    const slow: WaterApi = { run: async (stop) => (gates.has(stop) ? gates.get(stop)!.promise : fake(stop)) };
+    const { result } = renderHook(() => useWater(slow));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    act(() => result.current.setSunlight(-4));
+    act(() => result.current.setSunlight(-2));
+    gates.get(-2)!.resolve(fake(-2));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, -2));
+    gates.get(-4)!.resolve(fake(-4)); // the earlier selection answers last
+    await act(async () => { await Promise.resolve(); });
+    assert.equal(result.current.sunlight, -2);
+    assert.equal(result.current.run?.sunlight, -2, "a late answer for an earlier selection never replaces the current one");
+    act(() => result.current.setSunlight(-4));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, -4), { timeout: 2000 });
+  });
+
+  it("refuses an answer for another setting than the one asked for", async () => {
+    const wrong: WaterApi = { run: async () => fake(4) };
+    const { result } = renderHook(() => useWater(wrong, [0, 4]));
+    await waitFor(() => assert.match(result.current.error ?? "", /incomplete/));
+    assert.equal(result.current.run, null, "today's sunlight is not satisfied by the guided answer");
+    assert.equal(result.current.baseline, null);
+  });
+
+  it("reports a failed first load and recovers on retry", async () => {
+    let fail = true;
+    const flaky: WaterApi = { run: async (stop) => { if (fail) throw new Error("down"); return fake(stop); } };
+    const { result } = renderHook(() => useWater(flaky));
+    await waitFor(() => assert.match(result.current.error ?? "", /down/));
+    assert.equal(result.current.run, null);
+    assert.equal(result.current.busy, false);
+    fail = false;
+    act(() => result.current.retry());
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.equal(result.current.error, null);
+  });
+
+  it("stops warming at the first error and keeps what it already has", async () => {
+    const asked: number[] = [];
+    const partial: WaterApi = { run: async (stop) => { asked.push(stop); if (stop === 4) throw new Error("no guided"); return fake(stop); } };
+    const { result } = renderHook(() => useWater(partial, [0, 4, 2]));
+    await waitFor(() => assert.match(result.current.error ?? "", /no guided/));
+    assert.deepEqual(asked, [0, 4], "the third setting is not tried after the second failed");
+    assert.equal(result.current.baseline?.sunlight, 0, "today's answer stays");
+    assert.equal(result.current.run?.sunlight, 0);
+  });
+
+  it("stops asking once the page is gone, and aborts what is in flight", async () => {
+    const asked: number[] = [];
+    const signals: (AbortSignal | undefined)[] = [];
+    const gate = deferred<void>();
+    const slow: WaterApi = { run: async (stop, signal) => { asked.push(stop); signals.push(signal); await gate.promise; return fake(stop); } };
+    const { unmount } = renderHook(() => useWater(slow));
+    await waitFor(() => assert.deepEqual(asked, [0]));
+    unmount();
+    assert.equal(signals[0]?.aborted, true);
+    gate.resolve();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(asked, [0], "the guided setting is never asked for after unmount");
+  });
+
+  it("rejects an answer from another dataset and offers a clean reload", async () => {
+    let swapped = false;
+    const changing: WaterApi = { run: async (stop) => fake(stop, swapped ? "b".repeat(64) : undefined) };
+    const { result } = renderHook(() => useWater(changing));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    swapped = true;
+    act(() => result.current.setSunlight(2));
+    await waitFor(() => assert.equal(result.current.incompatible, true));
+    assert.equal(result.current.run, null, "the mismatched answer is not used");
+    assert.equal(result.current.baseline?.sunlight, 0);
+    act(() => result.current.reload());
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.equal(result.current.incompatible, false);
+    assert.equal(result.current.baseline?.dataset.fingerprint, "b".repeat(64), "the reload starts from the new dataset");
+  });
+
+  it("works from a first request that is slow, so Start does not have to wait for it", async () => {
+    const gate = deferred<WaterRun>();
+    const slow: WaterApi = { run: async (stop) => (stop === 0 ? gate.promise : fake(stop)) };
+    const { result } = renderHook(() => useWater(slow));
+    assert.equal(result.current.busy, true);
+    assert.equal(result.current.run, null);
+    gate.resolve(fake(0));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    assert.equal(result.current.busy, false);
+  });
+});
+
+describe("waterApi", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => { globalThis.fetch = realFetch; });
+
+  it("asks again past the browser's cache once when the answer it got is incomplete", async () => {
+    const seen: (string | undefined)[] = [];
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      seen.push(init?.cache);
+      return new Response(JSON.stringify(seen.length === 1 ? { sunlight: 0 } : body(0)));
+    }) as typeof fetch;
+    const run = await waterApi.run(0);
+    assert.deepEqual(seen, ["default", "reload"]);
+    assert.equal(run.sunlight, 0);
+  });
+
+  it("gives up with the lesson's message when the second answer is incomplete too, or the server fails", async () => {
+    globalThis.fetch = (async () => new Response(JSON.stringify({}))) as typeof fetch;
+    await assert.rejects(waterApi.run(0), /incomplete/);
+    globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
+    await assert.rejects(waterApi.run(0), /503/);
+  });
+
+  it("asks for the setting and the response version, and does not retry an aborted request", async () => {
+    const urls: string[] = [];
+    globalThis.fetch = (async (url: unknown) => { urls.push(String(url)); return new Response(JSON.stringify(body(4))); }) as typeof fetch;
+    await waterApi.run(4);
+    assert.match(urls[0], /\/public\/lessons\/water\?sunlight=4&v=\d+$/);
+    const controller = new AbortController();
+    controller.abort();
+    urls.length = 0;
+    globalThis.fetch = (async (url: unknown) => { urls.push(String(url)); throw new DOMException("aborted", "AbortError"); }) as typeof fetch;
+    await assert.rejects(waterApi.run(4, controller.signal));
+    assert.equal(urls.length, 1, "an abort is final");
+  });
+});

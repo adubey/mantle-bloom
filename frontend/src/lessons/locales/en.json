@@ -22,6 +22,7 @@
   "common.loadingValue": "…",
   "error.serverStatus": "The lesson server answered {status}.",
   "error.incomplete": "The lesson server's answer was incomplete.",
+  "water.error.incompatible": "The lesson's data changed while you were using it. Reload to start again.",
   "ended.doneTitle": "All done",
   "ended.idleTitle": "Still there?",
   "ended.idleBody": "You were away for a while, so the lesson ended.",

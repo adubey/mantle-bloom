@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import {
+  ANSWER_TOLERANCE, DAYS_PER_YEAR, RESERVOIR_IDS, answerMatches, answersComplete, availability, buildComparison, compareDisplayed,
+  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, parseWaterBody, predictionOutcome, residenceOf, roundSig,
+  sameDataset, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
+} from "../src/lessons/water/waterModel";
+
+const DATASET = JSON.parse(readFileSync(new URL("../../backend/app/data/water_lesson.json", import.meta.url), "utf8"));
+
+// The server's own answer for a stop, built the way `WaterLesson._build` builds it, from the committed dataset.
+function serverBody(stop: number) {
+  return {
+    dataset: {
+      id: DATASET.id, schema_version: DATASET.schema_version, engine_revision: DATASET.engine_revision,
+      prepared: DATASET.prepared, fingerprint: DATASET.fingerprints.content,
+    },
+    control: DATASET.control, interval: DATASET.interval, sunlight: stop,
+    reservoirs: RESERVOIR_IDS.map((key) => DATASET.scenarios[String(stop)].rows[key]),
+    not_modelled: ["groundwater", "soil_water", "biological_water", "sea_ice", "seasonal_snow"],
+  };
+}
+const real = (stop: number): WaterRun => parseWaterBody(serverBody(stop));
+
+function row(id: ReservoirId, status: RowStatus, stockKm3: number | null, flowKm3: number | null): ReservoirRow {
+  return {
+    id, status, reason: "test", components: {},
+    stockM3: stockKm3 === null ? null : stockKm3 * 1e9, annualOutflowM3: flowKm3 === null ? null : flowKm3 * 1e9,
+  };
+}
+
+// A run whose rows are the given ones, the rest ordinary qualified rows.
+function runWith(sunlight: number, rows: Partial<Record<ReservoirId, ReservoirRow>>): WaterRun {
+  const base = real(0);
+  return { ...base, sunlight, rows: { ...base.rows, ...rows } };
+}
+
+describe("parsing the server's answer", () => {
+  it("reads every reservoir from the real dataset at every stop", () => {
+    for (const stop of DATASET.control.allowed) {
+      const run = real(stop);
+      assert.equal(run.sunlight, stop);
+      assert.deepEqual(Object.keys(run.rows).sort(), [...RESERVOIR_IDS].sort());
+      assert.deepEqual(run.stops, [-4, -2, 0, 2, 4]);
+      assert.equal(run.guidedStop, 4);
+      assert.equal(run.hydrologyYears, 1);
+    }
+  });
+
+  it("refuses an answer that lacks something the page needs", () => {
+    const good = serverBody(0);
+    const broken: unknown[] = [
+      null, [], {}, { ...good, dataset: null }, { ...good, control: undefined }, { ...good, interval: { hydrology_years: 0 } },
+      { ...good, sunlight: "0" }, { ...good, reservoirs: good.reservoirs.slice(1) },
+      { ...good, reservoirs: [...good.reservoirs.slice(1), good.reservoirs[1]] },
+      { ...good, reservoirs: [{ ...good.reservoirs[0], status: "guessing" }, ...good.reservoirs.slice(1)] },
+      { ...good, reservoirs: [{ ...good.reservoirs[0], stock_m3: -1 }, ...good.reservoirs.slice(1)] },
+      { ...good, reservoirs: [{ ...good.reservoirs[0], stock_m3: "7" }, ...good.reservoirs.slice(1)] },
+      { ...good, reservoirs: [{ ...good.reservoirs[0], components_m3_per_year: { a: -1 } }, ...good.reservoirs.slice(1)] },
+      { ...good, reservoirs: [{ ...good.reservoirs[0], key: "groundwater" }, ...good.reservoirs.slice(1)] },
+      { ...good, reservoirs: [{ ...good.reservoirs[0], reason: "" }, ...good.reservoirs.slice(1)] },
+      { ...good, dataset: { ...good.dataset, fingerprint: "" } },
+      { ...good, control: { ...good.control, allowed: ["a"] } },
+    ];
+    for (const body of broken) assert.throws(() => parseWaterBody(body), /incomplete/);
+  });
+
+  it("tells whether two answers came from one dataset", () => {
+    const a = real(0).dataset;
+    assert.ok(sameDataset(a, real(4).dataset));
+    assert.ok(!sameDataset(a, { ...a, fingerprint: "other" }));
+    assert.ok(!sameDataset(a, { ...a, schemaVersion: 2 }));
+    assert.ok(!sameDataset(a, { ...a, id: "other" }));
+  });
+});
+
+describe("the student's arithmetic", () => {
+  it("is stock over outflow from the unrounded numbers, and matches the dataset's own quotient", () => {
+    for (const stop of DATASET.control.allowed) {
+      for (const id of ["atmosphere", "ocean", "rivers"] as const) {
+        assert.ok(Math.abs(estimateYears(real(stop).rows[id])! / DATASET.scenarios[String(stop)].rows[id].residence_years - 1) < 1e-9);
+      }
+    }
+  });
+
+  it("uses the model year of 365.25 days, the dataset's convention", () => {
+    assert.equal(DAYS_PER_YEAR, 365.25);
+    const atmosphere = real(0).rows.atmosphere;
+    assert.ok(Math.abs(estimateYears(atmosphere)! * DAYS_PER_YEAR - 6.07) < 0.01);
+  });
+
+  it("gives a time only for a qualified row with finite positive numbers", () => {
+    assert.equal(estimateYears(row("lakes", "still_filling", 25000, 3000)), null);
+    assert.equal(estimateYears(row("ocean", "qualified", 100, 0)), null);
+    assert.equal(estimateYears(row("ocean", "qualified", 0, 5)), null);
+    assert.equal(estimateYears(row("ocean", "qualified", null, 5)), null);
+    assert.equal(estimateYears(row("ocean", "qualified", 100, null)), null);
+    assert.equal(estimateYears(row("ocean", "qualified", Number.POSITIVE_INFINITY, 5)), null);
+    assert.equal(estimateYears(row("ocean", "qualified", 100, 50)), 2);
+  });
+
+  it("keeps a very small positive volume instead of calling it zero", () => {
+    const years = estimateYears(row("rivers", "qualified", 1e-6, 4e-4));
+    assert.ok(years !== null && Math.abs(years - 0.0025) < 1e-12);
+    assert.equal(displayResidence(years!).unit, "days");
+  });
+
+  it("separates the reasons a row has no time, and never trusts a qualified row with no numbers", () => {
+    const kinds: [RowStatus, string][] = [
+      ["still_filling", "filling"], ["still_draining", "draining"], ["interval_sensitive", "interval"], ["empty", "empty"],
+      ["no_outflow", "no_outflow"], ["unavailable", "unavailable"],
+    ];
+    for (const [status, kind] of kinds) assert.equal(availability(row("lakes", status, 1, 1)), kind);
+    assert.equal(availability(row("ocean", "qualified", 100, 50)), "estimate");
+    assert.equal(availability(row("ocean", "qualified", 100, 0)), "unavailable");
+    assert.equal(new Set(kinds.map(([, kind]) => kind)).size, kinds.length, "every kind is different");
+  });
+
+  it("shows days to a tenth under a year and three figures of years above, and rounds the way the tests promise", () => {
+    assert.deepEqual(displayResidence(6.07 / DAYS_PER_YEAR), { value: 6.1, unit: "days" });
+    assert.deepEqual(displayResidence(3.81 / DAYS_PER_YEAR), { value: 3.8, unit: "days" });
+    assert.deepEqual(displayResidence(2730.1), { value: 2730, unit: "years" });
+    assert.deepEqual(displayResidence(2288.5), { value: 2290, unit: "years" });
+    assert.deepEqual(displayResidence(1), { value: 1, unit: "years" });
+    assert.equal(formatResidence({ value: 6.1, unit: "days" }), "6.1");
+    assert.equal(formatResidence({ value: 2730, unit: "years" }), "2,730");
+    assert.equal(formatResidence({ value: 0.5, unit: "days" }), "0.5");
+  });
+
+  it("rounds to significant figures and writes them in the reader's format", () => {
+    assert.equal(roundSig(1338590257.9, 3), 1340000000);
+    assert.equal(roundSig(0.0012345, 3), 0.00123);
+    assert.equal(roundSig(0, 3), 0);
+    assert.equal(formatSig(1.3386e9), "1,340,000,000");
+    assert.equal(formatSig(377.66), "378");
+    assert.equal(formatSig(0.5), "0.500");
+    assert.equal(formatSig(0), "0");
+  });
+});
+
+describe("answers and gates", () => {
+  const run = real(0);
+
+  it("accepts a typed answer within the tolerance of the true quotient, in the row's displayed unit", () => {
+    const ocean = run.rows.ocean;
+    const truth = estimateYears(ocean)!;
+    assert.ok(answerMatches(truth, ocean));
+    assert.ok(answerMatches(Math.round(truth / 10) * 10, ocean), "a student who rounds to tens is right");
+    assert.ok(answerMatches(truth * (1 + ANSWER_TOLERANCE * 0.99), ocean));
+    assert.ok(!answerMatches(truth * (1 + ANSWER_TOLERANCE * 1.1), ocean));
+    assert.ok(!answerMatches(truth * 0.5, ocean));
+    const days = estimateYears(run.rows.atmosphere)! * DAYS_PER_YEAR;
+    assert.ok(answerMatches(6, run.rows.atmosphere) && answerMatches(days, run.rows.atmosphere));
+    assert.ok(!answerMatches(estimateYears(run.rows.atmosphere)!, run.rows.atmosphere), "years typed for a days row is wrong");
+  });
+
+  it("rejects an answer that is not a positive number, and any answer for a row with no estimate", () => {
+    for (const bad of [Number.NaN, 0, -3, Number.POSITIVE_INFINITY]) assert.ok(!answerMatches(bad, run.rows.ocean));
+    assert.ok(!answerMatches(5, run.rows.lakes));
+  });
+
+  it("needs a right answer for every row that has an estimate, and for no other row", () => {
+    assert.deepEqual(estimateIds(run), ["atmosphere", "ocean", "rivers"]);
+    const right = Object.fromEntries(estimateIds(run).map((id) => [id, estimateYears(run.rows[id])! * (displayResidence(estimateYears(run.rows[id])!).unit === "days" ? DAYS_PER_YEAR : 1)]));
+    assert.ok(answersComplete(run, right));
+    assert.ok(answersComplete(run, { ...right, lakes: 1 }), "a typed value for a row without an estimate is ignored");
+    for (const id of estimateIds(run)) {
+      const { [id]: _left, ...rest } = right;
+      assert.ok(!answersComplete(run, rest), `${id} is still needed`);
+      assert.ok(!answersComplete(run, { ...right, [id]: right[id] * 3 }), `${id} must be right`);
+    }
+    assert.ok(!answersComplete(run, {}));
+  });
+
+  it("asks for nothing when no row has an estimate (it cannot be completed)", () => {
+    const none = runWith(0, Object.fromEntries(RESERVOIR_IDS.map((id) => [id, row(id, "unavailable", 1, 1)])));
+    assert.deepEqual(estimateIds(none), []);
+    assert.ok(!answersComplete(none, {}));
+  });
+});
+
+describe("comparing today's sunlight with the guided one", () => {
+  it("reproduces the pilot: the ocean is shorter, the atmosphere about the same, rivers shorter, two rows without a time", () => {
+    const rows = Object.fromEntries(buildComparison(real(0), real(4)).map((r) => [r.id, r]));
+    assert.equal(rows.ocean.direction, "shorter");
+    assert.deepEqual(rows.ocean.baseline, { value: 2730, unit: "years" });
+    assert.deepEqual(rows.ocean.guided, { value: 2290, unit: "years" });
+    assert.equal(rows.atmosphere.direction, "same", "6.07 and 6.10 days are both 6.1 as shown");
+    assert.equal(rows.rivers.direction, "shorter");
+    assert.equal(rows.lakes.direction, null);
+    assert.equal(rows.ice.direction, null);
+    assert.equal(rows.lakes.baselineStatus, "still_filling");
+    assert.equal(rows.ice.guidedStatus, "still_draining");
+  });
+
+  it("calls a change smaller than the display's last digit the same, whatever the unrounded numbers say", () => {
+    assert.equal(compareDisplayed({ value: 6.1, unit: "days" }, { value: 6.1, unit: "days" }), "same");
+    assert.equal(compareDisplayed({ value: 6.1, unit: "days" }, { value: 6.2, unit: "days" }), "longer");
+    assert.equal(compareDisplayed({ value: 2730, unit: "years" }, { value: 2290, unit: "years" }), "shorter");
+    assert.equal(compareDisplayed({ value: 300, unit: "days" }, { value: 1.5, unit: "years" }), "longer", "units are compared as times");
+    assert.equal(compareDisplayed({ value: 360, unit: "days" }, { value: 1, unit: "years" }), "longer", "a year is longer than 360 days");
+  });
+
+  it("handles a row that is numerical at one setting and still filling at the other, in both directions", () => {
+    const filling = row("rivers", "still_filling", 380, 36000);
+    const numeric = row("rivers", "qualified", 380, 36000);
+    const forward = buildComparison(runWith(0, { rivers: numeric }), runWith(4, { rivers: filling })).find((r) => r.id === "rivers")!;
+    assert.equal(forward.direction, null);
+    assert.ok(forward.baseline !== null && forward.guided === null);
+    const reverse = buildComparison(runWith(0, { rivers: filling }), runWith(4, { rivers: numeric })).find((r) => r.id === "rivers")!;
+    assert.equal(reverse.direction, null);
+    assert.ok(reverse.baseline === null && reverse.guided !== null);
+    assert.equal(estimateIds(runWith(0, { rivers: filling })).includes("rivers"), false, "an unavailable row cannot be answered");
+    assert.equal(estimateIds(runWith(4, { rivers: numeric })).includes("rivers"), true, "a newly eligible row is not blocked");
+  });
+
+  it("keeps the completed comparison as plain values, so exploring another setting cannot change it", () => {
+    const baseline = real(0);
+    const guided = real(4);
+    const frozen = buildComparison(baseline, guided);
+    const snapshot = JSON.parse(JSON.stringify(frozen));
+    guided.rows.ocean.status = "still_filling"; // later state changes under the comparison
+    guided.rows.ocean.annualOutflowM3 = 1;
+    buildComparison(baseline, real(-4));
+    assert.deepEqual(frozen, snapshot);
+  });
+
+  it("judges the student's prediction against the ocean, and withholds a verdict while the ocean has no time", () => {
+    const comparison = buildComparison(real(0), real(4));
+    assert.equal(predictionOutcome("shorter", comparison), true);
+    assert.equal(predictionOutcome("longer", comparison), false);
+    assert.equal(predictionOutcome("same", comparison), false);
+    assert.equal(predictionOutcome("same", comparison, "atmosphere"), true);
+    const ocean = row("ocean", "still_filling", 1e9, 5e5);
+    assert.equal(predictionOutcome("shorter", buildComparison(runWith(0, { ocean }), real(4))), null);
+  });
+
+  it("gives the table's volumes in cubic kilometres and flows in cubic kilometres a year", () => {
+    const ocean = real(0).rows.ocean;
+    assert.ok(Math.abs(stockKm3(ocean)! / 1.3386e9 - 1) < 1e-3);
+    assert.ok(Math.abs(flowKm3PerYear(ocean)! / 4.903e5 - 1) < 1e-3);
+    assert.equal(stockKm3(row("ocean", "unavailable", null, null)), null);
+    assert.equal(flowKm3PerYear(row("ocean", "unavailable", null, null)), null);
+  });
+
+  it("shows the residence time the table needs for any row", () => {
+    assert.deepEqual(residenceOf(real(0).rows.ocean), { value: 2730, unit: "years" });
+    assert.equal(residenceOf(real(0).rows.lakes), null);
+  });
+});
