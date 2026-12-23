@@ -70,7 +70,6 @@ INTERVAL_SENSITIVE = "interval_sensitive"
 EMPTY = "empty"
 NO_OUTFLOW = "no_outflow"
 UNAVAILABLE = "unavailable"
-NOT_MODELLED = "not_modelled"
 
 
 def balance_tolerance_m3(inputs_m3: float, exits_m3: float) -> float:
@@ -272,6 +271,11 @@ class AtmosphereAnnual:
         if self.stock_m3 <= 0.0 or self.outflow_m3_per_year <= 0.0:
             return None
         return self.stock_m3 / self.outflow_m3_per_year
+
+    @property
+    def evaporation_m3_per_year(self) -> float:
+        """Mean evaporation into the air, reported beside the outflow it balances."""
+        return float(np.mean([s.evaporation_m3_per_year for s in self.seasons])) if self.seasons else 0.0
 
     @property
     def residence_days(self) -> float | None:

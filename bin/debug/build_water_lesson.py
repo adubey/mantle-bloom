@@ -40,6 +40,9 @@ ROW_LABELS = {
     "ice": "Glaciers and ice sheets",
 }
 KM3 = 1.0e9
+# Plan amendment v2.1: the guided experiment is visible when the ocean's displayed residence time
+# changes by at least this share (fixed before the second pilot, #1220).
+OCEAN_VISIBLE_CHANGE = 0.05
 
 
 def _git_revision() -> str:
@@ -82,6 +85,19 @@ def table(results: list[rr.ScenarioResult]) -> str:
     return "\n".join(lines)
 
 
+def breakdown(result: rr.ScenarioResult) -> str:
+    """Where each reservoir's water goes (km³/yr) and its longer-interval check, for the evidence."""
+    lines = [f"{result.change_pct:+g}% sunlight (multiplier {result.solar_multiplier:.4f} from saved "
+             f"{result.saved_solar_multiplier:.4f}; {result.interval_years:g}-year hydrology, "
+             f"{result.longer_interval_years or 0:g}-year check)"]
+    for key, label in ROW_LABELS.items():
+        row = result.rows[key]
+        parts = ", ".join(f"{name} {value / KM3:,.4g}" for name, value in row.components_m3_per_year.items())
+        longer = "" if row.longer_residence_years is None else f"; longer-interval time {row.longer_residence_years:.4g} y"
+        lines.append(f"  {label}: {parts}{longer}")
+    return "\n".join(lines)
+
+
 def _args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--save", type=Path, required=True, help="saved world (.bloom) to read")
@@ -117,13 +133,21 @@ def main() -> int:
         results.append(result)
     print()
     print(table(results))
+    print()
+    print("\n".join(breakdown(r) for r in results))
     base, changed = results
-    days = lambda row: None if row.residence_years is None else row.residence_years * rs.DAYS_PER_YEAR  # noqa: E731
-    a0, a1 = days(base.rows["atmosphere"]), days(changed.rows["atmosphere"])
-    if a0 is not None and a1 is not None:
-        shown = round(a1, 1) - round(a0, 1)
-        print(f"\natmosphere {a0:.3f} -> {a1:.3f} model days; displayed difference {shown:+.1f} days "
-              f"(visible if |difference| >= 0.2)")
+    air0, air1 = (r.rows["atmosphere"].residence_years for r in (base, changed))
+    if air0 is not None and air1 is not None:
+        a0, a1 = air0 * rs.DAYS_PER_YEAR, air1 * rs.DAYS_PER_YEAR
+        print(f"\natmosphere {a0:.3f} -> {a1:.3f} model days; displayed difference {round(a1, 1) - round(a0, 1):+.1f} days "
+              "(reported, not the guided target after the v2.1 amendment)")
+    ocean0, ocean1 = (r.rows["ocean"] for r in (base, changed))
+    if ocean0.residence_years and ocean1.residence_years:
+        shown0, shown1 = round(ocean0.residence_years), round(ocean1.residence_years)
+        change = (shown1 - shown0) / shown0
+        verdict = "PASS" if abs(change) >= OCEAN_VISIBLE_CHANGE and ocean0.status == ocean1.status == rs.QUALIFIED else "FAIL"
+        print(f"ocean {shown0} -> {shown1} years displayed ({change:+.1%}); guided-target rule "
+              f"|change| >= {OCEAN_VISIBLE_CHANGE:.0%} and qualified at both settings: {verdict}")
     if args.out:
         payload = {
             "save": {"name": args.save.name, "sha256": sha},

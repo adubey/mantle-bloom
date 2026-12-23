@@ -39,23 +39,23 @@ def test_two_consecutive_converged_comparisons_and_three_passes_are_required():
     quiet = [_pass(i, 1e-4) for i in range(3)]
     assert rr.converged(quiet)
     assert not rr.converged(quiet[:2])  # fewer than MIN_PASSES
-    assert not rr.converged([_pass(0, 1e-4), _pass(1, 1e-4), _pass(2, 5e-3)])  # rain still moving
-    assert not rr.converged([_pass(0, None), _pass(1, 5e-3), _pass(2, 1e-4)])  # first comparison fails
+    assert not rr.converged([_pass(0, 1e-4), _pass(1, 1e-4), _pass(2, 1e-2)])  # rain still moving
+    assert not rr.converged([_pass(0, None), _pass(1, 1e-2), _pass(2, 1e-4)])  # first comparison fails
     assert rr.converged([_pass(0, None), _pass(1, 1e-4), _pass(2, 1e-4)])  # pass 0 has no input to compare
 
 
-def test_atmosphere_must_hold_its_tenth_of_a_day_between_passes():
+def test_atmosphere_must_hold_within_half_a_display_step_between_passes():
     year = 1.0 / rs.DAYS_PER_YEAR
-    stable = [_pass(0, 1e-4, atmosphere=6.00 * year), _pass(1, 1e-4, atmosphere=6.02 * year),
-              _pass(2, 1e-4, atmosphere=6.04 * year)]
-    assert rr.converged(stable)
-    straddles = [_pass(0, 1e-4, atmosphere=6.04 * year), _pass(1, 1e-4, atmosphere=6.06 * year),
-                 _pass(2, 1e-4, atmosphere=6.08 * year)]  # each step < 0.05 day but the display changes
-    assert not rr.converged(straddles)
+    close = [_pass(0, 1e-4, atmosphere=6.04 * year), _pass(1, 1e-4, atmosphere=6.06 * year),
+             _pass(2, 1e-4, atmosphere=6.08 * year)]  # each step under 0.05 day, even across a 0.1-day rounding edge
+    assert rr.converged(close)
+    moving = [_pass(0, 1e-4, atmosphere=6.00 * year), _pass(1, 1e-4, atmosphere=6.06 * year),
+              _pass(2, 1e-4, atmosphere=6.12 * year)]
+    assert not rr.converged(moving)
 
 
-def test_other_residence_times_must_agree_to_half_a_percent_and_their_display():
-    assert rr.converged([_pass(i, 1e-4, rivers=1.001) for i in range(3)])
+def test_other_residence_times_must_agree_to_half_a_percent():
+    assert rr.converged([_pass(i, 1e-4, rivers=1.0 + 0.002 * (i % 2)) for i in range(3)])  # wobble below tolerance
     moving = [_pass(0, 1e-4, rivers=1.000), _pass(1, 1e-4, rivers=1.010), _pass(2, 1e-4, rivers=1.020)]
     assert not rr.converged(moving)
 

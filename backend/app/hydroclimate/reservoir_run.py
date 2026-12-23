@@ -36,9 +36,19 @@ from .coupled_climate import _surface_overlap
 # Fixed before any measurement (#1220). Each of the last two comparisons must meet all of these.
 MIN_PASSES = 3
 MAX_PASSES = 8
-RAIN_L1_TOLERANCE = 1e-3  # relative change of the coarse annual rain field
-ATMOSPHERE_DAYS_TOLERANCE = 0.05  # model days; the displayed 0.1-day value must also hold
-OTHER_RESIDENCE_TOLERANCE = 5e-3  # relative change; the 3-significant-figure display must hold
+# Relative change of the coarse annual rain field between a pass's lagged input and its output.
+# Planned as 0.1%, amended to 0.5% after the ETOPO pilot (#1220): the recycling is a step function of
+# the Koppen class, so a few cells flip class on every pass and the field has a deterministic floor of
+# about 0.2% (identical input gives identical output; damping 0.5 and 0.8 both floor there over 16
+# passes) while every residence time is stable to four digits. The residence-time rules below are the
+# ones the lesson depends on and are unchanged.
+RAIN_L1_TOLERANCE = 5e-3
+# Residence-time tolerances between consecutive passes. Planned with "and the displayed value must be
+# unchanged"; dropped after the second ETOPO pilot (#1220) because a rounding-boundary test fails on
+# changes far inside the tolerance (a river time moving 0.02%, 0.008524 to 0.008526, crossed a 3-figure
+# boundary). The bounds are half a display step for the atmosphere and 0.5% for the others.
+ATMOSPHERE_DAYS_TOLERANCE = 0.05  # model days, half of the 0.1-day display step
+OTHER_RESIDENCE_TOLERANCE = 5e-3  # relative change
 SOLVER_TIER_S3 = "S3"
 ATMOSPHERE_BALANCE_TOLERANCE_S3 = 1e-8
 ATMOSPHERE_BALANCE_TOLERANCE_OTHER = 1e-10
@@ -91,10 +101,6 @@ class ScenarioResult:
     provenance: dict[str, object]
 
 
-def _significant(value: float | None, digits: int = 3) -> float | None:
-    return None if value is None else float(f"{value:.{digits}g}")
-
-
 def _qualified_value(row: Row) -> float | None:
     return row.residence_years if row.status == rs.QUALIFIED else None
 
@@ -112,9 +118,9 @@ def passes_converged(previous: PassRecord, current: PassRecord) -> bool:
             continue
         if key == "atmosphere":
             days_a, days_b = a * rs.DAYS_PER_YEAR, b * rs.DAYS_PER_YEAR
-            if abs(days_a - days_b) >= ATMOSPHERE_DAYS_TOLERANCE or round(days_a, 1) != round(days_b, 1):
+            if abs(days_a - days_b) >= ATMOSPHERE_DAYS_TOLERANCE:
                 return False
-        elif abs(a - b) > OTHER_RESIDENCE_TOLERANCE * max(abs(a), abs(b)) or _significant(a) != _significant(b):
+        elif abs(a - b) > OTHER_RESIDENCE_TOLERANCE * max(abs(a), abs(b)):
             return False
     return True
 
@@ -321,7 +327,9 @@ def _atmosphere_row(read: AtmosphereRead) -> Row:
         status=status, reason="seasonal_mean_ratio" if qualified else "atmospheric_balance",
         residence_years=annual.residence_years if qualified else None,
         notes={"seasonal_days": ", ".join("-" if d is None else f"{d:.4f}" for d in read.seasonal_days),
-               "balance_worst": read.balance_worst, "aggregation": "ratio_of_seasonal_means"},
+               "balance_worst": read.balance_worst, "aggregation": "ratio_of_seasonal_means",
+               "solver_tiers": ", ".join(read.solver_tiers),
+               "evaporation_m3_per_year": annual.evaporation_m3_per_year},
     )
 
 
@@ -414,9 +422,6 @@ def run_scenario(
         longer_rows = {"atmosphere": rows["atmosphere"], "ocean": rows["ocean"]}
         for key in ("rivers", "lakes", "ice"):
             longer_rows[key] = _row_from_interval(key, arm.intervals.get(key), longer_arm.intervals.get(key))
-            longer_rows[key].longer_residence_years = (
-                None if longer_arm.intervals.get(key) is None else longer_arm.intervals[key].residence_years
-            )
     return ScenarioResult(
         change_pct=change_pct, solar_multiplier=multiplier, saved_solar_multiplier=saved_multiplier,
         interval_years=years, longer_interval_years=longer_years, passes=passes,

@@ -205,3 +205,9 @@ def test_ocean_with_no_connected_evaporation_has_no_outflow():
 def test_balance_tolerance_scales_with_throughput_and_has_an_absolute_floor():
     assert r.balance_tolerance_m3(0.0, 0.0) == 1.0
     assert r.balance_tolerance_m3(1e12, 5.0) == pytest.approx(1e4)
+
+
+def test_annual_atmosphere_reports_the_mean_evaporation_beside_its_outflow():
+    wet = r.AtmosphereSeason(stock_m3=10.0, outflow_m3_per_year=100.0, evaporation_m3_per_year=120.0)
+    dry = r.AtmosphereSeason(stock_m3=10.0, outflow_m3_per_year=10.0, evaporation_m3_per_year=20.0)
+    assert r.atmosphere_annual([wet, dry]).evaporation_m3_per_year == 70.0
