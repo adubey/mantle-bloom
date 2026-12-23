@@ -461,6 +461,8 @@ def test_stats_history_is_packed_in_arrays_and_round_trips(stepped_world):
         {"elapsed_years": 0.0, "plate_count": 4, "nullable": None, "nested": {"a": 1.5, "b": 2}},
         {"elapsed_years": 1e6, "plate_count": 5, "nullable": 3.5, "nested": {"a": 2.5}, "extra": "ok"},
         {"elapsed_years": 2e6, "plate_count": 5, "nullable": None, "nested": None},
+        # A climate-off row: null scalar and an empty biome map (#1295).
+        {"elapsed_years": 3e6, "plate_count": 5, "nullable": None, "nested": {}},
     ]
     data = persistence.save_world_bytes(stepped_world)
     with zipfile.ZipFile(io.BytesIO(data)) as zf:

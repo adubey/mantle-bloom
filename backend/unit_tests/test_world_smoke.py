@@ -63,6 +63,7 @@ def test_step_world_populates_hydrology_and_climate_caches(stepped_world):
     assert world.hydrology_cache is not None
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_finish_generation_records_one_seasonal_climate_baseline(monkeypatch):
     from app.hydroclimate import climate
 

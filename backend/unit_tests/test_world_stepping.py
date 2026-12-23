@@ -24,27 +24,49 @@ def test_coupled_motion_returns_zero_displacement_for_empty_plates():
     assert distances[empty.plate_id] == 0.0
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_generate_world_records_baseline_stats_without_leaking_a_climate_cache():
-    # finish_generation's own record_stats(force=True) computes stats.compute_stats once for
-    # the baseline stats_history entry, but must not leave world.climate_cache populated as a
-    # side effect of that -- other code (coastline.py, climate.py's vegetation-transpiration
-    # source) reads climate_cache is None as "no step has run yet."
+    # finish_generation's own record_stats computes stats.compute_stats once for the baseline
+    # stats_history entry, but must not leave world.climate_cache populated as a side effect
+    # of that -- other code (coastline.py, climate.py's vegetation-transpiration source) reads
+    # climate_cache is None as "no step has run yet."
     world = generate_world(seed=10, num_plates=8, cratons_first=False)
     assert len(world.stats_history) == 1
     assert world.stats_history[0]["elapsed_years"] == 0.0
+    assert world.stats_history[0]["land_fraction"] is not None
     assert world.climate_cache is None
 
 
-def test_step_world_skips_recording_stats_when_climate_is_off():
-    # World.record_stats(force=False) (step_world's own call) must not force a fresh climate
-    # computation purely to snapshot stats -- that would defeat simulate_climate_biomes=False
-    # existing to run tectonics-only steps fast. The elapsed_years=0 baseline from generation
-    # is still there (finish_generation always forces it), just nothing gets appended on top.
+@pytest.mark.parametrize("cratons_first", [False, True])
+def test_climate_off_run_records_a_partial_row_every_step_without_solving_climate(monkeypatch, cratons_first):
+    # A climate-off run keeps its ledger/plate history complete (calibration and scoring scripts
+    # read it) but never solves climate for a snapshot, and its climate-grid metrics are null
+    # rather than a frozen grid presented as current (#1295). Generation records the baseline
+    # whether or not it seeded rivers, so both generation paths are covered.
+    world = generate_world(seed=10, num_plates=8, cratons_first=cratons_first)
+    world.simulate_climate_biomes = False
+
+    def refuse(*_args, **_kwargs):
+        raise AssertionError("climate solved while recording stats with climate off")
+
+    monkeypatch.setattr(climate, "compute_climate", refuse)
+    monkeypatch.setattr(climate, "compute_climate_cached", refuse)
+    steps = 3
+    for _ in range(steps):
+        step_world(world, years=1_000_000)
+    assert len(world.stats_history) == steps + 1
+    for row in world.stats_history[1:]:
+        assert row["land_fraction"] is None and row["ocean_fraction"] is None
+        assert row["elevation_mean_m"] is None and row["precipitation_mean_mm"] is None
+        assert row["biome_land_fraction"] == {} and row["land_fraction_stale"] is False
+        assert row["hc_mean_m"] is not None and row["land_fraction_node"] is not None
+        assert row["continental_material_ledger"]
+
+
+def test_a_zero_year_step_records_no_second_history_row():
     world = generate_world(seed=10, num_plates=8, cratons_first=False)
     world.simulate_climate_biomes = False
-    assert len(world.stats_history) == 1
-    step_world(world, years=1_000_000)
-    assert world.climate_cache is None
+    step_world(world, years=0)
     assert len(world.stats_history) == 1
 
 

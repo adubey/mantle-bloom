@@ -249,9 +249,11 @@ interface HistoryStats {
   stdDev: number;
 }
 
-function historyStats(history: WorldStats[], get: (s: WorldStats) => number): HistoryStats | null {
-  if (history.length === 0) return null;
-  const values = history.map(get);
+// Rows with no value (a climate-off step records no climate-grid metrics, GitHub #1295) are
+// left out of the summary rather than counted as 0; null when no row has one.
+function historyStats(history: WorldStats[], get: (s: WorldStats) => number | null): HistoryStats | null {
+  const values = history.map(get).filter((v): v is number => v !== null);
+  if (values.length === 0) return null;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const mean = values.reduce((a, b) => a + b, 0) / values.length;
@@ -379,7 +381,7 @@ function biomeDomainDict(s: WorldStats, domain: BiomeDomain): Record<string, num
 // SimulationTab's Table mode for a plain Metric entry: a run-level historyStats summary (see
 // that component's own comment for why, as opposed to a StatGroup's current-snapshot rows).
 function MetricHistoryRow({ metric, history }: { metric: Metric; history: WorldStats[] }) {
-  const s = historyStats(history, (h) => metric.get(h) ?? 0);
+  const s = historyStats(history, metric.get);
   return (
     <div style={{ marginBottom: 14 }}>
       <div style={{ fontWeight: 600, marginBottom: 4 }}>{metric.label}</div>

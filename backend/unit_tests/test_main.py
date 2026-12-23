@@ -1399,6 +1399,7 @@ def test_stranded_basin_summary_wire_shape():
     assert out["persisted_years"] == 12_400_000.0 and out["steps_seen"] == 124
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_stats_returns_expected_shape(client):
     _post_generate(client, json={"seed": 13, "num_plates": 8, "continental_fraction": 0.5})
     resp = client.get("/world/stats")
@@ -1424,6 +1425,7 @@ def test_stats_returns_expected_shape(client):
     assert math.isclose(sum(body["biome_ocean_fraction"].values()), 1.0, abs_tol=1e-6)
 
 
+@pytest.mark.usefixtures("climate_on")
 def test_stats_history_records_generate_and_each_step_and_survives_save_load(client):
     # The whole point of World.stats_history (see world.py/persistence.py): a save/load round
     # trip should keep the Stats panel's history charts, not silently drop them.
@@ -1450,6 +1452,19 @@ def test_stats_history_records_generate_and_each_step_and_survives_save_load(cli
     reloaded_history = client.get("/world/stats_history").json()
     assert reloaded_history["columns"]["elapsed_years"] == [0.0, 1_000_000.0]
     assert reloaded_history == history
+
+
+def test_stats_history_columns_keep_mixed_full_and_partial_rows_aligned():
+    # A run toggled between climate on and off holds rows with real grid metrics and rows with
+    # null scalars and empty biome maps (#1295); the columnar transfer keeps one entry per row.
+    full = {"elapsed_years": 0.0, "land_fraction": 0.3, "biome_land_fraction": {"Tundra": 1.0}}
+    partial = {"elapsed_years": 1.0, "land_fraction": None, "biome_land_fraction": {}}
+
+    columns = main._columnar_stats_history([full, partial, full])["columns"]
+
+    assert columns["land_fraction"] == [0.3, None, 0.3]
+    assert columns["biome_land_fraction"]["states"] == [2, 1, 2]
+    assert columns["biome_land_fraction"]["columns"] == {"Tundra": [1.0, None, 1.0]}
 
 
 def test_save_then_load_round_trips_the_exact_world_state(client):

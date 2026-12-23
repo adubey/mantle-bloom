@@ -598,8 +598,10 @@ feeds, caches and checkpoint. The simulation model itself stays per-`World` as b
   message), capped at `MAX_EVENT_LOG_LENGTH = 200` entries. Appended to via `World.log_event`.
 - `stats_history: list[dict]` -- one `stats.compute_stats(self)` snapshot per real advance
   (generation, then every step), for the Stats panel's history charts. Deliberately
-  uncapped, unlike `events` above. Appended to via `World.record_stats` (skipped, not forced,
-  when climate wasn't computed this step -- see that method's own docstring), exposed via
+  uncapped, unlike `events` above. Appended to via `World.record_stats` on every step; a world
+  with `simulate_climate_biomes` off records a partial row, with exact node-derived metrics and
+  null climate-grid metrics, because its cached grid describes an earlier plate geometry
+  (#1295; see that method's own docstring). Exposed via
   `GET /worlds/{world_id}/stats_history`; persisted in every saved `.mbworld` so a Load restores the
   charts instead of resetting them to empty, unlike the stateless `GET /worlds/{world_id}/stats` snapshot.
 - `climate_cache`/`hydrology_cache` -- this step's climate/flow-routing snapshot, populated

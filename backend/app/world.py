@@ -697,23 +697,21 @@ class World:
         if len(self.events) > MAX_EVENT_LOG_LENGTH:
             del self.events[: len(self.events) - MAX_EVENT_LOG_LENGTH]
 
-    def record_stats(self, force: bool = False) -> None:
+    def record_stats(self) -> None:
         """Append this instant's `stats.compute_stats(self)` snapshot to `stats_history` --
-        called once at the end of `finish_generation` (`force=True`) and once at the end of
+        called once at the end of `finish_generation` and once at the end of
         every `step_world` (see `stats_history`'s own comment for why this lives on World at
         all now). Deduped by `elapsed_years`, the same guard the frontend's own client-side
         accumulation used to apply, so a `years=0` step (or any other call that leaves
         elapsed_years unchanged) doesn't pile up a redundant entry.
 
-        `stats.compute_stats` reads `climate.compute_climate_cached`, which computes a fresh
-        (~50ms) climate snapshot on demand whenever `climate_cache` is empty rather than ever
-        skipping it -- fine as a one-time generation cost (`force=True`, unconditionally), but
-        *not* something an ordinary step should trigger purely to record a stats snapshot: a
-        `simulate_climate_biomes=False` run deliberately skips climate every step to run fast,
-        and `climate_cache is None` the whole time it does, so `step_world`'s own call
-        (`force=False`) simply skips recording rather than undoing that skip's whole point.
+        A world with `simulate_climate_biomes` off records a partial row: the node-derived metrics
+        (crust, mantle, plates, ledgers, cratons) are exact and the climate-grid metrics are
+        null, because `stats.compute_stats` doesn't read the climate cache for such a world (its
+        grid describes an earlier plate geometry, #1295). That keeps a climate-off run's history
+        and ledger series complete without ever solving climate for a snapshot.
 
-        A `force=True` call that finds `climate_cache` still empty (generation) restores it to
+        A call that finds `climate_cache` still empty (generation of a climate-on world) restores it to
         `None` afterward -- `compute_climate_cached` itself stashes whatever it computes back
         onto `world.climate_cache` as a side effect, and several call sites elsewhere
         (coastline.py, coupled_climate.py's rainfall recycling) read `climate_cache is
@@ -722,8 +720,6 @@ class World:
 
         A local import: stats.py imports World for its own type hint, so importing it back at
         module scope here would be circular."""
-        if not force and self.climate_cache is None:
-            return
         from . import stats
 
         if self.stats_history and self.stats_history[-1]["elapsed_years"] == self.elapsed_years:
@@ -1384,7 +1380,7 @@ def finish_generation(world: World, log_message: str, initialize_rivers: bool = 
     cratons.ensure_initialized(world)
     contact_fronts.ensure_fronts(world)
     world.log_event(log_message)
-    world.record_stats(force=True)  # the elapsed_years=0 baseline entry -- see World.stats_history
+    world.record_stats()  # the elapsed_years=0 baseline entry -- see World.stats_history
 
 
 def _clamp_column_caps(world: World) -> None:

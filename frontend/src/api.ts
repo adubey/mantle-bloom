@@ -470,8 +470,11 @@ export interface WorldStats {
   // Buoyant-crust ledger by source (backend app/terranes.py): arc/plume_head/plume_tail,
   // each with the balance accounts. Absent before the ledger existed.
   buoyant_crust_ledger_km3?: Record<string, Record<string, number>>;
-  land_fraction: number;
-  ocean_fraction: number;
+  // The climate-grid metrics below (land/ocean fraction, elevation, temperature, precipitation,
+  // biomes) are null, or `{}` for the biome maps, on a row recorded while climate was off: the
+  // cached grid then describes an earlier plate geometry, so it isn't reported (GitHub #1295).
+  land_fraction: number | null;
+  ocean_fraction: number | null;
   // Raw `elevation > sea_level_m` node fraction -- unlike land_fraction/ocean_fraction above,
   // not connectivity-aware and not cos(lat)-weighted, but always reflects the current world
   // rather than a possibly-frozen hydrology cache (see land_fraction_stale below and backend
@@ -508,10 +511,10 @@ export interface WorldStats {
   ocean_temperature_max_c: number | null;
   ocean_temperature_mean_c: number | null;
   ocean_temperature_std_c: number | null;
-  precipitation_min_mm: number;
-  precipitation_max_mm: number;
-  precipitation_mean_mm: number;
-  precipitation_std_mm: number;
+  precipitation_min_mm: number | null;
+  precipitation_max_mm: number | null;
+  precipitation_mean_mm: number | null;
+  precipitation_std_mm: number | null;
   // Percent of *land* cells (0 to 1 each) in each Köppen land class (see backend
   // app/biomes.py) -- the pelagic ocean classes are never keys here (always 0% of land, by
   // construction) and the dict is `{}` entirely when there are no land cells at all.

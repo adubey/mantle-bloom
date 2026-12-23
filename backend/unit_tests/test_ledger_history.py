@@ -127,3 +127,16 @@ def test_old_save_without_new_terminal_accounts_treats_them_as_zero():
     flux, = ledger_history.summarize(history)["continental_fluxes"]
 
     assert flux["sinks_km3_per_yr"] == pytest.approx(0.1)
+
+
+def test_climate_off_rows_without_a_land_fraction_still_summarize_and_print(capsys):
+    # A climate-off run records null climate-grid metrics but a complete ledger (#1295): the
+    # summary keeps every sample and the printed table shows a dash instead of crashing.
+    history = [{**_row(myr), "land_fraction": None} for myr in (0, 500, 1000)]
+
+    summary = ledger_history.summarize(history)
+    ledger_history._print(summary)
+
+    assert [row["land_fraction"] for row in summary["checkpoints"]] == [None] * len(summary["checkpoints"])
+    first_line = capsys.readouterr().out.splitlines()[2]
+    assert first_line.split()[4] == "-"

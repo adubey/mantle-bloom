@@ -229,6 +229,8 @@ def compute_outcome_stats(world: World) -> dict:
     same as the live app's own Stats panel vs. Elevation-view legend never are either."""
     snapshot = stats.compute_stats(world)
     land_fraction = snapshot["land_fraction"]
+    if land_fraction is None:
+        raise RuntimeError("the sweep's land and ice outcomes need a world that simulates climate (#1295)")
     # biomes.BIOME_NAMES holds display names ("Ice Cap"), not the Koppen letter code -- look the
     # key up via biomes.ICE_CAP rather than hardcoding "EF" (confirmed by hand this actually
     # matters: a first pass of this sweep silently read 0.0 for every one of 660 records because

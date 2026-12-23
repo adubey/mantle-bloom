@@ -143,7 +143,7 @@ def main() -> None:
             mean_o = r["erosion_other_m"] / r["n_other"] if r["n_other"] else 0.0
             print(
                 f"{r['step']:>4} {r['total_continental_crust_volume_km3']:>14.4e} "
-                f"{r['land_volume_above_sea_km3']:>14.4e} {r['isostatic_debt_km3']:>18.4e} {r['land_fraction']*100:>5.1f}% "
+                f"{r['land_volume_above_sea_km3']:>14.4e} {r['isostatic_debt_km3']:>18.4e} {(r['land_fraction'] or 0.0)*100:>5.1f}% "
                 f"{r['volcanic_added_m']:>13.3e} {r['erosion_volcano_m']:>12.3e} {r['erosion_other_m']:>13.3e} "
                 f"{mean_v:>15.4f} {mean_o:>16.4f} {r['n_volcano']:>7} {r['n_other']:>8}"
             )

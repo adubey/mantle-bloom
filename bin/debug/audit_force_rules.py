@@ -358,7 +358,8 @@ def summarize(tap: Tap) -> dict:
         "order": tap.order,
         "band_rows": tap.band_rows,
         "final_state": {
-            "land_fraction": float(stats.compute_stats(tap.world)["land_fraction"]),
+            # None for a world that doesn't simulate climate: it has no current climate grid (#1295).
+            "land_fraction": stats.compute_stats(tap.world)["land_fraction"],
             "continental_hc_m_p10_p50_p90_p99": percentiles(continental_hc),
             "continental_hm_m_p10_p50_p90_p99": percentiles(continental_hm),
             "continental_nodes": len(continental_hc),
