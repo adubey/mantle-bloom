@@ -126,6 +126,15 @@ export function parseWaterBody(body: unknown): WaterRun {
 
 // Two answers belong to one run only if they came from the same dataset; a deploy in the middle of a lesson can
 // swap it, and mixing the two would put numbers from different models in one table.
+// The prepared stop nearest `value`, a tie going to the stop nearer today's sunlight (the smaller magnitude), as the
+// server snaps. The page and the hook use it to know which answer a raw slider value will get.
+export function nearestStop(value: number, stops: readonly number[]): number {
+  return stops.reduce((best, stop) => {
+    const gap = Math.abs(stop - value) - Math.abs(best - value);
+    return gap < 0 || (gap === 0 && Math.abs(stop) < Math.abs(best)) ? stop : best;
+  });
+}
+
 export function sameDataset(a: DatasetId, b: DatasetId): boolean {
   return a.id === b.id && a.schemaVersion === b.schemaVersion && a.fingerprint === b.fingerprint;
 }
@@ -218,14 +227,16 @@ export function compareDisplayed(before: Residence, after: Residence): Direction
 }
 
 // Whether a typed answer is the row's quotient, in the unit the row is shown in: within ANSWER_TOLERANCE of the
-// unrounded value, or equal to it rounded to a whole number, a tenth or a hundredth (a student who writes 4 days
-// for 3.8 has rounded, not erred). Feedback only: the lesson never makes a right answer a condition of going on.
+// unrounded value, or equal to it rounded to a whole number (for a time of 2 or more), a tenth or a hundredth
+// (a student who writes 4 days for 3.8 has rounded, not erred). Feedback only: the lesson never makes a right answer a condition of going on.
 export function answerMatches(typed: number, row: ReservoirRow): boolean {
   const years = estimateYears(row);
   if (years === null || !Number.isFinite(typed) || typed <= 0) return false;
   const truth = displayResidence(years).unit === "days" ? years * DAYS_PER_YEAR : years;
   if (Math.abs(typed - truth) <= ANSWER_TOLERANCE * truth) return true;
-  return [0, 1, 2].some((places) => Math.abs(typed - Number(truth.toFixed(places))) < 1e-9);
+  // Rounding to a whole number is only a rounding of a time of a couple of units or more (1 is not 1.45 or 0.6).
+  const places = truth >= 2 ? [0, 1, 2] : [1, 2];
+  return places.some((p) => Math.abs(typed - Number(truth.toFixed(p))) < 1e-9);
 }
 
 // --- gates and the comparison -------------------------------------------------------------------------------

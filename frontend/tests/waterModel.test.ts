@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   ANSWER_TOLERANCE, DAYS_PER_YEAR, RESERVOIR_IDS, answerMatches, answersEntered, availability, buildComparison, compareDisplayed,
-  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, parseWaterBody, predictionOutcome, residenceOf, roundSig,
+  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, nearestStop, parseWaterBody, predictionOutcome, residenceOf, roundSig,
   sameDataset, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
 } from "../src/lessons/water/waterModel";
 
@@ -151,6 +151,13 @@ describe("the student's arithmetic", () => {
   });
 });
 
+describe("the prepared stops", () => {
+  const stops = [-4, -2, 0, 2, 4];
+  it("snaps a raw value to the nearest stop the way the server does, a tie going toward today's sunlight", () => {
+    assert.deepEqual([-9, -3, -2.4, -1, 0.4, 1, 1.2, 3, 3.1, 9].map((v) => nearestStop(v, stops)), [-4, -2, -2, 0, 0, 0, 2, 2, 4, 4]);
+  });
+});
+
 describe("answers and gates", () => {
   const run = real(0);
 
@@ -177,6 +184,9 @@ describe("answers and gates", () => {
     assert.ok(answerMatches(3.8, run.rows.rivers));
     assert.ok(answerMatches(6, run.rows.atmosphere));
     assert.ok(!answerMatches(5, run.rows.rivers));
+    const quick = row("rivers", "qualified", 1.45, 365.25); // 1.45 days: whole-number rounding is not a match
+    assert.ok(!answerMatches(1, quick), "1 is not 1.45");
+    assert.ok(answerMatches(1.4, quick) && answerMatches(1.45, quick));
   });
 
   it("needs an answer, right or not, for every row that has an estimate except the worked example", () => {
@@ -184,8 +194,8 @@ describe("answers and gates", () => {
     const wrong: Partial<Record<ReservoirId, number>> = { atmosphere: 1, ocean: 1, rivers: 1 };
     assert.ok(answersEntered(run, wrong), "a wrong answer does not stop the student going on");
     assert.ok(answersEntered(run, { ...wrong, lakes: 1 }), "a typed value for a row without an estimate is ignored");
-    assert.ok(answersEntered(run, { ocean: 5, rivers: 5 }, "atmosphere"), "the worked example needs no answer from the student");
-    assert.ok(!answersEntered(run, { ocean: 5 }, "atmosphere"));
+    assert.ok(answersEntered(run, { atmosphere: 5, ocean: 5 }, "rivers"), "the worked example needs no answer from the student");
+    assert.ok(!answersEntered(run, { ocean: 5 }, "rivers"));
     for (const id of estimateIds(run)) {
       const rest = { ...wrong };
       delete rest[id];

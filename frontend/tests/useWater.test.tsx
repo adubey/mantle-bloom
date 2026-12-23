@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { StrictMode } from "react";
 import { afterEach, describe, it } from "node:test";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { RESERVOIR_IDS, parseWaterBody, type WaterRun } from "../src/lessons/water/waterModel";
+import { RESERVOIR_IDS, nearestStop, parseWaterBody, type WaterRun } from "../src/lessons/water/waterModel";
 import { WARM_SUNLIGHT, useWater, waterApi, type WaterApi } from "../src/lessons/water/useWater";
 
 afterEach(cleanup);
@@ -110,6 +110,58 @@ describe("useWater", () => {
     await waitFor(() => assert.match(result.current.error ?? "", /incomplete/));
     assert.equal(result.current.run, null, "today's sunlight is not satisfied by the guided answer");
     assert.equal(result.current.baseline, null);
+  });
+
+  it("accepts the server's nearest-stop answer for a raw selector value, and asks for the stop itself", async () => {
+    const asked: number[] = [];
+    // A server that snaps, as `snap_water_sunlight` does: an unprepared value is answered with the nearest stop.
+    const snapping: WaterApi = { run: async (stop) => { asked.push(stop); return fake(nearestStop(stop, [-4, -2, 0, 2, 4])); } };
+    const { result } = renderHook(() => useWater(snapping));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    act(() => result.current.setSunlight(3)); // a tie: the stop nearer today's sunlight
+    await waitFor(() => assert.equal(result.current.run?.sunlight, 2));
+    assert.equal(result.current.error, null);
+    act(() => result.current.setSunlight(2));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, 2));
+    act(() => result.current.setSunlight(2.4));
+    await waitFor(() => assert.equal(result.current.run?.sunlight, 2));
+    assert.deepEqual(asked.filter((s) => s === 2 || s === 3 || s === 2.4), [2], "3, 2 and 2.4 share one request for stop 2");
+  });
+
+  it("refuses an answer for a stop that is not the nearest to the one asked for", async () => {
+    const wrong: WaterApi = { run: async (stop) => fake(stop === 0 ? 0 : stop === 4 ? 4 : 2) };
+    const { result } = renderHook(() => useWater(wrong));
+    await waitFor(() => assert.equal(result.current.warmed, 2));
+    act(() => result.current.setSunlight(-4)); // answered with stop 2
+    await waitFor(() => assert.match(result.current.error ?? "", /incomplete/));
+    assert.equal(result.current.run, null);
+  });
+
+  it("keeps a warm-up failure when the student moves to a setting already loaded, and clears a selector failure", async () => {
+    const flaky: WaterApi = { run: async (stop) => { if (stop === 4 || stop === -2) throw new Error(`no ${stop}`); return fake(stop); } };
+    const { result } = renderHook(() => useWater(flaky));
+    await waitFor(() => assert.match(result.current.error ?? "", /no 4/));
+    act(() => result.current.setSunlight(-2));
+    await waitFor(() => assert.match(result.current.error ?? "", /no -2/));
+    act(() => result.current.setSunlight(0)); // already loaded: the selector's failure goes, the guided one stays
+    await waitFor(() => assert.match(result.current.error ?? "", /no 4/));
+    assert.equal(result.current.guided, null);
+    assert.equal(result.current.run?.sunlight, 0);
+  });
+
+  it("does not send a second request for a setting that is still on its way when retry is pressed", async () => {
+    const asked: number[] = [];
+    const gate = deferred<void>();
+    const slow: WaterApi = { run: async (stop) => { asked.push(stop); if (stop === 4) await gate.promise; if (stop === -2) throw new Error("429"); return fake(stop); } };
+    const { result } = renderHook(() => useWater(slow));
+    await waitFor(() => assert.deepEqual(asked, [0, 4]));
+    act(() => result.current.setSunlight(-2));
+    await waitFor(() => assert.match(result.current.error ?? "", /429/));
+    act(() => result.current.retry());
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    assert.equal(asked.filter((s) => s === 4).length, 1, "the slow guided request is not asked for again");
+    gate.resolve();
+    await waitFor(() => assert.equal(result.current.guided?.sunlight, 4));
   });
 
   it("reports a failed first load and recovers on retry", async () => {
@@ -257,8 +309,10 @@ describe("waterApi", () => {
   it("gives up with the lesson's message when the second answer is incomplete too, or the server fails", async () => {
     globalThis.fetch = (async () => new Response(JSON.stringify({}))) as typeof fetch;
     await assert.rejects(waterApi.run(0), /incomplete/);
-    globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
+    let fetches = 0;
+    globalThis.fetch = (async () => { fetches += 1; return new Response("down", { status: 503 }); }) as typeof fetch;
     await assert.rejects(waterApi.run(0), /503/);
+    assert.equal(fetches, 1, "a server error is reported at once, not asked for again past the cache");
   });
 
   it("goes straight past the browser's cache when asked for a fresh answer", async () => {

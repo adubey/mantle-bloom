@@ -117,7 +117,7 @@ export function useRiverRun(api: RiverApi = riverApi, warm: number[] = WARM_CHAN
   useEffect(() => {
     let live = true;
     void warmInOrder(warm, () => !live || !alive.current, (value) => known.current[value] !== undefined, load).then((failed) => {
-      if (failed) setError(String(failed.error));
+      if (failed && live && alive.current) setError(String(failed.error));
     });
     return () => {
       live = false;

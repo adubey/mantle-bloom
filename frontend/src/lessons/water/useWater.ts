@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE } from "../../api";
 import { t } from "../i18n";
 import { warmInOrder } from "../warmUp";
-import { parseWaterBody, sameDataset, type WaterRun } from "./waterModel";
+import { nearestStop, parseWaterBody, sameDataset, type WaterRun } from "./waterModel";
 
 export interface WaterApi {
   // `fresh` asks past the browser's cache, which a run that met a different dataset needs: the cached answers are what
@@ -26,12 +26,13 @@ async function fetchBody(sunlight: number, cache: RequestCache, signal?: AbortSi
 
 export const waterApi: WaterApi = {
   async run(sunlight, signal, fresh = false) {
-    if (fresh) return parseWaterBody(await fetchBody(sunlight, "reload", signal));
+    // A failed request (the server answering 503, 429, the network down) is reported as it is; only an answer the page
+    // cannot read is asked for again, because that is what an out-of-date copy kept by the browser looks like.
+    const first = await fetchBody(sunlight, fresh ? "reload" : "default", signal);
     try {
-      return parseWaterBody(await fetchBody(sunlight, "default", signal));
+      return parseWaterBody(first);
     } catch (err) {
-      if (signal?.aborted) throw err;
-      // An out-of-date answer may have been kept by the browser: ask once more past its cache.
+      if (fresh || signal?.aborted) throw err;
       return parseWaterBody(await fetchBody(sunlight, "reload", signal));
     }
   },
@@ -66,6 +67,7 @@ export interface WaterView {
   reload: () => void;
 }
 
+// `api` must be stable between renders (a module constant or memoised): a new object restarts the warm-up.
 export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUNLIGHT): WaterView {
   // Compared by value, so a caller that passes a fresh array each render does not restart the warm-up.
   const warmKey = warmList.join(",");
@@ -74,13 +76,20 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
   const [sunlight, setSunlight] = useState(warm[0] ?? 0);
   const [runs, setRuns] = useState<Record<number, WaterRun>>({});
   const [lastShown, setLastShown] = useState<WaterRun | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The selector's failure and the warm-up's are kept apart: choosing another setting clears the first, and only a retry
+  // or a reload clears the second, so a guided answer that failed to load is not forgotten when the student moves on.
+  const [selectError, setSelectError] = useState<string | null>(null);
+  const [warmError, setWarmError] = useState<string | null>(null);
+  const error = selectError ?? warmError;
   const [incompatible, setIncompatible] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
   const inflight = useRef(new Map<number, Promise<WaterRun>>());
   const known = useRef(runs);
   known.current = runs;
+  // The stops of the first answer accepted: which prepared setting a raw selector value will be answered with.
+  const stops = useRef<number[] | null>(null);
+  const keyFor = useCallback((value: number): number => (stops.current ? nearestStop(value, stops.current) : value), []);
   // The first dataset this run accepted; later answers must match it.
   const reference = useRef<WaterRun | null>(null);
   // Set once a run has met a different dataset or been reloaded: every later request skips the browser's cache.
@@ -88,23 +97,29 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
   const aborter = useRef(new AbortController());  // replaced on mount; aborted on unmount and reload
 
   // One request per setting at a time, whoever asks: the warm-up or the selector.
-  const load = useCallback((value: number): Promise<WaterRun> => {
+  const load = useCallback((requested: number): Promise<WaterRun> => {
+    // Asked for a setting the server will snap: ask for the stop itself once the stops are known, so 3 and 4 share one.
+    const value = stops.current ? nearestStop(requested, stops.current) : requested;
     let pending = inflight.current.get(value);
     if (!pending) {
       const signal = aborter.current.signal;
       pending = api.run(value, signal, fresh.current).then((got) => {
         // A request from before a reload or an unmount must not write into the run that replaced it.
         if (signal.aborted) throw new DOMException("aborted", "AbortError");
-        // An answer for another setting than the one asked for must not satisfy this one.
-        if (got.sunlight !== value) throw new Error(t("error.incomplete"));
-        if (reference.current === null) reference.current = got;
+        // The server answers with the prepared stop nearest the one asked for. An answer for any other stop must not
+        // satisfy this one: it would put another setting's numbers under today's name.
+        if (got.sunlight !== nearestStop(value, got.stops)) throw new Error(t("error.incomplete"));
+        if (reference.current === null) {
+          reference.current = got;
+          stops.current = got.stops;
+        }
         if (!sameDataset(reference.current.dataset, got.dataset)) {
           fresh.current = true;
           if (alive.current) setIncompatible(true);
           throw new Error(t("water.error.incompatible"));
         }
-        // Keyed by the setting that was asked for, which is the one the server snapped it to.
-        if (alive.current) setRuns((prev) => ({ ...prev, [value]: got }));
+        // Keyed by the stop the answer is for.
+        if (alive.current) setRuns((prev) => ({ ...prev, [got.sunlight]: got }));
         return got;
       });
       const mine = pending;
@@ -133,32 +148,34 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
 
   // The selector's setting.
   useEffect(() => {
-    if (known.current[sunlight] !== undefined || incompatible) return;
-    setError(null);
+    setSelectError(null);
+    if (known.current[keyFor(sunlight)] !== undefined || incompatible) return;
     load(sunlight).catch((err) => {
-      if (alive.current && !isAbort(err)) setError(messageOf(err));
+      if (alive.current && !isAbort(err)) setSelectError(messageOf(err));
     });
-  }, [sunlight, attempt, load, incompatible]);
+  }, [sunlight, attempt, load, incompatible, keyFor]);
 
   // The warm-up, one setting after another, stopping at the first error.
   useEffect(() => {
     let live = true;
-    void warmInOrder(warm, () => !live || !alive.current, (value) => known.current[value] !== undefined, load).then((failed) => {
-      if (failed && live && alive.current && !isAbort(failed.error)) setError(messageOf(failed.error));
+    void warmInOrder(warm, () => !live || !alive.current, (value) => known.current[keyFor(value)] !== undefined, load).then((failed) => {
+      if (failed && live && alive.current && !isAbort(failed.error)) setWarmError(messageOf(failed.error));
     });
     return () => {
       live = false;
     };
-  }, [warm, attempt, load]);
+  }, [warm, attempt, load, keyFor]);
 
-  const run = runs[sunlight] ?? null;
+  const run = runs[keyFor(sunlight)] ?? null;
   useEffect(() => {
     if (run) setLastShown(run);
   }, [run]);
 
   const retry = useCallback(() => {
-    inflight.current.clear();
-    setError(null);
+    // The requests still in flight are kept (a second one for the same setting would break "one at a time");
+    // the ones that failed removed themselves.
+    setSelectError(null);
+    setWarmError(null);
     setAttempt((n) => n + 1);
   }, []);
   // A clean start: forget every answer and the dataset they came from.
@@ -171,7 +188,9 @@ export function useWater(api: WaterApi = waterApi, warmList: number[] = WARM_SUN
     known.current = {};
     setRuns({});
     setLastShown(null);
-    setError(null);
+    setSelectError(null);
+    setWarmError(null);
+    stops.current = null;
     setIncompatible(false);
     setAttempt((n) => n + 1);
   }, []);
