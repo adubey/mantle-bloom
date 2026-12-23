@@ -920,6 +920,16 @@ export default function App() {
     }
   }, []);
 
+  // The biome image on screen is dropped the moment the climate goes, not when the terrain
+  // replacing it arrives: for that wait it would sit under the wrong legend (#1295).
+  useEffect(() => {
+    const shown = shownRenderViewRef.current;
+    if (climateAvailability !== "available" && shown !== null && viewNeedsClimate(shown)) {
+      shownRenderViewRef.current = null;
+      setRenderData(null);
+    }
+  }, [climateAvailability]);
+
   // Each refresh below captures the selected world up front and drops its response
   // when the selection moved on mid-flight (#563 S7): without the guard, a slow
   // response for the old world would paint over the newly selected one.
@@ -1075,12 +1085,19 @@ export default function App() {
     tuning?: Partial<TuningMultipliers>;
   }>({});
   const lastControlsRef = useRef<ControlsState | null>(null);
+  // Counts the edits sent and the steps and loads that have landed, so a Controls response that has
+  // been overtaken can tell and stop (GitHub #1295).
+  const controlsEpochRef = useRef(0);
   const applyPlanetControlsState = useCallback((controls: ControlsState) => {
     lastControlsRef.current = controls;
-    setAppliedClimate({ worldId: worldIdRef.current, on: controls.simulate_climate_biomes });
-    // Another tab's change shows in the Controls checkbox too, unless an edit of this tab's own
-    // is waiting to be sent.
-    if (pendingControlsRef.current.simulateClimateBiomes === undefined) setSimulateClimateBiomes(controls.simulate_climate_biomes);
+    // A `pending` response carries edits queued behind a recording, merged over the live values:
+    // they are not applied yet, so they stay out of what the map follows.
+    if (!controls.pending) {
+      setAppliedClimate({ worldId: worldIdRef.current, on: controls.simulate_climate_biomes });
+      // Another tab's change shows in the Controls checkbox too, unless an edit of this tab's own
+      // is waiting to be sent.
+      if (pendingControlsRef.current.simulateClimateBiomes === undefined) setSimulateClimateBiomes(controls.simulate_climate_biomes);
+    }
     setPlanetLive(planetValuesFromControls(controls));
     setPlanetDiagnostics(controls);
     setSeaLevelM(controls.sea_level_m);
@@ -1111,6 +1128,10 @@ export default function App() {
       }
       const payload = pendingControlsRef.current;
       pendingControlsRef.current = {};
+      // Whatever this edit leads to is dropped if another edit, a step or another world
+      // overtakes it: a response that was overtaken describes a state that no longer holds.
+      const epoch = ++controlsEpochRef.current;
+      const overtaken = () => worldIdRef.current !== initiatingWorldId || controlsEpochRef.current !== epoch;
       try {
         const res = await updateControls(initiatingWorldId!, payload);
         if (worldIdRef.current !== initiatingWorldId) return;
@@ -1121,15 +1142,13 @@ export default function App() {
           // The edit may have changed whether the world has a current climate (#1295): take the
           // server's word, which is what turning climate on waits for.
           const fresh = await fetchWorldSummary(initiatingWorldId!).catch(() => null);
-          if (worldIdRef.current !== initiatingWorldId) return;
-          // Only the availability (and what it was computed at) is taken, and never from a
-          // summary older than the one held: a step may have landed meanwhile.
-          if (fresh) {
-            setSummary((prev) => (prev && prev.world_id === fresh.world_id && fresh.elapsed_years >= prev.elapsed_years ? fresh : prev));
-          }
-          // Without a fresh summary the held one still names the world's availability.
-          const known = fresh ?? summaryRef.current;
-          const view = known && known.world_id === initiatingWorldId ? effectiveViewFor(known, res.simulate_climate_biomes) : mapViewRef.current;
+          if (overtaken()) return;
+          // Never taken from a summary older than the one held: a step may have landed meanwhile.
+          const held = summaryRef.current;
+          const accepted = fresh && held && held.world_id === fresh.world_id && fresh.elapsed_years >= held.elapsed_years ? fresh : held;
+          if (accepted && accepted !== held) setSummary(accepted);
+          // The summary in force names the world's availability, with the toggle just applied.
+          const view = accepted && accepted.world_id === initiatingWorldId ? effectiveViewFor(accepted, res.simulate_climate_biomes) : mapViewRef.current;
           await Promise.all([refresh(projection, view, rotation), refreshRivers(), recordStats()]);
         } else if (res.controls_error) {
           setError(res.controls_error);
@@ -1280,6 +1299,7 @@ export default function App() {
     // The summary names its own world: when the selection moved on mid-flight, drop
     // the stale commit instead of painting the old world over the new one (#563 S7).
     if (s.world_id !== worldIdRef.current) return;
+    controlsEpochRef.current++;
     setBusyKind("load");
     setBusy(true);
     setGenProgress(undefined);
@@ -1341,6 +1361,7 @@ export default function App() {
   const handleWorldAdvanced = useCallback(async (s: WorldSummary) => {
     // Same stale-world guard as handleWorldReplaced above (#563 S7).
     if (s.world_id !== worldIdRef.current) return;
+    controlsEpochRef.current++;
     setSummary(s);
     setCrossSectionWorldRevision((revision) => revision + 1);
     setSelectedRiverId(null);
@@ -1790,6 +1811,10 @@ export default function App() {
     setWorldId(id);
     if (id) window.history.replaceState(null, "", withWorldId(window.location.href, id));
     setSummary(null);
+    // A render still out for the previous world must not land on this one.
+    renderRequestIdRef.current++;
+    shownRenderViewRef.current = null;
+    setRendering(false);
     // Another world's applied toggle says nothing about the next one shown (#1295).
     setAppliedClimate(null);
     // Drop everything derived from the previously shown world, so the old map,

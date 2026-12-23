@@ -16,11 +16,13 @@ export type ClimateAvailability = "available" | "off" | "pending";
 
 export const CLIMATE_OVERLAYS: readonly MapOverlay[] = ["temperature", "humidity", "precipitation", "wind", "oceanCurrents"];
 
+// A guest has no Controls to turn climate on from.
+export const CLIMATE_OFF_GUEST_MESSAGE = "Climate and biomes are off for this world.";
 export const CLIMATE_OFF_MESSAGE = "Climate and biomes are off. Enable them in Controls → Climate, then advance one step.";
 export const CLIMATE_PENDING_MESSAGE = "Advance one step to recalculate climate and biomes.";
 
-export function climateMessage(availability: ClimateAvailability): string | null {
-  return availability === "off" ? CLIMATE_OFF_MESSAGE : availability === "pending" ? CLIMATE_PENDING_MESSAGE : null;
+export function climateMessage(availability: ClimateAvailability, audience: "owner" | "guest" = "owner"): string | null {
+  return availability === "off" ? (audience === "guest" ? CLIMATE_OFF_GUEST_MESSAGE : CLIMATE_OFF_MESSAGE) : availability === "pending" ? CLIMATE_PENDING_MESSAGE : null;
 }
 
 export function isClimateAvailability(value: unknown): value is ClimateAvailability {

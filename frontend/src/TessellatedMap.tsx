@@ -298,6 +298,7 @@ export default function TessellatedMap({
   const terrainRelief = field === "elevation" && (highlight.mountains || highlight.plainsPlateaus);
   // One loader per field: the loader is keyed by (world, revision) alone.
   const loaderRef = useRef<ReturnType<typeof createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>> | null>(null);
+  const shownFieldRef = useRef(field);
   useEffect(() => {
     setLoading(true);
     // Drop the surface on screen. Used when another world is selected and when this field's
@@ -313,6 +314,10 @@ export default function TessellatedMap({
       }
       requestRender();
     };
+    // Moving to the terrain from a biome-bearing field (the climate went away, say): the biome
+    // mesh must not stay up while the terrain loads.
+    if (shownFieldRef.current !== "elevation" && field === "elevation") clearSurface();
+    shownFieldRef.current = field;
     const loader = createGlobeTextureLoader<{ rev: number; buf: ArrayBuffer }>({
       loadPixels: async (id, rev) => ({ rev, buf: await fetchGlobeMesh(id as WorldId, field, terrainRelief) }),
       onLoaded: ({ rev, buf }) => {

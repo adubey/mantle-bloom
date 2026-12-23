@@ -7,7 +7,7 @@ import Legend from "./Legend";
 import MapCanvas from "./MapCanvas";
 import { ViewPicker } from "./OverlayControls";
 import type { MapOverlay } from "./mapOverlays";
-import { climateMessage, effectiveMapView, effectiveOverlays, resolveClimateAvailability } from "./climateAvailability";
+import { climateMessage, effectiveMapView, effectiveOverlays, resolveClimateAvailability, viewNeedsClimate } from "./climateAvailability";
 import { isClimateUnavailableError } from "./apiResponse";
 import { useMapOverlayImages } from "./useMapOverlayImages";
 import ProgressBar from "./ProgressBar";
@@ -563,7 +563,7 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
   // the cached map alone (#658); each one turned on is a separately cached server image.
   const [savedOverlays, setSavedOverlays] = useState<MapOverlay[]>([]);
   const climateAvailability = resolveClimateAvailability(state?.world?.climate_availability, null);
-  const climateNote = climateMessage(climateAvailability);
+  const climateNote = climateMessage(climateAvailability, "guest");
   const overlays = effectiveOverlays(savedOverlays, climateAvailability);
   const renderWidth = MAX_DISPLAY_WIDTH * RENDER_SCALE;
   const renderHeight = Math.round(MAX_DISPLAY_WIDTH * ASPECT) * RENDER_SCALE;
@@ -634,6 +634,16 @@ function WorldView({ worldId, learnMoreDwellMs }: { worldId: WorldId; learnMoreD
       window.clearTimeout(timer);
     };
   }, [loaded, revision, worldId]);
+
+  // The biome image goes the moment the shared view falls back to terrain, not when the
+  // terrain replacing it lands: for that wait it would sit under the wrong legend (#1295).
+  useEffect(() => {
+    const shown = shownViewRef.current;
+    if (shown !== null && viewNeedsClimate(shown) && !viewNeedsClimate(view)) {
+      shownViewRef.current = null;
+      setImage(null);
+    }
+  }, [view]);
 
   useEffect(() => {
     if (revision === null) return;

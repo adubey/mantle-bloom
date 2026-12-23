@@ -42,6 +42,11 @@ describe("resolveClimateAvailability (GitHub #1295)", () => {
     assert.equal(climateMessage("pending"), CLIMATE_PENDING_MESSAGE);
     assert.equal(climateMessage("available"), null);
   });
+
+  it("does not send a guest to Controls they do not have", () => {
+    assert.equal(climateMessage("off", "guest"), "Climate and biomes are off for this world.");
+    assert.equal(climateMessage("pending", "guest"), CLIMATE_PENDING_MESSAGE);
+  });
 });
 
 describe("effectiveMapView", () => {
