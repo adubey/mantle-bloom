@@ -110,6 +110,10 @@ For each milestone in order:
    subject, and push (`git push -u origin <branch>`: the worktree's branch tracks `origin/main`
    until you do). Run test groups longer than your harness's command timeout in the background
    and wait for them, one heavy run at a time; a `test_main.py` group takes about ten minutes.
+   `bin/unit_test.sh` always appends the full suite and `bin/list_affected_tests.py` selects the
+   whole suite when `conftest.py` or a shared fixture module changed, so in that case run the
+   test files for the touched modules directly (`python -m pytest -q -p no:cacheprovider <files>`),
+   in groups, and say in the PR's `## Verification` that CI runs the rest.
 3. **Make sure a PR exists.** `peer_review.py` reviews pushed code through a PR number, so after
    milestone 1 open a **draft** PR (`gh pr create --draft`) with a `## Summary` and
    `Closes #<N>`, and reuse it for every later milestone. Do not mark it ready until step 4.
@@ -130,14 +134,27 @@ For each milestone in order:
    `posted_locally` and `failed` slots first; a failed slot gets re-requested (it doesn't count
    as a clean review), and a round counts only if at least one review completed. Then read every
    review on the PR.
-6. **Classify each finding.** A finding is **blocking** if it identifies a correctness,
-   conservation, units or save-compatibility bug; a deviation from the issue's acceptance
-   criteria or the plan's milestone; missing or non-failing-without-the-fix tests for new
-   behaviour; a broken quality gate; or a reviewer says it must be fixed. Everything else
-   (style, naming, optional suggestions, speculation) is non-blocking: fix it if it is cheap.
-   You may reject a blocking finding only with evidence (a quoted line, a test, a command's
-   output) that it is a false positive; record that evidence in the PR. A round is **clean** if no
-   completed review in it leaves an unresolved blocking finding.
+
+   What goes wrong in practice:
+   - A headless reviewer often dies at launch (`exited without completing`). Check
+     `peer_review.py status --pr <PR>` once the wait returns, and re-request the failed slot
+     once. After a second failure from the same family, swap in another family instead of
+     retrying a third time.
+   - `request --force` replaces the request on the PR, including a slot still running. Wait for
+     in-flight slots (`status` shows `claimed`) before you re-request a failed one.
+   - Gemini usually ends `posted_locally`: run `peer_review.py post-local --pr <PR> --slot antigravity`
+     to publish it, then read `~/.local/state/mantle-bloom/review-out/pr-<PR>-antigravity-review.md`.
+     Only that file has the full text; the status summary is one line.
+   - A review takes 5 to 25 minutes. Run `wait` in the background and don't poll it.
+6. **Read each reviewer's classification.** The brief makes every code reviewer open with a
+   verdict (`Approve`, `Approve with notes`, `Request changes`) and label each finding
+   `[blocking]` or `[non-blocking]` (see [`peer-review`](../peer-review/SKILL.md) section 3), so
+   you don't classify them yourself. Treat the reviewer's label as authoritative. If a review
+   comes back without labels, re-request that reviewer rather than guessing. You may reject a
+   `[blocking]` finding only with evidence (a quoted line, a test, a command's output) that it
+   is a false positive, and you record that evidence in the PR. Fix `[non-blocking]` findings
+   when cheap, and treat one you judge a real defect as blocking. A round is **clean** if no completed review in it has an unresolved
+   `[blocking]` finding.
 7. **Address the round**, rerun `pre-push-check`, commit, push, and add an entry to the PR body's
    `## Review fixes` section (round, reviewers, what was fixed, what was rejected and why).
 8. **Decide whether to go again.** Stop reviewing this milestone when the round just
@@ -149,16 +166,32 @@ For each milestone in order:
 
 ## 4. Finish
 
+0. **Review the whole change once, as the last milestone.** Per-milestone reviews can't see
+   seams between milestones, and a late milestone (a semantics change, a refactor of a shared
+   helper) can invalidate an earlier one. Add the whole change as the final milestone of the
+   ledger, scope the review to "the whole change at its head, read as one piece; look for seams
+   and for claims in the PR the code doesn't back", and run the usual rounds. On issue #1295 this
+   round found real bugs the milestone rounds had not.
 1. Re-run [`pre-push-check`](../pre-push-check/SKILL.md) on the final head, with the whole branch
    current against `origin/main`. Anything it flags and you can't fix goes in the PR body.
-2. Finalize the PR body: `## Summary` (what changed and why, plus a
+   `origin/main` moves while you work: run `git fetch origin` and
+   `git merge-base --is-ancestor origin/main HEAD`, and if it fails, merge `origin/main` into the
+   branch (no rebase, no force-push) and re-check before pushing.
+2. Finalize the PR body: `## Summary` rewritten for the whole PR (drop the "draft" and
+   "milestone 1" wording left from the first push; reviewers flag it) with what changed and why, plus a
    [`replay-ab` Scorecard Table](../replay-ab/SKILL.md#scorecard-table) if the model moved),
    the plan link, `## Review fixes` across all milestones, any `## Unresolved review findings`,
-   and `Closes #<N>`. Remove the `## Review scope` section, which was for the reviewers.
+   and `Closes #<N>`, then the attribution footer the harness asks for. Remove the
+   `## Review scope` section, which was for the reviewers. Keep `## Verification` honest: say
+   what was not run (full suite, browser, an original save that wasn't available, in which case
+   name the stand-in you used and that it isn't the original evidence), and list the trade-offs
+   you accepted.
 3. Mark the PR ready: `gh pr ready <PR>`. Do not merge it.
 4. **Clean up temporary data.** Run `python3 bin/peer_review.py cleanup --pr <PR>` and
    `cleanup --issue <N>` (add `--force` only for review trees you created), then confirm with
-   `git worktree list` that no `review-*` tree for this PR or issue remains. Delete the ledger
+   `git worktree list` that no `review-*` tree for this PR or issue remains. `cleanup` can leave
+   one behind (a slot that failed, or `muse`): remove it yourself with
+   `git worktree remove <path>` (no `--force`; it is your review tree) and `git worktree prune`. Delete the ledger
    directory `$ledger` and any prompt or plan scratch files, and the local review output under
    `~/.local/state/mantle-bloom/review-out/` for this PR and issue (`pr-<PR>-*`, `pr-<N>-*`).
    Keep your own issue worktree until the user has seen the PR, and never remove another task's
@@ -174,5 +207,15 @@ For each milestone in order:
   independent review of the whole diff.
 - Never skip the plan reviews or the milestone reviews because the change looks small; a
   one-milestone plan still gets one planner, one plan reviewer and at least one code round.
+- The plan can be wrong about scale. If a milestone's review shows the design needs another
+  milestone (on #1295 a "small" bug became five), amend the plan on the issue, tell the user in
+  the final report, and keep each milestone independently reviewable.
+- Stage only the paths you changed (`git add <paths>`); never `git add -A` in a tree that holds
+  other people's or the ledger's files.
+- Edit this skill (or any other tracked file) in a worktree, not in the primary checkout:
+  leftover uncommitted copies there can't be cleaned up by an agent that may not restore or clean.
+- If the user asks for a demo, start the PR's worktree with `./bin/restart.sh --port <free port>`
+  (never 8000 or 5173), give the `http://127.0.0.1:<port>` link, and stop it later with
+  `./bin/stop.sh --port <port>`.
 - Branch and ownership rules are AGENTS.md's: push only your own agent branch, never
   force-push another's, never `git stash`, never merge.

@@ -588,6 +588,17 @@ def test_model_tier_resolution_and_review_brief_comment_only(tmp_path):
     assert "do NOT use `gh pr review`" in brief
 
 
+def test_code_and_eval_briefs_ask_the_reviewer_to_classify_blocking_findings(tmp_path):
+    req = pr_mod.create_review_request(tmp_path, pr=962, reviewer_specs=["codex"], default_model="standard")
+    for focus in ("code", "eval"):
+        req.focus = focus
+        brief = pr_mod.format_review_brief(req, req.slots[0])
+        assert "`[blocking]` or `[non-blocking]`" in brief and "**Verdict: Request changes**" in brief
+    for focus in ("plan", "issue", "rfc"):
+        req.focus = focus
+        assert "[blocking]" not in pr_mod.format_review_brief(req, req.slots[0])
+
+
 def test_legacy_state_loads_with_defaults():
     legacy = {
         "pr": 990,
