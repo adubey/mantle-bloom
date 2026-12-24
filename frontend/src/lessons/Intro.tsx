@@ -2,6 +2,7 @@
 // button that is never held back. The lesson requests its data as soon as this shows, so the
 // server's cold start passes while the student reads. Its words come from the lesson's message keys.
 
+import type { ReactNode } from "react";
 import { t, type MessageKey } from "./i18n";
 import { Rich } from "./Rich";
 
@@ -13,9 +14,11 @@ export interface IntroProps {
   loadError: MessageKey | null;
   onRetry: () => void;
   onStart: () => void;
+  // Anything the lesson asks before it starts (the water lesson's choice of planet), shown above the Start button.
+  children?: ReactNode;
 }
 
-export function IntroScreen({ title, paragraphs, reading, loadError, onRetry, onStart }: IntroProps) {
+export function IntroScreen({ title, paragraphs, reading, loadError, onRetry, onStart, children }: IntroProps) {
   return (
     <main className="lesson-index lesson-intro">
       <a className="lesson-home" href="/lessons">{t("nav.allLessons")}</a>
@@ -27,6 +30,7 @@ export function IntroScreen({ title, paragraphs, reading, loadError, onRetry, on
           {reading.map((key) => <li key={key}><Rich id={key} /></li>)}
         </ul>
       </section>
+      {children}
       {loadError && (
         <p className="lesson-note" data-tone="warn" role="alert">
           {t(loadError)} <button type="button" className="lesson-btn" data-variant="quiet" onClick={onRetry}>{t("common.tryAgain")}</button>

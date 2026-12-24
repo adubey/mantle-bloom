@@ -138,6 +138,23 @@ possible, so a step never waits for the model.
 - Put the lesson's numbers and shapes in `<slug>Model.ts` with unit tests; the component is for layout and words.
 - A question box (#1226) is planned; the shell has no slot for it yet beyond the side `aside` area.
 
+## Lessons that store a world
+
+A lesson may load a save, or ship numbers and pictures made from one (the sea-level and water lessons do). Anything
+stored like that must be rebuilt by one command, so it cannot be left behind when the Earth ETOPO map changes:
+
+```bash
+python3 bin/compute_budget.py check --run sim --gb 3
+backend/.venv/bin/python bin/debug/regenerate_lesson_worlds.py --new-etopo   # after changing the ETOPO URLs
+```
+
+- Add a new lesson's stored world, dataset and pictures to
+  [`regenerate_lesson_worlds.py`](../../../bin/debug/regenerate_lesson_worlds.py) in the same pull request, with its
+  generation settings written there; never depend on a save only your machine has.
+- Prefer building a lesson's world in memory from a fixed seed (the river, glacier and rain lessons do). Then there
+  is nothing to rebuild.
+- After rebuilding, run the lesson's tests and reread its text: numbers quoted in words may have moved.
+
 ## 6. Check it
 
 - `cd frontend && npm test` (the catalog tests fail on a message the code does not use, or on a language

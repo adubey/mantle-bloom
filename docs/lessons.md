@@ -38,6 +38,121 @@ Every lesson meets these requirements (#1225), and the shared shell is what make
     real engine without the guided target—for example, sketching their own mountain-range profile
     and adjusting temperature or other controls themselves.
 
+## Prepared engine scenarios
+
+Most lessons ask the engine for each answer. A lesson may instead serve **prepared engine scenarios**: a fixed
+set of settings the engine ran offline, whose results are committed to the repository and read back without a
+simulation. The water lesson ("Where the water is", #1220) is the first. It needs a world that has been
+climate-balanced for each setting, which takes about twenty seconds and a gigabyte of memory per setting on
+the real Earth, so it is not run per request.
+
+A prepared lesson is still the model's own result, and it keeps these limits:
+
+- **The settings are the prepared stops.** The slider snaps to a stop (`lesson_params.snap_water_sunlight`: five
+  sunlight changes, -4 to +4 percent) and nothing between two stops is interpolated or invented. Free exploration
+  is exploration of those stops, and the last step says so.
+- **The planet is settled before it is measured.** The lesson's source save has had its lakes and ice run to a
+  steady state (`hydroclimate/settle.py`, `bin/debug/settle_water_world.py`), so a reservoir that still reads
+  "filling" or "draining" is the model's answer to the changed sunlight, not a world that never reached rest.
+  The bed is held fixed, so this is Earth as the model settles it. The settled save is kept in B2 under a pinned name and SHA-256.
+- **Every number carries its provenance.** The dataset (`backend/app/data/water_lesson.json`) records the engine
+  Git revision, the preparation date, the source save's name and SHA-256, the settings, and how many climate
+  passes each stop needed. The result card shows the revision and date. The revision is the commit the dataset was
+  built at, which for a dataset built on a pull request's branch is a branch commit that a squash merge drops; the
+  engine-input fingerprint, not the revision, is what says whether the dataset is current.
+- **Quotients are only calculated where the model supports them.** Each reservoir row has a status; a row
+  that is still filling or draining, empty or without an outflow shows the reason and no time. The page never
+  fills a gap with a textbook figure.
+- **It is produced, verified and refreshed offline.** `bin/debug/build_water_lesson.py --build` writes the dataset
+  from a clean checkout and refuses to write one that missed its fixed rules. `--verify` rebuilds it and compares
+  numbers to a relative tolerance of 1e-9; that proves the file reproduces, not that the physics is right (the
+  ledger-closure and atmosphere-budget tests in `test_reservoirs.py` and `test_reservoir_run.py` do that).
+- **One command rebuilds every stored lesson world.** `bin/debug/regenerate_lesson_worlds.py` builds Earth from
+  ETOPO (`--new-etopo` downloads it again), generates the made-up planet, settles both, rebuilds both datasets and
+  repaints their pictures. It changes the repository only after every build has passed, and uploads nothing.
+- **A change to the engine makes it stale, and CI says so.** The dataset stores a fingerprint of the engine files
+  its numbers depend on (`lesson_water.FINGERPRINT_MANIFEST`). `test_lesson_water.py` recomputes it, so a pull
+  request that touches one of those files must rebuild the dataset in the same pull request, or take the file
+  out of the manifest with a reason if it cannot move a prepared number. Unrelated commits leave it valid.
+  The manifest is held to the files a scenario run executes and the ones the hydroclimate modules import. It does
+  not watch a constant that no scenario calls in a module only the world-loading files import, nor library or
+  toolchain versions: `--verify` is a manual check (run it after a numpy, scipy or Rust toolchain upgrade), and it
+  compares numbers to 1e-9 but formatted text in the notes exactly. The staleness test profiles a small generated
+  world, so a branch only the real Earth save takes while loading (a legacy-save migration, say) is covered by
+  `--verify` alone.
+- **It is read with the standard library.** `lesson_water.py` and `lesson_params.py` import no numpy, so the
+  hosted public process answers without waking the worker.
+- **The planet is drawn from a prepared map.** The same dataset file carries a `map` block, written by
+  `lesson_water_map.py` from the settled world's own hydrology result (builder only: it needs numpy and scipy) and
+  checked by `lesson_water_map_format.py` (standard library). It is a half-degree class raster (ocean, land, ice, one
+  class per lake, in alternating class and run-length pairs per row), a table of the 250 largest lakes and the ice and
+  ocean totals, and the 30 largest rivers as edge lists in tenths of a degree. The coastline is not stored: the page
+  draws it where the raster passes from ocean to land. The map is about 84 KB (27 KB gzip), against a budget of 400 KB.
+  `GET /public/lessons/water/map?planet=` serves it from both entry points, with the numbers route's limiter and
+  headers. The only thing that changes across the five stops is each river's discharge (`river_flow_m3_s`): the stops
+  run two years from one settled world, so lake and ice extents do not change between them, and the page says so.
+  Lakes and ice reconcile with the baseline rows within 2% (`lesson_water_map.reconcile`, checked at build time and by
+  a test). The dataset has one file per planet (`lesson_water.PLANET_FILES`); `planet=` defaults to `earth` (the other prepared
+  planet is `made_up`, `water_lesson_made_up.json`) and any other name is a 400. Every prepared planet must pass the same
+  gates (`test_every_prepared_planet_is_complete_converged_and_current`): converged stops, a current fingerprint, a guided
+  ocean change of at least 5%, and a map that reconciles with its own rows.
+
+### The water lesson's page
+
+`frontend/src/lessons/water/` is the page; `waterModel.ts` holds the arithmetic, `useWater.ts` asks for the prepared
+answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are worth keeping if it is changed:
+
+- **The model's times are the unrounded quotient** (stored volume divided by annual outflow, a 365.25-day year) shown to
+  the precision the dataset was validated at, so a difference the student cannot see is called "about the same" and
+  not a direction. The student is not asked to divide: dividing and converting between days and years is arithmetic,
+  not Earth science, and a number box that wanted a different unit for each reservoir was easy to get stuck on.
+- **The student estimates a range, not a number.** Step 3 gives each reservoir a choice of five ranges (days or weeks,
+  months to a few years, decades, centuries, thousands of years; `RANGE_IDS` and `rangeOfYears` in `waterModel.ts`).
+  The model's times stay off screen until the student has picked; the pick is then answered in words ("Right range",
+  "One range away", "Further off") with the model's time. Nothing is scored and a wrong pick never holds the student
+  back. A reservoir with no calculated time has no choice and says why in words.
+- **A prediction is made before the changed result is seen**, and is locked the first time the sunlight leaves today's
+  setting. **The size of the change is asked afterwards:** once the guided setting's numbers are on screen the student
+  picks a range for how much the ocean's time changed, read from the table. The guided comparison is built from the
+  two fixed answers (today's and the guided stop), so exploring other stops cannot change it.
+- **One set of numbers.** Percentages, shares, the size of a change and the range a time falls in are all worked from
+  the values as the page shows them (three figures), never from the unrounded ones, so a student who does the sum gets
+  the page's answer (2,710 to 2,280 years is 15.9%, not the 16.2% of the unrounded quotients).
+- **A dataset that changes mid-lesson restarts the lesson** (the hook refuses to mix answers from two datasets, and a
+  reload clears what the student did against the old one).
+- **The table sits under the step box.** The wizard's `wideSide` option widens the right-hand column and the lesson
+  puts the table in its `aside`, so Back and Next stay on a laptop screen with the table directly below them. The
+  planet is the stage, and it is shown at every step.
+- **The student chooses the planet on the opening screen.** Earth is chosen and already loading; the other is "A made-up
+  planet", a generated world that is said not to be a real place (the table carries a note saying so). The choice is fixed
+  once the lesson starts, and Restart returns to the opening screen with Earth chosen. Each planet has its own session
+  (a `key`), so what the first planet's requests were still waiting for is aborted with it, and a hook also refuses an
+  answer or a map whose `planet` is not the one it asked for: the two planets' numbers are never mixed.
+- **The planet is a prepared picture, never a live run.** `WaterMap.tsx` draws the dataset's map block as a globe on a
+  canvas (`mapModel.ts` holds the pure parts: parsing, picking, painting). The student drags it to turn it and clicks an
+  ocean, a lake, a river or an ice sheet; the same selection drives the table's highlighted row and the paragraph that
+  says where the water leaving that place goes. Selecting a reservoir's row lights the whole reservoir in its own colour
+  (every lake, spread a little so small ones show, every river, all the ice or ocean) and dims everything else; picking one feature on the planet
+  lights that feature alone. Only the rivers' thickness follows the sunlight; lakes and ice are drawn as the settled
+  planet because they take centuries to change, and a note says so. Once the student has moved the sunlight, choosing
+  the rivers also explains why one river can shrink while the rivers together carry more: a lake on its way can start
+  or stop spilling.
+- **"Where does it go?" draws arrows on the planet** (`flowArrows.ts`, pure geometry with tests): one arrow per path the
+  row's water leaves by, from where that kind of place is in view to where the water goes, thicker for a bigger share
+  and named with its share. Only the row opened last is drawn, in the step that reads the flows and in Explore (where the
+  shares change with the sunlight). The arrows are schematic (they join kinds of place, not particular rivers), a path
+  to the far side of the planet is not drawn, and the page says both. A path the model gives that the page has no place
+  for would silently lose its arrow, so a test checks every path in the committed runs has one.
+- **The opening screen shows each planet.** The two choices are buttons with a still picture of the planet above its
+  name. The pictures are checked in under `frontend/public/water-lesson/` and are the committed datasets' maps painted
+  by the lesson's own code; rerun `cd frontend && node --import tsx ../bin/debug/render_water_planets.ts` after a dataset
+  is rebuilt (a test fails until you do).
+- **The map is keyboard-usable without a trap.** The canvas takes focus; the left and right arrow keys step from one
+  feature to the next (ten lakes and twenty rivers at most) and Enter picks the one shown. Tab is not used for this,
+  so a keyboard user can always leave the canvas, and the legend buttons give the same choices by name.
+- **The map is fail-safe.** If it cannot be fetched or its dataset fingerprint does not match the numbers, the lesson
+  shows a short note with a Try again button and carries on with the table alone.
+
 ## Where the words live
 
 Every sentence a student reads is in `frontend/src/lessons/locales/<language>.json`, one flat

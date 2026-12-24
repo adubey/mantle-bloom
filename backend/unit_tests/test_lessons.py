@@ -123,6 +123,15 @@ def test_lessons_do_not_use_up_the_user_world_limit(lesson_dir):
     assert len(main._registry.list()) == before
 
 
+def test_the_real_backend_app_serves_the_water_lesson_without_touching_the_world_registry():
+    from app import main
+
+    before = len(main._registry.list())
+    reply = TestClient(main.app).get("/public/lessons/water", params={"sunlight": 4})
+    assert reply.status_code == 200 and reply.json()["sunlight"] == 4
+    assert len(main._registry.list()) == before
+
+
 def test_hosted_process_validates_and_limits_before_waking_the_worker(tmp_path, monkeypatch):
     _checkpoint(tmp_path, monkeypatch)
     forwarded = []
