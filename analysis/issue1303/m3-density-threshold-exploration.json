@@ -1,0 +1,480 @@
+{
+  "issue": 1303,
+  "purpose": "Interleaved M3 density-threshold exploration on final head",
+  "source_revision": "8bc8b98f76d53e0441c9d6746289e8e698f97d1e",
+  "extension_sha256": "9169d63711bf06d8ec8fe8122944985e9d437c1be2f83092972afa9ca5647b31",
+  "capture_identity": "1a9066fe0a23d8f813ab9073751f00a07e7a59e314b66d544f0a3bc514f5b7fb",
+  "selected_arm": "CLS",
+  "workload": "registered mature replacement capture, 24 ordered step_ice calls",
+  "repeat_per_call": 5,
+  "threshold_order_by_round": [
+    [
+      0.25,
+      0.5,
+      0.75,
+      0.9
+    ],
+    [
+      0.9,
+      0.75,
+      0.5,
+      0.25
+    ],
+    [
+      0.5,
+      0.25,
+      0.9,
+      0.75
+    ]
+  ],
+  "summary_metric": "sum of per-call median times within a run; medians/ranges across three interleaved runs per threshold",
+  "all_capture_identities_match": true,
+  "all_ordered_call_digests_match": true,
+  "runs": [
+    {
+      "round": 1,
+      "threshold": 0.25,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8493.29,
+      "sum_call_medians_cpu_ms": 9277.911,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 1,
+      "threshold": 0.5,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8602.061,
+      "sum_call_medians_cpu_ms": 9455.106,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 1,
+      "threshold": 0.75,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8741.429,
+      "sum_call_medians_cpu_ms": 9587.181,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 1,
+      "threshold": 0.9,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8836.25,
+      "sum_call_medians_cpu_ms": 9681.42,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 2,
+      "threshold": 0.9,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8722.393,
+      "sum_call_medians_cpu_ms": 9543.872,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 2,
+      "threshold": 0.75,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8635.36,
+      "sum_call_medians_cpu_ms": 9492.187,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 2,
+      "threshold": 0.5,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8552.922,
+      "sum_call_medians_cpu_ms": 9397.933,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 2,
+      "threshold": 0.25,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8312.807,
+      "sum_call_medians_cpu_ms": 9149.294,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 3,
+      "threshold": 0.5,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8356.002,
+      "sum_call_medians_cpu_ms": 9210.43,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 3,
+      "threshold": 0.25,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8323.81,
+      "sum_call_medians_cpu_ms": 9114.077,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 3,
+      "threshold": 0.9,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 8980.144,
+      "sum_call_medians_cpu_ms": 9681.762,
+      "ordered_digests_match": true
+    },
+    {
+      "round": 3,
+      "threshold": 0.75,
+      "calls": 24,
+      "sum_call_medians_wall_ms": 9014.419,
+      "sum_call_medians_cpu_ms": 9620.453,
+      "ordered_digests_match": true
+    }
+  ],
+  "threshold_summary": [
+    {
+      "threshold": 0.25,
+      "median_wall_ms": 8323.81,
+      "wall_range_ms": [
+        8312.807,
+        8493.29
+      ],
+      "median_cpu_ms": 9149.294,
+      "cpu_range_ms": [
+        9114.077,
+        9277.911
+      ]
+    },
+    {
+      "threshold": 0.5,
+      "median_wall_ms": 8552.922,
+      "wall_range_ms": [
+        8356.002,
+        8602.061
+      ],
+      "median_cpu_ms": 9397.933,
+      "cpu_range_ms": [
+        9210.43,
+        9455.106
+      ]
+    },
+    {
+      "threshold": 0.75,
+      "median_wall_ms": 8741.429,
+      "wall_range_ms": [
+        8635.36,
+        9014.419
+      ],
+      "median_cpu_ms": 9587.181,
+      "cpu_range_ms": [
+        9492.187,
+        9620.453
+      ]
+    },
+    {
+      "threshold": 0.9,
+      "median_wall_ms": 8836.25,
+      "wall_range_ms": [
+        8722.393,
+        8980.144
+      ],
+      "median_cpu_ms": 9681.42,
+      "cpu_range_ms": [
+        9543.872,
+        9681.762
+      ]
+    }
+  ],
+  "interpretation": "Every threshold preserves exact outputs. The low-threshold vs CL comparison has a small positive median at 0.00 and 0.25 and an inconclusive 0.10 result; all paired ranges cross zero. Increasing threshold increases sparse selections and sampled build work. No repeatable measured crossover is established on this capture, so sparse geometry remains unpromoted.",
+  "lower_density_vs_dense_CL": {
+    "threshold_order_by_round": [
+      [
+        "CLS-0.00",
+        "CL",
+        "CLS-0.10",
+        "CLS-0.25"
+      ],
+      [
+        "CLS-0.25",
+        "CLS-0.10",
+        "CL",
+        "CLS-0.00"
+      ],
+      [
+        "CL",
+        "CLS-0.00",
+        "CLS-0.25",
+        "CLS-0.10"
+      ]
+    ],
+    "summary_metric": "sum of per-call median time over 24 captured calls; thresholds paired to CL within each round",
+    "all_capture_identities_match": true,
+    "all_ordered_call_digests_match": true,
+    "runs": [
+      {
+        "round": 1,
+        "label": "CLS-0.00",
+        "threshold": 0.0,
+        "sum_call_medians_wall_ms": 8720.481,
+        "sum_call_medians_cpu_ms": 9335.402,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 1,
+        "label": "CL",
+        "threshold": null,
+        "sum_call_medians_wall_ms": 8734.375,
+        "sum_call_medians_cpu_ms": 9387.42,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 1,
+        "label": "CLS-0.10",
+        "threshold": 0.1,
+        "sum_call_medians_wall_ms": 8478.838,
+        "sum_call_medians_cpu_ms": 9137.136,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 1,
+        "label": "CLS-0.25",
+        "threshold": 0.25,
+        "sum_call_medians_wall_ms": 8314.147,
+        "sum_call_medians_cpu_ms": 9132.764,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 2,
+        "label": "CLS-0.25",
+        "threshold": 0.25,
+        "sum_call_medians_wall_ms": 8278.322,
+        "sum_call_medians_cpu_ms": 9111.556,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 2,
+        "label": "CLS-0.10",
+        "threshold": 0.1,
+        "sum_call_medians_wall_ms": 8330.283,
+        "sum_call_medians_cpu_ms": 9130.417,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 2,
+        "label": "CL",
+        "threshold": null,
+        "sum_call_medians_wall_ms": 8276.86,
+        "sum_call_medians_cpu_ms": 9165.916,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 2,
+        "label": "CLS-0.00",
+        "threshold": 0.0,
+        "sum_call_medians_wall_ms": 8184.96,
+        "sum_call_medians_cpu_ms": 9063.718,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 3,
+        "label": "CL",
+        "threshold": null,
+        "sum_call_medians_wall_ms": 8368.484,
+        "sum_call_medians_cpu_ms": 9163.041,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 3,
+        "label": "CLS-0.00",
+        "threshold": 0.0,
+        "sum_call_medians_wall_ms": 8229.949999999999,
+        "sum_call_medians_cpu_ms": 9040.475,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 3,
+        "label": "CLS-0.25",
+        "threshold": 0.25,
+        "sum_call_medians_wall_ms": 8288.62,
+        "sum_call_medians_cpu_ms": 9107.577,
+        "ordered_digests_match": true
+      },
+      {
+        "round": 3,
+        "label": "CLS-0.10",
+        "threshold": 0.1,
+        "sum_call_medians_wall_ms": 8389.152,
+        "sum_call_medians_cpu_ms": 9326.321,
+        "ordered_digests_match": true
+      }
+    ],
+    "summary": [
+      {
+        "label": "CL",
+        "threshold": null,
+        "median_wall_ms": 8368.484,
+        "wall_range_ms": [
+          8276.86,
+          8734.375
+        ],
+        "median_cpu_ms": 9165.916,
+        "cpu_range_ms": [
+          9163.041,
+          9387.42
+        ]
+      },
+      {
+        "label": "CLS-0.00",
+        "threshold": 0.0,
+        "median_wall_ms": 8229.949999999999,
+        "wall_range_ms": [
+          8184.96,
+          8720.481
+        ],
+        "median_cpu_ms": 9063.718,
+        "cpu_range_ms": [
+          9040.475,
+          9335.402
+        ],
+        "paired_wall_speedup_vs_CL_pct": {
+          "median": 1.110324446710474,
+          "range": [
+            0.15907262969588817,
+            1.6554252837192671
+          ]
+        }
+      },
+      {
+        "label": "CLS-0.10",
+        "threshold": 0.1,
+        "median_wall_ms": 8389.152,
+        "wall_range_ms": [
+          8330.283,
+          8478.838
+        ],
+        "median_cpu_ms": 9137.136,
+        "cpu_range_ms": [
+          9130.417,
+          9326.321
+        ],
+        "paired_wall_speedup_vs_CL_pct": {
+          "median": -0.24697424288556524,
+          "range": [
+            -0.6454500861437654,
+            2.9256472271914165
+          ]
+        }
+      },
+      {
+        "label": "CLS-0.25",
+        "threshold": 0.25,
+        "median_wall_ms": 8288.62,
+        "wall_range_ms": [
+          8278.322,
+          8314.147
+        ],
+        "median_cpu_ms": 9111.556,
+        "cpu_range_ms": [
+          9107.577,
+          9132.764
+        ],
+        "paired_wall_speedup_vs_CL_pct": {
+          "median": 0.9543425069582445,
+          "range": [
+            -0.017663703385094518,
+            4.811197137745965
+          ]
+        }
+      }
+    ]
+  },
+  "profile_selection_by_threshold": [
+    {
+      "threshold": 0.0,
+      "body_profile_records": 685,
+      "max_body_domain_nodes": 75193,
+      "sparse_active_index_selections": 0,
+      "dense_active_index_selections": 9416,
+      "sparse_active_nodes": 0,
+      "active_index_build_ns": 9616808,
+      "zero_volume_terms_skipped": 0,
+      "zero_budget_terms_skipped": 0,
+      "sparse_reduction_fallbacks": 0,
+      "scratch_reset_ns": 10000882,
+      "capture_identity": "1a9066fe0a23d8f813ab9073751f00a07e7a59e314b66d544f0a3bc514f5b7fb",
+      "selected_arm": "CLS"
+    },
+    {
+      "threshold": 0.1,
+      "body_profile_records": 685,
+      "max_body_domain_nodes": 75193,
+      "sparse_active_index_selections": 2467,
+      "dense_active_index_selections": 6949,
+      "sparse_active_nodes": 59908,
+      "active_index_build_ns": 13207582,
+      "zero_volume_terms_skipped": 2277,
+      "zero_budget_terms_skipped": 7836614,
+      "sparse_reduction_fallbacks": 0,
+      "scratch_reset_ns": 7907459,
+      "capture_identity": "1a9066fe0a23d8f813ab9073751f00a07e7a59e314b66d544f0a3bc514f5b7fb",
+      "selected_arm": "CLS"
+    },
+    {
+      "threshold": 0.25,
+      "body_profile_records": 685,
+      "max_body_domain_nodes": 75193,
+      "sparse_active_index_selections": 4190,
+      "dense_active_index_selections": 5226,
+      "sparse_active_nodes": 240489,
+      "active_index_build_ns": 18151914,
+      "zero_volume_terms_skipped": 3438,
+      "zero_budget_terms_skipped": 9825826,
+      "sparse_reduction_fallbacks": 0,
+      "scratch_reset_ns": 8328057,
+      "capture_identity": "1a9066fe0a23d8f813ab9073751f00a07e7a59e314b66d544f0a3bc514f5b7fb",
+      "selected_arm": "CLS"
+    },
+    {
+      "threshold": 0.5,
+      "body_profile_records": 685,
+      "max_body_domain_nodes": 75193,
+      "sparse_active_index_selections": 6386,
+      "dense_active_index_selections": 3030,
+      "sparse_active_nodes": 3170284,
+      "active_index_build_ns": 64318396,
+      "zero_volume_terms_skipped": 941079,
+      "zero_budget_terms_skipped": 28162890,
+      "sparse_reduction_fallbacks": 0,
+      "scratch_reset_ns": 16439511,
+      "capture_identity": "1a9066fe0a23d8f813ab9073751f00a07e7a59e314b66d544f0a3bc514f5b7fb",
+      "selected_arm": "CLS"
+    },
+    {
+      "threshold": 0.75,
+      "body_profile_records": 685,
+      "max_body_domain_nodes": 75193,
+      "sparse_active_index_selections": 8390,
+      "dense_active_index_selections": 1026,
+      "sparse_active_nodes": 4883338,
+      "active_index_build_ns": 89034988,
+      "zero_volume_terms_skipped": 997128,
+      "zero_budget_terms_skipped": 33040234,
+      "sparse_reduction_fallbacks": 0,
+      "scratch_reset_ns": 35309432,
+      "capture_identity": "1a9066fe0a23d8f813ab9073751f00a07e7a59e314b66d544f0a3bc514f5b7fb",
+      "selected_arm": "CLS"
+    },
+    {
+      "threshold": 0.9,
+      "body_profile_records": 685,
+      "max_body_domain_nodes": 75193,
+      "sparse_active_index_selections": 9131,
+      "dense_active_index_selections": 285,
+      "sparse_active_nodes": 6173527,
+      "active_index_build_ns": 106559893,
+      "zero_volume_terms_skipped": 998863,
+      "zero_budget_terms_skipped": 34833684,
+      "sparse_reduction_fallbacks": 0,
+      "scratch_reset_ns": 30293220,
+      "capture_identity": "1a9066fe0a23d8f813ab9073751f00a07e7a59e314b66d544f0a3bc514f5b7fb",
+      "selected_arm": "CLS"
+    }
+  ]
+}

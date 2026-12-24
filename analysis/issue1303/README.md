@@ -673,37 +673,51 @@ remains the frozen oracle. This serves design principle 2, keeping the planet mo
 pace; the invariant is bit-identical geometry and reductions, and the performance metric is
 interleaved whole-march time.
 
-Full one-step parity runs before the final dense-reset cleanup matched every ordered call and
-world state: 550 calls each for young and mature, 1,000 for historical seed-30, and 1,201 for
-Density-4 seed-30. On the final source, the Rust debug and release suites pass 74/74 and the dense
-solver still matches the frozen reference. The compact current-head provenance and timing rows
-are in `m3-cls-sparse-summary.json`; the final-head sparse counters are in
-`m3-cls-profile-summary.json`.
+On final head `8bc8b98f`, the Rust debug and release suites each pass 78/78, including the frozen
+dense oracle and sparse/dense scratch transitions. The focused glacier Rust dispatch suite passes
+8/8 (one existing Astropy warning). Full march digests on this exact head match the registered
+M2 `e1e6c697` CL outputs for all four workloads: 550 calls each for young and mature, 1,000 for
+historical seed-30, and 1,201 for Density-4 seed-30, including final world state. The compact
+run identities and output hashes are in `m3-cls-sparse-summary.json`.
 
 Three fresh-process timing pairs per workload used the same final-head extension, ten Rayon
-workers, audit/profile off, and arm order CL/CLS, CLS/CL, CL/CLS. Pre-run one-minute load averages
-ranged from 15.1 to 24.5. Peak RSS ranged from 0.85 to 1.34 GB and all 24 processes reported zero
-swaps. Positive speedup means CLS was faster.
+workers, audit/profile off, and arm order CL/CLS, CLS/CL, CL/CLS. Positive speedup means CLS was
+faster.
 
 | Workload | CL wall median, s | CLS wall median, s | Paired wall speedup median | Paired range | Paired CPU speedup median |
 |---|---:|---:|---:|---:|---:|
-| Young Density-4 | 35.622 | 36.868 | −3.41% | −5.53% to −2.76% | −3.31% |
-| Mature replacement | 41.220 | 42.648 | −3.46% | −6.22% to −3.29% | −2.93% |
-| Seed-30 historical | 47.329 | 49.638 | −3.37% | −5.70% to −3.34% | −4.19% |
-| Seed-30 Density-4 | 289.477 | 308.490 | −6.24% | −8.86% to −6.09% | −5.94% |
+| Young Density-4 | 36.000 | 38.275 | −5.16% | −6.82% to +3.12% | −3.98% |
+| Mature replacement | 44.613 | 46.022 | −3.16% | −8.25% to −2.52% | −3.04% |
+| Seed-30 historical | 51.300 | 54.128 | −5.20% | −6.91% to −5.19% | −5.21% |
+| Seed-30 Density-4 | 305.227 | 315.059 | −5.66% | −8.52% to +1.91% | −4.90% |
 
-CLS was slower in all 12 pairs, so sparse geometry is not promoted on the current evidence. The
-older M2 comparison's seed-30 timings were about three times faster than both M2 and M3 builds
-measured in this window. A same-host check using exact M2 commit `e1e6c697` reproduced the slow
-current-host results: historical CL was 48.12 s versus 46.82 s for current CL; Density-4 CL was
-300.41 s versus 288.17 s. Those checks used identical registered opening hashes, step sizes and
-ten workers. The 3× gap is therefore not an M3-only dense-path regression; the current host was
-substantially slower than the earlier timing window.
+CLS was slower by median in all four groups. The young and Density-4 ranges each include a single
+positive pair; the other eight pairs were slower. Per-run RSS was 0.72–1.24 GB, and all 24 runs
+reported zero swaps. These results do not promote sparse geometry. They also do not show a
+repeatable whole-march crossover. Interleaved same-capture threshold comparisons preserve all
+ordered digests. At thresholds 0.25, 0.50, 0.75 and 0.90, median summed per-call times across
+three interleaved runs were 8.324, 8.553, 8.741 and 8.836 seconds, respectively. Three paired
+runs against dense `CL` at low thresholds found the following captured-kernel wall changes
+(positive means CLS faster):
 
-The current-head mature profile's largest sampled body had 75,193 nodes. Across its 19 profiles,
-the selector chose sparse geometry once and dense geometry 18 times; the one sparse selection
-visited 56,101 active nodes. It skipped 1,613,065 exact-zero budget terms and 691 volume terms.
-Permutation/index construction took 6.61 ms and touched scratch reset took 7.82 ms for that
-sampled body. The 75% density threshold remains a heuristic; these results do not establish a
-portable density crossover. M4's compatible repair experiment will measure the combination and
-must retain the `CLS − CL` results as its leave-one-out baseline.
+| CLS threshold | Sparse selections / 9,416 | Sparse active nodes | Index build sum, ms | Median paired speedup vs CL | Paired range |
+|---:|---:|---:|---:|---:|---:|
+| 0.00 | 0 | 0 | 9.62 | +1.11% | +0.16% to +1.66% |
+| 0.10 | 2,467 | 59,908 | 13.21 | −0.25% | −0.65% to +2.93% |
+| 0.25 | 4,190 | 240,489 | 18.15 | +0.95% | −0.02% to +4.81% |
+
+Threshold 0.00 selects dense geometry for every profiled request, so its small win does not
+measure sparse traversal. The 0.10 and 0.25 paired ranges cross zero. Higher thresholds select
+sparse more often and take more time in this workload. The threshold sweep and per-threshold
+profile counters are in `m3-density-threshold-exploration.json` and `m3-cls-profile-summary.json`.
+These captured-kernel measurements do not establish a repeatable density crossover.
+
+Across 685 body profile records from 24 captured calls, raising the threshold from 0.00 to 0.90
+increased sparse active-index selections from 0 to 9,131 and sparse active nodes from 0 to
+6,173,527. At threshold 0.25 it skipped 9,825,826 exact-zero budget terms and 3,438 volume terms,
+with zero sparse-reduction fallbacks and 8.33 ms summed touched scratch reset time. These are
+body-summed diagnostic counters, not march savings. The previous profile from `0f51ef58` is
+superseded. No repeatable density crossover was found in the tested range on the registered
+mature capture. The plan's targeted sparse-only comparison against `R` remains unmeasured and
+must be resolved before M3 closes. M4 must retain the final-head `CLS − CL` results as its
+leave-one-out baseline.
