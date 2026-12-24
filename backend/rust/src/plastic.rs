@@ -3,13 +3,11 @@ use std::collections::HashMap;
 use rayon::prelude::*;
 
 use crate::climate::{
-    add_sparse_term, clip_min, compensated_dot_sparse, floating_water_depth_scalar,
+    add_sparse_term, clip_min, compensated_dot, compensated_dot_sparse, floating_water_depth_scalar,
     is_grounded_scalar, node_rates_scalar, NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M,
     ICE_FLOTATION_PASSES,
     ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
 };
-#[cfg(test)]
-use crate::climate::compensated_dot;
 use crate::distance::IndexedHeap;
 
 pub struct LocalDomain {
@@ -631,11 +629,33 @@ fn plastic_sweep<const AUDIT: bool>(
     let n = dom.nodes.len();
     let phi = &scratch.phi;
     let active = &scratch.active;
+    macro_rules! for_active_node {
+        ($node:ident, $body:block) => {
+            if scratch.sparse_geometry {
+                for position in 0..scratch.active_indices.len() {
+                    let $node = scratch.active_indices[position];
+                    $body
+                }
+            } else {
+                for $node in 0..n {
+                    if !active[$node] {
+                        continue;
+                    }
+                    $body
+                }
+            }
+        };
+    }
     let reset_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    for position in 0..scratch.active_indices.len() {
-        let i = scratch.active_indices[position];
-        scratch.surface[i] = f64::INFINITY;
-        scratch.done[i] = false;
+    if scratch.sparse_geometry {
+        for position in 0..scratch.active_indices.len() {
+            let i = scratch.active_indices[position];
+            scratch.surface[i] = f64::INFINITY;
+            scratch.done[i] = false;
+        }
+    } else {
+        scratch.surface.fill(f64::INFINITY);
+        scratch.done.fill(false);
     }
     scratch.heap.reset();
     if let (Some(profile), Some(start)) = (&mut scratch.profile, reset_start) {
@@ -644,8 +664,7 @@ fn plastic_sweep<const AUDIT: bool>(
     let heap_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let seed_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
 
-    for position in 0..scratch.active_indices.len() {
-        let i = scratch.active_indices[position];
+    for_active_node!(i, {
         let mut best = f64::INFINITY;
         let start = dom.indptr[i] as usize;
         let end = dom.indptr[i + 1] as usize;
@@ -673,7 +692,7 @@ fn plastic_sweep<const AUDIT: bool>(
             scratch.surface[i] = best;
             scratch.heap.push_or_decrease(i as u32, &scratch.surface);
         }
-    }
+    });
 
     if let (Some(profile), Some(start)) = (&mut scratch.profile, seed_start) {
         profile.seed_ns += start.elapsed().as_nanos();
@@ -750,7 +769,7 @@ fn plastic_sweep<const AUDIT: bool>(
     if AUDIT {
         if let Some(profile) = &mut scratch.profile {
             for i in 0..n {
-                if !scratch.done[i] {
+                if !active[i] || !scratch.done[i] {
                     continue;
                 }
                 for e in dom.indptr[i] as usize..dom.indptr[i + 1] as usize {
@@ -772,14 +791,13 @@ fn plastic_sweep<const AUDIT: bool>(
     }
 
     let clip_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    for position in 0..scratch.active_indices.len() {
-        let i = scratch.active_indices[position];
+    for_active_node!(i, {
         if !scratch.done[i] {
             scratch.surface[i] = dom.bed[i];
         } else {
             scratch.surface[i] = scratch.surface[i].min(dom.bed[i] + max_thickness);
         }
-    }
+    });
     if let (Some(profile), Some(start)) = (&mut scratch.profile, clip_start) {
         profile.clip_ns += start.elapsed().as_nanos();
     }
@@ -787,16 +805,21 @@ fn plastic_sweep<const AUDIT: bool>(
     let integration_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     depth.resize(n, 0.0);
     cover.resize(n, 0.0);
-    for position in 0..scratch.touched.len() {
-        let i = scratch.touched[position];
-        depth[i] = 0.0;
-        cover[i] = 0.0;
-        scratch.touched_marks[i] = false;
+    if scratch.sparse_geometry {
+        for position in 0..scratch.touched.len() {
+            let i = scratch.touched[position];
+            depth[i] = 0.0;
+            cover[i] = 0.0;
+            scratch.touched_marks[i] = false;
+        }
+    } else {
+        depth.fill(0.0);
+        cover.fill(0.0);
+        scratch.touched_marks.fill(false);
     }
     scratch.touched.clear();
-    for position in 0..scratch.active_indices.len() {
-        let i = scratch.active_indices[position];
-        if !scratch.touched_marks[i] {
+    for_active_node!(i, {
+        if scratch.sparse_geometry && !scratch.touched_marks[i] {
             scratch.touched_marks[i] = true;
             scratch.touched.push(i);
         }
@@ -829,7 +852,7 @@ fn plastic_sweep<const AUDIT: bool>(
                 continue;
             }
             let ju = j as usize;
-            if !scratch.touched_marks[ju] {
+            if scratch.sparse_geometry && !scratch.touched_marks[ju] {
                 scratch.touched_marks[ju] = true;
                 scratch.touched.push(ju);
             }
@@ -845,8 +868,10 @@ fn plastic_sweep<const AUDIT: bool>(
             depth[ju] += 2.0 * (t - 0.5) * segment_mean(h_half, h_m) / degree_j;
             cover[ju] += 2.0 * (t - 0.5) / degree_j;
         }
+    });
+    if scratch.sparse_geometry {
+        scratch.touched.sort_unstable();
     }
-    scratch.touched.sort_unstable();
 
     if let (Some(profile), Some(start)) = (&mut scratch.profile, integration_start) {
         profile.integration_ns += start.elapsed().as_nanos();
@@ -881,11 +906,31 @@ fn build_shape(
 
     let mut depth = reuse.depth;
     let mut cover = reuse.cover;
-    for position in 0..reuse.touched_indices.len() {
-        let i = reuse.touched_indices[position];
-        depth[i] = 0.0;
-        cover[i] = 0.0;
-        reuse.thickness[i] = 0.0;
+    if scratch.sparse_geometry {
+        for position in 0..reuse.touched_indices.len() {
+            let i = reuse.touched_indices[position];
+            depth[i] = 0.0;
+            cover[i] = 0.0;
+            reuse.thickness[i] = 0.0;
+        }
+    } else {
+        depth.fill(0.0);
+        cover.fill(0.0);
+        reuse.thickness.fill(0.0);
+    }
+    macro_rules! for_shape_node {
+        ($node:ident, $body:block) => {
+            if scratch.sparse_geometry {
+                for position in 0..scratch.touched.len() {
+                    let $node = scratch.touched[position];
+                    $body
+                }
+            } else {
+                for $node in 0..n {
+                    $body
+                }
+            }
+        };
     }
 
     let mut pass_count = 0;
@@ -895,7 +940,11 @@ fn build_shape(
             profile.later_pass = attempt > 0;
             profile.flotation_passes += 1;
             profile.logical_nodes += n as u64;
-            profile.active_nodes += scratch.active_indices.len() as u64;
+            profile.active_nodes += if scratch.sparse_geometry {
+                scratch.active_indices.len() as u64
+            } else {
+                scratch.active.iter().filter(|&&active| active).count() as u64
+            };
         }
         if scratch.profile.is_some() && scratch.audit_enabled {
             plastic_sweep::<true>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch, &mut depth, &mut cover)
@@ -904,8 +953,7 @@ fn build_shape(
         }
         let flotation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let mut any_floating = false;
-        for position in 0..scratch.touched.len() {
-            let i = scratch.touched[position];
+        for_shape_node!(i, {
             if depth[i] > 0.0
                 && dom.water_depth[i] > 0.0
                 && !is_grounded_scalar(depth[i], dom.bed[i], sea_level_m, dom.ocean[i])
@@ -926,8 +974,10 @@ fn build_shape(
                     cover[i] = 0.0;
                 }
             }
+        });
+        if scratch.sparse_geometry {
+            scratch.active_indices.retain(|&i| scratch.active[i]);
         }
-        scratch.active_indices.retain(|&i| scratch.active[i]);
         if let (Some(profile), Some(start)) = (&mut scratch.profile, flotation_start) {
             profile.flotation_check_ns += start.elapsed().as_nanos();
         }
@@ -960,8 +1010,7 @@ fn build_shape(
         profile.allocation_ns += start.elapsed().as_nanos();
     }
 
-    for position in 0..scratch.touched.len() {
-        let i = scratch.touched[position];
+    for_shape_node!(i, {
         let holds = active[i] || (cover[i] > 0.0 && scratch.phi[i] > f64::NEG_INFINITY);
         if !holds {
             depth[i] = 0.0;
@@ -974,10 +1023,13 @@ fn build_shape(
         } else {
             mean_t
         };
-    }
+    });
     let volume_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let (volume, zero_volume_terms_skipped, sparse_fallback) =
-        compensated_dot_sparse(&scratch.touched, &depth, &dom.area);
+    let (volume, zero_volume_terms_skipped, sparse_fallback) = if scratch.sparse_geometry {
+        compensated_dot_sparse(&scratch.touched, &depth, &dom.area)
+    } else {
+        (compensated_dot(&depth, &dom.area), 0, false)
+    };
     if let Some(profile) = &mut scratch.profile {
         profile.zero_volume_terms_skipped += zero_volume_terms_skipped;
         profile.sparse_reduction_fallbacks += u64::from(sparse_fallback);
@@ -986,13 +1038,18 @@ fn build_shape(
         profile.volume_reduction_ns += start.elapsed().as_nanos();
     }
 
+    let mut touched_indices = std::mem::take(&mut reuse.touched_indices);
+    touched_indices.clear();
+    if scratch.sparse_geometry {
+        touched_indices.extend_from_slice(&scratch.touched);
+    }
     IceShape {
         d,
         active,
         thickness,
         depth,
         cover,
-        touched_indices: scratch.touched.clone(),
+        touched_indices,
         volume,
         rate_acc,
         rate_sm,
@@ -1009,6 +1066,21 @@ fn prepare_active_indices(dom: &LocalDomain, d: f64, scratch: &mut SweepScratch)
         scratch.floated[i] = false;
     }
     scratch.floated_indices.clear();
+
+    if !scratch.sparse_geometry {
+        scratch.active.fill(false);
+        scratch.active_indices.clear();
+        for i in 0..dom.nodes.len() {
+            if dom.phi[i] <= d {
+                scratch.active[i] = true;
+            }
+        }
+        if let (Some(profile), Some(start)) = (&mut scratch.profile, build_start) {
+            profile.active_index_build_ns += start.elapsed().as_nanos();
+            profile.dense_active_indices += 1;
+        }
+        return false;
+    }
 
     if !scratch.phi_order_ready {
         scratch.phi_order_finite = dom.phi.iter().all(|phi| phi.is_finite());

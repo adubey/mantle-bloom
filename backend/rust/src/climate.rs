@@ -113,10 +113,10 @@ impl NeumaierSum {
     }
 }
 
-/// Add a finite or non-finite contribution, omitting only an exact zero (#1303).
+/// Omit an exact zero only while the accumulator remains finite (#1303).
 #[inline]
 pub fn add_sparse_term(sum: &mut NeumaierSum, value: f64) -> bool {
-    if value == 0.0 {
+    if value == 0.0 && sum.sum.is_finite() && sum.c.is_finite() {
         true
     } else {
         sum.add(value);
@@ -484,6 +484,17 @@ mod tests {
         assert_eq!(actual.is_nan(), expected.is_nan());
         assert_eq!(skipped, 0);
         assert!(fallback);
+    }
+
+    #[test]
+    fn sparse_term_keeps_zero_additions_after_nonfinite_accumulation() {
+        let mut dense = NeumaierSum::default();
+        let mut sparse = NeumaierSum::default();
+        for value in [f64::NAN, 0.0, -0.0, 3.0] {
+            dense.add(value);
+            assert!(!add_sparse_term(&mut sparse, value));
+        }
+        assert_eq!(sparse.finish().to_bits(), dense.finish().to_bits());
     }
 
     #[test]
