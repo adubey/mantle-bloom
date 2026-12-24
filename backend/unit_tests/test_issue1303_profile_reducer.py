@@ -22,7 +22,7 @@ def _extractor():
     return module
 
 
-def _profile_run(arm="C"):
+def _profile_run(arm="C", run_kind="bench", profile_call_count=1):
     build = {
         "source_revision": "candidate-rev",
         "rust_source_tree_sha256": "tree-sha",
@@ -31,19 +31,33 @@ def _profile_run(arm="C"):
     }
     capture_identity = "capture-sha"
     profile_run = {
-        "run_id": "run-123",
+        "run_id": "abcdef123456",
+        "run_kind": run_kind,
         "source_revision": build["source_revision"],
         "rust_source_tree_sha256": build["rust_source_tree_sha256"],
         "extension_sha256": build["extension_sha256"],
         "selected_arm": arm,
         "capture_identity": capture_identity,
     }
-    return {
+    run = {
         "build": build,
+        "controls": {"node_density": 4},
         "capture_identity": capture_identity,
-        "runtime": {"profile_enabled": True, "audit_enabled": False},
+        "runtime": {
+            "profile_enabled": True,
+            "audit_enabled": False,
+            "profile_call_count": profile_call_count,
+            "timing_only": run_kind == "digest",
+        },
         "profile_run": profile_run,
     }
+    if run_kind == "bench":
+        run["step_ice"] = [{}] * profile_call_count
+        run["repeat"] = 1
+    else:
+        run["counts"] = {"step_ice": profile_call_count}
+        run["march_timings"] = []
+    return run
 
 
 def _profile_marker(run):
@@ -173,9 +187,50 @@ def test_extractor_rejects_missing_c_specific_profile_counters(tmp_path):
     profile_path = tmp_path / "profile.log"
     profile_path.write_text("\n".join((
         _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
         "[ice-profile-body] body=0 nodes=1 PlasticProfile { shadow_ns: 0, shadow_edges: 0 }",
-        "MANTLE_BLOOM_ICE_PROFILE setup_us=0 solve_us=1 domain_gather_us=0 rayon_workers=1",
+        "MANTLE_BLOOM_ICE_PROFILE setup_us=0 solve_us=1 domain_gather_us=0 plastic_bodies=1 rayon_workers=1",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
     )))
 
     with pytest.raises(ValueError, match="missing C-specific profile counters"):
         extractor.extract(profile_path, "missing-counters", [], run_path, "C")
+
+
+def test_extractor_rejects_matching_profile_stream_with_a_missing_call(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run_path = tmp_path / "bench.json"
+    run = _profile_run(profile_call_count=2)
+    run_path.write_text(json.dumps(run))
+    profile_path = tmp_path / "profile.log"
+    profile_path.write_text("\n".join((
+        _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
+    )))
+
+    with pytest.raises(ValueError, match="expected 2 complete profile calls, found 1"):
+        extractor.extract(profile_path, "truncated", [], run_path, "C")
+
+
+def test_full_step_digest_profile_round_trips_through_extractor(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run_path = tmp_path / "digest.json"
+    run = _profile_run(run_kind="digest")
+    run_path.write_text(json.dumps(run))
+    profile_path = tmp_path / "digest.log"
+    profile_path.write_text("\n".join((
+        _profile_marker(run),
+        "MANTLE_BLOOM_ISSUE1303_STEP_START run_id=abcdef123456 index=0",
+        "MANTLE_BLOOM_ISSUE1303_STEP_END run_id=abcdef123456 index=0",
+    )))
+
+    summary = extractor.extract(profile_path, "digest", [], run_path, "C")
+    assert len(summary["calls"]) == 1
+    assert summary["calls"][0]["body_count"] == 0
+    assert summary["profile_run"]["run_id"] == run["profile_run"]["run_id"]
+    assert summary["profile_run"]["capture_identity"] == run["capture_identity"]

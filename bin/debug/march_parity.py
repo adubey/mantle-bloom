@@ -139,6 +139,33 @@ def _file_sha256(path: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+def _profile_run_identity(build: dict, run_kind: str, capture_identity: str) -> dict:
+    return {
+        "run_id": uuid.uuid4().hex,
+        "run_kind": run_kind,
+        "source_revision": build["source_revision"],
+        "rust_source_tree_sha256": build["rust_source_tree_sha256"],
+        "extension_sha256": build["extension_sha256"],
+        "selected_arm": build["selected_arm"],
+        "capture_identity": capture_identity,
+    }
+
+
+def _emit_profile_run_marker(profile_run: dict, enabled: bool) -> None:
+    if enabled:
+        print("MANTLE_BLOOM_ISSUE1303_PROFILE_RUN " + json.dumps(profile_run, sort_keys=True),
+              file=sys.stderr, flush=True)
+
+
+def _emit_profile_call_marker(profile_run: dict | None, stage: str, index: int) -> None:
+    if profile_run is not None:
+        print(
+            f"MANTLE_BLOOM_ISSUE1303_STEP_{stage} run_id={profile_run['run_id']} index={index}",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
 def _float_hex(value: float) -> str:
     return struct.pack(">d", float(value)).hex()
 
@@ -249,6 +276,14 @@ def cmd_digest(args) -> None:
     _verify_expected_build(build, args)
     world = _open_world(args)
     controls = _controls(world, args)
+    capture_identity = hashlib.sha256(json.dumps(
+        {"kind": "digest", "controls": controls, "steps": args.steps,
+         "timing_only": args.timing_only, "seed": getattr(args, "seed", None)},
+        sort_keys=True, separators=(",", ":"),
+    ).encode()).hexdigest()
+    profile_enabled = os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1"
+    profile_run = _profile_run_identity(build, "digest", capture_identity) if profile_enabled else None
+    _emit_profile_run_marker(profile_run, profile_enabled)
     calls: list[dict] = []
     real_step_ice = _glacier_rust.step_ice
     real_mask = _glacier_rust.connected_ocean_mask
@@ -259,10 +294,17 @@ def cmd_digest(args) -> None:
     world_step_timings = []
     hydrology_timings = []
     march_logs = []
+    profile_call_index = 0
 
     def step_ice(*a, **kw):
+        nonlocal profile_call_index
+        call_index = profile_call_index
+        profile_call_index += 1
+        _emit_profile_call_marker(profile_run, "START", call_index)
         depth, melt_m, ice = real_step_ice(*a, **kw)
-        calls.append({"kind": "step_ice", **_ice_digest(depth, melt_m, ice)})
+        if not args.timing_only:
+            calls.append({"kind": "step_ice", **_ice_digest(depth, melt_m, ice)})
+        _emit_profile_call_marker(profile_run, "END", call_index)
         return depth, melt_m, ice
 
     def mask(*a, **kw):
@@ -298,8 +340,9 @@ def cmd_digest(args) -> None:
             calls.append({"kind": "hydrology_ledgers", **_ledger_digest(fields)})
         return fields
 
-    if not args.timing_only:
+    if not args.timing_only or profile_enabled:
         _glacier_rust.step_ice = step_ice
+    if not args.timing_only:
         _glacier_rust.connected_ocean_mask = mask
         hydrology._march_sea_level = sea
     hydrology.compute_hydrology = compute_hydrology
@@ -326,12 +369,16 @@ def cmd_digest(args) -> None:
         "build": build,
         "controls": controls,
         "runtime": {
-            "profile_enabled": os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1",
-            "audit_enabled": (os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1"
+            "profile_enabled": profile_enabled,
+            "audit_enabled": (profile_enabled
                               and os.environ.get("MANTLE_BLOOM_ICE_AUDIT", "1") != "0"),
             "rayon_num_threads": os.environ.get("RAYON_NUM_THREADS"),
             "load_average_before": load_average_before,
+            "profile_call_count": profile_call_index,
+            "timing_only": args.timing_only,
         },
+        "capture_identity": capture_identity,
+        "profile_run": profile_run,
         "march_timings": timings,
         "world_step_timings": world_step_timings,
         "hydrology_timings": hydrology_timings,
@@ -520,7 +567,7 @@ def _march_graph(capture: Path):
     return _glacier_rust.build_march_graph(graph, float(g["step_m"]), g["neighbor_idx"]), g["neighbor_idx"]
 
 
-def _bench_step_ice(capture: Path, repeat: int) -> list[dict]:
+def _bench_step_ice(capture: Path, repeat: int, profile_run: dict | None = None) -> list[dict]:
     from app.hydroclimate import ice_sheet
 
     rust_graph, _ = _march_graph(capture)
@@ -550,10 +597,13 @@ def _bench_step_ice(capture: Path, repeat: int) -> list[dict]:
         times = []
         cpu_times = []
         digest = None
-        for _ in range(repeat):
+        for repeat_index in range(repeat):
+            profile_call_index = len(rows) * repeat + repeat_index
+            _emit_profile_call_marker(profile_run, "START", profile_call_index)
             start = time.perf_counter()
             cpu_start = time.process_time()
             depth, melt_m, ice = _glacier_rust.step_ice(*call_args, **call_kwargs)
+            _emit_profile_call_marker(profile_run, "END", profile_call_index)
             cpu_times.append(time.process_time() - cpu_start)
             times.append(time.perf_counter() - start)
             this = _ice_digest(depth, melt_m, ice)
@@ -644,26 +694,23 @@ def cmd_bench(args) -> None:
                           and os.environ.get("MANTLE_BLOOM_ICE_AUDIT", "1") != "0"),
         "rayon_num_threads": os.environ.get("RAYON_NUM_THREADS"),
     }
-    profile_run = {
-        "run_id": uuid.uuid4().hex,
-        "source_revision": build["source_revision"],
-        "rust_source_tree_sha256": build["rust_source_tree_sha256"],
-        "extension_sha256": build["extension_sha256"],
-        "selected_arm": build["selected_arm"],
-        "capture_identity": capture_identity,
-    }
+    profile_run = (
+        _profile_run_identity(build, "bench", capture_identity)
+        if runtime["profile_enabled"] else None
+    )
     # This marker is written to the same stderr stream as the Rust body profiles. The
     # extractor checks it against the benchmark JSON to reject stale or cross-arm logs.
-    if runtime["profile_enabled"]:
-        print("MANTLE_BLOOM_ISSUE1303_PROFILE_RUN " + json.dumps(profile_run, sort_keys=True),
-              file=sys.stderr, flush=True)
+    _emit_profile_run_marker(profile_run, runtime["profile_enabled"])
+    profile_call_count = len(expected) * args.repeat
+    runtime["profile_call_count"] = profile_call_count
     result = {"build": build, "controls": manifest["controls"],
               "capture_identity": capture_identity,
               "capture_sha256": manifest["sha256"],
               "capture_warmup_steps": manifest.get("warmup_steps"),
               "runtime": runtime,
-              "profile_run": profile_run if runtime["profile_enabled"] else None,
-              "step_ice": _bench_step_ice(capture, args.repeat),
+              "profile_run": profile_run,
+              "repeat": args.repeat,
+              "step_ice": _bench_step_ice(capture, args.repeat, profile_run),
               "ocean_mask": _bench_masks(capture, args.repeat)}
     if args.out:
         Path(args.out).write_text(json.dumps(result, indent=1))

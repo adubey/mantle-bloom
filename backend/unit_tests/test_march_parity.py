@@ -68,16 +68,23 @@ def test_bench_rejects_empty_capture(harness, tmp_path):
         harness.cmd_bench(SimpleNamespace(capture_dir=str(tmp_path), repeat=1))
 
 
-def test_timing_only_records_world_march_and_hydrology_stages(harness, monkeypatch, tmp_path):
+def test_timing_only_records_world_march_and_hydrology_stages(harness, monkeypatch, tmp_path, capsys):
     from app.hydroclimate import hydrology
 
     monkeypatch.setattr(harness, "_open_world", lambda args: object())
     monkeypatch.setattr(harness, "_controls", lambda world, args: {})
-    monkeypatch.setattr(harness, "_build_identity", lambda arm: {})
+    monkeypatch.setattr(harness, "_build_identity", lambda arm: {
+        "source_revision": "test-rev", "rust_source_tree_sha256": "tree-sha",
+        "extension_sha256": "extension-sha", "selected_arm": "C",
+    })
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_PROFILE", "1")
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_AUDIT", "0")
+    monkeypatch.setattr(harness._glacier_rust, "step_ice", lambda *args, **kwargs: (1, 2, 3))
     monkeypatch.setattr(hydrology, "_march_glacier", lambda *args, **kwargs: (1, 2, 3))
     monkeypatch.setattr(hydrology, "compute_hydrology", lambda *args, **kwargs: object())
 
     def step_world(world, step_years):
+        harness._glacier_rust.step_ice()
         hydrology._march_glacier()
         hydrology.compute_hydrology()
 
@@ -85,12 +92,17 @@ def test_timing_only_records_world_march_and_hydrology_stages(harness, monkeypat
     out = tmp_path / "timing.json"
     harness.cmd_digest(SimpleNamespace(
         arm=None, load="unused", step_years=1, steps=1, out=str(out), timing_only=True,
+        seed=1,
     ))
     result = json.loads(out.read_text())
     assert len(result["march_timings"]) == 1
     assert len(result["world_step_timings"]) == 1
     assert len(result["hydrology_timings"]) == 1
     assert result["calls"] == [] and result["steps"] == []
+    assert result["runtime"]["profile_call_count"] == 1
+    assert result["profile_run"]["run_kind"] == "digest"
+    assert result["profile_run"]["capture_identity"] == result["capture_identity"]
+    assert "MANTLE_BLOOM_ISSUE1303_PROFILE_RUN" in capsys.readouterr().err
 
 
 def test_nested_water_ledger_digest(harness):

@@ -40,6 +40,7 @@ OUTER_RE = re.compile(r"MANTLE_BLOOM_ICE_PROFILE (setup_us=.*)")
 BODY_RE = re.compile(r"\[ice-profile-body\] body=(\d+) nodes=(\d+) PlasticProfile \{(.*)\}")
 OUTER_FIELD_RE = re.compile(r"([a-z][a-z0-9_]*)=(\d+)")
 RUN_RE = re.compile(r"^MANTLE_BLOOM_ISSUE1303_PROFILE_RUN (\{.*\})$")
+STEP_RE = re.compile(r"^MANTLE_BLOOM_ISSUE1303_STEP_(START|END) run_id=([a-f0-9]+) index=(\d+)$")
 C_PROFILE_FIELDS = {
     "unupgraded_rate_ns",
     "scalar_geometry_rebuilds",
@@ -101,36 +102,91 @@ def validate_profile_run(run: dict, run_path: Path, expected_arm: str = "R") -> 
     build = run["build"]
     expected_identity = {
         "run_id": profile_run["run_id"],
+        "run_kind": profile_run.get("run_kind"),
         "source_revision": build.get("source_revision"),
         "rust_source_tree_sha256": build.get("rust_source_tree_sha256"),
         "extension_sha256": build.get("extension_sha256"),
         "selected_arm": build.get("selected_arm"),
         "capture_identity": run.get("capture_identity"),
     }
-    if profile_run != expected_identity:
+    if profile_run != expected_identity or profile_run.get("run_kind") not in ("bench", "digest"):
         raise ValueError(f"{run_path}: profile stream identity does not match benchmark build/capture")
+    if not isinstance(run.get("capture_identity"), str) or not run["capture_identity"]:
+        raise ValueError(f"{run_path}: missing profile capture identity")
+    if type(runtime.get("profile_call_count")) is not int or runtime["profile_call_count"] < 0:
+        raise ValueError(f"{run_path}: missing expected profile call count")
+    if profile_run["run_kind"] == "bench":
+        expected_count = len(run.get("step_ice", [])) * run.get("repeat", 0)
+        if expected_count != runtime["profile_call_count"]:
+            raise ValueError(f"{run_path}: benchmark profile call count is inconsistent")
+    elif not runtime.get("timing_only", False):
+        if "counts" not in run or run["counts"].get("step_ice") != runtime["profile_call_count"]:
+            raise ValueError(f"{run_path}: digest profile call count is inconsistent")
 
 
-def validate_profile_stream(path: Path, run: dict, run_path: Path, expected_arm: str) -> None:
+def validate_profile_stream(path: Path, run: dict, run_path: Path) -> list[tuple[dict | None, list[dict]]]:
     markers = []
+    records: list[tuple[dict | None, list[dict]]] = []
+    current_index = None
+    bodies: list[dict] = []
+    outer = None
+    expected_id = run["profile_run"]["run_id"]
     for line in path.read_text().splitlines():
         match = RUN_RE.match(line)
         if match:
             markers.append(json.loads(match.group(1)))
+            continue
+        step_match = STEP_RE.match(line)
+        if step_match:
+            stage, run_id, index_text = step_match.groups()
+            index = int(index_text)
+            if run_id != expected_id:
+                raise ValueError(f"{path}: profile call belongs to a different run")
+            if stage == "START":
+                if current_index is not None or index != len(records):
+                    raise ValueError(f"{path}: profile call sequence is incomplete or out of order")
+                current_index = index
+                bodies = []
+                outer = None
+            else:
+                if current_index != index:
+                    raise ValueError(f"{path}: profile call end has no matching start")
+                if outer is not None and outer.get("plastic_bodies") != len(bodies):
+                    raise ValueError(f"{path}: body profile count does not match Rust call")
+                if outer is None and bodies:
+                    raise ValueError(f"{path}: body profiles have no matching Rust call summary")
+                records.append((outer, bodies))
+                current_index = None
+                bodies = []
+                outer = None
+            continue
+        body_match = BODY_RE.search(line)
+        if body_match:
+            if current_index is None or outer is not None:
+                raise ValueError(f"{path}: body profile is outside its Rust call")
+            bodies.append(parse_fields(body_match.group(3)))
+            continue
+        outer_match = OUTER_RE.search(line)
+        if outer_match:
+            if current_index is None or outer is not None:
+                raise ValueError(f"{path}: Rust call summary is outside or duplicated")
+            outer = {name: int(value) for name, value in OUTER_FIELD_RE.findall(outer_match.group(1))}
     if len(markers) != 1 or markers[0] != run["profile_run"]:
         raise ValueError(f"{path}: profile stream identity does not match {run_path}")
+    if current_index is not None:
+        raise ValueError(f"{path}: truncated profile call {current_index}")
+    expected_count = run["runtime"]["profile_call_count"]
+    if len(records) != expected_count:
+        raise ValueError(f"{path}: expected {expected_count} complete profile calls, found {len(records)}")
+    return records
 
 
 def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_arm: str = "R") -> dict:
     run = json.loads(run_path.read_text())
     validate_profile_run(run, run_path, expected_arm)
-    validate_profile_stream(path, run, run_path, expected_arm)
+    profile_records = validate_profile_stream(path, run, run_path)
     calls = []
-    bodies = []
-    def finish_call(outer: dict) -> None:
-        nonlocal bodies
-        if not bodies:
-            raise ValueError(f"{path}: outer profile record has no body profiles")
+    def finish_call(outer: dict | None, bodies: list[dict]) -> None:
         if any(body.get("shadow_ns", 0) != 0 or body.get("shadow_edges", 0) != 0 for body in bodies):
             raise ValueError(f"{path}: audit shadow data present in audit-off profile")
         if expected_arm in ("C", "CL"):
@@ -141,23 +197,28 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                         f"{path}: body {index} is missing {expected_arm}-specific profile counters: "
                         f"{', '.join(sorted(missing))}"
                     )
-        workers = outer["rayon_workers"]
+        workers = outer.get("rayon_workers", 0) if outer else 0
         per_body = [arm_work(body) for body in bodies]
-        keys = per_body[0]
+        keys = per_body[0] if per_body else {
+            "cache_duplicate_budget": 0, "allocation_copy": 0, "cache_retention_insert": 0,
+            "lazy_rate": 0, "sparse_linear": 0, "repair_later_seed_heap": 0,
+            "speculation_shape": 0,
+        }
         calls.append({
-            "solve_wall_ns": outer["solve_us"] * 1000,
-            "domain_gather_ns": outer["domain_gather_us"] * 1000,
+            "solve_wall_ns": outer.get("solve_us", 0) * 1000 if outer else 0,
+            "domain_gather_ns": outer.get("domain_gather_us", 0) * 1000 if outer else 0,
             "rayon_workers": workers,
             "body_count": len(bodies),
             "body_sum_ns": {key: sum(row[key] for row in per_body) for key in keys},
-            "max_body_ns": {key: max(row[key] for row in per_body) for key in keys},
+            "max_body_ns": {key: max((row[key] for row in per_body), default=0) for key in keys},
             "speculation_critical_path_ns": speculation_critical_path_ceiling(
-                per_body, outer["solve_us"] * 1000,
+                per_body, outer.get("solve_us", 0) * 1000 if outer else 0,
             ),
-            "max_body_cache_capacity_bytes": max(b["peak_shape_capacity_bytes"] for b in bodies),
+            "max_body_cache_capacity_bytes": max((b["peak_shape_capacity_bytes"] for b in bodies), default=0),
             "summed_body_cache_capacity_bytes": sum(b["peak_shape_capacity_bytes"] for b in bodies),
             "max_body_scalar_geometry_rebuilds": max(b["scalar_geometry_rebuilds"] for b in bodies)
-                if expected_arm in ("C", "CL") else max(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
+                if expected_arm in ("C", "CL") and bodies else
+                max((b.get("scalar_geometry_rebuilds", 0) for b in bodies), default=0),
             "sum_body_scalar_geometry_rebuilds": sum(b["scalar_geometry_rebuilds"] for b in bodies)
                 if expected_arm in ("C", "CL") else sum(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
             "sum_body_budget_cache_hits": sum(b["budget_cache_hits"] for b in bodies)
@@ -173,32 +234,26 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                 for i in range(6)
             ],
             "max_body_working_shape_capacity_bytes": max(
-                b.get("peak_working_shape_capacity_bytes", 0) for b in bodies
+                (b.get("peak_working_shape_capacity_bytes", 0) for b in bodies), default=0
             ),
-            "max_body_scratch_growth_bytes": max(b.get("peak_scratch_growth_bytes", 0) for b in bodies),
+            "max_body_scratch_growth_bytes": max(
+                (b.get("peak_scratch_growth_bytes", 0) for b in bodies), default=0
+            ),
             "audit_shadow_ns": sum(b.get("shadow_ns", 0) for b in bodies),
             "phase_shape_builds": [sum(b["profiles_by_phase"][i] for b in bodies) for i in range(6)],
         })
-        bodies = []
-        outer = None
-
-    for line in path.read_text().splitlines():
-        body_match = BODY_RE.search(line)
-        if body_match:
-            bodies.append(parse_fields(body_match.group(3)))
-            continue
-        outer_match = OUTER_RE.search(line)
-        if outer_match:
-            outer = {name: int(value) for name, value in OUTER_FIELD_RE.findall(outer_match.group(1))}
-            finish_call(outer)
-    if not calls:
-        raise ValueError(f"{path}: no MANTLE_BLOOM_ICE_PROFILE records found")
+    for outer, bodies in profile_records:
+        finish_call(outer, bodies)
     return {
         "name": name,
         "profile_source_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "profile_mode": {"profile": True, "audit": False},
         "baseline_timing_files": timings,
         "profile_run": {
+            "run_id": run["profile_run"]["run_id"],
+            "run_kind": run["profile_run"]["run_kind"],
+            "capture_identity": run["capture_identity"],
+            "profile_call_count": run["runtime"]["profile_call_count"],
             "source_revision": run["build"]["source_revision"],
             "rust_source_tree_sha256": run["build"]["rust_source_tree_sha256"],
             "extension_sha256": run["build"]["extension_sha256"],
