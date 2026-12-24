@@ -13,8 +13,8 @@ use crate::climate::{
 use crate::distance::signed_distance;
 use crate::graph::{connected_components_masked, MarchGraph};
 use crate::plastic::{
-    balance_flux, build_local_domain, solve_plastic_body, solve_uniform_body, IceShape,
-    LocalDomain, PlasticProfile,
+    balance_flux, build_local_domain, solve_plastic_body, solve_uniform_body, IceShape, LocalDomain,
+    PlasticProfile,
 };
 
 struct BodyOut {
@@ -362,10 +362,10 @@ fn solve_one_plastic_body(
 fn ice_implementation() -> PyResult<String> {
     let selected = match std::env::var("MANTLE_BLOOM_ICE_ARM") {
         Ok(value) => value,
-        Err(std::env::VarError::NotPresent) => "R".to_string(),
+        Err(std::env::VarError::NotPresent) => "C".to_string(),
         Err(_) => return Err(PyValueError::new_err("invalid glacier implementation selector")),
     };
-    if selected != "R" {
+    if selected != "C" {
         return Err(PyValueError::new_err(format!("unsupported glacier implementation: {selected}")));
     }
     Ok(selected)
@@ -373,7 +373,7 @@ fn ice_implementation() -> PyResult<String> {
 
 #[pyfunction]
 pub fn glacier_experiment_capabilities() -> PyResult<(Vec<&'static str>, String, &'static str)> {
-    Ok((vec!["R"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
+    Ok((vec!["C"], ice_implementation()?, env!("CARGO_PKG_VERSION")))
 }
 
 #[pyfunction]

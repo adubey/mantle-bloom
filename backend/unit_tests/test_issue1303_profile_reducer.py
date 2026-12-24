@@ -90,3 +90,21 @@ def test_extractor_rejects_audit_enabled_profile_run(tmp_path):
     }))
     with pytest.raises(ValueError, match="audit disabled"):
         extractor.extract(tmp_path / "profile.log", "workload", [], run_path)
+
+
+def test_extractor_accepts_the_requested_c_profile_arm(tmp_path):
+    import importlib.util
+    import json
+
+    path = Path(__file__).resolve().parents[2] / "bin/debug/extract_issue1303_profile.py"
+    spec = importlib.util.spec_from_file_location("extract_issue1303_profile", path)
+    extractor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(extractor)
+    run_path = tmp_path / "run.json"
+    run_path.write_text(json.dumps({
+        "runtime": {"profile_enabled": True, "audit_enabled": False},
+        "build": {"selected_arm": "C"},
+    }))
+    extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "C")
+    with pytest.raises(ValueError, match="expected the R implementation"):
+        extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "R")

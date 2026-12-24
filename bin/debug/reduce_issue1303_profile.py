@@ -62,8 +62,9 @@ def _body_work_ceiling(body_effort_ns: int, solve_wall_ns: int) -> int:
 
 def reduce_workload(summary: dict, base_dir: Path) -> dict:
     build = summary["profile_run"]
-    if build["selected_arm"] != "R" or not build["extension_sha256"]:
-        raise ValueError(f"{summary['name']}: missing candidate R profile provenance")
+    candidate_arm = summary.get("candidate_arm", "R")
+    if build["selected_arm"] != candidate_arm or not build["extension_sha256"]:
+        raise ValueError(f"{summary['name']}: missing candidate {candidate_arm} profile provenance")
     if summary.get("profile_mode") != {"profile": True, "audit": False}:
         raise ValueError(f"{summary['name']}: profile summary does not prove audit-off mode")
     for call in summary["calls"]:
@@ -102,6 +103,8 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
         },
         "max_call_single_body_cache_bytes": max(c["max_body_cache_capacity_bytes"] for c in summary["calls"]),
         "max_call_summed_body_cache_bytes": max(c["summed_body_cache_capacity_bytes"] for c in summary["calls"]),
+        "max_call_scalar_geometry_rebuilds": max(c.get("sum_body_scalar_geometry_rebuilds", 0) for c in summary["calls"]),
+        "max_call_working_shape_capacity_bytes": max(c.get("max_body_working_shape_capacity_bytes", 0) for c in summary["calls"]),
     }
 
 

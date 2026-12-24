@@ -480,3 +480,33 @@ fields. Retained capacity summed to 326,756,758 bytes across these calls. The si
 the known vectors created by `build_local_domain_impl` and its block splitting; it is not a
 process allocator trace. This validates the new counter on the registered serial/parallel window
 mix without changing the kernel outputs.
+
+## M2 scalar cache (C) checkpoint
+
+The first M2 rung replaces full geometry retention for every scalar trial with bit-keyed
+scalar volume/budget records, two committed endpoint shapes and one working shape. It keeps
+the eager rate construction and budget request order from R so the cache measurement does
+not include lazy-rate savings. Four seven-repeat R/C capture pairs were run on the registered
+windows. The selected kernel outputs matched exactly for 24/24 calls in young, mature,
+seed-30 historical and seed-30 Density-4. Full-step C digests also matched their recorded R
+candidate digests for 550, 550, 1,000 and 1,201 ordered calls respectively. The refreshed
+`full-step-parity-summary.json` records both R and C build identities and numerical checksums.
+The fresh detached baseline comparison on young also matched all 24 selected calls.
+
+These benchmark runs overlapped other simulations. Their elapsed times are not a clean
+speedup comparison and are not used to promote the rung. The checked-in profile summary is
+`m2-c-cache-profile-summary.json`. Audit-off C profiles covered 72 captured calls for young,
+historical and Density-4, and 24 calls for mature in the phase-attribution follow-up. The
+maximum retained endpoint capacity per call was 6.25 MB young, 7.37 MB mature, 2.89 MB
+historical and 11.55 MB Density-4; separate working-shape capacity peaked at 3.13, 3.68,
+1.45 and 5.78 MB. These are capacities, not process RSS. No scalar geometry rebuild occurred
+in phases 0, 1, 2, 4 or 5. The mature sample had 15 rebuilds in phase 3 (bracket trials that
+reused a volume-only scalar from extent probing); the `d0` and selected-root phases had zero.
+That is bounded trial reuse rather than systematic `d0`/winner reconstruction. Rebuild
+counts are zero on the other three sampled workloads. The mature phase-attribution run used
+the rebuilt profiling extension and had zero audit shadow work.
+
+Validation for this C-only checkpoint: release Rust suite 58/58 passed, focused Python
+glacier/profile reducer tests 13/13 passed, changed Python Ruff passed, and `git diff --check`
+passed. The production selector exposes only C while this experiment is active. The separate
+`C→CL` lazy-rate rung has not started and must be measured after this checkpoint is reviewed.

@@ -73,17 +73,17 @@ def speculation_critical_path_ceiling(per_body: list[dict], solve_wall_ns: int) 
     return min(max((row["speculation_shape"] for row in per_body), default=0), solve_wall_ns)
 
 
-def validate_profile_run(run: dict, run_path: Path) -> None:
+def validate_profile_run(run: dict, run_path: Path, expected_arm: str = "R") -> None:
     runtime = run.get("runtime", {})
     if runtime.get("profile_enabled") is not True or runtime.get("audit_enabled") is not False:
         raise ValueError(f"{run_path}: expected profile enabled with audit disabled")
-    if run.get("build", {}).get("selected_arm") != "R":
-        raise ValueError(f"{run_path}: expected the R implementation")
+    if run.get("build", {}).get("selected_arm") != expected_arm:
+        raise ValueError(f"{run_path}: expected the {expected_arm} implementation")
 
 
-def extract(path: Path, name: str, timings: list[str], run_path: Path) -> dict:
+def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_arm: str = "R") -> dict:
     run = json.loads(run_path.read_text())
-    validate_profile_run(run, run_path)
+    validate_profile_run(run, run_path, expected_arm)
     calls = []
     bodies = []
     def finish_call(outer: dict) -> None:
@@ -107,6 +107,13 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path) -> dict:
             ),
             "max_body_cache_capacity_bytes": max(b["peak_shape_capacity_bytes"] for b in bodies),
             "summed_body_cache_capacity_bytes": sum(b["peak_shape_capacity_bytes"] for b in bodies),
+            "max_body_scalar_geometry_rebuilds": max(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
+            "sum_body_scalar_geometry_rebuilds": sum(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
+            "sum_scalar_geometry_rebuilds_by_phase": [
+                sum(b.get("scalar_geometry_rebuilds_by_phase", [0] * 6)[i] for b in bodies)
+                for i in range(6)
+            ],
+            "max_body_working_shape_capacity_bytes": max(b.get("peak_scratch_growth_bytes", 0) for b in bodies),
             "audit_shadow_ns": sum(b.get("shadow_ns", 0) for b in bodies),
             "phase_shape_builds": [sum(b["profiles_by_phase"][i] for b in bodies) for i in range(6)],
         })
@@ -154,6 +161,7 @@ def main() -> None:
     parser.add_argument("--seed30-historical-run", type=Path, required=True)
     parser.add_argument("--seed30-density4-run", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--arm", choices=("R", "C", "CL"), default="R")
     args = parser.parse_args()
     specs = [
         ("Young Density-4", args.young, args.young_run, "young"),
@@ -164,7 +172,8 @@ def main() -> None:
     workloads = []
     for name, path, run_path, key in specs:
         timings = [f"reference-noise-{key}-round{i}.json" for i in range(1, 4)]
-        workload = extract(path, name, timings, run_path)
+        workload = extract(path, name, timings, run_path, args.arm)
+        workload["candidate_arm"] = args.arm
         workload["denominator_timing_files"] = workload["baseline_timing_files"]
         workloads.append(workload)
     args.output.write_text(json.dumps({"schema": 3, "workloads": workloads}, separators=(",", ":")) + "\n")

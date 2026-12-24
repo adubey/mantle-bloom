@@ -28,7 +28,26 @@
         "hydrology_ledgers": 1
       },
       "world_steps": 1,
-      "identical": true
+      "identical": true,
+      "m2_candidate": {
+        "source_revision": "0b112404ad6650e5925299f8abc242b1e9f66a5e",
+        "backend_dirty": true,
+        "selected_arm": "C",
+        "rust_source_tree_sha256": "4b4ad6fa7c93e826ddb19be43be46a68b43617f16221f4e8b5bf1fe6ba849473",
+        "extension_sha256": "eefe6a958e499c070e0512db46b4754e4c68e9827c6f01a28f6dfea0259d6da0",
+        "artifact_sha256": "3b1aa8b43ec0f2c49c1654ce01a01fd4fcae04239247ba85e1f8dd4531c7d682",
+        "numerical_result_sha256": "61a5c2bef4751bd70aac74d901e1119996d46ee23e46f25f7089b9559550fd9c",
+        "call_count": 550,
+        "counts": {
+          "step_ice": 183,
+          "ocean_mask": 183,
+          "march_sea_level": 182,
+          "march_glacier": 1,
+          "hydrology_ledgers": 1
+        },
+        "world_steps": 1,
+        "identical_to_r": true
+      }
     },
     {
       "workload": "Mature replacement",
@@ -56,7 +75,26 @@
         "hydrology_ledgers": 1
       },
       "world_steps": 1,
-      "identical": true
+      "identical": true,
+      "m2_candidate": {
+        "source_revision": "0b112404ad6650e5925299f8abc242b1e9f66a5e",
+        "backend_dirty": true,
+        "selected_arm": "C",
+        "rust_source_tree_sha256": "4b4ad6fa7c93e826ddb19be43be46a68b43617f16221f4e8b5bf1fe6ba849473",
+        "extension_sha256": "eefe6a958e499c070e0512db46b4754e4c68e9827c6f01a28f6dfea0259d6da0",
+        "artifact_sha256": "1deece31bf4a9d6573beee40fc92a6834be2faae9b005581666f9bcee840037e",
+        "numerical_result_sha256": "5abf64b1bae96a0fe46895fe66e9dc3cf7346b014e4a1405b5bb196f63b4060e",
+        "call_count": 550,
+        "counts": {
+          "step_ice": 183,
+          "ocean_mask": 183,
+          "march_sea_level": 182,
+          "march_glacier": 1,
+          "hydrology_ledgers": 1
+        },
+        "world_steps": 1,
+        "identical_to_r": true
+      }
     },
     {
       "workload": "Seed-30 historical",
@@ -84,7 +122,26 @@
         "hydrology_ledgers": 1
       },
       "world_steps": 1,
-      "identical": true
+      "identical": true,
+      "m2_candidate": {
+        "source_revision": "0b112404ad6650e5925299f8abc242b1e9f66a5e",
+        "backend_dirty": true,
+        "selected_arm": "C",
+        "rust_source_tree_sha256": "4b4ad6fa7c93e826ddb19be43be46a68b43617f16221f4e8b5bf1fe6ba849473",
+        "extension_sha256": "eefe6a958e499c070e0512db46b4754e4c68e9827c6f01a28f6dfea0259d6da0",
+        "artifact_sha256": "71efd44ffb9de8f655b725353b0f77138e7619b58ec2f9ea5a5aa9efc1ad6c1e",
+        "numerical_result_sha256": "1a37fa6bac6d784eb60e37b29c6d31e799aa4b3a70a6cbbaef96a1646007871d",
+        "call_count": 1000,
+        "counts": {
+          "step_ice": 333,
+          "ocean_mask": 333,
+          "march_sea_level": 332,
+          "march_glacier": 1,
+          "hydrology_ledgers": 1
+        },
+        "world_steps": 1,
+        "identical_to_r": true
+      }
     },
     {
       "workload": "Seed-30 Density-4",
@@ -112,7 +169,26 @@
         "hydrology_ledgers": 1
       },
       "world_steps": 1,
-      "identical": true
+      "identical": true,
+      "m2_candidate": {
+        "source_revision": "0b112404ad6650e5925299f8abc242b1e9f66a5e",
+        "backend_dirty": true,
+        "selected_arm": "C",
+        "rust_source_tree_sha256": "4b4ad6fa7c93e826ddb19be43be46a68b43617f16221f4e8b5bf1fe6ba849473",
+        "extension_sha256": "eefe6a958e499c070e0512db46b4754e4c68e9827c6f01a28f6dfea0259d6da0",
+        "artifact_sha256": "470c64e1c3d5bd41421deeff3b880afe3b98ec7b9558a57799d5b1770207912f",
+        "numerical_result_sha256": "278468845616dd8f23e3d91a683fa070b1fee35adaf6db0b536692a6242202a3",
+        "call_count": 1201,
+        "counts": {
+          "step_ice": 400,
+          "ocean_mask": 400,
+          "march_sea_level": 399,
+          "march_glacier": 1,
+          "hydrology_ledgers": 1
+        },
+        "world_steps": 1,
+        "identical_to_r": true
+      }
     }
   ]
 }

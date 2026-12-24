@@ -117,6 +117,8 @@ pub struct PlasticProfile {
     pub peak_shape_capacity_bytes: u64,
     pub summed_body_peak_shape_capacity_bytes: u64,
     pub peak_scratch_growth_bytes: u64,
+    pub scalar_geometry_rebuilds: u64,
+    pub scalar_geometry_rebuilds_by_phase: [u64; 6],
     pub covered_rate_calls: u64,
     pub bare_rate_calls: u64,
     pub extent_rate_calls: u64,
@@ -187,6 +189,10 @@ impl PlasticProfile {
         self.summed_body_peak_shape_capacity_bytes += other.peak_shape_capacity_bytes;
         self.peak_scratch_growth_bytes =
             self.peak_scratch_growth_bytes.max(other.peak_scratch_growth_bytes);
+        self.scalar_geometry_rebuilds += other.scalar_geometry_rebuilds;
+        for (total, value) in self.scalar_geometry_rebuilds_by_phase.iter_mut().zip(other.scalar_geometry_rebuilds_by_phase) {
+            *total += value;
+        }
         self.covered_rate_calls += other.covered_rate_calls;
         self.bare_rate_calls += other.bare_rate_calls;
         self.extent_rate_calls += other.extent_rate_calls;
@@ -735,11 +741,19 @@ struct ShapeCache<'a> {
     dom: &'a LocalDomain,
     sea_level_m: f64,
     scratch: SweepScratch,
-    map: HashMap<u64, usize>,
-    shapes: Vec<IceShape>,
+    // Scalar trial results outlive their geometry; committed endpoint shapes do not.
+    scalars: HashMap<u64, TrialScalar>,
+    endpoints: [Option<(u64, IceShape)>; 2],
+    working: Option<(u64, IceShape)>,
     retained_shape_capacity_bytes: u64,
     // Original phase, rate-loop cost and whether a budget was ever requested (#1303).
     records: Option<HashMap<u64, (usize, u128, bool, u64)>>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct TrialScalar {
+    volume: f64,
+    budgets: Option<(f64, f64, f64)>,
 }
 
 impl<'a> ShapeCache<'a> {
@@ -757,8 +771,9 @@ impl<'a> ShapeCache<'a> {
             dom,
             sea_level_m,
             scratch,
-            map: HashMap::with_capacity(24),
-            shapes: Vec::with_capacity(24),
+            scalars: HashMap::with_capacity(48),
+            endpoints: [None, None],
+            working: None,
             retained_shape_capacity_bytes: 0,
             records: probe.then(HashMap::new),
         };
@@ -768,17 +783,21 @@ impl<'a> ShapeCache<'a> {
         cache
     }
 
-    fn get(&mut self, d: f64) -> &IceShape {
+    fn shape(&mut self, d: f64) -> &IceShape {
         let key = d.to_bits();
-        if let Some(profile) = &mut self.scratch.profile {
-            profile.requests += 1;
-            profile.requests_by_phase[profile.phase] += 1;
-        }
-        if let Some(&idx) = self.map.get(&key) {
-            if let Some(profile) = &mut self.scratch.profile {
-                profile.hits += 1;
+        if self.endpoints.iter().any(|slot| slot.as_ref().is_some_and(|(k, _)| *k == key))
+            || self.working.as_ref().is_some_and(|(k, _)| *k == key)
+        {
+            if let Some((_, shape)) = self.endpoints.iter().flatten().find(|(k, _)| *k == key) {
+                return shape;
             }
-            return &self.shapes[idx];
+            return &self.working.as_ref().expect("working key was found").1;
+        }
+        if self.scalars.contains_key(&key) {
+            if let Some(profile) = &mut self.scratch.profile {
+                profile.scalar_geometry_rebuilds += 1;
+                profile.scalar_geometry_rebuilds_by_phase[profile.phase] += 1;
+            }
         }
         let start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let prior_rate_ns = self.scratch.profile.as_ref().map_or(0, |profile| profile.rate_loop_ns);
@@ -794,29 +813,84 @@ impl<'a> ShapeCache<'a> {
                 records.insert(key, (profile.phase, profile.rate_loop_ns - prior_rate_ns, false, 0));
             }
         }
-        let idx = self.shapes.len();
-        let shape_capacity_bytes = s.active.capacity() * std::mem::size_of::<bool>()
-            + s.thickness.capacity() * std::mem::size_of::<f64>()
-            + s.depth.capacity() * std::mem::size_of::<f64>()
-            + s.cover.capacity() * std::mem::size_of::<f64>()
-            + s.rate_acc.capacity() * std::mem::size_of::<f64>()
-            + s.rate_sm.capacity() * std::mem::size_of::<f64>()
-            + s.rate_bm.capacity() * std::mem::size_of::<f64>();
+        let shape_capacity_bytes = shape_capacity_bytes(&s);
         let retention_start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
-        self.shapes.push(s);
-        self.map.insert(key, idx);
+        self.scalars.entry(key).or_insert(TrialScalar { volume: s.volume, budgets: None });
+        self.working = Some((key, s));
         if let (Some(profile), Some(start)) = (&mut self.scratch.profile, retention_start) {
             profile.retention_insert_ns += start.elapsed().as_nanos();
         }
-        self.retained_shape_capacity_bytes += shape_capacity_bytes as u64;
         if let Some(profile) = &mut self.scratch.profile {
-            profile.peak_cached_shapes = profile.peak_cached_shapes.max(self.shapes.len() as u64);
-            profile.peak_shape_capacity_bytes = profile
-                .peak_shape_capacity_bytes
-                .max(self.retained_shape_capacity_bytes);
+            profile.peak_scratch_growth_bytes = profile.peak_scratch_growth_bytes.max(shape_capacity_bytes as u64);
         }
-        &self.shapes[idx]
+        &self.working.as_ref().expect("new shape stored in working slot").1
     }
+
+    fn retain(&mut self, d: f64, slot: usize) {
+        let key = d.to_bits();
+        if self.endpoints[slot].as_ref().is_some_and(|(k, _)| *k == key) {
+            return;
+        }
+        if let Some(source) = self.endpoints.iter().position(|entry| entry.as_ref().is_some_and(|(k, _)| *k == key)) {
+            self.endpoints[slot] = self.endpoints[source].take();
+            return;
+        }
+        if self.working.as_ref().is_none_or(|(k, _)| *k != key) {
+            let _ = self.shape(d);
+        }
+        let (retained_key, shape) = self.working.take().expect("requested shape built in working slot");
+        self.endpoints[slot] = Some((retained_key, shape));
+        self.refresh_shape_capacity();
+    }
+
+    fn refresh_shape_capacity(&mut self) {
+        self.retained_shape_capacity_bytes = self.endpoints.iter().flatten()
+            .map(|(_, shape)| shape_capacity_bytes(shape) as u64).sum();
+        let working_bytes = self.working.as_ref().map_or(0, |(_, shape)| shape_capacity_bytes(shape) as u64);
+        if let Some(profile) = &mut self.scratch.profile {
+            profile.peak_cached_shapes = profile.peak_cached_shapes.max(
+                self.endpoints.iter().flatten().count() as u64,
+            );
+            profile.peak_shape_capacity_bytes = profile.peak_shape_capacity_bytes
+                .max(self.retained_shape_capacity_bytes);
+            profile.peak_scratch_growth_bytes = profile.peak_scratch_growth_bytes.max(working_bytes);
+        }
+    }
+
+    fn volume(&mut self, d: f64) -> f64 {
+        let key = d.to_bits();
+        if let Some(profile) = &mut self.scratch.profile {
+            profile.requests += 1;
+            profile.requests_by_phase[profile.phase] += 1;
+        }
+        if let Some(record) = self.scalars.get(&key) {
+            if let Some(profile) = &mut self.scratch.profile { profile.hits += 1; }
+            return record.volume;
+        }
+        self.shape(d).volume
+    }
+
+    fn budget_rates(&mut self, d: f64) -> (f64, f64, f64) {
+        let key = d.to_bits();
+        if let Some(Some(budgets)) = self.scalars.get(&key).map(|record| record.budgets) {
+            if let Some(profile) = &mut self.scratch.profile { profile.hits += 1; }
+            return budgets;
+        }
+        let dom = self.dom;
+        let budgets = self.shape(d).budget_rates(dom);
+        if let Some(record) = self.scalars.get_mut(&key) { record.budgets = Some(budgets); }
+        budgets
+    }
+}
+
+fn shape_capacity_bytes(shape: &IceShape) -> usize {
+    shape.active.capacity() * std::mem::size_of::<bool>()
+        + shape.thickness.capacity() * std::mem::size_of::<f64>()
+        + shape.depth.capacity() * std::mem::size_of::<f64>()
+        + shape.cover.capacity() * std::mem::size_of::<f64>()
+        + shape.rate_acc.capacity() * std::mem::size_of::<f64>()
+        + shape.rate_sm.capacity() * std::mem::size_of::<f64>()
+        + shape.rate_bm.capacity() * std::mem::size_of::<f64>()
 }
 
 struct VolumeShortfall<'a, 'b> {
@@ -840,11 +914,12 @@ impl<'a, 'b> VolumeShortfall<'a, 'b> {
             }
             return false;
         }
-        let short = self.cache.get(d).volume < self.volume_m3;
+        let short = self.cache.volume(d) < self.volume_m3;
         if short {
             self.short_up_to = d;
         } else {
             self.holds_from = d;
+            self.cache.retain(d, 0);
         }
         short
     }
@@ -918,6 +993,7 @@ fn volume_extent(
     }
     let extent_start = short.cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
     if short.is_short(d_max) {
+        short.cache.retain(d_max, 0);
         if let (Some(profile), Some(start)) = (&mut short.cache.scratch.profile, extent_start) {
             profile.phase_ns[1] += start.elapsed().as_nanos();
         }
@@ -939,14 +1015,20 @@ fn volume_extent(
     hi
 }
 
-fn bracketed_root<F: FnMut(f64) -> f64>(
+fn bracketed_root<C, F, U>(
+    context: &mut C,
     mut f: F,
+    mut on_update: U,
     mut lo: f64,
     mut hi: f64,
     mut f_lo: f64,
     mut f_hi: f64,
     tolerance: f64,
-) -> (f64, f64) {
+) -> (f64, f64)
+where
+    F: FnMut(&mut C, f64) -> f64,
+    U: FnMut(&mut C, f64, bool),
+{
     let mut side = 0_i8;
     for _ in 0..ICE_ROOT_MAX_ITERATIONS {
         if hi - lo <= tolerance {
@@ -960,7 +1042,8 @@ fn bracketed_root<F: FnMut(f64) -> f64>(
         if !(lo < x && x < hi) {
             x = 0.5 * (lo + hi);
         }
-        let fx = f(x);
+        let fx = f(context, x);
+        on_update(context, x, fx > 0.0);
         if fx <= 0.0 {
             lo = x;
             f_lo = fx;
@@ -999,10 +1082,10 @@ pub fn solve_plastic_body(
 
     let eval_f = |cache: &mut ShapeCache<'_>, d: f64| -> f64 {
         let measured = cache.scratch.profile.is_some();
-        let s = cache.get(d);
         let start = measured.then(std::time::Instant::now);
-        let (acc, sm, bm) = s.budget_rates(dom);
-        let result = s.volume - opening_m3 - dt_myr * (acc - sm - bm);
+        let volume = cache.volume(d);
+        let (acc, sm, bm) = cache.budget_rates(d);
+        let result = volume - opening_m3 - dt_myr * (acc - sm - bm);
         if let Some(profile) = &mut cache.scratch.profile {
             profile.budget_evaluations += 1;
         }
@@ -1031,6 +1114,7 @@ pub fn solve_plastic_body(
     }
     let d0_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let f0 = eval_f(&mut cache, d0);
+    cache.retain(d0, 0);
     if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, d0_start) {
         profile.phase_ns[2] += start.elapsed().as_nanos();
     }
@@ -1051,10 +1135,12 @@ pub fn solve_plastic_body(
             hi = (lo + step_m).min(d_max);
             f_hi = eval_f(&mut cache, hi);
             if f_hi > 0.0 {
+                cache.retain(hi, 1);
                 break;
             }
             lo = hi;
             f_lo = f_hi;
+            cache.retain(lo, 0);
             if hi >= d_max {
                 saturated = true;
                 break;
@@ -1063,14 +1149,17 @@ pub fn solve_plastic_body(
     } else {
         hi = d0;
         f_hi = f0;
+        cache.retain(hi, 1);
         loop {
             lo = (hi - step_m).max(d_min);
             f_lo = eval_f(&mut cache, lo);
             if f_lo <= 0.0 {
+                cache.retain(lo, 0);
                 break;
             }
             hi = lo;
             f_hi = f_lo;
+            cache.retain(hi, 1);
         }
     }
     if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, bracket_start) {
@@ -1083,14 +1172,19 @@ pub fn solve_plastic_body(
     }
     let mut final_shape = if saturated {
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
-        let selected = cache.get(d_max).clone();
+        let selected = cache.shape(d_max).clone();
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
             profile.copy_ns += start.elapsed().as_nanos();
         }
         selected
     } else {
         let root_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
-        (lo, hi) = bracketed_root(|x| eval_f(&mut cache, x), lo, hi, f_lo, f_hi, ICE_ROOT_TOLERANCE_M);
+        (lo, hi) = bracketed_root(
+            &mut cache,
+            |cache, x| eval_f(cache, x),
+            |cache, x, positive| cache.retain(x, usize::from(positive)),
+            lo, hi, f_lo, f_hi, ICE_ROOT_TOLERANCE_M,
+        );
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, root_start) {
             profile.phase_ns[4] += start.elapsed().as_nanos();
         }
@@ -1100,14 +1194,14 @@ pub fn solve_plastic_body(
         let selection_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let flo_final = eval_f(&mut cache, lo);
         let fhi_final = eval_f(&mut cache, hi);
-        let lo_vol = cache.get(lo).volume;
+        let lo_vol = cache.volume(lo);
         let selected_d = if lo_vol <= 0.0 || fhi_final.abs() < flo_final.abs() {
             hi
         } else {
             lo
         };
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
-        let selected = cache.get(selected_d).clone();
+        let selected = cache.shape(selected_d).clone();
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
             profile.copy_ns += start.elapsed().as_nanos();
         }
@@ -1213,7 +1307,12 @@ pub fn solve_uniform_body(
         let excess = opening_m3 + acc - sm - bm - h_max * total_area;
         return (h_max, acc, sm, bm, excess);
     }
-    let (lo, hi) = bracketed_root(g, 0.0, h_max, g0, g_max, 1e-3);
+    let (lo, hi) = bracketed_root(
+        &mut (),
+        |_, h| g(h),
+        |_, _, _| {},
+        0.0, h_max, g0, g_max, 1e-3,
+    );
     let (mut acc, mut sm, mut bm) = budget(hi);
     let mut target = opening_m3 + acc - sm - bm;
     if target < 0.0 {
@@ -1947,6 +2046,8 @@ mod tests {
                 assert!(profile.seed_edge_visits > 0 && profile.propagation_edge_visits > 0);
                 assert!(profile.integration_edge_visits > 0);
                 assert!(profile.peak_cached_shapes > 0 && profile.peak_shape_capacity_bytes > 0);
+                assert!(profile.peak_cached_shapes <= 2);
+                assert_eq!(profile.scalar_geometry_rebuilds, 0);
                 let mut aggregate = PlasticProfile::default();
                 aggregate.add(&profile);
                 assert_eq!(
@@ -1974,6 +2075,118 @@ mod tests {
                            (expected.1.to_bits(), expected.2.to_bits(), expected.3.to_bits(), expected.4.to_bits(), expected.5));
             }
         }
+    }
+
+    #[test]
+    fn scalar_trials_keep_bit_keys_and_upgrade_budgets_once() {
+        let dom = build_line_domain(20, false);
+        let mut cache = ShapeCache::new(&dom, 0.0, true);
+        let positive = cache.volume(0.0);
+        let negative = cache.volume(-0.0);
+        assert_eq!(positive.to_bits(), negative.to_bits());
+        assert_eq!(cache.scalars.len(), 2);
+        assert_ne!(0.0_f64.to_bits(), (-0.0_f64).to_bits());
+
+        let rebuilds_before_upgrade = cache.scratch.profile.as_ref().unwrap().scalar_geometry_rebuilds;
+        let first = cache.budget_rates(0.0);
+        let rebuilds_after_upgrade = cache.scratch.profile.as_ref().unwrap().scalar_geometry_rebuilds;
+        let second = cache.budget_rates(0.0);
+        assert_eq!(first.0.to_bits(), second.0.to_bits());
+        assert_eq!(first.1.to_bits(), second.1.to_bits());
+        assert_eq!(first.2.to_bits(), second.2.to_bits());
+        assert_eq!(rebuilds_after_upgrade, rebuilds_before_upgrade + 1);
+        assert!(cache.scalars[&0.0_f64.to_bits()].budgets.is_some());
+        let hits = cache.scratch.profile.as_ref().unwrap().hits;
+        assert_eq!(cache.volume(0.0).to_bits(), positive.to_bits());
+        assert_eq!(cache.scratch.profile.as_ref().unwrap().hits, hits + 1);
+    }
+
+    #[test]
+    fn holds_from_geometry_survives_intervening_scalar_probes() {
+        let dom = build_line_domain(20, false);
+        let mut cache = ShapeCache::new(&dom, 0.0, false);
+        let d_min = dom.phi_min - 1.0;
+        let hold = d_min + 40.0;
+        let hold_volume = cache.volume(hold);
+        let mut short = VolumeShortfall {
+            cache: &mut cache,
+            volume_m3: hold_volume,
+            short_up_to: d_min,
+            holds_from: f64::INFINITY,
+        };
+        assert!(!short.is_short(hold));
+        let held_bits = hold.to_bits();
+        let _ = short.cache.volume(hold + 20.0);
+        let _ = short.cache.volume(hold + 40.0);
+        assert!(!short.is_short(hold));
+        assert_eq!(short.cache.endpoints[0].as_ref().unwrap().0, held_bits);
+        assert_eq!(short.cache.shape(hold).volume.to_bits(), hold_volume.to_bits());
+    }
+
+    #[test]
+    fn shortfall_bound_comparisons_keep_numeric_signed_zero_semantics() {
+        let dom = build_line_domain(20, false);
+        let mut cache = ShapeCache::new(&dom, 0.0, false);
+        let mut short = VolumeShortfall {
+            cache: &mut cache,
+            volume_m3: 1.0,
+            short_up_to: 0.0,
+            holds_from: f64::INFINITY,
+        };
+        assert!(short.is_short(-0.0));
+        short.short_up_to = -1.0;
+        short.holds_from = 0.0;
+        assert!(!short.is_short(-0.0));
+        assert_eq!(short.cache.scalars.len(), 0);
+    }
+
+    #[test]
+    fn short_d_max_and_saturated_root_retain_the_real_endpoint() {
+        let dom = build_line_domain(20, false);
+        let d_min = dom.phi_min - 1.0;
+        let d_max = (dom.phi_max - 0.0).max(d_min);
+        let mut cache = ShapeCache::new(&dom, 0.0, false);
+        assert_eq!(volume_extent(&mut cache, f64::MAX, d_min, d_max, 10.0, None).to_bits(), d_max.to_bits());
+        assert_eq!(cache.endpoints[0].as_ref().unwrap().0, d_max.to_bits());
+
+        let (actual, profile) = solve_plastic_body(&dom, 1.0e30, 0.001, 0.0, 10.0, None, true);
+        let expected = reference::solve_plastic_body(&dom, 1.0e30, 0.001, 0.0, 10.0, None);
+        let profile = profile.unwrap();
+        assert!(actual.5);
+        assert_eq!(profile.saturated_roots, 1);
+        assert_eq!(profile.peak_cached_shapes, 1);
+        assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
+        assert_eq!(bits(&actual.0.depth), bits(&expected.0.depth));
+        assert_eq!(bits(&actual.0.cover), bits(&expected.0.cover));
+        assert_eq!((actual.1.to_bits(), actual.2.to_bits(), actual.3.to_bits()),
+                   (expected.1.to_bits(), expected.2.to_bits(), expected.3.to_bits()));
+    }
+
+    #[test]
+    fn covered_zero_thickness_keeps_bare_rate_contribution() {
+        let dom = build_line_domain(8, false);
+        let n = dom.nodes.len();
+        let shape = IceShape {
+            d: 0.0,
+            active: vec![false; n],
+            thickness: vec![0.0; n],
+            depth: vec![0.0; n],
+            cover: vec![1.0; n],
+            volume: 0.0,
+            rate_acc: dom.bare_acc.clone(),
+            rate_sm: dom.bare_sm.clone(),
+            rate_bm: vec![0.0; n],
+        };
+        let (acc, sm, bm) = shape.budget_rates(&dom);
+        let mut expected_acc = NeumaierSum::default();
+        let mut expected_sm = NeumaierSum::default();
+        for i in 0..n {
+            expected_acc.add(dom.area[i] * dom.bare_acc[i]);
+            expected_sm.add(dom.area[i] * dom.bare_sm[i]);
+        }
+        assert_eq!(acc.to_bits(), expected_acc.finish().to_bits());
+        assert_eq!(sm.to_bits(), expected_sm.finish().to_bits());
+        assert_eq!(bm.to_bits(), 0.0_f64.to_bits());
     }
 
     #[test]

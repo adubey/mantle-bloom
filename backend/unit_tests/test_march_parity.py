@@ -108,7 +108,12 @@ def test_nested_water_ledger_digest(harness):
 @pytest.mark.usefixtures("march_glaciers")
 def test_march_digests_capture_integrated_ledgers_and_abrasion(harness):
     from app.hydroclimate import hydrology, ice_sheet
-    from backend.unit_tests.test_hydrology_world import _flow_line_march_world
+    try:
+        from backend.unit_tests.test_hydrology_world import _flow_line_march_world
+    except ModuleNotFoundError as exc:
+        if exc.name != "backend":
+            raise
+        from unit_tests.test_hydrology_world import _flow_line_march_world
 
     ice_sheet.MARCH_LOG.clear()
     fields = hydrology.compute_hydrology(
