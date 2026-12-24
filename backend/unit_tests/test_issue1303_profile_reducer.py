@@ -127,6 +127,46 @@ def test_reducer_rejects_audit_shadow_work(tmp_path):
         reducer.reduce_workload(summary, tmp_path)
 
 
+def test_capture_reducer_reports_per_call_work_without_inflating_march_ceilings(tmp_path):
+    reducer = _reducer()
+    body_keys = {key: 40 for key, _ in reducer.ARMS}
+    call = {
+        "solve_wall_ns": 100,
+        "domain_gather_ns": 10,
+        "body_sum_ns": body_keys,
+        "speculation_critical_path_ns": 30,
+        "audit_shadow_ns": 0,
+        "max_body_cache_capacity_bytes": 64,
+        "summed_body_cache_capacity_bytes": 64,
+        "sum_body_scalar_geometry_rebuilds": 0,
+        "max_body_working_shape_capacity_bytes": 32,
+        "max_body_scratch_growth_bytes": 16,
+    }
+    summary = {
+        "name": "captured calls",
+        "profile_mode": {"profile": True, "audit": False},
+        "profile_run": {
+            "run_kind": "bench", "run_id": "run", "capture_identity": "capture",
+            "source_revision": "source", "profile_call_count": 2,
+            "captured_call_count": 1, "profile_repeats": 2,
+        },
+        "calls": [call, call],
+    }
+
+    first = reducer.reduce_capture_workload(summary)
+    repeated = {**summary, "profile_run": {**summary["profile_run"],
+                "profile_call_count": 4, "profile_repeats": 4},
+                "calls": [call, call, call, call]}
+    second = reducer.reduce_capture_workload(repeated)
+
+    assert first["mean_profiled_work_seconds_per_call"]["repair_later_seed_heap"] == 40e-9
+    assert second["mean_profiled_work_seconds_per_call"]["repair_later_seed_heap"] == 40e-9
+    assert first["captured_calls"] == second["captured_calls"] == 1
+    assert "fraction_of_march" not in first
+    with pytest.raises(ValueError, match="captured-kernel profiles cannot use a whole-march denominator"):
+        reducer.reduce_workload(summary, tmp_path)
+
+
 def test_extractor_rejects_audit_enabled_profile_run(tmp_path):
     import json
 

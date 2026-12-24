@@ -506,7 +506,7 @@ The checked-in R/C comparison is `m2-r-vs-c-capture-summary.json`. Across the se
 
 All four pairs used seven repeats, identical capture manifests and exact call digests. The
 seven-repeat timing pairs use clean source `d494bc84` and were refreshed after the endpoint
-buffer fix. A separate three-repeat parity replay on the final C source `f71acf74` also matches
+buffer fix. A separate three-repeat parity replay on the final C source `0b1e181d` also matches
 all four registered R captures exactly for 24/24 calls each; it makes no timing claim. The
 seven-repeat timings were collected while other simulations were active, so these small changes
 are contention-conditioned measurements, not clean idle-machine speedups. They do not show a
@@ -514,7 +514,10 @@ consistent CPU reduction. The comparison JSON records both timing and current-so
 identities and checksums.
 
 The checked-in audit-off profile summary is `m2-c-cache-profile-summary.json`. All four
-workloads cover 72 captured calls. The maximum summed endpoint capacity across bodies in a
+workloads cover 72 samples from 24 captured calls repeated three times. Its reducer reports
+mean and maximum profiled work per captured call; repeats do not inflate a whole-march ceiling.
+The M1 full-march operation ceilings remain based on complete march digest profiles. The maximum
+summed endpoint capacity across bodies in a
 call was 7.54 MB young, 12.70 MB mature, 2.93 MB historical and 12.69 MB Density-4. Separate
 working-shape capacity peaked at 3.12, 3.68, 1.44 and 5.78 MB. Sweep scratch heap growth
 beyond its initial reservation peaked at 320 B, 31.2 KB, 1.16 KB and 692 B. These are
@@ -536,11 +539,17 @@ markers. The extractor rejects truncated streams and accepts completed calls wit
 bodies. C/CL extraction fails when C-specific counters are absent. Regressions cover mismatched
 R/C logs, missing calls, and the full-step digest producer/consumer path. All four refreshed C
 profiles contain 72 calls, zero scalar geometry rebuilds and zero final-budget reductions; their
-build identity is source `f71acf74`, Rust source tree `5b1c518f…`, extension `cf7a7362…`, with
+build identity is source `0b1e181d`, Rust source tree `8d3abeee…`, extension `3ae7c769…`, with
 `backend_dirty=false`. The checked-in summary includes each verified run ID, capture identity,
 and explicit Rust completion body count. It rejects missing completion summaries and body-count
 mismatches, including a missing body/setup record paired with a positive Rust plastic-body
 count.
+
+The owner explicitly deferred the clean whole-march G3 timing gate for the R→C checkpoint
+because a contention-free machine is not expected to become available. The captured-kernel
+comparisons contain modest wall-time wins, but CPU changes are inconsistent and do not establish
+a clean whole-march speedup. Keep G3 open and revisit it at M6 with the available paired timing
+evidence; this owner-approved deferral does not block M2 C.
 
 C's `requests` and `hits` profile counters count volume lookups only; budget lookups have a
 separate `budget_cache_hits` counter, and final shape retrieval is not counted as a request.

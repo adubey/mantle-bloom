@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "comparison": "detached origin/main R vs committed C on identical verified capture windows; current f71acf74 C parity replay refreshed after review fixes (3 profile repeats, no timing claim)",
+ "comparison": "detached origin/main R vs committed C on identical verified capture windows; current 0b1e181d C parity replay refreshed after review fixes (3 profile repeats, no timing claim)",
  "timing_note": "Contention-conditioned per-call medians from seven repeats. These are descriptive CPU/wall changes, not clean idle-machine speedup claims. Sums cover only the 24 selected step_ice calls.",
  "workloads": [
   {
@@ -285,12 +285,12 @@
     "selected_step_ice_calls": 24,
     "repeats_per_call": 3,
     "capture_identity": "f8bd178b21f2facb46151a3287c2b1ce0d06e3b06a209e4e1726f927916ffb2e",
-    "run_artifact_sha256": "5600697cc3ebd8eb699c2b8cd4e1ac68ebbec73cd0069abc12ca55f83d54fdcf",
+    "run_artifact_sha256": "1e21b16fe38130d74ca920e5b6e845bf965438ec71c6fe1eae4aacf8073524b4",
     "build": {
-     "source_revision": "f71acf74b2effa59d56d080ddef7b04113ecabb0",
+     "source_revision": "0b1e181d8f1a3ff9ece0ef56fa3bb739785cfa22",
      "backend_dirty": false,
-     "rust_source_tree_sha256": "5b1c518f8839072d1e7d0b6efef936ada78d0a8ca7a70b9c912e4098a73f88e4",
-     "extension_sha256": "cf7a7362e8c6b02fbaf1fb49d7bb2fd0efa213738bf7a5fff99c6f5652d648fc",
+     "rust_source_tree_sha256": "8d3abeee203ce9b61c4664a4f50eca32dbdce755e7a867c8d7e8dfba1af76f49",
+     "extension_sha256": "3ae7c769fd663dab6ce54ea08bde4efdd77855226d1b076f5a7281049caacbc7",
      "build_configuration": {
       "cargo_profile": "release (bin/build_rust.py)",
       "rustflags": null,
@@ -688,12 +688,12 @@
     "selected_step_ice_calls": 24,
     "repeats_per_call": 3,
     "capture_identity": "7ba70e95f72f70f968fe1b004becca79e3b6d769a7556461f9b911e1d6658af5",
-    "run_artifact_sha256": "cff12c857e0249ee213c0eeb3d957785bc7a1cdafc37ec94b7d4a0660a26823c",
+    "run_artifact_sha256": "3ee1fe489b09418cbb6f1f584b232e6b8118b8f9e5814ed3bcfc9a85011d0160",
     "build": {
-     "source_revision": "f71acf74b2effa59d56d080ddef7b04113ecabb0",
+     "source_revision": "0b1e181d8f1a3ff9ece0ef56fa3bb739785cfa22",
      "backend_dirty": false,
-     "rust_source_tree_sha256": "5b1c518f8839072d1e7d0b6efef936ada78d0a8ca7a70b9c912e4098a73f88e4",
-     "extension_sha256": "cf7a7362e8c6b02fbaf1fb49d7bb2fd0efa213738bf7a5fff99c6f5652d648fc",
+     "rust_source_tree_sha256": "8d3abeee203ce9b61c4664a4f50eca32dbdce755e7a867c8d7e8dfba1af76f49",
+     "extension_sha256": "3ae7c769fd663dab6ce54ea08bde4efdd77855226d1b076f5a7281049caacbc7",
      "build_configuration": {
       "cargo_profile": "release (bin/build_rust.py)",
       "rustflags": null,
@@ -1091,12 +1091,12 @@
     "selected_step_ice_calls": 24,
     "repeats_per_call": 3,
     "capture_identity": "9f7494ef922e0292f7571c52ab7f2b49613121af1ac69d6f093824116102b0bb",
-    "run_artifact_sha256": "ccf5117f9f1a5f76fe7b00a090f703d264047fad59998cd370dd5b093c3b3687",
+    "run_artifact_sha256": "f5e8b12a116b7eff5ef99234b19fa4a8ade61713f24a2ea68740f676a907e162",
     "build": {
-     "source_revision": "f71acf74b2effa59d56d080ddef7b04113ecabb0",
+     "source_revision": "0b1e181d8f1a3ff9ece0ef56fa3bb739785cfa22",
      "backend_dirty": false,
-     "rust_source_tree_sha256": "5b1c518f8839072d1e7d0b6efef936ada78d0a8ca7a70b9c912e4098a73f88e4",
-     "extension_sha256": "cf7a7362e8c6b02fbaf1fb49d7bb2fd0efa213738bf7a5fff99c6f5652d648fc",
+     "rust_source_tree_sha256": "8d3abeee203ce9b61c4664a4f50eca32dbdce755e7a867c8d7e8dfba1af76f49",
+     "extension_sha256": "3ae7c769fd663dab6ce54ea08bde4efdd77855226d1b076f5a7281049caacbc7",
      "build_configuration": {
       "cargo_profile": "release (bin/build_rust.py)",
       "rustflags": null,
@@ -1494,12 +1494,12 @@
     "selected_step_ice_calls": 24,
     "repeats_per_call": 3,
     "capture_identity": "5f372d5fc9b1baf05ccd5bd2a2e6b06d672bce7b69e6b991baf4362a6713d9ea",
-    "run_artifact_sha256": "179ef1adfd6f899246bd7f10fa3149de9ab0252d963790da17802f4711cb065f",
+    "run_artifact_sha256": "6925091f4482326748c7d5779e24cc7d78e67938eafd34b17f79d3e1a3683749",
     "build": {
-     "source_revision": "f71acf74b2effa59d56d080ddef7b04113ecabb0",
+     "source_revision": "0b1e181d8f1a3ff9ece0ef56fa3bb739785cfa22",
      "backend_dirty": false,
-     "rust_source_tree_sha256": "5b1c518f8839072d1e7d0b6efef936ada78d0a8ca7a70b9c912e4098a73f88e4",
-     "extension_sha256": "cf7a7362e8c6b02fbaf1fb49d7bb2fd0efa213738bf7a5fff99c6f5652d648fc",
+     "rust_source_tree_sha256": "8d3abeee203ce9b61c4664a4f50eca32dbdce755e7a867c8d7e8dfba1af76f49",
+     "extension_sha256": "3ae7c769fd663dab6ce54ea08bde4efdd77855226d1b076f5a7281049caacbc7",
      "build_configuration": {
       "cargo_profile": "release (bin/build_rust.py)",
       "rustflags": null,

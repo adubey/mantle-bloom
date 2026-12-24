@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""Recompute Issue #1303 M1 ceilings from committed per-call profiles and timing JSONs.
+"""Reduce Issue #1303 full-march and captured-kernel profiles.
 
 Usage:
     backend/.venv/bin/python bin/debug/reduce_issue1303_profile.py \
         analysis/issue1303/profile-call-summary.json
 
-The reducer caps all body worker effort per call by measured solve wall. That is a deliberately
-broad operation upper bound across sequential worker waves, not a prediction of realized savings.
-Speculation is handled separately: dominant-body probe work is capped by solve wall, which bounds
-the critical-path opportunity even after workers finish shorter bodies.
-Domain gathering is outside solve and is included directly. Cache rows separate duplicate
-budgets, allocation/copy work, and retained-shape insertion; they overlap with other rows and
-must not be added together.
+Full-march digest profiles produce whole-march operation ceilings, capping body effort per call
+by measured solve wall. Captured-kernel bench profiles produce mean profiled work per captured
+call; repeats never become extra whole-march work. Neither result predicts realized savings.
+Speculation is handled separately: dominant-body probe work is capped by solve wall. Domain
+gathering is outside solve. Cache rows overlap and must not be added together.
 """
 
 from __future__ import annotations
@@ -60,8 +58,76 @@ def _body_work_ceiling(body_effort_ns: int, solve_wall_ns: int) -> int:
     return min(body_effort_ns, solve_wall_ns)
 
 
+def _call_work(call: dict, key: str) -> int:
+    if key == "domain_gather":
+        return call["domain_gather_ns"]
+    if key == "speculation_critical_path":
+        return call["speculation_critical_path_ns"]
+    return _body_work_ceiling(call["body_sum_ns"][key], call["solve_wall_ns"])
+
+
+def _validate_profile_calls(summary: dict) -> None:
+    build = summary["profile_run"]
+    if build.get("run_kind") != "bench":
+        raise ValueError(f"{summary['name']}: expected a captured-kernel bench profile")
+    sample_count = build.get("profile_call_count")
+    capture_count = build.get("captured_call_count")
+    repeats = build.get("profile_repeats")
+    if any(type(value) is not int or value <= 0 for value in (sample_count, capture_count, repeats)):
+        raise ValueError(f"{summary['name']}: missing capture sample counts")
+    if sample_count != len(summary["calls"]) or capture_count * repeats != sample_count:
+        raise ValueError(f"{summary['name']}: captured profile sample counts are inconsistent")
+    if summary.get("profile_mode") != {"profile": True, "audit": False}:
+        raise ValueError(f"{summary['name']}: profile summary does not prove audit-off mode")
+    for call in summary["calls"]:
+        if call.get("audit_shadow_ns", 0) != 0 or call.get("audit_shadow_edges", 0) != 0:
+            raise ValueError(f"{summary['name']}: audit shadow work is present in a profile call")
+
+
+def _max_profile_metrics(calls: list[dict]) -> dict:
+    return {
+        "max_call_single_body_cache_bytes": max(c["max_body_cache_capacity_bytes"] for c in calls),
+        "max_call_summed_body_cache_bytes": max(c["summed_body_cache_capacity_bytes"] for c in calls),
+        "max_call_scalar_geometry_rebuilds": max(c.get("sum_body_scalar_geometry_rebuilds", 0) for c in calls),
+        "max_call_working_shape_capacity_bytes": max(c.get("max_body_working_shape_capacity_bytes", 0) for c in calls),
+        "max_call_scratch_growth_bytes": max(c.get("max_body_scratch_growth_bytes", 0) for c in calls),
+    }
+
+
+def reduce_capture_workload(summary: dict) -> dict:
+    """Report captured profile work per call, independent of the number of repeats."""
+    _validate_profile_calls(summary)
+    sample_count = len(summary["calls"])
+    totals = {
+        key: sum(_call_work(call, key) for call in summary["calls"])
+        for key, _ in ARMS
+    }
+    maxima = {
+        key: max(_call_work(call, key) for call in summary["calls"])
+        for key, _ in ARMS
+    }
+    return {
+        "name": summary["name"],
+        "run_id": summary["profile_run"]["run_id"],
+        "capture_identity": summary["profile_run"]["capture_identity"],
+        "source_revision": summary["profile_run"]["source_revision"],
+        "profile_samples": sample_count,
+        "captured_calls": summary["profile_run"]["captured_call_count"],
+        "repeats_per_call": summary["profile_run"]["profile_repeats"],
+        "mean_profiled_work_seconds_per_call": {
+            key: ns / sample_count / 1e9 for key, ns in totals.items()
+        },
+        "max_profiled_work_seconds_per_call": {
+            key: ns / 1e9 for key, ns in maxima.items()
+        },
+        **_max_profile_metrics(summary["calls"]),
+    }
+
+
 def reduce_workload(summary: dict, base_dir: Path) -> dict:
     build = summary["profile_run"]
+    if build.get("run_kind") == "bench" or build.get("capture_identity"):
+        raise ValueError(f"{summary['name']}: captured-kernel profiles cannot use a whole-march denominator")
     candidate_arm = summary.get("candidate_arm", "R")
     if build["selected_arm"] != candidate_arm or not build["extension_sha256"]:
         raise ValueError(f"{summary['name']}: missing candidate {candidate_arm} profile provenance")
@@ -82,15 +148,8 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
     max_noise = max(group["spread"] for group in repeat_groups.values())
     totals = {key: 0 for key, _ in ARMS}
     for call in summary["calls"]:
-        solve_wall_ns = call["solve_wall_ns"]
         for key, _ in ARMS:
-            if key == "domain_gather":
-                work_ns = call["domain_gather_ns"]
-            elif key == "speculation_critical_path":
-                work_ns = call["speculation_critical_path_ns"]
-            else:
-                work_ns = call["body_sum_ns"][key]
-            totals[key] += work_ns if key == "domain_gather" else _body_work_ceiling(work_ns, solve_wall_ns)
+            totals[key] += _call_work(call, key)
     return {
         "name": summary["name"],
         "baseline_median_wall_seconds": baseline,
@@ -101,11 +160,7 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
             key: {"seconds": ns / 1e9, "fraction_of_march": ns / 1e9 / baseline}
             for key, ns in totals.items()
         },
-        "max_call_single_body_cache_bytes": max(c["max_body_cache_capacity_bytes"] for c in summary["calls"]),
-        "max_call_summed_body_cache_bytes": max(c["summed_body_cache_capacity_bytes"] for c in summary["calls"]),
-        "max_call_scalar_geometry_rebuilds": max(c.get("sum_body_scalar_geometry_rebuilds", 0) for c in summary["calls"]),
-        "max_call_working_shape_capacity_bytes": max(c.get("max_body_working_shape_capacity_bytes", 0) for c in summary["calls"]),
-        "max_call_scratch_growth_bytes": max(c.get("max_body_scratch_growth_bytes", 0) for c in summary["calls"]),
+        **_max_profile_metrics(summary["calls"]),
     }
 
 
@@ -117,6 +172,26 @@ def main() -> None:
     data = json.loads(args.summary.read_text())
     if data.get("schema") != 3:
         raise SystemExit("unsupported profile summary schema")
+    run_kinds = {workload["profile_run"].get("run_kind") for workload in data["workloads"]}
+    if run_kinds == {"bench"}:
+        results = [reduce_capture_workload(workload) for workload in data["workloads"]]
+        if args.json:
+            print(json.dumps(results, indent=2))
+            return
+        print("| Workload | Captured calls | Repeats | Mean profiled work/call | Max profiled work/call |")
+        print("|---|---:|---:|---:|---:|")
+        for result in results:
+            means = result["mean_profiled_work_seconds_per_call"]
+            maxima = result["max_profiled_work_seconds_per_call"]
+            mean_s = sum(means.values())
+            max_s = sum(maxima.values())
+            print(
+                f"| {result['name']} | {result['captured_calls']} | {result['repeats_per_call']} | "
+                f"{mean_s:.6f} s | {max_s:.6f} s |"
+            )
+        return
+    if "bench" in run_kinds:
+        raise SystemExit("cannot mix captured-kernel and full-march profiles")
     results = [reduce_workload(workload, args.summary.parent) for workload in data["workloads"]]
     if args.json:
         print(json.dumps(results, indent=2))

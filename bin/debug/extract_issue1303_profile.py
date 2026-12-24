@@ -287,6 +287,8 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             "run_kind": run["profile_run"]["run_kind"],
             "capture_identity": run["capture_identity"],
             "profile_call_count": run["runtime"]["profile_call_count"],
+            "captured_call_count": len(run.get("step_ice", [])),
+            "profile_repeats": run.get("repeat"),
             "source_revision": run["build"]["source_revision"],
             "rust_source_tree_sha256": run["build"]["rust_source_tree_sha256"],
             "extension_sha256": run["build"]["extension_sha256"],
