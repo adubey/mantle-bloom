@@ -113,7 +113,10 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
                 sum(b.get("scalar_geometry_rebuilds_by_phase", [0] * 6)[i] for b in bodies)
                 for i in range(6)
             ],
-            "max_body_working_shape_capacity_bytes": max(b.get("peak_scratch_growth_bytes", 0) for b in bodies),
+            "max_body_working_shape_capacity_bytes": max(
+                b.get("peak_working_shape_capacity_bytes", 0) for b in bodies
+            ),
+            "max_body_scratch_growth_bytes": max(b.get("peak_scratch_growth_bytes", 0) for b in bodies),
             "audit_shadow_ns": sum(b.get("shadow_ns", 0) for b in bodies),
             "phase_shape_builds": [sum(b["profiles_by_phase"][i] for b in bodies) for i in range(6)],
         })

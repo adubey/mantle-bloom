@@ -247,7 +247,10 @@ wrappers. Record machine load and use the same opening bytes for comparisons.
 
 Use the baseline's interpreter with `MANTLE_BLOOM_BACKEND` set to its backend when capturing
 or replaying through a detached baseline. `--arm` selects a registered experimental Rust
-configuration and fails if the loaded extension does not support it. Set
+configuration and fails if the loaded extension does not support it. During the #1303 M2
+`R→C` checkpoint, the candidate extension supports C only; use a detached baseline extension
+for R comparisons. An explicit `MANTLE_BLOOM_ICE_ARM=R` is unsupported by the candidate build.
+Set
 `MANTLE_BLOOM_ICE_PROFILE=1` for diagnostic counters on stderr; worker times are summed
 effort and overlap, so do not add them to wall time.
 
@@ -261,7 +264,8 @@ flotation passes, seed ring and boundary receiver work, edge visits, clipping, i
 repair-audit work. Peak cached-shape capacity counts the retained geometry arrays and excludes
 map and allocator overhead. The per-call sum of each body's peak cache capacity is a conservative
 concurrent-cache bound; actual peak depends on body scheduling. Peak scratch growth measures heap
-capacity growth beyond its initial reservation. Diagnostic timing runs add instrumentation
+capacity growth beyond its initial reservation; working-shape capacity is reported separately.
+Diagnostic timing runs add instrumentation
 overhead and are not comparative performance results.
 
 ```bash

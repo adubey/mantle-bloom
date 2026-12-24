@@ -117,8 +117,10 @@ pub struct PlasticProfile {
     pub peak_shape_capacity_bytes: u64,
     pub summed_body_peak_shape_capacity_bytes: u64,
     pub peak_scratch_growth_bytes: u64,
+    pub peak_working_shape_capacity_bytes: u64,
     pub scalar_geometry_rebuilds: u64,
     pub scalar_geometry_rebuilds_by_phase: [u64; 6],
+    pub budget_cache_hits: u64,
     pub covered_rate_calls: u64,
     pub bare_rate_calls: u64,
     pub extent_rate_calls: u64,
@@ -189,10 +191,14 @@ impl PlasticProfile {
         self.summed_body_peak_shape_capacity_bytes += other.peak_shape_capacity_bytes;
         self.peak_scratch_growth_bytes =
             self.peak_scratch_growth_bytes.max(other.peak_scratch_growth_bytes);
+        self.peak_working_shape_capacity_bytes = self
+            .peak_working_shape_capacity_bytes
+            .max(other.peak_working_shape_capacity_bytes);
         self.scalar_geometry_rebuilds += other.scalar_geometry_rebuilds;
         for (total, value) in self.scalar_geometry_rebuilds_by_phase.iter_mut().zip(other.scalar_geometry_rebuilds_by_phase) {
             *total += value;
         }
+        self.budget_cache_hits += other.budget_cache_hits;
         self.covered_rate_calls += other.covered_rate_calls;
         self.bare_rate_calls += other.bare_rate_calls;
         self.extent_rate_calls += other.extent_rate_calls;
@@ -810,7 +816,12 @@ impl<'a> ShapeCache<'a> {
             profile.shape_ns_by_phase[profile.phase] += ns;
             profile.d_max_builds += u64::from(key == profile.d_max_bits);
             if let Some(records) = &mut self.records {
-                records.insert(key, (profile.phase, profile.rate_loop_ns - prior_rate_ns, false, 0));
+                records.entry(key).or_insert((
+                    profile.phase,
+                    profile.rate_loop_ns - prior_rate_ns,
+                    false,
+                    0,
+                ));
             }
         }
         let shape_capacity_bytes = shape_capacity_bytes(&s);
@@ -821,7 +832,9 @@ impl<'a> ShapeCache<'a> {
             profile.retention_insert_ns += start.elapsed().as_nanos();
         }
         if let Some(profile) = &mut self.scratch.profile {
-            profile.peak_scratch_growth_bytes = profile.peak_scratch_growth_bytes.max(shape_capacity_bytes as u64);
+            profile.peak_working_shape_capacity_bytes = profile
+                .peak_working_shape_capacity_bytes
+                .max(shape_capacity_bytes as u64);
         }
         &self.working.as_ref().expect("new shape stored in working slot").1
     }
@@ -846,14 +859,19 @@ impl<'a> ShapeCache<'a> {
     fn refresh_shape_capacity(&mut self) {
         self.retained_shape_capacity_bytes = self.endpoints.iter().flatten()
             .map(|(_, shape)| shape_capacity_bytes(shape) as u64).sum();
-        let working_bytes = self.working.as_ref().map_or(0, |(_, shape)| shape_capacity_bytes(shape) as u64);
+        let working_bytes = self
+            .working
+            .as_ref()
+            .map_or(0, |(_, shape)| shape_capacity_bytes(shape) as u64);
         if let Some(profile) = &mut self.scratch.profile {
             profile.peak_cached_shapes = profile.peak_cached_shapes.max(
                 self.endpoints.iter().flatten().count() as u64,
             );
             profile.peak_shape_capacity_bytes = profile.peak_shape_capacity_bytes
                 .max(self.retained_shape_capacity_bytes);
-            profile.peak_scratch_growth_bytes = profile.peak_scratch_growth_bytes.max(working_bytes);
+            profile.peak_working_shape_capacity_bytes = profile
+                .peak_working_shape_capacity_bytes
+                .max(working_bytes);
         }
     }
 
@@ -873,7 +891,9 @@ impl<'a> ShapeCache<'a> {
     fn budget_rates(&mut self, d: f64) -> (f64, f64, f64) {
         let key = d.to_bits();
         if let Some(Some(budgets)) = self.scalars.get(&key).map(|record| record.budgets) {
-            if let Some(profile) = &mut self.scratch.profile { profile.hits += 1; }
+            if let Some(profile) = &mut self.scratch.profile {
+                profile.budget_cache_hits += 1;
+            }
             return budgets;
         }
         let dom = self.dom;
@@ -2047,6 +2067,7 @@ mod tests {
                 assert!(profile.integration_edge_visits > 0);
                 assert!(profile.peak_cached_shapes > 0 && profile.peak_shape_capacity_bytes > 0);
                 assert!(profile.peak_cached_shapes <= 2);
+                assert!(profile.peak_working_shape_capacity_bytes > 0);
                 assert_eq!(profile.scalar_geometry_rebuilds, 0);
                 let mut aggregate = PlasticProfile::default();
                 aggregate.add(&profile);
@@ -2082,6 +2103,7 @@ mod tests {
         let dom = build_line_domain(20, false);
         let mut cache = ShapeCache::new(&dom, 0.0, true);
         let positive = cache.volume(0.0);
+        let original = cache.shape(0.0).clone();
         let negative = cache.volume(-0.0);
         assert_eq!(positive.to_bits(), negative.to_bits());
         assert_eq!(cache.scalars.len(), 2);
@@ -2094,8 +2116,18 @@ mod tests {
         assert_eq!(first.0.to_bits(), second.0.to_bits());
         assert_eq!(first.1.to_bits(), second.1.to_bits());
         assert_eq!(first.2.to_bits(), second.2.to_bits());
+        assert_eq!(cache.scratch.profile.as_ref().unwrap().budget_cache_hits, 1);
         assert_eq!(rebuilds_after_upgrade, rebuilds_before_upgrade + 1);
         assert!(cache.scalars[&0.0_f64.to_bits()].budgets.is_some());
+        let rebuilt = cache.shape(0.0);
+        assert_eq!(rebuilt.d.to_bits(), original.d.to_bits());
+        assert_eq!(rebuilt.active, original.active);
+        assert_eq!(bits(&rebuilt.thickness), bits(&original.thickness));
+        assert_eq!(bits(&rebuilt.depth), bits(&original.depth));
+        assert_eq!(bits(&rebuilt.cover), bits(&original.cover));
+        assert_eq!(bits(&rebuilt.rate_acc), bits(&original.rate_acc));
+        assert_eq!(bits(&rebuilt.rate_sm), bits(&original.rate_sm));
+        assert_eq!(bits(&rebuilt.rate_bm), bits(&original.rate_bm));
         let hits = cache.scratch.profile.as_ref().unwrap().hits;
         assert_eq!(cache.volume(0.0).to_bits(), positive.to_bits());
         assert_eq!(cache.scratch.profile.as_ref().unwrap().hits, hits + 1);

@@ -105,6 +105,7 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
         "max_call_summed_body_cache_bytes": max(c["summed_body_cache_capacity_bytes"] for c in summary["calls"]),
         "max_call_scalar_geometry_rebuilds": max(c.get("sum_body_scalar_geometry_rebuilds", 0) for c in summary["calls"]),
         "max_call_working_shape_capacity_bytes": max(c.get("max_body_working_shape_capacity_bytes", 0) for c in summary["calls"]),
+        "max_call_scratch_growth_bytes": max(c.get("max_body_scratch_growth_bytes", 0) for c in summary["calls"]),
     }
 
 
