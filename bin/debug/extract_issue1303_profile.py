@@ -110,6 +110,9 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             "max_body_scalar_geometry_rebuilds": max(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
             "sum_body_scalar_geometry_rebuilds": sum(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
             "sum_body_budget_cache_hits": sum(b.get("budget_cache_hits", 0) for b in bodies),
+            "sum_body_budget_reductions": sum(b.get("budget_reductions", 0) for b in bodies),
+            "sum_body_final_budget_cache_hits": sum(b.get("final_budget_cache_hits", 0) for b in bodies),
+            "sum_body_final_budget_reductions": sum(b.get("final_budget_reductions", 0) for b in bodies),
             "sum_scalar_geometry_rebuilds_by_phase": [
                 sum(b.get("scalar_geometry_rebuilds_by_phase", [0] * 6)[i] for b in bodies)
                 for i in range(6)

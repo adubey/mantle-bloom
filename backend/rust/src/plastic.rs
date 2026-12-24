@@ -121,6 +121,9 @@ pub struct PlasticProfile {
     pub scalar_geometry_rebuilds: u64,
     pub scalar_geometry_rebuilds_by_phase: [u64; 6],
     pub budget_cache_hits: u64,
+    pub budget_reductions: u64,
+    pub final_budget_cache_hits: u64,
+    pub final_budget_reductions: u64,
     pub covered_rate_calls: u64,
     pub bare_rate_calls: u64,
     pub extent_rate_calls: u64,
@@ -199,6 +202,9 @@ impl PlasticProfile {
             *total += value;
         }
         self.budget_cache_hits += other.budget_cache_hits;
+        self.budget_reductions += other.budget_reductions;
+        self.final_budget_cache_hits += other.final_budget_cache_hits;
+        self.final_budget_reductions += other.final_budget_reductions;
         self.covered_rate_calls += other.covered_rate_calls;
         self.bare_rate_calls += other.bare_rate_calls;
         self.extent_rate_calls += other.extent_rate_calls;
@@ -389,7 +395,9 @@ fn plastic_sweep<const AUDIT: bool>(
     d: f64,
     max_thickness: f64,
     scratch: &mut SweepScratch,
-) -> (Vec<f64>, Vec<f64>) {
+    depth: &mut Vec<f64>,
+    cover: &mut Vec<f64>,
+) {
     let n = dom.nodes.len();
     let phi = &scratch.phi;
     let active = &scratch.active;
@@ -547,12 +555,10 @@ fn plastic_sweep<const AUDIT: bool>(
     }
 
     let integration_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let allocation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let mut depth = vec![0.0_f64; n];
-    let mut cover = vec![0.0_f64; n];
-    if let (Some(profile), Some(start)) = (&mut scratch.profile, allocation_start) {
-        profile.allocation_ns += start.elapsed().as_nanos();
-    }
+    depth.resize(n, 0.0);
+    depth.fill(0.0);
+    cover.resize(n, 0.0);
+    cover.fill(0.0);
     for i in 0..n {
         if !active[i] {
             continue;
@@ -603,18 +609,35 @@ fn plastic_sweep<const AUDIT: bool>(
     if let (Some(profile), Some(start)) = (&mut scratch.profile, integration_start) {
         profile.integration_ns += start.elapsed().as_nanos();
     }
-    (depth, cover)
 }
 
-fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepScratch) -> IceShape {
+fn build_shape(
+    dom: &LocalDomain,
+    d: f64,
+    sea_level_m: f64,
+    scratch: &mut SweepScratch,
+    reuse: Option<IceShape>,
+) -> IceShape {
     let n = dom.nodes.len();
+    let mut reuse = reuse.unwrap_or_else(|| IceShape {
+        d,
+        active: vec![false; n],
+        thickness: vec![0.0; n],
+        depth: vec![0.0; n],
+        cover: vec![0.0; n],
+        volume: 0.0,
+        rate_acc: Vec::with_capacity(n),
+        rate_sm: Vec::with_capacity(n),
+        rate_bm: Vec::with_capacity(n),
+    });
+    reuse.d = d;
     scratch.phi.copy_from_slice(&dom.phi);
     for i in 0..n {
         scratch.active[i] = dom.phi[i] <= d;
     }
 
-    let mut depth = Vec::new();
-    let mut cover = Vec::new();
+    let mut depth = reuse.depth;
+    let mut cover = reuse.cover;
 
     let mut pass_count = 0;
     for attempt in 0..=ICE_FLOTATION_PASSES {
@@ -625,17 +648,17 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
             profile.logical_nodes += n as u64;
             profile.active_nodes += scratch.active.iter().filter(|&&active| active).count() as u64;
         }
-        let (mut dep, mut cov) = if scratch.profile.is_some() && scratch.audit_enabled {
-            plastic_sweep::<true>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch)
+        if scratch.profile.is_some() && scratch.audit_enabled {
+            plastic_sweep::<true>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch, &mut depth, &mut cover)
         } else {
-            plastic_sweep::<false>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch)
-        };
+            plastic_sweep::<false>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch, &mut depth, &mut cover)
+        }
         let flotation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let mut any_floating = false;
         for i in 0..n {
-            if dep[i] > 0.0
+            if depth[i] > 0.0
                 && dom.water_depth[i] > 0.0
-                && !is_grounded_scalar(dep[i], dom.bed[i], sea_level_m, dom.ocean[i])
+                && !is_grounded_scalar(depth[i], dom.bed[i], sea_level_m, dom.ocean[i])
             {
                 any_floating = true;
                 if let Some(profile) = &mut scratch.profile {
@@ -645,16 +668,14 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
                 if attempt < ICE_FLOTATION_PASSES {
                     scratch.phi[i] = f64::NEG_INFINITY;
                 } else {
-                    dep[i] = 0.0;
-                    cov[i] = 0.0;
+                    depth[i] = 0.0;
+                    cover[i] = 0.0;
                 }
             }
         }
         if let (Some(profile), Some(start)) = (&mut scratch.profile, flotation_start) {
             profile.flotation_check_ns += start.elapsed().as_nanos();
         }
-        depth = dep;
-        cover = cov;
         if !any_floating {
             break;
         }
@@ -665,15 +686,25 @@ fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepS
     }
 
     let copy_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let active = scratch.active.clone();
+    reuse.active.resize(n, false);
+    reuse.active.copy_from_slice(&scratch.active);
+    let active = reuse.active;
     if let (Some(profile), Some(start)) = (&mut scratch.profile, copy_start) {
         profile.copy_ns += start.elapsed().as_nanos();
     }
     let allocation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let mut thickness = vec![0.0_f64; n];
-    let mut rate_acc = Vec::with_capacity(n);
-    let mut rate_sm = Vec::with_capacity(n);
-    let mut rate_bm = Vec::with_capacity(n);
+    let mut thickness = reuse.thickness;
+    thickness.resize(n, 0.0);
+    thickness.fill(0.0);
+    let mut rate_acc = reuse.rate_acc;
+    let mut rate_sm = reuse.rate_sm;
+    let mut rate_bm = reuse.rate_bm;
+    rate_acc.clear();
+    rate_sm.clear();
+    rate_bm.clear();
+    rate_acc.reserve(n);
+    rate_sm.reserve(n);
+    rate_bm.reserve(n);
     if let (Some(profile), Some(start)) = (&mut scratch.profile, allocation_start) {
         profile.allocation_ns += start.elapsed().as_nanos();
     }
@@ -807,7 +838,9 @@ impl<'a> ShapeCache<'a> {
         }
         let start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let prior_rate_ns = self.scratch.profile.as_ref().map_or(0, |profile| profile.rate_loop_ns);
-        let s = build_shape(self.dom, d, self.sea_level_m, &mut self.scratch);
+        // Recycle the last evicted trial's body-sized arrays when the request misses.
+        let reusable = self.working.take().map(|(_, shape)| shape);
+        let s = build_shape(self.dom, d, self.sea_level_m, &mut self.scratch, reusable);
         if let (Some(profile), Some(start)) = (&mut self.scratch.profile, start) {
             profile.profiles += 1;
             let ns = start.elapsed().as_nanos();
@@ -845,14 +878,16 @@ impl<'a> ShapeCache<'a> {
             return;
         }
         if let Some(source) = self.endpoints.iter().position(|entry| entry.as_ref().is_some_and(|(k, _)| *k == key)) {
-            self.endpoints[slot] = self.endpoints[source].take();
+            let replacement = self.endpoints[source].take();
+            self.working = self.endpoints[slot].replace(replacement.expect("located endpoint"));
+            self.refresh_shape_capacity();
             return;
         }
         if self.working.as_ref().is_none_or(|(k, _)| *k != key) {
             let _ = self.shape(d);
         }
         let (retained_key, shape) = self.working.take().expect("requested shape built in working slot");
-        self.endpoints[slot] = Some((retained_key, shape));
+        self.working = self.endpoints[slot].replace((retained_key, shape));
         self.refresh_shape_capacity();
     }
 
@@ -897,8 +932,31 @@ impl<'a> ShapeCache<'a> {
             return budgets;
         }
         let dom = self.dom;
+        if let Some(profile) = &mut self.scratch.profile {
+            profile.budget_reductions += 1;
+        }
         let budgets = self.shape(d).budget_rates(dom);
         if let Some(record) = self.scalars.get_mut(&key) { record.budgets = Some(budgets); }
+        budgets
+    }
+
+    fn final_budget_rates(&mut self, d: f64) -> (f64, f64, f64) {
+        let start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
+        let key = d.to_bits();
+        let budgets = if let Some(Some(budgets)) = self.scalars.get(&key).map(|record| record.budgets) {
+            if let Some(profile) = &mut self.scratch.profile {
+                profile.final_budget_cache_hits += 1;
+            }
+            budgets
+        } else {
+            if let Some(profile) = &mut self.scratch.profile {
+                profile.final_budget_reductions += 1;
+            }
+            self.budget_rates(d)
+        };
+        if let (Some(profile), Some(start)) = (&mut self.scratch.profile, start) {
+            profile.final_budget_ns += start.elapsed().as_nanos();
+        }
         budgets
     }
 }
@@ -1190,13 +1248,14 @@ pub fn solve_plastic_body(
         profile.phase = if saturated { 5 } else { 4 };
         profile.saturated_roots += u64::from(saturated);
     }
-    let mut final_shape = if saturated {
+    let (mut final_shape, final_budgets) = if saturated {
+        let budgets = cache.final_budget_rates(d_max);
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let selected = cache.shape(d_max).clone();
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
             profile.copy_ns += start.elapsed().as_nanos();
         }
-        selected
+        (selected, budgets)
     } else {
         let root_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         (lo, hi) = bracketed_root(
@@ -1222,20 +1281,17 @@ pub fn solve_plastic_body(
         };
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let selected = cache.shape(selected_d).clone();
+        let budgets = cache.final_budget_rates(selected_d);
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
             profile.copy_ns += start.elapsed().as_nanos();
         }
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, selection_start) {
             profile.phase_ns[5] += start.elapsed().as_nanos();
         }
-        selected
+        (selected, budgets)
     };
 
-    let final_budget_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let (r_acc, r_sm, r_bm) = final_shape.budget_rates(dom);
-    if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, final_budget_start) {
-        profile.final_budget_ns += start.elapsed().as_nanos();
-    }
+    let (r_acc, r_sm, r_bm) = final_budgets;
     let acc = dt_myr * r_acc;
     let mut sm = dt_myr * r_sm;
     let mut bm = dt_myr * r_bm;
@@ -2055,11 +2111,14 @@ mod tests {
                 assert_eq!(profile.profiles_by_phase.iter().sum::<u64>(), profile.profiles);
                 assert!(profile.phase_ns.iter().any(|&ns| ns > 0));
                 assert!(profile.budget_evaluations > 0 && profile.first_budget_ns > 0);
+                assert!(profile.budget_reductions > 0);
                 assert!(profile.repeated_budget_evaluations <= profile.budget_evaluations);
                 assert_eq!(profile.budget_ns, profile.first_budget_ns + profile.repeated_budget_ns);
                 assert!(profile.allocation_ns > 0 && profile.copy_ns > 0);
                 assert!(profile.cache_setup_ns > 0 && profile.retention_insert_ns > 0);
                 assert!(profile.final_budget_ns > 0);
+                assert_eq!(profile.final_budget_cache_hits, 1);
+                assert_eq!(profile.final_budget_reductions, 0);
                 assert!(profile.seed_ns > 0 && profile.propagation_ns > 0);
                 assert!(profile.flotation_passes > 0 && profile.heap_pops > 0);
                 assert!(profile.seed_ring_nodes > 0 && profile.boundary_receiver_edges > 0);
@@ -2134,6 +2193,78 @@ mod tests {
     }
 
     #[test]
+    fn uncached_trials_reuse_working_and_displaced_endpoint_buffers() {
+        let dom = build_line_domain(20, false);
+        let mut cache = ShapeCache::new(&dom, 0.0, false);
+        let d0 = dom.phi_min - 1.0;
+        let _ = cache.volume(d0);
+        let working_ptrs = {
+            let shape = cache.shape(d0);
+            (
+                shape.active.as_ptr(),
+                shape.thickness.as_ptr(),
+                shape.depth.as_ptr(),
+                shape.cover.as_ptr(),
+                shape.rate_acc.as_ptr(),
+                shape.rate_sm.as_ptr(),
+                shape.rate_bm.as_ptr(),
+            )
+        };
+
+        let d1 = d0 + 20.0;
+        let _ = cache.volume(d1);
+        let reused_ptrs = {
+            let shape = cache.shape(d1);
+            (
+                shape.active.as_ptr(),
+                shape.thickness.as_ptr(),
+                shape.depth.as_ptr(),
+                shape.cover.as_ptr(),
+                shape.rate_acc.as_ptr(),
+                shape.rate_sm.as_ptr(),
+                shape.rate_bm.as_ptr(),
+            )
+        };
+        assert_eq!(reused_ptrs, working_ptrs);
+        cache.retain(d1, 0);
+
+        let d2 = d1 + 20.0;
+        let _ = cache.volume(d2);
+        let displaced_ptrs = {
+            let shape = cache.shape(d2);
+            (
+                shape.active.as_ptr(),
+                shape.thickness.as_ptr(),
+                shape.depth.as_ptr(),
+                shape.cover.as_ptr(),
+                shape.rate_acc.as_ptr(),
+                shape.rate_sm.as_ptr(),
+                shape.rate_bm.as_ptr(),
+            )
+        };
+        cache.retain(d2, 1);
+
+        let d3 = d2 + 20.0;
+        let _ = cache.volume(d3);
+        cache.retain(d3, 1);
+        let d4 = d3 + 20.0;
+        let _ = cache.volume(d4);
+        let recycled_ptrs = {
+            let shape = cache.shape(d4);
+            (
+                shape.active.as_ptr(),
+                shape.thickness.as_ptr(),
+                shape.depth.as_ptr(),
+                shape.cover.as_ptr(),
+                shape.rate_acc.as_ptr(),
+                shape.rate_sm.as_ptr(),
+                shape.rate_bm.as_ptr(),
+            )
+        };
+        assert_eq!(recycled_ptrs, displaced_ptrs);
+    }
+
+    #[test]
     fn holds_from_geometry_survives_intervening_scalar_probes() {
         let dom = build_line_domain(20, false);
         let mut cache = ShapeCache::new(&dom, 0.0, false);
@@ -2186,6 +2317,9 @@ mod tests {
         let profile = profile.unwrap();
         assert!(actual.5);
         assert_eq!(profile.saturated_roots, 1);
+        assert_eq!(profile.final_budget_cache_hits, 1);
+        assert_eq!(profile.final_budget_reductions, 0);
+        assert!(profile.budget_reductions > 0);
         assert_eq!(profile.peak_cached_shapes, 1);
         assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
         assert_eq!(bits(&actual.0.depth), bits(&expected.0.depth));
@@ -2227,15 +2361,21 @@ mod tests {
         let mut without_audit = SweepScratch::new(dom.nodes.len());
         without_audit.active.fill(true);
         without_audit.profile = Some(PlasticProfile::default());
-        let (depth_plain, cover_plain) = plastic_sweep::<false>(
+        let mut depth_plain = Vec::new();
+        let mut cover_plain = Vec::new();
+        plastic_sweep::<false>(
             &dom, 0.0, 0.0, GLACIER_MAX_DEPTH_M, &mut without_audit,
+            &mut depth_plain, &mut cover_plain,
         );
 
         let mut with_audit = SweepScratch::new(dom.nodes.len());
         with_audit.active.fill(true);
         with_audit.profile = Some(PlasticProfile::default());
-        let (depth_audit, cover_audit) = plastic_sweep::<true>(
+        let mut depth_audit = Vec::new();
+        let mut cover_audit = Vec::new();
+        plastic_sweep::<true>(
             &dom, 0.0, 0.0, GLACIER_MAX_DEPTH_M, &mut with_audit,
+            &mut depth_audit, &mut cover_audit,
         );
         assert_eq!(bits(&depth_plain), bits(&depth_audit));
         assert_eq!(bits(&cover_plain), bits(&cover_audit));

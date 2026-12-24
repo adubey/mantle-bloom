@@ -523,8 +523,11 @@ source tree `72db2477…`, extension `f4beb0cf…`, and had zero audit shadow wo
 C's `requests` and `hits` profile counters count volume lookups only; budget lookups have a
 separate `budget_cache_hits` counter, and final shape retrieval is not counted as a request.
 Do not compare C request or hit totals directly with R's M1 profile counters.
+The C follow-up also recycles uncached working-shape and displaced endpoint buffers. It
+retrieves the selected unscaled budget tuple through the scalar cache; normal and saturated
+solve tests assert one final cache hit and zero final budget reductions.
 
-Validation for this C-only checkpoint: debug and release Rust suites 58/58 each passed;
+Validation for this C-only checkpoint: debug and release Rust suites 59/59 each passed;
 focused Python glacier/profile/parity tests passed 32/32; full Ruff and `quality_check.sh`
 passed. The production selector exposes only C while this experiment is active. The separate
 `C→CL` lazy-rate rung has not started and must be measured after this checkpoint is reviewed.
