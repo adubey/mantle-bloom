@@ -1,9 +1,11 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use rayon::prelude::*;
 
 use crate::climate::{
-    add_sparse_term, clip_min, compensated_dot, compensated_dot_sparse, floating_water_depth_scalar,
+    add_sparse_term, clip_min, compensated_dot, compensated_dot_sparse_checked_rhs,
+    floating_water_depth_scalar,
     is_grounded_scalar, node_rates_scalar, NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M,
     ICE_FLOTATION_PASSES,
     ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
@@ -23,6 +25,7 @@ pub struct LocalDomain {
     pub bed: Vec<f64>,
     pub c: Vec<f64>,
     pub area: Vec<f64>,
+    area_is_finite: bool,
     pub water_depth: Vec<f64>,
     pub ocean: Vec<bool>,
     pub precip: Vec<f64>,
@@ -88,8 +91,6 @@ pub struct SweepScratch {
     phi_order: Vec<usize>,
     phi_order_ready: bool,
     phi_order_finite: bool,
-    floated: Vec<bool>,
-    floated_indices: Vec<usize>,
     touched: Vec<usize>,
     touched_marks: Vec<bool>,
     sparse_geometry: bool,
@@ -286,8 +287,6 @@ impl SweepScratch {
             phi_order: Vec::with_capacity(n),
             phi_order_ready: false,
             phi_order_finite: false,
-            floated: vec![false; n],
-            floated_indices: Vec::with_capacity(n),
             touched: Vec::with_capacity(n),
             touched_marks: vec![false; n],
             sparse_geometry: true,
@@ -310,8 +309,6 @@ impl SweepScratch {
             + self.phi.capacity() * std::mem::size_of::<f64>()
             + self.active_indices.capacity() * std::mem::size_of::<usize>()
             + self.phi_order.capacity() * std::mem::size_of::<usize>()
-            + self.floated.capacity() * std::mem::size_of::<bool>()
-            + self.floated_indices.capacity() * std::mem::size_of::<usize>()
             + self.touched.capacity() * std::mem::size_of::<usize>()
             + self.touched_marks.capacity() * std::mem::size_of::<bool>()
     }
@@ -975,10 +972,6 @@ fn build_shape(
                     profile.floating_nodes += 1;
                 }
                 scratch.active[i] = false;
-                if !scratch.floated[i] {
-                    scratch.floated[i] = true;
-                    scratch.floated_indices.push(i);
-                }
                 if attempt < ICE_FLOTATION_PASSES {
                     scratch.phi[i] = f64::NEG_INFINITY;
                 } else {
@@ -1038,7 +1031,12 @@ fn build_shape(
     });
     let volume_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let (volume, zero_volume_terms_skipped, sparse_fallback) = if scratch.sparse_reductions {
-        compensated_dot_sparse(&scratch.touched, &depth, &dom.area)
+        compensated_dot_sparse_checked_rhs(
+            &scratch.touched,
+            &depth,
+            &dom.area,
+            dom.area_is_finite,
+        )
     } else {
         (compensated_dot(&depth, &dom.area), 0, false)
     };
@@ -1073,12 +1071,6 @@ fn build_shape(
 
 fn prepare_active_indices(dom: &LocalDomain, d: f64, scratch: &mut SweepScratch) -> bool {
     let build_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    for position in 0..scratch.floated_indices.len() {
-        let i = scratch.floated_indices[position];
-        scratch.floated[i] = false;
-    }
-    scratch.floated_indices.clear();
-
     let n = dom.nodes.len();
     let active_count = if scratch.sparse_geometry {
         if scratch.phi_order_ready {
@@ -1149,11 +1141,14 @@ fn is_sparse_density(active_count: usize, node_count: usize, threshold: f64) -> 
 
 fn sparse_density_threshold() -> f64 {
     const DEFAULT: f64 = 0.75;
-    std::env::var("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD")
-        .ok()
-        .and_then(|value| value.parse::<f64>().ok())
-        .filter(|value| value.is_finite() && (0.0..=1.0).contains(value))
-        .unwrap_or(DEFAULT)
+    static THRESHOLD: OnceLock<f64> = OnceLock::new();
+    *THRESHOLD.get_or_init(|| {
+        std::env::var("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD")
+            .ok()
+            .and_then(|value| value.parse::<f64>().ok())
+            .filter(|value| value.is_finite() && (0.0..=1.0).contains(value))
+            .unwrap_or(DEFAULT)
+    })
 }
 
 fn set_dense_active(dom: &LocalDomain, d: f64, scratch: &mut SweepScratch) {
@@ -2059,6 +2054,7 @@ fn build_local_domain_impl(
         bed: vec![0.0; m],
         c: vec![0.0; m],
         area: vec![0.0; m],
+        area_is_finite: true,
         water_depth: vec![0.0; m],
         ocean: vec![false; m],
         precip: vec![0.0; m],
@@ -2107,6 +2103,7 @@ fn build_local_domain_impl(
             dom.phi_max = hi;
         }
     }
+    dom.area_is_finite = dom.area.iter().all(|area| area.is_finite());
     dom
 }
 
@@ -2826,6 +2823,48 @@ mod tests {
             } else {
                 assert!(scratch.active_indices.is_empty());
             }
+        }
+    }
+
+    #[test]
+    fn sparse_geometry_mode_switch_reuses_shape_buffers_against_reference() {
+        for floating_nodes in [false, true] {
+            let mut dom = build_line_domain(20, false);
+            for (i, phi) in dom.phi.iter_mut().enumerate() {
+                *phi = i as f64;
+            }
+            if floating_nodes {
+                for i in 0..dom.nodes.len() {
+                    dom.ocean[i] = i % 3 == 0;
+                    dom.water_depth[i] = if dom.ocean[i] { 1_000.0 } else { 0.0 };
+                    if dom.ocean[i] {
+                        dom.bed[i] = -1_000.0;
+                    }
+                }
+                dom.nbr_bed.fill(-1_000.0);
+            }
+
+            let mut scratch = SweepScratch::new(dom.nodes.len());
+            scratch.sparse_geometry = true;
+            scratch.profile = Some(PlasticProfile::default());
+            let mut reuse = None;
+            for d in [2.0, 14.0, 6.0, 17.0, 1.0] {
+                let actual = build_shape(&dom, d, 0.0, &mut scratch, reuse.take());
+                let expected = reference::build_shape(&dom, d, 0.0, &mut SweepScratch::new(dom.nodes.len()));
+                assert_eq!(actual.active, expected.active, "floating={floating_nodes} d={d}");
+                for (actual, expected) in [
+                    (&actual.depth, &expected.depth),
+                    (&actual.cover, &expected.cover),
+                    (&actual.thickness, &expected.thickness),
+                ] {
+                    assert_eq!(bits(actual), bits(expected), "floating={floating_nodes} d={d}");
+                }
+                assert_eq!(actual.volume.to_bits(), expected.volume.to_bits());
+                reuse = Some(actual);
+            }
+            let profile = scratch.profile.unwrap();
+            assert!(profile.sparse_active_indices > 0);
+            assert!(profile.dense_active_indices > 0);
         }
     }
 

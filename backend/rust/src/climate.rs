@@ -153,6 +153,29 @@ pub fn compensated_dot_sparse(indices: &[usize], a: &[f64], b: &[f64]) -> (f64, 
     if a.iter().chain(b).any(|value| !value.is_finite()) {
         return (compensated_dot(a, b), 0, true);
     }
+    compensated_dot_sparse_after_finite_checks(indices, a, b)
+}
+
+/// Sparse dot product when the caller cached the RHS finiteness and indices cover all
+/// potentially nonzero entries of the left side.
+pub fn compensated_dot_sparse_checked_rhs(
+    indices: &[usize],
+    a: &[f64],
+    b: &[f64],
+    rhs_is_finite: bool,
+) -> (f64, u64, bool) {
+    debug_assert_eq!(a.len(), b.len());
+    if !rhs_is_finite || indices.iter().any(|&i| !a[i].is_finite()) {
+        return (compensated_dot(a, b), 0, true);
+    }
+    compensated_dot_sparse_after_finite_checks(indices, a, b)
+}
+
+fn compensated_dot_sparse_after_finite_checks(
+    indices: &[usize],
+    a: &[f64],
+    b: &[f64],
+) -> (f64, u64, bool) {
     let mut acc = NeumaierSum::default();
     let mut skipped = 0;
     for &i in indices {
@@ -482,6 +505,34 @@ mod tests {
         let expected = compensated_dot(&values, &areas);
         let (actual, skipped, fallback) = compensated_dot_sparse(&indices, &values, &areas);
         assert_eq!(actual.is_nan(), expected.is_nan());
+        assert_eq!(skipped, 0);
+        assert!(fallback);
+    }
+
+    #[test]
+    fn sparse_compensated_dot_checked_rhs_preserves_fallbacks_and_order() {
+        let left = [1.0, 0.0, -2.0, 0.0];
+        let right = [3.0, 5.0, 7.0, 11.0];
+        let indices = [0, 1, 2, 3];
+        let expected = compensated_dot(&left, &right);
+        let (actual, skipped, fallback) =
+            compensated_dot_sparse_checked_rhs(&indices, &left, &right, true);
+        assert_eq!(actual.to_bits(), expected.to_bits());
+        assert_eq!(skipped, 2);
+        assert!(!fallback);
+
+        let (actual, skipped, fallback) =
+            compensated_dot_sparse_checked_rhs(&indices, &left, &right, false);
+        assert_eq!(actual.to_bits(), expected.to_bits());
+        assert_eq!(skipped, 0);
+        assert!(fallback);
+
+        let mut nonfinite_left = left;
+        nonfinite_left[2] = f64::NAN;
+        let expected = compensated_dot(&nonfinite_left, &right);
+        let (actual, skipped, fallback) =
+            compensated_dot_sparse_checked_rhs(&indices, &nonfinite_left, &right, true);
+        assert_eq!(actual.to_bits(), expected.to_bits());
         assert_eq!(skipped, 0);
         assert!(fallback);
     }

@@ -25,6 +25,8 @@ Three subcommands, all run from the repository root with a worktree's own venv:
 Rust build. `MANTLE_BLOOM_ICE_PROFILE=1` adds the Rust per-section timing to stderr.
 For audit-free timing profiles, also set `MANTLE_BLOOM_ICE_AUDIT=0`; the default keeps
 non-causal and settled-edge audit counters enabled.
+CLS density experiments may set `MANTLE_BLOOM_ICE_SPARSE_THRESHOLD` to a finite fraction in
+`[0, 1]`; the benchmark JSON records the effective value (default `0.75`).
 
 Timing JSONs from different revisions of this harness are not directly comparable. Use the
 same harness revision for both baseline and candidate (select the baseline backend with
@@ -37,6 +39,7 @@ import argparse
 from dataclasses import asdict, is_dataclass
 import hashlib
 import json
+import math
 import os
 import statistics
 import struct
@@ -137,6 +140,14 @@ def _verify_expected_build(build: dict, args) -> None:
 def _file_sha256(path: Path) -> str:
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def _sparse_density_threshold() -> float:
+    try:
+        threshold = float(os.environ.get("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD", "0.75"))
+    except ValueError:
+        return 0.75
+    return threshold if math.isfinite(threshold) and 0.0 <= threshold <= 1.0 else 0.75
 
 
 def _profile_run_identity(build: dict, run_kind: str, capture_identity: str) -> dict:
@@ -712,6 +723,7 @@ def cmd_bench(args) -> None:
         "audit_enabled": (os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1"
                           and os.environ.get("MANTLE_BLOOM_ICE_AUDIT", "1") != "0"),
         "rayon_num_threads": os.environ.get("RAYON_NUM_THREADS"),
+        "sparse_density_threshold": _sparse_density_threshold(),
     }
     profile_run = (
         _profile_run_identity(build, "bench", capture_identity)
