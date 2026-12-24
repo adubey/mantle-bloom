@@ -432,3 +432,13 @@ def test_every_native_export_is_traceable():
         if not any(re.search(rf"\b{name}\b", text) for name in module_names)
     }
     assert untraceable == set()
+
+
+@pytest.mark.parametrize("script,test", [
+    ("build_melting_lesson.py", "test_lesson_melting.py"),
+    ("regenerate_lesson_worlds.py", "test_regenerate_lesson_worlds.py"),
+])
+def test_a_lesson_script_changed_alone_selects_its_test(fake_repo, script, test):
+    _write(fake_repo / "bin" / "debug" / script, "# changed\n")
+    _write(fake_repo / "backend/unit_tests" / test, "def test_x():\n    pass\n")
+    assert f"unit_tests/{test}" in _affected(_run(fake_repo))

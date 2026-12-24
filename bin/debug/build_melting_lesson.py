@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Build and check the data for the "Three ways to melt rock" lesson (#1219).
+
+  backend/.venv/bin/python bin/debug/build_melting_lesson.py --make-world <save.bloom> --seed N --steps 60
+  backend/.venv/bin/python bin/debug/build_melting_lesson.py --preview <out.png> --save <save.bloom>
+  backend/.venv/bin/python bin/debug/build_melting_lesson.py --build --save <save.bloom>
+  backend/.venv/bin/python bin/debug/build_melting_lesson.py --verify --save <save.bloom>
+
+The world is stepped with plates only (no climate, water or erosion): the lesson draws nothing that depends on
+them. `--build` writes `melting_lesson.json` and the map picture; `--approved` on `--verify` also holds the
+build to the sites the owner approved. `regenerate_lesson_worlds.py` runs all of this for a release rebuild.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import hashlib
+import io
+import json
+import math
+from pathlib import Path
+import resource
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from PIL import Image, ImageDraw  # noqa: E402
+
+from app import lesson_melting, persistence, render_image  # noqa: E402
+from app import lesson_melting_sections as sections  # noqa: E402
+from app.world import generate_world, step_world  # noqa: E402
+
+DEFAULT_PICTURE_DIR = ROOT / "frontend" / "public" / "melting-lesson"
+# The start world. Its seed is the water lesson's made-up planet (#1220); the fallbacks are 1789257378, 591453549.
+WORLD_OPTIONS = {"node_density": 4.0, "land_fraction": 0.3, "climate_density": 0.5, "fluid_density": 0.5}
+JPEG_QUALITY = 82
+TOLERANCE = 1e-9
+
+
+def make_world(seed: int, steps_myr: int):
+    world = generate_world(seed, **WORLD_OPTIONS)
+    world.simulate_climate_biomes = False
+    started = time.time()
+    for step in range(steps_myr):
+        step_world(world, 1_000_000.0)
+        if (step + 1) % 5 == 0:
+            print(f"  {step + 1}/{steps_myr} Myr, {time.time() - started:.0f} s, peak RSS {_peak_rss_gb():.2f} GB", flush=True)
+    return world
+
+
+def _peak_rss_gb() -> float:
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak / (1e9 if sys.platform == "darwin" else 1e6)
+
+
+def picture_bytes(world) -> bytes:
+    """The planet as a JPEG with no words in it."""
+    png = render_image.render_png(world, sections.PICTURE_PROJECTION, "elevation", *sections.PICTURE_SIZE)
+    out = io.BytesIO()
+    Image.open(io.BytesIO(png)).convert("RGB").save(out, "JPEG", quality=JPEG_QUALITY, optimize=True)
+    return out.getvalue()
+
+
+def extract(world) -> list[dict]:
+    return sections.select_sites(sections.candidates(world))
+
+
+def build_dataset(world, save_name: str, save_sha: str, picture: bytes, revision: str) -> dict:
+    digest = hashlib.sha256(picture).hexdigest()
+    width, height = sections.PICTURE_SIZE
+    dataset = {
+        "schema_version": lesson_melting.SCHEMA_VERSION,
+        "id": "melting-lesson",
+        "engine_revision": revision,
+        "prepared": {"date": datetime.date.today().isoformat()},
+        "source": {
+            "source": "model", "save_name": save_name, "sha256": save_sha, "seed": int(world.seed),
+            "steps_myr": int(round(world.elapsed_years / 1e6)), "node_density": float(world.node_density),
+            "plates_only": True,
+        },
+        "guide": sections.guide_block(),
+        "sites": extract(world),
+        "picture": {"file": lesson_melting.picture_name(digest), "sha256": digest, "width": width, "height": height},
+    }
+    dataset["fingerprints"] = {
+        "engine_input": lesson_melting.engine_input_fingerprint(ROOT),
+        "content": lesson_melting.content_fingerprint(dataset),
+    }
+    lesson_melting.validate(dataset)
+    return dataset
+
+
+def write(dataset: dict, picture: bytes, out: Path, picture_dir: Path) -> None:
+    text = json.dumps(dataset, separators=(",", ":"), sort_keys=True, allow_nan=False) + "\n"
+    if len(text) > lesson_melting.MAX_BYTES:
+        raise ValueError(f"dataset is {len(text)} bytes; the budget is {lesson_melting.MAX_BYTES}")
+    picture_dir.mkdir(parents=True, exist_ok=True)
+    (picture_dir / dataset["picture"]["file"]).write_bytes(picture)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text)
+
+
+def differences(a, b, path: str = "") -> list[str]:
+    """Where two datasets differ: numbers to 1e-9, everything else exactly."""
+    number = (int, float)
+    if isinstance(a, number) and isinstance(b, number) and not isinstance(a, bool) and not isinstance(b, bool):
+        return [] if math.isclose(a, b, rel_tol=TOLERANCE, abs_tol=TOLERANCE) else [f"{path}: {a} != {b}"]
+    if isinstance(a, dict) and isinstance(b, dict) and a.keys() == b.keys():
+        return [d for key in a for d in differences(a[key], b[key], f"{path}.{key}")]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [d for i, (x, y) in enumerate(zip(a, b)) for d in differences(x, y, f"{path}[{i}]")]
+    return [] if type(a) is type(b) and a == b else [f"{path}: differs"]
+
+
+def verify(world, save_sha: str, dataset_path: Path, picture_dir: Path, approved: Path | None) -> list[str]:
+    committed = lesson_melting.load(dataset_path)
+    found: list[str] = []
+    if committed["source"]["sha256"] != save_sha:
+        found.append("the save is not the one the dataset was built from")
+    rebuilt = {"sites": extract(world), "guide": sections.guide_block()}
+    found += differences({key: committed[key] for key in rebuilt}, rebuilt)
+    picture = picture_dir / committed["picture"]["file"]
+    if not picture.is_file() or hashlib.sha256(picture.read_bytes()).hexdigest() != committed["picture"]["sha256"]:
+        found.append(f"picture {picture.name} is missing or does not match its checksum")
+    if committed["fingerprints"]["engine_input"] != lesson_melting.engine_input_fingerprint(ROOT):
+        found.append("engine files changed since the dataset was built: rebuild it from the pinned save")
+    if approved is not None:
+        record = sections.approval_record(committed["source"]["seed"], committed["source"]["steps_myr"], committed["sites"])
+        found += sections.approval_differences(json.loads(approved.read_text()), record, sections.radius_m(world) / 1000.0)
+    return found
+
+
+# --- the owner's preview --------------------------------------------------------------------------
+
+PX_PER_KM = 2
+DEPTH_KM = 200
+MARGIN = 40
+
+
+def _panel(site: dict) -> Image.Image:
+    """One section at true scale: the same kilometres across and down."""
+    profile = site["profile"]
+    x = profile["distance_km"]
+    width = int((x[-1] - x[0]) * PX_PER_KM) + 2 * MARGIN
+    image = Image.new("RGB", (width, DEPTH_KM * PX_PER_KM + 2 * MARGIN), (248, 246, 240))
+    draw = ImageDraw.Draw(image)
+
+    def at(distance: float, depth: float) -> tuple[float, float]:
+        return MARGIN + (distance - x[0]) * PX_PER_KM, MARGIN + depth * PX_PER_KM
+
+    def band(top: list, bottom: list, colour: tuple) -> None:
+        draw.polygon([at(a, d) for a, d in zip(x, top)] + [at(a, d) for a, d in zip(x[::-1], bottom[::-1])], fill=colour)
+
+    band([0.0] * len(x), profile["surface_depth_km"], (150, 196, 224))
+    band(profile["surface_depth_km"], profile["crust_base_depth_km"], (96, 112, 128))
+    band(profile["crust_base_depth_km"], profile["plate_base_depth_km"], (130, 160, 150))
+    if "slab" in site:
+        top = [at(a, d) for a, d in zip(site["slab"]["distance_km"], site["slab"]["top_depth_km"]) if d <= DEPTH_KM]
+        thick = site["slab"]["thickness_km"] * PX_PER_KM
+        draw.polygon(top + [(px, py + thick) for px, py in top[::-1]], fill=(46, 134, 193))
+        hot_x, hot_y = at(site["target_x_km"], sections.HOT_ROCK_DEPTH_KM)
+        draw.ellipse((hot_x - 6, hot_y - 6, hot_x + 6, hot_y + 6), fill=(230, 80, 40))
+    else:
+        draw.line((at(0.0, sections.RISE_START_DEPTH_KM), at(0.0, float(profile["plate_base_depth_km"][len(x) // 2]))),
+                  fill=(230, 80, 40), width=3)
+    for depth in range(0, DEPTH_KM + 1, 50):
+        draw.line((MARGIN - 6, at(x[0], depth)[1], MARGIN, at(x[0], depth)[1]), fill=(0, 0, 0))
+        draw.text((4, at(x[0], depth)[1] - 5), str(depth), fill=(0, 0, 0))
+    for distance in range(int(x[0]), int(x[-1]) + 1, 100):
+        draw.text((at(distance, DEPTH_KM)[0] - 8, at(distance, DEPTH_KM)[1] + 8), str(distance), fill=(0, 0, 0))
+    draw.text((MARGIN, 8), f"{site['id']} (guided)   depth and distance in km, same scale", fill=(0, 0, 0))
+    return image
+
+
+def preview(sites: list[dict]) -> Image.Image:
+    panels = [_panel(site) for site in sites if site["guided"]]
+    image = Image.new("RGB", (max(p.width for p in panels), sum(p.height for p in panels)), (248, 246, 240))
+    top = 0
+    for panel in panels:
+        image.paste(panel, (0, top))
+        top += panel.height
+    return image
+
+
+# --- command line ---------------------------------------------------------------------------------
+
+
+def _git_revision() -> str:
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _engine_dirty() -> bool:
+    status = subprocess.run(["git", "status", "--porcelain", "--", "backend", "bin"], cwd=ROOT, capture_output=True, text=True, check=True)
+    # The dataset being written is not one of its own inputs.
+    return any(not line.endswith("data/melting_lesson.json") for line in status.stdout.splitlines())
+
+
+def _args() -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    action = ap.add_mutually_exclusive_group(required=True)
+    action.add_argument("--make-world", type=Path, help="generate and step a world, and save it here")
+    action.add_argument("--preview", type=Path, help="draw the three guided sections of --save here")
+    action.add_argument("--build", action="store_true", help="write the dataset and picture from --save")
+    action.add_argument("--verify", action="store_true", help="check the dataset and picture against --save")
+    ap.add_argument("--save", type=Path)
+    ap.add_argument("--seed", type=int, default=2095303944)
+    ap.add_argument("--steps", type=int, default=60, help="1 Myr steps for --make-world")
+    ap.add_argument("--dataset", type=Path, default=lesson_melting.DATA_PATH)
+    ap.add_argument("--picture-dir", type=Path, default=DEFAULT_PICTURE_DIR)
+    ap.add_argument("--approved", type=Path, help="with --verify: the approved sites; with --preview: write them here")
+    args = ap.parse_args()
+    if args.make_world is None and args.save is None:
+        ap.error("--save is required")
+    return args
+
+
+def main() -> int:
+    args = _args()
+    if args.make_world:
+        world = make_world(args.seed, args.steps)
+        args.make_world.write_bytes(persistence.save_world_bytes(world))
+        print(f"wrote {args.make_world} ({args.make_world.stat().st_size / 1e6:.1f} MB)")
+        return 0
+    if args.build and _engine_dirty():
+        print("FAIL: commit the changes in backend/ and bin/ first; the dataset records the revision it came from")
+        return 1
+    save_bytes = args.save.read_bytes()
+    sha = hashlib.sha256(save_bytes).hexdigest()
+    world = persistence.load_world_bytes(save_bytes)
+    print(f"save {args.save.name} sha256 {sha}")
+    if args.preview:
+        sites = extract(world)
+        preview(sites).save(args.preview)
+        print(json.dumps([{k: site[k] for k in ("id", "guided", "gates")} for site in sites], indent=1))
+        if args.approved:
+            record = sections.approval_record(int(world.seed), int(round(world.elapsed_years / 1e6)), sites)
+            args.approved.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
+        return 0
+    if args.build:
+        picture = picture_bytes(world)
+        dataset = build_dataset(world, args.save.name, sha, picture, _git_revision())
+        write(dataset, picture, args.dataset, args.picture_dir)
+        print(f"wrote {args.dataset} and {dataset['picture']['file']}, peak RSS {_peak_rss_gb():.2f} GB")
+        return 0
+    found = verify(world, sha, args.dataset, args.picture_dir, args.approved)
+    for line in found[:40]:
+        print("DIFF", line)
+    print("reproduced" if not found else f"FAIL: {len(found)} differences")
+    return 0 if not found else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

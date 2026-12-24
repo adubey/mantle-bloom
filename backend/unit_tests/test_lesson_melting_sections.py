@@ -1,0 +1,206 @@
+"""The melting lesson's site rules and section geometry (#1219), on hand-made sections and slabs."""
+
+import dataclasses
+import math
+
+import numpy as np
+import pytest
+
+from app import lesson_melting_sections as sections
+from app import slabs
+
+TRENCH_DEPTH_KM = 5.0
+# (crust, mantle lid) in km for an upper plate: a mature ocean floor, and a continent.
+OCEAN, CONTINENT = (11.0, 40.0), (35.0, 100.0)
+
+
+def _ribbon(shallow_deg, deep_deg, lengths_km=(50.0,) * 8, flat_row=None, thickness_km=40.0):
+    """Rows youngest first: `window` falls with each row."""
+    n = len(lengths_km)
+    area = np.full(n, 1.0e10)
+    plateau = np.zeros(n)
+    if flat_row is not None:
+        plateau[flat_row] = slabs.H_FLAT_M + 1.0
+    return slabs.SlabRibbon(
+        front_id=np.full(n, 1), window=np.arange(n)[::-1], volume_m3=area * thickness_km * 1000.0, area_m2=area,
+        age_years=np.full(n, 4e7), load_n=np.zeros(n), plateau_crust_m=plateau, arc_crust_m=np.zeros(n),
+        down_dip_length_m=np.array(lengths_km) * 1000.0, dip_shallow_rad=np.full(n, math.radians(shallow_deg)),
+        dip_deep_rad=np.full(n, math.radians(deep_deg) if deep_deg is not None else np.nan),
+    )
+
+
+def _profile(window=sections.TRENCH_WINDOW_KM, *, surface=5.0, crust=11.0, lid=40.0, owners=(1, 2)):
+    x = np.arange(window[0], window[1] + 1.0, 10.0)
+    surface = np.broadcast_to(np.asarray(surface, dtype=float), x.shape).copy()
+    base = surface + crust
+    return sections.Profile(
+        distance_km=x, surface_depth_km=surface, crust_base_depth_km=base,
+        plate_base_depth_km=base + np.broadcast_to(np.asarray(lid, dtype=float), x.shape),
+        continental=np.zeros(len(x), dtype=bool), plate_id=np.where(x < 0, owners[0], owners[1]),
+        covered=np.ones(len(x), dtype=bool),
+    )
+
+
+def _upper(column):
+    crust, lid = column
+    return _profile(crust=crust, lid=lid)
+
+
+def _slab(shallow=42.5, deep=68.0, **kwargs):
+    return sections.slab_path(_ribbon(shallow, deep, **kwargs), TRENCH_DEPTH_KM)
+
+
+@pytest.mark.parametrize("shallow,deep,expected_km", [
+    (42.5, 68.0, 95.0 / math.tan(math.radians(42.5))),
+    (27.5, 48.0, 95.0 / math.tan(math.radians(27.5))),
+])
+def test_depth_is_measured_below_sea_level(shallow, deep, expected_km):
+    slab = _slab(shallow, deep)
+    assert slab.depth_km[0] == TRENCH_DEPTH_KM
+    assert slab.x_at_depth(100.0) == pytest.approx(expected_km, abs=0.01)
+
+
+def test_a_trench_floor_at_another_height_moves_the_crossing():
+    deeper = sections.slab_path(_ribbon(42.5, 68.0), 8.0)
+    assert deeper.x_at_depth(100.0) == pytest.approx(92.0 / math.tan(math.radians(42.5)), abs=0.01)
+
+
+def test_a_short_slab_has_no_crossing_and_fails():
+    slab = _slab(lengths_km=(50.0, 50.0))
+    assert slab.x_at_depth(100.0) is None
+    assert "does not reach" in sections.check_slab(slab)
+
+
+def test_a_missing_deep_angle_bends_at_the_ocean_value():
+    path = sections.slab_path(_ribbon(42.5, None), TRENCH_DEPTH_KM)
+    last = path.segments[-1]
+    assert math.degrees(last.dip_deep_eff_rad) == pytest.approx(68.0)
+
+
+def test_a_changed_stored_angle_is_followed():
+    steeper = _slab(50.0, 68.0)
+    assert steeper.x_at_depth(100.0) == pytest.approx(95.0 / math.tan(math.radians(50.0)), abs=0.01)
+    assert "ocean-floor angle" in sections.check_slab(steeper)
+
+
+def test_only_a_flat_stretch_above_200_km_counts():
+    # Twelve 50 km rows reach well past 400 km depth; row 0 is the shallowest.
+    assert sections.check_slab(_slab(lengths_km=(50.0,) * 14, flat_row=12)) is None
+    assert "flat" in sections.check_slab(_slab(lengths_km=(50.0,) * 14, flat_row=2))
+
+
+def test_the_plate_thickness_is_the_mean_of_the_rows():
+    assert _slab(thickness_km=33.0).thickness_km == pytest.approx(33.0)
+
+
+def test_the_gap_gate_accepts_ocean_and_rejects_continent():
+    assert sections.check_gap(_upper(OCEAN), _slab()) is None
+    assert "no room" in sections.check_gap(_upper(CONTINENT), _slab(27.5, 48.0))
+
+
+def _trench(profile=None, slab=None, closing=5.0):
+    return sections.check_trench(profile or _profile(), slab or _slab(), closing, 1, 2)
+
+
+def test_a_good_trench_passes_and_each_rule_rejects():
+    assert _trench() is None
+    assert "slowly" in _trench(closing=0.5)
+    continental = dataclasses.replace(_profile(), continental=_profile().distance_km > 0)
+    assert "ocean crust" in _trench(continental)
+    assert "sinking side" in _trench(_profile(owners=(3, 2)))
+    assert "upper side" in _trench(_profile(owners=(1, 3)))
+    gap = dataclasses.replace(_profile(), covered=_profile().distance_km != 0)
+    assert "gap" in _trench(gap)
+    assert "thinner" in _trench(_profile(lid=1.0))
+
+
+def _ridge_profile(left_lid=40.0, right_lid=40.0, axis_lid=8.0):
+    x = np.arange(-300.0, 301.0, 10.0)
+    side = np.where(x < 0, left_lid, right_lid)
+    lid = axis_lid + (side - axis_lid) * np.minimum(np.abs(x) / 200.0, 1.0)
+    return _profile(sections.OPEN_WINDOW_KM, surface=3.0, lid=lid)
+
+
+def test_a_good_ridge_passes_and_each_rule_rejects():
+    assert sections.check_ridge(_ridge_profile(), 800.0, 5.0) is None
+    assert "short" in sections.check_ridge(_ridge_profile(), 400.0, 5.0)
+    assert "speed" in sections.check_ridge(_ridge_profile(), 800.0, -5.0)
+    assert "speed" in sections.check_ridge(_ridge_profile(), 800.0, 25.0)
+    assert "both sides" in sections.check_ridge(_ridge_profile(right_lid=8.0), 800.0, 5.0)
+    assert "too deep" in sections.check_ridge(_ridge_profile(axis_lid=60.0, left_lid=90.0, right_lid=90.0), 800.0, 5.0)
+
+
+def _hotspot_profile(peak=3.0, floor=5.0, trail_side=None, crust=11.0, lid=40.0):
+    x = np.arange(-300.0, 301.0, 10.0)
+    surface = np.where(np.abs(x) <= 60.0, peak, floor)
+    if trail_side is not None:
+        surface = np.where(np.sign(x) == trail_side, np.minimum(surface, peak), surface)
+    return _profile(sections.OPEN_WINDOW_KM, surface=surface, crust=crust, lid=lid)
+
+
+def test_a_good_hotspot_passes_and_each_rule_rejects():
+    assert sections.check_hotspot(_hotspot_profile(), 900.0) is None
+    assert "boundary" in sections.check_hotspot(_hotspot_profile(), 600.0)
+    assert "surface" in sections.check_hotspot(_hotspot_profile(peak=-0.2), 900.0)
+    # A trail along the section leaves high ground on one side only.
+    assert "both sides" in sections.check_hotspot(_hotspot_profile(trail_side=1), 900.0)
+    assert "both sides" in sections.check_hotspot(_hotspot_profile(peak=4.8), 900.0)
+    assert "crust too thick" in sections.check_hotspot(_hotspot_profile(crust=31.0), 900.0)
+    assert "too deep" in sections.check_hotspot(_hotspot_profile(lid=130.0), 900.0)
+
+
+def test_heights_are_relative_to_the_models_sea_level():
+    class World:
+        sea_level_m = 300.0
+
+    assert sections.above_sea_m(World(), np.array([-4700.0]))[0] == -5000.0
+
+
+def test_ownership_change_finds_the_trench_nearest_the_front():
+    profile = _profile(owners=(1, 2))
+    assert sections.ownership_change(profile, 1, 2) == -5.0
+    assert sections.ownership_change(profile, 2, 1) is None
+
+
+def test_bearing_and_advance_run_along_a_great_circle():
+    centre, east = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    assert sections.bearing_deg(centre, east) == pytest.approx(90.0)
+    point, direction = sections.advance(centre, east, math.pi / 2 * 6371.0, 6371_000.0)
+    np.testing.assert_allclose(point, east, atol=1e-12)
+    np.testing.assert_allclose(direction, -centre, atol=1e-12)
+
+
+def test_button_positions_are_percentages_of_the_picture():
+    middle = sections.button_position(np.array([1.0, 0.0, 0.0]))
+    assert middle == {"x_pct": pytest.approx(50.0, abs=0.01), "y_pct": pytest.approx(50.0, abs=0.01)}
+    north = sections.button_position(np.array([0.0, 0.0, 1.0]))
+    assert north["x_pct"] == pytest.approx(50.0, abs=0.01) and north["y_pct"] < 5.0
+    east = sections.button_position(np.array([0.0, 1.0, 0.0]))
+    assert east["x_pct"] > 60.0 and east["y_pct"] == pytest.approx(50.0, abs=0.01)
+
+
+def _sites(*ids):
+    return [{"id": name, "lat_deg": 10.0, "lon_deg": 20.0, "bearing_deg": 359.8, "gates": {"base": 50.0}} for name in ids]
+
+
+def test_a_rebuild_is_held_to_the_approved_sites():
+    approved = sections.approval_record(1, 60, _sites("ridge-1", "trench-2"))
+    same = sections.approval_record(1, 60, _sites("ridge-1", "trench-2"))
+    same["sites"][0].update(bearing_deg=0.3, lat_deg=10.005)
+    assert sections.approval_differences(approved, same, 6371.0) == []
+    assert sections.approval_differences(approved, sections.approval_record(1, 40, _sites("ridge-1", "trench-2")), 6371.0)
+    assert "sites" in sections.approval_differences(approved, sections.approval_record(1, 60, _sites("ridge-1")), 6371.0)[0]
+    for change in ({"lat_deg": 10.05}, {"bearing_deg": 2.0}, {"gates": {"base": 52.0}}):
+        moved = sections.approval_record(1, 60, _sites("ridge-1", "trench-2"))
+        moved["sites"][1].update(change)
+        assert sections.approval_differences(approved, moved, 6371.0), change
+
+
+def test_the_strongest_site_of_each_kind_is_guided():
+    def considered(kind):
+        return [(1.0, {"id": f"{kind}-1"}, None), (3.0, {"id": f"{kind}-2"}, None), (9.0, None, "too short")]
+
+    chosen = sections.select_sites({kind: considered(kind) for kind in ("ridge", "trench", "hotspot")})
+    assert [s["id"] for s in chosen if s["guided"]] == ["ridge-2", "trench-2", "hotspot-2"]
+    with pytest.raises(ValueError, match="no ridge passes.*2 x too short"):
+        sections.select_sites({"ridge": [(1.0, None, "too short"), (2.0, None, "too short")]})

@@ -16,12 +16,26 @@ def _script(command):
     return next(Path(part).name for part in command if part.endswith((".py", ".ts")))
 
 
+def _fake_melting_step(command):
+    flag = command[2]
+    if flag == "--make-world":
+        Path(command[3]).write_text("new")
+    elif flag == "--build":
+        Path(command[command.index("--dataset") + 1]).write_text("new")
+        pictures = Path(command[command.index("--picture-dir") + 1])
+        pictures.mkdir(parents=True, exist_ok=True)
+        (pictures / "planet-new.jpg").write_text("new")
+
+
 def _fake_run(calls, fail_at=None):
     def run(command, cwd):
         calls.append(command)
         if fail_at is not None and len(calls) == fail_at:
             raise RuntimeError("step failed")
         # Every step writes what its command names.
+        if _script(command) == "build_melting_lesson.py":
+            _fake_melting_step(command)
+            return
         if _script(command) == "regenerate_lesson_worlds.py":
             Path(command[-1]).write_text("new")
         for flag in ("--out", "--history"):
@@ -77,3 +91,42 @@ def test_follow_up_names_the_saves_to_keep():
     text = regen.follow_up(["earth"], Path("saves"))
     assert "earth-etopo2022.bloom" in text and "earth-etopo2022-settled.bloom" in text
     assert "made-up" not in text
+
+
+def _melting_tree(tmp_path):
+    work, data, saves, public = (tmp_path / name for name in ("work", "data", "saves", "public"))
+    for path in (work, data, saves, public / "melting-lesson"):
+        path.mkdir(parents=True)
+    old = [data / "melting_lesson.json", saves / regen.MELTING_SAVE, public / "melting-lesson" / "planet-old.jpg"]
+    for path in old:
+        path.write_text("old")
+    return work, data, saves, public, old
+
+
+def test_the_melting_lesson_is_built_checked_against_the_approval_and_installed(tmp_path):
+    work, data, saves, public, old = _melting_tree(tmp_path)
+    calls = []
+    regen.regenerate(["melting"], saves, tmp_path, work, data, _fake_run(calls), public_dir=public)
+    assert [c[2] for c in calls] == ["--make-world", "--build", "--verify"], "no water step and no repaint"
+    assert calls[-1][calls[-1].index("--approved") + 1] == str(regen.MELTING_APPROVED)
+    assert (data / "melting_lesson.json").read_text() == "new"
+    assert (saves / regen.MELTING_SAVE).read_text() == "new"
+    assert [p.name for p in (public / "melting-lesson").iterdir()] == ["planet-new.jpg"]
+
+
+def test_a_failed_last_melting_step_leaves_the_old_files(tmp_path):
+    work, data, saves, public, old = _melting_tree(tmp_path)
+    with pytest.raises(RuntimeError):
+        regen.regenerate(["melting"], saves, tmp_path, work, data, _fake_run([], fail_at=3), public_dir=public)
+    assert [path.read_text() for path in old] == ["old", "old", "old"]
+
+
+def test_melting_needs_a_public_directory_and_builds_first(tmp_path):
+    with pytest.raises(ValueError, match="public_dir"):
+        regen.regenerate(["melting"], tmp_path, tmp_path, tmp_path, tmp_path, _fake_run([]))
+    assert regen.TARGETS == ("melting", "earth", "made_up")
+    everything = regen.plan(list(regen.TARGETS), tmp_path, tmp_path)
+    assert [_script(command) for command in everything[:3]] == ["build_melting_lesson.py"] * 3
+    assert len(everything) == 9
+    assert "test_lesson_melting.py" in regen.follow_up(["melting"], tmp_path)
+    assert "test_lesson_water" not in regen.follow_up(["melting"], tmp_path)

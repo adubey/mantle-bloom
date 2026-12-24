@@ -12,14 +12,13 @@ engine that could move the numbers fails CI until the dataset is rebuilt or the 
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import math
 import threading
 from pathlib import Path
 
-from . import lesson_params, lesson_water_map_format
+from . import lesson_dataset, lesson_params, lesson_water_map_format
 
 _logger = logging.getLogger(__name__)
 
@@ -125,32 +124,16 @@ class WaterDataUnavailable(Exception):
 
 
 def manifest_files(root: Path) -> list[Path]:
-    """The files under `root` that `FINGERPRINT_MANIFEST` names, sorted. Raises FileNotFoundError when an
-    entry matches no file, so a renamed engine file cannot silently drop out of the fingerprint."""
-    paths: set[Path] = set()
-    for pattern in FINGERPRINT_MANIFEST:
-        matched = [p for p in root.glob(pattern) if p.is_file() and "__pycache__" not in p.parts]
-        if not matched:
-            raise FileNotFoundError(f"fingerprint manifest entry matches no file: {pattern}")
-        paths.update(matched)
-    return sorted(paths)
+    """The files under `root` that `FINGERPRINT_MANIFEST` names (see `lesson_dataset.manifest_files`)."""
+    return lesson_dataset.manifest_files(root, FINGERPRINT_MANIFEST)
 
 
 def engine_input_fingerprint(root: Path) -> str:
-    """SHA-256 over the manifest's files under `root`: each relative path and the hash of its text with
-    line endings normalised, so a Windows checkout agrees with a Linux one."""
-    digest = hashlib.sha256()
-    for path in manifest_files(root):
-        text = path.read_bytes().replace(b"\r\n", b"\n")
-        digest.update(path.relative_to(root).as_posix().encode() + b"\0" + hashlib.sha256(text).digest())
-    return digest.hexdigest()
+    """The fingerprint of this dataset's engine files under `root`."""
+    return lesson_dataset.engine_input_fingerprint(root, FINGERPRINT_MANIFEST)
 
 
-def content_fingerprint(dataset: dict) -> str:
-    """SHA-256 of the dataset's numbers and provenance: everything but the `fingerprints` block and
-    the volatile preparation fields, as sorted compact JSON."""
-    content = {k: v for k, v in dataset.items() if k not in ("fingerprints", "prepared")}
-    return hashlib.sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+content_fingerprint = lesson_dataset.content_fingerprint
 
 
 def _fail(message: str) -> WaterDataUnavailable:
