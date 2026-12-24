@@ -73,6 +73,13 @@ def _affected(result: subprocess.CompletedProcess) -> set[str]:
     return {line for line in result.stdout.splitlines() if line.strip()}
 
 
+def _load_selector():
+    spec = importlib.util.spec_from_file_location("list_affected_tests_real", SCRIPT)
+    selector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(selector)
+    return selector
+
+
 def test_no_changes_reports_nothing(fake_repo):
     result = _run(fake_repo)
     assert _affected(result) == set()
@@ -185,6 +192,78 @@ def test_change_under_app_subdirectory_falls_back_to_full_suite(fake_repo):
         "unit_tests/test_b.py",
         "unit_tests/test_c.py",
     }
+
+
+_ALL = {"unit_tests/test_a.py", "unit_tests/test_b.py", "unit_tests/test_c.py"}
+
+
+def _add_readers(repo: Path, **sources: str) -> None:
+    """Appends to fake_repo's modules and commits, so only the data file is left to change."""
+    for module, source in sources.items():
+        path = repo / f"backend/app/{module}.py"
+        path.write_text(path.read_text() + source)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "add readers")
+
+
+def _change_data(repo: Path) -> set[str]:
+    _write(repo / "backend/app/data/plates.json", "{}\n")
+    return _affected(_run(repo))
+
+
+@pytest.mark.parametrize("literal", ['"plates.json"', '"data/plates.json"'])
+def test_data_file_selects_its_readers_tests_and_their_importers(fake_repo, literal):
+    _add_readers(fake_repo, b=f"PATH = {literal}\n")
+    assert _change_data(fake_repo) == {"unit_tests/test_b.py", "unit_tests/test_c.py"}
+
+
+def test_data_file_read_by_two_modules_selects_both(fake_repo):
+    _write(fake_repo / "backend/app/d.py", "")
+    _write(fake_repo / "backend/unit_tests/test_d.py", "from app import d\n")
+    _add_readers(fake_repo, c='PATH = "plates.json"\n', d='PATH = "plates.json"\n')
+    assert _change_data(fake_repo) == {"unit_tests/test_c.py", "unit_tests/test_d.py"}
+
+
+def test_test_file_naming_a_data_file_is_selected(fake_repo):
+    _write(fake_repo / "backend/unit_tests/test_raw.py", 'PATH = "app/data/plates.json"\n')
+    _add_readers(fake_repo, c='PATH = "plates.json"\n')
+    assert _change_data(fake_repo) == {"unit_tests/test_c.py", "unit_tests/test_raw.py"}
+
+
+def test_data_file_only_mentioned_in_prose_falls_back(fake_repo):
+    # the real reader may build the name at run time, so a mention must not stand in for it
+    _add_readers(fake_repo, c='def f():\n    """plates.json"""\n    # "plates.json"\n')
+    assert _change_data(fake_repo) == _ALL
+
+
+@pytest.mark.parametrize(
+    ("path", "content"),
+    [
+        ("backend/app/__init__.py", 'PATH = "plates.json"\n'),
+        ("backend/unit_tests/fixtures.py", 'PATH = "plates.json"\n'),
+        ("backend/rust/src/ice.rs", 'include_str!("../../app/data/plates.json");\n'),
+    ],
+)
+def test_data_file_named_by_something_untraceable_falls_back(fake_repo, path, content):
+    _write(fake_repo / path, content)
+    _add_readers(fake_repo, c='PATH = "plates.json"\n')
+    assert _change_data(fake_repo) == _ALL
+
+
+def test_resolved_data_file_does_not_hide_an_unresolvable_one(fake_repo):
+    _add_readers(fake_repo, c='PATH = "plates.json"\n')
+    _write(fake_repo / "backend/app/data/unread.json", "{}\n")
+    assert _change_data(fake_repo) == _ALL
+
+
+def test_every_data_file_has_a_reader():
+    """A data file the selector can't trace runs the whole suite on every push that touches it."""
+    selector = _load_selector()
+    app_files = sorted(selector.APP_DIR.rglob("*.py"))
+    test_files = sorted(selector.TESTS_DIR.glob("test_*.py"))
+    data = [f for f in (selector.APP_DIR / "data").rglob("*") if f.is_file()]
+    assert data
+    assert [f.name for f in data if not selector.data_readers(f, app_files, test_files)] == []
 
 
 def test_base_override(fake_repo):
@@ -322,9 +401,7 @@ def test_rust_change_follows_exports_to_their_callers(rust_repo, changed, expect
 def test_every_native_export_is_traceable():
     """The trace above relies on lib.rs registering each export in a form it parses, and on
     Python naming it. This file mentions mantle_bloom_rust, so a lib.rs edit runs it."""
-    spec = importlib.util.spec_from_file_location("list_affected_tests_real", SCRIPT)
-    selector = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(selector)
+    selector = _load_selector()
 
     lib = (selector.RUST_SOURCE / "lib.rs").read_text()
     exports = selector.rust_exports()

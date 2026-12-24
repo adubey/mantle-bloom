@@ -19,9 +19,12 @@ wherever they appear -- tests use these exclusively, and a couple of app/ files 
 desktop.py's `from app.main import app`). A new leaf module with no importers yet is handled
 directly by the graph (it affects nothing, correctly -- nothing exercises it).
 
+A changed non-Python file under app/ (app/data/*.json, *.npz) counts as a change to the app
+modules that name it in a string literal (data_readers), plus the test files that name it.
+
 What this can't map to an app module or unit_tests/test_*.py file -- any changed
-__init__.py, a non-Python file like app/data/*.json, a unit_tests/ helper such as
-quad_fixtures.py, a parse error -- falls back to "affected == everything", as does a change to
+__init__.py, a non-Python file that no app module names (or that a unit_tests/ helper or a
+Rust source names), a unit_tests/ helper such as quad_fixtures.py, a parse error -- falls back to "affected == everything", as does a change to
 the backend's dependency pins (FULL_SUITE_FILES), since a wrong "nothing affected" is a
 silent gap in coverage where a wrong "run everything" just costs time.
 
@@ -235,6 +238,46 @@ def imported_app_modules(path: Path, known_modules: set[str]) -> set[str] | None
     return deps
 
 
+def names_file(path: Path, name: str) -> bool:
+    """Whether this Python file has a string literal naming the file `name`, bare or at the end
+    of a path. Comments and docstrings don't count (#1309): a module that only mentions a data
+    file would pass for its reader and hide that the real one wasn't found. A file that doesn't
+    parse names nothing here; main() handles parse errors itself."""
+    try:
+        tree = ast.parse(path.read_text(), filename=str(path))
+    except SyntaxError:
+        return False
+    # a string that is a whole statement is a docstring or a commented-out block
+    prose = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
+    return any(
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in prose
+        and (node.value == name or node.value.endswith("/" + name))
+        for node in ast.walk(tree)
+    )
+
+
+def data_readers(
+    data_file: Path, app_files: list[Path], test_files: list[Path]
+) -> tuple[set[str], set[Path]] | None:
+    """The app modules and test files that name a non-Python file under app/, or None if its
+    readers can't be trusted: no app module names it (its path may be built at run time), or
+    something this can't trace to tests does (a package __init__.py, a unit_tests/ helper, a
+    Rust source)."""
+    name = data_file.name
+    readers = [f for f in app_files if names_file(f, name)]
+    modules = {mod for f in readers if (mod := module_name(f))}
+    if not readers or len(modules) != len(readers):
+        return None
+    helpers = set(TESTS_DIR.rglob("*.py")) - set(test_files)
+    if any(names_file(f, name) for f in helpers):
+        return None
+    if any(name in f.read_text() for f in RUST_SOURCE.rglob("*.rs")):
+        return None
+    return modules, {t for t in test_files if names_file(t, name)}
+
+
 def main() -> int:  # noqa: C901
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -279,10 +322,9 @@ def main() -> int:  # noqa: C901
             return 0
         depends_on[mod] = deps
 
-    # Walk every changed path against both directories recursively -- app/data/major_plates.json
-    # is a real file real_plates.py reads, and a change to it (or to anything else this can't
-    # resolve to an app module or unit_tests/test_*.py file) must fall into `unresolved` below,
-    # not vanish silently.
+    # Walk every changed path against both directories recursively: anything this can't resolve
+    # to app modules or unit_tests/test_*.py files must fall into `unresolved` below, not vanish
+    # silently.
     changed_modules: set[str] = set()
     unresolved: set[Path] = set()
     extra_tests: set[Path] = set()
@@ -297,11 +339,13 @@ def main() -> int:  # noqa: C901
         if f in EXTRA_TEST_DEPENDENCIES:
             extra_tests.add(EXTRA_TEST_DEPENDENCIES[f])
         elif APP_DIR in f.parents:
-            mod = module_name(f)
-            if mod is None:
-                unresolved.add(f)
-            else:
+            if mod := module_name(f):
                 changed_modules.add(mod)
+            elif f.suffix != ".py" and (readers := data_readers(f, app_files, test_files)):
+                changed_modules |= readers[0]
+                extra_tests |= readers[1]
+            else:
+                unresolved.add(f)
         elif TESTS_DIR in f.parents:
             # matched by name, not by current existence -- a *deleted* test_*.py has nothing
             # left to run and isn't unresolved, it just drops out of test_files on its own
@@ -310,7 +354,7 @@ def main() -> int:  # noqa: C901
 
     if unresolved:
         names = ", ".join(str(f.relative_to(REPO_ROOT)) for f in sorted(unresolved))
-        print(f"# {names} isn't a plain app/test module (e.g. __init__.py), falling back to full suite", file=sys.stderr)
+        print(f"# {names} can't be mapped to tests (e.g. __init__.py, a data file no module names), falling back to full suite", file=sys.stderr)
         for t in test_files:
             print(t.relative_to(BACKEND))
         return 0
