@@ -493,20 +493,34 @@ candidate digests for 550, 550, 1,000 and 1,201 ordered calls respectively. The 
 `full-step-parity-summary.json` records both R and C build identities and numerical checksums.
 The fresh detached baseline comparison on young also matched all 24 selected calls.
 
-These benchmark runs overlapped other simulations. Their elapsed times are not a clean
-speedup comparison and are not used to promote the rung. The checked-in profile summary is
-`m2-c-cache-profile-summary.json`. Audit-off C profiles covered 72 captured calls for young,
-historical and Density-4, and 24 calls for mature in the phase-attribution follow-up. The
-maximum retained endpoint capacity per call was 6.25 MB young, 7.37 MB mature, 2.89 MB
-historical and 11.55 MB Density-4; separate working-shape capacity peaked at 3.13, 3.68,
-1.45 and 5.78 MB. These are capacities, not process RSS. No scalar geometry rebuild occurred
-in phases 0, 1, 2, 4 or 5. The mature sample had 15 rebuilds in phase 3 (bracket trials that
-reused a volume-only scalar from extent probing); the `d0` and selected-root phases had zero.
-That is bounded trial reuse rather than systematic `d0`/winner reconstruction. Rebuild
-counts are zero on the other three sampled workloads. The mature phase-attribution run used
-the rebuilt profiling extension and had zero audit shadow work.
+The checked-in R/C comparison is `m2-r-vs-c-capture-summary.json`. Across the selected 24
+`step_ice` calls, the sums of per-call medians were:
 
-Validation for this C-only checkpoint: release Rust suite 58/58 passed, focused Python
-glacier/profile reducer tests 13/13 passed, changed Python Ruff passed, and `git diff --check`
+| Workload | Wall change | CPU change |
+|---|---:|---:|
+| Young Density-4 | −5.55% | +0.19% |
+| Mature replacement | −4.35% | +0.74% |
+| Seed-30 historical | +0.44% | +5.46% |
+| Seed-30 Density-4 | −1.99% | +1.48% |
+
+All four pairs used seven repeats, identical capture manifests and exact call digests. The
+timings were collected while other simulations were active, so these small changes are
+contention-conditioned measurements, not clean idle-machine speedups. They do not show a
+consistent CPU reduction. The full per-call wall/CPU medians, digest checksums, capture
+identities and build fingerprints are in the comparison JSON.
+
+The checked-in audit-off profile summary is `m2-c-cache-profile-summary.json`. All four
+workloads cover 72 captured calls. The maximum summed endpoint capacity across bodies in a
+call was 7.54 MB young, 12.70 MB mature, 2.93 MB historical and 12.69 MB Density-4. Separate
+working-shape capacity peaked at 3.12, 3.68, 1.44 and 5.78 MB. Sweep scratch heap growth
+beyond its initial reservation peaked at 320 B, 31.2 KB, 1.16 KB and 692 B. These are
+reserved capacities, not process RSS. Mature had 45 scalar-geometry rebuilds across the 72
+profiled calls, all in phase 3 bracket trials that reused volume-only scalars from extent
+probing; phases 0, 1, 2, 4 and 5 had zero. The other workloads had zero rebuilds. No `d0` or
+selected-root rebuild occurred. All profile runs used committed source `601140d9`, Rust
+source tree `72db2477…`, extension `f4beb0cf…`, and had zero audit shadow work.
+
+Validation for this C-only checkpoint: debug and release Rust suites 58/58 each passed;
+focused Python glacier/profile/parity tests passed 32/32; full Ruff and `quality_check.sh`
 passed. The production selector exposes only C while this experiment is active. The separate
 `C→CL` lazy-rate rung has not started and must be measured after this checkpoint is reviewed.

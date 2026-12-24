@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "workloads": [
     {
       "name": "Young Density-4",
@@ -8,11 +8,11 @@
         "profile": true,
         "audit": false
       },
-      "profile_source_sha256": "c91da5fe8c2a5306e0177d0c1e1e8f7f40b241ba82d2fd81d202fce7e5e27bfa",
+      "profile_source_sha256": "3029d99fff75cb53620d3f56ca384b4799b86905f59e65799f96f26a13dacb72",
       "profile_run": {
-        "source_revision": "0b112404ad6650e5925299f8abc242b1e9f66a5e",
-        "rust_source_tree_sha256": "4b4ad6fa7c93e826ddb19be43be46a68b43617f16221f4e8b5bf1fe6ba849473",
-        "extension_sha256": "eefe6a958e499c070e0512db46b4754e4c68e9827c6f01a28f6dfea0259d6da0",
+        "source_revision": "601140d925247eedd1c2b9884ace4accbbddd9b2",
+        "rust_source_tree_sha256": "72db24779602a6056eab3a0cf994187708bd8712a8a6dfe35e6ce09675738b38",
+        "extension_sha256": "f4beb0cf83f0c23a042832882b6bc6eac78511976aae85b6ded26627972e6948",
         "selected_arm": "C",
         "controls": {
           "simulate_glacier_march": true,
@@ -49,14 +49,15 @@
           "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2"
         },
         "march_timings": [],
-        "run_json_sha256": "661e4ab6ebdd5bb1d0189bdb240385ac027b41564894b427b8a57f0b0155ef64",
-        "backend_dirty": true
+        "run_json_sha256": "c3a690c54fa3de593b522e1591ad86a7dd3ec3faaf317c8158255eb606828a2c",
+        "backend_dirty": false
       },
       "capture_identity": "f8bd178b21f2facb46151a3287c2b1ce0d06e3b06a209e4e1726f927916ffb2e",
       "profiled_call_count": 72,
       "max_body_cache_capacity_bytes": 6249068,
-      "max_working_shape_capacity_bytes": 3124534,
       "max_summed_body_cache_capacity_bytes": 7535661,
+      "max_working_shape_capacity_bytes": 3124534,
+      "max_scratch_growth_bytes": 320,
       "scalar_geometry_rebuilds_by_phase": [
         0,
         0,
@@ -67,6 +68,7 @@
       ],
       "scalar_geometry_rebuilds_total": 0,
       "max_rebuilds_in_one_call": 0,
+      "budget_cache_hits_total": 1407,
       "audit_shadow_ns_total": 0
     },
     {
@@ -76,11 +78,11 @@
         "profile": true,
         "audit": false
       },
-      "profile_source_sha256": "f4e44eeb10987c38707408492a51e907db9ca414f5699b6a868e83263cc766cf",
+      "profile_source_sha256": "31262ae7a5e1015eff6715620bc9d0fedbb9b9e993b707322470355d7a60ca98",
       "profile_run": {
-        "source_revision": "0b112404ad6650e5925299f8abc242b1e9f66a5e",
-        "rust_source_tree_sha256": "3aa298a0f44ef93d6b315af9ba4815c5b208cb1d0c6dbc8b19886e53cc475a47",
-        "extension_sha256": "0b81891f44f41338c3ede7bf5aadc55a9faf3f7d882bf87fd2dff9e4882dd4d1",
+        "source_revision": "601140d925247eedd1c2b9884ace4accbbddd9b2",
+        "rust_source_tree_sha256": "72db24779602a6056eab3a0cf994187708bd8712a8a6dfe35e6ce09675738b38",
+        "extension_sha256": "f4beb0cf83f0c23a042832882b6bc6eac78511976aae85b6ded26627972e6948",
         "selected_arm": "C",
         "controls": {
           "simulate_glacier_march": true,
@@ -117,24 +119,26 @@
           "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a"
         },
         "march_timings": [],
-        "run_json_sha256": "68f6f91d95cb1c474879a0f5bc7a326ab82da2fd86237dfb374e80e76c065f5b",
-        "backend_dirty": true
+        "run_json_sha256": "ff1b4261153cd2b324f26c3a9d2d78e89a666393e4211c46ab76ffe6c4f5153d",
+        "backend_dirty": false
       },
       "capture_identity": "7ba70e95f72f70f968fe1b004becca79e3b6d769a7556461f9b911e1d6658af5",
-      "profiled_call_count": 24,
+      "profiled_call_count": 72,
       "max_body_cache_capacity_bytes": 7368914,
-      "max_working_shape_capacity_bytes": 3684457,
       "max_summed_body_cache_capacity_bytes": 12695116,
+      "max_working_shape_capacity_bytes": 3684457,
+      "max_scratch_growth_bytes": 31196,
       "scalar_geometry_rebuilds_by_phase": [
         0,
         0,
         0,
-        15,
+        45,
         0,
         0
       ],
-      "scalar_geometry_rebuilds_total": 15,
+      "scalar_geometry_rebuilds_total": 45,
       "max_rebuilds_in_one_call": 4,
+      "budget_cache_hits_total": 3330,
       "audit_shadow_ns_total": 0
     },
     {
@@ -144,11 +148,11 @@
         "profile": true,
         "audit": false
       },
-      "profile_source_sha256": "e7de58ad03b6de240d287b0544e800315813d64fc36ea6562b6c6abc1cbdff76",
+      "profile_source_sha256": "ce1aaea465a8ffc88d944ffb6a252a83748edd0e588b15db1485844b0b846366",
       "profile_run": {
-        "source_revision": "0b112404ad6650e5925299f8abc242b1e9f66a5e",
-        "rust_source_tree_sha256": "4b4ad6fa7c93e826ddb19be43be46a68b43617f16221f4e8b5bf1fe6ba849473",
-        "extension_sha256": "eefe6a958e499c070e0512db46b4754e4c68e9827c6f01a28f6dfea0259d6da0",
+        "source_revision": "601140d925247eedd1c2b9884ace4accbbddd9b2",
+        "rust_source_tree_sha256": "72db24779602a6056eab3a0cf994187708bd8712a8a6dfe35e6ce09675738b38",
+        "extension_sha256": "f4beb0cf83f0c23a042832882b6bc6eac78511976aae85b6ded26627972e6948",
         "selected_arm": "C",
         "controls": {
           "simulate_glacier_march": true,
@@ -185,14 +189,15 @@
           "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8"
         },
         "march_timings": [],
-        "run_json_sha256": "85a29ae83bdaa10c5b17f9ca8f6a7e03b212886eb019eeff0d3bcae30e761719",
-        "backend_dirty": true
+        "run_json_sha256": "36cb40f696d1e6eef8138a061aa3098e89fefd301013ecd9fecf2cb5b16bb612",
+        "backend_dirty": false
       },
       "capture_identity": "9f7494ef922e0292f7571c52ab7f2b49613121af1ac69d6f093824116102b0bb",
       "profiled_call_count": 72,
       "max_body_cache_capacity_bytes": 2889432,
-      "max_working_shape_capacity_bytes": 1444716,
       "max_summed_body_cache_capacity_bytes": 2925888,
+      "max_working_shape_capacity_bytes": 1444716,
+      "max_scratch_growth_bytes": 1160,
       "scalar_geometry_rebuilds_by_phase": [
         0,
         0,
@@ -203,6 +208,7 @@
       ],
       "scalar_geometry_rebuilds_total": 0,
       "max_rebuilds_in_one_call": 0,
+      "budget_cache_hits_total": 1002,
       "audit_shadow_ns_total": 0
     },
     {
@@ -212,11 +218,11 @@
         "profile": true,
         "audit": false
       },
-      "profile_source_sha256": "e1f11d2076981ee18fa2236841222937af743cd9048363a00cf68e0c7f4b3898",
+      "profile_source_sha256": "83b5ead77720e9ccedb89caf2b7760187743ce81ddb99d8ebd0d2be725f32653",
       "profile_run": {
-        "source_revision": "0b112404ad6650e5925299f8abc242b1e9f66a5e",
-        "rust_source_tree_sha256": "4b4ad6fa7c93e826ddb19be43be46a68b43617f16221f4e8b5bf1fe6ba849473",
-        "extension_sha256": "eefe6a958e499c070e0512db46b4754e4c68e9827c6f01a28f6dfea0259d6da0",
+        "source_revision": "601140d925247eedd1c2b9884ace4accbbddd9b2",
+        "rust_source_tree_sha256": "72db24779602a6056eab3a0cf994187708bd8712a8a6dfe35e6ce09675738b38",
+        "extension_sha256": "f4beb0cf83f0c23a042832882b6bc6eac78511976aae85b6ded26627972e6948",
         "selected_arm": "C",
         "controls": {
           "simulate_glacier_march": true,
@@ -253,14 +259,15 @@
           "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c"
         },
         "march_timings": [],
-        "run_json_sha256": "f06767108648974a034495847350af1c7960cdb8df23932ad98bd13bfdf8efe0",
-        "backend_dirty": true
+        "run_json_sha256": "e5cc0a67ecc6bba13e57206f276050fcc06da3da562ae1533799fa043532c9e6",
+        "backend_dirty": false
       },
       "capture_identity": "5f372d5fc9b1baf05ccd5bd2a2e6b06d672bce7b69e6b991baf4362a6713d9ea",
       "profiled_call_count": 72,
       "max_body_cache_capacity_bytes": 11551946,
-      "max_working_shape_capacity_bytes": 5775973,
       "max_summed_body_cache_capacity_bytes": 12690118,
+      "max_working_shape_capacity_bytes": 5775973,
+      "max_scratch_growth_bytes": 692,
       "scalar_geometry_rebuilds_by_phase": [
         0,
         0,
@@ -271,6 +278,7 @@
       ],
       "scalar_geometry_rebuilds_total": 0,
       "max_rebuilds_in_one_call": 0,
+      "budget_cache_hits_total": 7572,
       "audit_shadow_ns_total": 0
     }
   ]
