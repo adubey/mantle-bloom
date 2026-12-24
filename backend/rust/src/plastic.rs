@@ -93,6 +93,8 @@ pub struct SweepScratch {
     touched: Vec<usize>,
     touched_marks: Vec<bool>,
     sparse_geometry: bool,
+    sparse_active: bool,
+    sparse_density_threshold: f64,
     sparse_reductions: bool,
     profile: Option<PlasticProfile>,
     audit_enabled: bool,
@@ -289,6 +291,8 @@ impl SweepScratch {
             touched: Vec::with_capacity(n),
             touched_marks: vec![false; n],
             sparse_geometry: true,
+            sparse_active: false,
+            sparse_density_threshold: 0.75,
             sparse_reductions: true,
             profile: None,
             audit_enabled: false,
@@ -631,7 +635,7 @@ fn plastic_sweep<const AUDIT: bool>(
     let active = &scratch.active;
     macro_rules! for_active_node {
         ($node:ident, $body:block) => {
-            if scratch.sparse_geometry {
+            if scratch.sparse_active {
                 for position in 0..scratch.active_indices.len() {
                     let $node = scratch.active_indices[position];
                     $body
@@ -647,7 +651,7 @@ fn plastic_sweep<const AUDIT: bool>(
         };
     }
     let reset_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    if scratch.sparse_geometry {
+    if scratch.sparse_active {
         for position in 0..scratch.active_indices.len() {
             let i = scratch.active_indices[position];
             scratch.surface[i] = f64::INFINITY;
@@ -805,7 +809,7 @@ fn plastic_sweep<const AUDIT: bool>(
     let integration_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     depth.resize(n, 0.0);
     cover.resize(n, 0.0);
-    if scratch.sparse_geometry {
+    if scratch.sparse_active {
         for position in 0..scratch.touched.len() {
             let i = scratch.touched[position];
             depth[i] = 0.0;
@@ -818,7 +822,7 @@ fn plastic_sweep<const AUDIT: bool>(
     }
     scratch.touched.clear();
     for_active_node!(i, {
-        if scratch.sparse_geometry && !scratch.touched_marks[i] {
+        if scratch.sparse_active && !scratch.touched_marks[i] {
             scratch.touched_marks[i] = true;
             scratch.touched.push(i);
         }
@@ -851,7 +855,7 @@ fn plastic_sweep<const AUDIT: bool>(
                 continue;
             }
             let ju = j as usize;
-            if scratch.sparse_geometry && !scratch.touched_marks[ju] {
+            if scratch.sparse_active && !scratch.touched_marks[ju] {
                 scratch.touched_marks[ju] = true;
                 scratch.touched.push(ju);
             }
@@ -868,7 +872,10 @@ fn plastic_sweep<const AUDIT: bool>(
             cover[ju] += 2.0 * (t - 0.5) / degree_j;
         }
     });
-    if scratch.sparse_geometry {
+    if !scratch.sparse_active && scratch.sparse_reductions {
+        scratch.touched.extend(0..n);
+    }
+    if scratch.sparse_active {
         scratch.touched.sort_unstable();
     }
 
@@ -901,21 +908,31 @@ fn build_shape(
     });
     reuse.d = d;
     scratch.phi.copy_from_slice(&dom.phi);
-    prepare_active_indices(dom, d, scratch);
+    scratch.sparse_active = prepare_active_indices(dom, d, scratch);
 
     let mut depth = reuse.depth;
     let mut cover = reuse.cover;
-    if scratch.sparse_geometry {
-        for position in 0..reuse.touched_indices.len() {
-            let i = reuse.touched_indices[position];
-            depth[i] = 0.0;
-            cover[i] = 0.0;
-            reuse.thickness[i] = 0.0;
+    if scratch.sparse_active {
+        if reuse.touched_indices.is_empty() {
+            depth.fill(0.0);
+            cover.fill(0.0);
+            reuse.thickness.fill(0.0);
+        } else {
+            for position in 0..reuse.touched_indices.len() {
+                let i = reuse.touched_indices[position];
+                depth[i] = 0.0;
+                cover[i] = 0.0;
+                reuse.thickness[i] = 0.0;
+            }
         }
+    } else {
+        depth.fill(0.0);
+        cover.fill(0.0);
+        reuse.thickness.fill(0.0);
     }
     macro_rules! for_shape_node {
         ($node:ident, $body:block) => {
-            if scratch.sparse_geometry {
+            if scratch.sparse_active {
                 for position in 0..scratch.touched.len() {
                     let $node = scratch.touched[position];
                     $body
@@ -935,7 +952,7 @@ fn build_shape(
             profile.later_pass = attempt > 0;
             profile.flotation_passes += 1;
             profile.logical_nodes += n as u64;
-            profile.active_nodes += if scratch.sparse_geometry {
+            profile.active_nodes += if scratch.sparse_active {
                 scratch.active_indices.len() as u64
             } else {
                 scratch.active.iter().filter(|&&active| active).count() as u64
@@ -970,7 +987,7 @@ fn build_shape(
                 }
             }
         });
-        if scratch.sparse_geometry {
+        if scratch.sparse_active {
             scratch.active_indices.retain(|&i| scratch.active[i]);
         }
         if let (Some(profile), Some(start)) = (&mut scratch.profile, flotation_start) {
@@ -1020,7 +1037,7 @@ fn build_shape(
         };
     });
     let volume_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let (volume, zero_volume_terms_skipped, sparse_fallback) = if scratch.sparse_geometry {
+    let (volume, zero_volume_terms_skipped, sparse_fallback) = if scratch.sparse_reductions {
         compensated_dot_sparse(&scratch.touched, &depth, &dom.area)
     } else {
         (compensated_dot(&depth, &dom.area), 0, false)
@@ -1035,7 +1052,7 @@ fn build_shape(
 
     let mut touched_indices = std::mem::take(&mut reuse.touched_indices);
     touched_indices.clear();
-    if scratch.sparse_geometry {
+    if scratch.sparse_active {
         touched_indices.extend_from_slice(&scratch.touched);
     }
     IceShape {
@@ -1062,67 +1079,96 @@ fn prepare_active_indices(dom: &LocalDomain, d: f64, scratch: &mut SweepScratch)
     }
     scratch.floated_indices.clear();
 
-    if !scratch.sparse_geometry {
-        scratch.active_indices.clear();
-        for i in 0..dom.nodes.len() {
-            scratch.active[i] = dom.phi[i] <= d;
-        }
-        if let (Some(profile), Some(start)) = (&mut scratch.profile, build_start) {
-            profile.active_index_build_ns += start.elapsed().as_nanos();
-            profile.dense_active_indices += 1;
-        }
-        return false;
-    }
-
-    if !scratch.phi_order_ready {
-        scratch.phi_order_finite = dom.phi.iter().all(|phi| phi.is_finite());
-        if scratch.phi_order_finite {
-            scratch.phi_order.extend(0..dom.phi.len());
+    let n = dom.nodes.len();
+    let active_count = if scratch.sparse_geometry {
+        if scratch.phi_order_ready {
+            if scratch.phi_order_finite {
+                scratch.phi_order.partition_point(|&i| dom.phi[i] <= d)
+            } else {
+                set_dense_active(dom, d, scratch);
+                record_active_selection(scratch, build_start, false);
+                return false;
+            }
+        } else {
+            scratch.phi_order_finite = dom.phi.iter().all(|phi| phi.is_finite());
+            if !scratch.phi_order_finite {
+                scratch.phi_order_ready = true;
+                set_dense_active(dom, d, scratch);
+                record_active_selection(scratch, build_start, false);
+                return false;
+            }
+            let active_count = dom.phi.iter().filter(|&&phi| phi <= d).count();
+            if !is_sparse_density(active_count, n, scratch.sparse_density_threshold) {
+                set_dense_active(dom, d, scratch);
+                record_active_selection(scratch, build_start, false);
+                return false;
+            }
+            scratch.phi_order.extend(0..n);
             scratch
                 .phi_order
                 .sort_unstable_by(|&left, &right| dom.phi[left].total_cmp(&dom.phi[right]));
+            scratch.phi_order_ready = true;
+            active_count
         }
-        scratch.phi_order_ready = true;
+    } else {
+        set_dense_active(dom, d, scratch);
+        record_active_selection(scratch, build_start, false);
+        return false;
+    };
+
+    let sparse = is_sparse_density(active_count, n, scratch.sparse_density_threshold);
+    if !sparse {
+        set_dense_active(dom, d, scratch);
+        record_active_selection(scratch, build_start, false);
+        return false;
     }
 
-    if scratch.sparse_geometry && scratch.phi_order_finite {
-        let active_count = scratch.phi_order.partition_point(|&i| dom.phi[i] <= d);
+    if scratch.sparse_active {
         for position in 0..scratch.active_indices.len() {
             scratch.active[scratch.active_indices[position]] = false;
         }
-        scratch.active_indices.clear();
-        scratch
-            .active_indices
-            .extend_from_slice(&scratch.phi_order[..active_count]);
-        let sparse = active_count.saturating_mul(4) < dom.nodes.len().saturating_mul(3);
-        if sparse {
-            scratch.active_indices.sort_unstable();
-            for position in 0..scratch.active_indices.len() {
-                scratch.active[scratch.active_indices[position]] = true;
-            }
-        } else {
-            scratch.active.fill(false);
-            scratch.active_indices.clear();
-            for i in 0..dom.nodes.len() {
-                if dom.phi[i] <= d {
-                    scratch.active[i] = true;
-                    scratch.active_indices.push(i);
-                }
-            }
-        }
     } else {
         scratch.active.fill(false);
-        scratch.active_indices.clear();
-        for i in 0..dom.nodes.len() {
-            if dom.phi[i] <= d {
-                scratch.active[i] = true;
-                scratch.active_indices.push(i);
-            }
-        }
     }
-    let sparse = scratch.sparse_geometry
-        && scratch.phi_order_finite
-        && scratch.active_indices.len().saturating_mul(4) < dom.nodes.len().saturating_mul(3);
+    scratch.active_indices.clear();
+    scratch
+        .active_indices
+        .extend_from_slice(&scratch.phi_order[..active_count]);
+    scratch.active_indices.sort_unstable();
+    for position in 0..scratch.active_indices.len() {
+        scratch.active[scratch.active_indices[position]] = true;
+    }
+    scratch.sparse_active = true;
+    record_active_selection(scratch, build_start, true);
+    true
+}
+
+fn is_sparse_density(active_count: usize, node_count: usize, threshold: f64) -> bool {
+    (active_count as f64) < node_count as f64 * threshold
+}
+
+fn sparse_density_threshold() -> f64 {
+    const DEFAULT: f64 = 0.75;
+    std::env::var("MANTLE_BLOOM_ICE_SPARSE_THRESHOLD")
+        .ok()
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|value| value.is_finite() && (0.0..=1.0).contains(value))
+        .unwrap_or(DEFAULT)
+}
+
+fn set_dense_active(dom: &LocalDomain, d: f64, scratch: &mut SweepScratch) {
+    scratch.sparse_active = false;
+    scratch.active_indices.clear();
+    for i in 0..dom.nodes.len() {
+        scratch.active[i] = dom.phi[i] <= d;
+    }
+}
+
+fn record_active_selection(
+    scratch: &mut SweepScratch,
+    build_start: Option<std::time::Instant>,
+    sparse: bool,
+) {
     if let (Some(profile), Some(start)) = (&mut scratch.profile, build_start) {
         profile.active_index_build_ns += start.elapsed().as_nanos();
         if sparse {
@@ -1132,7 +1178,6 @@ fn prepare_active_indices(dom: &LocalDomain, d: f64, scratch: &mut SweepScratch)
             profile.dense_active_indices += 1;
         }
     }
-    sparse
 }
 
 struct ShapeCache<'a> {
@@ -1613,6 +1658,11 @@ pub fn solve_plastic_body_with_sparse(
 ) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) {
     let mut cache = ShapeCache::new(dom, sea_level_m, probe, lazy_rates, keep_acc);
     cache.scratch.sparse_geometry = sparse_geometry;
+    cache.scratch.sparse_density_threshold = if sparse_geometry {
+        sparse_density_threshold()
+    } else {
+        0.75
+    };
     cache.scratch.sparse_reductions = sparse_geometry;
     let d_min = dom.phi_min - 1.0;
     let d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(d_min);
@@ -2678,7 +2728,11 @@ mod tests {
                             let expected = reference::solve_plastic_body(
                                 &dom, opening, 0.001, 0.0, 10.0, hint,
                             );
-                            assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
+                            assert_eq!(
+                                actual.0.d.to_bits(),
+                                expected.0.d.to_bits(),
+                                "sparse={sparse_geometry} lazy={lazy_rates} keep={keep_acc} opening={opening} hint={hint:?}"
+                            );
                             assert_eq!(actual.0.active, expected.0.active);
                             assert_eq!(actual.0.acc_rates_ready, !lazy_rates || keep_acc);
                             for (a, b) in [
@@ -2723,6 +2777,7 @@ mod tests {
         dom.phi[1] = 0.0;
         dom.phi[8] = 1.0;
         let mut scratch = SweepScratch::new(dom.nodes.len());
+        scratch.sparse_geometry = true;
 
         for d in [0.0, 1.0, -0.0, 5.0, f64::INFINITY, f64::NAN] {
             let sparse = prepare_active_indices(&dom, d, &mut scratch);
@@ -2732,7 +2787,12 @@ mod tests {
                 .enumerate()
                 .filter_map(|(i, &phi)| (phi <= d).then_some(i))
                 .collect();
-            assert_eq!(scratch.active_indices, expected);
+            if sparse {
+                assert_eq!(scratch.active_indices, expected);
+            } else {
+                assert!(scratch.active_indices.is_empty());
+            }
+            assert_eq!(scratch.sparse_active, sparse);
             assert_eq!(
                 scratch.active,
                 (0..dom.nodes.len()).map(|i| dom.phi[i] <= d).collect::<Vec<_>>()
@@ -2741,6 +2801,31 @@ mod tests {
                 sparse,
                 expected.len().saturating_mul(4) < dom.nodes.len().saturating_mul(3)
             );
+        }
+    }
+
+    #[test]
+    fn sparse_geometry_switches_dense_sparse_dense_on_one_scratch() {
+        let mut dom = build_line_domain(20, false);
+        for (i, phi) in dom.phi.iter_mut().enumerate() {
+            *phi = i as f64;
+        }
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+        scratch.sparse_geometry = true;
+
+        for (d, expected_sparse) in [(4.0, true), (14.0, false), (9.0, true)] {
+            let sparse = prepare_active_indices(&dom, d, &mut scratch);
+            assert_eq!(sparse, expected_sparse);
+            assert_eq!(scratch.sparse_active, expected_sparse);
+            assert_eq!(
+                scratch.active,
+                dom.phi.iter().map(|&phi| phi <= d).collect::<Vec<_>>()
+            );
+            if expected_sparse {
+                assert_eq!(scratch.active_indices.len(), dom.phi.iter().filter(|&&phi| phi <= d).count());
+            } else {
+                assert!(scratch.active_indices.is_empty());
+            }
         }
     }
 
@@ -2755,13 +2840,8 @@ mod tests {
 
         for d in [0.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
             assert!(!prepare_active_indices(&dom, d, &mut scratch));
-            let expected: Vec<_> = dom
-                .phi
-                .iter()
-                .enumerate()
-                .filter_map(|(i, &phi)| (phi <= d).then_some(i))
-                .collect();
-            assert_eq!(scratch.active_indices, expected);
+            assert!(scratch.active_indices.is_empty());
+            assert_eq!(scratch.active, (0..dom.nodes.len()).map(|i| dom.phi[i] <= d).collect::<Vec<_>>());
         }
     }
 
