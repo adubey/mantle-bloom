@@ -1,5 +1,5 @@
 // Pure helpers for the water lesson, "Where the water is" (#1220): the typed answer from the server, the
-// student's arithmetic (residence time = stored volume / annual outward flow), what a row may show, and the
+// residence time (stored volume / annual outward flow), the ranges a student estimates it in, what a row may show, and the
 // comparison between today's sunlight and the guided one. No React, no fetch, no words (those live in en.json).
 
 import { formatNumber, t } from "../i18n";

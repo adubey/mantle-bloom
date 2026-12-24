@@ -200,6 +200,8 @@ export function WaterMap({ map, run, selected = null, onSelect, flow = null }: W
   const frameRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   // Where the table selects, the table's reservoir decides what is shown, unless the student picked a feature of that kind.
+  // A feature picked earlier is forgotten when the table moves to another reservoir, so coming back to a row lights its whole reservoir again.
+  useEffect(() => { if (onSelect) setPicked((current) => (current && reservoirOf(current) !== selected ? null : current)); }, [selected, onSelect]);
   const own = onSelect ? picked && reservoirOf(picked) === selected : true;
   const active = onSelect ? (own ? picked : defaultFeature(map, selected)) : picked;
   // The table's row, not a feature the student picked, is what is selected: the whole reservoir is lit (every lake, every river).

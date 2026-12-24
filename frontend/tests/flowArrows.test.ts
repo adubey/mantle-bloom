@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { rotationForCenter } from "../src/rotation";
 import { findAnchors, flowArrows, type Anchors } from "../src/lessons/water/flowArrows";
 import { classGrid } from "../src/lessons/water/mapModel";
-import { RESERVOIR_IDS } from "../src/lessons/water/waterModel";
+import { RESERVOIR_IDS, WATER_PLANETS } from "../src/lessons/water/waterModel";
 import { fake, fakeMap } from "./waterFixtures";
 
 // A picture 400 across: the planet's middle at (200, 200), its radius 180.
@@ -71,12 +71,14 @@ describe("the arrows for a reservoir's open breakdown", () => {
 
   it("has a destination or a reason for every path the model gives each reservoir at every prepared setting", () => {
     // A key the page has no place for would silently lose its arrow, so every key in the committed runs must be known.
-    for (const stop of [-4, -2, 0, 2, 4]) {
-      const run = fake(stop);
-      for (const id of RESERVOIR_IDS) {
-        const sample = flowArrows(id, Object.fromEntries(Object.keys(run.rows[id].components).map((k) => [k, 1])), ANCHORS);
-        const expected = Object.keys(run.rows[id].components).length;
-        assert.equal(sample.length, expected, `${id} at ${stop}%: every path has an arrow when every place is in view`);
+    for (const planet of WATER_PLANETS) {
+      for (const stop of [-4, -2, 0, 2, 4]) {
+        const run = fake(stop, undefined, planet);
+        for (const id of RESERVOIR_IDS) {
+          const sample = flowArrows(id, Object.fromEntries(Object.keys(run.rows[id].components).map((k) => [k, 1])), ANCHORS);
+          const expected = Object.keys(run.rows[id].components).length;
+          assert.equal(sample.length, expected, `${planet}, ${id} at ${stop}%: every path has an arrow when every place is in view`);
+        }
       }
     }
   });

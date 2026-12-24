@@ -106,13 +106,13 @@ function riverPoint(map: WaterMapData, projector: ScreenProjector): Pixel | null
   return null;
 }
 
-function arrowTarget(place: Place, from: Pixel, anchors: Anchors, offset: number): Pixel | null {
+function arrowTarget(place: Place, from: Pixel, anchors: Anchors): Pixel | null {
   switch (place) {
-    case "air": return [from[0] + offset, from[1] - RISE * anchors.radius];
-    case "surface": return [anchors.centre[0] + offset, anchors.centre[1] - 0.05 * anchors.radius];
+    case "air": return [from[0], from[1] - RISE * anchors.radius];
+    case "surface": return [anchors.centre[0], anchors.centre[1] - 0.05 * anchors.radius];
     default: {
       const at = anchors[place];
-      return at ? [at[0] + offset, at[1]] : null;
+      return at ? [at[0], at[1]] : null;
     }
   }
 }
@@ -128,10 +128,11 @@ export function flowArrows(reservoir: ReservoirId, components: Record<string, nu
   const paths = Object.entries(components).filter(([key, value]) => value > 0 && key in DESTINATION[reservoir]).sort((a, b) => b[1] - a[1]);
   const arrows: Arrow[] = [];
   paths.forEach(([key, value], i) => {
-    // Paths leaving one place are fanned out sideways so that two arrows never lie on top of each other.
+    // Paths leaving one place are fanned out sideways at their tails, so two arrows do not start on top of each other. Paths to
+    // one place end at that place, and the arrows' names are staggered so they can still be told apart.
     const offset = (i - (paths.length - 1) / 2) * SPREAD;
     const from: Pixel = [start[0] + offset, start[1]];
-    const to = arrowTarget(DESTINATION[reservoir][key], from, anchors, 0);
+    const to = arrowTarget(DESTINATION[reservoir][key], from, anchors);
     if (to && distance(from, to) >= MIN_LENGTH) arrows.push({ key, from, to, share: value / total });
   });
   return arrows;

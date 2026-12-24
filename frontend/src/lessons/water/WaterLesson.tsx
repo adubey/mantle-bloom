@@ -1,6 +1,6 @@
 // Lesson: where is the water, and how long does it stay? (#1220, on the #1225 shell.) The student reads how much water
-// five reservoirs of a model planet hold and how much leaves them in a year, divides one by the other, predicts what a
-// sunnier planet does to the ocean's time, and compares their work with the model's. The numbers are prepared model
+// five reservoirs of a model planet hold and how much leaves them in a year, estimates how long water stays in each (a range,
+// not a calculation), predicts what a sunnier planet does to the ocean's time, and compares their work with the model's. The numbers are prepared model
 // runs the server hands out (nothing is simulated while the student waits).
 
 import { useMemo, useState } from "react";
@@ -33,8 +33,8 @@ const EXPLORE = 5;
 
 const nameOf = (id: ReservoirId) => t(RESERVOIR_NAME[id]);
 
-// The row the lesson works through for the student: a river, ocean, lake or ice row that has an estimate. The air is left
-// for the student to calculate on their own.
+// The row the lesson works through for the student, showing its stored water, its yearly outflow and the time they give: a river,
+// ocean, lake or ice row that has an estimate. The air is left for the student to estimate on their own.
 function workedExample(run: WaterRun | null): ReservoirId | undefined {
   if (!run) return undefined;
   return (["rivers", "ocean", "lakes", "ice"] as const).find((id) => availability(run.rows[id]) === "estimate");
@@ -315,7 +315,7 @@ function Lesson({ water, mapView, onEnd }: { water: WaterView; mapView: WaterMap
   ];
   return (
     <Wizard title={t("water.title")} steps={steps} index={work.index} onIndex={work.setIndex} wideSide
-      stage={<Stage water={water} work={work} mapView={mapView} />} aside={<TableAside water={water} work={work} example={example} />}
+      stage={<Stage water={water} work={work} mapView={mapView} />} aside={water.baseline && water.shown ? <TableAside water={water} work={work} example={example} /> : undefined}
       finish={{ label: t("nav.done"), onClick: () => onEnd("done") }} />
   );
 }
