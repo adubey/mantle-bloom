@@ -239,7 +239,12 @@ fn plastic_sweep(
     (depth, cover)
 }
 
-fn build_shape(dom: &LocalDomain, d: f64, sea_level_m: f64, scratch: &mut SweepScratch) -> IceShape {
+pub(super) fn build_shape(
+    dom: &LocalDomain,
+    d: f64,
+    sea_level_m: f64,
+    scratch: &mut SweepScratch,
+) -> IceShape {
     let n = dom.nodes.len();
     scratch.phi.copy_from_slice(&dom.phi);
     for i in 0..n {

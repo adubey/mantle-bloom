@@ -88,6 +88,11 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch):
         pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
         margin_hint_m=hints, cost=cost,
     )
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CLS")
+    d_cls, m_cls, ice_cls = ice_sheet.step_ice(
+        pts, nb, area, elev, defl, 0.0, prev_depth, climate, mobile, is_ocean, 2_000.0,
+        margin_hint_m=hints, cost=cost,
+    )
 
     monkeypatch.setattr(_glacier_rust, "RUST_AVAILABLE", False)
     d_py, m_py, ice_py = ice_sheet.step_ice(
@@ -97,24 +102,38 @@ def test_step_ice_rust_matches_python_across_bodies_and_edge_cases(monkeypatch):
 
     _assert_bit_identical(d_rust, d_cl)
     _assert_bit_identical(m_rust, m_cl)
+    _assert_bit_identical(d_cl, d_cls)
+    _assert_bit_identical(m_cl, m_cls)
     for field in (
         "thickness", "covered", "warm_based", "balance_flux_m3_per_yr",
         "sliding_speed_m_per_yr", "calved_m3", "ice_release_depth_m",
         "surface_melt_depth_m", "bare_snowmelt_depth_m",
     ):
         _assert_bit_identical(getattr(ice_rust, field), getattr(ice_cl, field))
+        _assert_bit_identical(getattr(ice_cl, field), getattr(ice_cls, field))
     for field in ("residual_m3", "closing_m3"):
         _assert_bit_identical(getattr(ice_rust.ledger, field), getattr(ice_cl.ledger, field))
+        _assert_bit_identical(getattr(ice_cl.ledger, field), getattr(ice_cls.ledger, field))
     _assert_bit_identical(
         ice_rust.frozen_precipitation.retained_m3,
         ice_cl.frozen_precipitation.retained_m3,
     )
+    _assert_bit_identical(
+        ice_cl.frozen_precipitation.retained_m3,
+        ice_cls.frozen_precipitation.retained_m3,
+    )
     assert len(ice_rust.bodies) == len(ice_cl.bodies)
+    assert len(ice_cl.bodies) == len(ice_cls.bodies)
     for body_c, body_cl in zip(ice_rust.bodies, ice_cl.bodies):
         np.testing.assert_array_equal(body_c.nodes, body_cl.nodes)
         np.testing.assert_array_equal(body_c.domain_nodes, body_cl.domain_nodes)
         _assert_bit_identical(body_c.margin_m, body_cl.margin_m)
         _assert_bit_identical(body_c.closing_m3, body_cl.closing_m3)
+    for body_cl, body_cls in zip(ice_cl.bodies, ice_cls.bodies):
+        np.testing.assert_array_equal(body_cl.nodes, body_cls.nodes)
+        np.testing.assert_array_equal(body_cl.domain_nodes, body_cls.domain_nodes)
+        _assert_bit_identical(body_cl.margin_m, body_cls.margin_m)
+        _assert_bit_identical(body_cl.closing_m3, body_cls.closing_m3)
 
     other_depth, other_melt, other_ice = d_py, m_py, ice_py
     _assert_close(d_rust, other_depth)

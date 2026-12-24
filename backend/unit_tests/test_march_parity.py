@@ -302,6 +302,11 @@ def test_rust_arm_selector_rejects_unsupported_configuration(monkeypatch):
     assert "CL" in arms
     assert selected == "CL"
 
+    monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "CLS")
+    arms, selected, _ = _glacier_rust._rust.glacier_experiment_capabilities()
+    assert "CLS" in arms
+    assert selected == "CLS"
+
     monkeypatch.setenv("MANTLE_BLOOM_ICE_ARM", "unregistered")
     with pytest.raises(ValueError, match="unsupported glacier implementation: unregistered"):
         _glacier_rust._rust.glacier_experiment_capabilities()

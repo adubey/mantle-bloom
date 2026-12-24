@@ -1,0 +1,312 @@
+{
+  "issue": 1303,
+  "comparison": "CLS versus CL",
+  "paired_order": [
+    [
+      "CL",
+      "CLS"
+    ],
+    [
+      "CLS",
+      "CL"
+    ],
+    [
+      "CL",
+      "CLS"
+    ]
+  ],
+  "positive_speedup_means": "CLS faster",
+  "workloads": {
+    "young": {
+      "pairs": [
+        {
+          "round": 1,
+          "CL_wall_seconds": 36.712624249979854,
+          "CLS_wall_seconds": 36.207018792047165,
+          "CL_cpu_seconds": 38.334919,
+          "CLS_cpu_seconds": 38.138355000000004,
+          "wall_speedup_pct": 1.3771978120931132,
+          "cpu_speedup_pct": 0.5127544419749396
+        },
+        {
+          "round": 2,
+          "CL_wall_seconds": 36.91929820808582,
+          "CLS_wall_seconds": 36.83078266703524,
+          "CL_cpu_seconds": 38.608507,
+          "CLS_cpu_seconds": 38.390039,
+          "wall_speedup_pct": 0.23975412683006264,
+          "cpu_speedup_pct": 0.5658545667150543
+        },
+        {
+          "round": 3,
+          "CL_wall_seconds": 36.61150233296212,
+          "CLS_wall_seconds": 36.986724750022404,
+          "CL_cpu_seconds": 38.21313,
+          "CLS_cpu_seconds": 38.933721999999996,
+          "wall_speedup_pct": -1.0248757716846408,
+          "cpu_speedup_pct": -1.8857183381732832
+        }
+      ],
+      "CL_wall_median_seconds": 36.712624249979854,
+      "CLS_wall_median_seconds": 36.83078266703524,
+      "paired_wall_speedup_median_pct": 0.23975412683006264,
+      "paired_wall_speedup_range_pct": [
+        -1.0248757716846408,
+        1.3771978120931132
+      ],
+      "paired_cpu_speedup_median_pct": 0.5127544419749396,
+      "paired_cpu_speedup_range_pct": [
+        -1.8857183381732832,
+        0.5658545667150543
+      ],
+      "digest_counts": {
+        "step_ice": 183,
+        "ocean_mask": 183,
+        "march_sea_level": 182,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      }
+    },
+    "mature": {
+      "pairs": [
+        {
+          "round": 1,
+          "CL_wall_seconds": 41.315116708981805,
+          "CLS_wall_seconds": 42.17267195798922,
+          "CL_cpu_seconds": 60.243893,
+          "CLS_cpu_seconds": 61.478992000000005,
+          "wall_speedup_pct": -2.0756452294396843,
+          "cpu_speedup_pct": -2.0501646532039444
+        },
+        {
+          "round": 2,
+          "CL_wall_seconds": 41.0905738750007,
+          "CLS_wall_seconds": 41.71766033396125,
+          "CL_cpu_seconds": 60.61075699999999,
+          "CLS_cpu_seconds": 60.812264,
+          "wall_speedup_pct": -1.5261078145760927,
+          "cpu_speedup_pct": -0.33246078744736113
+        },
+        {
+          "round": 3,
+          "CL_wall_seconds": 41.625866291928105,
+          "CLS_wall_seconds": 41.515898749930784,
+          "CL_cpu_seconds": 60.91004,
+          "CLS_cpu_seconds": 61.10764300000001,
+          "wall_speedup_pct": 0.26418078899812675,
+          "cpu_speedup_pct": -0.3244177807139972
+        }
+      ],
+      "CL_wall_median_seconds": 41.315116708981805,
+      "CLS_wall_median_seconds": 41.71766033396125,
+      "paired_wall_speedup_median_pct": -1.5261078145760927,
+      "paired_wall_speedup_range_pct": [
+        -2.0756452294396843,
+        0.26418078899812675
+      ],
+      "paired_cpu_speedup_median_pct": -0.33246078744736113,
+      "paired_cpu_speedup_range_pct": [
+        -2.0501646532039444,
+        -0.3244177807139972
+      ],
+      "digest_counts": {
+        "step_ice": 183,
+        "ocean_mask": 183,
+        "march_sea_level": 182,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      }
+    },
+    "seed30-historical": {
+      "pairs": [
+        {
+          "round": 1,
+          "CL_wall_seconds": 48.64910916599911,
+          "CLS_wall_seconds": 49.54418008308858,
+          "CL_cpu_seconds": 48.138526,
+          "CLS_cpu_seconds": 49.716384,
+          "wall_speedup_pct": -1.8398505798643388,
+          "cpu_speedup_pct": -3.2777447319429744
+        },
+        {
+          "round": 2,
+          "CL_wall_seconds": 49.08256754092872,
+          "CLS_wall_seconds": 50.12011691695079,
+          "CL_cpu_seconds": 49.293766000000005,
+          "CLS_cpu_seconds": 50.170535,
+          "wall_speedup_pct": -2.11388569914743,
+          "cpu_speedup_pct": -1.7786610177035282
+        },
+        {
+          "round": 3,
+          "CL_wall_seconds": 48.88189083302859,
+          "CLS_wall_seconds": 49.870392832905054,
+          "CL_cpu_seconds": 48.902561999999996,
+          "CLS_cpu_seconds": 49.973083,
+          "wall_speedup_pct": -2.0222253743272742,
+          "cpu_speedup_pct": -2.1890898067876416
+        }
+      ],
+      "CL_wall_median_seconds": 48.88189083302859,
+      "CLS_wall_median_seconds": 49.870392832905054,
+      "paired_wall_speedup_median_pct": -2.0222253743272742,
+      "paired_wall_speedup_range_pct": [
+        -2.11388569914743,
+        -1.8398505798643388
+      ],
+      "paired_cpu_speedup_median_pct": -2.1890898067876416,
+      "paired_cpu_speedup_range_pct": [
+        -3.2777447319429744,
+        -1.7786610177035282
+      ],
+      "digest_counts": {
+        "step_ice": 333,
+        "ocean_mask": 333,
+        "march_sea_level": 332,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      }
+    },
+    "seed30-d4": {
+      "pairs": [
+        {
+          "round": 1,
+          "CL_wall_seconds": 300.48197929095477,
+          "CLS_wall_seconds": 301.15838875004556,
+          "CL_cpu_seconds": 303.193452,
+          "CLS_cpu_seconds": 303.119541,
+          "wall_speedup_pct": -0.22510816145677365,
+          "cpu_speedup_pct": 0.024377505355871857
+        },
+        {
+          "round": 2,
+          "CL_wall_seconds": 300.3066684999503,
+          "CLS_wall_seconds": 303.3295158339897,
+          "CL_cpu_seconds": 299.75300200000004,
+          "CLS_cpu_seconds": 304.558222,
+          "wall_speedup_pct": -1.0065868164495646,
+          "cpu_speedup_pct": -1.6030598419160995
+        },
+        {
+          "round": 3,
+          "CL_wall_seconds": 298.52778624999337,
+          "CLS_wall_seconds": 300.2870711249998,
+          "CL_cpu_seconds": 298.855765,
+          "CLS_cpu_seconds": 301.459686,
+          "wall_speedup_pct": -0.5893203098800167,
+          "cpu_speedup_pct": -0.8712968946742442
+        }
+      ],
+      "CL_wall_median_seconds": 300.3066684999503,
+      "CLS_wall_median_seconds": 301.15838875004556,
+      "paired_wall_speedup_median_pct": -0.5893203098800167,
+      "paired_wall_speedup_range_pct": [
+        -1.0065868164495646,
+        -0.22510816145677365
+      ],
+      "paired_cpu_speedup_median_pct": -0.8712968946742442,
+      "paired_cpu_speedup_range_pct": [
+        -1.6030598419160995,
+        0.024377505355871857
+      ],
+      "digest_counts": {
+        "step_ice": 400,
+        "ocean_mask": 400,
+        "march_sea_level": 399,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      }
+    }
+  },
+  "kernel_digest_checks": {
+    "mature": {
+      "calls_per_arm": 24,
+      "bit_digest_match": true,
+      "CL_extension_sha256": "15e2ee605e70b85bf8c7b2816cf0180e6643e1c54631f71c14e9f58fa2ee7bf5",
+      "CLS_extension_sha256": "15e2ee605e70b85bf8c7b2816cf0180e6643e1c54631f71c14e9f58fa2ee7bf5"
+    },
+    "seed30-historical": {
+      "calls_per_arm": 24,
+      "bit_digest_match": true,
+      "CL_extension_sha256": "15e2ee605e70b85bf8c7b2816cf0180e6643e1c54631f71c14e9f58fa2ee7bf5",
+      "CLS_extension_sha256": "15e2ee605e70b85bf8c7b2816cf0180e6643e1c54631f71c14e9f58fa2ee7bf5"
+    },
+    "seed30-d4": {
+      "calls_per_arm": 24,
+      "bit_digest_match": true,
+      "CL_extension_sha256": "15e2ee605e70b85bf8c7b2816cf0180e6643e1c54631f71c14e9f58fa2ee7bf5",
+      "CLS_extension_sha256": "15e2ee605e70b85bf8c7b2816cf0180e6643e1c54631f71c14e9f58fa2ee7bf5"
+    },
+    "young": {
+      "calls_per_arm": 24,
+      "bit_digest_match": true,
+      "comparison_command": "march_parity.py compare young-cl.json young-cls.json"
+    }
+  },
+  "full_march_digest_checks": {
+    "young": {
+      "counts": {
+        "step_ice": 183,
+        "ocean_mask": 183,
+        "march_sea_level": 182,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "identical": true,
+      "world_steps": 1,
+      "comparison_command": "march_parity.py compare"
+    },
+    "mature": {
+      "counts": {
+        "step_ice": 183,
+        "ocean_mask": 183,
+        "march_sea_level": 182,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "identical": true,
+      "world_steps": 1,
+      "comparison_command": "march_parity.py compare"
+    },
+    "seed30-historical": {
+      "counts": {
+        "step_ice": 333,
+        "ocean_mask": 333,
+        "march_sea_level": 332,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "identical": true,
+      "world_steps": 1,
+      "comparison_command": "march_parity.py compare"
+    },
+    "seed30-d4": {
+      "counts": {
+        "step_ice": 400,
+        "ocean_mask": 400,
+        "march_sea_level": 399,
+        "march_glacier": 1,
+        "hydrology_ledgers": 1
+      },
+      "identical": true,
+      "world_steps": 1,
+      "comparison_command": "march_parity.py compare"
+    }
+  },
+  "measurement_conditions": {
+    "owner_reported": "Other simulations were paused; host was not contention-free.",
+    "load_average_before_runs_min": [
+      15.55224609375,
+      18.1787109375,
+      19.19677734375
+    ],
+    "load_average_before_runs_max": [
+      25.63623046875,
+      21.9521484375,
+      20.7763671875
+    ],
+    "rayon_num_threads": "default (not pinned in timing runs)",
+    "rss": "not recorded for M3 timings",
+    "swap": "not recorded per process; no zero-swap claim"
+  }
+}

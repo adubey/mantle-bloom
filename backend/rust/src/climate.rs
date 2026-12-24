@@ -113,6 +113,17 @@ impl NeumaierSum {
     }
 }
 
+/// Add a finite or non-finite contribution, omitting only an exact zero (#1303).
+#[inline]
+pub fn add_sparse_term(sum: &mut NeumaierSum, value: f64) -> bool {
+    if value == 0.0 {
+        true
+    } else {
+        sum.add(value);
+        false
+    }
+}
+
 /// Neumaier compensated dot product for high-precision summation matching NumPy/BLAS `np.dot`.
 pub fn compensated_dot(a: &[f64], b: &[f64]) -> f64 {
     debug_assert_eq!(a.len(), b.len());
@@ -130,6 +141,25 @@ pub fn compensated_dot_indexed(indices: &[usize], a: &[f64], b: &[f64]) -> f64 {
         acc.add(a[u] * b[u]);
     }
     acc.finish()
+}
+
+/// Neumaier dot product over a sorted superset of nonzero contributors (#1303).
+///
+/// Exact zero products can be omitted only while every input is finite: `0 * infinity` and
+/// `0 * NaN` must retain the dense reference's non-finite result. The caller keeps contributor
+/// order and includes every index whose product may be nonzero.
+pub fn compensated_dot_sparse(indices: &[usize], a: &[f64], b: &[f64]) -> (f64, u64, bool) {
+    debug_assert_eq!(a.len(), b.len());
+    if a.iter().chain(b).any(|value| !value.is_finite()) {
+        return (compensated_dot(a, b), 0, true);
+    }
+    let mut acc = NeumaierSum::default();
+    let mut skipped = 0;
+    for &i in indices {
+        let product = a[i] * b[i];
+        skipped += u64::from(add_sparse_term(&mut acc, product));
+    }
+    (acc.finish(), skipped, false)
 }
 
 #[inline]
@@ -396,6 +426,65 @@ pub fn apply_march_abrasion<'py>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparse_compensated_dot_skips_only_finite_exact_zero_products() {
+        let cases = [
+            (vec![0.0, 0.0, 0.0], vec![1.0, 2.0, 3.0]),
+            (
+                vec![-0.0, 3.0, -0.0, 4.0, 0.0],
+                vec![2.0, 1.0, 5.0, -1.0, -7.0],
+            ),
+            (
+                vec![1.0e16, 1.0, -1.0e16, -0.0, 0.0],
+                vec![1.0, 1.0, 1.0, 2.0, 3.0],
+            ),
+            (
+                vec![f64::from_bits(1), 0.0, -f64::from_bits(1)],
+                vec![1.0, -1.0, 1.0],
+            ),
+        ];
+        for (left, right) in cases {
+            let indices: Vec<_> = (0..left.len()).collect();
+            let dense = compensated_dot(&left, &right);
+            let (sparse, skipped, fallback) = compensated_dot_sparse(&indices, &left, &right);
+            assert_eq!(sparse.to_bits(), dense.to_bits());
+            assert!(!fallback);
+            assert_eq!(skipped, left.iter().zip(&right).filter(|(a, b)| **a * **b == 0.0).count() as u64);
+        }
+    }
+
+    #[test]
+    fn sparse_compensated_dot_matches_random_finite_zero_insertions() {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        for len in 1..96 {
+            let mut left = Vec::with_capacity(len);
+            let mut right = Vec::with_capacity(len);
+            for i in 0..len {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let value = ((state >> 32) as i32 as f64) / 4096.0;
+                left.push(if i % 5 == 0 { if i % 2 == 0 { -0.0 } else { 0.0 } } else { value });
+                right.push(((state.rotate_left(17) >> 32) as i32 as f64) / 1024.0);
+            }
+            let indices: Vec<_> = (0..len).collect();
+            assert_eq!(
+                compensated_dot_sparse(&indices, &left, &right).0.to_bits(),
+                compensated_dot(&left, &right).to_bits()
+            );
+        }
+    }
+
+    #[test]
+    fn sparse_compensated_dot_falls_back_for_nonfinite_inputs() {
+        let values = [0.0, 1.0, f64::NAN];
+        let areas = [f64::INFINITY, 2.0, 1.0];
+        let indices = [1usize];
+        let expected = compensated_dot(&values, &areas);
+        let (actual, skipped, fallback) = compensated_dot_sparse(&indices, &values, &areas);
+        assert_eq!(actual.is_nan(), expected.is_nan());
+        assert_eq!(skipped, 0);
+        assert!(fallback);
+    }
 
     #[test]
     fn test_rates_known_values() {

@@ -3,10 +3,13 @@ use std::collections::HashMap;
 use rayon::prelude::*;
 
 use crate::climate::{
-    clip_min, compensated_dot, floating_water_depth_scalar, is_grounded_scalar, node_rates_scalar,
-    NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M, ICE_FLOTATION_PASSES,
+    add_sparse_term, clip_min, compensated_dot_sparse, floating_water_depth_scalar,
+    is_grounded_scalar, node_rates_scalar, NeumaierSum, FLOTATION_RATIO, GLACIER_MAX_DEPTH_M,
+    ICE_FLOTATION_PASSES,
     ICE_ROOT_MAX_ITERATIONS, ICE_ROOT_TOLERANCE_M,
 };
+#[cfg(test)]
+use crate::climate::compensated_dot;
 use crate::distance::IndexedHeap;
 
 pub struct LocalDomain {
@@ -81,8 +84,18 @@ pub struct SweepScratch {
     pub surface: Vec<f64>,
     pub done: Vec<bool>,
     pub heap: IndexedHeap,
-    pub phi: Vec<f64>,
     pub active: Vec<bool>,
+    pub phi: Vec<f64>,
+    active_indices: Vec<usize>,
+    phi_order: Vec<usize>,
+    phi_order_ready: bool,
+    phi_order_finite: bool,
+    floated: Vec<bool>,
+    floated_indices: Vec<usize>,
+    touched: Vec<usize>,
+    touched_marks: Vec<bool>,
+    sparse_geometry: bool,
+    sparse_reductions: bool,
     profile: Option<PlasticProfile>,
     audit_enabled: bool,
     initial_capacity_bytes: usize,
@@ -96,6 +109,13 @@ pub struct PlasticProfile {
     pub profiles: u64,
     pub logical_nodes: u64,
     pub active_nodes: u64,
+    pub sparse_active_indices: u64,
+    pub dense_active_indices: u64,
+    pub sparse_active_nodes: u64,
+    pub active_index_build_ns: u128,
+    pub zero_volume_terms_skipped: u64,
+    pub zero_budget_terms_skipped: u64,
+    pub sparse_reduction_fallbacks: u64,
     pub flotation_passes: u64,
     pub floating_nodes: u64,
     pub noncausal_candidates: u64,
@@ -171,6 +191,13 @@ impl PlasticProfile {
         self.profiles += other.profiles;
         self.logical_nodes += other.logical_nodes;
         self.active_nodes += other.active_nodes;
+        self.sparse_active_indices += other.sparse_active_indices;
+        self.dense_active_indices += other.dense_active_indices;
+        self.sparse_active_nodes += other.sparse_active_nodes;
+        self.active_index_build_ns += other.active_index_build_ns;
+        self.zero_volume_terms_skipped += other.zero_volume_terms_skipped;
+        self.zero_budget_terms_skipped += other.zero_budget_terms_skipped;
+        self.sparse_reduction_fallbacks += other.sparse_reduction_fallbacks;
         self.flotation_passes += other.flotation_passes;
         self.floating_nodes += other.floating_nodes;
         self.noncausal_candidates += other.noncausal_candidates;
@@ -253,8 +280,18 @@ impl SweepScratch {
             surface: vec![f64::NAN; n],
             done: vec![false; n],
             heap: IndexedHeap::new(n),
-            phi: vec![0.0; n],
             active: vec![false; n],
+            phi: vec![0.0; n],
+            active_indices: Vec::with_capacity(n),
+            phi_order: Vec::with_capacity(n),
+            phi_order_ready: false,
+            phi_order_finite: false,
+            floated: vec![false; n],
+            floated_indices: Vec::with_capacity(n),
+            touched: Vec::with_capacity(n),
+            touched_marks: vec![false; n],
+            sparse_geometry: true,
+            sparse_reductions: true,
             profile: None,
             audit_enabled: false,
             initial_capacity_bytes: 0,
@@ -267,8 +304,14 @@ impl SweepScratch {
         self.surface.capacity() * std::mem::size_of::<f64>()
             + self.done.capacity() * std::mem::size_of::<bool>()
             + self.heap.capacity_bytes()
-            + self.phi.capacity() * std::mem::size_of::<f64>()
             + self.active.capacity() * std::mem::size_of::<bool>()
+            + self.phi.capacity() * std::mem::size_of::<f64>()
+            + self.active_indices.capacity() * std::mem::size_of::<usize>()
+            + self.phi_order.capacity() * std::mem::size_of::<usize>()
+            + self.floated.capacity() * std::mem::size_of::<bool>()
+            + self.floated_indices.capacity() * std::mem::size_of::<usize>()
+            + self.touched.capacity() * std::mem::size_of::<usize>()
+            + self.touched_marks.capacity() * std::mem::size_of::<bool>()
     }
 }
 
@@ -279,6 +322,7 @@ pub struct IceShape {
     pub thickness: Vec<f64>,
     pub depth: Vec<f64>,
     pub cover: Vec<f64>,
+    touched_indices: Vec<usize>,
     pub volume: f64,
     pub rate_acc: Vec<f64>,
     pub rate_sm: Vec<f64>,
@@ -297,6 +341,7 @@ impl IceShape {
             thickness: self.thickness.iter().map(|&v| v * factor).collect(),
             depth: self.depth.iter().map(|&v| v * factor).collect(),
             cover: self.cover.clone(),
+            touched_indices: self.touched_indices.clone(),
             volume: self.volume * factor,
             rate_acc: self.rate_acc.clone(),
             rate_sm: self.rate_sm.clone(),
@@ -342,10 +387,15 @@ impl IceShape {
         covered_rate_calls
     }
 
-    fn upgrade_rates_and_budget(&mut self, dom: &LocalDomain, keep_acc: bool) -> (f64, f64, f64, u64) {
+    fn upgrade_rates_and_budget(
+        &mut self,
+        dom: &LocalDomain,
+        keep_acc: bool,
+        skip_zeros: bool,
+    ) -> (f64, f64, f64, u64, u64) {
         if self.scatter_rates_ready && self.acc_rates_ready {
-            let budgets = self.budget_rates(dom);
-            return (budgets.0, budgets.1, budgets.2, 0);
+            let (budgets, skipped) = self.budget_rates_sparse(dom, skip_zeros);
+            return (budgets.0, budgets.1, budgets.2, 0, skipped);
         }
 
         self.rate_acc.clear();
@@ -363,6 +413,7 @@ impl IceShape {
         let mut sm_bare = NeumaierSum::default();
         let mut bm_cov = NeumaierSum::default();
         let mut covered_rate_calls = 0_u64;
+        let mut zero_terms_skipped = 0_u64;
         for i in 0..dom.nodes.len() {
             let cov = self.cover[i];
             let area = dom.area[i];
@@ -390,15 +441,31 @@ impl IceShape {
             self.rate_bm.push(bm);
 
             let covered = cov * area;
-            acc_cov.add(covered * acc);
-            sm_cov.add(covered * sm);
-            bm_cov.add(covered * bm);
+            let acc_term = covered * acc;
+            let sm_term = covered * sm;
+            let bm_term = covered * bm;
+            if skip_zeros {
+                zero_terms_skipped += u64::from(add_sparse_term(&mut acc_cov, acc_term));
+                zero_terms_skipped += u64::from(add_sparse_term(&mut sm_cov, sm_term));
+                zero_terms_skipped += u64::from(add_sparse_term(&mut bm_cov, bm_term));
+            } else {
+                acc_cov.add(acc_term);
+                sm_cov.add(sm_term);
+                bm_cov.add(bm_term);
+            }
             let acc0 = dom.bare_acc[i];
             let sm0 = dom.bare_sm[i];
             if acc0 - sm0 > 0.0 {
                 let bare = (1.0 - cov.min(1.0)) * area;
-                acc_bare.add(bare * acc0);
-                sm_bare.add(bare * sm0);
+                let acc_term = bare * acc0;
+                let sm_term = bare * sm0;
+                if skip_zeros {
+                    zero_terms_skipped += u64::from(add_sparse_term(&mut acc_bare, acc_term));
+                    zero_terms_skipped += u64::from(add_sparse_term(&mut sm_bare, sm_term));
+                } else {
+                    acc_bare.add(acc_term);
+                    sm_bare.add(sm_term);
+                }
             }
         }
         self.scatter_rates_ready = true;
@@ -408,9 +475,11 @@ impl IceShape {
             sm_cov.finish() + sm_bare.finish(),
             bm_cov.finish(),
             covered_rate_calls,
+            zero_terms_skipped,
         )
     }
 
+    #[cfg(test)]
     pub fn budget_rates(&self, dom: &LocalDomain) -> (f64, f64, f64) {
         debug_assert!(self.acc_rates_ready);
         let mut acc_cov = NeumaierSum::default();
@@ -437,6 +506,55 @@ impl IceShape {
             acc_cov.finish() + acc_bare.finish(),
             sm_cov.finish() + sm_bare.finish(),
             bm_cov.finish(),
+        )
+    }
+
+    fn budget_rates_sparse(&self, dom: &LocalDomain, skip_zeros: bool) -> ((f64, f64, f64), u64) {
+        debug_assert!(self.acc_rates_ready);
+        let mut acc_cov = NeumaierSum::default();
+        let mut acc_bare = NeumaierSum::default();
+        let mut sm_cov = NeumaierSum::default();
+        let mut sm_bare = NeumaierSum::default();
+        let mut bm_cov = NeumaierSum::default();
+        let mut zero_terms_skipped = 0_u64;
+        for i in 0..dom.nodes.len() {
+            let cov = self.cover[i];
+            let area = dom.area[i];
+            let covered = cov * area;
+            let acc_term = covered * self.rate_acc[i];
+            let sm_term = covered * self.rate_sm[i];
+            let bm_term = covered * self.rate_bm[i];
+            if skip_zeros {
+                zero_terms_skipped += u64::from(add_sparse_term(&mut acc_cov, acc_term));
+                zero_terms_skipped += u64::from(add_sparse_term(&mut sm_cov, sm_term));
+                zero_terms_skipped += u64::from(add_sparse_term(&mut bm_cov, bm_term));
+            } else {
+                acc_cov.add(acc_term);
+                sm_cov.add(sm_term);
+                bm_cov.add(bm_term);
+            }
+            let acc0 = dom.bare_acc[i];
+            let sm0 = dom.bare_sm[i];
+            if acc0 - sm0 > 0.0 {
+                let bare = (1.0 - cov.min(1.0)) * area;
+                let acc_term = bare * acc0;
+                let sm_term = bare * sm0;
+                if skip_zeros {
+                    zero_terms_skipped += u64::from(add_sparse_term(&mut acc_bare, acc_term));
+                    zero_terms_skipped += u64::from(add_sparse_term(&mut sm_bare, sm_term));
+                } else {
+                    acc_bare.add(acc_term);
+                    sm_bare.add(sm_term);
+                }
+            }
+        }
+        (
+            (
+                acc_cov.finish() + acc_bare.finish(),
+                sm_cov.finish() + sm_bare.finish(),
+                bm_cov.finish(),
+            ),
+            zero_terms_skipped,
         )
     }
 }
@@ -514,8 +632,11 @@ fn plastic_sweep<const AUDIT: bool>(
     let phi = &scratch.phi;
     let active = &scratch.active;
     let reset_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    scratch.surface.fill(f64::INFINITY);
-    scratch.done.fill(false);
+    for position in 0..scratch.active_indices.len() {
+        let i = scratch.active_indices[position];
+        scratch.surface[i] = f64::INFINITY;
+        scratch.done[i] = false;
+    }
     scratch.heap.reset();
     if let (Some(profile), Some(start)) = (&mut scratch.profile, reset_start) {
         profile.scratch_reset_ns += start.elapsed().as_nanos();
@@ -523,10 +644,8 @@ fn plastic_sweep<const AUDIT: bool>(
     let heap_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let seed_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
 
-    for i in 0..n {
-        if !active[i] {
-            continue;
-        }
+    for position in 0..scratch.active_indices.len() {
+        let i = scratch.active_indices[position];
         let mut best = f64::INFINITY;
         let start = dom.indptr[i] as usize;
         let end = dom.indptr[i + 1] as usize;
@@ -653,10 +772,9 @@ fn plastic_sweep<const AUDIT: bool>(
     }
 
     let clip_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    for i in 0..n {
-        if !active[i] {
-            scratch.surface[i] = f64::NAN;
-        } else if !scratch.done[i] {
+    for position in 0..scratch.active_indices.len() {
+        let i = scratch.active_indices[position];
+        if !scratch.done[i] {
             scratch.surface[i] = dom.bed[i];
         } else {
             scratch.surface[i] = scratch.surface[i].min(dom.bed[i] + max_thickness);
@@ -668,12 +786,19 @@ fn plastic_sweep<const AUDIT: bool>(
 
     let integration_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     depth.resize(n, 0.0);
-    depth.fill(0.0);
     cover.resize(n, 0.0);
-    cover.fill(0.0);
-    for i in 0..n {
-        if !active[i] {
-            continue;
+    for position in 0..scratch.touched.len() {
+        let i = scratch.touched[position];
+        depth[i] = 0.0;
+        cover[i] = 0.0;
+        scratch.touched_marks[i] = false;
+    }
+    scratch.touched.clear();
+    for position in 0..scratch.active_indices.len() {
+        let i = scratch.active_indices[position];
+        if !scratch.touched_marks[i] {
+            scratch.touched_marks[i] = true;
+            scratch.touched.push(i);
         }
         let h_i = (scratch.surface[i] - dom.bed[i]).max(0.0);
         let start = dom.indptr[i] as usize;
@@ -704,6 +829,10 @@ fn plastic_sweep<const AUDIT: bool>(
                 continue;
             }
             let ju = j as usize;
+            if !scratch.touched_marks[ju] {
+                scratch.touched_marks[ju] = true;
+                scratch.touched.push(ju);
+            }
             if let Some(profile) = &mut scratch.profile {
                 profile.integration_receiver_updates += 1;
             }
@@ -717,6 +846,7 @@ fn plastic_sweep<const AUDIT: bool>(
             cover[ju] += 2.0 * (t - 0.5) / degree_j;
         }
     }
+    scratch.touched.sort_unstable();
 
     if let (Some(profile), Some(start)) = (&mut scratch.profile, integration_start) {
         profile.integration_ns += start.elapsed().as_nanos();
@@ -737,6 +867,7 @@ fn build_shape(
         thickness: vec![0.0; n],
         depth: vec![0.0; n],
         cover: vec![0.0; n],
+        touched_indices: Vec::new(),
         volume: 0.0,
         rate_acc: Vec::new(),
         rate_sm: Vec::new(),
@@ -746,12 +877,16 @@ fn build_shape(
     });
     reuse.d = d;
     scratch.phi.copy_from_slice(&dom.phi);
-    for i in 0..n {
-        scratch.active[i] = dom.phi[i] <= d;
-    }
+    prepare_active_indices(dom, d, scratch);
 
     let mut depth = reuse.depth;
     let mut cover = reuse.cover;
+    for position in 0..reuse.touched_indices.len() {
+        let i = reuse.touched_indices[position];
+        depth[i] = 0.0;
+        cover[i] = 0.0;
+        reuse.thickness[i] = 0.0;
+    }
 
     let mut pass_count = 0;
     for attempt in 0..=ICE_FLOTATION_PASSES {
@@ -760,7 +895,7 @@ fn build_shape(
             profile.later_pass = attempt > 0;
             profile.flotation_passes += 1;
             profile.logical_nodes += n as u64;
-            profile.active_nodes += scratch.active.iter().filter(|&&active| active).count() as u64;
+            profile.active_nodes += scratch.active_indices.len() as u64;
         }
         if scratch.profile.is_some() && scratch.audit_enabled {
             plastic_sweep::<true>(dom, sea_level_m, d, GLACIER_MAX_DEPTH_M, scratch, &mut depth, &mut cover)
@@ -769,7 +904,8 @@ fn build_shape(
         }
         let flotation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let mut any_floating = false;
-        for i in 0..n {
+        for position in 0..scratch.touched.len() {
+            let i = scratch.touched[position];
             if depth[i] > 0.0
                 && dom.water_depth[i] > 0.0
                 && !is_grounded_scalar(depth[i], dom.bed[i], sea_level_m, dom.ocean[i])
@@ -779,6 +915,10 @@ fn build_shape(
                     profile.floating_nodes += 1;
                 }
                 scratch.active[i] = false;
+                if !scratch.floated[i] {
+                    scratch.floated[i] = true;
+                    scratch.floated_indices.push(i);
+                }
                 if attempt < ICE_FLOTATION_PASSES {
                     scratch.phi[i] = f64::NEG_INFINITY;
                 } else {
@@ -787,6 +927,7 @@ fn build_shape(
                 }
             }
         }
+        scratch.active_indices.retain(|&i| scratch.active[i]);
         if let (Some(profile), Some(start)) = (&mut scratch.profile, flotation_start) {
             profile.flotation_check_ns += start.elapsed().as_nanos();
         }
@@ -809,7 +950,6 @@ fn build_shape(
     let allocation_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let mut thickness = reuse.thickness;
     thickness.resize(n, 0.0);
-    thickness.fill(0.0);
     let mut rate_acc = reuse.rate_acc;
     let mut rate_sm = reuse.rate_sm;
     let mut rate_bm = reuse.rate_bm;
@@ -820,7 +960,8 @@ fn build_shape(
         profile.allocation_ns += start.elapsed().as_nanos();
     }
 
-    for i in 0..n {
+    for position in 0..scratch.touched.len() {
+        let i = scratch.touched[position];
         let holds = active[i] || (cover[i] > 0.0 && scratch.phi[i] > f64::NEG_INFINITY);
         if !holds {
             depth[i] = 0.0;
@@ -835,7 +976,12 @@ fn build_shape(
         };
     }
     let volume_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
-    let volume = compensated_dot(&depth, &dom.area);
+    let (volume, zero_volume_terms_skipped, sparse_fallback) =
+        compensated_dot_sparse(&scratch.touched, &depth, &dom.area);
+    if let Some(profile) = &mut scratch.profile {
+        profile.zero_volume_terms_skipped += zero_volume_terms_skipped;
+        profile.sparse_reduction_fallbacks += u64::from(sparse_fallback);
+    }
     if let (Some(profile), Some(start)) = (&mut scratch.profile, volume_start) {
         profile.volume_reduction_ns += start.elapsed().as_nanos();
     }
@@ -846,6 +992,7 @@ fn build_shape(
         thickness,
         depth,
         cover,
+        touched_indices: scratch.touched.clone(),
         volume,
         rate_acc,
         rate_sm,
@@ -853,6 +1000,75 @@ fn build_shape(
         scatter_rates_ready: false,
         acc_rates_ready: false,
     }
+}
+
+fn prepare_active_indices(dom: &LocalDomain, d: f64, scratch: &mut SweepScratch) -> bool {
+    let build_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
+    for position in 0..scratch.floated_indices.len() {
+        let i = scratch.floated_indices[position];
+        scratch.floated[i] = false;
+    }
+    scratch.floated_indices.clear();
+
+    if !scratch.phi_order_ready {
+        scratch.phi_order_finite = dom.phi.iter().all(|phi| phi.is_finite());
+        if scratch.phi_order_finite {
+            scratch.phi_order.extend(0..dom.phi.len());
+            scratch
+                .phi_order
+                .sort_unstable_by(|&left, &right| dom.phi[left].total_cmp(&dom.phi[right]));
+        }
+        scratch.phi_order_ready = true;
+    }
+
+    if scratch.sparse_geometry && scratch.phi_order_finite {
+        let active_count = scratch.phi_order.partition_point(|&i| dom.phi[i] <= d);
+        for position in 0..scratch.active_indices.len() {
+            scratch.active[scratch.active_indices[position]] = false;
+        }
+        scratch.active_indices.clear();
+        scratch
+            .active_indices
+            .extend_from_slice(&scratch.phi_order[..active_count]);
+        let sparse = active_count.saturating_mul(4) < dom.nodes.len().saturating_mul(3);
+        if sparse {
+            scratch.active_indices.sort_unstable();
+            for position in 0..scratch.active_indices.len() {
+                scratch.active[scratch.active_indices[position]] = true;
+            }
+        } else {
+            scratch.active.fill(false);
+            scratch.active_indices.clear();
+            for i in 0..dom.nodes.len() {
+                if dom.phi[i] <= d {
+                    scratch.active[i] = true;
+                    scratch.active_indices.push(i);
+                }
+            }
+        }
+    } else {
+        scratch.active.fill(false);
+        scratch.active_indices.clear();
+        for i in 0..dom.nodes.len() {
+            if dom.phi[i] <= d {
+                scratch.active[i] = true;
+                scratch.active_indices.push(i);
+            }
+        }
+    }
+    let sparse = scratch.sparse_geometry
+        && scratch.phi_order_finite
+        && scratch.active_indices.len().saturating_mul(4) < dom.nodes.len().saturating_mul(3);
+    if let (Some(profile), Some(start)) = (&mut scratch.profile, build_start) {
+        profile.active_index_build_ns += start.elapsed().as_nanos();
+        if sparse {
+            profile.sparse_active_indices += 1;
+            profile.sparse_active_nodes += scratch.active_indices.len() as u64;
+        } else {
+            profile.dense_active_indices += 1;
+        }
+    }
+    sparse
 }
 
 struct ShapeCache<'a> {
@@ -1055,11 +1271,13 @@ impl<'a> ShapeCache<'a> {
         }
         // Keep a scalar-only trial's geometry construction out of the rate-loop timer.
         let _ = self.shape(d);
-        let budgets = if self.lazy_rates {
+        let (budgets, zero_terms_skipped) = if self.lazy_rates {
             let rate_start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
             let keep_acc = self.keep_acc;
+            let skip_zeros = self.scratch.sparse_reductions;
             let shape = self.shape_mut(d);
-            let (acc, sm, bm, covered_rate_calls) = shape.upgrade_rates_and_budget(dom, keep_acc);
+            let (acc, sm, bm, covered_rate_calls, zero_terms_skipped) =
+                shape.upgrade_rates_and_budget(dom, keep_acc, skip_zeros);
             if let (Some(profile), Some(start)) = (&mut self.scratch.profile, rate_start) {
                 let elapsed = start.elapsed().as_nanos();
                 profile.rate_loop_ns += elapsed;
@@ -1075,10 +1293,14 @@ impl<'a> ShapeCache<'a> {
                     record.2 = true;
                 }
             }
-            (acc, sm, bm)
+            ((acc, sm, bm), zero_terms_skipped)
         } else {
-            self.shape(d).budget_rates(dom)
+            let skip_zeros = self.scratch.sparse_reductions;
+            self.shape(d).budget_rates_sparse(dom, skip_zeros)
         };
+        if let Some(profile) = &mut self.scratch.profile {
+            profile.zero_budget_terms_skipped += zero_terms_skipped;
+        }
         if let Some(record) = self.scalars.get_mut(&key) { record.budgets = Some(budgets); }
         budgets
     }
@@ -1115,6 +1337,7 @@ impl<'a> ShapeCache<'a> {
 
 fn shape_capacity_bytes(shape: &IceShape) -> usize {
     shape.active.capacity() * std::mem::size_of::<bool>()
+        + shape.touched_indices.capacity() * std::mem::size_of::<usize>()
         + shape.thickness.capacity() * std::mem::size_of::<f64>()
         + shape.depth.capacity() * std::mem::size_of::<f64>()
         + shape.cover.capacity() * std::mem::size_of::<f64>()
@@ -1294,6 +1517,7 @@ where
     (lo, hi)
 }
 
+#[cfg(test)]
 pub fn solve_plastic_body(
     dom: &LocalDomain,
     opening_m3: f64,
@@ -1305,7 +1529,27 @@ pub fn solve_plastic_body(
     lazy_rates: bool,
     keep_acc: bool,
 ) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) {
+    solve_plastic_body_with_sparse(
+        dom, opening_m3, dt_myr, sea_level_m, step_m, extent_hint, probe, lazy_rates, keep_acc,
+        true,
+    )
+}
+
+pub fn solve_plastic_body_with_sparse(
+    dom: &LocalDomain,
+    opening_m3: f64,
+    dt_myr: f64,
+    sea_level_m: f64,
+    step_m: f64,
+    extent_hint: Option<f64>,
+    probe: bool,
+    lazy_rates: bool,
+    keep_acc: bool,
+    sparse_geometry: bool,
+) -> ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) {
     let mut cache = ShapeCache::new(dom, sea_level_m, probe, lazy_rates, keep_acc);
+    cache.scratch.sparse_geometry = sparse_geometry;
+    cache.scratch.sparse_reductions = sparse_geometry;
     let d_min = dom.phi_min - 1.0;
     let d_max = (dom.phi_max - if dom.has_wall { 0.0 } else { 1.0 }).max(d_min);
     if let Some(profile) = &mut cache.scratch.profile {
@@ -2287,107 +2531,211 @@ mod tests {
     #[test]
     fn dense_solver_matches_frozen_reference() {
         let dom = build_line_domain(20, false);
-        for lazy_rates in [false, true] {
-            for keep_acc in [false, true] {
-                if !lazy_rates && keep_acc {
-                    continue;
-                }
-                for opening in [0.0, 1.0e8, 1.0e12] {
-                    for hint in [None, Some(-80.0)] {
-                        let (actual, profile) =
-                            solve_plastic_body(
-                                &dom, opening, 0.001, 0.0, 10.0, hint, true, lazy_rates, keep_acc,
+        for sparse_geometry in [false, true] {
+            for lazy_rates in [false, true] {
+                for keep_acc in [false, true] {
+                    if !lazy_rates && keep_acc {
+                        continue;
+                    }
+                    for opening in [0.0, 1.0e8, 1.0e12] {
+                        for hint in [None, Some(-80.0)] {
+                            let (actual, profile) = solve_plastic_body_with_sparse(
+                                &dom,
+                                opening,
+                                0.001,
+                                0.0,
+                                10.0,
+                                hint,
+                                true,
+                                lazy_rates,
+                                keep_acc,
+                                sparse_geometry,
                             );
-                        let (unprofiled, none) =
-                            solve_plastic_body(
-                                &dom, opening, 0.001, 0.0, 10.0, hint, false, lazy_rates, keep_acc,
+                            let (unprofiled, none) = solve_plastic_body_with_sparse(
+                                &dom,
+                                opening,
+                                0.001,
+                                0.0,
+                                10.0,
+                                hint,
+                                false,
+                                lazy_rates,
+                                keep_acc,
+                                sparse_geometry,
                             );
-                        assert!(none.is_none());
-                        let profile = profile.unwrap();
-                        assert!(profile.profiles > 0);
-                        assert_eq!(profile.requests_by_phase.iter().sum::<u64>(), profile.requests);
-                        assert_eq!(profile.profiles_by_phase.iter().sum::<u64>(), profile.profiles);
-                        assert!(profile.phase_ns.iter().any(|&ns| ns > 0));
-                        assert!(profile.budget_evaluations > 0 && profile.first_budget_ns > 0);
-                        assert!(profile.budget_reductions > 0);
-                        assert!(profile.repeated_budget_evaluations <= profile.budget_evaluations);
-                        assert_eq!(profile.budget_ns, profile.first_budget_ns + profile.repeated_budget_ns);
-                        // Either tiny section can round to zero nanoseconds on an optimized build.
-                        assert!(profile.allocation_ns + profile.copy_ns > 0);
-                        assert!(profile.cache_setup_ns + profile.retention_insert_ns > 0);
-                        assert_eq!(profile.final_budget_cache_hits, 1);
-                        assert_eq!(profile.final_budget_reductions, 0);
-                        assert!(profile.seed_ns > 0 && profile.propagation_ns > 0);
-                        assert!(profile.flotation_passes > 0 && profile.heap_pops > 0);
-                        assert!(profile.seed_ring_nodes > 0 && profile.boundary_receiver_edges > 0);
-                        assert!(profile.seed_edge_visits > 0 && profile.propagation_edge_visits > 0);
-                        assert!(profile.integration_edge_visits > 0);
-                        assert!(profile.peak_cached_shapes > 0 && profile.peak_shape_capacity_bytes > 0);
-                        assert!(profile.peak_cached_shapes <= 2);
-                        assert!(profile.peak_working_shape_capacity_bytes > 0);
-                        assert_eq!(profile.scalar_geometry_rebuilds, 0);
-                        let mut aggregate = PlasticProfile::default();
-                        aggregate.add(&profile);
-                        assert_eq!(
-                            aggregate.summed_body_peak_shape_capacity_bytes,
-                            profile.peak_shape_capacity_bytes
-                        );
-                        // A tiny reduction can round to zero on an optimized build.
-                        if lazy_rates {
+                            assert!(none.is_none());
+                            let profile = profile.unwrap();
+                            assert!(profile.sparse_active_indices + profile.dense_active_indices > 0);
+                            if !sparse_geometry {
+                                assert_eq!(profile.sparse_active_indices, 0);
+                            }
+                            assert!(profile.profiles > 0);
+                            assert_eq!(profile.requests_by_phase.iter().sum::<u64>(), profile.requests);
+                            assert_eq!(profile.profiles_by_phase.iter().sum::<u64>(), profile.profiles);
+                            assert!(profile.phase_ns.iter().any(|&ns| ns > 0));
+                            assert!(profile.budget_evaluations > 0 && profile.first_budget_ns > 0);
+                            assert!(profile.budget_reductions > 0);
+                            assert!(profile.repeated_budget_evaluations <= profile.budget_evaluations);
+                            assert_eq!(profile.budget_ns, profile.first_budget_ns + profile.repeated_budget_ns);
+                            assert!(profile.allocation_ns + profile.copy_ns > 0);
+                            assert!(profile.cache_setup_ns + profile.retention_insert_ns > 0);
+                            assert_eq!(profile.final_budget_cache_hits, 1);
+                            assert_eq!(profile.final_budget_reductions, 0);
+                            assert!(profile.seed_ns > 0 && profile.propagation_ns > 0);
+                            assert!(profile.flotation_passes > 0 && profile.heap_pops > 0);
+                            assert!(profile.seed_ring_nodes > 0 && profile.boundary_receiver_edges > 0);
+                            assert!(profile.seed_edge_visits > 0 && profile.propagation_edge_visits > 0);
+                            assert!(profile.integration_edge_visits > 0);
+                            assert!(profile.peak_cached_shapes > 0 && profile.peak_shape_capacity_bytes > 0);
+                            assert!(profile.peak_cached_shapes <= 2);
+                            assert!(profile.peak_working_shape_capacity_bytes > 0);
+                            assert_eq!(profile.scalar_geometry_rebuilds, 0);
+                            let mut aggregate = PlasticProfile::default();
+                            aggregate.add(&profile);
                             assert_eq!(
-                                profile.covered_rate_calls + profile.bare_rate_calls,
-                                profile.budget_reductions * dom.nodes.len() as u64
+                                aggregate.summed_body_peak_shape_capacity_bytes,
+                                profile.peak_shape_capacity_bytes
                             );
-                            assert_eq!(profile.extent_rate_calls, 0);
-                        } else {
+                            if lazy_rates {
+                                assert_eq!(
+                                    profile.covered_rate_calls + profile.bare_rate_calls,
+                                    profile.budget_reductions * dom.nodes.len() as u64
+                                );
+                                assert_eq!(profile.extent_rate_calls, 0);
+                            } else {
+                                assert_eq!(
+                                    profile.covered_rate_calls + profile.bare_rate_calls,
+                                    profile.profiles * dom.nodes.len() as u64
+                                );
+                                assert!(profile.extent_rate_calls <= profile.covered_rate_calls);
+                            }
+                            assert!(profile.d_max_bound_answers <= profile.requests);
+                            assert!(profile.saturated_roots <= 1);
+                            assert_eq!(bits(&actual.0.depth), bits(&unprofiled.0.depth));
+                            let expected = reference::solve_plastic_body(
+                                &dom, opening, 0.001, 0.0, 10.0, hint,
+                            );
+                            assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
+                            assert_eq!(actual.0.active, expected.0.active);
+                            assert_eq!(actual.0.acc_rates_ready, !lazy_rates || keep_acc);
+                            for (a, b) in [
+                                (&actual.0.thickness, &expected.0.thickness),
+                                (&actual.0.depth, &expected.0.depth),
+                                (&actual.0.cover, &expected.0.cover),
+                                (&actual.0.rate_sm, &expected.0.rate_sm),
+                                (&actual.0.rate_bm, &expected.0.rate_bm),
+                            ] {
+                                assert_eq!(bits(a), bits(b));
+                            }
+                            if actual.0.acc_rates_ready {
+                                assert_eq!(bits(&actual.0.rate_acc), bits(&expected.0.rate_acc));
+                            } else {
+                                assert!(actual.0.rate_acc.is_empty());
+                            }
+                            assert_eq!(actual.0.volume.to_bits(), expected.0.volume.to_bits());
                             assert_eq!(
-                                profile.covered_rate_calls + profile.bare_rate_calls,
-                                profile.profiles * dom.nodes.len() as u64
+                                (
+                                    actual.1.to_bits(), actual.2.to_bits(), actual.3.to_bits(),
+                                    actual.4.to_bits(), actual.5
+                                ),
+                                (
+                                    expected.1.to_bits(), expected.2.to_bits(), expected.3.to_bits(),
+                                    expected.4.to_bits(), expected.5
+                                )
                             );
-                            assert!(profile.extent_rate_calls <= profile.covered_rate_calls);
                         }
-                        assert!(profile.d_max_bound_answers <= profile.requests);
-                        assert!(profile.saturated_roots <= 1);
-                        assert_eq!(bits(&actual.0.depth), bits(&unprofiled.0.depth));
-                        let expected = reference::solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, hint);
-                        assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
-                        assert_eq!(actual.0.active, expected.0.active);
-                        assert_eq!(actual.0.acc_rates_ready, !lazy_rates || keep_acc);
-                        for (a, b) in [
-                            (&actual.0.thickness, &expected.0.thickness),
-                            (&actual.0.depth, &expected.0.depth),
-                            (&actual.0.cover, &expected.0.cover),
-                            (&actual.0.rate_sm, &expected.0.rate_sm),
-                            (&actual.0.rate_bm, &expected.0.rate_bm),
-                        ] {
-                            assert_eq!(bits(a), bits(b));
-                        }
-                        if actual.0.acc_rates_ready {
-                            assert_eq!(bits(&actual.0.rate_acc), bits(&expected.0.rate_acc));
-                        } else {
-                            assert!(actual.0.rate_acc.is_empty());
-                        }
-                        assert_eq!(actual.0.volume.to_bits(), expected.0.volume.to_bits());
-                        assert_eq!(
-                            (
-                                actual.1.to_bits(),
-                                actual.2.to_bits(),
-                                actual.3.to_bits(),
-                                actual.4.to_bits(),
-                                actual.5
-                            ),
-                            (
-                                expected.1.to_bits(),
-                                expected.2.to_bits(),
-                                expected.3.to_bits(),
-                                expected.4.to_bits(),
-                                expected.5
-                            )
-                        );
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn sorted_active_indices_match_dense_phi_predicate_across_thresholds() {
+        let mut dom = build_line_domain(20, false);
+        for i in 0..dom.phi.len() {
+            dom.phi[i] = (i / 2 + 1) as f64;
+        }
+        dom.phi[0] = -0.0;
+        dom.phi[1] = 0.0;
+        dom.phi[8] = 1.0;
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+
+        for d in [0.0, 1.0, -0.0, 5.0, f64::INFINITY, f64::NAN] {
+            let sparse = prepare_active_indices(&dom, d, &mut scratch);
+            let expected: Vec<_> = dom
+                .phi
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &phi)| (phi <= d).then_some(i))
+                .collect();
+            assert_eq!(scratch.active_indices, expected);
+            assert_eq!(
+                scratch.active,
+                (0..dom.nodes.len()).map(|i| dom.phi[i] <= d).collect::<Vec<_>>()
+            );
+            assert_eq!(
+                sparse,
+                expected.len().saturating_mul(4) < dom.nodes.len().saturating_mul(3)
+            );
+        }
+    }
+
+    #[test]
+    fn nonfinite_phi_uses_dense_active_selection() {
+        let mut dom = build_line_domain(20, false);
+        dom.phi[0] = f64::NEG_INFINITY;
+        dom.phi[1] = f64::INFINITY;
+        dom.phi[2] = f64::from_bits(0x7ff8_0000_0000_1303);
+        dom.phi[3] = f64::from_bits(0xfff8_0000_0000_1303);
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+
+        for d in [0.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            assert!(!prepare_active_indices(&dom, d, &mut scratch));
+            let expected: Vec<_> = dom
+                .phi
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &phi)| (phi <= d).then_some(i))
+                .collect();
+            assert_eq!(scratch.active_indices, expected);
+        }
+    }
+
+    #[test]
+    fn sparse_volume_matches_dense_dot_and_keeps_touched_order() {
+        let dom = build_line_domain(20, false);
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+        scratch.profile = Some(PlasticProfile::default());
+        let shape = build_shape(&dom, dom.phi_min + 12.0, 0.0, &mut scratch, None);
+        let dense_volume = compensated_dot(&shape.depth, &dom.area);
+        assert_eq!(shape.volume.to_bits(), dense_volume.to_bits());
+        assert!(shape.touched_indices.windows(2).all(|pair| pair[0] < pair[1]));
+        assert_eq!(scratch.profile.as_ref().unwrap().sparse_reduction_fallbacks, 0);
+        assert!(scratch.profile.as_ref().unwrap().sparse_active_indices > 0);
+    }
+
+    #[test]
+    fn zero_degree_domain_matches_frozen_reference() {
+        let mut dom = build_line_domain(20, false);
+        dom.indptr.fill(0);
+        dom.nbr.clear();
+        dom.length.clear();
+        dom.nbr_bed.clear();
+        dom.nbr_ocean.clear();
+        let mut scratch = SweepScratch::new(dom.nodes.len());
+        let actual = build_shape(&dom, dom.phi_min + 12.0, 0.0, &mut scratch, None);
+        let expected = reference::build_shape(
+            &dom,
+            dom.phi_min + 12.0,
+            0.0,
+            &mut SweepScratch::new(dom.nodes.len()),
+        );
+        assert_eq!(actual.active, expected.active);
+        assert_eq!(bits(&actual.depth), bits(&expected.depth));
+        assert_eq!(bits(&actual.cover), bits(&expected.cover));
+        assert_eq!(bits(&actual.thickness), bits(&expected.thickness));
+        assert_eq!(actual.volume.to_bits(), expected.volume.to_bits());
     }
 
     #[test]
@@ -2522,7 +2870,7 @@ mod tests {
         let expected = eager.budget_rates(&dom);
 
         let mut lazy = build_shape(&dom, d, 0.0, &mut SweepScratch::new(dom.nodes.len()), None);
-        let first = lazy.upgrade_rates_and_budget(&dom, false);
+        let first = lazy.upgrade_rates_and_budget(&dom, false, true);
         assert!(lazy.rate_acc.is_empty());
         assert!(!lazy.acc_rates_ready);
         assert_eq!(bits(&lazy.rate_sm), bits(&eager.rate_sm));
@@ -2532,7 +2880,7 @@ mod tests {
         assert_eq!(first.2.to_bits(), expected.2.to_bits());
         assert!(lazy.scatter_rates_ready);
 
-        let recovered = lazy.upgrade_rates_and_budget(&dom, true);
+        let recovered = lazy.upgrade_rates_and_budget(&dom, true, true);
         assert_eq!(recovered.0.to_bits(), expected.0.to_bits());
         assert_eq!(recovered.1.to_bits(), expected.1.to_bits());
         assert_eq!(recovered.2.to_bits(), expected.2.to_bits());
@@ -2735,6 +3083,7 @@ mod tests {
             thickness: vec![0.0; n],
             depth: vec![0.0; n],
             cover: vec![1.0; n],
+            touched_indices: (0..n).collect(),
             volume: 0.0,
             rate_acc: dom.bare_acc.clone(),
             rate_sm: dom.bare_sm.clone(),
@@ -2755,10 +3104,55 @@ mod tests {
     }
 
     #[test]
+    fn sparse_budget_reduction_skips_exact_zeros_without_reordering() {
+        let mut dom = build_line_domain(20, false);
+        let n = dom.nodes.len();
+        dom.bare_acc.fill(0.0);
+        dom.bare_sm.fill(0.0);
+        dom.bare_acc[2] = 2.0;
+        dom.bare_sm[2] = 1.0;
+        dom.bare_acc[11] = 3.0;
+        dom.bare_sm[11] = 1.0;
+        let mut shape = IceShape {
+            d: 0.0,
+            active: vec![false; n],
+            thickness: vec![0.0; n],
+            depth: vec![0.0; n],
+            cover: vec![0.0; n],
+            touched_indices: (0..n).collect(),
+            volume: 0.0,
+            rate_acc: vec![0.0; n],
+            rate_sm: vec![0.0; n],
+            rate_bm: vec![0.0; n],
+            scatter_rates_ready: true,
+            acc_rates_ready: true,
+        };
+        shape.cover[3] = 1.0;
+        shape.cover[7] = 0.5;
+        shape.cover[10] = 1.0;
+        shape.rate_acc[3] = 4.0;
+        shape.rate_sm[7] = 2.0;
+        shape.rate_bm[10] = 3.0;
+        let dense = shape.budget_rates(&dom);
+        let (sparse, skipped) = shape.budget_rates_sparse(&dom, true);
+        assert_eq!(sparse.0.to_bits(), dense.0.to_bits());
+        assert_eq!(sparse.1.to_bits(), dense.1.to_bits());
+        assert_eq!(sparse.2.to_bits(), dense.2.to_bits());
+        assert!(skipped > 0);
+
+        shape.cover[0] = 0.0;
+        shape.rate_acc[0] = f64::INFINITY;
+        let dense_nonfinite = shape.budget_rates(&dom);
+        let (sparse_nonfinite, _) = shape.budget_rates_sparse(&dom, true);
+        assert_eq!(sparse_nonfinite.0.is_nan(), dense_nonfinite.0.is_nan());
+    }
+
+    #[test]
     fn audit_off_sweep_matches_audited_sweep() {
         let dom = build_line_domain(20, false);
         let mut without_audit = SweepScratch::new(dom.nodes.len());
         without_audit.active.fill(true);
+        without_audit.active_indices = (0..dom.nodes.len()).collect();
         without_audit.profile = Some(PlasticProfile::default());
         let mut depth_plain = Vec::new();
         let mut cover_plain = Vec::new();
@@ -2769,6 +3163,7 @@ mod tests {
 
         let mut with_audit = SweepScratch::new(dom.nodes.len());
         with_audit.active.fill(true);
+        with_audit.active_indices = (0..dom.nodes.len()).collect();
         with_audit.profile = Some(PlasticProfile::default());
         let mut depth_audit = Vec::new();
         let mut cover_audit = Vec::new();

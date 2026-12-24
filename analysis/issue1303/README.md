@@ -664,3 +664,39 @@ on CL. Every workload's paired range crosses zero, so the comparison does not es
 whole-march speedup. Peak RSS ranged from 0.797–1.390 GB for C and 1.018–1.435 GB for CL; CL
 was higher in 9 of 12 pairs. Process RSS includes allocator effects and is noisy; the retained
 cache capacities measured by the solver profiles are only 2.34–9.50 MB. Swap count was zero.
+
+## M3 sparse geometry gate: CLS versus CL
+
+M3 adds active-node indexing, touched-node geometry cleanup and exact-zero volume/budget
+reduction paths. The dense path remains selectable as `CL`; `CLS` enables sparse geometry and
+the certified sparse reductions. The temporary selector is for issue evaluation and is removed
+in M6.
+
+The Rust dense oracle and optimized variants matched bit-for-bit in the full Rust debug and
+release suites (73/73 each). Seven-repeat captured-kernel runs matched all 24 selected call
+digests for each of the four registered workloads. Full one-step march comparisons also matched
+every ordered call and the resulting world state: 183 step_ice calls for young and mature,
+333 for historical seed-30, and 400 for seed-30 Density-4. See
+`m3-cls-sparse-summary.json` for the checked-in compact scorecard.
+
+Three interleaved whole-march timing pairs per workload were collected with the same loaded
+extension fingerprint and audit/profile disabled. Positive speedup means CLS was faster.
+The user reported other simulations paused, but recorded pre-run load averages were 15.55–25.64
+(1-minute), 18.18–21.95 (5-minute) and 19.20–20.78 (15-minute). These are load-conditioned
+measurements, not contention-free timings. Rayon worker count was left at the runtime default;
+per-process RSS and swap counts were not recorded for this M3 matrix.
+
+| Workload | CL wall median, s | CLS wall median, s | Paired wall speedup median | Paired range |
+|---|---:|---:|---:|---:|
+| Young Density-4 | 36.713 | 36.831 | +0.24% | −1.03% to +1.38% |
+| Mature replacement | 41.315 | 41.718 | −1.53% | −2.08% to +0.26% |
+| Seed-30 historical | 48.882 | 49.870 | −2.02% | −2.11% to −1.84% |
+| Seed-30 Density-4 | 300.307 | 301.158 | −0.59% | −1.01% to −0.23% |
+
+The sparse rung did not demonstrate a repeatable whole-march win and is not eligible for
+production promotion on this evidence. The implementation remains available for M4's compatible
+repair experiment and the planned leave-one-out evaluation. An opt-in mature profile showed
+16 sparse active-index selections and one dense selection across 17 profiles for the largest
+body, with 20,157 active nodes across those profiles and 487,522 exact-zero budget terms skipped;
+the instrumentation was disabled for the timing runs. The sampled body counters are recorded in
+`m3-cls-profile-summary.json`.
