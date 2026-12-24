@@ -14,6 +14,44 @@ def _reducer():
     return module
 
 
+def _extractor():
+    path = Path(__file__).resolve().parents[2] / "bin/debug/extract_issue1303_profile.py"
+    spec = importlib.util.spec_from_file_location("extract_issue1303_profile", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _profile_run(arm="C"):
+    build = {
+        "source_revision": "candidate-rev",
+        "rust_source_tree_sha256": "tree-sha",
+        "extension_sha256": "extension-sha",
+        "selected_arm": arm,
+    }
+    capture_identity = "capture-sha"
+    profile_run = {
+        "run_id": "run-123",
+        "source_revision": build["source_revision"],
+        "rust_source_tree_sha256": build["rust_source_tree_sha256"],
+        "extension_sha256": build["extension_sha256"],
+        "selected_arm": arm,
+        "capture_identity": capture_identity,
+    }
+    return {
+        "build": build,
+        "capture_identity": capture_identity,
+        "runtime": {"profile_enabled": True, "audit_enabled": False},
+        "profile_run": profile_run,
+    }
+
+
+def _profile_marker(run):
+    import json
+
+    return "MANTLE_BLOOM_ISSUE1303_PROFILE_RUN " + json.dumps(run["profile_run"], sort_keys=True)
+
+
 def test_body_effort_ceiling_caps_sequential_worker_waves_by_solve_wall():
     reducer = _reducer()
     # 1,000 bodies each have 1 ms of worker effort. With ten workers, 100 sequential
@@ -76,13 +114,9 @@ def test_reducer_rejects_audit_shadow_work(tmp_path):
 
 
 def test_extractor_rejects_audit_enabled_profile_run(tmp_path):
-    import importlib.util
     import json
 
-    path = Path(__file__).resolve().parents[2] / "bin/debug/extract_issue1303_profile.py"
-    spec = importlib.util.spec_from_file_location("extract_issue1303_profile", path)
-    extractor = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(extractor)
+    extractor = _extractor()
     run_path = tmp_path / "run.json"
     run_path.write_text(json.dumps({
         "runtime": {"profile_enabled": True, "audit_enabled": True},
@@ -93,31 +127,55 @@ def test_extractor_rejects_audit_enabled_profile_run(tmp_path):
 
 
 def test_extractor_accepts_the_requested_c_profile_arm(tmp_path):
-    import importlib.util
     import json
 
-    path = Path(__file__).resolve().parents[2] / "bin/debug/extract_issue1303_profile.py"
-    spec = importlib.util.spec_from_file_location("extract_issue1303_profile", path)
-    extractor = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(extractor)
+    extractor = _extractor()
     run_path = tmp_path / "run.json"
-    run_path.write_text(json.dumps({
-        "runtime": {"profile_enabled": True, "audit_enabled": False},
-        "build": {"selected_arm": "C"},
-    }))
-    extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "C")
+    run = _profile_run()
+    run_path.write_text(json.dumps(run))
+    extractor.validate_profile_run(run, run_path, "C")
     with pytest.raises(ValueError, match="expected the R implementation"):
-        extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "R")
+        extractor.validate_profile_run(run, run_path, "R")
 
 
-def test_extractor_accepts_bench_run_without_runtime_block(tmp_path):
-    import importlib.util
+def test_extractor_rejects_bench_run_without_runtime_block(tmp_path):
     import json
 
-    path = Path(__file__).resolve().parents[2] / "bin/debug/extract_issue1303_profile.py"
-    spec = importlib.util.spec_from_file_location("extract_issue1303_profile", path)
-    extractor = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(extractor)
+    extractor = _extractor()
     run_path = tmp_path / "bench.json"
     run_path.write_text(json.dumps({"build": {"selected_arm": "C"}, "step_ice": []}))
-    extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "C")
+    with pytest.raises(ValueError, match="profile enabled with audit disabled"):
+        extractor.validate_profile_run(json.loads(run_path.read_text()), run_path, "C")
+
+
+def test_extractor_rejects_mismatched_profile_log_and_bench_json(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run_path = tmp_path / "bench.json"
+    run = _profile_run("C")
+    run_path.write_text(json.dumps(run))
+    mismatched = _profile_run("R")
+    profile_path = tmp_path / "profile.log"
+    profile_path.write_text(_profile_marker(mismatched) + "\n")
+
+    with pytest.raises(ValueError, match="profile stream identity"):
+        extractor.extract(profile_path, "mismatched", [], run_path, "C")
+
+
+def test_extractor_rejects_missing_c_specific_profile_counters(tmp_path):
+    import json
+
+    extractor = _extractor()
+    run_path = tmp_path / "bench.json"
+    run = _profile_run("C")
+    run_path.write_text(json.dumps(run))
+    profile_path = tmp_path / "profile.log"
+    profile_path.write_text("\n".join((
+        _profile_marker(run),
+        "[ice-profile-body] body=0 nodes=1 PlasticProfile { shadow_ns: 0, shadow_edges: 0 }",
+        "MANTLE_BLOOM_ICE_PROFILE setup_us=0 solve_us=1 domain_gather_us=0 rayon_workers=1",
+    )))
+
+    with pytest.raises(ValueError, match="missing C-specific profile counters"):
+        extractor.extract(profile_path, "missing-counters", [], run_path, "C")

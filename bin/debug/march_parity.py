@@ -43,6 +43,7 @@ import struct
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, os.environ.get(
@@ -637,10 +638,31 @@ def cmd_bench(args) -> None:
          "step_years": manifest.get("step_years"), "controls": manifest["controls"],
          "sha256": manifest["sha256"]}, sort_keys=True, separators=(",", ":")
     ).encode()).hexdigest()
+    runtime = {
+        "profile_enabled": os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1",
+        "audit_enabled": (os.environ.get("MANTLE_BLOOM_ICE_PROFILE") == "1"
+                          and os.environ.get("MANTLE_BLOOM_ICE_AUDIT", "1") != "0"),
+        "rayon_num_threads": os.environ.get("RAYON_NUM_THREADS"),
+    }
+    profile_run = {
+        "run_id": uuid.uuid4().hex,
+        "source_revision": build["source_revision"],
+        "rust_source_tree_sha256": build["rust_source_tree_sha256"],
+        "extension_sha256": build["extension_sha256"],
+        "selected_arm": build["selected_arm"],
+        "capture_identity": capture_identity,
+    }
+    # This marker is written to the same stderr stream as the Rust body profiles. The
+    # extractor checks it against the benchmark JSON to reject stale or cross-arm logs.
+    if runtime["profile_enabled"]:
+        print("MANTLE_BLOOM_ISSUE1303_PROFILE_RUN " + json.dumps(profile_run, sort_keys=True),
+              file=sys.stderr, flush=True)
     result = {"build": build, "controls": manifest["controls"],
               "capture_identity": capture_identity,
               "capture_sha256": manifest["sha256"],
               "capture_warmup_steps": manifest.get("warmup_steps"),
+              "runtime": runtime,
+              "profile_run": profile_run if runtime["profile_enabled"] else None,
               "step_ice": _bench_step_ice(capture, args.repeat),
               "ocean_mask": _bench_masks(capture, args.repeat)}
     if args.out:

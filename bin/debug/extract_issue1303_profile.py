@@ -39,6 +39,18 @@ FIELD_RE = re.compile(r"([a-z][a-z0-9_]*): (\[[^\]]*\]|[^,}]+)")
 OUTER_RE = re.compile(r"MANTLE_BLOOM_ICE_PROFILE (setup_us=.*)")
 BODY_RE = re.compile(r"\[ice-profile-body\] body=(\d+) nodes=(\d+) PlasticProfile \{(.*)\}")
 OUTER_FIELD_RE = re.compile(r"([a-z][a-z0-9_]*)=(\d+)")
+RUN_RE = re.compile(r"^MANTLE_BLOOM_ISSUE1303_PROFILE_RUN (\{.*\})$")
+C_PROFILE_FIELDS = {
+    "unupgraded_rate_ns",
+    "scalar_geometry_rebuilds",
+    "scalar_geometry_rebuilds_by_phase",
+    "budget_cache_hits",
+    "budget_reductions",
+    "final_budget_cache_hits",
+    "final_budget_reductions",
+    "peak_working_shape_capacity_bytes",
+    "peak_scratch_growth_bytes",
+}
 
 
 def parse_fields(text: str) -> dict:
@@ -75,19 +87,44 @@ def speculation_critical_path_ceiling(per_body: list[dict], solve_wall_ns: int) 
 
 def validate_profile_run(run: dict, run_path: Path, expected_arm: str = "R") -> None:
     runtime = run.get("runtime")
-    # `bench` records body profiles in its paired log, but older output omits a runtime block.
-    # In that schema, the caller's profile log and the zero-shadow check below are the proof.
-    if runtime is not None and (
-        runtime.get("profile_enabled") is not True or runtime.get("audit_enabled") is not False
+    if (
+        not isinstance(runtime, dict)
+        or runtime.get("profile_enabled") is not True
+        or runtime.get("audit_enabled") is not False
     ):
         raise ValueError(f"{run_path}: expected profile enabled with audit disabled")
     if run.get("build", {}).get("selected_arm") != expected_arm:
         raise ValueError(f"{run_path}: expected the {expected_arm} implementation")
+    profile_run = run.get("profile_run")
+    if not isinstance(profile_run, dict) or not profile_run.get("run_id"):
+        raise ValueError(f"{run_path}: missing profile stream identity")
+    build = run["build"]
+    expected_identity = {
+        "run_id": profile_run["run_id"],
+        "source_revision": build.get("source_revision"),
+        "rust_source_tree_sha256": build.get("rust_source_tree_sha256"),
+        "extension_sha256": build.get("extension_sha256"),
+        "selected_arm": build.get("selected_arm"),
+        "capture_identity": run.get("capture_identity"),
+    }
+    if profile_run != expected_identity:
+        raise ValueError(f"{run_path}: profile stream identity does not match benchmark build/capture")
+
+
+def validate_profile_stream(path: Path, run: dict, run_path: Path, expected_arm: str) -> None:
+    markers = []
+    for line in path.read_text().splitlines():
+        match = RUN_RE.match(line)
+        if match:
+            markers.append(json.loads(match.group(1)))
+    if len(markers) != 1 or markers[0] != run["profile_run"]:
+        raise ValueError(f"{path}: profile stream identity does not match {run_path}")
 
 
 def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_arm: str = "R") -> dict:
     run = json.loads(run_path.read_text())
     validate_profile_run(run, run_path, expected_arm)
+    validate_profile_stream(path, run, run_path, expected_arm)
     calls = []
     bodies = []
     def finish_call(outer: dict) -> None:
@@ -96,6 +133,14 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             raise ValueError(f"{path}: outer profile record has no body profiles")
         if any(body.get("shadow_ns", 0) != 0 or body.get("shadow_edges", 0) != 0 for body in bodies):
             raise ValueError(f"{path}: audit shadow data present in audit-off profile")
+        if expected_arm in ("C", "CL"):
+            for index, body in enumerate(bodies):
+                missing = C_PROFILE_FIELDS - body.keys()
+                if missing:
+                    raise ValueError(
+                        f"{path}: body {index} is missing {expected_arm}-specific profile counters: "
+                        f"{', '.join(sorted(missing))}"
+                    )
         workers = outer["rayon_workers"]
         per_body = [arm_work(body) for body in bodies]
         keys = per_body[0]
@@ -111,12 +156,18 @@ def extract(path: Path, name: str, timings: list[str], run_path: Path, expected_
             ),
             "max_body_cache_capacity_bytes": max(b["peak_shape_capacity_bytes"] for b in bodies),
             "summed_body_cache_capacity_bytes": sum(b["peak_shape_capacity_bytes"] for b in bodies),
-            "max_body_scalar_geometry_rebuilds": max(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
-            "sum_body_scalar_geometry_rebuilds": sum(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
-            "sum_body_budget_cache_hits": sum(b.get("budget_cache_hits", 0) for b in bodies),
-            "sum_body_budget_reductions": sum(b.get("budget_reductions", 0) for b in bodies),
-            "sum_body_final_budget_cache_hits": sum(b.get("final_budget_cache_hits", 0) for b in bodies),
-            "sum_body_final_budget_reductions": sum(b.get("final_budget_reductions", 0) for b in bodies),
+            "max_body_scalar_geometry_rebuilds": max(b["scalar_geometry_rebuilds"] for b in bodies)
+                if expected_arm in ("C", "CL") else max(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
+            "sum_body_scalar_geometry_rebuilds": sum(b["scalar_geometry_rebuilds"] for b in bodies)
+                if expected_arm in ("C", "CL") else sum(b.get("scalar_geometry_rebuilds", 0) for b in bodies),
+            "sum_body_budget_cache_hits": sum(b["budget_cache_hits"] for b in bodies)
+                if expected_arm in ("C", "CL") else sum(b.get("budget_cache_hits", 0) for b in bodies),
+            "sum_body_budget_reductions": sum(b["budget_reductions"] for b in bodies)
+                if expected_arm in ("C", "CL") else sum(b.get("budget_reductions", 0) for b in bodies),
+            "sum_body_final_budget_cache_hits": sum(b["final_budget_cache_hits"] for b in bodies)
+                if expected_arm in ("C", "CL") else sum(b.get("final_budget_cache_hits", 0) for b in bodies),
+            "sum_body_final_budget_reductions": sum(b["final_budget_reductions"] for b in bodies)
+                if expected_arm in ("C", "CL") else sum(b.get("final_budget_reductions", 0) for b in bodies),
             "sum_scalar_geometry_rebuilds_by_phase": [
                 sum(b.get("scalar_geometry_rebuilds_by_phase", [0] * 6)[i] for b in bodies)
                 for i in range(6)
