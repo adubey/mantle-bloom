@@ -67,6 +67,9 @@ A prepared lesson is still the model's own result, and it keeps these limits:
   from a clean checkout and refuses to write one that missed its fixed rules. `--verify` rebuilds it and compares
   numbers to a relative tolerance of 1e-9; that proves the file reproduces, not that the physics is right (the
   ledger-closure and atmosphere-budget tests in `test_reservoirs.py` and `test_reservoir_run.py` do that).
+- **One command rebuilds every stored lesson world.** `bin/debug/regenerate_lesson_worlds.py` builds Earth from
+  ETOPO (`--new-etopo` downloads it again), generates the made-up planet, settles both, rebuilds both datasets and
+  repaints their pictures. It changes the repository only after every build has passed, and uploads nothing.
 - **A change to the engine makes it stale, and CI says so.** The dataset stores a fingerprint of the engine files
   its numbers depend on (`lesson_water.FINGERPRINT_MANIFEST`). `test_lesson_water.py` recomputes it, so a pull
   request that touches one of those files must rebuild the dataset in the same pull request, or take the file
