@@ -256,12 +256,28 @@ def test_resolved_data_file_does_not_hide_an_unresolvable_one(fake_repo):
     assert _change_data(fake_repo) == _ALL
 
 
+@pytest.mark.parametrize("committed", [True, False], ids=["committed", "staged"])
+def test_renamed_data_file_still_selects_the_old_names_readers(fake_repo, committed):
+    _write(fake_repo / "backend/app/data/old.json", '{"plates": 16}\n')
+    _write(fake_repo / "backend/app/d.py", 'PATH = "old.json"\n')
+    _write(fake_repo / "backend/unit_tests/test_d.py", "from app import d\n")
+    _add_readers(fake_repo, c='PATH = "old.json"\n')
+    base = _git(fake_repo, "rev-parse", "HEAD").strip()
+    _git(fake_repo, "mv", "backend/app/data/old.json", "backend/app/data/new.json")
+    (fake_repo / "backend/app/c.py").write_text('PATH = "new.json"\n')
+    _git(fake_repo, "add", "-A")
+    if committed:
+        _git(fake_repo, "commit", "-q", "-m", "rename")
+    assert _affected(_run(fake_repo, "--base", base)) == {"unit_tests/test_c.py", "unit_tests/test_d.py"}
+
+
 def test_every_data_file_has_a_reader():
     """A data file the selector can't trace runs the whole suite on every push that touches it."""
     selector = _load_selector()
     app_files = sorted(selector.APP_DIR.rglob("*.py"))
     test_files = sorted(selector.TESTS_DIR.glob("test_*.py"))
-    data = [f for f in (selector.APP_DIR / "data").rglob("*") if f.is_file()]
+    # tracked files only: a stray .DS_Store is nobody's data
+    data = [REPO_ROOT / line for line in _git(REPO_ROOT, "ls-files", "backend/app/data").splitlines()]
     assert data
     assert [f.name for f in data if not selector.data_readers(f, app_files, test_files)] == []
 

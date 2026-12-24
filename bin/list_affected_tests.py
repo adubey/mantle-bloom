@@ -100,16 +100,15 @@ def changed_backend_files(base: str) -> set[Path]:
     paths = ["backend/app", "backend/rust", "backend/unit_tests"] + [
         str(f.relative_to(REPO_ROOT)) for f in sorted(FULL_SUITE_FILES | set(EXTRA_TEST_DEPENDENCIES))
     ]
-    committed = run_git("diff", "--name-only", base, "HEAD", "--", *paths)
-    working_tree = run_git("status", "--porcelain", "--untracked-files=all", "--", *paths)
+    # --no-renames: a module still reading the old name of a renamed data file has to be found
+    committed = run_git("diff", "--name-only", "--no-renames", base, "HEAD", "--", *paths)
+    working_tree = run_git("status", "--porcelain", "--no-renames", "--untracked-files=all", "--", *paths)
     for line in committed.splitlines():
         if line.strip():
             changed.add(REPO_ROOT / line.strip())
     for line in working_tree.splitlines():
-        # e.g. " M backend/app/world.py", "?? backend/app/new_file.py", "R  old -> new"
+        # e.g. " M backend/app/world.py", "?? backend/app/new_file.py"
         path_part = line[3:].strip()
-        if "->" in path_part:
-            path_part = path_part.split("->", 1)[1].strip()
         if path_part:
             changed.add(REPO_ROOT / path_part)
     return changed
@@ -243,8 +242,11 @@ def names_file(path: Path, name: str) -> bool:
     of a path. Comments and docstrings don't count (#1309): a module that only mentions a data
     file would pass for its reader and hide that the real one wasn't found. A file that doesn't
     parse names nothing here; main() handles parse errors itself."""
+    text = path.read_text()
+    if name not in text:
+        return False  # skips parsing nearly every file; a parse of each takes seconds
     try:
-        tree = ast.parse(path.read_text(), filename=str(path))
+        tree = ast.parse(text, filename=str(path))
     except SyntaxError:
         return False
     # a string that is a whole statement is a docstring or a commented-out block
