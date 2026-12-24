@@ -8,7 +8,7 @@ import { IntroScreen } from "../Intro";
 import { t } from "../i18n";
 import type { WaterView } from "./useWater";
 import { WATER_PLANETS, type WaterPlanet } from "./waterModel";
-import { PLANET_HELP, PLANET_NAME } from "./waterText";
+import { PLANET_HELP, PLANET_NAME, PLANET_PICTURE } from "./waterText";
 
 // `refocus`: the student has just chosen a planet, which restarts this screen's session and so replaces its buttons; the
 // chosen one gets the focus back, so a keyboard user is not sent to the top of the page.
@@ -24,7 +24,7 @@ export function Intro({ water, planet, onPlanet, onStart, refocus }: { water: Wa
       onRetry={water.incompatible ? water.reload : water.retry} onStart={onStart}>
       <section ref={choiceRef} className="lesson-planet-choice" aria-labelledby="water-planet-title">
         <h2 id="water-planet-title">{t("water.planet.title")}</h2>
-        <Choices options={WATER_PLANETS.map((id) => ({ id, label: PLANET_NAME[id] }))} value={planet} onChange={onPlanet} />
+        <Choices options={WATER_PLANETS.map((id) => ({ id, label: PLANET_NAME[id], picture: PLANET_PICTURE[id] }))} value={planet} onChange={onPlanet} />
         <p className="lesson-note" role="status">{t(PLANET_HELP[planet])}</p>
       </section>
     </IntroScreen>

@@ -111,4 +111,6 @@ export const MOUTH_TEXT: Record<"ocean" | "lake" | "other", MessageKey> = {
 
 // The planet choice on the opening screen, and what each planet is.
 export const PLANET_NAME = { earth: "water.planet.earth", made_up: "water.planet.madeUp" } as const satisfies Record<WaterPlanet, MessageKey>;
+// The still pictures of the two planets (bin/debug/render_water_planets.ts), shown beside the choice.
+export const PLANET_PICTURE = { earth: "/water-lesson/planet-earth.png", made_up: "/water-lesson/planet-made-up.png" } as const satisfies Record<WaterPlanet, string>;
 export const PLANET_HELP = { earth: "water.planet.earthHelp", made_up: "water.planet.madeUpHelp" } as const satisfies Record<WaterPlanet, MessageKey>;

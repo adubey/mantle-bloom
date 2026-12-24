@@ -240,11 +240,16 @@ function stageFor(index: number): TableColumns {
   }
 }
 
+// The row whose breakdown was opened last and is still open: the Set remembers the order rows were opened in. The arrows are
+// drawn in the step that reads the flows and in Explore (where they change with the sunlight), not in the steps between, where
+// they would sit over the question being asked.
+const lastOpened = (expanded: ReadonlySet<ReservoirId>): ReservoirId | null => [...expanded].pop() ?? null;
+
 // The planet, where the step shows it: while it loads a short note, and if it cannot be had (it failed, or it came from another
 // version of the data than the numbers) a note that the lesson goes on without it.
 function MapSlot({ view, run, work }: { view: WaterMapView; run: WaterRun; work: Workbook }) {
   if (view.map && view.map.fingerprint === run.dataset.fingerprint) {
-    return <WaterMap map={view.map} run={run} selected={work.selected} onSelect={work.index <= READ ? work.select : undefined} />;
+    return <WaterMap map={view.map} run={run} selected={work.selected} onSelect={work.index <= READ ? work.select : undefined} flow={work.index === READ || work.index === EXPLORE ? lastOpened(work.expanded) : null} />;
   }
   if (view.map || view.failed) {
     return (

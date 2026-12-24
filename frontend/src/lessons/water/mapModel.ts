@@ -7,10 +7,10 @@ import { getRenderTransform, latLonToXyz, matApply, matTranspose, unproject, typ
 import type { ReservoirId } from "./waterModel";
 
 export const CLASS_OCEAN = 0;
-const CLASS_LAND = 1;
+export const CLASS_LAND = 1;
 export const CLASS_ICE = 2;
 export const CLASS_FIRST_LAKE = 3;
-const OUTSIDE = 255; // a pixel off the globe's silhouette
+export const OUTSIDE = 255; // a pixel off the globe's silhouette
 const RIVER_UNIT_DEG = 0.1;
 const DEG = Math.PI / 180;
 
@@ -285,12 +285,12 @@ export interface PaintOptions {
   selected: Feature | null;
   // The selection is the whole reservoir (every lake, every river), not the one feature named by `selected`.
   whole?: boolean;
+  // The class under every pixel, if the caller already has it (see classGrid); else it is worked out here.
+  cells?: Uint8Array;
 }
 
-// The planet as RGBA pixels (a size x size square): each pixel on the globe takes the class of the raster cell under it,
-// the coast is a light line where ocean meets anything else, and the selection's cells are brightened while everything else is dimmed. Pixels off the
-// globe stay transparent. The rivers are stroked over this by the page, because they are thinner than a cell.
-export function paintGlobe(map: WaterMapData, { size, projection, rotation, selected, whole = false }: PaintOptions): Uint8ClampedArray<ArrayBuffer> {
+// The class of the raster cell under each pixel of a size x size picture of the planet (OUTSIDE off the globe).
+export function classGrid(map: WaterMapData, size: number, projection: Projection, rotation: Mat3): Uint8Array {
   const transform = getRenderTransform(projection, size, size);
   const inverse = matTranspose(rotation);
   const cells = new Uint8Array(size * size).fill(OUTSIDE);
@@ -301,6 +301,13 @@ export function paintGlobe(map: WaterMapData, { size, projection, rotation, sele
       cells[py * size + px] = classAtXyz(map, matApply(inverse, latLonToXyz(onGlobe[0], onGlobe[1])));
     }
   }
+  return cells;
+}
+
+// The planet as RGBA pixels (a size x size square): each pixel on the globe takes the class of the raster cell under it,
+// the coast is a light line where ocean meets anything else, and the selection's cells are brightened while everything else is dimmed. Pixels off the
+// globe stay transparent. The rivers are stroked over this by the page, because they are thinner than a cell.
+export function paintGlobe(map: WaterMapData, { size, projection, rotation, selected, whole = false, cells = classGrid(map, size, projection, rotation) }: PaintOptions): Uint8ClampedArray<ArrayBuffer> {
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {

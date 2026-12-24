@@ -9,8 +9,9 @@ import { rotationForCenter, type Mat3, type Vec3 } from "../../rotation";
 import { useRotationDrag } from "../../rotationDrag";
 import { ScreenProjector, trueLatLonDegAt } from "../../screenProjector";
 import { formatNumber, t } from "../i18n";
+import { findAnchors, flowArrows, type Arrow } from "./flowArrows";
 import {
-  bestViewCentre, defaultFeature, lakeCentre, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, stepFeature,
+  bestViewCentre, classGrid, defaultFeature, lakeCentre, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, stepFeature,
   ICE_RGB, LAKE_RGB, LAND_RGB, OCEAN_RGB, type Feature, type WaterMapData,
 } from "./mapModel";
 import { flowText, MAP_KIND_TEXT, MOUTH_TEXT } from "./waterText";
@@ -83,11 +84,60 @@ function Info({ map, run, feature, whole }: { map: WaterMapData; run: WaterRun; 
   }
 }
 
-function draw(canvas: HTMLCanvasElement | null, map: WaterMapData, run: WaterRun, rotation: Mat3, selected: Feature | null, whole: boolean) {
+// One arrow: a gentle curve with a head, in the selection's gold on a dark edge so it reads on ocean, land and ice alike, and
+// the path's name and share at its middle. Its width is the path's share of the reservoir's outflow.
+function drawArrow(ctx: CanvasRenderingContext2D, arrow: Arrow, index: number) {
+  const [x1, y1] = arrow.from;
+  const [x2, y2] = arrow.to;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const length = Math.hypot(dx, dy);
+  // The curve bows to one side by a sixth of its length.
+  const cx = (x1 + x2) / 2 - (dy / length) * (length / 6);
+  const cy = (y1 + y2) / 2 + (dx / length) * (length / 6);
+  const width = 2 + 5 * arrow.share;
+  const angle = Math.atan2(y2 - cy, x2 - cx);
+  const head = 7 + 4 * arrow.share;
+  const stroke = (colour: string, extra: number) => {
+    ctx.strokeStyle = colour;
+    ctx.fillStyle = colour;
+    ctx.lineWidth = width + extra;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2 - Math.cos(angle) * head * 0.6, y2 - Math.sin(angle) * head * 0.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    for (const side of [-1, 1]) ctx.lineTo(x2 - Math.cos(angle) * head - side * Math.sin(angle) * head * 0.6 - extra * Math.cos(angle) * 0.5, y2 - Math.sin(angle) * head + side * Math.cos(angle) * head * 0.6 - extra * Math.sin(angle) * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  };
+  ctx.save();
+  ctx.lineCap = "round";
+  stroke("rgba(10, 20, 35, 0.9)", 3);
+  stroke(`rgb(${SELECTED_RGB})`, 0);
+  // The name sits towards the head, where arrows that leave one place have spread apart, and each arrow's name is a line higher
+  // than the last, so two names are not written over each other.
+  const at = 0.62;
+  const lx = (1 - at) * (1 - at) * x1 + 2 * (1 - at) * at * cx + at * at * x2;
+  const ly = (1 - at) * (1 - at) * y1 + 2 * (1 - at) * at * cy + at * at * y2 - 8 - 13 * (index % 3);
+  const label = t("water.map.arrow", { label: t(flowText(arrow.key)), share: formatNumber(100 * arrow.share, 0) });
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(10, 20, 35, 0.9)";
+  ctx.strokeText(label, lx, ly);
+  ctx.fillStyle = "#fff";
+  ctx.fillText(label, lx, ly);
+  ctx.restore();
+}
+
+function draw(canvas: HTMLCanvasElement | null, map: WaterMapData, run: WaterRun, rotation: Mat3, selected: Feature | null, whole: boolean, flow: ReservoirId | null) {
   const ctx = canvas?.getContext("2d");
   if (!canvas || !ctx) return;
   ctx.clearRect(0, 0, SIZE, SIZE);
-  ctx.putImageData(new ImageData(paintGlobe(map, { size: SIZE, projection: "globe", rotation, selected, whole }), SIZE, SIZE), 0, 0);
+  const cells = classGrid(map, SIZE, "globe", rotation);
+  ctx.putImageData(new ImageData(paintGlobe(map, { size: SIZE, projection: "globe", rotation, selected, whole, cells }), SIZE, SIZE), 0, 0);
   const projector = new ScreenProjector("globe", rotation, SIZE, SIZE);
   const stop = nearestStop(run.sunlight, Object.keys(map.flows).map(Number));
   const weights = riverWeights(map, stop);
@@ -110,6 +160,10 @@ function draw(canvas: HTMLCanvasElement | null, map: WaterMapData, run: WaterRun
       ctx.stroke();
     }
   }
+  if (flow !== null) {
+    const anchors = findAnchors(map, cells, SIZE, rotation);
+    flowArrows(flow, run.rows[flow].components, anchors).forEach((arrow, index) => drawArrow(ctx, arrow, index));
+  }
 }
 
 function traceRiver(ctx: CanvasRenderingContext2D, projector: ScreenProjector, segments: [Vec3, Vec3][], colour: string, width: number) {
@@ -131,9 +185,11 @@ export interface WaterMapProps {
   // The reservoir the table has selected, and how to select one; both absent in a step where the table does not select.
   selected?: ReservoirId | null;
   onSelect?: (id: ReservoirId) => void;
+  // The reservoir whose "Where does it go?" is open (the one opened last, if several are): an arrow is drawn for each path its water leaves by.
+  flow?: ReservoirId | null;
 }
 
-export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps) {
+export function WaterMap({ map, run, selected = null, onSelect, flow = null }: WaterMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [rotation, setRotation] = useState<Mat3>(() => {
     const [lat, lon] = bestViewCentre(map);
@@ -149,7 +205,7 @@ export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps)
   // The table's row, not a feature the student picked, is what is selected: the whole reservoir is lit (every lake, every river).
   const whole = !!onSelect && !own && active !== null;
 
-  const redraw = (view: Mat3) => draw(canvasRef.current, map, run, view, active, whole);
+  const redraw = (view: Mat3) => draw(canvasRef.current, map, run, view, active, whole, flow);
   useEffect(() => { redraw(rotation); }); // every render: the selection, the stop and the turn all change the picture
 
   // The picture is as wide as the section it sits in (up to its own size), measured on the section and not on the
@@ -210,6 +266,7 @@ export function WaterMap({ map, run, selected = null, onSelect }: WaterMapProps)
         <span className="lesson-planet-land"><span className="lesson-planet-swatch" style={{ background: `rgb(${LAND_RGB.join(",")})` }} aria-hidden="true" /> {t(MAP_KIND_TEXT.land)}</span>
       </div>
       <p className="lesson-planet-info" role="status" aria-live="polite"><Info map={map} run={run} feature={active} whole={whole} /></p>
+      {flow !== null && <p className="lesson-note">{t("water.map.arrows")}</p>}
       <p className="lesson-note">{t("water.map.note")}</p>
     </section>
   );

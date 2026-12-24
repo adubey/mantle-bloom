@@ -213,7 +213,7 @@ Dockerfile copies whole. The measuring script pauses 11 seconds between groups o
 
 `browser_walkthrough.py` starts its own hosted process and its own headless Firefox (a throwaway profile, free ports), then walks
 the lesson on both planets at 1200 px and 420 px: the opening screen with the planet choice, then each of the six steps, plus
-Explore at -4% sunlight (48 screenshots). Its report is `browser_walkthrough.json`. At milestone 12:
+Explore at -4% sunlight. Its report is `browser_walkthrough.json` (108 screenshots since milestone 13, which added a 1440 x 780 laptop window and a shot for each reservoir; the figures below are milestone 12's, at two widths). At milestone 12:
 
 - Every step was reached on both planets at both widths; the page never scrolled sideways.
 - The planet picture is on screen at steps 1, 2, 4 and 6 and is painted (73% of its canvas is globe); it is absent at steps 3 and 5,
@@ -297,3 +297,39 @@ status in words, so nothing here is assumed.
 predate that default (#1285) and carry 0.0, like Earth, so the planet runs with no groundwater bypass and there is no
 bypass-active row text to test. (2) The rule's land share was checked on the saved world (42.9%); after settling, with sea level at -173 m, it is 45.1%,
 just over the rule's bound. Both go to the owner with the settled-Earth checkpoint.
+
+## The owner's second round of demo notes (milestones 13 to 15)
+
+The owner ran the hosted demo and gave five notes. All five are in this PR.
+
+1. **A static picture of each planet at the choice** (`frontend/public/water-lesson/planet-earth.png`, `planet-made-up.png`, 6.3 and 5.1 KB).
+   `bin/debug/render_water_planets.ts` paints each committed dataset's map with the lesson's own `paintGlobe` at the view the lesson
+   opens on. A test decodes each checked-in PNG and compares it pixel for pixel with a fresh painting of the committed dataset,
+   so a rebuilt dataset fails the test until the pictures are rerun.
+2. **The whole reservoir lights up when its row is selected.** The ocean was the only one that showed: ice is white and cannot be
+   made brighter, a lake or river is thin. Now the selection is brightened and every other cell darkened to 55% (`DIM`); a lake
+   row rings every lake and a river row draws every river in gold. A single feature the student picks on the planet is lit alone.
+3. **Arrows for "Where does it go?"** (`flowArrows.ts`). One arrow per flow path of the row opened last, thicker for a bigger share
+   and labelled with the path's name and share. Where each kind of place is in view comes from the painted grid (the middle of the
+   visible ocean, land or ice, the biggest visible lake, a point on the biggest visible river). They are schematic and the page
+   says so; a path to the far side is not drawn. They are drawn in step 2 and in Explore, not over the prediction question.
+4. **The table is under Back and Next.** The wizard's right column is wider (360 to 560 px) and holds the step box, then the table;
+   the planet is the stage at every step. At 1440 x 780 (a 695 px window) the table starts inside the window at steps 1 to 3
+   (top at 215, 388 and 412 px, with Next above it at 123, 296 and 320 px). It does **not** at step 4, where the prediction,
+   the slider and the new-estimate box make the box taller (table top 762 px, Next at 670 px); at 1200 x 1000 it starts at 823 px,
+   inside a 915 px window.
+5. **Step 3 no longer asks for division.** Each reservoir gets a choice of five ranges (days or weeks, months to a few years, decades,
+   centuries, thousands of years) and is told "Right range", "One range away" or "Further off" beside the model's time. The stuck
+   page: the new-estimate box (and the old estimate boxes) were `type="number"` inputs, which discard a number written with a
+   thousands separator, and the table writes the ocean's time as "2,710". A student who typed what they saw had an empty box and a
+   disabled Next. The new-estimate box is now a text box that reads "2,280". I did not reproduce the stuck page in a browser before
+   changing it; the diagnosis is from how number inputs treat a comma and is covered by a test that fails with a number box.
+
+**Measured at this head.** The browser walkthrough reached every step on both planets at 1200, 1440 and 420 px (108 screenshots), with
+no failed click and no sideways scrolling. The lesson's test file ran one test at a time (48 tests, 370 MB peak); the whole file
+failed earlier because a failing assertion that compared a page element made Node print the page's whole object graph, which
+stalled and used over 1.5 GB (the assertion is fixed). The whole file runs in GitHub CI.
+
+**Where the choices were mine.** The ranges' limits (0.1, 10, 100 and 1,000 years) are round numbers, not measured; the settled
+Earth's ice is 1,049 years, so a student who says "centuries" is told "One range away", not "wrong". The arrows' anchors are
+schematic positions, not routes. The 0.55 dimming and the 140 px pictures were chosen by eye from the screenshots.

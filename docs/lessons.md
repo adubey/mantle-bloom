@@ -99,18 +99,25 @@ A prepared lesson is still the model's own result, and it keeps these limits:
 `frontend/src/lessons/water/` is the page; `waterModel.ts` holds the arithmetic, `useWater.ts` asks for the prepared
 answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are worth keeping if it is changed:
 
-- **The student's arithmetic is done on the unrounded numbers** (stored volume divided by annual outflow, a 365.25-day
-  year) and shown to the precision the dataset was validated at, so a difference the student cannot see is called
-  "about the same" and not a direction.
-- **The model's times stay off screen until the student has made their own.** The table's columns appear as the steps
-  reach them, and the estimate boxes accept any positive number: nothing is scored, and a wrong answer never holds a
-  student back. A reservoir with no calculated time has no box and says why in words.
+- **The model's times are the unrounded quotient** (stored volume divided by annual outflow, a 365.25-day year) shown to
+  the precision the dataset was validated at, so a difference the student cannot see is called "about the same" and
+  not a direction. The student is not asked to divide: dividing and converting between days and years is arithmetic,
+  not Earth science, and a number box that wanted a different unit for each reservoir was easy to get stuck on.
+- **The student estimates a range, not a number.** Step 3 gives each reservoir a choice of five ranges (days or weeks,
+  months to a few years, decades, centuries, thousands of years; `RANGE_IDS` and `rangeOfYears` in `waterModel.ts`).
+  The model's times stay off screen until the student has picked; the pick is then answered in words ("Right range",
+  "One range away", "Further off") with the model's time. Nothing is scored and a wrong pick never holds the student
+  back. A reservoir with no calculated time has no choice and says why in words. The one number the student still types
+  (the new ocean estimate in step 4) is a text box that accepts thousands separators ("2,280"), because the table
+  writes numbers that way and a number box discards a comma, leaving the step unable to be finished.
 - **A prediction is made before the changed result is seen**, and is locked the first time the sunlight leaves today's
   setting. The guided comparison is built from the two fixed answers (today's and the guided stop), so exploring other
   stops cannot change it.
 - **A dataset that changes mid-lesson restarts the lesson** (the hook refuses to mix answers from two datasets, and a
   reload clears what the student did against the old one).
-- The shell's `aside` is left free for the question box (#1226).
+- **The table sits under the step box.** The wizard's `wideSide` option widens the right-hand column and the lesson
+  puts the table in its `aside`, so Back and Next stay on a laptop screen with the table directly below them. The
+  planet is the stage, and it is shown at every step.
 - **The student chooses the planet on the opening screen.** Earth is chosen and already loading; the other is "A made-up
   planet", a generated world that is said not to be a real place (the table carries a note saying so). The choice is fixed
   once the lesson starts, and Restart returns to the opening screen with Earth chosen. Each planet has its own session
@@ -119,10 +126,20 @@ answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are 
 - **The planet is a prepared picture, never a live run.** `WaterMap.tsx` draws the dataset's map block as a globe on a
   canvas (`mapModel.ts` holds the pure parts: parsing, picking, painting). The student drags it to turn it and clicks an
   ocean, a lake, a river or an ice sheet; the same selection drives the table's highlighted row and the paragraph that
-  says where the water leaving that place goes. It is shown from the first step through the changed sunlight and is
-  hidden for the student's own calculation and the final comparison, where it would be a distraction. Only the rivers'
-  thickness follows the sunlight; lakes and ice are drawn as the settled planet because they take centuries to
-  change, and a note says so.
+  says where the water leaving that place goes. Selecting a reservoir's row lights the whole reservoir (every lake ringed,
+  every river in gold, all the ice or ocean brightened) and dims everything else; picking one feature on the planet
+  lights that feature alone. Only the rivers' thickness follows the sunlight; lakes and ice are drawn as the settled
+  planet because they take centuries to change, and a note says so.
+- **"Where does it go?" draws arrows on the planet** (`flowArrows.ts`, pure geometry with tests): one arrow per path the
+  row's water leaves by, from where that kind of place is in view to where the water goes, thicker for a bigger share
+  and named with its share. Only the row opened last is drawn, in the step that reads the flows and in Explore (where the
+  shares change with the sunlight). The arrows are schematic (they join kinds of place, not particular rivers), a path
+  to the far side of the planet is not drawn, and the page says both. A path the model gives that the page has no place
+  for would silently lose its arrow, so a test checks every path in the committed runs has one.
+- **The opening screen shows each planet.** The two choices are buttons with a still picture of the planet above its
+  name. The pictures are checked in under `frontend/public/water-lesson/` and are the committed datasets' maps painted
+  by the lesson's own code; rerun `cd frontend && node --import tsx ../bin/debug/render_water_planets.ts` after a dataset
+  is rebuilt (a test fails until you do).
 - **The map is keyboard-usable without a trap.** The canvas takes focus; the left and right arrow keys step from one
   feature to the next (ten lakes and twenty rivers at most) and Enter picks the one shown. Tab is not used for this,
   so a keyboard user can always leave the canvas, and the legend buttons give the same choices by name.

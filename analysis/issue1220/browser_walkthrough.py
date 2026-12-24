@@ -27,7 +27,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox"
-WIDTHS = ((1200, 1000), (420, 900))
+# A wide window, a laptop screen (the table must be on screen without scrolling) and a phone.
+WIDTHS = ((1200, 1000), (1440, 780), (420, 900))
 PLANETS = (("earth", "Earth"), ("made_up", "A made-up planet"))
 
 # Helpers injected into the page: click a button by its name, set a React-controlled input, and read the step's facts.
@@ -62,6 +63,11 @@ window.__w = {
       planetShown: !!canvas, planetPaintedShare: painted === null ? null : Math.round(painted * 100) / 100,
       planetInfo: (document.querySelector('.lesson-planet-info') || {textContent: ''}).textContent.trim().slice(0, 160),
       madeUpNote: !!document.body.innerText.match(/This is a made-up planet, not a real place/),
+      arrowsNote: !!document.body.innerText.match(/Gold arrows show where the water/),
+      // Where the table starts, against the height of the window: on a laptop screen it must start inside the window.
+      tableTop: (() => { const t = document.querySelector('table'); return t ? Math.round(t.getBoundingClientRect().top) : null; })(),
+      nextTop: (() => { const b = [...document.querySelectorAll('button')].find((x) => this.name(x) === 'Next'); return b ? Math.round(b.getBoundingClientRect().top) : null; })(),
+      windowHeight: window.innerHeight,
       scrollsSideways: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       rows: [...document.querySelectorAll('table tbody th')].map((th) => th.textContent.trim()),
       buttons: [...document.querySelectorAll('button')].filter((b) => !b.disabled).map((b) => this.name(b)).slice(0, 14),
@@ -159,9 +165,9 @@ class Walk:
         (self.out / f"{name}.png").write_bytes(base64.b64decode(data))
         self.report.append({"shot": name, **self.b.js("return window.__w.facts();"), **(extra or {})})
 
-    def fill_estimates(self, value: str = "10") -> int:
+    def fill_estimates(self, value: str = "decades") -> int:
         return self.b.js(
-            "const boxes = [...document.querySelectorAll('table input[type=number]')];"
+            "const boxes = [...document.querySelectorAll('table select')];"
             "boxes.forEach((i) => window.__w.set(i, arguments[0])); return boxes.length;", value)
 
     def lesson(self, planet: str, label: str, width: int, height: int) -> None:
@@ -182,12 +188,23 @@ class Walk:
         self.wait_for("document.querySelector('.lesson-planet canvas')")
         time.sleep(0.5)
         self.shot(planet, width, "1-see")
+        # Each reservoir that has a place on the planet, selected in turn: the whole reservoir should light up.
+        for label_, step_ in (("Liquid ocean", "1-see-ocean"), ("Rivers", "1-see-rivers"), ("Lakes and lake ice", "1-see-lakes"),
+                              ("Glaciers and ice sheets", "1-see-ice")):
+            self.click(label_)
+            time.sleep(0.4)
+            self.shot(planet, width, step_)
         self.click("Atmosphere")  # step 1's task: select a reservoir
         self.click("Next")
         self.shot(planet, width, "2-read-before")
         self.b.js("const b = document.querySelectorAll('button'); [...b].find((x) => x.textContent.trim() === 'Where does it go?')?.click(); return true;")
         time.sleep(0.5)
         self.shot(planet, width, "2-read")
+        # The arrows for a river's water and then, beside them, the ice's.
+        for index_, step_ in ((2, "2-read-rivers"), (4, "2-read-ice")):
+            self.b.js("const b = document.querySelectorAll('button'); [...b].filter((x) => x.textContent.trim() === 'Where does it go?')[arguments[0]]?.click(); return true;", index_)
+            time.sleep(0.5)
+            self.shot(planet, width, step_)
         self.click("Next")
         boxes = self.fill_estimates()
         self.shot(planet, width, "3-calculate", {"estimateBoxes": boxes})

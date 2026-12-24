@@ -189,6 +189,36 @@ describe("steps 1 and 2: the reservoirs and what leaves them", () => {
     assert.equal(button("Next").disabled, false);
   });
 
+  it("explains the planet's arrows only while a breakdown is open", async () => {
+    await reach(2);
+    assert.equal(screen.queryByText(/Gold arrows show where the water/), null, "no arrows, so no note about them");
+    const toggle = screen.getAllByRole("button", { name: "Where does it go?" })[1]; // the ocean
+    fireEvent.click(toggle);
+    assert.ok(screen.getByText(/Gold arrows show where the water of the row you opened last goes/));
+    assert.ok(screen.getByText(/join kinds of place.*not particular lakes or rivers/), "they are schematic, and the page says so");
+    const rivers = screen.getAllByRole("button", { name: "Where does it go?" })[2];
+    fireEvent.click(rivers);
+    assert.equal(screen.getAllByText(/Gold arrows show where the water/).length, 1, "one note, however many rows are open");
+    fireEvent.click(rivers);
+    assert.ok(screen.getByText(/Gold arrows show where the water/), "closing the last row leaves the arrows of the one still open");
+    fireEvent.click(toggle);
+    assert.equal(screen.queryByText(/Gold arrows show where the water/), null);
+  });
+
+  it("draws the arrows in the step that reads the flows and in Explore, but not over the steps in between", async () => {
+    await reach(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Where does it go?" })[1]);
+    assert.ok(screen.getByText(/Gold arrows show where the water/), "step 2");
+    next();
+    doCalculate();
+    assert.ok(heading("Change the climate"));
+    assert.equal(screen.queryByText(/Gold arrows show where the water/), null, "step 4 is about a question, not the flows");
+    await doChange();
+    next();
+    assert.ok(heading("Explore"));
+    assert.ok(screen.getByText(/Gold arrows show where the water/), "Explore, where they change with the sunlight");
+  });
+
   it("holds Next until a breakdown with water leaving it has been opened by the student", async () => {
     const lakesGone: WaterApi = { run: async (stop) => (stop === 0 ? patched(0, "rivers", "unavailable") : fake(stop)) };
     await start(lakesGone);
@@ -565,6 +595,11 @@ const MADE_UP_AIR = "5,750";
 describe("choosing a planet", () => {
   it("offers Earth, already chosen, and a made-up planet that is said not to be a real place", () => {
     render(<WaterLesson api={api} mapApi={mapApi} />);
+    // Each planet is shown as a still picture on its own choice, before the student chooses (the names label them, so the pictures are decorative).
+    const pictures = [...document.querySelectorAll<HTMLImageElement>(".lesson-planet-choice button img")];
+    assert.deepEqual(pictures.map((img) => img.getAttribute("src")), ["/water-lesson/planet-earth.png", "/water-lesson/planet-made-up.png"]);
+    assert.ok(pictures.every((img) => img.getAttribute("alt") === ""));
+    assert.equal(button("Earth").querySelector("img")?.getAttribute("src"), "/water-lesson/planet-earth.png", "the picture is on the button that chooses that planet");
     assert.equal(button("Earth").getAttribute("aria-pressed"), "true");
     assert.equal(button("A made-up planet").getAttribute("aria-pressed"), "false");
     assert.ok(screen.getByText(/Earth as the model draws it/));
