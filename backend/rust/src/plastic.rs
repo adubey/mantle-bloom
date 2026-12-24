@@ -283,7 +283,10 @@ pub struct IceShape {
     pub rate_acc: Vec<f64>,
     pub rate_sm: Vec<f64>,
     pub rate_bm: Vec<f64>,
-    rates_ready: bool,
+    // CL only needs the melt vectors after the first fused rate/budget pass.
+    scatter_rates_ready: bool,
+    // Release CL may omit the accumulation vector after storing its scalar budget.
+    acc_rates_ready: bool,
 }
 
 impl IceShape {
@@ -298,7 +301,8 @@ impl IceShape {
             rate_acc: self.rate_acc.clone(),
             rate_sm: self.rate_sm.clone(),
             rate_bm: self.rate_bm.clone(),
-            rates_ready: self.rates_ready,
+            scatter_rates_ready: self.scatter_rates_ready,
+            acc_rates_ready: self.acc_rates_ready,
         }
     }
 
@@ -333,12 +337,13 @@ impl IceShape {
             self.rate_sm.push(sm);
             self.rate_bm.push(bm);
         }
-        self.rates_ready = true;
+        self.scatter_rates_ready = true;
+        self.acc_rates_ready = true;
         covered_rate_calls
     }
 
     fn upgrade_rates_and_budget(&mut self, dom: &LocalDomain, keep_acc: bool) -> (f64, f64, f64, u64) {
-        if self.rates_ready && self.rate_acc.len() == dom.nodes.len() {
+        if self.scatter_rates_ready && self.acc_rates_ready {
             let budgets = self.budget_rates(dom);
             return (budgets.0, budgets.1, budgets.2, 0);
         }
@@ -396,7 +401,8 @@ impl IceShape {
                 sm_bare.add(bare * sm0);
             }
         }
-        self.rates_ready = true;
+        self.scatter_rates_ready = true;
+        self.acc_rates_ready = keep_acc;
         (
             acc_cov.finish() + acc_bare.finish(),
             sm_cov.finish() + sm_bare.finish(),
@@ -406,6 +412,7 @@ impl IceShape {
     }
 
     pub fn budget_rates(&self, dom: &LocalDomain) -> (f64, f64, f64) {
+        debug_assert!(self.acc_rates_ready);
         let mut acc_cov = NeumaierSum::default();
         let mut acc_bare = NeumaierSum::default();
         let mut sm_cov = NeumaierSum::default();
@@ -734,7 +741,8 @@ fn build_shape(
         rate_acc: Vec::new(),
         rate_sm: Vec::new(),
         rate_bm: Vec::new(),
-        rates_ready: false,
+        scatter_rates_ready: false,
+        acc_rates_ready: false,
     });
     reuse.d = d;
     scratch.phi.copy_from_slice(&dom.phi);
@@ -842,7 +850,8 @@ fn build_shape(
         rate_acc,
         rate_sm,
         rate_bm,
-        rates_ready: false,
+        scatter_rates_ready: false,
+        acc_rates_ready: false,
     }
 }
 
@@ -1065,21 +1074,10 @@ impl<'a> ShapeCache<'a> {
         budgets
     }
 
-    fn materialize_rates(&mut self, d: f64) {
-        if !self.lazy_rates || self.shape(d).rates_ready {
-            return;
-        }
-        let dom = self.dom;
-        let rate_start = self.scratch.profile.as_ref().map(|_| std::time::Instant::now());
-        let covered_rate_calls = self.shape_mut(d).compute_rates_only(dom);
-        if let (Some(profile), Some(start)) = (&mut self.scratch.profile, rate_start) {
-            let elapsed = start.elapsed().as_nanos();
-            profile.rate_loop_ns += elapsed;
-            profile.rate_ns_by_phase[profile.phase] += elapsed;
-            profile.covered_rate_calls += covered_rate_calls;
-            profile.bare_rate_calls +=
-                self.dom.nodes.len().saturating_sub(covered_rate_calls as usize) as u64;
-        }
+    fn assert_scatter_rates_ready(&mut self, d: f64) {
+        // Every selected endpoint came from a budget trial; keep this guard so
+        // a future retention change cannot send empty melt vectors to scatter.
+        debug_assert!(!self.lazy_rates || self.shape(d).scatter_rates_ready);
     }
 
     fn final_budget_rates(&mut self, d: f64) -> (f64, f64, f64) {
@@ -1394,7 +1392,7 @@ pub fn solve_plastic_body(
     }
     let (mut final_shape, final_budgets) = if saturated {
         let budgets = cache.final_budget_rates(d_max);
-        cache.materialize_rates(d_max);
+        cache.assert_scatter_rates_ready(d_max);
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let selected = cache.shape(d_max).clone();
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
@@ -1424,7 +1422,7 @@ pub fn solve_plastic_body(
         } else {
             lo
         };
-        cache.materialize_rates(selected_d);
+        cache.assert_scatter_rates_ready(selected_d);
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let selected = cache.shape(selected_d).clone();
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
@@ -2371,7 +2369,7 @@ mod tests {
         let mut cache = ShapeCache::new(&dom, 0.0, true, true);
         let positive = cache.volume(0.0);
         let original = cache.shape(0.0).clone();
-        assert!(!original.rates_ready);
+        assert!(!original.scatter_rates_ready);
         assert!(original.rate_sm.is_empty() && original.rate_bm.is_empty());
         let negative = cache.volume(-0.0);
         assert_eq!(positive.to_bits(), negative.to_bits());
@@ -2394,7 +2392,8 @@ mod tests {
         assert_eq!(bits(&rebuilt.thickness), bits(&original.thickness));
         assert_eq!(bits(&rebuilt.depth), bits(&original.depth));
         assert_eq!(bits(&rebuilt.cover), bits(&original.cover));
-        assert!(rebuilt.rates_ready);
+        assert!(rebuilt.scatter_rates_ready);
+        assert!(rebuilt.acc_rates_ready);
         assert_eq!(rebuilt.rate_acc.len(), dom.nodes.len());
         assert_eq!(rebuilt.rate_sm.len(), dom.nodes.len());
         assert_eq!(rebuilt.rate_bm.len(), dom.nodes.len());
@@ -2418,7 +2417,7 @@ mod tests {
         assert_eq!(cache.scratch.profile.as_ref().unwrap().covered_rate_calls, 0);
         assert_eq!(cache.scratch.profile.as_ref().unwrap().bare_rate_calls, 0);
         assert_eq!(cache.scratch.profile.as_ref().unwrap().extent_rate_calls, 0);
-        assert!(!cache.shape(d1).rates_ready);
+        assert!(!cache.shape(d1).scatter_rates_ready);
 
         let first = cache.budget_rates(d1);
         let rate_ns = cache.scratch.profile.as_ref().unwrap().rate_loop_ns;
@@ -2455,13 +2454,13 @@ mod tests {
 
         let d1 = d0 + 20.0;
         let _ = cache.volume(d1);
-        assert!(!cache.shape(d1).rates_ready);
+        assert!(!cache.shape(d1).scatter_rates_ready);
         assert_eq!(
             (cache.shape(d1).rate_sm.as_ptr(), cache.shape(d1).rate_bm.as_ptr()),
             rate_ptrs
         );
         let _ = cache.budget_rates(d1);
-        assert!(cache.shape(d1).rates_ready);
+        assert!(cache.shape(d1).scatter_rates_ready);
         assert_eq!(
             (cache.shape(d1).rate_sm.as_ptr(), cache.shape(d1).rate_bm.as_ptr()),
             rate_ptrs
@@ -2478,7 +2477,7 @@ mod tests {
         let _ = cache.volume(d1);
 
         let rebuilt = cache.shape(d0);
-        assert!(rebuilt.rates_ready);
+        assert!(rebuilt.scatter_rates_ready);
         assert_eq!(rebuilt.rate_sm.len(), dom.nodes.len());
         assert_eq!(rebuilt.rate_bm.len(), dom.nodes.len());
         let actual = cache.budget_rates(d0);
@@ -2498,11 +2497,13 @@ mod tests {
         let mut lazy = build_shape(&dom, d, 0.0, &mut SweepScratch::new(dom.nodes.len()), None);
         let first = lazy.upgrade_rates_and_budget(&dom, false);
         assert!(lazy.rate_acc.is_empty());
+        assert!(!lazy.acc_rates_ready);
         assert_eq!(bits(&lazy.rate_sm), bits(&eager.rate_sm));
         assert_eq!(bits(&lazy.rate_bm), bits(&eager.rate_bm));
         assert_eq!(first.0.to_bits(), expected.0.to_bits());
         assert_eq!(first.1.to_bits(), expected.1.to_bits());
         assert_eq!(first.2.to_bits(), expected.2.to_bits());
+        assert!(lazy.scatter_rates_ready);
 
         let recovered = lazy.upgrade_rates_and_budget(&dom, true);
         assert_eq!(recovered.0.to_bits(), expected.0.to_bits());
@@ -2658,20 +2659,26 @@ mod tests {
         assert_eq!(volume_extent(&mut cache, f64::MAX, d_min, d_max, 10.0, None).to_bits(), d_max.to_bits());
         assert_eq!(cache.endpoints[0].as_ref().unwrap().0, d_max.to_bits());
 
-        let (actual, profile) = solve_plastic_body(&dom, 1.0e30, 0.001, 0.0, 10.0, None, true, false);
         let expected = reference::solve_plastic_body(&dom, 1.0e30, 0.001, 0.0, 10.0, None);
-        let profile = profile.unwrap();
-        assert!(actual.5);
-        assert_eq!(profile.saturated_roots, 1);
-        assert_eq!(profile.final_budget_cache_hits, 1);
-        assert_eq!(profile.final_budget_reductions, 0);
-        assert!(profile.budget_reductions > 0);
-        assert_eq!(profile.peak_cached_shapes, 1);
-        assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
-        assert_eq!(bits(&actual.0.depth), bits(&expected.0.depth));
-        assert_eq!(bits(&actual.0.cover), bits(&expected.0.cover));
-        assert_eq!((actual.1.to_bits(), actual.2.to_bits(), actual.3.to_bits()),
-                   (expected.1.to_bits(), expected.2.to_bits(), expected.3.to_bits()));
+        for lazy_rates in [false, true] {
+            let (actual, profile) =
+                solve_plastic_body(&dom, 1.0e30, 0.001, 0.0, 10.0, None, true, lazy_rates);
+            let profile = profile.unwrap();
+            assert!(actual.5);
+            assert_eq!(profile.saturated_roots, 1);
+            assert_eq!(profile.final_budget_cache_hits, 1);
+            assert_eq!(profile.final_budget_reductions, 0);
+            assert!(profile.budget_reductions > 0);
+            assert_eq!(profile.peak_cached_shapes, 1);
+            assert!(actual.0.scatter_rates_ready);
+            assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
+            assert_eq!(bits(&actual.0.depth), bits(&expected.0.depth));
+            assert_eq!(bits(&actual.0.cover), bits(&expected.0.cover));
+            assert_eq!(
+                (actual.1.to_bits(), actual.2.to_bits(), actual.3.to_bits()),
+                (expected.1.to_bits(), expected.2.to_bits(), expected.3.to_bits())
+            );
+        }
     }
 
     #[test]
@@ -2688,7 +2695,8 @@ mod tests {
             rate_acc: dom.bare_acc.clone(),
             rate_sm: dom.bare_sm.clone(),
             rate_bm: vec![0.0; n],
-            rates_ready: true,
+            scatter_rates_ready: true,
+            acc_rates_ready: true,
         };
         let (acc, sm, bm) = shape.budget_rates(&dom);
         let mut expected_acc = NeumaierSum::default();
@@ -2737,20 +2745,24 @@ mod tests {
         dom.water_depth.fill(1000.0);
         dom.ocean.fill(true);
         let opening = 1.0e12;
-        let (actual, profile) = solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, None, true, false);
         let expected = reference::solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, None);
-        let profile = profile.unwrap();
-        assert!(profile.flotation_attempt_histogram[1..].iter().sum::<u64>() > 0);
-        assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
-        assert_eq!(actual.0.active, expected.0.active);
-        for (a, b) in [
-            (&actual.0.depth, &expected.0.depth),
-            (&actual.0.cover, &expected.0.cover),
-            (&actual.0.rate_acc, &expected.0.rate_acc),
-            (&actual.0.rate_sm, &expected.0.rate_sm),
-            (&actual.0.rate_bm, &expected.0.rate_bm),
-        ] {
-            assert_eq!(bits(a), bits(b));
+        for lazy_rates in [false, true] {
+            let (actual, profile) =
+                solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, None, true, lazy_rates);
+            let profile = profile.unwrap();
+            assert!(profile.flotation_attempt_histogram[1..].iter().sum::<u64>() > 0);
+            assert!(actual.0.scatter_rates_ready);
+            assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
+            assert_eq!(actual.0.active, expected.0.active);
+            for (a, b) in [
+                (&actual.0.depth, &expected.0.depth),
+                (&actual.0.cover, &expected.0.cover),
+                (&actual.0.rate_acc, &expected.0.rate_acc),
+                (&actual.0.rate_sm, &expected.0.rate_sm),
+                (&actual.0.rate_bm, &expected.0.rate_bm),
+            ] {
+                assert_eq!(bits(a), bits(b));
+            }
         }
     }
 

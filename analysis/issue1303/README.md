@@ -594,14 +594,14 @@ assert one final cache hit and zero final budget reductions.
 
 Validation for the C-only checkpoint: debug and release Rust suites 61/61 each passed;
 focused Python glacier/profile/parity tests passed 41/41; full Ruff and `quality_check.sh`
-passed. The next `C→CL` lazy-rate rung is now implemented in a separate working change. CL
-keeps C's eager path unchanged, defers node-rate evaluation on volume-only trials, and fuses
-the first requested rate evaluation with the ordered compensated budget sums. Current CL
-validation has passed the debug and release Rust suites (63/63 each) and focused Python
-glacier/parity tests (28/28). Clean-source capture benchmarks, profile counters, and the
-separate C-versus-CL whole-march comparison are still pending; no CL performance claim is
-made yet. Claude and Codex reviewed commit `63d0571d` and approved with notes, without
-blocking findings. The follow-up adds a cached-budget geometry-rebuild regression, exercises
-the release upgrade path without an accumulation-rate vector, checks C-versus-CL Python
-outputs bit for bit, and removes redundant eager cache lookups. The updated full debug and
-release Rust suites both pass 65 tests; focused glacier/parity tests pass 28 tests.
+passed. The `C→CL` lazy-rate rung is implemented in this PR. CL keeps C's eager path
+unchanged, defers node-rate evaluation on volume-only trials, and fuses the first requested
+rate evaluation with the ordered compensated budget sums. Clean-source capture benchmarks,
+profile counters, and the separate C-versus-CL whole-march comparison are still pending; no
+CL performance claim is made yet. Claude and Codex reviewed commit `63d0571d` and approved
+with notes, without blocking findings. Follow-up hardening covers cached-budget geometry
+rebuilds, release upgrades without an accumulation-rate vector, bit-exact C-versus-CL Python
+outputs, saturated roots and flotation retries. `scatter_rates_ready` and `acc_rates_ready`
+now distinguish the melt vectors needed by scatter from the test-only accumulation vector.
+The updated full debug and release Rust suites both pass 65 tests; focused glacier/parity
+tests pass 28 tests.
