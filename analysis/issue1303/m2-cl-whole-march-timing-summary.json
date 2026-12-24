@@ -1,0 +1,314 @@
+{
+  "schema": 1,
+  "comparison": "Plan-v2 G3 M2 whole-march timing: C versus CL",
+  "source_revision": "9b37026fbc85cceeeb3cf56ca18f29c9ded86f08",
+  "rust_source_tree_sha256": "2108c31f635f0fa481081a70f7b4c8bf54c7ead29ff28a29db7be1c2e27e0cf5",
+  "extension_sha256": "3c9da37282f8549bbca05d081f7b6abcbf8b25ff4900f29f7dfbf49d67389a90",
+  "protocol": {
+    "rounds_per_workload": 3,
+    "arm_order_by_round": [
+      "C,CL",
+      "CL,C",
+      "C,CL"
+    ],
+    "profile_enabled": false,
+    "audit_enabled": false,
+    "rayon_num_threads": 10,
+    "timed_interval": "march_timings wall_seconds and cpu_seconds around _march_glacier",
+    "rss_source": "/usr/bin/time -l maximum resident set size",
+    "measured_processes": 24,
+    "all_reported_swap_counts_zero": true,
+    "observed_load_average_before_marches_min": 16.53662109375,
+    "observed_load_average_before_marches_max": 31.65576171875
+  },
+  "workloads": [
+    {
+      "name": "young-d4",
+      "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+      "paired_rounds": [
+        {
+          "round": 1,
+          "order": [
+            "C",
+            "CL"
+          ],
+          "c_wall_seconds": 38.712600916973315,
+          "c_cpu_seconds": 39.595686,
+          "c_peak_rss_bytes": 1195835392,
+          "cl_wall_seconds": 37.35395670798607,
+          "cl_cpu_seconds": 38.609193,
+          "cl_peak_rss_bytes": 1261191168,
+          "wall_speedup_percent": 3.509565817861527,
+          "cpu_speedup_percent": 2.4914153526725182
+        },
+        {
+          "round": 2,
+          "order": [
+            "CL",
+            "C"
+          ],
+          "cl_wall_seconds": 37.449692083057016,
+          "cl_cpu_seconds": 38.655034,
+          "cl_peak_rss_bytes": 1379713024,
+          "c_wall_seconds": 39.019558000029065,
+          "c_cpu_seconds": 39.640645,
+          "c_peak_rss_bytes": 1245298688,
+          "wall_speedup_percent": 4.0232795998634305,
+          "cpu_speedup_percent": 2.4863646895755576
+        },
+        {
+          "round": 3,
+          "order": [
+            "C",
+            "CL"
+          ],
+          "c_wall_seconds": 38.38619904196821,
+          "c_cpu_seconds": 38.910893,
+          "c_peak_rss_bytes": 1104183296,
+          "cl_wall_seconds": 38.510136584052816,
+          "cl_cpu_seconds": 38.987523,
+          "cl_peak_rss_bytes": 1227882496,
+          "wall_speedup_percent": -0.32287005532665974,
+          "cpu_speedup_percent": -0.19693714045576266
+        }
+      ],
+      "c_wall_median_seconds": 38.712600916973315,
+      "c_wall_range_seconds": [
+        38.38619904196821,
+        39.019558000029065
+      ],
+      "cl_wall_median_seconds": 37.449692083057016,
+      "cl_wall_range_seconds": [
+        37.35395670798607,
+        38.510136584052816
+      ],
+      "median_paired_wall_speedup_percent": 3.509565817861527,
+      "median_paired_cpu_speedup_percent": 2.4863646895755576,
+      "max_peak_rss_bytes": 1379713024,
+      "swaps_per_process": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "mature-replacement",
+      "opening_sha256": "f0159205445a9a550bb04b45dac97ab11bbfb1b26245b29253f32c86a290f20a",
+      "paired_rounds": [
+        {
+          "round": 1,
+          "order": [
+            "C",
+            "CL"
+          ],
+          "c_wall_seconds": 43.119252292090096,
+          "c_cpu_seconds": 60.684325,
+          "c_peak_rss_bytes": 1137819648,
+          "cl_wall_seconds": 43.16646549990401,
+          "cl_cpu_seconds": 61.155716999999996,
+          "cl_peak_rss_bytes": 1106395136,
+          "wall_speedup_percent": -0.10949449562364524,
+          "cpu_speedup_percent": -0.7767936777742761
+        },
+        {
+          "round": 2,
+          "order": [
+            "CL",
+            "C"
+          ],
+          "cl_wall_seconds": 43.35737875010818,
+          "cl_cpu_seconds": 61.054053,
+          "cl_peak_rss_bytes": 1143422976,
+          "c_wall_seconds": 42.740877665928565,
+          "c_cpu_seconds": 60.94877799999999,
+          "c_peak_rss_bytes": 1017020416,
+          "wall_speedup_percent": -1.4424155933303848,
+          "cpu_speedup_percent": -0.17272700693033274
+        },
+        {
+          "round": 3,
+          "order": [
+            "C",
+            "CL"
+          ],
+          "c_wall_seconds": 43.67125116707757,
+          "c_cpu_seconds": 61.572185000000005,
+          "c_peak_rss_bytes": 1140965376,
+          "cl_wall_seconds": 43.31590504106134,
+          "cl_cpu_seconds": 61.684173,
+          "cl_peak_rss_bytes": 1017921536,
+          "wall_speedup_percent": 0.8136843266906767,
+          "cpu_speedup_percent": -0.18188082816940251
+        }
+      ],
+      "c_wall_median_seconds": 43.119252292090096,
+      "c_wall_range_seconds": [
+        42.740877665928565,
+        43.67125116707757
+      ],
+      "cl_wall_median_seconds": 43.31590504106134,
+      "cl_wall_range_seconds": [
+        43.16646549990401,
+        43.35737875010818
+      ],
+      "median_paired_wall_speedup_percent": -0.10949449562364524,
+      "median_paired_cpu_speedup_percent": -0.18188082816940251,
+      "max_peak_rss_bytes": 1143422976,
+      "swaps_per_process": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "seed30-historical",
+      "opening_sha256": "5f63509129ce6f97a3dab1a383297cc94105f6018d77cd8f5b97f1ca380881f8",
+      "paired_rounds": [
+        {
+          "round": 1,
+          "order": [
+            "C",
+            "CL"
+          ],
+          "c_wall_seconds": 17.276744958013296,
+          "c_cpu_seconds": 16.772752,
+          "c_peak_rss_bytes": 796639232,
+          "cl_wall_seconds": 16.84407991694752,
+          "cl_cpu_seconds": 16.670766,
+          "cl_peak_rss_bytes": 1039351808,
+          "wall_speedup_percent": 2.504320357319949,
+          "cpu_speedup_percent": 0.6080457160518449
+        },
+        {
+          "round": 2,
+          "order": [
+            "CL",
+            "C"
+          ],
+          "cl_wall_seconds": 17.3682705409592,
+          "cl_cpu_seconds": 16.975762000000003,
+          "cl_peak_rss_bytes": 1028374528,
+          "c_wall_seconds": 17.186994416057132,
+          "c_cpu_seconds": 17.200465,
+          "c_peak_rss_bytes": 1025982464,
+          "wall_speedup_percent": -1.0547284796503478,
+          "cpu_speedup_percent": 1.306377472934587
+        },
+        {
+          "round": 3,
+          "order": [
+            "C",
+            "CL"
+          ],
+          "c_wall_seconds": 16.695415124995634,
+          "c_cpu_seconds": 16.550568000000002,
+          "c_peak_rss_bytes": 1033715712,
+          "cl_wall_seconds": 16.876420915941708,
+          "cl_cpu_seconds": 16.572761999999997,
+          "cl_peak_rss_bytes": 1019641856,
+          "wall_speedup_percent": -1.084164661920146,
+          "cpu_speedup_percent": -0.13409811675342734
+        }
+      ],
+      "c_wall_median_seconds": 17.186994416057132,
+      "c_wall_range_seconds": [
+        16.695415124995634,
+        17.276744958013296
+      ],
+      "cl_wall_median_seconds": 16.876420915941708,
+      "cl_wall_range_seconds": [
+        16.84407991694752,
+        17.3682705409592
+      ],
+      "median_paired_wall_speedup_percent": -1.0547284796503478,
+      "median_paired_cpu_speedup_percent": 0.6080457160518449,
+      "max_peak_rss_bytes": 1039351808,
+      "swaps_per_process": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "seed30-d4",
+      "opening_sha256": "d1563e3f6ab83fd1c09ae924ee0bf75c7e8108dcbe6af45455c3d32f55e4c34c",
+      "paired_rounds": [
+        {
+          "round": 1,
+          "order": [
+            "C",
+            "CL"
+          ],
+          "c_wall_seconds": 84.20739429199602,
+          "c_cpu_seconds": 84.442926,
+          "c_peak_rss_bytes": 1228423168,
+          "cl_wall_seconds": 83.21281295805238,
+          "cl_cpu_seconds": 83.860803,
+          "cl_peak_rss_bytes": 1309900800,
+          "wall_speedup_percent": 1.1811092627980513,
+          "cpu_speedup_percent": 0.6893685801460689
+        },
+        {
+          "round": 2,
+          "order": [
+            "CL",
+            "C"
+          ],
+          "cl_wall_seconds": 82.81901562493294,
+          "cl_cpu_seconds": 83.017225,
+          "cl_peak_rss_bytes": 1435336704,
+          "c_wall_seconds": 82.92137991695199,
+          "c_cpu_seconds": 83.440034,
+          "c_peak_rss_bytes": 1389608960,
+          "wall_speedup_percent": 0.12344740538757007,
+          "cpu_speedup_percent": 0.5067219891113669
+        },
+        {
+          "round": 3,
+          "order": [
+            "C",
+            "CL"
+          ],
+          "c_wall_seconds": 83.48616887500975,
+          "c_cpu_seconds": 83.72374699999999,
+          "c_peak_rss_bytes": 1325154304,
+          "cl_wall_seconds": 83.91748466703575,
+          "cl_cpu_seconds": 83.94878100000001,
+          "cl_peak_rss_bytes": 1379844096,
+          "wall_speedup_percent": -0.5166314346891844,
+          "cpu_speedup_percent": -0.2687815680299428
+        }
+      ],
+      "c_wall_median_seconds": 83.48616887500975,
+      "c_wall_range_seconds": [
+        82.92137991695199,
+        84.20739429199602
+      ],
+      "cl_wall_median_seconds": 83.21281295805238,
+      "cl_wall_range_seconds": [
+        82.81901562493294,
+        83.91748466703575
+      ],
+      "median_paired_wall_speedup_percent": 0.12344740538757007,
+      "median_paired_cpu_speedup_percent": 0.5067219891113669,
+      "max_peak_rss_bytes": 1435336704,
+      "swaps_per_process": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

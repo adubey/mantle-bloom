@@ -596,9 +596,8 @@ Validation for the C-only checkpoint: debug and release Rust suites 61/61 each p
 focused Python glacier/profile/parity tests passed 41/41; full Ruff and `quality_check.sh`
 passed. The `C→CL` lazy-rate rung is implemented in this PR. CL keeps C's eager path
 unchanged, defers node-rate evaluation on volume-only trials, and fuses the first requested
-rate evaluation with the ordered compensated budget sums. Clean-source capture benchmarks,
-profile counters, and the separate C-versus-CL whole-march comparison are still pending; no
-CL performance claim is made yet. Claude and Codex reviewed commit `63d0571d` and approved
+rate evaluation with the ordered compensated budget sums. Claude and Codex reviewed commit
+`63d0571d` and approved
 with notes, without blocking findings. Follow-up hardening covers cached-budget geometry
 rebuilds, release upgrades without an accumulation-rate vector, bit-exact C-versus-CL Python
 outputs, saturated roots and flotation retries. `scatter_rates_ready` and `acc_rates_ready`
@@ -610,3 +609,52 @@ timer covers node-rate evaluation only; these profile fields must not be compare
 equivalent rate-loop costs. Shared extension hashes are accepted by the parity harness only
 when both selected arms are listed in the binary's supported capabilities. Scatter-rate
 readiness is enforced in debug and release builds.
+
+## M2 CL final-head kernel and profile evidence
+
+The final clean source is `9b37026f` (Rust source tree
+`2108c31f635f0fa481081a70f7b4c8bf54c7ead29ff28a29db7be1c2e27e0cf5`, release extension
+`3c9da37282f8549bbca05d081f7b6abcbf8b25ff4900f29f7dfbf49d67389a90`). Across the four
+registered openings, seven-repeat captured C/CL runs matched every selected kernel digest:
+24/24 calls per workload. The per-call median-of-medians ratio was 1.025× for young Density-4,
+0.989× for the mature replacement, 0.991× for historical seed-30, and 0.996× for seed-30
+Density-4. These mixed small deltas are not whole-march speedup evidence.
+
+Four audit-off CL full-step profiles covered 799 calls. Every run used the clean final source,
+CL arm and expected extension. No scalar geometry rebuilds occurred, and the unupgraded
+volume-only rate counter was zero throughout. Maximum retained cache capacity, working shape
+capacity and scratch growth were:
+
+| Workload | Profile calls | Retained cache max, MB | Working shape max, MB | Scratch growth max, bytes |
+|---|---:|---:|---:|---:|
+| Young Density-4 | 183 | 5.23 | 2.61 | 384 |
+| Mature replacement | 183 | 6.17 | 3.08 | 31,196 |
+| Seed-30 historical | 183 | 2.34 | 1.17 | 416 |
+| Seed-30 Density-4 | 250 | 9.50 | 4.75 | 944 |
+
+The compact per-call evidence is `m2-cl-profile-call-summary.json`. Its `lazy_rate` counter
+measures rate work attributable to volume-only profiles that were never upgraded; it is zero
+for all four CL runs. C and CL rate-loop timers have different scope because CL fuses the first
+budget reduction, so they are not compared as equivalent stages.
+
+## Clean whole-march G3 timing: C versus CL
+
+The owner arranged a quiet window with other simulations paused. On final clean source
+`9b37026f`, each workload was timed in three fresh-process paired rounds, with arm order
+C/CL, CL/C, C/CL. Profiling and audit were off; both arms used ten Rayon workers. All 24
+processes matched their selected arm, source, opening and extension fingerprints and used zero
+swaps. Observed load averages recorded before the marches ranged from 16.54 to 31.66, so these
+measurements report the owner's quiet-window condition alongside that elevated background
+load signal. The detailed timings and run identities are in
+`m2-cl-whole-march-timing-summary.json`.
+
+| Workload | C wall median, s | CL wall median, s | Paired wall speedup | Paired CPU speedup |
+|---|---:|---:|---:|---:|
+| Young Density-4 | 38.713 | 37.450 | +3.51% | +2.49% |
+| Mature replacement | 43.119 | 43.316 | −0.11% | −0.18% |
+| Seed-30 historical | 17.187 | 16.876 | −1.05% | +0.61% |
+| Seed-30 Density-4 | 83.486 | 83.213 | +0.12% | +0.51% |
+
+Positive values mean CL was faster. The small effects are mixed, with only the young workload
+showing a repeatable gain of this size; the comparison does not establish a broad whole-march
+speedup for CL. Peak RSS across these runs was 1.04–1.44 GB and swap count was zero.
