@@ -1,6 +1,5 @@
 """Craton sinks every 50 Myr, with a read-only tap on cratons.attrite (issue #405)."""
 import json
-import sys
 
 from app import cratons
 from app import world as world_mod
