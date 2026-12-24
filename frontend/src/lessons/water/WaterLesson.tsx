@@ -242,8 +242,8 @@ function Problem({ water }: { water: WaterView }) {
   );
 }
 
-// What each step shows in the table: the model's time stays hidden until the student has made their own. Once they have
-// raised the sunlight as step 4 asks, its new times are there to compare with today's.
+// What each step shows in the table: the model's time stays hidden until the student has made their own. In step 4 the new
+// times appear once the sunlight has been moved, which locks the prediction, and stay.
 function stageFor(index: number, changed: boolean): TableColumns {
   switch (index) {
     case SEE: return {};
@@ -302,7 +302,7 @@ function TableAside({ water, work, example }: { water: WaterView; work: Workbook
   const answering = work.index === CALC;
   return (
     <>
-      <ReservoirTable run={whichRun(water, work)} against={baseline} columns={stageFor(work.index, seenChange(water, work))} selected={work.selected} onSelect={work.show} topRow={work.topRow}
+      <ReservoirTable run={whichRun(water, work)} against={baseline} columns={stageFor(work.index, work.locked)} selected={work.selected} onSelect={work.show} topRow={work.topRow}
         opened={work.opened} onToggle={work.index >= READ ? work.toggle : undefined} answers={work.answers}
         onAnswer={answering ? work.answer : undefined} exampleId={example} />
       {water.busy && live && <p className="lesson-note" role="status">{t("water.updating")}</p>}

@@ -113,8 +113,8 @@ answers, and `WaterLesson.tsx` is the wizard. The rules that keep it honest are 
   back. A reservoir with no calculated time has no choice and says why in words.
 - **A prediction is made before the changed result is seen**, and is locked the first time the sunlight leaves today's
   setting. **The size of the change is asked afterwards:** once the guided setting's numbers are on screen the student
-  picks a range for how much the ocean's time changed, read from the table. The guided comparison is built from the two fixed answers (today's and the guided stop), so exploring other
-  stops cannot change it.
+  picks a range for how much the ocean's time changed, read from the table. The guided comparison is built from the
+  two fixed answers (today's and the guided stop), so exploring other stops cannot change it.
 - **A dataset that changes mid-lesson restarts the lesson** (the hook refuses to mix answers from two datasets, and a
   reload clears what the student did against the old one).
 - **The table sits under the step box.** The wizard's `wideSide` option widens the right-hand column and the lesson

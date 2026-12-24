@@ -150,10 +150,11 @@ function draw(canvas: HTMLCanvasElement | null, map: WaterMapData, run: WaterRun
     ctx.restore();
   });
   if (selected?.kind === "lake") {
-    // A lake too small to have a cell of its own in the raster would not be lit at all: it gets a dot of its own colour.
+    // A lake too small to fall on any pixel of this view would not be lit at all: it gets a dot of its own colour.
+    const inView = new Set(cells);
     ctx.fillStyle = `rgb(${LIT_LAKE_RGB.join(",")})`;
     map.lakes.forEach((lake, index) => {
-      if ((!whole && selected.index !== index) || map.classes.includes(CLASS_FIRST_LAKE + index)) return;
+      if ((!whole && selected.index !== index) || inView.has(CLASS_FIRST_LAKE + index)) return;
       const [x, y] = projector.point(lakeCentre(lake));
       ctx.beginPath();
       ctx.arc(x, y, 2.5, 0, 2 * Math.PI);

@@ -3,7 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import { rotationForCenter } from "../src/rotation";
 import {
   COAST_RGB, ICE_RGB, bestViewCentre, KEYBOARD_LAKES, KEYBOARD_RIVERS, LAKE_RGB, LAND_RGB, OCEAN_RGB, classAt, defaultFeature, featureOrder, parseMapBody,
-  DIM, CLASS_FIRST_LAKE, LIT_LAKE_RGB, classGrid, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, sameFeature, stepFeature, type Feature, type WaterMapData,
+  DIM, CLASS_FIRST_LAKE, LIT_LAKE_RGB, classGrid, OUTSIDE, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, sameFeature, stepFeature, type Feature, type WaterMapData,
 } from "../src/lessons/water/mapModel";
 import { waterMapApi } from "../src/lessons/water/useWaterMap";
 import { DATASETS, DATASET, mapBody } from "./waterFixtures";
@@ -291,8 +291,15 @@ describe("painting the planet", () => {
     const cells = classGrid(tiny(), SIZE, "globe", centred(22.5, 112.5)).filter((cell) => cell === CLASS_FIRST_LAKE).length;
     assert.ok(cells > 0 && lit({ kind: "lake", index: 0 }) > cells);
     assert.equal(lit(null), 0);
+    // Off the globe is a class code higher than any lake's: it must not be spread inwards as if it were one.
     const whole = paintGlobe(tiny(), { size: SIZE, projection: "globe", rotation: centred(22.5, 112.5), selected: { kind: "lake", index: 0 }, whole: true });
-    assert.equal(pixel(whole, 0, 0)[3], 0, "nothing is painted off the globe");
+    const under = classGrid(tiny(), SIZE, "globe", centred(22.5, 112.5));
+    const lake = (x: number, y: number) => x >= 0 && x < SIZE && y >= 0 && y < SIZE && under[y * SIZE + x] >= CLASS_FIRST_LAKE && under[y * SIZE + x] !== OUTSIDE;
+    for (let i = 0; i < SIZE * SIZE; i++) {
+      if (!LIT_LAKE_RGB.every((v, c) => whole[i * 4 + c] === v)) continue;
+      const [x, y] = [i % SIZE, Math.floor(i / SIZE)];
+      assert.ok([-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => lake(x + dx, y + dy))), `pixel ${x},${y} is lit with no lake beside it`);
+    }
     assert.equal(lit({ kind: "ocean" }), 0);
   });
 

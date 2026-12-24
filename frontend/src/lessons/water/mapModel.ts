@@ -258,9 +258,11 @@ export const ICE_RGB: Rgb = [238, 243, 248];
 export const LAKE_RGB: Rgb = [96, 214, 224];
 export const COAST_RGB: Rgb = [222, 226, 214];
 const BRIGHTEN = 70;
-export const LIT_LAKE_RGB: Rgb = [LAKE_RGB[0] + BRIGHTEN, 255, 255];
-// Lit lakes are drawn this many pixels wider than their cells: most are only a few pixels across.
+export const LIT_LAKE_RGB = LAKE_RGB.map((v) => Math.min(255, v + BRIGHTEN)) as Rgb;
+// Lit lakes are drawn this many pixels wider than their cells: most are only a few pixels across. A single lake the student
+// picked is spread further, or it could not be found.
 const LAKE_GROW_PX = 1;
+const PICKED_LAKE_GROW_PX = 3;
 // What is not selected is darkened to this share of its colour while something is, so the selection stands out whatever its own colour is
 // (brightening white ice, or a thin river, would show nothing).
 export const DIM = 0.55;
@@ -336,12 +338,13 @@ export function paintGlobe(map: WaterMapData, { size, projection, rotation, sele
 
 // Spread each lit lake's colour over the pixels around it, staying on the globe.
 function growLakes(pixels: Uint8ClampedArray, cells: Uint8Array, size: number, selected: Feature, whole: boolean): void {
+  const grow = whole ? LAKE_GROW_PX : PICKED_LAKE_GROW_PX;
   for (let index = 0; index < cells.length; index++) {
     if (!cellMatches(cells[index], selected, whole)) continue;
     const px = index % size;
     const py = (index - px) / size;
-    for (let y = Math.max(0, py - LAKE_GROW_PX); y <= Math.min(size - 1, py + LAKE_GROW_PX); y++) {
-      for (let x = Math.max(0, px - LAKE_GROW_PX); x <= Math.min(size - 1, px + LAKE_GROW_PX); x++) {
+    for (let y = Math.max(0, py - grow); y <= Math.min(size - 1, py + grow); y++) {
+      for (let x = Math.max(0, px - grow); x <= Math.min(size - 1, px + grow); x++) {
         const near = y * size + x;
         if (cells[near] !== OUTSIDE) pixels.set([...LIT_LAKE_RGB, 255], near * 4);
       }

@@ -408,6 +408,24 @@ describe("step 4: change the climate", () => {
     assert.equal(button("Longer").getAttribute("aria-pressed"), "true", "going back to today's sunlight does not unlock it");
   });
 
+  it("explains uneven rivers only once a changed sunlight can be seen, and only for the rivers", async () => {
+    await reach(4);
+    const note = () => screen.queryByText(/^Not every river grows when the sunlight does/);
+    click("Rivers on the planet");
+    assert.equal(note(), null, "before the prediction it would hint at the answer");
+    click("Longer");
+    assert.equal(note(), null, "the sunlight has not moved yet");
+    await measure();
+    assert.ok(note());
+    click("Lakes on the planet");
+    assert.equal(note(), null);
+    click("Rivers on the planet");
+    next();
+    assert.equal(note(), null, "the result step has no sunlight control");
+    next();
+    assert.ok(note(), "Explore moves the sunlight again");
+  });
+
   it("holds Next while another setting than the guided one is on screen", async () => {
     await reach(4);
     click("Longer");
