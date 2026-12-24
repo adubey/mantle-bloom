@@ -5,10 +5,10 @@
 import { formatNumber, t } from "../i18n";
 import { formatSigned } from "../stepMath";
 import {
-  flowKm3PerYear, percentChange, predictionOutcome, stockKm3,
-  type ComparisonRow, type Direction, type ReservoirId, type WaterRun,
+  flowKm3PerYear, percentChange, predictionOutcome, sizeOfChange, stockKm3, timeChangePercent,
+  type ComparisonRow, type Direction, type ReservoirId, type SizeId, type WaterRun,
 } from "./waterModel";
-import { DIRECTION_TEXT, EXPLAIN_TEXT, PREDICTIONS, RESERVOIR_NAME, timeText } from "./waterText";
+import { DIRECTION_TEXT, EXPLAIN_TEXT, PREDICTIONS, RESERVOIR_NAME, SIZE_TEXT, timeText } from "./waterText";
 
 // The reservoirs the lesson explains from their measured numbers: the one it asks about, the rivers beside it, and the air.
 const EXPLAINED: ReservoirId[] = ["ocean", "rivers", "atmosphere"];
@@ -24,11 +24,13 @@ export interface WaterResultProps {
   guided: WaterRun;
   comparison: ComparisonRow[];
   prediction: Direction | null;
-  // The student's new estimate for the ocean, in the unit it is shown in; null if none was needed or given.
-  revised: { value: number; unit: "days" | "years" } | null;
+  // How big the student said the change in the ocean's time would be; null if they said it would stay the same.
+  size: SizeId | null;
 }
 
-function Prediction({ comparison, prediction, target }: { comparison: ComparisonRow[]; prediction: Direction | null; target: string }) {
+function Prediction({ comparison, prediction, size, change, target }: {
+  comparison: ComparisonRow[]; prediction: Direction | null; size: SizeId | null; change: number | null; target: string;
+}) {
   const ocean = comparison.find((row) => row.id === "ocean");
   const measured = ocean?.direction ?? null;
   const outcome = prediction === null ? null : predictionOutcome(prediction, comparison);
@@ -36,13 +38,17 @@ function Prediction({ comparison, prediction, target }: { comparison: Comparison
   return (
     <>
       <div className="lesson-compare">
-        <div>{t("water.result.mine")}<strong>{mine ? t(mine.label) : t("common.dash")}</strong></div>
-        <div>{t("water.result.model")}<strong>{measured ? t(DIRECTION_TEXT[measured]) : t("common.dash")}</strong></div>
+        <div>{t("water.result.mine")}<strong>{mine ? t(mine.label) : t("common.dash")}</strong>{size && <span>{t(SIZE_TEXT[size])}</span>}</div>
+        <div>
+          {t("water.result.model")}<strong>{measured ? t(DIRECTION_TEXT[measured]) : t("common.dash")}</strong>
+          {change !== null && <span>{t("water.result.changedBy", { percent: formatNumber(Math.abs(change), 1) })}</span>}
+        </div>
       </div>
       {ocean?.baseline && ocean.guided && (
         <p>{t("water.result.beforeAfter", { name: t(RESERVOIR_NAME.ocean), before: timeText(ocean.baseline), after: timeText(ocean.guided), target })}</p>
       )}
       <p>{outcome === null ? t("water.result.noOcean") : outcome ? t("water.result.matched") : t("water.result.differed")}</p>
+      {size && change !== null && <p>{sizeOfChange(change) === size ? t("water.result.sizeRight") : t("water.result.sizeWrong")}</p>}
     </>
   );
 }
@@ -63,16 +69,11 @@ function Explained({ id, baseline, guided, comparison, target }: { id: Reservoir
   );
 }
 
-export function WaterResult({ baseline, guided, comparison, prediction, revised }: WaterResultProps) {
+export function WaterResult({ baseline, guided, comparison, prediction, size }: WaterResultProps) {
   const target = formatSigned(guided.sunlight);
   return (
     <>
-      <Prediction comparison={comparison} prediction={prediction} target={target} />
-      <p>
-        {revised
-          ? t("water.result.revised", { time: timeText({ value: revised.value, unit: revised.unit }) })
-          : t("water.result.noRevised")}
-      </p>
+      <Prediction comparison={comparison} prediction={prediction} size={size} change={timeChangePercent(baseline, guided, "ocean")} target={target} />
       <ul className="lesson-explained">
         {EXPLAINED.map((id) => <Explained key={id} id={id} baseline={baseline} guided={guided} comparison={comparison} target={target} />)}
       </ul>

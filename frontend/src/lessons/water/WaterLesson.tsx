@@ -15,12 +15,13 @@ import { Intro } from "./Intro";
 import { ReservoirTable, type TableColumns } from "./ReservoirTable";
 import { useWater, waterApi, type WaterApi, type WaterView } from "./useWater";
 import { useWaterMap, waterMapApi, type WaterMapApi, type WaterMapView } from "./useWaterMap";
+import { reservoirOf, type Feature } from "./mapModel";
 import { WaterMap } from "./WaterMap";
 import {
-  availability, buildComparison, estimateUnit, formatSig, nearestStop, parseTyped, picksMade, residenceOf, RESERVOIR_IDS,
-  stockKm3, flowKm3PerYear, DEFAULT_PLANET, type Direction, type RangeId, type ReservoirId, type WaterPlanet, type WaterRun,
+  availability, buildComparison, formatSig, nearestStop, picksMade, residenceOf, RESERVOIR_IDS, stockKm3, flowKm3PerYear,
+  DEFAULT_PLANET, type Direction, type RangeId, type ReservoirId, type SizeId, type WaterPlanet, type WaterRun,
 } from "./waterModel";
-import { notModelledText, PREDICTIONS, RESERVOIR_NAME, RESERVOIR_WHAT, timeText } from "./waterText";
+import { notModelledText, PREDICTIONS, RESERVOIR_NAME, RESERVOIR_WHAT, SIZES, timeText } from "./waterText";
 import { WaterResult } from "./WaterResult";
 
 // The steps, by position.
@@ -47,8 +48,12 @@ const hasFlow = (run: WaterRun, id: ReservoirId): boolean =>
 // Everything the student has done, kept above the steps so Back and Next never lose it.
 function useWorkbook(water: WaterView) {
   const [index, setIndex] = useState(0);
+  // One choice of reservoir, shared by the planet and the table: what is lit on the planet, which row's breakdown is open,
+  // and (after a click on the planet) which row the table is turned to.
   const [selected, setSelected] = useState<ReservoirId | null>(null);
-  const [expanded, setExpanded] = useState<ReadonlySet<ReservoirId>>(new Set());
+  const [opened, setOpened] = useState<ReservoirId | null>(null);
+  const [picked, setPicked] = useState<Feature | null>(null);
+  const [topRow, setTopRow] = useState<ReservoirId | null>(null);
   // Set by the student opening a breakdown that has something in it, never by anything the page does.
   const [inspected, setInspected] = useState(false);
   const [answers, setAnswers] = useState<Partial<Record<ReservoirId, RangeId>>>({});
@@ -57,13 +62,22 @@ function useWorkbook(water: WaterView) {
   // Set the first time the sunlight leaves today's setting after a prediction: from then on the student has seen a changed
   // result, so the prediction can no longer be changed.
   const [locked, setLocked] = useState(false);
-  const [revisedText, setRevisedText] = useState("");
+  const [size, setSize] = useState<SizeId | null>(null);
 
-  const toggle = (id: ReservoirId) => {
-    const opening = !expanded.has(id);
-    setExpanded((prev) => { const next = new Set(prev); if (opening) next.add(id); else next.delete(id); return next; });
-    if (opening && water.baseline && hasFlow(water.baseline, id)) setInspected(true);
+  // The first step's table has no breakdowns, so choosing there only selects.
+  const show = (id: ReservoirId) => {
+    setSelected(id);
+    setPicked(null);
+    if (index === SEE) return;
+    setOpened(id);
+    if (water.baseline && hasFlow(water.baseline, id)) setInspected(true);
   };
+  // "Where does it go?" on the open row closes it again.
+  const toggle = (id: ReservoirId) => { if (opened === id) setOpened(null); else show(id); };
+  // A click on the planet, under it or on it, also turns the table to the row. `feature` is one lake or river; none
+  // means the whole reservoir.
+  const showFromPlanet = (id: ReservoirId) => { show(id); setTopRow(id); };
+  const pick = (feature: Feature) => { showFromPlanet(reservoirOf(feature)); setPicked(feature); };
   const choose = (value: number) => {
     water.setSunlight(value);
     const base = water.baseline;
@@ -73,20 +87,16 @@ function useWorkbook(water: WaterView) {
     if (stop === base.guidedStop) setGuidedPicked(true);
   };
   return {
-    index, setIndex, selected, select: setSelected, expanded, toggle, inspected,
+    index, setIndex, selected, opened, picked, topRow, show, toggle, showFromPlanet, pick, inspected,
     answers, answer: (id: ReservoirId, range: RangeId) => setAnswers((prev) => ({ ...prev, [id]: range })),
-    prediction,
+    prediction, size,
     // Once a changed result has been seen the prediction is no longer a prediction.
     predict: (value: Direction) => { if (!locked) setPrediction(value); },
-    locked, guidedPicked, choose, revisedText, setRevisedText,
+    predictSize: (value: SizeId) => { if (!locked) setSize(value); },
+    locked, guidedPicked, choose,
   };
 }
 type Workbook = ReturnType<typeof useWorkbook>;
-
-// The student's new ocean estimate is asked for only if the model has a time for the ocean at both settings.
-function needsRevised(water: WaterView): boolean {
-  return !!water.baseline && !!water.guided && availability(water.baseline.rows.ocean) === "estimate" && availability(water.guided.rows.ocean) === "estimate";
-}
 
 function SunlightSlider({ water, work, run }: { water: WaterView; work: Workbook; run: WaterRun }) {
   const stops = [...run.stops].sort((a, b) => a - b);
@@ -149,10 +159,12 @@ function entered(water: WaterView, work: Workbook, example?: ReservoirId): boole
   return picksMade(base, work.answers, example);
 }
 
+// Both predictions are in: a direction and, unless the student said the time stays the same, how big the change is.
+const predicted = (work: Workbook): boolean => work.prediction === "same" || (work.prediction !== null && work.size !== null);
+
 function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
   const base = water.baseline;
   const target = base ? formatSigned(base.guidedStop) : "";
-  const oceanUnit = water.guided ? estimateUnit(water.guided.rows.ocean) : "years";
   // What the student is asked to move from: the ocean's time at today's sunlight.
   const todayOcean = base ? residenceOf(base.rows.ocean) : null;
   return (
@@ -160,41 +172,38 @@ function ChangeBody({ water, work }: { water: WaterView; work: Workbook }) {
       <p>{t("water.step4.question")}</p>
       {todayOcean && <p>{t("water.step4.today", { time: timeText(todayOcean) })}</p>}
       <Choices options={PREDICTIONS} value={work.prediction} onChange={work.predict} disabled={work.locked} />
-      {work.prediction === null && <p className="lesson-note">{t("water.step4.locked")}</p>}
-      {work.prediction !== null && base && (
+      {(work.prediction === "longer" || work.prediction === "shorter") && (
+        <>
+          <p>{t("water.step4.size")}</p>
+          <Choices options={SIZES} value={work.size} onChange={work.predictSize} disabled={work.locked} />
+        </>
+      )}
+      {!predicted(work) && <p className="lesson-note">{t("water.step4.locked")}</p>}
+      {predicted(work) && base && (
         <>
           <p>{t("water.step4.target", { target })}</p>
           {work.locked && <p className="lesson-note">{t("water.step4.lockedIn")}</p>}
           <SunlightSlider water={water} work={work} run={base} />
         </>
       )}
-      {work.guidedPicked && onGuided(water) && needsRevised(water) && (
-        <label className="lesson-answer lesson-revised">
-          <span>{t("water.step4.revised", { target, unit: t(oceanUnit === "days" ? "water.unit.days" : "water.unit.years") })}</span>
-          <input type="text" inputMode="decimal" autoComplete="off" value={work.revisedText} onChange={(event) => work.setRevisedText(event.target.value)} />
-        </label>
-      )}
-      <Hint show={!changeDone(water, work)}>{work.prediction === null ? t("water.hint.prediction") : t("water.hint.target", { target })}</Hint>
+      <Hint show={!changeDone(water, work)}>{predicted(work) ? t("water.hint.target", { target }) : t("water.hint.prediction")}</Hint>
     </>
   );
 }
 
-// The guided setting's own answer is the one on screen: the new estimate is about those numbers.
+// The guided setting's own answer is the one on screen.
 const onGuided = (water: WaterView): boolean => !!water.baseline && water.run?.sunlight === water.baseline.guidedStop;
 
 function changeDone(water: WaterView, work: Workbook): boolean {
-  if (work.prediction === null || !work.guidedPicked || water.guided === null || !onGuided(water)) return false;
-  const revised = parseTyped(work.revisedText);
-  return !needsRevised(water) || (revised !== undefined && revised > 0);
+  return predicted(work) && work.guidedPicked && water.guided !== null && onGuided(water);
 }
 
 function FoundBody({ water, work }: { water: WaterView; work: Workbook }) {
   const { baseline, guided } = water;
   const comparison = useMemo(() => (baseline && guided ? buildComparison(baseline, guided) : null), [baseline, guided]);
   if (!baseline || !guided || !comparison) return <p className="lesson-note" role="status">{t("water.loading")}</p>;
-  const typed = parseTyped(work.revisedText);
-  const revised = needsRevised(water) && typed !== undefined && typed > 0 ? { value: typed, unit: estimateUnit(guided.rows.ocean) } : null;
-  return <WaterResult baseline={baseline} guided={guided} comparison={comparison} prediction={work.prediction} revised={revised} />;
+  const size = work.prediction === "same" ? null : work.size;
+  return <WaterResult baseline={baseline} guided={guided} comparison={comparison} prediction={work.prediction} size={size} />;
 }
 
 function ExploreBody({ water, work }: { water: WaterView; work: Workbook }) {
@@ -240,16 +249,11 @@ function stageFor(index: number): TableColumns {
   }
 }
 
-// The row whose breakdown was opened last and is still open: the Set remembers the order rows were opened in. The arrows are
-// drawn in the step that reads the flows and in Explore (where they change with the sunlight), not in the steps between, where
-// they would sit over the question being asked.
-const lastOpened = (expanded: ReadonlySet<ReservoirId>): ReservoirId | null => [...expanded].pop() ?? null;
-
 // The planet, where the step shows it: while it loads a short note, and if it cannot be had (it failed, or it came from another
 // version of the data than the numbers) a note that the lesson goes on without it.
 function MapSlot({ view, run, work }: { view: WaterMapView; run: WaterRun; work: Workbook }) {
   if (view.map && view.map.fingerprint === run.dataset.fingerprint) {
-    return <WaterMap map={view.map} run={run} selected={work.selected} onSelect={work.index <= READ ? work.select : undefined} flow={work.index === READ || work.index === EXPLORE ? lastOpened(work.expanded) : null} />;
+    return <WaterMap map={view.map} run={run} selected={work.selected} picked={work.picked} onSelect={work.showFromPlanet} onPick={work.pick} flow={work.index === SEE ? null : work.opened} />;
   }
   if (view.map || view.failed) {
     return (
@@ -291,8 +295,8 @@ function TableAside({ water, work, example }: { water: WaterView; work: Workbook
   const answering = work.index === CALC;
   return (
     <>
-      <ReservoirTable run={whichRun(water, work)} against={baseline} columns={stageFor(work.index)} selected={work.selected} onSelect={work.index <= READ ? work.select : undefined}
-        opened={work.expanded} onToggle={work.index >= READ ? work.toggle : undefined} answers={work.answers}
+      <ReservoirTable run={whichRun(water, work)} against={baseline} columns={stageFor(work.index)} selected={work.selected} onSelect={work.show} topRow={work.topRow}
+        opened={work.opened} onToggle={work.index >= READ ? work.toggle : undefined} answers={work.answers}
         onAnswer={answering ? work.answer : undefined} exampleId={example} />
       {water.busy && live && <p className="lesson-note" role="status">{t("water.updating")}</p>}
       <Problem water={water} />

@@ -2,7 +2,7 @@
 // out in full so the text-catalog check can see that each message is used; nothing here builds a key from a string.
 
 import { t, type MessageKey } from "../i18n";
-import { formatResidence, type Availability, type Direction, type RangeId, type RangeMatch, type Residence, type ReservoirId, type WaterPlanet } from "./waterModel";
+import { formatResidence, type Availability, type Direction, type RangeId, type RangeMatch, type Residence, type ReservoirId, type WaterPlanet, SIZE_IDS, type SizeId } from "./waterModel";
 
 // A residence time with its unit, as the student reads it.
 export const timeText = (r: Residence): string => t(r.unit === "days" ? "water.time.days" : "water.time.years", { value: formatResidence(r) });
@@ -93,6 +93,12 @@ export const PREDICTIONS: { id: Direction; label: MessageKey }[] = [
   { id: "shorter", label: DIRECTION_TEXT.shorter },
   { id: "same", label: DIRECTION_TEXT.same },
 ];
+
+// How big the change in the ocean's time will be, smallest first.
+export const SIZE_TEXT: Record<SizeId, MessageKey> = {
+  under5: "water.size.under5", from5: "water.size.from5", from10: "water.size.from10", over25: "water.size.over25",
+};
+export const SIZES: { id: SizeId; label: MessageKey }[] = SIZE_IDS.map((id) => ({ id, label: SIZE_TEXT[id] }));
 
 // What the map's legend calls each kind of feature, and what a river empties into.
 export const MAP_KIND_TEXT = {

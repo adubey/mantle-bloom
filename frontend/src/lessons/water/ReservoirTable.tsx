@@ -2,7 +2,7 @@
 // them, so the model's answers are not on screen while the student is still working them out. Every row says in words
 // what it shows (never only by colour), and each row's header is a button so the table works from the keyboard.
 
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef, type RefObject } from "react";
 import { formatNumber, t } from "../i18n";
 import {
   availability, compareDisplayed, flowKm3PerYear, formatSig, isRange, judgeRange, RANGE_IDS, residenceOf, RESERVOIR_IDS, stockKm3,
@@ -27,7 +27,10 @@ export interface ReservoirTableProps {
   columns: TableColumns;
   selected?: ReservoirId | null;
   onSelect?: (id: ReservoirId) => void;
-  opened: ReadonlySet<ReservoirId>;
+  // The one row whose breakdown is open.
+  opened: ReservoirId | null;
+  // The row the table is turned to: it is shown first and the others follow in their usual order, round to the start.
+  topRow?: ReservoirId | null;
   onToggle?: (id: ReservoirId) => void;
   answers?: Partial<Record<ReservoirId, RangeId>>;
   onAnswer?: (id: ReservoirId, range: RangeId) => void;
@@ -154,24 +157,55 @@ function TableRow(props: RowProps) {
   const other = !!before && against?.sunlight !== run.sunlight;
   return (
     <>
-      <tr data-selected={(onSelect && selected === id) || undefined}>
+      <tr data-row={id} data-selected={(onSelect && selected === id) || undefined}>
         <RowHeader id={id} selected={selected} onSelect={onSelect} />
         <td><Figure value={stockKm3(row)} before={before ? stockKm3(before) : null} other={other} /></td>
-        {columns.flow && <FlowCell id={id} row={row} before={before} other={other} open={opened.has(id)} onToggle={onToggle} />}
+        {columns.flow && <FlowCell id={id} row={row} before={before} other={other} open={opened === id} onToggle={onToggle} />}
         {columns.estimate && (
           <td><Estimate row={row} picked={answers[id]} example={id === exampleId} onAnswer={onAnswer && ((range) => onAnswer(id, range))} /></td>
         )}
         {columns.today && <TodayCell row={before} />}
         <ModelCells columns={columns} row={row} before={other ? before : undefined} />
       </tr>
-      {opened.has(id) && columns.flow && <tr><td colSpan={span}><Breakdown row={row} /></td></tr>}
+      {opened === id && columns.flow && <tr data-row={id}><td colSpan={span}><Breakdown row={row} /></td></tr>}
     </>
   );
+}
+
+// The reservoirs in the order shown.
+function rowOrder(top?: ReservoirId | null): readonly ReservoirId[] {
+  const start = top ? RESERVOIR_IDS.indexOf(top) : 0;
+  return [...RESERVOIR_IDS.slice(start), ...RESERVOIR_IDS.slice(0, start)];
+}
+
+const ROLL_MS = 450;
+
+// When the table turns, each row slides from where it was to where it is now. Skipped for a reader who asks for less
+// motion, and where the browser cannot animate.
+function useRoll(body: RefObject<HTMLTableSectionElement | null>, top?: ReservoirId | null) {
+  const places = useRef(new Map<string, number>());
+  const lastTop = useRef(top);
+  useLayoutEffect(() => {
+    const rows = [...(body.current?.rows ?? [])];
+    const turned = lastTop.current !== top;
+    lastTop.current = top;
+    const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    for (const row of rows) {
+      const key = `${row.dataset.row}-${row.cells.length}`;
+      const before = places.current.get(key);
+      places.current.set(key, row.offsetTop);
+      if (turned && !still && before !== undefined && before !== row.offsetTop && typeof row.animate === "function") {
+        row.animate([{ transform: `translateY(${before - row.offsetTop}px)` }, { transform: "none" }], { duration: ROLL_MS, easing: "ease-in-out" });
+      }
+    }
+  });
 }
 
 export function ReservoirTable(props: ReservoirTableProps) {
   const { run, columns } = props;
   const captionId = useId();
+  const body = useRef<HTMLTableSectionElement>(null);
+  useRoll(body, props.topRow);
   const span = 2 + Number(!!columns.flow) + Number(!!columns.estimate) + Number(!!columns.today) + Number(!!columns.model) + Number(!!columns.change);
   return (
     <div className="lesson-tablewrap" role="region" aria-labelledby={captionId} tabIndex={0}>
@@ -188,8 +222,8 @@ export function ReservoirTable(props: ReservoirTableProps) {
             {columns.change && <th scope="col">{t("water.col.change")}</th>}
           </tr>
         </thead>
-        <tbody>
-          {RESERVOIR_IDS.map((id) => <TableRow key={id} {...props} id={id} span={span} run={run} />)}
+        <tbody ref={body}>
+          {rowOrder(props.topRow).map((id) => <TableRow key={id} {...props} id={id} span={span} run={run} />)}
         </tbody>
       </table>
     </div>

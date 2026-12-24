@@ -205,15 +205,19 @@ class Walk:
             self.b.js("const b = document.querySelectorAll('button'); [...b].filter((x) => x.textContent.trim() === 'Where does it go?')[arguments[0]]?.click(); return true;", index_)
             time.sleep(0.5)
             self.shot(planet, width, step_)
+        # The button under the planet does what "Where does it go?" does, and turns the table to that row.
+        for kind in ("Rivers", "Lakes"):
+            self.click(f"{kind} on the planet")
+            time.sleep(0.8)  # the rows slide to their places
+            self.shot(planet, width, f"2-read-planet-{kind.lower()}")
         self.click("Next")
         boxes = self.fill_estimates()
         self.shot(planet, width, "3-calculate", {"estimateBoxes": boxes})
         self.click("Next")
         self.click("Shorter")
+        self.click("10% to 25%")
         self.b.js("window.__w.set(document.querySelector('input[type=range]'), 4); return true;")
-        revised = "[...document.querySelectorAll('label')].find((l) => l.textContent.startsWith('Your new estimate'))?.control"
-        self.wait_for(revised)
-        self.b.js(f"const i = {revised}; if (i) window.__w.set(i, 2200); return true;")
+        self.wait_for("![...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Next').disabled")
         time.sleep(0.5)
         self.shot(planet, width, "4-change")
         self.click("Next")

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   DAYS_PER_YEAR, RANGE_IDS, RESERVOIR_IDS, availability, buildComparison, compareDisplayed,
-  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, judgeRange, nearestStop, parseTyped, parseWaterBody, percentChange, picksMade, predictionOutcome, rangeOf, rangeOfYears, residenceOf, roundSig,
+  displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, judgeRange, nearestStop, parseWaterBody, percentChange, picksMade, predictionOutcome, sizeOfChange, timeChangePercent, rangeOf, rangeOfYears, residenceOf, roundSig,
   sameDataset, type RangeId, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
 } from "../src/lessons/water/waterModel";
 
@@ -290,30 +290,17 @@ describe("comparing today's sunlight with the guided one", () => {
   });
 });
 
-describe("what a student typed", () => {
-  it("reads a finite number and treats an empty or unreadable box as no answer", () => {
-    assert.equal(parseTyped("6.1"), 6.1);
-    assert.equal(parseTyped(" 2730 "), 2730);
-    assert.equal(parseTyped("-4"), -4);
-    assert.equal(parseTyped(""), undefined);
-    assert.equal(parseTyped("   "), undefined);
-    assert.equal(parseTyped("abc"), undefined);
-    assert.equal(parseTyped("Infinity"), undefined);
+describe("how big the change is", () => {
+  it("starts each size at its lower bound, whichever way the change goes", () => {
+    assert.deepEqual([0, -4.9, 5, -9.9, -10, 16.2, 24.9, -25, 300].map(sizeOfChange),
+      ["under5", "under5", "from5", "from5", "from10", "from10", "from10", "over25", "over25"]);
   });
 
-  it("reads a number written the way the table writes it, with thousands separators", () => {
-    assert.equal(parseTyped("2,280"), 2280);
-    assert.equal(parseTyped(" 1,234,567.5 "), 1234567.5);
-    assert.equal(parseTyped("2,28"), undefined, "a comma that is not a thousands separator is not a number");
-    assert.equal(parseTyped("12,34,567"), undefined);
-    assert.equal(parseTyped(",5"), undefined);
-  });
-
-  it("measures a change in percent, and gives none where there is nothing to measure against", () => {
-    assert.equal(percentChange(100, 120), 20);
-    assert.equal(percentChange(200, 150), -25);
-    assert.equal(percentChange(0, 5), null);
-    assert.equal(percentChange(null, 5), null);
-    assert.equal(percentChange(5, null), null);
+  it("measures the change in a row's time, and gives none where either setting has no time", () => {
+    const change = timeChangePercent(real(0), real(4), "ocean");
+    assert.ok(change !== null && change < -10 && change > -25, String(change));
+    const lost = real(4);
+    const gone = { ...lost, rows: { ...lost.rows, ocean: { ...lost.rows.ocean, status: "unavailable" as const } } };
+    assert.equal(timeChangePercent(real(0), gone, "ocean"), null);
   });
 });

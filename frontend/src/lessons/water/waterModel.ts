@@ -225,11 +225,6 @@ export function residenceOf(row: ReservoirRow): Residence | null {
   return years === null ? null : displayResidence(years);
 }
 
-// The unit a student's estimate for a row is typed in: the one the model's own time for the row is shown in.
-export function estimateUnit(row: ReservoirRow): TimeUnit {
-  return residenceOf(row)?.unit ?? "years";
-}
-
 export type Direction = "longer" | "shorter" | "same";
 
 // Which way the time moved, at the precision the student sees. A change smaller than the display's last digit is
@@ -273,22 +268,33 @@ export function judgeRange(picked: RangeId, row: ReservoirRow): RangeMatch | nul
 
 export const isRange = (value: unknown): value is RangeId => RANGE_IDS.some((id) => id === value);
 
-// What a student typed into the new-estimate box: a finite number, else nothing. Thousands separators ("2,280") are
-// accepted, because the table itself writes numbers that way and a student copies what they see; a box left empty, or
-// holding anything else, is not an answer.
-export function parseTyped(text: string): number | undefined {
-  const trimmed = text.trim();
-  if (trimmed === "") return undefined;
-  const grouped = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(trimmed);
-  const value = Number(grouped ? trimmed.replace(/,/g, "") : trimmed);
-  return Number.isFinite(value) ? value : undefined;
-}
-
 // How much `after` differs from `before`, in percent, or null where that is not defined (no number, or nothing to
 // measure against).
 export function percentChange(before: number | null, after: number | null): number | null {
   if (before === null || after === null || !(before > 0)) return null;
   return (100 * (after - before)) / before;
+}
+
+// --- how big the change is ----------------------------------------------------------------------------------
+
+// The sizes a student can predict for the change in the ocean's time, smallest first. A size starts at its lower bound:
+// exactly 10% is "10% to 25%".
+export const SIZE_IDS = ["under5", "from5", "from10", "over25"] as const;
+export type SizeId = (typeof SIZE_IDS)[number];
+const SIZE_LOWER_PERCENT: Record<SizeId, number> = { under5: 0, from5: 5, from10: 10, over25: 25 };
+
+export const sizeOfChange = (percent: number): SizeId =>
+  [...SIZE_IDS].reverse().find((id) => Math.abs(percent) >= SIZE_LOWER_PERCENT[id]) ?? "under5";
+
+// The percent by which the model's time for a row differs between two settings; null where either has no time.
+export function timeChangePercent(before: WaterRun, after: WaterRun, id: ReservoirId): number | null {
+  if (!residenceOf(before.rows[id]) || !residenceOf(after.rows[id])) return null;
+  const years = (run: WaterRun) => {
+    const stock = stockKm3(run.rows[id]);
+    const flow = flowKm3PerYear(run.rows[id]);
+    return stock !== null && flow !== null && flow > 0 ? stock / flow : null;
+  };
+  return percentChange(years(before), years(after));
 }
 
 // --- gates and the comparison -------------------------------------------------------------------------------

@@ -11,7 +11,7 @@ import { ScreenProjector, trueLatLonDegAt } from "../../screenProjector";
 import { formatNumber, t } from "../i18n";
 import { findAnchors, flowArrows, type Arrow } from "./flowArrows";
 import {
-  bestViewCentre, classGrid, defaultFeature, lakeCentre, paintGlobe, pickFeature, reservoirOf, riverFlow, riverWeights, stepFeature,
+  bestViewCentre, classGrid, defaultFeature, lakeCentre, paintGlobe, pickFeature, riverFlow, riverWeights, stepFeature,
   ICE_RGB, LAKE_RGB, LAND_RGB, OCEAN_RGB, type Feature, type WaterMapData,
 } from "./mapModel";
 import { flowText, MAP_KIND_TEXT, MOUTH_TEXT } from "./waterText";
@@ -182,30 +182,28 @@ export interface WaterMapProps {
   map: WaterMapData;
   // The run on screen: its sunlight sets the rivers' weight and its rows say where each reservoir's water goes.
   run: WaterRun;
-  // The reservoir the table has selected, and how to select one; both absent in a step where the table does not select.
-  selected?: ReservoirId | null;
-  onSelect?: (id: ReservoirId) => void;
-  // The reservoir whose "Where does it go?" is open (the one opened last, if several are): an arrow is drawn for each path its water leaves by.
+  // The selected reservoir, shared with the table, and the one feature of it the student clicked, if they did.
+  selected: ReservoirId | null;
+  picked: Feature | null;
+  // Choose a whole reservoir (the buttons under the planet) or one feature of it (the planet itself and the keyboard).
+  onSelect: (id: ReservoirId) => void;
+  onPick: (feature: Feature) => void;
+  // The reservoir whose "Where does it go?" is open: an arrow is drawn for each path its water leaves by.
   flow?: ReservoirId | null;
 }
 
-export function WaterMap({ map, run, selected = null, onSelect, flow = null }: WaterMapProps) {
+export function WaterMap({ map, run, selected, picked, onSelect, onPick, flow = null }: WaterMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [rotation, setRotation] = useState<Mat3>(() => {
     const [lat, lon] = bestViewCentre(map);
     return rotationForCenter((lat * Math.PI) / 180, (lon * Math.PI) / 180);
   });
-  const [picked, setPicked] = useState<Feature | null>(null);
   const [displaySize, setDisplaySize] = useState(SIZE);
   const frameRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
-  // Where the table selects, the table's reservoir decides what is shown, unless the student picked a feature of that kind.
-  // A feature picked earlier is forgotten when the table moves to another reservoir, so coming back to a row lights its whole reservoir again.
-  useEffect(() => { if (onSelect) setPicked((current) => (current && reservoirOf(current) !== selected ? null : current)); }, [selected, onSelect]);
-  const own = onSelect ? picked && reservoirOf(picked) === selected : true;
-  const active = onSelect ? (own ? picked : defaultFeature(map, selected)) : picked;
-  // The table's row, not a feature the student picked, is what is selected: the whole reservoir is lit (every lake, every river).
-  const whole = !!onSelect && !own && active !== null;
+  const active = picked ?? defaultFeature(map, selected);
+  // A reservoir chosen as a whole, not one feature clicked on the planet: every lake and every river is lit.
+  const whole = !picked && active !== null;
 
   const redraw = (view: Mat3) => draw(canvasRef.current, map, run, view, active, whole, flow);
   useEffect(() => { redraw(rotation); }); // every render: the selection, the stop and the turn all change the picture
@@ -225,10 +223,7 @@ export function WaterMap({ map, run, selected = null, onSelect, flow = null }: W
     return () => watcher.disconnect();
   }, []);
 
-  const choose = (feature: Feature | null) => {
-    setPicked(feature);
-    if (feature && onSelect) onSelect(reservoirOf(feature));
-  };
+  const choose = (feature: Feature | null) => { if (feature) onPick(feature); };
 
   useRotationDrag({
     elementRef: canvasRef, width: SIZE, height: SIZE, displayWidth: displaySize, displayHeight: displaySize, projection: "globe", rotation,
@@ -256,11 +251,10 @@ export function WaterMap({ map, run, selected = null, onSelect, flow = null }: W
       <p id="water-map-help" className="lesson-note">{t("water.map.help")}</p>
       <div className="lesson-planet-kinds" role="group" aria-label={t("water.map.kinds")}>
         {KINDS.map(({ id, swatch }) => {
-          const first = defaultFeature(map, id);
-          const current = active !== null && reservoirOf(active) === id;
+          const current = selected === id;
           return (
-            <button key={id} type="button" className="lesson-btn" data-variant="quiet" aria-pressed={current} disabled={first === null}
-              aria-label={t("water.map.showKind", { kind: t(MAP_KIND_TEXT[id]) })} onClick={() => choose(first)}>
+            <button key={id} type="button" className="lesson-btn" data-variant="quiet" aria-pressed={current} disabled={defaultFeature(map, id) === null}
+              aria-label={t("water.map.showKind", { kind: t(MAP_KIND_TEXT[id]) })} onClick={() => onSelect(id)}>
               <span className="lesson-planet-swatch" style={{ background: swatch }} aria-hidden="true" /> {t(MAP_KIND_TEXT[id])}
             </button>
           );
