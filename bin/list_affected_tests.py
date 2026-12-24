@@ -20,13 +20,15 @@ desktop.py's `from app.main import app`). A new leaf module with no importers ye
 directly by the graph (it affects nothing, correctly -- nothing exercises it).
 
 A changed non-Python file under app/ (app/data/*.json, *.npz) counts as a change to the app
-modules that name it in a string literal (data_readers), plus the test files that name it.
+modules that name it in a string literal (data_readers), plus the test files that name it. A module
+that builds the name at run time is missed if another module spells out the same file name.
 
-What this can't map to an app module or unit_tests/test_*.py file -- any changed
-__init__.py, a non-Python file that no app module names (or that a unit_tests/ helper or a
-Rust source names), a unit_tests/ helper such as quad_fixtures.py, a parse error -- falls back to "affected == everything", as does a change to
-the backend's dependency pins (FULL_SUITE_FILES), since a wrong "nothing affected" is a
-silent gap in coverage where a wrong "run everything" just costs time.
+What this can't map to an app module or unit_tests/test_*.py file -- any changed __init__.py, a
+non-Python file that no app module names (or that a unit_tests/ helper or a Rust source names),
+a unit_tests/ helper such as quad_fixtures.py, a parse error -- falls back to "affected ==
+everything", as does a change to the backend's dependency pins (FULL_SUITE_FILES), since a
+wrong "nothing affected" is a silent gap in coverage where a wrong "run everything" just costs
+time.
 
 A change under backend/rust/ is traced through the extension (rust_dependents): the edited
 source file, the Rust files that use it, the functions and classes lib.rs registers from

@@ -272,7 +272,9 @@ def test_renamed_data_file_still_selects_the_old_names_readers(fake_repo, commit
 
 
 def test_every_data_file_has_a_reader():
-    """A data file the selector can't trace runs the whole suite on every push that touches it."""
+    """A data file the selector can't trace runs the whole suite on every push that touches it.
+    A failure means no app module names the file, or a unit_tests/ helper, a Rust source or a
+    package __init__.py does (see data_readers)."""
     selector = _load_selector()
     app_files = sorted(selector.APP_DIR.rglob("*.py"))
     test_files = sorted(selector.TESTS_DIR.glob("test_*.py"))
