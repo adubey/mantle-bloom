@@ -1031,6 +1031,13 @@ fn build_shape(
     });
     let volume_start = scratch.profile.as_ref().map(|_| std::time::Instant::now());
     let (volume, zero_volume_terms_skipped, sparse_fallback) = if scratch.sparse_active {
+        debug_assert!(
+            depth
+                .iter()
+                .zip(&scratch.touched_marks)
+                .all(|(&value, &touched)| touched || value == 0.0),
+            "sparse volume indices must cover every nonzero depth entry"
+        );
         compensated_dot_sparse_checked_rhs(
             &scratch.touched,
             &depth,
