@@ -2289,6 +2289,9 @@ mod tests {
         let dom = build_line_domain(20, false);
         for lazy_rates in [false, true] {
             for keep_acc in [false, true] {
+                if !lazy_rates && keep_acc {
+                    continue;
+                }
                 for opening in [0.0, 1.0e8, 1.0e12] {
                     for hint in [None, Some(-80.0)] {
                         let (actual, profile) =
@@ -2349,6 +2352,7 @@ mod tests {
                         let expected = reference::solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, hint);
                         assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
                         assert_eq!(actual.0.active, expected.0.active);
+                        assert_eq!(actual.0.acc_rates_ready, !lazy_rates || keep_acc);
                         for (a, b) in [
                             (&actual.0.thickness, &expected.0.thickness),
                             (&actual.0.depth, &expected.0.depth),
@@ -2685,6 +2689,9 @@ mod tests {
         let expected = reference::solve_plastic_body(&dom, 1.0e30, 0.001, 0.0, 10.0, None);
         for lazy_rates in [false, true] {
             for keep_acc in [false, true] {
+                if !lazy_rates && keep_acc {
+                    continue;
+                }
                 let (actual, profile) =
                     solve_plastic_body(&dom, 1.0e30, 0.001, 0.0, 10.0, None, true, lazy_rates, keep_acc);
                 let profile = profile.unwrap();
@@ -2695,6 +2702,7 @@ mod tests {
                 assert!(profile.budget_reductions > 0);
                 assert_eq!(profile.peak_cached_shapes, 1);
                 assert!(actual.0.scatter_rates_ready);
+                assert_eq!(actual.0.acc_rates_ready, !lazy_rates || keep_acc);
                 assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
                 for (actual_values, expected_values) in [
                     (&actual.0.depth, &expected.0.depth),
@@ -2784,12 +2792,16 @@ mod tests {
         let expected = reference::solve_plastic_body(&dom, opening, 0.001, 0.0, 10.0, None);
         for lazy_rates in [false, true] {
             for keep_acc in [false, true] {
+                if !lazy_rates && keep_acc {
+                    continue;
+                }
                 let (actual, profile) = solve_plastic_body(
                     &dom, opening, 0.001, 0.0, 10.0, None, true, lazy_rates, keep_acc,
                 );
                 let profile = profile.unwrap();
                 assert!(profile.flotation_attempt_histogram[1..].iter().sum::<u64>() > 0);
                 assert!(actual.0.scatter_rates_ready);
+                assert_eq!(actual.0.acc_rates_ready, !lazy_rates || keep_acc);
                 assert_eq!(actual.0.d.to_bits(), expected.0.d.to_bits());
                 assert_eq!(actual.0.active, expected.0.active);
                 for (a, b) in [
