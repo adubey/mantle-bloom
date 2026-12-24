@@ -1287,10 +1287,10 @@ pub fn solve_plastic_body(
         };
         let copy_start = cache.scratch.profile.as_ref().map(|_| std::time::Instant::now());
         let selected = cache.shape(selected_d).clone();
-        let budgets = cache.final_budget_rates(selected_d);
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, copy_start) {
             profile.copy_ns += start.elapsed().as_nanos();
         }
+        let budgets = cache.final_budget_rates(selected_d);
         if let (Some(profile), Some(start)) = (&mut cache.scratch.profile, selection_start) {
             profile.phase_ns[5] += start.elapsed().as_nanos();
         }

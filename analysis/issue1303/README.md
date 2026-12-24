@@ -559,7 +559,7 @@ and explicit Rust completion body count. It rejects missing completion summaries
 mismatches, including a missing body/setup record paired with a positive Rust plastic-body
 count.
 
-## Clean whole-march G3 timing: R versus C
+## Clean whole-march G3 timing: detached baseline versus C
 
 After the paused simulation processes were confirmed stopped, the four registered workloads
 were timed in three fresh-process, interleaved R/C rounds. Profiling and audit were disabled,
@@ -567,9 +567,10 @@ both arms used ten Rayon workers, and order alternated R/C, C/R, R/C. The protoc
 matching opening SHA-256, loaded extension identity, CPU time, process RSS and `/usr/bin/time -l`
 swap count for each march in `m2-c-whole-march-timing-summary.json`. All 24 runs used clean
 backends, matched their expected arm and extension, and reported zero swaps. The other listed
-simulation processes remained stopped during the timing batch.
+simulation processes remained stopped during the timing batch. The recorded load-average maximum of 5.94
+was the 15-minute average, which retained load from earlier work even though those processes were stopped.
 
-| Workload | R wall median (range), s | C wall median (range), s | Paired wall change | Paired CPU change |
+| Workload | Baseline wall median (range), s | C wall median (range), s | Paired wall change | Paired CPU change |
 |---|---:|---:|---:|---:|
 | Young Density-4 | 22.748 (22.403–22.751) | 23.566 (23.387–23.590) | +3.69% | +3.29% |
 | Mature replacement | 25.337 (25.167–25.344) | 26.152 (26.085–26.364) | +3.65% | +3.40% |
@@ -577,7 +578,8 @@ simulation processes remained stopped during the timing batch.
 | Seed-30 Density-4 | 174.936 (174.775–175.252) | 180.328 (180.231–180.554) | +3.03% | +2.84% |
 
 Positive changes mean C took longer. All 12 paired comparisons were slower on C, so this gate
-does not establish a whole-march speedup. The earlier seven-repeat captured-kernel table had
+does not establish a whole-march speedup. The arm labeled R in the paired rows is the detached
+origin/main baseline, not the branch R rung; this comparison does not isolate C's incremental cost. The earlier seven-repeat captured-kernel table had
 small wall wins under contention and inconsistent CPU changes. Per the owner's explicit
 instruction, those treatment-group wins allow the R→C checkpoint to proceed despite the clean
 whole-march result; they do not support a clean whole-march speedup claim. The combined
@@ -591,7 +593,7 @@ the selected unscaled budget tuple through the scalar cache; normal and saturate
 assert one final cache hit and zero final budget reductions.
 
 Validation for this C-only checkpoint: debug and release Rust suites 61/61 each passed;
-focused Python glacier/profile/parity tests passed 38/38; full Ruff and `quality_check.sh`
+focused Python glacier/profile/parity tests passed 41/41; full Ruff and `quality_check.sh`
 passed. The production selector exposes only C while this experiment is active. The separate
 `C→CL` lazy-rate rung has not started and remains gated on independent review of this updated
 checkpoint.
