@@ -219,7 +219,7 @@ fn solve_one_plastic_body(
 ) -> (BodyOut, Option<PlasticProfile>) {
     let ((shape, acc, sm, bm, excess, saturated), profile):
         ((IceShape, f64, f64, f64, f64, bool), Option<PlasticProfile>) =
-        solve_plastic_body(dom, opening, dt_myr, sea_level_m, step_m, hint, probe, lazy_rates);
+        solve_plastic_body(dom, opening, dt_myr, sea_level_m, step_m, hint, probe, lazy_rates, false);
     let m = dom.nodes.len();
     let dom_thickness = shape.thickness;
     let mut dom_covered = Vec::with_capacity(m);

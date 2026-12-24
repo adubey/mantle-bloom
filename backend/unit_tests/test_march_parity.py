@@ -224,9 +224,26 @@ def test_kernel_comparison_accepts_distinct_arms_in_same_extension(harness):
         "controls": {"opening": "registered"},
         "capture_identity": "same-inputs",
     }
-    c = {**common, "build": {"selected_arm": "C", "extension_sha256": "same-binary"}}
-    cl = {**common, "build": {"selected_arm": "CL", "extension_sha256": "same-binary"}}
+    c = {**common, "build": {"selected_arm": "C", "supported_arms": ["C", "CL"],
+                              "extension_sha256": "same-binary"}}
+    cl = {**common, "build": {"selected_arm": "CL", "supported_arms": ["C", "CL"],
+                               "extension_sha256": "same-binary"}}
     harness._compare_benchmarks(c, cl)
+
+
+def test_kernel_comparison_rejects_shared_hash_without_both_capabilities(harness):
+    common = {
+        "step_ice": [{"call": "step_ice_0000", "digest": {"depth": "same"}}],
+        "ocean_mask": {"calls": 1, "digest": "same"},
+        "controls": {"opening": "registered"},
+        "capture_identity": "same-inputs",
+    }
+    c = {**common, "build": {"selected_arm": "C", "supported_arms": ["C"],
+                              "extension_sha256": "same-binary"}}
+    cl = {**common, "build": {"selected_arm": "CL", "supported_arms": ["C"],
+                               "extension_sha256": "same-binary"}}
+    with pytest.raises(SystemExit, match="does not advertise both arms"):
+        harness._compare_benchmarks(c, cl)
 
 
 def test_build_expectation_rejects_wrong_loaded_extension(harness):

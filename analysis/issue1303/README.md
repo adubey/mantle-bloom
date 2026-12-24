@@ -604,4 +604,9 @@ rebuilds, release upgrades without an accumulation-rate vector, bit-exact C-vers
 outputs, saturated roots and flotation retries. `scatter_rates_ready` and `acc_rates_ready`
 now distinguish the melt vectors needed by scatter from the test-only accumulation vector.
 The updated full debug and release Rust suites both pass 65 tests; focused glacier/parity
-tests pass 28 tests.
+tests pass 29 tests. The `keep_acc` mode is explicit and full-solver oracle tests cover both
+settings. CL's `rate_loop_ns` includes the fused first budget reduction, while C's rate-loop
+timer covers node-rate evaluation only; these profile fields must not be compared directly as
+equivalent rate-loop costs. Shared extension hashes are accepted by the parity harness only
+when both selected arms are listed in the binary's supported capabilities. Scatter-rate
+readiness is enforced in debug and release builds.
