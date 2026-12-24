@@ -504,12 +504,14 @@ The checked-in R/C comparison is `m2-r-vs-c-capture-summary.json`. Across the se
 | Seed-30 historical | −0.17% | +2.84% |
 | Seed-30 Density-4 | −0.32% | +2.14% |
 
-All four pairs used seven repeats, identical capture manifests and exact call digests. The C
-arm now uses clean source `d494bc84`; timings were refreshed after the endpoint-buffer review
-fix. The timings were collected while other simulations were active, so these small changes are
-contention-conditioned measurements, not clean idle-machine speedups. They do not show a
-consistent CPU reduction. The full per-call wall/CPU medians, digest checksums, capture
-identities and build fingerprints are in the comparison JSON.
+All four pairs used seven repeats, identical capture manifests and exact call digests. The
+seven-repeat timing pairs use clean source `d494bc84` and were refreshed after the endpoint
+buffer fix. A separate three-repeat parity replay on the final C source `f71acf74` also matches
+all four registered R captures exactly for 24/24 calls each; it makes no timing claim. The
+seven-repeat timings were collected while other simulations were active, so these small changes
+are contention-conditioned measurements, not clean idle-machine speedups. They do not show a
+consistent CPU reduction. The comparison JSON records both timing and current-source parity
+identities and checksums.
 
 The checked-in audit-off profile summary is `m2-c-cache-profile-summary.json`. All four
 workloads cover 72 captured calls. The maximum summed endpoint capacity across bodies in a
@@ -534,9 +536,11 @@ markers. The extractor rejects truncated streams and accepts completed calls wit
 bodies. C/CL extraction fails when C-specific counters are absent. Regressions cover mismatched
 R/C logs, missing calls, and the full-step digest producer/consumer path. All four refreshed C
 profiles contain 72 calls, zero scalar geometry rebuilds and zero final-budget reductions; their
-build identity is source `b788793d`, Rust source tree `01edb893…`, extension `f5a2c7ba…`, with
-`backend_dirty=false`. The checked-in summary now includes each verified run ID and capture
-identity.
+build identity is source `f71acf74`, Rust source tree `5b1c518f…`, extension `cf7a7362…`, with
+`backend_dirty=false`. The checked-in summary includes each verified run ID, capture identity,
+and explicit Rust completion body count. It rejects missing completion summaries and body-count
+mismatches, including a missing body/setup record paired with a positive Rust plastic-body
+count.
 
 C's `requests` and `hits` profile counters count volume lookups only; budget lookups have a
 separate `budget_cache_hits` counter, and final shape retrieval is not counted as a request.
@@ -545,8 +549,8 @@ The C follow-up recycles uncached working-shape and displaced endpoint buffers. 
 the selected unscaled budget tuple through the scalar cache; normal and saturated solve tests
 assert one final cache hit and zero final budget reductions.
 
-Validation for this C-only checkpoint: debug and release Rust suites 60/60 each passed;
-focused Python glacier/profile/parity tests passed 37/37; full Ruff and `quality_check.sh`
+Validation for this C-only checkpoint: debug and release Rust suites 61/61 each passed;
+focused Python glacier/profile/parity tests passed 38/38; full Ruff and `quality_check.sh`
 passed. The production selector exposes only C while this experiment is active. The separate
 `C→CL` lazy-rate rung has not started and remains gated on independent review of this updated
 checkpoint.

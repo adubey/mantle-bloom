@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "comparison": "detached origin/main R vs committed C on identical verified capture windows",
+ "comparison": "detached origin/main R vs committed C on identical verified capture windows; current f71acf74 C parity replay refreshed after review fixes (3 profile repeats, no timing claim)",
  "timing_note": "Contention-conditioned per-call medians from seven repeats. These are descriptive CPU/wall changes, not clean idle-machine speedup claims. Sums cover only the 24 selected step_ice calls.",
  "workloads": [
   {
@@ -279,6 +279,131 @@
     "r_digest": "9b64afd4c4b1ef8fa74fd2e15530f1f25f406c5c4fab0c00140a103ee54bebaa",
     "c_digest": "9b64afd4c4b1ef8fa74fd2e15530f1f25f406c5c4fab0c00140a103ee54bebaa",
     "identical": true
+   },
+   "current_source_parity": {
+    "exact_against_registered_r": true,
+    "selected_step_ice_calls": 24,
+    "repeats_per_call": 3,
+    "capture_identity": "f8bd178b21f2facb46151a3287c2b1ce0d06e3b06a209e4e1726f927916ffb2e",
+    "run_artifact_sha256": "5600697cc3ebd8eb699c2b8cd4e1ac68ebbec73cd0069abc12ca55f83d54fdcf",
+    "build": {
+     "source_revision": "f71acf74b2effa59d56d080ddef7b04113ecabb0",
+     "backend_dirty": false,
+     "rust_source_tree_sha256": "5b1c518f8839072d1e7d0b6efef936ada78d0a8ca7a70b9c912e4098a73f88e4",
+     "extension_sha256": "cf7a7362e8c6b02fbaf1fb49d7bb2fd0efa213738bf7a5fff99c6f5652d648fc",
+     "build_configuration": {
+      "cargo_profile": "release (bin/build_rust.py)",
+      "rustflags": null,
+      "cargo_target_triple": null
+     },
+     "package_version": "0.1.0",
+     "supported_arms": [
+      "C"
+     ],
+     "selected_arm": "C"
+    },
+    "step_ice_call_digests": [
+     {
+      "call": "step_ice_0000",
+      "digest_sha256": "3bdc72eb06a2e6f41f08e2a69f71acceea05821a42b203a3fa0b0557381a7e52"
+     },
+     {
+      "call": "step_ice_0001",
+      "digest_sha256": "3493228d2f1bdbb3d2573289cf56e4d5b0e2375fbc2d00092ffd63f9e06ef612"
+     },
+     {
+      "call": "step_ice_0002",
+      "digest_sha256": "06af6e005582e201e52e698312358ba927c9f64516f515587a4dac10cc5bf95a"
+     },
+     {
+      "call": "step_ice_0003",
+      "digest_sha256": "7be4812b688a082224d24d428b1686b124e1b08d6f519d3ea0ace58cba091124"
+     },
+     {
+      "call": "step_ice_0004",
+      "digest_sha256": "318ab5e18ab7cddcf3b5fcf3d44af7cb16abd3e1802d3ef6559b6ecee78f19f3"
+     },
+     {
+      "call": "step_ice_0005",
+      "digest_sha256": "87f2e861a3407a7477100b27a6f51e5c52438c3927aa8f56cc5a4699ebe30665"
+     },
+     {
+      "call": "step_ice_0006",
+      "digest_sha256": "64381ad56d6e7600ee7b7b7e0f729ca4b43ba2e1ee765b96f377ec166778cb5b"
+     },
+     {
+      "call": "step_ice_0007",
+      "digest_sha256": "f2cbda808a6528753d2c58128d33707587807b3b224e03cb4f21cc4cd270c8ea"
+     },
+     {
+      "call": "step_ice_0087",
+      "digest_sha256": "f45e39d4f36c4a09c10091157ba8dbd9cc3d7b644a36c12a021c34d02b917660"
+     },
+     {
+      "call": "step_ice_0088",
+      "digest_sha256": "f680022f823e2f9d0c6209983bf159f5cf6a04e3deea9a060e0d1db71258bec9"
+     },
+     {
+      "call": "step_ice_0089",
+      "digest_sha256": "eb7e8130a67e98e80f9892385ab748d887365c4e0afdab81d21f07674864ad01"
+     },
+     {
+      "call": "step_ice_0090",
+      "digest_sha256": "85d1ebe8f47af31a235de8a7a2d0d8c3fc45bc62d29c4ce64c878e58621a2f49"
+     },
+     {
+      "call": "step_ice_0091",
+      "digest_sha256": "1697299ff20c05190fa902aad1649ada2f98d13297bd0b79bad07eb8c6a7507e"
+     },
+     {
+      "call": "step_ice_0092",
+      "digest_sha256": "51cf23839c5c7add769a9913781142bc52bf212aa0dca962bd0fdfc70027e604"
+     },
+     {
+      "call": "step_ice_0093",
+      "digest_sha256": "fc8f679e69674c778208e8fc78c7a4590b311f5a6e62e75f1555e2c0f2dd860f"
+     },
+     {
+      "call": "step_ice_0094",
+      "digest_sha256": "1aec897aaf817eeb5c13c520008fa1ed271ffe5de229ff7e823bb4f0fcdf1fac"
+     },
+     {
+      "call": "step_ice_0175",
+      "digest_sha256": "23bc54a5ab7cf4c96668d47c56e872d6116ab862f97690ad3f8cdbcf611522d3"
+     },
+     {
+      "call": "step_ice_0176",
+      "digest_sha256": "ee4d318acb93c241f654f690163f2698afd1651ec909518612d4b40f915baa7c"
+     },
+     {
+      "call": "step_ice_0177",
+      "digest_sha256": "d7cae8a28ed2ecc5ad63a51ba582c4ed802f935f7e0c006830a3b3cdaa6e8be7"
+     },
+     {
+      "call": "step_ice_0178",
+      "digest_sha256": "17e3cbeb8abfd1ba030520f569e3f20c774d5dcd969f62cc00fef30acdbe5f43"
+     },
+     {
+      "call": "step_ice_0179",
+      "digest_sha256": "6ebbda27776d01f5bae28215a6e88af07fe064b43875726f4416908f82da67f2"
+     },
+     {
+      "call": "step_ice_0180",
+      "digest_sha256": "bf290fe8b195608af27330236e2d5ea5515faa18d0ac4c2f758cc97ae1049b75"
+     },
+     {
+      "call": "step_ice_0181",
+      "digest_sha256": "0423d7cc8b7ba1b674d63ecdc2c9b412c4c8a2236505ac18c1fa38a9a046820f"
+     },
+     {
+      "call": "step_ice_0182",
+      "digest_sha256": "9f6ac5a430948f93c11c5b23dea5833ca79abbc2e857c9ed3f5d6c6dc1ca1419"
+     }
+    ],
+    "ocean_mask": {
+     "calls": 182,
+     "digest": "9b64afd4c4b1ef8fa74fd2e15530f1f25f406c5c4fab0c00140a103ee54bebaa"
+    }
    }
   },
   {
@@ -557,6 +682,131 @@
     "r_digest": "2bd4956a956a398dea55af27cebb99ab289fa9899a9f0049320bc0c173a4017d",
     "c_digest": "2bd4956a956a398dea55af27cebb99ab289fa9899a9f0049320bc0c173a4017d",
     "identical": true
+   },
+   "current_source_parity": {
+    "exact_against_registered_r": true,
+    "selected_step_ice_calls": 24,
+    "repeats_per_call": 3,
+    "capture_identity": "7ba70e95f72f70f968fe1b004becca79e3b6d769a7556461f9b911e1d6658af5",
+    "run_artifact_sha256": "cff12c857e0249ee213c0eeb3d957785bc7a1cdafc37ec94b7d4a0660a26823c",
+    "build": {
+     "source_revision": "f71acf74b2effa59d56d080ddef7b04113ecabb0",
+     "backend_dirty": false,
+     "rust_source_tree_sha256": "5b1c518f8839072d1e7d0b6efef936ada78d0a8ca7a70b9c912e4098a73f88e4",
+     "extension_sha256": "cf7a7362e8c6b02fbaf1fb49d7bb2fd0efa213738bf7a5fff99c6f5652d648fc",
+     "build_configuration": {
+      "cargo_profile": "release (bin/build_rust.py)",
+      "rustflags": null,
+      "cargo_target_triple": null
+     },
+     "package_version": "0.1.0",
+     "supported_arms": [
+      "C"
+     ],
+     "selected_arm": "C"
+    },
+    "step_ice_call_digests": [
+     {
+      "call": "step_ice_0000",
+      "digest_sha256": "e6afa2d71f168f0704b1566023af97de075d18a9421566a3cfb94300375fe846"
+     },
+     {
+      "call": "step_ice_0001",
+      "digest_sha256": "fd5b236d6c6ab2b9df01d5045c6459ddad42272a6a3dcfb78f891b6e1480ce49"
+     },
+     {
+      "call": "step_ice_0002",
+      "digest_sha256": "103d8f86e0a81fcc8a66bd617943c8ce71097982d50ad482127dccad9daba18e"
+     },
+     {
+      "call": "step_ice_0003",
+      "digest_sha256": "1b268e804ff081ac96ffa369cf622c155c807b8cf8063c8f7b0d19bd7faf5135"
+     },
+     {
+      "call": "step_ice_0004",
+      "digest_sha256": "0ab7d1b4779c877eb02443846b22f6ee6ee6a72235ccd29e5696896bd0685ca0"
+     },
+     {
+      "call": "step_ice_0005",
+      "digest_sha256": "ca288f086e2b5313ebbbbadc2f27803551ad4955a7a2a26d4232024810e53f16"
+     },
+     {
+      "call": "step_ice_0006",
+      "digest_sha256": "3bdc870ddf1974704f0c58a8b13591380cc558a2dd26a0a690da2dcd529219a4"
+     },
+     {
+      "call": "step_ice_0007",
+      "digest_sha256": "ef3a895929e8266311f40f8ca3862e2382a01a322991c5eec5c4f4f285631ef2"
+     },
+     {
+      "call": "step_ice_0087",
+      "digest_sha256": "63ba9ecaa47b3a082f34aa946bd27a39c7ab6400019c49ce4182fa7623e3526f"
+     },
+     {
+      "call": "step_ice_0088",
+      "digest_sha256": "12b1e0ef97df0a149a921b1c420230154998664536c69d1edb88176475014c6c"
+     },
+     {
+      "call": "step_ice_0089",
+      "digest_sha256": "4ed9ecfee2661a1f450c660580eaababdbddf495d7f035992c6aa1f4434c1f70"
+     },
+     {
+      "call": "step_ice_0090",
+      "digest_sha256": "05b8395dab88a6a7dffe00da6ca801927373ba599acbf41ad6d3c222be6c9600"
+     },
+     {
+      "call": "step_ice_0091",
+      "digest_sha256": "18cb0080be81ce96126310a5f80d829f216d18c103d6681a75df85766f92a820"
+     },
+     {
+      "call": "step_ice_0092",
+      "digest_sha256": "34967e2de2c674163c1b44e9707eb4259882c1eb9dafede94655e7fd59e273f7"
+     },
+     {
+      "call": "step_ice_0093",
+      "digest_sha256": "6cd13fe640c7c29528ce1860ca9be83edd5b08a63a2a519da51c8ab3817c11d4"
+     },
+     {
+      "call": "step_ice_0094",
+      "digest_sha256": "074f041ff967cedffebadce3e674af812336d2bbe7318b848631ca2e86312ed8"
+     },
+     {
+      "call": "step_ice_0175",
+      "digest_sha256": "115b9a65b619c39f075537cc299efa97d8a2ca8aa364f9fdd9cef0d3dbe159b1"
+     },
+     {
+      "call": "step_ice_0176",
+      "digest_sha256": "6aaccd1edac749372a6840560b800c4e12e484db1a1987324a88c2b952d1d099"
+     },
+     {
+      "call": "step_ice_0177",
+      "digest_sha256": "b9ab94655ad8f91fcd6aafd9b5c93332ddace7442ba6b04a85751ac073e478d9"
+     },
+     {
+      "call": "step_ice_0178",
+      "digest_sha256": "48ae136ae03f136ede2cb571347555862c91acc4e47f18e60e9d9037c99d0f4b"
+     },
+     {
+      "call": "step_ice_0179",
+      "digest_sha256": "580a6df872a8501bac623a5c99e5d50cf3eedef50fe2cb51a7a79cc02330bf87"
+     },
+     {
+      "call": "step_ice_0180",
+      "digest_sha256": "b2187565f0e13e7a7f923ece806138aed1171d435cdc290709f51fe74839f9fc"
+     },
+     {
+      "call": "step_ice_0181",
+      "digest_sha256": "906b85f2cc7df840c7a1c0fe9f5422bc7bcedec17fbcd31661d20d88cce33220"
+     },
+     {
+      "call": "step_ice_0182",
+      "digest_sha256": "8cdb6dc6fde4d02e5b2d9f9568561d8b3cefc5f7fc3cfd3817273f8b5bc13b21"
+     }
+    ],
+    "ocean_mask": {
+     "calls": 182,
+     "digest": "2bd4956a956a398dea55af27cebb99ab289fa9899a9f0049320bc0c173a4017d"
+    }
    }
   },
   {
@@ -835,6 +1085,131 @@
     "r_digest": "6ed37b8f104d1fc8d70182d9798baae8b8e067477e46f08b4710198cdcb03d9a",
     "c_digest": "6ed37b8f104d1fc8d70182d9798baae8b8e067477e46f08b4710198cdcb03d9a",
     "identical": true
+   },
+   "current_source_parity": {
+    "exact_against_registered_r": true,
+    "selected_step_ice_calls": 24,
+    "repeats_per_call": 3,
+    "capture_identity": "9f7494ef922e0292f7571c52ab7f2b49613121af1ac69d6f093824116102b0bb",
+    "run_artifact_sha256": "ccf5117f9f1a5f76fe7b00a090f703d264047fad59998cd370dd5b093c3b3687",
+    "build": {
+     "source_revision": "f71acf74b2effa59d56d080ddef7b04113ecabb0",
+     "backend_dirty": false,
+     "rust_source_tree_sha256": "5b1c518f8839072d1e7d0b6efef936ada78d0a8ca7a70b9c912e4098a73f88e4",
+     "extension_sha256": "cf7a7362e8c6b02fbaf1fb49d7bb2fd0efa213738bf7a5fff99c6f5652d648fc",
+     "build_configuration": {
+      "cargo_profile": "release (bin/build_rust.py)",
+      "rustflags": null,
+      "cargo_target_triple": null
+     },
+     "package_version": "0.1.0",
+     "supported_arms": [
+      "C"
+     ],
+     "selected_arm": "C"
+    },
+    "step_ice_call_digests": [
+     {
+      "call": "step_ice_0000",
+      "digest_sha256": "36e93149e4c0dc38eb7f67f5246db43b74e58607ba902136ce0ac9b77e663cbc"
+     },
+     {
+      "call": "step_ice_0001",
+      "digest_sha256": "eb8a84cd44a014aecafb92fd75db2aa929656ce3868d1cc994f8d9c3e9f44723"
+     },
+     {
+      "call": "step_ice_0002",
+      "digest_sha256": "737c000706415cd97b65353378cc4adf85c8d0782ad0964292c4cf3c71417cae"
+     },
+     {
+      "call": "step_ice_0003",
+      "digest_sha256": "08a779034e73891c4141600069bffce32b3b1fbd017617f898084b1c662afef2"
+     },
+     {
+      "call": "step_ice_0004",
+      "digest_sha256": "d1111106f180e5d40c902a702337ef9b9f71b96e586a705f809c3c1e833fc025"
+     },
+     {
+      "call": "step_ice_0005",
+      "digest_sha256": "025f24ee118e9059e944b285c82eb4798fce93c2655f1851da9bf871be8aeced"
+     },
+     {
+      "call": "step_ice_0006",
+      "digest_sha256": "7245c8f5086d54022da47e549c945ae4ac63fb9f265055e9d15b343011efcbc6"
+     },
+     {
+      "call": "step_ice_0007",
+      "digest_sha256": "a037d911e8b2867d388c9c7e6c9e792511c08111cad4621455a1d20c5391c1d1"
+     },
+     {
+      "call": "step_ice_0162",
+      "digest_sha256": "c19a527382cc988ff831d95e1618e96520d16da14a88ba8ca946ef85da0fc1fe"
+     },
+     {
+      "call": "step_ice_0163",
+      "digest_sha256": "c5ef5c913f5be11c8e47eae7e8f0d100be262724053371edcdc7d7515df9568c"
+     },
+     {
+      "call": "step_ice_0164",
+      "digest_sha256": "760d5bb8fb90c631855fbd0b6b0a29b5c3514eb5a3cb84e157a1fea81e1e3ab8"
+     },
+     {
+      "call": "step_ice_0165",
+      "digest_sha256": "437a907b1c5fd03918a88e52f059b874653c678980ad709d251d9906aa304816"
+     },
+     {
+      "call": "step_ice_0166",
+      "digest_sha256": "2c927a3c20ae05250aec612692a5d6944fa96de07fa5adeac0c4f43a18b5b6df"
+     },
+     {
+      "call": "step_ice_0167",
+      "digest_sha256": "73ed758fbe2cc0d0b36251ae9d1bdc7740e4f58d96a099bae226283f34eab0c7"
+     },
+     {
+      "call": "step_ice_0168",
+      "digest_sha256": "0919c69a7c575319e332627fa6ad68f5e887fa6b9fe1107e4038d91613fcaf0f"
+     },
+     {
+      "call": "step_ice_0169",
+      "digest_sha256": "fdf5f2ee2377909a0854b95be27e34469a6ede874d2341dd1322c05c792d7657"
+     },
+     {
+      "call": "step_ice_0325",
+      "digest_sha256": "75489944906c32067098034c617b62f9c1224bc6e8e3dbf3e7581dbe785e3d0a"
+     },
+     {
+      "call": "step_ice_0326",
+      "digest_sha256": "949f9b1eff3c0116adc9b61ff7c46856ca77cc92ebbdcc33d2c02094efafb005"
+     },
+     {
+      "call": "step_ice_0327",
+      "digest_sha256": "661a62dc4e177dff9e008cd8debf727c69935965f905549510ddcef6325f14f3"
+     },
+     {
+      "call": "step_ice_0328",
+      "digest_sha256": "ef13bd1293c815a9d7372b6be96deeb54106c97b9bb462809d5f4766a6eb36ef"
+     },
+     {
+      "call": "step_ice_0329",
+      "digest_sha256": "de8ec6872922dccffb35fd6d7a02c65a605ff0be2a9d837eec03794a2495fb46"
+     },
+     {
+      "call": "step_ice_0330",
+      "digest_sha256": "08b16369d440689a62ec854cd9e223d9faa0964482c4d13895c0278d2cf543e7"
+     },
+     {
+      "call": "step_ice_0331",
+      "digest_sha256": "9bac2aa1d8534c254a16f0bd6c0751ace723aff18669985d9ddb9d1e3d2789ba"
+     },
+     {
+      "call": "step_ice_0332",
+      "digest_sha256": "4f05286d9514b6b2d591602cbc7f191775a57fa82164e9c6faceadf44bd50a11"
+     }
+    ],
+    "ocean_mask": {
+     "calls": 332,
+     "digest": "6ed37b8f104d1fc8d70182d9798baae8b8e067477e46f08b4710198cdcb03d9a"
+    }
    }
   },
   {
@@ -1113,6 +1488,131 @@
     "r_digest": "d8ac66d64a10d1e338c9612918454cd31994645d9410e0c8d8066bf7cdd6497b",
     "c_digest": "d8ac66d64a10d1e338c9612918454cd31994645d9410e0c8d8066bf7cdd6497b",
     "identical": true
+   },
+   "current_source_parity": {
+    "exact_against_registered_r": true,
+    "selected_step_ice_calls": 24,
+    "repeats_per_call": 3,
+    "capture_identity": "5f372d5fc9b1baf05ccd5bd2a2e6b06d672bce7b69e6b991baf4362a6713d9ea",
+    "run_artifact_sha256": "179ef1adfd6f899246bd7f10fa3149de9ab0252d963790da17802f4711cb065f",
+    "build": {
+     "source_revision": "f71acf74b2effa59d56d080ddef7b04113ecabb0",
+     "backend_dirty": false,
+     "rust_source_tree_sha256": "5b1c518f8839072d1e7d0b6efef936ada78d0a8ca7a70b9c912e4098a73f88e4",
+     "extension_sha256": "cf7a7362e8c6b02fbaf1fb49d7bb2fd0efa213738bf7a5fff99c6f5652d648fc",
+     "build_configuration": {
+      "cargo_profile": "release (bin/build_rust.py)",
+      "rustflags": null,
+      "cargo_target_triple": null
+     },
+     "package_version": "0.1.0",
+     "supported_arms": [
+      "C"
+     ],
+     "selected_arm": "C"
+    },
+    "step_ice_call_digests": [
+     {
+      "call": "step_ice_0000",
+      "digest_sha256": "fd7ed58724f73199f20bd53f4604cbde07ebc31cf66aa5f6f8b12925e3fc7a08"
+     },
+     {
+      "call": "step_ice_0001",
+      "digest_sha256": "eb2546917edfbd31b02ff5684a2a41c5a96cfc570c58f67fc9237df1eeafac9f"
+     },
+     {
+      "call": "step_ice_0002",
+      "digest_sha256": "f5763a93766a937c9750fbfb2b2217e06f278b29c0d9460b61f8b427236cf059"
+     },
+     {
+      "call": "step_ice_0003",
+      "digest_sha256": "dbb82236b1e56953d11fde31a6fad510859007be83767b7599180ff43292e22c"
+     },
+     {
+      "call": "step_ice_0004",
+      "digest_sha256": "c6ee7978d376dc95a5c43253899d1203c88811df828bedfe40014095d30353e2"
+     },
+     {
+      "call": "step_ice_0005",
+      "digest_sha256": "2a692b07911c89fa830adaaad887742513a0269ccd0863d659bb93e94a4ba3de"
+     },
+     {
+      "call": "step_ice_0006",
+      "digest_sha256": "b738d51fd6e4ab22d0b4a67c90449aa0717dc3bd64b7f0d8b0c57a346012e4e7"
+     },
+     {
+      "call": "step_ice_0007",
+      "digest_sha256": "38e954c31741a6e6a9bc274fb3c9415e9469720bfece4ead6440495af07ecaef"
+     },
+     {
+      "call": "step_ice_0196",
+      "digest_sha256": "9ca3836be5d173a0fa9506aaa85870e1bc144a2c825e4ac11c4be2e46cc7b307"
+     },
+     {
+      "call": "step_ice_0197",
+      "digest_sha256": "664d6b3d91cce2005f26c508acb5363c23967c5971b0d62afa02ffb93ab4bed0"
+     },
+     {
+      "call": "step_ice_0198",
+      "digest_sha256": "7a32ffbc870f076fe870001aae897b774e874e93db80314617edaaf73b0767f9"
+     },
+     {
+      "call": "step_ice_0199",
+      "digest_sha256": "3e53fbfeee5bf9f8cba58813ed4828ff843a3e721ab6fc7cd80c42cf7a1684e7"
+     },
+     {
+      "call": "step_ice_0200",
+      "digest_sha256": "b951a4a610a4f7077da2b0240414f6d5860a5d7ad60745182ce0deb3e08de276"
+     },
+     {
+      "call": "step_ice_0201",
+      "digest_sha256": "1adbea62bc3c93a0a733d1b0189059ed7aa4a5d221f1980b3c5ba0a9c61c5058"
+     },
+     {
+      "call": "step_ice_0202",
+      "digest_sha256": "9016768436a453d63f9353ccbde46eb9a12f38deec981c23be50e05a04c5fcd2"
+     },
+     {
+      "call": "step_ice_0203",
+      "digest_sha256": "dbb54782cbf25c86c0ff9f35362ac3522d5c4ddf9e7648e2c1b539677fc76866"
+     },
+     {
+      "call": "step_ice_0392",
+      "digest_sha256": "f82e2b6d7e55315e8df76c99e85db253ed9b3c5e3bee78656d95f826cf2cc5d4"
+     },
+     {
+      "call": "step_ice_0393",
+      "digest_sha256": "18a881147ec9ae6dc8f5dc7de2ec9aa4949074f7f7663af52b49537dcfe1c7be"
+     },
+     {
+      "call": "step_ice_0394",
+      "digest_sha256": "de534300e8fd00f1232af640201ae4a93d211d5a5d844d5d09190e66d526a0db"
+     },
+     {
+      "call": "step_ice_0395",
+      "digest_sha256": "d97fea266ef7502bcd97876d1b548b5eaf1fd3fc7b9bcd65909063f1d2929e7c"
+     },
+     {
+      "call": "step_ice_0396",
+      "digest_sha256": "fc29e76d5c4724a0ef149932711f1e04bad53df6bc36af62c7c1c8d705aa9f32"
+     },
+     {
+      "call": "step_ice_0397",
+      "digest_sha256": "09d5c812f959b92931b265c1fc84a9fb9ad88ebf692aacc65282c8205a659e80"
+     },
+     {
+      "call": "step_ice_0398",
+      "digest_sha256": "8bbf8f729e45861668929b3c0a7d2600c944c2412504eda53697325d6349081c"
+     },
+     {
+      "call": "step_ice_0399",
+      "digest_sha256": "c54bb3e450da0e8a58eec96bb3bc0f8c1bbbc3f744bce0cbf1e7d592d1427fb8"
+     }
+    ],
+    "ocean_mask": {
+     "calls": 399,
+     "digest": "d8ac66d64a10d1e338c9612918454cd31994645d9410e0c8d8066bf7cdd6497b"
+    }
    }
   }
  ]
