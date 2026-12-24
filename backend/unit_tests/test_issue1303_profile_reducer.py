@@ -167,6 +167,19 @@ def test_capture_reducer_reports_per_call_work_without_inflating_march_ceilings(
         reducer.reduce_workload(summary, tmp_path)
 
 
+def test_capture_table_keeps_overlapping_profile_arms_separate():
+    reducer = _reducer()
+    result = {
+        "name": "sample",
+        "mean_profiled_work_seconds_per_call": {key: 1e-3 for key, _ in reducer.ARMS},
+        "max_profiled_work_seconds_per_call": {key: 2e-3 for key, _ in reducer.ARMS},
+    }
+    rows = reducer.capture_table_rows([result])
+
+    assert len(rows) == len(reducer.ARMS)
+    assert rows[0] == ("sample", "Repeated cache budget", 1e-3, 2e-3)
+
+
 def test_extractor_rejects_audit_enabled_profile_run(tmp_path):
     import json
 
@@ -335,3 +348,19 @@ def test_full_step_digest_profile_round_trips_through_extractor(tmp_path):
     assert summary["calls"][0]["body_count"] == 0
     assert summary["profile_run"]["run_id"] == run["profile_run"]["run_id"]
     assert summary["profile_run"]["capture_identity"] == run["capture_identity"]
+
+    reducer = _reducer()
+    baseline_files = []
+    for index in range(3):
+        filename = f"baseline-{index}.json"
+        baseline_files.append(filename)
+        (tmp_path / filename).write_text(json.dumps({
+            "build": {"source_revision": "base", "extension_sha256": "base-sha",
+                      "selected_arm": "baseline"},
+            "controls": run["controls"],
+            "march_timings": [{"wall_seconds": 10.0 + index}],
+        }))
+    summary["candidate_arm"] = "C"
+    summary["denominator_timing_files"] = baseline_files
+    reduced = reducer.reduce_workload(summary, tmp_path)
+    assert reduced["name"] == "digest"

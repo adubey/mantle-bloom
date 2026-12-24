@@ -126,7 +126,7 @@ def reduce_capture_workload(summary: dict) -> dict:
 
 def reduce_workload(summary: dict, base_dir: Path) -> dict:
     build = summary["profile_run"]
-    if build.get("run_kind") == "bench" or build.get("capture_identity"):
+    if build.get("run_kind") == "bench":
         raise ValueError(f"{summary['name']}: captured-kernel profiles cannot use a whole-march denominator")
     candidate_arm = summary.get("candidate_arm", "R")
     if build["selected_arm"] != candidate_arm or not build["extension_sha256"]:
@@ -164,6 +164,19 @@ def reduce_workload(summary: dict, base_dir: Path) -> dict:
     }
 
 
+def capture_table_rows(results: list[dict]) -> list[tuple[str, str, float, float]]:
+    """Return per-arm values without adding overlapping profile intervals."""
+    return [
+        (
+            result["name"], label,
+            result["mean_profiled_work_seconds_per_call"][key],
+            result["max_profiled_work_seconds_per_call"][key],
+        )
+        for result in results
+        for key, label in ARMS
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("summary", type=Path, help="committed profile-call-summary.json")
@@ -178,17 +191,11 @@ def main() -> None:
         if args.json:
             print(json.dumps(results, indent=2))
             return
-        print("| Workload | Captured calls | Repeats | Mean profiled work/call | Max profiled work/call |")
-        print("|---|---:|---:|---:|---:|")
+        print("| Workload | Profile arm | Mean work/call (s) | Max measured arm interval/call (s) |")
+        print("|---|---|---:|---:|")
         for result in results:
-            means = result["mean_profiled_work_seconds_per_call"]
-            maxima = result["max_profiled_work_seconds_per_call"]
-            mean_s = sum(means.values())
-            max_s = sum(maxima.values())
-            print(
-                f"| {result['name']} | {result['captured_calls']} | {result['repeats_per_call']} | "
-                f"{mean_s:.6f} s | {max_s:.6f} s |"
-            )
+            for _, label, mean_s, max_s in capture_table_rows([result]):
+                print(f"| {result['name']} | {label} | {mean_s:.6f} | {max_s:.6f} |")
         return
     if "bench" in run_kinds:
         raise SystemExit("cannot mix captured-kernel and full-march profiles")
