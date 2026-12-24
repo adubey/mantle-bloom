@@ -466,21 +466,26 @@ describe("the planet", () => {
     assert.deepEqual(selectedRows(), selectedBefore);
   });
 
-  it("is shown where the step is about where the water is or changes the sun, and not while the student works the sums out", async () => {
+  it("stays on screen at every step, beside the step box, with the table under Back and Next", async () => {
     await start();
     assert.ok(frame());
+    const table = () => screen.getByRole("table");
+    const under = () => {
+      // The table is in the column with the step box (after its Back and Next), not in the stage with the planet.
+      const panel = document.querySelector(".lesson-panel")!;
+      return !!(panel.compareDocumentPosition(table()) & 4) && !table().closest(".lesson-stage");
+    };
+    assert.ok(under(), "step 1");
     doSee();
-    assert.ok(frame(), "the step that reads the volumes and flows has it too");
+    assert.ok(frame() && under(), "step 2");
     doRead();
-    assert.ok(heading("Estimate how long water stays"));
-    assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
+    assert.ok(frame() && under(), "step 3, where the student works the ranges out");
     doCalculate();
-    assert.ok(frame(), "the sun-changing step has it again");
+    assert.ok(frame() && under(), "step 4");
     await doChange();
-    assert.ok(heading("What you found"));
-    assert.equal(screen.queryByRole("group", { name: /^The model planet\./ }), null);
+    assert.ok(frame() && under(), "step 5");
     next();
-    assert.ok(frame(), "and so does Explore");
+    assert.ok(frame() && under(), "and Explore");
   });
 
   it("shows the rivers at the sunlight on screen, so moving the sun changes what the planet says", async () => {

@@ -257,23 +257,36 @@ function MapSlot({ view, run, work }: { view: WaterMapView; run: WaterRun; work:
   return <p className="lesson-note" role="status">{t("water.map.loading")}</p>;
 }
 
-// The steps that show the planet beside the table: the ones that are about where the water is, and the two that change the sun.
-const MAP_STEPS = new Set([SEE, READ, CHANGE, EXPLORE]);
-
-function Stage({ water, work, example, mapView }: { water: WaterView; work: Workbook; example?: ReservoirId; mapView: WaterMapView }) {
+// What the student works from, split in two so the table sits under the step box and Back and Next stay on screen: the planet
+// is the stage, the table and what goes with it the aside.
+function Stage({ water, work, mapView }: { water: WaterView; work: Workbook; mapView: WaterMapView }) {
   const { baseline, shown } = water;
   if (!baseline || !shown) {
     return water.error ? <Problem water={water} /> : <p className="lesson-note" role="status">{t("water.loading")}</p>;
   }
-  // Until the student changes the sunlight, and again whenever the step is about today's numbers, the table is today's.
-  const live = work.index === CHANGE || work.index === EXPLORE;
-  const run = live ? shown : baseline;
-  const answering = work.index === CALC;
+  const run = whichRun(water, work);
   return (
     <>
       {run.planet === "made_up" && <p className="lesson-note" role="note">{t("water.planet.madeUpNote")}</p>}
-      {MAP_STEPS.has(work.index) && <MapSlot view={mapView} run={run} work={work} />}
-      <ReservoirTable run={run} against={baseline} columns={stageFor(work.index)} selected={work.selected} onSelect={work.index <= READ ? work.select : undefined}
+      <MapSlot view={mapView} run={run} work={work} />
+    </>
+  );
+}
+
+// Until the student changes the sunlight, and again whenever the step is about today's numbers, the table is today's.
+function whichRun(water: WaterView, work: Workbook): WaterRun {
+  const live = work.index === CHANGE || work.index === EXPLORE;
+  return live ? water.shown! : water.baseline!;
+}
+
+function TableAside({ water, work, example }: { water: WaterView; work: Workbook; example?: ReservoirId }) {
+  const { baseline, shown } = water;
+  if (!baseline || !shown) return null;
+  const live = work.index === CHANGE || work.index === EXPLORE;
+  const answering = work.index === CALC;
+  return (
+    <>
+      <ReservoirTable run={whichRun(water, work)} against={baseline} columns={stageFor(work.index)} selected={work.selected} onSelect={work.index <= READ ? work.select : undefined}
         opened={work.expanded} onToggle={work.index >= READ ? work.toggle : undefined} answers={work.answers}
         onAnswer={answering ? work.answer : undefined} exampleId={example} />
       {water.busy && live && <p className="lesson-note" role="status">{t("water.updating")}</p>}
@@ -296,7 +309,8 @@ function Lesson({ water, mapView, onEnd }: { water: WaterView; mapView: WaterMap
     { title: t("water.step6.title"), prompt: t("water.step6.prompt"), body: <ExploreBody water={water} work={work} /> },
   ];
   return (
-    <Wizard title={t("water.title")} steps={steps} index={work.index} onIndex={work.setIndex} stage={<Stage water={water} work={work} example={example} mapView={mapView} />}
+    <Wizard title={t("water.title")} steps={steps} index={work.index} onIndex={work.setIndex} wideSide
+      stage={<Stage water={water} work={work} mapView={mapView} />} aside={<TableAside water={water} work={work} example={example} />}
       finish={{ label: t("nav.done"), onClick: () => onEnd("done") }} />
   );
 }
