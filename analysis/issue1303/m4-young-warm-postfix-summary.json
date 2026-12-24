@@ -1,0 +1,132 @@
+{
+  "audit_enabled": false,
+  "backend_dirty": true,
+  "exactness": {
+    "calls": {
+      "hydrology_ledgers": 1,
+      "march_glacier": 1,
+      "march_sea_level": 182,
+      "ocean_mask": 183,
+      "step_ice": 183
+    },
+    "capture_identity": "c78832c7397a684667fe17e0823a40e59821e8b52bc9071bc78347cdfd2a25ef",
+    "identical": true,
+    "march_logs_identical": true,
+    "step_records_identical": true
+  },
+  "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
+  "interpretation": "diagnostic only: load averages were 19.4\u201322.1; timing-only records do not contain ordered-call counts; exactness was checked in separate matched digest runs.",
+  "median_cpu_speedup_pct": -5.441061674490088,
+  "median_wall_speedup_pct": -2.831606621208882,
+  "opening_sha256": "b255f8af73f45f186413fa530d95f2d8eb9adfdb1b72b603a325364e14ec59e2",
+  "paired_cpu_speedup_pct": [
+    -5.441061674490088,
+    -5.503674711079853,
+    -4.669008820226194
+  ],
+  "paired_wall_speedup_pct": [
+    -2.831606621208882,
+    -2.854906263888335,
+    -2.2038054010848573
+  ],
+  "pairs": [
+    {
+      "CL": {
+        "capture_identity": "b1caae2a550db6ec94aa684324e90794c695e1e68c31f2a9839add1365dcb1a2",
+        "cpu_seconds": 41.42545199999999,
+        "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
+        "load_average_before": [
+          22.11083984375,
+          21.32861328125,
+          19.3974609375
+        ],
+        "rust_source_tree_sha256": "180ceb73f71e3bd05188cbe6b35cb18d76ecf4d75dcfbd0f579fffcd153c7e15",
+        "selected_arm": "CL",
+        "source_revision": "843e7f0c17bf9fa00b40d504eaa9e6d922e19feb",
+        "wall_seconds": 42.5508387919981
+      },
+      "CLR": {
+        "capture_identity": "b1caae2a550db6ec94aa684324e90794c695e1e68c31f2a9839add1365dcb1a2",
+        "cpu_seconds": 43.809134,
+        "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
+        "load_average_before": [
+          22.8076171875,
+          22.00439453125,
+          19.8212890625
+        ],
+        "rust_source_tree_sha256": "180ceb73f71e3bd05188cbe6b35cb18d76ecf4d75dcfbd0f579fffcd153c7e15",
+        "selected_arm": "CLR",
+        "source_revision": "843e7f0c17bf9fa00b40d504eaa9e6d922e19feb",
+        "wall_seconds": 43.79082262492739
+      }
+    },
+    {
+      "CL": {
+        "capture_identity": "b1caae2a550db6ec94aa684324e90794c695e1e68c31f2a9839add1365dcb1a2",
+        "cpu_seconds": 42.001326,
+        "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
+        "load_average_before": [
+          24.16650390625,
+          23.73095703125,
+          21.22021484375
+        ],
+        "rust_source_tree_sha256": "180ceb73f71e3bd05188cbe6b35cb18d76ecf4d75dcfbd0f579fffcd153c7e15",
+        "selected_arm": "CL",
+        "source_revision": "843e7f0c17bf9fa00b40d504eaa9e6d922e19feb",
+        "wall_seconds": 42.929737083031796
+      },
+      "CLR": {
+        "capture_identity": "b1caae2a550db6ec94aa684324e90794c695e1e68c31f2a9839add1365dcb1a2",
+        "cpu_seconds": 44.447576,
+        "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
+        "load_average_before": [
+          24.54541015625,
+          23.77099609375,
+          21.0419921875
+        ],
+        "rust_source_tree_sha256": "180ceb73f71e3bd05188cbe6b35cb18d76ecf4d75dcfbd0f579fffcd153c7e15",
+        "selected_arm": "CLR",
+        "source_revision": "843e7f0c17bf9fa00b40d504eaa9e6d922e19feb",
+        "wall_seconds": 44.19135895802174
+      }
+    },
+    {
+      "CL": {
+        "capture_identity": "b1caae2a550db6ec94aa684324e90794c695e1e68c31f2a9839add1365dcb1a2",
+        "cpu_seconds": 41.121514000000005,
+        "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
+        "load_average_before": [
+          26.3408203125,
+          24.98095703125,
+          21.90576171875
+        ],
+        "rust_source_tree_sha256": "180ceb73f71e3bd05188cbe6b35cb18d76ecf4d75dcfbd0f579fffcd153c7e15",
+        "selected_arm": "CL",
+        "source_revision": "843e7f0c17bf9fa00b40d504eaa9e6d922e19feb",
+        "wall_seconds": 42.158151165931486
+      },
+      "CLR": {
+        "capture_identity": "b1caae2a550db6ec94aa684324e90794c695e1e68c31f2a9839add1365dcb1a2",
+        "cpu_seconds": 43.135515,
+        "extension_sha256": "c9fa0945ad76c2dcc8d2594b798be9c9ed340405bf3cffcb5bbecc39a20d441c",
+        "load_average_before": [
+          22.7470703125,
+          24.32763671875,
+          21.876953125
+        ],
+        "rust_source_tree_sha256": "180ceb73f71e3bd05188cbe6b35cb18d76ecf4d75dcfbd0f579fffcd153c7e15",
+        "selected_arm": "CLR",
+        "source_revision": "843e7f0c17bf9fa00b40d504eaa9e6d922e19feb",
+        "wall_seconds": 43.10817137500271
+      }
+    }
+  ],
+  "profile_enabled": false,
+  "rayon_workers": "default (unset)",
+  "rust_source_tree_sha256": "180ceb73f71e3bd05188cbe6b35cb18d76ecf4d75dcfbd0f579fffcd153c7e15",
+  "schema": 1,
+  "source_revision": "843e7f0c17bf9fa00b40d504eaa9e6d922e19feb",
+  "step_years": 100000,
+  "timing_only": true,
+  "workload": "registered warmed Young Density-4"
+}

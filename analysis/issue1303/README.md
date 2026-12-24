@@ -744,23 +744,18 @@ A deterministic 24-case weighted-line differential test matches the frozen dense
 active geometry, depth, cover, thickness and volume. Python integration checks compare `CL`,
 `CLR` and `CLSR` fields and ledgers.
 
-On the registered Young Density-4, seed-30 historical, and seed-30 Density-4 openings, CL/CLR
-full-step digests matched across 685, 1,000 and 1,201 ordered calls, respectively, including each
-final world state. Three interleaved audit-off, profile-off timing pairs per workload used ten
-Rayon workers. The compact data and exact build identities are in
-`m4-registered-cl-vs-clr-summary.json`.
+On the registered warmed Young Density-4 opening, current-source CL/CLR full-step digests
+matched exactly for 183 `step_ice` calls, 182 sea-level resolves, the integrated march and final
+world-step records. The source tree and extension identities are recorded in
+`m4-young-warm-postfix-summary.json`. Three profile-off timing pairs used this same warmed opening
+and current source, but pre-run load averages were 19.4–22.1. Their wall speedups (positive means
+CLR faster) were −2.83%, −2.85% and −2.20%; median −2.83%. CPU speedups were −5.44%, −5.50% and
+−4.67%; median −5.44%. These are contended diagnostics, not selection-quality measurements.
 
-| Workload | CL median wall, s | CLR median wall, s | Median wall change | Paired range | Median CPU change |
-|---|---:|---:|---:|---:|---:|
-| Young Density-4 | 6.849 | 7.868 | −12.65% | −12.95% to −12.26% | −13.81% |
-| Seed-30 historical | 32.017 | 32.242 | −0.97% | −1.25% to +1.15% | −1.36% |
-| Seed-30 Density-4 | 196.014 | 193.642 | −0.54% | −3.15% to +2.70% | −1.45% |
-
-Positive change means CLR was faster; negative means CLR was slower. Pre-run loads were 1.63–3.14;
-these are quiet-window results, not contention-free measurements. No workload shows a repeatable
-whole-march speedup. A separate audit-off CLR profile over the young march counted 12,501 repair
-attempts, 4,742 accepted local repairs and 7,759 full-sweep fallbacks (347,420 invalidated-node
-visits and 472,012 boundary checks). These counters show the certificate is active, while the
-timings show its bookkeeping currently costs more than it saves. Do not describe M4 as a speedup
-or as complete; plan-v2's broader deterministic adversarial fixture list, held-out data, and CLSR
-V4 gates remain open.
+The earlier M4 timing table in `m4-registered-cl-vs-clr-summary.json` is stale for the young arm:
+it used the cold opening and CL still paid repair-tracking overhead. Historical and D4 entries
+also predate the stripped CL control. Keep those prior numbers exploratory only; rerun affected
+registered comparisons before selecting or rejecting CLR. The separate audit-off CLR profile on
+the cold young opening counted 12,501 repair attempts, 4,742 accepted local repairs and 7,759
+full-sweep fallbacks; do not transfer those counters to the registered warmed opening. M4 remains
+incomplete pending clean timing, full-sweep safety coverage, held-out data, CLSR spread and reviews.
