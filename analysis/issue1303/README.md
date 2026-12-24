@@ -499,13 +499,14 @@ The checked-in R/C comparison is `m2-r-vs-c-capture-summary.json`. Across the se
 
 | Workload | Wall change | CPU change |
 |---|---:|---:|
-| Young Density-4 | −3.57% | +1.03% |
-| Mature replacement | −2.01% | +2.18% |
-| Seed-30 historical | +1.26% | +5.29% |
-| Seed-30 Density-4 | −1.12% | +1.99% |
+| Young Density-4 | −4.61% | −0.96% |
+| Mature replacement | −0.01% | +2.51% |
+| Seed-30 historical | −0.17% | +2.84% |
+| Seed-30 Density-4 | −0.32% | +2.14% |
 
-All four pairs used seven repeats, identical capture manifests and exact call digests. The
-timings were collected while other simulations were active, so these small changes are
+All four pairs used seven repeats, identical capture manifests and exact call digests. The C
+arm now uses clean source `d494bc84`; timings were refreshed after the endpoint-buffer review
+fix. The timings were collected while other simulations were active, so these small changes are
 contention-conditioned measurements, not clean idle-machine speedups. They do not show a
 consistent CPU reduction. The full per-call wall/CPU medians, digest checksums, capture
 identities and build fingerprints are in the comparison JSON.
@@ -518,8 +519,19 @@ beyond its initial reservation peaked at 320 B, 31.2 KB, 1.16 KB and 692 B. Thes
 reserved capacities, not process RSS. With reusable working and displaced-endpoint buffers,
 all four workloads had zero scalar geometry rebuilds. The profile counted 723, 1,890,
 501 and 3,792 final-budget cache hits, respectively, and zero final-budget reductions. All
-profile runs used committed source `85216ad1`, Rust source tree `8db731a2…`, extension
-`c3fc9b46…`, and had zero audit shadow work.
+The original C profile pass used source `85216ad1`, Rust source tree `8db731a2…`, extension
+`c3fc9b46…`, and had zero audit shadow work. It is superseded by the clean review follow-up
+profiles below.
+
+Codex's C review found one more endpoint-transfer case where moving a cached endpoint into
+an empty slot dropped the in-flight trial buffer. `d494bc84` preserves that buffer and adds a
+pointer-reuse regression for the downward bracket handoff. The profile extractor now also
+requires one stderr run marker tied to the benchmark's source revision, Rust source hash,
+extension hash, selected arm and capture identity. Benchmark JSON records profile/audit mode,
+and C/CL extraction fails when C-specific counters are absent. The mismatch regression rejects
+an R log paired with C benchmark metadata. All four refreshed C profiles contain 72 calls,
+zero scalar geometry rebuilds and zero final-budget reductions; their build identity is source
+`d494bc84`, Rust source tree `01edb893…`, extension `f5a2c7ba…`, with `backend_dirty=false`.
 
 C's `requests` and `hits` profile counters count volume lookups only; budget lookups have a
 separate `budget_cache_hits` counter, and final shape retrieval is not counted as a request.
@@ -528,7 +540,8 @@ The C follow-up recycles uncached working-shape and displaced endpoint buffers. 
 the selected unscaled budget tuple through the scalar cache; normal and saturated solve tests
 assert one final cache hit and zero final budget reductions.
 
-Validation for this C-only checkpoint: debug and release Rust suites 59/59 each passed;
-focused Python glacier/profile/parity tests passed 33/33; full Ruff and `quality_check.sh`
+Validation for this C-only checkpoint: debug and release Rust suites 60/60 each passed;
+focused Python glacier/profile/parity tests passed 35/35; full Ruff and `quality_check.sh`
 passed. The production selector exposes only C while this experiment is active. The separate
-`C→CL` lazy-rate rung has not started and must be measured after this checkpoint is reviewed.
+`C→CL` lazy-rate rung has not started and remains gated on independent review of this updated
+checkpoint.
