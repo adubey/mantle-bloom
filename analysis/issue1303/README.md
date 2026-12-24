@@ -616,9 +616,11 @@ The final clean source is `9b37026f` (Rust source tree
 `2108c31f635f0fa481081a70f7b4c8bf54c7ead29ff28a29db7be1c2e27e0cf5`, release extension
 `3c9da37282f8549bbca05d081f7b6abcbf8b25ff4900f29f7dfbf49d67389a90`). Across the four
 registered openings, seven-repeat captured C/CL runs matched every selected kernel digest:
-24/24 calls per workload. The per-call median-of-medians ratio was 1.025× for young Density-4,
-0.989× for the mature replacement, 0.991× for historical seed-30, and 0.996× for seed-30
-Density-4. These mixed small deltas are not whole-march speedup evidence.
+24/24 calls per workload. Median per-call wall ratios `C / CL` were 1.037× for young Density-4,
+1.009× for the mature replacement, 0.972× for historical seed-30, and 0.991× for seed-30
+Density-4; values above 1 mean CL was faster. The checked-in `m2-c-vs-cl-capture-summary.json`
+records all 24 matched call digests per workload, both build identities, and per-call wall and
+CPU medians. These small mixed deltas are not whole-march speedup evidence.
 
 Four audit-off CL full-step profiles covered 799 calls. Every run used the clean final source,
 CL arm and expected extension. No scalar geometry rebuilds occurred, and the unupgraded
@@ -639,13 +641,14 @@ budget reduction, so they are not compared as equivalent stages.
 
 ## Clean whole-march G3 timing: C versus CL
 
-The owner arranged a quiet window with other simulations paused. On final clean source
+The owner reported other simulations paused during this timing window. The recorded host
+load averages were nevertheless high, so this is not labeled contention-free. On final clean source
 `9b37026f`, each workload was timed in three fresh-process paired rounds, with arm order
 C/CL, CL/C, C/CL. Profiling and audit were off; both arms used ten Rayon workers. All 24
 processes matched their selected arm, source, opening and extension fingerprints and used zero
-swaps. Observed load averages recorded before the marches ranged from 16.54 to 31.66, so these
-measurements report the owner's quiet-window condition alongside that elevated background
-load signal. The detailed timings and run identities are in
+swaps. Observed load averages recorded before the marches ranged from 16.54 to 31.66. Treat the
+wall times as load-conditioned evidence; CPU times are less sensitive to wall contention. The
+detailed timings and run identities are in
 `m2-cl-whole-march-timing-summary.json`.
 
 | Workload | C wall median, s | CL wall median, s | Paired wall speedup | Paired CPU speedup |
@@ -655,6 +658,9 @@ load signal. The detailed timings and run identities are in
 | Seed-30 historical | 17.187 | 16.876 | −1.05% | +0.61% |
 | Seed-30 Density-4 | 83.486 | 83.213 | +0.12% | +0.51% |
 
-Positive values mean CL was faster. The small effects are mixed, with only the young workload
-showing a repeatable gain of this size; the comparison does not establish a broad whole-march
-speedup for CL. Peak RSS across these runs was 1.04–1.44 GB and swap count was zero.
+Positive values mean CL was faster. The young workload had the largest median gain and won in
+two of three pairs; both wins occurred when C ran first, and the third pair was slightly slower
+on CL. Every workload's paired range crosses zero, so the comparison does not establish a broad
+whole-march speedup. Peak RSS ranged from 0.797–1.390 GB for C and 1.018–1.435 GB for CL; CL
+was higher in 9 of 12 pairs. Process RSS includes allocator effects and is noisy; the retained
+cache capacities measured by the solver profiles are only 2.34–9.50 MB. Swap count was zero.

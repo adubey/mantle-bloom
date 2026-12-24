@@ -92,7 +92,16 @@
         0,
         0,
         0
-      ]
+      ],
+      "c_peak_rss_range_bytes": [
+        1104183296,
+        1245298688
+      ],
+      "cl_peak_rss_range_bytes": [
+        1227882496,
+        1379713024
+      ],
+      "cl_higher_peak_rss_pairs": 3
     },
     {
       "name": "mature-replacement",
@@ -164,7 +173,16 @@
         0,
         0,
         0
-      ]
+      ],
+      "c_peak_rss_range_bytes": [
+        1017020416,
+        1140965376
+      ],
+      "cl_peak_rss_range_bytes": [
+        1017921536,
+        1143422976
+      ],
+      "cl_higher_peak_rss_pairs": 1
     },
     {
       "name": "seed30-historical",
@@ -236,7 +254,16 @@
         0,
         0,
         0
-      ]
+      ],
+      "c_peak_rss_range_bytes": [
+        796639232,
+        1033715712
+      ],
+      "cl_peak_rss_range_bytes": [
+        1019641856,
+        1039351808
+      ],
+      "cl_higher_peak_rss_pairs": 2
     },
     {
       "name": "seed30-d4",
@@ -308,7 +335,16 @@
         0,
         0,
         0
-      ]
+      ],
+      "c_peak_rss_range_bytes": [
+        1228423168,
+        1389608960
+      ],
+      "cl_peak_rss_range_bytes": [
+        1309900800,
+        1435336704
+      ],
+      "cl_higher_peak_rss_pairs": 3
     }
   ]
 }
