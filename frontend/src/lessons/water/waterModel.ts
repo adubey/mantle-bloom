@@ -228,9 +228,11 @@ export function residenceOf(row: ReservoirRow): Residence | null {
 // The paths a reservoir's water leaves by, biggest first, each with its share of the total. Like every percentage on the
 // page, the shares are worked from the amounts as shown (three figures), so a student who does the sum gets the same answer.
 export function sharesOf(components: Record<string, number>): { key: string; value: number; share: number }[] {
-  const parts = Object.entries(components).filter(([, value]) => value > 0).map(([key, value]) => ({ key, value: roundSig(value) }));
+  // Ordered by the unrounded amounts, so two paths that show the same figure still come biggest first.
+  const parts = Object.entries(components).filter(([, value]) => value > 0).sort(([, a], [, b]) => b - a)
+    .map(([key, value]) => ({ key, value: roundSig(value) }));
   const total = parts.reduce((sum, part) => sum + part.value, 0);
-  return parts.sort((a, b) => b.value - a.value).map((part) => ({ ...part, share: part.value / total }));
+  return parts.map((part) => ({ ...part, share: part.value / total }));
 }
 
 export type Direction = "longer" | "shorter" | "same";

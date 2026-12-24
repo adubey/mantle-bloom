@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import {
   DAYS_PER_YEAR, RANGE_IDS, RESERVOIR_IDS, availability, buildComparison, compareDisplayed,
   displayResidence, estimateIds, flowKm3PerYear, stockKm3, estimateYears, formatResidence, formatSig, judgeRange, nearestStop, parseWaterBody, percentChange, picksMade, predictionOutcome, sizeOfChange, timeChangePercent, rangeOf, rangeOfYears, residenceOf, roundSig,
-  sameDataset, type RangeId, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
+  sameDataset, sharesOf, shownChangePercent, type RangeId, type ReservoirId, type ReservoirRow, type RowStatus, type WaterRun,
 } from "../src/lessons/water/waterModel";
 
 const DATASET = JSON.parse(readFileSync(new URL("../../backend/app/data/water_lesson.json", import.meta.url), "utf8"));
@@ -180,6 +180,13 @@ describe("ranges and gates", () => {
     assert.equal(rangeOf(real(4).rows.ice), null, "the ice has no time at +4%");
   });
 
+  it("classifies the time as shown, so 999.6 years, printed as 1,000, is in the thousands", () => {
+    const shown = row("ice", "qualified", 999.6, 1);
+    assert.equal(formatResidence(residenceOf(shown)!), "1,000");
+    assert.equal(rangeOf(shown), "millennia");
+    assert.equal(judgeRange("millennia", shown), "right");
+  });
+
   it("judges a pick: the same range is right, the next one either side is near, anything else is far", () => {
     const ocean = run.rows.ocean; // thousands of years
     assert.equal(judgeRange("millennia", ocean), "right");
@@ -191,7 +198,7 @@ describe("ranges and gates", () => {
     assert.equal(judgeRange("years", real(4).rows.ice), null, "a row with no time cannot be judged");
   });
 
-  it("is right about ice at 1,049 years even for a student who says centuries: one range off, not wrong", () => {
+  it("is right about ice shown as 1,050 years even for a student who says centuries: one range off, not wrong", () => {
     assert.equal(judgeRange("centuries", run.rows.ice), "near");
   });
 
@@ -302,6 +309,20 @@ describe("how big the change is", () => {
     assert.equal(percentChange(0, 5), null);
     assert.equal(percentChange(null, 5), null);
     assert.equal(percentChange(5, null), null);
+  });
+
+  it("works shares from the amounts as shown, biggest first even where two show the same figure", () => {
+    // Shown as 100 and 200, so a third; the unrounded amounts would give 33.5%.
+    assert.deepEqual(sharesOf({ small: 100.49, big: 199.51, none: 0 }),
+      [{ key: "big", value: 200, share: 2 / 3 }, { key: "small", value: 100, share: 1 / 3 }]);
+    assert.deepEqual(sharesOf({ second: 100.1, first: 100.4 }).map((part) => part.key), ["first", "second"]);
+  });
+
+  it("works the change in an amount from the two figures as shown", () => {
+    // Shown as 1,000 and 1,100: 10%, where the unrounded amounts would give 9.5%.
+    assert.equal(shownChangePercent(1004.9, 1100), 10);
+    assert.equal(shownChangePercent(null, 1100), null);
+    assert.equal(shownChangePercent(1100, null), null);
   });
 
   it("measures the change in a row's time, and gives none where either setting has no time", () => {
