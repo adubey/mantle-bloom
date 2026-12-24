@@ -3360,6 +3360,8 @@ mod tests {
             state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
             ((state >> 32) as u32) as f64 / u32::MAX as f64
         };
+        let mut total_successes = 0_u64;
+        let mut multi_repair_cases = 0_u64;
         for case in 0..24 {
             let mut dom = build_line_domain(42, false);
             for i in 0..dom.nodes.len() {
@@ -3367,8 +3369,8 @@ mod tests {
                 dom.bed[i] = -600.0 + 1_200.0 * next();
                 dom.c[i] = 0.01 + 0.2 * next();
                 dom.area[i] = 1.0e6 + 2.0e6 * next();
-                dom.ocean[i] = false;
-                dom.water_depth[i] = 0.0;
+                dom.ocean[i] = i % 13 == 0;
+                dom.water_depth[i] = if dom.ocean[i] { 40_000.0 + 40_000.0 * next() } else { 0.0 };
             }
             dom.phi[0] = -1.0;
             dom.ocean[0] = true;
@@ -3379,6 +3381,7 @@ mod tests {
                     let neighbor = dom.nbr[edge];
                     if neighbor >= 0 {
                         let neighbor = neighbor as usize;
+                        dom.length[edge] = 10.0 + (i.min(neighbor) % 5) as f64;
                         dom.nbr_bed[edge] = dom.bed[neighbor];
                         dom.nbr_ocean[edge] = dom.ocean[neighbor];
                     }
@@ -3387,19 +3390,26 @@ mod tests {
             let mut scratch = SweepScratch::new(dom.nodes.len());
             scratch.enable_local_repair();
             scratch.profile = Some(PlasticProfile::default());
-            let actual = build_shape(&dom, 0.0, 0.0, &mut scratch, None);
-            let expected = reference::build_shape(
-                &dom,
-                0.0,
-                0.0,
-                &mut SweepScratch::new(dom.nodes.len()),
-            );
-            assert_eq!(actual.active, expected.active, "case={case}");
-            assert_eq!(bits(&actual.depth), bits(&expected.depth), "case={case}");
-            assert_eq!(bits(&actual.cover), bits(&expected.cover), "case={case}");
-            assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "case={case}");
-            assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "case={case}");
+            for d in [0.0, 10.0] {
+                let actual = build_shape(&dom, d, 0.0, &mut scratch, None);
+                let expected = reference::build_shape(
+                    &dom,
+                    d,
+                    0.0,
+                    &mut SweepScratch::new(dom.nodes.len()),
+                );
+                assert_eq!(actual.active, expected.active, "case={case} d={d}");
+                assert_eq!(bits(&actual.depth), bits(&expected.depth), "case={case} d={d}");
+                assert_eq!(bits(&actual.cover), bits(&expected.cover), "case={case} d={d}");
+                assert_eq!(bits(&actual.thickness), bits(&expected.thickness), "case={case} d={d}");
+                assert_eq!(actual.volume.to_bits(), expected.volume.to_bits(), "case={case} d={d}");
+            }
+            let profile = scratch.profile.as_ref().unwrap();
+            total_successes += profile.repair_successes;
+            multi_repair_cases += u64::from(profile.repair_successes >= 2);
         }
+        assert!(total_successes > 0, "weighted cases never accepted repair");
+        assert!(multi_repair_cases > 0, "no weighted case accepted two repairs");
     }
 
     #[test]
