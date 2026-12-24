@@ -13,7 +13,7 @@ Withdrawn RFCs are archived in [abandoned/](abandoned/).
 | RFC | Title | Status |
 |---|---|---|
 | [0001](0001-merge-cap-craton-loss.md) | Plate merges must not destroy cratons | Accepted |
-| [0002](0002-craton-trench-attrition.md) | Cratons resist sinking: margin-dependent attrition and collision sinks | Draft |
+| [0002](abandoned/0002-craton-trench-attrition.md) | Cratons resist sinking: margin-dependent attrition and collision sinks | Withdrawn (owner decision) |
 | [0003](abandoned/0003-rifting-around-cratons.md) | Rifts go around cratons | Withdrawn (superseded by 0009, 0010) |
 | [0004](abandoned/0004-proto-cratons.md) | Proto-cratons: restarting craton formation | Withdrawn (superseded by 0009) |
 | [0005](0005-continental-recycling-balance.md) | Balance continental recycling at trenches | Draft |
@@ -52,20 +52,21 @@ refreshed implementation order (subject to each RFC's acceptance and diagnosis g
    that account to fusions. Run 0005's broadened sink-ranking measurement alongside it:
    continental collision-placement loss can rival deep subduction
    ([#408](https://github.com/adubey/mantle-bloom/issues/408)).
-2. 0002 after resolving attrition contact ownership
-   ([#405](https://github.com/adubey/mantle-bloom/issues/405)).
-3. 0009's gates. G1 (done, #426) found a mosaic inside today's plates doesn't give rifts a
+2. 0009's gates. G1 (done, #426) found a mosaic inside today's plates doesn't give rifts a
    way around, so 0009 now generates cratons first and places plates around them. G3 (#472)
    initially selected RFC 0010's static minimum cut with a resistance fallback, but #480's
    routing diagnostics missed the per-seed target. RFC 0010's local-scale evidence phase is
    closed as Gate 3a in #487. Gate 3b (#699) now owns the plate-scale, geological-duration rift
    closure and evaluation; implementation issues follow those results. RFCs 0009 and 0010 replace 0003, whose cut steering
    couldn't avoid cratons (PR #418), and 0004.
-4. 0006 and 0007, after separating their proposed production from existing elevation-driven
+3. 0006 and 0007, after separating their proposed production from existing elevation-driven
    continental resets ([#406](https://github.com/adubey/mantle-bloom/issues/406),
    [#407](https://github.com/adubey/mantle-bloom/issues/407)). They share `terranes.py`
    (docking, buoyant-crust tracers and ledger),
    which whichever lands first builds. RFC 0010's plume weakening also depends on 0007.
+
+RFC 0002 (margin-dependent trench attrition) was withdrawn on 2026-12-24; its fault-conservation
+fix is [#1312](https://github.com/adubey/mantle-bloom/issues/1312).
 
 RFC 0008 came later, from the same craton work. Its gate can run at any time. Its fusion
 lands with or after 0001's merge placement, since it makes craton-bearing merges more

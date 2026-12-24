@@ -5,7 +5,7 @@
 - **Related:** #396 (tracking), #395 (phase 1 gate), #274 (cratons), #340 (craton partition rules, the craton brake), #318 and #315
   (collision polarity), #331 (dock terranes as cells); RFCs
   [0001](0001-merge-cap-craton-loss.md) (merges must not destroy cratons),
-  [0002](0002-craton-trench-attrition.md) (cratons resist sinking),
+  [0002](abandoned/0002-craton-trench-attrition.md) (cratons resist sinking),
   [0010](0010-rifts-follow-weak-lithosphere.md) (rifting; supersedes 0003)
 
 ## Problem
